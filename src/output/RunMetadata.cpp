@@ -125,6 +125,8 @@ nlohmann::ordered_json configJson(const Config& config)
   json["matchable_multilayer_ids"] = config.matchableMultilayerIds;
   json["bipartite"] = config.bipartite;
   json["bipartite_teleportation"] = config.bipartiteTeleportation;
+  json["bipartite_map_equation"] = config.bipartiteMapEquation;
+  json["node_type_flipping_rate"] = config.nodeTypeFlippingRate;
   json["cluster_data"] = config.clusterDataFile;
   // Whether that initial partition is kept or optimized away, and where nodes the file
   // does not mention end up: both change the partition, so shards that disagree on them must not merge.

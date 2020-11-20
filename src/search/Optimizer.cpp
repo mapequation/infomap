@@ -14,6 +14,7 @@
 #include "OptimizerParallelSweep.h"
 #include "OptimizerConsolidation.h"
 #include "../objective/BiasedMapEquation.h"
+#include "../objective/BipartiteMapEquation.h"
 #include "../objective/LossyMapEquation.h"
 #include "../objective/MemMapEquation.h"
 #include "../objective/MetaMapEquation.h"
@@ -35,6 +36,8 @@ std::unique_ptr<Optimizer> makeOptimizer(PartitionSearch& search, const Config& 
   if (objectiveConfig.lossy)
     return std::make_unique<OptimizerFor<LossyMapEquation>>(search, objectiveConfig);
 #endif
+  if (objectiveConfig.usesBipartiteMapEquation())
+    return std::make_unique<OptimizerFor<BipartiteMapEquation>>(search, objectiveConfig);
   return std::make_unique<OptimizerFor<BiasedMapEquation>>(search, objectiveConfig);
 }
 

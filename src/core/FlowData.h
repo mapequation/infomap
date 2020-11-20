@@ -18,6 +18,8 @@ struct FlowData {
   double flow = 0.0;
   double enterFlow = 0.0;
   double exitFlow = 0.0;
+  // For recorded teleportation. BipartiteMapEquation, which has none, keeps how the flow divides
+  // between the sides of the network here.
   double teleportFlow = 0.0;
   double teleportWeight = 0.0;
 
