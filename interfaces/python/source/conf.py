@@ -167,6 +167,12 @@ nb_execution_mode = "cache"
 # example notebooks surface as CI errors instead of silent warnings.
 nb_execution_raise_on_error = True
 
+# Per-cell limit, up from myst-nb's 30 s. On a fresh CI runner the scanpy page
+# spends almost all of its ~33 s in one cell, where numba compiles Scanpy's
+# kernels on first use, so the default timed out on some runs and failed the
+# docs job (Nov 2026).
+nb_execution_timeout = 120
+
 # -- Open Graph --------------------------------------------------------------
 
 ogp_site_url = "https://mapequation.org/infomap-python-docs/"
