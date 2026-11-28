@@ -35137,42 +35137,6 @@ R_swig_StateNetwork_numPhysicalNodes ( SEXP self, SEXP s_swig_copy)
 
 
 SWIGEXPORT SEXP
-R_swig_StateNetwork_sumNodeWeight ( SEXP self, SEXP s_swig_copy)
-{
-  {
-    double result;
-    infomap::StateNetwork *arg1 = 0 ;
-    void *argp1 = 0 ;
-    int res1 = 0 ;
-    unsigned int r_nprotect = 0;
-    SEXP r_ans = R_NilValue ;
-    VMAXTYPE r_vmax = vmaxget() ;
-    
-    res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__StateNetwork, 0 |  0 );
-    if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "StateNetwork_sumNodeWeight" "', argument " "1"" of type '" "infomap::StateNetwork const *""'"); 
-    }
-    arg1 = reinterpret_cast< infomap::StateNetwork * >(argp1);
-    {
-      try {
-        result = (double)((infomap::StateNetwork const *)arg1)->sumNodeWeight();
-      } catch (const std::exception& e) {
-        SWIG_exception(SWIG_RuntimeError, e.what());
-      }
-    }
-    r_ans = SWIG_From_double(static_cast< double >(result));
-    vmaxset(r_vmax);
-    if(r_nprotect)  Rf_unprotect(r_nprotect);
-    
-    return r_ans;
-    fail: SWIGUNUSED;
-  }
-  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
-  return R_NilValue;
-}
-
-
-SWIGEXPORT SEXP
 R_swig_StateNetwork_numAggregatedLinks ( SEXP self, SEXP s_swig_copy)
 {
   {
@@ -50970,7 +50934,6 @@ SWIGINTERN R_CallMethodDef CallEntries[] = {
    {"R_swig_StateNetwork_addNode__SWIG_1", (DL_FUNC) &R_swig_StateNetwork_addNode__SWIG_1, 4},
    {"R_swig_FlowData_teleportSourceFlow_get", (DL_FUNC) &R_swig_FlowData_teleportSourceFlow_get, 2},
    {"R_swig_StateNetwork_addNode__SWIG_2", (DL_FUNC) &R_swig_StateNetwork_addNode__SWIG_2, 4},
-   {"R_swig_StateNetwork_sumNodeWeight", (DL_FUNC) &R_swig_StateNetwork_sumNodeWeight, 2},
    {"R_swig_Config_numMetaDataDimensions_get", (DL_FUNC) &R_swig_Config_numMetaDataDimensions_get, 2},
    {"R_swig_StateNetwork_addNode__SWIG_3", (DL_FUNC) &R_swig_StateNetwork_addNode__SWIG_3, 5},
    {"R_swig_InfomapIteratorPhysical_PlusPlusPrefix", (DL_FUNC) &R_swig_InfomapIteratorPhysical_PlusPlusPrefix, 2},
