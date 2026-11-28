@@ -219,6 +219,19 @@ TEST_CASE("Lossy: direct optimization at lambda 2 finds cliques standard and cha
   CHECK(im.getLossyDistortion() == doctest::Approx(0.15384615384615385).epsilon(1e-9));
 }
 
+TEST_CASE("Lossy: a noise module forms from nodes that share no links [fast][core][lossy]")
+{
+  // Each background node links to one node in each clique and to no other background
+  // node. Grouped, the 16 background nodes are noise for lambda < 4, but a group only
+  // lowers J from six nodes up, so no sequence of single improving moves reaches it.
+  InfomapWrapper im(defaultFlags("--lossy --lambda 2"));
+  im.readInputData(networkFixturePath("lossy_two_cliques_background.net"));
+  im.run();
+
+  checkCanonicalPartition(im, { { 1, 2, 3, 4, 5, 6, 7, 8 }, { 9, 10, 11, 12, 13, 14, 15, 16 }, { 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32 } });
+  CHECK(im.codelength() == doctest::Approx(4.411311162911786).epsilon(1e-9));
+}
+
 TEST_CASE("Lossy: lambda -> 0 lumps everything into one noise module [fast][core][lossy]")
 {
   InfomapWrapper im(defaultFlags("--lossy --lambda 0.001"));
