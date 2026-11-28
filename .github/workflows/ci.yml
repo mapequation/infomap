@@ -65,7 +65,7 @@ jobs:
       # push only takes runners from open PRs. Every output below stays empty,
       # so every lane skips and CI Summary passes on the queue's result. A push
       # that did not come through the queue (an admin bypass) finds no such run
-      # and gets the full tier.
+      # and gets the full tier, and so does a push whose lookup fails.
       - name: Look for a green merge-queue run of this commit
         id: verified
         if: github.event_name == 'push'
@@ -73,7 +73,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.sha }}
         run: |
-          count="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&event=merge_group&status=success" --jq '.total_count')"
+          if ! count="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&event=merge_group&status=success" --jq '.total_count')"; then
+            echo "::warning::Could not look up merge-queue runs of $SHA; running the full tier."
+            count=0
+          fi
+          [[ "$count" =~ ^[0-9]+$ ]] || count=0
           echo "Green merge-queue runs of $SHA: $count"
           if [ "$count" -gt 0 ]; then
             echo "skip=true" >> "$GITHUB_OUTPUT"

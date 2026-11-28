@@ -10,8 +10,8 @@ inputs:
   retry:
     description: >-
       "true" after an apt step stalled and was stopped by its timeout: clear the
-      apt and dpkg processes and locks it left behind, and try the mirrors in the
-      opposite order, so the retry does not stall on the same mirror.
+      apt and dpkg processes and locks it left behind, and reverse the current
+      mirror order, so the retry does not stall on the same mirror.
     required: false
     default: "false"
 runs:
@@ -56,10 +56,15 @@ runs:
         kernel='https://mirrors.edge.kernel.org/ubuntu/'
         ubuntu='http://archive.ubuntu.com/ubuntu/'
         azure='http://azure.archive.ubuntu.com/ubuntu/'
+        order=("$kernel" "$ubuntu" "$azure")
+        # A retry reverses whatever order is in place now, not the default: a job
+        # whose R setup already retried runs Azure first, and a stalled
+        # dependency install after it should move off Azure, not back onto it.
         if [ "$RETRY" = "true" ]; then
-          order=("$azure" "$ubuntu" "$kernel")
-        else
-          order=("$kernel" "$ubuntu" "$azure")
+          current="$(head -n 1 /etc/apt/apt-mirrors.txt 2>/dev/null | cut -f 1)"
+          if [ "$current" != "$azure" ]; then
+            order=("$azure" "$ubuntu" "$kernel")
+          fi
         fi
         for i in 0 1 2; do
           printf '%s\tpriority:%d\n' "${order[$i]}" "$((i + 1))"

@@ -50,6 +50,9 @@ jobs:
       GH_REPO: ${{ github.repository }}
       RUN_ID: ${{ github.event.workflow_run.id }}
       RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      RUN_EVENT: ${{ github.event.workflow_run.event }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
     steps:
       - name: Re-run only if all failures are in "Set up job"
         shell: bash
@@ -99,6 +102,21 @@ jobs:
           if [[ "$real_count" -gt 0 ]]; then
             echo "At least one job failed in a real step -> genuine failure. Leaving run red."
             exit 0
+          fi
+
+          # A PR's CI runs share one concurrency group with cancel-in-progress
+          # (ci.yml), so re-running a superseded run would cancel the run of the
+          # newer commit. Only re-run the newest CI run for the PR's branch.
+          if [[ "$RUN_EVENT" == "pull_request" ]]; then
+            newest="$(gh api -X GET "repos/$GH_REPO/actions/workflows/ci.yml/runs" \
+              -f event=pull_request -f branch="$HEAD_BRANCH" -F per_page=20 \
+              | jq --arg repo "$HEAD_REPO" '
+                  [ .workflow_runs[] | select(.head_repository.full_name == $repo) ]
+                  | max_by(.created_at) | .id // empty')"
+            if [[ "$newest" != "$RUN_ID" ]]; then
+              echo "A newer CI run (${newest:-unknown}) exists for $HEAD_REPO:$HEAD_BRANCH. Leaving this one as-is."
+              exit 0
+            fi
           fi
 
           echo "All failures are setup-phase infra flakes -> re-running failed jobs."
