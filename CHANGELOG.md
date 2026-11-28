@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file. Releases are automated with [release-please](https://github.com/googleapis/release-please), using [Conventional Commits](https://www.conventionalcommits.org) to determine version bumps and changelog entries.
 
+## [2.16.1](https://github.com/mapequation/infomap/compare/v2.16.0...v2.16.1) (2026-11-28)
+
+
+### Bug Fixes
+
+* fall back to one module when a meta-data run ends at singleton modules ([#1336](https://github.com/mapequation/infomap/issues/1336)) ([c28d7ed](https://github.com/mapequation/infomap/commit/c28d7ed1d76c12c56320024cfd72a87ea84c636d))
+* keep FlowCalculator linkable as C++14 ([#1402](https://github.com/mapequation/infomap/issues/1402)) ([53a2c0f](https://github.com/mapequation/infomap/commit/53a2c0f83fcd31782d97b9b6d67bd15dd1a1b5ed))
+* let the lossy search form noise modules from unlinked nodes ([#1428](https://github.com/mapequation/infomap/issues/1428)) ([e030e49](https://github.com/mapequation/infomap/commit/e030e4987028383beb4efeb0614d287c5cb379aa))
+
 ## [2.16.0](https://github.com/mapequation/infomap/compare/v2.15.1...v2.16.0) (2026-10-26)
 
 
