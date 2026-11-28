@@ -1,9 +1,18 @@
 name: CI
 
+# Two tiers. A pull request runs a fast subset (Linux and Windows, the newest
+# Python, R release) and stays under the org's 20 concurrent jobs, so one PR
+# does not queue behind itself. The merge queue runs the full set (macOS,
+# oldrel, every Python, the r-universe simulation, the cross-front-end
+# differential check) on the exact commit that will land on master; CI Summary
+# is the required check in both. The push to master that follows then finds a
+# green merge-queue run for its commit and skips the lanes (see `changes`).
 on:
   push:
     branches: [master]
   pull_request:
+  merge_group:
+    types: [checks_requested]
   workflow_dispatch:
 
 permissions:
@@ -26,6 +35,10 @@ jobs:
     name: Detect changed paths
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read # look up the merge-queue run for a push
     outputs:
       policy: ${{ steps.filter.outputs.policy }}
       native: ${{ steps.filter.outputs.native }}
@@ -47,8 +60,29 @@ jobs:
         with:
           fetch-depth: 0
 
+      # The merge queue tests the exact commit it then pushes to master, with
+      # the full tier. When that run went green, running the lanes again on the
+      # push only takes runners from open PRs. Every output below stays empty,
+      # so every lane skips and CI Summary passes on the queue's result. A push
+      # that did not come through the queue (an admin bypass) finds no such run
+      # and gets the full tier.
+      - name: Look for a green merge-queue run of this commit
+        id: verified
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.sha }}
+        run: |
+          count="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$SHA&event=merge_group&status=success" --jq '.total_count')"
+          echo "Green merge-queue runs of $SHA: $count"
+          if [ "$count" -gt 0 ]; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::The merge queue already ran the full tier on $SHA; skipping the lanes."
+          fi
+
       - name: Detect changed paths
         id: filter
+        if: steps.verified.outputs.skip != 'true'
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v3.0.2
         with:
           filters: .github/filters.yml
@@ -201,6 +235,9 @@ jobs:
     needs: changes
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.native == 'true'
     uses: ./.github/workflows/_native-build.yml
+    with:
+      # PRs skip the two macOS builds; the merge queue runs them.
+      full-matrix: ${{ github.event_name != 'pull_request' }}
 
   python:
     needs: changes
@@ -215,7 +252,7 @@ jobs:
 
   notebooks:
     needs: changes
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.notebooks == 'true' || (github.event_name == 'push' && needs.changes.outputs.python-core == 'true')
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.notebooks == 'true' || (github.event_name != 'pull_request' && needs.changes.outputs.python-core == 'true')
     name: Tutorial notebook smoke tests
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -256,9 +293,8 @@ jobs:
     uses: ./.github/workflows/_r-package.yml
     with:
       run-tests: true
-      # Run oldrel on push/dispatch, but only the current release on PRs -- halves
-      # the R matrix (and drops a Windows R leg, the CI critical path) per PR;
-      # oldrel is still exercised on every push to master.
+      # PRs run R release on Linux and Windows; the merge queue adds macOS,
+      # oldrel and the r-universe simulation.
       full-matrix: ${{ github.event_name != 'pull_request' }}
       build-release-artifacts: false
 
@@ -314,10 +350,11 @@ jobs:
 
   # The CLI, Python, R and JavaScript front ends on the same corpus, seed and
   # options. macOS, so that all four build against one standard library (libc++,
-  # Emscripten's included) and draw the same random numbers.
+  # Emscripten's included) and draw the same random numbers. Not on PRs, to
+  # keep macOS runners free; the merge queue runs it.
   differential-frontends:
     needs: changes
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.differential == 'true'
+    if: github.event_name == 'workflow_dispatch' || (github.event_name != 'pull_request' && needs.changes.outputs.differential == 'true')
     name: Differential check across front ends
     runs-on: macos-15
     timeout-minutes: 60

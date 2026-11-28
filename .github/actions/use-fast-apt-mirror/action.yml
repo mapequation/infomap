@@ -6,19 +6,66 @@ description: >-
   its archive from mirror+file:/etc/apt/apt-mirrors.txt, where apt falls back
   to the next line only when a mirror fails, not when it is slow, so the order
   is what matters. Azure stays last as a fallback. No-op off Linux.
+inputs:
+  retry:
+    description: >-
+      "true" after an apt step stalled and was stopped by its timeout: clear the
+      apt and dpkg processes and locks it left behind, and try the mirrors in the
+      opposite order, so the retry does not stall on the same mirror.
+    required: false
+    default: "false"
 runs:
   using: composite
   steps:
-    - name: Reorder apt mirrors
+    # Give up on a silent connection after 30 s instead of apt's default 120 s,
+    # and retry it. This does not catch a mirror that trickles data: setup-r's
+    # apt-get update sat on archive.ubuntu.com for the full 60-minute job timeout
+    # several times in Nov 2026, after the kernel.org mirror had timed out. The
+    # steps that run apt therefore carry their own timeout and one retry, which
+    # passes retry: "true" here first.
+    - name: Set apt timeouts
       if: runner.os == 'Linux'
       shell: bash
       run: |
         printf '%s\n' \
-          'https://mirrors.edge.kernel.org/ubuntu/	priority:1' \
-          'http://archive.ubuntu.com/ubuntu/	priority:2' \
-          'http://azure.archive.ubuntu.com/ubuntu/	priority:3' \
-          | sudo tee /etc/apt/apt-mirrors.txt
+          'Acquire::Retries "3";' \
+          'Acquire::http::Timeout "30";' \
+          'Acquire::https::Timeout "30";' \
+          'DPkg::Lock::Timeout "120";' \
+          | sudo tee /etc/apt/apt.conf.d/80-ci-timeouts
+
+    # A step timeout kills the action, not always the apt-get or dpkg it started,
+    # and those keep holding the locks the retry needs.
+    - name: Clear a stalled apt run
+      if: runner.os == 'Linux' && inputs.retry == 'true'
+      shell: bash
+      run: |
+        sudo pkill -9 -x apt-get || true
+        sudo pkill -9 -x apt || true
+        sudo pkill -9 -x dpkg || true
+        sudo pkill -9 -f '/usr/lib/apt/methods/' || true
+        sudo rm -f /var/lib/dpkg/lock /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock /var/cache/apt/archives/lock
+        sudo dpkg --configure -a || true
+
+    - name: Reorder apt mirrors
+      if: runner.os == 'Linux'
+      shell: bash
+      env:
+        RETRY: ${{ inputs.retry }}
+      run: |
+        kernel='https://mirrors.edge.kernel.org/ubuntu/'
+        ubuntu='http://archive.ubuntu.com/ubuntu/'
+        azure='http://azure.archive.ubuntu.com/ubuntu/'
+        if [ "$RETRY" = "true" ]; then
+          order=("$azure" "$ubuntu" "$kernel")
+        else
+          order=("$kernel" "$ubuntu" "$azure")
+        fi
+        for i in 0 1 2; do
+          printf '%s\tpriority:%d\n' "${order[$i]}" "$((i + 1))"
+        done | sudo tee /etc/apt/apt-mirrors.txt
         # An image that lists the archive directly instead of through the
         # mirror list would bypass the file above.
-        sudo sed -i 's|http://azure\.archive\.ubuntu\.com/ubuntu|https://mirrors.edge.kernel.org/ubuntu|g' \
+        first="${order[0]%/}"
+        sudo sed -i -E "s#https?://(azure\.archive\.ubuntu\.com|mirrors\.edge\.kernel\.org)/ubuntu#${first}#g" \
           /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
