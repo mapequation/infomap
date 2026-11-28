@@ -357,6 +357,51 @@ private:
     return subInfomap;
   }
 
+#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
+  // Whether a top module of a lossy run is noise: its naming cost
+  // l_i = plogp(P_i) - sum_alpha plogp(p_alpha) exceeds lambda * H_i. The per-module leaf
+  // sums (P_i, F_i, H_i) are carried on the module node by consolidateModules.
+  bool isLossyNoiseModule(const InfoNode& module) const;
+
+  // A sub-Infomap with the standard map equation, for coarse-tuning a noise module of a
+  // lossy run. The objective is fixed when the instance is built, so lossy is cleared in
+  // the config it is built from. setNonMainConfig copies lossy back from this instance, so
+  // it is cleared on the instance too, for the code that reads the flag. Entropy bias
+  // correction stays off: the lossy objective does not apply it, and a lossy parent has
+  // no BiasedMapEquation properties to hand down.
+  InfomapBase& getLosslessSubInfomap(InfoNode& node) const
+  {
+    Config subConfig = getConfig();
+    subConfig.preferredNumberOfModules = 0;
+    subConfig.lossy = false;
+    subConfig.entropyBiasCorrection = false;
+    auto& subInfomap = node.setInfomap(new InfomapBase(subConfig))
+                           .setIsMain(false)
+                           .setSubLevel(m_subLevel + 1)
+                           .setNonMainConfig(*this)
+                           .inheritRuntimeContext(*this)
+                           .inheritInterruptHandler(*this);
+    subInfomap.lossy = false;
+    subInfomap.entropyBiasCorrection = false;
+    return subInfomap;
+  }
+#endif
+
+  // The sub-Infomap that proposes sub-modules of a module for coarse-tune. Lossy: a noise
+  // module is split with the standard map equation. A lossy sub-search keeps a noise module
+  // whole, since every split costs names the noise module saves, so the module-level moves
+  // could never take a community back out of it; the near-collapse modules of the noise
+  // seeding (#1428) got stuck that way. The sub-modules are only proposals: the moves that
+  // follow are scored with the lossy objective.
+  InfomapBase& getCoarseTuneSubInfomap(InfoNode& module) const
+  {
+#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
+    if (lossy && isLossyNoiseModule(module))
+      return getLosslessSubInfomap(module);
+#endif
+    return getSubInfomap(module);
+  }
+
   InfomapBase& getSuperInfomap(InfoNode& node) const
   {
     auto& superInfomap = node.setInfomap(getNewInfomapInstanceWithoutMemory())
