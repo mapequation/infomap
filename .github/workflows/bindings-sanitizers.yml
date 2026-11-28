@@ -95,17 +95,35 @@ jobs:
       - name: Use a fast apt mirror
         uses: ./.github/actions/use-fast-apt-mirror
 
+      # This step and the two R setup steps below go through apt, which has
+      # stalled on a slow mirror until the job timeout (60 min, several times in
+      # Nov 2026). Each gets a bounded attempt; on a timeout, use-fast-apt-mirror
+      # clears the stalled apt and flips the mirror order, and the step runs
+      # once more.
       - name: Install valgrind
+        id: valgrind
         if: matrix.mode == 'valgrind'
+        continue-on-error: true
+        timeout-minutes: 5
         run: |
           sudo apt-get update || echo "::warning::apt-get update reported errors; continuing to the install"
           sudo apt-get install -y valgrind
         shell: bash
 
-      # On Linux these two steps go through apt, which has stalled on a slow
-      # mirror until the job timeout (60 min, several times in Nov 2026). Each
-      # gets a bounded attempt; on a timeout, use-fast-apt-mirror clears the
-      # stalled apt and flips the mirror order, and the step runs once more.
+      - name: Reset apt for the valgrind retry
+        if: steps.valgrind.outcome == 'failure'
+        uses: ./.github/actions/use-fast-apt-mirror
+        with:
+          retry: "true"
+
+      - name: Install valgrind (retry)
+        if: steps.valgrind.outcome == 'failure'
+        timeout-minutes: 10
+        run: |
+          sudo apt-get update || echo "::warning::apt-get update reported errors; continuing to the install"
+          sudo apt-get install -y valgrind
+        shell: bash
+
       - name: Set up R
         id: setup-r
         continue-on-error: true
