@@ -794,6 +794,70 @@ TEST_CASE("Fast hierarchical search reports the codelength of the tree it return
   std::remove(resultPath.c_str());
 }
 
+TEST_CASE("Fast hierarchical search from a seeded tree never codes worse than its top modules flat (#1356) [fast][core][partition][tree]")
+{
+  // Two ways -F kept a seeded sub-tree that codes worse than its module flat, both from
+  // the cluster fuzzer. ninetriangles: top module 1 is ragged in the seed, so it was
+  // never fine-tuned, and nothing compared its seeded sub-modules with it flat (0.28
+  // bits). unbalanced: fine-tuning top module 1 found one sub module and wrapped the
+  // leaves in it, the recursion split that, and under --preferred-number-of-modules the
+  // dissolve pass that would lift it does not run (0.13 bits).
+  const std::string header = "# path flow name node_id\n";
+  const std::string unbalanced = "*Edges\n1 2 10\n1 3 10\n2 3 10\n4 5 10\n4 6 10\n5 6 10\n7 8 10\n7 9 10\n8 9 10\n3 4 0.3\n6 7 0.3\n9 1 0.3\n"
+                                 "10 11 1\n10 12 1\n10 13 1\n11 12 1\n12 16 1\n13 14 1\n13 15 1\n14 15 1\n15 17 1\n16 17 1\n16 18 1\n17 18 1\n"
+                                 "19 20 1\n19 21 1\n19 22 1\n20 21 1\n21 25 1\n22 23 1\n22 24 1\n23 24 1\n24 26 1\n25 26 1\n25 27 1\n26 27 1\n"
+                                 "28 29 1\n28 30 1\n28 31 1\n29 30 1\n30 34 1\n31 32 1\n31 33 1\n32 33 1\n33 35 1\n34 35 1\n34 36 1\n35 36 1\n"
+                                 "18 19 0.5\n27 28 0.5\n36 10 0.5\n7 10 0.05\n";
+  const std::string unbalancedPath = "fast_seeded_unbalanced.net";
+  {
+    std::ofstream out(unbalancedPath.c_str());
+    out << unbalanced;
+  }
+
+  struct Case {
+    std::string name;
+    std::string networkPath;
+    std::string seed;
+    const char* flags;
+  };
+  const std::vector<Case> cases = {
+    { "ninetriangles", infomap::test::repoPath("examples/networks/ninetriangles.net"), header + "1:1:1 0.1 \"1\" 1\n1:1:2 0.1 \"2\" 2\n1:2:1 0.1 \"3\" 3\n1:2:2 0.1 \"4\" 4\n1:3:1:1 0.1 \"6\" 6\n2:1:1 0.1 \"5\" 5\n2:2:1 0.1 \"7\" 7\n2:2:2 0.1 \"8\" 8\n", "" },
+    { "unbalanced", unbalancedPath, header + "1:1:1 0.1 \"1\" 1\n1:1:2 0.1 \"2\" 2\n1:2:1 0.1 \"3\" 3\n1:2:2 0.1 \"4\" 4\n2:1:1 0.1 \"6\" 6\n3:1 0.1 \"7\" 7\n4:1 0.1 \"8\" 8\n", " --preferred-number-of-modules 2" },
+  };
+
+  for (const auto& c : cases) {
+    CAPTURE(c.name);
+    const std::string seedPath = std::string("fast_seeded_") + c.name + ".tree";
+    const std::string topPath = std::string("fast_seeded_") + c.name + "_top.clu";
+    {
+      std::ofstream out(seedPath.c_str());
+      out << c.seed;
+    }
+
+    double codelength = 0.0;
+    {
+      InfomapWrapper im(infomap::test::defaultFlags(std::string("-F --cluster-data ") + seedPath + c.flags));
+      im.readInputData(c.networkPath);
+      im.run();
+      infomap::test::checkRunSanity(im);
+      codelength = im.codelength();
+      std::ofstream out(topPath.c_str());
+      out << "# node_id module\n";
+      for (const auto& nodeModule : im.getModules(1))
+        out << nodeModule.first << ' ' << nodeModule.second << '\n';
+    }
+
+    InfomapWrapper top(infomap::test::defaultFlags(std::string("--two-level --no-infomap --cluster-data ") + topPath + c.flags));
+    top.readInputData(c.networkPath);
+    top.run();
+    CHECK(codelength <= top.codelength() + 1e-9 * std::max(1.0, std::abs(codelength)));
+
+    std::remove(seedPath.c_str());
+    std::remove(topPath.c_str());
+  }
+  std::remove(unbalancedPath.c_str());
+}
+
 TEST_CASE("The non-trivial top-module count describes the tree after the prune (#1361) [fast][core][partition][tree]")
 {
   // The prune dissolves one of ninetriangles' three super modules into its three
