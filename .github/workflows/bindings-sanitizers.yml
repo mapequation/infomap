@@ -102,7 +102,28 @@ jobs:
           sudo apt-get install -y valgrind
         shell: bash
 
+      # On Linux these two steps go through apt, which has stalled on a slow
+      # mirror until the job timeout (60 min, several times in Nov 2026). Each
+      # gets a bounded attempt; on a timeout, use-fast-apt-mirror clears the
+      # stalled apt and flips the mirror order, and the step runs once more.
       - name: Set up R
+        id: setup-r
+        continue-on-error: true
+        timeout-minutes: 6
+        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with:
+          r-version: release
+          use-public-rspm: true
+
+      - name: Reset apt for the R setup retry
+        if: steps.setup-r.outcome == 'failure' && hashFiles('.github/actions/use-fast-apt-mirror/action.yml') != ''
+        uses: ./.github/actions/use-fast-apt-mirror
+        with:
+          retry: "true"
+
+      - name: Set up R (retry)
+        if: steps.setup-r.outcome == 'failure'
+        timeout-minutes: 12
         uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
         with:
           r-version: release
@@ -114,6 +135,26 @@ jobs:
           python-version: "3.14"
 
       - name: Install R package dependencies
+        id: r-deps
+        continue-on-error: true
+        timeout-minutes: 8
+        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with:
+          working-directory: interfaces/R/infomap
+          extra-packages: |
+            any::testthat
+            any::igraph
+            any::withr
+
+      - name: Reset apt for the R dependency retry
+        if: steps.r-deps.outcome == 'failure' && hashFiles('.github/actions/use-fast-apt-mirror/action.yml') != ''
+        uses: ./.github/actions/use-fast-apt-mirror
+        with:
+          retry: "true"
+
+      - name: Install R package dependencies (retry)
+        if: steps.r-deps.outcome == 'failure'
+        timeout-minutes: 15
         uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
         with:
           working-directory: interfaces/R/infomap

@@ -17,6 +17,7 @@ R leg with it. Caught in CI once; pinned here so the next one is caught locally.
 
 from __future__ import annotations
 
+import json
 import re
 import tomllib
 from pathlib import Path
@@ -139,4 +140,26 @@ def test_the_ruff_pin_matches_the_pre_commit_hook():
     assert revs[0] == f"v{pins[0]}", (
         f"pyproject.toml pins ruff=={pins[0]} but .pre-commit-config.yaml runs "
         f"ruff-pre-commit {revs[0]}; bump both together"
+    )
+
+
+def test_the_pr_tier_native_exclude_matches_the_macos_config():
+    """On a PR, _native-build.yml drops macOS with an exclude entry.
+
+    An exclude entry only matches a combination whose `config` object equals
+    it, so an edit to the macOS config that is not mirrored in the exclude
+    would quietly put both macOS builds back on every PR.
+    """
+    path = WORKFLOW_DIR / "_native-build.yml"
+    if not path.is_file():
+        pytest.skip("workflows not available in this layout")
+    matrix = yaml.safe_load(path.read_text())["jobs"]["build"]["strategy"]["matrix"]
+    macos = [config for config in matrix["config"] if config["name"] == "macos"]
+    assert len(macos) == 1, "expected one macOS config in _native-build.yml"
+
+    match = re.search(r"fromJSON\('(\[\{\"config\".*?\])'\)", matrix["exclude"])
+    assert match, "cannot find the PR-tier exclude list in _native-build.yml"
+    assert json.loads(match.group(1)) == [{"config": macos[0]}], (
+        "the PR-tier exclude in _native-build.yml no longer equals the macOS "
+        "config, so PRs would build macOS again"
     )
