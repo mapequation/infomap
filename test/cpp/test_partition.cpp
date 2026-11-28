@@ -2775,8 +2775,8 @@ TEST_CASE("A meta-data search ending at singleton modules falls back to one modu
       const std::vector<std::pair<unsigned int, unsigned int>> links {
         { 1, 1 }, { 1, 2 }, { 1, 3 }, { 3, 3 }, { 3, 4 }, { 1, 4 }, { 2, 1 }, { 2, 2 }, { 2, 3 }, { 4, 2 }, { 4, 3 }, { 2, 4 }
       };
-      for (const auto& [source, target] : links)
-        im.addLink(source, target);
+      for (const auto& link : links)
+        im.addLink(link.first, link.second);
       im.addMetaData(1, 2);
       im.addMetaData(2, 1);
       im.addMetaData(3, 1);
