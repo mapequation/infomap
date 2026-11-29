@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file. Releases are automated with [release-please](https://github.com/googleapis/release-please), using [Conventional Commits](https://www.conventionalcommits.org) to determine version bumps and changelog entries.
 
+## [2.16.2](https://github.com/mapequation/infomap/compare/v2.16.1...v2.16.2) (2026-11-29)
+
+
+### Bug Fixes
+
+* remove StateNetwork::sumNodeWeight(), which never returned a node weight sum ([#1433](https://github.com/mapequation/infomap/issues/1433)) ([6e5eb4f](https://github.com/mapequation/infomap/commit/6e5eb4f905cd3ee4b8673c64a4f8bbd255033b8e))
+* skip whitespace-only lines in the network and cluster readers ([#1436](https://github.com/mapequation/infomap/issues/1436)) ([6f0dc95](https://github.com/mapequation/infomap/commit/6f0dc9547eddc810169c7b13423babbabc5ab31a))
+
 ## [2.16.1](https://github.com/mapequation/infomap/compare/v2.16.0...v2.16.1) (2026-11-28)
 
 
