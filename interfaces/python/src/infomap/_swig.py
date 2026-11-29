@@ -2140,9 +2140,6 @@ class StateNetwork(object):
     def numPhysicalNodes(self):
         return _infomap.StateNetwork_numPhysicalNodes(self)
 
-    def sumNodeWeight(self):
-        return _infomap.StateNetwork_sumNodeWeight(self)
-
     def numAggregatedLinks(self):
         return _infomap.StateNetwork_numAggregatedLinks(self)
 

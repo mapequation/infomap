@@ -115,7 +115,7 @@ void ClusterMap::readTree(const std::string& filename, bool includeFlow, const s
 
   while (!std::getline(input, line).fail()) {
     ++lineNr;
-    if (line.empty())
+    if (io::isBlank(line))
       continue;
     if (line[0] == '#') {
       // Header lines like `# path flow name node_id [...]` are just
@@ -246,7 +246,7 @@ void ClusterMap::readClu(const std::string& filename, bool includeFlow, const st
   std::map<unsigned int, RepeatCount> repeats;
 
   while (!std::getline(input, line).fail()) {
-    if (line.empty() || line[0] == '#' || line[0] == '*')
+    if (io::isBlank(line) || line[0] == '#' || line[0] == '*')
       continue;
 
     lineStream.clear();

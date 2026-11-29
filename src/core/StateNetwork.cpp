@@ -78,7 +78,6 @@ StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId)
   }
   auto& physNode = result.first->second;
   physNode.physId = physId;
-  m_sumNodeWeight += 1.0;
   return physNode;
 }
 
@@ -87,7 +86,6 @@ StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId, doubl
   auto& physNode = addPhysicalNode(physId);
   physNode.weight = weight;
   physNode.hasWeight = true;
-  m_sumNodeWeight += weight;
   return physNode;
 }
 
@@ -95,7 +93,6 @@ StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId, const
 {
   auto& physNode = addPhysicalNode(physId);
   m_names[physId] = name;
-  m_sumNodeWeight += 1.0;
   return physNode;
 }
 
@@ -104,7 +101,6 @@ StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId, doubl
   auto& physNode = addPhysicalNode(physId);
   physNode.weight = weight;
   physNode.hasWeight = true;
-  m_sumNodeWeight += weight;
   m_names[physId] = name;
   return physNode;
 }

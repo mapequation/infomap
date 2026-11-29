@@ -122,7 +122,6 @@ protected:
   mutable std::vector<double> m_linkWeights;
   mutable std::vector<double> m_linkFlows;
   unsigned int m_numStateNodesFound = 0;
-  double m_sumNodeWeight = 0.0;
   unsigned int m_numLinks = 0;
   double m_sumLinkWeight = 0.0;
   unsigned int m_numSelfLinksFound = 0;
@@ -230,7 +229,6 @@ public:
   const NodeMap& nodes() const { return m_nodes; }
   unsigned int numNodes() const { return m_nodes.size(); }
   unsigned int numPhysicalNodes() const { return m_numPhysicalNodesFound; }
-  double sumNodeWeight() const { return m_sumNodeWeight; }
 #ifndef SWIG
   // Mode B (multilayer) build representation, consumed only by the multilayer
   // expansion in Network. Hidden from the bindings: external callers read links
