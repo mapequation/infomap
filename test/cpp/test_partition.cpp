@@ -2760,6 +2760,36 @@ TEST_CASE("A tree row whose path is not positive integers separated by ':' is re
   }
 }
 
+// A blank line in a CRLF file reaches the readers as "\r". The .clu reader failed on it
+// as "Couldn't parse node key and cluster id from line ''" and the tree readers as
+// "Couldn't parse tree path".
+TEST_CASE("Cluster data readers skip whitespace-only lines, also with CRLF line endings [fast][core][partition][parser]")
+{
+  const auto clu = infomap::test::tempFilePath("infomap_blank_lines.clu");
+  {
+    std::ofstream out(clu, std::ios::binary);
+    out << "# node_id module\r\n1 1\r\n\r\n2 1\r\n \r\n3 2\r\n\r\n";
+  }
+  infomap::ClusterMap cluMap;
+  cluMap.readClusterData(clu);
+  CHECK(cluMap.clusterIds() == std::map<unsigned int, unsigned int> { { 1, 1 }, { 2, 1 }, { 3, 2 } });
+  std::remove(clu.c_str());
+
+  for (const std::string ext : { "tree", "ftree" }) {
+    CAPTURE(ext);
+    const auto tree = infomap::test::tempFilePath("infomap_blank_lines." + ext);
+    {
+      std::ofstream out(tree, std::ios::binary);
+      out << "# path flow name node_id\r\n1:1 0.5 \"A\" 1\r\n\r\n1:2 0.25 \"B\" 2\r\n\t\r\n2:1 0.25 \"C\" 3\r\n\r\n";
+    }
+    infomap::ClusterMap treeMap;
+    treeMap.readClusterData(tree);
+    REQUIRE(treeMap.treePaths().size() == 3);
+    CHECK(treeMap.treePaths()[2].path == infomap::Path { 2, 1 });
+    std::remove(tree.c_str());
+  }
+}
+
 } // namespace
 
 // Modules of single nodes score 0 on the meta-data term, so on this network the search
