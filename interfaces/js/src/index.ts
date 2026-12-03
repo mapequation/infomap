@@ -1,4 +1,5 @@
 import argumentsToString from "./arguments";
+import { disablesFileOutput } from "./file-output";
 import fileToString, {
   type TreeNode as Node,
   type TreeStateNode as StateNode,
@@ -176,22 +177,23 @@ class Infomap {
     const outNameMatches = [...args.matchAll(/--out-name\s+(\S+)/g)];
     const outNameFromArgs = outNameMatches[outNameMatches.length - 1]?.[1];
     const outName = outNameFromArgs ? outNameFromArgs : networkName;
+    // Split on runs of whitespace and drop the empties, the way the Node entry point
+    // does. Splitting on a single space passed argv entries a shell never would: the
+    // rendered form of an Arguments object starts with a space, so every object-args
+    // run sent an empty first argument, which only went unnoticed because the
+    // optional out_directory vector swallows stray positionals -- the same mechanism
+    // behind this issue's option-injection box.
+    const argv = args.split(/\s+/).filter(Boolean);
     // Whether output files are expected at all, so the worker can tell "the engine
     // wrote nothing" from "we looked in the wrong place".
-    const expectsOutputFiles = !/(?:^|\s)--no-file-output(?:\s|$)/.test(args);
+    const expectsOutputFiles = !disablesFileOutput(argv);
 
     const worker = createInfomapWorker();
     const id = this.workerId++;
     this.workers[id] = worker;
 
     worker.postMessage({
-      // Split on runs of whitespace and drop the empties, the way the Node entry point
-      // does. Splitting on a single space passed argv entries a shell never would: the
-      // rendered form of an Arguments object starts with a space, so every object-args
-      // run sent an empty first argument, which only went unnoticed because the
-      // optional out_directory vector swallows stray positionals -- the same mechanism
-      // behind this issue's option-injection box.
-      arguments: args.split(/\s+/).filter(Boolean),
+      arguments: argv,
       filename,
       network,
       outName,
