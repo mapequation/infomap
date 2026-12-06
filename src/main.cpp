@@ -22,8 +22,9 @@
 #include <csignal>
 #include <cstdio>
 // How the command line behaves as a process -- which status it leaves behind when a
-// signal stops it -- is POSIX behaviour. Windows has no signal death to report, and
-// the Emscripten worker calls main() without being a process of its own.
+// signal stops it, how its stdout is buffered -- is POSIX behaviour. Windows has no
+// signal death to report and no line buffering, and the Emscripten worker calls
+// main() without being a process of its own.
 #if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
 #define INFOMAP_POSIX_CLI 1
 #endif
@@ -144,6 +145,21 @@ int run(const std::string& flags)
 #ifndef AS_LIB
 int main(int argc, char* argv[])
 {
+#ifdef INFOMAP_POSIX_CLI
+  // stdout carries the run log, and stdio buffers it by the block whenever it is not
+  // a terminal. Through `| tee`, nohup or a batch system's log file a run therefore
+  // showed nothing until it ended, and a job killed outright (SIGKILL, the OOM
+  // killer) lost its log altogether, the part that would have said how far it got.
+  // Line buffering is what a terminal already gets. It has to be set before the
+  // first write.
+  //
+  // It also means a reader that stops reading ends the run at the next log line, by
+  // SIGPIPE, as for any process in a pipeline: `Infomap net out | head -3` stops
+  // before the result is written. A log shorter than one block used to stay in the
+  // buffer until exit, so such a run happened to finish.
+  std::setvbuf(stdout, nullptr, _IOLBF, 0);
+#endif
+
   std::ostringstream args("");
 
   for (int i = 1; i < argc; ++i) {

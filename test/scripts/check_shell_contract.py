@@ -1,0 +1,124 @@
+#!/usr/bin/env python3
+"""The command line has to behave like any other process in a shell pipeline.
+
+These are properties of the process rather than of the algorithm, and each was wrong
+without any test noticing, because the suite reads the files a run writes and not how
+the process around them behaves.
+
+Checks:
+  * the log reaches a pipe line by line while the run is still going
+"""
+
+import os
+import select
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+# ctest reports this return code as a skip rather than a pass.
+SKIP_RETURN_CODE = 77
+
+# First line of the run log. InfomapBase::run() prints it after the command line has
+# installed its signal handlers and before it opens the network file.
+LOG_HEADER = b"Infomap v"
+
+
+def _start_blocked_on_input(binary: str, work: Path) -> subprocess.Popen:
+    """Start a run that stops making progress at a known point, for as long as needed.
+
+    The network file is a FIFO nobody writes to, so the run prints its header and then
+    blocks opening its input. That is a state no timing can race: the run has started,
+    it has not finished, and it produces nothing more until the test lets it.
+    """
+    fifo = work / "blocked.net"
+    if not fifo.exists():
+        os.mkfifo(fifo)
+    return subprocess.Popen(
+        [binary, str(fifo), str(work / "out"), "--no-file-output"],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        bufsize=0,
+    )
+
+
+def _read_until(stream, needle: bytes, timeout: float) -> bytes:
+    """What arrives on the pipe until `needle` shows up, the pipe closes or time runs out."""
+    received = b""
+    deadline = time.monotonic() + timeout
+    while needle not in received:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            break
+        readable, _, _ = select.select([stream], [], [], remaining)
+        if not readable:
+            break
+        chunk = os.read(stream.fileno(), 65536)
+        if not chunk:
+            break
+        received += chunk
+    return received
+
+
+def _stop(process: subprocess.Popen) -> None:
+    if process.poll() is None:
+        process.kill()
+    process.communicate()
+
+
+def check_log_is_line_buffered(binary: str, work: Path) -> str | None:
+    # stdio buffers a stdout that is not a terminal by the block, so through a pipe the
+    # header stayed in the process until the run ended. Blocked on its input, the run
+    # never ends, and a block-buffered header never arrives.
+    process = _start_blocked_on_input(binary, work)
+    try:
+        received = _read_until(process.stdout, LOG_HEADER, timeout=20)
+        still_running = process.poll() is None
+    finally:
+        _stop(process)
+    if LOG_HEADER not in received:
+        return (
+            "the log did not reach a piped stdout while the run was going: got "
+            f"{received!r} in 20 s. It has to be flushed line by line, or `| tee` and "
+            "batch logs show nothing until the run ends and lose everything if it is "
+            "killed"
+        )
+    if not still_running:
+        return (
+            "the run ended instead of blocking on its input; the check proved nothing"
+        )
+    return None
+
+
+CHECKS = (check_log_is_line_buffered,)
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) != 2:
+        print("usage: check_shell_contract.py <infomap-binary>", file=sys.stderr)
+        return 2
+    binary = argv[1]
+
+    if sys.platform == "win32":
+        # Everything here is POSIX process behaviour -- FIFOs, signal delivery, line
+        # buffering -- and the command line only changes its ways on POSIX.
+        print("skipped: POSIX process behaviour only")
+        return SKIP_RETURN_CODE
+
+    failures = []
+    for check in CHECKS:
+        with tempfile.TemporaryDirectory() as tmp:
+            failure = check(binary, Path(tmp))
+        if failure is None:
+            print(f"{check.__name__}: ok")
+        else:
+            failures.append(f"{check.__name__}: {failure}")
+
+    for failure in failures:
+        print(failure, file=sys.stderr)
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))
