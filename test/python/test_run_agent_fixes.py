@@ -312,3 +312,220 @@ def test_default_console_options_do_not_warn():
         warnings.simplefilter("always")
         run(_LINKS, seed=1, options=Options(verbosity_level=1))
     assert not any("no effect" in str(r.message) for r in _user_warnings(records))
+
+
+# -- graph adapters warn when numeric edge data is not read as weights --------
+
+
+def _flows_graph():
+    g = nx.DiGraph()
+    g.add_edge("a", "b", passengers=30)
+    g.add_edge("b", "c", passengers=5)
+    g.add_edge("c", "a", passengers=12)
+    return g
+
+
+def test_networkx_warns_when_numeric_edge_data_is_not_the_weight_key():
+    # nx.from_pandas_edgelist(df, edge_attr="passengers") keeps the weights
+    # under "passengers"; the default weight="weight" used to read none of them
+    # and run unweighted without a word.
+    with pytest.warns(UserWarning, match=r"'passengers'.*weight='passengers'"):
+        run(_flows_graph(), seed=1)
+    with pytest.warns(UserWarning, match="every link got weight 1"):
+        find_communities(_flows_graph(), seed=1)
+    with pytest.warns(UserWarning, match="no edge has a 'wieght' attribute"):
+        Network.from_networkx(_flows_graph(), weight="wieght")
+
+
+def test_networkx_weight_warning_is_silent_when_the_choice_is_explicit():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        Network.from_networkx(_flows_graph(), weight="passengers")
+        Network.from_networkx(_flows_graph(), weight=None)
+        find_communities(_flows_graph(), weight=None, seed=1)
+
+
+def test_networkx_weight_warning_ignores_non_numeric_and_missing_edge_data():
+    plain = nx.path_graph(4)
+    tagged = nx.Graph()
+    tagged.add_edge(0, 1, color="red", observed=True)
+    weighted = nx.Graph()
+    weighted.add_edge(0, 1, weight=2.0, year=2021)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for graph in (plain, tagged, weighted):
+            run(graph, seed=1)
+
+
+def test_networkx_named_weight_changes_the_result_the_warning_is_about():
+    # The warning is worth its noise only because the two runs differ.
+    g = nx.Graph()
+    for u, v, w in [(0, 1, 9), (1, 2, 9), (2, 0, 9), (2, 3, 1), (3, 4, 9)]:
+        g.add_edge(u, v, strength=w)
+    for u, v, w in [(4, 5, 9), (5, 3, 9), (0, 3, 5), (1, 4, 5)]:
+        g.add_edge(u, v, strength=w)
+    with pytest.warns(UserWarning, match="'strength'"):
+        unweighted = run(g, seed=1, num_trials=5)
+    weighted = run(Network.from_networkx(g, weight="strength"), seed=1, num_trials=5)
+    assert weighted.codelength != pytest.approx(unweighted.codelength)
+
+
+def test_igraph_warns_when_numeric_edge_attribute_is_not_named_weight():
+    ig = pytest.importorskip("igraph")
+    g = ig.Graph(n=3, edges=[(0, 1), (1, 2)])
+    g.es["strength"] = [2.0, 3.0]
+    g.es["label"] = ["x", "y"]
+    with pytest.warns(UserWarning, match=r"'strength'.*edge_weights='strength'"):
+        run(g, seed=1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        Network.from_igraph(g, edge_weights="strength")
+        g.es["weight"] = [1.0, 1.0]
+        run(g, seed=1)
+
+
+def test_igraph_weight_warning_ignores_non_numeric_edge_attributes():
+    ig = pytest.importorskip("igraph")
+    g = ig.Graph(n=3, edges=[(0, 1), (1, 2)])
+    g.es["label"] = ["x", "y"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        run(g, seed=1)
+
+
+# -- run() numbers named links; the builders say what an id must be -----------
+
+_NAMED_LINKS = [
+    ("ann", "bo", 3.0),
+    ("bo", "cy", 2.0),
+    ("cy", "ann", 4.0),
+    ("cy", "di", 1.0),
+    ("di", "ed", 5.0),
+    ("ed", "flo", 2.0),
+    ("flo", "di", 3.0),
+]
+_NUMBERED_LINKS = [(0, 1, 3.0), (1, 2, 2.0), (2, 0, 4.0), (2, 3, 1.0)] + [
+    (3, 4, 5.0),
+    (4, 5, 2.0),
+    (5, 3, 3.0),
+]
+
+
+def test_run_numbers_named_links_in_first_seen_order():
+    named = run(_NAMED_LINKS, seed=1, num_trials=3)
+    numbered = run(_NUMBERED_LINKS, seed=1, num_trials=3)
+    assert named.codelength == numbered.codelength
+    assert named.modules() == numbered.modules()
+    assert named.names == {0: "ann", 1: "bo", 2: "cy", 3: "di", 4: "ed", 5: "flo"}
+
+
+def test_run_named_links_read_back_by_name():
+    result = run(_NAMED_LINKS, seed=1, num_trials=3)
+    by_name = result.modules(names=True)
+    assert set(by_name) == {"ann", "bo", "cy", "di", "ed", "flo"}
+    assert by_name["ann"] == by_name["bo"] == by_name["cy"]
+    assert by_name["di"] == by_name["ed"] == by_name["flo"]
+    assert by_name["ann"] != by_name["di"]
+
+
+def test_run_named_links_from_a_one_shot_iterator():
+    # A generator can be read only once: the names are numbered from the
+    # columns the first pass collected, not by iterating the input again.
+    result = run((link for link in _NAMED_LINKS), seed=1)
+    assert result.num_nodes == 6
+
+
+def test_run_named_links_accept_initial_partition_by_name():
+    partition = {"ann": 1, "bo": 1, "cy": 1, "di": 2, "ed": 2, "flo": 2}
+    result = run(_NAMED_LINKS, initial_partition=partition, no_infomap=True)
+    assert result.num_top_modules == 2
+    by_name = result.modules(names=True)
+    assert by_name["ann"] != by_name["di"]
+
+
+def test_run_named_links_from_dataframe_rows_and_object_array():
+    pd = pytest.importorskip("pandas")
+    df = pd.DataFrame(_NAMED_LINKS, columns=["origin", "destination", "passengers"])
+    expected = run(_NAMED_LINKS, seed=1).modules(names=True)
+    assert run(df.itertuples(index=False), seed=1).modules(names=True) == expected
+    assert run(df.to_numpy(), seed=1).modules(names=True) == expected
+
+
+def test_run_integer_links_are_left_alone():
+    result = run(_LINKS, seed=1)
+    assert result.names == {}
+    assert set(result.modules()) == {1, 2, 3, 4, 5, 6}
+    assert result.modules(names=True) == result.modules()
+
+
+def test_run_names_a_number_among_the_names_too():
+    result = run([("a", 7), (7, 8), (8, "a")], seed=1)
+    assert result.names == {0: "a", 1: "7", 2: "8"}
+
+
+def test_run_refuses_digit_string_ids_with_the_conversion():
+    # csv.reader rows: numbering "1" as some other id would let the reader
+    # address the wrong node by the number in the file.
+    with pytest.raises(TypeError, match=r"strings of digits.*int\(source\)"):
+        run([("1", "2"), ("2", "3")])
+
+
+def test_run_names_the_header_row_and_the_unconverted_weight():
+    with pytest.raises(TypeError, match="got 'passengers'.*header row"):
+        run([("origin", "destination", "passengers"), ("a", "b", 3)])
+    with pytest.raises(TypeError, match=r"got '274'.*float\(weight\)"):
+        run([("NAP", "FCO", "274")])
+
+
+@pytest.mark.parametrize(
+    ("links", "message"),
+    [
+        ([(-1, 2), (2, 3)], "integers from 0 to 4294967295, got -1"),
+        ([(1.5, 2)], "got 1.5"),
+        ([("a", None), ("a", "b")], r"one is missing \(None\)"),
+        ([("a", float("nan"))], r"one is missing \(nan\)"),
+        ([((1, 2), (1, 3))], r"got \(1, 2\)"),
+    ],
+)
+def test_run_says_which_link_endpoint_it_cannot_read(links, message):
+    with pytest.raises(TypeError, match=message):
+        run(links)
+
+
+def test_builders_say_that_ids_are_integers_instead_of_a_swig_dump():
+    for add in (Network().add_link, Infomap().add_link):
+        with pytest.raises(TypeError, match=r"got the string 'a'.*infomap\.run"):
+            add("a", "b")
+        with pytest.raises(TypeError, match="integers from 0 to 4294967295, got -1"):
+            add(-1, 2)
+        with pytest.raises(TypeError, match="weights must be numbers, got 'x'"):
+            add(1, 2, "x")
+    for add_links in (Network().add_links, Infomap().add_links):
+        with pytest.raises(TypeError, match=r"got the string 'a' in link \('a', 'b'"):
+            add_links([(1, 2), ("a", "b")])
+
+
+def test_multilayer_builders_name_the_refused_value_too():
+    with pytest.raises(TypeError, match="multilayer intra-link ids.*'a'") as error:
+        Network().add_multilayer_intra_links([(1, "a", "b")])
+    # The run(links) pointer is for first-order links only.
+    assert "infomap.run" not in str(error.value)
+
+
+# -- the documented recipe for scoring a partition you already have ----------
+
+
+def test_no_infomap_scores_the_initial_partition_as_given():
+    links = [(1, 2), (1, 3), (2, 3), (4, 5), (4, 6), (5, 6), (3, 4)]
+    good = {1: 1, 2: 1, 3: 1, 4: 2, 5: 2, 6: 2}
+    bad = {1: 1, 2: 2, 3: 1, 4: 2, 5: 1, 6: 2}
+
+    scored = run(links, initial_partition=good, options=Options(no_infomap=True))
+
+    # Nothing is optimized: the partition comes back unchanged, and its
+    # codelength is the one a search reaches on these two triangles.
+    assert scored.modules() == good
+    assert scored.codelength == pytest.approx(run(links).codelength)
+    worse = run(links, initial_partition=bad, options=Options(no_infomap=True))
+    assert worse.modules() == bad
+    assert worse.codelength > scored.codelength

@@ -129,6 +129,9 @@
     },
     "--silent": {
       "python": "Suppress console output. The Python API is already quiet by default; to see the engine log, use infomap.enable_log() rather than this flag. The command-line interface is unaffected."
+    },
+    "--two-level": {
+      "python": "Optimize a two-level partition instead of the default multi-level hierarchy. Not needed to get a flat partition: result.modules() gives each node its top module on any result. Pass it when the two-level solution itself is what you want."
     }
   },
   "types": {

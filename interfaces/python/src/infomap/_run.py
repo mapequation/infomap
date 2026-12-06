@@ -12,7 +12,9 @@ Dispatch by input type:
 - ``networkx.Graph`` / ``igraph.Graph`` / SciPy sparse matrix / a ``(2, E)``
   edge index (ndarray or tensor) / a ``str``/``os.PathLike`` network file / an
   iterable of ``(u, v[, w])`` links -> build an :class:`infomap.Infomap`, load
-  via the matching adapter, then ``im.run()``.
+  via the matching adapter, then ``im.run()``. The endpoints of a link iterable
+  are integer node ids or string names; names are numbered and kept as node
+  names.
 
 The options are passed as the keyword ``options`` (an :class:`Options`
 instance or mapping) and/or as keyword ``**overrides``; overrides win.
@@ -20,11 +22,20 @@ instance or mapping) and/or as keyword ``**overrides``; overrides win.
 
 from __future__ import annotations
 
+import math
 import os
 import warnings
 from collections.abc import Iterable, Mapping
+from numbers import Real
 from typing import TYPE_CHECKING, Any
 
+from ._network_input import (
+    first_order_unpacker,
+    is_numpy_input,
+    link_type_error,
+    split_optional_weight_rows,
+    weight_type_error,
+)
 from ._options import (
     _OPTION_FIELD_NAMES,
     Options,
@@ -348,6 +359,89 @@ def _reject_adapter_kwargs(kind: str, user_keys: set) -> None:
     raise TypeError(message)
 
 
+def _number_named_links(sources: list, targets: list, weights: list) -> dict[int, Any]:
+    """Replace node names in the link columns by ids; return ``{id: name}``.
+
+    Called once the engine has refused the columns as they are. The links are
+    named when an endpoint is a string: every distinct endpoint -- a number
+    among the names too -- is then numbered from 0 in first-seen order, the
+    rule the graph adapters apply to a graph with non-integer labels. Anything
+    else the engine refuses (a negative or fractional id, a missing value, a
+    weight that is not a number) has no reading as a name and raises the
+    readable error.
+
+    A column of digit strings (``csv.reader`` rows) is refused rather than
+    numbered: ``"7"`` would become some other id, and reading the result by the
+    number in the file would then silently address a different node.
+    """
+    named = False
+    for row in zip(sources, targets, weights, strict=True):
+        for value in row[:2]:
+            if isinstance(value, str):
+                named = True
+            elif not isinstance(value, Real) or math.isnan(value):
+                missing = value is None or isinstance(value, Real)
+                problem = f"one is missing ({value!r})" if missing else f"got {value!r}"
+                raise TypeError(
+                    "infomap.run() reads a link's endpoints as integer node ids "
+                    f"or as string names, but {problem} in link {row!r}."
+                )
+    if not named:
+        # Numbers the engine refuses, or a weight it cannot read.
+        explained = link_type_error("link", (sources, targets), weights)
+        raise explained or TypeError("infomap.run() could not read the links.")
+    for row in zip(sources, targets, weights, strict=True):
+        if not isinstance(row[2], Real):
+            raise weight_type_error("link", row)
+
+    name_to_id: dict[Any, int] = {}
+    for index, (source, target) in enumerate(zip(sources, targets, strict=True)):
+        sources[index] = name_to_id.setdefault(source, len(name_to_id))
+        targets[index] = name_to_id.setdefault(target, len(name_to_id))
+    if all(isinstance(name, str) and name.isdecimal() for name in name_to_id):
+        raise TypeError(
+            "infomap.run() got node ids as strings of digits (such as "
+            f"{next(iter(name_to_id))!r}), as rows read with csv.reader are. "
+            "Convert them first -- (int(source), int(target), float(weight)) -- "
+            "so the ids in the result are the ids in your data."
+        )
+    return {node_id: name for name, node_id in name_to_id.items()}
+
+
+def _add_link_iterable(im: Any, links: Any) -> dict[int, Any]:
+    """Add an iterable of ``(u, v[, w])`` links; return ``{id: name}``.
+
+    Integer ids go straight to the engine, as ``Infomap.add_links`` sends them.
+    When the endpoints are names instead -- the rows of a CSV file or a
+    DataFrame -- they are numbered here and attached as node names, so
+    ``result.names`` and the ``name`` column carry them back. The mapping is
+    empty for integer ids.
+    """
+    if is_numpy_input(links):
+        if getattr(links, "dtype", None) is None or links.dtype.kind in "uifb":
+            im.add_links(links)
+            return {}
+        # An object or string array -- df[["source", "target"]].to_numpy() with
+        # name columns -- is read row by row like any other iterable.
+        links = links.tolist()
+
+    sources, targets, weights = split_optional_weight_rows(
+        links,
+        row_name="link",
+        valid_lengths=(2, 3),
+        unpack=first_order_unpacker(),
+        length_description="2 or 3 values",
+    )
+    try:
+        im._core.addLinks(sources, targets, weights)
+        return {}
+    except TypeError:
+        id_to_name = _number_named_links(sources, targets, weights)
+    im._core.addLinks(sources, targets, weights)
+    im.set_names({node_id: str(name) for node_id, name in id_to_name.items()})
+    return id_to_name
+
+
 # Common-tier engine keywords that are first-class on run(); excluded from the
 # link-iterable adapter guard below because `directed` is both a common-tier
 # engine flag (valid on a link iterable) and a scipy/edge_index adapter kwarg.
@@ -481,7 +575,9 @@ def run(
         (default 1).
     two_level : bool, optional
         Optimize a two-level partition instead of the default multilevel
-        hierarchy.
+        hierarchy. Not needed to get a flat partition:
+        ``result.modules()`` gives each node its top module on any result.
+        Pass it when the two-level solution itself is what you want.
     directed : bool, optional
         Treat links as directed (shorthand for ``flow_model="directed"``).
         For a graph, file, or link-iterable input this is an engine flag; for a
@@ -497,7 +593,9 @@ def run(
         Raw Infomap arguments prepended before the rendered options -- the
         escape hatch for full CLI parity.
     initial_partition : mapping, optional
-        Initial module assignment for this run only.
+        Initial module assignment for this run only. With the ``no_infomap``
+        option nothing is optimized, so the result scores the partition as
+        given (see the Notes).
     **overrides
         Any other Infomap engine option, as a keyword argument, forwarded to
         :class:`Options`. Convenient for a one-off; for a reusable or validated
@@ -531,6 +629,34 @@ def run(
     ``Network.from_*`` constructor, rather than silently ignoring it or building
     a different graph.
 
+    The endpoints of a link iterable may be names instead of ids. When any of
+    them is a string, the distinct endpoints are numbered from 0 in first-seen
+    order and kept as node names, so ``result.modules(names=True)``,
+    ``result.names`` and the ``name`` column of ``result.to_dataframe()`` read
+    in the names you passed -- the rows of a CSV file or a DataFrame need no id
+    table of their own::
+
+        rows = df[["origin", "destination", "passengers"]].itertuples(index=False)
+        result = infomap.run(rows, directed=True)
+        result.modules(names=True)  # {"OSL": 1, "ARN": 1, ...}
+
+    The builders (``Network.add_link`` / ``add_links``) take integer ids only.
+
+    To score a partition you already have instead of searching for one, pass
+    it as ``initial_partition`` together with the ``no_infomap`` option. The
+    result's ``codelength`` is then the codelength of that partition, comparable
+    with the one a search returns on the same network and options::
+
+        mine = {1: 1, 2: 1, 3: 1, 4: 2, 5: 2, 6: 2}
+        scored = infomap.run(
+            links, initial_partition=mine, options=Options(no_infomap=True)
+        )
+        scored.codelength
+
+    Printing a result shows what the run assumed (``flow_model``,
+    ``num_trials``, ``seed``). A link list or a network file runs undirected
+    with a single trial unless you pass ``directed=True`` and ``num_trials``.
+
     A 2-row *integer* array/tensor is read as a ``(2, E)`` edge index. A weighted
     link matrix (rows of ``(source, target, weight)``) has a float column and is
     read as link rows; to pass integer link rows explicitly, use a list of
@@ -552,6 +678,12 @@ def run(
     4 2
     5 2
     6 2
+
+    Links between named nodes, read back by name:
+
+    >>> result = run([("ann", "bo"), ("bo", "cy"), ("cy", "ann"), ("cy", "di")])
+    >>> sorted(result.modules(names=True).items())
+    [('ann', 1), ('bo', 1), ('cy', 1), ('di', 1)]
     """
     # Imported lazily to avoid an import cycle with the facade, which exposes
     # this function as ``infomap.run``.
@@ -753,7 +885,7 @@ def run(
             "(iterating one yields its column labels, not edge rows). Pass the "
             "edge columns as an array, e.g. "
             "infomap.run(df[['source', 'target']].to_numpy()) (add a weight "
-            "column for weighted links)."
+            "column for weighted links; the node columns may hold names)."
         )
 
     # A dense adjacency matrix is 2-D and iterable, but handing its rows to
@@ -777,8 +909,12 @@ def run(
         _reject_iterable_adapter_kwargs(user_keys)
         _reject_foreign_adapter_kwargs("a link iterable", leftover)
         im = Infomap(args=args, options=resolved_options, **facade_kwargs)
-        im.add_links(input)
-        return im.run(initial_partition=initial_partition)
+        im.node_id_to_label = _add_link_iterable(im, input)
+        return im.run(
+            initial_partition=_partition_to_internal_ids(
+                initial_partition, im.node_id_to_label
+            )
+        )
 
     raise TypeError(
         f"Unsupported input type for infomap.run: {type(input).__name__}. "

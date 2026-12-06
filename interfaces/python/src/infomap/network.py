@@ -35,6 +35,7 @@ from ._logging import is_routed as _is_log_routed
 from ._network_input import add_bulk_links as _add_bulk_links
 from ._network_input import first_order_unpacker as _first_order_unpacker
 from ._network_input import flat_multilayer_unpacker as _flat_multilayer_unpacker
+from ._network_input import link_type_error as _link_type_error
 from ._network_input import paired_multilayer_unpacker as _paired_multilayer_unpacker
 from ._renamed import renamed_keyword as _renamed_keyword
 from ._run import _UNSET
@@ -195,6 +196,13 @@ class Network(_NetworkWritersMixin):
         :meth:`from_igraph` ``edge_weights`` / ``vertex_weights``,
         :meth:`from_scipy_sparse_matrix` ``weighted``, :meth:`from_edge_index`
         ``edge_weight``.
+
+        An edge without the ``weight`` key gets weight 1. When no edge has it
+        but the edges carry other numeric data -- a graph built with
+        ``nx.from_pandas_edgelist(df, edge_attr="passengers")``, say -- a
+        :class:`UserWarning` names those keys, because the run would otherwise
+        be unweighted without a sign. Name the key to use it, or pass
+        ``weight=None`` to run unweighted on purpose.
         """
         from .io.networkx import add_networkx_graph as _add_networkx_graph
 
@@ -264,6 +272,12 @@ class Network(_NetworkWritersMixin):
         design: :meth:`from_networkx` ``weight``,
         :meth:`from_scipy_sparse_matrix` ``weighted``, :meth:`from_edge_index`
         ``edge_weight``.
+
+        With ``edge_weights=None`` a ``"weight"`` edge attribute is read when
+        the graph has one, and every edge gets weight 1 otherwise. In that
+        case a :class:`UserWarning` names any other numeric edge attributes,
+        because the run would otherwise be unweighted without a sign; name the
+        attribute to use it.
         """
         from .io.igraph import add_igraph_graph as _add_igraph_graph
 
@@ -744,7 +758,15 @@ class Network(_NetworkWritersMixin):
         target_id : int
         weight : float, optional
         """
-        self._core.addLink(source_id, target_id, weight)
+        try:
+            self._core.addLink(source_id, target_id, weight)
+        except TypeError:
+            explained = _link_type_error(
+                "link", ((source_id,), (target_id,)), (weight,)
+            )
+            if explained is None:
+                raise
+            raise explained from None
         return self
 
     def add_links(self, links: Any) -> Network:
@@ -873,12 +895,43 @@ class Network(_NetworkWritersMixin):
     def add_multilayer_intra_links(self, links: Any) -> Network:
         """Add several intra-layer links.
 
+        With intra-layer links only, Infomap couples the layers itself: at each
+        step the random walker relaxes to another layer of its current physical
+        node with probability ``multilayer_relax_rate`` (default ``0.15``).
+        Add explicit couplings with :meth:`add_multilayer_inter_links` instead.
+
         Parameters
         ----------
         links : iterable of tuples
             Iterable of tuples of the form
             ``(layer_id, source_node_id, target_node_id, [weight])``.
             NumPy arrays must be 2-dimensional with 3 or 4 columns.
+
+        Examples
+        --------
+        Two layers that share physical node ``1``. A multilayer result assigns
+        modules to state nodes, one per (layer, node), so read it with
+        ``states=True``:
+
+        >>> import infomap
+        >>> network = infomap.Network()
+        >>> _ = network.add_multilayer_intra_links([
+        ...     (1, 1, 2), (1, 2, 3), (1, 3, 1),  # layer 1: nodes 1, 2, 3
+        ...     (2, 1, 4), (2, 4, 5), (2, 5, 1),  # layer 2: nodes 1, 4, 5
+        ... ])
+        >>> result = infomap.run(network, seed=123)
+        >>> for node in result.nodes(states=True):
+        ...     print(node.layer_id, node.node_id, node.module_id)
+        1 1 1
+        1 2 1
+        1 3 1
+        2 4 2
+        2 5 2
+        2 1 2
+
+        Node ``1`` is in both modules, once per layer.
+        ``result.to_dataframe(states=True)`` gives the same rows as a table,
+        with ``state_id`` and ``layer_id`` columns.
         """
         _add_bulk_links(
             links,

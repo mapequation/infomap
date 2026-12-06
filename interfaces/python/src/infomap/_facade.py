@@ -33,6 +33,7 @@ from ._logging import is_routed as _is_log_routed
 from ._network_input import add_bulk_links as _add_bulk_links
 from ._network_input import first_order_unpacker as _first_order_unpacker
 from ._network_input import flat_multilayer_unpacker as _flat_multilayer_unpacker
+from ._network_input import link_type_error as _link_type_error
 from ._network_input import paired_multilayer_unpacker as _paired_multilayer_unpacker
 from ._options import (
     _UNSET,
@@ -588,8 +589,10 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             Deprecated. Accepted for backward compatibility; has no effect. Passing it
             explicitly emits a FutureWarning.
         two_level : bool, optional
-            Optimize a two-level partition instead of the default multi-level hierarchy
-            (default False).
+            Optimize a two-level partition instead of the default multi-level hierarchy.
+            Not needed to get a flat partition: result.modules() gives each node its top
+            module on any result. Pass it when the two-level solution itself is what you
+            want (default False).
         flow_model : str, optional
             Choose how Infomap derives flow from the input links. Options: undirected,
             directed, undirdir, outdirdir, rawdir, precomputed.
@@ -1410,7 +1413,15 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         target_id : int
         weight : float, optional
         """
-        self._core.addLink(source_id, target_id, weight)
+        try:
+            self._core.addLink(source_id, target_id, weight)
+        except TypeError:
+            explained = _link_type_error(
+                "link", ((source_id,), (target_id,)), (weight,)
+            )
+            if explained is None:
+                raise
+            raise explained from None
 
     def add_links(self, links: Any) -> None:
         """Add several links.

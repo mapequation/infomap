@@ -118,6 +118,24 @@ def test_network_from_file_raises_the_same_type_as_infomap_read_file(
         Network.from_file(unparsable_network_file)
 
 
+@pytest.mark.parametrize(
+    "line", ["source,target,weight", "1,2,0.5", "OSL ARN 12"], ids=str
+)
+def test_link_parse_error_says_what_a_link_line_looks_like(tmp_path, line):
+    # A CSV export is the usual way to get here: a header row, commas, or node
+    # names. The error quotes the line and names the format it expected.
+    path = tmp_path / "links.csv"
+    path.write_text(f"{line}\n")
+
+    with pytest.raises(NetworkParseError) as raised:
+        Network.from_file(str(path))
+
+    message = str(raised.value)
+    assert message.startswith(f"Can't parse link data from line '{line}': ")
+    assert "'source target [weight]'" in message
+    assert "integer node ids separated by whitespace" in message
+
+
 def test_run_time_input_failure_raises_network_parse_error(make_infomap):
     im = make_infomap(cluster_data="/nonexistent/partition.clu")
     im.add_link(1, 2)

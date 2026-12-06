@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import warnings
 from collections.abc import Mapping
+from numbers import Real
 from typing import TYPE_CHECKING, Any
 
-from .._options import _UNSET
+from .._options import _UNSET, _external_stacklevel
 from ._arrays import apply_node_meta_data, community_node_data
 
 if TYPE_CHECKING:
@@ -35,6 +37,46 @@ def _label_to_internal_id(labels):
     ):
         return {label: label for label in labels}
     return {label: index for index, label in enumerate(labels)}
+
+
+# How many edges the unread-weight check inspects. It only runs when no edge
+# carried the weight key, and a sample is enough to name the candidates.
+_UNREAD_WEIGHT_SAMPLE = 100
+
+
+def _warn_unread_edge_weights(g, weight):
+    """Warn that numeric edge data was not read as link weights.
+
+    The adapter reads one edge-data key (``weight="weight"`` by default) and
+    falls back to weight 1 where it is missing. A graph built with another key,
+    such as ``nx.from_pandas_edgelist(df, edge_attr="passengers")``, therefore
+    ran unweighted with no sign that its numbers were ignored. Called only when
+    no edge carried ``weight``, so it costs nothing on a graph that has it.
+    """
+    candidates = []
+    for index, (_source, _target, data) in enumerate(g.edges.data()):
+        if index >= _UNREAD_WEIGHT_SAMPLE:
+            break
+        for key, value in data.items():
+            if (
+                isinstance(value, Real)
+                and not isinstance(value, bool)
+                and key not in candidates
+            ):
+                candidates.append(key)
+    if not candidates:
+        return
+    names = ", ".join(repr(key) for key in candidates)
+    warnings.warn(
+        f"no edge has a {weight!r} attribute, so every link got weight 1, but "
+        f"the edges carry other numeric data: {names}. To use one as the link "
+        f"weight, name it: infomap.Network.from_networkx(g, "
+        f"weight={candidates[0]!r}) or infomap.find_communities(g, "
+        f"weight={candidates[0]!r}). Pass weight=None to run unweighted "
+        "without this warning.",
+        UserWarning,
+        stacklevel=_external_stacklevel(),
+    )
 
 
 def _announce_removed_fields(options, infomap_options):
@@ -403,6 +445,9 @@ def add_networkx_graph(
             node_name = _state_label_name(node, name)
             infomap.add_node(_node_id, name=node_name)
 
+    # Whether any edge carried the weight key; the unread-weight warning below
+    # only applies when none did.
+    weight_seen = weight is None
     if is_multilayer_network:
         for source, target, data in g.edges.data():
             source_state_id = node_map[source]
@@ -411,7 +456,11 @@ def add_networkx_graph(
             target_layer_id = layer_ids[target]
             source_node_id = phys_map[node_ids[source]]
             target_node_id = phys_map[node_ids[target]]
-            edge_weight = data[weight] if weight is not None and weight in data else 1.0
+            if weight is not None and weight in data:
+                edge_weight = data[weight]
+                weight_seen = True
+            else:
+                edge_weight = 1.0
 
             if multilayer_inter_intra_format:
                 if source_layer_id == target_layer_id:
@@ -444,8 +493,15 @@ def add_networkx_graph(
                 )
     else:
         for source, target, data in g.edges.data():
-            edge_weight = data[weight] if weight is not None and weight in data else 1.0
+            if weight is not None and weight in data:
+                edge_weight = data[weight]
+                weight_seen = True
+            else:
+                edge_weight = 1.0
             infomap.add_link(node_map[source], node_map[target], edge_weight)
+
+    if not weight_seen:
+        _warn_unread_edge_weights(g, weight)
 
     if meta_attribute is not None:
         encoding = apply_node_meta_data(

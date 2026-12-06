@@ -14,7 +14,9 @@ Call :func:`infomap.run` on a network and read the immutable :class:`Result`::
 
 ``run`` accepts a NetworkX or igraph graph, a SciPy sparse matrix, a ``(2, E)``
 edge index, a network file path, an iterable of ``(u, v[, w])`` links, or a
-prebuilt :class:`Network`. The bundled example networks in
+prebuilt :class:`Network`. Links may join integer ids or string names -- the
+rows of a CSV file or a DataFrame, say -- and ``result.modules(names=True)``
+reads the partition back by name. The bundled example networks in
 :mod:`infomap.datasets` need no graph library, e.g.
 ``infomap.run(infomap.datasets.two_triangles())``.
 

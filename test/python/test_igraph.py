@@ -195,8 +195,11 @@ def test_add_igraph_graph_supports_edge_weight_inputs():
     add_igraph_graph(sequence_recorder, graph, edge_weights=[5, 6, 7])
     assert sequence_recorder.links == [(0, 1, 5.0), (1, 2, 6.0), (0, 2, 7.0)]
 
+    # No "weight" attribute, so None still means unit weights -- and says that
+    # the numeric "strength" attribute was left unread.
     unweighted_recorder = Recorder()
-    add_igraph_graph(unweighted_recorder, graph, edge_weights=None)
+    with pytest.warns(UserWarning, match="'strength'"):
+        add_igraph_graph(unweighted_recorder, graph, edge_weights=None)
     assert unweighted_recorder.links == [(0, 1, 1.0), (1, 2, 1.0), (0, 2, 1.0)]
 
 
