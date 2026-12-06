@@ -5,6 +5,8 @@ Settings alias has been removed.
 """
 
 import dataclasses
+import inspect
+import re
 import warnings
 
 import infomap
@@ -54,6 +56,48 @@ def test_options_repr_shows_only_non_default_fields():
     assert repr(Options(num_trials=10)) == "Options(num_trials=10)"
     o = Options(num_trials=10, seed=1, flow_model="directed")
     assert eval(repr(o), {"Options": Options}) == o
+
+
+@pytest.mark.fast
+def test_options_signature_lists_every_option_with_its_default():
+    # The metaclass __call__ behind the "did you mean" check made
+    # inspect.signature(Options) read (*args, **kwargs), so the one place a
+    # default is machine-readable showed none of them.
+    signature = inspect.signature(Options)
+    option_fields = dataclasses.fields(Options)
+
+    assert list(signature.parameters) == [field.name for field in option_fields]
+    for field in option_fields:
+        assert signature.parameters[field.name].default == field.default
+    assert signature.parameters["num_trials"].default == 1
+    assert signature.parameters["seed"].default == 123
+
+    bound = signature.bind(num_trials=5)
+    assert Options(*bound.args, **bound.kwargs) == Options(num_trials=5)
+
+
+@pytest.mark.fast
+def test_options_reference_states_every_concrete_default():
+    # A reader of the parameter reference should not need the source to learn
+    # that silence means one trial with seed 123. False (a flag) and None (left
+    # to the engine) are stated once for all options instead.
+    doc = inspect.getdoc(Options)
+    assert doc is not None
+    entries = dict(
+        re.findall(
+            r"^(\w+) : [^\n]*\n((?:(?:    [^\n]*)?\n)+)", doc + "\n", re.MULTILINE
+        )
+    )
+
+    for field in dataclasses.fields(Options):
+        # "Engine default: N." is the separate note for a None sentinel.
+        entry = " ".join(entries[field.name].split()).replace("Engine default: ", "")
+        stated = re.search(r"Default: (\S+)\.(?: |$)", entry)
+        if field.default is None or field.default is False:
+            assert stated is None, field.name
+        else:
+            assert stated is not None, field.name
+            assert stated.group(1) == repr(field.default), field.name
 
 
 @pytest.mark.fast
