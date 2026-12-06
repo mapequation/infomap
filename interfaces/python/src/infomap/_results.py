@@ -122,13 +122,16 @@ _DEFAULT_TO_DATAFRAME_COLUMNS = ("node_id", "module_id", "flow", "path", "name")
 _DATAFRAME_COLUMN_ALIASES = {"community": "module_id"}
 
 
-def _unknown_dataframe_column_error(requested) -> ValueError:
+def _unknown_dataframe_column_error(requested, extra=()) -> ValueError:
     # Shared by the legacy accessors and Result._column so both surfaces
-    # report the same message and column inventory.
+    # report the same message and column inventory. ``extra`` names the
+    # columns only the caller's surface has: ``Result`` adds ``label``, which
+    # the deprecated accessors on the instance never got.
     available = ", ".join(
         sorted(
             {
                 *_DEFAULT_TO_DATAFRAME_COLUMNS,
+                *extra,
                 "child_index",
                 "community",
                 "depth",

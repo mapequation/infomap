@@ -102,42 +102,49 @@ print(f"Codelength: {result.codelength:.4f} bits/step")
 print(f"Assignment: {result.modules()}")     # {node_id: module_id}
 ```
 
-**Non-integer node labels** (strings, compound keys) work out of the box. The
-loader maps them to internal integers. For string labels, the cleanest way to
-read assignments back in your own labels is the ``"name"`` column of the result
-DataFrame. For other label types (tuples, frozensets), use
-{class}`~infomap.Network` and its label mapping as shown below:
+**Node labels of any hashable type** (strings, tuples, frozensets) work out of
+the box. The loader maps them to integer ids, and the result remembers the
+mapping. Pass ``labels=True`` to {meth}`result.modules() <infomap.Result.modules>`
+to read the assignment in your own labels:
 
 ```{code-cell} python
 g_str = nx.Graph([("alice", "bob"), ("bob", "carol"), ("dave", "eve")])
 
 result = infomap.run(g_str, two_level=True, seed=123)
-print(result.to_dataframe(["name", "module_id"]).to_string(index=False))
+print("Assignment:", result.modules(labels=True))    # {label: module_id}
 ```
 
-When you want the assignment as a ``{label: module_id}`` dict, relabel
-{meth}`result.modules() <infomap.Result.modules>` through
-{attr}`result.names <infomap.Result.names>` -- the ``{internal_id: label}``
-mapping the loader records for graph inputs -- with no rebuild:
+The mapping itself is {attr}`result.labels <infomap.Result.labels>`, an
+``{id: label}`` dict that holds the label objects as you wrote them. It is empty
+when the labels already are the ids (a graph of integers), so
+``result.labels.get(node_id, node_id)`` is right for every input:
 
 ```{code-cell} python
-result = infomap.run(g_str, seed=123)
-named = {result.names.get(nid, nid): mid for nid, mid in result.modules().items()}
-print("Named assignments:", named)
+g_grid = nx.Graph([((0, 0), (0, 1)), ((0, 1), (1, 1)), ((1, 1), (0, 0))])
+
+result = infomap.run(g_grid, seed=123)
+print("Labels:    ", result.labels)
+print("Assignment:", result.modules(labels=True))
 ```
 
-For label types that are not stored as node names (tuples, frozensets), build a
-{class}`~infomap.Network` and read its
-{attr}`~infomap.Network.node_id_to_label` instead:
+In a table, ask for the ``"label"`` column. The ``"name"`` column is the label
+too when the labels are strings; for other types it falls back to the id,
+because a name is always text:
+
+```{code-cell} python
+print(result.to_dataframe(["label", "module_id"]).to_string(index=False))
+```
+
+A prebuilt {class}`~infomap.Network` keeps the same mapping on
+{attr}`~infomap.Network.node_id_to_label`, and a result from running it carries
+the labels just the same:
 
 ```{code-cell} python
 from infomap import Network, run
 
-net = Network.from_networkx(g_str)
+net = Network.from_networkx(g_grid)
 result = run(net, seed=123)
-
-named = {net.node_id_to_label[nid]: mid for nid, mid in result.modules().items()}
-print("Named assignments:", named)
+print("Assignment:", result.modules(labels=True))
 ```
 
 **Directed graphs**: pass a `DiGraph` and the adapter selects the directed-flow
