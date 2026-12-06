@@ -128,8 +128,12 @@ table = result.to_dataframe(
 
 - With intra-layer links only, Infomap couples the layers itself through `multilayer_relax_rate` (default 0.15). Add explicit couplings with `add_multilayer_inter_links`, or full `(layer, node) → (layer, node)` links with `add_multilayer_links`.
 - `result.modules()` without `states=True` raises on a higher-order result; use `result.modules(states=True)` (keyed by state id) or the table above.
-- Name the columns as in the example. From 2.17 the default `result.to_dataframe(states=True)` adds `state_id` and `layer_id` on its own; earlier versions return only the first-order columns, in which the states of one physical node cannot be told apart.
-- Report the relax rate and whether the answer is per state node or merged per physical node.
+- Name the columns as in the example; that works on every version. Only the *default* differs: from 2.17, `result.to_dataframe(states=True)` without a column list adds `state_id` and `layer_id` on its own, while earlier versions return the first-order columns, in which the states of one physical node cannot be told apart.
+- `node.module_id` (and the `module_id` column) is the top-level module, the first element of `node.path`. Module ids are shared across layers: the same id in two layers is the same module, so a physical node "changes module" when its states have different ids.
+- That comparison depends on the coupling. With a low relax rate the layers decouple, no module spans two layers, and every node appears to change module. Check the number of modules against the number of layers before you read changes off the ids, and report the relax rate.
+- `result.flow_model` reads `directed` for a network built from intra-layer links even when the links are undirected. The engine expands each link to both directions and runs the directed model, which is the undirected multilayer flow. Pass `directed=True` only when the links themselves are one-way.
+- `result.modules(names=True)` is for first-order results. For names at state level use the `name` column of `result.to_dataframe(states=True)`.
+- Say whether the answer is per state node or merged per physical node.
 
 ## Scoring a partition you already have
 
