@@ -114,6 +114,31 @@ exporters. All three default to `num_trials=1`, so raise it -- `num_trials=` (or
 the `trials=` alias on the finders) -- for research runs. See
 {doc}`Reading the Result <working-with-infomap/results-and-iteration>`.
 
+### Can I return a `Result` from a worker process, or keep it across runs?
+
+Yes to both. A `Result` can be pickled, so `multiprocessing`, `joblib`, and
+`concurrent.futures.ProcessPoolExecutor` can send one back from a worker:
+
+```python
+from concurrent.futures import ProcessPoolExecutor
+
+def cluster(seed):
+    return infomap.run("network.net", seed=seed)
+
+with ProcessPoolExecutor() as pool:
+    results = list(pool.map(cluster, range(1, 9)))
+```
+
+A `Result` also keeps its partition when the network it came from runs again, so
+a sweep can reuse one `Network` and compare the results afterwards.
+
+In both cases the partition is all there: the scalars, `modules()`,
+`multilevel_modules()`, `nodes()`, and `to_dataframe()`. The engine is not, so
+`tree()`, `links()`, the file writers, and the graph exports raise
+`StaleResultError`. Call those on the `Result` of the latest run, in the process
+that ran it. Processes are the way to run in parallel: threads take turns,
+because a run holds the interpreter lock.
+
 ## Results and determinism
 
 ### Why do different seeds give slightly different partitions?

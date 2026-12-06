@@ -190,7 +190,7 @@ def test_stale_result_raises_stale_result_error(make_infomap):
     im.run()
 
     with pytest.raises(StaleResultError, match="stale Result"):
-        stale.modules()
+        list(stale.tree())
 
 
 def test_stale_result_message_names_the_engine_that_was_re_run():
@@ -207,9 +207,9 @@ def test_stale_result_message_names_the_engine_that_was_re_run():
     run(network, silent=True, seed=2)
 
     with pytest.raises(StaleResultError, match="this Network was re-run"):
-        stale.modules()
+        list(stale.tree())
     with pytest.raises(StaleResultError) as excinfo:
-        stale.modules()
+        list(stale.tree())
     assert "infomap.run()" not in str(excinfo.value)
 
     im = Infomap(silent=True, seed=1)
@@ -217,7 +217,7 @@ def test_stale_result_message_names_the_engine_that_was_re_run():
     stale_engine_result = im.run()
     im.run()
     with pytest.raises(StaleResultError, match="this Infomap was re-run"):
-        stale_engine_result.modules()
+        list(stale_engine_result.tree())
 
 
 def test_export_before_run_raises_not_run_error(make_infomap):

@@ -18,9 +18,10 @@ loop is introduced.
 A :class:`Network` can be run directly via :func:`infomap.run` (or
 :meth:`Network.run`): the ``Network`` owns its ``Core`` and provides the minimal
 engine contract a :class:`infomap.result.Result` needs -- a mutable
-``_generation`` token bumped on every run plus its ``_core`` handle -- so the
-same :class:`~infomap.result.Result` construction works for a ``Network`` as for
-an :class:`Infomap`.
+``_generation`` token bumped on every run, its ``_core`` handle, and a weak
+reference to the latest ``Result`` -- so the same
+:class:`~infomap.result.Result` construction works for a ``Network`` as for an
+:class:`Infomap`.
 """
 
 from __future__ import annotations
@@ -121,10 +122,13 @@ class Network(_NetworkWritersMixin):
         # constructors replace it with the id->label mapping they build.
         self.node_id_to_label = {}
         # Run-generation token: incremented on every run(). A Result stamps the
-        # generation it was created in; node-level access on a stale Result
-        # (engine re-ran since) raises instead of reading freed memory. This is
-        # the minimal engine contract Result needs, mirroring Infomap.
+        # generation it was created in; a walk over the live engine from a
+        # stale Result (engine re-ran since) raises instead of reading freed
+        # memory. With the weak reference to the latest Result, which
+        # build_result sets, this is the minimal engine contract Result needs,
+        # mirroring Infomap.
         self._generation = 0
+        self._result_ref = None
         # Warn at most once per Network that its engine is silent for its whole
         # lifetime (routed logging / silent=False cannot re-enable it). A run
         # loop -- e.g. a markov_time sweep over a bundled dataset under
@@ -479,7 +483,7 @@ class Network(_NetworkWritersMixin):
             _warn_removed_overrides,
         )
         from ._run import _warn_inert_output_options
-        from .result import build_result
+        from .result import build_result, keep_previous_result
 
         if options is None:
             resolved = Options()
@@ -559,6 +563,9 @@ class Network(_NetworkWritersMixin):
         _warn_inert_output_options(resolved, args, engine_emits=False)
 
         rendered_args = _construct_args(args, **resolved.to_kwargs())
+        # The run rebuilds the C++ result tree, so the Result of the previous
+        # run copies its node tables first, if anybody still holds it.
+        keep_previous_result(self)
         # classify=True mirrors Infomap.run(): input failures surfacing at
         # run time (cluster_data, meta_data) become NetworkParseError.
         if initial_partition is None:

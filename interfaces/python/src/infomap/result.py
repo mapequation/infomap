@@ -17,12 +17,16 @@ reuse, index, or count the result:
   ``len()`` and cannot be iterated twice or indexed -- wrap it in ``list(...)``
   first if you need a reusable sequence.
 
-Both shapes are guarded by a run-generation token: the C++ result tree is
-destroyed and rebuilt on every ``run()``, so reading node-level data from a
-``Result`` whose bound engine has re-run since raises :class:`StaleResultError`
-instead of touching freed memory. That engine is whichever object the run went
-through -- an ``Infomap`` or a ``Network`` -- and only a re-run of *that* one
-invalidates the ``Result``.
+The C++ result tree is destroyed and rebuilt on every ``run()``, so the two
+shapes part ways when the engine a ``Result`` came from -- an ``Infomap`` or a
+``Network`` -- runs again. Right before it does, the ``Result`` copies the
+engine's node tables (``_keep``), compactly and without decoding them, so the
+containers and ``nodes()`` keep answering from the copy. The walks over the live
+engine (``tree()`` / ``leaf_modules()`` / ``links()``, the file writers, the
+graph exports) have nothing to walk any more: a run-generation token guards
+them, and they raise :class:`StaleResultError` instead of touching freed memory.
+The same holds for a ``Result`` that was pickled or copied, which carries the
+node tables but no engine.
 
 Surface conventions: read the run's intrinsic results as **properties** -- the
 scalar metrics (``result.codelength``) and the fixed label / per-trial tables
@@ -41,9 +45,13 @@ from __future__ import annotations
 import copy
 import json
 import warnings
+import weakref
+from array import array
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from numbers import Integral
+from operator import itemgetter
+from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Literal, overload
 
 from ._level import resolve_level
@@ -132,6 +140,12 @@ _SNAPSHOT_COLUMNS = (
 # taxonomy (infomap.errors) under this private name.
 _StaleResultError = StaleResultError
 
+# The engine's own refusal in getMultilevelModules (src/core/InfomapBase.cpp),
+# repeated by a Result that answers from its kept node tables.
+_HIGHER_ORDER_MULTILEVEL_MODULES_MESSAGE = (
+    "Cannot get multilevel modules on higher-order network without states."
+)
+
 
 def _captured_labels(engine: Any) -> dict[int, Any]:
     """Copy the labels an input adapter recorded on ``engine``.
@@ -160,13 +174,35 @@ def build_result(engine: Any) -> Result:
     The single place that stamps a ``Result`` with the new generation, shared by
     :meth:`Infomap._run_from_options` and :meth:`Network.run`. The C++ result
     tree is rebuilt on every ``run()``, so any previously returned ``Result``
-    becomes stale for node-level access (its eager scalars stay valid).
+    loses the live engine from here on (see :func:`keep_previous_result`).
 
     The engine only needs the minimal contract a ``Result`` reads: a mutable
-    ``_generation`` integer and a ``_core`` handle.
+    ``_generation`` integer, a ``_core`` handle, and a ``_result_ref`` slot for
+    the weak reference to its latest ``Result``.
     """
     engine._generation += 1
-    return Result(engine, generation=engine._generation)
+    result = Result(engine, generation=engine._generation)
+    engine._result_ref = weakref.ref(result)
+    return result
+
+
+def keep_previous_result(engine: Any) -> None:
+    """Let the ``Result`` of ``engine``'s latest run outlive the next one.
+
+    Called by the engine right before it runs again. The run rebuilds the C++
+    result tree, so this is the last moment the previous ``Result`` can read its
+    node tables; it copies them here (:meth:`Result._keep`). The reference is
+    weak, so a ``Result`` nobody holds any more costs nothing. An ``Infomap``
+    holds its latest one itself, for its own summary, and always pays the copy.
+
+    The copy is taken before the run, not after: a run can fail once it has
+    reset the tree, and from here on the ``Result`` reads its partition from
+    the copy either way.
+    """
+    ref = engine._result_ref
+    previous = ref() if ref is not None else None
+    if previous is not None:
+        previous._keep()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True, repr=False)
@@ -230,8 +266,49 @@ class TreeNode:
         )
 
 
+# The engine's NodeData columns and their C types: ``unsigned int`` and
+# ``double`` vectors (src/Infomap.h), as ``array`` typecodes.
+_NODE_DATA_COLUMNS = {
+    "node_id": "I",
+    "state_id": "I",
+    "module_id": "I",
+    "flow": "d",
+    "depth": "I",
+    "layer_id": "I",
+    "child_index": "I",
+    "modular_centrality": "d",
+    "path_flat": "I",
+    "path_len": "I",
+}
+
+
+def _picklable_node_table(node_data) -> SimpleNamespace:
+    """Copy the engine's ``NodeData`` into something a pickle can hold.
+
+    A ``Result`` that outlives its run keeps the SWIG ``NodeData`` itself, which
+    costs no conversion, but a SWIG object cannot be pickled. The columns go
+    into arrays of the same C types: as compact, and read the same way.
+    """
+    return SimpleNamespace(
+        **{
+            column: array(typecode, getattr(node_data, column))
+            for column, typecode in _NODE_DATA_COLUMNS.items()
+        }
+    )
+
+
+def _module_ids(node_data) -> array:
+    """Copy the module ids out of a node table.
+
+    A function of the table, not of its column: the column is a view into the
+    C++ table, which is freed as soon as nothing references it.
+    """
+    return array("I", node_data.module_id)
+
+
 class _Snapshot:
-    """Per-(level, states) materialized columns from a single C++ traversal."""
+    """Per-(level, states) columns, decoded from one of the engine's node
+    tables into Python lists."""
 
     __slots__ = (
         "child_index",
@@ -264,6 +341,18 @@ class _Snapshot:
             offset += length
         self.path = paths
 
+    def at_level(self, module_id) -> _Snapshot:
+        """The same nodes with the module ids of another level.
+
+        The level only selects which modules the engine numbers, so every other
+        column is the same at every level and is shared, not copied.
+        """
+        snapshot = _Snapshot.__new__(_Snapshot)
+        for column in _Snapshot.__slots__:
+            setattr(snapshot, column, getattr(self, column))
+        snapshot.module_id = list(module_id)
+        return snapshot
+
     def __len__(self) -> int:
         return len(self.node_id)
 
@@ -274,14 +363,12 @@ class Result(_ResultWritersMixin):
     Returned by :meth:`Infomap.run` (and the functional :func:`infomap.run`) and
     used to back the legacy on-instance accessors. Holds eager O(1) scalars;
     tree-derived metrics (the ``effective_num_*`` modules) and
-    node/tree/dataframe data are materialized lazily and guarded against the
-    engine being re-run.
+    node/dataframe data are materialized lazily.
 
     Carries the result-artifact file writers (``write_tree``, ``write_clu``,
     ``write_flow_tree``, ...): write the mapequation.org tool files straight
-    off the result, whatever built it. Like all node-level access, writing is
-    generation-guarded — a stale ``Result`` raises instead of writing the
-    rebuilt tree.
+    off the result, whatever built it. The writers read the live engine, so
+    they need the ``Result`` of its latest run (see below).
 
     Read scalars as **properties** and collections as **methods** (with
     defaults):
@@ -317,15 +404,42 @@ class Result(_ResultWritersMixin):
     5 2 0.1429
     6 2 0.1429
 
-    A ``Result`` is a snapshot, not a live handle: re-running the same
-    ``Infomap`` rebuilds the C++ result tree, so node-level access on the old
-    ``Result`` raises. Eager scalars (``codelength``, ``num_top_modules``, ...)
-    stay valid.
+    A ``Result`` is a snapshot, not a live handle. Re-running the same
+    ``Infomap`` or ``Network`` rebuilds the C++ result tree, and the partition
+    of the earlier run stays readable on its ``Result``: the scalars, and
+    everything :meth:`modules`, :meth:`multilevel_modules`, :meth:`nodes`,
+    :meth:`to_dataframe` and :meth:`effective_num_modules` return. So a sweep
+    over one network can collect its results and compare them afterwards:
+
+    >>> first = im.run(seed=1)
+    >>> second = im.run(seed=2)
+    >>> first.modules() == second.modules()
+    True
+
+    What walks the live engine does not survive the re-run: :meth:`tree`,
+    :meth:`leaf_modules`, :meth:`links`, the file writers, and the graph
+    exports raise :class:`~infomap.StaleResultError` on the earlier ``Result``.
+    Call them before the engine runs again.
+
+    A ``Result`` can be pickled and copied, so a worker process can return one.
+    The copy carries the partition without the engine, and behaves like the
+    ``Result`` of an earlier run:
+
+    >>> import pickle
+    >>> restored = pickle.loads(pickle.dumps(second))
+    >>> restored.modules() == second.modules()
+    True
+    >>> restored.codelength == second.codelength
+    True
 
     For a sweep, :meth:`summary` returns the scalar metrics as a dict (one row
     per run, so ``pandas.DataFrame(r.summary() for r in results)`` builds a
-    table) and :meth:`to_series` gives the pandas-native row; both read only the
-    eager scalars and stay valid after a re-run.
+    table) and :meth:`to_series` gives the pandas-native row.
+
+    .. versionchanged:: 2.17
+       The partition stays readable after the engine re-runs; reading it used
+       to raise :class:`~infomap.StaleResultError`. A ``Result`` can be pickled
+       and copied.
     """
 
     __slots__ = (
@@ -343,10 +457,12 @@ class Result(_ResultWritersMixin):
         "_generation",
         "_have_memory",
         "_index_codelength",
+        "_kept",
         "_labels",
         "_meta_codelength",
         "_meta_entropy",
         "_module_codelength",
+        "_module_flows",
         "_names",
         "_num_leaf_modules",
         "_num_levels",
@@ -431,8 +547,12 @@ class Result(_ResultWritersMixin):
         # eagerly here roughly doubled run() wall-clock for callers that never
         # read them.
         object.__setattr__(self, "_effective_cache", {})
-        # Lazy node-data cache, keyed by (level, states).
+        # Lazy node-data cache, keyed as ``_snapshot_key`` says.
         object.__setattr__(self, "_snapshots", {})
+        # What ``_keep`` copies out of the engine before it runs again: the
+        # node tables, under the same keys, and the flow of every module.
+        object.__setattr__(self, "_kept", {})
+        object.__setattr__(self, "_module_flows", None)
 
     @staticmethod
     def _tree_iterator(core, level: int, states: bool):
@@ -446,16 +566,19 @@ class Result(_ResultWritersMixin):
         """Lazily compute and cache the effective number of modules at ``level``.
 
         Each computation walks the result tree, so it is deferred until first
-        access and memoized. The generation guard fires only if the bound engine
-        was re-run *before* the first read at this level; a value read while the
-        Result was fresh stays valid afterwards (snapshot semantics).
+        access and memoized. Once ``_keep`` has copied the module flows, the
+        value comes from the copy: the engine may have no tree of this run left
+        to walk.
         """
         cache = self._effective_cache
         if level not in cache:
-            self._check_generation()
-            cache[level] = self._compute_effective_num_modules(
-                self._engine._core, level
-            )
+            if self._module_flows is None:
+                self._check_generation()
+                cache[level] = self._compute_effective_num_modules(
+                    self._engine._core, level
+                )
+            else:
+                cache[level] = self._kept_effective_num_modules(level)
         return cache[level]
 
     @classmethod
@@ -468,6 +591,28 @@ class Result(_ResultWritersMixin):
                 if (level == -1 and module.is_leaf_module) or module.depth == level
             ]
         )
+
+    def _kept_effective_num_modules(self, level: int) -> float:
+        """``_compute_effective_num_modules`` over what ``_keep`` copied."""
+        modules_by_depth, leaf_module_flows = self._module_flows
+        if level == -1:
+            return perplexity(leaf_module_flows)
+        flows = list(modules_by_depth.get(level, ()))
+        # The live walk takes every tree node at this depth, and a leaf node
+        # sits there too when its module is shallower than the tree is deep.
+        # Paths order the two as the walk meets them, depth first, so the flows
+        # add up in the same order and to the same float.
+        if level in set(self._kept[-1, False].depth):
+            nodes = self._snapshot(-1, False)
+            flows.extend(
+                (path, flow)
+                for path, flow, depth in zip(
+                    nodes.path, nodes.flow, nodes.depth, strict=True
+                )
+                if depth == level
+            )
+            flows.sort(key=itemgetter(0))
+        return perplexity([flow for _, flow in flows])
 
     def __setattr__(self, name: str, value: Any) -> None:
         raise AttributeError("Result is immutable")
@@ -504,12 +649,12 @@ class Result(_ResultWritersMixin):
 
         Rendered from the bound engine while this Result is still the engine's
         current one (``im._result is self``), so the card shows exactly this
-        snapshot. Once the engine has been re-run this Result is stale: the live
-        result tree the top-module flow strip reads has been rebuilt, so we
-        decline HTML (return ``None``) and let the notebook fall back to the
+        snapshot. Once the engine has been re-run, or for a pickled copy, the
+        live result tree the top-module flow strip reads is not this run's, so
+        we decline HTML (return ``None``) and let the notebook fall back to the
         concise text ``__repr__``. The eager scalars stay available there.
         """
-        if self._engine._generation != self._generation:
+        if not self._is_live():
             return None
         # The rich card is rendered from the engine's state-card summary, which
         # only the stateful Infomap engine provides. A Network-backed Result
@@ -524,27 +669,44 @@ class Result(_ResultWritersMixin):
 
     def _writer_core(self):
         # The writer mixin's core hook: file writers read the live C++ result
-        # tree, so they are generation-guarded like every node-level access.
+        # tree, so they are generation-guarded like every walk over the engine.
         self._check_generation()
         return self._engine._core
 
+    def _is_live(self) -> bool:
+        """Whether the engine still holds the result tree of this run."""
+        engine = self._engine
+        return engine is not None and engine._generation == self._generation
+
     def _check_generation(self) -> None:
         """Guard live C++ tree access against a re-run of the bound engine."""
-        if self._engine._generation != self._generation:
-            # Name the engine that actually went stale: a Result can be bound to a
-            # Network as well as to an Infomap, and naming the wrong one sends the
-            # reader looking for a re-run that never happened. The advice cannot be
-            # "use infomap.run()" either -- run(network) re-runs that same network
-            # in place and bumps this generation, so it reproduces this error.
-            engine = type(self._engine).__name__
+        if self._is_live():
+            return
+        kept = (
+            "The partition was kept: the scalars, modules(), "
+            "multilevel_modules(), nodes(), to_dataframe() and "
+            "effective_num_modules() still answer. tree(), leaf_modules(), "
+            "links(), the file writers and the graph exports walk the live "
+            "engine."
+        )
+        if self._engine is None:
             raise StaleResultError(
-                f"stale Result: this {engine} was re-run, so the C++ result tree "
-                "this Result read is gone. Eager scalars (codelength, module "
-                "counts, summary()) stay valid; to keep node-level data across a "
-                "re-run, materialize it first -- dict(result.modules()) / "
-                "result.to_dataframe() -- or give each run its own engine, since a "
-                "Result only goes stale when the engine it came from is re-run."
+                "Result without an engine: this Result was pickled or copied, "
+                f"which leaves the engine behind. {kept} Call those on the "
+                "Result the run returned."
             )
+        # Name the engine that actually went stale: a Result can be bound to a
+        # Network as well as to an Infomap, and naming the wrong one sends the
+        # reader looking for a re-run that never happened. The advice cannot be
+        # "use infomap.run()" either -- run(network) re-runs that same network
+        # in place and bumps this generation, so it reproduces this error.
+        engine = type(self._engine).__name__
+        raise StaleResultError(
+            f"stale Result: this {engine} was re-run, so the C++ result tree "
+            f"this Result read is gone. {kept} Call those before the re-run, or "
+            "give each run its own engine, since a Result only goes stale when "
+            "the engine it came from is re-run."
+        )
 
     def _guard_iteration(self, iterator):
         """Wrap a live SWIG iterator so the run generation is re-checked before
@@ -564,15 +726,99 @@ class Result(_ResultWritersMixin):
                 return
             yield item
 
+    def _snapshot_key(self, level: int, states: bool) -> tuple[int, bool]:
+        """The node table that answers ``(level, states)``.
+
+        The engine numbers the modules down to ``level``. A level at or below
+        the deepest modules numbers them all, and so does a negative one: both
+        are the bottom level, ``-1``. A first-order network has one kind of
+        node, so ``states`` selects nothing there.
+        """
+        if level < 0 or level >= self._num_levels - 1:
+            level = -1
+        return level, bool(states) and self._have_memory
+
     def _snapshot(self, level: int, states: bool) -> _Snapshot:
-        self._check_generation()
-        key = (level, states)
+        key = self._snapshot_key(level, states)
         snapshot = self._snapshots.get(key)
         if snapshot is None:
-            node_data = self._engine._core.get_node_data(level, states)
-            snapshot = _Snapshot(node_data)
-            self._snapshots[key] = snapshot
+            snapshot = self._snapshots[key] = self._read_snapshot(*key)
         return snapshot
+
+    def _read_snapshot(self, level: int, states: bool) -> _Snapshot:
+        """Decode the node table for a ``_snapshot_key``: the copy ``_keep``
+        made of it, else the live engine's."""
+        kept = self._kept.get((level, states))
+        if level == -1:
+            if kept is None:
+                kept = self._live_node_data(level, states)
+            return _Snapshot(kept)
+        bottom = self._snapshot(-1, states)
+        if level == 0:
+            # Above the top modules the engine numbers nothing: every node is
+            # in module 1, the root.
+            return bottom.at_level([1] * len(bottom))
+        if kept is None:
+            kept = _module_ids(self._live_node_data(level, states))
+        return bottom.at_level(kept)
+
+    def _live_node_data(self, level: int, states: bool):
+        self._check_generation()
+        return self._engine._core.get_node_data(level, states)
+
+    def _keep(self) -> None:
+        """Copy the engine's node tables, so this Result outlives its run.
+
+        Runs right before every re-run of an engine whose ``Result`` is still
+        held, so it has to be cheap: one C++ traversal per table, kept as the
+        engine returned it, and a walk over the modules. Decoding into Python
+        objects waits until something reads the data.
+
+        Only the module ids differ between the levels, so the bottom level is
+        kept as a whole table and each level above it as a column of ids.
+        """
+        if self._module_flows is not None or not self._is_live():
+            return
+        core = self._engine._core
+        kept = self._kept
+        for states in (False, True) if self._have_memory else (False,):
+            kept[-1, states] = core.get_node_data(-1, states)
+            for level in range(1, self._num_levels - 1):
+                kept[level, states] = _module_ids(core.get_node_data(level, states))
+        modules_by_depth: dict[int, list[tuple[tuple[int, ...], float]]] = {}
+        leaf_module_flows = []
+        for module in core.iterModules(-1):
+            flow = module.flow
+            modules_by_depth.setdefault(module.depth, []).append(
+                (tuple(module.path), flow)
+            )
+            if module.is_leaf_module:
+                leaf_module_flows.append(flow)
+        object.__setattr__(self, "_module_flows", (modules_by_depth, leaf_module_flows))
+
+    def __getstate__(self) -> dict[str, Any]:
+        # A pickle (and a copy, which goes through the same protocol) takes
+        # the partition and leaves the engine: a SWIG object cannot travel, and
+        # a compact table is what a worker process should send back.
+        self._keep()
+        state = {
+            name: getattr(self, name)
+            for name in self.__slots__
+            if name != "__weakref__"
+        }
+        state["_engine"] = None
+        state["_snapshots"] = {}
+        state["_kept"] = {
+            key: table
+            if isinstance(table, (array, SimpleNamespace))
+            else _picklable_node_table(table)
+            for key, table in self._kept.items()
+        }
+        return state
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        for name, value in state.items():
+            object.__setattr__(self, name, value)
 
     # -- scalar properties (§9) ---------------------------------------------
 
@@ -746,8 +992,7 @@ class Result(_ResultWritersMixin):
 
         Measured as the perplexity of the top-module flow distribution.
         Unlike the eager scalar properties, this is computed lazily on first
-        access (see :meth:`effective_num_modules`), so it can raise
-        :class:`StaleResultError` if the bound engine has re-run since.
+        access (see :meth:`effective_num_modules`).
         """
         return self._effective_num_modules_cached(1)
 
@@ -757,8 +1002,7 @@ class Result(_ResultWritersMixin):
 
         Measured as the perplexity of the leaf-module flow distribution.
         Unlike the eager scalar properties, this is computed lazily on first
-        access (see :meth:`effective_num_modules`), so it can raise
-        :class:`StaleResultError` if the bound engine has re-run since.
+        access (see :meth:`effective_num_modules`).
         """
         return self._effective_num_modules_cached(-1)
 
@@ -1140,9 +1384,12 @@ class Result(_ResultWritersMixin):
         modules : The partition at a single level.
         nodes : Leaf nodes with their tree ``path``.
         """
-        self._check_generation()
-        with _translate_engine_errors():
-            modules = self._engine._core.getMultilevelModules(states)
+        if self._module_flows is None:
+            self._check_generation()
+            with _translate_engine_errors():
+                modules = self._engine._core.getMultilevelModules(states)
+        else:
+            modules = self._kept_multilevel_modules(states)
         if not labels:
             return modules
         # The engine refuses the physical view of a higher-order network above,
@@ -1152,6 +1399,22 @@ class Result(_ResultWritersMixin):
             [graph_labels.get(node_id, node_id) for node_id in modules],
             list(modules.values()),
         )
+
+    def _kept_multilevel_modules(self, states: bool) -> dict[int, tuple[int, ...]]:
+        """The engine's ``getMultilevelModules`` over the kept node tables:
+        each node's module id on every module level, top level first, with the
+        nodes in id order."""
+        if self._have_memory and not states:
+            raise InfomapError(_HIGHER_ORDER_MULTILEVEL_MODULES_MESSAGE)
+        levels = [
+            self._snapshot(level, True).module_id
+            for level in range(1, self._num_levels)
+        ]
+        if not levels:
+            return {}
+        nodes = self._snapshot(-1, True)
+        ids = nodes.state_id if states else nodes.node_id
+        return dict(sorted(zip(ids, zip(*levels, strict=True), strict=True)))
 
     def leaf_modules(self) -> Iterator[InfomapLeafModuleIterator]:
         """Iterate the leaf modules (bottom modules containing leaf nodes),
