@@ -2544,20 +2544,52 @@ def main():
     ``sys.exit``.
 
     A keyboard interrupt cancels the run cooperatively and prints
-    ``Interrupted.``, with no traceback. On POSIX the process then ends by
-    SIGINT, like the native command line; on Windows, which has no signal
-    death to report, ``main`` returns 130.
+    ``Interrupted.``, with no traceback. So does SIGTERM, unless the caller
+    has already decided what SIGTERM does. On POSIX the process then ends by
+    the signal that stopped it, like the native command line; on Windows,
+    which has no signal death to report, ``main`` returns 130.
     """
     args = " ".join(sys.argv[1:])
+    stopped_by = signal.SIGINT
+    handles_sigterm = False
+
+    def stop_on_sigterm(signum, _frame):
+        # Raised where the engine polls for a pending interrupt, so SIGTERM
+        # takes the path Ctrl-C already has. Once only: one request can arrive
+        # as two signals (GNU timeout signals its child and then the child's
+        # process group), and a second raise would land in the shutdown.
+        nonlocal stopped_by
+        if stopped_by != signum:
+            stopped_by = signum
+            raise KeyboardInterrupt
+
     try:
-        return _cli_run(args)
+        try:
+            # SLURM time limits, `timeout` and preemption send SIGTERM. Left at
+            # its default it killed the run where it stood: without a word,
+            # and with the temporary file behind it when that was in the
+            # middle of writing a result. A disposition someone else chose
+            # (ignored, or a handler of the host application's) is theirs to
+            # keep.
+            if (
+                sys.platform != "win32"
+                and signal.getsignal(signal.SIGTERM) == signal.SIG_DFL
+            ):
+                try:
+                    signal.signal(signal.SIGTERM, stop_on_sigterm)
+                    handles_sigterm = True
+                except ValueError:
+                    pass  # not the main thread, which is where signals arrive
+            return _cli_run(args)
+        finally:
+            if handles_sigterm:
+                signal.signal(signal.SIGTERM, signal.SIG_DFL)
     except KeyboardInterrupt:
-        # Ctrl-C during the run: cancelled cooperatively, so the engine has
-        # already shut down. Leave like the native CLI — a clean message, then
-        # the signal itself.
+        # Cancelled cooperatively, so the engine has already shut down. Leave
+        # like the native CLI — a clean message, then the signal itself.
         print("Interrupted.", file=sys.stderr)
         if sys.platform != "win32":
-            _end_by_signal(signal.SIGINT)
+            _end_by_signal(stopped_by)
         return 130
 
 
