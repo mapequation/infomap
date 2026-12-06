@@ -37,6 +37,17 @@ def main() -> int:
     assert "Usage:\n        Infomap network_file out_directory [options]" in standard
     assert "[network_file]" in standard
     assert "[out_directory]" in standard
+    # The input format and the machine-readable outputs are stated where a
+    # first-time reader looks: next to the two positional arguments.
+    assert "'source target [weight]'" in standard
+    assert "-o json" in standard
+    assert "--summary-json -" in standard
+    assert (
+        "Exit status\n-----------\n"
+        "  0 on success, 1 for invalid arguments, 2 when input cannot be read "
+        "or parsed, 3 when output cannot be written, 7 for an internal error, "
+        "130 when interrupted.\n"
+    ) in standard
     assert "--print-json-parameters" in standard
     assert "--flow-model <option>" in standard
     assert "--num-trials <integer>" in standard
@@ -53,6 +64,7 @@ def main() -> int:
             "Algorithm\n---------",
             "Accuracy\n--------",
             "Output\n------",
+            "Exit status\n-----------",
         ],
     )
 

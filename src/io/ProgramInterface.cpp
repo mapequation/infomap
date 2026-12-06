@@ -9,6 +9,7 @@
 
 #include "ProgramInterface.h"
 #include "Features.h"
+#include "InfomapError.h"
 #include "../utils/Log.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
@@ -314,6 +315,17 @@ void ProgramInterface::exitWithUsage(bool showAdvanced) const
       }
     }
   }
+  // A script branches on the exit status, so say what each value means next to
+  // the options. Read off the enum so the text cannot drift from the values.
+  Log() << "\nExit status\n-----------\n";
+  Log() << fmt::format(
+      FMT_STRING("  {} on success, {} for invalid arguments, {} when input cannot be read or parsed, {} when output cannot be written, {} for an internal error, {} when interrupted.\n"),
+      exitCodeValue(ExitCode::Success),
+      exitCodeValue(ExitCode::InvalidArguments),
+      exitCodeValue(ExitCode::InputError),
+      exitCodeValue(ExitCode::OutputError),
+      exitCodeValue(ExitCode::InternalError),
+      exitCodeValue(ExitCode::Interrupted));
   Log() << '\n';
   throw CleanExit {};
 }
