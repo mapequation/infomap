@@ -45,8 +45,10 @@ def main() -> int:
     assert (
         "Exit status\n-----------\n"
         "  0 on success, 1 for invalid arguments, 2 when input cannot be read "
-        "or parsed, 3 when output cannot be written, 7 for an internal error, "
-        "130 when interrupted.\n"
+        "or parsed, 3 when output cannot be written, 7 for an internal error.\n"
+        "  An interrupted run ends by the signal that interrupted it, which a "
+        "shell reports as 130 for SIGINT (Ctrl-C) and 143 for SIGTERM. On "
+        "Windows it exits with 130.\n"
     ) in standard
     assert "--print-json-parameters" in standard
     assert "--flow-model <option>" in standard
