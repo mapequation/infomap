@@ -314,18 +314,19 @@ coding agent which interface and entry point to use, how to read a result, and
 what to check before trusting a run: the weights, the direction, and the
 number of trials.
 
-The skill is not installed with the Python, R, or npm package. Copy the folder
-to where your agent loads skills. For Claude Code:
+The skill is plain Markdown and is not tied to a particular agent or harness.
+``SKILL.md`` is the entry point, and it names the files under ``references/``
+to read for each kind of task. The skill is not installed with the Python, R,
+or npm package; copy the folder from this repository:
 
 .. code-block:: bash
 
     git clone --depth 1 https://github.com/mapequation/infomap.git
-    mkdir -p ~/.claude/skills
-    cp -r infomap/skills/infomap ~/.claude/skills/infomap
+    cp -r infomap/skills/infomap <skills-directory>/infomap
 
-Copy it to ``.claude/skills/infomap`` inside a project instead to share it
-with that project only. Other agents that load ``SKILL.md`` folders take the
-same directory.
+``<skills-directory>`` is the directory your agent or harness loads skills
+from; its documentation names the location. An agent without one can be
+pointed at ``SKILL.md`` directly and will find the references from there.
 
 Feedback
 --------
