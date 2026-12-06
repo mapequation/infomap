@@ -58,8 +58,10 @@ def _trials_in_header(tree_path: Path) -> tuple[int, int] | None:
 SHUTDOWN_MESSAGE = "Interrupted."
 
 
-def _run_and_signal(binary: str, sig: int, work: Path) -> tuple[int, Path, bool, str]:
-    out_dir = work / f"out_{sig}"
+def _run_and_signal(
+    binary: str, sig: int, work: Path, deliveries: int
+) -> tuple[int, Path, bool, str]:
+    out_dir = work / f"out_{sig}_{deliveries}"
     out_dir.mkdir()
     process = subprocess.Popen(
         [
@@ -87,7 +89,8 @@ def _run_and_signal(binary: str, sig: int, work: Path) -> tuple[int, Path, bool,
     delivered = False
     if process.poll() is None:
         try:
-            process.send_signal(sig)
+            for _ in range(deliveries):
+                process.send_signal(sig)
             delivered = True
         except ProcessLookupError:
             # The run finished between the poll above and this call. Reported back as
@@ -123,8 +126,16 @@ def main(argv: list[str]) -> int:
         work = Path(tmp)
         _write_network(work / "net.net")
 
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            code, tree, delivered, stderr = _run_and_signal(binary, sig, work)
+        # Two deliveries at once are one request, not a second one: GNU timeout signals
+        # its child and then the child's process group. A repeated signal kills a run
+        # outright only after a pause, so this still has to go through the seam. The
+        # kernel may merge the pair into one delivery; check_shell_contract.py holds
+        # the case where it provably does not.
+        cases = [(sig, n) for sig in (signal.SIGINT, signal.SIGTERM) for n in (1, 2)]
+        for sig, deliveries in cases:
+            code, tree, delivered, stderr = _run_and_signal(
+                binary, sig, work, deliveries
+            )
 
             if not delivered:
                 # The whole budget finished before the signal could be sent. Nothing was
@@ -183,7 +194,8 @@ def main(argv: list[str]) -> int:
                 )
                 return 1
             print(
-                f"signal {sig}: rc {code}, artifact reports {ran} of {requested} trials"
+                f"signal {sig} x{deliveries}: rc {code}, artifact reports {ran} of "
+                f"{requested} trials"
             )
 
     return 0

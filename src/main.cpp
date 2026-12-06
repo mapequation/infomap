@@ -27,6 +27,7 @@
 // main() without being a process of its own.
 #if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
 #define INFOMAP_POSIX_CLI 1
+#include <time.h>
 #endif
 #endif
 
@@ -40,14 +41,66 @@ InterruptCallback g_runInterruptCallback = nullptr;
 
 #ifndef AS_LIB
 namespace {
-  // Native CLI Ctrl-C (#412). The handler only assigns a volatile sig_atomic_t —
-  // the one async-signal-safe operation under the C++14 core build (not a
-  // std::atomic, which is signal-safe only from C++17). The owner-thread poll
+  // Native CLI Ctrl-C (#412). The handler talks to the run through a volatile
+  // sig_atomic_t — the one object a handler may assign under the C++14 core build
+  // (not a std::atomic, which is signal-safe only from C++17). The owner-thread poll
   // reads it and flips the run's lock-free atomic cancel flag that workers see.
   // It holds the number of the signal that asked, zero for none, so the process
   // can end by that same signal once the run has shut down.
   volatile std::sig_atomic_t g_cliInterruptSignal = 0;
-  extern "C" void cliHandleInterrupt(int sig) { g_cliInterruptSignal = sig; }
+
+#ifdef INFOMAP_POSIX_CLI
+  // When the first request arrived: milliseconds on the monotonic clock, wrapped to
+  // 30 bits so the value fits a sig_atomic_t. Only differences are read.
+  const long kMillisMask = 0x3fffffffL;
+  volatile std::sig_atomic_t g_cliInterruptMillis = 0;
+
+  // How long after the first request a further signal stops being a duplicate of it
+  // and becomes a demand to stop now.
+  const long kForceQuitAfterMillis = 1000;
+
+  long cliMonotonicMillis()
+  {
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+      return 0;
+    return static_cast<long>((static_cast<long long>(now.tv_sec) * 1000 + now.tv_nsec / 1000000) & kMillisMask);
+  }
+#endif
+
+  // The first signal asks the run to stop at its next checkpoint. The cancellation is
+  // cooperative, and some phases have no checkpoint: reading a 54 MB network took
+  // eight seconds to notice a Ctrl-C, and pressing it again changed nothing, since
+  // the handler stays installed. So a signal that arrives at least a second after
+  // the first one is taken at its word and kills the process the default way,
+  // without the shutdown.
+  //
+  // The wait is there because one request can arrive as two signals: GNU timeout
+  // signals its child and then the child's process group, microseconds apart. The
+  // kernel usually merges the pair into one delivery, but nothing promises that, and
+  // when it does not, treating the duplicate as "stop now" would take the clean
+  // shutdown away from exactly the callers it was added for (#906).
+  //
+  // Everything called here is async-signal-safe under POSIX: clock_gettime, signal
+  // and raise. raise() is delivered when the handler returns, since the signal is
+  // blocked while its handler runs.
+  extern "C" void cliHandleInterrupt(int sig)
+  {
+#ifdef INFOMAP_POSIX_CLI
+    const long now = cliMonotonicMillis();
+    if (g_cliInterruptSignal != 0) {
+      if (((now - g_cliInterruptMillis) & kMillisMask) >= kForceQuitAfterMillis) {
+        std::signal(sig, SIG_DFL);
+        std::raise(sig);
+      }
+      return;
+    }
+    // Before the flag, so a handler that sees the flag also sees its timestamp.
+    g_cliInterruptMillis = static_cast<std::sig_atomic_t>(now);
+#endif
+    g_cliInterruptSignal = sig;
+  }
+
   bool cliInterruptPoll(void*) { return g_cliInterruptSignal != 0; }
 
 #ifdef INFOMAP_POSIX_CLI

@@ -7,10 +7,13 @@ the process around them behaves.
 
 Checks:
   * the log reaches a pipe line by line while the run is still going
+  * a signal repeated after a pause stops a run that has not reached a checkpoint,
+    while the same signal delivered twice in quick succession is still one request
 """
 
 import os
 import select
+import signal
 import subprocess
 import sys
 import tempfile
@@ -91,7 +94,56 @@ def check_log_is_line_buffered(binary: str, work: Path) -> str | None:
     return None
 
 
-CHECKS = (check_log_is_line_buffered,)
+def check_repeated_signal_stops_a_blocked_run(binary: str, work: Path) -> str | None:
+    # Cancellation is cooperative, so a run that is not at a checkpoint keeps going
+    # after Ctrl-C, and the handler stayed installed, so pressing it again did nothing.
+    # Blocked on its input the run never reaches a checkpoint at all.
+    process = _start_blocked_on_input(binary, work)
+    try:
+        # The header is printed after the handlers are installed, so a signal sent
+        # from here on reaches the handler and not the default action.
+        if LOG_HEADER not in _read_until(process.stdout, LOG_HEADER, timeout=20):
+            return "the run never printed its header, so it cannot be signalled safely"
+
+        # One request, delivered twice: GNU timeout signals the child and then its
+        # process group. It must not count as the user insisting. timeout's pair is
+        # microseconds apart and the kernel usually merges it into one delivery; the
+        # short pause here guarantees two, which is the case that needs the guard.
+        process.send_signal(signal.SIGINT)
+        time.sleep(0.1)
+        process.send_signal(signal.SIGINT)
+        time.sleep(0.4)
+        if process.poll() is not None:
+            return (
+                "a signal delivered twice within 0.1 s ended the run (rc "
+                f"{process.returncode}) instead of waiting for the cooperative "
+                "shutdown; `timeout` sends every signal twice"
+            )
+
+        # Well past the one-second window: now it is a second request.
+        time.sleep(1.0)
+        process.send_signal(signal.SIGINT)
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            return (
+                "a second SIGINT 1.5 s after the first did not stop a run that was "
+                "not at a checkpoint; it has to kill the process"
+            )
+        if process.returncode != -int(signal.SIGINT):
+            return (
+                f"the repeated SIGINT ended the run with rc {process.returncode}; it "
+                f"has to die by the signal (rc {-int(signal.SIGINT)})"
+            )
+    finally:
+        _stop(process)
+    return None
+
+
+CHECKS = (
+    check_log_is_line_buffered,
+    check_repeated_signal_stops_a_blocked_run,
+)
 
 
 def main(argv: list[str]) -> int:
