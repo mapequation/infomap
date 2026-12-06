@@ -165,3 +165,76 @@ def test_modules_names_refuses_state_nodes_with_the_alternative():
     result = run(datasets.states())
     with pytest.raises(ValueError, match=r"to_dataframe\(states=True\)"):
         result.modules(states=True, names=True)
+
+
+# -- the default state table identifies its rows ----------------------------
+# A multilayer run has one row per (layer, node) in the state table. With the
+# first-order columns alone those rows shared a node_id and nothing told them
+# apart, so every reader had to know to ask for state_id and layer_id.
+
+
+def test_state_table_of_a_multilayer_run_carries_state_and_layer_ids():
+    pytest.importorskip("pandas")
+    result = run(datasets.multilayer())
+
+    table = result.to_dataframe(states=True)
+
+    assert list(table.columns) == [
+        "node_id",
+        "module_id",
+        "flow",
+        "path",
+        "name",
+        "state_id",
+        "layer_id",
+    ]
+    assert table["state_id"].is_unique
+    assert set(table["layer_id"]) == {1, 2}
+    # node_id alone does not identify a row; with the layer it does.
+    assert not table["node_id"].is_unique
+    assert not table.duplicated(["layer_id", "node_id"]).any()
+
+
+def test_state_table_of_a_memory_run_carries_state_ids_but_no_layer():
+    pytest.importorskip("pandas")
+    result = run(datasets.states())
+
+    table = result.to_dataframe(states=True)
+
+    assert list(table.columns) == [
+        "node_id",
+        "module_id",
+        "flow",
+        "path",
+        "name",
+        "state_id",
+    ]
+    assert table["state_id"].is_unique
+
+
+@pytest.mark.parametrize("states", [False, True])
+def test_first_order_default_table_is_unchanged(states):
+    pytest.importorskip("pandas")
+    result = run(_LINKS)
+
+    table = result.to_dataframe(states=states)
+
+    assert list(table.columns) == ["node_id", "module_id", "flow", "path", "name"]
+
+
+def test_physical_table_of_a_multilayer_run_is_unchanged():
+    pytest.importorskip("pandas")
+    result = run(datasets.multilayer())
+
+    table = result.to_dataframe()
+
+    assert list(table.columns) == ["node_id", "module_id", "flow", "path", "name"]
+
+
+def test_explicit_columns_override_the_state_table_default():
+    pytest.importorskip("pandas")
+    result = run(datasets.multilayer())
+
+    table = result.to_dataframe(["node_id", "module_id"], states=True)
+
+    assert list(table.columns) == ["node_id", "module_id"]

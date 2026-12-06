@@ -33,7 +33,8 @@ scalar metrics (``result.codelength``) and the fixed label / per-trial tables
 (``result.summary()``, ``result.to_dataframe()``). The two canonical levels of
 ``effective_num_modules`` are also exposed as the ``effective_num_top_modules``
 / ``effective_num_leaf_modules`` properties. Output is byte-identical to the
-legacy ``Infomap`` accessors (parity is a gate).
+legacy ``Infomap`` accessors (parity is a gate), with one exception: the default
+columns of a higher-order state table (see :meth:`Result.to_dataframe`).
 """
 
 from __future__ import annotations
@@ -1277,8 +1278,6 @@ class Result(_ResultWritersMixin):
     ) -> pandas.DataFrame:
         """Return a pandas DataFrame of the leaf nodes.
 
-        Byte-identical to the legacy ``Infomap.to_dataframe``.
-
         Parameters
         ----------
         columns : sequence of str, optional
@@ -1288,10 +1287,21 @@ class Result(_ResultWritersMixin):
             ``"state_name"`` resolves the per-state-node name for a
             higher-order network (falling back to the physical name, then
             ``node_id``); see :attr:`state_names`. Default
-            ``["node_id", "module_id", "flow", "path", "name"]``.
+            ``["node_id", "module_id", "flow", "path", "name"]``. The state
+            table of a higher-order network (``states=True``) adds
+            ``"state_id"`` to the default, and ``"layer_id"`` for a multilayer
+            network: several of its rows share one ``node_id``, and these
+            columns tell them apart.
+
+            .. versionchanged:: 2.17
+                The default state table of a higher-order network names its
+                rows with ``"state_id"`` (and ``"layer_id"``). It used to
+                return the five first-order columns, in which the states of
+                one physical node were indistinguishable.
         states : bool, optional
             Use state nodes when ``True`` and physical nodes when ``False``
-            (the default).
+            (the default). The two differ for a higher-order (multilayer or
+            memory) network only.
         level : int, optional
             The module level reported by ``module_id``, as in
             :meth:`modules`. ``1`` (default) is the top (coarsest) level;
@@ -1329,17 +1339,24 @@ class Result(_ResultWritersMixin):
         resolved_level = resolve_level("to_dataframe", level, depth, depth_level)
         pandas = require_pandas("the DataFrame accessors")
 
+        snapshot = self._snapshot(resolved_level, states)
+        names = self._names
+
         if columns is None:
             columns = _DEFAULT_TO_DATAFRAME_COLUMNS
+            if states and self._have_memory:
+                # A row is a state node here, and several share one node_id;
+                # without its own id (and layer) a row cannot be told from its
+                # siblings. A memory network keeps every state in layer 0.
+                columns = (*columns, "state_id")
+                if any(snapshot.layer_id):
+                    columns = (*columns, "layer_id")
 
         requested_columns = list(columns)
         resolved_columns = [
             _DATAFRAME_COLUMN_ALIASES.get(column, column)
             for column in requested_columns
         ]
-
-        snapshot = self._snapshot(resolved_level, states)
-        names = self._names
 
         data = {}
         for requested, resolved in zip(
