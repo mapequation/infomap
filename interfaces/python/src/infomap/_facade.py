@@ -588,8 +588,10 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             Deprecated. Accepted for backward compatibility; has no effect. Passing it
             explicitly emits a FutureWarning.
         two_level : bool, optional
-            Optimize a two-level partition instead of the default multi-level hierarchy
-            (default False).
+            Optimize a two-level partition instead of the default multi-level hierarchy.
+            Not needed to get a flat partition: result.modules() gives each node its top
+            module on any result. Pass it when the two-level solution itself is what you
+            want (default False).
         flow_model : str, optional
             Choose how Infomap derives flow from the input links. Options: undirected,
             directed, undirdir, outdirdir, rawdir, precomputed.
