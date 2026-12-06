@@ -483,7 +483,7 @@ class Network(_NetworkWritersMixin):
             _warn_removed_overrides,
         )
         from ._run import _warn_inert_output_options
-        from .result import build_result, keep_previous_result
+        from .result import build_result, retire_previous_result
 
         if options is None:
             resolved = Options()
@@ -564,8 +564,9 @@ class Network(_NetworkWritersMixin):
 
         rendered_args = _construct_args(args, **resolved.to_kwargs())
         # The run rebuilds the C++ result tree, so the Result of the previous
-        # run copies its node tables first, if anybody still holds it.
-        keep_previous_result(self)
+        # run copies its node tables first, if anybody still holds it, and
+        # stops walking the engine.
+        retire_previous_result(self)
         # classify=True mirrors Infomap.run(): input failures surfacing at
         # run time (cluster_data, meta_data) become NetworkParseError.
         if initial_partition is None:

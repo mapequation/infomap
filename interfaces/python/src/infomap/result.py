@@ -25,8 +25,9 @@ containers and ``nodes()`` keep answering from the copy. The walks over the live
 engine (``tree()`` / ``leaf_modules()`` / ``links()``, the file writers, the
 graph exports) have nothing to walk any more: a run-generation token guards
 them, and they raise :class:`StaleResultError` instead of touching freed memory.
-The same holds for a ``Result`` that was pickled or copied, which carries the
-node tables but no engine.
+The token moves when the run starts, not when it succeeds, because a run that
+fails may already have reset the tree. The same holds for a ``Result`` that was
+pickled or copied, which carries the node tables but no engine.
 
 Surface conventions: read the run's intrinsic results as **properties** -- the
 scalar metrics (``result.codelength``) and the fixed label / per-trial tables
@@ -171,10 +172,10 @@ def _captured_labels(engine: Any) -> dict[int, Any]:
 def build_result(engine: Any) -> Result:
     """Bump the engine's run-generation token and return a fresh ``Result``.
 
-    The single place that stamps a ``Result`` with the new generation, shared by
-    :meth:`Infomap._run_from_options` and :meth:`Network.run`. The C++ result
-    tree is rebuilt on every ``run()``, so any previously returned ``Result``
-    loses the live engine from here on (see :func:`keep_previous_result`).
+    The single place that stamps a ``Result`` with a generation of its own,
+    shared by :meth:`Infomap._run_from_options` and :meth:`Network.run`. The
+    ``Result`` of the previous run lost the live engine when this run started
+    (see :func:`retire_previous_result`).
 
     The engine only needs the minimal contract a ``Result`` reads: a mutable
     ``_generation`` integer, a ``_core`` handle, and a ``_result_ref`` slot for
@@ -186,8 +187,8 @@ def build_result(engine: Any) -> Result:
     return result
 
 
-def keep_previous_result(engine: Any) -> None:
-    """Let the ``Result`` of ``engine``'s latest run outlive the next one.
+def retire_previous_result(engine: Any) -> None:
+    """Take the ``Result`` of ``engine``'s latest run off the engine.
 
     Called by the engine right before it runs again. The run rebuilds the C++
     result tree, so this is the last moment the previous ``Result`` can read its
@@ -195,14 +196,17 @@ def keep_previous_result(engine: Any) -> None:
     weak, so a ``Result`` nobody holds any more costs nothing. An ``Infomap``
     holds its latest one itself, for its own summary, and always pays the copy.
 
-    The copy is taken before the run, not after: a run can fail once it has
-    reset the tree, and from here on the ``Result`` reads its partition from
-    the copy either way.
+    Then the generation moves on, which makes that ``Result`` stale before the
+    run has done anything. A run can fail, or be interrupted, after it has reset
+    the tree, and Python cannot tell whether it had. Waiting for the run to
+    succeed would leave the ``Result`` walking whatever tree the failure left
+    behind, so it stops walking the engine as soon as a run is under way.
     """
     ref = engine._result_ref
     previous = ref() if ref is not None else None
     if previous is not None:
         previous._keep()
+    engine._generation += 1
 
 
 @dataclass(frozen=True, slots=True, kw_only=True, repr=False)
@@ -705,7 +709,8 @@ class Result(_ResultWritersMixin):
             f"stale Result: this {engine} was re-run, so the C++ result tree "
             f"this Result read is gone. {kept} Call those before the re-run, or "
             "give each run its own engine, since a Result only goes stale when "
-            "the engine it came from is re-run."
+            "the engine it came from is re-run. A re-run that failed counts: "
+            "it may have reset the tree before it stopped."
         )
 
     def _guard_iteration(self, iterator):
