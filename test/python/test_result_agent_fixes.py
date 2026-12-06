@@ -11,7 +11,7 @@ Result cannot write.
 from __future__ import annotations
 
 import pytest
-from infomap import Infomap, InfomapError, StaleResultError, datasets, run
+from infomap import Infomap, InfomapError, Network, StaleResultError, datasets, run
 
 pytestmark = pytest.mark.fast
 
@@ -276,6 +276,32 @@ def test_result_flow_model_is_the_effective_one_however_it_was_chosen():
     assert result.flow_model == "directed"
     assert result.provenance()["config"]["directed"] is False
     assert run(_LINKS, flow_model="undirdir").flow_model == "undirdir"
+
+
+def test_result_flow_model_of_intra_layer_multilayer_input_is_directed():
+    # The engine expands undirected intra-layer links to both directions and
+    # runs the directed model: the undirected multilayer flow. The property
+    # reports the model that ran; the request is in the argument string.
+    def intra_layer_network():
+        return Network().add_multilayer_intra_links(
+            [(1, 1, 2), (1, 2, 3), (1, 3, 1), (2, 1, 4), (2, 4, 5), (2, 5, 1)]
+        )
+
+    expanded = run(intra_layer_network())
+    one_way = run(intra_layer_network(), directed=True)
+
+    assert expanded.flow_model == one_way.flow_model == "directed"
+    assert expanded.num_links == 2 * one_way.num_links
+    assert "--directed" not in expanded.provenance()["args"]
+    assert "--directed" in one_way.provenance()["args"]
+
+
+def test_modules_names_on_a_higher_order_result_points_at_the_state_table():
+    result = run(datasets.multilayer())
+
+    # Not the "pass states=True" message: names=True refuses that too.
+    with pytest.raises(ValueError, match=r"to_dataframe\(states=True\)"):
+        result.modules(names=True)
 
 
 def test_result_run_assumptions_survive_a_rerun_of_the_engine():

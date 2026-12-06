@@ -633,6 +633,12 @@ class Result(_ResultWritersMixin):
         you pass ``directed=True`` or a ``flow_model``, so this is the value to
         check after loading one.
 
+        One input reads ``"directed"`` without being asked to: a multilayer
+        network with intra-layer links. The engine expands each of its links to
+        both directions and runs the directed model on them, which is the
+        undirected multilayer flow. Whether direction was requested shows in
+        ``provenance()["args"]``.
+
         .. versionadded:: 2.17
         """
         return self._provenance["config"]["flow_model"]
@@ -878,10 +884,10 @@ class Result(_ResultWritersMixin):
         InfomapError
             For a higher-order network when ``states`` is ``False``.
         ValueError
-            For ``names=True`` together with ``states=True``: a name belongs
-            to a physical node, which several state nodes share. Read
-            :meth:`to_dataframe` with ``states=True`` for the state-level
-            table, names included.
+            For ``names=True`` together with ``states=True``, or on a
+            higher-order network: a name belongs to a physical node, which
+            several state nodes share. Read :meth:`to_dataframe` with
+            ``states=True`` for the state-level table, names included.
 
         Examples
         --------
@@ -909,6 +915,16 @@ class Result(_ResultWritersMixin):
                 "state nodes share; it cannot be combined with states=True. "
                 "Use result.to_dataframe(states=True) for the state-level "
                 "table with names."
+            )
+        if names and self._have_memory:
+            # Ahead of the states message below: that one sends the reader to
+            # states=True, which names=True then refuses.
+            raise ValueError(
+                "modules(names=True) keys by physical node name, but in a "
+                "higher-order (multilayer or memory) result one physical node "
+                "can be in several modules. Use "
+                "result.to_dataframe(states=True) for the state-level table, "
+                "which carries each row's name."
             )
         if self._have_memory and not states:
             # InfomapError (not ValueError) on purpose, and the exact message is
