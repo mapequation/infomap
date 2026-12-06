@@ -1,3 +1,65 @@
+from numbers import Real
+
+# The engine's node, state and layer ids are unsigned 32-bit ints.
+MAX_NODE_ID = 2**32 - 1
+
+# Appended to the refusal of a string id on a first-order link: the one input
+# where names are welcome is infomap.run(links).
+_NAMED_NODES_HINT = (
+    " For links between named nodes, pass them to infomap.run(links), which "
+    "numbers the names and keeps them on the result; on a builder, number the "
+    "nodes yourself and attach the names with set_names()."
+)
+
+
+def _is_refused_id(value):
+    """Whether the engine refuses ``value`` as a node, state or layer id."""
+    if not isinstance(value, Real):
+        return True
+    number = float(value)  # nan and inf fail the range test below
+    return not (0 <= number <= MAX_NODE_ID and number.is_integer())
+
+
+def weight_type_error(name, row):
+    """The error for a link whose weight, the last value of ``row``, is no number."""
+    return TypeError(
+        f"{name} weights must be numbers, got {row[-1]!r} in {name} {row!r}. "
+        f"Convert the weight column first (float(weight)), and skip a header "
+        f"row: it is not a {name}."
+    )
+
+
+def link_type_error(name, id_columns, weights):
+    """The readable form of the engine's refusal of a link's ids or weight.
+
+    The bindings report a value they cannot convert as a SWIG overload dump
+    (``in method 'InfomapWrapper_addLinks', argument 2 of type
+    'std::vector< unsigned int, ...``), which names neither the value nor the
+    row. Called after such a ``TypeError`` with the columns that were handed
+    over, this finds the first refused value and returns a ``TypeError`` that
+    does. Returns ``None`` when every value looks acceptable, so the caller can
+    re-raise the original.
+    """
+    for index, weight in enumerate(weights):
+        row = (*(column[index] for column in id_columns), weight)
+        if not isinstance(weight, Real):
+            return weight_type_error(name, row)
+        for column in id_columns:
+            value = column[index]
+            if not _is_refused_id(value):
+                continue
+            if isinstance(value, str):
+                return TypeError(
+                    f"{name} ids must be integers, got the string {value!r} in "
+                    f"{name} {row!r}." + (_NAMED_NODES_HINT if name == "link" else "")
+                )
+            return TypeError(
+                f"{name} ids must be integers from 0 to {MAX_NODE_ID}, got "
+                f"{value!r} in {name} {row!r}."
+            )
+    return None
+
+
 def is_numpy_input(value):
     return value.__class__.__module__.startswith("numpy")
 
@@ -203,4 +265,10 @@ def add_bulk_links(
         unpack=unpack,
         length_description=length_description,
     )
-    list_method(*sequences)
+    try:
+        list_method(*sequences)
+    except TypeError:
+        explained = link_type_error(name, sequences[:-1], sequences[-1])
+        if explained is None:
+            raise
+        raise explained from None

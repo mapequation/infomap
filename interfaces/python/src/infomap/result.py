@@ -43,7 +43,7 @@ import json
 import warnings
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal, overload
 
 from ._level import resolve_level
 from ._optional import require_pandas
@@ -764,14 +764,37 @@ class Result(_ResultWritersMixin):
 
     # -- collection accessors (§9: methods with defaults) -------------------
 
+    @overload
     def modules(
         self,
         level: int | None = None,
         *,
         states: bool = False,
+        names: Literal[False] = False,
         depth: int | None = None,
         depth_level: int | None = None,
-    ) -> dict[int, int]:
+    ) -> dict[int, int]: ...
+
+    @overload
+    def modules(
+        self,
+        level: int | None = None,
+        *,
+        states: bool = False,
+        names: Literal[True],
+        depth: int | None = None,
+        depth_level: int | None = None,
+    ) -> dict[str | int, int]: ...
+
+    def modules(
+        self,
+        level: int | None = None,
+        *,
+        states: bool = False,
+        names: bool = False,
+        depth: int | None = None,
+        depth_level: int | None = None,
+    ) -> dict[int, int] | dict[str | int, int]:
         """Map ``node_id`` (or ``state_id`` when ``states``) to ``module_id``.
 
         Equivalent to the legacy ``Infomap.get_modules(depth_level, states)``:
@@ -788,6 +811,13 @@ class Result(_ResultWritersMixin):
         states : bool, optional
             Key the mapping by ``state_id`` when ``True``, by ``node_id``
             when ``False`` (the default).
+        names : bool, optional
+            Key the mapping by node name instead of ``node_id``: the labels of
+            a graph with string labels, or the names of named links. A node
+            without a name keeps its ``node_id`` as key, as in :attr:`names`
+            and the ``name`` column of :meth:`to_dataframe`. Default ``False``.
+
+            .. versionadded:: 2.17
         depth : int, optional
             .. deprecated:: 2.16
                 Alias of ``level``; leaves in 3.0. (:attr:`TreeNode.depth` is
@@ -799,12 +829,30 @@ class Result(_ResultWritersMixin):
         Returns
         -------
         dict of int to int
-            ``{node_or_state_id: module_id}`` for every leaf node.
+            ``{node_or_state_id: module_id}`` for every leaf node, or
+            ``{name: module_id}`` with ``names=True``.
 
         Raises
         ------
         InfomapError
             For a higher-order network when ``states`` is ``False``.
+        ValueError
+            For ``names=True`` together with ``states=True``: a name belongs
+            to a physical node, which several state nodes share. Read
+            :meth:`to_dataframe` with ``states=True`` for the state-level
+            table, names included.
+
+        Examples
+        --------
+        The ids of named nodes are internal; ``names=True`` keys the mapping
+        by the names the input carried:
+
+        >>> import infomap
+        >>> result = infomap.run([("a", "b"), ("b", "c"), ("c", "a")])
+        >>> sorted(result.modules().items())
+        [(0, 1), (1, 1), (2, 1)]
+        >>> sorted(result.modules(names=True).items())
+        [('a', 1), ('b', 1), ('c', 1)]
 
         See Also
         --------
@@ -814,6 +862,13 @@ class Result(_ResultWritersMixin):
         # Resolve the selector first, so a conflicting pair of spellings is the
         # documented ValueError on every reader, higher-order input included.
         resolved = resolve_level("modules", level, depth, depth_level)
+        if names and states:
+            raise ValueError(
+                "modules(names=True) keys by physical node name, which several "
+                "state nodes share; it cannot be combined with states=True. "
+                "Use result.to_dataframe(states=True) for the state-level "
+                "table with names."
+            )
         if self._have_memory and not states:
             # InfomapError (not ValueError) on purpose, and the exact message is
             # shared with the legacy Infomap.get_modules path (_results.py) so
@@ -821,6 +876,12 @@ class Result(_ResultWritersMixin):
             raise InfomapError(_HIGHER_ORDER_MODULES_MESSAGE)
         snapshot = self._snapshot(resolved, states)
         ids = snapshot.state_id if states else snapshot.node_id
+        if names:
+            node_names = self._names
+            return {
+                node_names.get(node_id, node_id): module_id
+                for node_id, module_id in zip(ids, snapshot.module_id, strict=True)
+            }
         return dict(zip(ids, snapshot.module_id, strict=True))
 
     def nodes(
