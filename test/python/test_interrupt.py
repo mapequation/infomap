@@ -5,7 +5,8 @@ bridges end to end with a REAL SIGINT delivered to a subprocess:
 
 - the OO API (``Infomap().run()``) surfaces ``KeyboardInterrupt`` mid-run,
   instead of queueing it until the (otherwise non-interruptible) C call returns;
-- the pip console-script entry (``infomap:main``) exits 130 with "Interrupted.".
+- the pip console-script entry (``infomap:main``) prints "Interrupted." and then
+  ends by the signal, as the native command line does.
 
 Signal delivery is POSIX-specific, so these are skipped on Windows; the bridges
 themselves still compile and run there.
@@ -66,8 +67,8 @@ except BaseException as exc:  # noqa: BLE001
 _CLI_CHILD = "import sys; from infomap import main; sys.exit(main())"
 
 
-def _run_until_ready_then_sigint(argv, *, want_ready):
-    """Launch argv, optionally wait for a READY line, send SIGINT ~1s in, return
+def _run_until_ready_then_sigint(argv, *, want_ready, sig=signal.SIGINT):
+    """Launch argv, optionally wait for a READY line, send `sig` ~1s in, return
     (returncode, stdout, stderr, seconds_after_signal)."""
     proc = subprocess.Popen(
         argv,
@@ -84,7 +85,7 @@ def _run_until_ready_then_sigint(argv, *, want_ready):
             time.sleep(0.3)  # let process startup + network read finish
         time.sleep(1.0)  # let the run get well underway
         signaled_at = time.time()
-        proc.send_signal(signal.SIGINT)
+        proc.send_signal(sig)
         out, err = proc.communicate(timeout=30)
     finally:
         if proc.poll() is None:
@@ -110,7 +111,7 @@ def test_sigint_raises_keyboardinterrupt_during_run(tmp_path):
 
 
 @pytest.mark.skipif(sys.platform == "win32", reason="POSIX SIGINT delivery")
-def test_cli_main_exits_130_on_sigint(tmp_path):
+def test_cli_main_shuts_down_then_ends_by_sigint(tmp_path):
     net = tmp_path / "net.txt"
     _write_clustered_network(net)
 
@@ -130,9 +131,13 @@ def test_cli_main_exits_130_on_sigint(tmp_path):
         want_ready=False,
     )
 
-    # main() catches the propagated KeyboardInterrupt and exits like the native
-    # CLI: a clean message and 130 (128 + SIGINT), not a hard signal death (-2)
-    # and not 0 (which would mean the interrupt was ignored).
-    assert code == 130, f"expected 130 (clean interrupt), got {code}; stderr={err!r}"
+    # main() catches the propagated KeyboardInterrupt and leaves like the native
+    # CLI. The message is what shows the run shut down first: a process the signal
+    # killed outright never prints it, and neither does one that died on a
+    # traceback. Only then does it end by the signal (-2), which is what lets a
+    # shell stop the script or loop around it; 130 would read as "handled it".
+    assert code != 0, f"the interrupt was ignored; stderr={err!r}"
     assert "Interrupted." in err, err
+    assert "Traceback" not in err, err
+    assert code == -signal.SIGINT, f"expected a SIGINT death, got {code}; {err!r}"
     assert elapsed < 20, f"took {elapsed:.1f}s to unwind after the signal"

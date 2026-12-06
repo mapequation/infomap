@@ -30,7 +30,8 @@ enum class ExitCode : std::uint8_t {
   // Ctrl-C / cooperative cancellation; 128 + SIGINT(2), the shell convention (#412).
   // What run() returns. On POSIX the native command line then ends by the signal
   // that interrupted it, which a shell reports as 130 for SIGINT and 143 for
-  // SIGTERM; Windows and the Python console script exit with this value.
+  // SIGTERM, and so does the Python console script. On Windows both exit with
+  // this value.
   Interrupted = 130,
 };
 

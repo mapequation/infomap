@@ -1,4 +1,5 @@
 import os
+import signal
 import sys
 import warnings
 from collections import namedtuple
@@ -2512,21 +2513,51 @@ def build_info():
     return _engine_build_info()
 
 
+def _end_by_signal(signum):
+    """End this process by ``signum``, as if nothing had handled the signal.
+
+    Called once an interrupted run has shut down. Exiting with 130 instead
+    gives a shell the same ``$?`` but not the same wait status, and a shell
+    stops a script or a loop on Ctrl-C only when the child it waited for was
+    itself killed by SIGINT: a child that exits normally is taken to have
+    handled the key press, so a loop cancelled one run and started the next.
+    The interpreter ends the same way when a ``KeyboardInterrupt`` goes
+    uncaught.
+
+    Nothing after the signal runs, so what Python still holds is flushed here.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()
+        except (OSError, ValueError):
+            pass
+    signal.signal(signum, signal.SIG_DFL)
+    signal.raise_signal(signum)
+
+
 def main():
     """Run the ``infomap`` command-line interface.
 
     This is the console-script entry point behind the ``infomap`` command
     (and ``python -m infomap``): it joins ``sys.argv[1:]`` into a native CLI
     invocation and returns the process exit code, suitable for
-    ``sys.exit``. A keyboard interrupt exits cleanly with code 130.
+    ``sys.exit``.
+
+    A keyboard interrupt cancels the run cooperatively and prints
+    ``Interrupted.``, with no traceback. On POSIX the process then ends by
+    SIGINT, like the native command line; on Windows, which has no signal
+    death to report, ``main`` returns 130.
     """
     args = " ".join(sys.argv[1:])
     try:
         return _cli_run(args)
     except KeyboardInterrupt:
-        # Ctrl-C during the run: cancelled cooperatively. Exit like
-        # the native CLI — a clean message and 130 (128 + SIGINT), no traceback.
+        # Ctrl-C during the run: cancelled cooperatively, so the engine has
+        # already shut down. Leave like the native CLI — a clean message, then
+        # the signal itself.
         print("Interrupted.", file=sys.stderr)
+        if sys.platform != "win32":
+            _end_by_signal(signal.SIGINT)
         return 130
 
 
