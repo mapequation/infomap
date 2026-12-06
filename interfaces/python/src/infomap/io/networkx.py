@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
+from numbers import Integral
 from typing import TYPE_CHECKING, Any
 
 from .._options import _UNSET
@@ -20,20 +21,28 @@ __all__ = ["find_communities"]
 _MAX_NODE_ID = 2**32 - 1
 
 
+def _is_node_id(label):
+    # ``Integral`` rather than ``int``: a NumPy integer is not an ``int``, and
+    # a graph built from an array carries them as labels. Bools are excluded
+    # (``True`` is an ``Integral``; ``numpy.bool_`` is not).
+    return (
+        isinstance(label, Integral)
+        and not isinstance(label, bool)
+        and 0 <= int(label) <= _MAX_NODE_ID
+    )
+
+
 def _label_to_internal_id(labels):
     if not labels:
         return {}
-    # Identity map only when EVERY label is an int (bools excluded) that the
-    # engine takes as a node id: a mix like [1, "a"] must enumerate, or "a"
+    # Identity map only when EVERY label is an integer (bools excluded) that
+    # the engine takes as a node id: a mix like [1, "a"] must enumerate, or "a"
     # would map to itself and reach add_node, and so must a negative or too
-    # large int, such as networkx's own -1.
-    if all(
-        isinstance(label, int)
-        and not isinstance(label, bool)
-        and 0 <= label <= _MAX_NODE_ID
-        for label in labels
-    ):
-        return {label: label for label in labels}
+    # large int, such as networkx's own -1. The id is a plain ``int`` whatever
+    # integer type the label is, so the engine and the result keys never see a
+    # NumPy scalar.
+    if all(_is_node_id(label) for label in labels):
+        return {label: int(label) for label in labels}
     return {label: index for index, label in enumerate(labels)}
 
 

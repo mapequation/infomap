@@ -427,6 +427,51 @@ def test_label_to_internal_id_keeps_the_full_id_range():
     assert _label_to_internal_id([0, 2**32 - 1]) == {0: 0, 2**32 - 1: 2**32 - 1}
 
 
+def test_label_to_internal_id_keeps_numpy_integers_as_their_own_ids():
+    np = pytest.importorskip("numpy")
+    from infomap.io.networkx import _label_to_internal_id
+
+    # A NumPy integer is not an ``int``, but it is the node's id all the same.
+    # Enumerating these labels would renumber the nodes in first-seen order.
+    labels = [np.int64(6), np.int32(4), np.uint8(5)]
+    mapping = _label_to_internal_id(labels)
+    assert mapping == {6: 6, 4: 4, 5: 5}
+    assert all(type(node_id) is int for node_id in mapping.values())
+
+
+def test_label_to_internal_id_enumerates_bools():
+    np = pytest.importorskip("numpy")
+    from infomap.io.networkx import _label_to_internal_id
+
+    assert _label_to_internal_id([True, False]) == {True: 0, False: 1}
+    assert _label_to_internal_id([np.True_, np.False_]) == {np.True_: 0, np.False_: 1}
+
+
+def test_run_keys_the_result_by_numpy_integer_labels():
+    np = pytest.importorskip("numpy")
+    # A triangle {0, 1, 2} and a 4-clique {3, 4, 5, 6} joined by 2-3. The edge
+    # order makes the first-seen node order 6, 5, 4, 3, 2, 1, 0, so a result
+    # keyed by position would swap the two groups.
+    edges = np.array(
+        [[6, 5], [6, 4], [6, 3], [5, 4], [5, 3], [4, 3], [3, 2], [2, 1], [1, 0], [0, 2]]
+    )
+    graph = nx.Graph()
+    graph.add_edges_from(edges)
+    assert {type(node) for node in graph.nodes} == {np.int64}
+
+    modules = infomap.run(graph, seed=1).modules()
+
+    assert all(type(node_id) is int for node_id in modules)
+    assert modules[0] == modules[1] == modules[2]
+    assert modules[3] == modules[4] == modules[5] == modules[6]
+    assert modules[0] != modules[3]
+
+    # The same graph labelled with plain ints gives the same answer.
+    plain = nx.Graph()
+    plain.add_edges_from(edges.tolist())
+    assert modules == infomap.run(plain, seed=1).modules()
+
+
 @pytest.mark.parametrize("label", [-1, 2**32], ids=["negative", "too-large"])
 def test_add_networkx_graph_handles_ints_outside_the_id_range(label):
     graph = nx.Graph([(label, 0), (0, 1)])
