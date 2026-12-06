@@ -463,10 +463,15 @@ class Result(_ResultWritersMixin):
         )
 
     def __repr__(self) -> str:
+        # The outcome, then what the run assumed: a link list or a file runs
+        # undirected with one trial unless told otherwise, and printing the
+        # result is where a reader would otherwise never learn that.
         return (
             f"Result(codelength={self._codelength!r}, "
             f"num_top_modules={self._num_top_modules!r}, "
-            f"num_levels={self._num_levels!r})"
+            f"num_levels={self._num_levels!r}, "
+            f"flow_model={self.flow_model!r}, "
+            f"num_trials={self.num_trials!r}, seed={self.seed!r})"
         )
 
     def _repr_html_(self) -> str | None:
@@ -616,6 +621,41 @@ class Result(_ResultWritersMixin):
     def num_links(self) -> int:
         """The number of links."""
         return self._num_links
+
+    @property
+    def flow_model(self) -> str:
+        """The flow model the run used, e.g. ``"undirected"`` or ``"directed"``.
+
+        The effective model, however it was chosen: by ``flow_model``, by the
+        ``directed`` shorthand, or by a graph adapter that read it off the
+        graph's type (a ``networkx.DiGraph`` runs ``"directed"``). A link list
+        or a network file does not choose it: those run ``"undirected"`` unless
+        you pass ``directed=True`` or a ``flow_model``, so this is the value to
+        check after loading one.
+
+        .. versionadded:: 2.17
+        """
+        return self._provenance["config"]["flow_model"]
+
+    @property
+    def num_trials(self) -> int:
+        """The number of trials the run made; this result is the best of them.
+
+        ``1`` unless ``num_trials`` was passed. One trial is enough to check
+        that a run works, not to trust the partition it found: Infomap is a
+        stochastic search. :attr:`codelengths` holds each trial's codelength.
+
+        .. versionadded:: 2.17
+        """
+        return self._provenance["trials"]
+
+    @property
+    def seed(self) -> int:
+        """The random seed the run used (``123`` when none was passed).
+
+        .. versionadded:: 2.17
+        """
+        return self._provenance["seed"]
 
     @property
     def flow_converged(self) -> bool:
@@ -1136,7 +1176,12 @@ class Result(_ResultWritersMixin):
           ``trialOffset``, and ``trials`` of ``numTrials``.
         - ``config``: the canonical configuration the run used, one entry per
           algorithm-affecting option, and ``configFingerprint``, its hash --
-          the same fingerprint ``--print-config-fingerprint`` prints.
+          the same fingerprint ``--print-config-fingerprint`` prints. Its
+          ``flow_model`` is the effective flow model (also :attr:`flow_model`).
+          Its ``directed`` records only whether the ``directed`` shorthand was
+          passed, so it is ``False`` next to ``flow_model: "directed"`` when the
+          model was chosen any other way -- read the direction off
+          ``flow_model``.
         - ``input``, ``clusterData``, ``metaData``: ``{path, size, mtime,
           hash}`` for each file the run read, where ``hash`` covers the whole
           content, or ``None`` when no file is known -- a network built in

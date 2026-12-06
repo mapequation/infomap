@@ -238,3 +238,51 @@ def test_explicit_columns_override_the_state_table_default():
     table = result.to_dataframe(["node_id", "module_id"], states=True)
 
     assert list(table.columns) == ["node_id", "module_id"]
+
+
+# -- the result says what the run assumed ------------------------------------
+# A link list or a file runs undirected with one trial unless told otherwise.
+# Nothing on the result said so: the repr carried the outcome only, and the
+# flow model was three keys deep in provenance().
+
+
+def test_result_reports_the_defaults_a_link_list_ran_with():
+    result = run(_LINKS)
+
+    assert result.flow_model == "undirected"
+    assert result.num_trials == 1
+    assert result.seed == 123
+    assert repr(result).endswith("flow_model='undirected', num_trials=1, seed=123)")
+
+
+def test_result_reports_the_options_it_was_given():
+    result = run(_LINKS, directed=True, num_trials=3, seed=7)
+
+    assert result.flow_model == "directed"
+    assert result.num_trials == 3
+    assert result.num_trials == len(result.codelengths)
+    assert result.seed == 7
+    assert "flow_model='directed', num_trials=3, seed=7" in repr(result)
+
+
+def test_result_flow_model_is_the_effective_one_however_it_was_chosen():
+    nx = pytest.importorskip("networkx")
+    graph = nx.DiGraph([(1, 2), (2, 3), (3, 1)])
+
+    # The adapter reads the direction off the graph's type; the canonical
+    # config's own "directed" entry only records the shorthand flag.
+    result = run(graph)
+
+    assert result.flow_model == "directed"
+    assert result.provenance()["config"]["directed"] is False
+    assert run(_LINKS, flow_model="undirdir").flow_model == "undirdir"
+
+
+def test_result_run_assumptions_survive_a_rerun_of_the_engine():
+    network = datasets.two_triangles()
+    first = run(network, seed=5, num_trials=2)
+
+    run(network, seed=9, num_trials=4, directed=True)
+
+    assert (first.flow_model, first.num_trials, first.seed) == ("undirected", 2, 5)
+    assert "num_trials=2, seed=5" in repr(first)
