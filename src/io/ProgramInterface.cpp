@@ -341,19 +341,22 @@ void ProgramInterface::exitWithVersionInformation() const
 
 void ProgramInterface::exitWithError(const std::string& message) const
 {
-  Log() << m_programName << " version " << m_programVersion;
+  std::string usage = fmt::format(FMT_STRING("{} version {}"), m_programName, m_programVersion);
 #ifdef _OPENMP
-  Log() << " compiled with OpenMP";
+  usage += " compiled with OpenMP";
 #endif
-  Log() << '\n';
-  Log() << "Usage: " << m_executableName;
+  usage += fmt::format(FMT_STRING("\nUsage: {}"), m_executableName);
   for (auto& nonOptionArgument : m_nonOptionArguments)
     if (!nonOptionArgument->isAdvanced)
-      Log() << " " << nonOptionArgument->variableName;
+      usage += fmt::format(FMT_STRING(" {}"), nonOptionArgument->variableName);
   if (!m_optionArguments.empty())
-    Log() << " [options]";
-  Log() << ". Run with option '-h' for more information.\n";
-  throw std::runtime_error(message);
+    usage += " [options]";
+  usage += ". Run with option '-h' for more information.\n";
+
+  // The hint travels with the error instead of being printed here; see UsageError.
+  // It used to go through Log(), so it is dropped exactly when Log() would have
+  // dropped it.
+  throw UsageError(message, Log().isVisible() ? usage : std::string());
 }
 
 void ProgramInterface::printBashCompletion() const

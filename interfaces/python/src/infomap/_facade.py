@@ -1,4 +1,5 @@
 import os
+import signal
 import sys
 import warnings
 from collections import namedtuple
@@ -2512,21 +2513,86 @@ def build_info():
     return _engine_build_info()
 
 
+def _end_by_signal(signum):
+    """End this process by ``signum``, as if nothing had handled the signal.
+
+    Called once an interrupted run has shut down. Exiting with 130 instead
+    gives a shell the same ``$?`` but not the same wait status, and a shell
+    stops a script or a loop on Ctrl-C only when the child it waited for was
+    itself killed by SIGINT: a child that exits normally is taken to have
+    handled the key press, so a loop cancelled one run and started the next.
+    The interpreter ends the same way when a ``KeyboardInterrupt`` goes
+    uncaught.
+
+    Nothing after the signal runs, so what Python still holds is flushed here.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()
+        except (OSError, ValueError):
+            # A closed stream, or one whose reader is gone: nothing more can
+            # be delivered there, and the process still has to end by the
+            # signal rather than by a traceback about the flush.
+            pass
+    signal.signal(signum, signal.SIG_DFL)
+    signal.raise_signal(signum)
+
+
 def main():
     """Run the ``infomap`` command-line interface.
 
     This is the console-script entry point behind the ``infomap`` command
     (and ``python -m infomap``): it joins ``sys.argv[1:]`` into a native CLI
     invocation and returns the process exit code, suitable for
-    ``sys.exit``. A keyboard interrupt exits cleanly with code 130.
+    ``sys.exit``.
+
+    A keyboard interrupt cancels the run cooperatively and prints
+    ``Interrupted.``, with no traceback. So does SIGTERM, unless the caller
+    has already decided what SIGTERM does. On POSIX the process then ends by
+    the signal that stopped it, like the native command line; on Windows,
+    which has no signal death to report, ``main`` returns 130.
     """
     args = " ".join(sys.argv[1:])
+    stopped_by = signal.SIGINT
+    handles_sigterm = False
+
+    def stop_on_sigterm(signum, _frame):
+        # Raised where the engine polls for a pending interrupt, so SIGTERM
+        # takes the path Ctrl-C already has. Once only: one request can arrive
+        # as two signals (GNU timeout signals its child and then the child's
+        # process group), and a second raise would land in the shutdown.
+        nonlocal stopped_by
+        if stopped_by != signum:
+            stopped_by = signum
+            raise KeyboardInterrupt
+
     try:
-        return _cli_run(args)
+        try:
+            # SLURM time limits, `timeout` and preemption send SIGTERM. Left at
+            # its default it killed the run where it stood: without a word,
+            # and with the temporary file behind it when that was in the
+            # middle of writing a result. A disposition someone else chose
+            # (ignored, or a handler of the host application's) is theirs to
+            # keep.
+            if (
+                sys.platform != "win32"
+                and signal.getsignal(signal.SIGTERM) == signal.SIG_DFL
+            ):
+                try:
+                    signal.signal(signal.SIGTERM, stop_on_sigterm)
+                    handles_sigterm = True
+                except ValueError:
+                    pass  # not the main thread, which is where signals arrive
+            return _cli_run(args)
+        finally:
+            if handles_sigterm:
+                signal.signal(signal.SIGTERM, signal.SIG_DFL)
     except KeyboardInterrupt:
-        # Ctrl-C during the run: cancelled cooperatively. Exit like
-        # the native CLI — a clean message and 130 (128 + SIGINT), no traceback.
+        # Cancelled cooperatively, so the engine has already shut down. Leave
+        # like the native CLI — a clean message, then the signal itself.
         print("Interrupted.", file=sys.stderr)
+        if sys.platform != "win32":
+            _end_by_signal(stopped_by)
         return 130
 
 

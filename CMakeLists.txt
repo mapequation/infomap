@@ -307,6 +307,15 @@ if(BUILD_TESTING)
     set_tests_properties(interrupted_artifact PROPERTIES LABELS "core;cli;crash" SKIP_RETURN_CODE 77)
 
     add_test(
+        NAME shell_contract
+        COMMAND
+            "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_shell_contract.py"
+            "$<TARGET_FILE:infomap_cli>"
+    )
+    set_tests_properties(shell_contract PROPERTIES LABELS "core;cli")
+
+    add_test(
         NAME help_contract
         COMMAND
             "${Python3_EXECUTABLE}"
