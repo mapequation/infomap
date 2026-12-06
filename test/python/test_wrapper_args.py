@@ -1,7 +1,10 @@
 import inspect
+import os
+import select
 import shlex
 import subprocess
 import sys
+import time
 
 import infomap as infomap_module
 import pytest
@@ -127,6 +130,55 @@ def test_cli_without_arguments_exits_without_traceback():
     assert "Error: Missing required arguments." in result.stderr
     assert result.stdout == ""
     assert "Traceback" not in result.stderr
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="FIFOs and line buffering")
+def test_cli_log_reaches_a_pipe_while_the_run_is_going(tmp_path):
+    # The engine logs through C stdio, which buffers a stdout that is not a terminal
+    # by the block: through `| tee` or a batch log the console script showed nothing
+    # until the run ended, and lost its log if it was killed. The network here is a
+    # FIFO nobody writes to, so the run prints its header and then blocks for good --
+    # a header that is still in a block buffer never arrives.
+    fifo = tmp_path / "blocked.net"
+    os.mkfifo(fifo)
+    # PYTHONUNBUFFERED makes the interpreter unbuffer C stdout itself, which would
+    # let this pass whatever the engine does.
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONUNBUFFERED"}
+    process = subprocess.Popen(
+        [
+            sys.executable,
+            "-m",
+            "infomap",
+            str(fifo),
+            str(tmp_path / "out"),
+            "--no-file-output",
+        ],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        bufsize=0,
+        env=env,
+    )
+    received = b""
+    try:
+        deadline = time.monotonic() + 30
+        while b"Infomap v" not in received:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            readable, _, _ = select.select([process.stdout], [], [], remaining)
+            if not readable:
+                break
+            chunk = os.read(process.stdout.fileno(), 65536)
+            if not chunk:
+                break
+            received += chunk
+        still_running = process.poll() is None
+    finally:
+        process.kill()
+        process.communicate()
+
+    assert b"Infomap v" in received, f"nothing reached the pipe in 30 s: {received!r}"
+    assert still_running, "the run ended instead of blocking on its input"
 
 
 def test_cli_help_exits_without_traceback():

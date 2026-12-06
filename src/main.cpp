@@ -18,20 +18,48 @@
 #include <omp.h>
 #endif
 
-#ifndef AS_LIB
-#include <csignal>
 #include <cstdio>
+
 // How the command line behaves as a process -- which status it leaves behind when a
 // signal stops it or its stdout fails, how that stdout is buffered -- is POSIX
 // behaviour. Windows has no signal death to report and no line buffering, and the
 // Emscripten worker calls main() without being a process of its own.
 #if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
-#define INFOMAP_POSIX_CLI 1
+#define INFOMAP_POSIX_PROCESS 1
+#endif
+
+#ifndef AS_LIB
+#include <csignal>
+#ifdef INFOMAP_POSIX_PROCESS
 #include <time.h>
 #endif
 #endif
 
 namespace infomap {
+
+#ifdef INFOMAP_POSIX_PROCESS
+namespace {
+  // stdout carries the run log, and stdio buffers it by the block whenever it is not
+  // a terminal. Through `| tee`, nohup or a batch system's log file a run therefore
+  // showed nothing until it ended, and a job killed outright (SIGKILL, the OOM
+  // killer) lost its log altogether, the part that would have said how far it got.
+  // Line buffering is what a terminal already gets. It has to be set before the
+  // first write.
+  //
+  // It also means a reader that stops reading ends the run at the next log line, by
+  // SIGPIPE, as for any process in a pipeline: `Infomap net out | head -3` stops
+  // before the result is written. A log shorter than one block used to stay in the
+  // buffer until exit, so such a run happened to finish.
+  //
+  // run() does this rather than main(), so that the Python console script, which
+  // enters at run(), logs the same way. Once per process is enough.
+  void lineBufferStdout()
+  {
+    static const int once = std::setvbuf(stdout, nullptr, _IOLBF, 0);
+    static_cast<void>(once);
+  }
+} // namespace
+#endif
 
 // Poll that run() installs on its InfomapWrapper, so the single-call entry (the
 // pip `infomap` console script, via this AS_LIB free function) is interruptible.
@@ -49,7 +77,7 @@ namespace {
   // can end by that same signal once the run has shut down.
   volatile std::sig_atomic_t g_cliInterruptSignal = 0;
 
-#ifdef INFOMAP_POSIX_CLI
+#ifdef INFOMAP_POSIX_PROCESS
   // When the first request arrived: milliseconds on the monotonic clock, wrapped to
   // 30 bits so the value fits a sig_atomic_t. Only differences are read.
   const long kMillisMask = 0x3fffffffL;
@@ -86,7 +114,7 @@ namespace {
   // blocked while its handler runs.
   extern "C" void cliHandleInterrupt(int sig)
   {
-#ifdef INFOMAP_POSIX_CLI
+#ifdef INFOMAP_POSIX_PROCESS
     const long now = cliMonotonicMillis();
     if (g_cliInterruptSignal != 0) {
       if (((now - g_cliInterruptMillis) & kMillisMask) >= kForceQuitAfterMillis) {
@@ -103,7 +131,7 @@ namespace {
 
   bool cliInterruptPoll(void*) { return g_cliInterruptSignal != 0; }
 
-#ifdef INFOMAP_POSIX_CLI
+#ifdef INFOMAP_POSIX_PROCESS
   // Whether anything written to stdout failed to get there. A stream remembers a
   // failed write, and the flush surfaces one still sitting in the buffer, so asking
   // once at the end covers the whole run.
@@ -141,6 +169,10 @@ namespace {
 
 int run(const std::string& flags)
 {
+#ifdef INFOMAP_POSIX_PROCESS
+  lineBufferStdout();
+#endif
+
   try {
     Config config;
     try {
@@ -221,21 +253,6 @@ int run(const std::string& flags)
 #ifndef AS_LIB
 int main(int argc, char* argv[])
 {
-#ifdef INFOMAP_POSIX_CLI
-  // stdout carries the run log, and stdio buffers it by the block whenever it is not
-  // a terminal. Through `| tee`, nohup or a batch system's log file a run therefore
-  // showed nothing until it ended, and a job killed outright (SIGKILL, the OOM
-  // killer) lost its log altogether, the part that would have said how far it got.
-  // Line buffering is what a terminal already gets. It has to be set before the
-  // first write.
-  //
-  // It also means a reader that stops reading ends the run at the next log line, by
-  // SIGPIPE, as for any process in a pipeline: `Infomap net out | head -3` stops
-  // before the result is written. A log shorter than one block used to stay in the
-  // buffer until exit, so such a run happened to finish.
-  std::setvbuf(stdout, nullptr, _IOLBF, 0);
-#endif
-
   std::ostringstream args("");
 
   for (int i = 1; i < argc; ++i) {
@@ -244,7 +261,7 @@ int main(int argc, char* argv[])
 
   int status = infomap::run(args.str());
 
-#ifdef INFOMAP_POSIX_CLI
+#ifdef INFOMAP_POSIX_PROCESS
   // A run that could not write its stdout has not delivered what it was asked for:
   // the report behind `--summary-json -`, the help text, or the log. It used to exit
   // 0 with the output gone, into a full disk or a pipe nobody reads any more. Only a
