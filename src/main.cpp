@@ -20,6 +20,13 @@
 
 #ifndef AS_LIB
 #include <csignal>
+#include <cstdio>
+// How the command line behaves as a process -- which status it leaves behind when a
+// signal stops it -- is POSIX behaviour. Windows has no signal death to report, and
+// the Emscripten worker calls main() without being a process of its own.
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+#define INFOMAP_POSIX_CLI 1
+#endif
 #endif
 
 namespace infomap {
@@ -36,9 +43,36 @@ namespace {
   // the one async-signal-safe operation under the C++14 core build (not a
   // std::atomic, which is signal-safe only from C++17). The owner-thread poll
   // reads it and flips the run's lock-free atomic cancel flag that workers see.
-  volatile std::sig_atomic_t g_cliInterruptRequested = 0;
-  extern "C" void cliHandleInterrupt(int) { g_cliInterruptRequested = 1; }
-  bool cliInterruptPoll(void*) { return g_cliInterruptRequested != 0; }
+  // It holds the number of the signal that asked, zero for none, so the process
+  // can end by that same signal once the run has shut down.
+  volatile std::sig_atomic_t g_cliInterruptSignal = 0;
+  extern "C" void cliHandleInterrupt(int sig) { g_cliInterruptSignal = sig; }
+  bool cliInterruptPoll(void*) { return g_cliInterruptSignal != 0; }
+
+#ifdef INFOMAP_POSIX_CLI
+  // Ends the process by the signal that interrupted the run. main() calls this once
+  // run() has unwound, so the shutdown the cancellation seam exists for -- temporary
+  // files removed, the artifact's header corrected (#906) -- has already happened.
+  //
+  // Returning 130 instead looked the same to `$?` but not to the parent's wait():
+  // a shell stops a script or a loop on Ctrl-C only when the child it waited for was
+  // itself killed by SIGINT. A child that exits normally is taken to have handled
+  // the key press, so `for f in *.net; do Infomap "$f" out; done` cancelled one run
+  // and started the next. Dying by the signal also gives SIGTERM its own status,
+  // 143, where both signals used to report 130.
+  //
+  // Nothing after raise() runs, so the streams are flushed here.
+  void dieByInterruptSignal()
+  {
+    const int sig = g_cliInterruptSignal;
+    if (sig == 0)
+      return;
+    std::cout.flush();
+    std::fflush(nullptr);
+    std::signal(sig, SIG_DFL);
+    std::raise(sig);
+  }
+#endif
 } // namespace
 #endif
 
@@ -66,7 +100,7 @@ int run(const std::string& flags)
 #ifndef AS_LIB
     // Clear the flag first: a Ctrl-C from an earlier run() in this process must
     // not abort the next one at its first checkpoint.
-    g_cliInterruptRequested = 0;
+    g_cliInterruptSignal = 0;
     std::signal(SIGINT, cliHandleInterrupt);
     // SIGTERM too: SLURM time limits, `timeout`, preemption and the OOM killer all send
     // it, and it was unhandled, so the process died at whatever point it had reached and
@@ -116,6 +150,13 @@ int main(int argc, char* argv[])
     args << argv[i] << (i + 1 == argc ? "" : " ");
   }
 
-  return infomap::run(args.str());
+  const int status = infomap::run(args.str());
+
+#ifdef INFOMAP_POSIX_CLI
+  if (status == infomap::exitCodeValue(infomap::ExitCode::Interrupted))
+    infomap::dieByInterruptSignal();
+#endif
+
+  return status;
 }
 #endif
