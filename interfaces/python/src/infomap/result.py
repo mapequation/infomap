@@ -43,6 +43,7 @@ import json
 import warnings
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
+from numbers import Integral
 from typing import TYPE_CHECKING, Any, Literal, overload
 
 from ._level import resolve_level
@@ -133,6 +134,27 @@ _SNAPSHOT_COLUMNS = (
 _StaleResultError = StaleResultError
 
 
+def _captured_labels(engine: Any) -> dict[int, Any]:
+    """Copy the labels an input adapter recorded on ``engine``.
+
+    The adapters record ``{id: label}`` for every node of the input graph, on
+    ``node_id_to_label``. When each label is its own id there is nothing to map
+    back, and the common case of an integer-labelled graph should not cost a
+    dict the size of the network on every ``Result``, so that case is ``{}``.
+    """
+    mapping = getattr(engine, "node_id_to_label", None)
+    if not mapping:
+        return {}
+    for node_id, label in mapping.items():
+        if (
+            isinstance(label, bool)
+            or not isinstance(label, Integral)
+            or label != node_id
+        ):
+            return dict(mapping)
+    return {}
+
+
 def build_result(engine: Any) -> Result:
     """Bump the engine's run-generation token and return a fresh ``Result``.
 
@@ -183,6 +205,10 @@ class TreeNode:
     state_name : str or int
         The state-node name for higher-order networks, falling back to
         ``name`` when no state name is set.
+    label : object
+        The node's label in the input graph, whatever its type (see
+        :attr:`Result.labels`), or the node's id when the input has no labels
+        of its own.
     """
 
     node_id: int
@@ -196,6 +222,7 @@ class TreeNode:
     path: tuple[int, ...]
     name: str | int
     state_name: str | int
+    label: Any
 
     def __repr__(self) -> str:
         return (
@@ -317,6 +344,7 @@ class Result(_ResultWritersMixin):
         "_generation",
         "_have_memory",
         "_index_codelength",
+        "_labels",
         "_meta_codelength",
         "_meta_entropy",
         "_module_codelength",
@@ -345,6 +373,9 @@ class Result(_ResultWritersMixin):
         # column; empty for first-order networks. Captured eagerly alongside the
         # physical names so a Result stays a self-contained snapshot.
         object.__setattr__(self, "_state_names", dict(core.getStateNames()))
+        # The input graph's own node labels, of any type. Captured like the
+        # names: the engine's mapping is replaced when another graph is added.
+        object.__setattr__(self, "_labels", _captured_labels(engine))
         object.__setattr__(self, "_have_memory", core.haveMemory())
         # Captured eagerly so a Result is a stable artifact: exporters read the
         # directedness off the snapshot, not the live engine. Derived from the
@@ -741,15 +772,57 @@ class Result(_ResultWritersMixin):
     def names(self) -> dict[int, str]:
         """All node names, as ``{node_id: name}``.
 
-        Maps each internal ``node_id`` to the label of the input node. It is
-        populated only when the input labels are not already the integer ids --
-        for a graph whose nodes are integers (contiguous or not) the ids *are*
-        the labels, so this is **empty** and ``modules()`` is keyed by those
-        integers directly. The ``result.names.get(nid, nid)`` idiom therefore
-        recovers labels for both cases. Returns a copy; mutating it does not
-        affect the :class:`Result`.
+        A name is a string: a ``*Vertices`` name from a network file, a name
+        given to ``add_node``, the ``"name"`` attribute of a graph node, or the
+        node's label when a graph labels its nodes with strings. A node without
+        one has no entry, so this is empty for a graph labelled with integers.
+
+        Names do not identify the input's nodes in general: a graph labelled
+        with tuples, floats or negative integers has no names, and its nodes
+        get new integer ids. To read a result in the input's own labels, use
+        :attr:`labels` or ``modules(labels=True)``.
+
+        Returns a copy; mutating it does not affect the :class:`Result`.
         """
         return dict(self._names)
+
+    @property
+    def labels(self) -> dict[int, Any]:
+        """The input graph's own node labels, as ``{node_id: label}``.
+
+        A graph can label its nodes with any hashable object -- strings,
+        tuples, floats, negative integers -- and the engine gives each node an
+        integer id. This maps every such id back to the label object itself,
+        whatever its type; :attr:`names` holds strings only.
+
+        Empty when the ids are the labels: a graph labelled with integer ids,
+        a network file, link tuples, or a :class:`Network` built with the
+        ``add_*`` verbs. ``result.labels.get(node_id, node_id)`` therefore
+        gives the label in every case, and the label-keyed readers apply it
+        for you: ``modules(labels=True)``, ``multilevel_modules(labels=True)``,
+        the ``"label"`` column of :meth:`to_dataframe`, and
+        :attr:`TreeNode.label`.
+
+        The nodes of a state or multilayer graph are its state nodes. For such
+        an input the keys are state ids, and the labels apply to the
+        ``states=True`` readers.
+
+        Returns a copy; mutating it does not affect the :class:`Result`.
+
+        .. versionadded:: 2.17
+
+        Examples
+        --------
+        >>> import infomap
+        >>> import networkx as nx
+        >>> graph = nx.Graph([((0, 0), (0, 1)), ((0, 1), (1, 1)), ((1, 1), (0, 0))])
+        >>> result = infomap.run(graph, seed=123)
+        >>> result.labels
+        {0: (0, 0), 1: (0, 1), 2: (1, 1)}
+        >>> sorted(result.modules(labels=True).items())
+        [((0, 0), 1), ((0, 1), 1), ((1, 1), 1)]
+        """
+        return dict(self._labels)
 
     @property
     def state_names(self) -> dict[int, str]:
@@ -772,6 +845,7 @@ class Result(_ResultWritersMixin):
         *,
         states: bool = False,
         names: Literal[False] = False,
+        labels: Literal[False] = False,
         depth: int | None = None,
         depth_level: int | None = None,
     ) -> dict[int, int]: ...
@@ -783,9 +857,22 @@ class Result(_ResultWritersMixin):
         *,
         states: bool = False,
         names: Literal[True],
+        labels: Literal[False] = False,
         depth: int | None = None,
         depth_level: int | None = None,
     ) -> dict[str | int, int]: ...
+
+    @overload
+    def modules(
+        self,
+        level: int | None = None,
+        *,
+        states: bool = False,
+        names: Literal[False] = False,
+        labels: bool,
+        depth: int | None = None,
+        depth_level: int | None = None,
+    ) -> dict[Any, int]: ...
 
     def modules(
         self,
@@ -793,9 +880,10 @@ class Result(_ResultWritersMixin):
         *,
         states: bool = False,
         names: bool = False,
+        labels: bool = False,
         depth: int | None = None,
         depth_level: int | None = None,
-    ) -> dict[int, int] | dict[str | int, int]:
+    ) -> dict[Any, int]:
         """Map ``node_id`` (or ``state_id`` when ``states``) to ``module_id``.
 
         Equivalent to the legacy ``Infomap.get_modules(depth_level, states)``:
@@ -819,6 +907,13 @@ class Result(_ResultWritersMixin):
             and the ``name`` column of :meth:`to_dataframe`. Default ``False``.
 
             .. versionadded:: 2.17
+        labels : bool, optional
+            Key the mapping by the input graph's own node labels instead of
+            the ids (see :attr:`labels`). A node without a label of its own
+            keeps its id, so this is always safe to pass. Not together with
+            ``names``. Default ``False``.
+
+            .. versionadded:: 2.17
         depth : int, optional
             .. deprecated:: 2.16
                 Alias of ``level``; leaves in 3.0. (:attr:`TreeNode.depth` is
@@ -831,17 +926,20 @@ class Result(_ResultWritersMixin):
         -------
         dict of int to int
             ``{node_or_state_id: module_id}`` for every leaf node, or
-            ``{name: module_id}`` with ``names=True``.
+            ``{name: module_id}`` with ``names=True``, or
+            ``{label: module_id}`` with ``labels=True``.
 
         Raises
         ------
         InfomapError
-            For a higher-order network when ``states`` is ``False``.
+            For a higher-order network when ``states`` is ``False``, or when
+            ``labels`` is ``True`` and two nodes would share a key.
         ValueError
             For ``names=True`` together with ``states=True``: a name belongs
             to a physical node, which several state nodes share. Read
             :meth:`to_dataframe` with ``states=True`` for the state-level
-            table, names included.
+            table, names included. Also for ``names=True`` together with
+            ``labels=True``.
 
         Examples
         --------
@@ -863,6 +961,12 @@ class Result(_ResultWritersMixin):
         # Resolve the selector first, so a conflicting pair of spellings is the
         # documented ValueError on every reader, higher-order input included.
         resolved = resolve_level("modules", level, depth, depth_level)
+        if names and labels:
+            raise ValueError(
+                "modules() takes names=True or labels=True, not both: names are "
+                "the string names of the nodes, labels the input graph's own "
+                "node labels."
+            )
         if names and states:
             raise ValueError(
                 "modules(names=True) keys by physical node name, which several "
@@ -876,6 +980,10 @@ class Result(_ResultWritersMixin):
             # both surfaces are byte-identical -- parity tests pin type and text.
             raise InfomapError(_HIGHER_ORDER_MODULES_MESSAGE)
         snapshot = self._snapshot(resolved, states)
+        if labels:
+            return self._keyed_by_label(
+                self._row_labels(snapshot, states), snapshot.module_id
+            )
         ids = snapshot.state_id if states else snapshot.node_id
         if names:
             node_names = self._names
@@ -884,6 +992,38 @@ class Result(_ResultWritersMixin):
                 for node_id, module_id in zip(ids, snapshot.module_id, strict=True)
             }
         return dict(zip(ids, snapshot.module_id, strict=True))
+
+    def _row_labels(self, snapshot: _Snapshot, states: bool) -> list[Any]:
+        """The input graph's label for each row, or the row's id where the
+        node has none.
+
+        The labels belong to the nodes of the input graph, which the adapters
+        key by the id the engine reads them under: the node id of an ordinary
+        network, the state id of a state or multilayer graph. The physical
+        nodes of a higher-order network are not nodes of the graph, so they
+        keep their ids.
+        """
+        ids = snapshot.state_id if states else snapshot.node_id
+        labels = self._labels
+        if not labels or (self._have_memory and not states):
+            return list(ids)
+        return [labels.get(node_id, node_id) for node_id in ids]
+
+    @staticmethod
+    def _keyed_by_label(keys: Sequence[Any], values: Sequence[Any]) -> dict[Any, Any]:
+        keyed = dict(zip(keys, values, strict=True))
+        if len(keyed) != len(keys):
+            # A node without a label keeps its id, which can equal another
+            # node's label: a multilayer run can add state nodes the graph
+            # never had. Dropping one of the two silently is the failure this
+            # reader exists to prevent.
+            raise InfomapError(
+                f"Cannot key the result by label: {len(keys) - len(keyed)} of "
+                f"{len(keys)} nodes share a key with another node, because a "
+                "node without a label of its own keeps its id. Read the ids "
+                "instead and map them yourself with result.labels."
+            )
+        return keyed
 
     def nodes(
         self,
@@ -932,6 +1072,7 @@ class Result(_ResultWritersMixin):
         snapshot = self._snapshot(level, states)
         names = self._names
         state_names = self._state_names
+        labels = self._row_labels(snapshot, states)
         for i in range(len(snapshot)):
             node_id = snapshot.node_id[i]
             name = names.get(node_id, node_id)
@@ -947,6 +1088,7 @@ class Result(_ResultWritersMixin):
                 path=snapshot.path[i],
                 name=name,
                 state_name=state_names.get(snapshot.state_id[i]) or name,
+                label=labels[i],
             )
 
     def tree(
@@ -993,7 +1135,19 @@ class Result(_ResultWritersMixin):
             self._tree_iterator(self._engine._core, resolved, states)
         )
 
-    def multilevel_modules(self, *, states: bool = False) -> dict[int, tuple[int, ...]]:
+    @overload
+    def multilevel_modules(
+        self, *, states: bool = False, labels: Literal[False] = False
+    ) -> dict[int, tuple[int, ...]]: ...
+
+    @overload
+    def multilevel_modules(
+        self, *, states: bool = False, labels: bool
+    ) -> dict[Any, tuple[int, ...]]: ...
+
+    def multilevel_modules(
+        self, *, states: bool = False, labels: bool = False
+    ) -> dict[Any, tuple[int, ...]]:
         """Map each node to its module on every level, from the top down.
 
         Read the tuples column by column: the first entries give the partition
@@ -1030,12 +1184,18 @@ class Result(_ResultWritersMixin):
         states : bool, optional
             Key the mapping by ``state_id`` when ``True``, by ``node_id``
             when ``False`` (the default).
+        labels : bool, optional
+            Key the mapping by the input graph's own node labels instead of
+            the ids, as in :meth:`modules`. Default ``False``.
+
+            .. versionadded:: 2.17
 
         Returns
         -------
         dict of int to tuple of int
             One tuple per node, all of the same length: one module id per
-            level, top level first.
+            level, top level first. Keyed by label when ``labels`` is
+            ``True``.
 
         See Also
         --------
@@ -1044,7 +1204,16 @@ class Result(_ResultWritersMixin):
         """
         self._check_generation()
         with _translate_engine_errors():
-            return self._engine._core.getMultilevelModules(states)
+            modules = self._engine._core.getMultilevelModules(states)
+        if not labels:
+            return modules
+        # The engine refuses the physical view of a higher-order network above,
+        # so the keys here are the ids the labels are recorded under.
+        graph_labels = self._labels
+        return self._keyed_by_label(
+            [graph_labels.get(node_id, node_id) for node_id in modules],
+            list(modules.values()),
+        )
 
     def leaf_modules(self) -> Iterator[InfomapLeafModuleIterator]:
         """Iterate the leaf modules (bottom modules containing leaf nodes),
@@ -1291,7 +1460,9 @@ class Result(_ResultWritersMixin):
             (falling back to the integer ``node_id``); the opt-in
             ``"state_name"`` resolves the per-state-node name for a
             higher-order network (falling back to the physical name, then
-            ``node_id``); see :attr:`state_names`. Default
+            ``node_id``); see :attr:`state_names`. The opt-in ``"label"``
+            holds the node's label in the input graph, whatever its type
+            (falling back to the id); see :attr:`labels`. Default
             ``["node_id", "module_id", "flow", "path", "name"]``.
         states : bool, optional
             Use state nodes when ``True`` and physical nodes when ``False``
@@ -1349,7 +1520,7 @@ class Result(_ResultWritersMixin):
         for requested, resolved in zip(
             requested_columns, resolved_columns, strict=True
         ):
-            data[requested] = self._column(resolved, requested, snapshot, names)
+            data[requested] = self._column(resolved, requested, snapshot, names, states)
 
         dataframe = pandas.DataFrame(data, columns=requested_columns)
 
@@ -1426,10 +1597,17 @@ class Result(_ResultWritersMixin):
         )
 
     def _column(
-        self, resolved: str, requested: str, snapshot: _Snapshot, names: dict
+        self,
+        resolved: str,
+        requested: str,
+        snapshot: _Snapshot,
+        names: dict,
+        states: bool,
     ) -> list:
         if resolved == "name":
             return [names.get(nid, nid) for nid in snapshot.node_id]
+        if resolved == "label":
+            return self._row_labels(snapshot, states)
         if resolved == "state_name":
             state_names = self._state_names
             return [
@@ -1438,4 +1616,4 @@ class Result(_ResultWritersMixin):
             ]
         if resolved in _SNAPSHOT_COLUMNS:
             return list(getattr(snapshot, resolved))
-        raise _unknown_dataframe_column_error(requested)
+        raise _unknown_dataframe_column_error(requested, extra=("label",))
