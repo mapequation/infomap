@@ -2530,6 +2530,9 @@ def _end_by_signal(signum):
         try:
             stream.flush()
         except (OSError, ValueError):
+            # A closed stream, or one whose reader is gone: nothing more can
+            # be delivered there, and the process still has to end by the
+            # signal rather than by a traceback about the flush.
             pass
     signal.signal(signum, signal.SIG_DFL)
     signal.raise_signal(signum)
