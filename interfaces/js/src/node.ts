@@ -13,6 +13,7 @@
 // exactly like the browser worker package (clu, tree, ftree, json, ...) and
 // contains only the formats Infomap produced.
 import outputFormatsManifest from "../generated/output-formats.json";
+import { disablesFileOutput } from "./file-output";
 import fileToString, { type FileTypes } from "./filetypes";
 import type { Result } from "./index";
 
@@ -178,7 +179,7 @@ export async function run(
       file.extension === "json" ? JSON.parse(content) : content;
   }
 
-  const expectsOutputFiles = !extraArgs.includes("--no-file-output");
+  const expectsOutputFiles = !disablesFileOutput(extraArgs);
   if (found === 0 && expectsOutputFiles) {
     throw new Error(
       `Infomap exited 0 but none of its output files were found under "${base}". ` +
