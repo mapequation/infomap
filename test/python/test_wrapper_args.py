@@ -121,8 +121,11 @@ def test_cli_without_arguments_exits_without_traceback():
     )
 
     assert result.returncode == 1
-    assert "Usage: Infomap network_file out_directory [options]." in result.stdout
+    # The usage hint is part of the diagnostic: on stderr with the error, not on
+    # stdout where it would end up in whatever reads the output.
+    assert "Usage: Infomap network_file out_directory [options]." in result.stderr
     assert "Error: Missing required arguments." in result.stderr
+    assert result.stdout == ""
     assert "Traceback" not in result.stderr
 
 

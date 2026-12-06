@@ -313,8 +313,7 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_shell_contract.py"
             "$<TARGET_FILE:infomap_cli>"
     )
-    # 77 = skipped: the script checks POSIX process behaviour, which Windows does not have.
-    set_tests_properties(shell_contract PROPERTIES LABELS "core;cli" SKIP_RETURN_CODE 77)
+    set_tests_properties(shell_contract PROPERTIES LABELS "core;cli")
 
     add_test(
         NAME help_contract

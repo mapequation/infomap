@@ -148,6 +148,20 @@ int run(const std::string& flags)
     } catch (const InfomapError&) {
       // Preserve the typed exit code (e.g. output errors during validation).
       throw;
+    } catch (const UsageError& e) {
+      // The version-and-usage hint is part of the diagnostic, so it goes where the
+      // error goes. It used to be written to stdout while the error went to stderr,
+      // which put two stray lines into whatever was reading the output and left
+      // them out of a captured error.
+#ifdef __EMSCRIPTEN__
+      // Not in the JavaScript worker, which posts each stderr line as an error of
+      // its own and stops the run at the first: the hint would become the reported
+      // error and the reason would never arrive. It stays on stdout there.
+      std::cout << e.usage();
+#else
+      std::cerr << e.usage();
+#endif
+      throw InfomapError(ExitCode::InvalidArguments, e.what());
     } catch (const std::exception& e) {
       // Argument parsing failures surface as std::runtime_error.
       throw InfomapError(ExitCode::InvalidArguments, e.what());

@@ -10,6 +10,7 @@ Checks:
   * a signal repeated after a pause stops a run that has not reached a checkpoint,
     while the same signal delivered twice in quick succession is still one request
   * a run whose stdout cannot be written fails instead of exiting 0 with the output gone
+  * a rejected command line puts its whole diagnostic on stderr and nothing on stdout
 """
 
 import os
@@ -20,9 +21,6 @@ import sys
 import tempfile
 import time
 from pathlib import Path
-
-# ctest reports this return code as a skip rather than a pass.
-SKIP_RETURN_CODE = 77
 
 # First line of the run log. InfomapBase::run() prints it after the command line has
 # installed its signal handlers and before it opens the network file.
@@ -185,11 +183,43 @@ def check_stdout_write_failure_is_an_error(binary: str, work: Path) -> str | Non
     return None
 
 
-CHECKS = (
+def check_rejected_command_line_keeps_stdout_clean(
+    binary: str, work: Path
+) -> str | None:
+    # The error went to stderr while the version and usage lines that explain it
+    # went to stdout: two stray lines for whatever consumed the output, and a
+    # captured error without its hint.
+    rejected = [binary, str(work / "net.net"), str(work / "out"), "--bogus-flag"]
+    result = subprocess.run(rejected, capture_output=True, text=True, check=False)
+    if result.returncode != 1:
+        return f"a rejected option exited {result.returncode}, expected 1"
+    if result.stdout:
+        return f"a rejected command line wrote to stdout: {result.stdout!r}"
+    for needle in ("Usage: Infomap", "Error: Unrecognized option: '--bogus-flag'"):
+        if needle not in result.stderr:
+            return f"stderr lacks {needle!r}: {result.stderr!r}"
+
+    # --silent mutes the hint, as it did on stdout. The error is not console output.
+    result = subprocess.run(
+        [*rejected, "--silent"], capture_output=True, text=True, check=False
+    )
+    if result.stdout or "Usage:" in result.stderr or "Error:" not in result.stderr:
+        return (
+            "with --silent only the error line belongs on stderr: stdout "
+            f"{result.stdout!r}, stderr {result.stderr!r}"
+        )
+    return None
+
+
+# Process behaviour the command line only has on POSIX: signal delivery, line
+# buffering, and the FIFOs and broken pipes these checks build their cases from.
+POSIX_CHECKS = (
     check_log_is_line_buffered,
     check_repeated_signal_stops_a_blocked_run,
     check_stdout_write_failure_is_an_error,
 )
+
+PORTABLE_CHECKS = (check_rejected_command_line_keeps_stdout_clean,)
 
 
 def main(argv: list[str]) -> int:
@@ -198,14 +228,14 @@ def main(argv: list[str]) -> int:
         return 2
     binary = argv[1]
 
+    checks = PORTABLE_CHECKS
     if sys.platform == "win32":
-        # Everything here is POSIX process behaviour -- FIFOs, signal delivery, line
-        # buffering -- and the command line only changes its ways on POSIX.
-        print("skipped: POSIX process behaviour only")
-        return SKIP_RETURN_CODE
+        print("skipped: the POSIX process checks")
+    else:
+        checks = POSIX_CHECKS + PORTABLE_CHECKS
 
     failures = []
-    for check in CHECKS:
+    for check in checks:
         with tempfile.TemporaryDirectory() as tmp:
             failure = check(binary, Path(tmp))
         if failure is None:
