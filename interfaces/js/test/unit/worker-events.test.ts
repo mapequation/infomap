@@ -119,6 +119,13 @@ describe("Infomap", () => {
     expect(getWorker(infomap, withoutFiles).postMessage).toHaveBeenCalledWith(
       expect.objectContaining({ expectsOutputFiles: false }),
     );
+
+    // -0 is the short form. postMessage is shared by every mock worker, so read
+    // the last call rather than any call.
+    infomap.run({ network: "1 2\n", args: "-2 -0" });
+    expect(postMessage.mock.lastCall?.[0]).toMatchObject({
+      expectsOutputFiles: false,
+    });
   });
 
   test("converts pretty summary output to complete progress", () => {
