@@ -734,7 +734,9 @@ class Options(metaclass=_OptionsMeta):
            quiet by default; logging is the control. Attach handlers to
            logging.getLogger('infomap') (e.g. infomap.enable_log()) for the engine log.
     two_level : bool, optional
-        Optimize a two-level partition instead of the default multi-level hierarchy.
+        Optimize a two-level partition instead of the default multi-level hierarchy. Not
+        needed to get a flat partition: result.modules() gives each node its top module
+        on any result. Pass it when the two-level solution itself is what you want.
     flow_model : str, optional
         Choose how Infomap derives flow from the input links. Options: undirected,
         directed, undirdir, outdirdir, rawdir, precomputed.
