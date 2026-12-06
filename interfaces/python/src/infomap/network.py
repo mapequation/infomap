@@ -195,6 +195,13 @@ class Network(_NetworkWritersMixin):
         :meth:`from_igraph` ``edge_weights`` / ``vertex_weights``,
         :meth:`from_scipy_sparse_matrix` ``weighted``, :meth:`from_edge_index`
         ``edge_weight``.
+
+        An edge without the ``weight`` key gets weight 1. When no edge has it
+        but the edges carry other numeric data -- a graph built with
+        ``nx.from_pandas_edgelist(df, edge_attr="passengers")``, say -- a
+        :class:`UserWarning` names those keys, because the run would otherwise
+        be unweighted without a sign. Name the key to use it, or pass
+        ``weight=None`` to run unweighted on purpose.
         """
         from .io.networkx import add_networkx_graph as _add_networkx_graph
 
@@ -264,6 +271,12 @@ class Network(_NetworkWritersMixin):
         design: :meth:`from_networkx` ``weight``,
         :meth:`from_scipy_sparse_matrix` ``weighted``, :meth:`from_edge_index`
         ``edge_weight``.
+
+        With ``edge_weights=None`` a ``"weight"`` edge attribute is read when
+        the graph has one, and every edge gets weight 1 otherwise. In that
+        case a :class:`UserWarning` names any other numeric edge attributes,
+        because the run would otherwise be unweighted without a sign; name the
+        attribute to use it.
         """
         from .io.igraph import add_igraph_graph as _add_igraph_graph
 

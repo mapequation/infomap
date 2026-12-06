@@ -312,3 +312,82 @@ def test_default_console_options_do_not_warn():
         warnings.simplefilter("always")
         run(_LINKS, seed=1, options=Options(verbosity_level=1))
     assert not any("no effect" in str(r.message) for r in _user_warnings(records))
+
+
+# -- graph adapters warn when numeric edge data is not read as weights --------
+
+
+def _flows_graph():
+    g = nx.DiGraph()
+    g.add_edge("a", "b", passengers=30)
+    g.add_edge("b", "c", passengers=5)
+    g.add_edge("c", "a", passengers=12)
+    return g
+
+
+def test_networkx_warns_when_numeric_edge_data_is_not_the_weight_key():
+    # nx.from_pandas_edgelist(df, edge_attr="passengers") keeps the weights
+    # under "passengers"; the default weight="weight" used to read none of them
+    # and run unweighted without a word.
+    with pytest.warns(UserWarning, match=r"'passengers'.*weight='passengers'"):
+        run(_flows_graph(), seed=1)
+    with pytest.warns(UserWarning, match="every link got weight 1"):
+        find_communities(_flows_graph(), seed=1)
+    with pytest.warns(UserWarning, match="no edge has a 'wieght' attribute"):
+        Network.from_networkx(_flows_graph(), weight="wieght")
+
+
+def test_networkx_weight_warning_is_silent_when_the_choice_is_explicit():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        Network.from_networkx(_flows_graph(), weight="passengers")
+        Network.from_networkx(_flows_graph(), weight=None)
+        find_communities(_flows_graph(), weight=None, seed=1)
+
+
+def test_networkx_weight_warning_ignores_non_numeric_and_missing_edge_data():
+    plain = nx.path_graph(4)
+    tagged = nx.Graph()
+    tagged.add_edge(0, 1, color="red", observed=True)
+    weighted = nx.Graph()
+    weighted.add_edge(0, 1, weight=2.0, year=2021)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        for graph in (plain, tagged, weighted):
+            run(graph, seed=1)
+
+
+def test_networkx_named_weight_changes_the_result_the_warning_is_about():
+    # The warning is worth its noise only because the two runs differ.
+    g = nx.Graph()
+    for u, v, w in [(0, 1, 9), (1, 2, 9), (2, 0, 9), (2, 3, 1), (3, 4, 9)]:
+        g.add_edge(u, v, strength=w)
+    for u, v, w in [(4, 5, 9), (5, 3, 9), (0, 3, 5), (1, 4, 5)]:
+        g.add_edge(u, v, strength=w)
+    with pytest.warns(UserWarning, match="'strength'"):
+        unweighted = run(g, seed=1, num_trials=5)
+    weighted = run(Network.from_networkx(g, weight="strength"), seed=1, num_trials=5)
+    assert weighted.codelength != pytest.approx(unweighted.codelength)
+
+
+def test_igraph_warns_when_numeric_edge_attribute_is_not_named_weight():
+    ig = pytest.importorskip("igraph")
+    g = ig.Graph(n=3, edges=[(0, 1), (1, 2)])
+    g.es["strength"] = [2.0, 3.0]
+    g.es["label"] = ["x", "y"]
+    with pytest.warns(UserWarning, match=r"'strength'.*edge_weights='strength'"):
+        run(g, seed=1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        Network.from_igraph(g, edge_weights="strength")
+        g.es["weight"] = [1.0, 1.0]
+        run(g, seed=1)
+
+
+def test_igraph_weight_warning_ignores_non_numeric_edge_attributes():
+    ig = pytest.importorskip("igraph")
+    g = ig.Graph(n=3, edges=[(0, 1), (1, 2)])
+    g.es["label"] = ["x", "y"]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        run(g, seed=1)
