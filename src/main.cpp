@@ -22,9 +22,9 @@
 #include <csignal>
 #include <cstdio>
 // How the command line behaves as a process -- which status it leaves behind when a
-// signal stops it, how its stdout is buffered -- is POSIX behaviour. Windows has no
-// signal death to report and no line buffering, and the Emscripten worker calls
-// main() without being a process of its own.
+// signal stops it or its stdout fails, how that stdout is buffered -- is POSIX
+// behaviour. Windows has no signal death to report and no line buffering, and the
+// Emscripten worker calls main() without being a process of its own.
 #if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
 #define INFOMAP_POSIX_CLI 1
 #include <time.h>
@@ -104,6 +104,15 @@ namespace {
   bool cliInterruptPoll(void*) { return g_cliInterruptSignal != 0; }
 
 #ifdef INFOMAP_POSIX_CLI
+  // Whether anything written to stdout failed to get there. A stream remembers a
+  // failed write, and the flush surfaces one still sitting in the buffer, so asking
+  // once at the end covers the whole run.
+  bool stdoutWriteFailed()
+  {
+    std::cout.flush();
+    return std::cout.fail() || std::fflush(stdout) != 0 || std::ferror(stdout) != 0;
+  }
+
   // Ends the process by the signal that interrupted the run. main() calls this once
   // run() has unwound, so the shutdown the cancellation seam exists for -- temporary
   // files removed, the artifact's header corrected (#906) -- has already happened.
@@ -219,9 +228,18 @@ int main(int argc, char* argv[])
     args << argv[i] << (i + 1 == argc ? "" : " ");
   }
 
-  const int status = infomap::run(args.str());
+  int status = infomap::run(args.str());
 
 #ifdef INFOMAP_POSIX_CLI
+  // A run that could not write its stdout has not delivered what it was asked for:
+  // the report behind `--summary-json -`, the help text, or the log. It used to exit
+  // 0 with the output gone, into a full disk or a pipe nobody reads any more. Only a
+  // success is turned into a failure, so an error that came first keeps its code.
+  if (status == 0 && infomap::stdoutWriteFailed()) {
+    std::cerr << "Error: Cannot write to standard output.\n";
+    status = infomap::exitCodeValue(infomap::ExitCode::OutputError);
+  }
+
   if (status == infomap::exitCodeValue(infomap::ExitCode::Interrupted))
     infomap::dieByInterruptSignal();
 #endif

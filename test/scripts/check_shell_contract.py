@@ -9,6 +9,7 @@ Checks:
   * the log reaches a pipe line by line while the run is still going
   * a signal repeated after a pause stops a run that has not reached a checkpoint,
     while the same signal delivered twice in quick succession is still one request
+  * a run whose stdout cannot be written fails instead of exiting 0 with the output gone
 """
 
 import os
@@ -140,9 +141,54 @@ def check_repeated_signal_stops_a_blocked_run(binary: str, work: Path) -> str | 
     return None
 
 
+def _run_with_broken_stdout(binary: str, work: Path, *args: str):
+    """Run to completion with a stdout every write to which fails.
+
+    The write end of a pipe whose read end is closed, with SIGPIPE ignored so the
+    write returns an error instead of killing the process. A service manager or a
+    parent that ignores SIGPIPE leaves a process in the same position, and so does a
+    full disk; this is the variant that needs no /dev/full.
+    """
+    network = work / "triangles.net"
+    network.write_text("1 2\n2 3\n3 1\n3 4\n4 5\n5 6\n6 4\n", encoding="utf-8")
+    read_end, write_end = os.pipe()
+    os.close(read_end)
+    try:
+        return subprocess.run(
+            [binary, str(network), str(work / "out"), *args],
+            stdout=write_end,
+            stderr=subprocess.PIPE,
+            text=True,
+            # Python ignores SIGPIPE itself; keep it ignored in the child.
+            restore_signals=False,
+            timeout=60,
+            check=False,
+        )
+    finally:
+        os.close(write_end)
+
+
+def check_stdout_write_failure_is_an_error(binary: str, work: Path) -> str | None:
+    cases = {
+        "the summary report": ("--silent", "--summary-json", "-"),
+        "the log": (),
+        "the help text": ("--help",),
+    }
+    for what, args in cases.items():
+        result = _run_with_broken_stdout(binary, work, *args)
+        if result.returncode != 3 or "standard output" not in result.stderr:
+            return (
+                f"{what} could not be written to stdout, and the run exited "
+                f"{result.returncode} with stderr {result.stderr!r}; it has to exit 3 "
+                "(output error) and say so"
+            )
+    return None
+
+
 CHECKS = (
     check_log_is_line_buffered,
     check_repeated_signal_stops_a_blocked_run,
+    check_stdout_write_failure_is_an_error,
 )
 
 
