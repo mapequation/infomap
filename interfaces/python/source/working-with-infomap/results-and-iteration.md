@@ -109,11 +109,19 @@ one convention:
 Reading a collection-valued property like `result.names` with parentheses
 raises a plain `TypeError` (`'dict' object is not callable`); drop them.
 
-A `Result` from an earlier run of a reused stateful {class}`~infomap.Infomap`
-raises if you read its node data after a later `run()`. The eagerly captured
-scalar properties stay readable. The lazily computed `effective_num_top_modules`
-and `effective_num_leaf_modules` properties, and the `effective_num_modules(level)`
-method, stay readable only if you read them at least once before the re-run.
+A `Result` keeps its partition when the {class}`~infomap.Network` or
+{class}`~infomap.Infomap` it came from runs again. The scalar properties,
+`modules()`, `multilevel_modules()`, `nodes()`, `to_dataframe()`, and the
+effective module counts stay readable, so you can collect the results of a sweep
+over one network and compare them afterwards. What walks the live engine does
+not survive the re-run: `tree()`, `leaf_modules()`, `links()`, the file writers,
+and the graph exports raise {class}`~infomap.StaleResultError` on the earlier
+`Result`. Call them before the network runs again. A re-run that fails counts
+too, because the engine may have reset its tree before it stopped.
+
+A `Result` can be pickled, so a worker process can return one. The copy carries
+the partition without the engine, and behaves like the `Result` of an earlier
+run.
 
 ### Summary statistics
 
@@ -344,15 +352,15 @@ also covers repeated seeds: add a `seed` column, then
 `sweep.groupby("markov_time").agg(...)` reduces trials to a mean and spread.
 {meth}`~infomap.Result.to_series` is the pandas-native single row, so
 `pandas.DataFrame([r.to_series() for r in results])` builds the same table. Both
-read only the eagerly captured scalars, so — unlike `to_dataframe()` — they
-never go stale after a re-run.
+read only the eagerly captured scalars. To compare the partitions themselves,
+keep the `Result` objects: each one stays readable after its network runs again.
 
 ## Pitfalls
 
-- **A `Result` goes stale if its network runs again.** Reading `nodes()` or
-  `modules()` on a `Result` after a later `run()` on the same network raises;
-  finish reading a result before you re-run. The eagerly captured scalar
-  properties stay readable.
+- **A `Result` stops reading the engine when its network runs again.** Its
+  partition stays readable (`modules()`, `nodes()`, `to_dataframe()`, the
+  scalars), but `tree()`, `links()`, the file writers, and the graph exports
+  raise on it. Write files and export graphs before you re-run.
 - **Module ids carry no order or meaning.** They are stable within one run but
   arbitrary across runs; compare partitions with a metric, not id equality.
 - **`modules()` returns the top level by default.** Pass `level=-1` for the

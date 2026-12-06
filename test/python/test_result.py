@@ -232,22 +232,26 @@ def test_state_name_falls_back_to_physical_name_for_first_order(example_network_
 
 
 @pytest.mark.fast
-def test_stale_result_raises_on_node_access_but_keeps_scalars():
+def test_stale_result_keeps_its_partition_but_stops_walking_the_engine():
+    pytest.importorskip("pandas")
     im = _two_triangles()
     first = im.run()
     first_codelength = first.codelength
+    first_modules = im.get_modules()
 
-    # Re-run: the C++ tree is rebuilt, so node-level access on the first Result
-    # must raise instead of reading freed memory.
+    # Re-run: the C++ tree is rebuilt. The first Result kept its own node
+    # tables, so its partition still answers ...
     second = im.run()
     assert second is not first
 
-    with pytest.raises(RuntimeError, match="stale Result"):
-        first.modules()
-    with pytest.raises(RuntimeError, match="stale Result"):
-        list(first.nodes())
-    with pytest.raises(RuntimeError, match="stale Result"):
-        first.to_dataframe(columns=["node_id"])
+    assert first.modules() == first_modules
+    assert {node.node_id: node.module_id for node in first.nodes()} == first_modules
+    assert sorted(first.to_dataframe(columns=["node_id"])["node_id"]) == sorted(
+        first_modules
+    )
+
+    # ... while a walk over the engine must raise instead of reading the
+    # rebuilt tree.
     with pytest.raises(RuntimeError, match="stale Result"):
         list(first.tree())
     with pytest.raises(RuntimeError, match="stale Result"):
@@ -403,22 +407,21 @@ def test_legacy_max_depth_points_at_num_levels():
     assert _LEGACY_RESULT_ACCESSORS["max_depth"] == "result.num_levels"
 
 
-def test_nodes_iterator_acquired_before_a_rerun_raises_on_iteration(
+def test_nodes_iterator_acquired_before_a_rerun_yields_its_own_run(
     make_infomap,
     example_network_path,
 ):
     # The selector is resolved when nodes() is called, but the snapshot is
-    # taken when the first node is pulled, so the generation guard still
-    # fires for an iterator that outlived a re-run -- as tree() does.
-    import infomap.result as result_module
-
+    # taken when the first node is pulled. An iterator that outlived a re-run
+    # reads the node tables its Result kept, not the rebuilt tree.
     im = make_infomap(num_trials=1, seed=1)
     im.read_file(str(example_network_path("ninetriangles.net")))
     result = im.run()
-    stale = result.nodes(level=1)
-    im.run()
-    with pytest.raises(result_module._StaleResultError):
-        list(stale)
+    expected = im.get_modules()
+    pending = result.nodes(level=1)
+    rerun = im.run(no_infomap=True)
+    assert rerun.modules() != expected
+    assert {node.node_id: node.module_id for node in pending} == expected
 
 
 def test_modules_conflicting_spellings_raise_before_the_higher_order_guard(

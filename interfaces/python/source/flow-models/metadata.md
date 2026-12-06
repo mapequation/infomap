@@ -237,8 +237,9 @@ topological part is `result.codelength - meta_data_rate * result.meta_entropy`.
 partition move from purely topological toward attribute-homogeneous:
 
 ```{code-cell} python
-# A fresh network for the sweep, so re-running does not invalidate `result_meta`
-# above (reading a Result after its network runs again raises a stale-result error).
+# A fresh network for the sweep, so `result_meta` above keeps its engine. After a
+# re-run a Result still has its partition, but it no longer writes files or
+# exports graphs.
 net_sweep = Network()
 for u, v in G.edges():
     net_sweep.add_link(u, v)

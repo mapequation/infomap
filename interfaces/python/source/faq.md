@@ -114,6 +114,31 @@ exporters. All three default to `num_trials=1`, so raise it -- `num_trials=` (or
 the `trials=` alias on the finders) -- for research runs. See
 {doc}`Reading the Result <working-with-infomap/results-and-iteration>`.
 
+### Can I return a `Result` from a worker process, or keep it across runs?
+
+Yes to both. A `Result` can be pickled, so `multiprocessing`, `joblib`, and
+`concurrent.futures.ProcessPoolExecutor` can send one back from a worker:
+
+```python
+from concurrent.futures import ProcessPoolExecutor
+
+def cluster(seed):
+    return infomap.run("network.net", seed=seed)
+
+with ProcessPoolExecutor() as pool:
+    results = list(pool.map(cluster, range(1, 9)))
+```
+
+A `Result` also keeps its partition when the network it came from runs again, so
+a sweep can reuse one `Network` and compare the results afterwards.
+
+In both cases the partition is all there: the scalars, `modules()`,
+`multilevel_modules()`, `nodes()`, and `to_dataframe()`. The engine is not, so
+`tree()`, `links()`, the file writers, and the graph exports raise
+`StaleResultError`. Call those on the `Result` of the latest run, in the process
+that ran it. Processes are the way to run in parallel: threads take turns,
+because a run holds the interpreter lock.
+
 ## Results and determinism
 
 ### Why do different seeds give slightly different partitions?
@@ -196,19 +221,27 @@ filtering, grouping, and export. See {doc}`Reading the Result <working-with-info
 
 ### Why are `result.modules()` keys integers instead of my node labels?
 
-`infomap.run(graph)` maps non-integer node labels to internal integer ids, so
-`result.modules()` and `node.node_id` use those ids as keys. The mapping lives
-on `result.names` (`{internal_id: label}`). Note it is **empty when your labels
-are already integers** (contiguous or not) -- then the ids *are* your labels, so
-there is nothing to map. The `result.names.get(n, n)` idiom below therefore works
-either way (it falls back to the id when `names` has no entry):
+The engine works in integer node ids. `infomap.run(graph)` gives every node
+whose label is not already an id (a string, a tuple, a float) an integer id, and
+`result.modules()` and `node.node_id` use those ids as keys. Ask for your own
+labels instead:
 
 ```python
-named = {result.names.get(n, n): m for n, m in result.modules().items()}
+result.modules(labels=True)        # {label: module_id}
 ```
 
-`result.to_dataframe()` already includes a `name` column, and
-`infomap.find_communities(graph)` returns a `list[set]` in your original labels.
+The mapping is `result.labels` (`{id: label}`), and it holds the label objects
+as you wrote them. It is **empty when your labels are already integers**
+(contiguous or not): then the ids *are* your labels, so there is nothing to map,
+and `labels=True` returns the same dict as before. Use
+`result.labels.get(node_id, node_id)` when you map ids yourself.
+
+`result.names` is a different thing: the *names* of the nodes, always strings.
+It matches the labels only when the labels are strings.
+
+`result.to_dataframe()` takes a `"label"` column, each `node` from
+`result.nodes()` has a `label`, and `infomap.find_communities(graph)` returns a
+`list[set]` in your original labels.
 See {doc}`Building a network <working-with-infomap/inputs>`.
 
 ### How do I export results to Gephi or to `.tree` / `.clu` files?
