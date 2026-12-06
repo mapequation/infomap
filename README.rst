@@ -309,7 +309,23 @@ Agent skill
 -----------
 
 This repository includes an Infomap agent skill in ``skills/infomap/`` for
-reproducible CLI, Python, R, and notebook research workflows.
+reproducible CLI, Python, R, and notebook research workflows. It tells a
+coding agent which interface and entry point to use, how to read a result, and
+what to check before trusting a run: the weights, the direction, and the
+number of trials.
+
+The skill is not installed with the Python, R, or npm package. Copy the folder
+to where your agent loads skills. For Claude Code:
+
+.. code-block:: bash
+
+    git clone --depth 1 https://github.com/mapequation/infomap.git
+    mkdir -p ~/.claude/skills
+    cp -r infomap/skills/infomap ~/.claude/skills/infomap
+
+Copy it to ``.claude/skills/infomap`` inside a project instead to share it
+with that project only. Other agents that load ``SKILL.md`` folders take the
+same directory.
 
 Feedback
 --------
