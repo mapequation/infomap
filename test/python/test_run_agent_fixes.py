@@ -391,3 +391,122 @@ def test_igraph_weight_warning_ignores_non_numeric_edge_attributes():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         run(g, seed=1)
+
+
+# -- run() numbers named links; the builders say what an id must be -----------
+
+_NAMED_LINKS = [
+    ("ann", "bo", 3.0),
+    ("bo", "cy", 2.0),
+    ("cy", "ann", 4.0),
+    ("cy", "di", 1.0),
+    ("di", "ed", 5.0),
+    ("ed", "flo", 2.0),
+    ("flo", "di", 3.0),
+]
+_NUMBERED_LINKS = [(0, 1, 3.0), (1, 2, 2.0), (2, 0, 4.0), (2, 3, 1.0)] + [
+    (3, 4, 5.0),
+    (4, 5, 2.0),
+    (5, 3, 3.0),
+]
+
+
+def test_run_numbers_named_links_in_first_seen_order():
+    named = run(_NAMED_LINKS, seed=1, num_trials=3)
+    numbered = run(_NUMBERED_LINKS, seed=1, num_trials=3)
+    assert named.codelength == numbered.codelength
+    assert named.modules() == numbered.modules()
+    assert named.names == {0: "ann", 1: "bo", 2: "cy", 3: "di", 4: "ed", 5: "flo"}
+
+
+def test_run_named_links_read_back_by_name():
+    result = run(_NAMED_LINKS, seed=1, num_trials=3)
+    by_name = result.modules(names=True)
+    assert set(by_name) == {"ann", "bo", "cy", "di", "ed", "flo"}
+    assert by_name["ann"] == by_name["bo"] == by_name["cy"]
+    assert by_name["di"] == by_name["ed"] == by_name["flo"]
+    assert by_name["ann"] != by_name["di"]
+
+
+def test_run_named_links_from_a_one_shot_iterator():
+    # A generator can be read only once: the names are numbered from the
+    # columns the first pass collected, not by iterating the input again.
+    result = run((link for link in _NAMED_LINKS), seed=1)
+    assert result.num_nodes == 6
+
+
+def test_run_named_links_accept_initial_partition_by_name():
+    partition = {"ann": 1, "bo": 1, "cy": 1, "di": 2, "ed": 2, "flo": 2}
+    result = run(_NAMED_LINKS, initial_partition=partition, no_infomap=True)
+    assert result.num_top_modules == 2
+    by_name = result.modules(names=True)
+    assert by_name["ann"] != by_name["di"]
+
+
+def test_run_named_links_from_dataframe_rows_and_object_array():
+    pd = pytest.importorskip("pandas")
+    df = pd.DataFrame(_NAMED_LINKS, columns=["origin", "destination", "passengers"])
+    expected = run(_NAMED_LINKS, seed=1).modules(names=True)
+    assert run(df.itertuples(index=False), seed=1).modules(names=True) == expected
+    assert run(df.to_numpy(), seed=1).modules(names=True) == expected
+
+
+def test_run_integer_links_are_left_alone():
+    result = run(_LINKS, seed=1)
+    assert result.names == {}
+    assert set(result.modules()) == {1, 2, 3, 4, 5, 6}
+    assert result.modules(names=True) == result.modules()
+
+
+def test_run_names_a_number_among_the_names_too():
+    result = run([("a", 7), (7, 8), (8, "a")], seed=1)
+    assert result.names == {0: "a", 1: "7", 2: "8"}
+
+
+def test_run_refuses_digit_string_ids_with_the_conversion():
+    # csv.reader rows: numbering "1" as some other id would let the reader
+    # address the wrong node by the number in the file.
+    with pytest.raises(TypeError, match=r"strings of digits.*int\(source\)"):
+        run([("1", "2"), ("2", "3")])
+
+
+def test_run_names_the_header_row_and_the_unconverted_weight():
+    with pytest.raises(TypeError, match="got 'passengers'.*header row"):
+        run([("origin", "destination", "passengers"), ("a", "b", 3)])
+    with pytest.raises(TypeError, match=r"got '274'.*float\(weight\)"):
+        run([("NAP", "FCO", "274")])
+
+
+@pytest.mark.parametrize(
+    ("links", "message"),
+    [
+        ([(-1, 2), (2, 3)], "integers from 0 to 4294967295, got -1"),
+        ([(1.5, 2)], "got 1.5"),
+        ([("a", None), ("a", "b")], r"one is missing \(None\)"),
+        ([("a", float("nan"))], r"one is missing \(nan\)"),
+        ([((1, 2), (1, 3))], r"got \(1, 2\)"),
+    ],
+)
+def test_run_says_which_link_endpoint_it_cannot_read(links, message):
+    with pytest.raises(TypeError, match=message):
+        run(links)
+
+
+def test_builders_say_that_ids_are_integers_instead_of_a_swig_dump():
+    for add in (Network().add_link, Infomap().add_link):
+        with pytest.raises(TypeError, match=r"got the string 'a'.*infomap\.run"):
+            add("a", "b")
+        with pytest.raises(TypeError, match="integers from 0 to 4294967295, got -1"):
+            add(-1, 2)
+        with pytest.raises(TypeError, match="weights must be numbers, got 'x'"):
+            add(1, 2, "x")
+    for add_links in (Network().add_links, Infomap().add_links):
+        with pytest.raises(TypeError, match=r"got the string 'a' in link \('a', 'b'"):
+            add_links([(1, 2), ("a", "b")])
+
+
+def test_multilayer_builders_name_the_refused_value_too():
+    with pytest.raises(TypeError, match="multilayer intra-link ids.*'a'") as error:
+        Network().add_multilayer_intra_links([(1, "a", "b")])
+    # The run(links) pointer is for first-order links only.
+    assert "infomap.run" not in str(error.value)
