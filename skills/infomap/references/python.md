@@ -51,6 +51,8 @@ print(inspect.getdoc(infomap.Options))      # the canonical parameter reference 
 print(inspect.getdoc(infomap.Result))       # how to read results
 ```
 
+From 2.17, `inspect.signature(infomap.Options)` lists every option with its default, and each docstring entry states its default (`num_trials` 1, `seed` 123, `multilayer_relax_rate` 0.15, …). On earlier versions read a default off an instance, for example `infomap.Options().num_trials`.
+
 Prefer `inspect.getdoc(infomap.Options)` over `inspect.signature(infomap.Infomap)` for the parameter reference. The stateful `Infomap` and `Infomap.run` signatures still list ~70 keyword arguments whose docstrings are mostly per-parameter deprecation notes (options relocating to `Options` in 3.0), so the raw signature does not reveal which options are permanent. (The *functional* `inspect.signature(infomap.run)` is already clean — the five common keywords plus the structural `options`/`initial_partition` — so don't expect ~70 there.) `Options` lists every engine option once with a clean per-option docstring, without the ~70-way signature clutter.
 
 Use the published Python docs at `https://mapequation.org/infomap-python-docs/` when internet access is available. If inspecting from an Infomap source checkout, verify `infomap.__file__` so Python has not imported repo-local sources by accident.
@@ -85,9 +87,63 @@ df = result.to_dataframe()                              # per-node table: node_i
 row = result.summary()                                  # {metric: value} scalar row (one per run; keys = property names)
 ```
 
-For a graph with non-integer (for example string) labels, the keys of `result.modules()` are Infomap **internal ids**, not the original labels. Recover labels with `result.names.get(nid, nid)` (the map is empty — an identity no-op — when labels are already integers) or the `name` column of `result.to_dataframe()`. Alternatively, use `infomap.find_communities(graph, ...)`, which returns communities keyed by the graph's own labels.
+For a graph with non-integer (for example string) labels, the keys of `result.modules()` are Infomap **internal ids**, not the original labels. From 2.17, `result.modules(names=True)` returns `{name: module_id}` directly. On any version, recover labels with `result.names.get(nid, nid)` (the map is empty — an identity no-op — when labels are already integers) or the `name` column of `result.to_dataframe()`. Alternatively, use `infomap.find_communities(graph, ...)`, which returns communities keyed by the graph's own labels.
 
 Confirm exact method names and option coverage against the installed package and published docs for the user's version; do not copy version-sensitive examples verbatim.
+
+## Before you trust a run: names, weights, direction, trials
+
+These four are where a run goes wrong without an error. Check each one and say in your answer what the run used.
+
+- **Named nodes.** From 2.17, `infomap.run(links)` accepts names as link endpoints — rows of a CSV file or a DataFrame need no id table: `infomap.run(df[["origin", "destination", "passengers"]].itertuples(index=False), directed=True)`, then `result.modules(names=True)`. The builders (`Network.add_link`, `add_links`) take integer ids only; number the nodes yourself and attach names with `set_names`. On earlier versions, build the id table or go through a NetworkX graph.
+- **Weights.** The NetworkX and igraph adapters read the edge attribute named `weight` and nothing else. Edges that carry their weight under another name (`passengers`, `count`, …) run **unweighted**. Name the attribute when you build the network: `infomap.Network.from_networkx(g, weight="passengers")` or `infomap.find_communities(g, weight="passengers")`. From 2.17 a `UserWarning` names the unread attribute; earlier versions are silent, so check this yourself.
+- **Direction.** A NetworkX `DiGraph` or a directed igraph graph runs directed. A link list or a network file runs **undirected** unless you pass `directed=True` (or `Options(flow_model=...)`).
+- **Trials.** The default is `num_trials=1`, enough to check that a run works but not to trust the partition.
+
+From 2.17, `print(result)` ends with `flow_model=..., num_trials=..., seed=...`, and `result.flow_model`, `result.num_trials`, `result.seed` read them. On earlier versions read `result.provenance()["config"]["flow_model"]` and `result.provenance()["seed"]`.
+
+Do not add `two_level=True` from habit. `result.modules()` gives each node its top module on any result, so a flat partition needs no option. Pass `two_level` only when the two-level solution itself is the modeling choice, and report it.
+
+## Multilayer and state networks
+
+Build the layers on a `Network`, run it, and read the result at **state level**: a multilayer run assigns modules to state nodes, one per (layer, node), so one physical node can be in several modules.
+
+```python
+import infomap
+
+network = infomap.Network()
+network.add_multilayer_intra_links([
+    (1, 1, 2), (1, 2, 3), (1, 3, 1),    # (layer_id, source_node_id, target_node_id[, weight])
+    (2, 1, 4), (2, 4, 5), (2, 5, 1),
+])
+result = infomap.run(network, seed=123, num_trials=20)
+
+for node in result.nodes(states=True):
+    print(node.layer_id, node.node_id, node.module_id)
+
+table = result.to_dataframe(
+    ["layer_id", "node_id", "state_id", "module_id", "flow"], states=True
+)
+```
+
+- With intra-layer links only, Infomap couples the layers itself through `multilayer_relax_rate` (default 0.15). Add explicit couplings with `add_multilayer_inter_links`, or full `(layer, node) → (layer, node)` links with `add_multilayer_links`.
+- `result.modules()` without `states=True` raises on a higher-order result; use `result.modules(states=True)` (keyed by state id) or the table above.
+- Name the columns as in the example. From 2.17 the default `result.to_dataframe(states=True)` adds `state_id` and `layer_id` on its own; earlier versions return only the first-order columns, in which the states of one physical node cannot be told apart.
+- Report the relax rate and whether the answer is per state node or merged per physical node.
+
+## Scoring a partition you already have
+
+To compare a given partition with the one Infomap finds, score it on the same network and options instead of re-deriving the map equation by hand:
+
+```python
+from infomap import Options
+
+scored = infomap.run(network, initial_partition=partition, options=Options(no_infomap=True))
+found = infomap.run(network, seed=123, num_trials=20)
+print(scored.codelength, found.codelength)   # lower is better; same network, same flow model
+```
+
+`partition` is `{node_id: module_id}`. With `no_infomap` nothing is optimized, so `scored.modules()` is the partition you passed and `scored.codelength` is its codelength. Use the same directedness and weights for both runs, or the two numbers are not comparable.
 
 ## Writing native output files
 
