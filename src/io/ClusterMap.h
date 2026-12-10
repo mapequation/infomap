@@ -59,14 +59,35 @@ struct DuplicateClusterIds {
   bool anyConflicting() const noexcept { return conflictingRows > 0; }
 };
 
+// An initial partition as parallel id arrays: row i puts node nodeIds[i] in
+// module moduleIds[i]. With layerIds, row i is instead the physical node
+// (layerIds[i], nodeIds[i]) of a multilayer network, resolved to its state id
+// once the network is built. The one form an initial partition takes, read from
+// a clu file or set from any binding, so every source has one consumer:
+// InfomapBase::resolvePartition. Rows may repeat a node; the last row wins.
+struct PartitionRows {
+  std::vector<unsigned int> layerIds; // empty, or one per row
+  std::vector<unsigned int> nodeIds;
+  std::vector<unsigned int> moduleIds;
+
+  std::size_t size() const noexcept { return nodeIds.size(); }
+  bool empty() const noexcept { return nodeIds.empty(); }
+  bool hasLayers() const noexcept { return !layerIds.empty(); }
+  void clear() noexcept
+  {
+    layerIds.clear();
+    nodeIds.clear();
+    moduleIds.clear();
+  }
+};
+
 class ClusterMap {
 public:
   void readClusterData(const std::string& filename, bool includeFlow = false, const std::map<unsigned int, std::map<unsigned int, unsigned int>>* layerNodeToStateId = nullptr);
 
-  const std::map<unsigned int, unsigned int>& clusterIds() const noexcept
-  {
-    return m_clusterIds;
-  }
+  // The rows of a clu file, in file order. A multilayer clu is already resolved
+  // to state ids, skipping the rows the network does not have.
+  const PartitionRows& partition() const noexcept { return m_partition; }
 
   const TreePaths& treePaths() const noexcept { return m_treePaths; }
 
@@ -80,18 +101,15 @@ public:
   // Only ever non-empty for a clu file. The tree reader has its own report for the
   // same situation, which it can make more precise because a tree row carries a
   // path it can pair with a state id -- see normalizeTreePaths.
-  const DuplicateClusterIds& duplicateClusterIds() const noexcept { return m_duplicateClusterIds; }
-
 private:
   void readTree(const std::string& filename, bool includeFlow, const std::map<unsigned int, std::map<unsigned int, unsigned int>>* layerNodeToStateId = nullptr);
   void readClu(const std::string& filename, bool includeFlow, const std::map<unsigned int, std::map<unsigned int, unsigned int>>* layerNodeToStateId = nullptr);
 
-  std::map<unsigned int, unsigned int> m_clusterIds;
+  PartitionRows m_partition;
   std::map<unsigned int, double> m_flowData;
   TreePaths m_treePaths;
   std::string m_extension;
   std::string m_filename;
-  DuplicateClusterIds m_duplicateClusterIds;
   bool m_isHigherOrder = false;
   bool m_hasTreeLeafIdType = false;
   TreeLeafIdType m_treeLeafIdType = TreeLeafIdType::physical;

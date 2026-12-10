@@ -1303,7 +1303,7 @@ TEST_CASE("Inner parallelization above the size threshold reports the codelength
 
     InfomapWrapper check(infomap::test::defaultFlags("--directed --two-level --no-infomap " + flags));
     addInnerParallelThresholdNetwork(check);
-    check.setInitialPartition(result.modules);
+    infomap::test::setInitialPartition(check, result.modules);
     check.run();
 
     CHECK(check.getModules() == result.modules);
