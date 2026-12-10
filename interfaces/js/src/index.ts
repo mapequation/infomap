@@ -5,6 +5,11 @@ import fileToString, {
   type TreeStateNode as StateNode,
 } from "./filetypes";
 import networkToString from "./network";
+import { withInitialPartition } from "./initial-partition";
+export type {
+  InitialPartition,
+  InitialPartitionRow,
+} from "./initial-partition";
 export type {
   InfomapNetworkJson,
   InfomapNetworkJsonNode,
@@ -143,7 +148,13 @@ class Infomap {
     return this;
   }
 
-  protected createWorker({ network, filename, args, files }: RunOptions) {
+  protected createWorker({
+    network,
+    filename,
+    args,
+    files,
+    initialPartition,
+  }: RunOptions) {
     network = network ?? "";
     filename = filename ?? "network.net";
     args = args ?? "";
@@ -183,7 +194,12 @@ class Infomap {
     // run sent an empty first argument, which only went unnoticed because the
     // optional out_directory vector swallows stray positionals -- the same mechanism
     // behind this issue's option-injection box.
-    const argv = args.split(/\s+/).filter(Boolean);
+    const input = withInitialPartition(
+      initialPartition,
+      args.split(/\s+/).filter(Boolean),
+      files,
+    );
+    const argv = input.argv;
     // Whether output files are expected at all, so the worker can tell "the engine
     // wrote nothing" from "we looked in the wrong place".
     const expectsOutputFiles = !disablesFileOutput(argv);
@@ -197,7 +213,7 @@ class Infomap {
       filename,
       network,
       outName,
-      files,
+      files: input.files,
       expectsOutputFiles,
     });
 

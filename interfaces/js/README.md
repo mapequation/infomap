@@ -174,6 +174,20 @@ const result = await run(network, {
 });
 ```
 
+An initial partition, where the optimizer starts or, with `--no-infomap`, the
+partition to score, can be given in memory as `initialPartition`, in both
+`run(network, options)` and the browser worker's `infomap.run(options)`: module
+ids keyed by node id, as an object or a `Map`, or rows of `{ id, moduleId }`.
+On a multilayer network, give a `layerId` on every row to key it by physical
+node. Use it instead of `--cluster-data`, not with it:
+
+```js
+const result = await run(network, {
+  args: ["--no-infomap", "-o", "json"],
+  initialPartition: { 0: 1, 1: 1, 2: 1, 3: 2, 4: 2, 5: 2 },
+});
+```
+
 ## Command line
 
 Installing the package provides an `infomap` command that behaves like the
