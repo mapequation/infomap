@@ -59,6 +59,23 @@ im$modules
 \describe{
 \item{\code{swig}}{The underlying SWIG-generated InfomapWrapper handle.}
 
+\item{\code{initial_partition}}{Get or set the initial partition: where the
+optimizer starts, or, with \code{no_infomap = TRUE}, the partition whose
+codelength is calculated. Give a named integer vector of module ids
+whose names are node ids (state ids for a state network), the shape
+\code{get_modules()} returns; or a data frame or matrix with columns
+\code{node_id} and \code{module_id}
+(matched by name, else by position). For a multilayer network, key
+the partition by physical node instead with a \code{layer_id} column, or
+positional columns \verb{(layer_id, node_id, module_id)}. \code{NULL} clears it.
+A node listed more than once gets the module of its last row, with a
+warning when the run starts. Reading the field returns a named
+integer vector, a data frame with columns \code{layer_id}, \code{node_id} and
+\code{module_id}, or \code{NULL}.
+
+The partition is kept between runs. To use one for a single run, pass
+it as \code{run(initial_partition = ...)}.}
+
 \item{\code{network}}{The underlying Network reference.
 
 An escape hatch, not the supported build surface. Mutating through it
@@ -582,7 +599,7 @@ Set meta data for a node.
 \subsection{Method \code{run()}}{
 Run Infomap.
 \subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{InfomapClass$run(args = NULL, opts = NULL, ...)}\if{html}{\out{</div>}}
+\if{html}{\out{<div class="r">}}\preformatted{InfomapClass$run(args = NULL, opts = NULL, ..., initial_partition = NULL)}\if{html}{\out{</div>}}
 }
 
 \subsection{Arguments}{
@@ -593,6 +610,10 @@ Run Infomap.
 \item{\code{opts}}{Optional \code{\link[=infomap_options]{infomap_options()}} result for this run only.}
 
 \item{\code{...}}{Named option overrides for this run only.}
+
+\item{\code{initial_partition}}{Optional initial partition for this run only,
+in any form the \code{initial_partition} field accepts. The field's own
+value is restored after the run.}
 }
 \if{html}{\out{</div>}}
 }
