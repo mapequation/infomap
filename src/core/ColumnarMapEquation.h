@@ -836,6 +836,10 @@ public:
   void setUnits(const std::vector<int>& leafToUnit, int numUnits) override;
   void resetUnitsToLeaves() override;
 
+  // Largest numModules * numPhys for which the move loop keeps the module x
+  // physical flows as a dense array (64 MB of doubles); see m_dense.
+  static constexpr double kDenseLookupLimit = 8e6;
+
 private:
   double physFlow(int module, int physical) const;
 
@@ -850,12 +854,34 @@ private:
   mutable std::vector<double> m_moduleScratch; // all zero between calls
   mutable std::vector<int> m_touched;
 
-  // Dense per-module physical-flow lookup (enabled in initMoveLoop when
-  // numModules * numPhys is small): O(1) reads in the move loop's hot path.
-  // The sparse maps stay authoritative for iteration (merge scan).
+  // physFlow_{m,p} for the move loop's hot path, in one of two forms chosen in
+  // initMoveLoop. The per-module maps (m_modulePhysFlow) stay authoritative for
+  // iteration (merge scan).
+  //
+  // Dense, when numModules * numPhys <= kDenseLookupLimit: one array read.
   bool m_dense = false;
   int m_numPhys = 0;
   std::vector<double> m_densePhysFlow;
+
+  // Otherwise one open-addressing table (module -> flow) per physical node, all in
+  // one arena. A leaf loop has as many module slots as leaves, so a large state
+  // network never fits the dense form (558k states x 1000 physical nodes, #1460);
+  // one hash map per module, the form before this one, cost a cache miss per probe
+  // and was half of that search's time. A leaf visit asks for ONE physical node in
+  // every candidate module, so all its probes stay inside that node's table.
+  // `units` counts the units of the module that hold the physical node: an entry
+  // lives while it is positive, which bounds a table's entries by the node's state
+  // count, so a table of at least twice that count never fills and every probe
+  // ends at an empty slot.
+  struct PhysSlot {
+    int module;
+    int units;
+    double flow;
+  };
+  std::vector<PhysSlot> m_physTable;
+  std::vector<std::size_t> m_physTableStart; // per physical node: first slot; the capacity is a power of two
+  PhysSlot* physSlot(int module, int physical, bool insert);
+  void physSlotErase(int physical, PhysSlot* slot);
 
   // Per-(unit, current-module) delta cache: the old-module term and plogp(f)
   // are identical for every candidate the move loop probes for the same unit.
