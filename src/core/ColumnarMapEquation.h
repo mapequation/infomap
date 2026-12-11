@@ -180,16 +180,20 @@ public:
   virtual bool participatesInModuleMoves() const { return false; }
   virtual void setUnits(const std::vector<int>& /*leafToUnit*/, int /*numUnits*/) {}
   virtual void resetUnitsToLeaves() {}
-  // Whether the module-level gain depends on WHICH units share a module -- the
-  // per-unit attribute aggregates above (Mem: physical nodes, Meta: categories) --
-  // rather than only on how many modules there are. An attribute codebook's reward
-  // is superadditive in module size, which is what the regroup ladder, the
-  // leaf-level split and the winner's deep repair exist to exploit
-  // (hasAttributeCorrections). A correction that joins the module moves without
-  // attributes (the |K - K_pref| bias) keeps the aggregation and its descending
-  // trajectory repair, which pay for it. Of the three, only the deep repair gains
-  // bits there, at 60-80x as much in instructions; it stays off (F82 addendum).
-  virtual bool tracksUnitAttributes() const { return false; }
+  // The attribute whose per-module codebook this correction prices, per leaf (Mem:
+  // the physical node, Meta: the category), or nullptr for a correction without
+  // one. With an attribute the module-level gain depends on WHICH units share a
+  // module -- the per-unit attribute aggregates above -- rather than only on how
+  // many modules there are. An attribute codebook's reward is superadditive in
+  // module size, which is what the regroup ladder, the leaf-level split and the
+  // winner's deep repair exist to exploit (hasAttributeCorrections), and leaves of
+  // one module that share an attribute can pay to leave it together where none
+  // pays alone (ColumnarHierarchy::moveAttributeGroups). A correction that joins
+  // the module moves without attributes (the |K - K_pref| bias) keeps the
+  // aggregation and its descending trajectory repair, which pay for it. Of the
+  // three, only the deep repair gains bits there, at 60-80x as much in
+  // instructions; it stays off (F82 addendum).
+  virtual const std::vector<int>* leafAttribute() const { return nullptr; }
 
   // --- Level-dissolve hooks (terminal ragged pass, dissolveUnprofitableLevels) ---
   // The dissolve pass removes an intermediate module-of-modules whose index
@@ -445,13 +449,13 @@ public:
   bool regroupEscalated() const { return m_regroupEscalated; }
 
   // Whether any attached correction tracks per-unit attributes in the module
-  // moves (Mem/Meta, tracksUnitAttributes) — the gate for the regroup ladder,
-  // the leaf-level split and the winner's deep repair; false on base networks
-  // and under the count-only |K - K_pref| bias.
+  // moves (Mem/Meta, leafAttribute) — the gate for the regroup ladder, the
+  // leaf-level split and the winner's deep repair; false on base networks and
+  // under the count-only |K - K_pref| bias.
   bool hasAttributeCorrections() const
   {
     for (const auto& c : m_corrections)
-      if (inMoveLoop(*c) && c->participatesInModuleMoves() && c->tracksUnitAttributes())
+      if (inMoveLoop(*c) && c->participatesInModuleMoves() && c->leafAttribute() != nullptr)
         return true;
     return false;
   }
@@ -716,7 +720,7 @@ public:
   // modules to 25, +30% in instructions over the unbiased run and 0.62% in bits
   // above OO, F82). K counts non-empty modules whatever the movers are, so the
   // per-module member counts serve units as they serve leaves and setUnits has
-  // nothing to rebuild. No unit attributes (tracksUnitAttributes).
+  // nothing to rebuild. No unit attributes (leafAttribute).
   bool participatesInModuleMoves() const override { return true; }
   double initMoveLoop(const std::vector<int>& leafModule, int numModules) override;
   double moveDelta(int leaf, int oldMod, int newMod) const override;
@@ -759,7 +763,7 @@ public:
   std::unique_ptr<ColumnarCorrection> sliceForLeaves(const std::vector<int>& globalLeafIds) const override;
 
   bool participatesInModuleMoves() const override { return true; }
-  bool tracksUnitAttributes() const override { return true; }
+  const std::vector<int>* leafAttribute() const override { return &m_leafCategory; }
   void setUnits(const std::vector<int>& leafToUnit, int numUnits) override;
   void resetUnitsToLeaves() override;
 
@@ -841,7 +845,7 @@ public:
   std::unique_ptr<ColumnarCorrection> sliceForLeaves(const std::vector<int>& globalLeafIds) const override;
 
   bool participatesInModuleMoves() const override { return true; }
-  bool tracksUnitAttributes() const override { return true; }
+  const std::vector<int>* leafAttribute() const override { return &m_leafPhysical; }
   void setUnits(const std::vector<int>& leafToUnit, int numUnits) override;
   void resetUnitsToLeaves() override;
 
