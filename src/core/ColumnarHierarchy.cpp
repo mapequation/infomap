@@ -74,7 +74,7 @@ double ColumnarHierarchy::optimizeTwoLevelStack()
   // per-trial pipeline — it is the expensive discovery step, spent once on
   // the winning trial (deepRepairTwoLevelStack).
   for (int round = 0; round < 100 && L < beforeMerge - kMinImprovement; ++round) {
-    const bool tuned = retuneLeavesWithinModules(L);
+    const bool tuned = retuneLeavesWithinModules(L, false);
     beforeMerge = L;
     coarsenModules(L, 1000);
     if (!tuned && L >= beforeMerge - kMinImprovement)
@@ -95,13 +95,13 @@ double ColumnarHierarchy::completeFlatFromAggregation(std::vector<int> aggTop, i
 
   m_bottomConverged = true;
   double L = hierarchicalCodelengthFromStack();
-  while (retuneLeavesWithinModules(L)) {
+  while (retuneLeavesWithinModules(L, false)) {
     pollInterrupt();
   }
   double beforeMerge = L;
   coarsenModules(L, 1000);
   for (int round = 0; round < 100 && L < beforeMerge - kMinImprovement; ++round) {
-    const bool tuned = retuneLeavesWithinModules(L);
+    const bool tuned = retuneLeavesWithinModules(L, false);
     beforeMerge = L;
     coarsenModules(L, 1000);
     if (!tuned && L >= beforeMerge - kMinImprovement)
@@ -138,23 +138,52 @@ double ColumnarHierarchy::deepRepairTwoLevelStack(bool externalSeed)
     m_seedIsOneModule = K == 1;
   }
   double L = hierarchicalCodelengthFromStack();
+  const double seedL = L;
   double before = L;
   bool allowSingletons = true;
   int split = splitTopModules(L, allowSingletons, externalSeed);
   allowSingletons = split != 0;
-  // A round that improves the codelength by less than kRepairStallGain is a
-  // stall, and the repair's last.
+  // A round is leaf re-tune, merge and split, and one that improves the
+  // codelength by less than kRepairStallGain is a stall. It ends the repair
+  // where no correction proposes targets (retuneLeavesWithinModules). Where one
+  // does, they are the last step: the re-tune after a stall offers them, and
+  // what they move gets the merge and the split. The repair ends when that
+  // re-tune gains less than a stall, or the merge and the split after it do:
+  // the leaves are then where a leaf loop with the targets left them, and a
+  // further round would only confirm it. Otherwise the rounds go on. Up to its
+  // first stall the repair is the repair without them: the merge has had its
+  // say on the partition before they take away what it works with.
   const double stallGain = std::max(kMinImprovement, kRepairStallGain * L);
+  const bool targets = m_search.correctionsProposeTargets();
+  // A first split that stalls is followed by a merge, and the two count as a
+  // round: a seed neither changes, as a two-level trial leaves its winner, gets
+  // the targets in the first re-tune, not in a second after a round that
+  // repeats the trial's last.
+  bool stalled = false;
+  if (targets && seedL - L < stallGain) {
+    before = L;
+    coarsenModules(L, 1000, false, externalSeed);
+    if (L < before - kMinImprovement)
+      allowSingletons = true;
+    stalled = seedL - L < stallGain;
+  }
   for (int round = 0; round < 100; ++round) {
     const double roundStart = L;
-    const bool tuned = retuneLeavesWithinModules(L);
+    const bool offered = stalled;
+    const bool tuned = retuneLeavesWithinModules(L, offered);
+    if (offered && roundStart - L < stallGain)
+      break;
+    const double tunedL = L;
     before = L;
     coarsenModules(L, 1000, false, externalSeed);
     if (tuned || L < before - kMinImprovement)
       allowSingletons = true;
     split = splitTopModules(L, allowSingletons, externalSeed);
     allowSingletons = split != 0;
-    if (roundStart - L < stallGain)
+    if (offered && tunedL - L < stallGain)
+      break;
+    stalled = roundStart - L < stallGain;
+    if (stalled && !targets)
       break;
   }
   return L;
@@ -604,13 +633,12 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L, bool allowSingletons)
   return freshImproved ? 3 : 0;
 }
 
-bool ColumnarHierarchy::retuneLeavesWithinModules(double& L)
+bool ColumnarHierarchy::retuneLeavesWithinModules(double& L, bool proposeTargets)
 {
   // Seeded leaf fine-tune across the current module level: re-run the leaf
-  // move loop (corrections active, co-physical proposals enabled by the
-  // seeded phase) from the current assignment, rebuild the module level, and
-  // keep the result only if it lowers the true stack codelength.
-  const std::vector<int>& module = m_search.moveLeaves(m_stack.assign(0));
+  // move loop (corrections active) from the current assignment, rebuild the
+  // module level, and keep the result only if it lowers the true stack codelength.
+  const std::vector<int>& module = m_search.moveLeaves(m_stack.assign(0), proposeTargets);
 
   std::vector<int> remap(m_search.activeLevel().n, -1);
   int k = 0;
@@ -1548,13 +1576,6 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
     return d;
   };
 
-  // Co-physical merge candidates beyond the edge-connected set. Redundant on
-  // undirected clustering (co-attribute modules are 2-hop connected, so already
-  // edge-adjacent) and only a small, inconsistent effect on directed, so kept as
-  // a tuning knob (COL_COMERGE) rather than a default. Off by default.
-  const bool coPhysicalMerge = (coMergeMode() != 0);
-  std::vector<int> mergeCand;
-
   int totalMerges = 0;
   bool anyPass = true;
   while (anyPass) {
@@ -1562,8 +1583,7 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
     for (int a = 0; a < K; ++a) {
       if (!alive[a])
         continue;
-      // Candidates: alive same-parent modules that are either connected in the
-      // L1 network or (with the tuning mode on) share an attribute with a.
+      // Candidates: alive same-parent modules connected to a in the L1 network.
       int bestB = -1;
       double bestD = -kMinImprovement;
       auto consider = [&](int b) {
@@ -1579,13 +1599,6 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
         consider(kv.first);
       for (const auto& kv : adjIn[a])
         consider(kv.first);
-      if (coPhysicalMerge) {
-        mergeCand.clear();
-        for (auto* c : corr)
-          c->proposeMergePartners(a, mergeCand);
-        for (int b : mergeCand)
-          consider(b);
-      }
       if (bestB < 0)
         continue;
 

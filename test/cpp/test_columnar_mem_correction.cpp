@@ -1,6 +1,7 @@
 #include "TestUtils.h"
 #include "core/ColumnarMapEquation.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <random>
 #include <vector>
@@ -173,6 +174,73 @@ TEST_CASE("MemCorrection gives the same unit move deltas in the dense and the pe
   const double term = scratch.initMoveLoop(inForm(module, dense), dense.numModules);
   CHECK(termA == doctest::Approx(term).epsilon(1e-12));
   CHECK(termB == doctest::Approx(term).epsilon(1e-12));
+}
+
+TEST_CASE("MemCorrection proposes the module that holds most of a state's physical node")
+{
+  std::vector<int> physical;
+  std::vector<double> flow;
+  makeStates(physical, flow);
+
+  // The flow of `p` in each module.
+  auto heldBy = [&](const std::vector<int>& module, int numModules, int p) {
+    std::vector<double> held(static_cast<std::size_t>(numModules), 0.0);
+    for (int i = 0; i < kNumStates; ++i)
+      if (physical[i] == p)
+        held[static_cast<std::size_t>(module[i])] += flow[i];
+    return held;
+  };
+
+  for (const bool dense : { true, false }) {
+    const int numModules = 30;
+    const Form form = dense ? denseForm(numModules) : tableForm(numModules);
+    std::mt19937 rng(7);
+    std::vector<int> module(kNumStates);
+    for (int i = 0; i < kNumStates; ++i)
+      module[i] = static_cast<int>(rng() % numModules);
+
+    MemCorrection mem(physical, flow);
+    std::vector<int> inLoop = inForm(module, form);
+    mem.initMoveLoop(inLoop, form.numModules);
+
+    // Every state is offered its physical node's main module, at the start and
+    // after any moves: into it, out of it, and until another module holds more.
+    // Modules can hold the same flow of a node up to rounding (the correction adds
+    // and subtracts as states move), so the test asks for a module that holds the
+    // largest flow, not for a particular one of several.
+    std::vector<int> proposed;
+    auto check = [&] {
+      for (int i = 0; i < kNumStates; ++i) {
+        proposed.clear();
+        mem.proposeMoveTargets(i, inLoop, proposed);
+        const std::vector<double> held = heldBy(module, numModules, physical[i]);
+        const double largest = *std::max_element(held.begin(), held.end());
+        if (largest == 0.0) {
+          REQUIRE(proposed.empty());
+        } else {
+          REQUIRE(proposed.size() == 1);
+          REQUIRE(proposed[0] % form.stride == 0);
+          REQUIRE(held[static_cast<std::size_t>(proposed[0] / form.stride)] == doctest::Approx(largest).epsilon(1e-12));
+        }
+      }
+    };
+    check();
+    for (int step = 0; step < 4000; ++step) {
+      const int i = static_cast<int>(rng() % kNumStates);
+      // Two moves in three empty the physical node's main module state by state.
+      const std::vector<double> held = heldBy(module, numModules, physical[i]);
+      const int main = static_cast<int>(std::max_element(held.begin(), held.end()) - held.begin());
+      const int to = step % 3 != 0 && module[i] == main ? (main + 1) % numModules : static_cast<int>(rng() % numModules);
+      if (to == module[i])
+        continue;
+      mem.applyMove(i, form.id(module[i]), form.id(to));
+      module[i] = to;
+      inLoop[i] = form.id(to);
+      if (step % 50 == 0)
+        check();
+    }
+    check();
+  }
 }
 
 } // namespace test

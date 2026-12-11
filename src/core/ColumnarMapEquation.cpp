@@ -366,13 +366,15 @@ const std::vector<int>& ColumnarTwoLevel::moveUnits(Level&& level, const std::ve
   return m_module;
 }
 
-const std::vector<int>& ColumnarTwoLevel::moveLeaves(const std::vector<int>& seed)
+const std::vector<int>& ColumnarTwoLevel::moveLeaves(const std::vector<int>& seed, bool proposeTargets)
 {
   activateLeafLevel();
   m_leafMoveLoop = true;
   m_seededPhase = true;
   seedAssignment(seed);
+  m_proposeTargets = proposeTargets;
   moveLoop();
+  m_proposeTargets = false;
   return m_module;
 }
 
@@ -409,7 +411,7 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
   std::vector<double> dEnter(n, 0.0), dExit(n, 0.0);
   std::vector<int> touched;
   touched.reserve(64);
-  std::vector<int> corrCand; // correction-proposed move targets (e.g. co-physical)
+  std::vector<int> corrCand; // correction-proposed move targets (proposeMoveTargets)
   corrCand.reserve(32);
 
   // Objective corrections that shape the leaf partition participate in the move
@@ -429,11 +431,9 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
   for (auto* c : corr)
     correctionTotal += c->initMoveLoop(m_module, n);
 
-  // Co-physical move-loop candidates (see coMergeMode): "seeded" restricts them
-  // to seeded phases (fine-tune / refine), where base structure already exists.
-  const int coMode = coMergeMode();
-  const bool proposeExtra = !corr.empty()
-      && (coMode == 1 || (coMode == 2 && m_seededPhase));
+  // Candidates a correction proposes beyond the link neighbourhood
+  // (proposeMoveTargets): in a leaf loop whose caller asks for them (moveLeaves).
+  const bool proposeExtra = m_proposeTargets && correctionsProposeTargets();
 
   // Units without links get candidates beyond their (empty) neighbourhood (see the
   // sweep), except during a purify-only polish, for the reason the empty module is.
@@ -501,15 +501,15 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
           touched.push_back(em);
       }
 
-      // Objective-proposed candidates beyond the edge neighborhood (Mem: modules
-      // already holding a co-physical state node). These carry no direct flow to
-      // u (deltaNew = 0) unless they are also edge neighbours, in which case they
+      // Candidates a correction proposes beyond the link neighbourhood (Mem: the
+      // main module of the state's physical node). These carry no direct flow to u
+      // (deltaNew = 0) unless they are also link neighbours, in which case they
       // are already in `touched`; the zero-flow guard both dedups and admits the
-      // flow-disconnected merges the base loop could never reach.
+      // modules no link leads to.
       if (proposeExtra) {
         for (auto* c : corr) {
           corrCand.clear();
-          c->proposeMoveTargets(u, corrCand);
+          c->proposeMoveTargets(u, m_module, corrCand);
           for (int m : corrCand)
             if (m != cMod && dEnter[m] == 0.0 && dExit[m] == 0.0)
               touched.push_back(m);

@@ -20,11 +20,11 @@
 #include <string>
 #include <vector>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <map>
 #include <memory>
 #include <unordered_map>
-#include <unordered_set>
 
 namespace infomap {
 
@@ -153,13 +153,16 @@ public:
   virtual void applyMove(int /*leaf*/, int /*oldMod*/, int /*newMod*/) {}
 
   // Append move-target modules the search should also consider for `leaf`,
-  // beyond its edge neighborhood. The base move loop only proposes modules of
-  // edge-connected neighbors; Mem uses this to propose modules that already hold
-  // a co-physical state node (same physical id), so the search can find the
-  // flow-disconnected merges that collapse the physical codebook — the merges
-  // the correction rewards but the edge-based loop would never generate. The
-  // leaf's current module may be included; the caller skips it. Default none.
-  virtual void proposeMoveTargets(int /*leaf*/, std::vector<int>& /*out*/) const {}
+  // beyond its link neighbourhood, in a leaf loop whose caller asks for them
+  // (moveLeaves); `leafModule` is that loop's current assignment. The move loop only proposes
+  // the modules of a leaf's link neighbours. Mem adds the module that holds most
+  // of the leaf's physical node (its main module): a state node whose links all
+  // lead to other modules can still belong with the other state nodes of its
+  // physical node, and no link offers that module. The leaf's current module may
+  // be included; the caller skips it. Default none.
+  virtual void proposeMoveTargets(int /*leaf*/, const std::vector<int>& /*leafModule*/, std::vector<int>& /*out*/) const {}
+  // Whether proposeMoveTargets ever appends a module.
+  virtual bool proposesMoveTargets() const { return false; }
 
   // --- Module-level (aggregated-unit) participation --------------------------
   // The aggregation passes of the two-level search move aggregated UNITS (a
@@ -228,12 +231,6 @@ public:
   // commit. Base objective / structural corrections leave these zero/no-op.
   virtual double mergeDelta(int /*moduleA*/, int /*moduleB*/) const { return 0.0; }
   virtual void applyMerge(int /*moduleA*/, int /*moduleB*/) {}
-  // Append leaf modules sharing an attribute with `module` (Mem: a physical
-  // node) as extra merge candidates beyond the edge-connected set. Redundant on
-  // undirected clustering (co-attribute modules are edge-adjacent there) but
-  // relevant on directed; the merge operator consults it only when the
-  // co-physical tuning mode is on (COL_COMERGE). Default none.
-  virtual void proposeMergePartners(int /*module*/, std::vector<int>& /*out*/) const {}
 
   // Restrict this correction to a subset of leaves for an in-context leaf refine
   // (the bottom-level re-partition within a first-order parent). `globalLeafIds`
@@ -410,8 +407,9 @@ public:
   // module ids are not compacted.
   const std::vector<int>& moveUnits(Level&& level, const std::vector<int>& seed, const std::vector<int>* leafToUnit);
   // The same on the leaf network itself, with every leaf-shaping correction in
-  // the loop.
-  const std::vector<int>& moveLeaves(const std::vector<int>& seed);
+  // the loop. With `proposeTargets`, each leaf is also offered the modules the
+  // corrections propose for it (proposeMoveTargets).
+  const std::vector<int>& moveLeaves(const std::vector<int>& seed, bool proposeTargets);
   // The level the last move loop ran on.
   const Level& activeLevel() const { return lvl(); }
 
@@ -454,6 +452,16 @@ public:
   {
     for (const auto& c : m_corrections)
       if (inMoveLoop(*c) && c->participatesInModuleMoves() && c->tracksUnitAttributes())
+        return true;
+    return false;
+  }
+
+  // Whether a correction of the leaf move loop proposes move targets beyond a
+  // leaf's link neighbourhood (proposeMoveTargets).
+  bool correctionsProposeTargets() const
+  {
+    for (const auto& c : m_corrections)
+      if (inMoveLoop(*c) && c->proposesMoveTargets())
         return true;
     return false;
   }
@@ -516,6 +524,7 @@ private:
   bool m_leafMoveLoop = false; // true while moveLoop units are leaves (corrections active)
   bool m_moduleCorrActive = false; // true while module-move-capable corrections participate in a module-level move loop
   bool m_seededPhase = false; // true when the move loop starts from an existing partition (fine-tune/refine)
+  bool m_proposeTargets = false; // true in a leaf loop that also offers the corrections' targets (moveLeaves)
   bool m_topLevelSearch = true; // see setTopLevelSearch
   double m_lastCorrection = 0.0; // correction total of the last move loop's active corrections (0 if none)
   std::vector<std::unique_ptr<ColumnarCorrection>> m_corrections; // objective add-ons
@@ -825,10 +834,10 @@ public:
   double initMoveLoop(const std::vector<int>& leafModule, int numModules) override;
   double moveDelta(int leaf, int oldMod, int newMod) const override;
   void applyMove(int leaf, int oldMod, int newMod) override;
-  void proposeMoveTargets(int leaf, std::vector<int>& out) const override;
+  void proposeMoveTargets(int leaf, const std::vector<int>& leafModule, std::vector<int>& out) const override;
+  bool proposesMoveTargets() const override { return true; }
   double mergeDelta(int moduleA, int moduleB) const override;
   void applyMerge(int moduleA, int moduleB) override;
-  void proposeMergePartners(int module, std::vector<int>& out) const override;
   std::unique_ptr<ColumnarCorrection> sliceForLeaves(const std::vector<int>& globalLeafIds) const override;
 
   bool participatesInModuleMoves() const override { return true; }
@@ -896,11 +905,20 @@ private:
   std::vector<std::vector<std::pair<int, double>>> m_unitPhys;
 
   std::vector<std::unordered_map<int, double>> m_modulePhysFlow; // physFlow_{m,p}
-  // Reverse index physical id -> modules currently holding a state node of that
-  // physical node, so proposeMoveTargets can offer co-physical merge targets in
-  // ~O(modules-per-physical) without scanning. Maintained alongside
-  // m_modulePhysFlow in initMoveLoop/applyMove.
-  std::unordered_map<int, std::unordered_set<int>> m_physModules;
+
+  // Per physical node, its main module in a leaf loop: the module that holds most
+  // of its flow, the smallest id on a tie; kNoMain when no module holds any. Empty
+  // until the loop's first proposeMoveTargets, so a loop that asks for no targets
+  // keeps none; then every entry starts kStaleMain. A move into a module costs one
+  // comparison (noteGrown). A move out of the main module leaves the entry
+  // kStaleMain, and the next proposeMoveTargets for the node finds the largest
+  // among the modules of its states: one pass over those states, the order of the
+  // visit's own pass over the state's links.
+  enum : std::int8_t { kNoMain = -1,
+                       kStaleMain = -2 };
+  mutable std::vector<int> m_physMain;
+  // `module`'s flow of `physical` has just grown to `flow`.
+  void noteGrown(int module, int physical, double flow);
 };
 
 /**

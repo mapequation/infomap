@@ -95,13 +95,13 @@ namespace columnar {
   // teleportation it changed one codelength, by -0.003% (#1042).
   constexpr double kAggregationStallGain = 1e-4;
   // A round of the winner's repair (split, leaf re-tune, merge) that improves the
-  // codelength by less than this fraction is a stall, and the repair's last
-  // (deepRepairTwoLevelStack). On the 400-journal network of #1460 the rounds
-  // after the last productive one gain 1e-7 to 4e-6 of the codelength each and
-  // are a third of the instructions of a `--regularized -N1` run (178.7G ->
-  // 122.2G, for +0.0003% in bits). At 1e-4 the repair of om2_N256_E50k
-  // `-2d --regularized` and om8_N256_E100k `-2d` ends in another partition
-  // (-0.09% and +0.02% in bits).
+  // codelength by less than this fraction is a stall: the repair's last round, or
+  // its last before the corrections' targets are offered (deepRepairTwoLevelStack).
+  // On the 400-journal network of #1460 the rounds after the last productive one
+  // gain 1e-7 to 4e-6 of the codelength each and are a third of the instructions
+  // of a `--regularized -N1` run (178.7G -> 122.2G, for +0.0003% in bits). At 1e-4
+  // the repair of om2_N256_E50k `-2d --regularized` and om8_N256_E100k `-2d` ends
+  // in another partition (-0.09% and +0.02% in bits).
   constexpr double kRepairStallGain = 1e-5;
 
   // Exact port of MapEquation::getDeltaCodelengthOnMovingNode for the base

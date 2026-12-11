@@ -29,25 +29,6 @@
 namespace infomap {
 namespace columnar {
 
-  // Co-physical (correction-proposed) candidate mode, from env COL_COMERGE:
-  //   off (default) | all | seeded.
-  // Proposing co-physical merge candidates is redundant with the edge-based
-  // candidate set on UNDIRECTED clustering (co-physical state nodes are 2-hop
-  // connected there) but may matter on DIRECTED clustering, where co-physical
-  // modules need not be edge-adjacent. Kept as a tuning knob for that case:
-  //   0 = off, 1 = all move-loop phases + merge, 2 = seeded phases only.
-  inline int coMergeMode()
-  {
-    static const int mode = [] {
-      const char* e = std::getenv("COL_COMERGE");
-      if (!e) return 0;
-      if (std::string(e) == "all") return 1;
-      if (std::string(e) == "seeded") return 2;
-      return 0;
-    }();
-    return mode;
-  }
-
   // Flow-community regroup probe (env COL_REGROUP): cluster the finest retained
   // aggregation level as its OWN first-order network (base objective, blind to
   // the corrections), then gate the found grouping as a seeded module-level

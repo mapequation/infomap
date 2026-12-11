@@ -89,7 +89,19 @@ public:
   // stack, gated on the true stack codelength (revert if not improving).
   // Used by optimizeTwoLevelStack to interleave leaf tuning with the
   // correction-driven module merges. Returns whether it improved (updates L).
-  bool retuneLeavesWithinModules(double& L);
+  //
+  // `proposeTargets`: also offer each leaf the targets the corrections propose;
+  // for a state node, the module that holds most of its physical node. Only the
+  // winner's repair asks for them, as its last step (deepRepairTwoLevelStack),
+  // because the move takes away what the module merge works with: a state node
+  // moved alone to its physical node's main module leaves two modules that no
+  // longer share the node, and the merge that would have joined them no longer
+  // pays. Offered in a trial's re-tune before the merge, it ended two of five
+  // flat-first trials on om4_N256_E100k `-d` at 6.960 bits in 157 modules,
+  // against 6.876 bits in 109. Offered after the trial's merge, it left the
+  // winner's repair unable to split and merge its way on in one of 50 seeds
+  // (`-2d -N1`: 6.936 bits against 6.859).
+  bool retuneLeavesWithinModules(double& L, bool proposeTargets);
 
   // Complete the flat two-level pipeline from a converged aggregation
   // partition (the flat-first probe's output, optimizeTwoLevel(0, false)):
