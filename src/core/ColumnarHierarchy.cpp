@@ -117,8 +117,8 @@ double ColumnarHierarchy::deepRepairTwoLevelStack(bool externalSeed)
   // the from-singletons split is the expensive discovery step, and spending
   // it on partitions that lose the best-of-N anyway is wasted search. Its
   // cost is one repair per run, amortizing with -N. Interleave the split
-  // with the seeded leaf fine-tune and the merge until the trio stops
-  // improving; every step is gated on the true stack codelength, so the
+  // with the seeded leaf fine-tune and the merge until a round of the trio
+  // stalls (below); every step is gated on the true stack codelength, so the
   // result is never worse than the seed.
   m_subClusterCache.clear();
   m_lastSinglesPieces.clear();
@@ -142,7 +142,11 @@ double ColumnarHierarchy::deepRepairTwoLevelStack(bool externalSeed)
   bool allowSingletons = true;
   int split = splitTopModules(L, allowSingletons, externalSeed);
   allowSingletons = split != 0;
+  // A round that improves the codelength by less than kRepairStallGain is a
+  // stall, and the repair's last.
+  const double stallGain = std::max(kMinImprovement, kRepairStallGain * L);
   for (int round = 0; round < 100; ++round) {
+    const double roundStart = L;
     const bool tuned = retuneLeavesWithinModules(L);
     before = L;
     coarsenModules(L, 1000, false, externalSeed);
@@ -150,7 +154,7 @@ double ColumnarHierarchy::deepRepairTwoLevelStack(bool externalSeed)
       allowSingletons = true;
     split = splitTopModules(L, allowSingletons, externalSeed);
     allowSingletons = split != 0;
-    if (!tuned && split == 0 && L >= before - kMinImprovement)
+    if (roundStart - L < stallGain)
       break;
   }
   return L;

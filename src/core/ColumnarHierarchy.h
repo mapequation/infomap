@@ -99,8 +99,8 @@ public:
   double completeFlatFromAggregation(std::vector<int> aggTop, int aggK);
 
   // Deep repair of a two-level stack (#889): the split operator interleaved
-  // with the seeded leaf fine-tune and the merge until the trio stops
-  // improving. This is the expensive discovery phase — the engine wiring
+  // with the seeded leaf fine-tune and the merge until a round of the trio
+  // stalls (kRepairStallGain). This is the expensive discovery phase — the engine wiring
   // runs it ONCE on the winning trial (seeded from its tree), not inside
   // every trial. Every step is gated on the true stack codelength, so the
   // result is never worse than the seed. Returns the repaired codelength.
