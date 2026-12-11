@@ -1317,118 +1317,117 @@ SWIGINTERN void SWIG_R_Raise(SEXP obj, const char *msg) {
 #define SWIGTYPE_p_ChildIteratorT_infomap__InfoNode_p_t swig_types[1]
 #define SWIGTYPE_p_Date swig_types[2]
 #define SWIGTYPE_p_DepthFirstIteratorT_infomap__InfoNode_p_false_t swig_types[3]
-#define SWIGTYPE_p_InitialPartition swig_types[4]
-#define SWIGTYPE_p_IterWrapperT_ChildIteratorT_infomap__InfoNode_const_p_t_t swig_types[5]
-#define SWIGTYPE_p_IterWrapperT_ChildIteratorT_infomap__InfoNode_p_t_t swig_types[6]
-#define SWIGTYPE_p_IterWrapperT_InfomapChildIteratorT_infomap__InfoNode_const_p_t_t swig_types[7]
-#define SWIGTYPE_p_IterWrapperT_InfomapChildIteratorT_infomap__InfoNode_p_t_t swig_types[8]
-#define SWIGTYPE_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_const_p_t_t swig_types[9]
-#define SWIGTYPE_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_p_t_t swig_types[10]
-#define SWIGTYPE_p_IterWrapperT_std__vectorT_infomap__InfoEdge_p_std__allocatorT_infomap__InfoEdge_p_t_t__iterator_t swig_types[11]
-#define SWIGTYPE_p_LeafModuleIteratorT_infomap__InfoNode_p_t swig_types[12]
-#define SWIGTYPE_p_LeafNodeIteratorT_infomap__InfoNode_p_t swig_types[13]
-#define SWIGTYPE_p_NodeLinkMap swig_types[14]
-#define SWIGTYPE_p_NodeMap swig_types[15]
-#define SWIGTYPE_p_OutLinkMap swig_types[16]
-#define SWIGTYPE_p_PartitionQueue swig_types[17]
-#define SWIGTYPE_p_Stopwatch swig_types[18]
-#define SWIGTYPE_p_TreeIteratorT_infomap__InfoNode_const_p_t swig_types[19]
-#define SWIGTYPE_p_TreeIteratorT_infomap__InfoNode_p_t swig_types[20]
-#define SWIGTYPE_p_allocator_type swig_types[21]
-#define SWIGTYPE_p_char swig_types[22]
-#define SWIGTYPE_p_child_iterator swig_types[23]
-#define SWIGTYPE_p_child_iterator_wrapper swig_types[24]
-#define SWIGTYPE_p_const_child_iterator swig_types[25]
-#define SWIGTYPE_p_const_child_iterator_wrapper swig_types[26]
-#define SWIGTYPE_p_const_edge_iterator swig_types[27]
-#define SWIGTYPE_p_const_edge_iterator_wrapper swig_types[28]
-#define SWIGTYPE_p_const_infomap_child_iterator swig_types[29]
-#define SWIGTYPE_p_const_infomap_child_iterator_wrapper swig_types[30]
-#define SWIGTYPE_p_const_infomap_iterator_wrapper swig_types[31]
-#define SWIGTYPE_p_const_leaf_module_iterator swig_types[32]
-#define SWIGTYPE_p_const_leaf_node_iterator swig_types[33]
-#define SWIGTYPE_p_const_post_depth_first_iterator swig_types[34]
-#define SWIGTYPE_p_const_tree_iterator swig_types[35]
-#define SWIGTYPE_p_difference_type swig_types[36]
-#define SWIGTYPE_p_edge_iterator swig_types[37]
-#define SWIGTYPE_p_edge_iterator_wrapper swig_types[38]
-#define SWIGTYPE_p_first_type swig_types[39]
-#define SWIGTYPE_p_infomap__Config swig_types[40]
-#define SWIGTYPE_p_infomap__DeltaFlow swig_types[41]
-#define SWIGTYPE_p_infomap__EdgeData swig_types[42]
-#define SWIGTYPE_p_infomap__FlowData swig_types[43]
-#define SWIGTYPE_p_infomap__FlowModel swig_types[44]
-#define SWIGTYPE_p_infomap__InfoEdge swig_types[45]
-#define SWIGTYPE_p_infomap__InfoNode swig_types[46]
-#define SWIGTYPE_p_infomap__InfomapBase swig_types[47]
-#define SWIGTYPE_p_infomap__InfomapConfigT_infomap__InfomapBase_t swig_types[48]
-#define SWIGTYPE_p_infomap__InfomapIterator swig_types[49]
-#define SWIGTYPE_p_infomap__InfomapIteratorPhysical swig_types[50]
-#define SWIGTYPE_p_infomap__InfomapLeafIterator swig_types[51]
-#define SWIGTYPE_p_infomap__InfomapLeafIteratorPhysical swig_types[52]
-#define SWIGTYPE_p_infomap__InfomapLeafModuleIterator swig_types[53]
-#define SWIGTYPE_p_infomap__InfomapModuleIterator swig_types[54]
-#define SWIGTYPE_p_infomap__InfomapParentIterator swig_types[55]
-#define SWIGTYPE_p_infomap__InfomapWrapper swig_types[56]
-#define SWIGTYPE_p_infomap__LayerNode swig_types[57]
-#define SWIGTYPE_p_infomap__LinkResult swig_types[58]
-#define SWIGTYPE_p_infomap__MemDeltaFlow swig_types[59]
-#define SWIGTYPE_p_infomap__Network swig_types[60]
-#define SWIGTYPE_p_infomap__PhysData swig_types[61]
-#define SWIGTYPE_p_infomap__StateNetwork swig_types[62]
-#define SWIGTYPE_p_infomap__StateNetwork__PhysNode swig_types[63]
-#define SWIGTYPE_p_infomap__StateNetwork__StateNode swig_types[64]
-#define SWIGTYPE_p_infomap__detail__PartitionQueue swig_types[65]
-#define SWIGTYPE_p_infomap__detail__PerLevelStat swig_types[66]
-#define SWIGTYPE_p_infomap_child_iterator swig_types[67]
-#define SWIGTYPE_p_infomap_child_iterator_wrapper swig_types[68]
-#define SWIGTYPE_p_infomap_iterator_wrapper swig_types[69]
-#define SWIGTYPE_p_key_type swig_types[70]
-#define SWIGTYPE_p_leaf_module_iterator swig_types[71]
-#define SWIGTYPE_p_leaf_node_iterator swig_types[72]
-#define SWIGTYPE_p_mapped_type swig_types[73]
-#define SWIGTYPE_p_post_depth_first_iterator swig_types[74]
-#define SWIGTYPE_p_second_type swig_types[75]
-#define SWIGTYPE_p_size_t swig_types[76]
-#define SWIGTYPE_p_size_type swig_types[77]
-#define SWIGTYPE_p_std__allocatorT_double_t swig_types[78]
-#define SWIGTYPE_p_std__allocatorT_infomap__LinkResult_t swig_types[79]
-#define SWIGTYPE_p_std__allocatorT_std__pairT_std__pairT_unsigned_int_unsigned_int_t_const_double_t_t swig_types[80]
-#define SWIGTYPE_p_std__allocatorT_std__pairT_unsigned_int_const_std__string_t_t swig_types[81]
-#define SWIGTYPE_p_std__allocatorT_std__pairT_unsigned_int_const_std__vectorT_unsigned_int_t_t_t swig_types[82]
-#define SWIGTYPE_p_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t swig_types[83]
-#define SWIGTYPE_p_std__allocatorT_unsigned_int_t swig_types[84]
-#define SWIGTYPE_p_std__dequeT_infomap__InfoNode_p_std__allocatorT_infomap__InfoNode_p_t_t__size_type swig_types[85]
-#define SWIGTYPE_p_std__dequeT_unsigned_int_t swig_types[86]
-#define SWIGTYPE_p_std__invalid_argument swig_types[87]
-#define SWIGTYPE_p_std__lessT_std__pairT_unsigned_int_unsigned_int_t_t swig_types[88]
-#define SWIGTYPE_p_std__lessT_unsigned_int_t swig_types[89]
-#define SWIGTYPE_p_std__mapT_std__pairT_unsigned_int_unsigned_int_t_double_t swig_types[90]
-#define SWIGTYPE_p_std__mapT_unsigned_int_double_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_double_t_t_t swig_types[91]
-#define SWIGTYPE_p_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t swig_types[92]
-#define SWIGTYPE_p_std__mapT_unsigned_int_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t_t_t_t swig_types[93]
-#define SWIGTYPE_p_std__mapT_unsigned_int_std__string_t swig_types[94]
-#define SWIGTYPE_p_std__mapT_unsigned_int_std__vectorT_int_std__allocatorT_int_t_t_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__vectorT_int_std__allocatorT_int_t_t_t_t_t swig_types[95]
-#define SWIGTYPE_p_std__mapT_unsigned_int_std__vectorT_unsigned_int_t_t swig_types[96]
-#define SWIGTYPE_p_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t swig_types[97]
-#define SWIGTYPE_p_std__ostream swig_types[98]
-#define SWIGTYPE_p_std__out_of_range swig_types[99]
-#define SWIGTYPE_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t swig_types[100]
-#define SWIGTYPE_p_std__pairT_std__mapT_unsigned_int_std__string_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__string_t_t_t__iterator_bool_t swig_types[101]
-#define SWIGTYPE_p_std__pairT_unsigned_int_unsigned_int_t swig_types[102]
-#define SWIGTYPE_p_std__vectorT_ParsedOption_std__allocatorT_ParsedOption_t_t swig_types[103]
-#define SWIGTYPE_p_std__vectorT_double_t swig_types[104]
-#define SWIGTYPE_p_std__vectorT_infomap__InfoEdge_p_std__allocatorT_infomap__InfoEdge_p_t_t__iterator swig_types[105]
-#define SWIGTYPE_p_std__vectorT_infomap__InfoNode_p_std__allocatorT_infomap__InfoNode_p_t_t swig_types[106]
-#define SWIGTYPE_p_std__vectorT_infomap__LinkResult_t swig_types[107]
-#define SWIGTYPE_p_std__vectorT_infomap__PhysData_std__allocatorT_infomap__PhysData_t_t swig_types[108]
-#define SWIGTYPE_p_std__vectorT_infomap__detail__PerLevelStat_std__allocatorT_infomap__detail__PerLevelStat_t_t swig_types[109]
-#define SWIGTYPE_p_std__vectorT_std__string_std__allocatorT_std__string_t_t swig_types[110]
-#define SWIGTYPE_p_std__vectorT_unsigned_int_t swig_types[111]
-#define SWIGTYPE_p_tree_iterator swig_types[112]
-#define SWIGTYPE_p_value_type swig_types[113]
-static swig_type_info *swig_types[115];
-static swig_module_info swig_module = {swig_types, 114, 0, 0, 0, 0};
+#define SWIGTYPE_p_IterWrapperT_ChildIteratorT_infomap__InfoNode_const_p_t_t swig_types[4]
+#define SWIGTYPE_p_IterWrapperT_ChildIteratorT_infomap__InfoNode_p_t_t swig_types[5]
+#define SWIGTYPE_p_IterWrapperT_InfomapChildIteratorT_infomap__InfoNode_const_p_t_t swig_types[6]
+#define SWIGTYPE_p_IterWrapperT_InfomapChildIteratorT_infomap__InfoNode_p_t_t swig_types[7]
+#define SWIGTYPE_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_const_p_t_t swig_types[8]
+#define SWIGTYPE_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_p_t_t swig_types[9]
+#define SWIGTYPE_p_IterWrapperT_std__vectorT_infomap__InfoEdge_p_std__allocatorT_infomap__InfoEdge_p_t_t__iterator_t swig_types[10]
+#define SWIGTYPE_p_LeafModuleIteratorT_infomap__InfoNode_p_t swig_types[11]
+#define SWIGTYPE_p_LeafNodeIteratorT_infomap__InfoNode_p_t swig_types[12]
+#define SWIGTYPE_p_NodeLinkMap swig_types[13]
+#define SWIGTYPE_p_NodeMap swig_types[14]
+#define SWIGTYPE_p_OutLinkMap swig_types[15]
+#define SWIGTYPE_p_PartitionQueue swig_types[16]
+#define SWIGTYPE_p_Stopwatch swig_types[17]
+#define SWIGTYPE_p_TreeIteratorT_infomap__InfoNode_const_p_t swig_types[18]
+#define SWIGTYPE_p_TreeIteratorT_infomap__InfoNode_p_t swig_types[19]
+#define SWIGTYPE_p_allocator_type swig_types[20]
+#define SWIGTYPE_p_char swig_types[21]
+#define SWIGTYPE_p_child_iterator swig_types[22]
+#define SWIGTYPE_p_child_iterator_wrapper swig_types[23]
+#define SWIGTYPE_p_const_child_iterator swig_types[24]
+#define SWIGTYPE_p_const_child_iterator_wrapper swig_types[25]
+#define SWIGTYPE_p_const_edge_iterator swig_types[26]
+#define SWIGTYPE_p_const_edge_iterator_wrapper swig_types[27]
+#define SWIGTYPE_p_const_infomap_child_iterator swig_types[28]
+#define SWIGTYPE_p_const_infomap_child_iterator_wrapper swig_types[29]
+#define SWIGTYPE_p_const_infomap_iterator_wrapper swig_types[30]
+#define SWIGTYPE_p_const_leaf_module_iterator swig_types[31]
+#define SWIGTYPE_p_const_leaf_node_iterator swig_types[32]
+#define SWIGTYPE_p_const_post_depth_first_iterator swig_types[33]
+#define SWIGTYPE_p_const_tree_iterator swig_types[34]
+#define SWIGTYPE_p_difference_type swig_types[35]
+#define SWIGTYPE_p_edge_iterator swig_types[36]
+#define SWIGTYPE_p_edge_iterator_wrapper swig_types[37]
+#define SWIGTYPE_p_first_type swig_types[38]
+#define SWIGTYPE_p_infomap__Config swig_types[39]
+#define SWIGTYPE_p_infomap__DeltaFlow swig_types[40]
+#define SWIGTYPE_p_infomap__EdgeData swig_types[41]
+#define SWIGTYPE_p_infomap__FlowData swig_types[42]
+#define SWIGTYPE_p_infomap__FlowModel swig_types[43]
+#define SWIGTYPE_p_infomap__InfoEdge swig_types[44]
+#define SWIGTYPE_p_infomap__InfoNode swig_types[45]
+#define SWIGTYPE_p_infomap__InfomapBase swig_types[46]
+#define SWIGTYPE_p_infomap__InfomapConfigT_infomap__InfomapBase_t swig_types[47]
+#define SWIGTYPE_p_infomap__InfomapIterator swig_types[48]
+#define SWIGTYPE_p_infomap__InfomapIteratorPhysical swig_types[49]
+#define SWIGTYPE_p_infomap__InfomapLeafIterator swig_types[50]
+#define SWIGTYPE_p_infomap__InfomapLeafIteratorPhysical swig_types[51]
+#define SWIGTYPE_p_infomap__InfomapLeafModuleIterator swig_types[52]
+#define SWIGTYPE_p_infomap__InfomapModuleIterator swig_types[53]
+#define SWIGTYPE_p_infomap__InfomapParentIterator swig_types[54]
+#define SWIGTYPE_p_infomap__InfomapWrapper swig_types[55]
+#define SWIGTYPE_p_infomap__LayerNode swig_types[56]
+#define SWIGTYPE_p_infomap__LinkResult swig_types[57]
+#define SWIGTYPE_p_infomap__MemDeltaFlow swig_types[58]
+#define SWIGTYPE_p_infomap__Network swig_types[59]
+#define SWIGTYPE_p_infomap__PhysData swig_types[60]
+#define SWIGTYPE_p_infomap__StateNetwork swig_types[61]
+#define SWIGTYPE_p_infomap__StateNetwork__PhysNode swig_types[62]
+#define SWIGTYPE_p_infomap__StateNetwork__StateNode swig_types[63]
+#define SWIGTYPE_p_infomap__detail__PartitionQueue swig_types[64]
+#define SWIGTYPE_p_infomap__detail__PerLevelStat swig_types[65]
+#define SWIGTYPE_p_infomap_child_iterator swig_types[66]
+#define SWIGTYPE_p_infomap_child_iterator_wrapper swig_types[67]
+#define SWIGTYPE_p_infomap_iterator_wrapper swig_types[68]
+#define SWIGTYPE_p_key_type swig_types[69]
+#define SWIGTYPE_p_leaf_module_iterator swig_types[70]
+#define SWIGTYPE_p_leaf_node_iterator swig_types[71]
+#define SWIGTYPE_p_mapped_type swig_types[72]
+#define SWIGTYPE_p_post_depth_first_iterator swig_types[73]
+#define SWIGTYPE_p_second_type swig_types[74]
+#define SWIGTYPE_p_size_t swig_types[75]
+#define SWIGTYPE_p_size_type swig_types[76]
+#define SWIGTYPE_p_std__allocatorT_double_t swig_types[77]
+#define SWIGTYPE_p_std__allocatorT_infomap__LinkResult_t swig_types[78]
+#define SWIGTYPE_p_std__allocatorT_std__pairT_std__pairT_unsigned_int_unsigned_int_t_const_double_t_t swig_types[79]
+#define SWIGTYPE_p_std__allocatorT_std__pairT_unsigned_int_const_std__string_t_t swig_types[80]
+#define SWIGTYPE_p_std__allocatorT_std__pairT_unsigned_int_const_std__vectorT_unsigned_int_t_t_t swig_types[81]
+#define SWIGTYPE_p_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t swig_types[82]
+#define SWIGTYPE_p_std__allocatorT_unsigned_int_t swig_types[83]
+#define SWIGTYPE_p_std__dequeT_infomap__InfoNode_p_std__allocatorT_infomap__InfoNode_p_t_t__size_type swig_types[84]
+#define SWIGTYPE_p_std__dequeT_unsigned_int_t swig_types[85]
+#define SWIGTYPE_p_std__invalid_argument swig_types[86]
+#define SWIGTYPE_p_std__lessT_std__pairT_unsigned_int_unsigned_int_t_t swig_types[87]
+#define SWIGTYPE_p_std__lessT_unsigned_int_t swig_types[88]
+#define SWIGTYPE_p_std__mapT_std__pairT_unsigned_int_unsigned_int_t_double_t swig_types[89]
+#define SWIGTYPE_p_std__mapT_unsigned_int_double_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_double_t_t_t swig_types[90]
+#define SWIGTYPE_p_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t swig_types[91]
+#define SWIGTYPE_p_std__mapT_unsigned_int_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t_t_t_t swig_types[92]
+#define SWIGTYPE_p_std__mapT_unsigned_int_std__string_t swig_types[93]
+#define SWIGTYPE_p_std__mapT_unsigned_int_std__vectorT_int_std__allocatorT_int_t_t_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__vectorT_int_std__allocatorT_int_t_t_t_t_t swig_types[94]
+#define SWIGTYPE_p_std__mapT_unsigned_int_std__vectorT_unsigned_int_t_t swig_types[95]
+#define SWIGTYPE_p_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t swig_types[96]
+#define SWIGTYPE_p_std__ostream swig_types[97]
+#define SWIGTYPE_p_std__out_of_range swig_types[98]
+#define SWIGTYPE_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t swig_types[99]
+#define SWIGTYPE_p_std__pairT_std__mapT_unsigned_int_std__string_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__string_t_t_t__iterator_bool_t swig_types[100]
+#define SWIGTYPE_p_std__pairT_unsigned_int_unsigned_int_t swig_types[101]
+#define SWIGTYPE_p_std__vectorT_ParsedOption_std__allocatorT_ParsedOption_t_t swig_types[102]
+#define SWIGTYPE_p_std__vectorT_double_t swig_types[103]
+#define SWIGTYPE_p_std__vectorT_infomap__InfoEdge_p_std__allocatorT_infomap__InfoEdge_p_t_t__iterator swig_types[104]
+#define SWIGTYPE_p_std__vectorT_infomap__InfoNode_p_std__allocatorT_infomap__InfoNode_p_t_t swig_types[105]
+#define SWIGTYPE_p_std__vectorT_infomap__LinkResult_t swig_types[106]
+#define SWIGTYPE_p_std__vectorT_infomap__PhysData_std__allocatorT_infomap__PhysData_t_t swig_types[107]
+#define SWIGTYPE_p_std__vectorT_infomap__detail__PerLevelStat_std__allocatorT_infomap__detail__PerLevelStat_t_t swig_types[108]
+#define SWIGTYPE_p_std__vectorT_std__string_std__allocatorT_std__string_t_t swig_types[109]
+#define SWIGTYPE_p_std__vectorT_unsigned_int_t swig_types[110]
+#define SWIGTYPE_p_tree_iterator swig_types[111]
+#define SWIGTYPE_p_value_type swig_types[112]
+static swig_type_info *swig_types[114];
+static swig_module_info swig_module = {swig_types, 113, 0, 0, 0, 0};
 #define SWIG_TypeQuery(name) SWIG_TypeQueryModule(&swig_module, &swig_module, name)
 #define SWIG_MangledTypeQuery(name) SWIG_MangledTypeQueryModule(&swig_module, &swig_module, name)
 
@@ -41566,51 +41565,17 @@ R_swig_InfomapBase_toString ( SEXP self, SEXP out, SEXP s_swig_copy)
 
 
 SWIGEXPORT SEXP
-R_swig_InfomapBase_getInitialPartition ( SEXP self, SEXP s_swig_copy)
-{
-  {
-    infomap::InfomapBase::InitialPartition *result = 0 ;
-    infomap::InfomapBase *arg1 = 0 ;
-    void *argp1 = 0 ;
-    int res1 = 0 ;
-    unsigned int r_nprotect = 0;
-    SEXP r_ans = R_NilValue ;
-    VMAXTYPE r_vmax = vmaxget() ;
-    
-    res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapBase, 0 |  0 );
-    if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapBase_getInitialPartition" "', argument " "1"" of type '" "infomap::InfomapBase const *""'"); 
-    }
-    arg1 = reinterpret_cast< infomap::InfomapBase * >(argp1);
-    {
-      try {
-        result = (infomap::InfomapBase::InitialPartition *) &((infomap::InfomapBase const *)arg1)->getInitialPartition();
-      } catch (const std::exception& e) {
-        SWIG_exception(SWIG_RuntimeError, e.what());
-      }
-    }
-    r_ans = swig::from(static_cast< std::map< unsigned int,unsigned int,std::less< unsigned int >,std::allocator< std::pair< unsigned int const,unsigned int > > > >(*result));
-    vmaxset(r_vmax);
-    if(r_nprotect)  Rf_unprotect(r_nprotect);
-    
-    return r_ans;
-    fail: SWIGUNUSED;
-  }
-  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
-  return R_NilValue;
-}
-
-
-SWIGEXPORT SEXP
-R_swig_InfomapBase_setInitialPartition ( SEXP self, SEXP moduleIds, SEXP s_swig_copy)
+R_swig_InfomapBase_setInitialPartition ( SEXP self, SEXP nodeIds, SEXP moduleIds, SEXP s_swig_copy)
 {
   {
     infomap::InfomapBase *result = 0 ;
     infomap::InfomapBase *arg1 = 0 ;
-    infomap::InfomapBase::InitialPartition *arg2 = 0 ;
+    std::vector< unsigned int,std::allocator< unsigned int > > *arg2 = 0 ;
+    std::vector< unsigned int,std::allocator< unsigned int > > *arg3 = 0 ;
     void *argp1 = 0 ;
     int res1 = 0 ;
     int res2 = SWIG_OLDOBJ ;
+    int res3 = SWIG_OLDOBJ ;
     unsigned int r_nprotect = 0;
     SEXP r_ans = R_NilValue ;
     VMAXTYPE r_vmax = vmaxget() ;
@@ -41621,31 +41586,44 @@ R_swig_InfomapBase_setInitialPartition ( SEXP self, SEXP moduleIds, SEXP s_swig_
     }
     arg1 = reinterpret_cast< infomap::InfomapBase * >(argp1);
     {
-      std::map< unsigned int,unsigned int,std::less< unsigned int >,std::allocator< std::pair< unsigned int const,unsigned int > > > *ptr = (std::map< unsigned int,unsigned int,std::less< unsigned int >,std::allocator< std::pair< unsigned int const,unsigned int > > > *)0;
-      res2 = swig::asptr(moduleIds, &ptr);
+      std::vector< unsigned int,std::allocator< unsigned int > > *ptr = (std::vector< unsigned int,std::allocator< unsigned int > > *)0;
+      res2 = swig::asptr(nodeIds, &ptr);
       if (!SWIG_IsOK(res2)) {
-        SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "InfomapBase_setInitialPartition" "', argument " "2"" of type '" "infomap::InfomapBase::InitialPartition const &""'"); 
+        SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "InfomapBase_setInitialPartition" "', argument " "2"" of type '" "std::vector< unsigned int,std::allocator< unsigned int > > const &""'"); 
       }
       if (!ptr) {
-        SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "InfomapBase_setInitialPartition" "', argument " "2"" of type '" "infomap::InfomapBase::InitialPartition const &""'"); 
+        SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "InfomapBase_setInitialPartition" "', argument " "2"" of type '" "std::vector< unsigned int,std::allocator< unsigned int > > const &""'"); 
       }
       arg2 = ptr;
     }
     {
+      std::vector< unsigned int,std::allocator< unsigned int > > *ptr = (std::vector< unsigned int,std::allocator< unsigned int > > *)0;
+      res3 = swig::asptr(moduleIds, &ptr);
+      if (!SWIG_IsOK(res3)) {
+        SWIG_exception_fail(SWIG_ArgError(res3), "in method '" "InfomapBase_setInitialPartition" "', argument " "3"" of type '" "std::vector< unsigned int,std::allocator< unsigned int > > const &""'"); 
+      }
+      if (!ptr) {
+        SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "InfomapBase_setInitialPartition" "', argument " "3"" of type '" "std::vector< unsigned int,std::allocator< unsigned int > > const &""'"); 
+      }
+      arg3 = ptr;
+    }
+    {
       try {
-        result = (infomap::InfomapBase *) &(arg1)->setInitialPartition((infomap::InfomapBase::InitialPartition const &)*arg2);
+        result = (infomap::InfomapBase *) &(arg1)->setInitialPartition((std::vector< unsigned int,std::allocator< unsigned int > > const &)*arg2,(std::vector< unsigned int,std::allocator< unsigned int > > const &)*arg3);
       } catch (const std::exception& e) {
         SWIG_exception(SWIG_RuntimeError, e.what());
       }
     }
     r_ans = SWIG_R_NewPointerObj(SWIG_as_voidptr(result), SWIGTYPE_p_infomap__InfomapBase, 0 |  0 );
     if (SWIG_IsNewObj(res2)) delete arg2;
+    if (SWIG_IsNewObj(res3)) delete arg3;
     vmaxset(r_vmax);
     if(r_nprotect)  Rf_unprotect(r_nprotect);
     
     return r_ans;
     fail: SWIGUNUSED;
     if (SWIG_IsNewObj(res2)) delete arg2;
+    if (SWIG_IsNewObj(res3)) delete arg3;
   }
   Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
   return R_NilValue;
@@ -41727,6 +41705,114 @@ R_swig_InfomapBase_setMultilayerInitialPartition ( SEXP self, SEXP layerIds, SEX
     if (SWIG_IsNewObj(res2)) delete arg2;
     if (SWIG_IsNewObj(res3)) delete arg3;
     if (SWIG_IsNewObj(res4)) delete arg4;
+  }
+  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
+  return R_NilValue;
+}
+
+
+SWIGEXPORT SEXP
+R_swig_InfomapBase_getInitialPartitionNodeIds ( SEXP self, SEXP s_swig_copy)
+{
+  {
+    std::vector< unsigned int,std::allocator< unsigned int > > *result = 0 ;
+    infomap::InfomapBase *arg1 = 0 ;
+    void *argp1 = 0 ;
+    int res1 = 0 ;
+    unsigned int r_nprotect = 0;
+    SEXP r_ans = R_NilValue ;
+    VMAXTYPE r_vmax = vmaxget() ;
+    
+    res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapBase, 0 |  0 );
+    if (!SWIG_IsOK(res1)) {
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapBase_getInitialPartitionNodeIds" "', argument " "1"" of type '" "infomap::InfomapBase const *""'"); 
+    }
+    arg1 = reinterpret_cast< infomap::InfomapBase * >(argp1);
+    {
+      try {
+        result = (std::vector< unsigned int,std::allocator< unsigned int > > *) &((infomap::InfomapBase const *)arg1)->getInitialPartitionNodeIds();
+      } catch (const std::exception& e) {
+        SWIG_exception(SWIG_RuntimeError, e.what());
+      }
+    }
+    r_ans = swig::from(static_cast< std::vector< unsigned int,std::allocator< unsigned int > > >(*result));
+    vmaxset(r_vmax);
+    if(r_nprotect)  Rf_unprotect(r_nprotect);
+    
+    return r_ans;
+    fail: SWIGUNUSED;
+  }
+  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
+  return R_NilValue;
+}
+
+
+SWIGEXPORT SEXP
+R_swig_InfomapBase_getInitialPartitionModuleIds ( SEXP self, SEXP s_swig_copy)
+{
+  {
+    std::vector< unsigned int,std::allocator< unsigned int > > *result = 0 ;
+    infomap::InfomapBase *arg1 = 0 ;
+    void *argp1 = 0 ;
+    int res1 = 0 ;
+    unsigned int r_nprotect = 0;
+    SEXP r_ans = R_NilValue ;
+    VMAXTYPE r_vmax = vmaxget() ;
+    
+    res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapBase, 0 |  0 );
+    if (!SWIG_IsOK(res1)) {
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapBase_getInitialPartitionModuleIds" "', argument " "1"" of type '" "infomap::InfomapBase const *""'"); 
+    }
+    arg1 = reinterpret_cast< infomap::InfomapBase * >(argp1);
+    {
+      try {
+        result = (std::vector< unsigned int,std::allocator< unsigned int > > *) &((infomap::InfomapBase const *)arg1)->getInitialPartitionModuleIds();
+      } catch (const std::exception& e) {
+        SWIG_exception(SWIG_RuntimeError, e.what());
+      }
+    }
+    r_ans = swig::from(static_cast< std::vector< unsigned int,std::allocator< unsigned int > > >(*result));
+    vmaxset(r_vmax);
+    if(r_nprotect)  Rf_unprotect(r_nprotect);
+    
+    return r_ans;
+    fail: SWIGUNUSED;
+  }
+  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
+  return R_NilValue;
+}
+
+
+SWIGEXPORT SEXP
+R_swig_InfomapBase_getInitialPartitionLayerIds ( SEXP self, SEXP s_swig_copy)
+{
+  {
+    std::vector< unsigned int,std::allocator< unsigned int > > *result = 0 ;
+    infomap::InfomapBase *arg1 = 0 ;
+    void *argp1 = 0 ;
+    int res1 = 0 ;
+    unsigned int r_nprotect = 0;
+    SEXP r_ans = R_NilValue ;
+    VMAXTYPE r_vmax = vmaxget() ;
+    
+    res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__InfomapBase, 0 |  0 );
+    if (!SWIG_IsOK(res1)) {
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapBase_getInitialPartitionLayerIds" "', argument " "1"" of type '" "infomap::InfomapBase const *""'"); 
+    }
+    arg1 = reinterpret_cast< infomap::InfomapBase * >(argp1);
+    {
+      try {
+        result = (std::vector< unsigned int,std::allocator< unsigned int > > *) &((infomap::InfomapBase const *)arg1)->getInitialPartitionLayerIds();
+      } catch (const std::exception& e) {
+        SWIG_exception(SWIG_RuntimeError, e.what());
+      }
+    }
+    r_ans = swig::from(static_cast< std::vector< unsigned int,std::allocator< unsigned int > > >(*result));
+    vmaxset(r_vmax);
+    if(r_nprotect)  Rf_unprotect(r_nprotect);
+    
+    return r_ans;
+    fail: SWIGUNUSED;
   }
   Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
   return R_NilValue;
@@ -49974,7 +50060,6 @@ static swig_type_info _swigt__p_ChildIteratorT_infomap__InfoNode_const_p_t = {"_
 static swig_type_info _swigt__p_ChildIteratorT_infomap__InfoNode_p_t = {"_p_ChildIteratorT_infomap__InfoNode_p_t", "infomap::InfoNode::child_iterator *|ChildIterator< infomap::InfoNode * > *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_Date = {"_p_Date", "Date *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_DepthFirstIteratorT_infomap__InfoNode_p_false_t = {"_p_DepthFirstIteratorT_infomap__InfoNode_p_false_t", "infomap::InfoNode::post_depth_first_iterator *|DepthFirstIterator< infomap::InfoNode *,false > *", 0, 0, (void*)0, 0};
-static swig_type_info _swigt__p_InitialPartition = {"_p_InitialPartition", "InitialPartition *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_IterWrapperT_ChildIteratorT_infomap__InfoNode_const_p_t_t = {"_p_IterWrapperT_ChildIteratorT_infomap__InfoNode_const_p_t_t", "infomap::InfoNode::const_child_iterator_wrapper *|IterWrapper< ChildIterator< infomap::InfoNode const * > > *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_IterWrapperT_ChildIteratorT_infomap__InfoNode_p_t_t = {"_p_IterWrapperT_ChildIteratorT_infomap__InfoNode_p_t_t", "infomap::InfoNode::child_iterator_wrapper *|IterWrapper< ChildIterator< infomap::InfoNode * > > *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_IterWrapperT_InfomapChildIteratorT_infomap__InfoNode_const_p_t_t = {"_p_IterWrapperT_InfomapChildIteratorT_infomap__InfoNode_const_p_t_t", "infomap::InfoNode::const_infomap_child_iterator_wrapper *|IterWrapper< InfomapChildIterator< infomap::InfoNode const * > > *", 0, 0, (void*)0, 0};
@@ -50090,7 +50175,6 @@ static swig_type_info *swig_type_initial[] = {
   &_swigt__p_ChildIteratorT_infomap__InfoNode_p_t,
   &_swigt__p_Date,
   &_swigt__p_DepthFirstIteratorT_infomap__InfoNode_p_false_t,
-  &_swigt__p_InitialPartition,
   &_swigt__p_IterWrapperT_ChildIteratorT_infomap__InfoNode_const_p_t_t,
   &_swigt__p_IterWrapperT_ChildIteratorT_infomap__InfoNode_p_t_t,
   &_swigt__p_IterWrapperT_InfomapChildIteratorT_infomap__InfoNode_const_p_t_t,
@@ -50206,7 +50290,6 @@ static swig_cast_info _swigc__p_ChildIteratorT_infomap__InfoNode_const_p_t[] = {
 static swig_cast_info _swigc__p_ChildIteratorT_infomap__InfoNode_p_t[] = {  {&_swigt__p_ChildIteratorT_infomap__InfoNode_p_t, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_Date[] = {  {&_swigt__p_Date, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_DepthFirstIteratorT_infomap__InfoNode_p_false_t[] = {  {&_swigt__p_DepthFirstIteratorT_infomap__InfoNode_p_false_t, 0, 0, 0},{0, 0, 0, 0}};
-static swig_cast_info _swigc__p_InitialPartition[] = {  {&_swigt__p_InitialPartition, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_IterWrapperT_ChildIteratorT_infomap__InfoNode_const_p_t_t[] = {  {&_swigt__p_IterWrapperT_ChildIteratorT_infomap__InfoNode_const_p_t_t, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_IterWrapperT_ChildIteratorT_infomap__InfoNode_p_t_t[] = {  {&_swigt__p_IterWrapperT_ChildIteratorT_infomap__InfoNode_p_t_t, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_IterWrapperT_InfomapChildIteratorT_infomap__InfoNode_const_p_t_t[] = {  {&_swigt__p_IterWrapperT_InfomapChildIteratorT_infomap__InfoNode_const_p_t_t, 0, 0, 0},{0, 0, 0, 0}};
@@ -50322,7 +50405,6 @@ static swig_cast_info *swig_cast_initial[] = {
   _swigc__p_ChildIteratorT_infomap__InfoNode_p_t,
   _swigc__p_Date,
   _swigc__p_DepthFirstIteratorT_infomap__InfoNode_p_false_t,
-  _swigc__p_InitialPartition,
   _swigc__p_IterWrapperT_ChildIteratorT_infomap__InfoNode_const_p_t_t,
   _swigc__p_IterWrapperT_ChildIteratorT_infomap__InfoNode_p_t_t,
   _swigc__p_IterWrapperT_InfomapChildIteratorT_infomap__InfoNode_const_p_t_t,
@@ -50875,7 +50957,6 @@ SWIGINTERN R_CallMethodDef CallEntries[] = {
    {"R_swig_InfomapParentIterator_deleteChildren", (DL_FUNC) &R_swig_InfomapParentIterator_deleteChildren, 1},
    {"R_swig_vector_link_result_get_allocator", (DL_FUNC) &R_swig_vector_link_result_get_allocator, 2},
    {"R_swig_vector_uint_append", (DL_FUNC) &R_swig_vector_uint_append, 2},
-   {"R_swig_InfomapBase_getInitialPartition", (DL_FUNC) &R_swig_InfomapBase_getInitialPartition, 2},
    {"R_swig_InfomapWrapper_getModules__SWIG_0", (DL_FUNC) &R_swig_InfomapWrapper_getModules__SWIG_0, 4},
    {"R_swig_FlowModel_value_get", (DL_FUNC) &R_swig_FlowModel_value_get, 2},
    {"R_swig_InfomapWrapper_getModules__SWIG_1", (DL_FUNC) &R_swig_InfomapWrapper_getModules__SWIG_1, 3},
@@ -50942,7 +51023,7 @@ SWIGINTERN R_CallMethodDef CallEntries[] = {
    {"R_swig_InfoNode_data_get", (DL_FUNC) &R_swig_InfoNode_data_get, 1},
    {"R_swig_InfomapParentIterator_calculatePath", (DL_FUNC) &R_swig_InfomapParentIterator_calculatePath, 2},
    {"R_swig_InfomapBase_getMaxFlow", (DL_FUNC) &R_swig_InfomapBase_getMaxFlow, 2},
-   {"R_swig_InfomapBase_setInitialPartition", (DL_FUNC) &R_swig_InfomapBase_setInitialPartition, 3},
+   {"R_swig_InfomapBase_setInitialPartition", (DL_FUNC) &R_swig_InfomapBase_setInitialPartition, 4},
    {"R_swig_InfoNode_replaceWithChildren", (DL_FUNC) &R_swig_InfoNode_replaceWithChildren, 2},
    {"R_swig_deque_uint_size", (DL_FUNC) &R_swig_deque_uint_size, 2},
    {"R_swig_InfomapIterator_end_inEdge", (DL_FUNC) &R_swig_InfomapIterator_end_inEdge, 2},
@@ -51542,6 +51623,7 @@ SWIGINTERN R_CallMethodDef CallEntries[] = {
    {"R_swig_InfomapIterator___ref____SWIG_0", (DL_FUNC) &R_swig_InfomapIterator___ref____SWIG_0, 2},
    {"R_swig_vector_double___setslice__", (DL_FUNC) &R_swig_vector_double___setslice__, 4},
    {"R_swig_InfomapIterator___ref____SWIG_1", (DL_FUNC) &R_swig_InfomapIterator___ref____SWIG_1, 2},
+   {"R_swig_InfomapBase_getInitialPartitionNodeIds", (DL_FUNC) &R_swig_InfomapBase_getInitialPartitionNodeIds, 2},
    {"R_swig_PartitionQueue_moduleCodelength_set", (DL_FUNC) &R_swig_PartitionQueue_moduleCodelength_set, 2},
    {"R_swig_Config_haveModularResultOutput", (DL_FUNC) &R_swig_Config_haveModularResultOutput, 2},
    {"R_swig_Config_convergeTrials_get", (DL_FUNC) &R_swig_Config_convergeTrials_get, 2},
@@ -51675,6 +51757,7 @@ SWIGINTERN R_CallMethodDef CallEntries[] = {
    {"R_swig_InfoNode_stateNodes_set", (DL_FUNC) &R_swig_InfoNode_stateNodes_set, 2},
    {"R_swig_InfoNode_degree", (DL_FUNC) &R_swig_InfoNode_degree, 2},
    {"R_swig_InfomapParentIterator_dirty_set", (DL_FUNC) &R_swig_InfomapParentIterator_dirty_set, 2},
+   {"R_swig_InfomapBase_getInitialPartitionLayerIds", (DL_FUNC) &R_swig_InfomapBase_getInitialPartitionLayerIds, 2},
    {"R_swig_delete_InfomapParentIterator", (DL_FUNC) &R_swig_delete_InfomapParentIterator, 1},
    {"R_swig_Network_clear", (DL_FUNC) &R_swig_Network_clear, 1},
    {"R_swig_InfomapBase_writeJsonTree__SWIG_0", (DL_FUNC) &R_swig_InfomapBase_writeJsonTree__SWIG_0, 5},
@@ -51807,6 +51890,7 @@ SWIGINTERN R_CallMethodDef CallEntries[] = {
    {"R_swig_InfoNode_dirty_get", (DL_FUNC) &R_swig_InfoNode_dirty_get, 2},
    {"R_swig_Config_tuneIterationLimit_get", (DL_FUNC) &R_swig_Config_tuneIterationLimit_get, 2},
    {"R_swig_StateNetwork_setConfig", (DL_FUNC) &R_swig_StateNetwork_setConfig, 2},
+   {"R_swig_InfomapBase_getInitialPartitionModuleIds", (DL_FUNC) &R_swig_InfomapBase_getInitialPartitionModuleIds, 2},
    {"R_swig_InfomapWrapper_addMultilayerInterLinks", (DL_FUNC) &R_swig_InfomapWrapper_addMultilayerInterLinks, 5},
    {"R_swig_InfomapIteratorPhysical_PlusPlusPostfix", (DL_FUNC) &R_swig_InfomapIteratorPhysical_PlusPlusPostfix, 3},
    {"R_swig_Config_intraRegularizationStrength_get", (DL_FUNC) &R_swig_Config_intraRegularizationStrength_get, 2},

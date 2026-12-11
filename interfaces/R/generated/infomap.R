@@ -20605,30 +20605,14 @@ attr(`InfomapBase_toString`, 'returnType') = '_p_std__ostream'
 attr(`InfomapBase_toString`, "inputTypes") = c('_p_infomap__InfomapBase', '_p_std__ostream')
 class(`InfomapBase_toString`) = c("SWIGFunction", class('InfomapBase_toString'))
 
-# Start of InfomapBase_getInitialPartition
-
-`InfomapBase_getInitialPartition` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapBase_getInitialPartition', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapBase_getInitialPartition`, 'returnType') = '_p_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t'
-attr(`InfomapBase_getInitialPartition`, "inputTypes") = c('_p_infomap__InfomapBase')
-class(`InfomapBase_getInitialPartition`) = c("SWIGFunction", class('InfomapBase_getInitialPartition'))
-
 # Start of InfomapBase_setInitialPartition
 
-`InfomapBase_setInitialPartition` = function(self, moduleIds, .copy = FALSE)
+`InfomapBase_setInitialPartition` = function(self, nodeIds, moduleIds, .copy = FALSE)
 {
   if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(moduleIds, "ExternalReference")) moduleIds = slot(moduleIds,"ref"); 
-  ;ans = .Call('R_swig_InfomapBase_setInitialPartition', self, moduleIds, as.logical(.copy), PACKAGE='infomap');
+  nodeIds = as.integer(nodeIds);
+  moduleIds = as.integer(moduleIds);
+  ;ans = .Call('R_swig_InfomapBase_setInitialPartition', self, nodeIds, moduleIds, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
   else new("_p_infomap__InfomapBase", ref=ans);
   
@@ -20637,7 +20621,7 @@ class(`InfomapBase_getInitialPartition`) = c("SWIGFunction", class('InfomapBase_
 }
 
 attr(`InfomapBase_setInitialPartition`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfomapBase_setInitialPartition`, "inputTypes") = c('_p_infomap__InfomapBase', '_p_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t')
+attr(`InfomapBase_setInitialPartition`, "inputTypes") = c('_p_infomap__InfomapBase', 'integer', 'integer')
 class(`InfomapBase_setInitialPartition`) = c("SWIGFunction", class('InfomapBase_setInitialPartition'))
 
 # Start of InfomapBase_setMultilayerInitialPartition
@@ -20659,6 +20643,45 @@ class(`InfomapBase_setInitialPartition`) = c("SWIGFunction", class('InfomapBase_
 attr(`InfomapBase_setMultilayerInitialPartition`, 'returnType') = '_p_infomap__InfomapBase'
 attr(`InfomapBase_setMultilayerInitialPartition`, "inputTypes") = c('_p_infomap__InfomapBase', 'integer', 'integer', 'integer')
 class(`InfomapBase_setMultilayerInitialPartition`) = c("SWIGFunction", class('InfomapBase_setMultilayerInitialPartition'))
+
+# Start of InfomapBase_getInitialPartitionNodeIds
+
+`InfomapBase_getInitialPartitionNodeIds` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapBase_getInitialPartitionNodeIds', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapBase_getInitialPartitionNodeIds`, 'returnType') = 'integer'
+attr(`InfomapBase_getInitialPartitionNodeIds`, "inputTypes") = c('_p_infomap__InfomapBase')
+class(`InfomapBase_getInitialPartitionNodeIds`) = c("SWIGFunction", class('InfomapBase_getInitialPartitionNodeIds'))
+
+# Start of InfomapBase_getInitialPartitionModuleIds
+
+`InfomapBase_getInitialPartitionModuleIds` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapBase_getInitialPartitionModuleIds', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapBase_getInitialPartitionModuleIds`, 'returnType') = 'integer'
+attr(`InfomapBase_getInitialPartitionModuleIds`, "inputTypes") = c('_p_infomap__InfomapBase')
+class(`InfomapBase_getInitialPartitionModuleIds`) = c("SWIGFunction", class('InfomapBase_getInitialPartitionModuleIds'))
+
+# Start of InfomapBase_getInitialPartitionLayerIds
+
+`InfomapBase_getInitialPartitionLayerIds` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapBase_getInitialPartitionLayerIds', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapBase_getInitialPartitionLayerIds`, 'returnType') = 'integer'
+attr(`InfomapBase_getInitialPartitionLayerIds`, "inputTypes") = c('_p_infomap__InfomapBase')
+class(`InfomapBase_getInitialPartitionLayerIds`) = c("SWIGFunction", class('InfomapBase_getInitialPartitionLayerIds'))
 
 # Start of InfomapBase_run
 
@@ -21196,7 +21219,7 @@ class(`InfomapBase_elapsedTime`) = c("SWIGFunction", class('InfomapBase_elapsedT
 setMethod('$', '_p_infomap__InfomapBase', function(x, name)
 
 {
-  accessorFuns = list('iterTree' = InfomapBase_iterTree, 'iterTreePhysical' = InfomapBase_iterTreePhysical, 'iterModules' = InfomapBase_iterModules, 'iterLeafModules' = InfomapBase_iterLeafModules, 'iterLeafNodes' = InfomapBase_iterLeafNodes, 'iterLeafNodesPhysical' = InfomapBase_iterLeafNodesPhysical, 'begin' = InfomapBase_begin, 'end' = InfomapBase_end, 'network' = InfomapBase_network, 'root' = InfomapBase_root, 'numLeafNodes' = InfomapBase_numLeafNodes, 'leafNodes' = InfomapBase_leafNodes, 'numTopModules' = InfomapBase_numTopModules, 'numActiveModules' = InfomapBase_numActiveModules, 'numNonTrivialTopModules' = InfomapBase_numNonTrivialTopModules, 'haveModules' = InfomapBase_haveModules, 'haveNonTrivialModules' = InfomapBase_haveNonTrivialModules, 'numLevels' = InfomapBase_numLevels, 'maxTreeDepth' = InfomapBase_maxTreeDepth, 'getCodelength' = InfomapBase_getCodelength, 'getMetaCodelength' = InfomapBase_getMetaCodelength, 'codelength' = InfomapBase_codelength, 'codelengths' = InfomapBase_codelengths, 'getIndexCodelength' = InfomapBase_getIndexCodelength, 'getModuleCodelength' = InfomapBase_getModuleCodelength, 'getHierarchicalCodelength' = InfomapBase_getHierarchicalCodelength, 'getOneLevelCodelength' = InfomapBase_getOneLevelCodelength, 'getRelativeCodelengthSavings' = InfomapBase_getRelativeCodelengthSavings, 'getEntropyRate' = InfomapBase_getEntropyRate, 'getMaxEntropy' = InfomapBase_getMaxEntropy, 'getMaxFlow' = InfomapBase_getMaxFlow, 'getStartDate' = InfomapBase_getStartDate, 'getElapsedTime' = InfomapBase_getElapsedTime, 'activeNetwork' = InfomapBase_activeNetwork, 'getMultilevelModules' = InfomapBase_getMultilevelModules, 'toString' = InfomapBase_toString, 'getInitialPartition' = InfomapBase_getInitialPartition, 'setInitialPartition' = InfomapBase_setInitialPartition, 'setMultilayerInitialPartition' = InfomapBase_setMultilayerInitialPartition, 'run' = InfomapBase_run, 'writeTree' = InfomapBase_writeTree, 'writeFlowTree' = InfomapBase_writeFlowTree, 'writeNewickTree' = InfomapBase_writeNewickTree, 'writeJsonTree' = InfomapBase_writeJsonTree, 'writeCsvTree' = InfomapBase_writeCsvTree, 'writeClu' = InfomapBase_writeClu, 'elapsedTime' = InfomapBase_elapsedTime);
+  accessorFuns = list('iterTree' = InfomapBase_iterTree, 'iterTreePhysical' = InfomapBase_iterTreePhysical, 'iterModules' = InfomapBase_iterModules, 'iterLeafModules' = InfomapBase_iterLeafModules, 'iterLeafNodes' = InfomapBase_iterLeafNodes, 'iterLeafNodesPhysical' = InfomapBase_iterLeafNodesPhysical, 'begin' = InfomapBase_begin, 'end' = InfomapBase_end, 'network' = InfomapBase_network, 'root' = InfomapBase_root, 'numLeafNodes' = InfomapBase_numLeafNodes, 'leafNodes' = InfomapBase_leafNodes, 'numTopModules' = InfomapBase_numTopModules, 'numActiveModules' = InfomapBase_numActiveModules, 'numNonTrivialTopModules' = InfomapBase_numNonTrivialTopModules, 'haveModules' = InfomapBase_haveModules, 'haveNonTrivialModules' = InfomapBase_haveNonTrivialModules, 'numLevels' = InfomapBase_numLevels, 'maxTreeDepth' = InfomapBase_maxTreeDepth, 'getCodelength' = InfomapBase_getCodelength, 'getMetaCodelength' = InfomapBase_getMetaCodelength, 'codelength' = InfomapBase_codelength, 'codelengths' = InfomapBase_codelengths, 'getIndexCodelength' = InfomapBase_getIndexCodelength, 'getModuleCodelength' = InfomapBase_getModuleCodelength, 'getHierarchicalCodelength' = InfomapBase_getHierarchicalCodelength, 'getOneLevelCodelength' = InfomapBase_getOneLevelCodelength, 'getRelativeCodelengthSavings' = InfomapBase_getRelativeCodelengthSavings, 'getEntropyRate' = InfomapBase_getEntropyRate, 'getMaxEntropy' = InfomapBase_getMaxEntropy, 'getMaxFlow' = InfomapBase_getMaxFlow, 'getStartDate' = InfomapBase_getStartDate, 'getElapsedTime' = InfomapBase_getElapsedTime, 'activeNetwork' = InfomapBase_activeNetwork, 'getMultilevelModules' = InfomapBase_getMultilevelModules, 'toString' = InfomapBase_toString, 'setInitialPartition' = InfomapBase_setInitialPartition, 'setMultilayerInitialPartition' = InfomapBase_setMultilayerInitialPartition, 'getInitialPartitionNodeIds' = InfomapBase_getInitialPartitionNodeIds, 'getInitialPartitionModuleIds' = InfomapBase_getInitialPartitionModuleIds, 'getInitialPartitionLayerIds' = InfomapBase_getInitialPartitionLayerIds, 'run' = InfomapBase_run, 'writeTree' = InfomapBase_writeTree, 'writeFlowTree' = InfomapBase_writeFlowTree, 'writeNewickTree' = InfomapBase_writeNewickTree, 'writeJsonTree' = InfomapBase_writeJsonTree, 'writeCsvTree' = InfomapBase_writeCsvTree, 'writeClu' = InfomapBase_writeClu, 'elapsedTime' = InfomapBase_elapsedTime);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));
