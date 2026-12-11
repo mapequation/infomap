@@ -271,6 +271,7 @@ if(BUILD_TESTING)
     add_infomap_cpp_test(infomap_cpp_non_redundant_tests test/cpp/test_non_redundant_columnar.cpp "fast;core;non-redundant")
     add_infomap_cpp_test(infomap_cpp_lhat_star_tests test/cpp/test_lhat_star_columnar.cpp "fast;core;non-redundant")
     add_infomap_cpp_test(infomap_cpp_columnar_stack_tests test/cpp/test_columnar_stack.cpp "fast;core;columnar-stack")
+    add_infomap_cpp_test(infomap_cpp_columnar_mem_correction_tests test/cpp/test_columnar_mem_correction.cpp "fast;core;columnar-stack")
     add_infomap_cpp_test(infomap_cpp_columnar_grandparent_refine_tests test/cpp/test_columnar_grandparent_refine.cpp "fast;core;columnar-stack")
 
     add_infomap_columnar_contract_test(infomap_cpp_lifecycle_tests)
@@ -416,6 +417,7 @@ if(BUILD_TESTING)
             infomap_cpp_non_redundant_tests
             infomap_cpp_lhat_star_tests
             infomap_cpp_columnar_stack_tests
+            infomap_cpp_columnar_mem_correction_tests
             infomap_cpp_columnar_grandparent_refine_tests
             infomap_cli
     )

@@ -19,9 +19,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <memory>
 #include <unordered_map>
-#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -387,15 +387,70 @@ MemCorrection::MemCorrection(std::vector<int> leafPhysical, std::vector<double> 
   std::vector<int> next(m_physStart.begin(), m_physStart.end() - 1);
   for (std::size_t i = 0; i < m_leafPhysical.size(); ++i)
     m_physLeaves[static_cast<std::size_t>(next[m_leafPhysical[i]]++)] = static_cast<int>(i);
+  m_physTableStart.assign(static_cast<std::size_t>(m_numPhys) + 1, 0);
+  for (int p = 0; p < m_numPhys; ++p) {
+    std::size_t capacity = 2;
+    while (capacity < 2 * static_cast<std::size_t>(m_physStart[p + 1] - m_physStart[p]))
+      capacity *= 2;
+    m_physTableStart[static_cast<std::size_t>(p) + 1] = m_physTableStart[static_cast<std::size_t>(p)] + capacity;
+  }
 }
+
+namespace {
+  // Home slot of a module id before masking: the high half of a Fibonacci product.
+  inline std::size_t physSlotHome(int module)
+  {
+    return static_cast<std::size_t>((static_cast<std::uint64_t>(static_cast<std::uint32_t>(module)) * 0x9E3779B97F4A7C15ULL) >> 32);
+  }
+} // namespace
 
 double MemCorrection::physFlow(int module, int physical) const
 {
   if (m_dense)
     return m_densePhysFlow[static_cast<std::size_t>(module) * m_numPhys + physical];
-  const auto& pf = m_modulePhysFlow[module];
-  const auto it = pf.find(physical);
-  return it == pf.end() ? 0.0 : it->second;
+  const PhysSlot* table = m_physTable.data() + m_physTableStart[static_cast<std::size_t>(physical)];
+  const std::size_t mask = m_physTableStart[static_cast<std::size_t>(physical) + 1] - m_physTableStart[static_cast<std::size_t>(physical)] - 1;
+  for (std::size_t i = physSlotHome(module) & mask;; i = (i + 1) & mask) {
+    if (table[i].module == module)
+      return table[i].flow;
+    if (table[i].module < 0)
+      return 0.0;
+  }
+}
+
+MemCorrection::PhysSlot* MemCorrection::physSlot(int module, int physical, bool insert)
+{
+  PhysSlot* table = m_physTable.data() + m_physTableStart[static_cast<std::size_t>(physical)];
+  const std::size_t mask = m_physTableStart[static_cast<std::size_t>(physical) + 1] - m_physTableStart[static_cast<std::size_t>(physical)] - 1;
+  for (std::size_t i = physSlotHome(module) & mask;; i = (i + 1) & mask) {
+    if (table[i].module == module)
+      return table + i;
+    if (table[i].module < 0) {
+      if (!insert)
+        return nullptr;
+      table[i] = PhysSlot { module, 0, 0.0 };
+      return table + i;
+    }
+  }
+}
+
+void MemCorrection::physSlotErase(int physical, PhysSlot* slot)
+{
+  // Remove the entry and close the gap (backward shift), so every later probe
+  // still ends at an empty slot.
+  PhysSlot* table = m_physTable.data() + m_physTableStart[static_cast<std::size_t>(physical)];
+  const std::size_t mask = m_physTableStart[static_cast<std::size_t>(physical) + 1] - m_physTableStart[static_cast<std::size_t>(physical)] - 1;
+  std::size_t hole = static_cast<std::size_t>(slot - table);
+  for (std::size_t j = (hole + 1) & mask; table[j].module >= 0; j = (j + 1) & mask) {
+    const std::size_t home = physSlotHome(table[j].module) & mask;
+    // Entry j moves back into the hole unless its home lies cyclically in (hole, j].
+    const bool homeBetween = hole <= j ? (home > hole && home <= j) : (home > hole || home <= j);
+    if (!homeBetween) {
+      table[hole] = table[j];
+      hole = j;
+    }
+  }
+  table[hole].module = -1;
 }
 
 double MemCorrection::hierarchicalCorrection(const ColumnarStackView& core, StackBreakdown* breakdown) const
@@ -471,19 +526,19 @@ double MemCorrection::initMoveLoop(const std::vector<int>& unitModule, int numMo
 {
   using infomath::plogp;
   m_modulePhysFlow.assign(numModules, {});
-  m_physModules.clear();
   m_cacheUnit = -1;
-  // Dense per-module physical-flow lookup when it fits comfortably in memory
-  // (state networks typically have far fewer physical nodes than state nodes):
-  // physFlow becomes an O(1) array read in the move loop's hot path instead of
-  // a hash find. The sparse maps are kept alongside for iteration (merge scan).
-  m_dense = static_cast<double>(numModules) * static_cast<double>(m_numPhys) <= 8e6;
+  // physFlow is the move loop's hot read: once per candidate module of every unit
+  // visit. When the module x physical table fits comfortably in memory it is a
+  // dense array (state networks typically have far fewer physical nodes than state
+  // nodes), otherwise one small table per physical node (see m_physTable). The
+  // per-module maps are kept alongside for iteration (merge scan).
+  m_dense = static_cast<double>(numModules) * static_cast<double>(m_numPhys) <= kDenseLookupLimit;
   if (m_dense)
     m_densePhysFlow.assign(static_cast<std::size_t>(numModules) * m_numPhys, 0.0);
-  // The physical -> modules reverse index only feeds the co-physical proposals
-  // (coMergeMode); maintaining it is pure overhead when that tuning mode is off.
-  const bool maintainIndex = coMergeMode() != 0;
+  else
+    m_physTable.assign(m_physTableStart.back(), PhysSlot { -1, 0, 0.0 });
   const int nUnits = static_cast<int>(unitModule.size());
+  m_physMain.clear();
   if (m_unitPhys.empty()) {
     // Units are leaves.
     for (int i = 0; i < nUnits; ++i) {
@@ -491,8 +546,11 @@ double MemCorrection::initMoveLoop(const std::vector<int>& unitModule, int numMo
       m_modulePhysFlow[m][p] += m_leafFlow[i];
       if (m_dense)
         m_densePhysFlow[static_cast<std::size_t>(m) * m_numPhys + p] += m_leafFlow[i];
-      if (maintainIndex)
-        m_physModules[p].insert(m);
+      else {
+        PhysSlot* slot = physSlot(m, p, true);
+        slot->flow += m_leafFlow[i];
+        ++slot->units;
+      }
     }
   } else {
     for (int u = 0; u < nUnits; ++u) {
@@ -501,8 +559,11 @@ double MemCorrection::initMoveLoop(const std::vector<int>& unitModule, int numMo
         m_modulePhysFlow[m][pf.first] += pf.second;
         if (m_dense)
           m_densePhysFlow[static_cast<std::size_t>(m) * m_numPhys + pf.first] += pf.second;
-        if (maintainIndex)
-          m_physModules[pf.first].insert(m);
+        else {
+          PhysSlot* slot = physSlot(m, pf.first, true);
+          slot->flow += pf.second;
+          ++slot->units;
+        }
       }
     }
   }
@@ -552,28 +613,43 @@ void MemCorrection::applyMove(int unit, int oldMod, int newMod)
   if (oldMod == newMod)
     return;
   m_cacheUnit = -1; // module contents change: drop the per-unit delta cache
-  const bool maintainIndex = !m_physModules.empty() || coMergeMode() != 0;
   auto moveFlow = [&](int p, double f) {
     auto& oldPhys = m_modulePhysFlow[oldMod];
     auto it = oldPhys.find(p);
     if (it != oldPhys.end()) {
       it->second -= f;
-      if (it->second <= 1e-16) {
+      if (it->second <= 1e-16)
         oldPhys.erase(it);
-        if (maintainIndex)
-          m_physModules[p].erase(oldMod); // oldMod no longer holds physical p
-      }
     }
     m_modulePhysFlow[newMod][p] += f;
+    double grown;
     if (m_dense) {
       auto& ov = m_densePhysFlow[static_cast<std::size_t>(oldMod) * m_numPhys + p];
       ov -= f;
       if (ov <= 1e-16)
         ov = 0.0; // keep the zero fast path exact
-      m_densePhysFlow[static_cast<std::size_t>(newMod) * m_numPhys + p] += f;
+      grown = m_densePhysFlow[static_cast<std::size_t>(newMod) * m_numPhys + p] += f;
+    } else {
+      // The entry is missing only for a zero-flow unit that a merge carried over
+      // (applyMerge walks the per-module map, which drops zero flows): nothing to
+      // subtract then.
+      if (PhysSlot* from = physSlot(oldMod, p, false)) {
+        from->flow -= f;
+        if (from->flow <= 1e-16)
+          from->flow = 0.0; // as the dense form: keep the zero fast path exact
+        if (--from->units <= 0)
+          physSlotErase(p, from);
+      }
+      PhysSlot* to = physSlot(newMod, p, true);
+      grown = to->flow += f;
+      ++to->units;
     }
-    if (maintainIndex)
-      m_physModules[p].insert(newMod);
+    if (!m_physMain.empty()) {
+      if (m_physMain[static_cast<std::size_t>(p)] == oldMod)
+        m_physMain[static_cast<std::size_t>(p)] = kStaleMain;
+      else
+        noteGrown(newMod, p, grown);
+    }
   };
   if (m_unitPhys.empty()) {
     moveFlow(m_leafPhysical[unit], m_leafFlow[unit]);
@@ -583,29 +659,36 @@ void MemCorrection::applyMove(int unit, int oldMod, int newMod)
     moveFlow(pf.first, pf.second);
 }
 
-void MemCorrection::proposeMoveTargets(int unit, std::vector<int>& out) const
+void MemCorrection::noteGrown(int module, int physical, double flow)
 {
-  // Modules already holding a state node of this unit's physical node(s) — the
-  // co-physical merges that shrink the physical codebook but are (usually) not
-  // reachable through the edge neighborhood.
-  if (m_unitPhys.empty()) {
-    const auto it = m_physModules.find(m_leafPhysical[unit]);
-    if (it == m_physModules.end())
-      return;
-    for (int m : it->second)
-      out.push_back(m);
+  int& main = m_physMain[static_cast<std::size_t>(physical)];
+  if (main == module || main == kStaleMain || flow <= 0.0)
     return;
+  const double mainFlow = main == kNoMain ? 0.0 : physFlow(main, physical);
+  if (flow > mainFlow || (flow == mainFlow && module < main))
+    main = module;
+}
+
+void MemCorrection::proposeMoveTargets(int leaf, const std::vector<int>& leafModule, std::vector<int>& out) const
+{
+  const int p = m_leafPhysical[leaf];
+  if (m_physMain.empty())
+    m_physMain.assign(static_cast<std::size_t>(m_numPhys), kStaleMain);
+  int& main = m_physMain[static_cast<std::size_t>(p)];
+  if (main == kStaleMain) {
+    main = kNoMain;
+    double mainFlow = 0.0;
+    for (int j = m_physStart[p]; j < m_physStart[p + 1]; ++j) {
+      const int m = leafModule[static_cast<std::size_t>(m_physLeaves[static_cast<std::size_t>(j)])];
+      const double flow = physFlow(m, p);
+      if (flow > mainFlow || (flow == mainFlow && flow > 0.0 && m < main)) {
+        mainFlow = flow;
+        main = m;
+      }
+    }
   }
-  const auto base = static_cast<std::ptrdiff_t>(out.size());
-  for (const auto& pf : m_unitPhys[unit]) {
-    const auto it = m_physModules.find(pf.first);
-    if (it == m_physModules.end())
-      continue;
-    for (int m : it->second)
-      out.push_back(m);
-  }
-  std::sort(out.begin() + base, out.end());
-  out.erase(std::unique(out.begin() + base, out.end()), out.end());
+  if (main != kNoMain)
+    out.push_back(main);
 }
 
 double MemCorrection::mergeDelta(int a, int b) const
@@ -617,22 +700,11 @@ double MemCorrection::mergeDelta(int a, int b) const
   // A side; b-only physicals are handled when B is the A of another pair.
   const auto& pa = m_modulePhysFlow[a];
   double dSum = 0.0; // change in sum_p plogp(physFlow)
-  if (m_dense) {
-    const std::size_t bBase = static_cast<std::size_t>(b) * m_numPhys;
-    for (const auto& kv : pa) {
-      const double bv = m_densePhysFlow[bBase + kv.first];
-      if (bv == 0.0)
-        continue; // physical only in A: plogp(a+0) - plogp(a) - plogp(0) == 0
-      dSum += plogp(kv.second + bv) - plogp(kv.second) - plogp(bv);
-    }
-  } else {
-    const auto& pb = m_modulePhysFlow[b];
-    for (const auto& kv : pa) {
-      const auto it = pb.find(kv.first);
-      if (it == pb.end())
-        continue; // physical only in A: plogp(a+0) - plogp(a) - plogp(0) == 0
-      dSum += plogp(kv.second + it->second) - plogp(kv.second) - plogp(it->second);
-    }
+  for (const auto& kv : pa) {
+    const double bv = physFlow(b, kv.first);
+    if (bv == 0.0)
+      continue; // physical only in A: plogp(a+0) - plogp(a) - plogp(0) == 0
+    dSum += plogp(kv.second + bv) - plogp(kv.second) - plogp(bv);
   }
   return -dSum; // correction = C_state - sum_p plogp; delta correction = -dSum
 }
@@ -647,30 +719,18 @@ void MemCorrection::applyMerge(int a, int b)
     if (m_dense) {
       m_densePhysFlow[static_cast<std::size_t>(b) * m_numPhys + kv.first] += kv.second;
       m_densePhysFlow[static_cast<std::size_t>(a) * m_numPhys + kv.first] = 0.0;
-    }
-    if (!m_physModules.empty()) { // maintained only when co-physical mode is on
-      auto& mods = m_physModules[kv.first];
-      mods.erase(a);
-      mods.insert(b);
+    } else {
+      int units = 0;
+      if (PhysSlot* from = physSlot(a, kv.first, false)) {
+        units = from->units;
+        physSlotErase(kv.first, from);
+      }
+      PhysSlot* to = physSlot(b, kv.first, true);
+      to->flow += kv.second;
+      to->units += units;
     }
   }
   pa.clear();
-}
-
-void MemCorrection::proposeMergePartners(int module, std::vector<int>& out) const
-{
-  // Leaf modules sharing a physical node with `module` (co-physical merge
-  // candidates the edge-based set can miss on directed clustering).
-  if (module >= static_cast<int>(m_modulePhysFlow.size()))
-    return;
-  for (const auto& kv : m_modulePhysFlow[module]) {
-    const auto it = m_physModules.find(kv.first);
-    if (it == m_physModules.end())
-      continue;
-    for (int m : it->second)
-      if (m != module)
-        out.push_back(m);
-  }
 }
 
 std::unique_ptr<ColumnarCorrection> MemCorrection::sliceForLeaves(const std::vector<int>& globalLeafIds) const

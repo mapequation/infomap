@@ -55,58 +55,61 @@ double ColumnarHierarchy::optimizeTwoLevelStack()
   m_stack.setFlat(m_search.leafTopModule(), static_cast<int>(m_search.numTopModules()));
 
   double L = hierarchicalCodelengthFromStack();
+  regroupMergeAndRetune(L);
+  return L;
+}
+
+void ColumnarHierarchy::regroupMergeAndRetune(double& L)
+{
+  double before = L;
+  // Leaves of one module that share an attribute and link mostly into another
+  // module, moved together: the one move of this pipeline that a leaf cannot
+  // make alone and a merge cannot make at all. Once per trial; the winner's
+  // repair repeats it (splitTopModules).
+  moveAttributeGroups(L);
   // Module-merge coarsening within the root: a no-op for the base objective
   // (merging only lengthens the base codelength; the top regroup needs an
   // interior level), but the memory/meta/lossy corrections reward merges the
   // leaf-level move loop cannot reach — the same reason the hierarchical
   // searches run it.
-  double beforeMerge = L;
   coarsenModules(L, 1000);
 
-  // Interleave the merge with a seeded leaf fine-tune: a correction-driven
-  // merge reshapes the modules far from where the leaf move loop last saw
-  // them (air30k: K 1344 -> 328), so re-tuning the leaves inside the merged
-  // structure recovers most of the remaining gap to the OO -2 optimum, and
-  // the tuned partition can enable further merges. Alternate until the pair
-  // stops improving. The base objective never enters (its merge is a no-op,
-  // so the loop condition fails immediately and the already-converged
-  // fine-tune is not repeated). The subdivision operator is NOT part of the
-  // per-trial pipeline — it is the expensive discovery step, spent once on
-  // the winning trial (deepRepairTwoLevelStack).
-  for (int round = 0; round < 100 && L < beforeMerge - kMinImprovement; ++round) {
-    const bool tuned = retuneLeavesWithinModules(L);
-    beforeMerge = L;
+  // Interleave the merge with a seeded leaf fine-tune: a group move or a
+  // correction-driven merge reshapes the modules far from where the leaf move
+  // loop last saw them (air30k: K 1344 -> 328), so re-tuning the leaves inside
+  // the new structure recovers most of the remaining gap to the OO -2 optimum,
+  // and the tuned partition can enable further merges. Alternate until the pair
+  // stops improving. The base objective never enters (it has no attribute groups
+  // and its merge is a no-op, so the loop condition fails immediately and the
+  // already-converged fine-tune is not repeated). The other piece sources of the
+  // subdivision operator are NOT part of the per-trial pipeline — they are the
+  // expensive discovery step, spent once on the winning trial
+  // (deepRepairTwoLevelStack).
+  for (int round = 0; round < 100 && L < before - kMinImprovement; ++round) {
+    const bool tuned = retuneLeavesWithinModules(L, false);
+    before = L;
     coarsenModules(L, 1000);
-    if (!tuned && L >= beforeMerge - kMinImprovement)
+    if (!tuned && L >= before - kMinImprovement)
       break;
   }
-  return L;
 }
 
 double ColumnarHierarchy::completeFlatFromAggregation(std::vector<int> aggTop, int aggK)
 {
   // Complete the flat two-level pipeline from the probe's converged
   // aggregation partition (m_search.optimizeTwoLevel(0, false)): materialize the
-  // stack, run the deferred leaf fine-tune to convergence, then the same
-  // merge <-> retune interleave as optimizeTwoLevelStack. This is the
-  // expensive leaf-level half the probe skipped; a flat-first trial pays it
-  // only when the probe says the flat basin is competitive.
+  // stack, run the deferred leaf fine-tune to convergence, then the tail of
+  // optimizeTwoLevelStack (regroupMergeAndRetune). This is the expensive
+  // leaf-level half the probe skipped; a flat-first trial pays it only when the
+  // probe says the flat basin is competitive.
   m_stack.setFlat(std::move(aggTop), aggK);
 
   m_bottomConverged = true;
   double L = hierarchicalCodelengthFromStack();
-  while (retuneLeavesWithinModules(L)) {
+  while (retuneLeavesWithinModules(L, false)) {
     pollInterrupt();
   }
-  double beforeMerge = L;
-  coarsenModules(L, 1000);
-  for (int round = 0; round < 100 && L < beforeMerge - kMinImprovement; ++round) {
-    const bool tuned = retuneLeavesWithinModules(L);
-    beforeMerge = L;
-    coarsenModules(L, 1000);
-    if (!tuned && L >= beforeMerge - kMinImprovement)
-      break;
-  }
+  regroupMergeAndRetune(L);
   return L;
 }
 
@@ -117,8 +120,8 @@ double ColumnarHierarchy::deepRepairTwoLevelStack(bool externalSeed)
   // the from-singletons split is the expensive discovery step, and spending
   // it on partitions that lose the best-of-N anyway is wasted search. Its
   // cost is one repair per run, amortizing with -N. Interleave the split
-  // with the seeded leaf fine-tune and the merge until the trio stops
-  // improving; every step is gated on the true stack codelength, so the
+  // with the seeded leaf fine-tune and the merge until a round of the trio
+  // stalls (below); every step is gated on the true stack codelength, so the
   // result is never worse than the seed.
   m_subClusterCache.clear();
   m_lastSinglesPieces.clear();
@@ -138,22 +141,181 @@ double ColumnarHierarchy::deepRepairTwoLevelStack(bool externalSeed)
     m_seedIsOneModule = K == 1;
   }
   double L = hierarchicalCodelengthFromStack();
+  const double seedL = L;
   double before = L;
   bool allowSingletons = true;
   int split = splitTopModules(L, allowSingletons, externalSeed);
   allowSingletons = split != 0;
+  // A round is leaf re-tune, merge and split, and one that improves the
+  // codelength by less than kRepairStallGain is a stall. It ends the repair
+  // where no correction proposes targets (retuneLeavesWithinModules). Where one
+  // does, they are the last step: the re-tune after a stall offers them, and
+  // what they move gets the merge and the split. The repair ends when that
+  // re-tune gains less than a stall, or the merge and the split after it do:
+  // the leaves are then where a leaf loop with the targets left them, and a
+  // further round would only confirm it. Otherwise the rounds go on. Up to its
+  // first stall the repair is the repair without them: the merge has had its
+  // say on the partition before they take away what it works with.
+  const double stallGain = std::max(kMinImprovement, kRepairStallGain * L);
+  const bool targets = m_search.correctionsProposeTargets();
+  // A first split that stalls is followed by a merge, and the two count as a
+  // round: a seed neither changes, as a two-level trial leaves its winner, gets
+  // the targets in the first re-tune, not in a second after a round that
+  // repeats the trial's last.
+  bool stalled = false;
+  if (targets && seedL - L < stallGain) {
+    before = L;
+    coarsenModules(L, 1000, false, externalSeed);
+    if (L < before - kMinImprovement)
+      allowSingletons = true;
+    stalled = seedL - L < stallGain;
+  }
   for (int round = 0; round < 100; ++round) {
-    const bool tuned = retuneLeavesWithinModules(L);
+    const double roundStart = L;
+    const bool offered = stalled;
+    const bool tuned = retuneLeavesWithinModules(L, offered);
+    if (offered && roundStart - L < stallGain)
+      break;
+    const double tunedL = L;
     before = L;
     coarsenModules(L, 1000, false, externalSeed);
     if (tuned || L < before - kMinImprovement)
       allowSingletons = true;
     split = splitTopModules(L, allowSingletons, externalSeed);
     allowSingletons = split != 0;
-    if (!tuned && split == 0 && L >= before - kMinImprovement)
+    if (offered && tunedL - L < stallGain)
+      break;
+    stalled = roundStart - L < stallGain;
+    if (stalled && !targets)
       break;
   }
   return L;
+}
+
+bool ColumnarHierarchy::recombinePieces(double& L, const std::vector<int>& leafToPiece, const std::vector<int>& pieceParent)
+{
+  // Recombination: a seeded module-level move loop over the pieces — the
+  // module-scale analog of the leaf fine-tune. Corrections act on aggregated
+  // units through their per-unit aggregates, so a piece peels off its module
+  // only when the true augmented objective says so. Gated on the true stack
+  // codelength (revert if not improving).
+  const int nPieces = static_cast<int>(pieceParent.size());
+  if (nPieces == m_stack.size(1))
+    return false; // every module is a single piece: nothing to split
+  const std::vector<int>& module = m_search.moveUnits(m_search.flow().aggregate(leaf0(), leafToPiece, nPieces), pieceParent, &leafToPiece);
+
+  // Fast reject: no piece ended up outside its seeded module — the stack is
+  // untouched, so no rebuild or evaluation is needed. This is the common
+  // case in the convergence tail, where each round pays only the piece
+  // aggregation and one settled move-loop sweep.
+  bool anyMoved = false;
+  for (int p = 0; p < nPieces && !anyMoved; ++p)
+    anyMoved = module[p] != pieceParent[p];
+  if (!anyMoved)
+    return false;
+
+  std::vector<int> remap(m_search.activeLevel().n, -1);
+  int k = 0;
+  for (int p = 0; p < nPieces; ++p)
+    if (remap[module[p]] == -1)
+      remap[module[p]] = k++;
+  std::vector<int> newTop(nLeaves());
+  for (int i = 0; i < nLeaves(); ++i)
+    newTop[i] = remap[module[leafToPiece[i]]];
+
+  return gatedStep(L, [&] {
+    m_stack.setModules(0, std::move(newTop), k);
+    return true;
+  });
+}
+
+bool ColumnarHierarchy::moveAttributeGroups(double& L)
+{
+  // An attribute codebook (Mem: the physical node's, Meta: the category's) makes
+  // a leaf pay for leaving the other leaves of its attribute behind, so a leaf
+  // whose links lead mostly into another module can be held where it is by that
+  // price alone. The leaves of one module that share an attribute AND that other
+  // module pay it once between them: the group can leave at a profit where no
+  // member can (journal network of #1460: 100-200 state nodes of one journal in
+  // the wrong field module; 1,094 such groups move in one trial for 0.06 bits,
+  // and the leaf re-tune after them finds another 0.015).
+  //
+  // Pieces for recombinePieces: every such group of two or more leaves, and the
+  // rest of each module as one piece. A single leaf is no group: the leaf loop
+  // has already priced its move.
+  std::vector<const std::vector<int>*> attributes;
+  for (auto& cp : corrections())
+    if (m_search.inMoveLoop(*cp) && cp->participatesInModuleMoves() && cp->leafAttribute() != nullptr)
+      attributes.push_back(cp->leafAttribute());
+  if (attributes.empty())
+    return false;
+
+  const Level& leaf = leaf0();
+  const int n = nLeaves();
+  const int K = m_stack.size(1);
+
+  // Group id per leaf, or -1 for a leaf that links at least as much into its own
+  // module as into any other. A group is (module, preferred module, attributes).
+  std::vector<std::unordered_map<std::uint64_t, int>> ids(attributes.size() + 1);
+  auto idOf = [](std::unordered_map<std::uint64_t, int>& map, std::uint64_t key) {
+    return map.emplace(key, static_cast<int>(map.size())).first->second;
+  };
+  std::vector<int> leafGroup(n, -1);
+  std::vector<int> groupSize;
+  std::vector<double> linkFlow(K, 0.0);
+  std::vector<int> touched;
+  for (int i = 0; i < n; ++i) {
+    const int own = m_stack.leafModule(i);
+    touched.clear();
+    auto add = [&](int neighbour, double flow) {
+      const int m = m_stack.leafModule(neighbour);
+      if (linkFlow[m] == 0.0)
+        touched.push_back(m);
+      linkFlow[m] += flow;
+    };
+    for (int k = leaf.outStart[i]; k < leaf.outStart[i + 1]; ++k)
+      add(leaf.outTarget[k], leaf.outFlow[k]);
+    for (int k = leaf.inStart[i]; k < leaf.inStart[i + 1]; ++k)
+      add(leaf.inTarget[k], leaf.inFlow[k]);
+    // The module most of the leaf's link flow leads into or comes from: its own on
+    // a tie with it, the smallest id on a tie between others.
+    int preferred = own;
+    double most = linkFlow[own];
+    for (int m : touched)
+      if (linkFlow[m] > most || (linkFlow[m] == most && preferred != own && m < preferred)) {
+        most = linkFlow[m];
+        preferred = m;
+      }
+    for (int m : touched)
+      linkFlow[m] = 0.0;
+    if (preferred == own)
+      continue;
+    int g = idOf(ids[0], static_cast<std::uint64_t>(own) * static_cast<std::uint64_t>(K) + static_cast<std::uint64_t>(preferred));
+    for (std::size_t a = 0; a < attributes.size(); ++a)
+      g = idOf(ids[a + 1], (static_cast<std::uint64_t>(g) << 32) | static_cast<std::uint32_t>((*attributes[a])[i]));
+    leafGroup[i] = g;
+    if (g == static_cast<int>(groupSize.size()))
+      groupSize.push_back(0);
+    ++groupSize[g];
+  }
+
+  std::vector<int> leafToPiece(n);
+  std::vector<int> pieceParent;
+  std::vector<int> restOf(K, -1); // module -> the piece of its leaves outside every group
+  std::vector<int> pieceOf(groupSize.size(), -1);
+  bool anyGroup = false;
+  for (int i = 0; i < n; ++i) {
+    const int own = m_stack.leafModule(i);
+    const bool grouped = leafGroup[i] >= 0 && groupSize[leafGroup[i]] > 1;
+    int& piece = grouped ? pieceOf[leafGroup[i]] : restOf[own];
+    if (piece < 0) {
+      piece = static_cast<int>(pieceParent.size());
+      pieceParent.push_back(own);
+    }
+    leafToPiece[i] = piece;
+    anyGroup = anyGroup || grouped;
+  }
+  return anyGroup && recombinePieces(L, leafToPiece, pieceParent);
 }
 
 int ColumnarHierarchy::splitTopModules(double& L, bool allowSingletons, bool externalSeed)
@@ -172,42 +334,15 @@ int ColumnarHierarchy::splitTopModules(double& L, bool allowSingletons, bool ext
     return 0;
 
   const int K = m_stack.size(1);
-
-  // Recombination: a seeded module-level move loop over the pieces — the
-  // module-scale analog of the leaf fine-tune. Corrections act on aggregated
-  // units through their per-unit aggregates, so a piece peels off its module
-  // only when the true augmented objective says so. Gated on the true stack
-  // codelength (revert if not improving).
-  auto recombine = [&](const std::vector<int>& leafToPiece, const std::vector<int>& pieceParent) -> bool {
-    const int nPieces = static_cast<int>(pieceParent.size());
-    if (nPieces == K)
-      return false; // every module is a single piece: nothing to split
-    const std::vector<int>& module = m_search.moveUnits(m_search.flow().aggregate(leaf0(), leafToPiece, nPieces), pieceParent, &leafToPiece);
-
-    // Fast reject: no piece ended up outside its seeded module — the stack is
-    // untouched, so no rebuild or evaluation is needed. This is the common
-    // case in the convergence tail, where each round pays only the piece
-    // aggregation and one settled move-loop sweep.
-    bool anyMoved = false;
-    for (int p = 0; p < nPieces && !anyMoved; ++p)
-      anyMoved = module[p] != pieceParent[p];
-    if (!anyMoved)
-      return false;
-
-    std::vector<int> remap(m_search.activeLevel().n, -1);
-    int k = 0;
-    for (int p = 0; p < nPieces; ++p)
-      if (remap[module[p]] == -1)
-        remap[module[p]] = k++;
-    std::vector<int> newTop(nLeaves());
-    for (int i = 0; i < nLeaves(); ++i)
-      newTop[i] = remap[module[leafToPiece[i]]];
-
-    return gatedStep(L, [&] {
-      m_stack.setModules(0, std::move(newTop), k);
-      return true;
-    });
+  auto recombine = [&](const std::vector<int>& leafToPiece, const std::vector<int>& pieceParent) {
+    return recombinePieces(L, leafToPiece, pieceParent);
   };
+
+  // Piece source 0 (cheap): attribute groups, the pieces every trial already
+  // tried once (regroupMergeAndRetune). The repair's leaf re-tunes and merges
+  // keep exposing new ones.
+  if (moveAttributeGroups(L))
+    return 1;
 
   // Intersect a global fine labeling with the current modules: pieces =
   // (label ∩ module), well-defined even after leaf tuning moved individual
@@ -600,13 +735,12 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L, bool allowSingletons)
   return freshImproved ? 3 : 0;
 }
 
-bool ColumnarHierarchy::retuneLeavesWithinModules(double& L)
+bool ColumnarHierarchy::retuneLeavesWithinModules(double& L, bool proposeTargets)
 {
   // Seeded leaf fine-tune across the current module level: re-run the leaf
-  // move loop (corrections active, co-physical proposals enabled by the
-  // seeded phase) from the current assignment, rebuild the module level, and
-  // keep the result only if it lowers the true stack codelength.
-  const std::vector<int>& module = m_search.moveLeaves(m_stack.assign(0));
+  // move loop (corrections active) from the current assignment, rebuild the
+  // module level, and keep the result only if it lowers the true stack codelength.
+  const std::vector<int>& module = m_search.moveLeaves(m_stack.assign(0), proposeTargets);
 
   std::vector<int> remap(m_search.activeLevel().n, -1);
   int k = 0;
@@ -1544,13 +1678,6 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
     return d;
   };
 
-  // Co-physical merge candidates beyond the edge-connected set. Redundant on
-  // undirected clustering (co-attribute modules are 2-hop connected, so already
-  // edge-adjacent) and only a small, inconsistent effect on directed, so kept as
-  // a tuning knob (COL_COMERGE) rather than a default. Off by default.
-  const bool coPhysicalMerge = (coMergeMode() != 0);
-  std::vector<int> mergeCand;
-
   int totalMerges = 0;
   bool anyPass = true;
   while (anyPass) {
@@ -1558,8 +1685,7 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
     for (int a = 0; a < K; ++a) {
       if (!alive[a])
         continue;
-      // Candidates: alive same-parent modules that are either connected in the
-      // L1 network or (with the tuning mode on) share an attribute with a.
+      // Candidates: alive same-parent modules connected to a in the L1 network.
       int bestB = -1;
       double bestD = -kMinImprovement;
       auto consider = [&](int b) {
@@ -1575,13 +1701,6 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
         consider(kv.first);
       for (const auto& kv : adjIn[a])
         consider(kv.first);
-      if (coPhysicalMerge) {
-        mergeCand.clear();
-        for (auto* c : corr)
-          c->proposeMergePartners(a, mergeCand);
-        for (int b : mergeCand)
-          consider(b);
-      }
       if (bestB < 0)
         continue;
 

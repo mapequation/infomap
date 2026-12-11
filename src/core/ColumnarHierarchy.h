@@ -89,18 +89,36 @@ public:
   // stack, gated on the true stack codelength (revert if not improving).
   // Used by optimizeTwoLevelStack to interleave leaf tuning with the
   // correction-driven module merges. Returns whether it improved (updates L).
-  bool retuneLeavesWithinModules(double& L);
+  //
+  // `proposeTargets`: also offer each leaf the targets the corrections propose;
+  // for a state node, the module that holds most of its physical node. Only the
+  // winner's repair asks for them, as its last step (deepRepairTwoLevelStack),
+  // because the move takes away what the module merge works with: a state node
+  // moved alone to its physical node's main module leaves two modules that no
+  // longer share the node, and the merge that would have joined them no longer
+  // pays. Offered in a trial's re-tune before the merge, it ended two of five
+  // flat-first trials on om4_N256_E100k `-d` at 6.960 bits in 157 modules,
+  // against 6.876 bits in 109. Offered after the trial's merge, it left the
+  // winner's repair unable to split and merge its way on in one of 50 seeds
+  // (`-2d -N1`: 6.936 bits against 6.859).
+  bool retuneLeavesWithinModules(double& L, bool proposeTargets);
+
+  // The tail of the per-trial two-level pipeline, on a two-level stack whose
+  // leaves are tuned: the attribute-group move once (moveAttributeGroups), then
+  // the module merge interleaved with the seeded leaf fine-tune until the pair
+  // stops improving. Every step is gated on the true stack codelength. Updates L.
+  void regroupMergeAndRetune(double& L);
 
   // Complete the flat two-level pipeline from a converged aggregation
   // partition (the flat-first probe's output, optimizeTwoLevel(0, false)):
   // materialize the stack, run the deferred leaf fine-tune to convergence,
-  // then the merge <-> retune interleave of optimizeTwoLevelStack. Returns
-  // the flat codelength; leaves the flat stack in m_stack.
+  // then regroupMergeAndRetune. Returns the flat codelength; leaves the flat
+  // stack in m_stack.
   double completeFlatFromAggregation(std::vector<int> aggTop, int aggK);
 
   // Deep repair of a two-level stack (#889): the split operator interleaved
-  // with the seeded leaf fine-tune and the merge until the trio stops
-  // improving. This is the expensive discovery phase — the engine wiring
+  // with the seeded leaf fine-tune and the merge until a round of the trio
+  // stalls (kRepairStallGain). This is the expensive discovery phase — the engine wiring
   // runs it ONCE on the winning trial (seeded from its tree), not inside
   // every trial. Every step is gated on the true stack codelength, so the
   // result is never worse than the seed. Returns the repaired codelength.
@@ -394,10 +412,23 @@ public:
   // which is the from-singletons default.
   int subClusterUnits(const Level& base, bool interior, bool sliceCorrections, const std::vector<int>& S, double parentExit, std::vector<int>& loc, std::vector<int>& localAssign, bool fineTune, const std::vector<int>* unitModule, unsigned int maxAggPasses = 0);
 
+  // Re-sort pieces of the top modules of a two-level stack with a seeded
+  // module-level move loop (module corrections active): leafToPiece names each
+  // leaf's piece, pieceParent the module each piece starts in. Gated on the true
+  // stack codelength; returns whether it improved (updates L).
+  bool recombinePieces(double& L, const std::vector<int>& leafToPiece, const std::vector<int>& pieceParent);
+
+  // The piece source every trial uses: the leaves of one module that share an
+  // attribute (ColumnarCorrection::leafAttribute) and link mostly into the same
+  // other module, as one piece per group, re-sorted by recombinePieces. A no-op
+  // without an attribute correction. Returns whether it improved (updates L).
+  bool moveAttributeGroups(double& L);
+
   // Split operator (#889), the subdivision half of a coarse-tune: subdivide
-  // the top modules of a two-level stack into pieces — the retained pass-1
-  // building blocks, the last fresh from-singletons derivation projected onto
-  // the current partition, or (when the cheap sources don't improve and
+  // the top modules of a two-level stack into pieces — attribute groups
+  // (moveAttributeGroups), the retained pass-1 building blocks, the last fresh
+  // from-singletons derivation projected onto the current partition, or (when
+  // the cheap sources don't improve and
   // allowSingletons is set) a fresh from-singletons sub-clustering within
   // each module (community granularity, so extracting a whole community from
   // an over-merged module is a single gated move) — and re-sort the pieces
@@ -406,8 +437,8 @@ public:
   // corrections. Fresh derivations are memoized by leaf set and stay enabled
   // only while they keep improving; callers pass allowSingletons = false
   // until another operator has changed the partition since the last
-  // rejection. Returns 0 = no improvement, 1 = improved via block pieces,
-  // 2 = improved via singles pieces (updates L on improvement).
+  // rejection. Returns 0 = no improvement, 1 = improved via attribute groups or
+  // block pieces, 2 = improved via singles pieces (updates L on improvement).
   //
   // externalSeed runs it for every objective, not only where module-move-capable
   // corrections drive the aggregation, and mergeLeafModulesWithinParents takes the
