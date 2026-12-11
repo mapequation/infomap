@@ -6927,3 +6927,422 @@ Lessons:
   `--core-level-limit` gives its per-level split to compare against.
 - A candidate gated on the bias still rewarding a merge misses the moves that only the base codelength prices
   at K = K_pref: the pinned six-triangles test caught it, not the 24 runs.
+
+### F87 — A large, dense memory network where the columnar search was slower than OO and worse: one lookup off its fast path, a comparison in the regroup ladder that was not like for like, a candidate no link offers, and a move only a group can make (#1460) (2026-12-11)
+
+**The network.** The journal network of #1460 (`y2024_w5_n1000.net`, built outside the repository): 1,000
+physical nodes (journals), 558,016 state nodes, 35.5M links, 63.6 links per state node. No memory network of
+the benchmark set is large or dense: the largest by state nodes × physical nodes is om8 E50k at 1.3e7 with
+1.0 link per state node; the journal network is 5.6e8.
+
+**The gap on the tip** (`e423edb0`, md5 `2d03dc51`, the binary of the previous snapshot), flags
+`-d --two-level -N 10 --seed 123`, the four arms side by side:
+
+| arm | best (bits) | median (bits) | time per trial (s) | top modules | single-state modules |
+|---|--:|--:|--:|--:|--:|
+| OO, standard | 7.223618800 | 7.267907 | 91.7 | 846 | 444 |
+| columnar, standard | 7.233624704 | 7.283779 | 95.9 | 937 | 696 |
+| OO, `--regularized` | 6.870849300 | 6.874307 | 66.8 | 118 | 0 |
+| columnar, `--regularized` | 6.894369987 | 6.896904 | 98.1 | 2570 | 2395 |
+
+Columnar against OO: standard +0.14% bits at +4.6% time per trial; `--regularized` +0.34% bits at +47% time.
+On every other benchmark row the columnar search is about as fast as OO or faster, so this network was not a
+slower version of a known row. It was four separate things.
+
+**M0, the time: `MemCorrection::physFlow` off its fast path.** The memory term asks, for every candidate
+module of every state visit, how much flow of the state's physical node the module holds. A dense array
+answers that when modules × physical nodes ≤ 8e6. A leaf loop has as many module slots as state nodes, so the
+journal network (5.6e8) used the fallback: one `unordered_map` per module, 558,016 hash maps. A call-stack
+sample of the `--regularized` search has `physFlow` on top in 8,858 of 17,405 samples (51%). One trial
+executes 546.7G instructions in columnar against 571.7G in OO and takes 72% longer: the time is cache misses,
+not work. The 200-journal network fits the dense array and columnar is faster than OO there (1.24 s per trial
+against 1.42); the 400-journal network does not and it is slower (9.41 against 8.71).
+The fix keeps the dense array where it fits and replaces the fallback by one open-addressing table (module →
+flow) per physical node, all in one arena: a state visit asks for one physical node in every candidate
+module, so its probes stay in that node's table. One trial, tip against fix, side by side: standard 98.5 →
+61.1 s (−38%), `--regularized` 102.4 → 58.4 s (−43%), bits identical. On the suite all 332 codelengths are
+identical and the instructions summed over it fall 1.47%. Using the table in every leaf loop, also where the
+dense array fits, was −1.14% in the same session: not better, so the table stays the fallback. (The committed
+build's own sweep, tip against the lookup commit, `70fb1b05`: 332 codelengths identical, instructions −1.59% summed, 5th
+percentile −4.4%.)
+
+**M1, the worst trials: the regroup ladder compared a candidate that had been given a leaf sweep with a best
+partition that had not.** The words: during a trial the search holds the best partition it has found so far
+(`bestTop` in `optimizeTwoLevel`; the code comments called it "the incumbent" until this PR). The regroup
+ladder groups the trial's modules, or the blocks they were built from, in another way at one scale after
+another (the rungs), and each grouping is a candidate that replaces the best partition so far only with a
+lower codelength. A leaf sweep is one pass in which every leaf (here every state node) may move to a
+neighbouring module. A candidate is built by moving whole blocks, so the ladder tests it "at leaf
+granularity": the candidate gets one leaf sweep and is scored after it.
+That score was compared with the best partition so far as it stood, without a sweep. The best partition's
+leaves last moved before the aggregation passes merged its modules, so a sweep lowers its codelength as much
+as it lowers the candidate's. On this network one sweep takes the best partition from 7.42 to 7.28 bits and
+the candidate from 7.50 to 7.34; compared with the 7.42 without the sweep, the worse partition won in 8 of
+10 trials (trace, seed 131: candidate 7.4058 accepted over 7.42, trial ends at 7.3475, the worst of the
+ten). The comparison is now like for like: the best partition so far gets the same sweep, once for as long
+as it stays the best, and only when the candidate first beats its codelength without the sweep. The detector
+(the small first ladder that decides whether a trial runs the full one) reads its gain against the same
+swept codelength. This is the change called the like-for-like comparison below.
+
+**M2, the refinement gap and the single-state modules: the main module of a state node's physical node is
+not a link neighbour.** A leaf loop offers a state node the modules of its link neighbours. Started from the
+columnar search's best partition, OO's fine-tune moves ~121k state nodes (0.31% in bits), and 98% of them go
+to the module that holds most of their physical node's flow. All 2,395 single-state modules under
+`--regularized` are state nodes for which that module is not a link neighbour. `MemCorrection` now proposes
+it (`proposeMoveTargets`), and this replaces the co-physical candidates behind `COL_COMERGE`, which offered
+every module holding the physical node (~160 candidates per visit) and made the standard arm worse through
+M1.
+
+**M2, second part: where the candidate may be offered. It takes away what the module merge works with, so it
+is the last step of the winner's repair.** Three forms were built; the first two were defects that the
+suite's single seed and best-of-ten numbers did not show as such.
+
+*Form 1, every leaf loop that starts from a partition.* The suite showed a small gain at a cost (overlapping
+family −0.043% bits, +4.56% instructions). The cost was not the candidate's evaluations: on om4_N256_E100k
+`-d -N10` an exact bound that skips 92% of them saved 0.9% of the instructions, while the run did 2,121 move
+loops against 818. The per-trial codelengths show what happened (flat-first trials, bits, top modules in
+brackets):
+
+| build | trial 2 | trial 4 | trial 6 | trial 8 | trial 10 | best after repair | s |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| tip | 6.8762 (108) | 6.8670 (105) | 6.8717 (98) | 6.8682 (117) | 6.8732 (97) | 6.860085 | 6.65 |
+| form 1 | 6.9605 (15) | 6.9549 (16) | 6.8692 (99) | 6.8647 (117) | 6.8706 (101) | 6.859652 | 7.41 |
+
+Two of five trials ended 1.2% longer than on the tip and the best of ten hid it (`-N2`: 6.9269 against 6.8597
+bits, +0.98%). Stage trace of trial 2: the flat pipeline re-tunes the leaves before the module merge, and
+with the candidate in that re-tune the merge takes the 360 modules to 139 (7.05 bits) instead of to 86
+(6.98). A state node moved alone to its physical node's main module leaves two modules that no longer share
+the node, so the merge that would have joined them no longer pays.
+
+*Form 2, the trial's re-tune after its merge, and the repair's re-tune when its last split changed nothing.*
+All five trials of that row are then below the tip's. But the suite's seed of om4_N256_E100k `-2d -N1` went
+from 6.858825 to 6.935996 bits (+1.125%, 259 top modules against 179). Stage trace: the winner's repair
+splits the modules and merges the pieces, and that is what takes this trial from 6.95 to 6.86 on the tip
+(the merge after the first split takes 241 modules to 148, 6.9388 → 6.8730 bits). After the trial's re-tune
+with the candidate the same merge takes 247 modules to 242. The trial had already spent what the repair's
+merge needed. Single trials over 50 seeds (101–150, which include 123):
+
+| form | mean (bits) | worst (bits) | better than tip | worse than tip | more than 0.1% worse |
+|---|--:|--:|--:|--:|--:|
+| tip | 6.85873 | 6.86253 | | | |
+| form 2 | 6.85835 | 6.93592 | 49 | 1 | 1 |
+| repair only, when the last split changed nothing | 6.85697 | 6.86195 | 44 | 3 | 0 |
+| form 3 | 6.85668 | 6.86040 | 50 | 0 | 0 |
+
+*Form 3, the last step of the winner's repair.* The repair runs split, re-tune and merge as before; when a
+round improves nothing the next re-tune also offers the corrections' targets, and whatever they move gets
+the three another round. Up to the first such round the repair is the repair without the candidate, so it
+never ends worse, and the trials are not touched. On om2_N256_E50k `-2d --regularized -N1` over 30 seeds form
+3 is better than the tip on 30 (mean −0.27% bits) and form 2 on 25 (−0.23%). On the 200-journal network it
+gives the same result as form 2 (5.352291 bits standard, 4.818816 `--regularized`; without the candidate
+5.356038 and 4.823916), on wikispeedia it keeps 91–99% of form 1's gain. The rule has one home:
+`deepRepairTwoLevelStack` asks `retuneLeavesWithinModules(L, proposeTargets)`, which asks `moveLeaves`; no
+other leaf loop offers the targets, and `MemCorrection` builds its per-node main module at the first request
+of a loop.
+Rejected on the way: offering it only to state nodes without link flow into their own module, or only to
+single-state modules (removes form 1's cost and the journal gain: almost every accepted move on the journal
+network is by a state node that has link flow into its own module); only in leaf loops over the whole
+network (keeps form 1's defect); "repair only, when the last split changed nothing" as first coded never
+offered it on the standard 200-journal run, because the loop stopped in the round that would have enabled it.
+
+**M3, the two groups of trials (7.28 against 7.23): a move only a group can make.** 100–200 state nodes of
+one journal (Nature Communications, Science, Nature Materials) sit in the wrong field module. Moving one
+costs a new codeword for the journal in the target module; only the group pays. No single move finds it in
+either engine, so a trial ends where its first sweep put the group. `moveAttributeGroups` forms, per module,
+the leaves that share an attribute and have most of their link flow in the same other module, and lets the
+piece recombination of the subdivision operator (`recombinePieces`) move them: once per trial before the
+merge, and as the first piece source of the winner's repair. Winner-only reaches nearly the same best on the
+200-journal network (5.351354 against 5.351353 bits standard, 4.819303 against 4.819084 `--regularized`) but
+on the full network 7.1893 against 7.1784, so it runs per trial.
+
+**M4, the repair's time: rounds that gain nothing.** With the candidate as its last step the winner's repair
+took 133.6 s of an 899 s standard run and 107.6 s of an 881 s `--regularized` run on the full network. Stage
+trace on the 400-journal network: after the re-tune with the candidate the repair ran 17 more rounds of
+re-tune, merge and split, each gaining 1e-7 to 4e-6 of the codelength, until one changed nothing. The rounds
+before the candidate behave the same on the tip, so this is the repair's own stopping rule: it ran until a
+round changed nothing at all. A round that gains less than `kRepairStallGain` = 1e-5 of the codelength is now a
+stall, and ends the repair where no correction proposes targets. Bits and instructions of one run, by
+threshold:
+
+| run | no threshold | 1e-5 | 1e-4 |
+|---|--:|--:|--:|
+| 400 journals `--regularized -N1` | 5.756629081 / 178.69G | 5.756644563 / 122.16G | 5.756664313 / 107.55G |
+| 400 journals `-N1` | 6.180112471 / 142.92G | 6.180119084 / 111.59G | 6.180119084 / 110.61G |
+| om4_N256_E100k `-2d -N1` | 6.857446224 / 12.872G | same / 12.619G | same / 12.121G |
+| om2_N256_E50k `-2d --regularized -N1` | 7.535058798 / 15.764G | same / 15.620G | 7.528445363 / 22.388G |
+| om8_N256_E100k `-2d -N1` | 6.875044995 / 20.951G | 6.873768731 / 20.263G | 6.876364617 / 13.267G |
+| wikispeedia `-2d --regularized -N1` | 3.13750193 / 2.000G | same / 1.855G | same / 1.762G |
+| air30k (meta) `-2 -N1` | 7.431718693 / 18.551G | same / 15.456G | same / 15.467G |
+
+On these seven runs, of a build that has the candidate, 1e-5 costs +0.0003% in bits on the 400-journal network
+for −32% in instructions and moves one other row (om8_N256_E100k, −0.02% in bits); at 1e-4 two family rows end
+in another partition (−0.09% and +0.02% in bits), so the threshold stays where it mostly cuts rounds.
+The commit by itself on the suite (the lookup commit against the stall commit, 332 rows): 313 codelengths the
+same, 19 worse, none better; the largest om8_N256_E100k `-d -N10` at +0.066% in bits for −8.7% to −10.3% in
+instructions (three tables), then om5_N256_E100k planted +0.056% for −55% and om8_N256_E100k `-2d -N1` +0.030%
+for −31%. Instructions −0.76% summed (5th percentile −3.5%). The rounds it cuts did gain that much; with the
+later commits the same rows end within 0.01% of the tip or below it.
+
+**The repair loop with the candidate: three forms, one of which a test rejected.** A stall has to mean two
+things: the end of the repair where nothing proposes targets, and the moment to offer them where a correction
+does.
+
+*Loop 1* ran rounds until one stalled, then one more whose re-tune offered the targets. On a network where
+the targets move little this is a second full round (re-tune, merge, split) on a partition the first had
+just confirmed: +5% to +15% in instructions on the family's `-N1` rows for less than 0.01% in bits, +27.6% on
+om8_N256_E100k `-2d -c` planted.
+
+*Loop 2* let the engine's own winner start stalled when the first split changed nothing, "since its trial
+ended on a re-tune and a merge that changed nothing". Bits were identical to loop 1 on every row checked
+whose winner is the engine's own, the seed checks held, and it cut most of the extra instructions.
+`test_partition.cpp` "Columnar module merge prices recorded teleportation" failed in all three test
+configurations: ninetriangles with metadata, 5.293338141 bits against OO's 5.265907296 (the tip and loop 1
+reach OO's). That run is not `--two-level`. The winner of a hierarchical search that has two levels takes the
+two-level repair (`deepRepairColumnarBest`), it is not at the fixed point of the two-level tail, and with
+metadata no correction proposes targets, so a stalled start was no round at all. The assumption was true of
+`--two-level` winners only (the same network with `--two-level` gives 5.289873248 on every build), and every
+row checked before the tests ran was `--two-level`.
+
+*Loop 3, the one kept.* Where no correction proposes targets the repair is the stall rule and nothing else.
+Where one does, a first split that stalls is followed by a merge and the two count as a round: a winner
+neither changes gets the targets in the first re-tune, not in a second one after a round that repeats the
+trial's last. A re-tune with targets that gains less than a stall ends the repair before the merge and the
+split. `deepRepairTwoLevelStack` asks the search whether a correction of the leaf loop proposes targets
+(`correctionsProposeTargets`), which is the same predicate the leaf loop uses to build the extra candidates.
+Instructions against the tip, one run each (bits against the tip are the same for the three loops on every
+row but the two planted ones):
+
+| row | loop 1 | loop 2 | loop 3 | bits against the tip |
+|---|--:|--:|--:|--:|
+| om6_N256_E50k `-2d -N1` | +15.2% | +8.6% | +10.5% | −0.0004% |
+| om7_N256_E50k `-2d -N1` | +6.9% | −0.8% | +1.3% | 0 |
+| om2_N256_E100k `-2d -N1` | +7.6% | +7.2% | +5.9% | −0.0072% |
+| om8_N256_E50k `-2d --regularized -N1` | +9.3% | +7.2% | +7.4% | −0.0075% |
+| om7_N256_E100k `-2d --regularized -N1` | +8.3% | +6.8% | +7.0% | +0.0020% |
+| om8_N256_E100k `-2d -c` planted | +27.5% | +20.1% | +20.3% | +0.0019% / +0.0033% / +0.0033% |
+| om6_N256_E100k `-2d -c` planted | +4.2% | −22.4% | −22.2% | +0.0169% / +0.0232% / +0.0232% |
+| wikispeedia `-2d --regularized -N1` | +42.8% | +37.2% | +37.8% | −0.5081% |
+| wikispeedia `-2d -N1` | +58.5% | +39.3% | +40.3% | −0.3031% |
+| 400 journals `--regularized -N1` | +35.5% | +34.4% | +34.4% | −0.7201% |
+| 400 journals `-N1` | +13.2% | +12.0% | +12.1% | −0.7237% |
+
+**Where the single trials paid, and a first explanation that was wrong for most of them.** With loop 3, 29
+single trials of the family paid more than 1% in instructions for less than 0.1% in bits (median +6.2% for
+0.017%).
+
+*The second tree build.* On om6_N256_E50k `-2d -N1` the repair's stages take what the tip's take (split 1 ms,
+merge 15 ms, the re-tune with the candidate 31 ms, which moves one state node), and the row still paid +10.5%.
+A run whose repair changes the winner at all builds the tree again with `initTree` and writes the result
+again. A throwaway build that runs the repair and discards its result: 3.797G instructions against 4.148G
+when it is adopted, without output files (+9.2%), 4.495G against 5.519G with them (+23%). Every trial builds
+the tree as well, for 6% to 14% of its time (om6_N256_E50k 145 ms of 1.07 s, om8_N256_E100k 103 ms of 1.48 s,
+400 journals 0.71 s of 11.5 s, all under load), so a run with ten trials and a repair builds eleven trees and
+needs one.
+
+*It is the cause on 3 of the 29 rows.* I took it for the cause of all of them. The console prints a
+`Deep repair` line exactly when a repair's result is adopted, so one run per row and binary tells where the
+second build is new: of the 152 single-trial rows the tip and loop 3 both adopt on 55, neither on 90, and
+loop 3 alone on 7 (om6_N256_E50k `-2d -N1`, om2_N256_E100k `-2d -N1` and, twice, `-d -N1`, and three planted
+rows). The other 26 costly rows adopt on the tip already: under `--regularized` the tip's repair gains 0.2% to
+0.7% on a single trial.
+
+*On those 26 the repair was confirming itself.* Stage trace of om4, om6 and om7 at E = 50k,
+`-2d --regularized -N1`: after the stalled round the re-tune with the targets gains 0.0012 to 0.0019 bits
+(0.015% to 0.024%) in 11 to 12 ms. Then come a merge and a split that change nothing (12 to 14 ms), a plain
+re-tune that gains 3e-9 bits or nothing (10 to 12 ms), a second merge and split (12 to 14 ms), and a second
+re-tune with the targets that gains nothing and ends the repair (10 to 11 ms). 48 of the 60 ms the step added
+confirm what its first re-tune left.
+
+*Loop 4: the merge and the split after a re-tune with the targets decide.* When they gain less than a stall
+the repair ends: the leaves are where a leaf loop with the targets left them, and a plain re-tune directly
+after it has nothing to find. When they gain a stall or more the rounds go on as in loop 3. Loop 3 against
+loop 4, one run each:
+
+| row | loop 3 (G instr) | loop 4 (G instr) | Δ instr | Δ bits |
+|---|--:|--:|--:|--:|
+| om7_N256_E100k `-2d --regularized -N1` | 9.826 | 9.473 | −3.6% | 0 |
+| om8_N256_E50k `-2d --regularized -N1` | 5.687 | 5.388 | −5.3% | 0 |
+| om2_N256_E100k `-2d -N1` | 6.773 | 6.584 | −2.8% | 0 |
+| om6_N256_E50k `-2d -N1` | 4.136 | 4.129 | −0.2% | 0 |
+| om8_N256_E100k `-2d -c` planted | 14.449 | 14.408 | −0.3% | 0 |
+| wikispeedia `-2d --regularized -N1` | 1.792 | 1.627 | −9.2% | +0.0029% |
+| wikispeedia `-2d -N1` | 1.380 | 1.198 | −13.2% | +0.0019% |
+| 400 journals `--regularized -N1` | 120.955 | 109.824 | −9.2% | +0.0022% |
+| 400 journals `-N1` | 110.111 | 105.159 | −4.5% | +0.0013% |
+
+All 152 single-trial rows of the suite, loop 3 against loop 4: 128 codelengths the same, 24 worse by at most
+0.0046%, none better; instructions −1.38% summed (5th percentile −5.2%), −3.1% to −5.5% on the family's
+`--regularized -N1` rows at the same bits.
+
+On the 400-journal network under `--regularized` the rounds this cuts were not empty: they gained 1.3e-4 bits
+(2.2e-5 of the codelength) in 1.9 s of a 4.7 s repair, and the second re-tune with the targets alone gained
+1.5e-5 of the codelength, more than a stall. The rule gives that up, +0.002% in bits for −9% in instructions
+on a single trial.
+
+*What is left on the single trials* is the re-tune with the targets, one merge and one split, and on the 7
+rows above the second tree (om6_N256_E50k `-2d -N1` on the final build, minimum of 5 interleaved: 0.443 →
+0.544 s, +23%, at +10.6% in instructions, for 0.0004% in bits). Building the winner's tree once, after the post-processing, removes that for
+every row whose repair gains anything; it changes how a run is put together (the trial loop reads its
+statistics from the tree) and is not in this PR.
+
+**The result on the journal network.** Final build `7d468524` (md5 `d18e5782`; measured as built from `9d04a75e`, the branch tip before its
+comments and commit messages were reworded, three local variables renamed and one enum given a one-byte base
+type; a clean build of `7d468524` gives the same md5), flags as above, each flow
+model's two engines side by side with nothing else running, `--timing-json`'s `timing.total_s`:
+
+| arm | best (bits) | median trial (bits) | time per trial (s) | total (s) | winner's repair (s) | top modules | single-state modules |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| OO, standard | 7.223618800 | 7.267907 | 84.2 | 864.0 | – | 846 | 444 |
+| columnar, standard | 7.178440897 | 7.209173 | 61.1 | 673.6 | 38.1 | 1052 | 834 |
+| OO, `--regularized` | 6.870849300 | 6.874307 | 60.1 | 624.5 | – | 118 | 0 |
+| columnar, `--regularized` | 6.842988294 | 6.878481 | 60.3 | 641.2 | 15.6 | 113 | 0 |
+
+Columnar against OO: standard −0.63% in bits at −22.0% in total seconds (−27.4% per trial); `--regularized`
+−0.41% in bits at +2.7% in total seconds (+0.3% per trial: 606.8 s of trials against 606.1 s; the difference
+is the winner's repair, 2.4% of the run, which takes the best trial from 6.877283 to 6.842988 bits, −0.50%).
+On the tip it was +0.14% in bits at +4.6% in seconds per trial, and +0.34% at +47%. Under `--regularized` a
+columnar trial still ends 0.06% above an OO trial (median 6.878481 against 6.874307 bits) with about 2,400
+single-state modules; only the winner's repair empties them. The 834 single-state modules of the standard
+flow model are state nodes with no flow or next to none (803 with none, 28 below 1e-9, the largest 1.3e-9),
+which no term of the codelength places; OO leaves 444 such alone (419 with none).
+
+**Each change's share on the journal network.** The final build against a build without one change, same
+flags, three runs at a time, so only the repair's seconds are comparable with the table above and only
+roughly:
+
+| build | standard: best (bits) | vs final | median / worst trial | repair (s) | `--regularized`: best (bits) | vs final | repair (s) | single-state modules (std / reg.) |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|
+| final | 7.178440897 | | 7.209173 / 7.213288 | 38.1 | 6.842988294 | | 15.6 | 834 / 0 |
+| without the stall rule (M4) | 7.178063194 | −0.005% | 7.209173 / 7.213288 | 91.7 | 6.842695660 | −0.004% | 73.0 | 825 / 0 |
+| without the main-module step (M2) | 7.201780105 | +0.33% | 7.209173 / 7.213288 | 13.1 | 6.876747299 | +0.49% | 13.2 | 643 / 2450 |
+| without the like-for-like comparison (M1) | 7.178440714 | −0.000003% | 7.209299 / 7.326034 | 39.7 | 6.842988294 | 0 | 15.5 | 834 / 0 |
+| without the group move (M3) | 7.211494649 | +0.46% | 7.283582 / 7.286082 | 12.9 | 6.860446823 | +0.26% | 14.5 | 861 / 0 |
+
+The lookup (M0) changes no codelength: one trial 98.5 → 61.1 s standard and 102.4 → 58.4 s `--regularized`.
+The stall rule gives up 0.005% in bits for 54 to 57 s of repair (8% to 9% of a run). The main-module step and
+the group move make the gain, and they add up: 0.33% + 0.46% against a total of 0.76% below the tip
+(standard), 0.49% + 0.26% against 0.75% (`--regularized`). With the group move in place the like-for-like comparison
+changes one trial of ten on this network, the worst standard one (7.326 against 7.213 bits), and neither the
+best nor the median; on the tip's pipeline it decided 8 of 10 trials.
+
+**The suite** (332 configurations, tip against final build, the sweep alone on the machine): no codelength is
+more than 0.1% worse. 139 are better (31 by more than 0.1%), 25 worse (largest +0.073%), 168 the same; mean
+−0.028% in bits. Instructions −0.28% summed, median −0.06% over the 296 rows above 0.3G (5th to 95th
+percentile −3.6% to +5.1%); seconds +0.04% summed (845.3 → 845.6 s).
+
+| group | rows | better in bits (by > 0.1%) | worse (by > 0.1%) | mean Δ bits | Δ instructions, summed | Δ seconds, summed |
+|---|--:|--:|--:|--:|--:|--:|
+| standard `-N10` | 29 | 8 (2) | 3 (0) | −0.013% | −0.07% | +0.93% |
+| two-level `-2 -N10` | 29 | 13 (3) | 4 (0) | −0.026% | −0.19% | −0.64% |
+| single trial `-N1` | 44 | 14 (3) | 5 (0) | −0.018% | +0.26% | +1.49% |
+| overlapping family | 140 | 84 (11) | 8 (0) | −0.026% | −1.00% | −0.36% |
+| `--regularized` / recorded teleportation | 46 | 11 (10) | 1 (0) | −0.072% | +1.46% | −0.43% |
+| `-F -N10` | 22 | 7 (2) | 3 (0) | −0.017% | −0.03% | +0.95% |
+| `-F -N1` | 7 | 2 (0) | 0 | −0.004% | −1.79% | −1.54% |
+| `--non-redundant` | 15 | 0 | 1 (0) | +0.0002% | +0.06% | +0.66% |
+
+Only memory and metadata networks change in bits: wikispeedia on 13 rows (−0.21% to −0.51%), air30k (meta)
+`-2` (−0.22% and −0.24%), om2_N256_E50k (−0.05% to −0.42%), the rest of the overlapping family within ±0.14%,
+air30k and air30k (reg.) within −0.02% to +0.07%. By commit on the 152 single-trial rows and six `-N10` rows
+of air30k and malaria (each build against the one before it):
+
+| commit | codelengths the same / better / worse | mean Δ bits | largest gain / loss in bits | Δ instructions, summed (5th to 95th percentile) |
+|---|--:|--:|--:|--:|
+| lookup (all 332 rows) | 332 / 0 / 0 | 0 | – | −1.59% (−4.4% to +0.2%) |
+| stall rule (all 332 rows) | 313 / 0 / 19 | +0.0010% | – / +0.066% | −0.76% (−3.5% to +0.1%) |
+| main-module step | 94 / 64 / 0 | −0.023% | −0.44% / – | +2.65% (−0.4% to +5.4%) |
+| like-for-like comparison | 152 / 5 / 1 | −0.0009% | −0.14% / +0.18% | +0.04% (−0.4% to +0.4%) |
+| group move | 136 / 8 / 14 | −0.0030% | −0.28% / +0.076% | +1.79% (−1.2% to +16.7%) |
+
+The like-for-like comparison's one loss is wikispeedia `-2d --recorded-teleportation -N1` (+0.18% in bits at −49% in
+instructions; the row ends −0.40% against the tip), its gain om2_N256_E100k `-d -N1` (−0.14% at +8%).
+
+Single trials over many seeds against the tip: om4_N256_E100k `-2d -N1` better on 50 of 50 (mean −0.029% in
+bits); om2_N256_E50k `-2d --regularized -N1` on 30 of 30 (−0.262%); om8_N256_E100k `-2d -N1` on 26 of 30,
+worse on 4, none by more than 0.1% (−0.014%); air30k `-2 -d --regularized -N1` on 22 of 40, worse on 18
+(+0.003%), and against the build without the group move better on 16, worse on 18 (+0.005%): the group move
+changes which partition an air30k (reg.) trial ends in, not how good it is, and the suite's seed lands +0.03%
+to +0.07% above the tip on its three `-N10` rows.
+
+What costs, by kind (instructions; rows above +1%):
+- **Pays for bits** (15 rows, more than 0.1% better in bits): three wikispeedia single trials +22% to +65%
+  (0.03 s to 0.06 s more) for −0.30% to −0.51%; four wikispeedia `-N10` rows +3.0% to +8.6% for −0.21% to
+  −0.35%; air30k (meta) `-2` +6.8% and +9.2% for −0.22% and −0.24%; om2_N256_E100k `-d -N1` +6.8% for −0.14%;
+  om2_N256_E50k `-2d -N1` +1.5% for −0.13%; om5_N256_E100k `--regularized -N1` +1.1% and +1.2% for −0.11%.
+- **Pays for little** (25 rows, less than 0.1% better): 20 single trials of the family at +1.3% to +13.1%
+  (median +3.6%) for 0.0004% to 0.033% in bits (median 0.020%); 3 `-N10` rows at +1.1% to +2.9% for 0.010% to
+  0.023%; 2 planted rows (below). Over the 117 single-trial rows that are not planted: instructions +0.62%
+  summed, seconds +1.68%, −0.033% in bits (mean).
+- **Pays for nothing** (10 rows, the same or a worse codelength): om8_N256_E100k planted +20.4% (+0.003% in
+  bits; the group move +16.6%, the main-module step +5.6%); om7_N256_E100k `--regularized -N1` +3.0% and +2.3%
+  (+0.002%); air30k (meta) standard, `-F` and its `--regularized` row +2.6% to +2.9% (+0.007% to +0.008%: the
+  group move, +3.1% and +0.008% by itself); malaria `-2` +2.5% (same bits: the step +1.0%, the group move
+  +1.9%, and nothing they move survives the gate); om8_N256_E50k and om7_N256_E50k `-2d -N1` +1.7% and +1.5%
+  (same bits: the re-tune with the candidate runs and nothing it moves survives); air30k (reg.)
+  `--non-redundant` +1.3% (same bits, the group move).
+- The seven planted rows that start a search (`-2d -c`) go both ways, since the repair of a planted seed
+  takes another path: om2_N256_E50k +18.6%, om7_N256_E100k +20.2%, om8_N256_E100k +20.4% in instructions, om4,
+  om5 and om6 at E100k −22% to −28%, all within ±0.05% in bits; the 35 planted rows together −1.56%.
+- In seconds, the 60 rows whose sweep seconds moved most, re-timed as the minimum of 5, interleaved: 32 are
+  more than 1% slower; 11 of them for more than 0.1% in bits, 18 for less, 3 for nothing (om8_N256_E100k
+  planted +24%, air30k (meta) `-F` +4.9%, om7_N256_E100k `-d --regularized -N1` +3.2%).
+
+**The feature build** (multilayer input under `--regularized` needs it; tip `3d384b95` against final
+`6b28619b`, [`bench-feature-sync.py`](bench-feature-sync.py) alone on the machine): OO gives the same
+codelength on its 27 rows with both builds. Of the 33 columnar rows 9 change in bits, all better; the 24
+others are bit-identical at −6.4% to +1.7% in instructions; summed over the 33, instructions +5.2% and
+seconds +7.4%.
+
+| network | search | Δ bits | Δ instructions | of which like-for-like comparison | of which group move | time (s) | new against OO (bits) |
+|---|---|--:|--:|--:|--:|--:|--:|
+| malaria | `-N10` | −0.030% | −0.9% | +1.1% | −2.5% | 0.528 → 0.528 | −0.27% |
+| malaria | `-2 -N10` | −0.030% | −0.3% | +2.2% | −2.9% | 0.475 → 0.482 | −0.27% |
+| malaria | `-N1` | −0.044% | +12.3% | −8.7% (+0.18% in bits) | +22.2% (−0.22%) | 0.242 → 0.282 | −0.33% |
+| Jelena synthetic 0% | `-N10` | −0.014% | +6.0% | +2.2% | +3.0% | 0.717 → 0.747 | −0.004% |
+| Jelena synthetic 0% | `-2 -N10` | −0.014% | +12.2% | +5.1% | +6.6% | 0.651 → 0.737 | −0.004% |
+| Jelena synthetic 0% | `-N1` | −0.014% | +4.3% | +2.2% | +1.8% | 0.231 → 0.246 | −0.014% |
+| Jelena synthetic 50% | `-N10` | −0.023% | +5.7% | +2.0% | +3.5% | 0.534 → 0.593 | −0.024% |
+| Jelena synthetic 50% | `-2 -N10` | −0.023% | +11.1% | +6.1% | +5.3% | 0.545 → 0.622 | −0.024% |
+| Jelena synthetic 50% | `-N1` | −0.061% | −0.8% | −0.1% | −1.9% | 0.171 → 0.175 | −0.057% |
+
+By commit, summed over the 33 rows on a feature build of each: lookup −0.16%, stall rule +0.02%, main-module
+step +0.38%, like-for-like comparison +1.83% (one codelength changes, malaria `-N1`), group move +3.03% (it makes the
+nine gains). The two Jelena networks pay 4% to 12% in instructions for 0.014% to 0.023% in bits, a third to
+more than half of it for the like-for-like comparison at the same codelength.
+
+**Left open, each its own change:**
+- *The winner's tree is built more than once.* Every trial builds it, and a repaired winner is built and
+  written a second time (above). This is what the single trials pay.
+- *The trials under `--regularized` are not repaired.* A columnar trial on the journal network ends 0.06%
+  above an OO trial with about 2,400 single-state modules; only the winner gets the main-module step. Offering
+  it in the trials is what forms 1 and 2 did, and both took from the merge what it works with.
+- *A winner with more than two levels does not get the step*: `deepRepairHierarchicalStack` has no leaf
+  re-tune that offers targets. Metadata has no such candidate either (`MetaCorrection` proposes nothing).
+- *The group move runs in every round of the repair* as the split's first piece source, which is about 40% of
+  the repair's time on the journal network, and it is neutral on air30k (reg.) (+0.005% in bits over 40 seeds).
+- *The like-for-like comparison (M1) earns little on the final build*: one trial of ten on the journal network, five
+  better and one worse codelength on 158 suite rows, and +1.8% in instructions on the feature build's rows.
+  It is the correct comparison; whether it is worth its sweep is undecided.
+- *State nodes without flow* end as single-state modules in the standard flow model in both engines.
+- *The benchmark set has no large, dense memory network.* Every memory network in it fits the dense array of
+  M0, so the set could not show the fallback, and none has the link density at which M1 to M3 show. The 400-
+  journal network (117,488 state nodes, 270 MB, about 9 s per trial) shows all of them; the 200-journal one
+  (32,839 state nodes, 65 MB) fits the dense array and shows M2 and M3.
+- *No small network reproduces M1, M3 or the repair's last step*, so none of them has a pinned test; the
+  lookup and the candidate have theirs (`test_columnar_mem_correction.cpp`).
+
+**Lessons.**
+- Read the trials, not the best of ten. Form 1 of M2 made two of five trials 1.2% worse and the best of ten
+  improved. The median and the worst trial, and a single trial over tens of seeds, show what the best hides.
+- A network that is slower in seconds at fewer instructions is a memory-access problem: sample the call stack
+  before reading the search.
+- A candidate can be right for the node and wrong for the search. The main module is where 98% of OO's
+  fine-tune moves go, and offered before the module merge it leaves the merge nothing to join. Check what the
+  next operator does on the partition a new move leaves.
+- A rule about the repair holds for every winner that reaches it, and a hierarchical run with a two-level
+  winner reaches the two-level repair. Loop 2 was checked on `--two-level` rows only and a pinned test caught
+  it.
+- A cost that appears with a step is not always the step's. The step's own stage took 31 ms; the run paid for
+  a second tree. A build that runs the stage and discards its result separates the two.
+- Four runs of this network at once swap (about 26 GB of swap in use; the last trials took up to four times
+  as long). Two at a time gave the same bits and usable seconds.
