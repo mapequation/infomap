@@ -620,21 +620,37 @@ TEST_CASE("A bounded-draw engine without a bit generator drives the run [fast][c
   CHECK(stats->drawCount.load() > drawsAfterFirstRun);
 }
 
+namespace {
+
+// Runs a few seeds on jazz, whose trials end at different codelengths, and checks that each
+// run reports its lowest trial codelength. Returns how many runs had a best trial later than
+// the first, so a caller can require that the selection was exercised. These tests used
+// ninetriangles, where every trial ties, so a run that kept the first trial passed too.
+unsigned int checkBestTrialReported(const std::string& extraFlags)
+{
+  unsigned int numRunsWithLaterBest = 0;
+  for (unsigned int seed = 1; seed <= 5; ++seed) {
+    CAPTURE(seed);
+    InfomapWrapper im("--silent --no-file-output --num-trials 5 --seed " + std::to_string(seed) + extraFlags);
+    im.readInputData(infomap::test::repoPath("examples/notebooks/data/jazz.net"));
+    im.run();
+
+    infomap::test::checkRunSanity(im);
+    const auto& codelengths = im.codelengths();
+    REQUIRE(codelengths.size() == 5);
+    const double best = *std::min_element(codelengths.begin(), codelengths.end());
+    CHECK(im.codelength() == doctest::Approx(best).epsilon(1e-9));
+    if (best < codelengths.front() - 1e-9)
+      ++numRunsWithLaterBest;
+  }
+  return numRunsWithLaterBest;
+}
+
+} // namespace
+
 TEST_CASE("Multi-trial run reports the best trial codelength [fast][core][lifecycle]")
 {
-  InfomapWrapper im("--silent --seed 1 --num-trials 5");
-  im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
-
-  im.run();
-
-  infomap::test::checkRunSanity(im);
-  const auto& codelengths = im.codelengths();
-  REQUIRE(codelengths.size() == 5);
-
-  auto bestIt = std::min_element(codelengths.begin(), codelengths.end());
-  REQUIRE(bestIt != codelengths.end());
-
-  CHECK(im.codelength() == doctest::Approx(*bestIt));
+  CHECK(checkBestTrialReported("") > 0);
 }
 
 TEST_CASE("Converge stops trials on a codelength plateau within the cap [fast][core][lifecycle]")
@@ -884,19 +900,7 @@ TEST_CASE("Per-trial num_levels reports the tree's depth, not the first-child br
 
 TEST_CASE("Parallel trials report the best trial codelength [fast][core][lifecycle][openmp]")
 {
-  InfomapWrapper im("--silent --seed 7 --num-trials 4 --parallel-trials --no-file-output");
-  im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
-
-  im.run();
-
-  infomap::test::checkRunSanity(im);
-  const auto& codelengths = im.codelengths();
-  REQUIRE(codelengths.size() == 4);
-
-  auto bestIt = std::min_element(codelengths.begin(), codelengths.end());
-  REQUIRE(bestIt != codelengths.end());
-
-  CHECK(im.codelength() == doctest::Approx(*bestIt));
+  CHECK(checkBestTrialReported(" --parallel-trials") > 0);
 }
 
 TEST_CASE("Parallel trials are deterministic for the same seed [fast][core][lifecycle][openmp]")
