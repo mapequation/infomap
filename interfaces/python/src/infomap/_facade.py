@@ -2308,18 +2308,21 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         dict
             The initial partition as last set.
         """
-        physical = getattr(self, "_physical_initial_partition", None)
-        if physical is not None:
-            return physical
-        return self._core.getInitialPartition()
+        node_ids = self._core.getInitialPartitionNodeIds()
+        module_ids = self._core.getInitialPartitionModuleIds()
+        layer_ids = self._core.getInitialPartitionLayerIds()
+        if layer_ids:
+            return {
+                (layer_id, node_id): module_id
+                for layer_id, node_id, module_id in zip(
+                    layer_ids, node_ids, module_ids, strict=True
+                )
+            }
+        return dict(zip(node_ids, module_ids, strict=True))
 
     @initial_partition.setter
     def initial_partition(self, module_ids):
-        if apply_initial_partition(self._core, module_ids):
-            # Cache the tuple-keyed form so the getter can round-trip it.
-            self._physical_initial_partition = dict(module_ids)
-        else:
-            self._physical_initial_partition = None
+        apply_initial_partition(self._core, module_ids)
 
     @contextmanager
     def _initial_partition(self, partition):

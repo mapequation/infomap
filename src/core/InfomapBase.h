@@ -233,33 +233,70 @@ public:
   // Run
   // ===================================================
 
-  using InitialPartition = std::map<unsigned int, unsigned int>;
-
-  const InitialPartition& getInitialPartition() const { return m_initialPartition; }
-
-  InfomapBase& setInitialPartition(const InitialPartition& moduleIds)
+  // The initial partition, as parallel arrays: node nodeIds[i] starts in module
+  // moduleIds[i]. Ids are state ids on a higher-order network. Nodes not listed
+  // go to a neighbouring module or to a module of their own (see
+  // assignToNeighbouringModule); ids the network does not have are skipped; a
+  // node listed twice gets the module of its last row, with a warning. Every
+  // binding sets a partition through here, so it is validated and resolved
+  // against the network in one place (resolvePartition), once per run.
+  InfomapBase& setInitialPartition(const std::vector<unsigned int>& nodeIds,
+                                   const std::vector<unsigned int>& moduleIds)
   {
-    m_initialPartition = moduleIds;
-    m_multilayerInitialPartition.clear();
-    return *this;
+    return setInitialPartitionRows({}, nodeIds, moduleIds);
   }
 
   // Initial partition for a multilayer network keyed by physical identity, given
   // as parallel (layer_id, node_id, module_id) arrays. Resolution to state ids
-  // is deferred until the network is built (the state ids don't exist before
-  // then); see initTrialPartition. (issue #616)
+  // waits until the network is built (the state ids don't exist before then),
+  // and a (layer_id, node_id) the network does not have is an error. (issue #616)
   InfomapBase& setMultilayerInitialPartition(const std::vector<unsigned int>& layerIds,
                                              const std::vector<unsigned int>& nodeIds,
                                              const std::vector<unsigned int>& moduleIds)
   {
     if (layerIds.size() != nodeIds.size() || layerIds.size() != moduleIds.size())
       throw std::invalid_argument("setMultilayerInitialPartition: layer/node/module arrays must have equal length");
-    m_multilayerInitialPartition.assign(layerIds.size(), {});
-    for (std::size_t i = 0; i < layerIds.size(); ++i)
-      m_multilayerInitialPartition[i] = { layerIds[i], nodeIds[i], moduleIds[i] };
-    m_initialPartition.clear();
-    return *this;
+    return setInitialPartitionRows(layerIds, nodeIds, moduleIds);
   }
+
+  // The partition as last set: the arrays given to setInitialPartition or
+  // setMultilayerInitialPartition. The layer ids are empty unless the
+  // partition is multilayer.
+  const std::vector<unsigned int>& getInitialPartitionNodeIds() const { return m_initialPartition.nodeIds; }
+  const std::vector<unsigned int>& getInitialPartitionModuleIds() const { return m_initialPartition.moduleIds; }
+  const std::vector<unsigned int>& getInitialPartitionLayerIds() const { return m_initialPartition.layerIds; }
+
+#ifndef SWIG
+  const PartitionRows& initialPartition() const noexcept { return m_initialPartition; }
+
+  // The nodeId -> moduleId map form, kept for C++ callers. The partition is
+  // stored as PartitionRows; these convert.
+  using InitialPartition [[deprecated("use PartitionRows")]] = std::map<unsigned int, unsigned int>;
+
+  [[deprecated("use setInitialPartition(nodeIds, moduleIds)")]] InfomapBase& setInitialPartition(const std::map<unsigned int, unsigned int>& moduleIds)
+  {
+    std::vector<unsigned int> nodeIds;
+    std::vector<unsigned int> modules;
+    nodeIds.reserve(moduleIds.size());
+    modules.reserve(moduleIds.size());
+    for (const auto& nodeModule : moduleIds) {
+      nodeIds.push_back(nodeModule.first);
+      modules.push_back(nodeModule.second);
+    }
+    return setInitialPartition(nodeIds, modules);
+  }
+
+  // Empty for a multilayer partition, as before the rows replaced the map.
+  [[deprecated("use getInitialPartitionNodeIds() and getInitialPartitionModuleIds()")]] std::map<unsigned int, unsigned int> getInitialPartition() const
+  {
+    std::map<unsigned int, unsigned int> moduleIds;
+    if (m_initialPartition.hasLayers())
+      return moduleIds;
+    for (std::size_t i = 0; i < m_initialPartition.size(); ++i)
+      moduleIds[m_initialPartition.nodeIds[i]] = m_initialPartition.moduleIds[i];
+    return moduleIds;
+  }
+#endif
 
   void run(const std::string& parameters = "");
 
@@ -297,6 +334,24 @@ public:
 
 private:
   class RunSession;
+
+  InfomapBase& setInitialPartitionRows(const std::vector<unsigned int>& layerIds,
+                                       const std::vector<unsigned int>& nodeIds,
+                                       const std::vector<unsigned int>& moduleIds);
+
+  // A partition resolved against the leaf network: a module index per leaf node,
+  // ready for initPartition(modules). Depends only on the partition and the
+  // network, so a run resolves once and every trial, serial or parallel, reuses it.
+  struct ResolvedPartition {
+    std::vector<unsigned int> modules;
+    DuplicateClusterIds duplicates; // over the rows that reach a leaf node
+  };
+
+  // Map the rows' ids to leaf nodes, the last row winning for a repeated node;
+  // number the modules by ascending module id, counting only ids that got a
+  // node; and place the nodes no row reached. Layer ids, if any, are resolved
+  // through the network's (layer, node) -> state id map.
+  ResolvedPartition resolvePartition(const PartitionRows& partition, const Network& network) const;
 
   /**
    * Depth of the leftmost branch: follows firstChild to the first leaf. O(depth) where
@@ -531,18 +586,31 @@ private:
    * once however many trials there are (#1072). Not binding API: the bindings
    * set clusterDataFile and let the run do this.
    */
-  InfomapBase& initPartition(const ClusterMap& clusterData, bool hard = false);
-#endif
+  InfomapBase& initPartition(const ClusterMap& clusterData, bool hard = false, const std::vector<unsigned int>* resolvedModules = nullptr);
 
   /**
-   * Provide an initial partition of the network.
+   * Provide an initial partition of the network, resolved against the leaf network
+   * here (see resolvePartition).
    *
-   * @param clusterIds map from nodeId to clusterId, doesn't have to be complete
+   * @param partition (node id, module id) rows, doesn't have to be complete
    * @param hard If true, the provided clusters will not be splitted. This reduces the
    * effective network size during the optimization phase but the hard partitions are
    * after that replaced by the original nodes.
    */
-  InfomapBase& initPartition(const std::map<unsigned int, unsigned int>& clusterIds, bool hard = false);
+  InfomapBase& initPartition(const PartitionRows& partition, bool hard = false);
+
+  [[deprecated("use initPartition(const PartitionRows&, bool)")]] InfomapBase& initPartition(const std::map<unsigned int, unsigned int>& clusterIds, bool hard = false)
+  {
+    PartitionRows partition;
+    partition.nodeIds.reserve(clusterIds.size());
+    partition.moduleIds.reserve(clusterIds.size());
+    for (const auto& nodeModule : clusterIds) {
+      partition.nodeIds.push_back(nodeModule.first);
+      partition.moduleIds.push_back(nodeModule.second);
+    }
+    return initPartition(partition, hard);
+  }
+#endif
 
   /**
    * Provide an initial partition of the network.
@@ -559,7 +627,7 @@ private:
    *
    * @param modules Module indices for each node
    */
-  InfomapBase& initPartition(std::vector<unsigned int>& modules, bool hard = false);
+  InfomapBase& initPartition(const std::vector<unsigned int>& modules, bool hard = false);
 
   /**
    * Provide an initial hierarchical partition of the network
@@ -702,7 +770,7 @@ private:
    */
   unsigned int optimizeActiveNetwork() { return m_optimizer->optimizeActiveNetwork(); }
 
-  void moveActiveNodesToPredefinedModules(std::vector<unsigned int>& modules)
+  void moveActiveNodesToPredefinedModules(const std::vector<unsigned int>& modules)
   {
     return m_optimizer->moveActiveNodesToPredefinedModules(modules);
   }
@@ -846,10 +914,9 @@ protected:
   std::vector<InfoNode*> m_originalLeafNodes;
 
   Network m_network;
-  InitialPartition m_initialPartition; // nodeId -> moduleId
-  // Pending physical multilayer partition: {layer_id, node_id, module_id} rows,
-  // resolved to state ids in initTrialPartition once the network is built.
-  std::vector<std::array<unsigned int, 3>> m_multilayerInitialPartition;
+  // As set: physical multilayer rows stay keyed by (layer_id, node_id) until
+  // the run resolves them against the built network.
+  PartitionRows m_initialPartition;
 
   const unsigned int SUPER_LEVEL_ADDITION = 1 << 20;
   bool m_isMain = true;

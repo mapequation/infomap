@@ -2654,14 +2654,20 @@ class InfomapBase(InfomapConfigInfomapBase):
     def toString(self, out):
         return _infomap.InfomapBase_toString(self, out)
 
-    def getInitialPartition(self):
-        return _infomap.InfomapBase_getInitialPartition(self)
-
-    def setInitialPartition(self, moduleIds):
-        return _infomap.InfomapBase_setInitialPartition(self, moduleIds)
+    def setInitialPartition(self, nodeIds, moduleIds):
+        return _infomap.InfomapBase_setInitialPartition(self, nodeIds, moduleIds)
 
     def setMultilayerInitialPartition(self, layerIds, nodeIds, moduleIds):
         return _infomap.InfomapBase_setMultilayerInitialPartition(self, layerIds, nodeIds, moduleIds)
+
+    def getInitialPartitionNodeIds(self):
+        return _infomap.InfomapBase_getInitialPartitionNodeIds(self)
+
+    def getInitialPartitionModuleIds(self):
+        return _infomap.InfomapBase_getInitialPartitionModuleIds(self)
+
+    def getInitialPartitionLayerIds(self):
+        return _infomap.InfomapBase_getInitialPartitionLayerIds(self)
 
     def run(self, *args):
         return _infomap.InfomapBase_run(self, *args)
