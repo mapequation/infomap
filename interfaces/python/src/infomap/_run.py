@@ -21,6 +21,7 @@ instance or mapping) and/or as keyword ``**overrides``; overrides win.
 from __future__ import annotations
 
 import os
+import sys
 import warnings
 from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
@@ -197,20 +198,19 @@ def _is_networkx_graph(obj: Any) -> bool:
     )
 
 
+# The two probes below look their optional package up instead of importing it:
+# an igraph graph or a SciPy sparse matrix can exist only once its package has
+# been imported. Importing would also fail on every run() where the package is
+# missing, and a failed import leaves a traceback cycle that keeps run()'s
+# frame, and the engine in it, alive until the cyclic collector runs (#1465).
 def _is_igraph_graph(obj: Any) -> bool:
-    try:
-        import igraph as ig  # pyright: ignore[reportMissingImports]  # optional dep, no stubs
-    except ImportError:
-        return False
-    return isinstance(obj, ig.Graph)
+    ig = sys.modules.get("igraph")
+    return ig is not None and isinstance(obj, ig.Graph)
 
 
 def _is_scipy_sparse(obj: Any) -> bool:
-    try:
-        from scipy import sparse
-    except ImportError:
-        return False
-    return bool(sparse.issparse(obj))
+    sparse = sys.modules.get("scipy.sparse")
+    return sparse is not None and bool(sparse.issparse(obj))
 
 
 def _is_edge_index(obj: Any) -> bool:
