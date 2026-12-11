@@ -2813,7 +2813,17 @@ void InfomapBase::hierarchicalPartition()
           std::vector<InfoNode*> subModules(numLeafs, nullptr);
           module.releaseChildren();
 
-          for (auto j = 0; j < numLeafs; ++j) {
+          // One sub module is the module itself: wrapping the leaves in it left a module
+          // with a single child, a codebook with one codeword that the recursion below
+          // never questions, and that the dissolve pass cannot remove under
+          // --preferred-number-of-modules (#1356). Keep the leaves as the module's children.
+          const bool oneSubModule = std::all_of(modules.begin(), modules.end(), [&](unsigned int index) { return index == modules[0]; });
+          if (oneSubModule) {
+            for (InfoNode* leaf : leafs)
+              module.addChild(leaf);
+          }
+
+          for (auto j = 0; j < numLeafs && !oneSubModule; ++j) {
             InfoNode* leaf = leafs[j];
             unsigned int moduleIndex = modules[j];
             if (subModules[moduleIndex] == nullptr) {
@@ -2844,6 +2854,12 @@ void InfomapBase::hierarchicalPartition()
 
     recursivePartition();
     dissolveUnprofitableModules();
+    // -F keeps the seed's upper levels, and only modules of leaf modules were fine-tuned
+    // above, so a seeded sub-tree may code worse than its module flat (#1356). After the
+    // dissolve pass, which can do better by lifting one level than by removing them all,
+    // and once more after it, for the levels a flattened module no longer pays for.
+    if (fastHierarchicalSolution == 1 && flattenUnprofitableModules() > 0)
+      dissolveUnprofitableModules();
     return;
   }
 
@@ -4207,6 +4223,72 @@ unsigned int InfomapBase::dissolveUnprofitableModules()
     Console::detail(1, "prune: dissolved {} modules, codelength {} {} {}", numDissolved, io::toPrecision(codelengthBefore), Console::arrow(), io::toPrecision(m_hierarchicalCodelength));
   }
   return numDissolved;
+}
+
+// The accept test of partitionModuleRecursively, run on a finished tree: does a
+// module's sub-tree code better than the module as one leaf module? Flattening a
+// module keeps its flow, enter and exit flow, so only its own term and the terms
+// below it change, and the number of top modules stays, so --preferred-number-of-
+// modules prices both trees alike. The dissolve pass cannot do this: it lifts one
+// module of modules at a time, never a module of leaf modules into its parent.
+unsigned int InfomapBase::flattenUnprofitableModules()
+{
+  // The depth bias keeps levels on purpose without pricing them in the codelength.
+  const bool depthBiasActive = preferredNumberOfLevels > 0 && preferredNumberOfLevelsStrength > 0.0;
+  if (depthBiasActive)
+    return 0;
+
+  // Every module term current: the sub-tree sums read node.codelength.
+  const double codelengthBefore = calcCodelengthOnTree(root(), true);
+
+  // Reverse pre-order puts every module after its descendants, so a module is judged
+  // on its flattened children, and flattening it only destroys modules already visited.
+  std::vector<InfoNode*> modules;
+  for (auto& node : m_root.infomapTree()) {
+    if (!node.isLeaf() && !node.isRoot())
+      modules.push_back(&node);
+  }
+
+  unsigned int numFlattened = 0;
+  std::vector<InfoNode*> below;
+  for (auto moduleIt = modules.rbegin(); moduleIt != modules.rend(); ++moduleIt) {
+    InfoNode& module = **moduleIt;
+    if (module.isLeafModule())
+      continue;
+
+    double subTreeCodelength = 0.0;
+    below.clear();
+    for (auto& node : module.infomapTree()) {
+      if (node.isLeaf())
+        continue;
+      subTreeCodelength += node.codelength;
+      if (&node != &module)
+        below.push_back(&node);
+    }
+
+    // Lift the deepest first and restore in the opposite order: each lift and its
+    // restore then see the same chain.
+    for (auto it = below.rbegin(); it != below.rend(); ++it)
+      (*it)->liftChildrenIntoParent();
+    const double flatCodelength = calcCodelength(module);
+
+    if (flatCodelength < subTreeCodelength - minimumCodelengthImprovement) {
+      for (InfoNode* node : below)
+        node->destroyLifted();
+      module.codelength = flatCodelength;
+      ++numFlattened;
+    } else {
+      for (InfoNode* node : below)
+        node->restoreLiftedChildren();
+    }
+  }
+
+  if (numFlattened > 0) {
+    m_hierarchicalCodelength = calcCodelengthOnTree(root(), true);
+    m_numNonTrivialTopModules = calculateNumNonTrivialTopModules();
+    Console::detail(1, "prune: flattened {} modules, codelength {} {} {}", numFlattened, io::toPrecision(codelengthBefore), Console::arrow(), io::toPrecision(m_hierarchicalCodelength));
+  }
+  return numFlattened;
 }
 
 void InfomapBase::queueTopModules(PartitionQueue& partitionQueue)
