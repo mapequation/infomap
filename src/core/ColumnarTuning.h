@@ -59,18 +59,40 @@ namespace columnar {
   // env COL_REGROUP_LEAFTUNE (`off`/`0` disables it and restores the pre-fix
   // gate; any other integer overrides the cap).
   //
+  // The words used here:
+  // - The regroup ladder (optimizeTwoLevel) tries to get a trial out of a poor
+  //   partition: it groups the trial's modules, or the smaller blocks they were
+  //   built from, in another way, at one scale after another (the rungs), and
+  //   each grouping is a CANDIDATE partition.
+  // - THE BEST PARTITION SO FAR is the one the trial holds (bestTop, with
+  //   codelength bestCodelength). A candidate replaces it only by having a lower
+  //   codelength.
+  // - A leaf is a node at the lowest level (a state node in a memory network),
+  //   and a LEAF SWEEP is one pass in which every leaf may move to the
+  //   neighbouring module that lowers the codelength most.
+  //
   // A rung candidate is polished purify-only at BLOCK granularity, then compared
-  // against an incumbent that has already been tuned at leaf granularity. That
+  // against the best partition so far, whose leaves have moved freely. That
   // comparison is not between two partitions, it is between a constrained
   // partition and a free one, and the ladder loses candidates to the handicap
-  // rather than to the objective: on N256 om8 the winning candidate scores
-  // 7.5284 as blocks against the incumbent's 7.4466 and is rejected, but 7.0752
+  // rather than to the objective: on N256 om8 the winning candidate scores 7.5284
+  // as blocks against the best partition's 7.4466 and is rejected, but 7.0752
   // once its leaves are allowed to move, and the run ends at 6.8934 instead of
-  // 7.4125 (-7.00% in bits).
+  // 7.4125 (-7.00% in bits). So a rejected candidate gets leaf sweeps and is
+  // scored again: this test.
+  //
+  // The two partitions are compared like for like: the candidate after these
+  // sweeps against the best partition so far after the same sweeps. A sweep can
+  // lower the best partition's codelength too, because its leaves last moved
+  // before the aggregation passes merged its modules. Where that left every
+  // leaf in its best module (the om family) the sweep moves nothing; where it
+  // did not (the dense journal network of #1460, one sweep worth 1.9% in bits)
+  // a candidate scored against the best partition without the sweep wins on
+  // the sweep alone, also when it is the worse partition of the two.
   //
   // The cap is on the TEST, not on the answer: an accepted candidate is re-tuned
   // to convergence by the downstream fine-tune either way, so a single sweep
-  // only has to establish that the candidate beats the incumbent. One sweep
+  // only has to establish that the candidate beats the best partition so far. One sweep
   // reproduces the uncapped outcome on every measured row (om8 identical, om2/
   // om4 `--regularized` within 0.003% in bits) at a fraction of the cost, and
   // makes the test conservative: a candidate that needs more than one sweep to
@@ -89,7 +111,7 @@ namespace columnar {
   //
   // It runs on the ladder's FIRST RUNG only, and only when the cheap block score
   // does not already win: rung 0's candidate is the one grouping built from the
-  // same units the incumbent is made of, later rungs are strictly coarser
+  // same units the best partition so far is made of, later rungs are strictly coarser
   // re-offerings of the same probe hierarchy, and restricting to rung 0
   // reproduces every improved row exactly (om8, om2/om4 `--regularized`,
   // air30k `--regularized`) while cutting a third of the arm's CPU. A ladder
@@ -106,7 +128,7 @@ namespace columnar {
   // escape into a better answer (both arms end at 6.987473156, itself worse than
   // what the two-level search now reaches, 6.887234466). A distance gate cannot
   // help: on that row the ten wasted tests sit at score gaps of 1.12-4.60% above
-  // the incumbent and the rescue worth -7.00% in bits sits at 1.0986%, inside the
+  // the best partition so far and the rescue worth -7.00% in bits sits at 1.0986%, inside the
   // cluster, with air30k's useless test closer still at 0.82%.
   constexpr unsigned int kRegroupLeafTuneSweeps = 1;
   inline unsigned int regroupLeafTuneSweeps()

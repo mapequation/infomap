@@ -1014,14 +1014,23 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
       // the found grouping and probing again walks the community hierarchy of
       // the base graph rung by rung; every rung's grouping is offered to the
       // true objective independently, keep-best. Rung cost shrinks with the
-      // unit count, so the first probe dominates. Returns whether any rung
-      // improved the best partition.
+      // unit count, so the first probe dominates.
       // Did the detector's accepted rung come FROM the leaf-granularity test?
       // That is the signal that this trial is in the basin the test exists for,
       // and it is what decides whether the escalated ladder pays for the test too.
       bool tuneWonInDetector = false;
-      auto runLadder = [&](const Level& baseLvl, const std::vector<int>& comp0, bool allowLeafTune, bool isDetector) -> bool {
-        bool anyAccepted = false;
+      // The best partition so far is the one this trial holds (bestTop, with
+      // codelength bestCodelength): what a candidate has to beat. sweptBestL is its
+      // codelength after the same leaf sweeps the leaf-granularity test gives a
+      // candidate. It is computed on first use and kept for as long as the best
+      // partition is the same one, which sweptBestOf tells by its codelength: an
+      // accepted rung replaces the best partition, the detector's rollback
+      // restores it.
+      double sweptBestL = std::numeric_limits<double>::infinity();
+      double sweptBestOf = std::numeric_limits<double>::infinity();
+      // Returns what its accepted rungs gained, each over what it had to beat.
+      auto runLadder = [&](const Level& baseLvl, const std::vector<int>& comp0, bool allowLeafTune, bool isDetector) -> double {
+        double gained = 0.0;
         const int nBase = baseLvl.n;
         // Every rung's candidate is polished at BASE granularity: the seeded
         // move loop re-sorts individual base units between the rung's coarse
@@ -1083,11 +1092,23 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
               if (inMoveLoop(*cp) && !(m_moduleCorrActive && cp->participatesInModuleMoves()))
                 corrSum += cp->initMoveLoop(newTop, c);
             double L = m_codelength + corrSum;
-            // The candidate was polished purify-only at BLOCK granularity while
-            // the incumbent has already been tuned at leaf granularity, so a
-            // straight comparison charges the candidate for a constraint the
-            // incumbent never carried. Re-tune the candidate at leaf granularity
-            // (empty targets on, one sweep) and score it there instead.
+            // The candidate was polished purify-only at BLOCK granularity, so a
+            // straight comparison charges it for a constraint the best partition
+            // so far never carried. Re-tune the candidate at leaf granularity
+            // (empty targets on, one sweep: every leaf may move once to the
+            // neighbouring module that lowers the codelength most) and score it
+            // there instead.
+            //
+            // Like for like: a candidate that wins after its sweep has to beat the
+            // best partition so far after the same sweep. The best partition's
+            // leaves last moved before the aggregation passes merged its modules,
+            // so a sweep can lower its codelength as much as the candidate's: on
+            // the journal network of #1460 one sweep takes the best partition from
+            // 7.42 to 7.28 bits and the candidate from 7.50 to 7.34. Compared with
+            // the 7.42 without the sweep, the candidate (7.34) won although it is
+            // the worse of the two (7.34 against 7.28), in 8 of 10 trials. Where
+            // every leaf of the best partition is already in its best module the
+            // sweep moves nothing and the comparison is the old one.
             //
             // Scope: first rung only, only when the cheap score does not already
             // win, and — in the escalated ladder — only when the detector's own
@@ -1098,11 +1119,12 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
             // that escalated on the block score alone is one where the ladder is
             // working normally, so carrying the test into its full ladder is pure
             // cost — that is every `--regularized` overlapping row. Rung 0
-            // is the one candidate built from the same units the incumbent is
-            // made of; later rungs are strictly coarser re-offerings, and on
+            // is the one candidate built from the same units the best partition
+            // so far is made of; later rungs are strictly coarser re-offerings, and on
             // every row this fix improves, the rescue happens at rung 0.
             const unsigned int leafSweeps = regroupLeafTuneSweeps();
             bool tunedThisRung = false;
+            double toBeat = bestCodelength; // the codelength the candidate has to beat
             if (leafSweeps != 0 && allowLeafTune && rung == 0 && L >= bestCodelength - kMinImprovement) {
               for (auto* cp : unitCorr)
                 cp->resetUnitsToLeaves();
@@ -1124,6 +1146,17 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
                 c = cLeaf;
                 L = leafL;
                 tunedThisRung = true;
+                // The best partition so far is swept only when the candidate
+                // beats it as it stands: otherwise the candidate has lost already.
+                if (L < bestCodelength - kMinImprovement) {
+                  if (sweptBestOf != bestCodelength) {
+                    seedAssignment(bestTop);
+                    moveLoop(leafSweeps);
+                    sweptBestL = std::min(bestCodelength, m_codelength + m_lastCorrection);
+                    sweptBestOf = bestCodelength;
+                  }
+                  toBeat = sweptBestL;
+                }
               }
               m_leafMoveLoop = false;
               reactivateLevelCopy(baseLvl);
@@ -1135,11 +1168,11 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
               runnerUpK = static_cast<unsigned int>(c);
               runnerUpL = L;
             }
-            if (L < bestCodelength - kMinImprovement) {
+            if (L < toBeat - kMinImprovement) {
+              gained += toBeat - L;
               bestTop = std::move(newTop);
               bestCodelength = L;
               bestK = static_cast<unsigned int>(c);
-              anyAccepted = true;
               rejected = 0;
               if (tunedThisRung && isDetector)
                 tuneWonInDetector = true;
@@ -1157,7 +1190,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
             compBase[b] = group[compBase[b]];
           ladder = std::move(next);
         }
-        return anyAccepted;
+        return gained;
       };
 
       // Escalation policy: probe the CONVERGED partition's module level first
@@ -1184,8 +1217,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
         const unsigned int savedK = bestK;
         const double savedL = bestCodelength;
         Level convergedBase = m_flow.aggregate(leaf0(), bestTop, static_cast<int>(bestK));
-        runLadder(convergedBase, savedTop, true, true);
-        escalate = savedL - bestCodelength > 1e-3 * savedL;
+        escalate = runLadder(convergedBase, savedTop, true, true) > 1e-3 * savedL;
         bestTop = savedTop;
         bestK = savedK;
         bestCodelength = savedL;
