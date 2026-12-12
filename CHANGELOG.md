@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file. Releases are automated with [release-please](https://github.com/googleapis/release-please), using [Conventional Commits](https://www.conventionalcommits.org) to determine version bumps and changelog entries.
 
+## [2.17.0](https://github.com/mapequation/infomap/compare/v2.16.1...v2.17.0) (2026-12-12)
+
+
+### Features
+
+* **js:** add an initialPartition run option ([7371009](https://github.com/mapequation/infomap/commit/73710092f98206fb6c5df5aa9907d1bf235c754d))
+* set the initial partition as flat id arrays, resolved once per run ([#1461](https://github.com/mapequation/infomap/issues/1461)) ([7371009](https://github.com/mapequation/infomap/commit/73710092f98206fb6c5df5aa9907d1bf235c754d))
+
+
+### Bug Fixes
+
+* end interrupted runs by their signal, line-buffer the log and fail on unwritable stdout ([#1448](https://github.com/mapequation/infomap/issues/1448)) ([f83ed91](https://github.com/mapequation/infomap/commit/f83ed91678dee9b4b6a131ad3ea2badbad7e1bca))
+* **js:** read -0 as --no-file-output in the worker and Node run() ([#1443](https://github.com/mapequation/infomap/issues/1443)) ([305b169](https://github.com/mapequation/infomap/commit/305b169525e52b20556062c86033b1a6bfde4389))
+* **python:** free a finished engine without the cyclic GC ([#1466](https://github.com/mapequation/infomap/issues/1466)) ([706e968](https://github.com/mapequation/infomap/commit/706e96868a27af6bcd629a4d2507f54097eaa511))
+* remove StateNetwork::sumNodeWeight(), which never returned a node weight sum ([#1433](https://github.com/mapequation/infomap/issues/1433)) ([6e5eb4f](https://github.com/mapequation/infomap/commit/6e5eb4f905cd3ee4b8673c64a4f8bbd255033b8e))
+* skip whitespace-only lines in the network and cluster readers ([#1436](https://github.com/mapequation/infomap/issues/1436)) ([6f0dc95](https://github.com/mapequation/infomap/commit/6f0dc9547eddc810169c7b13423babbabc5ab31a))
+
 ## [2.16.1](https://github.com/mapequation/infomap/compare/v2.16.0...v2.16.1) (2026-11-28)
 
 
