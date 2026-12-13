@@ -170,6 +170,17 @@ namespace {
     }
   }
 
+  // Each link's Markov time is the largest local scale divided by its own, and both
+  // are floored at this value, so it ends up as a divisor. At 0 a node without flow
+  // got an infinite scale: the directed run reported codelength nan, wrote no output
+  // and exited 0. A negative value turned link flows negative.
+  void validateVariableMarkovTimeMinScale(const Config& config)
+  {
+    if (!(config.variableMarkovTimeMinLocalScale > 0)) {
+      throw std::runtime_error(fmt::format(FMT_STRING("--variable-markov-min-scale must be positive, got {:g}"), config.variableMarkovTimeMinLocalScale));
+    }
+  }
+
   void validateConvergeTrials(const Config& config)
   {
     if (!config.convergeTrials) {
@@ -543,6 +554,7 @@ void Config::adaptDefaults()
   applyOptionInteractions(*this);
   validateConvergeTrials(*this);
   validateMatchableMultilayerIds(*this);
+  validateVariableMarkovTimeMinScale(*this);
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   applyAndValidateLossyInteraction(*this);
 #endif
