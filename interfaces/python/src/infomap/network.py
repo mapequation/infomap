@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import os
 import warnings
+from numbers import Integral
 from typing import TYPE_CHECKING, Any
 
 from ._core import Core, _with_inferred_flow_model, _with_owner, apply_initial_partition
@@ -653,8 +654,8 @@ class Network(_NetworkWritersMixin):
                     self.add_node(node, *attr)
         else:
             for node in nodes:
-                if isinstance(node, int):
-                    self.add_node(node)
+                if isinstance(node, Integral):
+                    self.add_node(int(node))
                 else:
                     self.add_node(*node)
         return self

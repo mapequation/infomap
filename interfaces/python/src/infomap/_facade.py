@@ -6,6 +6,7 @@ import weakref
 from collections import namedtuple
 from collections.abc import Mapping
 from contextlib import contextmanager
+from numbers import Integral
 from typing import Any
 
 # Documented tree-walking iterator/node types returned by ``Infomap.tree`` /
@@ -1273,8 +1274,8 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
                     self.add_node(node, *attr)
         else:
             for node in nodes:
-                if isinstance(node, int):
-                    self.add_node(node)
+                if isinstance(node, Integral):
+                    self.add_node(int(node))
                 else:
                     self.add_node(*node)
 
