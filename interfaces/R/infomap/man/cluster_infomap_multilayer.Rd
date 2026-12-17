@@ -33,14 +33,16 @@ data-frame column, then to weight \code{1}.}
 \item{initial_partition}{Optional partition: where the optimizer starts,
 or, with \code{no_infomap = TRUE}, the partition whose codelength is
 calculated. Give a data frame or matrix with columns \code{layer_id},
-\code{node_id} and \code{module_id}, such as \code{nodes} of an earlier result, or any
-other form \code{Infomap$run()} takes.}
+\code{node_id} and \code{module_id}, or \code{state_id} and \code{module_id}, such as
+\code{nodes} of an earlier result.}
 
 \item{...}{Named option overrides forwarded to \code{\link[=Infomap]{Infomap()}}.}
 }
 \value{
 An object of class \code{"infomap_result"}. The \code{nodes} field
-includes a \code{layer_id} column.
+includes a \code{layer_id} column. \code{modules} lists the top modules of each
+physical node, which can differ between layers, so it is not a
+partition: pass \code{nodes} back as \code{initial_partition} instead.
 }
 \description{
 High-level helper for multilayer networks: pass a single data frame

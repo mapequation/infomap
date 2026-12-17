@@ -597,15 +597,16 @@ Run Infomap.
 \item{\code{initial_partition}}{Optional partition for this run: where the
 optimizer starts, or, with \code{no_infomap = TRUE}, the partition whose
 codelength is calculated. Give a named integer vector of module ids
-whose names are node ids (state ids for a state network), the shape
-\code{get_modules()} returns; or a data frame or matrix with columns
-\code{node_id} and \code{module_id} (matched by name, else by position). For a
-multilayer network, key the partition by physical node instead with a
-\code{layer_id} column, or positional columns
-\verb{(layer_id, node_id, module_id)}. A node listed more than once gets
-the module of its last row, with a warning when the run starts.
-\code{\link[=cluster_infomap]{cluster_infomap()}} also takes igraph's membership vectors and
-\code{communities} objects, keyed by vertex name.}
+whose names are node ids, or state ids for a state network: the shape
+\code{get_modules(states = TRUE)} returns. Or give a data frame or matrix
+with columns \code{node_id} and \code{module_id} (matched by name, else by
+position); a \code{state_id} column, as in \code{as.data.frame()}, keys the
+partition by state id when present. For a multilayer network, key
+the partition by physical node with a \code{layer_id} column, or
+positional columns \verb{(layer_id, node_id, module_id)}. A node listed
+more than once gets the module of its last row, with a warning when
+the run starts. \code{\link[=cluster_infomap]{cluster_infomap()}} also takes igraph membership
+vectors, keyed by vertex name.}
 }
 \if{html}{\out{</div>}}
 }

@@ -65,7 +65,7 @@ cluster_infomap(edges, initial_partition = merged, no_infomap = TRUE,
 
 For an igraph graph, `result$modules` and `initial_partition` key vertices
 as `igraph::membership()` does, by vertex name when the graph has names, so
-a membership vector or `communities` object from igraph can be passed as
+`igraph::membership()` of any igraph clustering can be passed as
 `initial_partition` too.
 
 If `igraph` is also attached, use `infomap::cluster_infomap()` or

@@ -108,12 +108,14 @@ Infomap <- function(args = NULL, opts = NULL, ...) {
 
 # An initial partition as the id columns the engine takes: node_id and
 # module_id, plus layer_id for a multilayer partition keyed by physical node
-# (NULL otherwise), from a named integer vector (names are node ids, the
-# shape get_modules() returns) or a table of id columns. cluster_infomap()
-# turns igraph's vertex keys into node ids first (.partition_by_node_id()).
-# The engine matches the ids to nodes, applies the
-# last row of a repeated node and places unlisted nodes, so this only checks
-# that the ids are ids. NULL, or an empty value, is the empty partition.
+# (NULL otherwise), from a named integer vector or a table of id columns.
+# Without layers the engine reads the ids as state ids, which are the node
+# ids of a first-order network, so a vector has the shape
+# get_modules(states = TRUE) returns. cluster_infomap() turns igraph's
+# vertex keys into state ids first (.partition_by_state_id()). The engine
+# matches the ids to nodes, applies the last row of a repeated node and
+# places unlisted nodes, so this only checks that the ids are ids. NULL, or
+# an empty value, is the empty partition.
 .as_initial_partition_columns <- function(value) {
   if (is.null(value) || NROW(value) == 0L) {
     return(list(
@@ -128,8 +130,9 @@ Infomap <- function(args = NULL, opts = NULL, ...) {
   if (!is.atomic(value) || is.null(names(value))) {
     stop(
       "initial_partition must be a named integer vector of module ids, ",
-      "named by node id (the shape get_modules() returns), a data frame or ",
-      "matrix of node and module ids, or NULL.",
+      "named by node id (state id on a state network, the shape ",
+      "get_modules(states = TRUE) returns), a data frame or matrix of node ",
+      "and module ids, or NULL.",
       call. = FALSE
     )
   }
@@ -140,13 +143,17 @@ Infomap <- function(args = NULL, opts = NULL, ...) {
   )
 }
 
-# Columns are matched by name when the table has node_id and module_id (so a
-# modified as.data.frame(im) round-trips), and otherwise by position:
-# (node_id, module_id), or (layer_id, node_id, module_id) for a multilayer
-# network.
+# Columns are matched by name, and otherwise by position: (node_id,
+# module_id), or (layer_id, node_id, module_id) for a multilayer network. A
+# state_id column keys the partition when present, since a state id names
+# one node on every network, so a modified as.data.frame(im) round-trips on
+# state and multilayer networks too. The engine reads ids without layers as
+# state ids.
 .initial_partition_table_columns <- function(value) {
   names_in <- colnames(value)
-  if (all(c("node_id", "module_id") %in% names_in)) {
+  if (all(c("state_id", "module_id") %in% names_in)) {
+    columns <- c("state_id", "module_id")
+  } else if (all(c("node_id", "module_id") %in% names_in)) {
     columns <- c(
       if ("layer_id" %in% names_in) "layer_id",
       "node_id",
@@ -886,15 +893,16 @@ InfomapClass <- R6::R6Class(
     #' @param initial_partition Optional partition for this run: where the
     #'   optimizer starts, or, with `no_infomap = TRUE`, the partition whose
     #'   codelength is calculated. Give a named integer vector of module ids
-    #'   whose names are node ids (state ids for a state network), the shape
-    #'   `get_modules()` returns; or a data frame or matrix with columns
-    #'   `node_id` and `module_id` (matched by name, else by position). For a
-    #'   multilayer network, key the partition by physical node instead with a
-    #'   `layer_id` column, or positional columns
-    #'   `(layer_id, node_id, module_id)`. A node listed more than once gets
-    #'   the module of its last row, with a warning when the run starts.
-    #'   [cluster_infomap()] also takes igraph's membership vectors and
-    #'   `communities` objects, keyed by vertex name.
+    #'   whose names are node ids, or state ids for a state network: the shape
+    #'   `get_modules(states = TRUE)` returns. Or give a data frame or matrix
+    #'   with columns `node_id` and `module_id` (matched by name, else by
+    #'   position); a `state_id` column, as in `as.data.frame()`, keys the
+    #'   partition by state id when present. For a multilayer network, key
+    #'   the partition by physical node with a `layer_id` column, or
+    #'   positional columns `(layer_id, node_id, module_id)`. A node listed
+    #'   more than once gets the module of its last row, with a warning when
+    #'   the run starts. [cluster_infomap()] also takes igraph membership
+    #'   vectors, keyed by vertex name.
     run = function(args = NULL, opts = NULL, ..., initial_partition = NULL) {
       overrides <- list(...)
       if (is.null(opts)) {

@@ -59,11 +59,11 @@ or, with \code{no_infomap = TRUE}, the partition whose codelength is
 calculated. Give a vector of module ids keyed like \code{modules} in the
 result: by node id for an edge list; for an igraph graph by vertex name,
 or by vertex id when it has no names, as \code{igraph::membership()} returns
-it. An unnamed vector gives one module per vertex, in vertex order, and
-an igraph \code{communities} object gives its membership. A data frame or
-matrix with columns \code{node_id} and \code{module_id} is keyed by node id, as in
-\code{nodes}. A node listed more than once gets the module of its last
-entry, with a warning.}
+it. An unnamed vector gives one module per vertex, in vertex order. A
+data frame or matrix with columns \code{node_id} and \code{module_id} is keyed by
+node id, or by state id when it has a \code{state_id} column, as \code{nodes}
+has. A node listed more than once gets the module of its last entry,
+with a warning.}
 
 \item{...}{Named option overrides forwarded to \code{\link[=Infomap]{Infomap()}}.}
 
@@ -78,8 +78,9 @@ entry, with a warning.}
 \value{
 An object of class \code{"infomap_result"} with fields \code{nodes},
 \code{modules}, \code{codelength}, \code{num_top_modules}, \code{model}, and related
-summary fields. \code{modules} is a vector of top module ids keyed like
-\code{initial_partition}, so it can be passed back as one.
+summary fields. \code{modules} has one top module id per node, or per vertex
+for an igraph graph, keyed like \code{initial_partition}, so it can be passed
+back as one.
 }
 \description{
 High-level helper for the common case: pass an edge list, run Infomap,
@@ -92,12 +93,14 @@ are passed through to the low-level \code{\link[=Infomap]{Infomap()}} API unchan
 \code{weight = NULL}, a third edge-list column is used as weight when present;
 otherwise all links get weight \code{1}.
 
-For \code{igraph} inputs, this function delegates to \code{Infomap$add_igraph()}.
-\code{nodes$node_id} holds R igraph's 1-indexed vertex ids, and the \code{mapping}
-field maps them to vertex names. \code{modules} and \code{initial_partition} key the
-vertices as \code{igraph::membership()} does: by vertex name when the graph has
-names, else by vertex id. A graph with \code{phys_id} or \code{layer_id} vertex
-attributes is a state network, keyed by node id instead.
+For \code{igraph} inputs, this function delegates to \code{Infomap$add_igraph()},
+which makes each vertex a state node: \code{nodes$state_id} holds R igraph's
+1-indexed vertex ids, and the \code{mapping} field maps them to vertex names.
+\code{modules} has one top module per vertex and, like \code{initial_partition},
+keys vertices as \code{igraph::membership()} does: by vertex name when the
+graph has names, else by vertex id. This holds for state networks, with
+\code{phys_id} and \code{layer_id} vertex attributes, too; their physical nodes are
+in \code{nodes$node_id}.
 }
 \examples{
 edges <- data.frame(

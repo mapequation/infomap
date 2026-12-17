@@ -121,20 +121,25 @@ test_that("run() uses an initial_partition for that run only", {
   expect_false("initial_partition" %in% names(im))
 })
 
-test_that("a multilayer initial_partition is keyed by layer and node", {
+test_that("a multilayer initial_partition is keyed by state, or layer and node", {
   optimized <- two_layers(two_level = TRUE, num_trials = 3, seed = 1)
   optimized$run()
   table <- as.data.frame(optimized)
-
-  im <- two_layers(no_infomap = TRUE)
-  im$run(initial_partition = table)
-  expect_equal(im$codelength, optimized$codelength)
-
-  positional <- as.matrix(table[c("layer_id", "node_id", "module_id")])
+  by_layer <- table[c("layer_id", "node_id", "module_id")]
+  positional <- as.matrix(by_layer)
   colnames(positional) <- NULL
-  im2 <- two_layers(no_infomap = TRUE)
-  im2$run(initial_partition = positional)
-  expect_equal(im2$codelength, optimized$codelength)
+
+  forms <- list(
+    as_data_frame = table,
+    by_layer = by_layer,
+    positional = positional,
+    by_state = optimized$get_modules(states = TRUE)
+  )
+  for (name in names(forms)) {
+    im <- two_layers(no_infomap = TRUE)
+    im$run(initial_partition = forms[[name]])
+    expect_equal(im$codelength, optimized$codelength, info = name)
+  }
 })
 
 test_that("an invalid initial_partition is rejected before the run", {
@@ -225,12 +230,12 @@ test_that("cluster_infomap() keys an igraph graph by vertex name", {
     named = by_name,
     reordered = rev(by_name),
     membership = igraph::membership(communities),
-    communities = communities,
     unnamed = unname(split)
   )
   for (name in names(forms)) {
     expect_equal(score(forms[[name]])$codelength, expected, info = name)
   }
+  expect_error(score(communities), "named integer vector")
   # The same labels as node ids of an edge list give the same codelength.
   expect_equal(
     cluster_infomap(
@@ -275,6 +280,50 @@ test_that("cluster_infomap() keys an igraph graph without names by vertex id", {
   expect_setequal(names(scored$modules), as.character(1:6))
 })
 
+test_that("cluster_infomap() keys an igraph state network by vertex", {
+  skip_if_not_installed("igraph")
+  # Two triangles joined at physical node 3, which has a state in each.
+  graph <- igraph::make_graph(
+    c(1, 2, 2, 3, 3, 1, 4, 5, 5, 6, 6, 4, 3, 4),
+    directed = FALSE
+  )
+  igraph::V(graph)$phys_id <- c(1, 2, 3, 3, 4, 5)
+  score <- function(graph, partition) {
+    cluster_infomap(
+      graph,
+      initial_partition = partition,
+      no_infomap = TRUE,
+      silent = TRUE
+    )
+  }
+  by_state <- c(`1` = 1, `2` = 1, `3` = 1, `4` = 2, `5` = 2, `6` = 2)
+  low_level <- Infomap(no_infomap = TRUE, silent = TRUE)
+  low_level$add_igraph(graph)
+  low_level$run(initial_partition = by_state)
+  expected <- low_level$codelength
+
+  scored <- score(graph, by_state)
+  expect_true(scored$model$have_memory)
+  expect_equal(scored$codelength, expected)
+  expect_true(same_grouping(scored$modules[names(by_state)], by_state))
+  forms <- list(
+    modules = scored$modules,
+    nodes = scored$nodes,
+    unnamed = unname(by_state),
+    membership = igraph::membership(as_communities(scored, graph))
+  )
+  for (name in names(forms)) {
+    expect_equal(score(graph, forms[[name]])$codelength, expected, info = name)
+  }
+
+  igraph::V(graph)$name <- letters[1:6]
+  by_name <- stats::setNames(unname(by_state), letters[1:6])
+  named <- score(graph, by_name)
+  expect_equal(named$codelength, expected)
+  expect_setequal(names(named$modules), letters[1:6])
+  expect_equal(score(graph, named$modules)$codelength, expected)
+})
+
 test_that("cluster_infomap_multilayer() takes an initial_partition table", {
   intra <- data.frame(
     layer = rep(1:2, each = 7),
@@ -288,11 +337,20 @@ test_that("cluster_infomap_multilayer() takes an initial_partition table", {
     seed = 1,
     silent = TRUE
   )
-  rescored <- cluster_infomap_multilayer(
-    intra,
-    initial_partition = optimized$nodes,
-    no_infomap = TRUE,
-    silent = TRUE
+  score <- function(partition) {
+    cluster_infomap_multilayer(
+      intra,
+      initial_partition = partition,
+      no_infomap = TRUE,
+      silent = TRUE
+    )
+  }
+  by_layer <- optimized$nodes[c("layer_id", "node_id", "module_id")]
+  for (form in list(optimized$nodes, by_layer)) {
+    expect_equal(score(form)$codelength, optimized$codelength)
+  }
+  expect_error(
+    score(optimized$modules),
+    "multilayer initial_partition is a table"
   )
-  expect_equal(rescored$codelength, optimized$codelength)
 })
