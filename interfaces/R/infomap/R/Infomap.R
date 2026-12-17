@@ -106,6 +106,80 @@ Infomap <- function(args = NULL, opts = NULL, ...) {
   as.integer(values)
 }
 
+# An initial partition as the id columns the engine takes: node_id and
+# module_id, plus layer_id for a multilayer partition keyed by physical node
+# (NULL otherwise), from a named integer vector or a table of id columns.
+# Without layers the engine reads the ids as state ids, which are the node
+# ids of a first-order network, so a vector has the shape
+# get_modules(states = TRUE) returns. cluster_infomap() turns igraph's
+# vertex keys into state ids first (.partition_by_state_id()). The engine
+# matches the ids to nodes, applies the last row of a repeated node and
+# places unlisted nodes, so this only checks that the ids are ids. NULL, or
+# an empty value, is the empty partition.
+.as_initial_partition_columns <- function(value) {
+  if (is.null(value) || NROW(value) == 0L) {
+    return(list(
+      layer_id = NULL,
+      node_id = integer(0L),
+      module_id = integer(0L)
+    ))
+  }
+  if (is.data.frame(value) || is.matrix(value)) {
+    return(.initial_partition_table_columns(value))
+  }
+  if (!is.atomic(value) || is.null(names(value))) {
+    stop(
+      "initial_partition must be a named integer vector of module ids, ",
+      "named by node id (state id on a state network, the shape ",
+      "get_modules(states = TRUE) returns), a data frame or matrix of node ",
+      "and module ids, or NULL.",
+      call. = FALSE
+    )
+  }
+  list(
+    layer_id = NULL,
+    node_id = .as_ids(names(value), "initial_partition node id"),
+    module_id = .as_ids(unname(value), "initial_partition module id")
+  )
+}
+
+# Columns are matched by name, and otherwise by position: (node_id,
+# module_id), or (layer_id, node_id, module_id) for a multilayer network. A
+# state_id column keys the partition when present, since a state id names
+# one node on every network, so a modified as.data.frame(im) round-trips on
+# state and multilayer networks too. The engine reads ids without layers as
+# state ids.
+.initial_partition_table_columns <- function(value) {
+  names_in <- colnames(value)
+  if (all(c("state_id", "module_id") %in% names_in)) {
+    columns <- c("state_id", "module_id")
+  } else if (all(c("node_id", "module_id") %in% names_in)) {
+    columns <- c(
+      if ("layer_id" %in% names_in) "layer_id",
+      "node_id",
+      "module_id"
+    )
+  } else if (ncol(value) %in% c(2L, 3L)) {
+    columns <- seq_len(ncol(value))
+  } else {
+    stop(
+      "An initial_partition table needs columns node_id and module_id ",
+      "(and layer_id for a multilayer network), or exactly 2 columns ",
+      "(node_id, module_id) or 3 columns (layer_id, node_id, module_id).",
+      call. = FALSE
+    )
+  }
+  values <- .network_input_columns(value, columns)
+  n <- length(values)
+  list(
+    layer_id = if (n == 3L) {
+      .as_ids(values[[1L]], "initial_partition layer id")
+    },
+    node_id = .as_ids(values[[n - 1L]], "initial_partition node id"),
+    module_id = .as_ids(values[[n]], "initial_partition module id")
+  )
+}
+
 .network_input_columns <- function(input, columns) {
   if (is.matrix(input)) {
     lapply(columns, function(index) input[, index])
@@ -816,7 +890,20 @@ InfomapClass <- R6::R6Class(
     #' @param args Optional raw CLI argument string for this run only.
     #' @param opts Optional [infomap_options()] result for this run only.
     #' @param ... Named option overrides for this run only.
-    run = function(args = NULL, opts = NULL, ...) {
+    #' @param initial_partition Optional partition for this run: where the
+    #'   optimizer starts, or, with `no_infomap = TRUE`, the partition whose
+    #'   codelength is calculated. Give a named integer vector of module ids
+    #'   whose names are node ids, or state ids for a state network: the shape
+    #'   `get_modules(states = TRUE)` returns. Or give a data frame or matrix
+    #'   with columns `node_id` and `module_id` (matched by name, else by
+    #'   position); a `state_id` column, as in `as.data.frame()`, keys the
+    #'   partition by state id when present. For a multilayer network, key
+    #'   the partition by physical node with a `layer_id` column, or
+    #'   positional columns `(layer_id, node_id, module_id)`. A node listed
+    #'   more than once gets the module of its last row, with a warning when
+    #'   the run starts. [cluster_infomap()] also takes igraph membership
+    #'   vectors, keyed by vertex name.
+    run = function(args = NULL, opts = NULL, ..., initial_partition = NULL) {
       overrides <- list(...)
       if (is.null(opts)) {
         opts <- do.call(infomap_options, overrides)
@@ -838,6 +925,10 @@ InfomapClass <- R6::R6Class(
         opts$directed <- TRUE
       }
       cli <- construct_args(args, opts)
+      if (!is.null(initial_partition)) {
+        private$.set_initial_partition(initial_partition)
+        on.exit(private$.set_initial_partition(NULL), add = TRUE)
+      }
       private$.swig$run(cli)
       invisible(self)
     },
@@ -1554,7 +1645,23 @@ InfomapClass <- R6::R6Class(
     .flow_model_set = FALSE,
     .directed_from_igraph = FALSE,
     .igraph_vcount = NULL,
-    .igraph_have_memory = FALSE
+    .igraph_have_memory = FALSE,
+
+    # The engine holds the partition for one run; R keeps no copy. NULL
+    # clears it.
+    .set_initial_partition = function(value) {
+      columns <- .as_initial_partition_columns(value)
+      if (is.null(columns$layer_id)) {
+        private$.swig$setInitialPartition(columns$node_id, columns$module_id)
+      } else {
+        private$.swig$setMultilayerInitialPartition(
+          columns$layer_id,
+          columns$node_id,
+          columns$module_id
+        )
+      }
+      invisible(NULL)
+    }
   )
 )
 
