@@ -41,17 +41,25 @@ codelength_from_clu <- function(partition) {
   im$codelength
 }
 
-test_that("initial_partition scores a partition like the same .clu file", {
+
+# The two_triangles() network as an edge list for cluster_infomap().
+triangle_edges <- data.frame(
+  source = c(1, 1, 2, 3, 4, 4, 5),
+  target = c(2, 3, 3, 4, 5, 6, 6)
+)
+
+split <- c(`1` = 1, `2` = 1, `3` = 1, `4` = 2, `5` = 2, `6` = 2)
+
+test_that("run() scores an initial_partition like the same .clu file", {
   partitions <- list(
-    split = c(`1` = 1, `2` = 1, `3` = 1, `4` = 2, `5` = 2, `6` = 2),
+    split = split,
     merged = c(`1` = 1, `2` = 1, `3` = 1, `4` = 1, `5` = 1, `6` = 1),
     pairs = c(`1` = 1, `2` = 1, `3` = 2, `4` = 2, `5` = 3, `6` = 3)
   )
   for (name in names(partitions)) {
     partition <- partitions[[name]]
     im <- two_triangles(no_infomap = TRUE)
-    im$initial_partition <- partition
-    im$run()
+    im$run(initial_partition = partition)
     expect_equal(
       im$codelength,
       codelength_from_clu(partition),
@@ -64,17 +72,9 @@ test_that("initial_partition scores a partition like the same .clu file", {
   }
 })
 
-test_that("initial_partition accepts a named vector, data frame or matrix", {
+test_that("run() takes a named vector, data frame or matrix", {
   expected <- two_triangles(no_infomap = TRUE)
-  expected$initial_partition <- c(
-    `1` = 1,
-    `2` = 1,
-    `3` = 1,
-    `4` = 2,
-    `5` = 2,
-    `6` = 2
-  )
-  expected$run()
+  expected$run(initial_partition = split)
 
   inputs <- list(
     named_columns = data.frame(
@@ -89,13 +89,7 @@ test_that("initial_partition accepts a named vector, data frame or matrix", {
   )
   for (name in names(inputs)) {
     im <- two_triangles(no_infomap = TRUE)
-    im$initial_partition <- inputs[[name]]
-    expect_identical(
-      im$initial_partition,
-      c(`1` = 1L, `2` = 1L, `3` = 1L, `4` = 2L, `5` = 2L, `6` = 2L),
-      info = name
-    )
-    im$run()
+    im$run(initial_partition = inputs[[name]])
     expect_equal(im$codelength, expected$codelength, info = name)
   }
 })
@@ -113,38 +107,18 @@ test_that("get_modules() and as.data.frame() round-trip as initial_partition", {
   expect_equal(from_table$codelength, optimized$codelength)
 })
 
-test_that("initial_partition is kept between runs and run() uses one for one run", {
-  split <- c(`1` = 1, `2` = 1, `3` = 1, `4` = 2, `5` = 2, `6` = 2)
-  merged <- c(`1` = 1, `2` = 1, `3` = 1, `4` = 1, `5` = 1, `6` = 1)
-
+test_that("run() uses an initial_partition for that run only", {
   im <- two_triangles()
-  expect_null(im$initial_partition)
   im$run(no_infomap = TRUE)
   one_level <- im$codelength
 
-  im$initial_partition <- split
-  im$run(no_infomap = TRUE)
-  split_codelength <- im$codelength
-  expect_lt(split_codelength, one_level)
-  im$run(no_infomap = TRUE)
-  expect_equal(im$codelength, split_codelength)
+  im$run(no_infomap = TRUE, initial_partition = split)
+  expect_lt(im$codelength, one_level)
+  expect_length(im$swig$getInitialPartitionNodeIds(), 0L)
 
-  im$initial_partition <- NULL
-  expect_null(im$initial_partition)
   im$run(no_infomap = TRUE)
   expect_equal(im$codelength, one_level)
-
-  im$run(no_infomap = TRUE, initial_partition = split)
-  expect_equal(im$codelength, split_codelength)
-  expect_null(im$initial_partition)
-  im$run(no_infomap = TRUE)
-  expect_equal(im$codelength, one_level)
-
-  im$initial_partition <- merged
-  im$run(no_infomap = TRUE, initial_partition = split)
-  expect_equal(im$codelength, split_codelength)
-  expect_identical(names(im$initial_partition), names(merged))
-  expect_identical(unname(im$initial_partition), rep(1L, 6L))
+  expect_false("initial_partition" %in% names(im))
 })
 
 test_that("a multilayer initial_partition is keyed by layer and node", {
@@ -153,12 +127,7 @@ test_that("a multilayer initial_partition is keyed by layer and node", {
   table <- as.data.frame(optimized)
 
   im <- two_layers(no_infomap = TRUE)
-  im$initial_partition <- table
-  expect_identical(
-    names(im$initial_partition),
-    c("layer_id", "node_id", "module_id")
-  )
-  im$run()
+  im$run(initial_partition = table)
   expect_equal(im$codelength, optimized$codelength)
 
   positional <- as.matrix(table[c("layer_id", "node_id", "module_id")])
@@ -168,30 +137,28 @@ test_that("a multilayer initial_partition is keyed by layer and node", {
   expect_equal(im2$codelength, optimized$codelength)
 })
 
-test_that("an invalid initial_partition is rejected and leaves the field unchanged", {
-  split <- c(`1` = 1, `2` = 1, `3` = 1, `4` = 2, `5` = 2, `6` = 2)
-  im <- two_triangles()
-  im$initial_partition <- split
+test_that("an invalid initial_partition is rejected before the run", {
+  im <- two_triangles(no_infomap = TRUE)
+  im$run()
+  one_level <- im$codelength
 
-  expect_error(im$initial_partition <- c(1, 1, 2), "named by node id")
-  expect_error(im$initial_partition <- list(`1` = 1), "named by node id")
+  expect_error(im$run(initial_partition = c(1, 1, 2)), "named by node id")
+  expect_error(im$run(initial_partition = list(`1` = 1)), "named by node id")
   expect_error(
-    im$initial_partition <- c(a = 1),
+    im$run(initial_partition = c(a = 1)),
     "node id cannot be missing or non-numeric"
   )
   expect_error(
-    im$initial_partition <- c(`1` = -1),
+    im$run(initial_partition = c(`1` = -1)),
     "module id cannot be negative"
   )
   expect_error(
-    im$initial_partition <- matrix(1, nrow = 2, ncol = 4),
+    im$run(initial_partition = matrix(1, nrow = 2, ncol = 4)),
     "needs columns node_id and module_id"
   )
-  expect_error(
-    im$run(no_infomap = TRUE, initial_partition = c(1, 2)),
-    "named by node id"
-  )
-  expect_identical(im$initial_partition, vapply(split, as.integer, 1L))
+  expect_length(im$swig$getInitialPartitionNodeIds(), 0L)
+  im$run()
+  expect_equal(im$codelength, one_level)
 })
 
 test_that("a node listed twice gets the module of its last row", {
@@ -199,9 +166,133 @@ test_that("a node listed twice gets the module of its last row", {
   last_wins <- c(`1` = 1, `2` = 1, `3` = 2, `4` = 2, `5` = 2, `6` = 2)
 
   im <- two_triangles(no_infomap = TRUE)
-  im$initial_partition <- repeated
-  expect_identical(names(im$initial_partition), names(repeated))
-  im$run()
+  im$run(initial_partition = repeated)
   expect_equal(im$codelength, codelength_from_clu(last_wins))
   expect_equal(im$codelength, codelength_from_clu(repeated))
+})
+
+test_that("cluster_infomap() scores a partition; its modules round-trip", {
+  scored <- cluster_infomap(
+    triangle_edges,
+    initial_partition = split,
+    no_infomap = TRUE,
+    silent = TRUE
+  )
+  expect_equal(scored$codelength, codelength_from_clu(split))
+
+  optimized <- cluster_infomap(
+    triangle_edges,
+    two_level = TRUE,
+    num_trials = 3,
+    seed = 1,
+    silent = TRUE
+  )
+  for (form in list(optimized$modules, optimized$nodes)) {
+    rescored <- cluster_infomap(
+      triangle_edges,
+      initial_partition = form,
+      no_infomap = TRUE,
+      silent = TRUE
+    )
+    expect_equal(rescored$codelength, optimized$codelength)
+  }
+})
+
+test_that("cluster_infomap() keys an igraph graph by vertex name", {
+  skip_if_not_installed("igraph")
+  # Numeric labels, as graph_from_data_frame() makes them: vertex 2 is named
+  # "3", so the key "3" must mean that vertex, not vertex id 3.
+  labels <- c(10, 3, 4, 7, 5, 6)
+  labelled <- data.frame(
+    source = labels[triangle_edges$source],
+    target = labels[triangle_edges$target]
+  )
+  graph <- igraph::graph_from_data_frame(labelled, directed = FALSE)
+  expect_identical(igraph::V(graph)$name, as.character(labels))
+  by_name <- stats::setNames(unname(split), as.character(labels))
+  expected <- codelength_from_clu(split)
+
+  score <- function(partition) {
+    cluster_infomap(
+      graph,
+      initial_partition = partition,
+      no_infomap = TRUE,
+      silent = TRUE
+    )
+  }
+  communities <- igraph::make_clusters(graph, membership = unname(split))
+  forms <- list(
+    named = by_name,
+    reordered = rev(by_name),
+    membership = igraph::membership(communities),
+    communities = communities,
+    unnamed = unname(split)
+  )
+  for (name in names(forms)) {
+    expect_equal(score(forms[[name]])$codelength, expected, info = name)
+  }
+  # The same labels as node ids of an edge list give the same codelength.
+  expect_equal(
+    cluster_infomap(
+      labelled,
+      initial_partition = by_name,
+      no_infomap = TRUE,
+      silent = TRUE
+    )$codelength,
+    expected
+  )
+
+  optimized <- cluster_infomap(graph, two_level = TRUE, seed = 1, silent = TRUE)
+  expect_setequal(names(optimized$modules), as.character(labels))
+  expect_equal(
+    score(optimized$modules)$codelength,
+    optimized$codelength
+  )
+
+  expect_error(
+    score(c(`99` = 1, `3` = 1)),
+    "vertices the graph does not have: 99\\."
+  )
+  expect_error(score(c(1, 2)), "the graph has 6 vertices, but it has 2 values")
+})
+
+test_that("cluster_infomap() keys an igraph graph without names by vertex id", {
+  skip_if_not_installed("igraph")
+  graph <- igraph::make_graph(
+    c(rbind(triangle_edges$source, triangle_edges$target)),
+    directed = FALSE
+  )
+  expected <- codelength_from_clu(split)
+  for (form in list(split, unname(split))) {
+    scored <- cluster_infomap(
+      graph,
+      initial_partition = form,
+      no_infomap = TRUE,
+      silent = TRUE
+    )
+    expect_equal(scored$codelength, expected)
+  }
+  expect_setequal(names(scored$modules), as.character(1:6))
+})
+
+test_that("cluster_infomap_multilayer() takes an initial_partition table", {
+  intra <- data.frame(
+    layer = rep(1:2, each = 7),
+    node_from = rep(triangle_edges$source, 2),
+    node_to = rep(triangle_edges$target, 2)
+  )
+  optimized <- cluster_infomap_multilayer(
+    intra,
+    two_level = TRUE,
+    num_trials = 3,
+    seed = 1,
+    silent = TRUE
+  )
+  rescored <- cluster_infomap_multilayer(
+    intra,
+    initial_partition = optimized$nodes,
+    no_infomap = TRUE,
+    silent = TRUE
+  )
+  expect_equal(rescored$codelength, optimized$codelength)
 })

@@ -108,9 +108,10 @@ Infomap <- function(args = NULL, opts = NULL, ...) {
 
 # An initial partition as the id columns the engine takes: node_id and
 # module_id, plus layer_id for a multilayer partition keyed by physical node
-# (NULL otherwise). Python's {node_id: module_id} dict is, in R, a named
-# integer vector (names are node ids, the shape get_modules() returns) or a
-# table of id columns. The engine matches the ids to nodes, applies the
+# (NULL otherwise), from a named integer vector (names are node ids, the
+# shape get_modules() returns) or a table of id columns. cluster_infomap()
+# turns igraph's vertex keys into node ids first (.partition_by_node_id()).
+# The engine matches the ids to nodes, applies the
 # last row of a repeated node and places unlisted nodes, so this only checks
 # that the ids are ids. NULL, or an empty value, is the empty partition.
 .as_initial_partition_columns <- function(value) {
@@ -882,9 +883,18 @@ InfomapClass <- R6::R6Class(
     #' @param args Optional raw CLI argument string for this run only.
     #' @param opts Optional [infomap_options()] result for this run only.
     #' @param ... Named option overrides for this run only.
-    #' @param initial_partition Optional initial partition for this run only,
-    #'   in any form the `initial_partition` field accepts. The field's own
-    #'   value is restored after the run.
+    #' @param initial_partition Optional partition for this run: where the
+    #'   optimizer starts, or, with `no_infomap = TRUE`, the partition whose
+    #'   codelength is calculated. Give a named integer vector of module ids
+    #'   whose names are node ids (state ids for a state network), the shape
+    #'   `get_modules()` returns; or a data frame or matrix with columns
+    #'   `node_id` and `module_id` (matched by name, else by position). For a
+    #'   multilayer network, key the partition by physical node instead with a
+    #'   `layer_id` column, or positional columns
+    #'   `(layer_id, node_id, module_id)`. A node listed more than once gets
+    #'   the module of its last row, with a warning when the run starts.
+    #'   [cluster_infomap()] also takes igraph's membership vectors and
+    #'   `communities` objects, keyed by vertex name.
     run = function(args = NULL, opts = NULL, ..., initial_partition = NULL) {
       overrides <- list(...)
       if (is.null(opts)) {
@@ -908,11 +918,8 @@ InfomapClass <- R6::R6Class(
       }
       cli <- construct_args(args, opts)
       if (!is.null(initial_partition)) {
-        previous <- private$.get_initial_partition()
-        private$.set_initial_partition(
-          .as_initial_partition_columns(initial_partition)
-        )
-        on.exit(private$.set_initial_partition(previous), add = TRUE)
+        private$.set_initial_partition(initial_partition)
+        on.exit(private$.set_initial_partition(NULL), add = TRUE)
       }
       private$.swig$run(cli)
       invisible(self)
@@ -1500,35 +1507,6 @@ InfomapClass <- R6::R6Class(
   active = list(
     #' @field swig The underlying SWIG-generated InfomapWrapper handle.
     swig = function() private$.swig,
-    #' @field initial_partition Get or set the initial partition: where the
-    #'   optimizer starts, or, with `no_infomap = TRUE`, the partition whose
-    #'   codelength is calculated. Give a named integer vector of module ids
-    #'   whose names are node ids (state ids for a state network), the shape
-    #'   `get_modules()` returns; or a data frame or matrix with columns
-    #'   `node_id` and `module_id`
-    #'   (matched by name, else by position). For a multilayer network, key
-    #'   the partition by physical node instead with a `layer_id` column, or
-    #'   positional columns `(layer_id, node_id, module_id)`. `NULL` clears it.
-    #'   A node listed more than once gets the module of its last row, with a
-    #'   warning when the run starts. Reading the field returns a named
-    #'   integer vector, a data frame with columns `layer_id`, `node_id` and
-    #'   `module_id`, or `NULL`.
-    #'
-    #'   The partition is kept between runs. To use one for a single run, pass
-    #'   it as `run(initial_partition = ...)`.
-    initial_partition = function(value) {
-      if (missing(value)) {
-        columns <- private$.get_initial_partition()
-        if (length(columns$node_id) == 0L) {
-          return(NULL)
-        }
-        if (!is.null(columns$layer_id)) {
-          return(as.data.frame(columns))
-        }
-        return(stats::setNames(columns$module_id, columns$node_id))
-      }
-      private$.set_initial_partition(.as_initial_partition_columns(value))
-    },
     #' @field network The underlying Network reference.
     #'
     #' An escape hatch, not the supported build surface. Mutating through it
@@ -1661,8 +1639,10 @@ InfomapClass <- R6::R6Class(
     .igraph_vcount = NULL,
     .igraph_have_memory = FALSE,
 
-    # The engine holds the partition; R neither copies nor keeps it.
-    .set_initial_partition = function(columns) {
+    # The engine holds the partition for one run; R keeps no copy. NULL
+    # clears it.
+    .set_initial_partition = function(value) {
+      columns <- .as_initial_partition_columns(value)
       if (is.null(columns$layer_id)) {
         private$.swig$setInitialPartition(columns$node_id, columns$module_id)
       } else {
@@ -1673,15 +1653,6 @@ InfomapClass <- R6::R6Class(
         )
       }
       invisible(NULL)
-    },
-
-    .get_initial_partition = function() {
-      layer_id <- private$.swig$getInitialPartitionLayerIds()
-      list(
-        layer_id = if (length(layer_id) > 0L) layer_id,
-        node_id = private$.swig$getInitialPartitionNodeIds(),
-        module_id = private$.swig$getInitialPartitionModuleIds()
-      )
     }
   )
 )
