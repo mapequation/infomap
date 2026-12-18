@@ -32,9 +32,12 @@ from ._logging import disable_log, enable_log
 from ._logging import engine_log_routing as _engine_log_routing
 from ._logging import is_routed as _is_log_routed
 from ._network_input import add_bulk_links as _add_bulk_links
+from ._network_input import add_nodes as _add_nodes
+from ._network_input import add_state_nodes as _add_state_nodes
 from ._network_input import first_order_unpacker as _first_order_unpacker
 from ._network_input import flat_multilayer_unpacker as _flat_multilayer_unpacker
 from ._network_input import paired_multilayer_unpacker as _paired_multilayer_unpacker
+from ._network_input import set_names as _set_names
 from ._options import (
     _UNSET,
     TYPED_PARAMETER_WARNING,
@@ -1173,17 +1176,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             ``use_node_weights_as_flow``. A weight read later from a file for
             the same node replaces it.
         """
-        if name is None:
-            name = ""
-
-        if len(name) and teleportation_weight is not None:
-            self._core.addNode(node_id, name, teleportation_weight)
-        elif len(name) and teleportation_weight is None:
-            self._core.addNode(node_id, name)
-        elif not len(name) and teleportation_weight is not None:
-            self._core.addNode(node_id, teleportation_weight)
-        else:
-            self._core.addNode(node_id)
+        _add_nodes(self._core, [(node_id, name, teleportation_weight)])
 
     def add_nodes(self, nodes: Any) -> None:
         """Add nodes.
@@ -1262,24 +1255,14 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             Iterable of tuples on the form
             ``(node_id, [name], [teleportation_weight])``.
         """
-        # Gate on the mapping protocol instead of catching AttributeError
-        # around the loop: an AttributeError raised mid-iteration inside the
-        # body would otherwise fall through and re-process earlier items.
-        if hasattr(nodes, "items"):
-            for node, attr in nodes.items():
-                if isinstance(attr, str):
-                    self.add_node(node, attr)
-                else:
-                    self.add_node(node, *attr)
-        else:
-            for node in nodes:
-                if isinstance(node, int):
-                    self.add_node(node)
-                else:
-                    self.add_node(*node)
+        _add_nodes(self._core, nodes)
 
     def add_state_node(
-        self, state_id: int, node_id: int, name: str | None = None
+        self,
+        state_id: int,
+        node_id: int,
+        name: str | None = None,
+        teleportation_weight: float | None = None,
     ) -> None:
         """Add a state node.
 
@@ -1295,11 +1278,11 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             Id of the physical node the state node should be added to.
         name : str, optional
             Name of the state node itself, as opposed to the physical node.
+        teleportation_weight : float, optional
+            State node weight, as the third field of a ``*States`` line: used
+            by ``to_nodes`` teleportation and by ``use_node_weights_as_flow``.
         """
-        if name:
-            self._core.addStateNode(state_id, node_id, name)
-        else:
-            self._core.addStateNode(state_id, node_id)
+        _add_state_nodes(self._core, [(state_id, node_id, name, teleportation_weight)])
 
     def add_state_nodes(self, state_nodes: Any) -> None:
         """Add state nodes.
@@ -1337,19 +1320,12 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         Parameters
         ----------
         state_nodes : iterable of tuples or dict of int: int
-            Iterable of tuples of the form ``(state_id, node_id)`` or
-            ``(state_id, node_id, name)``, or dict of the form
-            ``{state_id: node_id}``.
+            Iterable of tuples of the form ``(state_id, node_id)``,
+            ``(state_id, node_id, name)`` or
+            ``(state_id, node_id, name, teleportation_weight)``, or dict of
+            the form ``{state_id: node_id}``.
         """
-        # Gate on the mapping protocol instead of catching AttributeError
-        # around the loop: an AttributeError raised mid-iteration inside the
-        # body would otherwise fall through and re-process earlier items.
-        if hasattr(state_nodes, "items"):
-            for node in state_nodes.items():
-                self.add_state_node(*node)
-        else:
-            for node in state_nodes:
-                self.add_state_node(*node)
+        _add_state_nodes(self._core, state_nodes)
 
     def set_name(self, node_id: int, name: str | None) -> None:
         """Set the name of a node.
@@ -1359,9 +1335,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         node_id : int
         name : str
         """
-        if name is None:
-            name = ""
-        self._core.addName(node_id, name)
+        _set_names(self._core, [(node_id, name)])
 
     def set_names(self, names: Any) -> None:
         """Set names to several nodes at once.
@@ -1404,15 +1378,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             Iterable of tuples on the form ``(node_id, name)``
             or dict of the form ``{node_id: name}``.
         """
-        # Gate on the mapping protocol instead of catching AttributeError
-        # around the loop: an AttributeError raised mid-iteration inside the
-        # body would otherwise fall through and re-process earlier items.
-        if hasattr(names, "items"):
-            for name in names.items():
-                self.set_name(*name)
-        else:
-            for name in names:
-                self.set_name(*name)
+        _set_names(self._core, names)
 
     def add_link(self, source_id: int, target_id: int, weight: float = 1.0) -> None:
         """Add a link.

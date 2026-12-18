@@ -432,6 +432,7 @@ setClass("infomap::detail::PerLevelStat",
 # End class infomap::detail::PerLevelStat
 
 setClass('_p_infomap__detail__PartitionQueue', contains = 'C++Reference')
+setClass('_p_std__vectorT_std__string_t', contains = 'C++Reference')
 setClass('_p_std__pairT_unsigned_int_unsigned_int_t', contains = 'C++Reference')
 setClass("std::pair<(unsigned int,unsigned int)>",
     representation(
@@ -728,7 +729,7 @@ class(`Config_networkFile_get`) = c("SWIGFunction", class('Config_networkFile_ge
 }
 
 attr(`Config_additionalInput_set`, 'returnType') = 'void'
-attr(`Config_additionalInput_set`, "inputTypes") = c('_p_infomap__Config', '_p_std__vectorT_std__string_std__allocatorT_std__string_t_t')
+attr(`Config_additionalInput_set`, "inputTypes") = c('_p_infomap__Config', '_p_std__vectorT_std__string_t')
 class(`Config_additionalInput_set`) = c("SWIGFunction", class('Config_additionalInput_set'))
 
 # Start of Config_additionalInput_get
@@ -738,13 +739,13 @@ class(`Config_additionalInput_set`) = c("SWIGFunction", class('Config_additional
   if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
   ;ans = .Call('R_swig_Config_additionalInput_get', self, PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_std__vectorT_std__string_std__allocatorT_std__string_t_t", ref=ans);
+  else new("_p_std__vectorT_std__string_t", ref=ans);
   
   ans
   
 }
 
-attr(`Config_additionalInput_get`, 'returnType') = '_p_std__vectorT_std__string_std__allocatorT_std__string_t_t'
+attr(`Config_additionalInput_get`, 'returnType') = '_p_std__vectorT_std__string_t'
 attr(`Config_additionalInput_get`, "inputTypes") = c('_p_infomap__Config')
 class(`Config_additionalInput_get`) = c("SWIGFunction", class('Config_additionalInput_get'))
 
@@ -16666,12 +16667,73 @@ attr(`StateNetwork_addStateNode__SWIG_2`, 'returnType') = '_p_std__pairT_std__ma
 attr(`StateNetwork_addStateNode__SWIG_2`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'integer', 'character')
 class(`StateNetwork_addStateNode__SWIG_2`) = c("SWIGFunction", class('StateNetwork_addStateNode__SWIG_2'))
 
+# Start of StateNetwork_addStateNode
+
+`StateNetwork_addStateNode__SWIG_3` = function(self, id, physId, weight, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  id = as.integer(id);
+  
+  if(length(id) > 1) {
+    warning("using only the first element of id");
+  };
+  
+  physId = as.integer(physId);
+  
+  if(length(physId) > 1) {
+    warning("using only the first element of physId");
+  };
+  
+  
+  ;ans = .Call('R_swig_StateNetwork_addStateNode__SWIG_3', self, id, physId, weight, as.logical(.copy), PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t", ref=ans);
+  
+  ans
+  
+}
+
+attr(`StateNetwork_addStateNode__SWIG_3`, 'returnType') = '_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t'
+attr(`StateNetwork_addStateNode__SWIG_3`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'integer', 'numeric')
+class(`StateNetwork_addStateNode__SWIG_3`) = c("SWIGFunction", class('StateNetwork_addStateNode__SWIG_3'))
+
+# Start of StateNetwork_addStateNode
+
+`StateNetwork_addStateNode__SWIG_4` = function(self, id, physId, name, weight, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  id = as.integer(id);
+  
+  if(length(id) > 1) {
+    warning("using only the first element of id");
+  };
+  
+  physId = as.integer(physId);
+  
+  if(length(physId) > 1) {
+    warning("using only the first element of physId");
+  };
+  
+  name = as(name, "character"); 
+  
+  ;ans = .Call('R_swig_StateNetwork_addStateNode__SWIG_4', self, id, physId, name, weight, as.logical(.copy), PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t", ref=ans);
+  
+  ans
+  
+}
+
+attr(`StateNetwork_addStateNode__SWIG_4`, 'returnType') = '_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t'
+attr(`StateNetwork_addStateNode__SWIG_4`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'integer', 'character', 'numeric')
+class(`StateNetwork_addStateNode__SWIG_4`) = c("SWIGFunction", class('StateNetwork_addStateNode__SWIG_4'))
+
 `StateNetwork_addStateNode` <- function(...) {
   argtypes <- mapply(class, list(...));
   argv <- list(...);
   argc <- length(argtypes);
   f <- NULL;
-# dispatch functions 3
+# dispatch functions 5
   if (argc == 2) {
     if (( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) && ( extends(argtypes[2], '_p_infomap__StateNetwork__StateNode') && length(argv[[2]]) == 1 )) {
       f <- StateNetwork_addStateNode__SWIG_0; 
@@ -16681,8 +16743,15 @@ class(`StateNetwork_addStateNode__SWIG_2`) = c("SWIGFunction", class('StateNetwo
       f <- StateNetwork_addStateNode__SWIG_1; 
     }
   } else if (argc == 4) {
-    if (( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 ) && ( (is.integer(argv[[3]]) || is.numeric(argv[[3]])) && length(argv[[3]]) == 1 ) && ( is.character(argv[[4]]) && length(argv[[4]]) == 1 )) {
+    if (( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 ) && ( (is.integer(argv[[3]]) || is.numeric(argv[[3]])) && length(argv[[3]]) == 1 ) && ( is.numeric(argv[[4]]) && length(argv[[4]]) == 1 )) {
+      f <- StateNetwork_addStateNode__SWIG_3; 
+    }
+    else if (( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 ) && ( (is.integer(argv[[3]]) || is.numeric(argv[[3]])) && length(argv[[3]]) == 1 ) && ( is.character(argv[[4]]) && length(argv[[4]]) == 1 )) {
       f <- StateNetwork_addStateNode__SWIG_2; 
+    }
+  } else if (argc == 5) {
+    if (( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 ) && ( (is.integer(argv[[3]]) || is.numeric(argv[[3]])) && length(argv[[3]]) == 1 ) && ( is.character(argv[[4]]) && length(argv[[4]]) == 1 ) && ( is.numeric(argv[[5]]) && length(argv[[5]]) == 1 )) {
+      f <- StateNetwork_addStateNode__SWIG_4; 
     }
   };
   if (is.null(f)) {
@@ -17088,6 +17157,203 @@ class(`StateNetwork_addLink__SWIG_2`) = c("SWIGFunction", class('StateNetwork_ad
 attr(`StateNetwork_addLinks`, 'returnType') = 'void'
 attr(`StateNetwork_addLinks`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'integer', '_p_std__vectorT_double_t')
 class(`StateNetwork_addLinks`) = c("SWIGFunction", class('StateNetwork_addLinks'))
+
+# Start of StateNetwork_addNodes
+
+`StateNetwork_addNodes__SWIG_0` = function(self, ids)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ids = as.integer(ids);
+  ;.Call('R_swig_StateNetwork_addNodes__SWIG_0', self, ids, PACKAGE='infomap');
+  
+}
+
+attr(`StateNetwork_addNodes__SWIG_0`, 'returnType') = 'void'
+attr(`StateNetwork_addNodes__SWIG_0`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer')
+class(`StateNetwork_addNodes__SWIG_0`) = c("SWIGFunction", class('StateNetwork_addNodes__SWIG_0'))
+
+# Start of StateNetwork_addNodes
+
+`StateNetwork_addNodes__SWIG_1` = function(self, ids, names)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ids = as.integer(ids);
+  names = as.character(names);
+  ;.Call('R_swig_StateNetwork_addNodes__SWIG_1', self, ids, names, PACKAGE='infomap');
+  
+}
+
+attr(`StateNetwork_addNodes__SWIG_1`, 'returnType') = 'void'
+attr(`StateNetwork_addNodes__SWIG_1`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'character')
+class(`StateNetwork_addNodes__SWIG_1`) = c("SWIGFunction", class('StateNetwork_addNodes__SWIG_1'))
+
+# Start of StateNetwork_addNodes
+
+`StateNetwork_addNodes__SWIG_2` = function(self, ids, weights)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ids = as.integer(ids);
+  weights = as.numeric(weights);
+  ;.Call('R_swig_StateNetwork_addNodes__SWIG_2', self, ids, weights, PACKAGE='infomap');
+  
+}
+
+attr(`StateNetwork_addNodes__SWIG_2`, 'returnType') = 'void'
+attr(`StateNetwork_addNodes__SWIG_2`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', '_p_std__vectorT_double_t')
+class(`StateNetwork_addNodes__SWIG_2`) = c("SWIGFunction", class('StateNetwork_addNodes__SWIG_2'))
+
+# Start of StateNetwork_addNodes
+
+`StateNetwork_addNodes__SWIG_3` = function(self, ids, names, weights)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ids = as.integer(ids);
+  names = as.character(names);
+  weights = as.numeric(weights);
+  ;.Call('R_swig_StateNetwork_addNodes__SWIG_3', self, ids, names, weights, PACKAGE='infomap');
+  
+}
+
+attr(`StateNetwork_addNodes__SWIG_3`, 'returnType') = 'void'
+attr(`StateNetwork_addNodes__SWIG_3`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'character', '_p_std__vectorT_double_t')
+class(`StateNetwork_addNodes__SWIG_3`) = c("SWIGFunction", class('StateNetwork_addNodes__SWIG_3'))
+
+`StateNetwork_addNodes` <- function(...) {
+  argtypes <- mapply(class, list(...));
+  argv <- list(...);
+  argc <- length(argtypes);
+  f <- NULL;
+# dispatch functions 4
+  if (argc == 2) {
+    if (( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) )) {
+      f <- StateNetwork_addNodes__SWIG_0; 
+    }
+  } else if (argc == 3) {
+    if (( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) ) && ( is.character(argv[[3]]) )) {
+      f <- StateNetwork_addNodes__SWIG_1; 
+    }
+    else if (( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) ) && ( is.numeric(argv[[3]]) )) {
+      f <- StateNetwork_addNodes__SWIG_2; 
+    }
+  } else if (argc == 4) {
+    if (( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) ) && ( is.character(argv[[3]]) ) && ( is.numeric(argv[[4]]) )) {
+      f <- StateNetwork_addNodes__SWIG_3; 
+    }
+  };
+  if (is.null(f)) {
+    stop("cannot find overloaded function for StateNetwork_addNodes with argtypes (",toString(argtypes),")");
+  };
+  f(...);
+}
+
+# Dispatch function
+# Start of StateNetwork_addStateNodes
+
+`StateNetwork_addStateNodes__SWIG_0` = function(self, ids, physIds)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ids = as.integer(ids);
+  physIds = as.integer(physIds);
+  ;.Call('R_swig_StateNetwork_addStateNodes__SWIG_0', self, ids, physIds, PACKAGE='infomap');
+  
+}
+
+attr(`StateNetwork_addStateNodes__SWIG_0`, 'returnType') = 'void'
+attr(`StateNetwork_addStateNodes__SWIG_0`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'integer')
+class(`StateNetwork_addStateNodes__SWIG_0`) = c("SWIGFunction", class('StateNetwork_addStateNodes__SWIG_0'))
+
+# Start of StateNetwork_addStateNodes
+
+`StateNetwork_addStateNodes__SWIG_1` = function(self, ids, physIds, names)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ids = as.integer(ids);
+  physIds = as.integer(physIds);
+  names = as.character(names);
+  ;.Call('R_swig_StateNetwork_addStateNodes__SWIG_1', self, ids, physIds, names, PACKAGE='infomap');
+  
+}
+
+attr(`StateNetwork_addStateNodes__SWIG_1`, 'returnType') = 'void'
+attr(`StateNetwork_addStateNodes__SWIG_1`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'integer', 'character')
+class(`StateNetwork_addStateNodes__SWIG_1`) = c("SWIGFunction", class('StateNetwork_addStateNodes__SWIG_1'))
+
+# Start of StateNetwork_addStateNodes
+
+`StateNetwork_addStateNodes__SWIG_2` = function(self, ids, physIds, weights)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ids = as.integer(ids);
+  physIds = as.integer(physIds);
+  weights = as.numeric(weights);
+  ;.Call('R_swig_StateNetwork_addStateNodes__SWIG_2', self, ids, physIds, weights, PACKAGE='infomap');
+  
+}
+
+attr(`StateNetwork_addStateNodes__SWIG_2`, 'returnType') = 'void'
+attr(`StateNetwork_addStateNodes__SWIG_2`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'integer', '_p_std__vectorT_double_t')
+class(`StateNetwork_addStateNodes__SWIG_2`) = c("SWIGFunction", class('StateNetwork_addStateNodes__SWIG_2'))
+
+# Start of StateNetwork_addStateNodes
+
+`StateNetwork_addStateNodes__SWIG_3` = function(self, ids, physIds, names, weights)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ids = as.integer(ids);
+  physIds = as.integer(physIds);
+  names = as.character(names);
+  weights = as.numeric(weights);
+  ;.Call('R_swig_StateNetwork_addStateNodes__SWIG_3', self, ids, physIds, names, weights, PACKAGE='infomap');
+  
+}
+
+attr(`StateNetwork_addStateNodes__SWIG_3`, 'returnType') = 'void'
+attr(`StateNetwork_addStateNodes__SWIG_3`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'integer', 'character', '_p_std__vectorT_double_t')
+class(`StateNetwork_addStateNodes__SWIG_3`) = c("SWIGFunction", class('StateNetwork_addStateNodes__SWIG_3'))
+
+`StateNetwork_addStateNodes` <- function(...) {
+  argtypes <- mapply(class, list(...));
+  argv <- list(...);
+  argc <- length(argtypes);
+  f <- NULL;
+# dispatch functions 4
+  if (argc == 3) {
+    if (( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) ) && ( is.integer(argv[[3]]) || is.numeric(argv[[3]]) )) {
+      f <- StateNetwork_addStateNodes__SWIG_0; 
+    }
+  } else if (argc == 4) {
+    if (( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) ) && ( is.integer(argv[[3]]) || is.numeric(argv[[3]]) ) && ( is.character(argv[[4]]) )) {
+      f <- StateNetwork_addStateNodes__SWIG_1; 
+    }
+    else if (( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) ) && ( is.integer(argv[[3]]) || is.numeric(argv[[3]]) ) && ( is.numeric(argv[[4]]) )) {
+      f <- StateNetwork_addStateNodes__SWIG_2; 
+    }
+  } else if (argc == 5) {
+    if (( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) ) && ( is.integer(argv[[3]]) || is.numeric(argv[[3]]) ) && ( is.character(argv[[4]]) ) && ( is.numeric(argv[[5]]) )) {
+      f <- StateNetwork_addStateNodes__SWIG_3; 
+    }
+  };
+  if (is.null(f)) {
+    stop("cannot find overloaded function for StateNetwork_addStateNodes with argtypes (",toString(argtypes),")");
+  };
+  f(...);
+}
+
+# Dispatch function
+# Start of StateNetwork_addNames
+
+`StateNetwork_addNames` = function(self, ids, names)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ids = as.integer(ids);
+  names = as.character(names);
+  ;.Call('R_swig_StateNetwork_addNames', self, ids, names, PACKAGE='infomap');
+  
+}
+
+attr(`StateNetwork_addNames`, 'returnType') = 'void'
+attr(`StateNetwork_addNames`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'character')
+class(`StateNetwork_addNames`) = c("SWIGFunction", class('StateNetwork_addNames'))
 
 # Start of StateNetwork_removeLink
 
@@ -17655,7 +17921,7 @@ class(`StateNetwork_writePajekNetwork__SWIG_1`) = c("SWIGFunction", class('State
 setMethod('$', '_p_infomap__StateNetwork', function(x, name)
 
 {
-  accessorFuns = list('setConfig' = StateNetwork_setConfig, 'addStateNode' = StateNetwork_addStateNode, 'addNode' = StateNetwork_addNode, 'addPhysicalNode' = StateNetwork_addPhysicalNode, 'addName' = StateNetwork_addName, 'addLink' = StateNetwork_addLink, 'addLinks' = StateNetwork_addLinks, 'removeLink' = StateNetwork_removeLink, 'undirectedToDirected' = StateNetwork_undirectedToDirected, 'clear' = StateNetwork_clear, 'clearLinks' = StateNetwork_clearLinks, 'nodes' = StateNetwork_nodes, 'numNodes' = StateNetwork_numNodes, 'numPhysicalNodes' = StateNetwork_numPhysicalNodes, 'numAggregatedLinks' = StateNetwork_numAggregatedLinks, 'numLinks' = StateNetwork_numLinks, 'sumLinkWeight' = StateNetwork_sumLinkWeight, 'numSelfLinks' = StateNetwork_numSelfLinks, 'sumSelfLinkWeight' = StateNetwork_sumSelfLinkWeight, 'sumWeightedDegree' = StateNetwork_sumWeightedDegree, 'sumDegree' = StateNetwork_sumDegree, 'outWeights' = StateNetwork_outWeights, 'names' = StateNetwork_names, 'haveFlowConvergence' = StateNetwork_haveFlowConvergence, 'flowConverged' = StateNetwork_flowConverged, 'flowIterations' = StateNetwork_flowIterations, 'flowError' = StateNetwork_flowError, 'flowRate' = StateNetwork_flowRate, 'flowAccelerated' = StateNetwork_flowAccelerated, 'flowAcceleratedIterations' = StateNetwork_flowAcceleratedIterations, 'haveNodeWeights' = StateNetwork_haveNodeWeights, 'haveStateNodeWeights' = StateNetwork_haveStateNodeWeights, 'haveFileInput' = StateNetwork_haveFileInput, 'metaData' = StateNetwork_metaData, 'haveDirectedInput' = StateNetwork_haveDirectedInput, 'haveMemoryInput' = StateNetwork_haveMemoryInput, 'higherOrderInputMethodCalled' = StateNetwork_higherOrderInputMethodCalled, 'isBipartite' = StateNetwork_isBipartite, 'bipartiteStartId' = StateNetwork_bipartiteStartId, 'setBipartiteStartId' = StateNetwork_setBipartiteStartId, 'writeStateNetwork' = StateNetwork_writeStateNetwork, 'writePajekNetwork' = StateNetwork_writePajekNetwork);
+  accessorFuns = list('setConfig' = StateNetwork_setConfig, 'addStateNode' = StateNetwork_addStateNode, 'addNode' = StateNetwork_addNode, 'addPhysicalNode' = StateNetwork_addPhysicalNode, 'addName' = StateNetwork_addName, 'addLink' = StateNetwork_addLink, 'addLinks' = StateNetwork_addLinks, 'addNodes' = StateNetwork_addNodes, 'addStateNodes' = StateNetwork_addStateNodes, 'addNames' = StateNetwork_addNames, 'removeLink' = StateNetwork_removeLink, 'undirectedToDirected' = StateNetwork_undirectedToDirected, 'clear' = StateNetwork_clear, 'clearLinks' = StateNetwork_clearLinks, 'nodes' = StateNetwork_nodes, 'numNodes' = StateNetwork_numNodes, 'numPhysicalNodes' = StateNetwork_numPhysicalNodes, 'numAggregatedLinks' = StateNetwork_numAggregatedLinks, 'numLinks' = StateNetwork_numLinks, 'sumLinkWeight' = StateNetwork_sumLinkWeight, 'numSelfLinks' = StateNetwork_numSelfLinks, 'sumSelfLinkWeight' = StateNetwork_sumSelfLinkWeight, 'sumWeightedDegree' = StateNetwork_sumWeightedDegree, 'sumDegree' = StateNetwork_sumDegree, 'outWeights' = StateNetwork_outWeights, 'names' = StateNetwork_names, 'haveFlowConvergence' = StateNetwork_haveFlowConvergence, 'flowConverged' = StateNetwork_flowConverged, 'flowIterations' = StateNetwork_flowIterations, 'flowError' = StateNetwork_flowError, 'flowRate' = StateNetwork_flowRate, 'flowAccelerated' = StateNetwork_flowAccelerated, 'flowAcceleratedIterations' = StateNetwork_flowAcceleratedIterations, 'haveNodeWeights' = StateNetwork_haveNodeWeights, 'haveStateNodeWeights' = StateNetwork_haveStateNodeWeights, 'haveFileInput' = StateNetwork_haveFileInput, 'metaData' = StateNetwork_metaData, 'haveDirectedInput' = StateNetwork_haveDirectedInput, 'haveMemoryInput' = StateNetwork_haveMemoryInput, 'higherOrderInputMethodCalled' = StateNetwork_higherOrderInputMethodCalled, 'isBipartite' = StateNetwork_isBipartite, 'bipartiteStartId' = StateNetwork_bipartiteStartId, 'setBipartiteStartId' = StateNetwork_setBipartiteStartId, 'writeStateNetwork' = StateNetwork_writeStateNetwork, 'writePajekNetwork' = StateNetwork_writePajekNetwork);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));
@@ -21689,6 +21955,7 @@ setMethod('[[<-', c('_p_infomap__detail__PartitionQueue', 'character'),function(
 );
 # end of accessor method for infomap::detail::PartitionQueue
 setMethod('delete', '_p_infomap__detail__PartitionQueue', function(obj) {delete_infomap__detail__PartitionQueue(obj)})
+setMethod('delete', '_p_std__vectorT_std__string_t', function(obj) {delete_std__vectorT_std__string_t(obj)})
 # Start of new_pair_uint_uint
 
 `pair_uint_uint__SWIG_0` = function()
@@ -22471,6 +22738,95 @@ class(`InfomapWrapper_addNode__SWIG_3`) = c("SWIGFunction", class('InfomapWrappe
 }
 
 # Dispatch function
+# Start of InfomapWrapper_addNodes
+
+`InfomapWrapper_addNodes__SWIG_0` = function(self, ids)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ids = as.integer(ids);
+  ;.Call('R_swig_InfomapWrapper_addNodes__SWIG_0', self, ids, PACKAGE='infomap');
+  
+}
+
+attr(`InfomapWrapper_addNodes__SWIG_0`, 'returnType') = 'void'
+attr(`InfomapWrapper_addNodes__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer')
+class(`InfomapWrapper_addNodes__SWIG_0`) = c("SWIGFunction", class('InfomapWrapper_addNodes__SWIG_0'))
+
+# Start of InfomapWrapper_addNodes
+
+`InfomapWrapper_addNodes__SWIG_1` = function(self, ids, names)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ids = as.integer(ids);
+  names = as.character(names);
+  ;.Call('R_swig_InfomapWrapper_addNodes__SWIG_1', self, ids, names, PACKAGE='infomap');
+  
+}
+
+attr(`InfomapWrapper_addNodes__SWIG_1`, 'returnType') = 'void'
+attr(`InfomapWrapper_addNodes__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer', 'character')
+class(`InfomapWrapper_addNodes__SWIG_1`) = c("SWIGFunction", class('InfomapWrapper_addNodes__SWIG_1'))
+
+# Start of InfomapWrapper_addNodes
+
+`InfomapWrapper_addNodes__SWIG_2` = function(self, ids, weights)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ids = as.integer(ids);
+  weights = as.numeric(weights);
+  ;.Call('R_swig_InfomapWrapper_addNodes__SWIG_2', self, ids, weights, PACKAGE='infomap');
+  
+}
+
+attr(`InfomapWrapper_addNodes__SWIG_2`, 'returnType') = 'void'
+attr(`InfomapWrapper_addNodes__SWIG_2`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer', '_p_std__vectorT_double_t')
+class(`InfomapWrapper_addNodes__SWIG_2`) = c("SWIGFunction", class('InfomapWrapper_addNodes__SWIG_2'))
+
+# Start of InfomapWrapper_addNodes
+
+`InfomapWrapper_addNodes__SWIG_3` = function(self, ids, names, weights)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ids = as.integer(ids);
+  names = as.character(names);
+  weights = as.numeric(weights);
+  ;.Call('R_swig_InfomapWrapper_addNodes__SWIG_3', self, ids, names, weights, PACKAGE='infomap');
+  
+}
+
+attr(`InfomapWrapper_addNodes__SWIG_3`, 'returnType') = 'void'
+attr(`InfomapWrapper_addNodes__SWIG_3`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer', 'character', '_p_std__vectorT_double_t')
+class(`InfomapWrapper_addNodes__SWIG_3`) = c("SWIGFunction", class('InfomapWrapper_addNodes__SWIG_3'))
+
+`InfomapWrapper_addNodes` <- function(...) {
+  argtypes <- mapply(class, list(...));
+  argv <- list(...);
+  argc <- length(argtypes);
+  f <- NULL;
+# dispatch functions 4
+  if (argc == 2) {
+    if (( extends(argtypes[1], '_p_infomap__InfomapWrapper') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) )) {
+      f <- InfomapWrapper_addNodes__SWIG_0; 
+    }
+  } else if (argc == 3) {
+    if (( extends(argtypes[1], '_p_infomap__InfomapWrapper') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) ) && ( is.character(argv[[3]]) )) {
+      f <- InfomapWrapper_addNodes__SWIG_1; 
+    }
+    else if (( extends(argtypes[1], '_p_infomap__InfomapWrapper') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) ) && ( is.numeric(argv[[3]]) )) {
+      f <- InfomapWrapper_addNodes__SWIG_2; 
+    }
+  } else if (argc == 4) {
+    if (( extends(argtypes[1], '_p_infomap__InfomapWrapper') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) ) && ( is.character(argv[[3]]) ) && ( is.numeric(argv[[4]]) )) {
+      f <- InfomapWrapper_addNodes__SWIG_3; 
+    }
+  };
+  if (is.null(f)) {
+    stop("cannot find overloaded function for InfomapWrapper_addNodes with argtypes (",toString(argtypes),")");
+  };
+  f(...);
+}
+
+# Dispatch function
 # Start of InfomapWrapper_addName
 
 `InfomapWrapper_addName` = function(self, id, name)
@@ -22490,6 +22846,21 @@ class(`InfomapWrapper_addNode__SWIG_3`) = c("SWIGFunction", class('InfomapWrappe
 attr(`InfomapWrapper_addName`, 'returnType') = 'void'
 attr(`InfomapWrapper_addName`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer', 'character')
 class(`InfomapWrapper_addName`) = c("SWIGFunction", class('InfomapWrapper_addName'))
+
+# Start of InfomapWrapper_addNames
+
+`InfomapWrapper_addNames` = function(self, ids, names)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ids = as.integer(ids);
+  names = as.character(names);
+  ;.Call('R_swig_InfomapWrapper_addNames', self, ids, names, PACKAGE='infomap');
+  
+}
+
+attr(`InfomapWrapper_addNames`, 'returnType') = 'void'
+attr(`InfomapWrapper_addNames`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer', 'character')
+class(`InfomapWrapper_addNames`) = c("SWIGFunction", class('InfomapWrapper_addNames'))
 
 # Start of InfomapWrapper_getName
 
@@ -22648,23 +23019,176 @@ attr(`InfomapWrapper_addStateNode__SWIG_1`, 'returnType') = 'void'
 attr(`InfomapWrapper_addStateNode__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer', 'integer', 'character')
 class(`InfomapWrapper_addStateNode__SWIG_1`) = c("SWIGFunction", class('InfomapWrapper_addStateNode__SWIG_1'))
 
+# Start of InfomapWrapper_addStateNode
+
+`InfomapWrapper_addStateNode__SWIG_2` = function(self, id, physId, weight)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  id = as.integer(id);
+  
+  if(length(id) > 1) {
+    warning("using only the first element of id");
+  };
+  
+  physId = as.integer(physId);
+  
+  if(length(physId) > 1) {
+    warning("using only the first element of physId");
+  };
+  
+  
+  ;.Call('R_swig_InfomapWrapper_addStateNode__SWIG_2', self, id, physId, weight, PACKAGE='infomap');
+  
+}
+
+attr(`InfomapWrapper_addStateNode__SWIG_2`, 'returnType') = 'void'
+attr(`InfomapWrapper_addStateNode__SWIG_2`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer', 'integer', 'numeric')
+class(`InfomapWrapper_addStateNode__SWIG_2`) = c("SWIGFunction", class('InfomapWrapper_addStateNode__SWIG_2'))
+
+# Start of InfomapWrapper_addStateNode
+
+`InfomapWrapper_addStateNode__SWIG_3` = function(self, id, physId, name, weight)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  id = as.integer(id);
+  
+  if(length(id) > 1) {
+    warning("using only the first element of id");
+  };
+  
+  physId = as.integer(physId);
+  
+  if(length(physId) > 1) {
+    warning("using only the first element of physId");
+  };
+  
+  name = as(name, "character"); 
+  
+  ;.Call('R_swig_InfomapWrapper_addStateNode__SWIG_3', self, id, physId, name, weight, PACKAGE='infomap');
+  
+}
+
+attr(`InfomapWrapper_addStateNode__SWIG_3`, 'returnType') = 'void'
+attr(`InfomapWrapper_addStateNode__SWIG_3`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer', 'integer', 'character', 'numeric')
+class(`InfomapWrapper_addStateNode__SWIG_3`) = c("SWIGFunction", class('InfomapWrapper_addStateNode__SWIG_3'))
+
 `InfomapWrapper_addStateNode` <- function(...) {
   argtypes <- mapply(class, list(...));
   argv <- list(...);
   argc <- length(argtypes);
   f <- NULL;
-# dispatch functions 2
+# dispatch functions 4
   if (argc == 3) {
     if (( extends(argtypes[1], '_p_infomap__InfomapWrapper') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 ) && ( (is.integer(argv[[3]]) || is.numeric(argv[[3]])) && length(argv[[3]]) == 1 )) {
       f <- InfomapWrapper_addStateNode__SWIG_0; 
     }
   } else if (argc == 4) {
-    if (( extends(argtypes[1], '_p_infomap__InfomapWrapper') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 ) && ( (is.integer(argv[[3]]) || is.numeric(argv[[3]])) && length(argv[[3]]) == 1 ) && ( is.character(argv[[4]]) && length(argv[[4]]) == 1 )) {
+    if (( extends(argtypes[1], '_p_infomap__InfomapWrapper') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 ) && ( (is.integer(argv[[3]]) || is.numeric(argv[[3]])) && length(argv[[3]]) == 1 ) && ( is.numeric(argv[[4]]) && length(argv[[4]]) == 1 )) {
+      f <- InfomapWrapper_addStateNode__SWIG_2; 
+    }
+    else if (( extends(argtypes[1], '_p_infomap__InfomapWrapper') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 ) && ( (is.integer(argv[[3]]) || is.numeric(argv[[3]])) && length(argv[[3]]) == 1 ) && ( is.character(argv[[4]]) && length(argv[[4]]) == 1 )) {
       f <- InfomapWrapper_addStateNode__SWIG_1; 
+    }
+  } else if (argc == 5) {
+    if (( extends(argtypes[1], '_p_infomap__InfomapWrapper') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 ) && ( (is.integer(argv[[3]]) || is.numeric(argv[[3]])) && length(argv[[3]]) == 1 ) && ( is.character(argv[[4]]) && length(argv[[4]]) == 1 ) && ( is.numeric(argv[[5]]) && length(argv[[5]]) == 1 )) {
+      f <- InfomapWrapper_addStateNode__SWIG_3; 
     }
   };
   if (is.null(f)) {
     stop("cannot find overloaded function for InfomapWrapper_addStateNode with argtypes (",toString(argtypes),")");
+  };
+  f(...);
+}
+
+# Dispatch function
+# Start of InfomapWrapper_addStateNodes
+
+`InfomapWrapper_addStateNodes__SWIG_0` = function(self, ids, physIds)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ids = as.integer(ids);
+  physIds = as.integer(physIds);
+  ;.Call('R_swig_InfomapWrapper_addStateNodes__SWIG_0', self, ids, physIds, PACKAGE='infomap');
+  
+}
+
+attr(`InfomapWrapper_addStateNodes__SWIG_0`, 'returnType') = 'void'
+attr(`InfomapWrapper_addStateNodes__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer', 'integer')
+class(`InfomapWrapper_addStateNodes__SWIG_0`) = c("SWIGFunction", class('InfomapWrapper_addStateNodes__SWIG_0'))
+
+# Start of InfomapWrapper_addStateNodes
+
+`InfomapWrapper_addStateNodes__SWIG_1` = function(self, ids, physIds, names)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ids = as.integer(ids);
+  physIds = as.integer(physIds);
+  names = as.character(names);
+  ;.Call('R_swig_InfomapWrapper_addStateNodes__SWIG_1', self, ids, physIds, names, PACKAGE='infomap');
+  
+}
+
+attr(`InfomapWrapper_addStateNodes__SWIG_1`, 'returnType') = 'void'
+attr(`InfomapWrapper_addStateNodes__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer', 'integer', 'character')
+class(`InfomapWrapper_addStateNodes__SWIG_1`) = c("SWIGFunction", class('InfomapWrapper_addStateNodes__SWIG_1'))
+
+# Start of InfomapWrapper_addStateNodes
+
+`InfomapWrapper_addStateNodes__SWIG_2` = function(self, ids, physIds, weights)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ids = as.integer(ids);
+  physIds = as.integer(physIds);
+  weights = as.numeric(weights);
+  ;.Call('R_swig_InfomapWrapper_addStateNodes__SWIG_2', self, ids, physIds, weights, PACKAGE='infomap');
+  
+}
+
+attr(`InfomapWrapper_addStateNodes__SWIG_2`, 'returnType') = 'void'
+attr(`InfomapWrapper_addStateNodes__SWIG_2`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer', 'integer', '_p_std__vectorT_double_t')
+class(`InfomapWrapper_addStateNodes__SWIG_2`) = c("SWIGFunction", class('InfomapWrapper_addStateNodes__SWIG_2'))
+
+# Start of InfomapWrapper_addStateNodes
+
+`InfomapWrapper_addStateNodes__SWIG_3` = function(self, ids, physIds, names, weights)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ids = as.integer(ids);
+  physIds = as.integer(physIds);
+  names = as.character(names);
+  weights = as.numeric(weights);
+  ;.Call('R_swig_InfomapWrapper_addStateNodes__SWIG_3', self, ids, physIds, names, weights, PACKAGE='infomap');
+  
+}
+
+attr(`InfomapWrapper_addStateNodes__SWIG_3`, 'returnType') = 'void'
+attr(`InfomapWrapper_addStateNodes__SWIG_3`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer', 'integer', 'character', '_p_std__vectorT_double_t')
+class(`InfomapWrapper_addStateNodes__SWIG_3`) = c("SWIGFunction", class('InfomapWrapper_addStateNodes__SWIG_3'))
+
+`InfomapWrapper_addStateNodes` <- function(...) {
+  argtypes <- mapply(class, list(...));
+  argv <- list(...);
+  argc <- length(argtypes);
+  f <- NULL;
+# dispatch functions 4
+  if (argc == 3) {
+    if (( extends(argtypes[1], '_p_infomap__InfomapWrapper') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) ) && ( is.integer(argv[[3]]) || is.numeric(argv[[3]]) )) {
+      f <- InfomapWrapper_addStateNodes__SWIG_0; 
+    }
+  } else if (argc == 4) {
+    if (( extends(argtypes[1], '_p_infomap__InfomapWrapper') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) ) && ( is.integer(argv[[3]]) || is.numeric(argv[[3]]) ) && ( is.character(argv[[4]]) )) {
+      f <- InfomapWrapper_addStateNodes__SWIG_1; 
+    }
+    else if (( extends(argtypes[1], '_p_infomap__InfomapWrapper') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) ) && ( is.integer(argv[[3]]) || is.numeric(argv[[3]]) ) && ( is.numeric(argv[[4]]) )) {
+      f <- InfomapWrapper_addStateNodes__SWIG_2; 
+    }
+  } else if (argc == 5) {
+    if (( extends(argtypes[1], '_p_infomap__InfomapWrapper') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) ) && ( is.integer(argv[[3]]) || is.numeric(argv[[3]]) ) && ( is.character(argv[[4]]) ) && ( is.numeric(argv[[5]]) )) {
+      f <- InfomapWrapper_addStateNodes__SWIG_3; 
+    }
+  };
+  if (is.null(f)) {
+    stop("cannot find overloaded function for InfomapWrapper_addStateNodes with argtypes (",toString(argtypes),")");
   };
   f(...);
 }
@@ -23506,7 +24030,7 @@ class(`InfomapWrapper_run__SWIG_2`) = c("SWIGFunction", class('InfomapWrapper_ru
 setMethod('$', '_p_infomap__InfomapWrapper', function(x, name)
 
 {
-  accessorFuns = list('readInputData' = InfomapWrapper_readInputData, 'provenanceJson' = InfomapWrapper_provenanceJson, 'removeLink' = InfomapWrapper_removeLink, 'addMetaData' = InfomapWrapper_addMetaData, 'addNode' = InfomapWrapper_addNode, 'addName' = InfomapWrapper_addName, 'getName' = InfomapWrapper_getName, 'getNames' = InfomapWrapper_getNames, 'getStateNames' = InfomapWrapper_getStateNames, 'addPhysicalNode' = InfomapWrapper_addPhysicalNode, 'addStateNode' = InfomapWrapper_addStateNode, 'addLink' = InfomapWrapper_addLink, 'addLinks' = InfomapWrapper_addLinks, 'addMultilayerLink' = InfomapWrapper_addMultilayerLink, 'addMultilayerLinks' = InfomapWrapper_addMultilayerLinks, 'addMultilayerIntraLink' = InfomapWrapper_addMultilayerIntraLink, 'addMultilayerIntraLinks' = InfomapWrapper_addMultilayerIntraLinks, 'addMultilayerInterLink' = InfomapWrapper_addMultilayerInterLink, 'addMultilayerInterLinks' = InfomapWrapper_addMultilayerInterLinks, 'getMultilayerStateId' = InfomapWrapper_getMultilayerStateId, 'setBipartiteStartId' = InfomapWrapper_setBipartiteStartId, 'getLinks' = InfomapWrapper_getLinks, 'getLinkResults' = InfomapWrapper_getLinkResults, 'getModules' = InfomapWrapper_getModules, 'getNodeData' = InfomapWrapper_getNodeData, 'codelength' = InfomapWrapper_codelength, 'getEntropyRate' = InfomapWrapper_getEntropyRate, 'getMultilevelModules' = InfomapWrapper_getMultilevelModules, 'iterLeafNodes' = InfomapWrapper_iterLeafNodes, 'iterTree' = InfomapWrapper_iterTree, 'run' = InfomapWrapper_run);
+  accessorFuns = list('readInputData' = InfomapWrapper_readInputData, 'provenanceJson' = InfomapWrapper_provenanceJson, 'removeLink' = InfomapWrapper_removeLink, 'addMetaData' = InfomapWrapper_addMetaData, 'addNode' = InfomapWrapper_addNode, 'addNodes' = InfomapWrapper_addNodes, 'addName' = InfomapWrapper_addName, 'addNames' = InfomapWrapper_addNames, 'getName' = InfomapWrapper_getName, 'getNames' = InfomapWrapper_getNames, 'getStateNames' = InfomapWrapper_getStateNames, 'addPhysicalNode' = InfomapWrapper_addPhysicalNode, 'addStateNode' = InfomapWrapper_addStateNode, 'addStateNodes' = InfomapWrapper_addStateNodes, 'addLink' = InfomapWrapper_addLink, 'addLinks' = InfomapWrapper_addLinks, 'addMultilayerLink' = InfomapWrapper_addMultilayerLink, 'addMultilayerLinks' = InfomapWrapper_addMultilayerLinks, 'addMultilayerIntraLink' = InfomapWrapper_addMultilayerIntraLink, 'addMultilayerIntraLinks' = InfomapWrapper_addMultilayerIntraLinks, 'addMultilayerInterLink' = InfomapWrapper_addMultilayerInterLink, 'addMultilayerInterLinks' = InfomapWrapper_addMultilayerInterLinks, 'getMultilayerStateId' = InfomapWrapper_getMultilayerStateId, 'setBipartiteStartId' = InfomapWrapper_setBipartiteStartId, 'getLinks' = InfomapWrapper_getLinks, 'getLinkResults' = InfomapWrapper_getLinkResults, 'getModules' = InfomapWrapper_getModules, 'getNodeData' = InfomapWrapper_getNodeData, 'codelength' = InfomapWrapper_codelength, 'getEntropyRate' = InfomapWrapper_getEntropyRate, 'getMultilevelModules' = InfomapWrapper_getMultilevelModules, 'iterLeafNodes' = InfomapWrapper_iterLeafNodes, 'iterTree' = InfomapWrapper_iterTree, 'run' = InfomapWrapper_run);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));
