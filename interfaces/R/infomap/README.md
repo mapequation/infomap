@@ -110,6 +110,7 @@ intra <- data.frame(
 result <- cluster_infomap_multilayer(intra, silent = TRUE, num_trials = 10)
 result$codelength
 result$nodes        # one row per state node, including a `layer_id` column
+result$modules      # named integer vector: state_id -> module_id
 ```
 
 For weighted inter-layer couplings that come from a different source than

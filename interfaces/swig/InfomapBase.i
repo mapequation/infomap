@@ -14,7 +14,10 @@
 %include "std_map.i"
 
 namespace std {
+#ifndef SWIGR
+    // R converts this map to a named integer vector (see Infomap.i).
     %template(map_uint_uint) std::map<unsigned int, unsigned int>;
+#endif
     %template(vector_double) std::vector<double>;
 }
 namespace infomap {

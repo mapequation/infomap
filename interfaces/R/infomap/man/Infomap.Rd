@@ -111,10 +111,12 @@ infomap R surface in 3.0.}
 
 \item{\code{bipartite_start_id}}{Get or set the bipartite start id.}
 
-\item{\code{modules}}{Top-level module assignment per node (named integer vector).}
+\item{\code{modules}}{Top-level module assignment per physical node, as
+\code{get_modules()} gives it (an error on a higher-order network).}
 
-\item{\code{multilevel_modules}}{List of integer paths for each node
-through the module hierarchy.}
+\item{\code{multilevel_modules}}{Module of each physical node on every module
+level, as \code{get_multilevel_modules()} gives it (an error on a
+higher-order network).}
 
 \item{\code{nodes}}{Per-state-node attributes (state id, physical id,
 module, flow, optional layer id).}
@@ -753,7 +755,8 @@ Get module assignment per leaf node.
 top-level modules, \code{-1} the bottom level.}
 
 \item{\code{states}}{If \code{TRUE}, return one entry per state node (for
-higher-order networks); otherwise one per physical node.}
+higher-order networks); otherwise one per physical node, which is
+an error on a higher-order network.}
 
 \item{\code{depth_level}}{Deprecated spelling of \code{level}; leaves the infomap
 R surface in 3.0.}
@@ -762,14 +765,15 @@ R surface in 3.0.}
 }
 \subsection{Returns}{
 A named integer vector mapping node id (or state id) to
-module id.
+module id, in id order.
 }
 }
 \if{html}{\out{<hr>}}
 \if{html}{\out{<a id="method-Infomap-get_multilevel_modules"></a>}}
 \if{latex}{\out{\hypertarget{method-Infomap-get_multilevel_modules}{}}}
 \subsection{Method \code{get_multilevel_modules()}}{
-Get the full module path for each leaf node.
+Get the module of each leaf node on every module level,
+from the top down.
 \subsection{Usage}{
 \if{html}{\out{<div class="r">}}\preformatted{InfomapClass$get_multilevel_modules(states = FALSE)}\if{html}{\out{</div>}}
 }
@@ -777,13 +781,14 @@ Get the full module path for each leaf node.
 \subsection{Arguments}{
 \if{html}{\out{<div class="arguments">}}
 \describe{
-\item{\code{states}}{If \code{TRUE}, use state ids for higher-order networks.}
+\item{\code{states}}{If \code{TRUE}, use state ids for higher-order networks;
+otherwise physical ids, which is an error on a higher-order network.}
 }
 \if{html}{\out{</div>}}
 }
 \subsection{Returns}{
-A named list mapping node id (or state id) to an integer
-vector of module ids per level.
+A named list mapping node id (or state id), in id order, to
+an integer vector of \code{num_levels - 1} module ids.
 }
 }
 \if{html}{\out{<hr>}}
@@ -860,13 +865,14 @@ Character (or \code{default}).
 \if{html}{\out{<a id="method-Infomap-get_names"></a>}}
 \if{latex}{\out{\hypertarget{method-Infomap-get_names}{}}}
 \subsection{Method \code{get_names()}}{
-Get all assigned node names.
+Get all assigned node names, also before \code{run()}.
 \subsection{Usage}{
 \if{html}{\out{<div class="r">}}\preformatted{InfomapClass$get_names()}\if{html}{\out{</div>}}
 }
 
 \subsection{Returns}{
-A named character vector mapping node id to name.
+A named character vector mapping node id to name, in id
+order.
 }
 }
 \if{html}{\out{<hr>}}
@@ -907,7 +913,8 @@ are available separately via \code{get_names()}.
 }
 
 \subsection{Returns}{
-A named character vector mapping state id to name.
+A named character vector mapping state id to name, in id
+order.
 }
 }
 \if{html}{\out{<hr>}}

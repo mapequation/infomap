@@ -1201,65 +1201,34 @@ InfomapClass <- R6::R6Class(
     # ----------------------------------------
     # Results
     # ----------------------------------------
-    # SWIG R does not auto-convert every STL type to native R types, so
-    # result accessors walk iterator/vector wrappers and accumulate values
-    # into R vectors.
+    # Each result accessor gets its values from one SWIG call to the C++
+    # function Python also calls (getModules, getMultilevelModules,
+    # getNodeData, getNames, getStateNames, getLinkResults), which the SWIGR
+    # typemaps in interfaces/swig/Infomap.i return as native R vectors.
 
     #' @description Get module assignment per leaf node.
     #' @param level Level of the hierarchy used for the module id. `1` gives
     #'   top-level modules, `-1` the bottom level.
     #' @param states If `TRUE`, return one entry per state node (for
-    #'   higher-order networks); otherwise one per physical node.
+    #'   higher-order networks); otherwise one per physical node, which is
+    #'   an error on a higher-order network.
     #' @param depth_level Deprecated spelling of `level`; leaves the infomap
     #'   R surface in 3.0.
     #' @return A named integer vector mapping node id (or state id) to
-    #'   module id.
+    #'   module id, in id order.
     get_modules = function(level = 1L, states = FALSE, depth_level = NULL) {
       level <- .resolve_level(level, depth_level, "get_modules")
-      it <- if (self$have_memory && !isTRUE(states)) {
-        private$.swig$iterTreePhysical(level)
-      } else {
-        private$.swig$iterLeafNodes(level)
-      }
-
-      n_max <- self$num_leaf_nodes
-      ids <- integer(n_max)
-      modules <- integer(n_max)
-      i <- 0L
-      while (!it$isEnd()) {
-        if (it$isLeaf()) {
-          i <- i + 1L
-          ids[i] <- as.integer(
-            if (isTRUE(states)) it$stateId else it$physicalId
-          )
-          modules[i] <- as.integer(it$moduleId())
-        }
-        it$stepForward()
-      }
-      ids <- ids[seq_len(i)]
-      modules <- modules[seq_len(i)]
-      names(modules) <- as.character(ids)
-      modules
+      private$.swig$getModules(as.integer(level), isTRUE(states))
     },
 
-    #' @description Get the full module path for each leaf node.
-    #' @param states If `TRUE`, use state ids for higher-order networks.
-    #' @return A named list mapping node id (or state id) to an integer
-    #'   vector of module ids per level.
+    #' @description Get the module of each leaf node on every module level,
+    #'   from the top down.
+    #' @param states If `TRUE`, use state ids for higher-order networks;
+    #'   otherwise physical ids, which is an error on a higher-order network.
+    #' @return A named list mapping node id (or state id), in id order, to
+    #'   an integer vector of `num_levels - 1` module ids.
     get_multilevel_modules = function(states = FALSE) {
-      depth <- self$num_levels
-      if (depth < 1L) {
-        return(structure(list(), names = character()))
-      }
-      per_level <- lapply(seq_len(depth), function(d) {
-        self$get_modules(d, states)
-      })
-      ids <- names(per_level[[1L]])
-      out <- lapply(ids, function(id) {
-        vapply(per_level, function(m) m[[id]], integer(1L))
-      })
-      names(out) <- ids
-      out
+      private$.swig$getMultilevelModules(isTRUE(states))
     },
 
     #' @description Get per-leaf-node attributes (state id, physical id,
@@ -1271,41 +1240,14 @@ InfomapClass <- R6::R6Class(
     #' @return A list of integer/numeric vectors.
     get_nodes = function(level = 1L, states = FALSE, depth_level = NULL) {
       level <- .resolve_level(level, depth_level, "get_nodes")
-      it <- if (self$have_memory && !isTRUE(states)) {
-        private$.swig$iterTreePhysical(level)
-      } else {
-        private$.swig$iterLeafNodes(level)
+      # On a higher-order network without `states`, getNodeData merges the
+      # state nodes of a physical node within each module.
+      nodes <- private$.swig$getNodeData(level, isTRUE(states))
+      columns <- c("state_id", "node_id", "module_id", "flow")
+      if (self$have_memory) {
+        columns <- c(columns, "layer_id")
       }
-
-      n_max <- self$num_leaf_nodes
-      state_id <- integer(n_max)
-      node_id <- integer(n_max)
-      module_id <- integer(n_max)
-      flow <- numeric(n_max)
-      layer_id <- integer(n_max)
-      has_layer <- self$have_memory
-      i <- 0L
-      while (!it$isEnd()) {
-        if (it$isLeaf()) {
-          i <- i + 1L
-          state_id[i] <- as.integer(it$stateId)
-          node_id[i] <- as.integer(it$physicalId)
-          module_id[i] <- as.integer(it$moduleId())
-          flow[i] <- as.numeric(it$data$flow)
-          if (has_layer) layer_id[i] <- as.integer(it$layerId)
-        }
-        it$stepForward()
-      }
-      out <- list(
-        state_id = state_id[seq_len(i)],
-        node_id = node_id[seq_len(i)],
-        module_id = module_id[seq_len(i)],
-        flow = flow[seq_len(i)]
-      )
-      if (has_layer) {
-        out$layer_id <- layer_id[seq_len(i)]
-      }
-      out
+      nodes[columns]
     },
 
     #' @description Get per-link weights and flow.
@@ -1318,28 +1260,7 @@ InfomapClass <- R6::R6Class(
     #' @return A `data.frame` with columns `source`, `target`, `weight`,
     #'   and `flow`.
     get_links = function() {
-      raw <- private$.swig$getLinkResults()
-      n <- as.integer(raw$size())
-
-      source <- integer(n)
-      target <- integer(n)
-      weight <- numeric(n)
-      flow <- numeric(n)
-
-      for (i in seq_len(n)) {
-        link <- raw$`__getitem__`(as.integer(i - 1L))
-        source[i] <- as.integer(link$source)
-        target[i] <- as.integer(link$target)
-        weight[i] <- as.numeric(link$weight)
-        flow[i] <- as.numeric(link$flow)
-      }
-
-      data.frame(
-        source = source,
-        target = target,
-        weight = weight,
-        flow = flow
-      )
+      data.frame(private$.swig$getLinkResults())
     },
 
     #' @description Look up a node's name.
@@ -1354,23 +1275,11 @@ InfomapClass <- R6::R6Class(
       name
     },
 
-    #' @description Get all assigned node names.
-    #' @return A named character vector mapping node id to name.
+    #' @description Get all assigned node names, also before `run()`.
+    #' @return A named character vector mapping node id to name, in id
+    #'   order.
     get_names = function() {
-      # SWIG R returns std::map as an opaque pointer, so walk leaf nodes
-      # and ask for each name individually.
-      ids <- self$get_nodes(level = 1L, states = TRUE)$node_id
-      ids <- unique(ids)
-      out <- vapply(
-        ids,
-        function(id) {
-          name <- private$.swig$getName(as.integer(id))
-          if (is.null(name)) "" else name
-        },
-        character(1L)
-      )
-      names(out) <- as.character(ids)
-      out[nzchar(out)]
+      private$.swig$getNames()
     },
 
     #' @description Look up a state node's name.
@@ -1378,8 +1287,8 @@ InfomapClass <- R6::R6Class(
     #' @param default Value returned when the state node has no name.
     #' @return Character (or `default`).
     get_state_name = function(state_id, default = NULL) {
-      name <- private$.swig$getStateName(as.integer(state_id))
-      if (identical(name, "")) {
+      name <- .lookup_by_id(private$.swig$getStateNames(), state_id)
+      if (is.na(name)) {
         return(default)
       }
       name
@@ -1390,22 +1299,10 @@ InfomapClass <- R6::R6Class(
     #' Populated for higher-order (state/memory) networks whose `*States`
     #' section names the state nodes; empty otherwise. Physical node names
     #' are available separately via `get_names()`.
-    #' @return A named character vector mapping state id to name.
+    #' @return A named character vector mapping state id to name, in id
+    #'   order.
     get_state_names = function() {
-      # SWIG R returns std::map as an opaque pointer, so walk state nodes
-      # and ask for each name individually.
-      ids <- self$get_nodes(level = 1L, states = TRUE)$state_id
-      ids <- unique(ids)
-      out <- vapply(
-        ids,
-        function(id) {
-          name <- private$.swig$getStateName(as.integer(id))
-          if (is.null(name)) "" else name
-        },
-        character(1L)
-      )
-      names(out) <- as.character(ids)
-      out[nzchar(out)]
+      private$.swig$getStateNames()
     },
 
     # ----------------------------------------
@@ -1605,12 +1502,14 @@ InfomapClass <- R6::R6Class(
         self$set_bipartite_start_id(value)
       }
     },
-    #' @field modules Top-level module assignment per node (named integer vector).
+    #' @field modules Top-level module assignment per physical node, as
+    #'   `get_modules()` gives it (an error on a higher-order network).
     modules = function() {
       self$get_modules(level = 1L, states = FALSE)
     },
-    #' @field multilevel_modules List of integer paths for each node
-    #'   through the module hierarchy.
+    #' @field multilevel_modules Module of each physical node on every module
+    #'   level, as `get_multilevel_modules()` gives it (an error on a
+    #'   higher-order network).
     multilevel_modules = function() {
       self$get_multilevel_modules(states = FALSE)
     },
