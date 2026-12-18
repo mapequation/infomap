@@ -56,7 +56,7 @@ private:
   void finalize(StateNetwork&, const Config&, bool) noexcept;
 
   void addFlowNote(const std::string& note);
-  void recordPageRank(unsigned int iterations, double error, bool converged, double rate, bool accelerated) noexcept;
+  void recordPageRank(unsigned int iterations, double error, bool converged, double rate, unsigned int acceleratedIterations) noexcept;
 
   double accumulateDanglingRank() const noexcept;
 
@@ -94,7 +94,7 @@ private:
   bool m_havePageRank = false;
   bool m_pageRankConverged = true;
   double m_pageRankRate = std::numeric_limits<double>::quiet_NaN();
-  bool m_pageRankAccelerated = false;
+  unsigned int m_pageRankAcceleratedIterations = 0;
 };
 
 inline void calculateFlow(StateNetwork& network, const Config& config)
