@@ -2,6 +2,7 @@ import os
 import signal
 import sys
 import warnings
+import weakref
 from collections import namedtuple
 from collections.abc import Mapping
 from contextlib import contextmanager
@@ -223,7 +224,27 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         # (engine re-ran since) raises instead of reading freed memory. The C++
         # result tree is rebuilt on every run() (design §7).
         self._generation = 0
-        self._result = None
+        # The latest run's Result, held weakly (see `_result`).
+        self._result_ref = None
+
+    @property
+    def _result(self):
+        """The Result of the latest run(), or None before the first run.
+
+        A Result owns its engine: it reads the engine's C++ result tree on
+        demand. The engine therefore refers back to it only weakly. A strong
+        reference both ways is a cycle that reference counting cannot free, so
+        every finished engine, with its network and result tree, would stay in
+        memory until a full cyclic collection; a worker running many short runs
+        then grows by the size of a network per run (#1465). When the caller has
+        already dropped the Result, a new one is built for the same generation:
+        the C++ result tree it reads is unchanged until the next run().
+        """
+        result = None if self._result_ref is None else self._result_ref()
+        if result is None and self._generation:
+            result = Result(self, generation=self._generation)
+            self._result_ref = weakref.ref(result)
+        return result
 
     # === BEGIN generated: Infomap option signatures (scripts/generate_binding_options.py) ===
     def __init__(
@@ -2383,8 +2404,9 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         # result tree is rebuilt on every run(), so any previously returned
         # Result becomes stale for node-level access (its eager scalars stay
         # valid).
-        self._result = build_result(self)
-        return self._result
+        result = build_result(self)
+        self._result_ref = weakref.ref(result)
+        return result
 
     def run_with_options(self, options, *, args=None, initial_partition=None):
         """Run Infomap using a reusable :class:`Options` instance.
