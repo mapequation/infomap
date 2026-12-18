@@ -346,11 +346,8 @@ test_that("cluster_infomap_multilayer() takes an initial_partition table", {
     )
   }
   by_layer <- optimized$nodes[c("layer_id", "node_id", "module_id")]
+  # The `modules` vector form is in test-bulk-results.R.
   for (form in list(optimized$nodes, by_layer)) {
     expect_equal(score(form)$codelength, optimized$codelength)
   }
-  expect_error(
-    score(optimized$modules),
-    "multilayer initial_partition is a table"
-  )
 })

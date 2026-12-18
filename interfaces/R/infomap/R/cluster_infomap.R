@@ -120,12 +120,13 @@ cluster_infomap <- function(
 
 # The result of cluster_infomap() and cluster_infomap_multilayer(). An igraph
 # graph's modules are keyed by vertex (.vertex_modules()); other input's by
-# node id.
+# node id, or by state id on a higher-order network, so that `modules` is a
+# partition Infomap$run(initial_partition =) takes back.
 .infomap_result <- function(im, tibble, mapping) {
   out <- list(
     nodes = as.data.frame(im, tibble = tibble),
     modules = if (is.null(mapping)) {
-      im$modules
+      im$get_modules(states = im$have_memory)
     } else {
       .vertex_modules(im, mapping)
     },
@@ -236,15 +237,18 @@ as.data.frame.infomap_result <- function(
 #'   `tibble` package). Default `FALSE` returns a plain data frame.
 #' @param initial_partition Optional partition: where the optimizer starts,
 #'   or, with `no_infomap = TRUE`, the partition whose codelength is
-#'   calculated. Give a data frame or matrix with columns `layer_id`,
-#'   `node_id` and `module_id`, or `state_id` and `module_id`, such as
-#'   `nodes` of an earlier result.
+#'   calculated. Give the forms `Infomap$run()` takes: a vector of module
+#'   ids keyed by state id, such as `modules` of an earlier result, or a
+#'   data frame or matrix with columns `layer_id`, `node_id` and
+#'   `module_id`, or `state_id` and `module_id`, such as `nodes` of an
+#'   earlier result.
 #' @param ... Named option overrides forwarded to [Infomap()].
 #'
 #' @return An object of class `"infomap_result"`. The `nodes` field
-#'   includes a `layer_id` column. `modules` lists the top modules of each
-#'   physical node, which can differ between layers, so it is not a
-#'   partition: pass `nodes` back as `initial_partition` instead.
+#'   includes a `layer_id` column. `modules` has one top module id per state
+#'   node, keyed by state id, so it can be passed back as
+#'   `initial_partition`; `nodes` maps each state id to its layer and
+#'   physical node.
 #'
 #' @examples
 #' # Intra-layer only: two triangles, one per layer.
@@ -278,18 +282,6 @@ cluster_infomap_multilayer <- function(
   ...
 ) {
   call_options <- list(...)
-  if (
-    !is.null(initial_partition) &&
-      !is.data.frame(initial_partition) &&
-      !is.matrix(initial_partition)
-  ) {
-    stop(
-      "A multilayer initial_partition is a table with columns layer_id, ",
-      "node_id and module_id, or state_id and module_id, such as `nodes` ",
-      "of an earlier result.",
-      call. = FALSE
-    )
-  }
   im <- do.call(Infomap, c(list(args = args, opts = opts), call_options))
   .add_multilayer_input(im, multilayer_edges, weight)
   im$run(initial_partition = initial_partition)

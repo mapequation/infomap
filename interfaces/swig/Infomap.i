@@ -377,6 +377,31 @@ bool infomapHostInterruptPoll(void*) { return PyErr_CheckSignals() != 0; }
 %}
 #endif
 
+#ifdef SWIGR
+// R-only: id-keyed std::map results become R vectors named by id, in id order
+// (the helpers are in the R conversion block below). Declared before
+// InfomapBase.i so they also apply to InfomapBase::getMultilevelModules, and
+// the maps get no %template for R, whose typemaps would replace these.
+// std_vector.i comes first so std::vector<unsigned int> below names the same
+// type as the vector_uint template (and keeps its SWIG class name).
+%include "std_vector.i"
+%typemap(out) std::map<unsigned int, unsigned int>
+  %{ $result = infomapRNamedIntegers($1); %}
+%typemap(out) std::map<unsigned int, std::vector<unsigned int>>
+  %{ $result = infomapRNamedIntegerVectors($1); %}
+%typemap(out) std::map<unsigned int, std::string>
+  %{ $result = infomapRNamedStrings($1); %}
+%typemap(out) const std::map<unsigned int, std::string>&
+  %{ $result = infomapRNamedStrings(*$1); %}
+
+%typemap(rtype) std::map<unsigned int, unsigned int> "integer";
+%typemap(rtype) std::map<unsigned int, std::vector<unsigned int>> "list";
+%typemap(rtype) std::map<unsigned int, std::string>, const std::map<unsigned int, std::string>& "character";
+%typemap(scoerceout) std::map<unsigned int, unsigned int>,
+  std::map<unsigned int, std::vector<unsigned int>>,
+  std::map<unsigned int, std::string>, const std::map<unsigned int, std::string>& %{ %}
+#endif
+
 %include "std_string.i"
 %include "Config.i"
 %include "InfomapBase.i"
@@ -387,12 +412,11 @@ bool infomapHostInterruptPoll(void*) { return PyErr_CheckSignals() != 0; }
 
 namespace std {
     %template(vector_uint) std::vector<unsigned int>;
-#ifndef SWIGPYTHON
-    %template(vector_link_result) std::vector<infomap::LinkResult>;
-#endif
+#ifndef SWIGR
     %template(map_uint_uint) std::map<unsigned int, unsigned int>;
     %template(map_uint_vector_uint) std::map<unsigned int, std::vector<unsigned int>>;
     %template(map_uint_string) std::map<unsigned int, std::string>;
+#endif
     %template(pair_uint_uint) std::pair<unsigned int, unsigned int>;
     %template(map_pair_uint_uint_double) std::map<std::pair<unsigned int, unsigned int>, double>;
 }
@@ -650,6 +674,156 @@ namespace infomap {
 void initRLogging();
 }
 %}
+
+// R-only: bulk result conversions. SWIG R has no output conversion for
+// std::map or for structs (it hands R an opaque pointer, or an S4 class that
+// R CMD check flags as undocumented), so the result getters return native R
+// vectors here, built in one C++ call instead of one SWIG call per node.
+%{
+#include <climits>
+
+namespace {
+
+// Ids beyond R's integer range become NA, as as.integer() would make them.
+SEXP infomapRIntegers(const std::vector<unsigned int>& values)
+{
+  SEXP out = Rf_allocVector(INTSXP, static_cast<R_xlen_t>(values.size()));
+  int* p = INTEGER(out);
+  for (std::size_t i = 0; i < values.size(); ++i)
+    p[i] = values[i] > static_cast<unsigned int>(INT_MAX) ? NA_INTEGER : static_cast<int>(values[i]);
+  return out;
+}
+
+SEXP infomapRDoubles(const std::vector<double>& values)
+{
+  SEXP out = Rf_allocVector(REALSXP, static_cast<R_xlen_t>(values.size()));
+  std::copy(values.begin(), values.end(), REAL(out));
+  return out;
+}
+
+// A named R list filled column by column; each column is stored in the
+// protected list as soon as it is built.
+class RColumns {
+public:
+  explicit RColumns(int numColumns)
+      : m_list(Rf_protect(Rf_allocVector(VECSXP, numColumns))),
+        m_names(Rf_protect(Rf_allocVector(STRSXP, numColumns))) {}
+
+  void add(const char* name, SEXP column)
+  {
+    SET_VECTOR_ELT(m_list, m_size, column);
+    SET_STRING_ELT(m_names, m_size, Rf_mkChar(name));
+    ++m_size;
+  }
+
+  SEXP finish()
+  {
+    Rf_setAttrib(m_list, R_NamesSymbol, m_names);
+    Rf_unprotect(2);
+    return m_list;
+  }
+
+private:
+  SEXP m_list;
+  SEXP m_names;
+  int m_size = 0;
+};
+
+// Names `out` by the ids (keys) of `map`, in id order; returns `out`.
+template <typename Map>
+SEXP infomapRNameById(SEXP out, const Map& map)
+{
+  Rf_protect(out);
+  SEXP names = Rf_protect(Rf_allocVector(STRSXP, static_cast<R_xlen_t>(map.size())));
+  R_xlen_t i = 0;
+  for (const auto& entry : map)
+    SET_STRING_ELT(names, i++, Rf_mkChar(std::to_string(entry.first).c_str()));
+  Rf_setAttrib(out, R_NamesSymbol, names);
+  Rf_unprotect(2);
+  return out;
+}
+
+// Id -> module map as an integer vector named by id.
+SEXP infomapRNamedIntegers(const std::map<unsigned int, unsigned int>& map)
+{
+  std::vector<unsigned int> values;
+  values.reserve(map.size());
+  for (const auto& entry : map)
+    values.push_back(entry.second);
+  return infomapRNameById(infomapRIntegers(values), map);
+}
+
+// Id -> module path map as a list of integer vectors named by id.
+SEXP infomapRNamedIntegerVectors(const std::map<unsigned int, std::vector<unsigned int>>& map)
+{
+  SEXP out = Rf_protect(Rf_allocVector(VECSXP, static_cast<R_xlen_t>(map.size())));
+  R_xlen_t i = 0;
+  for (const auto& entry : map)
+    SET_VECTOR_ELT(out, i++, infomapRIntegers(entry.second));
+  Rf_unprotect(1);
+  return infomapRNameById(out, map);
+}
+
+// Id -> name map as a character vector named by id.
+SEXP infomapRNamedStrings(const std::map<unsigned int, std::string>& map)
+{
+  SEXP out = Rf_protect(Rf_allocVector(STRSXP, static_cast<R_xlen_t>(map.size())));
+  R_xlen_t i = 0;
+  for (const auto& entry : map)
+    SET_STRING_ELT(out, i++, Rf_mkCharLen(entry.second.data(), static_cast<int>(entry.second.size())));
+  Rf_unprotect(1);
+  return infomapRNameById(out, map);
+}
+
+} // namespace
+%}
+
+// Converted to plain R values below, so no S4 class is generated for them.
+%ignore infomap::NodeData;
+%ignore infomap::LinkResult;
+
+%typemap(out) infomap::NodeData
+{
+  const infomap::NodeData& d = $1;
+  RColumns columns(10);
+  columns.add("node_id", infomapRIntegers(d.node_id));
+  columns.add("state_id", infomapRIntegers(d.state_id));
+  columns.add("module_id", infomapRIntegers(d.module_id));
+  columns.add("flow", infomapRDoubles(d.flow));
+  columns.add("depth", infomapRIntegers(d.depth));
+  columns.add("layer_id", infomapRIntegers(d.layer_id));
+  columns.add("child_index", infomapRIntegers(d.child_index));
+  columns.add("modular_centrality", infomapRDoubles(d.modular_centrality));
+  columns.add("path_flat", infomapRIntegers(d.path_flat));
+  columns.add("path_len", infomapRIntegers(d.path_len));
+  $result = columns.finish();
+}
+
+%typemap(out) std::vector<infomap::LinkResult>
+{
+  const std::vector<infomap::LinkResult>& links = $1;
+  std::vector<unsigned int> source, target;
+  std::vector<double> weight, flow;
+  source.reserve(links.size());
+  target.reserve(links.size());
+  weight.reserve(links.size());
+  flow.reserve(links.size());
+  for (const auto& link : links) {
+    source.push_back(link.source);
+    target.push_back(link.target);
+    weight.push_back(link.weight);
+    flow.push_back(link.flow);
+  }
+  RColumns columns(4);
+  columns.add("source", infomapRIntegers(source));
+  columns.add("target", infomapRIntegers(target));
+  columns.add("weight", infomapRDoubles(weight));
+  columns.add("flow", infomapRDoubles(flow));
+  $result = columns.finish();
+}
+
+%typemap(rtype) infomap::NodeData, std::vector<infomap::LinkResult> "list";
+%typemap(scoerceout) infomap::NodeData, std::vector<infomap::LinkResult> %{ %}
 #endif
 
 /* Parse the header file to generate wrappers */
