@@ -35661,6 +35661,42 @@ R_swig_StateNetwork_flowAccelerated ( SEXP self, SEXP s_swig_copy)
 
 
 SWIGEXPORT SEXP
+R_swig_StateNetwork_flowAcceleratedIterations ( SEXP self, SEXP s_swig_copy)
+{
+  {
+    unsigned int result;
+    infomap::StateNetwork *arg1 = 0 ;
+    void *argp1 = 0 ;
+    int res1 = 0 ;
+    unsigned int r_nprotect = 0;
+    SEXP r_ans = R_NilValue ;
+    VMAXTYPE r_vmax = vmaxget() ;
+    
+    res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__StateNetwork, 0 |  0 );
+    if (!SWIG_IsOK(res1)) {
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "StateNetwork_flowAcceleratedIterations" "', argument " "1"" of type '" "infomap::StateNetwork const *""'"); 
+    }
+    arg1 = reinterpret_cast< infomap::StateNetwork * >(argp1);
+    {
+      try {
+        result = (unsigned int)((infomap::StateNetwork const *)arg1)->flowAcceleratedIterations();
+      } catch (const std::exception& e) {
+        SWIG_exception(SWIG_RuntimeError, e.what());
+      }
+    }
+    r_ans = SWIG_From_int(static_cast< int >(result));
+    vmaxset(r_vmax);
+    if(r_nprotect)  Rf_unprotect(r_nprotect);
+    
+    return r_ans;
+    fail: SWIGUNUSED;
+  }
+  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
+  return R_NilValue;
+}
+
+
+SWIGEXPORT SEXP
 R_swig_StateNetwork_haveNodeWeights ( SEXP self, SEXP s_swig_copy)
 {
   {
@@ -48227,6 +48263,7 @@ SWIGINTERN R_CallMethodDef CallEntries[] = {
    {"R_swig_InfomapBase_writeNewickTree__SWIG_2", (DL_FUNC) &R_swig_InfomapBase_writeNewickTree__SWIG_2, 2},
    {"R_swig_InfomapWrapper_getMultilevelModules__SWIG_1", (DL_FUNC) &R_swig_InfomapWrapper_getMultilevelModules__SWIG_1, 2},
    {"R_swig_new_InfoNode__SWIG_3", (DL_FUNC) &R_swig_new_InfoNode__SWIG_3, 4},
+   {"R_swig_StateNetwork_flowAcceleratedIterations", (DL_FUNC) &R_swig_StateNetwork_flowAcceleratedIterations, 2},
    {"R_swig_StateNetwork_haveMemoryInput", (DL_FUNC) &R_swig_StateNetwork_haveMemoryInput, 2},
    {"R_swig_Config_flowModel_get", (DL_FUNC) &R_swig_Config_flowModel_get, 1},
    {"R_swig_new_InfoNode__SWIG_4", (DL_FUNC) &R_swig_new_InfoNode__SWIG_4, 0},
