@@ -1,3 +1,6 @@
+from itertools import groupby
+
+
 def is_numpy_input(value):
     return value.__class__.__module__.startswith("numpy")
 
@@ -204,3 +207,75 @@ def add_bulk_links(
         length_description=length_description,
     )
     list_method(*sequences)
+
+
+# Node input. Each public node method (Infomap's and Network's) reads its input
+# into rows here and hands the engine whole columns, one call per batch instead
+# of one per node.
+
+
+def _node_row(node_id, name=None, teleportation_weight=None):
+    """The arguments of one ``add_node`` call as a row.
+
+    An empty name, like ``None``, leaves the node's name unset, and a weight of
+    ``None`` leaves its weight unset.
+    """
+    if name is not None and not len(name):
+        name = None
+    return node_id, name, teleportation_weight
+
+
+def _node_rows(nodes):
+    if hasattr(nodes, "items"):
+        return [
+            _node_row(node, attr) if isinstance(attr, str) else _node_row(node, *attr)
+            for node, attr in nodes.items()
+        ]
+    return [
+        _node_row(node) if isinstance(node, int) else _node_row(*node) for node in nodes
+    ]
+
+
+def _add_rows(add, rows, num_ids):
+    """Add rows in order through the engine's batch overloads.
+
+    A row is its ``num_ids`` ids followed by optional values, ``None`` where
+    not given. Each overload takes only the columns it sets, with one value per
+    row, so the rows go in one call per run of consecutive rows that give the
+    same values. Usual input gives the same values throughout: one call.
+    """
+    for given, run in groupby(
+        rows, key=lambda row: tuple(value is not None for value in row[num_ids:])
+    ):
+        columns = list(zip(*run, strict=True))
+        optional = (
+            column for column, has in zip(columns[num_ids:], given, strict=True) if has
+        )
+        add(*columns[:num_ids], *optional)
+
+
+def add_nodes(core, nodes):
+    """Add nodes given as ``add_nodes`` takes them, in order."""
+    _add_rows(core.addNodes, _node_rows(nodes), num_ids=1)
+
+
+def _state_node_row(state_id, node_id, name=None, teleportation_weight=None):
+    # An unnamed state node and one with an empty name are the same node.
+    return state_id, node_id, name or None, teleportation_weight
+
+
+def add_state_nodes(core, state_nodes):
+    """Add state nodes given as ``add_state_nodes`` takes them, in order."""
+    rows = state_nodes.items() if hasattr(state_nodes, "items") else state_nodes
+    _add_rows(core.addStateNodes, [_state_node_row(*row) for row in rows], num_ids=2)
+
+
+def _name_row(node_id, name):
+    return node_id, "" if name is None else name
+
+
+def set_names(core, names):
+    """Set names given as ``set_names`` takes them."""
+    rows = names.items() if hasattr(names, "items") else names
+    rows = [_name_row(*row) for row in rows]
+    core.addNames([row[0] for row in rows], [row[1] for row in rows])

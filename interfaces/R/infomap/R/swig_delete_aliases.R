@@ -51,4 +51,7 @@ delete_std__pairT_unsigned_int_unsigned_int_t <- function(obj) {
   delete_pair_uint_uint(obj)
 }
 delete_std__vectorT_double_t <- function(obj) delete_vector_double(obj)
+# The string vector template has no name, so SWIG wraps no destructor for it,
+# and its only objects belong to a Config (Config_additionalInput_get).
+delete_std__vectorT_std__string_t <- function(obj) invisible(NULL)
 delete_std__vectorT_unsigned_int_t <- function(obj) delete_vector_uint(obj)

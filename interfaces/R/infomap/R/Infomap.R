@@ -180,6 +180,68 @@ Infomap <- function(args = NULL, opts = NULL, ...) {
   )
 }
 
+# Node input. The node methods read their input into rows, one per node, and
+# hand the engine whole columns: one call per batch instead of one per node.
+
+# The arguments of one add_node() call as a row; NULL leaves that column unset.
+.node_row <- function(node_id, name = NULL, teleportation_weight = NULL) {
+  list(
+    node_id = node_id,
+    name = if (!is.null(name)) as.character(name),
+    teleportation_weight = if (!is.null(teleportation_weight)) {
+      as.numeric(teleportation_weight)
+    }
+  )
+}
+
+# The arguments of one add_state_node() call as a row; NULL leaves that column
+# unset.
+.state_node_row <- function(
+  state_id,
+  node_id,
+  name = NULL,
+  teleportation_weight = NULL
+) {
+  list(
+    state_id = state_id,
+    node_id = node_id,
+    name = if (!is.null(name)) as.character(name),
+    teleportation_weight = if (!is.null(teleportation_weight)) {
+      as.numeric(teleportation_weight)
+    }
+  )
+}
+
+# Adds rows in order through add(), whose arguments are the rows' fields: one
+# call per run of consecutive rows that give the same fields, each field a
+# column, NULL where the run does not give it. Usual input gives the same
+# fields throughout: one call.
+.add_rows <- function(rows, add) {
+  if (length(rows) == 0L) {
+    return(invisible())
+  }
+  given <- vapply(
+    rows,
+    function(row) paste(!vapply(row, is.null, logical(1L)), collapse = ""),
+    character(1L)
+  )
+  run_lengths <- rle(given)$lengths
+  runs <- split(seq_along(rows), rep(seq_along(run_lengths), run_lengths))
+  fields <- names(rows[[1L]])
+  for (run in runs) {
+    columns <- lapply(fields, function(field) {
+      unlist(lapply(rows[run], `[[`, field))
+    })
+    names(columns) <- fields
+    do.call(add, columns)
+  }
+}
+
+# set_name()'s name: NULL clears the name.
+.name_value <- function(name) {
+  if (is.null(name)) "" else as.character(name)
+}
+
 .network_input_columns <- function(input, columns) {
   if (is.matrix(input)) {
     lapply(columns, function(index) input[, index])
@@ -395,20 +457,7 @@ InfomapClass <- R6::R6Class(
     #' @param name Optional node name.
     #' @param teleportation_weight Optional teleportation weight.
     add_node = function(node_id, name = NULL, teleportation_weight = NULL) {
-      id <- .as_ids(node_id, "node id")
-      if (!is.null(name) && !is.null(teleportation_weight)) {
-        private$.swig$addNode(
-          id,
-          as.character(name),
-          as.numeric(teleportation_weight)
-        )
-      } else if (!is.null(name)) {
-        private$.swig$addNode(id, as.character(name))
-      } else if (!is.null(teleportation_weight)) {
-        private$.swig$addNode(id, as.numeric(teleportation_weight))
-      } else {
-        private$.swig$addNode(id)
-      }
+      private$.add_node_columns(node_id, name, teleportation_weight)
       invisible(self)
     },
 
@@ -418,32 +467,34 @@ InfomapClass <- R6::R6Class(
     #'   named list/vector mapping `node_id` to `name` or to
     #'   `c(name, teleportation_weight)`.
     add_nodes = function(nodes) {
-      if (is.null(names(nodes))) {
-        for (entry in nodes) {
+      rows <- if (is.null(names(nodes))) {
+        lapply(nodes, function(entry) {
           if (length(entry) == 1L && is.numeric(entry)) {
-            self$add_node(entry)
+            .node_row(entry)
           } else {
-            args <- as.list(entry)
-            do.call(self$add_node, args)
+            do.call(.node_row, as.list(entry))
           }
-        }
+        })
       } else {
-        for (id_str in names(nodes)) {
-          attr <- nodes[[id_str]]
-          id <- .as_ids(id_str, "node id")
-          if (is.character(attr) && length(attr) == 1L) {
-            self$add_node(id, name = attr)
-          } else if (is.list(attr) || length(attr) > 1L) {
-            self$add_node(
-              id,
-              name = as.character(attr[[1]]),
-              teleportation_weight = as.numeric(attr[[2]])
-            )
-          } else {
-            self$add_node(id, name = as.character(attr))
-          }
-        }
+        Map(
+          function(id_str, attr) {
+            if (is.character(attr) && length(attr) == 1L) {
+              .node_row(id_str, name = attr)
+            } else if (is.list(attr) || length(attr) > 1L) {
+              .node_row(
+                id_str,
+                name = as.character(attr[[1]]),
+                teleportation_weight = as.numeric(attr[[2]])
+              )
+            } else {
+              .node_row(id_str, name = as.character(attr))
+            }
+          },
+          names(nodes),
+          nodes
+        )
       }
+      .add_rows(rows, private$.add_node_columns)
       invisible(self)
     },
 
@@ -452,34 +503,37 @@ InfomapClass <- R6::R6Class(
     #' @param node_id Integer physical node id.
     #' @param name Optional name of the state node itself, as opposed to the
     #'   physical node.
-    add_state_node = function(state_id, node_id, name = NULL) {
-      id <- .as_ids(state_id, "state id")
-      phys_id <- .as_ids(node_id, "node id")
-      if (!is.null(name)) {
-        private$.swig$addStateNode(id, phys_id, as.character(name))
-      } else {
-        private$.swig$addStateNode(id, phys_id)
-      }
+    #' @param teleportation_weight Optional state node weight, as the third
+    #'   field of a `*States` line.
+    add_state_node = function(
+      state_id,
+      node_id,
+      name = NULL,
+      teleportation_weight = NULL
+    ) {
+      private$.add_state_node_columns(
+        state_id,
+        node_id,
+        name,
+        teleportation_weight
+      )
       invisible(self)
     },
 
     #' @description Add many state nodes at once.
-    #' @param state_nodes A list of `c(state_id, node_id)` or
-    #'   `c(state_id, node_id, name)` vectors, or a named list/vector mapping
-    #'   `state_id` to `node_id`.
+    #' @param state_nodes A list of `c(state_id, node_id)`,
+    #'   `c(state_id, node_id, name)` or
+    #'   `c(state_id, node_id, name, teleportation_weight)` vectors, or a named
+    #'   list/vector mapping `state_id` to `node_id`.
     add_state_nodes = function(state_nodes) {
-      if (is.null(names(state_nodes))) {
-        for (entry in state_nodes) {
-          do.call(self$add_state_node, as.list(entry))
-        }
+      rows <- if (is.null(names(state_nodes))) {
+        lapply(state_nodes, function(entry) {
+          do.call(.state_node_row, as.list(entry))
+        })
       } else {
-        for (state_str in names(state_nodes)) {
-          self$add_state_node(
-            .as_ids(state_str, "state id"),
-            state_nodes[[state_str]]
-          )
-        }
+        Map(.state_node_row, names(state_nodes), state_nodes)
       }
+      .add_rows(rows, private$.add_state_node_columns)
       invisible(self)
     },
 
@@ -487,10 +541,7 @@ InfomapClass <- R6::R6Class(
     #' @param node_id Integer node id.
     #' @param name Node name (character). `NULL` clears the name.
     set_name = function(node_id, name) {
-      if (is.null(name)) {
-        name <- ""
-      }
-      private$.swig$addName(.as_ids(node_id, "node id"), as.character(name))
+      private$.add_name_columns(node_id, .name_value(name))
       invisible(self)
     },
 
@@ -499,14 +550,13 @@ InfomapClass <- R6::R6Class(
     #'   list/vector mapping `node_id` to `name`.
     set_names = function(mapping) {
       if (is.null(names(mapping))) {
-        for (entry in mapping) {
-          self$set_name(entry[[1L]], entry[[2L]])
-        }
+        ids <- lapply(mapping, `[[`, 1L)
+        values <- lapply(mapping, function(entry) .name_value(entry[[2L]]))
       } else {
-        for (id_str in names(mapping)) {
-          self$set_name(.as_ids(id_str, "node id"), mapping[[id_str]])
-        }
+        ids <- names(mapping)
+        values <- lapply(ids, function(id_str) .name_value(mapping[[id_str]]))
       }
+      private$.add_name_columns(unlist(ids), unlist(values))
       invisible(self)
     },
 
@@ -1042,10 +1092,10 @@ InfomapClass <- R6::R6Class(
       }
 
       if (!has_phys && is.character(vertex_names)) {
-        for (i in seq_len(igraph::vcount(g))) {
-          self$add_node(vertex_ids[i], name = vertex_names[i])
-        }
+        private$.add_node_columns(vertex_ids, vertex_names)
       }
+      # Only a real igraph "name" attribute names the state nodes (see above).
+      state_names <- if (is.character(raw_vertex_names)) raw_vertex_names
 
       # Vertex names are captured in `mapping` above; edge endpoints use
       # R igraph's 1-indexed vertex ids.
@@ -1055,17 +1105,7 @@ InfomapClass <- R6::R6Class(
       if (has_phys && has_layer) {
         # Multilayer state network.
         layers <- .as_ids(igraph::vertex_attr(g, layer_id), "layer id")
-        for (i in seq_len(igraph::vcount(g))) {
-          if (is.character(raw_vertex_names)) {
-            self$add_state_node(
-              vertex_ids[i],
-              phys[i],
-              name = raw_vertex_names[i]
-            )
-          } else {
-            self$add_state_node(vertex_ids[i], phys[i])
-          }
-        }
+        private$.add_state_node_columns(vertex_ids, phys, state_names)
 
         if (isTRUE(multilayer_inter_intra_format)) {
           edge_sources <- edges[, 1L]
@@ -1106,29 +1146,21 @@ InfomapClass <- R6::R6Class(
             )
           }
         } else {
-          for (e in seq_len(nrow(edges))) {
-            s <- edges[e, 1L]
-            t <- edges[e, 2L]
-            self$add_multilayer_link(
-              c(layers[s], phys[s]),
-              c(layers[t], phys[t]),
-              weights[e]
+          sources <- edges[, 1L]
+          targets <- edges[, 2L]
+          self$add_multilayer_links(
+            cbind(
+              layers[sources],
+              phys[sources],
+              layers[targets],
+              phys[targets],
+              weights
             )
-          }
+          )
         }
       } else if (has_phys) {
         # State network without explicit layer info.
-        for (i in seq_len(igraph::vcount(g))) {
-          if (is.character(raw_vertex_names)) {
-            self$add_state_node(
-              vertex_ids[i],
-              phys[i],
-              name = raw_vertex_names[i]
-            )
-          } else {
-            self$add_state_node(vertex_ids[i], phys[i])
-          }
-        }
+        private$.add_state_node_columns(vertex_ids, phys, state_names)
         self$add_links(cbind(edges[, 1L], edges[, 2L], weights))
       } else {
         # Plain network.
@@ -1545,6 +1577,43 @@ InfomapClass <- R6::R6Class(
     .directed_from_igraph = FALSE,
     .igraph_vcount = NULL,
     .igraph_have_memory = FALSE,
+
+    # Each node method ends in one of these, which validate a whole column at
+    # once and make one engine call, to the overload that takes the columns
+    # given. A NULL name or weight column is not given: those nodes keep the
+    # name or weight they have. Arguments are named as the rows' fields.
+    .add_node_columns = function(
+      node_id,
+      name = NULL,
+      teleportation_weight = NULL
+    ) {
+      columns <- list(
+        .as_ids(node_id, "node id"),
+        if (!is.null(name)) as.character(name),
+        if (!is.null(teleportation_weight)) as.numeric(teleportation_weight)
+      )
+      do.call(private$.swig$addNodes, Filter(Negate(is.null), columns))
+    },
+    .add_state_node_columns = function(
+      state_id,
+      node_id,
+      name = NULL,
+      teleportation_weight = NULL
+    ) {
+      columns <- list(
+        .as_ids(state_id, "state id"),
+        .as_ids(node_id, "node id"),
+        if (!is.null(name)) as.character(name),
+        if (!is.null(teleportation_weight)) as.numeric(teleportation_weight)
+      )
+      do.call(private$.swig$addStateNodes, Filter(Negate(is.null), columns))
+    },
+    .add_name_columns = function(node_ids, names) {
+      private$.swig$addNames(
+        .as_ids(node_ids, "node id"),
+        as.character(names)
+      )
+    },
 
     # The engine holds the partition for one run; R keeps no copy. NULL
     # clears it.

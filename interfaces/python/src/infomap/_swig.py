@@ -2119,6 +2119,15 @@ class StateNetwork(object):
     def addLinks(self, sourceIds, targetIds, weights):
         return _infomap.StateNetwork_addLinks(self, sourceIds, targetIds, weights)
 
+    def addNodes(self, *args):
+        return _infomap.StateNetwork_addNodes(self, *args)
+
+    def addStateNodes(self, *args):
+        return _infomap.StateNetwork_addStateNodes(self, *args)
+
+    def addNames(self, ids, names):
+        return _infomap.StateNetwork_addNames(self, ids, names)
+
     def removeLink(self, sourceId, targetId):
         return _infomap.StateNetwork_removeLink(self, sourceId, targetId)
 
@@ -3156,8 +3165,14 @@ class InfomapWrapper(InfomapBase):
     def addNode(self, *args):
         return _infomap.InfomapWrapper_addNode(self, *args)
 
+    def addNodes(self, *args):
+        return _infomap.InfomapWrapper_addNodes(self, *args)
+
     def addName(self, id, name):
         return _infomap.InfomapWrapper_addName(self, id, name)
+
+    def addNames(self, ids, names):
+        return _infomap.InfomapWrapper_addNames(self, ids, names)
 
     def getName(self, id):
         return _infomap.InfomapWrapper_getName(self, id)
@@ -3173,6 +3188,9 @@ class InfomapWrapper(InfomapBase):
 
     def addStateNode(self, *args):
         return _infomap.InfomapWrapper_addStateNode(self, *args)
+
+    def addStateNodes(self, *args):
+        return _infomap.InfomapWrapper_addStateNodes(self, *args)
 
     def addLink(self, *args):
         return _infomap.InfomapWrapper_addLink(self, *args)

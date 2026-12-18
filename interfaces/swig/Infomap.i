@@ -385,6 +385,10 @@ bool infomapHostInterruptPoll(void*) { return PyErr_CheckSignals() != 0; }
 // std_vector.i comes first so std::vector<unsigned int> below names the same
 // type as the vector_uint template (and keeps its SWIG class name).
 %include "std_vector.i"
+// SWIG R's typemaps for character vectors (R type, overload check, coercion)
+// are written for std::vector<std::basic_string<char> >, which std::string
+// does not match here, so the names columns of the batch setters take them over.
+%apply std::vector<std::basic_string<char> >& { const std::vector<std::string>& };
 %typemap(out) std::map<unsigned int, unsigned int>
   %{ $result = infomapRNamedIntegers($1); %}
 %typemap(out) std::map<unsigned int, std::vector<unsigned int>>
@@ -412,6 +416,9 @@ bool infomapHostInterruptPoll(void*) { return PyErr_CheckSignals() != 0; }
 
 namespace std {
     %template(vector_uint) std::vector<unsigned int>;
+    // No name: SWIG converts the names columns (Python lists, R character
+    // vectors) without generating a string vector class nobody calls.
+    %template() std::vector<std::string>;
 #ifndef SWIGR
     %template(map_uint_uint) std::map<unsigned int, unsigned int>;
     %template(map_uint_vector_uint) std::map<unsigned int, std::vector<unsigned int>>;

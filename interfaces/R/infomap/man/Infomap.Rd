@@ -268,7 +268,12 @@ named list/vector mapping \code{node_id} to \code{name} or to
 \subsection{Method \code{add_state_node()}}{
 Add a state node.
 \subsection{Usage}{
-\if{html}{\out{<div class="r">}}\preformatted{InfomapClass$add_state_node(state_id, node_id, name = NULL)}\if{html}{\out{</div>}}
+\if{html}{\out{<div class="r">}}\preformatted{InfomapClass$add_state_node(
+  state_id,
+  node_id,
+  name = NULL,
+  teleportation_weight = NULL
+)}\if{html}{\out{</div>}}
 }
 
 \subsection{Arguments}{
@@ -280,6 +285,9 @@ Add a state node.
 
 \item{\code{name}}{Optional name of the state node itself, as opposed to the
 physical node.}
+
+\item{\code{teleportation_weight}}{Optional state node weight, as the third
+field of a \verb{*States} line.}
 }
 \if{html}{\out{</div>}}
 }
@@ -296,9 +304,10 @@ Add many state nodes at once.
 \subsection{Arguments}{
 \if{html}{\out{<div class="arguments">}}
 \describe{
-\item{\code{state_nodes}}{A list of \code{c(state_id, node_id)} or
-\code{c(state_id, node_id, name)} vectors, or a named list/vector mapping
-\code{state_id} to \code{node_id}.}
+\item{\code{state_nodes}}{A list of \code{c(state_id, node_id)},
+\code{c(state_id, node_id, name)} or
+\code{c(state_id, node_id, name, teleportation_weight)} vectors, or a named
+list/vector mapping \code{state_id} to \code{node_id}.}
 }
 \if{html}{\out{</div>}}
 }
