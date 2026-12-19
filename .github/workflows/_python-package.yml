@@ -46,33 +46,10 @@ env:
   MACOS_DEPLOYMENT_TARGET: "15.0"
 
 jobs:
-  swig-freshness:
-    if: inputs.run-tests && (inputs.mode == 'full' || inputs.run-swig-freshness)
-    name: Python SWIG freshness
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ inputs.ref || github.sha }}
-
-      - name: Set up Python
-        uses: ./.github/actions/setup-python-build
-        with:
-          python-version: "3.14"
-
-      - name: Set up SWIG
-        uses: ./.github/actions/setup-swig
-
-      - name: Verify tracked SWIG outputs
-        run: make test-python-swig-freshness
-
-  # Runs in parallel with swig-freshness rather than after it: freshness is an
-  # independent invariant that produces no artifact the tests consume, and CI
-  # Summary already requires both to be green, so a stale-SWIG failure surfaces
-  # on its own without gating the (much longer) test matrix.
+  # The SWIG freshness check is a step of the ubuntu 3.14 test leg, not its own
+  # job: it takes ~15 s, and a runner of its own counted against the free
+  # plan's 20 concurrent jobs. The test legs run with fail-fast off in full
+  # mode, so a stale-SWIG failure still leaves the other legs running.
   tests:
     if: inputs.run-tests
     name: Python ${{ matrix.os }} / ${{ matrix.python-version }}
@@ -116,6 +93,14 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           install-build-tooling: "true"
+
+      - name: Set up SWIG
+        if: matrix.run-full-suite && (inputs.mode == 'full' || inputs.run-swig-freshness)
+        uses: ./.github/actions/setup-swig
+
+      - name: Verify tracked SWIG outputs
+        if: matrix.run-full-suite && (inputs.mode == 'full' || inputs.run-swig-freshness)
+        run: make test-python-swig-freshness
 
       - name: Set up ccache
         uses: ./.github/actions/setup-ccache
