@@ -196,6 +196,21 @@ def perplexity(p):
     return 2 ** entropy(p)
 
 
+def _counts_as_module(module, level):
+    """Whether a tree node counts as a module at ``level`` for effective_num_modules.
+
+    ``level=-1`` counts the leaf modules. Otherwise count the modules at
+    ``level``, plus each leaf module that ends above it, which then stands for
+    itself on that level as in ``get_modules(level)``. Leaf nodes are never
+    modules.
+    """
+    if level == -1:
+        return module.is_leaf_module
+    if module.is_leaf:
+        return False
+    return module.depth == level or (module.is_leaf_module and module.depth < level)
+
+
 def _to_dataframe_sort_columns(sort, dataframe_columns):
     if sort is True:
         sort_columns = [
@@ -331,9 +346,7 @@ class _InfomapResultsMixin:
             [
                 module.flow
                 for module in self._get_tree_impl(depth_level)
-                if depth_level == -1
-                and module.is_leaf_module
-                or module.depth == depth_level
+                if _counts_as_module(module, depth_level)
             ]
         )
 

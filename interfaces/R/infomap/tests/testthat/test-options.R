@@ -259,3 +259,40 @@ test_that("the comma-list output option still accepts a vector", {
     fixed = TRUE
   )
 })
+
+test_that("logical options reject values that are not TRUE or FALSE", {
+  expect_error(
+    construct_args(NULL, infomap_options(directed = 1)),
+    "directed must be TRUE or FALSE"
+  )
+  expect_error(
+    construct_args(NULL, infomap_options(directed = NA)),
+    "directed must be TRUE or FALSE"
+  )
+  expect_error(
+    construct_args(NULL, infomap_options(two_level = 1)),
+    "two_level must be TRUE or FALSE"
+  )
+  expect_error(
+    construct_args(NULL, infomap_options(two_level = c(TRUE, TRUE))),
+    "two_level must be TRUE or FALSE"
+  )
+  expect_error(
+    construct_args(NULL, infomap_options(no_self_links = "yes")),
+    "no_self_links must be TRUE or FALSE"
+  )
+  expect_error(
+    Infomap(directed = 1, silent = TRUE),
+    "directed must be TRUE or FALSE"
+  )
+
+  expect_equal(
+    construct_args(NULL, infomap_options(two_level = TRUE)),
+    "--two-level"
+  )
+  expect_equal(construct_args(NULL, infomap_options(two_level = FALSE)), "")
+  expect_equal(
+    construct_args(NULL, infomap_options(no_self_links = TRUE)),
+    "--no-self-links"
+  )
+})
