@@ -1298,6 +1298,52 @@ TEST_CASE("JSON fields inside nested objects do not reach the node or edge (#145
   CHECK(sink.links[1].weight == doctest::Approx(1.0));
 }
 
+TEST_CASE("Text node and state weights must be finite and non-negative (#1437) [fast][core][parser]")
+{
+  // *States read the weight with strtod and only checked the sign, so nan and inf
+  // passed and the run failed later on a degenerate flow. *Vertices read it with
+  // `>> double`, which fails on nan, so the node silently kept weight 1.
+  const auto parse = [](const std::string& body, std::string& message) {
+    const std::string path = "text_node_weight_test.net";
+    {
+      std::ofstream out(path.c_str());
+      out << body;
+    }
+    FakeInputSink sink;
+    bool ok = true;
+    try {
+      infomap::input::parseNetworkInput(path, sink, defaultInputOptions);
+    } catch (const std::runtime_error& e) {
+      ok = false;
+      message = e.what();
+    }
+    std::remove(path.c_str());
+    return ok;
+  };
+
+  std::string message;
+  CHECK(parse("*Vertices 2\n1 \"a\" 2.5\n2 \"b\"\n*Edges\n1 2\n", message));
+  CHECK(parse("*Vertices 2\n1 a 0\n2 b 1\n*Edges\n1 2\n", message));
+  CHECK(parse("*States\n1 1 2.5\n2 2\n*Links\n1 2\n", message));
+
+  for (const std::string weight : { "nan", "inf", "-inf", "-1" }) {
+    INFO(weight);
+    message.clear();
+    CHECK_FALSE(parse("*Vertices 2\n1 \"a\" " + weight + "\n2 \"b\" 1\n*Edges\n1 2\n", message));
+    CHECK(message.find("finite and non-negative") != std::string::npos);
+    CHECK(message.find("node 1") != std::string::npos);
+    CHECK(message.find("\"a\"") != std::string::npos); // the whole line, not what follows the name
+
+    message.clear();
+    CHECK_FALSE(parse("*Vertices 2\n1 a " + weight + "\n2 b 1\n*Edges\n1 2\n", message));
+    CHECK(message.find("node 1") != std::string::npos);
+
+    message.clear();
+    CHECK_FALSE(parse("*States\n1 1 " + weight + "\n2 2 1\n*Links\n1 2\n", message));
+    CHECK(message.find("state node 1") != std::string::npos);
+  }
+}
+
 TEST_CASE("JSON node and state weights must be finite and non-negative [fast][core][parser][json]")
 {
   // The text parser rejects a negative *Vertices weight and the repo's own schema

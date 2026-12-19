@@ -330,8 +330,16 @@ def _nodes_table(im, graph: GraphRAGGraph):
     nodes["node_id"] = nodes["node_id"].map(int)
     nodes["entity_id"] = nodes["node_id"].map(graph.node_id_to_entity_id)
     nodes["entity_title"] = nodes["node_id"].map(graph.node_id_to_entity_title)
+    # multilevel_modules pads every tuple to the deepest branch, repeating a
+    # shallow leaf module on each lower level. Cut each tuple to the node's own
+    # number of module levels (depth - 1) so a shallow leaf module is one
+    # community, not a chain of only children with the same entities.
+    num_module_levels = {node.node_id: node.depth - 1 for node in result.nodes()}
     nodes["module_path"] = nodes["node_id"].map(
-        lambda node_id: [int(module_id) for module_id in multilevel_modules[node_id]]
+        lambda node_id: [
+            int(module_id)
+            for module_id in multilevel_modules[node_id][: num_module_levels[node_id]]
+        ]
     )
     nodes["level"] = nodes["module_path"].map(len)
     return nodes[

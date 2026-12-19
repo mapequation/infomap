@@ -52,6 +52,7 @@ from ._results import (
     _DATAFRAME_COLUMN_ALIASES,
     _DEFAULT_TO_DATAFRAME_COLUMNS,
     _HIGHER_ORDER_MODULES_MESSAGE,
+    _counts_as_module,
     _to_dataframe_sort_columns,
     _unknown_dataframe_column_error,
     perplexity,
@@ -434,7 +435,7 @@ class Result(_ResultWritersMixin):
             [
                 module.flow
                 for module in cls._tree_iterator(core, level, False)
-                if (level == -1 and module.is_leaf_module) or module.depth == level
+                if _counts_as_module(module, level)
             ]
         )
 
@@ -1039,8 +1040,11 @@ class Result(_ResultWritersMixin):
     ) -> float:
         """Return the flow-weighted effective number of modules at ``level``.
 
-        Measured as the perplexity of the module flow distribution. Equivalent
-        to the legacy ``Infomap.get_effective_num_modules(depth_level)``.
+        Measured as the perplexity of the module flow distribution. The modules
+        are those of :meth:`modules` at ``level``: on a tree whose branches end
+        at different depths, a leaf module that ends above ``level`` counts as
+        itself. Equivalent to the legacy
+        ``Infomap.get_effective_num_modules(depth_level)``.
 
         Parameters
         ----------

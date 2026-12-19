@@ -565,7 +565,14 @@ InfomapClass <- R6::R6Class(
     #' @param target_id Target node id.
     #' @param weight Link weight.
     add_link = function(source_id, target_id, weight = 1.0) {
-      private$.swig$addLink(
+      # Through the bulk call, which takes a double weight. The SWIG
+      # dispatcher for addLink() picks the unsigned long overload for any
+      # length-1 numeric, so 2.5 became 2, 0.5 dropped the link, and the
+      # engine's check for negative or non-finite weights was skipped (#1441).
+      if (length(weight) != 1L) {
+        stop("`weight` must be a single number.", call. = FALSE)
+      }
+      private$.swig$addLinks(
         .as_ids(source_id, "node id"),
         .as_ids(target_id, "node id"),
         as.numeric(weight)
@@ -1027,8 +1034,9 @@ InfomapClass <- R6::R6Class(
     #' raw args.
     #'
     #' @param g An igraph graph.
-    #' @param weight Edge attribute to use as link weight. Use `NULL` to use
-    #'   `"weight"` when present, or `FALSE` to ignore edge weights.
+    #' @param weight Edge attribute to use as link weight. Use `NULL` (the
+    #'   default) to use `"weight"` when present, or `FALSE` to ignore edge
+    #'   weights. A named attribute that the graph lacks is an error.
     #' @param phys_id Vertex attribute holding physical node ids
     #'   (state-node case).
     #' @param layer_id Vertex attribute holding layer ids
@@ -1045,7 +1053,7 @@ InfomapClass <- R6::R6Class(
     #'   labels. Useful for joining Infomap results back to the original graph.
     add_igraph = function(
       g,
-      weight = "weight",
+      weight = NULL,
       phys_id = "phys_id",
       layer_id = "layer_id",
       multilayer_inter_intra_format = TRUE
@@ -1319,7 +1327,10 @@ InfomapClass <- R6::R6Class(
     #' @param default Value returned when the state node has no name.
     #' @return Character (or `default`).
     get_state_name = function(state_id, default = NULL) {
-      name <- .lookup_by_id(private$.swig$getStateNames(), state_id)
+      name <- .lookup_by_id(
+        private$.swig$getStateNames(),
+        .as_ids(state_id, "state id")
+      )
       if (is.na(name)) {
         return(default)
       }
@@ -1649,8 +1660,12 @@ InfomapClass <- R6::R6Class(
     return(rep(1.0, num_edges))
   }
 
-  attr_name <- if (is.null(weight)) {
-    "weight"
+  if (is.null(weight)) {
+    # The default: use a "weight" attribute when the graph has one.
+    if (!("weight" %in% igraph::edge_attr_names(g))) {
+      return(rep(1.0, num_edges))
+    }
+    attr_name <- "weight"
   } else {
     if (!is.character(weight) || length(weight) != 1L || is.na(weight)) {
       stop(
@@ -1658,11 +1673,18 @@ InfomapClass <- R6::R6Class(
         call. = FALSE
       )
     }
-    weight
-  }
-
-  if (!(attr_name %in% igraph::edge_attr_names(g))) {
-    return(rep(1.0, num_edges))
+    # A name the caller chose must exist: falling back to unit weights would
+    # partition the unweighted graph after a typo, and nothing would say so.
+    if (!(weight %in% igraph::edge_attr_names(g))) {
+      stop(
+        sprintf(
+          "`weight` edge attribute \"%s\" not found in the graph.",
+          weight
+        ),
+        call. = FALSE
+      )
+    }
+    attr_name <- weight
   }
 
   weights <- igraph::edge_attr(g, attr_name)
