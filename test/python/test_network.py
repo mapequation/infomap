@@ -58,6 +58,16 @@ def test_multilayer_standalone_matches_infomap_delegated_build():
     assert net._core.numTopModules() == im.num_top_modules
 
 
+def test_add_nodes_accepts_numpy_integer_ids():
+    np = pytest.importorskip("numpy")
+    net = Network().add_nodes(np.arange(1, 4))
+    assert net.num_nodes == 3
+
+    im = Infomap(silent=True)
+    im.add_nodes(np.array([1, 2, 3], dtype=np.uint32))
+    assert im.num_nodes == 3
+
+
 def test_mutators_return_self_for_chaining():
     net = Network()
     assert net.add_node(1, "a") is net

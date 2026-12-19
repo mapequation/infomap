@@ -51,6 +51,7 @@ native:
   - ".github/workflows/ci.yml"
   - ".github/filters.yml"
   - ".github/actions/setup-ccache/action.yml"
+  - ".github/actions/apt-install/**"
 
 # The TSan job (ci.yml `tsan`) also runs on every `native` change; this adds
 # the inputs only it reads.
@@ -78,6 +79,7 @@ python-core:
   - "scripts/notebook_manifest.py"
   - ".github/actions/setup-python-build/action.yml"
   - ".github/actions/setup-ccache/action.yml"
+  - ".github/actions/apt-install/**"
   - ".github/workflows/ci.yml"
   - ".github/workflows/_python-package.yml"
   - ".github/filters.yml"
@@ -94,6 +96,7 @@ python-packaging:
   - "scripts/build_config.py"
   - ".github/actions/setup-python-build/action.yml"
   - ".github/actions/setup-ccache/action.yml"
+  - ".github/actions/apt-install/**"
   - ".github/workflows/_python-package.yml"
   - ".github/filters.yml"
 
@@ -175,6 +178,7 @@ r:
   - "scripts/r_check.R"
   - ".github/actions/setup-swig/action.yml"
   - ".github/actions/setup-ccache/action.yml"
+  - ".github/actions/apt-install/**"
   - ".github/actions/setup-python-build/action.yml"
   - ".github/actions/use-fast-apt-mirror/action.yml"
   - ".github/workflows/ci.yml"
@@ -244,6 +248,7 @@ differential:
   - ".github/actions/setup-python-build/action.yml"
   - ".github/actions/setup-js-build/action.yml"
   - ".github/actions/setup-ccache/action.yml"
+  - ".github/actions/apt-install/**"
   - ".github/workflows/ci.yml"
   - ".github/filters.yml"
 
