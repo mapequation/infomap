@@ -34,7 +34,7 @@ def test_num_physical_nodes_is_eager_and_survives_rerun():
     im = Infomap()
     im.add_links(_LINKS)
     result = im.run()
-    im.run()  # bumps the generation; node-level access would now be stale
+    im.run()  # bumps the generation; the Result no longer reads the engine
     assert result.num_physical_nodes == 6  # eager scalar, still valid
 
 
@@ -56,10 +56,10 @@ def test_stale_result_message_carries_a_remedy():
     stale = im.run()
     im.run()
     with pytest.raises(StaleResultError) as excinfo:
-        stale.modules()
+        list(stale.tree())
     message = str(excinfo.value)
     assert "stale Result" in message  # original prefix preserved
-    assert "materialize" in message
+    assert "before the re-run" in message
     # This used to also require the message to name infomap.run() as the
     # staleness-free alternative. It is not one: run(network) re-runs that same
     # network in place and bumps the generation, so following the advice

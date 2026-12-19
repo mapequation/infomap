@@ -82,7 +82,7 @@ from .io.networkx import find_communities
 from .io.scipy import add_scipy_sparse_matrix as _add_scipy_sparse_matrix
 from .io.writers import _InfomapWritersMixin
 from .network import Network
-from .result import Result, TreeNode, build_result
+from .result import Result, TreeNode, build_result, keep_previous_result
 
 
 def _package_construct_args():
@@ -224,9 +224,9 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         self._network = Network(core=self._core)
         self.node_id_to_label = {}
         # Run-generation token: incremented on every run(). A Result stamps the
-        # generation it was created in; node-level access on a stale Result
-        # (engine re-ran since) raises instead of reading freed memory. The C++
-        # result tree is rebuilt on every run() (design §7).
+        # generation it was created in; a walk over the live engine from a
+        # stale Result (engine re-ran since) raises instead of reading freed
+        # memory. The C++ result tree is rebuilt on every run() (design §7).
         self._generation = 0
         # The latest run's Result, held weakly (see `_result`).
         self._result_ref = None
@@ -2361,6 +2361,10 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             kwargs = _apply_engine_log_overrides(kwargs)
         args = _package_construct_args()(args, **kwargs)
 
+        # The run rebuilds the C++ result tree, so the Result of the previous
+        # run copies its node tables first.
+        keep_previous_result(self)
+
         # classify=True: the engine reads auxiliary input (cluster_data,
         # meta_data) at run time, so input failures surfacing here become
         # NetworkParseError; everything else is InfomapError.
@@ -2375,13 +2379,11 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             with _engine_log_routing(), _translate_engine_errors(classify=True):
                 self._core.run(args)
 
-        # Stamp a fresh Result with the new generation (shared helper). The C++
-        # result tree is rebuilt on every run(), so any previously returned
-        # Result becomes stale for node-level access (its eager scalars stay
-        # valid).
-        result = build_result(self)
-        self._result_ref = weakref.ref(result)
-        return result
+        # Stamp a fresh Result with the new generation (shared helper), held
+        # weakly (see `_result`). The C++ result tree is rebuilt on every
+        # run(), so any previously returned Result is stale from here on: it
+        # answers from the node tables it kept, and no longer walks the engine.
+        return build_result(self)
 
     def run_with_options(self, options, *, args=None, initial_partition=None):
         """Run Infomap using a reusable :class:`Options` instance.
