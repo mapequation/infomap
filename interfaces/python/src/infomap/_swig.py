@@ -2119,6 +2119,15 @@ class StateNetwork(object):
     def addLinks(self, sourceIds, targetIds, weights):
         return _infomap.StateNetwork_addLinks(self, sourceIds, targetIds, weights)
 
+    def addNodes(self, *args):
+        return _infomap.StateNetwork_addNodes(self, *args)
+
+    def addStateNodes(self, *args):
+        return _infomap.StateNetwork_addStateNodes(self, *args)
+
+    def addNames(self, ids, names):
+        return _infomap.StateNetwork_addNames(self, ids, names)
+
     def removeLink(self, sourceId, targetId):
         return _infomap.StateNetwork_removeLink(self, sourceId, targetId)
 
@@ -2654,14 +2663,20 @@ class InfomapBase(InfomapConfigInfomapBase):
     def toString(self, out):
         return _infomap.InfomapBase_toString(self, out)
 
-    def getInitialPartition(self):
-        return _infomap.InfomapBase_getInitialPartition(self)
-
-    def setInitialPartition(self, moduleIds):
-        return _infomap.InfomapBase_setInitialPartition(self, moduleIds)
+    def setInitialPartition(self, nodeIds, moduleIds):
+        return _infomap.InfomapBase_setInitialPartition(self, nodeIds, moduleIds)
 
     def setMultilayerInitialPartition(self, layerIds, nodeIds, moduleIds):
         return _infomap.InfomapBase_setMultilayerInitialPartition(self, layerIds, nodeIds, moduleIds)
+
+    def getInitialPartitionNodeIds(self):
+        return _infomap.InfomapBase_getInitialPartitionNodeIds(self)
+
+    def getInitialPartitionModuleIds(self):
+        return _infomap.InfomapBase_getInitialPartitionModuleIds(self)
+
+    def getInitialPartitionLayerIds(self):
+        return _infomap.InfomapBase_getInitialPartitionLayerIds(self)
 
     def run(self, *args):
         return _infomap.InfomapBase_run(self, *args)
@@ -3150,8 +3165,14 @@ class InfomapWrapper(InfomapBase):
     def addNode(self, *args):
         return _infomap.InfomapWrapper_addNode(self, *args)
 
+    def addNodes(self, *args):
+        return _infomap.InfomapWrapper_addNodes(self, *args)
+
     def addName(self, id, name):
         return _infomap.InfomapWrapper_addName(self, id, name)
+
+    def addNames(self, ids, names):
+        return _infomap.InfomapWrapper_addNames(self, ids, names)
 
     def getName(self, id):
         return _infomap.InfomapWrapper_getName(self, id)
@@ -3162,14 +3183,14 @@ class InfomapWrapper(InfomapBase):
     def getStateNames(self):
         return _infomap.InfomapWrapper_getStateNames(self)
 
-    def getStateName(self, stateId):
-        return _infomap.InfomapWrapper_getStateName(self, stateId)
-
     def addPhysicalNode(self, *args):
         return _infomap.InfomapWrapper_addPhysicalNode(self, *args)
 
     def addStateNode(self, *args):
         return _infomap.InfomapWrapper_addStateNode(self, *args)
+
+    def addStateNodes(self, *args):
+        return _infomap.InfomapWrapper_addStateNodes(self, *args)
 
     def addLink(self, *args):
         return _infomap.InfomapWrapper_addLink(self, *args)

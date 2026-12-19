@@ -16,8 +16,16 @@ import outputFormatsManifest from "../generated/output-formats.json";
 import { disablesFileOutput } from "./file-output";
 import fileToString, { type FileTypes } from "./filetypes";
 import type { Result } from "./index";
+import {
+  type InitialPartition,
+  withInitialPartition,
+} from "./initial-partition";
 
 export type { Result };
+export type {
+  InitialPartition,
+  InitialPartitionRow,
+} from "./initial-partition";
 export type { Tree, StateTree, Module, Header } from "./index";
 
 export interface RunOptions {
@@ -33,6 +41,8 @@ export interface RunOptions {
    * worker's `files` option: a value is file content or a parsed clu or tree.
    */
   files?: { [filename: string]: string | FileTypes };
+  /** Initial partition; see {@link InitialPartition}. Not with `--cluster-data`. */
+  initialPartition?: InitialPartition;
 }
 
 const formatByKey = new Map(
@@ -87,9 +97,14 @@ export async function run(
     throw new TypeError("run(network, options): network must be a string");
   }
 
-  const { filename = "network.net", args = [], outName, files = {} } = options;
-  const extraArgs =
-    typeof args === "string" ? args.split(/\s+/).filter(Boolean) : [...args];
+  const { filename = "network.net", args = [], outName } = options;
+  const input = withInitialPartition(
+    options.initialPartition,
+    typeof args === "string" ? args.split(/\s+/).filter(Boolean) : [...args],
+    options.files ?? {},
+  );
+  const extraArgs = input.argv;
+  const files = input.files;
   // --out-name inside args is honoured too, the way the worker entry point reads it, so
   // the two surfaces agree. Passing it there used to be silently ignored here: the
   // engine wrote one basename while the results were read back under another.

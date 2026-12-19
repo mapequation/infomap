@@ -494,6 +494,113 @@ TEST_CASE("The duplicate-clu report survives the trial loop and parallel trials 
   std::remove(duplicateClu.c_str());
 }
 
+// A partition set in memory is the same rows a clu file gives and goes through the same
+// resolution against the network: the same modules and codelength, the same rule for a
+// repeated node (the last row wins), and the same warning, once per run. Under
+// --parallel-trials the workers start from the run's one resolved partition.
+TEST_CASE("An initial partition set in memory resolves like the same clu file [fast][core][partition]")
+{
+  const std::string clu = "memory_vs_file.clu";
+  {
+    std::ofstream out(clu);
+    out << "# node_id module\n1 1\n2 1\n3 2\n3 3\n4 2\n5 3\n6 3\n";
+  }
+  const std::vector<unsigned int> nodeIds { 1, 2, 3, 3, 4, 5, 6 };
+  const std::vector<unsigned int> moduleIds { 1, 1, 2, 3, 2, 3, 3 };
+
+  struct Outcome {
+    double codelength = 0.0;
+    std::map<unsigned int, unsigned int> modules;
+    std::string output;
+  };
+  const auto run = [&](const std::string& flags, bool fromFile) {
+    Outcome outcome;
+    std::ostringstream captured;
+    {
+      infomap::test::ScopedLogCapture capture(captured);
+      InfomapWrapper im("--seed 123 --no-file-output --no-infomap " + flags + (fromFile ? " --cluster-data " + clu : std::string()));
+      im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
+      if (!fromFile)
+        im.setInitialPartition(nodeIds, moduleIds);
+      im.run();
+      outcome.codelength = im.codelength();
+      outcome.modules = im.getModules();
+    }
+    outcome.output = captured.str();
+    return outcome;
+  };
+  const auto countOf = [](const std::string& output, const std::string& text) {
+    unsigned int count = 0;
+    for (auto at = output.find(text); at != std::string::npos; at = output.find(text, at + 1))
+      ++count;
+    return count;
+  };
+
+  const auto fromFile = run("--num-trials 3", true);
+  CHECK(countOf(fromFile.output, "1 node id appears more than once in '" + clu + "'") == 1);
+
+  for (const std::string flags : { "--num-trials 3", "--num-trials 4 --parallel-trials" }) {
+    CAPTURE(flags);
+    const auto inMemory = run(flags, false);
+    CHECK(inMemory.codelength == doctest::Approx(fromFile.codelength).epsilon(1e-12));
+    CHECK(inMemory.modules == fromFile.modules);
+    // Node 3's last row puts it with 5 and 6.
+    CHECK(inMemory.modules.at(3) == inMemory.modules.at(5));
+    CHECK(countOf(inMemory.output, "1 node id appears more than once in the initial partition") == 1);
+  }
+  std::remove(clu.c_str());
+}
+
+TEST_CASE("The initial partition arrays round-trip and must have equal length [fast][core][partition]")
+{
+  InfomapWrapper im(infomap::test::defaultFlags());
+  im.setInitialPartition({ 3, 1, 2 }, { 0, 0, 1 });
+  CHECK(im.getInitialPartitionNodeIds() == std::vector<unsigned int> { 3, 1, 2 });
+  CHECK(im.getInitialPartitionModuleIds() == std::vector<unsigned int> { 0, 0, 1 });
+  CHECK(im.getInitialPartitionLayerIds().empty());
+
+  CHECK_THROWS_AS(im.setInitialPartition({ 1, 2 }, { 0 }), std::invalid_argument);
+  CHECK_THROWS_AS(im.setMultilayerInitialPartition({ 1 }, { 1, 2 }, { 0, 0 }), std::invalid_argument);
+  // A rejected call leaves the partition as it was.
+  CHECK(im.getInitialPartitionNodeIds() == std::vector<unsigned int> { 3, 1, 2 });
+
+  im.setMultilayerInitialPartition({ 1, 2 }, { 5, 5 }, { 0, 1 });
+  CHECK(im.getInitialPartitionLayerIds() == std::vector<unsigned int> { 1, 2 });
+  CHECK(im.getInitialPartitionNodeIds() == std::vector<unsigned int> { 5, 5 });
+
+  im.setInitialPartition({}, {});
+  CHECK(im.initialPartition().empty());
+  CHECK(im.getInitialPartitionLayerIds().empty());
+}
+
+#if defined(_MSC_VER)
+#pragma warning(push)
+#pragma warning(disable : 4996)
+#else
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+#endif
+// The nodeId -> moduleId map API stays for C++ callers until the next major release,
+// as an adapter over the rows.
+TEST_CASE("The deprecated map form of the initial partition converts to and from the rows [fast][core][partition]")
+{
+  InfomapWrapper im(infomap::test::defaultFlags());
+  const std::map<unsigned int, unsigned int> partition { { 1, 1 }, { 2, 1 }, { 3, 2 } };
+  im.setInitialPartition(partition);
+  CHECK(im.getInitialPartitionNodeIds() == std::vector<unsigned int> { 1, 2, 3 });
+  CHECK(im.getInitialPartitionModuleIds() == std::vector<unsigned int> { 1, 1, 2 });
+  CHECK(im.getInitialPartition() == partition);
+
+  // As before the rows: the map form of a multilayer partition is empty.
+  im.setMultilayerInitialPartition({ 1 }, { 1 }, { 0 });
+  CHECK(im.getInitialPartition().empty());
+}
+#if defined(_MSC_VER)
+#pragma warning(pop)
+#else
+#pragma GCC diagnostic pop
+#endif
+
 TEST_CASE("The super consolidation log reports an index codelength [fast][core][partition]")
 {
   // #837: the line said "index codelength X -> Y" but Y was io::stringify(*this) --
@@ -943,10 +1050,10 @@ TEST_CASE("Regularized multilayer: a module holding every node has no exit flow 
     CAPTURE(flags);
     InfomapWrapper im(infomap::test::defaultFlags(flags + " --no-infomap"));
     im.readInputData(infomap::test::repoPath("examples/networks/multilayer_intra.net"));
-    infomap::InfomapBase::InitialPartition partition;
+    std::map<unsigned int, unsigned int> partition;
     for (unsigned int stateId = 0; stateId < 10; ++stateId)
       partition[stateId] = 1;
-    im.setInitialPartition(partition);
+    infomap::test::setInitialPartition(im, partition);
     im.run();
     REQUIRE(im.numTopModules() == 1);
     const auto& module = *im.root().firstChild;
@@ -2334,12 +2441,12 @@ TEST_CASE("Aggregation stops at the first pass that merges nothing [fast][core][
 
 // Nodes 1 and 10 of ninetriangles, in different triangles, as one hard module: a search
 // left free puts them in different modules.
-bool hardModuleKept(const infomap::InfomapBase::InitialPartition& partition)
+bool hardModuleKept(const std::map<unsigned int, unsigned int>& partition)
 {
   InfomapWrapper im(infomap::test::defaultFlags());
   im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
   im.clusterDataIsHard = true;
-  im.setInitialPartition(partition);
+  infomap::test::setInitialPartition(im, partition);
   im.run();
   std::map<unsigned int, const InfoNode*> parentOf;
   for (auto& node : im.root().infomapTree()) {
@@ -2351,7 +2458,7 @@ bool hardModuleKept(const infomap::InfomapBase::InitialPartition& partition)
 
 TEST_CASE("Hard cluster-data keeps a hard module together [fast][core][partition]")
 {
-  infomap::InfomapBase::InitialPartition partition { { 1, 1 }, { 10, 1 } };
+  std::map<unsigned int, unsigned int> partition { { 1, 1 }, { 10, 1 } };
   for (unsigned int node = 2; node <= 27; ++node) {
     if (node != 10)
       partition[node] = node;
@@ -2375,7 +2482,7 @@ TEST_CASE("A search over hard cluster-data returns every node once (#1206) [fast
 {
   for (const bool complete : { false, true }) {
     CAPTURE(complete);
-    infomap::InfomapBase::InitialPartition partition { { 1, 1 }, { 2, 1 }, { 3, 1 }, { 4, 2 }, { 5, 2 }, { 6, 2 }, { 7, 3 }, { 8, 3 }, { 9, 3 } };
+    std::map<unsigned int, unsigned int> partition { { 1, 1 }, { 2, 1 }, { 3, 1 }, { 4, 2 }, { 5, 2 }, { 6, 2 }, { 7, 3 }, { 8, 3 }, { 9, 3 } };
     if (complete) {
       for (unsigned int node = 10; node <= 27; ++node)
         partition[node] = node;
@@ -2383,7 +2490,7 @@ TEST_CASE("A search over hard cluster-data returns every node once (#1206) [fast
     InfomapWrapper im(infomap::test::defaultFlags());
     im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
     im.clusterDataIsHard = true;
-    im.setInitialPartition(partition);
+    infomap::test::setInitialPartition(im, partition);
     im.run();
     std::map<unsigned int, const InfoNode*> parentOf;
     unsigned int numLeaves = 0;
@@ -2411,7 +2518,7 @@ TEST_CASE("A search over hard cluster-data ends no higher than its super-level t
 {
   for (const bool complete : { false, true }) {
     CAPTURE(complete);
-    infomap::InfomapBase::InitialPartition partition { { 1, 1 }, { 2, 1 }, { 3, 1 }, { 4, 2 }, { 5, 2 }, { 6, 2 }, { 7, 3 }, { 8, 3 }, { 9, 3 } };
+    std::map<unsigned int, unsigned int> partition { { 1, 1 }, { 2, 1 }, { 3, 1 }, { 4, 2 }, { 5, 2 }, { 6, 2 }, { 7, 3 }, { 8, 3 }, { 9, 3 } };
     if (complete) {
       for (unsigned int node = 10; node <= 27; ++node)
         partition[node] = node;
@@ -2420,7 +2527,7 @@ TEST_CASE("A search over hard cluster-data ends no higher than its super-level t
       InfomapWrapper im(infomap::test::defaultFlags(extraFlags));
       im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
       im.clusterDataIsHard = true;
-      im.setInitialPartition(partition);
+      infomap::test::setInitialPartition(im, partition);
       im.run();
       return im.codelength();
     };
@@ -2436,7 +2543,7 @@ TEST_CASE("A search over hard cluster-data with meta data ends no higher than it
 {
   for (const bool complete : { false, true }) {
     CAPTURE(complete);
-    infomap::InfomapBase::InitialPartition partition { { 1, 1 }, { 2, 1 }, { 3, 1 }, { 4, 2 }, { 5, 2 }, { 6, 2 }, { 7, 3 }, { 8, 3 }, { 9, 3 } };
+    std::map<unsigned int, unsigned int> partition { { 1, 1 }, { 2, 1 }, { 3, 1 }, { 4, 2 }, { 5, 2 }, { 6, 2 }, { 7, 3 }, { 8, 3 }, { 9, 3 } };
     if (complete) {
       for (unsigned int node = 10; node <= 27; ++node)
         partition[node] = node;
@@ -2447,7 +2554,7 @@ TEST_CASE("A search over hard cluster-data with meta data ends no higher than it
       for (unsigned int node = 1; node <= 27; ++node)
         im.addMetaData(node, static_cast<int>(node % 2));
       im.clusterDataIsHard = true;
-      im.setInitialPartition(partition);
+      infomap::test::setInitialPartition(im, partition);
       im.run();
       return im.codelength();
     };
@@ -2521,7 +2628,7 @@ TEST_CASE("Hard cluster-data under --no-infomap keeps its modules and their code
   InfomapWrapper im(infomap::test::defaultFlags("--no-infomap"));
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
   im.clusterDataIsHard = true;
-  im.setInitialPartition({ { 1, 1 }, { 2, 1 }, { 3, 1 }, { 4, 2 }, { 5, 2 }, { 6, 2 } });
+  im.setInitialPartition({ 1, 2, 3, 4, 5, 6 }, { 1, 1, 1, 2, 2, 2 });
   im.run();
   CHECK(im.numTopModules() == 2); // was 6 leaves under the root
   CHECK(im.codelength() == doctest::Approx(2.320730357)); // was 1 bit
@@ -2533,7 +2640,7 @@ TEST_CASE("A search over hard cluster-data reports the codelength of its tree (#
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
   im.clusterDataIsHard = true;
   // The search joins {4} and {5,6} and leaves {1,2,3} alone in its module.
-  im.setInitialPartition({ { 1, 1 }, { 2, 1 }, { 3, 1 }, { 4, 2 }, { 5, 3 }, { 6, 3 } });
+  im.setInitialPartition({ 1, 2, 3, 4, 5, 6 }, { 1, 1, 1, 2, 3, 3 });
   im.run();
   infomap::test::checkCanonicalPartition(im, { { 1, 2, 3 }, { 4, 5, 6 } });
   CHECK(im.codelength() == doctest::Approx(2.320730357)); // was 1.256687717
@@ -2772,7 +2879,8 @@ TEST_CASE("Cluster data readers skip whitespace-only lines, also with CRLF line 
   }
   infomap::ClusterMap cluMap;
   cluMap.readClusterData(clu);
-  CHECK(cluMap.clusterIds() == std::map<unsigned int, unsigned int> { { 1, 1 }, { 2, 1 }, { 3, 2 } });
+  CHECK(cluMap.partition().nodeIds == std::vector<unsigned int> { 1, 2, 3 });
+  CHECK(cluMap.partition().moduleIds == std::vector<unsigned int> { 1, 1, 2 });
   std::remove(clu.c_str());
 
   for (const std::string ext : { "tree", "ftree" }) {

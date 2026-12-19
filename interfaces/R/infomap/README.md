@@ -52,6 +52,22 @@ result$modules              # named integer vector: node_id -> module_id
 result$nodes                # one row per node, with flow / name / module_id
 ```
 
+To score a partition instead of searching for one, pass it as
+`initial_partition` with `no_infomap = TRUE`. It is keyed like
+`result$modules`, so this scores the result with modules 1 and 2 merged:
+
+```r
+merged <- result$modules
+merged[merged == 2] <- 1
+cluster_infomap(edges, initial_partition = merged, no_infomap = TRUE,
+                silent = TRUE)$codelength
+```
+
+For an igraph graph, `result$modules` and `initial_partition` key vertices
+as `igraph::membership()` does, by vertex name when the graph has names, so
+`igraph::membership()` of any igraph clustering can be passed as
+`initial_partition` too.
+
 If `igraph` is also attached, use `infomap::cluster_infomap()` or
 `igraph::cluster_infomap()` to choose explicitly. `infomap` returns an
 `infomap_result`; use `as_communities(result, graph)` when you need an
@@ -94,6 +110,7 @@ intra <- data.frame(
 result <- cluster_infomap_multilayer(intra, silent = TRUE, num_trials = 10)
 result$codelength
 result$nodes        # one row per state node, including a `layer_id` column
+result$modules      # named integer vector: state_id -> module_id
 ```
 
 For weighted inter-layer couplings that come from a different source than

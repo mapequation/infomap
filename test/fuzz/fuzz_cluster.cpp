@@ -303,8 +303,9 @@ void checkKeepsPartition(infomap::InfomapWrapper& im, const Options& options, co
   std::map<unsigned int, Path> given;
   std::map<unsigned int, unsigned int> rows;
   if (clusterMap.extension() == "clu") {
-    for (const auto& entry : clusterMap.clusterIds())
-      given[entry.first] = { entry.second, 1 };
+    const auto& partition = clusterMap.partition();
+    for (size_t i = 0; i < partition.size(); ++i)
+      given[partition.nodeIds[i]] = { partition.moduleIds[i], 1 };
   } else {
     unsigned int numNotInNetwork = 0;
     for (const auto& nodePath : im.normalizeTreePaths(clusterMap.treePaths(), numNotInNetwork)) {
@@ -341,7 +342,11 @@ void checkKeepsHardModules(infomap::InfomapWrapper& im, const std::string& clust
     clusterMap.readClusterData(clusterPath, false, &network.layerNodeToStateId());
   else
     clusterMap.readClusterData(clusterPath);
-  const auto& clusterIds = clusterMap.clusterIds();
+  // The last row of a node gives its module, as in the run.
+  std::map<unsigned int, unsigned int> clusterIds;
+  const auto& partition = clusterMap.partition();
+  for (size_t i = 0; i < partition.size(); ++i)
+    clusterIds[partition.nodeIds[i]] = partition.moduleIds[i];
 
   std::map<unsigned int, const infomap::InfoNode*> parentOfModule;
   unsigned int numMissing = 0;
