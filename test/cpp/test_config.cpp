@@ -1101,6 +1101,18 @@ TEST_CASE("Config parses --trial-results and --no-final-output [fast][core][conf
   CHECK(c.noFinalOutput);
 }
 
+TEST_CASE("Config rejects a --variable-markov-min-scale that is not positive [fast][core][config][cli]")
+{
+  CHECK_NOTHROW(Config("input.net --silent --no-file-output --variable-markov-time --variable-markov-min-scale 0.5", true));
+  CHECK_THROWS_AS(Config("input.net --silent --no-file-output --variable-markov-time --variable-markov-min-scale 0", true), std::runtime_error);
+  CHECK_THROWS_AS(Config("input.net --silent --no-file-output --variable-markov-time --variable-markov-min-scale -1", true), std::runtime_error);
+
+  Config config;
+  config.variableMarkovTime = true;
+  config.variableMarkovTimeMinLocalScale = 0;
+  CHECK_THROWS_AS(config.adaptDefaults(), std::runtime_error);
+}
+
 TEST_CASE("Config parses --multilayer-relax-to-self [fast][core][config][cli]")
 {
   CHECK_FALSE(Config("input.net --silent --no-file-output", true).multilayerRelaxToSelf);
