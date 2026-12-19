@@ -113,6 +113,13 @@ protected:
   NodeLinkMap m_nodeLinkMap; // mode B (multilayer) build rep
   mutable std::vector<LinkTriple> m_linkBuffer; // mode A (first-order) build rep
   bool m_useMapBuild = false; // true => mode B
+  // Multilayer layer networks are entered through the flat buffer (mode A), which is
+  // far cheaper per link than the nested map, and turned into the map (mode B) only
+  // when the expansion reads it (ensureMapBuild). Mode B summed each source's
+  // out-weight in arrival order, so finalize keeps those sums for ensureMapBuild,
+  // and the map comes out bit-identical to one built link by link.
+  bool m_keepArrivalOutWeights = false;
+  std::vector<double> m_arrivalOutWeights; // by node index, valid from finalize to ensureMapBuild
   mutable bool m_linksFinalized = false;
   mutable unsigned int m_rawLinkCount = 0; // pre-aggregation occurrences (mode A)
   // --- Consumed CSR representation (valid after finalizeLinks) ---
@@ -158,6 +165,18 @@ protected:
   // can be released once redundant (postProcessInputData, first-order input)
   // while numPhysicalNodes() stays correct.
   unsigned int m_numPhysicalNodesFound = 0;
+  // Bit i set => id i is already in m_nodes (m_physNodes). Lets addLink skip the
+  // lookup (an O(log n) walk of a std::map, which dominated reading a network)
+  // for ids it has seen before. A clear bit says nothing: ids too large for the
+  // bitmap are looked up in the map as before.
+  struct KnownIds {
+    std::vector<bool> bits;
+    bool contains(unsigned int id) const { return id < bits.size() && bits[id]; }
+    void insert(unsigned int id, std::size_t numKnown);
+    void clear() { std::vector<bool>().swap(bits); }
+  };
+  KnownIds m_knownNodeIds;
+  KnownIds m_knownPhysIds;
 
   // Flow calculation outcome. Written by FlowCalculator, which is a friend, so the
   // power iteration's result outlives the calculator and can reach the run reports --
@@ -392,6 +411,8 @@ protected:
   void buildCsrFromBuffer();
   // Mode B eager aggregation into the nested map (the pre-CSR build path).
   bool addLinkToMap(unsigned int sourceId, unsigned int targetId, double weight);
+  void addNodeIfNew(unsigned int id);
+  void addPhysicalNodeIfNew(unsigned int physId);
   // Materialize the nested map from CSR so map-based mutation APIs work on a
   // mode-A network (no-op in map-build mode).
   void ensureMapBuild();

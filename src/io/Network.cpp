@@ -54,7 +54,7 @@ void Network::clear()
   m_networks.clear();
   m_interLinks.clear();
   m_layerNodeToStateId.clear();
-  m_sumIntraOutWeight.clear();
+  m_stateIdByLayerNode.clear();
   m_layers.clear();
   m_numInterLayerLinks = 0;
   m_numIntraLayerLinks = 0;
@@ -105,7 +105,7 @@ void Network::postProcessInputData()
       if (physNode.hasWeight) {
         addNode(physNode.physId, physNode.weight);
       } else {
-        addNode(physNode.physId);
+        addNodeIfNew(physNode.physId); // skips the m_nodes lookup for ids the links added
       }
     }
     // The physical nodes now mirror the state nodes 1:1, and nothing reads
@@ -113,6 +113,7 @@ void Network::postProcessInputData()
     // backed by a counter). Release the map -- a per-source std::map -- to cut
     // the build peak. std::map::clear() deallocates its nodes.
     m_physNodes.clear();
+    m_knownPhysIds.clear();
   }
 }
 
@@ -180,7 +181,6 @@ void Network::addMultilayerLink(unsigned int stateId1, unsigned int layer1, unsi
 
   if (layer1 == layer2) {
     ++m_numIntraLayerLinks;
-    m_sumIntraOutWeight[layer1][n1] += weight; // TODO: Not used? Add on target also if undirected (not inter/intra format)?
   } else {
     ++m_numInterLayerLinks;
   }
@@ -216,6 +216,15 @@ void Network::generateStateNetworkFromMultilayer()
     throw std::runtime_error(regularizedMultilayerFeatureError());
   }
 #endif
+
+  // The layer networks were entered link by link into a flat buffer. Aggregate
+  // them into the nested maps the expansion below reads, and count their distinct
+  // links, which entering them through the map used to count one by one.
+  for (auto& layerIt : m_networks) {
+    auto& network = layerIt.second;
+    network.ensureMapBuild();
+    m_numIntraLayerLinks += network.m_numLinks; // set by the finalize in ensureMapBuild
+  }
 
   // As inter-layer links is directed to neighbouring nodes in target layer,
   // the symmetry is broken so we need directed links for inter-layer flow
@@ -837,14 +846,14 @@ void Network::addMultilayerIntraLink(unsigned int layer, unsigned int n1, unsign
   // outWeights are read directly during expansion, so set before addLink so it
   // does not enter the buffer path.
   auto& layerNetwork = m_networks[layer];
-  layerNetwork.m_useMapBuild = true;
-  bool added = layerNetwork.addLink(n1, n2, weight);
-  if (added) {
-    ++m_numIntraLayerLinks;
+  // Through the flat buffer: the expansion turns it into the nested map it reads
+  // (generateStateNetworkFromMultilayer), and counts the distinct links there.
+  layerNetwork.m_keepArrivalOutWeights = true;
+  if (layerNetwork.addLink(n1, n2, weight)) {
     m_maxNodeIdInIntraLayerNetworks = std::max(m_maxNodeIdInIntraLayerNetworks, std::max(n1, n2));
   }
-  addPhysicalNode(n1);
-  addPhysicalNode(n2);
+  addPhysicalNodeIfNew(n1);
+  addPhysicalNodeIfNew(n2);
 }
 
 void Network::addMultilayerIntraLinks(const std::vector<unsigned int>& layerIds,
@@ -899,6 +908,11 @@ unsigned int Network::addMultilayerNode(unsigned int layerId, unsigned int physi
 {
   m_higherOrderInputMethodCalled = true;
 
+  const auto cached = m_stateIdByLayerNode.find(layerNodeKey(layerId, physicalId));
+  if (cached != m_stateIdByLayerNode.end()) {
+    return cached->second;
+  }
+
   // Create state node if not already exist, return state node id
   auto& layerIt = m_layerNodeToStateId[layerId];
   auto it = layerIt.find(physicalId);
@@ -919,7 +933,8 @@ unsigned int Network::addMultilayerNode(unsigned int layerId, unsigned int physi
   auto& stateNode = ret.first->second;
   stateNode.layerId = layerId;
   stateNode.weight = weight;
-  m_layerNodeToStateId[layerId][physicalId] = stateNode.id;
+  layerIt[physicalId] = stateNode.id;
+  m_stateIdByLayerNode.emplace(layerNodeKey(layerId, physicalId), stateNode.id);
   m_layers.insert(layerId);
   return stateNode.id;
 }
@@ -933,6 +948,11 @@ unsigned int Network::addMultilayerNode(unsigned int stateId, unsigned int layer
 {
   m_higherOrderInputMethodCalled = true;
 
+  const auto cached = m_stateIdByLayerNode.find(layerNodeKey(layerId, physicalId));
+  if (cached != m_stateIdByLayerNode.end()) {
+    return cached->second;
+  }
+
   // Create state node if not already exist, return state node id
   auto& layerIt = m_layerNodeToStateId[layerId];
   auto it = layerIt.find(physicalId);
@@ -945,7 +965,8 @@ unsigned int Network::addMultilayerNode(unsigned int stateId, unsigned int layer
   auto& stateNode = ret.first->second;
   stateNode.layerId = layerId;
   stateNode.weight = weight;
-  m_layerNodeToStateId[layerId][physicalId] = stateNode.id;
+  layerIt[physicalId] = stateNode.id;
+  m_stateIdByLayerNode.emplace(layerNodeKey(layerId, physicalId), stateNode.id);
   m_layers.insert(layerId);
   return stateNode.id;
 }

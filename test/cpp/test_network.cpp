@@ -856,6 +856,49 @@ TEST_CASE("StateNetwork builds CSR link storage after finalize [fast][core][csr]
   CHECK(std::get<2>(seen[2]) == doctest::Approx(4.0));
 }
 
+TEST_CASE("CSR build matches a map reference with dense, sparse and huge ids [fast][core][csr]")
+{
+  // addLink remembers seen ids in a bitmap that only covers ids up to a bound, and
+  // finalize maps ids to indices through a table only when they are dense enough.
+  // Mix ids on both sides of each bound, and repeat links in a scrambled order, so
+  // that every path and the arrival-order weight merge are exercised.
+  for (const unsigned int scale : { 1u, 1000u, 4000000u }) {
+    Network network(Config {});
+    std::map<std::pair<unsigned int, unsigned int>, double> reference;
+    std::map<unsigned int, bool> ids;
+    const auto idOf = [scale](unsigned int x) { return x % 3 == 0 ? x * scale : x; };
+    unsigned int state = 12345;
+    for (int i = 0; i < 2000; ++i) {
+      state = state * 1103515245u + 12345u;
+      const unsigned int a = idOf((state >> 8) % 97);
+      state = state * 1103515245u + 12345u;
+      const unsigned int b = idOf((state >> 8) % 97);
+      const double w = 0.1 * static_cast<double>(1 + (state >> 20) % 7);
+      network.addLink(a, b, w);
+      reference[std::make_pair(a, b)] += w;
+      ids[a] = ids[b] = true;
+    }
+    network.finalizeLinks();
+
+    CHECK(network.numNodes() == ids.size());
+    CHECK(network.numLinks() == reference.size());
+    std::map<std::pair<unsigned int, unsigned int>, double> seen;
+    network.forEachLink([&](unsigned int s, unsigned int t, double w, double&) {
+      seen[std::make_pair(network.nodeId(s), network.nodeId(t))] = w;
+    });
+    CHECK(seen == reference); // exact: duplicates are summed in arrival order
+
+    // clear() forgets the seen ids along with the nodes.
+    network.clear();
+    network.addLink(idOf(3), idOf(1), 1.0);
+    network.finalizeLinks();
+    CHECK(network.numNodes() == 2);
+    CHECK(network.numLinks() == 1);
+    CHECK(network.nodeId(0) == 1);
+    CHECK(network.nodeId(1) == idOf(3));
+  }
+}
+
 TEST_CASE("looksLikeJsonNetwork detects JSON by content [fast][core][parser][json]")
 {
   CHECK(infomap::input::looksLikeJsonNetwork(infomap::test::repoPath("test/fixtures/networks/json/standard_minimal.json")));

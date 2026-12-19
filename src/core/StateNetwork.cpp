@@ -24,6 +24,7 @@ std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNode(cons
 {
   auto ret = m_nodes.insert(StateNetwork::NodeMap::value_type(node.id, node));
   if (ret.second) {
+    m_knownNodeIds.insert(node.id, m_nodes.size());
     // If state node didn't exist, also create the associated physical node
     addPhysicalNode(node.physicalId);
     if (node.id != node.physicalId) {
@@ -31,6 +32,40 @@ std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNode(cons
     }
   }
   return ret;
+}
+
+void StateNetwork::KnownIds::insert(unsigned int id, std::size_t numKnown)
+{
+  if (id < bits.size()) {
+    bits[id] = true;
+    return;
+  }
+  // Grow by doubling, but keep the bitmap within 64 bits per known id (plus a
+  // floor), so a few large ids don't allocate a bitmap out of proportion.
+  const std::size_t limit = 64 * (numKnown + 1024);
+  if (id >= limit) {
+    return;
+  }
+  const std::size_t newSize = std::min(limit, std::max<std::size_t>(static_cast<std::size_t>(id) + 1, 2 * bits.size()));
+  bits.resize(newSize, false);
+  bits[id] = true;
+}
+
+void StateNetwork::addNodeIfNew(unsigned int id)
+{
+  if (m_knownNodeIds.contains(id)) {
+    return;
+  }
+  if (!addNode(id).second) {
+    m_knownNodeIds.insert(id, m_nodes.size()); // known before, but its id didn't fit the bitmap then
+  }
+}
+
+void StateNetwork::addPhysicalNodeIfNew(unsigned int physId)
+{
+  if (!m_knownPhysIds.contains(physId)) {
+    addPhysicalNode(physId);
+  }
 }
 
 std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNode(unsigned int id, unsigned int physId)
@@ -89,6 +124,7 @@ StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId)
   if (result.second) {
     ++m_numPhysicalNodesFound; // count uniques so numPhysicalNodes() survives a freed map
   }
+  m_knownPhysIds.insert(physId, m_physNodes.size());
   auto& physNode = result.first->second;
   physNode.physId = physId;
   return physNode;
@@ -155,8 +191,8 @@ bool StateNetwork::addLink(unsigned int sourceId, unsigned int targetId, double 
     m_sumSelfLinkWeight += weight;
   }
 
-  addNode(sourceId);
-  addNode(targetId);
+  addNodeIfNew(sourceId);
+  addNodeIfNew(targetId);
 
   m_sumLinkWeight += weight;
 
@@ -396,6 +432,9 @@ void StateNetwork::clearLinks()
 void StateNetwork::clear()
 {
   m_nodes.clear();
+  m_knownNodeIds.clear();
+  m_keepArrivalOutWeights = false;
+  std::vector<double>().swap(m_arrivalOutWeights);
   NodeLinkMap().swap(m_nodeLinkMap);
   std::vector<LinkTriple>().swap(m_linkBuffer);
   std::vector<unsigned int>().swap(m_nodeIds);
@@ -406,6 +445,7 @@ void StateNetwork::clear()
   std::deque<DroppedOppositeLink>().swap(m_droppedOppositeLinks);
   m_haveUndirectedLinkView = false;
   m_physNodes.clear();
+  m_knownPhysIds.clear();
   m_outWeights.clear();
   m_names.clear();
 
@@ -695,26 +735,66 @@ void StateNetwork::buildCsrFromBuffer()
     m_nodeIds.push_back(n.first);
   }
 
-  // Sort an index permutation rather than the 16-byte triples: std::sort is
-  // in-place (no N-element temporary, unlike stable_sort), and the index array
-  // is 4 B/link instead of 16, cutting the finalize transient peak. The
-  // comparator orders by (source, target) and breaks ties on the arrival index,
-  // a total order whose ties preserve arrival order -- so the left-to-right
-  // weight merge below sums duplicates exactly as the old map's '+=' did,
-  // bit-for-bit identical.
+  // Order the links by (source, target, arrival) through an index permutation,
+  // 4 B/link instead of sorting the 16-byte triples. Arrival order within each
+  // (source, target) pair makes the left-to-right weight merge below sum
+  // duplicates exactly as the old map's '+=' did, bit-for-bit identical.
+  //
+  // The endpoints are first replaced by their node indices in place (the buffer
+  // is consumed here). A counting sort by source index, which keeps arrival order,
+  // then leaves only each node's own links to sort by target. A global comparison sort of the permutation instead jumps
+  // around the whole buffer on every comparison, and was most of this function's
+  // time on large networks.
   const std::size_t numTriples = m_linkBuffer.size();
-  std::vector<unsigned int> order(numTriples);
-  for (std::size_t i = 0; i < numTriples; ++i) {
-    order[i] = static_cast<unsigned int>(i);
-  }
-  const auto& buf = m_linkBuffer;
-  std::sort(order.begin(), order.end(), [&buf](unsigned int a, unsigned int b) {
-    if (buf[a].source != buf[b].source) return buf[a].source < buf[b].source;
-    if (buf[a].target != buf[b].target) return buf[a].target < buf[b].target;
-    return a < b; // arrival-order tiebreak keeps the weight sum bit-exact
-  });
-
+  auto& buf = m_linkBuffer;
   const unsigned int numNodes = static_cast<unsigned int>(m_nodeIds.size());
+  // A binary search per endpoint mispredicts its way through m_nodeIds, so when the
+  // ids are dense enough, look them up in a table indexed by id instead.
+  const unsigned int maxId = numNodes == 0 ? 0 : m_nodeIds.back();
+  if (numNodes > 0 && maxId / 4 < numNodes) {
+    std::vector<unsigned int> indexById(static_cast<std::size_t>(maxId) + 1);
+    for (unsigned int i = 0; i < numNodes; ++i) {
+      indexById[m_nodeIds[i]] = i;
+    }
+    for (auto& link : buf) {
+      link.source = indexById[link.source];
+      link.target = indexById[link.target];
+    }
+  } else {
+    for (auto& link : buf) {
+      link.source = indexOfId(link.source);
+      link.target = indexOfId(link.target);
+    }
+  }
+
+  if (m_keepArrivalOutWeights) {
+    m_arrivalOutWeights.assign(numNodes, 0.0);
+    for (const auto& link : buf) {
+      m_arrivalOutWeights[link.source] += link.weight;
+    }
+  }
+
+  std::vector<unsigned int> rowStart(numNodes + 1, 0);
+  for (const auto& link : buf) {
+    ++rowStart[link.source + 1];
+  }
+  for (unsigned int i = 0; i < numNodes; ++i) {
+    rowStart[i + 1] += rowStart[i];
+  }
+  std::vector<unsigned int> order(numTriples);
+  {
+    std::vector<unsigned int> next(rowStart.begin(), rowStart.end() - 1);
+    for (std::size_t i = 0; i < numTriples; ++i) {
+      order[next[buf[i].source]++] = static_cast<unsigned int>(i);
+    }
+  }
+  for (unsigned int s = 0; s < numNodes; ++s) {
+    std::sort(order.begin() + rowStart[s], order.begin() + rowStart[s + 1], [&buf](unsigned int a, unsigned int b) {
+      if (buf[a].target != buf[b].target) return buf[a].target < buf[b].target;
+      return a < b; // arrival-order tiebreak keeps the weight sum bit-exact
+    });
+  }
+
   m_linkOffsets.assign(numNodes + 1, 0);
   m_linkTargets.clear();
   m_linkWeights.clear();
@@ -725,22 +805,21 @@ void StateNetwork::buildCsrFromBuffer()
   unsigned int curSourceIndex = 0;
   unsigned int numSelfLinks = 0;
   while (k < numTriples) {
-    const unsigned int src = buf[order[k]].source;
-    const unsigned int tgt = buf[order[k]].target;
+    const unsigned int srcIdx = buf[order[k]].source;
+    const unsigned int tgtIdx = buf[order[k]].target;
     double w = buf[order[k]].weight;
     std::size_t m = k + 1;
-    while (m < numTriples && buf[order[m]].source == src && buf[order[m]].target == tgt) {
+    while (m < numTriples && buf[order[m]].source == srcIdx && buf[order[m]].target == tgtIdx) {
       w += buf[order[m]].weight; // arrival order via the index tiebreak
       ++m;
     }
-    if (src == tgt) {
+    if (srcIdx == tgtIdx) {
       ++numSelfLinks;
     }
-    const unsigned int srcIdx = indexOfId(src);
     while (curSourceIndex < srcIdx) {
       m_linkOffsets[++curSourceIndex] = static_cast<unsigned int>(m_linkTargets.size());
     }
-    m_linkTargets.push_back(indexOfId(tgt));
+    m_linkTargets.push_back(tgtIdx);
     m_linkWeights.push_back(w);
     k = m;
   }
@@ -752,6 +831,7 @@ void StateNetwork::buildCsrFromBuffer()
   // the transient peak down.
   std::vector<LinkTriple>().swap(m_linkBuffer);
   std::vector<unsigned int>().swap(order);
+  std::vector<unsigned int>().swap(rowStart);
 
   m_numLinks = static_cast<unsigned int>(m_linkTargets.size());
   m_numAggregatedLinks = m_rawLinkCount - m_numLinks;
@@ -843,19 +923,26 @@ void StateNetwork::ensureMapBuild()
   restoreEnteredLinks(); // the map holds the links as entered
   NodeLinkMap().swap(m_nodeLinkMap);
   m_outWeights.clear();
+  const bool haveArrivalOutWeights = m_arrivalOutWeights.size() == m_nodeIds.size();
+  // Ids come in ascending order, so each insertion goes at the end: hinted, it
+  // takes constant time instead of a walk down the tree.
   for (unsigned int s = 0; s < m_nodeIds.size(); ++s) {
     if (m_linkOffsets[s] == m_linkOffsets[s + 1]) {
       continue; // dangling: the historic nested map only held sources with out-links
     }
     const unsigned int srcId = m_nodeIds[s];
-    auto& outLinks = m_nodeLinkMap[srcId];
+    auto& outLinks = m_nodeLinkMap.emplace_hint(m_nodeLinkMap.end(), srcId, OutLinkMap())->second;
+    double outWeight = 0.0;
     for (unsigned int e = m_linkOffsets[s]; e < m_linkOffsets[s + 1]; ++e) {
       LinkData linkData(m_linkWeights[e]);
       linkData.flow = m_linkFlows[e];
-      outLinks[m_nodeIds[m_linkTargets[e]]] = linkData;
-      m_outWeights[srcId] += m_linkWeights[e];
+      outLinks.emplace_hint(outLinks.end(), m_nodeIds[m_linkTargets[e]], linkData);
+      outWeight += m_linkWeights[e];
     }
+    m_outWeights.emplace_hint(m_outWeights.end(), srcId, haveArrivalOutWeights ? m_arrivalOutWeights[s] : outWeight);
   }
+  std::vector<double>().swap(m_arrivalOutWeights);
+  m_keepArrivalOutWeights = false;
   m_useMapBuild = true;
   m_linksFinalized = false; // map is now the build rep; CSR will be rebuilt on finalize
 }
