@@ -24,7 +24,7 @@ std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNode(cons
 {
   auto ret = m_nodes.insert(StateNetwork::NodeMap::value_type(node.id, node));
   if (ret.second) {
-    markKnownNodeId(node.id);
+    m_knownNodeIds.insert(node.id, m_nodes.size());
     // If state node didn't exist, also create the associated physical node
     addPhysicalNode(node.physicalId);
     if (node.id != node.physicalId) {
@@ -34,30 +34,37 @@ std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNode(cons
   return ret;
 }
 
-void StateNetwork::markKnownNodeId(unsigned int id)
+void StateNetwork::KnownIds::insert(unsigned int id, std::size_t numKnown)
 {
-  if (id < m_knownNodeIds.size()) {
-    m_knownNodeIds[id] = true;
+  if (id < bits.size()) {
+    bits[id] = true;
     return;
   }
-  // Grow by doubling, but keep the bitmap within 64 bits per node (plus a floor), so
-  // a few large ids don't allocate a bitmap out of proportion to the network.
-  const std::size_t limit = 64 * (static_cast<std::size_t>(m_nodes.size()) + 1024);
+  // Grow by doubling, but keep the bitmap within 64 bits per known id (plus a
+  // floor), so a few large ids don't allocate a bitmap out of proportion.
+  const std::size_t limit = 64 * (numKnown + 1024);
   if (id >= limit) {
     return;
   }
-  const std::size_t newSize = std::min(limit, std::max<std::size_t>(static_cast<std::size_t>(id) + 1, 2 * m_knownNodeIds.size()));
-  m_knownNodeIds.resize(newSize, false);
-  m_knownNodeIds[id] = true;
+  const std::size_t newSize = std::min(limit, std::max<std::size_t>(static_cast<std::size_t>(id) + 1, 2 * bits.size()));
+  bits.resize(newSize, false);
+  bits[id] = true;
 }
 
 void StateNetwork::addNodeIfNew(unsigned int id)
 {
-  if (id < m_knownNodeIds.size() && m_knownNodeIds[id]) {
+  if (m_knownNodeIds.contains(id)) {
     return;
   }
   if (!addNode(id).second) {
-    markKnownNodeId(id); // known before, but its id didn't fit the bitmap then
+    m_knownNodeIds.insert(id, m_nodes.size()); // known before, but its id didn't fit the bitmap then
+  }
+}
+
+void StateNetwork::addPhysicalNodeIfNew(unsigned int physId)
+{
+  if (!m_knownPhysIds.contains(physId)) {
+    addPhysicalNode(physId);
   }
 }
 
@@ -117,6 +124,7 @@ StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId)
   if (result.second) {
     ++m_numPhysicalNodesFound; // count uniques so numPhysicalNodes() survives a freed map
   }
+  m_knownPhysIds.insert(physId, m_physNodes.size());
   auto& physNode = result.first->second;
   physNode.physId = physId;
   return physNode;
@@ -424,7 +432,9 @@ void StateNetwork::clearLinks()
 void StateNetwork::clear()
 {
   m_nodes.clear();
-  std::vector<bool>().swap(m_knownNodeIds);
+  m_knownNodeIds.clear();
+  m_keepArrivalOutWeights = false;
+  std::vector<double>().swap(m_arrivalOutWeights);
   NodeLinkMap().swap(m_nodeLinkMap);
   std::vector<LinkTriple>().swap(m_linkBuffer);
   std::vector<unsigned int>().swap(m_nodeIds);
@@ -435,6 +445,7 @@ void StateNetwork::clear()
   std::deque<DroppedOppositeLink>().swap(m_droppedOppositeLinks);
   m_haveUndirectedLinkView = false;
   m_physNodes.clear();
+  m_knownPhysIds.clear();
   m_outWeights.clear();
   m_names.clear();
 
@@ -756,6 +767,13 @@ void StateNetwork::buildCsrFromBuffer()
     }
   }
 
+  if (m_keepArrivalOutWeights) {
+    m_arrivalOutWeights.assign(numNodes, 0.0);
+    for (const auto& link : buf) {
+      m_arrivalOutWeights[link.source] += link.weight;
+    }
+  }
+
   std::vector<unsigned int> rowStart(numNodes + 1, 0);
   for (const auto& link : buf) {
     ++rowStart[link.source + 1];
@@ -905,19 +923,26 @@ void StateNetwork::ensureMapBuild()
   restoreEnteredLinks(); // the map holds the links as entered
   NodeLinkMap().swap(m_nodeLinkMap);
   m_outWeights.clear();
+  const bool haveArrivalOutWeights = m_arrivalOutWeights.size() == m_nodeIds.size();
+  // Ids come in ascending order, so each insertion goes at the end: hinted, it
+  // takes constant time instead of a walk down the tree.
   for (unsigned int s = 0; s < m_nodeIds.size(); ++s) {
     if (m_linkOffsets[s] == m_linkOffsets[s + 1]) {
       continue; // dangling: the historic nested map only held sources with out-links
     }
     const unsigned int srcId = m_nodeIds[s];
-    auto& outLinks = m_nodeLinkMap[srcId];
+    auto& outLinks = m_nodeLinkMap.emplace_hint(m_nodeLinkMap.end(), srcId, OutLinkMap())->second;
+    double outWeight = 0.0;
     for (unsigned int e = m_linkOffsets[s]; e < m_linkOffsets[s + 1]; ++e) {
       LinkData linkData(m_linkWeights[e]);
       linkData.flow = m_linkFlows[e];
-      outLinks[m_nodeIds[m_linkTargets[e]]] = linkData;
-      m_outWeights[srcId] += m_linkWeights[e];
+      outLinks.emplace_hint(outLinks.end(), m_nodeIds[m_linkTargets[e]], linkData);
+      outWeight += m_linkWeights[e];
     }
+    m_outWeights.emplace_hint(m_outWeights.end(), srcId, haveArrivalOutWeights ? m_arrivalOutWeights[s] : outWeight);
   }
+  std::vector<double>().swap(m_arrivalOutWeights);
+  m_keepArrivalOutWeights = false;
   m_useMapBuild = true;
   m_linksFinalized = false; // map is now the build rep; CSR will be rebuilt on finalize
 }

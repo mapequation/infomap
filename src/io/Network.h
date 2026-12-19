@@ -18,6 +18,7 @@
 
 #include <limits>
 #include <map>
+#include <unordered_map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -37,7 +38,14 @@ private:
   std::map<LayerNode, std::map<unsigned int, double>> m_interLinks;
   // { layer -> { physId -> stateId }}
   std::map<unsigned int, std::map<unsigned int, unsigned int>> m_layerNodeToStateId;
-  std::map<unsigned int, std::map<unsigned int, double>> m_sumIntraOutWeight;
+  // The same map flattened into a hash table, which addMultilayerNode looks up for
+  // every link endpoint: two std::map walks per endpoint dominated reading
+  // multilayer input.
+  std::unordered_map<unsigned long long, unsigned int> m_stateIdByLayerNode;
+  static unsigned long long layerNodeKey(unsigned int layerId, unsigned int physicalId)
+  {
+    return static_cast<unsigned long long>(layerId) << 32 | physicalId;
+  }
   unsigned int m_numInterLayerLinks = 0;
   unsigned int m_numIntraLayerLinks = 0;
   unsigned int m_maxNodeIdInIntraLayerNetworks = 0;
