@@ -26,6 +26,7 @@ namespace faultinjection {
   // sanitizer and TSan builds). Elsewhere inject() is an empty inline function.
   enum class Site : std::uint8_t {
     None = 0,
+    ParallelTrialWorkerSetup,
     RecursiveSubNetwork,
     RecursiveMaterialize,
   };
