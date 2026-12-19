@@ -116,7 +116,8 @@ effective module counts stay readable, so you can collect the results of a sweep
 over one network and compare them afterwards. What walks the live engine does
 not survive the re-run: `tree()`, `leaf_modules()`, `links()`, the file writers,
 and the graph exports raise {class}`~infomap.StaleResultError` on the earlier
-`Result`. Call them before the network runs again.
+`Result`. Call them before the network runs again. A re-run that fails counts
+too, because the engine may have reset its tree before it stopped.
 
 A `Result` can be pickled, so a worker process can return one. The copy carries
 the partition without the engine, and behaves like the `Result` of an earlier
