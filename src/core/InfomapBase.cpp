@@ -2827,38 +2827,43 @@ void InfomapBase::hierarchicalPartition()
             throw;
           }
 
-          // Collect sub Infomap modules
+          // Group the leaves by their module in the sub-Infomap. The leaf's index is not
+          // that module: it can keep the id of an earlier aggregation level, so leaves in
+          // one module carried different ids, and each id got a copy of the whole module's
+          // flow (#1347).
+          std::vector<const InfoNode*> subLeafModules(numLeafs);
           i = 0;
           for (auto& subLeafPtr : subInfomap.leafNodes()) {
-            modules[i] = subLeafPtr->index;
+            subLeafModules[i] = subLeafPtr->parent;
             ++i;
           }
 
           // Create new sub modules
-          std::vector<InfoNode*> subModules(numLeafs, nullptr);
           module.releaseChildren();
 
           // One sub module is the module itself: wrapping the leaves in it left a module
           // with a single child, a codebook with one codeword that the recursion below
           // never questions, and that the dissolve pass cannot remove under
           // --preferred-number-of-modules (#1356). Keep the leaves as the module's children.
-          const bool oneSubModule = std::all_of(modules.begin(), modules.end(), [&](unsigned int index) { return index == modules[0]; });
+          const bool oneSubModule = std::all_of(subLeafModules.begin(), subLeafModules.end(), [&](const InfoNode* subModule) { return subModule == subLeafModules[0]; });
           if (oneSubModule) {
             for (InfoNode* leaf : leafs)
               module.addChild(leaf);
           }
 
+          std::unordered_map<const InfoNode*, InfoNode*> subModules;
           for (auto j = 0; j < numLeafs && !oneSubModule; ++j) {
             InfoNode* leaf = leafs[j];
-            unsigned int moduleIndex = modules[j];
-            if (subModules[moduleIndex] == nullptr) {
-              const InfoNode& subModule = *subInfomap.leafNodes()[j]->parent;
-              subModules[moduleIndex] = &allocNode(subModule.data);
-              copyModuleAggregates(*subModules[moduleIndex], subModule);
-              subModules[moduleIndex]->index = moduleIndex;
-              module.addChild(subModules[moduleIndex]);
+            const InfoNode& subModule = *subLeafModules[j];
+            auto inserted = subModules.emplace(&subModule, nullptr);
+            if (inserted.second) {
+              InfoNode& newModule = allocNode(subModule.data);
+              copyModuleAggregates(newModule, subModule);
+              newModule.index = static_cast<unsigned int>(subModules.size() - 1);
+              module.addChild(&newModule);
+              inserted.first->second = &newModule;
             }
-            subModules[moduleIndex]->addChild(leaf);
+            inserted.first->second->addChild(leaf);
           }
           module.disposeInfomap();
           module.codelength = calcCodelength(module);
