@@ -61,36 +61,58 @@ namespace {
     void mix(const std::vector<double>& x, std::vector<double>& g)
     {
       const std::size_t n = g.size();
-      m_f.resize(n);
       m_fPrev.resize(n);
+      m_gPrev.resize(n);
+      if (!m_haveLast) {
+        // The first step only records f = g - x and g: a change needs two of each.
+        // The stored changes start as zeros, which add nothing to the sums below.
+        for (std::size_t i = 0; i < n; ++i) {
+          m_fPrev[i] = g[i] - x[i];
+          m_gPrev[i] = g[i];
+        }
+        m_dF.assign(n * kMemory, 0.0);
+        m_dG.assign(n * kMemory, 0.0);
+        m_haveLast = true;
+        return;
+      }
+
+      const unsigned int slot = m_next;
+      m_next = (m_next + 1) % kMemory;
+      // Pass a copy: binding kMemory itself to std::min's const& odr-uses it, and
+      // C++14 (igraph builds the sources as C++14) then needs an out-of-class definition.
+      m_cols = std::min(m_cols + 1, static_cast<unsigned int>(kMemory));
+
+      // One pass over the flow for everything the least squares below needs: this
+      // step's changes of f and g, the new change of f times every stored one (the new
+      // row of the Gram matrix), and every stored change of f times f (the right-hand
+      // side). The loops run over all kMemory stored changes, used or not, and through
+      // plain pointers: with a fixed count the compiler keeps the running sums in
+      // registers and adds them side by side.
+      const double* const xs = x.data();
+      double* const gs = g.data();
+      double* const fPrev = m_fPrev.data();
+      double* const gPrev = m_gPrev.data();
+      double* const dF = m_dF.data();
+      double* const dG = m_dG.data();
+      std::array<double, kMemory> gramRow {};
+      std::array<double, kMemory> rhs {};
       double sumG = 0.0;
       for (std::size_t i = 0; i < n; ++i) {
-        m_f[i] = g[i] - x[i];
-        sumG += g[i];
-      }
-      if (m_haveLast) {
-        const unsigned int slot = m_next;
-        m_next = (m_next + 1) % kMemory;
-        // Pass a copy: binding kMemory itself to std::min's const& odr-uses it, and
-        // C++14 (igraph builds the sources as C++14) then needs an out-of-class definition.
-        m_cols = std::min(m_cols + 1, static_cast<unsigned int>(kMemory));
-        auto& dF = m_dF[slot];
-        auto& dG = m_dG[slot];
-        dF.resize(n);
-        dG.resize(n);
-        for (std::size_t i = 0; i < n; ++i) {
-          dF[i] = m_f[i] - m_fPrev[i];
-          dG[i] = g[i] - m_gPrev[i];
+        const double f = gs[i] - xs[i];
+        const double df = f - fPrev[i];
+        double* const stored = dF + i * kMemory;
+        stored[slot] = df;
+        dG[i * kMemory + slot] = gs[i] - gPrev[i];
+        for (unsigned int k = 0; k < kMemory; ++k) {
+          gramRow[k] += df * stored[k];
+          rhs[k] += stored[k] * f;
         }
-        for (unsigned int k = 0; k < m_cols; ++k) {
-          m_gram[slot][k] = m_gram[k][slot] = dot(dF, m_dF[k]);
-        }
+        sumG += gs[i];
+        fPrev[i] = f;
+        gPrev[i] = gs[i];
       }
-      std::swap(m_fPrev, m_f);
-      m_gPrev = g;
-      m_haveLast = true;
-      if (m_cols == 0) {
-        return;
+      for (unsigned int k = 0; k < m_cols; ++k) {
+        m_gram[slot][k] = m_gram[k][slot] = gramRow[k];
       }
 
       // Least squares: the weights gamma minimizing |f - dF gamma|, from the Gram
@@ -105,7 +127,7 @@ namespace {
           a[r][c] = m_gram[r][c];
         }
         a[r][r] += 1e-10 * trace / m_cols;
-        a[r][m_cols] = dot(m_dF[r], m_fPrev);
+        a[r][m_cols] = rhs[r];
       }
       std::array<double, kMemory> gamma {};
       if (!solve(a, gamma)) {
@@ -113,23 +135,27 @@ namespace {
         return;
       }
 
-      // Keep the mix a flow: no negative entries, the step's own total.
+      // Keep the mix a flow: no negative entries, the step's own total. The weights of
+      // unused stored changes are zero.
       double sum = 0.0;
       for (std::size_t i = 0; i < n; ++i) {
-        double v = g[i];
-        for (unsigned int k = 0; k < m_cols; ++k) {
-          v -= gamma[k] * m_dG[k][i];
+        const double* const stored = dG + i * kMemory;
+        double v = gs[i];
+        for (unsigned int k = 0; k < kMemory; ++k) {
+          v -= gamma[k] * stored[k];
         }
-        g[i] = std::max(0.0, v);
-        sum += g[i];
+        v = std::max(0.0, v);
+        gs[i] = v;
+        sum += v;
       }
       if (!(sum > 0.0)) {
         g = m_gPrev;
         reset();
         return;
       }
-      for (auto& v : g) {
-        v *= sumG / sum;
+      const double scale = sumG / sum;
+      for (std::size_t i = 0; i < n; ++i) {
+        gs[i] *= scale;
       }
     }
 
@@ -142,15 +168,6 @@ namespace {
 
   private:
     static constexpr unsigned int kMemory = 8;
-
-    static double dot(const std::vector<double>& a, const std::vector<double>& b) noexcept
-    {
-      double sum = 0.0;
-      for (std::size_t i = 0; i < a.size(); ++i) {
-        sum += a[i] * b[i];
-      }
-      return sum;
-    }
 
     // Gaussian elimination with partial pivoting on the m_cols x (m_cols + 1) system.
     bool solve(std::array<std::array<double, kMemory + 1>, kMemory>& a, std::array<double, kMemory>& x) const noexcept
@@ -187,8 +204,11 @@ namespace {
       return true;
     }
 
-    std::vector<double> m_f, m_fPrev, m_gPrev;
-    std::array<std::vector<double>, kMemory> m_dF, m_dG;
+    std::vector<double> m_fPrev, m_gPrev;
+    // The last kMemory changes of f and of g, a node's kMemory values side by side:
+    // each pass then reads one stream per array instead of kMemory. With one vector
+    // per stored change, a mixed step cost five plain steps (#1478).
+    std::vector<double> m_dF, m_dG;
     std::array<std::array<double, kMemory>, kMemory> m_gram {};
     unsigned int m_cols = 0;
     unsigned int m_next = 0;
@@ -202,7 +222,8 @@ namespace {
     // The plain iteration's change shrank by this factor per step: an estimate of the
     // walk's second-largest eigenvalue, so how slowly it mixes. NaN if never measured.
     double rate;
-    bool accelerated;
+    // How many steps had their result mixed with earlier ones.
+    unsigned int acceleratedIterations;
   };
 
   // Iterate a flow step to its stationary flow. `step(iteration)` reads `flow`, writes
@@ -221,15 +242,46 @@ namespace {
     constexpr unsigned int kFloorWindow = 50;
     constexpr unsigned int kStuckWindow = 1000;
 
-    // Accelerate only a slow iteration, one whose change shrinks by less than 5% per step:
-    // a fast one converges in a few hundred plain steps, cheaper than mixing them.
+    // Mixing starts on a slow iteration, one whose change shrinks by less than 5% per
+    // step: a fast one converges in a few hundred plain steps, cheaper than mixing them.
     constexpr double kSlowRate = 0.95;
     constexpr unsigned int kRateWindow = 10;
+
+    // A mixed step costs about two plain steps, so mixing pays only while one mixed
+    // step shrinks the change as much as two plain steps would. Each kMixWindow mixed
+    // steps, their rate is compared with the plain rate measured last; mixing that is
+    // worth less stops. On web-NotreDame at teleportation 0.01 it is worth 0.7 plain
+    // steps (#1478). That plain rate dates from before the mixing, when the plain
+    // iteration was at its fastest, so the comparison can stop mixing that would pay.
+    // The plain steps that follow measure the rate afresh, and mixing starts again
+    // once its last measured rate is worth kResumeWorth of them.
+    constexpr double kMixCost = 2.0;
+    constexpr double kResumeWorth = 1.5 * kMixCost;
+    constexpr unsigned int kMixWindow = 50;
+
+    // How many steps at `plainRate` shrink the change as much as one at `mixedRate`.
+    const auto worth = [](double mixedRate, double plainRate) {
+      if (!(mixedRate < 1.0)) {
+        return 0.0;
+      }
+      if (!(plainRate < 1.0) || !(mixedRate > 0.0)) {
+        return std::numeric_limits<double>::infinity();
+      }
+      return std::log(mixedRate) / std::log(plainRate);
+    };
 
     FlowAcceleration acceleration;
     std::vector<double> before;
     std::vector<double> errors;
-    bool accelerate = false;
+    bool mixing = false;
+    unsigned int acceleratedIterations = 0;
+    // The flow the next step reads is a mix, or the start: its change then says
+    // nothing about the plain rate.
+    bool readsMix = true;
+    unsigned int plainRun = 0;
+    unsigned int mixRun = 0;
+    double plainRate = std::numeric_limits<double>::quiet_NaN();
+    double mixedRate = std::numeric_limits<double>::quiet_NaN();
     double rate = std::numeric_limits<double>::quiet_NaN();
     unsigned int iterations = 0;
     double err = 0.0;
@@ -240,19 +292,27 @@ namespace {
     bool atFloor = false;
     bool stuck = false;
     while (true) {
-      if (accelerate) {
+      const bool mixThisStep = mixing;
+      if (mixThisStep) {
         before = flow;
       }
       err = step(iterations);
       errors.push_back(err);
       ++iterations;
-      // Measured on plain steps only, over the last kRateWindow of them (fewer at the
-      // start), and above the floor, where rounding has not yet flattened the decay.
-      if (!accelerate && err > 1e3 * floor && errors.size() >= 2) {
-        const std::size_t window = std::min<std::size_t>(kRateWindow, errors.size() - 1);
+      // The plain rate is measured over the last kRateWindow steps that each read the
+      // previous step's own result (fewer at the start), and above the floor, where
+      // rounding has not yet flattened the decay. The reported rate is the one from
+      // before any mixing.
+      plainRun = readsMix ? 0 : plainRun + 1;
+      const bool aboveFloor = err > 1e3 * floor;
+      if (plainRun > 0 && aboveFloor) {
+        const std::size_t window = std::min<std::size_t>(kRateWindow, plainRun);
         const double earlier = errors[errors.size() - 1 - window];
         if (earlier > 0.0) {
-          rate = std::pow(err / earlier, 1.0 / static_cast<double>(window));
+          plainRate = std::pow(err / earlier, 1.0 / static_cast<double>(window));
+          if (!mixing && acceleratedIterations == 0) {
+            rate = plainRate;
+          }
         }
       }
       if (err < 0.5 * halvedTo) {
@@ -273,11 +333,25 @@ namespace {
       if (config.maxFlowIterations > 0 && iterations >= config.maxFlowIterations) {
         break;
       }
-      if (accelerate) {
-        acceleration.mix(before, flow);
-      } else if (iterations >= config.minFlowIterations && iterations > kRateWindow && err > 1e3 * floor) {
-        accelerate = rate > kSlowRate;
+      if (mixThisStep) {
+        ++mixRun;
+        if (mixRun % kMixWindow == 0 && aboveFloor) {
+          const double earlier = errors[errors.size() - 1 - kMixWindow];
+          mixedRate = std::pow(err / earlier, 1.0 / static_cast<double>(kMixWindow));
+          if (worth(mixedRate, plainRate) < kMixCost) {
+            mixing = false;
+            acceleration.reset();
+          }
+        }
+        if (mixing) {
+          acceleration.mix(before, flow);
+          ++acceleratedIterations;
+        }
+      } else if (iterations >= config.minFlowIterations && plainRun >= kRateWindow && aboveFloor) {
+        mixing = std::isnan(mixedRate) ? plainRate > kSlowRate : worth(mixedRate, plainRate) >= kResumeWorth;
+        mixRun = 0;
       }
+      readsMix = mixThisStep && mixing;
     }
 
     const bool converged = errorWithinFlowTolerance(config, err) || atFloor;
@@ -289,7 +363,7 @@ namespace {
         Console::warn(0, "PageRank calculation did not converge after {} iterations with error {:g}.", iterations, err);
       }
     }
-    return { iterations, err, converged, rate, accelerate };
+    return { iterations, err, converged, rate, acceleratedIterations };
   }
 
 } // namespace
@@ -533,14 +607,14 @@ void FlowCalculator::addFlowNote(const std::string& note)
   m_flowNotes.push_back(note);
 }
 
-void FlowCalculator::recordPageRank(unsigned int iterations, double error, bool converged, double rate, bool accelerated) noexcept
+void FlowCalculator::recordPageRank(unsigned int iterations, double error, bool converged, double rate, unsigned int acceleratedIterations) noexcept
 {
   m_havePageRank = true;
   m_pageRankIterations = iterations;
   m_pageRankError = error;
   m_pageRankConverged = converged;
   m_pageRankRate = rate;
-  m_pageRankAccelerated = accelerated;
+  m_pageRankAcceleratedIterations = acceleratedIterations;
 }
 
 void FlowCalculator::calcUndirectedFlow() noexcept
@@ -644,7 +718,7 @@ struct IterationResult {
   double error;
   bool converged;
   double rate;
-  bool accelerated;
+  unsigned int acceleratedIterations;
 };
 
 template <typename Iteration>
@@ -668,7 +742,7 @@ IterationResult powerIterate(const Config& config, std::vector<double>& flow, co
 
   // The perturbation only steers the iteration. Return the configured rate, which
   // scales the recorded link flow.
-  return { teleportationProbability, 1.0 - teleportationProbability, result.iterations, result.error, result.converged, result.rate, result.accelerated };
+  return { teleportationProbability, 1.0 - teleportationProbability, result.iterations, result.error, result.converged, result.rate, result.acceleratedIterations };
 }
 
 double FlowCalculator::accumulateDanglingRank() const noexcept
@@ -760,7 +834,7 @@ void FlowCalculator::calcDirectedFlow(const StateNetwork& network, const Config&
   };
 
   const auto result = powerIterate(config, nodeFlow, config.teleportationProbability, iteration);
-  recordPageRank(result.iterations, result.error, result.converged, result.rate, result.accelerated);
+  recordPageRank(result.iterations, result.error, result.converged, result.rate, result.acceleratedIterations);
 
   double sumNodeRank = 1.0;
   double beta = result.beta;
@@ -915,7 +989,7 @@ void FlowCalculator::calcDirectedRelaxToSelfFlow(const StateNetwork& network, co
   };
 
   const auto result = powerIterate(config, nodeFlow, config.teleportationProbability, iteration);
-  recordPageRank(result.iterations, result.error, result.converged, result.rate, result.accelerated);
+  recordPageRank(result.iterations, result.error, result.converged, result.rate, result.acceleratedIterations);
 
   double sumNodeRank = 1.0;
   double beta = result.beta;
@@ -1071,7 +1145,7 @@ void FlowCalculator::calcDirectedRegularizedFlow(const StateNetwork& network, co
   };
 
   const auto result = iterateToStationaryFlow(config, nodeFlow, iteration);
-  recordPageRank(result.iterations, result.error, result.converged, result.rate, result.accelerated);
+  recordPageRank(result.iterations, result.error, result.converged, result.rate, result.acceleratedIterations);
 
   double sumNodeRank = 1.0;
   for (auto& link : flowLinks) {
@@ -1429,7 +1503,7 @@ void FlowCalculator::calcDirectedRegularizedMultilayerFlow(const StateNetwork& n
   // model: this loop warned but reported nothing, leaving the run report without a flow
   // object at all for regularized multilayer input.
   const auto result = iterateToStationaryFlow(config, nodeFlow, iteration);
-  recordPageRank(result.iterations, result.error, result.converged, result.rate, result.accelerated);
+  recordPageRank(result.iterations, result.error, result.converged, result.rate, result.acceleratedIterations);
 
   for (unsigned int i = 0; i < layerTeleFlow.size(); ++i) {
     sumTeleFlow += layerTeleFlow[i];
@@ -1698,7 +1772,7 @@ void FlowCalculator::calcDirectedBipartiteFlow(const StateNetwork& network, cons
   };
 
   const auto result = powerIterate(config, nodeFlow, config.teleportationProbability, iteration);
-  recordPageRank(result.iterations, result.error, result.converged, result.rate, result.accelerated);
+  recordPageRank(result.iterations, result.error, result.converged, result.rate, result.acceleratedIterations);
 
   double sumNodeRank = 1.0;
   const double beta = config.recordedTeleportation ? result.beta : 1.0;
@@ -1740,7 +1814,7 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
   network.m_flowIterations = m_pageRankIterations;
   network.m_flowError = m_pageRankError;
   network.m_flowRate = m_pageRankRate;
-  network.m_flowAccelerated = m_pageRankAccelerated;
+  network.m_flowAcceleratedIterations = m_pageRankAcceleratedIterations;
 
   // TODO: Skip bipartite flow adjustment for directed / rawdir / .. ?
   if (network.isBipartite()) {

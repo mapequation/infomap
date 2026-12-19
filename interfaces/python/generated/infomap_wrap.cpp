@@ -42550,6 +42550,36 @@ fail:
 }
 
 
+SWIGINTERN PyObject *_wrap_StateNetwork_flowAcceleratedIterations(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::StateNetwork *arg1 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  PyObject *swig_obj[1] ;
+  unsigned int result;
+  
+  (void)self;
+  if (!args) SWIG_fail;
+  swig_obj[0] = args;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__StateNetwork, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "StateNetwork_flowAcceleratedIterations" "', argument " "1"" of type '" "infomap::StateNetwork const *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::StateNetwork * >(argp1);
+  {
+    try {
+      result = (unsigned int)((infomap::StateNetwork const *)arg1)->flowAcceleratedIterations();
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_From_unsigned_SS_int(static_cast< unsigned int >(result));
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
 SWIGINTERN PyObject *_wrap_StateNetwork_haveNodeWeights(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   infomap::StateNetwork *arg1 = 0 ;
@@ -63037,6 +63067,7 @@ static PyMethodDef SwigMethods[] = {
 	 { "StateNetwork_flowError", _wrap_StateNetwork_flowError, METH_O, NULL},
 	 { "StateNetwork_flowRate", _wrap_StateNetwork_flowRate, METH_O, NULL},
 	 { "StateNetwork_flowAccelerated", _wrap_StateNetwork_flowAccelerated, METH_O, NULL},
+	 { "StateNetwork_flowAcceleratedIterations", _wrap_StateNetwork_flowAcceleratedIterations, METH_O, NULL},
 	 { "StateNetwork_haveNodeWeights", _wrap_StateNetwork_haveNodeWeights, METH_O, NULL},
 	 { "StateNetwork_haveStateNodeWeights", _wrap_StateNetwork_haveStateNodeWeights, METH_O, NULL},
 	 { "StateNetwork_haveFileInput", _wrap_StateNetwork_haveFileInput, METH_O, NULL},
