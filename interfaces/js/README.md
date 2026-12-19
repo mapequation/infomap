@@ -59,8 +59,10 @@ import { useInfomap } from "@mapequation/infomap/react";
 
 The hook exposes `run`, `runAsync`, `running`, `progress`, `output`,
 `outputText`, `clearOutput`, and `on`. It keeps `running` set until the worker
-finishes or errors, and it terminates active workers when the component
-unmounts. Console output collection is opt-in.
+finishes, errors or is stopped with `infomap.terminate(id)` or
+`infomap.terminateAll()`, and it terminates active workers when the component
+unmounts. Stopping a run rejects its `runAsync` promise with
+`Error("Infomap run terminated")`. Console output collection is opt-in.
 
 ```js
 const { outputText, run, running } = useInfomap(
