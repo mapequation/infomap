@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,runs error,"Python API: infomap.run() on an iterable of links with names as endpoints numbers the names and keeps them as node names. It raised TypeError. add_link and add_links still take integer ids, and refuse a string with a TypeError that quotes the link.",,1508

@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,error,"R infomap::main(): runs Infomap on command-line flags as the native program does (network file, then output directory) and returns 0L. It failed for every argument list with No input file to read network. A token with whitespace is now an error.",1442,1513

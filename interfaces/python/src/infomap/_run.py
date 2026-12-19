@@ -575,7 +575,9 @@ def run(
         (default 1).
     two_level : bool, optional
         Optimize a two-level partition instead of the default multilevel
-        hierarchy.
+        hierarchy. Not needed to get a flat partition:
+        ``result.modules()`` gives each node its top module on any result.
+        Pass it when the two-level solution itself is what you want.
     directed : bool, optional
         Treat links as directed (shorthand for ``flow_model="directed"``).
         For a graph, file, or link-iterable input this is an engine flag; for a
@@ -591,7 +593,9 @@ def run(
         Raw Infomap arguments prepended before the rendered options -- the
         escape hatch for full CLI parity.
     initial_partition : mapping, optional
-        Initial module assignment for this run only.
+        Initial module assignment for this run only. With the ``no_infomap``
+        option nothing is optimized, so the result scores the partition as
+        given (see the Notes).
     **overrides
         Any other Infomap engine option, as a keyword argument, forwarded to
         :class:`Options`. Convenient for a one-off; for a reusable or validated
@@ -637,6 +641,21 @@ def run(
         result.modules(names=True)  # {"OSL": 1, "ARN": 1, ...}
 
     The builders (``Network.add_link`` / ``add_links``) take integer ids only.
+
+    To score a partition you already have instead of searching for one, pass
+    it as ``initial_partition`` together with the ``no_infomap`` option. The
+    result's ``codelength`` is then the codelength of that partition, comparable
+    with the one a search returns on the same network and options::
+
+        mine = {1: 1, 2: 1, 3: 1, 4: 2, 5: 2, 6: 2}
+        scored = infomap.run(
+            links, initial_partition=mine, options=Options(no_infomap=True)
+        )
+        scored.codelength
+
+    Printing a result shows what the run assumed (``flow_model``,
+    ``num_trials``, ``seed``). A link list or a network file runs undirected
+    with a single trial unless you pass ``directed=True`` and ``num_trials``.
 
     A 2-row *integer* array/tensor is read as a ``(2, E)`` edge index. A weighted
     link matrix (rows of ``(source, target, weight)``) has a float column and is
