@@ -510,3 +510,22 @@ def test_multilayer_builders_name_the_refused_value_too():
         Network().add_multilayer_intra_links([(1, "a", "b")])
     # The run(links) pointer is for first-order links only.
     assert "infomap.run" not in str(error.value)
+
+
+# -- the documented recipe for scoring a partition you already have ----------
+
+
+def test_no_infomap_scores_the_initial_partition_as_given():
+    links = [(1, 2), (1, 3), (2, 3), (4, 5), (4, 6), (5, 6), (3, 4)]
+    good = {1: 1, 2: 1, 3: 1, 4: 2, 5: 2, 6: 2}
+    bad = {1: 1, 2: 2, 3: 1, 4: 2, 5: 1, 6: 2}
+
+    scored = run(links, initial_partition=good, options=Options(no_infomap=True))
+
+    # Nothing is optimized: the partition comes back unchanged, and its
+    # codelength is the one a search reaches on these two triangles.
+    assert scored.modules() == good
+    assert scored.codelength == pytest.approx(run(links).codelength)
+    worse = run(links, initial_partition=bad, options=Options(no_infomap=True))
+    assert worse.modules() == bad
+    assert worse.codelength > scored.codelength

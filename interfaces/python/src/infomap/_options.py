@@ -532,6 +532,17 @@ class _OptionsMeta(type):
             )
         return super().__call__(*args, **kwargs)
 
+    # inspect.signature() reads a class's signature off its metaclass
+    # __call__ when it has one, and that is (*args, **kwargs) here. Hand
+    # it the dataclass __init__ instead, so signature(), help() and an
+    # editor show the option names and their defaults.
+    @property
+    def __signature__(cls):
+        import inspect
+
+        init = inspect.signature(cls.__init__)
+        return init.replace(parameters=list(init.parameters.values())[1:])
+
 
 @dataclass(frozen=True, slots=True, repr=False)
 class Options(metaclass=_OptionsMeta):
@@ -549,6 +560,13 @@ class Options(metaclass=_OptionsMeta):
 
         base = Options(num_trials=20, seed=123)
         directed = base.replace(flow_model="directed")   # base is unchanged
+
+    Every option has a default, so ``Options()`` is a complete
+    configuration. Each entry below states its default; an entry that
+    states none is ``False`` for a ``bool`` option and unset (``None``)
+    for any other, which leaves the choice to the engine.
+    ``inspect.signature(Options)`` lists them all, and ``repr`` shows the
+    options an instance sets away from their defaults.
 
     A field marked *args-only in library mode* below drives the engine's
     own file writer, which runs only with an output directory passed via
@@ -586,7 +604,7 @@ class Options(metaclass=_OptionsMeta):
         Read metadata to encode from a clu-format file.
     meta_data_rate : float, optional
         With --meta-data, set the metadata encoding rate. The default encodes metadata
-        at each step. Valid range: >= 0.0.
+        at each step. Valid range: >= 0.0. Default: 1.0.
     meta_data_unweighted : bool, optional
         With --meta-data, encode metadata without weighting by node flow.
     no_infomap : bool, optional
@@ -700,7 +718,7 @@ class Options(metaclass=_OptionsMeta):
         --trial-results are still written.
     verbosity_level : int, optional
         Verbosity level on the console. 1 keeps the default output level, 2 renders -vv
-        and so on.
+        and so on. Default: 1.
 
         .. deprecated:: 2.15
            Not a Python library option; it leaves the surface in 3.0. A DEBUG-enabled
@@ -709,14 +727,16 @@ class Options(metaclass=_OptionsMeta):
     silent : bool, optional
         Suppress console output. The Python API is already quiet by default; to see the
         engine log, use infomap.enable_log() rather than this flag. The command-line
-        interface is unaffected.
+        interface is unaffected. Default: True.
 
         .. deprecated:: 2.15
            Not a Python library option; it leaves the surface in 3.0. The Python API is
            quiet by default; logging is the control. Attach handlers to
            logging.getLogger('infomap') (e.g. infomap.enable_log()) for the engine log.
     two_level : bool, optional
-        Optimize a two-level partition instead of the default multi-level hierarchy.
+        Optimize a two-level partition instead of the default multi-level hierarchy. Not
+        needed to get a flat partition: result.modules() gives each node its top module
+        on any result. Pass it when the two-level solution itself is what you want.
     flow_model : str, optional
         Choose how Infomap derives flow from the input links. Options: undirected,
         directed, undirdir, outdirdir, rawdir, precomputed.
@@ -732,33 +752,35 @@ class Options(metaclass=_OptionsMeta):
         weights are provided.
     teleportation_probability : float, optional
         Set the probability of teleporting to a random node or link when calculating
-        flow. Valid range: between 0.0 and 1.0 (inclusive).
+        flow. Valid range: between 0.0 and 1.0 (inclusive). Default: 0.15.
     max_flow_iterations : int, optional
         Cap the power iteration used to calculate flow (directed and regularized flow
         models) at this many iterations. 0 sets no cap: the iteration runs until
         --flow-tolerance is met or the change in flow stops falling. Valid range: >= 0.
+        Default: 0.
     min_flow_iterations : int, optional
         Require at least this many power iterations before the flow calculation can
-        converge, even if --flow-tolerance is already met. Valid range: >= 0.
+        converge, even if --flow-tolerance is already met. Valid range: >= 0. Default:
+        50.
     flow_tolerance : float, optional
         Convergence tolerance for the power iteration used to calculate flow. Iteration
         stops once the per-iteration change in flow drops to or below this value, after
         --min-flow-iterations have run, or once that change has stopped falling. Valid
-        range: >= 0.0.
+        range: >= 0.0. Default: 1e-15.
     regularized : bool, optional
         Add a fully connected Bayesian prior network to reduce overfitting to missing
         links. Activates --recorded-teleportation.
     regularization_strength : float, optional
         Scale the relative strength of the Bayesian prior network used by --regularized.
-        Valid range: >= 0.0.
+        Valid range: >= 0.0. Default: 1.0.
     intra_regularization_strength : float, optional
         Scale the intra-layer part of the multilayer prior used by --regularized,
         relative to --regularization-strength. Set to 0 to regularize only between
-        layers. Valid range: >= 0.0.
+        layers. Valid range: >= 0.0. Default: 1.0.
     inter_regularization_strength : float, optional
         Scale the inter-layer part of the multilayer prior used by --regularized,
         relative to --regularization-strength. Set to 0 to leave the layers uncoupled.
-        Valid range: >= 0.0.
+        Valid range: >= 0.0. Default: 1.0.
     multilayer_skip_absent_nodes : bool, optional
         Treat a physical node's absence from a layer as real rather than unobserved, so
         the prior network of --regularized spans only the nodes each layer holds.
@@ -767,18 +789,19 @@ class Options(metaclass=_OptionsMeta):
         many modules.
     entropy_correction_strength : float, optional
         Scale the default correction used by --entropy-corrected. Valid range: >= 0.0.
+        Default: 1.0.
     markov_time : float, optional
         Scale link flow to change the cost of moving between modules. Higher values
-        result in fewer modules. Valid range: >= 0.0.
+        result in fewer modules. Valid range: >= 0.0. Default: 1.0.
     variable_markov_time : bool, optional
         Vary Markov time locally to reduce overpartitioning in sparse areas while
         keeping higher resolution in dense areas.
     variable_markov_damping : float, optional
         With --variable-markov-time, set damping between local effective degree (0) and
-        local entropy (1). Valid range: between 0.0 and 1.0 (inclusive).
+        local entropy (1). Valid range: between 0.0 and 1.0 (inclusive). Default: 1.0.
     variable_markov_min_scale : float, optional
         With --variable-markov-time, set the minimum local scale for zero-entropy nodes.
-        Local Markov time is max scale divided by local scale.
+        Local Markov time is max scale divided by local scale. Default: 1.0.
     preferred_number_of_modules : int, optional
         Penalize solutions by how far their number of modules differs from this value.
         Valid range: >= 1.
@@ -789,19 +812,20 @@ class Options(metaclass=_OptionsMeta):
     preferred_number_of_levels_strength : float, optional
         Scale the strength of --preferred-number-of-levels. 0 disables the preference;
         larger values increase the cost of deviating from the preferred depth. Valid
-        range: >= 0.0.
+        range: >= 0.0. Default: 1.0.
     multilayer_relax_rate : float, optional
         Set the probability of relaxing from a state node to neighboring layers instead
         of staying in the current layer. Valid range: between 0.0 and 1.0 (inclusive).
+        Default: 0.15.
     multilayer_relax_limit : int, optional
         Limit relaxation to this many neighboring layer ids in each direction. Use a
-        negative value to allow relaxation to any layer.
+        negative value to allow relaxation to any layer. Default: -1.
     multilayer_relax_limit_up : int, optional
         Limit relaxation upward to this many higher neighboring layer ids. Use a
-        negative value to allow relaxation to any higher layer.
+        negative value to allow relaxation to any higher layer. Default: -1.
     multilayer_relax_limit_down : int, optional
         Limit relaxation downward to this many lower neighboring layer ids. Use a
-        negative value to allow relaxation to any lower layer.
+        negative value to allow relaxation to any lower layer. Default: -1.
     multilayer_relax_by_jsd : bool, optional
         Weight multilayer relaxation by out-link similarity measured with Jensen-Shannon
         divergence.
@@ -811,12 +835,13 @@ class Options(metaclass=_OptionsMeta):
         the same flow as the default.
     seed : int, optional
         Set the random number generator seed for reproducible results. Valid range: >=
-        1.
+        1. Default: 123.
     num_trials : int, optional
         Run this many independent trials and keep the best solution. Valid range: >= 1.
+        Default: 1.
     core_loop_limit : int, optional
         Limit how many core loops try to move each node to the best module. Valid range:
-        >= 1.
+        >= 1. Default: 10.
     core_level_limit : int, optional
         Limit how many times core loops are reapplied to the aggregated modular network
         to find larger structures. 0 means no limit. Valid range: >= 0. Engine default:
@@ -826,10 +851,10 @@ class Options(metaclass=_OptionsMeta):
         limit. Valid range: >= 0. Engine default: 0.
     core_loop_codelength_threshold : float, optional
         Require at least this codelength improvement to accept a new solution in a core
-        loop. Valid range: >= 0.0.
+        loop. Valid range: >= 0.0. Default: 1e-10.
     tune_iteration_relative_threshold : float, optional
         Require each tune iteration to improve codelength by this fraction of the
-        initial two-level codelength. Valid range: >= 0.0.
+        initial two-level codelength. Valid range: >= 0.0. Default: 1e-05.
     fast_hierarchical_solution : int, optional
         Find top modules fast. Use 2 to keep all fast levels and 3 to skip the recursive
         part.
@@ -864,10 +889,10 @@ class Options(metaclass=_OptionsMeta):
         Prefer a modular solution even when one module gives a lower codelength.
     num_random_moves : int, optional
         Try this many random moves in each core loop to merge weakly connected nodes.
-        Valid range: >= 0.
+        Valid range: >= 0. Default: 5.
     max_degree_for_random_moves : int, optional
         Try random moves only for nodes with degree at most this value. Valid range: >=
-        0.
+        0. Default: 2.
     include_self_links : bool, optional
         Whether to include self-links.
 
