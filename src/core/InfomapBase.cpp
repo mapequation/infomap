@@ -34,6 +34,7 @@
 #include "../utils/ThreadConfig.h"
 #include "../utils/TimingRegistry.h"
 #include "../utils/convert.h"
+#include "../utils/FaultInjection.h"
 #include "../utils/format.h"
 #include "../utils/formatters.h"
 
@@ -1346,7 +1347,9 @@ private:
       const auto normalizedTree = infomap.normalizeTreePaths(m_network.initialPartitionPaths(), numNodesNotInNetwork);
       if (numNodesNotInNetwork > 0)
         Console::note(1, "{} nodes in embedded initial-partition paths not found in network.", numNodesNotInNetwork);
-      InfomapBase::validateClusterDataTreeShape(normalizedTree);
+      // --two-level keeps only the top-level module, so a ragged tree is fine there (#1469).
+      if (!infomap.twoLevel)
+        InfomapBase::validateClusterDataTreeShape(normalizedTree);
       infomap.initTreeInput(normalizedTree, infomap.clusterDataIsHard);
     }
   }
@@ -1805,7 +1808,9 @@ InfomapBase& InfomapBase::initPartition(const ClusterMap& clusterMap, bool hard,
     if (numTreeNodesNotInNetwork > 0) {
       Console::note(1, "{} physical nodes in tree not found in network.", numTreeNodesNotInNetwork);
     }
-    validateClusterDataTreeShape(normalizedTree);
+    // --two-level keeps only the top-level module, so a ragged tree is fine there (#1469).
+    if (!twoLevel)
+      validateClusterDataTreeShape(normalizedTree);
     initTreeInput(normalizedTree, hard);
   } else if (ext == "clu") {
     // Repeated ids in this file are reported once per run by
@@ -1937,8 +1942,9 @@ void InfomapBase::validateClusterDataTreeShape(const NodePaths& tree)
   // depending on the order the rows appear in the file. Supporting the shape means
   // deciding what the map equation is for a module that codes a leaf and a sub-module
   // side by side, which is a modelling question rather than a fix, so the input is
-  // named and rejected instead of silently reinterpreted (#898). Note this runs after
-  // the two-level branch above, where the sub-module structure is dropped anyway.
+  // named and rejected instead of silently reinterpreted (#898). Callers skip the check
+  // under --two-level, where initTree keeps only the top-level module of each path
+  // and drops the sub-module structure anyway (#1469).
   std::map<Path, bool> prefixHasLeafChild;
   std::map<Path, bool> prefixHasModuleChild;
   for (const auto& nodePath : tree) {
@@ -3952,7 +3958,7 @@ namespace detail {
     double leafCodelength = 0.0;
     double queueFlow = 0.0; // flow of the sub-queue spawned from this module
     std::vector<PartitionTaskRecord> children;
-    // An error from this module's sub-run. It must not escape the OpenMP task, so it is
+    // An error from this module's task. It must not escape the OpenMP task, so it is
     // kept here and rethrown once the task graph has joined.
     std::exception_ptr error;
   };
@@ -4356,7 +4362,18 @@ void InfomapBase::queueLeafModules(PartitionQueue& partitionQueue)
   partitionQueue.level = maxDepth;
 }
 
-void InfomapBase::partitionModuleRecursively(InfoNode& module, unsigned int level, detail::PartitionTaskRecord& record) const
+void InfomapBase::partitionModuleRecursively(InfoNode& module, unsigned int level, detail::PartitionTaskRecord& record) const noexcept
+{
+  // Runs as an OpenMP task, which no exception may leave: keep it on the record,
+  // recursivePartition rethrows it once the task graph has joined.
+  try {
+    partitionModule(module, level, record);
+  } catch (...) {
+    record.error = std::current_exception();
+  }
+}
+
+void InfomapBase::partitionModule(InfoNode& module, unsigned int level, detail::PartitionTaskRecord& record) const
 {
   module.codelength = calcCodelength(module);
   // Delete former sub-structure if exists
@@ -4379,6 +4396,7 @@ void InfomapBase::partitionModuleRecursively(InfoNode& module, unsigned int leve
 
   double oldModuleCodelength = module.codelength;
 
+  faultinjection::inject(faultinjection::Site::RecursiveSubNetwork);
   auto& subInfomap = getSubInfomap(module)
                          .initNetwork(module);
   // Run two-level partition + find hierarchically super modules (skip recursion).
@@ -4438,17 +4456,22 @@ void InfomapBase::partitionModuleRecursively(InfoNode& module, unsigned int leve
   // different edge order than the lazy clone path, so the order-sensitive greedy
   // optimizer can settle on a different (quality-equivalent) optimum on deep
   // networks; output is byte-identical only where recursion stays shallow.
-  // New module nodes use raw `new` (NOT the instance pool): the
+  // New module nodes are heap-allocated (NOT the instance pool): the
   // task graph runs this function concurrently and ObjectPool is per-instance,
   // not thread-safe; malloc is. They are few, and InfoNode teardown deletes
-  // non-pool nodes via `delete`.
+  // non-pool nodes via `delete`. Until they are attached they are owned here, and
+  // everything that can throw runs before `module` lets go of its leaves, so a
+  // failure leaves the tree as it was and frees what was built (#1252).
   std::vector<InfoNode*> materializedSubModules(numSubModulesQueued, nullptr);
   {
+    std::vector<std::unique_ptr<InfoNode>> ownedSubModules;
+    ownedSubModules.reserve(numSubModulesQueued);
     std::unordered_map<const InfoNode*, InfoNode*> cloneToMaterialized;
     cloneToMaterialized.reserve(numSubModulesQueued);
     for (unsigned int k = 0; k < numSubModulesQueued; ++k) {
       const InfoNode* cloneSubModule = subQueue[k];
-      auto* newSubModule = new InfoNode(cloneSubModule->data);
+      ownedSubModules.push_back(std::make_unique<InfoNode>(cloneSubModule->data));
+      InfoNode* newSubModule = ownedSubModules.back().get();
       newSubModule->codelength = cloneSubModule->codelength;
       // So the materialized node is equivalent to the lazy sub-Infomap module node.
       copyModuleAggregates(*newSubModule, *cloneSubModule);
@@ -4461,8 +4484,6 @@ void InfomapBase::partitionModuleRecursively(InfoNode& module, unsigned int leve
     for (auto& child : module)
       originalLeaves.push_back(&child);
 
-    module.releaseChildren();
-
     // The sub-Infomap clones `module`'s leaves 1:1 in the same order, so clone
     // leaf i corresponds to original leaf i. Assert that invariant explicitly:
     // an indexed loop with a size check fails fast with a clear error if future
@@ -4471,13 +4492,18 @@ void InfomapBase::partitionModuleRecursively(InfoNode& module, unsigned int leve
     const auto& cloneLeaves = subInfomap.leafNodes();
     if (cloneLeaves.size() != originalLeaves.size())
       throw std::logic_error("InfomapBase::partitionModuleRecursively(): sub-Infomap leaf count does not match the module's original leaves");
-    for (std::size_t i = 0; i < originalLeaves.size(); ++i) {
-      const InfoNode* cloneSubModule = cloneLeaves[i]->parent;
-      cloneToMaterialized.at(cloneSubModule)->addChild(originalLeaves[i]);
-    }
+    std::vector<InfoNode*> leafParents(originalLeaves.size());
+    for (std::size_t i = 0; i < originalLeaves.size(); ++i)
+      leafParents[i] = cloneToMaterialized.at(cloneLeaves[i]->parent);
 
-    for (InfoNode* newSubModule : materializedSubModules)
-      module.addChild(newSubModule);
+    faultinjection::inject(faultinjection::Site::RecursiveMaterialize);
+
+    // Nothing below throws until the sub-Infomap is disposed.
+    module.releaseChildren();
+    for (std::size_t i = 0; i < originalLeaves.size(); ++i)
+      leafParents[i]->addChild(originalLeaves[i]);
+    for (auto& newSubModule : ownedSubModules)
+      module.addChild(newSubModule.release());
 
     // module now plays the role the sub-Infomap root did under getInfomapRoot(),
     // but priced where it sits: the sub-Infomap root has no exit codeword, module
@@ -4497,13 +4523,7 @@ void InfomapBase::partitionModuleRecursively(InfoNode& module, unsigned int leve
     double pricedSubModuleCodelength = 0.0;
     for (const InfoNode* subModule : materializedSubModules)
       pricedSubModuleCodelength += calcCodelength(*subModule);
-    try {
-      checkCodelength(subModuleCodelength, pricedSubModuleCodelength, "keeping a sub-partition");
-    } catch (const std::exception&) {
-      // Inside an OpenMP task: record it, recursivePartition rethrows after the region.
-      record.error = std::current_exception();
-      return;
-    }
+    checkCodelength(subModuleCodelength, pricedSubModuleCodelength, "keeping a sub-partition");
   }
 #endif
   record.indexCodelength = module.codelength;

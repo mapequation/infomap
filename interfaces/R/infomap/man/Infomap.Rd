@@ -421,7 +421,10 @@ Remove many links at once.
 \subsection{Arguments}{
 \if{html}{\out{<div class="arguments">}}
 \describe{
-\item{\code{links}}{A list of \code{c(source, target)} vectors.}
+\item{\code{links}}{A list of \code{c(source, target)} vectors, or a matrix /
+data.frame whose first two columns are the source and target node
+ids, read row by row as in \code{add_links()}. Further columns, such as a
+weight, are ignored.}
 }
 \if{html}{\out{</div>}}
 }

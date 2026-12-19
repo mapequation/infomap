@@ -686,6 +686,28 @@ TEST_CASE("Mixed-depth cluster data is rejected instead of crashing [fast][core]
   }
 }
 
+TEST_CASE("Mixed-depth cluster data is accepted under --two-level [fast][core][partition][parser]")
+{
+  // The rejection above tells the user to pass --two-level, which keeps only each node's
+  // top-level module. The shape check ran before that collapse, so --two-level got the
+  // same error (#1469).
+  InfomapWrapper im(infomap::test::defaultFlags("--two-level"));
+  im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
+  im.initNetwork(im.network());
+
+  im.initPartition(infomap::test::clusterFixturePath("twotriangles_mixed_depth.tree"), false, &im.network());
+
+  CHECK(im.numTopModules() == 2);
+  CHECK(im.maxTreeDepth() == 2);
+
+  InfomapWrapper cli(infomap::test::defaultFlags(
+    "--two-level --no-infomap --cluster-data " + infomap::test::clusterFixturePath("twotriangles_mixed_depth.tree")));
+  cli.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
+  cli.run();
+  CHECK(cli.numTopModules() == 2);
+  CHECK(cli.codelength() > 0.0);
+}
+
 namespace {
 
 double scoreTreeFixture(const std::string& cluster)
