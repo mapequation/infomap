@@ -40,7 +40,9 @@ jobs:
         # The unversioned metapackage tracks the image's default clang.
         uses: ./.github/actions/apt-install
         with:
-          packages: clang libclang-rt-dev
+          packages: |
+            clang
+            libclang-rt-dev
 
       # The evolved corpus compounds across the weekly runs instead of
       # restarting from the fixture seeds every time: restore the newest

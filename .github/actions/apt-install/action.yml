@@ -8,7 +8,7 @@ description: >-
   and when all of them are, apt is not run at all. No-op off Linux.
 inputs:
   packages:
-    description: Space-separated package names.
+    description: Package names, one per line (or separated by spaces).
     required: true
   install-recommends:
     description: '"false" to pass --no-install-recommends.'
@@ -17,7 +17,7 @@ inputs:
 runs:
   using: composite
   steps:
-    - name: Install ${{ inputs.packages }}
+    - name: Install apt packages
       if: runner.os == 'Linux'
       shell: bash
       env:

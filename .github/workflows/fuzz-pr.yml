@@ -97,7 +97,9 @@ jobs:
         # ASan runtimes.
         uses: ./.github/actions/apt-install
         with:
-          packages: clang libclang-rt-dev
+          packages: |
+            clang
+            libclang-rt-dev
 
       # The weekly corpus of all three targets, read only: this workflow never
       # uploads one, so a PR cannot change what the weekly run starts from.

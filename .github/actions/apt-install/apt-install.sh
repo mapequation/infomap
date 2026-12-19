@@ -4,7 +4,8 @@
 # See action.yml for why.
 set -uo pipefail
 
-read -r -a pkgs <<<"$PACKAGES"
+# Split on spaces and newlines alike.
+read -r -d '' -a pkgs <<<"$PACKAGES" || true
 missing=()
 for pkg in "${pkgs[@]}"; do
   if ! dpkg-query -W -f='${Status}' "$pkg" 2>/dev/null | grep -q 'ok installed'; then
