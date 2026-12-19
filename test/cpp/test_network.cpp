@@ -1260,6 +1260,44 @@ TEST_CASE("Node id tokens must be exactly a non-negative integer [fast][core][pa
   CHECK_FALSE(parses("42949672960000000000000000000000000000"));
 }
 
+TEST_CASE("JSON fields inside nested objects do not reach the node or edge (#1451) [fast][core][parser][json]")
+{
+  // The number and string handlers matched on the last key seen, including keys
+  // inside a nested object, so {"attrs":{"weight":50}} set the edge weight and
+  // {"attrs":{"id":4}} re-targeted the node, after a note saying they were ignored.
+  const std::string path = "json_nested_fields_test.json";
+  {
+    std::ofstream out(path.c_str());
+    out << R"({"format":"infomap-network","version":"1.0","directed":false,)"
+        << R"("nodes":[{"id":1,"name":"a","attrs":{"id":4,"weight":9,"name":"x"}},)"
+        << R"({"id":2,"name":"b","tags":[{"name":"q"},"y",7]},{"id":3,"name":"c","path":[1,2]}],)"
+        << R"("edges":[{"source":1,"target":2,"attrs":{"weight":50,"source":7}},{"source":2,"target":3,"weight":[8]}]})";
+  }
+
+  FakeInputSink sink;
+  infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+  std::remove(path.c_str());
+
+  REQUIRE(sink.vertices.size() == 3);
+  CHECK(sink.vertices[0].id == 1);
+  CHECK(sink.vertices[0].name == "a");
+  CHECK_FALSE(sink.vertices[0].hasWeight);
+  CHECK(sink.vertices[1].id == 2);
+  CHECK(sink.vertices[1].name == "b");
+  CHECK(sink.vertices[2].name == "c");
+
+  // The element's own path array is still read.
+  REQUIRE(sink.initialPaths.size() == 1);
+  CHECK(sink.initialPaths[0].id == 3);
+  CHECK(sink.initialPaths[0].path == std::vector<unsigned int> { 1, 2 });
+
+  REQUIRE(sink.links.size() == 2);
+  CHECK(sink.links[0].source == 1);
+  CHECK(sink.links[0].target == 2);
+  CHECK(sink.links[0].weight == doctest::Approx(1.0));
+  CHECK(sink.links[1].weight == doctest::Approx(1.0));
+}
+
 TEST_CASE("JSON node and state weights must be finite and non-negative [fast][core][parser][json]")
 {
   // The text parser rejects a negative *Vertices weight and the repo's own schema
