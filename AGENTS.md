@@ -13,9 +13,15 @@ Default priorities:
 
 Do not bundle unrelated cleanup into the same change.
 
+Run `make check` before every push. It needs no build and no git hooks, takes
+seconds after its first run, and runs the same repo rules and lint gates as CI
+on your branch's changes. Every finding ends in a `Fix:` line: do what it says
+rather than silencing the check. The mechanical rules live in `scripts/check_agent_rules.py`,
+not in this file.
+
 ## Repo Map
 
-- `src/`: C++ runtime behavior, algorithms, parsing, IO, and CLI semantics. C++14: igraph vendors it and compiles it as C++14, so no C++17 features or semantics (structured bindings, `std::optional`, implicitly inline `static constexpr` members)
+- `src/`: C++ runtime behavior, algorithms, parsing, IO, and CLI semantics. C++14, because igraph vendors it as C++14 (`make check` flags C++17 syntax; it cannot see that an odr-used `static constexpr` member needs an out-of-class definition)
 - `interfaces/python/`: Python package sources, tracked SWIG outputs, and Sphinx source
 - `interfaces/R/`: R package skeleton (`infomap/`) and tracked SWIG-generated R outputs (`generated/`)
 - `interfaces/js/`: JavaScript package sources and TypeScript sources
@@ -123,9 +129,9 @@ Run the smallest sufficient verification for the changed surface:
 - docs-only text changes: no code build needed; run `make build-docs` to verify the site still builds
 - workflow or release changes: run the smallest relevant local smoke check and say what remains unverified
 
-Before you commit, `make test-fast` runs a quick cross-cutting subset: the C++
-stream-policy check, the C++ tests (`make test-native`), and the Python unit
-tests (`make test-python-unit`).
+Before you push, run `make check` (seconds, no build). `make test-fast` adds
+the C++ tests (`make test-native`) and the Python unit tests
+(`make test-python-unit`).
 
 CI runs in two tiers. A pull request gets a fast subset: Linux and Windows,
 Python 3.14, and R release. The merge queue adds macOS, R oldrel, the older
@@ -153,12 +159,10 @@ Targeted checks:
 
 ## Formatting And Linting
 
-Pre-commit hooks mirror the CI lint gates and give the same feedback locally.
-Install them once with `make hooks` (also run by `make dev-bootstrap`). On
-commit they run `ruff` (Python lint), `clang-format` (C++ `src/`), `biome`
-(JavaScript lint and format), `air` (R format), `actionlint` (GitHub
-workflow YAML), and a C++ stream-policy check. At push time they also run
-`pyright` on the core Python surface.
+`make check` runs the lint and format gates (`ruff`, `clang-format`, `biome`,
+`air`, `actionlint`, the C++ stream policy) on the files your branch changes.
+The same gates can run as optional git hooks (`make hooks`); CI runs them
+either way.
 
 Format on demand without the hooks:
 
@@ -167,23 +171,17 @@ Format on demand without the hooks:
 - R: `make format-r` (check only: `make format-r-check`)
 - JavaScript: `make format-js`
 
-CI enforces formatting through the `pre-commit` job, which runs the same
-hooks locally and in CI — `clang-format` for C++ `src/` and `air` for the R
-sources. Format changes before you commit. Air is pre-1.0 and the repo
-ships no `air.toml`, so its output is version-dependent. The canonical version
-is **0.9.0**, pinned in the `pre-commit` CI job via `posit-dev/setup-air`.
-Install that version locally so `make format-r-check` agrees with CI, and bump
-the CI pin and this note together. The `actionlint` hook is `language: system`
-too: install it locally (`brew install actionlint`) when you touch workflows.
-The canonical version is **1.7.12**, downloaded in the `pre-commit` CI job, and
-the CI pin and this note bump together. The R man pages are roxygen output and
-its formatting is version-dependent too — 8.0.0 rewrites the whole R6 section —
-so the canonical version is **7.3.3**, pinned as `R_ROXYGEN_VERSION` in `mk/r.mk`
-and as `roxygen2@7.3.3` in the R CI job. `make build-r-man` refuses to run with
-any other version, and the two pins and this note bump together. Every hook
-excludes the generated and vendored files — `interfaces/python/generated/`,
-`interfaces/R/generated/`, `interfaces/python/src/infomap/_swig.py`, and
-`vendor/`. Never reformat them.
+Three formatters give version-dependent output, so install the version CI
+pins: Air 0.9.0 (R), actionlint 1.7.12 (workflows; `brew install actionlint`),
+and roxygen2 7.3.3 (R man pages; `make build-r-man` refuses any other).
+`make check` fails when these numbers drift from the CI pins. Never reformat
+the generated and vendored files; the gates already skip them.
+
+## Comments
+
+Write comments that explain why the code is as it is, in the present tense.
+The history of a change (what the code used to do, which issue or PR it came
+from) belongs in the commit message; `make check` flags it in new comments.
 
 ## Environment
 
@@ -198,7 +196,7 @@ in imperative mood, lowercase after the colon, no trailing period.
 release-please derives releases from them: `feat` bumps the minor version,
 `fix` the patch version, and a `BREAKING CHANGE:` footer (or `!` after the
 type) the major version. Only `feat`, `fix`, `perf`, and `revert` commits
-surface in the generated `CHANGELOG.md`. Never edit that file by hand.
+surface in the generated `CHANGELOG.md`, which release-please writes.
 
 Types and scopes are a fixed allowlist, restricted to what is frequent in
 this repo's history:
@@ -217,22 +215,15 @@ this repo's history:
   breaking-change marker, and any type or scope not listed above. Never
   propose `(core)` — the C++ core is the unscoped default — and never write
   `chore(master): release ...` commits; those belong to release-please.
-- The user is the author of every commit and pull request. Author and commit
-  all work in the user's name; never record yourself as the author.
-- Never add yourself as a co-author. Do not append `Co-Authored-By` trailers,
-  "Generated with" footers, agent signatures, or session links to any commit or
-  pull request.
-- Never mention yourself in commit messages, pull request titles, or pull
-  request descriptions. Describe only the change and its rationale, written in
-  the user's voice.
+- The user is the author of every commit and pull request, written in the
+  user's voice about the change and its rationale. Never mention yourself;
+  CI rejects agent co-author trailers, "Generated with" footers and session
+  links in commit messages.
 
 ## Do Not Guess
 
 - Do not improvise around SWIG generation, Python packaging, or R packaging
 - Do not improvise around JS worker generation or Emscripten
-- Do not hand-edit `interfaces/R/generated/` or `interfaces/R/infomap/man/`;
-  regenerate with `make build-r-swig` and `roxygen2::roxygenise(...)`
-  respectively
 - Do not make release or publishing changes casually
 - Do not treat algorithmic, numerical, determinism, or memory issues as routine cleanup
 
@@ -253,10 +244,6 @@ this repo's history:
   assignments removed in R 4.6, and adds `R_useDynamicSymbols(dll, FALSE)`
   to `R_init_infomap`. Tagged for removal once SWIG > 4.4.1 emits R
   4.6-clean code (upstream PR `swig/swig#3411`).
-- R6 method discovery: roxygen2 only documents R6 methods defined inside
-  the `R6::R6Class()` body. Adding methods later via
-  `InfomapClass$set("public", ...)` produces working code that does not
-  appear in `?InfomapClass`. Define methods inline.
 - macOS R workaround: `mk/r.mk` writes a temporary Makevars pinning
   `/usr/bin/clang++` so the compiled R `.so` is libc++-compatible with
   Homebrew R. `make doctor` reports a missing `/usr/bin/clang++`.

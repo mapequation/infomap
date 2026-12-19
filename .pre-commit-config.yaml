@@ -137,6 +137,23 @@ repos:
         entry: actionlint
         pass_filenames: false
         files: ^\.github/workflows/.*\.ya?ml$
+      # The repo rules in scripts/check_agent_rules.py, on the branch's changes
+      # against origin/master. Pre-push, like pyright below: it reads the branch's
+      # commits, and `pre-commit run --all-files` (the CI job) skips this stage.
+      # CI runs the script itself in ci.yml's `changes` job and `make check` runs
+      # it locally, so these hooks are a convenience, not the gate.
+      - id: agent-rules
+        name: repo rules (pre-push)
+        language: system
+        entry: python3 scripts/check_agent_rules.py
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
+      - id: agent-signature
+        name: no agent attribution in the commit message
+        language: system
+        entry: python3 scripts/check_agent_rules.py --message-file
+        stages: [commit-msg]
       # pyright runs at PUSH time, not on every commit: it is slower and its
       # results depend on installed deps. Scoped to the core surface (io/, tl/
       # excluded) so it stays deterministic across dev machines -- see the
