@@ -41,7 +41,8 @@ A link list says nothing about direction: links are undirected unless you pass `
 
 - `-o json` writes `[out_directory]/[name].json` with the codelength, the flow model, and every node's path, module ids, flow, and name. Prefer it over parsing `.tree` text when a script consumes the result.
 - `--silent --summary-json -` prints a one-line JSON run summary (codelength, top modules, levels, per-trial codelengths) on stdout. The partition itself is written to files only; `-` is not accepted as `out_directory`.
-- Exit status: 0 success, 1 invalid arguments, 2 input cannot be read or parsed, 3 output cannot be written, 7 internal error, 130 interrupted. Branch on it instead of matching error text.
+- Exit status: 0 success, 1 invalid arguments, 2 input cannot be read or parsed, 3 output cannot be written, 7 internal error. Branch on it instead of matching error text.
+- An interrupted run ends by the signal that interrupted it, except on Windows, where it exits with 130. A shell reports that as 130 for SIGINT (Ctrl-C) and 143 for SIGTERM; a parent that waits for the process itself sees the signal instead, for example a negative `returncode` from Python's `subprocess`.
 
 ## Generating commands
 
