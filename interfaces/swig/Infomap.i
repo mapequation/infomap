@@ -582,6 +582,33 @@ int run(const std::string& flags);
 #endif
 }
 
+#ifdef SWIGR
+// R's main(): a run from command-line flags, where the first positional
+// argument is the network file and the second the output directory. The
+// native run(flags) lives in main.cpp, which the R package does not compile,
+// and the library config that Infomap(args = ) builds reads the first
+// positional as the output directory (#1442). Errors reach R as errors, not
+// exit codes, and an interrupt is polled as in InfomapBase::run().
+%{
+#include "src/io/ProgramInterface.h" // CleanExit
+%}
+%inline %{
+namespace infomap {
+int runCli(const std::string& flags)
+{
+  try {
+    InfomapWrapper im(Config(flags, true));
+    im.setInterruptHandler(&infomapHostInterruptPoll, nullptr);
+    im.run();
+  } catch (const CleanExit&) {
+    // --help, --version and --print-json-parameters ask for no run.
+  }
+  return 0;
+}
+}
+%}
+#endif
+
 %extend infomap::InfomapBase
 {
     double elapsedTime()

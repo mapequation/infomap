@@ -129,6 +129,9 @@ class Infomap {
   protected events: EventCallbacks = {};
   protected workerId = 0;
   protected workers: { [id: number]: Worker } = {};
+  // Runs that have not finished or errored yet, keyed by worker id. Called by
+  // the public terminate()/terminateAll() to settle what waits on the run.
+  protected pendingRuns: { [id: number]: () => void } = {};
 
   run(...args: Parameters<Infomap["createWorker"]>) {
     const id = this.createWorker(...args);
@@ -139,7 +142,9 @@ class Infomap {
   runAsync(...args: Parameters<Infomap["createWorker"]>) {
     const id = this.createWorker(...args);
     return new Promise<Result>((finished, error) =>
-      this.setHandlers(id, { finished, error }),
+      this.setHandlers(id, { finished, error }, () =>
+        error(new Error("Infomap run terminated")),
+      ),
     );
   }
 
@@ -220,8 +225,22 @@ class Infomap {
     return id;
   }
 
-  protected setHandlers(id: number, events: EventCallbacks = {}) {
+  protected setHandlers(
+    id: number,
+    events: EventCallbacks = {},
+    onTerminated?: () => void,
+  ) {
     const worker = this.workers[id];
+
+    // A stopped worker never answers, so terminate() settles the run here:
+    // drop the handlers, so nothing fires for this run afterwards, and reject
+    // a pending runAsync promise. Global callbacks do not fire.
+    this.pendingRuns[id] = () => {
+      worker.onmessage = null;
+      worker.onerror = null;
+      onTerminated?.();
+      this.terminated(id);
+    };
 
     const emitData = (output: string) => {
       this.events.data?.(output, id);
@@ -276,9 +295,11 @@ class Infomap {
           }
         }
       } else if (event.data.type === "error") {
+        delete this.pendingRuns[id];
         void this._terminate(id, 0);
         emitError(event.data.content);
       } else if (event.data.type === "finished") {
+        delete this.pendingRuns[id];
         void this._terminate(id);
         emitFinished(event.data.content);
       }
@@ -286,6 +307,7 @@ class Infomap {
 
     worker.onerror = (err: ErrorEvent) => {
       err.preventDefault();
+      delete this.pendingRuns[id];
       void this._terminate(id, 0);
       emitError(err.message);
     };
@@ -312,15 +334,30 @@ class Infomap {
     });
   }
 
-  // Returns true if the worker with `id` existed and was terminated.
+  // Called once for each run that terminate() or terminateAll() stops before
+  // it finished or errored. A hook for subclasses; does nothing here.
+  protected terminated(_id: number) {}
+
+  // Stop a run on the public path: the internal _terminate also runs after
+  // every finished and error event, which must not settle anything twice.
+  protected terminateRun(id: number, timeout: number) {
+    const terminated = this._terminate(id, timeout);
+    const settle = this.pendingRuns[id];
+    delete this.pendingRuns[id];
+    settle?.();
+    return terminated;
+  }
+
+  // Returns true if the worker with `id` existed and was terminated. A pending
+  // runAsync promise for the run rejects with "Infomap run terminated".
   async terminate(id: number, timeout = 1000) {
-    return await this._terminate(id, timeout);
+    return await this.terminateRun(id, timeout);
   }
 
   async terminateAll(timeout = 1000) {
     const ids = Object.keys(this.workers).map(Number);
     const terminated = await Promise.all(
-      ids.map((id) => this._terminate(id, timeout)),
+      ids.map((id) => this.terminateRun(id, timeout)),
     );
     return terminated.filter(Boolean).length;
   }
