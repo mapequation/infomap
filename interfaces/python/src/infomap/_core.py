@@ -135,20 +135,18 @@ def _with_inferred_flow_model(core: Any, options):
         return options.replace(flow_model=inferred)
 
 
-def apply_initial_partition(core: Any, module_ids) -> bool:
+def apply_initial_partition(core: Any, module_ids) -> None:
     """Set an initial partition on ``core`` for the next run.
 
     Accepts ``{node_or_state_id: module_id}`` (integers) or, for a multilayer
-    network, ``{(layer_id, node_id): module_id}``. Returns ``True`` when the
-    multilayer form was applied. Shared by ``Infomap.initial_partition`` and
+    network, ``{(layer_id, node_id): module_id}``. Shared by ``Infomap.initial_partition`` and
     ``Network.run`` so the validation/dispatch lives in one place.
     """
     if module_ids is None:
         module_ids = {}
-    # Accept a dict (the documented form) or the SWIG map the engine
-    # round-trips through here (getInitialPartition() returns a map_uint_uint,
-    # not a dict); reject a non-mapping (a list, a scalar) up front with a clear
-    # message instead of a raw SWIG TypeError from setInitialPartition.
+    # Accept any mapping (a dict is the documented form); reject a non-mapping
+    # (a list, a scalar) up front with a clear message instead of a raw SWIG
+    # TypeError from setInitialPartition.
     if not hasattr(module_ids, "items"):
         raise TypeError(
             "initial_partition must be a mapping of {node_id: module_id} "
@@ -172,18 +170,18 @@ def apply_initial_partition(core: Any, module_ids) -> bool:
             node_ids.append(int(node_id))
             modules.append(int(module))
         core.setMultilayerInitialPartition(layer_ids, node_ids, modules)
-        return True
-    # First-order path. Validate int-castability for a user dict (the engine's
-    # own SWIG map is already integer-keyed and passes straight through) so a
-    # malformed value -- e.g. a {node: (path,)} tuple -- raises a clear error
-    # instead of a raw SWIG TypeError from setInitialPartition.
-    if isinstance(module_ids, dict):
-        try:
-            module_ids = {int(node): int(module) for node, module in module_ids.items()}
-        except (TypeError, ValueError) as exc:
-            raise TypeError(
-                "initial_partition must map integer node/state ids to integer "
-                "module ids, e.g. {1: 0, 2: 0, 3: 1}."
-            ) from exc
-    core.setInitialPartition(module_ids)
-    return False
+        return
+    # First-order path: the engine takes the partition as parallel id arrays.
+    # Validate int-castability so a malformed value -- e.g. a {node: (path,)}
+    # tuple -- raises a clear error instead of a raw SWIG TypeError.
+    node_ids, modules = [], []
+    try:
+        for node, module in module_ids.items():
+            node_ids.append(int(node))
+            modules.append(int(module))
+    except (TypeError, ValueError) as exc:
+        raise TypeError(
+            "initial_partition must map integer node/state ids to integer "
+            "module ids, e.g. {1: 0, 2: 0, 3: 1}."
+        ) from exc
+    core.setInitialPartition(node_ids, modules)

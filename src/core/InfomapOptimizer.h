@@ -109,7 +109,7 @@ protected:
 
   void initPartition() override;
 
-  void moveActiveNodesToPredefinedModules(std::vector<unsigned int>& modules) override;
+  void moveActiveNodesToPredefinedModules(const std::vector<unsigned int>& modules) override;
 
   bool moveNodeToPredefinedModule(InfoNode& current, unsigned int module);
 
@@ -446,7 +446,7 @@ void InfomapOptimizer<Objective>::initPartition()
 }
 
 template <typename Objective>
-void InfomapOptimizer<Objective>::moveActiveNodesToPredefinedModules(std::vector<unsigned int>& modules)
+void InfomapOptimizer<Objective>::moveActiveNodesToPredefinedModules(const std::vector<unsigned int>& modules)
 {
   auto& network = m_infomap->activeNetwork();
   auto numNodes = network.size();

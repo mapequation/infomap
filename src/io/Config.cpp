@@ -454,7 +454,16 @@ namespace {
     {
       const ScopedParseSilence parseSilence(flagsRequestSilence(flags));
 
-      api.parseArgs(flags);
+      try {
+        api.parseArgs(flags);
+      } catch (const UsageError& e) {
+        // A library caller reads the usage hint where it reads everything else the
+        // engine says, on its log. The command line prints it on stderr next to
+        // the error it explains (infomap::run), so it is left alone here.
+        if (!isCLI)
+          Log() << e.usage();
+        throw;
+      }
       config.parsedOptions = api.getUsedOptionArguments();
 
       rejectDeprecatedAliases(staging);

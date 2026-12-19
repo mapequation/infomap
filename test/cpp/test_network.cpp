@@ -755,6 +755,48 @@ TEST_CASE("NetworkInputParser emits metadata events [fast][core][parser]")
   CHECK(sink.metaDataRows.front().size() == 1);
 }
 
+// A blank line in a CRLF file reaches the readers as "\r", and a line of spaces or a
+// tab is just as blank. Both used to fail as "Can't parse link data from line ''".
+TEST_CASE("NetworkInputParser skips whitespace-only lines, also with CRLF line endings [fast][core][parser]")
+{
+  const auto network = infomap::test::tempFilePath("infomap_blank_lines.net");
+  const auto states = infomap::test::tempFilePath("infomap_blank_lines_states.net");
+  const auto meta = infomap::test::tempFilePath("infomap_blank_lines.meta");
+  {
+    std::ofstream out(network, std::ios::binary);
+    out << "*Vertices 3\r\n1 \"a\"\r\n\r\n2 \"b\"\r\n  \r\n3 \"c\"\r\n\r\n"
+        << "*Edges\r\n1 2\r\n\r\n2 3 0.5\r\n\t\r\n3 1\r\n\r\n";
+  }
+  {
+    std::ofstream out(states, std::ios::binary);
+    out << "*States\r\n1 1\r\n\r\n2 2\r\n \r\n*Links\r\n1 2\r\n\r\n2 1\r\n";
+  }
+  {
+    std::ofstream out(meta, std::ios::binary);
+    out << "1 1\r\n\r\n2 2\r\n \r\n";
+  }
+
+  FakeInputSink sink;
+  infomap::input::parseNetworkInput(network, sink, defaultInputOptions);
+  CHECK(sink.vertices.size() == 3);
+  CHECK(sink.vertices.back().name == "c");
+  REQUIRE(sink.links.size() == 3);
+  CHECK(sink.links[1].weight == doctest::Approx(0.5));
+
+  FakeInputSink stateSink;
+  infomap::input::parseNetworkInput(states, stateSink, defaultInputOptions);
+  CHECK(stateSink.stateNodes.size() == 2);
+  CHECK(stateSink.links.size() == 2);
+
+  FakeInputSink metaSink;
+  infomap::input::parseMetaDataInput(meta, metaSink);
+  CHECK(metaSink.metaDataRows.size() == 2);
+
+  std::remove(network.c_str());
+  std::remove(states.c_str());
+  std::remove(meta.c_str());
+}
+
 TEST_CASE("NetworkInputParser preserves malformed multilayer errors [fast][core][parser]")
 {
   FakeInputSink sink;

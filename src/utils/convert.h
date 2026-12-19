@@ -226,6 +226,18 @@ namespace io {
     return true;
   }
 
+  // Whether a line holds nothing but whitespace, so the input readers skip it like an
+  // empty line. A blank line in a file with Windows (CRLF) line endings reaches them as
+  // "\r", and a line of spaces is just as empty; both used to fail as a parse error.
+  inline bool isBlank(const std::string& line)
+  {
+    for (const char c : line) {
+      if (c != ' ' && c != '\t' && c != '\r' && c != '\n' && c != '\f' && c != '\v')
+        return false;
+    }
+    return true;
+  }
+
   // Defined in convert.cpp with fmt, to keep the heavy fmt header out of this
   // widely-included file. {:.{}g} reproduces std::setprecision(precision) with
   // the default floatfield, {:.{}f} reproduces std::fixed << setprecision(...);

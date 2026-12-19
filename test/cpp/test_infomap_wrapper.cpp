@@ -12,10 +12,12 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <tuple>
@@ -620,21 +622,37 @@ TEST_CASE("A bounded-draw engine without a bit generator drives the run [fast][c
   CHECK(stats->drawCount.load() > drawsAfterFirstRun);
 }
 
+namespace {
+
+// Runs a few seeds on jazz, whose trials end at different codelengths, and checks that each
+// run reports its lowest trial codelength. Returns how many runs had a best trial later than
+// the first, so a caller can require that the selection was exercised. These tests used
+// ninetriangles, where every trial ties, so a run that kept the first trial passed too.
+unsigned int checkBestTrialReported(const std::string& extraFlags)
+{
+  unsigned int numRunsWithLaterBest = 0;
+  for (unsigned int seed = 1; seed <= 5; ++seed) {
+    CAPTURE(seed);
+    InfomapWrapper im("--silent --no-file-output --num-trials 5 --seed " + std::to_string(seed) + extraFlags);
+    im.readInputData(infomap::test::repoPath("examples/notebooks/data/jazz.net"));
+    im.run();
+
+    infomap::test::checkRunSanity(im);
+    const auto& codelengths = im.codelengths();
+    REQUIRE(codelengths.size() == 5);
+    const double best = *std::min_element(codelengths.begin(), codelengths.end());
+    CHECK(im.codelength() == doctest::Approx(best).epsilon(1e-9));
+    if (best < codelengths.front() - 1e-9)
+      ++numRunsWithLaterBest;
+  }
+  return numRunsWithLaterBest;
+}
+
+} // namespace
+
 TEST_CASE("Multi-trial run reports the best trial codelength [fast][core][lifecycle]")
 {
-  InfomapWrapper im("--silent --seed 1 --num-trials 5");
-  im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
-
-  im.run();
-
-  infomap::test::checkRunSanity(im);
-  const auto& codelengths = im.codelengths();
-  REQUIRE(codelengths.size() == 5);
-
-  auto bestIt = std::min_element(codelengths.begin(), codelengths.end());
-  REQUIRE(bestIt != codelengths.end());
-
-  CHECK(im.codelength() == doctest::Approx(*bestIt));
+  CHECK(checkBestTrialReported("") > 0);
 }
 
 TEST_CASE("Converge stops trials on a codelength plateau within the cap [fast][core][lifecycle]")
@@ -884,19 +902,7 @@ TEST_CASE("Per-trial num_levels reports the tree's depth, not the first-child br
 
 TEST_CASE("Parallel trials report the best trial codelength [fast][core][lifecycle][openmp]")
 {
-  InfomapWrapper im("--silent --seed 7 --num-trials 4 --parallel-trials --no-file-output");
-  im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
-
-  im.run();
-
-  infomap::test::checkRunSanity(im);
-  const auto& codelengths = im.codelengths();
-  REQUIRE(codelengths.size() == 4);
-
-  auto bestIt = std::min_element(codelengths.begin(), codelengths.end());
-  REQUIRE(bestIt != codelengths.end());
-
-  CHECK(im.codelength() == doctest::Approx(*bestIt));
+  CHECK(checkBestTrialReported(" --parallel-trials") > 0);
 }
 
 TEST_CASE("Parallel trials are deterministic for the same seed [fast][core][lifecycle][openmp]")
@@ -1699,6 +1705,128 @@ TEST_CASE("InfomapWrapper reuses pooled nodes across repeated runs without leaki
   CHECK(first > 0.0);
   CHECK(std::isfinite(second));
   CHECK(second > 0.0);
+}
+
+// Everything the node setters can write: each state node's physical id, own
+// name and weight, the physical names, the physical-node count, and whether
+// the network has memory input and state node weights.
+using NodeSnapshot = std::tuple<std::vector<std::tuple<unsigned int, unsigned int, std::string, double>>,
+                                std::map<unsigned int, std::string>,
+                                unsigned int,
+                                bool,
+                                bool>;
+
+NodeSnapshot nodeSnapshot(InfomapWrapper& im)
+{
+  std::vector<std::tuple<unsigned int, unsigned int, std::string, double>> nodes;
+  for (const auto& entry : im.network().nodes()) {
+    const auto& node = entry.second;
+    nodes.emplace_back(node.id, node.physicalId, node.name, node.weight);
+  }
+  return NodeSnapshot(nodes, im.getNames(), im.network().numPhysicalNodes(), im.network().haveMemoryInput(), im.network().haveStateNodeWeights());
+}
+
+TEST_CASE("Batch node setters build the same network as the scalar setters [fast][core][network]")
+{
+  // Repeated ids exercise last-wins (node names, weights) and first-wins
+  // (addName, state-node names) exactly as the scalar calls resolve them.
+  const std::vector<unsigned int> ids { 1, 2, 1, 3, 2 };
+  const std::vector<std::string> names { "a", "b", "c", "", "e" };
+  const std::vector<double> weights { 0.5, 2.0, 1.5, 3.0, 0.25 };
+
+  SUBCASE("addNodes, every overload")
+  {
+    for (int mask = 0; mask < 4; ++mask) {
+      const bool withNames = (mask & 1) != 0;
+      const bool withWeights = (mask & 2) != 0;
+      InfomapWrapper scalar(infomap::test::defaultFlags());
+      InfomapWrapper batch(infomap::test::defaultFlags());
+      for (std::size_t i = 0; i < ids.size(); ++i) {
+        if (withNames && withWeights) {
+          scalar.addNode(ids[i], names[i], weights[i]);
+        } else if (withNames) {
+          scalar.addNode(ids[i], names[i]);
+        } else if (withWeights) {
+          scalar.addNode(ids[i], weights[i]);
+        } else {
+          scalar.addNode(ids[i]);
+        }
+      }
+      if (withNames && withWeights) {
+        batch.addNodes(ids, names, weights);
+      } else if (withNames) {
+        batch.addNodes(ids, names);
+      } else if (withWeights) {
+        batch.addNodes(ids, weights);
+      } else {
+        batch.addNodes(ids);
+      }
+      INFO("names: " << withNames << ", weights: " << withWeights);
+      CHECK(nodeSnapshot(batch) == nodeSnapshot(scalar));
+    }
+  }
+
+  SUBCASE("addStateNodes, every overload")
+  {
+    const std::vector<unsigned int> physIds { 10, 20, 30, 10, 20 };
+    for (int mask = 0; mask < 4; ++mask) {
+      const bool withNames = (mask & 1) != 0;
+      const bool withWeights = (mask & 2) != 0;
+      InfomapWrapper scalar(infomap::test::defaultFlags());
+      InfomapWrapper batch(infomap::test::defaultFlags());
+      for (std::size_t i = 0; i < ids.size(); ++i) {
+        if (withNames && withWeights) {
+          scalar.addStateNode(ids[i], physIds[i], names[i], weights[i]);
+        } else if (withNames) {
+          scalar.addStateNode(ids[i], physIds[i], names[i]);
+        } else if (withWeights) {
+          scalar.addStateNode(ids[i], physIds[i], weights[i]);
+        } else {
+          scalar.addStateNode(ids[i], physIds[i]);
+        }
+      }
+      if (withNames && withWeights) {
+        batch.addStateNodes(ids, physIds, names, weights);
+      } else if (withNames) {
+        batch.addStateNodes(ids, physIds, names);
+      } else if (withWeights) {
+        batch.addStateNodes(ids, physIds, weights);
+      } else {
+        batch.addStateNodes(ids, physIds);
+      }
+      INFO("names: " << withNames << ", weights: " << withWeights);
+      CHECK(nodeSnapshot(batch) == nodeSnapshot(scalar));
+      // A given weight is the state node's weight, last one wins, as for nodes.
+      CHECK(scalar.network().haveStateNodeWeights() == withWeights);
+      CHECK(scalar.network().nodes().at(1).weight == (withWeights ? 1.5 : 1.0));
+    }
+  }
+
+  SUBCASE("addNames")
+  {
+    InfomapWrapper scalar(infomap::test::defaultFlags());
+    InfomapWrapper batch(infomap::test::defaultFlags());
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+      scalar.addName(ids[i], names[i]);
+    }
+    batch.addNames(ids, names);
+    CHECK(nodeSnapshot(batch) == nodeSnapshot(scalar));
+    CHECK(batch.getName(1) == "a");
+  }
+
+  SUBCASE("a column of the wrong length is rejected")
+  {
+    InfomapWrapper im(infomap::test::defaultFlags());
+    const std::vector<unsigned int> physIds { 1, 2, 3, 4, 5 };
+    CHECK_THROWS_AS(im.addNodes(ids, std::vector<std::string> { "a" }), std::invalid_argument);
+    CHECK_THROWS_AS(im.addNodes(ids, std::vector<double> { 1.0 }), std::invalid_argument);
+    CHECK_THROWS_AS(im.addNodes(ids, names, std::vector<double> { 1.0 }), std::invalid_argument);
+    CHECK_THROWS_AS(im.addStateNodes(ids, std::vector<unsigned int>()), std::invalid_argument);
+    CHECK_THROWS_AS(im.addStateNodes(ids, physIds, std::vector<std::string> { "a" }), std::invalid_argument);
+    CHECK_THROWS_AS(im.addStateNodes(ids, physIds, names, std::vector<double> { 1.0 }), std::invalid_argument);
+    CHECK_THROWS_AS(im.addNames(ids, std::vector<std::string>()), std::invalid_argument);
+    CHECK(im.network().nodes().empty()); // a rejected batch adds nothing
+  }
 }
 
 } // namespace

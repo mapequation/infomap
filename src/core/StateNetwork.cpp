@@ -45,6 +45,19 @@ std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNode(unsi
   return addStateNode(StateNode(id, physId, std::move(name)));
 }
 
+std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNode(unsigned int id, unsigned int physId, double weight)
+{
+  return addStateNode(id, physId, std::string(), weight);
+}
+
+std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNode(unsigned int id, unsigned int physId, std::string name, double weight)
+{
+  auto ret = addStateNode(id, physId, std::move(name));
+  ret.first->second.weight = weight;
+  m_haveStateNodeWeights = true;
+  return ret;
+}
+
 std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addNode(unsigned int id)
 {
   return addStateNode(StateNode(id));
@@ -78,7 +91,6 @@ StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId)
   }
   auto& physNode = result.first->second;
   physNode.physId = physId;
-  m_sumNodeWeight += 1.0;
   return physNode;
 }
 
@@ -87,7 +99,6 @@ StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId, doubl
   auto& physNode = addPhysicalNode(physId);
   physNode.weight = weight;
   physNode.hasWeight = true;
-  m_sumNodeWeight += weight;
   return physNode;
 }
 
@@ -95,7 +106,6 @@ StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId, const
 {
   auto& physNode = addPhysicalNode(physId);
   m_names[physId] = name;
-  m_sumNodeWeight += 1.0;
   return physNode;
 }
 
@@ -104,7 +114,6 @@ StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId, doubl
   auto& physNode = addPhysicalNode(physId);
   physNode.weight = weight;
   physNode.hasWeight = true;
-  m_sumNodeWeight += weight;
   m_names[physId] = name;
   return physNode;
 }
@@ -211,15 +220,73 @@ bool StateNetwork::addLink(unsigned int sourceId, unsigned int targetId, unsigne
   return addLink(sourceId, targetId, static_cast<double>(weight));
 }
 
-void StateNetwork::addLinks(const std::vector<unsigned int>& sourceIds, const std::vector<unsigned int>& targetIds, const std::vector<double>& weights)
-{
-  if (sourceIds.size() != targetIds.size() || sourceIds.size() != weights.size()) {
-    throw std::invalid_argument("sourceIds, targetIds, and weights must have the same length");
+namespace {
+
+  // Calls add(ids[i], columns[i]...) for each row in order, after checking that
+  // every column holds one value per id.
+  template <typename Add, typename... Columns>
+  void addRows(const std::vector<unsigned int>& ids, Add add, const Columns&... columns)
+  {
+    for (std::size_t size : std::initializer_list<std::size_t> { columns.size()... }) {
+      if (size != ids.size()) {
+        throw std::invalid_argument(fmt::format(FMT_STRING("Every column must hold one value per id: {} ids, {} values"), ids.size(), size));
+      }
+    }
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+      add(ids[i], columns[i]...);
+    }
   }
 
-  for (std::size_t i = 0; i < sourceIds.size(); ++i) {
-    addLink(sourceIds[i], targetIds[i], weights[i]);
-  }
+} // namespace
+
+void StateNetwork::addLinks(const std::vector<unsigned int>& sourceIds, const std::vector<unsigned int>& targetIds, const std::vector<double>& weights)
+{
+  addRows(sourceIds, [this](unsigned int sourceId, unsigned int targetId, double weight) { addLink(sourceId, targetId, weight); }, targetIds, weights);
+}
+
+void StateNetwork::addNodes(const std::vector<unsigned int>& ids)
+{
+  addRows(ids, [this](unsigned int id) { addNode(id); });
+}
+
+void StateNetwork::addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names)
+{
+  addRows(ids, [this](unsigned int id, const std::string& name) { addNode(id, name); }, names);
+}
+
+void StateNetwork::addNodes(const std::vector<unsigned int>& ids, const std::vector<double>& weights)
+{
+  addRows(ids, [this](unsigned int id, double weight) { addNode(id, weight); }, weights);
+}
+
+void StateNetwork::addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names, const std::vector<double>& weights)
+{
+  addRows(ids, [this](unsigned int id, const std::string& name, double weight) { addNode(id, name, weight); }, names, weights);
+}
+
+void StateNetwork::addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds)
+{
+  addRows(ids, [this](unsigned int id, unsigned int physId) { addStateNode(id, physId); }, physIds);
+}
+
+void StateNetwork::addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names)
+{
+  addRows(ids, [this](unsigned int id, unsigned int physId, const std::string& name) { addStateNode(id, physId, name); }, physIds, names);
+}
+
+void StateNetwork::addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<double>& weights)
+{
+  addRows(ids, [this](unsigned int id, unsigned int physId, double weight) { addStateNode(id, physId, weight); }, physIds, weights);
+}
+
+void StateNetwork::addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names, const std::vector<double>& weights)
+{
+  addRows(ids, [this](unsigned int id, unsigned int physId, const std::string& name, double weight) { addStateNode(id, physId, name, weight); }, physIds, names, weights);
+}
+
+void StateNetwork::addNames(const std::vector<unsigned int>& ids, const std::vector<std::string>& names)
+{
+  addRows(ids, [this](unsigned int id, const std::string& name) { addName(id, name); }, names);
 }
 
 bool StateNetwork::removeLink(unsigned int sourceId, unsigned int targetId)

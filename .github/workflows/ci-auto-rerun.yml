@@ -12,9 +12,12 @@ name: CI auto-rerun
 # type check, build, ...), the run is left red and no rerun happens — so a genuine
 # regression still surfaces immediately and is never masked.
 #
-# Scope: pushes to `master` only. PR runs are left untouched (contributors can use
-# the "Re-run failed jobs" button); the intent here is to keep the master badge
-# honest against transient GitHub outages.
+# Scope: pushes to `master` and pull requests. A PR run that went red on a setup
+# flake used to wait for someone to press "Re-run failed jobs", and CI Summary
+# is required to merge. Merge-queue runs are left alone: a failed group has
+# already dropped its PRs from the queue, so a rerun would not put them back.
+# Re-running only repeats the run with the permissions it already had; nothing
+# from the PR runs here.
 #
 # Note: `workflow_run` workflows always run from the default branch's copy of this
 # file, so this only takes effect once merged to `master`.
@@ -31,12 +34,14 @@ permissions:
 jobs:
   rerun-setup-flakes:
     name: Re-run setup-phase infra flakes
-    # Only failed master-push runs, and cap total attempts at 3 (this fires with
-    # run_attempt = 1, then 2; at 3 it stops), so at most 2 automatic reruns.
+    # Only failed master-push and PR runs, and cap total attempts at 3 (this
+    # fires with run_attempt = 1, then 2; at 3 it stops), so at most 2 automatic
+    # reruns.
     if: >
       github.event.workflow_run.conclusion == 'failure' &&
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.head_branch == 'master' &&
+      ((github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.head_branch == 'master') ||
+       github.event.workflow_run.event == 'pull_request') &&
       github.event.workflow_run.run_attempt < 3
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -45,6 +50,9 @@ jobs:
       GH_REPO: ${{ github.repository }}
       RUN_ID: ${{ github.event.workflow_run.id }}
       RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      RUN_EVENT: ${{ github.event.workflow_run.event }}
+      HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+      HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
     steps:
       - name: Re-run only if all failures are in "Set up job"
         shell: bash
@@ -94,6 +102,21 @@ jobs:
           if [[ "$real_count" -gt 0 ]]; then
             echo "At least one job failed in a real step -> genuine failure. Leaving run red."
             exit 0
+          fi
+
+          # A PR's CI runs share one concurrency group with cancel-in-progress
+          # (ci.yml), so re-running a superseded run would cancel the run of the
+          # newer commit. Only re-run the newest CI run for the PR's branch.
+          if [[ "$RUN_EVENT" == "pull_request" ]]; then
+            newest="$(gh api -X GET "repos/$GH_REPO/actions/workflows/ci.yml/runs" \
+              -f event=pull_request -f branch="$HEAD_BRANCH" -F per_page=20 \
+              | jq --arg repo "$HEAD_REPO" '
+                  [ .workflow_runs[] | select(.head_repository.full_name == $repo) ]
+                  | max_by(.created_at) | .id // empty')"
+            if [[ "$newest" != "$RUN_ID" ]]; then
+              echo "A newer CI run (${newest:-unknown}) exists for $HEAD_REPO:$HEAD_BRANCH. Leaving this one as-is."
+              exit 0
+            fi
           fi
 
           echo "All failures are setup-phase infra flakes -> re-running failed jobs."

@@ -122,7 +122,6 @@ protected:
   mutable std::vector<double> m_linkWeights;
   mutable std::vector<double> m_linkFlows;
   unsigned int m_numStateNodesFound = 0;
-  double m_sumNodeWeight = 0.0;
   unsigned int m_numLinks = 0;
   double m_sumLinkWeight = 0.0;
   unsigned int m_numSelfLinksFound = 0;
@@ -194,6 +193,10 @@ public:
   std::pair<NodeMap::iterator, bool> addStateNode(const StateNode& node);
   std::pair<NodeMap::iterator, bool> addStateNode(unsigned int id, unsigned int physId);
   std::pair<NodeMap::iterator, bool> addStateNode(unsigned int id, unsigned int physId, std::string name);
+  // A given weight is the state node's weight, as the third field of a *States
+  // line is, and replaces any weight the state node already had.
+  std::pair<NodeMap::iterator, bool> addStateNode(unsigned int id, unsigned int physId, double weight);
+  std::pair<NodeMap::iterator, bool> addStateNode(unsigned int id, unsigned int physId, std::string name, double weight);
   std::pair<NodeMap::iterator, bool> addNode(unsigned int id);
   std::pair<NodeMap::iterator, bool> addNode(unsigned int id, std::string name);
   std::pair<NodeMap::iterator, bool> addNode(unsigned int id, double weight);
@@ -206,6 +209,20 @@ public:
   bool addLink(unsigned int sourceId, unsigned int targetId, double weight = 1.0);
   bool addLink(unsigned int sourceId, unsigned int targetId, unsigned long weight);
   void addLinks(const std::vector<unsigned int>& sourceIds, const std::vector<unsigned int>& targetIds, const std::vector<double>& weights);
+
+  // Batch forms of the scalar setters above, for bindings that would otherwise
+  // cross the language boundary once per node: each calls the scalar overload
+  // with the same columns once per id, in order. Every column holds one value
+  // per id.
+  void addNodes(const std::vector<unsigned int>& ids);
+  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names);
+  void addNodes(const std::vector<unsigned int>& ids, const std::vector<double>& weights);
+  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names, const std::vector<double>& weights);
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds);
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names);
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<double>& weights);
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names, const std::vector<double>& weights);
+  void addNames(const std::vector<unsigned int>& ids, const std::vector<std::string>& names);
 
   /**
    * Remove link
@@ -230,7 +247,6 @@ public:
   const NodeMap& nodes() const { return m_nodes; }
   unsigned int numNodes() const { return m_nodes.size(); }
   unsigned int numPhysicalNodes() const { return m_numPhysicalNodesFound; }
-  double sumNodeWeight() const { return m_sumNodeWeight; }
 #ifndef SWIG
   // Mode B (multilayer) build representation, consumed only by the multilayer
   // expansion in Network. Hidden from the bindings: external callers read links

@@ -11,6 +11,13 @@ on:
         required: false
         type: boolean
         default: false
+      full-matrix:
+        # When false (ci.yml on pull_request), skip the two macOS builds: the org
+        # gets 5 macOS runners at a time, and the merge queue builds them before
+        # anything lands on master. Releases keep the default.
+        required: false
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -57,6 +64,14 @@ jobs:
         target:
           - { name: "", openmp: "1" }
           - { name: "-noomp", openmp: "0" }
+        # Drops both macOS combinations when full-matrix is false. An exclude
+        # entry matches a combination only when its config object is equal to
+        # the one above, so keep the two in step: if they drift apart, macOS just
+        # runs on PRs again (test_ci_workflows.py checks it). A conditional
+        # include cannot do this: an include entry that matches no combination
+        # adds a new one.
+        exclude: >-
+          ${{ inputs.full-matrix && fromJSON('[]') || fromJSON('[{"config": {"name": "macos", "os": "macos-15", "artifact": "infomap-mac", "binary": "Infomap", "cxxflags": "", "ldflags": "", "compiler": "clang++", "test_extra_args": ""}}]') }}
 
     steps:
       - name: Checkout repository
