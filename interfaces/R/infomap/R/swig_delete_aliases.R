@@ -11,7 +11,6 @@ delete_infomap__EdgeData <- function(obj) delete_EdgeData(obj)
 delete_infomap__FlowData <- function(obj) delete_FlowData(obj)
 delete_infomap__FlowModel <- function(obj) delete_FlowModel(obj)
 delete_infomap__InfoEdge <- function(obj) delete_InfoEdge(obj)
-delete_infomap__LinkResult <- function(obj) delete_LinkResult(obj)
 delete_infomap__InfomapBase <- function(obj) delete_InfomapBase(obj)
 delete_infomap__InfomapConfigT_infomap__InfomapBase_t <- function(obj) {
   delete_InfomapConfigInfomapBase(obj)
@@ -48,22 +47,11 @@ delete_std__mapT_std__pairT_unsigned_int_unsigned_int_t_double_t <- function(
 ) {
   delete_map_pair_uint_uint_double(obj)
 }
-delete_std__mapT_unsigned_int_std__string_t <- function(obj) {
-  delete_map_uint_string(obj)
-}
-delete_std__mapT_unsigned_int_std__vectorT_unsigned_int_t_t <- function(obj) {
-  delete_map_uint_vector_uint(obj)
-}
-delete_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t <- function(
-  obj
-) {
-  delete_map_uint_uint(obj)
-}
 delete_std__pairT_unsigned_int_unsigned_int_t <- function(obj) {
   delete_pair_uint_uint(obj)
 }
 delete_std__vectorT_double_t <- function(obj) delete_vector_double(obj)
-delete_std__vectorT_infomap__LinkResult_t <- function(obj) {
-  delete_vector_link_result(obj)
-}
+# The string vector template has no name, so SWIG wraps no destructor for it,
+# and its only objects belong to a Config (Config_additionalInput_get).
+delete_std__vectorT_std__string_t <- function(obj) invisible(NULL)
 delete_std__vectorT_unsigned_int_t <- function(obj) delete_vector_uint(obj)

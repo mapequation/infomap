@@ -224,7 +224,10 @@ TEST_CASE("Lossy: a noise module forms from nodes that share no links [fast][cor
   // Each background node links to one node in each clique and to no other background
   // node. Grouped, the 16 background nodes are noise for lambda < 4, but a group only
   // lowers J from six nodes up, so no sequence of single improving moves reaches it.
-  InfomapWrapper im(defaultFlags("--lossy --lambda 2"));
+  // One trial in four lumps all 32 nodes into one module (J 4.684), and seeds reach
+  // different trees on different standard libraries (#342), so this takes the best of
+  // ten trials rather than trust one seed.
+  InfomapWrapper im("--seed 123 --num-trials 10 --silent --lossy --lambda 2");
   im.readInputData(networkFixturePath("lossy_two_cliques_background.net"));
   im.run();
 

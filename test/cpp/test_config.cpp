@@ -158,6 +158,52 @@ TEST_CASE("--pretty warns that it is a deprecated no-op, and only when typed [fa
   CHECK(silenced.empty());
 }
 
+TEST_CASE("A rejected command line hands its usage hint to whoever prints the error [fast][core][config][cli]")
+{
+  // The version-and-usage hint used to be written to the log for every caller. The
+  // log is stdout, so the command line printed it there while the error itself went
+  // to stderr. It now travels on the error: the command line prints both on stderr
+  // (infomap::run), and a library caller still finds the hint on its log.
+  struct Rejection {
+    std::string logged;
+    std::string usage;
+  };
+  const auto reject = [](const std::string& flags, bool isCLI) {
+    Rejection rejection;
+    std::ostringstream captured;
+    {
+      infomap::test::ScopedLogCapture capture(captured);
+      try {
+        const Config config(flags, isCLI);
+        FAIL("the flags were accepted: " << flags);
+      } catch (const infomap::UsageError& e) {
+        CHECK(std::string(e.what()) == "Unrecognized option: '--bogus-flag'");
+        rejection.usage = e.usage();
+      }
+    }
+    rejection.logged = captured.str();
+    return rejection;
+  };
+
+  const auto cli = reject("input.net --no-file-output --bogus-flag", true);
+  CHECK(cli.logged.empty());
+  CHECK(cli.usage.find("Infomap version") != std::string::npos);
+  CHECK(cli.usage.find("Usage: Infomap network_file out_directory [options].") != std::string::npos);
+
+  const auto library = reject("--bogus-flag", false);
+  CHECK_FALSE(library.usage.empty());
+  CHECK(library.logged == library.usage);
+
+  // --silent mutes the hint wherever it would have gone.
+  const auto silentCli = reject("input.net --no-file-output --silent --bogus-flag", true);
+  CHECK(silentCli.logged.empty());
+  CHECK(silentCli.usage.empty());
+
+  const auto silentLibrary = reject("--silent --bogus-flag", false);
+  CHECK(silentLibrary.logged.empty());
+  CHECK(silentLibrary.usage.empty());
+}
+
 TEST_CASE("Config construction applies runtime output interactions [fast][core][config][cli]")
 {
   const Config config("input.net --silent --no-file-output --verbose --pretty --print-all-trials --num-trials 1 --output json", true);

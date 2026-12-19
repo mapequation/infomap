@@ -37,6 +37,13 @@
   as.integer(depth_level)
 }
 
+# The value `by_id` (a vector named by id) holds for each of `ids`, NA where it
+# holds none. The SWIG getters return such vectors, one per C++ call.
+#' @noRd
+.lookup_by_id <- function(by_id, ids) {
+  unname(by_id)[match(as.character(ids), names(by_id))]
+}
+
 #' @noRd
 plogp <- function(p) {
   out <- numeric(length(p))
