@@ -565,7 +565,14 @@ InfomapClass <- R6::R6Class(
     #' @param target_id Target node id.
     #' @param weight Link weight.
     add_link = function(source_id, target_id, weight = 1.0) {
-      private$.swig$addLink(
+      # Through the bulk call, which takes a double weight. The SWIG
+      # dispatcher for addLink() picks the unsigned long overload for any
+      # length-1 numeric, so 2.5 became 2, 0.5 dropped the link, and the
+      # engine's check for negative or non-finite weights was skipped (#1441).
+      if (length(weight) != 1L) {
+        stop("`weight` must be a single number.", call. = FALSE)
+      }
+      private$.swig$addLinks(
         .as_ids(source_id, "node id"),
         .as_ids(target_id, "node id"),
         as.numeric(weight)
