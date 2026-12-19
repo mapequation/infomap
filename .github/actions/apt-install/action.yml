@@ -1,0 +1,26 @@
+name: Install apt packages
+description: >-
+  Install Ubuntu packages with every apt call bounded by a timeout. A plain
+  `apt-get update` has no overall timeout and has sat on a trickling mirror
+  until the 60-minute job timeout (Nov and Dec 2026). Here each attempt is
+  stopped after a few minutes, the stalled apt is cleared, and the next attempt
+  goes to the other mirror. Packages that are already installed are skipped,
+  and when all of them are, apt is not run at all. No-op off Linux.
+inputs:
+  packages:
+    description: Space-separated package names.
+    required: true
+  install-recommends:
+    description: '"false" to pass --no-install-recommends.'
+    required: false
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - name: Install ${{ inputs.packages }}
+      if: runner.os == 'Linux'
+      shell: bash
+      env:
+        PACKAGES: ${{ inputs.packages }}
+        INSTALL_RECOMMENDS: ${{ inputs.install-recommends }}
+      run: bash "$GITHUB_ACTION_PATH/apt-install.sh"

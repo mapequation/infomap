@@ -26,6 +26,7 @@ on:
       - "mk/test.mk"
       - ".github/workflows/fuzz-pr.yml"
       - ".github/actions/restore-fuzz-corpus/**"
+      - ".github/actions/apt-install/**"
   workflow_dispatch:
 
 permissions:
@@ -94,12 +95,9 @@ jobs:
       - name: Install clang
         # Same packages as fuzz.yml: libclang-rt-dev ships the libFuzzer and
         # ASan runtimes.
-        run: |
-          # A third-party repo in the runner image (azure-cli, chrome, ...) can
-          # 403, which fails `apt-get update` even when the Ubuntu archive we
-          # install from downloaded fine. The install is the real gate.
-          sudo apt-get update || echo "::warning::apt-get update reported errors; continuing to the install"
-          sudo apt-get install -y clang libclang-rt-dev
+        uses: ./.github/actions/apt-install
+        with:
+          packages: clang libclang-rt-dev
 
       # The weekly corpus of all three targets, read only: this workflow never
       # uploads one, so a PR cannot change what the weekly run starts from.

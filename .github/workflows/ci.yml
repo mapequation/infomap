@@ -184,13 +184,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install sanitizer toolchain
-        run: |
-          # A third-party repo in the runner image (azure-cli, chrome, ...) can
-          # 403, which fails `apt-get update` even when the Ubuntu archive we
-          # install from downloaded fine. The install is the real gate.
-          sudo apt-get update || echo "::warning::apt-get update reported errors; continuing to the install"
-          sudo apt-get install -y clang lld ninja-build
-        shell: bash
+        uses: ./.github/actions/apt-install
+        with:
+          packages: clang lld ninja-build
 
       - name: Install Python test helpers
         run: python -m pip install --upgrade "jsonschema>=4.18" referencing
@@ -223,13 +219,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install clang-tidy toolchain
-        run: |
-          # A third-party repo in the runner image (azure-cli, chrome, ...) can
-          # 403, which fails `apt-get update` even when the Ubuntu archive we
-          # install from downloaded fine. The install is the real gate.
-          sudo apt-get update || echo "::warning::apt-get update reported errors; continuing to the install"
-          sudo apt-get install -y clang-tidy ninja-build
-        shell: bash
+        uses: ./.github/actions/apt-install
+        with:
+          packages: clang-tidy ninja-build
 
       - name: Run clang-tidy
         run: make tidy-native CMAKE_DEV_GENERATOR=Ninja CLANG_TIDY_WARNINGS_AS_ERRORS='readability-*,performance-*,modernize-use-override,bugprone-branch-clone'

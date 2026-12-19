@@ -8,6 +8,7 @@ on:
       - ".github/workflows/ci.yml"
       - ".github/workflows/_native-build.yml"
       - ".github/actions/setup-ccache/action.yml"
+      - ".github/actions/apt-install/**"
       - ".github/actions/setup-python-build/action.yml"
       - "CMakeLists.txt"
       - "examples/networks/**"
@@ -173,12 +174,10 @@ jobs:
       - name: Install Valgrind
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         continue-on-error: true
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends valgrind
-          valgrind --version
+        uses: ./head/.github/actions/apt-install
+        with:
+          packages: valgrind
+          install-recommends: "false"
 
       # One run per binary and case. Valgrind serializes a program onto one core,
       # so the runs go in parallel, one per core, for about 2 minutes in all.

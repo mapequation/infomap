@@ -38,12 +38,9 @@ jobs:
         # target links. It is only a Recommends of clang: runners install
         # Recommends today, but that is not a contract, so name it explicitly.
         # The unversioned metapackage tracks the image's default clang.
-        run: |
-          # A third-party repo in the runner image (azure-cli, chrome, ...) can
-          # 403, which fails `apt-get update` even when the Ubuntu archive we
-          # install from downloaded fine. The install is the real gate.
-          sudo apt-get update || echo "::warning::apt-get update reported errors; continuing to the install"
-          sudo apt-get install -y clang libclang-rt-dev
+        uses: ./.github/actions/apt-install
+        with:
+          packages: clang libclang-rt-dev
 
       # The evolved corpus compounds across the weekly runs instead of
       # restarting from the fixture seeds every time: restore the newest

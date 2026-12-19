@@ -1,11 +1,15 @@
 name: Use a fast apt mirror
 description: >-
-  Put a CDN-backed Ubuntu mirror ahead of the runner image's default
-  azure.archive.ubuntu.com, which has served packages at ~50 kB/s for days at
-  a time (Oct 2026: 25 min to fetch R's system requirements). The image reads
-  its archive from mirror+file:/etc/apt/apt-mirrors.txt, where apt falls back
-  to the next line only when a mirror fails, not when it is slow, so the order
-  is what matters. Azure stays last as a fallback. No-op off Linux.
+  Set the order of the Ubuntu mirrors apt uses, and give apt short connection
+  timeouts. Azure (the runner image's default) goes first, the Ubuntu archive
+  second. The image reads its archive from mirror+file:/etc/apt/apt-mirrors.txt,
+  where apt falls back to the next line only when a mirror fails, not when it
+  is slow, so the order is what matters. Until Dec 2026 a kernel.org mirror
+  went first, because Azure was slow in Oct 2026; by Dec, kernel.org did not
+  answer from the runners at all (`Ign` after 15 s), and the fallback to the
+  Ubuntu archive then stalled, so the first R setup attempt hit its 6-minute
+  timeout in most runs and the ccache install sat until the 60-minute job
+  timeout. No-op off Linux.
 inputs:
   retry:
     description: >-
@@ -20,7 +24,7 @@ runs:
     # Give up on a silent connection after 30 s instead of apt's default 120 s,
     # and retry it. This does not catch a mirror that trickles data: setup-r's
     # apt-get update sat on archive.ubuntu.com for the full 60-minute job timeout
-    # several times in Nov 2026, after the kernel.org mirror had timed out. The
+    # several times in Nov and Dec 2026, after the kernel.org mirror had timed out. The
     # steps that run apt therefore carry their own timeout and one retry, which
     # passes retry: "true" here first.
     - name: Set apt timeouts
@@ -53,24 +57,23 @@ runs:
       env:
         RETRY: ${{ inputs.retry }}
       run: |
-        kernel='https://mirrors.edge.kernel.org/ubuntu/'
         ubuntu='http://archive.ubuntu.com/ubuntu/'
         azure='http://azure.archive.ubuntu.com/ubuntu/'
-        order=("$kernel" "$ubuntu" "$azure")
-        # A retry reverses whatever order is in place now, not the default: a job
-        # whose R setup already retried runs Azure first, and a stalled
-        # dependency install after it should move off Azure, not back onto it.
+        order=("$azure" "$ubuntu")
+        # A retry swaps whatever order is in place now, not the default: a job
+        # whose R setup already retried runs the Ubuntu archive first, and a
+        # stalled dependency install after it should move back to Azure.
         if [ "$RETRY" = "true" ]; then
           current="$(head -n 1 /etc/apt/apt-mirrors.txt 2>/dev/null | cut -f 1)"
-          if [ "$current" != "$azure" ]; then
-            order=("$azure" "$ubuntu" "$kernel")
+          if [ "$current" = "$azure" ]; then
+            order=("$ubuntu" "$azure")
           fi
         fi
-        for i in 0 1 2; do
+        for i in 0 1; do
           printf '%s\tpriority:%d\n' "${order[$i]}" "$((i + 1))"
         done | sudo tee /etc/apt/apt-mirrors.txt
         # An image that lists the archive directly instead of through the
         # mirror list would bypass the file above.
         first="${order[0]%/}"
-        sudo sed -i -E "s#https?://(azure\.archive\.ubuntu\.com|mirrors\.edge\.kernel\.org)/ubuntu#${first}#g" \
+        sudo sed -i -E "s#https?://(azure\.archive\.ubuntu\.com|archive\.ubuntu\.com|mirrors\.edge\.kernel\.org)/ubuntu#${first}#g" \
           /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true
