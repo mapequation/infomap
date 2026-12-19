@@ -2001,6 +2001,40 @@ TEST_CASE("Directed bipartite flow matches the same links without the bipartite 
   CHECK(comparedNodes == 5);
 }
 
+TEST_CASE("A bipartite start id that no node has still splits the sides by id (#1438) [fast][core][flow]")
+{
+  // The start index was the start id's own index, so when no node had that id the
+  // lookup inserted it as index 0: every node became a feature node, the feature side
+  // was coded and the primary nodes got zero flow. Ids 1-4 are primary and 6-9 features
+  // whether the boundary is written as 5 or 6.
+  for (const auto* flags : { "-N 1 --seed 7 --two-level", "-N 1 --seed 7 --two-level --directed" }) {
+    std::map<unsigned int, std::map<unsigned int, double>> flowByStartId;
+    std::map<unsigned int, double> codelengthByStartId;
+    for (const unsigned int startId : { 5u, 6u }) {
+      InfomapWrapper im(infomap::test::defaultFlags(flags));
+      im.network().setBipartiteStartId(startId);
+      const std::vector<std::pair<unsigned int, unsigned int>> links = {
+        { 1, 6 }, { 1, 7 }, { 2, 6 }, { 2, 7 }, { 3, 8 }, { 3, 9 }, { 4, 8 }, { 4, 9 }, { 2, 8 }
+      };
+      for (const auto& link : links)
+        im.addLink(link.first, link.second);
+      im.run();
+      codelengthByStartId[startId] = im.codelength();
+      for (auto it = im.iterLeafNodes(); !it.isEnd(); ++it)
+        flowByStartId[startId][it->physicalId] = it->data.flow;
+    }
+    INFO(flags);
+    CHECK(codelengthByStartId[5] == doctest::Approx(codelengthByStartId[6]).epsilon(1e-12));
+    REQUIRE(flowByStartId[5].size() == flowByStartId[6].size());
+    for (const auto& entry : flowByStartId[6]) {
+      REQUIRE(flowByStartId[5].count(entry.first) == 1);
+      CHECK(flowByStartId[5][entry.first] == doctest::Approx(entry.second).epsilon(1e-12));
+    }
+    for (unsigned int primary = 1; primary <= 4; ++primary)
+      CHECK(flowByStartId[5][primary] > 0.0);
+  }
+}
+
 TEST_CASE("Ordinary bipartite runs are unaffected by the flow post-condition [fast][core][flow]")
 {
   InfomapWrapper undirected(infomap::test::defaultFlags("-N 1 --seed 7"));

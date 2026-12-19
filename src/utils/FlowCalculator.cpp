@@ -16,6 +16,7 @@
 #include "../core/StateNetwork.h"
 #include "../io/InfomapError.h"
 #include <array>
+#include <iterator>
 #include <cmath>
 #include <numeric>
 #include <limits>
@@ -338,8 +339,11 @@ FlowCalculator::FlowCalculator(StateNetwork& network, const Config& config)
       nodeIndexMap[nodeId] = nodeIndex++;
     }
 
-    auto bipartiteStartId = network.bipartiteStartId();
-    bipartiteStartIndex = nodeIndexMap[bipartiteStartId];
+    // The nodes are in id order, so the start index is the number of nodes with a
+    // smaller id. Looking the start id up instead gave index 0 when no node has that
+    // exact id, which made every node a feature node (#1438).
+    const auto& nodes = network.nodes();
+    bipartiteStartIndex = static_cast<unsigned int>(std::distance(nodes.begin(), nodes.lower_bound(network.bipartiteStartId())));
 
   } else {
     if (config.flowModel != FlowModel::directed) {
