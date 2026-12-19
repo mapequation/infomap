@@ -2945,9 +2945,13 @@ void InfomapBase::partition()
   // A single node is never moved, so findTopModulesRepeatedly never initialises the
   // objective's terms for it, and the run reported 0 instead of the codelength of the
   // tree it returns, including the term for the number of modules (#1293).
+  // It also never reaches consolidateModules, so the node stayed a child of the root
+  // while every node of a larger network ends in a module of its own, which is also
+  // how its tree reads back (#1316). Consolidating gives it that module.
   if (numTopModules() == 1 && !haveModules()) {
     setActiveNetworkFromLeafs();
     initPartition();
+    consolidateModules(false);
   }
   findTopModulesRepeatedly(levelAggregationLimit);
 

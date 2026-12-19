@@ -102,10 +102,7 @@ def check_properties(net: GeneratedNetwork, search: dict) -> None:
         assert scored.codelength == pytest.approx(
             result.codelength, rel=TOLERANCE, abs=TOLERANCE
         )
-        # A lone leaf is written at the root and read back into a module (#1316).
-        written = [n for n in result.tree(states=net.has_states) if n.is_leaf]
-        if len(written) > 1:
-            assert _modules(scored, net.has_states) == _modules(result, net.has_states)
+        assert _modules(scored, net.has_states) == _modules(result, net.has_states)
 
 
 @pytest.mark.fast
@@ -146,8 +143,8 @@ META_SINGLETONS = GeneratedNetwork(
 )
 
 
+# A lone leaf used to be written at the root and read back into a module (#1316).
 @pytest.mark.fast
-@pytest.mark.xfail(reason="#1316", strict=True)
 def test_one_node_tree_reads_back_with_the_same_modules(tmp_path):
     path, _ = ONE_NODE.write(tmp_path)
     result = run(str(path), silent=True, **THREADS)
