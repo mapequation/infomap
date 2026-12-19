@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--cluster-data,output,"Cluster data in a .clu file, or an initial partition set through the API: the warning about nodes listed more than once counts only nodes in the network, so a first-order .clu that repeats ids missing from the network no longer counts them. The notes on network nodes the cluster data misses, and on ids not in the network, print once per run before the first trial instead of once per trial.",1457,1461

@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,output,"R cluster_infomap() with an igraph graph: result$modules has one top module per vertex, keyed as igraph::membership() keys vertices, by vertex name when the graph has names, so it can be passed back as initial_partition. It was keyed by igraph vertex id, and on a state network (phys_id or layer_id vertex attributes) listed physical nodes instead of vertices; result$nodes still has both ids. Edge lists, cluster_infomap_multilayer() and Infomap()$get_modules() are unchanged.",1457,1458
