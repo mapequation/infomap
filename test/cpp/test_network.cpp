@@ -797,6 +797,30 @@ TEST_CASE("NetworkInputParser skips whitespace-only lines, also with CRLF line e
   std::remove(meta.c_str());
 }
 
+// The three ways a link list most often is not one: a header row, comma
+// separators, and node names where ids belong. The refusal used to quote the line
+// and stop there, leaving the reader to guess what a link line looks like.
+TEST_CASE("NetworkInputParser says what a link line must look like [fast][core][parser]")
+{
+  const std::string expected = ": expected 'source target [weight]' with non-negative integer node ids separated by whitespace. Header rows, comma separators and node names are not supported.";
+
+  for (const std::string line : { "source target weight", "1,2,3.5", "OSL ARN 12", "1 two" }) {
+    const auto path = infomap::test::tempFilePath("infomap_bad_link_line.net");
+    {
+      std::ofstream out(path, std::ios::binary);
+      out << "# a comment is fine\n1 2 0.5\n"
+          << line << "\n";
+    }
+
+    FakeInputSink sink;
+    CHECK_THROWS_WITH_AS(
+        infomap::input::parseNetworkInput(path, sink, defaultInputOptions),
+        ("Can't parse link data from line '" + line + "'" + expected).c_str(),
+        std::runtime_error);
+    std::remove(path.c_str());
+  }
+}
+
 TEST_CASE("NetworkInputParser preserves malformed multilayer errors [fast][core][parser]")
 {
   FakeInputSink sink;
