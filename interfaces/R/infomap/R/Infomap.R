@@ -1319,7 +1319,10 @@ InfomapClass <- R6::R6Class(
     #' @param default Value returned when the state node has no name.
     #' @return Character (or `default`).
     get_state_name = function(state_id, default = NULL) {
-      name <- .lookup_by_id(private$.swig$getStateNames(), state_id)
+      name <- .lookup_by_id(
+        private$.swig$getStateNames(),
+        .as_ids(state_id, "state id")
+      )
       if (is.na(name)) {
         return(default)
       }
