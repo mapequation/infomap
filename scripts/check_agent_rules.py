@@ -396,7 +396,8 @@ def text_findings(where: str, text: str) -> Iterator[Finding]:
             f"agent attribution in the text ({match.group(0).strip()!r}).",
             "remove it: commits and pull requests are written in the author's name, with no "
             "co-author trailers, 'Generated with' footers or session links "
-            "(`git commit --amend` or `git rebase -i` for a commit).",
+            "(`git commit --amend` rewrites the last commit message; edit a pull request "
+            "description on GitHub).",
         )
 
 
