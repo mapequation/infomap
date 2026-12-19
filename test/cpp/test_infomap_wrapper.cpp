@@ -1010,6 +1010,38 @@ TEST_CASE("Parallel trial workers reset between strided trials [fast][core][life
 #endif
 }
 
+// A worker builds its leaf network once and resets it between strided trials (#996). Under a
+// hard partition each trial swaps the collapsed hard modules in as the leaf network and back
+// out at the end, so the reset must still hand every trial the original leaves: one worker
+// running all eight trials must match a fresh run of each trial's seed.
+TEST_CASE("Parallel trial workers reset between strided trials under a hard partition [fast][core][lifecycle][openmp]")
+{
+#ifdef _OPENMP
+  const std::map<unsigned int, unsigned int> partition { { 1, 1 }, { 2, 1 }, { 3, 1 }, { 4, 2 }, { 5, 2 }, { 6, 2 }, { 7, 3 }, { 8, 3 }, { 9, 3 } };
+  const auto run = [&](unsigned int seed, unsigned int numTrials) {
+    const auto parallel = numTrials > 1 ? " --parallel-trials" : "";
+    InfomapWrapper im("--silent --seed " + std::to_string(seed) + " --num-trials " + std::to_string(numTrials) + parallel + " --no-file-output");
+    im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
+    im.clusterDataIsHard = true;
+    infomap::test::setInitialPartition(im, partition);
+    im.run();
+    infomap::test::checkRunSanity(im);
+    return im.codelengths();
+  };
+
+  const int previousThreads = omp_get_max_threads();
+  omp_set_num_threads(1);
+  const auto codelengths = run(7, 8);
+  omp_set_num_threads(previousThreads);
+
+  REQUIRE(codelengths.size() == 8);
+  for (unsigned int i = 0; i < codelengths.size(); ++i) {
+    CAPTURE(i);
+    CHECK(codelengths[i] == doctest::Approx(run(7 + i, 1).front()));
+  }
+#endif
+}
+
 TEST_CASE("Parallel trials with one trial warn and run serially [fast][core][lifecycle]")
 {
   LogCapture capture;

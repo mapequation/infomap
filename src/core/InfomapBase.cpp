@@ -622,6 +622,7 @@ private:
         continue;
       }
       InfomapBase& worker = *workerInstance;
+      bool workerReady = false;
 
       for (unsigned int trialIndex = static_cast<unsigned int>(workerIndex); trialIndex < m_numTrials; trialIndex += numWorkers) {
         try {
@@ -644,7 +645,17 @@ private:
           NodePaths trialTree;
           unsigned int trialNumLevels = 0;
           std::ostringstream trialStatistics;
-          worker.initNetwork(m_network);
+          // Build the worker's leaf network once, and reset it between its strided
+          // trials the way the serial loop resets between trials (runTrial), instead
+          // of regenerating the whole leaf tree for every trial (#996).
+          // A failed trial can leave the tree mid-search, so the next one rebuilds.
+          if (!workerReady) {
+            worker.initNetwork(m_network);
+            workerReady = true;
+          } else {
+            worker.removeModules();
+            worker.restoreLeafNetworkTerms();
+          }
           initTrialPartition(worker);
           executeTrial(worker);
           worker.root().sortChildrenOnFlow();
@@ -701,6 +712,7 @@ private:
             bestCodelengthSoFar.store(trialCodelength, std::memory_order_relaxed);
           }
         } catch (...) {
+          workerReady = false;
           recordError(trialIndex);
         }
       }
