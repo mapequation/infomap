@@ -199,6 +199,29 @@ TEST_CASE("Sub-searches from a seed tree do not charge the module preference (#1
   std::remove(treePath.c_str());
 }
 
+// Six disjoint triangles under --preferred-number-of-modules 2 end in two top modules
+// that no flow crosses. The index codelength is an entropy and must read 0 there, not
+// the -1.5e-15 bits that the running enter-flow sum used to leave behind (#1416).
+TEST_CASE("The index codelength is not negative when no flow crosses the top modules (#1416) [fast][core][mapeq][biased]")
+{
+  for (const std::string levels : { "--two-level ", "" }) {
+    for (unsigned int seed = 1; seed <= 60; ++seed) {
+      InfomapWrapper im(defaultFlags(levels + "--preferred-number-of-modules 2 --seed " + std::to_string(seed)));
+      for (unsigned int t = 0; t < 6; ++t) {
+        const unsigned int a = 3 * t;
+        im.addLink(a, a + 1);
+        im.addLink(a + 1, a + 2);
+        im.addLink(a + 2, a);
+      }
+      im.run();
+      INFO(levels << "seed " << seed << ": index codelength " << im.getIndexCodelength());
+      REQUIRE(im.numTopModules() == 2);
+      CHECK(im.getIndexCodelength() >= 0.0);
+      infomap::test::checkRunSanity(im);
+    }
+  }
+}
+
 // A single node is never moved, so the search never initialised the objective's terms
 // and reported 0 bits for a tree that prices to |1 - K_pref| (#1293).
 TEST_CASE("A module preference reaches a one-node network (#1293) [fast][core][mapeq][biased]")

@@ -233,10 +233,16 @@ protected:
 
   void calculateCodelengthFromCodelengthTerms()
   {
-    indexCodelength = enterFlow_log_enterFlow - enter_log_enter - exitNetworkFlow_log_exitNetworkFlow;
+    indexCodelength = clampedIndexCodelength(enterFlow_log_enterFlow - enter_log_enter - exitNetworkFlow_log_exitNetworkFlow);
     moduleCodelength = -exit_log_exit + flow_log_flow - nodeFlow_log_nodeFlow;
     codelength = indexCodelength + moduleCodelength;
   }
+
+  // The index codelength is an entropy, sum_i q_i log(q / q_i), so it is never
+  // negative. When no flow crosses the modules, the running enter-flow sum keeps
+  // a rounding residue (~1e-17) that every module's own enter flow has shed, and
+  // plogp of it reads as about -1.5e-15 bits (#1416).
+  static double clampedIndexCodelength(double value) { return std::max(0.0, value); }
 
 public:
   // ===================================================
@@ -462,7 +468,7 @@ void MapEquation<FlowDataType, DeltaFlowDataType>::updateCodelengthOnMovingNode(
 
   enterFlow_log_enterFlow = plogp(enterFlow);
 
-  indexCodelength = enterFlow_log_enterFlow - enter_log_enter - exitNetworkFlow_log_exitNetworkFlow;
+  indexCodelength = clampedIndexCodelength(enterFlow_log_enterFlow - enter_log_enter - exitNetworkFlow_log_exitNetworkFlow);
   moduleCodelength = -exit_log_exit + flow_log_flow - nodeFlow_log_nodeFlow;
   codelength = indexCodelength + moduleCodelength;
 }
