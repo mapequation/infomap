@@ -31,7 +31,6 @@
 #ifndef AS_LIB
 #include <csignal>
 #ifdef INFOMAP_POSIX_PROCESS
-#include <signal.h>
 #include <time.h>
 #endif
 #endif
@@ -132,25 +131,6 @@ namespace {
 
   bool cliInterruptPoll(void*) { return g_cliInterruptSignal != 0; }
 
-  // Installs the handler with SA_RESTART, so a blocking call the signal interrupts
-  // (opening a FIFO nobody writes to yet, a read) resumes and the run gets to its
-  // next checkpoint. std::signal gives that on glibc only by the C library's choice:
-  // ThreadSanitizer's interceptor installs the handler without SA_RESTART, and a
-  // Ctrl-C during the open then failed it with EINTR, ending the run as an input
-  // error instead of a cooperative shutdown (#1456).
-  void installCliInterruptHandler(int sig)
-  {
-#ifdef INFOMAP_POSIX_PROCESS
-    struct sigaction action {};
-    action.sa_handler = cliHandleInterrupt;
-    sigemptyset(&action.sa_mask);
-    action.sa_flags = SA_RESTART;
-    sigaction(sig, &action, nullptr);
-#else
-    std::signal(sig, cliHandleInterrupt);
-#endif
-  }
-
 #ifdef INFOMAP_POSIX_PROCESS
   // Whether anything written to stdout failed to get there. A stream remembers a
   // failed write, and the flush surfaces one still sitting in the buffer, so asking
@@ -230,11 +210,11 @@ int run(const std::string& flags)
     // Clear the flag first: a Ctrl-C from an earlier run() in this process must
     // not abort the next one at its first checkpoint.
     g_cliInterruptSignal = 0;
-    installCliInterruptHandler(SIGINT);
+    std::signal(SIGINT, cliHandleInterrupt);
     // SIGTERM too: SLURM time limits, `timeout`, preemption and the OOM killer all send
     // it, and it was unhandled, so the process died at whatever point it had reached and
     // left an artifact nothing had a chance to describe (#906).
-    installCliInterruptHandler(SIGTERM);
+    std::signal(SIGTERM, cliHandleInterrupt);
     im.setInterruptHandler(&cliInterruptPoll);
 #else
     if (g_runInterruptCallback != nullptr)
