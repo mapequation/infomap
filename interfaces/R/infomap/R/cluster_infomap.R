@@ -25,7 +25,8 @@
 #'   numeric column index. For matrices, use a numeric column index. Set
 #'   `FALSE` to ignore weights. For igraph graphs, use the edge attribute
 #'   name, `NULL` to use `"weight"` when present, or `FALSE` to ignore
-#'   igraph edge weights.
+#'   igraph edge weights. A named attribute that the graph lacks is an
+#'   error.
 #' @param e.weights Alias for `weight`, provided for familiarity with
 #'   `igraph::cluster_infomap()`. For igraph inputs, this can be an edge
 #'   attribute name or a numeric vector with one value per edge. Do not
@@ -384,7 +385,7 @@ as_communities.infomap_result <- function(x, graph, ...) {
 }
 
 .import_igraph_input <- function(im, graph, weight) {
-  igraph_weight <- if (is.null(weight)) "weight" else weight
+  igraph_weight <- weight
   if (is.numeric(igraph_weight) && length(igraph_weight) > 1L) {
     if (!requireNamespace("igraph", quietly = TRUE)) {
       stop(
