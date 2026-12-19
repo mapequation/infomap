@@ -235,6 +235,31 @@ TEST_CASE("Lossy: a noise module forms from nodes that share no links [fast][cor
   CHECK(im.codelength() == doctest::Approx(4.411311162911786).epsilon(1e-9));
 }
 
+TEST_CASE("Lossy: coarse-tune takes communities out of a noise module [fast][core][lossy]")
+{
+  // The start is the near-collapse partition the noise seeding reaches at lambda 2 on this
+  // planted-noise LFR network: one noise module holding 1188 of the 1200 nodes, most of
+  // the communities included. A lossy sub-search keeps a noise module whole, so coarse-tune
+  // had nothing to move out of it and every run stayed at J 7.6467. Split with the
+  // standard map equation, the communities come out as sub-modules and the runs reach
+  // J 7.523-7.525.
+  const std::string start = " --cluster-data " + clusterFixturePath("lossy_lfr_planted_noise_collapse.clu");
+
+  InfomapWrapper scored(defaultFlags("--lossy --lambda 2 --no-infomap" + start));
+  scored.readInputData(networkFixturePath("lossy_lfr_planted_noise.net"));
+  scored.run();
+  REQUIRE(scored.noiseTopModules().size() == 1);
+  REQUIRE(scored.codelength() == doctest::Approx(7.646743219).epsilon(1e-9));
+
+  for (const auto* seed : { "1", "2", "3", "123" }) {
+    CAPTURE(seed);
+    InfomapWrapper im("--silent --num-trials 1 --lossy --lambda 2 --seed " + std::string(seed) + start);
+    im.readInputData(networkFixturePath("lossy_lfr_planted_noise.net"));
+    im.run();
+    CHECK(im.codelength() < 7.53);
+  }
+}
+
 TEST_CASE("Lossy: lambda -> 0 lumps everything into one noise module [fast][core][lossy]")
 {
   InfomapWrapper im(defaultFlags("--lossy --lambda 0.001"));
