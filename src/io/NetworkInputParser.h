@@ -18,6 +18,7 @@
 #include "../utils/format.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <limits>
@@ -149,6 +150,15 @@ namespace input {
       return true;
     }
 
+    // Node weights feed the flow like link weights, so they get the same check as
+    // StateNetwork::addLink: NaN and infinity passed here and surfaced later as a
+    // degenerate-flow error, or not at all (#1437).
+    inline void checkNodeWeight(double weight, const char* kind, unsigned int id, const std::string& line)
+    {
+      if (!std::isfinite(weight) || weight < 0)
+        throw std::runtime_error(fmt::format(FMT_STRING("Node weight must be finite and non-negative, got {} for {} {} from line '{}'"), weight, kind, id, line));
+    }
+
     inline ParsedLink parseLink(const std::string& line)
     {
       const char* p = line.c_str();
@@ -176,8 +186,7 @@ namespace input {
       }
       if (parseOptionalDouble(p, parsed.node.weight)) {
         parsed.hasWeight = true;
-        if (parsed.node.weight < 0)
-          throw std::runtime_error(fmt::format(FMT_STRING("Negative state node weight ({}) from line '{}'"), parsed.node.weight, line));
+        checkNodeWeight(parsed.node.weight, "state node", parsed.node.id, line);
       }
       return parsed;
     }
@@ -242,6 +251,7 @@ namespace input {
         if (line[0] == '*')
           break;
 
+        const std::string fullLine = line; // line is cut after a quoted name below
         std::istringstream extractor(line);
         ParsedVertex vertex;
         std::string idToken;
@@ -263,10 +273,14 @@ namespace input {
           if (!(extractor >> vertex.name))
             throw std::runtime_error(fmt::format(FMT_STRING("Can't parse node name from line '{}'"), line));
         }
-        if ((extractor >> vertex.weight)) {
+        // strtod rather than `>> double`, which fails on "nan" and left the node at
+        // weight 1 without a word (#1437).
+        std::string rest;
+        std::getline(extractor, rest);
+        const char* weightStart = rest.c_str();
+        if (parseOptionalDouble(weightStart, vertex.weight)) {
           vertex.hasWeight = true;
-          if (vertex.weight < 0)
-            throw std::runtime_error(fmt::format(FMT_STRING("Negative node weight ({}) from line '{}'"), vertex.weight, line));
+          checkNodeWeight(vertex.weight, "node", vertex.id, fullLine);
         }
 
         sink.onPhysicalNode(vertex);
