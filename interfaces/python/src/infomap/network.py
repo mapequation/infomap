@@ -332,7 +332,7 @@ class Network(_NetworkWritersMixin):
         the graph, while :meth:`from_edge_index` defaults to ``directed=True``.
 
         ``weighted`` -- use the matrix values as weights, else treat every
-        stored entry as weight 1 -- is a local name: ``scipy.sparse.csgraph``
+        nonzero entry as weight 1 -- is a local name: ``scipy.sparse.csgraph``
         has no such flag. Each sibling constructor names its weight parameter
         after its own source library, so the spelling differs by design:
         :meth:`from_networkx` ``weight``, :meth:`from_igraph` ``edge_weights`` /
