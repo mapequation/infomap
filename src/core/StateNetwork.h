@@ -398,7 +398,7 @@ protected:
   // Mode B eager aggregation into the nested map (the pre-CSR build path).
   bool addLinkToMap(unsigned int sourceId, unsigned int targetId, double weight);
   void markKnownNodeId(unsigned int id);
-  void addLinkEndpoint(unsigned int id);
+  void addNodeIfNew(unsigned int id);
   // Materialize the nested map from CSR so map-based mutation APIs work on a
   // mode-A network (no-op in map-build mode).
   void ensureMapBuild();

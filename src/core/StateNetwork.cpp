@@ -51,7 +51,7 @@ void StateNetwork::markKnownNodeId(unsigned int id)
   m_knownNodeIds[id] = true;
 }
 
-void StateNetwork::addLinkEndpoint(unsigned int id)
+void StateNetwork::addNodeIfNew(unsigned int id)
 {
   if (id < m_knownNodeIds.size() && m_knownNodeIds[id]) {
     return;
@@ -183,8 +183,8 @@ bool StateNetwork::addLink(unsigned int sourceId, unsigned int targetId, double 
     m_sumSelfLinkWeight += weight;
   }
 
-  addLinkEndpoint(sourceId);
-  addLinkEndpoint(targetId);
+  addNodeIfNew(sourceId);
+  addNodeIfNew(targetId);
 
   m_sumLinkWeight += weight;
 

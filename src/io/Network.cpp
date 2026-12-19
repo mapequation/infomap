@@ -105,7 +105,7 @@ void Network::postProcessInputData()
       if (physNode.hasWeight) {
         addNode(physNode.physId, physNode.weight);
       } else {
-        addNode(physNode.physId);
+        addNodeIfNew(physNode.physId); // skips the m_nodes lookup for ids the links added
       }
     }
     // The physical nodes now mirror the state nodes 1:1, and nothing reads

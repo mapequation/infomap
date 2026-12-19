@@ -18,6 +18,7 @@
 #include "../utils/format.h"
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <cstdlib>
 #include <fstream>
@@ -132,11 +133,67 @@ namespace input {
       return true;
     }
 
+    // Plain decimals such as "0.25" or "-3", followed by whitespace, a comment or the
+    // end of the line, without the locale and generality of strtod, which took most
+    // of the time to parse a weighted link list. With at most 15 digits the digits
+    // form an exact double, and so does 10^k for k <= 22, so the one division is
+    // correctly rounded: the result is the same double strtod gives (Clinger's fast
+    // path). Anything else, and any platform that may evaluate doubles in extended
+    // precision, returns false and goes to strtod.
+    inline bool parseSimpleDecimal(const char* p, const char*& end, double& value)
+    {
+#if defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD == 0
+      static const double powersOfTen[] = { 1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15 };
+      const bool negative = *p == '-';
+      if (*p == '-' || *p == '+') {
+        ++p;
+      }
+      unsigned long long digits = 0;
+      int numDigits = 0;
+      int numFractionDigits = 0;
+      const char* const start = p;
+      while (isDigit(*p)) {
+        digits = digits * 10 + static_cast<unsigned long long>(*p - '0');
+        ++numDigits;
+        ++p;
+      }
+      const bool haveIntegerDigits = p != start;
+      if (*p == '.') {
+        ++p;
+        while (isDigit(*p)) {
+          digits = digits * 10 + static_cast<unsigned long long>(*p - '0');
+          ++numDigits;
+          ++numFractionDigits;
+          ++p;
+        }
+      }
+      if ((!haveIntegerDigits && numFractionDigits == 0) || numDigits > 15)
+        return false;
+      if (!(*p == '\0' || *p == '#' || isInputWhitespace(*p)))
+        return false; // an exponent, a hex float or trailing text: leave it to strtod
+      const double magnitude = static_cast<double>(digits) / powersOfTen[numFractionDigits];
+      value = negative ? -magnitude : magnitude;
+      end = p;
+      return true;
+#else
+      (void)p;
+      (void)end;
+      (void)value;
+      return false;
+#endif
+    }
+
     inline bool parseOptionalDouble(const char*& p, double& value)
     {
       skipWhitespace(p);
       if (*p == '\0' || *p == '#') {
         return false;
+      }
+
+      const char* simpleEnd = nullptr;
+      if (parseSimpleDecimal(p, simpleEnd, value)) {
+        p = simpleEnd;
+        return true;
       }
 
       char* end = nullptr;
