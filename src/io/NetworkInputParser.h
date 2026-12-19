@@ -154,7 +154,7 @@ namespace input {
       const char* p = line.c_str();
       ParsedLink link;
       if (!parseUnsigned(p, link.source) || !parseUnsigned(p, link.target))
-        throw std::runtime_error(fmt::format(FMT_STRING("Can't parse link data from line '{}'"), line));
+        throw std::runtime_error(fmt::format(FMT_STRING("Can't parse link data from line '{}': expected 'source target [weight]' with non-negative integer node ids separated by whitespace. Header rows, comma separators and node names are not supported."), line));
       if (!parseOptionalDouble(p, link.weight)) {
         link.weight = 1.0;
       }

@@ -86,6 +86,13 @@ _DATAFRAME_VARIANTS = [
 ]
 
 
+# Columns the Result adds to the default state table of a higher-order network.
+_STATE_TABLE_ADDITIONS = {
+    "multilayer": ["state_id", "layer_id"],
+    "states": ["state_id"],
+}
+
+
 @pytest.mark.parametrize("network", sorted(_BUILDERS))
 def test_to_dataframe_parity(network, example_network_path):
     im = _BUILDERS[network](example_network_path)
@@ -94,6 +101,12 @@ def test_to_dataframe_parity(network, example_network_path):
     for variant in _DATAFRAME_VARIANTS:
         legacy = im.to_dataframe(**variant)
         new = result.to_dataframe(**variant)
+        if variant == {"states": True} and result.have_memory:
+            # The one deliberate difference: the Result's default state table
+            # identifies its rows. The shared columns still agree.
+            added = [column for column in new.columns if column not in legacy]
+            assert added == _STATE_TABLE_ADDITIONS[network]
+            new = new[list(legacy.columns)]
         assert list(new.columns) == list(legacy.columns), (network, variant)
         assert list(new.index) == list(legacy.index), (network, variant)
         assert new.equals(legacy), (network, variant)
