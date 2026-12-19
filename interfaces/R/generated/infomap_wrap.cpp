@@ -3599,6 +3599,24 @@ namespace swig {
       }
     
 
+#include "src/io/ProgramInterface.h" // CleanExit
+
+
+namespace infomap {
+int runCli(const std::string& flags)
+{
+  try {
+    InfomapWrapper im(Config(flags, true));
+    im.setInterruptHandler(&infomapHostInterruptPoll, nullptr);
+    im.run();
+  } catch (const CleanExit&) {
+    // --help, --version and --print-json-parameters ask for no run.
+  }
+  return 0;
+}
+}
+
+
 #include "src/utils/Log.h"
 #include <R_ext/Print.h>
 #include <ostream>
@@ -45245,6 +45263,49 @@ R_swig_delete_map_pair_uint_uint_double ( SEXP self)
 
 
 SWIGEXPORT SEXP
+R_swig_runCli ( SEXP flags, SEXP s_swig_copy)
+{
+  {
+    int result;
+    std::string *arg1 = 0 ;
+    int res1 = SWIG_OLDOBJ ;
+    unsigned int r_nprotect = 0;
+    SEXP r_ans = R_NilValue ;
+    VMAXTYPE r_vmax = vmaxget() ;
+    
+    {
+      std::string *ptr = (std::string *)0;
+      res1 = SWIG_AsPtr_std_string(flags, &ptr);
+      if (!SWIG_IsOK(res1)) {
+        SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "runCli" "', argument " "1"" of type '" "std::string const &""'"); 
+      }
+      if (!ptr) {
+        SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "runCli" "', argument " "1"" of type '" "std::string const &""'"); 
+      }
+      arg1 = ptr;
+    }
+    {
+      try {
+        result = (int)infomap::runCli((std::string const &)*arg1);
+      } catch (const std::exception& e) {
+        SWIG_exception(SWIG_RuntimeError, e.what());
+      }
+    }
+    r_ans = Rf_ScalarInteger(result);
+    if (SWIG_IsNewObj(res1)) delete arg1;
+    vmaxset(r_vmax);
+    if(r_nprotect)  Rf_unprotect(r_nprotect);
+    
+    return r_ans;
+    fail: SWIGUNUSED;
+    if (SWIG_IsNewObj(res1)) delete arg1;
+  }
+  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
+  return R_NilValue;
+}
+
+
+SWIGEXPORT SEXP
 R_swig_initRLogging ( )
 {
   {
@@ -50403,6 +50464,7 @@ SWIGINTERN R_CallMethodDef CallEntries[] = {
    {"R_swig_InfomapLeafModuleIterator_depth", (DL_FUNC) &R_swig_InfomapLeafModuleIterator_depth, 2},
    {"R_swig_Config_seedToRandomNumberGenerator_get", (DL_FUNC) &R_swig_Config_seedToRandomNumberGenerator_get, 2},
    {"R_swig_new_DeltaFlow__SWIG_3", (DL_FUNC) &R_swig_new_DeltaFlow__SWIG_3, 1},
+   {"R_swig_runCli", (DL_FUNC) &R_swig_runCli, 2},
    {"R_swig_Config_directed_set", (DL_FUNC) &R_swig_Config_directed_set, 2},
    {"R_swig_Config_silent_set", (DL_FUNC) &R_swig_Config_silent_set, 2},
    {"R_swig_InfomapParentIterator_begin_inEdge", (DL_FUNC) &R_swig_InfomapParentIterator_begin_inEdge, 2},

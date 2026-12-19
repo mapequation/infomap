@@ -141,7 +141,9 @@ print(f"Top-level communities:   {partition.num_top_modules}")
 
 The `nodes` table maps every entity to its module. The `module_path` column
 encodes the full position in the hierarchy (a list of module ids from the root
-to the leaf). The `flow` column is the stationary probability of the random
+to the entity's leaf module), and `level` is its length. Branches of the tree
+can end at different depths, so entities in a shallow leaf module have shorter
+paths. The `flow` column is the stationary probability of the random
 walk visiting that entity, a natural measure of entity centrality within its
 community.
 

@@ -148,6 +148,37 @@ def test_effective_num_modules_cached_value_survives_rerun():
     assert result.effective_num_leaf_modules == leaf
 
 
+def test_effective_num_modules_matches_modules_on_ragged_tree(
+    make_infomap, example_network_path
+):
+    """Count modules, not leaf nodes, below the top level of a ragged tree.
+
+    A leaf module that ends above ``level`` stands for itself there, as in
+    ``modules(level)``, so the value is the perplexity of the module flows that
+    ``modules(level)`` gives.
+    """
+    from collections import defaultdict
+
+    from infomap._results import perplexity
+
+    im = make_infomap(seed=1, num_trials=2)
+    im.read_file(str(example_network_path("ninetriangles.net")))
+    result = im.run()
+    depths = {node.depth for node in result.nodes()}
+    assert len(depths) > 1, "the tree must be ragged for this test"
+
+    flow = {node.node_id: node.flow for node in result.nodes()}
+    for level in range(1, max(depths) + 2):
+        module_flow: dict[int, float] = defaultdict(float)
+        for node_id, module in result.modules(level=level).items():
+            module_flow[module] += flow[node_id]
+        expected = perplexity(module_flow.values())
+        assert result.effective_num_modules(level) == pytest.approx(expected)
+        with pytest.warns(LEGACY_SURFACE_WARNING):
+            legacy = im.get_effective_num_modules(level)
+        assert legacy == pytest.approx(expected)
+
+
 @pytest.mark.fast
 def test_result_modules_matches_get_modules():
     im = _two_triangles()
