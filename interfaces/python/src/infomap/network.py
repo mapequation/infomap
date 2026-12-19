@@ -37,6 +37,7 @@ from ._network_input import add_nodes as _add_nodes
 from ._network_input import add_state_nodes as _add_state_nodes
 from ._network_input import first_order_unpacker as _first_order_unpacker
 from ._network_input import flat_multilayer_unpacker as _flat_multilayer_unpacker
+from ._network_input import link_type_error as _link_type_error
 from ._network_input import paired_multilayer_unpacker as _paired_multilayer_unpacker
 from ._network_input import set_names as _set_names
 from ._renamed import renamed_keyword as _renamed_keyword
@@ -722,7 +723,15 @@ class Network(_NetworkWritersMixin):
         target_id : int
         weight : float, optional
         """
-        self._core.addLink(source_id, target_id, weight)
+        try:
+            self._core.addLink(source_id, target_id, weight)
+        except TypeError:
+            explained = _link_type_error(
+                "link", ((source_id,), (target_id,)), (weight,)
+            )
+            if explained is None:
+                raise
+            raise explained from None
         return self
 
     def add_links(self, links: Any) -> Network:

@@ -125,3 +125,43 @@ def test_result_write_net_points_to_the_network(tmp_path):
     result = run(datasets.two_triangles())
     with pytest.raises(NotImplementedError, match="network.write_pajek"):
         result.write(tmp_path / "x.net")
+
+
+def test_modules_names_keys_a_string_labelled_graph_by_label():
+    nx = pytest.importorskip("networkx")
+    g = nx.Graph([("a", "b"), ("b", "c"), ("c", "a"), ("c", "d")])
+    result = run(g)
+    assert set(result.modules()) == {0, 1, 2, 3}  # internal ids
+    assert set(result.modules(names=True)) == {"a", "b", "c", "d"}
+    assert result.modules(names=True) == {
+        result.names[node_id]: module_id
+        for node_id, module_id in result.modules().items()
+    }
+
+
+def test_modules_names_falls_back_to_the_id_for_unnamed_nodes():
+    result = run(_LINKS)
+    assert result.names == {}
+    assert result.modules(names=True) == result.modules()
+
+
+def test_modules_names_reads_the_names_a_network_file_carries():
+    result = run(datasets.two_triangles())
+    assert set(result.modules(names=True)) == set("ABCDEF")
+
+
+def test_modules_names_follows_the_level():
+    result = run(datasets.nine_triangles(), seed=1)
+    for level in (1, -1):
+        by_id = result.modules(level)
+        by_name = result.modules(level, names=True)
+        assert by_name == {
+            result.names.get(node_id, node_id): module_id
+            for node_id, module_id in by_id.items()
+        }
+
+
+def test_modules_names_refuses_state_nodes_with_the_alternative():
+    result = run(datasets.states())
+    with pytest.raises(ValueError, match=r"to_dataframe\(states=True\)"):
+        result.modules(states=True, names=True)
