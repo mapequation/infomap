@@ -168,7 +168,7 @@ protected:
   unsigned int m_flowIterations = 0;
   double m_flowError = 0.0;
   double m_flowRate = std::numeric_limits<double>::quiet_NaN();
-  bool m_flowAccelerated = false;
+  unsigned int m_flowAcceleratedIterations = 0;
 
   // Bipartite
   unsigned int m_bipartiteStartId = 0;
@@ -344,7 +344,10 @@ public:
   //! mixes. NaN if no step was measured.
   double flowRate() const { return m_flowRate; }
   //! Whether the iteration was slow enough to be accelerated (#1353).
-  bool flowAccelerated() const { return m_flowAccelerated; }
+  bool flowAccelerated() const { return m_flowAcceleratedIterations > 0; }
+  //! How many of the iterations were accelerated. Fewer than all of the slow ones when
+  //! acceleration did not pay for its cost and the iteration went on without it (#1478).
+  unsigned int flowAcceleratedIterations() const { return m_flowAcceleratedIterations; }
 
   bool haveNodeWeights() const { return m_haveNodeWeights; }
   bool haveStateNodeWeights() const { return m_haveStateNodeWeights; }

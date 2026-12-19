@@ -9,6 +9,7 @@
 
 #include "ProgramInterface.h"
 #include "Features.h"
+#include "InfomapError.h"
 #include "../utils/Log.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
@@ -314,6 +315,21 @@ void ProgramInterface::exitWithUsage(bool showAdvanced) const
       }
     }
   }
+  // A script branches on the exit status, so say what each value means next to
+  // the options. Read off the enum so the text cannot drift from the values.
+  // An interrupted run has no exit status of its own on POSIX: it ends by the
+  // signal, which a shell turns into 128 plus the signal number (see main.cpp).
+  Log() << "\nExit status\n-----------\n";
+  Log() << fmt::format(
+      FMT_STRING("  {} on success, {} for invalid arguments, {} when input cannot be read or parsed, {} when output cannot be written, {} for an internal error.\n"
+                 "  An interrupted run ends by the signal that interrupted it, which a shell reports as {} for SIGINT (Ctrl-C) and 143 for SIGTERM. On Windows it exits with {}.\n"),
+      exitCodeValue(ExitCode::Success),
+      exitCodeValue(ExitCode::InvalidArguments),
+      exitCodeValue(ExitCode::InputError),
+      exitCodeValue(ExitCode::OutputError),
+      exitCodeValue(ExitCode::InternalError),
+      exitCodeValue(ExitCode::Interrupted),
+      exitCodeValue(ExitCode::Interrupted));
   Log() << '\n';
   throw CleanExit {};
 }

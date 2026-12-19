@@ -2035,6 +2035,31 @@ TEST_CASE("A bipartite start id that no node has still splits the sides by id (#
   }
 }
 
+TEST_CASE("Undirected regularized flow counts a self-link in one direction (#1452) [fast][core][flow]")
+{
+  // Every link's flow was doubled for the two directions of an undirected link, so a
+  // self-link of weight 2 got the flow of four weight-1 directions. calcUndirectedFlow
+  // doubles only links between two nodes, and the regularized model now agrees.
+  for (const std::string flags : { "", "--regularized" }) {
+    InfomapWrapper im(infomap::test::defaultFlags("-N 1 --seed 7 " + flags));
+    im.addLink(1, 2);
+    im.addLink(2, 3);
+    im.addLink(3, 1);
+    im.addLink(3, 4);
+    im.addLink(4, 5);
+    im.addLink(5, 6);
+    im.addLink(6, 4);
+    im.addLink(1, 1, 2.0);
+    im.run();
+
+    INFO(flags);
+    const auto linkFlows = networkLinkFlows(im);
+    REQUIRE(linkFlows.count({ 1, 1 }) == 1);
+    REQUIRE(linkFlows.count({ 1, 2 }) == 1);
+    CHECK(linkFlows.at({ 1, 1 }) == doctest::Approx(linkFlows.at({ 1, 2 })).epsilon(1e-10));
+  }
+}
+
 TEST_CASE("Ordinary bipartite runs are unaffected by the flow post-condition [fast][core][flow]")
 {
   InfomapWrapper undirected(infomap::test::defaultFlags("-N 1 --seed 7"));
@@ -2101,6 +2126,31 @@ TEST_CASE("Flow stops at its rounding floor when the tolerance is out of reach (
   // Teleporting at 0.15 bounds the contraction by 0.85, too fast to accelerate.
   CHECK_FALSE(im.network().flowAccelerated());
   CHECK(im.network().flowRate() <= 0.85 + 1e-6);
+}
+
+TEST_CASE("Flow acceleration stops where it does not pay for its cost (#1478) [fast][core][flow]")
+{
+  // A directed chain of 200 nodes, each with a self-link of weight 30 and a link of
+  // weight 1 to the next. At teleportation 0.001 the plain iteration is slow enough to
+  // be accelerated, yet acceleration does not help here: accelerating every step, as
+  // before #1478, took 9,861 steps where the plain iteration takes 8,350, and an
+  // accelerated step costs about two plain ones. The same happened on web-NotreDame at
+  // teleportation 0.01, where the flow took five times as long as the plain iteration.
+  InfomapWrapper im(infomap::test::defaultFlags("-N 1 --seed 7 --directed --teleportation-probability 0.001"));
+  for (unsigned int i = 1; i <= 200; ++i) {
+    im.addLink(i, i, 30.0);
+    if (i < 200) {
+      im.addLink(i, i + 1, 1.0);
+    }
+  }
+
+  im.run();
+
+  REQUIRE(im.network().haveFlowConvergence());
+  CHECK(im.network().flowConverged());
+  // Acceleration was tried and then given up for most of the iteration.
+  CHECK(im.network().flowAccelerated());
+  CHECK(im.network().flowAcceleratedIterations() < im.network().flowIterations() / 2);
 }
 
 } // namespace

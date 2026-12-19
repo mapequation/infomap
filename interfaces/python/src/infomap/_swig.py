@@ -2194,6 +2194,9 @@ class StateNetwork(object):
     def flowAccelerated(self):
         return _infomap.StateNetwork_flowAccelerated(self)
 
+    def flowAcceleratedIterations(self):
+        return _infomap.StateNetwork_flowAcceleratedIterations(self)
+
     def haveNodeWeights(self):
         return _infomap.StateNetwork_haveNodeWeights(self)
 
