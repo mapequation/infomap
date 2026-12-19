@@ -57,9 +57,12 @@ def _validate_weights(coo: Any) -> None:
 
 
 def _edge_items(coo: Any, *, directed: bool, weighted: bool):
+    # A stored zero is not an edge: skip it so weighted=False agrees with
+    # weighted=True, where the engine drops zero-weight links.
     triples = (
         (int(source), int(target), float(value) if weighted else 1.0)
         for source, target, value in zip(coo.row, coo.col, coo.data, strict=True)
+        if value != 0
     )
     if directed:
         yield from triples
