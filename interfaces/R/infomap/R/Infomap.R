@@ -106,6 +106,142 @@ Infomap <- function(args = NULL, opts = NULL, ...) {
   as.integer(values)
 }
 
+# An initial partition as the id columns the engine takes: node_id and
+# module_id, plus layer_id for a multilayer partition keyed by physical node
+# (NULL otherwise), from a named integer vector or a table of id columns.
+# Without layers the engine reads the ids as state ids, which are the node
+# ids of a first-order network, so a vector has the shape
+# get_modules(states = TRUE) returns. cluster_infomap() turns igraph's
+# vertex keys into state ids first (.partition_by_state_id()). The engine
+# matches the ids to nodes, applies the last row of a repeated node and
+# places unlisted nodes, so this only checks that the ids are ids. NULL, or
+# an empty value, is the empty partition.
+.as_initial_partition_columns <- function(value) {
+  if (is.null(value) || NROW(value) == 0L) {
+    return(list(
+      layer_id = NULL,
+      node_id = integer(0L),
+      module_id = integer(0L)
+    ))
+  }
+  if (is.data.frame(value) || is.matrix(value)) {
+    return(.initial_partition_table_columns(value))
+  }
+  if (!is.atomic(value) || is.null(names(value))) {
+    stop(
+      "initial_partition must be a named integer vector of module ids, ",
+      "named by node id (state id on a state network, the shape ",
+      "get_modules(states = TRUE) returns), a data frame or matrix of node ",
+      "and module ids, or NULL.",
+      call. = FALSE
+    )
+  }
+  list(
+    layer_id = NULL,
+    node_id = .as_ids(names(value), "initial_partition node id"),
+    module_id = .as_ids(unname(value), "initial_partition module id")
+  )
+}
+
+# Columns are matched by name, and otherwise by position: (node_id,
+# module_id), or (layer_id, node_id, module_id) for a multilayer network. A
+# state_id column keys the partition when present, since a state id names
+# one node on every network, so a modified as.data.frame(im) round-trips on
+# state and multilayer networks too. The engine reads ids without layers as
+# state ids.
+.initial_partition_table_columns <- function(value) {
+  names_in <- colnames(value)
+  if (all(c("state_id", "module_id") %in% names_in)) {
+    columns <- c("state_id", "module_id")
+  } else if (all(c("node_id", "module_id") %in% names_in)) {
+    columns <- c(
+      if ("layer_id" %in% names_in) "layer_id",
+      "node_id",
+      "module_id"
+    )
+  } else if (ncol(value) %in% c(2L, 3L)) {
+    columns <- seq_len(ncol(value))
+  } else {
+    stop(
+      "An initial_partition table needs columns node_id and module_id ",
+      "(and layer_id for a multilayer network), or exactly 2 columns ",
+      "(node_id, module_id) or 3 columns (layer_id, node_id, module_id).",
+      call. = FALSE
+    )
+  }
+  values <- .network_input_columns(value, columns)
+  n <- length(values)
+  list(
+    layer_id = if (n == 3L) {
+      .as_ids(values[[1L]], "initial_partition layer id")
+    },
+    node_id = .as_ids(values[[n - 1L]], "initial_partition node id"),
+    module_id = .as_ids(values[[n]], "initial_partition module id")
+  )
+}
+
+# Node input. The node methods read their input into rows, one per node, and
+# hand the engine whole columns: one call per batch instead of one per node.
+
+# The arguments of one add_node() call as a row; NULL leaves that column unset.
+.node_row <- function(node_id, name = NULL, teleportation_weight = NULL) {
+  list(
+    node_id = node_id,
+    name = if (!is.null(name)) as.character(name),
+    teleportation_weight = if (!is.null(teleportation_weight)) {
+      as.numeric(teleportation_weight)
+    }
+  )
+}
+
+# The arguments of one add_state_node() call as a row; NULL leaves that column
+# unset.
+.state_node_row <- function(
+  state_id,
+  node_id,
+  name = NULL,
+  teleportation_weight = NULL
+) {
+  list(
+    state_id = state_id,
+    node_id = node_id,
+    name = if (!is.null(name)) as.character(name),
+    teleportation_weight = if (!is.null(teleportation_weight)) {
+      as.numeric(teleportation_weight)
+    }
+  )
+}
+
+# Adds rows in order through add(), whose arguments are the rows' fields: one
+# call per run of consecutive rows that give the same fields, each field a
+# column, NULL where the run does not give it. Usual input gives the same
+# fields throughout: one call.
+.add_rows <- function(rows, add) {
+  if (length(rows) == 0L) {
+    return(invisible())
+  }
+  given <- vapply(
+    rows,
+    function(row) paste(!vapply(row, is.null, logical(1L)), collapse = ""),
+    character(1L)
+  )
+  run_lengths <- rle(given)$lengths
+  runs <- split(seq_along(rows), rep(seq_along(run_lengths), run_lengths))
+  fields <- names(rows[[1L]])
+  for (run in runs) {
+    columns <- lapply(fields, function(field) {
+      unlist(lapply(rows[run], `[[`, field))
+    })
+    names(columns) <- fields
+    do.call(add, columns)
+  }
+}
+
+# set_name()'s name: NULL clears the name.
+.name_value <- function(name) {
+  if (is.null(name)) "" else as.character(name)
+}
+
 .network_input_columns <- function(input, columns) {
   if (is.matrix(input)) {
     lapply(columns, function(index) input[, index])
@@ -321,20 +457,7 @@ InfomapClass <- R6::R6Class(
     #' @param name Optional node name.
     #' @param teleportation_weight Optional teleportation weight.
     add_node = function(node_id, name = NULL, teleportation_weight = NULL) {
-      id <- .as_ids(node_id, "node id")
-      if (!is.null(name) && !is.null(teleportation_weight)) {
-        private$.swig$addNode(
-          id,
-          as.character(name),
-          as.numeric(teleportation_weight)
-        )
-      } else if (!is.null(name)) {
-        private$.swig$addNode(id, as.character(name))
-      } else if (!is.null(teleportation_weight)) {
-        private$.swig$addNode(id, as.numeric(teleportation_weight))
-      } else {
-        private$.swig$addNode(id)
-      }
+      private$.add_node_columns(node_id, name, teleportation_weight)
       invisible(self)
     },
 
@@ -344,32 +467,34 @@ InfomapClass <- R6::R6Class(
     #'   named list/vector mapping `node_id` to `name` or to
     #'   `c(name, teleportation_weight)`.
     add_nodes = function(nodes) {
-      if (is.null(names(nodes))) {
-        for (entry in nodes) {
+      rows <- if (is.null(names(nodes))) {
+        lapply(nodes, function(entry) {
           if (length(entry) == 1L && is.numeric(entry)) {
-            self$add_node(entry)
+            .node_row(entry)
           } else {
-            args <- as.list(entry)
-            do.call(self$add_node, args)
+            do.call(.node_row, as.list(entry))
           }
-        }
+        })
       } else {
-        for (id_str in names(nodes)) {
-          attr <- nodes[[id_str]]
-          id <- .as_ids(id_str, "node id")
-          if (is.character(attr) && length(attr) == 1L) {
-            self$add_node(id, name = attr)
-          } else if (is.list(attr) || length(attr) > 1L) {
-            self$add_node(
-              id,
-              name = as.character(attr[[1]]),
-              teleportation_weight = as.numeric(attr[[2]])
-            )
-          } else {
-            self$add_node(id, name = as.character(attr))
-          }
-        }
+        Map(
+          function(id_str, attr) {
+            if (is.character(attr) && length(attr) == 1L) {
+              .node_row(id_str, name = attr)
+            } else if (is.list(attr) || length(attr) > 1L) {
+              .node_row(
+                id_str,
+                name = as.character(attr[[1]]),
+                teleportation_weight = as.numeric(attr[[2]])
+              )
+            } else {
+              .node_row(id_str, name = as.character(attr))
+            }
+          },
+          names(nodes),
+          nodes
+        )
       }
+      .add_rows(rows, private$.add_node_columns)
       invisible(self)
     },
 
@@ -378,34 +503,37 @@ InfomapClass <- R6::R6Class(
     #' @param node_id Integer physical node id.
     #' @param name Optional name of the state node itself, as opposed to the
     #'   physical node.
-    add_state_node = function(state_id, node_id, name = NULL) {
-      id <- .as_ids(state_id, "state id")
-      phys_id <- .as_ids(node_id, "node id")
-      if (!is.null(name)) {
-        private$.swig$addStateNode(id, phys_id, as.character(name))
-      } else {
-        private$.swig$addStateNode(id, phys_id)
-      }
+    #' @param teleportation_weight Optional state node weight, as the third
+    #'   field of a `*States` line.
+    add_state_node = function(
+      state_id,
+      node_id,
+      name = NULL,
+      teleportation_weight = NULL
+    ) {
+      private$.add_state_node_columns(
+        state_id,
+        node_id,
+        name,
+        teleportation_weight
+      )
       invisible(self)
     },
 
     #' @description Add many state nodes at once.
-    #' @param state_nodes A list of `c(state_id, node_id)` or
-    #'   `c(state_id, node_id, name)` vectors, or a named list/vector mapping
-    #'   `state_id` to `node_id`.
+    #' @param state_nodes A list of `c(state_id, node_id)`,
+    #'   `c(state_id, node_id, name)` or
+    #'   `c(state_id, node_id, name, teleportation_weight)` vectors, or a named
+    #'   list/vector mapping `state_id` to `node_id`.
     add_state_nodes = function(state_nodes) {
-      if (is.null(names(state_nodes))) {
-        for (entry in state_nodes) {
-          do.call(self$add_state_node, as.list(entry))
-        }
+      rows <- if (is.null(names(state_nodes))) {
+        lapply(state_nodes, function(entry) {
+          do.call(.state_node_row, as.list(entry))
+        })
       } else {
-        for (state_str in names(state_nodes)) {
-          self$add_state_node(
-            .as_ids(state_str, "state id"),
-            state_nodes[[state_str]]
-          )
-        }
+        Map(.state_node_row, names(state_nodes), state_nodes)
       }
+      .add_rows(rows, private$.add_state_node_columns)
       invisible(self)
     },
 
@@ -413,10 +541,7 @@ InfomapClass <- R6::R6Class(
     #' @param node_id Integer node id.
     #' @param name Node name (character). `NULL` clears the name.
     set_name = function(node_id, name) {
-      if (is.null(name)) {
-        name <- ""
-      }
-      private$.swig$addName(.as_ids(node_id, "node id"), as.character(name))
+      private$.add_name_columns(node_id, .name_value(name))
       invisible(self)
     },
 
@@ -425,14 +550,13 @@ InfomapClass <- R6::R6Class(
     #'   list/vector mapping `node_id` to `name`.
     set_names = function(mapping) {
       if (is.null(names(mapping))) {
-        for (entry in mapping) {
-          self$set_name(entry[[1L]], entry[[2L]])
-        }
+        ids <- lapply(mapping, `[[`, 1L)
+        values <- lapply(mapping, function(entry) .name_value(entry[[2L]]))
       } else {
-        for (id_str in names(mapping)) {
-          self$set_name(.as_ids(id_str, "node id"), mapping[[id_str]])
-        }
+        ids <- names(mapping)
+        values <- lapply(ids, function(id_str) .name_value(mapping[[id_str]]))
       }
+      private$.add_name_columns(unlist(ids), unlist(values))
       invisible(self)
     },
 
@@ -816,7 +940,20 @@ InfomapClass <- R6::R6Class(
     #' @param args Optional raw CLI argument string for this run only.
     #' @param opts Optional [infomap_options()] result for this run only.
     #' @param ... Named option overrides for this run only.
-    run = function(args = NULL, opts = NULL, ...) {
+    #' @param initial_partition Optional partition for this run: where the
+    #'   optimizer starts, or, with `no_infomap = TRUE`, the partition whose
+    #'   codelength is calculated. Give a named integer vector of module ids
+    #'   whose names are node ids, or state ids for a state network: the shape
+    #'   `get_modules(states = TRUE)` returns. Or give a data frame or matrix
+    #'   with columns `node_id` and `module_id` (matched by name, else by
+    #'   position); a `state_id` column, as in `as.data.frame()`, keys the
+    #'   partition by state id when present. For a multilayer network, key
+    #'   the partition by physical node with a `layer_id` column, or
+    #'   positional columns `(layer_id, node_id, module_id)`. A node listed
+    #'   more than once gets the module of its last row, with a warning when
+    #'   the run starts. [cluster_infomap()] also takes igraph membership
+    #'   vectors, keyed by vertex name.
+    run = function(args = NULL, opts = NULL, ..., initial_partition = NULL) {
       overrides <- list(...)
       if (is.null(opts)) {
         opts <- do.call(infomap_options, overrides)
@@ -838,6 +975,10 @@ InfomapClass <- R6::R6Class(
         opts$directed <- TRUE
       }
       cli <- construct_args(args, opts)
+      if (!is.null(initial_partition)) {
+        private$.set_initial_partition(initial_partition)
+        on.exit(private$.set_initial_partition(NULL), add = TRUE)
+      }
       private$.swig$run(cli)
       invisible(self)
     },
@@ -951,10 +1092,10 @@ InfomapClass <- R6::R6Class(
       }
 
       if (!has_phys && is.character(vertex_names)) {
-        for (i in seq_len(igraph::vcount(g))) {
-          self$add_node(vertex_ids[i], name = vertex_names[i])
-        }
+        private$.add_node_columns(vertex_ids, vertex_names)
       }
+      # Only a real igraph "name" attribute names the state nodes (see above).
+      state_names <- if (is.character(raw_vertex_names)) raw_vertex_names
 
       # Vertex names are captured in `mapping` above; edge endpoints use
       # R igraph's 1-indexed vertex ids.
@@ -964,17 +1105,7 @@ InfomapClass <- R6::R6Class(
       if (has_phys && has_layer) {
         # Multilayer state network.
         layers <- .as_ids(igraph::vertex_attr(g, layer_id), "layer id")
-        for (i in seq_len(igraph::vcount(g))) {
-          if (is.character(raw_vertex_names)) {
-            self$add_state_node(
-              vertex_ids[i],
-              phys[i],
-              name = raw_vertex_names[i]
-            )
-          } else {
-            self$add_state_node(vertex_ids[i], phys[i])
-          }
-        }
+        private$.add_state_node_columns(vertex_ids, phys, state_names)
 
         if (isTRUE(multilayer_inter_intra_format)) {
           edge_sources <- edges[, 1L]
@@ -1015,29 +1146,21 @@ InfomapClass <- R6::R6Class(
             )
           }
         } else {
-          for (e in seq_len(nrow(edges))) {
-            s <- edges[e, 1L]
-            t <- edges[e, 2L]
-            self$add_multilayer_link(
-              c(layers[s], phys[s]),
-              c(layers[t], phys[t]),
-              weights[e]
+          sources <- edges[, 1L]
+          targets <- edges[, 2L]
+          self$add_multilayer_links(
+            cbind(
+              layers[sources],
+              phys[sources],
+              layers[targets],
+              phys[targets],
+              weights
             )
-          }
+          )
         }
       } else if (has_phys) {
         # State network without explicit layer info.
-        for (i in seq_len(igraph::vcount(g))) {
-          if (is.character(raw_vertex_names)) {
-            self$add_state_node(
-              vertex_ids[i],
-              phys[i],
-              name = raw_vertex_names[i]
-            )
-          } else {
-            self$add_state_node(vertex_ids[i], phys[i])
-          }
-        }
+        private$.add_state_node_columns(vertex_ids, phys, state_names)
         self$add_links(cbind(edges[, 1L], edges[, 2L], weights))
       } else {
         # Plain network.
@@ -1110,65 +1233,34 @@ InfomapClass <- R6::R6Class(
     # ----------------------------------------
     # Results
     # ----------------------------------------
-    # SWIG R does not auto-convert every STL type to native R types, so
-    # result accessors walk iterator/vector wrappers and accumulate values
-    # into R vectors.
+    # Each result accessor gets its values from one SWIG call to the C++
+    # function Python also calls (getModules, getMultilevelModules,
+    # getNodeData, getNames, getStateNames, getLinkResults), which the SWIGR
+    # typemaps in interfaces/swig/Infomap.i return as native R vectors.
 
     #' @description Get module assignment per leaf node.
     #' @param level Level of the hierarchy used for the module id. `1` gives
     #'   top-level modules, `-1` the bottom level.
     #' @param states If `TRUE`, return one entry per state node (for
-    #'   higher-order networks); otherwise one per physical node.
+    #'   higher-order networks); otherwise one per physical node, which is
+    #'   an error on a higher-order network.
     #' @param depth_level Deprecated spelling of `level`; leaves the infomap
     #'   R surface in 3.0.
     #' @return A named integer vector mapping node id (or state id) to
-    #'   module id.
+    #'   module id, in id order.
     get_modules = function(level = 1L, states = FALSE, depth_level = NULL) {
       level <- .resolve_level(level, depth_level, "get_modules")
-      it <- if (self$have_memory && !isTRUE(states)) {
-        private$.swig$iterTreePhysical(level)
-      } else {
-        private$.swig$iterLeafNodes(level)
-      }
-
-      n_max <- self$num_leaf_nodes
-      ids <- integer(n_max)
-      modules <- integer(n_max)
-      i <- 0L
-      while (!it$isEnd()) {
-        if (it$isLeaf()) {
-          i <- i + 1L
-          ids[i] <- as.integer(
-            if (isTRUE(states)) it$stateId else it$physicalId
-          )
-          modules[i] <- as.integer(it$moduleId())
-        }
-        it$stepForward()
-      }
-      ids <- ids[seq_len(i)]
-      modules <- modules[seq_len(i)]
-      names(modules) <- as.character(ids)
-      modules
+      private$.swig$getModules(as.integer(level), isTRUE(states))
     },
 
-    #' @description Get the full module path for each leaf node.
-    #' @param states If `TRUE`, use state ids for higher-order networks.
-    #' @return A named list mapping node id (or state id) to an integer
-    #'   vector of module ids per level.
+    #' @description Get the module of each leaf node on every module level,
+    #'   from the top down.
+    #' @param states If `TRUE`, use state ids for higher-order networks;
+    #'   otherwise physical ids, which is an error on a higher-order network.
+    #' @return A named list mapping node id (or state id), in id order, to
+    #'   an integer vector of `num_levels - 1` module ids.
     get_multilevel_modules = function(states = FALSE) {
-      depth <- self$num_levels
-      if (depth < 1L) {
-        return(structure(list(), names = character()))
-      }
-      per_level <- lapply(seq_len(depth), function(d) {
-        self$get_modules(d, states)
-      })
-      ids <- names(per_level[[1L]])
-      out <- lapply(ids, function(id) {
-        vapply(per_level, function(m) m[[id]], integer(1L))
-      })
-      names(out) <- ids
-      out
+      private$.swig$getMultilevelModules(isTRUE(states))
     },
 
     #' @description Get per-leaf-node attributes (state id, physical id,
@@ -1180,41 +1272,14 @@ InfomapClass <- R6::R6Class(
     #' @return A list of integer/numeric vectors.
     get_nodes = function(level = 1L, states = FALSE, depth_level = NULL) {
       level <- .resolve_level(level, depth_level, "get_nodes")
-      it <- if (self$have_memory && !isTRUE(states)) {
-        private$.swig$iterTreePhysical(level)
-      } else {
-        private$.swig$iterLeafNodes(level)
+      # On a higher-order network without `states`, getNodeData merges the
+      # state nodes of a physical node within each module.
+      nodes <- private$.swig$getNodeData(level, isTRUE(states))
+      columns <- c("state_id", "node_id", "module_id", "flow")
+      if (self$have_memory) {
+        columns <- c(columns, "layer_id")
       }
-
-      n_max <- self$num_leaf_nodes
-      state_id <- integer(n_max)
-      node_id <- integer(n_max)
-      module_id <- integer(n_max)
-      flow <- numeric(n_max)
-      layer_id <- integer(n_max)
-      has_layer <- self$have_memory
-      i <- 0L
-      while (!it$isEnd()) {
-        if (it$isLeaf()) {
-          i <- i + 1L
-          state_id[i] <- as.integer(it$stateId)
-          node_id[i] <- as.integer(it$physicalId)
-          module_id[i] <- as.integer(it$moduleId())
-          flow[i] <- as.numeric(it$data$flow)
-          if (has_layer) layer_id[i] <- as.integer(it$layerId)
-        }
-        it$stepForward()
-      }
-      out <- list(
-        state_id = state_id[seq_len(i)],
-        node_id = node_id[seq_len(i)],
-        module_id = module_id[seq_len(i)],
-        flow = flow[seq_len(i)]
-      )
-      if (has_layer) {
-        out$layer_id <- layer_id[seq_len(i)]
-      }
-      out
+      nodes[columns]
     },
 
     #' @description Get per-link weights and flow.
@@ -1227,28 +1292,7 @@ InfomapClass <- R6::R6Class(
     #' @return A `data.frame` with columns `source`, `target`, `weight`,
     #'   and `flow`.
     get_links = function() {
-      raw <- private$.swig$getLinkResults()
-      n <- as.integer(raw$size())
-
-      source <- integer(n)
-      target <- integer(n)
-      weight <- numeric(n)
-      flow <- numeric(n)
-
-      for (i in seq_len(n)) {
-        link <- raw$`__getitem__`(as.integer(i - 1L))
-        source[i] <- as.integer(link$source)
-        target[i] <- as.integer(link$target)
-        weight[i] <- as.numeric(link$weight)
-        flow[i] <- as.numeric(link$flow)
-      }
-
-      data.frame(
-        source = source,
-        target = target,
-        weight = weight,
-        flow = flow
-      )
+      data.frame(private$.swig$getLinkResults())
     },
 
     #' @description Look up a node's name.
@@ -1263,23 +1307,11 @@ InfomapClass <- R6::R6Class(
       name
     },
 
-    #' @description Get all assigned node names.
-    #' @return A named character vector mapping node id to name.
+    #' @description Get all assigned node names, also before `run()`.
+    #' @return A named character vector mapping node id to name, in id
+    #'   order.
     get_names = function() {
-      # SWIG R returns std::map as an opaque pointer, so walk leaf nodes
-      # and ask for each name individually.
-      ids <- self$get_nodes(level = 1L, states = TRUE)$node_id
-      ids <- unique(ids)
-      out <- vapply(
-        ids,
-        function(id) {
-          name <- private$.swig$getName(as.integer(id))
-          if (is.null(name)) "" else name
-        },
-        character(1L)
-      )
-      names(out) <- as.character(ids)
-      out[nzchar(out)]
+      private$.swig$getNames()
     },
 
     #' @description Look up a state node's name.
@@ -1287,8 +1319,8 @@ InfomapClass <- R6::R6Class(
     #' @param default Value returned when the state node has no name.
     #' @return Character (or `default`).
     get_state_name = function(state_id, default = NULL) {
-      name <- private$.swig$getStateName(as.integer(state_id))
-      if (identical(name, "")) {
+      name <- .lookup_by_id(private$.swig$getStateNames(), state_id)
+      if (is.na(name)) {
         return(default)
       }
       name
@@ -1299,22 +1331,10 @@ InfomapClass <- R6::R6Class(
     #' Populated for higher-order (state/memory) networks whose `*States`
     #' section names the state nodes; empty otherwise. Physical node names
     #' are available separately via `get_names()`.
-    #' @return A named character vector mapping state id to name.
+    #' @return A named character vector mapping state id to name, in id
+    #'   order.
     get_state_names = function() {
-      # SWIG R returns std::map as an opaque pointer, so walk state nodes
-      # and ask for each name individually.
-      ids <- self$get_nodes(level = 1L, states = TRUE)$state_id
-      ids <- unique(ids)
-      out <- vapply(
-        ids,
-        function(id) {
-          name <- private$.swig$getStateName(as.integer(id))
-          if (is.null(name)) "" else name
-        },
-        character(1L)
-      )
-      names(out) <- as.character(ids)
-      out[nzchar(out)]
+      private$.swig$getStateNames()
     },
 
     # ----------------------------------------
@@ -1514,12 +1534,14 @@ InfomapClass <- R6::R6Class(
         self$set_bipartite_start_id(value)
       }
     },
-    #' @field modules Top-level module assignment per node (named integer vector).
+    #' @field modules Top-level module assignment per physical node, as
+    #'   `get_modules()` gives it (an error on a higher-order network).
     modules = function() {
       self$get_modules(level = 1L, states = FALSE)
     },
-    #' @field multilevel_modules List of integer paths for each node
-    #'   through the module hierarchy.
+    #' @field multilevel_modules Module of each physical node on every module
+    #'   level, as `get_multilevel_modules()` gives it (an error on a
+    #'   higher-order network).
     multilevel_modules = function() {
       self$get_multilevel_modules(states = FALSE)
     },
@@ -1554,7 +1576,60 @@ InfomapClass <- R6::R6Class(
     .flow_model_set = FALSE,
     .directed_from_igraph = FALSE,
     .igraph_vcount = NULL,
-    .igraph_have_memory = FALSE
+    .igraph_have_memory = FALSE,
+
+    # Each node method ends in one of these, which validate a whole column at
+    # once and make one engine call, to the overload that takes the columns
+    # given. A NULL name or weight column is not given: those nodes keep the
+    # name or weight they have. Arguments are named as the rows' fields.
+    .add_node_columns = function(
+      node_id,
+      name = NULL,
+      teleportation_weight = NULL
+    ) {
+      columns <- list(
+        .as_ids(node_id, "node id"),
+        if (!is.null(name)) as.character(name),
+        if (!is.null(teleportation_weight)) as.numeric(teleportation_weight)
+      )
+      do.call(private$.swig$addNodes, Filter(Negate(is.null), columns))
+    },
+    .add_state_node_columns = function(
+      state_id,
+      node_id,
+      name = NULL,
+      teleportation_weight = NULL
+    ) {
+      columns <- list(
+        .as_ids(state_id, "state id"),
+        .as_ids(node_id, "node id"),
+        if (!is.null(name)) as.character(name),
+        if (!is.null(teleportation_weight)) as.numeric(teleportation_weight)
+      )
+      do.call(private$.swig$addStateNodes, Filter(Negate(is.null), columns))
+    },
+    .add_name_columns = function(node_ids, names) {
+      private$.swig$addNames(
+        .as_ids(node_ids, "node id"),
+        as.character(names)
+      )
+    },
+
+    # The engine holds the partition for one run; R keeps no copy. NULL
+    # clears it.
+    .set_initial_partition = function(value) {
+      columns <- .as_initial_partition_columns(value)
+      if (is.null(columns$layer_id)) {
+        private$.swig$setInitialPartition(columns$node_id, columns$module_id)
+      } else {
+        private$.swig$setMultilayerInitialPartition(
+          columns$layer_id,
+          columns$node_id,
+          columns$module_id
+        )
+      }
+      invisible(NULL)
+    }
   )
 )
 

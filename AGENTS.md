@@ -15,7 +15,7 @@ Do not bundle unrelated cleanup into the same change.
 
 ## Repo Map
 
-- `src/`: C++ runtime behavior, algorithms, parsing, IO, and CLI semantics
+- `src/`: C++ runtime behavior, algorithms, parsing, IO, and CLI semantics. C++14: igraph vendors it and compiles it as C++14, so no C++17 features or semantics (structured bindings, `std::optional`, implicitly inline `static constexpr` members)
 - `interfaces/python/`: Python package sources, tracked SWIG outputs, and Sphinx source
 - `interfaces/R/`: R package skeleton (`infomap/`) and tracked SWIG-generated R outputs (`generated/`)
 - `interfaces/js/`: JavaScript package sources and TypeScript sources
@@ -126,6 +126,13 @@ Run the smallest sufficient verification for the changed surface:
 Before you commit, `make test-fast` runs a quick cross-cutting subset: the C++
 stream-policy check, the C++ tests (`make test-native`), and the Python unit
 tests (`make test-python-unit`).
+
+CI runs in two tiers. A pull request gets a fast subset: Linux and Windows,
+Python 3.14, and R release. The merge queue adds macOS, R oldrel, the older
+Pythons, the r-universe simulation, and the differential check across front
+ends, on the exact commit that lands on master. Merging a PR adds it to the
+queue (`gh pr merge` does this too), and a failure there drops it from the
+queue rather than turning master red.
 
 Approximate local runtimes vary by machine and cache state:
 

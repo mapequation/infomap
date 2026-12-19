@@ -236,7 +236,7 @@ namespace input {
       Console::detail(1, "parsing vertices");
       std::string line;
       while (!std::getline(file, line).fail()) {
-        if (line.empty() || line[0] == '#')
+        if (io::isBlank(line) || line[0] == '#')
           continue;
 
         if (line[0] == '*')
@@ -283,7 +283,7 @@ namespace input {
       unsigned int numStateNodesFound = 0;
       std::string line;
       while (!std::getline(file, line).fail()) {
-        if (line.empty() || line[0] == '#')
+        if (io::isBlank(line) || line[0] == '#')
           continue;
 
         if (line[0] == '*')
@@ -303,7 +303,7 @@ namespace input {
       bool parsingLinks = false;
       std::string line;
       while (!std::getline(file, line).fail()) {
-        if (line.empty() || line[0] == '#')
+        if (io::isBlank(line) || line[0] == '#')
           continue;
 
         if (line[0] == '*')
@@ -333,7 +333,7 @@ namespace input {
 
       std::string line;
       while (!std::getline(file, line).fail()) {
-        if (line.empty() || line[0] == '#')
+        if (io::isBlank(line) || line[0] == '#')
           continue;
 
         if (line[0] == '*')
@@ -366,7 +366,7 @@ namespace input {
 
       std::string line;
       while (!std::getline(file, line).fail()) {
-        if (line.empty() || line[0] == '#')
+        if (io::isBlank(line) || line[0] == '#')
           continue;
 
         if (line[0] == '*')
@@ -387,7 +387,7 @@ namespace input {
       Console::detail(1, "parsing inter-layer links");
       std::string line;
       while (!std::getline(file, line).fail()) {
-        if (line.empty() || line[0] == '#')
+        if (io::isBlank(line) || line[0] == '#')
           continue;
 
         if (line[0] == '*')
@@ -417,7 +417,7 @@ namespace input {
       sink.onBipartiteStart(bipartiteStartId);
       std::string line;
       while (!std::getline(file, line).fail()) {
-        if (line.empty() || line[0] == '#')
+        if (io::isBlank(line) || line[0] == '#')
           continue;
 
         if (line[0] == '*')
@@ -510,7 +510,7 @@ namespace input {
     unsigned int numMetaDataColumns = 0;
     unsigned int numMetaDataRows = 0;
     while (!std::getline(input, line).fail()) {
-      if (line.empty() || line[0] == '#')
+      if (io::isBlank(line) || line[0] == '#')
         continue;
 
       if (line[0] == '*')

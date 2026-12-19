@@ -25,6 +25,7 @@ on:
       - "test/python-ubsan.supp"
       - "mk/test.mk"
       - ".github/workflows/bindings-sanitizers.yml"
+      - ".github/actions/use-fast-apt-mirror/action.yml"
   schedule:
     - cron: "0 5 * * 4" # Thursdays 05:00 UTC (clear of the Monday-Wednesday crons)
   workflow_dispatch:
@@ -63,7 +64,7 @@ jobs:
           python-version: "3.14"
 
       - name: Set up uv
-        uses: astral-sh/setup-uv@18d369b23da25a81e9458561248e1aafff6a70fa # v10.3.1
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       - name: Install test dependencies
         # The [test] extra's runtime libraries, without the lint and type-check
@@ -91,14 +92,56 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Use a fast apt mirror
+        uses: ./.github/actions/use-fast-apt-mirror
+
+      # This step and the two R setup steps below go through apt, which has
+      # stalled on a slow mirror until the job timeout (60 min, several times in
+      # Nov 2026). Each gets a bounded attempt; on a timeout, use-fast-apt-mirror
+      # clears the stalled apt and flips the mirror order, and the step runs
+      # once more.
       - name: Install valgrind
+        id: valgrind
         if: matrix.mode == 'valgrind'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update || echo "::warning::apt-get update reported errors; continuing to the install"
+          sudo apt-get install -y valgrind
+        shell: bash
+
+      - name: Reset apt for the valgrind retry
+        if: steps.valgrind.outcome == 'failure'
+        uses: ./.github/actions/use-fast-apt-mirror
+        with:
+          retry: "true"
+
+      - name: Install valgrind (retry)
+        if: steps.valgrind.outcome == 'failure'
+        timeout-minutes: 10
         run: |
           sudo apt-get update || echo "::warning::apt-get update reported errors; continuing to the install"
           sudo apt-get install -y valgrind
         shell: bash
 
       - name: Set up R
+        id: setup-r
+        continue-on-error: true
+        timeout-minutes: 6
+        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with:
+          r-version: release
+          use-public-rspm: true
+
+      - name: Reset apt for the R setup retry
+        if: steps.setup-r.outcome == 'failure' && hashFiles('.github/actions/use-fast-apt-mirror/action.yml') != ''
+        uses: ./.github/actions/use-fast-apt-mirror
+        with:
+          retry: "true"
+
+      - name: Set up R (retry)
+        if: steps.setup-r.outcome == 'failure'
+        timeout-minutes: 12
         uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
         with:
           r-version: release
@@ -110,6 +153,26 @@ jobs:
           python-version: "3.14"
 
       - name: Install R package dependencies
+        id: r-deps
+        continue-on-error: true
+        timeout-minutes: 8
+        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        with:
+          working-directory: interfaces/R/infomap
+          extra-packages: |
+            any::testthat
+            any::igraph
+            any::withr
+
+      - name: Reset apt for the R dependency retry
+        if: steps.r-deps.outcome == 'failure' && hashFiles('.github/actions/use-fast-apt-mirror/action.yml') != ''
+        uses: ./.github/actions/use-fast-apt-mirror
+        with:
+          retry: "true"
+
+      - name: Install R package dependencies (retry)
+        if: steps.r-deps.outcome == 'failure'
+        timeout-minutes: 15
         uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
         with:
           working-directory: interfaces/R/infomap

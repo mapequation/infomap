@@ -123,7 +123,17 @@ test_that("num_levels is the tree depth, not the first-child branch's (#1036)", 
   # number; it leaves the R surface in 3.0.
   expect_equal(suppressWarnings(im$max_tree_depth), im$num_levels)
 
-  ml <- im$get_multilevel_modules()
-  expect_length(ml, 6L)
-  expect_true(all(vapply(ml, length, integer(1L)) == 3L))
+  # One module id per module level, num_levels - 1, on every branch; the
+  # values Python gives.
+  expect_identical(
+    im$get_multilevel_modules(),
+    list(
+      "1" = c(1L, 1L),
+      "2" = c(1L, 1L),
+      "3" = c(1L, 1L),
+      "4" = c(2L, 2L),
+      "5" = c(2L, 2L),
+      "6" = c(2L, 3L)
+    )
+  )
 })

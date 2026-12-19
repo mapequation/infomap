@@ -56,27 +56,13 @@ as.data.frame.Infomap <- function(
   if (!is.null(raw$layer_id)) {
     df$layer_id <- raw$layer_id
   }
-  df$name <- vapply(
-    raw$node_id,
-    function(id) {
-      nm <- x$get_name(id, default = NA_character_)
-      if (is.null(nm) || is.na(nm)) NA_character_ else as.character(nm)
-    },
-    character(1L)
-  )
+  df$name <- .lookup_by_id(x$get_names(), raw$node_id)
 
   # For higher-order networks, expose the per-state-node name alongside the
   # physical `name`. Mirrors the conditional `layer_id` column above; omitted
   # for first-order networks where it would just duplicate `name`.
   if (isTRUE(x$have_memory)) {
-    state_name <- vapply(
-      raw$state_id,
-      function(id) {
-        nm <- x$get_state_name(id, default = NA_character_)
-        if (is.null(nm) || is.na(nm)) NA_character_ else as.character(nm)
-      },
-      character(1L)
-    )
+    state_name <- .lookup_by_id(x$get_state_names(), raw$state_id)
     # Fall back to the physical name where a state node has no name.
     missing <- is.na(state_name)
     state_name[missing] <- df$name[missing]

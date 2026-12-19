@@ -47,6 +47,47 @@ for (const { label, run } of [
   );
 }
 
+// initialPartition scores the same partition a clu passed through files and
+// --cluster-data does: the option is that file, written for the caller.
+for (const { label, run } of [
+  { label: "esm", run: nodeModule.run },
+  { label: "cjs", run: nodeCjsModule.run },
+]) {
+  const scoreArgs = ["--no-infomap", "-o", "json", "--silent"];
+  const fromFile = await run(network, {
+    args: [...scoreArgs, "--cluster-data", "split.clu"],
+    files: { "split.clu": "1 1\n2 1\n3 1\n4 2\n" },
+  });
+  for (const initialPartition of [
+    { 1: 1, 2: 1, 3: 1, 4: 2 },
+    new Map([
+      [1, 1],
+      [2, 1],
+      [3, 1],
+      [4, 2],
+    ]),
+    [
+      { id: 1, moduleId: 1 },
+      { id: 2, moduleId: 1 },
+      { id: 3, moduleId: 1 },
+      { id: 4, moduleId: 2 },
+    ],
+  ]) {
+    const inMemory = await run(network, { args: scoreArgs, initialPartition });
+    assert.equal(
+      inMemory.json.codelength,
+      fromFile.json.codelength,
+      `${label}: initialPartition scored differently from the same clu`,
+    );
+  }
+  const oneLevel = await run(network, { args: scoreArgs });
+  assert.notEqual(
+    fromFile.json.codelength,
+    oneLevel.json.codelength,
+    `${label}: the initial partition was not applied`,
+  );
+}
+
 // The "net" key must be Infomap's own Pajek output, never the caller's input. The input
 // network used to be written exactly where the out name pointed, so every default run
 // handed the caller its own data back under a key documented as engine output (#903).

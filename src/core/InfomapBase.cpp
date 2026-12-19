@@ -398,6 +398,7 @@ public:
     m_trialWorkers = m_runParallelTrials ? parallelTrialWorkers() : 1;
     releaseInputLinksIfCli();
     readClusterData();
+    resolveInitialPartition();
     // After the parse, not before it: the other two files are already parsed
     // when a run starts, and hashing this one first would have published the
     // old content's hash for a seed the run then read fresh. (Hash and parse
@@ -588,7 +589,6 @@ private:
       workerConfig.seedToRandomNumberGenerator = m_baseSeed + static_cast<unsigned int>(workerIndex);
 
       auto worker = std::make_unique<InfomapBase>(workerConfig);
-      worker->m_initialPartition = m_infomap.m_initialPartition;
       // A worker writes its own --print-all-trials artifacts, so it needs the
       // run's captured provenance; built from a Config, it would otherwise
       // publish headers with no input identity at all (#1026).
@@ -840,28 +840,45 @@ private:
       m_clusterData.readClusterData(m_infomap.clusterDataFile);
     }
     m_haveClusterData = true;
-
-    reportClusterDataIssues();
   }
 
-  // Report what is wrong with the --cluster-data file, once per run and on the
-  // main instance, where nothing is muted. Doing this from initPartition instead
-  // put it inside the trial loop: ten warnings on a serial -N10, and none at all
-  // under --parallel-trials, because every worker's initTrialPartition is wrapped
-  // in Log::ScopedMute.
-  void reportClusterDataIssues()
+  // Resolve the run's flat initial partition -- a --cluster-data clu, else the
+  // one set in memory -- against the leaf network once, before the trials. The
+  // trials, serial or parallel, all start from this one module vector, where each
+  // used to rebuild it from a nodeId -> moduleId map.
+  void resolveInitialPartition()
   {
-    if (m_clusterData.extension() != "clu") {
-      // A tree carries a path per row, so a repeated id there is a different
-      // situation with its own report in normalizeTreePaths (#908).
+    if (!m_infomap.isMainInfomap()) {
       return;
     }
+    const PartitionRows* partition = nullptr;
+    if (!m_infomap.clusterDataFile.empty()) {
+      if (m_haveClusterData && m_clusterData.extension() == "clu")
+        partition = &m_clusterData.partition();
+    } else if (!m_infomap.m_initialPartition.empty()) {
+      partition = &m_infomap.m_initialPartition;
+    }
+    if (partition == nullptr) {
+      return;
+    }
+    auto resolved = m_infomap.resolvePartition(*partition, m_network);
+    reportDuplicateIds(resolved.duplicates);
+    m_initialModules = std::move(resolved.modules);
+    m_haveInitialModules = true;
+  }
 
-    const auto& duplicates = m_clusterData.duplicateClusterIds();
+  // Report node ids the initial partition gives more than once, once per run and
+  // on the main instance, where nothing is muted. Doing this per trial printed the
+  // warning ten times on a serial -N10, and none at all under --parallel-trials,
+  // because every worker's initTrialPartition is wrapped in Log::ScopedMute.
+  void reportDuplicateIds(const DuplicateClusterIds& duplicates)
+  {
     if (!duplicates.any()) {
       return;
     }
 
+    const bool fromFile = !m_infomap.clusterDataFile.empty();
+    const auto source = fromFile ? fmt::format(FMT_STRING("'{}'"), m_infomap.clusterDataFile) : std::string("the initial partition");
     const auto idPhrase = duplicates.ids == 1 ? "id appears" : "ids appear";
 
     if (!duplicates.anyConflicting()) {
@@ -869,11 +886,11 @@ private:
       // ends up with exactly the partition the file describes. Still worth saying:
       // a clu file is meant to have one row per node.
       Console::warn(0,
-                    "{} node {} more than once in '{}', {} repeated {} in all, but every repeat gives the same module. "
+                    "{} node {} more than once in {}, {} repeated {} in all, but every repeat gives the same module. "
                     "The partition is unaffected.",
                     duplicates.ids,
                     idPhrase,
-                    m_infomap.clusterDataFile,
+                    source,
                     duplicates.rows,
                     duplicates.rows == 1 ? "row" : "rows");
       return;
@@ -882,7 +899,10 @@ private:
     // haveMemory() describes the network, not the file, so the higher-order advice
     // says what repeats by construction without asserting that this is that file:
     // a malformed state clu reaches this branch too.
-    const auto* advice = m_infomap.haveMemory()
+    const auto* advice = !fromFile
+        ? "An initial partition has one module per node, so the last row wins and the earlier assignments are discarded. "
+          "The codelength below is for the partition that survived, not for the one given."
+        : m_infomap.haveMemory()
         ? "On a higher-order network the physical clu repeats ids by construction -- it has one row per "
           "(physical node, module) pair, and overlapping modules are not a partition. If that is this file, use "
           "the state clu (_states.clu) instead; if this already is the state clu, the repeats are in the file."
@@ -893,10 +913,10 @@ private:
     // a conflicting one undercounts what the sentence claims to summarize. The
     // conflicting rows are then named as the subset they are.
     Console::warn(0,
-                  "{} node {} more than once in '{}': {} repeated {}, {} of which changed an id's module, and node {} alone has {} rows. {}",
+                  "{} node {} more than once in {}: {} repeated {}, {} of which changed an id's module, and node {} alone has {} rows. {}",
                   duplicates.ids,
                   duplicates.ids == 1 ? "id appears" : "ids appear",
-                  m_infomap.clusterDataFile,
+                  source,
                   duplicates.rows,
                   duplicates.rows == 1 ? "row" : "rows",
                   duplicates.conflictingRows,
@@ -961,6 +981,11 @@ private:
     // weights and writes computed flows directly into the CSR arrays, which
     // initNetwork and the output writers then consume.
     m_network.finalizeLinks();
+    // Sum each link a b and its opposite link b a for the undirected coding here, where the flow
+    // model is final, and not when the links are added: the bindings choose it per run (#1366). The
+    // multilayer expansion lists undirected links in both directions itself, so it reads its
+    // links as entered.
+    m_network.useUndirectedLinkView(m_infomap.flowModel == FlowModel::undirected && !m_infomap.isMultilayerNetwork());
 
     {
       auto timer = m_timing.scope("flow_calculation_s");
@@ -1326,32 +1351,15 @@ private:
       Console::note(0, "--cluster-data overrides embedded JSON initial-partition paths.");
 
     if (!infomap.clusterDataFile.empty()) {
-      // The parse readClusterData() did before the trials; shared read-only by the
+      // The parse readClusterData() did before the trials, and for a clu the
+      // modules resolveInitialPartition() made from it; shared read-only by the
       // parallel-trial workers. The fallback only serves a caller that skipped run().
       if (m_haveClusterData)
-        infomap.initPartition(m_clusterData, infomap.clusterDataIsHard);
+        infomap.initPartition(m_clusterData, infomap.clusterDataIsHard, m_haveInitialModules ? &m_initialModules : nullptr);
       else
         infomap.initPartition(infomap.clusterDataFile, infomap.clusterDataIsHard, &m_network);
-    } else if (!infomap.m_multilayerInitialPartition.empty()) {
-      // Resolve the physical (layer_id, node_id) keys to the generated state
-      // ids now that the network is built, then init as a normal partition.
-      const auto& layerNodeToStateId = m_network.layerNodeToStateId();
-      InfomapBase::InitialPartition statePartition;
-      for (const auto& row : infomap.m_multilayerInitialPartition) {
-        const auto layerId = row[0];
-        const auto nodeId = row[1];
-        const auto moduleId = row[2];
-        auto layerIt = layerNodeToStateId.find(layerId);
-        if (layerIt == layerNodeToStateId.end())
-          throw std::out_of_range("Initial partition references a multilayer node not in the network: (layer " + std::to_string(layerId) + ", node " + std::to_string(nodeId) + ")");
-        auto nodeIt = layerIt->second.find(nodeId);
-        if (nodeIt == layerIt->second.end())
-          throw std::out_of_range("Initial partition references a multilayer node not in the network: (layer " + std::to_string(layerId) + ", node " + std::to_string(nodeId) + ")");
-        statePartition[nodeIt->second] = moduleId;
-      }
-      infomap.initPartition(statePartition, infomap.clusterDataIsHard);
-    } else if (!infomap.m_initialPartition.empty())
-      infomap.initPartition(infomap.m_initialPartition, infomap.clusterDataIsHard);
+    } else if (m_haveInitialModules)
+      infomap.initPartition(m_initialModules, infomap.clusterDataIsHard);
     else if (!m_network.initialPartitionPaths().empty()) {
       // Embedded JSON nodes[].path / states[].path, reusing the .tree channel.
       unsigned int numNodesNotInNetwork = 0;
@@ -1450,6 +1458,8 @@ public:
       report.flowConverged = m_infomap.m_network.flowConverged();
       report.flowIterations = m_infomap.m_network.flowIterations();
       report.flowError = m_infomap.m_network.flowError();
+      report.flowRate = m_infomap.m_network.flowRate();
+      report.flowAccelerated = m_infomap.m_network.flowAccelerated();
       report.trialCodelengths = m_infomap.m_codelengths;
       report.trialTopModules = m_infomap.m_numTopModules;
       writeJsonReport(m_infomap.summaryJsonPath, runSummaryReportJson(report), m_infomap.overwriteOutput());
@@ -1595,6 +1605,10 @@ private:
   // --cluster-data, parsed once by readClusterData() and applied in every trial.
   ClusterMap m_clusterData;
   bool m_haveClusterData = false;
+  // The initial partition as a module index per leaf node, resolved once by
+  // resolveInitialPartition() and applied in every trial.
+  std::vector<unsigned int> m_initialModules;
+  bool m_haveInitialModules = false;
 };
 
 std::map<unsigned int, std::vector<unsigned int>> InfomapBase::getMultilevelModules(bool states)
@@ -1682,7 +1696,7 @@ void InfomapBase::run(const std::string& parameters)
 
   Log::init(verbosity, silent, verboseNumberPrecision);
 
-  printPrettyStart(*this, m_startDate, m_initialPartition.size());
+  printPrettyStart(*this, m_startDate, static_cast<unsigned int>(m_initialPartition.size()));
 #ifdef _OPENMP
   {
     // No thread count here: the budget is only resolved when the run starts, and
@@ -1798,7 +1812,7 @@ InfomapBase& InfomapBase::initPartition(const std::string& clusterDataFile, bool
   return initPartition(clusterMap, hard);
 }
 
-InfomapBase& InfomapBase::initPartition(const ClusterMap& clusterMap, bool hard)
+InfomapBase& InfomapBase::initPartition(const ClusterMap& clusterMap, bool hard, const std::vector<unsigned int>* resolvedModules)
 {
   Console().status("Initial", fmt::format(FMT_STRING("reading {}"), clusterMap.filename()));
   Console::detail(1, "init partition from file '{}'", clusterMap.filename());
@@ -1815,11 +1829,14 @@ InfomapBase& InfomapBase::initPartition(const ClusterMap& clusterMap, bool hard)
     initTreeInput(normalizedTree, hard);
   } else if (ext == "clu") {
     // Repeated ids in this file are reported once per run by
-    // RunSession::reportClusterDataIssues, not here: this runs per trial, and per
+    // RunSession::reportDuplicateIds, not here: this runs per trial, and per
     // trial it printed the warning ten times on -N10 and not at all under
     // --parallel-trials, where the worker's initTrialPartition is wrapped in
     // Log::ScopedMute.
-    initPartition(clusterMap.clusterIds(), hard);
+    if (resolvedModules != nullptr)
+      initPartition(*resolvedModules, hard);
+    else
+      initPartition(clusterMap.partition(), hard);
   }
 
   // An initial partition read from a .tree file is exactly the ragged case, so this has
@@ -1985,7 +2002,9 @@ InfomapBase& InfomapBase::initTreeInput(const NodePaths& tree, bool hard)
 {
   if (!hard)
     return initTree(tree);
-  std::map<unsigned int, unsigned int> clusterIds;
+  PartitionRows topModules;
+  topModules.nodeIds.reserve(tree.size());
+  topModules.moduleIds.reserve(tree.size());
   for (const auto& nodePath : tree) {
     const auto& path = nodePath.second;
     if (path.empty())
@@ -1995,9 +2014,10 @@ InfomapBase& InfomapBase::initTreeInput(const NodePaths& tree, bool hard)
                          fmt::format(FMT_STRING("A hard partition from a tree must be one level deep, but node {} is "
                                                 "in a sub-module. Give only the top-level modules, as a .clu file does."),
                                      nodePath.first));
-    clusterIds[nodePath.first] = path[0];
+    topModules.nodeIds.push_back(nodePath.first);
+    topModules.moduleIds.push_back(path[0]);
   }
-  return initPartition(clusterIds, true);
+  return initPartition(topModules, true);
 }
 
 InfomapBase& InfomapBase::initTree(const NodePaths& tree)
@@ -2018,13 +2038,14 @@ InfomapBase& InfomapBase::initTree(const NodePaths& tree)
   // index/module codelengths, which it reported as 0 -- or, with the tuning loop
   // enabled, aborted on "fineTune() called but numLevels != 2" (#898).
   if (maxDepth == 2 || twoLevel) {
-    std::map<unsigned int, unsigned int> clusterIds;
+    PartitionRows topModules;
+    topModules.nodeIds.reserve(tree.size());
+    topModules.moduleIds.reserve(tree.size());
     for (const auto& nodePath : tree) {
-      const auto nodeId = nodePath.first;
-      const auto clusterId = nodePath.second[0]; // First level module
-      clusterIds[nodeId] = clusterId;
+      topModules.nodeIds.push_back(nodePath.first);
+      topModules.moduleIds.push_back(nodePath.second[0]); // First level module
     }
-    initPartition(clusterIds, false);
+    initPartition(topModules, false);
     // Score the tree for the side effect only. initPartition updates the objective's
     // aggregate bookkeeping but writes no InfoNode::codelength, so without this the
     // shortcut leaves every module holding whatever it held before -- 0 on a fresh
@@ -2179,108 +2200,186 @@ InfomapBase& InfomapBase::initTree(const NodePaths& tree)
 /**
  * clusterIds is a map from nodeId -> clusterId
  */
-InfomapBase& InfomapBase::initPartition(const std::map<unsigned int, unsigned int>& clusterIds, bool hard)
+InfomapBase& InfomapBase::setInitialPartitionRows(const std::vector<unsigned int>& layerIds,
+                                                  const std::vector<unsigned int>& nodeIds,
+                                                  const std::vector<unsigned int>& moduleIds)
 {
-  // Generate map from node id to index in leaf node vector
-  std::map<unsigned int, unsigned int> nodeIdToIndex;
-  unsigned int leafIndex = 0;
-  for (auto& nodePtr : m_leafNodes) {
-    auto& leafNode = *nodePtr;
-    nodeIdToIndex[leafNode.stateId] = leafIndex;
-    ++leafIndex;
-  }
+  if (nodeIds.size() != moduleIds.size())
+    throw std::invalid_argument("setInitialPartition: node/module arrays must have equal length");
+  m_initialPartition.layerIds = layerIds;
+  m_initialPartition.nodeIds = nodeIds;
+  m_initialPartition.moduleIds = moduleIds;
+  return *this;
+}
 
-  // Remap clusterIds to vector from leaf node index to module index instead of nodeId -> clusterId
-  std::map<unsigned int, std::set<unsigned int>> clusterIdToNodeIds;
-  for (auto it : clusterIds) {
-    clusterIdToNodeIds[it.second].insert(it.first);
-  }
-  unsigned int numNodes = numLeafNodes();
-  std::vector<unsigned int> modules(numNodes);
-  std::vector<unsigned int> selectedNodes(numNodes, 0);
-  unsigned int moduleIndex = 0;
+InfomapBase& InfomapBase::initPartition(const PartitionRows& partition, bool hard)
+{
+  return initPartition(resolvePartition(partition, m_network).modules, hard);
+}
+
+InfomapBase::ResolvedPartition InfomapBase::resolvePartition(const PartitionRows& partition, const Network& network) const
+{
+  const unsigned int numNodes = numLeafNodes();
+
+  // Leaf index by state id, hashed: one O(1) lookup per row and per link below.
+  std::unordered_map<unsigned int, unsigned int> leafIndex;
+  leafIndex.reserve(numNodes);
+  for (unsigned int i = 0; i < numNodes; ++i)
+    leafIndex.emplace(m_leafNodes[i]->stateId, i);
+
+  // Each leaf's module id from its last row, and how many rows reached it.
+  std::vector<unsigned int> moduleIdOfLeaf(numNodes, 0);
+  std::vector<unsigned int> rowsOfLeaf(numNodes, 0);
+  // Rows that changed a leaf's module, allocated on the first repeat: a
+  // well-formed partition has one row per node and never needs it.
+  std::vector<unsigned int> conflictingRowsOfLeaf;
   unsigned int numClusterNodeIdsNotInNetwork = 0;
-  for (const auto& it : clusterIdToNodeIds) {
-    auto& nodes = it.second;
-    bool moduleHasMember = false;
-    for (auto& nodeId : nodes) {
-      // find, not operator[]: a node id the network does not have would otherwise be
-      // inserted with a default index of 0, quietly reassigning the *first* leaf node
-      // to this module and marking it as covered -- which also suppressed the note
-      // below about the nodes that really are missing an assignment (#898).
-      const auto nodeIndexIt = nodeIdToIndex.find(nodeId);
-      if (nodeIndexIt == nodeIdToIndex.end()) {
-        ++numClusterNodeIdsNotInNetwork;
-        continue;
-      }
-      modules[nodeIndexIt->second] = moduleIndex;
-      ++selectedNodes[nodeIndexIt->second];
-      moduleHasMember = true;
+
+  const auto* layerNodeToStateId = partition.hasLayers() ? &network.layerNodeToStateId() : nullptr;
+
+  for (std::size_t row = 0; row < partition.size(); ++row) {
+    auto stateId = partition.nodeIds[row];
+    if (layerNodeToStateId != nullptr) {
+      const auto layerId = partition.layerIds[row];
+      const auto nodeId = partition.nodeIds[row];
+      const auto notInNetwork = [&]() {
+        return std::out_of_range("Initial partition references a multilayer node not in the network: (layer " + std::to_string(layerId) + ", node " + std::to_string(nodeId) + ")");
+      };
+      const auto layerIt = layerNodeToStateId->find(layerId);
+      if (layerIt == layerNodeToStateId->end())
+        throw notInNetwork();
+      const auto nodeIt = layerIt->second.find(nodeId);
+      if (nodeIt == layerIt->second.end())
+        throw notInNetwork();
+      stateId = nodeIt->second;
     }
-    // Only claim an index for a module that got a member, so a cluster whose ids are
-    // all unknown does not leave an empty module behind.
-    if (moduleHasMember)
-      ++moduleIndex;
+    const auto leafIt = leafIndex.find(stateId);
+    if (leafIt == leafIndex.end()) {
+      ++numClusterNodeIdsNotInNetwork;
+      continue;
+    }
+    const auto leaf = leafIt->second;
+    const auto moduleId = partition.moduleIds[row];
+    if (rowsOfLeaf[leaf] != 0 && moduleIdOfLeaf[leaf] != moduleId) {
+      if (conflictingRowsOfLeaf.empty())
+        conflictingRowsOfLeaf.assign(numNodes, 0);
+      ++conflictingRowsOfLeaf[leaf];
+    }
+    moduleIdOfLeaf[leaf] = moduleId; // the last row wins
+    ++rowsOfLeaf[leaf];
   }
 
   if (numClusterNodeIdsNotInNetwork > 0) {
     Console::note(1, "{} node ids in cluster file not found in network.", numClusterNodeIdsNotInNetwork);
   }
 
-  unsigned int numNodesWithoutClusterInfo = static_cast<unsigned int>(
-      std::count_if(selectedNodes.begin(), selectedNodes.end(), [](unsigned int count) { return count == 0; }));
+  ResolvedPartition resolved;
+
+  // Repeats, over the rows that reached a leaf. The example id is there to
+  // illustrate the problem, so a conflicting id always beats one that merely
+  // repeats a row verbatim; within a tier the id with the most rows wins, and
+  // then the smallest id.
+  auto& duplicates = resolved.duplicates;
+  bool exampleIsConflicting = false;
+  for (unsigned int leaf = 0; leaf < numNodes; ++leaf) {
+    const auto rows = rowsOfLeaf[leaf];
+    if (rows < 2)
+      continue;
+    const auto conflicting = conflictingRowsOfLeaf.empty() ? 0u : conflictingRowsOfLeaf[leaf];
+    const auto nodeId = m_leafNodes[leaf]->stateId;
+    duplicates.rows += rows - 1;
+    ++duplicates.ids;
+    const bool isConflicting = conflicting > 0;
+    if (isConflicting) {
+      duplicates.conflictingRows += conflicting;
+      ++duplicates.conflictingIds;
+    }
+    const bool betterTier = isConflicting && !exampleIsConflicting;
+    const bool sameTier = isConflicting == exampleIsConflicting;
+    const bool moreRows = sameTier && rows > duplicates.maxRowsForOneId;
+    const bool smallerIdOnTie = sameTier && rows == duplicates.maxRowsForOneId && nodeId < duplicates.exampleId;
+    if (betterTier || moreRows || smallerIdOnTie) {
+      duplicates.maxRowsForOneId = rows;
+      duplicates.exampleId = nodeId;
+      exampleIsConflicting = isConflicting;
+    }
+  }
+
+  // Number the modules by ascending module id, counting only the ids that got a
+  // node, so ids the network does not have leave no empty module behind.
+  std::vector<unsigned int> usedModuleIds;
+  usedModuleIds.reserve(numNodes);
+  for (unsigned int leaf = 0; leaf < numNodes; ++leaf) {
+    if (rowsOfLeaf[leaf] != 0)
+      usedModuleIds.push_back(moduleIdOfLeaf[leaf]);
+  }
+  std::sort(usedModuleIds.begin(), usedModuleIds.end());
+  usedModuleIds.erase(std::unique(usedModuleIds.begin(), usedModuleIds.end()), usedModuleIds.end());
+
+  auto& modules = resolved.modules;
+  modules.assign(numNodes, 0);
+  unsigned int numNodesWithoutClusterInfo = 0;
+  for (unsigned int leaf = 0; leaf < numNodes; ++leaf) {
+    if (rowsOfLeaf[leaf] == 0) {
+      ++numNodesWithoutClusterInfo;
+      continue;
+    }
+    modules[leaf] = static_cast<unsigned int>(std::lower_bound(usedModuleIds.begin(), usedModuleIds.end(), moduleIdOfLeaf[leaf]) - usedModuleIds.begin());
+  }
 
   if (numNodesWithoutClusterInfo == 0) {
-    return initPartition(modules, hard);
+    return resolved;
   }
+
+  auto moduleIndex = static_cast<unsigned int>(usedModuleIds.size());
+  // Reused as the placed flag: a leaf a row reached, or one placed below.
+  auto& placed = rowsOfLeaf;
 
   if (assignToNeighbouringModule) {
     Console::note(1, "{} nodes not found in cluster file are put into neighbouring modules if possible.", numNodesWithoutClusterInfo);
     for (unsigned int i = 0; i < numNodes; ++i) {
-      if (selectedNodes[i] == 0) {
-        // Check out edges greedily for connected modules
-        auto& node = *m_leafNodes[i];
-        for (auto& e : node.outEdges()) {
-          auto& edge = *e;
-          auto targetNodeIndex = nodeIdToIndex[edge.target->stateId];
-          if (selectedNodes[targetNodeIndex] != 0) {
-            selectedNodes[i] = 1;
-            modules[i] = modules[targetNodeIndex];
+      if (placed[i] != 0)
+        continue;
+      // Check out edges greedily for connected modules
+      auto& node = *m_leafNodes[i];
+      for (auto& e : node.outEdges()) {
+        const auto targetNodeIndex = leafIndex.find(e->target->stateId)->second;
+        if (placed[targetNodeIndex] != 0) {
+          placed[i] = 1;
+          modules[i] = modules[targetNodeIndex];
+          break;
+        }
+      }
+      if (placed[i] == 0) {
+        // Check in edges greedily for connected modules
+        for (auto& e : node.inEdges()) {
+          const auto sourceNodeIndex = leafIndex.find(e->source->stateId)->second;
+          if (placed[sourceNodeIndex] != 0) {
+            placed[i] = 1;
+            modules[i] = modules[sourceNodeIndex];
             break;
           }
         }
-        if (selectedNodes[i] == 0) {
-          // Check in edges greedily for connected modules
-          for (auto& e : node.inEdges()) {
-            auto& edge = *e;
-            auto sourceNodeIndex = nodeIdToIndex[edge.source->stateId];
-            if (selectedNodes[sourceNodeIndex] != 0) {
-              selectedNodes[i] = 1;
-              modules[i] = modules[sourceNodeIndex];
-              break;
-            }
-          }
-        }
-        if (selectedNodes[i] == 0) {
-          // No connected node with a module index, fall back to create new module
-          selectedNodes[i] = 1;
-          modules[i] = moduleIndex;
-          ++moduleIndex;
-        }
+      }
+      if (placed[i] == 0) {
+        // No connected node with a module index, fall back to create new module
+        placed[i] = 1;
+        modules[i] = moduleIndex;
+        ++moduleIndex;
       }
     }
   } else {
     Console::note(1, "{} nodes not found in cluster file are put into separate modules.", numNodesWithoutClusterInfo);
     // Put non-selected nodes in its own module
     for (unsigned int i = 0; i < numNodes; ++i) {
-      if (selectedNodes[i] == 0) {
+      if (placed[i] == 0) {
         modules[i] = moduleIndex;
         ++moduleIndex;
       }
     }
   }
 
-  return initPartition(modules, hard);
+  return resolved;
 }
 
 InfomapBase& InfomapBase::initPartition(std::vector<std::vector<unsigned int>>& clusters, bool hard)
@@ -2317,7 +2416,7 @@ InfomapBase& InfomapBase::initPartition(std::vector<std::vector<unsigned int>>& 
   return initPartition(modules, hard);
 }
 
-InfomapBase& InfomapBase::initPartition(std::vector<unsigned int>& modules, bool hard)
+InfomapBase& InfomapBase::initPartition(const std::vector<unsigned int>& modules, bool hard)
 {
   removeModules();
   setActiveNetworkFromLeafs();
@@ -2501,13 +2600,8 @@ void InfomapBase::generateSubNetwork(Network& network)
   double minLocalScale = variableMarkovTimeMinLocalScale;
   double damping = variableMarkovTimeDamping;
 
-  // Count a pair listed as a b and b a once on undirected input, as --regularized and the
-  // entropy correction do (#1203, #1264). The multilayer expansion lists undirected links in
-  // both directions itself, so it keeps its count. The count scans every link, so only take it
-  // when it is used.
-  const bool undirectedLinks = flowModel == FlowModel::undirected && !isMultilayerNetwork();
-  double totDegree = !variableMarkovTime ? 0.0 : undirectedLinks ? network.sumUndirectedDegree()
-                                                                 : network.sumDegree();
+  // An undirected run reads a link a b and its opposite link b a as one link (#1264, #1366)
+  double totDegree = network.sumDegree();
 
   // No links means nothing to rescale, and maxFlow * totDegree = 0 would give linlog(0) = log2(0).
   if (variableMarkovTime && totDegree > 0) {
@@ -2894,7 +2988,11 @@ void InfomapBase::partition()
 #endif
   const bool regularizedPriorOnly = usesRegularizedFlow() && network().numLinks() == 0;
   double oneModuleCodelength = getOneLevelCodelength();
-  if (!preferModularSolution && preferredNumberOfModules == 0 && (haveNonTrivialModules() || regularizedPriorOnly) && getCodelength() > oneModuleCodelength) {
+  // Modules of single nodes score 0 on the meta-data term, so a meta-data run can end
+  // with only those, above the one-level codelength (#1320). On the map term they often
+  // tie with one module up to rounding, so only a margin beyond that counts.
+  const bool metaSingletonsAboveOneModule = isMainInfomap() && haveMetaData() && getCodelength() > oneModuleCodelength + minimumCodelengthImprovement;
+  if (!preferModularSolution && preferredNumberOfModules == 0 && (haveNonTrivialModules() || regularizedPriorOnly || metaSingletonsAboveOneModule) && getCodelength() > oneModuleCodelength) {
     Console::detail(1, "worse codelength than one-level, putting all nodes in one module");
 
     // Create new single module between modules and root
@@ -2915,6 +3013,17 @@ void InfomapBase::partition()
     // calcCodelengthOnTree(root(), true);
     m_root.codelength = 0.0;
     m_numNonTrivialTopModules = calculateNumNonTrivialTopModules();
+
+    // The objective still holds the discarded partition's terms, which the run reports as
+    // its index and meta-data codelengths. With one trial no best-tree restore rebuilds
+    // them, so move the objective to one module too. Callers of a sub-search read only
+    // its tree and codelengths.
+    if (isMainInfomap()) {
+      setActiveNetworkFromLeafs();
+      initPartition();
+      std::vector<unsigned int> oneModule(numLeafNodes(), 0);
+      moveActiveNodesToPredefinedModules(oneModule);
+    }
 
   } else {
     // Set consolidated cluster index on nodes and modules

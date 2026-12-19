@@ -11,7 +11,9 @@
 #define STATE_NETWORK_H_
 
 #include "../io/Config.h"
+#include <deque>
 #include <string>
+#include <limits>
 #include <map>
 #include <utility>
 #include <vector>
@@ -120,7 +122,6 @@ protected:
   mutable std::vector<double> m_linkWeights;
   mutable std::vector<double> m_linkFlows;
   unsigned int m_numStateNodesFound = 0;
-  double m_sumNodeWeight = 0.0;
   unsigned int m_numLinks = 0;
   double m_sumLinkWeight = 0.0;
   unsigned int m_numSelfLinksFound = 0;
@@ -133,6 +134,20 @@ protected:
   unsigned int m_numLinksIgnoredByWeightThreshold = 0;
   double m_totalLinkWeightIgnored = 0.0;
   std::map<unsigned int, double> m_outWeights;
+  // While the CSR arrays hold the undirected view, which sums each link a b and its opposite
+  // link b a into one link at the lower source index (#1366), the dropped half of each such
+  // pair is set aside here: its source and target index and weight, and the weight as entered
+  // of the opposite link it is summed into. Empty without that view.
+  struct DroppedOppositeLink {
+    unsigned int source;
+    unsigned int target;
+    double weight;
+    double oppositeWeight;
+  };
+  bool m_haveUndirectedLinkView = false;
+  std::deque<DroppedOppositeLink> m_droppedOppositeLinks;
+  unsigned int m_enteredNumLinks = 0;
+  unsigned int m_enteredNumAggregatedLinks = 0;
   bool m_haveNodeWeights = false;
   bool m_haveStateNodeWeights = false;
   bool m_haveFileInput = false;
@@ -152,6 +167,8 @@ protected:
   bool m_flowConverged = true;
   unsigned int m_flowIterations = 0;
   double m_flowError = 0.0;
+  double m_flowRate = std::numeric_limits<double>::quiet_NaN();
+  bool m_flowAccelerated = false;
 
   // Bipartite
   unsigned int m_bipartiteStartId = 0;
@@ -176,6 +193,10 @@ public:
   std::pair<NodeMap::iterator, bool> addStateNode(const StateNode& node);
   std::pair<NodeMap::iterator, bool> addStateNode(unsigned int id, unsigned int physId);
   std::pair<NodeMap::iterator, bool> addStateNode(unsigned int id, unsigned int physId, std::string name);
+  // A given weight is the state node's weight, as the third field of a *States
+  // line is, and replaces any weight the state node already had.
+  std::pair<NodeMap::iterator, bool> addStateNode(unsigned int id, unsigned int physId, double weight);
+  std::pair<NodeMap::iterator, bool> addStateNode(unsigned int id, unsigned int physId, std::string name, double weight);
   std::pair<NodeMap::iterator, bool> addNode(unsigned int id);
   std::pair<NodeMap::iterator, bool> addNode(unsigned int id, std::string name);
   std::pair<NodeMap::iterator, bool> addNode(unsigned int id, double weight);
@@ -188,6 +209,20 @@ public:
   bool addLink(unsigned int sourceId, unsigned int targetId, double weight = 1.0);
   bool addLink(unsigned int sourceId, unsigned int targetId, unsigned long weight);
   void addLinks(const std::vector<unsigned int>& sourceIds, const std::vector<unsigned int>& targetIds, const std::vector<double>& weights);
+
+  // Batch forms of the scalar setters above, for bindings that would otherwise
+  // cross the language boundary once per node: each calls the scalar overload
+  // with the same columns once per id, in order. Every column holds one value
+  // per id.
+  void addNodes(const std::vector<unsigned int>& ids);
+  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names);
+  void addNodes(const std::vector<unsigned int>& ids, const std::vector<double>& weights);
+  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names, const std::vector<double>& weights);
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds);
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names);
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<double>& weights);
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names, const std::vector<double>& weights);
+  void addNames(const std::vector<unsigned int>& ids, const std::vector<std::string>& names);
 
   /**
    * Remove link
@@ -212,7 +247,6 @@ public:
   const NodeMap& nodes() const { return m_nodes; }
   unsigned int numNodes() const { return m_nodes.size(); }
   unsigned int numPhysicalNodes() const { return m_numPhysicalNodesFound; }
-  double sumNodeWeight() const { return m_sumNodeWeight; }
 #ifndef SWIG
   // Mode B (multilayer) build representation, consumed only by the multilayer
   // expansion in Network. Hidden from the bindings: external callers read links
@@ -244,12 +278,11 @@ public:
       for (unsigned int e = m_linkOffsets[s]; e < m_linkOffsets[s + 1]; ++e)
         fn(s, m_linkTargets[e], m_linkWeights[e], m_linkFlows[e]);
   }
-  // Duplicate links are summed only when they have the same direction, so a pair listed
-  // as a b and b a stays two links here, though it is one link of an undirected network
-  // (#1203). Whether a link is the second listing of such a pair (counted at the lower
-  // source index), and the degree sum of an undirected network that counts it once.
-  bool isReverseOfLink(unsigned int sourceIndex, unsigned int targetIndex) const;
-  unsigned int sumUndirectedDegree() const;
+  // Duplicate links are summed on input only when they have the same direction, so a link
+  // a b and its opposite link b a are two links of the stored network. A run with the
+  // undirected coding calls this with true before its flow, to read them as one link; any
+  // other run calls it with false and reads the links as entered (#1366).
+  void useUndirectedLinkView(bool undirected);
 #endif
 
   // Mode A (first-order and the main multilayer network) defers dedup to
@@ -306,6 +339,12 @@ public:
   bool flowConverged() const { return m_flowConverged; }
   unsigned int flowIterations() const { return m_flowIterations; }
   double flowError() const { return m_flowError; }
+  //! The plain power iteration's change shrank by this factor per step, before any
+  //! acceleration: an estimate of the walk's second-largest eigenvalue, so how slowly it
+  //! mixes. NaN if no step was measured.
+  double flowRate() const { return m_flowRate; }
+  //! Whether the iteration was slow enough to be accelerated (#1353).
+  bool flowAccelerated() const { return m_flowAccelerated; }
 
   bool haveNodeWeights() const { return m_haveNodeWeights; }
   bool haveStateNodeWeights() const { return m_haveStateNodeWeights; }
@@ -358,6 +397,8 @@ protected:
   // Move CSR rows back into the flat buffer so a finalized network can keep
   // building (mode A accumulate / addLink-after-run).
   void definalize();
+  // Put the CSR as entered back in place of the undirected view, if there is one.
+  void restoreEnteredLinks();
 };
 
 } // namespace infomap

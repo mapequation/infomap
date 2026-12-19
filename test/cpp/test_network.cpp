@@ -477,6 +477,17 @@ std::map<std::pair<unsigned int, unsigned int>, unsigned int> linksPerLayerPair(
   return counts;
 }
 
+// The same three nodes in layer 1 and a layer whose id is further away.
+void addGappedLayers(Network& network, unsigned int topLayer = 7)
+{
+  for (unsigned int layer : { 1u, topLayer }) {
+    network.addMultilayerIntraLink(layer, 1, 2, 1.0);
+    network.addMultilayerIntraLink(layer, 2, 1, 1.0);
+    network.addMultilayerIntraLink(layer, 2, 3, 1.0);
+    network.addMultilayerIntraLink(layer, 3, layer == 1u ? 2u : 1u, 1.0);
+  }
+}
+
 // The same directed triangle in every layer, so every pair of layers is equally
 // similar and couples. A state links to its node's single out-neighbour in each
 // layer within reach, three links for each pair of layers.
@@ -508,6 +519,66 @@ std::map<std::pair<unsigned int, unsigned int>, unsigned int> expectedJsdLinks(c
 }
 
 } // namespace
+
+TEST_CASE("simulated relaxation without a limit couples layers with gapped ids [fast][core][multilayer]")
+{
+  // Layer ids 1 and 7 are further apart than the number of layers (#1322).
+  // Each state links to the out-neighbours of its node in both layers:
+  // node 1 has 1 + 1, node 2 has 2 + 2 and node 3 has 1 + 1 targets.
+  Network network(Config("--silent --directed", false));
+  addGappedLayers(network);
+  network.postProcessInputData();
+
+  using Counts = std::map<std::pair<unsigned int, unsigned int>, unsigned int>;
+  CHECK(linksPerLayerPair(network) == Counts { { { 1, 1 }, 4 }, { { 1, 7 }, 4 }, { { 7, 1 }, 4 }, { { 7, 7 }, 4 } });
+
+  // Further apart than the largest int
+  const unsigned int farLayer = 2147483649u;
+  Network farNetwork(Config("--silent --directed", false));
+  addGappedLayers(farNetwork, farLayer);
+  farNetwork.postProcessInputData();
+  CHECK(linksPerLayerPair(farNetwork) == Counts { { { 1, 1 }, 4 }, { { 1, farLayer }, 4 }, { { farLayer, 1 }, 4 }, { { farLayer, farLayer }, 4 } });
+}
+
+TEST_CASE("a one-sided relax limit leaves the other direction unlimited across gapped ids [fast][core][multilayer]")
+{
+  using Counts = std::map<std::pair<unsigned int, unsigned int>, unsigned int>;
+  SUBCASE("up 0")
+  {
+    Network network(Config("--silent --directed --multilayer-relax-limit-up 0", false));
+    addGappedLayers(network);
+    network.postProcessInputData();
+    CHECK(linksPerLayerPair(network) == Counts { { { 1, 1 }, 4 }, { { 7, 1 }, 4 }, { { 7, 7 }, 4 } });
+  }
+  SUBCASE("down 0")
+  {
+    Network network(Config("--silent --directed --multilayer-relax-limit-down 0", false));
+    addGappedLayers(network);
+    network.postProcessInputData();
+    CHECK(linksPerLayerPair(network) == Counts { { { 1, 1 }, 4 }, { { 1, 7 }, 4 }, { { 7, 7 }, 4 } });
+  }
+  SUBCASE("limit 5 is not enough")
+  {
+    Network network(Config("--silent --directed --multilayer-relax-limit 5", false));
+    addGappedLayers(network);
+    network.postProcessInputData();
+    CHECK(linksPerLayerPair(network) == Counts { { { 1, 1 }, 4 }, { { 7, 7 }, 4 } });
+  }
+}
+
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+TEST_CASE("regularized relaxation couples layers with gapped ids [fast][core][multilayer]")
+{
+  // Every state links to its own node in every layer, its own layer included,
+  // besides its intra-layer out-links (#1322).
+  Network network(Config("--silent --directed --regularized", false));
+  addGappedLayers(network);
+  network.postProcessInputData();
+
+  using Counts = std::map<std::pair<unsigned int, unsigned int>, unsigned int>;
+  CHECK(linksPerLayerPair(network) == Counts { { { 1, 1 }, 4 + 3 }, { { 1, 7 }, 3 }, { { 7, 1 }, 3 }, { { 7, 7 }, 4 + 3 } });
+}
+#endif
 
 TEST_CASE("relax by JSD applies the relax limit in each direction [fast][core][multilayer]")
 {
@@ -682,6 +753,48 @@ TEST_CASE("NetworkInputParser emits metadata events [fast][core][parser]")
 
   CHECK(sink.metaDataRows.size() == 6);
   CHECK(sink.metaDataRows.front().size() == 1);
+}
+
+// A blank line in a CRLF file reaches the readers as "\r", and a line of spaces or a
+// tab is just as blank. Both used to fail as "Can't parse link data from line ''".
+TEST_CASE("NetworkInputParser skips whitespace-only lines, also with CRLF line endings [fast][core][parser]")
+{
+  const auto network = infomap::test::tempFilePath("infomap_blank_lines.net");
+  const auto states = infomap::test::tempFilePath("infomap_blank_lines_states.net");
+  const auto meta = infomap::test::tempFilePath("infomap_blank_lines.meta");
+  {
+    std::ofstream out(network, std::ios::binary);
+    out << "*Vertices 3\r\n1 \"a\"\r\n\r\n2 \"b\"\r\n  \r\n3 \"c\"\r\n\r\n"
+        << "*Edges\r\n1 2\r\n\r\n2 3 0.5\r\n\t\r\n3 1\r\n\r\n";
+  }
+  {
+    std::ofstream out(states, std::ios::binary);
+    out << "*States\r\n1 1\r\n\r\n2 2\r\n \r\n*Links\r\n1 2\r\n\r\n2 1\r\n";
+  }
+  {
+    std::ofstream out(meta, std::ios::binary);
+    out << "1 1\r\n\r\n2 2\r\n \r\n";
+  }
+
+  FakeInputSink sink;
+  infomap::input::parseNetworkInput(network, sink, defaultInputOptions);
+  CHECK(sink.vertices.size() == 3);
+  CHECK(sink.vertices.back().name == "c");
+  REQUIRE(sink.links.size() == 3);
+  CHECK(sink.links[1].weight == doctest::Approx(0.5));
+
+  FakeInputSink stateSink;
+  infomap::input::parseNetworkInput(states, stateSink, defaultInputOptions);
+  CHECK(stateSink.stateNodes.size() == 2);
+  CHECK(stateSink.links.size() == 2);
+
+  FakeInputSink metaSink;
+  infomap::input::parseMetaDataInput(meta, metaSink);
+  CHECK(metaSink.metaDataRows.size() == 2);
+
+  std::remove(network.c_str());
+  std::remove(states.c_str());
+  std::remove(meta.c_str());
 }
 
 TEST_CASE("NetworkInputParser preserves malformed multilayer errors [fast][core][parser]")
