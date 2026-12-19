@@ -788,6 +788,15 @@ private:
    */
   unsigned int dissolveUnprofitableModules();
 
+  /**
+   * Flatten every module whose sub-tree codes worse than the module as a leaf
+   * module of all the leaves under it. Bottom-up, so a module is judged on what is
+   * left below it. Only -F on a seeded tree needs it: there the search keeps levels
+   * from the seed that no accept test has compared with the module flat (#1356).
+   * @return the number of modules flattened
+   */
+  unsigned int flattenUnprofitableModules();
+
   void queueTopModules(PartitionQueue& partitionQueue);
 
   void queueLeafModules(PartitionQueue& partitionQueue);
