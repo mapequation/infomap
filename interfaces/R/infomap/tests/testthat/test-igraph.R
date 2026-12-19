@@ -114,3 +114,77 @@ test_that("add_igraph does not synthesize state names when vertices are unnamed"
   expect_null(im$get_state_name(1L))
   expect_null(im$get_state_name(2L))
 })
+
+test_that("an explicitly named igraph weight attribute must exist", {
+  skip_if_not_installed("igraph")
+
+  g <- igraph::make_graph(c(1, 2, 2, 3, 3, 1), directed = FALSE)
+  igraph::E(g)$strength <- c(2, 3, 4)
+
+  expect_error(
+    Infomap(silent = TRUE)$add_igraph(g, weight = "Strength"),
+    "Strength.*not found"
+  )
+  expect_error(
+    cluster_infomap(g, e.weights = "Strength", silent = TRUE),
+    "Strength.*not found"
+  )
+  expect_error(
+    cluster_infomap(g, weight = "weight", silent = TRUE),
+    "weight.*not found"
+  )
+  # The default still falls back to unit weights without a "weight" attribute.
+  im <- Infomap(silent = TRUE)
+  expect_silent(im$add_igraph(g))
+  expect_equal(im$get_links()$weight, c(1, 1, 1))
+})
+
+test_that("igraph edge weights reach the engine", {
+  skip_if_not_installed("igraph")
+
+  g <- igraph::make_graph(c(1, 2, 2, 3, 3, 1), directed = FALSE)
+  igraph::E(g)$weight <- c(2, 3, 4)
+  igraph::E(g)$strength <- c(5, 6, 7)
+  sorted_weights <- function(im) {
+    links <- im$get_links()
+    links$weight[order(links$source, links$target)]
+  }
+
+  im <- Infomap(silent = TRUE)
+  im$add_igraph(g)
+  expect_equal(sorted_weights(im), c(2, 4, 3))
+
+  im <- Infomap(silent = TRUE)
+  im$add_igraph(g, weight = "strength")
+  expect_equal(sorted_weights(im), c(5, 7, 6))
+
+  im <- Infomap(silent = TRUE)
+  im$add_igraph(g, weight = FALSE)
+  expect_equal(sorted_weights(im), c(1, 1, 1))
+
+  weighted <- igraph::make_graph(
+    c(1, 2, 2, 3, 3, 1, 3, 4, 4, 5, 5, 6, 6, 4),
+    directed = FALSE
+  )
+  strength <- c(5, 5, 5, 0.1, 5, 5, 5)
+  igraph::E(weighted)$strength <- strength
+  edges <- igraph::as_edgelist(weighted, names = FALSE)
+  baseline <- Infomap(silent = TRUE, seed = 1L)
+  baseline$add_links(cbind(edges, strength))
+  baseline$run()
+
+  by_name <- cluster_infomap(
+    weighted,
+    e.weights = "strength",
+    silent = TRUE,
+    seed = 1L
+  )
+  by_vector <- cluster_infomap(
+    weighted,
+    e.weights = strength,
+    silent = TRUE,
+    seed = 1L
+  )
+  expect_equal(by_name$codelength, baseline$codelength)
+  expect_equal(by_vector$codelength, baseline$codelength)
+})

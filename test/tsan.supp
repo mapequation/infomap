@@ -1,3 +1,10 @@
 # ThreadSanitizer suppressions for `make test-tsan`. One entry per report from
 # code TSan cannot see into, each with a one-line reason. Keep entries narrow:
-# never `race:*`, and never a suppression for a race in src/.
+# never `race:*`, and never a suppression for a race in src/ (#1514 is a report
+# from libomp's task memory, not a race in src/).
+
+# libomp reuses a finished task's memory for the next task without Archer seeing the
+# handover, so writing the firstprivate copies of a new task in the spawn loop is
+# reported as racing with the finished task's reads of its own copies. A race-free
+# loop of `#pragma omp task firstprivate(...)` gives the same report (#1514).
+race_top:infomap::InfomapBase::recursivePartition

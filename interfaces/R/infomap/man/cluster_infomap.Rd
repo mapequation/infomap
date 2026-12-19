@@ -33,7 +33,8 @@ cluster_infomap(
 numeric column index. For matrices, use a numeric column index. Set
 \code{FALSE} to ignore weights. For igraph graphs, use the edge attribute
 name, \code{NULL} to use \code{"weight"} when present, or \code{FALSE} to ignore
-igraph edge weights.}
+igraph edge weights. A named attribute that the graph lacks is an
+error.}
 
 \item{e.weights}{Alias for \code{weight}, provided for familiarity with
 \code{igraph::cluster_infomap()}. For igraph inputs, this can be an edge
