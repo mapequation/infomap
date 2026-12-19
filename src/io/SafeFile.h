@@ -52,8 +52,19 @@ using std::ofstream;
 class SafeInFile : public ifstream {
 public:
   SafeInFile(const std::string& filename, ios_base::openmode mode = ios_base::in)
-      : ifstream(filename, mode)
   {
+    // A signal can interrupt the open while it blocks, as on a FIFO nobody writes to
+    // yet, when its handler was installed without SA_RESTART. That is not a missing
+    // file: open again, as SA_RESTART would. ThreadSanitizer installs the CLI's
+    // handler that way, and a Ctrl-C there ended the run as an input error instead
+    // of a cooperative shutdown (#1456).
+    errno = 0;
+    open(filename, mode);
+    while (fail() && errno == EINTR) {
+      clear();
+      errno = 0;
+      open(filename, mode);
+    }
     if (fail())
       throw std::runtime_error(fmt::format(FMT_STRING("Cannot open file '{}'. Check that the path points to a file and that you have read permissions."), filename));
   }
