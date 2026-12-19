@@ -29,6 +29,7 @@ namespace faultinjection {
     ParallelTrialWorkerSetup,
     RecursiveSubNetwork,
     RecursiveMaterialize,
+    InnerParallelMoveLoop,
   };
 
 #ifdef INFOMAP_FAULT_INJECTION
