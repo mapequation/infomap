@@ -28,7 +28,11 @@ permissions:
   contents: read
 
 jobs:
+  # With tests on, this check is a step of the ubuntu release test leg instead
+  # (~15 s; a runner of its own counted against the free plan's 20 concurrent
+  # jobs). It stays a job here for the callers that build without testing.
   swig-freshness:
+    if: ${{ !inputs.run-tests }}
     name: R SWIG freshness
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -125,6 +129,14 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.14"
+
+      - name: Set up SWIG
+        if: matrix.os == 'ubuntu-24.04' && matrix.r == 'release'
+        uses: ./.github/actions/setup-swig
+
+      - name: Verify tracked SWIG outputs
+        if: matrix.os == 'ubuntu-24.04' && matrix.r == 'release'
+        run: make test-r-swig-freshness
 
       # roxygen2 is version-pinned rather than `any::`: its output is
       # version-dependent (8.0.0 rewrites the whole R6 section), so the tracked man
