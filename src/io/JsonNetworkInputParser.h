@@ -237,6 +237,9 @@ namespace input {
       std::size_t objectDepth = 0;
       std::size_t arrayDepth = 0;
       std::string currentKey;
+      // The last key of the node, edge or state object itself. currentKey also
+      // follows keys inside nested objects, whose values are not the element's (#1451).
+      std::string elementKey;
       std::set<std::string> warnedUnknown;
 
       NetworkType networkType = NetworkType::Standard;
@@ -277,11 +280,11 @@ namespace input {
       void onElementNumber(const Number& number)
       {
         if (section == Section::Nodes) {
-          if (currentKey == "id") {
+          if (elementKey == "id") {
             if (!coerceUnsigned(number.value, node.id) || !number.integral)
               throw std::runtime_error(fmt::format(FMT_STRING("Invalid node id '{:g}' (must be a non-negative integer <= {})"), number.value, std::numeric_limits<unsigned int>::max()));
             node.hasId = true;
-          } else if (currentKey == "weight") {
+          } else if (elementKey == "weight") {
             // Same rule the text parser applies to a *Vertices weight, and the
             // one the normative schema states (weight.minimum: 0). Without it a
             // negative weight reached addPhysicalNode verbatim -- unlike addLink,
@@ -292,7 +295,7 @@ namespace input {
               throw std::runtime_error(fmt::format(FMT_STRING("Invalid node weight '{:g}' (must be a finite non-negative number)"), number.value));
             node.weight = number.value;
             node.hasWeight = true;
-          } else if (currentKey == "meta") {
+          } else if (elementKey == "meta") {
             unsigned int meta = 0;
             // Bounded by int, not unsigned: the value is stored in a vector<int>, so
             // anything above INT_MAX came back out negative -- the same wrap the text
@@ -302,45 +305,45 @@ namespace input {
               throw std::runtime_error(fmt::format(FMT_STRING("Invalid node meta '{:g}' (must be a non-negative integer no greater than {})"), number.value, std::numeric_limits<int>::max()));
             node.meta = static_cast<int>(meta);
             node.hasMeta = true;
-          } else if (currentKey == "path" && inFieldArray()) {
+          } else if (elementKey == "path" && inFieldArray()) {
             unsigned int module = 0;
             if (!coerceUnsigned(number.value, module) || !number.integral || module == 0)
               throw std::runtime_error(fmt::format(FMT_STRING("Invalid path module '{:g}' (must be a positive integer)"), number.value));
             node.path.push_back(module);
           }
         } else if (section == Section::States) {
-          if (currentKey == "id") {
+          if (elementKey == "id") {
             if (!coerceUnsigned(number.value, state.id) || !number.integral)
               throw std::runtime_error(fmt::format(FMT_STRING("Invalid state id '{:g}' (must be a non-negative integer <= {})"), number.value, std::numeric_limits<unsigned int>::max()));
             state.hasId = true;
-          } else if (currentKey == "node") {
+          } else if (elementKey == "node") {
             if (!coerceUnsigned(number.value, state.node) || !number.integral)
               throw std::runtime_error(fmt::format(FMT_STRING("Invalid state physical node '{:g}' (must be a non-negative integer)"), number.value));
             state.hasNode = true;
-          } else if (currentKey == "weight") {
+          } else if (elementKey == "weight") {
             if (!(number.value >= 0) || !std::isfinite(number.value))
               throw std::runtime_error(fmt::format(FMT_STRING("Invalid state weight '{:g}' (must be a finite non-negative number)"), number.value));
             state.weight = number.value;
             state.hasWeight = true;
-          } else if (currentKey == "path" && inFieldArray()) {
+          } else if (elementKey == "path" && inFieldArray()) {
             unsigned int module = 0;
             if (!coerceUnsigned(number.value, module) || !number.integral || module == 0)
               throw std::runtime_error(fmt::format(FMT_STRING("Invalid path module '{:g}' (must be a positive integer)"), number.value));
             state.path.push_back(module);
           }
         } else if (section == Section::Edges) {
-          if (currentKey == "source") {
+          if (elementKey == "source") {
             if (!coerceUnsigned(number.value, edge.source) || !number.integral)
               throw std::runtime_error(fmt::format(FMT_STRING("Invalid edge source '{:g}' (must be a non-negative integer <= {})"), number.value, std::numeric_limits<unsigned int>::max()));
             edge.hasSource = true;
-          } else if (currentKey == "target") {
+          } else if (elementKey == "target") {
             if (!coerceUnsigned(number.value, edge.target) || !number.integral)
               throw std::runtime_error(fmt::format(FMT_STRING("Invalid edge target '{:g}' (must be a non-negative integer <= {})"), number.value, std::numeric_limits<unsigned int>::max()));
             edge.hasTarget = true;
-          } else if (currentKey == "weight") {
+          } else if (elementKey == "weight") {
             edge.weight = number.value;
             edge.hasWeight = true;
-          } else if (currentKey == "layers" && inFieldArray()) {
+          } else if (elementKey == "layers" && inFieldArray()) {
             unsigned int layer = 0;
             if (!coerceUnsigned(number.value, layer) || !number.integral)
               throw std::runtime_error(fmt::format(FMT_STRING("Invalid layer id '{:g}' (must be a non-negative integer)"), number.value));
@@ -469,7 +472,12 @@ namespace input {
       {
         if (inRootScalar())
           return true; // header scalars already captured in pass 1
-        if (objectDepth >= 2)
+        // Only the element's own fields: a scalar directly on it, or an item of its
+        // path/layers array. Values inside nested objects or arrays are ignored, as
+        // the "Ignoring unrecognized JSON field" note says (#1451).
+        const bool scalarField = objectDepth == 2 && arrayDepth == 1;
+        const bool fieldArrayItem = inFieldArray() && (elementKey == "path" || elementKey == "layers");
+        if (scalarField || fieldArrayItem)
           onElementNumber(number);
         return true;
       }
@@ -490,7 +498,7 @@ namespace input {
       }
       bool string(std::string& val)
       {
-        if (inElement() && currentKey == "name") {
+        if (inElement() && arrayDepth == 1 && elementKey == "name") {
           if (section == Section::Nodes)
             node.name = val;
           else if (section == Section::States)
@@ -508,6 +516,8 @@ namespace input {
       bool key(std::string& val)
       {
         currentKey = val;
+        if (inElement())
+          elementKey = val;
         if (objectDepth == 1 && arrayDepth == 0) {
           const bool knownRoot = val == "format" || val == "version" || val == "type"
               || val == "directed" || val == "multilayer" || val == "bipartiteStartId"
