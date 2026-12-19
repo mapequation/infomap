@@ -1,6 +1,9 @@
 test_that("main() runs on a network file and writes to the output directory", {
-  net <- tempfile(fileext = ".net")
-  out <- tempfile("out")
+  # Forward slashes: the engine names the output after the part of the
+  # network path behind the last "/", so a Windows path with backslashes
+  # would put the whole path into the output file name.
+  net <- normalizePath(tempfile(fileext = ".net"), "/", mustWork = FALSE)
+  out <- normalizePath(tempfile("out"), "/", mustWork = FALSE)
   dir.create(out)
   on.exit(unlink(c(net, out), recursive = TRUE))
   writeLines(
