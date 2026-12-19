@@ -674,7 +674,7 @@ Import an igraph graph.
 \subsection{Usage}{
 \if{html}{\out{<div class="r">}}\preformatted{InfomapClass$add_igraph(
   g,
-  weight = "weight",
+  weight = NULL,
   phys_id = "phys_id",
   layer_id = "layer_id",
   multilayer_inter_intra_format = TRUE
@@ -686,8 +686,9 @@ Import an igraph graph.
 \describe{
 \item{\code{g}}{An igraph graph.}
 
-\item{\code{weight}}{Edge attribute to use as link weight. Use \code{NULL} to use
-\code{"weight"} when present, or \code{FALSE} to ignore edge weights.}
+\item{\code{weight}}{Edge attribute to use as link weight. Use \code{NULL} (the
+default) to use \code{"weight"} when present, or \code{FALSE} to ignore edge
+weights. A named attribute that the graph lacks is an error.}
 
 \item{\code{phys_id}}{Vertex attribute holding physical node ids
 (state-node case).}

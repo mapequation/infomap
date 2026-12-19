@@ -22399,6 +22399,19 @@ setMethod('$', '_p_std__mapT_std__pairT_unsigned_int_unsigned_int_t_double_t', f
 );
 # end of accessor method for std::map< std::pair< unsigned int,unsigned int >,double >
 setMethod('delete', '_p_std__mapT_std__pairT_unsigned_int_unsigned_int_t_double_t', function(obj) {delete_std__mapT_std__pairT_unsigned_int_unsigned_int_t_double_t(obj)})
+# Start of runCli
+
+`runCli` = function(flags, .copy = FALSE)
+{
+  flags = as(flags, "character"); 
+  ;.Call('R_swig_runCli', flags, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`runCli`, 'returnType') = 'integer'
+attr(`runCli`, "inputTypes") = c('character')
+class(`runCli`) = c("SWIGFunction", class('runCli'))
+
 # Start of initRLogging
 
 `initRLogging` = function()
