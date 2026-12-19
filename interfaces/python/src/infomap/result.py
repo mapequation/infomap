@@ -193,8 +193,7 @@ def retire_previous_result(engine: Any) -> None:
     Called by the engine right before it runs again. The run rebuilds the C++
     result tree, so this is the last moment the previous ``Result`` can read its
     node tables; it copies them here (:meth:`Result._keep`). The reference is
-    weak, so a ``Result`` nobody holds any more costs nothing. An ``Infomap``
-    holds its latest one itself, for its own summary, and always pays the copy.
+    weak, so a ``Result`` nobody holds any more costs nothing.
 
     Then the generation moves on, which makes that ``Result`` stale before the
     run has done anything. A run can fail, or be interrupted, after it has reset

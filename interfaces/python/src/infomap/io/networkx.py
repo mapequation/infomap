@@ -384,8 +384,9 @@ def add_networkx_graph(
         # Name each physical node by its id in phys_map, not by its label: the
         # two differ whenever the labels were enumerated, which an int first
         # label does not rule out.
-        for label, _node_id in phys_map.items():
-            infomap.set_name(_node_id, str(label))
+        infomap.set_names(
+            [(_node_id, str(label)) for label, _node_id in phys_map.items()]
+        )
 
         if is_multilayer_network:
             # Same naming rule as the state-network branch below (#798).
@@ -399,18 +400,23 @@ def add_networkx_graph(
                     name=node_name,
                 )
         else:
-            for state_label, state_name in g.nodes.data("name"):
-                node_name = _state_label_name(state_label, state_name)
-                infomap.add_state_node(
-                    node_map[state_label],
-                    phys_map[node_ids[state_label]],
-                    name=node_name,
-                )
+            infomap.add_state_nodes(
+                [
+                    (
+                        node_map[state_label],
+                        phys_map[node_ids[state_label]],
+                        _state_label_name(state_label, state_name),
+                    )
+                    for state_label, state_name in g.nodes.data("name")
+                ]
+            )
     else:
-        for node, name in g.nodes.data("name"):
-            _node_id = node_map[node]
-            node_name = _state_label_name(node, name)
-            infomap.add_node(_node_id, name=node_name)
+        infomap.add_nodes(
+            [
+                (node_map[node], _state_label_name(node, name))
+                for node, name in g.nodes.data("name")
+            ]
+        )
 
     if is_multilayer_network:
         for source, target, data in g.edges.data():

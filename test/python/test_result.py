@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import gc
+import weakref
+
 import pytest
 from infomap import Infomap, NetworkParseError, Result, __version__, datasets, run
 from infomap._options import LEGACY_SURFACE_WARNING
@@ -34,6 +37,38 @@ def test_get_node_data_camelcase_swig_accessor_still_works():
     assert dict(
         zip(list(nd.node_id), list(nd.module_id), strict=True)
     ) == im.get_modules(1, False)
+
+
+@pytest.mark.fast
+def test_finished_engine_is_freed_by_reference_counting():
+    # A worker running many short runs grew by a network per run while the
+    # engine and its Result referred to each other strongly: only a full
+    # cyclic collection freed them (#1465). The Result owns the engine; nothing else
+    # may keep it alive.
+    gc.disable()
+    try:
+        im = _two_triangles()
+        result = im.run()
+        engine = weakref.ref(im)
+        del im
+        assert engine() is not None, "the Result reads the engine's result tree"
+        del result
+        assert engine() is None
+
+        result = run([(0, 1), (1, 2), (2, 0), (2, 3)], silent=True)
+        engine = weakref.ref(result._engine)
+        del result
+        assert engine() is None
+    finally:
+        gc.enable()
+
+
+@pytest.mark.fast
+def test_summary_after_the_result_was_dropped():
+    im = _two_triangles()
+    codelength = im.run().codelength
+    assert im._result.codelength == codelength
+    assert im.summary()["codelength"] == codelength
 
 
 @pytest.mark.fast

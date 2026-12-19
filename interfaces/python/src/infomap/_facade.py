@@ -1,6 +1,8 @@
 import os
+import signal
 import sys
 import warnings
+import weakref
 from collections import namedtuple
 from collections.abc import Mapping
 from contextlib import contextmanager
@@ -30,9 +32,12 @@ from ._logging import disable_log, enable_log
 from ._logging import engine_log_routing as _engine_log_routing
 from ._logging import is_routed as _is_log_routed
 from ._network_input import add_bulk_links as _add_bulk_links
+from ._network_input import add_nodes as _add_nodes
+from ._network_input import add_state_nodes as _add_state_nodes
 from ._network_input import first_order_unpacker as _first_order_unpacker
 from ._network_input import flat_multilayer_unpacker as _flat_multilayer_unpacker
 from ._network_input import paired_multilayer_unpacker as _paired_multilayer_unpacker
+from ._network_input import set_names as _set_names
 from ._options import (
     _UNSET,
     TYPED_PARAMETER_WARNING,
@@ -222,10 +227,27 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         # stale Result (engine re-ran since) raises instead of reading freed
         # memory. The C++ result tree is rebuilt on every run() (design §7).
         self._generation = 0
-        self._result = None
-        # Weak reference to the latest Result, set by build_result; see
-        # retire_previous_result.
+        # The latest run's Result, held weakly (see `_result`).
         self._result_ref = None
+
+    @property
+    def _result(self):
+        """The Result of the latest run(), or None before the first run.
+
+        A Result owns its engine: it reads the engine's C++ result tree on
+        demand. The engine therefore refers back to it only weakly. A strong
+        reference both ways is a cycle that reference counting cannot free, so
+        every finished engine, with its network and result tree, would stay in
+        memory until a full cyclic collection; a worker running many short runs
+        then grows by the size of a network per run (#1465). When the caller has
+        already dropped the Result, a new one is built for the same generation:
+        the C++ result tree it reads is unchanged until the next run().
+        """
+        result = None if self._result_ref is None else self._result_ref()
+        if result is None and self._generation:
+            result = Result(self, generation=self._generation)
+            self._result_ref = weakref.ref(result)
+        return result
 
     # === BEGIN generated: Infomap option signatures (scripts/generate_binding_options.py) ===
     def __init__(
@@ -1154,17 +1176,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             ``use_node_weights_as_flow``. A weight read later from a file for
             the same node replaces it.
         """
-        if name is None:
-            name = ""
-
-        if len(name) and teleportation_weight is not None:
-            self._core.addNode(node_id, name, teleportation_weight)
-        elif len(name) and teleportation_weight is None:
-            self._core.addNode(node_id, name)
-        elif not len(name) and teleportation_weight is not None:
-            self._core.addNode(node_id, teleportation_weight)
-        else:
-            self._core.addNode(node_id)
+        _add_nodes(self._core, [(node_id, name, teleportation_weight)])
 
     def add_nodes(self, nodes: Any) -> None:
         """Add nodes.
@@ -1243,24 +1255,14 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             Iterable of tuples on the form
             ``(node_id, [name], [teleportation_weight])``.
         """
-        # Gate on the mapping protocol instead of catching AttributeError
-        # around the loop: an AttributeError raised mid-iteration inside the
-        # body would otherwise fall through and re-process earlier items.
-        if hasattr(nodes, "items"):
-            for node, attr in nodes.items():
-                if isinstance(attr, str):
-                    self.add_node(node, attr)
-                else:
-                    self.add_node(node, *attr)
-        else:
-            for node in nodes:
-                if isinstance(node, int):
-                    self.add_node(node)
-                else:
-                    self.add_node(*node)
+        _add_nodes(self._core, nodes)
 
     def add_state_node(
-        self, state_id: int, node_id: int, name: str | None = None
+        self,
+        state_id: int,
+        node_id: int,
+        name: str | None = None,
+        teleportation_weight: float | None = None,
     ) -> None:
         """Add a state node.
 
@@ -1276,11 +1278,11 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             Id of the physical node the state node should be added to.
         name : str, optional
             Name of the state node itself, as opposed to the physical node.
+        teleportation_weight : float, optional
+            State node weight, as the third field of a ``*States`` line: used
+            by ``to_nodes`` teleportation and by ``use_node_weights_as_flow``.
         """
-        if name:
-            self._core.addStateNode(state_id, node_id, name)
-        else:
-            self._core.addStateNode(state_id, node_id)
+        _add_state_nodes(self._core, [(state_id, node_id, name, teleportation_weight)])
 
     def add_state_nodes(self, state_nodes: Any) -> None:
         """Add state nodes.
@@ -1318,19 +1320,12 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         Parameters
         ----------
         state_nodes : iterable of tuples or dict of int: int
-            Iterable of tuples of the form ``(state_id, node_id)`` or
-            ``(state_id, node_id, name)``, or dict of the form
-            ``{state_id: node_id}``.
+            Iterable of tuples of the form ``(state_id, node_id)``,
+            ``(state_id, node_id, name)`` or
+            ``(state_id, node_id, name, teleportation_weight)``, or dict of
+            the form ``{state_id: node_id}``.
         """
-        # Gate on the mapping protocol instead of catching AttributeError
-        # around the loop: an AttributeError raised mid-iteration inside the
-        # body would otherwise fall through and re-process earlier items.
-        if hasattr(state_nodes, "items"):
-            for node in state_nodes.items():
-                self.add_state_node(*node)
-        else:
-            for node in state_nodes:
-                self.add_state_node(*node)
+        _add_state_nodes(self._core, state_nodes)
 
     def set_name(self, node_id: int, name: str | None) -> None:
         """Set the name of a node.
@@ -1340,9 +1335,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         node_id : int
         name : str
         """
-        if name is None:
-            name = ""
-        self._core.addName(node_id, name)
+        _set_names(self._core, [(node_id, name)])
 
     def set_names(self, names: Any) -> None:
         """Set names to several nodes at once.
@@ -1385,15 +1378,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             Iterable of tuples on the form ``(node_id, name)``
             or dict of the form ``{node_id: name}``.
         """
-        # Gate on the mapping protocol instead of catching AttributeError
-        # around the loop: an AttributeError raised mid-iteration inside the
-        # body would otherwise fall through and re-process earlier items.
-        if hasattr(names, "items"):
-            for name in names.items():
-                self.set_name(*name)
-        else:
-            for name in names:
-                self.set_name(*name)
+        _set_names(self._core, names)
 
     def add_link(self, source_id: int, target_id: int, weight: float = 1.0) -> None:
         """Add a link.
@@ -2310,18 +2295,21 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         dict
             The initial partition as last set.
         """
-        physical = getattr(self, "_physical_initial_partition", None)
-        if physical is not None:
-            return physical
-        return self._core.getInitialPartition()
+        node_ids = self._core.getInitialPartitionNodeIds()
+        module_ids = self._core.getInitialPartitionModuleIds()
+        layer_ids = self._core.getInitialPartitionLayerIds()
+        if layer_ids:
+            return {
+                (layer_id, node_id): module_id
+                for layer_id, node_id, module_id in zip(
+                    layer_ids, node_ids, module_ids, strict=True
+                )
+            }
+        return dict(zip(node_ids, module_ids, strict=True))
 
     @initial_partition.setter
     def initial_partition(self, module_ids):
-        if apply_initial_partition(self._core, module_ids):
-            # Cache the tuple-keyed form so the getter can round-trip it.
-            self._physical_initial_partition = dict(module_ids)
-        else:
-            self._physical_initial_partition = None
+        apply_initial_partition(self._core, module_ids)
 
     @contextmanager
     def _initial_partition(self, partition):
@@ -2383,12 +2371,12 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             with _engine_log_routing(), _translate_engine_errors(classify=True):
                 self._core.run(args)
 
-        # Stamp a fresh Result with a generation of its own (shared helper).
-        # The C++ result tree is rebuilt on every run(), so any previously
-        # returned Result has been stale since this run started: it answers
-        # from the node tables it kept, and no longer walks the engine.
-        self._result = build_result(self)
-        return self._result
+        # Stamp a fresh Result with a generation of its own (shared helper),
+        # held weakly (see `_result`). The C++ result tree is rebuilt on every
+        # run(), so any previously returned Result has been stale since this
+        # run started: it answers from the node tables it kept, and no longer
+        # walks the engine.
+        return build_result(self)
 
     def run_with_options(self, options, *, args=None, initial_partition=None):
         """Run Infomap using a reusable :class:`Options` instance.
@@ -2520,21 +2508,86 @@ def build_info():
     return _engine_build_info()
 
 
+def _end_by_signal(signum):
+    """End this process by ``signum``, as if nothing had handled the signal.
+
+    Called once an interrupted run has shut down. Exiting with 130 instead
+    gives a shell the same ``$?`` but not the same wait status, and a shell
+    stops a script or a loop on Ctrl-C only when the child it waited for was
+    itself killed by SIGINT: a child that exits normally is taken to have
+    handled the key press, so a loop cancelled one run and started the next.
+    The interpreter ends the same way when a ``KeyboardInterrupt`` goes
+    uncaught.
+
+    Nothing after the signal runs, so what Python still holds is flushed here.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()
+        except (OSError, ValueError):
+            # A closed stream, or one whose reader is gone: nothing more can
+            # be delivered there, and the process still has to end by the
+            # signal rather than by a traceback about the flush.
+            pass
+    signal.signal(signum, signal.SIG_DFL)
+    signal.raise_signal(signum)
+
+
 def main():
     """Run the ``infomap`` command-line interface.
 
     This is the console-script entry point behind the ``infomap`` command
     (and ``python -m infomap``): it joins ``sys.argv[1:]`` into a native CLI
     invocation and returns the process exit code, suitable for
-    ``sys.exit``. A keyboard interrupt exits cleanly with code 130.
+    ``sys.exit``.
+
+    A keyboard interrupt cancels the run cooperatively and prints
+    ``Interrupted.``, with no traceback. So does SIGTERM, unless the caller
+    has already decided what SIGTERM does. On POSIX the process then ends by
+    the signal that stopped it, like the native command line; on Windows,
+    which has no signal death to report, ``main`` returns 130.
     """
     args = " ".join(sys.argv[1:])
+    stopped_by = signal.SIGINT
+    handles_sigterm = False
+
+    def stop_on_sigterm(signum, _frame):
+        # Raised where the engine polls for a pending interrupt, so SIGTERM
+        # takes the path Ctrl-C already has. Once only: one request can arrive
+        # as two signals (GNU timeout signals its child and then the child's
+        # process group), and a second raise would land in the shutdown.
+        nonlocal stopped_by
+        if stopped_by != signum:
+            stopped_by = signum
+            raise KeyboardInterrupt
+
     try:
-        return _cli_run(args)
+        try:
+            # SLURM time limits, `timeout` and preemption send SIGTERM. Left at
+            # its default it killed the run where it stood: without a word,
+            # and with the temporary file behind it when that was in the
+            # middle of writing a result. A disposition someone else chose
+            # (ignored, or a handler of the host application's) is theirs to
+            # keep.
+            if (
+                sys.platform != "win32"
+                and signal.getsignal(signal.SIGTERM) == signal.SIG_DFL
+            ):
+                try:
+                    signal.signal(signal.SIGTERM, stop_on_sigterm)
+                    handles_sigterm = True
+                except ValueError:
+                    pass  # not the main thread, which is where signals arrive
+            return _cli_run(args)
+        finally:
+            if handles_sigterm:
+                signal.signal(signal.SIGTERM, signal.SIG_DFL)
     except KeyboardInterrupt:
-        # Ctrl-C during the run: cancelled cooperatively. Exit like
-        # the native CLI — a clean message and 130 (128 + SIGINT), no traceback.
+        # Cancelled cooperatively, so the engine has already shut down. Leave
+        # like the native CLI — a clean message, then the signal itself.
         print("Interrupted.", file=sys.stderr)
+        if sys.platform != "win32":
+            _end_by_signal(stopped_by)
         return 130
 
 

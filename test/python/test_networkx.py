@@ -79,7 +79,7 @@ def test_find_communities_sets_directed_for_digraph(monkeypatch):
         def note_inferred_flow_model(self, flow_model):
             self.inferred_flow_model = flow_model
 
-        def add_node(self, node_id, name=None):
+        def add_nodes(self, nodes):
             pass
 
         def add_link(self, source_id, target_id, weight=1.0):
@@ -124,7 +124,7 @@ def test_find_communities_accepts_initial_partition_with_original_labels(monkeyp
                 flow=[0.5, 0.5],
             )
 
-        def add_node(self, node_id, name=None):
+        def add_nodes(self, nodes):
             pass
 
         def add_link(self, source_id, target_id, weight=1.0):
@@ -520,7 +520,7 @@ def test_find_communities_skips_unregistered_state_ids(monkeypatch):
         def setDirected(self, value):
             pass
 
-        def add_node(self, node_id, name=None):
+        def add_nodes(self, nodes):
             pass
 
         def add_link(self, source_id, target_id, weight=1.0):
