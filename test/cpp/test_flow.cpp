@@ -2001,6 +2001,31 @@ TEST_CASE("Directed bipartite flow matches the same links without the bipartite 
   CHECK(comparedNodes == 5);
 }
 
+TEST_CASE("Undirected regularized flow counts a self-link in one direction (#1452) [fast][core][flow]")
+{
+  // Every link's flow was doubled for the two directions of an undirected link, so a
+  // self-link of weight 2 got the flow of four weight-1 directions. calcUndirectedFlow
+  // doubles only links between two nodes, and the regularized model now agrees.
+  for (const std::string flags : { "", "--regularized" }) {
+    InfomapWrapper im(infomap::test::defaultFlags("-N 1 --seed 7 " + flags));
+    im.addLink(1, 2);
+    im.addLink(2, 3);
+    im.addLink(3, 1);
+    im.addLink(3, 4);
+    im.addLink(4, 5);
+    im.addLink(5, 6);
+    im.addLink(6, 4);
+    im.addLink(1, 1, 2.0);
+    im.run();
+
+    INFO(flags);
+    const auto linkFlows = networkLinkFlows(im);
+    REQUIRE(linkFlows.count({ 1, 1 }) == 1);
+    REQUIRE(linkFlows.count({ 1, 2 }) == 1);
+    CHECK(linkFlows.at({ 1, 1 }) == doctest::Approx(linkFlows.at({ 1, 2 })).epsilon(1e-10));
+  }
+}
+
 TEST_CASE("Ordinary bipartite runs are unaffected by the flow post-condition [fast][core][flow]")
 {
   InfomapWrapper undirected(infomap::test::defaultFlags("-N 1 --seed 7"));

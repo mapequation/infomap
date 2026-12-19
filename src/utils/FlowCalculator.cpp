@@ -1593,7 +1593,10 @@ void FlowCalculator::calcUndirectedRegularizedFlow(const StateNetwork& network, 
   for (auto& link : flowLinks) {
     // 1 - alpha before the inflation above
     double beta = 1 - alpha[link.source] * (config.noSelfLinks ? 1 - nodeTeleportWeights[link.source] : 1);
-    link.flow *= beta * nodeFlow[link.source] * 2;
+    // Both directions of an undirected link, but a self-link has only one, as in
+    // calcUndirectedFlow (#1452).
+    const double numDirections = link.source != link.target ? 2 : 1;
+    link.flow *= beta * nodeFlow[link.source] * numDirections;
   }
 }
 
