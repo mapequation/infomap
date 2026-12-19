@@ -2,6 +2,63 @@
 
 All notable changes to this project will be documented in this file. Releases are automated with [release-please](https://github.com/googleapis/release-please), using [Conventional Commits](https://www.conventionalcommits.org) to determine version bumps and changelog entries.
 
+## [2.17.0](https://github.com/mapequation/infomap/compare/v2.16.1...v2.17.0) (2026-12-19)
+
+
+### Features
+
+* **js:** add an initialPartition run option ([7371009](https://github.com/mapequation/infomap/commit/73710092f98206fb6c5df5aa9907d1bf235c754d))
+* **python:** accept named links in run() and read modules back by name ([#1508](https://github.com/mapequation/infomap/issues/1508)) ([44dcb57](https://github.com/mapequation/infomap/commit/44dcb57986628e2727aa9707f39e3c59c87bbfc7))
+* **python:** keep a result's partition across re-runs and pickling ([#1496](https://github.com/mapequation/infomap/issues/1496)) ([8bdf1b5](https://github.com/mapequation/infomap/commit/8bdf1b5d57fea3a8812ce0790bd29ec1c87b3c11))
+* **python:** read a result in the input graph's own node labels ([#1495](https://github.com/mapequation/infomap/issues/1495)) ([3f92a63](https://github.com/mapequation/infomap/commit/3f92a634628875fd29ee83673e4b2700b0f22a91))
+* **python:** report what a run assumed on Result ([#1509](https://github.com/mapequation/infomap/issues/1509)) ([b5997ea](https://github.com/mapequation/infomap/commit/b5997ea27878feba2728341ebd5a8fdf285026d0))
+* **python:** show the defaults of Options and say when two_level is needed ([#1510](https://github.com/mapequation/infomap/issues/1510)) ([c063c89](https://github.com/mapequation/infomap/commit/c063c89e6c373b3b5c3d004b026066124d1213de))
+* **R:** add initial_partition to cluster_infomap() and Infomap$run() ([c9d9b08](https://github.com/mapequation/infomap/commit/c9d9b0859e91d25dde37603ec97510c0b9066ece)), refs [#1457](https://github.com/mapequation/infomap/issues/1457)
+* set the initial partition as flat id arrays, resolved once per run ([#1461](https://github.com/mapequation/infomap/issues/1461)) ([7371009](https://github.com/mapequation/infomap/commit/73710092f98206fb6c5df5aa9907d1bf235c754d))
+* state nodes take a weight from the API as from the third field of a *States line: addStateNode(id, physId[, name], weight) in C++ and teleportation_weight in Python and R add_state_node() and add_state_nodes() ([533a0dc](https://github.com/mapequation/infomap/commit/533a0dc8dcc1d1f00f61f67a08fd259623b75eb1))
+
+
+### Bug Fixes
+
+* accept a ragged cluster-data tree under --two-level ([#1485](https://github.com/mapequation/infomap/issues/1485)) ([8ff3fb4](https://github.com/mapequation/infomap/commit/8ff3fb4b50b7ec2a35b1086a350a9d78365a6757))
+* check node weights in *Vertices and *States like link weights ([#1490](https://github.com/mapequation/infomap/issues/1490)) ([515459f](https://github.com/mapequation/infomap/commit/515459f2c26c431fbb680bfbd04a807b00de3c61))
+* count a self-link once in undirected regularized flow ([#1488](https://github.com/mapequation/infomap/issues/1488)) ([8325b10](https://github.com/mapequation/infomap/commit/8325b1058c537c2faa83288d5805d4854c0bf848))
+* end interrupted runs by their signal, line-buffer the log and fail on unwritable stdout ([#1448](https://github.com/mapequation/infomap/issues/1448)) ([f83ed91](https://github.com/mapequation/infomap/commit/f83ed91678dee9b4b6a131ad3ea2badbad7e1bca))
+* ignore JSON fields inside nested objects on nodes and edges ([#1492](https://github.com/mapequation/infomap/issues/1492)) ([87a96ca](https://github.com/mapequation/infomap/commit/87a96ca5a34d2e0b01f26899defe914e1b609a2b))
+* **js:** read -0 as --no-file-output in the worker and Node run() ([#1443](https://github.com/mapequation/infomap/issues/1443)) ([305b169](https://github.com/mapequation/infomap/commit/305b169525e52b20556062c86033b1a6bfde4389))
+* **js:** settle runAsync and useInfomap when a run is terminated ([#1493](https://github.com/mapequation/infomap/issues/1493)) ([98ed8bc](https://github.com/mapequation/infomap/commit/98ed8bc51b4b24fb987e342730d14152771ad7eb)), refs [#1459](https://github.com/mapequation/infomap/issues/1459)
+* keep -F from a seeded tree no worse than its modules flat ([#1356](https://github.com/mapequation/infomap/issues/1356)) ([#1429](https://github.com/mapequation/infomap/issues/1429)) ([c2cf813](https://github.com/mapequation/infomap/commit/c2cf813b987042cbbdfb485d77bb9ea7c56c2a53))
+* keep exceptions inside the inner-parallel move loop ([#1500](https://github.com/mapequation/infomap/issues/1500)) ([ccb544d](https://github.com/mapequation/infomap/commit/ccb544d205d92ae2d6db85548ff847800a16345d))
+* keep exceptions inside the parallel-trials region ([#1499](https://github.com/mapequation/infomap/issues/1499)) ([de27fbe](https://github.com/mapequation/infomap/commit/de27fbe65ad3b44c3031a67092d02fb3759bab0c))
+* keep exceptions inside the recursive partition tasks ([#1498](https://github.com/mapequation/infomap/issues/1498)) ([1e5e43a](https://github.com/mapequation/infomap/commit/1e5e43ae147dd627e16dc8ba51e8baea7fe01204))
+* make the flow acceleration cheaper and stop it where it does not pay ([#1478](https://github.com/mapequation/infomap/issues/1478)) ([#1479](https://github.com/mapequation/infomap/issues/1479)) ([86a7f5f](https://github.com/mapequation/infomap/commit/86a7f5f64495178ff3b078e6fd75f3f2e786443e))
+* **python:** accept NumPy integer ids in add_nodes ([#1473](https://github.com/mapequation/infomap/issues/1473)) ([591b894](https://github.com/mapequation/infomap/commit/591b89425c4e23fb3569996a57a9b55731094c38))
+* **python:** count modules, not leaf nodes, in effective_num_modules ([#1489](https://github.com/mapequation/infomap/issues/1489)) ([eca2a82](https://github.com/mapequation/infomap/commit/eca2a82746fe17744d113d2deb2e006d7c73d915)), refs [#1453](https://github.com/mapequation/infomap/issues/1453)
+* **python:** free a finished engine without the cyclic GC ([#1466](https://github.com/mapequation/infomap/issues/1466)) ([706e968](https://github.com/mapequation/infomap/commit/706e96868a27af6bcd629a4d2507f54097eaa511))
+* **python:** keep NumPy integer node labels as node ids ([#1494](https://github.com/mapequation/infomap/issues/1494)) ([9fe9923](https://github.com/mapequation/infomap/commit/9fe9923d5c16bcf85b042b0047a018b73889f2fb))
+* **python:** skip stored zeros in the unweighted SciPy adapter ([#1486](https://github.com/mapequation/infomap/issues/1486)) ([85a2a76](https://github.com/mapequation/infomap/commit/85a2a76ac54f4cc6c1a81f53713619227f241437)), refs [#1440](https://github.com/mapequation/infomap/issues/1440)
+* **python:** stop GraphRAG module paths at each entity's leaf module ([#1491](https://github.com/mapequation/infomap/issues/1491)) ([e751a39](https://github.com/mapequation/infomap/commit/e751a398a2a5d63862d04ab9a136bd48639473db)), refs [#1472](https://github.com/mapequation/infomap/issues/1472)
+* **python:** warn when a graph's numeric edge data is not read as weights ([#1507](https://github.com/mapequation/infomap/issues/1507)) ([60b7d1e](https://github.com/mapequation/infomap/commit/60b7d1e9b627316de83e84977d3ab3f8f1fb5483))
+* reject a --variable-markov-min-scale that is not positive ([#1470](https://github.com/mapequation/infomap/issues/1470)) ([1a9b604](https://github.com/mapequation/infomap/commit/1a9b60471edcfc1cd18ed9c9ed5d1a69a494bdaa))
+* remove StateNetwork::sumNodeWeight(), which never returned a node weight sum ([#1433](https://github.com/mapequation/infomap/issues/1433)) ([6e5eb4f](https://github.com/mapequation/infomap/commit/6e5eb4f905cd3ee4b8673c64a4f8bbd255033b8e))
+* retry an input open that a signal interrupted ([#1501](https://github.com/mapequation/infomap/issues/1501)) ([c183918](https://github.com/mapequation/infomap/commit/c1839188cc7e191c593d388321950a008e9b4085)), refs [#1456](https://github.com/mapequation/infomap/issues/1456)
+* **R:** find state names by id when the id is a double in scientific form ([#1502](https://github.com/mapequation/infomap/issues/1502)) ([9676dbd](https://github.com/mapequation/infomap/commit/9676dbd4ea49fe2e4387ff85d925ab3e31a66adf)), refs [#1482](https://github.com/mapequation/infomap/issues/1482)
+* **R:** get_modules(), get_multilevel_modules() and get_names() give the same results as Python ([c1ebc2e](https://github.com/mapequation/infomap/commit/c1ebc2e8dd90abc56977885c3056b0f8e77bb0b8))
+* **R:** keep fractional weights in add_link() ([#1512](https://github.com/mapequation/infomap/issues/1512)) ([a00840d](https://github.com/mapequation/infomap/commit/a00840d918db1b5080d3fa5759231cd0dfd9745a)), refs [#1441](https://github.com/mapequation/infomap/issues/1441)
+* **R:** read a remove_links() table by rows as add_links() does ([#1503](https://github.com/mapequation/infomap/issues/1503)) ([e34ef52](https://github.com/mapequation/infomap/commit/e34ef528f714c8e37223216fc90c742c43680d80)), refs [#1475](https://github.com/mapequation/infomap/issues/1475)
+* **R:** reject logical options that are not TRUE or FALSE ([#1505](https://github.com/mapequation/infomap/issues/1505)) ([b1986c0](https://github.com/mapequation/infomap/commit/b1986c0b5a799ab8a705775f66e011b1b07a2030)), refs [#1454](https://github.com/mapequation/infomap/issues/1454)
+* **R:** run main() through a command-line config ([#1513](https://github.com/mapequation/infomap/issues/1513)) ([8fc9e7d](https://github.com/mapequation/infomap/commit/8fc9e7d03c93fc5187387bcab2045a08de4a5d52)), refs [#1442](https://github.com/mapequation/infomap/issues/1442)
+* **R:** stop when a named igraph weight attribute is missing ([#1504](https://github.com/mapequation/infomap/issues/1504)) ([e4cea5f](https://github.com/mapequation/infomap/commit/e4cea5fc9add2d6724f1f765fe31fc74f80b46c3)), refs [#1474](https://github.com/mapequation/infomap/issues/1474)
+* say what a link line must look like and document the input format in --help ([#1506](https://github.com/mapequation/infomap/issues/1506)) ([aaaa089](https://github.com/mapequation/infomap/commit/aaaa08946d51596d73f966a48b193b545d3c8494))
+* skip whitespace-only lines in the network and cluster readers ([#1436](https://github.com/mapequation/infomap/issues/1436)) ([6f0dc95](https://github.com/mapequation/infomap/commit/6f0dc9547eddc810169c7b13423babbabc5ab31a))
+* split bipartite sides by id when no node has the start id ([#1487](https://github.com/mapequation/infomap/issues/1487)) ([ff83054](https://github.com/mapequation/infomap/commit/ff83054290e64ae0714131c76ae00ab755480f9c))
+
+
+### Performance Improvements
+
+* add nodes, state nodes and names in batches ([#1477](https://github.com/mapequation/infomap/issues/1477)) ([533a0dc](https://github.com/mapequation/infomap/commit/533a0dc8dcc1d1f00f61f67a08fd259623b75eb1))
+* **R:** read results in one C++ call each, as Python does ([#1476](https://github.com/mapequation/infomap/issues/1476)) ([c1ebc2e](https://github.com/mapequation/infomap/commit/c1ebc2e8dd90abc56977885c3056b0f8e77bb0b8))
+
 ## [2.16.1](https://github.com/mapequation/infomap/compare/v2.16.0...v2.16.1) (2026-11-28)
 
 
