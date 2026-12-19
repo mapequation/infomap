@@ -158,6 +158,11 @@ protected:
   // can be released once redundant (postProcessInputData, first-order input)
   // while numPhysicalNodes() stays correct.
   unsigned int m_numPhysicalNodesFound = 0;
+  // Bit i set => state id i is already in m_nodes. Lets addLink skip the
+  // m_nodes lookup (an O(log n) walk of a std::map, which dominated reading a
+  // network) for endpoints it has seen before. A clear bit says nothing: ids
+  // too large for the bitmap are looked up in m_nodes as before.
+  std::vector<bool> m_knownNodeIds;
 
   // Flow calculation outcome. Written by FlowCalculator, which is a friend, so the
   // power iteration's result outlives the calculator and can reach the run reports --
@@ -392,6 +397,8 @@ protected:
   void buildCsrFromBuffer();
   // Mode B eager aggregation into the nested map (the pre-CSR build path).
   bool addLinkToMap(unsigned int sourceId, unsigned int targetId, double weight);
+  void markKnownNodeId(unsigned int id);
+  void addLinkEndpoint(unsigned int id);
   // Materialize the nested map from CSR so map-based mutation APIs work on a
   // mode-A network (no-op in map-build mode).
   void ensureMapBuild();
