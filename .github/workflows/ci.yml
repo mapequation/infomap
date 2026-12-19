@@ -99,6 +99,15 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: python3 scripts/check_reference_edits.py "origin/$BASE_REF"
 
+      # The mechanical repo rules (scripts/check_agent_rules.py), on the lines and
+      # commits this pull request adds; each finding says how to fix it. `make
+      # check` runs the same script locally.
+      - name: Check repo rules on the added lines and commits
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 scripts/check_agent_rules.py "origin/$BASE_REF"
+
   pre-commit:
     needs: changes
     # Gated on every filter output: pre-commit is the base hygiene/lint gate
@@ -135,9 +144,9 @@ jobs:
           python-version: "3.14"
 
       # Air (R formatter) for the air-format hook. Pinned to the canonical
-      # version documented in AGENTS.md so local and CI formatting agree: Air is
+      # version quoted in AGENTS.md so local and CI formatting agree: Air is
       # pre-1.0 and, with no air.toml in the repo, its output is version-
-      # dependent. Bump this pin and the AGENTS.md note together.
+      # dependent. Bump this pin and the AGENTS.md note together (make check compares them).
       - name: Set up Air
         uses: posit-dev/setup-air@482cb5912394878ab5a63b75db0f9d19cc6df5ba # v1.0.3
         with:
@@ -146,7 +155,7 @@ jobs:
       # actionlint for the `actionlint` pre-commit hook. Downloading the pinned
       # release binary keeps the gate fast (no Go build). ubuntu runners already
       # ship shellcheck, which actionlint uses to lint embedded run: scripts.
-      # Bump this pin and the AGENTS.md note together.
+      # Bump this pin and the AGENTS.md note together (make check compares them).
       - name: Set up actionlint
         env:
           ACTIONLINT_VERSION: "1.7.12"

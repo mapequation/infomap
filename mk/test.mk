@@ -96,7 +96,7 @@ define warn_cmake_build_type_mismatch
 	fi
 endef
 
-.PHONY: configure-cpp-dev tidy-native dev-cpp-check test-cpp-stream-policy test-native test-binding-options-freshness test-fast test-sanitizers test-tsan test-python-asan test-python-threads test-python-slow test-r-asan test-r-valgrind fuzz coverage bench-python bench-native bench-correctness
+.PHONY: check configure-cpp-dev tidy-native dev-cpp-check test-cpp-stream-policy test-native test-binding-options-freshness test-fast test-sanitizers test-tsan test-python-asan test-python-threads test-python-slow test-r-asan test-r-valgrind fuzz coverage bench-python bench-native bench-correctness
 
 configure-cpp-dev:
 	@generator_args=""; \
@@ -123,6 +123,25 @@ dev-cpp-check: format-native-check test-cpp-stream-policy
 
 test-cpp-stream-policy:
 	@$(PYTHON) scripts/check_cpp_stream_policy.py
+
+# The repo rules and lint gates CI runs, on this branch's changes, without a
+# build: what to run before a push. Needs no git hooks. Covers uncommitted and
+# untracked files too, so it works before the first commit as well.
+CHECK_BASE ?= origin/master
+
+check:
+	@$(PYTHON) scripts/check_agent_rules.py $(CHECK_BASE)
+	@$(PYTHON) scripts/check_reference_edits.py $(CHECK_BASE)
+	@$(PYTHON) scripts/check_cpp_stream_policy.py >/dev/null
+	@if ! $(PRECOMMIT) --version >/dev/null 2>&1; then \
+		printf "make check: pre-commit is not installed.\n    Fix: run 'make dev-bootstrap', or 'pip install pre-commit'.\n"; \
+		exit 1; \
+	fi; \
+	base="$$(git merge-base $(CHECK_BASE) HEAD)"; \
+	files="$$( { git diff --name-only --diff-filter=d "$$base"; git ls-files --others --exclude-standard; } | sort -u)"; \
+	if [ -n "$$files" ]; then \
+		SKIP="$${SKIP:-pyright-core}" $(PRECOMMIT) run --hook-stage pre-commit --files $$files; \
+	fi
 
 test-binding-options-freshness: build-native
 	@$(PYTHON_FOR_BUILD_CONFIG) $(BINDING_OPTIONS_SCRIPT) --check --infomap-bin ./Infomap --output-root .

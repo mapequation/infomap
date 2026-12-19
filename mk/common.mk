@@ -170,6 +170,7 @@ help:
 		"  test-js-metadata      Regenerate JS metadata in a temp dir and verify tracked files are current." \
 		"  test-js               Run JS lint/typecheck/unit/browser/package verification for the built npm package." \
 		"  test-node             Build the Node module and smoke-test its CLI and programmatic API." \
+		"  check                 Run the repo rules and lint gates on this branch's changes, no build." \
 		"  test-fast             Run the fast native + Python feedback suite." \
 		"  test-sanitizers       Run the C++ test suite under ASan/UBSan." \
 		"  test-tsan             Run the C++ tests and threaded CLI runs under TSan with OpenMP." \
