@@ -1346,7 +1346,9 @@ private:
       const auto normalizedTree = infomap.normalizeTreePaths(m_network.initialPartitionPaths(), numNodesNotInNetwork);
       if (numNodesNotInNetwork > 0)
         Console::note(1, "{} nodes in embedded initial-partition paths not found in network.", numNodesNotInNetwork);
-      InfomapBase::validateClusterDataTreeShape(normalizedTree);
+      // --two-level keeps only the top-level module, so a ragged tree is fine there (#1469).
+      if (!infomap.twoLevel)
+        InfomapBase::validateClusterDataTreeShape(normalizedTree);
       infomap.initTreeInput(normalizedTree, infomap.clusterDataIsHard);
     }
   }
@@ -1805,7 +1807,9 @@ InfomapBase& InfomapBase::initPartition(const ClusterMap& clusterMap, bool hard,
     if (numTreeNodesNotInNetwork > 0) {
       Console::note(1, "{} physical nodes in tree not found in network.", numTreeNodesNotInNetwork);
     }
-    validateClusterDataTreeShape(normalizedTree);
+    // --two-level keeps only the top-level module, so a ragged tree is fine there (#1469).
+    if (!twoLevel)
+      validateClusterDataTreeShape(normalizedTree);
     initTreeInput(normalizedTree, hard);
   } else if (ext == "clu") {
     // Repeated ids in this file are reported once per run by
@@ -1937,8 +1941,9 @@ void InfomapBase::validateClusterDataTreeShape(const NodePaths& tree)
   // depending on the order the rows appear in the file. Supporting the shape means
   // deciding what the map equation is for a module that codes a leaf and a sub-module
   // side by side, which is a modelling question rather than a fix, so the input is
-  // named and rejected instead of silently reinterpreted (#898). Note this runs after
-  // the two-level branch above, where the sub-module structure is dropped anyway.
+  // named and rejected instead of silently reinterpreted (#898). Callers skip the check
+  // under --two-level, where initTree keeps only the top-level module of each path
+  // and drops the sub-module structure anyway (#1469).
   std::map<Path, bool> prefixHasLeafChild;
   std::map<Path, bool> prefixHasModuleChild;
   for (const auto& nodePath : tree) {
