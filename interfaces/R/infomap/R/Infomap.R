@@ -669,8 +669,31 @@ InfomapClass <- R6::R6Class(
     },
 
     #' @description Remove many links at once.
-    #' @param links A list of `c(source, target)` vectors.
+    #' @param links A list of `c(source, target)` vectors, or a matrix /
+    #'   data.frame whose first two columns are the source and target node
+    #'   ids, read row by row as in `add_links()`. Further columns, such as a
+    #'   weight, are ignored.
     remove_links = function(links) {
+      if (is.matrix(links) || is.data.frame(links)) {
+        if (ncol(links) < 2L) {
+          stop(
+            "`links` matrix/data.frame must have at least 2 columns ",
+            "(source, target).",
+            call. = FALSE
+          )
+        }
+        id_columns <- .network_input_columns(links, c(1L, 2L))
+        .network_input_require_numeric(
+          id_columns,
+          "`links` source/target columns must be numeric/integer."
+        )
+        sources <- .as_ids(id_columns[[1L]], "node id")
+        targets <- .as_ids(id_columns[[2L]], "node id")
+        for (i in seq_along(sources)) {
+          self$remove_link(sources[[i]], targets[[i]])
+        }
+        return(invisible(self))
+      }
       for (entry in links) {
         self$remove_link(entry[[1L]], entry[[2L]])
       }
