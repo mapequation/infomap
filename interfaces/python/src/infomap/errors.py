@@ -73,7 +73,9 @@ class StaleResultError(InfomapError):
 
     Only a re-run of the engine the ``Result`` came from -- an
     :class:`~infomap.Infomap` or a :class:`~infomap.Network` -- makes it stale.
-    Running a different engine leaves this ``Result`` alone.
+    Running a different engine leaves this ``Result`` alone. A re-run that
+    fails or is interrupted counts, because the engine may have reset its tree
+    before it stopped.
 
     .. versionchanged:: 2.17
        Reading the partition of a stale ``Result`` no longer raises.
