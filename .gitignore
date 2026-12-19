@@ -67,6 +67,7 @@ examples/cpp/Infomap-igraph-interface-library/lib/
 *.csv
 !examples/notebooks/data/benchmark-results.csv
 !/RESULT_CHANGES.csv
+!/result-changes/*.csv
 /*.net
 test/tmp/
 
