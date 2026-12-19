@@ -33,7 +33,8 @@ scalar metrics (``result.codelength``) and the fixed label / per-trial tables
 (``result.summary()``, ``result.to_dataframe()``). The two canonical levels of
 ``effective_num_modules`` are also exposed as the ``effective_num_top_modules``
 / ``effective_num_leaf_modules`` properties. Output is byte-identical to the
-legacy ``Infomap`` accessors (parity is a gate).
+legacy ``Infomap`` accessors (parity is a gate), with one exception: the default
+columns of a higher-order state table (see :meth:`Result.to_dataframe`).
 """
 
 from __future__ import annotations
@@ -494,10 +495,15 @@ class Result(_ResultWritersMixin):
         )
 
     def __repr__(self) -> str:
+        # The outcome, then what the run assumed: a link list or a file runs
+        # undirected with one trial unless told otherwise, and printing the
+        # result is where a reader would otherwise never learn that.
         return (
             f"Result(codelength={self._codelength!r}, "
             f"num_top_modules={self._num_top_modules!r}, "
-            f"num_levels={self._num_levels!r})"
+            f"num_levels={self._num_levels!r}, "
+            f"flow_model={self.flow_model!r}, "
+            f"num_trials={self.num_trials!r}, seed={self.seed!r})"
         )
 
     def _repr_html_(self) -> str | None:
@@ -647,6 +653,47 @@ class Result(_ResultWritersMixin):
     def num_links(self) -> int:
         """The number of links."""
         return self._num_links
+
+    @property
+    def flow_model(self) -> str:
+        """The flow model the run used, e.g. ``"undirected"`` or ``"directed"``.
+
+        The effective model, however it was chosen: by ``flow_model``, by the
+        ``directed`` shorthand, or by a graph adapter that read it off the
+        graph's type (a ``networkx.DiGraph`` runs ``"directed"``). A link list
+        or a network file does not choose it: those run ``"undirected"`` unless
+        you pass ``directed=True`` or a ``flow_model``, so this is the value to
+        check after loading one.
+
+        One input reads ``"directed"`` without being asked to: a multilayer
+        network with intra-layer links. The engine expands each of its links to
+        both directions and runs the directed model on them, which is the
+        undirected multilayer flow. Whether direction was requested shows in
+        ``provenance()["args"]``.
+
+        .. versionadded:: 2.17
+        """
+        return self._provenance["config"]["flow_model"]
+
+    @property
+    def num_trials(self) -> int:
+        """The number of trials the run made; this result is the best of them.
+
+        ``1`` unless ``num_trials`` was passed. One trial is enough to check
+        that a run works, not to trust the partition it found: Infomap is a
+        stochastic search. :attr:`codelengths` holds each trial's codelength.
+
+        .. versionadded:: 2.17
+        """
+        return self._provenance["trials"]
+
+    @property
+    def seed(self) -> int:
+        """The random seed the run used (``123`` when none was passed).
+
+        .. versionadded:: 2.17
+        """
+        return self._provenance["seed"]
 
     @property
     def flow_converged(self) -> bool:
@@ -935,11 +982,11 @@ class Result(_ResultWritersMixin):
             For a higher-order network when ``states`` is ``False``, or when
             ``labels`` is ``True`` and two nodes would share a key.
         ValueError
-            For ``names=True`` together with ``states=True``: a name belongs
-            to a physical node, which several state nodes share. Read
-            :meth:`to_dataframe` with ``states=True`` for the state-level
-            table, names included. Also for ``names=True`` together with
-            ``labels=True``.
+            For ``names=True`` together with ``states=True``, or on a
+            higher-order network: a name belongs to a physical node, which
+            several state nodes share. Read :meth:`to_dataframe` with
+            ``states=True`` for the state-level table, names included. Also
+            for ``names=True`` together with ``labels=True``.
 
         Examples
         --------
@@ -973,6 +1020,16 @@ class Result(_ResultWritersMixin):
                 "state nodes share; it cannot be combined with states=True. "
                 "Use result.to_dataframe(states=True) for the state-level "
                 "table with names."
+            )
+        if names and self._have_memory:
+            # Ahead of the states message below: that one sends the reader to
+            # states=True, which names=True then refuses.
+            raise ValueError(
+                "modules(names=True) keys by physical node name, but in a "
+                "higher-order (multilayer or memory) result one physical node "
+                "can be in several modules. Use "
+                "result.to_dataframe(states=True) for the state-level table, "
+                "which carries each row's name."
             )
         if self._have_memory and not states:
             # InfomapError (not ValueError) on purpose, and the exact message is
@@ -1308,7 +1365,12 @@ class Result(_ResultWritersMixin):
           ``trialOffset``, and ``trials`` of ``numTrials``.
         - ``config``: the canonical configuration the run used, one entry per
           algorithm-affecting option, and ``configFingerprint``, its hash --
-          the same fingerprint ``--print-config-fingerprint`` prints.
+          the same fingerprint ``--print-config-fingerprint`` prints. Its
+          ``flow_model`` is the effective flow model (also :attr:`flow_model`).
+          Its ``directed`` records only whether the ``directed`` shorthand was
+          passed, so it is ``False`` next to ``flow_model: "directed"`` when the
+          model was chosen any other way -- read the direction off
+          ``flow_model``.
         - ``input``, ``clusterData``, ``metaData``: ``{path, size, mtime,
           hash}`` for each file the run read, where ``hash`` covers the whole
           content, or ``None`` when no file is known -- a network built in
@@ -1450,8 +1512,6 @@ class Result(_ResultWritersMixin):
     ) -> pandas.DataFrame:
         """Return a pandas DataFrame of the leaf nodes.
 
-        Byte-identical to the legacy ``Infomap.to_dataframe``.
-
         Parameters
         ----------
         columns : sequence of str, optional
@@ -1463,10 +1523,21 @@ class Result(_ResultWritersMixin):
             ``node_id``); see :attr:`state_names`. The opt-in ``"label"``
             holds the node's label in the input graph, whatever its type
             (falling back to the id); see :attr:`labels`. Default
-            ``["node_id", "module_id", "flow", "path", "name"]``.
+            ``["node_id", "module_id", "flow", "path", "name"]``. The state
+            table of a higher-order network (``states=True``) adds
+            ``"state_id"`` to the default, and ``"layer_id"`` for a multilayer
+            network: several of its rows share one ``node_id``, and these
+            columns tell them apart.
+
+            .. versionchanged:: 2.17
+                The default state table of a higher-order network names its
+                rows with ``"state_id"`` (and ``"layer_id"``). It used to
+                return the five first-order columns, in which the states of
+                one physical node were indistinguishable.
         states : bool, optional
             Use state nodes when ``True`` and physical nodes when ``False``
-            (the default).
+            (the default). The two differ for a higher-order (multilayer or
+            memory) network only.
         level : int, optional
             The module level reported by ``module_id``, as in
             :meth:`modules`. ``1`` (default) is the top (coarsest) level;
@@ -1504,17 +1575,24 @@ class Result(_ResultWritersMixin):
         resolved_level = resolve_level("to_dataframe", level, depth, depth_level)
         pandas = require_pandas("the DataFrame accessors")
 
+        snapshot = self._snapshot(resolved_level, states)
+        names = self._names
+
         if columns is None:
             columns = _DEFAULT_TO_DATAFRAME_COLUMNS
+            if states and self._have_memory:
+                # A row is a state node here, and several share one node_id;
+                # without its own id (and layer) a row cannot be told from its
+                # siblings. A memory network keeps every state in layer 0.
+                columns = (*columns, "state_id")
+                if any(snapshot.layer_id):
+                    columns = (*columns, "layer_id")
 
         requested_columns = list(columns)
         resolved_columns = [
             _DATAFRAME_COLUMN_ALIASES.get(column, column)
             for column in requested_columns
         ]
-
-        snapshot = self._snapshot(resolved_level, states)
-        names = self._names
 
         data = {}
         for requested, resolved in zip(
