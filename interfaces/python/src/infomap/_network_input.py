@@ -1,4 +1,5 @@
 from itertools import groupby
+from numbers import Integral
 
 
 def is_numpy_input(value):
@@ -232,7 +233,8 @@ def _node_rows(nodes):
             for node, attr in nodes.items()
         ]
     return [
-        _node_row(node) if isinstance(node, int) else _node_row(*node) for node in nodes
+        _node_row(int(node)) if isinstance(node, Integral) else _node_row(*node)
+        for node in nodes
     ]
 
 
