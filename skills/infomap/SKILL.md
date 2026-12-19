@@ -44,7 +44,8 @@ When the user already chose an interface, stay there unless a different interfac
 - Make examples reproducible by default: include `seed`, use meaningful `num_trials`, record Infomap version, input provenance, non-default options, and output artifacts.
 - Do not start expensive runs without consent. Use tiny smoke examples or `num_trials=1` for validation. Read `references/reproducibility.md` for rough runtime hints before you run large networks, notebook images, parameter sweeps, or many trials.
 - Distinguish top-level module assignments from hierarchical paths, and distinguish physical nodes from state nodes for higher-order or multilayer inputs.
-- Explain `two_level` versus multilevel only as much as the task needs.
+- Explain `two_level` versus multilevel only as much as the task needs, and do not add `two_level` from habit: the top level of the default hierarchy already is a flat partition.
+- Before you report a result, check what the run read: the weights (a NetworkX or igraph edge attribute not named `weight` is not used unless you name it), the direction (a link list or file runs undirected unless told otherwise), and the number of trials. `references/python.md` and `references/cli.md` say how.
 - Do not block users with broad method-validity warnings unless they ask for method comparison.
 
 ## Reference map
