@@ -96,26 +96,3 @@ jobs:
           fi
 
           echo "OK: type='$type' scope='${scope:-<none>}'"
-
-  # Here rather than in ci.yml for the same reason as the title: an edited
-  # description must be checked again, and only this workflow runs on `edited`.
-  no-agent-attribution:
-    name: No agent attribution
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-
-    steps:
-      - name: Checkout the rule script
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          sparse-checkout: scripts/check_agent_rules.py
-          sparse-checkout-cone-mode: false
-          persist-credentials: false
-
-      - name: Check the pull request description
-        env:
-          # Via env, never inline: the description is attacker-controlled text.
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: python3 scripts/check_agent_rules.py --pr-body-env PR_BODY

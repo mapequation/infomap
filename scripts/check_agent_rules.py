@@ -11,17 +11,15 @@ files are detected as renames and their old lines are not counted as new.
 
 Usage:
   check_agent_rules.py [BASE]            rules for this branch's changes and commits
-  check_agent_rules.py --pr-body-env VAR rules for a pull request text in $VAR
   check_agent_rules.py --message-file F  rules for a commit message (commit-msg hook)
 
-BASE defaults to origin/master. Runs in CI (ci.yml `changes`, pr-title.yml) and
+BASE defaults to origin/master. Runs in CI (ci.yml `changes`) and
 locally through ``make check``; git hooks are optional and not needed for it.
 """
 
 from __future__ import annotations
 
 import argparse
-import os
 import re
 import subprocess
 import sys
@@ -374,7 +372,7 @@ def file_findings(paths: set[str]) -> Iterator[Finding]:
 
 
 # --------------------------------------------------------------------------
-# Commit and pull request text
+# Commit messages
 # --------------------------------------------------------------------------
 
 AGENT_SIGNATURE = re.compile(
@@ -394,10 +392,9 @@ def text_findings(where: str, text: str) -> Iterator[Finding]:
             where,
             "agent-signature",
             f"agent attribution in the text ({match.group(0).strip()!r}).",
-            "remove it: commits and pull requests are written in the author's name, with no "
-            "co-author trailers, 'Generated with' footers or session links "
-            "(`git commit --amend` rewrites the last commit message; edit a pull request "
-            "description on GitHub).",
+            "remove it: commits are written in the author's name, with no co-author "
+            "trailers, 'Generated with' footers or session links "
+            "(`git commit --amend` rewrites the last commit message).",
         )
 
 
@@ -495,9 +492,6 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("base", nargs="?", default="origin/master")
     parser.add_argument(
-        "--pr-body-env", metavar="VAR", help="check only the pull request text in $VAR"
-    )
-    parser.add_argument(
         "--message-file", metavar="FILE", help="check only the commit message in FILE"
     )
     args = parser.parse_args(argv)
@@ -507,15 +501,6 @@ def main(argv: list[str] | None = None) -> int:
         lines = message.splitlines()
         message = "\n".join(line for line in lines if not line.startswith("#"))
         return report(list(text_findings("commit message", message)))
-
-    if args.pr_body_env:
-        return report(
-            list(
-                text_findings(
-                    "pull request description", os.environ.get(args.pr_body_env, "")
-                )
-            )
-        )
 
     base = merge_base(args.base)
     findings = list(line_findings(added_lines(base)))

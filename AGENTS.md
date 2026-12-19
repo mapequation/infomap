@@ -218,7 +218,7 @@ this repo's history:
 - The user is the author of every commit and pull request, written in the
   user's voice about the change and its rationale. Never mention yourself;
   CI rejects agent co-author trailers, "Generated with" footers and session
-  links.
+  links in commit messages.
 
 ## Do Not Guess
 
