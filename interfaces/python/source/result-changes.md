@@ -6,13 +6,18 @@ to rerun a published analysis or to check test outputs.
 
 The same rows are in
 [`RESULT_CHANGES.csv`](https://github.com/mapequation/infomap/blob/master/RESULT_CHANGES.csv)
-at the root of the repository, for scripts to read. The
+at the root of the repository, for scripts to read. Changes that are not
+released yet are in
+[`result-changes/`](https://github.com/mapequation/infomap/tree/master/result-changes),
+one file per pull request with the same columns, until the release moves them
+into `RESULT_CHANGES.csv`. The
 [CHANGELOG](https://github.com/mapequation/infomap/blob/master/CHANGELOG.md)
 lists every change. This page lists only the ones that change results.
 
 ## Columns
 
-- **version**: the first release with the change, or `unreleased`.
+- **version**: the first release with the change, or `unreleased` in
+  `result-changes/`.
 - **flags**: the command-line flags, by long name, that a run must use for the
   row to apply. Python and R take the same options with underscores. An empty
   field means the row does not depend on a flag: the description says which

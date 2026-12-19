@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,error,"A link line that cannot be parsed, such as a header row, comma-separated values or node names in a link list: the error names the expected format, source target [weight] with integer node ids separated by whitespace, after the quoted line. The prefix and exit code 2 are unchanged.",,1506

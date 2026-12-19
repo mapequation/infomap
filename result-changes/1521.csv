@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--fast-hierarchical-solution --cluster-data,codelength partition,"With -F and cluster data, a fine-tuned module whose sub-search merges seeded modules keeps each sub module's own flow. Each seeded module id got a copy of the merged module's flow, so the tree failed the flow invariant and the codelength was wrong: on the fuzzer's unbalanced network 4.22 bits for a tree that codes 3.16.",1347,1521

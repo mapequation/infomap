@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--two-level,error,"--cluster-data or embedded JSON paths with a ragged tree (a module with both a leaf and a sub-module as children) under --two-level: accepted, keeping each node's top-level module. It was rejected with the mixed-depth error, which itself suggests --two-level.",1469,1485

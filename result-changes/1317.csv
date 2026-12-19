@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--regularized --markov-time,codelength partition runs,"Multilayer input, FEATURES=regularized-multilayer build only: leaf enter and exit flow come from the links, without the flow on the inter-layer self-links. A module holding every node has no exit flow, and runs at a Markov time above 1 are no longer refused for negative flow. examples/networks/multilayer_intra.net reports its one-level codelength, 2.296 bits, instead of 2.672.",1287,1317
