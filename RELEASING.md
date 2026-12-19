@@ -80,9 +80,10 @@ Configure these integrations before the first release:
    `vX.Y.Z` tag. If a version field did not move, the issue is in
    `release-please-config.json` `extra-files`, not in the PR.
 
-   If `RESULT_CHANGES.csv` has `unreleased` rows, merge a small `docs:` PR
-   that sets them to `X.Y.Z` before you merge the release PR. Release Please
-   does not edit that file.
+   If `result-changes/` has files, merge a small `docs:` PR that runs
+   `python3 scripts/release_result_changes.py X.Y.Z` before you merge the
+   release PR. The script moves their rows into `RESULT_CHANGES.csv` as
+   `X.Y.Z` and deletes the files. Release Please does not edit either.
 
    The R package is not a separate Release Please component. Release Please
    bumps its committed `DESCRIPTION` version as a generic `extra-files` entry so
