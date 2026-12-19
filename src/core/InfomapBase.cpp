@@ -4726,7 +4726,9 @@ void InfomapBase::initOptimizer(bool forceNoMemory)
   if (lossy) {
     if (haveMetaData() || haveMemory() || isMultilayerNetwork())
       throw std::runtime_error("--lossy does not support memory, multilayer or meta-data input");
-    if (!isUndirectedFlow())
+    // undirdir has an undirected steady state but a directed coding, which the lossy
+    // objective does not price, and the flag check rejects it too (#1354).
+    if (!isUndirectedClustering())
       throw std::runtime_error("--lossy requires undirected flow");
   }
 #endif

@@ -36,6 +36,7 @@ TEST_CASE("Lossy: rejects unsupported configurations [fast][core][lossy]")
   };
   throws("--lossy --directed");
   throws("--lossy --flow-model directed");
+  throws("--lossy --flow-model undirdir");
   throws("--lossy --meta-data foo.txt");
   throws("--lossy --regularized");
   throws("--lossy --recorded-teleportation");
@@ -120,6 +121,17 @@ TEST_CASE("Lossy: the undirected-flow guard is reachable from the input, not onl
     InfomapWrapper im(defaultFlags("--lossy"));
     im.readInputData(networkFixturePath("twotriangles_flow.net"));
     im.setFlowModel(FlowModel::directed);
+    CHECK(messageOf([&] { im.run(); }) == "--lossy requires undirected flow");
+  }
+
+  SUBCASE("embedder setting --flow-model undirdir on a live instance")
+  {
+    // undirdir has an undirected steady state but a directed coding. The flag check
+    // rejects --lossy --flow-model undirdir, and the late guard used to let it through
+    // because it tested the flow, not the coding (#1354).
+    InfomapWrapper im(defaultFlags("--lossy"));
+    im.readInputData(networkFixturePath("twotriangles_flow.net"));
+    im.setFlowModel(FlowModel::undirdir);
     CHECK(messageOf([&] { im.run(); }) == "--lossy requires undirected flow");
   }
 }
