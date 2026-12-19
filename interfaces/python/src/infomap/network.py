@@ -18,9 +18,10 @@ loop is introduced.
 A :class:`Network` can be run directly via :func:`infomap.run` (or
 :meth:`Network.run`): the ``Network`` owns its ``Core`` and provides the minimal
 engine contract a :class:`infomap.result.Result` needs -- a mutable
-``_generation`` token bumped on every run plus its ``_core`` handle -- so the
-same :class:`~infomap.result.Result` construction works for a ``Network`` as for
-an :class:`Infomap`.
+``_generation`` token bumped on every run, its ``_core`` handle, and a weak
+reference to the latest ``Result`` -- so the same
+:class:`~infomap.result.Result` construction works for a ``Network`` as for an
+:class:`Infomap`.
 """
 
 from __future__ import annotations
@@ -125,10 +126,13 @@ class Network(_NetworkWritersMixin):
         # constructors replace it with the id->label mapping they build.
         self.node_id_to_label = {}
         # Run-generation token: incremented on every run(). A Result stamps the
-        # generation it was created in; node-level access on a stale Result
-        # (engine re-ran since) raises instead of reading freed memory. This is
-        # the minimal engine contract Result needs, mirroring Infomap.
+        # generation it was created in; a walk over the live engine from a
+        # stale Result (engine re-ran since) raises instead of reading freed
+        # memory. With the weak reference to the latest Result, which
+        # build_result sets, this is the minimal engine contract Result needs,
+        # mirroring Infomap.
         self._generation = 0
+        self._result_ref = None
         # Warn at most once per Network that its engine is silent for its whole
         # lifetime (routed logging / silent=False cannot re-enable it). A run
         # loop -- e.g. a markov_time sweep over a bundled dataset under
@@ -496,7 +500,7 @@ class Network(_NetworkWritersMixin):
             _warn_removed_overrides,
         )
         from ._run import _warn_inert_output_options
-        from .result import build_result
+        from .result import build_result, keep_previous_result
 
         if options is None:
             resolved = Options()
@@ -576,6 +580,9 @@ class Network(_NetworkWritersMixin):
         _warn_inert_output_options(resolved, args, engine_emits=False)
 
         rendered_args = _construct_args(args, **resolved.to_kwargs())
+        # The run rebuilds the C++ result tree, so the Result of the previous
+        # run copies its node tables first, if anybody still holds it.
+        keep_previous_result(self)
         # classify=True mirrors Infomap.run(): input failures surfacing at
         # run time (cluster_data, meta_data) become NetworkParseError.
         if initial_partition is None:
@@ -860,12 +867,43 @@ class Network(_NetworkWritersMixin):
     def add_multilayer_intra_links(self, links: Any) -> Network:
         """Add several intra-layer links.
 
+        With intra-layer links only, Infomap couples the layers itself: at each
+        step the random walker relaxes to another layer of its current physical
+        node with probability ``multilayer_relax_rate`` (default ``0.15``).
+        Add explicit couplings with :meth:`add_multilayer_inter_links` instead.
+
         Parameters
         ----------
         links : iterable of tuples
             Iterable of tuples of the form
             ``(layer_id, source_node_id, target_node_id, [weight])``.
             NumPy arrays must be 2-dimensional with 3 or 4 columns.
+
+        Examples
+        --------
+        Two layers that share physical node ``1``. A multilayer result assigns
+        modules to state nodes, one per (layer, node), so read it with
+        ``states=True``:
+
+        >>> import infomap
+        >>> network = infomap.Network()
+        >>> _ = network.add_multilayer_intra_links([
+        ...     (1, 1, 2), (1, 2, 3), (1, 3, 1),  # layer 1: nodes 1, 2, 3
+        ...     (2, 1, 4), (2, 4, 5), (2, 5, 1),  # layer 2: nodes 1, 4, 5
+        ... ])
+        >>> result = infomap.run(network, seed=123)
+        >>> for node in result.nodes(states=True):
+        ...     print(node.layer_id, node.node_id, node.module_id)
+        1 1 1
+        1 2 1
+        1 3 1
+        2 4 2
+        2 5 2
+        2 1 2
+
+        Node ``1`` is in both modules, once per layer.
+        ``result.to_dataframe(states=True)`` gives the same rows as a table,
+        with ``state_id`` and ``layer_id`` columns.
         """
         _add_bulk_links(
             links,

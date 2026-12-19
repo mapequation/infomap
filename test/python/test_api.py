@@ -265,13 +265,13 @@ def test_result_summary_stays_valid_after_rerun(make_infomap):
     result = im.run()
 
     before = result.summary()
-    im.run()  # re-run: the Result is now stale for node-level access
+    im.run()  # re-run: the Result is now stale, and no longer reads the engine
 
     # summary reads only the eager snapshot scalars, so it stays valid and
-    # never raises, unlike node-level access on a stale Result.
+    # never raises, unlike a walk over the engine from a stale Result.
     assert result.summary() == before
     with pytest.raises(infomap_module.StaleResultError):
-        result.to_dataframe()
+        list(result.tree())
 
 
 def test_result_to_series_matches_summary():
