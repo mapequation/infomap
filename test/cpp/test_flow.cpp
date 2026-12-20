@@ -1909,9 +1909,9 @@ TEST_CASE("A search that starts within the layers finds the modules of a search 
     const auto layerwise = multilayerSearch(intraLinks, flags + layerwiseStartFlag);
     REQUIRE(layerwise.edgesOnDemand);
     CHECK(atOnce.log.find(layerwiseStartTrace) == std::string::npos);
-    // Trials that run in parallel write no trace
-    const bool tracesTrials = flags.find("--parallel-trials") == std::string::npos;
-    CHECK((layerwise.log.find(layerwiseStartTrace) != std::string::npos) == tracesTrials);
+    // Trials that run in parallel write no trace, and a build without threads runs them in turn
+    if (flags.find("--parallel-trials") == std::string::npos)
+      CHECK(layerwise.log.find(layerwiseStartTrace) != std::string::npos);
     CHECK(layerwise.partition.size() == 3);
     CHECK(layerwise.partition == atOnce.partition);
     infomap::test::checkApproxCodelength(layerwise.codelength, atOnce.codelength, 1e-10);
