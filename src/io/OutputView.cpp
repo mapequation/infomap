@@ -134,8 +134,9 @@ OutputModuleLinks OutputView::moduleLinks()
   OutputModuleLinks moduleLinks;
   const bool undirected = m_infomap.isUndirectedClustering();
 
+  InfomapBase::EdgeScratch edgeScratch;
   for (auto& leaf : m_infomap.leafNodes()) {
-    for (auto& link : leaf->outEdges()) {
+    for (auto& link : m_infomap.outEdges(*leaf, edgeScratch)) {
       const double flow = link->data.flow;
       auto& sourceTarget = stateTargets[link->source->stateId];
       auto& targetTarget = stateTargets[link->target->stateId];

@@ -2150,6 +2150,7 @@ InfomapBase& InfomapBase::initTree(const NodePaths& tree)
   auto numNodesWithoutClusterInfo = 0;
 
   // Set orphaned nodes to their own or neighbouring module
+  EdgeScratch orphanEdgeScratch;
   for (auto& leafNode : m_leafNodes) {
     if (leafNode->parent != nullptr) {
       continue;
@@ -2158,7 +2159,7 @@ InfomapBase& InfomapBase::initTree(const NodePaths& tree)
     ++numNodesWithoutClusterInfo;
     if (assignToNeighbouringModule) {
       // Take first neighbour that has a module assigned
-      for (auto& edge : leafNode->outEdges()) {
+      for (auto& edge : outEdges(*leafNode, orphanEdgeScratch)) {
         if (edge->target->parent != nullptr) {
           edge->target->parent->addChild(leafNode);
           ++numNodesAddedToNeighbouringModules;
@@ -2167,7 +2168,7 @@ InfomapBase& InfomapBase::initTree(const NodePaths& tree)
       }
       // Check incoming links if still orphan
       if (leafNode->parent == nullptr) {
-        for (auto& edge : leafNode->inEdges()) {
+        for (auto& edge : inEdges(*leafNode, orphanEdgeScratch)) {
           if (edge->source->parent != nullptr) {
             edge->source->parent->addChild(leafNode);
             ++numNodesAddedToNeighbouringModules;
@@ -2353,12 +2354,13 @@ InfomapBase::ResolvedPartition InfomapBase::resolvePartition(const PartitionRows
 
   if (assignToNeighbouringModule) {
     Console::note(1, "{} nodes not found in cluster file are put into neighbouring modules if possible.", numNodesWithoutClusterInfo);
+    EdgeScratch edgeScratch;
     for (unsigned int i = 0; i < numNodes; ++i) {
       if (placed[i] != 0)
         continue;
       // Check out edges greedily for connected modules
       auto& node = *m_leafNodes[i];
-      for (auto& e : node.outEdges()) {
+      for (auto& e : outEdges(node, edgeScratch)) {
         const auto targetNodeIndex = leafIndex.find(e->target->stateId)->second;
         if (placed[targetNodeIndex] != 0) {
           placed[i] = 1;
@@ -2368,7 +2370,7 @@ InfomapBase::ResolvedPartition InfomapBase::resolvePartition(const PartitionRows
       }
       if (placed[i] == 0) {
         // Check in edges greedily for connected modules
-        for (auto& e : node.inEdges()) {
+        for (auto& e : inEdges(node, edgeScratch)) {
           const auto sourceNodeIndex = leafIndex.find(e->source->stateId)->second;
           if (placed[sourceNodeIndex] != 0) {
             placed[i] = 1;
@@ -2496,9 +2498,22 @@ void InfomapBase::generateSubNetwork(Network& network)
     Console::detail(1, "with {} meta-data records in {} dimensions", metaData.size(), numMetaDataDimensions);
   }
 
+  // With the links in factored form, the leaf nodes get their edges from it when asked
+  // instead of storing one for every link it stands for. What rescales single edges or
+  // reads the stored ones from several threads keeps the stored edges.
+  m_virtualLeafEdges = nullptr;
+  m_ownVirtualLeafEdges.reset();
+  bool useVirtualLeafEdges = network.haveImplicitLinks() && !variableMarkovTime && !innerParallelization && VirtualLeafEdges::supports(network);
+#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
+  // The lossy map equation reads the stored edges of the leaf nodes
+  if (lossy)
+    useVirtualLeafEdges = false;
+#endif
+
   m_leafNodes.reserve(numNodes);
   m_nodePool.reserve(numNodes);
-  m_edgePool.reserve(network.numLinks());
+  if (!useVirtualLeafEdges)
+    m_edgePool.reserve(network.numLinks());
   double sumNodeFlow = 0.0;
   double sumTeleFlow = 0.0;
   std::unordered_map<unsigned int, unsigned int> nodeIndexMap;
@@ -2563,12 +2578,18 @@ void InfomapBase::generateSubNetwork(Network& network)
     Console::detail(1, "rescale link flow with global Markov time {:g}", markovTime);
   }
 
-  network.forEachLink([&](unsigned int sourceIndex, unsigned int targetIndex, double weight, double& flow) {
-    // Ignore self-links in optimization as it doesn't change enter/exit flow on modular level
-    if (sourceIndex != targetIndex) {
-      m_leafNodes[sourceIndex]->addOutEdge(*m_leafNodes[targetIndex], weight, flow * markovTime);
-    }
-  });
+  if (useVirtualLeafEdges) {
+    Console::detail(1, "reading the links between state nodes from their factored form");
+    m_ownVirtualLeafEdges = std::make_unique<VirtualLeafEdges>(network.sharedImplicitLinks(), m_leafNodes, markovTime);
+    m_virtualLeafEdges = m_ownVirtualLeafEdges.get();
+  } else {
+    network.forEachLink([&](unsigned int sourceIndex, unsigned int targetIndex, double weight, double& flow) {
+      // Ignore self-links in optimization as it doesn't change enter/exit flow on modular level
+      if (sourceIndex != targetIndex) {
+        m_leafNodes[sourceIndex]->addOutEdge(*m_leafNodes[targetIndex], weight, flow * markovTime);
+      }
+    });
+  }
 
   if (variableMarkovTime) {
     Console::detail(1, "rescale link flow with variable Markov time");
@@ -2585,19 +2606,20 @@ void InfomapBase::generateSubNetwork(Network& network)
   unsigned int maxInDegree = 0;
   std::vector<double> entropies(numNodes, 0);
 
+  EdgeScratch edgeScratch;
   for (unsigned i = 0; i < numNodes; ++i) {
     InfoNode& node = *m_leafNodes[i];
-    maxDegree = std::max(maxDegree, node.degree());
-    maxOutDegree = std::max(maxOutDegree, node.outDegree());
-    maxInDegree = std::max(maxInDegree, node.inDegree());
+    maxDegree = std::max(maxDegree, degree(node));
+    maxOutDegree = std::max(maxOutDegree, outDegree(node));
+    maxInDegree = std::max(maxInDegree, inDegree(node));
     double entropy = 0;
     double sumOut = 0;
-    for (InfoEdge* e : node.outEdges()) {
+    for (InfoEdge* e : outEdges(node, edgeScratch)) {
       entropy -= infomath::plogp(e->data.weight);
       sumOut += e->data.weight;
     }
     if (isUndirectedFlow()) {
-      for (InfoEdge* e : node.inEdges()) {
+      for (InfoEdge* e : inEdges(node, edgeScratch)) {
         entropy -= infomath::plogp(e->data.weight);
         sumOut += e->data.weight;
       }
@@ -2691,8 +2713,9 @@ void InfomapBase::generateSubNetwork(InfoNode& parent)
   // One flag per out-link, in iteration order, so each link is looked up once.
   std::vector<char> isInternalEdge;
   unsigned int numInternalEdges = 0;
+  EdgeScratch edgeScratch;
   for (InfoNode& node : parent) {
-    for (InfoEdge* e : node.outEdges()) {
+    for (InfoEdge* e : outEdges(node, edgeScratch)) {
       const bool isInternal = isOwnNode(e->target);
       isInternalEdge.push_back(isInternal);
       numInternalEdges += isInternal;
@@ -2715,7 +2738,7 @@ void InfomapBase::generateSubNetwork(InfoNode& parent)
   // Clone edges
   std::size_t edgeIndex = 0;
   for (InfoNode& node : parent) {
-    for (InfoEdge* e : node.outEdges()) {
+    for (InfoEdge* e : outEdges(node, edgeScratch)) {
       InfoEdge& edge = *e;
       // If neighbour node is within the same module, add the link to this subnetwork.
       if (isInternalEdge[edgeIndex++]) {
@@ -2969,6 +2992,8 @@ void InfomapBase::partition()
     initPartition();
     consolidateModules(false);
   }
+  if (multilayerLayerwiseStart && m_ownVirtualLeafEdges != nullptr && !haveModules())
+    findTopModulesWithinLayers();
   findTopModulesRepeatedly(levelAggregationLimit);
 
   double newCodelength = getCodelength();
@@ -3121,6 +3146,7 @@ void InfomapBase::initEnterExitFlow()
   // Calculate enter/exit
   double alpha = teleportationProbability;
   double beta = 1.0 - alpha;
+  EdgeScratch edgeScratch;
 
   for (auto* n : m_leafNodes) {
     n->data.enterFlow = n->data.exitFlow = 0.0;
@@ -3145,7 +3171,7 @@ void InfomapBase::initEnterExitFlow()
     }
     for (auto* n : m_leafNodes) {
       auto& node = *n;
-      for (InfoEdge* e : node.outEdges()) {
+      for (InfoEdge* e : outEdges(node, edgeScratch)) {
         InfoEdge& edge = *e;
         if (undirectedLinks) {
           double halfFlow = edge.data.flow / 2;
@@ -3183,7 +3209,7 @@ void InfomapBase::initEnterExitFlow()
     }
     for (auto* n : m_leafNodes) {
       auto& node = *n;
-      for (InfoEdge* e : node.outEdges()) {
+      for (InfoEdge* e : outEdges(node, edgeScratch)) {
         InfoEdge& edge = *e;
         // Self-links not included here, should not add to enter and exit flow in its enclosing module
         edge.source->data.exitFlow += edge.data.flow;
@@ -3203,7 +3229,7 @@ void InfomapBase::initEnterExitFlow()
       if (node.data.danglingFlow > 0.0) {
         node.data.teleportFlow = node.data.flow;
       }
-      for (InfoEdge* e : node.outEdges()) {
+      for (InfoEdge* e : outEdges(node, edgeScratch)) {
         InfoEdge& edge = *e;
         // Self-links not included here, should not add to enter and exit flow in its enclosing module
         double halfFlow = edge.data.flow / 2;
@@ -3250,9 +3276,10 @@ void InfomapBase::aggregateFlowValuesFromLeafToRoot()
   }
 
   // Aggregate enter and exit flow between modules
+  EdgeScratch edgeScratch;
   for (auto& leafNode : m_leafNodes) {
     auto& leafNodeSource = *leafNode;
-    for (InfoEdge* e : leafNodeSource.outEdges()) {
+    for (InfoEdge* e : outEdges(leafNodeSource, edgeScratch)) {
       auto& edge = *e;
       auto& leafNodeTarget = edge.target;
       double linkFlow = edge.data.flow;
@@ -3568,11 +3595,48 @@ void InfomapBase::findTopModulesRepeatedly(unsigned int maxLevels)
   Console::detail(1, 2, "iter {}: codelength {} {} {}, {} modules ({} non-trivial); passes ({}*loops): {}", m_tuneIterationIndex + 1, initialCodelength, Console::arrow(), io::stringify(*this), numTopModules(), m_numNonTrivialTopModules, m_isCoarseTune ? "modules" : "nodes", io::stringify(passList, ", "));
 }
 
-unsigned int InfomapBase::fineTune()
+// The first part of a search with --multilayer-layerwise-start: find modules as
+// findTopModulesRepeatedly() does, but let a node join the modules of its own layer only.
+//
+// A state node has links to its own layer, which are its intra-layer links, and by
+// relaxation to the other layers of its physical node. While every module lies within one
+// layer, all flow between a node and a module of its layer is on the intra-layer links, so
+// they price a move exactly: every other link leaves the node's module before the move and
+// after it, and that flow is in the node's enter and exit flow already. A sweep then reads
+// the intra-layer links instead of that many links times the number of layers.
+//
+// The modules found have the edges of their layers only. They are built again from the
+// leaf nodes with all edges, for the search to go on from them across the layers.
+void InfomapBase::findTopModulesWithinLayers()
 {
-  if (depthOfFirstLeaf() != 2)
-    throw std::logic_error("InfomapBase::fineTune() called but the tree is not two-level");
+  struct WithinLayers {
+    explicit WithinLayers(bool& flag) : m_flag(flag) { m_flag = true; }
+    ~WithinLayers() { m_flag = false; }
+    WithinLayers(const WithinLayers&) = delete;
+    WithinLayers& operator=(const WithinLayers&) = delete;
+    bool& m_flag;
+  };
+  {
+    WithinLayers withinLayers(m_searchesWithinLayers);
+    findTopModulesRepeatedly(levelAggregationLimit);
+  }
+  Console::detail(1, 2, "within the layers: codelength {}, {} modules", io::stringify(*this), numTopModules());
 
+#if INFOMAP_CHECK_INVARIANTS
+  const double codelengthWithinLayers = getCodelength();
+#endif
+  moveLeafNodesToTopModules();
+#if INFOMAP_CHECK_INVARIANTS
+  // The same modules, now priced on all edges
+  checkCodelength(codelengthWithinLayers, getCodelength(), "the search within the layers");
+#endif
+  root().replaceChildrenWithGrandChildren();
+  consolidateModules(false);
+  checkInvariants(m_root, "the search within the layers");
+}
+
+void InfomapBase::moveLeafNodesToTopModules()
+{
   setActiveNetworkFromLeafs();
   initPartition();
 
@@ -3588,6 +3652,14 @@ unsigned int InfomapBase::fineTune()
     modules[i] = m_leafNodes[i]->parent->index;
   }
   moveActiveNodesToPredefinedModules(modules);
+}
+
+unsigned int InfomapBase::fineTune()
+{
+  if (depthOfFirstLeaf() != 2)
+    throw std::logic_error("InfomapBase::fineTune() called but the tree is not two-level");
+
+  moveLeafNodesToTopModules();
 
   Log(3).print(" -> moved to codelength {} in {} existing modules. Try tuning...\n", io::stringify(*this), numActiveModules());
 

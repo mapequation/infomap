@@ -682,7 +682,7 @@ bool Network::generateImplicitStateNetworkFromMultilayer()
   Log(1) << std::flush;
 
   // The counts and sums of the links the factored form stands for, as adding them one by one gives
-  m_implicitLinks = std::make_unique<ImplicitLinks>();
+  m_implicitLinks = std::make_shared<ImplicitLinks>();
   m_implicitLinks->build = std::move(build);
   m_implicitLinks->numLinks = numLinks;
   m_numLinks = static_cast<unsigned int>(std::min<unsigned long long>(numLinks, std::numeric_limits<unsigned int>::max()));

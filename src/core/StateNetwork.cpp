@@ -1047,6 +1047,67 @@ void StateNetwork::buildImplicitLinks()
   }
   links.build.reset();
 
+  // The same links by physical node, sorted by target: every target belongs to one layer
+  // and so to one state node of the physical node, which makes the order unique
+  const unsigned int numGroups = links.numGroups();
+  links.groupLinkOffsets.assign(numGroups + 1, 0);
+  for (unsigned int group = 0; group < numGroups; ++group) {
+    unsigned int degree = 0;
+    for (unsigned int i = links.groupOffsets[group]; i < links.groupOffsets[group + 1]; ++i) {
+      degree += links.intraDegree(links.groupNodes[i]);
+    }
+    links.groupLinkOffsets[group + 1] = links.groupLinkOffsets[group] + degree;
+  }
+  links.groupLinkSources.resize(numIntraLinks);
+  links.groupLinkTargets.resize(numIntraLinks);
+  links.groupLinkWeights.resize(numIntraLinks);
+  {
+    struct GroupLink {
+      unsigned int target;
+      unsigned int source;
+      double weight;
+    };
+    std::vector<GroupLink> groupLinks;
+    for (unsigned int group = 0; group < numGroups; ++group) {
+      groupLinks.clear();
+      for (unsigned int i = links.groupOffsets[group]; i < links.groupOffsets[group + 1]; ++i) {
+        const unsigned int u = links.groupNodes[i];
+        for (unsigned int e = links.offsets[u]; e < links.offsets[u + 1]; ++e) {
+          groupLinks.push_back({ links.targets[e], u, links.weights[e] });
+        }
+      }
+      std::sort(groupLinks.begin(), groupLinks.end(), [](const GroupLink& a, const GroupLink& b) { return a.target < b.target; });
+      unsigned int next = links.groupLinkOffsets[group];
+      for (const auto& link : groupLinks) {
+        links.groupLinkSources[next] = link.source;
+        links.groupLinkTargets[next] = link.target;
+        links.groupLinkWeights[next] = link.weight;
+        ++next;
+      }
+    }
+  }
+
+  // The same links by target, sorted by source: the sources are visited in ascending order
+  links.inOffsets.assign(numNodes + 1, 0);
+  for (std::size_t i = 0; i < numIntraLinks; ++i) {
+    ++links.inOffsets[links.targets[i] + 1];
+  }
+  for (unsigned int i = 0; i < numNodes; ++i) {
+    links.inOffsets[i + 1] += links.inOffsets[i];
+  }
+  links.inSources.resize(numIntraLinks);
+  links.inWeights.resize(numIntraLinks);
+  {
+    std::vector<unsigned int> next(links.inOffsets.begin(), links.inOffsets.end() - 1);
+    for (unsigned int u = 0; u < numNodes; ++u) {
+      for (unsigned int e = links.offsets[u]; e < links.offsets[u + 1]; ++e) {
+        const unsigned int position = next[links.targets[e]]++;
+        links.inSources[position] = u;
+        links.inWeights[position] = links.weights[e];
+      }
+    }
+  }
+
   // No link is stored as a link of its own
   m_linkOffsets.assign(numNodes + 1, 0);
   std::vector<unsigned int>().swap(m_linkTargets);

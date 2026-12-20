@@ -82,6 +82,7 @@ export type Arguments = Partial<{
   multilayerRelaxLimitDown: number;
   multilayerRelaxByJsd: boolean;
   multilayerRelaxToSelf: boolean;
+  multilayerLayerwiseStart: boolean;
   // accuracy
   seed: number;
   numTrials: number;
@@ -284,6 +285,8 @@ export default function argumentsToString(args: Arguments) {
   if (args.multilayerRelaxByJsd) result += " --multilayer-relax-by-jsd";
 
   if (args.multilayerRelaxToSelf) result += " --multilayer-relax-to-self";
+
+  if (args.multilayerLayerwiseStart) result += " --multilayer-layerwise-start";
 
   if (args.seed != null) result += " --seed " + args.seed;
 

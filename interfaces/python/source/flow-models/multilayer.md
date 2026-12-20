@@ -414,6 +414,38 @@ assert abs(result_self.codelength - result.codelength) < 1e-10
 assert n_links_self < n_links_default
 ```
 
+### Starting the search within the layers
+
+With many layers, most of a run goes to the simulated links between them: each
+intra-layer link stands for one link per layer of its source node.
+`multilayer_layerwise_start=True` starts the search without them. State nodes
+first join modules of their own layer only, which the intra-layer links alone
+price exactly, and the search then goes on across the layers from those modules.
+
+The start is several times faster on networks with tens of layers, and it uses
+less memory. It is a different search, so it can end in another partition. It
+does well when the layers carry structure of their own and the relax rate is
+low. With a relax rate of 0.5 or more and layers that are sparse or noisy it can
+find a clearly worse partition, so it is off by default. It applies when Infomap
+simulates the coupling by node strength without a relax limit:
+
+```{code-cell} python
+net_layerwise = Network()
+for layer, src, tgt, w in intra_links:
+    net_layerwise.add_multilayer_intra_link(layer, src, tgt, w)
+
+result_layerwise = run(net_layerwise,
+                       options=Options(multilayer_relax_rate=0.15,
+                                       multilayer_layerwise_start=True),
+                       seed=123, num_trials=10)
+
+print(f"Modules found: {result_layerwise.num_top_modules}")
+print(f"Codelength   : {result_layerwise.codelength:.4f} bits")
+
+# The same modules on this small network.
+assert abs(result_layerwise.codelength - result.codelength) < 1e-10
+```
+
 ## API pointers
 
 - Build multilayer input with {meth}`~infomap.Network.add_multilayer_intra_link`,
@@ -444,6 +476,7 @@ out-neighbours in the target layer:
 | `multilayer_relax_limit_down` | `-1` | The same cap, counting only towards lower layer ids |
 | `multilayer_relax_by_jsd` | `False` | Weight relaxation by neighbourhood similarity; see {doc}`/flow-models/temporal` |
 | `multilayer_relax_to_self` | `False` | Relax to the node's own copy in the target layer, not to its out-neighbours; smaller state network, identical flow for coherent partitions |
+| `multilayer_layerwise_start` | `False` | Start the search within each layer before it goes on across the layers; faster on many layers, another search path |
 
 ## Going deeper
 
