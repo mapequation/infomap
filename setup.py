@@ -67,6 +67,13 @@ def resolve_build_jobs():
 
 
 class BuildExt(build_ext):
+    def get_ext_filename(self, fullname):
+        # setuptools names an abi3 extension after the Python that builds it,
+        # with a platform tag that only 3.15 and later import. The wheel is
+        # tagged for the lowest supported Python, so keep the name that every
+        # version imports.
+        return build_config.abi3_extension_filename(super().get_ext_filename(fullname))
+
     def remove_shadowing_extensions(self, extension_path):
         # An interpreter imports an extension tagged for its own version ahead
         # of an abi3 one. A version-tagged build beside the abi3 extension

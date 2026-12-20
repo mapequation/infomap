@@ -304,6 +304,19 @@ def python_limited_api(requires_python):
     return {"macro": f"0x{major:02X}{minor:02X}0000", "tag": f"cp{major}{minor}"}
 
 
+def abi3_extension_filename(filename):
+    """The name under which every Python with a stable ABI imports `filename`.
+
+    Python 3.15 also imports an abi3 extension whose suffix names the platform,
+    such as '.abi3-x86_64-linux-gnu.so', and setuptools gives the extension
+    that name when it builds on such a Python. Older versions look only for
+    '.abi3.so', so they cannot import the file although the wheel's tag says
+    they can. Returns the name without the platform; any other name, such as
+    Windows' '.pyd' or a version-tagged one, comes back unchanged.
+    """
+    return re.sub(r"\.abi3-[^./\\]+(\.[^./\\]+)$", r".abi3\1", filename)
+
+
 def shadowing_extension_names(filename, extension_suffixes):
     """The file names an interpreter imports in preference to the extension `filename`.
 

@@ -209,7 +209,9 @@ prerelease workflows still build the Python sdist and platform wheels.
 
 The extension builds against the limited API of the lowest supported Python,
 the floor in `requires-python`, so it is an abi3 extension: one wheel per
-platform serves every supported Python version. An interpreter prefers an
+platform serves every supported Python version. The file is named
+`_infomap.abi3.so` (`_infomap.pyd` on Windows) whichever Python builds it,
+because that is the name all of them import. An interpreter prefers an
 extension tagged for its own version, so the build removes such a
 version-tagged `_infomap` beside the abi3 one it produces. Free-threaded
 CPython cannot load abi3 extensions and gets an extension built for its own

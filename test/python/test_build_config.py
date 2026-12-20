@@ -384,9 +384,42 @@ def test_limited_api_refuses_a_floor_it_cannot_read(specifier):
         build_config.python_limited_api(specifier)
 
 
+@pytest.mark.parametrize(
+    ("built", "portable"),
+    [
+        ("infomap/_infomap.abi3-x86_64-linux-gnu.so", "infomap/_infomap.abi3.so"),
+        ("infomap/_infomap.abi3-aarch64-linux-gnu.so", "infomap/_infomap.abi3.so"),
+        ("infomap/_infomap.abi3-darwin.so", "infomap/_infomap.abi3.so"),
+        ("infomap/_infomap.abi3.so", "infomap/_infomap.abi3.so"),
+        ("infomap\\_infomap.pyd", "infomap\\_infomap.pyd"),
+        (
+            "infomap/_infomap.cpython-314t-x86_64-linux-gnu.so",
+            "infomap/_infomap.cpython-314t-x86_64-linux-gnu.so",
+        ),
+    ],
+)
+def test_the_abi3_extension_keeps_the_name_every_python_imports(built, portable):
+    # Python 3.14 and older do not look for the platform-tagged name, so a
+    # wheel that carries it imports only on the versions that do.
+    assert build_config.abi3_extension_filename(built) == portable
+
+
 def test_a_version_tagged_extension_shadows_the_abi3_one():
     linux = [".cpython-313-x86_64-linux-gnu.so", ".abi3.so", ".so"]
+    linux_with_platform_tag = [
+        ".cpython-315-x86_64-linux-gnu.so",
+        ".abi3-x86_64-linux-gnu.so",
+        ".abi3.so",
+        ".so",
+    ]
     windows = [".cp313-win_amd64.pyd", ".pyd"]
+
+    assert build_config.shadowing_extension_names(
+        "_infomap.abi3.so", linux_with_platform_tag
+    ) == [
+        "_infomap.cpython-315-x86_64-linux-gnu.so",
+        "_infomap.abi3-x86_64-linux-gnu.so",
+    ]
 
     assert build_config.shadowing_extension_names("_infomap.abi3.so", linux) == [
         "_infomap.cpython-313-x86_64-linux-gnu.so"
