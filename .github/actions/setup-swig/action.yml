@@ -29,8 +29,21 @@ runs:
       shell: bash
       run: |
         swig_prefix="$RUNNER_TOOL_CACHE/swig/${{ inputs.swig-version }}/$RUNNER_ARCH"
-        curl -L --retry 3 --output /tmp/swig.tar.gz \
-          https://downloads.sourceforge.net/project/swig/swig/swig-${{ inputs.swig-version }}/swig-${{ inputs.swig-version }}.tar.gz
+        swig_url="https://downloads.sourceforge.net/project/swig/swig/swig-${{ inputs.swig-version }}/swig-${{ inputs.swig-version }}.tar.gz"
+        # A SourceForge mirror sometimes returns an empty or cut-off file with
+        # a success status, which curl accepts. Test the archive and ask
+        # again, so that a bad mirror costs a retry and not the job.
+        for attempt in 1 2 3 4 5; do
+          if curl --fail --location --retry 3 --output /tmp/swig.tar.gz "$swig_url" \
+            && gzip --test /tmp/swig.tar.gz; then
+            break
+          fi
+          if [ "$attempt" -eq 5 ]; then
+            echo "::error::No complete SWIG ${{ inputs.swig-version }} archive from $swig_url after $attempt attempts."
+            exit 1
+          fi
+          sleep $((attempt * 5))
+        done
         mkdir -p /tmp/swig-src
         tar -xzf /tmp/swig.tar.gz -C /tmp/swig-src --strip-components=1
         cd /tmp/swig-src
