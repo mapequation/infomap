@@ -77,31 +77,41 @@ export type DetailedInfomapOutput = {
   directed: boolean;
 };
 
-/** Runs Infomap on an infomap-network JSON document and returns its json output. */
-export type InfomapRunner = (network: string, args: string[]) => Promise<Tree>;
+/**
+ * How a runtime runs Infomap on an infomap-network JSON document, returning
+ * its json output.
+ */
+export interface InfomapBackend {
+  /** Loads the engine, so `runSync` can be called. */
+  ready(): Promise<void>;
+  /** Runs synchronously; throws if the engine is not loaded or cannot be. */
+  runSync(network: string, args: string[]): Tree;
+  runAsync(network: string, args: string[]): Promise<Tree>;
+}
 
-export interface IInfomap {
-  <
-    NodeAttributes extends Attributes = Attributes,
-    EdgeAttributes extends Attributes = Attributes,
-  >(
-    graph: Graph<NodeAttributes, EdgeAttributes>,
-    options?: InfomapOptions<NodeAttributes, EdgeAttributes>,
-  ): Promise<InfomapMapping>;
-  assign<
-    NodeAttributes extends Attributes = Attributes,
-    EdgeAttributes extends Attributes = Attributes,
-  >(
-    graph: Graph<NodeAttributes, EdgeAttributes>,
-    options?: InfomapOptions<NodeAttributes, EdgeAttributes>,
-  ): Promise<void>;
-  detailed<
-    NodeAttributes extends Attributes = Attributes,
-    EdgeAttributes extends Attributes = Attributes,
-  >(
-    graph: Graph<NodeAttributes, EdgeAttributes>,
-    options?: InfomapOptions<NodeAttributes, EdgeAttributes>,
-  ): Promise<DetailedInfomapOutput>;
+type Generic<Return> = <
+  NodeAttributes extends Attributes = Attributes,
+  EdgeAttributes extends Attributes = Attributes,
+>(
+  graph: Graph<NodeAttributes, EdgeAttributes>,
+  options?: InfomapOptions<NodeAttributes, EdgeAttributes>,
+) => Return;
+
+export interface IInfomapAsync extends Generic<Promise<InfomapMapping>> {
+  assign: Generic<Promise<void>>;
+  detailed: Generic<Promise<DetailedInfomapOutput>>;
+}
+
+export interface IInfomap extends Generic<InfomapMapping> {
+  assign: Generic<void>;
+  detailed: Generic<DetailedInfomapOutput>;
+  /**
+   * Loads the WebAssembly engine. Await it once before the synchronous
+   * functions, which are available in Node.js.
+   */
+  ready(): Promise<void>;
+  /** The same functions returning promises; they load the engine themselves. */
+  async: IInfomapAsync;
 }
 
 type AnyGraph = Graph<Attributes, Attributes>;
@@ -238,69 +248,111 @@ export function graphToNetwork(graph: AnyGraph, options: AnyOptions = {}) {
   return { network: JSON.stringify(network), keys, directed };
 }
 
-export function createInfomap(runner: InfomapRunner): IInfomap {
-  async function detailed(
-    graph: AnyGraph,
-    options: AnyOptions = {},
-  ): Promise<DetailedInfomapOutput> {
-    if (!isGraph(graph)) {
-      throw new TypeError(
-        "graphology-communities-infomap: the given graph is not a valid graphology instance",
-      );
-    }
+function checkGraph(graph: unknown): asserts graph is AnyGraph {
+  if (!isGraph(graph)) {
+    throw new TypeError(
+      "graphology-communities-infomap: the given graph is not a valid graphology instance",
+    );
+  }
+}
 
-    const { network, keys, directed } = graphToNetwork(graph, options);
-    const communities: InfomapMapping = {};
-    const paths: { [node: string]: number[] } = {};
-    const flow: { [node: string]: number } = {};
+function toDetailed(
+  keys: string[],
+  directed: boolean,
+  tree: Tree | null,
+): DetailedInfomapOutput {
+  const communities: InfomapMapping = {};
+  const paths: { [node: string]: number[] } = {};
+  const flow: { [node: string]: number } = {};
 
-    if (keys.length === 0) {
-      return {
-        communities,
-        count: 0,
-        codelength: 0,
-        relativeCodelengthSavings: 0,
-        numLevels: 0,
-        paths,
-        flow,
-        directed,
-      };
-    }
-
-    const tree = await runner(network, buildArgs(options));
-
-    for (const node of tree.nodes) {
-      const key = keys[node.id];
-      communities[key] = node.path[0] - 1;
-      paths[key] = node.path;
-      flow[key] = node.flow ?? 0;
-    }
-
+  if (!tree) {
     return {
       communities,
-      count: tree.numTopModules,
-      codelength: tree.codelength,
-      relativeCodelengthSavings: tree.relativeCodelengthSavings,
-      numLevels: tree.numLevels,
+      count: 0,
+      codelength: 0,
+      relativeCodelengthSavings: 0,
+      numLevels: 0,
       paths,
       flow,
       directed,
     };
   }
 
-  const infomap = (async (graph: AnyGraph, options?: AnyOptions) =>
-    (await detailed(graph, options)).communities) as IInfomap;
+  for (const node of tree.nodes) {
+    const key = keys[node.id];
+    communities[key] = node.path[0] - 1;
+    paths[key] = node.path;
+    flow[key] = node.flow ?? 0;
+  }
 
+  return {
+    communities,
+    count: tree.numTopModules,
+    codelength: tree.codelength,
+    relativeCodelengthSavings: tree.relativeCodelengthSavings,
+    numLevels: tree.numLevels,
+    paths,
+    flow,
+    directed,
+  };
+}
+
+function assignCommunities(
+  graph: AnyGraph,
+  communities: InfomapMapping,
+  options: AnyOptions,
+) {
+  const attribute = options.nodeCommunityAttribute ?? "community";
+  graph.updateEachNodeAttributes((node, attributes) => {
+    attributes[attribute] = communities[node];
+    return attributes;
+  });
+}
+
+export function createInfomap(backend: InfomapBackend): IInfomap {
+  function detailed(
+    graph: AnyGraph,
+    options: AnyOptions = {},
+  ): DetailedInfomapOutput {
+    checkGraph(graph);
+    const { network, keys, directed } = graphToNetwork(graph, options);
+    const tree =
+      keys.length === 0 ? null : backend.runSync(network, buildArgs(options));
+    return toDetailed(keys, directed, tree);
+  }
+
+  async function detailedAsync(
+    graph: AnyGraph,
+    options: AnyOptions = {},
+  ): Promise<DetailedInfomapOutput> {
+    checkGraph(graph);
+    const { network, keys, directed } = graphToNetwork(graph, options);
+    const tree =
+      keys.length === 0
+        ? null
+        : await backend.runAsync(network, buildArgs(options));
+    return toDetailed(keys, directed, tree);
+  }
+
+  const infomapAsync = (async (graph: AnyGraph, options?: AnyOptions) =>
+    (await detailedAsync(graph, options)).communities) as IInfomapAsync;
+  infomapAsync.detailed = detailedAsync as IInfomapAsync["detailed"];
+  infomapAsync.assign = (async (graph: AnyGraph, options: AnyOptions = {}) => {
+    assignCommunities(
+      graph,
+      (await detailedAsync(graph, options)).communities,
+      options,
+    );
+  }) as IInfomapAsync["assign"];
+
+  const infomap = ((graph: AnyGraph, options?: AnyOptions) =>
+    detailed(graph, options).communities) as IInfomap;
   infomap.detailed = detailed as IInfomap["detailed"];
-
-  infomap.assign = (async (graph: AnyGraph, options: AnyOptions = {}) => {
-    const { communities } = await detailed(graph, options);
-    const attribute = options.nodeCommunityAttribute ?? "community";
-    graph.updateEachNodeAttributes((node, attributes) => {
-      attributes[attribute] = communities[node];
-      return attributes;
-    });
+  infomap.assign = ((graph: AnyGraph, options: AnyOptions = {}) => {
+    assignCommunities(graph, detailed(graph, options).communities, options);
   }) as IInfomap["assign"];
+  infomap.ready = () => backend.ready();
+  infomap.async = infomapAsync;
 
   return infomap;
 }

@@ -29,6 +29,8 @@ assert.equal(typeof resultCjsModule.getResultFiles, "function");
 assert.equal(esmModule.default.__version__, cjsModule.default.__version__);
 assert.equal(typeof nodeModule.run, "function");
 assert.equal(typeof nodeCjsModule.run, "function");
+assert.equal(typeof nodeModule.loadInfomap, "function");
+assert.equal(typeof nodeCjsModule.loadInfomap, "function");
 
 // Exercise the Node library (ESM and CJS) end to end against the real wasm.
 const network = "*Vertices 4\n*Edges\n1 2\n2 3\n3 1\n3 4\n";
@@ -232,6 +234,47 @@ for (const { label, run } of [
       `files["${name}"] was not refused`,
     );
   }
+}
+
+// loadInfomap runs synchronously on one engine. Runs must not see each other's
+// outputs or extra files, and a failed run must leave the engine usable.
+for (const { label, loadInfomap } of [
+  { label: "esm", loadInfomap: nodeModule.loadInfomap },
+  { label: "cjs", loadInfomap: nodeCjsModule.loadInfomap },
+]) {
+  const engine = await loadInfomap();
+  const twoModules = "*Vertices 6\n*Edges\n1 2\n2 3\n3 1\n4 5\n5 6\n6 4\n3 4\n";
+  const first = engine.run(network, { args: ["-o", "tree,json", "-2"] });
+  const second = engine.run(twoModules, { args: ["-o", "json", "-2"] });
+  assert.equal(second.tree, undefined, `${label} engine read an old tree back`);
+  assert.equal(second.json.nodes.length, 6, `${label} engine second run`);
+  // The tree header holds timings, so compare the node lines only.
+  const nodeLines = (tree) =>
+    tree.split("\n").filter((line) => !line.startsWith("#"));
+  assert.deepEqual(
+    nodeLines(engine.run(network, { args: ["-o", "tree,json", "-2"] }).tree),
+    nodeLines(first.tree),
+    `${label} engine gave another result on a rerun`,
+  );
+
+  const scored = engine.run(network, {
+    args: ["--no-infomap", "-o", "json", "--cluster-data", "split.clu"],
+    files: { "split.clu": "1 1\n2 1\n3 1\n4 2\n" },
+  });
+  assert.equal(scored.json.numTopModules, 2, `${label} engine extra file`);
+  assert.throws(
+    () =>
+      engine.run(network, {
+        args: ["--no-infomap", "-o", "json", "--cluster-data", "split.clu"],
+      }),
+    /Infomap exited/,
+    `${label} engine kept an extra file from an earlier run`,
+  );
+  assert.equal(
+    engine.run(network, { args: ["-o", "json"] }).json.nodes.length,
+    4,
+    `${label} engine after a failed run`,
+  );
 }
 
 // Exercise the `infomap` bin on real files, like the native binary.

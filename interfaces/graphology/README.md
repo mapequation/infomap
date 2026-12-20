@@ -33,30 +33,42 @@ npm install graphology-communities-infomap
 
 ## Usage
 
-The functions are asynchronous, because the WebAssembly engine loads
-asynchronously and runs in a worker in browsers. Apart from that, they work
-like their Louvain counterparts.
+In Node.js, the functions are synchronous and work like their Louvain
+counterparts, once the WebAssembly engine has loaded. Load it once with
+`await infomap.ready()`:
 
 ```js
 import infomap from "graphology-communities-infomap";
 
+await infomap.ready();
+
 // To retrieve the partition
-const communities = await infomap(graph);
+const communities = infomap(graph);
 
 // To directly assign communities as a node attribute
-await infomap.assign(graph);
+infomap.assign(graph);
 
 // If you need to pass custom options
-await infomap.assign(graph, {
+infomap.assign(graph, {
   numTrials: 10,
   markovTime: 1.2,
 });
 
 // If you want to return some details about the algorithm's execution
-const details = await infomap.detailed(graph);
+const details = infomap.detailed(graph);
 
 // If you want to ignore your graph's weights
-await infomap.assign(graph, { getEdgeWeight: null });
+infomap.assign(graph, { getEdgeWeight: null });
+```
+
+`infomap.async`, `infomap.async.assign` and `infomap.async.detailed` take the
+same arguments and return promises. They load the engine themselves, so they
+need no `ready()`. In browsers, only these work: Infomap runs in a web worker
+there, so the page stays responsive, and a worker answers asynchronously.
+
+```js
+const communities = await infomap.async(graph);
+await infomap.async.assign(graph);
 ```
 
 With CommonJS, use `require("graphology-communities-infomap").default`.

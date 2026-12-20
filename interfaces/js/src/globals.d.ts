@@ -12,6 +12,11 @@ interface InfomapEmscriptenFS {
   writeFile(path: string, data: string | ArrayBufferView): void;
   readFile(path: string, options: { encoding: "utf8" }): string;
   readdir(path: string): string[];
+  unlink(path: string): void;
+  rmdir(path: string): void;
+  stat(path: string): { mode: number };
+  isDir(mode: number): boolean;
+  analyzePath(path: string): { exists: boolean };
 }
 
 interface InfomapEmscriptenModule {
