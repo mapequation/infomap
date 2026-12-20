@@ -337,9 +337,9 @@ def test_python_package_extras_are_declared(test_paths):
     assert optional_dependencies["pandas"] == ["pandas"]
     assert optional_dependencies["graphrag"] == ["numpy", "pandas", "pyarrow"]
     assert optional_dependencies["scipy"] == ["scipy"]
-    assert optional_dependencies["anndata"] == ["anndata", "pandas", "scipy"]
+    assert optional_dependencies["anndata"] == ["anndata>=0.10", "pandas", "scipy"]
     assert set(optional_dependencies["all"]) == {
-        "anndata",
+        "anndata>=0.10",
         "igraph",
         "networkx",
         "numpy",

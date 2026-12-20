@@ -146,11 +146,13 @@ intersphinx_mapping = {
     "scipy": ("https://docs.scipy.org/doc/scipy/", None),
     "networkx": ("https://networkx.org/documentation/stable/", None),
     "igraph": ("https://python.igraph.org/en/main/", None),
+    "anndata": ("https://anndata.readthedocs.io/en/stable/", None),
+    "scanpy": ("https://scanpy.readthedocs.io/en/stable/", None),
 }
 
 # Bound the per-inventory fetch. The default is None, i.e. the socket's own
 # connect timeout, which is how a single unresponsive site cost the docs job six
-# minutes before failing it. Six inventories at 15 s each is the worst case, and
+# minutes before failing it. Eight inventories at 15 s each is the worst case, and
 # the outcome of a timeout is now a demoted warning (see the intersphinx_offline
 # extension) rather than a red build.
 intersphinx_timeout = 15

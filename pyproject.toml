@@ -57,12 +57,13 @@ scipy = [
   "scipy",
 ]
 anndata = [
-  "anndata",
+  # Floor checked by the scverse workflow (lowest leg).
+  "anndata>=0.10",
   "pandas",
   "scipy",
 ]
 all = [
-  "anndata",
+  "anndata>=0.10",
   "igraph",
   "networkx",
   "numpy",

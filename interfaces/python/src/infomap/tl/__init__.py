@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..errors import InfomapError
+
+if TYPE_CHECKING:
+    from anndata import AnnData
 
 # The GraphRAG tools are conceptually part of the ``tl`` namespace, so their
 # public names are re-exported here. tl.graphrag has no module-scope
@@ -136,7 +139,7 @@ def _module_labels(im: Any, n_obs: int) -> list[str]:
 
 
 def infomap(
-    adata: Any,
+    adata: AnnData,
     *,
     adjacency: Any = None,
     directed: bool = False,
@@ -148,7 +151,7 @@ def infomap(
     random_state: int | None = None,
     args: str | None = None,
     **infomap_options: Any,
-) -> Any:
+) -> AnnData | None:
     """Run Infomap on an AnnData observation graph.
 
     This function follows Scanpy ``tl`` conventions: by default it reads
@@ -158,7 +161,7 @@ def infomap(
 
     Parameters
     ----------
-    adata : AnnData
+    adata : ~anndata.AnnData
         An AnnData-like object with ``.obs``, ``.obsp``, ``.uns``, and
         ``.obs_names``.
     adjacency : sparse matrix, optional
@@ -197,7 +200,7 @@ def infomap(
 
     Returns
     -------
-    AnnData or None
+    ~anndata.AnnData or None
         The annotated copy when ``copy=True``, otherwise ``None`` and
         ``adata`` is modified in place. In both cases,
         ``adata.obs[key_added]`` holds the module labels as a categorical
