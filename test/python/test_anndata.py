@@ -275,3 +275,18 @@ def test_tl_infomap_result_round_trips_through_h5ad(tmp_path):
 
     assert list(read_back.obs["infomap"]) == list(data.obs["infomap"])
     assert read_back.uns["infomap"]["n_modules"] == 2
+
+
+def test_tl_infomap_on_a_scanpy_neighbour_graph():
+    sc = pytest.importorskip("scanpy")
+    data = sc.datasets.pbmc68k_reduced()
+
+    infomap.tl.infomap(data, random_state=123, num_trials=2)
+
+    connectivities = data.obsp["connectivities"]
+    result = infomap.run(connectivities, seed=123, num_trials=2)
+    modules = result.modules()
+    expected = [str(modules[index]) for index in range(data.n_obs)]
+    assert list(data.obs["infomap"].astype(str)) == expected
+    assert data.uns["infomap"]["n_modules"] == result.num_top_modules
+    assert data.uns["infomap"]["codelength"] == result.codelength
