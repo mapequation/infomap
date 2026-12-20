@@ -330,7 +330,7 @@ GENERATED = (
         ),
         sources=("src/", "interfaces/swig/", "scripts/generate_python_swig.py"),
         regenerate="edit the SWIG interface in interfaces/swig/ or the C++ header, then refresh "
-        "with SWIG 4.4.1 and run `make test-python-swig-freshness`.",
+        "with SWIG 4.5.1 and run `make test-python-swig-freshness`.",
     ),
     Generated(
         outputs=("interfaces/R/generated/",),

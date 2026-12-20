@@ -164,7 +164,7 @@ extra flags explicitly with `CPPFLAGS`, `CXXFLAGS`, or `LDFLAGS`.
 
 Building the Python package requires Python packaging tooling. The normal
 build uses the tracked SWIG artifacts committed under `interfaces/python/`;
-you need SWIG 4.4.1 only when you refresh those tracked wrapper outputs.
+you need SWIG 4.5.1 only when you refresh those tracked wrapper outputs.
 Docs builds and doctest verification need Sphinx.
 
 On macOS with Homebrew:
@@ -236,7 +236,7 @@ under `interfaces/R/infomap/`. The package wraps the same C++ core via
 SWIG-generated R bindings tracked in `interfaces/R/generated/`.
 
 Building the R package requires R, Python 3 (for the staging script),
-and a C++ toolchain. You need SWIG 4.4.1 only when you refresh the
+and a C++ toolchain. You need SWIG 4.5.1 only when you refresh the
 tracked SWIG outputs.
 
 On macOS with Homebrew:
@@ -346,7 +346,7 @@ brew install sphinx-doc libomp
 `make build-python` builds a wheel from the repo root using the tracked SWIG
 artifacts under `interfaces/python/generated/` and
 `interfaces/python/src/infomap/_swig.py`. If you need to refresh those
-tracked files, use SWIG 4.4.1 and run:
+tracked files, use SWIG 4.5.1 and run:
 
 ```bash
 make build-python-swig
