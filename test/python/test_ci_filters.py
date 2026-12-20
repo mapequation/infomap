@@ -127,6 +127,31 @@ def test_swig_wrapped_headers_trigger_the_swig_freshness_filter(filters):
     )
 
 
+def test_every_swig_interface_file_is_included_from_infomap_i():
+    """Each interface file must be part of the bindings SWIG generates.
+
+    The generators run SWIG on Infomap.i only, and the header list above is
+    read from every *.i file here. A file that Infomap.i never reaches wraps
+    nothing, yet its headers would still be listed in the `python-swig` filter.
+    """
+    if not SWIG_INTERFACE_DIR.is_dir():
+        pytest.skip("SWIG interface files not available in this layout")
+    include = re.compile(r'^\s*%include\s+"([^"/]+\.i)"', re.MULTILINE)
+    local = {path.name for path in SWIG_INTERFACE_DIR.glob("*.i")}
+    reached = {"Infomap.i"}
+    pending = ["Infomap.i"]
+    while pending:
+        text = (SWIG_INTERFACE_DIR / pending.pop()).read_text()
+        for name in include.findall(text):
+            if name in local and name not in reached:
+                reached.add(name)
+                pending.append(name)
+    unreached = sorted(local - reached)
+    assert not unreached, (
+        f"these SWIG interface files are not included from Infomap.i: {unreached}"
+    )
+
+
 def test_binding_option_artifacts_trigger_the_lane_that_checks_them(filters):
     """Every generated binding-option artifact must fire the `javascript` lane.
 
