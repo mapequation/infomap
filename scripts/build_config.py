@@ -285,6 +285,44 @@ def _feature_definitions(features):
     return definitions
 
 
+def python_limited_api(requires_python):
+    """The limited-API settings of a Python extension that supports `requires_python`.
+
+    An extension built against the limited API of the lowest supported Python
+    loads on that version and on every later one, so one wheel per platform
+    serves them all. Returns the Py_LIMITED_API macro value and the wheel's
+    Python tag for the floor that a '>=3.N' specifier declares.
+    """
+    match = re.fullmatch(r">=\s*(\d+)\.(\d+)", requires_python.strip())
+    if match is None:
+        raise ValueError(
+            f"Cannot read a Python floor from requires-python = {requires_python!r}. "
+            "The extension builds against the limited API of the lowest supported "
+            "Python, so the specifier has to be of the form '>=3.N'."
+        )
+    major, minor = int(match.group(1)), int(match.group(2))
+    return {"macro": f"0x{major:02X}{minor:02X}0000", "tag": f"cp{major}{minor}"}
+
+
+def shadowing_extension_names(filename, extension_suffixes):
+    """The file names an interpreter imports in preference to the extension `filename`.
+
+    `extension_suffixes` is the interpreter's
+    importlib.machinery.EXTENSION_SUFFIXES, most preferred first. The suffix
+    tagged for the interpreter's own version comes before the abi3 one, so a
+    version-tagged build beside an abi3 build is the one that loads. Returns
+    nothing for a file name that has none of the suffixes, such as one built
+    for another platform.
+    """
+    stem = filename.split(".", 1)[0]
+    preferred = []
+    for suffix in extension_suffixes:
+        if stem + suffix == filename:
+            return preferred
+        preferred.append(stem + suffix)
+    return []
+
+
 def resolve_build_config(
     *,
     mode="release",

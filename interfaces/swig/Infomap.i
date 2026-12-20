@@ -442,6 +442,20 @@ namespace {
 // blocking in PyGILState_Ensure() would deadlock. Such lines are queued
 // under a mutex and drained by the next GIL-holding write, or by
 // _drain_log_queue() after run() returns.
+//
+// The wheels build against the limited API, which has no PyGILState_Check().
+// There a thread counts as holding the GIL when Python knows it: the OpenMP
+// runtime creates the worker threads, so they have no thread state, and the
+// calling thread has one and keeps the GIL for the whole call.
+bool threadHoldsGil()
+{
+#ifdef Py_LIMITED_API
+  return PyGILState_GetThisThreadState() != nullptr;
+#else
+  return PyGILState_Check() != 0;
+#endif
+}
+
 class PythonLogSink : public infomap::LogSink {
 public:
   explicit PythonLogSink(PyObject* callable) : m_callable(callable)
@@ -457,7 +471,7 @@ public:
 
   void writeLine(unsigned int level, const std::string& line) override
   {
-    if (!PyGILState_Check()) {
+    if (!threadHoldsGil()) {
       std::lock_guard<std::mutex> lock(m_mutex);
       m_queued.emplace_back(level, line);
       return;
