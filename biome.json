@@ -10,6 +10,7 @@
     "includes": [
       "package.json",
       "interfaces/js/**/*.{ts,mts,cts,js,mjs,cjs,json,md,html}",
+      "interfaces/graphology/**/*.{ts,json,md}",
       "!build",
       "!dist",
       "!interfaces/js/generated/*.json"
@@ -24,6 +25,7 @@
     "enabled": true,
     "includes": [
       "interfaces/js/**/*.{ts,mts,cts}",
+      "interfaces/graphology/**/*.ts",
       "!interfaces/js/test/package/**"
     ],
     "rules": {
