@@ -4,7 +4,7 @@ inputs:
   swig-version:
     description: SWIG version to install.
     required: false
-    default: "4.4.1"
+    default: "4.5.1"
 runs:
   using: composite
   steps:

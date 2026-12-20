@@ -71,7 +71,7 @@ Baseline tools:
 - R 4.0 or newer for the R package; CI exercises both `release` and `oldrel`
 - Node.js 24 for the JavaScript worker package
 - `gcc` or `clang` with a working C++ toolchain
-- `swig` 4.4.1 only for refreshing tracked Python or R wrapper outputs
+- `swig` 4.5.1 only for refreshing tracked Python or R wrapper outputs
 - `em++` from Emscripten 5.0.5 for JavaScript worker builds
 
 Common local setup:
@@ -107,7 +107,7 @@ brew install libomp swig
 PATH="/opt/homebrew/bin:$PATH" make doctor
 ```
 
-For Python wrapper refreshes, use SWIG 4.4.1 to match CI. For JavaScript
+For Python wrapper refreshes, use SWIG 4.5.1 to match CI. For JavaScript
 worker work, activate Emscripten 5.0.5 before you run `make build-js` or
 `make test-js`.
 
@@ -237,13 +237,11 @@ this repo's history:
   interfaces, or tracked wrapper outputs, rerun `make build-python` and
   `make dev-python-install` before Python tests.
 - SWIG drift: only refresh tracked Python or R wrapper outputs with SWIG
-  4.4.1, then run the matching freshness check
+  4.5.1, then run the matching freshness check
   (`make test-python-swig-freshness` or `make test-r-swig-freshness`).
-- R 4.6 SWIG patch: `scripts/generate_r_swig.py` post-processes the SWIG
-  output to replace `SET_S4_OBJECT` and read-only `CHARACTER_POINTER`
-  assignments removed in R 4.6, and adds `R_useDynamicSymbols(dll, FALSE)`
-  to `R_init_infomap`. Tagged for removal once SWIG > 4.4.1 emits R
-  4.6-clean code (upstream PR `swig/swig#3411`).
+- R SWIG post-processing: `scripts/generate_r_swig.py` adds
+  `R_useDynamicSymbols(dll, FALSE)` to `R_init_infomap`, which
+  `R CMD check --as-cran` requires and SWIG does not emit.
 - macOS R workaround: `mk/r.mk` writes a temporary Makevars pinning
   `/usr/bin/clang++` so the compiled R `.so` is libc++-compatible with
   Homebrew R. `make doctor` reports a missing `/usr/bin/clang++`.
