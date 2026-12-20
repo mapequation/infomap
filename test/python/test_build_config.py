@@ -1,7 +1,11 @@
 import ast
 import importlib.util
 import re
+import sys
+import sysconfig
 from pathlib import Path
+
+import pytest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 BUILD_CONFIG_PATH = REPO_ROOT / "scripts" / "build_config.py"
@@ -358,4 +362,99 @@ def test_setup_py_unescapes_string_defines_for_setuptools():
     assert (
         "arg.replace('\\\\\"', '\"') for arg in shared_build[\"compile_flags\"]"
         in setup_py
+    )
+
+
+def test_limited_api_follows_the_python_floor():
+    assert build_config.python_limited_api(">=3.11") == {
+        "macro": "0x030B0000",
+        "tag": "cp311",
+    }
+    assert build_config.python_limited_api(">= 3.12") == {
+        "macro": "0x030C0000",
+        "tag": "cp312",
+    }
+
+
+@pytest.mark.parametrize("specifier", ["", ">=3", ">=3.11,<4", "~=3.11", "==3.11.*"])
+def test_limited_api_refuses_a_floor_it_cannot_read(specifier):
+    # Guessing would tag the wheel for a Python the package does not support,
+    # or build against a limited API newer than the floor.
+    with pytest.raises(ValueError, match=r"'>=3\.N'"):
+        build_config.python_limited_api(specifier)
+
+
+@pytest.mark.parametrize(
+    ("built", "portable"),
+    [
+        ("infomap/_infomap.abi3-x86_64-linux-gnu.so", "infomap/_infomap.abi3.so"),
+        ("infomap/_infomap.abi3-aarch64-linux-gnu.so", "infomap/_infomap.abi3.so"),
+        ("infomap/_infomap.abi3-darwin.so", "infomap/_infomap.abi3.so"),
+        ("infomap/_infomap.abi3.so", "infomap/_infomap.abi3.so"),
+        ("infomap\\_infomap.pyd", "infomap\\_infomap.pyd"),
+        (
+            "infomap/_infomap.cpython-314t-x86_64-linux-gnu.so",
+            "infomap/_infomap.cpython-314t-x86_64-linux-gnu.so",
+        ),
+    ],
+)
+def test_the_abi3_extension_keeps_the_name_every_python_imports(built, portable):
+    # Python 3.14 and older do not look for the platform-tagged name, so a
+    # wheel that carries it imports only on the versions that do.
+    assert build_config.abi3_extension_filename(built) == portable
+
+
+def test_a_version_tagged_extension_shadows_the_abi3_one():
+    linux = [".cpython-313-x86_64-linux-gnu.so", ".abi3.so", ".so"]
+    linux_with_platform_tag = [
+        ".cpython-315-x86_64-linux-gnu.so",
+        ".abi3-x86_64-linux-gnu.so",
+        ".abi3.so",
+        ".so",
+    ]
+    windows = [".cp313-win_amd64.pyd", ".pyd"]
+
+    assert build_config.shadowing_extension_names(
+        "_infomap.abi3.so", linux_with_platform_tag
+    ) == [
+        "_infomap.cpython-315-x86_64-linux-gnu.so",
+        "_infomap.abi3-x86_64-linux-gnu.so",
+    ]
+
+    assert build_config.shadowing_extension_names("_infomap.abi3.so", linux) == [
+        "_infomap.cpython-313-x86_64-linux-gnu.so"
+    ]
+    assert build_config.shadowing_extension_names("_infomap.pyd", windows) == [
+        "_infomap.cp313-win_amd64.pyd"
+    ]
+    # Nothing comes before the interpreter's own version tag.
+    assert (
+        build_config.shadowing_extension_names(
+            "_infomap.cpython-313-x86_64-linux-gnu.so", linux
+        )
+        == []
+    )
+    # Built for another interpreter: this one imports none of its neighbours
+    # in its place, so there is nothing to report.
+    assert (
+        build_config.shadowing_extension_names(
+            "_infomap.cpython-313t-x86_64-linux-gnu.so", linux
+        )
+        == []
+    )
+
+
+def test_the_installed_extension_is_abi3():
+    if sys.implementation.name != "cpython" or sysconfig.get_config_var(
+        "Py_GIL_DISABLED"
+    ):
+        pytest.skip("only CPython with the GIL loads abi3 extensions")
+
+    import infomap._infomap as extension
+
+    name = Path(extension.__file__).name
+    expected = "_infomap.pyd" if sys.platform == "win32" else "_infomap.abi3.so"
+    assert name == expected, (
+        f"infomap loads {extension.__file__}, which is not an abi3 extension. "
+        "Rebuild it with `make dev-python-install`."
     )
