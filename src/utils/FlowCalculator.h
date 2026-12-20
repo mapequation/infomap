@@ -38,6 +38,8 @@ public:
 private:
   void calcUndirectedFlow() noexcept;
   void calcDirectedFlow(const StateNetwork&, const Config&) noexcept;
+  // The same flow for links in factored form (StateNetwork::ImplicitLinks), without listing them
+  void calcDirectedImplicitFlow(StateNetwork&, const Config&);
   void calcDirectedRelaxToSelfFlow(const StateNetwork&, const Config&) noexcept;
   void calcUndirectedRegularizedFlow(const StateNetwork&, const Config&) noexcept;
   void calcUndirectedRegularizedMultilayerFlow(const StateNetwork&, const Config&);
@@ -85,6 +87,10 @@ private:
   std::vector<unsigned int> danglingIndices;
   using FlowLink = detail::FlowLink;
   std::vector<FlowLink> flowLinks;
+  //! The flow each node sends and receives along links in factored form, which have
+  //! no entry in flowLinks. Empty for links stored one by one.
+  std::vector<double> implicitLinkExitFlow;
+  std::vector<double> implicitLinkEnterFlow;
 
   std::string m_flowMethod;
   std::string m_teleportation;

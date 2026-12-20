@@ -7,6 +7,7 @@
 
 #include "TestUtils.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -617,6 +618,214 @@ TEST_CASE("relax by JSD compares layer ids, gaps included [fast][core][multilaye
   // Further apart than the largest int
   const std::vector<unsigned int> farLayers { 1, 2147483649u };
   CHECK(jsdLinksPerLayerPair("", farLayers) == expectedJsdLinks(farLayers, [](int, int) { return true; }));
+}
+
+namespace {
+
+struct ListedLink {
+  unsigned int source = 0;
+  unsigned int target = 0;
+  double weight = 0.0;
+
+  bool operator==(const ListedLink& other) const
+  {
+    return source == other.source && target == other.target && weight == other.weight;
+  }
+};
+
+// The links by state id, in the order forEachLink lists them.
+std::vector<ListedLink> listLinks(const Network& network)
+{
+  std::vector<ListedLink> links;
+  network.forEachLink([&](unsigned int s, unsigned int t, double weight, double) {
+    links.push_back({ network.nodeId(s), network.nodeId(t), weight });
+  });
+  return links;
+}
+
+// Layers 1, 2 and 5 with different links and weights. Node 3 has no links in layer 5,
+// node 4 has out-links in layer 5 only, node 6 has none at all, and node 2 has a
+// self-link in layer 2 unless they are left out.
+void addRelaxLayers(Network& network, bool withSelfLink = true)
+{
+  network.addMultilayerIntraLink(1, 1, 2, 1.0);
+  network.addMultilayerIntraLink(1, 2, 3, 2.0);
+  network.addMultilayerIntraLink(1, 3, 1, 0.5);
+  network.addMultilayerIntraLink(1, 3, 4, 1.5);
+  network.addMultilayerIntraLink(1, 3, 6, 0.25);
+  network.addMultilayerIntraLink(2, 1, 3, 3.0);
+  network.addMultilayerIntraLink(2, 2, 1, 1.0);
+  if (withSelfLink) {
+    network.addMultilayerIntraLink(2, 2, 2, 0.25);
+  }
+  network.addMultilayerIntraLink(2, 3, 4, 2.0);
+  network.addMultilayerIntraLink(5, 1, 4, 1.0);
+  network.addMultilayerIntraLink(5, 2, 1, 0.75);
+  network.addMultilayerIntraLink(5, 4, 2, 1.25);
+}
+
+// A relax limit that reaches every layer changes no link, and takes the expansion to
+// links of their own.
+const std::string expandFlags = " --multilayer-relax-limit 10";
+
+} // namespace
+
+TEST_CASE("Simulated multilayer relaxation in factored form lists the links of the expansion [fast][core][multilayer]")
+{
+  for (const std::string flags : { "--directed", "--directed --multilayer-relax-rate 0.4", "--directed --multilayer-relax-rate 0", "--directed --multilayer-relax-rate 1", "" }) {
+    CAPTURE(flags);
+    Network factored(Config("--silent " + flags, false));
+    addRelaxLayers(factored);
+    factored.postProcessInputData();
+
+    Network expanded(Config("--silent " + flags + expandFlags, false));
+    addRelaxLayers(expanded);
+    expanded.postProcessInputData();
+
+    REQUIRE(factored.haveImplicitLinks());
+    REQUIRE_FALSE(expanded.haveImplicitLinks());
+
+    // The same state ids, and the same links with the same weights in the same order
+    CHECK(factored.layerNodeToStateId() == expanded.layerNodeToStateId());
+    CHECK(factored.numNodes() == expanded.numNodes());
+    const auto links = listLinks(expanded);
+    CHECK(listLinks(factored) == links);
+    CHECK(factored.haveImplicitLinks()); // listing the links leaves the factored form
+
+    CHECK(factored.numLinks() == links.size());
+    CHECK(factored.numLinks() == expanded.numLinks());
+    CHECK(factored.numSelfLinks() == expanded.numSelfLinks());
+    CHECK(factored.sumLinkWeight() == doctest::Approx(expanded.sumLinkWeight()).epsilon(1e-14));
+    CHECK(factored.sumSelfLinkWeight() == doctest::Approx(expanded.sumSelfLinkWeight()).epsilon(1e-14));
+    CHECK(factored.sumWeightedDegree() == doctest::Approx(expanded.sumWeightedDegree()).epsilon(1e-14));
+    for (unsigned int i = 0; i < expanded.numNodes(); ++i) {
+      CAPTURE(i);
+      CHECK(factored.nodeId(i) == expanded.nodeId(i));
+      CHECK(factored.outDegree(i) == expanded.outDegree(i));
+      CHECK(factored.isDangling(i) == expanded.isDangling(i));
+    }
+    CHECK(factored.outWeights() == expanded.outWeights());
+
+    // As links of their own they are the same links still
+    factored.materializeImplicitLinks();
+    CHECK_FALSE(factored.haveImplicitLinks());
+    CHECK(listLinks(factored) == links);
+    CHECK(factored.numLinks() == links.size());
+  }
+}
+
+TEST_CASE("Simulated multilayer relaxation stores the intra-layer links only [fast][core][multilayer]")
+{
+  Network network(Config("--silent --directed", false));
+  addRelaxLayers(network);
+  network.postProcessInputData();
+  network.ensureFinalized();
+
+  REQUIRE(network.haveImplicitLinks());
+  const auto& links = network.implicitLinks();
+  CHECK(links.targets.size() == 12); // the links entered
+  CHECK(links.numLinks == network.numLinks());
+  CHECK(links.numLinks > links.targets.size());
+  CHECK(links.numNodes() == network.numNodes());
+
+  // One group for each physical node, with its state node in each layer
+  const auto& stateIds = network.layerNodeToStateId();
+  std::map<unsigned int, unsigned int> indexOfId;
+  for (unsigned int i = 0; i < network.numNodes(); ++i) {
+    indexOfId[network.nodeId(i)] = i;
+  }
+  CHECK(links.numGroups() == 5);
+  const unsigned int node2InLayer1 = indexOfId.at(stateIds.at(1).at(2));
+  const unsigned int group = links.groupOfNode[node2InLayer1];
+  CHECK(links.groupOffsets[group + 1] - links.groupOffsets[group] == 3);
+  for (unsigned int layer : { 2u, 5u }) {
+    CHECK(links.groupOfNode[indexOfId.at(stateIds.at(layer).at(2))] == group);
+  }
+  // Node 2 has out-weight 2 in layer 1 and 2 + 1.25 + 0.75 in all layers
+  CHECK(links.relaxScale[node2InLayer1] == doctest::Approx(0.15 / 4.0));
+  CHECK(links.intraScale[node2InLayer1] == doctest::Approx(0.85 / 2.0));
+  CHECK(network.outDegree(node2InLayer1) == 4);
+}
+
+TEST_CASE("Multilayer input the factored form does not cover is expanded to links of its own [fast][core][multilayer]")
+{
+  const auto haveImplicitLinks = [](const std::string& flags, bool withSelfLink = true) {
+    Network network(Config("--silent --directed " + flags, false));
+    addRelaxLayers(network, withSelfLink);
+    network.postProcessInputData();
+    return network.haveImplicitLinks();
+  };
+
+  CHECK(haveImplicitLinks(""));
+  CHECK_FALSE(haveImplicitLinks("--multilayer-relax-limit 1"));
+  CHECK_FALSE(haveImplicitLinks("--multilayer-relax-limit-up 0"));
+  CHECK_FALSE(haveImplicitLinks("--multilayer-relax-limit-down 0"));
+  CHECK_FALSE(haveImplicitLinks("--multilayer-relax-to-self"));
+  CHECK_FALSE(haveImplicitLinks("--multilayer-relax-by-jsd"));
+  CHECK_FALSE(haveImplicitLinks("--weight-threshold 0.1"));
+  // Without self-links the state node of a self-link loses that link but keeps the links
+  // to the other layers
+  CHECK_FALSE(haveImplicitLinks("--no-self-links"));
+  CHECK(haveImplicitLinks("--no-self-links", false));
+
+  SUBCASE("explicit inter-layer links")
+  {
+    Network network(Config("--silent --directed", false));
+    addRelaxLayers(network);
+    network.addMultilayerInterLink(1, 1, 2, 0.5);
+    network.postProcessInputData();
+    CHECK_FALSE(network.haveImplicitLinks());
+  }
+  SUBCASE("a link weight the expansion drops")
+  {
+    Network network(Config("--silent --directed", false));
+    addRelaxLayers(network);
+    network.addMultilayerIntraLink(5, 2, 4, 1e-15); // relaxed to from layer 1: 0.15 / 4 * 1e-15 < 1e-16
+    network.postProcessInputData();
+    CHECK_FALSE(network.haveImplicitLinks());
+
+    Network expanded(Config("--silent --directed" + expandFlags, false));
+    addRelaxLayers(expanded);
+    expanded.addMultilayerIntraLink(5, 2, 4, 1e-15);
+    expanded.postProcessInputData();
+    CHECK(listLinks(network) == listLinks(expanded));
+  }
+}
+
+TEST_CASE("Adding a link to a network in factored form keeps the links it stands for [fast][core][multilayer]")
+{
+  Network network(Config("--silent --directed", false));
+  addRelaxLayers(network);
+  network.postProcessInputData();
+  REQUIRE(network.haveImplicitLinks());
+  auto links = listLinks(network);
+  const unsigned int numLinks = network.numLinks();
+
+  const auto& stateIds = network.layerNodeToStateId();
+  const unsigned int source = stateIds.at(5).at(4);
+  const unsigned int target = stateIds.at(1).at(6);
+  network.addLink(source, target, 2.5);
+
+  CHECK_FALSE(network.haveImplicitLinks());
+  CHECK(network.numLinks() == numLinks + 1);
+  const auto withAdded = listLinks(network);
+  REQUIRE(withAdded.size() == links.size() + 1);
+  const ListedLink added { source, target, 2.5 };
+  CHECK(std::count(withAdded.begin(), withAdded.end(), added) == 1);
+  for (const auto& link : links) {
+    CHECK(std::count(withAdded.begin(), withAdded.end(), link) == 1);
+  }
+
+  SUBCASE("clearing the links clears the factored form")
+  {
+    Network cleared(Config("--silent --directed", false));
+    addRelaxLayers(cleared);
+    cleared.postProcessInputData();
+    REQUIRE(cleared.haveImplicitLinks());
+    cleared.clearLinks();
+    CHECK_FALSE(cleared.haveImplicitLinks());
+    CHECK(listLinks(cleared).empty());
+  }
 }
 
 TEST_CASE("NetworkBuilder validates bipartite intake while building Network state [fast][core][parser]")

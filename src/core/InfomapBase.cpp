@@ -1110,8 +1110,7 @@ private:
     // teleportation nothing is coded, and the trivial partition at zero bits stays the answer.
     const bool checkWalk = !zeroFlowIsExpected || (sumNodeFlow > 0 && m_infomap.recordsTeleportation());
     if (checkWalk) {
-      double sumLinkFlow = 0.0;
-      m_network.forEachLink([&](unsigned int, unsigned int, double, double& flow) { sumLinkFlow += flow; });
+      const double sumLinkFlow = m_network.sumLinkFlow();
       double sumTeleportWeight = 0.0;
       for (const auto& nodeIt : m_network.nodes())
         sumTeleportWeight += nodeIt.second.weight;
