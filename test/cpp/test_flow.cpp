@@ -1312,6 +1312,57 @@ TEST_CASE("Inner parallelization above the size threshold reports the codelength
   }
 }
 
+TEST_CASE("Columnar inner parallelization returns the same partition at any thread count [fast][core][flow][openmp][columnar-contract]")
+{
+  // The columnar two-level search's batched sweeps (ColumnarTwoLevel::batchedMoveSweeps)
+  // propose every move from one snapshot and select without a visit order, so the
+  // flag selects the search and the thread count only sets its speed.
+  const std::string flags = "--columnar --inner-parallelization ";
+  const auto oneThread = runInnerParallelThresholdNetwork(flags + "--num-threads 1");
+  const auto fourThreads = runInnerParallelThresholdNetwork(flags + "--num-threads 4");
+
+  CHECK(oneThread.modules == fourThreads.modules);
+  CHECK(oneThread.codelength == fourThreads.codelength);
+  CHECK(oneThread.indexCodelength == fourThreads.indexCodelength);
+  CHECK(oneThread.threadsUsed == 1);
+#ifdef _OPENMP
+  CHECK(fourThreads.threadsUsed > 1); // the batched sweeps ran, and reported their team
+#else
+  CHECK(fourThreads.threadsUsed == 1);
+#endif
+
+  // A batched sweep rebuilds the module aggregates from the assignment instead of
+  // updating them per move; the codelength it ends on is the partition's own, as
+  // the object-oriented core computes it.
+  InfomapWrapper check(infomap::test::defaultFlags("--directed --two-level --no-infomap"));
+  addInnerParallelThresholdNetwork(check);
+  check.setInitialPartition(fourThreads.modules);
+  check.run();
+
+  CHECK(check.getModules() == fourThreads.modules);
+  infomap::test::checkApproxCodelength(check.codelength(), fourThreads.codelength, 1e-9);
+  infomap::test::checkApproxCodelength(check.getIndexCodelength(), fourThreads.indexCodelength, 1e-9);
+}
+
+TEST_CASE("Columnar inner parallelization leaves the hierarchical search as it is [fast][core][flow][openmp][columnar-contract]")
+{
+  // Batched sweeps are wired to the two-level search only (setupColumnarOptimizer):
+  // as the hierarchical search's bottom they lengthened the codelength on one of
+  // the two networks measured (columnar-rethink-notes F88).
+  const auto run = [](const std::string& flags) {
+    InfomapWrapper im(infomap::test::defaultFlags("--directed --columnar --no-file-output --num-threads 4 " + flags));
+    addInnerParallelThresholdNetwork(im);
+    im.run();
+    infomap::test::checkRunSanity(im);
+    return std::make_pair(im.getModules(), im.codelength());
+  };
+  const auto sequential = run("");
+  const auto flagged = run("--inner-parallelization");
+
+  CHECK(sequential.first == flagged.first);
+  CHECK(sequential.second == flagged.second);
+}
+
 TEST_CASE("Inner parallelization with meta data falls back to stable serial optimization [fast][core][flow][openmp]")
 {
 #ifdef _OPENMP

@@ -3156,6 +3156,12 @@ std::vector<unsigned int> InfomapBase::noiseTopModules() const
 void InfomapBase::setupColumnarOptimizer(ColumnarHierarchy& opt, unsigned long seed)
 {
   opt.search().setInterruptCallback([this] { pollInterrupt(); });
+  // --inner-parallelization: batched move sweeps, in the two-level search only.
+  // There they shorten the codelength on every seed measured; as the bottom of the
+  // hierarchical search they lengthened it on one of two networks (F88), so that
+  // search keeps its sequential bottom.
+  opt.search().setBatchedMoves(innerParallelization && twoLevel);
+  opt.search().setTeamSizeCallback([this](unsigned int threads) { recordTeamSize(threads); });
   if (m_columnarNativeInput && !haveHardPartition()) {
     // Native leaf SoA built once from the network (see buildColumnarLeafInput),
     // bypassing the InfoNode leaf tree as the optimizer's input. Lent to the

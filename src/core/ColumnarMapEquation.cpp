@@ -36,6 +36,10 @@
 #include "ColumnarObjective.h"
 #include "ColumnarTuning.h"
 
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
 namespace infomap {
 
 using namespace columnar;
@@ -396,6 +400,232 @@ unsigned int ColumnarTwoLevel::moveLoop(unsigned int sweepCap)
   }
 }
 
+unsigned int ColumnarTwoLevel::batchedMoveSweeps(std::vector<char>& dirty, unsigned int maxSweeps)
+{
+  const Level& level = lvl();
+  const int n = level.n;
+#ifdef _OPENMP
+  const int numThreads = std::max(1, omp_get_max_threads());
+#else
+  const int numThreads = 1;
+#endif
+  if (m_batchEnter.size() < static_cast<std::size_t>(numThreads)) {
+    m_batchEnter.resize(numThreads);
+    m_batchExit.resize(numThreads);
+  }
+  std::vector<int> target(n), before;
+  std::vector<double> internalOut(n, 0.0);
+  std::vector<char> moved(n, 0), nextDirty(n, 0);
+
+  // Every module aggregate from the assignment alone: a module's flow is its
+  // members', and its enter and exit are its members' less the link flow between
+  // two different members, which each link carries once in its source's out-list.
+  // The same numbers the incremental path (moveUnit) keeps, in another summation
+  // order.
+  const auto rebuildAggregates = [&]() {
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic, 2048)
+#endif
+    for (int u = 0; u < n; ++u) {
+      const int own = m_module[u];
+      double internal = 0.0;
+      for (int k = level.outStart[u]; k < level.outStart[u + 1]; ++k)
+        if (level.outTarget[k] != u && m_module[level.outTarget[k]] == own)
+          internal += level.outFlow[k];
+      internalOut[u] = internal;
+    }
+    std::fill(m_mFlow.begin(), m_mFlow.end(), 0.0);
+    std::fill(m_mEnter.begin(), m_mEnter.end(), 0.0);
+    std::fill(m_mExit.begin(), m_mExit.end(), 0.0);
+    std::fill(m_mMembers.begin(), m_mMembers.end(), 0);
+    for (int u = 0; u < n; ++u) {
+      const int own = m_module[u];
+      m_mFlow[own] += level.flow[u];
+      m_mEnter[own] += level.enter[u] - internalOut[u];
+      m_mExit[own] += level.exit[u] - internalOut[u];
+      m_mMembers[own] += 1;
+    }
+    m_emptyModules.clear();
+    for (int m = 0; m < n; ++m)
+      if (m_mMembers[m] == 0)
+        m_emptyModules.push_back(m);
+    rebuildRunningTerms();
+  };
+
+  unsigned int sweeps = 0;
+  bool towardLarger = true;
+  while (sweeps < maxSweeps) {
+    pollInterrupt();
+
+    // 1. Propose: each dirty unit's best module, all from one snapshot.
+    long long numProposed = 0;
+#ifdef _OPENMP
+#pragma omp parallel reduction(+ : numProposed)
+#endif
+    {
+#ifdef _OPENMP
+      const int thread = omp_get_thread_num();
+      if (thread == 0 && m_teamSizeCallback)
+        m_teamSizeCallback(static_cast<unsigned int>(omp_get_num_threads()));
+#else
+      const int thread = 0;
+#endif
+      // Dense per-thread scratch, kept between calls and left all-zero.
+      std::vector<double>& dEnter = m_batchEnter[thread];
+      std::vector<double>& dExit = m_batchExit[thread];
+      if (dEnter.size() < static_cast<std::size_t>(n)) {
+        dEnter.assign(n, 0.0);
+        dExit.assign(n, 0.0);
+      }
+      std::vector<int> touched;
+      touched.reserve(64);
+#ifdef _OPENMP
+#pragma omp for schedule(dynamic, 512)
+#endif
+      for (int u = 0; u < n; ++u) {
+        const int cMod = m_module[u];
+        target[u] = cMod;
+        if (!dirty[u])
+          continue;
+        touched.clear();
+        for (int k = level.outStart[u]; k < level.outStart[u + 1]; ++k) {
+          const int m = m_module[level.outTarget[k]];
+          if (dEnter[m] == 0.0 && dExit[m] == 0.0)
+            touched.push_back(m);
+          dExit[m] += level.outFlow[k];
+        }
+        for (int k = level.inStart[u]; k < level.inStart[u + 1]; ++k) {
+          const int m = m_module[level.inTarget[k]];
+          if (dEnter[m] == 0.0 && dExit[m] == 0.0)
+            touched.push_back(m);
+          dEnter[m] += level.inFlow[k];
+        }
+        const double deltaOld = dEnter[cMod] + dExit[cMod];
+        const double curEnter = level.enter[u];
+        const double curExit = level.exit[u];
+        const double curFlow = level.flow[u];
+        int bestMod = cMod;
+        double bestDelta = 0.0;
+        int strongestMod = cMod;
+        double strongestExit = 0.0;
+        double strongestDelta = 0.0;
+        const OldSideTerms oldSide = hoistOldSide(curEnter, curExit, curFlow, m_mEnter[cMod], m_mExit[cMod], m_mFlow[cMod], deltaOld);
+        for (int m : touched) {
+          if (m == cMod)
+            continue;
+          const double deltaNew = dEnter[m] + dExit[m];
+          const double dl = deltaCodelengthMovingNodeHoisted(
+              m_enterFlow, m_enterFlow_log_enterFlow, curEnter, curExit, curFlow, oldSide, m_mEnter[m], m_mExit[m], m_mFlow[m], deltaOld, deltaNew);
+          if (dl < bestDelta - kMinSingleImprovement) {
+            bestDelta = dl;
+            bestMod = m;
+          }
+          if (dExit[m] > strongestExit) {
+            strongestExit = dExit[m];
+            strongestMod = m;
+            strongestDelta = dl;
+          }
+        }
+        // Prefer the strongest connected module on a codelength tie, as the
+        // sequential sweep does.
+        if (strongestMod != bestMod && strongestDelta <= bestDelta + kMinSingleImprovement)
+          bestMod = strongestMod;
+        for (int m : touched) {
+          dEnter[m] = 0.0;
+          dExit[m] = 0.0;
+        }
+        if (bestMod != cMod) {
+          target[u] = bestMod;
+          ++numProposed;
+        }
+      }
+    }
+    if (numProposed == 0)
+      break;
+
+    // 2. Select and write. Keeping every proposal gains almost nothing from
+    // singletons, as each unit joins the module its neighbour is leaving; keeping
+    // only proposals that share no module keeps a few percent of them (F88). So a
+    // sweep keeps the moves in one direction of a total order on the modules,
+    // which leaves no pair of units swapping modules: into the module with more
+    // flow, then into the one with less, alternating. Flow, not module id, so the
+    // result does not hang on how the input numbers its nodes (ties aside).
+    before = m_module;
+    long long numKept = 0;
+    const auto keepDirection = [&](bool larger) {
+      numKept = 0;
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static) reduction(+ : numKept)
+#endif
+      for (int u = 0; u < n; ++u) {
+        const int from = before[u];
+        const int to = target[u];
+        const bool intoLarger = m_mFlow[to] > m_mFlow[from] || (m_mFlow[to] == m_mFlow[from] && to > from);
+        const bool keep = to != from && intoLarger == larger;
+        moved[u] = keep ? 1 : 0;
+        numKept += keep ? 1 : 0;
+      }
+    };
+    keepDirection(towardLarger);
+    if (numKept == 0) {
+      towardLarger = !towardLarger;
+      keepDirection(towardLarger);
+    }
+    towardLarger = !towardLarger;
+    const double beforeCodelength = m_codelength;
+    for (int u = 0; u < n; ++u)
+      if (moved[u])
+        m_module[u] = target[u];
+    rebuildAggregates();
+
+#ifdef COLUMNAR_DEBUG
+    {
+      // The rebuilt aggregates against the incremental path (singletons, then one
+      // moveUnit per unit).
+      const std::vector<double> flow = m_mFlow, enter = m_mEnter, exit = m_mExit;
+      const double rebuilt = m_codelength;
+      const std::vector<int> assign = m_module;
+      seedAssignment(assign);
+      double worst = std::abs(rebuilt - m_codelength);
+      for (int m = 0; m < n; ++m)
+        if (m_mMembers[m] != 0)
+          worst = std::max({ worst, std::abs(flow[m] - m_mFlow[m]), std::abs(enter[m] - m_mEnter[m]), std::abs(exit[m] - m_mExit[m]) });
+      if (worst > 1e-10)
+        std::fprintf(stderr, "[columnar] batched sweep %u: rebuilt aggregates differ from the incremental path by %.3e\n", sweeps, worst);
+    }
+#endif
+
+    // 3. Gate on the rebuilt codelength, which is exact: each kept move was priced
+    // against the snapshot, not against the other kept moves.
+    if (!(m_codelength < beforeCodelength - kMinImprovement)) {
+      m_module = before;
+      rebuildAggregates();
+      break;
+    }
+
+    // A unit stays dirty if it moved, has a neighbour that moved, or proposed a
+    // move this sweep did not keep.
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic, 2048)
+#endif
+    for (int v = 0; v < n; ++v) {
+      char d = (moved[v] || target[v] != before[v]) ? 1 : 0;
+      for (int k = level.outStart[v]; d == 0 && k < level.outStart[v + 1]; ++k)
+        d = moved[level.outTarget[k]];
+      for (int k = level.inStart[v]; d == 0 && k < level.inStart[v + 1]; ++k)
+        d = moved[level.inTarget[k]];
+      nextDirty[v] = d;
+    }
+    dirty.swap(nextDirty);
+    ++sweeps;
+    // The bulk is done once a sweep keeps few moves; the sequential loop, where a
+    // move sees every move before it, finishes.
+    if (static_cast<double>(numKept) < kBatchedMovesMinKeptShare * n)
+      break;
+  }
+  return sweeps;
+}
+
 template <ColumnarBoundaryFlow::TeleportKind Tele, bool LinklessPartners>
 unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
 {
@@ -443,6 +673,19 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
   unsigned int numEffectiveLoops = 0;
   unsigned int coreLoopCount = 0;
   const unsigned int loopLimit = sweepCap != 0 ? sweepCap : kCoreLoopLimit;
+
+  // Batched sweeps first (--inner-parallelization, see batchedMoveSweeps): only
+  // the plain loop qualifies, as a batched sweep prices a move by link flow
+  // alone. They share the sweep cap and leave at least one sequential sweep, which
+  // is also the only place a unit can open an empty module.
+  if constexpr (Tele == ColumnarBoundaryFlow::TeleportKind::none && !LinklessPartners) {
+    if (m_batchedMoves && corr.empty() && !proposeExtra && n >= kBatchedMovesMinUnits && loopLimit > 1) {
+      const unsigned int sweeps = batchedMoveSweeps(dirty, loopLimit - 1);
+      coreLoopCount += sweeps;
+      numEffectiveLoops += sweeps;
+      oldCodelength = m_codelength;
+    }
+  }
 
   do {
     pollInterrupt();

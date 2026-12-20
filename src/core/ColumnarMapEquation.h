@@ -340,6 +340,17 @@ public:
     m_interruptCallback = std::move(callback);
   }
 
+  // Batched move sweeps ahead of the sequential move loop (--inner-parallelization).
+  // The switch selects the search; the thread count only sets its speed, so a run
+  // returns the same partition at any thread count. Off by default.
+  void setBatchedMoves(bool on) { m_batchedMoves = on; }
+  // Called with the size of each OpenMP team this search starts, for the run's
+  // report of the threads it used.
+  void setTeamSizeCallback(std::function<void(unsigned int)> callback)
+  {
+    m_teamSizeCallback = std::move(callback);
+  }
+
   int numLeaves() const { return m_nLeaves; }
 
   // Build the leaf level (flow, enter/exit, out+in CSR) from the leaf network.
@@ -510,6 +521,25 @@ private:
   // that code.
   template <ColumnarBoundaryFlow::TeleportKind Tele, bool LinklessPartners>
   unsigned int moveLoopWith(unsigned int sweepCap);
+  // Up to maxSweeps batched sweeps of the base map equation's move loop, before its
+  // sequential sweeps. One sweep:
+  //   propose  every dirty unit picks its best neighbouring module from the same
+  //            snapshot (assignment, module aggregates, total enter flow). The
+  //            snapshot is only read, so the units are visited in parallel and
+  //            neither the thread count nor a visit order enters the result;
+  //   select   keep the proposals in one direction of the module-flow order (into
+  //            the larger module, the next sweep into the smaller), which needs no
+  //            recheck against the other kept moves and no lock;
+  //   apply    write the kept targets and rebuild every module aggregate from the
+  //            assignment — O(links) in parallel plus an O(units) scatter;
+  //   gate     the rebuilt codelength is exact, and a sweep that does not lower it
+  //            is undone and ends the phase.
+  // The phase also ends after a sweep that keeps few moves
+  // (kBatchedMovesMinKeptShare). `dirty` is the move loop's own flags, left ready
+  // for its sequential sweeps. No empty-module targets, no recorded teleportation
+  // and no corrections: the caller (moveLoopWith) holds those conditions. Returns
+  // the number of sweeps kept.
+  unsigned int batchedMoveSweeps(std::vector<char>& dirty, unsigned int maxSweeps);
   // Build the next level from the current module assignment; returns unit count.
   int consolidateToNextLevel();
 
@@ -533,6 +563,11 @@ private:
   double m_lastCorrection = 0.0; // correction total of the last move loop's active corrections (0 if none)
   std::vector<std::unique_ptr<ColumnarCorrection>> m_corrections; // objective add-ons
   std::function<void()> m_interruptCallback;
+  bool m_batchedMoves = false; // see setBatchedMoves
+  std::function<void(unsigned int)> m_teamSizeCallback;
+  // batchedMoveSweeps' candidate scratch, one dense pair per thread (16 B per
+  // unit per thread), allocated on first use and kept all-zero between sweeps.
+  std::vector<std::vector<double>> m_batchEnter, m_batchExit;
 
   // --- The leaf network and the active level ---
   // Both are read-only for the whole search: nothing writes into a level's
