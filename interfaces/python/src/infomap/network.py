@@ -898,9 +898,9 @@ class Network(_NetworkWritersMixin):
         >>> result = infomap.run(network, seed=123)
         >>> for node in result.nodes(states=True):
         ...     print(node.layer_id, node.node_id, node.module_id)
-        1 1 1
         1 2 1
         1 3 1
+        1 1 1
         2 4 2
         2 5 2
         2 1 2

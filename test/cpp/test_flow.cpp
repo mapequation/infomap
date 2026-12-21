@@ -701,6 +701,46 @@ TEST_CASE("A link a b and its opposite link b a are one link of an undirected ru
   }
 }
 
+TEST_CASE("Flow divides by the weight of the links the network holds, after remove_link too (#1543) [fast][core][flow]")
+{
+  // Above 2^53 doubles are 2 apart, so a running total of the link weights rounds each
+  // weight 1.5 added after the heavy link up to 2, and removing the heavy link leaves
+  // 10 for links that weigh 7.5. With weights 1 after a link of 1e20 it leaves 0.
+  struct Case {
+    double heavyWeight;
+    double weight;
+  };
+  for (const auto& c : { Case { 9007199254740992.0, 1.5 }, Case { 1e20, 1.0 } }) {
+    for (const std::string flags : { "--flow-model undirected", "--directed", "--flow-model rawdir", "--directed --regularized" }) {
+      CAPTURE(c.heavyWeight);
+      CAPTURE(flags);
+      const auto run = [&](bool throughHeavyLink) {
+        auto im = std::make_unique<InfomapWrapper>(infomap::test::defaultFlags(flags + " --two-level"));
+        if (throughHeavyLink) {
+          im->addLink(1, 3, c.heavyWeight);
+        }
+        for (const auto& link : std::vector<std::pair<unsigned int, unsigned int>> { { 1, 2 }, { 2, 3 }, { 3, 1 }, { 3, 4 }, { 4, 1 } }) {
+          im->addLink(link.first, link.second, c.weight);
+        }
+        if (throughHeavyLink) {
+          CHECK(im->removeLink(1, 3));
+        }
+        im->run();
+        return im;
+      };
+      const auto plain = run(false);
+      const auto removed = run(true);
+
+      double sumFlow = 0.0;
+      for (auto it = removed->iterLeafNodes(); !it.isEnd(); ++it) {
+        sumFlow += (*it).data.flow;
+      }
+      CHECK(sumFlow == doctest::Approx(1.0).epsilon(1e-12));
+      CHECK(removed->codelength() == doctest::Approx(plain->codelength()).epsilon(1e-12));
+    }
+  }
+}
+
 TEST_CASE("Opposite links a b and b a stay two links for the directed codings [fast][core][flow]")
 {
   for (const std::string flags : { "--directed", "--flow-model undirdir" }) {

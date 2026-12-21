@@ -45,7 +45,7 @@ def test_options_replace_validates_like_construction():
         base.replace(num_trial=5)
     # Out-of-range value -> the same ValueError as Options(...).
     with pytest.raises(ValueError, match="out of range"):
-        base.replace(seed=0)
+        base.replace(seed=-1)
 
 
 @pytest.mark.fast
