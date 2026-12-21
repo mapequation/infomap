@@ -509,18 +509,20 @@ struct InnerParallelThresholdRun {
   unsigned long threadsUsed = 0;
 };
 
-InnerParallelThresholdRun runInnerParallelThresholdNetwork(const std::string& flags)
+InnerParallelThresholdRun runInnerParallelThresholdNetwork(
+    const std::string& flags,
+    const std::function<void(InfomapWrapper&)>& addNetwork = addInnerParallelThresholdNetwork)
 {
   const std::string reportPath = "inner_parallel_threshold_report.json";
   std::remove(reportPath.c_str());
   InfomapWrapper im(infomap::test::defaultFlags("--directed --two-level --no-file-output --timing-json " + reportPath + " " + flags));
-  addInnerParallelThresholdNetwork(im);
+  addNetwork(im);
   im.run();
   infomap::test::checkRunSanity(im);
 
   const auto report = nlohmann::json::parse(infomap::test::readTextFile(reportPath));
   std::remove(reportPath.c_str());
-  return { im.getModules(), im.codelength(), im.getIndexCodelength(), report.at("threads_used").get<unsigned long>() };
+  return { im.getModules(1, im.haveMemory()), im.codelength(), im.getIndexCodelength(), report.at("threads_used").get<unsigned long>() };
 }
 
 TEST_CASE("Recorded teleportation stays stable across trial counts for the directed fixture [fast][core][flow]")
@@ -1309,6 +1311,36 @@ TEST_CASE("Inner parallelization above the size threshold reports the codelength
     CHECK(check.getModules() == result.modules);
     infomap::test::checkApproxCodelength(check.codelength(), result.codelength, 1e-9);
     infomap::test::checkApproxCodelength(check.getIndexCodelength(), result.indexCodelength, 1e-9);
+  }
+}
+
+TEST_CASE("Inner parallelization stays serial above the size threshold for meta data and memory input [fast][core][flow][openmp]")
+{
+  // The meta and memory objectives opt out of the parallel sweep in
+  // shouldUseInnerParallelization(), as their move deltas are not thread-safe.
+  // The two fallback tests below run far below minNetworkSizeForInnerParallelization,
+  // where every objective takes the serial path, so they pass without the opt-out.
+  // On this network the plain map equation uses more than one thread (test above).
+  const auto withMetaData = [](InfomapWrapper& im) {
+    addInnerParallelThresholdNetwork(im);
+    for (unsigned int node = 0; node < 10000; ++node)
+      im.addMetaData(node, static_cast<int>(node / 40 % 5));
+  };
+  const auto withStates = [](InfomapWrapper& im) {
+    // Two state nodes per physical node, the links between state nodes.
+    for (unsigned int state = 0; state < 10000; ++state)
+      im.addStateNode(state, state / 2);
+    addInnerParallelThresholdNetwork(im);
+  };
+
+  const std::vector<std::pair<std::string, std::function<void(InfomapWrapper&)>>> inputs = {
+    { "meta data", withMetaData },
+    { "memory", withStates },
+  };
+  for (const auto& input : inputs) {
+    CAPTURE(input.first);
+    const auto result = runInnerParallelThresholdNetwork("--inner-parallelization --num-threads 4", input.second);
+    CHECK(result.threadsUsed == 1);
   }
 }
 
