@@ -3518,8 +3518,13 @@ void InfomapBase::findTopModulesRepeatedly(unsigned int maxLevels)
 {
   std::vector<std::string> passList; // "<nodes>*<loops>" per aggregation pass, for the -v trace
   Log(3).print("\nIteration {}:\n", m_tuneIterationIndex + 1);
-  m_aggregationLevel = 0;
+  // Modules from a cluster file or an initial partition take the place of the modules that
+  // the first pass over the leaf nodes would have built, so moving them is a merge level: no
+  // first-loop rule, and the merge levels' pass limit. Only singleton start modules are leaves.
+  const bool startsFromGivenModules = m_tuneIterationIndex == 0 && isMainInfomap() && haveModules() && numTopModules() < numLeafNodes();
+  m_aggregationLevel = startsFromGivenModules ? 1 : 0;
   unsigned int numLevelsConsolidated = depthOfFirstLeaf() - 1;
+  bool isFirstPass = true;
   if (maxLevels == 0)
     maxLevels = std::numeric_limits<unsigned int>::max();
 
@@ -3532,8 +3537,9 @@ void InfomapBase::findTopModulesRepeatedly(unsigned int maxLevels)
     else
       setActiveNetworkFromLeafs();
     initPartition();
-    if (m_aggregationLevel == 0) {
+    if (isFirstPass) {
       initialCodelength = io::stringify(*this);
+      isFirstPass = false;
     }
 
     const auto numActiveBeforeMove = activeNetwork().size();
@@ -3549,7 +3555,14 @@ void InfomapBase::findTopModulesRepeatedly(unsigned int maxLevels)
     // the codelength, which would count as an improvement and buy another identical pass.
     // Metadata rescoring can drift down indefinitely (#1134), so such a pass always ends here.
     const bool mergedNothing = numActiveModules() == numActiveBeforeMove;
-    if (haveModules() && restoreConsolidatedOptimizationPointIfNoImprovement(mergedNothing)) {
+    // A merge level that puts every module of the main search in one module would end the
+    // search: the tune iterations only run on two or more modules. On networks with a few
+    // large groups and heavy mixing, one module is shorter than the modules this level
+    // starts from but longer than the groups, which tuning those modules can reach. So the
+    // main search keeps the modules, unless they are all single nodes, and tunes on. The
+    // end of partition() still returns one module if that is shorter.
+    const bool collapsedToOneModule = isMainInfomap() && numActiveModules() == 1 && numTopModules() < numLeafNodes();
+    if (haveModules() && restoreConsolidatedOptimizationPointIfNoImprovement(mergedNothing || collapsedToOneModule)) {
       Log(3).print("-> Restored to codelength {} in {} modules.\n", io::stringify(*this), numTopModules());
       break;
     }

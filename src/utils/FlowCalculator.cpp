@@ -464,8 +464,6 @@ FlowCalculator::FlowCalculator(StateNetwork& network, const Config& config)
   }
 
   flowLinks.resize(network.numLinks(), { 0, 0, 0.0 });
-  sumLinkWeight = network.sumLinkWeight();
-  sumWeightedDegree = network.sumWeightedDegree();
 
   if (network.isBipartite()) {
     const auto bipartiteStartId = network.bipartiteStartId();
@@ -479,7 +477,14 @@ FlowCalculator::FlowCalculator(StateNetwork& network, const Config& config)
 
   unsigned int linkIndex = 0;
   unsigned int featureLinkIndex = bipartiteLinkStartIndex; // bipartite case
-  double undirectedLinkNormalization = 2 * sumLinkWeight - network.sumSelfLinkWeight();
+
+  // The link-weight totals are summed here from the links this flow reads, per source
+  // node first, so they agree with those links. The network's own totals are running
+  // sums, which keep the rounding of every added and removed link: after remove_link
+  // they can differ from the links held, and over tens of millions of fractional
+  // weights they drift by about 1e-10.
+  std::vector<double> linkWeightBySource(numNodes, 0.0);
+  double sumSelfLinkWeight = 0.0;
 
   // CSR iterates links in (source, target) id order, identical to the nested
   // map, so flowLinks indices match. Translate CSR index -> id -> FlowCalculator
@@ -505,7 +510,8 @@ FlowCalculator::FlowCalculator(StateNetwork& network, const Config& config)
 
     ++nodeOutDegree[sourceIndex];
     sumLinkOutWeight[sourceIndex] += linkWeight;
-    nodeFlow[sourceIndex] += linkWeight / undirectedLinkNormalization;
+    linkWeightBySource[sourceIndex] += linkWeight;
+    nodeFlow[sourceIndex] += linkWeight;
 
     if (network.isBipartite() && sourceId >= network.bipartiteStartId()) {
       // Link from feature node to ordinary node
@@ -527,10 +533,17 @@ FlowCalculator::FlowCalculator(StateNetwork& network, const Config& config)
         sumLinkOutWeight[targetIndex] += linkWeight;
       }
       if (config.flowModel != FlowModel::outdirdir) {
-        nodeFlow[targetIndex] += linkWeight / undirectedLinkNormalization;
+        nodeFlow[targetIndex] += linkWeight;
       }
+    } else {
+      sumSelfLinkWeight += linkWeight;
     }
   });
+
+  sumLinkWeight = std::accumulate(cbegin(linkWeightBySource), cend(linkWeightBySource), 0.0);
+  // Self-links count once, as directed links.
+  sumWeightedDegree = 2 * sumLinkWeight - sumSelfLinkWeight;
+  normalize(nodeFlow, sumWeightedDegree);
 
   // The directed model normally finds the dangling nodes as a prefix of nodeFlow,
   // having ordered them first above. Bipartite input keeps the network's node order,
@@ -800,10 +813,14 @@ void FlowCalculator::calcDirectedFlow(const StateNetwork& network, const Config&
     // Teleport to links
 
     // Teleport proportionally to out-degree, or in-degree if recorded teleportation.
+    // Normalized by their own sum, so the weights sum to 1 to rounding. The power
+    // iteration rescales the flow whenever its total drifts from 1, and weights that
+    // sum to 1 - 1e-10 make it cycle there instead of converging.
     for (const auto& link : flowLinks) {
       auto toNode = config.recordedTeleportation ? link.target : link.source;
-      nodeTeleportWeights[toNode] += link.flow / sumLinkWeight;
+      nodeTeleportWeights[toNode] += link.flow;
     }
+    normalize(nodeTeleportWeights);
   }
 
   // Normalize link weights with respect to its source nodes total out-link weight;
@@ -1092,8 +1109,9 @@ void FlowCalculator::calcDirectedRelaxToSelfFlow(const StateNetwork& network, co
     // Teleport proportionally to out-degree. A node has the same out-weight here as
     // in the spread network.
     for (const auto& link : flowLinks) {
-      nodeTeleportWeights[link.source] += link.flow / sumLinkWeight;
+      nodeTeleportWeights[link.source] += link.flow;
     }
+    normalize(nodeTeleportWeights);
   } else {
     // Teleport proportionally to in-degree in the spread network, where the weight of
     // an inter-layer link lands on the target's intra-layer out-neighbours instead of
@@ -1106,15 +1124,16 @@ void FlowCalculator::calcDirectedRelaxToSelfFlow(const StateNetwork& network, co
         interInWeight[link.target] += link.flow;
       } else {
         intraOutWeight[link.source] += link.flow;
-        nodeTeleportWeights[link.target] += link.flow / sumLinkWeight;
+        nodeTeleportWeights[link.target] += link.flow;
       }
     }
     for (unsigned int k = 0; k < flowLinks.size(); ++k) {
       const auto& link = flowLinks[k];
       if (!isInterLayer[k] && intraOutWeight[link.source] > 0.0) {
-        nodeTeleportWeights[link.target] += interInWeight[link.source] * link.flow / intraOutWeight[link.source] / sumLinkWeight;
+        nodeTeleportWeights[link.target] += interInWeight[link.source] * link.flow / intraOutWeight[link.source];
       }
     }
+    normalize(nodeTeleportWeights);
   }
 
   // Normalize link weights with respect to its source nodes total out-link weight;

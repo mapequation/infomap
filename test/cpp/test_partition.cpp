@@ -2495,8 +2495,7 @@ TEST_CASE("Every trial is reproducible from the seed reported for it [fast][core
     // Guarded because the field is `unsigned long`, whose width is not fixed:
     // 64-bit on LP64 (Linux, macOS), 32-bit on LLP64 (Windows). On Windows it is
     // exactly the engine's width, no seed above UINT_MAX is representable, and
-    // there is nothing here to test -- running it anyway wraps the base and asks
-    // for `--seed 0`, which the parser rejects (min is 1).
+    // there is nothing here to test.
     if (sizeof(unsigned long) > sizeof(unsigned int)) {
       // Derived rather than written as a literal or a shift: `1ul << 32` is
       // undefined where unsigned long is 32 bits, even on the branch not taken.
