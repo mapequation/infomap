@@ -7346,3 +7346,116 @@ more than half of it for the like-for-like comparison at the same codelength.
   a second tree. A build that runs the stage and discards its result separates the two.
 - Four runs of this network at once swap (about 26 GB of swap in use; the last trials took up to four times
   as long). Two at a time gave the same bits and usable seconds.
+
+### F88 — A hierarchical result was never compared with the same tree without its lowest module level: planted groups came back as the top level of a three-level tree, 1.1–1.6 bits above the planted partition (#1527, #1539, #1540) (2026-12-21)
+
+**The networks.** #1527 reports a sparse planted network on which both engines miss the planted partition:
+60,000 nodes, mean degree 15, three links in ten to a random node, ten groups of 2,278 to 9,604 nodes
+(planted 14.4362 bits, one module 15.8241). The *equal-group* networks used here are the same generator with
+every group of size G. Both engines shatter groups above about 3,000 nodes into modules of 17–20 nodes,
+because no merge of two of those shortens the code (OO's result: 0 of 288,589 linked pairs of modules;
+merging step by step inside a planted group rises 0.47 bits before it falls). That part is shared and is
+#1527's; this finding is the part that was the columnar engine's alone.
+
+**What the tip returned** (`280a1038`, `-C --seed 1..3`, one trial). Up to G = 6,000 the trial ends with a
+three-level tree: the planted groups as top modules at 86% purity (share of nodes whose top module's largest
+planted group is their own), about 4,000 small modules under them, 1.1–1.6 bits above planted. At G = 1,500
+that is 14.61 bits against 13.0607, where OO and `-C -2` return the planted partition. The top level alone,
+as a two-level partition, is 13.96 bits before any node is moved, and a search restarted from it
+(`--cluster-data`) reaches 13.0607 in about 1 s. That also holds at G = 5,000 and 6,000, where OO and
+`-C -2` return one module.
+
+**Where the comparison was missing.** Three places could have made it and none does:
+- `refineLayerWithinGrandparent(0)` and `refineBottomWithinParents` re-derive each parent's leaf modules from
+  single leaves. That is the same search that stops at 17-node modules, now inside one parent. It never prices
+  the parent holding its leaves directly.
+- `mergeLeafModulesWithinParents` returns at once for the plain map equation: "any merge only raises the
+  codelength". True of two modules, not of all of a parent's modules at once.
+- `dissolveUnprofitableLevels` removes modules of modules only; lifting a top module's 100 small modules to the
+  top is longer, not shorter. Its header says it never changes leaf modules.
+
+**Trials alternate, a trial does not.** Every second trial starts two-level (flat-first), so the default
+single trial is hierarchical only. With `-N2` the tip finds the planted partition at G = 1,500 through the
+flat-first trial, 13.57–13.64 bits at 2,500 and nothing from 4,000 up, where the two-level search has the
+same barrier. From G = 5,000 `-N2` and `-N10` return one module where one trial returns 15.38–15.50 bits
+(#1540): with more than one trial a build that starts above one module is abandoned without refinement
+(`setAbandonDoomedBuild`), although refinement brings this one under (15.97 → 15.40 bits), and the flat-first
+trial ends above one module too (15.89 bits, 3,248 modules).
+
+**The change.** `removeUnprofitableLeafLevels` removes the lowest module level for as long as each removal
+shortens the true stack codelength, and keeps the result when it ends under a bar. Two callers:
+- *The result step:* on a finished hierarchical result the bar is one module, and a stack left two-level gets
+  the flat pipeline's leaf fine-tune and its tail.
+- *The second start:* on a flat-first trial's unrefined build, the bar is the probe's flat estimate; when the
+  build without its lowest levels is shorter, the flat completion starts from it. One completion per trial
+  either way.
+
+Each alone (builds without the other, seeds 1–3): the result step alone gives every single-trial result
+below and fixes `-N2` up to G = 4,000, not from 5,000 (the hierarchical trial is abandoned there). The second
+start alone changes no single trial and gives every `-N2` result below.
+
+| G | planted (bits) | tip `-C` | new `-C` | tip `-C -N2` | new `-C -N2` |
+|--:|--:|---|---|---|---|
+| 1,500 | 13.0607 | 14.58–14.61, 1.60 s | 13.0607, 1.50 s | 13.0607, 2.76 s | not run |
+| 2,500 | 13.5485 | 14.95–14.96, 1.65 s | 13.5483, 1.59 s | 13.57–13.64, 3.69 s | 13.5483, 3.04 s |
+| 4,000 | 13.9837 | 15.25–15.27, 1.94 s | 13.9834–13.9835, 1.82 s | 15.25–15.26, 4.19 s | 13.9834–13.9835, 3.34 s |
+| 5,000 | 14.1884 | 15.38–15.40, 2.04 s | 14.1882, 1.89 s | 15.8239 (one module), 8.23 s | 14.1882, 3.02 s |
+| 6,000 | 14.3491 | 15.49–15.50, 2.07 s | 14.3489, 1.93 s | 15.8243 (one module), 9.47 s | 14.3489, 2.99 s |
+| 7,500 | 14.5442 | 15.61–15.82, 2.79 s | 14.54–14.78, 2.13 s | 15.8241 (one module), 8.11 s | 14.65–14.78, 3.54 s |
+| 10,000 | 14.7893 | 15.8238 (one module), 4.16 s | the same, 3.58 s | 15.8238 (one module), 11.6 s | not run |
+| #1527's | 14.4362 | 15.58–15.71, 4.51 s | 14.70–15.58, 3.15 s | 15.58–15.71, 7.55 s | 14.70–14.87, 4.80 s |
+
+Bits are the range over the three seeds, seconds the mean; tip and new were run in separate sessions.
+
+**A first form cost time for nothing.** It ran the result step on every build, the abandoned ones too. On the
+benchmark set that changed bits on 8 rows and cost +57% in instructions on om3_N256_E100k `-d -N10`, +19% on
+om4_N256_E100k `-d --regularized -N10`, +7% on air30k `-N10`, all at the same bits: each abandoned build got a
+leaf fine-tune that then lost to the flat-first trial next to it (6.829–6.838 bits against 6.824–6.827 on
+om3). It also took om4_N256_E100k `-F -d -N1` from 6.857 to 7.527 bits: the build without its lowest levels
+was still above one module (8.079 against 7.984), the fine-tune brought it just under, and that kept the
+rescue pass from running. Hence the two rules: the result must be under one module *before* the fine-tune,
+and an abandoned build is offered to the flat-first trial as a start instead of being tuned.
+
+**On the benchmark set** (332 columnar rows, PR #1539's snapshot): bits change on six rows, all single trials
+of two overlapping memory networks. om2_N256_E100k `-d -N1` 7.1349 → 6.7748 bits (−5.05%) at +8.1%
+instructions, and with `--regularized` 7.4836 → 6.9503 (−7.13%) at +13.3%. om3_N256_E100k `-d -N1` (and `-F`)
+6.8232 → 6.8365 (+0.195%) at −60% instructions: the trial now ends under one module by itself, so the rescue
+pass, a full two-level search, no longer runs. No `-N10` row changes in bits, and none moves 1% in
+instructions apart from rows under 0.01 s.
+
+**The rescue it replaces, and a variant that keeps it.** In the feature build (multilayer input under
+`--regularized`) three single trials are the same event as om3's: the tip's trial ended as one module and the
+rescue made the result; now the trial keeps the build without its lowest level. On the two Jelena networks
+that is the rescue's partition at −21% and −19% instructions (8.825074 bits both ways; 9.191001 → 9.191151).
+On malaria it is not: 8.0274 → 8.0790 bits (+0.642%) at −48% instructions, 28 top modules → 3, and the row
+moves from 0.33% below OO to 0.31% above. A variant that runs the result step only on a result already under
+one module puts om3, malaria and both Jelena rows back on the tip (bits and seconds) and keeps om2's gains.
+It also puts #1527's network back on the tip on seeds 2 and 3 (15.5788 and 15.7076 bits against 14.8724 and
+14.7035) and G = 7,500 on seed 2 (one module against 14.7803): those trials ended above one module on the tip
+too, and their 15.58 was the rescue's. So "the trial ended above one module" covers both the results the step
+improves most and the ones where the rescue would have found more, and nothing tells them apart before the
+rescue has run. The PR keeps the step on every result; the om3 and malaria rows are reported as trades.
+
+**What it does not reach.**
+- G = 10,000 and #1527's network on seed 1: the build ends with about 29,000 two-node modules and no level
+  above them. On #1527's seeds 2 and 3 the build has 404 and 518 top modules and the result keeps them (7 and
+  8 of 10 groups whole). Growing the hierarchy again over those 404 modules found no level above them.
+- A top level that is too coarse: 4,000 nodes in groups of 400 (mean degree 12) ends with 5 top modules over
+  the 10 groups, in three levels, and removing the lowest level does not pay there.
+- `--regularized`: bits unchanged on every planted network; from G = 3,750 to 6,000 the result is one module
+  although planted is 0.10–0.29 bits shorter.
+- #1540's rule itself: a build that refinement would bring under one module is still abandoned.
+
+**Variable Markov time on #1527's network.** `--variable-markov-time` sets a link's Markov time from the
+degrees of its ends, and every planted group has mean degree 15, so group size is invisible to it: every link
+gets 1.11–1.38 (mean 1.23), where uniform 1.25 already mixes groups, and OO returns one module on five seeds
+of five. With `--markov-time 0.9` on top (mean about 1.1) both engines return all ten groups on five of five
+(uniform 1.1: seven runs of ten).
+
+**Lessons.**
+- "No merge pays" is a statement about pairs. Where it is the reason a step is skipped, ask what the step
+  would do with all of a parent's modules at once.
+- A step that makes a doomed trial succeed can make the run worse: the rescue pass runs only when every
+  trial failed, so a trial that now ends just under one module turns it off. Gate such a step on the bar the
+  caller applies, before the expensive part.
+- With one trial there is no flat-first trial. A defect that two trials hide is still the default's.
