@@ -384,7 +384,7 @@ class Network(_NetworkWritersMixin):
         *,
         edge_weight: Any = None,
         num_nodes: int | None = None,
-        directed: bool = True,
+        directed: bool = _UNSET,
         node_labels: Any = None,
         node_ids: Any = _UNSET,
     ) -> Network:
@@ -407,6 +407,9 @@ class Network(_NetworkWritersMixin):
         across the constructors -- :meth:`from_networkx` and :meth:`from_igraph`
         infer directedness from the graph, while
         :meth:`from_scipy_sparse_matrix` defaults to ``directed=False``.
+        Leaving ``directed`` out emits a :class:`UserWarning`, because the same
+        edges as a list of ``(source, target)`` pairs run undirected: pass
+        ``directed=True`` or ``directed=False`` to say which reading you mean.
 
         The ``edge_weight`` parameter -- a 1-D array with one value per edge, or
         ``None`` for unit weights -- matches PyTorch Geometric's ``edge_weight``
@@ -431,7 +434,7 @@ class Network(_NetworkWritersMixin):
             edge_index,
             edge_weight=edge_weight,
             num_nodes=num_nodes,
-            directed=directed,
+            directed=None if directed is _UNSET else directed,
             node_ids=node_labels,
             labels_parameter="node_labels",
         )

@@ -660,7 +660,11 @@ def run(
     A 2-row *integer* array/tensor is read as a ``(2, E)`` edge index. A weighted
     link matrix (rows of ``(source, target, weight)``) has a float column and is
     read as link rows; to pass integer link rows explicitly, use a list of
-    tuples or ``Network().add_links(...)``.
+    tuples or ``Network().add_links(...)``. An edge index is read as directed
+    (the PyG convention) and emits a :class:`UserWarning` saying so, unless the
+    flow model is set: pass ``Network.from_edge_index(edge_index,
+    directed=False)`` for an undirected graph, or ``directed=True`` to keep the
+    directed reading.
 
     Examples
     --------
@@ -856,7 +860,11 @@ def run(
         _reject_adapter_kwargs("edge_index", user_keys)
         _reject_foreign_adapter_kwargs("an edge index", leftover)
         im = Infomap(args=args, options=resolved_options, **facade_kwargs)
-        im._add_edge_index_impl(input)
+        # A flow model from options or raw args states the direction already;
+        # without one the adapter warns that it reads the edges as directed.
+        im._add_edge_index_impl(
+            input, directed=True if im._core.flowModelIsSet else None
+        )
         return im.run(
             initial_partition=_partition_to_internal_ids(
                 initial_partition, im.node_id_to_label

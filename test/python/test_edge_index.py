@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import math
+import warnings
 
 import numpy as np
 import pytest
@@ -200,3 +201,65 @@ def test_add_edge_index_rejects_invalid_node_ids(make_infomap):
 
     with pytest.raises(ValueError, match="unique"):
         im.add_edge_index([[0], [1]], node_ids=["a", "a"])
+
+
+# The same edges run directed as a (2, E) array but undirected as a list of
+# pairs, so an edge index whose direction the caller left implicit warns.
+_TWO_TRIANGLES = np.array(
+    [[0, 1, 1, 2, 2, 0, 3, 4, 4, 5, 5, 3, 2], [1, 2, 0, 3, 1, 2, 4, 5, 3, 3, 4, 5, 3]]
+)
+
+
+def test_run_warns_that_an_edge_index_is_read_as_directed():
+    import infomap
+
+    with pytest.warns(UserWarning, match="edge index as directed") as records:
+        result = infomap.run(_TWO_TRIANGLES)
+
+    assert records[0].filename == __file__
+    assert result.flow_model == "directed"
+
+
+def test_from_edge_index_without_directed_warns():
+    from infomap import Network
+
+    with pytest.warns(UserWarning, match="directed=False") as records:
+        network = Network.from_edge_index(_TWO_TRIANGLES)
+
+    assert records[0].filename == __file__
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        explicit = Network.from_edge_index(_TWO_TRIANGLES, directed=True)
+    assert network.run().codelength == explicit.run().codelength
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda infomap: infomap.Network.from_edge_index(_TWO_TRIANGLES, directed=True),
+        lambda infomap: infomap.Network.from_edge_index(_TWO_TRIANGLES, directed=False),
+        lambda infomap: infomap.run(
+            _TWO_TRIANGLES, options=infomap.Options(flow_model="directed")
+        ),
+        lambda infomap: infomap.run(
+            _TWO_TRIANGLES, options=infomap.Options(directed=False)
+        ),
+        lambda infomap: infomap.run(_TWO_TRIANGLES, args="--flow-model undirected"),
+    ],
+    ids=["directed", "undirected", "flow-model", "options-directed", "args"],
+)
+def test_stated_direction_does_not_warn(call):
+    import infomap
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        call(infomap)
+
+
+def test_invalid_edge_index_raises_before_warning():
+    from infomap import Network
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(ValueError, match="negative node ids"):
+            Network.from_edge_index([[0, -1], [1, 2]])

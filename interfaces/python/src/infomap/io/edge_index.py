@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import warnings
 from collections.abc import Iterable, Sequence
 from numbers import Integral
 from typing import Any
 
 from .._optional import require_numpy
+from .._options import _external_stacklevel
 from ._arrays import undirected_edge_items
 
 # No user-facing API: the adapter (add_edge_index) is reached through
@@ -32,6 +34,26 @@ def _as_numpy_array(value: Any, *, name: str):
         return np.asarray(value)
     except (TypeError, ValueError) as exc:
         raise ValueError(f"`{name}` must be array-like.") from exc
+
+
+def _warn_implicit_direction() -> None:
+    """Warn that an edge index is about to be read as directed by default.
+
+    A list of ``(source, target)`` pairs runs undirected, while the same edges
+    as a ``(2, E)`` integer array run directed (the PyG convention). Nothing in
+    the call shows which one the user expected, so say it out loud until they
+    state the direction.
+    """
+    warnings.warn(
+        "Reading the (2, E) edge index as directed: each column is a "
+        "source -> target link (the PyG convention), while the same edges as "
+        "a list of (source, target) pairs run undirected. State the direction "
+        "to silence this warning: Network.from_edge_index(edge_index, "
+        "directed=False) for an undirected graph, or directed=True to keep "
+        "the directed reading.",
+        UserWarning,
+        stacklevel=_external_stacklevel(),
+    )
 
 
 def _validate_edge_index(edge_index: Any):
@@ -133,7 +155,7 @@ def add_edge_index(
     *,
     edge_weight: Any = None,
     num_nodes: int | None = None,
-    directed: bool = True,
+    directed: bool | None = True,
     node_ids: Sequence[Any] | None = None,
     labels_parameter: str = "node_ids",
 ) -> dict[int, Any]:
@@ -145,6 +167,8 @@ def add_edge_index(
     (each column of ``edge_index`` is a directed source->target edge). This
     default differs from the other adapters: networkx and igraph auto-detect via
     ``is_directed()``, and ``add_scipy_sparse_matrix`` defaults ``directed=False``.
+    ``None`` means the caller did not state a direction: the edges are read as
+    directed and a :class:`UserWarning` says so, once the input is valid.
 
     Weight parameter
     ----------------
@@ -157,6 +181,10 @@ def add_edge_index(
     n_nodes = _validate_num_nodes(edge_index_array, num_nodes)
     labels = _validate_node_ids(node_ids, n_nodes, name=labels_parameter)
     weights = _validate_edge_weight(edge_weight, edge_index_array.shape[1])
+
+    if directed is None:
+        _warn_implicit_direction()
+        directed = True
 
     internal_to_label = {index: label for index, label in enumerate(labels)}
 
