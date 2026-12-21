@@ -34,13 +34,13 @@ extensions = [
     "sphinx.ext.autosummary",
     "sphinx.ext.napoleon",
     "sphinx.ext.intersphinx",
-    "sphinx.ext.githubpages",
     "sphinx_copybutton",
     "sphinxext.opengraph",
     "sphinx_design",
     "sphinx_togglebutton",
     "myst_nb",
     "sphinx_reredirects",
+    "sphinx_sitemap",
     "sphinxcontrib.bibtex",
     # Local, in _ext/: keeps an unreachable external inventory from ending a -W
     # build. See the module docstring for why suppress_warnings cannot.
@@ -96,6 +96,19 @@ numfig = True
 
 html_theme = "furo"
 html_title = f"Infomap {release}"
+# The address the site is served from. Sphinx writes it into every page as the
+# canonical URL, so search engines index one address per page, and the sitemap
+# lists pages under it. sphinx.ext.githubpages is left out on purpose: with a
+# base URL on a custom domain it writes a CNAME file for that domain into the
+# output, and this site is a project site under mapequation.org, not its owner.
+# The deploy workflow adds .nojekyll itself.
+html_baseurl = "https://mapequation.org/infomap-python-docs/"
+# One sitemap entry per page, directly under the base URL (the default scheme
+# adds language and version path segments this site does not have). No lastmod:
+# it would read git history, and the deploy builds from a shallow checkout.
+sitemap_url_scheme = "{link}"
+sitemap_show_lastmod = False
+sitemap_excludes = ["genindex.html", "py-modindex.html", "search.html"]
 html_static_path = ["_static"]
 html_css_files = ["custom.css"]
 html_js_files = ["analytics.js"]
@@ -179,5 +192,5 @@ nb_execution_timeout = 120
 
 ogp_site_url = "https://mapequation.org/infomap-python-docs/"
 ogp_image = "https://mapequation.github.io/assets/img/twocolormapicon_whiteboarder.svg"
-ogp_site_name = "Infomap Python API"
+ogp_site_name = "Infomap Python documentation"
 ogp_description_length = 200

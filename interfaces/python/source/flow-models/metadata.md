@@ -305,4 +305,4 @@ These engine options set the metadata influence; pass them via `Options` to
   related metadata-dependent random walk, see {cite:p}`bassolas2022metadata`.
 - The survey (§6.1) covers metadata-aware community detection
   {cite:p}`smiljanic2026survey`, with companion notebook
-  `examples/notebooks/6.1 Networks with Metadata.ipynb`.
+  [6.1 Networks with Metadata.ipynb](https://github.com/mapequation/infomap/blob/master/examples/notebooks/6.1%20Networks%20with%20Metadata.ipynb).

@@ -13,7 +13,7 @@ objective function called the `map equation`_:
 - **It spans a broad range of flow models:** multilayer, memory, temporal,
   metadata, and bipartite networks, all through the same objective function.
 
-.. _map equation: https://www.mapequation.org/publications.html
+.. _map equation: https://mapequation.org/publications/
 
 .. image:: /_static/hero-modular.svg
    :alt: A weighted example network partitioned by Infomap into four modules,
@@ -21,12 +21,31 @@ objective function called the `map equation`_:
    :align: center
    :width: 360px
 
+When to choose Infomap
+----------------------
+
+Louvain and Leiden find densely connected groups. Infomap finds the groups
+where flow stays. Choose Infomap when:
+
+- your links have a direction or carry flow, such as citations, traffic,
+  transactions, or information,
+- you want the hierarchy without choosing a resolution, or
+- your data has memory, layers, or time.
+
+Already using Louvain or Leiden?
+:doc:`working-with-infomap/coming-from-louvain-and-leiden` translates your call
+line by line, and :doc:`concepts/choosing-a-method` shows where the two
+objectives agree and where they differ.
+
 Quick start
 -----------
 
 .. code-block:: bash
 
-    pip install infomap
+    pip install "infomap[networkx]"
+
+The ``networkx`` extra installs NetworkX for the example below. Infomap itself
+has no required dependencies; :doc:`installation` lists the other extras.
 
 .. code-block:: python
 
@@ -53,7 +72,8 @@ Where to go
       :link-type: doc
 
       What the map equation is and why it works: flow, codelength, and
-      hierarchy, taught from the ground up.
+      hierarchy, taught from the ground up, and how Infomap reads next to
+      Louvain and Leiden.
 
    .. grid-item-card:: Working with Infomap
       :link: working-with-infomap/index
@@ -73,8 +93,8 @@ Where to go
       :link: workflows/index
       :link-type: doc
 
-      Use Infomap with Scanpy and GraphRAG, and run it at scale on HPC
-      schedulers.
+      Use Infomap with NetworkX, Scanpy, and GraphRAG, and run it at scale on
+      HPC schedulers.
 
    .. grid-item-card:: Robustness & reliability
       :link: robustness/index
@@ -95,9 +115,13 @@ Where to go
 External resources
 ------------------
 
-- The `Infomap user guide <https://www.mapequation.org/infomap/>`_ on
-  mapequation.org is the project portal and documents the command-line tool and
-  the other interfaces (C++, R, JavaScript).
+- `mapequation.org/infomap <https://mapequation.org/infomap/>`_ is the project
+  portal: run Infomap in the browser, read the
+  `input and output formats <https://mapequation.org/infomap/formats/>`_, and
+  find `install instructions <https://mapequation.org/infomap/install/>`_ for
+  the command-line tool and the other interfaces.
+- Other interfaces: the `R package <https://mapequation.r-universe.dev/infomap>`_
+  and the `JavaScript package <https://www.npmjs.com/package/@mapequation/infomap>`_.
 - `PyPI project <https://pypi.org/project/infomap/>`_
 - `GitHub repository <https://github.com/mapequation/infomap>`_ for
   source, issues, and discussions.
@@ -129,3 +153,15 @@ External resources
    citing
    result-changes
    article-companion/index
+
+.. toctree::
+   :hidden:
+   :caption: Project
+
+   mapequation.org <https://mapequation.org/>
+   Infomap workbench <https://mapequation.org/infomap/workbench/>
+   Network Navigator <https://mapequation.org/navigator>
+   Alluvial Generator <https://mapequation.org/alluvial>
+   GitHub <https://github.com/mapequation/infomap>
+   PyPI <https://pypi.org/project/infomap/>
+   Changelog <https://github.com/mapequation/infomap/blob/master/CHANGELOG.md>

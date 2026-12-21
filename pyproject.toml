@@ -118,6 +118,7 @@ docs = [
   "sphinx-copybutton",
   "sphinx-design",
   "sphinx-reredirects",
+  "sphinx-sitemap",
   "sphinx-togglebutton",
   "sphinxcontrib-bibtex",
   "sphinxext-opengraph",

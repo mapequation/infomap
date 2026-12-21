@@ -241,7 +241,7 @@ Key `infomap.tl.infomap` keyword arguments:
 
 ## Going deeper
 
-- Companion notebook: `examples/notebooks/compare-infomap-scanpy-workflow.ipynb`
+- Companion notebook: [compare-infomap-scanpy-workflow.ipynb](https://github.com/mapequation/infomap/blob/master/examples/notebooks/compare-infomap-scanpy-workflow.ipynb)
   gives a fuller comparison with AMI/NMI scoring and graph-selection notes.
 - {doc}`/working-with-infomap/inputs` shows how `Network.from_scipy_sparse_matrix`
   handles directed, undirected, and weighted graphs.

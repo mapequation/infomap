@@ -312,6 +312,15 @@ for a Bayesian prior that yields fewer, more reliable modules. See {doc}`Incompl
 
 ## Workflows and integrations
 
+### How do I switch from Louvain or Leiden to Infomap?
+
+Replace `louvain_communities(G)` with `infomap.find_communities(G,
+two_level=True)`, or `g.community_leiden(...)` with
+`infomap.find_igraph_communities(g, two_level=True)`. The resolution parameter
+becomes `markov_time`, which turns the other way: a longer Markov time gives
+fewer, larger modules. See
+{doc}`Coming from Louvain or Leiden <working-with-infomap/coming-from-louvain-and-leiden>`.
+
 ### How does Infomap relate to Louvain and Leiden?
 
 All three partition a network, but Infomap optimises the compression of flow while
@@ -341,6 +350,25 @@ Yes: the `infomap.tl.graphrag` adapter reads entity/relationship tables (columns
 `title`, `source`, `target`, `weight`) and returns a community hierarchy. Use
 `run_graphrag_communities(...)` (omit `output_dir` to stay in memory). See
 {doc}`GraphRAG tables <workflows/graphrag>`.
+
+### Can I use Infomap from NetworkX's own API?
+
+Yes. With a NetworkX release after 3.7, `nx.community.infomap_communities(G,
+backend="infomap")` runs NetworkX's function on this package's engine, and any
+Infomap option passes through as an extra keyword. On any NetworkX version,
+`infomap.find_communities(G)` returns the same list of sets. See
+{doc}`NetworkX <workflows/networkx>`.
+
+### How large a network can Infomap handle, and how long does a run take?
+
+Memory and time grow with the number of links. On the reference machine in
+{doc}`Performance and run planning <examples/benchmark-performance>` (a laptop
+with 16 GB of memory, Infomap 2.12), one trial on an ordinary network uses about
+250 bytes per link and processes about 0.35 million links per second. A network
+with 10 million links therefore needs about 2.5 GB and half a minute, and memory
+becomes the limit near 60 million links. State and multilayer networks cost more
+per link. The page has the scaling curves and a recipe for estimating your own
+run; for larger jobs see {doc}`Running at scale (HPC) <workflows/hpc>`.
 
 ### How do I make Infomap use only the cores my scheduler allocated?
 
