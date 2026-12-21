@@ -151,10 +151,10 @@ test_that("modules match Python on a multilevel network", {
 
   ids <- as.character(1:27)
   top <- stats::setNames(
-    rep(c(5L, 4L, 3L, 1L, 2L), times = c(3L, 3L, 3L, 9L, 9L)),
+    rep(c(1L, 3L, 5L, 4L, 2L), times = c(9L, 3L, 3L, 3L, 9L)),
     ids
   )
-  bottom <- stats::setNames(rep(c(9:7, 2L, 3L, 1L, 4:6), each = 3L), ids)
+  bottom <- stats::setNames(rep(c(3L, 1L, 2L, 7L, 9L, 8L, 4:6), each = 3L), ids)
   expect_identical(im$get_modules(), top)
   expect_identical(im$get_modules(1L, states = TRUE), top)
   expect_identical(im$get_modules(-1L), bottom)
@@ -166,7 +166,7 @@ test_that("modules match Python on a multilevel network", {
   expect_identical(names(multilevel), ids)
   expect_identical(
     multilevel[c("1", "10", "27")],
-    list("1" = c(5L, 9L), "10" = c(1L, 2L), "27" = c(2L, 6L))
+    list("1" = c(1L, 3L), "10" = c(3L, 7L), "27" = c(2L, 6L))
   )
   expect_identical(multilevel, Map(c, as.list(top), as.list(bottom)))
   expect_identical(im$multilevel_modules, multilevel)
