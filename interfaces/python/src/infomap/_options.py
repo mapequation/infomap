@@ -239,7 +239,6 @@ _OPTION_TABLE = {
     "multilayer_relax_limit_down": _OptionSpec("--multilayer-relax-limit-down", "value", -1),
     "multilayer_relax_by_jsd": _OptionSpec("--multilayer-relax-by-jsd", "flag", False),
     "multilayer_relax_to_self": _OptionSpec("--multilayer-relax-to-self", "flag", False),
-    "multilayer_layerwise_start": _OptionSpec("--multilayer-layerwise-start", "flag", False),
     "directed": _OptionSpec("--directed", "directed", None, common=True),
     # accuracy
     "seed": _OptionSpec("--seed", "value", 123, domain=(1, None), common=True),
@@ -834,12 +833,6 @@ class Options(metaclass=_OptionsMeta):
         On relaxation, link a state node to its own physical node in the target layer
         instead of spreading to its out-neighbors. Builds a smaller state network with
         the same flow as the default.
-    multilayer_layerwise_start : bool, optional
-        Start the search within each layer: state nodes first join modules of their own
-        layer only, and the search then goes on across the layers. Faster on many layers
-        with a low relax rate, but can find a worse partition when the layers are
-        strongly coupled. For multilayer input with intra-layer links only, relaxed by
-        node strength without a relax limit.
     seed : int, optional
         Set the random number generator seed for reproducible results. Valid range: >=
         1. Default: 123.
@@ -974,7 +967,6 @@ class Options(metaclass=_OptionsMeta):
     multilayer_relax_limit_down: int = -1
     multilayer_relax_by_jsd: bool = False
     multilayer_relax_to_self: bool = False
-    multilayer_layerwise_start: bool = False
     # accuracy
     seed: int = 123
     num_trials: int = 1

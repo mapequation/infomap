@@ -6477,67 +6477,6 @@ R_swig_Config_multilayerRelaxToSelf_get ( SEXP self, SEXP s_swig_copy)
 
 
 SWIGEXPORT SEXP
-R_swig_Config_multilayerLayerwiseStart_set ( SEXP self, SEXP s_multilayerLayerwiseStart)
-{
-  {
-    infomap::Config *arg1 = 0 ;
-    bool arg2 ;
-    void *argp1 = 0 ;
-    int res1 = 0 ;
-    unsigned int r_nprotect = 0;
-    SEXP r_ans = R_NilValue ;
-    VMAXTYPE r_vmax = vmaxget() ;
-    
-    res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Config, 0 |  0 );
-    if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Config_multilayerLayerwiseStart_set" "', argument " "1"" of type '" "infomap::Config *""'"); 
-    }
-    arg1 = reinterpret_cast< infomap::Config * >(argp1);
-    arg2 = LOGICAL(s_multilayerLayerwiseStart)[0] ? true : false;
-    if (arg1) (arg1)->multilayerLayerwiseStart = arg2;
-    r_ans = R_NilValue;
-    vmaxset(r_vmax);
-    if(r_nprotect)  Rf_unprotect(r_nprotect);
-    
-    return r_ans;
-    fail: SWIGUNUSED;
-  }
-  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
-  return R_NilValue;
-}
-
-
-SWIGEXPORT SEXP
-R_swig_Config_multilayerLayerwiseStart_get ( SEXP self, SEXP s_swig_copy)
-{
-  {
-    bool result;
-    infomap::Config *arg1 = 0 ;
-    void *argp1 = 0 ;
-    int res1 = 0 ;
-    unsigned int r_nprotect = 0;
-    SEXP r_ans = R_NilValue ;
-    VMAXTYPE r_vmax = vmaxget() ;
-    
-    res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Config, 0 |  0 );
-    if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Config_multilayerLayerwiseStart_get" "', argument " "1"" of type '" "infomap::Config *""'"); 
-    }
-    arg1 = reinterpret_cast< infomap::Config * >(argp1);
-    result = (bool) ((arg1)->multilayerLayerwiseStart);
-    r_ans = Rf_ScalarLogical(result);
-    vmaxset(r_vmax);
-    if(r_nprotect)  Rf_unprotect(r_nprotect);
-    
-    return r_ans;
-    fail: SWIGUNUSED;
-  }
-  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
-  return R_NilValue;
-}
-
-
-SWIGEXPORT SEXP
 R_swig_Config_maxFlowIterations_set ( SEXP self, SEXP s_maxFlowIterations)
 {
   {
@@ -49874,7 +49813,6 @@ SWIGINTERN R_CallMethodDef CallEntries[] = {
    {"R_swig_StateNetwork_addNode__SWIG_0", (DL_FUNC) &R_swig_StateNetwork_addNode__SWIG_0, 3},
    {"R_swig_StateNetwork_addNode__SWIG_1", (DL_FUNC) &R_swig_StateNetwork_addNode__SWIG_1, 4},
    {"R_swig_FlowData_teleportSourceFlow_get", (DL_FUNC) &R_swig_FlowData_teleportSourceFlow_get, 2},
-   {"R_swig_Config_multilayerLayerwiseStart_get", (DL_FUNC) &R_swig_Config_multilayerLayerwiseStart_get, 2},
    {"R_swig_StateNetwork_addNode__SWIG_2", (DL_FUNC) &R_swig_StateNetwork_addNode__SWIG_2, 4},
    {"R_swig_Config_numMetaDataDimensions_get", (DL_FUNC) &R_swig_Config_numMetaDataDimensions_get, 2},
    {"R_swig_StateNetwork_addNode__SWIG_3", (DL_FUNC) &R_swig_StateNetwork_addNode__SWIG_3, 5},
@@ -50354,7 +50292,6 @@ SWIGINTERN R_CallMethodDef CallEntries[] = {
    {"R_swig_Network_addMetaData__SWIG_1", (DL_FUNC) &R_swig_Network_addMetaData__SWIG_1, 3},
    {"R_swig_swap__SWIG_0", (DL_FUNC) &R_swig_swap__SWIG_0, 2},
    {"R_swig_FlowData_teleportSourceFlow_set", (DL_FUNC) &R_swig_FlowData_teleportSourceFlow_set, 2},
-   {"R_swig_Config_multilayerLayerwiseStart_set", (DL_FUNC) &R_swig_Config_multilayerLayerwiseStart_set, 2},
    {"R_swig_StateNetwork_nodes", (DL_FUNC) &R_swig_StateNetwork_nodes, 2},
    {"R_swig_swap__SWIG_1", (DL_FUNC) &R_swig_swap__SWIG_1, 2},
    {"R_swig_Config_numMetaDataDimensions_set", (DL_FUNC) &R_swig_Config_numMetaDataDimensions_set, 2},

@@ -302,7 +302,6 @@ std::string canonicalConfigJson(const Config& config)
   addCanonicalNumber(json, "multilayer_relax_limit_down", config.multilayerRelaxLimitDown);
   addCanonicalNumber(json, "multilayer_js_relax_rate", config.multilayerJSRelaxRate);
   json["multilayer_relax_to_self"] = config.multilayerRelaxToSelf;
-  json["multilayer_layerwise_start"] = config.multilayerLayerwiseStart;
   json["multilayer_relax_by_jsd"] = config.multilayerRelaxByJensenShannonDivergence;
   addCanonicalNumber(json, "multilayer_js_relax_limit", config.multilayerJSRelaxLimit);
   json["no_coarse_tune"] = config.noCoarseTune;

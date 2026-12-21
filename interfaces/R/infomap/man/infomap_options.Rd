@@ -97,7 +97,6 @@ Algorithm
 \item{\code{multilayer_relax_limit_down}}{Limit relaxation downward to this many lower neighboring layer ids. Use a negative value to allow relaxation to any lower layer.}
 \item{\code{multilayer_relax_by_jsd}}{Weight multilayer relaxation by out-link similarity measured with Jensen-Shannon divergence.}
 \item{\code{multilayer_relax_to_self}}{On relaxation, link a state node to its own physical node in the target layer instead of spreading to its out-neighbors. Builds a smaller state network with the same flow as the default.}
-\item{\code{multilayer_layerwise_start}}{Start the search within each layer: state nodes first join modules of their own layer only, and the search then goes on across the layers. Faster on many layers with a low relax rate, but can find a worse partition when the layers are strongly coupled. For multilayer input with intra-layer links only, relaxed by node strength without a relax limit.}
 }
 
 Accuracy

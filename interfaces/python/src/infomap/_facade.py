@@ -318,7 +318,6 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         multilayer_relax_limit_down: int = -1,
         multilayer_relax_by_jsd: bool = False,
         multilayer_relax_to_self: bool = False,
-        multilayer_layerwise_start: bool = False,
         seed: int = _UNSET,
         num_trials: int = _UNSET,
         core_loop_limit: int = 10,
@@ -792,15 +791,6 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
 
             .. versionchanged:: 2.15
                 Pass it via ``Options``; moves off this signature in 3.0.
-        multilayer_layerwise_start : bool, optional
-            Start the search within each layer: state nodes first join modules of their
-            own layer only, and the search then goes on across the layers. Faster on
-            many layers with a low relax rate, but can find a worse partition when the
-            layers are strongly coupled. For multilayer input with intra-layer links
-            only, relaxed by node strength without a relax limit.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
         seed : int, optional
             Set the random number generator seed for reproducible results (default 123).
         num_trials : int, optional
@@ -974,7 +964,6 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         multilayer_relax_limit_down: int = -1,
         multilayer_relax_by_jsd: bool = False,
         multilayer_relax_to_self: bool = False,
-        multilayer_layerwise_start: bool = False,
         seed: int = _UNSET,
         num_trials: int = _UNSET,
         core_loop_limit: int = 10,
