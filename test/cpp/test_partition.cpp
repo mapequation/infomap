@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <limits>
 #include <map>
@@ -537,24 +538,78 @@ TEST_CASE("Columnar --preferred-number-of-modules merges modules across connecte
   }
 }
 
+namespace {
+// Equal planted groups of groupSize nodes: each link starts at a random node and ends, three
+// times in ten, at any random node, otherwise at a random node of the same group. The
+// generator is written out so that every standard library gives the same network.
+std::set<std::pair<unsigned int, unsigned int>> plantedGroupLinks(unsigned int numNodes, unsigned int groupSize, unsigned int meanDegree)
+{
+  std::uint64_t state = 1;
+  const auto next = [&state](unsigned int below) {
+    state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+    return static_cast<unsigned int>((state >> 33) % below);
+  };
+  std::set<std::pair<unsigned int, unsigned int>> links;
+  for (unsigned int i = 0; i < numNodes * meanDegree / 2; ++i) {
+    const unsigned int a = next(numNodes);
+    const bool anywhere = next(100) < 30;
+    const unsigned int b = anywhere ? next(numNodes) : (a / groupSize) * groupSize + next(groupSize);
+    if (a != b)
+      links.emplace(std::min(a, b), std::max(a, b));
+  }
+  return links;
+}
+} // namespace
+
+TEST_CASE("Columnar removes a lowest module level that does not pay for itself (#1539) [fast][core][partition][columnar][columnar-contract]")
+{
+  // The hierarchical build finds the planted groups as its top level, over small modules
+  // that no merge of two shortens, and the search used to return that three-level tree. It
+  // now compares the tree with the same tree without its lowest module level, and moves
+  // single nodes from there. The bound is just above the planted partition's codelength
+  // (12.0491); the last column is what the search returned before.
+  //
+  // 9,000 nodes in six groups of 1,500: every seed from 1 to 12 ends at 12.0488 with
+  // libc++ and with libstdc++, whose shuffles differ. Smaller networks do not pin this:
+  // groups of 200 to 1,000 nodes reach the planted partition on 4 to 11 seeds of 12.
+  struct Run {
+    std::string flags;
+    double before;
+  };
+  const auto links = plantedGroupLinks(9000, 1500, 15);
+  for (const Run& run : {
+           Run{"", 12.3379}, // one trial: the hierarchical result itself
+           Run{"-F", 12.3379},
+           Run{"--num-trials 2", 12.9712}, // the flat-first trial's second start
+           Run{"--num-trials 2 -F", 12.9712},
+       }) {
+    CAPTURE(run.flags);
+    CAPTURE(run.before);
+    InfomapWrapper im(infomap::test::defaultFlags("--columnar --seed 1 " + run.flags));
+    for (const auto& link : links)
+      im.addLink(link.first, link.second);
+    im.run();
+    infomap::test::checkRunSanity(im);
+    CHECK(im.codelength() < 12.0492);
+    CHECK(im.maxTreeDepth() == 2);
+  }
+}
+
 TEST_CASE("Columnar level split seeds its piece move loop with ids it has slots for (#1375) [fast][core][partition][columnar][columnar-contract]")
 {
   // splitLevelModules recombines a level's pieces in a move loop with one module slot per
   // piece, seeded at each piece's level-(k+1) module. A module emptied by an earlier split
   // used to keep its id there, so a seed id could reach the piece count, and moveUnit wrote
   // past every per-module array: aucs.net under -C -N10 corrupted the heap. The stack now
-  // drops an emptied module. These 34 of its links empty one; the sanitizer job reports
-  // the overrun if the drop goes.
+  // drops an emptied module. These 11 of its links empty one; the sanitizer job reports
+  // the overrun if the drop goes. (34 other links did until the search began to remove a
+  // lowest module level that does not pay for itself, #1539, which took them off this path.)
   const std::string network = "columnar_split_seed_1375.net";
   {
     std::ofstream out(network);
     out << "*Intra\n"
-        << "4 15 16 1\n5 15 16 1\n1 15 24 1\n2 15 24 1\n5 15 24 1\n4 15 35 1\n"
-        << "1 15 54 1\n2 15 54 1\n2 15 55 1\n4 15 55 1\n4 16 59 1\n5 17 58 1\n"
-        << "2 24 15 1\n5 24 15 1\n2 51 32 1\n2 51 35 1\n4 51 35 1\n5 51 35 1\n"
-        << "4 51 46 1\n4 51 48 1\n5 51 48 1\n5 51 44 1\n2 51 55 1\n4 52 48 1\n"
-        << "5 52 48 1\n4 52 58 1\n5 52 58 1\n1 61 15 1\n5 61 15 1\n4 61 16 1\n"
-        << "5 61 16 1\n3 61 24 1\n4 61 24 1\n1 61 38 1\n";
+        << "1 29 27 1\n5 29 32 1\n4 30 1 1\n2 30 32 1\n4 30 32 1\n2 30 58 1\n"
+        << "2 32 4 1\n2 32 5 1\n4 32 5 1\n5 32 5 1\n2 32 7 1\n";
   }
   const long long before = infomap::columnar::g_hSplitDroppedModules.load();
   InfomapWrapper im(infomap::test::defaultFlags("--columnar --num-trials 10 --seed 1"));

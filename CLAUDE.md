@@ -29,6 +29,18 @@ When working on the new columnar core (wip branch `columnar-hierarchical-core`),
   immediate context which axis it is on, e.g. by writing the unit (bits, s) next to it.
 - report all cases where it performs more than 0.1% worse in codelength or 1% worse in speed relative previous numbers and explain those. If a systematic bias due to changes in how busy the environment is, the codelength should be same and columnar vs OO speed ratio should be same within a margin.
 - Marginal win in codelength should not cost non-marginal loss in speed unless behind a speed-to-quality trade-off flag, but always report and ask before accepting such trade-off.
+- **The 0.1% and the 1% above say which rows to report and explain, not which changes to accept.**
+  Whether a row's change is good depends on what it buys on the other axis, and whether a losing row
+  is acceptable depends on what the whole benchmark set gains: a loss that would not pass as the only
+  change can pass next to large gains on other networks. That is a judgement, so **always ask; never
+  accept or reject a trade by formula.** Two numbers go into the summary to make the question easy to
+  answer, and the recommendation is stated from them:
+  - per changed row, the **ratio** of its change in seconds to its change in bits (% over %);
+  - per network, a **score** in one unit: instructions saved (%) plus 30 × bits saved (%), both as
+    log ratios, the mean over the network's configurations, counting only rows past the two
+    thresholds. Sum the positive scores into a total gain and the negative ones into a total loss,
+    for the normal networks (every benchmark network outside the om family) and for the om family
+    separately. Name every losing network with its own bits and seconds next to the totals.
 - if a PR includes more than one optimization feature, report the individual contribution of each feature on at least a relevant subset.
 - if adding cross-trial or post-trial passes that may slow down single trial runs but not noticeable on ten trials, report how single-trial run times changes.
 

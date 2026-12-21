@@ -94,6 +94,48 @@ void ColumnarHierarchy::regroupMergeAndRetune(double& L)
   }
 }
 
+bool ColumnarHierarchy::removeUnprofitableLeafLevels(double& L, double bar)
+{
+  if (m_stack.numLevels() < 3)
+    return false;
+  ColumnarStack before = m_stack;
+  double after = L;
+  while (m_stack.numLevels() >= 3 && gatedStep(after, [&] {
+           m_stack.removeLevel(1);
+           return true;
+         })) {
+  }
+  if (after < L && after < bar - kMinImprovement) {
+    L = after;
+    return true;
+  }
+  m_stack = std::move(before);
+  return false;
+}
+
+void ColumnarHierarchy::offerBuildAsFlatStart(double buildL, double& flatEst, std::vector<int>& flatTop, int& flatK)
+{
+  ColumnarStack build = m_stack;
+  double est = buildL;
+  if (removeUnprofitableLeafLevels(est, flatEst) && m_stack.numLevels() == 2) {
+    flatEst = est;
+    flatTop = m_stack.assign(0);
+    flatK = m_stack.size(1);
+  }
+  m_stack = std::move(build);
+}
+
+void ColumnarHierarchy::removeUnprofitableLeafLevelsAndTune(double& L)
+{
+  if (!removeUnprofitableLeafLevels(L, oneLevelCodelength()) || m_stack.numLevels() != 2)
+    return;
+  m_bottomConverged = true;
+  while (retuneLeavesWithinModules(L, false)) {
+    pollInterrupt();
+  }
+  regroupMergeAndRetune(L);
+}
+
 double ColumnarHierarchy::completeFlatFromAggregation(std::vector<int> aggTop, int aggK)
 {
   // Complete the flat two-level pipeline from the probe's converged
@@ -1256,15 +1298,16 @@ double ColumnarHierarchy::optimizeFlexible(unsigned int bottomBlockLimit, unsign
     // pass-1 as usual, and complete the expensive leaf-level flat pipeline
     // only when the probe is competitive — then keep the better build and the
     // flat stack as a gated candidate (below).
-    const double flatEst = m_search.optimizeTwoLevel(0, false);
+    double flatEst = m_search.optimizeTwoLevel(0, false);
     const bool probeEscalated = m_search.regroupEscalated(); // same verdict as in optimizeColumnar
     std::vector<int> flatAggTop = m_search.leafTopModule();
-    const int flatAggK = static_cast<int>(m_search.numTopModules());
+    int flatAggK = static_cast<int>(m_search.numTopModules());
     int fineK = 0;
     for (int b : m_search.leafBlocks())
       if (b >= fineK)
         fineK = b + 1;
     L = buildHierarchyFromBottom(m_search.leafBlocks(), fineK, 0);
+    offerBuildAsFlatStart(L, flatEst, flatAggTop, flatAggK);
     const bool complete = probeEscalated || flatEst < L * (1.0 + kFlatProbeMargin);
 #ifdef COLUMNAR_DEBUG
     std::fprintf(stderr, "[flat-first -F] est=%.6f build=%.6f ratio=%.4f %s\n", flatEst, L, flatEst / L, complete ? "complete" : "skip");
@@ -1304,6 +1347,7 @@ double ColumnarHierarchy::optimizeFlexible(unsigned int bottomBlockLimit, unsign
   // (COL_PARTSEED_FLAT), which is a different pass than the one that converged.
   if ((!m_bottomConverged || (partSeedFlatBottom() && partSeedActive(0))) && refineBottomWithinParents())
     L = std::min(L, hierarchicalCodelengthFromStack());
+  removeUnprofitableLeafLevelsAndTune(L);
   if (m_abandonUnrecoveredBuild && !(flatL < L) && L > oneLevelCodelength())
     return L;
   // Coarsen (merge leaf modules + regroup the top), exactly as the converge
@@ -2021,6 +2065,12 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
     // reverse of the asymmetry the 0.5% margin was calibrated on (F21) -- so
     // complete regardless of the margin. With a quiet detector the margin
     // decides as before, so healthy rows are bit-identical (#1041, F56).
+    {
+      ColumnarStack current = std::move(m_stack);
+      m_stack = best;
+      offerBuildAsFlatStart(bestBuildL, flatEst, flatAggTop, flatAggK);
+      m_stack = std::move(current);
+    }
     const bool complete = probeEscalated || flatEst < bestBuildL * (1.0 + kFlatProbeMargin);
 #ifdef COLUMNAR_DEBUG
     std::fprintf(stderr, "[flat-first] est=%.6f build=%.6f ratio=%.4f %s\n", flatEst, bestBuildL, flatEst / bestBuildL, complete ? "complete" : "skip");
@@ -2054,6 +2104,12 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
 #endif
   const double abandonAboveL = m_abandonUnrecoveredBuild ? oneLevelCodelength() : std::numeric_limits<double>::infinity();
   double bestL = doomed ? bestBuildL : refineHierarchy(bestBuildL, sweepLimit, abandonAboveL);
+  // An abandoned build stays abandoned: the flat-first trial next to it prices
+  // the same step on its own build (offerBuildAsFlatStart). Tuning the abandoned
+  // builds as well cost up to +57% in seconds on `-N10` rows of the overlapping
+  // memory networks for no change in bits (#1539).
+  if (!doomed)
+    removeUnprofitableLeafLevelsAndTune(bestL);
   // Flat-first trial: the super-build may not pay for itself — keep the flat
   // two-level stack when it beats the refined hierarchy.
   if (flatL < bestL - kMinImprovement) {
