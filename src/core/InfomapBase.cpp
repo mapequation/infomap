@@ -3519,8 +3519,13 @@ void InfomapBase::findTopModulesRepeatedly(unsigned int maxLevels)
 {
   std::vector<std::string> passList; // "<nodes>*<loops>" per aggregation pass, for the -v trace
   Log(3).print("\nIteration {}:\n", m_tuneIterationIndex + 1);
-  m_aggregationLevel = 0;
+  // Modules from a cluster file or an initial partition take the place of the modules that
+  // the first pass over the leaf nodes would have built, so moving them is a merge level: no
+  // first-loop rule, and the merge levels' pass limit. Only singleton start modules are leaves.
+  const bool startsFromGivenModules = m_tuneIterationIndex == 0 && isMainInfomap() && haveModules() && numTopModules() < numLeafNodes();
+  m_aggregationLevel = startsFromGivenModules ? 1 : 0;
   unsigned int numLevelsConsolidated = depthOfFirstLeaf() - 1;
+  bool isFirstPass = true;
   if (maxLevels == 0)
     maxLevels = std::numeric_limits<unsigned int>::max();
 
@@ -3533,8 +3538,9 @@ void InfomapBase::findTopModulesRepeatedly(unsigned int maxLevels)
     else
       setActiveNetworkFromLeafs();
     initPartition();
-    if (m_aggregationLevel == 0) {
+    if (isFirstPass) {
       initialCodelength = io::stringify(*this);
+      isFirstPass = false;
     }
 
     const auto numActiveBeforeMove = activeNetwork().size();
