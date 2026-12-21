@@ -103,6 +103,7 @@ DOCS_OVERRIDE_CPP_BASELINES = {
 FEATURE_GATED_PARAMS = {
     "--lossy",
     "--lambda",
+    "--nucleate-modules",
     "--test-feature",
 }
 

@@ -153,6 +153,9 @@ struct Config {
   bool onlySuperModules = false;
   unsigned int fastHierarchicalSolution = 0;
   bool preferModularSolution = false;
+#if INFOMAP_FEATURE_MODULE_NUCLEATION
+  bool nucleateModules = false; // Grow small modules through uphill moves after the first merge level
+#endif
   bool innerParallelization = false;
   bool parallelTrials = false;
 #if INFOMAP_FEATURE_TEST_FEATURE
@@ -266,6 +269,9 @@ struct Config {
     randomizeCoreLoopLimit = other.randomizeCoreLoopLimit;
     minimumRelativeTuneIterationImprovement = other.minimumRelativeTuneIterationImprovement;
     preferModularSolution = other.preferModularSolution;
+#if INFOMAP_FEATURE_MODULE_NUCLEATION
+    nucleateModules = other.nucleateModules;
+#endif
     innerParallelization = other.innerParallelization;
 #if INFOMAP_FEATURE_TEST_FEATURE
     testFeature = other.testFeature;

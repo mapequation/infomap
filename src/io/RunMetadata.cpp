@@ -292,6 +292,9 @@ std::string canonicalConfigJson(const Config& config)
   addCanonicalNumber(json, "min_flow_iterations", config.minFlowIterations);
   addCanonicalNumber(json, "flow_tolerance", config.flowTolerance);
   json["prefer_modular_solution"] = config.preferModularSolution;
+#if INFOMAP_FEATURE_MODULE_NUCLEATION
+  json["nucleate_modules"] = config.nucleateModules;
+#endif
   addCanonicalNumber(json, "num_random_moves", config.numRandomMoves);
   addCanonicalNumber(json, "max_degree_for_random_moves", config.maxDegreeForRandomMoves);
   json["skip_adjust_bipartite_flow"] = config.skipAdjustBipartiteFlow;

@@ -36,6 +36,12 @@ FEATURE_REGISTRY = {
         "requires": [],
         "conflicts": [],
     },
+    "module-nucleation": {
+        "define": "INFOMAP_FEATURE_MODULE_NUCLEATION",
+        "description": "Enable the experimental --nucleate-modules search move for large sparse modules.",
+        "requires": [],
+        "conflicts": [],
+    },
     "test-feature": {
         "define": "INFOMAP_FEATURE_TEST_FEATURE",
         "description": "Internal canary used to verify compile-time feature gates.",

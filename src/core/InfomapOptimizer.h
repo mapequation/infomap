@@ -29,6 +29,12 @@
 #include <exception>
 #include <limits>
 #include <vector>
+#if INFOMAP_FEATURE_MODULE_NUCLEATION
+#include <cstddef>
+#include <functional>
+#include <queue>
+#include <unordered_map>
+#endif
 
 #ifdef _OPENMP
 #include <omp.h>
@@ -120,6 +126,13 @@ protected:
   // Lossy map equation: seed a noise module from the best-ranked nodes if that lowers
   // the codelength. Returns true if a module was seeded.
   bool tryNucleateNoiseModule();
+
+#if INFOMAP_FEATURE_MODULE_NUCLEATION
+  // --nucleate-modules: after the first merge level, grow one small module at a time through
+  // its cheapest moves, uphill moves included, and keep the prefix of moves with the lowest
+  // codelength. Returns true if any module grew.
+  bool tryNucleateModules();
+#endif
 
   bool shouldUseInnerParallelization() const;
 
@@ -557,8 +570,280 @@ INFOMAP_HOT inline unsigned int InfomapOptimizer<Objective>::optimizeActiveNetwo
     runCoreLoops();
   }
 
+#if INFOMAP_FEATURE_MODULE_NUCLEATION
+  // A large sparse module pays off only above a critical size too: each of its small parts
+  // codes shorter alone than merged with any single other part, so the core loop never
+  // starts it. Grow nuclei past that size, then let the core loop move the rest.
+  if (tryNucleateModules()) {
+    ++numEffectiveLoops;
+    runCoreLoops();
+  }
+#endif
+
   return numEffectiveLoops;
 }
+
+#if INFOMAP_FEATURE_MODULE_NUCLEATION
+template <typename Objective>
+bool InfomapOptimizer<Objective>::tryNucleateModules()
+{
+  // Only where the trap is set: the main search has paired the leaf nodes and has just tried to
+  // merge those pairs. Later stages work on modules that this stage shaped.
+  if (!m_infomap->nucleateModules || !m_infomap->isMainInfomap() || m_infomap->m_isCoarseTune
+      || m_infomap->m_tuneIterationIndex != 0 || m_infomap->m_aggregationLevel != 1)
+    return false;
+  // The ranking below prices a move from the link flow alone, which leaves out what memory
+  // and meta-data objectives add to a move.
+  if (m_infomap->haveMemory() || m_infomap->haveMetaData())
+    return false;
+  auto& network = m_infomap->activeNetwork();
+  const auto numNodes = static_cast<unsigned int>(network.size());
+  if (numNodes < 3 || numActiveModules() < 2)
+    return false;
+
+  // A nucleus is given up after this many moves in a row without a new lowest codelength.
+  // Rounds double it, so that the modules that are easiest to start are started first.
+  const unsigned int firstPatience = 64;
+  // The last round's patience is at most this share of the active nodes
+  const unsigned int maxPatienceDivisor = 16;
+  // A round ends after this many seeds in a row that did not grow into a nucleus
+  const unsigned int maxSeedsWithoutNucleus = 5;
+  // A merge level that has compressed the network this well is not in the trap. Leaving the
+  // search alone there keeps its result and its run time as they are.
+  const double maxCompressedShare = 0.9;
+
+  const double codelengthAtStart = m_objective.getCodelength();
+  if (codelengthAtStart <= maxCompressedShare * m_infomap->m_oneLevelCodelength) {
+    Log(4).print("Module nucleation: skipped, codelength {} is at most {} of one-module codelength {}\n", codelengthAtStart, maxCompressedShare, m_infomap->m_oneLevelCodelength);
+    return false;
+  }
+
+  std::unordered_map<const InfoNode*, unsigned int> position;
+  position.reserve(numNodes * 2);
+  for (unsigned int i = 0; i < numNodes; ++i)
+    position[network[i]] = i;
+
+  // Members per module. A node that has left a module stays in its list and is skipped on use.
+  std::vector<std::vector<unsigned int>> members(numNodes);
+  for (unsigned int i = 0; i < numNodes; ++i)
+    members[network[i]->index].push_back(i);
+  std::vector<unsigned int> memberStamp(numNodes, 0);
+
+  // Link flow between each node and the other members of its own module, kept up to date
+  // through every move made here, and between a node and the module that is growing, valid
+  // for one growth. With these a move is priced without reading the node's links again.
+  std::vector<double> ownExit(numNodes, 0.0), ownEnter(numNodes, 0.0);
+  std::vector<double> seedExit(numNodes, 0.0), seedEnter(numNodes, 0.0);
+  std::vector<unsigned int> seedStamp(numNodes, 0);
+  unsigned int growId = 0;
+  for (unsigned int i = 0; i < numNodes; ++i) {
+    InfoNode& node = *network[i];
+    for (auto& e : node.outEdges())
+      if (e->target->index == node.index)
+        ownExit[i] += e->data.flow;
+    for (auto& e : node.inEdges())
+      if (e->source->index == node.index)
+        ownEnter[i] += e->data.flow;
+  }
+
+  // Rounding in the running sums must not leave a module with a negative link flow
+  const double flowEpsilon = 1e-13;
+  auto moveNode = [&](InfoNode& node, unsigned int pos, unsigned int newModule) {
+    const unsigned int oldModule = node.index;
+    double exitToNew = 0.0, enterFromNew = 0.0;
+    for (auto& e : node.outEdges()) {
+      InfoNode* other = e->target;
+      if (other == &node) {
+        exitToNew += e->data.flow;
+      } else if (other->index == oldModule) {
+        double& flow = ownEnter[position[other]];
+        flow -= e->data.flow;
+        if (flow < flowEpsilon)
+          flow = 0.0;
+      } else if (other->index == newModule) {
+        ownEnter[position[other]] += e->data.flow;
+        exitToNew += e->data.flow;
+      }
+    }
+    for (auto& e : node.inEdges()) {
+      InfoNode* other = e->source;
+      if (other == &node) {
+        enterFromNew += e->data.flow;
+      } else if (other->index == oldModule) {
+        double& flow = ownExit[position[other]];
+        flow -= e->data.flow;
+        if (flow < flowEpsilon)
+          flow = 0.0;
+      } else if (other->index == newModule) {
+        ownExit[position[other]] += e->data.flow;
+        enterFromNew += e->data.flow;
+      }
+    }
+    moveNodeToPredefinedModule(node, newModule);
+    ownExit[pos] = exitToNew;
+    ownEnter[pos] = enterFromNew;
+  };
+  auto deltaOnJoining = [&](InfoNode& node, unsigned int pos, unsigned int seed) {
+    DeltaFlowDataType oldModuleDelta(node.index, ownExit[pos], ownEnter[pos]);
+    DeltaFlowDataType newModuleDelta(seed, seedExit[pos], seedEnter[pos]);
+    m_objective.addTeleportationFlow(node, m_moduleFlowData, oldModuleDelta, newModuleDelta);
+    return m_objective.getDeltaCodelengthOnMovingNode(node, oldModuleDelta, newModuleDelta, m_moduleFlowData, m_moduleMembers);
+  };
+
+  struct Candidate {
+    double delta;
+    unsigned int version;
+    InfoNode* node;
+    bool operator>(const Candidate& other) const { return delta > other.delta; }
+  };
+  std::vector<unsigned int> version(numNodes, 0);
+  std::vector<unsigned int> linkedToSeed;
+  std::vector<std::pair<InfoNode*, unsigned int>> path;
+  unsigned int numSeeds = 0, numNuclei = 0, numRounds = 0;
+  std::size_t numMovesKept = 0, numMovesTried = 0;
+  bool tookWholeNetwork = false;
+
+  // Grow one module. Returns the number of moves kept.
+  auto grow = [&](unsigned int seed, unsigned int patience) -> std::size_t {
+    ++growId;
+    std::priority_queue<Candidate, std::vector<Candidate>, std::greater<Candidate>> candidates;
+    // A link between `other`, outside the growing module, and one of its members
+    auto addSeedLink = [&](InfoNode* other, double exitFlow, double enterFlow) {
+      const unsigned int pos = position[other];
+      if (seedStamp[pos] != growId) {
+        seedStamp[pos] = growId;
+        seedExit[pos] = 0.0;
+        seedEnter[pos] = 0.0;
+        linkedToSeed.push_back(pos);
+      }
+      seedExit[pos] += exitFlow;
+      seedEnter[pos] += enterFlow;
+      return pos;
+    };
+    auto addCandidate = [&](InfoNode* node, unsigned int pos) {
+      candidates.push(Candidate { deltaOnJoining(*node, pos, seed), ++version[pos], node });
+    };
+
+    auto& seedMembers = members[seed];
+    std::size_t numMembers = 0;
+    for (unsigned int pos : seedMembers) {
+      InfoNode* member = network[pos];
+      if (member->index != seed || memberStamp[pos] == growId)
+        continue;
+      memberStamp[pos] = growId;
+      seedMembers[numMembers++] = pos;
+      for (auto& e : member->outEdges())
+        if (e->target->index != seed)
+          addSeedLink(e->target, 0.0, e->data.flow);
+      for (auto& e : member->inEdges())
+        if (e->source->index != seed)
+          addSeedLink(e->source, e->data.flow, 0.0);
+    }
+    seedMembers.resize(numMembers);
+    for (std::size_t k = 0, end = linkedToSeed.size(); k < end; ++k)
+      addCandidate(network[linkedToSeed[k]], linkedToSeed[k]);
+
+    path.clear();
+    double bestCodelength = m_objective.getCodelength();
+    std::size_t bestLength = 0;
+    while (!candidates.empty()) {
+      const Candidate top = candidates.top();
+      candidates.pop();
+      InfoNode* node = top.node;
+      const unsigned int pos = position[node];
+      if (node->index == seed || version[pos] != top.version)
+        continue;
+      // The module flows have changed since the candidate was ranked: rank it again if another
+      // candidate is cheaper by now
+      const double delta = deltaOnJoining(*node, pos, seed);
+      if (!candidates.empty() && delta > candidates.top().delta + 1e-15 && delta > top.delta + 1e-15) {
+        candidates.push(Candidate { delta, ++version[pos], node });
+        continue;
+      }
+      const unsigned int oldModule = node->index;
+      moveNode(*node, pos, seed);
+      seedMembers.push_back(pos);
+      path.emplace_back(node, oldModule);
+      if (m_objective.getCodelength() < bestCodelength - m_infomap->minimumCodelengthImprovement) {
+        bestCodelength = m_objective.getCodelength();
+        bestLength = path.size();
+      }
+      if (path.size() - bestLength > patience)
+        break;
+      // The neighbours now have a link into the growing module
+      for (auto& e : node->outEdges())
+        if (e->target->index != seed)
+          addCandidate(e->target, addSeedLink(e->target, 0.0, e->data.flow));
+      for (auto& e : node->inEdges())
+        if (e->source->index != seed)
+          addCandidate(e->source, addSeedLink(e->source, e->data.flow, 0.0));
+    }
+    numMovesTried += path.size();
+    // Undo in reverse order beyond the best prefix (keeps m_emptyModules consistent)
+    for (std::size_t k = path.size(); k-- > bestLength;)
+      moveNode(*path[k].first, position[path[k].first], path[k].second);
+    // A nucleus that ends as the whole network is not a module that was started. Take it back
+    // and stop: if one module is the best answer, the comparison with the one-module codelength
+    // after the search finds it.
+    if (bestLength > 0 && numActiveModules() < 2) {
+      for (std::size_t k = bestLength; k-- > 0;)
+        moveNode(*path[k].first, position[path[k].first], path[k].second);
+      bestLength = 0;
+      tookWholeNetwork = true;
+    }
+    // The core loop looks again at what moved and at its neighbours
+    for (std::size_t k = 0; k < bestLength; ++k) {
+      InfoNode* node = path[k].first;
+      node->dirty = true;
+      for (auto& e : node->outEdges())
+        e->target->dirty = true;
+      for (auto& e : node->inEdges())
+        e->source->dirty = true;
+    }
+    for (unsigned int pos : linkedToSeed)
+      version[pos] = 0;
+    linkedToSeed.clear();
+    ++numSeeds;
+    numMovesKept += bestLength;
+    return bestLength;
+  };
+
+  // Seeds are the modules with at most `patience` members, the ones with most leaf nodes first:
+  // the move starts modules, it does not extend large ones. A nucleus counts when it kept more
+  // moves than the patience. Smaller gains are kept too, but do not keep the round going.
+  auto numLeafNodesIn = [](const InfoNode& node) { return node.isLeaf() ? 1u : node.childDegree(); };
+  std::vector<unsigned int> seeds;
+  std::vector<unsigned int> moduleSize(numNodes);
+  const unsigned int maxPatience = std::max(firstPatience, numNodes / maxPatienceDivisor);
+  for (unsigned int patience = firstPatience; patience <= maxPatience && !tookWholeNetwork; patience *= 2) {
+    seeds.clear();
+    for (unsigned int m = 0; m < numNodes; ++m)
+      if (m_moduleMembers[m] > 0 && m_moduleMembers[m] <= patience)
+        seeds.push_back(m);
+    if (seeds.empty() || numActiveModules() < 2)
+      break;
+    ++numRounds;
+    std::fill(moduleSize.begin(), moduleSize.end(), 0);
+    for (unsigned int i = 0; i < numNodes; ++i)
+      moduleSize[network[i]->index] += numLeafNodesIn(*network[i]);
+    std::stable_sort(seeds.begin(), seeds.end(), [&](unsigned int a, unsigned int b) { return moduleSize[a] > moduleSize[b]; });
+    unsigned int numSeedsWithoutNucleus = 0;
+    for (unsigned int seed : seeds) {
+      if (m_moduleMembers[seed] == 0 || m_moduleMembers[seed] > patience)
+        continue;
+      if (grow(seed, patience) > patience) {
+        numSeedsWithoutNucleus = 0;
+        ++numNuclei;
+      } else if (tookWholeNetwork || ++numSeedsWithoutNucleus >= maxSeedsWithoutNucleus) {
+        break;
+      }
+    }
+  }
+
+  Log(4).print("Module nucleation: {} nuclei from {} seeds in {} rounds, kept {} of {} moves, codelength {} -> {}\n", numNuclei, numSeeds, numRounds, numMovesKept, numMovesTried, codelengthAtStart, m_objective.getCodelength());
+  return numMovesKept > 0;
+}
+#endif
 
 template <typename Objective>
 bool InfomapOptimizer<Objective>::tryNucleateNoiseModule()

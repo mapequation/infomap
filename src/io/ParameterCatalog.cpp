@@ -917,6 +917,14 @@ const std::vector<ParameterSpec>& parameterCatalog()
         .group("Accuracy")
         .advanced()
         .configTarget(&Config::preferModularSolution),
+#if INFOMAP_FEATURE_MODULE_NUCLEATION
+    param()
+        .longName("nucleate-modules")
+        .description("After the first merge level, grow one small module at a time through its cheapest moves, also moves that lengthen the code, and keep the growth only where the codelength ends lower. Finds large sparse modules that the search otherwise leaves as many small ones. Runs only when the first merge level compresses the one-module codelength by less than 10 percent. Ignored for memory, multilayer and meta-data networks.")
+        .group("Accuracy")
+        .advanced()
+        .configTarget(&Config::nucleateModules),
+#endif
     param()
         .longName("num-random-moves")
         .description("Try this many random moves in each core loop to merge weakly connected nodes.")
