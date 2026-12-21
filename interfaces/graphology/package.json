@@ -21,14 +21,16 @@
   },
   "files": [
     "dist",
+    "infomap.cjs",
     "LICENSE_GPLv3.txt"
   ],
   "sideEffects": false,
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
+    "build:wasm": "make -C ../.. build-graphology",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "prepack": "npm run build && cp ../../LICENSE_GPLv3.txt ."
+    "prepack": "npm run build:wasm && npm run build && cp ../../LICENSE_GPLv3.txt ."
   },
   "keywords": [
     "community",
@@ -73,6 +75,7 @@
     "graphology-types": ">=0.24.0"
   },
   "devDependencies": {
+    "@types/node": "^26.6.12",
     "graphology": "^0.26.0",
     "graphology-types": "^0.24.8",
     "typescript": "^7.0.2",

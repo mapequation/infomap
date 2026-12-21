@@ -11,9 +11,10 @@ It handles weighted, directed and undirected networks, and does not have the
 resolution limit of modularity, so it also finds many small communities in a
 large network.
 
-The package runs the C++ engine compiled to WebAssembly, from
-[`@mapequation/infomap`](https://www.npmjs.com/package/@mapequation/infomap):
-in Node.js in the calling thread, and in browsers in a web worker.
+The package runs the C++ engine compiled to WebAssembly. In Node.js it runs
+in the calling thread, on a build that ships with this package and loads
+synchronously. In browsers it runs in a web worker, from
+[`@mapequation/infomap`](https://www.npmjs.com/package/@mapequation/infomap).
 
 ## References
 
@@ -123,6 +124,19 @@ _Detailed Output_
   Infomap's own output.
 - **flow** [`object`]: stationary flow of each node.
 - **directed** [`boolean`]: whether the flow was modelled as directed.
+
+## Development
+
+The package lives in `interfaces/graphology` of the
+[Infomap repository](https://github.com/mapequation/infomap). Build its
+engine with Emscripten from the repository root before testing:
+
+```
+make build-graphology
+cd interfaces/graphology
+npm ci
+npm test
+```
 
 ## License
 

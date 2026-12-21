@@ -8,7 +8,7 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "lib": ["DOM", "ES2020"],
-    "types": [],
+    "types": ["node"],
     "isolatedModules": true,
     "skipLibCheck": true
   },

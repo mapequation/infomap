@@ -50,7 +50,7 @@ const packageEntries = {
 // The Emscripten Node artifacts (copied into the package by
 // prepare_npm_package.py) stay external so node.js/cli.js import them at runtime
 // rather than inlining the wasm twice.
-const external = ["react", "node:module", /infomap\.(node\.cjs|cli\.mjs)$/];
+const external = ["react", /infomap\.(node|cli)\.mjs$/];
 
 const basePlugins = [
   workerSourcePlugin(),
@@ -97,6 +97,8 @@ export default [
       format: "cjs",
       exports: "named",
       sourcemap: true,
+      // Keep `await import("./infomap.node.mjs")` as a real dynamic import so the
+      // CommonJS build can load the ES-module artifact instead of require()'ing it.
       dynamicImportInCjs: true,
     },
     external,
