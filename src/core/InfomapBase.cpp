@@ -399,6 +399,7 @@ public:
     releaseInputLinksIfCli();
     readClusterData();
     resolveInitialPartition();
+    warnOnLayerwiseStartNotApplied();
     // After the parse, not before it: the other two files are already parsed
     // when a run starts, and hashing this one first would have published the
     // old content's hash for a seed the run then read fresh. (Hash and parse
@@ -1018,6 +1019,21 @@ private:
 
     checkFlowPostCondition();
     warnOnObjectiveOptionsNotApplied();
+  }
+
+  // The start within the layers reads the layers from links that the search makes on demand
+  // from their factored form, and it starts from the nodes. A run without either goes on as
+  // one without the option, so it says that the option is not applied.
+  void warnOnLayerwiseStartNotApplied() const
+  {
+    if (!m_infomap.multilayerLayerwiseStart || m_infomap.noInfomap)
+      return;
+    if (!m_infomap.haveVirtualLeafEdges()) {
+      Console::warn(0, "--multilayer-layerwise-start has no effect on this run: the start within the layers is implemented for multilayer input with intra-layer links only that relax by node strength to all layers, with the directed or undirected flow model. It is not implemented with a relax limit, --multilayer-relax-to-self, --multilayer-relax-by-jsd, --weight-threshold, --inner-parallelization, --variable-markov-time, --lossy or state ids with wide gaps. The search starts on all links.");
+      return;
+    }
+    if (!m_infomap.clusterDataFile.empty() || m_haveInitialModules || !m_network.initialPartitionPaths().empty())
+      Console::warn(0, "--multilayer-layerwise-start has no effect on this run: the search starts from the modules it is given, not from the nodes.");
   }
 
   // Options that are accepted, echoed in the run banner and recorded in the run metadata as

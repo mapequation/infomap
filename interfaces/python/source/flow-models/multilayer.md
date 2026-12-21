@@ -427,7 +427,10 @@ less memory. It is a different search, so it can end in another partition. It
 does well when the layers carry structure of their own and the relax rate is
 low. With a relax rate of 0.5 or more and layers that are sparse or noisy it can
 find a clearly worse partition, so it is off by default. It applies when Infomap
-simulates the coupling by node strength without a relax limit:
+simulates the coupling by node strength without a relax limit. A run where it
+does not apply, such as one with a relax limit, with given inter-layer links or
+from an initial partition, warns that the option has no effect and searches as
+without it:
 
 ```{code-cell} python
 net_layerwise = Network()

@@ -1971,6 +1971,7 @@ TEST_CASE("A search stores the edges of links in factored form where it cannot m
 
 const std::string layerwiseStartFlag = " --multilayer-layerwise-start";
 const std::string layerwiseStartTrace = "within the layers:";
+const std::string layerwiseStartWarning = "--multilayer-layerwise-start has no effect on this run";
 
 TEST_CASE("A search that starts within the layers finds the modules of a search on all links at once [fast][core][flow][multilayer]")
 {
@@ -1980,6 +1981,7 @@ TEST_CASE("A search that starts within the layers finds the modules of a search 
     const auto atOnce = multilayerSearch(intraLinks, flags);
     const auto layerwise = multilayerSearch(intraLinks, flags + layerwiseStartFlag);
     REQUIRE(layerwise.edgesOnDemand);
+    CHECK(layerwise.log.find(layerwiseStartWarning) == std::string::npos);
     CHECK(atOnce.log.find(layerwiseStartTrace) == std::string::npos);
     // Trials that run in parallel write no trace, and a build without threads runs them in turn
     if (flags.find("--parallel-trials") == std::string::npos)
@@ -2027,7 +2029,7 @@ TEST_CASE("The codelength of a search that starts within the layers is that of i
   }
 }
 
-TEST_CASE("A start within the layers needs links in factored form and no modules to start from [fast][core][flow][multilayer]")
+TEST_CASE("A start within the layers needs links in factored form and no modules to start from, and a run without them warns [fast][core][flow][multilayer]")
 {
   const auto intraLinks = threeCommunityLayersIntraLinks();
 
@@ -2037,6 +2039,8 @@ TEST_CASE("A start within the layers needs links in factored form and no modules
     const auto layerwise = multilayerSearch(intraLinks, "--two-level" + expandMultilayerFlags + layerwiseStartFlag);
     REQUIRE_FALSE(layerwise.factored);
     CHECK(layerwise.log.find(layerwiseStartTrace) == std::string::npos);
+    CHECK(layerwise.log.find(layerwiseStartWarning) != std::string::npos);
+    CHECK(atOnce.log.find(layerwiseStartWarning) == std::string::npos);
     CHECK(layerwise.partition == atOnce.partition);
     CHECK(layerwise.codelength == atOnce.codelength);
   }
@@ -2048,20 +2052,31 @@ TEST_CASE("A start within the layers needs links in factored form and no modules
     REQUIRE(layerwise.factored);
     REQUIRE_FALSE(layerwise.edgesOnDemand);
     CHECK(layerwise.log.find(layerwiseStartTrace) == std::string::npos);
+    CHECK(layerwise.log.find(layerwiseStartWarning) != std::string::npos);
     CHECK(layerwise.partition == atOnce.partition);
     CHECK(layerwise.codelength == atOnce.codelength);
   }
 
   SUBCASE("a first-order network")
   {
-    const auto run = [](const std::string& flags) {
-      InfomapWrapper im(infomap::test::defaultFlags("--two-level " + flags));
-      for (const auto& link : std::vector<std::pair<unsigned int, unsigned int>> { { 1, 2 }, { 2, 3 }, { 3, 1 }, { 3, 4 }, { 4, 5 }, { 5, 6 }, { 6, 4 } })
-        im.addLink(link.first, link.second);
-      im.run();
-      return std::make_pair(infomap::test::canonicalPartition(im.getModules()), im.codelength());
+    const auto run = [](const std::string& flags, bool warns) {
+      std::ostringstream captured;
+      std::pair<std::vector<std::vector<unsigned int>>, double> result;
+      {
+        infomap::test::ScopedLogCapture capture(captured);
+        // Not defaultFlags: it carries --silent, which mutes the warning
+        InfomapWrapper im("--seed 123 --num-trials 1 --no-file-output --two-level " + flags);
+        for (const auto& link : std::vector<std::pair<unsigned int, unsigned int>> { { 1, 2 }, { 2, 3 }, { 3, 1 }, { 3, 4 }, { 4, 5 }, { 5, 6 }, { 6, 4 } })
+          im.addLink(link.first, link.second);
+        im.run();
+        result = { infomap::test::canonicalPartition(im.getModules()), im.codelength() };
+      }
+      CHECK((captured.str().find(layerwiseStartWarning) != std::string::npos) == warns);
+      return result;
     };
-    CHECK(run(layerwiseStartFlag) == run(""));
+    CHECK(run(layerwiseStartFlag, true) == run("", false));
+    // Nothing is searched, so there is no start to speak of
+    run("--no-infomap" + layerwiseStartFlag, false);
   }
 
   SUBCASE("an initial partition")
@@ -2075,7 +2090,7 @@ TEST_CASE("A start within the layers needs links in factored form and no modules
       for (auto it = im.iterLeafNodes(); !it.isEnd(); ++it)
         initialModules[it->stateId] = it->physicalId <= 6 ? 1 : 2;
     }
-    const auto run = [&](const std::string& flags) {
+    const auto run = [&](const std::string& flags, bool warns) {
       std::ostringstream captured;
       std::pair<std::vector<std::vector<unsigned int>>, double> result;
       {
@@ -2087,9 +2102,10 @@ TEST_CASE("A start within the layers needs links in factored form and no modules
         result = { infomap::test::canonicalPartition(im.getModules(1, true)), im.codelength() };
       }
       CHECK(captured.str().find(layerwiseStartTrace) == std::string::npos);
+      CHECK((captured.str().find(layerwiseStartWarning) != std::string::npos) == warns);
       return result;
     };
-    CHECK(run(layerwiseStartFlag) == run(""));
+    CHECK(run(layerwiseStartFlag, true) == run("", false));
   }
 }
 
