@@ -1047,6 +1047,33 @@ void StateNetwork::buildImplicitLinks()
   }
   links.build.reset();
 
+  // The sums the scales apply to, here once for the flow and for every total
+  const unsigned int numGroups = links.numGroups();
+  links.intraWeight.assign(numNodes, 0.0);
+  links.groupWeight.assign(numGroups, 0.0);
+  links.groupIntraDegree.assign(numGroups, 0);
+  for (unsigned int group = 0; group < numGroups; ++group) {
+    for (unsigned int i = links.groupOffsets[group]; i < links.groupOffsets[group + 1]; ++i) {
+      const unsigned int u = links.groupNodes[i];
+      for (unsigned int e = links.offsets[u]; e < links.offsets[u + 1]; ++e) {
+        links.intraWeight[u] += links.weights[e];
+      }
+      links.groupWeight[group] += links.intraWeight[u];
+      links.groupIntraDegree[group] += links.intraDegree(u);
+    }
+  }
+
+  // The network's totals for the links the factored form stands for, per source node first
+  double sumLinkWeight = 0.0;
+  double sumSelfLinkWeight = 0.0;
+  for (unsigned int s = 0; s < numNodes; ++s) {
+    sumLinkWeight += links.outWeight(s);
+    sumSelfLinkWeight += links.selfLinkWeight(s);
+  }
+  m_sumLinkWeight += sumLinkWeight;
+  m_totalLinkWeightAdded += sumLinkWeight;
+  m_sumSelfLinkWeight += sumSelfLinkWeight;
+
   // No link is stored as a link of its own
   m_linkOffsets.assign(numNodes + 1, 0);
   std::vector<unsigned int>().swap(m_linkTargets);
@@ -1088,24 +1115,9 @@ double StateNetwork::sumLinkFlow() const
       sum += flow;
     return sum;
   }
-  // All links from a state node share its two flow scales, so its flow is the scales
-  // times the summed weight of the intra-layer links they apply to
   const ImplicitLinks& links = *m_implicitLinks;
-  const unsigned int numNodes = links.numNodes();
-  std::vector<double> intraWeight(numNodes, 0.0);
-  for (unsigned int u = 0; u < numNodes; ++u) {
-    for (unsigned int e = links.offsets[u]; e < links.offsets[u + 1]; ++e)
-      intraWeight[u] += links.weights[e];
-  }
-  for (unsigned int group = 0; group < links.numGroups(); ++group) {
-    double groupWeight = 0.0;
-    for (unsigned int i = links.groupOffsets[group]; i < links.groupOffsets[group + 1]; ++i)
-      groupWeight += intraWeight[links.groupNodes[i]];
-    for (unsigned int i = links.groupOffsets[group]; i < links.groupOffsets[group + 1]; ++i) {
-      const unsigned int s = links.groupNodes[i];
-      sum += links.relaxFlowScale[s] * groupWeight + links.intraFlowScale[s] * intraWeight[s];
-    }
-  }
+  for (unsigned int s = 0; s < links.numNodes(); ++s)
+    sum += links.outFlow(s);
   return sum;
 }
 

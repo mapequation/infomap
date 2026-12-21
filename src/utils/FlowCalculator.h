@@ -37,8 +37,10 @@ public:
 
 private:
   void calcUndirectedFlow() noexcept;
-  void calcDirectedFlow(const StateNetwork&, const Config&) noexcept;
-  // The same flow for links in factored form (StateNetwork::ImplicitLinks), without listing them
+  // The flow of the directed model, for links listed one by one or kept in factored form
+  template <typename Links>
+  void calcDirectedFlow(const StateNetwork&, const Config&, Links links) noexcept;
+  // Sets up and runs calcDirectedFlow on links in factored form (StateNetwork::ImplicitLinks)
   void calcDirectedImplicitFlow(StateNetwork&, const Config&);
   void calcDirectedRelaxToSelfFlow(const StateNetwork&, const Config&) noexcept;
   void calcUndirectedRegularizedFlow(const StateNetwork&, const Config&) noexcept;
