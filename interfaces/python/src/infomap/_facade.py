@@ -2099,7 +2099,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         edge_index,
         edge_weight=None,
         num_nodes=None,
-        directed=True,
+        directed: bool | None = True,
         node_ids=None,
     ):
         mapping = _add_edge_index(

@@ -58,7 +58,8 @@ def test_run_still_reads_non_square_float_link_matrix_as_links():
 def test_run_still_reads_integer_edge_index():
     np = pytest.importorskip("numpy")
     edge_index = np.array([[0, 1, 2, 3], [1, 2, 3, 0]])
-    assert isinstance(run(edge_index, seed=1, num_trials=1), Result)
+    with pytest.warns(UserWarning, match="edge index as directed"):
+        assert isinstance(run(edge_index, seed=1, num_trials=1), Result)
 
 
 def test_run_2x2_matrix_is_not_flagged_int_or_float():
@@ -66,7 +67,8 @@ def test_run_2x2_matrix_is_not_flagged_int_or_float():
     # A 2x2 is too degenerate to tell an adjacency matrix from a (2, E) edge
     # index / two link rows, so the guard (N >= 3) leaves it alone: the integer
     # case routes as an edge index, the float case as two link rows. Both run.
-    assert isinstance(run(np.array([[0, 1], [1, 0]]), seed=1), Result)
+    with pytest.warns(UserWarning, match="edge index as directed"):
+        assert isinstance(run(np.array([[0, 1], [1, 0]]), seed=1), Result)
     assert isinstance(
         run(np.array([[0.0, 1.0], [1.0, 0.0]]), seed=1, num_trials=1),
         Result,
