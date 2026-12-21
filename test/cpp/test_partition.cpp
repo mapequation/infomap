@@ -566,27 +566,31 @@ TEST_CASE("Columnar removes a lowest module level that does not pay for itself (
   // The hierarchical build finds the planted groups as its top level, over small modules
   // that no merge of two shortens, and the search used to return that three-level tree. It
   // now compares the tree with the same tree without its lowest module level, and moves
-  // single nodes from there. Each bound below is just above the planted partition's
-  // codelength; the last column is what the search returned before.
+  // single nodes from there. The bound is just above the planted partition's codelength
+  // (12.0491); the last column is what the search returned before.
+  //
+  // 9,000 nodes in six groups of 1,500: every seed from 1 to 12 ends at 12.0488 with
+  // libc++ and with libstdc++, whose shuffles differ. Smaller networks do not pin this:
+  // groups of 200 to 1,000 nodes reach the planted partition on 4 to 11 seeds of 12.
   struct Run {
     std::string flags;
-    unsigned int numNodes, groupSize, meanDegree;
-    double bound, before;
+    double before;
   };
+  const auto links = plantedGroupLinks(9000, 1500, 15);
   for (const Run& run : {
-           Run{"", 2000, 200, 10, 9.4240, 10.1176}, // one trial: the hierarchical result itself
-           Run{"-F", 2000, 200, 10, 9.4240, 10.1176},
-           Run{"--num-trials 2", 6000, 1000, 15, 11.4752, 11.5920}, // the flat-first trial's second start
-           Run{"--num-trials 2 -F", 6000, 1000, 15, 11.4752, 11.5920},
+           Run{"", 12.3379}, // one trial: the hierarchical result itself
+           Run{"-F", 12.3379},
+           Run{"--num-trials 2", 12.9712}, // the flat-first trial's second start
+           Run{"--num-trials 2 -F", 12.9712},
        }) {
     CAPTURE(run.flags);
     CAPTURE(run.before);
     InfomapWrapper im(infomap::test::defaultFlags("--columnar --seed 1 " + run.flags));
-    for (const auto& link : plantedGroupLinks(run.numNodes, run.groupSize, run.meanDegree))
+    for (const auto& link : links)
       im.addLink(link.first, link.second);
     im.run();
     infomap::test::checkRunSanity(im);
-    CHECK(im.codelength() < run.bound);
+    CHECK(im.codelength() < 12.0492);
     CHECK(im.maxTreeDepth() == 2);
   }
 }

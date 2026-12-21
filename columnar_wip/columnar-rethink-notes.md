@@ -7459,3 +7459,35 @@ of five. With `--markov-time 0.9` on top (mean about 1.1) both engines return al
   trial failed, so a trial that now ends just under one module turns it off. Gate such a step on the bar the
   caller applies, before the expensive part.
 - With one trial there is no flat-first trial. A defect that two trials hide is still the default's.
+
+**F88 addendum — how far the result depends on the seed and on the standard library (2026-12-21).** The
+PR's first test used 2,000 nodes in groups of 200 (one trial) and 6,000 in groups of 1,000 (two trials), on
+seed 1. CI failed the two-trial runs on Linux and Windows: 11.6064 bits where macOS gave 11.4749. The cause is
+not the architecture (an x86-64 build with libc++ under Rosetta and an arm64 build with `-ffp-contract=off`
+both give 11.4749) but the standard library: the leaf sweep's `std::shuffle` is implementation-defined, so
+GCC's libstdc++ walks another sequence, as another seed would. A GCC build on the same machine reproduces
+11.6064. Over seeds 1–12, runs that end within 1e-3 bits of planted:
+
+| network | flags | tip | PR, libc++ | PR, libstdc++ |
+|---|---|--:|--:|--:|
+| 2,000 nodes, groups of 200, degree 10 | `-N1` | 0 | 4 | 5 |
+| 3,000, groups of 300, degree 10 | `-N1` | 0 | 11 | 10 |
+| 6,000, groups of 600, degree 15 | `-N1` | 0 | 0 | 1 |
+| 9,000, groups of 900, degree 15 | `-N1` | 0 | 7 | 8 |
+| 12,000, groups of 1,200, degree 15 | `-N1` | 0 | 12 | 11 |
+| 6,000, groups of 1,000, degree 15 | `-N2` | 3 | 8 | 9 |
+| 9,000, groups of 1,500, degree 15 | `-N1` and `-N2` | 0 | 12 | 12 |
+| 12,000, groups of 2,000, degree 15 | `-N1` and `-N2` | 0 | 12 | 12 |
+
+So with groups under about 1,500 nodes the change helps on some seeds and not on others: there the build's
+top level often merges or splits planted groups, and removing the level under it does not give the planted
+partition. The test now uses 9,000 nodes in groups of 1,500 (12.0488 bits on every seed and both libraries,
+with and without `-F`; the tip 12.18 at best).
+
+The 60,000-node networks on the GCC build, seeds 1–3: G = 1,500 to 6,000 at the planted partition on every
+seed with one trial and with two, as with libc++. #1527's network 14.7097, 14.4360 and 14.8842 bits with one
+trial (8, 10 and 7 of 10 groups whole; the second is the planted partition, 14.4362) and 14.55–14.88 with
+two; G = 7,500 14.54–14.92; G = 10,000 one module.
+
+The lesson for tests of a search result: scan seeds before pinning one, and treat another standard library
+as another seed. A network that passes on seed 1 on one platform says little.
