@@ -50,9 +50,9 @@ function sameCommunity(communities: Record<string, number>, nodes: string[]) {
 }
 
 describe("infomap", () => {
-  it("finds the two triangles and labels communities from 0", () => {
+  it("finds the two triangles and labels communities from 0", async () => {
     const graph = twoTriangles(new UndirectedGraph());
-    const communities = infomap(graph);
+    const communities = await infomap(graph);
 
     expect(Object.keys(communities).sort()).toEqual(
       ["a", "b", "c", "x", "y", "z"].sort(),
@@ -63,22 +63,22 @@ describe("infomap", () => {
     expect(new Set(Object.values(communities))).toEqual(new Set([0, 1]));
   });
 
-  it("assigns communities as a node attribute", () => {
+  it("assigns communities as a node attribute", async () => {
     const graph = twoTriangles(new UndirectedGraph());
-    infomap.assign(graph);
+    await infomap.assign(graph);
     expect(graph.getNodeAttribute("a", "community")).toBe(
       graph.getNodeAttribute("b", "community"),
     );
 
-    infomap.assign(graph, { nodeCommunityAttribute: "module" });
+    await infomap.assign(graph, { nodeCommunityAttribute: "module" });
     expect(graph.getNodeAttribute("x", "module")).toBe(
       graph.getNodeAttribute("x", "community"),
     );
   });
 
-  it("returns details about the run", () => {
+  it("returns details about the run", async () => {
     const graph = twoTriangles(new UndirectedGraph());
-    const details = infomap.detailed(graph);
+    const details = await infomap.detailed(graph);
 
     expect(details.count).toBe(2);
     expect(details.directed).toBe(false);
@@ -90,9 +90,9 @@ describe("infomap", () => {
     expect(details.paths.a[0] - 1).toBe(details.communities.a);
   });
 
-  it("recovers a planted partition", () => {
+  it("recovers a planted partition", async () => {
     const graph = planted(4, 30, 0.4, 0.01);
-    const { communities, count } = infomap.detailed(graph);
+    const { communities, count } = await infomap.detailed(graph);
 
     expect(count).toBe(4);
     for (let group = 0; group < 4; group++) {
@@ -103,27 +103,27 @@ describe("infomap", () => {
     }
   });
 
-  it("is deterministic for a given seed", () => {
+  it("is deterministic for a given seed", async () => {
     const graph = planted(3, 20, 0.3, 0.05);
-    const first = infomap(graph, { seed: 7, numTrials: 3 });
-    const second = infomap(graph, { seed: 7, numTrials: 3 });
+    const first = await infomap(graph, { seed: 7, numTrials: 3 });
+    const second = await infomap(graph, { seed: 7, numTrials: 3 });
     expect(second).toEqual(first);
   });
 
-  it("models directed graphs as directed flow", () => {
+  it("models directed graphs as directed flow", async () => {
     const graph = twoTriangles(new DirectedGraph());
-    const details = infomap.detailed(graph);
+    const details = await infomap.detailed(graph);
     expect(details.directed).toBe(true);
     expect(Object.keys(details.communities)).toHaveLength(6);
 
-    const undirected = infomap.detailed(graph, { directed: false });
+    const undirected = await infomap.detailed(graph, { directed: false });
     expect(undirected.directed).toBe(false);
     expect(sameCommunity(undirected.communities, ["a", "b", "c"])).toBe(true);
   });
 
-  it("searches for a hierarchy with twoLevel: false", () => {
+  it("searches for a hierarchy with twoLevel: false", async () => {
     const graph = planted(4, 30, 0.4, 0.01);
-    const details = infomap.detailed(graph, { twoLevel: false });
+    const details = await infomap.detailed(graph, { twoLevel: false });
     expect(details.numLevels).toBeGreaterThanOrEqual(2);
     for (const [node, path] of Object.entries(details.paths)) {
       expect(path.length).toBeGreaterThanOrEqual(2);
@@ -131,76 +131,42 @@ describe("infomap", () => {
     }
   });
 
-  it("gives every node a community, isolated nodes included", () => {
+  it("gives every node a community, isolated nodes included", async () => {
     const graph = twoTriangles(new UndirectedGraph());
     graph.addNode("lonely");
-    const communities = infomap(graph);
+    const communities = await infomap(graph);
     expect(Object.keys(communities)).toHaveLength(7);
     expect(Number.isInteger(communities.lonely)).toBe(true);
   });
 
-  it("returns nothing for an empty graph", () => {
-    const details = infomap.detailed(new Graph());
+  it("returns nothing for an empty graph", async () => {
+    const details = await infomap.detailed(new Graph());
     expect(details.communities).toEqual({});
     expect(details.count).toBe(0);
   });
 
-  it("rejects what is not a graph", () => {
-    expect(() => infomap({} as never)).toThrow(TypeError);
+  it("rejects what is not a graph", async () => {
+    await expect(infomap({} as never)).rejects.toThrow(TypeError);
   });
 
-  it("rejects non-finite edge weights", () => {
+  it("rejects non-finite edge weights", async () => {
     const graph = new UndirectedGraph();
     graph.mergeEdge("a", "b", { weight: Number.POSITIVE_INFINITY });
-    expect(() => infomap(graph)).toThrow(/weight/);
+    await expect(infomap(graph)).rejects.toThrow(/weight/);
   });
 
-  it("rejects non-numeric options", () => {
+  it("rejects non-numeric options", async () => {
     const graph = twoTriangles(new UndirectedGraph());
-    expect(() => infomap(graph, { markovTime: Number.NaN })).toThrow(
+    await expect(infomap(graph, { markovTime: Number.NaN })).rejects.toThrow(
       /markovTime/,
     );
   });
 
-  it("passes engine errors on", () => {
-    const graph = twoTriangles(new UndirectedGraph());
-    expect(() => infomap(graph, { args: ["--no-such-option"] })).toThrow(
-      /Infomap exited/,
-    );
-  });
-});
-
-describe("infomap.async", () => {
-  it("gives the same results as the synchronous functions", async () => {
-    const graph = planted(4, 30, 0.4, 0.01);
-    expect(await infomap.async(graph)).toEqual(infomap(graph));
-    expect(await infomap.async.detailed(graph)).toEqual(
-      infomap.detailed(graph),
-    );
-
-    await infomap.async.assign(graph, { nodeCommunityAttribute: "module" });
-    infomap.assign(graph);
-    graph.forEachNode((_node, attributes) => {
-      expect(attributes.module).toBe(attributes.community);
-    });
-  });
-
-  it("rejects instead of throwing", async () => {
+  it("passes engine errors on", async () => {
     const graph = twoTriangles(new UndirectedGraph());
     await expect(
-      infomap.async(graph, { args: ["--no-such-option"] }),
+      infomap(graph, { args: ["--no-such-option"] }),
     ).rejects.toThrow(/Infomap exited/);
-    await expect(infomap.async({} as never)).rejects.toThrow(TypeError);
-  });
-
-  it("runs many graphs on one engine without mixing them up", async () => {
-    const graphs = [planted(3, 20, 0.4, 0.01), planted(5, 10, 0.6, 0.01)];
-    const counts = await Promise.all(
-      [...graphs, ...graphs].map(
-        async (graph) => (await infomap.async.detailed(graph)).count,
-      ),
-    );
-    expect(counts).toEqual([3, 5, 3, 5]);
   });
 });
 

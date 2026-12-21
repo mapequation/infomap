@@ -6,11 +6,6 @@ JS_WORKER_TARGET := build/js/$(WORKER_FILENAME)
 # (SINGLE_FILE) so each ships as a single self-contained file.
 JS_NODE_TARGET := build/js/infomap.node.mjs
 JS_CLI_TARGET := build/js/infomap.cli.mjs
-# The graphology adapter (interfaces/graphology) ships its own library build:
-# CommonJS compiled with WASM_ASYNC_COMPILATION=0, so the engine loads
-# synchronously. An ES-module factory awaits an import of node:module and
-# cannot, and the adapter's API is synchronous like graphology's Louvain.
-JS_GRAPHOLOGY_TARGET := build/js/infomap.graphology.cjs
 JS_NODE_TEST := interfaces/js/test/node/test-node.mjs
 # -std tracks build_config.py via BUILD_CONFIG_CXX_STANDARD (exported by
 # common.mk), so the wasm builds stay on the same C++ standard as the native
@@ -28,7 +23,7 @@ NPM_STAGE_DIR := dist/npm/package
 NPM_UNPACK_DIR := dist/npm/unpacked
 NPM_PACK_JSON := dist/npm/npm-pack.json
 
-.PHONY: build-js build-js-metadata test-js-metadata test-js build-node test-node build-graphology clean-js format-js
+.PHONY: build-js build-js-metadata test-js-metadata test-js build-node test-node clean-js format-js
 
 build-js: $(JS_WORKER_TARGET) $(JS_NODE_TARGET) $(JS_CLI_TARGET) $(JS_METADATA_FILES)
 	$(RM) -r $(NPM_STAGE_DIR)
@@ -89,16 +84,6 @@ $(JS_CLI_TARGET): $(SOURCES) $(HEADERS) $(MK_FILES) Makefile
 	@echo "Compiling the Infomap Node CLI (NODERAWFS) with Emscripten..."
 	@mkdir -p $(dir $@)
 	$(EMXX) $(EMXX_NODE_FLAGS) -s NODERAWFS=1 -s EXPORTED_RUNTIME_METHODS=callMain -o $@ $(SOURCES)
-
-build-graphology: $(JS_GRAPHOLOGY_TARGET)
-	@cp $(JS_GRAPHOLOGY_TARGET) interfaces/graphology/infomap.cjs
-	@echo "Built $(JS_GRAPHOLOGY_TARGET) and copied it to interfaces/graphology/infomap.cjs"
-
-# EXPORT_ES6=0 after EXPORT_ES6=1 in EMXX_NODE_FLAGS: the last setting wins.
-$(JS_GRAPHOLOGY_TARGET): $(SOURCES) $(HEADERS) $(MK_FILES) Makefile
-	@echo "Compiling the Infomap library for the graphology adapter with Emscripten..."
-	@mkdir -p $(dir $@)
-	$(EMXX) $(EMXX_NODE_FLAGS) -s EXPORT_ES6=0 -s WASM_ASYNC_COMPILATION=0 -s EXPORTED_RUNTIME_METHODS=callMain,FS -o $@ $(SOURCES)
 
 test-node: build-node
 	$(NODE) $(JS_NODE_TEST)

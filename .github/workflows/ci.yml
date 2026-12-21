@@ -295,7 +295,7 @@ jobs:
     needs: changes
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.graphology == 'true'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 15
     permissions:
       contents: read
     defaults:
@@ -306,20 +306,22 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Node.js, Emscripten and the root npm dependencies, which hold the
-      # repo's pinned Biome. The adapter ships its own wasm build.
-      - name: Set up JavaScript build
-        uses: ./.github/actions/setup-js-build
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            interfaces/graphology/package-lock.json
 
+      # The repo's pinned Biome lives in the root lockfile.
       - name: Lint and format check
         working-directory: .
         run: |
+          npm ci --ignore-scripts
           npx biome lint --error-on-warnings interfaces/graphology
           npx biome format interfaces/graphology
-
-      - name: Build the adapter's Infomap engine
-        working-directory: .
-        run: make build-graphology
 
       - name: Install dependencies
         run: npm ci
@@ -330,7 +332,7 @@ jobs:
       - name: Test
         run: npm test
 
-      # prepack builds dist/ (the engine is already built) and copies the licence in.
+      # prepack builds dist/ and copies the licence in.
       - name: Build and pack
         run: npm pack --dry-run
 

@@ -158,13 +158,11 @@ javascript:
   - ".github/workflows/_js-package.yml"
   - ".github/filters.yml"
 
-# The graphology adapter builds its own Node engine from the core and takes
-# the browser worker from @mapequation/infomap on npm.
+# The graphology adapter installs @mapequation/infomap from npm, so the C++
+# core and the worker build do not feed it.
 graphology:
-  - *build_core
   - "interfaces/graphology/**"
   - "biome.json"
-  - ".github/actions/setup-js-build/action.yml"
   - ".github/workflows/ci.yml"
   - ".github/filters.yml"
 

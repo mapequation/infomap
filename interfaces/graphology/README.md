@@ -11,10 +11,9 @@ It handles weighted, directed and undirected networks, and does not have the
 resolution limit of modularity, so it also finds many small communities in a
 large network.
 
-The package runs the C++ engine compiled to WebAssembly. In Node.js it runs
-in the calling thread, on a build that ships with this package and loads
-synchronously. In browsers it runs in a web worker, from
-[`@mapequation/infomap`](https://www.npmjs.com/package/@mapequation/infomap).
+The package runs the C++ engine compiled to WebAssembly, from
+[`@mapequation/infomap`](https://www.npmjs.com/package/@mapequation/infomap):
+in Node.js in the calling thread, and in browsers in a web worker.
 
 ## References
 
@@ -34,40 +33,30 @@ npm install graphology-communities-infomap
 
 ## Usage
 
-In Node.js, the functions are synchronous and work like their Louvain
-counterparts. The WebAssembly engine loads on the first call, which takes some
-tens of milliseconds, and is reused after that.
+The functions are asynchronous, because the WebAssembly engine loads
+asynchronously and runs in a worker in browsers. Apart from that, they work
+like their Louvain counterparts.
 
 ```js
 import infomap from "graphology-communities-infomap";
 
 // To retrieve the partition
-const communities = infomap(graph);
+const communities = await infomap(graph);
 
 // To directly assign communities as a node attribute
-infomap.assign(graph);
+await infomap.assign(graph);
 
 // If you need to pass custom options
-infomap.assign(graph, {
+await infomap.assign(graph, {
   numTrials: 10,
   markovTime: 1.2,
 });
 
 // If you want to return some details about the algorithm's execution
-const details = infomap.detailed(graph);
+const details = await infomap.detailed(graph);
 
 // If you want to ignore your graph's weights
-infomap.assign(graph, { getEdgeWeight: null });
-```
-
-`infomap.async`, `infomap.async.assign` and `infomap.async.detailed` take the
-same arguments and return promises. In browsers, only these work: Infomap runs
-in a web worker there, so the page stays responsive, and a worker answers
-asynchronously.
-
-```js
-const communities = await infomap.async(graph);
-await infomap.async.assign(graph);
+await infomap.assign(graph, { getEdgeWeight: null });
 ```
 
 With CommonJS, use `require("graphology-communities-infomap").default`.
@@ -124,19 +113,6 @@ _Detailed Output_
   Infomap's own output.
 - **flow** [`object`]: stationary flow of each node.
 - **directed** [`boolean`]: whether the flow was modelled as directed.
-
-## Development
-
-The package lives in `interfaces/graphology` of the
-[Infomap repository](https://github.com/mapequation/infomap). Build its
-engine with Emscripten from the repository root before testing:
-
-```
-make build-graphology
-cd interfaces/graphology
-npm ci
-npm test
-```
 
 ## License
 
