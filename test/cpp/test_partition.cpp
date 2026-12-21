@@ -1411,8 +1411,8 @@ TEST_CASE("A restored flat best-of-N winner keeps its module codelengths [fast][
   im.run();
 
   REQUIRE(im.numLevels() == 2);
-  // Root plus nine module nodes.
-  CHECK(numScoredModules(im.root()) == 10);
+  // Root plus seven module nodes: six triangles and one module of three triangles.
+  CHECK(numScoredModules(im.root()) == 8);
   CHECK(sumModuleCodelengths(im.root()) == doctest::Approx(im.codelength()));
 }
 

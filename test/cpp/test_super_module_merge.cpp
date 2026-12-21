@@ -1,0 +1,225 @@
+#include "TestUtils.h"
+
+#include <algorithm>
+#include <map>
+#include <random>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace infomap {
+namespace test {
+
+namespace {
+
+using Links = std::vector<std::pair<unsigned int, unsigned int>>;
+
+// Six planted groups of 800 nodes, with one link in ten between groups. The groups are clear,
+// but sparse: with ten links per node the search builds each of them from many small pieces,
+// and stops with some groups still in pieces, since no piece gains by joining one other piece.
+const unsigned int numGroups = 6;
+const unsigned int groupSize = 800;
+const unsigned int numNodes = numGroups * groupSize;
+
+// `linksPerNode` links for every node. Undirected links are stored once, directed links as
+// drawn. Drawn from the raw output of std::mt19937, which is the same on every platform, so
+// the test runs on the same network everywhere.
+Links plantedGroupLinks(double linksPerNode, bool directed = false)
+{
+  const auto numLinks = static_cast<std::size_t>(numNodes * linksPerNode);
+  std::mt19937 rng(1);
+  std::set<std::pair<unsigned int, unsigned int>> links;
+  while (links.size() < numLinks) {
+    unsigned int source = rng() % numNodes;
+    unsigned int target = 0;
+    if (rng() % 10 < 1) {
+      target = rng() % numNodes;
+      if (target / groupSize == source / groupSize)
+        continue;
+    } else {
+      target = (source / groupSize) * groupSize + rng() % groupSize;
+    }
+    if (source == target)
+      continue;
+    if (!directed && source > target)
+      std::swap(source, target);
+    links.emplace(source, target);
+  }
+  return { links.begin(), links.end() };
+}
+
+// Mean degree 10
+Links undirectedLinks()
+{
+  return plantedGroupLinks(5);
+}
+
+// Mean out-degree 6
+Links directedLinks()
+{
+  return plantedGroupLinks(6, true);
+}
+
+// Planted groups with at least nine nodes in ten in one module where they are the majority
+unsigned int numAssembledGroups(const std::map<unsigned int, unsigned int>& modules)
+{
+  std::map<unsigned int, std::vector<unsigned int>> groupCountsPerModule;
+  for (const auto& nodeModule : modules) {
+    auto& counts = groupCountsPerModule[nodeModule.second];
+    counts.resize(numGroups, 0);
+    ++counts[nodeModule.first / groupSize];
+  }
+  std::vector<bool> assembled(numGroups, false);
+  for (const auto& moduleCounts : groupCountsPerModule) {
+    const auto& counts = moduleCounts.second;
+    const auto largest = std::max_element(counts.begin(), counts.end());
+    unsigned int moduleSize = 0;
+    for (unsigned int count : counts)
+      moduleSize += count;
+    if (10 * *largest >= 9 * groupSize && 2 * *largest > moduleSize)
+      assembled[largest - counts.begin()] = true;
+  }
+  return static_cast<unsigned int>(std::count(assembled.begin(), assembled.end(), true));
+}
+
+struct Outcome {
+  double codelength = 0.0;
+  unsigned int numTopModules = 0;
+  std::map<unsigned int, unsigned int> modules;
+};
+
+enum class Input { Nodes,
+                   States };
+
+// With Input::States every node is the one state of its physical node: the same network,
+// searched with the objective for higher-order networks.
+Outcome runOnLinks(const Links& links, const std::string& flags, Input input = Input::Nodes, const std::map<unsigned int, unsigned int>* partition = nullptr)
+{
+  InfomapWrapper im(defaultFlags(flags));
+  if (input == Input::States) {
+    for (unsigned int node = 0; node < numNodes; ++node)
+      im.addStateNode(node, node);
+  }
+  for (const auto& link : links)
+    im.addLink(link.first, link.second);
+  if (partition != nullptr) {
+    std::vector<unsigned int> nodeIds;
+    std::vector<unsigned int> moduleIds;
+    for (const auto& nodeModule : *partition) {
+      nodeIds.push_back(nodeModule.first);
+      moduleIds.push_back(nodeModule.second);
+    }
+    im.setInitialPartition(nodeIds, moduleIds);
+  }
+  im.run();
+  Outcome outcome;
+  outcome.codelength = im.codelength();
+  outcome.numTopModules = im.numTopModules();
+  outcome.modules = im.getModules(1, input == Input::States);
+  return outcome;
+}
+
+// The codelength of the planted groups as modules
+double plantedCodelength(const Links& links, const std::string& flags, Input input = Input::Nodes)
+{
+  std::map<unsigned int, unsigned int> planted;
+  for (unsigned int node = 0; node < numNodes; ++node)
+    planted[node] = node / groupSize + 1;
+  return runOnLinks(links, flags + " --no-infomap", input, &planted).codelength;
+}
+
+// The search ends within this many bits of the planted groups. It can end below them, since
+// a few nodes with one or two links code shorter outside their group. Without the merge it
+// ends 0.07 bits or more above them on these networks.
+const double plantedMargin = 0.01;
+
+} // namespace
+
+TEST_CASE("Super-module merge: the two-level search puts the pieces of sparse groups together [fast][core][partition]")
+{
+  const auto links = undirectedLinks();
+  const double planted = plantedCodelength(links, "--two-level");
+
+  const auto outcome = runOnLinks(links, "--two-level");
+
+  CHECK(numAssembledGroups(outcome.modules) == numGroups);
+  CHECK(outcome.codelength < planted + plantedMargin);
+}
+
+TEST_CASE("Super-module merge: the multilevel search starts from the merged modules [fast][core][partition]")
+{
+  const auto links = undirectedLinks();
+  const double planted = plantedCodelength(links, "--two-level");
+
+  const auto outcome = runOnLinks(links, "");
+
+  CHECK(numAssembledGroups(outcome.modules) == numGroups);
+  CHECK(outcome.codelength < planted + plantedMargin);
+}
+
+TEST_CASE("Super-module merge: puts the pieces of sparse groups together with directed links [fast][core][partition]")
+{
+  const auto links = directedLinks();
+  const double planted = plantedCodelength(links, "--two-level --directed");
+
+  const auto outcome = runOnLinks(links, "--two-level --directed");
+
+  CHECK(numAssembledGroups(outcome.modules) == numGroups);
+  CHECK(outcome.codelength < planted + plantedMargin);
+}
+
+TEST_CASE("Super-module merge: puts the pieces of sparse groups together in a state network [fast][core][partition]")
+{
+  const auto links = undirectedLinks();
+  const double planted = plantedCodelength(links, "--two-level", Input::States);
+
+  const auto outcome = runOnLinks(links, "--two-level", Input::States);
+
+  CHECK(numAssembledGroups(outcome.modules) == numGroups);
+  CHECK(outcome.codelength < planted + plantedMargin);
+  // One state per physical node codes like the network without states
+  CHECK(planted == doctest::Approx(plantedCodelength(links, "--two-level")).epsilon(1e-9));
+}
+
+TEST_CASE("Super-module merge: the search reports the codelength of the modules it returns [fast][core][partition]")
+{
+  const auto links = undirectedLinks();
+
+  for (const std::string flags : { "--two-level", "--two-level --directed" }) {
+    CAPTURE(flags);
+    const auto outcome = runOnLinks(links, flags);
+    const auto rescored = runOnLinks(links, flags + " --no-infomap", Input::Nodes, &outcome.modules);
+
+    CHECK(rescored.numTopModules == outcome.numTopModules);
+    CHECK(rescored.codelength == doctest::Approx(outcome.codelength).epsilon(1e-9));
+  }
+}
+
+TEST_CASE("Super-module merge: three of ninetriangles' triangles code shorter as one module [fast][core][partition]")
+{
+  // Nine triangles in three groups of three. No triangle gains by joining one other
+  // triangle, so the search without tuning ends at the nine triangles. The three
+  // triangles of one group as one module code 0.02 bits shorter; with one group merged,
+  // the other two code shorter as they are.
+  const auto run = [](const std::string& flags) {
+    InfomapWrapper im(defaultFlags("--two-level " + flags));
+    im.readInputData(repoPath("examples/networks/ninetriangles.net"));
+    im.run();
+    Outcome outcome;
+    outcome.codelength = im.codelength();
+    outcome.numTopModules = im.numTopModules();
+    return outcome;
+  };
+
+  const auto triangles = run("--tune-iteration-limit 1");
+  const auto merged = run("");
+
+  CHECK(triangles.numTopModules == 9);
+  CHECK(triangles.codelength == doctest::Approx(3.517754809).epsilon(1e-8));
+  CHECK(merged.numTopModules == 7);
+  CHECK(merged.codelength == doctest::Approx(3.496483926).epsilon(1e-8));
+}
+
+} // namespace test
+} // namespace infomap

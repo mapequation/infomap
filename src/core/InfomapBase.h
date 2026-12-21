@@ -720,6 +720,26 @@ private:
 
   unsigned int coarseTune();
 
+  // A two-level search on the network of top modules
+  struct SuperModuleSearch {
+    std::vector<unsigned int> superModules; // The super module of each top module
+    std::vector<double> superModuleCodelengths; // The index codebook of each super module above its modules
+    unsigned int numSuperModules = 0;
+    double codelength = 0.0;
+    double indexCodelength = 0.0;
+  };
+
+  SuperModuleSearch searchSuperModules();
+
+  /**
+   * Merge the modules that the super-module search puts in the same super module,
+   * one super module at a time, where the merged module shortens the two-level code.
+   * A multilevel search keeps the super modules that code shorter as a level above
+   * their modules.
+   * @return the number of super modules merged into one module
+   */
+  unsigned int mergeSuperModules();
+
   /**
    * Return the number of effective core loops, i.e. not the last if not at coreLoopLimit
    */
@@ -728,6 +748,11 @@ private:
   void moveActiveNodesToPredefinedModules(const std::vector<unsigned int>& modules)
   {
     return m_optimizer->moveActiveNodesToPredefinedModules(modules);
+  }
+
+  unsigned int mergeActiveNodeGroups(const std::vector<unsigned int>& groups, const std::vector<double>* maxCodebookIncrease)
+  {
+    return m_optimizer->mergeActiveNodeGroups(groups, maxCodebookIncrease);
   }
 
   void consolidateModules(bool replaceExistingModules = true)
@@ -909,6 +934,9 @@ protected:
   unsigned int m_numNonTrivialTopModules = 0;
   unsigned int m_tuneIterationIndex = 0;
   bool m_isCoarseTune = false;
+  // The search mergeSuperModules ended on without merging, for findHierarchicalSuperModules
+  SuperModuleSearch m_superModuleSearch;
+  bool m_haveSuperModuleSearch = false;
   unsigned int m_aggregationLevel = 0;
   //! Whether the objective's network-level terms currently describe the leaf network (#831).
   bool m_objectiveTermsAreForLeafNetwork = false;

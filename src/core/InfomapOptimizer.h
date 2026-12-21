@@ -115,6 +115,8 @@ protected:
 
   bool moveNodeToPredefinedModule(InfoNode& current, unsigned int module);
 
+  unsigned int mergeActiveNodeGroups(const std::vector<unsigned int>& groups, const std::vector<double>* maxCodebookIncrease) override;
+
   unsigned int optimizeActiveNetwork() override;
 
   // Lossy map equation: seed a noise module from the best-ranked nodes if that lowers
@@ -512,6 +514,52 @@ bool InfomapOptimizer<Objective>::moveNodeToPredefinedModule(InfoNode& current, 
 
   current.index = newM;
   return true;
+}
+
+template <typename Objective>
+unsigned int InfomapOptimizer<Objective>::mergeActiveNodeGroups(const std::vector<unsigned int>& groups, const std::vector<double>* maxCodebookIncrease)
+{
+  auto& network = m_infomap->activeNetwork();
+  const auto numNodes = static_cast<unsigned int>(network.size());
+  if (groups.size() != numNodes)
+    throw std::length_error("Size of groups differ from size of active network.");
+
+  // The nodes of each group, in network order
+  std::vector<unsigned int> groupStart(numNodes + 1, 0);
+  for (unsigned int group : groups)
+    ++groupStart[group + 1];
+  for (unsigned int i = 0; i < numNodes; ++i)
+    groupStart[i + 1] += groupStart[i];
+  std::vector<unsigned int> members(numNodes);
+  {
+    std::vector<unsigned int> fill(groupStart.begin(), groupStart.end() - 1);
+    for (unsigned int i = 0; i < numNodes; ++i)
+      members[fill[groups[i]]++] = i;
+  }
+
+  unsigned int numMerged = 0;
+  for (unsigned int group = 0; group < numNodes; ++group) {
+    const unsigned int first = groupStart[group];
+    const unsigned int last = groupStart[group + 1];
+    if (last - first < 2)
+      continue;
+    const double codelengthBefore = m_objective.getCodelength();
+    const double indexCodelengthBefore = m_objective.getIndexCodelength();
+    for (unsigned int k = first + 1; k < last; ++k)
+      moveNodeToPredefinedModule(*network[members[k]], members[first]);
+    const double deltaCodelength = m_objective.getCodelength() - codelengthBefore;
+    const double deltaIndexCodelength = m_objective.getIndexCodelength() - indexCodelengthBefore;
+    if (deltaCodelength < -m_infomap->minimumCodelengthImprovement
+        && (maxCodebookIncrease == nullptr || deltaCodelength - deltaIndexCodelength < (*maxCodebookIncrease)[group])) {
+      ++numMerged;
+      continue;
+    }
+    // Each node started alone in the module of its own index. Undo in reverse order
+    // (keeps m_emptyModules consistent).
+    for (unsigned int k = last; k-- > first + 1;)
+      moveNodeToPredefinedModule(*network[members[k]], members[k]);
+  }
+  return numMerged;
 }
 
 template <typename Objective>

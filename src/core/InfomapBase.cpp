@@ -2959,6 +2959,7 @@ void InfomapBase::partition()
   double oldCodelength = initialCodelength;
 
   m_tuneIterationIndex = 0;
+  m_haveSuperModuleSearch = false;
   // A single node is never moved, so findTopModulesRepeatedly never initialises the
   // objective's terms for it, and the run reported 0 instead of the codelength of the
   // tree it returns, including the term for the number of modules (#1293).
@@ -3009,12 +3010,18 @@ void InfomapBase::partition()
     newCodelength = getCodelength();
     compression = oldCodelength < 1e-16 ? 0.0 : (oldCodelength - newCodelength) / oldCodelength;
     bool isImprovement = newCodelength <= oldCodelength - minimumCodelengthImprovement && newCodelength < oldCodelength - initialCodelength * minimumRelativeTuneIterationImprovement;
-    if (!isImprovement) {
-      // Make sure coarse-tuning have been tried
-      if (coarseTuned)
-        break;
-    } else {
+    if (isImprovement) {
       oldCodelength = newCodelength;
+    } else if (coarseTuned) {
+      // Neither fine-tuning nor coarse-tuning shortens the code any more
+      if (!isMainInfomap() || mergeSuperModules() == 0)
+        break;
+      // Tuning starts over from the merged modules
+      newCodelength = getCodelength();
+      compression = oldCodelength < 1e-16 ? 0.0 : (oldCodelength - newCodelength) / oldCodelength;
+      oldCodelength = newCodelength;
+      coarseTuned = false;
+      doFineTune = false; // Flipped below, so fine-tune next
     }
     prettyCompression.push_back(Console::percent(compression * 100));
     progress.update(fmt::format(FMT_STRING("working… codelength {} · {} modules"), io::toPrecision(getCodelength()), numTopModules()));
@@ -3704,6 +3711,91 @@ unsigned int InfomapBase::coarseTune()
   return numEffectiveLoops;
 }
 
+InfomapBase::SuperModuleSearch InfomapBase::searchSuperModules()
+{
+  SuperModuleSearch search;
+  const bool shouldMuteNestedMainRun = isMainInfomap() && !Log::isThreadMuted();
+  // Unmutes again if superInfomap.run() throws InterruptionError.
+  Log::ScopedSilentRestore restoreSilent(shouldMuteNestedMainRun);
+  if (shouldMuteNestedMainRun)
+    Log::setSilent(true);
+  InfoNode tmp(m_root.data); // Temporary owner for the super Infomap instance
+  auto& superInfomap = getSuperInfomap(tmp)
+                           .setTwoLevel(true);
+  superInfomap.initNetwork(m_root, true); //.initSuperNetwork();
+  // No interrupt catch needed: local `tmp` owns the super-Infomap, so
+  // ~InfoNode frees it if run() throws InterruptionError.
+  superInfomap.run();
+  restoreSilent.restore();
+  search.codelength = superInfomap.getCodelength();
+  search.indexCodelength = superInfomap.getIndexCodelength();
+  search.numSuperModules = superInfomap.numTopModules();
+  search.superModules.reserve(numTopModules());
+  for (InfoNode* n : superInfomap.leafNodes())
+    search.superModules.push_back(n->index);
+  search.superModuleCodelengths.assign(numTopModules(), 0.0);
+  for (const InfoNode& superModule : superInfomap.root())
+    search.superModuleCodelengths[superModule.index] = superModule.codelength;
+  return search;
+}
+
+// Fine-tuning and coarse-tuning move one node or one sub-module at a time, and the merge
+// levels one module at a time. All of them stop where no single move shortens the code,
+// also when putting several modules together at once would: pieces of one large sparse
+// group each lose by joining a single other piece and gain by all joining. The super-module
+// search sees that structure, since it searches the network of modules for an index
+// codebook above them. Here its super modules are only candidates: each is priced as one
+// module of the two-level code, and kept if that code gets shorter.
+unsigned int InfomapBase::mergeSuperModules()
+{
+  if (depthOfFirstLeaf() != 2)
+    throw std::logic_error("InfomapBase::mergeSuperModules() called but the tree is not two-level");
+
+  // Two modules can only merge into one, which the one-level codelength already covers
+  const unsigned int numModules = numTopModules();
+  if (numModules < 3)
+    return 0;
+
+  // A multilevel search starts its super levels from this search if nothing merges here:
+  // the modules are then the ones it would search again, with the same result.
+  m_superModuleSearch = searchSuperModules();
+  m_haveSuperModuleSearch = true;
+  const auto& superModules = m_superModuleSearch.superModules;
+  const unsigned int numSuperModules = m_superModuleSearch.numSuperModules;
+  if (numSuperModules == 1 || numSuperModules == numModules) {
+    Console::detail(1, 3, "super-merge: no non-trivial super modules found");
+    return 0;
+  }
+
+  setActiveNetworkFromChildrenOfRoot();
+  initPartition();
+  // A multilevel search can instead keep the modules and put the super module above them
+  // as a level of the hierarchy, which it tries next. There the merge is only for a super
+  // module that codes shorter as one module than as its modules with an index codebook
+  // above them: once some super modules are merged, the search for that level may no
+  // longer find the others.
+  const unsigned int numMerged = mergeActiveNodeGroups(superModules, twoLevel ? nullptr : &m_superModuleSearch.superModuleCodelengths);
+  if (numMerged == 0) {
+    restoreConsolidatedOptimizationPointIfNoImprovement(true);
+    Console::detail(1, 3, "super-merge: no improvement from {} super modules", numSuperModules);
+    return 0;
+  }
+  m_haveSuperModuleSearch = false;
+
+  // Apply the kept merges to a fresh partition, so that the codelength terms carry no
+  // rounding from the merges that were tried and undone.
+  std::vector<unsigned int> modules(numModules);
+  for (unsigned int i = 0; i < numModules; ++i)
+    modules[i] = activeNetwork()[i]->index;
+  initPartition();
+  moveActiveNodesToPredefinedModules(modules);
+  consolidateModules(true);
+  checkInvariants(m_root, "merging super modules");
+  m_numNonTrivialTopModules = calculateNumNonTrivialTopModules();
+  Console::detail(1, 3, "super-merge: merged the modules of {} super modules {} codelength {}, {} modules", numMerged, Console::arrow(), io::stringify(*this), numTopModules());
+  return numMerged;
+}
+
 unsigned int InfomapBase::calculateNumNonTrivialTopModules() const
 {
   if (root().childDegree() == 1)
@@ -3749,23 +3841,14 @@ unsigned int InfomapBase::findHierarchicalSuperModules(unsigned int superLevelLi
   // Add index codebooks as long as the code gets shorter
   do {
     Console::detail(1, "super iter {}: searching {} modules", numLevelsCreated + 1, numTopModules());
-    const bool shouldMuteNestedMainRun = isMainInfomap() && !Log::isThreadMuted();
-    // Unmutes again if superInfomap.run() throws InterruptionError (#1134).
-    Log::ScopedSilentRestore restoreSilent(shouldMuteNestedMainRun);
-    if (shouldMuteNestedMainRun)
-      Log::setSilent(true);
-    InfoNode tmp(m_root.data); // Temporary owner for the super Infomap instance
-    auto& superInfomap = getSuperInfomap(tmp)
-                             .setTwoLevel(true);
-    superInfomap.initNetwork(m_root, true); //.initSuperNetwork();
-    // No interrupt catch needed: local `tmp` owns the super-Infomap, so
-    // ~InfoNode frees it if run() throws InterruptionError (#412).
-    superInfomap.run();
-    restoreSilent.restore();
-    double superCodelength = superInfomap.getCodelength();
-    double superIndexCodelength = superInfomap.getIndexCodelength();
+    // The two-level search has done this search already if it ended on merging no super modules
+    const bool haveSearch = m_haveSuperModuleSearch && m_superModuleSearch.superModules.size() == numTopModules();
+    const SuperModuleSearch search = haveSearch ? std::move(m_superModuleSearch) : searchSuperModules();
+    m_haveSuperModuleSearch = false;
+    double superCodelength = search.codelength;
+    double superIndexCodelength = search.indexCodelength;
 
-    unsigned int numSuperModules = superInfomap.numTopModules();
+    unsigned int numSuperModules = search.numSuperModules;
     bool trivialSolution = numSuperModules == 1 || numSuperModules == numTopModules();
 
     if (trivialSolution) {
@@ -3791,16 +3874,10 @@ unsigned int InfomapBase::findHierarchicalSuperModules(unsigned int superLevelLi
     Console::detail(1, "super iter {}: found {} super modules, codelength {:g} + {:g} + {:g} = {:g}", numLevelsCreated + 1, numSuperModules, superIndexCodelength, superCodelength - superIndexCodelength, workingHierarchicalCodelength - superCodelength, workingHierarchicalCodelength);
 
     // Merge current top modules to two-level solution found in the super Infomap instance.
-    std::vector<unsigned int> modules(numTopModules());
-    unsigned int iModule = 0;
-    for (InfoNode* n : superInfomap.leafNodes()) {
-      modules[iModule++] = n->index;
-    }
-
     setActiveNetworkFromChildrenOfRoot();
     initPartition();
     // Move top modules to super modules
-    moveActiveNodesToPredefinedModules(modules);
+    moveActiveNodesToPredefinedModules(search.superModules);
 
     // Consolidate the dynamic modules without replacing any existing ones.
     consolidateModules(false);

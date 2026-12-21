@@ -260,6 +260,7 @@ if(BUILD_TESTING)
     add_infomap_cpp_test(infomap_cpp_network_tests test/cpp/test_network.cpp "fast;core;network;parser")
     add_infomap_cpp_test(infomap_cpp_lifecycle_tests test/cpp/test_infomap_wrapper.cpp "fast;core;lifecycle;crash")
     add_infomap_cpp_test(infomap_cpp_partition_tests test/cpp/test_partition.cpp "fast;core;partition;parser")
+    add_infomap_cpp_test(infomap_cpp_super_module_merge_tests test/cpp/test_super_module_merge.cpp "fast;core;partition")
     add_infomap_cpp_test(infomap_cpp_flow_tests test/cpp/test_flow.cpp "fast;core;flow")
     add_infomap_cpp_test(infomap_cpp_utils_io_tests test/cpp/test_utils_io.cpp "fast;core;utils;io")
     add_infomap_cpp_test(infomap_cpp_program_interface_tests test/cpp/test_program_interface.cpp "fast;core;parser;cli")
@@ -405,6 +406,7 @@ if(BUILD_TESTING)
             infomap_cpp_network_tests
             infomap_cpp_lifecycle_tests
             infomap_cpp_partition_tests
+            infomap_cpp_super_module_merge_tests
             infomap_cpp_flow_tests
             infomap_cpp_utils_io_tests
             infomap_cpp_program_interface_tests
