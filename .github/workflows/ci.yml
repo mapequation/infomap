@@ -288,18 +288,12 @@ jobs:
     uses: ./.github/workflows/_js-package.yml
     with:
       run-tests: true
-      # The graphology lane tests the adapter against this build.
-      pack-artifact: true
+      pack-artifact: false
 
   graphology:
     name: graphology adapter
-    needs: [changes, javascript]
-    # The adapter runs on the @mapequation/infomap this commit builds, so it
-    # needs the javascript lane, which its path filter also triggers.
-    if: >-
-      always()
-      && (github.event_name == 'workflow_dispatch' || needs.changes.outputs.graphology == 'true')
-      && needs.javascript.result == 'success'
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.graphology == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -329,16 +323,8 @@ jobs:
           npx biome lint --error-on-warnings interfaces/graphology
           npx biome format interfaces/graphology
 
-      - name: Download the npm package of this commit
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: npm-package
-          path: ${{ runner.temp }}/npm-package
-
       - name: Install dependencies
-        run: |
-          npm ci
-          npm install --no-save "${{ runner.temp }}"/npm-package/*.tgz
+        run: npm ci
 
       - name: Typecheck
         run: npm run typecheck

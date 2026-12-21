@@ -83,17 +83,16 @@ function exitStatusCode(error: unknown) {
   return null;
 }
 
-interface PreparedRun {
-  network: string;
-  filename: string;
-  base: string;
-  extraArgs: string[];
-  files: { [filename: string]: string | FileTypes };
-}
-
-const workDir = "/work";
-
-function prepareRun(network: string, options: RunOptions): PreparedRun {
+/**
+ * Run Infomap on an in-memory network string and return the output files.
+ *
+ * Infomap's progress is captured (not printed); on a non-zero exit its stderr is
+ * included in the thrown error. Pass `--silent` in `args` to quiet the engine.
+ */
+export async function run(
+  network: string,
+  options: RunOptions = {},
+): Promise<Result> {
   if (typeof network !== "string") {
     throw new TypeError("run(network, options): network must be a string");
   }
@@ -107,8 +106,8 @@ function prepareRun(network: string, options: RunOptions): PreparedRun {
   const extraArgs = input.argv;
   const files = input.files;
   // --out-name inside args is honoured too, the way the worker entry point reads it, so
-  // the two surfaces agree. lastIndexOf, mirroring the engine: it takes the last
-  // occurrence of an option.
+  // the two surfaces agree and the results are read back under the basename the
+  // engine wrote. lastIndexOf, mirroring the engine: it takes the last occurrence of an option.
   const outNameFlagIndex = extraArgs.lastIndexOf("--out-name");
   const outNameFromArgs =
     outNameFlagIndex >= 0 ? extraArgs[outNameFlagIndex + 1] : undefined;
@@ -117,8 +116,9 @@ function prepareRun(network: string, options: RunOptions): PreparedRun {
     extraArgs.push("--out-name", outName);
   }
 
+  const workDir = "/work";
   // The network and the outputs live under ${workDir}. An extra file there could
-  // overwrite the network or be read back as output, so refuse it.
+  // overwrite the network or be read back as output (#903), so refuse it.
   for (const name of Object.keys(files)) {
     const resolved = resolveVirtualPath(name);
     if (resolved === workDir || resolved.startsWith(`${workDir}/`)) {
@@ -128,20 +128,11 @@ function prepareRun(network: string, options: RunOptions): PreparedRun {
     }
   }
 
-  return { network, filename, base, extraArgs, files };
-}
-
-interface Engine {
-  module: InfomapEmscriptenModule;
-  stdout: string[];
-  stderr: string[];
-}
-
-async function createEngine(): Promise<Engine> {
   const { default: createInfomapModule } = await import("./infomap.node.mjs");
+
   const stdout: string[] = [];
   const stderr: string[] = [];
-  const module = await createInfomapModule({
+  const Module = await createInfomapModule({
     noInitialRun: true,
     print: (line) => {
       stdout.push(line);
@@ -150,40 +141,11 @@ async function createEngine(): Promise<Engine> {
       stderr.push(line);
     },
   });
-  return { module, stdout, stderr };
-}
 
-// Empties a directory of the in-memory filesystem, so one engine can run again
-// without reading the outputs of an earlier run back.
-function removeTree(FS: InfomapEmscriptenFS, dir: string) {
-  for (const name of FS.readdir(dir)) {
-    if (name === "." || name === "..") {
-      continue;
-    }
-    const path = `${dir}/${name}`;
-    if (FS.isDir(FS.stat(path).mode)) {
-      removeTree(FS, path);
-      FS.rmdir(path);
-    } else {
-      FS.unlink(path);
-    }
-  }
-}
-
-function runInEngine(engine: Engine, prepared: PreparedRun): Result {
-  const { module: Module, stdout, stderr } = engine;
-  const { network, filename, base, extraArgs, files } = prepared;
-  stdout.length = 0;
-  stderr.length = 0;
-
-  if (Module.FS.analyzePath(workDir).exists) {
-    removeTree(Module.FS, workDir);
-  } else {
-    Module.FS.mkdir(workDir);
-  }
+  Module.FS.mkdir(workDir);
   // The input goes in its own directory so it cannot be read back as output: the out
-  // name is the input filename minus its extension, so ${workDir}/${base}.net would be
-  // the input file and the "net" result key would hand the caller its own network back.
+  // name is the input filename minus its extension, so ${workDir}/${base}.net was the
+  // input file and the "net" result key handed the caller its own network back (#903).
   const inputDir = `${workDir}/input`;
   Module.FS.mkdir(inputDir);
   const inputPath = `${inputDir}/${filename}`;
@@ -208,10 +170,6 @@ function runInEngine(engine: Engine, prepared: PreparedRun): Result {
       throw error;
     }
     status = code;
-  } finally {
-    for (const name of Object.keys(files)) {
-      Module.FS.unlink(name);
-    }
   }
 
   if (status !== 0) {
@@ -245,44 +203,6 @@ function runInEngine(engine: Engine, prepared: PreparedRun): Result {
   }
 
   return result;
-}
-
-/**
- * Run Infomap on an in-memory network string and return the output files.
- *
- * Infomap's progress is captured (not printed); on a non-zero exit its stderr is
- * included in the thrown error. Pass `--silent` in `args` to quiet the engine.
- * Each call loads a fresh engine; use {@link loadInfomap} to run many networks.
- */
-export async function run(
-  network: string,
-  options: RunOptions = {},
-): Promise<Result> {
-  const prepared = prepareRun(network, options);
-  return runInEngine(await createEngine(), prepared);
-}
-
-/** A loaded engine whose `run` is synchronous. */
-export interface InfomapEngine {
-  /** Same as the module-level {@link run}, but synchronous. */
-  run(network: string, options?: RunOptions): Result;
-}
-
-/**
- * Load the engine once and get a synchronous `run`, for callers that cannot
- * await, or that run many networks and want to skip loading the WebAssembly
- * each time.
- *
- *   const infomap = await loadInfomap();
- *   const result = infomap.run(network, { args: ["-o", "json"] });
- */
-export async function loadInfomap(): Promise<InfomapEngine> {
-  const engine = await createEngine();
-  return {
-    run(network: string, options: RunOptions = {}) {
-      return runInEngine(engine, prepareRun(network, options));
-    },
-  };
 }
 
 export default run;

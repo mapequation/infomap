@@ -164,17 +164,6 @@ works with CommonJS:
 const { run } = require("@mapequation/infomap/node");
 ```
 
-To run many networks, or to run from code that cannot await, load the engine
-once with `loadInfomap()`. Its `run` takes the same arguments and is
-synchronous:
-
-```js
-import { loadInfomap } from "@mapequation/infomap/node";
-
-const infomap = await loadInfomap();
-const result = infomap.run(network, { args: ["-o", "json", "--silent"] });
-```
-
 Options that read another input file, such as `--meta-data` and
 `--cluster-data`, find it in `options.files`, keyed by the name used in `args`.
 A value is the file content as a string, or a clu or tree array as accepted by
