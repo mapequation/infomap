@@ -383,7 +383,6 @@ for name, graph in [("ring of cliques", G_ring), ("karate club", G_karate)]:
   no spaces. This is a limitation of the engine boundary, not of the Python
   API. The same holds for the R and JavaScript bindings and for the command
   line.
-- **`seed=0` raises.** Infomap requires `seed >= 1`; use any positive integer.
 - **Codelengths are not comparable across `meta_data_rate` values.**
   `result.codelength` reports the combined objective: the topological term plus
   the weighted attribute term. It therefore rises with the rate even when the

@@ -264,6 +264,15 @@ def test_tl_infomap_random_state_is_the_seed():
         infomap.tl.infomap(data, random_state=7, seed=8)
 
 
+def test_tl_infomap_accepts_scanpy_default_random_state():
+    data = _adata()
+
+    infomap.tl.infomap(data, random_state=0, num_trials=1)
+
+    assert data.uns["infomap"]["params"]["seed"] == 0
+    assert data.obs["infomap"].nunique() == 2
+
+
 def test_tl_infomap_result_round_trips_through_h5ad(tmp_path):
     pytest.importorskip("h5py")
     data = _adata()
