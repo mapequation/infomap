@@ -105,6 +105,23 @@ Outcome runOnLinks(const Links& links, const std::string& flags)
   return outcome;
 }
 
+// The codelength of equal planted groups as modules
+double plantedCodelength(const Links& links, unsigned int numGroups, unsigned int groupSize, const std::string& flags)
+{
+  InfomapWrapper im(defaultFlags(flags + " --no-infomap"));
+  for (const auto& link : links)
+    im.addLink(link.first, link.second);
+  std::vector<unsigned int> nodeIds;
+  std::vector<unsigned int> moduleIds;
+  for (unsigned int node = 0; node < numGroups * groupSize; ++node) {
+    nodeIds.push_back(node);
+    moduleIds.push_back(node / groupSize + 1);
+  }
+  im.setInitialPartition(nodeIds, moduleIds);
+  im.run();
+  return im.codelength();
+}
+
 } // namespace
 
 TEST_CASE("Module nucleation: --nucleate-modules parses and is off by default [fast][core][nucleation]")
@@ -140,6 +157,28 @@ TEST_CASE("Module nucleation: finds large sparse groups with directed links [fas
   // The planted partition codes 0.38 bits shorter than one module
   CHECK(with.codelength < with.oneLevelCodelength - 0.3);
   CHECK(with.codelength <= without.codelength);
+}
+
+TEST_CASE("Module nucleation: starts modules at later merge levels too [fast][core][nucleation]")
+{
+  // Four groups of 1,000 nodes with mean degree 10 and one link in ten between groups. The
+  // nuclei of the first merge level do not grow into all four groups: the search then ends
+  // 0.06 bits above the planted groups with one group in pieces. The pieces are started as
+  // one module at the next merge level.
+  const unsigned int numGroups = 4;
+  const unsigned int groupSize = 1000;
+  const auto links = plantedGroupLinks(numGroups, groupSize, 1, 5);
+  const double planted = plantedCodelength(links, numGroups, groupSize, "--two-level");
+
+  for (const std::string levels : { "--two-level", "" }) {
+    CAPTURE(levels);
+    const auto with = runOnLinks(links, levels + " --nucleate-modules");
+
+    CHECK(numAssembledGroups(with.modules, numGroups, groupSize) == numGroups);
+    // It can end below the planted groups, since a few nodes with one or two links code
+    // shorter outside their group
+    CHECK(with.codelength < planted + 0.01);
+  }
 }
 
 TEST_CASE("Module nucleation: leaves a search that compresses well as it is [fast][core][nucleation]")

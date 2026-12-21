@@ -128,7 +128,7 @@ protected:
   bool tryNucleateNoiseModule();
 
 #if INFOMAP_FEATURE_MODULE_NUCLEATION
-  // --nucleate-modules: after the first merge level, grow one small module at a time through
+  // --nucleate-modules: at the end of a merge level, grow one small module at a time through
   // its cheapest moves, uphill moves included, and keep the prefix of moves with the lowest
   // codelength. Returns true if any module grew.
   bool tryNucleateModules();
@@ -587,10 +587,11 @@ INFOMAP_HOT inline unsigned int InfomapOptimizer<Objective>::optimizeActiveNetwo
 template <typename Objective>
 bool InfomapOptimizer<Objective>::tryNucleateModules()
 {
-  // Only where the trap is set: the main search has paired the leaf nodes and has just tried to
-  // merge those pairs. Later stages work on modules that this stage shaped.
+  // Wherever the main search has just tried to merge modules: the trap is set when the leaf
+  // nodes are paired, and again at every later merge level and after fine-tuning, where the
+  // modules left are small and each loses by joining one other.
   if (!m_infomap->nucleateModules || !m_infomap->isMainInfomap() || m_infomap->m_isCoarseTune
-      || m_infomap->m_tuneIterationIndex != 0 || m_infomap->m_aggregationLevel != 1)
+      || m_infomap->activeNetwork().size() >= m_infomap->numLeafNodes())
     return false;
   // The ranking below prices a move from the link flow alone, which leaves out what memory
   // and meta-data objectives add to a move.

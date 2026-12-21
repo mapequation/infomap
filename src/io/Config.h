@@ -154,7 +154,7 @@ struct Config {
   unsigned int fastHierarchicalSolution = 0;
   bool preferModularSolution = false;
 #if INFOMAP_FEATURE_MODULE_NUCLEATION
-  bool nucleateModules = false; // Grow small modules through uphill moves after the first merge level
+  bool nucleateModules = false; // Grow small modules through uphill moves at the end of each merge level
 #endif
   bool innerParallelization = false;
   bool parallelTrials = false;
