@@ -762,7 +762,7 @@ const std::vector<ParameterSpec>& parameterCatalog()
         .argument(ArgType::integer)
         .group("Accuracy")
         .defaultValue("123")
-        .min("1")
+        .min("0")
         .configTarget(&Config::seedToRandomNumberGenerator),
     param()
         .shortName('N')

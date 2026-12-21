@@ -508,7 +508,7 @@ _VALIDATE_OPTION_DOMAINS_HELPER = [
     "def _validate_option_domains(options):",
     '    """Reject out-of-range numeric options with a clear ValueError.',
     "",
-    "    The engine parser rejects an out-of-domain value (seed < 1, a",
+    "    The engine parser rejects an out-of-domain value (num_trials < 1, a",
     "    probability outside [0, 1], a negative markov time, ...) with a generic",
     "    \"Cannot parse '<value>' as argument to option '<flag>'\" -- misleading,",
     "    since the value parses fine as a number and only violates the option's",
