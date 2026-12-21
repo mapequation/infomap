@@ -134,7 +134,7 @@ the sole change from the first-order map equation
 ## Two triangles bridged by one node
 
 The network is the example that mapequation.org uses to document the
-[multilayer input format](https://www.mapequation.org/infomap/#InputMultilayer)
+[multilayer input format](https://mapequation.org/infomap/formats/#InputMultilayer)
 (it ships with Infomap as `examples/networks/multilayer.net`):
 **five physical nodes** *i*, *j*, *k*, *l*, *m* in two layers.
 
@@ -450,4 +450,4 @@ out-neighbours in the target layer:
 - Source paper for multilayer flows {cite:p}`domenico2015multilayer`; the
   higher-order treatment in Infomap follows {cite:p}`edler2017higher`.
 - The survey (§5.2) covers multilayer networks {cite:p}`smiljanic2026survey`,
-  with companion notebook `examples/notebooks/5.2 Multilayer Networks.ipynb`.
+  with companion notebook [5.2 Multilayer Networks.ipynb](https://github.com/mapequation/infomap/blob/master/examples/notebooks/5.2%20Multilayer%20Networks.ipynb).

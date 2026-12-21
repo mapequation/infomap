@@ -172,7 +172,12 @@ result = infomap.run(g_ig, two_level=True, seed=123, num_trials=5)
 print(f"igraph route: {result.num_top_modules} modules, {result.codelength:.4f} bits/step")
 ```
 
-For a weighted igraph graph, name the edge-weight attribute through the builder:
+An edge attribute named `weight` is read as the link weight without being
+asked for, by {func}`infomap.run`, {meth}`~infomap.Network.from_igraph`, and
+{func}`infomap.find_igraph_communities` alike. python-igraph's own community
+functions ignore it unless you pass `weights="weight"`, so the same graph can
+give a different answer there. To use another attribute, name it through the
+builder:
 
 ```{code-cell} python
 g_ig_w = ig.Graph(n=6, edges=edges)
@@ -307,7 +312,7 @@ for node in result.nodes():
 
 `Network.from_file(path)` is the two-step form when you want to inspect or
 extend the network before you run it. The
-[input-format reference](https://www.mapequation.org/infomap/#Input) on
+[input-format reference](https://mapequation.org/infomap/formats/#Input) on
 mapequation.org documents every section a `.net` file can carry, including
 `*States`, `*Bipartite`, and `*Multilayer`. The reference example for each
 format also ships pre-loaded in {mod}`infomap.datasets`
