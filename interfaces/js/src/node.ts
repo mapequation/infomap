@@ -106,9 +106,8 @@ export async function run(
   const extraArgs = input.argv;
   const files = input.files;
   // --out-name inside args is honoured too, the way the worker entry point reads it, so
-  // the two surfaces agree. Passing it there used to be silently ignored here: the
-  // engine wrote one basename while the results were read back under another.
-  // lastIndexOf, mirroring the engine: it takes the last occurrence of an option.
+  // the two surfaces agree and the results are read back under the basename the
+  // engine wrote. lastIndexOf, mirroring the engine: it takes the last occurrence of an option.
   const outNameFlagIndex = extraArgs.lastIndexOf("--out-name");
   const outNameFromArgs =
     outNameFlagIndex >= 0 ? extraArgs[outNameFlagIndex + 1] : undefined;

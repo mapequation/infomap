@@ -172,7 +172,12 @@ result = infomap.run(g_ig, two_level=True, seed=123, num_trials=5)
 print(f"igraph route: {result.num_top_modules} modules, {result.codelength:.4f} bits/step")
 ```
 
-For a weighted igraph graph, name the edge-weight attribute through the builder:
+An edge attribute named `weight` is read as the link weight without being
+asked for, by {func}`infomap.run`, {meth}`~infomap.Network.from_igraph`, and
+{func}`infomap.find_igraph_communities` alike. python-igraph's own community
+functions ignore it unless you pass `weights="weight"`, so the same graph can
+give a different answer there. To use another attribute, name it through the
+builder:
 
 ```{code-cell} python
 g_ig_w = ig.Graph(n=6, edges=edges)
@@ -259,8 +264,10 @@ DataFrame's ``"name"`` column cannot recover the labels.
 :class: note
 A two-row *integer* array is read as a ``(2, E)`` edge index (the PyG / GNN
 convention). Following that convention, it defaults to a **directed** flow
-model. If your edge index lists an undirected graph, pass ``directed=False``
-to `Network.from_edge_index`. Rows of ``(source, target, weight)`` have a
+model and emits a `UserWarning` saying so, because the same edges as a list
+of pairs run undirected. If your edge index lists an undirected graph, pass
+``directed=False`` to `Network.from_edge_index`; pass ``directed=True`` to
+keep the directed reading without the warning. Rows of ``(source, target, weight)`` have a
 float column and are read as weighted links. For an explicit edge index with
 its own options, use
 `Network.from_edge_index(edge_index, edge_weight=..., directed=...)`.
@@ -307,7 +314,7 @@ for node in result.nodes():
 
 `Network.from_file(path)` is the two-step form when you want to inspect or
 extend the network before you run it. The
-[input-format reference](https://www.mapequation.org/infomap/#Input) on
+[input-format reference](https://mapequation.org/infomap/formats/#Input) on
 mapequation.org documents every section a `.net` file can carry, including
 `*States`, `*Bipartite`, and `*Multilayer`. The reference example for each
 format also ships pre-loaded in {mod}`infomap.datasets`
@@ -449,8 +456,9 @@ To draw the partition or write it to disk, see
 - **SciPy and edge-index routes default to different directedness.** Infomap
   reads a SciPy sparse matrix as *undirected* unless you pass `directed=True`.
   A `(2, E)` integer edge index follows the PyG convention, so Infomap reads
-  it as *directed*. NetworkX and igraph instead take directedness from the
-  graph object. Spell the option out when it matters.
+  it as *directed*, and warns until you pass `directed=` to
+  `Network.from_edge_index` (or set a flow model). NetworkX and igraph instead
+  take directedness from the graph object. Spell the option out when it matters.
 - **A two-row integer array is an edge index, not two links.** Rows of
   `(source, target, weight)` need a float weight column to be read as links.
   Infomap interprets a bare 2×E integer array as a `(2, E)` edge index (and

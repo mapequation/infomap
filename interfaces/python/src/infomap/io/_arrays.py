@@ -41,11 +41,12 @@ def undirected_edge_items(
     ``(i, j)`` and ``(j, i)`` are present, the **maximum** of the colliding
     weights is kept.
 
-    The scipy adapter feeds this generator a coo matrix that has already had
-    ``sum_duplicates()`` applied, so repeated *same-direction* ``(i, j)`` entries
-    are summed first; this helper then dedups across the two directions keeping
-    the max. That "sum within a direction, then max across directions" policy is
-    intentional and shared by both callers.
+    The edge_index adapter feeds this generator; the scipy adapter applies the
+    same policy with NumPy to a coo matrix that has already had
+    ``sum_duplicates()`` applied, so repeated *same-direction* ``(i, j)``
+    entries are summed first and the two directions are then folded keeping
+    the max. That "sum within a direction, then max across directions" policy
+    is intentional and shared by both adapters.
     """
     edges: dict[tuple[int, int], float] = {}
     for source, target, weight in triples:

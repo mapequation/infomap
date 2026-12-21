@@ -242,7 +242,7 @@ _OPTION_TABLE = {
     "multilayer_layerwise_start": _OptionSpec("--multilayer-layerwise-start", "flag", False),
     "directed": _OptionSpec("--directed", "directed", None, common=True),
     # accuracy
-    "seed": _OptionSpec("--seed", "value", 123, domain=(1, None), common=True),
+    "seed": _OptionSpec("--seed", "value", 123, domain=(0, None), common=True),
     "num_trials": _OptionSpec("--num-trials", "value", 1, domain=(1, None), common=True),
     "core_loop_limit": _OptionSpec("--core-loop-limit", "value", 10, domain=(1, None)),
     "core_level_limit": _OptionSpec("--core-level-limit", "value", None, domain=(0, None)),
@@ -381,7 +381,7 @@ def _warn_removed_fields(options):
 def _validate_option_domains(options):
     """Reject out-of-range numeric options with a clear ValueError.
 
-    The engine parser rejects an out-of-domain value (seed < 1, a
+    The engine parser rejects an out-of-domain value (num_trials < 1, a
     probability outside [0, 1], a negative markov time, ...) with a generic
     "Cannot parse '<value>' as argument to option '<flag>'" -- misleading,
     since the value parses fine as a number and only violates the option's
@@ -842,7 +842,7 @@ class Options(metaclass=_OptionsMeta):
         node strength without a relax limit.
     seed : int, optional
         Set the random number generator seed for reproducible results. Valid range: >=
-        1. Default: 123.
+        0. Default: 123.
     num_trials : int, optional
         Run this many independent trials and keep the best solution. Valid range: >= 1.
         Default: 1.

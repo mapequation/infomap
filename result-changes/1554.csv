@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--seed,error,"--seed 0 (Python seed=0, Scanpy random_state=0) runs instead of being refused as out of range. Seeds 1 and up are unchanged; negative seeds are still refused.",,1554

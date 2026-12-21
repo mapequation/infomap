@@ -263,7 +263,7 @@ covered in {doc}`/working-with-infomap/results-and-iteration`.
 
 ## Going deeper
 
-- Companion notebook: `examples/notebooks/run-infomap-on-graphrag-tables.ipynb`
+- Companion notebook: [run-infomap-on-graphrag-tables.ipynb](https://github.com/mapequation/infomap/blob/master/examples/notebooks/run-infomap-on-graphrag-tables.ipynb)
   extends this example with a Leiden comparison and a retrieval-pipeline walkthrough.
 - {doc}`/working-with-infomap/inputs` covers all the ways to feed data into Infomap.
 - {doc}`/concepts/the-map-equation` is the objective `run_graphrag_communities` minimises.
