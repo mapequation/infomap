@@ -3556,7 +3556,14 @@ void InfomapBase::findTopModulesRepeatedly(unsigned int maxLevels)
     // the codelength, which would count as an improvement and buy another identical pass.
     // Metadata rescoring can drift down indefinitely (#1134), so such a pass always ends here.
     const bool mergedNothing = numActiveModules() == numActiveBeforeMove;
-    if (haveModules() && restoreConsolidatedOptimizationPointIfNoImprovement(mergedNothing)) {
+    // A merge level that puts every module of the main search in one module would end the
+    // search: the tune iterations only run on two or more modules. On networks with a few
+    // large groups and heavy mixing, one module is shorter than the modules this level
+    // starts from but longer than the groups, which tuning those modules can reach. So the
+    // main search keeps the modules, unless they are all single nodes, and tunes on. The
+    // end of partition() still returns one module if that is shorter.
+    const bool collapsedToOneModule = isMainInfomap() && numActiveModules() == 1 && numTopModules() < numLeafNodes();
+    if (haveModules() && restoreConsolidatedOptimizationPointIfNoImprovement(mergedNothing || collapsedToOneModule)) {
       Log(3).print("-> Restored to codelength {} in {} modules.\n", io::stringify(*this), numTopModules());
       break;
     }
