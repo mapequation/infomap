@@ -109,6 +109,33 @@ public:
   // stops improving. Every step is gated on the true stack codelength. Updates L.
   void regroupMergeAndRetune(double& L);
 
+  // Remove the lowest module level (#1539), so that its leaves join the level
+  // above, for as long as each removal shortens the true stack codelength, and
+  // keep the result only when it ends under `bar`. No leaf is moved. Returns
+  // whether a level was removed, and updates L.
+  //
+  // This is the one comparison the rest of the search does not make. The
+  // within-parent re-derivation (refineLayerWithinGrandparent(0),
+  // refineBottomWithinParents) builds each parent's leaf modules from single
+  // leaves, and that search stops at small modules when no merge of two of them
+  // pays, although the parent holding its leaves directly is shorter (#1527).
+  // The module merge is a no-op for the plain map equation, and the terminal
+  // dissolve removes modules of modules only. Planted groups of 1,500 nodes in a
+  // 60,000-node network: the tree ended at 14.61 bits with the groups as its top
+  // level, and the same top level as a two-level partition is 13.96 bits before
+  // any leaf is moved, 13.06 (the planted partition) after.
+  bool removeUnprofitableLeafLevels(double& L, double bar);
+  // The same on a finished hierarchical result: the bar is one module, which is
+  // what the caller replaces a longer result with anyway, and a stack left
+  // two-level gets the flat pipeline's leaf fine-tune and its tail.
+  void removeUnprofitableLeafLevelsAndTune(double& L);
+  // The same on a flat-first trial's unrefined build (the stack, at buildL), as a
+  // second starting point for the flat completion: when the build with its lowest
+  // levels removed is two-level and shorter than the probe's estimate flatEst, it
+  // replaces the probe's partition (flatTop, flatK) and flatEst. The stack is left
+  // as it was. One completion per trial either way, so a trial costs what it did.
+  void offerBuildAsFlatStart(double buildL, double& flatEst, std::vector<int>& flatTop, int& flatK);
+
   // Complete the flat two-level pipeline from a converged aggregation
   // partition (the flat-first probe's output, optimizeTwoLevel(0, false)):
   // materialize the stack, run the deferred leaf fine-tune to convergence,
