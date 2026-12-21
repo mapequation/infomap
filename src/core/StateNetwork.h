@@ -235,23 +235,32 @@ public:
     template <typename Fn>
     void forEachLinkTo(unsigned int t, std::vector<Link>& row, Fn&& fn) const
     {
-      row.clear();
+      // Room for every state node of the physical nodes with a link to t
+      std::size_t maxLinks = 0;
+      for (unsigned int e = inOffsets[t]; e < inOffsets[t + 1]; ++e) {
+        const unsigned int group = groupOfNode[inSources[e]];
+        maxLinks += groupOffsets[group + 1] - groupOffsets[group];
+      }
+      if (row.size() < maxLinks)
+        row.resize(maxLinks);
+      Link* const first = row.data();
+      Link* last = first;
       for (unsigned int e = inOffsets[t]; e < inOffsets[t + 1]; ++e) {
         const unsigned int u = inSources[e];
         const double weight = inWeights[e];
         if (hasLinks(u))
-          row.push_back({ u, (relaxScale[u] + intraScale[u]) * weight, (relaxFlowScale[u] + intraFlowScale[u]) * weight });
+          *last++ = { u, (relaxScale[u] + intraScale[u]) * weight, (relaxFlowScale[u] + intraFlowScale[u]) * weight };
         const unsigned int group = groupOfNode[u];
         for (unsigned int i = groupOffsets[group]; i < groupOffsets[group + 1]; ++i) {
           const unsigned int s = groupNodes[i];
           if (s != u && relaxScale[s] != 0.0)
-            row.push_back({ s, relaxScale[s] * weight, relaxFlowScale[s] * weight });
+            *last++ = { s, relaxScale[s] * weight, relaxFlowScale[s] * weight };
         }
       }
       // The state nodes of different physical nodes are different, so no source repeats
-      std::sort(row.begin(), row.end(), [](const Link& a, const Link& b) { return a.node < b.node; });
-      for (const Link& link : row)
-        fn(link.node, link.weight, link.flow);
+      std::sort(first, last, [](const Link& a, const Link& b) { return a.node < b.node; });
+      for (const Link* link = first; link != last; ++link)
+        fn(link->node, link->weight, link->flow);
     }
   };
 #endif

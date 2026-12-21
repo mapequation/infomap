@@ -125,6 +125,13 @@ protected:
 
   unsigned int tryMoveEachNodeIntoBestModule() override;
 
+  // The sweep of tryMoveEachNodeIntoBestModule(), compiled twice: for nodes that store
+  // their edges and may join any module, and with what links in factored form add, which
+  // is edges made on demand and a search within the layers. The first has none of the
+  // checks of the second.
+  template <bool Factored>
+  unsigned int tryMoveEachNodeIntoBestModuleFor();
+
   unsigned int tryMoveEachNodeIntoBestModuleInParallel() override;
 
   void consolidateModules(bool replaceExistingModules = true) override;
@@ -643,7 +650,14 @@ bool InfomapOptimizer<Objective>::tryNucleateNoiseModule()
 }
 
 template <typename Objective>
-INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestModule()
+unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestModule()
+{
+  return m_infomap->haveVirtualLeafEdges() ? tryMoveEachNodeIntoBestModuleFor<true>() : tryMoveEachNodeIntoBestModuleFor<false>();
+}
+
+template <typename Objective>
+template <bool Factored>
+INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestModuleFor()
 {
   // Get random enumeration of nodes
   auto& network = m_infomap->activeNetwork();
@@ -676,17 +690,16 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
 
     deltaFlow.startRound();
 
-    // The node's edges, read again below if it moves
-    auto outEdges = m_infomap->outEdges(current, m_outEdgeScratch);
-    auto inEdges = m_infomap->inEdges(current, m_inEdgeScratch);
-
-    // For all outlinks
+    // For all outlinks. Edges made on demand stay in the scratch space, where they are
+    // read again below if the node moves.
+    auto outEdges = Factored ? m_infomap->outEdges(current, m_outEdgeScratch) : current.outEdges();
     for (auto& e : outEdges) {
       auto& edge = *e;
       InfoNode* neighbour = edge.target;
       deltaFlow.add(neighbour->index, DeltaFlowDataType(neighbour->index, edge.data.flow, 0.0));
     }
     // For all inlinks
+    auto inEdges = Factored ? m_infomap->inEdges(current, m_inEdgeScratch) : current.inEdges();
     for (auto& e : inEdges) {
       auto& edge = *e;
       InfoNode* neighbour = edge.source;
@@ -694,7 +707,9 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     }
 
     // For random moves
-    if (m_infomap->degree(current) <= m_infomap->maxDegreeForRandomMoves) {
+    // The degree of a node with edges made on demand is the number of edges just made
+    const auto numEdges = [](InfoNode::edge_iterator_wrapper& edges) { return static_cast<unsigned int>(edges.end() - edges.begin()); };
+    if ((Factored ? numEdges(outEdges) + numEdges(inEdges) : current.degree()) <= m_infomap->maxDegreeForRandomMoves) {
       for (unsigned int j = 0; j < numRandomMoves; ++j) {
         unsigned int randIndex = m_infomap->m_rand.randInt(0, numNodes - 1);
         InfoNode& neighbour = *network[nodeEnumeration[randIndex]];
@@ -743,7 +758,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
 
     // Within the layers, a module of another layer is no candidate. The node has no edge
     // to one here, but its physical node can be in one.
-    const bool withinLayers = !m_nodeLayer.empty();
+    const bool withinLayers = Factored && !m_nodeLayer.empty();
     const unsigned int currentLayer = withinLayers ? m_nodeLayer[nodeEnumeration[i]] : 0;
 
     // Find the move that minimizes the description length
@@ -812,14 +827,15 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
       InfoNode* nodeInOldModule = &current;
       unsigned int numLinkedNodesInOldModule = 0;
       // Mark neighbours as dirty
-      for (auto& e : outEdges) {
+      const auto again = [](InfoNode::edge_iterator_wrapper& edges) { return InfoNode::edge_iterator_wrapper(edges.begin(), edges.end()); };
+      for (auto& e : Factored ? again(outEdges) : current.outEdges()) {
         e->target->dirty = true;
         if (e->target->index == oldModuleIndex) {
           nodeInOldModule = e->target;
           ++numLinkedNodesInOldModule;
         }
       }
-      for (auto& e : inEdges) {
+      for (auto& e : Factored ? again(inEdges) : current.inEdges()) {
         e->source->dirty = true;
         if (e->source->index == oldModuleIndex) {
           nodeInOldModule = e->source;
@@ -832,10 +848,10 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
         moveNodeToPredefinedModule(*nodeInOldModule, bestModuleIndex);
         ++numMoved;
         // Mark neighbours as dirty
-        if (m_infomap->degree(*nodeInOldModule) > 1) {
-          for (auto& e : m_infomap->outEdges(*nodeInOldModule, m_movedOutEdgeScratch))
+        if ((Factored ? m_infomap->degree(*nodeInOldModule) : nodeInOldModule->degree()) > 1) {
+          for (auto& e : Factored ? m_infomap->outEdges(*nodeInOldModule, m_movedOutEdgeScratch) : nodeInOldModule->outEdges())
             e->target->dirty = true;
-          for (auto& e : m_infomap->inEdges(*nodeInOldModule, m_movedInEdgeScratch))
+          for (auto& e : Factored ? m_infomap->inEdges(*nodeInOldModule, m_movedInEdgeScratch) : nodeInOldModule->inEdges())
             e->source->dirty = true;
         }
       }
@@ -1254,76 +1270,93 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
   // sort that keeps the network order, so each module pair sums its flows in the same
   // order as a sorted map would, then sum each bucket into a dense slot per target.
   const bool undirected = m_infomap->isUndirectedClustering();
-  // Nodes without stored edges are bucketed themselves instead of their links, which
-  // are then read one node at a time: a bucket of every link between modules is the
-  // memory the nodes save by not storing them. The order of the sums is the same.
-  const bool bucketNodes = !undirected && m_infomap->hasVirtualEdges(firstActiveNode);
-  auto& edgeScratch = m_outEdgeScratch;
-  std::vector<unsigned int> bucketStart(numNodes + 1, 0);
-  for (auto& node : network) {
-    if (bucketNodes) {
+  if (!undirected && m_infomap->hasVirtualEdges(firstActiveNode)) {
+    // Nodes without stored edges are bucketed themselves instead of their links, which
+    // are then read one node at a time: a bucket of every link between modules is the
+    // memory the nodes save by not storing them. The order of the sums is the same.
+    std::vector<unsigned int> bucketStart(numNodes + 1, 0);
+    for (auto& node : network)
       ++bucketStart[node->index + 1];
-      continue;
-    }
-    for (auto& e : m_infomap->outEdges(*node, edgeScratch)) {
-      unsigned int m1 = node->index, m2 = e->target->index;
-      if (m1 != m2)
-        ++bucketStart[(undirected && m1 > m2 ? m2 : m1) + 1];
-    }
-  }
-  for (unsigned int i = 0; i < numNodes; ++i)
-    bucketStart[i + 1] += bucketStart[i];
+    for (unsigned int i = 0; i < numNodes; ++i)
+      bucketStart[i + 1] += bucketStart[i];
 
-  std::vector<std::pair<unsigned int, double>> bucketLinks(bucketNodes ? 0 : bucketStart[numNodes]);
-  std::vector<unsigned int> bucketNodeIndices(bucketNodes ? numNodes : 0);
-  {
-    std::vector<unsigned int> fill(bucketStart.begin(), bucketStart.end() - 1);
-    for (unsigned int i = 0; i < numNodes; ++i) {
-      InfoNode* node = network[i];
-      if (bucketNodes) {
-        bucketNodeIndices[fill[node->index]++] = i;
-        continue;
-      }
-      for (auto& e : m_infomap->outEdges(*node, edgeScratch)) {
-        unsigned int m1 = node->index, m2 = e->target->index;
-        if (m1 == m2)
-          continue;
-        // If undirected, the order may be swapped to aggregate the edge on an opposite one
-        if (undirected && m1 > m2)
-          std::swap(m1, m2);
-        bucketLinks[fill[m1]++] = std::make_pair(m2, e->data.flow);
-      }
+    std::vector<unsigned int> bucketNodes(numNodes);
+    {
+      std::vector<unsigned int> fill(bucketStart.begin(), bucketStart.end() - 1);
+      for (unsigned int i = 0; i < numNodes; ++i)
+        bucketNodes[fill[network[i]->index]++] = i;
     }
-  }
 
-  // Add the aggregated edge flow structure to the new modules, ordered by (source, target)
-  std::vector<unsigned int> slot(numNodes, std::numeric_limits<unsigned int>::max());
-  std::vector<std::pair<unsigned int, double>> targets;
-  const auto addToTarget = [&slot, &targets](unsigned int target, double flow) {
-    if (slot[target] == std::numeric_limits<unsigned int>::max()) {
-      slot[target] = static_cast<unsigned int>(targets.size());
-      targets.emplace_back(target, flow);
-    } else {
-      targets[slot[target]].second += flow;
-    }
-  };
-  for (unsigned int m1 = 0; m1 < numNodes; ++m1) {
-    targets.clear();
-    for (unsigned int k = bucketStart[m1]; k < bucketStart[m1 + 1]; ++k) {
-      if (bucketNodes) {
-        for (auto& e : m_infomap->outEdges(*network[bucketNodeIndices[k]], edgeScratch)) {
+    std::vector<unsigned int> slot(numNodes, std::numeric_limits<unsigned int>::max());
+    std::vector<std::pair<unsigned int, double>> targets;
+    for (unsigned int m1 = 0; m1 < numNodes; ++m1) {
+      targets.clear();
+      for (unsigned int k = bucketStart[m1]; k < bucketStart[m1 + 1]; ++k) {
+        for (auto& e : m_infomap->outEdges(*network[bucketNodes[k]], m_outEdgeScratch)) {
           const unsigned int m2 = e->target->index;
-          if (m2 != m1)
-            addToTarget(m2, e->data.flow);
+          if (m2 == m1)
+            continue;
+          if (slot[m2] == std::numeric_limits<unsigned int>::max()) {
+            slot[m2] = static_cast<unsigned int>(targets.size());
+            targets.emplace_back(m2, e->data.flow);
+          } else {
+            targets[slot[m2]].second += e->data.flow;
+          }
         }
-      } else {
-        addToTarget(bucketLinks[k].first, bucketLinks[k].second);
+      }
+      std::sort(targets.begin(), targets.end(), [](const std::pair<unsigned int, double>& a, const std::pair<unsigned int, double>& b) { return a.first < b.first; });
+      for (const auto& target : targets) {
+        slot[target.first] = std::numeric_limits<unsigned int>::max();
+        modules[m1]->addOutEdge(*modules[target.first], 0.0, target.second);
       }
     }
-    std::sort(targets.begin(), targets.end(), [](const std::pair<unsigned int, double>& a, const std::pair<unsigned int, double>& b) { return a.first < b.first; });
-    for (const auto& target : targets) {
-      slot[target.first] = std::numeric_limits<unsigned int>::max();
-      modules[m1]->addOutEdge(*modules[target.first], 0.0, target.second);
+  } else {
+    std::vector<unsigned int> bucketStart(numNodes + 1, 0);
+    for (auto& node : network) {
+      for (auto& e : node->outEdges()) {
+        unsigned int m1 = node->index, m2 = e->target->index;
+        if (m1 != m2)
+          ++bucketStart[(undirected && m1 > m2 ? m2 : m1) + 1];
+      }
+    }
+    for (unsigned int i = 0; i < numNodes; ++i)
+      bucketStart[i + 1] += bucketStart[i];
+
+    std::vector<std::pair<unsigned int, double>> bucketLinks(bucketStart[numNodes]);
+    {
+      std::vector<unsigned int> fill(bucketStart.begin(), bucketStart.end() - 1);
+      for (auto& node : network) {
+        for (auto& e : node->outEdges()) {
+          unsigned int m1 = node->index, m2 = e->target->index;
+          if (m1 == m2)
+            continue;
+          // If undirected, the order may be swapped to aggregate the edge on an opposite one
+          if (undirected && m1 > m2)
+            std::swap(m1, m2);
+          bucketLinks[fill[m1]++] = std::make_pair(m2, e->data.flow);
+        }
+      }
+    }
+
+    // Add the aggregated edge flow structure to the new modules, ordered by (source, target)
+    std::vector<unsigned int> slot(numNodes, std::numeric_limits<unsigned int>::max());
+    std::vector<std::pair<unsigned int, double>> targets;
+    for (unsigned int m1 = 0; m1 < numNodes; ++m1) {
+      targets.clear();
+      for (unsigned int k = bucketStart[m1]; k < bucketStart[m1 + 1]; ++k) {
+        const auto& link = bucketLinks[k];
+        if (slot[link.first] == std::numeric_limits<unsigned int>::max()) {
+          slot[link.first] = static_cast<unsigned int>(targets.size());
+          targets.push_back(link);
+        } else {
+          targets[slot[link.first]].second += link.second;
+        }
+      }
+      std::sort(targets.begin(), targets.end(), [](const std::pair<unsigned int, double>& a, const std::pair<unsigned int, double>& b) { return a.first < b.first; });
+      for (const auto& target : targets) {
+        slot[target.first] = std::numeric_limits<unsigned int>::max();
+        modules[m1]->addOutEdge(*modules[target.first], 0.0, target.second);
+      }
     }
   }
 
