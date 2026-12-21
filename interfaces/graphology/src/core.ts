@@ -82,9 +82,7 @@ export type DetailedInfomapOutput = {
  * its json output.
  */
 export interface InfomapBackend {
-  /** Loads the engine, so `runSync` can be called. */
-  ready(): Promise<void>;
-  /** Runs synchronously; throws if the engine is not loaded or cannot be. */
+  /** Runs synchronously; throws where the runtime cannot. */
   runSync(network: string, args: string[]): Tree;
   runAsync(network: string, args: string[]): Promise<Tree>;
 }
@@ -106,11 +104,9 @@ export interface IInfomap extends Generic<InfomapMapping> {
   assign: Generic<void>;
   detailed: Generic<DetailedInfomapOutput>;
   /**
-   * Loads the WebAssembly engine. Await it once before the synchronous
-   * functions, which are available in Node.js.
+   * The same functions returning promises. In browsers, where Infomap runs in
+   * a web worker, only these work.
    */
-  ready(): Promise<void>;
-  /** The same functions returning promises; they load the engine themselves. */
   async: IInfomapAsync;
 }
 
@@ -351,7 +347,6 @@ export function createInfomap(backend: InfomapBackend): IInfomap {
   infomap.assign = ((graph: AnyGraph, options: AnyOptions = {}) => {
     assignCommunities(graph, detailed(graph, options).communities, options);
   }) as IInfomap["assign"];
-  infomap.ready = () => backend.ready();
   infomap.async = infomapAsync;
 
   return infomap;

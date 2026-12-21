@@ -20,7 +20,7 @@ for (const file of [
   "node.js",
   "node.cjs",
   "cli.js",
-  "infomap.node.mjs",
+  "infomap.node.cjs",
   "infomap.cli.mjs",
   "index.d.ts",
   "react.d.ts",

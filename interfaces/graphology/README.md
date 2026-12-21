@@ -34,13 +34,11 @@ npm install graphology-communities-infomap
 ## Usage
 
 In Node.js, the functions are synchronous and work like their Louvain
-counterparts, once the WebAssembly engine has loaded. Load it once with
-`await infomap.ready()`:
+counterparts. The WebAssembly engine loads on the first call, which takes some
+tens of milliseconds, and is reused after that.
 
 ```js
 import infomap from "graphology-communities-infomap";
-
-await infomap.ready();
 
 // To retrieve the partition
 const communities = infomap(graph);
@@ -62,9 +60,9 @@ infomap.assign(graph, { getEdgeWeight: null });
 ```
 
 `infomap.async`, `infomap.async.assign` and `infomap.async.detailed` take the
-same arguments and return promises. They load the engine themselves, so they
-need no `ready()`. In browsers, only these work: Infomap runs in a web worker
-there, so the page stays responsive, and a worker answers asynchronously.
+same arguments and return promises. In browsers, only these work: Infomap runs
+in a web worker there, so the page stays responsive, and a worker answers
+asynchronously.
 
 ```js
 const communities = await infomap.async(graph);

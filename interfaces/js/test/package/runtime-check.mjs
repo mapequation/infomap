@@ -242,7 +242,12 @@ for (const { label, loadInfomap } of [
   { label: "esm", loadInfomap: nodeModule.loadInfomap },
   { label: "cjs", loadInfomap: nodeCjsModule.loadInfomap },
 ]) {
-  const engine = await loadInfomap();
+  const engine = loadInfomap();
+  assert.equal(
+    typeof engine.run,
+    "function",
+    `${label} loadInfomap did not return a ready engine`,
+  );
   const twoModules = "*Vertices 6\n*Edges\n1 2\n2 3\n3 1\n4 5\n5 6\n6 4\n3 4\n";
   const first = engine.run(network, { args: ["-o", "tree,json", "-2"] });
   const second = engine.run(twoModules, { args: ["-o", "json", "-2"] });

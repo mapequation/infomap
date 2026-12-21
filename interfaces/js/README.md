@@ -165,13 +165,13 @@ const { run } = require("@mapequation/infomap/node");
 ```
 
 To run many networks, or to run from code that cannot await, load the engine
-once with `loadInfomap()`. Its `run` takes the same arguments and is
-synchronous:
+once with `loadInfomap()`. It loads synchronously, and its `run` takes the same
+arguments and is synchronous too:
 
 ```js
 import { loadInfomap } from "@mapequation/infomap/node";
 
-const infomap = await loadInfomap();
+const infomap = loadInfomap();
 const result = infomap.run(network, { args: ["-o", "json", "--silent"] });
 ```
 

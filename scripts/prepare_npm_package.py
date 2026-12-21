@@ -45,7 +45,7 @@ def main():
     parser.add_argument("--license", default="LICENSE_GPLv3.txt")
     parser.add_argument(
         "--node-module",
-        help="Emscripten Node library artifact to stage (infomap.node.mjs).",
+        help="Emscripten Node library artifact to stage (infomap.node.cjs).",
     )
     parser.add_argument(
         "--cli-module",

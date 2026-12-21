@@ -1,5 +1,5 @@
 import Graph, { DirectedGraph, UndirectedGraph } from "graphology";
-import { beforeAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { graphToNetwork } from "../src/core.js";
 import infomap from "../src/node.js";
 
@@ -50,8 +50,6 @@ function sameCommunity(communities: Record<string, number>, nodes: string[]) {
 }
 
 describe("infomap", () => {
-  beforeAll(() => infomap.ready());
-
   it("finds the two triangles and labels communities from 0", () => {
     const graph = twoTriangles(new UndirectedGraph());
     const communities = infomap(graph);

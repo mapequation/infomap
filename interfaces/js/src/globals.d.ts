@@ -4,7 +4,7 @@ declare module "*.worker.js" {
 }
 
 // Minimal surface of the Emscripten MODULARIZE factory emitted by
-// `make build-node` (build/js/infomap.node.mjs and infomap.cli.mjs). The wasm is
+// `make build-node` (build/js/infomap.node.cjs and infomap.cli.mjs). The wasm is
 // inlined (SINGLE_FILE), main() is driven via callMain, and FS is the in-memory
 // filesystem used to stage networks and read results for the library build.
 interface InfomapEmscriptenFS {
@@ -33,11 +33,6 @@ interface InfomapModuleOptions {
 type InfomapModuleFactory = (
   options?: InfomapModuleOptions,
 ) => Promise<InfomapEmscriptenModule>;
-
-declare module "*.node.mjs" {
-  const createModule: InfomapModuleFactory;
-  export default createModule;
-}
 
 declare module "*.cli.mjs" {
   const createModule: InfomapModuleFactory;

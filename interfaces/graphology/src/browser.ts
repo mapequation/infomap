@@ -12,7 +12,6 @@ export type {
 } from "./core.js";
 
 const infomap = createInfomap({
-  ready: async () => {},
   runSync() {
     throw new Error(
       "graphology-communities-infomap: browsers run Infomap in a web worker, which cannot answer synchronously; use infomap.async",

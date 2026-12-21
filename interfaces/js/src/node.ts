@@ -12,6 +12,7 @@
 // disk and Infomap's output is captured rather than printed. The result is keyed
 // exactly like the browser worker package (clu, tree, ftree, json, ...) and
 // contains only the formats Infomap produced.
+import { createRequire } from "node:module";
 import outputFormatsManifest from "../generated/output-formats.json";
 import { disablesFileOutput } from "./file-output";
 import fileToString, { type FileTypes } from "./filetypes";
@@ -137,20 +138,35 @@ interface Engine {
   stderr: string[];
 }
 
-async function createEngine(): Promise<Engine> {
-  const { default: createInfomapModule } = await import("./infomap.node.mjs");
+// The library artifact is built with WASM_ASYNC_COMPILATION=0 as CommonJS, so
+// the factory has nothing to await: it compiles the wasm and fills in the
+// options object it is given before it returns. That is what lets the engine
+// load synchronously.
+function createEngine(): Engine {
+  const requireArtifact = createRequire(import.meta.url);
+  const createInfomapModule: InfomapModuleFactory =
+    requireArtifact("./infomap.node.cjs");
   const stdout: string[] = [];
   const stderr: string[] = [];
-  const module = await createInfomapModule({
+  const module = {
     noInitialRun: true,
-    print: (line) => {
+    print: (line: string) => {
       stdout.push(line);
     },
-    printErr: (line) => {
+    printErr: (line: string) => {
       stderr.push(line);
     },
+  } as InfomapModuleOptions & Partial<InfomapEmscriptenModule>;
+  let failure: unknown;
+  createInfomapModule(module).catch((error: unknown) => {
+    failure = error;
   });
-  return { module, stdout, stderr };
+  if (typeof module.callMain !== "function" || !module.FS) {
+    throw new Error(
+      `The Infomap engine did not load synchronously${failure ? `: ${failure}` : ""}`,
+    );
+  }
+  return { module: module as InfomapEmscriptenModule, stdout, stderr };
 }
 
 // Empties a directory of the in-memory filesystem, so one engine can run again
@@ -259,7 +275,7 @@ export async function run(
   options: RunOptions = {},
 ): Promise<Result> {
   const prepared = prepareRun(network, options);
-  return runInEngine(await createEngine(), prepared);
+  return runInEngine(createEngine(), prepared);
 }
 
 /** A loaded engine whose `run` is synchronous. */
@@ -269,15 +285,15 @@ export interface InfomapEngine {
 }
 
 /**
- * Load the engine once and get a synchronous `run`, for callers that cannot
- * await, or that run many networks and want to skip loading the WebAssembly
- * each time.
+ * Load the engine, synchronously, and get a synchronous `run`: for callers
+ * that cannot await, or that run many networks and want to skip loading the
+ * WebAssembly each time.
  *
- *   const infomap = await loadInfomap();
+ *   const infomap = loadInfomap();
  *   const result = infomap.run(network, { args: ["-o", "json"] });
  */
-export async function loadInfomap(): Promise<InfomapEngine> {
-  const engine = await createEngine();
+export function loadInfomap(): InfomapEngine {
+  const engine = createEngine();
   return {
     run(network: string, options: RunOptions = {}) {
       return runInEngine(engine, prepareRun(network, options));
