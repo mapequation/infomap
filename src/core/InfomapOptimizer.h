@@ -115,6 +115,8 @@ protected:
 
   bool moveNodeToPredefinedModule(InfoNode& current, unsigned int module);
 
+  void relistEmptyModules();
+
   unsigned int optimizeActiveNetwork() override;
 
   // Lossy map equation: seed a noise module from the best-ranked nodes if that lowers
@@ -457,6 +459,19 @@ void InfomapOptimizer<Objective>::moveActiveNodesToPredefinedModules(const std::
 
   for (unsigned int i = 0; i < numNodes; ++i) {
     moveNodeToPredefinedModule(*network[i], modules[i]);
+  }
+
+  // A predefined move can enter any empty module, not only the last one listed
+  relistEmptyModules();
+}
+
+template <typename Objective>
+void InfomapOptimizer<Objective>::relistEmptyModules()
+{
+  m_emptyModules.clear();
+  for (unsigned int moduleIndex = 0; moduleIndex < m_moduleMembers.size(); ++moduleIndex) {
+    if (m_moduleMembers[moduleIndex] == 0)
+      m_emptyModules.push_back(moduleIndex);
   }
 }
 
@@ -1169,11 +1184,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
       e->source->dirty = true;
   }
 
-  m_emptyModules.clear();
-  for (unsigned int moduleIndex = 0; moduleIndex < m_moduleMembers.size(); ++moduleIndex) {
-    if (m_moduleMembers[moduleIndex] == 0)
-      m_emptyModules.push_back(moduleIndex);
-  }
+  relistEmptyModules();
 
   return numMoved;
 }

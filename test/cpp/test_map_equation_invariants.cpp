@@ -1,7 +1,13 @@
 #include "TestUtils.h"
+#include "core/BiasedMapEquation.h"
 #include "core/MapEquation.h"
+#include "core/MemMapEquation.h"
+#include "core/MetaMapEquation.h"
+// InfomapOptimizer.h needs the objectives and InfomapBase declared before it
+#include "core/InfomapOptimizer.h"
 #include "io/InfomapError.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -577,6 +583,30 @@ TEST_CASE("Recorded teleportation does not take a node with only a self-link for
       checkApproxCodelength(im.codelength(), 2.637456030, 1e-9);
     }
   }
+}
+
+// The move loop offers a node the last module on the list of empty ones and takes it off
+// the list when the node moves there. Predefined moves can enter the empty modules in any
+// order, so the list has to name exactly the empty modules once they are done.
+TEST_CASE("The empty modules are listed after predefined moves [fast][core][mapeq]")
+{
+  InfomapWrapper im(defaultFlags("--two-level"));
+  im.readInputData(repoPath("examples/networks/twotriangles.net"));
+  im.run();
+
+  im.setActiveNetworkFromLeafs();
+  im.initPartition();
+  auto& optimizer = static_cast<InfomapOptimizer<BiasedMapEquation>&>(*im.m_optimizer);
+  REQUIRE(im.activeNetwork().size() == 6);
+
+  // Nodes 0 and 1 empty modules 0 and 1, in that order, before nodes 2 to 5 enter module 0
+  const std::vector<unsigned int> modules { 3, 3, 0, 0, 0, 0 };
+  im.moveActiveNodesToPredefinedModules(modules);
+
+  std::vector<unsigned int> listed = optimizer.m_emptyModules;
+  std::sort(listed.begin(), listed.end());
+  CHECK(listed == std::vector<unsigned int> { 1, 2, 4, 5 });
+  CHECK(im.numActiveModules() == 2);
 }
 
 #if INFOMAP_CHECK_INVARIANTS
