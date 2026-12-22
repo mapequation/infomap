@@ -1069,8 +1069,6 @@ private:
       throw std::runtime_error("--meta-data-encoding requires undirected flow");
     if (m_network.numMetaDataColumns() != 1)
       throw std::runtime_error("--meta-data-encoding requires meta data with one value per node");
-    if (m_network.numNodes() > m_infomap.metaDataEncodingExactLimit)
-      throw std::runtime_error(fmt::format(FMT_STRING("--meta-data-encoding solves its coded flow exactly, which is limited to {} nodes by --meta-data-encoding-exact-limit. The network has {} nodes."), m_infomap.metaDataEncodingExactLimit, m_network.numNodes()));
 
     Config plainConfig = m_infomap.getConfig();
     plainConfig.metaDataEncoding = false;
@@ -1098,7 +1096,10 @@ private:
 
     m_infomap.metaDataEncodingFlow = infomap::calculateMetaDataEncodingFlow(m_network, plainModules, m_infomap);
     const auto& flow = *m_infomap.metaDataEncodingFlow;
-    Console::detail(1, "meta-data encoding: {} classes, {} cells, {:.1f} kept groups per node, {} solver iterations", flow.numClasses, flow.numCells, flow.numNodes > 0 ? static_cast<double>(flow.groupData.size()) / flow.numNodes : 0.0, flow.numSolverIterations);
+    if (flow.exact)
+      Console::detail(1, "meta-data encoding: {} classes, {} cells, {:.1f} kept groups per node, exact flows in {} solver iterations", flow.numClasses, flow.numCells, flow.numNodes > 0 ? static_cast<double>(flow.groupData.size()) / flow.numNodes : 0.0, flow.numSolverIterations);
+    else
+      Console::detail(1, "meta-data encoding: {} classes, {} cells, {:.1f} kept groups per node, approximate flows in {} sweeps", flow.numClasses, flow.numCells, flow.numNodes > 0 ? static_cast<double>(flow.groupData.size()) / flow.numNodes : 0.0, flow.numSweeps);
     if (flow.maxRowSumError > 1e-6)
       Console::warn(0, "--meta-data-encoding: the walkers of some node are not all coded, {:g} of them are left. The coded flow does not sum to the node flow.", flow.maxRowSumError);
   }

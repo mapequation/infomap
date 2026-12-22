@@ -120,12 +120,6 @@ TEST_CASE("Metadata encoding: rejects input it cannot code [fast][core][meta-dat
     im.readInputData(networkFixturePath("states.net"));
     CHECK_THROWS_AS(im.run(), std::runtime_error);
   }
-  SUBCASE("a network above the limit of the exact solve")
-  {
-    InfomapWrapper im(defaultFlags("--meta-data-encoding --meta-data-encoding-exact-limit 10"));
-    addRingOfCliques(im, 6, 9, 3);
-    CHECK_THROWS_AS(im.run(), std::runtime_error);
-  }
 }
 
 TEST_CASE("Metadata encoding: the coded flow keeps every walker [fast][core][meta-data-encoding]")
@@ -185,6 +179,69 @@ TEST_CASE("Metadata encoding: codelengths of given partitions match the closed f
     checkApproxCodelength(flow->codelength(cliqueModules(48, 6)), 3.791977731584, 1e-9);
     checkApproxCodelength(flow->codelength(classModules(48, 6, 3)), 5.254380602605, 1e-9);
     checkApproxCodelength(flow->codelength(flow->nodeCell), 3.922213818387, 1e-9);
+  }
+}
+
+TEST_CASE("Metadata encoding: above the size limit the flows come from sweeps and stay close to the exact ones [fast][core][meta-data-encoding]")
+{
+  const char* const sweeps = " --meta-data-encoding-exact-limit 0";
+  SUBCASE("the limit picks the way the flows are solved")
+  {
+    for (const char* limit : { "", " --meta-data-encoding-exact-limit 54", " --meta-data-encoding-exact-limit 53" }) {
+      CAPTURE(limit);
+      InfomapWrapper im(defaultFlags(std::string(shortWalks) + limit));
+      addRingOfCliques(im, 6, 9, 3);
+      im.run();
+      const auto flow = im.metaDataEncodingFlow;
+      REQUIRE(flow);
+      CHECK(flow->exact == (std::string(limit).find("53") == std::string::npos));
+      CHECK((flow->numSweeps > 0) == !flow->exact);
+    }
+  }
+  SUBCASE("the coded flow keeps every walker")
+  {
+    for (const char* flags : { longWalks, shortWalks }) {
+      CAPTURE(flags);
+      InfomapWrapper im(defaultFlags(std::string(flags) + sweeps));
+      addRingOfCliques(im, 6, 9, 3);
+      im.run();
+      const auto flow = im.metaDataEncodingFlow;
+      REQUIRE(flow);
+      CHECK(flow->numCells == 18);
+      CHECK(flow->maxRowSumError < 1e-9);
+      double sumCoded = 0.0;
+      for (unsigned int node = 0; node < flow->numNodes; ++node) {
+        sumCoded += flow->codedFlow[node];
+        CHECK(flow->enterFlow[node] == doctest::Approx(flow->codedFlow[node]).epsilon(1e-10));
+        CHECK(flow->exitFlow[node] == doctest::Approx(flow->visitRate[node]).epsilon(1e-10));
+      }
+      CHECK(sumCoded == doctest::Approx(1.0).epsilon(1e-10));
+      checkApproxCodelength(im.codelength(), flow->codelength(foundModules(im)), 1e-9);
+    }
+  }
+  SUBCASE("codelengths of given partitions")
+  {
+    // The same references as for the exact flows, in bits. The sweeps drop flows below the
+    // tolerance, which costs the most where the walks are long.
+    InfomapWrapper longRun(defaultFlags(std::string(longWalks) + sweeps));
+    addRingOfCliques(longRun, 6, 9, 3);
+    longRun.run();
+    const auto longFlow = longRun.metaDataEncodingFlow;
+    REQUIRE(longFlow);
+    CHECK(std::abs(longFlow->codelength(oneModule(54)) - 5.753512188603) < 0.02);
+    CHECK(std::abs(longFlow->codelength(cliqueModules(54, 9)) - 5.605112125554) < 0.02);
+    CHECK(std::abs(longFlow->codelength(classModules(54, 9, 3)) - 4.375575861281) < 0.02);
+    CHECK(std::abs(longFlow->codelength(longFlow->nodeCell) - 4.818704275524) < 0.02);
+
+    InfomapWrapper shortRun(defaultFlags(std::string(shortWalks) + sweeps));
+    addRingOfCliques(shortRun, 8, 6, 3);
+    shortRun.run();
+    const auto shortFlow = shortRun.metaDataEncodingFlow;
+    REQUIRE(shortFlow);
+    CHECK(std::abs(shortFlow->codelength(oneModule(48)) - 5.581532922642) < 0.001);
+    CHECK(std::abs(shortFlow->codelength(cliqueModules(48, 6)) - 3.791977731584) < 0.001);
+    CHECK(std::abs(shortFlow->codelength(classModules(48, 6, 3)) - 5.254380602605) < 0.001);
+    CHECK(std::abs(shortFlow->codelength(shortFlow->nodeCell) - 3.922213818387) < 0.001);
   }
 }
 

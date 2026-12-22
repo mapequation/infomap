@@ -939,11 +939,11 @@ const std::vector<ParameterSpec>& parameterCatalog()
         .configTarget(&Config::metaDataEncodingTolerance),
     param()
         .longName("meta-data-encoding-exact-limit")
-        .description("With --meta-data-encoding, the largest network in nodes that gets its coded flows from an exact solve, which takes time that grows faster than the square of the network size.")
+        .description("With --meta-data-encoding, the largest network in nodes that gets its coded flows from an exact solve, which takes time that grows faster than the square of the network size. Larger networks get them from sweeps over the links, which take time in proportion to the network size and leave out flows below the tolerance.")
         .argument(ArgType::integer)
         .group("Algorithm")
         .advanced()
-        .defaultValue("20000")
+        .defaultValue("10000")
         .min("0")
         .configTarget(&Config::metaDataEncodingExactLimit),
     param()

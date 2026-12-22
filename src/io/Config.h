@@ -130,7 +130,7 @@ struct Config {
   double metaDataEncodingProb = 1.0; // p: probability to code a step that ends in the class it started in
   double metaDataEncodingRatio = 2.0; // c: a step that ends in another class is coded with probability p / c
   double metaDataEncodingTolerance = 1e-3; // Flow into a group of cells is kept when spreading it is off by this share of a node's walkers
-  unsigned int metaDataEncodingExactLimit = 20000; // Largest network, in nodes, that gets exact cell flows
+  unsigned int metaDataEncodingExactLimit = 10000; // Largest network, in nodes, that gets exact cell flows. Larger ones get them from sweeps over the links.
   bool metaDataEncodingNoClassMoves = false; // Search with node and module moves only, from single nodes
 #ifndef SWIG
   // The coded flow of the network of this run, set once its flow is calculated. Shared by

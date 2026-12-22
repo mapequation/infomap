@@ -77,7 +77,9 @@ struct MetaDataEncodingFlow {
   std::vector<LayerTeleFlowData> groupData;
 
   // --- How the flows were found ---
+  bool exact = true; // the flow into every cell from an exact solve, not from sweeps over the nodes
   unsigned int numSolverIterations = 0; // most iterations of a solve
+  unsigned int numSweeps = 0; // most sweeps over the nodes, when not exact
   double maxRowSumError = 0.0; // largest deviation of a node's coded walkers from all of them
 
   unsigned int numGroups() const { return static_cast<unsigned int>(groupParent.size()); }
