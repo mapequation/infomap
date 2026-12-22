@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,codelength partition,"After fine-tune, coarse-tune or a start from a cluster file, the search offers a node an empty module whenever one is left. The list of empty modules named modules in use after those steps, so the option was mostly lost. Runs can end in another partition, shorter or longer: on the citeseer network all of 100 two-level seeds change, 94 of them shorter, by 0.05% on average and 0.3% at most. Many networks are unchanged.",,1559
