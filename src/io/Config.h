@@ -72,7 +72,13 @@ struct Config {
   double metaDataRate = 1.0;
   bool unweightedMetaData = false;
   unsigned int numMetaDataDimensions = 0;
-  bool clusterDataIsHard = false; // Keep the initial partition instead of optimizing it away
+  // Keep the nodes of each module in the initial partition together: the search moves such a hard
+  // module as one node, so it can merge hard modules but never split one. In the tree it returns,
+  //  - a hard module directly under the root stays a module, and a deeper one is dissolved into the
+  //    module that holds it, which its nodes then sit directly under;
+  //  - a node the partition leaves out is a hard module of its own and moves freely, but one placed
+  //    by assignToNeighbouringModule is locked into that neighbour's hard module.
+  bool clusterDataIsHard = false;
   bool assignToNeighbouringModule = false;
   bool noInfomap = false;
 
@@ -335,6 +341,12 @@ struct Config {
   // regularized prior teleport; under the other flow models the link flow already sums to 1, and
   // the recorded-teleportation terms would add exit flow with no enter flow to match (#1188).
   bool recordsTeleportation() const { return recordedTeleportation && (flowModel == FlowModel::directed || usesRegularizedFlow()); }
+#endif
+
+#ifndef SWIG
+  // Whether the caller passed the option among the flags, as opposed to it holding its default.
+  // A library caller that sets the fields directly passes no flags, so nothing counts as given.
+  bool isOptionGiven(const std::string& longName) const;
 #endif
 
   bool haveMemory() const { return stateInput; }
