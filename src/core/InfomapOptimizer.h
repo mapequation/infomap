@@ -21,6 +21,9 @@
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
 #include "LossyMapEquation.h"
 #endif
+#if INFOMAP_FEATURE_METADATA_ENCODING
+#include "MetaDataEncodingMapEquation.h"
+#endif
 
 #include <set>
 #include <utility>
@@ -115,6 +118,8 @@ protected:
 
   bool moveNodeToPredefinedModule(InfoNode& current, unsigned int module);
 
+  void relistEmptyModules();
+
   unsigned int optimizeActiveNetwork() override;
 
   // Lossy map equation: seed a noise module from the best-ranked nodes if that lowers
@@ -125,12 +130,6 @@ protected:
 
   // Whether a node left alone in its module follows the linked node that just moved out
   bool movesSingleConnectedNodeAlong() const;
-
-  // Whether the empty modules are listed anew after predefined moves. A node that enters an
-  // empty module takes the last one off the list, which is the entered one only in the move
-  // loop. After predefined moves the list can name modules in use, and the move loop then
-  // finds an empty module only once.
-  bool relistsEmptyModulesAfterPredefinedMoves() const;
 
   unsigned int tryMoveEachNodeIntoBestModule() override;
 
@@ -394,25 +393,12 @@ inline bool InfomapOptimizer<MetaDataEncodingMapEquation>::movesSingleConnectedN
   // node left behind is often best off alone. It is marked dirty and decides for itself.
   return false;
 }
-
-template <>
-inline bool InfomapOptimizer<MetaDataEncodingMapEquation>::relistsEmptyModulesAfterPredefinedMoves() const
-{
-  // A module that mixes classes splits into one part per class, each into a module of its own
-  return true;
-}
 #endif
 
 template <typename Objective>
 inline bool InfomapOptimizer<Objective>::movesSingleConnectedNodeAlong() const
 {
   return true;
-}
-
-template <typename Objective>
-inline bool InfomapOptimizer<Objective>::relistsEmptyModulesAfterPredefinedMoves() const
-{
-  return false;
 }
 
 template <typename Objective>
@@ -505,12 +491,17 @@ void InfomapOptimizer<Objective>::moveActiveNodesToPredefinedModules(const std::
     moveNodeToPredefinedModule(*network[i], modules[i]);
   }
 
-  if (relistsEmptyModulesAfterPredefinedMoves()) {
-    m_emptyModules.clear();
-    for (unsigned int i = 0; i < numNodes; ++i) {
-      if (m_moduleMembers[i] == 0)
-        m_emptyModules.push_back(i);
-    }
+  // A predefined move can enter any empty module, not only the last one listed
+  relistEmptyModules();
+}
+
+template <typename Objective>
+void InfomapOptimizer<Objective>::relistEmptyModules()
+{
+  m_emptyModules.clear();
+  for (unsigned int moduleIndex = 0; moduleIndex < m_moduleMembers.size(); ++moduleIndex) {
+    if (m_moduleMembers[moduleIndex] == 0)
+      m_emptyModules.push_back(moduleIndex);
   }
 }
 
@@ -1223,11 +1214,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
       e->source->dirty = true;
   }
 
-  m_emptyModules.clear();
-  for (unsigned int moduleIndex = 0; moduleIndex < m_moduleMembers.size(); ++moduleIndex) {
-    if (m_moduleMembers[moduleIndex] == 0)
-      m_emptyModules.push_back(moduleIndex);
-  }
+  relistEmptyModules();
 
   return numMoved;
 }
