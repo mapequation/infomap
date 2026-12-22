@@ -17,7 +17,6 @@
 #include "MetaDataEncodingFlow.h"
 #include "../utils/Log.h"
 
-#include <map>
 #include <memory>
 #include <unordered_map>
 #include <utility>
@@ -130,14 +129,15 @@ public:
   using Base::moduleCodelength;
 
 private:
-  using GroupMap = std::map<unsigned int, LayerTeleFlowData>;
+  using Groups = std::vector<LayerTeleFlowData>; // sorted on group
   using ModuleCount = std::pair<unsigned int, unsigned int>; // module, number of nodes
 
-  // Flow from the node into the module through the groups, and from the module into the node
-  void groupFlowBetween(const std::vector<LayerTeleFlowData>& nodeGroups, const GroupMap& moduleGroups, double& toModule, double& toNode) const;
+  // Flow from the node into the module through the groups, and from the module into the node.
+  // `nodeWeights` holds the groups of `nodeGroups` that the node has a share of.
+  void groupFlowBetween(const Groups& nodeGroups, const Groups& nodeWeights, unsigned int moduleIndex, double& toModule, double& toNode) const;
 
-  void addGroups(unsigned int moduleIndex, const std::vector<LayerTeleFlowData>& groups);
-  void removeGroups(unsigned int moduleIndex, const std::vector<LayerTeleFlowData>& groups);
+  void addGroups(Groups& sum, const Groups& groups);
+  void removeGroups(Groups& sum, const Groups& groups);
 
   void addToCell(unsigned int cell, unsigned int moduleIndex);
   void removeFromCell(unsigned int cell, unsigned int moduleIndex);
@@ -146,7 +146,13 @@ private:
   void candidateCells(const InfoNode& current, std::vector<unsigned int>& cells) const;
 
   std::shared_ptr<const MetaDataEncodingFlow> m_flow;
-  std::vector<GroupMap> m_moduleGroups; // vector[module] map<group, summed flow and weight>
+  // The flow that leaves a node for a module runs through the groups that hold nodes of the
+  // module, a handful, and the flow back through the groups that hold the node. Keeping the
+  // former apart prices a move by those few groups and not by all the groups of the node.
+  std::vector<Groups> m_moduleGroups; // vector[module]: summed flow of every group of its nodes
+  std::vector<Groups> m_moduleWeights; // vector[module]: summed weight of the groups that hold its nodes
+  Groups m_nodeWeights; // of the node being moved
+  Groups m_merged;
   std::unordered_map<unsigned int, std::vector<ModuleCount>> m_cellModules; // cell -> modules with nodes in it
   // The first pass over single nodes forms modules from links alone. With every node a module
   // of its own, a cell names as many modules as it has nodes, and none of them is worth more

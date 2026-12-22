@@ -33,6 +33,16 @@ namespace {
     return it != groups.end() && it->layerId == group ? &*it : nullptr;
   }
 
+  // The groups that the node has a share of: the ones that hold it, or hold nodes of it
+  void weightedGroups(const std::vector<LayerTeleFlowData>& groups, std::vector<LayerTeleFlowData>& weighted)
+  {
+    weighted.clear();
+    for (const auto& group : groups) {
+      if (group.teleportWeight > 0.0)
+        weighted.push_back(group);
+    }
+  }
+
 } // namespace
 
 // ===================================================
@@ -50,15 +60,18 @@ void MetaDataEncodingMapEquation::initPartition(std::vector<InfoNode*>& nodes)
 {
   m_moduleGroups.clear();
   m_moduleGroups.resize(nodes.size());
+  m_moduleWeights.clear();
+  m_moduleWeights.resize(nodes.size());
   m_cellModules.clear();
   m_tryCellModules = !nodes.empty() && !nodes.front()->isLeaf();
 
   const unsigned int numCells = m_flow ? m_flow->numCells : 0;
   for (InfoNode* n : nodes) {
     const InfoNode& node = *n;
-    addGroups(node.index, node.layerTeleFlowData());
-    for (const auto& group : node.layerTeleFlowData()) {
-      if (group.layerId < numCells && group.teleportWeight > 0.0)
+    m_moduleGroups[node.index] = node.layerTeleFlowData();
+    weightedGroups(node.layerTeleFlowData(), m_moduleWeights[node.index]);
+    for (const auto& group : m_moduleWeights[node.index]) {
+      if (group.layerId < numCells)
         addToCell(group.layerId, node.index);
     }
   }
@@ -70,18 +83,20 @@ void MetaDataEncodingMapEquation::initPartition(std::vector<InfoNode*>& nodes)
 // Codelength
 // ===================================================
 
-void MetaDataEncodingMapEquation::groupFlowBetween(const std::vector<LayerTeleFlowData>& nodeGroups, const GroupMap& moduleGroups, double& toModule, double& toNode) const
+void MetaDataEncodingMapEquation::groupFlowBetween(const Groups& nodeGroups, const Groups& nodeWeights, unsigned int moduleIndex, double& toModule, double& toNode) const
 {
   toModule = 0.0;
   toNode = 0.0;
-  if (moduleGroups.empty())
-    return;
-  for (const auto& nodeGroup : nodeGroups) {
-    const auto it = moduleGroups.find(nodeGroup.layerId);
-    if (it != moduleGroups.end()) {
-      toModule += nodeGroup.teleportFlow * it->second.teleportWeight;
-      toNode += it->second.teleportFlow * nodeGroup.teleportWeight;
-    }
+  for (const auto& moduleWeight : m_moduleWeights[moduleIndex]) {
+    const auto* nodeGroup = findGroup(nodeGroups, moduleWeight.layerId);
+    if (nodeGroup != nullptr)
+      toModule += nodeGroup->teleportFlow * moduleWeight.teleportWeight;
+  }
+  const auto& moduleGroups = m_moduleGroups[moduleIndex];
+  for (const auto& nodeWeight : nodeWeights) {
+    const auto* moduleGroup = findGroup(moduleGroups, nodeWeight.layerId);
+    if (moduleGroup != nullptr)
+      toNode += moduleGroup->teleportFlow * nodeWeight.teleportWeight;
   }
 }
 
@@ -146,17 +161,18 @@ void MetaDataEncodingMapEquation::addTeleportationFlow(InfoNode& current, const 
   m_tryCellModules = true;
 
   const auto& nodeGroups = current.layerTeleFlowData();
+  weightedGroups(nodeGroups, m_nodeWeights);
   double toModule = 0.0;
   double toNode = 0.0;
   double toSelf = 0.0;
-  for (const auto& nodeGroup : nodeGroups)
-    toSelf += nodeGroup.teleportFlow * nodeGroup.teleportWeight;
+  for (const auto& nodeWeight : m_nodeWeights)
+    toSelf += nodeWeight.teleportFlow * nodeWeight.teleportWeight;
 
-  groupFlowBetween(nodeGroups, m_moduleGroups[oldModuleDelta.module], toModule, toNode);
+  groupFlowBetween(nodeGroups, m_nodeWeights, oldModuleDelta.module, toModule, toNode);
   oldModuleDelta.deltaExit += toModule - toSelf;
   oldModuleDelta.deltaEnter += toNode - toSelf;
 
-  groupFlowBetween(nodeGroups, m_moduleGroups[newModuleDelta.module], toModule, toNode);
+  groupFlowBetween(nodeGroups, m_nodeWeights, newModuleDelta.module, toModule, toNode);
   newModuleDelta.deltaExit += toModule;
   newModuleDelta.deltaEnter += toNode;
 }
@@ -168,9 +184,10 @@ void MetaDataEncodingMapEquation::addTeleportationFlow(InfoNode& current, const 
   const auto& nodeGroups = current.layerTeleFlowData();
   if (nodeGroups.empty())
     return;
+  weightedGroups(nodeGroups, m_nodeWeights);
   double toSelf = 0.0;
-  for (const auto& nodeGroup : nodeGroups)
-    toSelf += nodeGroup.teleportFlow * nodeGroup.teleportWeight;
+  for (const auto& nodeWeight : m_nodeWeights)
+    toSelf += nodeWeight.teleportFlow * nodeWeight.teleportWeight;
 
   const auto& moduleDeltas = moduleDeltaFlow.values();
   const unsigned int numModules = moduleDeltaFlow.size();
@@ -178,7 +195,7 @@ void MetaDataEncodingMapEquation::addTeleportationFlow(InfoNode& current, const 
     const unsigned int moduleIndex = moduleDeltas[j].module;
     double toModule = 0.0;
     double toNode = 0.0;
-    groupFlowBetween(nodeGroups, m_moduleGroups[moduleIndex], toModule, toNode);
+    groupFlowBetween(nodeGroups, m_nodeWeights, moduleIndex, toModule, toNode);
     // The node's own module holds the node: take out what the node sends to itself
     if (moduleIndex == current.index) {
       toModule -= toSelf;
@@ -201,41 +218,59 @@ void MetaDataEncodingMapEquation::updateCodelengthOnMovingNode(InfoNode& current
   Base::updateCodelengthOnMovingNode(current, oldModuleDelta, newModuleDelta, moduleFlowData, moduleMembers);
 
   const auto& nodeGroups = current.layerTeleFlowData();
-  removeGroups(oldModuleDelta.module, nodeGroups);
-  addGroups(newModuleDelta.module, nodeGroups);
+  weightedGroups(nodeGroups, m_nodeWeights);
+  removeGroups(m_moduleGroups[oldModuleDelta.module], nodeGroups);
+  addGroups(m_moduleGroups[newModuleDelta.module], nodeGroups);
+  removeGroups(m_moduleWeights[oldModuleDelta.module], m_nodeWeights);
+  addGroups(m_moduleWeights[newModuleDelta.module], m_nodeWeights);
 
   const unsigned int numCells = m_flow ? m_flow->numCells : 0;
-  for (const auto& group : nodeGroups) {
-    if (group.layerId < numCells && group.teleportWeight > 0.0) {
+  for (const auto& group : m_nodeWeights) {
+    if (group.layerId < numCells) {
       removeFromCell(group.layerId, oldModuleDelta.module);
       addToCell(group.layerId, newModuleDelta.module);
     }
   }
 }
 
-void MetaDataEncodingMapEquation::addGroups(unsigned int moduleIndex, const std::vector<LayerTeleFlowData>& groups)
+void MetaDataEncodingMapEquation::addGroups(Groups& sum, const Groups& groups)
 {
-  auto& moduleGroups = m_moduleGroups[moduleIndex];
+  m_merged.clear();
+  m_merged.reserve(sum.size() + groups.size());
+  auto own = sum.begin();
   for (const auto& group : groups) {
-    auto& moduleGroup = moduleGroups[group.layerId];
-    moduleGroup.layerId = group.layerId;
-    moduleGroup += group;
+    for (; own != sum.end() && own->layerId < group.layerId; ++own)
+      m_merged.push_back(*own);
+    m_merged.push_back(group);
+    if (own != sum.end() && own->layerId == group.layerId) {
+      m_merged.back() += *own;
+      ++own;
+    }
   }
+  m_merged.insert(m_merged.end(), own, sum.end());
+  sum.swap(m_merged);
 }
 
-void MetaDataEncodingMapEquation::removeGroups(unsigned int moduleIndex, const std::vector<LayerTeleFlowData>& groups)
+void MetaDataEncodingMapEquation::removeGroups(Groups& sum, const Groups& groups)
 {
-  auto& moduleGroups = m_moduleGroups[moduleIndex];
+  auto kept = sum.begin();
+  auto own = sum.begin();
   for (const auto& group : groups) {
-    const auto it = moduleGroups.find(group.layerId);
-    if (it == moduleGroups.end())
+    for (; own != sum.end() && own->layerId < group.layerId; ++own, ++kept)
+      *kept = *own;
+    if (own == sum.end() || own->layerId != group.layerId)
       throw std::length_error("Couldn't find the groups of a node in its module.");
-
-    it->second -= group;
-    // Erased, not left at zero: what is left of the sums is rounding
-    if (it->second.isEmpty())
-      moduleGroups.erase(it);
+    *own -= group;
+    // Dropped, not left at zero: what is left of the sums is rounding
+    if (!own->isEmpty()) {
+      *kept = *own;
+      ++kept;
+    }
+    ++own;
   }
+  for (; own != sum.end(); ++own, ++kept)
+    *kept = *own;
+  sum.erase(kept, sum.end());
 }
 
 void MetaDataEncodingMapEquation::addToCell(unsigned int cell, unsigned int moduleIndex)
@@ -270,10 +305,15 @@ void MetaDataEncodingMapEquation::consolidateModules(std::vector<InfoNode*>& mod
     if (modules[moduleIndex] == nullptr)
       continue;
     auto& groups = modules[moduleIndex]->ensureExtras().layerTeleFlowData;
-    groups.clear();
-    groups.reserve(m_moduleGroups[moduleIndex].size());
-    for (const auto& it : m_moduleGroups[moduleIndex])
-      groups.push_back(it.second);
+    groups = m_moduleGroups[moduleIndex];
+    // The weight is the share of the group's nodes that the module holds. Summed apart from
+    // the flows, it is zero and not rounding where the module holds none of them.
+    auto weight = m_moduleWeights[moduleIndex].begin();
+    const auto lastWeight = m_moduleWeights[moduleIndex].end();
+    for (auto& group : groups) {
+      for (; weight != lastWeight && weight->layerId < group.layerId; ++weight) {}
+      group.teleportWeight = weight != lastWeight && weight->layerId == group.layerId ? weight->teleportWeight : 0.0;
+    }
   }
 }
 
