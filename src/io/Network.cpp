@@ -58,6 +58,7 @@ void Network::clear()
   m_layers.clear();
   m_numInterLayerLinks = 0;
   m_numIntraLayerLinks = 0;
+  m_haveSimulatedInterLayerLinks = false;
 
   // Bipartite
   m_bipartiteStartId = 0;
@@ -240,6 +241,7 @@ void Network::generateStateNetworkFromMultilayer()
     }
   }
 
+  m_haveSimulatedInterLayerLinks = !m_networks.empty() && m_interLinks.empty();
   if (!m_interLinks.empty()) {
     generateStateNetworkFromMultilayerWithInterLinks();
   } else if (m_config.regularized) {
