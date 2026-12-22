@@ -7,8 +7,12 @@ name: CI auto-rerun
 # `ci-summary` gate requires every one of ~20+ matrix jobs to be green, a single
 # such flake on any leg turns all of `master` red.
 #
+# A job that GitHub never gave a runner counts as the same kind of flake. It ends
+# as "cancelled" with no steps and the annotation "The job was not acquired by
+# Runner of type hosted even after multiple attempts" (seen on macOS runners).
+#
 # This workflow re-runs the failed jobs (up to 2 extra attempts) ONLY when every
-# failed job failed in "Set up job". If any job failed in a real step (a test,
+# failed job failed in "Set up job" or never got a runner. If any job failed in a real step (a test,
 # type check, build, ...), the run is left red and no rerun happens — so a genuine
 # regression still surfaces immediately and is never masked.
 #
@@ -29,6 +33,7 @@ on:
 
 permissions:
   actions: write # required to call rerun-failed-jobs
+  checks: read # required to read the annotations of cancelled jobs
   contents: read
 
 jobs:
@@ -54,7 +59,7 @@ jobs:
       HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
       HEAD_REPO: ${{ github.event.workflow_run.head_repository.full_name }}
     steps:
-      - name: Re-run only if all failures are in "Set up job"
+      - name: Re-run only if no failed job reached a real step
         shell: bash
         run: |
           set -euo pipefail
@@ -95,7 +100,23 @@ jobs:
             | "  - \(.name)"
           ' <<<"$jobs_json"
 
-          if [[ "$failed_count" -eq 0 ]]; then
+          # Jobs cancelled for any other reason (by a person, by fail-fast) have no
+          # such annotation and do not count.
+          no_runner_count=0
+          while IFS=$'\t' read -r job_id job_name; do
+            [[ -n "$job_id" ]] || continue
+            messages="$(gh api "repos/$GH_REPO/check-runs/$job_id/annotations" --jq '.[].message')"
+            if [[ "$messages" == *"was not acquired by Runner"* ]]; then
+              no_runner_count=$((no_runner_count + 1))
+              echo "Never got a runner: $job_name"
+            fi
+          done < <(jq -r '
+            .[]
+            | select(.conclusion == "cancelled" and (.steps | length) == 0)
+            | [.id, .name] | @tsv
+          ' <<<"$jobs_json")
+
+          if [[ $((failed_count + no_runner_count)) -eq 0 ]]; then
             echo "No failed non-summary jobs to act on. Leaving run as-is."
             exit 0
           fi
@@ -119,5 +140,5 @@ jobs:
             fi
           fi
 
-          echo "All failures are setup-phase infra flakes -> re-running failed jobs."
+          echo "No failed job reached a real step -> re-running failed jobs."
           gh api -X POST "repos/$GH_REPO/actions/runs/$RUN_ID/rerun-failed-jobs"
