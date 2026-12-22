@@ -18,6 +18,8 @@
 #include "../utils/format.h"
 
 #include <algorithm>
+#include <cfloat>
+#include <cmath>
 #include <cstdlib>
 #include <fstream>
 #include <limits>
@@ -131,11 +133,67 @@ namespace input {
       return true;
     }
 
+    // Plain decimals such as "0.25" or "-3", followed by whitespace, a comment or the
+    // end of the line, without the locale and generality of strtod, which took most
+    // of the time to parse a weighted link list. With at most 15 digits the digits
+    // form an exact double, and so does 10^k for k <= 22, so the one division is
+    // correctly rounded: the result is the same double strtod gives (Clinger's fast
+    // path). Anything else, and any platform that may evaluate doubles in extended
+    // precision, returns false and goes to strtod.
+    inline bool parseSimpleDecimal(const char* p, const char*& end, double& value)
+    {
+#if defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD == 0
+      static const double powersOfTen[] = { 1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15 };
+      const bool negative = *p == '-';
+      if (*p == '-' || *p == '+') {
+        ++p;
+      }
+      unsigned long long digits = 0;
+      int numDigits = 0;
+      int numFractionDigits = 0;
+      const char* const start = p;
+      while (isDigit(*p)) {
+        digits = digits * 10 + static_cast<unsigned long long>(*p - '0');
+        ++numDigits;
+        ++p;
+      }
+      const bool haveIntegerDigits = p != start;
+      if (*p == '.') {
+        ++p;
+        while (isDigit(*p)) {
+          digits = digits * 10 + static_cast<unsigned long long>(*p - '0');
+          ++numDigits;
+          ++numFractionDigits;
+          ++p;
+        }
+      }
+      if ((!haveIntegerDigits && numFractionDigits == 0) || numDigits > 15)
+        return false;
+      if (!(*p == '\0' || *p == '#' || isInputWhitespace(*p)))
+        return false; // an exponent, a hex float or trailing text: leave it to strtod
+      const double magnitude = static_cast<double>(digits) / powersOfTen[numFractionDigits];
+      value = negative ? -magnitude : magnitude;
+      end = p;
+      return true;
+#else
+      (void)p;
+      (void)end;
+      (void)value;
+      return false;
+#endif
+    }
+
     inline bool parseOptionalDouble(const char*& p, double& value)
     {
       skipWhitespace(p);
       if (*p == '\0' || *p == '#') {
         return false;
+      }
+
+      const char* simpleEnd = nullptr;
+      if (parseSimpleDecimal(p, simpleEnd, value)) {
+        p = simpleEnd;
+        return true;
       }
 
       char* end = nullptr;
@@ -149,12 +207,21 @@ namespace input {
       return true;
     }
 
+    // Node weights feed the flow like link weights, so they get the same check as
+    // StateNetwork::addLink: NaN and infinity passed here and surfaced later as a
+    // degenerate-flow error, or not at all (#1437).
+    inline void checkNodeWeight(double weight, const char* kind, unsigned int id, const std::string& line)
+    {
+      if (!std::isfinite(weight) || weight < 0)
+        throw std::runtime_error(fmt::format(FMT_STRING("Node weight must be finite and non-negative, got {} for {} {} from line '{}'"), weight, kind, id, line));
+    }
+
     inline ParsedLink parseLink(const std::string& line)
     {
       const char* p = line.c_str();
       ParsedLink link;
       if (!parseUnsigned(p, link.source) || !parseUnsigned(p, link.target))
-        throw std::runtime_error(fmt::format(FMT_STRING("Can't parse link data from line '{}'"), line));
+        throw std::runtime_error(fmt::format(FMT_STRING("Can't parse link data from line '{}': expected 'source target [weight]' with non-negative integer node ids separated by whitespace. Header rows, comma separators and node names are not supported."), line));
       if (!parseOptionalDouble(p, link.weight)) {
         link.weight = 1.0;
       }
@@ -176,8 +243,7 @@ namespace input {
       }
       if (parseOptionalDouble(p, parsed.node.weight)) {
         parsed.hasWeight = true;
-        if (parsed.node.weight < 0)
-          throw std::runtime_error(fmt::format(FMT_STRING("Negative state node weight ({}) from line '{}'"), parsed.node.weight, line));
+        checkNodeWeight(parsed.node.weight, "state node", parsed.node.id, line);
       }
       return parsed;
     }
@@ -236,12 +302,13 @@ namespace input {
       Console::detail(1, "parsing vertices");
       std::string line;
       while (!std::getline(file, line).fail()) {
-        if (line.empty() || line[0] == '#')
+        if (io::isBlank(line) || line[0] == '#')
           continue;
 
         if (line[0] == '*')
           break;
 
+        const std::string fullLine = line; // line is cut after a quoted name below
         std::istringstream extractor(line);
         ParsedVertex vertex;
         std::string idToken;
@@ -263,10 +330,14 @@ namespace input {
           if (!(extractor >> vertex.name))
             throw std::runtime_error(fmt::format(FMT_STRING("Can't parse node name from line '{}'"), line));
         }
-        if ((extractor >> vertex.weight)) {
+        // strtod rather than `>> double`, which fails on "nan" and left the node at
+        // weight 1 without a word (#1437).
+        std::string rest;
+        std::getline(extractor, rest);
+        const char* weightStart = rest.c_str();
+        if (parseOptionalDouble(weightStart, vertex.weight)) {
           vertex.hasWeight = true;
-          if (vertex.weight < 0)
-            throw std::runtime_error(fmt::format(FMT_STRING("Negative node weight ({}) from line '{}'"), vertex.weight, line));
+          checkNodeWeight(vertex.weight, "node", vertex.id, fullLine);
         }
 
         sink.onPhysicalNode(vertex);
@@ -283,7 +354,7 @@ namespace input {
       unsigned int numStateNodesFound = 0;
       std::string line;
       while (!std::getline(file, line).fail()) {
-        if (line.empty() || line[0] == '#')
+        if (io::isBlank(line) || line[0] == '#')
           continue;
 
         if (line[0] == '*')
@@ -303,7 +374,7 @@ namespace input {
       bool parsingLinks = false;
       std::string line;
       while (!std::getline(file, line).fail()) {
-        if (line.empty() || line[0] == '#')
+        if (io::isBlank(line) || line[0] == '#')
           continue;
 
         if (line[0] == '*')
@@ -333,7 +404,7 @@ namespace input {
 
       std::string line;
       while (!std::getline(file, line).fail()) {
-        if (line.empty() || line[0] == '#')
+        if (io::isBlank(line) || line[0] == '#')
           continue;
 
         if (line[0] == '*')
@@ -366,7 +437,7 @@ namespace input {
 
       std::string line;
       while (!std::getline(file, line).fail()) {
-        if (line.empty() || line[0] == '#')
+        if (io::isBlank(line) || line[0] == '#')
           continue;
 
         if (line[0] == '*')
@@ -387,7 +458,7 @@ namespace input {
       Console::detail(1, "parsing inter-layer links");
       std::string line;
       while (!std::getline(file, line).fail()) {
-        if (line.empty() || line[0] == '#')
+        if (io::isBlank(line) || line[0] == '#')
           continue;
 
         if (line[0] == '*')
@@ -417,7 +488,7 @@ namespace input {
       sink.onBipartiteStart(bipartiteStartId);
       std::string line;
       while (!std::getline(file, line).fail()) {
-        if (line.empty() || line[0] == '#')
+        if (io::isBlank(line) || line[0] == '#')
           continue;
 
         if (line[0] == '*')
@@ -510,7 +581,7 @@ namespace input {
     unsigned int numMetaDataColumns = 0;
     unsigned int numMetaDataRows = 0;
     while (!std::getline(input, line).fail()) {
-      if (line.empty() || line[0] == '#')
+      if (io::isBlank(line) || line[0] == '#')
         continue;
 
       if (line[0] == '*')

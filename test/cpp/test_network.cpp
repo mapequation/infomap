@@ -477,6 +477,17 @@ std::map<std::pair<unsigned int, unsigned int>, unsigned int> linksPerLayerPair(
   return counts;
 }
 
+// The same three nodes in layer 1 and a layer whose id is further away.
+void addGappedLayers(Network& network, unsigned int topLayer = 7)
+{
+  for (unsigned int layer : { 1u, topLayer }) {
+    network.addMultilayerIntraLink(layer, 1, 2, 1.0);
+    network.addMultilayerIntraLink(layer, 2, 1, 1.0);
+    network.addMultilayerIntraLink(layer, 2, 3, 1.0);
+    network.addMultilayerIntraLink(layer, 3, layer == 1u ? 2u : 1u, 1.0);
+  }
+}
+
 // The same directed triangle in every layer, so every pair of layers is equally
 // similar and couples. A state links to its node's single out-neighbour in each
 // layer within reach, three links for each pair of layers.
@@ -508,6 +519,66 @@ std::map<std::pair<unsigned int, unsigned int>, unsigned int> expectedJsdLinks(c
 }
 
 } // namespace
+
+TEST_CASE("simulated relaxation without a limit couples layers with gapped ids [fast][core][multilayer]")
+{
+  // Layer ids 1 and 7 are further apart than the number of layers (#1322).
+  // Each state links to the out-neighbours of its node in both layers:
+  // node 1 has 1 + 1, node 2 has 2 + 2 and node 3 has 1 + 1 targets.
+  Network network(Config("--silent --directed", false));
+  addGappedLayers(network);
+  network.postProcessInputData();
+
+  using Counts = std::map<std::pair<unsigned int, unsigned int>, unsigned int>;
+  CHECK(linksPerLayerPair(network) == Counts { { { 1, 1 }, 4 }, { { 1, 7 }, 4 }, { { 7, 1 }, 4 }, { { 7, 7 }, 4 } });
+
+  // Further apart than the largest int
+  const unsigned int farLayer = 2147483649u;
+  Network farNetwork(Config("--silent --directed", false));
+  addGappedLayers(farNetwork, farLayer);
+  farNetwork.postProcessInputData();
+  CHECK(linksPerLayerPair(farNetwork) == Counts { { { 1, 1 }, 4 }, { { 1, farLayer }, 4 }, { { farLayer, 1 }, 4 }, { { farLayer, farLayer }, 4 } });
+}
+
+TEST_CASE("a one-sided relax limit leaves the other direction unlimited across gapped ids [fast][core][multilayer]")
+{
+  using Counts = std::map<std::pair<unsigned int, unsigned int>, unsigned int>;
+  SUBCASE("up 0")
+  {
+    Network network(Config("--silent --directed --multilayer-relax-limit-up 0", false));
+    addGappedLayers(network);
+    network.postProcessInputData();
+    CHECK(linksPerLayerPair(network) == Counts { { { 1, 1 }, 4 }, { { 7, 1 }, 4 }, { { 7, 7 }, 4 } });
+  }
+  SUBCASE("down 0")
+  {
+    Network network(Config("--silent --directed --multilayer-relax-limit-down 0", false));
+    addGappedLayers(network);
+    network.postProcessInputData();
+    CHECK(linksPerLayerPair(network) == Counts { { { 1, 1 }, 4 }, { { 1, 7 }, 4 }, { { 7, 7 }, 4 } });
+  }
+  SUBCASE("limit 5 is not enough")
+  {
+    Network network(Config("--silent --directed --multilayer-relax-limit 5", false));
+    addGappedLayers(network);
+    network.postProcessInputData();
+    CHECK(linksPerLayerPair(network) == Counts { { { 1, 1 }, 4 }, { { 7, 7 }, 4 } });
+  }
+}
+
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+TEST_CASE("regularized relaxation couples layers with gapped ids [fast][core][multilayer]")
+{
+  // Every state links to its own node in every layer, its own layer included,
+  // besides its intra-layer out-links (#1322).
+  Network network(Config("--silent --directed --regularized", false));
+  addGappedLayers(network);
+  network.postProcessInputData();
+
+  using Counts = std::map<std::pair<unsigned int, unsigned int>, unsigned int>;
+  CHECK(linksPerLayerPair(network) == Counts { { { 1, 1 }, 4 + 3 }, { { 1, 7 }, 3 }, { { 7, 1 }, 3 }, { { 7, 7 }, 4 + 3 } });
+}
+#endif
 
 TEST_CASE("relax by JSD applies the relax limit in each direction [fast][core][multilayer]")
 {
@@ -684,6 +755,72 @@ TEST_CASE("NetworkInputParser emits metadata events [fast][core][parser]")
   CHECK(sink.metaDataRows.front().size() == 1);
 }
 
+// A blank line in a CRLF file reaches the readers as "\r", and a line of spaces or a
+// tab is just as blank. Both used to fail as "Can't parse link data from line ''".
+TEST_CASE("NetworkInputParser skips whitespace-only lines, also with CRLF line endings [fast][core][parser]")
+{
+  const auto network = infomap::test::tempFilePath("infomap_blank_lines.net");
+  const auto states = infomap::test::tempFilePath("infomap_blank_lines_states.net");
+  const auto meta = infomap::test::tempFilePath("infomap_blank_lines.meta");
+  {
+    std::ofstream out(network, std::ios::binary);
+    out << "*Vertices 3\r\n1 \"a\"\r\n\r\n2 \"b\"\r\n  \r\n3 \"c\"\r\n\r\n"
+        << "*Edges\r\n1 2\r\n\r\n2 3 0.5\r\n\t\r\n3 1\r\n\r\n";
+  }
+  {
+    std::ofstream out(states, std::ios::binary);
+    out << "*States\r\n1 1\r\n\r\n2 2\r\n \r\n*Links\r\n1 2\r\n\r\n2 1\r\n";
+  }
+  {
+    std::ofstream out(meta, std::ios::binary);
+    out << "1 1\r\n\r\n2 2\r\n \r\n";
+  }
+
+  FakeInputSink sink;
+  infomap::input::parseNetworkInput(network, sink, defaultInputOptions);
+  CHECK(sink.vertices.size() == 3);
+  CHECK(sink.vertices.back().name == "c");
+  REQUIRE(sink.links.size() == 3);
+  CHECK(sink.links[1].weight == doctest::Approx(0.5));
+
+  FakeInputSink stateSink;
+  infomap::input::parseNetworkInput(states, stateSink, defaultInputOptions);
+  CHECK(stateSink.stateNodes.size() == 2);
+  CHECK(stateSink.links.size() == 2);
+
+  FakeInputSink metaSink;
+  infomap::input::parseMetaDataInput(meta, metaSink);
+  CHECK(metaSink.metaDataRows.size() == 2);
+
+  std::remove(network.c_str());
+  std::remove(states.c_str());
+  std::remove(meta.c_str());
+}
+
+// The three ways a link list most often is not one: a header row, comma
+// separators, and node names where ids belong. The refusal used to quote the line
+// and stop there, leaving the reader to guess what a link line looks like.
+TEST_CASE("NetworkInputParser says what a link line must look like [fast][core][parser]")
+{
+  const std::string expected = ": expected 'source target [weight]' with non-negative integer node ids separated by whitespace. Header rows, comma separators and node names are not supported.";
+
+  for (const std::string line : { "source target weight", "1,2,3.5", "OSL ARN 12", "1 two" }) {
+    const auto path = infomap::test::tempFilePath("infomap_bad_link_line.net");
+    {
+      std::ofstream out(path, std::ios::binary);
+      out << "# a comment is fine\n1 2 0.5\n"
+          << line << "\n";
+    }
+
+    FakeInputSink sink;
+    CHECK_THROWS_WITH_AS(
+        infomap::input::parseNetworkInput(path, sink, defaultInputOptions),
+        ("Can't parse link data from line '" + line + "'" + expected).c_str(),
+        std::runtime_error);
+    std::remove(path.c_str());
+  }
+}
+
 TEST_CASE("NetworkInputParser preserves malformed multilayer errors [fast][core][parser]")
 {
   FakeInputSink sink;
@@ -717,6 +854,49 @@ TEST_CASE("StateNetwork builds CSR link storage after finalize [fast][core][csr]
   CHECK(std::get<0>(seen[0]) == 1);
   CHECK(std::get<1>(seen[0]) == 2);
   CHECK(std::get<2>(seen[2]) == doctest::Approx(4.0));
+}
+
+TEST_CASE("CSR build matches a map reference with dense, sparse and huge ids [fast][core][csr]")
+{
+  // addLink remembers seen ids in a bitmap that only covers ids up to a bound, and
+  // finalize maps ids to indices through a table only when they are dense enough.
+  // Mix ids on both sides of each bound, and repeat links in a scrambled order, so
+  // that every path and the arrival-order weight merge are exercised.
+  for (const unsigned int scale : { 1u, 1000u, 4000000u }) {
+    Network network(Config {});
+    std::map<std::pair<unsigned int, unsigned int>, double> reference;
+    std::map<unsigned int, bool> ids;
+    const auto idOf = [scale](unsigned int x) { return x % 3 == 0 ? x * scale : x; };
+    unsigned int state = 12345;
+    for (int i = 0; i < 2000; ++i) {
+      state = state * 1103515245u + 12345u;
+      const unsigned int a = idOf((state >> 8) % 97);
+      state = state * 1103515245u + 12345u;
+      const unsigned int b = idOf((state >> 8) % 97);
+      const double w = 0.1 * static_cast<double>(1 + (state >> 20) % 7);
+      network.addLink(a, b, w);
+      reference[std::make_pair(a, b)] += w;
+      ids[a] = ids[b] = true;
+    }
+    network.finalizeLinks();
+
+    CHECK(network.numNodes() == ids.size());
+    CHECK(network.numLinks() == reference.size());
+    std::map<std::pair<unsigned int, unsigned int>, double> seen;
+    network.forEachLink([&](unsigned int s, unsigned int t, double w, double&) {
+      seen[std::make_pair(network.nodeId(s), network.nodeId(t))] = w;
+    });
+    CHECK(seen == reference); // exact: duplicates are summed in arrival order
+
+    // clear() forgets the seen ids along with the nodes.
+    network.clear();
+    network.addLink(idOf(3), idOf(1), 1.0);
+    network.finalizeLinks();
+    CHECK(network.numNodes() == 2);
+    CHECK(network.numLinks() == 1);
+    CHECK(network.nodeId(0) == 1);
+    CHECK(network.nodeId(1) == idOf(3));
+  }
 }
 
 TEST_CASE("looksLikeJsonNetwork detects JSON by content [fast][core][parser][json]")
@@ -1145,6 +1325,90 @@ TEST_CASE("Node id tokens must be exactly a non-negative integer [fast][core][pa
   CHECK_FALSE(parses("18446744073709551616")); // 2^64
   CHECK_FALSE(parses("18446744073709551620")); // 2^64 + 4
   CHECK_FALSE(parses("42949672960000000000000000000000000000"));
+}
+
+TEST_CASE("JSON fields inside nested objects do not reach the node or edge (#1451) [fast][core][parser][json]")
+{
+  // The number and string handlers matched on the last key seen, including keys
+  // inside a nested object, so {"attrs":{"weight":50}} set the edge weight and
+  // {"attrs":{"id":4}} re-targeted the node, after a note saying they were ignored.
+  const std::string path = "json_nested_fields_test.json";
+  {
+    std::ofstream out(path.c_str());
+    out << R"({"format":"infomap-network","version":"1.0","directed":false,)"
+        << R"("nodes":[{"id":1,"name":"a","attrs":{"id":4,"weight":9,"name":"x"}},)"
+        << R"({"id":2,"name":"b","tags":[{"name":"q"},"y",7]},{"id":3,"name":"c","path":[1,2]}],)"
+        << R"("edges":[{"source":1,"target":2,"attrs":{"weight":50,"source":7}},{"source":2,"target":3,"weight":[8]}]})";
+  }
+
+  FakeInputSink sink;
+  infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+  std::remove(path.c_str());
+
+  REQUIRE(sink.vertices.size() == 3);
+  CHECK(sink.vertices[0].id == 1);
+  CHECK(sink.vertices[0].name == "a");
+  CHECK_FALSE(sink.vertices[0].hasWeight);
+  CHECK(sink.vertices[1].id == 2);
+  CHECK(sink.vertices[1].name == "b");
+  CHECK(sink.vertices[2].name == "c");
+
+  // The element's own path array is still read.
+  REQUIRE(sink.initialPaths.size() == 1);
+  CHECK(sink.initialPaths[0].id == 3);
+  CHECK(sink.initialPaths[0].path == std::vector<unsigned int> { 1, 2 });
+
+  REQUIRE(sink.links.size() == 2);
+  CHECK(sink.links[0].source == 1);
+  CHECK(sink.links[0].target == 2);
+  CHECK(sink.links[0].weight == doctest::Approx(1.0));
+  CHECK(sink.links[1].weight == doctest::Approx(1.0));
+}
+
+TEST_CASE("Text node and state weights must be finite and non-negative (#1437) [fast][core][parser]")
+{
+  // *States read the weight with strtod and only checked the sign, so nan and inf
+  // passed and the run failed later on a degenerate flow. *Vertices read it with
+  // `>> double`, which fails on nan, so the node silently kept weight 1.
+  const auto parse = [](const std::string& body, std::string& message) {
+    const std::string path = "text_node_weight_test.net";
+    {
+      std::ofstream out(path.c_str());
+      out << body;
+    }
+    FakeInputSink sink;
+    bool ok = true;
+    try {
+      infomap::input::parseNetworkInput(path, sink, defaultInputOptions);
+    } catch (const std::runtime_error& e) {
+      ok = false;
+      message = e.what();
+    }
+    std::remove(path.c_str());
+    return ok;
+  };
+
+  std::string message;
+  CHECK(parse("*Vertices 2\n1 \"a\" 2.5\n2 \"b\"\n*Edges\n1 2\n", message));
+  CHECK(parse("*Vertices 2\n1 a 0\n2 b 1\n*Edges\n1 2\n", message));
+  CHECK(parse("*States\n1 1 2.5\n2 2\n*Links\n1 2\n", message));
+
+  for (const std::string weight : { "nan", "inf", "-inf", "-1" }) {
+    INFO(weight);
+    message.clear();
+    CHECK_FALSE(parse("*Vertices 2\n1 \"a\" " + weight + "\n2 \"b\" 1\n*Edges\n1 2\n", message));
+    CHECK(message.find("finite and non-negative") != std::string::npos);
+    CHECK(message.find("node 1") != std::string::npos);
+    CHECK(message.find("\"a\"") != std::string::npos); // the whole line, not what follows the name
+
+    message.clear();
+    CHECK_FALSE(parse("*Vertices 2\n1 a " + weight + "\n2 b 1\n*Edges\n1 2\n", message));
+    CHECK(message.find("node 1") != std::string::npos);
+
+    message.clear();
+    CHECK_FALSE(parse("*States\n1 1 " + weight + "\n2 2 1\n*Links\n1 2\n", message));
+    CHECK(message.find("state node 1") != std::string::npos);
+  }
 }
 
 TEST_CASE("JSON node and state weights must be finite and non-negative [fast][core][parser][json]")

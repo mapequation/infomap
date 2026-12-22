@@ -9,6 +9,7 @@
 
 #include "ProgramInterface.h"
 #include "Features.h"
+#include "InfomapError.h"
 #include "../utils/Log.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
@@ -314,6 +315,21 @@ void ProgramInterface::exitWithUsage(bool showAdvanced) const
       }
     }
   }
+  // A script branches on the exit status, so say what each value means next to
+  // the options. Read off the enum so the text cannot drift from the values.
+  // An interrupted run has no exit status of its own on POSIX: it ends by the
+  // signal, which a shell turns into 128 plus the signal number (see main.cpp).
+  Log() << "\nExit status\n-----------\n";
+  Log() << fmt::format(
+      FMT_STRING("  {} on success, {} for invalid arguments, {} when input cannot be read or parsed, {} when output cannot be written, {} for an internal error.\n"
+                 "  An interrupted run ends by the signal that interrupted it, which a shell reports as {} for SIGINT (Ctrl-C) and 143 for SIGTERM. On Windows it exits with {}.\n"),
+      exitCodeValue(ExitCode::Success),
+      exitCodeValue(ExitCode::InvalidArguments),
+      exitCodeValue(ExitCode::InputError),
+      exitCodeValue(ExitCode::OutputError),
+      exitCodeValue(ExitCode::InternalError),
+      exitCodeValue(ExitCode::Interrupted),
+      exitCodeValue(ExitCode::Interrupted));
   Log() << '\n';
   throw CleanExit {};
 }
@@ -341,19 +357,22 @@ void ProgramInterface::exitWithVersionInformation() const
 
 void ProgramInterface::exitWithError(const std::string& message) const
 {
-  Log() << m_programName << " version " << m_programVersion;
+  std::string usage = fmt::format(FMT_STRING("{} version {}"), m_programName, m_programVersion);
 #ifdef _OPENMP
-  Log() << " compiled with OpenMP";
+  usage += " compiled with OpenMP";
 #endif
-  Log() << '\n';
-  Log() << "Usage: " << m_executableName;
+  usage += fmt::format(FMT_STRING("\nUsage: {}"), m_executableName);
   for (auto& nonOptionArgument : m_nonOptionArguments)
     if (!nonOptionArgument->isAdvanced)
-      Log() << " " << nonOptionArgument->variableName;
+      usage += fmt::format(FMT_STRING(" {}"), nonOptionArgument->variableName);
   if (!m_optionArguments.empty())
-    Log() << " [options]";
-  Log() << ". Run with option '-h' for more information.\n";
-  throw std::runtime_error(message);
+    usage += " [options]";
+  usage += ". Run with option '-h' for more information.\n";
+
+  // The hint travels with the error instead of being printed here; see UsageError.
+  // It used to go through Log(), so it is dropped exactly when Log() would have
+  // dropped it.
+  throw UsageError(message, Log().isVisible() ? usage : std::string());
 }
 
 void ProgramInterface::printBashCompletion() const

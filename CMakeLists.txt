@@ -1,6 +1,19 @@
 cmake_minimum_required(VERSION 3.21)
 project(infomap LANGUAGES CXX)
 
+# Every target builds as C++14, tests included (see CXX_STANDARD in scripts/build_config.py).
+# Without this, a target whose compiler defaults to a newer standard gets no -std flag.
+set(CMAKE_CXX_STANDARD 14)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+# Clang and GCC accept some C++17 syntax in C++14 mode with only a warning. infomap_core
+# gets the error from the build policy; this gives it to the CLI, tests and benchmark too.
+# GCC only has the flag from 12 on, and clang-cl takes MSVC-style options instead.
+if((CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+   OR (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 12))
+    add_compile_options(-Werror=c++17-extensions)
+endif()
+
 option(INFOMAP_USE_OPENMP "Enable OpenMP support when available." ON)
 option(INFOMAP_ENABLE_SANITIZERS "Enable address and undefined behavior sanitizers." OFF)
 option(INFOMAP_ENABLE_TSAN "Enable the thread sanitizer (Clang only; excludes INFOMAP_ENABLE_SANITIZERS)." OFF)
@@ -8,6 +21,7 @@ option(INFOMAP_FP_TRAPS "Trap invalid operations and division by zero in the C++
 option(INFOMAP_BUILD_FUZZERS "Build libFuzzer harnesses for the network intake and full runs (Clang only)." OFF)
 option(INFOMAP_ENABLE_COVERAGE "Instrument for Clang source-based coverage (llvm-cov). Run via make coverage." OFF)
 option(INFOMAP_CHECK_INVARIANTS "Compile in the flow invariant checks (InfomapBase::checkInvariants). Always on with sanitizers, fuzzers or INFOMAP_MODE=debug." OFF)
+option(INFOMAP_FAULT_INJECTION "Compile in the test-only fault injection hooks (utils/FaultInjection.h). Always on with sanitizers, TSan or INFOMAP_MODE=debug." OFF)
 option(INFOMAP_NATIVE_ARCH "Enable -march=native, LTO, and loop unrolling for the host CPU. Produces non-portable binaries; opt-in for local builds only." OFF)
 set(INFOMAP_MODE "release" CACHE STRING "Build mode shared with the Make-based native build policy.")
 set_property(CACHE INFOMAP_MODE PROPERTY STRINGS release debug)
@@ -116,7 +130,7 @@ target_include_directories(infomap_core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ven
 # fmt is included from headers under src/ (utils/format.h), so it must be PUBLIC
 # to propagate to the CLI, benchmark, and cpp-test targets that consume src/.
 target_include_directories(infomap_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/vendor/fmt/include")
-target_compile_features(infomap_core PUBLIC cxx_std_17)
+target_compile_features(infomap_core PUBLIC cxx_std_14)
 set_target_properties(infomap_core PROPERTIES CXX_EXTENSIONS OFF)
 target_compile_options(infomap_core PRIVATE ${INFOMAP_COMPILE_FLAGS})
 # OpenMP is PUBLIC while the rest of the policy stays PRIVATE, because it changes what
@@ -136,6 +150,11 @@ target_compile_definitions(infomap_core PUBLIC ${INFOMAP_ENABLED_FEATURE_DEFINES
 # consumer of the headers has to see the same value. Never set for release builds.
 if(INFOMAP_CHECK_INVARIANTS OR INFOMAP_ENABLE_SANITIZERS OR INFOMAP_BUILD_FUZZERS OR INFOMAP_MODE STREQUAL "debug")
     target_compile_definitions(infomap_core PUBLIC INFOMAP_CHECK_INVARIANTS=1)
+endif()
+# PUBLIC so the tests that arm the hooks see the same value as the core. Never set for
+# release builds or the benchmarks.
+if(INFOMAP_FAULT_INJECTION OR INFOMAP_ENABLE_SANITIZERS OR INFOMAP_ENABLE_TSAN OR INFOMAP_MODE STREQUAL "debug")
+    target_compile_definitions(infomap_core PUBLIC INFOMAP_FAULT_INJECTION=1)
 endif()
 target_link_options(infomap_core PUBLIC ${INFOMAP_LINK_FLAGS})
 
@@ -292,6 +311,15 @@ if(BUILD_TESTING)
     )
     # 77 = skipped: the script needs POSIX signal delivery, which Windows does not have.
     set_tests_properties(interrupted_artifact PROPERTIES LABELS "core;cli;crash" SKIP_RETURN_CODE 77)
+
+    add_test(
+        NAME shell_contract
+        COMMAND
+            "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_shell_contract.py"
+            "$<TARGET_FILE:infomap_cli>"
+    )
+    set_tests_properties(shell_contract PROPERTIES LABELS "core;cli")
 
     add_test(
         NAME help_contract

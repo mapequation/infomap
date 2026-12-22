@@ -1,9 +1,15 @@
 import argumentsToString from "./arguments";
+import { disablesFileOutput } from "./file-output";
 import fileToString, {
   type TreeNode as Node,
   type TreeStateNode as StateNode,
 } from "./filetypes";
 import networkToString from "./network";
+import { withInitialPartition } from "./initial-partition";
+export type {
+  InitialPartition,
+  InitialPartitionRow,
+} from "./initial-partition";
 export type {
   InfomapNetworkJson,
   InfomapNetworkJsonNode,
@@ -123,6 +129,9 @@ class Infomap {
   protected events: EventCallbacks = {};
   protected workerId = 0;
   protected workers: { [id: number]: Worker } = {};
+  // Runs that have not finished or errored yet, keyed by worker id. Called by
+  // the public terminate()/terminateAll() to settle what waits on the run.
+  protected pendingRuns: { [id: number]: () => void } = {};
 
   run(...args: Parameters<Infomap["createWorker"]>) {
     const id = this.createWorker(...args);
@@ -133,7 +142,9 @@ class Infomap {
   runAsync(...args: Parameters<Infomap["createWorker"]>) {
     const id = this.createWorker(...args);
     return new Promise<Result>((finished, error) =>
-      this.setHandlers(id, { finished, error }),
+      this.setHandlers(id, { finished, error }, () =>
+        error(new Error("Infomap run terminated")),
+      ),
     );
   }
 
@@ -142,7 +153,13 @@ class Infomap {
     return this;
   }
 
-  protected createWorker({ network, filename, args, files }: RunOptions) {
+  protected createWorker({
+    network,
+    filename,
+    args,
+    files,
+    initialPartition,
+  }: RunOptions) {
     network = network ?? "";
     filename = filename ?? "network.net";
     args = args ?? "";
@@ -176,34 +193,54 @@ class Infomap {
     const outNameMatches = [...args.matchAll(/--out-name\s+(\S+)/g)];
     const outNameFromArgs = outNameMatches[outNameMatches.length - 1]?.[1];
     const outName = outNameFromArgs ? outNameFromArgs : networkName;
+    // Split on runs of whitespace and drop the empties, the way the Node entry point
+    // does. Splitting on a single space passed argv entries a shell never would: the
+    // rendered form of an Arguments object starts with a space, so every object-args
+    // run sent an empty first argument, which only went unnoticed because the
+    // optional out_directory vector swallows stray positionals -- the same mechanism
+    // behind this issue's option-injection box.
+    const input = withInitialPartition(
+      initialPartition,
+      args.split(/\s+/).filter(Boolean),
+      files,
+    );
+    const argv = input.argv;
     // Whether output files are expected at all, so the worker can tell "the engine
     // wrote nothing" from "we looked in the wrong place".
-    const expectsOutputFiles = !/(?:^|\s)--no-file-output(?:\s|$)/.test(args);
+    const expectsOutputFiles = !disablesFileOutput(argv);
 
     const worker = createInfomapWorker();
     const id = this.workerId++;
     this.workers[id] = worker;
 
     worker.postMessage({
-      // Split on runs of whitespace and drop the empties, the way the Node entry point
-      // does. Splitting on a single space passed argv entries a shell never would: the
-      // rendered form of an Arguments object starts with a space, so every object-args
-      // run sent an empty first argument, which only went unnoticed because the
-      // optional out_directory vector swallows stray positionals -- the same mechanism
-      // behind this issue's option-injection box.
-      arguments: args.split(/\s+/).filter(Boolean),
+      arguments: argv,
       filename,
       network,
       outName,
-      files,
+      files: input.files,
       expectsOutputFiles,
     });
 
     return id;
   }
 
-  protected setHandlers(id: number, events: EventCallbacks = {}) {
+  protected setHandlers(
+    id: number,
+    events: EventCallbacks = {},
+    onTerminated?: () => void,
+  ) {
     const worker = this.workers[id];
+
+    // A stopped worker never answers, so terminate() settles the run here:
+    // drop the handlers, so nothing fires for this run afterwards, and reject
+    // a pending runAsync promise. Global callbacks do not fire.
+    this.pendingRuns[id] = () => {
+      worker.onmessage = null;
+      worker.onerror = null;
+      onTerminated?.();
+      this.terminated(id);
+    };
 
     const emitData = (output: string) => {
       this.events.data?.(output, id);
@@ -258,9 +295,11 @@ class Infomap {
           }
         }
       } else if (event.data.type === "error") {
+        delete this.pendingRuns[id];
         void this._terminate(id, 0);
         emitError(event.data.content);
       } else if (event.data.type === "finished") {
+        delete this.pendingRuns[id];
         void this._terminate(id);
         emitFinished(event.data.content);
       }
@@ -268,6 +307,7 @@ class Infomap {
 
     worker.onerror = (err: ErrorEvent) => {
       err.preventDefault();
+      delete this.pendingRuns[id];
       void this._terminate(id, 0);
       emitError(err.message);
     };
@@ -294,15 +334,30 @@ class Infomap {
     });
   }
 
-  // Returns true if the worker with `id` existed and was terminated.
+  // Called once for each run that terminate() or terminateAll() stops before
+  // it finished or errored. A hook for subclasses; does nothing here.
+  protected terminated(_id: number) {}
+
+  // Stop a run on the public path: the internal _terminate also runs after
+  // every finished and error event, which must not settle anything twice.
+  protected terminateRun(id: number, timeout: number) {
+    const terminated = this._terminate(id, timeout);
+    const settle = this.pendingRuns[id];
+    delete this.pendingRuns[id];
+    settle?.();
+    return terminated;
+  }
+
+  // Returns true if the worker with `id` existed and was terminated. A pending
+  // runAsync promise for the run rejects with "Infomap run terminated".
   async terminate(id: number, timeout = 1000) {
-    return await this._terminate(id, timeout);
+    return await this.terminateRun(id, timeout);
   }
 
   async terminateAll(timeout = 1000) {
     const ids = Object.keys(this.workers).map(Number);
     const terminated = await Promise.all(
-      ids.map((id) => this._terminate(id, timeout)),
+      ids.map((id) => this.terminateRun(id, timeout)),
     );
     return terminated.filter(Boolean).length;
   }

@@ -102,42 +102,49 @@ print(f"Codelength: {result.codelength:.4f} bits/step")
 print(f"Assignment: {result.modules()}")     # {node_id: module_id}
 ```
 
-**Non-integer node labels** (strings, compound keys) work out of the box. The
-loader maps them to internal integers. For string labels, the cleanest way to
-read assignments back in your own labels is the ``"name"`` column of the result
-DataFrame. For other label types (tuples, frozensets), use
-{class}`~infomap.Network` and its label mapping as shown below:
+**Node labels of any hashable type** (strings, tuples, frozensets) work out of
+the box. The loader maps them to integer ids, and the result remembers the
+mapping. Pass ``labels=True`` to {meth}`result.modules() <infomap.Result.modules>`
+to read the assignment in your own labels:
 
 ```{code-cell} python
 g_str = nx.Graph([("alice", "bob"), ("bob", "carol"), ("dave", "eve")])
 
 result = infomap.run(g_str, two_level=True, seed=123)
-print(result.to_dataframe(["name", "module_id"]).to_string(index=False))
+print("Assignment:", result.modules(labels=True))    # {label: module_id}
 ```
 
-When you want the assignment as a ``{label: module_id}`` dict, relabel
-{meth}`result.modules() <infomap.Result.modules>` through
-{attr}`result.names <infomap.Result.names>` -- the ``{internal_id: label}``
-mapping the loader records for graph inputs -- with no rebuild:
+The mapping itself is {attr}`result.labels <infomap.Result.labels>`, an
+``{id: label}`` dict that holds the label objects as you wrote them. It is empty
+when the labels already are the ids (a graph of integers), so
+``result.labels.get(node_id, node_id)`` is right for every input:
 
 ```{code-cell} python
-result = infomap.run(g_str, seed=123)
-named = {result.names.get(nid, nid): mid for nid, mid in result.modules().items()}
-print("Named assignments:", named)
+g_grid = nx.Graph([((0, 0), (0, 1)), ((0, 1), (1, 1)), ((1, 1), (0, 0))])
+
+result = infomap.run(g_grid, seed=123)
+print("Labels:    ", result.labels)
+print("Assignment:", result.modules(labels=True))
 ```
 
-For label types that are not stored as node names (tuples, frozensets), build a
-{class}`~infomap.Network` and read its
-{attr}`~infomap.Network.node_id_to_label` instead:
+In a table, ask for the ``"label"`` column. The ``"name"`` column is the label
+too when the labels are strings; for other types it falls back to the id,
+because a name is always text:
+
+```{code-cell} python
+print(result.to_dataframe(["label", "module_id"]).to_string(index=False))
+```
+
+A prebuilt {class}`~infomap.Network` keeps the same mapping on
+{attr}`~infomap.Network.node_id_to_label`, and a result from running it carries
+the labels just the same:
 
 ```{code-cell} python
 from infomap import Network, run
 
-net = Network.from_networkx(g_str)
+net = Network.from_networkx(g_grid)
 result = run(net, seed=123)
-
-named = {net.node_id_to_label[nid]: mid for nid, mid in result.modules().items()}
-print("Named assignments:", named)
+print("Assignment:", result.modules(labels=True))
 ```
 
 **Directed graphs**: pass a `DiGraph` and the adapter selects the directed-flow
@@ -165,7 +172,12 @@ result = infomap.run(g_ig, two_level=True, seed=123, num_trials=5)
 print(f"igraph route: {result.num_top_modules} modules, {result.codelength:.4f} bits/step")
 ```
 
-For a weighted igraph graph, name the edge-weight attribute through the builder:
+An edge attribute named `weight` is read as the link weight without being
+asked for, by {func}`infomap.run`, {meth}`~infomap.Network.from_igraph`, and
+{func}`infomap.find_igraph_communities` alike. python-igraph's own community
+functions ignore it unless you pass `weights="weight"`, so the same graph can
+give a different answer there. To use another attribute, name it through the
+builder:
 
 ```{code-cell} python
 g_ig_w = ig.Graph(n=6, edges=edges)
@@ -252,8 +264,10 @@ DataFrame's ``"name"`` column cannot recover the labels.
 :class: note
 A two-row *integer* array is read as a ``(2, E)`` edge index (the PyG / GNN
 convention). Following that convention, it defaults to a **directed** flow
-model. If your edge index lists an undirected graph, pass ``directed=False``
-to `Network.from_edge_index`. Rows of ``(source, target, weight)`` have a
+model and emits a `UserWarning` saying so, because the same edges as a list
+of pairs run undirected. If your edge index lists an undirected graph, pass
+``directed=False`` to `Network.from_edge_index`; pass ``directed=True`` to
+keep the directed reading without the warning. Rows of ``(source, target, weight)`` have a
 float column and are read as weighted links. For an explicit edge index with
 its own options, use
 `Network.from_edge_index(edge_index, edge_weight=..., directed=...)`.
@@ -300,7 +314,7 @@ for node in result.nodes():
 
 `Network.from_file(path)` is the two-step form when you want to inspect or
 extend the network before you run it. The
-[input-format reference](https://www.mapequation.org/infomap/#Input) on
+[input-format reference](https://mapequation.org/infomap/formats/#Input) on
 mapequation.org documents every section a `.net` file can carry, including
 `*States`, `*Bipartite`, and `*Multilayer`. The reference example for each
 format also ships pre-loaded in {mod}`infomap.datasets`
@@ -442,8 +456,9 @@ To draw the partition or write it to disk, see
 - **SciPy and edge-index routes default to different directedness.** Infomap
   reads a SciPy sparse matrix as *undirected* unless you pass `directed=True`.
   A `(2, E)` integer edge index follows the PyG convention, so Infomap reads
-  it as *directed*. NetworkX and igraph instead take directedness from the
-  graph object. Spell the option out when it matters.
+  it as *directed*, and warns until you pass `directed=` to
+  `Network.from_edge_index` (or set a flow model). NetworkX and igraph instead
+  take directedness from the graph object. Spell the option out when it matters.
 - **A two-row integer array is an edge index, not two links.** Rows of
   `(source, target, weight)` need a float weight column to be read as links.
   Infomap interprets a bare 2×E integer array as a `(2, E)` edge index (and

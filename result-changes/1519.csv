@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,output,"A one-node network puts its node in a module of its own (path 1:1), as every larger network does and as its tree reads back. It was written at the root (path 1). The codelength is unchanged.",1316,1519

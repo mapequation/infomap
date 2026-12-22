@@ -1,3 +1,66 @@
+from itertools import groupby
+from numbers import Integral, Real
+
+# The engine's node, state and layer ids are unsigned 32-bit ints.
+MAX_NODE_ID = 2**32 - 1
+
+# Appended to the refusal of a string id on a first-order link: the one input
+# where names are welcome is infomap.run(links).
+_NAMED_NODES_HINT = (
+    " For links between named nodes, pass them to infomap.run(links), which "
+    "numbers the names and keeps them on the result; on a builder, number the "
+    "nodes yourself and attach the names with set_names()."
+)
+
+
+def _is_refused_id(value):
+    """Whether the engine refuses ``value`` as a node, state or layer id."""
+    if not isinstance(value, Real):
+        return True
+    number = float(value)  # nan and inf fail the range test below
+    return not (0 <= number <= MAX_NODE_ID and number.is_integer())
+
+
+def weight_type_error(name, row):
+    """The error for a link whose weight, the last value of ``row``, is no number."""
+    return TypeError(
+        f"{name} weights must be numbers, got {row[-1]!r} in {name} {row!r}. "
+        f"Convert the weight column first (float(weight)), and skip a header "
+        f"row: it is not a {name}."
+    )
+
+
+def link_type_error(name, id_columns, weights):
+    """The readable form of the engine's refusal of a link's ids or weight.
+
+    The bindings report a value they cannot convert as a SWIG overload dump
+    (``in method 'InfomapWrapper_addLinks', argument 2 of type
+    'std::vector< unsigned int, ...``), which names neither the value nor the
+    row. Called after such a ``TypeError`` with the columns that were handed
+    over, this finds the first refused value and returns a ``TypeError`` that
+    does. Returns ``None`` when every value looks acceptable, so the caller can
+    re-raise the original.
+    """
+    for index, weight in enumerate(weights):
+        row = (*(column[index] for column in id_columns), weight)
+        if not isinstance(weight, Real):
+            return weight_type_error(name, row)
+        for column in id_columns:
+            value = column[index]
+            if not _is_refused_id(value):
+                continue
+            if isinstance(value, str):
+                return TypeError(
+                    f"{name} ids must be integers, got the string {value!r} in "
+                    f"{name} {row!r}." + (_NAMED_NODES_HINT if name == "link" else "")
+                )
+            return TypeError(
+                f"{name} ids must be integers from 0 to {MAX_NODE_ID}, got "
+                f"{value!r} in {name} {row!r}."
+            )
+    return None
+
+
 def is_numpy_input(value):
     return value.__class__.__module__.startswith("numpy")
 
@@ -203,4 +266,83 @@ def add_bulk_links(
         unpack=unpack,
         length_description=length_description,
     )
-    list_method(*sequences)
+    try:
+        list_method(*sequences)
+    except TypeError:
+        explained = link_type_error(name, sequences[:-1], sequences[-1])
+        if explained is None:
+            raise
+        raise explained from None
+
+
+# Node input. Each public node method (Infomap's and Network's) reads its input
+# into rows here and hands the engine whole columns, one call per batch instead
+# of one per node.
+
+
+def _node_row(node_id, name=None, teleportation_weight=None):
+    """The arguments of one ``add_node`` call as a row.
+
+    An empty name, like ``None``, leaves the node's name unset, and a weight of
+    ``None`` leaves its weight unset.
+    """
+    if name is not None and not len(name):
+        name = None
+    return node_id, name, teleportation_weight
+
+
+def _node_rows(nodes):
+    if hasattr(nodes, "items"):
+        return [
+            _node_row(node, attr) if isinstance(attr, str) else _node_row(node, *attr)
+            for node, attr in nodes.items()
+        ]
+    return [
+        _node_row(int(node)) if isinstance(node, Integral) else _node_row(*node)
+        for node in nodes
+    ]
+
+
+def _add_rows(add, rows, num_ids):
+    """Add rows in order through the engine's batch overloads.
+
+    A row is its ``num_ids`` ids followed by optional values, ``None`` where
+    not given. Each overload takes only the columns it sets, with one value per
+    row, so the rows go in one call per run of consecutive rows that give the
+    same values. Usual input gives the same values throughout: one call.
+    """
+    for given, run in groupby(
+        rows, key=lambda row: tuple(value is not None for value in row[num_ids:])
+    ):
+        columns = list(zip(*run, strict=True))
+        optional = (
+            column for column, has in zip(columns[num_ids:], given, strict=True) if has
+        )
+        add(*columns[:num_ids], *optional)
+
+
+def add_nodes(core, nodes):
+    """Add nodes given as ``add_nodes`` takes them, in order."""
+    _add_rows(core.addNodes, _node_rows(nodes), num_ids=1)
+
+
+def _state_node_row(state_id, node_id, name=None, teleportation_weight=None):
+    # An unnamed state node and one with an empty name are the same node.
+    return state_id, node_id, name or None, teleportation_weight
+
+
+def add_state_nodes(core, state_nodes):
+    """Add state nodes given as ``add_state_nodes`` takes them, in order."""
+    rows = state_nodes.items() if hasattr(state_nodes, "items") else state_nodes
+    _add_rows(core.addStateNodes, [_state_node_row(*row) for row in rows], num_ids=2)
+
+
+def _name_row(node_id, name):
+    return node_id, "" if name is None else name
+
+
+def set_names(core, names):
+    """Set names given as ``set_names`` takes them."""
+    rows = names.items() if hasattr(names, "items") else names
+    rows = [_name_row(*row) for row in rows]
+    core.addNames([row[0] for row in rows], [row[1] for row in rows])

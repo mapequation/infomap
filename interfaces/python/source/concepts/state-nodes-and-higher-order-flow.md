@@ -68,7 +68,7 @@ module codebook entropy.
 ## One physical node in two modules
 
 The classic illustration is the network that documents the
-[states input format](https://www.mapequation.org/infomap/#InputStates) on
+[states input format](https://mapequation.org/infomap/formats/#InputStates) on
 mapequation.org (it ships with Infomap as `examples/networks/states.net`).
 It has five physical nodes *i*, *j*, *k*, *l*, *m*, where *i* carries two state
 nodes. From state $\alpha_i$ the walker mostly continues to *j* and *k*, from

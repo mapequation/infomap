@@ -54,10 +54,11 @@ void Network::clear()
   m_networks.clear();
   m_interLinks.clear();
   m_layerNodeToStateId.clear();
-  m_sumIntraOutWeight.clear();
+  m_stateIdByLayerNode.clear();
   m_layers.clear();
   m_numInterLayerLinks = 0;
   m_numIntraLayerLinks = 0;
+  m_haveSimulatedInterLayerLinks = false;
 
   // Bipartite
   m_bipartiteStartId = 0;
@@ -105,7 +106,7 @@ void Network::postProcessInputData()
       if (physNode.hasWeight) {
         addNode(physNode.physId, physNode.weight);
       } else {
-        addNode(physNode.physId);
+        addNodeIfNew(physNode.physId); // skips the m_nodes lookup for ids the links added
       }
     }
     // The physical nodes now mirror the state nodes 1:1, and nothing reads
@@ -113,6 +114,7 @@ void Network::postProcessInputData()
     // backed by a counter). Release the map -- a per-source std::map -- to cut
     // the build peak. std::map::clear() deallocates its nodes.
     m_physNodes.clear();
+    m_knownPhysIds.clear();
   }
 }
 
@@ -180,7 +182,6 @@ void Network::addMultilayerLink(unsigned int stateId1, unsigned int layer1, unsi
 
   if (layer1 == layer2) {
     ++m_numIntraLayerLinks;
-    m_sumIntraOutWeight[layer1][n1] += weight; // TODO: Not used? Add on target also if undirected (not inter/intra format)?
   } else {
     ++m_numInterLayerLinks;
   }
@@ -217,6 +218,15 @@ void Network::generateStateNetworkFromMultilayer()
   }
 #endif
 
+  // The layer networks were entered link by link into a flat buffer. Aggregate
+  // them into the nested maps the expansion below reads, and count their distinct
+  // links, which entering them through the map used to count one by one.
+  for (auto& layerIt : m_networks) {
+    auto& network = layerIt.second;
+    network.ensureMapBuild();
+    m_numIntraLayerLinks += network.m_numLinks; // set by the finalize in ensureMapBuild
+  }
+
   // As inter-layer links is directed to neighbouring nodes in target layer,
   // the symmetry is broken so we need directed links for inter-layer flow
   if (!m_networks.empty() && m_config.isUndirectedFlow()) {
@@ -231,6 +241,7 @@ void Network::generateStateNetworkFromMultilayer()
     }
   }
 
+  m_haveSimulatedInterLayerLinks = !m_networks.empty() && m_interLinks.empty();
   if (!m_interLinks.empty()) {
     generateStateNetworkFromMultilayerWithInterLinks();
   } else if (m_config.regularized) {
@@ -519,25 +530,26 @@ void Network::generateStateNetworkFromMultilayerWithSimulatedInterLinksBasedOnNo
   Log(1) << std::flush;
   double relaxRate = m_config.multilayerRelaxRate;
 
-  unsigned int L = m_networks.size();
-  int maxRelaxLimit = L;
-  int relaxLimitSymmetric = m_config.multilayerRelaxLimit < 0 ? maxRelaxLimit : m_config.multilayerRelaxLimit;
-  int relaxLimitDown = m_config.multilayerRelaxLimitDown < 0 ? relaxLimitSymmetric : std::min(relaxLimitSymmetric, m_config.multilayerRelaxLimitDown);
-  int relaxLimitUp = m_config.multilayerRelaxLimitUp < 0 ? relaxLimitSymmetric : std::min(relaxLimitSymmetric, m_config.multilayerRelaxLimitUp);
+  // A negative limit means no limit. Layer ids can have gaps, so no limit is
+  // not the number of layers but the largest difference (#1322).
+  const unsigned int maxRelaxLimit = std::numeric_limits<unsigned int>::max();
+  auto toRelaxLimit = [](int limit) { return limit < 0 ? std::numeric_limits<unsigned int>::max() : static_cast<unsigned int>(limit); };
+  unsigned int relaxLimitSymmetric = toRelaxLimit(m_config.multilayerRelaxLimit);
+  unsigned int relaxLimitDown = std::min(relaxLimitSymmetric, toRelaxLimit(m_config.multilayerRelaxLimitDown));
+  unsigned int relaxLimitUp = std::min(relaxLimitSymmetric, toRelaxLimit(m_config.multilayerRelaxLimitUp));
   auto haveUpOrDownLimit = m_config.multilayerRelaxLimitDown >= 0 || m_config.multilayerRelaxLimitUp >= 0;
 
   Console::detail(1, "{} networks", m_networks.size());
   Console::detail(1, "relax rate: {:g}", relaxRate);
   if (haveUpOrDownLimit) {
-    Console::detail(1, "relax limit up: {}{}", relaxLimitUp, relaxLimitUp == maxRelaxLimit ? " (no limit)" : "");
-    Console::detail(1, "relax limit down: {}{}", relaxLimitDown, relaxLimitDown == maxRelaxLimit ? " (no limit)" : "");
+    Console::detail(1, "relax limit up: {}", relaxLimitUp == maxRelaxLimit ? "no limit" : std::to_string(relaxLimitUp));
+    Console::detail(1, "relax limit down: {}", relaxLimitDown == maxRelaxLimit ? "no limit" : std::to_string(relaxLimitDown));
   } else if (m_config.multilayerRelaxLimit >= 0) {
     Console::detail(1, "relax limit: {}", m_config.multilayerRelaxLimit);
   }
 
-  auto withinRelaxLimit = [relaxLimitDown, relaxLimitUp](auto& layer1, auto& layer2) {
-    int diff = layer1 - layer2;
-    return layer1 >= layer2 ? diff <= relaxLimitDown : -diff <= relaxLimitUp;
+  auto withinRelaxLimit = [relaxLimitDown, relaxLimitUp](unsigned int layer1, unsigned int layer2) {
+    return layer1 >= layer2 ? layer1 - layer2 <= relaxLimitDown : layer2 - layer1 <= relaxLimitUp;
   };
 
   for (auto& it1 : m_networks) {
@@ -627,10 +639,12 @@ void Network::generateStateNetworkFromMultilayerWithSimulatedInterLinksBasedOnNo
 
   unsigned int L = m_networks.size();
   // unsigned int N = numPhysicalNodes();
-  int maxRelaxLimit = L;
-  int relaxLimitSymmetric = m_config.multilayerRelaxLimit < 0 ? maxRelaxLimit : m_config.multilayerRelaxLimit;
-  int relaxLimitDown = m_config.multilayerRelaxLimitDown < 0 ? relaxLimitSymmetric : std::min(relaxLimitSymmetric, m_config.multilayerRelaxLimitDown);
-  int relaxLimitUp = m_config.multilayerRelaxLimitUp < 0 ? relaxLimitSymmetric : std::min(relaxLimitSymmetric, m_config.multilayerRelaxLimitUp);
+  // A negative limit means no limit, also across gaps in the layer ids (#1322).
+  const unsigned int maxRelaxLimit = std::numeric_limits<unsigned int>::max();
+  auto toRelaxLimit = [](int limit) { return limit < 0 ? std::numeric_limits<unsigned int>::max() : static_cast<unsigned int>(limit); };
+  unsigned int relaxLimitSymmetric = toRelaxLimit(m_config.multilayerRelaxLimit);
+  unsigned int relaxLimitDown = std::min(relaxLimitSymmetric, toRelaxLimit(m_config.multilayerRelaxLimitDown));
+  unsigned int relaxLimitUp = std::min(relaxLimitSymmetric, toRelaxLimit(m_config.multilayerRelaxLimitUp));
   auto haveUpOrDownLimit = m_config.multilayerRelaxLimitDown >= 0 || m_config.multilayerRelaxLimitUp >= 0;
 
   // double interLinkStrength = std::log(L);
@@ -645,17 +659,16 @@ void Network::generateStateNetworkFromMultilayerWithSimulatedInterLinksBasedOnNo
   Console::detail(1, "{} networks and {} physical nodes", m_networks.size(), m_physNodes.size());
   // Log(1) << "-> Relax rate: " << relaxRate << "\n";
   if (haveUpOrDownLimit) {
-    Console::detail(1, "relax limit up: {}{}", relaxLimitUp, relaxLimitUp == maxRelaxLimit ? " (no limit)" : "");
-    Console::detail(1, "relax limit down: {}{}", relaxLimitDown, relaxLimitDown == maxRelaxLimit ? " (no limit)" : "");
+    Console::detail(1, "relax limit up: {}", relaxLimitUp == maxRelaxLimit ? "no limit" : std::to_string(relaxLimitUp));
+    Console::detail(1, "relax limit down: {}", relaxLimitDown == maxRelaxLimit ? "no limit" : std::to_string(relaxLimitDown));
     throw std::runtime_error("Relax limits not implemented for regularized flow");
   } else if (m_config.multilayerRelaxLimit >= 0) {
     Console::detail(1, "relax limit: {}", m_config.multilayerRelaxLimit);
     throw std::runtime_error("Relax limits not implemented for regularized flow");
   }
 
-  auto withinRelaxLimit = [relaxLimitDown, relaxLimitUp](auto& layer1, auto& layer2) {
-    int diff = layer1 - layer2;
-    return layer1 >= layer2 ? diff <= relaxLimitDown : -diff <= relaxLimitUp;
+  auto withinRelaxLimit = [relaxLimitDown, relaxLimitUp](unsigned int layer1, unsigned int layer2) {
+    return layer1 >= layer2 ? layer1 - layer2 <= relaxLimitDown : layer2 - layer1 <= relaxLimitUp;
   };
 
   // Which physical nodes each layer holds, and which layers hold each physical node.
@@ -835,14 +848,14 @@ void Network::addMultilayerIntraLink(unsigned int layer, unsigned int n1, unsign
   // outWeights are read directly during expansion, so set before addLink so it
   // does not enter the buffer path.
   auto& layerNetwork = m_networks[layer];
-  layerNetwork.m_useMapBuild = true;
-  bool added = layerNetwork.addLink(n1, n2, weight);
-  if (added) {
-    ++m_numIntraLayerLinks;
+  // Through the flat buffer: the expansion turns it into the nested map it reads
+  // (generateStateNetworkFromMultilayer), and counts the distinct links there.
+  layerNetwork.m_keepArrivalOutWeights = true;
+  if (layerNetwork.addLink(n1, n2, weight)) {
     m_maxNodeIdInIntraLayerNetworks = std::max(m_maxNodeIdInIntraLayerNetworks, std::max(n1, n2));
   }
-  addPhysicalNode(n1);
-  addPhysicalNode(n2);
+  addPhysicalNodeIfNew(n1);
+  addPhysicalNodeIfNew(n2);
 }
 
 void Network::addMultilayerIntraLinks(const std::vector<unsigned int>& layerIds,
@@ -897,6 +910,11 @@ unsigned int Network::addMultilayerNode(unsigned int layerId, unsigned int physi
 {
   m_higherOrderInputMethodCalled = true;
 
+  const auto cached = m_stateIdByLayerNode.find(layerNodeKey(layerId, physicalId));
+  if (cached != m_stateIdByLayerNode.end()) {
+    return cached->second;
+  }
+
   // Create state node if not already exist, return state node id
   auto& layerIt = m_layerNodeToStateId[layerId];
   auto it = layerIt.find(physicalId);
@@ -917,7 +935,8 @@ unsigned int Network::addMultilayerNode(unsigned int layerId, unsigned int physi
   auto& stateNode = ret.first->second;
   stateNode.layerId = layerId;
   stateNode.weight = weight;
-  m_layerNodeToStateId[layerId][physicalId] = stateNode.id;
+  layerIt[physicalId] = stateNode.id;
+  m_stateIdByLayerNode.emplace(layerNodeKey(layerId, physicalId), stateNode.id);
   m_layers.insert(layerId);
   return stateNode.id;
 }
@@ -931,6 +950,11 @@ unsigned int Network::addMultilayerNode(unsigned int stateId, unsigned int layer
 {
   m_higherOrderInputMethodCalled = true;
 
+  const auto cached = m_stateIdByLayerNode.find(layerNodeKey(layerId, physicalId));
+  if (cached != m_stateIdByLayerNode.end()) {
+    return cached->second;
+  }
+
   // Create state node if not already exist, return state node id
   auto& layerIt = m_layerNodeToStateId[layerId];
   auto it = layerIt.find(physicalId);
@@ -943,7 +967,8 @@ unsigned int Network::addMultilayerNode(unsigned int stateId, unsigned int layer
   auto& stateNode = ret.first->second;
   stateNode.layerId = layerId;
   stateNode.weight = weight;
-  m_layerNodeToStateId[layerId][physicalId] = stateNode.id;
+  layerIt[physicalId] = stateNode.id;
+  m_stateIdByLayerNode.emplace(layerNodeKey(layerId, physicalId), stateNode.id);
   m_layers.insert(layerId);
   return stateNode.id;
 }

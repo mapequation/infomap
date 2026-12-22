@@ -37,6 +37,13 @@
   as.integer(depth_level)
 }
 
+# The value `by_id` (a vector named by id) holds for each of `ids`, NA where it
+# holds none. The SWIG getters return such vectors, one per C++ call.
+#' @noRd
+.lookup_by_id <- function(by_id, ids) {
+  unname(by_id)[match(as.character(ids), names(by_id))]
+}
+
 #' @noRd
 plogp <- function(p) {
   out <- numeric(length(p))
@@ -78,24 +85,37 @@ multilayer_node <- function(layer_id, node_id) {
 
 #' Run Infomap from the command line
 #'
-#' Parses arguments from `commandArgs()` (or the `args` parameter), runs
-#' Infomap, and exits. Useful for invoking the optimizer from `Rscript`:
+#' Runs Infomap on command-line flags from `commandArgs()` (or the `args`
+#' parameter), as the native `Infomap` program does: the first positional
+#' argument is the network file and the second the output directory.
+#' Useful for invoking the optimizer from `Rscript`:
 #' `Rscript -e 'infomap::main()' --args <flags...>`.
 #'
-#' Each element of `args` is treated as a single token; spaces inside a
-#' token (e.g. in filenames) survive via `shQuote`. Pass tokens, not a
-#' single pre-joined string.
+#' Each element of `args` is one token. The engine splits its argument
+#' string on whitespace and does not read quotes, so a token that contains
+#' whitespace, such as a file name with a space, is an error.
 #'
 #' @param args Character vector of CLI arguments (default: from `commandArgs()`).
-#' @return Invisibly returns the resulting `Infomap` instance.
+#' @return Invisibly returns `0L`. An invalid argument or a failed run is
+#'   an R error.
 #' @export
 main <- function(args = NULL) {
   if (is.null(args)) {
     args <- commandArgs(trailingOnly = TRUE)
   }
   args <- as.character(args)
-  cli <- paste(shQuote(args), collapse = " ")
-  im <- Infomap(args = cli)
-  im$run()
-  invisible(im)
+  if (anyNA(args)) {
+    stop("`args` cannot contain missing values.", call. = FALSE)
+  }
+  spaced <- args[grepl("\\s", args)]
+  if (length(spaced) > 0L) {
+    stop(
+      sprintf(
+        "Argument '%s' contains whitespace, which the command line cannot pass.",
+        spaced[[1L]]
+      ),
+      call. = FALSE
+    )
+  }
+  invisible(runCli(paste(args, collapse = " ")))
 }

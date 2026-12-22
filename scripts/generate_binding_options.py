@@ -508,7 +508,7 @@ _VALIDATE_OPTION_DOMAINS_HELPER = [
     "def _validate_option_domains(options):",
     '    """Reject out-of-range numeric options with a clear ValueError.',
     "",
-    "    The engine parser rejects an out-of-domain value (seed < 1, a",
+    "    The engine parser rejects an out-of-domain value (num_trials < 1, a",
     "    probability outside [0, 1], a negative markov time, ...) with a generic",
     "    \"Cannot parse '<value>' as argument to option '<flag>'\" -- misleading,",
     "    since the value parses fine as a number and only violates the option's",
@@ -700,6 +700,22 @@ def _python_engine_default_doc(param) -> str:
         ):
             return ""
     return f"Engine default: {default}."
+
+
+def _python_default_doc(param) -> str:
+    """A one-line 'Default: N.' note for an option with a concrete default.
+
+    The dataclass field carries the default, but a reader of the parameter
+    reference -- ``inspect.getdoc(infomap.Options)``, ``help()``, the published
+    docs -- sees only the entry, and "how many trials do I get if I say
+    nothing?" should not need a second lookup. A flag's ``False`` is stated once
+    for all flags in the class docstring, and a ``None`` sentinel is covered by
+    the engine-default note, so neither is repeated per entry.
+    """
+    default = param.python_default_value()
+    if default in ("None", "False"):
+        return ""
+    return f"Default: {default}."
 
 
 # The release in which this deprecation wave first shipped. RELEASING.md fixes it at
@@ -961,6 +977,17 @@ def generate_python(catalog: ParameterCatalog) -> str:
             "            )",
             "        return super().__call__(*args, **kwargs)",
             "",
+            "    # inspect.signature() reads a class's signature off its metaclass",
+            "    # __call__ when it has one, and that is (*args, **kwargs) here. Hand",
+            "    # it the dataclass __init__ instead, so signature(), help() and an",
+            "    # editor show the option names and their defaults.",
+            "    @property",
+            "    def __signature__(cls):",
+            "        import inspect",
+            "",
+            "        init = inspect.signature(cls.__init__)",
+            "        return init.replace(parameters=list(init.parameters.values())[1:])",
+            "",
             "",
             "@dataclass(frozen=True, slots=True, repr=False)",
             "class Options(metaclass=_OptionsMeta):",
@@ -978,6 +1005,13 @@ def generate_python(catalog: ParameterCatalog) -> str:
             "",
             "        base = Options(num_trials=20, seed=123)",
             '        directed = base.replace(flow_model="directed")   # base is unchanged',
+            "",
+            "    Every option has a default, so ``Options()`` is a complete",
+            "    configuration. Each entry below states its default; an entry that",
+            "    states none is ``False`` for a ``bool`` option and unset (``None``)",
+            "    for any other, which leaves the choice to the engine.",
+            "    ``inspect.signature(Options)`` lists them all, and ``repr`` shows the",
+            "    options an instance sets away from their defaults.",
             "",
             "    A field marked *args-only in library mode* below drives the engine's",
             "    own file writer, which runs only with an output directory passed via",
@@ -1000,6 +1034,9 @@ def generate_python(catalog: ParameterCatalog) -> str:
             engine_default = _python_engine_default_doc(param)
             if engine_default:
                 description = f"{description} {engine_default}"
+            default = _python_default_doc(param)
+            if default:
+                description = f"{description} {default}"
             lines.append(f"    {name} : {param.python_doc_type()}")
             lines.extend(wrap_doc(description, "        "))
             note = _options_doc_policy_note(param.policy("python"))
@@ -1496,11 +1533,27 @@ def generate_r(catalog: ParameterCatalog) -> str:
             "  opts",
             "}",
             "",
+            "# A logical option as TRUE or FALSE, NULL when unset. isTRUE() read any",
+            "# other value as FALSE without a word, so directed = 1 ran undirected and",
+            "# two_level = 1 was dropped (#1454). Name the option instead of guessing.",
+            ".flag_value <- function(value, name) {",
+            "  if (is.null(value)) {",
+            "    return(NULL)",
+            "  }",
+            "  if (!is.logical(value) || length(value) != 1L || is.na(value)) {",
+            "    stop(",
+            '      sprintf("%s must be TRUE or FALSE.", name),',
+            "      call. = FALSE",
+            "    )",
+            "  }",
+            "  value",
+            "}",
+            "",
             ".append_specs <- function(parts, opts, specs) {",
             "  for (spec in specs) {",
             "    value <- opts[[spec$name]]",
             '    if (identical(spec$type, "flag")) {',
-            "      if (isTRUE(value)) parts <- c(parts, spec$flag)",
+            "      if (isTRUE(.flag_value(value, spec$name))) parts <- c(parts, spec$flag)",
             "      next",
             "    }",
             "    include <- if (is.null(spec$include)) function(v) !is.null(v) && !identical(v, spec$default) else spec$include",
@@ -1645,8 +1698,9 @@ def generate_r(catalog: ParameterCatalog) -> str:
             "",
             "  parts <- .append_specs(parts, opts, INPUT_OPTIONS)",
             "",
-            "  if ((!is.null(opts$include_self_links) && !isTRUE(opts$include_self_links)) ||",
-            "      isTRUE(opts$no_self_links)) {",
+            '  include_self_links <- .flag_value(opts$include_self_links, "include_self_links")',
+            "  if ((!is.null(include_self_links) && !include_self_links) ||",
+            '      isTRUE(.flag_value(opts$no_self_links, "no_self_links"))) {',
             '    parts <- c(parts, "--no-self-links")',
             "  }",
             "",
@@ -1661,8 +1715,9 @@ def generate_r(catalog: ParameterCatalog) -> str:
             "  }",
             "  parts <- .append_specs(parts, opts, ALGORITHM_OPTIONS)",
             "",
-            "  if (!is.null(opts$directed)) {",
-            '    parts <- c(parts, if (isTRUE(opts$directed)) "--directed" else "--flow-model undirected")',
+            '  directed <- .flag_value(opts$directed, "directed")',
+            "  if (!is.null(directed)) {",
+            '    parts <- c(parts, if (directed) "--directed" else "--flow-model undirected")',
             "  }",
             "  parts <- .append_specs(parts, opts, ACCURACY_OPTIONS)",
             "",

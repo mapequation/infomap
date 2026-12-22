@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 import math
+import warnings
 from collections.abc import Iterable, Mapping
 from numbers import Integral, Real
 from typing import TYPE_CHECKING, Any
 
 from .._optional import require_igraph
-from .._options import _UNSET
+from .._options import _UNSET, _external_stacklevel
 from ..errors import InfomapError
 from ._arrays import apply_node_meta_data, community_node_data
 
@@ -48,6 +49,43 @@ def _validate_weight_values(values: Iterable[Any], *, name: str) -> list[float]:
     return [float(value) for value in weights]
 
 
+# How many edges the unread-weight check inspects; a sample is enough to name
+# the candidate attributes.
+_UNREAD_WEIGHT_SAMPLE = 100
+
+
+def _warn_unread_edge_weights(g: Any) -> None:
+    """Warn that numeric edge attributes were not read as link weights.
+
+    With ``edge_weights=None`` the adapter reads a ``"weight"`` edge attribute
+    and otherwise gives every edge weight 1. A graph whose weights live under
+    another name, such as ``g.es["strength"]``, therefore ran unweighted with
+    no sign that its numbers were ignored.
+    """
+    candidates = []
+    for edge in g.es[:_UNREAD_WEIGHT_SAMPLE]:
+        for key, value in edge.attributes().items():
+            if (
+                isinstance(value, Real)
+                and not isinstance(value, bool)
+                and not math.isnan(value)
+                and key not in candidates
+            ):
+                candidates.append(key)
+    if not candidates:
+        return
+    names = ", ".join(repr(key) for key in candidates)
+    warnings.warn(
+        "the graph has no 'weight' edge attribute, so every link got weight 1, "
+        f"but its edges carry other numeric attributes: {names}. To use one as "
+        f"the link weight, name it: infomap.Network.from_igraph(g, "
+        f"edge_weights={candidates[0]!r}) or infomap.find_igraph_communities(g, "
+        f"edge_weights={candidates[0]!r}).",
+        UserWarning,
+        stacklevel=_external_stacklevel(),
+    )
+
+
 def _edge_weights(g: Any, edge_weights: str | Iterable[Any] | None) -> list[float]:
     if edge_weights is None:
         # Mirror the networkx adapter's ``weight="weight"`` default: read a
@@ -57,6 +95,7 @@ def _edge_weights(g: Any, edge_weights: str | Iterable[Any] | None) -> list[floa
         # (a wrong result with no warning, unlike networkx which reads weights).
         if "weight" in g.es.attributes():
             return _validate_weight_values(g.es["weight"], name="weight")
+        _warn_unread_edge_weights(g)
         return [1.0] * g.ecount()
 
     if isinstance(edge_weights, str):

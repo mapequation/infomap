@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,runs,"Python API: modules(), multilevel_modules(), nodes(), to_dataframe() and effective_num_modules() on the Result of an earlier run return that run's partition after its Network or Infomap has run again. They raised StaleResultError. A Result can also be pickled, which raised TypeError: cannot pickle 'SwigPyObject' object.",362,1496

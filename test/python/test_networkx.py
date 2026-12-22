@@ -79,7 +79,7 @@ def test_find_communities_sets_directed_for_digraph(monkeypatch):
         def note_inferred_flow_model(self, flow_model):
             self.inferred_flow_model = flow_model
 
-        def add_node(self, node_id, name=None):
+        def add_nodes(self, nodes):
             pass
 
         def add_link(self, source_id, target_id, weight=1.0):
@@ -124,7 +124,7 @@ def test_find_communities_accepts_initial_partition_with_original_labels(monkeyp
                 flow=[0.5, 0.5],
             )
 
-        def add_node(self, node_id, name=None):
+        def add_nodes(self, nodes):
             pass
 
         def add_link(self, source_id, target_id, weight=1.0):
@@ -408,6 +408,94 @@ def test_add_networkx_graph_handles_mixed_int_string_labels():
     assert im.run().num_top_modules >= 1
 
 
+@pytest.mark.parametrize(
+    "labels", [[0, -1, 1], [0, 2**32, 1]], ids=["negative", "too-large"]
+)
+def test_label_to_internal_id_enumerates_ints_outside_the_id_range(labels):
+    from infomap.io.networkx import _label_to_internal_id
+
+    # The engine's node ids are unsigned 32-bit ints, so one int it cannot take
+    # makes the whole set enumerate, as a string would.
+    assert _label_to_internal_id(labels) == {
+        label: index for index, label in enumerate(labels)
+    }
+
+
+def test_label_to_internal_id_keeps_the_full_id_range():
+    from infomap.io.networkx import _label_to_internal_id
+
+    assert _label_to_internal_id([0, 2**32 - 1]) == {0: 0, 2**32 - 1: 2**32 - 1}
+
+
+def test_label_to_internal_id_keeps_numpy_integers_as_their_own_ids():
+    np = pytest.importorskip("numpy")
+    from infomap.io.networkx import _label_to_internal_id
+
+    # A NumPy integer is not an ``int``, but it is the node's id all the same.
+    # Enumerating these labels would renumber the nodes in first-seen order.
+    labels = [np.int64(6), np.int32(4), np.uint8(5)]
+    mapping = _label_to_internal_id(labels)
+    assert mapping == {6: 6, 4: 4, 5: 5}
+    assert all(type(node_id) is int for node_id in mapping.values())
+
+
+def test_label_to_internal_id_enumerates_bools():
+    np = pytest.importorskip("numpy")
+    from infomap.io.networkx import _label_to_internal_id
+
+    assert _label_to_internal_id([True, False]) == {True: 0, False: 1}
+    assert _label_to_internal_id([np.True_, np.False_]) == {np.True_: 0, np.False_: 1}
+
+
+def test_run_keys_the_result_by_numpy_integer_labels():
+    np = pytest.importorskip("numpy")
+    # A triangle {0, 1, 2} and a 4-clique {3, 4, 5, 6} joined by 2-3. The edge
+    # order makes the first-seen node order 6, 5, 4, 3, 2, 1, 0, so a result
+    # keyed by position would swap the two groups.
+    edges = np.array(
+        [[6, 5], [6, 4], [6, 3], [5, 4], [5, 3], [4, 3], [3, 2], [2, 1], [1, 0], [0, 2]]
+    )
+    graph = nx.Graph()
+    graph.add_edges_from(edges)
+    assert {type(node) for node in graph.nodes} == {np.int64}
+
+    modules = infomap.run(graph, seed=1).modules()
+
+    assert all(type(node_id) is int for node_id in modules)
+    assert modules[0] == modules[1] == modules[2]
+    assert modules[3] == modules[4] == modules[5] == modules[6]
+    assert modules[0] != modules[3]
+
+    # The same graph labelled with plain ints gives the same answer.
+    plain = nx.Graph()
+    plain.add_edges_from(edges.tolist())
+    assert modules == infomap.run(plain, seed=1).modules()
+
+
+@pytest.mark.parametrize("label", [-1, 2**32], ids=["negative", "too-large"])
+def test_add_networkx_graph_handles_ints_outside_the_id_range(label):
+    graph = nx.Graph([(label, 0), (0, 1)])
+    im = infomap.Infomap(silent=True, seed=1, num_trials=1)
+    mapping = im.add_networkx_graph(graph)
+    assert set(mapping.values()) == {label, 0, 1}
+    assert im.run().num_top_modules >= 1
+
+
+def test_add_networkx_state_graph_names_physical_nodes_by_internal_id():
+    # Negative physical ids are enumerated, so each physical node must be named
+    # through its internal id, not its label.
+    graph = nx.Graph()
+    graph.add_node("s1", node_id=-1)
+    graph.add_node("s2", node_id=-2)
+    graph.add_node("s3", node_id=-1)
+    graph.add_edge("s1", "s2")
+    graph.add_edge("s2", "s3")
+    net = infomap.Network.from_networkx(graph)
+    result = net.run(no_infomap=True, silent=True)
+    names = {node.node_id: node.name for node in result.nodes(states=True)}
+    assert names == {0: "-1", 1: "-2"}
+
+
 def test_find_communities_skips_unregistered_state_ids(monkeypatch):
     # community_node_data can surface extra leaf state ids (multilayer
     # relaxation) that are not registered vertices; the networkx helper must
@@ -432,7 +520,7 @@ def test_find_communities_skips_unregistered_state_ids(monkeypatch):
         def setDirected(self, value):
             pass
 
-        def add_node(self, node_id, name=None):
+        def add_nodes(self, nodes):
             pass
 
         def add_link(self, source_id, target_id, weight=1.0):

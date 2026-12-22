@@ -164,7 +164,7 @@ extra flags explicitly with `CPPFLAGS`, `CXXFLAGS`, or `LDFLAGS`.
 
 Building the Python package requires Python packaging tooling. The normal
 build uses the tracked SWIG artifacts committed under `interfaces/python/`;
-you need SWIG 4.4.1 only when you refresh those tracked wrapper outputs.
+you need SWIG 4.5.1 only when you refresh those tracked wrapper outputs.
 Docs builds and doctest verification need Sphinx.
 
 On macOS with Homebrew:
@@ -207,6 +207,16 @@ the broader Python version matrix, doctests, examples, and release smoke checks
 for `master`, release, prerelease, and manual workflow runs. Release and
 prerelease workflows still build the Python sdist and platform wheels.
 
+The extension builds against the limited API of the lowest supported Python,
+the floor in `requires-python`, so it is an abi3 extension: one wheel per
+platform serves every supported Python version. The file is named
+`_infomap.abi3.so` (`_infomap.pyd` on Windows) whichever Python builds it,
+because that is the name all of them import. An interpreter prefers an
+extension tagged for its own version, so the build removes such a
+version-tagged `_infomap` beside the abi3 one it produces. Free-threaded
+CPython cannot load abi3 extensions and gets an extension built for its own
+version.
+
 To build the Python extension in debug mode, pass the same mode override:
 
 ```bash
@@ -226,7 +236,7 @@ under `interfaces/R/infomap/`. The package wraps the same C++ core via
 SWIG-generated R bindings tracked in `interfaces/R/generated/`.
 
 Building the R package requires R, Python 3 (for the staging script),
-and a C++ toolchain. You need SWIG 4.4.1 only when you refresh the
+and a C++ toolchain. You need SWIG 4.5.1 only when you refresh the
 tracked SWIG outputs.
 
 On macOS with Homebrew:
@@ -267,6 +277,9 @@ changing `R/Infomap.R`:
 R CMD INSTALL --with-keep.source build/R/infomap
 Rscript -e 'roxygen2::roxygenise("interfaces/R/infomap")'
 ```
+
+The core sources are C++14 (`CXX_STANDARD` in `scripts/build_config.py`),
+because igraph vendors `src/` and compiles it as C++14.
 
 The R skeleton declares C++17 (`SystemRequirements: C++17`,
 `CXX_STD = CXX17`). This lets R's build system provide the standard flag
@@ -333,7 +346,7 @@ brew install sphinx-doc libomp
 `make build-python` builds a wheel from the repo root using the tracked SWIG
 artifacts under `interfaces/python/generated/` and
 `interfaces/python/src/infomap/_swig.py`. If you need to refresh those
-tracked files, use SWIG 4.4.1 and run:
+tracked files, use SWIG 4.5.1 and run:
 
 ```bash
 make build-python-swig

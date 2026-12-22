@@ -9,8 +9,15 @@ pipeline collecting *.tree could not tell a 500-trial search from an aborted one
 (#906).
 
 Checks, for both SIGINT and SIGTERM:
-  * the process shuts down through the cancellation seam rather than dying on the signal
+  * the process shuts down through the cancellation seam before it ends, and then ends
+    by the signal that interrupted it
   * the artifact's header reports fewer trials than were asked for
+
+Ending by the signal is what lets the caller tell an interrupted run from a failed one:
+a shell stops a script or a loop on Ctrl-C only when the child it waited for was itself
+killed by SIGINT, and SIGTERM gets its own status instead of sharing SIGINT's 130. The
+exit status no longer shows which way the process went down, so the message the seam
+prints on its way out is what proves the shutdown happened.
 """
 
 import signal
@@ -46,8 +53,15 @@ def _trials_in_header(tree_path: Path) -> tuple[int, int] | None:
     return None
 
 
-def _run_and_signal(binary: str, sig: int, work: Path) -> tuple[int, Path, bool]:
-    out_dir = work / f"out_{sig}"
+# Printed by the command line once the cancelled run has unwound. A process the signal
+# killed outright never gets to print it.
+SHUTDOWN_MESSAGE = "Interrupted."
+
+
+def _run_and_signal(
+    binary: str, sig: int, work: Path, deliveries: int
+) -> tuple[int, Path, bool, str]:
+    out_dir = work / f"out_{sig}_{deliveries}"
     out_dir.mkdir()
     process = subprocess.Popen(
         [
@@ -63,6 +77,7 @@ def _run_and_signal(binary: str, sig: int, work: Path) -> tuple[int, Path, bool]
         ],
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
+        text=True,
     )
     tree = out_dir / "net.tree"
     # Wait until at least one trial has been published, so there is an artifact to judge.
@@ -74,7 +89,8 @@ def _run_and_signal(binary: str, sig: int, work: Path) -> tuple[int, Path, bool]
     delivered = False
     if process.poll() is None:
         try:
-            process.send_signal(sig)
+            for _ in range(deliveries):
+                process.send_signal(sig)
             delivered = True
         except ProcessLookupError:
             # The run finished between the poll above and this call. Reported back as
@@ -82,11 +98,11 @@ def _run_and_signal(binary: str, sig: int, work: Path) -> tuple[int, Path, bool]
             # clean exit as a signal that was ignored.
             pass
     try:
-        process.wait(timeout=60)
+        _, stderr = process.communicate(timeout=60)
     except subprocess.TimeoutExpired:
         process.kill()
         raise SystemExit(f"signal {sig} did not stop the run within 60 s") from None
-    return process.returncode, tree, delivered
+    return process.returncode, tree, delivered, stderr
 
 
 # ctest reports this return code as a skip rather than a pass.
@@ -110,8 +126,16 @@ def main(argv: list[str]) -> int:
         work = Path(tmp)
         _write_network(work / "net.net")
 
-        for sig in (signal.SIGINT, signal.SIGTERM):
-            code, tree, delivered = _run_and_signal(binary, sig, work)
+        # Two deliveries at once are one request, not a second one: GNU timeout signals
+        # its child and then the child's process group. A repeated signal kills a run
+        # outright only after a pause, so this still has to go through the seam. The
+        # kernel may merge the pair into one delivery; check_shell_contract.py holds
+        # the case where it provably does not.
+        cases = [(sig, n) for sig in (signal.SIGINT, signal.SIGTERM) for n in (1, 2)]
+        for sig, deliveries in cases:
+            code, tree, delivered, stderr = _run_and_signal(
+                binary, sig, work, deliveries
+            )
 
             if not delivered:
                 # The whole budget finished before the signal could be sent. Nothing was
@@ -121,15 +145,24 @@ def main(argv: list[str]) -> int:
                 print(f"signal {sig}: the run finished before it could be interrupted")
                 continue
 
-            if code == -int(sig):
+            if code == 0:
+                print(f"signal {sig} was ignored: the run exited 0", file=sys.stderr)
+                return 1
+            if SHUTDOWN_MESSAGE not in stderr:
                 print(
-                    f"signal {sig} killed the process outright (rc {code}); it has to go "
-                    "through the cancellation seam so the run can shut down cleanly",
+                    f"signal {sig} killed the process outright (rc {code}, stderr "
+                    f"{stderr!r}); it has to go through the cancellation seam so the "
+                    "run can shut down cleanly",
                     file=sys.stderr,
                 )
                 return 1
-            if code == 0:
-                print(f"signal {sig} was ignored: the run exited 0", file=sys.stderr)
+            if code != -int(sig):
+                print(
+                    f"signal {sig}: the run shut down but exited {code}; it has to end "
+                    f"by the signal (rc {-int(sig)}) so the caller can tell it was "
+                    "interrupted",
+                    file=sys.stderr,
+                )
                 return 1
 
             if not tree.exists():
@@ -161,7 +194,8 @@ def main(argv: list[str]) -> int:
                 )
                 return 1
             print(
-                f"signal {sig}: rc {code}, artifact reports {ran} of {requested} trials"
+                f"signal {sig} x{deliveries}: rc {code}, artifact reports {ran} of "
+                f"{requested} trials"
             )
 
     return 0

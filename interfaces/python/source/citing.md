@@ -31,9 +31,10 @@ results that originate in the survey itself.
 }
 ```
 
-For the version-stamped software entry (recommended for reproducibility), visit
-<https://www.mapequation.org> and copy the BibTeX from the "How to cite" section
-there. It includes the current release version.
+For the version-stamped software entry (recommended for reproducibility), copy
+the BibTeX from
+[How to cite](https://mapequation.org/publications/#how-to-cite) on
+mapequation.org. It includes the current release version.
 
 ## Citing extensions
 
@@ -45,4 +46,4 @@ these papers.
 
 ## Going deeper
 
-Full publication list: <https://www.mapequation.org/publications.html>
+Full publication list: <https://mapequation.org/publications/>

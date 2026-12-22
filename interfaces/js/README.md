@@ -59,8 +59,10 @@ import { useInfomap } from "@mapequation/infomap/react";
 
 The hook exposes `run`, `runAsync`, `running`, `progress`, `output`,
 `outputText`, `clearOutput`, and `on`. It keeps `running` set until the worker
-finishes or errors, and it terminates active workers when the component
-unmounts. Console output collection is opt-in.
+finishes, errors or is stopped with `infomap.terminate(id)` or
+`infomap.terminateAll()`, and it terminates active workers when the component
+unmounts. Stopping a run rejects its `runAsync` promise with
+`Error("Infomap run terminated")`. Console output collection is opt-in.
 
 ```js
 const { outputText, run, running } = useInfomap(
@@ -171,6 +173,20 @@ the browser worker's `files` option:
 const result = await run(network, {
   args: ["--meta-data", "meta.clu", "-o", "clu"],
   files: { "meta.clu": "0 1\n1 1\n2 1\n3 2\n4 2\n5 2\n" },
+});
+```
+
+An initial partition, where the optimizer starts or, with `--no-infomap`, the
+partition to score, can be given in memory as `initialPartition`, in both
+`run(network, options)` and the browser worker's `infomap.run(options)`: module
+ids keyed by node id, as an object or a `Map`, or rows of `{ id, moduleId }`.
+On a multilayer network, give a `layerId` on every row to key it by physical
+node. Use it instead of `--cluster-data`, not with it:
+
+```js
+const result = await run(network, {
+  args: ["--no-infomap", "-o", "json"],
+  initialPartition: { 0: 1, 1: 1, 2: 1, 3: 2, 4: 2, 5: 2 },
 });
 ```
 

@@ -16,6 +16,35 @@ Upgrade an existing installation with:
 
 .. _PyPI: https://pypi.org/project/infomap/
 
+Optional dependencies
+---------------------
+
+Infomap has no required dependencies. Extras install the libraries that the
+adapters work with:
+
+.. code-block:: bash
+
+    pip install "infomap[networkx]"   # NetworkX graphs
+    pip install "infomap[igraph]"     # python-igraph graphs
+    pip install "infomap[all]"        # every adapter
+
+The extras are ``networkx``, ``igraph``, ``pandas``, ``scipy``, ``anndata``
+(for the AnnData adapter in :doc:`workflows/scanpy`; install Scanpy itself
+separately), ``graphrag`` (for the table adapter in :doc:`workflows/graphrag`),
+and ``all``. An extra only installs the libraries; if you already have them,
+plain ``pip install infomap`` is enough.
+
+conda
+-----
+
+Infomap is also on `conda-forge`_ for Linux and macOS:
+
+.. code-block:: bash
+
+    conda install -c conda-forge infomap
+
+.. _conda-forge: https://anaconda.org/conda-forge/infomap
+
 Command line interface
 ----------------------
 

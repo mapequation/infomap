@@ -7,11 +7,13 @@
 
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <random>
@@ -19,6 +21,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -506,18 +509,20 @@ struct InnerParallelThresholdRun {
   unsigned long threadsUsed = 0;
 };
 
-InnerParallelThresholdRun runInnerParallelThresholdNetwork(const std::string& flags)
+InnerParallelThresholdRun runInnerParallelThresholdNetwork(
+    const std::string& flags,
+    const std::function<void(InfomapWrapper&)>& addNetwork = addInnerParallelThresholdNetwork)
 {
   const std::string reportPath = "inner_parallel_threshold_report.json";
   std::remove(reportPath.c_str());
   InfomapWrapper im(infomap::test::defaultFlags("--directed --two-level --no-file-output --timing-json " + reportPath + " " + flags));
-  addInnerParallelThresholdNetwork(im);
+  addNetwork(im);
   im.run();
   infomap::test::checkRunSanity(im);
 
   const auto report = nlohmann::json::parse(infomap::test::readTextFile(reportPath));
   std::remove(reportPath.c_str());
-  return { im.getModules(), im.codelength(), im.getIndexCodelength(), report.at("threads_used").get<unsigned long>() };
+  return { im.getModules(1, im.haveMemory()), im.codelength(), im.getIndexCodelength(), report.at("threads_used").get<unsigned long>() };
 }
 
 TEST_CASE("Recorded teleportation stays stable across trial counts for the directed fixture [fast][core][flow]")
@@ -631,9 +636,9 @@ TEST_CASE("Directed regularization on both directions of a link with a self-link
   // link end, while its out- and in-weights count it as both an out-link and an in-link (#1204).
   const auto run = [](bool directed) {
     InfomapWrapper im(infomap::test::defaultFlags(std::string("--regularized --two-level -N 1 --seed 1") + (directed ? " --directed" : "")));
-    for (const auto& [source, target] : std::vector<std::pair<unsigned int, unsigned int>> { { 1, 2 }, { 1, 3 }, { 2, 3 }, { 3, 4 }, { 4, 5 }, { 4, 6 }, { 5, 6 } }) {
-      im.addLink(source, target);
-      if (directed) im.addLink(target, source);
+    for (const auto& link : std::vector<std::pair<unsigned int, unsigned int>> { { 1, 2 }, { 1, 3 }, { 2, 3 }, { 3, 4 }, { 4, 5 }, { 4, 6 }, { 5, 6 } }) {
+      im.addLink(link.first, link.second);
+      if (directed) im.addLink(link.second, link.first);
     }
     im.addLink(5, 5, 2.0);
     im.run();
@@ -652,6 +657,163 @@ TEST_CASE("Directed regularization on both directions of a link with a self-link
     CHECK(directed.second.at(entry.first) == doctest::Approx(entry.second).epsilon(1e-12));
   }
   infomap::test::checkApproxCodelength(directed.first, undirected.first, 1e-12);
+}
+
+namespace {
+
+// Two triangles joined by the link 3 4. With split, the links 1 2 and 3 4 are each listed as
+// half the weight in both directions, the second one reverse first.
+void addPairTriangles(InfomapWrapper& im, bool split)
+{
+  for (const auto& link : std::vector<std::pair<unsigned int, unsigned int>> { { 1, 3 }, { 2, 3 }, { 4, 5 }, { 4, 6 }, { 5, 6 } }) {
+    im.addLink(link.first, link.second, 1.0);
+  }
+  if (split) {
+    im.addLink(1, 2, 0.5);
+    im.addLink(2, 1, 0.5);
+    im.addLink(4, 3, 0.5);
+    im.addLink(3, 4, 0.5);
+  } else {
+    im.addLink(1, 2, 1.0);
+    im.addLink(3, 4, 1.0);
+  }
+}
+
+} // namespace
+
+TEST_CASE("A link a b and its opposite link b a are one link of an undirected run [fast][core][flow]")
+{
+  // Duplicate links are summed on input only when they have the same direction. An undirected
+  // run sums opposite links itself, so every degree it uses counts them once (#1366).
+  for (const std::string flags : { "", "--entropy-corrected", "--regularized", "--variable-markov-time" }) {
+    CAPTURE(flags);
+    InfomapWrapper single(infomap::test::defaultFlags(flags));
+    addPairTriangles(single, false);
+    single.run();
+    InfomapWrapper split(infomap::test::defaultFlags(flags));
+    addPairTriangles(split, true);
+    split.run();
+
+    CHECK(split.network().numLinks() == 7);
+    CHECK(split.network().numLinks() == single.network().numLinks());
+    CHECK(split.codelength() == single.codelength());
+    CHECK(split.getModules() == single.getModules());
+  }
+}
+
+TEST_CASE("Flow divides by the weight of the links the network holds, after remove_link too (#1543) [fast][core][flow]")
+{
+  // Above 2^53 doubles are 2 apart, so a running total of the link weights rounds each
+  // weight 1.5 added after the heavy link up to 2, and removing the heavy link leaves
+  // 10 for links that weigh 7.5. With weights 1 after a link of 1e20 it leaves 0.
+  struct Case {
+    double heavyWeight;
+    double weight;
+  };
+  for (const auto& c : { Case { 9007199254740992.0, 1.5 }, Case { 1e20, 1.0 } }) {
+    for (const std::string flags : { "--flow-model undirected", "--directed", "--flow-model rawdir", "--directed --regularized" }) {
+      CAPTURE(c.heavyWeight);
+      CAPTURE(flags);
+      const auto run = [&](bool throughHeavyLink) {
+        auto im = std::make_unique<InfomapWrapper>(infomap::test::defaultFlags(flags + " --two-level"));
+        if (throughHeavyLink) {
+          im->addLink(1, 3, c.heavyWeight);
+        }
+        for (const auto& link : std::vector<std::pair<unsigned int, unsigned int>> { { 1, 2 }, { 2, 3 }, { 3, 1 }, { 3, 4 }, { 4, 1 } }) {
+          im->addLink(link.first, link.second, c.weight);
+        }
+        if (throughHeavyLink) {
+          CHECK(im->removeLink(1, 3));
+        }
+        im->run();
+        return im;
+      };
+      const auto plain = run(false);
+      const auto removed = run(true);
+
+      double sumFlow = 0.0;
+      for (auto it = removed->iterLeafNodes(); !it.isEnd(); ++it) {
+        sumFlow += (*it).data.flow;
+      }
+      CHECK(sumFlow == doctest::Approx(1.0).epsilon(1e-12));
+      CHECK(removed->codelength() == doctest::Approx(plain->codelength()).epsilon(1e-12));
+    }
+  }
+}
+
+TEST_CASE("Opposite links a b and b a stay two links for the directed codings [fast][core][flow]")
+{
+  for (const std::string flags : { "--directed", "--flow-model undirdir" }) {
+    CAPTURE(flags);
+    InfomapWrapper im(infomap::test::defaultFlags(flags));
+    addPairTriangles(im, true);
+    im.run();
+    CHECK(im.network().numLinks() == 9);
+  }
+}
+
+TEST_CASE("A directed run after an undirected one reads the links as entered [fast][core][flow]")
+{
+  // The bindings choose the flow model per run, after the links are added, so the undirected
+  // run must not sum opposite links in the stored links (#1366).
+  InfomapWrapper fresh(infomap::test::defaultFlags("--directed"));
+  addPairTriangles(fresh, true);
+  fresh.run();
+
+  InfomapWrapper im(infomap::test::defaultFlags());
+  addPairTriangles(im, true);
+  im.run();
+  CHECK(im.network().numLinks() == 7);
+  im.run("--directed");
+  CHECK(im.network().numLinks() == 9);
+  CHECK(im.codelength() == fresh.codelength());
+  CHECK(im.getModules() == fresh.getModules());
+  im.run();
+  CHECK(im.network().numLinks() == 7);
+}
+
+TEST_CASE("A directed run after an undirected one gets uneven opposite weights back exactly [fast][core][flow]")
+{
+  // The undirected view sums 0.1 into 0.2, and 0.3000000000000000444 - 0.2 is not 0.1, so the
+  // links as entered must come back from what was set aside, not by subtracting (#1366). The
+  // dropped links 5 1, 6 3 and 7 4 sit at the start, middle and end of their rows.
+  const auto addLinks = [](InfomapWrapper& im) {
+    im.addLink(1, 5, 0.1);
+    im.addLink(5, 1, 0.2);
+    im.addLink(5, 6, 1.0);
+    im.addLink(3, 6, 0.1);
+    im.addLink(6, 2, 1.0);
+    im.addLink(6, 3, 0.2);
+    im.addLink(6, 7, 1.0);
+    im.addLink(4, 7, 0.1);
+    im.addLink(7, 2, 1.0);
+    im.addLink(7, 4, 0.7);
+  };
+  using Link = std::tuple<unsigned int, unsigned int, double>;
+  const auto linksOf = [](InfomapWrapper& im) {
+    std::vector<Link> links;
+    im.network().forEachLink([&](unsigned int s, unsigned int t, double weight, double&) { links.emplace_back(s, t, weight); });
+    return links;
+  };
+
+  InfomapWrapper fresh(infomap::test::defaultFlags("--directed"));
+  addLinks(fresh);
+  fresh.run();
+
+  InfomapWrapper im(infomap::test::defaultFlags());
+  addLinks(im);
+  im.run();
+  CHECK(im.network().numLinks() == 7);
+  // Node indices follow the sorted node ids, so index 0 is node 1 and index 4 is node 5
+  const auto view = linksOf(im);
+  CHECK(std::find(view.begin(), view.end(), Link { 0, 4, 0.1 + 0.2 }) != view.end());
+  CHECK(std::find(view.begin(), view.end(), Link { 3, 6, 0.1 + 0.7 }) != view.end());
+
+  im.run("--directed");
+  CHECK(im.network().numLinks() == 10);
+  CHECK(linksOf(im) == linksOf(fresh));
+  CHECK(im.codelength() == fresh.codelength());
+  CHECK(im.getModules() == fresh.getModules());
 }
 
 TEST_CASE("Regularization strength 0 matches its small-strength limit with dangling nodes [fast][core][flow]")
@@ -681,12 +843,12 @@ TEST_CASE("Regularization strength 0 matches its small-strength limit with dangl
 
   for (const std::string flags : { "--directed", "--directed --no-self-links", "", "--no-self-links" }) {
     CAPTURE(flags);
-    const auto [codelengthAtZero, partitionAtZero] = run(flags, "0");
-    const auto [codelengthNearZero, partitionNearZero] = run(flags, "1e-12");
+    const auto atZero = run(flags, "0");
+    const auto nearZero = run(flags, "1e-12");
 
-    CHECK(std::isfinite(codelengthAtZero));
-    infomap::test::checkApproxCodelength(codelengthAtZero, codelengthNearZero, 1e-9);
-    CHECK(partitionAtZero == partitionNearZero);
+    CHECK(std::isfinite(atZero.first));
+    infomap::test::checkApproxCodelength(atZero.first, nearZero.first, 1e-9);
+    CHECK(atZero.second == nearZero.second);
   }
 }
 
@@ -1183,12 +1345,42 @@ TEST_CASE("Inner parallelization above the size threshold reports the codelength
 
     InfomapWrapper check(infomap::test::defaultFlags("--directed --two-level --no-infomap " + flags));
     addInnerParallelThresholdNetwork(check);
-    check.setInitialPartition(result.modules);
+    infomap::test::setInitialPartition(check, result.modules);
     check.run();
 
     CHECK(check.getModules() == result.modules);
     infomap::test::checkApproxCodelength(check.codelength(), result.codelength, 1e-9);
     infomap::test::checkApproxCodelength(check.getIndexCodelength(), result.indexCodelength, 1e-9);
+  }
+}
+
+TEST_CASE("Inner parallelization stays serial above the size threshold for meta data and memory input [fast][core][flow][openmp]")
+{
+  // The meta and memory objectives opt out of the parallel sweep in
+  // shouldUseInnerParallelization(), as their move deltas are not thread-safe.
+  // The two fallback tests below run far below minNetworkSizeForInnerParallelization,
+  // where every objective takes the serial path, so they pass without the opt-out.
+  // On this network the plain map equation uses more than one thread (test above).
+  const auto withMetaData = [](InfomapWrapper& im) {
+    addInnerParallelThresholdNetwork(im);
+    for (unsigned int node = 0; node < 10000; ++node)
+      im.addMetaData(node, static_cast<int>(node / 40 % 5));
+  };
+  const auto withStates = [](InfomapWrapper& im) {
+    // Two state nodes per physical node, the links between state nodes.
+    for (unsigned int state = 0; state < 10000; ++state)
+      im.addStateNode(state, state / 2);
+    addInnerParallelThresholdNetwork(im);
+  };
+
+  const std::vector<std::pair<std::string, std::function<void(InfomapWrapper&)>>> inputs = {
+    { "meta data", withMetaData },
+    { "memory", withStates },
+  };
+  for (const auto& input : inputs) {
+    CAPTURE(input.first);
+    const auto result = runInnerParallelThresholdNetwork("--inner-parallelization --num-threads 4", input.second);
+    CHECK(result.threadsUsed == 1);
   }
 }
 
@@ -1673,8 +1865,7 @@ TEST_CASE("Bipartite teleportation teleports from a feature without links back (
   // in equal parts with --to-nodes. Then p1 = alpha/2 + (beta * p1/2)/2, so p1 = 0.075 /
   // 0.7875 = 2/21 and p2 = 19/21. Feature 3 gets beta * (p1/2 + p2) = 17/21. Doubled for
   // Markov time 2, 1 -> 3 and 1 -> 4 carry 2 * beta * p1/2 = 1.7/21, 2 -> 3 carries
-  // 2 * beta * p2 = 32.3/21 and 3 -> 2 carries 34/21. The flow stuck at 4 was dropped and
-  // the rest renormalized, which gave p1 = 0.0776.
+  // 2 * beta * p2 = 32.3/21 and 3 -> 2 carries 34/21.
   InfomapWrapper im(infomap::test::defaultFlags("-N 1 --seed 7 --directed --bipartite-teleportation --recorded-teleportation --to-nodes"));
   im.network().setBipartiteStartId(3);
   im.addLink(1, 3);
@@ -1908,6 +2099,65 @@ TEST_CASE("Directed bipartite flow matches the same links without the bipartite 
   CHECK(comparedNodes == 5);
 }
 
+TEST_CASE("A bipartite start id that no node has still splits the sides by id (#1438) [fast][core][flow]")
+{
+  // The start index was the start id's own index, so when no node had that id the
+  // lookup inserted it as index 0: every node became a feature node, the feature side
+  // was coded and the primary nodes got zero flow. Ids 1-4 are primary and 6-9 features
+  // whether the boundary is written as 5 or 6.
+  for (const auto* flags : { "-N 1 --seed 7 --two-level", "-N 1 --seed 7 --two-level --directed" }) {
+    std::map<unsigned int, std::map<unsigned int, double>> flowByStartId;
+    std::map<unsigned int, double> codelengthByStartId;
+    for (const unsigned int startId : { 5u, 6u }) {
+      InfomapWrapper im(infomap::test::defaultFlags(flags));
+      im.network().setBipartiteStartId(startId);
+      const std::vector<std::pair<unsigned int, unsigned int>> links = {
+        { 1, 6 }, { 1, 7 }, { 2, 6 }, { 2, 7 }, { 3, 8 }, { 3, 9 }, { 4, 8 }, { 4, 9 }, { 2, 8 }
+      };
+      for (const auto& link : links)
+        im.addLink(link.first, link.second);
+      im.run();
+      codelengthByStartId[startId] = im.codelength();
+      for (auto it = im.iterLeafNodes(); !it.isEnd(); ++it)
+        flowByStartId[startId][it->physicalId] = it->data.flow;
+    }
+    INFO(flags);
+    CHECK(codelengthByStartId[5] == doctest::Approx(codelengthByStartId[6]).epsilon(1e-12));
+    REQUIRE(flowByStartId[5].size() == flowByStartId[6].size());
+    for (const auto& entry : flowByStartId[6]) {
+      REQUIRE(flowByStartId[5].count(entry.first) == 1);
+      CHECK(flowByStartId[5][entry.first] == doctest::Approx(entry.second).epsilon(1e-12));
+    }
+    for (unsigned int primary = 1; primary <= 4; ++primary)
+      CHECK(flowByStartId[5][primary] > 0.0);
+  }
+}
+
+TEST_CASE("Undirected regularized flow counts a self-link in one direction (#1452) [fast][core][flow]")
+{
+  // Every link's flow was doubled for the two directions of an undirected link, so a
+  // self-link of weight 2 got the flow of four weight-1 directions. calcUndirectedFlow
+  // doubles only links between two nodes, and the regularized model now agrees.
+  for (const std::string flags : { "", "--regularized" }) {
+    InfomapWrapper im(infomap::test::defaultFlags("-N 1 --seed 7 " + flags));
+    im.addLink(1, 2);
+    im.addLink(2, 3);
+    im.addLink(3, 1);
+    im.addLink(3, 4);
+    im.addLink(4, 5);
+    im.addLink(5, 6);
+    im.addLink(6, 4);
+    im.addLink(1, 1, 2.0);
+    im.run();
+
+    INFO(flags);
+    const auto linkFlows = networkLinkFlows(im);
+    REQUIRE(linkFlows.count({ 1, 1 }) == 1);
+    REQUIRE(linkFlows.count({ 1, 2 }) == 1);
+    CHECK(linkFlows.at({ 1, 1 }) == doctest::Approx(linkFlows.at({ 1, 2 })).epsilon(1e-10));
+  }
+}
+
 TEST_CASE("Ordinary bipartite runs are unaffected by the flow post-condition [fast][core][flow]")
 {
   InfomapWrapper undirected(infomap::test::defaultFlags("-N 1 --seed 7"));
@@ -1923,6 +2173,82 @@ TEST_CASE("Ordinary bipartite runs are unaffected by the flow post-condition [fa
   // omitted redistribution was a uniform scale the projection cancelled -- but the
   // link flows were uniformly too small, which is what the codelength reads.
   infomap::test::checkApproxCodelength(directed.codelength(), 1.2649313331);
+}
+
+// A directed cycle of 20 states over 10 physical nodes, link i -> i+1 of weight i. Under
+// --regularized, the prior on a state network teleports with probability ~0.044 here, so
+// the power iteration shrinks its error by only ~0.95 per step.
+void addSlowCycle(InfomapWrapper& im)
+{
+  for (unsigned int s = 1; s <= 20; ++s) {
+    im.addStateNode(s, (s - 1) % 10 + 1);
+  }
+  for (unsigned int s = 1; s <= 20; ++s) {
+    im.addLink(s, s % 20 + 1, static_cast<double>(s));
+  }
+}
+
+TEST_CASE("Regularized flow iterates to convergence with no default iteration cap (#1353) [fast][core][flow]")
+{
+  // The old default cap of 400 iterations stopped this flow at error 2.6e-9 and scored
+  // partitions on a flow that was not stationary. On wikispeedia's state network the
+  // same cap left an error of 1e-3, and a partition scored 4.408 bits instead of 3.207.
+  InfomapWrapper im(infomap::test::defaultFlags("-N 1 --seed 7 --directed --regularized"));
+  addSlowCycle(im);
+
+  im.run();
+
+  REQUIRE(im.network().haveFlowConvergence());
+  CHECK(im.network().flowConverged());
+  CHECK(im.network().flowError() <= 1e-15);
+  // The plain iteration's measured contraction, which made it slow enough to accelerate.
+  CHECK(im.network().flowAccelerated());
+  CHECK(im.network().flowRate() > 0.95);
+  CHECK(im.network().flowRate() < 1.0);
+}
+
+TEST_CASE("Flow stops at its rounding floor when the tolerance is out of reach (#1353) [fast][core][flow]")
+{
+  // With --flow-tolerance 0 the change per step never reaches tolerance; it stops falling
+  // at the rounding floor instead. That is a converged flow, and the iteration has to end
+  // there by itself now that no default cap ends it.
+  InfomapWrapper im(infomap::test::defaultFlags("-N 1 --seed 7 --directed --flow-tolerance 0"));
+  addSlowCycle(im);
+
+  im.run();
+
+  REQUIRE(im.network().haveFlowConvergence());
+  CHECK(im.network().flowConverged());
+  CHECK(im.network().flowError() <= 1e3 * std::numeric_limits<double>::epsilon());
+  CHECK(im.network().flowIterations() < 1000);
+  // Teleporting at 0.15 bounds the contraction by 0.85, too fast to accelerate.
+  CHECK_FALSE(im.network().flowAccelerated());
+  CHECK(im.network().flowRate() <= 0.85 + 1e-6);
+}
+
+TEST_CASE("Flow acceleration stops where it does not pay for its cost (#1478) [fast][core][flow]")
+{
+  // A directed chain of 200 nodes, each with a self-link of weight 30 and a link of
+  // weight 1 to the next. At teleportation 0.001 the plain iteration is slow enough to
+  // be accelerated, yet acceleration does not help here: accelerating every step, as
+  // before #1478, took 9,861 steps where the plain iteration takes 8,350, and an
+  // accelerated step costs about two plain ones. The same happened on web-NotreDame at
+  // teleportation 0.01, where the flow took five times as long as the plain iteration.
+  InfomapWrapper im(infomap::test::defaultFlags("-N 1 --seed 7 --directed --teleportation-probability 0.001"));
+  for (unsigned int i = 1; i <= 200; ++i) {
+    im.addLink(i, i, 30.0);
+    if (i < 200) {
+      im.addLink(i, i + 1, 1.0);
+    }
+  }
+
+  im.run();
+
+  REQUIRE(im.network().haveFlowConvergence());
+  CHECK(im.network().flowConverged());
+  // Acceleration was tried and then given up for most of the iteration.
+  CHECK(im.network().flowAccelerated());
+  CHECK(im.network().flowAcceleratedIterations() < im.network().flowIterations() / 2);
 }
 
 } // namespace

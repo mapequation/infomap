@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import math
+import warnings
 
 import numpy as np
 import pytest
-from infomap import Infomap
+from infomap import Infomap, Network, Options, run
 from infomap.io.edge_index import add_edge_index
 
 
@@ -200,3 +201,53 @@ def test_add_edge_index_rejects_invalid_node_ids(make_infomap):
 
     with pytest.raises(ValueError, match="unique"):
         im.add_edge_index([[0], [1]], node_ids=["a", "a"])
+
+
+# The same edges run directed as a (2, E) array but undirected as a list of
+# pairs, so an edge index whose direction the caller left implicit warns.
+_TWO_TRIANGLES = np.array(
+    [[0, 1, 1, 2, 2, 0, 3, 4, 4, 5, 5, 3, 2], [1, 2, 0, 3, 1, 2, 4, 5, 3, 3, 4, 5, 3]]
+)
+
+
+def test_run_warns_that_an_edge_index_is_read_as_directed():
+    with pytest.warns(UserWarning, match="edge index as directed") as records:
+        result = run(_TWO_TRIANGLES)
+
+    assert records[0].filename == __file__
+    assert result.flow_model == "directed"
+
+
+def test_from_edge_index_without_directed_warns():
+    with pytest.warns(UserWarning, match="directed=False") as records:
+        network = Network.from_edge_index(_TWO_TRIANGLES)
+
+    assert records[0].filename == __file__
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        explicit = Network.from_edge_index(_TWO_TRIANGLES, directed=True)
+    assert network.run().codelength == explicit.run().codelength
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda: Network.from_edge_index(_TWO_TRIANGLES, directed=True),
+        lambda: Network.from_edge_index(_TWO_TRIANGLES, directed=False),
+        lambda: run(_TWO_TRIANGLES, options=Options(flow_model="directed")),
+        lambda: run(_TWO_TRIANGLES, options=Options(directed=False)),
+        lambda: run(_TWO_TRIANGLES, args="--flow-model undirected"),
+    ],
+    ids=["directed", "undirected", "flow-model", "options-directed", "args"],
+)
+def test_stated_direction_does_not_warn(call):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        call()
+
+
+def test_invalid_edge_index_raises_before_warning():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(ValueError, match="negative node ids"):
+            Network.from_edge_index([[0, -1], [1, 2]])

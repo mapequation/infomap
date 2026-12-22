@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import warnings
 from collections.abc import Mapping
+from numbers import Integral, Real
 from typing import TYPE_CHECKING, Any
 
-from .._options import _UNSET
+from .._options import _UNSET, _external_stacklevel
 from ._arrays import apply_node_meta_data, community_node_data
 
 if TYPE_CHECKING:
@@ -16,14 +18,73 @@ if TYPE_CHECKING:
 __all__ = ["find_communities"]
 
 
+# The engine's node ids are unsigned 32-bit ints.
+_MAX_NODE_ID = 2**32 - 1
+
+
+def _is_node_id(label):
+    # ``Integral`` rather than ``int``: a NumPy integer is not an ``int``, and
+    # a graph built from an array carries them as labels. Bools are excluded
+    # (``True`` is an ``Integral``; ``numpy.bool_`` is not).
+    return (
+        isinstance(label, Integral)
+        and not isinstance(label, bool)
+        and 0 <= int(label) <= _MAX_NODE_ID
+    )
+
+
 def _label_to_internal_id(labels):
     if not labels:
         return {}
-    # Identity map only when EVERY label is an int (bools excluded): a mix like
-    # [1, "a"] must enumerate, or "a" would map to itself and reach add_node.
-    if all(isinstance(label, int) and not isinstance(label, bool) for label in labels):
-        return {label: label for label in labels}
+    # Identity map only when EVERY label is an integer (bools excluded) that
+    # the engine takes as a node id: a mix like [1, "a"] must enumerate, or "a"
+    # would map to itself and reach add_node, and so must a negative or too
+    # large int, such as networkx's own -1. The id is a plain ``int`` whatever
+    # integer type the label is, so the engine and the result keys never see a
+    # NumPy scalar.
+    if all(_is_node_id(label) for label in labels):
+        return {label: int(label) for label in labels}
     return {label: index for index, label in enumerate(labels)}
+
+
+# How many edges the unread-weight check inspects. It only runs when no edge
+# carried the weight key, and a sample is enough to name the candidates.
+_UNREAD_WEIGHT_SAMPLE = 100
+
+
+def _warn_unread_edge_weights(g, weight):
+    """Warn that numeric edge data was not read as link weights.
+
+    The adapter reads one edge-data key (``weight="weight"`` by default) and
+    falls back to weight 1 where it is missing. A graph built with another key,
+    such as ``nx.from_pandas_edgelist(df, edge_attr="passengers")``, therefore
+    ran unweighted with no sign that its numbers were ignored. Called only when
+    no edge carried ``weight``, so it costs nothing on a graph that has it.
+    """
+    candidates = []
+    for index, (_source, _target, data) in enumerate(g.edges.data()):
+        if index >= _UNREAD_WEIGHT_SAMPLE:
+            break
+        for key, value in data.items():
+            if (
+                isinstance(value, Real)
+                and not isinstance(value, bool)
+                and key not in candidates
+            ):
+                candidates.append(key)
+    if not candidates:
+        return
+    names = ", ".join(repr(key) for key in candidates)
+    warnings.warn(
+        f"no edge has a {weight!r} attribute, so every link got weight 1, but "
+        f"the edges carry other numeric data: {names}. To use one as the link "
+        f"weight, name it: infomap.Network.from_networkx(g, "
+        f"weight={candidates[0]!r}) or infomap.find_communities(g, "
+        f"weight={candidates[0]!r}). Pass weight=None to run unweighted "
+        "without this warning.",
+        UserWarning,
+        stacklevel=_external_stacklevel(),
+    )
 
 
 def _announce_removed_fields(options, infomap_options):
@@ -361,12 +422,12 @@ def add_networkx_graph(
         phys_labels = [node_ids[node] for node in nodes]
         phys_map = _label_to_internal_id(_stable_unique_labels(phys_labels))
 
-        if not isinstance(phys_labels[0], int):
-            for label, _node_id in phys_map.items():
-                infomap.set_name(_node_id, str(label))
-        else:
-            for label in phys_map:
-                infomap.set_name(label, f"{label}")
+        # Name each physical node by its id in phys_map, not by its label: the
+        # two differ whenever the labels were enumerated, which an int first
+        # label does not rule out.
+        infomap.set_names(
+            [(_node_id, str(label)) for label, _node_id in phys_map.items()]
+        )
 
         if is_multilayer_network:
             # Same naming rule as the state-network branch below (#798).
@@ -380,19 +441,27 @@ def add_networkx_graph(
                     name=node_name,
                 )
         else:
-            for state_label, state_name in g.nodes.data("name"):
-                node_name = _state_label_name(state_label, state_name)
-                infomap.add_state_node(
-                    node_map[state_label],
-                    phys_map[node_ids[state_label]],
-                    name=node_name,
-                )
+            infomap.add_state_nodes(
+                [
+                    (
+                        node_map[state_label],
+                        phys_map[node_ids[state_label]],
+                        _state_label_name(state_label, state_name),
+                    )
+                    for state_label, state_name in g.nodes.data("name")
+                ]
+            )
     else:
-        for node, name in g.nodes.data("name"):
-            _node_id = node_map[node]
-            node_name = _state_label_name(node, name)
-            infomap.add_node(_node_id, name=node_name)
+        infomap.add_nodes(
+            [
+                (node_map[node], _state_label_name(node, name))
+                for node, name in g.nodes.data("name")
+            ]
+        )
 
+    # Whether any edge carried the weight key; the unread-weight warning below
+    # only applies when none did.
+    weight_seen = weight is None
     if is_multilayer_network:
         for source, target, data in g.edges.data():
             source_state_id = node_map[source]
@@ -401,7 +470,11 @@ def add_networkx_graph(
             target_layer_id = layer_ids[target]
             source_node_id = phys_map[node_ids[source]]
             target_node_id = phys_map[node_ids[target]]
-            edge_weight = data[weight] if weight is not None and weight in data else 1.0
+            if weight is not None and weight in data:
+                edge_weight = data[weight]
+                weight_seen = True
+            else:
+                edge_weight = 1.0
 
             if multilayer_inter_intra_format:
                 if source_layer_id == target_layer_id:
@@ -434,8 +507,15 @@ def add_networkx_graph(
                 )
     else:
         for source, target, data in g.edges.data():
-            edge_weight = data[weight] if weight is not None and weight in data else 1.0
+            if weight is not None and weight in data:
+                edge_weight = data[weight]
+                weight_seen = True
+            else:
+                edge_weight = 1.0
             infomap.add_link(node_map[source], node_map[target], edge_weight)
+
+    if not weight_seen:
+        _warn_unread_edge_weights(g, weight)
 
     if meta_attribute is not None:
         encoding = apply_node_meta_data(

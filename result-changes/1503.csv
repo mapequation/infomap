@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,output,"R Infomap()$remove_links() with a matrix or data frame: removes the links its rows name, as add_links() reads them. A data frame was read by columns and removed other links; a matrix failed with subscript out of bounds.",1475,1503

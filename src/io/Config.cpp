@@ -101,17 +101,6 @@ namespace {
     }
   }
 
-  // Whether the caller actually passed --num-trials/-N, as opposed to landing on
-  // its default. parsedOptions records the long name whichever form was typed.
-  bool numTrialsGivenExplicitly(const Config& config)
-  {
-    for (const auto& option : config.parsedOptions) {
-      if (option.longName == "num-trials")
-        return true;
-    }
-    return false;
-  }
-
   void applyOptionInteractions(Config& config)
   {
     if (config.regularized) {
@@ -150,7 +139,7 @@ namespace {
     // come from this catalog -- this option is the counter-example, since
     // --converge makes "given as 1" mean something different from "not given".
     // Fixing it belongs in the generator (the residue recorded in #914).
-    const bool trialCapWasChosen = numTrialsGivenExplicitly(config) || config.numTrials != 1;
+    const bool trialCapWasChosen = config.isOptionGiven("num-trials") || config.numTrials != 1;
     if (config.convergeTrials && !config.noInfomap && !trialCapWasChosen) {
       config.numTrials = Config::convergeDefaultMaxTrials;
     }
@@ -167,6 +156,17 @@ namespace {
     const unsigned int maxLargestLayerId = Config::maxMatchableMultilayerIds;
     if (config.matchableMultilayerIds > maxLargestLayerId) {
       throw std::runtime_error(fmt::format(FMT_STRING("--matchable-multilayer-ids {} is too large: the largest layer id must be at most {}, so the state id shift stays within 32 bits"), config.matchableMultilayerIds, maxLargestLayerId));
+    }
+  }
+
+  // Each link's Markov time is the largest local scale divided by its own, and both
+  // are floored at this value, so it ends up as a divisor. At 0 a node without flow
+  // got an infinite scale: the directed run reported codelength nan, wrote no output
+  // and exited 0. A negative value turned link flows negative.
+  void validateVariableMarkovTimeMinScale(const Config& config)
+  {
+    if (!(config.variableMarkovTimeMinLocalScale > 0)) {
+      throw std::runtime_error(fmt::format(FMT_STRING("--variable-markov-min-scale must be positive, got {:g}"), config.variableMarkovTimeMinLocalScale));
     }
   }
 
@@ -454,7 +454,16 @@ namespace {
     {
       const ScopedParseSilence parseSilence(flagsRequestSilence(flags));
 
-      api.parseArgs(flags);
+      try {
+        api.parseArgs(flags);
+      } catch (const UsageError& e) {
+        // A library caller reads the usage hint where it reads everything else the
+        // engine says, on its log. The command line prints it on stderr next to
+        // the error it explains (infomap::run), so it is left alone here.
+        if (!isCLI)
+          Log() << e.usage();
+        throw;
+      }
       config.parsedOptions = api.getUsedOptionArguments();
 
       rejectDeprecatedAliases(staging);
@@ -510,6 +519,14 @@ Config::Config(const std::string& flags, bool isCLI) : isCLI(isCLI)
   buildConfigFromFlags(*this, flags, isCLI);
 }
 
+// parsedOptions records the long name whichever form was typed.
+bool Config::isOptionGiven(const std::string& longName) const
+{
+  return std::any_of(parsedOptions.begin(), parsedOptions.end(), [&longName](const ParsedOption& option) {
+    return option.longName == longName && !option.negated;
+  });
+}
+
 void Config::adaptDefaults()
 {
   auto outputs = io::split(outputFormats, ',');
@@ -534,6 +551,7 @@ void Config::adaptDefaults()
   applyOptionInteractions(*this);
   validateConvergeTrials(*this);
   validateMatchableMultilayerIds(*this);
+  validateVariableMarkovTimeMinScale(*this);
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   applyAndValidateLossyInteraction(*this);
 #endif

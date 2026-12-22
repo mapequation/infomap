@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,partition codelength output,"Python SciPy adapter with weighted=False (Network.from_scipy_sparse_matrix, Infomap.add_scipy_sparse_matrix, infomap.tl.infomap with use_weights=False): stored zeros in the matrix add no link, as with weighted=True. Each stored entry was a weight-1 link, so entries zeroed by an in-place threshold came back as full links.",1440,1486

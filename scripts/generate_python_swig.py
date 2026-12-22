@@ -10,7 +10,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 INTERFACE_FILE = REPO_ROOT / "interfaces" / "swig" / "Infomap.i"
-REQUIRED_SWIG_VERSION = "4.4.1"
+REQUIRED_SWIG_VERSION = "4.5.1"
 
 
 def github_actions_escape(value: str) -> str:
@@ -55,7 +55,7 @@ def validate_swig_version(swig_command: str) -> None:
         raise RuntimeError(
             "Tracked Python SWIG outputs must be generated with "
             f"SWIG {REQUIRED_SWIG_VERSION}, but got {version} from {swig_command}. "
-            "Install the required SWIG version or point SWIG=/path/to/swig-4.4.1."
+            "Install the required SWIG version or point SWIG=/path/to/swig-4.5.1."
         )
 
 
