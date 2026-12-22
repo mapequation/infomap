@@ -123,6 +123,15 @@ protected:
 
   bool shouldUseInnerParallelization() const;
 
+  // Whether a node left alone in its module follows the linked node that just moved out
+  bool movesSingleConnectedNodeAlong() const;
+
+  // Whether the empty modules are listed anew after predefined moves. A node that enters an
+  // empty module takes the last one off the list, which is the entered one only in the move
+  // loop. After predefined moves the list can name modules in use, and the move loop then
+  // finds an empty module only once.
+  bool relistsEmptyModulesAfterPredefinedMoves() const;
+
   unsigned int tryMoveEachNodeIntoBestModule() override;
 
   unsigned int tryMoveEachNodeIntoBestModuleInParallel() override;
@@ -369,6 +378,43 @@ inline bool InfomapOptimizer<LossyMapEquation>::shouldUseInnerParallelization() 
 }
 #endif
 
+#if INFOMAP_FEATURE_METADATA_ENCODING
+template <>
+inline bool InfomapOptimizer<MetaDataEncodingMapEquation>::shouldUseInnerParallelization() const
+{
+  // MetaDataEncodingMapEquation keeps the group records of each module, which are updated
+  // together with accepted moves; keep it on the serial path for now.
+  return false;
+}
+
+template <>
+inline bool InfomapOptimizer<MetaDataEncodingMapEquation>::movesSingleConnectedNodeAlong() const
+{
+  // A link between two nodes of different classes carries little of their coded flow, so the
+  // node left behind is often best off alone. It is marked dirty and decides for itself.
+  return false;
+}
+
+template <>
+inline bool InfomapOptimizer<MetaDataEncodingMapEquation>::relistsEmptyModulesAfterPredefinedMoves() const
+{
+  // A module that mixes classes splits into one part per class, each into a module of its own
+  return true;
+}
+#endif
+
+template <typename Objective>
+inline bool InfomapOptimizer<Objective>::movesSingleConnectedNodeAlong() const
+{
+  return true;
+}
+
+template <typename Objective>
+inline bool InfomapOptimizer<Objective>::relistsEmptyModulesAfterPredefinedMoves() const
+{
+  return false;
+}
+
 template <typename Objective>
 inline bool InfomapOptimizer<Objective>::shouldUseInnerParallelization() const
 {
@@ -457,6 +503,14 @@ void InfomapOptimizer<Objective>::moveActiveNodesToPredefinedModules(const std::
 
   for (unsigned int i = 0; i < numNodes; ++i) {
     moveNodeToPredefinedModule(*network[i], modules[i]);
+  }
+
+  if (relistsEmptyModulesAfterPredefinedMoves()) {
+    m_emptyModules.clear();
+    for (unsigned int i = 0; i < numNodes; ++i) {
+      if (m_moduleMembers[i] == 0)
+        m_emptyModules.push_back(i);
+    }
   }
 }
 
@@ -787,7 +841,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
       }
 
       // Move single connected nodes to same module
-      if (numLinkedNodesInOldModule == 1 && m_moduleMembers[oldModuleIndex] == 1) {
+      if (numLinkedNodesInOldModule == 1 && m_moduleMembers[oldModuleIndex] == 1 && movesSingleConnectedNodeAlong()) {
         moveNodeToPredefinedModule(*nodeInOldModule, bestModuleIndex);
         ++numMoved;
         // Mark neighbours as dirty

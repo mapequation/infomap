@@ -20,6 +20,10 @@
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
 #include "LossyMapEquation.h"
 #endif
+#if INFOMAP_FEATURE_METADATA_ENCODING
+#include "MetaDataEncodingFlow.h"
+#include "MetaDataEncodingMapEquation.h"
+#endif
 #include "InfomapOptimizer.h"
 #include "../io/InfomapError.h"
 #include "../io/RunReport.h"
@@ -213,6 +217,31 @@ namespace {
     Config& m_config;
     unsigned long m_previous;
   };
+
+#if INFOMAP_FEATURE_METADATA_ENCODING
+  // A search that continues from a class move or returns to a kept partition runs a part of
+  // the tune loop only. Give the limit back on the way out, including when the run is interrupted.
+  class ScopedTuneIterationLimit {
+  public:
+    ScopedTuneIterationLimit(Config& config, unsigned int limit)
+        : m_config(config), m_previous(config.tuneIterationLimit)
+    {
+      m_config.tuneIterationLimit = limit;
+    }
+
+    ~ScopedTuneIterationLimit()
+    {
+      m_config.tuneIterationLimit = m_previous;
+    }
+
+    ScopedTuneIterationLimit(const ScopedTuneIterationLimit&) = delete;
+    ScopedTuneIterationLimit& operator=(const ScopedTuneIterationLimit&) = delete;
+
+  private:
+    Config& m_config;
+    unsigned int m_previous;
+  };
+#endif
 
   // A one-level tree path -- `2 0.15 "A" 1` -- names a top-level slot without saying
   // what sits in it, and its two readings are different partitions: "the root's second
@@ -1008,6 +1037,13 @@ private:
       m_infomap.bipartite = true;
     }
 
+#if INFOMAP_FEATURE_METADATA_ENCODING
+    if (m_infomap.metaDataEncoding) {
+      auto timer = m_timing.scope("meta_data_encoding_flow_s");
+      calculateMetaDataEncodingFlow();
+    }
+#endif
+
     {
       auto timer = m_timing.scope("init_network_s");
       m_infomap.initNetwork(m_network);
@@ -1019,6 +1055,54 @@ private:
     checkFlowPostCondition();
     warnOnObjectiveOptionsNotApplied();
   }
+
+#if INFOMAP_FEATURE_METADATA_ENCODING
+  // The coded flow is kept per cell, the nodes of one class in one module of the network as
+  // it is without the metadata. Those modules come from a run of the ordinary map equation
+  // on this network, which reads the flow that is calculated already.
+  void calculateMetaDataEncodingFlow()
+  {
+    // Decided from the input, which is not read when the flags are checked
+    if (m_infomap.haveMemory() || m_infomap.isMultilayerNetwork() || m_network.haveMemoryInput())
+      throw std::runtime_error("--meta-data-encoding does not support memory or multilayer input");
+    if (m_infomap.flowModel != FlowModel::undirected)
+      throw std::runtime_error("--meta-data-encoding requires undirected flow");
+    if (m_network.numMetaDataColumns() != 1)
+      throw std::runtime_error("--meta-data-encoding requires meta data with one value per node");
+    if (m_network.numNodes() > m_infomap.metaDataEncodingExactLimit)
+      throw std::runtime_error(fmt::format(FMT_STRING("--meta-data-encoding solves its coded flow exactly, which is limited to {} nodes by --meta-data-encoding-exact-limit. The network has {} nodes."), m_infomap.metaDataEncodingExactLimit, m_network.numNodes()));
+
+    Config plainConfig = m_infomap.getConfig();
+    plainConfig.metaDataEncoding = false;
+    plainConfig.metaDataEncodingFlow.reset();
+    plainConfig.metaDataFile.clear();
+    plainConfig.numMetaDataDimensions = 0;
+    plainConfig.clusterDataFile.clear();
+    plainConfig.noInfomap = false;
+    plainConfig.twoLevel = true;
+    plainConfig.numTrials = 1;
+    plainConfig.parallelTrials = false;
+
+    std::vector<unsigned int> plainModules;
+    {
+      Log::ScopedMute mutePlainRun;
+      InfomapBase plain(plainConfig);
+      plain.m_ignoreMetaData = true;
+      plain.initNetwork(m_network);
+      plain.runPartition();
+      std::unordered_map<const InfoNode*, unsigned int> moduleIndex;
+      plainModules.reserve(plain.numLeafNodes());
+      for (const InfoNode* leaf : plain.leafNodes())
+        plainModules.push_back(moduleIndex.insert(std::make_pair(leaf->parent, static_cast<unsigned int>(moduleIndex.size()))).first->second);
+    }
+
+    m_infomap.metaDataEncodingFlow = infomap::calculateMetaDataEncodingFlow(m_network, plainModules, m_infomap);
+    const auto& flow = *m_infomap.metaDataEncodingFlow;
+    Console::detail(1, "meta-data encoding: {} classes, {} cells, {:.1f} kept groups per node, {} solver iterations", flow.numClasses, flow.numCells, flow.numNodes > 0 ? static_cast<double>(flow.groupData.size()) / flow.numNodes : 0.0, flow.numSolverIterations);
+    if (flow.maxRowSumError > 1e-6)
+      Console::warn(0, "--meta-data-encoding: the walkers of some node are not all coded, {:g} of them are left. The coded flow does not sum to the node flow.", flow.maxRowSumError);
+  }
+#endif
 
   // Options that are accepted, echoed in the run banner and recorded in the run metadata as
   // active, but that the objective this input selects does not act on. Silence made them read as
@@ -2491,6 +2575,15 @@ void InfomapBase::generateSubNetwork(Network& network)
   unsigned int numNodes = network.numNodes();
   auto& metaData = network.metaData();
   numMetaDataDimensions = network.numMetaDataColumns();
+#if INFOMAP_FEATURE_METADATA_ENCODING
+  if (m_ignoreMetaData)
+    numMetaDataDimensions = 0;
+  // Under the metadata-dependent encoding the nodes and links carry the coded flow, not the
+  // flow of the walk
+  const MetaDataEncodingFlow* codedFlow = metaDataEncoding ? metaDataEncodingFlow.get() : nullptr;
+  if (metaDataEncoding && (codedFlow == nullptr || codedFlow->numNodes != numNodes))
+    throw std::runtime_error("--meta-data-encoding needs its coded flow before the network is built. Run through run().");
+#endif
 
   Console::detail(1, "build internal network with {} nodes and {} links", numNodes, network.numLinks());
   if (!metaData.empty()) {
@@ -2547,7 +2640,17 @@ void InfomapBase::generateSubNetwork(Network& network)
         node->ensureExtras().metaData = std::vector<int>(numMetaDataDimensions, -1);
       }
     }
-    sumNodeFlow += networkNode.flow;
+#if INFOMAP_FEATURE_METADATA_ENCODING
+    if (codedFlow != nullptr) {
+      const auto nodeIndex = static_cast<unsigned int>(m_leafNodes.size());
+      node->data.flow = codedFlow->codedFlow[nodeIndex];
+      node->data.enterFlow = codedFlow->enterFlow[nodeIndex];
+      node->data.exitFlow = codedFlow->exitFlow[nodeIndex];
+      node->data.danglingFlow = 0.0;
+      node->ensureExtras().layerTeleFlowData.assign(codedFlow->groupData.begin() + codedFlow->groupOffsets[nodeIndex], codedFlow->groupData.begin() + codedFlow->groupOffsets[nodeIndex + 1]);
+    }
+#endif
+    sumNodeFlow += node->data.flow;
     sumTeleFlow += networkNode.teleFlow;
     m_root.addChild(node);
     nodeIndexMap[networkNode.id] = m_leafNodes.size();
@@ -2564,12 +2667,28 @@ void InfomapBase::generateSubNetwork(Network& network)
     Console::detail(1, "rescale link flow with global Markov time {:g}", markovTime);
   }
 
-  network.forEachLink([&](unsigned int sourceIndex, unsigned int targetIndex, double weight, double& flow) {
-    // Ignore self-links in optimization as it doesn't change enter/exit flow on modular level
-    if (sourceIndex != targetIndex) {
-      m_leafNodes[sourceIndex]->addOutEdge(*m_leafNodes[targetIndex], weight, flow * markovTime);
+#if INFOMAP_FEATURE_METADATA_ENCODING
+  if (codedFlow != nullptr) {
+    // A step is coded at different rates in the two directions of a link, so each link is two
+    // edges. The enter and exit flow of the nodes also hold the steps that are coded later,
+    // which no edge carries, so they are not summed from the edges.
+    m_calculateEnterExitFlow = false;
+    m_edgePool.reserve(codedFlow->linkTargets.size());
+    for (unsigned int sourceIndex = 0; sourceIndex < numNodes; ++sourceIndex) {
+      for (unsigned int e = codedFlow->linkOffsets[sourceIndex]; e < codedFlow->linkOffsets[sourceIndex + 1]; ++e) {
+        const unsigned int targetIndex = codedFlow->linkTargets[e];
+        if (sourceIndex != targetIndex)
+          m_leafNodes[sourceIndex]->addOutEdge(*m_leafNodes[targetIndex], codedFlow->linkWeights[e], codedFlow->linkFlows[e]);
+      }
     }
-  });
+  } else
+#endif
+    network.forEachLink([&](unsigned int sourceIndex, unsigned int targetIndex, double weight, double& flow) {
+      // Ignore self-links in optimization as it doesn't change enter/exit flow on modular level
+      if (sourceIndex != targetIndex) {
+        m_leafNodes[sourceIndex]->addOutEdge(*m_leafNodes[targetIndex], weight, flow * markovTime);
+      }
+    });
 
   if (variableMarkovTime) {
     Console::detail(1, "rescale link flow with variable Markov time");
@@ -2597,7 +2716,8 @@ void InfomapBase::generateSubNetwork(Network& network)
       entropy -= infomath::plogp(e->data.weight);
       sumOut += e->data.weight;
     }
-    if (isUndirectedFlow()) {
+    // An undirected link is one edge, an out-edge of one end only. The coded flow lists it from both.
+    if (isUndirectedFlow() && hasSymmetricLinkFlow()) {
       for (InfoEdge* e : node.inEdges()) {
         entropy -= infomath::plogp(e->data.weight);
         sumOut += e->data.weight;
@@ -3082,6 +3202,146 @@ void InfomapBase::partition()
   checkInvariants(m_root, "the two-level partition");
 }
 
+#if INFOMAP_FEATURE_METADATA_ENCODING
+std::vector<unsigned int> InfomapBase::topModuleOfLeafNodes() const
+{
+  std::vector<unsigned int> modules(numLeafNodes());
+  std::unordered_map<const InfoNode*, unsigned int> moduleIndex;
+  for (unsigned int i = 0; i < numLeafNodes(); ++i) {
+    const auto inserted = moduleIndex.insert(std::make_pair(m_leafNodes[i]->parent, static_cast<unsigned int>(moduleIndex.size())));
+    modules[i] = inserted.first->second;
+  }
+  return modules;
+}
+
+unsigned int InfomapBase::moveClasses()
+{
+  const MetaDataEncodingFlow& flow = *metaDataEncodingFlow;
+  const unsigned int numNodes = numLeafNodes();
+  const unsigned int numClasses = flow.numClasses;
+  const unsigned int mixed = numClasses;
+  const unsigned int unset = numClasses + 1;
+  // Every move shortens the codelength, so the moves end. The limit bounds the time they take.
+  const unsigned int maxMoves = 2 * numClasses + 2;
+
+  unsigned int numMoves = 0;
+  std::vector<unsigned int> candidate(numNodes);
+  while (numMoves < maxMoves) {
+    const std::vector<unsigned int> modules = topModuleOfLeafNodes();
+    const unsigned int numModules = *std::max_element(modules.begin(), modules.end()) + 1;
+    std::vector<unsigned int> moduleClass(numModules, unset);
+    for (unsigned int i = 0; i < numNodes; ++i) {
+      unsigned int& known = moduleClass[modules[i]];
+      known = known == unset || known == flow.nodeClass[i] ? flow.nodeClass[i] : mixed;
+    }
+    std::vector<unsigned int> numPureModules(numClasses, 0);
+    std::vector<unsigned int> firstPureModule(numClasses, numModules);
+    for (unsigned int m = 0; m < numModules; ++m) {
+      if (moduleClass[m] < numClasses && numPureModules[moduleClass[m]]++ == 0)
+        firstPureModule[moduleClass[m]] = m;
+    }
+    std::vector<char> classInMixedModule(numClasses, 0);
+    for (unsigned int i = 0; i < numNodes; ++i) {
+      if (moduleClass[modules[i]] == mixed)
+        classInMixedModule[flow.nodeClass[i]] = 1;
+    }
+
+    double bestCodelength = flow.codelength(modules) - minimumCodelengthImprovement;
+    std::vector<unsigned int> bestModules;
+    auto price = [&]() {
+      const double codelength = flow.codelength(candidate);
+      if (codelength < bestCodelength) {
+        bestCodelength = codelength;
+        bestModules = candidate;
+      }
+    };
+    for (unsigned int c = 0; c < numClasses; ++c) {
+      // With no module of its own the class gathers in a new one, which exists as the
+      // class then stands in modules that it shares, fewer than there are nodes.
+      const unsigned int target = firstPureModule[c];
+      // The modules that hold only this class, as one module
+      if (numPureModules[c] > 1) {
+        for (unsigned int i = 0; i < numNodes; ++i)
+          candidate[i] = moduleClass[modules[i]] == c ? target : modules[i];
+        price();
+      }
+      // The whole class as one module, also the nodes that share a module with other classes
+      if (classInMixedModule[c]) {
+        for (unsigned int i = 0; i < numNodes; ++i)
+          candidate[i] = flow.nodeClass[i] == c ? target : modules[i];
+        price();
+      }
+    }
+    if (bestModules.empty())
+      break;
+
+    // Merge and fine-tune from the move. The coarse-tune waits for the search that follows.
+    ScopedTuneIterationLimit mergeAndFineTune(*this, 2);
+    initPartition(bestModules, false);
+    partition();
+    ++numMoves;
+  }
+  return numMoves;
+}
+
+void InfomapBase::partitionMetaDataEncoding()
+{
+  const bool startsFromGivenModules = haveModules();
+  partition();
+  if (metaDataEncodingNoClassMoves || haveHardPartition())
+    return;
+
+  // Class moves until none gains, each round followed by the whole tune loop
+  auto searchWithClassMoves = [this]() {
+    Log::ScopedMute mute;
+    unsigned int numMoves = 0;
+    for (unsigned int moves = moveClasses(); moves > 0; moves = moveClasses()) {
+      numMoves += moves;
+      partition();
+    }
+    return numMoves;
+  };
+  auto summary = [this]() {
+    return fmt::format(FMT_STRING("codelength {}, {} modules"), io::toPrecision(m_hierarchicalCodelength), numTopModules());
+  };
+
+  const unsigned int numMoves = searchWithClassMoves();
+  if (numMoves > 0)
+    Console().status("Class moves", fmt::format(FMT_STRING("{} {} {}"), numMoves, Console::arrow(), summary()));
+  if (startsFromGivenModules)
+    return;
+
+  std::vector<unsigned int> bestModules = topModuleOfLeafNodes();
+  double bestCodelength = m_hierarchicalCodelength;
+  bool treeIsBest = true;
+  const std::pair<const char*, const std::vector<unsigned int>*> starts[] = {
+    { "From cells", &metaDataEncodingFlow->nodeCell },
+    { "From modules", &metaDataEncodingFlow->nodePlainModule },
+  };
+  for (const auto& start : starts) {
+    {
+      Log::ScopedMute mute;
+      initPartition(*start.second, false);
+      partition();
+      searchWithClassMoves();
+    }
+    Console().status(start.first, summary());
+    treeIsBest = m_hierarchicalCodelength < bestCodelength - minimumCodelengthImprovement;
+    if (treeIsBest) {
+      bestModules = topModuleOfLeafNodes();
+      bestCodelength = m_hierarchicalCodelength;
+    }
+  }
+  if (!treeIsBest) {
+    // Back to the kept partition, through the part of the search that builds the tree from it
+    Log::ScopedMute mute;
+    ScopedTuneIterationLimit buildTreeOnly(*this, 1);
+    initPartition(bestModules, false);
+    partition();
+  }
+}
+#endif
+
 void InfomapBase::restoreHardPartition()
 {
   // Collect all leaf nodes in a separate sequence to be able to iterate independent of tree structure
@@ -3251,6 +3511,7 @@ void InfomapBase::aggregateFlowValuesFromLeafToRoot()
   }
 
   // Aggregate enter and exit flow between modules
+  const bool symmetricLinkFlow = hasSymmetricLinkFlow();
   for (auto& leafNode : m_leafNodes) {
     auto& leafNodeSource = *leafNode;
     for (InfoEdge* e : leafNodeSource.outEdges()) {
@@ -3267,7 +3528,7 @@ void InfomapBase::aggregateFlowValuesFromLeafToRoot()
 
       // First aggregate link flow until equal depth
       while (node1->index > node2->index) {
-        if (isUndirectedClustering()) {
+        if (symmetricLinkFlow) {
           node1->data.exitFlow += halfFlow;
           node1->data.enterFlow += halfFlow;
         } else {
@@ -3276,7 +3537,7 @@ void InfomapBase::aggregateFlowValuesFromLeafToRoot()
         node1 = node1->parent;
       }
       while (node2->index > node1->index) {
-        if (isUndirectedClustering()) {
+        if (symmetricLinkFlow) {
           node2->data.enterFlow += halfFlow;
           node2->data.exitFlow += halfFlow;
         } else {
@@ -3287,7 +3548,7 @@ void InfomapBase::aggregateFlowValuesFromLeafToRoot()
 
       // Then aggregate link flow until equal parent
       while (node1 != node2) {
-        if (isUndirectedClustering()) {
+        if (symmetricLinkFlow) {
           node1->data.exitFlow += halfFlow;
           node1->data.enterFlow += halfFlow;
           node2->data.enterFlow += halfFlow;
@@ -3313,9 +3574,10 @@ void InfomapBase::aggregateFlowValuesFromLeafToRoot()
       }
     }
   }
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER || INFOMAP_FEATURE_METADATA_ENCODING
   // Regularized multilayer flow teleports within each layer, and the leaf nodes carry that
-  // teleportation per layer, not in teleportFlow. A module M sends T_{M,l} (W_l - W_{M,l}) out
+  // teleportation per layer, not in teleportFlow. The metadata-dependent encoding keeps the
+  // steps that are coded late in the same records, with a group of nodes for a layer. A module M sends T_{M,l} (W_l - W_{M,l}) out
   // of layer l and receives (T_l - T_{M,l}) W_{M,l} there, as the optimizer prices it. Without
   // these terms, a tree deeper than two levels read back below the codelength the search
   // reported for it (#1022). The module keeps its per-layer sums, as consolidateModules leaves
@@ -3370,7 +3632,7 @@ void InfomapBase::checkInvariants(const InfoNode& root, const char* phase) const
   constexpr double tolerance = 1e-9;
   const double rateScale = this->rateScale();
   const auto rateTolerance = [rateScale](double a, double b) { return tolerance * std::max({ rateScale, std::abs(a), std::abs(b) }); };
-  const bool undirectedBalance = isUndirectedClustering() && !recordsTeleportation();
+  const bool undirectedBalance = hasSymmetricLinkFlow() && !recordsTeleportation();
 
   const auto fail = [this, phase](const std::string& what) {
     throw InfomapError(ExitCode::InternalError,
@@ -3662,6 +3924,28 @@ unsigned int InfomapBase::coarseTune()
       node.disposeInfomap();
     }
   }
+
+#if INFOMAP_FEATURE_METADATA_ENCODING
+  // Under the metadata-dependent encoding the nodes of one class in a module can gain from
+  // leaving it together where no single node does, and the sub-modules above follow the links,
+  // not the classes. Split each sub-module by cell, so that such a part can move as one.
+  if (metaDataEncoding && metaDataEncodingFlow) {
+    const unsigned int numCells = metaDataEncodingFlow->numCells;
+    std::map<std::pair<unsigned int, unsigned int>, unsigned int> partIndex;
+    for (auto* leaf : m_leafNodes) {
+      unsigned int cell = numCells;
+      for (const auto& group : leaf->layerTeleFlowData()) {
+        if (group.layerId < numCells && group.teleportWeight > 0.0) {
+          cell = group.layerId;
+          break;
+        }
+      }
+      const auto inserted = partIndex.insert(std::make_pair(std::make_pair(leaf->index, cell), static_cast<unsigned int>(partIndex.size())));
+      leaf->index = inserted.first->second;
+    }
+    moduleIndexOffset = static_cast<unsigned int>(partIndex.size());
+  }
+#endif
 
   Log(4).print("Move leaf nodes to {} sub-modules... \n", moduleIndexOffset);
   // Put leaf modules in the calculated sub-modules
@@ -4766,7 +5050,12 @@ void InfomapBase::initOptimizer(bool forceNoMemory)
       throw std::runtime_error("--lossy requires undirected flow");
   }
 #endif
-  if (haveMetaData()) {
+#if INFOMAP_FEATURE_METADATA_ENCODING
+  if (metaDataEncoding) {
+    m_optimizer = std::make_unique<InfomapOptimizer<MetaDataEncodingMapEquation>>();
+  } else
+#endif
+      if (haveMetaData()) {
     m_optimizer = std::make_unique<InfomapOptimizer<MetaMapEquation>>();
   } else if (haveMemory() && !forceNoMemory) {
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER

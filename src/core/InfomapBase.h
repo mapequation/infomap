@@ -637,6 +637,12 @@ private:
 
   void runPartition()
   {
+#if INFOMAP_FEATURE_METADATA_ENCODING
+    if (metaDataEncoding && metaDataEncodingFlow && isMainInfomap()) {
+      partitionMetaDataEncoding();
+      return;
+    }
+#endif
     if (twoLevel)
       partition();
     else
@@ -654,6 +660,20 @@ private:
   void hierarchicalPartition();
 
   void partition();
+
+#if INFOMAP_FEATURE_METADATA_ENCODING
+  // The two-level search under the metadata-dependent encoding. A class can gain from
+  // standing in one module where no node, module or pair of modules gains from moving. The
+  // search therefore also prices that move, and it also starts from the cells and from the
+  // network's own partition, where the modules already follow the classes.
+  void partitionMetaDataEncoding();
+
+  // Gather classes one at a time while that shortens the codelength. Returns the number of moves.
+  unsigned int moveClasses();
+
+  // The top module of each leaf node, numbered in the order of the leaf nodes
+  std::vector<unsigned int> topModuleOfLeafNodes() const;
+#endif
 
   // ===================================================
   // runPartition: init: *
@@ -890,6 +910,11 @@ protected:
   unsigned int m_subLevel = 0;
 
   bool m_calculateEnterExitFlow = false;
+#if INFOMAP_FEATURE_METADATA_ENCODING
+  // Set on the instance that partitions the network without its metadata, to find the modules
+  // that the cells of the metadata-dependent encoding are made from
+  bool m_ignoreMetaData = false;
+#endif
 
   double m_oneLevelCodelength = 0.0;
   unsigned long m_baseSeed = 0;

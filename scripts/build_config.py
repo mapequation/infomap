@@ -36,6 +36,12 @@ FEATURE_REGISTRY = {
         "requires": [],
         "conflicts": [],
     },
+    "metadata-encoding": {
+        "define": "INFOMAP_FEATURE_METADATA_ENCODING",
+        "description": "Enable the experimental metadata-dependent encoding of random walks as an objective.",
+        "requires": [],
+        "conflicts": [],
+    },
     "test-feature": {
         "define": "INFOMAP_FEATURE_TEST_FEATURE",
         "description": "Internal canary used to verify compile-time feature gates.",
