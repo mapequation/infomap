@@ -12,6 +12,7 @@
 
 #include "ColumnarLevel.h"
 #include "ColumnarBoundaryFlow.h"
+#include "ColumnarObjective.h"
 #include "ColumnarStack.h"
 
 #include <cmath>
@@ -564,6 +565,7 @@ private:
       if (slot.size() < static_cast<std::size_t>(numModules))
         slot.resize(static_cast<std::size_t>(numModules), 0);
     }
+    // The candidate for a module, added if it is not there yet.
     Candidate& candidate(int module)
     {
       int& place = slot[static_cast<std::size_t>(module)];
@@ -646,9 +648,9 @@ private:
   }
 
   std::vector<int> m_module; // unit -> module id
-  std::vector<double> m_mFlow, m_mEnter, m_mExit;
-  // m_mEnter/m_mExit are TOTAL rates; m_tele supplies the recorded-teleport flow
-  // between a unit and a module that a move subtracts alongside the link flow.
+  std::vector<columnar::ModuleFlow> m_moduleFlow; // enter and exit are TOTAL rates
+  // Supplies the recorded-teleport flow between a unit and a module, which a move
+  // subtracts alongside the link flow.
   ColumnarBoundaryFlow::TeleportSums m_tele;
   std::vector<int> m_mMembers;
   std::vector<int> m_emptyModules;
@@ -671,7 +673,7 @@ private:
   // consolidate the next level exactly as the pass itself would (see adoptPass1State).
   struct Pass1State {
     std::vector<int> module;
-    std::vector<double> mFlow, mEnter, mExit;
+    std::vector<columnar::ModuleFlow> moduleFlow;
     ColumnarBoundaryFlow::TeleportSums tele;
     std::vector<int> mMembers;
     double codelength = 0.0;

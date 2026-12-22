@@ -190,9 +190,7 @@ void ColumnarTwoLevel::initPartition()
   using infomath::plogp;
   const int n = lvl().n;
   m_module.resize(n);
-  m_mFlow.resize(n);
-  m_mEnter.resize(n);
-  m_mExit.resize(n);
+  m_moduleFlow.resize(n);
   m_mMembers.assign(n, 1);
   m_emptyModules.clear();
 
@@ -204,15 +202,12 @@ void ColumnarTwoLevel::initPartition()
   m_flow_log_flow = 0.0;
   for (int i = 0; i < n; ++i) {
     m_module[i] = i;
-    m_mFlow[i] = lvl().flow[i];
-    m_mEnter[i] = lvl().enter[i];
-    m_mExit[i] = lvl().exit[i];
-    const double enter = lvl().enter[i];
-    const double exit = lvl().exit[i];
-    m_flow_log_flow += plogp(lvl().flow[i] + exit);
-    m_enter_log_enter += plogp(enter);
-    m_exit_log_exit += plogp(exit);
-    m_enterFlow += enter;
+    const ModuleFlow unit(lvl().flow[i], lvl().enter[i], lvl().exit[i]);
+    m_moduleFlow[i] = unit;
+    m_flow_log_flow += unit.flowLogFlow;
+    m_enter_log_enter += unit.enterLogEnter;
+    m_exit_log_exit += unit.exitLogExit;
+    m_enterFlow += unit.enter;
   }
   // Flow leaving the (sub-)network is coded in the index too (0 if closed).
   m_enterFlow += m_exitNetworkFlow;
@@ -250,17 +245,13 @@ void ColumnarTwoLevel::placeUnit(int u, int newMod)
   const double curExit = lvl().exit[u];
   const double curFlow = lvl().flow[u];
 
-  m_mFlow[cMod] -= curFlow;
-  m_mEnter[cMod] -= curEnter;
-  m_mExit[cMod] -= curExit;
-  m_mFlow[newMod] += curFlow;
-  m_mEnter[newMod] += curEnter;
-  m_mExit[newMod] += curExit;
-
-  m_mEnter[cMod] += deltaOld;
-  m_mExit[cMod] += deltaOld;
-  m_mEnter[newMod] -= deltaNew;
-  m_mExit[newMod] -= deltaNew;
+  ModuleFlow &from = m_moduleFlow[cMod], &to = m_moduleFlow[newMod];
+  from.flow -= curFlow;
+  from.enter = from.enter - curEnter + deltaOld;
+  from.exit = from.exit - curExit + deltaOld;
+  to.flow += curFlow;
+  to.enter = to.enter + curEnter - deltaNew;
+  to.exit = to.exit + curExit - deltaNew;
 
   m_tele.move(lvl(), u, cMod, newMod);
 
@@ -277,15 +268,15 @@ void ColumnarTwoLevel::rebuildRunningTerms()
   m_exit_log_exit = 0.0;
   m_flow_log_flow = 0.0;
   const int n = lvl().n;
-  for (int m = 0; m < n; ++m) {
-    if (m_mMembers[m] == 0)
+  for (int i = 0; i < n; ++i) {
+    ModuleFlow& m = m_moduleFlow[i];
+    m.updateTerms(); // of an empty module too: a unit can still move into it
+    if (m_mMembers[i] == 0)
       continue;
-    const double enter = m_mEnter[m];
-    const double exit = m_mExit[m];
-    m_enterFlow += enter;
-    m_enter_log_enter += plogp(enter);
-    m_exit_log_exit += plogp(exit);
-    m_flow_log_flow += plogp(exit + m_mFlow[m]);
+    m_enterFlow += m.enter;
+    m_enter_log_enter += m.enterLogEnter;
+    m_exit_log_exit += m.exitLogExit;
+    m_flow_log_flow += m.flowLogFlow;
   }
   m_enterFlow += m_exitNetworkFlow;
   m_enterFlow_log_enterFlow = plogp(m_enterFlow);
@@ -429,7 +420,7 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
     // The arrays of the loops below, read once per visit: a write to the scratch
     // could alias any of them, so the compiler would load each again per link.
     const int* const module = m_module.data();
-    const double *const mEnter = m_mEnter.data(), *const mExit = m_mExit.data(), *const mFlow = m_mFlow.data();
+    const ModuleFlow* const moduleFlow = m_moduleFlow.data();
     const int cMod = module[u];
     const std::size_t numCorr = corr.size();
     scratch.startVisit(numCorr);
@@ -506,8 +497,10 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
     const double curFlow = level.flow[u];
     const double enterFlow = m_enterFlow;
     const double enterFlow_log_enterFlow = m_enterFlow_log_enterFlow;
-    // The old-module (A-side) terms, 6 of the 13 plogp per candidate: once per visit.
-    const OldSideTerms oldSide = hoistOldSide(curEnter, curExit, curFlow, mEnter[cMod], mExit[cMod], mFlow[cMod], deltaOld);
+    const ModuleFlow& own = moduleFlow[cMod];
+    const OldSideTerms oldSide = hoistOldSide(curEnter, curExit, curFlow, own, deltaOld);
+    ColumnarCorrection* const* const correction = corr.data();
+    ColumnarCorrection::VisitCache* const visitCache = scratch.visit.data();
     for (const MoveScratch::Candidate& candidate : scratch.candidates) {
       const int m = candidate.module;
       if (m == cMod)
@@ -515,10 +508,10 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
       double deltaNew = candidate.enter + candidate.exit;
       if constexpr (Tele != ColumnarBoundaryFlow::TeleportKind::none)
         deltaNew += m_tele.betweenAs<Tele>(level, u, m);
-      double dl = deltaCodelengthMovingNodeHoisted(
-          enterFlow, enterFlow_log_enterFlow, curEnter, curExit, curFlow, oldSide, mEnter[m], mExit[m], mFlow[m], deltaOld, deltaNew);
+      double dl = deltaCodelengthMovingNode(
+          enterFlow, enterFlow_log_enterFlow, curEnter, curExit, curFlow, own, oldSide, moduleFlow[m], deltaOld, deltaNew);
       for (std::size_t i = 0; i < numCorr; ++i)
-        dl += corr[i]->moveDelta(u, cMod, m, scratch.visit[i]);
+        dl += correction[i]->moveDelta(u, cMod, m, visitCache[i]);
       if (dl < bestDelta - kMinSingleImprovement) {
         bestDelta = dl;
         bestMod = m;
@@ -535,14 +528,6 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
       bestMod = strongestMod;
 
     return { bestMod, linkOld, linkFlow(bestMod) };
-  };
-
-  // One module's part of the running codelength terms.
-  struct ModuleTerms {
-    double enter, enterLogEnter, exitLogExit, flowLogFlow;
-    ModuleTerms(double flow, double enter, double exit)
-        : enter(enter), enterLogEnter(plogp(enter)), exitLogExit(plogp(exit)), flowLogFlow(plogp(exit + flow)) {}
-    double codelength() const { return flowLogFlow - enterLogEnter - exitLogExit; }
   };
 
   // Carry out a unit's proposal. With `recheck`, for a proposal priced before other
@@ -570,15 +555,10 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
     if constexpr (Tele != ColumnarBoundaryFlow::TeleportKind::none)
       deltaNew += m_tele.betweenAs<Tele>(level, u, newMod);
 
-    // Both modules after the move, and the codelength terms before and after.
-    const double oldFlow = m_mFlow[cMod] - level.flow[u];
-    const double oldEnter = m_mEnter[cMod] - level.enter[u] + deltaOld;
-    const double oldExit = m_mExit[cMod] - level.exit[u] + deltaOld;
-    const double newFlow = m_mFlow[newMod] + level.flow[u];
-    const double newEnter = m_mEnter[newMod] + level.enter[u] - deltaNew;
-    const double newExit = m_mExit[newMod] + level.exit[u] - deltaNew;
-    const ModuleTerms oldBefore(m_mFlow[cMod], m_mEnter[cMod], m_mExit[cMod]), oldAfter(oldFlow, oldEnter, oldExit);
-    const ModuleTerms newBefore(m_mFlow[newMod], m_mEnter[newMod], m_mExit[newMod]), newAfter(newFlow, newEnter, newExit);
+    // Both modules before and after the move.
+    const ModuleFlow oldBefore = m_moduleFlow[cMod], newBefore = m_moduleFlow[newMod];
+    const ModuleFlow oldAfter(oldBefore.flow - level.flow[u], oldBefore.enter - level.enter[u] + deltaOld, oldBefore.exit - level.exit[u] + deltaOld);
+    const ModuleFlow newAfter(newBefore.flow + level.flow[u], newBefore.enter + level.enter[u] - deltaNew, newBefore.exit + level.exit[u] - deltaNew);
     const double enterFlow = m_enterFlow - oldBefore.enter - newBefore.enter + oldAfter.enter + newAfter.enter;
     const double enterFlow_log_enterFlow = plogp(enterFlow);
 
@@ -596,12 +576,8 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
       m_emptyModules.pop_back();
     if (m_mMembers[cMod] == 1)
       m_emptyModules.push_back(cMod);
-    m_mFlow[cMod] = oldFlow;
-    m_mEnter[cMod] = oldEnter;
-    m_mExit[cMod] = oldExit;
-    m_mFlow[newMod] = newFlow;
-    m_mEnter[newMod] = newEnter;
-    m_mExit[newMod] = newExit;
+    m_moduleFlow[cMod] = oldAfter;
+    m_moduleFlow[newMod] = newAfter;
     if constexpr (Tele != ColumnarBoundaryFlow::TeleportKind::none)
       m_tele.moveAs<Tele>(level, u, cMod, newMod);
 
@@ -778,9 +754,9 @@ int ColumnarTwoLevel::consolidateToNextLevel()
     if (m_mMembers[oldM] == 0)
       continue;
     const int m = remap[oldM];
-    next.flow[m] = m_mFlow[oldM];
-    next.enter[m] = m_mEnter[oldM];
-    next.exit[m] = m_mExit[oldM];
+    next.flow[m] = m_moduleFlow[oldM].flow;
+    next.enter[m] = m_moduleFlow[oldM].enter;
+    next.exit[m] = m_moduleFlow[oldM].exit;
     next.teleFlow[m] = m_tele.flowOf(oldM);
     next.teleWeight[m] = m_tele.weightOf(oldM);
   }
@@ -915,9 +891,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
       // compact it the way runPass does.
       Pass1State& kept = *m_adoptedPass1;
       m_module = std::move(kept.module);
-      m_mFlow = std::move(kept.mFlow);
-      m_mEnter = std::move(kept.mEnter);
-      m_mExit = std::move(kept.mExit);
+      m_moduleFlow = std::move(kept.moduleFlow);
       m_tele = std::move(kept.tele);
       m_mMembers = std::move(kept.mMembers);
       bestCodelength = kept.codelength;
@@ -935,9 +909,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
         m_pass1State = std::make_unique<Pass1State>();
         Pass1State& kept = *m_pass1State;
         kept.module = m_module;
-        kept.mFlow = m_mFlow;
-        kept.mEnter = m_mEnter;
-        kept.mExit = m_mExit;
+        kept.moduleFlow = m_moduleFlow;
         kept.tele = m_tele;
         kept.mMembers = m_mMembers;
         kept.codelength = bestCodelength;
