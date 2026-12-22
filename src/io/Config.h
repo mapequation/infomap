@@ -349,8 +349,10 @@ struct Config {
 
   bool printAsUndirected() const { return isUndirectedClustering(); }
 
+#ifndef SWIG
   // Whether a link carries one flow for its two directions. The metadata-dependent encoding
-  // codes the steps of an undirected walk at a rate of its own in each direction.
+  // codes the steps of an undirected walk at a rate of its own in each direction. Read by
+  // the core only, so it stays out of the bindings.
   bool hasSymmetricLinkFlow() const
   {
 #if INFOMAP_FEATURE_METADATA_ENCODING
@@ -359,6 +361,7 @@ struct Config {
 #endif
     return isUndirectedClustering();
   }
+#endif
 
   bool isMultilayerNetwork() const { return multilayerInput || !additionalInput.empty(); }
   bool isBipartite() const { return bipartite; }
