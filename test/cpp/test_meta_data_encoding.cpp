@@ -57,6 +57,15 @@ std::vector<unsigned int> classModules(unsigned int numNodes, unsigned int cliqu
   return modules;
 }
 
+// One class in one clique
+std::vector<unsigned int> cliqueClassModules(unsigned int numNodes, unsigned int cliqueSize, unsigned int numClasses)
+{
+  std::vector<unsigned int> modules(numNodes);
+  for (unsigned int node = 0; node < numNodes; ++node)
+    modules[node] = (node / cliqueSize) * numClasses + (node % cliqueSize) % numClasses;
+  return modules;
+}
+
 // The modules of a finished run, by node id
 std::vector<unsigned int> foundModules(InfomapWrapper& im)
 {
@@ -185,10 +194,34 @@ TEST_CASE("Metadata encoding: codelengths of given partitions match the closed f
       im.run();
       const auto flow = im.metaDataEncodingFlow;
       REQUIRE(flow);
+      // Few nodes, and many of them linked: the flows come from the direct solve
+      CHECK(flow->direct);
       CHECK(std::abs(flow->codelength(oneModule(48)) - 5.577004671363) < margin);
       CHECK(std::abs(flow->codelength(cliqueModules(48, 6)) - 3.782973098717) < margin);
       CHECK(std::abs(flow->codelength(classModules(48, 6, 3)) - 5.250591403758) < margin);
       CHECK(std::abs(flow->codelength(flow->nodeCell) - 3.915377196179) < margin);
+    }
+  }
+  SUBCASE("a sparse network, where the sweeps cost less than the direct solve")
+  {
+    for (const char* walks : { shortWalks, longWalks }) {
+      for (const char* tolerance : { allFlows, "" }) {
+        CAPTURE(walks);
+        CAPTURE(tolerance);
+        const bool isShort = walks == shortWalks;
+        const double margin = tolerance == allFlows ? 1e-7 : 1e-3;
+        InfomapWrapper im(defaultFlags(std::string(walks) + tolerance));
+        addRingOfCliques(im, 40, 5, 3);
+        im.run();
+        const auto flow = im.metaDataEncodingFlow;
+        REQUIRE(flow);
+        CHECK(flow->exact);
+        CHECK_FALSE(flow->direct);
+        CHECK(std::abs(flow->codelength(oneModule(200)) - (isShort ? 7.576081184880 : 7.634825614410)) < margin);
+        CHECK(std::abs(flow->codelength(cliqueModules(200, 5)) - (isShort ? 4.506046220348 : 8.026014225646)) < margin);
+        CHECK(std::abs(flow->codelength(classModules(200, 5, 3)) - (isShort ? 7.467338496740 : 6.351953280536)) < margin);
+        CHECK(std::abs(flow->codelength(cliqueClassModules(200, 5, 3)) - (isShort ? 5.457339032679 : 7.773485588661)) < margin);
+      }
     }
   }
 }
@@ -205,7 +238,10 @@ TEST_CASE("Metadata encoding: above the size limit the flows into the cells come
       im.run();
       const auto flow = im.metaDataEncodingFlow;
       REQUIRE(flow);
-      CHECK(flow->exact == (std::string(limit).find("53") == std::string::npos));
+      const bool withinLimit = std::string(limit).find("53") == std::string::npos;
+      CHECK(flow->exact == withinLimit);
+      // The direct solve is one way to the exact flows, so it follows the limit
+      CHECK(flow->direct == withinLimit);
     }
   }
   SUBCASE("the coded flow keeps every walker")

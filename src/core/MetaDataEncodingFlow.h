@@ -85,6 +85,7 @@ struct MetaDataEncodingFlow {
 
   // --- How the flows were found ---
   bool exact = true; // the flow into every cell from an exact solve, not only that into every class
+  bool direct = false; // and the flow into every node from a direct solve, where that takes less time than sweeps
   unsigned int numSolverIterations = 0; // most iterations of a solve
   unsigned int numSweeps = 0; // most sweeps over the nodes
   double maxRowSumError = 0.0; // largest deviation of a node's coded walkers from all of them

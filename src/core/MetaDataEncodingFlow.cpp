@@ -791,6 +791,243 @@ namespace {
     return numSweeps;
   }
 
+  // A sum of products in four parts, which the processor can work on side by side
+  inline double dotProduct(const double* a, const double* b, std::size_t size)
+  {
+    double sum0 = 0.0, sum1 = 0.0, sum2 = 0.0, sum3 = 0.0;
+    std::size_t k = 0;
+    for (; k + 4 <= size; k += 4) {
+      sum0 += a[k] * b[k];
+      sum1 += a[k + 1] * b[k + 1];
+      sum2 += a[k + 2] * b[k + 2];
+      sum3 += a[k + 3] * b[k + 3];
+    }
+    for (; k < size; ++k)
+      sum0 += a[k] * b[k];
+    return (sum0 + sum1) + (sum2 + sum3);
+  }
+
+  /**
+   * The potentials of the source nodes into every node from a direct solve. With the first
+   * steps B = P E, the probabilities to be coded in E and D = I - E,
+   *
+   *   H(i, .) = B(i, .) + P(i, .) D (I - P D)^-1 B
+   *
+   * over the nodes that pass a walker on uncoded. Scaled by the root of D over the strength,
+   * I - P D is the symmetric I - C with C = D^1/2 S^-1/2 W S^-1/2 D^1/2, whose values are
+   * all positive as a walker goes on uncoded with a probability below one. So one Cholesky
+   * factor and two triangular solves per source do. The time grows with the cube of the
+   * number of nodes, which on a small network where most nodes are linked is less than the
+   * sweeps take: there each node gathers what every neighbour holds for all of its own
+   * neighbours, sweep after sweep.
+   *
+   * Fills a row of `potentials` per source.
+   */
+  void solveSourcePotentials(const WalkLinks& links,
+                             const std::vector<double>& codeProbability,
+                             const std::vector<unsigned int>& sources,
+                             std::vector<double>& factor,
+                             std::vector<double>& potentials)
+  {
+    const std::size_t numNodes = links.numNodes;
+    // Rows that stay in the cache while the rows before them pass by
+    const std::size_t blockSize = 16;
+
+    std::vector<unsigned int> passing, position(numNodes, noIndex);
+    std::vector<double> scale(numNodes, 0.0);
+    for (unsigned int j = 0; j < numNodes; ++j) {
+      if (links.strength[j] > 0.0 && codeProbability[j] < alwaysCoded) {
+        position[j] = static_cast<unsigned int>(passing.size());
+        passing.push_back(j);
+        scale[j] = std::sqrt((1.0 - codeProbability[j]) / links.strength[j]);
+      }
+    }
+    const std::size_t size = passing.size();
+
+    // The lower half of I - C, then of its Cholesky factor
+    factor.assign(size * size, 0.0);
+    for (std::size_t a = 0; a < size; ++a) {
+      const unsigned int j = passing[a];
+      double* row = &factor[a * size];
+      row[a] = 1.0;
+      for (unsigned int e = links.offsets[j]; e < links.offsets[j + 1]; ++e) {
+        const unsigned int b = position[links.targets[e]];
+        if (b != noIndex && b <= a)
+          row[b] -= scale[j] * links.weights[e] * scale[links.targets[e]];
+      }
+    }
+    for (std::size_t first = 0; first < size; first += blockSize) {
+      const std::size_t last = std::min(first + blockSize, size);
+      for (std::size_t b = 0; b < last; ++b) {
+        const double* column = &factor[b * size];
+        for (std::size_t a = std::max(first, b); a < last; ++a) {
+          double* row = &factor[a * size];
+          const double rest = row[b] - dotProduct(row, column, b);
+          row[b] = a == b ? std::sqrt(rest) : rest / column[b];
+        }
+      }
+    }
+
+    // A coded first step from each of these nodes, as full rows: most nodes are linked
+    std::vector<double> codedStep(size * numNodes, 0.0);
+    for (std::size_t a = 0; a < size; ++a) {
+      const unsigned int j = passing[a];
+      double* step = &codedStep[a * numNodes];
+      for (unsigned int e = links.offsets[j]; e < links.offsets[j + 1]; ++e)
+        step[links.targets[e]] += links.weights[e] / links.strength[j] * codeProbability[links.targets[e]];
+    }
+
+    potentials.assign(sources.size() * numNodes, 0.0);
+    std::vector<double> visits(blockSize * size);
+    for (std::size_t first = 0; first < sources.size(); first += blockSize) {
+      const std::size_t last = std::min(first + blockSize, sources.size());
+      std::fill(visits.begin(), visits.end(), 0.0);
+      for (std::size_t s = first; s < last; ++s) {
+        const unsigned int i = sources[s];
+        double* row = &visits[(s - first) * size];
+        double* potential = &potentials[s * numNodes];
+        for (unsigned int e = links.offsets[i]; e < links.offsets[i + 1]; ++e) {
+          const unsigned int j = links.targets[e];
+          const double probability = links.weights[e] / links.strength[i];
+          potential[j] += probability * codeProbability[j];
+          if (position[j] != noIndex)
+            row[position[j]] += probability * scale[j];
+        }
+      }
+      for (std::size_t a = 0; a < size; ++a) {
+        const double* factorRow = &factor[a * size];
+        for (std::size_t s = first; s < last; ++s) {
+          double* row = &visits[(s - first) * size];
+          row[a] = (row[a] - dotProduct(factorRow, row, a)) / factorRow[a];
+        }
+      }
+      for (std::size_t a = size; a-- > 0;) {
+        const double* factorRow = &factor[a * size];
+        for (std::size_t s = first; s < last; ++s) {
+          double* row = &visits[(s - first) * size];
+          const double value = row[a] / factorRow[a];
+          row[a] = value;
+          for (std::size_t b = 0; b < a; ++b)
+            row[b] -= value * factorRow[b];
+        }
+      }
+
+      // The expected uncoded visits to each node, and from there one coded step
+      for (std::size_t a = 0; a < size; ++a) {
+        const unsigned int j = passing[a];
+        const double* step = &codedStep[a * numNodes];
+        for (std::size_t s = first; s < last; ++s) {
+          const double uncodedVisits = visits[(s - first) * size + a] * (1.0 - codeProbability[j]) / scale[j];
+          if (uncodedVisits == 0.0)
+            continue;
+          double* potential = &potentials[s * numNodes];
+          for (std::size_t node = 0; node < numNodes; ++node)
+            potential[node] += uncodedVisits * step[node];
+        }
+      }
+    }
+  }
+
+  /**
+   * What the source nodes keep of their exact potentials into every node, by the rule of the
+   * sweeps: the node itself, its neighbours and, cell by cell, the nodes that differ the most
+   * from their share of what the kept ones leave. Fills `totals` with the potential of each
+   * source into every cell.
+   */
+  void keepNearFields(const WalkLinks& links,
+                      const MetaDataEncodingFlow& flow,
+                      const std::vector<unsigned int>& sources,
+                      const std::vector<double>& potentials,
+                      double tolerance,
+                      std::vector<double>& totals,
+                      std::vector<NearField>& fields)
+  {
+    const unsigned int numNodes = links.numNodes;
+    const unsigned int numCells = flow.numCells;
+    const auto& rate = flow.groupVisitRate;
+    const auto& visitRate = flow.visitRate;
+    const auto& nodeCell = flow.nodeCell;
+    const double minRate = 1e-15;
+
+    std::vector<unsigned int> cellOffsets(numCells + 1, 0), cellNodes(numNodes);
+    for (unsigned int node = 0; node < numNodes; ++node)
+      ++cellOffsets[nodeCell[node] + 1];
+    for (unsigned int cell = 0; cell < numCells; ++cell)
+      cellOffsets[cell + 1] += cellOffsets[cell];
+    {
+      std::vector<unsigned int> next(cellOffsets.begin(), cellOffsets.end() - 1);
+      for (unsigned int node = 0; node < numNodes; ++node)
+        cellNodes[next[nodeCell[node]]++] = node;
+    }
+
+    totals.assign(static_cast<std::size_t>(numNodes) * numCells, 0.0);
+    fields.assign(numNodes, NearField());
+    std::vector<char> kept(numNodes);
+    std::vector<double> keptFlow(numCells), keptRate(numCells);
+    std::vector<std::pair<double, unsigned int>> differences; // difference and node
+    for (std::size_t s = 0; s < sources.size(); ++s) {
+      const unsigned int i = sources[s];
+      const double* potential = &potentials[s * numNodes];
+      double* cellFlow = &totals[static_cast<std::size_t>(i) * numCells];
+      for (unsigned int node = 0; node < numNodes; ++node)
+        cellFlow[nodeCell[node]] += potential[node];
+
+      std::fill(kept.begin(), kept.end(), 0);
+      std::fill(keptFlow.begin(), keptFlow.end(), 0.0);
+      std::fill(keptRate.begin(), keptRate.end(), 0.0);
+      const auto keep = [&](unsigned int node) {
+        if (kept[node])
+          return;
+        kept[node] = 1;
+        keptFlow[nodeCell[node]] += potential[node];
+        keptRate[nodeCell[node]] += visitRate[node];
+      };
+      keep(i);
+      for (unsigned int e = links.offsets[i]; e < links.offsets[i + 1]; ++e)
+        keep(links.targets[e]);
+      const auto restOf = [&](unsigned int cell) {
+        const double restRate = rate[cell] - keptRate[cell];
+        return restRate > minRate ? std::max(cellFlow[cell] - keptFlow[cell], 0.0) / restRate : 0.0;
+      };
+
+      for (unsigned int cell = 0; cell < numCells; ++cell) {
+        for (bool added = true; added;) {
+          added = false;
+          const double density = restOf(cell);
+          differences.clear();
+          double left = 0.0;
+          for (unsigned int k = cellOffsets[cell]; k < cellOffsets[cell + 1]; ++k) {
+            const unsigned int node = cellNodes[k];
+            if (kept[node])
+              continue;
+            differences.emplace_back(std::abs(potential[node] - density * visitRate[node]), node);
+            left += differences.back().first;
+          }
+          if (left < tolerance)
+            break;
+          std::sort(differences.begin(), differences.end(), std::greater<std::pair<double, unsigned int>>());
+          for (const auto& difference : differences) {
+            if (left < tolerance)
+              break;
+            keep(difference.second);
+            left -= difference.first;
+            added = true;
+          }
+        }
+      }
+
+      auto& field = fields[i];
+      for (unsigned int cell = 0; cell < numCells; ++cell) {
+        if (keptRate[cell] > 0.0)
+          field.cells.push_back(KeptCell { cell, cellFlow[cell], restOf(cell) });
+      }
+      for (unsigned int node = 0; node < numNodes; ++node) {
+        if (kept[node])
+          field.nodes.push_back(KeptNode { node, potential[node], potential[node] - restOf(nodeCell[node]) * visitRate[node] });
+      }
+    }
+  }
+
 } // namespace
 
 std::shared_ptr<const MetaDataEncodingFlow> calculateMetaDataEncodingFlow(const StateNetwork& network, const std::vector<unsigned int>& plainModules, const Config& config)
@@ -855,6 +1092,17 @@ std::shared_ptr<const MetaDataEncodingFlow> calculateMetaDataEncodingFlow(const 
   // The solver's coarse space: the modules, joined in runs where there are many of them, as
   // the exact solve on it takes the square of their number per column
   flow.exact = numNodes <= config.metaDataEncodingExactLimit;
+  {
+    // The sweeps take the square of a node's number of links per node and sweep, the direct
+    // solve the cube of the number of nodes once. The factor between them is measured.
+    double squaredLinks = 0.0;
+    for (unsigned int i = 0; i < numNodes; ++i) {
+      const double numLinks = links.offsets[i + 1] - links.offsets[i];
+      squaredLinks += numLinks * numLinks;
+    }
+    const double cubedNodes = static_cast<double>(numNodes) * numNodes * numNodes;
+    flow.direct = flow.exact && cubedNodes <= 256.0 * squaredLinks;
+  }
   std::vector<unsigned int> coarseOf = plainModules;
   {
     const unsigned int maxCoarse = 1000;
@@ -872,7 +1120,8 @@ std::shared_ptr<const MetaDataEncodingFlow> calculateMetaDataEncodingFlow(const 
 
   const double minRate = 1e-15;
   const std::size_t totalsWidth = flow.exact ? flow.numCells : flow.numClasses;
-  std::vector<double> totals;
+  std::vector<double> totals, factor, sourcePotentials;
+  std::vector<unsigned int> sources;
   std::vector<NearField> fields;
   std::vector<double> sweptClassRest;
   GroupRow row(numGroups);
@@ -888,14 +1137,24 @@ std::shared_ptr<const MetaDataEncodingFlow> calculateMetaDataEncodingFlow(const 
     if (!hasSource)
       continue;
 
-    // The exact probability of every node to be coded in each cell, or for a large network
-    // in each class, and from sweeps what the nodes close to each node take of it
-    const unsigned int iterations = flow.exact
-        ? solvePotentials(links, codeProbability, flow.nodeCell, flow.numCells, coarseOf, allNodes, totals)
-        : solvePotentials(links, codeProbability, flow.nodeClass, flow.numClasses, coarseOf, allNodes, totals);
-    flow.numSolverIterations = std::max(flow.numSolverIterations, iterations);
-    const unsigned int sweeps = sweepNearFields(links, codeProbability, flow, cellClass, totals, flow.exact, tolerance, fields, sweptClassRest);
-    flow.numSweeps = std::max(flow.numSweeps, sweeps);
+    if (flow.direct) {
+      sources.clear();
+      for (unsigned int i = 0; i < numNodes; ++i) {
+        if (flow.nodeClass[i] == walkerClass && links.strength[i] > 0.0)
+          sources.push_back(i);
+      }
+      solveSourcePotentials(links, codeProbability, sources, factor, sourcePotentials);
+      keepNearFields(links, flow, sources, sourcePotentials, tolerance, totals, fields);
+    } else {
+      // The exact probability of every node to be coded in each cell, or for a large network
+      // in each class, and from sweeps what the nodes close to each node take of it
+      const unsigned int iterations = flow.exact
+          ? solvePotentials(links, codeProbability, flow.nodeCell, flow.numCells, coarseOf, allNodes, totals)
+          : solvePotentials(links, codeProbability, flow.nodeClass, flow.numClasses, coarseOf, allNodes, totals);
+      flow.numSolverIterations = std::max(flow.numSolverIterations, iterations);
+      const unsigned int sweeps = sweepNearFields(links, codeProbability, flow, cellClass, totals, flow.exact, tolerance, fields, sweptClassRest);
+      flow.numSweeps = std::max(flow.numSweeps, sweeps);
+    }
 
     for (unsigned int i = 0; i < numNodes; ++i) {
       if (flow.nodeClass[i] != walkerClass || !(links.strength[i] > 0.0))

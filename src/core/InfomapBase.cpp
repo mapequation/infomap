@@ -1099,7 +1099,8 @@ private:
 
     m_infomap.metaDataEncodingFlow = infomap::calculateMetaDataEncodingFlow(m_network, plainModules, m_infomap);
     const auto& flow = *m_infomap.metaDataEncodingFlow;
-    Console::detail(1, "meta-data encoding: {} classes, {} cells, {:.1f} links and {:.1f} groups kept per node, flows into the {} from an exact solve, {} sweeps", flow.numClasses, flow.numCells, flow.numNodes > 0 ? static_cast<double>(flow.linkTargets.size()) / flow.numNodes : 0.0, flow.numNodes > 0 ? static_cast<double>(flow.groupData.size()) / flow.numNodes : 0.0, flow.exact ? "cells" : "classes", flow.numSweeps);
+    const std::string solved = flow.direct ? "nodes from a direct solve" : fmt::format(FMT_STRING("{} from an exact solve, {} sweeps"), flow.exact ? "cells" : "classes", flow.numSweeps);
+    Console::detail(1, "meta-data encoding: {} classes, {} cells, {:.1f} links and {:.1f} groups kept per node, flows into the {}", flow.numClasses, flow.numCells, flow.numNodes > 0 ? static_cast<double>(flow.linkTargets.size()) / flow.numNodes : 0.0, flow.numNodes > 0 ? static_cast<double>(flow.groupData.size()) / flow.numNodes : 0.0, solved);
     if (flow.maxRowSumError > 1e-6)
       Console::warn(0, "--meta-data-encoding: the walkers of some node are not all coded, {:g} of them are left. The coded flow does not sum to the node flow.", flow.maxRowSumError);
   }
