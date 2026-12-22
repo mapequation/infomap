@@ -3,6 +3,9 @@
 #include "core/MapEquation.h"
 #include "core/MemMapEquation.h"
 #include "core/MetaMapEquation.h"
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+#include "core/RegularizedMultilayerMapEquation.h"
+#endif
 // InfomapOptimizer.h needs the objectives and InfomapBase declared before it
 #include "core/InfomapOptimizer.h"
 #include "io/InfomapError.h"
