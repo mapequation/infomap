@@ -1096,10 +1096,7 @@ private:
 
     m_infomap.metaDataEncodingFlow = infomap::calculateMetaDataEncodingFlow(m_network, plainModules, m_infomap);
     const auto& flow = *m_infomap.metaDataEncodingFlow;
-    if (flow.exact)
-      Console::detail(1, "meta-data encoding: {} classes, {} cells, {:.1f} kept groups per node, exact flows in {} solver iterations", flow.numClasses, flow.numCells, flow.numNodes > 0 ? static_cast<double>(flow.groupData.size()) / flow.numNodes : 0.0, flow.numSolverIterations);
-    else
-      Console::detail(1, "meta-data encoding: {} classes, {} cells, {:.1f} kept groups per node, approximate flows in {} sweeps", flow.numClasses, flow.numCells, flow.numNodes > 0 ? static_cast<double>(flow.groupData.size()) / flow.numNodes : 0.0, flow.numSweeps);
+    Console::detail(1, "meta-data encoding: {} classes, {} cells, {:.1f} links and {:.1f} groups kept per node, flows into the {} from an exact solve, {} sweeps", flow.numClasses, flow.numCells, flow.numNodes > 0 ? static_cast<double>(flow.linkTargets.size()) / flow.numNodes : 0.0, flow.numNodes > 0 ? static_cast<double>(flow.groupData.size()) / flow.numNodes : 0.0, flow.exact ? "cells" : "classes", flow.numSweeps);
     if (flow.maxRowSumError > 1e-6)
       Console::warn(0, "--meta-data-encoding: the walkers of some node are not all coded, {:g} of them are left. The coded flow does not sum to the node flow.", flow.maxRowSumError);
   }
@@ -2670,9 +2667,10 @@ void InfomapBase::generateSubNetwork(Network& network)
 
 #if INFOMAP_FEATURE_METADATA_ENCODING
   if (codedFlow != nullptr) {
-    // A step is coded at different rates in the two directions of a link, so each link is two
-    // edges. The enter and exit flow of the nodes also hold the steps that are coded later,
-    // which no edge carries, so they are not summed from the edges.
+    // The coded flow differs in the two directions of a link and reaches nodes that are not
+    // linked, so its links are the edges, one per direction. The enter and exit flow of the
+    // nodes also hold the flow that is kept per group of nodes, which no edge carries, so they
+    // are not summed from the edges.
     m_calculateEnterExitFlow = false;
     m_edgePool.reserve(codedFlow->linkTargets.size());
     for (unsigned int sourceIndex = 0; sourceIndex < numNodes; ++sourceIndex) {

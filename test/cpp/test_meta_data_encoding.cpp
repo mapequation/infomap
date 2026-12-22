@@ -154,38 +154,49 @@ TEST_CASE("Metadata encoding: the coded flow keeps every walker [fast][core][met
 
 TEST_CASE("Metadata encoding: codelengths of given partitions match the closed form [fast][core][meta-data-encoding]")
 {
-  // Reference values from the exact resolvent of the walk, R = P (I - D P)^-1 E per class,
-  // priced with the same two-level form in an independent implementation.
+  // Reference values from the exact resolvent of the walk, R = P (I - D P)^-1 E per class:
+  // the map equation on the dense network of every coded transition, from an independent
+  // implementation. The objective keeps the flows that differ by the tolerance from an even
+  // spread, so it reaches these values as the tolerance goes to zero.
+  const char* const allFlows = " --meta-data-encoding-tolerance 1e-10";
   SUBCASE("long walks that seldom stop in another class")
   {
-    InfomapWrapper im(defaultFlags(longWalks));
-    addRingOfCliques(im, 6, 9, 3);
-    im.run();
-    const auto flow = im.metaDataEncodingFlow;
-    REQUIRE(flow);
-    checkApproxCodelength(flow->codelength(oneModule(54)), 5.753512188603, 1e-9);
-    checkApproxCodelength(flow->codelength(cliqueModules(54, 9)), 5.605112125554, 1e-9);
-    checkApproxCodelength(flow->codelength(classModules(54, 9, 3)), 4.375575861281, 1e-9);
-    checkApproxCodelength(flow->codelength(flow->nodeCell), 4.818704275524, 1e-9);
+    for (const char* tolerance : { allFlows, "" }) {
+      CAPTURE(tolerance);
+      const double margin = tolerance == allFlows ? 1e-7 : 3e-3;
+      InfomapWrapper im(defaultFlags(std::string(longWalks) + tolerance));
+      addRingOfCliques(im, 6, 9, 3);
+      im.run();
+      const auto flow = im.metaDataEncodingFlow;
+      REQUIRE(flow);
+      CHECK(std::abs(flow->codelength(oneModule(54)) - 5.752873769231) < margin);
+      CHECK(std::abs(flow->codelength(cliqueModules(54, 9)) - 5.603949216605) < margin);
+      CHECK(std::abs(flow->codelength(classModules(54, 9, 3)) - 4.374947124440) < margin);
+      CHECK(std::abs(flow->codelength(flow->nodeCell) - 4.817378775071) < margin);
+    }
   }
   SUBCASE("every step coded in the own class")
   {
-    InfomapWrapper im(defaultFlags(shortWalks));
-    addRingOfCliques(im, 8, 6, 3);
-    im.run();
-    const auto flow = im.metaDataEncodingFlow;
-    REQUIRE(flow);
-    checkApproxCodelength(flow->codelength(oneModule(48)), 5.581532922642, 1e-9);
-    checkApproxCodelength(flow->codelength(cliqueModules(48, 6)), 3.791977731584, 1e-9);
-    checkApproxCodelength(flow->codelength(classModules(48, 6, 3)), 5.254380602605, 1e-9);
-    checkApproxCodelength(flow->codelength(flow->nodeCell), 3.922213818387, 1e-9);
+    for (const char* tolerance : { allFlows, "" }) {
+      CAPTURE(tolerance);
+      const double margin = tolerance == allFlows ? 1e-7 : 1e-4;
+      InfomapWrapper im(defaultFlags(std::string(shortWalks) + tolerance));
+      addRingOfCliques(im, 8, 6, 3);
+      im.run();
+      const auto flow = im.metaDataEncodingFlow;
+      REQUIRE(flow);
+      CHECK(std::abs(flow->codelength(oneModule(48)) - 5.577004671363) < margin);
+      CHECK(std::abs(flow->codelength(cliqueModules(48, 6)) - 3.782973098717) < margin);
+      CHECK(std::abs(flow->codelength(classModules(48, 6, 3)) - 5.250591403758) < margin);
+      CHECK(std::abs(flow->codelength(flow->nodeCell) - 3.915377196179) < margin);
+    }
   }
 }
 
-TEST_CASE("Metadata encoding: above the size limit the flows come from sweeps and stay close to the exact ones [fast][core][meta-data-encoding]")
+TEST_CASE("Metadata encoding: above the size limit the flows into the cells come from sweeps and stay close to the exact ones [fast][core][meta-data-encoding]")
 {
   const char* const sweeps = " --meta-data-encoding-exact-limit 0";
-  SUBCASE("the limit picks the way the flows are solved")
+  SUBCASE("the limit picks the way the flows into the cells are solved")
   {
     for (const char* limit : { "", " --meta-data-encoding-exact-limit 54", " --meta-data-encoding-exact-limit 53" }) {
       CAPTURE(limit);
@@ -195,7 +206,6 @@ TEST_CASE("Metadata encoding: above the size limit the flows come from sweeps an
       const auto flow = im.metaDataEncodingFlow;
       REQUIRE(flow);
       CHECK(flow->exact == (std::string(limit).find("53") == std::string::npos));
-      CHECK((flow->numSweeps > 0) == !flow->exact);
     }
   }
   SUBCASE("the coded flow keeps every walker")
@@ -228,20 +238,20 @@ TEST_CASE("Metadata encoding: above the size limit the flows come from sweeps an
     longRun.run();
     const auto longFlow = longRun.metaDataEncodingFlow;
     REQUIRE(longFlow);
-    CHECK(std::abs(longFlow->codelength(oneModule(54)) - 5.753512188603) < 0.02);
-    CHECK(std::abs(longFlow->codelength(cliqueModules(54, 9)) - 5.605112125554) < 0.02);
-    CHECK(std::abs(longFlow->codelength(classModules(54, 9, 3)) - 4.375575861281) < 0.02);
-    CHECK(std::abs(longFlow->codelength(longFlow->nodeCell) - 4.818704275524) < 0.02);
+    CHECK(std::abs(longFlow->codelength(oneModule(54)) - 5.752873769231) < 0.02);
+    CHECK(std::abs(longFlow->codelength(cliqueModules(54, 9)) - 5.603949216605) < 0.02);
+    CHECK(std::abs(longFlow->codelength(classModules(54, 9, 3)) - 4.374947124440) < 0.02);
+    CHECK(std::abs(longFlow->codelength(longFlow->nodeCell) - 4.817378775071) < 0.02);
 
     InfomapWrapper shortRun(defaultFlags(std::string(shortWalks) + sweeps));
     addRingOfCliques(shortRun, 8, 6, 3);
     shortRun.run();
     const auto shortFlow = shortRun.metaDataEncodingFlow;
     REQUIRE(shortFlow);
-    CHECK(std::abs(shortFlow->codelength(oneModule(48)) - 5.581532922642) < 0.001);
-    CHECK(std::abs(shortFlow->codelength(cliqueModules(48, 6)) - 3.791977731584) < 0.001);
-    CHECK(std::abs(shortFlow->codelength(classModules(48, 6, 3)) - 5.254380602605) < 0.001);
-    CHECK(std::abs(shortFlow->codelength(shortFlow->nodeCell) - 3.922213818387) < 0.001);
+    CHECK(std::abs(shortFlow->codelength(oneModule(48)) - 5.577004671363) < 0.001);
+    CHECK(std::abs(shortFlow->codelength(cliqueModules(48, 6)) - 3.782973098717) < 0.001);
+    CHECK(std::abs(shortFlow->codelength(classModules(48, 6, 3)) - 5.250591403758) < 0.001);
+    CHECK(std::abs(shortFlow->codelength(shortFlow->nodeCell) - 3.915377196179) < 0.001);
   }
 }
 

@@ -18,6 +18,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <map>
 #include <stdexcept>
@@ -423,7 +424,7 @@ namespace {
     const unsigned int numLevels = static_cast<unsigned int>(flow.levelOffsets.size()) - 1;
     const auto& parent = flow.groupParent;
     const auto& rate = flow.groupVisitRate;
-    for (unsigned int g = flow.numCells; g < flow.numGroups(); ++g) {
+    for (unsigned int g = flow.numCells; g < flow.levelOffsets.back(); ++g) {
       row.flow[g] = 0.0;
       row.kept[g] = 0;
     }
@@ -464,159 +465,327 @@ namespace {
     }
   }
 
-  using CellFlows = std::vector<std::pair<unsigned int, double>>; // sorted on cell
+  struct KeptNode {
+    unsigned int node;
+    double flow; // the potential into the node
+    double excess; // beyond the node's share of what its cell has left for the nodes that are not kept
+  };
+
+  struct KeptCell {
+    unsigned int cell;
+    double flow; // the potential into the whole cell
+    double rest; // per visit rate, for the nodes of the cell that are not kept
+  };
+
+  // What a node keeps of its potentials: single nodes close to it and whole cells further
+  // away. The cell of every kept node is kept.
+  struct NearField {
+    std::vector<KeptNode> nodes; // sorted on node
+    std::vector<KeptCell> cells; // sorted on cell
+  };
 
   /**
    * The potentials of every node from sweeps over the nodes, in time that grows with the
-   * number of links and not with the number of cells.
+   * number of links and not with the number of nodes or cells a walker can reach.
    *
    * A node's walkers are coded where its neighbours' walkers are, one step later:
    *
-   *   H(i, c) = sum_j P(i, j) (e_j [j in c] + (1 - e_j) H(j, c))
+   *   H(i, v) = sum_j P(i, j) (e_j [j = v] + (1 - e_j) H(j, v))
    *
-   * Each node holds its potential for the cells it keeps, and for the rest of a class what
-   * is left of its exact total for the class, spread by visit rate. A sweep gives every node
-   * the potentials that its neighbours hold, and the node keeps the cells where they differ
-   * by the tolerance from that spread. A cell that is kept once stays kept, without which
-   * values at the tolerance flip in and out and the sweeps do not settle.
+   * Each node holds its potential for the nodes and the cells it keeps. Inside a kept cell
+   * the nodes that are not kept share what the kept ones leave, by visit rate, and the cells
+   * that are not kept share what is left of the exact total above them in the same way. A
+   * sweep gives every node the potentials that its neighbours hold, and the node keeps the
+   * nodes and cells where they differ by the tolerance from that spread. What is kept once
+   * stays kept, without which values at the tolerance flip in and out and the sweeps do not
+   * settle.
    *
    * What a neighbour does not keep is lost to the node, so the result is an approximation.
    * Its error grows with the length of the walks.
    *
-   * `classTotals` holds, for each node, the exact probability to be coded in each class.
-   * Fills `kept` for every node and returns the number of sweeps.
+   * `totals` holds the exact probability of each node to be coded in each cell, or with
+   * `totalsPerCell` off in each class. With totals per cell only the potentials of single
+   * nodes come from the sweeps. Fills `fields` for every node, and without totals per cell
+   * `classRest` with what each node has left per visit rate for the cells it does not keep.
+   * Returns the number of sweeps.
    */
-  unsigned int sweepPotentials(const WalkLinks& links,
+  unsigned int sweepNearFields(const WalkLinks& links,
                                const std::vector<double>& codeProbability,
                                const MetaDataEncodingFlow& flow,
                                const std::vector<unsigned int>& cellClass,
-                               const std::vector<double>& classTotals,
+                               const std::vector<double>& totals,
+                               bool totalsPerCell,
                                double tolerance,
-                               std::vector<CellFlows>& kept)
+                               std::vector<NearField>& fields,
+                               std::vector<double>& classRest)
   {
     const unsigned int numNodes = links.numNodes;
     const unsigned int numCells = flow.numCells;
     const unsigned int numClasses = flow.numClasses;
     const auto& rate = flow.groupVisitRate;
+    const auto& visitRate = flow.visitRate;
+    const auto& nodeCell = flow.nodeCell;
     const unsigned int sweepLimit = 1000;
-    // Changes well below the tolerance are inside what the kept cells leave out
+    const double minRate = 1e-15;
+    // Changes well below the tolerance are inside what the kept values leave out
     const double settled = std::max(0.05 * tolerance, 1e-10);
+    const std::size_t totalsWidth = totalsPerCell ? numCells : numClasses;
 
-    std::vector<double> rest(static_cast<std::size_t>(numNodes) * numClasses, 0.0);
-    std::vector<double> keptFlow(numClasses), keptRate(numClasses), restSum(numClasses), newRest(numClasses);
-    const auto restDensities = [&](unsigned int node, const CellFlows& cells, double* densities) {
-      std::fill(keptFlow.begin(), keptFlow.end(), 0.0);
-      std::fill(keptRate.begin(), keptRate.end(), 0.0);
-      for (const auto& cell : cells) {
-        keptFlow[cellClass[cell.first]] += cell.second;
-        keptRate[cellClass[cell.first]] += rate[cell.first];
-      }
-      for (unsigned int c = 0; c < numClasses; ++c) {
-        const double restRate = rate[numCells + c] - keptRate[c];
-        densities[c] = restRate > 1e-15 ? std::max(classTotals[static_cast<std::size_t>(node) * numClasses + c] - keptFlow[c], 0.0) / restRate : 0.0;
-      }
+    const auto total = [&](unsigned int node, unsigned int group) { return totals[node * totalsWidth + group]; };
+    // What a node holds per visit rate for the nodes of a cell it does not keep
+    const auto spread = [&](unsigned int node, unsigned int cell) {
+      if (totalsPerCell)
+        return rate[cell] > minRate ? total(node, cell) / rate[cell] : 0.0;
+      return classRest[static_cast<std::size_t>(node) * numClasses + cellClass[cell]];
     };
 
-    // Start from the totals spread by visit rate, with the node's own cell and the cells it
-    // has links into kept
-    kept.assign(numNodes, CellFlows());
-    for (unsigned int i = 0; i < numNodes; ++i) {
-      auto& cells = kept[i];
-      cells.emplace_back(flow.nodeCell[i], 0.0);
-      for (unsigned int e = links.offsets[i]; e < links.offsets[i + 1]; ++e)
-        cells.emplace_back(flow.nodeCell[links.targets[e]], 0.0);
-      std::sort(cells.begin(), cells.end());
-      cells.erase(std::unique(cells.begin(), cells.end()), cells.end());
-      for (auto& cell : cells) {
-        const unsigned int c = cellClass[cell.first];
-        const double classRate = rate[numCells + c];
-        cell.second = classRate > 0.0 ? classTotals[static_cast<std::size_t>(i) * numClasses + c] * rate[cell.first] / classRate : 0.0;
+    // Start from the totals spread by visit rate, with the node itself, its neighbours and
+    // their cells kept
+    fields.assign(numNodes, NearField());
+    if (!totalsPerCell)
+      classRest.assign(static_cast<std::size_t>(numNodes) * numClasses, 0.0);
+    {
+      std::vector<unsigned int> ids;
+      std::vector<double> keptFlow(numClasses), keptRate(numClasses);
+      for (unsigned int i = 0; i < numNodes; ++i) {
+        auto& field = fields[i];
+        ids.assign(1, i);
+        for (unsigned int e = links.offsets[i]; e < links.offsets[i + 1]; ++e)
+          ids.push_back(links.targets[e]);
+        std::sort(ids.begin(), ids.end());
+        ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+        for (unsigned int node : ids)
+          field.nodes.push_back(KeptNode { node, 0.0, 0.0 });
+        for (unsigned int& id : ids)
+          id = nodeCell[id];
+        std::sort(ids.begin(), ids.end());
+        ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+        std::fill(keptFlow.begin(), keptFlow.end(), 0.0);
+        std::fill(keptRate.begin(), keptRate.end(), 0.0);
+        for (unsigned int cell : ids) {
+          const unsigned int c = cellClass[cell];
+          const double classRate = rate[numCells + c];
+          const double cellFlow = totalsPerCell ? total(i, cell) : (classRate > minRate ? total(i, c) * rate[cell] / classRate : 0.0);
+          field.cells.push_back(KeptCell { cell, cellFlow, rate[cell] > minRate ? cellFlow / rate[cell] : 0.0 });
+          keptFlow[c] += cellFlow;
+          keptRate[c] += rate[cell];
+        }
+        for (auto& node : field.nodes) {
+          const auto cell = std::lower_bound(field.cells.begin(), field.cells.end(), nodeCell[node.node], [](const KeptCell& kept, unsigned int id) { return kept.cell < id; });
+          node.flow = cell->rest * visitRate[node.node];
+        }
+        if (!totalsPerCell) {
+          for (unsigned int c = 0; c < numClasses; ++c) {
+            const double restRate = rate[numCells + c] - keptRate[c];
+            classRest[static_cast<std::size_t>(i) * numClasses + c] = restRate > minRate ? std::max(total(i, c) - keptFlow[c], 0.0) / restRate : 0.0;
+          }
+        }
       }
-      restDensities(i, cells, &rest[static_cast<std::size_t>(i) * numClasses]);
     }
 
     const char isCandidate = 1;
-    const char isKept = 2;
-    std::vector<double> potential(numCells, 0.0);
-    std::vector<char> state(numCells, 0);
-    std::vector<unsigned int> touched;
-    const auto touch = [&](unsigned int cell) {
-      if (state[cell] == 0) {
-        state[cell] = isCandidate;
-        touched.push_back(cell);
-      }
+    const char isNew = 2;
+    const char isKept = 3;
+    std::vector<char> nodeState(numNodes, 0), cellState(numCells, 0);
+    std::vector<double> nodeFlow(numNodes, 0.0), nodeBefore(numNodes, 0.0);
+    std::vector<double> cellFlow(numCells, 0.0), cellBefore(numCells, 0.0), cellFirst(numCells, 0.0), cellPart(numCells, 0.0), cellDensity(numCells, 0.0);
+    std::vector<double> cellKeptFlow(numCells, 0.0), cellKeptRate(numCells, 0.0), cellRest(numCells, 0.0);
+    std::vector<double> classSum(numClasses), keptFlow(numClasses), keptRate(numClasses), newClassRest(numClasses);
+    std::vector<unsigned int> touchedNodes, touchedCells;
+    const unsigned int none = std::numeric_limits<unsigned int>::max();
+    std::vector<unsigned int> firstCandidate(numCells, none), nextCandidate(numNodes, none);
+    std::vector<std::pair<double, unsigned int>> differences; // difference and node
+    const auto touchNode = [&](unsigned int node, char state) {
+      if (nodeState[node] == 0)
+        touchedNodes.push_back(node);
+      nodeState[node] = std::max(nodeState[node], state);
+    };
+    const auto touchCell = [&](unsigned int cell, char state) {
+      if (cellState[cell] == 0)
+        touchedCells.push_back(cell);
+      cellState[cell] = std::max(cellState[cell], state);
     };
 
+    // A node is visited again only after one of its neighbours has changed
+    std::vector<char> visitNow(numNodes, 1), visitNext(numNodes, 0);
     unsigned int numSweeps = 0;
     while (numSweeps < sweepLimit) {
       ++numSweeps;
-      double largestChange = 0.0;
+      bool anyChange = false;
       for (unsigned int i = 0; i < numNodes; ++i) {
-        if (!(links.strength[i] > 0.0))
+        if (!visitNow[i] || !(links.strength[i] > 0.0))
           continue;
-        touched.clear();
-        std::fill(restSum.begin(), restSum.end(), 0.0);
-        for (const auto& cell : kept[i])
-          touch(cell.first);
+        double largestChange = 0.0;
+        auto& field = fields[i];
+        touchedNodes.clear();
+        touchedCells.clear();
+        std::fill(classSum.begin(), classSum.end(), 0.0);
+        for (const auto& node : field.nodes) {
+          touchNode(node.node, isKept);
+          nodeBefore[node.node] = node.flow;
+        }
+        for (const auto& cell : field.cells) {
+          touchCell(cell.cell, isKept);
+          cellBefore[cell.cell] = cell.flow;
+        }
+
         for (unsigned int e = links.offsets[i]; e < links.offsets[i + 1]; ++e) {
           const unsigned int j = links.targets[e];
           const double probability = links.weights[e] / links.strength[i];
-          touch(flow.nodeCell[j]);
-          potential[flow.nodeCell[j]] += probability * codeProbability[j];
+          const double coded = probability * codeProbability[j];
+          nodeFlow[j] += coded;
+          cellFirst[nodeCell[j]] += coded;
           const double uncoded = probability * (1.0 - codeProbability[j]);
           if (!(uncoded > 0.0))
             continue;
-          const double* restOfNeighbour = &rest[static_cast<std::size_t>(j) * numClasses];
-          for (unsigned int c = 0; c < numClasses; ++c)
-            restSum[c] += uncoded * restOfNeighbour[c];
-          for (const auto& cell : kept[j]) {
-            touch(cell.first);
-            potential[cell.first] += uncoded * (cell.second - restOfNeighbour[cellClass[cell.first]] * rate[cell.first]);
+          const auto& other = fields[j];
+          if (!totalsPerCell) {
+            const double* restOfNeighbour = &classRest[static_cast<std::size_t>(j) * numClasses];
+            for (unsigned int c = 0; c < numClasses; ++c)
+              classSum[c] += uncoded * restOfNeighbour[c];
+          }
+          for (const auto& cell : other.cells) {
+            touchCell(cell.cell, isCandidate);
+            cellDensity[cell.cell] += uncoded * (cell.rest - spread(j, cell.cell));
+          }
+          for (const auto& node : other.nodes) {
+            touchNode(node.node, isCandidate);
+            nodeFlow[node.node] += uncoded * node.excess;
+            cellPart[nodeCell[node.node]] += uncoded * node.excess;
           }
         }
-        for (unsigned int cell : touched)
-          potential[cell] += restSum[cellClass[cell]] * rate[cell];
 
-        const double* oldRest = &rest[static_cast<std::size_t>(i) * numClasses];
-        for (const auto& cell : kept[i]) {
-          state[cell.first] = isKept;
-          largestChange = std::max(largestChange, std::abs(potential[cell.first] - cell.second));
+        // What the neighbours hand on per visit rate for the nodes of a cell, and with it
+        // the potential into each node and cell
+        for (unsigned int cell : touchedCells) {
+          if (totalsPerCell) {
+            cellDensity[cell] += rate[cell] > minRate ? (total(i, cell) - cellFirst[cell]) / rate[cell] : 0.0;
+            cellFlow[cell] = total(i, cell);
+          } else {
+            cellDensity[cell] += classSum[cellClass[cell]];
+            cellFlow[cell] = std::max(cellFirst[cell] + cellPart[cell] + cellDensity[cell] * rate[cell], 0.0);
+          }
         }
+        for (unsigned int node : touchedNodes)
+          nodeFlow[node] = std::max(nodeFlow[node] + cellDensity[nodeCell[node]] * visitRate[node], 0.0);
+
+        // The nodes that are not kept, listed by cell
+        for (unsigned int node : touchedNodes) {
+          if (nodeState[node] == isCandidate) {
+            nextCandidate[node] = firstCandidate[nodeCell[node]];
+            firstCandidate[nodeCell[node]] = node;
+          }
+        }
+
         for (bool changed = true; changed;) {
-          std::fill(keptFlow.begin(), keptFlow.end(), 0.0);
-          std::fill(keptRate.begin(), keptRate.end(), 0.0);
-          for (unsigned int cell : touched) {
-            if (state[cell] == isKept) {
-              keptFlow[cellClass[cell]] += potential[cell];
-              keptRate[cellClass[cell]] += rate[cell];
-            }
-          }
-          for (unsigned int c = 0; c < numClasses; ++c) {
-            const double restRate = rate[numCells + c] - keptRate[c];
-            newRest[c] = restRate > 1e-15 ? std::max(classTotals[static_cast<std::size_t>(i) * numClasses + c] - keptFlow[c], 0.0) / restRate : 0.0;
-          }
           changed = false;
-          for (unsigned int cell : touched) {
-            if (state[cell] == isCandidate && std::abs(potential[cell] - newRest[cellClass[cell]] * rate[cell]) >= tolerance) {
-              state[cell] = isKept;
-              changed = true;
-              largestChange = std::max(largestChange, std::abs(potential[cell] - oldRest[cellClass[cell]] * rate[cell]));
+          if (!totalsPerCell) {
+            std::fill(keptFlow.begin(), keptFlow.end(), 0.0);
+            std::fill(keptRate.begin(), keptRate.end(), 0.0);
+            for (unsigned int cell : touchedCells) {
+              if (cellState[cell] >= isNew) {
+                keptFlow[cellClass[cell]] += cellFlow[cell];
+                keptRate[cellClass[cell]] += rate[cell];
+              }
             }
+            for (unsigned int c = 0; c < numClasses; ++c) {
+              const double restRate = rate[numCells + c] - keptRate[c];
+              newClassRest[c] = restRate > minRate ? std::max(total(i, c) - keptFlow[c], 0.0) / restRate : 0.0;
+            }
+            for (unsigned int cell : touchedCells) {
+              if (cellState[cell] == isCandidate && std::abs(cellFlow[cell] - newClassRest[cellClass[cell]] * rate[cell]) >= tolerance) {
+                cellState[cell] = isNew;
+                changed = true;
+              }
+            }
+          }
+          for (unsigned int cell : touchedCells)
+            cellKeptFlow[cell] = cellKeptRate[cell] = 0.0;
+          for (unsigned int node : touchedNodes) {
+            if (nodeState[node] >= isNew) {
+              cellKeptFlow[nodeCell[node]] += nodeFlow[node];
+              cellKeptRate[nodeCell[node]] += visitRate[node];
+            }
+          }
+          // Inside a cell, keep the nodes that differ the most from their share of what the
+          // kept ones leave, until the ones left differ by less than the tolerance in all. A
+          // limit per node would let many small differences of one sign add up.
+          for (unsigned int cell : touchedCells) {
+            if (firstCandidate[cell] == none)
+              continue;
+            for (bool added = true; added;) {
+              added = false;
+              const bool cellKept = totalsPerCell || cellState[cell] >= isNew;
+              const double restRate = rate[cell] - cellKeptRate[cell];
+              const double density = !cellKept ? newClassRest[cellClass[cell]] : (restRate > minRate ? std::max(cellFlow[cell] - cellKeptFlow[cell], 0.0) / restRate : 0.0);
+              differences.clear();
+              double left = 0.0;
+              for (unsigned int node = firstCandidate[cell]; node != none; node = nextCandidate[node]) {
+                if (nodeState[node] != isCandidate)
+                  continue;
+                differences.emplace_back(std::abs(nodeFlow[node] - density * visitRate[node]), node);
+                left += differences.back().first;
+              }
+              if (left < tolerance)
+                break;
+              std::sort(differences.begin(), differences.end(), std::greater<std::pair<double, unsigned int>>());
+              for (const auto& difference : differences) {
+                if (left < tolerance)
+                  break;
+                const unsigned int node = difference.second;
+                nodeState[node] = isNew;
+                cellKeptFlow[cell] += nodeFlow[node];
+                cellKeptRate[cell] += visitRate[node];
+                left -= difference.first;
+                added = true;
+              }
+              if (!cellKept) {
+                cellState[cell] = isNew;
+                changed = true;
+              }
+            }
+          }
+          for (unsigned int cell : touchedCells) {
+            const double restRate = rate[cell] - cellKeptRate[cell];
+            cellRest[cell] = restRate > minRate ? std::max(cellFlow[cell] - cellKeptFlow[cell], 0.0) / restRate : 0.0;
           }
         }
 
-        auto& cells = kept[i];
-        cells.clear();
-        for (unsigned int cell : touched) {
-          if (state[cell] == isKept)
-            cells.emplace_back(cell, std::max(potential[cell], 0.0));
-          potential[cell] = 0.0;
-          state[cell] = 0;
+        field.nodes.clear();
+        for (unsigned int node : touchedNodes) {
+          if (nodeState[node] >= isNew) {
+            field.nodes.push_back(KeptNode { node, nodeFlow[node], nodeFlow[node] - cellRest[nodeCell[node]] * visitRate[node] });
+            largestChange = std::max(largestChange, nodeState[node] == isKept ? std::abs(nodeFlow[node] - nodeBefore[node]) : tolerance);
+            // With totals per cell a cell is only listed for its kept nodes
+            cellState[nodeCell[node]] = std::max(cellState[nodeCell[node]], isNew);
+          }
+          nodeFlow[node] = 0.0;
+          nodeState[node] = 0;
         }
-        std::sort(cells.begin(), cells.end());
-        restDensities(i, cells, &rest[static_cast<std::size_t>(i) * numClasses]);
+        field.cells.clear();
+        for (unsigned int cell : touchedCells) {
+          if (cellState[cell] >= isNew) {
+            field.cells.push_back(KeptCell { cell, cellFlow[cell], cellRest[cell] });
+            if (!totalsPerCell)
+              largestChange = std::max(largestChange, cellState[cell] == isKept ? std::abs(cellFlow[cell] - cellBefore[cell]) : tolerance);
+          }
+          cellFirst[cell] = cellPart[cell] = cellDensity[cell] = 0.0;
+          cellState[cell] = 0;
+          firstCandidate[cell] = none;
+        }
+        std::sort(field.nodes.begin(), field.nodes.end(), [](const KeptNode& a, const KeptNode& b) { return a.node < b.node; });
+        std::sort(field.cells.begin(), field.cells.end(), [](const KeptCell& a, const KeptCell& b) { return a.cell < b.cell; });
+        if (!totalsPerCell)
+          std::copy(newClassRest.begin(), newClassRest.end(), classRest.begin() + static_cast<std::ptrdiff_t>(static_cast<std::size_t>(i) * numClasses));
+        if (largestChange >= settled) {
+          anyChange = true;
+          for (unsigned int e = links.offsets[i]; e < links.offsets[i + 1]; ++e)
+            visitNext[links.targets[e]] = 1;
+        }
       }
-      if (largestChange < settled)
+      visitNow.swap(visitNext);
+      std::fill(visitNext.begin(), visitNext.end(), 0);
+      if (!anyChange)
         break;
     }
     return numSweeps;
@@ -666,120 +835,22 @@ std::shared_ptr<const MetaDataEncodingFlow> calculateMetaDataEncodingFlow(const 
   for (unsigned int g = flow.numCells; g < numGroups; ++g)
     flow.groupParent[g] = g;
   for (unsigned int i = 0; i < numNodes; ++i) {
-    for (unsigned int g = flow.nodeCell[i];; g = flow.groupParent[g]) {
-      flow.groupVisitRate[g] += flow.visitRate[i];
-      if (flow.isCoarsest(g))
-        break;
-    }
+    flow.groupVisitRate[flow.nodeCell[i]] += flow.visitRate[i];
+    flow.groupVisitRate[flow.numCells + flow.nodeClass[i]] += flow.visitRate[i];
   }
-
-  flow.linkOffsets = links.offsets;
-  flow.linkTargets = links.targets;
-  flow.linkWeights = links.weights;
-  flow.linkFlows.assign(links.targets.size(), 0.0);
 
   const double sameProbability = config.metaDataEncodingProb;
   const double otherProbability = config.metaDataEncodingProb / config.metaDataEncodingRatio;
   const double tolerance = config.metaDataEncodingTolerance;
 
-  // Where one step from each node lands, by cell: sorted pairs of cell and probability
-  std::vector<unsigned int> stepOffsets(numNodes + 1, 0);
-  std::vector<unsigned int> stepCells;
-  std::vector<double> stepProbabilities;
-  {
-    std::vector<std::pair<unsigned int, double>> steps;
-    for (unsigned int j = 0; j < numNodes; ++j) {
-      steps.clear();
-      for (unsigned int e = links.offsets[j]; e < links.offsets[j + 1]; ++e)
-        steps.emplace_back(flow.nodeCell[links.targets[e]], links.weights[e] / links.strength[j]);
-      std::sort(steps.begin(), steps.end());
-      for (const auto& step : steps) {
-        if (stepCells.size() > stepOffsets[j] && stepCells.back() == step.first) {
-          stepProbabilities.back() += step.second;
-        } else {
-          stepCells.push_back(step.first);
-          stepProbabilities.push_back(step.second);
-        }
-      }
-      stepOffsets[j + 1] = static_cast<unsigned int>(stepCells.size());
-    }
-  }
-  const auto stepInto = [&](unsigned int node, unsigned int cell) {
-    const auto first = stepCells.begin() + stepOffsets[node];
-    const auto last = stepCells.begin() + stepOffsets[node + 1];
-    const auto it = std::lower_bound(first, last, cell);
-    return it != last && *it == cell ? stepProbabilities[it - stepCells.begin()] : 0.0;
+  struct CodedLink {
+    unsigned int target;
+    double weight;
+    double flow;
   };
-
+  std::vector<std::vector<CodedLink>> nodeLinks(numNodes);
   std::vector<std::vector<LayerTeleFlowData>> nodeGroups(numNodes);
   std::vector<double> codeProbability(numNodes);
-
-  // Store what a node sends: the flow on its links and its groups. `keptCells` holds the
-  // flow that is coded after the first step into each cell the node keeps, its own cell
-  // among them, and `classRestDensity` the flow per visit rate into the rest of each class.
-  const auto storeNode = [&](unsigned int i, const CellFlows& keptCells, const std::vector<double>& classRestDensity) {
-    const unsigned int ownCell = flow.nodeCell[i];
-    // Two steps that end in the node's own cell are exact from the links alone
-    double selfProbability = 0.0;
-    double backProbability = 0.0;
-    double twoStepsToOwnCell = 0.0;
-    for (unsigned int e = links.offsets[i]; e < links.offsets[i + 1]; ++e) {
-      const unsigned int j = links.targets[e];
-      const double probability = links.weights[e] / links.strength[i];
-      const double uncoded = probability * (1.0 - codeProbability[j]);
-      if (j == i)
-        selfProbability = probability;
-      backProbability += uncoded * links.weights[e] / links.strength[j];
-      twoStepsToOwnCell += uncoded * stepInto(j, ownCell);
-    }
-    double flowIntoOwnCell = 0.0;
-    for (const auto& cell : keptCells) {
-      if (cell.first == ownCell)
-        flowIntoOwnCell = cell.second;
-    }
-
-    // Flow into the node's own cell: back at the node after two steps, coded at another node
-    // of the cell at the second step, and later. The first is the walker's own return, the
-    // second is spread over the other nodes and the third over the whole cell.
-    const double returnAfterTwo = sameProbability * backProbability;
-    const double otherAfterTwo = std::max(sameProbability * (twoStepsToOwnCell - backProbability), 0.0);
-    const double later = std::max(flowIntoOwnCell - returnAfterTwo - otherAfterTwo, 0.0);
-    const double share = flow.groupVisitRate[ownCell] > 0.0 ? flow.visitRate[i] / flow.groupVisitRate[ownCell] : 1.0;
-    const bool alone = share >= alwaysCoded;
-    const double ownCellFlow = later + (alone ? 0.0 : otherAfterTwo / (1.0 - share));
-    const double returnProbability = returnAfterTwo + later * share;
-
-    // A walker that comes back to its start node uncoded starts over, so the node sends its
-    // visit rate out through the walks that are coded elsewhere.
-    const double codedElsewhere = 1.0 - selfProbability * sameProbability - returnProbability;
-    const double sourceStrength = codedElsewhere > 1e-12 ? flow.visitRate[i] / codedElsewhere : 0.0;
-
-    for (unsigned int e = links.offsets[i]; e < links.offsets[i + 1]; ++e) {
-      const unsigned int j = links.targets[e];
-      if (j != i)
-        flow.linkFlows[e] = sourceStrength * links.weights[e] / links.strength[i] * codeProbability[j];
-    }
-
-    // A group's record is its flow per visit rate beyond that of the group above it
-    auto& groups = nodeGroups[i];
-    for (const auto& cell : keptCells) {
-      const double rate = flow.groupVisitRate[cell.first];
-      if (!(rate > 0.0))
-        continue;
-      const bool own = cell.first == ownCell;
-      const double density = (own ? ownCellFlow : cell.second) / rate - classRestDensity[cellClass[cell.first]];
-      if (density != 0.0 || own)
-        groups.emplace_back(cell.first, sourceStrength * density * rate, own ? flow.visitRate[i] / rate : 0.0);
-    }
-    for (unsigned int c = 0; c < flow.numClasses; ++c) {
-      const double rate = flow.groupVisitRate[flow.numCells + c];
-      if (!(rate > 0.0))
-        continue;
-      const bool own = c == flow.nodeClass[i];
-      if (classRestDensity[c] != 0.0 || own)
-        groups.emplace_back(flow.numCells + c, sourceStrength * classRestDensity[c] * rate, own ? flow.visitRate[i] / rate : 0.0);
-    }
-  };
 
   // The solver's coarse space: the modules, joined in runs where there are many of them, as
   // the exact solve on it takes the square of their number per column
@@ -795,105 +866,189 @@ std::shared_ptr<const MetaDataEncodingFlow> calculateMetaDataEncodingFlow(const 
         group = static_cast<unsigned int>(static_cast<std::uint64_t>(group) * maxCoarse / numModules);
     }
   }
+  std::vector<unsigned int> allNodes(numNodes);
+  for (unsigned int i = 0; i < numNodes; ++i)
+    allNodes[i] = i;
 
-  std::vector<double> potentials;
-  std::vector<unsigned int> sources;
-  CellFlows keptCells;
-  std::vector<double> classRestDensity(flow.numClasses);
+  const double minRate = 1e-15;
+  const std::size_t totalsWidth = flow.exact ? flow.numCells : flow.numClasses;
+  std::vector<double> totals;
+  std::vector<NearField> fields;
+  std::vector<double> sweptClassRest;
+  GroupRow row(numGroups);
+  std::vector<double> classRestDensity(flow.numClasses), classLate(flow.numClasses), keptFlow(flow.numClasses), keptRate(flow.numClasses);
+  std::vector<double> nodeLate, nodeCoded, nodeWeight, cellLate, cellKeptLate, cellKeptRate, cellRestLate;
 
   for (unsigned int walkerClass = 0; walkerClass < flow.numClasses; ++walkerClass) {
-    sources.clear();
+    bool hasSource = false;
     for (unsigned int i = 0; i < numNodes; ++i) {
       codeProbability[i] = flow.nodeClass[i] == walkerClass ? sameProbability : otherProbability;
-      if (flow.nodeClass[i] == walkerClass && links.strength[i] > 0.0)
-        sources.push_back(i);
+      hasSource = hasSource || (flow.nodeClass[i] == walkerClass && links.strength[i] > 0.0);
     }
-    if (sources.empty())
+    if (!hasSource)
       continue;
 
-    if (flow.exact) {
-      GroupRow row(numGroups);
-      const unsigned int iterations = solvePotentials(links, codeProbability, flow.nodeCell, flow.numCells, coarseOf, sources, potentials);
-      flow.numSolverIterations = std::max(flow.numSolverIterations, iterations);
+    // The exact probability of every node to be coded in each cell, or for a large network
+    // in each class, and from sweeps what the nodes close to each node take of it
+    const unsigned int iterations = flow.exact
+        ? solvePotentials(links, codeProbability, flow.nodeCell, flow.numCells, coarseOf, allNodes, totals)
+        : solvePotentials(links, codeProbability, flow.nodeClass, flow.numClasses, coarseOf, allNodes, totals);
+    flow.numSolverIterations = std::max(flow.numSolverIterations, iterations);
+    const unsigned int sweeps = sweepNearFields(links, codeProbability, flow, cellClass, totals, flow.exact, tolerance, fields, sweptClassRest);
+    flow.numSweeps = std::max(flow.numSweeps, sweeps);
 
-      for (std::size_t r = 0; r < sources.size(); ++r) {
-        const unsigned int i = sources[r];
-        const double* potential = &potentials[r * flow.numCells];
+    for (unsigned int i = 0; i < numNodes; ++i) {
+      if (flow.nodeClass[i] != walkerClass || !(links.strength[i] > 0.0))
+        continue;
+      const auto& field = fields[i];
+      const double* total = &totals[i * totalsWidth];
+      const auto keptNode = [&](unsigned int node) {
+        return static_cast<std::size_t>(std::lower_bound(field.nodes.begin(), field.nodes.end(), node, [](const KeptNode& kept, unsigned int id) { return kept.node < id; }) - field.nodes.begin());
+      };
+      const auto keptCell = [&](unsigned int cell) {
+        return static_cast<std::size_t>(std::lower_bound(field.cells.begin(), field.cells.end(), cell, [](const KeptCell& kept, unsigned int id) { return kept.cell < id; }) - field.cells.begin());
+      };
 
-        double rowSum = 0.0;
+      double rowSum = 0.0;
+      for (std::size_t g = 0; g < totalsWidth; ++g)
+        rowSum += total[g];
+      flow.maxRowSumError = std::max(flow.maxRowSumError, std::abs(rowSum - 1.0));
+
+      // Take out the steps that are coded at once: they run along the links
+      nodeLate.resize(field.nodes.size());
+      nodeCoded.assign(field.nodes.size(), 0.0);
+      nodeWeight.assign(field.nodes.size(), 0.0);
+      cellLate.resize(field.cells.size());
+      for (std::size_t n = 0; n < field.nodes.size(); ++n)
+        nodeLate[n] = field.nodes[n].flow;
+      for (std::size_t c = 0; c < field.cells.size(); ++c)
+        cellLate[c] = field.cells[c].flow;
+      for (unsigned int c = 0; c < flow.numClasses; ++c)
+        classLate[c] = 0.0;
+      if (flow.exact) {
         for (unsigned int c = 0; c < flow.numCells; ++c) {
-          rowSum += potential[c];
-          row.flow[c] = potential[c];
+          row.flow[c] = total[c];
           row.kept[c] = 0;
         }
-        flow.maxRowSumError = std::max(flow.maxRowSumError, std::abs(rowSum - 1.0));
+      } else {
+        for (unsigned int c = 0; c < flow.numClasses; ++c)
+          classLate[c] = total[c];
+      }
+      for (unsigned int e = links.offsets[i]; e < links.offsets[i + 1]; ++e) {
+        const unsigned int j = links.targets[e];
+        const double coded = links.weights[e] / links.strength[i] * codeProbability[j];
+        nodeLate[keptNode(j)] -= coded;
+        nodeCoded[keptNode(j)] += coded;
+        nodeWeight[keptNode(j)] += links.weights[e];
+        cellLate[keptCell(flow.nodeCell[j])] -= coded;
+        if (flow.exact)
+          row.flow[flow.nodeCell[j]] -= coded;
+        else
+          classLate[flow.nodeClass[j]] -= coded;
+      }
 
-        // Take out the steps that are coded at once, and keep the cells the node has links into
-        for (unsigned int e = links.offsets[i]; e < links.offsets[i + 1]; ++e) {
-          const unsigned int j = links.targets[e];
-          row.flow[flow.nodeCell[j]] -= links.weights[e] / links.strength[i] * codeProbability[j];
-          row.kept[flow.nodeCell[j]] = 1;
-        }
-        row.kept[flow.nodeCell[i]] = 1;
+      // A walker that comes back to its start node uncoded starts over, so the node sends its
+      // visit rate out through the walks that are coded elsewhere
+      const std::size_t self = keptNode(i);
+      const double codedElsewhere = 1.0 - field.nodes[self].flow;
+      const double sourceStrength = codedElsewhere > 1e-12 ? flow.visitRate[i] / codedElsewhere : 0.0;
+
+      // What each kept cell has left per visit rate for its nodes that are not kept
+      cellKeptLate.assign(field.cells.size(), 0.0);
+      cellKeptRate.assign(field.cells.size(), 0.0);
+      cellRestLate.resize(field.cells.size());
+      for (std::size_t n = 0; n < field.nodes.size(); ++n) {
+        nodeLate[n] = std::max(nodeLate[n], 0.0);
+        const std::size_t c = keptCell(flow.nodeCell[field.nodes[n].node]);
+        cellKeptLate[c] += nodeLate[n];
+        cellKeptRate[c] += flow.visitRate[field.nodes[n].node];
+      }
+      for (std::size_t c = 0; c < field.cells.size(); ++c) {
+        cellLate[c] = std::max(cellLate[c], 0.0);
+        const double restRate = flow.groupVisitRate[field.cells[c].cell] - cellKeptRate[c];
+        cellRestLate[c] = restRate > minRate ? std::max(cellLate[c] - cellKeptLate[c], 0.0) / restRate : 0.0;
+      }
+
+      // The cells that are kept apart from their class, and what each class has left for the others
+      if (flow.exact) {
         for (unsigned int c = 0; c < flow.numCells; ++c)
           row.flow[c] = std::max(row.flow[c], 0.0);
-
+        for (const auto& cell : field.cells)
+          row.kept[cell.cell] = 1;
         keepGroups(flow, tolerance, row);
-
-        keptCells.clear();
-        for (unsigned int c = 0; c < flow.numCells; ++c) {
-          if (row.kept[c])
-            keptCells.emplace_back(c, row.flow[c]);
-        }
         for (unsigned int c = 0; c < flow.numClasses; ++c)
           classRestDensity[c] = row.restDensity[flow.numCells + c];
-        storeNode(i, keptCells, classRestDensity);
-      }
-    } else {
-      // The exact probability to be coded in each class, for every node: one column per class
-      std::vector<unsigned int> allNodes(numNodes);
-      for (unsigned int i = 0; i < numNodes; ++i)
-        allNodes[i] = i;
-      const unsigned int iterations = solvePotentials(links, codeProbability, flow.nodeClass, flow.numClasses, coarseOf, allNodes, potentials);
-      flow.numSolverIterations = std::max(flow.numSolverIterations, iterations);
-
-      std::vector<CellFlows> kept;
-      const unsigned int sweeps = sweepPotentials(links, codeProbability, flow, cellClass, potentials, tolerance, kept);
-      flow.numSweeps = std::max(flow.numSweeps, sweeps);
-
-      std::vector<double> classFlow(flow.numClasses), keptFlow(flow.numClasses), keptRate(flow.numClasses);
-      for (unsigned int i : sources) {
-        const double* total = &potentials[static_cast<std::size_t>(i) * flow.numClasses];
-        double rowSum = 0.0;
-        for (unsigned int c = 0; c < flow.numClasses; ++c) {
-          rowSum += total[c];
-          classFlow[c] = total[c];
-        }
-        flow.maxRowSumError = std::max(flow.maxRowSumError, std::abs(rowSum - 1.0));
-
-        // Take out the steps that are coded at once. The cells they end in are kept.
-        keptCells = kept[i];
-        for (unsigned int e = links.offsets[i]; e < links.offsets[i + 1]; ++e) {
-          const unsigned int j = links.targets[e];
-          const double coded = links.weights[e] / links.strength[i] * codeProbability[j];
-          const auto cell = std::lower_bound(keptCells.begin(), keptCells.end(), std::make_pair(flow.nodeCell[j], -1.0));
-          cell->second -= coded;
-          classFlow[flow.nodeClass[j]] -= coded;
-        }
+      } else {
         std::fill(keptFlow.begin(), keptFlow.end(), 0.0);
         std::fill(keptRate.begin(), keptRate.end(), 0.0);
-        for (auto& cell : keptCells) {
-          cell.second = std::max(cell.second, 0.0);
-          keptFlow[cellClass[cell.first]] += cell.second;
-          keptRate[cellClass[cell.first]] += flow.groupVisitRate[cell.first];
+        for (std::size_t c = 0; c < field.cells.size(); ++c) {
+          keptFlow[cellClass[field.cells[c].cell]] += cellLate[c];
+          keptRate[cellClass[field.cells[c].cell]] += flow.groupVisitRate[field.cells[c].cell];
         }
         for (unsigned int c = 0; c < flow.numClasses; ++c) {
           const double restRate = flow.groupVisitRate[flow.numCells + c] - keptRate[c];
-          classRestDensity[c] = restRate > 1e-15 ? std::max(classFlow[c] - keptFlow[c], 0.0) / restRate : 0.0;
+          classRestDensity[c] = restRate > minRate ? std::max(classLate[c] - keptFlow[c], 0.0) / restRate : 0.0;
         }
-        storeNode(i, keptCells, classRestDensity);
+      }
+
+      // A group's record is its flow per visit rate beyond that of the group above it
+      auto& groups = nodeGroups[i];
+      const unsigned int ownCell = flow.nodeCell[i];
+      const auto addCell = [&](unsigned int cell, double restDensity) {
+        const double rate = flow.groupVisitRate[cell];
+        if (!(rate > 0.0))
+          return;
+        const bool own = cell == ownCell;
+        const double density = restDensity - classRestDensity[cellClass[cell]];
+        if (density != 0.0 || own)
+          groups.emplace_back(cell, sourceStrength * density * rate, own ? flow.visitRate[i] / rate : 0.0);
+      };
+      if (flow.exact) {
+        std::size_t next = 0;
+        for (unsigned int cell = 0; cell < flow.numCells; ++cell) {
+          const bool swept = next < field.cells.size() && field.cells[next].cell == cell;
+          if (row.kept[cell])
+            addCell(cell, swept ? cellRestLate[next] : row.flow[cell] / std::max(flow.groupVisitRate[cell], minRate));
+          if (swept)
+            ++next;
+        }
+      } else {
+        for (std::size_t c = 0; c < field.cells.size(); ++c)
+          addCell(field.cells[c].cell, cellRestLate[c]);
+      }
+      for (unsigned int c = 0; c < flow.numClasses; ++c) {
+        const double rate = flow.groupVisitRate[flow.numCells + c];
+        if (!(rate > 0.0))
+          continue;
+        const bool own = c == flow.nodeClass[i];
+        if (classRestDensity[c] != 0.0 || own)
+          groups.emplace_back(flow.numCells + c, sourceStrength * classRestDensity[c] * rate, own ? flow.visitRate[i] / rate : 0.0);
+      }
+
+      // A kept node gets what it receives beyond its share of its cell on a link of its own,
+      // together with the steps that are coded at once. The node itself receives none of its
+      // own walkers, and what the groups spread to it stays inside every module that holds it.
+      auto& codedLinks = nodeLinks[i];
+      for (std::size_t n = 0; n < field.nodes.size(); ++n) {
+        const unsigned int node = field.nodes[n].node;
+        if (node == i)
+          continue;
+        const double beyondCell = nodeCoded[n] + nodeLate[n] - cellRestLate[keptCell(flow.nodeCell[node])] * flow.visitRate[node];
+        if (beyondCell != 0.0 || nodeWeight[n] > 0.0)
+          codedLinks.push_back(CodedLink { node, nodeWeight[n], sourceStrength * beyondCell });
       }
     }
+  }
+
+  flow.linkOffsets.assign(numNodes + 1, 0);
+  for (unsigned int i = 0; i < numNodes; ++i) {
+    for (const auto& link : nodeLinks[i]) {
+      flow.linkTargets.push_back(link.target);
+      flow.linkWeights.push_back(link.weight);
+      flow.linkFlows.push_back(link.flow);
+    }
+    flow.linkOffsets[i + 1] = static_cast<unsigned int>(flow.linkTargets.size());
+    std::vector<CodedLink>().swap(nodeLinks[i]);
   }
 
   flow.groupOffsets.assign(numNodes + 1, 0);

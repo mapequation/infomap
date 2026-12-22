@@ -31,17 +31,23 @@ struct Config;
  * j, and a coded step restarts the walker at j. The coded transitions i -> j are the flow
  * that the map equation describes.
  *
- * A step that is coded at once runs along a link, and its flow is kept per link. A step that
- * is coded later can end anywhere, so its flow is kept per group of nodes and spread inside
- * the group by visit rate. The groups are nested: the cells (the nodes of one class in one
- * module of the network's own partition), any coarser levels, and the classes. A node keeps
- * its flow into every class, and into a finer group only where an even spread of the coarser
- * group's flow would be off by the tolerance or where the node has a link into the group.
+ * The flow from a node is kept at three ranges. To single nodes close to it, the neighbours
+ * among them, it is kept per node, as a link of its own. Further away it is kept per group
+ * of nodes and spread inside the group by visit rate. The groups are nested: the cells (the
+ * nodes of one class in one module of the network's own partition) and the classes. A node
+ * keeps its flow into every class, into a cell where an even spread of the class's flow
+ * would be off by the tolerance, and to the nodes of a cell that in all differ by the
+ * tolerance from an even spread of the cell's flow. With a tolerance of zero every flow is
+ * kept per node, and the codelength is that of the map equation on the network of all coded
+ * transitions.
  *
- * The flow into a group is stored as its difference to the spread of the group above, so
- * that the flow from node i to node j is a plain sum over the groups that hold j:
+ * The flow into a group is stored as its difference to the spread of the group above, and
+ * the flow on a link as its difference to the spread of the cell, so that the flow from node
+ * i to node j is a plain sum of the link from i to j and the groups that hold j:
  *
- *   sum over groups g with j in g of flow_i(g) * weight_j(g),   weight_j(g) = visitRate_j / visitRate(g)
+ *   linkFlow_i(j) + sum over groups g with j in g of flow_i(g) * weight_j(g),   weight_j(g) = visitRate_j / visitRate(g)
+ *
+ * A link can thus carry negative flow, where a node receives less than its share.
  *
  * This is the form of teleportation to a layer under regularized multilayer flow, with a
  * group in the place of a layer, and it is stored in the same per-layer records.
@@ -58,7 +64,8 @@ struct MetaDataEncodingFlow {
   std::vector<double> enterFlow;
   std::vector<double> exitFlow;
 
-  // --- Steps coded at once: each link in both directions, as rows of out-links ---
+  // --- Flow kept per node: rows of out-links, sorted on target. The weight is that of the
+  // network's link, and zero where the two nodes are not linked. ---
   std::vector<unsigned int> linkOffsets;
   std::vector<unsigned int> linkTargets;
   std::vector<double> linkWeights;
@@ -77,9 +84,9 @@ struct MetaDataEncodingFlow {
   std::vector<LayerTeleFlowData> groupData;
 
   // --- How the flows were found ---
-  bool exact = true; // the flow into every cell from an exact solve, not from sweeps over the nodes
+  bool exact = true; // the flow into every cell from an exact solve, not only that into every class
   unsigned int numSolverIterations = 0; // most iterations of a solve
-  unsigned int numSweeps = 0; // most sweeps over the nodes, when not exact
+  unsigned int numSweeps = 0; // most sweeps over the nodes
   double maxRowSumError = 0.0; // largest deviation of a node's coded walkers from all of them
 
   unsigned int numGroups() const { return static_cast<unsigned int>(groupParent.size()); }
