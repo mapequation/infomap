@@ -883,16 +883,18 @@ class Options(metaclass=_OptionsMeta):
         the composable objectives (metadata, memory/state, multilayer, lossy) and
         --two-level. Produces the normal output tree.
     inner_parallelization : bool, optional
-        Experimental: use batched parallel node moves for coarse optimization.
-        Performance gains are workload-dependent, often require a relaxed
-        core-loop-codelength-threshold and low tune-iteration-limit, and may produce a
-        different partition than serial optimization.
+        Experimental: use several threads for the node moves inside a trial. May produce
+        a different partition than serial optimization. With --columnar it applies to
+        every option and type of network, and the partition does not depend on the
+        number of threads. Without --columnar it only batches the moves of the coarse
+        optimization, and gains are workload-dependent and often require a relaxed
+        core-loop-codelength-threshold and low tune-iteration-limit.
     parallel_trials : bool, optional
         Run independent trials in parallel with OpenMP. --num-trials remains the total
         number of trials; the number of parallel workers follows the OpenMP thread count
         (e.g. OMP_NUM_THREADS), clamped to --num-trials. Peak memory scales with the
-        worker count. Nested OpenMP and --inner-parallelization are disabled inside
-        workers.
+        worker count. A worker runs its trial on one thread; --inner-parallelization
+        then keeps its search with --columnar and is ignored without it.
     converge : bool, optional
         Treat the trial count as a cap and stop early once the best codelength has
         plateaued (no meaningful improvement over several consecutive trials). Runs

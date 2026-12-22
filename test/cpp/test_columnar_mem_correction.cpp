@@ -95,8 +95,9 @@ TEST_CASE("MemCorrection gives the same move and merge deltas in the dense and t
     const int leaf = static_cast<int>(rng() % kNumStates);
     const int to = static_cast<int>(rng() % numModules);
     const int from = module[static_cast<std::size_t>(leaf)];
-    const double dA = a.moveDelta(leaf, dense.id(from), dense.id(to));
-    const double dB = b.moveDelta(leaf, table.id(from), table.id(to));
+    MemCorrection::VisitCache visitA, visitB;
+    const double dA = a.moveDelta(leaf, dense.id(from), dense.id(to), visitA);
+    const double dB = b.moveDelta(leaf, table.id(from), table.id(to), visitB);
     REQUIRE(dA == dB);
     if (step % 3 == 0)
       continue; // a probe only, as the move loop makes many per accepted move
@@ -159,8 +160,9 @@ TEST_CASE("MemCorrection gives the same unit move deltas in the dense and the pe
     const int unit = static_cast<int>(rng() % numUnits);
     const int to = static_cast<int>(rng() % numModules);
     const int from = module[static_cast<std::size_t>(unit)];
-    const double dA = a.moveDelta(unit, dense.id(from), dense.id(to));
-    const double dB = b.moveDelta(unit, table.id(from), table.id(to));
+    MemCorrection::VisitCache visitA, visitB;
+    const double dA = a.moveDelta(unit, dense.id(from), dense.id(to), visitA);
+    const double dB = b.moveDelta(unit, table.id(from), table.id(to), visitB);
     REQUIRE(dA == dB);
     a.applyMove(unit, dense.id(from), dense.id(to));
     b.applyMove(unit, table.id(from), table.id(to));
@@ -212,7 +214,8 @@ TEST_CASE("MemCorrection proposes the module that holds most of a state's physic
     auto check = [&] {
       for (int i = 0; i < kNumStates; ++i) {
         proposed.clear();
-        mem.proposeMoveTargets(i, inLoop, proposed);
+        mem.prepareMoveTargets(i, inLoop);
+        mem.proposeMoveTargets(i, proposed);
         const std::vector<double> held = heldBy(module, numModules, physical[i]);
         const double largest = *std::max_element(held.begin(), held.end());
         if (largest == 0.0) {

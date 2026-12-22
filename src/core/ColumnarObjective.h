@@ -39,16 +39,13 @@ namespace columnar {
   constexpr double kMinSingleImprovement = 1e-16;
   constexpr unsigned int kCoreLoopLimit = 10;
 
-  // Batched move sweeps (--inner-parallelization, ColumnarTwoLevel::batchedMoveSweeps).
-  // A level under this many units is left to the sequential loop: a batched sweep
-  // rebuilds every module aggregate, which only a large level pays back. The value
-  // is the object-oriented core's (minNetworkSizeForInnerParallelization); the two
-  // loops differ, so neither constant is derived from the other.
-  constexpr int kBatchedMovesMinUnits = 10000;
-  // The batched phase ends after a sweep that keeps fewer moves than this share of
-  // the units. Ending it at 5% or 20% gave the same codelength and a longer run
-  // (F88).
-  constexpr double kBatchedMovesMinKeptShare = 0.01;
+  // Moves priced ahead of the sweep (--inner-parallelization, ColumnarTwoLevel::moveLoopWith).
+  // A round is sized so that at most about this share of its units has to be priced
+  // again because a neighbour moved first. Between 0.06 and 0.25 the search time at
+  // eight threads moves by a few percent.
+  constexpr double kPriceAheadStaleShare = 0.125;
+  // A round of fewer units is not worth starting a parallel region for.
+  constexpr int kPriceAheadMinRound = 128;
 
   // Flat-first trials (#889): the cheap flat probe (full aggregation, no leaf
   // fine-tune) must land within this relative margin of the fine-blocks

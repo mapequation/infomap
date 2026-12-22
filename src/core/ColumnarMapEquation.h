@@ -147,8 +147,17 @@ public:
   // (Re)build per-module correction state for the given leaf->module partition.
   // Returns this correction's contribution to the current codelength.
   virtual double initMoveLoop(const std::vector<int>& /*leafModule*/, int /*numModules*/) { return 0.0; }
+  // What moveDelta computes once for all candidates of one visit of a unit: the
+  // old module's part and the unit's own plogp. The caller owns it and hands a
+  // fresh one to each visit, so moveDelta writes nothing in the correction and
+  // several threads can price units side by side.
+  struct VisitCache {
+    bool filled = false;
+    double oldTerm = 0.0;
+    double unitTerm = 0.0;
+  };
   // Change in this correction's contribution from moving `leaf` oldMod -> newMod.
-  virtual double moveDelta(int /*leaf*/, int /*oldMod*/, int /*newMod*/) const { return 0.0; }
+  virtual double moveDelta(int /*leaf*/, int /*oldMod*/, int /*newMod*/, VisitCache& /*visit*/) const { return 0.0; }
   // Commit the move to the per-module state.
   virtual void applyMove(int /*leaf*/, int /*oldMod*/, int /*newMod*/) {}
 
@@ -159,8 +168,11 @@ public:
   // of the leaf's physical node (its main module): a state node whose links all
   // lead to other modules can still belong with the other state nodes of its
   // physical node, and no link offers that module. The leaf's current module may
-  // be included; the caller skips it. Default none.
-  virtual void proposeMoveTargets(int /*leaf*/, const std::vector<int>& /*leafModule*/, std::vector<int>& /*out*/) const {}
+  // be included; the caller skips it. Default none. prepareMoveTargets(leaf) comes
+  // first and brings what proposeMoveTargets reads up to date, so that proposing
+  // only reads and can run on several leaves side by side.
+  virtual void prepareMoveTargets(int /*leaf*/, const std::vector<int>& /*leafModule*/) {}
+  virtual void proposeMoveTargets(int /*leaf*/, std::vector<int>& /*out*/) const {}
   // Whether proposeMoveTargets ever appends a module.
   virtual bool proposesMoveTargets() const { return false; }
 
@@ -335,21 +347,18 @@ public:
     m_corrections.push_back(std::move(correction));
   }
 
-  void setInterruptCallback(std::function<void()> callback)
-  {
-    m_interruptCallback = std::move(callback);
-  }
-
-  // Batched move sweeps ahead of the sequential move loop (--inner-parallelization).
-  // The switch selects the search; the thread count only sets its speed, so a run
-  // returns the same partition at any thread count. Off by default.
-  void setBatchedMoves(bool on) { m_batchedMoves = on; }
-  // Called with the size of each OpenMP team this search starts, for the run's
-  // report of the threads it used.
-  void setTeamSizeCallback(std::function<void(unsigned int)> callback)
-  {
-    m_teamSizeCallback = std::move(callback);
-  }
+  // What a search takes from the run it is part of, whatever its network and
+  // objective. A sub-search gets its owner's (setRun(owner.run())).
+  struct RunContext {
+    std::function<void()> interrupt; // polled between sweeps; throws to unwind
+    // Price moves ahead of the sweep, on several threads (--inner-parallelization,
+    // see moveLoopWith). The switch selects the search and the thread count only its
+    // speed: a run returns the same partition at any thread count.
+    bool priceAhead = false;
+    std::function<void(unsigned int)> teamSize; // called with the size of each OpenMP team
+  };
+  void setRun(RunContext run) { m_run = std::move(run); }
+  const RunContext& run() const { return m_run; }
 
   int numLeaves() const { return m_nLeaves; }
 
@@ -440,11 +449,10 @@ public:
   // keep their incremental state in them.
   std::vector<std::unique_ptr<ColumnarCorrection>>& corrections() { return m_corrections; }
   const std::vector<std::unique_ptr<ColumnarCorrection>>& corrections() const { return m_corrections; }
-  const std::function<void()>& interruptCallback() const { return m_interruptCallback; }
   void pollInterrupt() const
   {
-    if (m_interruptCallback)
-      m_interruptCallback();
+    if (m_run.interrupt)
+      m_run.interrupt();
   }
   // The ROOT problem's leaf count, inherited by sub-optimizers so the regroup
   // arm's fraction-of-root gate is scale-free rather than an absolute cutoff.
@@ -504,10 +512,11 @@ private:
   // primitive behind fine/coarse/interior tuning), maintaining exact aggregates.
   void seedAssignment(const std::vector<int>& assign);
   // Recompute the running plogp terms + codelength from the module aggregates
-  // (one O(K) pass). Pairs with m_deferTerms for deterministic placements.
+  // (one O(K) pass).
   void rebuildRunningTerms();
-  // Forced move of one unit to a target module, updating aggregates + terms.
-  void moveUnit(int u, int newMod);
+  // Put one unit in a given module, updating the module aggregates but not the
+  // running terms (seedAssignment rebuilds those).
+  void placeUnit(int u, int newMod);
   // sweepCap > 0 caps the loop at that many sweeps instead of kCoreLoopLimit;
   // used by the regroup ladder's leaf-granularity candidate test, where the
   // point is to establish that a candidate wins, not to converge it.
@@ -521,39 +530,14 @@ private:
   // that code.
   template <ColumnarBoundaryFlow::TeleportKind Tele, bool LinklessPartners>
   unsigned int moveLoopWith(unsigned int sweepCap);
-  // Up to maxSweeps batched sweeps of the base map equation's move loop, before its
-  // sequential sweeps. One sweep:
-  //   propose  every dirty unit picks its best neighbouring module from the same
-  //            snapshot (assignment, module aggregates, total enter flow). The
-  //            snapshot is only read, so the units are visited in parallel and
-  //            neither the thread count nor a visit order enters the result;
-  //   select   keep the proposals in one direction of the module-flow order (into
-  //            the larger module, the next sweep into the smaller), which needs no
-  //            recheck against the other kept moves and no lock;
-  //   apply    write the kept targets and rebuild every module aggregate from the
-  //            assignment — O(links) in parallel plus an O(units) scatter;
-  //   gate     the rebuilt codelength is exact, and a sweep that does not lower it
-  //            is undone and ends the phase.
-  // The phase also ends after a sweep that keeps few moves
-  // (kBatchedMovesMinKeptShare). `dirty` is the move loop's own flags, left ready
-  // for its sequential sweeps. No empty-module targets, no recorded teleportation
-  // and no corrections: the caller (moveLoopWith) holds those conditions. Returns
-  // the number of sweeps kept.
-  unsigned int batchedMoveSweeps(std::vector<char>& dirty, unsigned int maxSweeps);
   // Build the next level from the current module assignment; returns unit count.
   int consolidateToNextLevel();
-
-  // Remove / add module m's contribution to the running plogp terms + m_enterFlow,
-  // from its total (teleport-inclusive) enter/exit.
-  void removeModuleTerms(int m);
-  void addModuleTerms(int m);
 
   // Flow model (undirected, recorded teleportation) and the aggregation /
   // slicing / teleport-term helpers built on it.
   ColumnarBoundaryFlow m_flow;
   unsigned long m_seed = 123;
   double m_exitNetworkFlow = 0.0; // flow leaving this (sub-)network; 0 if closed
-  bool m_deferTerms = false; // deterministic placement: moveUnit skips running-term (plogp) maintenance; rebuildRunningTerms() restores them
   bool m_noEmptyTargets = false; // purify-only move loop: no empty-module candidates (regroup ladder polish)
   bool m_leafMoveLoop = false; // true while moveLoop units are leaves (corrections active)
   bool m_moduleCorrActive = false; // true while module-move-capable corrections participate in a module-level move loop
@@ -562,12 +546,47 @@ private:
   bool m_topLevelSearch = true; // see setTopLevelSearch
   double m_lastCorrection = 0.0; // correction total of the last move loop's active corrections (0 if none)
   std::vector<std::unique_ptr<ColumnarCorrection>> m_corrections; // objective add-ons
-  std::function<void()> m_interruptCallback;
-  bool m_batchedMoves = false; // see setBatchedMoves
-  std::function<void(unsigned int)> m_teamSizeCallback;
-  // batchedMoveSweeps' candidate scratch, one dense pair per thread (16 B per
-  // unit per thread), allocated on first use and kept all-zero between sweeps.
-  std::vector<std::vector<double>> m_batchEnter, m_batchExit;
+  RunContext m_run;
+
+  // What one thread writes while it prices a unit's moves (moveLoopWith).
+  struct MoveScratch {
+    // A module the unit can move to, with the link flow between the two.
+    struct Candidate {
+      int module;
+      double enter, exit;
+    };
+    std::vector<Candidate> candidates;
+    std::vector<int> slot; // per module: 1 + its place in `candidates`, 0 for none
+    std::vector<int> proposed; // modules a correction adds (proposeMoveTargets)
+    std::vector<ColumnarCorrection::VisitCache> visit; // per correction in the loop
+    void fit(int numModules)
+    {
+      if (slot.size() < static_cast<std::size_t>(numModules))
+        slot.resize(static_cast<std::size_t>(numModules), 0);
+    }
+    Candidate& candidate(int module)
+    {
+      int& place = slot[static_cast<std::size_t>(module)];
+      if (place == 0) {
+        candidates.push_back({ module, 0.0, 0.0 });
+        place = static_cast<int>(candidates.size());
+      }
+      return candidates[static_cast<std::size_t>(place - 1)];
+    }
+    void startVisit(std::size_t numCorrections)
+    {
+      for (const Candidate& c : candidates)
+        slot[static_cast<std::size_t>(c.module)] = 0;
+      candidates.clear();
+      startPricing(numCorrections);
+    }
+    void startPricing(std::size_t numCorrections)
+    {
+      if (numCorrections != 0)
+        visit.assign(numCorrections, {});
+    }
+  };
+  std::vector<MoveScratch> m_scratch; // one per thread, kept between move loops
 
   // --- The leaf network and the active level ---
   // Both are read-only for the whole search: nothing writes into a level's
@@ -758,7 +777,7 @@ public:
   // nothing to rebuild. No unit attributes (leafAttribute).
   bool participatesInModuleMoves() const override { return true; }
   double initMoveLoop(const std::vector<int>& leafModule, int numModules) override;
-  double moveDelta(int leaf, int oldMod, int newMod) const override;
+  double moveDelta(int leaf, int oldMod, int newMod, VisitCache& visit) const override;
   void applyMove(int leaf, int oldMod, int newMod) override;
   double mergeDelta(int moduleA, int moduleB) const override;
   void applyMerge(int moduleA, int moduleB) override;
@@ -791,7 +810,7 @@ public:
 
   bool participatesInMoveLoop() const override { return true; }
   double initMoveLoop(const std::vector<int>& leafModule, int numModules) override;
-  double moveDelta(int leaf, int oldMod, int newMod) const override;
+  double moveDelta(int leaf, int oldMod, int newMod, VisitCache& visit) const override;
   void applyMove(int leaf, int oldMod, int newMod) override;
   double mergeDelta(int moduleA, int moduleB) const override;
   void applyMerge(int moduleA, int moduleB) override;
@@ -815,14 +834,6 @@ private:
   // Move-loop state (per module): total weight F_m and category->weight map.
   std::vector<double> m_moduleFlow; // F_m
   std::vector<std::unordered_map<int, double>> m_moduleCatFlow; // f_{m,c}
-
-  // Per-(leaf, current-module) delta cache: the old-module delta and plogp(w)
-  // are identical for every candidate the move loop probes for the same leaf
-  // (mirrors MemCorrection).
-  mutable int m_cacheUnit = -1;
-  mutable int m_cacheOldMod = -1;
-  mutable double m_cacheDOld = 0.0;
-  mutable double m_cachePlogpW = 0.0;
 
   // Aggregated-unit mode (module-level passes): per-unit category -> weight
   // aggregates + per-unit total weight. Empty = units are leaves (the leaf
@@ -871,9 +882,10 @@ public:
 
   bool participatesInMoveLoop() const override { return true; }
   double initMoveLoop(const std::vector<int>& leafModule, int numModules) override;
-  double moveDelta(int leaf, int oldMod, int newMod) const override;
+  double moveDelta(int leaf, int oldMod, int newMod, VisitCache& visit) const override;
   void applyMove(int leaf, int oldMod, int newMod) override;
-  void proposeMoveTargets(int leaf, const std::vector<int>& leafModule, std::vector<int>& out) const override;
+  void prepareMoveTargets(int leaf, const std::vector<int>& leafModule) override;
+  void proposeMoveTargets(int leaf, std::vector<int>& out) const override;
   bool proposesMoveTargets() const override { return true; }
   double mergeDelta(int moduleA, int moduleB) const override;
   void applyMerge(int moduleA, int moduleB) override;
@@ -931,13 +943,6 @@ private:
   PhysSlot* physSlot(int module, int physical, bool insert);
   void physSlotErase(int physical, PhysSlot* slot);
 
-  // Per-(unit, current-module) delta cache: the old-module term and plogp(f)
-  // are identical for every candidate the move loop probes for the same unit.
-  mutable int m_cacheUnit = -1;
-  mutable int m_cacheOldMod = -1;
-  mutable double m_cacheOldTerm = 0.0;
-  mutable double m_cachePlogpF = 0.0;
-
   // Aggregated-unit mode (module-level passes): per-unit sparse
   // (physical -> flow) aggregates of COMPACT physical ids, ascending. Empty =
   // units are leaves (the leaf arrays are used directly).
@@ -947,15 +952,15 @@ private:
 
   // Per physical node, its main module in a leaf loop: the module that holds most
   // of its flow, the smallest id on a tie; kNoMain when no module holds any. Empty
-  // until the loop's first proposeMoveTargets, so a loop that asks for no targets
+  // until the loop's first prepareMoveTargets, so a loop that asks for no targets
   // keeps none; then every entry starts kStaleMain. A move into a module costs one
   // comparison (noteGrown). A move out of the main module leaves the entry
-  // kStaleMain, and the next proposeMoveTargets for the node finds the largest
+  // kStaleMain, and the next prepareMoveTargets for the node finds the largest
   // among the modules of its states: one pass over those states, the order of the
   // visit's own pass over the state's links.
   enum : std::int8_t { kNoMain = -1,
                        kStaleMain = -2 };
-  mutable std::vector<int> m_physMain;
+  std::vector<int> m_physMain;
   // `module`'s flow of `physical` has just grown to `flow`.
   void noteGrown(int module, int physical, double flow);
 };
@@ -992,7 +997,7 @@ public:
 
   bool participatesInMoveLoop() const override { return true; }
   double initMoveLoop(const std::vector<int>& leafModule, int numModules) override;
-  double moveDelta(int leaf, int oldMod, int newMod) const override;
+  double moveDelta(int leaf, int oldMod, int newMod, VisitCache& visit) const override;
   void applyMove(int leaf, int oldMod, int newMod) override;
   double mergeDelta(int moduleA, int moduleB) const override;
   void applyMerge(int moduleA, int moduleB) override;

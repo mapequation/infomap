@@ -844,7 +844,10 @@ private:
       // RunSession::run, and executeTrial is called once per trialIndex from here.
       workerConfig.numTrials = m_numTrials;
       workerConfig.parallelTrials = false;
-      workerConfig.innerParallelization = false;
+      // In the columnar engine the switch selects the search and the threads only its
+      // speed, so a worker keeps it, on its one thread: a trial's partition is the
+      // same whether the trials run in parallel or one by one.
+      workerConfig.innerParallelization = m_infomap.innerParallelization && m_infomap.columnarSearch;
       workerConfig.seedToRandomNumberGenerator = m_baseSeed + static_cast<unsigned int>(workerIndex);
 
       InfomapBase worker(workerConfig);
@@ -1101,14 +1104,14 @@ private:
     Console::warn(0, "--parallel-trials requires an OpenMP build; running trials serially.");
     return false;
 #else
-    if (m_infomap.innerParallelization) {
+    if (m_infomap.innerParallelization && !m_infomap.columnarSearch) {
       Console::warn(0, "--parallel-trials ignores --inner-parallelization inside trial workers.");
     }
     const unsigned int workers = parallelTrialWorkers();
     Console console;
     Log() << "\n"
           << console.dim() << "  Parallel trials: " << workers << " workers from "
-          << omp_get_max_threads() << " OpenMP threads (memory scales with workers; inner parallelization off)"
+          << omp_get_max_threads() << " OpenMP threads (memory scales with workers; one thread per trial)"
           << console.reset() << "\n";
     return true;
 #endif
@@ -3155,13 +3158,7 @@ std::vector<unsigned int> InfomapBase::noiseTopModules() const
 
 void InfomapBase::setupColumnarOptimizer(ColumnarHierarchy& opt, unsigned long seed)
 {
-  opt.search().setInterruptCallback([this] { pollInterrupt(); });
-  // --inner-parallelization: batched move sweeps, in the two-level search only.
-  // There they shorten the codelength on every seed measured; as the bottom of the
-  // hierarchical search they lengthened it on one of two networks (F88), so that
-  // search keeps its sequential bottom.
-  opt.search().setBatchedMoves(innerParallelization && twoLevel);
-  opt.search().setTeamSizeCallback([this](unsigned int threads) { recordTeamSize(threads); });
+  opt.search().setRun({ [this] { pollInterrupt(); }, innerParallelization, [this](unsigned int threads) { recordTeamSize(threads); } });
   if (m_columnarNativeInput && !haveHardPartition()) {
     // Native leaf SoA built once from the network (see buildColumnarLeafInput),
     // bypassing the InfoNode leaf tree as the optimizer's input. Lent to the

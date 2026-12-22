@@ -103,7 +103,7 @@ double PreferredModulesCorrection::initMoveLoop(const std::vector<int>& leafModu
   return cost(m_numNonEmpty);
 }
 
-double PreferredModulesCorrection::moveDelta(int /*leaf*/, int oldMod, int newMod) const
+double PreferredModulesCorrection::moveDelta(int /*leaf*/, int oldMod, int newMod, VisitCache& /*visit*/) const
 {
   if (oldMod == newMod)
     return 0.0;
@@ -250,7 +250,7 @@ double MetaCorrection::initMoveLoop(const std::vector<int>& unitModule, int numM
   return m_metaDataRate * total;
 }
 
-double MetaCorrection::moveDelta(int unit, int oldMod, int newMod) const
+double MetaCorrection::moveDelta(int unit, int oldMod, int newMod, VisitCache& visit) const
 {
   using infomath::plogp;
   if (oldMod == newMod)
@@ -265,17 +265,16 @@ double MetaCorrection::moveDelta(int unit, int oldMod, int newMod) const
     // for the same leaf, so it (and plogp(w)) is computed once and cached; a
     // candidate module lacking category q (the common case) needs no category
     // logs — plogp(0) == 0 and plogp(0 + w) == plogp(w), cached alongside.
-    if (unit != m_cacheUnit || oldMod != m_cacheOldMod) {
+    if (!visit.filled) {
       const double fo = moduleCategoryFlow(oldMod, q);
-      m_cacheUnit = unit;
-      m_cacheOldMod = oldMod;
-      m_cacheDOld = (plogp(Fo - w) - plogp(Fo)) - (plogp(fo - w) - plogp(fo));
-      m_cachePlogpW = plogp(w);
+      visit.oldTerm = (plogp(Fo - w) - plogp(Fo)) - (plogp(fo - w) - plogp(fo));
+      visit.unitTerm = plogp(w);
+      visit.filled = true;
     }
     const double fn = moduleCategoryFlow(newMod, q);
     const double dNew = (plogp(Fn + w) - plogp(Fn))
-        - (fn == 0.0 ? m_cachePlogpW : (plogp(fn + w) - plogp(fn)));
-    return m_metaDataRate * (m_cacheDOld + dNew);
+        - (fn == 0.0 ? visit.unitTerm : (plogp(fn + w) - plogp(fn)));
+    return m_metaDataRate * (visit.oldTerm + dNew);
   }
   const double w = m_unitWeight[unit];
   double d = (plogp(Fo - w) - plogp(Fo)) + (plogp(Fn + w) - plogp(Fn));
@@ -290,7 +289,6 @@ void MetaCorrection::applyMove(int unit, int oldMod, int newMod)
 {
   if (oldMod == newMod)
     return;
-  m_cacheUnit = -1; // module contents change: drop the per-leaf delta cache
   auto moveWeight = [&](int q, double w) {
     auto& oldCats = m_moduleCatFlow[oldMod];
     auto oit = oldCats.find(q);
@@ -335,7 +333,6 @@ double MetaCorrection::mergeDelta(int a, int b) const
 
 void MetaCorrection::applyMerge(int a, int b)
 {
-  m_cacheUnit = -1;
   m_moduleFlow[b] += m_moduleFlow[a];
   m_moduleFlow[a] = 0.0;
   auto& ca = m_moduleCatFlow[a];
@@ -526,7 +523,6 @@ double MemCorrection::initMoveLoop(const std::vector<int>& unitModule, int numMo
 {
   using infomath::plogp;
   m_modulePhysFlow.assign(numModules, {});
-  m_cacheUnit = -1;
   // physFlow is the move loop's hot read: once per candidate module of every unit
   // visit. When the module x physical table fits comfortably in memory it is a
   // dense array (state networks typically have far fewer physical nodes than state
@@ -574,7 +570,7 @@ double MemCorrection::initMoveLoop(const std::vector<int>& unitModule, int numMo
   return m_cState - sum;
 }
 
-double MemCorrection::moveDelta(int unit, int oldMod, int newMod) const
+double MemCorrection::moveDelta(int unit, int oldMod, int newMod, VisitCache& visit) const
 {
   using infomath::plogp;
   if (oldMod == newMod)
@@ -588,15 +584,14 @@ double MemCorrection::moveDelta(int unit, int oldMod, int newMod) const
   if (m_unitPhys.empty()) {
     const int p = m_leafPhysical[unit];
     const double f = m_leafFlow[unit];
-    if (unit != m_cacheUnit || oldMod != m_cacheOldMod) {
+    if (!visit.filled) {
       const double oc = physFlow(oldMod, p);
-      m_cacheUnit = unit;
-      m_cacheOldMod = oldMod;
-      m_cacheOldTerm = plogp(oc) - plogp(oc - f);
-      m_cachePlogpF = plogp(f);
+      visit.oldTerm = plogp(oc) - plogp(oc - f);
+      visit.unitTerm = plogp(f);
+      visit.filled = true;
     }
     const double nc = physFlow(newMod, p);
-    return m_cacheOldTerm + (nc == 0.0 ? -m_cachePlogpF : (plogp(nc) - plogp(nc + f)));
+    return visit.oldTerm + (nc == 0.0 ? -visit.unitTerm : (plogp(nc) - plogp(nc + f)));
   }
   double d = 0.0;
   for (const auto& pf : m_unitPhys[unit]) {
@@ -612,7 +607,6 @@ void MemCorrection::applyMove(int unit, int oldMod, int newMod)
 {
   if (oldMod == newMod)
     return;
-  m_cacheUnit = -1; // module contents change: drop the per-unit delta cache
   auto moveFlow = [&](int p, double f) {
     auto& oldPhys = m_modulePhysFlow[oldMod];
     auto it = oldPhys.find(p);
@@ -669,7 +663,7 @@ void MemCorrection::noteGrown(int module, int physical, double flow)
     main = module;
 }
 
-void MemCorrection::proposeMoveTargets(int leaf, const std::vector<int>& leafModule, std::vector<int>& out) const
+void MemCorrection::prepareMoveTargets(int leaf, const std::vector<int>& leafModule)
 {
   const int p = m_leafPhysical[leaf];
   if (m_physMain.empty())
@@ -687,6 +681,11 @@ void MemCorrection::proposeMoveTargets(int leaf, const std::vector<int>& leafMod
       }
     }
   }
+}
+
+void MemCorrection::proposeMoveTargets(int leaf, std::vector<int>& out) const
+{
+  const int main = m_physMain[static_cast<std::size_t>(m_leafPhysical[leaf])];
   if (main != kNoMain)
     out.push_back(main);
 }
@@ -711,7 +710,6 @@ double MemCorrection::mergeDelta(int a, int b) const
 
 void MemCorrection::applyMerge(int a, int b)
 {
-  m_cacheUnit = -1;
   auto& pa = m_modulePhysFlow[a];
   auto& pb = m_modulePhysFlow[b];
   for (const auto& kv : pa) {
@@ -809,7 +807,7 @@ double LossyCorrection::initMoveLoop(const std::vector<int>& leafModule, int num
   return -sumC;
 }
 
-double LossyCorrection::moveDelta(int leaf, int oldMod, int newMod) const
+double LossyCorrection::moveDelta(int leaf, int oldMod, int newMod, VisitCache& /*visit*/) const
 {
   if (oldMod == newMod)
     return 0.0;
