@@ -668,6 +668,10 @@ private:
   // network's own partition, where the modules already follow the classes.
   void partitionMetaDataEncoding();
 
+  // The cells and the network's own partition are the same in every trial, so only the first
+  // trial of a run also starts from them.
+  bool m_searchesFromMetaDataPartitions = true;
+
   // Gather classes one at a time while that shortens the codelength. Returns the number of moves.
   unsigned int moveClasses();
 

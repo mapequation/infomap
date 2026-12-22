@@ -686,6 +686,9 @@ private:
             worker.restoreLeafNetworkTerms();
           }
           initTrialPartition(worker);
+#if INFOMAP_FEATURE_METADATA_ENCODING
+          worker.m_searchesFromMetaDataPartitions = trialIndex == 0;
+#endif
           executeTrial(worker);
           worker.root().sortChildrenOnFlow();
 
@@ -1419,6 +1422,9 @@ private:
 
     logTrialStart(trialIndex, startDate);
     initTrialPartition(m_infomap);
+#if INFOMAP_FEATURE_METADATA_ENCODING
+    m_infomap.m_searchesFromMetaDataPartitions = trialIndex == 0;
+#endif
     executeTrial(m_infomap);
     finishTrial(trialIndex, timer, result);
   }
@@ -3307,7 +3313,7 @@ void InfomapBase::partitionMetaDataEncoding()
   const unsigned int numMoves = searchWithClassMoves();
   if (numMoves > 0)
     Console().status("Class moves", fmt::format(FMT_STRING("{} {} {}"), numMoves, Console::arrow(), summary()));
-  if (startsFromGivenModules)
+  if (startsFromGivenModules || !m_searchesFromMetaDataPartitions)
     return;
 
   std::vector<unsigned int> bestModules = topModuleOfLeafNodes();
