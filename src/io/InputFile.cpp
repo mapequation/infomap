@@ -11,6 +11,7 @@
 #include "../utils/format.h"
 
 #include <cerrno>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <iomanip>
@@ -118,6 +119,18 @@ namespace {
     std::uint64_t m_length = 0;
   };
 
+  // A multiple of the stripe size, so only the last chunk leaves a remainder.
+  constexpr std::size_t CHUNK_SIZE = 65536;
+  static_assert(CHUNK_SIZE % XXH_STRIPE == 0, "chunks must hold whole stripes");
+
+  // On Windows a text file ends its lines in "\r\n" and a text stream gives "\n". The
+  // file is read as bytes here, for the hash, so the readers get the same from load().
+#ifdef _WIN32
+  constexpr bool TRANSLATE_LINE_ENDINGS = true;
+#else
+  constexpr bool TRANSLATE_LINE_ENDINGS = false;
+#endif
+
   bool isBlankByte(char c)
   {
     return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == '\v';
@@ -172,7 +185,7 @@ public:
   void rewind()
   {
     checkRead();
-    if (m_loaded == m_data.size()) {
+    if (!m_droppedData) {
       setg(m_data.data(), m_data.data(), m_data.data() + m_data.size());
       return;
     }
@@ -184,6 +197,8 @@ public:
     m_hasher = Xxh64();
     m_loaded = 0;
     m_atEnd = false;
+    m_droppedData = false;
+    m_heldReturn = false;
   }
 
   InputIdentity identity()
@@ -203,20 +218,24 @@ public:
 protected:
   int_type underflow() override
   {
-    if (gptr() == egptr() && !load(m_keepAll))
-      return traits_type::eof();
+    while (gptr() == egptr()) {
+      if (!load(m_keepAll))
+        return traits_type::eof();
+    }
     return traits_type::to_int_type(*gptr());
   }
 
 private:
   // Reads and hashes the next chunk. It replaces the bytes already read, or
-  // follows them if `append`. Returns false at the end of the input.
+  // follows them if `append`. Returns false at the end of the input; a true return can
+  // come without new bytes, when all there was is a "\r" held back for the next chunk.
   bool load(bool append)
   {
     if (m_atEnd)
       return false;
     const auto consumed = append ? gptr() - eback() : 0;
     const auto offset = append ? m_data.size() : 0;
+    m_droppedData = m_droppedData || (!append && m_loaded > 0);
     m_data.resize(offset + CHUNK_SIZE);
     std::size_t got = 0;
     while (got < CHUNK_SIZE) {
@@ -228,7 +247,6 @@ private:
     }
     m_data.resize(offset + got);
     m_loaded += got;
-    setg(m_data.data(), m_data.data() + consumed, m_data.data() + m_data.size());
 
     const auto* bytes = reinterpret_cast<const unsigned char*>(m_data.data() + offset);
     const auto whole = got - got % XXH_STRIPE;
@@ -242,7 +260,34 @@ private:
     }
     if (m_atEnd)
       m_hash = m_hasher.finish(bytes + whole, got - whole);
-    return got > 0;
+
+    if (TRANSLATE_LINE_ENDINGS)
+      translateLineEndings(offset);
+    setg(m_data.data(), m_data.data() + consumed, m_data.data() + m_data.size());
+    return !m_atEnd || m_data.size() > offset;
+  }
+
+  // Turns "\r\n" into "\n" from `offset` on. A "\r" that ends the chunk is held back
+  // until the next one shows whether a "\n" follows it.
+  void translateLineEndings(std::size_t offset)
+  {
+    if (m_heldReturn)
+      m_data.insert(m_data.begin() + static_cast<std::ptrdiff_t>(offset), '\r');
+    m_heldReturn = false;
+    auto out = offset;
+    for (auto in = offset; in < m_data.size(); ++in) {
+      if (m_data[in] == '\r') {
+        const bool last = in + 1 == m_data.size();
+        if (last && !m_atEnd) {
+          m_heldReturn = true;
+          break;
+        }
+        if (!last && m_data[in + 1] == '\n')
+          continue;
+      }
+      m_data[out++] = m_data[in];
+    }
+    m_data.resize(out);
   }
 
   void checkRead() const
@@ -250,10 +295,6 @@ private:
     if (m_readFailed)
       throw std::runtime_error(fmt::format(FMT_STRING("Cannot read input file '{}': the read failed partway through."), m_path));
   }
-
-  // A multiple of the stripe size, so only the last chunk leaves a remainder.
-  enum : std::size_t { CHUNK_SIZE = 65536 };
-  static_assert(CHUNK_SIZE % XXH_STRIPE == 0, "chunks must hold whole stripes");
 
   std::string m_path;
   std::unique_ptr<std::FILE, int (*)(std::FILE*)> m_file;
@@ -265,6 +306,8 @@ private:
   long m_start = -1; // -1 if the input cannot seek
   bool m_keepAll = false;
   bool m_atEnd = false;
+  bool m_droppedData = false; // m_data no longer starts at the start of the input
+  bool m_heldReturn = false;
   bool m_readFailed = false;
 };
 
