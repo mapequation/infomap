@@ -4,6 +4,7 @@
 #include "io/Network.h"
 #include "io/NetworkInputParser.h"
 #include "io/JsonNetworkInputParser.h"
+#include "io/RunMetadata.h"
 
 #include "TestUtils.h"
 
@@ -17,6 +18,11 @@
 #include <string>
 #include <tuple>
 #include <vector>
+
+#ifndef _WIN32
+#include <sys/stat.h>
+#include <thread>
+#endif
 
 namespace {
 
@@ -1207,8 +1213,14 @@ TEST_CASE("CSR build matches a map reference with dense, sparse and huge ids [fa
 
 TEST_CASE("looksLikeJsonNetwork detects JSON by content [fast][core][parser][json]")
 {
-  CHECK(infomap::input::looksLikeJsonNetwork(infomap::test::repoPath("test/fixtures/networks/json/standard_minimal.json")));
-  CHECK_FALSE(infomap::input::looksLikeJsonNetwork(infomap::test::repoPath("test/fixtures/networks/states.net")));
+  {
+    infomap::InputFile file(infomap::test::repoPath("test/fixtures/networks/json/standard_minimal.json"));
+    CHECK(infomap::input::looksLikeJsonNetwork(file));
+  }
+  {
+    infomap::InputFile file(infomap::test::repoPath("test/fixtures/networks/states.net"));
+    CHECK_FALSE(infomap::input::looksLikeJsonNetwork(file));
+  }
 }
 
 TEST_CASE("JSON parser emits link events for a standard network [fast][core][parser][json]")
@@ -1880,3 +1892,51 @@ TEST_CASE("A largest-layer-id that would shift past 32 bits is rejected [fast][c
   atTheBound.matchableMultilayerIds = 1u << 30;
   CHECK_NOTHROW(atTheBound.adaptDefaults());
 }
+
+#ifndef _WIN32
+TEST_CASE("A network read from a pipe is the network in the file [fast][core][parser]")
+{
+  // Larger than one read, so a reader that opens the path twice loses a part of it
+  // rather than all of it.
+  std::string links;
+  for (int i = 1; i <= 20000; ++i)
+    links += std::to_string(i) + " " + std::to_string(i + 1) + "\n";
+  std::string jsonLinks;
+  for (int i = 1; i <= 5000; ++i)
+    jsonLinks += (i > 1 ? "," : "") + std::string("{\"source\":") + std::to_string(i) + ",\"target\":" + std::to_string(i + 1) + "}";
+
+  std::string content;
+  SUBCASE("text") { content = links; }
+  SUBCASE("text smaller than one read") { content = "1 2\n2 3\n"; }
+  SUBCASE("json with the header last") { content = "\n {\"edges\":[" + jsonLinks + "],\"format\":\"infomap-network\",\"version\":\"1.0\"}"; }
+
+  const std::string filePath = "input_file_regular_test.net";
+  const std::string pipePath = "input_file_pipe_test.net";
+  std::remove(pipePath.c_str());
+  {
+    std::ofstream out(filePath, std::ios::binary);
+    out << content;
+  }
+  REQUIRE(mkfifo(pipePath.c_str(), 0600) == 0);
+
+  Network fromFile;
+  fromFile.readInputData(filePath);
+
+  std::thread writer([&] {
+    std::ofstream out(pipePath, std::ios::binary);
+    out << content;
+  });
+  Network fromPipe;
+  fromPipe.readInputData(pipePath);
+  writer.join();
+
+  CHECK(fromPipe.numNodes() == fromFile.numNodes());
+  CHECK(fromPipe.numLinks() == fromFile.numLinks());
+  CHECK(fromPipe.inputIdentity().hash == fromFile.inputIdentity().hash);
+  CHECK(fromPipe.inputIdentity().size == content.size());
+  CHECK(fromFile.inputIdentity().hash == infomap::networkFingerprint(filePath));
+
+  std::remove(filePath.c_str());
+  std::remove(pipePath.c_str());
+}
+#endif

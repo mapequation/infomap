@@ -121,24 +121,30 @@ private:
   Network& m_network;
 };
 
-void buildNetworkFromInput(Network& network, const std::string& filename)
+InputIdentity buildNetworkFromInput(Network& network, const std::string& filename)
 {
   FileURI { filename, false };
 
   NetworkIntakeAdapter sink(network);
   sink.onFileInput();
-  if (input::looksLikeJsonNetwork(filename)) {
-    input::parseJsonNetworkInput(filename, sink, sink.inputOptions());
+  InputFile file(filename);
+  if (input::looksLikeJsonNetwork(file)) {
+    input::parseJsonNetworkInput(file, sink, sink.inputOptions());
   } else {
-    input::parseNetworkInput(filename, sink, sink.inputOptions());
+    input::parseNetworkInput(file, sink, sink.inputOptions());
   }
+  // Before the network is built: this is where a failed read is reported.
+  auto identity = file.identity();
   sink.onNetworkParsed();
+  return identity;
 }
 
-void buildMetaDataFromInput(Network& network, const std::string& filename)
+InputIdentity buildMetaDataFromInput(Network& network, const std::string& filename)
 {
   NetworkIntakeAdapter sink(network);
-  input::parseMetaDataInput(filename, sink);
+  InputFile file(filename);
+  input::parseMetaDataInput(file, sink);
+  return file.identity();
 }
 
 } // namespace infomap
