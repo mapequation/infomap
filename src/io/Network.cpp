@@ -60,6 +60,7 @@ void Network::clear()
   m_layers.clear();
   m_numInterLayerLinks = 0;
   m_numIntraLayerLinks = 0;
+  m_haveSimulatedInterLayerLinks = false;
 
   // Bipartite
   m_bipartiteStartId = 0;
@@ -242,6 +243,7 @@ void Network::generateStateNetworkFromMultilayer()
     }
   }
 
+  m_haveSimulatedInterLayerLinks = !m_networks.empty() && m_interLinks.empty();
   if (!m_interLinks.empty()) {
     generateStateNetworkFromMultilayerWithInterLinks();
   } else if (m_config.regularized) {
@@ -585,8 +587,6 @@ bool Network::generateImplicitStateNetworkFromMultilayer()
   auto build = std::make_unique<ImplicitLinks::Build>();
   unsigned long long numLinks = 0;
   unsigned int numSelfLinks = 0;
-  double sumLinkWeight = 0.0;
-  double sumSelfLinkWeight = 0.0;
   for (auto& layerIt : m_networks) {
     const unsigned int layer = layerIt.first;
     auto& network = layerIt.second;
@@ -634,19 +634,13 @@ bool Network::generateImplicitStateNetworkFromMultilayer()
       }
       if (relaxRate > 0.0) {
         numLinks += data.outDegree;
-        sumLinkWeight += relaxScale * data.sumOutWeight + intraScale * intraOutWeight;
       } else if (hasOwnLinks) {
         numLinks += ownLinksIt->second.size();
-        sumLinkWeight += intraScale * intraOutWeight;
       } else {
         continue;
       }
-      if (hasOwnLinks) {
-        const auto selfLinkIt = ownLinksIt->second.find(physId);
-        if (selfLinkIt != ownLinksIt->second.end()) {
-          ++numSelfLinks;
-          sumSelfLinkWeight += ownScale * selfLinkIt->second.weight;
-        }
+      if (hasOwnLinks && ownLinksIt->second.count(physId) != 0) {
+        ++numSelfLinks;
       }
       build->nodeScales.push_back({ stateId, intraScale, relaxRate > 0.0 ? relaxScale : 0.0 });
     }
@@ -681,7 +675,7 @@ bool Network::generateImplicitStateNetworkFromMultilayer()
   Console::detail(1, "keeping the simulated inter-layer links of the state network in factored form");
   Log(1) << std::flush;
 
-  // The counts and sums of the links the factored form stands for, as adding them one by one gives
+  // The counts of the links the factored form stands for, as adding them one by one gives
   m_implicitLinks = std::make_shared<ImplicitLinks>();
   m_implicitLinks->build = std::move(build);
   m_implicitLinks->numLinks = numLinks;
@@ -691,10 +685,9 @@ bool Network::generateImplicitStateNetworkFromMultilayer()
   m_numInterLayerLinks += m_numLinks;
   m_numSelfLinksFound += numSelfLinks;
   m_numSelfLinks = numSelfLinks;
-  m_sumSelfLinkWeight += sumSelfLinkWeight;
-  m_sumLinkWeight += sumLinkWeight;
-  m_totalLinkWeightAdded += sumLinkWeight;
   m_linksFinalized = false;
+  // Their weights are summed where the arrays of the factored form are built
+  ensureFinalized();
   return true;
 }
 

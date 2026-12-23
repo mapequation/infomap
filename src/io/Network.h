@@ -61,6 +61,9 @@ private:
   // Hierarchical, reusing the same TreePaths model as a .tree cluster file.
   // Internal plumbing (JSON parser -> initTrialPartition); not a binding API.
   TreePaths m_initialPartitionPaths;
+  // Whether the inter-layer links were simulated by relaxation, as they are for intra-layer
+  // links given without inter-layer links. Only then are the relax rate and limits read.
+  bool m_haveSimulatedInterLayerLinks = false;
 #endif
 
 public:
@@ -107,6 +110,7 @@ public:
 #ifndef SWIG
   void addInitialPartitionPath(unsigned int nodeId, const Path& path, TreeLeafIdType idType);
   const TreePaths& initialPartitionPaths() const { return m_initialPartitionPaths; }
+  bool haveSimulatedInterLayerLinks() const { return m_haveSimulatedInterLayerLinks; }
 #endif
 
   bool isMultilayerNetwork() const { return !m_layerNodeToStateId.empty(); }

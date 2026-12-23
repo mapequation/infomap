@@ -747,6 +747,42 @@ TEST_CASE("Simulated multilayer relaxation stores the intra-layer links only [fa
   CHECK(network.outDegree(node2InLayer1) == 4);
 }
 
+TEST_CASE("The summed weights of the factored form are those of the links it lists [fast][core][multilayer]")
+{
+  for (const std::string flags : { "--directed", "--directed --multilayer-relax-rate 0.4", "--directed --multilayer-relax-rate 0", "--directed --multilayer-relax-rate 1", "" }) {
+    CAPTURE(flags);
+    Network network(Config("--silent " + flags, false));
+    addRelaxLayers(network);
+    network.postProcessInputData();
+    REQUIRE(network.haveImplicitLinks());
+
+    std::vector<double> outWeight(network.numNodes(), 0.0);
+    std::vector<double> selfLinkWeight(network.numNodes(), 0.0);
+    network.forEachLink([&](unsigned int s, unsigned int t, double weight, double) {
+      outWeight[s] += weight;
+      if (s == t) {
+        selfLinkWeight[s] += weight;
+      }
+    });
+
+    // The flow and the network's totals take the same sum per state node, so the
+    // totals are those sums added up, to the last bit
+    const auto& links = network.implicitLinks();
+    double sumLinkWeight = 0.0;
+    double sumSelfLinkWeight = 0.0;
+    for (unsigned int s = 0; s < network.numNodes(); ++s) {
+      CAPTURE(s);
+      CHECK(links.outWeight(s) == doctest::Approx(outWeight[s]).epsilon(1e-14));
+      CHECK(links.selfLinkWeight(s) == selfLinkWeight[s]);
+      sumLinkWeight += links.outWeight(s);
+      sumSelfLinkWeight += links.selfLinkWeight(s);
+    }
+    CHECK(sumLinkWeight > 0.0);
+    CHECK(network.sumLinkWeight() == sumLinkWeight);
+    CHECK(network.sumSelfLinkWeight() == sumSelfLinkWeight);
+  }
+}
+
 TEST_CASE("Multilayer input the factored form does not cover is expanded to links of its own [fast][core][multilayer]")
 {
   const auto haveImplicitLinks = [](const std::string& flags, bool withSelfLink = true) {

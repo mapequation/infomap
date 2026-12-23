@@ -146,6 +146,13 @@ public:
     std::vector<unsigned int> groupOfNode;
     std::vector<unsigned int> groupOffsets;
     std::vector<unsigned int> groupNodes;
+    // The summed weight and the number of each state node's intra-layer links, and of
+    // those of all state nodes of its physical node. All links from a state node share
+    // its two scales, so whatever sums their weights or their flows takes the scales
+    // times these sums.
+    std::vector<double> intraWeight;
+    std::vector<double> groupWeight;
+    std::vector<unsigned int> groupIntraDegree;
     // The intra-layer links of each physical node's state nodes together, sorted by
     // target index: the targets a state node relaxes to, in the order its links are listed
     std::vector<unsigned int> groupLinkOffsets;
@@ -167,14 +174,29 @@ public:
     unsigned int numNodes() const { return static_cast<unsigned int>(groupOfNode.size()); }
     unsigned int numGroups() const { return static_cast<unsigned int>(groupOffsets.size()) - 1; }
     unsigned int intraDegree(unsigned int node) const { return offsets[node + 1] - offsets[node]; }
-    unsigned int groupDegree(unsigned int group) const { return groupLinkOffsets[group + 1] - groupLinkOffsets[group]; }
     bool hasLinks(unsigned int node) const { return intraScale[node] != 0.0 || relaxScale[node] != 0.0; }
     // The number of links from the state node that the factored form stands for
     unsigned int outDegree(unsigned int node) const
     {
       if (relaxScale[node] == 0.0)
         return intraScale[node] == 0.0 ? 0 : intraDegree(node);
-      return groupDegree(groupOfNode[node]);
+      return groupIntraDegree[groupOfNode[node]];
+    }
+    // The sum over the links from the state node of what its two scales give each link
+    double sumFrom(unsigned int node, double relax, double intra) const
+    {
+      return relax * groupWeight[groupOfNode[node]] + intra * intraWeight[node];
+    }
+    // The summed weight and the summed flow of the links from the state node
+    double outWeight(unsigned int node) const { return sumFrom(node, relaxScale[node], intraScale[node]); }
+    double outFlow(unsigned int node) const { return sumFrom(node, relaxFlowScale[node], intraFlowScale[node]); }
+    // The weight of the link from the state node to itself, zero without one
+    double selfLinkWeight(unsigned int node) const
+    {
+      const auto first = targets.begin() + offsets[node];
+      const auto last = targets.begin() + offsets[node + 1];
+      const auto self = std::lower_bound(first, last, node);
+      return self != last && *self == node ? (relaxScale[node] + intraScale[node]) * weights[self - targets.begin()] : 0.0;
     }
 
     // Call fn(target, weight, flow) for each link from the state node, by ascending target

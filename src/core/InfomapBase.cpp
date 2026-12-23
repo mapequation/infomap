@@ -1065,15 +1065,83 @@ private:
       Console::warn(0, "--meta-data takes precedence over higher-order input: the run optimizes the meta-data objective over state nodes, without the physical-node codebook of the higher-order map equation. The higher-order structure affects the network, not the objective.");
     }
 
-    // Recorded teleportation needs a walk that teleports (recordsTeleportation). Undirected flow
-    // has always ignored the option silently; the other models reported a wrong codelength
-    // instead (#1188), so they say that the option is now ignored. The same models ignore
-    // --regularized, which sets the option itself, so that warning covers both (#1189).
+    // Recorded teleportation needs a walk that teleports (recordsTeleportation). --regularized sets
+    // the option itself, so that warning covers both where the flow model ignores them.
     const auto model = m_infomap.flowModel;
     if (m_infomap.regularized && !m_infomap.usesRegularizedFlow())
       Console::warn(0, "--regularized has no effect with the {} flow model: the regularized flow is implemented for the directed and undirected models only. The run uses the {} flow and reports the codelength without the prior.", io::stringify(model), io::stringify(model));
-    else if (m_infomap.recordedTeleportation && !m_infomap.recordsTeleportation() && model != FlowModel::undirected)
+    else if (m_infomap.recordedTeleportation && !m_infomap.recordsTeleportation())
       Console::warn(0, "--recorded-teleportation has no effect with the {} flow model: it does not teleport, so there are no teleportation steps to record. The run optimizes and reports the codelength without them.", io::stringify(model));
+
+    warnOnTeleportationOptionsNotApplied();
+    warnOnMultilayerOptionsNotApplied();
+    warnOnOptionsWithoutTheirCompanion();
+  }
+
+  // Only options the caller gave are checked, not fields that hold a default.
+  void warnIfGiven(const std::string& option, const std::string& reason) const
+  {
+    if (m_infomap.isOptionGiven(option))
+      Console::warn(0, "--{} has no effect on this run: {}.", option, reason);
+  }
+
+  void warnOnTeleportationOptionsNotApplied() const
+  {
+    const bool regularized = m_infomap.usesRegularizedFlow();
+    if (m_infomap.flowModel == FlowModel::directed && !regularized)
+      return;
+
+    const std::string reason = regularized
+        ? "the prior network of --regularized sets how often and where the walk teleports"
+        : fmt::format(FMT_STRING("the {} flow model does not teleport"), io::stringify(m_infomap.flowModel));
+    warnIfGiven("teleportation-probability", reason);
+    warnIfGiven("to-nodes", reason);
+  }
+
+  // The relax rate and limits only shape inter-layer links that are simulated by relaxation. A
+  // single layer has none, except that --multilayer-relax-by-jsd changes its links all the same.
+  void warnOnMultilayerOptionsNotApplied() const
+  {
+    const bool severalLayers = m_infomap.isMultilayerNetwork() && m_network.numLayers() > 1;
+    const bool simulated = m_network.haveSimulatedInterLayerLinks();
+    const std::string notRelaxed = severalLayers
+        ? "the input gives the links between layers, so none are made by relaxation"
+        : "the network does not have several layers";
+    const std::string byPrior = "the prior network of --regularized sets the links between layers";
+
+    if (!severalLayers)
+      warnIfGiven("multilayer-relax-to-self", notRelaxed);
+
+    if (!severalLayers || !simulated) {
+      for (const char* option : { "multilayer-relax-rate", "multilayer-relax-limit", "multilayer-relax-limit-up", "multilayer-relax-limit-down" })
+        warnIfGiven(option, notRelaxed);
+    } else if (m_infomap.regularized) {
+      warnIfGiven("multilayer-relax-rate", byPrior);
+    }
+
+    if (!simulated)
+      warnIfGiven("multilayer-relax-by-jsd", notRelaxed);
+    else if (m_infomap.regularized)
+      warnIfGiven("multilayer-relax-by-jsd", byPrior);
+  }
+
+  // Options that only adjust what another option turns on.
+  void warnOnOptionsWithoutTheirCompanion() const
+  {
+    const auto needs = [this](bool haveCompanion, const std::string& option, const std::string& companion) {
+      if (!haveCompanion)
+        warnIfGiven(option, fmt::format(FMT_STRING("it needs {}"), companion));
+    };
+    needs(!m_infomap.clusterDataFile.empty() || !m_infomap.m_initialPartition.empty() || !m_network.initialPartitionPaths().empty(), "assign-to-neighbouring-module", "an initial partition, as from --cluster-data");
+    needs(m_infomap.haveMetaData(), "meta-data-rate", "--meta-data");
+    needs(m_infomap.haveMetaData(), "meta-data-unweighted", "--meta-data");
+    needs(m_infomap.entropyBiasCorrection, "entropy-correction-strength", "--entropy-corrected");
+    needs(m_infomap.regularized, "regularization-strength", "--regularized");
+    needs(m_infomap.regularized && m_infomap.isMultilayerNetwork(), "intra-regularization-strength", "--regularized and multilayer input");
+    needs(m_infomap.regularized && m_infomap.isMultilayerNetwork(), "inter-regularization-strength", "--regularized and multilayer input");
+    needs(m_infomap.variableMarkovTime, "variable-markov-damping", "--variable-markov-time");
+    needs(m_infomap.variableMarkovTime, "variable-markov-min-scale", "--variable-markov-time");
+    needs(m_infomap.preferredNumberOfLevels != 0, "preferred-number-of-levels-strength", "--preferred-number-of-levels");
   }
 
   // The map equation is defined on a visit-rate distribution, so a non-finite
