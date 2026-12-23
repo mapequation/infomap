@@ -701,7 +701,9 @@ def _partition(result, case: Case, exp: Expected) -> Partition:
         meta_rate=1.0 if net.meta is not None else None,
         preferred_num_modules=int(row["preferred"]) if exp.biased else 0,
         entropy_correction_strength=1.0 if exp.biased and row["entropy"] else None,
-        total_degree=total_degree(result.links("weight"), undirected=undirected),
+        total_degree=total_degree(
+            result.links("weight"), undirected=undirected, arcs=not undirected
+        ),
     )
 
 

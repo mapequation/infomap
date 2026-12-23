@@ -1861,7 +1861,7 @@ InfomapBase& InfomapBase::initNetwork(Network& network)
   // Per-instance network properties for entropy bias correction must be set after the
   // optimizer/objective exists and before init() reads them via calcCodelength().
   if (entropyBiasCorrection)
-    m_optimizer->setNetworkProperties(network);
+    m_optimizer->setNetworkProperties(network, isUndirectedClustering());
 
   init();
   return *this;
@@ -4549,7 +4549,9 @@ void InfomapBase::partitionModule(InfoNode& module, unsigned int level, detail::
   const double subPrefBias = twoLevel
       ? 0.0
       : prefLevelsBias(preferredNumberOfLevels, preferredNumberOfLevelsStrength, level + 1);
-  bool improvedCodelength = subCodelength < oldModuleCodelength - minimumCodelengthImprovement + subPrefBias;
+  // The module keeps its exit codeword when it is split, but the sub-Infomap's root has none.
+  const double splitCodelength = subCodelength + calcExitCodewordCost(module);
+  bool improvedCodelength = splitCodelength < oldModuleCodelength - minimumCodelengthImprovement + subPrefBias;
 
   if (trivialSubPartition || !improvedCodelength) {
     Console::detail(1, "disposing unaccepted sub Infomap instance");

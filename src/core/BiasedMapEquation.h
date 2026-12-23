@@ -75,6 +75,9 @@ public:
   // The |K - K_pref| cost, charged once from the tree's own top-module count.
   double calcTreeCodelengthCost(unsigned int numTopModules) const;
 
+  // What the module pays for its exit codeword, which the root of a sub-Infomap does not have.
+  double calcExitCodewordCost(const InfoNode& module) const;
+
   using Base::addMemoryContributions;
 
   using Base::addTeleportationFlow;
@@ -184,19 +187,19 @@ private:
   double entropyBiasCorrectionMultiplier = 1;
   double indexEntropyBiasCorrection = 0;
   double moduleEntropyBiasCorrection = 0;
-  double m_totalDegree = 1;
+  double m_numSteps = 1;
   unsigned int m_numNodes = 0;
 
 public:
-  void setNetworkProperties(const StateNetwork& network);
+  void setNetworkProperties(const StateNetwork& network, bool undirectedLinks);
 
   // Copy the whole-network properties from a parent objective. Sub/super Infomap instances
   // partition InfoNodes and have no StateNetwork of their own, but the entropy bias correction
-  // must keep using the full network's total degree, the sample size every codebook is
+  // must keep using the full network's walk steps, the sample size every codebook is
   // estimated from (previously a shared static).
   void setNetworkPropertiesFrom(const BiasedMapEquation& other)
   {
-    m_totalDegree = other.m_totalDegree;
+    m_numSteps = other.m_numSteps;
   }
 
   // The node count is that of the network this instance partitions: a module codebook has a

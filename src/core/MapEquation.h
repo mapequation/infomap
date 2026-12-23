@@ -159,6 +159,10 @@ public:
   // (#1021).
   double calcTreeCodelengthCost(unsigned int /*numTopModules*/) const { return 0.0; }
 
+  // What a module's exit codeword costs apart from its use rate, which is already in the
+  // module's exit flow. The root of a sub-Infomap has the exit flow but not this cost.
+  double calcExitCodewordCost(const InfoNode& /*module*/) const { return 0.0; }
+
   double calcCodelength(const InfoNode& parent) const
   {
     return parent.isLeafModule() ? ME::calcCodelengthOnModuleOfLeafNodes(parent) : ME::calcCodelengthOnModuleOfModules(parent);

@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -409,6 +410,90 @@ TEST_CASE("Entropy-corrected sub- and super-searches charge their own nodes (rep
   auto& superInfomap = im.getSuperInfomap(superOwner).initNetwork(im.root(), true);
   checkPinned(superInfomap, { 0, 0 });
   checkPinned(superInfomap, { 0, 1 });
+}
+
+// The recursive search splits a module when a sub-Infomap codes it shorter. The module
+// keeps its exit codeword when it is split and the sub-Infomap's root has none, so the
+// two only compare like with like once that codeword's free parameter is added. The
+// split is pinned from files, so no search enters the comparison.
+TEST_CASE("A sub-search plus the module's exit codeword costs what the split module does [fast][core][mapeq][entropy-corrected]")
+{
+  const auto pinned = [](const std::string& clusterFile) {
+    auto im = std::make_unique<InfomapWrapper>(defaultFlags("--no-infomap --entropy-corrected --cluster-data " + clusterFixturePath(clusterFile)));
+    im->readInputData(repoPath("examples/networks/ninetriangles.net"));
+    im->run();
+    return im;
+  };
+  const auto split = pinned("ninetriangles_ragged_three_level.tree");
+  const auto flat = pinned("ninetriangles_ragged_flat.tree");
+  REQUIRE(split->numTopModules() == 5);
+  REQUIRE(flat->numTopModules() == 5);
+
+  InfoNode& splitModule = *split->root().firstChild;
+  REQUIRE(splitModule.childDegree() == 3);
+  double priced = split->calcCodelength(splitModule);
+  std::map<unsigned int, unsigned int> subModuleOf;
+  unsigned int subModuleIndex = 0;
+  for (const auto& subModule : splitModule) {
+    priced += split->calcCodelength(subModule);
+    for (const auto& leaf : subModule)
+      subModuleOf[leaf.physicalId] = subModuleIndex;
+    ++subModuleIndex;
+  }
+
+  InfoNode* flatModule = nullptr;
+  for (auto& topModule : flat->root()) {
+    if (subModuleOf.count(topModule.firstChild->physicalId) > 0)
+      flatModule = &topModule;
+  }
+  REQUIRE(flatModule != nullptr);
+  InfoNode& module = *flatModule;
+  REQUIRE(module.childDegree() == 9);
+  auto& subInfomap = flat->getSubInfomap(module).initNetwork(module);
+  std::vector<unsigned int> subModules;
+  for (const auto& leaf : module)
+    subModules.push_back(subModuleOf.at(leaf.physicalId));
+  subInfomap.initPartition(subModules);
+
+  CHECK(flat->calcExitCodewordCost(module) > 0.0);
+  checkApproxCodelength(subInfomap.getCodelength() + flat->calcExitCodewordCost(module), priced);
+
+  // A module holding the whole network has no exit codeword to pay for.
+  InfomapWrapper single(defaultFlags("--two-level --no-infomap --entropy-corrected --cluster-data "
+                                     + clusterFixturePath("twotriangles_single_module.clu")));
+  single.readInputData(repoPath("examples/networks/twotriangles.net"));
+  single.run();
+  CHECK(single.calcExitCodewordCost(*single.root().firstChild) == 0.0);
+}
+
+// An undirected link is walked both ways and an arc one way, so a network has the same
+// sample size, and the same correction, listed as links or as arcs in both directions.
+TEST_CASE("Entropy correction counts an arc as one walk step [fast][core][mapeq][entropy-corrected]")
+{
+  const auto correction = [](const std::string& flags, bool bothDirections, double weight) {
+    const auto codelengthOf = [&](const std::string& extra) {
+      InfomapWrapper im(defaultFlags("--two-level --no-infomap --cluster-data " + clusterFixturePath("twotriangles_two_modules.clu") + " " + flags + extra));
+      const std::vector<std::pair<unsigned int, unsigned int>> links { { 1, 2 }, { 1, 3 }, { 2, 3 }, { 3, 4 }, { 4, 5 }, { 4, 6 }, { 5, 6 }, { 5, 5 } };
+      for (const auto& link : links) {
+        im.addLink(link.first, link.second, weight);
+        if (bothDirections && link.first != link.second)
+          im.addLink(link.second, link.first, weight);
+      }
+      im.run();
+      return im.codelength();
+    };
+    return codelengthOf(" --entropy-corrected") - codelengthOf("");
+  };
+  const auto expected = [](double steps) { return (2 - 1 + 6) / (2 * steps * std::log(2.0)); };
+
+  // Seven links and a self-link, at weight 3 and at a weight below 1, where the links are counted instead.
+  for (const double weight : { 3.0, 0.25 }) {
+    const double w = std::max(weight, 1.0);
+    INFO("weight " << weight);
+    checkApproxCodelength(correction("", false, weight), expected(15 * w));
+    checkApproxCodelength(correction("--directed", true, weight), expected(15 * w));
+    checkApproxCodelength(correction("--directed", false, weight), expected(8 * w));
+  }
 }
 
 // The size of the correction, on a partition pinned from a file so no search

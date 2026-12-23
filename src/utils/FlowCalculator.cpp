@@ -882,25 +882,12 @@ struct IterationResult {
 template <typename Iteration>
 IterationResult powerIterate(const Config& config, std::vector<double>& flow, const double teleportationProbability, Iteration&& iter)
 {
-  double alpha = teleportationProbability;
-  double beta = 1.0 - alpha;
-  double err = 0.0;
-
+  const double alpha = teleportationProbability;
+  const double beta = 1.0 - alpha;
   const auto result = iterateToStationaryFlow(config, flow, [&](unsigned int iterations) {
-    const double oldErr = err;
-    err = iter(iterations, alpha, beta);
-
-    // Perturb the system if equilibrium, but keep alpha a probability
-    if (std::abs(err - oldErr) < 1e-17) {
-      alpha = std::min(alpha + 1.0e-12, 1.0);
-      beta = 1.0 - alpha;
-    }
-    return err;
+    return iter(iterations, alpha, beta);
   });
-
-  // The perturbation only steers the iteration. Return the configured rate, which
-  // scales the recorded link flow.
-  return { teleportationProbability, 1.0 - teleportationProbability, result.iterations, result.error, result.converged, result.rate, result.acceleratedIterations };
+  return { alpha, beta, result.iterations, result.error, result.converged, result.rate, result.acceleratedIterations };
 }
 
 double FlowCalculator::accumulateDanglingRank() const noexcept

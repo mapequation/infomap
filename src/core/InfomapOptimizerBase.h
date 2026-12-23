@@ -58,7 +58,7 @@ public:
   // Forward per-network properties (e.g. total degree, node count) to the objective.
   // Only meaningful for objectives that use them (BiasedMapEquation); a no-op otherwise.
   // Stored per-instance so parallel trial workers don't share mutable state.
-  virtual void setNetworkProperties(const StateNetwork& /*network*/) {}
+  virtual void setNetworkProperties(const StateNetwork& /*network*/, bool /*undirectedLinks*/) {}
 
   // Propagate already-computed network properties from a parent optimizer to a sub/super
   // Infomap instance (which has no full StateNetwork of its own). No-op unless the objective
@@ -102,6 +102,9 @@ protected:
   // See MapEquation::calcTreeCodelengthCost. Zero for every objective but the
   // biased one, which owns a partition-level |K - K_pref| cost.
   virtual double calcTreeCodelengthCost(unsigned int numTopModules) const = 0;
+
+  // See MapEquation::calcExitCodewordCost. Only the entropy correction has one.
+  virtual double calcExitCodewordCost(const InfoNode& module) const = 0;
 
   // ===================================================
   // Run: Partition: *
