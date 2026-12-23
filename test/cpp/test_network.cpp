@@ -783,6 +783,67 @@ TEST_CASE("The summed weights of the factored form are those of the links it lis
   }
 }
 
+TEST_CASE("A node added to links in factored form leaves the same links, as links of their own [fast][core][multilayer]")
+{
+  // Matchable ids leave gaps between the state ids, so a new node can come before the others
+  for (const std::string flags : { "", " --matchable-multilayer-ids 8" }) {
+    CAPTURE(flags);
+    Network network(Config("--silent --directed" + flags, false));
+    addRelaxLayers(network);
+    network.postProcessInputData();
+    REQUIRE(network.haveImplicitLinks());
+    const auto links = listLinks(network);
+    const unsigned int numNodes = network.numNodes();
+    const unsigned int firstId = network.nodes().begin()->first;
+    const unsigned int lastId = network.nodes().rbegin()->first;
+    REQUIRE((firstId > 0) == !flags.empty());
+
+    // A node that is there already moves no index
+    network.addNode(lastId);
+    CHECK(network.haveImplicitLinks());
+
+    for (const unsigned int newId : { firstId > 0 ? firstId - 1 : lastId + 1, lastId + 2 }) {
+      CAPTURE(newId);
+      network.addNode(newId);
+      CHECK_FALSE(network.haveImplicitLinks());
+      CHECK(listLinks(network) == links);
+      CHECK(network.outDegree(network.indexOfId(newId)) == 0);
+    }
+    CHECK(network.numNodes() == numNodes + 2);
+    CHECK(network.numLinks() == links.size());
+  }
+}
+
+TEST_CASE("A node added after the links are built leaves the links between the nodes they join [fast][core]")
+{
+  for (const bool aggregatedInMap : { false, true }) {
+    CAPTURE(aggregatedInMap);
+    Network network(Config("--silent --directed", false));
+    network.addLink(1, 2, 1.0);
+    network.addLink(2, 3, 2.0);
+    network.addLink(3, 1, 0.5);
+    network.addLink(3, 4, 1.5);
+    network.addLink(4, 5, 0.25);
+    if (aggregatedInMap) {
+      // Removing a link moves the links to the map that the multilayer expansion builds in
+      network.addLink(5, 1, 1.0);
+      REQUIRE(network.removeLink(5, 1));
+    }
+    const auto links = listLinks(network); // builds the links
+    REQUIRE(links.size() == 5);
+
+    // Before and after the other nodes
+    for (const unsigned int newId : { 0u, 9u }) {
+      CAPTURE(newId);
+      network.addNode(newId);
+      CHECK(listLinks(network) == links);
+      CHECK(network.outDegree(network.indexOfId(newId)) == 0);
+    }
+    CHECK(network.numNodes() == 7);
+    CHECK(network.numLinks() == links.size());
+  }
+}
+
 TEST_CASE("Multilayer input the factored form does not cover is expanded to links of its own [fast][core][multilayer]")
 {
   const auto haveImplicitLinks = [](const std::string& flags, bool withSelfLink = true) {
