@@ -391,6 +391,134 @@ inline void normalize(std::vector<T>& v) noexcept
   normalize(v, sum);
 }
 
+namespace {
+
+  // The directed flow reads the links in one of two forms. Each holds a value per link: its
+  // weight to begin with, its step probability once divided by the out-weight of its
+  // source, and its flow at the end.
+
+  // Links listed one by one
+  struct ListedLinks {
+    std::vector<detail::FlowLink>& links;
+
+    // Add the value of each link to y at its target, or at its source
+    void addValues(std::vector<double>& y, bool atTarget) const noexcept
+    {
+      for (const auto& link : links) {
+        auto toNode = atTarget ? link.target : link.source;
+        y[toNode] += link.flow;
+      }
+    }
+
+    void divideBySource(const std::vector<double>& divisor) noexcept
+    {
+      for (auto& link : links) {
+        if (divisor[link.source] > 0) {
+          link.flow /= divisor[link.source];
+        }
+      }
+    }
+
+    // Add to y at the target of each link its value times x at its source, scaled
+    void addStep(const std::vector<double>& x, double factor, std::vector<double>& y) const noexcept
+    {
+      for (const auto& link : links) {
+        y[link.target] += factor * link.flow * x[link.source];
+      }
+    }
+
+    void addStepDividedBy(const std::vector<double>& x, double divisor, std::vector<double>& y) const noexcept
+    {
+      for (const auto& link : links) {
+        y[link.target] += link.flow * x[link.source] / divisor;
+      }
+    }
+
+    void multiplyBySource(const std::vector<double>& x, double factor, double divisor) noexcept
+    {
+      for (auto& link : links) {
+        link.flow *= factor * x[link.source] / divisor;
+      }
+    }
+  };
+
+  // Links in factored form (StateNetwork::ImplicitLinks), which are not listed: the links
+  // to the targets of an intra-layer link u -> t come from u, with its intra value times the
+  // weight, and from every state node of u's physical node, with its relax value times it.
+  struct FactoredLinks {
+    const StateNetwork::ImplicitLinks& links;
+    std::vector<double>& intra;
+    std::vector<double>& relax;
+
+    // Add to y[t], for every link s -> t, its value times x[s] times factor, with one for a
+    // missing x. Summing the relax values once per physical node leaves one pass over the
+    // intra-layer links.
+    void addAlongLinks(const std::vector<double>* x, double factor, std::vector<double>& y) const noexcept
+    {
+      const unsigned int numGroups = links.numGroups();
+      for (unsigned int group = 0; group < numGroups; ++group) {
+        const unsigned int groupBegin = links.groupOffsets[group];
+        const unsigned int groupEnd = links.groupOffsets[group + 1];
+        double relaxSum = 0.0;
+        for (unsigned int i = groupBegin; i < groupEnd; ++i) {
+          const unsigned int s = links.groupNodes[i];
+          relaxSum += x ? relax[s] * (*x)[s] : relax[s];
+        }
+        for (unsigned int i = groupBegin; i < groupEnd; ++i) {
+          const unsigned int u = links.groupNodes[i];
+          const double scale = factor * (relaxSum + (x ? intra[u] * (*x)[u] : intra[u]));
+          if (scale == 0.0)
+            continue;
+          for (unsigned int e = links.offsets[u]; e < links.offsets[u + 1]; ++e) {
+            y[links.targets[e]] += scale * links.weights[e];
+          }
+        }
+      }
+    }
+
+    void addValues(std::vector<double>& y, bool atTarget) const noexcept
+    {
+      if (atTarget) {
+        addAlongLinks(nullptr, 1.0, y);
+        return;
+      }
+      for (unsigned int s = 0; s < links.numNodes(); ++s) {
+        y[s] += links.sumFrom(s, relax[s], intra[s]);
+      }
+    }
+
+    void divideBySource(const std::vector<double>& divisor) noexcept
+    {
+      for (unsigned int s = 0; s < links.numNodes(); ++s) {
+        if (divisor[s] > 0) {
+          intra[s] /= divisor[s];
+          relax[s] /= divisor[s];
+        }
+      }
+    }
+
+    void addStep(const std::vector<double>& x, double factor, std::vector<double>& y) const noexcept
+    {
+      addAlongLinks(&x, factor, y);
+    }
+
+    void addStepDividedBy(const std::vector<double>& x, double divisor, std::vector<double>& y) const noexcept
+    {
+      addAlongLinks(&x, 1.0 / divisor, y);
+    }
+
+    void multiplyBySource(const std::vector<double>& x, double factor, double divisor) noexcept
+    {
+      for (unsigned int s = 0; s < links.numNodes(); ++s) {
+        const double sourceFlow = factor * x[s] / divisor;
+        intra[s] *= sourceFlow;
+        relax[s] *= sourceFlow;
+      }
+    }
+  };
+
+} // namespace
+
 FlowCalculator::FlowCalculator(StateNetwork& network, const Config& config)
     : numNodes(network.numNodes())
 {
@@ -405,6 +533,19 @@ FlowCalculator::FlowCalculator(StateNetwork& network, const Config& config)
 
   unsigned int nodeIndex = 0;
   network.ensureFinalized(); // CSR is the consumed link store; build it if needed
+
+  if (network.haveImplicitLinks()) {
+    // Only the directed model's flow is worked out on the factored form. Every other
+    // model reads the links one by one, so they are listed for it first.
+    const bool relaxToSelf = config.isMultilayerNetwork() && config.multilayerRelaxToSelf;
+    if (config.flowModel == FlowModel::directed && !config.regularized && !network.isBipartite() && !relaxToSelf) {
+      calcDirectedImplicitFlow(network, config);
+      finalize(network, config, false);
+      return;
+    }
+    network.materializeImplicitLinks();
+    network.ensureFinalized();
+  }
 
   if (network.isBipartite()) {
     // Preserve node order
@@ -597,7 +738,7 @@ FlowCalculator::FlowCalculator(StateNetwork& network, const Config& config)
       } else if (config.isMultilayerNetwork() && config.multilayerRelaxToSelf) {
         calcDirectedRelaxToSelfFlow(network, config);
       } else {
-        calcDirectedFlow(network, config);
+        calcDirectedFlow(network, config, ListedLinks { flowLinks });
       }
     }
     break;
@@ -780,7 +921,8 @@ double FlowCalculator::accumulateDanglingRank() const noexcept
   return sum;
 }
 
-void FlowCalculator::calcDirectedFlow(const StateNetwork& network, const Config& config) noexcept
+template <typename Links>
+void FlowCalculator::calcDirectedFlow(const StateNetwork& network, const Config& config, Links links) noexcept
 {
   m_flowMethod = "directed links";
   m_teleportation = fmt::format(FMT_STRING("{}, to {}"), config.recordedTeleportation ? "recorded" : "unrecorded", config.teleportToNodes ? "nodes" : "links");
@@ -803,19 +945,12 @@ void FlowCalculator::calcDirectedFlow(const StateNetwork& network, const Config&
     // Normalized by their own sum, so the weights sum to 1 to rounding. The power
     // iteration rescales the flow whenever its total drifts from 1, and weights that
     // sum to 1 - 1e-10 make it cycle there instead of converging.
-    for (const auto& link : flowLinks) {
-      auto toNode = config.recordedTeleportation ? link.target : link.source;
-      nodeTeleportWeights[toNode] += link.flow;
-    }
+    links.addValues(nodeTeleportWeights, config.recordedTeleportation);
     normalize(nodeTeleportWeights);
   }
 
   // Normalize link weights with respect to its source nodes total out-link weight;
-  for (auto& link : flowLinks) {
-    if (sumLinkOutWeight[link.source] > 0) {
-      link.flow /= sumLinkOutWeight[link.source];
-    }
-  }
+  links.divideBySource(sumLinkOutWeight);
 
   std::vector<double> nodeFlowTmp(numNodes, 0.0);
   double danglingRank;
@@ -831,9 +966,7 @@ void FlowCalculator::calcDirectedFlow(const StateNetwork& network, const Config&
     }
 
     // Flow from links
-    for (const auto& link : flowLinks) {
-      nodeFlowTmp[link.target] += beta * link.flow * nodeFlow[link.source];
-    }
+    links.addStep(nodeFlow, beta, nodeFlowTmp);
 
     // Update node flow from the power iteration above and check if converged
     double nodeFlowDiff = -1.0; // Start with -1.0 so we don't have to subtract it later
@@ -866,18 +999,60 @@ void FlowCalculator::calcDirectedFlow(const StateNetwork& network, const Config&
     sumNodeRank = 1.0 - danglingRank;
     nodeFlow.assign(numNodes, 0.0);
 
-    for (const auto& link : flowLinks) {
-      nodeFlow[link.target] += link.flow * nodeFlowTmp[link.source] / sumNodeRank;
-    }
+    links.addStepDividedBy(nodeFlowTmp, sumNodeRank, nodeFlow);
 
     beta = 1.0;
   }
 
   // Update the links with their global flow from the PageRank values.
   // Note: beta is set to 1 if unrecorded teleportation
-  for (auto& link : flowLinks) {
-    link.flow *= beta * nodeFlowTmp[link.source] / sumNodeRank;
+  links.multiplyBySource(nodeFlowTmp, beta, sumNodeRank);
+}
+
+void FlowCalculator::calcDirectedImplicitFlow(StateNetwork& network, const Config& config)
+{
+  auto& links = *network.m_implicitLinks;
+
+  // No link list needs the dangling nodes first here, so the nodes keep the network's order
+  unsigned int nodeIndex = 0;
+  for (const auto& node : network.nodes()) {
+    nodeIndexMap[node.second.id] = nodeIndex++;
   }
+
+  // The two values of each state node start as its scales, which give the weights of its
+  // links, and end as its flow scales
+  links.intraFlowScale = links.intraScale;
+  links.relaxFlowScale = links.relaxScale;
+  const FactoredLinks factoredLinks { links, links.intraFlowScale, links.relaxFlowScale };
+
+  // The link-weight totals are summed from the links, per source node first, as for links
+  // listed one by one. The flow starts from each node's share of the weighted degree,
+  // with a self-link counted once.
+  double sumSelfLinkWeight = 0.0;
+  factoredLinks.addValues(nodeFlow, true);
+  for (unsigned int s = 0; s < numNodes; ++s) {
+    nodeOutDegree[s] = links.outDegree(s);
+    if (nodeOutDegree[s] == 0) {
+      danglingIndices.push_back(s);
+    }
+    sumLinkOutWeight[s] = links.outWeight(s);
+    const double selfLinkWeight = links.selfLinkWeight(s);
+    sumSelfLinkWeight += selfLinkWeight;
+    nodeFlow[s] += sumLinkOutWeight[s] - selfLinkWeight;
+  }
+  sumLinkWeight = std::accumulate(cbegin(sumLinkOutWeight), cend(sumLinkOutWeight), 0.0);
+  sumWeightedDegree = 2 * sumLinkWeight - sumSelfLinkWeight;
+  normalize(nodeFlow, sumWeightedDegree);
+
+  calcDirectedFlow(network, config, factoredLinks);
+
+  // What each node sends and receives along its links, which finalize() has no list of
+  implicitLinkExitFlow.assign(numNodes, 0.0);
+  implicitLinkEnterFlow.assign(numNodes, 0.0);
+  for (unsigned int s = 0; s < numNodes; ++s) {
+    implicitLinkExitFlow[s] = links.outFlow(s);
+  }
+  factoredLinks.addValues(implicitLinkEnterFlow, true);
 }
 
 void FlowCalculator::calcDirectedRelaxToSelfFlow(const StateNetwork& network, const Config& config) noexcept
@@ -1978,14 +2153,19 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
   unsigned int linkIndex = 0;
   auto featureLinkIndex = bipartiteLinkStartIndex;
 
-  network.forEachLink([&](unsigned int srcIdx, unsigned int, double, double& flow) {
-    if (network.isBipartite() && network.nodeId(srcIdx) >= network.bipartiteStartId()) {
-      flow = flowLinks[featureLinkIndex++].flow;
-    } else {
-      flow = flowLinks[linkIndex++].flow;
-    }
-    sumLinkFlow += flow;
-  });
+  if (network.haveImplicitLinks()) {
+    // The flow is on the network already, as the two flow scales of each node
+    sumLinkFlow = network.sumLinkFlow();
+  } else {
+    network.forEachLink([&](unsigned int srcIdx, unsigned int, double, double& flow) {
+      if (network.isBipartite() && network.nodeId(srcIdx) >= network.bipartiteStartId()) {
+        flow = flowLinks[featureLinkIndex++].flow;
+      } else {
+        flow = flowLinks[linkIndex++].flow;
+      }
+      sumLinkFlow += flow;
+    });
+  }
 
   double fractionIntraFlow = config.isMultilayerNetwork() && config.regularized ? 1 : 0;
 
@@ -2050,6 +2230,11 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
           const auto targetIndex = nodeIndexMap[network.nodeId(network.m_linkTargets[e])];
           exitFlow[sourceIndex] += network.m_linkFlows[e];
           enterFlow[targetIndex] += network.m_linkFlows[e];
+        }
+        if (network.haveImplicitLinks()) {
+          // Links in factored form are not in the arrays above
+          exitFlow[sourceIndex] += implicitLinkExitFlow[srcIdx];
+          enterFlow[sourceIndex] += implicitLinkEnterFlow[srcIdx];
         }
       }
     } else if (config.usesRegularizedFlow() && !config.isMultilayerNetwork()) {

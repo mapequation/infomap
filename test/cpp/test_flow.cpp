@@ -1587,6 +1587,222 @@ TEST_CASE("multilayer-relax-to-self gives spread's state flow for every teleport
   }
 }
 
+namespace {
+
+// Layers 1, 2 and 5 with different links and weights. Node 3 has no links in layer 5,
+// node 4 has out-links in layer 5 only, node 6 has none at all, and node 2 has a
+// self-link in layer 2.
+const std::vector<MultilayerIntraLink> relaxLayersIntraLinks {
+  { 1, 1, 2, 1.0 }, { 1, 2, 3, 2.0 }, { 1, 3, 1, 0.5 }, { 1, 3, 4, 1.5 }, { 1, 3, 6, 0.25 },
+  { 2, 1, 3, 3.0 }, { 2, 2, 1, 1.0 }, { 2, 2, 2, 0.25 }, { 2, 3, 4, 2.0 },
+  { 5, 1, 4, 1.0 }, { 5, 2, 1, 0.75 }, { 5, 4, 2, 1.25 },
+};
+
+// A relax limit that reaches every layer changes no link, and takes the expansion of the
+// simulated inter-layer links to links of their own instead of their factored form.
+const std::string expandMultilayerFlags = " --multilayer-relax-limit 10";
+
+struct MultilayerFlowResult {
+  std::map<std::pair<unsigned int, unsigned int>, infomap::FlowData> stateFlows; // by layer and node
+  std::map<unsigned int, std::array<double, 3>> networkFlows; // flow, enter flow and exit flow by state id
+  std::map<std::pair<unsigned int, unsigned int>, double> linkWeights;
+  std::map<std::pair<unsigned int, unsigned int>, double> linkFlows;
+  double codelength = 0.0;
+  bool factored = false;
+};
+
+MultilayerFlowResult multilayerFlow(const std::string& flags, const std::vector<MultilayerIntraLink>& intraLinks)
+{
+  InfomapWrapper im(infomap::test::defaultFlags("--no-infomap --two-level " + flags));
+  addMultilayerIntraLinks(im, intraLinks);
+  im.run();
+  MultilayerFlowResult result;
+  for (auto it = im.iterLeafNodes(); !it.isEnd(); ++it) {
+    result.stateFlows[{ it->layerId, it->physicalId }] = it->data;
+  }
+  for (const auto& node : im.network().nodes()) {
+    result.networkFlows[node.first] = { { node.second.flow, node.second.enterFlow, node.second.exitFlow } };
+  }
+  result.linkWeights = im.getLinks(false);
+  result.linkFlows = im.getLinks(true);
+  result.codelength = im.codelength();
+  result.factored = im.network().haveImplicitLinks();
+  return result;
+}
+
+} // namespace
+
+TEST_CASE("Flow on multilayer relax links in factored form is the flow on the expanded links [fast][core][flow][multilayer]")
+{
+  for (const std::string model : { "--directed", "--flow-model undirected" }) {
+    for (const std::string teleportation : { "", "--to-nodes", "--recorded-teleportation", "--recorded-teleportation --to-nodes" }) {
+      for (const std::string relaxRate : { "", "--multilayer-relax-rate 0.5", "--multilayer-relax-rate 0", "--multilayer-relax-rate 1" }) {
+        const auto flags = model + " " + teleportation + " " + relaxRate;
+        CAPTURE(flags);
+        const auto factored = multilayerFlow(flags, relaxLayersIntraLinks);
+        const auto expanded = multilayerFlow(flags + expandMultilayerFlags, relaxLayersIntraLinks);
+        REQUIRE(factored.factored);
+        REQUIRE_FALSE(expanded.factored);
+
+        double sumFlow = 0.0;
+        for (const auto& state : factored.stateFlows) {
+          sumFlow += state.second.flow;
+        }
+        CHECK(sumFlow == doctest::Approx(1.0).epsilon(1e-12));
+
+        REQUIRE(factored.stateFlows.size() == expanded.stateFlows.size());
+        for (const auto& state : expanded.stateFlows) {
+          CAPTURE(state.first.first);
+          CAPTURE(state.first.second);
+          const auto it = factored.stateFlows.find(state.first);
+          REQUIRE(it != factored.stateFlows.end());
+          CHECK(it->second.flow == doctest::Approx(state.second.flow).epsilon(1e-10));
+          CHECK(it->second.enterFlow == doctest::Approx(state.second.enterFlow).epsilon(1e-10));
+          CHECK(it->second.exitFlow == doctest::Approx(state.second.exitFlow).epsilon(1e-10));
+          CHECK(it->second.teleportWeight == doctest::Approx(state.second.teleportWeight).epsilon(1e-10));
+          CHECK(it->second.teleportFlow == doctest::Approx(state.second.teleportFlow).epsilon(1e-10));
+          CHECK(it->second.danglingFlow == doctest::Approx(state.second.danglingFlow).epsilon(1e-10));
+        }
+
+        // The flow the network keeps for each state node, which its links enter and exit with
+        REQUIRE(factored.networkFlows.size() == expanded.networkFlows.size());
+        for (const auto& node : expanded.networkFlows) {
+          CAPTURE(node.first);
+          const auto it = factored.networkFlows.find(node.first);
+          REQUIRE(it != factored.networkFlows.end());
+          for (std::size_t i = 0; i < 3; ++i) {
+            CAPTURE(i);
+            CHECK(it->second[i] == doctest::Approx(node.second[i]).epsilon(1e-10));
+          }
+        }
+
+        CHECK(factored.linkWeights == expanded.linkWeights);
+        REQUIRE(factored.linkFlows.size() == expanded.linkFlows.size());
+        for (const auto& link : expanded.linkFlows) {
+          CAPTURE(link.first.first);
+          CAPTURE(link.first.second);
+          const auto it = factored.linkFlows.find(link.first);
+          REQUIRE(it != factored.linkFlows.end());
+          CHECK(it->second == doctest::Approx(link.second).epsilon(1e-10));
+        }
+        infomap::test::checkApproxCodelength(factored.codelength, expanded.codelength, 1e-10);
+      }
+    }
+  }
+}
+
+TEST_CASE("A flow model without a factored form runs on the expanded multilayer links [fast][core][flow][multilayer]")
+{
+  for (const std::string model : { "--flow-model rawdir", "--flow-model outdirdir" }) {
+    CAPTURE(model);
+    const auto fallback = multilayerFlow(model, relaxLayersIntraLinks);
+    const auto expanded = multilayerFlow(model + expandMultilayerFlags, relaxLayersIntraLinks);
+    CHECK_FALSE(fallback.factored);
+    CHECK_FALSE(expanded.factored);
+    CHECK(fallback.linkWeights == expanded.linkWeights);
+    CHECK(fallback.linkFlows == expanded.linkFlows);
+    CHECK(fallback.codelength == expanded.codelength);
+  }
+
+  SUBCASE("also when the model changes after the links are in factored form")
+  {
+    struct Rerun {
+      std::map<std::pair<unsigned int, unsigned int>, double> firstFlows;
+      std::map<std::pair<unsigned int, unsigned int>, double> linkWeights;
+      std::map<std::pair<unsigned int, unsigned int>, double> linkFlows;
+      double codelength = 0.0;
+      bool factoredFirst = false;
+      bool factored = false;
+    };
+    const auto rerunWithRawdir = [](const std::string& flags) {
+      InfomapWrapper im(infomap::test::defaultFlags("--no-infomap --two-level" + flags));
+      addMultilayerIntraLinks(im, relaxLayersIntraLinks);
+      im.run();
+      Rerun result;
+      result.factoredFirst = im.network().haveImplicitLinks();
+      result.firstFlows = im.getLinks(true);
+      im.run("--flow-model rawdir");
+      result.factored = im.network().haveImplicitLinks();
+      result.linkWeights = im.getLinks(false);
+      result.linkFlows = im.getLinks(true);
+      result.codelength = im.codelength();
+      return result;
+    };
+    const auto fallback = rerunWithRawdir("");
+    const auto expanded = rerunWithRawdir(expandMultilayerFlags);
+    CHECK(fallback.factoredFirst);
+    CHECK_FALSE(fallback.factored);
+    CHECK_FALSE(expanded.factoredFirst);
+    CHECK(fallback.linkWeights == expanded.linkWeights);
+    CHECK(fallback.linkFlows != fallback.firstFlows);
+    REQUIRE(fallback.linkFlows.size() == expanded.linkFlows.size());
+    for (const auto& link : expanded.linkFlows) {
+      CHECK(fallback.linkFlows.at(link.first) == doctest::Approx(link.second).epsilon(1e-12));
+    }
+    infomap::test::checkApproxCodelength(fallback.codelength, expanded.codelength, 1e-12);
+  }
+}
+
+TEST_CASE("A search on multilayer relax links in factored form finds the partition of the expanded links [fast][core][flow][multilayer]")
+{
+  // Two communities (1,2,3) and (4,5,6) in three layers, weakly bridged, and a third
+  // community (7,8,9) in the last layer only.
+  std::vector<MultilayerIntraLink> intraLinks;
+  const auto both = [&](unsigned int layer, unsigned int a, unsigned int b, double weight) {
+    intraLinks.push_back({ layer, a, b, weight });
+    intraLinks.push_back({ layer, b, a, weight });
+  };
+  for (unsigned int layer = 1; layer <= 3; ++layer) {
+    const double weight = layer;
+    both(layer, 1, 2, weight);
+    both(layer, 2, 3, weight);
+    both(layer, 1, 3, weight);
+    both(layer, 4, 5, weight);
+    both(layer, 5, 6, weight);
+    both(layer, 4, 6, weight);
+    both(layer, 3, 4, 0.5); // bridge
+  }
+  both(3, 7, 8, 1.0);
+  both(3, 8, 9, 1.0);
+  both(3, 7, 9, 1.0);
+  both(3, 6, 7, 0.25); // bridge
+
+  struct Run {
+    std::vector<std::vector<unsigned int>> partition;
+    double codelength = 0.0;
+    bool factored = false;
+  };
+  const auto run = [&](const std::string& flags, unsigned int numRuns = 1) {
+    InfomapWrapper im(infomap::test::defaultFlags("-N 5 " + flags));
+    addMultilayerIntraLinks(im, intraLinks);
+    for (unsigned int i = 0; i < numRuns; ++i) {
+      im.run();
+    }
+    Run result;
+    result.partition = infomap::test::canonicalPartition(im.getModules(1, true));
+    result.codelength = im.codelength();
+    result.factored = im.network().haveImplicitLinks();
+    return result;
+  };
+
+  for (const std::string flags : { "--two-level", "", "--directed --two-level", "--two-level --num-trials 4 --parallel-trials" }) {
+    CAPTURE(flags);
+    const auto factored = run(flags);
+    const auto expanded = run(flags + expandMultilayerFlags);
+    REQUIRE(factored.factored);
+    REQUIRE_FALSE(expanded.factored);
+    CHECK(factored.partition.size() == 3);
+    CHECK(factored.partition == expanded.partition);
+    infomap::test::checkApproxCodelength(factored.codelength, expanded.codelength, 1e-10);
+
+    // A second run on the same instance computes the flow in factored form again
+    const auto rerun = run(flags, 2);
+    CHECK(rerun.factored);
+    CHECK(rerun.partition == factored.partition);
+    CHECK(rerun.codelength == factored.codelength);
+  }
+}
+
 // Multilayer input with intra-layer links expands them to both directions and runs the directed
 // model under undirected flow, and undirdir was replaced by that flow with only a -v note (#1233).
 // It now warns. outdirdir and rawdir compute their own flow, and *Multilayer input keeps undirdir.

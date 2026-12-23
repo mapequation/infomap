@@ -150,6 +150,10 @@ public:
 private:
   void generateStateNetworkFromMultilayerWithSimulatedInterLinksBasedOnLayerSimilarity();
   void generateStateNetworkFromMultilayerWithSimulatedInterLinksBasedOnNodeStrength();
+  // Keep the links of that state network in factored form (see StateNetwork::ImplicitLinks)
+  // instead of adding them one by one. False if it has no such form: nothing is entered then,
+  // apart from state nodes the expansion creates too, with the same ids.
+  bool generateImplicitStateNetworkFromMultilayer();
   void generateStateNetworkFromMultilayerWithSimulatedInterLinksBasedOnNodeStrengthRegularized();
 
 public:
