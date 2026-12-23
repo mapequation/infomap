@@ -98,9 +98,9 @@ class _Case:
         options: dict[str, Any] = {"two_level": self.two_level}
         if self.tree is not None:
             path = tmp_path / "hierarchy.tree"
-            # Written once per test: provenance() records the file's mtime, so a
-            # rewrite in the next second would make two equal runs differ.
-            if not path.exists():
+            # The same tree is written once: provenance() records the file's mtime,
+            # so a rewrite in the next second would make two equal runs differ.
+            if not path.exists() or path.read_text() != self.tree:
                 path.write_text(self.tree)
             options.update(cluster_data=str(path), no_infomap=True)
         return engine.run(seed=1, **options)
