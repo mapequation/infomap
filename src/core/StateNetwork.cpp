@@ -24,6 +24,18 @@ std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNode(cons
 {
   auto ret = m_nodes.insert(StateNetwork::NodeMap::value_type(node.id, node));
   if (ret.second) {
+    // Built links hold each node by its index among the nodes they are built for, and
+    // a new node moves those indexes. So the links go back to what they are built from,
+    // and the factored form to links of its own, for the next finalize to build them
+    // for the nodes there are then.
+    if (m_implicitLinks) {
+      materializeImplicitLinks();
+    } else if (m_linksFinalized && m_useMapBuild) {
+      restoreEnteredLinks();
+      m_linksFinalized = false;
+    } else if (m_linksFinalized) {
+      definalize();
+    }
     m_knownNodeIds.insert(node.id, m_nodes.size());
     // If state node didn't exist, also create the associated physical node
     addPhysicalNode(node.physicalId);

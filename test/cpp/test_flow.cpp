@@ -1743,6 +1743,90 @@ TEST_CASE("A flow model without a factored form runs on the expanded multilayer 
   }
 }
 
+TEST_CASE("A run after a node is added runs on the links between the nodes they join [fast][core][flow][multilayer]")
+{
+  struct Run {
+    std::vector<std::vector<unsigned int>> partition;
+    double codelength = 0.0;
+    unsigned int numNodes = 0;
+    bool factoredFirst = false;
+    bool factored = false;
+  };
+
+  SUBCASE("an ordinary network")
+  {
+    // Node 0 comes before the other nodes and moves the index of each
+    const auto run = [](const std::string& flags, bool addBetweenRuns) {
+      InfomapWrapper im(infomap::test::defaultFlags("--two-level " + flags));
+      for (const auto& link : std::vector<std::pair<unsigned int, unsigned int>> { { 1, 2 }, { 2, 3 }, { 3, 1 }, { 3, 4 }, { 4, 5 }, { 5, 6 }, { 6, 4 } })
+        im.addLink(link.first, link.second);
+      if (addBetweenRuns)
+        im.run();
+      im.addNode(0);
+      im.addNode(9);
+      im.run();
+      Run result;
+      result.partition = infomap::test::canonicalPartition(im.getModules());
+      result.codelength = im.codelength();
+      result.numNodes = im.numLeafNodes();
+      return result;
+    };
+    for (const std::string flags : { "", "--directed", "--flow-model undirdir" }) {
+      CAPTURE(flags);
+      const auto between = run(flags, true);
+      const auto before = run(flags, false);
+      CHECK(between.numNodes == 8);
+      CHECK(between.partition == before.partition);
+      CHECK(between.codelength == before.codelength);
+    }
+  }
+
+  SUBCASE("multilayer links in factored form")
+  {
+    const auto run = [](const std::string& flags) {
+      InfomapWrapper im(infomap::test::defaultFlags("--two-level" + flags));
+      addMultilayerIntraLinks(im, relaxLayersIntraLinks);
+      im.run();
+      Run result;
+      result.factoredFirst = im.network().haveImplicitLinks();
+      result.numNodes = im.numLeafNodes();
+      im.addNode(1000);
+      im.run();
+      result.factored = im.network().haveImplicitLinks();
+      CHECK(im.numLeafNodes() == result.numNodes + 1);
+      result.partition = infomap::test::canonicalPartition(im.getModules(1, true));
+      result.codelength = im.codelength();
+      return result;
+    };
+    for (const std::string flags : { "", " --directed", " --directed --recorded-teleportation" }) {
+      CAPTURE(flags);
+      const auto factored = run(flags);
+      const auto expanded = run(flags + expandMultilayerFlags);
+      CHECK(factored.factoredFirst);
+      CHECK_FALSE(factored.factored);
+      CHECK_FALSE(expanded.factoredFirst);
+      CHECK(factored.partition == expanded.partition);
+      infomap::test::checkApproxCodelength(factored.codelength, expanded.codelength, 1e-12);
+    }
+  }
+
+  SUBCASE("layers whose links all weigh nothing")
+  {
+    // No link makes a state node, so the nodes of the layers are added as nodes without
+    // links once the layers are read
+    const auto run = [](const std::string& flags) {
+      InfomapWrapper im(infomap::test::defaultFlags("--two-level" + flags));
+      im.addMultilayerIntraLink(1, 1, 2, 0.0);
+      im.addMultilayerIntraLink(2, 2, 3, 0.0);
+      im.run();
+      return std::make_pair(im.numLeafNodes(), im.codelength());
+    };
+    const auto result = run("");
+    CHECK(result.first == 3);
+    CHECK(result == run(expandMultilayerFlags));
+  }
+}
+
 // Two communities (1,2,3) and (4,5,6) in three layers, weakly bridged, and a third
 // community (7,8,9) in the last layer only.
 std::vector<MultilayerIntraLink> threeCommunityLayersIntraLinks()
