@@ -10,7 +10,7 @@
 #ifndef NETWORK_INPUT_PARSER_H_
 #define NETWORK_INPUT_PARSER_H_
 
-#include "SafeFile.h"
+#include "InputFile.h"
 #include "../core/StateNetwork.h"
 #include "../utils/Log.h"
 #include "../utils/Console.h"
@@ -297,7 +297,7 @@ namespace input {
     }
 
     template <typename Sink>
-    std::string parseVertices(std::ifstream& file, const std::string&, Sink& sink, ParseProgress& progress)
+    std::string parseVertices(std::istream& file, const std::string&, Sink& sink, ParseProgress& progress)
     {
       Console::detail(1, "parsing vertices");
       std::string line;
@@ -348,7 +348,7 @@ namespace input {
     }
 
     template <typename Sink>
-    std::string parseStateNodes(std::ifstream& file, const std::string&, Sink& sink)
+    std::string parseStateNodes(std::istream& file, const std::string&, Sink& sink)
     {
       Console::detail(1, "parsing state nodes");
       unsigned int numStateNodesFound = 0;
@@ -369,7 +369,7 @@ namespace input {
     }
 
     template <typename Sink>
-    std::string parseLinks(std::ifstream& file, Sink& sink, ParseProgress& progress)
+    std::string parseLinks(std::istream& file, Sink& sink, ParseProgress& progress)
     {
       bool parsingLinks = false;
       std::string line;
@@ -394,7 +394,7 @@ namespace input {
     }
 
     template <typename Sink>
-    std::string parseMultilayerLinks(std::ifstream& file, Sink& sink, const NetworkInputOptions& options, ParseProgress& progress)
+    std::string parseMultilayerLinks(std::istream& file, Sink& sink, const NetworkInputOptions& options, ParseProgress& progress)
     {
       Console::detail(1, "parsing multilayer links");
 
@@ -427,7 +427,7 @@ namespace input {
     }
 
     template <typename Sink>
-    std::string parseMultilayerIntraLinks(std::ifstream& file, Sink& sink, const NetworkInputOptions& options, ParseProgress& progress)
+    std::string parseMultilayerIntraLinks(std::istream& file, Sink& sink, const NetworkInputOptions& options, ParseProgress& progress)
     {
       Console::detail(1, "parsing intra-layer links");
 
@@ -453,7 +453,7 @@ namespace input {
     }
 
     template <typename Sink>
-    std::string parseMultilayerInterLinks(std::ifstream& file, Sink& sink, ParseProgress& progress)
+    std::string parseMultilayerInterLinks(std::istream& file, Sink& sink, ParseProgress& progress)
     {
       Console::detail(1, "parsing inter-layer links");
       std::string line;
@@ -475,7 +475,7 @@ namespace input {
     }
 
     template <typename Sink>
-    std::string parseBipartiteLinks(std::ifstream& file, const std::string& heading, Sink& sink)
+    std::string parseBipartiteLinks(std::istream& file, const std::string& heading, Sink& sink)
     {
       Console::detail(1, "parsing bipartite links");
       std::istringstream extractor(heading);
@@ -499,7 +499,7 @@ namespace input {
       return line;
     }
 
-    inline std::string ignoreSection(std::ifstream& file, const std::string& heading)
+    inline std::string ignoreSection(std::istream& file, const std::string& heading)
     {
       Console::note(0, "Ignoring unrecognized section '{}'.", heading);
       std::string line;
@@ -511,14 +511,14 @@ namespace input {
     }
 
     template <typename Sink>
-    void parseNetwork(const std::string& filename,
+    void parseNetwork(InputFile& file,
                       const InsensitiveStringSet& validHeadings,
                       const InsensitiveStringSet& ignoreHeadings,
                       Sink& sink,
                       const NetworkInputOptions& options,
                       const std::string& startHeading = "")
     {
-      SafeInFile input(filename);
+      std::istream& input = file.stream();
       ParseProgress progress;
 
       std::string heading = !startHeading.empty() ? startHeading : parseLinks(input, sink, progress);
@@ -566,17 +566,25 @@ namespace input {
   } // namespace detail
 
   template <typename Sink>
-  void parseNetworkInput(const std::string& filename, Sink& sink, const NetworkInputOptions& options)
+  void parseNetworkInput(InputFile& file, Sink& sink, const NetworkInputOptions& options)
   {
-    Console::detail(1, "parsing {} network from {}", options.undirectedLinks ? "undirected" : "directed", filename);
-    detail::parseNetwork(filename, detail::generalValidHeadings(), detail::generalIgnoredHeadings(), sink, options);
+    Console::detail(1, "parsing {} network from {}", options.undirectedLinks ? "undirected" : "directed", file.path());
+    detail::parseNetwork(file, detail::generalValidHeadings(), detail::generalIgnoredHeadings(), sink, options);
   }
 
   template <typename Sink>
-  void parseMetaDataInput(const std::string& filename, Sink& sink)
+  void parseNetworkInput(const std::string& filename, Sink& sink, const NetworkInputOptions& options)
   {
+    InputFile file(filename);
+    parseNetworkInput(file, sink, options);
+  }
+
+  template <typename Sink>
+  void parseMetaDataInput(InputFile& file, Sink& sink)
+  {
+    const auto& filename = file.path();
     Console::detail(1, "parsing meta data from {}", filename);
-    SafeInFile input(filename);
+    std::istream& input = file.stream();
     std::string line;
     unsigned int numMetaDataColumns = 0;
     unsigned int numMetaDataRows = 0;
@@ -635,6 +643,13 @@ namespace input {
     if (numMetaDataRows == 0)
       throw std::runtime_error(fmt::format(FMT_STRING("Can't parse any meta data from '{}'. Check that the path points to a meta-data file with lines 'node_id meta_category'."), filename));
     Console::detail(1, "parsed {} columns of meta data for {} nodes", numMetaDataColumns, numMetaDataRows);
+  }
+
+  template <typename Sink>
+  void parseMetaDataInput(const std::string& filename, Sink& sink)
+  {
+    InputFile file(filename);
+    parseMetaDataInput(file, sink);
   }
 
 } // namespace input

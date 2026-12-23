@@ -8,7 +8,6 @@
  ******************************************************************************/
 
 #include "ClusterMap.h"
-#include "SafeFile.h"
 #include "InfomapError.h"
 #include "../utils/Log.h"
 #include "../utils/Console.h"
@@ -62,6 +61,7 @@ void ClusterMap::readClusterData(const std::string& filename, bool includeFlow, 
   m_treePaths.clear();
   m_extension.clear();
   m_filename = filename;
+  m_identity = InputIdentity();
   m_isHigherOrder = false;
   m_hasTreeLeafIdType = false;
   m_treeLeafIdType = TreeLeafIdType::physical;
@@ -71,15 +71,18 @@ void ClusterMap::readClusterData(const std::string& filename, bool includeFlow, 
   // 2), as for the network and the meta data, not internal ones (#1263). Other
   // logic errors pass through: they are bugs.
   try {
-    FileURI file(filename);
-    m_extension = file.getExtension();
+    m_extension = FileURI(filename).getExtension();
     if (m_extension == "tree" || m_extension == "ftree") {
-      return readTree(filename, includeFlow, layerNodeToStateId);
+      InputFile file(filename);
+      readTree(file, includeFlow, layerNodeToStateId);
+      m_identity = file.identity();
+    } else if (m_extension == "clu") {
+      InputFile file(filename);
+      readClu(file, includeFlow, layerNodeToStateId);
+      m_identity = file.identity();
+    } else {
+      throw std::runtime_error(fmt::format(FMT_STRING("Input cluster data from file '{}' is of unknown extension '{}'. Must be 'clu', 'tree' or 'ftree'."), filename, m_extension));
     }
-    if (m_extension == "clu") {
-      return readClu(filename, includeFlow, layerNodeToStateId);
-    }
-    throw std::runtime_error(fmt::format(FMT_STRING("Input cluster data from file '{}' is of unknown extension '{}'. Must be 'clu', 'tree' or 'ftree'."), filename, m_extension));
   } catch (const InfomapError&) {
     throw;
   } catch (const std::runtime_error& e) {
@@ -101,11 +104,11 @@ void ClusterMap::readClusterData(const std::string& filename, bool includeFlow, 
 1:1 0.166667 "i" 1 1
 2:1 0.166667 "i" 4 1
  */
-void ClusterMap::readTree(const std::string& filename, bool includeFlow, const std::map<unsigned int, std::map<unsigned int, unsigned int>>* layerNodeToStateId)
+void ClusterMap::readTree(InputFile& file, bool includeFlow, const std::map<unsigned int, std::map<unsigned int, unsigned int>>* layerNodeToStateId)
 {
   bool isMultilayer = layerNodeToStateId != nullptr;
 
-  SafeInFile input(filename);
+  std::istream& input = file.stream();
   std::string line;
   std::istringstream lineStream;
 
@@ -223,12 +226,12 @@ void ClusterMap::readTree(const std::string& filename, bool includeFlow, const s
   }
 }
 
-void ClusterMap::readClu(const std::string& filename, bool includeFlow, const std::map<unsigned int, std::map<unsigned int, unsigned int>>* layerNodeToStateId)
+void ClusterMap::readClu(InputFile& file, bool includeFlow, const std::map<unsigned int, std::map<unsigned int, unsigned int>>* layerNodeToStateId)
 {
   auto isMultilayer = layerNodeToStateId != nullptr;
 
-  Console::detail(1, "reading initial partition from '{}'", filename);
-  SafeInFile input(filename);
+  Console::detail(1, "reading initial partition from '{}'", file.path());
+  std::istream& input = file.stream();
   std::string line;
   std::istringstream lineStream;
 

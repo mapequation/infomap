@@ -613,33 +613,22 @@ namespace input {
   } // namespace json_detail
 
   // Detect infomap-network by content: first non-whitespace byte is '{'.
-  inline bool looksLikeJsonNetwork(const std::string& filename)
+  inline bool looksLikeJsonNetwork(InputFile& file)
   {
-    std::ifstream file(filename);
-    if (!file)
-      return false;
-    char c = 0;
-    while (file.get(c)) {
-      if (c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == '\v')
-        continue;
-      return c == '{';
-    }
-    return false;
+    return file.firstNonBlank() == '{';
   }
 
   template <typename Sink>
-  void parseJsonNetworkInput(const std::string& filename, Sink& sink, const NetworkInputOptions& options)
+  void parseJsonNetworkInput(InputFile& file, Sink& sink, const NetworkInputOptions& options)
   {
     using namespace json_detail;
-    Console::detail(1, "parsing infomap-network from {}", filename);
+    Console::detail(1, "parsing infomap-network from {}", file.path());
+    file.allowRewind();
 
     JsonHeader header;
     {
-      std::ifstream file(filename);
-      if (!file)
-        throw std::runtime_error(fmt::format(FMT_STRING("Can't open file '{}'"), filename));
       HeaderSaxHandler handler(header);
-      Json::sax_parse(file, &handler);
+      Json::sax_parse(file.stream(), &handler);
     }
 
     validateHeader(header, options);
@@ -650,15 +639,20 @@ namespace input {
     if (header.type == "bipartite")
       sink.onBipartiteStart(header.bipartiteStartId);
 
+    file.rewind();
     {
-      std::ifstream file(filename);
-      if (!file)
-        throw std::runtime_error(fmt::format(FMT_STRING("Can't open file '{}'"), filename));
       ContentSaxHandler<Sink> handler(header, sink, options);
-      Json::sax_parse(file, &handler);
+      Json::sax_parse(file.stream(), &handler);
     }
 
     Console::detail(1, "done");
+  }
+
+  template <typename Sink>
+  void parseJsonNetworkInput(const std::string& filename, Sink& sink, const NetworkInputOptions& options)
+  {
+    InputFile file(filename);
+    parseJsonNetworkInput(file, sink, options);
   }
 
 } // namespace input

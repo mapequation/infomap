@@ -84,7 +84,7 @@ void Network::readInputData(std::string filename, bool accumulate)
     throw std::runtime_error("No input file to read network");
   }
   try {
-    buildNetworkFromInput(*this, filename);
+    m_inputIdentity = buildNetworkFromInput(*this, filename);
   } catch (const InfomapError&) {
     throw;
   } catch (const std::exception& e) {
@@ -126,7 +126,7 @@ void Network::readMetaData(const std::string& filename)
     Console::note(0, "External meta-data '{}' overrides {} meta-data entries already on the network (e.g. embedded JSON 'meta').", filename, m_metaData.size());
   }
   try {
-    buildMetaDataFromInput(*this, filename);
+    m_metaDataIdentity = buildMetaDataFromInput(*this, filename);
   } catch (const InfomapError&) {
     throw;
   } catch (const std::exception& e) {

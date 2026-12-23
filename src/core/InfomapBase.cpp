@@ -308,6 +308,13 @@ namespace {
     return std::exp2(entropy);
   }
 
+  // The identity the reader of `path` recorded. The file is opened again only if this
+  // network never read it, as when a caller built the network and also named a file.
+  InputIdentity identityFromRead(const InputIdentity& read, const std::string& path)
+  {
+    return read.path == path ? read : inputIdentity(path);
+  }
+
 } // namespace
 
 class InfomapBase::RunSession {
@@ -356,14 +363,13 @@ public:
     // so the headers, the JSON tree and the manifest agree (#1026). The network
     // path is the CLI's networkFile, or the file the bindings' readInputData
     // last read; an in-memory network has none.
-    // Qualified: the unqualified name is InfomapBase::inputIdentity(), the accessor.
     // The CLI names its file in the config; the bindings hashed theirs when they
     // read it, which is also where a multi-file union was already resolved to
     // "unknown" (InfomapWrapper::readInputData).
     m_infomap.m_inputIdentity = !m_infomap.networkFile.empty()
-        ? infomap::inputIdentity(m_infomap.networkFile)
+        ? identityFromRead(m_network.inputIdentity(), m_infomap.networkFile)
         : m_infomap.m_inputIdentityFromRead;
-    m_infomap.m_metaDataIdentity = infomap::inputIdentity(m_infomap.metaDataFile);
+    m_infomap.m_metaDataIdentity = identityFromRead(m_network.metaDataIdentity(), m_infomap.metaDataFile);
     {
       auto timer = m_timing.scope("configure_network_s");
       configureNetworkMode();
@@ -399,11 +405,7 @@ public:
     releaseInputLinksIfCli();
     readClusterData();
     resolveInitialPartition();
-    // After the parse, not before it: the other two files are already parsed
-    // when a run starts, and hashing this one first would have published the
-    // old content's hash for a seed the run then read fresh. (Hash and parse
-    // are still two reads of the file; a rewrite between them is not detected.)
-    m_infomap.m_clusterDataIdentity = infomap::inputIdentity(m_infomap.clusterDataFile);
+    m_infomap.m_clusterDataIdentity = m_clusterData.identity();
     logRunPartitionStart();
     Result result;
     {
