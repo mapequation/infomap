@@ -49,20 +49,20 @@ InfoNode::~InfoNode() noexcept
     if (parent->lastChild == this)
       parent->lastChild = previous;
   }
+}
 
-  // Delete outgoing edges. Every out-edge of this node was allocated from this
-  // node's m_edgePool (or with new, when m_edgePool is null for standalone
-  // nodes), so it is freed back through the same path.
-  // TODO: Renders ingoing edges invalid. Assume or assert that all nodes on the same level are deleted?
-  for (edge_iterator outEdgeIt(begin_outEdge());
-       outEdgeIt != end_outEdge();
-       ++outEdgeIt) {
-    InfoEdge* edge = *outEdgeIt;
-    if (m_edgePool != nullptr)
-      m_edgePool->free(edge);
-    else
-      delete edge;
-  }
+void InfoNode::reserveEdges(unsigned int numOutEdges, unsigned int numInEdges)
+{
+  if (numOutEdges <= m_outCapacity && numInEdges <= m_inCapacity)
+    return;
+  numOutEdges = std::max(numOutEdges, m_outCapacity);
+  numInEdges = std::max(numInEdges, m_inCapacity);
+  std::unique_ptr<InfoEdge[]> edges(new InfoEdge[static_cast<std::size_t>(numOutEdges) + numInEdges]);
+  std::copy(begin_outEdge(), end_outEdge(), edges.get());
+  std::copy(begin_inEdge(), end_inEdge(), edges.get() + numOutEdges);
+  m_edges = std::move(edges);
+  m_outCapacity = numOutEdges;
+  m_inCapacity = numInEdges;
 }
 
 InfomapBase& InfoNode::setInfomap(InfomapBase* infomap)
@@ -193,7 +193,6 @@ InfoNode& InfoNode::replaceChildrenWithOneNode()
     throw std::logic_error("replaceChildrenWithOneNode called on a node without any grandchildren.");
   auto* middleNode = m_pool != nullptr ? m_pool->alloc() : new InfoNode();
   middleNode->m_pool = m_pool;
-  middleNode->m_edgePool = m_edgePool;
   InfoNode::child_iterator nodeIt = begin_child();
   unsigned int numOriginalChildrenLeft = m_childDegree;
   auto d0 = m_childDegree;

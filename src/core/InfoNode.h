@@ -62,8 +62,8 @@ struct InfoNodeExtras {
  * collapsedLastChild. Destruction deletes both chains. releaseChildren() only
  * detaches the active chain from this parent; the caller must reattach or delete
  * those nodes. Reparenting helpers detach children before deleting the removed
- * intermediate node. An InfoNode also owns its sub-Infomap pointer and outgoing
- * InfoEdge objects; incoming edge pointers are non-owning back-references.
+ * intermediate node. An InfoNode also owns its sub-Infomap pointer and its lists
+ * of out-edges and in-edges, whose neighbour pointers are non-owning.
  */
 class InfoNode {
 public:
@@ -83,8 +83,8 @@ public:
   using post_depth_first_iterator = DepthFirstIterator<InfoNode*, false>;
   using const_post_depth_first_iterator = DepthFirstIterator<InfoNode const*, false>;
 
-  using edge_iterator = std::vector<InfoEdge*>::iterator;
-  using const_edge_iterator = std::vector<InfoEdge*>::const_iterator;
+  using edge_iterator = InfoEdge*;
+  using const_edge_iterator = InfoEdge const*;
 
   using edge_iterator_wrapper = IterWrapper<edge_iterator>;
   using const_edge_iterator_wrapper = IterWrapper<const_edge_iterator>;
@@ -131,8 +131,14 @@ private:
   bool m_childrenChanged = false;
   unsigned int m_numLeafMembers = 0;
 
-  std::vector<InfoEdge*> m_outEdges;
-  std::vector<InfoEdge*> m_inEdges;
+  // The out-edges and in-edges in one block, the in-edges from m_outCapacity on.
+  // The degrees of a node are known before its edges are added (see reserveEdges),
+  // so the block has no slack and never moves while the edges of a level are built.
+  std::unique_ptr<InfoEdge[]> m_edges;
+  unsigned int m_outCapacity = 0;
+  unsigned int m_inCapacity = 0;
+  unsigned int m_outDegree = 0;
+  unsigned int m_inDegree = 0;
 
   InfomapBase* m_infomap = nullptr;
 
@@ -140,9 +146,6 @@ private:
   // Owning pool. Set by InfomapBase::allocNode for every pool-allocated node;
   // stays nullptr only for the value-member root, which is never pool-freed.
   NodePool* m_pool = nullptr;
-  // Pool that out-edges of this node are allocated from (same instance's edge
-  // pool). nullptr for standalone nodes, whose edges fall back to new/delete.
-  EdgePool* m_edgePool = nullptr;
   // Out-of-line feature-only fields (meta data / regularized multilayer);
   // nullptr for the common case (ordinary + higher-order networks).
   std::unique_ptr<InfoNodeExtras> m_extras;
@@ -345,17 +348,17 @@ public:
 
   // ---------------------------- Graph iterators ----------------------------
 
-  edge_iterator begin_outEdge() noexcept { return m_outEdges.begin(); }
+  edge_iterator begin_outEdge() noexcept { return m_edges.get(); }
 
-  edge_iterator end_outEdge() noexcept { return m_outEdges.end(); }
+  edge_iterator end_outEdge() noexcept { return m_edges.get() + m_outDegree; }
 
-  edge_iterator begin_inEdge() noexcept { return m_inEdges.begin(); }
+  edge_iterator begin_inEdge() noexcept { return m_edges.get() + m_outCapacity; }
 
-  edge_iterator end_inEdge() noexcept { return m_inEdges.end(); }
+  edge_iterator end_inEdge() noexcept { return m_edges.get() + m_outCapacity + m_inDegree; }
 
-  edge_iterator_wrapper outEdges() noexcept { return { m_outEdges }; }
+  edge_iterator_wrapper outEdges() noexcept { return { begin_outEdge(), end_outEdge() }; }
 
-  edge_iterator_wrapper inEdges() noexcept { return { m_inEdges }; }
+  edge_iterator_wrapper inEdges() noexcept { return { begin_inEdge(), end_inEdge() }; }
 
   // ---------------------------- Capacity ----------------------------
 
@@ -374,11 +377,11 @@ public:
 
   unsigned int numLeafMembers() const noexcept { return m_numLeafMembers; }
 
-  bool isDangling() const noexcept { return m_outEdges.empty(); }
+  bool isDangling() const noexcept { return m_outDegree == 0; }
 
-  unsigned int outDegree() const noexcept { return m_outEdges.size(); }
+  unsigned int outDegree() const noexcept { return m_outDegree; }
 
-  unsigned int inDegree() const noexcept { return m_inEdges.size(); }
+  unsigned int inDegree() const noexcept { return m_inDegree; }
 
   unsigned int degree() const noexcept { return outDegree() + inDegree(); }
 
@@ -508,13 +511,22 @@ public:
    */
   void deleteChildren() noexcept;
 
-  void addOutEdge(InfoNode& target, double weight, double flow = 0.0) noexcept
+  /**
+   * Make room for this many out-edges and in-edges in total, keeping those added.
+   */
+  void reserveEdges(unsigned int numOutEdges, unsigned int numInEdges);
+
+  /**
+   * List a link from this node to target at both ends.
+   */
+  void addOutEdge(InfoNode& target, double flow)
   {
-    auto* edge = m_edgePool != nullptr
-        ? m_edgePool->alloc(*this, target, weight, flow)
-        : new InfoEdge(*this, target, weight, flow);
-    m_outEdges.push_back(edge);
-    target.m_inEdges.push_back(edge);
+    if (m_outDegree == m_outCapacity)
+      reserveEdges(2 * m_outCapacity + 1, m_inCapacity);
+    if (target.m_inDegree == target.m_inCapacity)
+      target.reserveEdges(target.m_outCapacity, 2 * target.m_inCapacity + 1);
+    m_edges[m_outDegree++] = { &target, flow };
+    target.m_edges[target.m_outCapacity + target.m_inDegree++] = { this, flow };
   }
 
 private:
@@ -529,12 +541,9 @@ private:
 // Guards the InfoNode shrink (feature-only fields moved out-of-line into
 // InfoNodeExtras). The common case (ordinary + higher-order) pays only the
 // extras pointer. The lossy feature adds two doubles inline.
-// Achieved on this toolchain: 328 -> 296 B in the default build (the three
-// feature-only fields' 56 nominal bytes net ~32 after alignment); the lossy
-// feature adds two doubles (~312 B). The bounds carry a small margin so struct
-// layout/alignment differences across platforms (Windows/macOS CI) don't trip
-// the guard, while still catching a regression back toward the un-shrunk sizes
-// (328 default / 344 lossy).
+// The default build has 264 B on 64-bit Linux and the lossy feature adds two doubles.
+// The bounds carry a small margin so struct layout differences across platforms don't
+// trip the guard, while still catching a field that belongs out-of-line.
 //
 // Skip the guard under debug-STL configs (_GLIBCXX_DEBUG, libc++ debug,
 // MSVC _ITERATOR_DEBUG_LEVEL>0): those inflate std::vector/iterator layout, so
@@ -545,9 +554,9 @@ private:
     && !defined(_LIBCPP_DEBUG) && !(defined(_LIBCPP_DEBUG_LEVEL) && _LIBCPP_DEBUG_LEVEL > 0) \
     && !(defined(_ITERATOR_DEBUG_LEVEL) && _ITERATOR_DEBUG_LEVEL > 0)
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-static_assert(sizeof(InfoNode) <= 320, "InfoNode grew beyond the shrink target (lossy build)");
+static_assert(sizeof(InfoNode) <= 288, "InfoNode grew beyond the shrink target (lossy build)");
 #else
-static_assert(sizeof(InfoNode) <= 304, "InfoNode grew beyond the shrink target");
+static_assert(sizeof(InfoNode) <= 272, "InfoNode grew beyond the shrink target");
 #endif
 #endif
 

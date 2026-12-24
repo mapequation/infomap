@@ -136,9 +136,9 @@ OutputModuleLinks OutputView::moduleLinks()
 
   for (auto& leaf : m_infomap.leafNodes()) {
     for (auto& link : leaf->outEdges()) {
-      const double flow = link->data.flow;
-      auto& sourceTarget = stateTargets[link->source->stateId];
-      auto& targetTarget = stateTargets[link->target->stateId];
+      const double flow = link.flow;
+      auto& sourceTarget = stateTargets[leaf->stateId];
+      auto& targetTarget = stateTargets[link.neighbour->stateId];
       InfoNode* sourceParent = sourceTarget.parent;
       InfoNode* targetParent = targetTarget.parent;
 
