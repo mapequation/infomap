@@ -130,7 +130,6 @@ TEST_CASE("threadSourceName returns documented labels [fast][core][threads]")
   CHECK(std::string(threadSourceName(ThreadSource::Hardware)) == "hardware_concurrency");
 }
 
-#if defined(__unix__) || defined(__APPLE__)
 namespace {
 // RAII save/restore of an env var so the test never leaks state into other cases.
 struct ScopedEnv {
@@ -144,14 +143,20 @@ struct ScopedEnv {
       previous = current;
     }
   }
+#ifdef _WIN32
+  // The CRT copies the string. An empty value removes the variable.
+  void set(const char* value) const { _putenv((name + "=" + value).c_str()); }
+  void clear() const { _putenv((name + "=").c_str()); }
+#else
   void set(const char* value) const { setenv(name.c_str(), value, 1); }
   void clear() const { unsetenv(name.c_str()); }
+#endif
   ~ScopedEnv()
   {
     if (hadValue) {
-      setenv(name.c_str(), previous.c_str(), 1);
+      set(previous.c_str());
     } else {
-      unsetenv(name.c_str());
+      clear();
     }
   }
 };
@@ -176,6 +181,12 @@ TEST_CASE("readThreadSourcesFromEnv reads env vars and rejects trailing garbage 
     CHECK(resolveThreadBudget(s).source == ThreadSource::InfomapEnv);
     CHECK(resolveThreadBudget(s).threads == 7);
   }
+
+  // The largest count an unsigned int holds is read, one more is not
+  infomapEnv.set("4294967295");
+  CHECK(readThreadSourcesFromEnv().infomapEnv == 4294967295u);
+  infomapEnv.set("4294967296");
+  CHECK(readThreadSourcesFromEnv().infomapEnv == 0);
 
   // Trailing garbage and non-numeric values are treated as unset (0), not parsed loosely.
   infomapEnv.set("4x");
@@ -230,4 +241,3 @@ TEST_CASE("OMP_NUM_THREADS accepts the spec's list form [fast][core][threads]")
   infomapEnv.set("2,1");
   CHECK(readThreadSourcesFromEnv().infomapEnv == 0);
 }
-#endif
