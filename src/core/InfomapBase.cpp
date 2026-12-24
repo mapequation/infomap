@@ -3690,6 +3690,29 @@ unsigned int InfomapBase::fineTune()
   return numEffectiveLoops;
 }
 
+unsigned int InfomapBase::findSubModules(InfoNode& module)
+{
+  InfomapBase& subInfomap = getSubInfomap(module)
+                                .setTwoLevel(true)
+                                .setTuneIterationLimit(1);
+  // Free the sub-Infomap on interrupt before unwinding.
+  try {
+    subInfomap.initNetwork(module).run();
+  } catch (const InterruptionError&) {
+    module.disposeInfomap();
+    throw;
+  }
+
+  auto child = module.begin_child();
+  for (auto* leaf : subInfomap.leafNodes()) {
+    child->index = leaf->index;
+    ++child;
+  }
+  const unsigned int numSubModules = subInfomap.numTopModules();
+  module.disposeInfomap();
+  return numSubModules;
+}
+
 unsigned int InfomapBase::coarseTune()
 {
   if (depthOfFirstLeaf() != 2)
@@ -3699,37 +3722,62 @@ unsigned int InfomapBase::coarseTune()
 
   Log::ScopedMute muteNestedMainRun(isMainInfomap());
 
-  unsigned int moduleIndexOffset = 0;
-  for (auto& node : m_root) {
+  // Search each module on its own, the largest first, shared between threads. A sub-Infomap
+  // seeds itself from the config, so what it finds does not depend on the order.
+  std::vector<InfoNode*> modules;
+  modules.reserve(numTopModules());
+  for (auto& module : m_root)
+    modules.push_back(&module);
+  std::vector<unsigned int> numSubModules(modules.size(), 1);
+  std::vector<unsigned int> searchOrder;
+  for (unsigned int i = 0; i < modules.size(); ++i) {
     // Don't search for sub-modules in too small modules
-    if (node.childDegree() < 2) {
-      for (auto& child : node) {
-        child.index = moduleIndexOffset;
-      }
-      moduleIndexOffset += 1;
-      continue;
+    if (modules[i]->childDegree() < 2) {
+      for (auto& child : *modules[i])
+        child.index = 0;
     } else {
-      InfomapBase& subInfomap = getSubInfomap(node)
-                                    .setTwoLevel(true)
-                                    .setTuneIterationLimit(1);
-      // Free the sub-Infomap on interrupt before unwinding (issue #412).
-      try {
-        subInfomap.initNetwork(node).run();
-      } catch (const InterruptionError&) {
-        node.disposeInfomap();
-        throw;
-      }
-
-      auto originalLeafIt = node.begin_child();
-      for (auto& subLeafPtr : subInfomap.leafNodes()) {
-        InfoNode& subLeaf = *subLeafPtr;
-        originalLeafIt->index = subLeaf.index + moduleIndexOffset;
-        ++originalLeafIt;
-      }
-      moduleIndexOffset += subInfomap.numTopModules();
-
-      node.disposeInfomap();
+      searchOrder.push_back(i);
     }
+  }
+  std::sort(searchOrder.begin(), searchOrder.end(), [&modules](unsigned int a, unsigned int b) {
+    const auto degreeA = modules[a]->childDegree();
+    const auto degreeB = modules[b]->childDegree();
+    return degreeA > degreeB || (degreeA == degreeB && a < b);
+  });
+
+  std::vector<std::exception_ptr> errors(modules.size());
+  const bool isMain = isMainInfomap();
+  const int numSearches = static_cast<int>(searchOrder.size());
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic, 1) if (isMain && !omp_in_parallel())
+#endif
+  for (int i = 0; i < numSearches; ++i) {
+    // No exception may leave the parallel region: the first is rethrown after it.
+    const auto moduleIndex = searchOrder[i];
+    try {
+      if (interruptRequested())
+        continue;
+#ifdef _OPENMP
+      recordTeamSize(static_cast<unsigned int>(omp_get_num_threads()));
+#endif
+      Log::ScopedMute muteWorker(isMain);
+      numSubModules[moduleIndex] = findSubModules(*modules[moduleIndex]);
+    } catch (...) {
+      errors[moduleIndex] = std::current_exception();
+    }
+  }
+  checkCancelled();
+  for (const auto& error : errors) {
+    if (error)
+      std::rethrow_exception(error);
+  }
+
+  // Number the sub-modules over all modules
+  unsigned int moduleIndexOffset = 0;
+  for (unsigned int i = 0; i < modules.size(); ++i) {
+    for (auto& child : *modules[i])
+      child.index += moduleIndexOffset;
+    moduleIndexOffset += numSubModules[i];
   }
 
   Log(4).print("Move leaf nodes to {} sub-modules... \n", moduleIndexOffset);
@@ -3752,16 +3800,16 @@ unsigned int InfomapBase::coarseTune()
 
   Log(4) << "Move sub-modules to former modular structure... \n";
   // Put sub-modules in the former modular structure
-  std::vector<unsigned int> modules(numTopModules());
+  std::vector<unsigned int> formerModules(numTopModules());
   unsigned int iModule = 0;
   for (auto& subModule : m_root) {
-    modules[iModule++] = subModule.index;
+    formerModules[iModule++] = subModule.index;
   }
 
   setActiveNetworkFromChildrenOfRoot();
   initPartition();
   // Move sub-modules to former modular structure
-  moveActiveNodesToPredefinedModules(modules);
+  moveActiveNodesToPredefinedModules(formerModules);
 
   Log(4).print("Tune sub-modules from codelength {} in {} modules... \n", io::stringify(*this), numActiveModules());
   // Continue to optimize from there to tune sub-modules
