@@ -106,8 +106,10 @@ notebook has run-time and memory scaling curves to help plan allocations.)
 `inner_parallelization=True` is an experimental alternative that
 parallelises the node-move loop inside a single trial. It can improve
 wall-clock time on very large networks but can produce a slightly different
-partition. If you set both, `parallel_trials` takes precedence and Infomap
-disables inner parallelisation inside the trial workers.
+partition. If you set both, `parallel_trials` takes precedence: each trial runs
+on one thread. With `columnar=True` the partition does not depend on the number
+of threads, so the trials are the same as when they run one by one; without it,
+Infomap disables inner parallelisation inside the trial workers.
 
 ## Sharding trials across jobs
 

@@ -7,6 +7,7 @@ synchronisation. Covers the paths the C++ tests barely reach:
 
   * the recursive partition tasks, on a nested network with many modules
   * --inner-parallelization, which only engages at 10k+ nodes
+  * --columnar --inner-parallelization, on links and on state nodes
   * --parallel-trials
 at several thread counts. Fails if any run prints a TSan report or exits non-zero.
 """
@@ -26,7 +27,7 @@ BRANCHING = (8, 8, 16)
 LEAF_SIZE = 12
 
 
-def _write_nested_network(path: Path, directed: bool) -> None:
+def _write_nested_network(path: Path, directed: bool, states: bool = False) -> None:
     rng = random.Random(1171)
     num_nodes = BRANCHING[0] * BRANCHING[1] * BRANCHING[2] * LEAF_SIZE
     per_mid = BRANCHING[2] * LEAF_SIZE
@@ -53,7 +54,13 @@ def _write_nested_network(path: Path, directed: bool) -> None:
         if rng.random() < 0.1:
             add(node, rng.randrange(num_nodes))
 
-    lines = [f"*Vertices {num_nodes}"]
+    if states:
+        # Four state nodes on every physical node, in different modules.
+        num_physical = num_nodes // 4
+        lines = ["*States"]
+        lines += [f"{s + 1} {s % num_physical + 1}" for s in range(num_nodes)]
+    else:
+        lines = [f"*Vertices {num_nodes}"]
     lines.append("*Arcs" if directed else "*Edges")
     lines += [f"{s + 1} {t + 1}" for s, t in sorted(links)]
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
@@ -62,8 +69,10 @@ def _write_nested_network(path: Path, directed: bool) -> None:
 def _cases(work: Path) -> list[tuple[str, Path, list[str], list[int]]]:
     nested = work / "nested.net"
     nested_directed = work / "nested_directed.net"
+    nested_states = work / "nested_states.net"
     _write_nested_network(nested, directed=False)
     _write_nested_network(nested_directed, directed=True)
+    _write_nested_network(nested_states, directed=False, states=True)
     examples = REPO_ROOT / "examples" / "networks"
     return [
         ("recursive partition", nested, [], [2, 4, 8]),
@@ -79,6 +88,24 @@ def _cases(work: Path) -> list[tuple[str, Path, list[str], list[int]]]:
             "inner parallelization, directed",
             nested_directed,
             ["--inner-parallelization", "--directed"],
+            [4],
+        ),
+        (
+            "columnar inner parallelization",
+            nested,
+            ["--columnar", "--inner-parallelization"],
+            [2, 4],
+        ),
+        (
+            "columnar inner parallelization, directed two-level",
+            nested_directed,
+            ["--columnar", "--inner-parallelization", "--directed", "--two-level"],
+            [4],
+        ),
+        (
+            "columnar inner parallelization, states",
+            nested_states,
+            ["--columnar", "--inner-parallelization"],
             [4],
         ),
         ("parallel trials", nested, ["--parallel-trials", "--num-trials", "4"], [2, 4]),

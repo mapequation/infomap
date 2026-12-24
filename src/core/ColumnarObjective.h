@@ -10,13 +10,13 @@
 #ifndef COLUMNAR_OBJECTIVE_H_
 #define COLUMNAR_OBJECTIVE_H_
 
-// The columnar base map equation, as arithmetic: the per-candidate move deltas
-// (plain and recorded-teleportation, unhoisted and hoisted), the non-redundant
-// map equation's per-module codebook terms, and the calibration constants.
+// The columnar base map equation, as arithmetic: a module's terms and the
+// per-candidate move delta, the non-redundant map equation's per-module codebook
+// terms, and the calibration constants.
 //
 // A header, not a .cpp, on purpose. These kernels are the innermost arithmetic
-// of the move loop — millions of calls per trial, and the hoisted forms exist
-// precisely to shave plogp calls off that path — and the native build has no
+// of the move loop — millions of calls per trial, and every logarithm that two
+// candidates share is taken once — and the native build has no
 // LTO, so a cross-translation-unit call here would cost real time. Defined
 // inline, they inline into the move loop exactly as they did when they shared
 // its file.
@@ -38,6 +38,14 @@ namespace columnar {
   constexpr double kMinImprovement = 1e-10;
   constexpr double kMinSingleImprovement = 1e-16;
   constexpr unsigned int kCoreLoopLimit = 10;
+
+  // Moves priced ahead of the sweep (--inner-parallelization, ColumnarTwoLevel::moveLoopWith).
+  // A round is sized so that at most about this share of its units has to be priced
+  // again because a neighbour moved first. Between 0.06 and 0.25 the search time at
+  // eight threads moves by a few percent.
+  constexpr double kPriceAheadStaleShare = 0.125;
+  // A round of fewer units is not worth starting a parallel region for.
+  constexpr int kPriceAheadMinRound = 128;
 
   // Flat-first trials (#889): the cheap flat probe (full aggregation, no leaf
   // fine-tune) must land within this relative margin of the fine-blocks
@@ -104,56 +112,52 @@ namespace columnar {
   // in another partition (-0.09% and +0.02% in bits).
   constexpr double kRepairStallGain = 1e-5;
 
-  // Exact port of MapEquation::getDeltaCodelengthOnMovingNode for the base
-  // objective: change in codelength from moving a unit out of its old module
-  // (aggregates old*) into a candidate module (aggregates new*). deltaOld/deltaNew
-  // are the summed enter+exit flow between the unit and the old/new module.
-  inline double deltaCodelengthMovingNode(double enterFlow, double enterFlow_log_enterFlow, double curEnter, double curExit, double curFlow, double oldEnter, double oldExit, double oldFlow, double newEnter, double newExit, double newFlow, double deltaOld, double deltaNew)
-  {
-    using infomath::plogp;
-    const double oldExitPlusFlow = oldExit + oldFlow;
-    const double newExitPlusFlow = newExit + newFlow;
+  // A module's flow, enter flow and exit flow, with the three codelength terms they
+  // give. The terms are kept, not computed per use: a move changes them for two
+  // modules, while every unit linked to a module reads them.
+  struct ModuleFlow {
+    double flow = 0.0, enter = 0.0, exit = 0.0;
+    double enterLogEnter = 0.0, exitLogExit = 0.0, flowLogFlow = 0.0;
 
-    const double delta_enter = plogp(enterFlow + deltaOld - deltaNew) - enterFlow_log_enterFlow;
-    const double delta_enter_log_enter = -plogp(oldEnter) - plogp(newEnter)
-        + plogp(oldEnter - curEnter + deltaOld) + plogp(newEnter + curEnter - deltaNew);
-    const double delta_exit_log_exit = -plogp(oldExit) - plogp(newExit)
-        + plogp(oldExit - curExit + deltaOld) + plogp(newExit + curExit - deltaNew);
-    const double delta_flow_log_flow = -plogp(oldExitPlusFlow) - plogp(newExitPlusFlow)
-        + plogp(oldExitPlusFlow - curExit - curFlow + deltaOld) + plogp(newExitPlusFlow + curExit + curFlow - deltaNew);
+    ModuleFlow() = default;
+    ModuleFlow(double flow, double enter, double exit)
+        : flow(flow), enter(enter), exit(exit) { updateTerms(); }
+    void updateTerms()
+    {
+      using infomath::plogp;
+      enterLogEnter = plogp(enter);
+      exitLogExit = plogp(exit);
+      flowLogFlow = plogp(exit + flow);
+    }
+    double codelength() const { return flowLogFlow - enterLogEnter - exitLogExit; }
+  };
 
-    return delta_enter - delta_enter_log_enter - delta_exit_log_exit + delta_flow_log_flow;
-  }
-
-  // Old-module plogp terms of deltaCodelengthMovingNode: constant for every
-  // candidate the move loop probes for the same unit, so the caller computes
-  // them once per unit (6 of the 13 plogp calls per candidate hoist out; the
-  // per-candidate math below keeps the exact expression structure, so results
-  // stay bit-identical to the unhoisted form).
+  // The terms of deltaCodelengthMovingNode for the module a unit leaves, as it is
+  // without the unit: the same for every candidate, so computed once per visit.
   struct OldSideTerms {
-    double plogpOldEnter, plogpOldExit, plogpOldEF;
     double plogpOldEnterAfter, plogpOldExitAfter, plogpOldEFAfter;
   };
 
-  inline OldSideTerms hoistOldSide(double curEnter, double curExit, double curFlow, double oldEnter, double oldExit, double oldFlow, double deltaOld)
+  inline OldSideTerms hoistOldSide(double curEnter, double curExit, double curFlow, const ModuleFlow& old, double deltaOld)
   {
     using infomath::plogp;
-    const double oldExitPlusFlow = oldExit + oldFlow;
-    return { plogp(oldEnter), plogp(oldExit), plogp(oldExitPlusFlow), plogp(oldEnter - curEnter + deltaOld), plogp(oldExit - curExit + deltaOld), plogp(oldExitPlusFlow - curExit - curFlow + deltaOld) };
+    return { plogp(old.enter - curEnter + deltaOld), plogp(old.exit - curExit + deltaOld), plogp(old.exit + old.flow - curExit - curFlow + deltaOld) };
   }
 
-  inline double deltaCodelengthMovingNodeHoisted(double enterFlow, double enterFlow_log_enterFlow, double curEnter, double curExit, double curFlow, const OldSideTerms& o, double newEnter, double newExit, double newFlow, double deltaOld, double deltaNew)
+  // Change in base codelength from moving a unit out of module `old` into module
+  // `target`; deltaOld and deltaNew are the summed enter and exit flow between the
+  // unit and the two. Four logarithms per candidate: the index term and the three of
+  // the target as the move leaves it.
+  inline double deltaCodelengthMovingNode(double enterFlow, double enterFlow_log_enterFlow, double curEnter, double curExit, double curFlow, const ModuleFlow& old, const OldSideTerms& o, const ModuleFlow& target, double deltaOld, double deltaNew)
   {
     using infomath::plogp;
-    const double newExitPlusFlow = newExit + newFlow;
-
     const double delta_enter = plogp(enterFlow + deltaOld - deltaNew) - enterFlow_log_enterFlow;
-    const double delta_enter_log_enter = -o.plogpOldEnter - plogp(newEnter)
-        + o.plogpOldEnterAfter + plogp(newEnter + curEnter - deltaNew);
-    const double delta_exit_log_exit = -o.plogpOldExit - plogp(newExit)
-        + o.plogpOldExitAfter + plogp(newExit + curExit - deltaNew);
-    const double delta_flow_log_flow = -o.plogpOldEF - plogp(newExitPlusFlow)
-        + o.plogpOldEFAfter + plogp(newExitPlusFlow + curExit + curFlow - deltaNew);
+    const double delta_enter_log_enter = -old.enterLogEnter - target.enterLogEnter
+        + o.plogpOldEnterAfter + plogp(target.enter + curEnter - deltaNew);
+    const double delta_exit_log_exit = -old.exitLogExit - target.exitLogExit
+        + o.plogpOldExitAfter + plogp(target.exit + curExit - deltaNew);
+    const double delta_flow_log_flow = -old.flowLogFlow - target.flowLogFlow
+        + o.plogpOldEFAfter + plogp(target.exit + target.flow + curExit + curFlow - deltaNew);
 
     return delta_enter - delta_enter_log_enter - delta_exit_log_exit + delta_flow_log_flow;
   }

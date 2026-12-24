@@ -36,6 +36,10 @@
 #include "ColumnarObjective.h"
 #include "ColumnarTuning.h"
 
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
 namespace infomap {
 
 using namespace columnar;
@@ -186,9 +190,7 @@ void ColumnarTwoLevel::initPartition()
   using infomath::plogp;
   const int n = lvl().n;
   m_module.resize(n);
-  m_mFlow.resize(n);
-  m_mEnter.resize(n);
-  m_mExit.resize(n);
+  m_moduleFlow.resize(n);
   m_mMembers.assign(n, 1);
   m_emptyModules.clear();
 
@@ -200,15 +202,12 @@ void ColumnarTwoLevel::initPartition()
   m_flow_log_flow = 0.0;
   for (int i = 0; i < n; ++i) {
     m_module[i] = i;
-    m_mFlow[i] = lvl().flow[i];
-    m_mEnter[i] = lvl().enter[i];
-    m_mExit[i] = lvl().exit[i];
-    const double enter = lvl().enter[i];
-    const double exit = lvl().exit[i];
-    m_flow_log_flow += plogp(lvl().flow[i] + exit);
-    m_enter_log_enter += plogp(enter);
-    m_exit_log_exit += plogp(exit);
-    m_enterFlow += enter;
+    const ModuleFlow unit(lvl().flow[i], lvl().enter[i], lvl().exit[i]);
+    m_moduleFlow[i] = unit;
+    m_flow_log_flow += unit.flowLogFlow;
+    m_enter_log_enter += unit.enterLogEnter;
+    m_exit_log_exit += unit.exitLogExit;
+    m_enterFlow += unit.enter;
   }
   // Flow leaving the (sub-)network is coded in the index too (0 if closed).
   m_enterFlow += m_exitNetworkFlow;
@@ -218,31 +217,8 @@ void ColumnarTwoLevel::initPartition()
       + (-m_exit_log_exit + m_flow_log_flow - m_nodeFlow_log_nodeFlow);
 }
 
-void ColumnarTwoLevel::removeModuleTerms(int m)
+void ColumnarTwoLevel::placeUnit(int u, int newMod)
 {
-  using infomath::plogp;
-  const double enter = m_mEnter[m];
-  const double exit = m_mExit[m];
-  m_enterFlow -= enter;
-  m_enter_log_enter -= plogp(enter);
-  m_exit_log_exit -= plogp(exit);
-  m_flow_log_flow -= plogp(exit + m_mFlow[m]);
-}
-
-void ColumnarTwoLevel::addModuleTerms(int m)
-{
-  using infomath::plogp;
-  const double enter = m_mEnter[m];
-  const double exit = m_mExit[m];
-  m_enterFlow += enter;
-  m_enter_log_enter += plogp(enter);
-  m_exit_log_exit += plogp(exit);
-  m_flow_log_flow += plogp(exit + m_mFlow[m]);
-}
-
-void ColumnarTwoLevel::moveUnit(int u, int newMod)
-{
-  using infomath::plogp;
   const int cMod = m_module[u];
   if (newMod == cMod)
     return;
@@ -269,32 +245,15 @@ void ColumnarTwoLevel::moveUnit(int u, int newMod)
   const double curExit = lvl().exit[u];
   const double curFlow = lvl().flow[u];
 
-  if (!m_deferTerms) {
-    removeModuleTerms(cMod);
-    removeModuleTerms(newMod);
-  }
-
-  m_mFlow[cMod] -= curFlow;
-  m_mEnter[cMod] -= curEnter;
-  m_mExit[cMod] -= curExit;
-  m_mFlow[newMod] += curFlow;
-  m_mEnter[newMod] += curEnter;
-  m_mExit[newMod] += curExit;
-
-  m_mEnter[cMod] += deltaOld;
-  m_mExit[cMod] += deltaOld;
-  m_mEnter[newMod] -= deltaNew;
-  m_mExit[newMod] -= deltaNew;
+  ModuleFlow &from = m_moduleFlow[cMod], &to = m_moduleFlow[newMod];
+  from.flow -= curFlow;
+  from.enter = from.enter - curEnter + deltaOld;
+  from.exit = from.exit - curExit + deltaOld;
+  to.flow += curFlow;
+  to.enter = to.enter + curEnter - deltaNew;
+  to.exit = to.exit + curExit - deltaNew;
 
   m_tele.move(lvl(), u, cMod, newMod);
-
-  if (!m_deferTerms) {
-    addModuleTerms(cMod);
-    addModuleTerms(newMod);
-    m_enterFlow_log_enterFlow = plogp(m_enterFlow);
-    m_codelength = (m_enterFlow_log_enterFlow - m_enter_log_enter)
-        + (-m_exit_log_exit + m_flow_log_flow - m_nodeFlow_log_nodeFlow);
-  }
 
   m_mMembers[cMod] -= 1;
   m_mMembers[newMod] += 1;
@@ -309,15 +268,15 @@ void ColumnarTwoLevel::rebuildRunningTerms()
   m_exit_log_exit = 0.0;
   m_flow_log_flow = 0.0;
   const int n = lvl().n;
-  for (int m = 0; m < n; ++m) {
-    if (m_mMembers[m] == 0)
+  for (int i = 0; i < n; ++i) {
+    ModuleFlow& m = m_moduleFlow[i];
+    m.updateTerms(); // of an empty module too: a unit can still move into it
+    if (m_mMembers[i] == 0)
       continue;
-    const double enter = m_mEnter[m];
-    const double exit = m_mExit[m];
-    m_enterFlow += enter;
-    m_enter_log_enter += plogp(enter);
-    m_exit_log_exit += plogp(exit);
-    m_flow_log_flow += plogp(exit + m_mFlow[m]);
+    m_enterFlow += m.enter;
+    m_enter_log_enter += m.enterLogEnter;
+    m_exit_log_exit += m.exitLogExit;
+    m_flow_log_flow += m.flowLogFlow;
   }
   m_enterFlow += m_exitNetworkFlow;
   m_enterFlow_log_enterFlow = plogp(m_enterFlow);
@@ -327,16 +286,13 @@ void ColumnarTwoLevel::rebuildRunningTerms()
 
 void ColumnarTwoLevel::seedAssignment(const std::vector<int>& assign)
 {
-  // Start from singletons, then force each unit into its assigned module. The
-  // placement is fully deterministic (no move decisions are made), so the
-  // running plogp terms are not maintained per move: only the module
-  // aggregates evolve (m_deferTerms), and the terms are rebuilt once at the
-  // end — one O(K) plogp pass instead of ~12 plogp per placed unit.
-  m_deferTerms = true;
+  // Start from singletons, then put each unit in its assigned module. No move
+  // decisions are made, so only the module aggregates evolve and the running
+  // plogp terms are rebuilt once at the end: one O(K) plogp pass instead of ~12
+  // plogp per placed unit.
   initPartition();
   for (int u = 0; u < lvl().n; ++u)
-    moveUnit(u, assign[u]);
-  m_deferTerms = false;
+    placeUnit(u, assign[u]);
   rebuildRunningTerms();
   // Rebuild the empty-module list for the subsequent optimizing move loop.
   m_emptyModules.clear();
@@ -407,13 +363,6 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
   std::iota(order.begin(), order.end(), 0);
   std::vector<char> dirty(n, 1);
 
-  // Dense scratch for per-unit candidate module deltas.
-  std::vector<double> dEnter(n, 0.0), dExit(n, 0.0);
-  std::vector<int> touched;
-  touched.reserve(64);
-  std::vector<int> corrCand; // correction-proposed move targets (proposeMoveTargets)
-  corrCand.reserve(32);
-
   // Objective corrections that shape the leaf partition participate in the move
   // loop. On a leaf-level loop (m_leafMoveLoop, unit id == leaf id) all of them
   // do; on a module-level aggregation pass only those that maintain per-unit
@@ -444,191 +393,330 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
   unsigned int coreLoopCount = 0;
   const unsigned int loopLimit = sweepCap != 0 ? sweepCap : kCoreLoopLimit;
 
+  const Level& level = lvl();
+  const auto isLinkless = [&](int u) {
+    return linklessPartners && level.outStart[u] == level.outStart[u + 1] && level.inStart[u] == level.inStart[u + 1];
+  };
+
+  // A visit of one unit has two halves. `propose` picks the unit's module and only
+  // reads the search state, so units can be priced side by side, each thread with
+  // its own scratch. `settle` carries the move out.
+  struct Proposal {
+    int target; // the module the unit prefers; its own means stay
+    double linkOld; // link flow between the unit and the rest of its module
+    double linkNew; // link flow between the unit and the target
+  };
+
+  // Link plus recorded-teleport flow between u and the rest of its module.
+  const auto flowToOwn = [&](int u, int cMod, double linkOld) {
+    if constexpr (Tele != ColumnarBoundaryFlow::TeleportKind::none)
+      return linkOld + m_tele.betweenOwnAs<Tele>(level, u, cMod);
+    else
+      return linkOld;
+  };
+
+  const auto propose = [&](int idx, MoveScratch& scratch) -> Proposal {
+    const int u = order[idx];
+    // The arrays of the loops below, read once per visit: a write to the scratch
+    // could alias any of them, so the compiler would load each again per link.
+    const int* const module = m_module.data();
+    const ModuleFlow* const moduleFlow = m_moduleFlow.data();
+    const int cMod = module[u];
+    const std::size_t numCorr = corr.size();
+    scratch.startVisit(numCorr);
+
+    // Accumulate flow between u and each neighbouring module.
+    {
+      const int* const target = level.outTarget.data();
+      const double* const flow = level.outFlow.data();
+      for (int k = level.outStart[u], end = level.outStart[u + 1]; k < end; ++k)
+        scratch.candidate(module[target[k]]).exit += flow[k];
+    }
+    {
+      const int* const target = level.inTarget.data();
+      const double* const flow = level.inFlow.data();
+      for (int k = level.inStart[u], end = level.inStart[u + 1]; k < end; ++k)
+        scratch.candidate(module[target[k]]).enter += flow[k];
+    }
+
+    // Option to move to an empty module (if not already alone). Suppressed
+    // during a purify-only polish (regroup ladder): there the loop's job is
+    // to re-sort units between the seeded groups, not to re-open the finer
+    // basin the seed was chosen against — the ladder's earlier rungs already
+    // offer every finer scale as its own gated candidate.
+    if (!m_noEmptyTargets && m_mMembers[cMod] > 1 && !m_emptyModules.empty())
+      scratch.candidate(m_emptyModules.back());
+
+    // Candidates a correction proposes beyond the link neighbourhood (Mem: the
+    // main module of the state's physical node). These carry no direct flow to u
+    // (deltaNew = 0) unless they are also link neighbours.
+    if (proposeExtra) {
+      for (auto* c : corr) {
+        scratch.proposed.clear();
+        c->proposeMoveTargets(u, scratch.proposed);
+        for (int m : scratch.proposed)
+          scratch.candidate(m);
+      }
+    }
+
+    // A unit with no links at this level -- after aggregation, a whole connected
+    // component -- can move only to an empty module, so the preferred-modules bias,
+    // which rewards any merge while K > K_pref, could never bring K below the
+    // number of components (#1407). Offer it the modules of the next
+    // kLinklessCandidates units in the shuffled sweep: OO's five random moves,
+    // without a draw. They may hold one unit or many, so the unit joins the
+    // cheapest of a pair or a group, and it stays in the sweep (below), so each
+    // sweep shows it five new modules: it re-sorts into a cheaper group, which can
+    // leave its old partner alone to merge in turn, and at K = K_pref it still
+    // re-balances groups, which only the base codelength prices. Pairing only lone
+    // units, while K > K_pref, halved them once per aggregation pass and left the
+    // rest of the merges to the linked units: netscience `-2` at K = 50 squeezed its
+    // 379-node component into 5 modules where OO keeps 15 (F86).
+    constexpr int kLinklessCandidates = 5;
+    if (isLinkless(u))
+      for (int r = 1; r <= kLinklessCandidates; ++r)
+        scratch.candidate(module[order[(idx + r) % n]]);
+
+    // The link flow between u and module m, a candidate or its own.
+    const auto linkFlow = [&](int m) {
+      const int place = scratch.slot[static_cast<std::size_t>(m)];
+      if (place == 0)
+        return 0.0;
+      const MoveScratch::Candidate& c = scratch.candidates[static_cast<std::size_t>(place - 1)];
+      return c.enter + c.exit;
+    };
+    int bestMod = cMod;
+    double bestDelta = 0.0;
+    int strongestMod = cMod;
+    double strongestExit = 0.0;
+    double strongestDelta = 0.0;
+    const double linkOld = linkFlow(cMod);
+    const double deltaOld = flowToOwn(u, cMod, linkOld);
+    const double curEnter = level.enter[u];
+    const double curExit = level.exit[u];
+    const double curFlow = level.flow[u];
+    const double enterFlow = m_enterFlow;
+    const double enterFlow_log_enterFlow = m_enterFlow_log_enterFlow;
+    const ModuleFlow& own = moduleFlow[cMod];
+    const OldSideTerms oldSide = hoistOldSide(curEnter, curExit, curFlow, own, deltaOld);
+    ColumnarCorrection* const* const correction = corr.data();
+    ColumnarCorrection::VisitCache* const visitCache = scratch.visit.data();
+    for (const MoveScratch::Candidate& candidate : scratch.candidates) {
+      const int m = candidate.module;
+      if (m == cMod)
+        continue;
+      double deltaNew = candidate.enter + candidate.exit;
+      if constexpr (Tele != ColumnarBoundaryFlow::TeleportKind::none)
+        deltaNew += m_tele.betweenAs<Tele>(level, u, m);
+      double dl = deltaCodelengthMovingNode(
+          enterFlow, enterFlow_log_enterFlow, curEnter, curExit, curFlow, own, oldSide, moduleFlow[m], deltaOld, deltaNew);
+      for (std::size_t i = 0; i < numCorr; ++i)
+        dl += correction[i]->moveDelta(u, cMod, m, visitCache[i]);
+      if (dl < bestDelta - kMinSingleImprovement) {
+        bestDelta = dl;
+        bestMod = m;
+      }
+      // This tie-break stays on link exit flow only.
+      if (candidate.exit > strongestExit) {
+        strongestExit = candidate.exit;
+        strongestMod = m;
+        strongestDelta = dl;
+      }
+    }
+    // Prefer the strongest connected module on a codelength tie.
+    if (strongestMod != bestMod && strongestDelta <= bestDelta + kMinSingleImprovement)
+      bestMod = strongestMod;
+
+    return { bestMod, linkOld, linkFlow(bestMod) };
+  };
+
+  // Carry out a unit's proposal. With `recheck`, for a proposal priced before other
+  // units moved, a move that no longer shortens the codelength is left undone
+  // (Outcome::stale). The check needs no logarithm of its own: it reads the module
+  // terms the move writes. The proposal's link flows hold as long as no neighbour
+  // has moved.
+  enum class Outcome : std::uint8_t { stays,
+                                      moved,
+                                      stale };
+  const auto settle = [&](int u, const Proposal& proposal, bool recheck, MoveScratch& scratch) {
+    const int cMod = m_module[u];
+    if (proposal.target == cMod) {
+      // A unit without links stays in the sweep while it is offered partners: no
+      // neighbour's move marks it dirty again.
+      dirty[u] = isLinkless(u) ? 1 : 0;
+      return Outcome::stays;
+    }
+    // Empty modules are all alike, and the last one listed is the one to take.
+    const bool intoEmpty = m_mMembers[proposal.target] == 0;
+    const int newMod = intoEmpty ? m_emptyModules.back() : proposal.target;
+
+    const double deltaOld = flowToOwn(u, cMod, proposal.linkOld);
+    double deltaNew = proposal.linkNew;
+    if constexpr (Tele != ColumnarBoundaryFlow::TeleportKind::none)
+      deltaNew += m_tele.betweenAs<Tele>(level, u, newMod);
+
+    // Both modules before and after the move.
+    const ModuleFlow oldBefore = m_moduleFlow[cMod], newBefore = m_moduleFlow[newMod];
+    const ModuleFlow oldAfter(oldBefore.flow - level.flow[u], oldBefore.enter - level.enter[u] + deltaOld, oldBefore.exit - level.exit[u] + deltaOld);
+    const ModuleFlow newAfter(newBefore.flow + level.flow[u], newBefore.enter + level.enter[u] - deltaNew, newBefore.exit + level.exit[u] - deltaNew);
+    const double enterFlow = m_enterFlow - oldBefore.enter - newBefore.enter + oldAfter.enter + newAfter.enter;
+    const double enterFlow_log_enterFlow = plogp(enterFlow);
+
+    if (recheck) {
+      scratch.startPricing(corr.size());
+      double dl = enterFlow_log_enterFlow - m_enterFlow_log_enterFlow
+          + (oldAfter.codelength() - oldBefore.codelength()) + (newAfter.codelength() - newBefore.codelength());
+      for (std::size_t i = 0; i < corr.size(); ++i)
+        dl += corr[i]->moveDelta(u, cMod, newMod, scratch.visit[i]);
+      if (dl >= -kMinSingleImprovement)
+        return Outcome::stale;
+    }
+
+    if (intoEmpty)
+      m_emptyModules.pop_back();
+    if (m_mMembers[cMod] == 1)
+      m_emptyModules.push_back(cMod);
+    m_moduleFlow[cMod] = oldAfter;
+    m_moduleFlow[newMod] = newAfter;
+    if constexpr (Tele != ColumnarBoundaryFlow::TeleportKind::none)
+      m_tele.moveAs<Tele>(level, u, cMod, newMod);
+
+    m_enter_log_enter += -oldBefore.enterLogEnter - newBefore.enterLogEnter + oldAfter.enterLogEnter + newAfter.enterLogEnter;
+    m_exit_log_exit += -oldBefore.exitLogExit - newBefore.exitLogExit + oldAfter.exitLogExit + newAfter.exitLogExit;
+    m_flow_log_flow += -oldBefore.flowLogFlow - newBefore.flowLogFlow + oldAfter.flowLogFlow + newAfter.flowLogFlow;
+    m_enterFlow = enterFlow;
+    m_enterFlow_log_enterFlow = enterFlow_log_enterFlow;
+    m_codelength = (m_enterFlow_log_enterFlow - m_enter_log_enter)
+        + (-m_exit_log_exit + m_flow_log_flow - m_nodeFlow_log_nodeFlow);
+
+    // Apply the move to each active correction and track its contribution.
+    for (std::size_t i = 0; i < corr.size(); ++i) {
+      correctionTotal += corr[i]->moveDelta(u, cMod, newMod, scratch.visit[i]);
+      corr[i]->applyMove(u, cMod, newMod);
+    }
+
+    m_mMembers[cMod] -= 1;
+    m_mMembers[newMod] += 1;
+    m_module[u] = newMod;
+
+    // The unit and its neighbours are looked at again.
+    dirty[u] = 1;
+    for (int k = level.outStart[u]; k < level.outStart[u + 1]; ++k)
+      dirty[level.outTarget[k]] = 1;
+    for (int k = level.inStart[u]; k < level.inStart[u + 1]; ++k)
+      dirty[level.inTarget[k]] = 1;
+    return Outcome::moved;
+  };
+
+#ifdef _OPENMP
+  const int numThreads = m_run.priceAhead ? std::max(1, omp_get_max_threads()) : 1;
+#else
+  const int numThreads = 1;
+#endif
+  if (m_scratch.size() < static_cast<std::size_t>(numThreads))
+    m_scratch.resize(static_cast<std::size_t>(numThreads));
+  m_scratch[0].fit(n);
+
+  // How many units to price ahead of the sweep. Between a unit's pricing and its
+  // turn the other units of the round move; if one is a neighbour, the unit is
+  // priced again, on the one thread that settles. With moves at `moveRate` per
+  // unit, a round of R units makes about R * moveRate * (links per unit) / 2n of
+  // them stale, so R is the size at which that share is kPriceAheadStaleShare:
+  // small while most units move or the network is dense, the whole level once few
+  // do. A round too small to be worth a parallel region is one unit, the plain
+  // sequential sweep. Nothing here reads the thread count, so neither does the
+  // partition.
+  const double linksPerUnit = static_cast<double>(level.outTarget.size() + level.inTarget.size()) / std::max(1, n);
+  const auto roundSizeAt = [&](double moveRate) {
+    if (!m_run.priceAhead)
+      return 1;
+    const double size = kPriceAheadStaleShare * 2.0 * n / std::max(1e-9, linksPerUnit * moveRate);
+    return size < kPriceAheadMinRound ? 1 : static_cast<int>(std::min<double>(n, size));
+  };
+  int roundSize = roundSizeAt(1.0);
+  int visitedInWindow = 0, movedInWindow = 0;
+  std::vector<int> round; // positions in `order`
+  std::vector<Proposal> ahead;
+
+  // Price and settle one unit now.
+  const auto visit = [&](int idx) {
+    if (proposeExtra)
+      for (auto* c : corr)
+        c->prepareMoveTargets(order[idx], m_module);
+    return settle(order[idx], propose(idx, m_scratch[0]), false, m_scratch[0]);
+  };
+
   do {
     pollInterrupt();
     ++coreLoopCount;
     std::shuffle(order.begin(), order.end(), rng);
     unsigned int numMoved = 0;
 
-    for (int idx = 0; idx < n; ++idx) {
-      const int u = order[idx];
-      if (!dirty[u])
-        continue;
-      const int cMod = m_module[u];
-
-      // Accumulate flow between u and each neighbouring module.
-      touched.clear();
-      auto touch = [&](int m) {
-        if (dEnter[m] == 0.0 && dExit[m] == 0.0)
-          touched.push_back(m);
-      };
-      for (int k = lvl().outStart[u]; k < lvl().outStart[u + 1]; ++k) {
-        const int m = m_module[lvl().outTarget[k]];
-        touch(m);
-        dExit[m] += lvl().outFlow[k];
-      }
-      for (int k = lvl().inStart[u]; k < lvl().inStart[u + 1]; ++k) {
-        const int m = m_module[lvl().inTarget[k]];
-        touch(m);
-        dEnter[m] += lvl().inFlow[k];
-      }
-      // Ensure own module is a candidate (the "don't move" option).
-      if (dEnter[cMod] == 0.0 && dExit[cMod] == 0.0)
-        touched.push_back(cMod);
-
-      // Link plus recorded-teleport flow between u and the rest of its module.
-      double deltaOld = dEnter[cMod] + dExit[cMod];
-      if constexpr (Tele != ColumnarBoundaryFlow::TeleportKind::none)
-        deltaOld += m_tele.betweenOwnAs<Tele>(lvl(), u, cMod);
-      const double curEnter = lvl().enter[u];
-      const double curExit = lvl().exit[u];
-      const double curFlow = lvl().flow[u];
-
-      int bestMod = cMod;
-      double bestDelta = 0.0;
-      int strongestMod = cMod;
-      double strongestExit = 0.0;
-      double strongestDelta = 0.0;
-
-      // Option to move to an empty module (if not already alone). Suppressed
-      // during a purify-only polish (regroup ladder): there the loop's job is
-      // to re-sort units between the seeded groups, not to re-open the finer
-      // basin the seed was chosen against — the ladder's earlier rungs already
-      // offer every finer scale as its own gated candidate.
-      if (!m_noEmptyTargets && m_mMembers[cMod] > 1 && !m_emptyModules.empty()) {
-        const int em = m_emptyModules.back();
-        if (dEnter[em] == 0.0 && dExit[em] == 0.0)
-          touched.push_back(em);
-      }
-
-      // Candidates a correction proposes beyond the link neighbourhood (Mem: the
-      // main module of the state's physical node). These carry no direct flow to u
-      // (deltaNew = 0) unless they are also link neighbours, in which case they
-      // are already in `touched`; the zero-flow guard both dedups and admits the
-      // modules no link leads to.
-      if (proposeExtra) {
-        for (auto* c : corr) {
-          corrCand.clear();
-          c->proposeMoveTargets(u, m_module, corrCand);
-          for (int m : corrCand)
-            if (m != cMod && dEnter[m] == 0.0 && dExit[m] == 0.0)
-              touched.push_back(m);
-        }
-      }
-
-      // A unit with no links at this level -- after aggregation, a whole connected
-      // component -- can move only to an empty module, so the preferred-modules bias,
-      // which rewards any merge while K > K_pref, could never bring K below the
-      // number of components (#1407). Offer it the modules of the next
-      // kLinklessCandidates units in the shuffled sweep: OO's five random moves,
-      // without a draw. They may hold one unit or many, so the unit joins the
-      // cheapest of a pair or a group, and it stays in the sweep (below), so each
-      // sweep shows it five new modules: it re-sorts into a cheaper group, which can
-      // leave its old partner alone to merge in turn, and at K = K_pref it still
-      // re-balances groups, which only the base codelength prices. Pairing only lone
-      // units, while K > K_pref, halved them once per aggregation pass and left the
-      // rest of the merges to the linked units: netscience `-2` at K = 50 squeezed its
-      // 379-node component into 5 modules where OO keeps 15 (F86).
-      constexpr int kLinklessCandidates = 5;
-      const bool linkless = linklessPartners && lvl().outStart[u] == lvl().outStart[u + 1] && lvl().inStart[u] == lvl().inStart[u + 1];
-      if (linkless) {
-        for (int r = 1; r <= kLinklessCandidates; ++r) {
-          const int m = m_module[order[(idx + r) % n]];
-          if (std::find(touched.begin(), touched.end(), m) == touched.end())
-            touched.push_back(m);
-        }
-      }
-
-      // Hoist the old-module (A-side) terms once per unit visit (6 of the 13 plogp
-      // per candidate). Per-candidate math below is unchanged, so results stay
-      // bit-exact.
-      const OldSideTerms oldSide = hoistOldSide(curEnter, curExit, curFlow, m_mEnter[cMod], m_mExit[cMod], m_mFlow[cMod], deltaOld);
-      for (int m : touched) {
-        if (m == cMod)
+    for (int next = 0; next < n;) {
+      int visited = 1, moved = 0;
+      if (roundSize == 1) {
+        const int idx = next++;
+        if (!dirty[order[idx]])
           continue;
-        // The "strongest" tie-break below stays on link exit flow only.
-        double deltaNew = dEnter[m] + dExit[m];
-        if constexpr (Tele != ColumnarBoundaryFlow::TeleportKind::none)
-          deltaNew += m_tele.betweenAs<Tele>(lvl(), u, m);
-        double dl = deltaCodelengthMovingNodeHoisted(
-            m_enterFlow, m_enterFlow_log_enterFlow, curEnter, curExit, curFlow, oldSide, m_mEnter[m], m_mExit[m], m_mFlow[m], deltaOld, deltaNew);
-        for (auto* c : corr)
-          dl += c->moveDelta(u, cMod, m);
-        if (dl < bestDelta - kMinSingleImprovement) {
-          bestDelta = dl;
-          bestMod = m;
+        moved = visit(idx) == Outcome::moved ? 1 : 0;
+      } else {
+        round.clear();
+        for (; next < n && static_cast<int>(round.size()) < roundSize; ++next)
+          if (dirty[order[next]])
+            round.push_back(next);
+        visited = static_cast<int>(round.size());
+        // A flag raised from here on means that a neighbour has moved.
+        for (int idx : round) {
+          dirty[order[idx]] = 0;
+          if (proposeExtra)
+            for (auto* c : corr)
+              c->prepareMoveTargets(order[idx], m_module);
         }
-        if (dExit[m] > strongestExit) {
-          strongestExit = dExit[m];
-          strongestMod = m;
-          strongestDelta = dl;
+        ahead.resize(round.size());
+#ifdef _OPENMP
+#pragma omp parallel num_threads(numThreads) if (visited >= kPriceAheadMinRound)
+#endif
+        {
+#ifdef _OPENMP
+          const int thread = omp_get_thread_num();
+          if (thread == 0 && m_run.teamSize)
+            m_run.teamSize(static_cast<unsigned int>(omp_get_num_threads()));
+#else
+          const int thread = 0;
+#endif
+          MoveScratch& scratch = m_scratch[static_cast<std::size_t>(thread)];
+          scratch.fit(n);
+#ifdef _OPENMP
+#pragma omp for schedule(dynamic, 16)
+#endif
+          for (int r = 0; r < visited; ++r)
+            ahead[static_cast<std::size_t>(r)] = propose(round[static_cast<std::size_t>(r)], scratch);
+        }
+
+        // Settle in sweep order. The first move of the round leaves the later
+        // proposals priced against a state that is gone: one is kept if no
+        // neighbour has moved and the move still shortens the codelength, else the
+        // unit is visited anew. So every kept move is an exact improvement, whatever
+        // the objective is made of.
+        for (int r = 0; r < visited; ++r) {
+          const int idx = round[static_cast<std::size_t>(r)];
+          const int u = order[idx];
+          Outcome outcome = Outcome::stale;
+          if (!dirty[u])
+            outcome = settle(u, ahead[static_cast<std::size_t>(r)], true, m_scratch[0]);
+          if (outcome == Outcome::stale)
+            outcome = visit(idx);
+          if (outcome == Outcome::moved)
+            ++moved;
         }
       }
-      // Prefer the strongest connected module on a codelength tie.
-      if (strongestMod != bestMod && strongestDelta <= bestDelta + kMinSingleImprovement)
-        bestMod = strongestMod;
+      numMoved += static_cast<unsigned int>(moved);
 
-      if (bestMod != cMod) {
-        double deltaNew = dEnter[bestMod] + dExit[bestMod];
-        if constexpr (Tele != ColumnarBoundaryFlow::TeleportKind::none)
-          deltaNew += m_tele.betweenAs<Tele>(lvl(), u, bestMod);
-        // Update empty-module bookkeeping.
-        if (m_mMembers[bestMod] == 0 && !m_emptyModules.empty())
-          m_emptyModules.pop_back();
-        if (m_mMembers[cMod] == 1)
-          m_emptyModules.push_back(cMod);
-
-        // Update running terms + module aggregates (port of updateCodelength...).
-        removeModuleTerms(cMod);
-        removeModuleTerms(bestMod);
-
-        m_mFlow[cMod] -= curFlow;
-        m_mEnter[cMod] -= curEnter;
-        m_mExit[cMod] -= curExit;
-        m_mFlow[bestMod] += curFlow;
-        m_mEnter[bestMod] += curEnter;
-        m_mExit[bestMod] += curExit;
-
-        m_mEnter[cMod] += deltaOld;
-        m_mExit[cMod] += deltaOld;
-        m_mEnter[bestMod] -= deltaNew;
-        m_mExit[bestMod] -= deltaNew;
-
-        if constexpr (Tele != ColumnarBoundaryFlow::TeleportKind::none)
-          m_tele.moveAs<Tele>(lvl(), u, cMod, bestMod);
-
-        addModuleTerms(cMod);
-        addModuleTerms(bestMod);
-        m_enterFlow_log_enterFlow = plogp(m_enterFlow);
-        m_codelength = (m_enterFlow_log_enterFlow - m_enter_log_enter)
-            + (-m_exit_log_exit + m_flow_log_flow - m_nodeFlow_log_nodeFlow);
-
-        // Apply the move to each active correction and track its contribution.
-        for (auto* c : corr) {
-          correctionTotal += c->moveDelta(u, cMod, bestMod);
-          c->applyMove(u, cMod, bestMod);
-        }
-
-        m_mMembers[cMod] -= 1;
-        m_mMembers[bestMod] += 1;
-        m_module[u] = bestMod;
-        ++numMoved;
-
-        // Mark neighbours dirty.
-        for (int k = lvl().outStart[u]; k < lvl().outStart[u + 1]; ++k)
-          dirty[lvl().outTarget[k]] = 1;
-        for (int k = lvl().inStart[u]; k < lvl().inStart[u + 1]; ++k)
-          dirty[lvl().inTarget[k]] = 1;
-      } else if (!linkless) {
-        // A unit without links stays in the sweep while it is offered partners: no
-        // neighbour's move marks it dirty again.
-        dirty[u] = 0;
-      }
-
-      // Reset scratch for the touched modules.
-      for (int m : touched) {
-        dEnter[m] = 0.0;
-        dExit[m] = 0.0;
+      visitedInWindow += visited;
+      movedInWindow += moved;
+      if (visitedInWindow >= kPriceAheadMinRound) {
+        roundSize = roundSizeAt(static_cast<double>(std::max(1, movedInWindow)) / visitedInWindow);
+        visitedInWindow = movedInWindow = 0;
       }
     }
 
@@ -666,9 +754,9 @@ int ColumnarTwoLevel::consolidateToNextLevel()
     if (m_mMembers[oldM] == 0)
       continue;
     const int m = remap[oldM];
-    next.flow[m] = m_mFlow[oldM];
-    next.enter[m] = m_mEnter[oldM];
-    next.exit[m] = m_mExit[oldM];
+    next.flow[m] = m_moduleFlow[oldM].flow;
+    next.enter[m] = m_moduleFlow[oldM].enter;
+    next.exit[m] = m_moduleFlow[oldM].exit;
     next.teleFlow[m] = m_tele.flowOf(oldM);
     next.teleWeight[m] = m_tele.weightOf(oldM);
   }
@@ -803,9 +891,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
       // compact it the way runPass does.
       Pass1State& kept = *m_adoptedPass1;
       m_module = std::move(kept.module);
-      m_mFlow = std::move(kept.mFlow);
-      m_mEnter = std::move(kept.mEnter);
-      m_mExit = std::move(kept.mExit);
+      m_moduleFlow = std::move(kept.moduleFlow);
       m_tele = std::move(kept.tele);
       m_mMembers = std::move(kept.mMembers);
       bestCodelength = kept.codelength;
@@ -823,9 +909,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
         m_pass1State = std::make_unique<Pass1State>();
         Pass1State& kept = *m_pass1State;
         kept.module = m_module;
-        kept.mFlow = m_mFlow;
-        kept.mEnter = m_mEnter;
-        kept.mExit = m_mExit;
+        kept.moduleFlow = m_moduleFlow;
         kept.tele = m_tele;
         kept.mMembers = m_mMembers;
         kept.codelength = bestCodelength;
@@ -1063,7 +1147,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
           Level probeNet = rungLvl;
           m_flow.setIndexRateAsFlow(probeNet);
           ColumnarTwoLevel probe;
-          probe.setInterruptCallback(m_interruptCallback);
+          probe.setRun(m_run);
           probe.buildFromLevel(std::move(probeNet), m_flow, m_seed, 0.0);
           probe.optimizeTwoLevel(0, false);
           const int probeK = static_cast<int>(probe.numTopModules());

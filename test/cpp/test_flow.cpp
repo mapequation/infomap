@@ -1312,6 +1312,141 @@ TEST_CASE("Inner parallelization above the size threshold reports the codelength
   }
 }
 
+enum class ThresholdInput { links,
+                            states,
+                            metaData,
+                            multilayer };
+
+// The threshold network's links read as each kind of input the columnar engine takes.
+void addThresholdInput(InfomapWrapper& im, ThresholdInput input)
+{
+  const unsigned int numNodes = 10000;
+  if (input == ThresholdInput::multilayer) {
+    // Five layers over 2,000 physical nodes: the groups of 40 lie within a layer.
+    std::mt19937 rng(17);
+    for (unsigned int source = 0; source < numNodes; ++source) {
+      const unsigned int groupStart = source - source % 40;
+      for (unsigned int k = 0; k < 5; ++k) {
+        const unsigned int target = k < 4 ? groupStart + rng() % 40 : rng() % numNodes;
+        if (target != source)
+          im.addMultilayerLink(source / 2000 + 1, source % 2000, target / 2000 + 1, target % 2000);
+      }
+    }
+    return;
+  }
+  if (input == ThresholdInput::states) {
+    for (unsigned int state = 0; state < numNodes; ++state)
+      im.addStateNode(state, state % 2500);
+  }
+  addInnerParallelThresholdNetwork(im);
+  if (input == ThresholdInput::metaData) {
+    for (unsigned int node = 0; node < numNodes; ++node)
+      im.addMetaData(node, static_cast<int>(node / 200 % 7));
+  }
+}
+
+struct ColumnarInnerParallelRun {
+  std::map<unsigned int, std::vector<unsigned int>> modules;
+  std::vector<double> codelengths;
+  unsigned long threadsUsed = 0;
+};
+
+ColumnarInnerParallelRun runColumnarInnerParallel(ThresholdInput input, const std::string& flags)
+{
+  const std::string reportPath = "columnar_inner_parallel_report.json";
+  std::remove(reportPath.c_str());
+  InfomapWrapper im(infomap::test::defaultFlags("--directed --columnar --inner-parallelization --no-file-output --timing-json " + reportPath + " " + flags));
+  addThresholdInput(im, input);
+  im.run();
+  infomap::test::checkRunSanity(im);
+  if (input == ThresholdInput::metaData)
+    CHECK(im.getMetaCodelength() > 0.0);
+
+  const auto report = nlohmann::json::parse(infomap::test::readTextFile(reportPath));
+  std::remove(reportPath.c_str());
+  return { im.getMultilevelModules(true), im.codelengths(), report.at("threads_used").get<unsigned long>() };
+}
+
+TEST_CASE("Columnar inner parallelization returns the same partition at any thread count, whatever the options and the input [fast][core][flow][openmp][columnar-contract]")
+{
+  // Moves are priced ahead of the sweep, side by side, and settled in sweep order
+  // (ColumnarTwoLevel::moveLoopWith). That one loop serves every level, flow model
+  // and objective correction, so none of these may fall back to one thread or
+  // depend on how many there are.
+  struct Case {
+    ThresholdInput input;
+    std::string flags;
+  };
+  for (const Case& c : {
+           Case { ThresholdInput::links, "" },
+           Case { ThresholdInput::links, "--two-level" },
+           Case { ThresholdInput::links, "--flow-model undirected" },
+           Case { ThresholdInput::links, "--two-level --recorded-teleportation" },
+           Case { ThresholdInput::links, "--two-level --preferred-number-of-modules 200" },
+           Case { ThresholdInput::links, "--regularized" },
+           Case { ThresholdInput::links, "--entropy-corrected" },
+           Case { ThresholdInput::links, "--non-redundant" },
+           Case { ThresholdInput::states, "" },
+           Case { ThresholdInput::states, "--two-level" },
+           Case { ThresholdInput::states, "--regularized" },
+           Case { ThresholdInput::metaData, "" },
+           Case { ThresholdInput::multilayer, "" },
+       }) {
+    CAPTURE(static_cast<int>(c.input));
+    CAPTURE(c.flags);
+    const auto oneThread = runColumnarInnerParallel(c.input, "--num-threads 1 " + c.flags);
+    const auto fourThreads = runColumnarInnerParallel(c.input, "--num-threads 4 " + c.flags);
+
+    CHECK(oneThread.modules == fourThreads.modules);
+    CHECK(oneThread.codelengths == fourThreads.codelengths);
+    CHECK(oneThread.threadsUsed == 1);
+#ifdef _OPENMP
+    CHECK(fourThreads.threadsUsed > 1); // moves were priced ahead, by a team
+#else
+    CHECK(fourThreads.threadsUsed == 1);
+#endif
+  }
+}
+
+TEST_CASE("Columnar inner parallelization finds the same trials with and without parallel trials [fast][core][flow][openmp][columnar-contract]")
+{
+  // The switch selects the search, so a trial worker has to keep it.
+  for (const auto input : { ThresholdInput::links, ThresholdInput::states }) {
+    CAPTURE(static_cast<int>(input));
+    const auto oneByOne = runColumnarInnerParallel(input, "--num-threads 4 --num-trials 3");
+    const auto together = runColumnarInnerParallel(input, "--num-threads 4 --num-trials 3 --parallel-trials");
+
+    REQUIRE(oneByOne.codelengths.size() == 3);
+    CHECK(oneByOne.codelengths == together.codelengths);
+    CHECK(oneByOne.modules == together.modules);
+  }
+}
+
+TEST_CASE("Columnar inner parallelization reports the codelength of its partition [fast][core][flow][openmp][columnar-contract]")
+{
+  // A move priced ahead is checked against the moves settled before it, so no stale
+  // price enters the reported codelength: it is the partition's own, as the
+  // object-oriented core computes it.
+  for (const std::string flags : {
+           "",
+           "--recorded-teleportation",
+           "--entropy-corrected",
+           "--preferred-number-of-modules 200",
+       }) {
+    CAPTURE(flags);
+    const auto result = runInnerParallelThresholdNetwork("--columnar --inner-parallelization --num-threads 4 " + flags);
+
+    InfomapWrapper check(infomap::test::defaultFlags("--directed --two-level --no-infomap " + flags));
+    addInnerParallelThresholdNetwork(check);
+    check.setInitialPartition(result.modules);
+    check.run();
+
+    CHECK(check.getModules() == result.modules);
+    infomap::test::checkApproxCodelength(check.codelength(), result.codelength, 1e-9);
+    infomap::test::checkApproxCodelength(check.getIndexCodelength(), result.indexCodelength, 1e-9);
+  }
+}
+
 TEST_CASE("Inner parallelization with meta data falls back to stable serial optimization [fast][core][flow][openmp]")
 {
 #ifdef _OPENMP

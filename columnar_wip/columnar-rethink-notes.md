@@ -7346,3 +7346,236 @@ more than half of it for the like-for-like comparison at the same codelength.
   a second tree. A build that runs the stage and discards its result separates the two.
 - Four runs of this network at once swap (about 26 GB of swap in use; the last trials took up to four times
   as long). Two at a time gave the same bits and usable seconds.
+
+### F88 — Batched move sweeps for `--inner-parallelization`: in the two-level search shorter on every seed on directed input and as short on undirected, not usable as the hierarchical bottom (2026-12-20)
+
+**Question.** The columnar move loop has no parallel region, and `--inner-parallelization` did nothing
+under `-C`. GPU Louvain/Leiden (cuGraph) run the move step as: every vertex proposes from one
+snapshot, a rule that needs no recheck keeps a subset, the kept moves are applied together. Does that
+carry to the map equation, and at what cost in bits?
+
+**The sweep** (`ColumnarTwoLevel::batchedMoveSweeps`, ahead of the sequential sweeps, on a level of at
+least 10 000 units, base flow model, no corrections): propose in parallel from one snapshot → select →
+write the kept targets and rebuild every module aggregate from the assignment → gate on the rebuilt
+codelength, undoing a sweep that does not lower it. Batched sweeps count toward `kCoreLoopLimit` and
+leave at least one sequential sweep. Nothing in a sweep depends on a visit order or on the thread
+count, so a run returns the same partition on 1 thread and on 8.
+
+**Exactness.** Rebuilt aggregates against the incremental path (`seedAssignment`): 3e-17 on the
+aggregates and 7e-15 on the codelength, every sweep of a word_assoc run, each selection rule. The check
+stays in the code under `COLUMNAR_DEBUG`.
+
+**Selection rules tried** (probe builds, `-d -N1`, 8 threads, arm against the tip on the same seed, 20
+seeds; bits = mean paired codelength change ± its standard error, positive is longer; time =
+`timing.total_s` over the tip's):
+
+| rule | network | `-C -2` bits | longer in | time | `-C` bits | longer in | time |
+|---|---|--:|--:|--:|--:|--:|--:|
+| module id, up first (cuGraph's) | word_assoc | +0.107 ± 0.015% | 19/20 | 0.91× | +0.295 ± 0.171% | 19/20 | 0.91× |
+| | web-NotreDame | −0.233 ± 0.016% | 0/20 | 0.86× | −0.181 ± 0.086% | 7/20 | 0.87× |
+| module id, down first | word_assoc | −0.177 ± 0.019% | 0/20 | 0.93× | +0.535 ± 0.118% | 20/20 | 0.91× |
+| | web-NotreDame | −0.407 ± 0.016% | 0/20 | 0.82× | +0.077 ± 0.065% | 10/20 | 0.86× |
+| **module flow, larger first** | word_assoc | **−0.259 ± 0.018%** | **0/20** | 0.93× | +0.321 ± 0.384% | 15/20 | 1.15× |
+| | web-NotreDame | **−0.292 ± 0.016%** | **0/20** | 0.88× | −0.546 ± 0.074% | 2/20 | 0.88× |
+
+"Up/down" keeps the proposals in one direction of a total order on the modules and alternates the
+direction, so no two units swap modules. Ordered by module id the result hangs on how the input numbers
+its nodes: which direction goes first changes word_assoc's sign. Ordered by the snapshot's module flow
+(into the larger module first) it does not, and it is shorter than the sequential loop on 20 of 20 seeds
+on both networks in the two-level search. That is the rule in the code.
+
+**Rejected: keep only moves that share no module.** The one rule whose kept gains are exact keeps 923
+of 23 122 proposals in word_assoc's first sweep (4.0%) and never more in the next six; the codelength
+crawls (13.893 → 12.693 in seven sweeps, where up/down reaches 11.797). The object-oriented engine's
+inner parallelisation says the same from the other side: only 15.4% (web-NotreDame) and 20.7%
+(word_assoc) of its proposals reach the commit with both modules untouched, and of the 64–71% it
+rechecks serially, 80–87% are accepted anyway. Most conflicts are harmless.
+
+**Rejected: keep every proposal.** From singletons the first sweep moves all 23 122 units and gains
+0.028 bits (13.8927 → 13.8645): each unit joins the module its neighbour is leaving. The gate undoes
+the second sweep.
+
+**Rejected: a donor/receiver bit per module per sweep.** Keeps a quarter of the proposals; on
+web-NotreDame `-C -2` it was longer on 3 of 3 seeds (+0.087%) where up/down was shorter.
+
+**Not usable as the hierarchical bottom, cause not found.** Under `-C` the only eligible move loop is
+the one that builds the bottom (one call on word_assoc). No rule is at least as short as the sequential
+bottom on both networks (table), and word_assoc is longer on 15 to 20 of 20 seeds under each. Two
+causes tested and refuted on word_assoc `-C`, 20 seeds, module id down first (+0.535%):
+- *the sweep cap* — batched sweeps outside `kCoreLoopLimit`, then the full ten sequential sweeps:
+  +0.439 ± 0.118%, longer on 20/20;
+- *too long a batched phase* — ending it once a sweep keeps under 5% / 20% of the units:
+  +0.450% / +0.342%, each longer on 20/20.
+The batched arms' own seed spread is 0.016–0.06% against the tip's 0.51%: the batched bottom is almost
+the same on every seed, and the hierarchy built on it is worse than on any of the sequential ones. So
+the flag is wired to the two-level search only (`setupColumnarOptimizer`), and `-C` with the flag is
+the same run as without it.
+
+**A three-seed reading had the wrong sign.** The first probe reported web-NotreDame `-C` as longer on
+3 of 3 seeds (+0.304%). Over 20 seeds the same arm is −0.181 ± 0.086%, longer on 7. The tip's own seed
+spread there is 0.29%.
+
+**The flag as built** (`-C -2 -N1`, OPENMP=1, tip `280a1038` md5 `87887f1f` against this change md5
+`b35ab0fb`, 20 seeds, interleaved, `columnar_wip/bench-batched-moves.py`; bits = mean paired change
+± its standard error; time and search = `timing.total_s` and `trial_optimize_s` over the tip's on the
+same seed, median over the seeds):
+
+| network | read as | bits | shorter in | 1 thread: time | search | 8 threads: time | search |
+|---|---|--:|--:|--:|--:|--:|--:|
+| word_assoc (23 132 nodes) | directed | −0.259 ± 0.018% | 20/20 | 1.54× | 1.63× | 0.91× | 0.89× |
+| web-NotreDame (325 729 nodes) | directed | −0.292 ± 0.016% | 20/20 | 1.14× | 1.20× | 0.87× | 0.81× |
+| word_assoc | undirected | −0.063 ± 0.010% | 18/20 | 1.26× | 1.28× | 0.81× | 0.78× |
+| web-NotreDame | undirected | −0.006 ± 0.006% | 11/20 | 0.97× | 0.96× | 0.77× | 0.72× |
+
+The selection rule was chosen on the directed reading; the undirected rows were measured afterwards,
+once, on the finished code. There the batched sweeps reach the sequential codelength (no seed more
+than 0.037% longer) and the gain is time. Directed at two and four threads: 1.17× and 0.96× on
+word_assoc, 0.96× and 0.90× on web-NotreDame. The codelength is the same at every thread count.
+
+Without the flag the new binary is the tip on every one of those seeds, and `-d -C` with the flag is
+`-d -C` without it (5 of 5 seeds on both networks). The flag-off path over the benchmark set: 332 of
+332 columnar configurations identical in codelength and tree, instructions −0.03% summed
+(`bench-identity.py` and `bench-sync.py`). An undirected
+flagged run's codelength is the object-oriented engine's score of its partition on both networks, to
+the ten digits printed.
+
+**Where the time goes.** On one thread the batched phase costs time on three of the four rows (a
+sweep recomputes every aggregate and keeps only the moves in one direction), so it is not a default:
+the flag trades that for the bits, or for the wall time on a machine with threads to spare. On eight
+threads the search is still 0.72× to 0.89× of the sequential one: the rest is the sequential sweeps
+that finish the loop, the aggregation and the levels under 10 000 units, none of which this change
+touches.
+
+**Left open, each its own change:**
+- *Why the batched bottom is a worse base for the hierarchy* on word_assoc, and whether a bottom built
+  for the hierarchy (finer, or seeded per sweep) removes it.
+- *The rest of the search*: the aggregation (`consolidateToNextLevel`) and the sequential
+  tail are single-threaded.
+- *An apply step that updates only the modules a kept move touches*, instead of recomputing every
+  aggregate: the one-thread cost of a batched sweep.
+- *Recorded teleportation and the corrections* keep the sequential loop: a batched sweep prices a move
+  by link flow alone.
+- *`--parallel-trials`* switches the flag off inside its workers, as it does for the object-oriented
+  engine, so a flagged run's trials differ between the two ways of running them.
+
+### F88 addendum — The batched sweeps are replaced by F89, and what the word_assoc hierarchy was about (2026-12-22)
+
+F88's design served one case: the two-level search on a level of 10 000 units or more, for the base
+flow model without corrections. F89 replaces it with a change to the one move loop, which serves every
+search, level, flow model and correction. `batchedMoveSweeps` and `bench-batched-moves.py` are gone.
+
+**Why the batched bottom was a worse base for the hierarchy on word_assoc, in part.** The hierarchical
+search on word_assoc ends in one of two places, about 2.2% apart (near 11.70 and near 11.44 bits). Over
+100 seeds the tip reaches the shorter one on 10 and F89's loop on 11, and within each of the two the
+mean codelengths agree. F88's batched bottom hardly varies with the seed (0.016–0.06% spread against
+0.51%), so it would seldom or never draw the shorter one. A 20-seed mean is then mostly a count of how
+many seeds drew it: with one in ten, the standard error of that count alone is worth 0.15%. That
+accounts for part of F88's +0.3% to +0.5%, not for "longer on 15 to 20 of 20 seeds". Not checked by
+rerunning the batched bottom.
+
+**What is given up.** F88's sweep is shorter in the *directed two-level* search, and F89 is not: −0.259%
+on word_assoc and −0.292% on web-NotreDame (20 seeds each), at 1.54 and 1.14 times the time on one
+thread. Undirected, F88's −0.063% on word_assoc is gone too; on web-NotreDame it had none. Two ways to
+keep the gain inside the one loop were tried on word_assoc `-d -C -2`:
+- *In the first sweep, join only a module with more flow than the unit's own:* −0.04% or +0.24%
+  depending on how the rest of the sweep is run.
+- *Price the first sweep from the state it starts in:* at best −0.089% directed and nothing undirected.
+The gain needs a whole phase of sweeps in which every unit moves from the same state.
+
+### F89 — One move loop that prices moves on several threads, for every search, network and objective; and module terms that are kept instead of recomputed (2026-12-22)
+
+**Question.** Can `--inner-parallelization` work the same way whatever the options and the data, without
+a separate sweep for the case that is easy to parallelise?
+
+**The loop** (`ColumnarTwoLevel::moveLoopWith`). A visit of a unit now has two halves. *Pricing* picks the
+unit's best module and only reads the search state. *Settling* carries the move out. With the flag, the
+next units of the shuffled sweep that may want to move are priced side by side (a *round*), and then
+settled one at a time in sweep order. A priced move is kept if no neighbour of the unit has moved since
+and the move, priced again against the current modules, still shortens the codelength. Otherwise the unit
+is visited anew on the spot. So every kept move is an exact improvement of the whole objective,
+corrections and recorded teleportation included, and the loop needs no case for any of them.
+
+- *The second price is free*: settling computes the same logarithms to update the running terms.
+- *The corrections* had to stop writing while they price: the per-unit caches in the memory and metadata
+  corrections moved to the caller (`VisitCache`), and the search for a physical node's main module to a
+  step before the round (`prepareMoveTargets`).
+- *Round size*: the number of units at which about 1/8 of the round would have to be priced again,
+  estimated from the links per unit and the share of units that moved lately. Below 128 the loop visits
+  units one by one. From 0.06 to 0.25 the search time at eight threads differs by a few percent.
+- *The thread count is not read anywhere in this*, so a run returns the same partition on 1 thread and on
+  8. A trial worker of `--parallel-trials` therefore keeps the flag on its one thread, and a run's trials
+  are the same with and without `--parallel-trials`.
+- *Sub-searches* take the setting from the search they belong to (`RunContext`), so the hierarchical
+  search prices ahead at every level that is large enough.
+
+**Codelength with the flag** against the tip on the same seed (20 seeds, 60 for om5_N256_E100k `-d`; mean
+paired change ± its standard error). With the flag a unit can be priced before an earlier unit's move is
+carried out, so each seed ends in another partition; the question is whether it is a worse one.
+
+| network | flags | bits | | network | flags | bits |
+|---|---|--:|---|---|---|--:|
+| word_assoc | `-d -C -2` | −0.019 ± 0.010% | | air30k (meta) | `-C` | −0.257 ± 0.243% |
+| word_assoc | `-d -C` | +0.126 ± 0.124% | | malaria | `-C` | +0.029 ± 0.023% |
+| word_assoc | `-C -2` | −0.004 ± 0.009% | | malaria | `-C -2` | −0.000% |
+| word_assoc (pref. 25) | `-d -C -2` | +0.005 ± 0.011% | | powergrid | `-C` | −0.001 ± 0.030% |
+| word_assoc | `-d -C -2 --recorded-teleportation` | +0.005 ± 0.005% | | powergrid | `-C -2` | −0.049 ± 0.033% |
+| web-NotreDame | `-d -C -2` | +0.008 ± 0.005% | | polblogs | `-d -C` | −0.083 ± 0.225% |
+| web-NotreDame | `-d -C` | −0.049 ± 0.071% | | netscience | `-C` | +0.003 ± 0.003% |
+| air30k | `-C` | +0.008 ± 0.029% | | netscience (pref. 50) | `-C -2` | −0.251 ± 0.198% |
+| air30k | `-C -2` | −0.034 ± 0.027% | | wikispeedia | `-C -2d` | +0.046 ± 0.048% |
+| air30k | `-C --regularized` | −0.014 ± 0.010% | | wikispeedia | `-C -d` | +0.084 ± 0.075% |
+| om5_N256_E100k | `-C -2d` | −0.006 ± 0.457% | | om5_N256_E100k | `-C -d` | +0.054 ± 0.042% |
+
+web-NotreDame `-d -C -2 --recorded-teleportation` is −0.003 ± 0.006%. None is further from zero than 1.9
+standard errors. word_assoc `-d -C --recorded-teleportation` and
+om7_N256_E50k `-C -d --regularized` return the tip's codelength on every seed.
+
+**Seconds with the flag** (`OPENMP=1` builds, 10-core machine, `-N1`, seeds 1 and 2, minimum of 4 runs
+spread over the session; search = `trial_optimize_s` over the tip's):
+
+| network | flags | tip, s | flag off | 1 thread | 2 | 4 | 8 |
+|---|---|--:|--:|--:|--:|--:|--:|
+| word_assoc | `-d -C -2` | 0.296 | 0.82 | 0.95 | 0.74 | 0.62 | 0.60 |
+| word_assoc | `-C -2` | 0.358 | 0.82 | 0.93 | 0.75 | 0.63 | 0.60 |
+| word_assoc | `-d -C` | 0.241 | 0.83 | 0.88 | 0.77 | 0.71 | 0.73 |
+| air30k | `-C` | 0.347 | 0.84 | 0.89 | 0.76 | 0.68 | 0.67 |
+| air30k | `-C --regularized` | 0.361 | 0.83 | 0.89 | 0.77 | 0.69 | 0.67 |
+| air30k (meta) | `-C` | 0.694 | 0.88 | 1.08 | 0.87 | 0.77 | 0.73 |
+| malaria | `-C` | 0.362 | 0.72 | 0.73 | 0.68 | 0.65 | 0.65 |
+| om5_N256_E100k | `-C -2d` | 0.580 | 0.96 | 1.05 | 0.82 | 0.70 | 0.66 |
+| web-NotreDame | `-d -C -2` | 1.737 | 0.95 | 1.04 | 0.75 | 0.61 | 0.55 |
+| web-NotreDame | `-d -C -2 --recorded-teleportation` | 1.544 | 0.94 | 1.21 | 0.86 | 0.71 | 0.63 |
+| web-NotreDame | `-d -C` | 1.718 | 0.91 | 0.98 | 0.89 | 0.85 | 0.89 |
+
+F88's sweep, at eight threads and on the two directed two-level rows it served, took 0.89 and 0.81.
+
+**What limits it** (profiled before the module terms below were kept, so the seconds are somewhat high for
+the final code). On web-NotreDame `-d -C -2` eight threads cut the pricing from 1.22 s to 0.26 s; the
+settling, about 0.22 s, stays on one thread. Between 2% and 7% of the priced units have to be priced
+again because a neighbour moved, and at most 0.1% because the move no longer pays. The aggregation
+between passes is 1% of the time there and 8% on word_assoc, so making it parallel would buy little.
+`-d -C` on web-NotreDame gains least: it is some 21 000 small searches, and only 61% of the visits are in
+a level large enough to price ahead. Running those searches side by side would be a change of its own.
+
+**Module terms that are kept.** The rewrite cost the flag-off search +1.65% in instructions over the 332
+configurations of the benchmark set (3% to 4% on the memory networks) for no gain in bits, since pricing
+is now a function several threads can call. The first sample of nine configurations had no memory network
+with the flag off and read +0.3%. What pays for it: a candidate module's three codelength terms (its enter
+flow, its exit flow, its flow and exit flow together, each times its logarithm) depend on the module alone,
+and every unit linked to it computed them again. They are now kept with the module's flows
+(`columnar::ModuleFlow`) and rewritten when a move changes them. A candidate takes 4 logarithms instead
+of 7, a move 7 instead of 13, and every value is the one computed before.
+
+| against the tip, flag off, 332 configurations | codelength and tree | instructions |
+|---|---|--:|
+| the new loop alone | 332 identical | +1.65% |
+| the new loop with kept terms | 332 identical | −9.82% |
+
+Seconds over the same configurations: −7.2% summed (`bench-sync.py`, `OPENMP=0`, md5 `6ddd0e25` against the
+tip's `d18e5782`), and no configuration above 0.3 s more than 1% slower after re-timing.
+
+**Tried and dropped:** room for the candidates made ahead of the link loop instead of checked per link
+(no change in instructions); two dense arrays per thread instead of one slot number per unit and a short
+candidate list (0.1% fewer instructions, four times the memory: 16 bytes per unit and thread against 4).
+
+**Left open:** settling on one thread, and the small sub-searches of `-C` one after another.

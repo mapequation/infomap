@@ -953,7 +953,7 @@ double ColumnarHierarchy::buildHierarchyFromBottom(std::vector<int> bottom, int 
     Level superNet = superNetwork(curIndexCodelength);
 
     ColumnarTwoLevel superOpt;
-    superOpt.setInterruptCallback(m_search.interruptCallback());
+    superOpt.setRun(m_search.run());
     superOpt.buildFromLevel(std::move(superNet), m_search.flow(), m_search.seed(), 0.0);
     // Conservative up-build (superAggLimit > 0): fewer aggregation passes per
     // super-level so we don't collapse the whole level in one greedy jump —
@@ -986,7 +986,7 @@ double ColumnarHierarchy::buildHierarchyFromBottom(std::vector<int> bottom, int 
     pollInterrupt();
     double curIndexCodelength = 0.0;
     ColumnarTwoLevel superOpt;
-    superOpt.setInterruptCallback(m_search.interruptCallback());
+    superOpt.setRun(m_search.run());
     superOpt.buildFromLevel(superNetwork(curIndexCodelength), m_search.flow(), m_search.seed(), 0.0);
     addTopLevelCorrections(superOpt);
     double bestL = superOpt.optimizeTwoLevel();
@@ -1124,7 +1124,7 @@ int ColumnarHierarchy::subClusterUnits(const Level& base, bool interior, bool sl
   // leaves so the re-partition optimizes base + correction, not just gates on
   // it. Interior levels stay first-order (as refineLayerWithinGrandparent).
   ColumnarTwoLevel subOpt;
-  subOpt.setInterruptCallback(m_search.interruptCallback());
+  subOpt.setRun(m_search.run());
   // Partial seeding: keep the cores of the partition we were handed, release its
   // loose boundary as singletons (leaf layer, so layer == 0). Interior callers
   // pass no partition, which is the from-singletons default. Read `sub` here,
@@ -1447,7 +1447,7 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
       seedPtr = &seed;
 
     ColumnarTwoLevel subOpt;
-    subOpt.setInterruptCallback(m_search.interruptCallback());
+    subOpt.setRun(m_search.run());
     subOpt.buildFromLevel(std::move(sub), m_search.flow(), m_search.seed(), grand.exit[G]);
     subOpt.setRootLeaves(m_search.rootLeaves());
     if (k == 0)
@@ -1559,7 +1559,7 @@ bool ColumnarHierarchy::refineTopLayer()
   Level sub = m_search.flow().slice(base, all, loc, true);
 
   ColumnarTwoLevel subOpt;
-  subOpt.setInterruptCallback(m_search.interruptCallback());
+  subOpt.setRun(m_search.run());
   subOpt.buildFromLevel(std::move(sub), m_search.flow(), m_search.seed(), 0.0);
   // Its modules become the top ones: price them with the top-level bias (#1068).
   addTopLevelCorrections(subOpt);
