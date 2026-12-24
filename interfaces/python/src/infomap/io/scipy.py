@@ -45,6 +45,10 @@ def _validate_weights(coo: Any) -> None:
     import numpy as np
 
     data = coo.data
+    # Checked before the values: a cast to float drops the imaginary part of a
+    # complex weight, and a link whose weight is all imaginary with it.
+    if data.dtype.kind not in "biuf":
+        raise ValueError(f"`A` must hold real numeric weights, not dtype {data.dtype}.")
     if data.size == 0:
         return
     if bool(np.isnan(data).any()):
