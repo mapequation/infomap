@@ -1037,7 +1037,8 @@ TEST_CASE("A module without flow prices the entry of its children as the search 
   }
   MapEquation<> objective;
   objective.initSubNetwork(module);
-  objective.initPartition(subModules);
+  std::vector<ModuleFlowData> moduleFlowData(subModules.size());
+  objective.initPartition(subModules, moduleFlowData);
   // Two codewords used at a third each: plogp(2/3) - 2 plogp(1/3) = 2/3 bits.
   CHECK(objective.indexCodelength == doctest::Approx(2.0 / 3));
   CHECK(objective.calcCodelength(module) == doctest::Approx(2.0 / 3));

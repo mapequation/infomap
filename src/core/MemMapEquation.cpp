@@ -64,11 +64,11 @@ void MemMapEquation::initSubNetwork(InfoNode& root)
   Base::initSubNetwork(root);
 }
 
-void MemMapEquation::initPartition(std::vector<InfoNode*>& nodes)
+void MemMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
   initPartitionOfPhysicalNodes(nodes);
 
-  calculateCodelength(nodes);
+  calculateCodelength(nodes, moduleFlowData);
 }
 
 void MemMapEquation::initPhysicalNodes(InfoNode& root)
@@ -237,9 +237,9 @@ void MemMapEquation::initPartitionOfPhysicalNodes(std::vector<InfoNode*>& nodes)
 // Codelength
 // ===================================================
 
-void MemMapEquation::calculateCodelength(std::vector<InfoNode*>& nodes)
+void MemMapEquation::calculateCodelength(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
-  calculateCodelengthTerms(nodes);
+  calculateCodelengthTerms(nodes, moduleFlowData);
 
   calculateNodeFlow_log_nodeFlow();
 

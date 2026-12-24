@@ -63,12 +63,12 @@ void RegularizedMultilayerMapEquation::initSubNetwork(InfoNode& root)
   Base::initSubNetwork(root);
 }
 
-void RegularizedMultilayerMapEquation::initPartition(std::vector<InfoNode*>& nodes)
+void RegularizedMultilayerMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
   initPartitionOfPhysicalNodes(nodes);
   initPartitionLayerTeleFlowData(nodes);
 
-  calculateCodelength(nodes);
+  calculateCodelength(nodes, moduleFlowData);
 }
 
 void RegularizedMultilayerMapEquation::initPhysicalNodes(InfoNode& root)
@@ -241,9 +241,9 @@ void RegularizedMultilayerMapEquation::initPartitionLayerTeleFlowData(std::vecto
 // Codelength
 // ===================================================
 
-void RegularizedMultilayerMapEquation::calculateCodelength(std::vector<InfoNode*>& nodes)
+void RegularizedMultilayerMapEquation::calculateCodelength(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
-  calculateCodelengthTerms(nodes);
+  calculateCodelengthTerms(nodes, moduleFlowData);
 
   calculateNodeFlow_log_nodeFlow();
 

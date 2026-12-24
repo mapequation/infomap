@@ -441,12 +441,11 @@ void InfomapOptimizer<Objective>::initPartition()
   for (auto& nodePtr : network) {
     InfoNode& node = *nodePtr;
     node.index = i; // Unique module index for each node
-    m_moduleFlowData[i] = node.data;
     node.dirty = true;
     ++i;
   }
 
-  m_objective.initPartition(network);
+  m_objective.initPartition(network, m_moduleFlowData);
 }
 
 template <typename Objective>
