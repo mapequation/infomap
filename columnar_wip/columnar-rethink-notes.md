@@ -7579,3 +7579,148 @@ tip's `d18e5782`), and no configuration above 0.3 s more than 1% slower after re
 candidate list (0.1% fewer instructions, four times the memory: 16 bytes per unit and thread against 4).
 
 **Left open:** settling on one thread, and the small sub-searches of `-C` one after another.
+
+### F89 addendum — The aggregation's share was undercounted (2026-12-24)
+
+F89 says that aggregation is 1% of the time on web-NotreDame `-d -C -2` and 8% on word_assoc, "so making
+it parallel would buy little". That counted one of the two functions that aggregate
+(`consolidateToNextLevel`, inside the two-level search) and not the other (`ColumnarBoundaryFlow::aggregate`,
+which builds the hierarchy's levels). Both together take 2% to 17% of a trial's CPU time: word_assoc
+`-d -C -2` 11% and `-d -C` 17%, air30k `-C -2` 8% and `-C` 11%, web-NotreDame `-d -C -2` 2% and `-d -C` 9%,
+malaria `-C` 6%, science2001 `-d -C -2` 9%, wikispeedia `-d -C` 12%.
+
+### F90 — One aggregation without a hash for the search and the hierarchy; and what a search made only of batches costs (2026-12-24)
+
+Two questions from the follow-up to #1531: can the aggregation run on several threads, and can batches of
+moves replace the part of the move loop that carries moves out one at a time? The second decides whether
+the search could run on a GPU.
+
+**Aggregation.** Aggregating turns the modules of one level into the units of the next and sums the links
+between them. Two functions did it, each with its own hash map from a pair of modules to a flow. Now both
+call one (`ColumnarBoundaryFlow::aggregateLinksAndLayers`):
+- The units are grouped by module with a counting sort.
+- Each module's outgoing links are summed in a table with one slot per module, so there is no hash.
+- The incoming links are the same rows turned around. A first version gathered them from the units'
+  incoming links in a second pass. That was slower than the hash on om8_N256_E50k `-C -d` (56 against
+  40 ms), where the levels are small and dense, and slower than turning the rows around everywhere.
+
+CPU time of all aggregation in one trial, one thread, minimum of 5 interleaved runs, seed 123:
+
+| network | flags | hash, ms | now, ms | |
+|---|---|--:|--:|--:|
+| word_assoc | `-d -C` | 26.3 | 8.5 | 3.1x cheaper |
+| air30k | `-C` | 33.4 | 15.6 | 2.1x |
+| om5_N256_E100k | `-C -d` | 76.1 | 40.2 | 1.9x |
+| web-NotreDame | `-d -C` | 148.7 | 99.7 | 1.5x |
+| wikispeedia | `-C -d` | 4.9 | 3.3 | 1.5x |
+| web-NotreDame | `-d -C -2` | 30.2 | 22.0 | 1.4x |
+| om8_N256_E50k | `-C -d` | 39.9 | 41.4 | the same |
+
+*Several threads.* The summing was also written for several threads, each taking a range of the modules.
+From one to eight threads the aggregation's wall time went from 99 to 75 ms on web-NotreDame `-d -C`, 23 to
+18 on `-d -C -2`, 9.4 to 6.7 on word_assoc `-d -C` and 16 to 12 on air30k `-C`: 0.4% of a trial on
+web-NotreDame `-d -C -2` and about 1.5% on the other three. The steps around the summing stay on one thread,
+and most levels are too small to share. It takes some 115 more lines of source, a new header and an argument
+through the hierarchy, and running out of memory inside the parallel part ends the process instead of
+giving an error, so it was left out.
+
+*The incoming links* are the outgoing ones turned around on every level, and four places did that by hand
+(aggregation, the sub-networks, and the leaf level from the network and from the leaf nodes). It is now one
+method, `ColumnarLevel::fillIncomingLinks`, with the same codelength on all
+332 rows at +0.1% instructions. It also trims the outgoing links, which are appended one by one: without
+that a level keeps up to 36 bytes per link instead of 24.
+
+The links of a unit now come in another order, so ties between equally good moves can fall the other way.
+Over 20 seeds (`-N1`, no flag, mean paired change ± its standard error):
+
+| network | flags | bits | seeds with the same codelength | instructions |
+|---|---|--:|--:|--:|
+| powergrid | `-C` | −0.027 ± 0.035% | 0 of 20 | −2.4 ± 0.2% |
+| powergrid | `-C -2` | −0.043 ± 0.017% | 0 of 20 | −0.7 ± 0.8% |
+| word_assoc | `-d -C` | 0 | 20 of 20 | −6.1 ± 0.1% |
+| word_assoc | `-d -C -2` | 0 | 20 of 20 | −5.7 ± 0.1% |
+| air30k | `-C` | 0 | 20 of 20 | −6.6 ± 0.04% |
+| malaria | `-C` | 0 | 20 of 20 | −3.6 ± 0.1% |
+| om2_N256_E50k | `-C -2d` | −0.012 ± 0.020% | 2 of 20 | −6.1 ± 6.5% |
+| om2_N256_E50k | `-C -d` | +0.003 ± 0.002% | 18 of 20 | −7.6 ± 0.4% |
+| om7_N256_E50k | `-C -d` | −0.016 ± 0.021% | 0 of 20 | −3.3 ± 2.4% |
+| om8_N256_E50k | `-C -d` | −0.010 ± 0.017% | 0 of 20 | −3.7 ± 2.1% |
+| om5_N256_E100k | `-C -d` | 0.000 ± 0.000% | 18 of 20 | −8.2 ± 0.7% |
+| web-NotreDame | `-d -C -2` | −0.001 ± 0.001% | 4 of 20 | −0.6 ± 0.2% |
+| web-NotreDame | `-d -C` | −0.015 ± 0.044% | 0 of 20 | −3.0 ± 0.2% |
+
+No configuration gets longer by more than 1.4 standard errors, and powergrid `-C -2` gets shorter by 2.5.
+Over the 332 columnar rows of the benchmark set at seed 123, 275 keep their codelength, 25 get shorter and 32
+longer, from −0.175% to +0.077% in bits, at −4.2% instructions and −2.5% seconds summed. The 10 rows with
+more than 1% more instructions take another path through the search, up to +14% on om8_N256_E50k
+`-C -d -N1`; over 20 seeds that configuration takes 4% fewer. Seconds on the om family vary by 30% or more
+between runs of one binary on a busy machine, so a row that reads 10% slower there says nothing until its
+cycles are compared over many runs.
+
+**A search made of batches** (a throwaway experiment, not in the code). A *batch* is a set of units that
+are priced from one state of the search and whose moves are then carried out together, as a GPU would do
+it. A batch that does not shorten the codelength is undone. Mean change in bits against the current search,
+seeds 11 to 30:
+
+| network | flags | 64 batches per sweep | batches of 128 units or more, every level | the same, but levels under 1 024 units one unit at a time, at most 10 sweeps |
+|---|---|--:|--:|--:|
+| word_assoc | `-d -C -2` | +0.016 ± 0.016% | +0.016 ± 0.017% | +0.016 ± 0.017% |
+| word_assoc | `-d -C` | +0.225 ± 0.163% | +0.339 ± 0.191% | +0.095 ± 0.200% |
+| word_assoc | `-C -2` | −0.002 ± 0.011% | −0.007 ± 0.013% | −0.001 ± 0.014% |
+| word_assoc (pref. 25) | `-d -C -2` | +0.014 ± 0.020% | **+145 ± 15%** | +0.003 ± 0.021% |
+| word_assoc | `-d -C -2 --recorded-teleportation` | +0.010 ± 0.006% | +0.009 ± 0.007% | +0.009 ± 0.007% |
+| air30k | `-C` | −0.018 ± 0.021% | **+1.24 ± 0.07%** | +0.028 ± 0.020% |
+| air30k | `-C -2` | +0.014 ± 0.028% | +0.045 ± 0.029% | +0.015 ± 0.024% |
+| air30k (meta) | `-C` | −0.533 ± 0.410% | **+1.23 ± 0.22%** | −0.485 ± 0.303% |
+| malaria | `-C` | −0.105 ± 0.111% | −0.155 ± 0.102% | −0.345 ± 0.092% |
+| malaria | `-C -2` | −0.010 ± 0.047% | −0.077 ± 0.066% | −0.013 ± 0.074% |
+| powergrid | `-C` | +0.016 ± 0.025% | **+11.4 ± 0.2%** | −0.011 ± 0.024% |
+| powergrid | `-C -2` | −0.021 ± 0.021% | +0.051 ± 0.013% | −0.005 ± 0.015% |
+| polblogs | `-d -C` | +0.147 ± 0.270% | **+1.31 ± 0.25%** | −0.360 ± 0.218% |
+| netscience | `-C` | +0.010 ± 0.005% | **+2.35 ± 0.10%** | −0.017 ± 0.010% |
+| wikispeedia | `-C -d` | +0.012 ± 0.090% | **+1.76 ± 0.13%** | −0.059 ± 0.073% |
+| om5_N256_E100k | `-C -d` | +0.050 ± 0.094% | **+1.49 ± 0.12%** | **+0.175 ± 0.076%** |
+
+- *64 batches per sweep* cost no bits beyond 2 standard errors (netscience +0.010 ± 0.005%), but on a level of 1 000 units a batch is 16 units,
+  which is no work for a parallel region. 16 batches per sweep already cost +0.270 ± 0.070% on
+  om5_N256_E100k `-C -d`.
+- *Batches large enough to be worth a parallel region on every level* lose 1% to 145% on 8 of the 16 rows. A small level then
+  moves in one or two batches, and units that all want to join each other's modules swap places.
+- *Keeping small levels one unit at a time* repairs that, except on om5_N256_E100k `-C -d`. web-NotreDame,
+  not in the table, reads −0.025 ± 0.011% (`-d -C -2`) and −0.060 ± 0.045% (`-d -C`).
+
+*Seconds* (`trial_optimize_s` over the merged search without the flag, seeds 1 and 2, minimum of 4 spread
+runs, both arms with the hash aggregation; "one at a time" is the merged loop with the flag (F89), "batches"
+the last column above):
+
+| network | flags | no flag, s | one at a time, 1 thread | batches, 1 thread | one at a time, 8 | batches, 8 |
+|---|---|--:|--:|--:|--:|--:|
+| word_assoc | `-d -C -2` | 0.456 | 1.08 | 1.00 | **0.73** | 0.80 |
+| word_assoc | `-d -C` | 0.372 | 1.02 | 0.96 | 0.88 | 0.84 |
+| air30k | `-C` | 0.527 | 1.10 | 1.03 | **0.85** | 0.92 |
+| malaria | `-C` | 0.487 | 0.99 | 1.03 | 0.91 | **0.62** |
+| om5_N256_E100k | `-C -d` | 1.045 | 1.03 | 1.01 | **0.98** | 1.22 |
+| web-NotreDame | `-d -C -2` | 2.962 | 1.03 | 0.91 | 0.61 | 0.63 |
+| web-NotreDame | `-d -C` | 2.941 | 1.08 | 1.07 | **1.02** | 1.46 |
+
+- *On eight threads* batches are clearly faster on malaria only, about as fast on word_assoc `-d -C` and
+  web-NotreDame `-d -C -2`, and slower on the other four, by almost half on web-NotreDame `-d -C`.
+- *The batches columns are a little flattered:* the experiment's build takes 0.92 to 1.02 times the merged
+  build's time when batches are switched off.
+- *A busy machine turns the result around.* The same comparison with a load average of 40 to 140 on the ten
+  cores gave 1.52 for malaria's batches and made them slower on every row but air30k: many short parallel
+  regions wait for the slowest thread more often than few long ones.
+- *By CPU time* more of the loop could run in parallel with batches (on malaria 90% against 20%, on
+  word_assoc `-d -C -2` 89% against 75%), so many idle cores may look better than this table.
+
+**What it means for a GPU.** A device-only search is out: the column that a GPU needs is the one that loses
+1% to 145% on half of the rows. With the small levels kept on the CPU, a batch is n/64 units, about 170 on word_assoc and 5 000
+on web-NotreDame, and a trial on word_assoc has about a thousand of them. With batches that
+small, eight threads are slower than settling one at a time on four of the seven rows above, and slower than
+one thread on two of them. Starting a GPU kernel costs more than starting a parallel region. The published
+comparison agrees: a Louvain search on an NVIDIA A100 "performs only on par with" the same author's multicore
+one (arXiv 2501.19004), for want of parallel work in the later passes. Apple GPUs also have no double
+precision.
+
+**Left open.** web-NotreDame `-d -C` gains nothing from the flag at eight threads. Its hierarchy is some
+21 000 small searches, run one after another, and each is independent of the others.
