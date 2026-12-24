@@ -3013,6 +3013,90 @@ TEST_CASE("A tree row whose path is not positive integers separated by ':' is re
   }
 }
 
+TEST_CASE("A tree row with a flow or an id that cannot be read is refused [fast][core][partition][parser]")
+{
+  const std::map<unsigned int, std::map<unsigned int, unsigned int>> layerNodeToStateId { { 1, { { 2, 7 } } } };
+  const auto read = [&](const std::string& row, bool isMultilayer = false) {
+    const auto path = infomap::test::tempFilePath("infomap_unreadable_number.tree");
+    {
+      std::ofstream out(path);
+      out << row << "\n";
+    }
+    infomap::ClusterMap clusterMap;
+    try {
+      clusterMap.readClusterData(path, true, isMultilayer ? &layerNodeToStateId : nullptr);
+    } catch (...) {
+      std::remove(path.c_str());
+      throw;
+    }
+    std::remove(path.c_str());
+    return clusterMap;
+  };
+
+  for (const char* row : { "1:1 0.5 \"A b\" 2", "1:1 5e-1 \"A\" 2  ", "1:1 .5\"A\"2", "1:1 0.5 \"A\" 2 # note", "1:1 0.5 \"#1\" 2#note", "1:1 0.5 \"A\" 2\r" }) {
+    CAPTURE(row);
+    const auto clusterMap = read(row);
+    REQUIRE(clusterMap.treePaths().size() == 1);
+    CHECK(clusterMap.treePaths()[0].nodeId == 2);
+    CHECK(clusterMap.treePaths()[0].idType == infomap::TreeLeafIdType::physical);
+  }
+  CHECK(read("1:1 0.5 \"A\" 3 2").treePaths()[0].idType == infomap::TreeLeafIdType::state);
+  CHECK(read("1:1 0.5 \"A\" 3 2 1", true).treePaths()[0].nodeId == 7);
+
+  for (const char* row : { "1:1 abc \"A\" 2", "1:1 0,5 \"A\" 2", "1:1 0.5x \"A\" 2", "1:1 \"A\" 2", "1:1" }) {
+    CAPTURE(row);
+    CHECK_THROWS_WITH_AS(read(row), doctest::Contains("Couldn't parse node flow"), std::runtime_error);
+  }
+  for (const char* row : { "1:1 0.5 \"A\" 2.5", "1:1 0.5 \"A\" -1", "1:1 0.5 \"A\" two", "1:1 0.5 \"A\" 4294967296", "1:1 0.5 \"A\" 3 2.5", "1:1 0.5 \"A\" 3 -1", "1:1 0.5 \"A\" 3 two" }) {
+    CAPTURE(row);
+    CHECK_THROWS_WITH_AS(read(row), doctest::Contains("Can't parse node id"), std::runtime_error);
+  }
+  for (const char* row : { "1:1 0.5 \"A\" 3 2 1.5", "1:1 0.5 \"A\" 3 2 -1", "1:1 0.5 \"A\" 3 2 one" }) {
+    CAPTURE(row);
+    CHECK_THROWS_WITH_AS(read(row, true), doctest::Contains("Can't parse layer id"), std::runtime_error);
+  }
+}
+
+TEST_CASE("A clu row with a flow or an id that cannot be read is refused [fast][core][partition][parser]")
+{
+  const std::map<unsigned int, std::map<unsigned int, unsigned int>> layerNodeToStateId { { 1, { { 2, 7 } } } };
+  const auto read = [&](const std::string& row, bool isMultilayer = false) {
+    const auto path = infomap::test::tempFilePath("infomap_unreadable_number.clu");
+    {
+      std::ofstream out(path);
+      out << row << "\n";
+    }
+    infomap::ClusterMap clusterMap;
+    try {
+      clusterMap.readClusterData(path, true, isMultilayer ? &layerNodeToStateId : nullptr);
+    } catch (...) {
+      std::remove(path.c_str());
+      throw;
+    }
+    std::remove(path.c_str());
+    return clusterMap;
+  };
+
+  for (const char* row : { "2 1", "2 1 # note", "2 1 0.5", "2 1 0.5#note", "2 1 0.5 9", "2 1 0.5\r" }) {
+    CAPTURE(row);
+    CHECK(read(row).partition().nodeIds == std::vector<unsigned int> { 2 });
+  }
+  CHECK(read("3 1 0.5 2 1", true).partition().nodeIds == std::vector<unsigned int> { 7 });
+
+  for (const char* row : { "2 1 abc", "2 1 0,5", "2 1 0.5x" }) {
+    CAPTURE(row);
+    CHECK_THROWS_WITH_AS(read(row), doctest::Contains("Couldn't parse node flow"), std::runtime_error);
+  }
+  for (const char* row : { "3 1 0.5 2.5 1", "3 1 0.5 -1 1", "3 1 0.5 two 1" }) {
+    CAPTURE(row);
+    CHECK_THROWS_WITH_AS(read(row, true), doctest::Contains("Can't parse node id"), std::runtime_error);
+  }
+  for (const char* row : { "3 1 0.5 2 1.5", "3 1 0.5 2 -1" }) {
+    CAPTURE(row);
+    CHECK_THROWS_WITH_AS(read(row, true), doctest::Contains("Can't parse layer id"), std::runtime_error);
+  }
+}
+
 // A blank line in a CRLF file reaches the readers as "\r". The .clu reader failed on it
 // as "Couldn't parse node key and cluster id from line ''" and the tree readers as
 // "Couldn't parse tree path".

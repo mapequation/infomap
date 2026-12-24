@@ -52,6 +52,40 @@ namespace {
     }
   }
 
+  // The next blank-separated column, false at the end of the line or at a comment.
+  bool nextColumn(std::istringstream& line, std::string& column)
+  {
+    if (!(line >> column))
+      return false;
+    const auto commentStart = column.find('#');
+    if (commentStart != std::string::npos) {
+      column.erase(commentStart);
+      line.setstate(std::ios::eofbit | std::ios::failbit); // nothing after it is a column
+    }
+    return !column.empty();
+  }
+
+  // Reads the next column as an id and says whether there is one. A column that is
+  // not a non-negative integer is an error: `>> unsigned` read "2.5" as 2 and "-1"
+  // as 4294967295, and left the id out if it was text.
+  bool readOptionalId(std::istringstream& columns, unsigned int& id, const char* name, const std::string& line)
+  {
+    std::string column;
+    if (!nextColumn(columns, column))
+      return false;
+    if (!io::parseNonNegativeInteger(column, id))
+      throw std::runtime_error(fmt::format(FMT_STRING("Can't parse {} '{}' from line '{}': expected a non-negative integer no greater than {}"), name, column, line, std::numeric_limits<unsigned int>::max()));
+    return true;
+  }
+
+  double parseFlow(const std::string& column, const std::string& line)
+  {
+    double flow = 0.0;
+    if (!io::stringToValue(column, flow))
+      throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node flow from line '{}': '{}' is not a number. Numbers are written with a decimal point, such as 0.5 or 2.5e-3."), line, column));
+    return flow;
+  }
+
 } // namespace
 
 void ClusterMap::readClusterData(const std::string& filename, bool includeFlow, const std::map<unsigned int, std::map<unsigned int, unsigned int>>* layerNodeToStateId)
@@ -132,9 +166,8 @@ void ClusterMap::readTree(InputFile& file, bool includeFlow, const std::map<unsi
     lineStream.str(line);
 
     std::string pathString;
-    double flow;
     std::string name;
-    unsigned int parsedId;
+    unsigned int parsedId = 0;
     unsigned int nodeId = 0;
     unsigned int layerId = 0;
     if (!(lineStream >> pathString))
@@ -142,25 +175,24 @@ void ClusterMap::readTree(InputFile& file, bool includeFlow, const std::map<unsi
     Path path;
     if (!parseTreePath(pathString, path))
       throw std::runtime_error(fmt::format(FMT_STRING("Invalid tree path '{}' on line {} ('{}'). A path is positive integers separated by ':', such as 1:2:1."), pathString, lineNr, line));
-    if (!(lineStream >> flow))
-      throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node flow from line '{}'"), line));
     // Everything between the first and the last quote, the same rule the network parser
     // uses for Pajek vertex names. Reading up to the first quote with getline truncated
     // a name that contains one and shifted the rest of the line, so Infomap could not
     // read back its own .tree: "gene "X", alias" failed as "Couldn't parse node id"
     // (#908). The written format is unchanged.
-    const auto flowEnd = lineStream.tellg();
-    const auto searchFrom = flowEnd < 0 ? std::size_t { 0 } : static_cast<std::size_t>(flowEnd);
-    const auto nameStart = line.find_first_of('"', searchFrom);
+    const auto pathEnd = lineStream.tellg();
+    const auto flowStart = pathEnd < 0 ? line.size() : static_cast<std::size_t>(pathEnd);
+    const auto nameStart = line.find_first_of('"', flowStart);
     const auto nameEnd = line.find_last_of('"');
+    const auto flow = parseFlow(io::firstWord(line.substr(flowStart, nameStart - flowStart)), line);
     if (nameStart == std::string::npos || nameEnd <= nameStart)
       throw std::runtime_error(fmt::format(FMT_STRING("Can't parse node name from line {} ('{}')."), lineNr, line));
     name = line.substr(nameStart + 1, nameEnd - nameStart - 1);
     lineStream.seekg(static_cast<std::streamoff>(nameEnd + 1));
-    if (!(lineStream >> parsedId))
+    if (!readOptionalId(lineStream, parsedId, "node id", line))
       throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node id from line '{}'"), line));
 
-    const auto hasExplicitNodeId = static_cast<bool>(lineStream >> nodeId);
+    const auto hasExplicitNodeId = readOptionalId(lineStream, nodeId, "node id", line);
     const auto inferredLeafIdType = hasExplicitNodeId ? TreeLeafIdType::state : TreeLeafIdType::physical;
 
     if (!m_hasTreeLeafIdType) {
@@ -182,7 +214,7 @@ void ClusterMap::readTree(InputFile& file, bool includeFlow, const std::map<unsi
       if (isMultilayer) {
         if (!hasExplicitNodeId)
           throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node key from line '{}'"), line));
-        if (!(lineStream >> layerId))
+        if (!readOptionalId(lineStream, layerId, "layer id", line))
           throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse layer id from line '{}'"), line));
       }
     }
@@ -243,10 +275,10 @@ void ClusterMap::readClu(InputFile& file, bool includeFlow, const std::map<unsig
     lineStream.str(line);
     // # state_id module flow node_id layer_id
 
-    unsigned int stateId;
-    unsigned int nodeId;
-    unsigned int moduleId;
-    unsigned int layerId;
+    unsigned int stateId = 0;
+    unsigned int nodeId = 0;
+    unsigned int moduleId = 0;
+    unsigned int layerId = 0;
 
     // Validated rather than read straight into the unsigneds: `>> unsigned`
     // accepts a leading '-' and stores the value modulo 2^32.
@@ -257,18 +289,19 @@ void ClusterMap::readClu(InputFile& file, bool includeFlow, const std::map<unsig
     if (!io::parseNonNegativeInteger(stateIdToken, stateId) || !io::parseNonNegativeInteger(moduleIdToken, moduleId))
       throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node key and cluster id from line '{}': expected two non-negative integers, got '{}' and '{}'"), line, stateIdToken, moduleIdToken));
 
-    auto flow = 0.0;
-    if (lineStream >> flow) {
+    std::string flowColumn;
+    if (nextColumn(lineStream, flowColumn)) {
+      const auto flow = parseFlow(flowColumn, line);
       if (includeFlow)
         m_flowData[stateId] = flow;
     }
 
     auto multilayerNodeFound = false;
     if (isMultilayer) {
-      if (!(lineStream >> nodeId))
+      if (!readOptionalId(lineStream, nodeId, "node id", line))
         throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node key from line '{}'"), line));
 
-      if (!(lineStream >> layerId))
+      if (!readOptionalId(lineStream, layerId, "layer id", line))
         throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse layer id from line '{}'"), line));
 
       // get new state id from map
