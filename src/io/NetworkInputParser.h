@@ -254,15 +254,40 @@ namespace input {
         throw std::runtime_error(fmt::format(FMT_STRING("Node weight must be finite and non-negative, got {} for {} {} from line '{}'"), weight, kind, id, line));
     }
 
+    inline bool endsNumber(char c)
+    {
+      return c == '\0' || c == '#' || isInputWhitespace(c);
+    }
+
+    // The weight that may follow the ids of a link, 1 if the line ends there. `p` is
+    // just past the last id. Text that is not a number, or that is glued to the last
+    // id or to the weight, is an error: read as weight 1, or as the number it starts
+    // with, a decimal comma or a column of labels gave another network than the file
+    // holds, with nothing to show for it.
+    inline double parseLinkWeight(const char* p, const std::string& line)
+    {
+      if (!endsNumber(*p))
+        throw std::runtime_error(fmt::format(FMT_STRING("Can't read the link on line '{}': the node id before '{}' must be followed by a blank."), line, p));
+      skipWhitespace(p);
+      const char* const start = p;
+      double weight = 1.0;
+      if (!parseOptionalDouble(p, weight)) {
+        if (*start == '\0' || *start == '#')
+          return 1.0;
+        throw std::runtime_error(fmt::format(FMT_STRING("Can't read the link weight on line '{}': '{}' is not a number. Weights are written with a decimal point, such as 1.5 or 2.5e-3."), line, start));
+      }
+      if (!endsNumber(*p))
+        throw std::runtime_error(fmt::format(FMT_STRING("Can't read the link weight on line '{}': '{}' is not a number. Weights are written with a decimal point, such as 1.5 or 2.5e-3."), line, start));
+      return weight;
+    }
+
     inline ParsedLink parseLink(const std::string& line)
     {
       const char* p = line.c_str();
       ParsedLink link;
       if (!parseUnsigned(p, link.source) || !parseUnsigned(p, link.target))
         throw std::runtime_error(fmt::format(FMT_STRING("Can't parse link data from line '{}': expected 'source target [weight]' with non-negative integer node ids separated by whitespace. Header rows, comma separators and node names are not supported."), line));
-      if (!parseOptionalDouble(p, link.weight)) {
-        link.weight = 1.0;
-      }
+      link.weight = parseLinkWeight(p, line);
       return link;
     }
 
@@ -292,9 +317,7 @@ namespace input {
       ParsedMultilayerLink link;
       if (!parseUnsigned(p, link.sourceLayer) || !parseUnsigned(p, link.sourceNode) || !parseUnsigned(p, link.targetLayer) || !parseUnsigned(p, link.targetNode))
         throw std::runtime_error(fmt::format(FMT_STRING("Can't parse multilayer link data from line '{}'"), line));
-      if (!parseOptionalDouble(p, link.weight)) {
-        link.weight = 1.0;
-      }
+      link.weight = parseLinkWeight(p, line);
       return link;
     }
 
@@ -304,9 +327,7 @@ namespace input {
       ParsedMultilayerIntraLink link;
       if (!parseUnsigned(p, link.layer) || !parseUnsigned(p, link.sourceNode) || !parseUnsigned(p, link.targetNode))
         throw std::runtime_error(fmt::format(FMT_STRING("Can't parse intra-multilayer link data from line '{}'"), line));
-      if (!parseOptionalDouble(p, link.weight)) {
-        link.weight = 1.0;
-      }
+      link.weight = parseLinkWeight(p, line);
       return link;
     }
 
@@ -316,9 +337,7 @@ namespace input {
       ParsedMultilayerInterLink link;
       if (!parseUnsigned(p, link.sourceLayer) || !parseUnsigned(p, link.node) || !parseUnsigned(p, link.targetLayer))
         throw std::runtime_error(fmt::format(FMT_STRING("Can't parse inter-multilayer link data from line '{}'"), line));
-      if (!parseOptionalDouble(p, link.weight)) {
-        link.weight = 1.0;
-      }
+      link.weight = parseLinkWeight(p, line);
       if (link.sourceLayer == link.targetLayer)
         throw std::runtime_error(fmt::format(FMT_STRING("Inter-layer link from line '{}' doesn't go between different layers."), line));
       return link;
