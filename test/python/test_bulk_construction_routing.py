@@ -3,9 +3,12 @@ constructors, never degrade into per-element Python loops. Protects the
 performance invariant through the facade decomposition.
 """
 
+from collections import Counter
+from functools import partial
+
 import numpy as np
 import pytest
-from infomap import Infomap
+from infomap import Infomap, Network
 from infomap._bindings import InfomapWrapper
 
 
@@ -104,3 +107,52 @@ def test_multilayer_bulk_routing(
         "numpy input must route to the FromNumpy2D constructor"
     )
     assert calls[singular] == 0
+
+
+def _networkx_graph():
+    nx = pytest.importorskip("networkx")
+    return Network.from_networkx, nx.path_graph(5)
+
+
+def _igraph_graph():
+    ig = pytest.importorskip("igraph")
+    return Network.from_igraph, ig.Graph.Ring(5)
+
+
+def _edge_index():
+    links = np.array([[0, 1, 2, 3], [1, 2, 3, 4]])
+    return partial(Network.from_edge_index, directed=False), links
+
+
+def _sparse_matrix():
+    sparse = pytest.importorskip("scipy.sparse")
+    return Network.from_scipy_sparse_matrix, sparse.eye(5, k=1, format="csr")
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize(
+    "graph_input", [_networkx_graph, _igraph_graph, _edge_index, _sparse_matrix]
+)
+def test_graph_adapters_hand_over_nodes_and_links_in_one_call_each(
+    monkeypatch, graph_input
+):
+    constructor, graph = graph_input()
+    calls = Counter()
+
+    def counted(name, call):
+        def spy(self, *args):
+            calls[name] += 1
+            return call(self, *args)
+
+        return spy
+
+    for name in ("addNode", "addNodes", "addLink", "addLinks", "addLinksFromNumpy2D"):
+        call = getattr(InfomapWrapper, name)
+        monkeypatch.setattr(InfomapWrapper, name, counted(name, call))
+
+    network = constructor(graph)
+
+    assert network.num_nodes == 5
+    assert calls.pop("addNodes") == 1
+    assert sum(calls.values()) == 1
+    assert calls.keys() <= {"addLinks", "addLinksFromNumpy2D"}

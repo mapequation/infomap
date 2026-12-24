@@ -3,8 +3,10 @@
 This module holds the pieces that more than one adapter needs, so the
 ``scipy`` / ``edge_index`` / ``networkx`` / ``igraph`` adapters stay in sync:
 
-* :func:`undirected_edge_items` -- the one undirected dedup policy used by the
+* :func:`fold_undirected` -- the one undirected dedup policy used by the
   ``scipy`` and ``edge_index`` adapters.
+* :func:`add_labelled_nodes` and :func:`add_link_arrays` -- how those two hand
+  their nodes and links to the engine, whole columns at a time.
 * :func:`community_node_data` -- the single, non-deprecated way the community
   helpers read leaf state nodes back out of a finished run.
 * :func:`require_modules` -- the shared "did Infomap actually run?" guard used by
@@ -17,6 +19,7 @@ import math
 from collections.abc import Iterator
 from typing import Any, NamedTuple
 
+from .._network_input import MAX_NODE_ID
 from ..errors import NotRunError
 
 
@@ -31,36 +34,63 @@ def require_modules(infomap: Any) -> None:
         )
 
 
-def undirected_edge_items(
-    triples: Iterator[tuple[int, int, float]],
-) -> Iterator[tuple[int, int, float]]:
-    """Collapse a stream of directed ``(source, target, weight)`` triples to an
-    undirected edge list.
-
-    Each edge is canonicalised to ``(min(i, j), max(i, j))`` and, when both
-    ``(i, j)`` and ``(j, i)`` are present, the **maximum** of the colliding
-    weights is kept.
-
-    The edge_index adapter feeds this generator; the scipy adapter applies the
-    same policy with NumPy to a coo matrix that has already had
-    ``sum_duplicates()`` applied, so repeated *same-direction* ``(i, j)``
-    entries are summed first and the two directions are then folded keeping
-    the max. That "sum within a direction, then max across directions" policy
-    is intentional and shared by both adapters.
-    """
-    edges: dict[tuple[int, int], float] = {}
-    for source, target, weight in triples:
-        source_id = int(source)
-        target_id = int(target)
-        edge = (
-            (source_id, target_id) if source_id <= target_id else (target_id, source_id)
+def add_labelled_nodes(infomap: Any, labels: list[Any]) -> None:
+    """Add nodes ``0..len(labels) - 1``, named by the labels that are strings."""
+    if any(isinstance(label, str) for label in labels):
+        infomap.add_nodes(
+            (node_id, label if isinstance(label, str) else None)
+            for node_id, label in enumerate(labels)
         )
-        if edge in edges:
-            edges[edge] = max(edges[edge], weight)
-        else:
-            edges[edge] = weight
+    else:
+        infomap.add_nodes(range(len(labels)))
 
-    yield from ((source, target, weight) for (source, target), weight in edges.items())
+
+def fold_undirected(sources: Any, targets: Any, weights: Any) -> tuple[Any, Any, Any]:
+    """Collapse directed link columns to an undirected edge list.
+
+    Each edge is canonicalised to ``(min(i, j), max(i, j))``, and the **maximum**
+    of the weights that meet on an edge is kept. The edges come in the order each
+    is first seen. ``weights`` is ``None`` for links that all weigh the same.
+
+    The scipy adapter folds a coo matrix that has already had
+    ``sum_duplicates()`` applied, so repeated *same-direction* ``(i, j)``
+    entries are summed first and the two directions are then folded keeping the
+    max. That "sum within a direction, then max across directions" policy is
+    intentional there; an edge index has no such first step.
+    """
+    import numpy as np
+
+    if not len(sources):
+        return sources, targets, weights
+    low = np.minimum(sources, targets).astype(np.uint64)
+    high = np.maximum(sources, targets).astype(np.uint64)
+    # The engine refuses an id of 32 bits or more, so a pair that would not fit
+    # in one key goes to it as it is.
+    if int(high.max()) > MAX_NODE_ID:
+        return sources, targets, weights
+    keys = (low << np.uint64(32)) | high
+    _, first, inverse = np.unique(keys, return_index=True, return_inverse=True)
+    order = np.argsort(first, kind="stable")
+    if weights is not None:
+        largest = np.full(first.size, -np.inf)
+        np.maximum.at(largest, inverse.reshape(-1), weights.astype(np.float64))
+        weights = largest[order]
+    seen = first[order]
+    return low[seen], high[seen], weights
+
+
+def add_link_arrays(infomap: Any, sources: Any, targets: Any, weights: Any) -> None:
+    """Add links given as NumPy columns, ``weights`` ``None`` for unit weights."""
+    import numpy as np
+
+    if not len(sources):
+        return
+    columns = (sources, targets) if weights is None else (sources, targets, weights)
+    dtype = np.int64 if weights is None else np.float64
+    links = np.empty((len(sources), len(columns)), dtype=dtype)
+    for index, column in enumerate(columns):
+        links[:, index] = column
+    infomap.add_links(links)
 
 
 class CommunityNode(NamedTuple):
