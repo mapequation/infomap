@@ -43,6 +43,7 @@ namespace input {
 
   struct ParsedVertex {
     unsigned int id = 0;
+    bool hasName = true;
     std::string name;
     bool hasWeight = false;
     double weight = 1.0;
