@@ -2,7 +2,9 @@
 #include "core/ColumnarStack.h"
 
 #include <cstdint>
+#include <map>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 // ColumnarStack, the columnar search's stacked hierarchy, as a building block of
@@ -96,6 +98,71 @@ TEST_CASE("ColumnarStack builds levels as aggregates of the level below")
     CHECK(sameLevel(stack.level(k + 1), flow.aggregate(stack.level(k), stack.assign(k), stack.size(k + 1))));
   // The two groups exchange exactly the two joining links.
   CHECK(stack.level(2).exit[0] == doctest::Approx(0.01));
+}
+
+TEST_CASE("Aggregating a level sums the flow between its groups, in every flow model")
+{
+  // Leaves 0, 3 and 6 form group 1, the others groups 0 and 2, so groups mix the
+  // two cycles and several links join the same two groups.
+  const std::vector<int> assign = { 1, 0, 2, 1, 0, 2, 1, 0 };
+  const std::vector<double> teleFlow = { 0.01, 0.02, 0.03, 0.01, 0.04, 0.02, 0.05, 0.02 };
+  const std::vector<double> teleWeight = { 0.1, 0.2, 0.05, 0.15, 0.1, 0.1, 0.2, 0.1 };
+  enum Teleport { none,
+                  global,
+                  layered };
+  for (const bool undirected : { false, true })
+    for (const Teleport teleport : { none, global, layered }) {
+      CAPTURE(undirected);
+      CAPTURE(static_cast<int>(teleport));
+      ColumnarLevel leaf = twoGroupLeaves();
+      if (teleport == global) {
+        leaf.teleFlow = teleFlow;
+        leaf.teleWeight = teleWeight;
+      }
+      if (teleport == layered) {
+        leaf.layerStart = { 0, 1, 2, 3, 4, 5, 6, 7, 8 };
+        leaf.layerId = { 0, 0, 0, 0, 1, 1, 1, 1 };
+        leaf.layerTeleFlow = teleFlow;
+        leaf.layerTeleWeight = teleWeight;
+      }
+      const ColumnarLevel level = ColumnarBoundaryFlow::forLeaves(leaf, undirected, teleport != none).aggregate(leaf, assign, 3);
+
+      std::map<std::pair<int, int>, double> links;
+      for (int i = 0; i < leaf.n; ++i)
+        for (int k = leaf.outStart[i]; k < leaf.outStart[i + 1]; ++k)
+          if (assign[i] != assign[leaf.outTarget[k]])
+            links[{ assign[i], assign[leaf.outTarget[k]] }] += leaf.outFlow[k];
+      REQUIRE(level.outTarget.size() == links.size());
+      REQUIRE(level.inTarget.size() == links.size());
+      for (int g = 0; g < 3; ++g) {
+        for (int k = level.outStart[g]; k < level.outStart[g + 1]; ++k)
+          CHECK(level.outFlow[k] == doctest::Approx(links.at({ g, level.outTarget[k] })));
+        for (int k = level.inStart[g]; k < level.inStart[g + 1]; ++k)
+          CHECK(level.inFlow[k] == doctest::Approx(links.at({ level.inTarget[k], g })));
+      }
+
+      // The rates: the links' flow, half of it each way when undirected, and the
+      // teleport steps between leaves of different groups, within a layer if layered.
+      std::vector<double> exit(3, 0.0), enter(3, 0.0);
+      for (const auto& link : links) {
+        const double back = undirected ? link.second / 2.0 : 0.0;
+        exit[link.first.first] += link.second - back;
+        enter[link.first.second] += link.second - back;
+        exit[link.first.second] += back;
+        enter[link.first.first] += back;
+      }
+      for (int i = 0; i < leaf.n; ++i)
+        for (int j = 0; j < leaf.n; ++j)
+          if (teleport != none && assign[i] != assign[j] && (teleport == global || leaf.layerId[i] == leaf.layerId[j])) {
+            exit[assign[i]] += teleFlow[i] * teleWeight[j];
+            enter[assign[j]] += teleFlow[i] * teleWeight[j];
+          }
+      for (int g = 0; g < 3; ++g) {
+        CAPTURE(g);
+        CHECK(level.exit[g] == doctest::Approx(exit[g]));
+        CHECK(level.enter[g] == doctest::Approx(enter[g]));
+      }
+    }
 }
 
 TEST_CASE("ColumnarStack reads a rectangular tree from leaf paths and refuses a ragged one")

@@ -10,6 +10,7 @@
 #ifndef COLUMNARLEVEL_H_
 #define COLUMNARLEVEL_H_
 
+#include <cstddef>
 #include <vector>
 
 namespace infomap {
@@ -52,6 +53,30 @@ struct ColumnarLevel {
   std::vector<double> outFlow;
   std::vector<int> inStart, inTarget;
   std::vector<double> inFlow;
+
+  // Fills the incoming links from the outgoing ones: unit v's row has the units
+  // that link to v, in unit order. Both sides end up without spare capacity, also
+  // where the outgoing links were appended one by one, since levels are kept.
+  void fillIncomingLinks()
+  {
+    outTarget.shrink_to_fit();
+    outFlow.shrink_to_fit();
+    const std::size_t numUnits = outStart.size() - 1;
+    inStart.assign(numUnits + 1, 0);
+    for (const int v : outTarget)
+      ++inStart[static_cast<std::size_t>(v) + 1];
+    for (std::size_t v = 0; v < numUnits; ++v)
+      inStart[v + 1] += inStart[v];
+    inTarget.assign(outTarget.size(), 0);
+    inFlow.assign(outTarget.size(), 0.0);
+    std::vector<int> next(inStart.begin(), inStart.end() - 1);
+    for (std::size_t u = 0; u < numUnits; ++u)
+      for (int k = outStart[u]; k < outStart[u + 1]; ++k) {
+        const int at = next[outTarget[k]]++;
+        inTarget[at] = static_cast<int>(u);
+        inFlow[at] = outFlow[k];
+      }
+  }
 };
 
 } // namespace infomap
