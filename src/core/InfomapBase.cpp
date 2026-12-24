@@ -815,7 +815,7 @@ private:
     if (m_network.numNodes() == 0) {
       m_network.postProcessInputData();
       if (m_network.numNodes() == 0) {
-        throw std::domain_error("Network is empty");
+        throw InfomapError(ExitCode::InputError, "Network is empty");
       }
     }
   }

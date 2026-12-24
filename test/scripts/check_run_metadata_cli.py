@@ -68,6 +68,23 @@ def test_malformed_cluster_data_returns_input_exit_code(infomap_bin, work):
         assert message in result.stderr
 
 
+def test_empty_network_returns_input_exit_code(infomap_bin, work):
+    make_workdir(work)
+
+    for name, text, flags in (
+        ("nothing.net", "", ()),
+        ("comment.net", "# source target\n", ()),
+        ("headings.net", "*Vertices 0\n*Edges\n", ()),
+        ("zero_weights.net", "1 2 0\n2 3 0\n", ()),
+        ("self_link.net", "1 1\n", ("--no-self-links",)),
+        ("below_threshold.net", "1 2 0.5\n", ("--weight-threshold", "1")),
+    ):
+        (work / name).write_text(text, encoding="utf-8")
+        result = run(infomap_bin, name, "out", "--silent", *flags, cwd=work)
+        assert result.returncode == 2, (name, result.returncode, result.stderr)
+        assert "Network is empty" in result.stderr, (name, result.stderr)
+
+
 def test_missing_precomputed_flow_returns_input_exit_code(infomap_bin, work):
     make_workdir(work)
 
@@ -698,6 +715,7 @@ def main(argv):
             test_print_config_fingerprint_exits_without_output_directory,
             test_missing_input_returns_input_exit_code,
             test_malformed_cluster_data_returns_input_exit_code,
+            test_empty_network_returns_input_exit_code,
             test_missing_precomputed_flow_returns_input_exit_code,
             test_no_overwrite_returns_output_exit_code,
             test_no_overwrite_preflight_writes_no_files_when_one_target_exists,
