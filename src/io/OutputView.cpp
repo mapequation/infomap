@@ -104,9 +104,10 @@ void OutputView::forEachModule(const ModuleCallback& callback)
   }
 }
 
-std::map<unsigned int, OutputStateNodeTarget> OutputView::stateNodeTargets()
+std::unordered_map<unsigned int, OutputStateNodeTarget> OutputView::stateNodeTargets()
 {
-  std::map<unsigned int, OutputStateNodeTarget> targets;
+  std::unordered_map<unsigned int, OutputStateNodeTarget> targets;
+  targets.reserve(m_infomap.leafNodes().size());
 
   if (isHigherOrderPhysicalLevel()) {
     for (auto it(m_infomap.iterTreePhysical()); !it.isEnd(); ++it) {
@@ -128,61 +129,100 @@ std::map<unsigned int, OutputStateNodeTarget> OutputView::stateNodeTargets()
   return targets;
 }
 
+namespace {
+
+  // Where a module sits in the tree. Reading its index or depth off the tree walks
+  // the siblings at every level, which is too slow to do for each link.
+  struct ModulePosition {
+    const ModulePosition* parent = nullptr; // null for the root
+    const InfoNode* module = nullptr;
+    unsigned int childIndex = 0;
+    unsigned int depth = 0;
+    mutable OutputModuleLinkMap* links = nullptr; // set by the first link within the module
+  };
+
+  class ModulePositions {
+  public:
+    const ModulePosition& at(InfoNode* module)
+    {
+      const auto known = m_positions.find(module);
+      if (known != m_positions.end())
+        return known->second;
+
+      auto parentIt = InfomapParentIterator(module);
+      ++parentIt;
+      if (parentIt.isEnd()) {
+        auto& root = m_positions[module];
+        root.module = module;
+        return root;
+      }
+
+      // Number all the siblings in one walk.
+      const auto& parent = at(parentIt.current());
+      const InfoNode* sibling = module;
+      while (sibling->previous != nullptr)
+        sibling = sibling->previous;
+      for (unsigned int index = 0; sibling != nullptr; sibling = sibling->next, ++index) {
+        auto& position = m_positions[sibling];
+        position.parent = &parent;
+        position.module = sibling;
+        position.childIndex = index;
+        position.depth = parent.depth + 1;
+      }
+      return m_positions.at(module);
+    }
+
+  private:
+    std::unordered_map<const InfoNode*, ModulePosition> m_positions;
+  };
+
+} // namespace
+
 OutputModuleLinks OutputView::moduleLinks()
 {
-  auto stateTargets = stateNodeTargets();
+  const auto stateTargets = stateNodeTargets();
+  ModulePositions positions;
   OutputModuleLinks moduleLinks;
   const bool undirected = m_infomap.isUndirectedClustering();
 
+  // A link belongs to the lowest module that holds both of its ends, as a link
+  // between the two children that they are in.
+  const auto addLink = [&](const OutputStateNodeTarget& sourceLeaf, const OutputStateNodeTarget& targetLeaf, double flow) {
+    auto sourceChildIndex = sourceLeaf.childIndex;
+    auto targetChildIndex = targetLeaf.childIndex;
+    const auto* sourceParent = &positions.at(sourceLeaf.parent);
+    const auto* targetParent = &positions.at(targetLeaf.parent);
+
+    while (sourceParent != targetParent) {
+      const bool stepSource = sourceParent->depth >= targetParent->depth;
+      const bool stepTarget = targetParent->depth >= sourceParent->depth;
+      if (stepSource) {
+        sourceChildIndex = sourceParent->childIndex;
+        sourceParent = sourceParent->parent;
+      }
+      if (stepTarget) {
+        targetChildIndex = targetParent->childIndex;
+        targetParent = targetParent->parent;
+      }
+    }
+    if (sourceChildIndex == targetChildIndex)
+      return;
+
+    if (sourceParent->links == nullptr)
+      sourceParent->links = &moduleLinks[io::stringify(sourceParent->module->calculatePath(), ":")];
+    // An undirected link is stored in whichever direction the input listed it, so
+    // aggregate it on the lower index first, as consolidateModules does. Otherwise one
+    // module pair can be split over two opposite rows.
+    auto modulePair = std::make_pair(sourceChildIndex + 1, targetChildIndex + 1);
+    if (undirected && modulePair.first > modulePair.second)
+      std::swap(modulePair.first, modulePair.second);
+    (*sourceParent->links)[modulePair] += flow;
+  };
+
   for (auto& leaf : m_infomap.leafNodes()) {
+    const auto& sourceLeaf = stateTargets.at(leaf->stateId);
     for (auto& link : leaf->outEdges()) {
-      const double flow = link->data.flow;
-      auto& sourceTarget = stateTargets[link->source->stateId];
-      auto& targetTarget = stateTargets[link->target->stateId];
-      InfoNode* sourceParent = sourceTarget.parent;
-      InfoNode* targetParent = targetTarget.parent;
-
-      auto sourceDepth = sourceParent->calculatePath().size() + 1;
-      auto targetDepth = targetParent->calculatePath().size() + 1;
-
-      auto sourceChildIndex = sourceTarget.childIndex;
-      auto targetChildIndex = targetTarget.childIndex;
-
-      auto sourceParentIt = InfomapParentIterator(sourceParent);
-      auto targetParentIt = InfomapParentIterator(targetParent);
-
-      while (targetDepth > sourceDepth) {
-        ++targetParentIt;
-        --targetDepth;
-      }
-
-      while (sourceDepth > targetDepth) {
-        ++sourceParentIt;
-        --sourceDepth;
-      }
-
-      auto currentDepth = sourceDepth;
-      while (currentDepth > 0) {
-        if (sourceParentIt == targetParentIt && sourceChildIndex != targetChildIndex) {
-          const auto parentId = io::stringify(sourceParentIt->calculatePath(), ":");
-          auto& linkMap = moduleLinks[parentId];
-          // An undirected link is stored in whichever direction the input listed it, so
-          // aggregate it on the lower index first, as consolidateModules does. Otherwise one
-          // module pair can be split over two opposite rows.
-          auto modulePair = std::make_pair(sourceChildIndex + 1, targetChildIndex + 1);
-          if (undirected && modulePair.first > modulePair.second)
-            std::swap(modulePair.first, modulePair.second);
-          linkMap[modulePair] += flow;
-        }
-
-        sourceChildIndex = sourceParentIt->childIndex();
-        targetChildIndex = targetParentIt->childIndex();
-
-        ++sourceParentIt;
-        ++targetParentIt;
-
-        --currentDepth;
-      }
+      addLink(sourceLeaf, stateTargets.at(link->target->stateId), link->data.flow);
     }
   }
 

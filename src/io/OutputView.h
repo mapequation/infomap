@@ -15,6 +15,7 @@
 #include <functional>
 #include <map>
 #include <string>
+#include <unordered_map>
 #include <utility>
 
 namespace infomap {
@@ -95,7 +96,7 @@ public:
   // OutputModuleRow::links is valid only for the duration of the callback.
   void forEachModule(const ModuleCallback& callback);
 
-  std::map<unsigned int, OutputStateNodeTarget> stateNodeTargets();
+  std::unordered_map<unsigned int, OutputStateNodeTarget> stateNodeTargets();
   OutputModuleLinks moduleLinks();
 
 private:

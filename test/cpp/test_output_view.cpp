@@ -413,6 +413,30 @@ TEST_CASE("Undirected module links aggregate to one row per module pair [fast][c
   removeOutput(ftreePath);
 }
 
+TEST_CASE("A link is listed in the lowest module that holds both of its ends [fast][core][output]")
+{
+  // Leaves 5 and 6 are one level closer to the root than the others.
+  const auto treePath = outputPath("uneven.tree");
+  std::ofstream(treePath) << "1:1:1 0 \"1\" 1\n1:1:2 0 \"2\" 2\n1:2:1 0 \"3\" 3\n1:2:2 0 \"4\" 4\n2:1 0 \"5\" 5\n2:2 0 \"6\" 6\n";
+  const auto addRing = [](InfomapWrapper& infomap) {
+    for (unsigned int i = 1; i <= 6; ++i)
+      infomap.addLink(i, i % 6 + 1);
+  };
+  auto im = infomap::test::makeRunningInfomap(addRing, "--no-infomap --cluster-data " + treePath);
+  removeOutput(treePath);
+
+  const auto rows = moduleLinkRows(*im);
+  REQUIRE(rows.size() == 5);
+  const infomap::OutputModuleLink firstToSecond(1, 2);
+  for (const auto& row : rows) {
+    CAPTURE(row.first);
+    REQUIRE(row.second.links.size() == 1);
+    CHECK(row.second.links.begin()->first == firstToSecond);
+    // Two of the six links, 4-5 and 6-1, join the top modules.
+    CHECK(row.second.links.begin()->second == doctest::Approx(row.first == "root" ? 2.0 / 6 : 1.0 / 6));
+  }
+}
+
 TEST_CASE("Module links under --flow-model undirdir are directed rows [fast][core][output]")
 {
   auto im = infomap::test::makeRunningInfomap(addTwoCliquesLinkedBothWays, "--two-level --flow-model undirdir");
