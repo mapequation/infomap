@@ -150,15 +150,11 @@ result contains only the formats Infomap produced. The entrypoint processes the
 network in memory and suppresses Infomap's console output. The same entrypoint
 works with CommonJS:
 
-> **No whitespace in option values.** Options reach the engine as one
-> whitespace-separated argument string with no quoting, so a value containing a
-> space cannot survive the trip. The engine does not strip quotes, so
-> `--out-name "my run"` sets the name to the literal `"my`. If you pass an
-> object, the call throws an error and does not truncate the value:
-> `argumentsToString({ outName: "my run" })` names the offending option. The
-> binding passes a raw `args` string through without validation, so a space
-> there still splits. This is a limitation of the engine boundary, shared
-> with the Python and R bindings and the command line.
+> **Values with a space.** If you pass an object, a value that holds a space
+> is quoted for you: `argumentsToString({ outName: "my run" })` gives
+> `--out-name "my run"`, which the engine reads as one value. A raw `args`
+> string is split at blanks outside double quotes, so quote such a value there
+> yourself. Inside quotes, a double quote is written `""`.
 
 ```js
 const { run } = require("@mapequation/infomap/node");

@@ -2,6 +2,8 @@
 // Edit src/io/ParameterCatalog.cpp or interfaces/parameters/overrides.json, then run
 // make build-binding-options.
 
+import { quoteArgument } from "./split-arguments";
+
 type OutputFormats =
   | "clu"
   | "tree"
@@ -100,23 +102,9 @@ export type Arguments = Partial<{
   version: boolean;
 }>;
 
-// Rendered options travel to the engine as one whitespace-separated argument
-// string with no quoting support, so a value containing whitespace does not
-// stay one token. Here that is worse than a truncation: an outName of
-// "net --directed -o tree" injects options and silently changes the algorithm
-// (measured: codelength 1.52879 against the intended 1.57095). Quoting cannot
-// fix it -- the C++ side splits on whitespace and does not strip quotes. Reject
-// it, the same contract Python's _validate_option_arg_strings enforces.
-function requireNoWhitespace(name: string, value: string) {
-  if (/\s/.test(value)) {
-    throw new Error(
-      `${name}=${JSON.stringify(value)} contains whitespace, which the engine ` +
-        `argument string cannot carry (arguments are split on whitespace, with ` +
-        `no quoting). Use a whitespace-free value.`,
-    );
-  }
-  return value;
-}
+// A value with a blank or a double quote in it is quoted, so that the engine
+// reads it back as one value. Without that, an outName of
+// "net --directed -o tree" would be read as options.
 
 export default function argumentsToString(args: Arguments) {
   let result = "";
@@ -136,14 +124,13 @@ export default function argumentsToString(args: Arguments) {
     result += " --matchable-multilayer-ids " + args.matchableMultilayerIds;
 
   if (args.clusterData != null)
-    result +=
-      " --cluster-data " + requireNoWhitespace("clusterData", args.clusterData);
+    result += " --cluster-data " + quoteArgument(args.clusterData);
 
   if (args.assignToNeighbouringModule)
     result += " --assign-to-neighbouring-module";
 
   if (args.metaData != null)
-    result += " --meta-data " + requireNoWhitespace("metaData", args.metaData);
+    result += " --meta-data " + quoteArgument(args.metaData);
 
   if (args.metaDataRate != null)
     result += " --meta-data-rate " + args.metaDataRate;
@@ -153,7 +140,7 @@ export default function argumentsToString(args: Arguments) {
   if (args.noInfomap) result += " --no-infomap";
 
   if (args.outName != null)
-    result += " --out-name " + requireNoWhitespace("outName", args.outName);
+    result += " --out-name " + quoteArgument(args.outName);
 
   if (args.noFileOutput) result += " --no-file-output";
 
@@ -167,10 +154,8 @@ export default function argumentsToString(args: Arguments) {
 
   if (args.output != null) {
     if (typeof args.output === "string")
-      result += " --output " + requireNoWhitespace("output", args.output);
-    else
-      result +=
-        " --output " + requireNoWhitespace("output", args.output.join(","));
+      result += " --output " + quoteArgument(args.output);
+    else result += " --output " + quoteArgument(args.output.join(","));
   }
 
   if (args.hideBipartiteNodes) result += " --hide-bipartite-nodes";
@@ -182,17 +167,13 @@ export default function argumentsToString(args: Arguments) {
   if (args.printConfigFingerprint) result += " --print-config-fingerprint";
 
   if (args.timingJson != null)
-    result +=
-      " --timing-json " + requireNoWhitespace("timingJson", args.timingJson);
+    result += " --timing-json " + quoteArgument(args.timingJson);
 
   if (args.summaryJson != null)
-    result +=
-      " --summary-json " + requireNoWhitespace("summaryJson", args.summaryJson);
+    result += " --summary-json " + quoteArgument(args.summaryJson);
 
   if (args.manifestJson != null)
-    result +=
-      " --manifest-json " +
-      requireNoWhitespace("manifestJson", args.manifestJson);
+    result += " --manifest-json " + quoteArgument(args.manifestJson);
 
   if (args.memoryReport) result += " --memory-report";
 
@@ -203,8 +184,7 @@ export default function argumentsToString(args: Arguments) {
   if (args.twoLevel) result += " --two-level";
 
   if (args.flowModel != null)
-    result +=
-      " --flow-model " + requireNoWhitespace("flowModel", args.flowModel);
+    result += " --flow-model " + quoteArgument(args.flowModel);
 
   if (args.directed) result += " --directed";
 

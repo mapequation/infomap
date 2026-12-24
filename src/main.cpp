@@ -256,7 +256,7 @@ int main(int argc, char* argv[])
   std::ostringstream args("");
 
   for (int i = 1; i < argc; ++i) {
-    args << argv[i] << (i + 1 == argc ? "" : " ");
+    args << infomap::quoteArgument(argv[i]) << (i + 1 == argc ? "" : " ");
   }
 
   int status = infomap::run(args.str());

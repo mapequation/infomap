@@ -127,6 +127,13 @@ namespace io {
     return !!(istream >> value);
   }
 
+  // A string value is taken whole. The stream form would stop at the first blank.
+  inline bool stringToValue(std::string const& str, std::string& value)
+  {
+    value = str;
+    return !str.empty();
+  }
+
   template <typename T>
   inline bool stringToUnsignedValue(std::string const& str, T& value)
   {

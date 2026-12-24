@@ -1,5 +1,6 @@
 import argumentsToString from "./arguments";
 import { disablesFileOutput } from "./file-output";
+import { splitArguments } from "./split-arguments";
 import fileToString, {
   type TreeNode as Node,
   type TreeStateNode as StateNode,
@@ -182,28 +183,17 @@ class Infomap {
 
     const index = filename.lastIndexOf(".");
     const networkName = index > 0 ? filename.slice(0, index) : filename;
-    // \s+ rather than \s: the C++ tokenizer accepts a run of whitespace, so
-    // "--out-name  mynet" is a valid command line. Matching a single space made the
-    // regex miss, the basename fall back to the network name, and every read of the
-    // engine's output land on a file that was never written (#903).
-    //
-    // The *last* occurrence wins, because that is what the engine does: "-N 1 -N 5"
+    // Split the way the engine does, so a quoted value with a blank stays one
+    // argument and a run of blanks gives no empty ones.
+    const splitArgs = splitArguments(args);
+    // The last occurrence wins, because that is what the engine does: "-N 1 -N 5"
     // runs five trials. Reading the first one would have the engine write under one
     // basename while the results are read back under another.
-    const outNameMatches = [...args.matchAll(/--out-name\s+(\S+)/g)];
-    const outNameFromArgs = outNameMatches[outNameMatches.length - 1]?.[1];
+    const outNameFlagIndex = splitArgs.lastIndexOf("--out-name");
+    const outNameFromArgs =
+      outNameFlagIndex >= 0 ? splitArgs[outNameFlagIndex + 1] : undefined;
     const outName = outNameFromArgs ? outNameFromArgs : networkName;
-    // Split on runs of whitespace and drop the empties, the way the Node entry point
-    // does. Splitting on a single space passed argv entries a shell never would: the
-    // rendered form of an Arguments object starts with a space, so every object-args
-    // run sent an empty first argument, which only went unnoticed because the
-    // optional out_directory vector swallows stray positionals -- the same mechanism
-    // behind this issue's option-injection box.
-    const input = withInitialPartition(
-      initialPartition,
-      args.split(/\s+/).filter(Boolean),
-      files,
-    );
+    const input = withInitialPartition(initialPartition, splitArgs, files);
     const argv = input.argv;
     // Whether output files are expected at all, so the worker can tell "the engine
     // wrote nothing" from "we looked in the wrong place".

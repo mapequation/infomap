@@ -19,7 +19,7 @@ test_that("main() runs on a network file and writes to the output directory", {
   expect_equal(length(unique(modules[[2L]])), 2L)
 })
 
-test_that("main() reports errors and rejects tokens with whitespace", {
+test_that("main() reports errors", {
   out <- tempfile("out")
   dir.create(out)
   on.exit(unlink(out, recursive = TRUE))
@@ -28,6 +28,18 @@ test_that("main() reports errors and rejects tokens with whitespace", {
     main(c(file.path(out, "missing.net"), out, "--silent")),
     "missing.net"
   )
-  expect_error(main(c("my net.net", out)), "whitespace")
   expect_error(main(c(NA, out)), "missing values")
+})
+
+test_that("main() takes paths with blanks", {
+  dir <- tempfile("with blank ")
+  dir.create(dir)
+  on.exit(unlink(dir, recursive = TRUE))
+  net <- file.path(dir, "my net.net")
+  writeLines(c("1 2", "1 3", "2 3", "3 4", "4 5", "4 6", "5 6"), net)
+  out <- file.path(dir, "out dir")
+  dir.create(out)
+
+  expect_identical(main(c(net, out, "--silent", "--clu")), 0L)
+  expect_identical(list.files(out), "my net.clu")
 })
