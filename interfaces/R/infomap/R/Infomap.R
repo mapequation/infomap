@@ -56,6 +56,10 @@ Infomap <- function(args = NULL, opts = NULL, ...) {
   if (is.factor(x)) {
     x <- as.character(x)
   }
+  if (is.complex(x)) {
+    # as.numeric() would drop the imaginary part and leave another id.
+    stop(sprintf("%s must be a real number, not complex.", what), call. = FALSE)
+  }
   values <- suppressWarnings(as.numeric(x))
 
   if (anyNA(values)) {
@@ -189,7 +193,7 @@ Infomap <- function(args = NULL, opts = NULL, ...) {
     node_id = node_id,
     name = if (!is.null(name)) as.character(name),
     teleportation_weight = if (!is.null(teleportation_weight)) {
-      as.numeric(teleportation_weight)
+      .as_weight(teleportation_weight, "`teleportation_weight`")
     }
   )
 }
@@ -207,7 +211,7 @@ Infomap <- function(args = NULL, opts = NULL, ...) {
     node_id = node_id,
     name = if (!is.null(name)) as.character(name),
     teleportation_weight = if (!is.null(teleportation_weight)) {
-      as.numeric(teleportation_weight)
+      .as_weight(teleportation_weight, "`teleportation_weight`")
     }
   )
 }
@@ -240,6 +244,19 @@ Infomap <- function(args = NULL, opts = NULL, ...) {
 # set_name()'s name: NULL clears the name.
 .name_value <- function(name) {
   if (is.null(name)) "" else as.character(name)
+}
+
+# A weight given by itself, as a double. as.numeric() reads a factor as its
+# level codes and a complex number as its real part: other weights than the
+# ones given.
+.as_weight <- function(x, what = "`weight`") {
+  if (is.factor(x) || is.complex(x)) {
+    stop(
+      sprintf("%s must be numeric, not %s.", what, class(x)[[1L]]),
+      call. = FALSE
+    )
+  }
+  as.numeric(x)
 }
 
 .network_input_columns <- function(input, columns) {
@@ -484,7 +501,7 @@ InfomapClass <- R6::R6Class(
               .node_row(
                 id_str,
                 name = as.character(attr[[1]]),
-                teleportation_weight = as.numeric(attr[[2]])
+                teleportation_weight = attr[[2]]
               )
             } else {
               .node_row(id_str, name = as.character(attr))
@@ -575,7 +592,7 @@ InfomapClass <- R6::R6Class(
       private$.swig$addLinks(
         .as_ids(source_id, "node id"),
         .as_ids(target_id, "node id"),
-        as.numeric(weight)
+        .as_weight(weight)
       )
       invisible(self)
     },
@@ -725,7 +742,7 @@ InfomapClass <- R6::R6Class(
         src[[2L]],
         tgt[[1L]],
         tgt[[2L]],
-        as.numeric(weight)
+        .as_weight(weight)
       )
       invisible(self)
     },
@@ -745,7 +762,7 @@ InfomapClass <- R6::R6Class(
         .as_ids(layer_id, "layer id"),
         .as_ids(source_node_id, "node id"),
         .as_ids(target_node_id, "node id"),
-        as.numeric(weight)
+        .as_weight(weight)
       )
       invisible(self)
     },
@@ -810,7 +827,7 @@ InfomapClass <- R6::R6Class(
         .as_ids(source_layer_id, "layer id"),
         .as_ids(node_id, "node id"),
         .as_ids(target_layer_id, "layer id"),
-        as.numeric(weight)
+        .as_weight(weight)
       )
       invisible(self)
     },
@@ -1624,7 +1641,9 @@ InfomapClass <- R6::R6Class(
       columns <- list(
         .as_ids(node_id, "node id"),
         if (!is.null(name)) as.character(name),
-        if (!is.null(teleportation_weight)) as.numeric(teleportation_weight)
+        if (!is.null(teleportation_weight)) {
+          .as_weight(teleportation_weight, "`teleportation_weight`")
+        }
       )
       do.call(private$.swig$addNodes, Filter(Negate(is.null), columns))
     },
@@ -1638,7 +1657,9 @@ InfomapClass <- R6::R6Class(
         .as_ids(state_id, "state id"),
         .as_ids(node_id, "node id"),
         if (!is.null(name)) as.character(name),
-        if (!is.null(teleportation_weight)) as.numeric(teleportation_weight)
+        if (!is.null(teleportation_weight)) {
+          .as_weight(teleportation_weight, "`teleportation_weight`")
+        }
       )
       do.call(private$.swig$addStateNodes, Filter(Negate(is.null), columns))
     },

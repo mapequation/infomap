@@ -2162,7 +2162,7 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
     auto& node = nodeIt.second;
     const auto nodeIndex = nodeIndexMap[node.id];
     node.flow = nodeFlow[nodeIndex];
-    node.weight = nodeTeleportWeights[nodeIndex];
+    node.teleportWeight = nodeTeleportWeights[nodeIndex];
     node.teleFlow = !nodeTeleportFlow.empty() ? nodeTeleportFlow[nodeIndex] : nodeFlow[nodeIndex] * (nodeOutDegree[nodeIndex] == 0 ? 1 : config.teleportationProbability);
     node.intraLayerTeleFlow = fractionIntraFlow * node.teleFlow;
     node.teleFlow *= 1 - fractionIntraFlow;
@@ -2172,8 +2172,8 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
 
     if (!config.noSelfLinks) {
       // Remove self-teleportation flow
-      node.enterFlow -= node.teleFlow * node.weight;
-      node.exitFlow -= node.teleFlow * node.weight;
+      node.enterFlow -= node.teleFlow * node.teleportWeight;
+      node.exitFlow -= node.teleFlow * node.teleportWeight;
 
       // Remove self-link flow
       unsigned int norm = config.isUndirectedFlow() ? 2 : 1;
@@ -2210,8 +2210,8 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
         double danglingFlow = network.isDangling(srcIdx) ? node.flow : 0.0;
         if (config.recordsTeleportation()) {
           // Don't let self-teleportation add to the enter/exit flow (i.e. multiply with (1.0 - node.data.teleportWeight))
-          exitFlow[sourceIndex] += alpha * node.flow * (1.0 - node.weight);
-          enterFlow[sourceIndex] += (alpha * (1.0 - node.flow) + (1 - alpha) * (sumDanglingFlow - danglingFlow)) * node.weight;
+          exitFlow[sourceIndex] += alpha * node.flow * (1.0 - node.teleportWeight);
+          enterFlow[sourceIndex] += (alpha * (1.0 - node.flow) + (1 - alpha) * (sumDanglingFlow - danglingFlow)) * node.teleportWeight;
         }
         for (unsigned int e = network.m_linkOffsets[srcIdx]; e < network.m_linkOffsets[srcIdx + 1]; ++e) {
           const auto targetIndex = nodeIndexMap[network.nodeId(network.m_linkTargets[e])];
@@ -2234,8 +2234,8 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
         auto& node = nodeIt.second;
         const auto sourceIndex = nodeIndexMap[node.id];
         const auto srcIdx = network.indexOfId(node.id);
-        exitFlow[sourceIndex] += node.teleFlow * (1.0 - node.weight);
-        enterFlow[sourceIndex] += (sumTeleFlow - node.teleFlow) * node.weight;
+        exitFlow[sourceIndex] += node.teleFlow * (1.0 - node.teleportWeight);
+        enterFlow[sourceIndex] += (sumTeleFlow - node.teleFlow) * node.teleportWeight;
         for (unsigned int e = network.m_linkOffsets[srcIdx]; e < network.m_linkOffsets[srcIdx + 1]; ++e) {
           if (network.m_linkTargets[e] == srcIdx)
             continue;

@@ -1100,7 +1100,7 @@ TEST_CASE("Bipartite input renormalises the teleport weights of the coded nodes 
   checkLeafFlowBalances(im);
   double sumWeight = 0.0;
   for (const auto& node : im.network().nodes())
-    sumWeight += node.second.weight;
+    sumWeight += node.second.teleportWeight;
   CHECK(sumWeight == doctest::Approx(1.0));
 }
 

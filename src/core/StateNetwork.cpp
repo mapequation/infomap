@@ -358,6 +358,14 @@ bool StateNetwork::removeLink(unsigned int sourceId, unsigned int targetId)
 
   double weight = itTarget->second.weight;
 
+  if (m_linksFinalized) {
+    // The links were built from the map before this removal, with the link counted.
+    // Take them back to the links as entered, and let the next finalize build them
+    // from the map again.
+    restoreEnteredLinks();
+    m_linksFinalized = false;
+  }
+
   targetMap.erase(itTarget);
   if (targetMap.empty()) {
     m_nodeLinkMap.erase(itSource);

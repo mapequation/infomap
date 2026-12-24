@@ -415,8 +415,8 @@ its corpus is `build/fuzz/corpus-cluster`. Its open bugs are listed in its own
 `isKnownFinding()` and pinned as `should_fail` cases in
 `test/cpp/test_partition.cpp`.
 
-A weekly non-blocking `.github/workflows/fuzz.yml` runs all three targets on
-Linux, and `.github/workflows/fuzz-pr.yml` runs each target for 60 s on PRs
+A nightly non-blocking `.github/workflows/fuzz.yml` runs all three targets on
+Linux for 30 minutes each, and `.github/workflows/fuzz-pr.yml` runs each target for 60 s on PRs
 that touch the code it covers, also non-blocking. The fuzzer writes findings under `build/fuzz/` as `crash-*` /
 `timeout-*` / `leak-*` (`run-crash-*` and `cluster-crash-*` and so on for the
 other targets); reproduce one with:
@@ -447,6 +447,11 @@ summary in `build/coverage/summary.txt`. It is not a gate: failing tests do not
 stop the report. `llvm-cov` warns about functions with mismatched data; those
 are header functions that the Python extension compiles with other defines.
 `COVERAGE_OPENMP=1` (with `COVERAGE_FUZZ_SECONDS=0`) covers the OpenMP paths.
+
+A weekly non-blocking `.github/workflows/coverage.yml` runs it with
+`COVERAGE_PYTHON=1`, uploads the report as the `coverage-report` artifact, lists
+the files with the most lines not run in the job summary, and fails when the
+share of lines run falls below `LINE_FLOOR` in that file.
 
 ```bash
 make coverage COVERAGE_CXX=/opt/homebrew/opt/llvm/bin/clang++ COVERAGE_CC=/opt/homebrew/opt/llvm/bin/clang

@@ -1,0 +1,3 @@
+version,flags,changes,description,issue,pr
+unreleased,,partition codelength,"A run after remove_link on a network that had a link removed before an earlier run reads the links that are left. It read the removed link from the earlier run's arrays and wrote past the end of the flow links, which ended in heap corruption or a wrong flow.",1570,1572
+unreleased,--to-nodes --use-node-weights-as-flow,partition codelength error,"A run leaves the node weights as entered. The flow wrote each node's teleportation share over them, so after a run a new node got weight 1 next to the normalized shares of the others under --to-nodes, and a second run with --use-node-weights-as-flow stopped with Degenerate flow. Both now give the result of the same network built in one go.",1571,1572
