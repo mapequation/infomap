@@ -116,7 +116,7 @@ public:
   void init(const Config& config)
   {
     Log(3) << "MapEquation::init()...\n";
-    m_config = config;
+    recordedTeleportation = config.recordedTeleportation;
   }
 
   void initNetwork(InfoNode& root)
@@ -258,7 +258,9 @@ protected:
   // Protected member variables
   // ===================================================
 
-  Config m_config;
+  // The one option the terms depend on. An optimizer holds two objectives and copies one to
+  // the other at each merge level, so a whole Config here is copied far more than it is read.
+  bool recordedTeleportation = false;
 
   double nodeFlow_log_nodeFlow = 0.0; // constant while the leaf network is the same
   double flow_log_flow = 0.0; // node.(flow + exitFlow)
@@ -278,7 +280,7 @@ protected:
 template <typename FlowDataType, typename DeltaFlowDataType>
 void MapEquation<FlowDataType, DeltaFlowDataType>::addTeleportationFlow(InfoNode& current, const std::vector<FlowDataType>& moduleFlowData, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta)
 {
-  if (!m_config.recordedTeleportation)
+  if (!recordedTeleportation)
     return;
 
   auto& oldModuleFlowData = moduleFlowData[oldModuleDelta.module];
@@ -297,7 +299,7 @@ void MapEquation<FlowDataType, DeltaFlowDataType>::addTeleportationFlow(InfoNode
 template <typename FlowDataType, typename DeltaFlowDataType>
 void MapEquation<FlowDataType, DeltaFlowDataType>::addTeleportationFlow(InfoNode& current, const std::vector<FlowDataType>& moduleFlowData, VectorMap<DeltaFlowDataType>& moduleDeltaFlow)
 {
-  if (!m_config.recordedTeleportation)
+  if (!recordedTeleportation)
     return;
 
   auto& moduleDeltaEnterExit = moduleDeltaFlow.values();
