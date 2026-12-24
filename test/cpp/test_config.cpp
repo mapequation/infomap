@@ -1122,3 +1122,25 @@ TEST_CASE("Config parses --multilayer-relax-to-self [fast][core][config][cli]")
 
 
 } // namespace
+
+TEST_CASE("A quoted argument with blanks is one value")
+{
+  const Config config("\"my dir/my net.net\" \"out dir\" --silent --out-name \"a b\" --cluster-data \"start here.clu\"", true);
+  CHECK(config.networkFile == "my dir/my net.net");
+  CHECK(config.outDirectory == "out dir/");
+  CHECK(config.outName == "a b");
+  CHECK(config.clusterDataFile == "start here.clu");
+  CHECK(config.silent);
+}
+
+TEST_CASE("Quoted text that looks like options stays one value")
+{
+  const Config config("input.net --silent --no-file-output --out-name \"net --directed\"", true);
+  CHECK(config.outName == "net --directed");
+  CHECK(config.flowModel == infomap::FlowModel::undirected);
+}
+
+TEST_CASE("An unclosed quote is refused")
+{
+  CHECK_THROWS_AS(Config("\"input.net --silent --no-file-output", true), std::runtime_error);
+}

@@ -166,7 +166,7 @@ class _OptionSpec(NamedTuple):
     # Allowed values for choice-typed options.
     choices: tuple | None = None
     # Path-typed (os.fsdecode'd at the Options boundary) and free-string
-    # values; both travel the whitespace-split argument string unquoted.
+    # values; both are quoted when rendered into the argument string.
     path: bool = False
     free_string: bool = False
     common: bool = False
@@ -273,11 +273,6 @@ _OPTION_CHOICES = {
 }
 
 _OPTION_PATHS = tuple(name for name, spec in _OPTION_TABLE.items() if spec.path)
-
-# Free-string value options, rendered verbatim into the argument string.
-_OPTION_FREE_STRINGS = tuple(
-    name for name, spec in _OPTION_TABLE.items() if spec.free_string
-)
 
 # Common-tier keywords: the five the Infomap()/run() signatures declare with
 # the _UNSET sentinel, so a passed value is distinguishable from silence even
@@ -481,23 +476,16 @@ def _normalize_option_paths(options):
             ) from None
 
 
-def _validate_option_arg_strings(options):
-    """Reject string values the rendered argument string cannot carry.
+def _quote_arg(value):
+    """Write one argument so that the engine reads it back whole.
 
-    Rendered options travel to the engine as a whitespace-separated
-    argument string with no quoting support, so a value containing
-    whitespace would be silently split into separate tokens (a
-    cluster_data path 'my file.clu' reads as 'my'). Reject it here,
-    naming the option and the reason.
+    The engine splits its argument string at blanks outside double quotes,
+    and reads ``""`` inside quotes as one quote character.
     """
-    for name in _OPTION_PATHS + _OPTION_FREE_STRINGS:
-        value = options.get(name)
-        if isinstance(value, str) and any(ch.isspace() for ch in value):
-            raise ValueError(
-                f"{name}={value!r} contains whitespace, which the engine "
-                "argument string cannot carry (arguments are split on "
-                "whitespace, with no quoting). Use a whitespace-free value."
-            )
+    text = str(value)
+    if text and '"' not in text and not any(ch.isspace() for ch in text):
+        return text
+    return '"' + text.replace('"', '""') + '"'
 
 
 def _join_args(base_args, parts):
@@ -999,7 +987,6 @@ class Options(metaclass=_OptionsMeta):
                 object.__setattr__(self, name, options[name])
         _validate_option_domains(options)
         _validate_option_choices(options)
-        _validate_option_arg_strings(options)
         # A field the 3.0 policy removes from the Python surface warns
         # here, on the object the migration points everyone at -- unless
         # this construction is the package's own plumbing, which only
@@ -1080,7 +1067,6 @@ class Options(metaclass=_OptionsMeta):
         _normalize_option_paths(options)
         _validate_option_domains(options)
         _validate_option_choices(options)
-        _validate_option_arg_strings(options)
         if self.directed is not None and self.flow_model is not None:
             # Only warn on a genuine conflict. directed=True is shorthand for
             # flow_model="directed" (False -> "undirected"), so pairing it with
@@ -1113,7 +1099,7 @@ class Options(metaclass=_OptionsMeta):
                     rendered_args.append(spec.flag)
             elif spec.render == "value":
                 if value != spec.default:
-                    rendered_args.append(f"{spec.flag} {value}")
+                    rendered_args.append(f"{spec.flag} {_quote_arg(value)}")
             elif spec.render == "no_self_links":
                 # Both a first-class flag and the rendering of the
                 # deprecated include_self_links=False alias; at most once.

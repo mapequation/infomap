@@ -20,6 +20,7 @@ import {
   type InitialPartition,
   withInitialPartition,
 } from "./initial-partition";
+import { splitArguments } from "./split-arguments";
 
 export type { Result };
 export type {
@@ -100,7 +101,7 @@ export async function run(
   const { filename = "network.net", args = [], outName } = options;
   const input = withInitialPartition(
     options.initialPartition,
-    typeof args === "string" ? args.split(/\s+/).filter(Boolean) : [...args],
+    typeof args === "string" ? splitArguments(args) : [...args],
     options.files ?? {},
   );
   const extraArgs = input.argv;

@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import argumentsToString from "../../src/arguments";
+import { splitArguments } from "../../src/split-arguments";
 
 describe("argumentsToString", () => {
   test("serializes booleans and scalar values", () => {
@@ -31,51 +32,66 @@ describe("argumentsToString", () => {
     ).toBe(" -vvv -FF --version");
   });
 
-  // The rendered string is split on whitespace by the engine, with no quoting, so
-  // a whitespace-bearing value does not stay one token. Through this worker that
-  // is worse than a truncation: it injects options and silently changes the
-  // algorithm rather than failing.
-  describe("rejects values the argument string cannot carry", () => {
+  // The engine splits its argument string at blanks outside double quotes, so a
+  // value with a blank in it is quoted and stays one value. Without the quotes
+  // it would be read as options and change the run.
+  describe("quotes values that hold blanks", () => {
     test.each([
-      ["outName", { outName: "my run" }],
-      ["clusterData", { clusterData: "a b.clu" }],
-      ["metaData", { metaData: "meta data.txt" }],
-      ["summaryJson", { summaryJson: "out dir/summary.json" }],
-      ["timingJson", { timingJson: "out dir/timing.json" }],
-      ["manifestJson", { manifestJson: "out dir/manifest.json" }],
-    ])("%s containing whitespace", (name, args) => {
-      expect(() => argumentsToString(args)).toThrow(
-        new RegExp(`${name}=.*contains whitespace`),
+      [{ outName: "my run" }, ' --out-name "my run"'],
+      [{ clusterData: "a b.clu" }, ' --cluster-data "a b.clu"'],
+      [{ metaData: "meta data.txt" }, ' --meta-data "meta data.txt"'],
+      [
+        { summaryJson: "out dir/summary.json" },
+        ' --summary-json "out dir/summary.json"',
+      ],
+      [
+        { timingJson: "out dir/timing.json" },
+        ' --timing-json "out dir/timing.json"',
+      ],
+      [
+        { manifestJson: "out dir/manifest.json" },
+        ' --manifest-json "out dir/manifest.json"',
+      ],
+    ])("%j", (args, rendered) => {
+      expect(argumentsToString(args)).toBe(rendered);
+    });
+
+    test("a value that looks like options is one quoted value", () => {
+      const rendered = argumentsToString({ outName: "net --directed -o tree" });
+      expect(rendered).toBe(' --out-name "net --directed -o tree"');
+      expect(splitArguments(rendered)).toEqual([
+        "--out-name",
+        "net --directed -o tree",
+      ]);
+    });
+
+    test("a double quote in a value is doubled", () => {
+      expect(argumentsToString({ outName: 'say "hi"' })).toBe(
+        ' --out-name "say ""hi"""',
       );
     });
 
-    test("an option-injecting value is refused, not rendered", () => {
-      expect(() =>
-        argumentsToString({ outName: "net --directed -o tree" }),
-      ).toThrow(/contains whitespace/);
-    });
-
     // A choice-valued option's string-literal union is a compile-time constraint
-    // only; this renderer is reachable from plain JavaScript, so the guard has to
-    // hold at runtime too. Cast through the type to reach that path.
-    test("a choice-valued option is guarded at runtime, not just by its type", () => {
-      expect(() =>
+    // only; this renderer is reachable from plain JavaScript, so the quoting has
+    // to hold at runtime too. Cast through the type to reach that path.
+    test("a choice-valued option is quoted at runtime, not just typed", () => {
+      expect(
         argumentsToString({
           flowModel: "undirected --two-level" as never,
         }),
-      ).toThrow(/flowModel=.*contains whitespace/);
+      ).toBe(' --flow-model "undirected --two-level"');
     });
 
-    test("the comma-list output option is guarded in both its forms", () => {
-      expect(() =>
-        argumentsToString({ output: "tree -N 99" as never }),
-      ).toThrow(/output=.*contains whitespace/);
-      expect(() =>
+    test("the comma-list output option is quoted in both its forms", () => {
+      expect(argumentsToString({ output: "tree -N 99" as never })).toBe(
+        ' --output "tree -N 99"',
+      );
+      expect(
         argumentsToString({ output: ["tree", "clu -N 99"] as never }),
-      ).toThrow(/output=.*contains whitespace/);
+      ).toBe(' --output "tree,clu -N 99"');
     });
 
-    test("whitespace-free values of the same options still render", () => {
+    test("values without blanks are rendered as they are", () => {
       expect(
         argumentsToString({ outName: "my-run", clusterData: "seed.clu" }),
       ).toBe(" --cluster-data seed.clu --out-name my-run");
