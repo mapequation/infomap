@@ -31,7 +31,8 @@ public:
     unsigned int physicalId = 0;
     std::string name;
     unsigned int layerId = 0;
-    double weight = 1.0;
+    double weight = 1.0; // as entered: the next run reads it again
+    double teleportWeight = 0.0; // share of the teleportation that lands here, set by the flow
     double flow = 0.0;
     double enterFlow = 0.0;
     double exitFlow = 0.0;

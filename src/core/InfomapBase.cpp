@@ -1183,7 +1183,7 @@ private:
       const double sumLinkFlow = m_network.sumLinkFlow();
       double sumTeleportWeight = 0.0;
       for (const auto& nodeIt : m_network.nodes())
-        sumTeleportWeight += nodeIt.second.weight;
+        sumTeleportWeight += nodeIt.second.teleportWeight;
       if (sumLinkFlow <= 0 && sumTeleportWeight <= 0)
         throw InfomapError(ExitCode::InputError,
                            fmt::format(FMT_STRING("Degenerate flow: no link carries flow (the network has {} links) and no "
@@ -2593,7 +2593,7 @@ void InfomapBase::generateSubNetwork(Network& network)
   for (auto& nodeIt : network.nodes()) {
     auto& networkNode = nodeIt.second;
     auto* node = &allocNode(networkNode.flow, networkNode.id, networkNode.physicalId, networkNode.layerId);
-    node->data.teleportWeight = networkNode.weight;
+    node->data.teleportWeight = networkNode.teleportWeight;
     node->data.teleportFlow = networkNode.teleFlow;
     node->data.exitFlow = networkNode.exitFlow;
     node->data.enterFlow = networkNode.enterFlow;
