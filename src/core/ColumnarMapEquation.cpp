@@ -535,9 +535,9 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
   // (Outcome::stale). The check needs no logarithm of its own: it reads the module
   // terms the move writes. The proposal's link flows hold as long as no neighbour
   // has moved.
-  enum class Outcome { stays,
-                       moved,
-                       stale };
+  enum class Outcome : std::uint8_t { stays,
+                                      moved,
+                                      stale };
   const auto settle = [&](int u, const Proposal& proposal, bool recheck, MoveScratch& scratch) {
     const int cMod = m_module[u];
     if (proposal.target == cMod) {
