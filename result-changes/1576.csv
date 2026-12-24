@@ -1,0 +1,4 @@
+version,flags,changes,description,issue,pr
+unreleased,,error,"A weight written as a hexadecimal number, such as 0x10, is refused. It was read as 16. Weights are read by a reader of plain and exponent decimals that does not follow the locale of the process.",,1576
+unreleased,,partition codelength,"In a process that has set a locale with a decimal comma, a weight with an exponent or with more than 15 digits is read as written. It was read up to the decimal point, so 2.5e0 became 2 and 0.5E1 became 0 and dropped the link. The CLI sets no locale and is unchanged.",,1576
+unreleased,,error,"An input file that starts with a UTF-8 byte order mark is read. It was refused.",,1576

@@ -9,9 +9,11 @@
 #include "TestUtils.h"
 
 #include <algorithm>
+#include <clocale>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <limits>
 #include <map>
@@ -1940,3 +1942,88 @@ TEST_CASE("A network read from a pipe is the network in the file [fast][core][pa
   std::remove(pipePath.c_str());
 }
 #endif
+
+namespace {
+
+// What the number reader returns for `text`: whether it read a number, the
+// number, and how many characters it took.
+struct ReadNumber {
+  bool read = false;
+  double value = 0.0;
+  std::size_t length = 0;
+};
+
+ReadNumber readNumber(const std::string& text)
+{
+  ReadNumber result;
+  const char* p = text.c_str();
+  result.read = infomap::input::detail::parseOptionalDouble(p, result.value);
+  result.length = static_cast<std::size_t>(p - text.c_str());
+  return result;
+}
+
+const char* const NUMBER_TEXTS[] = {
+  "1", "0", "-0", "+1.5", ".5", "5.", "1e5", "1E-5", "2.5e-07", "0.5E1", "5.e-1", ".5e5",
+  "1e22", "1e23", "1e-22", "1e-23", "1e308", "1e309", "-1e309", "1e-320", "1e-400",
+  "123456789012345", "1234567890123456", "12345678901234567890", "9007199254740993",
+  "0.1234567890123456789", "1.7976931348623157e308", "2.2250738585072014e-308", "4.9e-324",
+  "0.000000000000000000000000000001", "100000000000000000000000000000", "00012.500",
+  "1e0000000000000000005", "1e99999999999", "-1e-99999999999",
+  "2.5abc", "1e", "1e+", "1e5x", "1.5.5", "1,5", "1 2", "1#c", "inf", "-Infinity", "NAN"
+};
+
+} // namespace
+
+TEST_CASE("The number reader gives the double strtod gives in the C locale")
+{
+  for (const char* text : NUMBER_TEXTS) {
+    CAPTURE(text);
+    char* end = nullptr;
+    const double expected = std::strtod(text, &end);
+    const ReadNumber got = readNumber(text);
+    REQUIRE(got.read);
+    CHECK(got.length == static_cast<std::size_t>(end - text));
+    if (std::isnan(expected))
+      CHECK(std::isnan(got.value));
+    else
+      CHECK(std::memcmp(&got.value, &expected, sizeof expected) == 0);
+  }
+}
+
+TEST_CASE("The number reader takes no text that is not a number")
+{
+  for (const char* text : { "", "   ", "# 1.5", ".", "-", "+", "e5", ".e5", "abc", "--1", "+-1", ",5" }) {
+    CAPTURE(text);
+    CHECK_FALSE(readNumber(text).read);
+  }
+  CHECK_THROWS_WITH_AS(readNumber("0x10"), doctest::Contains("hexadecimal"), std::runtime_error);
+  CHECK_THROWS_AS(readNumber("-0X1p3"), std::runtime_error);
+}
+
+TEST_CASE("The number reader does not follow the locale of the process")
+{
+  const std::string saved = std::setlocale(LC_ALL, nullptr);
+  const char* found = nullptr;
+  for (const char* name : { "de_DE.UTF-8", "sv_SE.UTF-8", "fr_FR.UTF-8", "German_Germany", "de_DE" }) {
+    if (std::setlocale(LC_ALL, name) != nullptr && std::strcmp(std::localeconv()->decimal_point, ",") == 0) {
+      found = name;
+      break;
+    }
+  }
+  if (found == nullptr) {
+    std::setlocale(LC_ALL, saved.c_str());
+    MESSAGE("no locale with a decimal comma is installed");
+    return;
+  }
+  // Under this locale strtod reads "2.5e-07" as 2. One text for the fast path,
+  // one with too many digits for it.
+  const ReadNumber fast = readNumber("2.5e-07");
+  const ReadNumber slow = readNumber("0.12345678901234567890e1");
+  const ReadNumber comma = readNumber("1,5");
+  std::setlocale(LC_ALL, saved.c_str());
+  CHECK(fast.value == 2.5e-07);
+  CHECK(fast.length == 7);
+  CHECK(slow.value == 0.12345678901234567890e1);
+  CHECK(comma.value == 1.0);
+  CHECK(comma.length == 1);
+}
