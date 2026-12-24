@@ -1722,7 +1722,14 @@ def generate_ts(catalog: ParameterCatalog) -> str:
         "// Edit src/io/ParameterCatalog.cpp or interfaces/parameters/overrides.json, then run",
         "// make build-binding-options.",
         "",
-        'import { quoteArgument } from "./split-arguments";',
+        "import {",
+        "  flagValue,",
+        "  integerText,",
+        "  listArgument,",
+        "  numberText,",
+        "  repeatedFlag,",
+        "  textArgument,",
+        '} from "./input-values";',
         "",
         "type OutputFormats =",
     ]
@@ -1746,11 +1753,14 @@ def generate_ts(catalog: ParameterCatalog) -> str:
         [
             "}>;",
             "",
-            "// A value with a blank or a double quote in it is quoted, so that the engine",
-            "// reads it back as one value. Without that, an outName of",
-            '// "net --directed -o tree" would be read as options.',
+            "// The types above are checked at compile time only. Each value is checked again",
+            "// here, so that one of another type is refused and not read as something else,",
+            '// such as "false" as true, or an outName of "net --directed" as options.',
             "",
             "export default function argumentsToString(args: Arguments) {",
+            "  if (Array.isArray(args)) {",
+            '    throw new TypeError("args must be a string or an object, got an array");',
+            "  }",
             '  let result = "";',
             "",
         ]
@@ -1780,46 +1790,68 @@ def generate_ts(catalog: ParameterCatalog) -> str:
                 return
         lines.append(f"      {expression};")
 
+    def append_value(name: str, flag: str, writer: str) -> None:
+        condition = f"args.{name} != null"
+        call = f'{writer}(args.{name}, "{name}")'
+        if len(f"      {call};") <= 80:
+            append_result(condition, f'" {flag} " + {call}')
+            return
+        lines.extend(
+            [
+                f"  if ({condition})",
+                "    result +=",
+                f'      " {flag} " +',
+                f"      {writer}(",
+                f"        args.{name},",
+                f'        "{name}",',
+                "      );",
+            ]
+        )
+
+    def append_count(name: str, letter: str) -> None:
+        condition = f"args.{name} != null"
+        call = f'repeatedFlag("{letter}", args.{name}, "{name}")'
+        if len(f"    result += {call};") <= 80:
+            append_result(condition, call)
+            return
+        lines.extend(
+            [
+                f"  if ({condition})",
+                "    result += repeatedFlag(",
+                f'      "{letter}",',
+                f"      args.{name},",
+                f'      "{name}",',
+                "    );",
+            ]
+        )
+
     for group in GROUPS:
         for param in grouped[group]:
             flag = param.flag
             name = param.name("ts")
             if param.render_policy == "repeated_short" and flag == "--verbose":
-                append_result(f"args.{name}", f'" -" + "v".repeat(args.{name})')
+                append_count(name, "v")
             elif param.render_policy == "repeated_short":
-                append_result(f"args.{name}", f'" -" + "F".repeat(args.{name})')
+                append_count(name, "F")
             elif param.render_policy == "comma_list":
-                lines.extend(
-                    [
-                        f"  if (args.{name} != null) {{",
-                        f'    if (typeof args.{name} === "string")',
-                        f'      result += " --output " + quoteArgument(args.{name});',
-                        f'    else result += " --output " + quoteArgument(args.{name}.join(","));',
-                        "  }",
-                    ]
-                )
+                append_value(name, flag, "listArgument")
             elif not param.required:
-                append_result(f"args.{name}", f'" {flag}"')
+                append_result(f'flagValue(args.{name}, "{name}")', f'" {flag}"')
             elif param.long_type in {"path", "string"} or param.choices:
-                # Every option whose value is a string at runtime. The choice-valued
-                # ones look safe because their TypeScript type is a string-literal
-                # union, but that is a compile-time constraint: this renderer is
-                # reachable from plain JavaScript, where flowModel can carry
-                # blanks, and would be read as flags if it were not quoted.
-                append_result(
-                    f"args.{name} != null",
-                    f'" {flag} " + quoteArgument(args.{name})',
-                )
+                append_value(name, flag, "textArgument")
+            elif param.long_type == "integer":
+                append_value(name, flag, "integerText")
             else:
-                append_result(f"args.{name} != null", f'" {flag} " + args.{name}')
+                append_value(name, flag, "numberText")
             lines.append("")
     for entry in about_options:
         if entry.name == "help":
-            lines.append(
-                '  if (args.help) result += args.help === "advanced" ? " -hh" : " -h";'
-            )
+            lines.append('  if (args.help === "advanced") result += " -hh";')
+            lines.append('  else if (flagValue(args.help, "help")) result += " -h";')
         elif entry.name == "version":
-            lines.append('  if (args.version) result += " --version";')
+            lines.append(
+                '  if (flagValue(args.version, "version")) result += " --version";'
+            )
         else:
             raise RuntimeError(
                 f"Unsupported TypeScript binding-only option: {entry.name}"
