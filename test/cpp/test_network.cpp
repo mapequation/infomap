@@ -1071,8 +1071,56 @@ TEST_CASE("NetworkInputParser emits metadata events [fast][core][parser]")
   CHECK(sink.metaDataRows.front().size() == 1);
 }
 
-// A blank line in a CRLF file reaches the readers as "\r", and a line of spaces or a
-// tab is just as blank. Both used to fail as "Can't parse link data from line ''".
+TEST_CASE("The line endings of a file do not change its lines [fast][core][parser]")
+{
+  // Longer than the 64 KiB that are read at a time, with the line endings moved one
+  // byte at a time across the border between two chunks.
+  const auto readBack = [](const std::string& bytes, unsigned long long& size) {
+    const auto path = infomap::test::tempFilePath("infomap_line_endings.net");
+    {
+      std::ofstream out(path, std::ios::binary);
+      out << bytes;
+    }
+    std::string text;
+    {
+      infomap::InputFile file(path);
+      std::ostringstream content;
+      content << file.stream().rdbuf();
+      text = content.str();
+      size = file.identity().size;
+    }
+    std::remove(path.c_str());
+    return text;
+  };
+
+  for (std::size_t shift = 0; shift < 5; ++shift) {
+    std::string expected = "#" + std::string(shift, 'x') + "\n\n";
+    while (expected.size() < 140000)
+      expected += "10 2\n";
+    for (const std::string ending : { "\n", "\r\n", "\r" }) {
+      CAPTURE(shift);
+      CAPTURE(ending.size());
+      std::string bytes;
+      for (const char c : expected) {
+        if (c == '\n')
+          bytes += ending;
+        else
+          bytes += c;
+      }
+      unsigned long long size = 0;
+      const bool same = readBack(bytes, size) == expected;
+      CHECK(same);
+      CHECK(size == bytes.size());
+    }
+  }
+
+  unsigned long long size = 0;
+  CHECK(readBack("1 2\r\r\n2 3\r3 1\n\r4 1", size) == "1 2\n\n2 3\n3 1\n\n4 1");
+  CHECK(readBack("\r", size) == "\n");
+}
+
+// A blank line holds a "\r" in a CRLF file if nothing translates it, and a line of
+// spaces or a tab is just as blank.
 TEST_CASE("NetworkInputParser skips whitespace-only lines, also with CRLF line endings [fast][core][parser]")
 {
   const auto network = infomap::test::tempFilePath("infomap_blank_lines.net");

@@ -7,6 +7,7 @@ import {
   integerText,
   listArgument,
   numberText,
+  refuseUnknownOptions,
   repeatedFlag,
   textArgument,
 } from "./input-values";
@@ -109,6 +110,82 @@ export type Arguments = Partial<{
   version: boolean;
 }>;
 
+const optionNames: readonly string[] = [
+  "skipAdjustBipartiteFlow",
+  "bipartiteTeleportation",
+  "weightThreshold",
+  "noSelfLinks",
+  "nodeLimit",
+  "matchableMultilayerIds",
+  "clusterData",
+  "assignToNeighbouringModule",
+  "metaData",
+  "metaDataRate",
+  "metaDataUnweighted",
+  "noInfomap",
+  "outName",
+  "noFileOutput",
+  "tree",
+  "ftree",
+  "clu",
+  "cluLevel",
+  "output",
+  "hideBipartiteNodes",
+  "printAllTrials",
+  "noOverwrite",
+  "printConfigFingerprint",
+  "timingJson",
+  "summaryJson",
+  "manifestJson",
+  "memoryReport",
+  "verbose",
+  "silent",
+  "twoLevel",
+  "flowModel",
+  "directed",
+  "recordedTeleportation",
+  "useNodeWeightsAsFlow",
+  "toNodes",
+  "teleportationProbability",
+  "maxFlowIterations",
+  "minFlowIterations",
+  "flowTolerance",
+  "regularized",
+  "regularizationStrength",
+  "intraRegularizationStrength",
+  "interRegularizationStrength",
+  "multilayerSkipAbsentNodes",
+  "entropyCorrected",
+  "entropyCorrectionStrength",
+  "markovTime",
+  "variableMarkovTime",
+  "variableMarkovDamping",
+  "variableMarkovMinScale",
+  "preferredNumberOfModules",
+  "preferredNumberOfLevels",
+  "preferredNumberOfLevelsStrength",
+  "multilayerRelaxRate",
+  "multilayerRelaxLimit",
+  "multilayerRelaxLimitUp",
+  "multilayerRelaxLimitDown",
+  "multilayerRelaxByJsd",
+  "multilayerRelaxToSelf",
+  "seed",
+  "numTrials",
+  "coreLoopLimit",
+  "coreLevelLimit",
+  "tuneIterationLimit",
+  "coreLoopCodelengthThreshold",
+  "tuneIterationRelativeThreshold",
+  "fastHierarchicalSolution",
+  "converge",
+  "preferModularSolution",
+  "numRandomMoves",
+  "maxDegreeForRandomMoves",
+  "help",
+  "version",
+] satisfies (keyof Arguments)[];
+
 // The types above are checked at compile time only. Each value is checked again
 // here, so that one of another type is refused and not read as something else,
 // such as "false" as true, or an outName of "net --directed" as options.
@@ -117,6 +194,7 @@ export default function argumentsToString(args: Arguments) {
   if (Array.isArray(args)) {
     throw new TypeError("args must be a string or an object, got an array");
   }
+  refuseUnknownOptions(args, optionNames);
   let result = "";
 
   if (flagValue(args.skipAdjustBipartiteFlow, "skipAdjustBipartiteFlow"))

@@ -14,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <cstring>
 #include <iomanip>
 #include <sstream>
 #include <stdexcept>
@@ -122,14 +123,6 @@ namespace {
   // A multiple of the stripe size, so only the last chunk leaves a remainder.
   constexpr std::size_t CHUNK_SIZE = 65536;
   static_assert(CHUNK_SIZE % XXH_STRIPE == 0, "chunks must hold whole stripes");
-
-  // On Windows a text file ends its lines in "\r\n" and a text stream gives "\n". The
-  // file is read as bytes here, for the hash, so the readers get the same from load().
-#ifdef _WIN32
-  constexpr bool TRANSLATE_LINE_ENDINGS = true;
-#else
-  constexpr bool TRANSLATE_LINE_ENDINGS = false;
-#endif
 
   bool isBlankByte(char c)
   {
@@ -267,16 +260,19 @@ private:
     if (firstChunk && got >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
       m_data.erase(m_data.begin() + static_cast<std::ptrdiff_t>(offset), m_data.begin() + static_cast<std::ptrdiff_t>(offset) + 3);
 
-    if (TRANSLATE_LINE_ENDINGS)
-      translateLineEndings(offset);
+    translateLineEndings(offset);
     setg(m_data.data(), m_data.data() + consumed, m_data.data() + m_data.size());
     return !m_atEnd || m_data.size() > offset;
   }
 
-  // Turns "\r\n" into "\n" from `offset` on. A "\r" that ends the chunk is held back
-  // until the next one shows whether a "\n" follows it.
+  // Turns the line endings of Windows ("\r\n") and of old Mac files ("\r") into "\n"
+  // from `offset` on. The readers split lines at "\n" and take "\r" as a blank, so
+  // a file with "\r" alone was one long line to them. A "\r" that ends the chunk is
+  // held back until the next one shows whether a "\n" follows it.
   void translateLineEndings(std::size_t offset)
   {
+    if (!m_heldReturn && std::memchr(m_data.data() + offset, '\r', m_data.size() - offset) == nullptr)
+      return;
     if (m_heldReturn)
       m_data.insert(m_data.begin() + static_cast<std::ptrdiff_t>(offset), '\r');
     m_heldReturn = false;
@@ -288,8 +284,9 @@ private:
           m_heldReturn = true;
           break;
         }
-        if (!last && m_data[in + 1] == '\n')
-          continue;
+        if (last || m_data[in + 1] != '\n')
+          m_data[out++] = '\n';
+        continue;
       }
       m_data[out++] = m_data[in];
     }

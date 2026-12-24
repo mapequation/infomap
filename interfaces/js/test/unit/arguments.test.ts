@@ -32,6 +32,27 @@ describe("argumentsToString", () => {
     ).toBe(" -vvv -FF --version");
   });
 
+  describe("refuses options that do not exist", () => {
+    test.each([
+      [{ numTrails: 5 }, "args got unknown option(s): numTrails"],
+      [
+        { twolevel: true, "num-trials": 5, num_threads: 1 },
+        "args got unknown option(s): twolevel (did you mean twoLevel?), " +
+          "num-trials (did you mean numTrials?), num_threads",
+      ],
+      [{ toString: true }, "args got unknown option(s): toString"],
+    ])("%j", (args, message) => {
+      expect(() => argumentsToString(args as never)).toThrow(
+        new TypeError(message),
+      );
+    });
+
+    test("an option without a value is not given, whatever its name", () => {
+      const args = { numTrails: undefined, twolevel: null, twoLevel: true };
+      expect(argumentsToString(args as never)).toBe(" --two-level");
+    });
+  });
+
   // The engine splits its argument string at blanks outside double quotes, so a
   // value with a blank in it is quoted and stays one value. Without the quotes
   // it would be read as options and change the run.

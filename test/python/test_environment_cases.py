@@ -64,6 +64,10 @@ def crlf(text: str) -> bytes:
 
 FILE_FORMS = {
     "Windows line endings": crlf,
+    "old Mac line endings": lambda text: text.replace("\n", "\r").encode(),
+    "mixed line endings": lambda text: (
+        text.replace("\n", "\r\n", 2).replace("\n", "\r", 3).encode()
+    ),
     "byte order mark": lambda text: BOM + text.encode(),
     "byte order mark and Windows line endings": lambda text: BOM + crlf(text),
     "no final newline": lambda text: text.rstrip("\n").encode(),

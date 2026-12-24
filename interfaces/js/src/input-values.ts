@@ -139,3 +139,23 @@ export function listArgument(value: unknown, where: string): string {
   }
   return quoteArgument(value.join(","));
 }
+
+/**
+ * Refuses an option that does not exist, which would otherwise be left out of the
+ * run without a word. One that is null or undefined is not given.
+ */
+export function refuseUnknownOptions(
+  options: object,
+  names: readonly string[],
+): void {
+  const plain = (name: string) => name.replace(/[-_]/g, "").toLowerCase();
+  const unknown = Object.entries(options)
+    .filter(([name, value]) => value != null && !names.includes(name))
+    .map(([name]) => {
+      const meant = names.find((known) => plain(known) === plain(name));
+      return meant ? `${name} (did you mean ${meant}?)` : name;
+    });
+  if (unknown.length > 0) {
+    throw new TypeError(`args got unknown option(s): ${unknown.join(", ")}`);
+  }
+}
