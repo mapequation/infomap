@@ -311,7 +311,7 @@ void ProgramInterface::exitWithUsage(bool showAdvanced) const
   // signal, which a shell turns into 128 plus the signal number (see main.cpp).
   Log() << "\nExit status\n-----------\n";
   Log() << fmt::format(
-      FMT_STRING("  {} on success, {} for invalid arguments, {} when input cannot be read or parsed, {} when output cannot be written, {} for an internal error.\n"
+      FMT_STRING("  {} on success, {} for invalid arguments, {} when input cannot be read or parsed or holds no nodes, {} when output cannot be written, {} for an internal error.\n"
                  "  An interrupted run ends by the signal that interrupted it, which a shell reports as {} for SIGINT (Ctrl-C) and 143 for SIGTERM. On Windows it exits with {}.\n"),
       exitCodeValue(ExitCode::Success),
       exitCodeValue(ExitCode::InvalidArguments),

@@ -159,7 +159,10 @@ void Network::printSummary()
   console.metric("Links", fmt::to_string(numLinks()));
   console.metric("Total weight", fmt::format(FMT_STRING("{:g}"), m_totalLinkWeightAdded));
   if (m_numLinksIgnoredByWeightThreshold > 0) {
-    console.metric("Ignored by threshold", fmt::format(FMT_STRING("{} links, weight {:g} ({})"), m_numLinksIgnoredByWeightThreshold, m_totalLinkWeightIgnored, Console::percent(m_totalLinkWeightIgnored / (m_totalLinkWeightIgnored + m_totalLinkWeightAdded) * 100)));
+    const double totalWeight = m_totalLinkWeightIgnored + m_totalLinkWeightAdded;
+    // Links of zero weight only have no share of the weight to show.
+    const std::string share = totalWeight > 0.0 ? fmt::format(FMT_STRING(" ({})"), Console::percent(m_totalLinkWeightIgnored / totalWeight * 100)) : "";
+    console.metric("Ignored by threshold", fmt::format(FMT_STRING("{} links, weight {:g}{}"), m_numLinksIgnoredByWeightThreshold, m_totalLinkWeightIgnored, share));
   }
 }
 
