@@ -95,9 +95,12 @@ Entropy bias correction (``BiasedMapEquation``)
     Miller, "Note on the bias of information estimates" (1955): the plug-in
     entropy of a ``K``-symbol distribution estimated from ``n`` samples is
     biased low by ``(K - 1) / (2 n)`` nats. Each codebook with ``K`` codewords
-    is charged ``(K - 1) / (2 D ln 2)`` bits, where ``D`` is the total degree,
-    the number of observed walk steps (``2 * sum(w) - sum(w_self)``, or the
-    unweighted count if that is larger). The usage rate of a codebook cancels
+    is charged ``(K - 1) / (2 D ln 2)`` bits, where ``D`` is the number of
+    observed walk steps, the ``n`` above. An undirected link of weight ``w`` is
+    walked ``w`` times in each direction and a self-link ``w`` times, so ``D``
+    is the total degree ``2 * sum(w) - sum(w_self)``. An arc is walked ``w``
+    times in its one direction, so ``D = sum(w)`` (#1204, #1560). ``D`` is the
+    unweighted count of the same steps if that is larger. The usage rate of a codebook cancels
     against the ``1/(u D)`` sample size, so every codebook costs the same per
     free parameter. A module has an exit codeword unless the walker can never
     leave it, which is when it and all its ancestors below the root are only
@@ -180,21 +183,25 @@ class Codelength:
 
 
 def total_degree(
-    weights: Iterable[tuple[Hashable, Hashable, float]], *, undirected: bool = False
+    weights: Iterable[tuple[Hashable, Hashable, float]],
+    *,
+    undirected: bool = False,
+    arcs: bool = False,
 ) -> float:
-    """Number of observed walk steps: ``2 sum(w) - sum(w_self)``.
+    """Number of observed walk steps: ``2 sum(w) - sum(w_self)``, or ``sum(w)`` for ``arcs``.
 
     Falls back to the unweighted link count when the weights average below 1,
-    since the bias correction is about discrete counts. On undirected input a
-    pair listed as ``a b`` and ``b a`` is one link.
+    since the bias correction is about discrete counts. On ``undirected`` input a
+    pair listed as ``a b`` and ``b a`` is one link. With ``arcs`` each link is
+    walked in its own direction only.
     """
     weighted = 0.0
     links = set()
     for source, target, weight in weights:
-        self_link = source == target
-        weighted += weight if self_link else 2 * weight
+        one_way = arcs or source == target
+        weighted += weight if one_way else 2 * weight
         links.add(frozenset((source, target)) if undirected else (source, target))
-    unweighted = sum(1 if len(set(link)) == 1 else 2 for link in links)
+    unweighted = sum(1 if arcs or len(set(link)) == 1 else 2 for link in links)
     return max(weighted, unweighted)
 
 
