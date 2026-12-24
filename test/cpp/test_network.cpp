@@ -17,6 +17,7 @@
 #include <fstream>
 #include <limits>
 #include <map>
+#include <sstream>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -2065,4 +2066,80 @@ TEST_CASE("A multilayer link line with a weight that cannot be read is refused")
   CHECK_THROWS_AS(parseMultilayerLink("1 2 2 3 0,5"), std::runtime_error);
   CHECK_THROWS_AS(parseMultilayerIntraLink("1 2 3 heavy"), std::runtime_error);
   CHECK_THROWS_AS(parseMultilayerInterLink("1 2 3 0.5x"), std::runtime_error);
+}
+
+TEST_CASE("A node row with a weight that cannot be read is refused [fast][core][parser]")
+{
+  struct Vertices {
+    std::vector<infomap::input::ParsedVertex> rows;
+    void onPhysicalNode(const infomap::input::ParsedVertex& vertex) { rows.push_back(vertex); }
+  };
+  const auto parseVertex = [](const std::string& line) {
+    std::istringstream file(line + "\n");
+    Vertices sink;
+    infomap::input::detail::ParseProgress progress;
+    infomap::input::detail::parseVertices(file, "*Vertices", sink, progress);
+    REQUIRE(sink.rows.size() == 1);
+    return sink.rows.front();
+  };
+  const auto parseState = infomap::input::detail::parseStateNode;
+
+  for (const char* line : { "1 \"a b\"", "1 \"a b\"  ", "1 \"a b\" # comment", "1 a", "1 a # comment" }) {
+    CAPTURE(line);
+    CHECK_FALSE(parseVertex(line).hasWeight);
+    CHECK(parseVertex(line).weight == 1.0);
+  }
+  // A column after the weight is not the weight.
+  for (const char* line : { "1 \"a b\" 0.5", "1 \"a b\"0.5", "1 a 0.5", "1 a 5e-1#comment", "1 \"a\" 0.5 0.7 ellipse" }) {
+    CAPTURE(line);
+    CHECK(parseVertex(line).hasWeight);
+    CHECK(parseVertex(line).weight == 0.5);
+  }
+  for (const char* line : { "1 \"a\" 0,5", "1 \"a\" heavy", "1 \"a\" 0.5x", "1 \"a\" true", "1 Node One", "1 Node One 0.5" }) {
+    CAPTURE(line);
+    CHECK_THROWS_WITH_AS(parseVertex(line), doctest::Contains("Can't read the node weight"), std::runtime_error);
+  }
+
+  for (const char* line : { "1 2", "1 2 \"a b\"", "1 2\"a b\"", "1 2 # comment", "1 2#comment" }) {
+    CAPTURE(line);
+    CHECK(parseState(line).node.physicalId == 2);
+    CHECK_FALSE(parseState(line).hasWeight);
+  }
+  for (const char* line : { "1 2 0.5", "1 2 \"a b\" 0.5", "1 2 \"a\" 0.5 7" }) {
+    CAPTURE(line);
+    CHECK(parseState(line).hasWeight);
+    CHECK(parseState(line).node.weight == 0.5);
+  }
+  for (const char* line : { "1 2 0,5", "1 2 name", "1 2 \"a\" heavy", "1 2 \"a\" 0.5x" }) {
+    CAPTURE(line);
+    CHECK_THROWS_WITH_AS(parseState(line), doctest::Contains("Can't read the state node weight"), std::runtime_error);
+  }
+  for (const char* line : { "1 2.5", "1 2.5 \"a\"", "1 2n", "1 2,3", "1 2e1" }) {
+    CAPTURE(line);
+    CHECK_THROWS_WITH_AS(parseState(line), doctest::Contains("must be followed by a blank"), std::runtime_error);
+  }
+}
+
+TEST_CASE("A bipartite start id that is not a non-negative integer is refused [fast][core][parser]")
+{
+  struct Bipartite {
+    unsigned int startId = 0;
+    void onBipartiteStart(unsigned int id) { startId = id; }
+    void onBipartiteLink(const std::string&, const infomap::input::ParsedLink&) {}
+  };
+  const auto startId = [](const std::string& heading) {
+    std::istringstream file("");
+    Bipartite sink;
+    infomap::input::detail::parseBipartiteLinks(file, heading, sink);
+    return sink.startId;
+  };
+
+  for (const char* heading : { "*Bipartite 5", "*bipartite\t5 ", "*Bipartite 5 # comment", "*Bipartite 5\r" }) {
+    CAPTURE(heading);
+    CHECK(startId(heading) == 5);
+  }
+  for (const char* heading : { "*Bipartite", "*Bipartite -1", "*Bipartite 2.5", "*Bipartite 5n", "*Bipartite five", "*Bipartite 4294967296" }) {
+    CAPTURE(heading);
+    CHECK_THROWS_WITH_AS(startId(heading), doctest::Contains("Can't parse bipartite start id"), std::runtime_error);
+  }
 }
