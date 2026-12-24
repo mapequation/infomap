@@ -20,6 +20,7 @@
 #include <sstream>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #ifndef _WIN32
@@ -1659,7 +1660,7 @@ TEST_CASE("JSON fields inside nested objects do not reach the node or edge (#145
     out << R"({"format":"infomap-network","version":"1.0","directed":false,)"
         << R"("nodes":[{"id":1,"name":"a","attrs":{"id":4,"weight":9,"name":"x"}},)"
         << R"({"id":2,"name":"b","tags":[{"name":"q"},"y",7]},{"id":3,"name":"c","path":[1,2]}],)"
-        << R"("edges":[{"source":1,"target":2,"attrs":{"weight":50,"source":7}},{"source":2,"target":3,"weight":[8]}]})";
+        << R"("edges":[{"source":1,"target":2,"attrs":{"weight":50,"source":7}},{"source":2,"target":3,"list":[8,{"weight":8}]}]})";
   }
 
   FakeInputSink sink;
@@ -1762,6 +1763,73 @@ TEST_CASE("JSON node and state weights must be finite and non-negative [fast][co
   CHECK(parses(header + R"("nodes":[{"id":1,"weight":0.0}],"edges":[{"source":1,"target":2}]})"));
   CHECK_FALSE(parses(header + R"("nodes":[{"id":1,"weight":-1.0}],"edges":[{"source":1,"target":2}]})"));
   CHECK_FALSE(parses(header + R"("states":[{"id":1,"node":1,"weight":-2.5}],"links":[{"source":1,"target":2}]})"));
+}
+
+TEST_CASE("A JSON value of the wrong type is refused and named [fast][core][parser][json]")
+{
+  const auto parse = [](const std::string& fields) {
+    const std::string path = "json_wrong_type_test.json";
+    {
+      std::ofstream out(path.c_str());
+      out << R"({"format":"infomap-network","version":"1.0",)" << fields << "}";
+    }
+    FakeInputSink sink;
+    try {
+      infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+    } catch (const std::runtime_error&) {
+      std::remove(path.c_str());
+      throw;
+    }
+    std::remove(path.c_str());
+    return sink;
+  };
+  const std::string edges = R"("edges":[{"source":1,"target":2}])";
+
+  const std::vector<std::pair<std::string, const char*>> refused = {
+    { R"("edges":[{"source":1,"target":2},{"source":1,"target":2,"weight":null}])", "Invalid JSON field edges[1].weight: expected a number, got null" },
+    { R"("edges":[{"source":"1","target":2}])", "Invalid JSON field edges[0].source: expected a number, got a string" },
+    { R"("edges":[{"source":1,"target":2,"layers":[1]}])", "Invalid JSON field edges[0].layers: layers require \"type\": \"multilayer\"" },
+    { R"("edges":[[1,2]])", "Invalid JSON value edges[0]: expected an object, got an array" },
+    { R"("edges":{})", "Invalid JSON field 'edges': expected an array, got an object" },
+    { R"("nodes":[])", "infomap-network is missing the required 'edges' field" },
+    { R"("nodes":null,)" + edges, "Invalid JSON field 'nodes': expected an array, got null" },
+    { R"("nodes":[{"id":1,"name":7}],)" + edges, "Invalid JSON field nodes[0].name: expected a string, got a number" },
+    { R"("nodes":[{"id":1,"label":"a"}],)" + edges, "Invalid JSON field nodes[0].label: the name of a node is given as 'name'" },
+    { R"("nodes":[{"id":1,"path":["1"]}],)" + edges, "Invalid JSON field nodes[0].path[]: expected a number, got a string" },
+    { R"("nodes":[{"id":1,"path":[]}],)" + edges, "Invalid JSON field nodes[0].path: expected at least one module" },
+    { R"("states":[{"id":1,"node":1,"meta":1}],)" + edges, "Invalid JSON field states[0].meta: metadata is given on nodes[]" },
+    { R"("directed":"true",)" + edges, "Invalid JSON field 'directed': expected a boolean, got a string" },
+    { R"("type":null,)" + edges, "Invalid JSON field 'type': expected a string, got null" },
+    { R"("layers":[1],)" + edges, "Invalid JSON field 'layers': layers are given on each edge, as edges[].layers" },
+    { R"("type":"bipartite","bipartiteStartId":-1,)" + edges, "Invalid bipartiteStartId '-1' (must be a non-negative integer <= 4294967295)" },
+    { R"("type":"bipartite","bipartiteStartId":1.5,)" + edges, "Invalid bipartiteStartId '1.5' (must be a non-negative integer <= 4294967295)" },
+  };
+  for (const auto& document : refused) {
+    CAPTURE(document.first);
+    CHECK_THROWS_WITH_AS(parse(document.first), document.second, std::runtime_error);
+  }
+
+  // An integral double is an integer here too, as it is for the ids.
+  CHECK(parse(R"("type":"bipartite","bipartiteStartId":2.0,)" + edges).bipartiteStartId == 2);
+  // The type of an unknown field does not matter.
+  CHECK(parse(R"("comment":null,"edges":[{"source":1,"target":2,"tags":["a",null]}])").links.size() == 1);
+}
+
+TEST_CASE("A JSON node without a name keeps its id as name [fast][core][parser][json]")
+{
+  const std::string path = "json_unnamed_node_test.json";
+  {
+    std::ofstream out(path.c_str());
+    out << R"({"format":"infomap-network","version":"1.0","nodes":[{"id":1},{"id":2,"weight":2},{"id":3,"name":"c"},{"id":4,"name":""}],"edges":[{"source":1,"target":2}]})";
+  }
+  Config config;
+  config.silent = true;
+  Network network(config);
+  network.readInputData(path);
+  std::remove(path.c_str());
+
+  CHECK(network.numNodes() == 4);
+  CHECK(network.names() == std::map<unsigned int, std::string> { { 3, "c" }, { 4, "" } });
 }
 
 TEST_CASE("addMultilayerNode records the state node name it is given [fast][core][network]")

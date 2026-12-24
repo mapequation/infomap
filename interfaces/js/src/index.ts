@@ -1,10 +1,7 @@
 import argumentsToString from "./arguments";
 import { disablesFileOutput } from "./file-output";
 import { splitArguments } from "./split-arguments";
-import fileToString, {
-  type TreeNode as Node,
-  type TreeStateNode as StateNode,
-} from "./filetypes";
+import fileToString from "./filetypes";
 import networkToString from "./network";
 import { withInitialPartition } from "./initial-partition";
 export type {
@@ -54,14 +51,41 @@ export type Module = {
   }[];
 };
 
+/** A file the run read, as Infomap saw it. */
+export interface InputIdentity {
+  path: string;
+  /** In bytes. */
+  size: number;
+  /** Modification time in seconds since 1970. */
+  mtime: number;
+  /** 16 hexadecimal digits. */
+  hash: string;
+}
+
+// Header, OutputNode, OutputStateNode and Module mirror
+// test/schemas/json/partition-output.schema.json.
 export interface Header {
   version: string;
   args: string;
   startedAt: string;
   completedIn: number;
   codelength: number;
+  seed: number;
+  /** The first trial of a sharded run, counted from 1. */
+  trialOffset?: number;
+  /** Trials that were run. */
+  trials: number;
+  /** Trials that were asked for. */
+  numTrials: number;
+  /** 16 hexadecimal digits, the same for runs with the same settings. */
+  configFingerprint?: string;
+  input?: InputIdentity;
+  clusterData?: InputIdentity;
+  metaData?: InputIdentity;
   numLevels: number;
   numTopModules: number;
+  /** Number of modules on each level, from the top. */
+  numModules: number[];
   relativeCodelengthSavings: number;
   directed: boolean;
   flowModel: string;
@@ -70,17 +94,37 @@ export interface Header {
   bipartiteStartId?: number;
 }
 
-// Node fields stay optional, because the JSON output omits them: a higher-order
-// network's physical JSON carries no `modules` at all, and `stateId`/`layerId` are not
-// in it either. Wrapping these in `Required` typed them as always present, so consumer
-// code dereferenced undefined with no compile error (#903). Measured on 2.15.0: nodes
-// of a first-order network have modules, of states.net and multilayer.net they do not.
-export type Tree<NodeType = Node> = Header & {
+export interface OutputNode {
+  path: number[];
+  /** Left out for the physical nodes of a higher-order network. */
+  modules?: number[];
+  name: string;
+  flow: number;
+  mec: number;
+  /** Metadata categories by column, counted from "0". Only for nodes that have any. */
+  metadata?: Record<string, string>;
+  id: number;
+}
+
+export interface OutputStateNode {
+  path: number[];
+  modules: number[];
+  name: string;
+  flow: number;
+  mec: number;
+  stateId: number;
+  /** Only for multilayer networks. */
+  layerId?: number;
+  /** The physical node. */
+  id: number;
+}
+
+export type Tree<NodeType = OutputNode> = Header & {
   nodes: NodeType[];
   modules: Module[];
 };
 
-export type StateTree = Tree<StateNode>;
+export type StateTree = Tree<OutputStateNode>;
 
 export interface Result {
   clu?: string;
@@ -354,18 +398,17 @@ class Infomap {
 }
 
 export {
-  Infomap as default,
-  Infomap,
-  parameters,
-  networkToString,
-  argumentsToString,
-};
-
-export {
   getResultFiles,
   getResultMetadata,
-  resultFormats,
   type ResultFile,
   type ResultFormat,
   type ResultMetadata,
+  resultFormats,
 } from "./result";
+export {
+  argumentsToString,
+  Infomap as default,
+  Infomap,
+  networkToString,
+  parameters,
+};
