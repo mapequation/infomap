@@ -14,6 +14,8 @@
 #include "../core/StateNetwork.h"
 #include "../utils/convert.h"
 
+#include <algorithm>
+
 namespace infomap {
 
 OutputView::OutputView(InfomapBase& infomap, const StateNetwork& network, bool states)
@@ -86,7 +88,7 @@ void OutputView::forEachTreeNode(const TreeCallback& callback)
 void OutputView::forEachModule(const ModuleCallback& callback)
 {
   auto linksByModulePath = moduleLinks();
-  const OutputModuleLinkMap emptyLinks;
+  const OutputModuleLinkFlows emptyLinks;
   for (auto it(m_infomap.iterModules()); !it.isEnd(); ++it) {
     const auto path = io::stringify(it.path(), ":");
     const auto& module = *it;
@@ -138,7 +140,7 @@ namespace {
     const InfoNode* module = nullptr;
     unsigned int childIndex = 0;
     unsigned int depth = 0;
-    mutable OutputModuleLinkMap* links = nullptr; // set by the first link within the module
+    mutable OutputModuleLinkFlows* links = nullptr; // set by the first link within the module
   };
 
   class ModulePositions {
@@ -175,6 +177,31 @@ namespace {
   private:
     std::unordered_map<const InfoNode*, ModulePosition> m_positions;
   };
+
+  // Sorts by module pair, with one row for each and the flows added in the order they came.
+  void sumByModulePair(OutputModuleLinkFlows& links)
+  {
+    std::stable_sort(links.begin(), links.end(), [](const OutputModuleLinkFlow& lhs, const OutputModuleLinkFlow& rhs) { return lhs.first < rhs.first; });
+    std::size_t numRows = 0;
+    for (std::size_t i = 0; i < links.size(); ++i) {
+      if (numRows > 0 && links[numRows - 1].first == links[i].first)
+        links[numRows - 1].second += links[i].second;
+      else
+        links[numRows++] = links[i];
+    }
+    links.resize(numRows);
+  }
+
+  // Many links can join the same two modules, so sum them each time the storage is full.
+  void addLinkFlow(OutputModuleLinkFlows& links, const OutputModuleLink& modulePair, double flow)
+  {
+    if (links.size() == links.capacity() && links.size() >= 1024) {
+      sumByModulePair(links);
+      if (links.size() > links.capacity() / 2)
+        links.reserve(links.capacity() * 2);
+    }
+    links.emplace_back(modulePair, flow);
+  }
 
 } // namespace
 
@@ -216,7 +243,7 @@ OutputModuleLinks OutputView::moduleLinks()
     auto modulePair = std::make_pair(sourceChildIndex + 1, targetChildIndex + 1);
     if (undirected && modulePair.first > modulePair.second)
       std::swap(modulePair.first, modulePair.second);
-    (*sourceParent->links)[modulePair] += flow;
+    addLinkFlow(*sourceParent->links, modulePair, flow);
   };
 
   for (auto& leaf : m_infomap.leafNodes()) {
@@ -225,6 +252,9 @@ OutputModuleLinks OutputView::moduleLinks()
       addLink(sourceLeaf, stateTargets.at(link->target->stateId), link->data.flow);
     }
   }
+
+  for (auto& module : moduleLinks)
+    sumByModulePair(module.second);
 
   return moduleLinks;
 }

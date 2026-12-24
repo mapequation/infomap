@@ -61,8 +61,9 @@ struct OutputStateNodeTarget {
 
 using OutputModulePath = std::string;
 using OutputModuleLink = std::pair<unsigned int, unsigned int>;
-using OutputModuleLinkMap = std::map<OutputModuleLink, double>;
-using OutputModuleLinks = std::map<OutputModulePath, OutputModuleLinkMap>;
+using OutputModuleLinkFlow = std::pair<OutputModuleLink, double>;
+using OutputModuleLinkFlows = std::vector<OutputModuleLinkFlow>; // sorted, one for each module pair
+using OutputModuleLinks = std::map<OutputModulePath, OutputModuleLinkFlows>;
 
 struct OutputModuleRow {
   OutputModulePath jsonPath;
@@ -71,7 +72,7 @@ struct OutputModuleRow {
   double exitFlow = 0.0;
   unsigned int numChildren = 0;
   double codelength = 0.0;
-  const OutputModuleLinkMap& links;
+  const OutputModuleLinkFlows& links;
 };
 
 class OutputView {
