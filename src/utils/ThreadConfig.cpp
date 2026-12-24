@@ -88,9 +88,11 @@ namespace {
       return 0;
     }
     try {
+      // long long, not long: long is 32 bits on Windows, where UINT_MAX cast to it is
+      // -1, so no count passed the upper bound and every variable read as unset.
       std::size_t consumed = 0;
-      const long value = std::stol(text, &consumed);
-      if (consumed == text.size() && value > 0 && value <= static_cast<long>(std::numeric_limits<unsigned int>::max())) {
+      const long long value = std::stoll(text, &consumed);
+      if (consumed == text.size() && value > 0 && value <= static_cast<long long>(std::numeric_limits<unsigned int>::max())) {
         return static_cast<unsigned int>(value);
       }
       return 0;
