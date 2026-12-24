@@ -85,6 +85,16 @@ def test_empty_network_returns_input_exit_code(infomap_bin, work):
         assert "Network is empty" in result.stderr, (name, result.stderr)
 
 
+def test_summary_of_zero_weight_links_shows_no_share(infomap_bin, work):
+    make_workdir(work)
+    (work / "zero_weights.net").write_text("1 2 0\n2 3 0\n", encoding="utf-8")
+
+    result = run(infomap_bin, "zero_weights.net", "out", cwd=work)
+
+    assert "2 links, weight 0\n" in result.stdout, result.stdout
+    assert "nan" not in result.stdout, result.stdout
+
+
 def test_missing_precomputed_flow_returns_input_exit_code(infomap_bin, work):
     make_workdir(work)
 
@@ -716,6 +726,7 @@ def main(argv):
             test_missing_input_returns_input_exit_code,
             test_malformed_cluster_data_returns_input_exit_code,
             test_empty_network_returns_input_exit_code,
+            test_summary_of_zero_weight_links_shows_no_share,
             test_missing_precomputed_flow_returns_input_exit_code,
             test_no_overwrite_returns_output_exit_code,
             test_no_overwrite_preflight_writes_no_files_when_one_target_exists,
