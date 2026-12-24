@@ -2600,8 +2600,7 @@ void InfomapBase::generateSubNetwork(Network& network)
     // The tree drops self-links below, so a node whose only out-link is a self-link has
     // no out-edges there, but the flow calculation did not take it for dangling (#1182).
     // Keep the network's classification for initEnterExitFlow.
-    if (network.isDangling(network.indexOfId(networkNode.id)))
-      node->data.danglingFlow = networkNode.flow;
+    node->dangling = network.isDangling(network.indexOfId(networkNode.id));
     // Only regularized-multilayer flow consumes layerTeleFlowData; populating it
     // unconditionally would allocate an InfoNodeExtras for every node and defeat
     // the out-of-line shrink (extras must stay null in the common case).
@@ -3244,9 +3243,8 @@ void InfomapBase::initEnterExitFlow()
     for (auto* n : m_leafNodes) {
       auto& node = *n;
       node.data.teleportFlow = alpha * node.data.flow;
-      node.data.teleportSourceFlow = node.data.flow;
       // Set by generateSubNetwork from the network, which still has the self-links
-      if (node.data.danglingFlow > 0.0) {
+      if (node.dangling) {
         node.data.teleportFlow = node.data.flow;
         m_sumDanglingFlow += node.data.flow;
       }
@@ -3260,17 +3258,17 @@ void InfomapBase::initEnterExitFlow()
         edge.target->data.enterFlow += edge.data.flow;
       }
       if (recordsTeleportation()) {
+        const double danglingFlow = node.dangling ? node.data.flow : 0.0;
         // Don't let self-teleportation add to the enter/exit flow (i.e. multiply with (1.0 - node.data.teleportWeight))
-        node.data.exitFlow += (alpha * node.data.flow + beta * node.data.danglingFlow) * (1.0 - node.data.teleportWeight);
-        node.data.enterFlow += (alpha * (1.0 - node.data.flow) + beta * (m_sumDanglingFlow - node.data.danglingFlow)) * node.data.teleportWeight;
+        node.data.exitFlow += (alpha * node.data.flow + beta * danglingFlow) * (1.0 - node.data.teleportWeight);
+        node.data.enterFlow += (alpha * (1.0 - node.data.flow) + beta * (m_sumDanglingFlow - danglingFlow)) * node.data.teleportWeight;
       }
     }
   } else {
     for (auto* n : m_leafNodes) {
       auto& node = *n;
       node.data.teleportFlow = alpha * node.data.flow;
-      node.data.teleportSourceFlow = node.data.flow;
-      if (node.data.danglingFlow > 0.0) {
+      if (node.dangling) {
         node.data.teleportFlow = node.data.flow;
       }
       for (InfoEdge* e : node.outEdges()) {
@@ -3302,9 +3300,7 @@ void InfomapBase::aggregateFlowValuesFromLeafToRoot()
     if (!node.isRoot()) {
       node.parent->data.flow += node.data.flow;
       node.parent->data.teleportFlow += node.data.teleportFlow;
-      node.parent->data.teleportSourceFlow += node.data.teleportSourceFlow;
       node.parent->data.teleportWeight += node.data.teleportWeight;
-      node.parent->data.danglingFlow += node.data.danglingFlow;
     }
     // Don't aggregate enter and exit flow
     if (!node.isLeaf()) {
