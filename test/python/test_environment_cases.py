@@ -195,8 +195,19 @@ def test_a_thread_variable_of_any_value_does_not_change_the_result(
 
 
 def test_an_almost_empty_environment_does_not_change_the_result(tmp_path):
-    # What the interpreter itself needs to start, and nothing else.
-    keep = ("SYSTEMROOT", "PATH", "PYTHONPATH", "VIRTUAL_ENV", "LD_LIBRARY_PATH")
+    # What the interpreter needs to start and to load the extension, and
+    # nothing else. A sanitizer build loads only with its runtime preloaded.
+    keep = (
+        "SYSTEMROOT",
+        "PATH",
+        "PYTHONPATH",
+        "VIRTUAL_ENV",
+        "LD_LIBRARY_PATH",
+        "LD_PRELOAD",
+        "DYLD_INSERT_LIBRARIES",
+        "ASAN_OPTIONS",
+        "UBSAN_OPTIONS",
+    )
     env = {key: os.environ[key] for key in keep if key in os.environ}
     assert child(tmp_path, env=env) == child(tmp_path)
 
