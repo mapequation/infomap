@@ -2027,3 +2027,42 @@ TEST_CASE("The number reader does not follow the locale of the process")
   CHECK(comma.value == 1.0);
   CHECK(comma.length == 1);
 }
+
+TEST_CASE("A link line with a weight that cannot be read is refused")
+{
+  using infomap::input::detail::parseLink;
+
+  CHECK(parseLink("1 2").weight == 1.0);
+  CHECK(parseLink("1 2  ").weight == 1.0);
+  CHECK(parseLink("1 2 # comment").weight == 1.0);
+  CHECK(parseLink("1 2#comment").weight == 1.0);
+  CHECK(parseLink("1 2 1.5").weight == 1.5);
+  CHECK(parseLink("1\t2\t2.5e-3").weight == 2.5e-3);
+  CHECK(parseLink("1 2 .5#comment").weight == 0.5);
+  // A column after the weight is not the weight.
+  CHECK(parseLink("1 2 1.5 2019").weight == 1.5);
+
+  for (const char* line : { "1 2 1,5", "1 2 true", "1 2 abc", "1 2 2.5abc", "1 2 1e", "1 2 [object Object]", "1 2 -", "1 2 ," }) {
+    CAPTURE(line);
+    CHECK_THROWS_WITH_AS(parseLink(line), doctest::Contains("is not a number"), std::runtime_error);
+  }
+  for (const char* line : { "1 2n", "1 2n 1", "1 2,3", "1 2.5" }) {
+    CAPTURE(line);
+    CHECK_THROWS_WITH_AS(parseLink(line), doctest::Contains("must be followed by a blank"), std::runtime_error);
+  }
+}
+
+TEST_CASE("A multilayer link line with a weight that cannot be read is refused")
+{
+  using infomap::input::detail::parseMultilayerInterLink;
+  using infomap::input::detail::parseMultilayerIntraLink;
+  using infomap::input::detail::parseMultilayerLink;
+
+  CHECK(parseMultilayerLink("1 2 2 3").weight == 1.0);
+  CHECK(parseMultilayerLink("1 2 2 3 0.5").weight == 0.5);
+  CHECK(parseMultilayerIntraLink("1 2 3 0.5").weight == 0.5);
+  CHECK(parseMultilayerInterLink("1 2 3 0.5").weight == 0.5);
+  CHECK_THROWS_AS(parseMultilayerLink("1 2 2 3 0,5"), std::runtime_error);
+  CHECK_THROWS_AS(parseMultilayerIntraLink("1 2 3 heavy"), std::runtime_error);
+  CHECK_THROWS_AS(parseMultilayerInterLink("1 2 3 0.5x"), std::runtime_error);
+}
