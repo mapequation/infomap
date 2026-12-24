@@ -19,8 +19,10 @@
 
 #include <algorithm>
 #include <cfloat>
+#include <clocale>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <limits>
 #include <map>
@@ -183,6 +185,36 @@ namespace input {
 #endif
     }
 
+    // strtod with "." as the decimal point, whatever the locale of the process.
+    // A program that embeds Infomap may have set a locale that writes decimals
+    // with a comma, and strtod then stops at the point: "2.5e-3" reads as 2.
+    inline double strtodWithPoint(const char* p, char** end)
+    {
+      const char* const decimalPoint = std::localeconv()->decimal_point;
+      if (decimalPoint[0] == '.' && decimalPoint[1] == '\0')
+        return std::strtod(p, end);
+
+      const char* tokenEnd = p;
+      while (*tokenEnd != '\0' && *tokenEnd != '#' && !isInputWhitespace(*tokenEnd))
+        ++tokenEnd;
+      std::string token(p, tokenEnd);
+      // The locale's own decimal point is not one in a network file.
+      const auto foreignPoint = token.find(decimalPoint);
+      if (foreignPoint != std::string::npos)
+        token.erase(foreignPoint);
+      const auto point = token.find('.');
+      const std::size_t pointLength = std::strlen(decimalPoint);
+      if (point != std::string::npos)
+        token.replace(point, 1, decimalPoint);
+      char* tokenParsedEnd = nullptr;
+      const double parsed = std::strtod(token.c_str(), &tokenParsedEnd);
+      auto consumed = static_cast<std::size_t>(tokenParsedEnd - token.c_str());
+      if (point != std::string::npos && consumed > point)
+        consumed -= pointLength - 1;
+      *end = const_cast<char*>(p) + consumed;
+      return parsed;
+    }
+
     inline bool parseOptionalDouble(const char*& p, double& value)
     {
       skipWhitespace(p);
@@ -197,7 +229,7 @@ namespace input {
       }
 
       char* end = nullptr;
-      const double parsed = std::strtod(p, &end);
+      const double parsed = strtodWithPoint(p, &end);
       if (end == p) {
         return false;
       }
