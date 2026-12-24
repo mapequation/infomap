@@ -23,6 +23,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <limits>
+#include <locale>
 #include <map>
 #include <set>
 #include <sstream>
@@ -133,56 +134,33 @@ namespace input {
       return true;
     }
 
-    // Plain decimals such as "0.25" or "-3", followed by whitespace, a comment or the
-    // end of the line, without the locale and generality of strtod, which took most
-    // of the time to parse a weighted link list. With at most 15 digits the digits
-    // form an exact double, and so does 10^k for k <= 22, so the one division is
-    // correctly rounded: the result is the same double strtod gives (Clinger's fast
-    // path). Anything else, and any platform that may evaluate doubles in extended
-    // precision, returns false and goes to strtod.
-    inline bool parseSimpleDecimal(const char* p, const char*& end, double& value)
+    // True if the text at `p` is `word`, in any case; `p` is then moved past it.
+    inline bool skipWord(const char*& p, const char* word)
     {
-#if defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD == 0
-      static const double powersOfTen[] = { 1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15 };
-      const bool negative = *p == '-';
-      if (*p == '-' || *p == '+') {
-        ++p;
+      const char* q = p;
+      for (; *word != '\0'; ++word, ++q) {
+        if ((*q | 0x20) != *word)
+          return false;
       }
-      unsigned long long digits = 0;
-      int numDigits = 0;
-      int numFractionDigits = 0;
-      const char* const start = p;
-      while (isDigit(*p)) {
-        digits = digits * 10 + static_cast<unsigned long long>(*p - '0');
-        ++numDigits;
-        ++p;
-      }
-      const bool haveIntegerDigits = p != start;
-      if (*p == '.') {
-        ++p;
-        while (isDigit(*p)) {
-          digits = digits * 10 + static_cast<unsigned long long>(*p - '0');
-          ++numDigits;
-          ++numFractionDigits;
-          ++p;
-        }
-      }
-      if ((!haveIntegerDigits && numFractionDigits == 0) || numDigits > 15)
-        return false;
-      if (!(*p == '\0' || *p == '#' || isInputWhitespace(*p)))
-        return false; // an exponent, a hex float or trailing text: leave it to strtod
-      const double magnitude = static_cast<double>(digits) / powersOfTen[numFractionDigits];
-      value = negative ? -magnitude : magnitude;
-      end = p;
+      p = q;
       return true;
-#else
-      (void)p;
-      (void)end;
-      (void)value;
-      return false;
-#endif
     }
 
+    // Reads a number the same way under every locale and on every platform:
+    //
+    //   [+-] digits [. digits] [(e|E) [+-] digits]     with a digit before or after the point
+    //   [+-] (inf | infinity | nan)                    in any case
+    //
+    // strtod is not used: it follows the locale of the process, and a program that
+    // embeds Infomap may have set one that writes decimals with a comma, where
+    // strtod stops at the point and reads "2.5e-3" as 2.
+    //
+    // The number ends where the grammar ends, so text glued to it is left for the
+    // caller. With at most 15 digits the digits form an exact double, and so does
+    // 10^k for k <= 22, so one multiplication or division is correctly rounded: the
+    // result is the double strtod gives (Clinger's fast path). Longer numbers, and
+    // any platform that may evaluate doubles in extended precision, go through a
+    // stream in the classic locale, which is correctly rounded too but slow.
     inline bool parseOptionalDouble(const char*& p, double& value)
     {
       skipWhitespace(p);
@@ -190,20 +168,80 @@ namespace input {
         return false;
       }
 
-      const char* simpleEnd = nullptr;
-      if (parseSimpleDecimal(p, simpleEnd, value)) {
-        p = simpleEnd;
+      const char* q = p;
+      const bool negative = *q == '-';
+      if (*q == '-' || *q == '+') {
+        ++q;
+      }
+      if (q[0] == '0' && (q[1] == 'x' || q[1] == 'X'))
+        throw std::runtime_error(fmt::format(FMT_STRING("Can't read the number at '{}': hexadecimal numbers are not supported."), p));
+
+      unsigned long long digits = 0;
+      int numDigits = 0;
+      int numFractionDigits = 0;
+      for (; isDigit(*q); ++q, ++numDigits) {
+        if (numDigits < 18)
+          digits = digits * 10 + static_cast<unsigned long long>(*q - '0');
+      }
+      if (*q == '.' && (numDigits > 0 || isDigit(q[1]))) {
+        ++q;
+        for (; isDigit(*q); ++q, ++numDigits, ++numFractionDigits) {
+          if (numDigits < 18)
+            digits = digits * 10 + static_cast<unsigned long long>(*q - '0');
+        }
+      }
+      if (numDigits == 0) {
+        if (skipWord(q, "infinity") || skipWord(q, "inf")) {
+          value = negative ? -std::numeric_limits<double>::infinity() : std::numeric_limits<double>::infinity();
+        } else if (skipWord(q, "nan")) {
+          value = std::numeric_limits<double>::quiet_NaN();
+        } else {
+          return false;
+        }
+        p = q;
         return true;
       }
 
-      char* end = nullptr;
-      const double parsed = std::strtod(p, &end);
-      if (end == p) {
-        return false;
+      int exponent = 0;
+      if (*q == 'e' || *q == 'E') {
+        const char* e = q + 1;
+        const bool negativeExponent = *e == '-';
+        if (*e == '-' || *e == '+') {
+          ++e;
+        }
+        if (isDigit(*e)) {
+          for (; isDigit(*e); ++e) {
+            if (exponent < 100000)
+              exponent = exponent * 10 + (*e - '0');
+          }
+          if (negativeExponent)
+            exponent = -exponent;
+          q = e;
+        }
       }
 
+#if defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD == 0
+      static const double powersOfTen[] = { 1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22 };
+      const int power = exponent - numFractionDigits;
+      if (numDigits <= 15 && power >= -22 && power <= 22) {
+        const double magnitude = power < 0 ? static_cast<double>(digits) / powersOfTen[-power] : static_cast<double>(digits) * powersOfTen[power];
+        value = negative ? -magnitude : magnitude;
+        p = q;
+        return true;
+      }
+#endif
+
+      std::istringstream number(std::string(p, q));
+      number.imbue(std::locale::classic());
+      double parsed = 0.0;
+      number >> parsed;
+      // The text is a well-formed number, so a failure says it is out of range: the
+      // stream then leaves the largest double for one too large, and zero or the
+      // nearest tiny double for one too small.
+      if (number.fail() && std::abs(parsed) >= std::numeric_limits<double>::max())
+        parsed = negative ? -std::numeric_limits<double>::infinity() : std::numeric_limits<double>::infinity();
       value = parsed;
-      p = end;
+      p = q;
       return true;
     }
 

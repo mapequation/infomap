@@ -261,6 +261,12 @@ private:
     if (m_atEnd)
       m_hash = m_hasher.finish(bytes + whole, got - whole);
 
+    // Editors on Windows mark a UTF-8 file with three bytes that are not part of
+    // the text. Left in place they glue onto the first id or heading of the file.
+    const bool firstChunk = m_loaded == got;
+    if (firstChunk && got >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
+      m_data.erase(m_data.begin() + static_cast<std::ptrdiff_t>(offset), m_data.begin() + static_cast<std::ptrdiff_t>(offset) + 3);
+
     if (TRANSLATE_LINE_ENDINGS)
       translateLineEndings(offset);
     setg(m_data.data(), m_data.data() + consumed, m_data.data() + m_data.size());
