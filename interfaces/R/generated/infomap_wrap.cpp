@@ -1746,6 +1746,10 @@ unsigned int readUnsignedId(const char* data, const std::string& kind, unsigned 
     if (!std::isfinite(floatValue) || floatValue < 0.0 || floatValue > static_cast<double>(std::numeric_limits<unsigned int>::max())) {
       throw std::runtime_error(std::string("NumPy link array contains invalid ") + name);
     }
+    // A cast would round an id such as 1.5 down to another node's id.
+    if (floatValue != std::floor(floatValue)) {
+      throw std::runtime_error(std::string("NumPy link array contains non-integer ") + name);
+    }
     value = static_cast<std::uint64_t>(floatValue);
   } else {
     throw std::runtime_error("Unsupported NumPy dtype for link ids");
