@@ -51,9 +51,9 @@ import weakref
 from array import array
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
+from itertools import islice
 from numbers import Integral
 from operator import itemgetter
-from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Literal, overload
 
 from ._level import resolve_level
@@ -63,7 +63,6 @@ from ._results import (
     _DATAFRAME_COLUMN_ALIASES,
     _DEFAULT_TO_DATAFRAME_COLUMNS,
     _HIGHER_ORDER_MODULES_MESSAGE,
-    _counts_as_module,
     _to_dataframe_sort_columns,
     _unknown_dataframe_column_error,
     perplexity,
@@ -271,51 +270,16 @@ class TreeNode:
         )
 
 
-# The engine's NodeData columns and their C types: ``unsigned int`` and
-# ``double`` vectors (src/Infomap.h), as ``array`` typecodes.
-_NODE_DATA_COLUMNS = {
-    "node_id": "I",
-    "state_id": "I",
-    "module_id": "I",
-    "flow": "d",
-    "depth": "I",
-    "layer_id": "I",
-    "child_index": "I",
-    "modular_centrality": "d",
-    "path_flat": "I",
-    "path_len": "I",
-}
-
-
-def _picklable_node_table(node_data) -> SimpleNamespace:
-    """Copy the engine's ``NodeData`` into something a pickle can hold.
-
-    A ``Result`` that outlives its run keeps the SWIG ``NodeData`` itself, which
-    costs no conversion, but a SWIG object cannot be pickled. The columns go
-    into arrays of the same C types: as compact, and read the same way.
-    """
-    return SimpleNamespace(
-        **{
-            column: array(typecode, getattr(node_data, column))
-            for column, typecode in _NODE_DATA_COLUMNS.items()
-        }
-    )
-
-
-def _module_ids(node_data) -> array:
-    """Copy the module ids out of a node table.
-
-    A function of the table, not of its column: the column is a view into the
-    C++ table, which is freed as soon as nothing references it.
-    """
-    return array("I", node_data.module_id)
-
-
 class _Snapshot:
-    """Per-(level, states) columns, decoded from one of the engine's node
-    tables into Python lists."""
+    """Per-(level, states) columns of one of the engine's node tables.
+
+    The columns stay in the table's compact arrays, which read as sequences of
+    Python numbers. The paths, one tuple per node, are built when first read.
+    """
 
     __slots__ = (
+        "_path",
+        "_table",
         "child_index",
         "depth",
         "flow",
@@ -323,28 +287,30 @@ class _Snapshot:
         "modular_centrality",
         "module_id",
         "node_id",
-        "path",
         "state_id",
     )
 
-    def __init__(self, node_data) -> None:
-        self.node_id = list(node_data.node_id)
-        self.state_id = list(node_data.state_id)
-        self.module_id = list(node_data.module_id)
-        self.flow = list(node_data.flow)
-        self.depth = list(node_data.depth)
-        self.layer_id = list(node_data.layer_id)
-        self.child_index = list(node_data.child_index)
-        self.modular_centrality = list(node_data.modular_centrality)
-        # Rebuild ragged path tuples from CSR (flat values + per-node lengths).
-        path_flat = list(node_data.path_flat)
-        path_len = list(node_data.path_len)
-        paths = []
-        offset = 0
-        for length in path_len:
-            paths.append(tuple(path_flat[offset : offset + length]))
-            offset += length
-        self.path = paths
+    def __init__(self, table) -> None:
+        self._table = table
+        self._path: list[tuple[int, ...]] | None = None
+        self.node_id = table.node_id
+        self.state_id = table.state_id
+        self.module_id = table.module_id
+        self.flow = table.flow
+        self.depth = table.depth
+        self.layer_id = table.layer_id
+        self.child_index = table.child_index
+        self.modular_centrality = table.modular_centrality
+
+    @property
+    def path(self) -> list[tuple[int, ...]]:
+        if self._path is None:
+            # Rebuild ragged path tuples from CSR (flat values + per-node lengths).
+            flat = iter(self._table.path_flat)
+            self._path = [
+                tuple(islice(flat, length)) for length in self._table.path_len
+            ]
+        return self._path
 
     def at_level(self, module_id) -> _Snapshot:
         """The same nodes with the module ids of another level.
@@ -352,10 +318,8 @@ class _Snapshot:
         The level only selects which modules the engine numbers, so every other
         column is the same at every level and is shared, not copied.
         """
-        snapshot = _Snapshot.__new__(_Snapshot)
-        for column in _Snapshot.__slots__:
-            setattr(snapshot, column, getattr(self, column))
-        snapshot.module_id = list(module_id)
+        snapshot = _Snapshot(self._table)
+        snapshot.module_id = module_id
         return snapshot
 
     def __len__(self) -> int:
@@ -488,11 +452,11 @@ class Result(_ResultWritersMixin):
         object.__setattr__(self, "_engine", engine)
         object.__setattr__(self, "_generation", generation)
         # Names are needed for the "name" column; capture eagerly (cheap dict).
-        object.__setattr__(self, "_names", dict(core.getNames()))
+        object.__setattr__(self, "_names", core.getNames())
         # State-node names ({state_id: name}) for the optional "state_name"
         # column; empty for first-order networks. Captured eagerly alongside the
         # physical names so a Result stays a self-contained snapshot.
-        object.__setattr__(self, "_state_names", dict(core.getStateNames()))
+        object.__setattr__(self, "_state_names", core.getStateNames())
         # The input graph's own node labels, of any type. Captured like the
         # names: the engine's mapping is replaced when another graph is added.
         object.__setattr__(self, "_labels", _captured_labels(engine))
@@ -546,11 +510,9 @@ class Result(_ResultWritersMixin):
         object.__setattr__(
             self, "_num_leaf_modules", sum(1 for _ in core.iterLeafModules())
         )
-        # The effective-number-of-modules metrics each require a full Python-side
-        # tree traversal, so they are computed lazily on first access and cached,
-        # keyed by depth (see ``_effective_num_modules_cached``). Computing them
-        # eagerly here roughly doubled run() wall-clock for callers that never
-        # read them.
+        # The effective-number-of-modules metrics each walk the modules in Python,
+        # so they are computed lazily on first access and cached, keyed by depth
+        # (see ``_effective_num_modules_cached``).
         object.__setattr__(self, "_effective_cache", {})
         # Lazy node-data cache, keyed as ``_snapshot_key`` says.
         object.__setattr__(self, "_snapshots", {})
@@ -570,43 +532,37 @@ class Result(_ResultWritersMixin):
     def _effective_num_modules_cached(self, level: int) -> float:
         """Lazily compute and cache the effective number of modules at ``level``.
 
-        Each computation walks the result tree, so it is deferred until first
-        access and memoized. Once ``_keep`` has copied the module flows, the
-        value comes from the copy: the engine may have no tree of this run left
-        to walk.
+        Once ``_keep`` has copied the module flows, the value comes from the
+        copy: the engine may have no tree of this run left to walk.
         """
         cache = self._effective_cache
         if level not in cache:
-            if self._module_flows is None:
+            flows = self._module_flows
+            if flows is None:
                 self._check_generation()
-                cache[level] = self._compute_effective_num_modules(
-                    self._engine._core, level
-                )
-            else:
-                cache[level] = self._kept_effective_num_modules(level)
+                flows = self._read_module_flows(self._engine._core)
+            cache[level] = self._compute_effective_num_modules(flows, level)
         return cache[level]
 
-    @classmethod
-    def _compute_effective_num_modules(cls, core, level: int) -> float:
-        """Mirror legacy ``Infomap.get_effective_num_modules`` over ``core``."""
-        return perplexity(
-            [
-                module.flow
-                for module in cls._tree_iterator(core, level, False)
-                if _counts_as_module(module, level)
-            ]
-        )
+    @staticmethod
+    def _read_module_flows(core) -> list[tuple[tuple[int, ...], float, int, bool]]:
+        """``(path, flow, depth, is_leaf_module)`` for every module but the root."""
+        return [
+            (tuple(module.path), module.flow, module.depth, module.is_leaf_module)
+            for module in core.iterModules(-1)
+        ]
 
-    def _kept_effective_num_modules(self, level: int) -> float:
-        """``_compute_effective_num_modules`` over what ``_keep`` copied."""
-        # The live walk meets the modules depth first, which is the order of
-        # their paths, so the flows add up in the same order and to the same
+    @staticmethod
+    def _compute_effective_num_modules(module_flows, level: int) -> float:
+        """The legacy ``Infomap.get_effective_num_modules`` over module flows."""
+        # The legacy accessor meets the modules depth first, which is the order
+        # of their paths, so the flows add up in the same order and to the same
         # float. The modules counted are those ``_counts_as_module`` takes.
         return perplexity(
             [
                 flow
                 for _, flow, depth, is_leaf_module in sorted(
-                    self._module_flows, key=itemgetter(0)
+                    module_flows, key=itemgetter(0)
                 )
                 if (
                     is_leaf_module
@@ -725,14 +681,14 @@ class Result(_ResultWritersMixin):
         re-running the engine before consuming it would walk a rebuilt C++ tree;
         instead the first step raises :class:`~infomap.StaleResultError`.
         """
-        iterator = iter(iterator)
-        while True:
-            self._check_generation()
-            try:
-                item = next(iterator)
-            except StopIteration:
-                return
+        self._check_generation()
+        engine, generation = self._engine, self._generation
+        for item in iterator:
             yield item
+            # The check is spelled out because this runs once per item, and the
+            # call would cost as much as the item.
+            if engine._generation != generation:
+                self._check_generation()
 
     def _snapshot_key(self, level: int, states: bool) -> tuple[int, bool]:
         """The node table that answers ``(level, states)``.
@@ -765,9 +721,9 @@ class Result(_ResultWritersMixin):
         if level == 0:
             # Above the top modules the engine numbers nothing: every node is
             # in module 1, the root.
-            return bottom.at_level([1] * len(bottom))
+            return bottom.at_level(array("I", [1]) * len(bottom))
         if kept is None:
-            kept = _module_ids(self._live_node_data(level, states))
+            kept = self._live_node_data(level, states).module_id
         return bottom.at_level(kept)
 
     def _live_node_data(self, level: int, states: bool):
@@ -778,9 +734,9 @@ class Result(_ResultWritersMixin):
         """Copy the engine's node tables, so this Result outlives its run.
 
         Runs right before every re-run of an engine whose ``Result`` is still
-        held, so it has to be cheap: one C++ traversal per table, kept as the
-        engine returned it, and a walk over the modules. Decoding into Python
-        objects waits until something reads the data.
+        held, so it has to be cheap: one C++ traversal per table, kept in the
+        engine's own number types, and a walk over the modules. Decoding into
+        Python objects waits until something reads the data.
 
         Only the module ids differ between the levels, so the bottom level is
         kept as a whole table and each level above it as a column of ids.
@@ -792,12 +748,8 @@ class Result(_ResultWritersMixin):
         for states in (False, True) if self._have_memory else (False,):
             kept[-1, states] = core.get_node_data(-1, states)
             for level in range(1, self._num_levels - 1):
-                kept[level, states] = _module_ids(core.get_node_data(level, states))
-        module_flows = [
-            (tuple(module.path), module.flow, module.depth, module.is_leaf_module)
-            for module in core.iterModules(-1)
-        ]
-        object.__setattr__(self, "_module_flows", module_flows)
+                kept[level, states] = core.get_node_data(level, states).module_id
+        object.__setattr__(self, "_module_flows", self._read_module_flows(core))
 
     def __getstate__(self) -> dict[str, Any]:
         # A pickle (and a copy, which goes through the same protocol) takes
@@ -811,12 +763,6 @@ class Result(_ResultWritersMixin):
         }
         state["_engine"] = None
         state["_snapshots"] = {}
-        state["_kept"] = {
-            key: table
-            if isinstance(table, (array, SimpleNamespace))
-            else _picklable_node_table(table)
-            for key, table in self._kept.items()
-        }
         return state
 
     def __setstate__(self, state: dict[str, Any]) -> None:
@@ -1572,8 +1518,7 @@ class Result(_ResultWritersMixin):
         flow = data != "weight"
 
         def _link_items():
-            for (source, target), value in self._engine._core.getLinks(flow).items():
-                yield (source, target, value)
+            yield from zip(*self._engine._core.get_link_columns(flow), strict=True)
 
         return self._guard_iteration(_link_items())
 
@@ -1940,7 +1885,7 @@ class Result(_ResultWritersMixin):
         snapshot: _Snapshot,
         names: dict,
         states: bool,
-    ) -> list:
+    ) -> Any:
         if resolved == "name":
             return [names.get(nid, nid) for nid in snapshot.node_id]
         if resolved == "label":
@@ -1952,5 +1897,12 @@ class Result(_ResultWritersMixin):
                 for sid, nid in zip(snapshot.state_id, snapshot.node_id, strict=True)
             ]
         if resolved in _SNAPSHOT_COLUMNS:
-            return list(getattr(snapshot, resolved))
+            values = getattr(snapshot, resolved)
+            if not isinstance(values, array):
+                return values
+            import numpy as np
+
+            # The column dtypes pandas gives lists of ints and floats, whatever
+            # the engine's own types are.
+            return np.array(values, dtype=np.int64 if values.typecode == "I" else None)
         raise _unknown_dataframe_column_error(requested, extra=("label",))

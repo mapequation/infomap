@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterator
+from itertools import starmap
 from typing import Any, NamedTuple
 
 from ..errors import NotRunError
@@ -102,9 +103,7 @@ def community_node_data(infomap: Any) -> Iterator[CommunityNode]:
     integration layer means the community helpers and the exporters agree on how
     results are read.
     """
-    node_data = infomap._core.get_node_data(1, True)
-    state_ids = list(node_data.state_id)
-    module_ids = list(node_data.module_id)
-    flows = list(node_data.flow)
-    for state_id, module_id, flow in zip(state_ids, module_ids, flows, strict=True):
-        yield CommunityNode(int(state_id), int(module_id), float(flow))
+    table = infomap._core.get_node_data(1, True)
+    yield from starmap(
+        CommunityNode, zip(table.state_id, table.module_id, table.flow, strict=True)
+    )
