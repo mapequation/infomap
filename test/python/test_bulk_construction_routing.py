@@ -153,9 +153,9 @@ def test_graph_adapters_hand_over_nodes_and_links_in_one_call_each(
     network = constructor(graph)
 
     assert network.num_nodes == 5
-    assert calls.pop("addNodes") == 1
-    assert sum(calls.values()) == 1
-    assert calls.keys() <= {"addLinks", "addLinksFromNumpy2D"}
+    assert calls["addNodes"] == 1
+    assert calls["addLinks"] + calls["addLinksFromNumpy2D"] == 1
+    assert sum(calls.values()) == 2
 
 
 @pytest.mark.parametrize(
