@@ -79,6 +79,12 @@ const { outputText, run, running } = useInfomap(
 run({ network, args: { clu: true, tree: true } });
 ```
 
+A network, file or options object is checked when it is written out for the
+engine. An id must be a non-negative integer, a weight a finite non-negative
+number, and a flag `true` or `false`. Text that holds a number, such as `"2"`, is
+read as that number. Anything else throws a `TypeError` that names the field, such
+as `links[3].weight must be a finite non-negative number, got "2,5"`.
+
 Result helpers are available from `@mapequation/infomap/result` for common UI
 tasks such as metadata display and file downloads:
 
