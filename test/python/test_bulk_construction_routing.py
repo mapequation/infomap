@@ -8,7 +8,7 @@ from functools import partial
 
 import numpy as np
 import pytest
-from infomap import Infomap, Network
+from infomap import Infomap, Network, run
 from infomap._bindings import InfomapWrapper
 
 
@@ -156,3 +156,29 @@ def test_graph_adapters_hand_over_nodes_and_links_in_one_call_each(
     assert calls.pop("addNodes") == 1
     assert sum(calls.values()) == 1
     assert calls.keys() <= {"addLinks", "addLinksFromNumpy2D"}
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [(1, 2), (2, 3)],
+        [(1, 2, 0.5), [2, 3, 2]],
+        [(1, 2), (2, 3, 0.5)],
+        [("a", "b", 1), ("b", 7, 2.0)],
+        [(1, 2), (2,)],
+        [(1, 2, 3, 4)],
+        [(1, 2), 3],
+        ["ab", (1, 2)],
+        [],
+    ],
+)
+def test_links_in_a_list_read_as_the_same_links_one_at_a_time(rows):
+    # A list of equal rows is read by column, an iterator by row.
+    def outcome(links):
+        try:
+            result = run(links, seed=1)
+        except (TypeError, ValueError, RuntimeError) as error:
+            return type(error), str(error)
+        return list(result.links()), result.names
+
+    assert outcome(rows) == outcome(iter(rows))
