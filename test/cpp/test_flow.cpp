@@ -741,6 +741,109 @@ TEST_CASE("Flow divides by the weight of the links the network holds, after remo
   }
 }
 
+namespace {
+std::map<unsigned int, double> leafFlows(InfomapWrapper& im)
+{
+  std::map<unsigned int, double> flows;
+  for (auto it = im.iterLeafNodes(); !it.isEnd(); ++it) {
+    flows[it->physicalId] = it->data.flow;
+  }
+  return flows;
+}
+} // namespace
+
+TEST_CASE("A link removed after a run is gone from the links the next run reads (#1570) [fast][core][flow]")
+{
+  // A removal before the first run leaves the links in the nested map. The run builds its
+  // arrays from the map, and a removal after it has to send the next run back to the map.
+  for (const bool removeExisting : { false, true }) {
+    CAPTURE(removeExisting);
+    InfomapWrapper im(infomap::test::defaultFlags("--two-level"));
+    im.addLink(1, 2);
+    if (removeExisting) {
+      im.addLink(4, 5);
+      CHECK(im.removeLink(4, 5));
+    } else {
+      CHECK_FALSE(im.removeLink(3, 4));
+    }
+    im.addLink(3, 2);
+    im.run();
+    CHECK(im.removeLink(3, 2));
+    im.run();
+    CHECK(im.network().numLinks() == 1);
+
+    InfomapWrapper fresh(infomap::test::defaultFlags("--two-level"));
+    fresh.addLink(1, 2);
+    if (removeExisting) {
+      fresh.addLink(4, 5);
+      fresh.removeLink(4, 5);
+    }
+    fresh.addLink(3, 2);
+    fresh.removeLink(3, 2);
+    fresh.run();
+
+    const auto flows = leafFlows(im);
+    const auto freshFlows = leafFlows(fresh);
+    REQUIRE(flows.size() == freshFlows.size());
+    for (const auto& flow : freshFlows) {
+      CHECK(flows.at(flow.first) == doctest::Approx(flow.second).epsilon(1e-12));
+    }
+    CHECK(im.codelength() == doctest::Approx(fresh.codelength()).epsilon(1e-12));
+  }
+}
+
+TEST_CASE("A run leaves the node weights as entered for the next run (#1571) [fast][core][flow]")
+{
+  SUBCASE("a node added after a run gets its share of the teleportation to nodes")
+  {
+    for (const std::string flags : { "--directed --to-nodes", "--directed --to-nodes --recorded-teleportation" }) {
+      CAPTURE(flags);
+      const auto build = [&](bool runBeforeNewNode) {
+        auto im = std::make_unique<InfomapWrapper>(infomap::test::defaultFlags(flags + " --two-level"));
+        im->addLink(1, 2);
+        im->addLink(2, 3);
+        im->addLink(3, 1);
+        if (runBeforeNewNode) {
+          im->run();
+        }
+        im->addLink(4, 1);
+        im->run();
+        return im;
+      };
+      const auto rerun = build(true);
+      const auto fresh = build(false);
+      const auto flows = leafFlows(*rerun);
+      for (const auto& flow : leafFlows(*fresh)) {
+        CHECK(flows.at(flow.first) == doctest::Approx(flow.second).epsilon(1e-12));
+      }
+      CHECK(rerun->codelength() == doctest::Approx(fresh->codelength()).epsilon(1e-12));
+    }
+  }
+
+  SUBCASE("node weights used as flow are read again by a second run")
+  {
+    InfomapWrapper im(infomap::test::defaultFlags("--use-node-weights-as-flow --two-level"));
+    im.addNode(1, 5.0);
+    im.addNode(2);
+    im.addNode(3);
+    im.addLink(1, 2);
+    im.addLink(2, 3);
+    im.addLink(3, 1);
+    im.addLink(1, 3);
+    im.run();
+    const auto first = leafFlows(im);
+    const double firstCodelength = im.codelength();
+    CHECK(first.at(1) == doctest::Approx(5.0 / 7.0));
+    im.run();
+    const auto second = leafFlows(im);
+    for (const auto& flow : first) {
+      CHECK(second.at(flow.first) == doctest::Approx(flow.second).epsilon(1e-12));
+    }
+    CHECK(im.codelength() == doctest::Approx(firstCodelength).epsilon(1e-12));
+    CHECK(im.network().nodes().at(1).weight == 5.0);
+  }
+}
+
 TEST_CASE("Opposite links a b and b a stay two links for the directed codings [fast][core][flow]")
 {
   for (const std::string flags : { "--directed", "--flow-model undirdir" }) {
