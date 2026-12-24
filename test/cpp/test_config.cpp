@@ -204,6 +204,16 @@ TEST_CASE("A rejected command line hands its usage hint to whoever prints the er
   CHECK(silentLibrary.usage.empty());
 }
 
+TEST_CASE("Config refuses a number with something after it [fast][core][config][cli]")
+{
+  CHECK(Config("--markov-time 1.5 --clu-level 2 --silent").markovTime == 1.5);
+
+  for (const char* flags : { "--markov-time 1,5", "--markov-time 1abc", "--markov-time 0x2", "--clu-level 1.5", "--teleportation-probability 0.1x" }) {
+    CAPTURE(flags);
+    CHECK_THROWS_WITH_AS(Config(std::string(flags) + " --silent"), doctest::Contains("as argument to option"), std::runtime_error);
+  }
+}
+
 TEST_CASE("Config construction applies runtime output interactions [fast][core][config][cli]")
 {
   const Config config("input.net --silent --no-file-output --verbose --pretty --print-all-trials --num-trials 1 --output json", true);
