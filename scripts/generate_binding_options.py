@@ -1727,6 +1727,7 @@ def generate_ts(catalog: ParameterCatalog) -> str:
         "  integerText,",
         "  listArgument,",
         "  numberText,",
+        "  refuseUnknownOptions,",
         "  repeatedFlag,",
         "  textArgument,",
         '} from "./input-values";',
@@ -1753,6 +1754,15 @@ def generate_ts(catalog: ParameterCatalog) -> str:
         [
             "}>;",
             "",
+            "const optionNames: readonly string[] = [",
+            *(
+                f'  "{param.name("ts")}",'
+                for group in GROUPS
+                for param in grouped[group]
+            ),
+            *(f'  "{entry.name}",' for entry in about_options),
+            "] satisfies (keyof Arguments)[];",
+            "",
             "// The types above are checked at compile time only. Each value is checked again",
             "// here, so that one of another type is refused and not read as something else,",
             '// such as "false" as true, or an outName of "net --directed" as options.',
@@ -1761,6 +1771,7 @@ def generate_ts(catalog: ParameterCatalog) -> str:
             "  if (Array.isArray(args)) {",
             '    throw new TypeError("args must be a string or an object, got an array");',
             "  }",
+            "  refuseUnknownOptions(args, optionNames);",
             '  let result = "";',
             "",
         ]
