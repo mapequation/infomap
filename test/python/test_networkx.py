@@ -82,7 +82,7 @@ def test_find_communities_sets_directed_for_digraph(monkeypatch):
         def add_nodes(self, nodes):
             pass
 
-        def add_link(self, source_id, target_id, weight=1.0):
+        def addLinks(self, source_ids, target_ids, weights):
             pass
 
         def run(self, initial_partition=None):
@@ -127,7 +127,7 @@ def test_find_communities_accepts_initial_partition_with_original_labels(monkeyp
         def add_nodes(self, nodes):
             pass
 
-        def add_link(self, source_id, target_id, weight=1.0):
+        def addLinks(self, source_ids, target_ids, weights):
             pass
 
         def run(self, initial_partition=None):
@@ -523,7 +523,7 @@ def test_find_communities_skips_unregistered_state_ids(monkeypatch):
         def add_nodes(self, nodes):
             pass
 
-        def add_link(self, source_id, target_id, weight=1.0):
+        def addLinks(self, source_ids, target_ids, weights):
             pass
 
         def run(self, initial_partition=None):

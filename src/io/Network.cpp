@@ -113,8 +113,7 @@ void Network::postProcessInputData()
     }
     // The physical nodes now mirror the state nodes 1:1, and nothing reads
     // m_physNodes' contents past this point (only numPhysicalNodes(), which is
-    // backed by a counter). Release the map -- a per-source std::map -- to cut
-    // the build peak. std::map::clear() deallocates its nodes.
+    // backed by a counter). Release it to cut the build peak.
     m_physNodes.clear();
     m_knownPhysIds.clear();
   }
@@ -159,7 +158,10 @@ void Network::printSummary()
   console.metric("Links", fmt::to_string(numLinks()));
   console.metric("Total weight", fmt::format(FMT_STRING("{:g}"), m_totalLinkWeightAdded));
   if (m_numLinksIgnoredByWeightThreshold > 0) {
-    console.metric("Ignored by threshold", fmt::format(FMT_STRING("{} links, weight {:g} ({})"), m_numLinksIgnoredByWeightThreshold, m_totalLinkWeightIgnored, Console::percent(m_totalLinkWeightIgnored / (m_totalLinkWeightIgnored + m_totalLinkWeightAdded) * 100)));
+    const double totalWeight = m_totalLinkWeightIgnored + m_totalLinkWeightAdded;
+    // Links of zero weight only have no share of the weight to show.
+    const std::string share = totalWeight > 0.0 ? fmt::format(FMT_STRING(" ({})"), Console::percent(m_totalLinkWeightIgnored / totalWeight * 100)) : "";
+    console.metric("Ignored by threshold", fmt::format(FMT_STRING("{} links, weight {:g}{}"), m_numLinksIgnoredByWeightThreshold, m_totalLinkWeightIgnored, share));
   }
 }
 

@@ -43,6 +43,7 @@ namespace input {
 
   struct ParsedVertex {
     unsigned int id = 0;
+    bool hasName = true;
     std::string name;
     bool hasWeight = false;
     double weight = 1.0;
@@ -259,26 +260,41 @@ namespace input {
       return c == '\0' || c == '#' || isInputWhitespace(c);
     }
 
-    // The weight that may follow the ids of a link, 1 if the line ends there. `p` is
-    // just past the last id. Text that is not a number, or that is glued to the last
-    // id or to the weight, is an error: read as weight 1, or as the number it starts
+    // Reads the weight that may stand at `p` and says whether there is one, with
+    // `weight` left as it is if the line ends there. Text that is not a number, or
+    // that is glued to it, is an error: read as weight 1, or as the number it starts
     // with, a decimal comma or a column of labels gave another network than the file
-    // holds, with nothing to show for it.
+    // holds, with nothing to show for it. Columns after the weight are ignored.
+    inline bool parseOptionalWeight(const char* p, double& weight, const char* kind, const char* hint, const std::string& line)
+    {
+      skipWhitespace(p);
+      if (*p == '\0' || *p == '#')
+        return false;
+      const char* const start = p;
+      if (!parseOptionalDouble(p, weight) || !endsNumber(*p))
+        throw std::runtime_error(fmt::format(FMT_STRING("Can't read the {} weight on line '{}': '{}' is not a number. Weights are written with a decimal point, such as 1.5 or 2.5e-3.{}"), kind, line, start, hint));
+      return true;
+    }
+
+    // The weight that may follow the ids of a link, 1 if the line ends there. `p` is
+    // just past the last id.
     inline double parseLinkWeight(const char* p, const std::string& line)
     {
       if (!endsNumber(*p))
         throw std::runtime_error(fmt::format(FMT_STRING("Can't read the link on line '{}': the node id before '{}' must be followed by a blank."), line, p));
-      skipWhitespace(p);
-      const char* const start = p;
       double weight = 1.0;
-      if (!parseOptionalDouble(p, weight)) {
-        if (*start == '\0' || *start == '#')
-          return 1.0;
-        throw std::runtime_error(fmt::format(FMT_STRING("Can't read the link weight on line '{}': '{}' is not a number. Weights are written with a decimal point, such as 1.5 or 2.5e-3."), line, start));
-      }
-      if (!endsNumber(*p))
-        throw std::runtime_error(fmt::format(FMT_STRING("Can't read the link weight on line '{}': '{}' is not a number. Weights are written with a decimal point, such as 1.5 or 2.5e-3."), line, start));
+      parseOptionalWeight(p, weight, "link", "", line);
       return weight;
+    }
+
+    // The weight that may follow the name of a node. `p` is just past the name, or
+    // past the ids if a state node has none.
+    inline bool parseNodeWeight(const char* p, double& weight, const char* kind, unsigned int id, const std::string& line)
+    {
+      if (!parseOptionalWeight(p, weight, kind, " A name that is not a single word must be in double quotes.", line))
+        return false;
+      checkNodeWeight(weight, kind, id, line);
+      return true;
     }
 
     inline ParsedLink parseLink(const std::string& line)
@@ -297,6 +313,9 @@ namespace input {
       ParsedStateNode parsed;
       if (!parseUnsigned(p, parsed.node.id) || !parseUnsigned(p, parsed.node.physicalId))
         throw std::runtime_error(fmt::format(FMT_STRING("Can't parse any state node from line '{}'"), line));
+      // The name may follow the id without a blank, but "1 2.5" is not physical node 2.
+      if (!endsNumber(*p) && *p != '\"')
+        throw std::runtime_error(fmt::format(FMT_STRING("Can't read the state node on line '{}': the physical node id before '{}' must be followed by a blank."), line, p));
 
       auto nameStart = line.find_first_of('\"', static_cast<std::size_t>(p - line.c_str()));
       auto nameEnd = line.find_last_of('\"');
@@ -304,10 +323,7 @@ namespace input {
         parsed.node.name = std::string(line.begin() + nameStart + 1, line.begin() + nameEnd);
         p = line.c_str() + nameEnd + 1;
       }
-      if (parseOptionalDouble(p, parsed.node.weight)) {
-        parsed.hasWeight = true;
-        checkNodeWeight(parsed.node.weight, "state node", parsed.node.id, line);
-      }
+      parsed.hasWeight = parseNodeWeight(p, parsed.node.weight, "state node", parsed.node.id, line);
       return parsed;
     }
 
@@ -387,15 +403,9 @@ namespace input {
           if (!(extractor >> vertex.name))
             throw std::runtime_error(fmt::format(FMT_STRING("Can't parse node name from line '{}'"), line));
         }
-        // strtod rather than `>> double`, which fails on "nan" and left the node at
-        // weight 1 without a word (#1437).
         std::string rest;
         std::getline(extractor, rest);
-        const char* weightStart = rest.c_str();
-        if (parseOptionalDouble(weightStart, vertex.weight)) {
-          vertex.hasWeight = true;
-          checkNodeWeight(vertex.weight, "node", vertex.id, fullLine);
-        }
+        vertex.hasWeight = parseNodeWeight(rest.c_str(), vertex.weight, "node", vertex.id, fullLine);
 
         sink.onPhysicalNode(vertex);
         ++progress.numPhysicalNodes;
@@ -535,10 +545,11 @@ namespace input {
     std::string parseBipartiteLinks(std::istream& file, const std::string& heading, Sink& sink)
     {
       Console::detail(1, "parsing bipartite links");
-      std::istringstream extractor(heading);
-      std::string tmp;
+      const char* p = heading.c_str();
+      while (!endsNumber(*p)) // the heading word
+        ++p;
       unsigned int bipartiteStartId = 0;
-      if (!(extractor >> tmp >> bipartiteStartId))
+      if (!parseUnsigned(p, bipartiteStartId) || !endsNumber(*p))
         throw std::runtime_error(fmt::format(FMT_STRING("Can't parse bipartite start id from line '{}'"), heading));
 
       Console::detail(1, "using bipartite start id {}", bipartiteStartId);

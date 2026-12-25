@@ -114,9 +114,9 @@ void BiasedMapEquation::initNetwork(InfoNode& root)
   Base::initNetwork(root);
 }
 
-void BiasedMapEquation::initPartition(std::vector<InfoNode*>& nodes)
+void BiasedMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
-  calculateCodelength(nodes);
+  calculateCodelength(nodes, moduleFlowData);
 }
 
 // ===================================================
@@ -183,9 +183,9 @@ double BiasedMapEquation::calcEntropyBiasCorrection(unsigned int numModules) con
   return calcIndexEntropyBiasCorrection(numModules) + calcModuleEntropyBiasCorrection(numModules);
 }
 
-void BiasedMapEquation::calculateCodelength(std::vector<InfoNode*>& nodes)
+void BiasedMapEquation::calculateCodelength(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
-  calculateCodelengthTerms(nodes);
+  calculateCodelengthTerms(nodes, moduleFlowData);
 
   calculateCodelengthFromCodelengthTerms();
 
@@ -282,7 +282,7 @@ int BiasedMapEquation::getDeltaNumModulesIfMoving(unsigned int oldModule,
 INFOMAP_HOT double BiasedMapEquation::getDeltaCodelengthOnMovingNode(InfoNode& current,
                                                                      DeltaFlow& oldModuleDelta,
                                                                      DeltaFlow& newModuleDelta,
-                                                                     std::vector<FlowData>& moduleFlowData,
+                                                                     std::vector<ModuleFlowData>& moduleFlowData,
                                                                      std::vector<unsigned int>& moduleMembers)
 {
   double deltaL = Base::getDeltaCodelengthOnMovingNode(current, oldModuleDelta, newModuleDelta, moduleFlowData, moduleMembers);
@@ -313,7 +313,7 @@ INFOMAP_HOT double BiasedMapEquation::getDeltaCodelengthOnMovingNodeHoisted(Info
                                                                             DeltaFlow& oldModuleDelta,
                                                                             const OldSideTerms& oldSide,
                                                                             DeltaFlow& newModuleDelta,
-                                                                            std::vector<FlowData>& moduleFlowData,
+                                                                            std::vector<ModuleFlowData>& moduleFlowData,
                                                                             std::vector<unsigned int>& moduleMembers)
 {
   double deltaL = Base::getDeltaCodelengthOnMovingNodeHoisted(current, oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers);
@@ -342,7 +342,7 @@ INFOMAP_HOT double BiasedMapEquation::getDeltaCodelengthOnMovingNodeHoisted(Info
 void BiasedMapEquation::updateCodelengthOnMovingNode(InfoNode& current,
                                                      DeltaFlow& oldModuleDelta,
                                                      DeltaFlow& newModuleDelta,
-                                                     std::vector<FlowData>& moduleFlowData,
+                                                     std::vector<ModuleFlowData>& moduleFlowData,
                                                      std::vector<unsigned int>& moduleMembers)
 {
   Base::updateCodelengthOnMovingNode(current, oldModuleDelta, newModuleDelta, moduleFlowData, moduleMembers);

@@ -15,8 +15,6 @@
 #include "../utils/Log.h"
 #include "../utils/MetaCollection.h"
 #include <vector>
-#include <set>
-#include <map>
 #include <utility>
 
 namespace infomap {
@@ -27,7 +25,7 @@ class MetaMapEquation final : private MapEquation<> {
   using Base = MapEquation<>;
 
 public:
-  using FlowDataType = FlowData;
+  using FlowDataType = ModuleFlowData;
   using DeltaFlowDataType = DeltaFlow;
 
   // ===================================================
@@ -66,7 +64,7 @@ public:
 
   using Base::initSubNetwork;
 
-  void initPartition(std::vector<InfoNode*>& nodes);
+  void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
 
   // ===================================================
   // Codelength
@@ -85,16 +83,18 @@ public:
   double getDeltaCodelengthOnMovingNode(InfoNode& current,
                                         DeltaFlow& oldModuleDelta,
                                         DeltaFlow& newModuleDelta,
-                                        std::vector<FlowData>& moduleFlowData,
+                                        std::vector<ModuleFlowData>& moduleFlowData,
                                         std::vector<unsigned int>& moduleMembers);
 
-  using Base::hoistOldSide;
+  OldSideTerms hoistOldSide(InfoNode& current,
+                            DeltaFlow& oldModuleDelta,
+                            std::vector<FlowDataType>& moduleFlowData);
 
   double getDeltaCodelengthOnMovingNodeHoisted(InfoNode& current,
                                                DeltaFlow& oldModuleDelta,
                                                const OldSideTerms& oldSide,
                                                DeltaFlow& newModuleDelta,
-                                               std::vector<FlowData>& moduleFlowData,
+                                               std::vector<ModuleFlowData>& moduleFlowData,
                                                std::vector<unsigned int>& moduleMembers);
 
   // ===================================================
@@ -104,7 +104,7 @@ public:
   void updateCodelengthOnMovingNode(InfoNode& current,
                                     DeltaFlow& oldModuleDelta,
                                     DeltaFlow& newModuleDelta,
-                                    std::vector<FlowData>& moduleFlowData,
+                                    std::vector<ModuleFlowData>& moduleFlowData,
                                     std::vector<unsigned int>& moduleMembers);
 
   void consolidateModules(std::vector<InfoNode*>& modules);
@@ -133,7 +133,7 @@ private:
   // Codelength
   // ===================================================
 
-  void calculateCodelength(std::vector<InfoNode*>& nodes);
+  void calculateCodelength(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
 
   using Base::calculateCodelengthTerms;
 
@@ -159,12 +159,10 @@ private:
   // Private member functions
   // ===================================================
 
-  /**
-   *  Get meta codelength of module of current node
-   * @param addRemoveOrNothing +1, -1 or 0 to calculate codelength
-   * as if current node was added, removed or untouched in current module
-   */
-  double getCurrentModuleMetaCodelength(unsigned int module, InfoNode& current, int addRemoveOrNothing);
+  // The meta codelength of a module as if the node were added (sign > 0) or removed (sign < 0)
+  double calcModuleCodelengthWith(unsigned int module, const InfoNode& node, int sign) const;
+
+  double calcDeltaMetaCodelength(const InfoNode& current, unsigned int oldModule, double oldModuleCodelengthWithoutNode, unsigned int newModule) const;
 
   // ===================================================
   // Private member variables
@@ -182,9 +180,15 @@ private:
   using Base::exitNetworkFlow_log_exitNetworkFlow;
 
   // For meta data
-  using ModuleMetaMap = std::map<unsigned int, MetaCollection>; // moduleId -> (metaId -> count)
+  struct ModuleMeta {
+    MetaCollection collection;
+    double codelength = 0.0; // of the collection, which only changes when a node moves
+  };
 
-  ModuleMetaMap m_moduleToMetaCollection;
+  std::vector<ModuleMeta> m_moduleMeta; // by module index
+
+  // The old module's codelength without the node that hoistOldSide() was called for
+  double m_oldModuleCodelengthWithoutNode = 0.0;
 
   unsigned int numMetaDataDimensions = 0;
   double metaDataRate = 1.0;

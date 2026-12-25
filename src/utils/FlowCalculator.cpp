@@ -393,6 +393,53 @@ inline void normalize(std::vector<T>& v) noexcept
 
 namespace {
 
+  // The step probabilities of a walk by target node. A step then only reads scattered
+  // memory, where a pass over the links by source also writes to it, and the targets can
+  // be shared between threads. The links of a target keep their order, so the sum at each
+  // node, rounding included, is the same for any number of threads.
+  class StepsByTarget {
+  public:
+    StepsByTarget(const std::vector<detail::FlowLink>& links, unsigned int numNodes)
+        : m_offsets(numNodes + 1, 0), m_sources(links.size()), m_probabilities(links.size())
+    {
+      for (const auto& link : links) {
+        ++m_offsets[link.target + 1];
+      }
+      std::partial_sum(cbegin(m_offsets), cend(m_offsets), begin(m_offsets));
+      auto next = m_offsets;
+      for (const auto& link : links) {
+        const auto position = next[link.target]++;
+        m_sources[position] = link.source;
+        m_probabilities[position] = link.flow;
+      }
+    }
+
+    // Add to y at the target of each link flowAlong(source, step probability)
+    template <typename FlowAlong>
+    void addStep(std::vector<double>& y, FlowAlong flowAlong) const noexcept
+    {
+      const auto numNodes = static_cast<int>(m_offsets.size() - 1);
+#ifdef _OPENMP
+#pragma omp parallel for schedule(guided, 256) if (m_sources.size() > kMinLinksInParallel)
+#endif
+      for (int target = 0; target < numNodes; ++target) {
+        double sum = y[target];
+        for (auto i = m_offsets[target]; i < m_offsets[target + 1]; ++i) {
+          sum += flowAlong(m_sources[i], m_probabilities[i]);
+        }
+        y[target] = sum;
+      }
+    }
+
+  private:
+    // Below this, waking the threads costs more than the step.
+    static constexpr std::size_t kMinLinksInParallel = 50000;
+
+    std::vector<unsigned int> m_offsets; // by target, size numNodes + 1
+    std::vector<unsigned int> m_sources;
+    std::vector<double> m_probabilities;
+  };
+
   // The directed flow reads the links in one of two forms. Each holds a value per link: its
   // weight to begin with, its step probability once divided by the out-weight of its
   // source, and its flow at the end.
@@ -419,12 +466,13 @@ namespace {
       }
     }
 
-    // Add to y at the target of each link its value times x at its source, scaled
-    void addStep(const std::vector<double>& x, double factor, std::vector<double>& y) const noexcept
+    // The step y += factor * (the value of each link times x at its source), as a function
+    // of x, factor and y
+    auto stepper(unsigned int numNodes) const
     {
-      for (const auto& link : links) {
-        y[link.target] += factor * link.flow * x[link.source];
-      }
+      return [steps = StepsByTarget(links, numNodes)](const std::vector<double>& x, double factor, std::vector<double>& y) {
+        steps.addStep(y, [&x, factor](unsigned int source, double probability) { return factor * probability * x[source]; });
+      };
     }
 
     void addStepDividedBy(const std::vector<double>& x, double divisor, std::vector<double>& y) const noexcept
@@ -497,9 +545,9 @@ namespace {
       }
     }
 
-    void addStep(const std::vector<double>& x, double factor, std::vector<double>& y) const noexcept
+    auto stepper(unsigned int /*numNodes*/) const
     {
-      addAlongLinks(&x, factor, y);
+      return [this](const std::vector<double>& x, double factor, std::vector<double>& y) { addAlongLinks(&x, factor, y); };
     }
 
     void addStepDividedBy(const std::vector<double>& x, double divisor, std::vector<double>& y) const noexcept
@@ -523,15 +571,12 @@ FlowCalculator::FlowCalculator(StateNetwork& network, const Config& config)
     : numNodes(network.numNodes())
 {
   // Prepare data in sequence containers for fast access of individual elements
-  // Map to zero-based dense indexing
-  nodeIndexMap.reserve(numNodes);
   nodeFlow.assign(numNodes, 0.0);
   nodeTeleportWeights.assign(numNodes, 0.0); // Fraction of teleportation flow landing on node i
 
   nodeOutDegree.assign(numNodes, 0);
   sumLinkOutWeight.assign(numNodes, 0.0);
 
-  unsigned int nodeIndex = 0;
   network.ensureFinalized(); // CSR is the consumed link store; build it if needed
 
   if (network.haveImplicitLinks()) {
@@ -547,47 +592,28 @@ FlowCalculator::FlowCalculator(StateNetwork& network, const Config& config)
     network.ensureFinalized();
   }
 
-  if (network.isBipartite()) {
+  nodeIndices.resize(numNodes);
+  if (network.isBipartite() || config.flowModel != FlowModel::directed) {
     // Preserve node order
-    for (const auto& node : network.nodes()) {
-      const auto nodeId = node.second.id;
-      nodeIndexMap[nodeId] = nodeIndex++;
+    std::iota(begin(nodeIndices), end(nodeIndices), 0);
+
+    if (network.isBipartite()) {
+      // The nodes are in id order, so the start index is the number of nodes with a
+      // smaller id. Looking the start id up instead gave index 0 when no node has that
+      // exact id, which made every node a feature node.
+      const auto& nodes = network.nodes();
+      bipartiteStartIndex = static_cast<unsigned int>(std::distance(nodes.begin(), nodes.lower_bound(network.bipartiteStartId())));
     }
-
-    // The nodes are in id order, so the start index is the number of nodes with a
-    // smaller id. Looking the start id up instead gave index 0 when no node has that
-    // exact id, which made every node a feature node (#1438).
-    const auto& nodes = network.nodes();
-    bipartiteStartIndex = static_cast<unsigned int>(std::distance(nodes.begin(), nodes.lower_bound(network.bipartiteStartId())));
-
   } else {
-    if (config.flowModel != FlowModel::directed) {
-      // Preserve node order
-      for (const auto& node : network.nodes()) {
-        const auto nodeId = node.second.id;
-        nodeIndexMap[nodeId] = nodeIndex++;
-      }
-    } else {
-      // Store dangling nodes out-of-order,
-      // with dangling nodes first to optimize calculation of dangling rank
-
-      for (const auto& node : network.nodes()) {
-        const auto isDangling = network.isDangling(network.indexOfId(node.second.id));
-        if (!isDangling) continue;
-
-        const auto& nodeId = node.second.id;
-        nodeIndexMap[nodeId] = nodeIndex++;
-      }
-
-      nonDanglingStartIndex = nodeIndex;
-
-      for (const auto& node : network.nodes()) {
-        const auto isDangling = network.isDangling(network.indexOfId(node.second.id));
-        if (isDangling) continue;
-
-        const auto& nodeId = node.second.id;
-        nodeIndexMap[nodeId] = nodeIndex++;
-      }
+    // Store dangling nodes out-of-order,
+    // with dangling nodes first to optimize calculation of dangling rank
+    for (unsigned int i = 0; i < numNodes; ++i) {
+      if (network.isDangling(i)) ++nonDanglingStartIndex;
+    }
+    unsigned int nextDangling = 0;
+    unsigned int nextNonDangling = nonDanglingStartIndex;
+    for (unsigned int i = 0; i < numNodes; ++i) {
+      nodeIndices[i] = network.isDangling(i) ? nextDangling++ : nextNonDangling++;
     }
   }
 
@@ -615,13 +641,13 @@ FlowCalculator::FlowCalculator(StateNetwork& network, const Config& config)
   double sumSelfLinkWeight = 0.0;
 
   // CSR iterates links in (source, target) id order, identical to the nested
-  // map, so flowLinks indices match. Translate CSR index -> id -> FlowCalculator
+  // map, so flowLinks indices match. Translate CSR index -> FlowCalculator
   // internal index (the directed model reorders dangling nodes first).
   network.forEachLink([&](unsigned int srcIdx, unsigned int tgtIdx, double linkWeight, double&) {
     const auto sourceId = network.nodeId(srcIdx);
     const auto targetId = network.nodeId(tgtIdx);
-    const auto sourceIndex = nodeIndexMap[sourceId];
-    const auto targetIndex = nodeIndexMap[targetId];
+    const auto sourceIndex = nodeIndices[srcIdx];
+    const auto targetIndex = nodeIndices[tgtIdx];
 
     // The parser checks this for the *Bipartite section only, so links from a *Links
     // section or the API reach here unchecked. A link inside one side breaks the flow
@@ -845,11 +871,10 @@ void FlowCalculator::usePrecomputedFlow(const StateNetwork& network, const Confi
   nodeFlow.assign(numNodes, 0.0);
   double sumFlow = 0.0;
 
-  for (const auto& nodeIt : network.nodes()) {
-    auto& node = nodeIt.second;
-    nodeFlow[nodeIndexMap[node.id]] = node.weight;
+  forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) {
+    nodeFlow[nodeIndex] = node.weight;
     sumFlow += node.weight;
-  }
+  });
   addFlowNote(fmt::format(FMT_STRING("Total node flow {:g}"), sumFlow));
 
   if (infomath::isEqual(sumFlow, 0)) {
@@ -918,11 +943,10 @@ void FlowCalculator::calcDirectedFlow(const StateNetwork& network, const Config&
   if (config.teleportToNodes) {
     double sumNodeWeights = 0.0;
 
-    for (const auto& nodeIt : network.nodes()) {
-      auto& node = nodeIt.second;
-      nodeTeleportWeights[nodeIndexMap[node.id]] = node.weight;
+    forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) {
+      nodeTeleportWeights[nodeIndex] = node.weight;
       sumNodeWeights += node.weight;
-    }
+    });
 
     normalize(nodeTeleportWeights, sumNodeWeights);
   } else {
@@ -938,6 +962,7 @@ void FlowCalculator::calcDirectedFlow(const StateNetwork& network, const Config&
 
   // Normalize link weights with respect to its source nodes total out-link weight;
   links.divideBySource(sumLinkOutWeight);
+  const auto addStep = links.stepper(numNodes);
 
   std::vector<double> nodeFlowTmp(numNodes, 0.0);
   double danglingRank;
@@ -953,7 +978,7 @@ void FlowCalculator::calcDirectedFlow(const StateNetwork& network, const Config&
     }
 
     // Flow from links
-    links.addStep(nodeFlow, beta, nodeFlowTmp);
+    addStep(nodeFlow, beta, nodeFlowTmp);
 
     // Update node flow from the power iteration above and check if converged
     double nodeFlowDiff = -1.0; // Start with -1.0 so we don't have to subtract it later
@@ -1001,10 +1026,8 @@ void FlowCalculator::calcDirectedImplicitFlow(StateNetwork& network, const Confi
   auto& links = *network.m_implicitLinks;
 
   // No link list needs the dangling nodes first here, so the nodes keep the network's order
-  unsigned int nodeIndex = 0;
-  for (const auto& node : network.nodes()) {
-    nodeIndexMap[node.second.id] = nodeIndex++;
-  }
+  nodeIndices.resize(numNodes);
+  std::iota(begin(nodeIndices), end(nodeIndices), 0);
 
   // The two values of each state node start as its scales, which give the weights of its
   // links, and end as its flow scales
@@ -1058,9 +1081,7 @@ void FlowCalculator::calcDirectedRelaxToSelfFlow(const StateNetwork& network, co
 
   // Classify links: an inter-layer link connects two states of the same physical node.
   std::vector<unsigned int> physId(numNodes, 0);
-  for (const auto& nodeIt : network.nodes()) {
-    physId[nodeIndexMap[nodeIt.second.id]] = nodeIt.second.physicalId;
-  }
+  forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) { physId[nodeIndex] = node.physicalId; });
   std::vector<char> isInterLayer(flowLinks.size(), 0);
   for (unsigned int k = 0; k < flowLinks.size(); ++k) {
     const auto& link = flowLinks[k];
@@ -1071,11 +1092,10 @@ void FlowCalculator::calcDirectedRelaxToSelfFlow(const StateNetwork& network, co
   if (config.teleportToNodes) {
     double sumNodeWeights = 0.0;
 
-    for (const auto& nodeIt : network.nodes()) {
-      auto& node = nodeIt.second;
-      nodeTeleportWeights[nodeIndexMap[node.id]] = node.weight;
+    forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) {
+      nodeTeleportWeights[nodeIndex] = node.weight;
       sumNodeWeights += node.weight;
-    }
+    });
 
     normalize(nodeTeleportWeights, sumNodeWeights);
   } else if (!config.recordedTeleportation) {
@@ -1291,6 +1311,12 @@ void FlowCalculator::calcDirectedRegularizedFlow(const StateNetwork& network, co
     }
   }
 
+  const StepsByTarget steps(flowLinks, numNodes);
+  std::vector<double> linkRate(numNodes);
+  for (unsigned int i = 0; i < numNodes; ++i) {
+    linkRate[i] = 1 - alpha[i] * (config.noSelfLinks ? 1 - nodeTeleportWeights[i] : 1);
+  }
+
   std::vector<double> nodeFlowTmp(numNodes, 0.0);
 
   // Calculate PageRank
@@ -1305,10 +1331,7 @@ void FlowCalculator::calcDirectedRegularizedFlow(const StateNetwork& network, co
     }
 
     // Flow from links
-    for (const auto& link : flowLinks) {
-      double beta = 1 - alpha[link.source] * (config.noSelfLinks ? 1 - nodeTeleportWeights[link.source] : 1);
-      nodeFlowTmp[link.target] += beta * link.flow * nodeFlow[link.source];
-    }
+    steps.addStep(nodeFlowTmp, [&](unsigned int source, double probability) { return linkRate[source] * probability * nodeFlow[source]; });
 
     // Update node flow from the power iteration above and check if converged
     double nodeFlowDiff = -1.0; // Start with -1.0 so we don't have to subtract it later
@@ -1381,19 +1404,13 @@ void FlowCalculator::calcDirectedRegularizedMultilayerFlow(const StateNetwork& n
   std::vector<unsigned int> numNodesInLayer(L, 0);
   std::unordered_map<unsigned int, unsigned int> numLayersOfPhysNode;
 
-  for (const auto& node : network.nodes()) {
-    const auto nodeIndex = nodeIndexMap[node.second.id];
-    layerIds[nodeIndex] = node.second.layerId;
-    physicalIds[nodeIndex] = node.second.physicalId;
-    layerIndices[nodeIndex] = layerIdToIndex[node.second.layerId];
+  forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) {
+    layerIds[nodeIndex] = node.layerId;
+    physicalIds[nodeIndex] = node.physicalId;
+    layerIndices[nodeIndex] = layerIdToIndex[node.layerId];
     ++numNodesInLayer[layerIndices[nodeIndex]];
-    ++numLayersOfPhysNode[node.second.physicalId];
-    // nodeTeleportWeights[nodeIndexMap[nodeId]] = node.weight;
-    // if (layerIdToIndex.count(node.second.layerId) == 0) {
-    //   layerIdToIndex[node.second.layerId] = layerIndex++;
-    // }
-    // Log(1) << "Node (physId: " << node.second.physicalId << ", layerId: " << node.second.layerId << ") -> index: " << nodeIndexMap[node.second.id] << "\n";
-  }
+    ++numLayersOfPhysNode[node.physicalId];
+  });
 
   unsigned int linkIndex = 0;
 
@@ -1876,12 +1893,11 @@ void FlowCalculator::calcDirectedBipartiteFlow(const StateNetwork& network, cons
   const auto bipartiteStartId = network.bipartiteStartId();
 
   if (config.teleportToNodes) {
-    for (const auto& nodeIt : network.nodes()) {
-      auto& node = nodeIt.second;
+    forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) {
       if (node.id < bipartiteStartId) {
-        nodeTeleportWeights[nodeIndexMap[node.id]] = node.weight;
+        nodeTeleportWeights[nodeIndex] = node.weight;
       }
-    }
+    });
   } else {
     // Teleport proportionally to out-degree, or in-degree if recorded teleportation.
     // Two-step degree: sum of products between incoming and outgoing links from bipartite nodes
@@ -2082,9 +2098,7 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
   // modules negative enter flow under --regularized (#1191).
   if (config.multilayerRelaxToSelf && config.isMultilayerNetwork() && !network.isBipartite()) {
     std::vector<unsigned int> physId(numNodes, 0);
-    for (const auto& nodeIt : network.nodes()) {
-      physId[nodeIndexMap[nodeIt.second.id]] = nodeIt.second.physicalId;
-    }
+    forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) { physId[nodeIndex] = node.physicalId; });
     std::vector<std::vector<unsigned int>> outLinks(numNodes);
     for (unsigned int k = 0; k < flowLinks.size(); ++k) {
       outLinks[flowLinks[k].source].push_back(k);
@@ -2122,10 +2136,7 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
   if (config.useNodeWeightsAsFlow) {
     addFlowNote("Using node weights as flow");
 
-    for (auto& nodeIt : network.nodes()) {
-      auto& node = nodeIt.second;
-      nodeFlow[nodeIndexMap[node.id]] = node.weight;
-    }
+    forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) { nodeFlow[nodeIndex] = node.weight; });
 
     normalizeNodeFlow = true;
   }
@@ -2158,9 +2169,11 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
 
   sumTeleFlow = 0.0;
 
+  unsigned int networkIndex = 0;
   for (auto& nodeIt : network.m_nodes) {
     auto& node = nodeIt.second;
-    const auto nodeIndex = nodeIndexMap[node.id];
+    const auto srcIdx = networkIndex++;
+    const auto nodeIndex = nodeIndices[srcIdx];
     node.flow = nodeFlow[nodeIndex];
     node.teleportWeight = nodeTeleportWeights[nodeIndex];
     node.teleFlow = !nodeTeleportFlow.empty() ? nodeTeleportFlow[nodeIndex] : nodeFlow[nodeIndex] * (nodeOutDegree[nodeIndex] == 0 ? 1 : config.teleportationProbability);
@@ -2177,7 +2190,6 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
 
       // Remove self-link flow
       unsigned int norm = config.isUndirectedFlow() ? 2 : 1;
-      const auto srcIdx = network.indexOfId(node.id);
       for (unsigned int e = network.m_linkOffsets[srcIdx]; e < network.m_linkOffsets[srcIdx + 1]; ++e) {
         if (network.m_linkTargets[e] == srcIdx) { // self-link: target index == source index
           node.enterFlow -= network.m_linkFlows[e] / norm;
@@ -2203,10 +2215,11 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
           sumDanglingFlow += nodeFlow[i];
         }
       }
-      for (auto& nodeIt : network.m_nodes) {
-        auto& node = nodeIt.second;
-        const auto sourceIndex = nodeIndexMap[node.id];
-        const auto srcIdx = network.indexOfId(node.id);
+      networkIndex = 0;
+      for (const auto& nodeIt : network.nodes()) {
+        const auto& node = nodeIt.second;
+        const auto srcIdx = networkIndex++;
+        const auto sourceIndex = nodeIndices[srcIdx];
         double danglingFlow = network.isDangling(srcIdx) ? node.flow : 0.0;
         if (config.recordsTeleportation()) {
           // Don't let self-teleportation add to the enter/exit flow (i.e. multiply with (1.0 - node.data.teleportWeight))
@@ -2214,7 +2227,7 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
           enterFlow[sourceIndex] += (alpha * (1.0 - node.flow) + (1 - alpha) * (sumDanglingFlow - danglingFlow)) * node.teleportWeight;
         }
         for (unsigned int e = network.m_linkOffsets[srcIdx]; e < network.m_linkOffsets[srcIdx + 1]; ++e) {
-          const auto targetIndex = nodeIndexMap[network.nodeId(network.m_linkTargets[e])];
+          const auto targetIndex = nodeIndices[network.m_linkTargets[e]];
           exitFlow[sourceIndex] += network.m_linkFlows[e];
           enterFlow[targetIndex] += network.m_linkFlows[e];
         }
@@ -2230,16 +2243,17 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
       enterFlow.assign(numNodes, 0);
       exitFlow.assign(numNodes, 0);
       const bool undirectedLinks = config.isUndirectedClustering();
-      for (auto& nodeIt : network.m_nodes) {
-        auto& node = nodeIt.second;
-        const auto sourceIndex = nodeIndexMap[node.id];
-        const auto srcIdx = network.indexOfId(node.id);
+      networkIndex = 0;
+      for (const auto& nodeIt : network.nodes()) {
+        const auto& node = nodeIt.second;
+        const auto srcIdx = networkIndex++;
+        const auto sourceIndex = nodeIndices[srcIdx];
         exitFlow[sourceIndex] += node.teleFlow * (1.0 - node.teleportWeight);
         enterFlow[sourceIndex] += (sumTeleFlow - node.teleFlow) * node.teleportWeight;
         for (unsigned int e = network.m_linkOffsets[srcIdx]; e < network.m_linkOffsets[srcIdx + 1]; ++e) {
           if (network.m_linkTargets[e] == srcIdx)
             continue;
-          const auto targetIndex = nodeIndexMap[network.nodeId(network.m_linkTargets[e])];
+          const auto targetIndex = nodeIndices[network.m_linkTargets[e]];
           const double flow = undirectedLinks ? network.m_linkFlows[e] / 2 : network.m_linkFlows[e];
           exitFlow[sourceIndex] += flow;
           enterFlow[targetIndex] += flow;
@@ -2254,12 +2268,10 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
 
   // Save enter/exit flow on nodes
   if (!enterFlow.empty()) {
-    for (auto& nodeIt : network.m_nodes) {
-      auto& node = nodeIt.second;
-      const auto nodeIndex = nodeIndexMap[node.id];
+    forEachNode(network.m_nodes, [&](StateNetwork::StateNode& node, unsigned int nodeIndex) {
       node.enterFlow = enterFlow[nodeIndex];
       node.exitFlow = exitFlow[nodeIndex];
-    }
+    });
   }
 
   Console console;

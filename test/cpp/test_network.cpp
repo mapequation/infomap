@@ -17,8 +17,10 @@
 #include <fstream>
 #include <limits>
 #include <map>
+#include <sstream>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 #ifndef _WIN32
@@ -803,7 +805,7 @@ TEST_CASE("A node added to links in factored form leaves the same links, as link
     const auto links = listLinks(network);
     const unsigned int numNodes = network.numNodes();
     const unsigned int firstId = network.nodes().begin()->first;
-    const unsigned int lastId = network.nodes().rbegin()->first;
+    const unsigned int lastId = network.nodes().maxId();
     REQUIRE((firstId > 0) == !flags.empty());
 
     // A node that is there already moves no index
@@ -1069,8 +1071,56 @@ TEST_CASE("NetworkInputParser emits metadata events [fast][core][parser]")
   CHECK(sink.metaDataRows.front().size() == 1);
 }
 
-// A blank line in a CRLF file reaches the readers as "\r", and a line of spaces or a
-// tab is just as blank. Both used to fail as "Can't parse link data from line ''".
+TEST_CASE("The line endings of a file do not change its lines [fast][core][parser]")
+{
+  // Longer than the 64 KiB that are read at a time, with the line endings moved one
+  // byte at a time across the border between two chunks.
+  const auto readBack = [](const std::string& bytes, unsigned long long& size) {
+    const auto path = infomap::test::tempFilePath("infomap_line_endings.net");
+    {
+      std::ofstream out(path, std::ios::binary);
+      out << bytes;
+    }
+    std::string text;
+    {
+      infomap::InputFile file(path);
+      std::ostringstream content;
+      content << file.stream().rdbuf();
+      text = content.str();
+      size = file.identity().size;
+    }
+    std::remove(path.c_str());
+    return text;
+  };
+
+  for (std::size_t shift = 0; shift < 5; ++shift) {
+    std::string expected = "#" + std::string(shift, 'x') + "\n\n";
+    while (expected.size() < 140000)
+      expected += "10 2\n";
+    for (const std::string ending : { "\n", "\r\n", "\r" }) {
+      CAPTURE(shift);
+      CAPTURE(ending.size());
+      std::string bytes;
+      for (const char c : expected) {
+        if (c == '\n')
+          bytes += ending;
+        else
+          bytes += c;
+      }
+      unsigned long long size = 0;
+      const bool same = readBack(bytes, size) == expected;
+      CHECK(same);
+      CHECK(size == bytes.size());
+    }
+  }
+
+  unsigned long long size = 0;
+  CHECK(readBack("1 2\r\r\n2 3\r3 1\n\r4 1", size) == "1 2\n\n2 3\n3 1\n\n4 1");
+  CHECK(readBack("\r", size) == "\n");
+}
+
+// A blank line holds a "\r" in a CRLF file if nothing translates it, and a line of
+// spaces or a tab is just as blank.
 TEST_CASE("NetworkInputParser skips whitespace-only lines, also with CRLF line endings [fast][core][parser]")
 {
   const auto network = infomap::test::tempFilePath("infomap_blank_lines.net");
@@ -1263,6 +1313,51 @@ TEST_CASE("JSON parser is emitter-independent (edges before discriminators) [fas
   CHECK(sink.links.size() == 1);
   CHECK(sink.links.front().source == 1);
   CHECK(sink.links.front().target == 2);
+}
+
+TEST_CASE("JSON fields after an array are found whatever the array holds [fast][core][parser][json]")
+{
+  const std::string path = "json_fields_after_array_test.json";
+  // Long enough that the array is read in several pieces.
+  std::string nodes;
+  for (unsigned int id = 1; id <= 5000; ++id)
+    nodes += (id > 1 ? "," : "") + std::string(R"({"id":)") + std::to_string(id) + R"(,"name":"]}\"[{\\"})";
+  std::ofstream(path) << R"({"nodes":[)" << nodes << R"(],"edges":[{"source":1,"target":4001}],)"
+                      << R"("bipartiteStartId":4001,"type":"bipartite","version":"1.0","format":"infomap-network"})";
+
+  FakeInputSink sink;
+  infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+  std::remove(path.c_str());
+
+  REQUIRE(sink.vertices.size() == 5000);
+  CHECK(sink.vertices.back().name == "]}\"[{\\");
+  CHECK(sink.bipartiteStartId == 4001);
+  CHECK(sink.bipartiteLinks.size() == 1);
+}
+
+TEST_CASE("A JSON syntax error is refused with its position [fast][core][parser][json]")
+{
+  const std::string path = "json_syntax_error_test.json";
+  const std::string header = R"({"format":"infomap-network","version":"1.0","edges":[{"source":1,"target":2})";
+  std::string rest;
+  SUBCASE("inside an array") { rest = R"( {"source":2,"target":3}]})"; }
+  SUBCASE("at the root") { rest = R"(] {})"; }
+  SUBCASE("cut short in a string") { rest = R"(,{"sour)"; }
+  std::ofstream(path) << header << rest;
+
+  FakeInputSink sink;
+  std::string message;
+  try {
+    infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+  } catch (const std::runtime_error& error) {
+    message = error.what();
+  }
+  std::remove(path.c_str());
+
+  CAPTURE(message);
+  const std::string start = "JSON parse error at byte ";
+  REQUIRE(message.compare(0, start.size(), start) == 0);
+  CHECK(std::stoul(message.substr(start.size())) > header.size());
 }
 
 TEST_CASE("JSON parser accepts integral-valued doubles as ids [fast][core][parser][json]")
@@ -1658,7 +1753,7 @@ TEST_CASE("JSON fields inside nested objects do not reach the node or edge (#145
     out << R"({"format":"infomap-network","version":"1.0","directed":false,)"
         << R"("nodes":[{"id":1,"name":"a","attrs":{"id":4,"weight":9,"name":"x"}},)"
         << R"({"id":2,"name":"b","tags":[{"name":"q"},"y",7]},{"id":3,"name":"c","path":[1,2]}],)"
-        << R"("edges":[{"source":1,"target":2,"attrs":{"weight":50,"source":7}},{"source":2,"target":3,"weight":[8]}]})";
+        << R"("edges":[{"source":1,"target":2,"attrs":{"weight":50,"source":7}},{"source":2,"target":3,"list":[8,{"weight":8}]}]})";
   }
 
   FakeInputSink sink;
@@ -1761,6 +1856,73 @@ TEST_CASE("JSON node and state weights must be finite and non-negative [fast][co
   CHECK(parses(header + R"("nodes":[{"id":1,"weight":0.0}],"edges":[{"source":1,"target":2}]})"));
   CHECK_FALSE(parses(header + R"("nodes":[{"id":1,"weight":-1.0}],"edges":[{"source":1,"target":2}]})"));
   CHECK_FALSE(parses(header + R"("states":[{"id":1,"node":1,"weight":-2.5}],"links":[{"source":1,"target":2}]})"));
+}
+
+TEST_CASE("A JSON value of the wrong type is refused and named [fast][core][parser][json]")
+{
+  const auto parse = [](const std::string& fields) {
+    const std::string path = "json_wrong_type_test.json";
+    {
+      std::ofstream out(path.c_str());
+      out << R"({"format":"infomap-network","version":"1.0",)" << fields << "}";
+    }
+    FakeInputSink sink;
+    try {
+      infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+    } catch (const std::runtime_error&) {
+      std::remove(path.c_str());
+      throw;
+    }
+    std::remove(path.c_str());
+    return sink;
+  };
+  const std::string edges = R"("edges":[{"source":1,"target":2}])";
+
+  const std::vector<std::pair<std::string, const char*>> refused = {
+    { R"("edges":[{"source":1,"target":2},{"source":1,"target":2,"weight":null}])", "Invalid JSON field edges[1].weight: expected a number, got null" },
+    { R"("edges":[{"source":"1","target":2}])", "Invalid JSON field edges[0].source: expected a number, got a string" },
+    { R"("edges":[{"source":1,"target":2,"layers":[1]}])", "Invalid JSON field edges[0].layers: layers require \"type\": \"multilayer\"" },
+    { R"("edges":[[1,2]])", "Invalid JSON value edges[0]: expected an object, got an array" },
+    { R"("edges":{})", "Invalid JSON field 'edges': expected an array, got an object" },
+    { R"("nodes":[])", "infomap-network is missing the required 'edges' field" },
+    { R"("nodes":null,)" + edges, "Invalid JSON field 'nodes': expected an array, got null" },
+    { R"("nodes":[{"id":1,"name":7}],)" + edges, "Invalid JSON field nodes[0].name: expected a string, got a number" },
+    { R"("nodes":[{"id":1,"label":"a"}],)" + edges, "Invalid JSON field nodes[0].label: the name of a node is given as 'name'" },
+    { R"("nodes":[{"id":1,"path":["1"]}],)" + edges, "Invalid JSON field nodes[0].path[]: expected a number, got a string" },
+    { R"("nodes":[{"id":1,"path":[]}],)" + edges, "Invalid JSON field nodes[0].path: expected at least one module" },
+    { R"("states":[{"id":1,"node":1,"meta":1}],)" + edges, "Invalid JSON field states[0].meta: metadata is given on nodes[]" },
+    { R"("directed":"true",)" + edges, "Invalid JSON field 'directed': expected a boolean, got a string" },
+    { R"("type":null,)" + edges, "Invalid JSON field 'type': expected a string, got null" },
+    { R"("layers":[1],)" + edges, "Invalid JSON field 'layers': layers are given on each edge, as edges[].layers" },
+    { R"("type":"bipartite","bipartiteStartId":-1,)" + edges, "Invalid bipartiteStartId '-1' (must be a non-negative integer <= 4294967295)" },
+    { R"("type":"bipartite","bipartiteStartId":1.5,)" + edges, "Invalid bipartiteStartId '1.5' (must be a non-negative integer <= 4294967295)" },
+  };
+  for (const auto& document : refused) {
+    CAPTURE(document.first);
+    CHECK_THROWS_WITH_AS(parse(document.first), document.second, std::runtime_error);
+  }
+
+  // An integral double is an integer here too, as it is for the ids.
+  CHECK(parse(R"("type":"bipartite","bipartiteStartId":2.0,)" + edges).bipartiteStartId == 2);
+  // The type of an unknown field does not matter.
+  CHECK(parse(R"("comment":null,"edges":[{"source":1,"target":2,"tags":["a",null]}])").links.size() == 1);
+}
+
+TEST_CASE("A JSON node without a name keeps its id as name [fast][core][parser][json]")
+{
+  const std::string path = "json_unnamed_node_test.json";
+  {
+    std::ofstream out(path.c_str());
+    out << R"({"format":"infomap-network","version":"1.0","nodes":[{"id":1},{"id":2,"weight":2},{"id":3,"name":"c"},{"id":4,"name":""}],"edges":[{"source":1,"target":2}]})";
+  }
+  Config config;
+  config.silent = true;
+  Network network(config);
+  network.readInputData(path);
+  std::remove(path.c_str());
+
+  CHECK(network.numNodes() == 4);
+  CHECK(network.names() == std::map<unsigned int, std::string> { { 3, "c" }, { 4, "" } });
 }
 
 TEST_CASE("addMultilayerNode records the state node name it is given [fast][core][network]")
@@ -1972,6 +2134,37 @@ const char* const NUMBER_TEXTS[] = {
   "2.5abc", "1e", "1e+", "1e5x", "1.5.5", "1,5", "1 2", "1#c", "inf", "-Infinity", "NAN"
 };
 
+TEST_CASE("IdMap keeps the entries of a std::map in the same order [fast][core][network]")
+{
+  // Ids in order, in reverse and shuffled, each with duplicates, read between insertions
+  for (const unsigned int multiplier : { 1u, 996u, 577u }) {
+    INFO(multiplier);
+    infomap::IdMap<std::string> entries;
+    std::map<unsigned int, std::string> expected;
+    for (unsigned int i = 0; i < 2000; ++i) {
+      const unsigned int id = i * multiplier % 997;
+      const auto value = std::to_string(i);
+      const auto added = entries.emplace(id, value);
+      const auto reference = expected.emplace(id, value);
+      REQUIRE(added.second == reference.second);
+      REQUIRE(added.first->first == id);
+      REQUIRE(added.first->second == reference.first->second);
+      if (i % 100 == 0)
+        REQUIRE(std::equal(entries.begin(), entries.end(), expected.begin()));
+    }
+    CHECK(entries.size() == expected.size());
+    CHECK(entries.maxId() == expected.rbegin()->first);
+    CHECK(std::equal(entries.begin(), entries.end(), expected.begin()));
+    CHECK(entries.at(500) == expected.at(500));
+    CHECK(entries.count(997) == 0);
+    CHECK(entries.lower_bound(997) == static_cast<const infomap::IdMap<std::string>&>(entries).end());
+    CHECK_THROWS_AS(entries.at(997), std::out_of_range);
+    entries.clear();
+    CHECK(entries.empty());
+    CHECK(entries.emplace(3, "again").second);
+  }
+}
+
 } // namespace
 
 TEST_CASE("The number reader gives the double strtod gives in the C locale")
@@ -2065,4 +2258,80 @@ TEST_CASE("A multilayer link line with a weight that cannot be read is refused")
   CHECK_THROWS_AS(parseMultilayerLink("1 2 2 3 0,5"), std::runtime_error);
   CHECK_THROWS_AS(parseMultilayerIntraLink("1 2 3 heavy"), std::runtime_error);
   CHECK_THROWS_AS(parseMultilayerInterLink("1 2 3 0.5x"), std::runtime_error);
+}
+
+TEST_CASE("A node row with a weight that cannot be read is refused [fast][core][parser]")
+{
+  struct Vertices {
+    std::vector<infomap::input::ParsedVertex> rows;
+    void onPhysicalNode(const infomap::input::ParsedVertex& vertex) { rows.push_back(vertex); }
+  };
+  const auto parseVertex = [](const std::string& line) {
+    std::istringstream file(line + "\n");
+    Vertices sink;
+    infomap::input::detail::ParseProgress progress;
+    infomap::input::detail::parseVertices(file, "*Vertices", sink, progress);
+    REQUIRE(sink.rows.size() == 1);
+    return sink.rows.front();
+  };
+  const auto parseState = infomap::input::detail::parseStateNode;
+
+  for (const char* line : { "1 \"a b\"", "1 \"a b\"  ", "1 \"a b\" # comment", "1 a", "1 a # comment" }) {
+    CAPTURE(line);
+    CHECK_FALSE(parseVertex(line).hasWeight);
+    CHECK(parseVertex(line).weight == 1.0);
+  }
+  // A column after the weight is not the weight.
+  for (const char* line : { "1 \"a b\" 0.5", "1 \"a b\"0.5", "1 a 0.5", "1 a 5e-1#comment", "1 \"a\" 0.5 0.7 ellipse" }) {
+    CAPTURE(line);
+    CHECK(parseVertex(line).hasWeight);
+    CHECK(parseVertex(line).weight == 0.5);
+  }
+  for (const char* line : { "1 \"a\" 0,5", "1 \"a\" heavy", "1 \"a\" 0.5x", "1 \"a\" true", "1 Node One", "1 Node One 0.5" }) {
+    CAPTURE(line);
+    CHECK_THROWS_WITH_AS(parseVertex(line), doctest::Contains("Can't read the node weight"), std::runtime_error);
+  }
+
+  for (const char* line : { "1 2", "1 2 \"a b\"", "1 2\"a b\"", "1 2 # comment", "1 2#comment" }) {
+    CAPTURE(line);
+    CHECK(parseState(line).node.physicalId == 2);
+    CHECK_FALSE(parseState(line).hasWeight);
+  }
+  for (const char* line : { "1 2 0.5", "1 2 \"a b\" 0.5", "1 2 \"a\" 0.5 7" }) {
+    CAPTURE(line);
+    CHECK(parseState(line).hasWeight);
+    CHECK(parseState(line).node.weight == 0.5);
+  }
+  for (const char* line : { "1 2 0,5", "1 2 name", "1 2 \"a\" heavy", "1 2 \"a\" 0.5x" }) {
+    CAPTURE(line);
+    CHECK_THROWS_WITH_AS(parseState(line), doctest::Contains("Can't read the state node weight"), std::runtime_error);
+  }
+  for (const char* line : { "1 2.5", "1 2.5 \"a\"", "1 2n", "1 2,3", "1 2e1" }) {
+    CAPTURE(line);
+    CHECK_THROWS_WITH_AS(parseState(line), doctest::Contains("must be followed by a blank"), std::runtime_error);
+  }
+}
+
+TEST_CASE("A bipartite start id that is not a non-negative integer is refused [fast][core][parser]")
+{
+  struct Bipartite {
+    unsigned int startId = 0;
+    void onBipartiteStart(unsigned int id) { startId = id; }
+    void onBipartiteLink(const std::string&, const infomap::input::ParsedLink&) {}
+  };
+  const auto startId = [](const std::string& heading) {
+    std::istringstream file("");
+    Bipartite sink;
+    infomap::input::detail::parseBipartiteLinks(file, heading, sink);
+    return sink.startId;
+  };
+
+  for (const char* heading : { "*Bipartite 5", "*bipartite\t5 ", "*Bipartite 5 # comment", "*Bipartite 5\r" }) {
+    CAPTURE(heading);
+    CHECK(startId(heading) == 5);
+  }
+  for (const char* heading : { "*Bipartite", "*Bipartite -1", "*Bipartite 2.5", "*Bipartite 5n", "*Bipartite five", "*Bipartite 4294967296" }) {
+    CAPTURE(heading);
+    CHECK_THROWS_WITH_AS(startId(heading), doctest::Contains("Can't parse bipartite start id"), std::runtime_error);
+  }
 }

@@ -32,6 +32,13 @@ namespace infomap {
 /// infomap::run() does not treat it as an error.
 struct CleanExit {};
 
+/// Splits an argument string at blanks. A part in double quotes is one
+/// argument and may hold blanks, and "" inside quotes is one quote character.
+std::vector<std::string> splitArguments(const std::string& args);
+
+/// Writes one argument so that splitArguments gives it back.
+std::string quoteArgument(const std::string& arg);
+
 /// Thrown by ProgramInterface::parseArgs for a command line it rejects. what() is
 /// the reason. usage() is the version-and-usage hint that goes with it, which
 /// parseArgs no longer prints itself: where a diagnostic belongs depends on who

@@ -24,8 +24,12 @@ namespace {
   void addParsedVertex(Network& network, const input::ParsedVertex& vertex)
   {
     if (vertex.hasWeight) {
-      network.addPhysicalNode(vertex.id, vertex.weight, vertex.name);
+      network.addPhysicalNode(vertex.id, vertex.weight);
     } else {
+      network.addPhysicalNode(vertex.id);
+    }
+    // A node without a name is written with its id. An empty name would replace it.
+    if (vertex.hasName) {
       network.addPhysicalNode(vertex.id, vertex.name);
     }
   }

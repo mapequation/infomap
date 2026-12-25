@@ -9,7 +9,11 @@ declare module "*.worker.js" {
 // filesystem used to stage networks and read results for the library build.
 interface InfomapEmscriptenFS {
   mkdir(path: string): void;
-  writeFile(path: string, data: string | ArrayBufferView): void;
+  writeFile(
+    path: string,
+    data: string | ArrayBufferView,
+    options?: { canOwn?: boolean },
+  ): void;
   readFile(path: string, options: { encoding: "utf8" }): string;
   readdir(path: string): string[];
 }
@@ -23,6 +27,8 @@ interface InfomapModuleOptions {
   noInitialRun?: boolean;
   print?: (line: string) => void;
   printErr?: (line: string) => void;
+  /** Filled by the first run and read by the next ones (pre-node-module.js). */
+  compiledEngine?: { module?: Promise<WebAssembly.Module> };
 }
 
 type InfomapModuleFactory = (
