@@ -155,7 +155,7 @@ struct Config {
   unsigned int coreLoopLimit = 10;
   unsigned int levelAggregationLimit = 0;
   unsigned int tuneIterationLimit = 0; // Iterations of fine-tune/coarse-tune in two-level partition
-  double minimumRelativeTuneIterationImprovement = 1e-5;
+  double minimumRelativeTuneIterationImprovement = 3e-4;
   bool onlySuperModules = false;
   unsigned int fastHierarchicalSolution = 0;
   bool preferModularSolution = false;

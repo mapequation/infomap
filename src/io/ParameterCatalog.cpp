@@ -818,7 +818,7 @@ const std::vector<ParameterSpec>& parameterCatalog()
         .argument(ArgType::number)
         .group("Accuracy")
         .advanced()
-        .defaultValue("1e-05")
+        .defaultValue("0.0003")
         .min("0")
         .configTarget(&Config::minimumRelativeTuneIterationImprovement),
     param()

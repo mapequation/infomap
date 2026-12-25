@@ -780,7 +780,7 @@
     "incremental": false,
     "longType": "number",
     "shortType": "f",
-    "default": "1e-05",
+    "default": "0.0003",
     "min": "0"
   },
   {
