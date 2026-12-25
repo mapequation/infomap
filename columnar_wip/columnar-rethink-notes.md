@@ -7838,6 +7838,19 @@ seed (27 and 127 of 300). It is listed as a known difference.
 adds. On a sync those include everything from master, and it reported 37 of master's own lines. The CI job that all
 other jobs wait for runs it. It now leaves out what is already on `origin/master`.
 
+**F91 addendum — three more master commits (`ff2981c9..d7cd6b9c`), merged the same day before landing:**
+- **#1557 makes the links of a multilayer leaf node on demand** where master kept them stored. A reader of
+  `InfoNode::outEdges()` compiles and finds no links. The columnar search is not affected, since
+  `buildColumnarLeafInput` reads the network. `--columnar-check` and `--columnar-two-level` build from the leaf
+  nodes, so those runs keep the stored links. A test compares both, and four `-C` searches, with the listed links.
+- **`--multilayer-layerwise-start`** is a phase of the OO search. With `-C` it warns that it has no effect.
+- **#1329, the flow of `-d --bipartite-teleportation`,** is shared code. Where features have no links back, both
+  engines now report master's codelength for the same partition (a made-up network of 24 + 12 nodes: 3.9626, before
+  3.9632 bits).
+- **#1613** is this branch's own fix of the rule check, already on master word for word.
+- **Checked** with 915 cases (15 networks, 61 flag sets): master, the merge's OO engine and its `-C` score master's
+  partition equally, except `--entropy-corrected` on state input, as above.
+
 ### F92 — The dissolve pass was quadratic in the number of sibling modules (2026-12-25)
 
 `dissolveUnprofitableLevels` priced every sibling again after each dissolve, and took the dissolved module
