@@ -50,7 +50,12 @@ InfoNode::~InfoNode() noexcept
       parent->lastChild = previous;
   }
 
-  // Delete outgoing edges. Every out-edge of this node was allocated from this
+  deleteOutEdges();
+}
+
+void InfoNode::deleteOutEdges() noexcept
+{
+  // Every out-edge of this node was allocated from this
   // node's m_edgePool (or with new, when m_edgePool is null for standalone
   // nodes), so it is freed back through the same path.
   // TODO: Renders ingoing edges invalid. Assume or assert that all nodes on the same level are deleted?
@@ -63,6 +68,7 @@ InfoNode::~InfoNode() noexcept
     else
       delete edge;
   }
+  m_outEdges.clear();
 }
 
 InfomapBase& InfoNode::setInfomap(InfomapBase* infomap)
@@ -323,6 +329,50 @@ void InfoNode::destroyLifted() noexcept
   previous = nullptr;
   parent = nullptr;
   destroyNode(this);
+}
+
+void InfoNode::prependChildrenOf(InfoNode& module) noexcept
+{
+  for (auto& child : module)
+    child.parent = this;
+  module.lastChild->next = firstChild;
+  firstChild->previous = module.lastChild;
+  firstChild = module.firstChild;
+  m_childDegree += module.m_childDegree;
+  module.releaseChildren();
+}
+
+void InfoNode::appendChildrenOf(InfoNode& module) noexcept
+{
+  for (auto& child : module)
+    child.parent = this;
+  lastChild->next = module.firstChild;
+  module.firstChild->previous = lastChild;
+  lastChild = module.lastChild;
+  m_childDegree += module.m_childDegree;
+  module.releaseChildren();
+}
+
+void InfoNode::renew(const FlowData& flowData) noexcept
+{
+  data = flowData;
+  index = 0;
+  stateId = 0;
+  physicalId = 0;
+  layerId = 0;
+  codelength = 0.0;
+  dirty = false;
+  physicalNodes.clear();
+  stateNodes.clear();
+  m_extras.reset();
+#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
+  lossyEntropy = 0.0;
+  lossyFlowLogFlow = 0.0;
+#endif
+  m_numLeafMembers = 0;
+  deleteOutEdges();
+  m_inEdges.clear();
+  disposeInfomap();
 }
 
 void InfoNode::replaceChildrenWithGrandChildrenDebug() noexcept
