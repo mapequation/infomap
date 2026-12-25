@@ -3,6 +3,7 @@
 #include "utils/Random.h"
 
 #include <random>
+#include <utility>
 
 namespace {
 
@@ -82,6 +83,47 @@ TEST_CASE("A bits-only engine is mapped through the standard distribution [fast]
   for (int i = 0; i < 8; ++i) {
     const auto expected = dist(reference, infomap::StdUniformUIntDistribution::param_type(0u, 100u));
     CHECK(rand.randInt(0, 100) == expected);
+  }
+}
+
+TEST_CASE("The built-in engine draws the numbers of std::mt19937 [fast][core][rng]")
+{
+  const auto sameNumbers = [](infomap::RandGen& gen, std::mt19937& reference, int count) {
+    for (int i = 0; i < count; ++i) {
+      if (gen() != reference())
+        return false;
+    }
+    return true;
+  };
+
+  for (const unsigned int seed : { 0u, 1u, 123u, 4294967295u }) {
+    CAPTURE(seed);
+    infomap::RandGen gen(seed);
+    std::mt19937 reference(seed);
+    // Copy and move before the first number, among the first 624 and after them
+    for (const int count : { 0, 100, 524, 1, 2000 }) {
+      CHECK(sameNumbers(gen, reference, count));
+      auto copy = gen;
+      auto referenceCopy = reference;
+      CHECK(sameNumbers(copy, referenceCopy, 1500));
+      infomap::RandGen moved(std::move(gen));
+      gen = std::move(moved);
+    }
+    CHECK(sameNumbers(gen, reference, 100));
+
+    auto copy = gen;
+    copy.seed(seed);
+    reference.seed(seed);
+    CHECK(sameNumbers(copy, reference, 1000));
+    copy.seed(seed + 1);
+    reference.seed(seed + 1);
+    CHECK(sameNumbers(copy, reference, 1000));
+
+    // Moved from: it starts over from its seed
+    const infomap::RandGen taken(std::move(copy));
+    CHECK(infomap::RandGen(taken)() == reference());
+    reference.seed(seed + 1);
+    CHECK(sameNumbers(copy, reference, 1000));
   }
 }
 
