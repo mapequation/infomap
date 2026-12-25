@@ -109,45 +109,27 @@ void ColumnarTwoLevel::buildFromLeaves(const std::vector<InfoNode*>& leafNodes, 
 #endif
   m_flow = ColumnarBoundaryFlow::forLeaves(L, undirected, recordedTeleport);
 
-  // Out + in CSR from leaf out-edges (in is the transpose), matching the OO
-  // core's use of outEdges()/inEdges() in the move loop.
-  std::vector<int> outDeg(m_nLeaves, 0), inDeg(m_nLeaves, 0);
-  for (int i = 0; i < m_nLeaves; ++i) {
-    for (InfoEdge* e : leafNodes[i]->outEdges()) {
-      auto it = leafId.find(e->target);
-      if (it == leafId.end())
-        continue;
-      ++outDeg[i];
-      ++inDeg[it->second];
-    }
-  }
+  // Out + in CSR from leaf out-edges, matching the OO core's use of
+  // outEdges()/inEdges() in the move loop.
+  std::size_t numLinks = 0;
+  for (const InfoNode* leaf : leafNodes)
+    numLinks += leaf->outDegree();
   L.outStart.assign(m_nLeaves + 1, 0);
-  L.inStart.assign(m_nLeaves + 1, 0);
-  for (int i = 0; i < m_nLeaves; ++i) {
-    L.outStart[i + 1] = L.outStart[i] + outDeg[i];
-    L.inStart[i + 1] = L.inStart[i] + inDeg[i];
-  }
-  L.outTarget.assign(L.outStart[m_nLeaves], 0);
-  L.outFlow.assign(L.outStart[m_nLeaves], 0.0);
-  L.inTarget.assign(L.inStart[m_nLeaves], 0);
-  L.inFlow.assign(L.inStart[m_nLeaves], 0.0);
-  std::vector<int> outPos(L.outStart.begin(), L.outStart.end() - 1);
-  std::vector<int> inPos(L.inStart.begin(), L.inStart.end() - 1);
+  L.outTarget.clear();
+  L.outFlow.clear();
+  L.outTarget.reserve(numLinks);
+  L.outFlow.reserve(numLinks);
   for (int i = 0; i < m_nLeaves; ++i) {
     for (InfoEdge* e : leafNodes[i]->outEdges()) {
       auto it = leafId.find(e->target);
       if (it == leafId.end())
         continue;
-      const int j = it->second;
-      const double f = e->data.flow;
-      L.outTarget[outPos[i]] = j;
-      L.outFlow[outPos[i]] = f;
-      ++outPos[i];
-      L.inTarget[inPos[j]] = i;
-      L.inFlow[inPos[j]] = f;
-      ++inPos[j];
+      L.outTarget.push_back(it->second);
+      L.outFlow.push_back(e->data.flow);
     }
+    L.outStart[i + 1] = static_cast<int>(L.outTarget.size());
   }
+  L.fillIncomingLinks();
 }
 
 void ColumnarTwoLevel::buildFromLevel(Level level, const ColumnarBoundaryFlow& flow, unsigned long seed, double exitNetworkFlow)
@@ -760,60 +742,14 @@ int ColumnarTwoLevel::consolidateToNextLevel()
     next.teleFlow[m] = m_tele.flowOf(oldM);
     next.teleWeight[m] = m_tele.weightOf(oldM);
   }
-  // Per-layer teleport sums (layered flow model only): each module's layers.
-  if (!lvl().layerStart.empty()) {
-    std::vector<int> assign(n);
-    for (int i = 0; i < n; ++i)
-      assign[i] = remap[m_module[i]];
-    m_flow.aggregateLayers(lvl(), assign, K, next);
-  }
-
-  // Aggregate current-level out-edges into module-module edges.
-  std::unordered_map<long long, double> edgeMap;
-  edgeMap.reserve(lvl().outTarget.size());
-  for (int a = 0; a < n; ++a) {
-    const int ma = remap[m_module[a]];
-    for (int k = lvl().outStart[a]; k < lvl().outStart[a + 1]; ++k) {
-      const int mb = remap[m_module[lvl().outTarget[k]]];
-      if (ma == mb)
-        continue;
-      edgeMap[static_cast<long long>(ma) * K + mb] += lvl().outFlow[k];
-    }
-  }
-  std::vector<int> outDeg(K, 0), inDeg(K, 0);
-  for (const auto& kv : edgeMap) {
-    const int ma = static_cast<int>(kv.first / K);
-    const int mb = static_cast<int>(kv.first % K);
-    ++outDeg[ma];
-    ++inDeg[mb];
-  }
-  next.outStart.assign(K + 1, 0);
-  next.inStart.assign(K + 1, 0);
-  for (int i = 0; i < K; ++i) {
-    next.outStart[i + 1] = next.outStart[i] + outDeg[i];
-    next.inStart[i + 1] = next.inStart[i] + inDeg[i];
-  }
-  next.outTarget.assign(next.outStart[K], 0);
-  next.outFlow.assign(next.outStart[K], 0.0);
-  next.inTarget.assign(next.inStart[K], 0);
-  next.inFlow.assign(next.inStart[K], 0.0);
-  std::vector<int> outPos(next.outStart.begin(), next.outStart.end() - 1);
-  std::vector<int> inPos(next.inStart.begin(), next.inStart.end() - 1);
-  for (const auto& kv : edgeMap) {
-    const int ma = static_cast<int>(kv.first / K);
-    const int mb = static_cast<int>(kv.first % K);
-    const double f = kv.second;
-    next.outTarget[outPos[ma]] = mb;
-    next.outFlow[outPos[ma]] = f;
-    ++outPos[ma];
-    next.inTarget[inPos[mb]] = ma;
-    next.inFlow[inPos[mb]] = f;
-    ++inPos[mb];
-  }
+  std::vector<int> assign(n);
+  for (int i = 0; i < n; ++i)
+    assign[i] = remap[m_module[i]];
+  m_flow.aggregateLinksAndLayers(lvl(), assign, K, next);
 
   // Remap each leaf's top unit through the module compaction.
   for (int i = 0; i < m_nLeaves; ++i)
-    m_leafTop[i] = remap[m_module[m_leafTop[i]]];
+    m_leafTop[i] = assign[m_leafTop[i]];
 
   activateOwnedLevel(std::move(next));
   return K;

@@ -234,15 +234,16 @@ public:
   // group-group CSR. A pure function of (base, assign) and the flow model.
   Level aggregate(const Level& base, const std::vector<int>& assign, int K) const;
 
-  // The per-layer teleport CSR of `out` (K groups) from base's under `assign`:
-  // each group's layers with their summed flow / weight. Clears it when base
-  // carries none. Shared by aggregate and the search's consolidation.
-  void aggregateLayers(const Level& base, const std::vector<int>& assign, int K, Level& out) const;
+  // The part of aggregate that the search's consolidation shares: the group-group CSR
+  // of `out` (K groups) and its per-layer teleport CSR (cleared when base carries none).
+  // The search keeps the groups' enter/exit itself: in a sub-network (slice) they
+  // include flow to units outside it, which base's links do not show.
+  void aggregateLinksAndLayers(const Level& base, const std::vector<int>& assign, int K, Level& out) const;
 
   // The internal sub-network over the base units `units` (local id j = position
   // in `units`): per-unit flow/enter/exit/teleport carried from base, and only
-  // the edges with both ends in `units`, out-edges in base out-edge order and
-  // in-edges placed by a running cursor. indexRateAsFlow applies the enter-flow
+  // the edges with both ends in `units`, out-edges in base out-edge order.
+  // indexRateAsFlow applies the enter-flow
   // transform (an interior unit's codeword usage is its enter rate, see
   // setIndexRateAsFlow) instead of carrying base flow. `loc` is an all -1 scratch
   // vector over base units (global -> local id), restored before returning.

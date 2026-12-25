@@ -3764,36 +3764,25 @@ void InfomapBase::buildColumnarLeafInput(Network& network)
   }
 #endif
 
-  // Out + in CSR (in is the transpose), self-links excluded as in generateSubNetwork.
-  std::vector<int> outDeg(numNodes, 0), inDeg(numNodes, 0);
-  network.forEachLink([&](unsigned int s, unsigned int t, double, double&) {
-    if (s != t) {
-      ++outDeg[s];
-      ++inDeg[t];
-    }
-  });
+  // Out + in CSR, self-links excluded as in generateSubNetwork.
   leaf.outStart.assign(numNodes + 1, 0);
-  leaf.inStart.assign(numNodes + 1, 0);
-  for (unsigned int k = 0; k < numNodes; ++k) {
-    leaf.outStart[k + 1] = leaf.outStart[k] + outDeg[k];
-    leaf.inStart[k + 1] = leaf.inStart[k] + inDeg[k];
-  }
+  network.forEachLink([&](unsigned int s, unsigned int t, double, double&) {
+    if (s != t)
+      ++leaf.outStart[s + 1];
+  });
+  for (unsigned int k = 0; k < numNodes; ++k)
+    leaf.outStart[k + 1] += leaf.outStart[k];
   leaf.outTarget.assign(leaf.outStart[numNodes], 0);
   leaf.outFlow.assign(leaf.outStart[numNodes], 0.0);
-  leaf.inTarget.assign(leaf.inStart[numNodes], 0);
-  leaf.inFlow.assign(leaf.inStart[numNodes], 0.0);
   std::vector<int> outPos(leaf.outStart.begin(), leaf.outStart.end() - 1);
-  std::vector<int> inPos(leaf.inStart.begin(), leaf.inStart.end() - 1);
   network.forEachCodedLink([&](unsigned int s, unsigned int t, double, double f) {
     if (s == t)
       return;
     leaf.outTarget[outPos[s]] = static_cast<int>(t);
     leaf.outFlow[outPos[s]] = f;
     ++outPos[s];
-    leaf.inTarget[inPos[t]] = static_cast<int>(s);
-    leaf.inFlow[inPos[t]] = f;
-    ++inPos[t];
   });
+  leaf.fillIncomingLinks();
   m_columnarNativeInput = true;
   Console::detail(1, "columnar native leaf input built from network ({} nodes)", numNodes);
 }
