@@ -903,6 +903,56 @@ const std::vector<ParameterSpec>& parameterCatalog()
         .min("0")
         .configTarget(&Config::lossyLambda),
 #endif
+#if INFOMAP_FEATURE_METADATA_ENCODING
+    param()
+        .longName("meta-data-encoding")
+        .description("With --meta-data, code each step of the random walk with a probability set by the metadata classes of the node where the walker last restarted and the node it arrives at, instead of encoding the metadata. Implies --two-level. Requires undirected flow.")
+        .group("Algorithm")
+        .advanced()
+        .configTarget(&Config::metaDataEncoding),
+    param()
+        .longName("meta-data-encoding-prob")
+        .description("With --meta-data-encoding, the probability to code a step that arrives in the class where the walker restarted.")
+        .argument(ArgType::number)
+        .group("Algorithm")
+        .advanced()
+        .defaultValue("1")
+        .min("0")
+        .configTarget(&Config::metaDataEncodingProb),
+    param()
+        .longName("meta-data-encoding-ratio")
+        .description("With --meta-data-encoding, how many times less likely a step is coded when it arrives in another class. 1 codes every class alike.")
+        .argument(ArgType::number)
+        .group("Algorithm")
+        .advanced()
+        .defaultValue("2")
+        .min("1")
+        .configTarget(&Config::metaDataEncodingRatio),
+    param()
+        .longName("meta-data-encoding-tolerance")
+        .description("With --meta-data-encoding, keep the coded flow from a node to single nodes or groups of nodes where spreading it by flow would be off by at least this share of the node's walkers. Lower values store more flows per node and come closer to the exact codelength.")
+        .argument(ArgType::number)
+        .group("Algorithm")
+        .advanced()
+        .defaultValue("0.001")
+        .min("0")
+        .configTarget(&Config::metaDataEncodingTolerance),
+    param()
+        .longName("meta-data-encoding-exact-limit")
+        .description("With --meta-data-encoding, the largest network in nodes that gets its coded flow into each group of nodes from an exact solve, which takes time that grows faster than the square of the network size. Larger networks get it from sweeps over the links, which take time in proportion to the network size and leave out flows below the tolerance.")
+        .argument(ArgType::integer)
+        .group("Algorithm")
+        .advanced()
+        .defaultValue("10000")
+        .min("0")
+        .configTarget(&Config::metaDataEncodingExactLimit),
+    param()
+        .longName("meta-data-encoding-no-class-moves")
+        .description("With --meta-data-encoding, search from single nodes with node and module moves only. The default also tries to gather each class in one module and starts from two partitions built from the metadata.")
+        .group("Algorithm")
+        .advanced()
+        .configTarget(&Config::metaDataEncodingNoClassMoves),
+#endif
 #if INFOMAP_FEATURE_TEST_FEATURE
     param()
         .longName("test-feature")

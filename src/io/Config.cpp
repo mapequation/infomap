@@ -19,6 +19,7 @@
 #include "../utils/convert.h"
 #include "../utils/format.h"
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <iterator>
 #include <limits>
@@ -211,6 +212,33 @@ namespace {
       throw std::runtime_error("--lossy does not support recorded teleportation or regularization");
     if (config.variableMarkovTime || config.markovTime != 1.0)
       throw std::runtime_error("--lossy does not support Markov time scaling");
+
+    config.twoLevel = true;
+  }
+#endif
+
+#if INFOMAP_FEATURE_METADATA_ENCODING
+  void applyAndValidateMetaDataEncodingInteraction(Config& config)
+  {
+    if (!config.metaDataEncoding)
+      return;
+
+    // The coded flows are those of a walk that steps along a link in either direction: the
+    // potentials behind them are solved on the symmetric form of that walk.
+    if (config.directed || (config.flowModelIsSet && config.flowModel != FlowModel::undirected))
+      throw std::runtime_error("--meta-data-encoding requires undirected flow");
+    if (config.recordedTeleportation || config.regularized)
+      throw std::runtime_error("--meta-data-encoding does not support recorded teleportation or regularization");
+    if (config.variableMarkovTime || config.markovTime != 1.0)
+      throw std::runtime_error("--meta-data-encoding does not support Markov time scaling");
+#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
+    if (config.lossy)
+      throw std::runtime_error("--meta-data-encoding cannot be combined with --lossy");
+#endif
+    if (!(config.metaDataEncodingProb > 0.0 && config.metaDataEncodingProb <= 1.0))
+      throw std::runtime_error("--meta-data-encoding-prob must be above 0 and at most 1");
+    if (!(config.metaDataEncodingRatio >= 1.0) || !std::isfinite(config.metaDataEncodingRatio))
+      throw std::runtime_error("--meta-data-encoding-ratio must be a finite number of at least 1");
 
     config.twoLevel = true;
   }
@@ -559,6 +587,9 @@ void Config::adaptDefaults()
   validateVariableMarkovTimeMinScale(*this);
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   applyAndValidateLossyInteraction(*this);
+#endif
+#if INFOMAP_FEATURE_METADATA_ENCODING
+  applyAndValidateMetaDataEncodingInteraction(*this);
 #endif
   applyThreadBudgetInteraction(*this);
   validateRunReportOutput(*this);

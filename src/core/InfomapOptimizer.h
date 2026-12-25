@@ -21,6 +21,9 @@
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
 #include "LossyMapEquation.h"
 #endif
+#if INFOMAP_FEATURE_METADATA_ENCODING
+#include "MetaDataEncodingMapEquation.h"
+#endif
 
 #include <set>
 #include <utility>
@@ -126,6 +129,9 @@ protected:
   bool tryNucleateNoiseModule();
 
   bool shouldUseInnerParallelization() const;
+
+  // Whether a node left alone in its module follows the linked node that just moved out
+  bool movesSingleConnectedNodeAlong() const;
 
   unsigned int tryMoveEachNodeIntoBestModule() override;
 
@@ -372,6 +378,30 @@ inline bool InfomapOptimizer<LossyMapEquation>::shouldUseInnerParallelization() 
   return false;
 }
 #endif
+
+#if INFOMAP_FEATURE_METADATA_ENCODING
+template <>
+inline bool InfomapOptimizer<MetaDataEncodingMapEquation>::shouldUseInnerParallelization() const
+{
+  // MetaDataEncodingMapEquation keeps the group records of each module, which are updated
+  // together with accepted moves; keep it on the serial path for now.
+  return false;
+}
+
+template <>
+inline bool InfomapOptimizer<MetaDataEncodingMapEquation>::movesSingleConnectedNodeAlong() const
+{
+  // A link between two nodes of different classes carries little of their coded flow, so the
+  // node left behind is often best off alone. It is marked dirty and decides for itself.
+  return false;
+}
+#endif
+
+template <typename Objective>
+inline bool InfomapOptimizer<Objective>::movesSingleConnectedNodeAlong() const
+{
+  return true;
+}
 
 template <typename Objective>
 inline bool InfomapOptimizer<Objective>::shouldUseInnerParallelization() const
@@ -818,7 +848,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
       }
 
       // Move single connected nodes to same module
-      if (numLinkedNodesInOldModule == 1 && m_moduleMembers[oldModuleIndex] == 1) {
+      if (numLinkedNodesInOldModule == 1 && m_moduleMembers[oldModuleIndex] == 1 && movesSingleConnectedNodeAlong()) {
         moveNodeToPredefinedModule(*nodeInOldModule, bestModuleIndex);
         ++numMoved;
         // Mark neighbours as dirty

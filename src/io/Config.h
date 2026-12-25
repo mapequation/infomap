@@ -21,8 +21,15 @@
 #include <utility>
 #include <vector>
 #include <limits>
+#if INFOMAP_FEATURE_METADATA_ENCODING
+#include <memory>
+#endif
 
 namespace infomap {
+
+#if INFOMAP_FEATURE_METADATA_ENCODING
+struct MetaDataEncodingFlow;
+#endif
 
 struct FlowModel {
   static constexpr int undirected = 0;
@@ -123,6 +130,19 @@ struct Config {
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   bool lossy = false; // Lossy map equation: noise modules share one visit codeword
   double lossyLambda = 1.0; // Price of one bit of forgone dynamics, in transmitted bits
+#endif
+#if INFOMAP_FEATURE_METADATA_ENCODING
+  bool metaDataEncoding = false; // Code a step with a probability set by the classes of its start and end node
+  double metaDataEncodingProb = 1.0; // p: probability to code a step that ends in the class it started in
+  double metaDataEncodingRatio = 2.0; // c: a step that ends in another class is coded with probability p / c
+  double metaDataEncodingTolerance = 1e-3; // Flow to nodes or groups of nodes is kept where spreading it is off by this share of a node's walkers
+  unsigned int metaDataEncodingExactLimit = 10000; // Largest network, in nodes, that gets exact cell flows. Larger ones get them from sweeps over the links.
+  bool metaDataEncodingNoClassMoves = false; // Search with node and module moves only, from single nodes
+#ifndef SWIG
+  // The coded flow of the network of this run, set once its flow is calculated. Shared by
+  // the instances of the run: the leaf network is built from it and the objective reads it.
+  std::shared_ptr<const MetaDataEncodingFlow> metaDataEncodingFlow;
+#endif
 #endif
 
   // Performance and accuracy
@@ -280,6 +300,15 @@ struct Config {
     lossy = other.lossy;
     lossyLambda = other.lossyLambda;
 #endif
+#if INFOMAP_FEATURE_METADATA_ENCODING
+    metaDataEncoding = other.metaDataEncoding;
+    metaDataEncodingProb = other.metaDataEncodingProb;
+    metaDataEncodingRatio = other.metaDataEncodingRatio;
+    metaDataEncodingTolerance = other.metaDataEncodingTolerance;
+    metaDataEncodingExactLimit = other.metaDataEncodingExactLimit;
+    metaDataEncodingNoClassMoves = other.metaDataEncodingNoClassMoves;
+    metaDataEncodingFlow = other.metaDataEncodingFlow;
+#endif
     numRandomMoves = other.numRandomMoves;
     maxDegreeForRandomMoves = other.maxDegreeForRandomMoves;
     outDirectory = other.outDirectory;
@@ -325,6 +354,20 @@ struct Config {
   bool isUndirectedFlow() const { return flowModel == FlowModel::undirected || flowModel == FlowModel::undirdir; }
 
   bool printAsUndirected() const { return isUndirectedClustering(); }
+
+#ifndef SWIG
+  // Whether a link carries one flow for its two directions. The metadata-dependent encoding
+  // codes the steps of an undirected walk at a rate of its own in each direction. Read by
+  // the core only, so it stays out of the bindings.
+  bool hasSymmetricLinkFlow() const
+  {
+#if INFOMAP_FEATURE_METADATA_ENCODING
+    if (metaDataEncoding)
+      return false;
+#endif
+    return isUndirectedClustering();
+  }
+#endif
 
   bool isMultilayerNetwork() const { return multilayerInput || !additionalInput.empty(); }
   bool isBipartite() const { return bipartite; }

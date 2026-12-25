@@ -271,6 +271,7 @@ if(BUILD_TESTING)
     add_infomap_cpp_test(infomap_cpp_object_pool_tests test/cpp/test_object_pool.cpp "fast;core;memory")
     add_infomap_cpp_test(infomap_cpp_slim_vector_tests test/cpp/test_slim_vector.cpp "fast;core;memory")
     add_infomap_cpp_test(infomap_cpp_lossy_tests test/cpp/test_lossy.cpp "fast;core;lossy")
+    add_infomap_cpp_test(infomap_cpp_meta_data_encoding_tests test/cpp/test_meta_data_encoding.cpp "fast;core;meta-data-encoding")
     add_infomap_cpp_test(infomap_cpp_preferred_levels_tests test/cpp/test_preferred_levels.cpp "fast;core;preferred-levels")
     add_infomap_cpp_test(infomap_cpp_random_tests test/cpp/test_random.cpp "fast;core;rng")
     add_infomap_cpp_test(infomap_cpp_map_equation_invariants_tests test/cpp/test_map_equation_invariants.cpp "fast;core;mapeq")
@@ -417,6 +418,7 @@ if(BUILD_TESTING)
             infomap_cpp_object_pool_tests
             infomap_cpp_slim_vector_tests
             infomap_cpp_lossy_tests
+            infomap_cpp_meta_data_encoding_tests
             infomap_cpp_preferred_levels_tests
             infomap_cpp_random_tests
             infomap_cpp_map_equation_invariants_tests

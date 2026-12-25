@@ -103,6 +103,12 @@ DOCS_OVERRIDE_CPP_BASELINES = {
 FEATURE_GATED_PARAMS = {
     "--lossy",
     "--lambda",
+    "--meta-data-encoding",
+    "--meta-data-encoding-prob",
+    "--meta-data-encoding-ratio",
+    "--meta-data-encoding-tolerance",
+    "--meta-data-encoding-exact-limit",
+    "--meta-data-encoding-no-class-moves",
     "--test-feature",
 }
 
