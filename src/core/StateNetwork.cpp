@@ -516,7 +516,7 @@ void StateNetwork::writeStateNetwork(const std::string& filename) const
     outFile << node.id << " " << node.physicalId;
     // Optional name
     if (!node.name.empty())
-      outFile << " \"" << node.name << "\"";
+      outFile << " \"" << node.name.str() << "\"";
     outFile << "\n";
   }
 
@@ -748,6 +748,8 @@ void StateNetwork::finalizeLinks()
     buildCsrFromBuffer(); // mode A (first-order): sort + merge the flat buffer -> CSR
   }
   m_linksFinalized = true;
+  m_nodes.compact();
+  m_physNodes.compact();
 }
 
 void StateNetwork::buildCsrFromBuffer()

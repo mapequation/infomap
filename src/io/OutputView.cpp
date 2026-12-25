@@ -114,7 +114,7 @@ std::unordered_map<unsigned int, OutputStateNodeTarget> OutputView::stateNodeTar
   if (isHigherOrderPhysicalLevel()) {
     for (auto it(m_infomap.iterTreePhysical()); !it.isEnd(); ++it) {
       if (it->isLeaf()) {
-        for (auto stateId : it->stateNodes) {
+        for (auto stateId : it->stateNodes()) {
           targets[stateId] = { it->parent, it.childIndex() };
         }
       }

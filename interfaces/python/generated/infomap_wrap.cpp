@@ -18254,6 +18254,114 @@ fail:
 }
 
 
+SWIGINTERN PyObject *_wrap_InfoNode_dirty_set(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfoNode *arg1 = 0 ;
+  bool arg2 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  bool val2 ;
+  int ecode2 = 0 ;
+  PyObject *swig_obj[2] ;
+  
+  (void)self;
+  if (!SWIG_Python_UnpackTuple(args, "InfoNode_dirty_set", 2, 2, swig_obj)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfoNode, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfoNode_dirty_set" "', argument " "1"" of type '" "infomap::InfoNode *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfoNode * >(argp1);
+  ecode2 = SWIG_AsVal_bool(swig_obj[1], &val2);
+  if (!SWIG_IsOK(ecode2)) {
+    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "InfoNode_dirty_set" "', argument " "2"" of type '" "bool""'");
+  } 
+  arg2 = static_cast< bool >(val2);
+  if (arg1) (arg1)->dirty = arg2;
+  resultobj = SWIG_Py_Void();
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_InfoNode_dirty_get(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfoNode *arg1 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  PyObject *swig_obj[1] ;
+  bool result;
+  
+  (void)self;
+  if (!args) SWIG_fail;
+  swig_obj[0] = args;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfoNode, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfoNode_dirty_get" "', argument " "1"" of type '" "infomap::InfoNode *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfoNode * >(argp1);
+  result = (bool) ((arg1)->dirty);
+  resultobj = SWIG_From_bool(static_cast< bool >(result));
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_InfoNode_dangling_set(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfoNode *arg1 = 0 ;
+  bool arg2 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  bool val2 ;
+  int ecode2 = 0 ;
+  PyObject *swig_obj[2] ;
+  
+  (void)self;
+  if (!SWIG_Python_UnpackTuple(args, "InfoNode_dangling_set", 2, 2, swig_obj)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfoNode, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfoNode_dangling_set" "', argument " "1"" of type '" "infomap::InfoNode *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfoNode * >(argp1);
+  ecode2 = SWIG_AsVal_bool(swig_obj[1], &val2);
+  if (!SWIG_IsOK(ecode2)) {
+    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "InfoNode_dangling_set" "', argument " "2"" of type '" "bool""'");
+  } 
+  arg2 = static_cast< bool >(val2);
+  if (arg1) (arg1)->dangling = arg2;
+  resultobj = SWIG_Py_Void();
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_InfoNode_dangling_get(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfoNode *arg1 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  PyObject *swig_obj[1] ;
+  bool result;
+  
+  (void)self;
+  if (!args) SWIG_fail;
+  swig_obj[0] = args;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfoNode, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfoNode_dangling_get" "', argument " "1"" of type '" "infomap::InfoNode *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfoNode * >(argp1);
+  result = (bool) ((arg1)->dangling);
+  resultobj = SWIG_From_bool(static_cast< bool >(result));
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
 SWIGINTERN PyObject *_wrap_InfoNode_stateId_set(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   infomap::InfoNode *arg1 = 0 ;
@@ -18740,114 +18848,6 @@ fail:
 }
 
 
-SWIGINTERN PyObject *_wrap_InfoNode_collapsedFirstChild_set(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfoNode *arg1 = 0 ;
-  infomap::InfoNode *arg2 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  void *argp2 = 0 ;
-  int res2 = 0 ;
-  PyObject *swig_obj[2] ;
-  
-  (void)self;
-  if (!SWIG_Python_UnpackTuple(args, "InfoNode_collapsedFirstChild_set", 2, 2, swig_obj)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfoNode, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfoNode_collapsedFirstChild_set" "', argument " "1"" of type '" "infomap::InfoNode *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfoNode * >(argp1);
-  res2 = SWIG_ConvertPtr(swig_obj[1], &argp2,SWIGTYPE_p_infomap__InfoNode, SWIG_POINTER_DISOWN |  0 );
-  if (!SWIG_IsOK(res2)) {
-    SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "InfoNode_collapsedFirstChild_set" "', argument " "2"" of type '" "infomap::InfoNode *""'"); 
-  }
-  arg2 = reinterpret_cast< infomap::InfoNode * >(argp2);
-  if (arg1) (arg1)->collapsedFirstChild = arg2;
-  resultobj = SWIG_Py_Void();
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfoNode_collapsedFirstChild_get(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfoNode *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  PyObject *swig_obj[1] ;
-  infomap::InfoNode *result = 0 ;
-  
-  (void)self;
-  if (!args) SWIG_fail;
-  swig_obj[0] = args;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfoNode, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfoNode_collapsedFirstChild_get" "', argument " "1"" of type '" "infomap::InfoNode *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfoNode * >(argp1);
-  result = (infomap::InfoNode *) ((arg1)->collapsedFirstChild);
-  resultobj = SWIG_NewPointerObj(SWIG_as_voidptr(result), SWIGTYPE_p_infomap__InfoNode, 0 |  0 );
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfoNode_collapsedLastChild_set(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfoNode *arg1 = 0 ;
-  infomap::InfoNode *arg2 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  void *argp2 = 0 ;
-  int res2 = 0 ;
-  PyObject *swig_obj[2] ;
-  
-  (void)self;
-  if (!SWIG_Python_UnpackTuple(args, "InfoNode_collapsedLastChild_set", 2, 2, swig_obj)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfoNode, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfoNode_collapsedLastChild_set" "', argument " "1"" of type '" "infomap::InfoNode *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfoNode * >(argp1);
-  res2 = SWIG_ConvertPtr(swig_obj[1], &argp2,SWIGTYPE_p_infomap__InfoNode, SWIG_POINTER_DISOWN |  0 );
-  if (!SWIG_IsOK(res2)) {
-    SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "InfoNode_collapsedLastChild_set" "', argument " "2"" of type '" "infomap::InfoNode *""'"); 
-  }
-  arg2 = reinterpret_cast< infomap::InfoNode * >(argp2);
-  if (arg1) (arg1)->collapsedLastChild = arg2;
-  resultobj = SWIG_Py_Void();
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfoNode_collapsedLastChild_get(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfoNode *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  PyObject *swig_obj[1] ;
-  infomap::InfoNode *result = 0 ;
-  
-  (void)self;
-  if (!args) SWIG_fail;
-  swig_obj[0] = args;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfoNode, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfoNode_collapsedLastChild_get" "', argument " "1"" of type '" "infomap::InfoNode *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfoNode * >(argp1);
-  result = (infomap::InfoNode *) ((arg1)->collapsedLastChild);
-  resultobj = SWIG_NewPointerObj(SWIG_as_voidptr(result), SWIGTYPE_p_infomap__InfoNode, 0 |  0 );
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
 SWIGINTERN PyObject *_wrap_InfoNode_codelength_set(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   infomap::InfoNode *arg1 = 0 ;
@@ -18896,114 +18896,6 @@ SWIGINTERN PyObject *_wrap_InfoNode_codelength_get(PyObject *self, PyObject *arg
   arg1 = reinterpret_cast< infomap::InfoNode * >(argp1);
   result = (double) ((arg1)->codelength);
   resultobj = SWIG_From_double(static_cast< double >(result));
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfoNode_dirty_set(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfoNode *arg1 = 0 ;
-  bool arg2 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  bool val2 ;
-  int ecode2 = 0 ;
-  PyObject *swig_obj[2] ;
-  
-  (void)self;
-  if (!SWIG_Python_UnpackTuple(args, "InfoNode_dirty_set", 2, 2, swig_obj)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfoNode, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfoNode_dirty_set" "', argument " "1"" of type '" "infomap::InfoNode *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfoNode * >(argp1);
-  ecode2 = SWIG_AsVal_bool(swig_obj[1], &val2);
-  if (!SWIG_IsOK(ecode2)) {
-    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "InfoNode_dirty_set" "', argument " "2"" of type '" "bool""'");
-  } 
-  arg2 = static_cast< bool >(val2);
-  if (arg1) (arg1)->dirty = arg2;
-  resultobj = SWIG_Py_Void();
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfoNode_dirty_get(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfoNode *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  PyObject *swig_obj[1] ;
-  bool result;
-  
-  (void)self;
-  if (!args) SWIG_fail;
-  swig_obj[0] = args;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfoNode, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfoNode_dirty_get" "', argument " "1"" of type '" "infomap::InfoNode *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfoNode * >(argp1);
-  result = (bool) ((arg1)->dirty);
-  resultobj = SWIG_From_bool(static_cast< bool >(result));
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfoNode_dangling_set(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfoNode *arg1 = 0 ;
-  bool arg2 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  bool val2 ;
-  int ecode2 = 0 ;
-  PyObject *swig_obj[2] ;
-  
-  (void)self;
-  if (!SWIG_Python_UnpackTuple(args, "InfoNode_dangling_set", 2, 2, swig_obj)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfoNode, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfoNode_dangling_set" "', argument " "1"" of type '" "infomap::InfoNode *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfoNode * >(argp1);
-  ecode2 = SWIG_AsVal_bool(swig_obj[1], &val2);
-  if (!SWIG_IsOK(ecode2)) {
-    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "InfoNode_dangling_set" "', argument " "2"" of type '" "bool""'");
-  } 
-  arg2 = static_cast< bool >(val2);
-  if (arg1) (arg1)->dangling = arg2;
-  resultobj = SWIG_Py_Void();
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfoNode_dangling_get(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfoNode *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  PyObject *swig_obj[1] ;
-  bool result;
-  
-  (void)self;
-  if (!args) SWIG_fail;
-  swig_obj[0] = args;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfoNode, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfoNode_dangling_get" "', argument " "1"" of type '" "infomap::InfoNode *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfoNode * >(argp1);
-  result = (bool) ((arg1)->dangling);
-  resultobj = SWIG_From_bool(static_cast< bool >(result));
   return resultobj;
 fail:
   return NULL;
@@ -25272,6 +25164,114 @@ fail:
 }
 
 
+SWIGINTERN PyObject *_wrap_InfomapIterator_dirty_set(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfomapIterator *arg1 = 0 ;
+  bool arg2 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  bool val2 ;
+  int ecode2 = 0 ;
+  PyObject *swig_obj[2] ;
+  
+  (void)self;
+  if (!SWIG_Python_UnpackTuple(args, "InfomapIterator_dirty_set", 2, 2, swig_obj)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapIterator, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapIterator_dirty_set" "', argument " "1"" of type '" "infomap::InfomapIterator *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapIterator * >(argp1);
+  ecode2 = SWIG_AsVal_bool(swig_obj[1], &val2);
+  if (!SWIG_IsOK(ecode2)) {
+    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "InfomapIterator_dirty_set" "', argument " "2"" of type '" "bool""'");
+  } 
+  arg2 = static_cast< bool >(val2);
+  if (arg1) (*arg1)->dirty = arg2;
+  resultobj = SWIG_Py_Void();
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_InfomapIterator_dirty_get(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfomapIterator *arg1 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  PyObject *swig_obj[1] ;
+  bool result;
+  
+  (void)self;
+  if (!args) SWIG_fail;
+  swig_obj[0] = args;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapIterator, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapIterator_dirty_get" "', argument " "1"" of type '" "infomap::InfomapIterator *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapIterator * >(argp1);
+  result = (bool) ((*(infomap::InfomapIterator const *)arg1)->dirty);
+  resultobj = SWIG_From_bool(static_cast< bool >(result));
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_InfomapIterator_dangling_set(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfomapIterator *arg1 = 0 ;
+  bool arg2 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  bool val2 ;
+  int ecode2 = 0 ;
+  PyObject *swig_obj[2] ;
+  
+  (void)self;
+  if (!SWIG_Python_UnpackTuple(args, "InfomapIterator_dangling_set", 2, 2, swig_obj)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapIterator, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapIterator_dangling_set" "', argument " "1"" of type '" "infomap::InfomapIterator *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapIterator * >(argp1);
+  ecode2 = SWIG_AsVal_bool(swig_obj[1], &val2);
+  if (!SWIG_IsOK(ecode2)) {
+    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "InfomapIterator_dangling_set" "', argument " "2"" of type '" "bool""'");
+  } 
+  arg2 = static_cast< bool >(val2);
+  if (arg1) (*arg1)->dangling = arg2;
+  resultobj = SWIG_Py_Void();
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_InfomapIterator_dangling_get(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfomapIterator *arg1 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  PyObject *swig_obj[1] ;
+  bool result;
+  
+  (void)self;
+  if (!args) SWIG_fail;
+  swig_obj[0] = args;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapIterator, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapIterator_dangling_get" "', argument " "1"" of type '" "infomap::InfomapIterator *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapIterator * >(argp1);
+  result = (bool) ((*(infomap::InfomapIterator const *)arg1)->dangling);
+  resultobj = SWIG_From_bool(static_cast< bool >(result));
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
 SWIGINTERN PyObject *_wrap_InfomapIterator_stateId_set(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   infomap::InfomapIterator *arg1 = 0 ;
@@ -25758,114 +25758,6 @@ fail:
 }
 
 
-SWIGINTERN PyObject *_wrap_InfomapIterator_collapsedFirstChild_set(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapIterator *arg1 = 0 ;
-  infomap::InfoNode *arg2 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  void *argp2 = 0 ;
-  int res2 = 0 ;
-  PyObject *swig_obj[2] ;
-  
-  (void)self;
-  if (!SWIG_Python_UnpackTuple(args, "InfomapIterator_collapsedFirstChild_set", 2, 2, swig_obj)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapIterator, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapIterator_collapsedFirstChild_set" "', argument " "1"" of type '" "infomap::InfomapIterator *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapIterator * >(argp1);
-  res2 = SWIG_ConvertPtr(swig_obj[1], &argp2,SWIGTYPE_p_infomap__InfoNode, SWIG_POINTER_DISOWN |  0 );
-  if (!SWIG_IsOK(res2)) {
-    SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "InfomapIterator_collapsedFirstChild_set" "', argument " "2"" of type '" "infomap::InfoNode *""'"); 
-  }
-  arg2 = reinterpret_cast< infomap::InfoNode * >(argp2);
-  if (arg1) (*arg1)->collapsedFirstChild = arg2;
-  resultobj = SWIG_Py_Void();
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapIterator_collapsedFirstChild_get(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapIterator *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  PyObject *swig_obj[1] ;
-  infomap::InfoNode *result = 0 ;
-  
-  (void)self;
-  if (!args) SWIG_fail;
-  swig_obj[0] = args;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapIterator, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapIterator_collapsedFirstChild_get" "', argument " "1"" of type '" "infomap::InfomapIterator *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapIterator * >(argp1);
-  result = (infomap::InfoNode *) ((*(infomap::InfomapIterator const *)arg1)->collapsedFirstChild);
-  resultobj = SWIG_NewPointerObj(SWIG_as_voidptr(result), SWIGTYPE_p_infomap__InfoNode, 0 |  0 );
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapIterator_collapsedLastChild_set(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapIterator *arg1 = 0 ;
-  infomap::InfoNode *arg2 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  void *argp2 = 0 ;
-  int res2 = 0 ;
-  PyObject *swig_obj[2] ;
-  
-  (void)self;
-  if (!SWIG_Python_UnpackTuple(args, "InfomapIterator_collapsedLastChild_set", 2, 2, swig_obj)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapIterator, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapIterator_collapsedLastChild_set" "', argument " "1"" of type '" "infomap::InfomapIterator *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapIterator * >(argp1);
-  res2 = SWIG_ConvertPtr(swig_obj[1], &argp2,SWIGTYPE_p_infomap__InfoNode, SWIG_POINTER_DISOWN |  0 );
-  if (!SWIG_IsOK(res2)) {
-    SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "InfomapIterator_collapsedLastChild_set" "', argument " "2"" of type '" "infomap::InfoNode *""'"); 
-  }
-  arg2 = reinterpret_cast< infomap::InfoNode * >(argp2);
-  if (arg1) (*arg1)->collapsedLastChild = arg2;
-  resultobj = SWIG_Py_Void();
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapIterator_collapsedLastChild_get(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapIterator *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  PyObject *swig_obj[1] ;
-  infomap::InfoNode *result = 0 ;
-  
-  (void)self;
-  if (!args) SWIG_fail;
-  swig_obj[0] = args;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapIterator, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapIterator_collapsedLastChild_get" "', argument " "1"" of type '" "infomap::InfomapIterator *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapIterator * >(argp1);
-  result = (infomap::InfoNode *) ((*(infomap::InfomapIterator const *)arg1)->collapsedLastChild);
-  resultobj = SWIG_NewPointerObj(SWIG_as_voidptr(result), SWIGTYPE_p_infomap__InfoNode, 0 |  0 );
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
 SWIGINTERN PyObject *_wrap_InfomapIterator_codelength_set(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   infomap::InfomapIterator *arg1 = 0 ;
@@ -25914,114 +25806,6 @@ SWIGINTERN PyObject *_wrap_InfomapIterator_codelength_get(PyObject *self, PyObje
   arg1 = reinterpret_cast< infomap::InfomapIterator * >(argp1);
   result = (double) ((*(infomap::InfomapIterator const *)arg1)->codelength);
   resultobj = SWIG_From_double(static_cast< double >(result));
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapIterator_dirty_set(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapIterator *arg1 = 0 ;
-  bool arg2 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  bool val2 ;
-  int ecode2 = 0 ;
-  PyObject *swig_obj[2] ;
-  
-  (void)self;
-  if (!SWIG_Python_UnpackTuple(args, "InfomapIterator_dirty_set", 2, 2, swig_obj)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapIterator, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapIterator_dirty_set" "', argument " "1"" of type '" "infomap::InfomapIterator *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapIterator * >(argp1);
-  ecode2 = SWIG_AsVal_bool(swig_obj[1], &val2);
-  if (!SWIG_IsOK(ecode2)) {
-    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "InfomapIterator_dirty_set" "', argument " "2"" of type '" "bool""'");
-  } 
-  arg2 = static_cast< bool >(val2);
-  if (arg1) (*arg1)->dirty = arg2;
-  resultobj = SWIG_Py_Void();
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapIterator_dirty_get(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapIterator *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  PyObject *swig_obj[1] ;
-  bool result;
-  
-  (void)self;
-  if (!args) SWIG_fail;
-  swig_obj[0] = args;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapIterator, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapIterator_dirty_get" "', argument " "1"" of type '" "infomap::InfomapIterator *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapIterator * >(argp1);
-  result = (bool) ((*(infomap::InfomapIterator const *)arg1)->dirty);
-  resultobj = SWIG_From_bool(static_cast< bool >(result));
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapIterator_dangling_set(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapIterator *arg1 = 0 ;
-  bool arg2 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  bool val2 ;
-  int ecode2 = 0 ;
-  PyObject *swig_obj[2] ;
-  
-  (void)self;
-  if (!SWIG_Python_UnpackTuple(args, "InfomapIterator_dangling_set", 2, 2, swig_obj)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapIterator, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapIterator_dangling_set" "', argument " "1"" of type '" "infomap::InfomapIterator *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapIterator * >(argp1);
-  ecode2 = SWIG_AsVal_bool(swig_obj[1], &val2);
-  if (!SWIG_IsOK(ecode2)) {
-    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "InfomapIterator_dangling_set" "', argument " "2"" of type '" "bool""'");
-  } 
-  arg2 = static_cast< bool >(val2);
-  if (arg1) (*arg1)->dangling = arg2;
-  resultobj = SWIG_Py_Void();
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapIterator_dangling_get(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapIterator *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  PyObject *swig_obj[1] ;
-  bool result;
-  
-  (void)self;
-  if (!args) SWIG_fail;
-  swig_obj[0] = args;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapIterator, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapIterator_dangling_get" "', argument " "1"" of type '" "infomap::InfomapIterator *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapIterator * >(argp1);
-  result = (bool) ((*(infomap::InfomapIterator const *)arg1)->dangling);
-  resultobj = SWIG_From_bool(static_cast< bool >(result));
   return resultobj;
 fail:
   return NULL;
@@ -32173,6 +31957,114 @@ fail:
 }
 
 
+SWIGINTERN PyObject *_wrap_InfomapParentIterator_dirty_set(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfomapParentIterator *arg1 = 0 ;
+  bool arg2 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  bool val2 ;
+  int ecode2 = 0 ;
+  PyObject *swig_obj[2] ;
+  
+  (void)self;
+  if (!SWIG_Python_UnpackTuple(args, "InfomapParentIterator_dirty_set", 2, 2, swig_obj)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapParentIterator, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapParentIterator_dirty_set" "', argument " "1"" of type '" "infomap::InfomapParentIterator *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapParentIterator * >(argp1);
+  ecode2 = SWIG_AsVal_bool(swig_obj[1], &val2);
+  if (!SWIG_IsOK(ecode2)) {
+    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "InfomapParentIterator_dirty_set" "', argument " "2"" of type '" "bool""'");
+  } 
+  arg2 = static_cast< bool >(val2);
+  if (arg1) (*arg1)->dirty = arg2;
+  resultobj = SWIG_Py_Void();
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_InfomapParentIterator_dirty_get(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfomapParentIterator *arg1 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  PyObject *swig_obj[1] ;
+  bool result;
+  
+  (void)self;
+  if (!args) SWIG_fail;
+  swig_obj[0] = args;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapParentIterator, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapParentIterator_dirty_get" "', argument " "1"" of type '" "infomap::InfomapParentIterator *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapParentIterator * >(argp1);
+  result = (bool) ((*(infomap::InfomapParentIterator const *)arg1)->dirty);
+  resultobj = SWIG_From_bool(static_cast< bool >(result));
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_InfomapParentIterator_dangling_set(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfomapParentIterator *arg1 = 0 ;
+  bool arg2 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  bool val2 ;
+  int ecode2 = 0 ;
+  PyObject *swig_obj[2] ;
+  
+  (void)self;
+  if (!SWIG_Python_UnpackTuple(args, "InfomapParentIterator_dangling_set", 2, 2, swig_obj)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapParentIterator, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapParentIterator_dangling_set" "', argument " "1"" of type '" "infomap::InfomapParentIterator *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapParentIterator * >(argp1);
+  ecode2 = SWIG_AsVal_bool(swig_obj[1], &val2);
+  if (!SWIG_IsOK(ecode2)) {
+    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "InfomapParentIterator_dangling_set" "', argument " "2"" of type '" "bool""'");
+  } 
+  arg2 = static_cast< bool >(val2);
+  if (arg1) (*arg1)->dangling = arg2;
+  resultobj = SWIG_Py_Void();
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_InfomapParentIterator_dangling_get(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfomapParentIterator *arg1 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  PyObject *swig_obj[1] ;
+  bool result;
+  
+  (void)self;
+  if (!args) SWIG_fail;
+  swig_obj[0] = args;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapParentIterator, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapParentIterator_dangling_get" "', argument " "1"" of type '" "infomap::InfomapParentIterator *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapParentIterator * >(argp1);
+  result = (bool) ((*(infomap::InfomapParentIterator const *)arg1)->dangling);
+  resultobj = SWIG_From_bool(static_cast< bool >(result));
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
 SWIGINTERN PyObject *_wrap_InfomapParentIterator_stateId_set(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   infomap::InfomapParentIterator *arg1 = 0 ;
@@ -32659,114 +32551,6 @@ fail:
 }
 
 
-SWIGINTERN PyObject *_wrap_InfomapParentIterator_collapsedFirstChild_set(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapParentIterator *arg1 = 0 ;
-  infomap::InfoNode *arg2 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  void *argp2 = 0 ;
-  int res2 = 0 ;
-  PyObject *swig_obj[2] ;
-  
-  (void)self;
-  if (!SWIG_Python_UnpackTuple(args, "InfomapParentIterator_collapsedFirstChild_set", 2, 2, swig_obj)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapParentIterator, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapParentIterator_collapsedFirstChild_set" "', argument " "1"" of type '" "infomap::InfomapParentIterator *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapParentIterator * >(argp1);
-  res2 = SWIG_ConvertPtr(swig_obj[1], &argp2,SWIGTYPE_p_infomap__InfoNode, SWIG_POINTER_DISOWN |  0 );
-  if (!SWIG_IsOK(res2)) {
-    SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "InfomapParentIterator_collapsedFirstChild_set" "', argument " "2"" of type '" "infomap::InfoNode *""'"); 
-  }
-  arg2 = reinterpret_cast< infomap::InfoNode * >(argp2);
-  if (arg1) (*arg1)->collapsedFirstChild = arg2;
-  resultobj = SWIG_Py_Void();
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapParentIterator_collapsedFirstChild_get(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapParentIterator *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  PyObject *swig_obj[1] ;
-  infomap::InfoNode *result = 0 ;
-  
-  (void)self;
-  if (!args) SWIG_fail;
-  swig_obj[0] = args;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapParentIterator, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapParentIterator_collapsedFirstChild_get" "', argument " "1"" of type '" "infomap::InfomapParentIterator *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapParentIterator * >(argp1);
-  result = (infomap::InfoNode *) ((*(infomap::InfomapParentIterator const *)arg1)->collapsedFirstChild);
-  resultobj = SWIG_NewPointerObj(SWIG_as_voidptr(result), SWIGTYPE_p_infomap__InfoNode, 0 |  0 );
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapParentIterator_collapsedLastChild_set(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapParentIterator *arg1 = 0 ;
-  infomap::InfoNode *arg2 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  void *argp2 = 0 ;
-  int res2 = 0 ;
-  PyObject *swig_obj[2] ;
-  
-  (void)self;
-  if (!SWIG_Python_UnpackTuple(args, "InfomapParentIterator_collapsedLastChild_set", 2, 2, swig_obj)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapParentIterator, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapParentIterator_collapsedLastChild_set" "', argument " "1"" of type '" "infomap::InfomapParentIterator *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapParentIterator * >(argp1);
-  res2 = SWIG_ConvertPtr(swig_obj[1], &argp2,SWIGTYPE_p_infomap__InfoNode, SWIG_POINTER_DISOWN |  0 );
-  if (!SWIG_IsOK(res2)) {
-    SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "InfomapParentIterator_collapsedLastChild_set" "', argument " "2"" of type '" "infomap::InfoNode *""'"); 
-  }
-  arg2 = reinterpret_cast< infomap::InfoNode * >(argp2);
-  if (arg1) (*arg1)->collapsedLastChild = arg2;
-  resultobj = SWIG_Py_Void();
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapParentIterator_collapsedLastChild_get(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapParentIterator *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  PyObject *swig_obj[1] ;
-  infomap::InfoNode *result = 0 ;
-  
-  (void)self;
-  if (!args) SWIG_fail;
-  swig_obj[0] = args;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapParentIterator, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapParentIterator_collapsedLastChild_get" "', argument " "1"" of type '" "infomap::InfomapParentIterator *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapParentIterator * >(argp1);
-  result = (infomap::InfoNode *) ((*(infomap::InfomapParentIterator const *)arg1)->collapsedLastChild);
-  resultobj = SWIG_NewPointerObj(SWIG_as_voidptr(result), SWIGTYPE_p_infomap__InfoNode, 0 |  0 );
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
 SWIGINTERN PyObject *_wrap_InfomapParentIterator_codelength_set(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   infomap::InfomapParentIterator *arg1 = 0 ;
@@ -32815,114 +32599,6 @@ SWIGINTERN PyObject *_wrap_InfomapParentIterator_codelength_get(PyObject *self, 
   arg1 = reinterpret_cast< infomap::InfomapParentIterator * >(argp1);
   result = (double) ((*(infomap::InfomapParentIterator const *)arg1)->codelength);
   resultobj = SWIG_From_double(static_cast< double >(result));
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapParentIterator_dirty_set(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapParentIterator *arg1 = 0 ;
-  bool arg2 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  bool val2 ;
-  int ecode2 = 0 ;
-  PyObject *swig_obj[2] ;
-  
-  (void)self;
-  if (!SWIG_Python_UnpackTuple(args, "InfomapParentIterator_dirty_set", 2, 2, swig_obj)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapParentIterator, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapParentIterator_dirty_set" "', argument " "1"" of type '" "infomap::InfomapParentIterator *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapParentIterator * >(argp1);
-  ecode2 = SWIG_AsVal_bool(swig_obj[1], &val2);
-  if (!SWIG_IsOK(ecode2)) {
-    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "InfomapParentIterator_dirty_set" "', argument " "2"" of type '" "bool""'");
-  } 
-  arg2 = static_cast< bool >(val2);
-  if (arg1) (*arg1)->dirty = arg2;
-  resultobj = SWIG_Py_Void();
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapParentIterator_dirty_get(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapParentIterator *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  PyObject *swig_obj[1] ;
-  bool result;
-  
-  (void)self;
-  if (!args) SWIG_fail;
-  swig_obj[0] = args;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapParentIterator, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapParentIterator_dirty_get" "', argument " "1"" of type '" "infomap::InfomapParentIterator *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapParentIterator * >(argp1);
-  result = (bool) ((*(infomap::InfomapParentIterator const *)arg1)->dirty);
-  resultobj = SWIG_From_bool(static_cast< bool >(result));
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapParentIterator_dangling_set(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapParentIterator *arg1 = 0 ;
-  bool arg2 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  bool val2 ;
-  int ecode2 = 0 ;
-  PyObject *swig_obj[2] ;
-  
-  (void)self;
-  if (!SWIG_Python_UnpackTuple(args, "InfomapParentIterator_dangling_set", 2, 2, swig_obj)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapParentIterator, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapParentIterator_dangling_set" "', argument " "1"" of type '" "infomap::InfomapParentIterator *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapParentIterator * >(argp1);
-  ecode2 = SWIG_AsVal_bool(swig_obj[1], &val2);
-  if (!SWIG_IsOK(ecode2)) {
-    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "InfomapParentIterator_dangling_set" "', argument " "2"" of type '" "bool""'");
-  } 
-  arg2 = static_cast< bool >(val2);
-  if (arg1) (*arg1)->dangling = arg2;
-  resultobj = SWIG_Py_Void();
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapParentIterator_dangling_get(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapParentIterator *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  PyObject *swig_obj[1] ;
-  bool result;
-  
-  (void)self;
-  if (!args) SWIG_fail;
-  swig_obj[0] = args;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapParentIterator, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapParentIterator_dangling_get" "', argument " "1"" of type '" "infomap::InfomapParentIterator *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapParentIterator * >(argp1);
-  result = (bool) ((*(infomap::InfomapParentIterator const *)arg1)->dangling);
-  resultobj = SWIG_From_bool(static_cast< bool >(result));
   return resultobj;
 fail:
   return NULL;
@@ -60489,6 +60165,10 @@ static PyMethodDef SwigMethods[] = {
 	 { "InfoNode_data_get", _wrap_InfoNode_data_get, METH_O, NULL},
 	 { "InfoNode_index_set", _wrap_InfoNode_index_set, METH_VARARGS, NULL},
 	 { "InfoNode_index_get", _wrap_InfoNode_index_get, METH_O, NULL},
+	 { "InfoNode_dirty_set", _wrap_InfoNode_dirty_set, METH_VARARGS, NULL},
+	 { "InfoNode_dirty_get", _wrap_InfoNode_dirty_get, METH_O, NULL},
+	 { "InfoNode_dangling_set", _wrap_InfoNode_dangling_set, METH_VARARGS, NULL},
+	 { "InfoNode_dangling_get", _wrap_InfoNode_dangling_get, METH_O, NULL},
 	 { "InfoNode_stateId_set", _wrap_InfoNode_stateId_set, METH_VARARGS, NULL},
 	 { "InfoNode_stateId_get", _wrap_InfoNode_stateId_get, METH_O, NULL},
 	 { "InfoNode_physicalId_set", _wrap_InfoNode_physicalId_set, METH_VARARGS, NULL},
@@ -60507,16 +60187,8 @@ static PyMethodDef SwigMethods[] = {
 	 { "InfoNode_firstChild_get", _wrap_InfoNode_firstChild_get, METH_O, NULL},
 	 { "InfoNode_lastChild_set", _wrap_InfoNode_lastChild_set, METH_VARARGS, NULL},
 	 { "InfoNode_lastChild_get", _wrap_InfoNode_lastChild_get, METH_O, NULL},
-	 { "InfoNode_collapsedFirstChild_set", _wrap_InfoNode_collapsedFirstChild_set, METH_VARARGS, NULL},
-	 { "InfoNode_collapsedFirstChild_get", _wrap_InfoNode_collapsedFirstChild_get, METH_O, NULL},
-	 { "InfoNode_collapsedLastChild_set", _wrap_InfoNode_collapsedLastChild_set, METH_VARARGS, NULL},
-	 { "InfoNode_collapsedLastChild_get", _wrap_InfoNode_collapsedLastChild_get, METH_O, NULL},
 	 { "InfoNode_codelength_set", _wrap_InfoNode_codelength_set, METH_VARARGS, NULL},
 	 { "InfoNode_codelength_get", _wrap_InfoNode_codelength_get, METH_O, NULL},
-	 { "InfoNode_dirty_set", _wrap_InfoNode_dirty_set, METH_VARARGS, NULL},
-	 { "InfoNode_dirty_get", _wrap_InfoNode_dirty_get, METH_O, NULL},
-	 { "InfoNode_dangling_set", _wrap_InfoNode_dangling_set, METH_VARARGS, NULL},
-	 { "InfoNode_dangling_get", _wrap_InfoNode_dangling_get, METH_O, NULL},
 	 { "new_InfoNode", _wrap_new_InfoNode, METH_VARARGS, NULL},
 	 { "delete_InfoNode", _wrap_delete_InfoNode, METH_O, NULL},
 	 { "InfoNode_getMetaData", _wrap_InfoNode_getMetaData, METH_VARARGS, NULL},
@@ -60633,6 +60305,10 @@ static PyMethodDef SwigMethods[] = {
 	 { "InfomapIterator_data_get", _wrap_InfomapIterator_data_get, METH_O, NULL},
 	 { "InfomapIterator_index_set", _wrap_InfomapIterator_index_set, METH_VARARGS, NULL},
 	 { "InfomapIterator_index_get", _wrap_InfomapIterator_index_get, METH_O, NULL},
+	 { "InfomapIterator_dirty_set", _wrap_InfomapIterator_dirty_set, METH_VARARGS, NULL},
+	 { "InfomapIterator_dirty_get", _wrap_InfomapIterator_dirty_get, METH_O, NULL},
+	 { "InfomapIterator_dangling_set", _wrap_InfomapIterator_dangling_set, METH_VARARGS, NULL},
+	 { "InfomapIterator_dangling_get", _wrap_InfomapIterator_dangling_get, METH_O, NULL},
 	 { "InfomapIterator_stateId_set", _wrap_InfomapIterator_stateId_set, METH_VARARGS, NULL},
 	 { "InfomapIterator_stateId_get", _wrap_InfomapIterator_stateId_get, METH_O, NULL},
 	 { "InfomapIterator_physicalId_set", _wrap_InfomapIterator_physicalId_set, METH_VARARGS, NULL},
@@ -60651,16 +60327,8 @@ static PyMethodDef SwigMethods[] = {
 	 { "InfomapIterator_firstChild_get", _wrap_InfomapIterator_firstChild_get, METH_O, NULL},
 	 { "InfomapIterator_lastChild_set", _wrap_InfomapIterator_lastChild_set, METH_VARARGS, NULL},
 	 { "InfomapIterator_lastChild_get", _wrap_InfomapIterator_lastChild_get, METH_O, NULL},
-	 { "InfomapIterator_collapsedFirstChild_set", _wrap_InfomapIterator_collapsedFirstChild_set, METH_VARARGS, NULL},
-	 { "InfomapIterator_collapsedFirstChild_get", _wrap_InfomapIterator_collapsedFirstChild_get, METH_O, NULL},
-	 { "InfomapIterator_collapsedLastChild_set", _wrap_InfomapIterator_collapsedLastChild_set, METH_VARARGS, NULL},
-	 { "InfomapIterator_collapsedLastChild_get", _wrap_InfomapIterator_collapsedLastChild_get, METH_O, NULL},
 	 { "InfomapIterator_codelength_set", _wrap_InfomapIterator_codelength_set, METH_VARARGS, NULL},
 	 { "InfomapIterator_codelength_get", _wrap_InfomapIterator_codelength_get, METH_O, NULL},
-	 { "InfomapIterator_dirty_set", _wrap_InfomapIterator_dirty_set, METH_VARARGS, NULL},
-	 { "InfomapIterator_dirty_get", _wrap_InfomapIterator_dirty_get, METH_O, NULL},
-	 { "InfomapIterator_dangling_set", _wrap_InfomapIterator_dangling_set, METH_VARARGS, NULL},
-	 { "InfomapIterator_dangling_get", _wrap_InfomapIterator_dangling_get, METH_O, NULL},
 	 { "InfomapIterator_getMetaData", _wrap_InfomapIterator_getMetaData, METH_VARARGS, NULL},
 	 { "InfomapIterator_getInfomap", _wrap_InfomapIterator_getInfomap, METH_VARARGS, NULL},
 	 { "InfomapIterator_setInfomap", _wrap_InfomapIterator_setInfomap, METH_VARARGS, NULL},
@@ -60785,6 +60453,10 @@ static PyMethodDef SwigMethods[] = {
 	 { "InfomapParentIterator_data_get", _wrap_InfomapParentIterator_data_get, METH_O, NULL},
 	 { "InfomapParentIterator_index_set", _wrap_InfomapParentIterator_index_set, METH_VARARGS, NULL},
 	 { "InfomapParentIterator_index_get", _wrap_InfomapParentIterator_index_get, METH_O, NULL},
+	 { "InfomapParentIterator_dirty_set", _wrap_InfomapParentIterator_dirty_set, METH_VARARGS, NULL},
+	 { "InfomapParentIterator_dirty_get", _wrap_InfomapParentIterator_dirty_get, METH_O, NULL},
+	 { "InfomapParentIterator_dangling_set", _wrap_InfomapParentIterator_dangling_set, METH_VARARGS, NULL},
+	 { "InfomapParentIterator_dangling_get", _wrap_InfomapParentIterator_dangling_get, METH_O, NULL},
 	 { "InfomapParentIterator_stateId_set", _wrap_InfomapParentIterator_stateId_set, METH_VARARGS, NULL},
 	 { "InfomapParentIterator_stateId_get", _wrap_InfomapParentIterator_stateId_get, METH_O, NULL},
 	 { "InfomapParentIterator_physicalId_set", _wrap_InfomapParentIterator_physicalId_set, METH_VARARGS, NULL},
@@ -60803,16 +60475,8 @@ static PyMethodDef SwigMethods[] = {
 	 { "InfomapParentIterator_firstChild_get", _wrap_InfomapParentIterator_firstChild_get, METH_O, NULL},
 	 { "InfomapParentIterator_lastChild_set", _wrap_InfomapParentIterator_lastChild_set, METH_VARARGS, NULL},
 	 { "InfomapParentIterator_lastChild_get", _wrap_InfomapParentIterator_lastChild_get, METH_O, NULL},
-	 { "InfomapParentIterator_collapsedFirstChild_set", _wrap_InfomapParentIterator_collapsedFirstChild_set, METH_VARARGS, NULL},
-	 { "InfomapParentIterator_collapsedFirstChild_get", _wrap_InfomapParentIterator_collapsedFirstChild_get, METH_O, NULL},
-	 { "InfomapParentIterator_collapsedLastChild_set", _wrap_InfomapParentIterator_collapsedLastChild_set, METH_VARARGS, NULL},
-	 { "InfomapParentIterator_collapsedLastChild_get", _wrap_InfomapParentIterator_collapsedLastChild_get, METH_O, NULL},
 	 { "InfomapParentIterator_codelength_set", _wrap_InfomapParentIterator_codelength_set, METH_VARARGS, NULL},
 	 { "InfomapParentIterator_codelength_get", _wrap_InfomapParentIterator_codelength_get, METH_O, NULL},
-	 { "InfomapParentIterator_dirty_set", _wrap_InfomapParentIterator_dirty_set, METH_VARARGS, NULL},
-	 { "InfomapParentIterator_dirty_get", _wrap_InfomapParentIterator_dirty_get, METH_O, NULL},
-	 { "InfomapParentIterator_dangling_set", _wrap_InfomapParentIterator_dangling_set, METH_VARARGS, NULL},
-	 { "InfomapParentIterator_dangling_get", _wrap_InfomapParentIterator_dangling_get, METH_O, NULL},
 	 { "InfomapParentIterator_getMetaData", _wrap_InfomapParentIterator_getMetaData, METH_VARARGS, NULL},
 	 { "InfomapParentIterator_getInfomap", _wrap_InfomapParentIterator_getInfomap, METH_VARARGS, NULL},
 	 { "InfomapParentIterator_setInfomap", _wrap_InfomapParentIterator_setInfomap, METH_VARARGS, NULL},

@@ -342,7 +342,6 @@ namespace {
   void copyModuleAggregates(InfoNode& module, const InfoNode& subModule)
   {
     module.physicalNodes = subModule.physicalNodes;
-    module.stateNodes = subModule.stateNodes;
 #ifndef SWIG
     // #659 moved these feature-only fields out-of-line into InfoNodeExtras; only
     // allocate extras when the source actually carries them (preserve the shrink).
@@ -1934,7 +1933,7 @@ InfomapBase& InfomapBase::initNetwork(Network& network)
     throw std::domain_error("No nodes in network");
   // A fresh network init invalidates any previous hard partition restore buffer.
   m_originalLeafNodes.clear();
-  if (m_root.firstChild != nullptr || m_root.collapsedFirstChild != nullptr) {
+  if (m_root.firstChild != nullptr || m_root.collapsedFirstChild() != nullptr) {
     m_root.deleteChildren();
     m_leafNodes.clear();
   }
@@ -2678,18 +2677,20 @@ void InfomapBase::generateSubNetwork(Network& network)
   bool haveLayerTeleportFlow = false;
   if (isRegularizedMultilayerFlow()) {
     for (auto& nodeIt : network.nodes()) {
-      if (nodeIt.second.intraLayerTeleFlow > 0) {
+      if (nodeIt.second.teleportsWithinLayer && nodeIt.second.teleFlow > 0) {
         haveLayerTeleportFlow = true;
         break;
       }
     }
   }
 
+  m_leafNodes.reserve(network.numNodes());
   for (auto& nodeIt : network.nodes()) {
     auto& networkNode = nodeIt.second;
+    const double teleportFlow = networkNode.teleportsWithinLayer ? 0.0 : networkNode.teleFlow;
     auto* node = &allocNode(networkNode.flow, networkNode.id, networkNode.physicalId, networkNode.layerId);
     node->data.teleportWeight = networkNode.teleportWeight;
-    node->data.teleportFlow = networkNode.teleFlow;
+    node->data.teleportFlow = teleportFlow;
     node->data.exitFlow = networkNode.exitFlow;
     node->data.enterFlow = networkNode.enterFlow;
     // The tree drops self-links below, so a node whose only out-link is a self-link has
@@ -2700,8 +2701,8 @@ void InfomapBase::generateSubNetwork(Network& network)
     // unconditionally would allocate an InfoNodeExtras for every node and defeat
     // the out-of-line shrink (extras must stay null in the common case).
     if (haveLayerTeleportFlow)
-      node->ensureExtras().layerTeleFlowData.emplace_back(networkNode.layerId, networkNode.intraLayerTeleFlow, networkNode.intraLayerTeleWeight);
-    // Log(1) << "Node " << node->stateId << " (" << node->layerId << "," << node->physicalId << ") data: " << node->data << ", tele-flow: " << networkNode.teleFlow << ", intra-tele: " << networkNode.intraLayerTeleFlow << "\n";
+      node->ensureExtras().layerTeleFlowData.emplace_back(networkNode.layerId, networkNode.teleFlow, networkNode.teleportWeight);
+    // Log(1) << "Node " << node->stateId << " (" << node->layerId << "," << node->physicalId << ") data: " << node->data << ", tele-flow: " << networkNode.teleFlow << "\n";
     if (haveMetaData()) {
       auto meta = metaData.find(networkNode.id);
       if (meta != metaData.end()) {
@@ -2711,7 +2712,7 @@ void InfomapBase::generateSubNetwork(Network& network)
       }
     }
     sumNodeFlow += networkNode.flow;
-    sumTeleFlow += networkNode.teleFlow;
+    sumTeleFlow += teleportFlow;
     m_root.addChild(node);
     m_leafNodes.push_back(node);
   }

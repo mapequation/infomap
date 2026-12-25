@@ -2191,7 +2191,7 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
     });
   }
 
-  double fractionIntraFlow = config.isMultilayerNetwork() && config.regularized ? 1 : 0;
+  const bool teleportsWithinLayers = config.isMultilayerNetwork() && config.regularized;
 
   sumTeleFlow = 0.0;
 
@@ -2203,16 +2203,16 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
     node.flow = nodeFlow[nodeIndex];
     node.teleportWeight = nodeTeleportWeights[nodeIndex];
     node.teleFlow = !nodeTeleportFlow.empty() ? nodeTeleportFlow[nodeIndex] : nodeFlow[nodeIndex] * (nodeOutDegree[nodeIndex] == 0 ? 1 : config.teleportationProbability);
-    node.intraLayerTeleFlow = fractionIntraFlow * node.teleFlow;
-    node.teleFlow *= 1 - fractionIntraFlow;
-    node.intraLayerTeleWeight = nodeTeleportWeights[nodeIndex];
+    node.teleportsWithinLayer = teleportsWithinLayers;
+    // What is teleported between the layers
+    const double teleFlow = teleportsWithinLayers ? 0.0 : node.teleFlow;
     node.enterFlow = node.flow;
     node.exitFlow = node.flow;
 
     if (!config.noSelfLinks) {
       // Remove self-teleportation flow
-      node.enterFlow -= node.teleFlow * node.teleportWeight;
-      node.exitFlow -= node.teleFlow * node.teleportWeight;
+      node.enterFlow -= teleFlow * node.teleportWeight;
+      node.exitFlow -= teleFlow * node.teleportWeight;
 
       // Remove self-link flow
       unsigned int norm = config.isUndirectedFlow() ? 2 : 1;
@@ -2225,7 +2225,7 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
       }
     }
 
-    sumTeleFlow += node.teleFlow;
+    sumTeleFlow += teleFlow;
     sumNodeFlow += node.flow;
   }
 

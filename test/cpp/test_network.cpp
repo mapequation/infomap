@@ -1935,7 +1935,7 @@ TEST_CASE("addMultilayerNode records the state node name it is given [fast][core
   Network network(config);
 
   CHECK(network.addMultilayerNode(7u, 1u, 3u, 1.0, "alpha in layer 1") == 7u);
-  CHECK(network.nodes().at(7u).name == "alpha in layer 1");
+  CHECK(network.nodes().at(7u).name.str() == "alpha in layer 1");
   CHECK(network.nodes().at(7u).layerId == 1u);
   CHECK(network.nodes().at(7u).physicalId == 3u);
 
@@ -1943,7 +1943,7 @@ TEST_CASE("addMultilayerNode records the state node name it is given [fast][core
   // for the same (layer, physical node) returns the existing state node and
   // keeps its name.
   CHECK(network.addMultilayerNode(7u, 1u, 3u, 1.0, "renamed") == 7u);
-  CHECK(network.nodes().at(7u).name == "alpha in layer 1");
+  CHECK(network.nodes().at(7u).name.str() == "alpha in layer 1");
 
   // The unnamed overload behaves as before.
   CHECK(network.addMultilayerNode(8u, 2u, 3u, 1.0) == 8u);
@@ -2191,6 +2191,45 @@ TEST_CASE("The number reader takes no text that is not a number")
   }
   CHECK_THROWS_WITH_AS(readNumber("0x10"), doctest::Contains("hexadecimal"), std::runtime_error);
   CHECK_THROWS_AS(readNumber("-0X1p3"), std::runtime_error);
+}
+
+TEST_CASE("A compacted IdMap keeps its entries and takes new ones [fast][core][network]")
+{
+  infomap::IdMap<int> entries;
+  for (unsigned int id : { 5u, 1u, 9u, 3u })
+    entries.emplace(id, static_cast<int>(10 * id));
+  const int* five = &entries.at(5);
+  entries.emplace(4u, 40); // builds the index again after the sort
+  entries.compact();
+
+  CHECK(five == &entries.at(5));
+  CHECK_FALSE(entries.emplace(3u, 0).second);
+  CHECK(entries.emplace(2u, 20).second);
+  std::vector<unsigned int> ids;
+  for (const auto& entry : entries) {
+    ids.push_back(entry.first);
+    CHECK(entry.second == static_cast<int>(10 * entry.first));
+  }
+  CHECK(ids == std::vector<unsigned int> { 1, 2, 3, 4, 5, 9 });
+}
+
+TEST_CASE("The name of a state node is copied, moved and replaced as a string [fast][core][network]")
+{
+  using NodeName = infomap::StateNetwork::NodeName;
+  NodeName none;
+  CHECK(none.empty());
+  CHECK(none.str() == "");
+  CHECK(NodeName(std::string()).empty());
+
+  NodeName name(std::string("a"));
+  NodeName copy(name);
+  name = std::string("b");
+  CHECK(copy.str() == "a");
+  CHECK(name.str() == "b");
+  const NodeName moved(std::move(name));
+  CHECK(moved.str() == "b");
+  copy = none;
+  CHECK(copy.empty());
 }
 
 TEST_CASE("The number reader does not follow the locale of the process")

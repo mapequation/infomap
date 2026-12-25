@@ -27,19 +27,44 @@ namespace infomap {
 
 class StateNetwork {
 public:
+  // The name of a state node, which few networks give: one pointer until there is one
+  class NodeName {
+  public:
+    NodeName() = default;
+    NodeName(std::string name) : m_name(name.empty() ? nullptr : new std::string(std::move(name))) {}
+    NodeName(const NodeName& other) : m_name(other.m_name ? new std::string(*other.m_name) : nullptr) {}
+    NodeName(NodeName&&) noexcept = default;
+    NodeName& operator=(NodeName other) noexcept
+    {
+      m_name.swap(other.m_name);
+      return *this;
+    }
+
+    bool empty() const noexcept { return !m_name; }
+    const std::string& str() const noexcept
+    {
+      static const std::string none;
+      return m_name ? *m_name : none;
+    }
+    operator const std::string&() const noexcept { return str(); }
+
+  private:
+    std::unique_ptr<std::string> m_name;
+  };
+
   struct StateNode {
     unsigned int id = 0;
     unsigned int physicalId = 0;
-    std::string name;
     unsigned int layerId = 0;
+    // Whether the teleportation out of the node stays in its layer (regularized multilayer flow)
+    bool teleportsWithinLayer = false;
+    NodeName name;
     double weight = 1.0; // as entered: the next run reads it again
     double teleportWeight = 0.0; // share of the teleportation that lands here, set by the flow
     double flow = 0.0;
     double enterFlow = 0.0;
     double exitFlow = 0.0;
     double teleFlow = 0.0;
-    double intraLayerTeleFlow = 0.0;
-    double intraLayerTeleWeight = 0.0;
 
     StateNode(unsigned int id = 0) : id(id), physicalId(id) {}
 
@@ -54,10 +79,10 @@ public:
 
   struct PhysNode {
     unsigned int physId = 0;
-    double weight = 1.0;
     // Whether the weight was given, as in a *Vertices record. Only then does it
     // replace a weight already set on the state node (#1183).
     bool hasWeight = false;
+    double weight = 1.0;
     PhysNode(unsigned int physId) : physId(physId) {}
     PhysNode(unsigned int physId, double weight) : physId(physId), weight(weight) {}
     PhysNode(double weight = 1.0) : weight(weight) {}

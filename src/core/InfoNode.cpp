@@ -33,10 +33,7 @@ void InfoNode::destroyNode(InfoNode* node) noexcept
 
 InfoNode::~InfoNode() noexcept
 {
-  if (m_infomap != nullptr) {
-    delete m_infomap;
-  }
-
+  disposeInfomap();
   deleteChildren();
 
   if (next != nullptr)
@@ -68,41 +65,41 @@ void InfoNode::reserveEdges(unsigned int numOutEdges, unsigned int numInEdges)
 InfomapBase& InfoNode::setInfomap(InfomapBase* infomap)
 {
   disposeInfomap();
-  m_infomap = infomap;
+  ensureExtras().infomap = infomap;
   if (infomap == nullptr)
     throw std::logic_error("InfoNode::setInfomap(...) called with null infomap");
-  return *m_infomap;
+  return *m_extras->infomap;
 }
 
 InfomapBase& InfoNode::getInfomap()
 {
-  if (m_infomap == nullptr)
+  if (!hasInfomap())
     throw std::logic_error("InfoNode::getInfomap() called but infomap is null");
-  return *m_infomap;
+  return *m_extras->infomap;
 }
 
 const InfomapBase& InfoNode::getInfomap() const
 {
-  if (m_infomap == nullptr)
+  if (!hasInfomap())
     throw std::logic_error("InfoNode::getInfomap() called but infomap is null");
-  return *m_infomap;
+  return *m_extras->infomap;
 }
 
 InfoNode* InfoNode::getInfomapRoot() noexcept
 {
-  return m_infomap != nullptr ? &m_infomap->root() : nullptr;
+  return hasInfomap() ? &m_extras->infomap->root() : nullptr;
 }
 
 InfoNode const* InfoNode::getInfomapRoot() const noexcept
 {
-  return m_infomap != nullptr ? &m_infomap->root() : nullptr;
+  return hasInfomap() ? &m_extras->infomap->root() : nullptr;
 }
 
 bool InfoNode::disposeInfomap() noexcept
 {
-  if (m_infomap != nullptr) {
-    delete m_infomap;
-    m_infomap = nullptr;
+  if (hasInfomap()) {
+    delete m_extras->infomap;
+    m_extras->infomap = nullptr;
     return true;
   }
   return false;
@@ -158,7 +155,7 @@ std::vector<unsigned int> InfoNode::calculatePath() const noexcept
 
 unsigned int InfoNode::infomapChildDegree() const noexcept
 {
-  return m_infomap == nullptr ? childDegree() : m_infomap->root().childDegree();
+  return hasInfomap() ? m_extras->infomap->root().childDegree() : childDegree();
 }
 
 void InfoNode::addChild(InfoNode* child) noexcept
@@ -356,7 +353,7 @@ void InfoNode::renew(const FlowData& flowData) noexcept
   codelength = 0.0;
   dirty = false;
   physicalNodes.clear();
-  stateNodes.clear();
+  disposeInfomap();
   m_extras.reset();
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   lossyEntropy = 0.0;
@@ -365,7 +362,6 @@ void InfoNode::renew(const FlowData& flowData) noexcept
   m_numLeafMembers = 0;
   m_edges.reset();
   m_outCapacity = m_inCapacity = m_outDegree = m_inDegree = 0;
-  disposeInfomap();
 }
 
 void InfoNode::replaceChildrenWithGrandChildrenDebug() noexcept
@@ -444,7 +440,8 @@ void InfoNode::deleteChildren() noexcept
   };
 
   delete_child_chain(firstChild, lastChild);
-  delete_child_chain(collapsedFirstChild, collapsedLastChild);
+  if (m_extras)
+    delete_child_chain(m_extras->collapsedFirstChild, m_extras->collapsedLastChild);
   m_childDegree = 0;
 }
 
@@ -473,8 +470,10 @@ void InfoNode::setChildDegree(unsigned int value) noexcept
 void InfoNode::initClean() noexcept
 {
   releaseChildren();
-  collapsedFirstChild = nullptr;
-  collapsedLastChild = nullptr;
+  if (m_extras) {
+    m_extras->collapsedFirstChild = nullptr;
+    m_extras->collapsedLastChild = nullptr;
+  }
   previous = next = parent = nullptr;
 
   physicalNodes.clear();
@@ -514,10 +513,11 @@ void InfoNode::sortChildrenOnFlow(bool recurse) noexcept
   }
 }
 
-unsigned int InfoNode::collapseChildren() noexcept
+unsigned int InfoNode::collapseChildren()
 {
-  std::swap(collapsedFirstChild, firstChild);
-  std::swap(collapsedLastChild, lastChild);
+  auto& extras = ensureExtras();
+  std::swap(extras.collapsedFirstChild, firstChild);
+  std::swap(extras.collapsedLastChild, lastChild);
   unsigned int numCollapsedChildren = childDegree();
   releaseChildren();
   return numCollapsedChildren;
@@ -525,12 +525,12 @@ unsigned int InfoNode::collapseChildren() noexcept
 
 unsigned int InfoNode::expandChildren()
 {
-  bool haveCollapsedChildren = collapsedFirstChild != nullptr;
+  bool haveCollapsedChildren = collapsedFirstChild() != nullptr;
   if (haveCollapsedChildren) {
     if (firstChild != nullptr || lastChild != nullptr)
       throw std::logic_error("Expand collapsed children called on a node that already has children.");
-    std::swap(collapsedFirstChild, firstChild);
-    std::swap(collapsedLastChild, lastChild);
+    std::swap(m_extras->collapsedFirstChild, firstChild);
+    std::swap(m_extras->collapsedLastChild, lastChild);
     calcChildDegree();
     return childDegree();
   }
