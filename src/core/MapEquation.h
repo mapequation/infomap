@@ -31,10 +31,18 @@ class InfoNode;
 // floating-point summation order in the codelength terms.
 struct ModuleMemNodes {
   ModuleMemNodes(unsigned int module, unsigned int numMemNodes, double sumFlow)
-      : module(module), numMemNodes(numMemNodes), sumFlow(sumFlow) {}
+      : module(module), numMemNodes(numMemNodes), sumFlow(sumFlow), flowLogFlow(infomath::plogp(sumFlow)) {}
+
+  void addFlow(double flow)
+  {
+    sumFlow += flow;
+    flowLogFlow = infomath::plogp(sumFlow);
+  }
+
   unsigned int module;
   unsigned int numMemNodes; // use counter to check for zero to avoid round-off errors in sumFlow
   double sumFlow;
+  double flowLogFlow; // plogp(sumFlow), read once for every visit to a state node of this physical node
 };
 
 // The terms of the map equation that belong to one module: plogp of its enter flow, of its

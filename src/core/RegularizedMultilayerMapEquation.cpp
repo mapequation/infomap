@@ -256,7 +256,7 @@ void RegularizedMultilayerMapEquation::calculateNodeFlow_log_nodeFlow()
   for (unsigned int i = 0; i < m_numPhysicalNodes; ++i) {
     const ModuleToMemNodes& moduleToMemNodes = m_physToModuleToMemNodes[i];
     for (const auto& memNodes : moduleToMemNodes)
-      nodeFlow_log_nodeFlow += infomath::plogp(memNodes.sumFlow);
+      nodeFlow_log_nodeFlow += memNodes.flowLogFlow;
   }
 }
 
@@ -312,23 +312,20 @@ void RegularizedMultilayerMapEquation::addMemoryContributions(InfoNode& current,
   unsigned int numPhysicalNodes = physicalNodes.size();
   for (unsigned int i = 0; i < numPhysicalNodes; ++i) {
     PhysData& physData = physicalNodes[i];
+    // The same for every module that holds this physical node
+    const double physFlow = physData.sumFlowFromM2Node;
+    const double plogpPhysFlow = infomath::plogp(physFlow);
     ModuleToMemNodes& moduleToMemNodes = m_physToModuleToMemNodes[physData.physNodeIndex];
     for (const auto& memNodes : moduleToMemNodes) {
       unsigned int moduleIndex = memNodes.module;
       if (moduleIndex == current.index) // From where the multiple assigned node is moved
       {
-        double oldPhysFlow = memNodes.sumFlow;
-        double newPhysFlow = memNodes.sumFlow - physData.sumFlowFromM2Node;
-        oldModuleDelta.sumDeltaPlogpPhysFlow += infomath::plogp(newPhysFlow) - infomath::plogp(oldPhysFlow);
-        oldModuleDelta.sumPlogpPhysFlow += infomath::plogp(physData.sumFlowFromM2Node);
+        oldModuleDelta.sumDeltaPlogpPhysFlow += infomath::plogp(memNodes.sumFlow - physFlow) - memNodes.flowLogFlow;
+        oldModuleDelta.sumPlogpPhysFlow += plogpPhysFlow;
       } else // To where the multiple assigned node is moved
       {
-        double oldPhysFlow = memNodes.sumFlow;
-        double newPhysFlow = memNodes.sumFlow + physData.sumFlowFromM2Node;
-
-        double sumDeltaPlogpPhysFlow = infomath::plogp(newPhysFlow) - infomath::plogp(oldPhysFlow);
-        double sumPlogpPhysFlow = infomath::plogp(physData.sumFlowFromM2Node);
-        moduleDeltaFlow.add(moduleIndex, DeltaFlowDataType(moduleIndex, 0.0, 0.0, sumDeltaPlogpPhysFlow, sumPlogpPhysFlow));
+        double sumDeltaPlogpPhysFlow = infomath::plogp(memNodes.sumFlow + physFlow) - memNodes.flowLogFlow;
+        moduleDeltaFlow.add(moduleIndex, DeltaFlowDataType(moduleIndex, 0.0, 0.0, sumDeltaPlogpPhysFlow, plogpPhysFlow));
       }
     }
   }
@@ -501,7 +498,7 @@ void RegularizedMultilayerMapEquation::updatePhysicalNodes(InfoNode& current, un
     if (overlapIt == moduleToMemNodes.end() || overlapIt->module != oldModuleIndex)
       throw std::length_error(fmt::format(FMT_STRING("Couldn't find old module {} in physical node {}"), oldModuleIndex, physData.physNodeIndex));
 
-    overlapIt->sumFlow -= physData.sumFlowFromM2Node;
+    overlapIt->addFlow(-physData.sumFlowFromM2Node);
     if (--overlapIt->numMemNodes == 0)
       moduleToMemNodes.erase(overlapIt);
 
@@ -511,7 +508,7 @@ void RegularizedMultilayerMapEquation::updatePhysicalNodes(InfoNode& current, un
       moduleToMemNodes.insert(overlapIt, ModuleMemNodes(bestModuleIndex, 1, physData.sumFlowFromM2Node));
     } else {
       ++overlapIt->numMemNodes;
-      overlapIt->sumFlow += physData.sumFlowFromM2Node;
+      overlapIt->addFlow(physData.sumFlowFromM2Node);
     }
   }
 }
@@ -530,11 +527,11 @@ void RegularizedMultilayerMapEquation::addMemoryContributionsAndUpdatePhysicalNo
     if (overlapIt == moduleToMemNodes.end() || overlapIt->module != oldModuleIndex)
       throw std::length_error("Couldn't find old module among physical node assignments.");
 
-    double oldPhysFlow = overlapIt->sumFlow;
-    double newPhysFlow = overlapIt->sumFlow - physData.sumFlowFromM2Node;
-    oldModuleDelta.sumDeltaPlogpPhysFlow += infomath::plogp(newPhysFlow) - infomath::plogp(oldPhysFlow);
-    oldModuleDelta.sumPlogpPhysFlow += infomath::plogp(physData.sumFlowFromM2Node);
-    overlapIt->sumFlow -= physData.sumFlowFromM2Node;
+    const double plogpPhysFlow = infomath::plogp(physData.sumFlowFromM2Node);
+    const double oldFlowLogFlow = overlapIt->flowLogFlow;
+    overlapIt->addFlow(-physData.sumFlowFromM2Node);
+    oldModuleDelta.sumDeltaPlogpPhysFlow += overlapIt->flowLogFlow - oldFlowLogFlow;
+    oldModuleDelta.sumPlogpPhysFlow += plogpPhysFlow;
     if (--overlapIt->numMemNodes == 0)
       moduleToMemNodes.erase(overlapIt);
 
@@ -542,18 +539,14 @@ void RegularizedMultilayerMapEquation::addMemoryContributionsAndUpdatePhysicalNo
     overlapIt = findModuleMemNodes(moduleToMemNodes, bestModuleIndex);
     if (overlapIt == moduleToMemNodes.end() || overlapIt->module != bestModuleIndex) {
       moduleToMemNodes.insert(overlapIt, ModuleMemNodes(bestModuleIndex, 1, physData.sumFlowFromM2Node));
-      oldPhysFlow = 0.0;
-      newPhysFlow = physData.sumFlowFromM2Node;
-      newModuleDelta.sumDeltaPlogpPhysFlow += infomath::plogp(newPhysFlow) - infomath::plogp(oldPhysFlow);
-      newModuleDelta.sumPlogpPhysFlow += infomath::plogp(physData.sumFlowFromM2Node);
+      newModuleDelta.sumDeltaPlogpPhysFlow += plogpPhysFlow;
     } else {
-      oldPhysFlow = overlapIt->sumFlow;
-      newPhysFlow = overlapIt->sumFlow + physData.sumFlowFromM2Node;
-      newModuleDelta.sumDeltaPlogpPhysFlow += infomath::plogp(newPhysFlow) - infomath::plogp(oldPhysFlow);
-      newModuleDelta.sumPlogpPhysFlow += infomath::plogp(physData.sumFlowFromM2Node);
+      const double newModuleFlowLogFlow = overlapIt->flowLogFlow;
+      overlapIt->addFlow(physData.sumFlowFromM2Node);
+      newModuleDelta.sumDeltaPlogpPhysFlow += overlapIt->flowLogFlow - newModuleFlowLogFlow;
       ++overlapIt->numMemNodes;
-      overlapIt->sumFlow += physData.sumFlowFromM2Node;
     }
+    newModuleDelta.sumPlogpPhysFlow += plogpPhysFlow;
   }
 }
 
