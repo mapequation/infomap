@@ -21,6 +21,7 @@
 #include <map>
 #include <ostream>
 #include <algorithm>
+#include <limits>
 
 namespace infomap {
 
@@ -218,6 +219,13 @@ public:
                                                std::vector<FlowDataType>& moduleFlowData,
                                                std::vector<unsigned int>& /*moduleMembers*/);
 
+  // Whether lowerBoundOfDeltaCodelength() holds. An objective with more terms than these has to
+  // bound them too, or say no.
+  bool boundsDeltaCodelength() const { return true; }
+
+  // At most getDeltaCodelengthOnMovingNodeHoisted(), save for rounding, without a logarithm
+  double lowerBoundOfDeltaCodelength(const DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlowDataType& newModuleDelta, const std::vector<FlowDataType>& moduleFlowData) const;
+
   // ===================================================
   // Consolidation
   // ===================================================
@@ -401,6 +409,29 @@ INFOMAP_HOT double MapEquation<FlowDataType, DeltaFlowDataType>::getDeltaCodelen
   const double deltaFlowLogFlow = oldSide.deltaFlowLogFlow + (after.flowLogFlow - newModule.terms.flowLogFlow);
 
   return deltaEnter - deltaEnterLogEnter - deltaExitLogExit + deltaFlowLogFlow;
+}
+
+template <typename FlowDataType, typename DeltaFlowDataType>
+INFOMAP_HOT inline double MapEquation<FlowDataType, DeltaFlowDataType>::lowerBoundOfDeltaCodelength(const DeltaFlowDataType& /*oldModuleDelta*/, const OldSideTerms& oldSide, const DeltaFlowDataType& newModuleDelta, const std::vector<FlowDataType>& moduleFlowData) const
+{
+  const double deltaEnterExitNewModule = newModuleDelta.deltaEnter + newModuleDelta.deltaExit;
+  const FlowDataType& newModule = moduleFlowData[newModuleDelta.module];
+  // The bounds divide by the flows, and do not hold for a flow that a move takes below zero, as
+  // rounding can if the flow is about zero. Such a module, or an empty one, is priced exactly.
+  constexpr double smallestFlow = 1e-12;
+  if (!(newModule.enterFlow > smallestFlow && newModule.exitFlow > smallestFlow && enterFlow > smallestFlow))
+    return -std::numeric_limits<double>::infinity();
+
+  const double enterGrowth = oldSide.curEnter - deltaEnterExitNewModule;
+  const double exitGrowth = oldSide.curExit - deltaEnterExitNewModule;
+  const double deltaEnter = infomath::plogpGrowthLowerBound(enterFlow, enterFlow_log_enterFlow, oldSide.deltaEnterExitOld - deltaEnterExitNewModule);
+  const double deltaEnterLogEnter = infomath::plogpGrowthUpperBound(newModule.enterFlow, newModule.terms.enterLogEnter, enterGrowth);
+  const double deltaExitLogExit = newModule.enterFlow == newModule.exitFlow && enterGrowth == exitGrowth
+      ? deltaEnterLogEnter
+      : infomath::plogpGrowthUpperBound(newModule.exitFlow, newModule.terms.exitLogExit, exitGrowth);
+  const double deltaFlowLogFlow = infomath::plogpGrowthLowerBound(newModule.exitFlow + newModule.flow, newModule.terms.flowLogFlow, exitGrowth + oldSide.curFlow);
+
+  return deltaEnter - (oldSide.deltaEnterLogEnter + deltaEnterLogEnter) - (oldSide.deltaExitLogExit + deltaExitLogExit) + (oldSide.deltaFlowLogFlow + deltaFlowLogFlow);
 }
 
 template <typename FlowDataType, typename DeltaFlowDataType>

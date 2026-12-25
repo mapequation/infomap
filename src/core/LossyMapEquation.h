@@ -111,6 +111,10 @@ public:
 
   using Base::hoistOldSide;
 
+  bool boundsDeltaCodelength() const { return false; }
+
+  using Base::lowerBoundOfDeltaCodelength;
+
   double getDeltaCodelengthOnMovingNodeHoisted(InfoNode& current,
                                                DeltaFlow& oldModuleDelta,
                                                const OldSideTerms& oldSide,

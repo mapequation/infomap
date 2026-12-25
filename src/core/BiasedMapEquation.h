@@ -87,6 +87,10 @@ public:
 
   using Base::hoistOldSide;
 
+  bool boundsDeltaCodelength() const { return preferredNumModules == 0 && !useEntropyBiasCorrection; }
+
+  using Base::lowerBoundOfDeltaCodelength;
+
   double getDeltaCodelengthOnMovingNodeHoisted(InfoNode& current,
                                                DeltaFlow& oldModuleDelta,
                                                const OldSideTerms& oldSide,
