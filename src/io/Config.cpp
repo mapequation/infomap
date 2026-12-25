@@ -101,17 +101,6 @@ namespace {
     }
   }
 
-  // Whether the caller actually passed --num-trials/-N, as opposed to landing on
-  // its default. parsedOptions records the long name whichever form was typed.
-  bool numTrialsGivenExplicitly(const Config& config)
-  {
-    for (const auto& option : config.parsedOptions) {
-      if (option.longName == "num-trials")
-        return true;
-    }
-    return false;
-  }
-
   void applyOptionInteractions(Config& config)
   {
     if (config.regularized) {
@@ -150,7 +139,7 @@ namespace {
     // come from this catalog -- this option is the counter-example, since
     // --converge makes "given as 1" mean something different from "not given".
     // Fixing it belongs in the generator (the residue recorded in #914).
-    const bool trialCapWasChosen = numTrialsGivenExplicitly(config) || config.numTrials != 1;
+    const bool trialCapWasChosen = config.isOptionGiven("num-trials") || config.numTrials != 1;
     if (config.convergeTrials && !config.noInfomap && !trialCapWasChosen) {
       config.numTrials = Config::convergeDefaultMaxTrials;
     }
@@ -388,7 +377,7 @@ namespace {
   // lines of English on the process's stdout, flushed at exit after everything the
   // Python program had written, against its documented quiet-by-default contract.
   //
-  // Split on whitespace, the way tokenizeArgs does, and compared whole, so
+  // Split by splitArguments, as the parser does, and compared whole, so
   // "--silentish" does not match; there is no short form. The parser accepts the
   // --no-<option> negation and lets the last occurrence win (verified:
   // "--silent --no-silent" parses to silent = false and the reverse to true), so
@@ -408,9 +397,14 @@ namespace {
   bool flagsRequestSilence(const std::string& flags)
   {
     bool silent = false;
-    std::istringstream stream(flags);
-    std::string token;
-    while (stream >> token) {
+    std::vector<std::string> tokens;
+    try {
+      tokens = splitArguments(flags);
+    } catch (const std::runtime_error&) {
+      // An unclosed quote. The parser reports it, under the default silence.
+      return silent;
+    }
+    for (const auto& token : tokens) {
       if (token == "--silent")
         silent = true;
       else if (token == "--no-silent")
@@ -528,6 +522,14 @@ const char* flowModelToString(const FlowModel& flowModel)
 Config::Config(const std::string& flags, bool isCLI) : isCLI(isCLI)
 {
   buildConfigFromFlags(*this, flags, isCLI);
+}
+
+// parsedOptions records the long name whichever form was typed.
+bool Config::isOptionGiven(const std::string& longName) const
+{
+  return std::any_of(parsedOptions.begin(), parsedOptions.end(), [&longName](const ParsedOption& option) {
+    return option.longName == longName && !option.negated;
+  });
 }
 
 void Config::adaptDefaults()

@@ -21,7 +21,6 @@ Useful for invoking the optimizer from \code{Rscript}:
 \verb{Rscript -e 'infomap::main()' --args <flags...>}.
 }
 \details{
-Each element of \code{args} is one token. The engine splits its argument
-string on whitespace and does not read quotes, so a token that contains
-whitespace, such as a file name with a space, is an error.
+Each element of \code{args} is one argument and may hold blanks, such as a
+file name with a space.
 }

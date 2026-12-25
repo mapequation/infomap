@@ -109,6 +109,10 @@ protected:
 
   virtual void initPartition() = 0;
 
+  //! Free the per-module data and the scratch space of the move loop. The codelength stays;
+  //! initPartition() is needed before the next move.
+  virtual void releaseSearchBuffers() = 0;
+
   virtual void moveActiveNodesToPredefinedModules(const std::vector<unsigned int>& modules) = 0;
 
   // Right after initPartition(): put the active nodes of each group in one module, group by

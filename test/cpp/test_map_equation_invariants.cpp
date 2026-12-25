@@ -1,7 +1,16 @@
 #include "TestUtils.h"
+#include "core/BiasedMapEquation.h"
 #include "core/MapEquation.h"
+#include "core/MemMapEquation.h"
+#include "core/MetaMapEquation.h"
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+#include "core/RegularizedMultilayerMapEquation.h"
+#endif
+// InfomapOptimizer.h needs the objectives and InfomapBase declared before it
+#include "core/InfomapOptimizer.h"
 #include "io/InfomapError.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <memory>
@@ -579,6 +588,30 @@ TEST_CASE("Recorded teleportation does not take a node with only a self-link for
   }
 }
 
+// The move loop offers a node the last module on the list of empty ones and takes it off
+// the list when the node moves there. Predefined moves can enter the empty modules in any
+// order, so the list has to name exactly the empty modules once they are done.
+TEST_CASE("The empty modules are listed after predefined moves [fast][core][mapeq]")
+{
+  InfomapWrapper im(defaultFlags("--two-level"));
+  im.readInputData(repoPath("examples/networks/twotriangles.net"));
+  im.run();
+
+  im.setActiveNetworkFromLeafs();
+  im.initPartition();
+  auto& optimizer = static_cast<InfomapOptimizer<BiasedMapEquation>&>(*im.m_optimizer);
+  REQUIRE(im.activeNetwork().size() == 6);
+
+  // Nodes 0 and 1 empty modules 0 and 1, in that order, before nodes 2 to 5 enter module 0
+  const std::vector<unsigned int> modules { 3, 3, 0, 0, 0, 0 };
+  im.moveActiveNodesToPredefinedModules(modules);
+
+  std::vector<unsigned int> listed = optimizer.m_emptyModules;
+  std::sort(listed.begin(), listed.end());
+  CHECK(listed == std::vector<unsigned int> { 1, 2, 4, 5 });
+  CHECK(im.numActiveModules() == 2);
+}
+
 #if INFOMAP_CHECK_INVARIANTS
 // The flow invariants are compiled into debug, sanitizer and fuzz builds and run after
 // each phase (#1171). They hold on a real run, and they catch a module whose exit flow
@@ -856,8 +889,8 @@ TEST_CASE("--variable-markov-time keeps link flow non-negative with flow on isol
     im.addLink(1, 2);
     CHECK_NOTHROW(im.run());
     for (auto* node : im.leafNodes())
-      for (const auto* edge : node->outEdges())
-        CHECK(edge->data.flow >= 0.0);
+      for (const auto& edge : node->outEdges())
+        CHECK(edge.flow >= 0.0);
   }
 }
 
@@ -878,8 +911,8 @@ TEST_CASE("--variable-markov-time changes nothing when no node has effective deg
       im.addLink(3, 4);
       im.run();
       for (auto* node : im.leafNodes())
-        for (const auto* edge : node->outEdges())
-          CHECK(edge->data.flow > 0.0);
+        for (const auto& edge : node->outEdges())
+          CHECK(edge.flow > 0.0);
       return im.codelength();
     };
     CHECK(run(" --variable-markov-time") == doctest::Approx(run("")).epsilon(1e-12));
@@ -982,7 +1015,7 @@ TEST_CASE("Bipartite input renormalises the teleport weights of the coded nodes 
   checkLeafFlowBalances(im);
   double sumWeight = 0.0;
   for (const auto& node : im.network().nodes())
-    sumWeight += node.second.weight;
+    sumWeight += node.second.teleportWeight;
   CHECK(sumWeight == doctest::Approx(1.0));
 }
 
@@ -1004,7 +1037,8 @@ TEST_CASE("A module without flow prices the entry of its children as the search 
   }
   MapEquation<> objective;
   objective.initSubNetwork(module);
-  objective.initPartition(subModules);
+  std::vector<ModuleFlowData> moduleFlowData(subModules.size());
+  objective.initPartition(subModules, moduleFlowData);
   // Two codewords used at a third each: plogp(2/3) - 2 plogp(1/3) = 2/3 bits.
   CHECK(objective.indexCodelength == doctest::Approx(2.0 / 3));
   CHECK(objective.calcCodelength(module) == doctest::Approx(2.0 / 3));

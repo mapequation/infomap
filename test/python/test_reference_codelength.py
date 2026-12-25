@@ -384,6 +384,27 @@ def test_meta_data_scored_tree(tmp_path, unweighted):
 
 # --- module-count preference and entropy correction --------------------------
 
+
+@pytest.mark.parametrize(
+    ("weight", "undirected", "arcs"),
+    [
+        (3.0, 2 * 6.0 + 3.0, 9.0),
+        # Weights that average below 1 count the links instead.
+        (0.1, 2 * 2 + 1, 3.0),
+    ],
+)
+def test_total_degree_counts_walk_steps(weight, undirected, arcs):
+    links = [(1, 2, weight), (2, 3, weight), (3, 3, weight)]
+    assert total_degree(links, undirected=True) == pytest.approx(undirected)
+    assert total_degree(links, arcs=True) == pytest.approx(arcs)
+
+
+def test_total_degree_of_a_symmetric_network_is_the_same_as_arcs():
+    links = [(1, 2, 3.0), (2, 3, 5.0), (3, 3, 2.0)]
+    arcs = links + [(t, s, w) for s, t, w in links if s != t]
+    assert total_degree(arcs, arcs=True) == total_degree(links, undirected=True)
+
+
 OBJECTIVE_NETWORKS = [
     EXAMPLES / "twotriangles.net",
     EXAMPLES / "ninetriangles.net",

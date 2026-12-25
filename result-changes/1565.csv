@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--cluster-data --meta-data,partition codelength output error,"A network read from a pipe, such as <(zcat net.gz), /dev/stdin or a named FIFO, is read in full, text or JSON. The first part was lost, so the run stopped with a parse error, hung, or ended with exit 0 on a part of the links. The input hash of a network, meta-data or cluster file from a pipe is of its content instead of an empty file. A directory as the network file is a read error (exit 2) instead of Network is empty (exit 7).",1563,1565

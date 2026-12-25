@@ -90,8 +90,7 @@ class StaleResultError(InfomapError):
 _PARSE_MESSAGE_PREFIXES = (
     "Can't parse",
     "Cannot parse",
-    "Cannot open input file",
-    "Can't open file",
+    "Cannot read input file",
     "Unrecognized heading",
     "JSON parse error",
     # Malformed --cluster-data (.clu, .tree, .ftree); src/io/ClusterMap.cpp.
@@ -104,8 +103,8 @@ _PARSE_MESSAGE_PREFIXES = (
     "Filename '",
 )
 _PARSE_MESSAGE_SUBSTRINGS = (
-    # SafeFile's read-side open error ("... read permissions."); the
-    # write-side variant says "write permissions" and stays InfomapError.
+    # InputFile's open error ("... read permissions."); the
+    # one for output files says "write permissions" and stays InfomapError.
     "read permissions",
 )
 

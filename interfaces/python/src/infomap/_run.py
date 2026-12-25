@@ -27,6 +27,7 @@ import os
 import sys
 import warnings
 from collections.abc import Iterable, Mapping
+from itertools import chain
 from numbers import Real
 from typing import TYPE_CHECKING, Any
 
@@ -374,30 +375,35 @@ def _number_named_links(sources: list, targets: list, weights: list) -> dict[int
     numbered: ``"7"`` would become some other id, and reading the result by the
     number in the file would then silently address a different node.
     """
-    named = False
-    for row in zip(sources, targets, weights, strict=True):
-        for value in row[:2]:
-            if isinstance(value, str):
-                named = True
-            elif not isinstance(value, Real) or math.isnan(value):
-                missing = value is None or isinstance(value, Real)
-                problem = f"one is missing ({value!r})" if missing else f"got {value!r}"
-                raise TypeError(
-                    "infomap.run() reads a link's endpoints as integer node ids "
-                    f"or as string names, but {problem} in link {row!r}."
-                )
+    endpoint_types = {*map(type, sources), *map(type, targets)}
+    named = str in endpoint_types
+    if not endpoint_types <= {str, int}:
+        for row in zip(sources, targets, weights, strict=True):
+            for value in row[:2]:
+                if isinstance(value, str):
+                    named = True
+                elif not isinstance(value, Real) or math.isnan(value):
+                    missing = value is None or isinstance(value, Real)
+                    problem = (
+                        f"one is missing ({value!r})" if missing else f"got {value!r}"
+                    )
+                    raise TypeError(
+                        "infomap.run() reads a link's endpoints as integer node ids "
+                        f"or as string names, but {problem} in link {row!r}."
+                    )
     if not named:
         # Numbers the engine refuses, or a weight it cannot read.
         explained = link_type_error("link", (sources, targets), weights)
         raise explained or TypeError("infomap.run() could not read the links.")
-    for row in zip(sources, targets, weights, strict=True):
-        if not isinstance(row[2], Real):
-            raise weight_type_error("link", row)
+    if not {*map(type, weights)} <= {int, float}:
+        for row in zip(sources, targets, weights, strict=True):
+            if not isinstance(row[2], Real):
+                raise weight_type_error("link", row)
 
-    name_to_id: dict[Any, int] = {}
-    for index, (source, target) in enumerate(zip(sources, targets, strict=True)):
-        sources[index] = name_to_id.setdefault(source, len(name_to_id))
-        targets[index] = name_to_id.setdefault(target, len(name_to_id))
+    names = dict.fromkeys(chain.from_iterable(zip(sources, targets, strict=True)))
+    name_to_id = {name: node_id for node_id, name in enumerate(names)}
+    sources[:] = map(name_to_id.__getitem__, sources)
+    targets[:] = map(name_to_id.__getitem__, targets)
     if all(isinstance(name, str) and name.isdecimal() for name in name_to_id):
         raise TypeError(
             "infomap.run() got node ids as strings of digits (such as "
