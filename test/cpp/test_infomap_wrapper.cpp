@@ -32,7 +32,7 @@ namespace {
 
 using infomap::InfomapWrapper;
 
-using InternalEdge = std::tuple<unsigned int, unsigned int, double, double>;
+using InternalEdge = std::tuple<unsigned int, unsigned int, double>;
 using NodeIdentity = std::tuple<unsigned int, unsigned int, std::vector<int>>;
 using OutputRowIdentity = std::tuple<unsigned int, unsigned int, unsigned int>;
 
@@ -62,9 +62,9 @@ std::multiset<InternalEdge> internalEdgesForModule(infomap::InfoNode& module)
 {
   std::multiset<InternalEdge> edges;
   for (auto& node : module) {
-    for (auto* edge : node.outEdges()) {
-      if (edge->target->parent == &module) {
-        edges.emplace(edge->source->stateId, edge->target->stateId, edge->data.weight, edge->data.flow);
+    for (const auto& edge : node.outEdges()) {
+      if (edge.neighbour->parent == &module) {
+        edges.emplace(node.stateId, edge.neighbour->stateId, edge.flow);
       }
     }
   }

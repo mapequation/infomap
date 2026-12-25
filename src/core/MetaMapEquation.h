@@ -25,7 +25,7 @@ class MetaMapEquation final : private MapEquation<> {
   using Base = MapEquation<>;
 
 public:
-  using FlowDataType = FlowData;
+  using FlowDataType = ModuleFlowData;
   using DeltaFlowDataType = DeltaFlow;
 
   // ===================================================
@@ -64,7 +64,7 @@ public:
 
   using Base::initSubNetwork;
 
-  void initPartition(std::vector<InfoNode*>& nodes);
+  void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
 
   // ===================================================
   // Codelength
@@ -82,7 +82,7 @@ public:
   double getDeltaCodelengthOnMovingNode(InfoNode& current,
                                         DeltaFlow& oldModuleDelta,
                                         DeltaFlow& newModuleDelta,
-                                        std::vector<FlowData>& moduleFlowData,
+                                        std::vector<ModuleFlowData>& moduleFlowData,
                                         std::vector<unsigned int>& moduleMembers);
 
   OldSideTerms hoistOldSide(InfoNode& current,
@@ -93,7 +93,7 @@ public:
                                                DeltaFlow& oldModuleDelta,
                                                const OldSideTerms& oldSide,
                                                DeltaFlow& newModuleDelta,
-                                               std::vector<FlowData>& moduleFlowData,
+                                               std::vector<ModuleFlowData>& moduleFlowData,
                                                std::vector<unsigned int>& moduleMembers);
 
   // ===================================================
@@ -103,7 +103,7 @@ public:
   void updateCodelengthOnMovingNode(InfoNode& current,
                                     DeltaFlow& oldModuleDelta,
                                     DeltaFlow& newModuleDelta,
-                                    std::vector<FlowData>& moduleFlowData,
+                                    std::vector<ModuleFlowData>& moduleFlowData,
                                     std::vector<unsigned int>& moduleMembers);
 
   void consolidateModules(std::vector<InfoNode*>& modules);
@@ -132,7 +132,7 @@ private:
   // Codelength
   // ===================================================
 
-  void calculateCodelength(std::vector<InfoNode*>& nodes);
+  void calculateCodelength(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
 
   using Base::calculateCodelengthTerms;
 

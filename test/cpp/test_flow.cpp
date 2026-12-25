@@ -1709,6 +1709,7 @@ const std::string expandMultilayerFlags = " --multilayer-relax-limit 10";
 
 struct MultilayerFlowResult {
   std::map<std::pair<unsigned int, unsigned int>, infomap::FlowData> stateFlows; // by layer and node
+  std::map<std::pair<unsigned int, unsigned int>, bool> dangling;
   std::map<unsigned int, std::array<double, 3>> networkFlows; // flow, enter flow and exit flow by state id
   std::map<std::pair<unsigned int, unsigned int>, double> linkWeights;
   std::map<std::pair<unsigned int, unsigned int>, double> linkFlows;
@@ -1724,6 +1725,7 @@ MultilayerFlowResult multilayerFlow(const std::string& flags, const std::vector<
   MultilayerFlowResult result;
   for (auto it = im.iterLeafNodes(); !it.isEnd(); ++it) {
     result.stateFlows[{ it->layerId, it->physicalId }] = it->data;
+    result.dangling[{ it->layerId, it->physicalId }] = it->dangling;
   }
   for (const auto& node : im.network().nodes()) {
     result.networkFlows[node.first] = { { node.second.flow, node.second.enterFlow, node.second.exitFlow } };
@@ -1766,8 +1768,8 @@ TEST_CASE("Flow on multilayer relax links in factored form is the flow on the ex
           CHECK(it->second.exitFlow == doctest::Approx(state.second.exitFlow).epsilon(1e-10));
           CHECK(it->second.teleportWeight == doctest::Approx(state.second.teleportWeight).epsilon(1e-10));
           CHECK(it->second.teleportFlow == doctest::Approx(state.second.teleportFlow).epsilon(1e-10));
-          CHECK(it->second.danglingFlow == doctest::Approx(state.second.danglingFlow).epsilon(1e-10));
         }
+        CHECK(factored.dangling == expanded.dangling);
 
         // The flow the network keeps for each state node, which its links enter and exit with
         REQUIRE(factored.networkFlows.size() == expanded.networkFlows.size());

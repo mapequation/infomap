@@ -442,12 +442,11 @@ void InfomapOptimizer<Objective>::initPartition()
   for (auto& nodePtr : network) {
     InfoNode& node = *nodePtr;
     node.index = i; // Unique module index for each node
-    m_moduleFlowData[i] = node.data;
     node.dirty = true;
     ++i;
   }
 
-  m_objective.initPartition(network);
+  m_objective.initPartition(network, m_moduleFlowData);
 }
 
 template <typename Objective>
@@ -509,22 +508,20 @@ bool InfomapOptimizer<Objective>::moveNodeToPredefinedModule(InfoNode& current, 
 
   // For all outlinks
   for (auto& e : current.outEdges()) {
-    auto& edge = *e;
-    unsigned int otherModule = edge.target->index;
+    unsigned int otherModule = e.neighbour->index;
     if (otherModule == oldM) {
-      oldModuleDelta.deltaExit += edge.data.flow;
+      oldModuleDelta.deltaExit += e.flow;
     } else if (otherModule == newM) {
-      newModuleDelta.deltaExit += edge.data.flow;
+      newModuleDelta.deltaExit += e.flow;
     }
   }
   // For all inlinks
   for (auto& e : current.inEdges()) {
-    auto& edge = *e;
-    unsigned int otherModule = edge.source->index;
+    unsigned int otherModule = e.neighbour->index;
     if (otherModule == oldM) {
-      oldModuleDelta.deltaEnter += edge.data.flow;
+      oldModuleDelta.deltaEnter += e.flow;
     } else if (otherModule == newM) {
-      newModuleDelta.deltaEnter += edge.data.flow;
+      newModuleDelta.deltaEnter += e.flow;
     }
   }
 
@@ -690,15 +687,13 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
 
     // For all outlinks
     for (auto& e : current.outEdges()) {
-      auto& edge = *e;
-      InfoNode* neighbour = edge.target;
-      deltaFlow.add(neighbour->index, DeltaFlowDataType(neighbour->index, edge.data.flow, 0.0));
+      InfoNode* neighbour = e.neighbour;
+      deltaFlow.add(neighbour->index, DeltaFlowDataType(neighbour->index, e.flow, 0.0));
     }
     // For all inlinks
     for (auto& e : current.inEdges()) {
-      auto& edge = *e;
-      InfoNode* neighbour = edge.source;
-      deltaFlow.add(neighbour->index, DeltaFlowDataType(neighbour->index, 0.0, edge.data.flow));
+      InfoNode* neighbour = e.neighbour;
+      deltaFlow.add(neighbour->index, DeltaFlowDataType(neighbour->index, 0.0, e.flow));
     }
 
     // For random moves
@@ -809,16 +804,16 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
       unsigned int numLinkedNodesInOldModule = 0;
       // Mark neighbours as dirty
       for (auto& e : current.outEdges()) {
-        e->target->dirty = true;
-        if (e->target->index == oldModuleIndex) {
-          nodeInOldModule = e->target;
+        e.neighbour->dirty = true;
+        if (e.neighbour->index == oldModuleIndex) {
+          nodeInOldModule = e.neighbour;
           ++numLinkedNodesInOldModule;
         }
       }
       for (auto& e : current.inEdges()) {
-        e->source->dirty = true;
-        if (e->source->index == oldModuleIndex) {
-          nodeInOldModule = e->source;
+        e.neighbour->dirty = true;
+        if (e.neighbour->index == oldModuleIndex) {
+          nodeInOldModule = e.neighbour;
           ++numLinkedNodesInOldModule;
         }
       }
@@ -830,9 +825,9 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
         // Mark neighbours as dirty
         if (nodeInOldModule->degree() > 1) {
           for (auto& e : nodeInOldModule->outEdges())
-            e->target->dirty = true;
+            e.neighbour->dirty = true;
           for (auto& e : nodeInOldModule->inEdges())
-            e->source->dirty = true;
+            e.neighbour->dirty = true;
         }
       }
     } else {
@@ -954,15 +949,13 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
 
         // For all outlinks
         for (auto& e : current.outEdges()) {
-          auto& edge = *e;
-          InfoNode* neighbour = edge.target;
-          deltaFlow.add(neighbour->index, DeltaFlowDataType(neighbour->index, edge.data.flow, 0.0));
+          InfoNode* neighbour = e.neighbour;
+          deltaFlow.add(neighbour->index, DeltaFlowDataType(neighbour->index, e.flow, 0.0));
         }
         // For all inlinks
         for (auto& e : current.inEdges()) {
-          auto& edge = *e;
-          InfoNode* neighbour = edge.source;
-          deltaFlow.add(neighbour->index, DeltaFlowDataType(neighbour->index, 0.0, edge.data.flow));
+          InfoNode* neighbour = e.neighbour;
+          deltaFlow.add(neighbour->index, DeltaFlowDataType(neighbour->index, 0.0, e.flow));
         }
 
         // For random moves
@@ -1136,21 +1129,19 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     DeltaFlowDataType newModuleDelta(newModule, 0.0, 0.0);
 
     for (auto& e : current.outEdges()) {
-      auto& edge = *e;
-      unsigned int otherModule = edge.target->index;
+      unsigned int otherModule = e.neighbour->index;
       if (otherModule == oldModule) {
-        oldModuleDelta.deltaExit += edge.data.flow;
+        oldModuleDelta.deltaExit += e.flow;
       } else if (otherModule == newModule) {
-        newModuleDelta.deltaExit += edge.data.flow;
+        newModuleDelta.deltaExit += e.flow;
       }
     }
     for (auto& e : current.inEdges()) {
-      auto& edge = *e;
-      unsigned int otherModule = edge.source->index;
+      unsigned int otherModule = e.neighbour->index;
       if (otherModule == oldModule) {
-        oldModuleDelta.deltaEnter += edge.data.flow;
+        oldModuleDelta.deltaEnter += e.flow;
       } else if (otherModule == newModule) {
-        newModuleDelta.deltaEnter += edge.data.flow;
+        newModuleDelta.deltaEnter += e.flow;
       }
     }
 
@@ -1201,9 +1192,9 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
   for (unsigned int nodeIndex : selectedProposalIndices) {
     InfoNode& current = *network[nodeIndex];
     for (auto& e : current.outEdges())
-      e->target->dirty = true;
+      e.neighbour->dirty = true;
     for (auto& e : current.inEdges())
-      e->source->dirty = true;
+      e.neighbour->dirty = true;
   }
 
   relistEmptyModules();
@@ -1281,7 +1272,7 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
   std::vector<unsigned int> bucketStart(numNodes + 1, 0);
   for (auto& node : network) {
     for (auto& e : node->outEdges()) {
-      unsigned int m1 = node->index, m2 = e->target->index;
+      unsigned int m1 = node->index, m2 = e.neighbour->index;
       if (m1 != m2)
         ++bucketStart[(undirected && m1 > m2 ? m2 : m1) + 1];
     }
@@ -1294,13 +1285,13 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
     std::vector<unsigned int> fill(bucketStart.begin(), bucketStart.end() - 1);
     for (auto& node : network) {
       for (auto& e : node->outEdges()) {
-        unsigned int m1 = node->index, m2 = e->target->index;
+        unsigned int m1 = node->index, m2 = e.neighbour->index;
         if (m1 == m2)
           continue;
         // If undirected, the order may be swapped to aggregate the edge on an opposite one
         if (undirected && m1 > m2)
           std::swap(m1, m2);
-        bucketLinks[fill[m1]++] = std::make_pair(m2, e->data.flow);
+        bucketLinks[fill[m1]++] = std::make_pair(m2, e.flow);
       }
     }
   }
@@ -1319,9 +1310,11 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
     }
   }
 
-  // Add the aggregated edge flow structure to the new modules, ordered by (source, target)
+  // Sum the flows of each module pair, ordered by (source, target)
   std::vector<unsigned int> slot(numNodes, std::numeric_limits<unsigned int>::max());
   std::vector<std::pair<unsigned int, double>> targets;
+  std::vector<unsigned int> moduleInDegree(numNodes, 0);
+  unsigned int numModuleLinks = 0;
   for (unsigned int m1 = 0; m1 < numNodes; ++m1) {
     targets.clear();
     for (unsigned int k = bucketStart[m1]; k < bucketStart[m1 + 1]; ++k) {
@@ -1334,10 +1327,25 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
       }
     }
     std::sort(targets.begin(), targets.end(), [](const std::pair<unsigned int, double>& a, const std::pair<unsigned int, double>& b) { return a.first < b.first; });
+    // The summed links are at most as many as the links of the buckets read so far, so they
+    // can take over the front of the bucket array, with their module's range in bucketStart.
+    bucketStart[m1] = numModuleLinks;
     for (const auto& target : targets) {
       slot[target.first] = std::numeric_limits<unsigned int>::max();
-      modules[m1]->addOutEdge(*modules[target.first], 0.0, target.second);
+      ++moduleInDegree[target.first];
+      bucketLinks[numModuleLinks++] = target;
     }
+  }
+  bucketStart[numNodes] = numModuleLinks;
+
+  // Add the aggregated edge flow structure to the new modules
+  for (unsigned int m = 0; m < numNodes; ++m) {
+    if (modules[m] != nullptr)
+      modules[m]->reserveEdges(bucketStart[m + 1] - bucketStart[m], moduleInDegree[m]);
+  }
+  for (unsigned int m1 = 0; m1 < numNodes; ++m1) {
+    for (unsigned int k = bucketStart[m1]; k < bucketStart[m1 + 1]; ++k)
+      modules[m1]->addOutEdge(*modules[bucketLinks[k].first], bucketLinks[k].second);
   }
 
   if (replaceExistingModules && level == 2) {
