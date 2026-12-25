@@ -515,7 +515,9 @@ InnerParallelThresholdRun runInnerParallelThresholdNetwork(
 {
   const std::string reportPath = "inner_parallel_threshold_report.json";
   std::remove(reportPath.c_str());
-  InfomapWrapper im(infomap::test::defaultFlags("--directed --two-level --no-file-output --timing-json " + reportPath + " " + flags));
+  // Without tuning, the inner parallel sweep is the only part of a two-level run that
+  // starts threads: coarse-tune searches the modules in parallel whatever the objective.
+  InfomapWrapper im(infomap::test::defaultFlags("--directed --two-level --tune-iteration-limit 1 --no-file-output --timing-json " + reportPath + " " + flags));
   addNetwork(im);
   im.run();
   infomap::test::checkRunSanity(im);

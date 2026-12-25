@@ -47,6 +47,34 @@ for (const { label, run } of [
   );
 }
 
+// Runs share the compiled engine and nothing else: runs that overlap, and runs after
+// a failed one, give what a run on its own gives.
+{
+  const compile = WebAssembly.compile;
+  let compiled = 0;
+  WebAssembly.compile = (bytes) => {
+    compiled++;
+    return compile(bytes);
+  };
+  const { run } = await import(`${nodeEntry}?compiled-once`);
+  const options = { args: ["-o", "clu", "--silent"] };
+  const named = '*Vertices 3\n1 "Åre"\n2 "東京"\n3 "🙂"\n*Edges\n1 2\n2 3\n';
+  const [first, other] = await Promise.all([
+    run(network, options),
+    run(named, { args: ["-o", "tree", "--silent"] }),
+  ]);
+  for (const name of ["Åre", "東京", "🙂"]) {
+    assert.ok(other.tree.includes(`"${name}"`), `name ${name} was changed`);
+  }
+  await assert.rejects(run("*Edges\n1 x\n", options), /exited with status/);
+  const again = await run(network, options);
+  const rows = ({ clu }) =>
+    clu.split("\n").filter((row) => !row.startsWith("#"));
+  assert.deepEqual(rows(again), rows(first));
+  WebAssembly.compile = compile;
+  assert.equal(compiled, 1, "the engine should be compiled once");
+}
+
 // initialPartition scores the same partition a clu passed through files and
 // --cluster-data does: the option is that file, written for the caller.
 for (const { label, run } of [

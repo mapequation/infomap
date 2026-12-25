@@ -224,14 +224,12 @@ Infomap <- function(args = NULL, opts = NULL, ...) {
   if (length(rows) == 0L) {
     return(invisible())
   }
-  given <- vapply(
-    rows,
-    function(row) paste(!vapply(row, is.null, logical(1L)), collapse = ""),
-    character(1L)
-  )
-  run_lengths <- rle(given)$lengths
-  runs <- split(seq_along(rows), rep(seq_along(run_lengths), run_lengths))
   fields <- names(rows[[1L]])
+  given <- lapply(fields, function(field) {
+    vapply(rows, function(row) !is.null(row[[field]]), logical(1L))
+  })
+  run_lengths <- rle(do.call(paste, unname(given)))$lengths
+  runs <- split(seq_along(rows), rep(seq_along(run_lengths), run_lengths))
   for (run in runs) {
     columns <- lapply(fields, function(field) {
       unlist(lapply(rows[run], `[[`, field))
@@ -290,7 +288,7 @@ Infomap <- function(args = NULL, opts = NULL, ...) {
 }
 
 .network_input_validate_entry_lengths <- function(entries, allowed, message) {
-  lengths <- vapply(entries, length, integer(1L))
+  lengths <- lengths(entries, use.names = FALSE)
   if (!all(lengths %in% allowed)) {
     stop(message, call. = FALSE)
   }
@@ -348,11 +346,26 @@ Infomap <- function(args = NULL, opts = NULL, ...) {
   weight_scalar_message,
   weight_numeric_message
 ) {
-  .network_input_validate_entry_lengths(
+  lengths <- .network_input_validate_entry_lengths(
     entries,
     allowed_lengths,
     length_message
   )
+
+  # Rows that are plain number vectors need no check of each value, and are read
+  # as one long vector: value `index` of a row stands `index` after the row before.
+  is_plain <- function(entry) is.numeric(entry) && !is.object(entry)
+  if (all(vapply(entries, is_plain, logical(1L)))) {
+    flat <- as.numeric(unlist(entries, use.names = FALSE))
+    before <- cumsum(lengths) - lengths
+    weights <- rep(1.0, length(entries))
+    weighted <- lengths > length(value_names)
+    weights[weighted] <- flat[(before + lengths)[weighted]]
+    values <- lapply(seq_along(value_names), function(index) {
+      flat[before + index]
+    })
+    return(c(values, list(weights)))
+  }
 
   values <- lapply(
     seq_along(value_names),
@@ -570,8 +583,10 @@ InfomapClass <- R6::R6Class(
         ids <- lapply(mapping, `[[`, 1L)
         values <- lapply(mapping, function(entry) .name_value(entry[[2L]]))
       } else {
+        # By position: looking each id up by name reads the whole mapping again
+        # for every id.
         ids <- names(mapping)
-        values <- lapply(ids, function(id_str) .name_value(mapping[[id_str]]))
+        values <- lapply(unname(mapping), .name_value)
       }
       private$.add_name_columns(unlist(ids), unlist(values))
       invisible(self)
@@ -626,48 +641,19 @@ InfomapClass <- R6::R6Class(
           "`links` weight column must be numeric."
         )
       } else {
-        link_lengths <- .network_input_validate_entry_lengths(
+        parts <- .network_input_flat_rows(
           links,
           c(2L, 3L),
-          "Each link must contain 2 or 3 values: source, target, and optional weight."
+          "Each link must contain 2 or 3 values: source, target, and optional weight.",
+          c("source", "target"),
+          "link",
+          "`links` source/target values must be numeric/integer.",
+          "Each link weight value must be scalar.",
+          "`links` weight values must be numeric."
         )
-        sources <- vapply(
-          links,
-          function(entry) {
-            .network_input_scalar_numeric(
-              entry,
-              1L,
-              "Each link source value must be scalar.",
-              "`links` source/target values must be numeric/integer."
-            )
-          },
-          numeric(1L)
-        )
-        targets <- vapply(
-          links,
-          function(entry) {
-            .network_input_scalar_numeric(
-              entry,
-              2L,
-              "Each link target value must be scalar.",
-              "`links` source/target values must be numeric/integer."
-            )
-          },
-          numeric(1L)
-        )
-        weights <- vapply(
-          links,
-          function(entry) {
-            value <- if (length(entry) == 3L) entry[[3L]] else 1.0
-            .network_input_scalar_numeric(
-              list(value),
-              1L,
-              "Each link weight value must be scalar.",
-              "`links` weight values must be numeric."
-            )
-          },
-          numeric(1L)
-        )
+        sources <- parts[[1L]]
+        targets <- parts[[2L]]
+        weights <- parts[[3L]]
       }
 
       private$.swig$addLinks(
