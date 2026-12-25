@@ -505,7 +505,6 @@ private:
   Result runTrials()
   {
     Result result;
-    result.bestTree = NodePaths(m_infomap.numLeafNodes());
     m_infomap.m_codelengths.clear();
     m_infomap.m_numTopModules.clear();
     m_timing.resetTrials(m_numTrials);
@@ -560,7 +559,6 @@ private:
   Result runTrialsInParallel()
   {
     Result result;
-    result.bestTree = NodePaths(m_infomap.numLeafNodes());
     result.bestTreeNeedsRestore = true;
     const unsigned int numWorkers = parallelTrialWorkers();
 
@@ -1533,6 +1531,7 @@ private:
     }
     if (m_numTrials > 1) {
       result.bestTree.clear();
+      result.bestTree.reserve(m_infomap.numLeafNodes());
       for (auto it(m_infomap.iterLeafNodes()); !it.isEnd(); ++it) {
         result.bestTree.emplace_back(it->stateId, it.path());
       }
@@ -2858,6 +2857,49 @@ std::vector<unsigned int> InfomapBase::noiseTopModules() const
 // Run: *
 // ===================================================
 
+namespace {
+  // The path to each leaf node in the order of the tree. The leaves of a module follow each
+  // other and differ only in the last step, so the path is kept once per module.
+  class LeafPaths {
+  public:
+    bool empty() const noexcept { return m_nodeIds.empty(); }
+
+    void reserve(unsigned int numLeafs) { m_nodeIds.reserve(numLeafs); }
+
+    void add(const InfoNode& leaf, const Path& path)
+    {
+      if (m_modules.empty() || m_lastParent != leaf.parent)
+        m_modules.push_back({ path, static_cast<unsigned int>(m_nodeIds.size()) });
+      m_lastParent = leaf.parent;
+      m_nodeIds.push_back(leaf.stateId);
+    }
+
+    NodePaths toNodePaths() const
+    {
+      NodePaths paths;
+      paths.reserve(m_nodeIds.size());
+      for (std::size_t i = 0; i < m_modules.size(); ++i) {
+        Path path = m_modules[i].pathToFirstLeaf;
+        const auto end = i + 1 < m_modules.size() ? m_modules[i + 1].firstLeaf : m_nodeIds.size();
+        for (std::size_t leaf = m_modules[i].firstLeaf; leaf < end; ++leaf) {
+          paths.emplace_back(m_nodeIds[leaf], path);
+          ++path.back();
+        }
+      }
+      return paths;
+    }
+
+  private:
+    struct Module {
+      Path pathToFirstLeaf;
+      unsigned int firstLeaf;
+    };
+    std::vector<unsigned int> m_nodeIds;
+    std::vector<Module> m_modules;
+    const InfoNode* m_lastParent = nullptr;
+  };
+} // namespace
+
 void InfomapBase::hierarchicalPartition()
 {
   Console::detail(1, "hierarchical partition");
@@ -3017,23 +3059,27 @@ void InfomapBase::hierarchicalPartition()
 
   // The recursive search below starts over from the super modules and can end above the
   // super-level tree it threw away (#837). Keep that tree and its codelength to fall back on.
-  NodePaths superLevelTree;
+  LeafPaths superLevelTree;
   double superLevelCodelength = 0.0;
   if (fastHierarchicalSolution == 0) {
     superLevelCodelength = m_hierarchicalCodelength;
     superLevelTree.reserve(numLeafNodes());
     for (auto it(iterLeafNodes()); !it.isEnd(); ++it)
-      superLevelTree.emplace_back(it->stateId, it.path());
+      superLevelTree.add(*it, it.path());
     removeSubModules(true);
     m_hierarchicalCodelength = calcCodelengthOnTree(root(), true);
   }
+
+  // The recursion searches a copy of one module at a time, and the largest can hold nearly
+  // the whole network. The buffers of the search above are not used beside it.
+  m_optimizer->releaseSearchBuffers();
 
   recursivePartition();
   dissolveUnprofitableModules();
 
   if (!superLevelTree.empty() && m_hierarchicalCodelength > superLevelCodelength + minimumCodelengthImprovement) {
     Console::detail(1, "recursive: codelength {} above the super-level tree's {}, restoring it", logText(m_hierarchicalCodelength), logText(superLevelCodelength));
-    initTree(superLevelTree);
+    initTree(superLevelTree.toNodePaths());
   }
 }
 
