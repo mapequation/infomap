@@ -43,7 +43,7 @@ class MetaDataEncodingMapEquation final : private MapEquation<> {
   using Base = MapEquation<>;
 
 public:
-  using FlowDataType = FlowData;
+  using FlowDataType = ModuleFlowData;
   using DeltaFlowDataType = DeltaFlow;
 
   // ===================================================
@@ -77,7 +77,7 @@ public:
 
   using Base::initSubNetwork;
 
-  void initPartition(std::vector<InfoNode*>& nodes);
+  void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
 
   // ===================================================
   // Codelength
@@ -93,8 +93,8 @@ public:
   // Adds the modules reached through the cells the node sends its late-coded flow into
   void addMemoryContributions(InfoNode& current, DeltaFlow& oldModuleDelta, VectorMap<DeltaFlow>& moduleDeltaFlow);
 
-  void addTeleportationFlow(InfoNode& current, const std::vector<FlowData>& moduleFlowData, DeltaFlow& oldModuleDelta, DeltaFlow& newModuleDelta);
-  void addTeleportationFlow(InfoNode& current, const std::vector<FlowData>& moduleFlowData, VectorMap<DeltaFlow>& moduleDeltaFlow);
+  void addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, DeltaFlow& oldModuleDelta, DeltaFlow& newModuleDelta);
+  void addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, VectorMap<DeltaFlow>& moduleDeltaFlow);
 
   using Base::getDeltaCodelengthOnMovingNode;
 
@@ -109,7 +109,7 @@ public:
   void updateCodelengthOnMovingNode(InfoNode& current,
                                     DeltaFlow& oldModuleDelta,
                                     DeltaFlow& newModuleDelta,
-                                    std::vector<FlowData>& moduleFlowData,
+                                    std::vector<ModuleFlowData>& moduleFlowData,
                                     std::vector<unsigned int>& moduleMembers);
 
   void consolidateModules(std::vector<InfoNode*>& modules);

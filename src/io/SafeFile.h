@@ -32,49 +32,7 @@
 
 namespace infomap {
 
-using std::ifstream;
 using std::ofstream;
-
-/**
- * A wrapper for the C++ file stream class that automatically closes
- * the file stream when the destructor is called. Allocate it on the
- * stack to have it automatically closed when going out of scope.
- *
- * Note:
- * In C++, the only code that can be guaranteed to be executed after an
- * exception is thrown are the destructors of objects residing on the stack.
- *
- * You can exploit that fact to avoid resource leaks by tying all resources
- * to the lifespan of an object allocated on the stack. This technique is
- * called Resource Acquisition Is Initialization (RAII).
- *
- */
-class SafeInFile : public ifstream {
-public:
-  SafeInFile(const std::string& filename, ios_base::openmode mode = ios_base::in)
-  {
-    // A signal can interrupt the open while it blocks, as on a FIFO nobody writes to
-    // yet, when its handler was installed without SA_RESTART. That is not a missing
-    // file: open again, as SA_RESTART would. ThreadSanitizer installs the CLI's
-    // handler that way, and a Ctrl-C there ended the run as an input error instead
-    // of a cooperative shutdown (#1456).
-    errno = 0;
-    open(filename, mode);
-    while (fail() && errno == EINTR) {
-      clear();
-      errno = 0;
-      open(filename, mode);
-    }
-    if (fail())
-      throw std::runtime_error(fmt::format(FMT_STRING("Cannot open file '{}'. Check that the path points to a file and that you have read permissions."), filename));
-  }
-
-  ~SafeInFile() override
-  {
-    if (is_open())
-      close();
-  }
-};
 
 inline bool pathExists(const std::string& path)
 {

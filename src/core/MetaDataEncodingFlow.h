@@ -64,11 +64,9 @@ struct MetaDataEncodingFlow {
   std::vector<double> enterFlow;
   std::vector<double> exitFlow;
 
-  // --- Flow kept per node: rows of out-links, sorted on target. The weight is that of the
-  // network's link, and zero where the two nodes are not linked. ---
+  // --- Flow kept per node: rows of out-links, sorted on target ---
   std::vector<unsigned int> linkOffsets;
   std::vector<unsigned int> linkTargets;
-  std::vector<double> linkWeights;
   std::vector<double> linkFlows;
 
   // --- Groups: the cells come first, then each coarser level, the classes last ---

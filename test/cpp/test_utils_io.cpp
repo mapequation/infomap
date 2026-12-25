@@ -17,6 +17,7 @@
 #include <sstream>
 #include <string>
 #include <sys/stat.h>
+#include <utility>
 #include <vector>
 
 #ifdef _WIN32
@@ -134,6 +135,35 @@ TEST_CASE("convert parses unsigned long values strictly [fast][core][utils][io]"
 
   const auto overflow = infomap::io::stringify(std::numeric_limits<unsigned long long>::max()) + "0";
   CHECK_FALSE(infomap::io::stringToValue(overflow, value));
+}
+
+TEST_CASE("convert parses decimal numbers strictly [fast][core][utils][io]")
+{
+  const std::vector<std::pair<const char*, double>> accepted = { { "1", 1.0 }, { "-1.5", -1.5 }, { "+.5", 0.5 }, { "2.", 2.0 }, { "1e-7", 1e-7 }, { "2.5E3", 2500.0 }, { " 1.5 ", 1.5 } };
+  for (const auto& number : accepted) {
+    CAPTURE(number.first);
+    double value = 0.0;
+    CHECK(infomap::io::stringToValue(number.first, value));
+    CHECK(value == number.second);
+  }
+  for (const char* text : { "", " ", "1,5", "1abc", "1 2", "1.5.5", "1e", "0x2", "nan", "inf", "true" }) {
+    CAPTURE(text);
+    double value = 7.0;
+    CHECK_FALSE(infomap::io::stringToValue(text, value));
+    CHECK(value == 7.0);
+  }
+}
+
+TEST_CASE("convert parses signed integers strictly [fast][core][utils][io]")
+{
+  int value = 0;
+  CHECK(infomap::io::stringToValue("-1", value));
+  CHECK(value == -1);
+  for (const char* text : { "", "1.5", "1,5", "1e3", "2abc", "0x2", "2147483648" }) {
+    CAPTURE(text);
+    CHECK_FALSE(infomap::io::stringToValue(text, value));
+    CHECK(value == -1);
+  }
 }
 
 TEST_CASE("convert helpers preserve current tokenization behavior [fast][core][utils][io]")

@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,error,"A network in the infomap-network JSON format with both a syntax error inside an array and another fault, such as an unknown version or a value of the wrong type before it, may be refused with the message about the other fault. The syntax error was always reported first.",,1595

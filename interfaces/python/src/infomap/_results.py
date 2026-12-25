@@ -318,10 +318,7 @@ class _InfomapResultsMixin:
     def _get_links_impl(self, data="weight"):
         if data not in ("weight", "flow"):
             raise ValueError('data must be one of "weight" or "flow"')
-        return (
-            (source, target, value)
-            for (source, target), value in self._core.getLinks(data != "weight").items()
-        )
+        return zip(*self._core.get_link_columns(data != "weight"), strict=True)
 
     def _get_name_impl(self, node_id, default=None):
         name = self._core.getName(node_id)

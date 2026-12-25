@@ -46,16 +46,16 @@ std::map<EdgeKey, double> aggregatedInterModuleFlow(std::vector<InfoNode*>& node
 {
   std::map<EdgeKey, double> flows;
   for (auto* node : nodes) {
-    for (auto* edge : node->outEdges()) {
+    for (const auto& edge : node->outEdges()) {
       auto module1 = node->index;
-      auto module2 = edge->target->index;
+      auto module2 = edge.neighbour->index;
       if (module1 == module2) {
         continue;
       }
       if (undirected && module1 > module2) {
         std::swap(module1, module2);
       }
-      flows[{ module1, module2 }] += edge->data.flow;
+      flows[{ module1, module2 }] += edge.flow;
     }
   }
   return flows;
@@ -65,16 +65,16 @@ std::map<EdgeKey, double> aggregatedModuleFlow(InfoNode& root, bool undirected)
 {
   std::map<EdgeKey, double> flows;
   for (auto& module : root.children()) {
-    for (auto* edge : module.outEdges()) {
+    for (const auto& edge : module.outEdges()) {
       auto module1 = module.index;
-      auto module2 = edge->target->index;
+      auto module2 = edge.neighbour->index;
       if (module1 == module2) {
         continue;
       }
       if (undirected && module1 > module2) {
         std::swap(module1, module2);
       }
-      flows[{ module1, module2 }] += edge->data.flow;
+      flows[{ module1, module2 }] += edge.flow;
     }
   }
   return flows;
@@ -1786,6 +1786,58 @@ TEST_CASE("InfoNode liftChildrenIntoParent is exactly reversible and commits lik
   CHECK_FALSE(first->liftChildrenIntoParent());
 }
 
+TEST_CASE("InfoNode takes over the children of other modules in order and is renewed around them [fast][core][partition][tree][ownership]")
+{
+  InfoNode root;
+  auto makeModule = [](unsigned int stateId, std::vector<unsigned int> children) {
+    auto* module = new InfoNode({}, stateId);
+    for (auto child : children)
+      module->addChild(new InfoNode({}, child));
+    return module;
+  };
+  auto* before = makeModule(10, { 1, 2 });
+  auto* kept = makeModule(20, { 3, 4, 5 });
+  auto* after = makeModule(30, { 6 });
+  auto* neighbour = makeModule(40, { 7 });
+  root.addChild(kept);
+  root.addChild(neighbour);
+  kept->addOutEdge(*neighbour, 0.5);
+  kept->codelength = 2.0;
+  kept->physicalNodes.emplace_back(1, 0.1);
+  kept->stateNodes.push_back(3);
+
+  kept->appendChildrenOf(*after);
+  kept->prependChildrenOf(*before);
+
+  CHECK(before->childDegree() == 0);
+  CHECK(after->childDegree() == 0);
+  CHECK(kept->childDegree() == 6);
+  CHECK(childStateIds(*kept) == std::vector<unsigned int> { 1, 2, 3, 4, 5, 6 });
+  CHECK(kept->lastChild->stateId == 6);
+  unsigned int numBackwards = 0;
+  for (InfoNode* child = kept->lastChild; child != nullptr; child = child->previous) {
+    CHECK(child->parent == kept);
+    ++numBackwards;
+  }
+  CHECK(numBackwards == 6);
+
+  before->destroyLifted();
+  after->destroyLifted();
+  neighbour->renew(infomap::FlowData(0.25));
+  kept->renew(infomap::FlowData(0.75));
+
+  CHECK(kept->data.flow == doctest::Approx(0.75));
+  CHECK(kept->stateId == 0);
+  CHECK(kept->codelength == 0.0);
+  CHECK(kept->outDegree() == 0);
+  CHECK(neighbour->inDegree() == 0);
+  CHECK(kept->physicalNodes.empty());
+  CHECK(kept->stateNodes.empty());
+  CHECK(childStateIds(*kept) == std::vector<unsigned int> { 1, 2, 3, 4, 5, 6 });
+  CHECK(kept->parent == &root);
+  CHECK(kept->next == neighbour);
+}
+
 TEST_CASE("InfoNode liftChildrenIntoParent handles first, last and only children [fast][core][partition][tree][ownership]")
 {
   {
@@ -1918,11 +1970,11 @@ TEST_CASE("InfoNode remove documents current child-chain ownership semantics [fa
   delete detachedChild;
 }
 
-TEST_CASE("InfoNode owns outgoing edges while incoming edges are non-owning references [fast][core][partition][tree][ownership]")
+TEST_CASE("InfoNode keeps its incoming edges when the source node is deleted [fast][core][partition][tree][ownership]")
 {
   auto* source = new InfoNode({}, 10);
   InfoNode target({}, 20);
-  source->addOutEdge(target, 1.0, 0.5);
+  source->addOutEdge(target, 0.5);
 
   CHECK(source->outDegree() == 1);
   CHECK(target.inDegree() == 1);
@@ -3010,6 +3062,90 @@ TEST_CASE("A tree row whose path is not positive integers separated by ':' is re
     const std::map<unsigned int, std::map<unsigned int, unsigned int>> noStates;
     CHECK_THROWS_AS(clusterMap.readClusterData(tree, false, &noStates), std::runtime_error);
     std::remove(tree.c_str());
+  }
+}
+
+TEST_CASE("A tree row with a flow or an id that cannot be read is refused [fast][core][partition][parser]")
+{
+  const std::map<unsigned int, std::map<unsigned int, unsigned int>> layerNodeToStateId { { 1, { { 2, 7 } } } };
+  const auto read = [&](const std::string& row, bool isMultilayer = false) {
+    const auto path = infomap::test::tempFilePath("infomap_unreadable_number.tree");
+    {
+      std::ofstream out(path);
+      out << row << "\n";
+    }
+    infomap::ClusterMap clusterMap;
+    try {
+      clusterMap.readClusterData(path, true, isMultilayer ? &layerNodeToStateId : nullptr);
+    } catch (...) {
+      std::remove(path.c_str());
+      throw;
+    }
+    std::remove(path.c_str());
+    return clusterMap;
+  };
+
+  for (const char* row : { "1:1 0.5 \"A b\" 2", "1:1 5e-1 \"A\" 2  ", "1:1 .5\"A\"2", "1:1 0.5 \"A\" 2 # note", "1:1 0.5 \"#1\" 2#note", "1:1 0.5 \"A\" 2\r" }) {
+    CAPTURE(row);
+    const auto clusterMap = read(row);
+    REQUIRE(clusterMap.treePaths().size() == 1);
+    CHECK(clusterMap.treePaths()[0].nodeId == 2);
+    CHECK(clusterMap.treePaths()[0].idType == infomap::TreeLeafIdType::physical);
+  }
+  CHECK(read("1:1 0.5 \"A\" 3 2").treePaths()[0].idType == infomap::TreeLeafIdType::state);
+  CHECK(read("1:1 0.5 \"A\" 3 2 1", true).treePaths()[0].nodeId == 7);
+
+  for (const char* row : { "1:1 abc \"A\" 2", "1:1 0,5 \"A\" 2", "1:1 0.5x \"A\" 2", "1:1 \"A\" 2", "1:1" }) {
+    CAPTURE(row);
+    CHECK_THROWS_WITH_AS(read(row), doctest::Contains("Couldn't parse node flow"), std::runtime_error);
+  }
+  for (const char* row : { "1:1 0.5 \"A\" 2.5", "1:1 0.5 \"A\" -1", "1:1 0.5 \"A\" two", "1:1 0.5 \"A\" 4294967296", "1:1 0.5 \"A\" 3 2.5", "1:1 0.5 \"A\" 3 -1", "1:1 0.5 \"A\" 3 two" }) {
+    CAPTURE(row);
+    CHECK_THROWS_WITH_AS(read(row), doctest::Contains("Can't parse node id"), std::runtime_error);
+  }
+  for (const char* row : { "1:1 0.5 \"A\" 3 2 1.5", "1:1 0.5 \"A\" 3 2 -1", "1:1 0.5 \"A\" 3 2 one" }) {
+    CAPTURE(row);
+    CHECK_THROWS_WITH_AS(read(row, true), doctest::Contains("Can't parse layer id"), std::runtime_error);
+  }
+}
+
+TEST_CASE("A clu row with a flow or an id that cannot be read is refused [fast][core][partition][parser]")
+{
+  const std::map<unsigned int, std::map<unsigned int, unsigned int>> layerNodeToStateId { { 1, { { 2, 7 } } } };
+  const auto read = [&](const std::string& row, bool isMultilayer = false) {
+    const auto path = infomap::test::tempFilePath("infomap_unreadable_number.clu");
+    {
+      std::ofstream out(path);
+      out << row << "\n";
+    }
+    infomap::ClusterMap clusterMap;
+    try {
+      clusterMap.readClusterData(path, true, isMultilayer ? &layerNodeToStateId : nullptr);
+    } catch (...) {
+      std::remove(path.c_str());
+      throw;
+    }
+    std::remove(path.c_str());
+    return clusterMap;
+  };
+
+  for (const char* row : { "2 1", "2 1 # note", "2 1 0.5", "2 1 0.5#note", "2 1 0.5 9", "2 1 0.5\r" }) {
+    CAPTURE(row);
+    CHECK(read(row).partition().nodeIds == std::vector<unsigned int> { 2 });
+  }
+  CHECK(read("3 1 0.5 2 1", true).partition().nodeIds == std::vector<unsigned int> { 7 });
+
+  for (const char* row : { "2 1 abc", "2 1 0,5", "2 1 0.5x" }) {
+    CAPTURE(row);
+    CHECK_THROWS_WITH_AS(read(row), doctest::Contains("Couldn't parse node flow"), std::runtime_error);
+  }
+  for (const char* row : { "3 1 0.5 2.5 1", "3 1 0.5 -1 1", "3 1 0.5 two 1" }) {
+    CAPTURE(row);
+    CHECK_THROWS_WITH_AS(read(row, true), doctest::Contains("Can't parse node id"), std::runtime_error);
+  }
+  for (const char* row : { "3 1 0.5 2 1.5", "3 1 0.5 2 -1" }) {
+    CAPTURE(row);
+    CHECK_THROWS_WITH_AS(read(row, true), doctest::Contains("Can't parse layer id"), std::runtime_error);
   }
 }
 

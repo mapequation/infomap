@@ -274,3 +274,225 @@ KINDS = {
     "state": state_networks,
     "meta": meta_networks,
 }
+
+
+# Networks of hundreds of nodes with planted structure.
+#
+# The strategies above draw every link, which keeps a failing example readable
+# but stops at ten nodes: the search then never builds a tree of more than two
+# levels, never moves a module, and the tuning loops have nothing to tune. Here
+# Hypothesis draws the shape (size, groups, mixing, weights, a seed) and a
+# seeded generator lays out the links, so an example is a handful of numbers
+# that shrink toward a small, sparse, unweighted network.
+
+MAX_STRUCTURED_NODES = 600
+
+
+@dataclass(frozen=True)
+class Shape:
+    """What a structured network looks like; the links follow from it."""
+
+    nodes: int
+    # Nodes per planted group, and groups per planted supergroup.
+    group_size: int
+    groups_per_supergroup: int
+    # Mean number of links per node, and the share of them that leave the group.
+    degree: int
+    mixing: float
+    directed: bool
+    weighted: bool
+    # Share of nodes left without links.
+    isolated: float
+    seed: int
+
+
+shapes = st.builds(
+    Shape,
+    nodes=st.integers(20, MAX_STRUCTURED_NODES),
+    group_size=st.integers(2, 60),
+    groups_per_supergroup=st.integers(1, 8),
+    degree=st.integers(1, 12),
+    mixing=st.sampled_from([0.0, 0.05, 0.2, 0.5, 1.0]),
+    directed=st.booleans(),
+    weighted=st.booleans(),
+    isolated=st.sampled_from([0.0, 0.0, 0.02, 0.3]),
+    seed=st.integers(0, 10_000),
+)
+
+
+def _structured_links(shape: Shape, nodes: list[int]) -> list[tuple[int, int, float]]:
+    """Links among ``nodes``: most within a group, some within its supergroup."""
+    import random
+
+    rng = random.Random(shape.seed)
+    linked = [node for node in nodes if rng.random() >= shape.isolated]
+    if len(linked) < 2:
+        return []
+    groups = [
+        linked[start : start + shape.group_size]
+        for start in range(0, len(linked), shape.group_size)
+    ]
+    span = shape.groups_per_supergroup
+    links: dict[tuple[int, int], float] = {}
+    for index, group in enumerate(groups):
+        first = index - index % span
+        supergroup = [n for g in groups[first : first + span] for n in g]
+        for source in group:
+            for _ in range(shape.degree):
+                draw = rng.random()
+                if draw >= shape.mixing:
+                    pool = group
+                elif draw >= shape.mixing / 4:
+                    pool = supergroup
+                else:
+                    pool = linked
+                target = rng.choice(pool)
+                if not shape.directed and target < source:
+                    source_, target_ = target, source
+                else:
+                    source_, target_ = source, target
+                weight = (
+                    float(rng.choice([1, 1, 2, 5, 0.25])) if shape.weighted else 1.0
+                )
+                links[source_, target_] = links.get((source_, target_), 0.0) + weight
+    return [(source, target, weight) for (source, target), weight in links.items()]
+
+
+@st.composite
+def structured_plain_networks(draw):
+    shape = draw(shapes)
+    nodes = list(range(1, shape.nodes + 1))
+    links = _structured_links(shape, nodes)
+    text = _pajek(
+        dict.fromkeys(nodes), [("*Links" if shape.directed else "*Edges", links)]
+    )
+    return GeneratedNetwork("plain", text, frozenset(nodes), directed=shape.directed)
+
+
+@st.composite
+def structured_bipartite_networks(draw):
+    """Each node of a group links to features, most of them the group's own."""
+    import random
+
+    shape = draw(shapes)
+    rng = random.Random(shape.seed)
+    num_primary = max(2, shape.nodes * 2 // 3)
+    primary = list(range(1, num_primary + 1))
+    features = list(range(num_primary + 1, shape.nodes + 1))
+    assume(features)
+    per_group = max(1, len(features) * shape.group_size // num_primary)
+    links: dict[tuple[int, int], float] = {}
+    for node in primary:
+        if rng.random() < shape.isolated:
+            continue
+        group = (node - 1) // shape.group_size
+        own = features[group * per_group % len(features) :][:per_group] or features
+        for _ in range(shape.degree):
+            feature = rng.choice(features if rng.random() < shape.mixing else own)
+            weight = float(rng.choice([1, 2, 0.5])) if shape.weighted else 1.0
+            links[node, feature] = links.get((node, feature), 0.0) + weight
+    rows = [(u, v, w) for (u, v), w in links.items()]
+    text = _pajek(
+        dict.fromkeys(primary + features), [(f"*Bipartite {features[0]}", rows)]
+    )
+    return GeneratedNetwork(
+        "bipartite", text, frozenset(primary + features), directed=shape.directed
+    )
+
+
+@st.composite
+def structured_multilayer_networks(draw):
+    """The same nodes in two to four layers, each layer with its own groups."""
+    import random
+    from dataclasses import replace
+
+    shape = draw(shapes)
+    num_layers = draw(st.integers(2, 4))
+    rng = random.Random(shape.seed)
+    num_nodes = max(2, shape.nodes // num_layers)
+    nodes = list(range(1, num_nodes + 1))
+    intra = []
+    for layer in range(1, num_layers + 1):
+        # Another order of the nodes in each layer, so the groups differ.
+        order = nodes[:]
+        if layer > 1:
+            rng.shuffle(order)
+        intra += [
+            (layer, order[u - 1], order[v - 1], w)
+            for u, v, w in _structured_links(
+                replace(shape, seed=shape.seed + layer), nodes
+            )
+            if u != v
+        ]
+    assume(intra)
+    linked = {row[1] for row in intra} | {row[2] for row in intra}
+    inter = [
+        (
+            layer,
+            node,
+            rng.choice([x for x in range(1, num_layers + 1) if x != layer]),
+            1.0,
+        )
+        for layer in range(1, num_layers + 1)
+        for node in nodes
+        if rng.random() < shape.mixing / 2
+    ]
+    linked |= {row[1] for row in inter}
+    text = _pajek(dict.fromkeys(nodes), [("*Intra", intra), ("*Inter", inter)])
+    return GeneratedNetwork(
+        "multilayer", text, frozenset(linked), directed=shape.directed
+    )
+
+
+@st.composite
+def structured_state_networks(draw):
+    """Two or three states per physical node, with the links between states."""
+    import random
+
+    shape = draw(shapes)
+    rng = random.Random(shape.seed)
+    num_physical = max(2, shape.nodes // 2)
+    physical = list(range(1, num_physical + 1))
+    owners = physical + physical + rng.sample(physical, num_physical // 3)
+    rng.shuffle(owners)
+    states = list(range(1, len(owners) + 1))
+    state_rows = [(s, n, f'"s{s}"') for s, n in zip(states, owners, strict=True)]
+    links = _structured_links(shape, states)
+    text = _pajek(dict.fromkeys(physical), [("*States", state_rows), ("*Links", links)])
+    return GeneratedNetwork(
+        "state",
+        text,
+        frozenset(physical),
+        state_nodes=len(states),
+        directed=shape.directed,
+    )
+
+
+@st.composite
+def structured_meta_networks(draw):
+    """A structured plain network with a category per node, or per some nodes."""
+    net = draw(structured_plain_networks())
+    num_categories = draw(st.integers(1, 5))
+    share = draw(st.sampled_from([1.0, 0.5]))
+    seed = draw(st.integers(0, 100))
+    import random
+
+    rng = random.Random(seed)
+    meta = {
+        node: rng.randint(1, num_categories)
+        for node in sorted(net.nodes)
+        if rng.random() < share
+    }
+    assume(meta)
+    return GeneratedNetwork(
+        net.kind, net.text, net.nodes, directed=net.directed, meta=meta
+    )
+
+
+STRUCTURED_KINDS = {
+    "plain": structured_plain_networks,
+    "bipartite": structured_bipartite_networks,
+    "multilayer": structured_multilayer_networks,
+    "state": structured_state_networks,
+    "meta": structured_meta_networks,
+}

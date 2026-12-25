@@ -56,7 +56,7 @@ void MetaDataEncodingMapEquation::init(const Config& config)
   m_flow = config.metaDataEncodingFlow;
 }
 
-void MetaDataEncodingMapEquation::initPartition(std::vector<InfoNode*>& nodes)
+void MetaDataEncodingMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
   m_moduleGroups.clear();
   m_moduleGroups.resize(nodes.size());
@@ -76,7 +76,7 @@ void MetaDataEncodingMapEquation::initPartition(std::vector<InfoNode*>& nodes)
     }
   }
 
-  Base::calculateCodelength(nodes);
+  Base::calculateCodelength(nodes, moduleFlowData);
 }
 
 // ===================================================
@@ -153,7 +153,7 @@ void MetaDataEncodingMapEquation::addMemoryContributions(InfoNode& current, Delt
   }
 }
 
-void MetaDataEncodingMapEquation::addTeleportationFlow(InfoNode& current, const std::vector<FlowData>& moduleFlowData, DeltaFlow& oldModuleDelta, DeltaFlow& newModuleDelta)
+void MetaDataEncodingMapEquation::addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, DeltaFlow& oldModuleDelta, DeltaFlow& newModuleDelta)
 {
   Base::addTeleportationFlow(current, moduleFlowData, oldModuleDelta, newModuleDelta);
 
@@ -177,7 +177,7 @@ void MetaDataEncodingMapEquation::addTeleportationFlow(InfoNode& current, const 
   newModuleDelta.deltaEnter += toNode;
 }
 
-void MetaDataEncodingMapEquation::addTeleportationFlow(InfoNode& current, const std::vector<FlowData>& moduleFlowData, VectorMap<DeltaFlow>& moduleDeltaFlow)
+void MetaDataEncodingMapEquation::addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, VectorMap<DeltaFlow>& moduleDeltaFlow)
 {
   Base::addTeleportationFlow(current, moduleFlowData, moduleDeltaFlow);
 
@@ -212,7 +212,7 @@ void MetaDataEncodingMapEquation::addTeleportationFlow(InfoNode& current, const 
 void MetaDataEncodingMapEquation::updateCodelengthOnMovingNode(InfoNode& current,
                                                                DeltaFlow& oldModuleDelta,
                                                                DeltaFlow& newModuleDelta,
-                                                               std::vector<FlowData>& moduleFlowData,
+                                                               std::vector<ModuleFlowData>& moduleFlowData,
                                                                std::vector<unsigned int>& moduleMembers)
 {
   Base::updateCodelengthOnMovingNode(current, oldModuleDelta, newModuleDelta, moduleFlowData, moduleMembers);

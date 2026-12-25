@@ -1082,7 +1082,6 @@ std::shared_ptr<const MetaDataEncodingFlow> calculateMetaDataEncodingFlow(const 
 
   struct CodedLink {
     unsigned int target;
-    double weight;
     double flow;
   };
   std::vector<std::vector<CodedLink>> nodeLinks(numNodes);
@@ -1294,7 +1293,7 @@ std::shared_ptr<const MetaDataEncodingFlow> calculateMetaDataEncodingFlow(const 
           continue;
         const double beyondCell = nodeCoded[n] + nodeLate[n] - cellRestLate[keptCell(flow.nodeCell[node])] * flow.visitRate[node];
         if (beyondCell != 0.0 || nodeWeight[n] > 0.0)
-          codedLinks.push_back(CodedLink { node, nodeWeight[n], sourceStrength * beyondCell });
+          codedLinks.push_back(CodedLink { node, sourceStrength * beyondCell });
       }
     }
   }
@@ -1303,7 +1302,6 @@ std::shared_ptr<const MetaDataEncodingFlow> calculateMetaDataEncodingFlow(const 
   for (unsigned int i = 0; i < numNodes; ++i) {
     for (const auto& link : nodeLinks[i]) {
       flow.linkTargets.push_back(link.target);
-      flow.linkWeights.push_back(link.weight);
       flow.linkFlows.push_back(link.flow);
     }
     flow.linkOffsets[i + 1] = static_cast<unsigned int>(flow.linkTargets.size());

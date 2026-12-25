@@ -28,43 +28,18 @@ edge list, `infomap.run(g, directed=True)` works directly. See
 
 ## Using the Python API
 
-### Why is a path with a space in it rejected?
+### Can a path or a name hold a space?
 
-Because the engine cannot receive it. Everything a binding configures reaches the
-engine as one **whitespace-separated argument string**, which has no quoting and
-no escaping: the C++ side splits it with `istringstream >> arg`. A value with a
-space in it therefore becomes two tokens. Neither quotes nor backslashes help —
-the engine does not strip them, so `--out-name "my run"` sets the name to the
-literal `"my`.
+Yes. Everything a binding configures reaches the engine as one argument string,
+which the engine splits at blanks outside double quotes. The bindings quote a
+value that needs it, so `Options(cluster_data="my file.clu")` and
+`infomap_options(out_name = "my run")` arrive whole, and so does
+`argumentsToString({ outName: "my run" })` in JavaScript. On the command line
+the shell's own quoting is enough: `Infomap "my net.net" "out dir"`.
 
-Rather than truncate the value silently, every binding refuses it and names the
-option:
-
-```python
->>> Options(cluster_data="my file.clu")
-ValueError: cluster_data='my file.clu' contains whitespace, which the engine
-argument string cannot carry (arguments are split on whitespace, with no
-quoting). Use a whitespace-free value.
-```
-
-The check runs when you build the {class}`~infomap.Options`, so it fires before
-a run starts rather than partway through one.
-
-The same holds in the other bindings, though they check at different moments.
-The R binding raises when it *renders* the options:
-`infomap_options(out_name = "my run")` returns a list, and `construct_args()`
-(or `Infomap()`/`$run()`, which render internally) is what fails. JavaScript
-throws from `argumentsToString({ outName: "my run" })`. On the command line
-nothing raises at all — `Infomap net.edges "out dir"` exits 0 and writes into
-`out/`. The check applies to every path and free-string option — `out_name`,
-`cluster_data`, `meta_data`, `summary_json`, `timing_json`, `manifest_json`,
-`trial_results`. The limitation also applies to the `args=` escape hatch,
-which the binding passes through unvalidated by design.
-
-To work around it, rename the file, or run from a directory whose path contains
-no spaces. Lifting the limitation means replacing the argument string
-with an argument vector across the whole binding boundary. It is a known
-constraint rather than a bug awaiting a fix.
+The `args=` escape hatch is passed on as written, so quote there yourself:
+`args='--out-name "my run"'`. Inside quotes, write a double quote as `""`. A
+backslash has no special meaning, so a Windows path needs no escaping.
 
 ### Why does `result.codelength()` raise `TypeError: 'float' object is not callable`?
 

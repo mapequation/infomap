@@ -75,7 +75,7 @@ public:
     // Several accumulated files are a union no single path identifies, so it
     // gets no identity rather than the last file's.
     //
-    // The identity is hashed here, from the bytes just parsed -- not at run
+    // The identity is of the bytes just parsed, not of the file at run
     // start. A file edited or deleted between read_file() and run() would
     // otherwise be hashed in the name of a partition computed from the old
     // content.
@@ -107,7 +107,7 @@ public:
     if (!path.empty())
       m_readInputPaths.push_back(path);
     m_inputIdentityFromRead = (m_readInputPaths.size() == 1 && !m_networkHasInMemoryContent)
-        ? infomap::inputIdentity(m_readInputPaths.front())
+        ? m_network.inputIdentity()
         : InputIdentity();
   }
 

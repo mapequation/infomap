@@ -91,9 +91,8 @@ multilayer_node <- function(layer_id, node_id) {
 #' Useful for invoking the optimizer from `Rscript`:
 #' `Rscript -e 'infomap::main()' --args <flags...>`.
 #'
-#' Each element of `args` is one token. The engine splits its argument
-#' string on whitespace and does not read quotes, so a token that contains
-#' whitespace, such as a file name with a space, is an error.
+#' Each element of `args` is one argument and may hold blanks, such as a
+#' file name with a space.
 #'
 #' @param args Character vector of CLI arguments (default: from `commandArgs()`).
 #' @return Invisibly returns `0L`. An invalid argument or a failed run is
@@ -107,15 +106,6 @@ main <- function(args = NULL) {
   if (anyNA(args)) {
     stop("`args` cannot contain missing values.", call. = FALSE)
   }
-  spaced <- args[grepl("\\s", args)]
-  if (length(spaced) > 0L) {
-    stop(
-      sprintf(
-        "Argument '%s' contains whitespace, which the command line cannot pass.",
-        spaced[[1L]]
-      ),
-      call. = FALSE
-    )
-  }
-  invisible(runCli(paste(args, collapse = " ")))
+  quoted <- vapply(args, .quote_arg, character(1L), USE.NAMES = FALSE)
+  invisible(runCli(paste(quoted, collapse = " ")))
 }

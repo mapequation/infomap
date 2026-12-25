@@ -375,14 +375,10 @@ for name, graph in [("ring of cliques", G_ring), ("karate club", G_karate)]:
 
 ## Pitfalls
 
-- **No whitespace in paths or names.** Options reach the engine as one
-  whitespace-separated argument string, which has no quoting, so a value that
-  contains a space cannot survive the trip. Infomap rejects such a value
-  rather than truncate it: `cluster_data="my file.clu"` raises
-  `ValueError`. Rename the file, or point at it from a directory whose path has
-  no spaces. This is a limitation of the engine boundary, not of the Python
-  API. The same holds for the R and JavaScript bindings and for the command
-  line.
+- **Quote a value with a space in a raw `args` string.** A keyword value such
+  as `cluster_data="my file.clu"` is quoted for you. The `args=` escape hatch
+  is passed on as written, so write `args='--out-name "my run"'` there. Inside
+  quotes, a double quote is written `""`.
 - **Codelengths are not comparable across `meta_data_rate` values.**
   `result.codelength` reports the combined objective: the topological term plus
   the weighted attribute term. It therefore rises with the rate even when the

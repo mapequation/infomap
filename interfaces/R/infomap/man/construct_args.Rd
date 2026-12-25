@@ -20,19 +20,11 @@ directly to \code{\link[=Infomap]{Infomap()}} or \code{Infomap$run()}.
 }
 \section{Values containing whitespace}{
 
-Options reach the engine as one whitespace-separated argument string,
-which has no quoting and no escaping, so a value containing a space
-cannot survive the trip -- quotes are not stripped, and
-\verb{--out-name "my run"} would set the name to the literal \verb{"my}. Such a
-value is refused, naming the option, rather than truncated silently.
-The check runs when options are rendered, not when they are built, so
-\code{infomap_options(out_name = "my run")} returns a list and the error
-comes from \code{construct_args()} -- or from \code{Infomap()} / \verb{$run()}, which
-render internally. The Python binding differs here: it validates when
-its \code{Options} object is constructed. This
-applies to every path and free-string option, and is a limitation of the
-engine boundary shared with the Python and JavaScript bindings and the
-command line. Rename the file, or use a directory whose path has no
-spaces. A raw \code{args} string is passed through unvalidated.
+Options reach the engine as one argument string, which the engine splits
+at blanks outside double quotes. A value that holds a blank, such as an
+output name of two words or a path with a space, is quoted when it is
+rendered and arrives whole. A raw \code{args} string is passed on as written,
+so put double quotes around such a value there yourself. Inside quotes,
+two double quotes in a row stand for one.
 }
 

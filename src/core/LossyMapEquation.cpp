@@ -70,10 +70,10 @@ void LossyMapEquation::initNetwork(InfoNode& root)
   std::unordered_map<const InfoNode*, double> neighborWeight;
   for (InfoNode& node : root) {
     neighborWeight.clear();
-    for (InfoEdge* e : node.outEdges())
-      neighborWeight[e->target] += e->data.weight;
-    for (InfoEdge* e : node.inEdges())
-      neighborWeight[e->source] += e->data.weight;
+    for (const InfoEdge& e : node.outEdges())
+      neighborWeight[e.neighbour] += e.flow;
+    for (const InfoEdge& e : node.inEdges())
+      neighborWeight[e.neighbour] += e.flow;
     double sumWLogW = 0.0;
     double strength = 0.0;
     for (const auto& nw : neighborWeight) {
@@ -89,9 +89,9 @@ void LossyMapEquation::initNetwork(InfoNode& root)
   }
 }
 
-void LossyMapEquation::initPartition(std::vector<InfoNode*>& nodes)
+void LossyMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
-  calculateCodelength(nodes);
+  calculateCodelength(nodes, moduleFlowData);
 }
 
 // ===================================================
@@ -108,7 +108,7 @@ double LossyMapEquation::calcCorrection(double moduleFlow, double flowLogFlow, d
   return std::max(0.0, calcLoss(moduleFlow, flowLogFlow) - m_lambda * entropy);
 }
 
-void LossyMapEquation::collectNoiseModules(const std::vector<FlowData>& moduleFlowData,
+void LossyMapEquation::collectNoiseModules(const std::vector<ModuleFlowData>& moduleFlowData,
                                            const std::vector<unsigned int>& moduleMembers,
                                            std::vector<unsigned int>& noiseModules,
                                            unsigned int maxCount) const
@@ -136,9 +136,9 @@ double LossyMapEquation::noiseRank(const InfoNode& node) const
   return (-node.lossyFlowLogFlow - m_lambda * node.lossyEntropy) / node.data.flow;
 }
 
-void LossyMapEquation::calculateCodelength(std::vector<InfoNode*>& nodes)
+void LossyMapEquation::calculateCodelength(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
-  Base::calculateCodelength(nodes);
+  Base::calculateCodelength(nodes, moduleFlowData);
 
   // Rebuild per-module aggregates; at this point each active node is its own
   // module and node->index is its module id.
@@ -196,7 +196,7 @@ double LossyMapEquation::calcCodelength(const InfoNode& parent) const
 INFOMAP_HOT double LossyMapEquation::getDeltaCodelengthOnMovingNode(InfoNode& current,
                                                                     DeltaFlow& oldModuleDelta,
                                                                     DeltaFlow& newModuleDelta,
-                                                                    std::vector<FlowData>& moduleFlowData,
+                                                                    std::vector<ModuleFlowData>& moduleFlowData,
                                                                     std::vector<unsigned int>& moduleMembers)
 {
   double deltaL = Base::getDeltaCodelengthOnMovingNode(current, oldModuleDelta, newModuleDelta, moduleFlowData, moduleMembers);
@@ -223,7 +223,7 @@ INFOMAP_HOT double LossyMapEquation::getDeltaCodelengthOnMovingNodeHoisted(InfoN
                                                                            DeltaFlow& oldModuleDelta,
                                                                            const OldSideTerms& oldSide,
                                                                            DeltaFlow& newModuleDelta,
-                                                                           std::vector<FlowData>& moduleFlowData,
+                                                                           std::vector<ModuleFlowData>& moduleFlowData,
                                                                            std::vector<unsigned int>& moduleMembers)
 {
   double deltaL = Base::getDeltaCodelengthOnMovingNodeHoisted(current, oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers);
@@ -253,7 +253,7 @@ INFOMAP_HOT double LossyMapEquation::getDeltaCodelengthOnMovingNodeHoisted(InfoN
 void LossyMapEquation::updateCodelengthOnMovingNode(InfoNode& current,
                                                     DeltaFlow& oldModuleDelta,
                                                     DeltaFlow& newModuleDelta,
-                                                    std::vector<FlowData>& moduleFlowData,
+                                                    std::vector<ModuleFlowData>& moduleFlowData,
                                                     std::vector<unsigned int>& moduleMembers)
 {
   unsigned int oldM = oldModuleDelta.module;

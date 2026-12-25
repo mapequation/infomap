@@ -80,6 +80,29 @@ describe("Infomap", () => {
     );
   });
 
+  test("reads a quoted out name with a blank as one argument", () => {
+    const infomap = new Infomap();
+    const fromString = infomap.run({
+      network: "1 2\n",
+      args: '--out-name "my run" -o tree',
+    });
+    const fromObject = infomap.run({
+      network: "1 2\n",
+      args: { outName: "my run", output: "tree" },
+    });
+
+    for (const id of [fromString, fromObject]) {
+      expect(getWorker(infomap, id).postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          outName: "my run",
+          arguments: ["--out-name", "my run", "--output", "tree"].map((arg) =>
+            arg === "--output" && id === fromString ? "-o" : arg,
+          ),
+        }),
+      );
+    }
+  });
+
   test("passes argv without empty entries", () => {
     // A shell never hands a program an empty argument. The rendered form of an
     // Arguments object starts with a space and the out name may be followed by a run
