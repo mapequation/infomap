@@ -7724,3 +7724,116 @@ precision.
 
 **Left open.** web-NotreDame `-d -C` gains nothing from the flag at eight threads. Its hierarchy is some
 21 000 small searches, run one after another, and each is independent of the others.
+
+### F91 — Master sync through 2.16.1 and #1597: what the merge broke without a conflict, and which of master's bugs the columnar engine had too (2026-12-25)
+
+144 master commits (`d1cf77ec..ff2981c9`), merged on tip `2b8760ea`. Eight files conflicted. The three problems
+that would have changed results came from places that merged cleanly.
+
+**What merged cleanly and was wrong:**
+- **Single-trial `-C` runs lost every pass after the trial** (deep repair, the two-level rescue, the dissolve of
+  unprofitable levels). `maybeDeepRepairBest` read "one trial" from placeholder rows in `result.bestTree`. Master
+  stopped creating those rows, so the function saw an empty tree and returned. ninetriangles `-C -N1`: 3.3858
+  instead of 3.3719 bits. An empty `bestTree` now means what it says: no trial was recorded, the tree in memory is
+  the winner. The `columnar-contract` tests found it. A probe that compared the codelengths in `--timing-json`'s
+  `trials` did not, since a trial's codelength is taken before these passes. Read the final codelength.
+- **A node's teleport weight has its own field** (#1572: `teleportWeight`, before that `weight`). The columnar leaf
+  level still copied `weight`, which compiles and is another number.
+- **An array of values per link no longer covers every link.** Master keeps the links it simulates between layers in
+  factored form, outside the link list (#1532). The branch's `m_codedLinkFlows` had one value per listed link.
+
+**The Markov-scaled link flow is computed, not stored.** A link's coded flow is its flow times the Markov time of its
+source, or under undirected flow the smaller of its two ends' times. `StateNetwork` keeps one time per node and
+`codedLinkFlow` does the multiplication, where it kept 8 bytes per link and had to clear them at every rebuild of the
+link list. `forEachCodedLink` walks the listed and the factored links alike, and the enter and exit flow of every
+flow model come from one loop over it.
+
+**A bug this uncovered on the branch tip:** `-d --variable-markov-time` on a network with dangling nodes used the
+wrong node's flow. The directed flow is worked out with the dangling nodes in a block of their own, and the local
+scale read the flow by the node's place in the network instead of its place in the flow. The same partition, scored
+by both:
+
+| network | flags | tip `2b8760ea` | now, and master's OO |
+|---|---|--:|--:|
+| ninetriangles | `-d --variable-markov-time` | 3.6777 | 3.5946 |
+| jazz | `-d --variable-markov-time` | 6.6080 | 6.2774 |
+| jazz | `-d --to-nodes --variable-markov-time` | 6.4842 | 5.8909 |
+
+No benchmark row uses the option, so no snapshot number was affected. The new test scores one partition with the
+node ids in two orders.
+
+**How it was checked:** 594 cases (11 example and fixture networks, 54 flag sets over flow model, teleportation,
+Markov time, regularization, entropy correction and multilayer relaxation). Master's OO partition is scored by
+master, by the merge's OO engine and by its `-C`. All three agree on every case except `--entropy-corrected` on state
+input (10 cases), where the columnar engine applies the correction and the OO engine says that it does not.
+
+**Master's fixes, checked against the columnar engine:**
+- **Had the bug, fixed here in its own form:**
+  - *Single-node modules above one module* (#1336). The one-module fallback skipped a partition of single-node
+    modules. Master's fix covers metadata runs. The columnar one covers every run, since it is not only metadata:
+    a bipartite fixture `-d --to-nodes` ended at 1.585 against 1.333 bits for one module, and two unlinked nodes under
+    `-d --recorded-teleportation --to-nodes --use-node-weights-as-flow` at 1.877 against 1. Such modules often tie
+    with one module up to rounding, so they lose only past the search's improvement threshold.
+  - *Exceptions inside a parallel region* (#1498–#1500). Running out of memory while `--inner-parallelization`
+    prices moves ahead ended the process. The exception now reaches the caller.
+- **Did not have it:** #1485 (ragged start tree under `-2`), #1518 (index codelength below 0), #1519 (one-node
+  network), #1549 (start modules frozen after the first pass), #1552 (search ends at one module too early), #1559
+  (stale list of empty modules), #1429 (`-F` from a seeded tree), #1593 (forked process), #1572 (a run that changes
+  the next one).
+- **Shared code, so fixed by the merge:** #1479, #1487, #1488, #1553, #1600 in the flow.
+
+**Master's Python suite with `--columnar` on every run** (a throwaway build): 4,707 pass, 33 fail. Nine tests ask for
+the OO engine's own warnings or start a process that cannot see the switch. The other 24 fail on the tip in the same
+way:
+- 19 are `test_multilevel_codes_no_worse_than_two_level_with_the_same_seed`: a `-C -N1` run can end above
+  `-C -2 -N1` on small networks (unbalanced_hierarchy `-d`, seed 1: 3.5097 against 3.3390 bits). #1539 is the same
+  comparison on planted networks.
+- A path of 300 nodes started from a tree 300 levels deep takes more than 60 s. The time grows with about the third
+  power of the depth (0.06 s at 60 levels, 0.6 s at 120).
+- A hard start partition with `--entropy-corrected` on multilayer input reports 3 bits, and its tree reads back as
+  3.0602.
+- Two compare `--entropy-corrected` on state and metadata input with a reference that leaves the correction out, as
+  the OO engine does there. One expects isolated nodes to share modules under `--regularized`.
+
+**C++14 (#1422).** `if constexpr`, `[[maybe_unused]]` and a structured binding kept the branch from building as C++14,
+which master requires since #1404. They are gone, and the compiler still removes the branches that `if constexpr`
+decided.
+
+**Where the time went.** The columnar search does the same work as before. What got cheaper is everything before it:
+reading the file, building the network and calculating the flow. `--no-infomap` runs exactly that part, so the two
+binaries can be compared with and without the search (instructions, minimum of 2):
+
+| network | read, flow, score | whole `-C -N1` run | saved before the search, of all saved |
+|---|--:|--:|--:|
+| malaria | 1.917G → 0.768G (−60%) | 4.436G → 3.285G (−26%) | 1.150G of 1.151G |
+| web-NotreDame | 7.196G → 4.924G (−32%) | 23.760G → 21.447G (−10%) | 2.272G of 2.312G |
+| air30k `-d --regularized` | 2.832G → 1.991G (−30%) | 5.606G → 4.767G (−15%) | 0.841G of 0.838G |
+| air30k | 0.863G → 0.597G (−31%) | 4.069G → 3.800G (−7%) | 0.266G of 0.269G |
+| powergrid | 0.134G → 0.114G (−15%) | 0.405G → 0.384G (−5%) | 0.021G of 0.022G |
+| word_assoc | 1.102G → 0.702G (−36%) | 3.634G → 3.036G (−16%) | 0.400G of 0.598G |
+
+That is one cost per run and not per trial, so it shows most at `-N1` (−5.1% summed) and least at `-N10` (−2.5%). What
+else got cheaper on word_assoc was not traced.
+
+**OO caught up in cost.** Master's other speed-ups are in the OO engine's search, which `-C` does not run: −37% in
+instructions summed over the 28 OO rows, against −3.0% over the 332 columnar ones. Columnar still ends shorter in bits
+on the large networks, but on four rows it now takes more instructions than OO: air30k `-2 -N10` +85% (+13% before
+this sync), air30k `--regularized` `-2` +24% (−16%), word_assoc with preferred modules +20% (−23%) and wikispeedia
+`-2d` +6% (−27%). Which of master's changes to the OO search (#1597, #1598, #1601, #1604, #1606, #1607 among them) have
+a columnar counterpart worth building was not looked at.
+
+**Why a few codelengths move.** The node flows differ in the last digits: at most 3e-13 relative (om8 `-d`), 3e-15 on
+air30k, 6e-16 on om2. Master sums the flow in another order in several places (#1553 and #1600 among them; which one
+moves which network was not separated). Two moves that were equally good can then swap, and the search takes another
+path. The score itself did not change: for every row that moved, one partition gets
+the same codelength from both binaries to 3e-15 (OO malaria to 1e-12). Over 20 seeds with `-N1` no mean change is larger than its
+standard error (om2 `-2d` −0.004 ± 0.016%, om7 `-d` +0.002 ± 0.009%).
+
+The same rounding decides a tie in the OO engine. CI compares 62 small cases with the last release on Linux, and
+modular_wd.net with `-d --recorded-teleportation` ended with node 1 in the module of nodes 14 to 17 instead of on its
+own. Both partitions score 3.49593488511932 bits in both binaries, and master returns either one, depending on the
+seed (27 and 127 of 300). It is listed as a known difference.
+
+**A rule check that no sync could pass.** `scripts/check_agent_rules.py` looks at the lines and commits a pull request
+adds. On a sync those include everything from master, and it reported 37 of master's own lines. The CI job that all
+other jobs wait for runs it. It now leaves out what is already on `origin/master`.
