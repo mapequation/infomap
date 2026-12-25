@@ -341,6 +341,8 @@ public:
       threadSources.explicitThreads = m_infomap.numThreads; // 0 = auto
       m_threadBudget = resolveThreadBudget(threadSources);
       m_cpusetCount = threadSources.cpusetCount;
+      if (m_threadBudget.threads > 1)
+        noteThreadPoolStarted();
     }
 #ifdef _OPENMP
     // Publishing the budget as the process-global max lets every parallel region
@@ -1334,6 +1336,9 @@ private:
       // (explicit --num-threads, INFOMAP_NUM_THREADS, SLURM_CPUS_PER_TASK, OMP_NUM_THREADS).
       if (m_cpusetCount > 0 && m_threadBudget.threads > m_cpusetCount) {
         Console::warn(0, "Thread budget {} ({}) exceeds the available cpuset of {} CPUs; this may oversubscribe the node.", m_threadBudget.threads, source, m_cpusetCount);
+      }
+      if (m_threadBudget.source == ThreadSource::ForkedProcess && m_infomap.numThreads > 1) {
+        Console::warn(0, "--num-threads {} is not used: this process was forked from one that had already run on several threads, and can only run on one.", m_infomap.numThreads);
       }
       if (m_cpusetCount > 0) {
         const unsigned int innerThreads = (m_infomap.innerParallelization && !m_runParallelTrials) ? m_threadBudget.threads : 1;
