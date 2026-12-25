@@ -16598,13 +16598,13 @@ class(`StateNetwork_setConfig`) = c("SWIGFunction", class('StateNetwork_setConfi
   if (inherits(node, "ExternalReference")) node = slot(node,"ref"); 
   ;ans = .Call('R_swig_StateNetwork_addStateNode__SWIG_0', self, node, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t", ref=ans);
+  else new("_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t", ref=ans);
   
   ans
   
 }
 
-attr(`StateNetwork_addStateNode__SWIG_0`, 'returnType') = '_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t'
+attr(`StateNetwork_addStateNode__SWIG_0`, 'returnType') = '_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t'
 attr(`StateNetwork_addStateNode__SWIG_0`, "inputTypes") = c('_p_infomap__StateNetwork', '_p_infomap__StateNetwork__StateNode')
 class(`StateNetwork_addStateNode__SWIG_0`) = c("SWIGFunction", class('StateNetwork_addStateNode__SWIG_0'))
 
@@ -16627,13 +16627,13 @@ class(`StateNetwork_addStateNode__SWIG_0`) = c("SWIGFunction", class('StateNetwo
   
   ;ans = .Call('R_swig_StateNetwork_addStateNode__SWIG_1', self, id, physId, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t", ref=ans);
+  else new("_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t", ref=ans);
   
   ans
   
 }
 
-attr(`StateNetwork_addStateNode__SWIG_1`, 'returnType') = '_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t'
+attr(`StateNetwork_addStateNode__SWIG_1`, 'returnType') = '_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t'
 attr(`StateNetwork_addStateNode__SWIG_1`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'integer')
 class(`StateNetwork_addStateNode__SWIG_1`) = c("SWIGFunction", class('StateNetwork_addStateNode__SWIG_1'))
 
@@ -16657,13 +16657,13 @@ class(`StateNetwork_addStateNode__SWIG_1`) = c("SWIGFunction", class('StateNetwo
   name = as(name, "character"); 
   ;ans = .Call('R_swig_StateNetwork_addStateNode__SWIG_2', self, id, physId, name, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t", ref=ans);
+  else new("_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t", ref=ans);
   
   ans
   
 }
 
-attr(`StateNetwork_addStateNode__SWIG_2`, 'returnType') = '_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t'
+attr(`StateNetwork_addStateNode__SWIG_2`, 'returnType') = '_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t'
 attr(`StateNetwork_addStateNode__SWIG_2`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'integer', 'character')
 class(`StateNetwork_addStateNode__SWIG_2`) = c("SWIGFunction", class('StateNetwork_addStateNode__SWIG_2'))
 
@@ -16687,13 +16687,13 @@ class(`StateNetwork_addStateNode__SWIG_2`) = c("SWIGFunction", class('StateNetwo
   
   ;ans = .Call('R_swig_StateNetwork_addStateNode__SWIG_3', self, id, physId, weight, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t", ref=ans);
+  else new("_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t", ref=ans);
   
   ans
   
 }
 
-attr(`StateNetwork_addStateNode__SWIG_3`, 'returnType') = '_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t'
+attr(`StateNetwork_addStateNode__SWIG_3`, 'returnType') = '_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t'
 attr(`StateNetwork_addStateNode__SWIG_3`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'integer', 'numeric')
 class(`StateNetwork_addStateNode__SWIG_3`) = c("SWIGFunction", class('StateNetwork_addStateNode__SWIG_3'))
 
@@ -16718,13 +16718,13 @@ class(`StateNetwork_addStateNode__SWIG_3`) = c("SWIGFunction", class('StateNetwo
   
   ;ans = .Call('R_swig_StateNetwork_addStateNode__SWIG_4', self, id, physId, name, weight, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t", ref=ans);
+  else new("_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t", ref=ans);
   
   ans
   
 }
 
-attr(`StateNetwork_addStateNode__SWIG_4`, 'returnType') = '_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t'
+attr(`StateNetwork_addStateNode__SWIG_4`, 'returnType') = '_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t'
 attr(`StateNetwork_addStateNode__SWIG_4`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'integer', 'character', 'numeric')
 class(`StateNetwork_addStateNode__SWIG_4`) = c("SWIGFunction", class('StateNetwork_addStateNode__SWIG_4'))
 
@@ -16774,13 +16774,13 @@ class(`StateNetwork_addStateNode__SWIG_4`) = c("SWIGFunction", class('StateNetwo
   
   ;ans = .Call('R_swig_StateNetwork_addNode__SWIG_0', self, id, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t", ref=ans);
+  else new("_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t", ref=ans);
   
   ans
   
 }
 
-attr(`StateNetwork_addNode__SWIG_0`, 'returnType') = '_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t'
+attr(`StateNetwork_addNode__SWIG_0`, 'returnType') = '_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t'
 attr(`StateNetwork_addNode__SWIG_0`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer')
 class(`StateNetwork_addNode__SWIG_0`) = c("SWIGFunction", class('StateNetwork_addNode__SWIG_0'))
 
@@ -16798,13 +16798,13 @@ class(`StateNetwork_addNode__SWIG_0`) = c("SWIGFunction", class('StateNetwork_ad
   name = as(name, "character"); 
   ;ans = .Call('R_swig_StateNetwork_addNode__SWIG_1', self, id, name, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t", ref=ans);
+  else new("_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t", ref=ans);
   
   ans
   
 }
 
-attr(`StateNetwork_addNode__SWIG_1`, 'returnType') = '_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t'
+attr(`StateNetwork_addNode__SWIG_1`, 'returnType') = '_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t'
 attr(`StateNetwork_addNode__SWIG_1`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'character')
 class(`StateNetwork_addNode__SWIG_1`) = c("SWIGFunction", class('StateNetwork_addNode__SWIG_1'))
 
@@ -16822,13 +16822,13 @@ class(`StateNetwork_addNode__SWIG_1`) = c("SWIGFunction", class('StateNetwork_ad
   
   ;ans = .Call('R_swig_StateNetwork_addNode__SWIG_2', self, id, weight, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t", ref=ans);
+  else new("_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t", ref=ans);
   
   ans
   
 }
 
-attr(`StateNetwork_addNode__SWIG_2`, 'returnType') = '_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t'
+attr(`StateNetwork_addNode__SWIG_2`, 'returnType') = '_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t'
 attr(`StateNetwork_addNode__SWIG_2`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'numeric')
 class(`StateNetwork_addNode__SWIG_2`) = c("SWIGFunction", class('StateNetwork_addNode__SWIG_2'))
 
@@ -16847,13 +16847,13 @@ class(`StateNetwork_addNode__SWIG_2`) = c("SWIGFunction", class('StateNetwork_ad
   
   ;ans = .Call('R_swig_StateNetwork_addNode__SWIG_3', self, id, s_arg3, weight, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t", ref=ans);
+  else new("_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t", ref=ans);
   
   ans
   
 }
 
-attr(`StateNetwork_addNode__SWIG_3`, 'returnType') = '_p_std__pairT_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t__iterator_bool_t'
+attr(`StateNetwork_addNode__SWIG_3`, 'returnType') = '_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t'
 attr(`StateNetwork_addNode__SWIG_3`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'character', 'numeric')
 class(`StateNetwork_addNode__SWIG_3`) = c("SWIGFunction", class('StateNetwork_addNode__SWIG_3'))
 
@@ -17426,13 +17426,13 @@ class(`StateNetwork_clearLinks`) = c("SWIGFunction", class('StateNetwork_clearLi
   if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
   ;ans = .Call('R_swig_StateNetwork_nodes', self, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t", ref=ans);
+  else new("_p_IdMapT_infomap__StateNetwork__StateNode_t", ref=ans);
   
   ans
   
 }
 
-attr(`StateNetwork_nodes`, 'returnType') = '_p_std__mapT_unsigned_int_infomap__StateNetwork__StateNode_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_infomap__StateNetwork__StateNode_t_t_t'
+attr(`StateNetwork_nodes`, 'returnType') = '_p_IdMapT_infomap__StateNetwork__StateNode_t'
 attr(`StateNetwork_nodes`, "inputTypes") = c('_p_infomap__StateNetwork')
 class(`StateNetwork_nodes`) = c("SWIGFunction", class('StateNetwork_nodes'))
 
