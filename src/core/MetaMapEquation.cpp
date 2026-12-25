@@ -75,10 +75,10 @@ void MetaMapEquation::initNetwork(InfoNode& root)
   m_unweightedNodeFlow = 1.0 / numLeafNodes;
 }
 
-void MetaMapEquation::initPartition(std::vector<InfoNode*>& nodes)
+void MetaMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
   initPartitionOfMetaNodes(nodes);
-  calculateCodelength(nodes);
+  calculateCodelength(nodes, moduleFlowData);
 }
 
 void MetaMapEquation::initMetaNodes(InfoNode& root)
@@ -133,9 +133,9 @@ void MetaMapEquation::initPartitionOfMetaNodes(std::vector<InfoNode*>& nodes)
 // Codelength
 // ===================================================
 
-void MetaMapEquation::calculateCodelength(std::vector<InfoNode*>& nodes)
+void MetaMapEquation::calculateCodelength(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
-  calculateCodelengthTerms(nodes);
+  calculateCodelengthTerms(nodes, moduleFlowData);
 
   calculateCodelengthFromCodelengthTerms();
 
@@ -172,7 +172,7 @@ double MetaMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent
 INFOMAP_HOT double MetaMapEquation::getDeltaCodelengthOnMovingNode(InfoNode& current,
                                                                    DeltaFlow& oldModuleDelta,
                                                                    DeltaFlow& newModuleDelta,
-                                                                   std::vector<FlowData>& moduleFlowData,
+                                                                   std::vector<ModuleFlowData>& moduleFlowData,
                                                                    std::vector<unsigned int>& moduleMembers)
 {
   double deltaL = Base::getDeltaCodelengthOnMovingNode(current, oldModuleDelta, newModuleDelta, moduleFlowData, moduleMembers);
@@ -186,7 +186,7 @@ INFOMAP_HOT double MetaMapEquation::getDeltaCodelengthOnMovingNodeHoisted(InfoNo
                                                                           DeltaFlow& oldModuleDelta,
                                                                           const OldSideTerms& oldSide,
                                                                           DeltaFlow& newModuleDelta,
-                                                                          std::vector<FlowData>& moduleFlowData,
+                                                                          std::vector<ModuleFlowData>& moduleFlowData,
                                                                           std::vector<unsigned int>& moduleMembers)
 {
   double deltaL = Base::getDeltaCodelengthOnMovingNodeHoisted(current, oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers);
@@ -228,7 +228,7 @@ double MetaMapEquation::calcDeltaMetaCodelength(const InfoNode& current, unsigne
 void MetaMapEquation::updateCodelengthOnMovingNode(InfoNode& current,
                                                    DeltaFlow& oldModuleDelta,
                                                    DeltaFlow& newModuleDelta,
-                                                   std::vector<FlowData>& moduleFlowData,
+                                                   std::vector<ModuleFlowData>& moduleFlowData,
                                                    std::vector<unsigned int>& moduleMembers)
 {
   Base::updateCodelengthOnMovingNode(current, oldModuleDelta, newModuleDelta, moduleFlowData, moduleMembers);
