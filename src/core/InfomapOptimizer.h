@@ -77,7 +77,7 @@ public:
   double getLossyOneLevelLossless() const override;
 #endif
 
-  void setNetworkProperties(const StateNetwork& network) override;
+  void setNetworkProperties(const StateNetwork& network, bool undirectedLinks) override;
 
   void inheritNetworkPropertiesFrom(const InfomapOptimizerBase& parent) override;
 
@@ -104,6 +104,8 @@ protected:
   double calcCodelength(const InfoNode& parent) const override { return m_objective.calcCodelength(parent); }
 
   double calcTreeCodelengthCost(unsigned int numTopModules) const override { return m_objective.calcTreeCodelengthCost(numTopModules); }
+
+  double calcExitCodewordCost(const InfoNode& module) const override { return m_objective.calcExitCodewordCost(module); }
 
   // ===================================================
   // Run: Partition: *
@@ -269,14 +271,14 @@ inline double InfomapOptimizer<Objective>::getLossyOneLevelLossless() const
 
 // Only BiasedMapEquation uses per-network properties; every other objective keeps the no-op.
 template <typename Objective>
-inline void InfomapOptimizer<Objective>::setNetworkProperties(const StateNetwork& /*network*/)
+inline void InfomapOptimizer<Objective>::setNetworkProperties(const StateNetwork& /*network*/, bool /*undirectedLinks*/)
 {
 }
 
 template <>
-inline void InfomapOptimizer<BiasedMapEquation>::setNetworkProperties(const StateNetwork& network)
+inline void InfomapOptimizer<BiasedMapEquation>::setNetworkProperties(const StateNetwork& network, bool undirectedLinks)
 {
-  m_objective.setNetworkProperties(network);
+  m_objective.setNetworkProperties(network, undirectedLinks);
 }
 
 template <typename Objective>

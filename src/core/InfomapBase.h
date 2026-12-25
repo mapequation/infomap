@@ -696,6 +696,8 @@ private:
 
   double calcTreeCodelengthCost(unsigned int numTopModules) const { return m_optimizer->calcTreeCodelengthCost(numTopModules); }
 
+  double calcExitCodewordCost(const InfoNode& module) const { return m_optimizer->calcExitCodewordCost(module); }
+
   /**
    * Calculate and store codelength on all modules in the tree
    * @param includeRoot Also calculate the codelength on the root node

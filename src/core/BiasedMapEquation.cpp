@@ -43,15 +43,13 @@ namespace {
 
 } // namespace
 
-void BiasedMapEquation::setNetworkProperties(const StateNetwork& network)
+void BiasedMapEquation::setNetworkProperties(const StateNetwork& network, bool undirectedLinks)
 {
-  auto totalDegree = network.sumWeightedDegree();
-  // Negative entropy bias is based on discrete counts, if average weight is below 1, use unweighted total degree
-  const auto sumDegree = network.sumDegree();
-  if (totalDegree < sumDegree) {
-    totalDegree = sumDegree;
-  }
-  m_totalDegree = totalDegree;
+  // An undirected link is walked both ways, a self-link and an arc one way.
+  const double weightedSteps = undirectedLinks ? network.sumWeightedDegree() : network.sumLinkWeight();
+  // The correction is based on discrete counts: with an average weight below 1, count the links instead.
+  const double linkSteps = undirectedLinks ? network.sumDegree() : network.numLinks();
+  m_numSteps = std::max(weightedSteps, linkSteps);
   m_numNodes = network.numNodes();
 }
 
@@ -133,8 +131,9 @@ double BiasedMapEquation::calcNumModuleCost(unsigned int numModules) const
 }
 
 // The network is the sample: an undirected link of weight w is w walk steps in
-// each direction, so the sample size is the total degree D, and every codebook is
-// a multinomial count vector over those steps. Codebook c is used u_c * D times
+// each direction and an arc is w steps in one, so the sample size D is the total
+// degree of undirected input and the total link weight of directed input. Every
+// codebook is a multinomial count vector over those steps. Codebook c is used u_c * D times
 // and the map equation weights it by that same u_c, so the usage cancels and each
 // codebook costs the same per free parameter:
 //
@@ -148,9 +147,9 @@ double BiasedMapEquation::calcNumModuleCost(unsigned int numModules) const
 // one module and 0 bits it reports without the correction (#1296).
 double BiasedMapEquation::bitsPerFreeParameter() const
 {
-  if (m_totalDegree <= 0)
+  if (m_numSteps <= 0)
     return 0;
-  return entropyBiasCorrectionMultiplier / (2 * m_totalDegree * LOG_2);
+  return entropyBiasCorrectionMultiplier / (2 * m_numSteps * LOG_2);
 }
 
 double BiasedMapEquation::calcIndexEntropyBiasCorrection(unsigned int numModules) const
@@ -225,6 +224,13 @@ double BiasedMapEquation::calcCodebookFreeParameters(const InfoNode& parent) con
 {
   const double numCodewords = static_cast<double>(parent.childDegree()) + (hasExitCodeword(parent) ? 1.0 : 0.0);
   return std::max(numCodewords - 1, 0.0);
+}
+
+// The free parameter of the module's exit codeword, which calcCodebookFreeParameters
+// charges the module and a sub-Infomap's root goes without.
+double BiasedMapEquation::calcExitCodewordCost(const InfoNode& module) const
+{
+  return useEntropyBiasCorrection && hasExitCodeword(module) ? bitsPerFreeParameter() : 0.0;
 }
 
 double BiasedMapEquation::calcCodelengthOnModuleOfModules(const InfoNode& parent) const

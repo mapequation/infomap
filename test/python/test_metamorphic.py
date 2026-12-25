@@ -57,9 +57,9 @@ Undirected versus directed with both directions
     undirected ones under all four. The directed regularized prior on a
     symmetric network satisfies detailed balance for both its link steps and
     its ``u_a u_b`` teleportation, so it has the undirected regularized flow.
-    Not promised: recorded teleportation (the teleport steps are coded),
-    teleportation to nodes, and the entropy correction's ``D``, which counts
-    every listed link and so doubles. ``D`` times the correction is the same.
+    The entropy correction's ``D`` counts an undirected link as walked both
+    ways and an arc one way, so it is the same too. Not promised: recorded
+    teleportation (the teleport steps are coded) and teleportation to nodes.
 
 Thread count
     With a fixed seed the result does not depend on the thread count: each task
@@ -276,7 +276,8 @@ def _entropy_bits_per_parameter(net: Net, options) -> float:
         not options.get("directed")
         and options.get("flow_model", "undirected") == "undirected"
     )
-    return 1 / (2 * total_degree(net.links, undirected=undirected) * math.log(2))
+    steps = total_degree(net.links, undirected=undirected, arcs=not undirected)
+    return 1 / (2 * steps * math.log(2))
 
 
 # --- permuting node ids and link order -----------------------------------------
@@ -566,22 +567,7 @@ def test_undirected_equals_both_directions(tmp_path, name, objective, model):
     flow = _leaf_flow(directed)
     for node, value in _leaf_flow(undirected).items():
         _same(flow[node], value)
-    if objective != "entropy":
-        _same(directed.codelength, undirected.codelength)
-        return
-    # The sample size D counts both arcs; D times the correction is the same.
-    plain_directed = {
-        k: v for k, v in directed_options.items() if k != "entropy_corrected"
-    }
-    plain = score(tmp_path, net, paths, {}, tag="undirected").codelength
-    plain_arcs = score(tmp_path, arcs, paths, plain_directed, tag="directed").codelength
-    _same(plain_arcs, plain)
-    _same(
-        (directed.codelength - plain_arcs)
-        / _entropy_bits_per_parameter(arcs, directed_options),
-        (undirected.codelength - plain)
-        / _entropy_bits_per_parameter(net, undirected_options),
-    )
+    _same(directed.codelength, undirected.codelength)
 
 
 @pytest.mark.parametrize(

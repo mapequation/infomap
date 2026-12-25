@@ -95,7 +95,9 @@ def _partition(result, options, **objective) -> Partition:
         leaves=leaves,
         links=list(result.links("flow")),
         undirected_links=_undirected_links(options),
-        total_degree=total_degree(result.links("weight")),
+        total_degree=total_degree(
+            result.links("weight"), arcs=not _undirected_links(options)
+        ),
         **objective,
     )
 

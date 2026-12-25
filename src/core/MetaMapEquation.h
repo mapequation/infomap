@@ -73,6 +73,7 @@ public:
   double calcCodelength(const InfoNode& parent) const;
 
   // No partition-level term of its own; see MapEquation::calcTreeCodelengthCost.
+  using Base::calcExitCodewordCost;
   using Base::calcTreeCodelengthCost;
 
   using Base::addMemoryContributions;
