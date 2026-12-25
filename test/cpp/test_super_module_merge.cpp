@@ -256,6 +256,36 @@ TEST_CASE("Super-module merge: puts the pieces together among modules without li
   CHECK(outcome.codelength < plantedWithPairs + plantedMargin);
 }
 
+TEST_CASE("Super-module merge: puts the pieces together in a multilayer network with its links in factored form [fast][core][partition]")
+{
+  // The planted groups in two layers, each with every other link of a network of mean
+  // degree 14, joined by relaxing to the other layer of the node. The leaf nodes store no
+  // edges here, and the modules that the merge searches have the edges that the leaf
+  // nodes give when asked. Without the merge the search ends with hundreds of modules.
+  InfomapWrapper im(defaultFlags("--two-level"));
+  unsigned int layer = 1;
+  for (const auto& link : plantedGroupLinks(7)) {
+    im.addMultilayerIntraLink(layer, link.first, link.second, 1.0);
+    layer = 3 - layer;
+  }
+  im.run();
+  REQUIRE(im.haveVirtualLeafEdges());
+
+  // The module of each node in each layer
+  std::map<unsigned int, std::map<unsigned int, unsigned int>> layerModules;
+  unsigned int moduleIndex = 0;
+  for (auto& module : im.root()) {
+    for (auto& leaf : module)
+      layerModules[leaf.layerId][leaf.physicalId] = moduleIndex;
+    ++moduleIndex;
+  }
+  REQUIRE(layerModules.size() == 2);
+  for (const auto& modules : layerModules) {
+    CAPTURE(modules.first);
+    CHECK(numAssembledGroups(modules.second) == numGroups);
+  }
+}
+
 TEST_CASE("Super-module merge: three of ninetriangles' triangles code shorter as one module [fast][core][partition]")
 {
   // Nine triangles in three groups of three. No triangle gains by joining one other
