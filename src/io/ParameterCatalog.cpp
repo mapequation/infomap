@@ -756,6 +756,12 @@ const std::vector<ParameterSpec>& parameterCatalog()
         .advanced()
         .configTarget(&Config::multilayerRelaxToSelf),
     param()
+        .longName("multilayer-layerwise-start")
+        .description("Start the search within each layer: state nodes first join modules of their own layer only, and the search then goes on across the layers. Faster on many layers with a low relax rate, but can find a worse partition when the layers are strongly coupled. For multilayer input with intra-layer links only, relaxed by node strength without a relax limit.")
+        .group("Algorithm")
+        .advanced()
+        .configTarget(&Config::multilayerLayerwiseStart),
+    param()
         .shortName('s')
         .longName("seed")
         .description("Set the random number generator seed for reproducible results.")
