@@ -3193,10 +3193,17 @@ void InfomapBase::partition()
       // Neither fine-tuning nor coarse-tuning shortens the code any more
       if (!isMainInfomap() || mergeSuperModules() == 0)
         break;
-      // Tuning starts over from the merged modules
-      newCodelength = getCodelength();
+      // Tuning starts over from the merged modules, if the merge gains what a tune iteration
+      // must gain to count as an improvement. A smaller gain is kept and ends the search.
+      const double mergedCodelength = getCodelength();
+      const bool tuneAgain = mergedCodelength < newCodelength - initialCodelength * minimumRelativeTuneIterationImprovement;
+      newCodelength = mergedCodelength;
       compression = oldCodelength < 1e-16 ? 0.0 : (oldCodelength - newCodelength) / oldCodelength;
       oldCodelength = newCodelength;
+      if (!tuneAgain) {
+        prettyCompression.push_back(logPercent(compression * 100));
+        break;
+      }
       coarseTuned = false;
       doFineTune = false; // Flipped below, so fine-tune next
     }

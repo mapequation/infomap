@@ -196,6 +196,23 @@ TEST_CASE("Super-module merge: the search reports the codelength of the modules 
   }
 }
 
+TEST_CASE("Super-module merge: a merge that gains less than a tune iteration must gain ends the search [fast][core][partition]")
+{
+  // The merge shortens the code by 0.7 percent of the one-module codelength. Tuning after
+  // it gains a little more, by moving a few nodes out of their group.
+  const auto links = undirectedLinks();
+  const double planted = plantedCodelength(links, "--two-level");
+
+  const auto tuned = runOnLinks(links, "--two-level");
+  const auto merged = runOnLinks(links, "--two-level --tune-iteration-relative-threshold 0.02");
+
+  // The merge is kept
+  CHECK(numAssembledGroups(merged.modules) == numGroups);
+  CHECK(merged.codelength < planted + plantedMargin);
+  // and tuning does not start over
+  CHECK(merged.codelength > tuned.codelength);
+}
+
 TEST_CASE("Super-module merge: three of ninetriangles' triangles code shorter as one module [fast][core][partition]")
 {
   // Nine triangles in three groups of three. No triangle gains by joining one other
