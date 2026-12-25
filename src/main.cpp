@@ -19,6 +19,7 @@
 #endif
 
 #include <cstdio>
+#include <cstdlib>
 
 // How the command line behaves as a process -- which status it leaves behind when a
 // signal stops it or its stdout fails, how that stdout is buffered -- is POSIX
@@ -32,6 +33,9 @@
 #include <csignal>
 #ifdef INFOMAP_POSIX_PROCESS
 #include <time.h>
+#endif
+#ifdef __GLIBC__
+#include <malloc.h>
 #endif
 #endif
 
@@ -253,6 +257,15 @@ int run(const std::string& flags)
 #ifndef AS_LIB
 int main(int argc, char* argv[])
 {
+#ifdef __GLIBC__
+  // glibc maps a large block on its own and returns it to the system when it is freed, but
+  // raises the size that counts as large, up to 32 MB, as such blocks are freed. The buffers
+  // of the search then come from the heaps, one per thread, and what is freed there stays
+  // with the process. Setting the trim threshold keeps the size at its start value.
+  if (std::getenv("MALLOC_TRIM_THRESHOLD_") == nullptr && std::getenv("MALLOC_MMAP_THRESHOLD_") == nullptr)
+    mallopt(M_TRIM_THRESHOLD, 16 * 1024 * 1024);
+#endif
+
   std::ostringstream args("");
 
   for (int i = 1; i < argc; ++i) {

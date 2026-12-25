@@ -6,6 +6,7 @@ from collections.abc import Iterable, Mapping
 from numbers import Integral, Real
 from typing import TYPE_CHECKING, Any
 
+from .._network_input import IntraInterLinks, add_link_columns
 from .._optional import require_igraph
 from .._options import _UNSET, _external_stacklevel
 from ..errors import InfomapError
@@ -41,6 +42,12 @@ def _is_missing(value: Any) -> bool:
 
 def _validate_weight_values(values: Iterable[Any], *, name: str) -> list[float]:
     weights = list(values)
+    if set(map(type, weights)) <= {float, int}:
+        # The check of each value below costs more than the engine's own work
+        # on a large graph, and a list of plain numbers can only fail on NaN.
+        if any(map(math.isnan, weights)):
+            raise ValueError(f"`{name}` cannot contain missing or NaN values.")
+        return [float(value) for value in weights]
     for value in weights:
         if _is_missing(value):
             raise ValueError(f"`{name}` cannot contain missing or NaN values.")
@@ -235,7 +242,7 @@ def add_igraph_graph(
 
     names = _vertex_names(g)
     weights = _edge_weights(g, edge_weights)
-    vertices = list(range(g.vcount()))
+    vertices = range(g.vcount())
     phys_values = _vertex_attribute(g, node_id)
     layer_values = _vertex_attribute(g, layer_id)
     is_state_network = phys_values is not None
@@ -248,8 +255,8 @@ def add_igraph_graph(
         phys = vertices
     layers = _layer_ids(layer_values, name=layer_id) if is_multilayer_network else None
 
-    for _node_id, name in phys_names.items():
-        infomap.set_name(_node_id, name)
+    if phys_names:
+        infomap.set_names(phys_names)
 
     if is_multilayer_network:
         assert layers is not None  # implied by is_multilayer_network (see above)
@@ -265,57 +272,41 @@ def add_igraph_graph(
                 name=name,
             )
     elif is_state_network:
-        for vertex_id in vertices:
-            name = names[vertex_id] if names is not None else None
-            infomap.add_state_node(vertex_id, phys[vertex_id], name=name)
+        infomap.add_state_nodes(
+            zip(vertices, phys, names or [None] * len(phys), strict=True)
+        )
+    elif names is not None:
+        infomap.add_nodes(zip(vertices, names, strict=True))
     else:
-        for vertex_id in vertices:
-            name = names[vertex_id] if names is not None else None
-            infomap.add_node(vertex_id, name=name)
+        infomap.add_nodes(vertices)
 
     edges = g.get_edgelist()
-    if is_multilayer_network:
+    if is_multilayer_network and multilayer_inter_intra_format:
         assert layers is not None  # implied by is_multilayer_network (see above)
-        for edge_index, (source, target) in enumerate(edges):
-            source_layer_id = layers[source]
-            target_layer_id = layers[target]
-            source_node_id = phys[source]
-            target_node_id = phys[target]
-            weight = weights[edge_index]
-
-            if multilayer_inter_intra_format:
-                if source_layer_id == target_layer_id:
-                    infomap.add_multilayer_intra_link(
-                        source_layer_id,
-                        source_node_id,
-                        target_node_id,
-                        weight,
-                    )
-                else:
-                    if source_node_id != target_node_id:
-                        raise ValueError(
-                            "Multilayer intra/inter format does not support 'diagonal' links. "
-                            "Use `multilayer_inter_intra_format=False`"
-                        )
-                    infomap.add_multilayer_inter_link(
-                        source_layer_id,
-                        source_node_id,
-                        target_layer_id,
-                        weight,
-                    )
-            else:
-                infomap.network.add_multilayer_state_link(
-                    source,
-                    source_layer_id,
-                    source_node_id,
-                    target,
-                    target_layer_id,
-                    target_node_id,
-                    weight,
-                )
+        layer_nodes = list(zip(layers, phys, strict=True))
+        links = IntraInterLinks()
+        for (source, target), weight in zip(edges, weights, strict=True):
+            links.add(layer_nodes[source], layer_nodes[target], weight)
+        links.add_to(infomap._core)
+    elif is_multilayer_network:
+        assert layers is not None  # implied by is_multilayer_network (see above)
+        for (source, target), weight in zip(edges, weights, strict=True):
+            infomap.network.add_multilayer_state_link(
+                source,
+                layers[source],
+                phys[source],
+                target,
+                layers[target],
+                phys[target],
+                weight,
+            )
     else:
-        for edge_index, (source, target) in enumerate(edges):
-            infomap.add_link(source, target, weights[edge_index])
+        add_link_columns(
+            infomap._core,
+            [source for source, _ in edges],
+            [target for _, target in edges],
+            weights,
+        )
 
     if meta_attribute is not None:
         meta_values = _vertex_attribute(g, meta_attribute)

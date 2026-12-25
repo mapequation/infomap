@@ -805,7 +805,7 @@ TEST_CASE("A node added to links in factored form leaves the same links, as link
     const auto links = listLinks(network);
     const unsigned int numNodes = network.numNodes();
     const unsigned int firstId = network.nodes().begin()->first;
-    const unsigned int lastId = network.nodes().rbegin()->first;
+    const unsigned int lastId = network.nodes().maxId();
     REQUIRE((firstId > 0) == !flags.empty());
 
     // A node that is there already moves no index
@@ -1313,6 +1313,51 @@ TEST_CASE("JSON parser is emitter-independent (edges before discriminators) [fas
   CHECK(sink.links.size() == 1);
   CHECK(sink.links.front().source == 1);
   CHECK(sink.links.front().target == 2);
+}
+
+TEST_CASE("JSON fields after an array are found whatever the array holds [fast][core][parser][json]")
+{
+  const std::string path = "json_fields_after_array_test.json";
+  // Long enough that the array is read in several pieces.
+  std::string nodes;
+  for (unsigned int id = 1; id <= 5000; ++id)
+    nodes += (id > 1 ? "," : "") + std::string(R"({"id":)") + std::to_string(id) + R"(,"name":"]}\"[{\\"})";
+  std::ofstream(path) << R"({"nodes":[)" << nodes << R"(],"edges":[{"source":1,"target":4001}],)"
+                      << R"("bipartiteStartId":4001,"type":"bipartite","version":"1.0","format":"infomap-network"})";
+
+  FakeInputSink sink;
+  infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+  std::remove(path.c_str());
+
+  REQUIRE(sink.vertices.size() == 5000);
+  CHECK(sink.vertices.back().name == "]}\"[{\\");
+  CHECK(sink.bipartiteStartId == 4001);
+  CHECK(sink.bipartiteLinks.size() == 1);
+}
+
+TEST_CASE("A JSON syntax error is refused with its position [fast][core][parser][json]")
+{
+  const std::string path = "json_syntax_error_test.json";
+  const std::string header = R"({"format":"infomap-network","version":"1.0","edges":[{"source":1,"target":2})";
+  std::string rest;
+  SUBCASE("inside an array") { rest = R"( {"source":2,"target":3}]})"; }
+  SUBCASE("at the root") { rest = R"(] {})"; }
+  SUBCASE("cut short in a string") { rest = R"(,{"sour)"; }
+  std::ofstream(path) << header << rest;
+
+  FakeInputSink sink;
+  std::string message;
+  try {
+    infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+  } catch (const std::runtime_error& error) {
+    message = error.what();
+  }
+  std::remove(path.c_str());
+
+  CAPTURE(message);
+  const std::string start = "JSON parse error at byte ";
+  REQUIRE(message.compare(0, start.size(), start) == 0);
+  CHECK(std::stoul(message.substr(start.size())) > header.size());
 }
 
 TEST_CASE("JSON parser accepts integral-valued doubles as ids [fast][core][parser][json]")
@@ -2088,6 +2133,37 @@ const char* const NUMBER_TEXTS[] = {
   "1e0000000000000000005", "1e99999999999", "-1e-99999999999",
   "2.5abc", "1e", "1e+", "1e5x", "1.5.5", "1,5", "1 2", "1#c", "inf", "-Infinity", "NAN"
 };
+
+TEST_CASE("IdMap keeps the entries of a std::map in the same order [fast][core][network]")
+{
+  // Ids in order, in reverse and shuffled, each with duplicates, read between insertions
+  for (const unsigned int multiplier : { 1u, 996u, 577u }) {
+    INFO(multiplier);
+    infomap::IdMap<std::string> entries;
+    std::map<unsigned int, std::string> expected;
+    for (unsigned int i = 0; i < 2000; ++i) {
+      const unsigned int id = i * multiplier % 997;
+      const auto value = std::to_string(i);
+      const auto added = entries.emplace(id, value);
+      const auto reference = expected.emplace(id, value);
+      REQUIRE(added.second == reference.second);
+      REQUIRE(added.first->first == id);
+      REQUIRE(added.first->second == reference.first->second);
+      if (i % 100 == 0)
+        REQUIRE(std::equal(entries.begin(), entries.end(), expected.begin()));
+    }
+    CHECK(entries.size() == expected.size());
+    CHECK(entries.maxId() == expected.rbegin()->first);
+    CHECK(std::equal(entries.begin(), entries.end(), expected.begin()));
+    CHECK(entries.at(500) == expected.at(500));
+    CHECK(entries.count(997) == 0);
+    CHECK(entries.lower_bound(997) == static_cast<const infomap::IdMap<std::string>&>(entries).end());
+    CHECK_THROWS_AS(entries.at(997), std::out_of_range);
+    entries.clear();
+    CHECK(entries.empty());
+    CHECK(entries.emplace(3, "again").second);
+  }
+}
 
 } // namespace
 

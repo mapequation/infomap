@@ -113,8 +113,7 @@ void Network::postProcessInputData()
     }
     // The physical nodes now mirror the state nodes 1:1, and nothing reads
     // m_physNodes' contents past this point (only numPhysicalNodes(), which is
-    // backed by a counter). Release the map -- a per-source std::map -- to cut
-    // the build peak. std::map::clear() deallocates its nodes.
+    // backed by a counter). Release it to cut the build peak.
     m_physNodes.clear();
     m_knownPhysIds.clear();
   }

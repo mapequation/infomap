@@ -18,10 +18,15 @@
 #include "../utils/convert.h"
 #include "../utils/format.h"
 
+#include <algorithm>
+#include <array>
 #include <cmath>
 #include <iomanip>
+#include <iterator>
 #include <stdexcept>
+#include <string>
 #include <utility>
+#include <vector>
 
 namespace infomap {
 
@@ -78,6 +83,92 @@ namespace {
     const auto dumped = json.dump();
     outStream << dumped.substr(0, dumped.size() - 1);
   }
+
+  // Writes the objects of the long arrays directly as text, in the format that Json
+  // writes. Building a Json object for each of them takes longer than writing it.
+  class JsonRowWriter {
+  public:
+    explicit JsonRowWriter(std::ostream& outStream) : m_outStream(outStream) {}
+
+    void beginRow()
+    {
+      m_row += m_firstRow ? "{" : ",{";
+      m_firstRow = false;
+      m_firstField = true;
+    }
+
+    void endRow()
+    {
+      m_row += '}';
+      m_outStream.write(m_row.data(), static_cast<std::streamsize>(m_row.size()));
+      m_row.clear();
+    }
+
+    void field(const char* key, unsigned int value)
+    {
+      writeKey(key);
+      write(value);
+    }
+
+    void field(const char* key, double value)
+    {
+      writeKey(key);
+      if (!std::isfinite(value)) {
+        m_row += "null";
+        return;
+      }
+      std::array<char, 64> buffer {};
+      m_row.append(buffer.data(), nlohmann::detail::to_chars(buffer.data(), buffer.data() + buffer.size(), value));
+    }
+
+    void field(const char* key, const std::string& value)
+    {
+      writeKey(key);
+      const bool isPlain = std::all_of(value.begin(), value.end(), [](char c) { return c >= ' ' && c <= '~' && c != '"' && c != '\\'; });
+      if (isPlain)
+        m_row.append(1, '"').append(value).append(1, '"');
+      else
+        m_row += Json(value).dump();
+    }
+
+    void field(const char* key, const std::vector<unsigned int>& values)
+    {
+      writeKey(key);
+      m_row += '[';
+      for (std::size_t i = 0; i < values.size(); ++i) {
+        if (i > 0)
+          m_row += ',';
+        write(values[i]);
+      }
+      m_row += ']';
+    }
+
+    void field(const char* key, const Json& value)
+    {
+      writeKey(key);
+      m_row += value.dump();
+    }
+
+  private:
+    void writeKey(const char* key)
+    {
+      if (!m_firstField)
+        m_row += ',';
+      m_firstField = false;
+      m_row.append(1, '"').append(key).append("\":");
+    }
+
+    void write(unsigned int value)
+    {
+      const fmt::format_int digits(value);
+      m_row.append(digits.data(), digits.size());
+    }
+
+    std::ostream& m_outStream;
+    std::string m_row;
+    bool m_firstRow = true;
+    bool m_firstField = true;
+  };
 
 } // namespace
 
@@ -257,14 +348,14 @@ void writeTreeLinks(InfomapBase& im, std::ostream& outStream, bool states)
     outStream << "# link flow is both directions combined, one row per module pair\n";
   outStream << "#*Links path enterFlow exitFlow numEdges numChildren\n";
 
+  fmt::memory_buffer row;
   view.forEachModule([&](const OutputModuleRow& module) {
     outStream << "*Links " << module.linkPathLabel << " " << module.enterFlow << " " << module.exitFlow << " " << module.links.size() << " " << module.numChildren << "\n";
 
-    for (auto itLink : module.links) {
-      unsigned int sourceId = itLink.first.first;
-      unsigned int targetId = itLink.first.second;
-      double flow = itLink.second;
-      outStream << sourceId << " " << targetId << " " << flow << "\n";
+    for (const auto& link : module.links) {
+      row.clear();
+      fmt::format_to(std::back_inserter(row), FMT_STRING("{} {} {:g}\n"), link.first.first, link.first.second, link.second);
+      outStream.write(row.data(), static_cast<std::streamsize>(row.size()));
     }
   });
 
@@ -384,53 +475,47 @@ void writeJsonTree(InfomapBase& im, const StateNetwork& network, std::ostream& o
     }
     return metadata;
   };
-  auto firstNode = true;
-  auto writeNode = [&](const Json& node) {
-    if (!firstNode) {
-      outStream << ",";
-    }
-    firstNode = false;
-    outStream << node;
-  };
+  JsonRowWriter node(outStream);
 
   if (view.isHigherOrderPhysicalLevel()) {
     view.forEachLeaf(1, OutputLeafPolicy::HideBipartite, [&](const OutputLeafRow& row) {
-      Json node;
-      node["path"] = row.path;
-      node["name"] = row.name;
-      node["flow"] = jsonOutputNumber(row.flow);
-      node["mec"] = jsonOutputNumber(row.modularCentrality);
-      node["id"] = row.physicalId;
-      writeNode(node);
+      node.beginRow();
+      node.field("path", row.path);
+      node.field("name", row.name);
+      node.field("flow", jsonOutputNumber(row.flow));
+      node.field("mec", jsonOutputNumber(row.modularCentrality));
+      node.field("id", row.physicalId);
+      node.endRow();
     });
   } else {
     const auto multilevelModules = im.getMultilevelModules(states);
+    const std::vector<unsigned int> oneModule { 1 };
 
     view.forEachLeaf(1, OutputLeafPolicy::HideBipartite, [&](const OutputLeafRow& row) {
-      Json node;
-      node["path"] = row.path;
-      node["modules"] = im.haveModules() ? Json(multilevelModules.at(view.leafId(row))) : Json::array({ 1 });
-      node["name"] = row.name;
-      node["flow"] = jsonOutputNumber(row.flow);
-      node["mec"] = jsonOutputNumber(row.modularCentrality);
+      node.beginRow();
+      node.field("path", row.path);
+      node.field("modules", im.haveModules() ? multilevelModules.at(view.leafId(row)) : oneModule);
+      node.field("name", row.name);
+      node.field("flow", jsonOutputNumber(row.flow));
+      node.field("mec", jsonOutputNumber(row.modularCentrality));
 
       // can't currently use both memory and meta map equation
       if (view.hasMetaData() && !states) {
-        auto metadata = metadataJson(row.physicalId);
+        const auto metadata = metadataJson(row.physicalId);
         if (!metadata.empty()) {
-          node["metadata"] = std::move(metadata);
+          node.field("metadata", metadata);
         }
       }
 
       if (states) {
-        node["stateId"] = row.stateId;
+        node.field("stateId", row.stateId);
         if (view.isMultilayer()) {
-          node["layerId"] = row.layerId;
+          node.field("layerId", row.layerId);
         }
       }
 
-      node["id"] = row.physicalId;
-      writeNode(node);
+      node.field("id", row.physicalId);
+      node.endRow();
     });
   }
   outStream << "],\"modules\":[";
@@ -453,17 +538,13 @@ void writeJsonTree(InfomapBase& im, const StateNetwork& network, std::ostream& o
     if (writeLinks) {
       writeJsonObjectPrefix(outStream, item);
       outStream << ",\"links\":[";
-      auto firstLink = true;
-      for (auto itLink : module.links) {
-        if (!firstLink) {
-          outStream << ",";
-        }
-        firstLink = false;
-        Json link;
-        link["source"] = itLink.first.first;
-        link["target"] = itLink.first.second;
-        link["flow"] = jsonOutputNumber(itLink.second);
-        outStream << link;
+      JsonRowWriter link(outStream);
+      for (const auto& moduleLink : module.links) {
+        link.beginRow();
+        link.field("source", moduleLink.first.first);
+        link.field("target", moduleLink.first.second);
+        link.field("flow", jsonOutputNumber(moduleLink.second));
+        link.endRow();
       }
       outStream << "]}";
     } else {

@@ -10,6 +10,7 @@
 #ifndef STATE_NETWORK_H_
 #define STATE_NETWORK_H_
 
+#include "IdMap.h"
 #include "../io/Config.h"
 #include <algorithm>
 #include <deque>
@@ -89,7 +90,7 @@ public:
   };
 
   // Unique state id to state node
-  using NodeMap = std::map<unsigned int, StateNode>;
+  using NodeMap = IdMap<StateNode>;
   // Links keyed by state id. StateNode keys were only ever compared by id
   // (and never updated past construction), so plain ids give the same
   // iteration order at a fraction of the per-link footprint.
@@ -250,14 +251,13 @@ protected:
   bool m_haveFileInput = false;
   // Attributes
   std::map<unsigned int, std::string> m_names;
-  std::map<unsigned int, PhysNode> m_physNodes;
+  IdMap<PhysNode> m_physNodes;
   // Unique physical-id count, tracked independently of m_physNodes so the map
   // can be released once redundant (postProcessInputData, first-order input)
   // while numPhysicalNodes() stays correct.
   unsigned int m_numPhysicalNodesFound = 0;
   // Bit i set => id i is already in m_nodes (m_physNodes). Lets addLink skip the
-  // lookup (an O(log n) walk of a std::map, which dominated reading a network)
-  // for ids it has seen before. A clear bit says nothing: ids too large for the
+  // lookup for ids it has seen before. A clear bit says nothing: ids too large for the
   // bitmap are looked up in the map as before.
   struct KnownIds {
     std::vector<bool> bits;
