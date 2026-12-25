@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 import warnings
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from typing import TYPE_CHECKING, Any
 
 from .._optional import require_igraph, require_networkx
@@ -67,6 +67,24 @@ def _node_attributes(
     if flow_attribute is not None and flow is not None:
         attributes[flow_attribute] = coerce(flow)
     return attributes
+
+
+def _attribute_columns(
+    rows: Iterable[tuple[int, dict[str, Any]]], num_rows: int
+) -> dict[str, list[Any]]:
+    """The attributes of ``(row index, attributes)`` pairs, a column for each.
+
+    A row without an attribute has ``None`` there: a path can be shorter than
+    the deepest one.
+    """
+    columns: dict[str, list[Any]] = {}
+    for index, attributes in rows:
+        for attribute, value in attributes.items():
+            column = columns.get(attribute)
+            if column is None:
+                column = columns[attribute] = [None] * num_rows
+            column[index] = value
+    return columns
 
 
 def _flow_by_state_id(infomap: Any) -> dict[int, float]:
@@ -290,22 +308,25 @@ def _annotate_igraph(
         strict=strict,
     )
 
-    values_by_attribute: dict[str, list[str | None]] = {}
-    for vertex_id in matching_nodes:
-        attributes = _node_attributes(
-            assignments[vertex_id],
-            module_attribute=module_attribute,
-            path_attribute=path_attribute,
-            include_hierarchy=include_hierarchy,
-            flow=flows.get(vertex_id),
-            flow_attribute=flow_attribute,
-            stringify=True,
-        )
-        for attribute, value in attributes.items():
-            values_by_attribute.setdefault(attribute, [None] * n_vertices)
-            values_by_attribute[attribute][vertex_id] = value
-
-    for attribute, values in values_by_attribute.items():
+    columns = _attribute_columns(
+        (
+            (
+                vertex_id,
+                _node_attributes(
+                    assignments[vertex_id],
+                    module_attribute=module_attribute,
+                    path_attribute=path_attribute,
+                    include_hierarchy=include_hierarchy,
+                    flow=flows.get(vertex_id),
+                    flow_attribute=flow_attribute,
+                    stringify=True,
+                ),
+            )
+            for vertex_id in matching_nodes
+        ),
+        n_vertices,
+    )
+    for attribute, values in columns.items():
         output_graph.vs[attribute] = values
 
     return output_graph
@@ -451,8 +472,7 @@ def to_networkx(
         )
         graph.add_node(node.state_id, **attributes)
 
-    for source, target, weight in _result_links(result):
-        graph.add_edge(source, target, weight=weight)
+    graph.add_weighted_edges_from(_result_links(result))
 
     return graph
 
@@ -502,22 +522,27 @@ def to_igraph(
     directed = bool(result._directed)
     graph = ig.Graph(n=n_vertices, directed=directed)
 
-    values_by_attribute: dict[str, list[Any]] = {"name": [None] * n_vertices}
-    for index, node in enumerate(nodes):
-        values_by_attribute["name"][index] = node.name
-        attributes = _node_attributes(
-            node.path,
-            module_attribute=module_attribute,
-            path_attribute=path_attribute,
-            include_hierarchy=include_hierarchy,
-            flow=node.flow,
-            flow_attribute=flow_attribute,
-        )
-        for attribute, value in attributes.items():
-            values_by_attribute.setdefault(attribute, [None] * n_vertices)
-            values_by_attribute[attribute][index] = value
-
-    for attribute, values in values_by_attribute.items():
+    columns = _attribute_columns(
+        (
+            (
+                index,
+                {
+                    "name": node.name,
+                    **_node_attributes(
+                        node.path,
+                        module_attribute=module_attribute,
+                        path_attribute=path_attribute,
+                        include_hierarchy=include_hierarchy,
+                        flow=node.flow,
+                        flow_attribute=flow_attribute,
+                    ),
+                },
+            )
+            for index, node in enumerate(nodes)
+        ),
+        n_vertices,
+    )
+    for attribute, values in columns.items():
         graph.vs[attribute] = values
 
     edges = []
