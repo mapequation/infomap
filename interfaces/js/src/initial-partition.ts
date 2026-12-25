@@ -1,3 +1,5 @@
+import { idText } from "./input-values";
+
 /** One row of an initial partition: node `id` starts in module `moduleId`. */
 export interface InitialPartitionRow {
   /** Node id, or state id on a state network. */
@@ -26,13 +28,8 @@ export type InitialPartition =
 /** The name the partition's clu is written under, next to the other input files. */
 export const INITIAL_PARTITION_FILENAME = "initial-partition.clu";
 
-function requireId(value: unknown, what: string): number {
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
-    throw new TypeError(
-      `initialPartition: ${what} must be a non-negative integer, got ${String(value)}`,
-    );
-  }
-  return value;
+function requireId(value: unknown, what: string): string {
+  return idText(value, `initialPartition: ${what}`);
 }
 
 /**
@@ -59,13 +56,22 @@ export function initialPartitionToClu(partition: InitialPartition): string {
       );
     }
   } else {
+    // A Set or a generator has no entries of its own and would give an empty
+    // partition. A typed array has them, by index, like a plain object.
+    if (
+      typeof partition !== "object" ||
+      (Symbol.iterator in partition &&
+        !(partition instanceof Map) &&
+        !ArrayBuffer.isView(partition))
+    ) {
+      throw new TypeError(
+        "initialPartition must be an object, a Map or an array of rows",
+      );
+    }
     const entries =
       partition instanceof Map
         ? partition.entries()
-        : Object.entries(partition).map(([id, moduleId]) => [
-            Number(id),
-            moduleId,
-          ]);
+        : Object.entries(partition);
     for (const [id, moduleId] of entries) {
       lines.push(`${requireId(id, "id")} ${requireId(moduleId, "moduleId")}`);
     }

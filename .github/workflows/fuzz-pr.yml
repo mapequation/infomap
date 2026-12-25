@@ -1,7 +1,7 @@
 name: Fuzz PR
 
 # A short fuzz run on PRs that touch the code a fuzz target covers: each
-# affected target runs for 60 s, starting from the weekly corpus (fuzz.yml).
+# affected target runs for 60 s, starting from the nightly corpus (fuzz.yml).
 # Non-blocking like fuzz.yml: a separate workflow that ci.yml's CI Summary does
 # not depend on, so it never gates a merge, but it goes RED on a finding. Do NOT
 # add continue-on-error, that would mask the alert.
@@ -33,7 +33,7 @@ permissions:
   contents: read
   # dorny/paths-filter lists the PR's changed files through the API.
   pull-requests: read
-  # restore-fuzz-corpus finds the weekly corpus artifact.
+  # restore-fuzz-corpus finds the nightly corpus artifact.
   actions: read
 
 concurrency:
@@ -101,8 +101,8 @@ jobs:
             clang
             libclang-rt-dev
 
-      # The weekly corpus of all three targets, read only: this workflow never
-      # uploads one, so a PR cannot change what the weekly run starts from.
+      # The nightly corpus of all three targets, read only: this workflow never
+      # uploads one, so a PR cannot change what the nightly run starts from.
       # With no artifact the fuzzers start from the seeds, as `make fuzz` does
       # locally.
       - name: Restore fuzz corpus

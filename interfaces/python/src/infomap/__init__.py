@@ -142,5 +142,10 @@ try:
     __all__.append("io")
     __all__.append("tl")
 except ImportError:
-    # Allow setuptools to read package metadata before the extension is built.
-    pass
+    # Allow setuptools to read package metadata, and infomap.merge to run,
+    # before the extension is built. An extension that is there but fails to
+    # load is re-raised, so the user sees why instead of a missing attribute.
+    from importlib.util import find_spec
+
+    if find_spec(f"{__name__}._infomap") is not None:
+        raise

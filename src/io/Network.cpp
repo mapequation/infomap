@@ -20,6 +20,8 @@
 #include <limits>
 #include <set>
 #include <stdexcept>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace infomap {
 
@@ -58,6 +60,7 @@ void Network::clear()
   m_layers.clear();
   m_numInterLayerLinks = 0;
   m_numIntraLayerLinks = 0;
+  m_haveSimulatedInterLayerLinks = false;
 
   // Bipartite
   m_bipartiteStartId = 0;
@@ -81,7 +84,7 @@ void Network::readInputData(std::string filename, bool accumulate)
     throw std::runtime_error("No input file to read network");
   }
   try {
-    buildNetworkFromInput(*this, filename);
+    m_inputIdentity = buildNetworkFromInput(*this, filename);
   } catch (const InfomapError&) {
     throw;
   } catch (const std::exception& e) {
@@ -110,8 +113,7 @@ void Network::postProcessInputData()
     }
     // The physical nodes now mirror the state nodes 1:1, and nothing reads
     // m_physNodes' contents past this point (only numPhysicalNodes(), which is
-    // backed by a counter). Release the map -- a per-source std::map -- to cut
-    // the build peak. std::map::clear() deallocates its nodes.
+    // backed by a counter). Release it to cut the build peak.
     m_physNodes.clear();
     m_knownPhysIds.clear();
   }
@@ -123,7 +125,7 @@ void Network::readMetaData(const std::string& filename)
     Console::note(0, "External meta-data '{}' overrides {} meta-data entries already on the network (e.g. embedded JSON 'meta').", filename, m_metaData.size());
   }
   try {
-    buildMetaDataFromInput(*this, filename);
+    m_metaDataIdentity = buildMetaDataFromInput(*this, filename);
   } catch (const InfomapError&) {
     throw;
   } catch (const std::exception& e) {
@@ -156,7 +158,10 @@ void Network::printSummary()
   console.metric("Links", fmt::to_string(numLinks()));
   console.metric("Total weight", fmt::format(FMT_STRING("{:g}"), m_totalLinkWeightAdded));
   if (m_numLinksIgnoredByWeightThreshold > 0) {
-    console.metric("Ignored by threshold", fmt::format(FMT_STRING("{} links, weight {:g} ({})"), m_numLinksIgnoredByWeightThreshold, m_totalLinkWeightIgnored, Console::percent(m_totalLinkWeightIgnored / (m_totalLinkWeightIgnored + m_totalLinkWeightAdded) * 100)));
+    const double totalWeight = m_totalLinkWeightIgnored + m_totalLinkWeightAdded;
+    // Links of zero weight only have no share of the weight to show.
+    const std::string share = totalWeight > 0.0 ? fmt::format(FMT_STRING(" ({})"), Console::percent(m_totalLinkWeightIgnored / totalWeight * 100)) : "";
+    console.metric("Ignored by threshold", fmt::format(FMT_STRING("{} links, weight {:g}{}"), m_numLinksIgnoredByWeightThreshold, m_totalLinkWeightIgnored, share));
   }
 }
 
@@ -240,6 +245,7 @@ void Network::generateStateNetworkFromMultilayer()
     }
   }
 
+  m_haveSimulatedInterLayerLinks = !m_networks.empty() && m_interLinks.empty();
   if (!m_interLinks.empty()) {
     generateStateNetworkFromMultilayerWithInterLinks();
   } else if (m_config.regularized) {
@@ -522,8 +528,176 @@ void Network::generateStateNetworkFromMultilayerWithSimulatedInterLinksBasedOnLa
   }
 }
 
+bool Network::generateImplicitStateNetworkFromMultilayer()
+{
+  // The factored form holds when every state node relaxes to all layers of its physical
+  // node and every link the expansion would add is kept. Anything else takes the expansion.
+  const double relaxRate = m_config.multilayerRelaxRate;
+  if (!(relaxRate >= 0.0 && relaxRate <= 1.0) || m_config.multilayerRelaxToSelf || m_config.weightThreshold > 0) {
+    return false;
+  }
+  if (m_config.multilayerRelaxLimit >= 0 || m_config.multilayerRelaxLimitUp >= 0 || m_config.multilayerRelaxLimitDown >= 0) {
+    return false;
+  }
+  // The flow is computed on the factored form for the directed model only, which is also
+  // the model that undirected flow runs as on these links
+  if (m_config.flowModel != FlowModel::directed && !m_config.isUndirectedFlow()) {
+    return false;
+  }
+  // Links already on the network would have to be merged with the ones the factored form stands for
+  if (m_useMapBuild || m_implicitLinks || !m_linkBuffer.empty() || !m_linkTargets.empty()) {
+    return false;
+  }
+
+  // The expansion drops a link with a weight below this
+  const double minExpandedWeight = 1e-16;
+
+  struct PhysData {
+    double sumOutWeight = 0.0;
+    double minWeight = std::numeric_limits<double>::infinity();
+    unsigned long long outDegree = 0;
+    bool targetsAdded = false;
+    std::vector<std::pair<unsigned int, const OutLinkMap*>> rows; // by ascending layer
+  };
+  std::unordered_map<unsigned int, PhysData> physData;
+  std::size_t numIntraLinks = 0;
+  for (auto& layerIt : m_networks) {
+    auto& network = layerIt.second;
+    // Summed over the layers in the order the expansion sums them
+    for (const auto& outWeight : network.outWeights()) {
+      physData[outWeight.first].sumOutWeight += outWeight.second;
+    }
+    for (const auto& row : network.nodeLinkMap()) {
+      if (row.second.empty()) {
+        continue;
+      }
+      auto& data = physData[row.first];
+      data.rows.emplace_back(layerIt.first, &row.second);
+      data.outDegree += row.second.size();
+      numIntraLinks += row.second.size();
+      for (const auto& link : row.second) {
+        if (m_config.noSelfLinks && link.first == row.first) {
+          return false; // the expansion drops the self-link of the state node but keeps its relax links
+        }
+        data.minWeight = std::min(data.minWeight, link.second.weight);
+      }
+    }
+  }
+
+  // Create the state nodes in the order the expansion creates them, so that they get the
+  // same ids: each node of each layer, followed the first time by its neighbours in all layers.
+  auto build = std::make_unique<ImplicitLinks::Build>();
+  unsigned long long numLinks = 0;
+  unsigned int numSelfLinks = 0;
+  for (auto& layerIt : m_networks) {
+    const unsigned int layer = layerIt.first;
+    auto& network = layerIt.second;
+    const auto& layerLinks = network.nodeLinkMap();
+    const auto& layerOutWeights = network.outWeights();
+    for (const auto& nodeIt : network.nodes()) {
+      const unsigned int physId = nodeIt.first;
+      const unsigned int stateId = addMultilayerNode(layer, physId);
+      const auto physIt = physData.find(physId);
+      if (physIt == physData.end() || physIt->second.sumOutWeight <= 0) {
+        continue;
+      }
+      auto& data = physIt->second;
+      if (!data.targetsAdded) {
+        data.targetsAdded = true;
+        for (const auto& row : data.rows) {
+          for (const auto& link : *row.second) {
+            addMultilayerNode(row.first, link.first);
+          }
+        }
+      }
+
+      const double relaxScale = relaxRate / data.sumOutWeight;
+      double intraScale = 0.0;
+      double intraOutWeight = 0.0;
+      const auto ownLinksIt = layerLinks.find(physId);
+      const bool hasOwnLinks = ownLinksIt != layerLinks.end() && !ownLinksIt->second.empty();
+      if (hasOwnLinks) {
+        intraOutWeight = layerOutWeights.at(physId);
+        intraScale = (1.0 - relaxRate) / intraOutWeight;
+      }
+      const double ownScale = relaxScale + intraScale;
+      if (relaxScale * data.minWeight < minExpandedWeight) {
+        // Without relaxation the state node keeps the links of its own layer only
+        if (relaxRate > 0.0) {
+          return false;
+        }
+        if (hasOwnLinks) {
+          for (const auto& link : ownLinksIt->second) {
+            if (ownScale * link.second.weight < minExpandedWeight) {
+              return false;
+            }
+          }
+        }
+      }
+      if (relaxRate > 0.0) {
+        numLinks += data.outDegree;
+      } else if (hasOwnLinks) {
+        numLinks += ownLinksIt->second.size();
+      } else {
+        continue;
+      }
+      if (hasOwnLinks && ownLinksIt->second.count(physId) != 0) {
+        ++numSelfLinks;
+      }
+      build->nodeScales.push_back({ stateId, intraScale, relaxRate > 0.0 ? relaxScale : 0.0 });
+    }
+  }
+
+  // Every state node of a layer belongs to the group of its physical node. One that is
+  // entered for two layers or two physical nodes has no place in the factored form.
+  std::unordered_set<unsigned int> groupedStateIds;
+  for (const auto& layerIt : m_layerNodeToStateId) {
+    for (const auto& physAndStateId : layerIt.second) {
+      if (!groupedStateIds.insert(physAndStateId.second).second) {
+        return false;
+      }
+      build->nodeGroups.push_back({ physAndStateId.first, physAndStateId.second });
+    }
+  }
+
+  build->intraLinks.reserve(numIntraLinks);
+  for (const auto& layerIt : m_networks) {
+    const unsigned int layer = layerIt.first;
+    for (const auto& row : layerIt.second.nodeLinkMap()) {
+      if (row.second.empty()) {
+        continue;
+      }
+      const unsigned int sourceId = m_stateIdByLayerNode.at(layerNodeKey(layer, row.first));
+      for (const auto& link : row.second) {
+        build->intraLinks.push_back({ sourceId, m_stateIdByLayerNode.at(layerNodeKey(layer, link.first)), link.second.weight });
+      }
+    }
+  }
+
+  Console::detail(1, "keeping the simulated inter-layer links of the state network in factored form");
+  Log(1) << std::flush;
+
+  // The counts of the links the factored form stands for, as adding them one by one gives
+  m_implicitLinks = std::make_unique<ImplicitLinks>();
+  m_implicitLinks->build = std::move(build);
+  m_implicitLinks->numLinks = numLinks;
+  m_numLinks = static_cast<unsigned int>(std::min<unsigned long long>(numLinks, std::numeric_limits<unsigned int>::max()));
+  m_numAggregatedLinks = 0;
+  m_rawLinkCount = 0;
+  m_numInterLayerLinks += m_numLinks;
+  m_numSelfLinksFound += numSelfLinks;
+  m_numSelfLinks = numSelfLinks;
+  m_linksFinalized = false;
+  // Their weights are summed where the arrays of the factored form are built
+  ensureFinalized();
+  return true;
+}
+
 void Network::generateStateNetworkFromMultilayerWithSimulatedInterLinksBasedOnNodeStrength()
 {
+  if (generateImplicitStateNetworkFromMultilayer()) {
+    return;
+  }
   Console::detail(1, "generating state network from multilayer networks with simulated inter-layer links");
   Log(1) << std::flush;
   double relaxRate = m_config.multilayerRelaxRate;

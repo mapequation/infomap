@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,output error,"Arguments are split at blanks outside double quotes, and the command line keeps each shell argument whole. Infomap ""my net.net"" ""out dir"" reads that file and writes to that directory; the path was cut at the blank before, so the run failed or wrote to out. A double quote in an argument string now starts a quoted part, and an unclosed one is an error. The Python, R and JavaScript options quote a value with a blank, which they refused before.",,1579

@@ -132,6 +132,23 @@ test_that("set_names keeps the first name, like the scalar setter", {
   )
 })
 
+test_that("set_names reads a named mapping by position", {
+  im <- Infomap(silent = TRUE)
+  im$set_names(list("2" = "b", "1" = NULL, "2" = "c"))
+  im$set_names(c("3" = "d"))
+  expect_identical(im$get_names(), c("1" = "", "2" = "b", "3" = "d"))
+})
+
+test_that("rows of plain numbers and rows of lists give the same links", {
+  rows <- list(c(1L, 2L), c(2, 3, 0.5), c(3, 1, 2), c(1, 4))
+  plain <- Infomap(silent = TRUE)
+  plain$add_links(rows)
+  listed <- Infomap(silent = TRUE)
+  listed$add_links(lapply(rows, as.list))
+  expect_identical(plain$get_links(), listed$get_links())
+  expect_equal(plain$get_links()$weight, c(1, 1, 0.5, 2))
+})
+
 test_that("add_igraph names nodes and state nodes in one batch", {
   skip_if_not_installed("igraph")
   g <- igraph::make_ring(4)
