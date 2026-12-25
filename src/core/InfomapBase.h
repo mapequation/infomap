@@ -13,6 +13,7 @@
 #include "InfomapConfig.h"
 #include "InfoEdge.h"
 #include "InfoNode.h"
+#include "ModuleSnapshot.h"
 #include "ObjectPool.h"
 #include "InfomapOptimizerBase.h"
 #include "iterators/InfomapIterator.h"
@@ -717,6 +718,9 @@ private:
 
   unsigned int fineTune();
 
+  // After a fine-tuning, leave out the leaf nodes in and beside just the same modules as then.
+  void markLeafsToTune(const std::vector<unsigned int>& modules);
+
   unsigned int coarseTune();
 
   /**
@@ -916,6 +920,23 @@ protected:
   bool m_networkHasInMemoryContent = false;
   unsigned int m_numNonTrivialTopModules = 0;
   unsigned int m_tuneIterationIndex = 0;
+
+  // What the last fine-tuning ended with, and the leaf nodes it moved in its last pass or
+  // beside those. Any other leaf node was weighed against its surroundings and stayed.
+  struct FineTuned {
+    ModuleSnapshot modules;
+    std::vector<bool> isUnsettled;
+  };
+  FineTuned m_fineTuned;
+
+  // What the last coarse-tuning started from, and the sub-modules it found.
+  struct CoarseTuned {
+    ModuleSnapshot modules;
+    std::vector<unsigned int> subModuleOfLeaf;
+    std::vector<unsigned int> numSubModules;
+  };
+  CoarseTuned m_coarseTuned;
+
   bool m_isCoarseTune = false;
   unsigned int m_aggregationLevel = 0;
   //! Whether the objective's network-level terms currently describe the leaf network (#831).

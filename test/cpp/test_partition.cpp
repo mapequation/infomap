@@ -1734,6 +1734,31 @@ TEST_CASE("InfoNode replaceWithChildren reparents a middle child chain before de
   CHECK(after->previous->stateId == 2);
 }
 
+TEST_CASE("ModuleSnapshot finds the modules that hold just the same nodes [fast][core][partition]")
+{
+  using infomap::ModuleSnapshot;
+  constexpr unsigned int none = std::numeric_limits<unsigned int>::max();
+  using Modules = std::vector<unsigned int>;
+
+  ModuleSnapshot snapshot;
+  CHECK(snapshot.empty());
+  CHECK(snapshot.findSameModules({ 0, 0, 1 }) == Modules { none, none, none });
+
+  snapshot.store({ 0, 0, 1, 1, 1, 2 });
+  CHECK_FALSE(snapshot.empty());
+
+  // Same nodes under other indices
+  CHECK(snapshot.findSameModules({ 5, 5, 0, 0, 0, 3 }) == Modules { 1, none, none, 2, none, 0 });
+  // One node left its module for another: neither is the same
+  CHECK(snapshot.findSameModules({ 0, 0, 1, 1, 2, 2 }) == Modules { 0, none, none, none, none, none });
+  // Merged and split modules
+  CHECK(snapshot.findSameModules({ 0, 0, 0, 0, 0, 1 }) == Modules { none, 2, none, none, none, none });
+  CHECK(snapshot.findSameModules({ 0, 1, 2, 2, 2, 3 }) == Modules { none, none, 1, 2, none, none });
+
+  snapshot.clear();
+  CHECK(snapshot.empty());
+}
+
 TEST_CASE("InfoNode liftChildrenIntoParent is exactly reversible and commits like replaceWithChildren [fast][core][partition][tree][ownership]")
 {
   InfoNode root;

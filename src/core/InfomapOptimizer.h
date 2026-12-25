@@ -199,7 +199,6 @@ protected:
   // Scratch buffers reused across move sweeps, to avoid re-allocating them
   // per sweep (serial path) or per thread per sweep (parallel path).
   std::vector<unsigned int> m_nodeEnumeration;
-  std::vector<unsigned int> m_moduleEnumeration;
   VectorMap<DeltaFlowDataType> m_deltaFlow;
   std::vector<VectorMap<DeltaFlowDataType>> m_threadDeltaFlow;
   std::vector<std::vector<unsigned int>> m_threadModuleEnumeration;
@@ -458,7 +457,6 @@ void InfomapOptimizer<Objective>::releaseSearchBuffers()
   m_moduleMembers = std::vector<unsigned int>();
   m_emptyModules = std::vector<unsigned int>();
   m_nodeEnumeration = std::vector<unsigned int>();
-  m_moduleEnumeration = std::vector<unsigned int>();
   m_deltaFlow = VectorMap<DeltaFlowDataType>();
   m_threadDeltaFlow = std::vector<VectorMap<DeltaFlowDataType>>();
   m_threadModuleEnumeration = std::vector<std::vector<unsigned int>>();
@@ -651,13 +649,22 @@ bool InfomapOptimizer<Objective>::tryNucleateNoiseModule()
 template <typename Objective>
 INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestModule()
 {
-  // Get random enumeration of nodes
   auto& network = m_infomap->activeNetwork();
-  auto& nodeEnumeration = m_nodeEnumeration;
-  nodeEnumeration.resize(network.size());
-  m_infomap->m_rand.getRandomizedIndexVector(nodeEnumeration);
+  const unsigned int numNodes = network.size();
 
-  unsigned int numNodes = nodeEnumeration.size();
+  collectNoiseCandidates(m_objective, 0);
+  const bool hasNoiseCandidates = !m_noiseCandidates.empty();
+
+  // Get random enumeration of the nodes to visit. A noise module can become attractive to
+  // a node none of whose neighbours moved.
+  auto& nodeEnumeration = m_nodeEnumeration;
+  nodeEnumeration.clear();
+  for (unsigned int i = 0; i < numNodes; ++i) {
+    if (network[i]->dirty || hasNoiseCandidates)
+      nodeEnumeration.push_back(i);
+  }
+  m_infomap->m_rand.shuffle(nodeEnumeration);
+
   unsigned int numMoved = 0;
   unsigned int numRandomMoves = std::min(m_infomap->numRandomMoves, numNodes);
 
@@ -666,13 +673,9 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     m_deltaFlow = VectorMap<DeltaFlowDataType>(numNodes);
   auto& deltaFlow = m_deltaFlow;
 
-  collectNoiseCandidates(m_objective, 0);
-  const bool hasNoiseCandidates = !m_noiseCandidates.empty();
+  for (const auto nodeIndex : nodeEnumeration) {
+    InfoNode& current = *network[nodeIndex];
 
-  for (unsigned int i = 0; i < numNodes; ++i) {
-    InfoNode& current = *network[nodeEnumeration[i]];
-
-    // A noise module can become attractive to a node none of whose neighbours moved
     if (!current.dirty && !hasNoiseCandidates)
       continue;
 
@@ -697,7 +700,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     if (current.degree() <= m_infomap->maxDegreeForRandomMoves) {
       for (unsigned int j = 0; j < numRandomMoves; ++j) {
         unsigned int randIndex = m_infomap->m_rand.randInt(0, numNodes - 1);
-        InfoNode& neighbour = *network[nodeEnumeration[randIndex]];
+        InfoNode& neighbour = *network[randIndex];
         deltaFlow.add(neighbour.index, DeltaFlowDataType(neighbour.index, 0, 0));
       }
     }
@@ -727,10 +730,8 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     auto& moduleDeltaEnterExit = deltaFlow.values();
     unsigned int numModuleLinks = deltaFlow.size();
 
-    // Randomize link order for optimized search
-    auto& moduleEnumeration = m_moduleEnumeration;
-    moduleEnumeration.resize(numModuleLinks);
-    m_infomap->m_rand.getRandomizedIndexVector(moduleEnumeration);
+    // Start at a random module. The order only decides between moves that are equally good.
+    const unsigned int firstModule = m_infomap->m_rand.randInt(0, numModuleLinks - 1);
 
     DeltaFlowDataType bestDeltaModule(oldModuleDelta);
     double bestDeltaCodelength = 0.0;
@@ -743,7 +744,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
 
     // Find the move that minimizes the description length
     for (unsigned int k = 0; k < numModuleLinks; ++k) {
-      auto j = moduleEnumeration[k];
+      const unsigned int j = firstModule + k < numModuleLinks ? firstModule + k : firstModule + k - numModuleLinks;
       unsigned int otherModule = moduleDeltaEnterExit[j].module;
       if (otherModule != current.index) {
         double deltaCodelength = m_objective.getDeltaCodelengthOnMovingNodeHoisted(current,

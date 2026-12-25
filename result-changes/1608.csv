@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,codelength partition,"The two-level search tunes only what changed since the last tuning and draws fewer random numbers, so most seeds end in another partition. Over 393 networks the codelength is the same on average: +0.006 ± 0.011 % by default, +0.020 ± 0.009 % with --two-level.",,1608
