@@ -721,6 +721,13 @@ private:
   unsigned int coarseTune();
 
   /**
+   * Partition a module on its own and set the index of each of its children to the
+   * sub-module found for it, from zero.
+   * @return the number of sub-modules
+   */
+  unsigned int findSubModules(InfoNode& module);
+
+  /**
    * Return the number of effective core loops, i.e. not the last if not at coreLoopLimit
    */
   unsigned int optimizeActiveNetwork() { return m_optimizer->optimizeActiveNetwork(); }
