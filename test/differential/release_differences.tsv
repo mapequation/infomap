@@ -17,3 +17,8 @@ ninetriangles-pm2	codelength,tree	#1298
 ninetriangles-meta	codelength,tree	#1075 #1143
 unbalanced_hierarchy	codelength,tree	#1075
 modular_wd-outdirdir	codelength,tree	#1553
+ninetriangles-d	codelength,tree	#1608
+modular_wd-d	codelength,tree	#1608
+modular_wd-d2	codelength,tree	#1608
+modular_wd-tn	codelength,tree	#1608
+bipartite_uneven-d	tree	#1608
