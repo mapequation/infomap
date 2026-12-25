@@ -31,7 +31,7 @@ class LossyMapEquation final : private MapEquation<> {
   using Base = MapEquation<>;
 
 public:
-  using FlowDataType = FlowData;
+  using FlowDataType = ModuleFlowData;
   using DeltaFlowDataType = DeltaFlow;
 
   // ===================================================
@@ -51,6 +51,20 @@ public:
   // L_1 = H(p_alpha): the lossless one-level reference, captured in calcCodelength
   // of the root. Independent of lambda; used for reporting and relative savings.
   double getOneLevelLossless() const { return m_oneLevelLossless; }
+
+  // Modules that are noise now (c_i > 0), largest flow first, at most maxCount.
+  // The optimizer offers them as move targets to every node. Whether a node gains
+  // from joining a noise module does not depend on links to it, so such a move is
+  // rarely among the neighbouring modules the core loop otherwise considers.
+  void collectNoiseModules(const std::vector<ModuleFlowData>& moduleFlowData,
+                           const std::vector<unsigned int>& moduleMembers,
+                           std::vector<unsigned int>& noiseModules,
+                           unsigned int maxCount) const;
+
+  // Rank for seeding a noise module: naming cost minus lambda times transition
+  // entropy, per unit flow. For a leaf node -log2(p_alpha) - lambda * h_alpha; for an
+  // aggregated node the flow-weighted mean over its leaves. Zero-flow nodes rank last.
+  double noiseRank(const InfoNode& node) const;
 
   // ===================================================
   // IO
@@ -74,7 +88,7 @@ public:
 
   using Base::initSubNetwork;
 
-  void initPartition(std::vector<InfoNode*>& nodes);
+  void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
 
   // ===================================================
   // Codelength
@@ -92,7 +106,7 @@ public:
   double getDeltaCodelengthOnMovingNode(InfoNode& current,
                                         DeltaFlow& oldModuleDelta,
                                         DeltaFlow& newModuleDelta,
-                                        std::vector<FlowData>& moduleFlowData,
+                                        std::vector<ModuleFlowData>& moduleFlowData,
                                         std::vector<unsigned int>& moduleMembers);
 
   using Base::hoistOldSide;
@@ -101,7 +115,7 @@ public:
                                                DeltaFlow& oldModuleDelta,
                                                const OldSideTerms& oldSide,
                                                DeltaFlow& newModuleDelta,
-                                               std::vector<FlowData>& moduleFlowData,
+                                               std::vector<ModuleFlowData>& moduleFlowData,
                                                std::vector<unsigned int>& moduleMembers);
 
   // ===================================================
@@ -111,7 +125,7 @@ public:
   void updateCodelengthOnMovingNode(InfoNode& current,
                                     DeltaFlow& oldModuleDelta,
                                     DeltaFlow& newModuleDelta,
-                                    std::vector<FlowData>& moduleFlowData,
+                                    std::vector<ModuleFlowData>& moduleFlowData,
                                     std::vector<unsigned int>& moduleMembers);
 
   void consolidateModules(std::vector<InfoNode*>& modules);
@@ -127,7 +141,7 @@ private:
   // Private member functions
   // ===================================================
 
-  void calculateCodelength(std::vector<InfoNode*>& nodes);
+  void calculateCodelength(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
 
   // l_i = -sum_{alpha in i} p_alpha log2(p_alpha / P_i) = plogp(P_i) - sum plogp(p_alpha),
   // for a module with member flow P_i and member-leaf sum F_i of plogp(p_alpha).

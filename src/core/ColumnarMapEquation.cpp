@@ -10,6 +10,7 @@
 #include "ColumnarMapEquation.h"
 #include "InfoNode.h"
 #include "InfoEdge.h"
+#include "../utils/FaultInjection.h"
 #include "../utils/infomath.h"
 
 #include <algorithm>
@@ -19,6 +20,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
+#include <exception>
 #include <functional>
 #include <limits>
 #include <map>
@@ -120,12 +122,12 @@ void ColumnarTwoLevel::buildFromLeaves(const std::vector<InfoNode*>& leafNodes, 
   L.outTarget.reserve(numLinks);
   L.outFlow.reserve(numLinks);
   for (int i = 0; i < m_nLeaves; ++i) {
-    for (InfoEdge* e : leafNodes[i]->outEdges()) {
-      auto it = leafId.find(e->target);
+    for (const InfoEdge& edge : leafNodes[i]->outEdges()) {
+      auto it = leafId.find(edge.neighbour);
       if (it == leafId.end())
         continue;
       L.outTarget.push_back(it->second);
-      L.outFlow.push_back(e->data.flow);
+      L.outFlow.push_back(edge.flow);
     }
     L.outStart[i + 1] = static_cast<int>(L.outTarget.size());
   }
@@ -391,7 +393,7 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
 
   // Link plus recorded-teleport flow between u and the rest of its module.
   const auto flowToOwn = [&](int u, int cMod, double linkOld) {
-    if constexpr (Tele != ColumnarBoundaryFlow::TeleportKind::none)
+    if (Tele != ColumnarBoundaryFlow::TeleportKind::none)
       return linkOld + m_tele.betweenOwnAs<Tele>(level, u, cMod);
     else
       return linkOld;
@@ -488,7 +490,7 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
       if (m == cMod)
         continue;
       double deltaNew = candidate.enter + candidate.exit;
-      if constexpr (Tele != ColumnarBoundaryFlow::TeleportKind::none)
+      if (Tele != ColumnarBoundaryFlow::TeleportKind::none)
         deltaNew += m_tele.betweenAs<Tele>(level, u, m);
       double dl = deltaCodelengthMovingNode(
           enterFlow, enterFlow_log_enterFlow, curEnter, curExit, curFlow, own, oldSide, moduleFlow[m], deltaOld, deltaNew);
@@ -534,7 +536,7 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
 
     const double deltaOld = flowToOwn(u, cMod, proposal.linkOld);
     double deltaNew = proposal.linkNew;
-    if constexpr (Tele != ColumnarBoundaryFlow::TeleportKind::none)
+    if (Tele != ColumnarBoundaryFlow::TeleportKind::none)
       deltaNew += m_tele.betweenAs<Tele>(level, u, newMod);
 
     // Both modules before and after the move.
@@ -560,7 +562,7 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
       m_emptyModules.push_back(cMod);
     m_moduleFlow[cMod] = oldAfter;
     m_moduleFlow[newMod] = newAfter;
-    if constexpr (Tele != ColumnarBoundaryFlow::TeleportKind::none)
+    if (Tele != ColumnarBoundaryFlow::TeleportKind::none)
       m_tele.moveAs<Tele>(level, u, cMod, newMod);
 
     m_enter_log_enter += -oldBefore.enterLogEnter - newBefore.enterLogEnter + oldAfter.enterLogEnter + newAfter.enterLogEnter;
@@ -655,6 +657,9 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
               c->prepareMoveTargets(order[idx], m_module);
         }
         ahead.resize(round.size());
+        // No exception may leave the parallel region: the last one is kept and rethrown
+        // after the join.
+        std::exception_ptr pricingError;
 #ifdef _OPENMP
 #pragma omp parallel num_threads(numThreads) if (visited >= kPriceAheadMinRound)
 #endif
@@ -667,13 +672,24 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
           const int thread = 0;
 #endif
           MoveScratch& scratch = m_scratch[static_cast<std::size_t>(thread)];
-          scratch.fit(n);
 #ifdef _OPENMP
 #pragma omp for schedule(dynamic, 16)
 #endif
-          for (int r = 0; r < visited; ++r)
-            ahead[static_cast<std::size_t>(r)] = propose(round[static_cast<std::size_t>(r)], scratch);
+          for (int r = 0; r < visited; ++r) {
+            try {
+              faultinjection::inject(faultinjection::Site::InnerParallelMoveLoop);
+              scratch.fit(n);
+              ahead[static_cast<std::size_t>(r)] = propose(round[static_cast<std::size_t>(r)], scratch);
+            } catch (...) {
+#ifdef _OPENMP
+#pragma omp critical(columnar_pricing_error)
+#endif
+              pricingError = std::current_exception();
+            }
+          }
         }
+        if (pricingError)
+          std::rethrow_exception(pricingError);
 
         // Settle in sweep order. The first move of the round leaves the later
         // proposals priced against a state that is gone: one is kept if no

@@ -14,6 +14,8 @@ boundary instead of importing the SWIG layer directly.
 
 from __future__ import annotations
 
+from array import array
+from types import SimpleNamespace
 from typing import Any
 
 from ._bindings import InfomapIterator as InfomapIterator
@@ -58,6 +60,22 @@ def _with_owner(proxy, owner):
     return proxy
 
 
+# The columns of the engine's node table, in the order it hands them over, with
+# their C types (``unsigned int`` and ``double``) as ``array`` typecodes.
+_NODE_COLUMNS = {
+    "node_id": "I",
+    "state_id": "I",
+    "module_id": "I",
+    "flow": "d",
+    "depth": "I",
+    "layer_id": "I",
+    "child_index": "I",
+    "modular_centrality": "d",
+    "path_flat": "I",
+    "path_len": "I",
+}
+
+
 class Core:
     def __init__(self, args):
         # Argument/config errors ("Unrecognized option: ...", option
@@ -91,14 +109,30 @@ class Core:
     def get_node_data(self, level=1, states=False):
         """Single-traversal bulk node data over the result tree.
 
-        Returns the SWIG ``NodeData`` snapshot of parallel columns
-        (``node_id``, ``state_id``, ``module_id``, ``flow``, ``depth``,
-        ``layer_id``, ``child_index``) plus the CSR-encoded ragged path
-        (``path_flat`` + ``path_len``). The canonical bulk-extraction entry
-        point for ``Result``; mirrors the iterator choice of the legacy
-        per-node accessors.
+        Returns parallel columns (``node_id``, ``state_id``, ``module_id``,
+        ``flow``, ``depth``, ``layer_id``, ``child_index``,
+        ``modular_centrality``) plus the CSR-encoded ragged path (``path_flat``
+        + ``path_len``), each an ``array`` of the engine's own C type: a copy
+        that is compact, picklable and independent of the engine. The canonical
+        bulk-extraction entry point for ``Result``; mirrors the iterator choice
+        of the legacy per-node accessors.
         """
-        return self._im.getNodeData(level, states)
+        columns = self._im.nodeColumns(level, states)
+        return SimpleNamespace(
+            **{
+                name: array(typecode, column)
+                for (name, typecode), column in zip(
+                    _NODE_COLUMNS.items(), columns, strict=True
+                )
+            }
+        )
+
+    def get_link_columns(self, flow=False):
+        """The links as ``(source, target, weight)`` columns, or with their flow
+        as the third, ordered by source and target id. ``array`` objects, as in
+        ``get_node_data``."""
+        sources, targets, values = self._im.linkColumns(flow)
+        return array("I", sources), array("I", targets), array("d", values)
 
     def __getattr__(self, name: str) -> Any:
         # Only called for attributes missing on Core itself. Guard against
@@ -135,20 +169,18 @@ def _with_inferred_flow_model(core: Any, options):
         return options.replace(flow_model=inferred)
 
 
-def apply_initial_partition(core: Any, module_ids) -> bool:
+def apply_initial_partition(core: Any, module_ids) -> None:
     """Set an initial partition on ``core`` for the next run.
 
     Accepts ``{node_or_state_id: module_id}`` (integers) or, for a multilayer
-    network, ``{(layer_id, node_id): module_id}``. Returns ``True`` when the
-    multilayer form was applied. Shared by ``Infomap.initial_partition`` and
+    network, ``{(layer_id, node_id): module_id}``. Shared by ``Infomap.initial_partition`` and
     ``Network.run`` so the validation/dispatch lives in one place.
     """
     if module_ids is None:
         module_ids = {}
-    # Accept a dict (the documented form) or the SWIG map the engine
-    # round-trips through here (getInitialPartition() returns a map_uint_uint,
-    # not a dict); reject a non-mapping (a list, a scalar) up front with a clear
-    # message instead of a raw SWIG TypeError from setInitialPartition.
+    # Accept any mapping (a dict is the documented form); reject a non-mapping
+    # (a list, a scalar) up front with a clear message instead of a raw SWIG
+    # TypeError from setInitialPartition.
     if not hasattr(module_ids, "items"):
         raise TypeError(
             "initial_partition must be a mapping of {node_id: module_id} "
@@ -172,18 +204,18 @@ def apply_initial_partition(core: Any, module_ids) -> bool:
             node_ids.append(int(node_id))
             modules.append(int(module))
         core.setMultilayerInitialPartition(layer_ids, node_ids, modules)
-        return True
-    # First-order path. Validate int-castability for a user dict (the engine's
-    # own SWIG map is already integer-keyed and passes straight through) so a
-    # malformed value -- e.g. a {node: (path,)} tuple -- raises a clear error
-    # instead of a raw SWIG TypeError from setInitialPartition.
-    if isinstance(module_ids, dict):
-        try:
-            module_ids = {int(node): int(module) for node, module in module_ids.items()}
-        except (TypeError, ValueError) as exc:
-            raise TypeError(
-                "initial_partition must map integer node/state ids to integer "
-                "module ids, e.g. {1: 0, 2: 0, 3: 1}."
-            ) from exc
-    core.setInitialPartition(module_ids)
-    return False
+        return
+    # First-order path: the engine takes the partition as parallel id arrays.
+    # Validate int-castability so a malformed value -- e.g. a {node: (path,)}
+    # tuple -- raises a clear error instead of a raw SWIG TypeError.
+    node_ids, modules = [], []
+    try:
+        for node, module in module_ids.items():
+            node_ids.append(int(node))
+            modules.append(int(module))
+    except (TypeError, ValueError) as exc:
+        raise TypeError(
+            "initial_partition must map integer node/state ids to integer "
+            "module ids, e.g. {1: 0, 2: 0, 3: 1}."
+        ) from exc
+    core.setInitialPartition(node_ids, modules)

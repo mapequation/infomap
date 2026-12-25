@@ -17,6 +17,9 @@ Infomap is a network clustering algorithm based on the
 npm install @mapequation/infomap
 ```
 
+The package needs WebAssembly exception handling: Chrome or Edge 95, Firefox 100,
+Safari 15.2, Node.js 17, or later.
+
 ## Use with ES modules
 
 ```js
@@ -59,8 +62,10 @@ import { useInfomap } from "@mapequation/infomap/react";
 
 The hook exposes `run`, `runAsync`, `running`, `progress`, `output`,
 `outputText`, `clearOutput`, and `on`. It keeps `running` set until the worker
-finishes or errors, and it terminates active workers when the component
-unmounts. Console output collection is opt-in.
+finishes, errors or is stopped with `infomap.terminate(id)` or
+`infomap.terminateAll()`, and it terminates active workers when the component
+unmounts. Stopping a run rejects its `runAsync` promise with
+`Error("Infomap run terminated")`. Console output collection is opt-in.
 
 ```js
 const { outputText, run, running } = useInfomap(
@@ -76,6 +81,12 @@ const { outputText, run, running } = useInfomap(
 
 run({ network, args: { clu: true, tree: true } });
 ```
+
+A network, file or options object is checked when it is written out for the
+engine. An id must be a non-negative integer, a weight a finite non-negative
+number, and a flag `true` or `false`. Text that holds a number, such as `"2"`, is
+read as that number. Anything else throws a `TypeError` that names the field, such
+as `links[3].weight must be a finite non-negative number, got "2,5"`.
 
 Result helpers are available from `@mapequation/infomap/result` for common UI
 tasks such as metadata display and file downloads:
@@ -148,15 +159,11 @@ result contains only the formats Infomap produced. The entrypoint processes the
 network in memory and suppresses Infomap's console output. The same entrypoint
 works with CommonJS:
 
-> **No whitespace in option values.** Options reach the engine as one
-> whitespace-separated argument string with no quoting, so a value containing a
-> space cannot survive the trip. The engine does not strip quotes, so
-> `--out-name "my run"` sets the name to the literal `"my`. If you pass an
-> object, the call throws an error and does not truncate the value:
-> `argumentsToString({ outName: "my run" })` names the offending option. The
-> binding passes a raw `args` string through without validation, so a space
-> there still splits. This is a limitation of the engine boundary, shared
-> with the Python and R bindings and the command line.
+> **Values with a space.** If you pass an object, a value that holds a space
+> is quoted for you: `argumentsToString({ outName: "my run" })` gives
+> `--out-name "my run"`, which the engine reads as one value. A raw `args`
+> string is split at blanks outside double quotes, so quote such a value there
+> yourself. Inside quotes, a double quote is written `""`.
 
 ```js
 const { run } = require("@mapequation/infomap/node");
@@ -171,6 +178,20 @@ the browser worker's `files` option:
 const result = await run(network, {
   args: ["--meta-data", "meta.clu", "-o", "clu"],
   files: { "meta.clu": "0 1\n1 1\n2 1\n3 2\n4 2\n5 2\n" },
+});
+```
+
+An initial partition, where the optimizer starts or, with `--no-infomap`, the
+partition to score, can be given in memory as `initialPartition`, in both
+`run(network, options)` and the browser worker's `infomap.run(options)`: module
+ids keyed by node id, as an object or a `Map`, or rows of `{ id, moduleId }`.
+On a multilayer network, give a `layerId` on every row to key it by physical
+node. Use it instead of `--cluster-data`, not with it:
+
+```js
+const result = await run(network, {
+  args: ["--no-infomap", "-o", "json"],
+  initialPartition: { 0: 1, 1: 1, 2: 1, 3: 2, 4: 2, 5: 2 },
 });
 ```
 

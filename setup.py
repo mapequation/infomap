@@ -1,6 +1,9 @@
+import importlib.machinery
 import importlib.util
 import os
 import sys
+import sysconfig
+import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -8,6 +11,7 @@ from setuptools import Extension, setup
 from setuptools.command.build_ext import build_ext
 
 REPO_ROOT = Path(__file__).resolve().parent
+PACKAGE_DIR = REPO_ROOT / "interfaces" / "python" / "src" / "infomap"
 SWIG_CPP_SOURCE = REPO_ROOT / "interfaces" / "python" / "generated" / "infomap_wrap.cpp"
 
 
@@ -30,6 +34,23 @@ def collect_cpp_sources():
     return sources
 
 
+def requires_python():
+    with open(REPO_ROOT / "pyproject.toml", "rb") as pyproject:
+        return tomllib.load(pyproject)["project"]["requires-python"]
+
+
+def use_limited_api():
+    """Whether this interpreter can build and load an abi3 extension.
+
+    Free-threaded CPython cannot load abi3 extensions, and the stable ABI is a
+    CPython contract that other implementations do not provide. Those build an
+    extension for their own version instead.
+    """
+    return sys.implementation.name == "cpython" and not sysconfig.get_config_var(
+        "Py_GIL_DISABLED"
+    )
+
+
 def swig_warning_suppression(compiler_family):
     if compiler_family == "msvc":
         return ["/w"]
@@ -46,6 +67,36 @@ def resolve_build_jobs():
 
 
 class BuildExt(build_ext):
+    def get_ext_filename(self, fullname):
+        # setuptools names an abi3 extension after the Python that builds it,
+        # with a platform tag that only 3.15 and later import. The wheel is
+        # tagged for the lowest supported Python, so keep the name that every
+        # version imports.
+        return build_config.abi3_extension_filename(super().get_ext_filename(fullname))
+
+    def remove_shadowing_extensions(self, extension_path):
+        # An interpreter imports an extension tagged for its own version ahead
+        # of an abi3 one. A version-tagged build beside the abi3 extension
+        # would stay the one that loads, and from the build directory it would
+        # go into the wheel as well.
+        directory, filename = os.path.split(extension_path)
+        for name in build_config.shadowing_extension_names(
+            filename, importlib.machinery.EXTENSION_SUFFIXES
+        ):
+            shadowing = os.path.join(directory, name)
+            if os.path.exists(shadowing):
+                self.announce(
+                    f"removing {shadowing}: it would be imported instead of {filename}",
+                    level=2,
+                )
+                os.remove(shadowing)
+
+    def copy_extensions_to_source(self):
+        super().copy_extensions_to_source()
+        for ext in self.extensions:
+            filename = os.path.basename(self.get_ext_filename(ext.name))
+            self.remove_shadowing_extensions(PACKAGE_DIR / filename)
+
     def build_extensions(self):
         compiler = self.compiler
         original_compile = compiler._compile
@@ -141,6 +192,8 @@ class BuildExt(build_ext):
             compiler.spawn = original_spawn
             if parallelize:
                 compiler.compile = original_compile_method
+        for ext in self.extensions:
+            self.remove_shadowing_extensions(self.get_ext_fullpath(ext.name))
 
 
 build_config = load_build_config()
@@ -168,6 +221,13 @@ shared_build = resolve_build_config(
 compiler_args = [arg.replace('\\"', '"') for arg in shared_build["compile_flags"]]
 link_args = list(shared_build["link_flags"])
 
+# setuptools puts Python's own CFLAGS ahead of these, and they carry -g. The
+# debug sections that leaves in a release build are twenty times the size of
+# the code (about 80 MB of an 85 MB Linux extension), so turn them off. First
+# in the list, so that a -g in CXXFLAGS still wins.
+if shared_build["mode"] == "release" and shared_build["compiler_family"] != "msvc":
+    compiler_args.insert(0, "-g0")
+
 define_macros = [
     ("AS_LIB", None),
     ("PYTHON", None),
@@ -176,9 +236,20 @@ define_macros = [
 if sys.platform == "win32":
     define_macros.append(("NOMINMAX", None))
 
+# One extension for the lowest supported Python and every later one: built
+# against that version's limited API and tagged abi3, so a release ships one
+# wheel per platform instead of one per Python version.
+limited_api = use_limited_api()
+setup_options = {}
+if limited_api:
+    limited_api_settings = build_config.python_limited_api(requires_python())
+    define_macros.append(("Py_LIMITED_API", limited_api_settings["macro"]))
+    setup_options["bdist_wheel"] = {"py_limited_api": limited_api_settings["tag"]}
+
 
 setup(
     cmdclass={"build_ext": BuildExt},
+    options=setup_options,
     ext_modules=[
         Extension(
             "infomap._infomap",
@@ -194,6 +265,7 @@ setup(
                 repo_rel(REPO_ROOT / "vendor" / "fmt" / "include"),
             ],
             define_macros=define_macros,
+            py_limited_api=limited_api,
             language="c++",
             extra_compile_args=compiler_args,
             extra_link_args=link_args,

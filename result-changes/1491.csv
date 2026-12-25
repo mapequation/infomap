@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,output,"Python GraphRAG export (infomap.tl.graphrag): on a tree whose leaf modules sit at different depths, each entity's module_path and level stop at its own leaf module. A shallow leaf module was repeated on every lower level as an only child with the same entities, so it was written as several communities; on examples/networks/ninetriangles.net with seed 123 and 5 trials, 11 communities are written instead of 14.",1472,1491

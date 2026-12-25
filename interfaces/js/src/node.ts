@@ -13,10 +13,20 @@
 // exactly like the browser worker package (clu, tree, ftree, json, ...) and
 // contains only the formats Infomap produced.
 import outputFormatsManifest from "../generated/output-formats.json";
+import { disablesFileOutput } from "./file-output";
 import fileToString, { type FileTypes } from "./filetypes";
 import type { Result } from "./index";
+import {
+  type InitialPartition,
+  withInitialPartition,
+} from "./initial-partition";
+import { splitArguments } from "./split-arguments";
 
 export type { Result };
+export type {
+  InitialPartition,
+  InitialPartitionRow,
+} from "./initial-partition";
 export type { Tree, StateTree, Module, Header } from "./index";
 
 export interface RunOptions {
@@ -32,6 +42,8 @@ export interface RunOptions {
    * worker's `files` option: a value is file content or a parsed clu or tree.
    */
   files?: { [filename: string]: string | FileTypes };
+  /** Initial partition; see {@link InitialPartition}. Not with `--cluster-data`. */
+  initialPartition?: InitialPartition;
 }
 
 const formatByKey = new Map(
@@ -65,6 +77,16 @@ function resolveVirtualPath(name: string) {
   return `/${parts.join("/")}`;
 }
 
+const compiledEngine = {};
+
+const encoder = new TextEncoder();
+
+// The filesystem turns a string into an array of numbers, one per byte, before it
+// stores it: many times the memory of the network. Encoded text it stores as it is.
+function writeText(fs: InfomapEmscriptenFS, path: string, text: string) {
+  fs.writeFile(path, encoder.encode(text), { canOwn: true });
+}
+
 function exitStatusCode(error: unknown) {
   if (error && typeof error === "object" && "status" in error) {
     return Number((error as { status: unknown }).status) || 0;
@@ -86,13 +108,17 @@ export async function run(
     throw new TypeError("run(network, options): network must be a string");
   }
 
-  const { filename = "network.net", args = [], outName, files = {} } = options;
-  const extraArgs =
-    typeof args === "string" ? args.split(/\s+/).filter(Boolean) : [...args];
+  const { filename = "network.net", args = [], outName } = options;
+  const input = withInitialPartition(
+    options.initialPartition,
+    typeof args === "string" ? splitArguments(args) : [...args],
+    options.files ?? {},
+  );
+  const extraArgs = input.argv;
+  const files = input.files;
   // --out-name inside args is honoured too, the way the worker entry point reads it, so
-  // the two surfaces agree. Passing it there used to be silently ignored here: the
-  // engine wrote one basename while the results were read back under another.
-  // lastIndexOf, mirroring the engine: it takes the last occurrence of an option.
+  // the two surfaces agree and the results are read back under the basename the
+  // engine wrote. lastIndexOf, mirroring the engine: it takes the last occurrence of an option.
   const outNameFlagIndex = extraArgs.lastIndexOf("--out-name");
   const outNameFromArgs =
     outNameFlagIndex >= 0 ? extraArgs[outNameFlagIndex + 1] : undefined;
@@ -119,6 +145,7 @@ export async function run(
   const stderr: string[] = [];
   const Module = await createInfomapModule({
     noInitialRun: true,
+    compiledEngine,
     print: (line) => {
       stdout.push(line);
     },
@@ -134,12 +161,13 @@ export async function run(
   const inputDir = `${workDir}/input`;
   Module.FS.mkdir(inputDir);
   const inputPath = `${inputDir}/${filename}`;
-  Module.FS.writeFile(inputPath, network);
+  writeText(Module.FS, inputPath, network);
   // Extra files go in the working directory, so `--meta-data meta.clu` finds them
   // under the name they were given, as in the worker. That is not ${workDir}, so a
   // file cannot be read back as output either.
   for (const [name, file] of Object.entries(files)) {
-    Module.FS.writeFile(
+    writeText(
+      Module.FS,
       name,
       typeof file === "string" ? file : fileToString(file),
     );
@@ -178,7 +206,7 @@ export async function run(
       file.extension === "json" ? JSON.parse(content) : content;
   }
 
-  const expectsOutputFiles = !extraArgs.includes("--no-file-output");
+  const expectsOutputFiles = !disablesFileOutput(extraArgs);
   if (found === 0 && expectsOutputFiles) {
     throw new Error(
       `Infomap exited 0 but none of its output files were found under "${base}". ` +

@@ -120,11 +120,37 @@ namespace io {
     return items;
   }
 
+  // Reads a signed integer or a decimal number that is the whole of `str`, blanks
+  // around it aside. A stream stops where the number ends, so without the check of
+  // the rest "1,5" and "1abc" were taken as 1, and 1.5 as 1 for an integer.
+  //
+  // The accepted characters are checked first because standard libraries differ in
+  // what else they read as a number (hexadecimal digits, "inf", "nan").
   template <typename T>
   inline bool stringToValue(std::string const& str, T& value)
   {
+    if (str.find_first_not_of("0123456789+-.eE \t\r\n\f\v") != std::string::npos)
+      return false;
+
     std::istringstream istream(str);
-    return !!(istream >> value);
+    istream.imbue(std::locale::classic());
+    T parsed {};
+    if (!(istream >> parsed))
+      return false;
+
+    istream >> std::ws;
+    if (!istream.eof())
+      return false;
+
+    value = parsed;
+    return true;
+  }
+
+  // A string value is taken whole. The stream form would stop at the first blank.
+  inline bool stringToValue(std::string const& str, std::string& value)
+  {
+    value = str;
+    return !str.empty();
   }
 
   template <typename T>
@@ -223,6 +249,18 @@ namespace io {
     }
 
     value = static_cast<unsigned int>(result);
+    return true;
+  }
+
+  // Whether a line holds nothing but whitespace, so the input readers skip it like an
+  // empty line. A blank line in a file with Windows (CRLF) line endings reaches them as
+  // "\r", and a line of spaces is just as empty; both used to fail as a parse error.
+  inline bool isBlank(const std::string& line)
+  {
+    for (const char c : line) {
+      if (c != ' ' && c != '\t' && c != '\r' && c != '\n' && c != '\f' && c != '\v')
+        return false;
+    }
     return true;
   }
 

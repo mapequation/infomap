@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,error,"Python API: after a re-run that fails, tree(), leaf_modules(), links(), the file writers and the graph exports of the earlier Result raise StaleResultError. A run that failed after it reset the tree, such as one given a cluster_data file that does not exist, left them reading the reset tree, with every node directly under the root.",,1497

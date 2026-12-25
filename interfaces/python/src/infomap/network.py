@@ -18,9 +18,10 @@ loop is introduced.
 A :class:`Network` can be run directly via :func:`infomap.run` (or
 :meth:`Network.run`): the ``Network`` owns its ``Core`` and provides the minimal
 engine contract a :class:`infomap.result.Result` needs -- a mutable
-``_generation`` token bumped on every run plus its ``_core`` handle -- so the
-same :class:`~infomap.result.Result` construction works for a ``Network`` as for
-an :class:`Infomap`.
+``_generation`` token bumped on every run, its ``_core`` handle, and a weak
+reference to the latest ``Result`` -- so the same
+:class:`~infomap.result.Result` construction works for a ``Network`` as for an
+:class:`Infomap`.
 """
 
 from __future__ import annotations
@@ -33,9 +34,13 @@ from ._core import Core, _with_inferred_flow_model, _with_owner, apply_initial_p
 from ._logging import engine_log_routing as _engine_log_routing
 from ._logging import is_routed as _is_log_routed
 from ._network_input import add_bulk_links as _add_bulk_links
+from ._network_input import add_nodes as _add_nodes
+from ._network_input import add_state_nodes as _add_state_nodes
 from ._network_input import first_order_unpacker as _first_order_unpacker
 from ._network_input import flat_multilayer_unpacker as _flat_multilayer_unpacker
+from ._network_input import link_type_error as _link_type_error
 from ._network_input import paired_multilayer_unpacker as _paired_multilayer_unpacker
+from ._network_input import set_names as _set_names
 from ._renamed import renamed_keyword as _renamed_keyword
 from ._run import _UNSET
 from .errors import NetworkParseError, _translate_engine_errors
@@ -121,10 +126,13 @@ class Network(_NetworkWritersMixin):
         # constructors replace it with the id->label mapping they build.
         self.node_id_to_label = {}
         # Run-generation token: incremented on every run(). A Result stamps the
-        # generation it was created in; node-level access on a stale Result
-        # (engine re-ran since) raises instead of reading freed memory. This is
-        # the minimal engine contract Result needs, mirroring Infomap.
+        # generation it was created in; a walk over the live engine from a
+        # stale Result (engine re-ran since) raises instead of reading freed
+        # memory. With the weak reference to the latest Result, which
+        # build_result sets, this is the minimal engine contract Result needs,
+        # mirroring Infomap.
         self._generation = 0
+        self._result_ref = None
         # Warn at most once per Network that its engine is silent for its whole
         # lifetime (routed logging / silent=False cannot re-enable it). A run
         # loop -- e.g. a markov_time sweep over a bundled dataset under
@@ -195,6 +203,13 @@ class Network(_NetworkWritersMixin):
         :meth:`from_igraph` ``edge_weights`` / ``vertex_weights``,
         :meth:`from_scipy_sparse_matrix` ``weighted``, :meth:`from_edge_index`
         ``edge_weight``.
+
+        An edge without the ``weight`` key gets weight 1. When no edge has it
+        but the edges carry other numeric data -- a graph built with
+        ``nx.from_pandas_edgelist(df, edge_attr="passengers")``, say -- a
+        :class:`UserWarning` names those keys, because the run would otherwise
+        be unweighted without a sign. Name the key to use it, or pass
+        ``weight=None`` to run unweighted on purpose.
         """
         from .io.networkx import add_networkx_graph as _add_networkx_graph
 
@@ -264,6 +279,12 @@ class Network(_NetworkWritersMixin):
         design: :meth:`from_networkx` ``weight``,
         :meth:`from_scipy_sparse_matrix` ``weighted``, :meth:`from_edge_index`
         ``edge_weight``.
+
+        With ``edge_weights=None`` a ``"weight"`` edge attribute is read when
+        the graph has one, and every edge gets weight 1 otherwise. In that
+        case a :class:`UserWarning` names any other numeric edge attributes,
+        because the run would otherwise be unweighted without a sign; name the
+        attribute to use it.
         """
         from .io.igraph import add_igraph_graph as _add_igraph_graph
 
@@ -329,7 +350,7 @@ class Network(_NetworkWritersMixin):
         the graph, while :meth:`from_edge_index` defaults to ``directed=True``.
 
         ``weighted`` -- use the matrix values as weights, else treat every
-        stored entry as weight 1 -- is a local name: ``scipy.sparse.csgraph``
+        nonzero entry as weight 1 -- is a local name: ``scipy.sparse.csgraph``
         has no such flag. Each sibling constructor names its weight parameter
         after its own source library, so the spelling differs by design:
         :meth:`from_networkx` ``weight``, :meth:`from_igraph` ``edge_weights`` /
@@ -363,7 +384,7 @@ class Network(_NetworkWritersMixin):
         *,
         edge_weight: Any = None,
         num_nodes: int | None = None,
-        directed: bool = True,
+        directed: bool = _UNSET,
         node_labels: Any = None,
         node_ids: Any = _UNSET,
     ) -> Network:
@@ -386,6 +407,9 @@ class Network(_NetworkWritersMixin):
         across the constructors -- :meth:`from_networkx` and :meth:`from_igraph`
         infer directedness from the graph, while
         :meth:`from_scipy_sparse_matrix` defaults to ``directed=False``.
+        Leaving ``directed`` out emits a :class:`UserWarning`, because the same
+        edges as a list of ``(source, target)`` pairs run undirected: pass
+        ``directed=True`` or ``directed=False`` to say which reading you mean.
 
         The ``edge_weight`` parameter -- a 1-D array with one value per edge, or
         ``None`` for unit weights -- matches PyTorch Geometric's ``edge_weight``
@@ -410,7 +434,7 @@ class Network(_NetworkWritersMixin):
             edge_index,
             edge_weight=edge_weight,
             num_nodes=num_nodes,
-            directed=directed,
+            directed=None if directed is _UNSET else directed,
             node_ids=node_labels,
             labels_parameter="node_labels",
         )
@@ -479,7 +503,7 @@ class Network(_NetworkWritersMixin):
             _warn_removed_overrides,
         )
         from ._run import _warn_inert_output_options
-        from .result import build_result
+        from .result import build_result, retire_previous_result
 
         if options is None:
             resolved = Options()
@@ -559,6 +583,10 @@ class Network(_NetworkWritersMixin):
         _warn_inert_output_options(resolved, args, engine_emits=False)
 
         rendered_args = _construct_args(args, **resolved.to_kwargs())
+        # The run rebuilds the C++ result tree, so the Result of the previous
+        # run copies its node tables first, if anybody still holds it, and
+        # stops walking the engine.
+        retire_previous_result(self)
         # classify=True mirrors Infomap.run(): input failures surfacing at
         # run time (cluster_data, meta_data) become NetworkParseError.
         if initial_partition is None:
@@ -620,17 +648,7 @@ class Network(_NetworkWritersMixin):
             ``use_node_weights_as_flow``. A weight read later from a file for
             the same node replaces it.
         """
-        if name is None:
-            name = ""
-
-        if len(name) and teleportation_weight is not None:
-            self._core.addNode(node_id, name, teleportation_weight)
-        elif len(name) and teleportation_weight is None:
-            self._core.addNode(node_id, name)
-        elif not len(name) and teleportation_weight is not None:
-            self._core.addNode(node_id, teleportation_weight)
-        else:
-            self._core.addNode(node_id)
+        _add_nodes(self._core, [(node_id, name, teleportation_weight)])
         return self
 
     def add_nodes(self, nodes: Any) -> Network:
@@ -642,25 +660,15 @@ class Network(_NetworkWritersMixin):
             Iterable of tuples on the form
             ``(node_id, [name], [teleportation_weight])``.
         """
-        # Gate on the mapping protocol instead of catching AttributeError
-        # around the loop: an AttributeError raised mid-iteration inside the
-        # body would otherwise fall through and re-process earlier items.
-        if hasattr(nodes, "items"):
-            for node, attr in nodes.items():
-                if isinstance(attr, str):
-                    self.add_node(node, attr)
-                else:
-                    self.add_node(node, *attr)
-        else:
-            for node in nodes:
-                if isinstance(node, int):
-                    self.add_node(node)
-                else:
-                    self.add_node(*node)
+        _add_nodes(self._core, nodes)
         return self
 
     def add_state_node(
-        self, state_id: int, node_id: int, name: str | None = None
+        self,
+        state_id: int,
+        node_id: int,
+        name: str | None = None,
+        teleportation_weight: float | None = None,
     ) -> Network:
         """Add a state node.
 
@@ -670,11 +678,10 @@ class Network(_NetworkWritersMixin):
         node_id : int
             Id of the physical node the state node should be added to.
         name : str, optional
+        teleportation_weight : float, optional
+            State node weight, as the third field of a ``*States`` line.
         """
-        if name:
-            self._core.addStateNode(state_id, node_id, name)
-        else:
-            self._core.addStateNode(state_id, node_id)
+        _add_state_nodes(self._core, [(state_id, node_id, name, teleportation_weight)])
         return self
 
     def add_state_nodes(self, state_nodes: Any) -> Network:
@@ -683,19 +690,12 @@ class Network(_NetworkWritersMixin):
         Parameters
         ----------
         state_nodes : iterable of tuples or dict of int: int
-            Iterable of tuples of the form ``(state_id, node_id)`` or
-            ``(state_id, node_id, name)``, or dict of the form
-            ``{state_id: node_id}``.
+            Iterable of tuples of the form ``(state_id, node_id)``,
+            ``(state_id, node_id, name)`` or
+            ``(state_id, node_id, name, teleportation_weight)``, or dict of
+            the form ``{state_id: node_id}``.
         """
-        # Gate on the mapping protocol instead of catching AttributeError
-        # around the loop: an AttributeError raised mid-iteration inside the
-        # body would otherwise fall through and re-process earlier items.
-        if hasattr(state_nodes, "items"):
-            for node in state_nodes.items():
-                self.add_state_node(*node)
-        else:
-            for node in state_nodes:
-                self.add_state_node(*node)
+        _add_state_nodes(self._core, state_nodes)
         return self
 
     def set_name(self, node_id: int, name: str | None) -> Network:
@@ -706,9 +706,7 @@ class Network(_NetworkWritersMixin):
         node_id : int
         name : str
         """
-        if name is None:
-            name = ""
-        self._core.addName(node_id, name)
+        _set_names(self._core, [(node_id, name)])
         return self
 
     def set_names(self, names: Any) -> Network:
@@ -720,15 +718,7 @@ class Network(_NetworkWritersMixin):
             Iterable of tuples on the form ``(node_id, name)``
             or dict of the form ``{node_id: name}``.
         """
-        # Gate on the mapping protocol instead of catching AttributeError
-        # around the loop: an AttributeError raised mid-iteration inside the
-        # body would otherwise fall through and re-process earlier items.
-        if hasattr(names, "items"):
-            for name in names.items():
-                self.set_name(*name)
-        else:
-            for name in names:
-                self.set_name(*name)
+        _set_names(self._core, names)
         return self
 
     # ----------------------------------------
@@ -744,7 +734,15 @@ class Network(_NetworkWritersMixin):
         target_id : int
         weight : float, optional
         """
-        self._core.addLink(source_id, target_id, weight)
+        try:
+            self._core.addLink(source_id, target_id, weight)
+        except TypeError:
+            explained = _link_type_error(
+                "link", ((source_id,), (target_id,)), (weight,)
+            )
+            if explained is None:
+                raise
+            raise explained from None
         return self
 
     def add_links(self, links: Any) -> Network:
@@ -873,12 +871,43 @@ class Network(_NetworkWritersMixin):
     def add_multilayer_intra_links(self, links: Any) -> Network:
         """Add several intra-layer links.
 
+        With intra-layer links only, Infomap couples the layers itself: at each
+        step the random walker relaxes to another layer of its current physical
+        node with probability ``multilayer_relax_rate`` (default ``0.15``).
+        Add explicit couplings with :meth:`add_multilayer_inter_links` instead.
+
         Parameters
         ----------
         links : iterable of tuples
             Iterable of tuples of the form
             ``(layer_id, source_node_id, target_node_id, [weight])``.
             NumPy arrays must be 2-dimensional with 3 or 4 columns.
+
+        Examples
+        --------
+        Two layers that share physical node ``1``. A multilayer result assigns
+        modules to state nodes, one per (layer, node), so read it with
+        ``states=True``:
+
+        >>> import infomap
+        >>> network = infomap.Network()
+        >>> _ = network.add_multilayer_intra_links([
+        ...     (1, 1, 2), (1, 2, 3), (1, 3, 1),  # layer 1: nodes 1, 2, 3
+        ...     (2, 1, 4), (2, 4, 5), (2, 5, 1),  # layer 2: nodes 1, 4, 5
+        ... ])
+        >>> result = infomap.run(network, seed=123)
+        >>> for node in result.nodes(states=True):
+        ...     print(node.layer_id, node.node_id, node.module_id)
+        1 1 1
+        1 2 1
+        1 3 1
+        2 4 2
+        2 5 2
+        2 1 2
+
+        Node ``1`` is in both modules, once per layer.
+        ``result.to_dataframe(states=True)`` gives the same rows as a table,
+        with ``state_id`` and ``layer_id`` columns.
         """
         _add_bulk_links(
             links,

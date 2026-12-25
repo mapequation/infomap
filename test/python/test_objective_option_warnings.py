@@ -15,6 +15,9 @@ input selects, so a warning on its runs contradicts the codelength they report. 
 is ``--no-infomap`` without an input partition: the tree then has no modules, the
 object-oriented objective scores it, and the entropy term is as inert there as on that engine.
 
+The same goes for options that need a walk that teleports, several layers, or another option
+to act on. They warn only when given, not when they hold their default (#1089).
+
 The assertions go through the routed ``infomap`` logger rather than fd-level capture: it
 is the supported way to observe engine output from Python, and it carries the level-0
 warnings these tests are about.
@@ -209,6 +212,115 @@ def test_meta_data_on_ordinary_input_is_not_a_codebooks_warning(
     _run_ordinary(meta_data=str(meta))
 
     assert not _matching(engine_messages, META_CODEBOOKS_WARNING)
+
+
+INTRA_LINKS = [
+    (layer, source, target)
+    for layer in (1, 2)
+    for source, target in ((1, 2), (2, 3), (1, 3), (3, 4), (4, 5), (5, 3))
+]
+
+
+def _run_layers(*, inter: bool = False, layers: tuple[int, ...] = (1, 2), **kwargs):
+    im = Infomap(num_trials=1, **kwargs)
+    for layer, source, target in INTRA_LINKS:
+        if layer in layers:
+            im.add_multilayer_intra_link(layer, source, target)
+    if inter:
+        im.add_multilayer_inter_link(1, 3, 2, 1.0)
+    im.run()
+
+
+def _no_effect(messages: list[str]) -> set[str]:
+    return {
+        message.split("--", 1)[1].split(" ", 1)[0]
+        for message in messages
+        if "has no effect on this run" in message or "has no effect with the" in message
+    }
+
+
+@pytest.mark.parametrize(
+    ("options", "ignored"),
+    [
+        ({"recorded_teleportation": True}, {"recorded-teleportation"}),
+        ({"teleportation_probability": 0.3}, {"teleportation-probability"}),
+        ({"to_nodes": True}, {"to-nodes"}),
+        ({"to_nodes": True, "flow_model": "rawdir"}, {"to-nodes"}),
+        ({"to_nodes": True, "directed": True, "regularized": True}, {"to-nodes"}),
+        ({"multilayer_relax_rate": 0.3}, {"multilayer-relax-rate"}),
+        ({"multilayer_relax_limit": 1}, {"multilayer-relax-limit"}),
+        ({"multilayer_relax_limit_up": 1}, {"multilayer-relax-limit-up"}),
+        ({"multilayer_relax_limit_down": 1}, {"multilayer-relax-limit-down"}),
+        ({"multilayer_relax_by_jsd": True}, {"multilayer-relax-by-jsd"}),
+        ({"multilayer_relax_to_self": True}, {"multilayer-relax-to-self"}),
+        ({"assign_to_neighbouring_module": True}, {"assign-to-neighbouring-module"}),
+        ({"meta_data_rate": 2.0}, {"meta-data-rate"}),
+        ({"meta_data_unweighted": True}, {"meta-data-unweighted"}),
+        ({"entropy_correction_strength": 2.0}, {"entropy-correction-strength"}),
+        ({"regularization_strength": 2.0}, {"regularization-strength"}),
+        ({"variable_markov_damping": 0.5}, {"variable-markov-damping"}),
+        ({"variable_markov_min_scale": 2.0}, {"variable-markov-min-scale"}),
+        (
+            {"preferred_number_of_levels_strength": 2.0},
+            {"preferred-number-of-levels-strength"},
+        ),
+        ({}, set()),
+        (
+            {
+                "directed": True,
+                "recorded_teleportation": True,
+                "teleportation_probability": 0.3,
+                "to_nodes": True,
+            },
+            set(),
+        ),
+        ({"entropy_corrected": True, "entropy_correction_strength": 2.0}, set()),
+        ({"regularized": True, "regularization_strength": 2.0}, set()),
+        ({"variable_markov_time": True, "variable_markov_damping": 0.5}, set()),
+    ],
+)
+def test_given_options_without_effect_warn_on_ordinary_input(
+    engine_messages, options, ignored
+):
+    _run_ordinary(**options)
+
+    assert _no_effect(engine_messages) == ignored
+
+
+def test_relax_options_apply_when_the_links_between_layers_are_simulated(
+    engine_messages,
+):
+    _run_layers(multilayer_relax_rate=0.3, multilayer_relax_limit=1)
+    _run_layers(multilayer_relax_to_self=True)
+
+    assert not _no_effect(engine_messages)
+
+
+def test_relax_rate_warns_when_the_input_gives_the_links_between_layers(
+    engine_messages,
+):
+    _run_layers(inter=True, multilayer_relax_rate=0.3, multilayer_relax_to_self=True)
+
+    assert _no_effect(engine_messages) == {"multilayer-relax-rate"}
+
+
+def test_relax_options_warn_on_a_single_layer(engine_messages):
+    _run_layers(layers=(1,), multilayer_relax_rate=0.3, multilayer_relax_to_self=True)
+
+    assert _no_effect(engine_messages) == {
+        "multilayer-relax-rate",
+        "multilayer-relax-to-self",
+    }
+
+
+def test_assign_to_neighbouring_module_applies_with_an_initial_partition(
+    engine_messages,
+):
+    im = Infomap(num_trials=1, assign_to_neighbouring_module=True)
+    im.add_links([(1, 2), (2, 3), (1, 3), (3, 4), (4, 5), (5, 3)])
+    im.run(initial_partition={1: 1, 2: 1, 3: 1})
+
+    assert not _no_effect(engine_messages)
 
 
 def test_engine_emits_something_at_all(engine_messages):

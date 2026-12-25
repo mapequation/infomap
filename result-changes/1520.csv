@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--lossy --flow-model,error,"Builds with the lossy map equation: --lossy with the undirdir flow model set after construction (setFlowModel on a live instance) is rejected with --lossy requires undirected flow, as the flag check already rejects --lossy --flow-model undirdir.",1354,1520

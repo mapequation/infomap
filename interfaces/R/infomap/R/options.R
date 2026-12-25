@@ -71,6 +71,7 @@ ALGORITHM_OPTIONS <- list(
   list(type = "value", name = "multilayer_relax_limit_down", flag = "--multilayer-relax-limit-down", default = NULL, include = .skip_when_null),
   list(type = "flag", name = "multilayer_relax_by_jsd", flag = "--multilayer-relax-by-jsd", default = FALSE),
   list(type = "flag", name = "multilayer_relax_to_self", flag = "--multilayer-relax-to-self", default = FALSE),
+  list(type = "flag", name = "multilayer_layerwise_start", flag = "--multilayer-layerwise-start", default = FALSE),
   list(type = "flag", name = "non_redundant", flag = "--non-redundant", default = FALSE),
   list(type = "flag", name = "non_redundant_exact", flag = "--non-redundant-exact", default = FALSE)
 )
@@ -113,13 +114,13 @@ OPTION_FIELD_NAMES <- c(
   "entropy_corrected", "entropy_correction_strength", "markov_time", "variable_markov_time",
   "variable_markov_damping", "variable_markov_min_scale", "preferred_number_of_modules", "preferred_number_of_levels",
   "preferred_number_of_levels_strength", "multilayer_relax_rate", "multilayer_relax_limit", "multilayer_relax_limit_up",
-  "multilayer_relax_limit_down", "multilayer_relax_by_jsd", "multilayer_relax_to_self", "non_redundant",
-  "non_redundant_exact", "seed", "num_trials", "core_loop_limit",
-  "core_level_limit", "tune_iteration_limit", "core_loop_codelength_threshold", "tune_iteration_relative_threshold",
-  "fast_hierarchical_solution", "hier_from_blocks", "columnar_check", "columnar_two_level",
-  "columnar", "inner_parallelization", "parallel_trials", "converge",
-  "num_threads", "threads", "prefer_modular_solution", "num_random_moves",
-  "max_degree_for_random_moves"
+  "multilayer_relax_limit_down", "multilayer_relax_by_jsd", "multilayer_relax_to_self", "multilayer_layerwise_start",
+  "non_redundant", "non_redundant_exact", "seed", "num_trials",
+  "core_loop_limit", "core_level_limit", "tune_iteration_limit", "core_loop_codelength_threshold",
+  "tune_iteration_relative_threshold", "fast_hierarchical_solution", "hier_from_blocks", "columnar_check",
+  "columnar_two_level", "columnar", "inner_parallelization", "parallel_trials",
+  "converge", "num_threads", "threads", "prefer_modular_solution",
+  "num_random_moves", "max_degree_for_random_moves"
 )
 
 OPTION_DEFAULTS <- list(
@@ -186,6 +187,7 @@ OPTION_DEFAULTS <- list(
   multilayer_relax_limit_down = NULL,
   multilayer_relax_by_jsd = FALSE,
   multilayer_relax_to_self = FALSE,
+  multilayer_layerwise_start = FALSE,
   non_redundant = FALSE,
   non_redundant_exact = FALSE,
   seed = 123L,
@@ -306,6 +308,7 @@ REMOVED_OPTIONS <- list(
 #'   \item{`multilayer_relax_limit_down`}{Limit relaxation downward to this many lower neighboring layer ids. Use a negative value to allow relaxation to any lower layer.}
 #'   \item{`multilayer_relax_by_jsd`}{Weight multilayer relaxation by out-link similarity measured with Jensen-Shannon divergence.}
 #'   \item{`multilayer_relax_to_self`}{On relaxation, link a state node to its own physical node in the target layer instead of spreading to its out-neighbors. Builds a smaller state network with the same flow as the default.}
+#'   \item{`multilayer_layerwise_start`}{Start the search within each layer: state nodes first join modules of their own layer only, and the search then goes on across the layers. Faster on many layers with a low relax rate, but can find a worse partition when the layers are strongly coupled. For multilayer input with intra-layer links only, relaxed by node strength without a relax limit.}
 #'   \item{`non_redundant`}{Use the non-redundant code: a module's exit codebook excludes the module just left (no impossible immediate re-entry) and the first visit after entering uses a separate enter codebook (no impossible immediate exit). Scored by what that code costs on the walk, the generative map equation: the sum of its codebooks' cross-entropies against the flow they carry, which is an exact codelength, an exact negative log-likelihood, and a function of the flow model. Runs on the non-recursive columnar engine (implies --columnar). Supports undirected and directed flow, recorded teleportation, and the composable objectives (metadata, memory/state, multilayer, entropy bias, preferred number of modules), since the non-redundant code restricts which walk steps are possible, independently of which codebook a step is coded in. Cannot be combined with the lossy (rate-distortion) objective, whose noise credit is derived against the standard map equation.}
 #'   \item{`non_redundant_exact`}{Reserved, currently inert: with --non-redundant, drive the leaf move loop with the exact O(m) leave-one-out exit sweep instead of the O(1) adaptive power-series delta. The leaf move loop is not non-redundant-aware (it optimizes the base map equation, and the generative map equation drives the structural search), so neither variant exists and this option does not change the result.}
 #' }
@@ -356,11 +359,27 @@ infomap_options <- function(...) {
   opts
 }
 
+# A logical option as TRUE or FALSE, NULL when unset. isTRUE() read any
+# other value as FALSE without a word, so directed = 1 ran undirected and
+# two_level = 1 was dropped (#1454). Name the option instead of guessing.
+.flag_value <- function(value, name) {
+  if (is.null(value)) {
+    return(NULL)
+  }
+  if (!is.logical(value) || length(value) != 1L || is.na(value)) {
+    stop(
+      sprintf("%s must be TRUE or FALSE.", name),
+      call. = FALSE
+    )
+  }
+  value
+}
+
 .append_specs <- function(parts, opts, specs) {
   for (spec in specs) {
     value <- opts[[spec$name]]
     if (identical(spec$type, "flag")) {
-      if (isTRUE(value)) parts <- c(parts, spec$flag)
+      if (isTRUE(.flag_value(value, spec$name))) parts <- c(parts, spec$flag)
       next
     }
     include <- if (is.null(spec$include)) function(v) !is.null(v) && !identical(v, spec$default) else spec$include
@@ -430,32 +449,20 @@ format_value <- function(value, name = NULL) {
     }
     return(sprintf("%.17g", value))
   }
-  # Everything else, checked on the way out rather than by input type.
-  # Rendered options travel to the engine as one whitespace-separated argument
-  # string with no quoting support, so a value containing whitespace is split
-  # into separate tokens: an out_name of "my run" became "--out-name my run",
-  # the name truncated to "my" and "run" silently taken as the output
-  # directory. Quoting cannot fix it -- the C++ side splits on whitespace and
-  # does not strip quotes, so '--out-name "my run"' yields the literal name
-  # '"my'. This is the single exit that can produce whitespace: a character
-  # value, but also a factor or a POSIXct, which arrive with their own
-  # as.character() rendering ("2026-07-26 08:30:00" splits exactly like a path
-  # with a space). Checking the rendered text covers those without having to
-  # enumerate them. Same contract as Python's _validate_option_arg_strings.
-  text <- as.character(value)
-  if (grepl("[[:space:]]", text)) {
-    stop(
-      sprintf(
-        paste0("%s = \"%s\" contains whitespace, which the engine argument ",
-               "string cannot carry (arguments are split on whitespace, with ",
-               "no quoting). Use a whitespace-free value."),
-        label,
-        text
-      ),
-      call. = FALSE
-    )
+  # Everything else is quoted on the way out when it needs it, whatever type
+  # produced the text: a character value, but also a factor or a POSIXct,
+  # which arrive with their own as.character() rendering.
+  .quote_arg(as.character(value))
+}
+
+# Write one argument so that the engine reads it back whole. The engine splits
+# its argument string at blanks outside double quotes, and reads "" inside
+# quotes as one quote character.
+.quote_arg <- function(text) {
+  if (nzchar(text) && !grepl("[[:space:]\"]", text)) {
+    return(text)
   }
-  text
+  paste0("\"", gsub("\"", "\"\"", text, fixed = TRUE), "\"")
 }
 
 #' Render an Infomap options list to a CLI argument string
@@ -464,20 +471,12 @@ format_value <- function(value, name = NULL) {
 #' directly to [Infomap()] or `Infomap$run()`.
 #'
 #' @section Values containing whitespace:
-#' Options reach the engine as one whitespace-separated argument string,
-#' which has no quoting and no escaping, so a value containing a space
-#' cannot survive the trip -- quotes are not stripped, and
-#' `--out-name "my run"` would set the name to the literal `"my`. Such a
-#' value is refused, naming the option, rather than truncated silently.
-#' The check runs when options are rendered, not when they are built, so
-#' `infomap_options(out_name = "my run")` returns a list and the error
-#' comes from `construct_args()` -- or from `Infomap()` / `$run()`, which
-#' render internally. The Python binding differs here: it validates when
-#' its `Options` object is constructed. This
-#' applies to every path and free-string option, and is a limitation of the
-#' engine boundary shared with the Python and JavaScript bindings and the
-#' command line. Rename the file, or use a directory whose path has no
-#' spaces. A raw `args` string is passed through unvalidated.
+#' Options reach the engine as one argument string, which the engine splits
+#' at blanks outside double quotes. A value that holds a blank, such as an
+#' output name of two words or a path with a space, is quoted when it is
+#' rendered and arrives whole. A raw `args` string is passed on as written,
+#' so put double quotes around such a value there yourself. Inside quotes,
+#' two double quotes in a row stand for one.
 #'
 #' @param args Optional raw argument string to prepend.
 #' @param opts Options list from [infomap_options()] (or `NULL`).
@@ -505,8 +504,9 @@ construct_args <- function(args = NULL, opts = NULL) {
 
   parts <- .append_specs(parts, opts, INPUT_OPTIONS)
 
-  if ((!is.null(opts$include_self_links) && !isTRUE(opts$include_self_links)) ||
-      isTRUE(opts$no_self_links)) {
+  include_self_links <- .flag_value(opts$include_self_links, "include_self_links")
+  if ((!is.null(include_self_links) && !include_self_links) ||
+      isTRUE(.flag_value(opts$no_self_links, "no_self_links"))) {
     parts <- c(parts, "--no-self-links")
   }
 
@@ -521,8 +521,9 @@ construct_args <- function(args = NULL, opts = NULL) {
   }
   parts <- .append_specs(parts, opts, ALGORITHM_OPTIONS)
 
-  if (!is.null(opts$directed)) {
-    parts <- c(parts, if (isTRUE(opts$directed)) "--directed" else "--flow-model undirected")
+  directed <- .flag_value(opts$directed, "directed")
+  if (!is.null(directed)) {
+    parts <- c(parts, if (directed) "--directed" else "--flow-model undirected")
   }
   parts <- .append_specs(parts, opts, ACCURACY_OPTIONS)
 

@@ -12,9 +12,10 @@ on:
         type: boolean
         default: true
       full-matrix:
-        # When false, the tests job runs only the current R release, not oldrel.
-        # ci.yml sets this false on pull_request to halve the R matrix (oldrel is
-        # still covered on every push to master); everything else gets both.
+        # When false (ci.yml on pull_request), the tests job runs only the current
+        # R release on Linux and Windows, and the r-universe simulation is
+        # skipped. The merge queue and every push to master run the full set:
+        # oldrel, macOS, and the r-universe simulation.
         required: false
         type: boolean
         default: true
@@ -27,7 +28,11 @@ permissions:
   contents: read
 
 jobs:
+  # With tests on, this check is a step of the ubuntu release test leg instead
+  # (~15 s; a runner of its own counted against the free plan's 20 concurrent
+  # jobs). It stays a job here for the callers that build without testing.
   swig-freshness:
+    if: ${{ !inputs.run-tests }}
     name: R SWIG freshness
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -62,10 +67,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-15, windows-2025-vs2026]
-        # oldrel only when full-matrix is set (push/dispatch/release); PRs run
-        # release alone to keep this at 3 jobs -- the Windows leg is the CI
-        # critical path. oldrel regressions surface on the next push to master.
+        # PRs run R release on Linux and Windows only (2 jobs, not 6); the merge
+        # queue adds macOS and oldrel before anything lands on master.
+        os: ${{ inputs.full-matrix && fromJSON('["ubuntu-24.04", "macos-15", "windows-2025-vs2026"]') || fromJSON('["ubuntu-24.04", "windows-2025-vs2026"]') }}
         r: ${{ inputs.full-matrix && fromJSON('["release", "oldrel"]') || fromJSON('["release"]') }}
 
     defaults:
@@ -78,8 +82,35 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
 
+      - name: Use a fast apt mirror
+        # A republish of a release tag that predates the action checks out a
+        # tree without it.
+        if: hashFiles('.github/actions/use-fast-apt-mirror/action.yml') != ''
+        uses: ./.github/actions/use-fast-apt-mirror
+
+      # On Linux these two steps go through apt, which has stalled on a slow
+      # mirror until the job timeout (60 min, several times in Nov 2026). Each
+      # gets a bounded attempt; on a timeout, use-fast-apt-mirror clears the
+      # stalled apt and flips the mirror order, and the step runs once more.
       - name: Set up R
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        id: setup-r
+        continue-on-error: true
+        timeout-minutes: 6
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
+        with:
+          r-version: ${{ matrix.r }}
+          use-public-rspm: true
+
+      - name: Reset apt for the R setup retry
+        if: steps.setup-r.outcome == 'failure' && hashFiles('.github/actions/use-fast-apt-mirror/action.yml') != ''
+        uses: ./.github/actions/use-fast-apt-mirror
+        with:
+          retry: "true"
+
+      - name: Set up R (retry)
+        if: steps.setup-r.outcome == 'failure'
+        timeout-minutes: 12
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           r-version: ${{ matrix.r }}
           use-public-rspm: true
@@ -99,6 +130,14 @@ jobs:
         with:
           python-version: "3.14"
 
+      - name: Set up SWIG
+        if: matrix.os == 'ubuntu-24.04' && matrix.r == 'release'
+        uses: ./.github/actions/setup-swig
+
+      - name: Verify tracked SWIG outputs
+        if: matrix.os == 'ubuntu-24.04' && matrix.r == 'release'
+        run: make test-r-swig-freshness
+
       # roxygen2 is version-pinned rather than `any::`: its output is
       # version-dependent (8.0.0 rewrites the whole R6 section), so the tracked man
       # pages only match one version and make test-r-man-freshness asserts it. Keep
@@ -106,7 +145,31 @@ jobs:
       # Note extra-packages is a list of package refs, not a script: a '#' line
       # inside the block is parsed as a package name, not a comment.
       - name: Install R package dependencies
-        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        id: r-deps
+        continue-on-error: true
+        timeout-minutes: 8
+        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
+        with:
+          working-directory: interfaces/R/infomap
+          extra-packages: |
+            any::testthat
+            any::igraph
+            any::knitr
+            any::rmarkdown
+            any::tibble
+            any::rcmdcheck
+            roxygen2@7.3.3
+
+      - name: Reset apt for the R dependency retry
+        if: steps.r-deps.outcome == 'failure' && hashFiles('.github/actions/use-fast-apt-mirror/action.yml') != ''
+        uses: ./.github/actions/use-fast-apt-mirror
+        with:
+          retry: "true"
+
+      - name: Install R package dependencies (retry)
+        if: steps.r-deps.outcome == 'failure'
+        timeout-minutes: 15
+        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           working-directory: interfaces/R/infomap
           extra-packages: |
@@ -182,8 +245,35 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
 
+      - name: Use a fast apt mirror
+        # A republish of a release tag that predates the action checks out a
+        # tree without it.
+        if: hashFiles('.github/actions/use-fast-apt-mirror/action.yml') != ''
+        uses: ./.github/actions/use-fast-apt-mirror
+
+      # On Linux these two steps go through apt, which has stalled on a slow
+      # mirror until the job timeout (60 min, several times in Nov 2026). Each
+      # gets a bounded attempt; on a timeout, use-fast-apt-mirror clears the
+      # stalled apt and flips the mirror order, and the step runs once more.
       - name: Set up R
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        id: setup-r
+        continue-on-error: true
+        timeout-minutes: 6
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
+        with:
+          r-version: release
+          use-public-rspm: true
+
+      - name: Reset apt for the R setup retry
+        if: steps.setup-r.outcome == 'failure' && hashFiles('.github/actions/use-fast-apt-mirror/action.yml') != ''
+        uses: ./.github/actions/use-fast-apt-mirror
+        with:
+          retry: "true"
+
+      - name: Set up R (retry)
+        if: steps.setup-r.outcome == 'failure'
+        timeout-minutes: 12
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           r-version: release
           use-public-rspm: true
@@ -194,7 +284,27 @@ jobs:
           python-version: "3.14"
 
       - name: Install R package dependencies
-        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        id: r-deps
+        continue-on-error: true
+        timeout-minutes: 8
+        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
+        with:
+          working-directory: interfaces/R/infomap
+          extra-packages: |
+            any::knitr
+            any::rmarkdown
+            any::igraph
+
+      - name: Reset apt for the R dependency retry
+        if: steps.r-deps.outcome == 'failure' && hashFiles('.github/actions/use-fast-apt-mirror/action.yml') != ''
+        uses: ./.github/actions/use-fast-apt-mirror
+        with:
+          retry: "true"
+
+      - name: Install R package dependencies (retry)
+        if: steps.r-deps.outcome == 'failure'
+        timeout-minutes: 15
+        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           working-directory: interfaces/R/infomap
           extra-packages: |
@@ -236,7 +346,7 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
 
       - name: Set up R
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           r-version: ${{ matrix.r }}
           use-public-rspm: true
@@ -257,7 +367,7 @@ jobs:
           python-version: "3.14"
 
       - name: Install R package dependencies
-        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           working-directory: interfaces/R/infomap
 
@@ -348,7 +458,10 @@ jobs:
           if-no-files-found: error
 
   r-universe-simulation:
-    if: inputs.run-tests
+    # Merge queue and master only: it repeats the package build the way
+    # r-universe does it, which the tests job already covers on PRs except for
+    # packaging details.
+    if: inputs.run-tests && inputs.full-matrix
     name: R r-universe simulation
     runs-on: ubuntu-24.04
     timeout-minutes: 60
@@ -363,8 +476,35 @@ jobs:
         with:
           ref: ${{ inputs.ref || github.sha }}
 
+      - name: Use a fast apt mirror
+        # A republish of a release tag that predates the action checks out a
+        # tree without it.
+        if: hashFiles('.github/actions/use-fast-apt-mirror/action.yml') != ''
+        uses: ./.github/actions/use-fast-apt-mirror
+
+      # On Linux these two steps go through apt, which has stalled on a slow
+      # mirror until the job timeout (60 min, several times in Nov 2026). Each
+      # gets a bounded attempt; on a timeout, use-fast-apt-mirror clears the
+      # stalled apt and flips the mirror order, and the step runs once more.
       - name: Set up R
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        id: setup-r
+        continue-on-error: true
+        timeout-minutes: 6
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
+        with:
+          r-version: release
+          use-public-rspm: true
+
+      - name: Reset apt for the R setup retry
+        if: steps.setup-r.outcome == 'failure' && hashFiles('.github/actions/use-fast-apt-mirror/action.yml') != ''
+        uses: ./.github/actions/use-fast-apt-mirror
+        with:
+          retry: "true"
+
+      - name: Set up R (retry)
+        if: steps.setup-r.outcome == 'failure'
+        timeout-minutes: 12
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           r-version: release
           use-public-rspm: true
@@ -375,7 +515,29 @@ jobs:
           python-version: "3.14"
 
       - name: Install R package dependencies
-        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        id: r-deps
+        continue-on-error: true
+        timeout-minutes: 8
+        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
+        with:
+          working-directory: interfaces/R/infomap
+          extra-packages: |
+            any::testthat
+            any::igraph
+            any::knitr
+            any::rmarkdown
+            any::tibble
+
+      - name: Reset apt for the R dependency retry
+        if: steps.r-deps.outcome == 'failure' && hashFiles('.github/actions/use-fast-apt-mirror/action.yml') != ''
+        uses: ./.github/actions/use-fast-apt-mirror
+        with:
+          retry: "true"
+
+      - name: Install R package dependencies (retry)
+        if: steps.r-deps.outcome == 'failure'
+        timeout-minutes: 15
+        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           working-directory: interfaces/R/infomap
           extra-packages: |

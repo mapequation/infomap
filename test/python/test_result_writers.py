@@ -4,7 +4,7 @@ The blessed path can write the mapequation.org tool files: the
 result-artifact writers (tree/ftree/clu/Newick/JSON/CSV) live on
 :class:`Result`, the network-describing writers (pajek/state network) on
 :class:`Network`, and :class:`Infomap` keeps its full historical set through
-2.x. Result writers are generation-guarded like all node-level access.
+2.x. Result writers are generation-guarded like every walk over the engine.
 """
 
 from __future__ import annotations

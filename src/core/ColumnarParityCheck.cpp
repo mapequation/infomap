@@ -138,8 +138,8 @@ void ColumnarMapEquation::aggregate(const std::vector<InfoNode*>& leafNodes)
 
   for (std::size_t i = 0; i < nLeaves; ++i) {
     InfoNode* s = leafNodes[i];
-    for (InfoEdge* e : s->outEdges()) {
-      auto tIt = leafId.find(e->target);
+    for (const InfoEdge& edge : s->outEdges()) {
+      auto tIt = leafId.find(edge.neighbour);
       if (tIt == leafId.end())
         continue; // target not a leaf in this set (shouldn't happen)
       int a = m_leafParentMod[i];
@@ -147,7 +147,7 @@ void ColumnarMapEquation::aggregate(const std::vector<InfoNode*>& leafNodes)
       if (a == b)
         continue; // intra-module edge: no contribution to module enter/exit
 
-      const double f = e->data.flow;
+      const double f = edge.flow;
       const double half = f / 2.0;
       while (m_modDepth[a] > m_modDepth[b]) {
         if (m_undirected) {

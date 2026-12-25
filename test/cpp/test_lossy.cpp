@@ -36,6 +36,7 @@ TEST_CASE("Lossy: rejects unsupported configurations [fast][core][lossy]")
   };
   throws("--lossy --directed");
   throws("--lossy --flow-model directed");
+  throws("--lossy --flow-model undirdir");
   throws("--lossy --meta-data foo.txt");
   throws("--lossy --regularized");
   throws("--lossy --recorded-teleportation");
@@ -126,6 +127,17 @@ TEST_CASE("Lossy: the undirected-flow guard is reachable from the input, not onl
     InfomapWrapper im(defaultFlags("--lossy"));
     im.readInputData(networkFixturePath("twotriangles_flow.net"));
     im.setFlowModel(FlowModel::directed);
+    CHECK(messageOf([&] { im.run(); }) == "--lossy requires undirected flow");
+  }
+
+  SUBCASE("embedder setting --flow-model undirdir on a live instance")
+  {
+    // undirdir has an undirected steady state but a directed coding. The flag check
+    // rejects --lossy --flow-model undirdir, and the late guard used to let it through
+    // because it tested the flow, not the coding (#1354).
+    InfomapWrapper im(defaultFlags("--lossy"));
+    im.readInputData(networkFixturePath("twotriangles_flow.net"));
+    im.setFlowModel(FlowModel::undirdir);
     CHECK(messageOf([&] { im.run(); }) == "--lossy requires undirected flow");
   }
 }
@@ -223,6 +235,22 @@ TEST_CASE("Lossy: direct optimization at lambda 2 finds cliques standard and cha
   CHECK(im.codelength() == doctest::Approx(2.730915964229051).epsilon(1e-9));
   CHECK(im.getLossyRate() == doctest::Approx(2.4232236565367433).epsilon(1e-9));
   CHECK(im.getLossyDistortion() == doctest::Approx(0.15384615384615385).epsilon(1e-9));
+}
+
+TEST_CASE("Lossy: a noise module forms from nodes that share no links [fast][core][lossy]")
+{
+  // Each background node links to one node in each clique and to no other background
+  // node. Grouped, the 16 background nodes are noise for lambda < 4, but a group only
+  // lowers J from six nodes up, so no sequence of single improving moves reaches it.
+  // One trial in four lumps all 32 nodes into one module (J 4.684), and seeds reach
+  // different trees on different standard libraries (#342), so this takes the best of
+  // ten trials rather than trust one seed.
+  InfomapWrapper im("--seed 123 --num-trials 10 --silent --lossy --lambda 2");
+  im.readInputData(networkFixturePath("lossy_two_cliques_background.net"));
+  im.run();
+
+  checkCanonicalPartition(im, { { 1, 2, 3, 4, 5, 6, 7, 8 }, { 9, 10, 11, 12, 13, 14, 15, 16 }, { 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32 } });
+  CHECK(im.codelength() == doctest::Approx(4.411311162911786).epsilon(1e-9));
 }
 
 TEST_CASE("Lossy: lambda -> 0 lumps everything into one noise module [fast][core][lossy][columnar-contract]")

@@ -16,6 +16,7 @@
 #include "ColumnarLevel.h"
 #include "ObjectPool.h"
 #include "InfomapOptimizerBase.h"
+#include "VirtualLeafEdges.h"
 #include "iterators/InfomapIterator.h"
 #include "../io/ClusterMap.h"
 #include "../io/Network.h"
@@ -119,6 +120,36 @@ public:
   unsigned int numLeafNodes() const { return m_leafNodes.size(); }
 
   const std::vector<InfoNode*>& leafNodes() const { return m_leafNodes; }
+
+#ifndef SWIG
+  // The edges of a node. The leaf nodes of a network with its links in factored form have
+  // none of their own (see VirtualLeafEdges): theirs are written to the scratch space and
+  // are valid until it is used again. Every other node returns the edges it stores.
+  //
+  // While the search stays within the layers (--multilayer-layerwise-start), those leaf
+  // nodes have the edges of their own layer only, and so have the modules built from them.
+  using EdgeScratch = VirtualLeafEdges::Scratch;
+  bool haveVirtualLeafEdges() const noexcept { return m_virtualLeafEdges != nullptr; }
+  bool hasVirtualEdges(const InfoNode& node) const noexcept { return m_virtualLeafEdges != nullptr && m_virtualLeafEdges->owns(node); }
+  bool searchesWithinLayers() const noexcept { return m_searchesWithinLayers; }
+  InfoNode::edge_iterator_wrapper outEdges(InfoNode& node, EdgeScratch& scratch) const
+  {
+    return hasVirtualEdges(node) ? m_virtualLeafEdges->outEdges(node, scratch, leafEdgeScope()) : node.outEdges();
+  }
+  InfoNode::edge_iterator_wrapper inEdges(InfoNode& node, EdgeScratch& scratch) const
+  {
+    return hasVirtualEdges(node) ? m_virtualLeafEdges->inEdges(node, scratch, leafEdgeScope()) : node.inEdges();
+  }
+  unsigned int outDegree(const InfoNode& node) const noexcept
+  {
+    return hasVirtualEdges(node) ? m_virtualLeafEdges->outDegree(node, leafEdgeScope()) : node.outDegree();
+  }
+  unsigned int inDegree(const InfoNode& node) const noexcept
+  {
+    return hasVirtualEdges(node) ? m_virtualLeafEdges->inDegree(node, leafEdgeScope()) : node.inDegree();
+  }
+  unsigned int degree(const InfoNode& node) const noexcept { return outDegree(node) + inDegree(node); }
+#endif
 
   unsigned int numTopModules() const { return m_root.childDegree(); }
 
@@ -253,33 +284,70 @@ public:
   // Run
   // ===================================================
 
-  using InitialPartition = std::map<unsigned int, unsigned int>;
-
-  const InitialPartition& getInitialPartition() const { return m_initialPartition; }
-
-  InfomapBase& setInitialPartition(const InitialPartition& moduleIds)
+  // The initial partition, as parallel arrays: node nodeIds[i] starts in module
+  // moduleIds[i]. Ids are state ids on a higher-order network. Nodes not listed
+  // go to a neighbouring module or to a module of their own (see
+  // assignToNeighbouringModule); ids the network does not have are skipped; a
+  // node listed twice gets the module of its last row, with a warning. Every
+  // binding sets a partition through here, so it is validated and resolved
+  // against the network in one place (resolvePartition), once per run.
+  InfomapBase& setInitialPartition(const std::vector<unsigned int>& nodeIds,
+                                   const std::vector<unsigned int>& moduleIds)
   {
-    m_initialPartition = moduleIds;
-    m_multilayerInitialPartition.clear();
-    return *this;
+    return setInitialPartitionRows({}, nodeIds, moduleIds);
   }
 
   // Initial partition for a multilayer network keyed by physical identity, given
   // as parallel (layer_id, node_id, module_id) arrays. Resolution to state ids
-  // is deferred until the network is built (the state ids don't exist before
-  // then); see initTrialPartition. (issue #616)
+  // waits until the network is built (the state ids don't exist before then),
+  // and a (layer_id, node_id) the network does not have is an error. (issue #616)
   InfomapBase& setMultilayerInitialPartition(const std::vector<unsigned int>& layerIds,
                                              const std::vector<unsigned int>& nodeIds,
                                              const std::vector<unsigned int>& moduleIds)
   {
     if (layerIds.size() != nodeIds.size() || layerIds.size() != moduleIds.size())
       throw std::invalid_argument("setMultilayerInitialPartition: layer/node/module arrays must have equal length");
-    m_multilayerInitialPartition.assign(layerIds.size(), {});
-    for (std::size_t i = 0; i < layerIds.size(); ++i)
-      m_multilayerInitialPartition[i] = { layerIds[i], nodeIds[i], moduleIds[i] };
-    m_initialPartition.clear();
-    return *this;
+    return setInitialPartitionRows(layerIds, nodeIds, moduleIds);
   }
+
+  // The partition as last set: the arrays given to setInitialPartition or
+  // setMultilayerInitialPartition. The layer ids are empty unless the
+  // partition is multilayer.
+  const std::vector<unsigned int>& getInitialPartitionNodeIds() const { return m_initialPartition.nodeIds; }
+  const std::vector<unsigned int>& getInitialPartitionModuleIds() const { return m_initialPartition.moduleIds; }
+  const std::vector<unsigned int>& getInitialPartitionLayerIds() const { return m_initialPartition.layerIds; }
+
+#ifndef SWIG
+  const PartitionRows& initialPartition() const noexcept { return m_initialPartition; }
+
+  // The nodeId -> moduleId map form, kept for C++ callers. The partition is
+  // stored as PartitionRows; these convert.
+  using InitialPartition [[deprecated("use PartitionRows")]] = std::map<unsigned int, unsigned int>;
+
+  [[deprecated("use setInitialPartition(nodeIds, moduleIds)")]] InfomapBase& setInitialPartition(const std::map<unsigned int, unsigned int>& moduleIds)
+  {
+    std::vector<unsigned int> nodeIds;
+    std::vector<unsigned int> modules;
+    nodeIds.reserve(moduleIds.size());
+    modules.reserve(moduleIds.size());
+    for (const auto& nodeModule : moduleIds) {
+      nodeIds.push_back(nodeModule.first);
+      modules.push_back(nodeModule.second);
+    }
+    return setInitialPartition(nodeIds, modules);
+  }
+
+  // Empty for a multilayer partition, as before the rows replaced the map.
+  [[deprecated("use getInitialPartitionNodeIds() and getInitialPartitionModuleIds()")]] std::map<unsigned int, unsigned int> getInitialPartition() const
+  {
+    std::map<unsigned int, unsigned int> moduleIds;
+    if (m_initialPartition.hasLayers())
+      return moduleIds;
+    for (std::size_t i = 0; i < m_initialPartition.size(); ++i)
+      moduleIds[m_initialPartition.nodeIds[i]] = m_initialPartition.moduleIds[i];
+    return moduleIds;
+  }
+#endif
 
   void run(const std::string& parameters = "");
 
@@ -318,6 +386,24 @@ public:
 private:
   class RunSession;
 
+  InfomapBase& setInitialPartitionRows(const std::vector<unsigned int>& layerIds,
+                                       const std::vector<unsigned int>& nodeIds,
+                                       const std::vector<unsigned int>& moduleIds);
+
+  // A partition resolved against the leaf network: a module index per leaf node,
+  // ready for initPartition(modules). Depends only on the partition and the
+  // network, so a run resolves once and every trial, serial or parallel, reuses it.
+  struct ResolvedPartition {
+    std::vector<unsigned int> modules;
+    DuplicateClusterIds duplicates; // over the rows that reach a leaf node
+  };
+
+  // Map the rows' ids to leaf nodes, the last row winning for a repeated node;
+  // number the modules by ascending module id, counting only ids that got a
+  // node; and place the nodes no row reached. Layer ids, if any, are resolved
+  // through the network's (layer, node) -> state id map.
+  ResolvedPartition resolvePartition(const PartitionRows& partition, const Network& network) const;
+
   /**
    * Depth of the leftmost branch: follows firstChild to the first leaf. O(depth) where
    * numLevels is O(nodes), which is why the search uses it -- consolidateModules alone
@@ -338,7 +424,6 @@ private:
   {
     InfoNode& node = *m_nodePool.alloc(std::forward<Args>(args)...);
     node.m_pool = &m_nodePool;
-    node.m_edgePool = &m_edgePool;
     return node;
   }
 
@@ -377,6 +462,8 @@ private:
     // columnar correction's divisor have to be handed down rather than derived.
     subInfomap.m_optimizer->inheritNetworkPropertiesFrom(*m_optimizer);
     subInfomap.m_entropyBiasTotalDegree = m_entropyBiasTotalDegree;
+    // Its network is built from the edges of this instance's nodes
+    subInfomap.m_virtualLeafEdges = m_virtualLeafEdges;
     return subInfomap;
   }
 
@@ -510,18 +597,31 @@ private:
    * once however many trials there are (#1072). Not binding API: the bindings
    * set clusterDataFile and let the run do this.
    */
-  InfomapBase& initPartition(const ClusterMap& clusterData, bool hard = false);
-#endif
+  InfomapBase& initPartition(const ClusterMap& clusterData, bool hard = false, const std::vector<unsigned int>* resolvedModules = nullptr);
 
   /**
-   * Provide an initial partition of the network.
+   * Provide an initial partition of the network, resolved against the leaf network
+   * here (see resolvePartition).
    *
-   * @param clusterIds map from nodeId to clusterId, doesn't have to be complete
+   * @param partition (node id, module id) rows, doesn't have to be complete
    * @param hard If true, the provided clusters will not be splitted. This reduces the
    * effective network size during the optimization phase but the hard partitions are
    * after that replaced by the original nodes.
    */
-  InfomapBase& initPartition(const std::map<unsigned int, unsigned int>& clusterIds, bool hard = false);
+  InfomapBase& initPartition(const PartitionRows& partition, bool hard = false);
+
+  [[deprecated("use initPartition(const PartitionRows&, bool)")]] InfomapBase& initPartition(const std::map<unsigned int, unsigned int>& clusterIds, bool hard = false)
+  {
+    PartitionRows partition;
+    partition.nodeIds.reserve(clusterIds.size());
+    partition.moduleIds.reserve(clusterIds.size());
+    for (const auto& nodeModule : clusterIds) {
+      partition.nodeIds.push_back(nodeModule.first);
+      partition.moduleIds.push_back(nodeModule.second);
+    }
+    return initPartition(partition, hard);
+  }
+#endif
 
   /**
    * Provide an initial partition of the network.
@@ -538,7 +638,7 @@ private:
    *
    * @param modules Module indices for each node
    */
-  InfomapBase& initPartition(std::vector<unsigned int>& modules, bool hard = false);
+  InfomapBase& initPartition(const std::vector<unsigned int>& modules, bool hard = false);
 
   /**
    * Provide an initial hierarchical partition of the network
@@ -610,6 +710,11 @@ private:
   // ===================================================
 
   void hierarchicalPartition();
+
+  // After a fallback to one module has rebuilt the tree: the objective still holds the
+  // discarded partition's terms, which the run reports as its index and meta-data
+  // codelengths, and with one trial no best-tree restore rebuilds them.
+  void moveObjectiveToOneModule();
 
   void partition();
 
@@ -805,16 +910,28 @@ private:
 
   void findTopModulesRepeatedly(unsigned int maxLevels);
 
+  void findTopModulesWithinLayers();
+
+  // Start from the leaf nodes again, each in the top module it is in
+  void moveLeafNodesToTopModules();
+
   unsigned int fineTune();
 
   unsigned int coarseTune();
+
+  /**
+   * Partition a module on its own and set the index of each of its children to the
+   * sub-module found for it, from zero.
+   * @return the number of sub-modules
+   */
+  unsigned int findSubModules(InfoNode& module);
 
   /**
    * Return the number of effective core loops, i.e. not the last if not at coreLoopLimit
    */
   unsigned int optimizeActiveNetwork() { return m_optimizer->optimizeActiveNetwork(); }
 
-  void moveActiveNodesToPredefinedModules(std::vector<unsigned int>& modules)
+  void moveActiveNodesToPredefinedModules(const std::vector<unsigned int>& modules)
   {
     return m_optimizer->moveActiveNodesToPredefinedModules(modules);
   }
@@ -877,11 +994,23 @@ private:
    */
   unsigned int dissolveUnprofitableModules();
 
+  /**
+   * Flatten every module whose sub-tree codes worse than the module as a leaf
+   * module of all the leaves under it. Bottom-up, so a module is judged on what is
+   * left below it. Only -F on a seeded tree needs it: there the search keeps levels
+   * from the seed that no accept test has compared with the module flat (#1356).
+   * @return the number of modules flattened
+   */
+  unsigned int flattenUnprofitableModules();
+
   void queueTopModules(PartitionQueue& partitionQueue);
 
   void queueLeafModules(PartitionQueue& partitionQueue);
 
-  void partitionModuleRecursively(InfoNode& module, unsigned int level, detail::PartitionTaskRecord& record) const;
+  // The task body: partitionModule, with any exception kept on the record.
+  void partitionModuleRecursively(InfoNode& module, unsigned int level, detail::PartitionTaskRecord& record) const noexcept;
+
+  void partitionModule(InfoNode& module, unsigned int level, detail::PartitionTaskRecord& record) const;
 
 public:
   // ===================================================
@@ -938,6 +1067,9 @@ private:
   // Debug: *
   // ===================================================
 
+  // The codelength terms as text for a log line, or nothing while the log is muted.
+  std::string codelengthText() const;
+
   void printDebug() const { return m_optimizer->printDebug(); }
 
   // ===================================================
@@ -949,11 +1081,23 @@ protected:
   // reclaimed by ~m_root before the pool storage is dropped. Destruction runs
   // in reverse declaration order.
   NodePool m_nodePool;
-  EdgePool m_edgePool;
   InfoNode m_root;
   std::vector<InfoNode*> m_leafNodes;
   std::vector<InfoNode*> m_moduleNodes;
   std::vector<InfoNode*>* m_activeNetwork = nullptr;
+#ifndef SWIG
+  // The edges of the leaf nodes built from a network with its links in factored form.
+  // The instance that built them owns them; an instance for a sub-network reads the
+  // edges of its parent's nodes through the pointer.
+  std::unique_ptr<VirtualLeafEdges> m_ownVirtualLeafEdges;
+  const VirtualLeafEdges* m_virtualLeafEdges = nullptr;
+  // Set while findTopModulesWithinLayers() moves nodes
+  bool m_searchesWithinLayers = false;
+  VirtualLeafEdges::Scope leafEdgeScope() const noexcept
+  {
+    return m_searchesWithinLayers ? VirtualLeafEdges::Scope::WithinLayer : VirtualLeafEdges::Scope::All;
+  }
+#endif
 
   std::vector<InfoNode*> m_originalLeafNodes;
 
@@ -1014,10 +1158,9 @@ protected:
   double m_columnarSeedCodelength = -1.0;
 
   Network m_network;
-  InitialPartition m_initialPartition; // nodeId -> moduleId
-  // Pending physical multilayer partition: {layer_id, node_id, module_id} rows,
-  // resolved to state ids in initTrialPartition once the network is built.
-  std::vector<std::array<unsigned int, 3>> m_multilayerInitialPartition;
+  // As set: physical multilayer rows stay keyed by (layer_id, node_id) until
+  // the run resolves them against the built network.
+  PartitionRows m_initialPartition;
 
   const unsigned int SUPER_LEVEL_ADDITION = 1 << 20;
   bool m_isMain = true;

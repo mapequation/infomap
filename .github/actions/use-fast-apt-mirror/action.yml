@@ -1,0 +1,79 @@
+name: Use a fast apt mirror
+description: >-
+  Set the order of the Ubuntu mirrors apt uses, and give apt short connection
+  timeouts. Azure (the runner image's default) goes first, the Ubuntu archive
+  second. The image reads its archive from mirror+file:/etc/apt/apt-mirrors.txt,
+  where apt falls back to the next line only when a mirror fails, not when it
+  is slow, so the order is what matters. Until Dec 2026 a kernel.org mirror
+  went first, because Azure was slow in Oct 2026; by Dec, kernel.org did not
+  answer from the runners at all (`Ign` after 15 s), and the fallback to the
+  Ubuntu archive then stalled, so the first R setup attempt hit its 6-minute
+  timeout in most runs and the ccache install sat until the 60-minute job
+  timeout. No-op off Linux.
+inputs:
+  retry:
+    description: >-
+      "true" after an apt step stalled and was stopped by its timeout: clear the
+      apt and dpkg processes and locks it left behind, and reverse the current
+      mirror order, so the retry does not stall on the same mirror.
+    required: false
+    default: "false"
+runs:
+  using: composite
+  steps:
+    # Give up on a silent connection after 30 s instead of apt's default 120 s,
+    # and retry it. This does not catch a mirror that trickles data: setup-r's
+    # apt-get update sat on archive.ubuntu.com for the full 60-minute job timeout
+    # several times in Nov and Dec 2026, after the kernel.org mirror had timed out. The
+    # steps that run apt therefore carry their own timeout and one retry, which
+    # passes retry: "true" here first.
+    - name: Set apt timeouts
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        printf '%s\n' \
+          'Acquire::Retries "3";' \
+          'Acquire::http::Timeout "30";' \
+          'Acquire::https::Timeout "30";' \
+          'DPkg::Lock::Timeout "120";' \
+          | sudo tee /etc/apt/apt.conf.d/80-ci-timeouts
+
+    # A step timeout kills the action, not always the apt-get or dpkg it started,
+    # and those keep holding the locks the retry needs.
+    - name: Clear a stalled apt run
+      if: runner.os == 'Linux' && inputs.retry == 'true'
+      shell: bash
+      run: |
+        sudo pkill -9 -x apt-get || true
+        sudo pkill -9 -x apt || true
+        sudo pkill -9 -x dpkg || true
+        sudo pkill -9 -f '/usr/lib/apt/methods/' || true
+        sudo rm -f /var/lib/dpkg/lock /var/lib/dpkg/lock-frontend /var/lib/apt/lists/lock /var/cache/apt/archives/lock
+        sudo dpkg --configure -a || true
+
+    - name: Reorder apt mirrors
+      if: runner.os == 'Linux'
+      shell: bash
+      env:
+        RETRY: ${{ inputs.retry }}
+      run: |
+        ubuntu='http://archive.ubuntu.com/ubuntu/'
+        azure='http://azure.archive.ubuntu.com/ubuntu/'
+        order=("$azure" "$ubuntu")
+        # A retry swaps whatever order is in place now, not the default: a job
+        # whose R setup already retried runs the Ubuntu archive first, and a
+        # stalled dependency install after it should move back to Azure.
+        if [ "$RETRY" = "true" ]; then
+          current="$(head -n 1 /etc/apt/apt-mirrors.txt 2>/dev/null | cut -f 1)"
+          if [ "$current" = "$azure" ]; then
+            order=("$ubuntu" "$azure")
+          fi
+        fi
+        for i in 0 1; do
+          printf '%s\tpriority:%d\n' "${order[$i]}" "$((i + 1))"
+        done | sudo tee /etc/apt/apt-mirrors.txt
+        # An image that lists the archive directly instead of through the
+        # mirror list would bypass the file above.
+        first="${order[0]%/}"
+        sudo sed -i -E "s#https?://(azure\.archive\.ubuntu\.com|archive\.ubuntu\.com|mirrors\.edge\.kernel\.org)/ubuntu#${first}#g" \
+          /etc/apt/sources.list.d/*.sources /etc/apt/sources.list 2>/dev/null || true

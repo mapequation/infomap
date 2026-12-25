@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from .._optional import require_scipy_sparse
-from ._arrays import undirected_edge_items
+from ._arrays import add_labelled_nodes, add_link_arrays, fold_undirected
 
 # No user-facing API: the adapter (add_scipy_sparse_matrix) is reached through
 # Network.from_scipy_sparse_matrix / infomap.run(A). Empty __all__ so the
@@ -46,6 +46,10 @@ def _validate_weights(coo: Any) -> None:
     import numpy as np
 
     data = coo.data
+    # Checked before the values: a cast to float drops the imaginary part of a
+    # complex weight, and a link whose weight is all imaginary with it.
+    if data.dtype.kind not in "biuf":
+        raise ValueError(f"`A` must hold real numeric weights, not dtype {data.dtype}.")
     if data.size == 0:
         return
     if bool(np.isnan(data).any()):
@@ -56,17 +60,21 @@ def _validate_weights(coo: Any) -> None:
         )
 
 
-def _edge_items(coo: Any, *, directed: bool, weighted: bool):
-    triples = (
-        (int(source), int(target), float(value) if weighted else 1.0)
-        for source, target, value in zip(coo.row, coo.col, coo.data, strict=True)
-    )
+def _link_columns(coo: Any, *, directed: bool, weighted: bool) -> tuple[Any, Any, Any]:
+    """The links of ``coo`` as source, target and weight columns.
+
+    Stored zeros are skipped, so ``weighted=False`` agrees with
+    ``weighted=True``, where the engine drops zero-weight links.
+    """
+    sources, targets, weights = coo.row, coo.col, coo.data
+    if not weights.all():
+        keep = weights != 0
+        sources, targets, weights = sources[keep], targets[keep], weights[keep]
+    if not weighted:
+        weights = None
     if directed:
-        yield from triples
-        return
-    # The coo matrix already had sum_duplicates() applied, so same-(i,j) weights
-    # are summed; undirected_edge_items then dedups across (i,j)/(j,i) keeping max.
-    yield from undirected_edge_items(triples)
+        return sources, targets, weights
+    return fold_undirected(sources, targets, weights)
 
 
 def add_scipy_sparse_matrix(
@@ -107,12 +115,7 @@ def add_scipy_sparse_matrix(
     if directed:
         infomap._core.note_inferred_flow_model("directed")
 
-    for internal_id, label in internal_to_label.items():
-        infomap.add_node(internal_id, name=label if isinstance(label, str) else None)
-
-    for source, target, weight in _edge_items(
-        coo, directed=directed, weighted=weighted
-    ):
-        infomap.add_link(source, target, weight)
+    add_labelled_nodes(infomap, labels)
+    add_link_arrays(infomap, *_link_columns(coo, directed=directed, weighted=weighted))
 
     return internal_to_label

@@ -1988,7 +1988,8 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
 
   double bestBuildL = std::numeric_limits<double>::infinity();
   ColumnarStack best;
-  [[maybe_unused]] unsigned int bestSuperAgg = 0; // reported under COLUMNAR_DEBUG
+  unsigned int bestSuperAgg = 0; // reported under COLUMNAR_DEBUG
+  (void)bestSuperAgg;
   bool bestBottomConverged = false;
 
   for (unsigned int superAgg : kSuperAggSettings) {

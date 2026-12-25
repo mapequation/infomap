@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..errors import InfomapError
+
+if TYPE_CHECKING:
+    from anndata import AnnData
 
 # The GraphRAG tools are conceptually part of the ``tl`` namespace, so their
 # public names are re-exported here. tl.graphrag has no module-scope
@@ -125,13 +128,10 @@ def _copy_anndata_like(adata: Any) -> Any:
     return copy_method()
 
 
-def _module_labels(im: Any, mapping: dict[int, Any], obs_names: list[Any]) -> list[str]:
+def _module_labels(im: Any, n_obs: int) -> list[str]:
     modules = im._result.modules()
-    modules_by_obs_name = {
-        mapping[internal_id]: module_id for internal_id, module_id in modules.items()
-    }
     try:
-        return [str(modules_by_obs_name[obs_name]) for obs_name in obs_names]
+        return [str(modules[index]) for index in range(n_obs)]
     except KeyError as exc:
         raise InfomapError(
             "Could not align Infomap modules with `adata.obs_names`."
@@ -139,7 +139,7 @@ def _module_labels(im: Any, mapping: dict[int, Any], obs_names: list[Any]) -> li
 
 
 def infomap(
-    adata: Any,
+    adata: AnnData,
     *,
     adjacency: Any = None,
     directed: bool = False,
@@ -148,9 +148,10 @@ def infomap(
     neighbors_key: str | None = None,
     obsp: str | None = None,
     copy: bool = False,
+    random_state: int | None = None,
     args: str | None = None,
     **infomap_options: Any,
-) -> Any:
+) -> AnnData | None:
     """Run Infomap on an AnnData observation graph.
 
     This function follows Scanpy ``tl`` conventions: by default it reads
@@ -160,7 +161,7 @@ def infomap(
 
     Parameters
     ----------
-    adata : AnnData
+    adata : ~anndata.AnnData
         An AnnData-like object with ``.obs``, ``.obsp``, ``.uns``, and
         ``.obs_names``.
     adjacency : sparse matrix, optional
@@ -187,6 +188,10 @@ def infomap(
     copy : bool, optional
         Operate on (and return) a copy of ``adata`` instead of modifying it
         in place. Default ``False``.
+    random_state : int, optional
+        Scanpy's name for the random seed, passed to Infomap as ``seed``.
+        Default ``None`` keeps Infomap's own default seed. Mutually exclusive
+        with ``seed``.
     args : str, optional
         Raw Infomap CLI arguments passed to :class:`~infomap.Infomap`.
     **infomap_options
@@ -195,7 +200,7 @@ def infomap(
 
     Returns
     -------
-    AnnData or None
+    ~anndata.AnnData or None
         The annotated copy when ``copy=True``, otherwise ``None`` and
         ``adata`` is modified in place. In both cases,
         ``adata.obs[key_added]`` holds the module labels as a categorical
@@ -204,6 +209,11 @@ def infomap(
         number of top modules ``n_modules``, and the ``codelength``.
     """
     from .._facade import Infomap
+
+    if random_state is not None:
+        if "seed" in infomap_options:
+            raise ValueError("Pass only one of `random_state` and `seed`.")
+        infomap_options["seed"] = random_state
 
     pd = _import_pandas()
     n_obs = _validate_anndata_like(adata)
@@ -223,18 +233,18 @@ def infomap(
     # no_file_output (redundant on the library surface: no output directory ->
     # no files). Both stay overridable through infomap_options.
     im = Infomap(args=args, **infomap_options)
-    obs_names = list(adata.obs_names)
-    # Use the internal impl rather than the deprecated public
-    # add_scipy_sparse_matrix accessor the rest of the API steers away from.
-    mapping = im._add_scipy_sparse_matrix_impl(
+    # Cells are added by position, not by obs name: AnnData allows duplicate
+    # obs names (for example after concatenation), and the labels are written
+    # back by position anyway. Use the internal impl rather than the
+    # deprecated public add_scipy_sparse_matrix accessor.
+    im._add_scipy_sparse_matrix_impl(
         matrix,
         directed=directed,
         weighted=use_weights,
-        node_ids=obs_names,
     )
     result = im.run()
 
-    labels = _module_labels(im, mapping, obs_names)
+    labels = _module_labels(im, n_obs)
     try:
         categories = sorted({int(label) for label in labels})
     except (TypeError, ValueError) as exc:

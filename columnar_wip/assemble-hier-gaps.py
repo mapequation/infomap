@@ -42,7 +42,7 @@ HEADS = {  # heading prefix -> list of table specs, in document order
     "The overlapping family in full": [("pair", "FAM")],
     "`-F` on the family, old vs new": [("pair", "F10"), ("pair", "F1")],
     "The fast dial `-F`": [("cross", "C10", "F10")],
-    "The non-redundant map equation L": [("cross", "C10", "L10")],
+    "The non-redundant code": [("cross", "C10", "L10")],
     "OO vs columnar —": [("oo", "C2_10")],
     "OO vs columnar": [("oo", "C10")],
     "Old vs new object-oriented": [("pair", "OO10"), ("pair", "OO2_10")],
@@ -253,6 +253,10 @@ def spec_for(heading):
 def assemble(tsv, text):
     data, order = load(tsv)
     lines = text.split("\n")
+    headings = [ln.lstrip("# ") for ln in lines if re.match(r"#+ ", ln)]
+    for prefix in HEADS:
+        if not any(h.startswith(prefix) for h in headings):
+            print(f"warning: no section is titled {prefix!r}", file=sys.stderr)
     out = []
     i = 0
     specs, ti = None, 0
