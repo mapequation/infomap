@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,codelength partition,"graphology-communities-infomap: a directed graph, or directed: true, is searched with directed flow. It was searched with undirected flow, while detailed() reported directed: true. A flow model given in args still wins.",,1599

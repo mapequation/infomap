@@ -1,13 +1,13 @@
 from __future__ import annotations
 
 import warnings
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from numbers import Integral
 from typing import Any
 
 from .._optional import require_numpy
 from .._options import _external_stacklevel
-from ._arrays import undirected_edge_items
+from ._arrays import add_labelled_nodes, add_link_arrays, fold_undirected
 
 # No user-facing API: the adapter (add_edge_index) is reached through
 # Network.from_edge_index / infomap.run(edge_index). Empty __all__ so the
@@ -126,29 +126,6 @@ def _validate_edge_weight(edge_weight: Any, num_edges: int):
     return weights
 
 
-def _edge_items(edge_index: Any, weights: Any, *, directed: bool):
-    # Normalise both weighted/unweighted shapes to fixed (source, target, weight)
-    # integer-coerced triples so the directed and undirected paths share one form.
-    triples: Iterable[tuple[int, int, float]]
-    if weights is None:
-        triples = (
-            (int(source), int(target), 1.0)
-            for source, target in zip(edge_index[0], edge_index[1], strict=True)
-        )
-    else:
-        triples = (
-            (int(source), int(target), float(weight))
-            for source, target, weight in zip(
-                edge_index[0], edge_index[1], weights, strict=True
-            )
-        )
-
-    if directed:
-        yield from triples
-        return
-    yield from undirected_edge_items(triples)
-
-
 def add_edge_index(
     infomap: Any,
     edge_index: Any,
@@ -191,12 +168,11 @@ def add_edge_index(
     if directed:
         infomap._core.note_inferred_flow_model("directed")
 
-    for internal_id, label in internal_to_label.items():
-        infomap.add_node(internal_id, name=label if isinstance(label, str) else None)
-
-    for source, target, weight in _edge_items(
-        edge_index_array, weights, directed=directed
-    ):
-        infomap.add_link(source, target, weight)
+    add_labelled_nodes(infomap, labels)
+    sources, targets = edge_index_array
+    if not directed:
+        # Each edge once, whichever way it is listed, with its largest weight.
+        sources, targets, weights = fold_undirected(sources, targets, weights)
+    add_link_arrays(infomap, sources, targets, weights)
 
     return internal_to_label

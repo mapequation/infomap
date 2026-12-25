@@ -13,7 +13,8 @@
 // JSON network input parser for the infomap-network v1.0 format (RFC #645).
 //
 // Parsing is order- and emitter-independent via two SAX passes (no DOM):
-//   pass 1 captures the root scalar discriminators (format/version/type/...),
+//   pass 1 captures the root scalar discriminators (format/version/type/...) and
+//          skips over the contents of the arrays,
 //   pass 2 streams `nodes`/`edges` into the same core network sink the text
 //   parser uses, so all network semantics are inherited from the core builder.
 //
@@ -31,6 +32,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
+#include <istream>
+#include <iterator>
 #include <limits>
 #include <set>
 #include <stdexcept>
@@ -168,7 +171,107 @@ namespace input {
       bool integral = false;
     };
 
-    // Pass 1: capture root scalars, skip the big arrays without materializing them.
+    // Reads a JSON document with the contents of every array and object below the root
+    // left out, so that the parser only sees the fields of the root itself. What is left
+    // out is not checked; the parser does that when it reads the whole document.
+    class RootLevelReader {
+    public:
+      explicit RootLevelReader(std::istream& stream) : m_stream(stream), m_buffer(1U << 16U) {}
+
+      // The next character, or no value (false) at the end of the document.
+      bool next(char& c)
+      {
+        if (m_atOpening) {
+          m_atOpening = false;
+          return skipToClosing(c);
+        }
+        if (!get(c))
+          return false;
+        if (m_inString) {
+          if (m_escaped)
+            m_escaped = false;
+          else if (c == '\\')
+            m_escaped = true;
+          else if (c == '"')
+            m_inString = false;
+        } else if (c == '"') {
+          m_inString = true;
+        } else if (c == '{' || c == '[') {
+          m_atOpening = m_inRoot;
+          m_inRoot = true;
+        }
+        return true;
+      }
+
+    private:
+      bool get(char& c)
+      {
+        if (m_position == m_size) {
+          m_size = static_cast<std::size_t>(m_stream.rdbuf()->sgetn(m_buffer.data(), static_cast<std::streamsize>(m_buffer.size())));
+          m_position = 0;
+          if (m_size == 0)
+            return false;
+        }
+        c = m_buffer[m_position++];
+        return true;
+      }
+
+      bool skipToClosing(char& c)
+      {
+        std::size_t depth = 1;
+        while (get(c)) {
+          if (c == '"') {
+            while (get(c) && c != '"') {
+              if (c == '\\')
+                get(c);
+            }
+          } else if (c == '{' || c == '[') {
+            ++depth;
+          } else if ((c == '}' || c == ']') && --depth == 0) {
+            return true;
+          }
+        }
+        return false;
+      }
+
+      std::istream& m_stream;
+      std::vector<char> m_buffer;
+      std::size_t m_position = 0;
+      std::size_t m_size = 0;
+      bool m_inRoot = false;
+      bool m_inString = false;
+      bool m_escaped = false;
+      bool m_atOpening = false; // of an array or object below the root
+    };
+
+    // Lets the parser read from a RootLevelReader. A default-constructed iterator is the end.
+    class RootLevelIterator {
+    public:
+      using iterator_category = std::input_iterator_tag;
+      using value_type = char;
+      using difference_type = std::ptrdiff_t;
+      using pointer = const char*;
+      using reference = const char&;
+
+      RootLevelIterator() = default;
+      explicit RootLevelIterator(RootLevelReader& reader) : m_reader(&reader) { ++*this; }
+
+      reference operator*() const { return m_char; }
+      RootLevelIterator& operator++()
+      {
+        if (!m_reader->next(m_char))
+          m_reader = nullptr;
+        return *this;
+      }
+      bool operator==(const RootLevelIterator& other) const { return m_reader == other.m_reader; }
+      bool operator!=(const RootLevelIterator& other) const { return !(*this == other); }
+
+    private:
+      RootLevelReader* m_reader = nullptr;
+      char m_char = 0;
+    };
+
+    // Pass 1: capture root scalars.
     struct HeaderSaxHandler {
       JsonHeader& header;
       std::size_t objectDepth = 0;
@@ -835,7 +938,14 @@ namespace input {
     file.allowRewind();
 
     JsonHeader header;
-    {
+    try {
+      RootLevelReader reader(file.stream());
+      HeaderSaxHandler handler(header);
+      Json::sax_parse(RootLevelIterator(reader), RootLevelIterator(), &handler);
+    } catch (const std::runtime_error&) {
+      // Read the document in full, for the position of the error in it.
+      file.rewind();
+      header = JsonHeader {};
       HeaderSaxHandler handler(header);
       Json::sax_parse(file.stream(), &handler);
     }

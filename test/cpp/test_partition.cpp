@@ -1786,6 +1786,58 @@ TEST_CASE("InfoNode liftChildrenIntoParent is exactly reversible and commits lik
   CHECK_FALSE(first->liftChildrenIntoParent());
 }
 
+TEST_CASE("InfoNode takes over the children of other modules in order and is renewed around them [fast][core][partition][tree][ownership]")
+{
+  InfoNode root;
+  auto makeModule = [](unsigned int stateId, std::vector<unsigned int> children) {
+    auto* module = new InfoNode({}, stateId);
+    for (auto child : children)
+      module->addChild(new InfoNode({}, child));
+    return module;
+  };
+  auto* before = makeModule(10, { 1, 2 });
+  auto* kept = makeModule(20, { 3, 4, 5 });
+  auto* after = makeModule(30, { 6 });
+  auto* neighbour = makeModule(40, { 7 });
+  root.addChild(kept);
+  root.addChild(neighbour);
+  kept->addOutEdge(*neighbour, 1.0, 0.5);
+  kept->codelength = 2.0;
+  kept->physicalNodes.emplace_back(1, 0.1);
+  kept->stateNodes.push_back(3);
+
+  kept->appendChildrenOf(*after);
+  kept->prependChildrenOf(*before);
+
+  CHECK(before->childDegree() == 0);
+  CHECK(after->childDegree() == 0);
+  CHECK(kept->childDegree() == 6);
+  CHECK(childStateIds(*kept) == std::vector<unsigned int> { 1, 2, 3, 4, 5, 6 });
+  CHECK(kept->lastChild->stateId == 6);
+  unsigned int numBackwards = 0;
+  for (InfoNode* child = kept->lastChild; child != nullptr; child = child->previous) {
+    CHECK(child->parent == kept);
+    ++numBackwards;
+  }
+  CHECK(numBackwards == 6);
+
+  before->destroyLifted();
+  after->destroyLifted();
+  neighbour->renew(infomap::FlowData(0.25));
+  kept->renew(infomap::FlowData(0.75));
+
+  CHECK(kept->data.flow == doctest::Approx(0.75));
+  CHECK(kept->stateId == 0);
+  CHECK(kept->codelength == 0.0);
+  CHECK(kept->outDegree() == 0);
+  CHECK(neighbour->inDegree() == 0);
+  CHECK(kept->physicalNodes.empty());
+  CHECK(kept->stateNodes.empty());
+  CHECK(childStateIds(*kept) == std::vector<unsigned int> { 1, 2, 3, 4, 5, 6 });
+  CHECK(kept->parent == &root);
+  CHECK(kept->next == neighbour);
+}
+
 TEST_CASE("InfoNode liftChildrenIntoParent handles first, last and only children [fast][core][partition][tree][ownership]")
 {
   {

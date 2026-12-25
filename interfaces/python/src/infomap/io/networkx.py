@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from numbers import Integral, Real
 from typing import TYPE_CHECKING, Any
 
+from .._network_input import IntraInterLinks, add_link_columns
 from .._options import _UNSET, _external_stacklevel
 from ._arrays import apply_node_meta_data, community_node_data
 
@@ -85,6 +86,31 @@ def _warn_unread_edge_weights(g, weight):
         UserWarning,
         stacklevel=_external_stacklevel(),
     )
+
+
+# Stands for the weight of an edge that has none: None is a value an edge can
+# carry, and the engine refuses it.
+_NO_WEIGHT = object()
+
+
+def _weighted_edges(g, weight):
+    """Yield ``(source, target, weight)`` per edge, ``_NO_WEIGHT`` where unset.
+
+    The edges of ``g.edges``, in its order. Its views make a tuple and two calls
+    per edge, which costs more than the engine needs to store the link, so a
+    graph without parallel edges is read from its adjacency.
+    """
+    if g.is_multigraph():
+        yield from g.edges.data(weight, default=_NO_WEIGHT)
+        return
+    directed = g.is_directed()
+    seen = set()
+    for source, neighbors in g.adjacency():
+        for target, data in neighbors.items():
+            if target not in seen:
+                yield source, target, data.get(weight, _NO_WEIGHT)
+        if not directed:
+            seen.add(source)
 
 
 def _announce_removed_fields(options, infomap_options):
@@ -394,8 +420,8 @@ def add_networkx_graph(
     MultiGraph / self-loops
     -----------------------
     Parallel edges from an ``nx.MultiGraph``/``nx.MultiDiGraph`` are each
-    forwarded to ``add_link`` (their weights accumulate in the engine), and
-    self-loops (``g.add_edge(n, n)``) are passed through to ``add_link`` as-is.
+    handed to the engine, where their weights accumulate, and self-loops
+    (``g.add_edge(n, n)``) are handed over as they are.
     """
     nodes = list(g.nodes)
     if not nodes:
@@ -462,57 +488,44 @@ def add_networkx_graph(
     # Whether any edge carried the weight key; the unread-weight warning below
     # only applies when none did.
     weight_seen = weight is None
-    if is_multilayer_network:
-        for source, target, data in g.edges.data():
-            source_state_id = node_map[source]
-            target_state_id = node_map[target]
-            source_layer_id = layer_ids[source]
-            target_layer_id = layer_ids[target]
-            source_node_id = phys_map[node_ids[source]]
-            target_node_id = phys_map[node_ids[target]]
-            if weight is not None and weight in data:
-                edge_weight = data[weight]
-                weight_seen = True
-            else:
+    if is_multilayer_network and multilayer_inter_intra_format:
+        layer_nodes = {
+            node: (layer_ids[node], phys_map[node_ids[node]]) for node in nodes
+        }
+        links = IntraInterLinks()
+        for source, target, edge_weight in _weighted_edges(g, weight):
+            if edge_weight is _NO_WEIGHT:
                 edge_weight = 1.0
-
-            if multilayer_inter_intra_format:
-                if source_layer_id == target_layer_id:
-                    infomap.add_multilayer_intra_link(
-                        source_layer_id,
-                        source_node_id,
-                        target_node_id,
-                        edge_weight,
-                    )
-                else:
-                    if source_node_id != target_node_id:
-                        raise ValueError(
-                            "Multilayer intra/inter format does not support 'diagonal' links. Use `multilayer_inter_intra_format=False`"
-                        )
-                    infomap.add_multilayer_inter_link(
-                        source_layer_id,
-                        source_node_id,
-                        target_layer_id,
-                        edge_weight,
-                    )
             else:
-                infomap.network.add_multilayer_state_link(
-                    source_state_id,
-                    source_layer_id,
-                    source_node_id,
-                    target_state_id,
-                    target_layer_id,
-                    target_node_id,
-                    edge_weight,
-                )
+                weight_seen = True
+            links.add(layer_nodes[source], layer_nodes[target], edge_weight)
+        links.add_to(infomap._core)
+    elif is_multilayer_network:
+        for source, target, edge_weight in _weighted_edges(g, weight):
+            if edge_weight is _NO_WEIGHT:
+                edge_weight = 1.0
+            else:
+                weight_seen = True
+            infomap.network.add_multilayer_state_link(
+                node_map[source],
+                layer_ids[source],
+                phys_map[node_ids[source]],
+                node_map[target],
+                layer_ids[target],
+                phys_map[node_ids[target]],
+                edge_weight,
+            )
     else:
-        for source, target, data in g.edges.data():
-            if weight is not None and weight in data:
-                edge_weight = data[weight]
-                weight_seen = True
-            else:
+        sources, targets, weights = [], [], []
+        for source, target, edge_weight in _weighted_edges(g, weight):
+            if edge_weight is _NO_WEIGHT:
                 edge_weight = 1.0
-            infomap.add_link(node_map[source], node_map[target], edge_weight)
+            else:
+                weight_seen = True
+            sources.append(node_map[source])
+            targets.append(node_map[target])
+            weights.append(edge_weight)
+        add_link_columns(infomap._core, sources, targets, weights)
 
     if not weight_seen:
         _warn_unread_edge_weights(g, weight)

@@ -1203,21 +1203,53 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
   if (leafLevel == 1)
     replaceExistingModules = false;
 
+  // When modules are merged, each new module takes over the node of its largest old one, so
+  // that only the children of the smaller ones change parent. With new nodes, all leaves of
+  // the network would do so in each pass, however few modules it merges.
+  const bool mergeModules = replaceExistingModules && level == 1;
+  std::vector<unsigned int> keptNode;
+
   // Release children pointers on current parent(s) to put new modules between
   for (auto& n : network) {
     n->parent->releaseChildren(); // Safe to call multiple times
   }
 
-  // Create the new module nodes and re-parent the active network from its common parent to the new module level
-  for (unsigned int i = 0; i < numNodes; ++i) {
-    InfoNode* node = network[i];
-    unsigned int moduleIndex = node->index;
-    if (modules[moduleIndex] == nullptr) {
-      modules[moduleIndex] = &m_infomap->allocNode(m_moduleFlowData[moduleIndex]);
-      modules[moduleIndex]->index = moduleIndex;
-      node->parent->addChild(modules[moduleIndex]);
+  if (mergeModules) {
+    constexpr auto none = std::numeric_limits<unsigned int>::max();
+    keptNode.assign(numNodes, none);
+    for (unsigned int i = 0; i < numNodes; ++i) {
+      auto& kept = keptNode[network[i]->index];
+      if (kept == none || network[i]->childDegree() > network[kept]->childDegree())
+        kept = i;
     }
-    modules[moduleIndex]->addChild(node);
+    // The children keep the order of the network: those before the kept node go in front of
+    // its own, the nearest first, and those after it go behind.
+    for (unsigned int i = 0; i < numNodes; ++i) {
+      unsigned int moduleIndex = network[i]->index;
+      if (modules[moduleIndex] == nullptr) {
+        modules[moduleIndex] = network[keptNode[moduleIndex]];
+        m_infomap->root().addChild(modules[moduleIndex]);
+      }
+      if (i > keptNode[moduleIndex])
+        modules[moduleIndex]->appendChildrenOf(*network[i]);
+    }
+    for (unsigned int i = numNodes; i-- > 0;) {
+      unsigned int moduleIndex = network[i]->index;
+      if (i < keptNode[moduleIndex])
+        modules[moduleIndex]->prependChildrenOf(*network[i]);
+    }
+  } else {
+    // Create the new module nodes and re-parent the active network from its common parent to the new module level
+    for (unsigned int i = 0; i < numNodes; ++i) {
+      InfoNode* node = network[i];
+      unsigned int moduleIndex = node->index;
+      if (modules[moduleIndex] == nullptr) {
+        modules[moduleIndex] = &m_infomap->allocNode(m_moduleFlowData[moduleIndex]);
+        modules[moduleIndex]->index = moduleIndex;
+        node->parent->addChild(modules[moduleIndex]);
+      }
+      modules[moduleIndex]->addChild(node);
+    }
   }
 
   // Aggregate the links between modules. Bucket them by source module with a counting
@@ -1251,6 +1283,20 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
     }
   }
 
+  // The links are read, so the old modules can go
+  if (mergeModules) {
+    for (unsigned int i = 0; i < numNodes; ++i) {
+      InfoNode* node = network[i];
+      unsigned int moduleIndex = node->index;
+      if (keptNode[moduleIndex] == i) {
+        node->renew(m_moduleFlowData[moduleIndex]);
+        node->index = moduleIndex;
+      } else {
+        node->destroyLifted();
+      }
+    }
+  }
+
   // Add the aggregated edge flow structure to the new modules, ordered by (source, target)
   std::vector<unsigned int> slot(numNodes, std::numeric_limits<unsigned int>::max());
   std::vector<std::pair<unsigned int, double>> targets;
@@ -1272,22 +1318,16 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
     }
   }
 
-  if (replaceExistingModules) {
-    if (level == 1) {
-      Log(4) << "Consolidated super modules, removing old modules...\n";
-      for (auto& node : network)
-        node->replaceWithChildren();
-    } else if (level == 2) {
-      Log(4) << "Consolidated sub-modules, removing modules...\n";
-      unsigned int moduleIndex = 0;
-      for (InfoNode& module : m_infomap->root()) {
-        // Store current modular structure on the sub-modules
-        for (auto& subModule : module)
-          subModule.index = moduleIndex;
-        ++moduleIndex;
-      }
-      m_infomap->root().replaceChildrenWithGrandChildren();
+  if (replaceExistingModules && level == 2) {
+    Log(4) << "Consolidated sub-modules, removing modules...\n";
+    unsigned int moduleIndex = 0;
+    for (InfoNode& module : m_infomap->root()) {
+      // Store current modular structure on the sub-modules
+      for (auto& subModule : module)
+        subModule.index = moduleIndex;
+      ++moduleIndex;
     }
+    m_infomap->root().replaceChildrenWithGrandChildren();
   }
 
   // Calculate the number of non-trivial modules
