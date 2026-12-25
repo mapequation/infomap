@@ -103,16 +103,16 @@ def test_effective_num_modules_is_computed_lazily(monkeypatch):
     import infomap.result as result_mod
 
     calls: list[int] = []
-    original = result_mod.Result._compute_effective_num_modules.__func__
+    original = result_mod.Result._compute_effective_num_modules
 
-    def counting(cls, core, depth):
+    def counting(module_flows, depth):
         calls.append(depth)
-        return original(cls, core, depth)
+        return original(module_flows, depth)
 
     monkeypatch.setattr(
         result_mod.Result,
         "_compute_effective_num_modules",
-        classmethod(counting),
+        staticmethod(counting),
     )
 
     im = _two_triangles()
@@ -770,3 +770,18 @@ def test_provenance_hashes_the_content_that_was_read(tmp_path):
     path.write_text("*Edges\n1 2 9.0\n2 3 1.0\n3 1 1.0\n", encoding="utf-8")
     assert im.run().provenance()["input"]["hash"] == at_read
     assert run(str(path), seed=1).provenance()["input"]["hash"] != at_read
+
+
+@pytest.mark.parametrize("data", ["weight", "flow"])
+@pytest.mark.parametrize(
+    "dataset", ["two_triangles", "states", "multilayer", "bipartite"]
+)
+def test_links_come_ordered_by_id_with_the_engine_values(dataset, data):
+    # A multilayer network without inter links stores its relax links compactly,
+    # not in id order.
+    result = getattr(datasets, dataset)().run(seed=1)
+
+    expected = result._engine._core.getLinks(data == "flow")
+
+    links = list(result.links(data=data))
+    assert links == [(*pair, value) for pair, value in sorted(expected.items())]

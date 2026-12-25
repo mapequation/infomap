@@ -160,9 +160,12 @@ function numberArg(name: string, value: number | undefined, flag: string) {
   return [flag, String(value)];
 }
 
-function buildArgs(options: AnyOptions) {
+function buildArgs(options: AnyOptions, directed: boolean) {
   const extra = options.args ?? [];
   const args = [
+    // The engine takes the flow model from its options, not from the document.
+    // First, so that a flow model in `args` wins over it.
+    ...(directed ? ["--flow-model", "directed"] : []),
     ...(typeof extra === "string" ? extra.split(/\s+/).filter(Boolean) : extra),
     ...numberArg("numTrials", options.numTrials, "--num-trials"),
     ...numberArg("seed", options.seed, "--seed"),
@@ -267,7 +270,7 @@ export function createInfomap(runner: InfomapRunner): IInfomap {
       };
     }
 
-    const tree = await runner(network, buildArgs(options));
+    const tree = await runner(network, buildArgs(options, directed));
 
     for (const node of tree.nodes) {
       const key = keys[node.id];

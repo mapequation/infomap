@@ -3196,21 +3196,11 @@ class InfomapWrapper(InfomapBase):
     def addMultilayerInterLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize):
         return _infomap.InfomapWrapper_addMultilayerInterLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize)
 
-    def getModules(self, level=1, states=False):
-        return dict(_infomap.InfomapWrapper_getModules(self, level, states))
+    def nodeColumns(self, level, states):
+        return _infomap.InfomapWrapper_nodeColumns(self, level, states)
 
-    def getMultilevelModules(self, states=False):
-        return dict(_infomap.InfomapWrapper_getMultilevelModules(self, states))
-
-    def getNames(self):
-        return dict(_infomap.InfomapWrapper_getNames(self))
-
-    def getStateNames(self):
-        return dict(_infomap.InfomapWrapper_getStateNames(self))
-
-    def getLinks(self, flow=False):
-        return dict(_infomap.InfomapWrapper_getLinks(self, flow))
-
+    def linkColumns(self, flow):
+        return _infomap.InfomapWrapper_linkColumns(self, flow)
 
 # Register InfomapWrapper in _infomap:
 _infomap.InfomapWrapper_swigregister(InfomapWrapper)

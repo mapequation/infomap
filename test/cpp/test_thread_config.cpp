@@ -120,12 +120,25 @@ TEST_CASE("INFOMAP_NUM_THREADS wins when explicit is absent [fast][core][threads
   CHECK(b.source == ThreadSource::InfomapEnv);
 }
 
+TEST_CASE("resolveThreadBudget gives one thread to a process that lost its pool [fast][core][threads]")
+{
+  ThreadSources s;
+  s.explicitThreads = 8;
+  s.cpusetCount = 4;
+  s.poolLostInFork = true;
+
+  const auto budget = resolveThreadBudget(s);
+  CHECK(budget.threads == 1);
+  CHECK(budget.source == ThreadSource::ForkedProcess);
+}
+
 TEST_CASE("threadSourceName returns documented labels [fast][core][threads]")
 {
   CHECK(std::string(threadSourceName(ThreadSource::Explicit)) == "--num-threads");
   CHECK(std::string(threadSourceName(ThreadSource::InfomapEnv)) == "INFOMAP_NUM_THREADS");
   CHECK(std::string(threadSourceName(ThreadSource::Slurm)) == "SLURM_CPUS_PER_TASK");
   CHECK(std::string(threadSourceName(ThreadSource::Omp)) == "OMP_NUM_THREADS");
+  CHECK(std::string(threadSourceName(ThreadSource::ForkedProcess)) == "forked process");
   CHECK(std::string(threadSourceName(ThreadSource::Cpuset)) == "cpuset");
   CHECK(std::string(threadSourceName(ThreadSource::Hardware)) == "hardware_concurrency");
 }

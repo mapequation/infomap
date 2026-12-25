@@ -1315,6 +1315,51 @@ TEST_CASE("JSON parser is emitter-independent (edges before discriminators) [fas
   CHECK(sink.links.front().target == 2);
 }
 
+TEST_CASE("JSON fields after an array are found whatever the array holds [fast][core][parser][json]")
+{
+  const std::string path = "json_fields_after_array_test.json";
+  // Long enough that the array is read in several pieces.
+  std::string nodes;
+  for (unsigned int id = 1; id <= 5000; ++id)
+    nodes += (id > 1 ? "," : "") + std::string(R"({"id":)") + std::to_string(id) + R"(,"name":"]}\"[{\\"})";
+  std::ofstream(path) << R"({"nodes":[)" << nodes << R"(],"edges":[{"source":1,"target":4001}],)"
+                      << R"("bipartiteStartId":4001,"type":"bipartite","version":"1.0","format":"infomap-network"})";
+
+  FakeInputSink sink;
+  infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+  std::remove(path.c_str());
+
+  REQUIRE(sink.vertices.size() == 5000);
+  CHECK(sink.vertices.back().name == "]}\"[{\\");
+  CHECK(sink.bipartiteStartId == 4001);
+  CHECK(sink.bipartiteLinks.size() == 1);
+}
+
+TEST_CASE("A JSON syntax error is refused with its position [fast][core][parser][json]")
+{
+  const std::string path = "json_syntax_error_test.json";
+  const std::string header = R"({"format":"infomap-network","version":"1.0","edges":[{"source":1,"target":2})";
+  std::string rest;
+  SUBCASE("inside an array") { rest = R"( {"source":2,"target":3}]})"; }
+  SUBCASE("at the root") { rest = R"(] {})"; }
+  SUBCASE("cut short in a string") { rest = R"(,{"sour)"; }
+  std::ofstream(path) << header << rest;
+
+  FakeInputSink sink;
+  std::string message;
+  try {
+    infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+  } catch (const std::runtime_error& error) {
+    message = error.what();
+  }
+  std::remove(path.c_str());
+
+  CAPTURE(message);
+  const std::string start = "JSON parse error at byte ";
+  REQUIRE(message.compare(0, start.size(), start) == 0);
+  CHECK(std::stoul(message.substr(start.size())) > header.size());
+}
+
 TEST_CASE("JSON parser accepts integral-valued doubles as ids [fast][core][parser][json]")
 {
   FakeInputSink sink;

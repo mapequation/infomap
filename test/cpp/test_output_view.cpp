@@ -78,7 +78,7 @@ void addTwoCliquesLinkedBothWays(InfomapWrapper& infomap)
 struct ModuleLinkRow {
   double enterFlow = 0.0;
   double exitFlow = 0.0;
-  infomap::OutputModuleLinkMap links;
+  std::map<infomap::OutputModuleLink, double> links;
 };
 
 std::map<std::string, ModuleLinkRow> moduleLinkRows(InfomapWrapper& im)
@@ -86,7 +86,8 @@ std::map<std::string, ModuleLinkRow> moduleLinkRows(InfomapWrapper& im)
   infomap::OutputView view(im, im.network(), false);
   std::map<std::string, ModuleLinkRow> rows;
   view.forEachModule([&](const infomap::OutputModuleRow& module) {
-    rows[module.linkPathLabel] = { module.enterFlow, module.exitFlow, module.links };
+    rows[module.linkPathLabel] = { module.enterFlow, module.exitFlow, { module.links.begin(), module.links.end() } };
+    CHECK(rows[module.linkPathLabel].links.size() == module.links.size());
   });
   return rows;
 }
@@ -411,6 +412,73 @@ TEST_CASE("Undirected module links aggregate to one row per module pair [fast][c
   CHECK(ftreeText.find("*Links undirected\n# link flow is both directions combined, one row per module pair\n") != std::string::npos);
   CHECK(ftreeText.find("*Links root 0 0 1 2\n1 2 0.142857\n") != std::string::npos);
   removeOutput(ftreePath);
+}
+
+TEST_CASE("A link is listed in the lowest module that holds both of its ends [fast][core][output]")
+{
+  // Leaves 5 and 6 are one level closer to the root than the others.
+  const auto treePath = outputPath("uneven.tree");
+  std::ofstream(treePath) << "1:1:1 0 \"1\" 1\n1:1:2 0 \"2\" 2\n1:2:1 0 \"3\" 3\n1:2:2 0 \"4\" 4\n2:1 0 \"5\" 5\n2:2 0 \"6\" 6\n";
+  const auto addRing = [](InfomapWrapper& infomap) {
+    for (unsigned int i = 1; i <= 6; ++i)
+      infomap.addLink(i, i % 6 + 1);
+  };
+  auto im = infomap::test::makeRunningInfomap(addRing, "--no-infomap --cluster-data " + treePath);
+  removeOutput(treePath);
+
+  const auto rows = moduleLinkRows(*im);
+  REQUIRE(rows.size() == 5);
+  const infomap::OutputModuleLink firstToSecond(1, 2);
+  for (const auto& row : rows) {
+    CAPTURE(row.first);
+    REQUIRE(row.second.links.size() == 1);
+    CHECK(row.second.links.begin()->first == firstToSecond);
+    // Two of the six links, 4-5 and 6-1, join the top modules.
+    CHECK(row.second.links.begin()->second == doctest::Approx(row.first == "root" ? 2.0 / 6 : 1.0 / 6));
+  }
+}
+
+TEST_CASE("Many links between two modules are summed to one row [fast][core][output]")
+{
+  // Two groups of 60 nodes, with a link from every node to every node of the other group.
+  const auto treePath = outputPath("two_groups.tree");
+  {
+    std::ofstream tree(treePath);
+    for (unsigned int i = 1; i <= 60; ++i)
+      tree << "1:" << i << " 0 \"\" " << i << "\n2:" << i << " 0 \"\" " << 60 + i << "\n";
+  }
+  const auto addLinks = [](InfomapWrapper& infomap) {
+    for (unsigned int i = 1; i <= 60; ++i) {
+      for (unsigned int j = 1; j <= 60; ++j)
+        infomap.addLink(i, 60 + j);
+    }
+  };
+  auto im = infomap::test::makeRunningInfomap(addLinks, "--no-infomap --cluster-data " + treePath);
+  removeOutput(treePath);
+
+  const auto rows = moduleLinkRows(*im);
+  const auto& rootLinks = rows.at("root").links;
+  REQUIRE(rootLinks.size() == 1);
+  CHECK(rootLinks.begin()->second == doctest::Approx(1.0));
+}
+
+TEST_CASE("JSON output escapes node names [fast][core][output]")
+{
+  const auto jsonPath = outputPath("names.json");
+  auto im = infomap::test::makeRunningInfomap([](InfomapWrapper& infomap) {
+    infomap.addNode(1, "plain ~");
+    infomap.addNode(2, "a\"b\\c\td");
+    infomap.addNode(3, "\xc3\xa5");
+    infomap.addLink(1, 2);
+    infomap.addLink(2, 3);
+  });
+  im->writeJsonTree(jsonPath);
+  const auto text = infomap::test::readTextFile(jsonPath);
+  removeOutput(jsonPath);
+
+  CHECK(text.find(R"("name":"plain ~",)") != std::string::npos);
+  CHECK(text.find(R"("name":"a\"b\\c\td",)") != std::string::npos);
+  CHECK(text.find("\"name\":\"\xc3\xa5\",") != std::string::npos);
 }
 
 TEST_CASE("Module links under --flow-model undirdir are directed rows [fast][core][output]")
