@@ -246,9 +246,10 @@ OutputModuleLinks OutputView::moduleLinks()
     addLinkFlow(*sourceParent->links, modulePair, flow);
   };
 
+  InfomapBase::EdgeScratch edgeScratch;
   for (auto& leaf : m_infomap.leafNodes()) {
     const auto& sourceLeaf = stateTargets.at(leaf->stateId);
-    for (auto& link : leaf->outEdges()) {
+    for (auto& link : m_infomap.outEdges(*leaf, edgeScratch)) {
       addLink(sourceLeaf, stateTargets.at(link.neighbour->stateId), link.flow);
     }
   }

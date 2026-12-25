@@ -100,6 +100,7 @@ struct Config {
   bool multilayerRelaxByJensenShannonDivergence = false;
   int multilayerJSRelaxLimit = -1;
   bool multilayerRelaxToSelf = false; // Couple only physical nodes across layers instead of spreading to neighbours
+  bool multilayerLayerwiseStart = false; // Start the search within each layer, then go on across the layers
   unsigned int maxFlowIterations = 0; // 0: no cap, iterate until converged or no longer falling (#1353)
   unsigned int minFlowIterations = 50;
   double flowTolerance = 1.0e-15; // Convergence tolerance for flow calculation (PageRank)
@@ -286,6 +287,7 @@ struct Config {
     multilayerRelaxByJensenShannonDivergence = other.multilayerRelaxByJensenShannonDivergence;
     multilayerJSRelaxLimit = other.multilayerJSRelaxLimit;
     multilayerRelaxToSelf = other.multilayerRelaxToSelf;
+    multilayerLayerwiseStart = other.multilayerLayerwiseStart;
     maxFlowIterations = other.maxFlowIterations;
     minFlowIterations = other.minFlowIterations;
     flowTolerance = other.flowTolerance;

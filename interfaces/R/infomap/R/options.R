@@ -71,6 +71,7 @@ ALGORITHM_OPTIONS <- list(
   list(type = "value", name = "multilayer_relax_limit_down", flag = "--multilayer-relax-limit-down", default = NULL, include = .skip_when_null),
   list(type = "flag", name = "multilayer_relax_by_jsd", flag = "--multilayer-relax-by-jsd", default = FALSE),
   list(type = "flag", name = "multilayer_relax_to_self", flag = "--multilayer-relax-to-self", default = FALSE),
+  list(type = "flag", name = "multilayer_layerwise_start", flag = "--multilayer-layerwise-start", default = FALSE),
   list(type = "flag", name = "non_redundant", flag = "--non-redundant", default = FALSE),
   list(type = "flag", name = "non_redundant_exact", flag = "--non-redundant-exact", default = FALSE)
 )
@@ -113,13 +114,13 @@ OPTION_FIELD_NAMES <- c(
   "entropy_corrected", "entropy_correction_strength", "markov_time", "variable_markov_time",
   "variable_markov_damping", "variable_markov_min_scale", "preferred_number_of_modules", "preferred_number_of_levels",
   "preferred_number_of_levels_strength", "multilayer_relax_rate", "multilayer_relax_limit", "multilayer_relax_limit_up",
-  "multilayer_relax_limit_down", "multilayer_relax_by_jsd", "multilayer_relax_to_self", "non_redundant",
-  "non_redundant_exact", "seed", "num_trials", "core_loop_limit",
-  "core_level_limit", "tune_iteration_limit", "core_loop_codelength_threshold", "tune_iteration_relative_threshold",
-  "fast_hierarchical_solution", "hier_from_blocks", "columnar_check", "columnar_two_level",
-  "columnar", "inner_parallelization", "parallel_trials", "converge",
-  "num_threads", "threads", "prefer_modular_solution", "num_random_moves",
-  "max_degree_for_random_moves"
+  "multilayer_relax_limit_down", "multilayer_relax_by_jsd", "multilayer_relax_to_self", "multilayer_layerwise_start",
+  "non_redundant", "non_redundant_exact", "seed", "num_trials",
+  "core_loop_limit", "core_level_limit", "tune_iteration_limit", "core_loop_codelength_threshold",
+  "tune_iteration_relative_threshold", "fast_hierarchical_solution", "hier_from_blocks", "columnar_check",
+  "columnar_two_level", "columnar", "inner_parallelization", "parallel_trials",
+  "converge", "num_threads", "threads", "prefer_modular_solution",
+  "num_random_moves", "max_degree_for_random_moves"
 )
 
 OPTION_DEFAULTS <- list(
@@ -186,6 +187,7 @@ OPTION_DEFAULTS <- list(
   multilayer_relax_limit_down = NULL,
   multilayer_relax_by_jsd = FALSE,
   multilayer_relax_to_self = FALSE,
+  multilayer_layerwise_start = FALSE,
   non_redundant = FALSE,
   non_redundant_exact = FALSE,
   seed = 123L,
@@ -306,6 +308,7 @@ REMOVED_OPTIONS <- list(
 #'   \item{`multilayer_relax_limit_down`}{Limit relaxation downward to this many lower neighboring layer ids. Use a negative value to allow relaxation to any lower layer.}
 #'   \item{`multilayer_relax_by_jsd`}{Weight multilayer relaxation by out-link similarity measured with Jensen-Shannon divergence.}
 #'   \item{`multilayer_relax_to_self`}{On relaxation, link a state node to its own physical node in the target layer instead of spreading to its out-neighbors. Builds a smaller state network with the same flow as the default.}
+#'   \item{`multilayer_layerwise_start`}{Start the search within each layer: state nodes first join modules of their own layer only, and the search then goes on across the layers. Faster on many layers with a low relax rate, but can find a worse partition when the layers are strongly coupled. For multilayer input with intra-layer links only, relaxed by node strength without a relax limit.}
 #'   \item{`non_redundant`}{Use the non-redundant code: a module's exit codebook excludes the module just left (no impossible immediate re-entry) and the first visit after entering uses a separate enter codebook (no impossible immediate exit). Scored by what that code costs on the walk, the generative map equation: the sum of its codebooks' cross-entropies against the flow they carry, which is an exact codelength, an exact negative log-likelihood, and a function of the flow model. Runs on the non-recursive columnar engine (implies --columnar). Supports undirected and directed flow, recorded teleportation, and the composable objectives (metadata, memory/state, multilayer, entropy bias, preferred number of modules), since the non-redundant code restricts which walk steps are possible, independently of which codebook a step is coded in. Cannot be combined with the lossy (rate-distortion) objective, whose noise credit is derived against the standard map equation.}
 #'   \item{`non_redundant_exact`}{Reserved, currently inert: with --non-redundant, drive the leaf move loop with the exact O(m) leave-one-out exit sweep instead of the O(1) adaptive power-series delta. The leaf move loop is not non-redundant-aware (it optimizes the base map equation, and the generative map equation drives the structural search), so neither variant exists and this option does not change the result.}
 #' }

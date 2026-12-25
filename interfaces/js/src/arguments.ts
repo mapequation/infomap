@@ -92,6 +92,7 @@ export type Arguments = Partial<{
   multilayerRelaxLimitDown: number;
   multilayerRelaxByJsd: boolean;
   multilayerRelaxToSelf: boolean;
+  multilayerLayerwiseStart: boolean;
   nonRedundant: boolean;
   nonRedundantExact: boolean;
   // accuracy
@@ -176,6 +177,7 @@ const optionNames: readonly string[] = [
   "multilayerRelaxLimitDown",
   "multilayerRelaxByJsd",
   "multilayerRelaxToSelf",
+  "multilayerLayerwiseStart",
   "nonRedundant",
   "nonRedundantExact",
   "seed",
@@ -424,6 +426,9 @@ export default function argumentsToString(args: Arguments) {
 
   if (flagValue(args.multilayerRelaxToSelf, "multilayerRelaxToSelf"))
     result += " --multilayer-relax-to-self";
+
+  if (flagValue(args.multilayerLayerwiseStart, "multilayerLayerwiseStart"))
+    result += " --multilayer-layerwise-start";
 
   if (flagValue(args.nonRedundant, "nonRedundant"))
     result += " --non-redundant";

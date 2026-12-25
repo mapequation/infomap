@@ -239,6 +239,7 @@ _OPTION_TABLE = {
     "multilayer_relax_limit_down": _OptionSpec("--multilayer-relax-limit-down", "value", -1),
     "multilayer_relax_by_jsd": _OptionSpec("--multilayer-relax-by-jsd", "flag", False),
     "multilayer_relax_to_self": _OptionSpec("--multilayer-relax-to-self", "flag", False),
+    "multilayer_layerwise_start": _OptionSpec("--multilayer-layerwise-start", "flag", False),
     "non_redundant": _OptionSpec("--non-redundant", "flag", False),
     "non_redundant_exact": _OptionSpec("--non-redundant-exact", "flag", False),
     "directed": _OptionSpec("--directed", "directed", None, common=True),
@@ -827,6 +828,12 @@ class Options(metaclass=_OptionsMeta):
         On relaxation, link a state node to its own physical node in the target layer
         instead of spreading to its out-neighbors. Builds a smaller state network with
         the same flow as the default.
+    multilayer_layerwise_start : bool, optional
+        Start the search within each layer: state nodes first join modules of their own
+        layer only, and the search then goes on across the layers. Faster on many layers
+        with a low relax rate, but can find a worse partition when the layers are
+        strongly coupled. For multilayer input with intra-layer links only, relaxed by
+        node strength without a relax limit.
     non_redundant : bool, optional
         Use the non-redundant code: a module's exit codebook excludes the module just
         left (no impossible immediate re-entry) and the first visit after entering uses
@@ -1006,6 +1013,7 @@ class Options(metaclass=_OptionsMeta):
     multilayer_relax_limit_down: int = -1
     multilayer_relax_by_jsd: bool = False
     multilayer_relax_to_self: bool = False
+    multilayer_layerwise_start: bool = False
     non_redundant: bool = False
     non_redundant_exact: bool = False
     # accuracy
