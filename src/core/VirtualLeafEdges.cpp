@@ -21,8 +21,7 @@ bool VirtualLeafEdges::supports(const StateNetwork& network)
   const auto& nodes = network.nodes();
   if (nodes.empty())
     return false;
-  const unsigned int maxId = nodes.rbegin()->first;
-  return maxId / 4 < nodes.size();
+  return nodes.maxId() / 4 < nodes.size();
 }
 
 VirtualLeafEdges::VirtualLeafEdges(std::shared_ptr<const ImplicitLinks> links, const std::vector<InfoNode*>& leafNodes, double flowScale)
@@ -89,45 +88,33 @@ VirtualLeafEdges::VirtualLeafEdges(std::shared_ptr<const ImplicitLinks> links, c
   }
 }
 
-InfoEdge* VirtualLeafEdges::makeRoom(Scratch& scratch, std::size_t numEdges, InfoNode& node)
+InfoEdge* VirtualLeafEdges::makeRoom(Scratch& scratch, std::size_t numEdges)
 {
-  // The scratch space keeps its edges, so the pointers to them are written when it
-  // grows and not for every node
   auto& edges = scratch.edges;
-  if (edges.size() < numEdges) {
-    edges.resize(std::max(numEdges, 2 * edges.size()), InfoEdge(node, node, 0.0, 0.0));
-    auto& pointers = scratch.pointers;
-    pointers.resize(edges.size());
-    for (std::size_t i = 0; i < pointers.size(); ++i)
-      pointers[i] = &edges[i];
-  }
+  if (edges.size() < numEdges)
+    edges.resize(std::max(numEdges, 2 * edges.size()));
   return edges.data();
 }
 
-InfoNode::edge_iterator_wrapper VirtualLeafEdges::wrap(Scratch& scratch, const InfoEdge* end, std::size_t numEdges)
+InfoNode::edge_iterator_wrapper VirtualLeafEdges::wrap(Scratch& scratch, InfoEdge* end, std::size_t numEdges)
 {
-  if (end != scratch.edges.data() + numEdges)
+  InfoEdge* first = scratch.edges.data();
+  if (end != first + numEdges)
     throw std::logic_error("The edges made for a leaf node do not match its degree");
-  return { scratch.pointers.begin(), scratch.pointers.begin() + static_cast<std::ptrdiff_t>(numEdges) };
+  return { first, end };
 }
 
 InfoNode::edge_iterator_wrapper VirtualLeafEdges::outEdges(const InfoNode& node, Scratch& scratch, Scope scope) const
 {
   const unsigned int s = m_indexOfStateId[node.stateId];
-  InfoNode* source = m_leaves[s];
   const unsigned int numEdges = scope == Scope::All ? m_outDegree[s] : m_layerOutDegree[s];
-  InfoEdge* edge = makeRoom(scratch, numEdges, *source);
+  InfoEdge* edge = makeRoom(scratch, numEdges);
   const double flowScale = m_flowScale;
   InfoNode* const* leaves = m_leaves.data();
-  const auto addEdge = [&](unsigned int t, double weight, double flow) {
+  const auto addEdge = [&](unsigned int t, double, double flow) {
     // A self-link changes no enter or exit flow of a module
-    if (t != s) {
-      edge->data.weight = weight;
-      edge->data.flow = flow * flowScale;
-      edge->source = source;
-      edge->target = leaves[t];
-      ++edge;
-    }
+    if (t != s)
+      *edge++ = { leaves[t], flow * flowScale };
   };
   if (scope == Scope::All) {
     m_links->forEachLinkFrom(s, addEdge);
@@ -140,19 +127,13 @@ InfoNode::edge_iterator_wrapper VirtualLeafEdges::outEdges(const InfoNode& node,
 InfoNode::edge_iterator_wrapper VirtualLeafEdges::inEdges(const InfoNode& node, Scratch& scratch, Scope scope) const
 {
   const unsigned int t = m_indexOfStateId[node.stateId];
-  InfoNode* target = m_leaves[t];
   const unsigned int numEdges = scope == Scope::All ? m_inDegree[t] : m_layerInDegree[t];
-  InfoEdge* edge = makeRoom(scratch, numEdges, *target);
+  InfoEdge* edge = makeRoom(scratch, numEdges);
   const double flowScale = m_flowScale;
   InfoNode* const* leaves = m_leaves.data();
-  const auto addEdge = [&](unsigned int s, double weight, double flow) {
-    if (s != t) {
-      edge->data.weight = weight;
-      edge->data.flow = flow * flowScale;
-      edge->source = leaves[s];
-      edge->target = target;
-      ++edge;
-    }
+  const auto addEdge = [&](unsigned int s, double flow) {
+    if (s != t)
+      *edge++ = { leaves[s], flow * flowScale };
   };
   if (scope == Scope::All) {
     m_links->forEachLinkTo(t, scratch.row, addEdge);

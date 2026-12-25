@@ -12,7 +12,9 @@
 
 #include "infomath.h"
 #include <ostream>
-#include <map>
+#include <algorithm>
+#include <utility>
+#include <vector>
 
 namespace infomap {
 
@@ -66,12 +68,28 @@ struct FlowCount {
   unsigned int count = 0;
 };
 
-using MetaToFlowCount = std::map<unsigned int, FlowCount>; // metaId -> (flow,count)
+using MetaToFlowCount = std::vector<std::pair<unsigned int, FlowCount>>; // (metaId, (flow,count)), sorted by metaId
 
 class MetaCollection {
 protected:
   FlowCount m_total;
   MetaToFlowCount m_metaToFlowCount;
+
+  // The entry of a meta id, a new one if there is none
+  MetaToFlowCount::iterator entry(unsigned int meta)
+  {
+    auto it = std::lower_bound(m_metaToFlowCount.begin(), m_metaToFlowCount.end(), meta, [](const MetaToFlowCount::value_type& a, unsigned int id) { return a.first < id; });
+    if (it == m_metaToFlowCount.end() || it->first != meta)
+      it = m_metaToFlowCount.emplace(it, meta, FlowCount());
+    return it;
+  }
+
+  template <typename Flow>
+  void addToMeta(unsigned int meta, const Flow& flow)
+  {
+    m_total += flow;
+    entry(meta)->second += flow;
+  }
 
 public:
   unsigned int size() const { return m_metaToFlowCount.size(); }
@@ -83,17 +101,9 @@ public:
   MetaToFlowCount::const_iterator begin() const { return m_metaToFlowCount.begin(); }
   MetaToFlowCount::const_iterator end() const { return m_metaToFlowCount.end(); }
 
-  void add(unsigned int meta, double flow = 1.0)
-  {
-    m_total += flow;
-    m_metaToFlowCount[meta] += flow;
-  }
+  void add(unsigned int meta, double flow = 1.0) { addToMeta(meta, flow); }
 
-  void add(unsigned int meta, const FlowCount& flow)
-  {
-    m_total += flow;
-    m_metaToFlowCount[meta] += flow;
-  }
+  void add(unsigned int meta, const FlowCount& flow) { addToMeta(meta, flow); }
 
   void add(const MetaCollection& other)
   {
@@ -107,10 +117,10 @@ public:
   void remove(unsigned int meta, const FlowCount& flow)
   {
     m_total -= flow;
-    auto& metaFlowCount = m_metaToFlowCount[meta];
-    metaFlowCount -= flow;
-    if (metaFlowCount.empty())
-      m_metaToFlowCount.erase(meta);
+    auto it = entry(meta);
+    it->second -= flow;
+    if (it->second.empty())
+      m_metaToFlowCount.erase(it);
   }
 
   void remove(const MetaCollection& other)
@@ -122,7 +132,7 @@ public:
     }
   }
 
-  double calculateEntropy()
+  double calculateEntropy() const
   {
     if (m_total.flow == 0)
       return 0.0; // only zero-flow nodes: the 0/0 below would feed NaN to plogp

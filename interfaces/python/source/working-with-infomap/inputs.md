@@ -384,11 +384,12 @@ Two optional conveniences replace separate input files:
   path. `--cluster-data` overrides it, with a warning.
 
 All ids are non-negative integers; the parser accepts integral-valued doubles
-such as `10.0` but rejects `1.5`. The JSON reader passes edge weights to the
-same core network builder as the text formats, so the builder ignores weights
-`<= 0` (not an error). Node and state weights must be non-negative. The JSON
-Schema in `test/schemas/json/infomap-network.schema.json` is the normative
-specification of what the parser accepts.
+such as `10.0` but rejects `1.5`. Weights must be non-negative, and an edge of
+weight `0` is left out, as in the text formats. A value of the wrong type, such as
+`"5"` or `null` where a number belongs, is an error that names the field. Fields
+that the format does not know are ignored with a note. The JSON Schema in
+`test/schemas/json/infomap-network.schema.json` is the normative specification of
+what the parser accepts.
 
 ## Building incrementally with Network
 

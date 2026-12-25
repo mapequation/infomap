@@ -5,7 +5,6 @@
 % $ getter methods
 \alias{$,_p_infomap__Config-method}
 \alias{$,_p_infomap__DeltaFlow-method}
-\alias{$,_p_infomap__EdgeData-method}
 \alias{$,_p_infomap__FlowData-method}
 \alias{$,_p_infomap__FlowModel-method}
 \alias{$,_p_infomap__InfoEdge-method}
@@ -36,7 +35,6 @@
 % $<- setter methods
 \alias{$<-,_p_infomap__Config-method}
 \alias{$<-,_p_infomap__DeltaFlow-method}
-\alias{$<-,_p_infomap__EdgeData-method}
 \alias{$<-,_p_infomap__FlowData-method}
 \alias{$<-,_p_infomap__FlowModel-method}
 \alias{$<-,_p_infomap__InfoEdge-method}
@@ -55,7 +53,6 @@
 % [[<- double-subscript assignment with character index
 \alias{[[<-,_p_infomap__Config,character-method}
 \alias{[[<-,_p_infomap__DeltaFlow,character-method}
-\alias{[[<-,_p_infomap__EdgeData,character-method}
 \alias{[[<-,_p_infomap__FlowData,character-method}
 \alias{[[<-,_p_infomap__FlowModel,character-method}
 \alias{[[<-,_p_infomap__InfoEdge,character-method}

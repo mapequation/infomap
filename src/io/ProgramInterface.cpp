@@ -67,16 +67,6 @@ namespace {
     return lookup;
   }
 
-  std::vector<std::string> tokenizeArgs(const std::string& args)
-  {
-    std::vector<std::string> flags;
-    std::istringstream argStream(args);
-    std::string arg;
-    while (!(argStream >> arg).fail())
-      flags.push_back(arg);
-    return flags;
-  }
-
   void parseOptionValue(Option& opt, const std::string& value)
   {
     if (!opt.parse(value))
@@ -321,7 +311,7 @@ void ProgramInterface::exitWithUsage(bool showAdvanced) const
   // signal, which a shell turns into 128 plus the signal number (see main.cpp).
   Log() << "\nExit status\n-----------\n";
   Log() << fmt::format(
-      FMT_STRING("  {} on success, {} for invalid arguments, {} when input cannot be read or parsed, {} when output cannot be written, {} for an internal error.\n"
+      FMT_STRING("  {} on success, {} for invalid arguments, {} when input cannot be read or parsed or holds no nodes, {} when output cannot be written, {} for an internal error.\n"
                  "  An interrupted run ends by the signal that interrupted it, which a shell reports as {} for SIGINT (Ctrl-C) and 143 for SIGTERM. On Windows it exits with {}.\n"),
       exitCodeValue(ExitCode::Success),
       exitCodeValue(ExitCode::InvalidArguments),
@@ -501,13 +491,62 @@ void ProgramInterface::exitWithJsonParameters() const
   throw CleanExit {};
 }
 
+std::vector<std::string> splitArguments(const std::string& args)
+{
+  std::vector<std::string> result;
+  std::string current;
+  bool inArgument = false;
+  bool inQuotes = false;
+  for (std::size_t i = 0; i < args.size(); ++i) {
+    const char c = args[i];
+    if (inQuotes) {
+      if (c != '"') {
+        current += c;
+      } else if (i + 1 < args.size() && args[i + 1] == '"') {
+        current += '"';
+        ++i;
+      } else {
+        inQuotes = false;
+      }
+    } else if (c == '"') {
+      inQuotes = true;
+      inArgument = true;
+    } else if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v') {
+      if (inArgument)
+        result.push_back(current);
+      current.clear();
+      inArgument = false;
+    } else {
+      current += c;
+      inArgument = true;
+    }
+  }
+  if (inQuotes)
+    throw std::runtime_error("A double quote in the arguments is not closed.");
+  if (inArgument)
+    result.push_back(current);
+  return result;
+}
+
+std::string quoteArgument(const std::string& arg)
+{
+  if (!arg.empty() && arg.find_first_of(" \t\n\r\f\v\"") == std::string::npos)
+    return arg;
+  std::string quoted = "\"";
+  for (char c : arg) {
+    if (c == '"')
+      quoted += '"';
+    quoted += c;
+  }
+  return quoted + '"';
+}
+
 void ProgramInterface::parseArgs(const std::string& args)
 {
   const auto optionLookup = buildOptionLookup(m_optionArguments);
-  const auto flags = tokenizeArgs(args);
-
   std::deque<std::string> nonOpts;
   try {
+    const auto flags = splitArguments(args);
     for (unsigned int i = 0; i < flags.size(); ++i) {
       const std::string& arg = flags[i];
       if (arg.empty())

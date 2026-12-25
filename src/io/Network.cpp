@@ -84,7 +84,7 @@ void Network::readInputData(std::string filename, bool accumulate)
     throw std::runtime_error("No input file to read network");
   }
   try {
-    buildNetworkFromInput(*this, filename);
+    m_inputIdentity = buildNetworkFromInput(*this, filename);
   } catch (const InfomapError&) {
     throw;
   } catch (const std::exception& e) {
@@ -113,8 +113,7 @@ void Network::postProcessInputData()
     }
     // The physical nodes now mirror the state nodes 1:1, and nothing reads
     // m_physNodes' contents past this point (only numPhysicalNodes(), which is
-    // backed by a counter). Release the map -- a per-source std::map -- to cut
-    // the build peak. std::map::clear() deallocates its nodes.
+    // backed by a counter). Release it to cut the build peak.
     m_physNodes.clear();
     m_knownPhysIds.clear();
   }
@@ -126,7 +125,7 @@ void Network::readMetaData(const std::string& filename)
     Console::note(0, "External meta-data '{}' overrides {} meta-data entries already on the network (e.g. embedded JSON 'meta').", filename, m_metaData.size());
   }
   try {
-    buildMetaDataFromInput(*this, filename);
+    m_metaDataIdentity = buildMetaDataFromInput(*this, filename);
   } catch (const InfomapError&) {
     throw;
   } catch (const std::exception& e) {
@@ -159,7 +158,10 @@ void Network::printSummary()
   console.metric("Links", fmt::to_string(numLinks()));
   console.metric("Total weight", fmt::format(FMT_STRING("{:g}"), m_totalLinkWeightAdded));
   if (m_numLinksIgnoredByWeightThreshold > 0) {
-    console.metric("Ignored by threshold", fmt::format(FMT_STRING("{} links, weight {:g} ({})"), m_numLinksIgnoredByWeightThreshold, m_totalLinkWeightIgnored, Console::percent(m_totalLinkWeightIgnored / (m_totalLinkWeightIgnored + m_totalLinkWeightAdded) * 100)));
+    const double totalWeight = m_totalLinkWeightIgnored + m_totalLinkWeightAdded;
+    // Links of zero weight only have no share of the weight to show.
+    const std::string share = totalWeight > 0.0 ? fmt::format(FMT_STRING(" ({})"), Console::percent(m_totalLinkWeightIgnored / totalWeight * 100)) : "";
+    console.metric("Ignored by threshold", fmt::format(FMT_STRING("{} links, weight {:g}{}"), m_numLinksIgnoredByWeightThreshold, m_totalLinkWeightIgnored, share));
   }
 }
 

@@ -231,9 +231,7 @@ class FlowData(object):
     enterFlow = property(_infomap.FlowData_enterFlow_get, _infomap.FlowData_enterFlow_set)
     exitFlow = property(_infomap.FlowData_exitFlow_get, _infomap.FlowData_exitFlow_set)
     teleportFlow = property(_infomap.FlowData_teleportFlow_get, _infomap.FlowData_teleportFlow_set)
-    teleportSourceFlow = property(_infomap.FlowData_teleportSourceFlow_get, _infomap.FlowData_teleportSourceFlow_set)
     teleportWeight = property(_infomap.FlowData_teleportWeight_get, _infomap.FlowData_teleportWeight_set)
-    danglingFlow = property(_infomap.FlowData_danglingFlow_get, _infomap.FlowData_danglingFlow_set)
 
     def __init__(self, *args):
         _infomap.FlowData_swiginit(self, _infomap.new_FlowData(*args))
@@ -314,30 +312,14 @@ class PhysData(object):
 
 # Register PhysData in _infomap:
 _infomap.PhysData_swigregister(PhysData)
-class EdgeData(object):
-    thisown = property(lambda x: x.this.own(), lambda x, v: x.this.own(v), doc="The membership flag")
-    __repr__ = _swig_repr
-
-    def __init__(self, *args):
-        _infomap.EdgeData_swiginit(self, _infomap.new_EdgeData(*args))
-    weight = property(_infomap.EdgeData_weight_get, _infomap.EdgeData_weight_set)
-    flow = property(_infomap.EdgeData_flow_get, _infomap.EdgeData_flow_set)
-    __swig_destroy__ = _infomap.delete_EdgeData
-
-# Register EdgeData in _infomap:
-_infomap.EdgeData_swigregister(EdgeData)
 class InfoEdge(object):
     thisown = property(lambda x: x.this.own(), lambda x, v: x.this.own(v), doc="The membership flag")
     __repr__ = _swig_repr
+    neighbour = property(_infomap.InfoEdge_neighbour_get, _infomap.InfoEdge_neighbour_set)
+    flow = property(_infomap.InfoEdge_flow_get, _infomap.InfoEdge_flow_set)
 
-    def __init__(self, source, target, weight, flow):
-        _infomap.InfoEdge_swiginit(self, _infomap.new_InfoEdge(source, target, weight, flow))
-
-    def other(self, node):
-        return _infomap.InfoEdge_other(self, node)
-    data = property(_infomap.InfoEdge_data_get, _infomap.InfoEdge_data_set)
-    source = property(_infomap.InfoEdge_source_get, _infomap.InfoEdge_source_set)
-    target = property(_infomap.InfoEdge_target_get, _infomap.InfoEdge_target_set)
+    def __init__(self):
+        _infomap.InfoEdge_swiginit(self, _infomap.new_InfoEdge())
     __swig_destroy__ = _infomap.delete_InfoEdge
 
 # Register InfoEdge in _infomap:
@@ -519,8 +501,7 @@ class InfoNode(object):
     collapsedLastChild = property(_infomap.InfoNode_collapsedLastChild_get, _infomap.InfoNode_collapsedLastChild_set)
     codelength = property(_infomap.InfoNode_codelength_get, _infomap.InfoNode_codelength_set)
     dirty = property(_infomap.InfoNode_dirty_get, _infomap.InfoNode_dirty_set)
-    physicalNodes = property(_infomap.InfoNode_physicalNodes_get, _infomap.InfoNode_physicalNodes_set)
-    stateNodes = property(_infomap.InfoNode_stateNodes_get, _infomap.InfoNode_stateNodes_set)
+    dangling = property(_infomap.InfoNode_dangling_get, _infomap.InfoNode_dangling_set)
 
     def __init__(self, *args):
         _infomap.InfoNode_swiginit(self, _infomap.new_InfoNode(*args))
@@ -700,8 +681,11 @@ class InfoNode(object):
     def deleteChildren(self):
         return _infomap.InfoNode_deleteChildren(self)
 
-    def addOutEdge(self, target, weight, flow=0.0):
-        return _infomap.InfoNode_addOutEdge(self, target, weight, flow)
+    def reserveEdges(self, numOutEdges, numInEdges):
+        return _infomap.InfoNode_reserveEdges(self, numOutEdges, numInEdges)
+
+    def addOutEdge(self, target, flow):
+        return _infomap.InfoNode_addOutEdge(self, target, flow)
 
 
     @property
@@ -1068,8 +1052,7 @@ class InfomapIterator(object):
     collapsedLastChild = property(_infomap.InfomapIterator_collapsedLastChild_get, _infomap.InfomapIterator_collapsedLastChild_set)
     codelength = property(_infomap.InfomapIterator_codelength_get, _infomap.InfomapIterator_codelength_set)
     dirty = property(_infomap.InfomapIterator_dirty_get, _infomap.InfomapIterator_dirty_set)
-    physicalNodes = property(_infomap.InfomapIterator_physicalNodes_get, _infomap.InfomapIterator_physicalNodes_set)
-    stateNodes = property(_infomap.InfomapIterator_stateNodes_get, _infomap.InfomapIterator_stateNodes_set)
+    dangling = property(_infomap.InfomapIterator_dangling_get, _infomap.InfomapIterator_dangling_set)
 
     def getMetaData(self, dimension=0):
         return _infomap.InfomapIterator_getMetaData(self, dimension)
@@ -1233,8 +1216,11 @@ class InfomapIterator(object):
     def deleteChildren(self):
         return _infomap.InfomapIterator_deleteChildren(self)
 
-    def addOutEdge(self, target, weight, flow=0.0):
-        return _infomap.InfomapIterator_addOutEdge(self, target, weight, flow)
+    def reserveEdges(self, numOutEdges, numInEdges):
+        return _infomap.InfomapIterator_reserveEdges(self, numOutEdges, numInEdges)
+
+    def addOutEdge(self, target, flow):
+        return _infomap.InfomapIterator_addOutEdge(self, target, flow)
 
 # Register InfomapIterator in _infomap:
 _infomap.InfomapIterator_swigregister(InfomapIterator)
@@ -1773,8 +1759,7 @@ class InfomapParentIterator(object):
     collapsedLastChild = property(_infomap.InfomapParentIterator_collapsedLastChild_get, _infomap.InfomapParentIterator_collapsedLastChild_set)
     codelength = property(_infomap.InfomapParentIterator_codelength_get, _infomap.InfomapParentIterator_codelength_set)
     dirty = property(_infomap.InfomapParentIterator_dirty_get, _infomap.InfomapParentIterator_dirty_set)
-    physicalNodes = property(_infomap.InfomapParentIterator_physicalNodes_get, _infomap.InfomapParentIterator_physicalNodes_set)
-    stateNodes = property(_infomap.InfomapParentIterator_stateNodes_get, _infomap.InfomapParentIterator_stateNodes_set)
+    dangling = property(_infomap.InfomapParentIterator_dangling_get, _infomap.InfomapParentIterator_dangling_set)
 
     def getMetaData(self, dimension=0):
         return _infomap.InfomapParentIterator_getMetaData(self, dimension)
@@ -1944,8 +1929,11 @@ class InfomapParentIterator(object):
     def deleteChildren(self):
         return _infomap.InfomapParentIterator_deleteChildren(self)
 
-    def addOutEdge(self, target, weight, flow=0.0):
-        return _infomap.InfomapParentIterator_addOutEdge(self, target, weight, flow)
+    def reserveEdges(self, numOutEdges, numInEdges):
+        return _infomap.InfomapParentIterator_reserveEdges(self, numOutEdges, numInEdges)
+
+    def addOutEdge(self, target, flow):
+        return _infomap.InfomapParentIterator_addOutEdge(self, target, flow)
 
 # Register InfomapParentIterator in _infomap:
 _infomap.InfomapParentIterator_swigregister(InfomapParentIterator)
@@ -3204,21 +3192,11 @@ class InfomapWrapper(InfomapBase):
     def addMultilayerInterLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize):
         return _infomap.InfomapWrapper_addMultilayerInterLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize)
 
-    def getModules(self, level=1, states=False):
-        return dict(_infomap.InfomapWrapper_getModules(self, level, states))
+    def nodeColumns(self, level, states):
+        return _infomap.InfomapWrapper_nodeColumns(self, level, states)
 
-    def getMultilevelModules(self, states=False):
-        return dict(_infomap.InfomapWrapper_getMultilevelModules(self, states))
-
-    def getNames(self):
-        return dict(_infomap.InfomapWrapper_getNames(self))
-
-    def getStateNames(self):
-        return dict(_infomap.InfomapWrapper_getStateNames(self))
-
-    def getLinks(self, flow=False):
-        return dict(_infomap.InfomapWrapper_getLinks(self, flow))
-
+    def linkColumns(self, flow):
+        return _infomap.InfomapWrapper_linkColumns(self, flow)
 
 # Register InfomapWrapper in _infomap:
 _infomap.InfomapWrapper_swigregister(InfomapWrapper)

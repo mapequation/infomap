@@ -10,6 +10,7 @@
 #ifndef STATE_NETWORK_H_
 #define STATE_NETWORK_H_
 
+#include "IdMap.h"
 #include "../io/Config.h"
 #include <algorithm>
 #include <deque>
@@ -31,7 +32,8 @@ public:
     unsigned int physicalId = 0;
     std::string name;
     unsigned int layerId = 0;
-    double weight = 1.0;
+    double weight = 1.0; // as entered: the next run reads it again
+    double teleportWeight = 0.0; // share of the teleportation that lands here, set by the flow
     double flow = 0.0;
     double enterFlow = 0.0;
     double exitFlow = 0.0;
@@ -88,7 +90,7 @@ public:
   };
 
   // Unique state id to state node
-  using NodeMap = std::map<unsigned int, StateNode>;
+  using NodeMap = IdMap<StateNode>;
   // Links keyed by state id. StateNode keys were only ever compared by id
   // (and never updated past construction), so plain ids give the same
   // iteration order at a fraction of the per-link footprint.
@@ -167,7 +169,6 @@ public:
     // A link the factored form stands for, as seen from one of its ends
     struct Link {
       unsigned int node; // the other end
-      double weight;
       double flow;
     };
 
@@ -239,19 +240,19 @@ public:
         fn(targets[e], own * weights[e], ownFlow * weights[e]);
     }
 
-    // Call fn(source, weight, flow) for each link to the state node from its own layer,
-    // by ascending source
+    // Call fn(source, flow) for each link to the state node from its own layer, by
+    // ascending source
     template <typename Fn>
     void forEachLayerLinkTo(unsigned int t, Fn&& fn) const
     {
       for (unsigned int e = inOffsets[t]; e < inOffsets[t + 1]; ++e) {
         const unsigned int u = inSources[e];
         if (hasLinks(u))
-          fn(u, (relaxScale[u] + intraScale[u]) * inWeights[e], (relaxFlowScale[u] + intraFlowScale[u]) * inWeights[e]);
+          fn(u, (relaxFlowScale[u] + intraFlowScale[u]) * inWeights[e]);
       }
     }
 
-    // Call fn(source, weight, flow) for each link to the state node, by ascending source.
+    // Call fn(source, flow) for each link to the state node, by ascending source.
     // An intra-layer link u -> t carries a link to t from u and from every state node
     // of u's physical node that relaxes. row is scratch space.
     template <typename Fn>
@@ -271,18 +272,18 @@ public:
         const unsigned int u = inSources[e];
         const double weight = inWeights[e];
         if (hasLinks(u))
-          *last++ = { u, (relaxScale[u] + intraScale[u]) * weight, (relaxFlowScale[u] + intraFlowScale[u]) * weight };
+          *last++ = { u, (relaxFlowScale[u] + intraFlowScale[u]) * weight };
         const unsigned int group = groupOfNode[u];
         for (unsigned int i = groupOffsets[group]; i < groupOffsets[group + 1]; ++i) {
           const unsigned int s = groupNodes[i];
           if (s != u && relaxScale[s] != 0.0)
-            *last++ = { s, relaxScale[s] * weight, relaxFlowScale[s] * weight };
+            *last++ = { s, relaxFlowScale[s] * weight };
         }
       }
       // The state nodes of different physical nodes are different, so no source repeats
       std::sort(first, last, [](const Link& a, const Link& b) { return a.node < b.node; });
       for (const Link* link = first; link != last; ++link)
-        fn(link->node, link->weight, link->flow);
+        fn(link->node, link->flow);
     }
   };
 #endif
@@ -354,14 +355,13 @@ protected:
   bool m_haveFileInput = false;
   // Attributes
   std::map<unsigned int, std::string> m_names;
-  std::map<unsigned int, PhysNode> m_physNodes;
+  IdMap<PhysNode> m_physNodes;
   // Unique physical-id count, tracked independently of m_physNodes so the map
   // can be released once redundant (postProcessInputData, first-order input)
   // while numPhysicalNodes() stays correct.
   unsigned int m_numPhysicalNodesFound = 0;
   // Bit i set => id i is already in m_nodes (m_physNodes). Lets addLink skip the
-  // lookup (an O(log n) walk of a std::map, which dominated reading a network)
-  // for ids it has seen before. A clear bit says nothing: ids too large for the
+  // lookup for ids it has seen before. A clear bit says nothing: ids too large for the
   // bitmap are looked up in the map as before.
   struct KnownIds {
     std::vector<bool> bits;

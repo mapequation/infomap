@@ -20,6 +20,7 @@ import {
   type InitialPartition,
   withInitialPartition,
 } from "./initial-partition";
+import { splitArguments } from "./split-arguments";
 
 export type { Result };
 export type {
@@ -76,6 +77,16 @@ function resolveVirtualPath(name: string) {
   return `/${parts.join("/")}`;
 }
 
+const compiledEngine = {};
+
+const encoder = new TextEncoder();
+
+// The filesystem turns a string into an array of numbers, one per byte, before it
+// stores it: many times the memory of the network. Encoded text it stores as it is.
+function writeText(fs: InfomapEmscriptenFS, path: string, text: string) {
+  fs.writeFile(path, encoder.encode(text), { canOwn: true });
+}
+
 function exitStatusCode(error: unknown) {
   if (error && typeof error === "object" && "status" in error) {
     return Number((error as { status: unknown }).status) || 0;
@@ -100,7 +111,7 @@ export async function run(
   const { filename = "network.net", args = [], outName } = options;
   const input = withInitialPartition(
     options.initialPartition,
-    typeof args === "string" ? args.split(/\s+/).filter(Boolean) : [...args],
+    typeof args === "string" ? splitArguments(args) : [...args],
     options.files ?? {},
   );
   const extraArgs = input.argv;
@@ -134,6 +145,7 @@ export async function run(
   const stderr: string[] = [];
   const Module = await createInfomapModule({
     noInitialRun: true,
+    compiledEngine,
     print: (line) => {
       stdout.push(line);
     },
@@ -149,12 +161,13 @@ export async function run(
   const inputDir = `${workDir}/input`;
   Module.FS.mkdir(inputDir);
   const inputPath = `${inputDir}/${filename}`;
-  Module.FS.writeFile(inputPath, network);
+  writeText(Module.FS, inputPath, network);
   // Extra files go in the working directory, so `--meta-data meta.clu` finds them
   // under the name they were given, as in the worker. That is not ${workDir}, so a
   // file cannot be read back as output either.
   for (const [name, file] of Object.entries(files)) {
-    Module.FS.writeFile(
+    writeText(
+      Module.FS,
       name,
       typeof file === "string" ? file : fileToString(file),
     );

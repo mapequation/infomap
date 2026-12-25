@@ -1,9 +1,7 @@
 import argumentsToString from "./arguments";
 import { disablesFileOutput } from "./file-output";
-import fileToString, {
-  type TreeNode as Node,
-  type TreeStateNode as StateNode,
-} from "./filetypes";
+import { splitArguments } from "./split-arguments";
+import fileToString from "./filetypes";
 import networkToString from "./network";
 import { withInitialPartition } from "./initial-partition";
 export type {
@@ -53,14 +51,41 @@ export type Module = {
   }[];
 };
 
+/** A file the run read, as Infomap saw it. */
+export interface InputIdentity {
+  path: string;
+  /** In bytes. */
+  size: number;
+  /** Modification time in seconds since 1970. */
+  mtime: number;
+  /** 16 hexadecimal digits. */
+  hash: string;
+}
+
+// Header, OutputNode, OutputStateNode and Module mirror
+// test/schemas/json/partition-output.schema.json.
 export interface Header {
   version: string;
   args: string;
   startedAt: string;
   completedIn: number;
   codelength: number;
+  seed: number;
+  /** The first trial of a sharded run, counted from 1. */
+  trialOffset?: number;
+  /** Trials that were run. */
+  trials: number;
+  /** Trials that were asked for. */
+  numTrials: number;
+  /** 16 hexadecimal digits, the same for runs with the same settings. */
+  configFingerprint?: string;
+  input?: InputIdentity;
+  clusterData?: InputIdentity;
+  metaData?: InputIdentity;
   numLevels: number;
   numTopModules: number;
+  /** Number of modules on each level, from the top. */
+  numModules: number[];
   relativeCodelengthSavings: number;
   directed: boolean;
   flowModel: string;
@@ -69,17 +94,37 @@ export interface Header {
   bipartiteStartId?: number;
 }
 
-// Node fields stay optional, because the JSON output omits them: a higher-order
-// network's physical JSON carries no `modules` at all, and `stateId`/`layerId` are not
-// in it either. Wrapping these in `Required` typed them as always present, so consumer
-// code dereferenced undefined with no compile error (#903). Measured on 2.15.0: nodes
-// of a first-order network have modules, of states.net and multilayer.net they do not.
-export type Tree<NodeType = Node> = Header & {
+export interface OutputNode {
+  path: number[];
+  /** Left out for the physical nodes of a higher-order network. */
+  modules?: number[];
+  name: string;
+  flow: number;
+  mec: number;
+  /** Metadata categories by column, counted from "0". Only for nodes that have any. */
+  metadata?: Record<string, string>;
+  id: number;
+}
+
+export interface OutputStateNode {
+  path: number[];
+  modules: number[];
+  name: string;
+  flow: number;
+  mec: number;
+  stateId: number;
+  /** Only for multilayer networks. */
+  layerId?: number;
+  /** The physical node. */
+  id: number;
+}
+
+export type Tree<NodeType = OutputNode> = Header & {
   nodes: NodeType[];
   modules: Module[];
 };
 
-export type StateTree = Tree<StateNode>;
+export type StateTree = Tree<OutputStateNode>;
 
 export interface Result {
   clu?: string;
@@ -182,28 +227,17 @@ class Infomap {
 
     const index = filename.lastIndexOf(".");
     const networkName = index > 0 ? filename.slice(0, index) : filename;
-    // \s+ rather than \s: the C++ tokenizer accepts a run of whitespace, so
-    // "--out-name  mynet" is a valid command line. Matching a single space made the
-    // regex miss, the basename fall back to the network name, and every read of the
-    // engine's output land on a file that was never written (#903).
-    //
-    // The *last* occurrence wins, because that is what the engine does: "-N 1 -N 5"
+    // Split the way the engine does, so a quoted value with a blank stays one
+    // argument and a run of blanks gives no empty ones.
+    const splitArgs = splitArguments(args);
+    // The last occurrence wins, because that is what the engine does: "-N 1 -N 5"
     // runs five trials. Reading the first one would have the engine write under one
     // basename while the results are read back under another.
-    const outNameMatches = [...args.matchAll(/--out-name\s+(\S+)/g)];
-    const outNameFromArgs = outNameMatches[outNameMatches.length - 1]?.[1];
+    const outNameFlagIndex = splitArgs.lastIndexOf("--out-name");
+    const outNameFromArgs =
+      outNameFlagIndex >= 0 ? splitArgs[outNameFlagIndex + 1] : undefined;
     const outName = outNameFromArgs ? outNameFromArgs : networkName;
-    // Split on runs of whitespace and drop the empties, the way the Node entry point
-    // does. Splitting on a single space passed argv entries a shell never would: the
-    // rendered form of an Arguments object starts with a space, so every object-args
-    // run sent an empty first argument, which only went unnoticed because the
-    // optional out_directory vector swallows stray positionals -- the same mechanism
-    // behind this issue's option-injection box.
-    const input = withInitialPartition(
-      initialPartition,
-      args.split(/\s+/).filter(Boolean),
-      files,
-    );
+    const input = withInitialPartition(initialPartition, splitArgs, files);
     const argv = input.argv;
     // Whether output files are expected at all, so the worker can tell "the engine
     // wrote nothing" from "we looked in the wrong place".
@@ -364,18 +398,17 @@ class Infomap {
 }
 
 export {
-  Infomap as default,
-  Infomap,
-  parameters,
-  networkToString,
-  argumentsToString,
-};
-
-export {
   getResultFiles,
   getResultMetadata,
-  resultFormats,
   type ResultFile,
   type ResultFormat,
   type ResultMetadata,
+  resultFormats,
 } from "./result";
+export {
+  argumentsToString,
+  Infomap as default,
+  Infomap,
+  networkToString,
+  parameters,
+};

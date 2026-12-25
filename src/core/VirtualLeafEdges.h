@@ -43,10 +43,9 @@ public:
                                     WithinLayer };
 
   // Where the edges of one node are written. They are valid until its next use. It has
-  // room for the node with most edges so far, and a pointer to each place for an edge.
+  // room for the node with most edges so far.
   struct Scratch {
     std::vector<InfoEdge> edges;
-    std::vector<InfoEdge*> pointers;
     std::vector<ImplicitLinks::Link> row;
   };
 
@@ -85,8 +84,8 @@ public:
 
 private:
   // Room for the edges of a node, and the edges written there
-  static InfoEdge* makeRoom(Scratch& scratch, std::size_t numEdges, InfoNode& node);
-  static InfoNode::edge_iterator_wrapper wrap(Scratch& scratch, const InfoEdge* end, std::size_t numEdges);
+  static InfoEdge* makeRoom(Scratch& scratch, std::size_t numEdges);
+  static InfoNode::edge_iterator_wrapper wrap(Scratch& scratch, InfoEdge* end, std::size_t numEdges);
 
   std::shared_ptr<const ImplicitLinks> m_links;
   std::vector<InfoNode*> m_leaves; // by node index

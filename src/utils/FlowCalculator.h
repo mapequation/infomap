@@ -11,7 +11,6 @@
 #define FLOW_CALCULATOR_H_
 
 #include <limits>
-#include <unordered_map>
 #include <string>
 #include <vector>
 
@@ -64,6 +63,15 @@ private:
 
   double accumulateDanglingRank() const noexcept;
 
+  //! Call fn(node, nodeIndex) for each node, with its position in the vectors below.
+  template <typename NodeMap, typename Fn>
+  void forEachNode(NodeMap& nodes, Fn&& fn) const
+  {
+    auto nodeIndex = nodeIndices.cbegin();
+    for (auto& node : nodes)
+      fn(node.second, *nodeIndex++);
+  }
+
   unsigned int numNodes;
   //! One past the last dangling node, for the directed model's dangling-first
   //! ordering. Zero when that ordering was not applied -- see danglingIndices.
@@ -75,7 +83,9 @@ private:
   double sumWeightedDegree = 0;
   double sumTeleFlow = 0;
 
-  std::unordered_map<unsigned int, unsigned int> nodeIndexMap;
+  //! The position of each node in the vectors below, by its index in the network, which
+  //! is its rank in id order.
+  std::vector<unsigned int> nodeIndices;
   std::vector<double> nodeFlow;
   std::vector<double> nodeTeleportWeights;
   std::vector<double> nodeTeleportFlow;

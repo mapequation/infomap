@@ -16,6 +16,7 @@ int run(const std::string& flags);
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <initializer_list>
 #include <limits>
 #include <mutex>
 #include <stdexcept>
@@ -122,6 +123,10 @@ unsigned int readUnsignedId(const char* data, const std::string& kind, unsigned 
     }
     if (!std::isfinite(floatValue) || floatValue < 0.0 || floatValue > static_cast<double>(std::numeric_limits<unsigned int>::max())) {
       throw std::runtime_error(std::string("NumPy link array contains invalid ") + name);
+    }
+    // A cast would round an id such as 1.5 down to another node's id.
+    if (floatValue != std::floor(floatValue)) {
+      throw std::runtime_error(std::string("NumPy link array contains non-integer ") + name);
     }
     value = static_cast<std::uint64_t>(floatValue);
   } else {
@@ -314,6 +319,82 @@ void addMultilayerInterLinksFromNumpy2D(InfomapWrapper& infomap, PyObject* links
   infomap.addMultilayerInterLinks(sourceLayerIds, nodeIds, targetLayerIds, weights);
 }
 
+// The values of a result column as bytes in the host's own format, which Python
+// reads back into an array.array of the same C type.
+template <typename T>
+PyObject* columnBytes(const std::vector<T>& values)
+{
+  return PyBytes_FromStringAndSize(reinterpret_cast<const char*>(values.data()), static_cast<Py_ssize_t>(values.size() * sizeof(T)));
+}
+
+// A tuple of the columns, taking over their references. A column that could not
+// be allocated fails the whole tuple, with Python's error set.
+PyObject* columnTuple(std::initializer_list<PyObject*> columns)
+{
+  PyObject* tuple = PyTuple_New(static_cast<Py_ssize_t>(columns.size()));
+  bool failed = tuple == nullptr;
+  Py_ssize_t i = 0;
+  for (PyObject* column : columns) {
+    if (column == nullptr || failed) {
+      failed = true;
+      Py_XDECREF(column);
+    } else if (PyTuple_SetItem(tuple, i++, column) != 0) {
+      failed = true;
+    }
+  }
+  if (failed) {
+    Py_XDECREF(tuple);
+    return nullptr;
+  }
+  return tuple;
+}
+
+PyObject* nodeColumns(InfomapWrapper& infomap, int level, bool states)
+{
+  const NodeData d = infomap.getNodeData(level, states);
+  return columnTuple({
+      columnBytes(d.node_id),
+      columnBytes(d.state_id),
+      columnBytes(d.module_id),
+      columnBytes(d.flow),
+      columnBytes(d.depth),
+      columnBytes(d.layer_id),
+      columnBytes(d.child_index),
+      columnBytes(d.modular_centrality),
+      columnBytes(d.path_flat),
+      columnBytes(d.path_len),
+  });
+}
+
+PyObject* linkColumns(InfomapWrapper& infomap, bool flow)
+{
+  const Network& network = infomap.network();
+  std::vector<unsigned int> sources;
+  std::vector<unsigned int> targets;
+  std::vector<double> values;
+  bool ordered = true;
+  network.forEachLink([&](unsigned int s, unsigned int t, double weight, double& linkFlow) {
+    const auto source = network.nodeId(s);
+    const auto target = network.nodeId(t);
+    ordered = ordered && (sources.empty() || std::make_pair(sources.back(), targets.back()) < std::make_pair(source, target));
+    sources.push_back(source);
+    targets.push_back(target);
+    values.push_back(flow ? linkFlow : weight);
+  });
+  if (!ordered) {
+    // Links kept in factored form are not listed by id: order them as getLinks() does.
+    sources.clear();
+    targets.clear();
+    values.clear();
+    for (const auto& link : infomap.getLinks(flow)) {
+      sources.push_back(link.first.first);
+      targets.push_back(link.first.second);
+      values.push_back(link.second);
+    }
+  }
+  return columnTuple({ columnBytes(sources), columnBytes(targets), columnBytes(values) });
+}
+
 } // namespace
 } // namespace infomap
 #endif
@@ -404,6 +485,21 @@ bool infomapHostInterruptPoll(void*) { return PyErr_CheckSignals() != 0; }
 %typemap(scoerceout) std::map<unsigned int, unsigned int>,
   std::map<unsigned int, std::vector<unsigned int>>,
   std::map<unsigned int, std::string>, const std::map<unsigned int, std::string>& %{ %}
+#endif
+
+#ifdef SWIGPYTHON
+// Result maps become plain dicts, built in one C++ call. Without this they come
+// back as a proxy of the C++ map, which Python reads one item per call. Bound to
+// the method names, because a %template of the map type brings an out typemap of
+// its own; before InfomapBase.i, which wraps InfomapBase::getMultilevelModules.
+%typemap(out) std::map<unsigned int, unsigned int> getModules,
+  std::map<unsigned int, std::vector<unsigned int>> getMultilevelModules,
+  std::map<std::pair<unsigned int, unsigned int>, double> getLinks
+  %{ $result = swig::traits_from<$1_basetype>::asdict($1); %}
+%typemap(out) const std::map<unsigned int, std::string>& getNames
+  %{ $result = swig::traits_from<$*1_ltype>::asdict(*$1); %}
+%typemap(out) std::map<unsigned int, std::string> getStateNames
+  %{ $result = swig::traits_from<$1_basetype>::asdict($1); %}
 #endif
 
 %include "std_string.i"
@@ -654,23 +750,15 @@ int runCli(const std::string& flags)
         infomap::addMultilayerInterLinksFromNumpy2D(*$self, links, numRows, numColumns, dtypeKind, itemSize);
     }
 
-	// overrides to convert swig map proxy object to pure dict
-	%insert("python") %{
-        def getModules(self, level=1, states=False):
-            return dict(_infomap.InfomapWrapper_getModules(self, level, states))
+    PyObject* nodeColumns(int level, bool states)
+    {
+        return infomap::nodeColumns(*$self, level, states);
+    }
 
-        def getMultilevelModules(self, states=False):
-            return dict(_infomap.InfomapWrapper_getMultilevelModules(self, states))
-
-        def getNames(self):
-            return dict(_infomap.InfomapWrapper_getNames(self))
-
-        def getStateNames(self):
-            return dict(_infomap.InfomapWrapper_getStateNames(self))
-
-        def getLinks(self, flow=False):
-            return dict(_infomap.InfomapWrapper_getLinks(self, flow))
-    %}
+    PyObject* linkColumns(bool flow)
+    {
+        return infomap::linkColumns(*$self, flow);
+    }
 }
 #endif
 

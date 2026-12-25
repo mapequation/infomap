@@ -52,6 +52,7 @@ from ._options import (
     _explicit_options,
     _external_stacklevel,
     _merge_options,
+    _quote_arg,
     _warn_advanced_tier_kwargs,
 )
 from ._results import (
@@ -2569,7 +2570,7 @@ def main():
     the signal that stopped it, like the native command line; on Windows,
     which has no signal death to report, ``main`` returns 130.
     """
-    args = " ".join(sys.argv[1:])
+    args = " ".join(_quote_arg(arg) for arg in sys.argv[1:])
     stopped_by = signal.SIGINT
     handles_sigterm = False
 

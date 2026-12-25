@@ -515,7 +515,9 @@ InnerParallelThresholdRun runInnerParallelThresholdNetwork(
 {
   const std::string reportPath = "inner_parallel_threshold_report.json";
   std::remove(reportPath.c_str());
-  InfomapWrapper im(infomap::test::defaultFlags("--directed --two-level --no-file-output --timing-json " + reportPath + " " + flags));
+  // Without tuning, the inner parallel sweep is the only part of a two-level run that
+  // starts threads: coarse-tune searches the modules in parallel whatever the objective.
+  InfomapWrapper im(infomap::test::defaultFlags("--directed --two-level --tune-iteration-limit 1 --no-file-output --timing-json " + reportPath + " " + flags));
   addNetwork(im);
   im.run();
   infomap::test::checkRunSanity(im);
@@ -738,6 +740,109 @@ TEST_CASE("Flow divides by the weight of the links the network holds, after remo
       CHECK(sumFlow == doctest::Approx(1.0).epsilon(1e-12));
       CHECK(removed->codelength() == doctest::Approx(plain->codelength()).epsilon(1e-12));
     }
+  }
+}
+
+namespace {
+std::map<unsigned int, double> leafFlows(InfomapWrapper& im)
+{
+  std::map<unsigned int, double> flows;
+  for (auto it = im.iterLeafNodes(); !it.isEnd(); ++it) {
+    flows[it->physicalId] = it->data.flow;
+  }
+  return flows;
+}
+} // namespace
+
+TEST_CASE("A link removed after a run is gone from the links the next run reads (#1570) [fast][core][flow]")
+{
+  // A removal before the first run leaves the links in the nested map. The run builds its
+  // arrays from the map, and a removal after it has to send the next run back to the map.
+  for (const bool removeExisting : { false, true }) {
+    CAPTURE(removeExisting);
+    InfomapWrapper im(infomap::test::defaultFlags("--two-level"));
+    im.addLink(1, 2);
+    if (removeExisting) {
+      im.addLink(4, 5);
+      CHECK(im.removeLink(4, 5));
+    } else {
+      CHECK_FALSE(im.removeLink(3, 4));
+    }
+    im.addLink(3, 2);
+    im.run();
+    CHECK(im.removeLink(3, 2));
+    im.run();
+    CHECK(im.network().numLinks() == 1);
+
+    InfomapWrapper fresh(infomap::test::defaultFlags("--two-level"));
+    fresh.addLink(1, 2);
+    if (removeExisting) {
+      fresh.addLink(4, 5);
+      fresh.removeLink(4, 5);
+    }
+    fresh.addLink(3, 2);
+    fresh.removeLink(3, 2);
+    fresh.run();
+
+    const auto flows = leafFlows(im);
+    const auto freshFlows = leafFlows(fresh);
+    REQUIRE(flows.size() == freshFlows.size());
+    for (const auto& flow : freshFlows) {
+      CHECK(flows.at(flow.first) == doctest::Approx(flow.second).epsilon(1e-12));
+    }
+    CHECK(im.codelength() == doctest::Approx(fresh.codelength()).epsilon(1e-12));
+  }
+}
+
+TEST_CASE("A run leaves the node weights as entered for the next run (#1571) [fast][core][flow]")
+{
+  SUBCASE("a node added after a run gets its share of the teleportation to nodes")
+  {
+    for (const std::string flags : { "--directed --to-nodes", "--directed --to-nodes --recorded-teleportation" }) {
+      CAPTURE(flags);
+      const auto build = [&](bool runBeforeNewNode) {
+        auto im = std::make_unique<InfomapWrapper>(infomap::test::defaultFlags(flags + " --two-level"));
+        im->addLink(1, 2);
+        im->addLink(2, 3);
+        im->addLink(3, 1);
+        if (runBeforeNewNode) {
+          im->run();
+        }
+        im->addLink(4, 1);
+        im->run();
+        return im;
+      };
+      const auto rerun = build(true);
+      const auto fresh = build(false);
+      const auto flows = leafFlows(*rerun);
+      for (const auto& flow : leafFlows(*fresh)) {
+        CHECK(flows.at(flow.first) == doctest::Approx(flow.second).epsilon(1e-12));
+      }
+      CHECK(rerun->codelength() == doctest::Approx(fresh->codelength()).epsilon(1e-12));
+    }
+  }
+
+  SUBCASE("node weights used as flow are read again by a second run")
+  {
+    InfomapWrapper im(infomap::test::defaultFlags("--use-node-weights-as-flow --two-level"));
+    im.addNode(1, 5.0);
+    im.addNode(2);
+    im.addNode(3);
+    im.addLink(1, 2);
+    im.addLink(2, 3);
+    im.addLink(3, 1);
+    im.addLink(1, 3);
+    im.run();
+    const auto first = leafFlows(im);
+    const double firstCodelength = im.codelength();
+    CHECK(first.at(1) == doctest::Approx(5.0 / 7.0));
+    im.run();
+    const auto second = leafFlows(im);
+    for (const auto& flow : first) {
+      CHECK(second.at(flow.first) == doctest::Approx(flow.second).epsilon(1e-12));
+    }
+    CHECK(im.codelength() == doctest::Approx(firstCodelength).epsilon(1e-12));
+    CHECK(im.network().nodes().at(1).weight == 5.0);
   }
 }
 
@@ -1604,6 +1709,7 @@ const std::string expandMultilayerFlags = " --multilayer-relax-limit 10";
 
 struct MultilayerFlowResult {
   std::map<std::pair<unsigned int, unsigned int>, infomap::FlowData> stateFlows; // by layer and node
+  std::map<std::pair<unsigned int, unsigned int>, bool> dangling;
   std::map<unsigned int, std::array<double, 3>> networkFlows; // flow, enter flow and exit flow by state id
   std::map<std::pair<unsigned int, unsigned int>, double> linkWeights;
   std::map<std::pair<unsigned int, unsigned int>, double> linkFlows;
@@ -1619,6 +1725,7 @@ MultilayerFlowResult multilayerFlow(const std::string& flags, const std::vector<
   MultilayerFlowResult result;
   for (auto it = im.iterLeafNodes(); !it.isEnd(); ++it) {
     result.stateFlows[{ it->layerId, it->physicalId }] = it->data;
+    result.dangling[{ it->layerId, it->physicalId }] = it->dangling;
   }
   for (const auto& node : im.network().nodes()) {
     result.networkFlows[node.first] = { { node.second.flow, node.second.enterFlow, node.second.exitFlow } };
@@ -1661,8 +1768,8 @@ TEST_CASE("Flow on multilayer relax links in factored form is the flow on the ex
           CHECK(it->second.exitFlow == doctest::Approx(state.second.exitFlow).epsilon(1e-10));
           CHECK(it->second.teleportWeight == doctest::Approx(state.second.teleportWeight).epsilon(1e-10));
           CHECK(it->second.teleportFlow == doctest::Approx(state.second.teleportFlow).epsilon(1e-10));
-          CHECK(it->second.danglingFlow == doctest::Approx(state.second.danglingFlow).epsilon(1e-10));
         }
+        CHECK(factored.dangling == expanded.dangling);
 
         // The flow the network keeps for each state node, which its links enter and exit with
         REQUIRE(factored.networkFlows.size() == expanded.networkFlows.size());
@@ -1910,9 +2017,8 @@ TEST_CASE("A search on multilayer relax links in factored form finds the partiti
 // An edge of a leaf node, seen from the node: the state id at its other end
 struct LeafEdge {
   unsigned int node = 0;
-  double weight = 0.0;
   double flow = 0.0;
-  bool operator==(const LeafEdge& other) const { return node == other.node && weight == other.weight && flow == other.flow; }
+  bool operator==(const LeafEdge& other) const { return node == other.node && flow == other.flow; }
 };
 
 TEST_CASE("Leaf nodes on multilayer relax links in factored form store no edges and make those of the listed links [fast][core][flow][multilayer]")
@@ -1930,11 +2036,11 @@ TEST_CASE("Leaf nodes on multilayer relax links in factored form store no edges 
     const auto& leaves = im.leafNodes();
     std::vector<std::vector<LeafEdge>> outLinks(leaves.size());
     std::vector<std::vector<LeafEdge>> inLinks(leaves.size());
-    im.network().forEachLink([&](unsigned int source, unsigned int target, double weight, double flow) {
+    im.network().forEachLink([&](unsigned int source, unsigned int target, double, double flow) {
       if (source == target)
         return;
-      outLinks[source].push_back({ leaves[target]->stateId, weight, flow * im.markovTime });
-      inLinks[target].push_back({ leaves[source]->stateId, weight, flow * im.markovTime });
+      outLinks[source].push_back({ leaves[target]->stateId, flow * im.markovTime });
+      inLinks[target].push_back({ leaves[source]->stateId, flow * im.markovTime });
     });
 
     infomap::InfomapBase::EdgeScratch scratch;
@@ -1947,18 +2053,14 @@ TEST_CASE("Leaf nodes on multilayer relax links in factored form store no edges 
       CHECK(leaf.inDegree() == 0);
 
       std::vector<LeafEdge> outEdges;
-      for (const infomap::InfoEdge* edge : im.outEdges(leaf, scratch)) {
-        CHECK(edge->source == &leaf);
-        outEdges.push_back({ edge->target->stateId, edge->data.weight, edge->data.flow });
-      }
+      for (const infomap::InfoEdge& edge : im.outEdges(leaf, scratch))
+        outEdges.push_back({ edge.neighbour->stateId, edge.flow });
       CHECK(outEdges == outLinks[i]);
       CHECK(im.outDegree(leaf) == outLinks[i].size());
 
       std::vector<LeafEdge> inEdges;
-      for (const infomap::InfoEdge* edge : im.inEdges(leaf, scratch)) {
-        CHECK(edge->target == &leaf);
-        inEdges.push_back({ edge->source->stateId, edge->data.weight, edge->data.flow });
-      }
+      for (const infomap::InfoEdge& edge : im.inEdges(leaf, scratch))
+        inEdges.push_back({ edge.neighbour->stateId, edge.flow });
       CHECK(inEdges == inLinks[i]);
       CHECK(im.inDegree(leaf) == inLinks[i].size());
       numEdges += outEdges.size();
@@ -1999,8 +2101,8 @@ TEST_CASE("The edges of a leaf node within its layer are its edges to and from t
         CAPTURE(out);
         const auto collect = [&](Scope scope) {
           std::vector<LeafEdge> collected;
-          for (const infomap::InfoEdge* edge : out ? edges.outEdges(*leaf, scratch, scope) : edges.inEdges(*leaf, scratch, scope))
-            collected.push_back({ out ? edge->target->stateId : edge->source->stateId, edge->data.weight, edge->data.flow });
+          for (const infomap::InfoEdge& edge : out ? edges.outEdges(*leaf, scratch, scope) : edges.inEdges(*leaf, scratch, scope))
+            collected.push_back({ edge.neighbour->stateId, edge.flow });
           return collected;
         };
         const auto all = collect(Scope::All);

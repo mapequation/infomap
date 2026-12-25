@@ -4,6 +4,7 @@ from collections.abc import Sequence
 from typing import Any
 
 from .._optional import require_scipy_sparse
+from ._arrays import add_labelled_nodes, add_link_arrays, fold_undirected
 
 # No user-facing API: the adapter (add_scipy_sparse_matrix) is reached through
 # Network.from_scipy_sparse_matrix / infomap.run(A). Empty __all__ so the
@@ -45,6 +46,10 @@ def _validate_weights(coo: Any) -> None:
     import numpy as np
 
     data = coo.data
+    # Checked before the values: a cast to float drops the imaginary part of a
+    # complex weight, and a link whose weight is all imaginary with it.
+    if data.dtype.kind not in "biuf":
+        raise ValueError(f"`A` must hold real numeric weights, not dtype {data.dtype}.")
     if data.size == 0:
         return
     if bool(np.isnan(data).any()):
@@ -55,37 +60,21 @@ def _validate_weights(coo: Any) -> None:
         )
 
 
-def _edge_array(coo: Any, *, directed: bool, weighted: bool) -> Any:
-    """The links of ``coo`` as one ``(source, target, weight)`` float array.
+def _link_columns(coo: Any, *, directed: bool, weighted: bool) -> tuple[Any, Any, Any]:
+    """The links of ``coo`` as source, target and weight columns.
 
-    Same edges, weights and order as walking ``coo`` entry by entry: stored
-    zeros are skipped (so weighted=False agrees with weighted=True, where the
-    engine drops zero-weight links). Undirected input is folded to
-    ``(min(i, j), max(i, j))``, keeping the larger of the two directions'
-    weights, in the order each edge is first seen (the policy of
-    ``undirected_edge_items``). Built with NumPy so a large matrix, such as a
-    single-cell neighbour graph, loads in one engine call.
+    Stored zeros are skipped, so ``weighted=False`` agrees with
+    ``weighted=True``, where the engine drops zero-weight links.
     """
-    import numpy as np
-
-    keep = coo.data != 0
-    rows = coo.row[keep].astype(np.int64)
-    cols = coo.col[keep].astype(np.int64)
-    weights = coo.data[keep].astype(np.float64)
+    sources, targets, weights = coo.row, coo.col, coo.data
+    if not weights.all():
+        keep = weights != 0
+        sources, targets, weights = sources[keep], targets[keep], weights[keep]
     if not weighted:
-        weights = np.ones_like(weights)
-    if not directed and rows.size:
-        low = np.minimum(rows, cols)
-        high = np.maximum(rows, cols)
-        keys = low * np.int64(coo.shape[1]) + high
-        _, first, inverse = np.unique(keys, return_index=True, return_inverse=True)
-        largest = np.full(first.size, -np.inf)
-        np.maximum.at(largest, inverse.reshape(-1), weights)
-        order = np.argsort(first, kind="stable")
-        rows = low[first[order]]
-        cols = high[first[order]]
-        weights = largest[order]
-    return np.column_stack((rows.astype(np.float64), cols.astype(np.float64), weights))
+        weights = None
+    if directed:
+        return sources, targets, weights
+    return fold_undirected(sources, targets, weights)
 
 
 def add_scipy_sparse_matrix(
@@ -126,14 +115,7 @@ def add_scipy_sparse_matrix(
     if directed:
         infomap._core.note_inferred_flow_model("directed")
 
-    infomap.add_nodes(
-        [
-            (internal_id, label) if isinstance(label, str) else internal_id
-            for internal_id, label in internal_to_label.items()
-        ]
-    )
-    links = _edge_array(coo, directed=directed, weighted=weighted)
-    if links.shape[0]:
-        infomap.add_links(links)
+    add_labelled_nodes(infomap, labels)
+    add_link_arrays(infomap, *_link_columns(coo, directed=directed, weighted=weighted))
 
     return internal_to_label

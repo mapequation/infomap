@@ -429,32 +429,20 @@ format_value <- function(value, name = NULL) {
     }
     return(sprintf("%.17g", value))
   }
-  # Everything else, checked on the way out rather than by input type.
-  # Rendered options travel to the engine as one whitespace-separated argument
-  # string with no quoting support, so a value containing whitespace is split
-  # into separate tokens: an out_name of "my run" became "--out-name my run",
-  # the name truncated to "my" and "run" silently taken as the output
-  # directory. Quoting cannot fix it -- the C++ side splits on whitespace and
-  # does not strip quotes, so '--out-name "my run"' yields the literal name
-  # '"my'. This is the single exit that can produce whitespace: a character
-  # value, but also a factor or a POSIXct, which arrive with their own
-  # as.character() rendering ("2026-07-26 08:30:00" splits exactly like a path
-  # with a space). Checking the rendered text covers those without having to
-  # enumerate them. Same contract as Python's _validate_option_arg_strings.
-  text <- as.character(value)
-  if (grepl("[[:space:]]", text)) {
-    stop(
-      sprintf(
-        paste0("%s = \"%s\" contains whitespace, which the engine argument ",
-               "string cannot carry (arguments are split on whitespace, with ",
-               "no quoting). Use a whitespace-free value."),
-        label,
-        text
-      ),
-      call. = FALSE
-    )
+  # Everything else is quoted on the way out when it needs it, whatever type
+  # produced the text: a character value, but also a factor or a POSIXct,
+  # which arrive with their own as.character() rendering.
+  .quote_arg(as.character(value))
+}
+
+# Write one argument so that the engine reads it back whole. The engine splits
+# its argument string at blanks outside double quotes, and reads "" inside
+# quotes as one quote character.
+.quote_arg <- function(text) {
+  if (nzchar(text) && !grepl("[[:space:]\"]", text)) {
+    return(text)
   }
-  text
+  paste0("\"", gsub("\"", "\"\"", text, fixed = TRUE), "\"")
 }
 
 #' Render an Infomap options list to a CLI argument string
@@ -463,20 +451,12 @@ format_value <- function(value, name = NULL) {
 #' directly to [Infomap()] or `Infomap$run()`.
 #'
 #' @section Values containing whitespace:
-#' Options reach the engine as one whitespace-separated argument string,
-#' which has no quoting and no escaping, so a value containing a space
-#' cannot survive the trip -- quotes are not stripped, and
-#' `--out-name "my run"` would set the name to the literal `"my`. Such a
-#' value is refused, naming the option, rather than truncated silently.
-#' The check runs when options are rendered, not when they are built, so
-#' `infomap_options(out_name = "my run")` returns a list and the error
-#' comes from `construct_args()` -- or from `Infomap()` / `$run()`, which
-#' render internally. The Python binding differs here: it validates when
-#' its `Options` object is constructed. This
-#' applies to every path and free-string option, and is a limitation of the
-#' engine boundary shared with the Python and JavaScript bindings and the
-#' command line. Rename the file, or use a directory whose path has no
-#' spaces. A raw `args` string is passed through unvalidated.
+#' Options reach the engine as one argument string, which the engine splits
+#' at blanks outside double quotes. A value that holds a blank, such as an
+#' output name of two words or a path with a space, is quoted when it is
+#' rendered and arrives whole. A raw `args` string is passed on as written,
+#' so put double quotes around such a value there yourself. Inside quotes,
+#' two double quotes in a row stand for one.
 #'
 #' @param args Optional raw argument string to prepend.
 #' @param opts Options list from [infomap_options()] (or `NULL`).
