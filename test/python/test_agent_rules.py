@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import subprocess
 import sys
 from pathlib import Path
 
@@ -13,6 +14,7 @@ SCRIPTS = Path(__file__).resolve().parents[2] / "scripts"
 if not (SCRIPTS / "check_agent_rules.py").is_file():
     pytest.skip("scripts/ not present (installed-package run)", allow_module_level=True)
 sys.path.insert(0, str(SCRIPTS))
+import check_agent_rules  # noqa: E402
 from check_agent_rules import (  # noqa: E402
     file_findings,
     line_findings,
@@ -198,3 +200,36 @@ def test_human_coauthors_and_mentions_pass(text):
 
 def test_docs_quote_the_ci_pins():
     assert [finding.render() for finding in pin_findings()] == []
+
+
+def test_lines_and_commits_merged_in_from_master_are_not_the_branch_s_own(
+    tmp_path, monkeypatch
+):
+    def git(*args: str) -> None:
+        identity = ("-c", "user.name=t", "-c", "user.email=t@example.org")
+        subprocess.run(["git", *identity, *args], check=True, cwd=tmp_path)
+
+    def commit(name: str, *lines: str, message: str) -> None:
+        with open(tmp_path / name, "a", encoding="utf-8") as file:
+            file.writelines(f"{line}\n" for line in lines)
+        git("add", name)
+        git("commit", "-q", "-m", message)
+
+    git("init", "-q", "-b", "master")
+    commit("a.cpp", "int a;", message="start")
+    git("switch", "-q", "-c", "feature")
+    git("update-ref", "refs/remotes/origin/feature", "HEAD")
+    git("switch", "-q", "master")
+    commit("a.cpp", "int fromMaster;", message="on master")
+    commit("b.cpp", "int onlyOnMaster;", message="on master too")
+    git("update-ref", "refs/remotes/origin/master", "HEAD")
+    git("switch", "-q", "feature")
+    git("merge", "-q", "--no-ff", "-m", "merge master", "master")
+    commit("a.cpp", "int own;", message="own")
+
+    monkeypatch.setattr(check_agent_rules, "REPO_ROOT", tmp_path)
+    bases = check_agent_rules.merge_bases("origin/feature")
+    assert check_agent_rules.added_lines(bases) == {"a.cpp": [(3, "int own;")]}
+    assert check_agent_rules.changed_paths(bases) == {"a.cpp"}
+    messages = [body for _, body in check_agent_rules.commit_messages(bases)]
+    assert [body.strip() for body in messages] == ["own", "merge master"]
