@@ -2914,6 +2914,31 @@ TEST_CASE("Ordinary bipartite runs are unaffected by the flow post-condition [fa
   infomap::test::checkApproxCodelength(directed.codelength(), 1.2649313331);
 }
 
+// The directed flow is worked out with the dangling nodes first, so a node's place in it is
+// not its place in the network. A partition's codelength cannot depend on the node ids, which
+// put the dangling node last here and first when reversed.
+TEST_CASE("Variable Markov time scales each node's links by its own flow when a node has no out-links [fast][core][flow]")
+{
+  const auto codelength = [](bool reversed, const std::string& flags) {
+    const auto id = [&](unsigned int node) { return reversed ? 8 - node : node; };
+    InfomapWrapper im(infomap::test::defaultFlags("--directed --two-level --no-infomap --variable-markov-time " + flags));
+    const std::vector<std::pair<unsigned int, unsigned int>> links { { 1, 2 }, { 2, 3 }, { 3, 1 }, { 1, 3 }, { 2, 1 }, { 3, 4 }, { 4, 5 }, { 5, 6 }, { 6, 4 }, { 5, 2 }, { 6, 7 } };
+    for (const auto& link : links)
+      im.addLink(id(link.first), id(link.second));
+    std::map<unsigned int, unsigned int> modules;
+    for (unsigned int node = 1; node <= 7; ++node)
+      modules[id(node)] = node <= 3 ? 1 : 2;
+    infomap::test::setInitialPartition(im, modules);
+    im.run();
+    CHECK(im.numTopModules() == 2);
+    return im.codelength();
+  };
+  for (const char* flags : { "", "--variable-markov-damping 0.5", "--to-nodes", "--recorded-teleportation" }) {
+    CAPTURE(flags);
+    CHECK(codelength(false, flags) == doctest::Approx(codelength(true, flags)).epsilon(1e-9));
+  }
+}
+
 // A directed cycle of 20 states over 10 physical nodes, link i -> i+1 of weight i. Under
 // --regularized, the prior on a state network teleports with probability ~0.044 here, so
 // the power iteration shrinks its error by only ~0.95 per step.
