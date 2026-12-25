@@ -166,12 +166,6 @@ public:
     std::vector<unsigned int> inSources;
     std::vector<double> inWeights;
 
-    // A link the factored form stands for, as seen from one of its ends
-    struct Link {
-      unsigned int node; // the other end
-      double flow;
-    };
-
     unsigned int numNodes() const { return static_cast<unsigned int>(groupOfNode.size()); }
     unsigned int numGroups() const { return static_cast<unsigned int>(groupOffsets.size()) - 1; }
     unsigned int intraDegree(unsigned int node) const { return offsets[node + 1] - offsets[node]; }
@@ -217,12 +211,13 @@ public:
           fn(targets[e], own * weights[e], ownFlow * weights[e]);
         return;
       }
+      // The scales of a link of another state node of the physical node, and of its own
+      const double scales[2] = { relax, own };
+      const double flowScales[2] = { relaxFlow, ownFlow };
       const unsigned int group = groupOfNode[s];
       for (unsigned int e = groupLinkOffsets[group]; e < groupLinkOffsets[group + 1]; ++e) {
-        if (groupLinkSources[e] == s)
-          fn(groupLinkTargets[e], own * groupLinkWeights[e], ownFlow * groupLinkWeights[e]);
-        else
-          fn(groupLinkTargets[e], relax * groupLinkWeights[e], relaxFlow * groupLinkWeights[e]);
+        const unsigned int isOwn = groupLinkSources[e] == s ? 1 : 0;
+        fn(groupLinkTargets[e], scales[isOwn] * groupLinkWeights[e], flowScales[isOwn] * groupLinkWeights[e]);
       }
     }
 
@@ -238,52 +233,6 @@ public:
         return;
       for (unsigned int e = offsets[s]; e < offsets[s + 1]; ++e)
         fn(targets[e], own * weights[e], ownFlow * weights[e]);
-    }
-
-    // Call fn(source, flow) for each link to the state node from its own layer, by
-    // ascending source
-    template <typename Fn>
-    void forEachLayerLinkTo(unsigned int t, Fn&& fn) const
-    {
-      for (unsigned int e = inOffsets[t]; e < inOffsets[t + 1]; ++e) {
-        const unsigned int u = inSources[e];
-        if (hasLinks(u))
-          fn(u, (relaxFlowScale[u] + intraFlowScale[u]) * inWeights[e]);
-      }
-    }
-
-    // Call fn(source, flow) for each link to the state node, by ascending source.
-    // An intra-layer link u -> t carries a link to t from u and from every state node
-    // of u's physical node that relaxes. row is scratch space.
-    template <typename Fn>
-    void forEachLinkTo(unsigned int t, std::vector<Link>& row, Fn&& fn) const
-    {
-      // Room for every state node of the physical nodes with a link to t
-      std::size_t maxLinks = 0;
-      for (unsigned int e = inOffsets[t]; e < inOffsets[t + 1]; ++e) {
-        const unsigned int group = groupOfNode[inSources[e]];
-        maxLinks += groupOffsets[group + 1] - groupOffsets[group];
-      }
-      if (row.size() < maxLinks)
-        row.resize(maxLinks);
-      Link* const first = row.data();
-      Link* last = first;
-      for (unsigned int e = inOffsets[t]; e < inOffsets[t + 1]; ++e) {
-        const unsigned int u = inSources[e];
-        const double weight = inWeights[e];
-        if (hasLinks(u))
-          *last++ = { u, (relaxFlowScale[u] + intraFlowScale[u]) * weight };
-        const unsigned int group = groupOfNode[u];
-        for (unsigned int i = groupOffsets[group]; i < groupOffsets[group + 1]; ++i) {
-          const unsigned int s = groupNodes[i];
-          if (s != u && relaxScale[s] != 0.0)
-            *last++ = { s, relaxFlowScale[s] * weight };
-        }
-      }
-      // The state nodes of different physical nodes are different, so no source repeats
-      std::sort(first, last, [](const Link& a, const Link& b) { return a.node < b.node; });
-      for (const Link* link = first; link != last; ++link)
-        fn(link->node, link->flow);
     }
   };
 #endif

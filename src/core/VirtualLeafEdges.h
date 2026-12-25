@@ -43,10 +43,12 @@ public:
                                     WithinLayer };
 
   // Where the edges of one node are written. They are valid until its next use. It has
-  // room for the node with most edges so far.
+  // room for the node with most edges so far. The links to a node are gathered here in
+  // the order the factored form gives them, before they are written by source.
   struct Scratch {
     std::vector<InfoEdge> edges;
-    std::vector<ImplicitLinks::Link> row;
+    std::vector<unsigned int> sources;
+    std::vector<double> flows;
   };
 
   // The leaf nodes in the order of the network's nodes. flowScale multiplies the flow
@@ -87,8 +89,44 @@ private:
   static InfoEdge* makeRoom(Scratch& scratch, std::size_t numEdges);
   static InfoNode::edge_iterator_wrapper wrap(Scratch& scratch, InfoEdge* end, std::size_t numEdges);
 
+  // Write the source and the flow of each link to the node, in the order of the
+  // intra-layer links that carry them, and return their number. An intra-layer link
+  // u -> t carries a link to t from u and from every state node of u's physical node
+  // that relaxes. There is room for one link more than is written.
+  unsigned int gatherLinksTo(unsigned int t, unsigned int* sources, double* flows) const noexcept;
+
+  // Write the gathered links by ascending source, in the given order, as edges
+  template <typename Position>
+  InfoEdge* writeBySource(const Position* order, unsigned int numLinks, unsigned int t, const Scratch& scratch, InfoEdge* edge) const noexcept;
+
+  // What the edges to a node are made from, kept in one place for each state node and
+  // each physical node, so that making them reads few places in memory
+  struct NodeScale {
+    double ownFlow; // of the flow on the node's links to its own layer
+    unsigned int group;
+    bool hasLinks;
+  };
+
+  InfoNode* leaf(unsigned int index) const noexcept { return m_firstLeaf != nullptr ? m_firstLeaf + index : m_leaves[index]; }
+
   std::shared_ptr<const ImplicitLinks> m_links;
   std::vector<InfoNode*> m_leaves; // by node index
+  // Set where the leaf nodes lie one after the other in memory, as they do from a pool
+  // that is reserved for them. The node of an index is then found without the table.
+  InfoNode* m_firstLeaf = nullptr;
+  std::vector<NodeScale> m_nodeScale; // by node index
+  // The state nodes of each physical node that relax, by ascending index, each with the
+  // scale of the flow on the links it relaxes to
+  std::vector<unsigned int> m_relaxOffsets;
+  std::vector<unsigned int> m_relaxNodes;
+  std::vector<double> m_relaxFlowScale;
+  // The gathered links to each node by ascending source, as their places among them. The
+  // sources of a node's links are the same each time, so they are sorted once. Kept in
+  // the narrowest of the three that holds the places of the node with most links.
+  std::vector<std::size_t> m_orderOffsets;
+  std::vector<std::uint8_t> m_order8;
+  std::vector<std::uint16_t> m_order16;
+  std::vector<std::uint32_t> m_order32;
   std::vector<const InfoNode*> m_leafOfStateId;
   std::vector<unsigned int> m_indexOfStateId;
   std::vector<unsigned int> m_outDegree;

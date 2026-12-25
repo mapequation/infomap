@@ -2021,6 +2021,51 @@ struct LeafEdge {
   bool operator==(const LeafEdge& other) const { return node == other.node && flow == other.flow; }
 };
 
+// The leaf nodes of a run on links in factored form store no edges and make those that
+// edges stored for the listed links hold: no self-links, the flow scaled by the Markov
+// time, the out-edges of a node by target and its in-edges by source
+void checkLeafEdgesAreThoseOfTheListedLinks(InfomapWrapper& im)
+{
+  REQUIRE(im.network().haveImplicitLinks());
+  REQUIRE(im.haveVirtualLeafEdges());
+
+  const auto& leaves = im.leafNodes();
+  std::vector<std::vector<LeafEdge>> outLinks(leaves.size());
+  std::vector<std::vector<LeafEdge>> inLinks(leaves.size());
+  im.network().forEachLink([&](unsigned int source, unsigned int target, double, double flow) {
+    if (source == target)
+      return;
+    outLinks[source].push_back({ leaves[target]->stateId, flow * im.markovTime });
+    inLinks[target].push_back({ leaves[source]->stateId, flow * im.markovTime });
+  });
+
+  infomap::InfomapBase::EdgeScratch scratch;
+  std::size_t numEdges = 0;
+  for (std::size_t i = 0; i < leaves.size(); ++i) {
+    CAPTURE(i);
+    infomap::InfoNode& leaf = *leaves[i];
+    CHECK(im.hasVirtualEdges(leaf));
+    CHECK(leaf.outDegree() == 0);
+    CHECK(leaf.inDegree() == 0);
+
+    std::vector<LeafEdge> outEdges;
+    for (const infomap::InfoEdge& edge : im.outEdges(leaf, scratch))
+      outEdges.push_back({ edge.neighbour->stateId, edge.flow });
+    CHECK(outEdges == outLinks[i]);
+    CHECK(im.outDegree(leaf) == outLinks[i].size());
+
+    std::vector<LeafEdge> inEdges;
+    for (const infomap::InfoEdge& edge : im.inEdges(leaf, scratch))
+      inEdges.push_back({ edge.neighbour->stateId, edge.flow });
+    CHECK(inEdges == inLinks[i]);
+    CHECK(im.inDegree(leaf) == inLinks[i].size());
+    numEdges += outEdges.size();
+  }
+  // The module nodes store edges, as do the leaf nodes of the expansion
+  CHECK_FALSE(im.hasVirtualEdges(im.root()));
+  CHECK(numEdges > 0);
+}
+
 TEST_CASE("Leaf nodes on multilayer relax links in factored form store no edges and make those of the listed links [fast][core][flow][multilayer]")
 {
   for (const std::string flags : { "", "--directed", "--multilayer-relax-rate 0", "--multilayer-relax-rate 1", "--directed --recorded-teleportation", "--markov-time 2" }) {
@@ -2028,46 +2073,32 @@ TEST_CASE("Leaf nodes on multilayer relax links in factored form store no edges 
     InfomapWrapper im(infomap::test::defaultFlags("--no-infomap --two-level " + flags));
     addMultilayerIntraLinks(im, relaxLayersIntraLinks);
     im.run();
-    REQUIRE(im.network().haveImplicitLinks());
-    REQUIRE(im.haveVirtualLeafEdges());
+    checkLeafEdgesAreThoseOfTheListedLinks(im);
+  }
+}
 
-    // What edges stored for the listed links hold: no self-links, the flow scaled by the
-    // Markov time, the out-edges of a node by target and its in-edges by source
-    const auto& leaves = im.leafNodes();
-    std::vector<std::vector<LeafEdge>> outLinks(leaves.size());
-    std::vector<std::vector<LeafEdge>> inLinks(leaves.size());
-    im.network().forEachLink([&](unsigned int source, unsigned int target, double, double flow) {
-      if (source == target)
-        return;
-      outLinks[source].push_back({ leaves[target]->stateId, flow * im.markovTime });
-      inLinks[target].push_back({ leaves[source]->stateId, flow * im.markovTime });
-    });
-
-    infomap::InfomapBase::EdgeScratch scratch;
-    std::size_t numEdges = 0;
-    for (std::size_t i = 0; i < leaves.size(); ++i) {
-      CAPTURE(i);
-      infomap::InfoNode& leaf = *leaves[i];
-      CHECK(im.hasVirtualEdges(leaf));
-      CHECK(leaf.outDegree() == 0);
-      CHECK(leaf.inDegree() == 0);
-
-      std::vector<LeafEdge> outEdges;
-      for (const infomap::InfoEdge& edge : im.outEdges(leaf, scratch))
-        outEdges.push_back({ edge.neighbour->stateId, edge.flow });
-      CHECK(outEdges == outLinks[i]);
-      CHECK(im.outDegree(leaf) == outLinks[i].size());
-
-      std::vector<LeafEdge> inEdges;
-      for (const infomap::InfoEdge& edge : im.inEdges(leaf, scratch))
-        inEdges.push_back({ edge.neighbour->stateId, edge.flow });
-      CHECK(inEdges == inLinks[i]);
-      CHECK(im.inDegree(leaf) == inLinks[i].size());
-      numEdges += outEdges.size();
+TEST_CASE("The edges to a leaf node are in the order of their sources, however many they are [fast][core][flow][multilayer]")
+{
+  // The order of the links to a node is kept in one, two or four bytes for each link,
+  // by the number of links to the node with most. A node that all others link to in two
+  // layers has twice their number of links to each of its two state nodes.
+  struct Star {
+    unsigned int numOthers;
+    std::string flags;
+  };
+  for (const Star& star : { Star { 100, "" }, Star { 100, "--directed" }, Star { 140, "" }, Star { 140, "--directed" }, Star { 33000, "--directed" } }) {
+    CAPTURE(star.numOthers);
+    CAPTURE(star.flags);
+    InfomapWrapper im(infomap::test::defaultFlags("--no-infomap --two-level " + star.flags));
+    for (unsigned int layer = 1; layer <= 2; ++layer) {
+      // In an order that leaves the state ids of the two layers mixed
+      for (unsigned int i = 0; i < star.numOthers; ++i) {
+        const unsigned int other = 2 + (i * 7919U) % star.numOthers;
+        im.addMultilayerIntraLink(layer, other, 1, 1.0 + (other % 5) * 0.25);
+      }
     }
-    // The module nodes store edges, as do the leaf nodes of the expansion
-    CHECK_FALSE(im.hasVirtualEdges(im.root()));
-    CHECK(numEdges > 0);
+    im.run();
+    checkLeafEdgesAreThoseOfTheListedLinks(im);
   }
 }
 
