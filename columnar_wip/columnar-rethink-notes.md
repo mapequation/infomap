@@ -7724,3 +7724,34 @@ precision.
 
 **Left open.** web-NotreDame `-d -C` gains nothing from the flag at eight threads. Its hierarchy is some
 21 000 small searches, run one after another, and each is independent of the others.
+
+### F91 — The dissolve pass was quadratic in the number of sibling modules (2026-12-25)
+
+`dissolveUnprofitableLevels` priced every sibling again after each dissolve, and took the dissolved module
+out of its parent's child list by reading the whole list. With 100 000 top modules that is the square of
+100 000. Under `--entropy-corrected` every removed codebook has a gain of its own, so many modules dissolve,
+and on 7 of 393 networks from netzschleuder a trial of a few seconds was followed by a pass that did not end
+within 100 s. The OO pass had the same cost (#1606), and has a bound for it that the columnar one lacked.
+
+A dissolve can only lower the gain of its siblings. A gain reads the parent through its codeword use `u`
+alone, as `plogp(u) − plogp(u + d)`, where `d ≥ 0` is what the module's children enter beyond what the module
+does. The difference falls as `u` grows, and a dissolve makes `u` grow. So a gain in the queue is an upper
+bound, and a sibling is priced again only when it comes first. Only the parent and the lifted modules, whose
+gains can go up, are priced at once. Dissolved children stay in the child list, marked.
+
+CPU time of the whole run, `-C --entropy-corrected -N1`, seed 1, one thread. Before is `2b8760ea` for the first
+two rows and the sync in #1611, where the pass is the same, for the others:
+
+| network | flags | before | now | bits |
+|---|---|--:|--:|--:|
+| arxiv_authors | | stopped at 1 084 s | 3.3 s | 10.2770068 |
+| gleif_ownership | `-d` | 136 s | 3.5 s | 1.114348331, the same |
+| dbpedia_occupation | | 100 s | 3.8 s | 7.138010181, the same |
+| chicago_police_complaints | | over 99 s | 6.7 s | 8.564645402 |
+| stackexchange_threads | | over 99 s | 7.2 s | 6.913953385 |
+| latvia_company_ownership | `-d` | over 99 s | 8.4 s | 1.720643112 |
+| estonia_company_ownership | `-d` | over 97 s | 16.1 s | 1.879283024 |
+
+The order of the dissolves is the same but for ties, which now go to the lower module id. On 363 networks in 8
+configurations (`-C -N1`, seed 1) all 2 904 codelengths are the same to the ten digits printed, and 2 890
+trees. The other 14 are ties.
