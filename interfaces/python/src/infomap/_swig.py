@@ -110,6 +110,7 @@ class Config(object):
     multilayerRelaxByJensenShannonDivergence = property(_infomap.Config_multilayerRelaxByJensenShannonDivergence_get, _infomap.Config_multilayerRelaxByJensenShannonDivergence_set)
     multilayerJSRelaxLimit = property(_infomap.Config_multilayerJSRelaxLimit_get, _infomap.Config_multilayerJSRelaxLimit_set)
     multilayerRelaxToSelf = property(_infomap.Config_multilayerRelaxToSelf_get, _infomap.Config_multilayerRelaxToSelf_set)
+    multilayerLayerwiseStart = property(_infomap.Config_multilayerLayerwiseStart_get, _infomap.Config_multilayerLayerwiseStart_set)
     maxFlowIterations = property(_infomap.Config_maxFlowIterations_get, _infomap.Config_maxFlowIterations_set)
     minFlowIterations = property(_infomap.Config_minFlowIterations_get, _infomap.Config_minFlowIterations_set)
     flowTolerance = property(_infomap.Config_flowTolerance_get, _infomap.Config_flowTolerance_set)

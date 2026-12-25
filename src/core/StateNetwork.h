@@ -155,6 +155,16 @@ public:
     std::vector<double> intraWeight;
     std::vector<double> groupWeight;
     std::vector<unsigned int> groupIntraDegree;
+    // The intra-layer links of each physical node's state nodes together, sorted by
+    // target index: the targets a state node relaxes to, in the order its links are listed
+    std::vector<unsigned int> groupLinkOffsets;
+    std::vector<unsigned int> groupLinkSources;
+    std::vector<unsigned int> groupLinkTargets;
+    std::vector<double> groupLinkWeights;
+    // Intra-layer links by target state node index, sorted by source index
+    std::vector<unsigned int> inOffsets;
+    std::vector<unsigned int> inSources;
+    std::vector<double> inWeights;
 
     unsigned int numNodes() const { return static_cast<unsigned int>(groupOfNode.size()); }
     unsigned int numGroups() const { return static_cast<unsigned int>(groupOffsets.size()) - 1; }
@@ -182,6 +192,47 @@ public:
       const auto last = targets.begin() + offsets[node + 1];
       const auto self = std::lower_bound(first, last, node);
       return self != last && *self == node ? (relaxScale[node] + intraScale[node]) * weights[self - targets.begin()] : 0.0;
+    }
+
+    // Call fn(target, weight, flow) for each link from the state node, by ascending target
+    template <typename Fn>
+    void forEachLinkFrom(unsigned int s, Fn&& fn) const
+    {
+      const double relax = relaxScale[s];
+      const double relaxFlow = relaxFlowScale[s];
+      // Summed before scaling the weight, as the expansion to links of their own does
+      const double own = relax + intraScale[s];
+      const double ownFlow = relaxFlow + intraFlowScale[s];
+      if (relax == 0.0) {
+        // Without relaxation the state node follows the links of its own layer only
+        if (own == 0.0)
+          return;
+        for (unsigned int e = offsets[s]; e < offsets[s + 1]; ++e)
+          fn(targets[e], own * weights[e], ownFlow * weights[e]);
+        return;
+      }
+      // The scales of a link of another state node of the physical node, and of its own
+      const double scales[2] = { relax, own };
+      const double flowScales[2] = { relaxFlow, ownFlow };
+      const unsigned int group = groupOfNode[s];
+      for (unsigned int e = groupLinkOffsets[group]; e < groupLinkOffsets[group + 1]; ++e) {
+        const unsigned int isOwn = groupLinkSources[e] == s ? 1 : 0;
+        fn(groupLinkTargets[e], scales[isOwn] * groupLinkWeights[e], flowScales[isOwn] * groupLinkWeights[e]);
+      }
+    }
+
+    // Call fn(target, weight, flow) for each link from the state node to its own layer,
+    // by ascending target. Those are its intra-layer links: the links it relaxes to end
+    // in the other layers of its physical node.
+    template <typename Fn>
+    void forEachLayerLinkFrom(unsigned int s, Fn&& fn) const
+    {
+      const double own = relaxScale[s] + intraScale[s];
+      const double ownFlow = relaxFlowScale[s] + intraFlowScale[s];
+      if (own == 0.0)
+        return;
+      for (unsigned int e = offsets[s]; e < offsets[s + 1]; ++e)
+        fn(targets[e], own * weights[e], ownFlow * weights[e]);
     }
   };
 #endif
@@ -241,8 +292,10 @@ protected:
   std::deque<DroppedOppositeLink> m_droppedOppositeLinks;
   // The links in factored form. The CSR arrays above are empty while this is set, and
   // the link counts and weight sums are those of the links it stands for.
+  // Shared with the search, which reads the links from it instead of keeping its own copy
+  // of each, also after the network has released its links.
 #ifndef SWIG
-  std::unique_ptr<ImplicitLinks> m_implicitLinks;
+  std::shared_ptr<ImplicitLinks> m_implicitLinks;
 #endif
   unsigned int m_enteredNumLinks = 0;
   unsigned int m_enteredNumAggregatedLinks = 0;
@@ -402,6 +455,7 @@ public:
   // Whether the links are kept in factored form (see ImplicitLinks)
   bool haveImplicitLinks() const { return m_implicitLinks != nullptr; }
   const ImplicitLinks& implicitLinks() const { return *m_implicitLinks; }
+  std::shared_ptr<const ImplicitLinks> sharedImplicitLinks() const { return m_implicitLinks; }
   // Replace the factored form by the links it stands for, as links of their own.
   // Everything that edits links or reads them through the CSR arrays calls this first.
   void materializeImplicitLinks();
@@ -515,45 +569,10 @@ protected:
   template <typename Fn>
   void forEachImplicitLink(Fn&& fn) const
   {
-    struct Link {
-      unsigned int target;
-      double weight;
-      double flow;
-    };
     const ImplicitLinks& links = *m_implicitLinks;
-    // Local, so that parallel trials can read the shared network at the same time
-    std::vector<Link> row;
     const unsigned int numNodes = links.numNodes();
     for (unsigned int s = 0; s < numNodes; ++s) {
-      if (!links.hasLinks(s))
-        continue;
-      row.clear();
-      const auto addLinksOf = [&](unsigned int u, double weightScale, double flowScale) {
-        for (unsigned int e = links.offsets[u]; e < links.offsets[u + 1]; ++e)
-          row.push_back({ links.targets[e], weightScale * links.weights[e], flowScale * links.weights[e] });
-      };
-      const double relaxScale = links.relaxScale[s];
-      const double relaxFlowScale = links.relaxFlowScale[s];
-      // Summed before scaling the weight, as the expansion to links of their own does
-      const double ownScale = relaxScale + links.intraScale[s];
-      const double ownFlowScale = relaxFlowScale + links.intraFlowScale[s];
-      if (relaxScale == 0.0) {
-        addLinksOf(s, ownScale, ownFlowScale);
-      } else {
-        const unsigned int group = links.groupOfNode[s];
-        for (unsigned int i = links.groupOffsets[group]; i < links.groupOffsets[group + 1]; ++i) {
-          const unsigned int u = links.groupNodes[i];
-          if (u == s)
-            addLinksOf(u, ownScale, ownFlowScale);
-          else
-            addLinksOf(u, relaxScale, relaxFlowScale);
-        }
-        // Each state node's links are sorted, and state nodes of one physical node
-        // have no target in common
-        std::sort(row.begin(), row.end(), [](const Link& a, const Link& b) { return a.target < b.target; });
-      }
-      for (auto& link : row)
-        fn(s, link.target, link.weight, link.flow);
+      links.forEachLinkFrom(s, [&](unsigned int t, double weight, double flow) { fn(s, t, weight, flow); });
     }
   }
 #endif
