@@ -3887,9 +3887,6 @@ unsigned int InfomapBase::findSubModules(InfoNode& module)
   InfomapBase& subInfomap = getSubInfomap(module)
                                 .setTwoLevel(true)
                                 .setTuneIterationLimit(1);
-  // The sub-modules are only units to move between the modules, so keep them also when
-  // they are longer than the module whole. The move loop prices them in the full partition.
-  subInfomap.preferModularSolution = true;
   // Free the sub-Infomap on interrupt before unwinding.
   try {
     subInfomap.initNetwork(module).run();

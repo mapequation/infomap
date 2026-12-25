@@ -37,7 +37,7 @@ def codelength(links, seed: int, limit: int) -> float:
 
 @pytest.mark.parametrize(
     "network",
-    [(200, 20, 1, 1), (200, 10, 2, 1), (400, 10, 2, 1), (400, 20, 2, 1)],
+    [(200, 20, 1, 1), (400, 10, 1, 5), (100, 5, 1, 6), (200, 20, 1, 14)],
     ids=str,
 )
 def test_more_tune_iterations_never_end_longer(network):

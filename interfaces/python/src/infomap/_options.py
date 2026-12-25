@@ -248,7 +248,7 @@ _OPTION_TABLE = {
     "core_level_limit": _OptionSpec("--core-level-limit", "value", None, domain=(0, None)),
     "tune_iteration_limit": _OptionSpec("--tune-iteration-limit", "value", None, domain=(0, None)),
     "core_loop_codelength_threshold": _OptionSpec("--core-loop-codelength-threshold", "value", 1e-10, domain=(0.0, None)),
-    "tune_iteration_relative_threshold": _OptionSpec("--tune-iteration-relative-threshold", "value", 0.0003, domain=(0.0, None)),
+    "tune_iteration_relative_threshold": _OptionSpec("--tune-iteration-relative-threshold", "value", 1e-05, domain=(0.0, None)),
     "inner_parallelization": _OptionSpec("--inner-parallelization", "flag", False),
     "parallel_trials": _OptionSpec("--parallel-trials", "flag", False),
     "converge": _OptionSpec("--converge", "flag", False),
@@ -849,7 +849,7 @@ class Options(metaclass=_OptionsMeta):
         loop. Valid range: >= 0.0. Default: 1e-10.
     tune_iteration_relative_threshold : float, optional
         Require each tune iteration to improve codelength by this fraction of the
-        initial two-level codelength. Valid range: >= 0.0. Default: 0.0003.
+        initial two-level codelength. Valid range: >= 0.0. Default: 1e-05.
     fast_hierarchical_solution : int, optional
         Find top modules fast. Use 2 to keep all fast levels and 3 to skip the recursive
         part.
@@ -970,7 +970,7 @@ class Options(metaclass=_OptionsMeta):
     core_level_limit: int | None = None
     tune_iteration_limit: int | None = None
     core_loop_codelength_threshold: float = 1e-10
-    tune_iteration_relative_threshold: float = 0.0003
+    tune_iteration_relative_threshold: float = 1e-05
     fast_hierarchical_solution: int | None = None
     inner_parallelization: bool = False
     parallel_trials: bool = False

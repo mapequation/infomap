@@ -104,8 +104,8 @@
       "r": "0.15"
     },
     "--tune-iteration-relative-threshold": {
-      "python": "0.0003",
-      "r": "0.0003"
+      "python": "1e-05",
+      "r": "1e-05"
     },
     "--variable-markov-damping": {
       "python": "1.0",
