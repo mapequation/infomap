@@ -46,16 +46,16 @@ std::map<EdgeKey, double> aggregatedInterModuleFlow(std::vector<InfoNode*>& node
 {
   std::map<EdgeKey, double> flows;
   for (auto* node : nodes) {
-    for (auto* edge : node->outEdges()) {
+    for (const auto& edge : node->outEdges()) {
       auto module1 = node->index;
-      auto module2 = edge->target->index;
+      auto module2 = edge.neighbour->index;
       if (module1 == module2) {
         continue;
       }
       if (undirected && module1 > module2) {
         std::swap(module1, module2);
       }
-      flows[{ module1, module2 }] += edge->data.flow;
+      flows[{ module1, module2 }] += edge.flow;
     }
   }
   return flows;
@@ -65,16 +65,16 @@ std::map<EdgeKey, double> aggregatedModuleFlow(InfoNode& root, bool undirected)
 {
   std::map<EdgeKey, double> flows;
   for (auto& module : root.children()) {
-    for (auto* edge : module.outEdges()) {
+    for (const auto& edge : module.outEdges()) {
       auto module1 = module.index;
-      auto module2 = edge->target->index;
+      auto module2 = edge.neighbour->index;
       if (module1 == module2) {
         continue;
       }
       if (undirected && module1 > module2) {
         std::swap(module1, module2);
       }
-      flows[{ module1, module2 }] += edge->data.flow;
+      flows[{ module1, module2 }] += edge.flow;
     }
   }
   return flows;
@@ -1801,7 +1801,7 @@ TEST_CASE("InfoNode takes over the children of other modules in order and is ren
   auto* neighbour = makeModule(40, { 7 });
   root.addChild(kept);
   root.addChild(neighbour);
-  kept->addOutEdge(*neighbour, 1.0, 0.5);
+  kept->addOutEdge(*neighbour, 0.5);
   kept->codelength = 2.0;
   kept->physicalNodes.emplace_back(1, 0.1);
   kept->stateNodes.push_back(3);
@@ -1970,11 +1970,11 @@ TEST_CASE("InfoNode remove documents current child-chain ownership semantics [fa
   delete detachedChild;
 }
 
-TEST_CASE("InfoNode owns outgoing edges while incoming edges are non-owning references [fast][core][partition][tree][ownership]")
+TEST_CASE("InfoNode keeps its incoming edges when the source node is deleted [fast][core][partition][tree][ownership]")
 {
   auto* source = new InfoNode({}, 10);
   InfoNode target({}, 20);
-  source->addOutEdge(target, 1.0, 0.5);
+  source->addOutEdge(target, 0.5);
 
   CHECK(source->outDegree() == 1);
   CHECK(target.inDegree() == 1);

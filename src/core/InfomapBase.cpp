@@ -38,6 +38,7 @@
 #include "../utils/format.h"
 #include "../utils/formatters.h"
 
+#include <cstdint>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -63,6 +64,55 @@
 namespace infomap {
 
 namespace {
+  // The position of each child of a module, by address: an open-addressing hash table that
+  // is at most half full.
+  class NodeIndexTable {
+  public:
+    // An enumerator, as an odr-used static constexpr member needs a definition in C++14
+    enum : unsigned int { notFound = std::numeric_limits<unsigned int>::max() };
+
+    explicit NodeIndexTable(const InfoNode& parent)
+    {
+      std::size_t capacity = 4;
+      while (capacity < 2 * static_cast<std::size_t>(parent.childDegree())) {
+        capacity *= 2;
+        --m_shift;
+      }
+      m_slots.resize(capacity, { nullptr, 0 });
+      unsigned int index = 0;
+      for (const InfoNode& node : parent) {
+        std::size_t slot = firstSlot(&node);
+        while (m_slots[slot].node != nullptr)
+          slot = (slot + 1) & (m_slots.size() - 1);
+        m_slots[slot] = { &node, index++ };
+      }
+    }
+
+    unsigned int find(const InfoNode* node) const
+    {
+      for (std::size_t slot = firstSlot(node);; slot = (slot + 1) & (m_slots.size() - 1)) {
+        if (m_slots[slot].node == node)
+          return m_slots[slot].index;
+        if (m_slots[slot].node == nullptr)
+          return notFound;
+      }
+    }
+
+  private:
+    struct Slot {
+      const InfoNode* node;
+      unsigned int index;
+    };
+
+    // The top bits of a multiplicative hash; capacity 4 takes the top 2.
+    std::size_t firstSlot(const InfoNode* node) const
+    {
+      return static_cast<std::size_t>((static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(node)) * 0x9E3779B97F4A7C15ull) >> m_shift);
+    }
+
+    unsigned int m_shift = 62;
+    std::vector<Slot> m_slots;
+  };
 
   // Depth-prior bias (bits) for a hierarchy-stage accept test: the log-odds of a
   // Bernoulli depth prior, added to the codelength comparison. > 0 below the target
@@ -2247,8 +2297,8 @@ InfomapBase& InfomapBase::initTree(const NodePaths& tree)
     if (assignToNeighbouringModule) {
       // Take first neighbour that has a module assigned
       for (auto& edge : leafNode->outEdges()) {
-        if (edge->target->parent != nullptr) {
-          edge->target->parent->addChild(leafNode);
+        if (edge.neighbour->parent != nullptr) {
+          edge.neighbour->parent->addChild(leafNode);
           ++numNodesAddedToNeighbouringModules;
           break;
         }
@@ -2256,8 +2306,8 @@ InfomapBase& InfomapBase::initTree(const NodePaths& tree)
       // Check incoming links if still orphan
       if (leafNode->parent == nullptr) {
         for (auto& edge : leafNode->inEdges()) {
-          if (edge->source->parent != nullptr) {
-            edge->source->parent->addChild(leafNode);
+          if (edge.neighbour->parent != nullptr) {
+            edge.neighbour->parent->addChild(leafNode);
             ++numNodesAddedToNeighbouringModules;
             break;
           }
@@ -2447,7 +2497,7 @@ InfomapBase::ResolvedPartition InfomapBase::resolvePartition(const PartitionRows
       // Check out edges greedily for connected modules
       auto& node = *m_leafNodes[i];
       for (auto& e : node.outEdges()) {
-        const auto targetNodeIndex = leafIndex.find(e->target->stateId)->second;
+        const auto targetNodeIndex = leafIndex.find(e.neighbour->stateId)->second;
         if (placed[targetNodeIndex] != 0) {
           placed[i] = 1;
           modules[i] = modules[targetNodeIndex];
@@ -2457,7 +2507,7 @@ InfomapBase::ResolvedPartition InfomapBase::resolvePartition(const PartitionRows
       if (placed[i] == 0) {
         // Check in edges greedily for connected modules
         for (auto& e : node.inEdges()) {
-          const auto sourceNodeIndex = leafIndex.find(e->source->stateId)->second;
+          const auto sourceNodeIndex = leafIndex.find(e.neighbour->stateId)->second;
           if (placed[sourceNodeIndex] != 0) {
             placed[i] = 1;
             modules[i] = modules[sourceNodeIndex];
@@ -2586,11 +2636,8 @@ void InfomapBase::generateSubNetwork(Network& network)
 
   m_leafNodes.reserve(numNodes);
   m_nodePool.reserve(numNodes);
-  m_edgePool.reserve(network.numLinks());
   double sumNodeFlow = 0.0;
   double sumTeleFlow = 0.0;
-  std::unordered_map<unsigned int, unsigned int> nodeIndexMap;
-  nodeIndexMap.reserve(numNodes);
 
   // Every per-layer teleport term the objective adds is a teleport flow times a teleport
   // weight, or a difference of two such flows, so a network where nothing teleports
@@ -2636,7 +2683,6 @@ void InfomapBase::generateSubNetwork(Network& network)
     sumNodeFlow += networkNode.flow;
     sumTeleFlow += networkNode.teleFlow;
     m_root.addChild(node);
-    nodeIndexMap[networkNode.id] = m_leafNodes.size();
     m_leafNodes.push_back(node);
   }
   m_root.data.flow = sumNodeFlow;
@@ -2650,13 +2696,6 @@ void InfomapBase::generateSubNetwork(Network& network)
     Console::detail(1, "rescale link flow with global Markov time {:g}", markovTime);
   }
 
-  network.forEachLink([&](unsigned int sourceIndex, unsigned int targetIndex, double weight, double& flow) {
-    // Ignore self-links in optimization as it doesn't change enter/exit flow on modular level
-    if (sourceIndex != targetIndex) {
-      m_leafNodes[sourceIndex]->addOutEdge(*m_leafNodes[targetIndex], weight, flow * markovTime);
-    }
-  });
-
   if (variableMarkovTime) {
     Console::detail(1, "rescale link flow with variable Markov time");
     if (std::abs(variableMarkovTimeDamping - 1) > 1e-9) {
@@ -2664,36 +2703,38 @@ void InfomapBase::generateSubNetwork(Network& network)
     }
   }
 
+  // Self-links are left out of the optimization: they don't change enter/exit flow on modular level
+  std::vector<unsigned int> outDegree(numNodes, 0);
+  std::vector<unsigned int> inDegree(numNodes, 0);
+  std::vector<double> entropies(numNodes, 0);
+  {
+    std::vector<double> sumWeight(numNodes, 0);
+    network.forEachLink([&](unsigned int sourceIndex, unsigned int targetIndex, double weight, double&) {
+      if (sourceIndex == targetIndex)
+        return;
+      ++outDegree[sourceIndex];
+      ++inDegree[targetIndex];
+      const double weightEntropy = infomath::plogp(weight);
+      entropies[sourceIndex] -= weightEntropy;
+      sumWeight[sourceIndex] += weight;
+      if (isUndirectedFlow()) {
+        entropies[targetIndex] -= weightEntropy;
+        sumWeight[targetIndex] += weight;
+      }
+    });
+    for (unsigned int i = 0; i < numNodes; ++i)
+      entropies[i] = sumWeight[i] > 1e-9 ? (entropies[i] + infomath::plogp(sumWeight[i])) / sumWeight[i] : 0;
+  }
+
   double maxEntropy = 0.0;
   double maxFlow = 0.0;
   double entropyRate = 0.0;
-  unsigned int maxDegree = 0;
-  unsigned int maxOutDegree = 0;
-  unsigned int maxInDegree = 0;
-  std::vector<double> entropies(numNodes, 0);
-
-  for (unsigned i = 0; i < numNodes; ++i) {
+  for (unsigned int i = 0; i < numNodes; ++i) {
     InfoNode& node = *m_leafNodes[i];
-    maxDegree = std::max(maxDegree, node.degree());
-    maxOutDegree = std::max(maxOutDegree, node.outDegree());
-    maxInDegree = std::max(maxInDegree, node.inDegree());
-    double entropy = 0;
-    double sumOut = 0;
-    for (InfoEdge* e : node.outEdges()) {
-      entropy -= infomath::plogp(e->data.weight);
-      sumOut += e->data.weight;
-    }
-    if (isUndirectedFlow()) {
-      for (InfoEdge* e : node.inEdges()) {
-        entropy -= infomath::plogp(e->data.weight);
-        sumOut += e->data.weight;
-      }
-    }
-    entropy = sumOut > 1e-9 ? (entropy + infomath::plogp(sumOut)) / sumOut : 0;
-    maxEntropy = std::max(maxEntropy, entropy);
-    entropyRate += m_leafNodes[i]->data.flow * entropy;
+    node.reserveEdges(outDegree[i], inDegree[i]);
+    maxEntropy = std::max(maxEntropy, entropies[i]);
+    entropyRate += node.data.flow * entropies[i];
     maxFlow = std::max(maxFlow, node.data.flow);
-    entropies[i] = entropy; // Store for undirected networks
   }
 
   m_entropyRate = entropyRate;
@@ -2706,12 +2747,16 @@ void InfomapBase::generateSubNetwork(Network& network)
   // An undirected run reads a link a b and its opposite link b a as one link (#1264, #1366)
   double totDegree = network.sumDegree();
 
-  // No links means nothing to rescale, and maxFlow * totDegree = 0 would give linlog(0) = log2(0).
+  // The Markov time scale of each link is maxScale over a local scale. Empty without
+  // variable Markov time, and without links, where there is nothing to rescale and
+  // maxFlow * totDegree = 0 would give linlog(0) = log2(0).
+  double maxScale = 0.0;
+  std::vector<double> localScale;
   if (variableMarkovTime && totDegree > 0) {
     // maxFlow * totDegree is the largest effective degree. With the walk's own flow it is at
     // least 1, but node weights as flow or the teleportation flow under --regularized can put
     // it below, and its log would scale the links by a negative Markov time (#1191).
-    double maxScale = infomath::linlog(std::max(1.0, maxFlow * totDegree), damping);
+    maxScale = infomath::linlog(std::max(1.0, maxFlow * totDegree), damping);
     if (damping < 0) {
       maxScale = infomath::linlog(pow(2.0, maxEntropy), -damping);
     }
@@ -2720,27 +2765,25 @@ void InfomapBase::generateSubNetwork(Network& network)
     // minLocalScale, log2(2)), every link was scaled by less than 1, and by 0 at degree 1: two
     // disjoint links reported 0 bits, and node weights as flow left a walk without steps.
     maxScale = std::max(minLocalScale, maxScale);
-    for (unsigned i = 0; i < numNodes; ++i) {
-      InfoNode& node = *m_leafNodes[i];
-      double localScale = damping < 0 ? infomath::linlog(pow(2.0, entropies[i]), -damping) : infomath::linlog(std::max(minLocalScale, node.data.flow * totDegree), damping);
-      for (InfoEdge* e : node.outEdges()) {
-        // Under undirected flow a link takes the larger scale of its two ends. Keep it per link,
-        // so the scale does not depend on the links listed before it (#1264).
-        double linkLocalScale = localScale;
-        if (isUndirectedFlow()) {
-          double oppositeLocalScale = damping < 0 ? infomath::linlog(pow(2.0, entropies[nodeIndexMap[e->target->stateId]]), -damping) : infomath::linlog(std::max(minLocalScale, e->target->data.flow * totDegree), damping);
-          linkLocalScale = std::max(localScale, oppositeLocalScale);
-        }
-        double localMarkovTimeScale = maxScale / std::max(minLocalScale, linkLocalScale);
-        e->data.flow *= localMarkovTimeScale;
-        // Note: deliberately do NOT write the scaled flow back into the shared StateNetwork
-        // (network.nodeLinkMap()). The optimizer and output use only the per-instance InfoEdge
-        // flow (e->data.flow), so the write-back was a non-idempotent side effect that made
-        // --parallel-trials unsafe (workers share one Network). Library getLinks(flow=True) /
-        // getLinkResults() now return the input link flow rather than the VMT-scaled flow.
-      }
-    }
+    localScale.reserve(numNodes);
+    for (unsigned int i = 0; i < numNodes; ++i)
+      localScale.push_back(damping < 0 ? infomath::linlog(pow(2.0, entropies[i]), -damping) : infomath::linlog(std::max(minLocalScale, m_leafNodes[i]->data.flow * totDegree), damping));
   }
+
+  // The scaled flow stays on the tree's edges and is not written back to the network, which
+  // the workers of --parallel-trials share and getLinks(flow=True) reads.
+  network.forEachLink([&](unsigned int sourceIndex, unsigned int targetIndex, double, double& flow) {
+    if (sourceIndex == targetIndex)
+      return;
+    double linkFlow = flow * markovTime;
+    if (!localScale.empty()) {
+      // Under undirected flow a link takes the larger scale of its two ends. Keep it per link,
+      // so the scale does not depend on the links listed before it.
+      const double linkLocalScale = isUndirectedFlow() ? std::max(localScale[sourceIndex], localScale[targetIndex]) : localScale[sourceIndex];
+      linkFlow *= maxScale / std::max(minLocalScale, linkLocalScale);
+    }
+    m_leafNodes[sourceIndex]->addOutEdge(*m_leafNodes[targetIndex], linkFlow);
+  });
 }
 
 void InfomapBase::generateSubNetwork(InfoNode& parent)
@@ -2755,10 +2798,10 @@ void InfomapBase::generateSubNetwork(InfoNode& parent)
 
   unsigned int numNodes = parent.childDegree();
   m_leafNodes.resize(numNodes);
-  // Reserve both pools to the exact clone counts. The per-pool ramp slack is
-  // small, but the recursive phase keeps many sub-Infomaps alive at once and
-  // the summed slack dominates the pool RSS overhead on higher-order networks;
-  // exact first chunks remove it. Module nodes allocated later still ramp from
+  // Reserve the pool to the exact clone count. The ramp slack is small, but the
+  // recursive phase keeps many sub-Infomaps alive at once and the summed slack
+  // dominates the pool RSS overhead on higher-order networks; an exact first
+  // chunk removes it. Module nodes allocated later still ramp from
   // kInitialChunk, which stays tight for the tiny refined modules.
   m_nodePool.reserve(numNodes);
 
@@ -2766,49 +2809,49 @@ void InfomapBase::generateSubNetwork(InfoNode& parent)
   // list, never from the neighbour's parent pointer. In the recursive partition,
   // the task that owns a neighbouring module reparents its nodes while this one
   // runs, so reading the neighbour's parent would be a data race.
-  std::vector<const InfoNode*> ownNodes;
-  ownNodes.reserve(numNodes);
-  for (const InfoNode& node : parent)
-    ownNodes.push_back(&node);
-  std::sort(ownNodes.begin(), ownNodes.end(), std::less<const InfoNode*>());
-  auto isOwnNode = [&ownNodes](const InfoNode* node) {
-    return std::binary_search(ownNodes.begin(), ownNodes.end(), node, std::less<const InfoNode*>());
-  };
+  const NodeIndexTable ownNodes(parent);
 
-  // One flag per out-link, in iteration order, so each link is looked up once.
-  std::vector<char> isInternalEdge;
-  unsigned int numInternalEdges = 0;
+  // The index of each out-link's target in this module, in iteration order, so each
+  // link is looked up once.
+  std::vector<unsigned int> targetIndices;
+  std::vector<unsigned int> outDegree(numNodes, 0);
+  std::vector<unsigned int> inDegree(numNodes, 0);
+  unsigned int childIndex = 0;
   for (InfoNode& node : parent) {
-    for (InfoEdge* e : node.outEdges()) {
-      const bool isInternal = isOwnNode(e->target);
-      isInternalEdge.push_back(isInternal);
-      numInternalEdges += isInternal;
+    for (const InfoEdge& edge : node.outEdges()) {
+      const unsigned int targetIndex = ownNodes.find(edge.neighbour);
+      targetIndices.push_back(targetIndex);
+      if (targetIndex != NodeIndexTable::notFound) {
+        ++outDegree[childIndex];
+        ++inDegree[targetIndex];
+      }
     }
+    ++childIndex;
   }
-  m_edgePool.reserve(numInternalEdges);
 
   Console::detail(1, "generate sub network with {} nodes", numNodes);
 
-  unsigned int childIndex = 0;
+  childIndex = 0;
   for (InfoNode& node : parent) {
     auto* clonedNode = &allocNode(node);
     clonedNode->initClean();
+    clonedNode->reserveEdges(outDegree[childIndex], inDegree[childIndex]);
     m_root.addChild(clonedNode);
-    node.index = childIndex; // Set index to its place in this subnetwork to be able to find edge target below
+    node.index = childIndex;
     m_leafNodes[childIndex] = clonedNode;
     ++childIndex;
   }
 
-  // Clone edges
-  std::size_t edgeIndex = 0;
+  // Clone the links inside the module
+  auto targetIndex = targetIndices.cbegin();
+  childIndex = 0;
   for (InfoNode& node : parent) {
-    for (InfoEdge* e : node.outEdges()) {
-      InfoEdge& edge = *e;
-      // If neighbour node is within the same module, add the link to this subnetwork.
-      if (isInternalEdge[edgeIndex++]) {
-        m_leafNodes[edge.source->index]->addOutEdge(*m_leafNodes[edge.target->index], edge.data.weight, edge.data.flow);
-      }
+    for (const InfoEdge& edge : node.outEdges()) {
+      if (*targetIndex != NodeIndexTable::notFound)
+        m_leafNodes[childIndex]->addOutEdge(*m_leafNodes[*targetIndex], edge.flow);
+      ++targetIndex;
     }
+    ++childIndex;
   }
 }
 
@@ -3282,17 +3325,16 @@ void InfomapBase::initEnterExitFlow()
     }
     for (auto* n : m_leafNodes) {
       auto& node = *n;
-      for (InfoEdge* e : node.outEdges()) {
-        InfoEdge& edge = *e;
+      for (const InfoEdge& edge : node.outEdges()) {
         if (undirectedLinks) {
-          double halfFlow = edge.data.flow / 2;
-          edge.source->data.exitFlow += halfFlow;
-          edge.target->data.exitFlow += halfFlow;
-          edge.source->data.enterFlow += halfFlow;
-          edge.target->data.enterFlow += halfFlow;
+          double halfFlow = edge.flow / 2;
+          node.data.exitFlow += halfFlow;
+          edge.neighbour->data.exitFlow += halfFlow;
+          node.data.enterFlow += halfFlow;
+          edge.neighbour->data.enterFlow += halfFlow;
         } else {
-          edge.source->data.exitFlow += edge.data.flow;
-          edge.target->data.enterFlow += edge.data.flow;
+          node.data.exitFlow += edge.flow;
+          edge.neighbour->data.enterFlow += edge.flow;
         }
       }
       node.data.exitFlow += node.data.teleportFlow * (1.0 - node.data.teleportWeight);
@@ -3319,11 +3361,10 @@ void InfomapBase::initEnterExitFlow()
     }
     for (auto* n : m_leafNodes) {
       auto& node = *n;
-      for (InfoEdge* e : node.outEdges()) {
-        InfoEdge& edge = *e;
+      for (const InfoEdge& edge : node.outEdges()) {
         // Self-links not included here, should not add to enter and exit flow in its enclosing module
-        edge.source->data.exitFlow += edge.data.flow;
-        edge.target->data.enterFlow += edge.data.flow;
+        node.data.exitFlow += edge.flow;
+        edge.neighbour->data.enterFlow += edge.flow;
       }
       if (recordsTeleportation()) {
         const double danglingFlow = node.dangling ? node.data.flow : 0.0;
@@ -3339,14 +3380,13 @@ void InfomapBase::initEnterExitFlow()
       if (node.dangling) {
         node.data.teleportFlow = node.data.flow;
       }
-      for (InfoEdge* e : node.outEdges()) {
-        InfoEdge& edge = *e;
+      for (const InfoEdge& edge : node.outEdges()) {
         // Self-links not included here, should not add to enter and exit flow in its enclosing module
-        double halfFlow = edge.data.flow / 2;
-        edge.source->data.exitFlow += halfFlow;
-        edge.target->data.exitFlow += halfFlow;
-        edge.source->data.enterFlow += halfFlow;
-        edge.target->data.enterFlow += halfFlow;
+        double halfFlow = edge.flow / 2;
+        node.data.exitFlow += halfFlow;
+        edge.neighbour->data.exitFlow += halfFlow;
+        node.data.enterFlow += halfFlow;
+        edge.neighbour->data.enterFlow += halfFlow;
       }
     }
   }
@@ -3386,10 +3426,9 @@ void InfomapBase::aggregateFlowValuesFromLeafToRoot()
   // Aggregate enter and exit flow between modules
   for (auto& leafNode : m_leafNodes) {
     auto& leafNodeSource = *leafNode;
-    for (InfoEdge* e : leafNodeSource.outEdges()) {
-      auto& edge = *e;
-      auto& leafNodeTarget = edge.target;
-      double linkFlow = edge.data.flow;
+    for (const InfoEdge& edge : leafNodeSource.outEdges()) {
+      auto* leafNodeTarget = edge.neighbour;
+      double linkFlow = edge.flow;
       double halfFlow = linkFlow / 2;
 
       InfoNode* node1 = leafNodeSource.parent;
@@ -4956,7 +4995,6 @@ void InfomapBase::initOptimizer(bool forceNoMemory)
   // but it can allocate (e.g. the middle node in replaceChildrenWithOneNode), so
   // it needs this instance's pool. Idempotent: initOptimizer may run twice.
   m_root.m_pool = &m_nodePool;
-  m_root.m_edgePool = &m_edgePool;
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   // Config::adaptDefaults validates the constraints decidable from the flags alone

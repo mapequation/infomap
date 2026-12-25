@@ -249,7 +249,7 @@ OutputModuleLinks OutputView::moduleLinks()
   for (auto& leaf : m_infomap.leafNodes()) {
     const auto& sourceLeaf = stateTargets.at(leaf->stateId);
     for (auto& link : leaf->outEdges()) {
-      addLink(sourceLeaf, stateTargets.at(link->target->stateId), link->data.flow);
+      addLink(sourceLeaf, stateTargets.at(link.neighbour->stateId), link.flow);
     }
   }
 

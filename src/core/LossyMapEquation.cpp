@@ -70,10 +70,10 @@ void LossyMapEquation::initNetwork(InfoNode& root)
   std::unordered_map<const InfoNode*, double> neighborWeight;
   for (InfoNode& node : root) {
     neighborWeight.clear();
-    for (InfoEdge* e : node.outEdges())
-      neighborWeight[e->target] += e->data.weight;
-    for (InfoEdge* e : node.inEdges())
-      neighborWeight[e->source] += e->data.weight;
+    for (const InfoEdge& e : node.outEdges())
+      neighborWeight[e.neighbour] += e.flow;
+    for (const InfoEdge& e : node.inEdges())
+      neighborWeight[e.neighbour] += e.flow;
     double sumWLogW = 0.0;
     double strength = 0.0;
     for (const auto& nw : neighborWeight) {

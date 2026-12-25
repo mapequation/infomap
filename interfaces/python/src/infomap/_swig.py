@@ -311,30 +311,14 @@ class PhysData(object):
 
 # Register PhysData in _infomap:
 _infomap.PhysData_swigregister(PhysData)
-class EdgeData(object):
-    thisown = property(lambda x: x.this.own(), lambda x, v: x.this.own(v), doc="The membership flag")
-    __repr__ = _swig_repr
-
-    def __init__(self, *args):
-        _infomap.EdgeData_swiginit(self, _infomap.new_EdgeData(*args))
-    weight = property(_infomap.EdgeData_weight_get, _infomap.EdgeData_weight_set)
-    flow = property(_infomap.EdgeData_flow_get, _infomap.EdgeData_flow_set)
-    __swig_destroy__ = _infomap.delete_EdgeData
-
-# Register EdgeData in _infomap:
-_infomap.EdgeData_swigregister(EdgeData)
 class InfoEdge(object):
     thisown = property(lambda x: x.this.own(), lambda x, v: x.this.own(v), doc="The membership flag")
     __repr__ = _swig_repr
+    neighbour = property(_infomap.InfoEdge_neighbour_get, _infomap.InfoEdge_neighbour_set)
+    flow = property(_infomap.InfoEdge_flow_get, _infomap.InfoEdge_flow_set)
 
-    def __init__(self, source, target, weight, flow):
-        _infomap.InfoEdge_swiginit(self, _infomap.new_InfoEdge(source, target, weight, flow))
-
-    def other(self, node):
-        return _infomap.InfoEdge_other(self, node)
-    data = property(_infomap.InfoEdge_data_get, _infomap.InfoEdge_data_set)
-    source = property(_infomap.InfoEdge_source_get, _infomap.InfoEdge_source_set)
-    target = property(_infomap.InfoEdge_target_get, _infomap.InfoEdge_target_set)
+    def __init__(self):
+        _infomap.InfoEdge_swiginit(self, _infomap.new_InfoEdge())
     __swig_destroy__ = _infomap.delete_InfoEdge
 
 # Register InfoEdge in _infomap:
@@ -696,8 +680,11 @@ class InfoNode(object):
     def deleteChildren(self):
         return _infomap.InfoNode_deleteChildren(self)
 
-    def addOutEdge(self, target, weight, flow=0.0):
-        return _infomap.InfoNode_addOutEdge(self, target, weight, flow)
+    def reserveEdges(self, numOutEdges, numInEdges):
+        return _infomap.InfoNode_reserveEdges(self, numOutEdges, numInEdges)
+
+    def addOutEdge(self, target, flow):
+        return _infomap.InfoNode_addOutEdge(self, target, flow)
 
 
     @property
@@ -1228,8 +1215,11 @@ class InfomapIterator(object):
     def deleteChildren(self):
         return _infomap.InfomapIterator_deleteChildren(self)
 
-    def addOutEdge(self, target, weight, flow=0.0):
-        return _infomap.InfomapIterator_addOutEdge(self, target, weight, flow)
+    def reserveEdges(self, numOutEdges, numInEdges):
+        return _infomap.InfomapIterator_reserveEdges(self, numOutEdges, numInEdges)
+
+    def addOutEdge(self, target, flow):
+        return _infomap.InfomapIterator_addOutEdge(self, target, flow)
 
 # Register InfomapIterator in _infomap:
 _infomap.InfomapIterator_swigregister(InfomapIterator)
@@ -1938,8 +1928,11 @@ class InfomapParentIterator(object):
     def deleteChildren(self):
         return _infomap.InfomapParentIterator_deleteChildren(self)
 
-    def addOutEdge(self, target, weight, flow=0.0):
-        return _infomap.InfomapParentIterator_addOutEdge(self, target, weight, flow)
+    def reserveEdges(self, numOutEdges, numInEdges):
+        return _infomap.InfomapParentIterator_reserveEdges(self, numOutEdges, numInEdges)
+
+    def addOutEdge(self, target, flow):
+        return _infomap.InfomapParentIterator_addOutEdge(self, target, flow)
 
 # Register InfomapParentIterator in _infomap:
 _infomap.InfomapParentIterator_swigregister(InfomapParentIterator)
