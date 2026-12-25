@@ -119,6 +119,20 @@ describe("infomap", () => {
     const undirected = await infomap.detailed(graph, { directed: false });
     expect(undirected.directed).toBe(false);
     expect(sameCommunity(undirected.communities, ["a", "b", "c"])).toBe(true);
+
+    // Undirected flow is proportional to degree; directed flow gathers in the
+    // triangle that the arc between them leads to.
+    expect(undirected.flow.a).toBeCloseTo(undirected.flow.y, 6);
+    expect(details.flow.y).toBeGreaterThan(details.flow.a);
+  });
+
+  it("lets a flow model in args win over the type of the graph", async () => {
+    const graph = twoTriangles(new DirectedGraph());
+    const byArgs = await infomap.detailed(graph, {
+      args: ["--flow-model", "undirected"],
+    });
+    const undirected = await infomap.detailed(graph, { directed: false });
+    expect(byArgs.flow).toEqual(undirected.flow);
   });
 
   it("searches for a hierarchy with twoLevel: false", async () => {

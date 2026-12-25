@@ -22,11 +22,11 @@ namespace infomap {
 
 class InfoNode;
 
-class RegularizedMultilayerMapEquation final : private MapEquation<FlowData, MemDeltaFlow> {
-  using Base = MapEquation<FlowData, MemDeltaFlow>;
+class RegularizedMultilayerMapEquation final : private MapEquation<ModuleFlowData, MemDeltaFlow> {
+  using Base = MapEquation<ModuleFlowData, MemDeltaFlow>;
 
 public:
-  using FlowDataType = FlowData;
+  using FlowDataType = ModuleFlowData;
   using DeltaFlowDataType = MemDeltaFlow;
 
   // ===================================================
@@ -60,7 +60,7 @@ public:
 
   void initSubNetwork(InfoNode& root);
 
-  void initPartition(std::vector<InfoNode*>& nodes);
+  void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
 
   // ===================================================
   // Codelength
@@ -128,7 +128,7 @@ private:
   // Codelength
   // ===================================================
 
-  void calculateCodelength(std::vector<InfoNode*>& nodes);
+  void calculateCodelength(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
 
   using Base::calculateCodelengthTerms;
 

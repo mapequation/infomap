@@ -56,6 +56,10 @@ Infomap <- function(args = NULL, opts = NULL, ...) {
   if (is.factor(x)) {
     x <- as.character(x)
   }
+  if (is.complex(x)) {
+    # as.numeric() would drop the imaginary part and leave another id.
+    stop(sprintf("%s must be a real number, not complex.", what), call. = FALSE)
+  }
   values <- suppressWarnings(as.numeric(x))
 
   if (anyNA(values)) {
@@ -189,7 +193,7 @@ Infomap <- function(args = NULL, opts = NULL, ...) {
     node_id = node_id,
     name = if (!is.null(name)) as.character(name),
     teleportation_weight = if (!is.null(teleportation_weight)) {
-      as.numeric(teleportation_weight)
+      .as_weight(teleportation_weight, "`teleportation_weight`")
     }
   )
 }
@@ -207,7 +211,7 @@ Infomap <- function(args = NULL, opts = NULL, ...) {
     node_id = node_id,
     name = if (!is.null(name)) as.character(name),
     teleportation_weight = if (!is.null(teleportation_weight)) {
-      as.numeric(teleportation_weight)
+      .as_weight(teleportation_weight, "`teleportation_weight`")
     }
   )
 }
@@ -220,14 +224,12 @@ Infomap <- function(args = NULL, opts = NULL, ...) {
   if (length(rows) == 0L) {
     return(invisible())
   }
-  given <- vapply(
-    rows,
-    function(row) paste(!vapply(row, is.null, logical(1L)), collapse = ""),
-    character(1L)
-  )
-  run_lengths <- rle(given)$lengths
-  runs <- split(seq_along(rows), rep(seq_along(run_lengths), run_lengths))
   fields <- names(rows[[1L]])
+  given <- lapply(fields, function(field) {
+    vapply(rows, function(row) !is.null(row[[field]]), logical(1L))
+  })
+  run_lengths <- rle(do.call(paste, unname(given)))$lengths
+  runs <- split(seq_along(rows), rep(seq_along(run_lengths), run_lengths))
   for (run in runs) {
     columns <- lapply(fields, function(field) {
       unlist(lapply(rows[run], `[[`, field))
@@ -240,6 +242,19 @@ Infomap <- function(args = NULL, opts = NULL, ...) {
 # set_name()'s name: NULL clears the name.
 .name_value <- function(name) {
   if (is.null(name)) "" else as.character(name)
+}
+
+# A weight given by itself, as a double. as.numeric() reads a factor as its
+# level codes and a complex number as its real part: other weights than the
+# ones given.
+.as_weight <- function(x, what = "`weight`") {
+  if (is.factor(x) || is.complex(x)) {
+    stop(
+      sprintf("%s must be numeric, not %s.", what, class(x)[[1L]]),
+      call. = FALSE
+    )
+  }
+  as.numeric(x)
 }
 
 .network_input_columns <- function(input, columns) {
@@ -273,7 +288,7 @@ Infomap <- function(args = NULL, opts = NULL, ...) {
 }
 
 .network_input_validate_entry_lengths <- function(entries, allowed, message) {
-  lengths <- vapply(entries, length, integer(1L))
+  lengths <- lengths(entries, use.names = FALSE)
   if (!all(lengths %in% allowed)) {
     stop(message, call. = FALSE)
   }
@@ -331,11 +346,26 @@ Infomap <- function(args = NULL, opts = NULL, ...) {
   weight_scalar_message,
   weight_numeric_message
 ) {
-  .network_input_validate_entry_lengths(
+  lengths <- .network_input_validate_entry_lengths(
     entries,
     allowed_lengths,
     length_message
   )
+
+  # Rows that are plain number vectors need no check of each value, and are read
+  # as one long vector: value `index` of a row stands `index` after the row before.
+  is_plain <- function(entry) is.numeric(entry) && !is.object(entry)
+  if (all(vapply(entries, is_plain, logical(1L)))) {
+    flat <- as.numeric(unlist(entries, use.names = FALSE))
+    before <- cumsum(lengths) - lengths
+    weights <- rep(1.0, length(entries))
+    weighted <- lengths > length(value_names)
+    weights[weighted] <- flat[(before + lengths)[weighted]]
+    values <- lapply(seq_along(value_names), function(index) {
+      flat[before + index]
+    })
+    return(c(values, list(weights)))
+  }
 
   values <- lapply(
     seq_along(value_names),
@@ -484,7 +514,7 @@ InfomapClass <- R6::R6Class(
               .node_row(
                 id_str,
                 name = as.character(attr[[1]]),
-                teleportation_weight = as.numeric(attr[[2]])
+                teleportation_weight = attr[[2]]
               )
             } else {
               .node_row(id_str, name = as.character(attr))
@@ -553,8 +583,10 @@ InfomapClass <- R6::R6Class(
         ids <- lapply(mapping, `[[`, 1L)
         values <- lapply(mapping, function(entry) .name_value(entry[[2L]]))
       } else {
+        # By position: looking each id up by name reads the whole mapping again
+        # for every id.
         ids <- names(mapping)
-        values <- lapply(ids, function(id_str) .name_value(mapping[[id_str]]))
+        values <- lapply(unname(mapping), .name_value)
       }
       private$.add_name_columns(unlist(ids), unlist(values))
       invisible(self)
@@ -575,7 +607,7 @@ InfomapClass <- R6::R6Class(
       private$.swig$addLinks(
         .as_ids(source_id, "node id"),
         .as_ids(target_id, "node id"),
-        as.numeric(weight)
+        .as_weight(weight)
       )
       invisible(self)
     },
@@ -609,48 +641,19 @@ InfomapClass <- R6::R6Class(
           "`links` weight column must be numeric."
         )
       } else {
-        link_lengths <- .network_input_validate_entry_lengths(
+        parts <- .network_input_flat_rows(
           links,
           c(2L, 3L),
-          "Each link must contain 2 or 3 values: source, target, and optional weight."
+          "Each link must contain 2 or 3 values: source, target, and optional weight.",
+          c("source", "target"),
+          "link",
+          "`links` source/target values must be numeric/integer.",
+          "Each link weight value must be scalar.",
+          "`links` weight values must be numeric."
         )
-        sources <- vapply(
-          links,
-          function(entry) {
-            .network_input_scalar_numeric(
-              entry,
-              1L,
-              "Each link source value must be scalar.",
-              "`links` source/target values must be numeric/integer."
-            )
-          },
-          numeric(1L)
-        )
-        targets <- vapply(
-          links,
-          function(entry) {
-            .network_input_scalar_numeric(
-              entry,
-              2L,
-              "Each link target value must be scalar.",
-              "`links` source/target values must be numeric/integer."
-            )
-          },
-          numeric(1L)
-        )
-        weights <- vapply(
-          links,
-          function(entry) {
-            value <- if (length(entry) == 3L) entry[[3L]] else 1.0
-            .network_input_scalar_numeric(
-              list(value),
-              1L,
-              "Each link weight value must be scalar.",
-              "`links` weight values must be numeric."
-            )
-          },
-          numeric(1L)
-        )
+        sources <- parts[[1L]]
+        targets <- parts[[2L]]
+        weights <- parts[[3L]]
       }
 
       private$.swig$addLinks(
@@ -725,7 +728,7 @@ InfomapClass <- R6::R6Class(
         src[[2L]],
         tgt[[1L]],
         tgt[[2L]],
-        as.numeric(weight)
+        .as_weight(weight)
       )
       invisible(self)
     },
@@ -745,7 +748,7 @@ InfomapClass <- R6::R6Class(
         .as_ids(layer_id, "layer id"),
         .as_ids(source_node_id, "node id"),
         .as_ids(target_node_id, "node id"),
-        as.numeric(weight)
+        .as_weight(weight)
       )
       invisible(self)
     },
@@ -810,7 +813,7 @@ InfomapClass <- R6::R6Class(
         .as_ids(source_layer_id, "layer id"),
         .as_ids(node_id, "node id"),
         .as_ids(target_layer_id, "layer id"),
-        as.numeric(weight)
+        .as_weight(weight)
       )
       invisible(self)
     },
@@ -1624,7 +1627,9 @@ InfomapClass <- R6::R6Class(
       columns <- list(
         .as_ids(node_id, "node id"),
         if (!is.null(name)) as.character(name),
-        if (!is.null(teleportation_weight)) as.numeric(teleportation_weight)
+        if (!is.null(teleportation_weight)) {
+          .as_weight(teleportation_weight, "`teleportation_weight`")
+        }
       )
       do.call(private$.swig$addNodes, Filter(Negate(is.null), columns))
     },
@@ -1638,7 +1643,9 @@ InfomapClass <- R6::R6Class(
         .as_ids(state_id, "state id"),
         .as_ids(node_id, "node id"),
         if (!is.null(name)) as.character(name),
-        if (!is.null(teleportation_weight)) as.numeric(teleportation_weight)
+        if (!is.null(teleportation_weight)) {
+          .as_weight(teleportation_weight, "`teleportation_weight`")
+        }
       )
       do.call(private$.swig$addStateNodes, Filter(Negate(is.null), columns))
     },
