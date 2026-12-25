@@ -113,7 +113,7 @@ void MetaMapEquation::initMetaNodes(InfoNode& root)
 void MetaMapEquation::initPartitionOfMetaNodes(std::vector<InfoNode*>& nodes)
 {
   Log(4) << "MetaMapEquation::initPartitionOfMetaNodes()...\n";
-  m_moduleToMetaCollection.clear();
+  m_moduleMeta.assign(nodes.size(), ModuleMeta());
 
   for (auto& n : nodes) {
     InfoNode& node = *n;
@@ -125,7 +125,7 @@ void MetaMapEquation::initPartitionOfMetaNodes(std::vector<InfoNode*>& nodes)
       } else
         throw std::length_error("A node is missing meta data using MetaMapEquation");
     }
-    m_moduleToMetaCollection[moduleIndex] = node.metaCollection();
+    m_moduleMeta[moduleIndex] = { node.metaCollection(), node.metaCollection().calculateEntropy() };
   }
 }
 
@@ -142,11 +142,8 @@ void MetaMapEquation::calculateCodelength(std::vector<InfoNode*>& nodes)
   metaCodelength = 0.0;
 
   // Treat each node as a single module
-  for (InfoNode* n : nodes) {
-    InfoNode& node = *n;
-    if (node.hasMetaCollection())
-      metaCodelength += node.metaCollection().calculateEntropy();
-  }
+  for (const auto& moduleMeta : m_moduleMeta)
+    metaCodelength += moduleMeta.codelength;
 }
 
 double MetaMapEquation::calcCodelength(const InfoNode& parent) const
@@ -180,18 +177,7 @@ INFOMAP_HOT double MetaMapEquation::getDeltaCodelengthOnMovingNode(InfoNode& cur
 {
   double deltaL = Base::getDeltaCodelengthOnMovingNode(current, oldModuleDelta, newModuleDelta, moduleFlowData, moduleMembers);
 
-  double deltaMetaL = 0.0;
-
-  unsigned int oldModuleIndex = oldModuleDelta.module;
-  unsigned int newModuleIndex = newModuleDelta.module;
-
-  // Remove codelength of old and new module before changes
-  deltaMetaL -= getCurrentModuleMetaCodelength(oldModuleIndex, current, 0);
-  deltaMetaL -= getCurrentModuleMetaCodelength(newModuleIndex, current, 0);
-  // Add codelength of old module with current node removed
-  deltaMetaL += getCurrentModuleMetaCodelength(oldModuleIndex, current, -1);
-  // Add codelength of old module with current node added
-  deltaMetaL += getCurrentModuleMetaCodelength(newModuleIndex, current, 1);
+  const double deltaMetaL = calcDeltaMetaCodelength(current, oldModuleDelta.module, calcModuleCodelengthWith(oldModuleDelta.module, current, -1), newModuleDelta.module);
 
   return deltaL + deltaMetaL * metaDataRate;
 }
@@ -205,34 +191,34 @@ INFOMAP_HOT double MetaMapEquation::getDeltaCodelengthOnMovingNodeHoisted(InfoNo
 {
   double deltaL = Base::getDeltaCodelengthOnMovingNodeHoisted(current, oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers);
 
-  double deltaMetaL = 0.0;
-
-  unsigned int oldModuleIndex = oldModuleDelta.module;
-  unsigned int newModuleIndex = newModuleDelta.module;
-
-  // Remove codelength of old and new module before changes
-  deltaMetaL -= getCurrentModuleMetaCodelength(oldModuleIndex, current, 0);
-  deltaMetaL -= getCurrentModuleMetaCodelength(newModuleIndex, current, 0);
-  // Add codelength of old module with current node removed
-  deltaMetaL += getCurrentModuleMetaCodelength(oldModuleIndex, current, -1);
-  // Add codelength of old module with current node added
-  deltaMetaL += getCurrentModuleMetaCodelength(newModuleIndex, current, 1);
+  const double deltaMetaL = calcDeltaMetaCodelength(current, oldModuleDelta.module, m_oldModuleCodelengthWithoutNode, newModuleDelta.module);
 
   return deltaL + deltaMetaL * metaDataRate;
 }
 
-double MetaMapEquation::getCurrentModuleMetaCodelength(unsigned int module, InfoNode& current, int addRemoveOrNothing)
+OldSideTerms MetaMapEquation::hoistOldSide(InfoNode& current, DeltaFlow& oldModuleDelta, std::vector<FlowDataType>& moduleFlowData)
 {
-  auto& currentMetaCollection = m_moduleToMetaCollection[module];
-  const MetaCollection* nodeMeta = current.metaCollectionPtr();
+  m_oldModuleCodelengthWithoutNode = calcModuleCodelengthWith(oldModuleDelta.module, current, -1);
+  return Base::hoistOldSide(current, oldModuleDelta, moduleFlowData);
+}
 
-  if (addRemoveOrNothing == 0 || nodeMeta == nullptr)
-    return currentMetaCollection.calculateEntropy();
+double MetaMapEquation::calcModuleCodelengthWith(unsigned int module, const InfoNode& node, int sign) const
+{
+  const ModuleMeta& moduleMeta = m_moduleMeta[module];
+  const MetaCollection* nodeMeta = node.metaCollectionPtr();
+  if (nodeMeta == nullptr)
+    return moduleMeta.codelength;
 
   // Score the module as if the node were added or removed, without touching the collection.
   // Adding and then removing it again left a rounding residue behind on every evaluation,
   // which drifted the metadata term down by a few ULPs per pass (#1134).
-  return currentMetaCollection.calculateEntropyWith(*nodeMeta, addRemoveOrNothing == 1 ? 1 : -1);
+  return moduleMeta.collection.calculateEntropyWith(*nodeMeta, sign);
+}
+
+double MetaMapEquation::calcDeltaMetaCodelength(const InfoNode& current, unsigned int oldModule, double oldModuleCodelengthWithoutNode, unsigned int newModule) const
+{
+  return oldModuleCodelengthWithoutNode + calcModuleCodelengthWith(newModule, current, 1)
+      - m_moduleMeta[oldModule].codelength - m_moduleMeta[newModule].codelength;
 }
 
 // ===================================================
@@ -247,23 +233,13 @@ void MetaMapEquation::updateCodelengthOnMovingNode(InfoNode& current,
 {
   Base::updateCodelengthOnMovingNode(current, oldModuleDelta, newModuleDelta, moduleFlowData, moduleMembers);
 
-  double deltaMetaL = 0.0;
+  ModuleMeta& oldModule = m_moduleMeta[oldModuleDelta.module];
+  ModuleMeta& newModule = m_moduleMeta[newModuleDelta.module];
+  const double codelengthBefore = oldModule.codelength + newModule.codelength;
 
-  unsigned int oldModuleIndex = oldModuleDelta.module;
-  unsigned int newModuleIndex = newModuleDelta.module;
+  updateMetaData(current, oldModuleDelta.module, newModuleDelta.module);
 
-  // Remove codelength of old and new module before changes
-  deltaMetaL -= getCurrentModuleMetaCodelength(oldModuleIndex, current, 0);
-  deltaMetaL -= getCurrentModuleMetaCodelength(newModuleIndex, current, 0);
-
-  // Update meta data from moving node
-  updateMetaData(current, oldModuleIndex, newModuleIndex);
-
-  // Add codelength of old and new module after changes
-  deltaMetaL += getCurrentModuleMetaCodelength(oldModuleIndex, current, 0);
-  deltaMetaL += getCurrentModuleMetaCodelength(newModuleIndex, current, 0);
-
-  metaCodelength += deltaMetaL;
+  metaCodelength += oldModule.codelength + newModule.codelength - codelengthBefore;
 }
 
 void MetaMapEquation::updateMetaData(InfoNode& current, unsigned int oldModuleIndex, unsigned int bestModuleIndex)
@@ -273,21 +249,25 @@ void MetaMapEquation::updateMetaData(InfoNode& current, unsigned int oldModuleIn
     return;
 
   // Remove meta id from old module (can be a set of meta ids when moving submodules in coarse tune)
-  m_moduleToMetaCollection[oldModuleIndex].remove(*nodeMeta);
+  ModuleMeta& oldModule = m_moduleMeta[oldModuleIndex];
+  oldModule.collection.remove(*nodeMeta);
+  oldModule.codelength = oldModule.collection.calculateEntropy();
 
   // Add meta id to new module
-  m_moduleToMetaCollection[bestModuleIndex].add(*nodeMeta);
+  ModuleMeta& newModule = m_moduleMeta[bestModuleIndex];
+  newModule.collection.add(*nodeMeta);
+  newModule.codelength = newModule.collection.calculateEntropy();
 }
 
 void MetaMapEquation::consolidateModules(std::vector<InfoNode*>& modules)
 {
-  // Index by position: modules[i] is the module m_moduleToMetaCollection[i] tracked.
+  // Index by position: modules[i] is the module m_moduleMeta[i] tracked.
   // module->index has already been overwritten with the former module's index when
   // coarse-tune consolidates sub-modules (#1138).
   for (unsigned int moduleIndex = 0; moduleIndex < modules.size(); ++moduleIndex) {
     if (modules[moduleIndex] == nullptr)
       continue;
-    modules[moduleIndex]->ensureExtras().metaCollection = std::make_unique<MetaCollection>(m_moduleToMetaCollection[moduleIndex]);
+    modules[moduleIndex]->ensureExtras().metaCollection = std::make_unique<MetaCollection>(m_moduleMeta[moduleIndex].collection);
   }
 }
 
