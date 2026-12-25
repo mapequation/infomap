@@ -15,6 +15,7 @@
 #include "InfoNode.h"
 #include "ObjectPool.h"
 #include "InfomapOptimizerBase.h"
+#include "VirtualLeafEdges.h"
 #include "iterators/InfomapIterator.h"
 #include "../io/ClusterMap.h"
 #include "../io/Network.h"
@@ -112,6 +113,36 @@ public:
   unsigned int numLeafNodes() const { return m_leafNodes.size(); }
 
   const std::vector<InfoNode*>& leafNodes() const { return m_leafNodes; }
+
+#ifndef SWIG
+  // The edges of a node. The leaf nodes of a network with its links in factored form have
+  // none of their own (see VirtualLeafEdges): theirs are written to the scratch space and
+  // are valid until it is used again. Every other node returns the edges it stores.
+  //
+  // While the search stays within the layers (--multilayer-layerwise-start), those leaf
+  // nodes have the edges of their own layer only, and so have the modules built from them.
+  using EdgeScratch = VirtualLeafEdges::Scratch;
+  bool haveVirtualLeafEdges() const noexcept { return m_virtualLeafEdges != nullptr; }
+  bool hasVirtualEdges(const InfoNode& node) const noexcept { return m_virtualLeafEdges != nullptr && m_virtualLeafEdges->owns(node); }
+  bool searchesWithinLayers() const noexcept { return m_searchesWithinLayers; }
+  InfoNode::edge_iterator_wrapper outEdges(InfoNode& node, EdgeScratch& scratch) const
+  {
+    return hasVirtualEdges(node) ? m_virtualLeafEdges->outEdges(node, scratch, leafEdgeScope()) : node.outEdges();
+  }
+  InfoNode::edge_iterator_wrapper inEdges(InfoNode& node, EdgeScratch& scratch) const
+  {
+    return hasVirtualEdges(node) ? m_virtualLeafEdges->inEdges(node, scratch, leafEdgeScope()) : node.inEdges();
+  }
+  unsigned int outDegree(const InfoNode& node) const noexcept
+  {
+    return hasVirtualEdges(node) ? m_virtualLeafEdges->outDegree(node, leafEdgeScope()) : node.outDegree();
+  }
+  unsigned int inDegree(const InfoNode& node) const noexcept
+  {
+    return hasVirtualEdges(node) ? m_virtualLeafEdges->inDegree(node, leafEdgeScope()) : node.inDegree();
+  }
+  unsigned int degree(const InfoNode& node) const noexcept { return outDegree(node) + inDegree(node); }
+#endif
 
   unsigned int numTopModules() const { return m_root.childDegree(); }
 
@@ -408,6 +439,8 @@ private:
     // Carry the full-network properties down so entropy bias correction stays consistent
     // across the hierarchy (this used to be a shared static).
     subInfomap.m_optimizer->inheritNetworkPropertiesFrom(*m_optimizer);
+    // Its network is built from the edges of this instance's nodes
+    subInfomap.m_virtualLeafEdges = m_virtualLeafEdges;
     return subInfomap;
   }
 
@@ -715,6 +748,11 @@ private:
 
   void findTopModulesRepeatedly(unsigned int maxLevels);
 
+  void findTopModulesWithinLayers();
+
+  // Start from the leaf nodes again, each in the top module it is in
+  void moveLeafNodesToTopModules();
+
   unsigned int fineTune();
 
   unsigned int coarseTune();
@@ -913,6 +951,19 @@ protected:
   std::vector<InfoNode*> m_leafNodes;
   std::vector<InfoNode*> m_moduleNodes;
   std::vector<InfoNode*>* m_activeNetwork = nullptr;
+#ifndef SWIG
+  // The edges of the leaf nodes built from a network with its links in factored form.
+  // The instance that built them owns them; an instance for a sub-network reads the
+  // edges of its parent's nodes through the pointer.
+  std::unique_ptr<VirtualLeafEdges> m_ownVirtualLeafEdges;
+  const VirtualLeafEdges* m_virtualLeafEdges = nullptr;
+  // Set while findTopModulesWithinLayers() moves nodes
+  bool m_searchesWithinLayers = false;
+  VirtualLeafEdges::Scope leafEdgeScope() const noexcept
+  {
+    return m_searchesWithinLayers ? VirtualLeafEdges::Scope::WithinLayer : VirtualLeafEdges::Scope::All;
+  }
+#endif
 
   std::vector<InfoNode*> m_originalLeafNodes;
 
