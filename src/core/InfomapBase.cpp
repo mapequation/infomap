@@ -3028,6 +3028,8 @@ void InfomapBase::partition()
   double oldCodelength = initialCodelength;
 
   m_tuneIterationIndex = 0;
+  m_fineTuned = {};
+  m_coarseTuned = {};
   // A single node is never moved, so findTopModulesRepeatedly never initialises the
   // objective's terms for it, and the run reported 0 instead of the codelength of the
   // tree it returns, including the term for the number of modules (#1293).
@@ -3089,6 +3091,8 @@ void InfomapBase::partition()
     progress.update(fmt::format(FMT_STRING("working… codelength {} · {} modules"), io::toPrecision(getCodelength()), numTopModules()));
     doFineTune = !doFineTune;
   }
+  m_fineTuned = {};
+  m_coarseTuned = {};
 
   std::string nonTrivialSummary;
   if (m_numNonTrivialTopModules != numTopModules())
@@ -3651,6 +3655,25 @@ void InfomapBase::findTopModulesRepeatedly(unsigned int maxLevels)
   Console::detail(1, 2, "iter {}: codelength {} {} {}, {} modules ({} non-trivial); passes ({}*loops): {}", m_tuneIterationIndex + 1, initialCodelength, Console::arrow(), io::stringify(*this), numTopModules(), m_numNonTrivialTopModules, m_isCoarseTune ? "modules" : "nodes", io::stringify(passList, ", "));
 }
 
+void InfomapBase::markLeafsToTune(const std::vector<unsigned int>& modules)
+{
+  if (m_fineTuned.modules.empty())
+    return;
+  const auto sameModules = m_fineTuned.modules.findSameModules(modules);
+  for (auto* leaf : m_leafNodes)
+    leaf->dirty = false;
+  for (unsigned int i = 0; i < numLeafNodes(); ++i) {
+    if (sameModules[modules[i]] != ModuleSnapshot::none() && !m_fineTuned.isUnsettled[i])
+      continue;
+    InfoNode& leaf = *m_leafNodes[i];
+    leaf.dirty = true;
+    for (auto& e : leaf.outEdges())
+      e->target->dirty = true;
+    for (auto& e : leaf.inEdges())
+      e->source->dirty = true;
+  }
+}
+
 unsigned int InfomapBase::fineTune()
 {
   if (depthOfFirstLeaf() != 2)
@@ -3675,7 +3698,14 @@ unsigned int InfomapBase::fineTune()
   Log(3).print(" -> moved to codelength {} in {} existing modules. Try tuning...\n", io::stringify(*this), numActiveModules());
 
   // Continue to optimize from there to tune leaf nodes
+  markLeafsToTune(modules);
   unsigned int numEffectiveLoops = optimizeActiveNetwork();
+  m_fineTuned.isUnsettled.resize(numLeafNodes());
+  for (unsigned int i = 0; i < numLeafNodes(); ++i) {
+    modules[i] = m_leafNodes[i]->index;
+    m_fineTuned.isUnsettled[i] = m_leafNodes[i]->dirty;
+  }
+  m_fineTuned.modules.store(std::move(modules));
   if (numEffectiveLoops == 0) {
     restoreConsolidatedOptimizationPointIfNoImprovement();
     Log(4) << "Fine-tune didn't improve solution, restoring last.\n";
@@ -3726,15 +3756,30 @@ unsigned int InfomapBase::coarseTune()
   // seeds itself from the config, so what it finds does not depend on the order.
   std::vector<InfoNode*> modules;
   modules.reserve(numTopModules());
-  for (auto& module : m_root)
+  for (auto& module : m_root) {
+    module.index = static_cast<unsigned int>(modules.size());
     modules.push_back(&module);
+  }
   std::vector<unsigned int> numSubModules(modules.size(), 1);
   std::vector<unsigned int> searchOrder;
+
+  // A module with just the nodes of one at the last coarse-tuning has the same sub-modules
+  std::vector<unsigned int> moduleOfLeaf(numLeafNodes());
+  for (unsigned int i = 0; i < numLeafNodes(); ++i)
+    moduleOfLeaf[i] = m_leafNodes[i]->parent->index;
+  const auto sameModules = m_coarseTuned.modules.findSameModules(moduleOfLeaf);
+  for (unsigned int i = 0; i < numLeafNodes(); ++i) {
+    if (sameModules[moduleOfLeaf[i]] != ModuleSnapshot::none())
+      m_leafNodes[i]->index = m_coarseTuned.subModuleOfLeaf[i];
+  }
+
   for (unsigned int i = 0; i < modules.size(); ++i) {
     // Don't search for sub-modules in too small modules
     if (modules[i]->childDegree() < 2) {
       for (auto& child : *modules[i])
         child.index = 0;
+    } else if (sameModules[i] != ModuleSnapshot::none()) {
+      numSubModules[i] = m_coarseTuned.numSubModules[sameModules[i]];
     } else {
       searchOrder.push_back(i);
     }
@@ -3771,6 +3816,12 @@ unsigned int InfomapBase::coarseTune()
     if (error)
       std::rethrow_exception(error);
   }
+
+  m_coarseTuned.modules.store(std::move(moduleOfLeaf));
+  m_coarseTuned.numSubModules = numSubModules;
+  m_coarseTuned.subModuleOfLeaf.resize(numLeafNodes());
+  for (unsigned int i = 0; i < numLeafNodes(); ++i)
+    m_coarseTuned.subModuleOfLeaf[i] = m_leafNodes[i]->index;
 
   // Number the sub-modules over all modules
   unsigned int moduleIndexOffset = 0;
