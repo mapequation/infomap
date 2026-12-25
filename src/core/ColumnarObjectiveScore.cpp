@@ -331,7 +331,12 @@ double ColumnarHierarchy::dissolveUnprofitableLevels(bool gainOnly)
 
   std::vector<int> parent(N, -1);
   std::vector<double> nodeEnter(N, 0.0), nodeExit(N, 0.0);
+  // A child that dissolves stays in its parent's list, marked as not alive: taking it out
+  // reads the whole list, which is quadratic for a root with very many children. The
+  // number of live children is kept beside the list.
   std::vector<std::vector<int>> children(N);
+  std::vector<int> numChildren(N, 0);
+  std::vector<char> alive(N, 1);
   // Per parent, running sums over its CURRENT children. The module-of-modules term
   // is plogp(exit + sumEnter) - sumPlogpEnter - plogp(exit), so with these a term,
   // a gain and an applied dissolve are all O(1). Re-deriving them from the child
@@ -350,6 +355,7 @@ double ColumnarHierarchy::dissolveUnprofitableLevels(bool gainOnly)
       const int par = (k == top) ? 0 : offset[k + 1] + m_stack.parent(k, m);
       parent[id] = par;
       children[par].push_back(id);
+      ++numChildren[par];
       sumEnter[par] += nodeEnter[id];
       sumPlogpEnter[par] += plogp(nodeEnter[id]);
     }
@@ -373,7 +379,7 @@ double ColumnarHierarchy::dissolveUnprofitableLevels(bool gainOnly)
   // price of a materialization and a re-score.
   auto hasExitCodeword = [&](int m) {
     for (int u = m; u != 0; u = parent[u])
-      if (children[parent[u]].size() > 1)
+      if (numChildren[parent[u]] > 1)
         return true;
     return false;
   };
@@ -390,26 +396,31 @@ double ColumnarHierarchy::dissolveUnprofitableLevels(bool gainOnly)
   const double kDissolveMinGain = 1e-10;
   struct Cand {
     double gain;
-    unsigned int order;
     unsigned int version;
-    int node;
-    bool operator<(const Cand& o) const noexcept { return gain < o.gain || (gain == o.gain && order > o.order); }
+    int node; // ties go to the lower id, so the result is deterministic
+    bool operator<(const Cand& o) const noexcept { return gain < o.gain || (gain == o.gain && node > o.node); }
   };
   std::priority_queue<Cand> heap;
   std::vector<unsigned int> version(N, 0);
-  std::vector<char> alive(N, 1);
-  unsigned int nextOrder = 0;
   auto offer = [&](int m) {
     ++version[m];
-    if (m < firstModuleOfModules || m >= endCandidates || !alive[m]) // only a live module-of-modules can dissolve
+    if (m < firstModuleOfModules || m >= endCandidates) // only a module-of-modules can dissolve
       return;
     const double g = dissolveGain(m);
     if (g > kDissolveMinGain)
-      heap.push({ g, nextOrder++, version[m], m });
+      heap.push({ g, version[m], m });
   };
   for (int id = firstModuleOfModules; id < N; ++id)
     offer(id);
 
+  // A dissolve moves the gains of all its siblings, and pricing them all each time is
+  // quadratic for a root with very many children. They only move down, though. Of the
+  // parent, a gain reads the codeword use u = exit + sumEnter alone, through
+  // plogp(u) - plogp(u + d), where d is what the module's children enter beyond what the
+  // module does. All flow into a module also enters one of its children, so d >= 0: the
+  // difference falls as u grows, and a dissolve makes u grow. A sibling's gain in the
+  // heap is therefore an upper bound, and it is enough to price it again when it comes
+  // first.
   double totalGain = 0.0;
   int numDissolved = 0;
   while (!heap.empty()) {
@@ -419,24 +430,31 @@ double ColumnarHierarchy::dissolveUnprofitableLevels(bool gainOnly)
     if (c.version != version[c.node] || !alive[c.node])
       continue;
     const int m = c.node;
+    const Cand current { dissolveGain(m), c.version, m };
+    if (current.gain <= kDissolveMinGain)
+      continue;
+    if (!heap.empty() && current < heap.top()) {
+      heap.push(current);
+      continue;
+    }
     const int p = parent[m];
     // Apply: m's children become p's children; m dies. p's sums move with them.
-    auto& pc = children[p];
-    pc.erase(std::remove(pc.begin(), pc.end(), m), pc.end());
-    for (int ch : children[m]) {
-      parent[ch] = p;
-      pc.push_back(ch);
-    }
+    alive[m] = 0;
     sumEnter[p] += sumEnter[m] - nodeEnter[m];
     sumPlogpEnter[p] += sumPlogpEnter[m] - plogp(nodeEnter[m]);
-    alive[m] = 0;
-    children[m].clear();
-    totalGain += c.gain;
+    numChildren[p] += numChildren[m] - 1;
+    std::vector<int> lifted;
+    lifted.swap(children[m]);
+    lifted.erase(std::remove_if(lifted.begin(), lifted.end(), [&](int ch) { return !alive[ch]; }), lifted.end());
+    for (int ch : lifted)
+      parent[ch] = p;
+    children[p].insert(children[p].end(), lifted.begin(), lifted.end());
+    totalGain += current.gain;
     ++numDissolved;
     m_dissolveOrder.push_back(m);
-    // p's child set changed: its own gain and its children's gains are stale.
+    // p has other children and the lifted modules another parent, so their gains can go up.
     offer(p);
-    for (int ch : pc)
+    for (int ch : lifted)
       offer(ch);
   }
 
@@ -458,7 +476,7 @@ double ColumnarHierarchy::dissolveUnprofitableLevels(bool gainOnly)
   auto nodeCharge = [&](int p, bool hasExit) {
     double charge = 0.0;
     for (const auto& c : corrections())
-      charge += c->dissolveNodeCharge(static_cast<int>(children[p].size()), hasExit);
+      charge += c->dissolveNodeCharge(numChildren[p], hasExit);
     return charge;
   };
   for (int id = firstModuleOfModules; id < N; ++id)
