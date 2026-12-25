@@ -32,6 +32,31 @@ namespace infomap {
 /// infomap::run() does not treat it as an error.
 struct CleanExit {};
 
+/// Splits an argument string at blanks. A part in double quotes is one
+/// argument and may hold blanks, and "" inside quotes is one quote character.
+std::vector<std::string> splitArguments(const std::string& args);
+
+/// Writes one argument so that splitArguments gives it back.
+std::string quoteArgument(const std::string& arg);
+
+/// Thrown by ProgramInterface::parseArgs for a command line it rejects. what() is
+/// the reason. usage() is the version-and-usage hint that goes with it, which
+/// parseArgs no longer prints itself: where a diagnostic belongs depends on who
+/// is asking. The command line prints it on stderr next to the error, a library
+/// caller gets it on its log. It is empty when the log is silenced, so --silent
+/// mutes the hint wherever it would have gone.
+class UsageError : public std::runtime_error {
+public:
+  UsageError(const std::string& message, std::string usage)
+      : std::runtime_error(message),
+        m_usage(std::move(usage)) {}
+
+  const std::string& usage() const { return m_usage; }
+
+private:
+  std::string m_usage;
+};
+
 struct ArgType {
   static const std::string integer;
   static const std::string number;

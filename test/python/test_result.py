@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import gc
+import weakref
+
 import pytest
 from infomap import Infomap, NetworkParseError, Result, __version__, datasets, run
 from infomap._options import LEGACY_SURFACE_WARNING
@@ -37,6 +40,38 @@ def test_get_node_data_camelcase_swig_accessor_still_works():
 
 
 @pytest.mark.fast
+def test_finished_engine_is_freed_by_reference_counting():
+    # A worker running many short runs grew by a network per run while the
+    # engine and its Result referred to each other strongly: only a full
+    # cyclic collection freed them (#1465). The Result owns the engine; nothing else
+    # may keep it alive.
+    gc.disable()
+    try:
+        im = _two_triangles()
+        result = im.run()
+        engine = weakref.ref(im)
+        del im
+        assert engine() is not None, "the Result reads the engine's result tree"
+        del result
+        assert engine() is None
+
+        result = run([(0, 1), (1, 2), (2, 0), (2, 3)], silent=True)
+        engine = weakref.ref(result._engine)
+        del result
+        assert engine() is None
+    finally:
+        gc.enable()
+
+
+@pytest.mark.fast
+def test_summary_after_the_result_was_dropped():
+    im = _two_triangles()
+    codelength = im.run().codelength
+    assert im._result.codelength == codelength
+    assert im.summary()["codelength"] == codelength
+
+
+@pytest.mark.fast
 def test_run_returns_result_with_eager_scalars():
     im = _two_triangles()
     result = im.run()
@@ -68,16 +103,16 @@ def test_effective_num_modules_is_computed_lazily(monkeypatch):
     import infomap.result as result_mod
 
     calls: list[int] = []
-    original = result_mod.Result._compute_effective_num_modules.__func__
+    original = result_mod.Result._compute_effective_num_modules
 
-    def counting(cls, core, depth):
+    def counting(module_flows, depth):
         calls.append(depth)
-        return original(cls, core, depth)
+        return original(module_flows, depth)
 
     monkeypatch.setattr(
         result_mod.Result,
         "_compute_effective_num_modules",
-        classmethod(counting),
+        staticmethod(counting),
     )
 
     im = _two_triangles()
@@ -111,6 +146,37 @@ def test_effective_num_modules_cached_value_survives_rerun():
 
     assert result.effective_num_top_modules == top
     assert result.effective_num_leaf_modules == leaf
+
+
+def test_effective_num_modules_matches_modules_on_ragged_tree(
+    make_infomap, example_network_path
+):
+    """Count modules, not leaf nodes, below the top level of a ragged tree.
+
+    A leaf module that ends above ``level`` stands for itself there, as in
+    ``modules(level)``, so the value is the perplexity of the module flows that
+    ``modules(level)`` gives.
+    """
+    from collections import defaultdict
+
+    from infomap._results import perplexity
+
+    im = make_infomap(seed=1, num_trials=2)
+    im.read_file(str(example_network_path("ninetriangles.net")))
+    result = im.run()
+    depths = {node.depth for node in result.nodes()}
+    assert len(depths) > 1, "the tree must be ragged for this test"
+
+    flow = {node.node_id: node.flow for node in result.nodes()}
+    for level in range(1, max(depths) + 2):
+        module_flow: dict[int, float] = defaultdict(float)
+        for node_id, module in result.modules(level=level).items():
+            module_flow[module] += flow[node_id]
+        expected = perplexity(module_flow.values())
+        assert result.effective_num_modules(level) == pytest.approx(expected)
+        with pytest.warns(LEGACY_SURFACE_WARNING):
+            legacy = im.get_effective_num_modules(level)
+        assert legacy == pytest.approx(expected)
 
 
 @pytest.mark.fast
@@ -232,22 +298,26 @@ def test_state_name_falls_back_to_physical_name_for_first_order(example_network_
 
 
 @pytest.mark.fast
-def test_stale_result_raises_on_node_access_but_keeps_scalars():
+def test_stale_result_keeps_its_partition_but_stops_walking_the_engine():
+    pytest.importorskip("pandas")
     im = _two_triangles()
     first = im.run()
     first_codelength = first.codelength
+    first_modules = im.get_modules()
 
-    # Re-run: the C++ tree is rebuilt, so node-level access on the first Result
-    # must raise instead of reading freed memory.
+    # Re-run: the C++ tree is rebuilt. The first Result kept its own node
+    # tables, so its partition still answers ...
     second = im.run()
     assert second is not first
 
-    with pytest.raises(RuntimeError, match="stale Result"):
-        first.modules()
-    with pytest.raises(RuntimeError, match="stale Result"):
-        list(first.nodes())
-    with pytest.raises(RuntimeError, match="stale Result"):
-        first.to_dataframe(columns=["node_id"])
+    assert first.modules() == first_modules
+    assert {node.node_id: node.module_id for node in first.nodes()} == first_modules
+    assert sorted(first.to_dataframe(columns=["node_id"])["node_id"]) == sorted(
+        first_modules
+    )
+
+    # ... while a walk over the engine must raise instead of reading the
+    # rebuilt tree.
     with pytest.raises(RuntimeError, match="stale Result"):
         list(first.tree())
     with pytest.raises(RuntimeError, match="stale Result"):
@@ -403,22 +473,21 @@ def test_legacy_max_depth_points_at_num_levels():
     assert _LEGACY_RESULT_ACCESSORS["max_depth"] == "result.num_levels"
 
 
-def test_nodes_iterator_acquired_before_a_rerun_raises_on_iteration(
+def test_nodes_iterator_acquired_before_a_rerun_yields_its_own_run(
     make_infomap,
     example_network_path,
 ):
     # The selector is resolved when nodes() is called, but the snapshot is
-    # taken when the first node is pulled, so the generation guard still
-    # fires for an iterator that outlived a re-run -- as tree() does.
-    import infomap.result as result_module
-
+    # taken when the first node is pulled. An iterator that outlived a re-run
+    # reads the node tables its Result kept, not the rebuilt tree.
     im = make_infomap(num_trials=1, seed=1)
     im.read_file(str(example_network_path("ninetriangles.net")))
     result = im.run()
-    stale = result.nodes(level=1)
-    im.run()
-    with pytest.raises(result_module._StaleResultError):
-        list(stale)
+    expected = im.get_modules()
+    pending = result.nodes(level=1)
+    rerun = im.run(no_infomap=True)
+    assert rerun.modules() != expected
+    assert {node.node_id: node.module_id for node in pending} == expected
 
 
 def test_modules_conflicting_spellings_raise_before_the_higher_order_guard(
@@ -701,3 +770,18 @@ def test_provenance_hashes_the_content_that_was_read(tmp_path):
     path.write_text("*Edges\n1 2 9.0\n2 3 1.0\n3 1 1.0\n", encoding="utf-8")
     assert im.run().provenance()["input"]["hash"] == at_read
     assert run(str(path), seed=1).provenance()["input"]["hash"] != at_read
+
+
+@pytest.mark.parametrize("data", ["weight", "flow"])
+@pytest.mark.parametrize(
+    "dataset", ["two_triangles", "states", "multilayer", "bipartite"]
+)
+def test_links_come_ordered_by_id_with_the_engine_values(dataset, data):
+    # A multilayer network without inter links stores its relax links compactly,
+    # not in id order.
+    result = getattr(datasets, dataset)().run(seed=1)
+
+    expected = result._engine._core.getLinks(data == "flow")
+
+    links = list(result.links(data=data))
+    assert links == [(*pair, value) for pair, value in sorted(expected.items())]

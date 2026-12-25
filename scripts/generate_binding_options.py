@@ -388,7 +388,7 @@ _OPTION_SPEC_CLASS = [
     "    # Allowed values for choice-typed options.",
     "    choices: tuple | None = None",
     "    # Path-typed (os.fsdecode'd at the Options boundary) and free-string",
-    "    # values; both travel the whitespace-split argument string unquoted.",
+    "    # values; both are quoted when rendered into the argument string.",
     "    path: bool = False",
     "    free_string: bool = False",
     "    common: bool = False",
@@ -412,11 +412,6 @@ _OPTION_TABLE_VIEWS = [
     "}",
     "",
     "_OPTION_PATHS = tuple(name for name, spec in _OPTION_TABLE.items() if spec.path)",
-    "",
-    "# Free-string value options, rendered verbatim into the argument string.",
-    "_OPTION_FREE_STRINGS = tuple(",
-    "    name for name, spec in _OPTION_TABLE.items() if spec.free_string",
-    ")",
     "",
     "# Common-tier keywords: the five the Infomap()/run() signatures declare with",
     "# the _UNSET sentinel, so a passed value is distinguishable from silence even",
@@ -451,7 +446,7 @@ def _option_table_lines(catalog: ParameterCatalog) -> list[str]:
     Emits ``_OptionSpec`` + ``_OPTION_TABLE`` (one row per Options field, in
     rendered-argument order; the deprecated ``include_self_links`` alias is
     handled explicitly in ``to_args``) and derives ``_OPTION_DOMAINS``,
-    ``_OPTION_CHOICES``, ``_OPTION_PATHS``, ``_OPTION_FREE_STRINGS`` and
+    ``_OPTION_CHOICES``, ``_OPTION_PATHS`` and
     ``_ADVANCED_TIER_KWARGS`` from it, so per-option data appears exactly once
     in the generated module.
     """
@@ -492,7 +487,7 @@ def _option_table_lines(catalog: ParameterCatalog) -> list[str]:
     lines.extend(["", ""])
     lines.extend(_NORMALIZE_OPTION_PATHS_HELPER)
     lines.extend(["", ""])
-    lines.extend(_VALIDATE_OPTION_ARG_STRINGS_HELPER)
+    lines.extend(_QUOTE_ARG_HELPER)
     lines.extend(["", ""])
     return lines
 
@@ -508,7 +503,7 @@ _VALIDATE_OPTION_DOMAINS_HELPER = [
     "def _validate_option_domains(options):",
     '    """Reject out-of-range numeric options with a clear ValueError.',
     "",
-    "    The engine parser rejects an out-of-domain value (seed < 1, a",
+    "    The engine parser rejects an out-of-domain value (num_trials < 1, a",
     "    probability outside [0, 1], a negative markov time, ...) with a generic",
     "    \"Cannot parse '<value>' as argument to option '<flag>'\" -- misleading,",
     "    since the value parses fine as a number and only violates the option's",
@@ -598,11 +593,11 @@ _VALIDATE_OPTION_CHOICES_HELPER = [
 
 # Static runtime helpers: the path-typed options follow the package-wide
 # file-path contract (str | os.PathLike, decoded with os.fsdecode like the
-# file readers and writers), and -- together with the free-string options --
-# must survive the rendered argument string, which the engine splits on
-# whitespace with no quoting support. Normalize and validate at the Options
-# boundary so every entry point (Options()/Infomap()/run()/Network.run())
-# gets the same contract and a clear error instead of a silent misparse.
+# file readers and writers). Normalize at the Options boundary so every entry
+# point (Options()/Infomap()/run()/Network.run()) gets the same contract.
+# Path-typed and free-string values are quoted when they are rendered, so
+# that the engine, which splits its argument string at blanks outside double
+# quotes, reads each one back whole.
 _NORMALIZE_OPTION_PATHS_HELPER = [
     "def _normalize_option_paths(options):",
     '    """Decode path-typed option values (os.PathLike -> str) in place.',
@@ -627,24 +622,17 @@ _NORMALIZE_OPTION_PATHS_HELPER = [
 ]
 
 
-_VALIDATE_OPTION_ARG_STRINGS_HELPER = [
-    "def _validate_option_arg_strings(options):",
-    '    """Reject string values the rendered argument string cannot carry.',
+_QUOTE_ARG_HELPER = [
+    "def _quote_arg(value):",
+    '    """Write one argument so that the engine reads it back whole.',
     "",
-    "    Rendered options travel to the engine as a whitespace-separated",
-    "    argument string with no quoting support, so a value containing",
-    "    whitespace would be silently split into separate tokens (a",
-    "    cluster_data path 'my file.clu' reads as 'my'). Reject it here,",
-    "    naming the option and the reason.",
+    "    The engine splits its argument string at blanks outside double quotes,",
+    '    and reads ``""`` inside quotes as one quote character.',
     '    """',
-    "    for name in _OPTION_PATHS + _OPTION_FREE_STRINGS:",
-    "        value = options.get(name)",
-    "        if isinstance(value, str) and any(ch.isspace() for ch in value):",
-    "            raise ValueError(",
-    '                f"{name}={value!r} contains whitespace, which the engine "',
-    '                "argument string cannot carry (arguments are split on "',
-    '                "whitespace, with no quoting). Use a whitespace-free value."',
-    "            )",
+    "    text = str(value)",
+    "    if text and '\"' not in text and not any(ch.isspace() for ch in text):",
+    "        return text",
+    "    return '\"' + text.replace('\"', '\"\"') + '\"'",
 ]
 
 
@@ -700,6 +688,22 @@ def _python_engine_default_doc(param) -> str:
         ):
             return ""
     return f"Engine default: {default}."
+
+
+def _python_default_doc(param) -> str:
+    """A one-line 'Default: N.' note for an option with a concrete default.
+
+    The dataclass field carries the default, but a reader of the parameter
+    reference -- ``inspect.getdoc(infomap.Options)``, ``help()``, the published
+    docs -- sees only the entry, and "how many trials do I get if I say
+    nothing?" should not need a second lookup. A flag's ``False`` is stated once
+    for all flags in the class docstring, and a ``None`` sentinel is covered by
+    the engine-default note, so neither is repeated per entry.
+    """
+    default = param.python_default_value()
+    if default in ("None", "False"):
+        return ""
+    return f"Default: {default}."
 
 
 # The release in which this deprecation wave first shipped. RELEASING.md fixes it at
@@ -961,6 +965,17 @@ def generate_python(catalog: ParameterCatalog) -> str:
             "            )",
             "        return super().__call__(*args, **kwargs)",
             "",
+            "    # inspect.signature() reads a class's signature off its metaclass",
+            "    # __call__ when it has one, and that is (*args, **kwargs) here. Hand",
+            "    # it the dataclass __init__ instead, so signature(), help() and an",
+            "    # editor show the option names and their defaults.",
+            "    @property",
+            "    def __signature__(cls):",
+            "        import inspect",
+            "",
+            "        init = inspect.signature(cls.__init__)",
+            "        return init.replace(parameters=list(init.parameters.values())[1:])",
+            "",
             "",
             "@dataclass(frozen=True, slots=True, repr=False)",
             "class Options(metaclass=_OptionsMeta):",
@@ -978,6 +993,13 @@ def generate_python(catalog: ParameterCatalog) -> str:
             "",
             "        base = Options(num_trials=20, seed=123)",
             '        directed = base.replace(flow_model="directed")   # base is unchanged',
+            "",
+            "    Every option has a default, so ``Options()`` is a complete",
+            "    configuration. Each entry below states its default; an entry that",
+            "    states none is ``False`` for a ``bool`` option and unset (``None``)",
+            "    for any other, which leaves the choice to the engine.",
+            "    ``inspect.signature(Options)`` lists them all, and ``repr`` shows the",
+            "    options an instance sets away from their defaults.",
             "",
             "    A field marked *args-only in library mode* below drives the engine's",
             "    own file writer, which runs only with an output directory passed via",
@@ -1000,6 +1022,9 @@ def generate_python(catalog: ParameterCatalog) -> str:
             engine_default = _python_engine_default_doc(param)
             if engine_default:
                 description = f"{description} {engine_default}"
+            default = _python_default_doc(param)
+            if default:
+                description = f"{description} {default}"
             lines.append(f"    {name} : {param.python_doc_type()}")
             lines.extend(wrap_doc(description, "        "))
             note = _options_doc_policy_note(param.policy("python"))
@@ -1060,7 +1085,6 @@ def generate_python(catalog: ParameterCatalog) -> str:
             "                object.__setattr__(self, name, options[name])",
             "        _validate_option_domains(options)",
             "        _validate_option_choices(options)",
-            "        _validate_option_arg_strings(options)",
             "        # A field the 3.0 policy removes from the Python surface warns",
             "        # here, on the object the migration points everyone at -- unless",
             "        # this construction is the package's own plumbing, which only",
@@ -1141,7 +1165,6 @@ def generate_python(catalog: ParameterCatalog) -> str:
             "        _normalize_option_paths(options)",
             "        _validate_option_domains(options)",
             "        _validate_option_choices(options)",
-            "        _validate_option_arg_strings(options)",
             "        if self.directed is not None and self.flow_model is not None:",
             "            # Only warn on a genuine conflict. directed=True is shorthand for",
             '            # flow_model="directed" (False -> "undirected"), so pairing it with',
@@ -1174,7 +1197,7 @@ def generate_python(catalog: ParameterCatalog) -> str:
             "                    rendered_args.append(spec.flag)",
             '            elif spec.render == "value":',
             "                if value != spec.default:",
-            '                    rendered_args.append(f"{spec.flag} {value}")',
+            '                    rendered_args.append(f"{spec.flag} {_quote_arg(value)}")',
             '            elif spec.render == "no_self_links":',
             "                # Both a first-class flag and the rendering of the",
             "                # deprecated include_self_links=False alias; at most once.",
@@ -1496,11 +1519,27 @@ def generate_r(catalog: ParameterCatalog) -> str:
             "  opts",
             "}",
             "",
+            "# A logical option as TRUE or FALSE, NULL when unset. isTRUE() read any",
+            "# other value as FALSE without a word, so directed = 1 ran undirected and",
+            "# two_level = 1 was dropped (#1454). Name the option instead of guessing.",
+            ".flag_value <- function(value, name) {",
+            "  if (is.null(value)) {",
+            "    return(NULL)",
+            "  }",
+            "  if (!is.logical(value) || length(value) != 1L || is.na(value)) {",
+            "    stop(",
+            '      sprintf("%s must be TRUE or FALSE.", name),',
+            "      call. = FALSE",
+            "    )",
+            "  }",
+            "  value",
+            "}",
+            "",
             ".append_specs <- function(parts, opts, specs) {",
             "  for (spec in specs) {",
             "    value <- opts[[spec$name]]",
             '    if (identical(spec$type, "flag")) {',
-            "      if (isTRUE(value)) parts <- c(parts, spec$flag)",
+            "      if (isTRUE(.flag_value(value, spec$name))) parts <- c(parts, spec$flag)",
             "      next",
             "    }",
             "    include <- if (is.null(spec$include)) function(v) !is.null(v) && !identical(v, spec$default) else spec$include",
@@ -1570,32 +1609,20 @@ def generate_r(catalog: ParameterCatalog) -> str:
             "    }",
             '    return(sprintf("%.17g", value))',
             "  }",
-            "  # Everything else, checked on the way out rather than by input type.",
-            "  # Rendered options travel to the engine as one whitespace-separated argument",
-            "  # string with no quoting support, so a value containing whitespace is split",
-            '  # into separate tokens: an out_name of "my run" became "--out-name my run",',
-            '  # the name truncated to "my" and "run" silently taken as the output',
-            "  # directory. Quoting cannot fix it -- the C++ side splits on whitespace and",
-            "  # does not strip quotes, so '--out-name \"my run\"' yields the literal name",
-            "  # '\"my'. This is the single exit that can produce whitespace: a character",
-            "  # value, but also a factor or a POSIXct, which arrive with their own",
-            '  # as.character() rendering ("2026-07-26 08:30:00" splits exactly like a path',
-            "  # with a space). Checking the rendered text covers those without having to",
-            "  # enumerate them. Same contract as Python's _validate_option_arg_strings.",
-            "  text <- as.character(value)",
-            '  if (grepl("[[:space:]]", text)) {',
-            "    stop(",
-            "      sprintf(",
-            '        paste0("%s = \\"%s\\" contains whitespace, which the engine argument ",',
-            '               "string cannot carry (arguments are split on whitespace, with ",',
-            '               "no quoting). Use a whitespace-free value."),',
-            "        label,",
-            "        text",
-            "      ),",
-            "      call. = FALSE",
-            "    )",
+            "  # Everything else is quoted on the way out when it needs it, whatever type",
+            "  # produced the text: a character value, but also a factor or a POSIXct,",
+            "  # which arrive with their own as.character() rendering.",
+            "  .quote_arg(as.character(value))",
+            "}",
+            "",
+            "# Write one argument so that the engine reads it back whole. The engine splits",
+            '# its argument string at blanks outside double quotes, and reads "" inside',
+            "# quotes as one quote character.",
+            ".quote_arg <- function(text) {",
+            '  if (nzchar(text) && !grepl("[[:space:]\\"]", text)) {',
+            "    return(text)",
             "  }",
-            "  text",
+            '  paste0("\\"", gsub("\\"", "\\"\\"", text, fixed = TRUE), "\\"")',
             "}",
             "",
             "#' Render an Infomap options list to a CLI argument string",
@@ -1604,20 +1631,12 @@ def generate_r(catalog: ParameterCatalog) -> str:
             "#' directly to [Infomap()] or `Infomap$run()`.",
             "#'",
             "#' @section Values containing whitespace:",
-            "#' Options reach the engine as one whitespace-separated argument string,",
-            "#' which has no quoting and no escaping, so a value containing a space",
-            "#' cannot survive the trip -- quotes are not stripped, and",
-            '#\' `--out-name "my run"` would set the name to the literal `"my`. Such a',
-            "#' value is refused, naming the option, rather than truncated silently.",
-            "#' The check runs when options are rendered, not when they are built, so",
-            '#\' `infomap_options(out_name = "my run")` returns a list and the error',
-            "#' comes from `construct_args()` -- or from `Infomap()` / `$run()`, which",
-            "#' render internally. The Python binding differs here: it validates when",
-            "#' its `Options` object is constructed. This",
-            "#' applies to every path and free-string option, and is a limitation of the",
-            "#' engine boundary shared with the Python and JavaScript bindings and the",
-            "#' command line. Rename the file, or use a directory whose path has no",
-            "#' spaces. A raw `args` string is passed through unvalidated.",
+            "#' Options reach the engine as one argument string, which the engine splits",
+            "#' at blanks outside double quotes. A value that holds a blank, such as an",
+            "#' output name of two words or a path with a space, is quoted when it is",
+            "#' rendered and arrives whole. A raw `args` string is passed on as written,",
+            "#' so put double quotes around such a value there yourself. Inside quotes,",
+            "#' two double quotes in a row stand for one.",
             "#'",
             "#' @param args Optional raw argument string to prepend.",
             "#' @param opts Options list from [infomap_options()] (or `NULL`).",
@@ -1645,8 +1664,9 @@ def generate_r(catalog: ParameterCatalog) -> str:
             "",
             "  parts <- .append_specs(parts, opts, INPUT_OPTIONS)",
             "",
-            "  if ((!is.null(opts$include_self_links) && !isTRUE(opts$include_self_links)) ||",
-            "      isTRUE(opts$no_self_links)) {",
+            '  include_self_links <- .flag_value(opts$include_self_links, "include_self_links")',
+            "  if ((!is.null(include_self_links) && !include_self_links) ||",
+            '      isTRUE(.flag_value(opts$no_self_links, "no_self_links"))) {',
             '    parts <- c(parts, "--no-self-links")',
             "  }",
             "",
@@ -1661,8 +1681,9 @@ def generate_r(catalog: ParameterCatalog) -> str:
             "  }",
             "  parts <- .append_specs(parts, opts, ALGORITHM_OPTIONS)",
             "",
-            "  if (!is.null(opts$directed)) {",
-            '    parts <- c(parts, if (isTRUE(opts$directed)) "--directed" else "--flow-model undirected")',
+            '  directed <- .flag_value(opts$directed, "directed")',
+            "  if (!is.null(directed)) {",
+            '    parts <- c(parts, if (directed) "--directed" else "--flow-model undirected")',
             "  }",
             "  parts <- .append_specs(parts, opts, ACCURACY_OPTIONS)",
             "",
@@ -1701,6 +1722,16 @@ def generate_ts(catalog: ParameterCatalog) -> str:
         "// Edit src/io/ParameterCatalog.cpp or interfaces/parameters/overrides.json, then run",
         "// make build-binding-options.",
         "",
+        "import {",
+        "  flagValue,",
+        "  integerText,",
+        "  listArgument,",
+        "  numberText,",
+        "  refuseUnknownOptions,",
+        "  repeatedFlag,",
+        "  textArgument,",
+        '} from "./input-values";',
+        "",
         "type OutputFormats =",
     ]
     for choice in output_choices:
@@ -1723,25 +1754,24 @@ def generate_ts(catalog: ParameterCatalog) -> str:
         [
             "}>;",
             "",
-            "// Rendered options travel to the engine as one whitespace-separated argument",
-            "// string with no quoting support, so a value containing whitespace does not",
-            "// stay one token. Here that is worse than a truncation: an outName of",
-            '// "net --directed -o tree" injects options and silently changes the algorithm',
-            "// (measured: codelength 1.52879 against the intended 1.57095). Quoting cannot",
-            "// fix it -- the C++ side splits on whitespace and does not strip quotes. Reject",
-            "// it, the same contract Python's _validate_option_arg_strings enforces.",
-            "function requireNoWhitespace(name: string, value: string) {",
-            "  if (/\\s/.test(value)) {",
-            "    throw new Error(",
-            "      `${name}=${JSON.stringify(value)} contains whitespace, which the engine ` +",
-            "        `argument string cannot carry (arguments are split on whitespace, with ` +",
-            "        `no quoting). Use a whitespace-free value.`,",
-            "    );",
-            "  }",
-            "  return value;",
-            "}",
+            "const optionNames: readonly string[] = [",
+            *(
+                f'  "{param.name("ts")}",'
+                for group in GROUPS
+                for param in grouped[group]
+            ),
+            *(f'  "{entry.name}",' for entry in about_options),
+            "] satisfies (keyof Arguments)[];",
+            "",
+            "// The types above are checked at compile time only. Each value is checked again",
+            "// here, so that one of another type is refused and not read as something else,",
+            '// such as "false" as true, or an outName of "net --directed" as options.',
             "",
             "export default function argumentsToString(args: Arguments) {",
+            "  if (Array.isArray(args)) {",
+            '    throw new TypeError("args must be a string or an object, got an array");',
+            "  }",
+            "  refuseUnknownOptions(args, optionNames);",
             '  let result = "";',
             "",
         ]
@@ -1771,48 +1801,68 @@ def generate_ts(catalog: ParameterCatalog) -> str:
                 return
         lines.append(f"      {expression};")
 
+    def append_value(name: str, flag: str, writer: str) -> None:
+        condition = f"args.{name} != null"
+        call = f'{writer}(args.{name}, "{name}")'
+        if len(f"      {call};") <= 80:
+            append_result(condition, f'" {flag} " + {call}')
+            return
+        lines.extend(
+            [
+                f"  if ({condition})",
+                "    result +=",
+                f'      " {flag} " +',
+                f"      {writer}(",
+                f"        args.{name},",
+                f'        "{name}",',
+                "      );",
+            ]
+        )
+
+    def append_count(name: str, letter: str) -> None:
+        condition = f"args.{name} != null"
+        call = f'repeatedFlag("{letter}", args.{name}, "{name}")'
+        if len(f"    result += {call};") <= 80:
+            append_result(condition, call)
+            return
+        lines.extend(
+            [
+                f"  if ({condition})",
+                "    result += repeatedFlag(",
+                f'      "{letter}",',
+                f"      args.{name},",
+                f'      "{name}",',
+                "    );",
+            ]
+        )
+
     for group in GROUPS:
         for param in grouped[group]:
             flag = param.flag
             name = param.name("ts")
             if param.render_policy == "repeated_short" and flag == "--verbose":
-                append_result(f"args.{name}", f'" -" + "v".repeat(args.{name})')
+                append_count(name, "v")
             elif param.render_policy == "repeated_short":
-                append_result(f"args.{name}", f'" -" + "F".repeat(args.{name})')
+                append_count(name, "F")
             elif param.render_policy == "comma_list":
-                lines.extend(
-                    [
-                        f"  if (args.{name} != null) {{",
-                        f'    if (typeof args.{name} === "string")',
-                        f'      result += " --output " + requireNoWhitespace("{name}", args.{name});',
-                        "    else",
-                        "      result +=",
-                        f'        " --output " + requireNoWhitespace("{name}", args.{name}.join(","));',
-                        "  }",
-                    ]
-                )
+                append_value(name, flag, "listArgument")
             elif not param.required:
-                append_result(f"args.{name}", f'" {flag}"')
+                append_result(f'flagValue(args.{name}, "{name}")', f'" {flag}"')
             elif param.long_type in {"path", "string"} or param.choices:
-                # Every option whose value is a string at runtime. The choice-valued
-                # ones look safe because their TypeScript type is a string-literal
-                # union, but that is a compile-time constraint: this renderer is
-                # reachable from plain JavaScript, where flowModel can carry
-                # whitespace and inject flags just like a path can.
-                append_result(
-                    f"args.{name} != null",
-                    f'" {flag} " + requireNoWhitespace("{name}", args.{name})',
-                )
+                append_value(name, flag, "textArgument")
+            elif param.long_type == "integer":
+                append_value(name, flag, "integerText")
             else:
-                append_result(f"args.{name} != null", f'" {flag} " + args.{name}')
+                append_value(name, flag, "numberText")
             lines.append("")
     for entry in about_options:
         if entry.name == "help":
-            lines.append(
-                '  if (args.help) result += args.help === "advanced" ? " -hh" : " -h";'
-            )
+            lines.append('  if (args.help === "advanced") result += " -hh";')
+            lines.append('  else if (flagValue(args.help, "help")) result += " -h";')
         elif entry.name == "version":
-            lines.append('  if (args.version) result += " --version";')
+            lines.append(
+                '  if (flagValue(args.version, "version")) result += " --version";'
+            )
         else:
             raise RuntimeError(
                 f"Unsupported TypeScript binding-only option: {entry.name}"

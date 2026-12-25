@@ -69,7 +69,7 @@ def test_iter_nodes_with_no_infomap_on_networkx_graph(make_infomap):
 
     nodes = [(node.node_id, node.data.flow) for node in im.nodes]
     assert nodes == [
-        (3, 0.30000000000000004),
+        (3, 0.3),
         (1, 0.2),
         (2, 0.2),
         (4, 0.2),

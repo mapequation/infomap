@@ -10,14 +10,17 @@
 #ifndef NETWORK_BUILDER_H_
 #define NETWORK_BUILDER_H_
 
+#include "InputFile.h"
+
 #include <string>
 
 namespace infomap {
 
 class Network;
 
-void buildNetworkFromInput(Network& network, const std::string& filename);
-void buildMetaDataFromInput(Network& network, const std::string& filename);
+// Both return the identity of the bytes they parsed.
+InputIdentity buildNetworkFromInput(Network& network, const std::string& filename);
+InputIdentity buildMetaDataFromInput(Network& network, const std::string& filename);
 
 } // namespace infomap
 

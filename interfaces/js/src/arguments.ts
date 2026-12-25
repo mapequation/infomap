@@ -2,6 +2,16 @@
 // Edit src/io/ParameterCatalog.cpp or interfaces/parameters/overrides.json, then run
 // make build-binding-options.
 
+import {
+  flagValue,
+  integerText,
+  listArgument,
+  numberText,
+  refuseUnknownOptions,
+  repeatedFlag,
+  textArgument,
+} from "./input-values";
+
 type OutputFormats =
   | "clu"
   | "tree"
@@ -106,241 +116,393 @@ export type Arguments = Partial<{
   version: boolean;
 }>;
 
-// Rendered options travel to the engine as one whitespace-separated argument
-// string with no quoting support, so a value containing whitespace does not
-// stay one token. Here that is worse than a truncation: an outName of
-// "net --directed -o tree" injects options and silently changes the algorithm
-// (measured: codelength 1.52879 against the intended 1.57095). Quoting cannot
-// fix it -- the C++ side splits on whitespace and does not strip quotes. Reject
-// it, the same contract Python's _validate_option_arg_strings enforces.
-function requireNoWhitespace(name: string, value: string) {
-  if (/\s/.test(value)) {
-    throw new Error(
-      `${name}=${JSON.stringify(value)} contains whitespace, which the engine ` +
-        `argument string cannot carry (arguments are split on whitespace, with ` +
-        `no quoting). Use a whitespace-free value.`,
-    );
-  }
-  return value;
-}
+const optionNames: readonly string[] = [
+  "skipAdjustBipartiteFlow",
+  "bipartiteTeleportation",
+  "weightThreshold",
+  "noSelfLinks",
+  "nodeLimit",
+  "matchableMultilayerIds",
+  "clusterData",
+  "assignToNeighbouringModule",
+  "metaData",
+  "metaDataRate",
+  "metaDataUnweighted",
+  "noInfomap",
+  "outName",
+  "noFileOutput",
+  "tree",
+  "ftree",
+  "clu",
+  "cluLevel",
+  "output",
+  "hideBipartiteNodes",
+  "printAllTrials",
+  "noOverwrite",
+  "printConfigFingerprint",
+  "timingJson",
+  "summaryJson",
+  "manifestJson",
+  "memoryReport",
+  "verbose",
+  "silent",
+  "twoLevel",
+  "flowModel",
+  "directed",
+  "recordedTeleportation",
+  "useNodeWeightsAsFlow",
+  "toNodes",
+  "teleportationProbability",
+  "maxFlowIterations",
+  "minFlowIterations",
+  "flowTolerance",
+  "regularized",
+  "regularizationStrength",
+  "intraRegularizationStrength",
+  "interRegularizationStrength",
+  "multilayerSkipAbsentNodes",
+  "entropyCorrected",
+  "entropyCorrectionStrength",
+  "markovTime",
+  "variableMarkovTime",
+  "variableMarkovDamping",
+  "variableMarkovMinScale",
+  "preferredNumberOfModules",
+  "preferredNumberOfLevels",
+  "preferredNumberOfLevelsStrength",
+  "multilayerRelaxRate",
+  "multilayerRelaxLimit",
+  "multilayerRelaxLimitUp",
+  "multilayerRelaxLimitDown",
+  "multilayerRelaxByJsd",
+  "multilayerRelaxToSelf",
+  "nonRedundant",
+  "nonRedundantExact",
+  "seed",
+  "numTrials",
+  "coreLoopLimit",
+  "coreLevelLimit",
+  "tuneIterationLimit",
+  "coreLoopCodelengthThreshold",
+  "tuneIterationRelativeThreshold",
+  "fastHierarchicalSolution",
+  "hierFromBlocks",
+  "columnarCheck",
+  "columnarTwoLevel",
+  "columnar",
+  "converge",
+  "preferModularSolution",
+  "numRandomMoves",
+  "maxDegreeForRandomMoves",
+  "help",
+  "version",
+] satisfies (keyof Arguments)[];
+
+// The types above are checked at compile time only. Each value is checked again
+// here, so that one of another type is refused and not read as something else,
+// such as "false" as true, or an outName of "net --directed" as options.
 
 export default function argumentsToString(args: Arguments) {
+  if (Array.isArray(args)) {
+    throw new TypeError("args must be a string or an object, got an array");
+  }
+  refuseUnknownOptions(args, optionNames);
   let result = "";
 
-  if (args.skipAdjustBipartiteFlow) result += " --skip-adjust-bipartite-flow";
+  if (flagValue(args.skipAdjustBipartiteFlow, "skipAdjustBipartiteFlow"))
+    result += " --skip-adjust-bipartite-flow";
 
-  if (args.bipartiteTeleportation) result += " --bipartite-teleportation";
+  if (flagValue(args.bipartiteTeleportation, "bipartiteTeleportation"))
+    result += " --bipartite-teleportation";
 
   if (args.weightThreshold != null)
-    result += " --weight-threshold " + args.weightThreshold;
+    result +=
+      " --weight-threshold " +
+      numberText(args.weightThreshold, "weightThreshold");
 
-  if (args.noSelfLinks) result += " --no-self-links";
+  if (flagValue(args.noSelfLinks, "noSelfLinks")) result += " --no-self-links";
 
-  if (args.nodeLimit != null) result += " --node-limit " + args.nodeLimit;
+  if (args.nodeLimit != null)
+    result += " --node-limit " + integerText(args.nodeLimit, "nodeLimit");
 
   if (args.matchableMultilayerIds != null)
-    result += " --matchable-multilayer-ids " + args.matchableMultilayerIds;
+    result +=
+      " --matchable-multilayer-ids " +
+      integerText(args.matchableMultilayerIds, "matchableMultilayerIds");
 
   if (args.clusterData != null)
     result +=
-      " --cluster-data " + requireNoWhitespace("clusterData", args.clusterData);
+      " --cluster-data " + textArgument(args.clusterData, "clusterData");
 
-  if (args.assignToNeighbouringModule)
+  if (flagValue(args.assignToNeighbouringModule, "assignToNeighbouringModule"))
     result += " --assign-to-neighbouring-module";
 
   if (args.metaData != null)
-    result += " --meta-data " + requireNoWhitespace("metaData", args.metaData);
+    result += " --meta-data " + textArgument(args.metaData, "metaData");
 
   if (args.metaDataRate != null)
-    result += " --meta-data-rate " + args.metaDataRate;
+    result +=
+      " --meta-data-rate " + numberText(args.metaDataRate, "metaDataRate");
 
-  if (args.metaDataUnweighted) result += " --meta-data-unweighted";
+  if (flagValue(args.metaDataUnweighted, "metaDataUnweighted"))
+    result += " --meta-data-unweighted";
 
-  if (args.noInfomap) result += " --no-infomap";
+  if (flagValue(args.noInfomap, "noInfomap")) result += " --no-infomap";
 
   if (args.outName != null)
-    result += " --out-name " + requireNoWhitespace("outName", args.outName);
+    result += " --out-name " + textArgument(args.outName, "outName");
 
-  if (args.noFileOutput) result += " --no-file-output";
+  if (flagValue(args.noFileOutput, "noFileOutput"))
+    result += " --no-file-output";
 
-  if (args.tree) result += " --tree";
+  if (flagValue(args.tree, "tree")) result += " --tree";
 
-  if (args.ftree) result += " --ftree";
+  if (flagValue(args.ftree, "ftree")) result += " --ftree";
 
-  if (args.clu) result += " --clu";
+  if (flagValue(args.clu, "clu")) result += " --clu";
 
-  if (args.cluLevel != null) result += " --clu-level " + args.cluLevel;
+  if (args.cluLevel != null)
+    result += " --clu-level " + integerText(args.cluLevel, "cluLevel");
 
-  if (args.output != null) {
-    if (typeof args.output === "string")
-      result += " --output " + requireNoWhitespace("output", args.output);
-    else
-      result +=
-        " --output " + requireNoWhitespace("output", args.output.join(","));
-  }
+  if (args.output != null)
+    result += " --output " + listArgument(args.output, "output");
 
-  if (args.hideBipartiteNodes) result += " --hide-bipartite-nodes";
+  if (flagValue(args.hideBipartiteNodes, "hideBipartiteNodes"))
+    result += " --hide-bipartite-nodes";
 
-  if (args.printAllTrials) result += " --print-all-trials";
+  if (flagValue(args.printAllTrials, "printAllTrials"))
+    result += " --print-all-trials";
 
-  if (args.noOverwrite) result += " --no-overwrite";
+  if (flagValue(args.noOverwrite, "noOverwrite")) result += " --no-overwrite";
 
-  if (args.printConfigFingerprint) result += " --print-config-fingerprint";
+  if (flagValue(args.printConfigFingerprint, "printConfigFingerprint"))
+    result += " --print-config-fingerprint";
 
   if (args.timingJson != null)
-    result +=
-      " --timing-json " + requireNoWhitespace("timingJson", args.timingJson);
+    result += " --timing-json " + textArgument(args.timingJson, "timingJson");
 
   if (args.summaryJson != null)
     result +=
-      " --summary-json " + requireNoWhitespace("summaryJson", args.summaryJson);
+      " --summary-json " + textArgument(args.summaryJson, "summaryJson");
 
   if (args.manifestJson != null)
     result +=
-      " --manifest-json " +
-      requireNoWhitespace("manifestJson", args.manifestJson);
+      " --manifest-json " + textArgument(args.manifestJson, "manifestJson");
 
-  if (args.memoryReport) result += " --memory-report";
+  if (flagValue(args.memoryReport, "memoryReport"))
+    result += " --memory-report";
 
-  if (args.verbose) result += " -" + "v".repeat(args.verbose);
+  if (args.verbose != null)
+    result += repeatedFlag("v", args.verbose, "verbose");
 
-  if (args.silent) result += " --silent";
+  if (flagValue(args.silent, "silent")) result += " --silent";
 
-  if (args.twoLevel) result += " --two-level";
+  if (flagValue(args.twoLevel, "twoLevel")) result += " --two-level";
 
   if (args.flowModel != null)
-    result +=
-      " --flow-model " + requireNoWhitespace("flowModel", args.flowModel);
+    result += " --flow-model " + textArgument(args.flowModel, "flowModel");
 
-  if (args.directed) result += " --directed";
+  if (flagValue(args.directed, "directed")) result += " --directed";
 
-  if (args.recordedTeleportation) result += " --recorded-teleportation";
+  if (flagValue(args.recordedTeleportation, "recordedTeleportation"))
+    result += " --recorded-teleportation";
 
-  if (args.useNodeWeightsAsFlow) result += " --use-node-weights-as-flow";
+  if (flagValue(args.useNodeWeightsAsFlow, "useNodeWeightsAsFlow"))
+    result += " --use-node-weights-as-flow";
 
-  if (args.toNodes) result += " --to-nodes";
+  if (flagValue(args.toNodes, "toNodes")) result += " --to-nodes";
 
   if (args.teleportationProbability != null)
-    result += " --teleportation-probability " + args.teleportationProbability;
+    result +=
+      " --teleportation-probability " +
+      numberText(args.teleportationProbability, "teleportationProbability");
 
   if (args.maxFlowIterations != null)
-    result += " --max-flow-iterations " + args.maxFlowIterations;
+    result +=
+      " --max-flow-iterations " +
+      integerText(args.maxFlowIterations, "maxFlowIterations");
 
   if (args.minFlowIterations != null)
-    result += " --min-flow-iterations " + args.minFlowIterations;
+    result +=
+      " --min-flow-iterations " +
+      integerText(args.minFlowIterations, "minFlowIterations");
 
   if (args.flowTolerance != null)
-    result += " --flow-tolerance " + args.flowTolerance;
+    result +=
+      " --flow-tolerance " + numberText(args.flowTolerance, "flowTolerance");
 
-  if (args.regularized) result += " --regularized";
+  if (flagValue(args.regularized, "regularized")) result += " --regularized";
 
   if (args.regularizationStrength != null)
-    result += " --regularization-strength " + args.regularizationStrength;
+    result +=
+      " --regularization-strength " +
+      numberText(args.regularizationStrength, "regularizationStrength");
 
   if (args.intraRegularizationStrength != null)
     result +=
-      " --intra-regularization-strength " + args.intraRegularizationStrength;
+      " --intra-regularization-strength " +
+      numberText(
+        args.intraRegularizationStrength,
+        "intraRegularizationStrength",
+      );
 
   if (args.interRegularizationStrength != null)
     result +=
-      " --inter-regularization-strength " + args.interRegularizationStrength;
+      " --inter-regularization-strength " +
+      numberText(
+        args.interRegularizationStrength,
+        "interRegularizationStrength",
+      );
 
-  if (args.multilayerSkipAbsentNodes)
+  if (flagValue(args.multilayerSkipAbsentNodes, "multilayerSkipAbsentNodes"))
     result += " --multilayer-skip-absent-nodes";
 
-  if (args.entropyCorrected) result += " --entropy-corrected";
+  if (flagValue(args.entropyCorrected, "entropyCorrected"))
+    result += " --entropy-corrected";
 
   if (args.entropyCorrectionStrength != null)
     result +=
-      " --entropy-correction-strength " + args.entropyCorrectionStrength;
+      " --entropy-correction-strength " +
+      numberText(args.entropyCorrectionStrength, "entropyCorrectionStrength");
 
-  if (args.markovTime != null) result += " --markov-time " + args.markovTime;
+  if (args.markovTime != null)
+    result += " --markov-time " + numberText(args.markovTime, "markovTime");
 
-  if (args.variableMarkovTime) result += " --variable-markov-time";
+  if (flagValue(args.variableMarkovTime, "variableMarkovTime"))
+    result += " --variable-markov-time";
 
   if (args.variableMarkovDamping != null)
-    result += " --variable-markov-damping " + args.variableMarkovDamping;
+    result +=
+      " --variable-markov-damping " +
+      numberText(args.variableMarkovDamping, "variableMarkovDamping");
 
   if (args.variableMarkovMinScale != null)
-    result += " --variable-markov-min-scale " + args.variableMarkovMinScale;
+    result +=
+      " --variable-markov-min-scale " +
+      numberText(args.variableMarkovMinScale, "variableMarkovMinScale");
 
   if (args.preferredNumberOfModules != null)
-    result += " --preferred-number-of-modules " + args.preferredNumberOfModules;
+    result +=
+      " --preferred-number-of-modules " +
+      integerText(args.preferredNumberOfModules, "preferredNumberOfModules");
 
   if (args.preferredNumberOfLevels != null)
-    result += " --preferred-number-of-levels " + args.preferredNumberOfLevels;
+    result +=
+      " --preferred-number-of-levels " +
+      integerText(args.preferredNumberOfLevels, "preferredNumberOfLevels");
 
   if (args.preferredNumberOfLevelsStrength != null)
     result +=
       " --preferred-number-of-levels-strength " +
-      args.preferredNumberOfLevelsStrength;
+      numberText(
+        args.preferredNumberOfLevelsStrength,
+        "preferredNumberOfLevelsStrength",
+      );
 
   if (args.multilayerRelaxRate != null)
-    result += " --multilayer-relax-rate " + args.multilayerRelaxRate;
+    result +=
+      " --multilayer-relax-rate " +
+      numberText(args.multilayerRelaxRate, "multilayerRelaxRate");
 
   if (args.multilayerRelaxLimit != null)
-    result += " --multilayer-relax-limit " + args.multilayerRelaxLimit;
+    result +=
+      " --multilayer-relax-limit " +
+      integerText(args.multilayerRelaxLimit, "multilayerRelaxLimit");
 
   if (args.multilayerRelaxLimitUp != null)
-    result += " --multilayer-relax-limit-up " + args.multilayerRelaxLimitUp;
+    result +=
+      " --multilayer-relax-limit-up " +
+      integerText(args.multilayerRelaxLimitUp, "multilayerRelaxLimitUp");
 
   if (args.multilayerRelaxLimitDown != null)
-    result += " --multilayer-relax-limit-down " + args.multilayerRelaxLimitDown;
+    result +=
+      " --multilayer-relax-limit-down " +
+      integerText(args.multilayerRelaxLimitDown, "multilayerRelaxLimitDown");
 
-  if (args.multilayerRelaxByJsd) result += " --multilayer-relax-by-jsd";
+  if (flagValue(args.multilayerRelaxByJsd, "multilayerRelaxByJsd"))
+    result += " --multilayer-relax-by-jsd";
 
-  if (args.multilayerRelaxToSelf) result += " --multilayer-relax-to-self";
+  if (flagValue(args.multilayerRelaxToSelf, "multilayerRelaxToSelf"))
+    result += " --multilayer-relax-to-self";
 
-  if (args.nonRedundant) result += " --non-redundant";
+  if (flagValue(args.nonRedundant, "nonRedundant"))
+    result += " --non-redundant";
 
-  if (args.nonRedundantExact) result += " --non-redundant-exact";
+  if (flagValue(args.nonRedundantExact, "nonRedundantExact"))
+    result += " --non-redundant-exact";
 
-  if (args.seed != null) result += " --seed " + args.seed;
+  if (args.seed != null) result += " --seed " + integerText(args.seed, "seed");
 
-  if (args.numTrials != null) result += " --num-trials " + args.numTrials;
+  if (args.numTrials != null)
+    result += " --num-trials " + integerText(args.numTrials, "numTrials");
 
   if (args.coreLoopLimit != null)
-    result += " --core-loop-limit " + args.coreLoopLimit;
+    result +=
+      " --core-loop-limit " + integerText(args.coreLoopLimit, "coreLoopLimit");
 
   if (args.coreLevelLimit != null)
-    result += " --core-level-limit " + args.coreLevelLimit;
+    result +=
+      " --core-level-limit " +
+      integerText(args.coreLevelLimit, "coreLevelLimit");
 
   if (args.tuneIterationLimit != null)
-    result += " --tune-iteration-limit " + args.tuneIterationLimit;
+    result +=
+      " --tune-iteration-limit " +
+      integerText(args.tuneIterationLimit, "tuneIterationLimit");
 
   if (args.coreLoopCodelengthThreshold != null)
     result +=
-      " --core-loop-codelength-threshold " + args.coreLoopCodelengthThreshold;
+      " --core-loop-codelength-threshold " +
+      numberText(
+        args.coreLoopCodelengthThreshold,
+        "coreLoopCodelengthThreshold",
+      );
 
   if (args.tuneIterationRelativeThreshold != null)
     result +=
       " --tune-iteration-relative-threshold " +
-      args.tuneIterationRelativeThreshold;
+      numberText(
+        args.tuneIterationRelativeThreshold,
+        "tuneIterationRelativeThreshold",
+      );
 
-  if (args.fastHierarchicalSolution)
-    result += " -" + "F".repeat(args.fastHierarchicalSolution);
+  if (args.fastHierarchicalSolution != null)
+    result += repeatedFlag(
+      "F",
+      args.fastHierarchicalSolution,
+      "fastHierarchicalSolution",
+    );
 
-  if (args.hierFromBlocks) result += " --hier-from-blocks";
+  if (flagValue(args.hierFromBlocks, "hierFromBlocks"))
+    result += " --hier-from-blocks";
 
-  if (args.columnarCheck) result += " --columnar-check";
+  if (flagValue(args.columnarCheck, "columnarCheck"))
+    result += " --columnar-check";
 
-  if (args.columnarTwoLevel) result += " --columnar-two-level";
+  if (flagValue(args.columnarTwoLevel, "columnarTwoLevel"))
+    result += " --columnar-two-level";
 
-  if (args.columnar) result += " --columnar";
+  if (flagValue(args.columnar, "columnar")) result += " --columnar";
 
-  if (args.converge) result += " --converge";
+  if (flagValue(args.converge, "converge")) result += " --converge";
 
-  if (args.preferModularSolution) result += " --prefer-modular-solution";
+  if (flagValue(args.preferModularSolution, "preferModularSolution"))
+    result += " --prefer-modular-solution";
 
   if (args.numRandomMoves != null)
-    result += " --num-random-moves " + args.numRandomMoves;
+    result +=
+      " --num-random-moves " +
+      integerText(args.numRandomMoves, "numRandomMoves");
 
   if (args.maxDegreeForRandomMoves != null)
-    result += " --max-degree-for-random-moves " + args.maxDegreeForRandomMoves;
+    result +=
+      " --max-degree-for-random-moves " +
+      integerText(args.maxDegreeForRandomMoves, "maxDegreeForRandomMoves");
 
-  if (args.help) result += args.help === "advanced" ? " -hh" : " -h";
+  if (args.help === "advanced") result += " -hh";
+  else if (flagValue(args.help, "help")) result += " -h";
 
-  if (args.version) result += " --version";
+  if (flagValue(args.version, "version")) result += " --version";
 
   return result;
 }

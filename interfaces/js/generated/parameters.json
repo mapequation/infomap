@@ -703,7 +703,7 @@
     "longType": "integer",
     "shortType": "n",
     "default": "123",
-    "min": "1"
+    "min": "0"
   },
   {
     "long": "--num-trials",

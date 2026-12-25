@@ -11,7 +11,6 @@
 #define FLOW_CALCULATOR_H_
 
 #include <limits>
-#include <unordered_map>
 #include <string>
 #include <vector>
 
@@ -37,7 +36,11 @@ public:
 
 private:
   void calcUndirectedFlow() noexcept;
-  void calcDirectedFlow(const StateNetwork&, const Config&) noexcept;
+  // The flow of the directed model, for links listed one by one or kept in factored form
+  template <typename Links>
+  void calcDirectedFlow(const StateNetwork&, const Config&, Links links) noexcept;
+  // Sets up and runs calcDirectedFlow on links in factored form (StateNetwork::ImplicitLinks)
+  void calcDirectedImplicitFlow(StateNetwork&, const Config&);
   void calcDirectedRelaxToSelfFlow(const StateNetwork&, const Config&) noexcept;
   void calcUndirectedRegularizedFlow(const StateNetwork&, const Config&) noexcept;
   void calcUndirectedRegularizedMultilayerFlow(const StateNetwork&, const Config&);
@@ -53,14 +56,23 @@ private:
   void calcRawdirFlow() noexcept;
   void usePrecomputedFlow(const StateNetwork&, const Config&);
 
-  void applyVariableMarkovTime(StateNetwork&, const Config&) noexcept;
+  void calcNodeMarkovTimes(StateNetwork&, const Config&);
 
   void finalize(StateNetwork&, const Config&, bool) noexcept;
 
   void addFlowNote(const std::string& note);
-  void recordPageRank(unsigned int iterations, double error, bool converged, double rate, bool accelerated) noexcept;
+  void recordPageRank(unsigned int iterations, double error, bool converged, double rate, unsigned int acceleratedIterations) noexcept;
 
   double accumulateDanglingRank() const noexcept;
+
+  //! Call fn(node, nodeIndex) for each node, with its position in the vectors below.
+  template <typename NodeMap, typename Fn>
+  void forEachNode(NodeMap& nodes, Fn&& fn) const
+  {
+    auto nodeIndex = nodeIndices.cbegin();
+    for (auto& node : nodes)
+      fn(node.second, *nodeIndex++);
+  }
 
   unsigned int numNodes;
   //! One past the last dangling node, for the directed model's dangling-first
@@ -73,7 +85,9 @@ private:
   double sumWeightedDegree = 0;
   double sumTeleFlow = 0;
 
-  std::unordered_map<unsigned int, unsigned int> nodeIndexMap;
+  //! The position of each node in the vectors below, by its index in the network, which
+  //! is its rank in id order.
+  std::vector<unsigned int> nodeIndices;
   std::vector<double> nodeFlow;
   std::vector<double> nodeTeleportWeights;
   std::vector<double> nodeTeleportFlow;
@@ -87,7 +101,6 @@ private:
   std::vector<unsigned int> danglingIndices;
   using FlowLink = detail::FlowLink;
   std::vector<FlowLink> flowLinks;
-
   std::string m_flowMethod;
   std::string m_teleportation;
   std::vector<std::string> m_flowNotes;
@@ -96,7 +109,7 @@ private:
   bool m_havePageRank = false;
   bool m_pageRankConverged = true;
   double m_pageRankRate = std::numeric_limits<double>::quiet_NaN();
-  bool m_pageRankAccelerated = false;
+  unsigned int m_pageRankAcceleratedIterations = 0;
 };
 
 inline void calculateFlow(StateNetwork& network, const Config& config)

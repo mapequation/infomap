@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,warning,"Python API: a networkx or igraph graph whose edges carry numeric data but no weight attribute warns that every link got weight 1, and names the attribute to pass as weight. It ran unweighted without notice. weight=None runs unweighted without the warning.",,1507

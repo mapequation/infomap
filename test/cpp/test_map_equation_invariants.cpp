@@ -1,10 +1,18 @@
 #include "TestUtils.h"
+#include "core/BiasedMapEquation.h"
 #include "core/MapEquation.h"
+#include "core/MemMapEquation.h"
+#include "core/MetaMapEquation.h"
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+#include "core/RegularizedMultilayerMapEquation.h"
+#endif
+// InfomapOptimizer.h needs the objectives and InfomapBase declared before it
+#include "core/InfomapOptimizer.h"
 #include "io/InfomapError.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <filesystem>
 #include <memory>
 #include <string>
 #include <utility>
@@ -181,7 +189,7 @@ TEST_CASE("A module preference reaches a deep tree from the recursive search [fa
 TEST_CASE("Sub-searches from a seed tree do not charge the module preference (#1292) [fast][core][mapeq][biased]")
 {
   const std::string network = networkFixturePath("unbalanced_hierarchy.net");
-  const std::string treePath = (std::filesystem::temp_directory_path() / "infomap_1292_seed.tree").string();
+  const std::string treePath = infomap::test::tempFilePath("infomap_1292_seed.tree");
   for (unsigned int seed = 1; seed <= 5; ++seed) {
     InfomapWrapper seedRun(defaultFlags("--seed " + std::to_string(seed)));
     seedRun.readInputData(network);
@@ -198,6 +206,29 @@ TEST_CASE("Sub-searches from a seed tree do not charge the module preference (#1
     checkApproxCodelength(reported, recomputed);
   }
   std::remove(treePath.c_str());
+}
+
+// Six disjoint triangles under --preferred-number-of-modules 2 end in two top modules
+// that no flow crosses. The index codelength is an entropy and must read 0 there, not
+// the -1.5e-15 bits that the running enter-flow sum used to leave behind (#1416).
+TEST_CASE("The index codelength is not negative when no flow crosses the top modules (#1416) [fast][core][mapeq][biased]")
+{
+  for (const std::string levels : { "--two-level ", "" }) {
+    for (unsigned int seed = 1; seed <= 60; ++seed) {
+      InfomapWrapper im(defaultFlags(levels + "--preferred-number-of-modules 2 --seed " + std::to_string(seed)));
+      for (unsigned int t = 0; t < 6; ++t) {
+        const unsigned int a = 3 * t;
+        im.addLink(a, a + 1);
+        im.addLink(a + 1, a + 2);
+        im.addLink(a + 2, a);
+      }
+      im.run();
+      INFO(levels << "seed " << seed << ": index codelength " << im.getIndexCodelength());
+      REQUIRE(im.numTopModules() == 2);
+      CHECK(im.getIndexCodelength() >= 0.0);
+      infomap::test::checkRunSanity(im);
+    }
+  }
 }
 
 // A single node is never moved, so the search never initialised the objective's terms
@@ -690,7 +721,7 @@ TEST_CASE("Recorded teleportation does not take a node with only a self-link for
       im.addLink(link.first, link.second);
     if (selfLink)
       im.addLink(7, 7);
-    im.setInitialPartition({ { 1, 1 }, { 2, 1 }, { 3, 1 }, { 4, 2 }, { 5, 2 }, { 6, 2 }, { 7, 2 } });
+    im.setInitialPartition({ 1, 2, 3, 4, 5, 6, 7 }, { 1, 1, 1, 2, 2, 2, 2 });
     im.run();
 
     double sumTeleportFlow = 0.0;
@@ -704,6 +735,30 @@ TEST_CASE("Recorded teleportation does not take a node with only a self-link for
       checkApproxCodelength(im.codelength(), 2.637456030, 1e-9);
     }
   }
+}
+
+// The move loop offers a node the last module on the list of empty ones and takes it off
+// the list when the node moves there. Predefined moves can enter the empty modules in any
+// order, so the list has to name exactly the empty modules once they are done.
+TEST_CASE("The empty modules are listed after predefined moves [fast][core][mapeq]")
+{
+  InfomapWrapper im(defaultFlags("--two-level"));
+  im.readInputData(repoPath("examples/networks/twotriangles.net"));
+  im.run();
+
+  im.setActiveNetworkFromLeafs();
+  im.initPartition();
+  auto& optimizer = static_cast<InfomapOptimizer<BiasedMapEquation>&>(*im.m_optimizer);
+  REQUIRE(im.activeNetwork().size() == 6);
+
+  // Nodes 0 and 1 empty modules 0 and 1, in that order, before nodes 2 to 5 enter module 0
+  const std::vector<unsigned int> modules { 3, 3, 0, 0, 0, 0 };
+  im.moveActiveNodesToPredefinedModules(modules);
+
+  std::vector<unsigned int> listed = optimizer.m_emptyModules;
+  std::sort(listed.begin(), listed.end());
+  CHECK(listed == std::vector<unsigned int> { 1, 2, 4, 5 });
+  CHECK(im.numActiveModules() == 2);
 }
 
 #if INFOMAP_CHECK_INVARIANTS
@@ -999,8 +1054,8 @@ TEST_CASE("--variable-markov-time keeps link flow non-negative with flow on isol
     im.addLink(1, 2);
     CHECK_NOTHROW(im.run());
     for (auto* node : im.leafNodes())
-      for (const auto* edge : node->outEdges())
-        CHECK(edge->data.flow >= 0.0);
+      for (const auto& edge : node->outEdges())
+        CHECK(edge.flow >= 0.0);
   }
 }
 
@@ -1021,8 +1076,8 @@ TEST_CASE("--variable-markov-time changes nothing when no node has effective deg
       im.addLink(3, 4);
       im.run();
       for (auto* node : im.leafNodes())
-        for (const auto* edge : node->outEdges())
-          CHECK(edge->data.flow > 0.0);
+        for (const auto& edge : node->outEdges())
+          CHECK(edge.flow > 0.0);
       return im.codelength();
     };
     CHECK(run(" --variable-markov-time") == doctest::Approx(run("")).epsilon(1e-12));
@@ -1125,7 +1180,7 @@ TEST_CASE("Bipartite input renormalises the teleport weights of the coded nodes 
   checkLeafFlowBalances(im);
   double sumWeight = 0.0;
   for (const auto& node : im.network().nodes())
-    sumWeight += node.second.weight;
+    sumWeight += node.second.teleportWeight;
   CHECK(sumWeight == doctest::Approx(1.0));
 }
 
@@ -1147,7 +1202,8 @@ TEST_CASE("A module without flow prices the entry of its children as the search 
   }
   MapEquation<> objective;
   objective.initSubNetwork(module);
-  objective.initPartition(subModules);
+  std::vector<ModuleFlowData> moduleFlowData(subModules.size());
+  objective.initPartition(subModules, moduleFlowData);
   // Two codewords used at a third each: plogp(2/3) - 2 plogp(1/3) = 2/3 bits.
   CHECK(objective.indexCodelength == doctest::Approx(2.0 / 3));
   CHECK(objective.calcCodelength(module) == doctest::Approx(2.0 / 3));

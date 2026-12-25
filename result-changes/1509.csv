@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,output,"Python API: Result.to_dataframe(states=True) without a column list appends state_id, and layer_id for a multilayer network, to the default columns of a higher-order result. First-order results, the physical table and explicit column lists are unchanged.",,1509

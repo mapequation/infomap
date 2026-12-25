@@ -332,10 +332,11 @@ options are in {doc}`/working-with-infomap/running-and-options` and the
 
 ## Going deeper
 
-- **Companion notebook** `examples/notebooks/run-infomap-on-hpc.ipynb` is a
-  complete end-to-end HPC walkthrough using the native binary, with distributed
-  trial verification and SLURM monitoring commands.
-- **Performance planning**: `examples/notebooks/benchmark-performance.ipynb` has
+- **Companion notebook**
+  [run-infomap-on-hpc.ipynb](https://github.com/mapequation/infomap/blob/master/examples/notebooks/run-infomap-on-hpc.ipynb)
+  is a complete end-to-end HPC walkthrough using the native binary, with
+  distributed trial verification and SLURM monitoring commands.
+- **Performance planning**: {doc}`/examples/benchmark-performance` has
   empirical run-time and memory scaling curves to help you choose trial counts,
   thread budgets, and memory allocations before you submit large jobs.
 - {doc}`/working-with-infomap/running-and-options` is the options guide for the

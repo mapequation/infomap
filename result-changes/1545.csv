@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,warning,"Python API: infomap.run() on a (2, E) integer edge index, and Network.from_edge_index() without directed=, warn that the edges are read as directed (the same edges as a list of pairs run undirected). Passing directed= or setting a flow model silences it.",,1545

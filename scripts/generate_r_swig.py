@@ -10,7 +10,7 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 INTERFACE_FILE = REPO_ROOT / "interfaces" / "swig" / "Infomap.i"
-REQUIRED_SWIG_VERSION = "4.4.1"
+REQUIRED_SWIG_VERSION = "4.5.1"
 
 
 def github_actions_escape(value: str) -> str:
@@ -55,7 +55,7 @@ def validate_swig_version(swig_command: str) -> None:
         raise RuntimeError(
             "Tracked R SWIG outputs must be generated with "
             f"SWIG {REQUIRED_SWIG_VERSION}, but got {version} from {swig_command}. "
-            "Install the required SWIG version or point SWIG=/path/to/swig-4.4.1."
+            "Install the required SWIG version or point SWIG=/path/to/swig-4.5.1."
         )
 
 
@@ -102,45 +102,11 @@ def scrub_invocation_comment(text: str) -> str:
     return "".join(out)
 
 
-# REMOVE WHEN SWIG > 4.4.1 emits R 4.6-clean code (upstream fix in
-# https://github.com/swig/swig/pull/3411, not yet released as of SWIG 4.4.1).
-# R 4.6.0 (April 2025) removed two non-API macros that SWIG 4.4.1's R
-# templates still emit:
-#   - SET_S4_OBJECT(x): mutated the S4 bit in place. Replacement is
-#     x = Rf_asS4(x, TRUE, 0), available since R 2.4.0.
-#   - CHARACTER_POINTER(s): now returns const SEXP *, so the
-#     CHARACTER_POINTER(s)[i] = Rf_mkChar(...) idiom no longer compiles.
-#     Replacement is SET_STRING_ELT(s, i, Rf_mkChar(...)).
-# The replacements come straight from SWIG PR #3411.
-_CHARACTER_POINTER_INNER = r"(?:[^()]|\([^()]*\))*"
-_CHARACTER_POINTER_RE = re.compile(
-    r"CHARACTER_POINTER\(("
-    + _CHARACTER_POINTER_INNER
-    + r")\)\[([^\]]+)\]\s*=\s*(.+?);",
-    re.DOTALL,
-)
-
-
-def patch_for_r_4_6(text: str) -> str:
-    """Rewrite SWIG-emitted non-API macros to R 4.6-clean equivalents."""
-    text = re.sub(
-        r"SET_S4_OBJECT\((\w+)\);",
-        r"\1 = Rf_asS4(\1, TRUE, 0);",
-        text,
-    )
-    text = _CHARACTER_POINTER_RE.sub(
-        lambda m: f"SET_STRING_ELT({m.group(1)}, {m.group(2)}, {m.group(3)});",
-        text,
-    )
-    text = _patch_r_init_symbol_visibility(text)
-    return text
-
-
 # R CMD check --as-cran requires `R_useDynamicSymbols(dll, FALSE)` to
 # constrain the .Call interface to the registered routines table. SWIG's
 # R_init_<pkg> registers routines but doesn't call this, triggering a
 # WARNING. Append the call inside R_init_infomap.
-def _patch_r_init_symbol_visibility(text: str) -> str:
+def patch_r_init_symbol_visibility(text: str) -> str:
     needle = "R_registerRoutines(dll, NULL, CallEntries, NULL, NULL);"
     if needle not in text:
         return text
@@ -164,7 +130,7 @@ def copy_file(
     if scrub:
         text = scrub_invocation_comment(src.read_text(encoding="utf-8"))
     elif patch_cpp:
-        text = patch_for_r_4_6(src.read_text(encoding="utf-8"))
+        text = patch_r_init_symbol_visibility(src.read_text(encoding="utf-8"))
     else:
         shutil.copyfile(src, dest)
         return
@@ -180,7 +146,7 @@ def files_match(
     if scrub:
         actual_text = scrub_invocation_comment(actual_text)
     elif patch_cpp:
-        actual_text = patch_for_r_4_6(actual_text)
+        actual_text = patch_r_init_symbol_visibility(actual_text)
     return expected.read_text(encoding="utf-8") == actual_text
 
 

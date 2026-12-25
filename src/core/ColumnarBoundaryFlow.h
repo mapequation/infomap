@@ -108,7 +108,7 @@ public:
     template <TeleportKind K>
     double betweenAs(const Level& units, int u, int M) const
     {
-      if constexpr (K == TeleportKind::global) {
+      if (K == TeleportKind::global) {
         return units.teleFlow[u] * m_weight[M] + m_flow[M] * units.teleWeight[u];
       } else {
         double sum = 0.0;
@@ -124,7 +124,7 @@ public:
     template <TeleportKind K>
     double betweenOwnAs(const Level& units, int u, int A) const
     {
-      if constexpr (K == TeleportKind::global) {
+      if (K == TeleportKind::global) {
         const double tu = units.teleFlow[u], wu = units.teleWeight[u];
         return tu * (m_weight[A] - wu) + (m_flow[A] - tu) * wu;
       } else {
@@ -141,7 +141,7 @@ public:
     template <TeleportKind K>
     void moveAs(const Level& units, int u, int from, int to)
     {
-      if constexpr (K == TeleportKind::global) {
+      if (K == TeleportKind::global) {
         m_flow[from] -= units.teleFlow[u];
         m_weight[from] -= units.teleWeight[u];
         m_flow[to] += units.teleFlow[u];

@@ -8,7 +8,6 @@
  ******************************************************************************/
 
 #include "ClusterMap.h"
-#include "SafeFile.h"
 #include "InfomapError.h"
 #include "../utils/Log.h"
 #include "../utils/Console.h"
@@ -53,16 +52,50 @@ namespace {
     }
   }
 
+  // The next blank-separated column, false at the end of the line or at a comment.
+  bool nextColumn(std::istringstream& line, std::string& column)
+  {
+    if (!(line >> column))
+      return false;
+    const auto commentStart = column.find('#');
+    if (commentStart != std::string::npos) {
+      column.erase(commentStart);
+      line.setstate(std::ios::eofbit | std::ios::failbit); // nothing after it is a column
+    }
+    return !column.empty();
+  }
+
+  // Reads the next column as an id and says whether there is one. A column that is
+  // not a non-negative integer is an error: `>> unsigned` read "2.5" as 2 and "-1"
+  // as 4294967295, and left the id out if it was text.
+  bool readOptionalId(std::istringstream& columns, unsigned int& id, const char* name, const std::string& line)
+  {
+    std::string column;
+    if (!nextColumn(columns, column))
+      return false;
+    if (!io::parseNonNegativeInteger(column, id))
+      throw std::runtime_error(fmt::format(FMT_STRING("Can't parse {} '{}' from line '{}': expected a non-negative integer no greater than {}"), name, column, line, std::numeric_limits<unsigned int>::max()));
+    return true;
+  }
+
+  double parseFlow(const std::string& column, const std::string& line)
+  {
+    double flow = 0.0;
+    if (!io::stringToValue(column, flow))
+      throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node flow from line '{}': '{}' is not a number. Numbers are written with a decimal point, such as 0.5 or 2.5e-3."), line, column));
+    return flow;
+  }
+
 } // namespace
 
 void ClusterMap::readClusterData(const std::string& filename, bool includeFlow, const std::map<unsigned int, std::map<unsigned int, unsigned int>>* layerNodeToStateId)
 {
-  m_clusterIds.clear();
+  m_partition.clear();
   m_flowData.clear();
   m_treePaths.clear();
   m_extension.clear();
   m_filename = filename;
-  m_duplicateClusterIds = {};
+  m_identity = InputIdentity();
   m_isHigherOrder = false;
   m_hasTreeLeafIdType = false;
   m_treeLeafIdType = TreeLeafIdType::physical;
@@ -72,15 +105,18 @@ void ClusterMap::readClusterData(const std::string& filename, bool includeFlow, 
   // 2), as for the network and the meta data, not internal ones (#1263). Other
   // logic errors pass through: they are bugs.
   try {
-    FileURI file(filename);
-    m_extension = file.getExtension();
+    m_extension = FileURI(filename).getExtension();
     if (m_extension == "tree" || m_extension == "ftree") {
-      return readTree(filename, includeFlow, layerNodeToStateId);
+      InputFile file(filename);
+      readTree(file, includeFlow, layerNodeToStateId);
+      m_identity = file.identity();
+    } else if (m_extension == "clu") {
+      InputFile file(filename);
+      readClu(file, includeFlow, layerNodeToStateId);
+      m_identity = file.identity();
+    } else {
+      throw std::runtime_error(fmt::format(FMT_STRING("Input cluster data from file '{}' is of unknown extension '{}'. Must be 'clu', 'tree' or 'ftree'."), filename, m_extension));
     }
-    if (m_extension == "clu") {
-      return readClu(filename, includeFlow, layerNodeToStateId);
-    }
-    throw std::runtime_error(fmt::format(FMT_STRING("Input cluster data from file '{}' is of unknown extension '{}'. Must be 'clu', 'tree' or 'ftree'."), filename, m_extension));
   } catch (const InfomapError&) {
     throw;
   } catch (const std::runtime_error& e) {
@@ -102,11 +138,11 @@ void ClusterMap::readClusterData(const std::string& filename, bool includeFlow, 
 1:1 0.166667 "i" 1 1
 2:1 0.166667 "i" 4 1
  */
-void ClusterMap::readTree(const std::string& filename, bool includeFlow, const std::map<unsigned int, std::map<unsigned int, unsigned int>>* layerNodeToStateId)
+void ClusterMap::readTree(InputFile& file, bool includeFlow, const std::map<unsigned int, std::map<unsigned int, unsigned int>>* layerNodeToStateId)
 {
   bool isMultilayer = layerNodeToStateId != nullptr;
 
-  SafeInFile input(filename);
+  std::istream& input = file.stream();
   std::string line;
   std::istringstream lineStream;
 
@@ -115,7 +151,7 @@ void ClusterMap::readTree(const std::string& filename, bool includeFlow, const s
 
   while (!std::getline(input, line).fail()) {
     ++lineNr;
-    if (line.empty())
+    if (io::isBlank(line))
       continue;
     if (line[0] == '#') {
       // Header lines like `# path flow name node_id [...]` are just
@@ -130,9 +166,8 @@ void ClusterMap::readTree(const std::string& filename, bool includeFlow, const s
     lineStream.str(line);
 
     std::string pathString;
-    double flow;
     std::string name;
-    unsigned int parsedId;
+    unsigned int parsedId = 0;
     unsigned int nodeId = 0;
     unsigned int layerId = 0;
     if (!(lineStream >> pathString))
@@ -140,25 +175,24 @@ void ClusterMap::readTree(const std::string& filename, bool includeFlow, const s
     Path path;
     if (!parseTreePath(pathString, path))
       throw std::runtime_error(fmt::format(FMT_STRING("Invalid tree path '{}' on line {} ('{}'). A path is positive integers separated by ':', such as 1:2:1."), pathString, lineNr, line));
-    if (!(lineStream >> flow))
-      throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node flow from line '{}'"), line));
     // Everything between the first and the last quote, the same rule the network parser
     // uses for Pajek vertex names. Reading up to the first quote with getline truncated
     // a name that contains one and shifted the rest of the line, so Infomap could not
     // read back its own .tree: "gene "X", alias" failed as "Couldn't parse node id"
     // (#908). The written format is unchanged.
-    const auto flowEnd = lineStream.tellg();
-    const auto searchFrom = flowEnd < 0 ? std::size_t { 0 } : static_cast<std::size_t>(flowEnd);
-    const auto nameStart = line.find_first_of('"', searchFrom);
+    const auto pathEnd = lineStream.tellg();
+    const auto flowStart = pathEnd < 0 ? line.size() : static_cast<std::size_t>(pathEnd);
+    const auto nameStart = line.find_first_of('"', flowStart);
     const auto nameEnd = line.find_last_of('"');
+    const auto flow = parseFlow(io::firstWord(line.substr(flowStart, nameStart - flowStart)), line);
     if (nameStart == std::string::npos || nameEnd <= nameStart)
       throw std::runtime_error(fmt::format(FMT_STRING("Can't parse node name from line {} ('{}')."), lineNr, line));
     name = line.substr(nameStart + 1, nameEnd - nameStart - 1);
     lineStream.seekg(static_cast<std::streamoff>(nameEnd + 1));
-    if (!(lineStream >> parsedId))
+    if (!readOptionalId(lineStream, parsedId, "node id", line))
       throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node id from line '{}'"), line));
 
-    const auto hasExplicitNodeId = static_cast<bool>(lineStream >> nodeId);
+    const auto hasExplicitNodeId = readOptionalId(lineStream, nodeId, "node id", line);
     const auto inferredLeafIdType = hasExplicitNodeId ? TreeLeafIdType::state : TreeLeafIdType::physical;
 
     if (!m_hasTreeLeafIdType) {
@@ -180,7 +214,7 @@ void ClusterMap::readTree(const std::string& filename, bool includeFlow, const s
       if (isMultilayer) {
         if (!hasExplicitNodeId)
           throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node key from line '{}'"), line));
-        if (!(lineStream >> layerId))
+        if (!readOptionalId(lineStream, layerId, "layer id", line))
           throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse layer id from line '{}'"), line));
       }
     }
@@ -224,39 +258,27 @@ void ClusterMap::readTree(const std::string& filename, bool includeFlow, const s
   }
 }
 
-void ClusterMap::readClu(const std::string& filename, bool includeFlow, const std::map<unsigned int, std::map<unsigned int, unsigned int>>* layerNodeToStateId)
+void ClusterMap::readClu(InputFile& file, bool includeFlow, const std::map<unsigned int, std::map<unsigned int, unsigned int>>* layerNodeToStateId)
 {
   auto isMultilayer = layerNodeToStateId != nullptr;
 
-  Console::detail(1, "reading initial partition from '{}'", filename);
-  SafeInFile input(filename);
+  Console::detail(1, "reading initial partition from '{}'", file.path());
+  std::istream& input = file.stream();
   std::string line;
   std::istringstream lineStream;
-  // Repeat bookkeeping, kept only for ids that actually repeat: a well-formed clu
-  // has one row per node (#1039), so keying this off the insert result below keeps
-  // the common case at no extra storage and no extra lookup. Populated only from
-  // rows that reach m_clusterIds, so multilayer rows skipped for a layer/node the
-  // network does not have are never mistaken for duplicates. `conflicting` counts
-  // the repeats that changed the module, which is a different thing from a row
-  // repeated verbatim.
-  struct RepeatCount {
-    unsigned int rows = 0;
-    unsigned int conflicting = 0;
-  };
-  std::map<unsigned int, RepeatCount> repeats;
 
   while (!std::getline(input, line).fail()) {
-    if (line.empty() || line[0] == '#' || line[0] == '*')
+    if (io::isBlank(line) || line[0] == '#' || line[0] == '*')
       continue;
 
     lineStream.clear();
     lineStream.str(line);
     // # state_id module flow node_id layer_id
 
-    unsigned int stateId;
-    unsigned int nodeId;
-    unsigned int moduleId;
-    unsigned int layerId;
+    unsigned int stateId = 0;
+    unsigned int nodeId = 0;
+    unsigned int moduleId = 0;
+    unsigned int layerId = 0;
 
     // Validated rather than read straight into the unsigneds: `>> unsigned`
     // accepts a leading '-' and stores the value modulo 2^32.
@@ -267,18 +289,19 @@ void ClusterMap::readClu(const std::string& filename, bool includeFlow, const st
     if (!io::parseNonNegativeInteger(stateIdToken, stateId) || !io::parseNonNegativeInteger(moduleIdToken, moduleId))
       throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node key and cluster id from line '{}': expected two non-negative integers, got '{}' and '{}'"), line, stateIdToken, moduleIdToken));
 
-    auto flow = 0.0;
-    if (lineStream >> flow) {
+    std::string flowColumn;
+    if (nextColumn(lineStream, flowColumn)) {
+      const auto flow = parseFlow(flowColumn, line);
       if (includeFlow)
         m_flowData[stateId] = flow;
     }
 
     auto multilayerNodeFound = false;
     if (isMultilayer) {
-      if (!(lineStream >> nodeId))
+      if (!readOptionalId(lineStream, nodeId, "node id", line))
         throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node key from line '{}'"), line));
 
-      if (!(lineStream >> layerId))
+      if (!readOptionalId(lineStream, layerId, "layer id", line))
         throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse layer id from line '{}'"), line));
 
       // get new state id from map
@@ -297,49 +320,11 @@ void ClusterMap::readClu(const std::string& filename, bool includeFlow, const st
       continue;
     }
 
-    // insert, not find-then-assign: on a repeat its iterator already points at
-    // what the id held, so the old value, the fact that it is a repeat, and the
-    // overwrite all come out of a single traversal. A well-formed file pays exactly
-    // one lookup per row, which is what a clu reader should cost.
-    const auto insertion = m_clusterIds.insert({ stateId, moduleId });
-    const auto entry = insertion.first;
-    if (!insertion.second) {
-      const bool changesModule = entry->second != moduleId;
-      entry->second = moduleId; // the last row wins, which is what this reports on
-      auto& repeat = repeats[stateId];
-      if (repeat.rows == 0)
-        repeat.rows = 1; // the row already in m_clusterIds
-      ++repeat.rows;
-      if (changesModule)
-        ++repeat.conflicting;
-    }
-  }
-
-  // The example id is there to illustrate the problem, so a conflicting id always
-  // beats one that merely repeats a row verbatim, and within a tier the id with the
-  // most rows wins. Without the first rule a file holding both kinds could name the
-  // harmless one while the warning talks about changed modules.
-  bool exampleIsConflicting = false;
-  for (const auto& idRepeat : repeats) {
-    const auto nodeId = idRepeat.first;
-    const auto& repeat = idRepeat.second;
-    m_duplicateClusterIds.rows += repeat.rows - 1;
-    ++m_duplicateClusterIds.ids;
-
-    const bool isConflicting = repeat.conflicting > 0;
-    if (isConflicting) {
-      m_duplicateClusterIds.conflictingRows += repeat.conflicting;
-      ++m_duplicateClusterIds.conflictingIds;
-    }
-
-    const bool betterTier = isConflicting && !exampleIsConflicting;
-    const bool sameTierMoreRows = isConflicting == exampleIsConflicting
-        && repeat.rows > m_duplicateClusterIds.maxRowsForOneId;
-    if (betterTier || sameTierMoreRows) {
-      m_duplicateClusterIds.maxRowsForOneId = repeat.rows;
-      m_duplicateClusterIds.exampleId = nodeId;
-      exampleIsConflicting = isConflicting;
-    }
+    // Appended as read: a repeated id is resolved, and reported, where the rows
+    // meet the network (InfomapBase::resolvePartition), the same way for a file
+    // as for a partition set in memory.
+    m_partition.nodeIds.push_back(stateId);
+    m_partition.moduleIds.push_back(moduleId);
   }
 }
 

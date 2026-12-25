@@ -506,3 +506,45 @@ test_that("add_igraph accepts diagonal links with multilayer_inter_intra_format 
     im$add_igraph(g, multilayer_inter_intra_format = FALSE)
   )
 })
+
+test_that("add_igraph with multilayer_inter_intra_format = FALSE adds the links one at a time would", {
+  skip_if_not_installed("igraph")
+  g <- igraph::make_graph(c(1, 2, 2, 3, 3, 1, 4, 5, 5, 6, 6, 4, 1, 5, 3, 4))
+  g <- igraph::set_vertex_attr(g, "phys_id", value = c(1, 2, 3, 1, 2, 3))
+  g <- igraph::set_vertex_attr(g, "layer_id", value = c(1, 1, 1, 2, 2, 2))
+  g <- igraph::set_edge_attr(g, "weight", value = c(1, 2, 1, 1, 3, 1, 0.5, 0.5))
+
+  batched <- Infomap(silent = TRUE, seed = 1)
+  batched$add_igraph(g, multilayer_inter_intra_format = FALSE)
+
+  edges <- igraph::as_edgelist(g, names = FALSE)
+  layers <- igraph::V(g)$layer_id
+  phys <- igraph::V(g)$phys_id
+  # add_igraph() runs a directed graph as directed.
+  one_by_one <- Infomap(silent = TRUE, seed = 1, directed = TRUE)
+  for (v in seq_along(phys)) {
+    one_by_one$add_state_node(v, phys[v])
+  }
+  for (e in seq_len(nrow(edges))) {
+    s <- edges[e, 1L]
+    t <- edges[e, 2L]
+    one_by_one$add_multilayer_link(
+      c(layers[s], phys[s]),
+      c(layers[t], phys[t]),
+      igraph::E(g)$weight[e]
+    )
+  }
+
+  batched$run()
+  one_by_one$run()
+  expect_equal(batched$codelength, one_by_one$codelength)
+  expect_identical(batched$get_links(), one_by_one$get_links())
+
+  no_links <- igraph::delete_edges(g, igraph::E(g))
+  expect_silent(
+    Infomap(silent = TRUE)$add_igraph(
+      no_links,
+      multilayer_inter_intra_format = FALSE
+    )
+  )
+})

@@ -47,6 +47,75 @@ for (const { label, run } of [
   );
 }
 
+// Runs share the compiled engine and nothing else: runs that overlap, and runs after
+// a failed one, give what a run on its own gives.
+{
+  const compile = WebAssembly.compile;
+  let compiled = 0;
+  WebAssembly.compile = (bytes) => {
+    compiled++;
+    return compile(bytes);
+  };
+  const { run } = await import(`${nodeEntry}?compiled-once`);
+  const options = { args: ["-o", "clu", "--silent"] };
+  const named = '*Vertices 3\n1 "Åre"\n2 "東京"\n3 "🙂"\n*Edges\n1 2\n2 3\n';
+  const [first, other] = await Promise.all([
+    run(network, options),
+    run(named, { args: ["-o", "tree", "--silent"] }),
+  ]);
+  for (const name of ["Åre", "東京", "🙂"]) {
+    assert.ok(other.tree.includes(`"${name}"`), `name ${name} was changed`);
+  }
+  await assert.rejects(run("*Edges\n1 x\n", options), /exited with status/);
+  const again = await run(network, options);
+  const rows = ({ clu }) =>
+    clu.split("\n").filter((row) => !row.startsWith("#"));
+  assert.deepEqual(rows(again), rows(first));
+  WebAssembly.compile = compile;
+  assert.equal(compiled, 1, "the engine should be compiled once");
+}
+
+// initialPartition scores the same partition a clu passed through files and
+// --cluster-data does: the option is that file, written for the caller.
+for (const { label, run } of [
+  { label: "esm", run: nodeModule.run },
+  { label: "cjs", run: nodeCjsModule.run },
+]) {
+  const scoreArgs = ["--no-infomap", "-o", "json", "--silent"];
+  const fromFile = await run(network, {
+    args: [...scoreArgs, "--cluster-data", "split.clu"],
+    files: { "split.clu": "1 1\n2 1\n3 1\n4 2\n" },
+  });
+  for (const initialPartition of [
+    { 1: 1, 2: 1, 3: 1, 4: 2 },
+    new Map([
+      [1, 1],
+      [2, 1],
+      [3, 1],
+      [4, 2],
+    ]),
+    [
+      { id: 1, moduleId: 1 },
+      { id: 2, moduleId: 1 },
+      { id: 3, moduleId: 1 },
+      { id: 4, moduleId: 2 },
+    ],
+  ]) {
+    const inMemory = await run(network, { args: scoreArgs, initialPartition });
+    assert.equal(
+      inMemory.json.codelength,
+      fromFile.json.codelength,
+      `${label}: initialPartition scored differently from the same clu`,
+    );
+  }
+  const oneLevel = await run(network, { args: scoreArgs });
+  assert.notEqual(
+    fromFile.json.codelength,
+    oneLevel.json.codelength,
+    `${label}: the initial partition was not applied`,
+  );
+}
+
 // The "net" key must be Infomap's own Pajek output, never the caller's input. The input
 // network used to be written exactly where the out name pointed, so every default run
 // handed the caller its own data back under a key documented as engine output (#903).

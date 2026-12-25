@@ -22,8 +22,21 @@ namespace infomap {
 
 std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNode(const StateNode& node)
 {
-  auto ret = m_nodes.insert(StateNetwork::NodeMap::value_type(node.id, node));
+  auto ret = m_nodes.emplace(node.id, node);
   if (ret.second) {
+    // Built links hold each node by its index among the nodes they are built for, and
+    // a new node moves those indexes. So the links go back to what they are built from,
+    // and the factored form to links of its own, for the next finalize to build them
+    // for the nodes there are then.
+    if (m_implicitLinks) {
+      materializeImplicitLinks();
+    } else if (m_linksFinalized && m_useMapBuild) {
+      restoreEnteredLinks();
+      m_linksFinalized = false;
+    } else if (m_linksFinalized) {
+      definalize();
+    }
+    m_knownNodeIds.insert(node.id, m_nodes.size());
     // If state node didn't exist, also create the associated physical node
     addPhysicalNode(node.physicalId);
     if (node.id != node.physicalId) {
@@ -31,6 +44,40 @@ std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNode(cons
     }
   }
   return ret;
+}
+
+void StateNetwork::KnownIds::insert(unsigned int id, std::size_t numKnown)
+{
+  if (id < bits.size()) {
+    bits[id] = true;
+    return;
+  }
+  // Grow by doubling, but keep the bitmap within 64 bits per known id (plus a
+  // floor), so a few large ids don't allocate a bitmap out of proportion.
+  const std::size_t limit = 64 * (numKnown + 1024);
+  if (id >= limit) {
+    return;
+  }
+  const std::size_t newSize = std::min(limit, std::max<std::size_t>(static_cast<std::size_t>(id) + 1, 2 * bits.size()));
+  bits.resize(newSize, false);
+  bits[id] = true;
+}
+
+void StateNetwork::addNodeIfNew(unsigned int id)
+{
+  if (m_knownNodeIds.contains(id)) {
+    return;
+  }
+  if (!addNode(id).second) {
+    m_knownNodeIds.insert(id, m_nodes.size()); // known before, but its id didn't fit the bitmap then
+  }
+}
+
+void StateNetwork::addPhysicalNodeIfNew(unsigned int physId)
+{
+  if (!m_knownPhysIds.contains(physId)) {
+    addPhysicalNode(physId);
+  }
 }
 
 std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNode(unsigned int id, unsigned int physId)
@@ -43,6 +90,19 @@ std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNode(unsi
 {
   m_higherOrderInputMethodCalled = true;
   return addStateNode(StateNode(id, physId, std::move(name)));
+}
+
+std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNode(unsigned int id, unsigned int physId, double weight)
+{
+  return addStateNode(id, physId, std::string(), weight);
+}
+
+std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNode(unsigned int id, unsigned int physId, std::string name, double weight)
+{
+  auto ret = addStateNode(id, physId, std::move(name));
+  ret.first->second.weight = weight;
+  m_haveStateNodeWeights = true;
+  return ret;
 }
 
 std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addNode(unsigned int id)
@@ -76,9 +136,9 @@ StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId)
   if (result.second) {
     ++m_numPhysicalNodesFound; // count uniques so numPhysicalNodes() survives a freed map
   }
+  m_knownPhysIds.insert(physId, m_physNodes.size());
   auto& physNode = result.first->second;
   physNode.physId = physId;
-  m_sumNodeWeight += 1.0;
   return physNode;
 }
 
@@ -87,7 +147,6 @@ StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId, doubl
   auto& physNode = addPhysicalNode(physId);
   physNode.weight = weight;
   physNode.hasWeight = true;
-  m_sumNodeWeight += weight;
   return physNode;
 }
 
@@ -95,7 +154,6 @@ StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId, const
 {
   auto& physNode = addPhysicalNode(physId);
   m_names[physId] = name;
-  m_sumNodeWeight += 1.0;
   return physNode;
 }
 
@@ -104,7 +162,6 @@ StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId, doubl
   auto& physNode = addPhysicalNode(physId);
   physNode.weight = weight;
   physNode.hasWeight = true;
-  m_sumNodeWeight += weight;
   m_names[physId] = name;
   return physNode;
 }
@@ -146,8 +203,8 @@ bool StateNetwork::addLink(unsigned int sourceId, unsigned int targetId, double 
     m_sumSelfLinkWeight += weight;
   }
 
-  addNode(sourceId);
-  addNode(targetId);
+  addNodeIfNew(sourceId);
+  addNodeIfNew(targetId);
 
   m_sumLinkWeight += weight;
 
@@ -158,6 +215,7 @@ bool StateNetwork::addLink(unsigned int sourceId, unsigned int targetId, double 
   // mode A (first-order): deferred storage -- append now, aggregate in
   // finalizeLinks(). New-vs-aggregated isn't known until then, so the return
   // value becomes "accepted" (passed the filters above) rather than "new unique".
+  materializeImplicitLinks(); // a link of its own joins the ones the factored form stands for
   if (m_linksFinalized) {
     definalize(); // re-entered build (e.g. accumulate=true read, addLink after run)
   }
@@ -211,15 +269,73 @@ bool StateNetwork::addLink(unsigned int sourceId, unsigned int targetId, unsigne
   return addLink(sourceId, targetId, static_cast<double>(weight));
 }
 
-void StateNetwork::addLinks(const std::vector<unsigned int>& sourceIds, const std::vector<unsigned int>& targetIds, const std::vector<double>& weights)
-{
-  if (sourceIds.size() != targetIds.size() || sourceIds.size() != weights.size()) {
-    throw std::invalid_argument("sourceIds, targetIds, and weights must have the same length");
+namespace {
+
+  // Calls add(ids[i], columns[i]...) for each row in order, after checking that
+  // every column holds one value per id.
+  template <typename Add, typename... Columns>
+  void addRows(const std::vector<unsigned int>& ids, Add add, const Columns&... columns)
+  {
+    for (std::size_t size : std::initializer_list<std::size_t> { columns.size()... }) {
+      if (size != ids.size()) {
+        throw std::invalid_argument(fmt::format(FMT_STRING("Every column must hold one value per id: {} ids, {} values"), ids.size(), size));
+      }
+    }
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+      add(ids[i], columns[i]...);
+    }
   }
 
-  for (std::size_t i = 0; i < sourceIds.size(); ++i) {
-    addLink(sourceIds[i], targetIds[i], weights[i]);
-  }
+} // namespace
+
+void StateNetwork::addLinks(const std::vector<unsigned int>& sourceIds, const std::vector<unsigned int>& targetIds, const std::vector<double>& weights)
+{
+  addRows(sourceIds, [this](unsigned int sourceId, unsigned int targetId, double weight) { addLink(sourceId, targetId, weight); }, targetIds, weights);
+}
+
+void StateNetwork::addNodes(const std::vector<unsigned int>& ids)
+{
+  addRows(ids, [this](unsigned int id) { addNode(id); });
+}
+
+void StateNetwork::addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names)
+{
+  addRows(ids, [this](unsigned int id, const std::string& name) { addNode(id, name); }, names);
+}
+
+void StateNetwork::addNodes(const std::vector<unsigned int>& ids, const std::vector<double>& weights)
+{
+  addRows(ids, [this](unsigned int id, double weight) { addNode(id, weight); }, weights);
+}
+
+void StateNetwork::addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names, const std::vector<double>& weights)
+{
+  addRows(ids, [this](unsigned int id, const std::string& name, double weight) { addNode(id, name, weight); }, names, weights);
+}
+
+void StateNetwork::addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds)
+{
+  addRows(ids, [this](unsigned int id, unsigned int physId) { addStateNode(id, physId); }, physIds);
+}
+
+void StateNetwork::addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names)
+{
+  addRows(ids, [this](unsigned int id, unsigned int physId, const std::string& name) { addStateNode(id, physId, name); }, physIds, names);
+}
+
+void StateNetwork::addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<double>& weights)
+{
+  addRows(ids, [this](unsigned int id, unsigned int physId, double weight) { addStateNode(id, physId, weight); }, physIds, weights);
+}
+
+void StateNetwork::addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names, const std::vector<double>& weights)
+{
+  addRows(ids, [this](unsigned int id, unsigned int physId, const std::string& name, double weight) { addStateNode(id, physId, name, weight); }, physIds, names, weights);
+}
+
+void StateNetwork::addNames(const std::vector<unsigned int>& ids, const std::vector<std::string>& names)
+{
+  addRows(ids, [this](unsigned int id, const std::string& name) { addName(id, name); }, names);
 }
 
 bool StateNetwork::removeLink(unsigned int sourceId, unsigned int targetId)
@@ -241,6 +357,14 @@ bool StateNetwork::removeLink(unsigned int sourceId, unsigned int targetId)
   }
 
   double weight = itTarget->second.weight;
+
+  if (m_linksFinalized) {
+    // The links were built from the map before this removal, with the link counted.
+    // Take them back to the links as entered, and let the next finalize build them
+    // from the map again.
+    restoreEnteredLinks();
+    m_linksFinalized = false;
+  }
 
   targetMap.erase(itTarget);
   if (targetMap.empty()) {
@@ -308,10 +432,10 @@ void StateNetwork::clearLinks()
   std::vector<unsigned int>().swap(m_linkTargets);
   std::vector<double>().swap(m_linkWeights);
   std::vector<double>().swap(m_linkFlows);
-  std::vector<double>().swap(m_codedLinkFlows);
   std::map<unsigned int, double>().swap(m_outWeights);
   std::deque<DroppedOppositeLink>().swap(m_droppedOppositeLinks);
   m_haveUndirectedLinkView = false;
+  m_implicitLinks.reset();
   // Mark finalized (CSR is "built" -- it's just empty) and zero the raw count so a
   // lazy finalize triggered after clearLinks() can't rebuild a bogus CSR or compute
   // m_numAggregatedLinks = m_rawLinkCount - 0. m_numLinks/m_numAggregatedLinks keep
@@ -330,6 +454,9 @@ void StateNetwork::clearLinks()
 void StateNetwork::clear()
 {
   m_nodes.clear();
+  m_knownNodeIds.clear();
+  m_keepArrivalOutWeights = false;
+  std::vector<double>().swap(m_arrivalOutWeights);
   NodeLinkMap().swap(m_nodeLinkMap);
   std::vector<LinkTriple>().swap(m_linkBuffer);
   std::vector<unsigned int>().swap(m_nodeIds);
@@ -337,10 +464,11 @@ void StateNetwork::clear()
   std::vector<unsigned int>().swap(m_linkTargets);
   std::vector<double>().swap(m_linkWeights);
   std::vector<double>().swap(m_linkFlows);
-  std::vector<double>().swap(m_codedLinkFlows);
   std::deque<DroppedOppositeLink>().swap(m_droppedOppositeLinks);
   m_haveUndirectedLinkView = false;
+  m_implicitLinks.reset();
   m_physNodes.clear();
+  m_knownPhysIds.clear();
   m_outWeights.clear();
   m_names.clear();
 
@@ -435,8 +563,7 @@ void StateNetwork::writePajekNetwork(const std::string& filename, bool printFlow
 
 std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNodeWithAutogeneratedId(unsigned int physId)
 {
-  // Keys sorted with std::less comparator, so last key is the largest
-  unsigned int stateId = m_nodes.empty() ? 0 : m_nodes.crbegin()->first + 1;
+  unsigned int stateId = m_nodes.empty() ? 0 : m_nodes.maxId() + 1;
   return addStateNode(stateId, physId);
 }
 
@@ -491,6 +618,7 @@ void StateNetwork::useUndirectedLinkView(bool undirected)
     restoreEnteredLinks();
     return;
   }
+  materializeImplicitLinks();
   ensureFinalized();
   if (m_haveUndirectedLinkView) {
     return;
@@ -535,7 +663,6 @@ void StateNetwork::useUndirectedLinkView(bool undirected)
   m_linkTargets.resize(numKept);
   m_linkWeights.resize(numKept);
   std::vector<double>().swap(m_linkFlows); // flow is per run; free it before sizing it for the view
-  std::vector<double>().swap(m_codedLinkFlows);
   m_linkFlows.assign(numKept, 0.0);
   m_enteredNumLinks = m_numLinks;
   m_enteredNumAggregatedLinks = m_numAggregatedLinks;
@@ -560,7 +687,6 @@ void StateNetwork::restoreEnteredLinks()
     m_linkWeights[std::lower_bound(first, last, dropped.source) - m_linkTargets.begin()] = dropped.oppositeWeight;
   }
   std::vector<double>().swap(m_linkFlows); // the view's flows belong to its links
-  std::vector<double>().swap(m_codedLinkFlows);
 
   // Rebuild the rows with the dropped links merged back in target order. They were set aside
   // in row order, and in target order within a row.
@@ -614,7 +740,9 @@ void StateNetwork::finalizeLinks()
   if (m_linksFinalized) {
     return;
   }
-  if (m_useMapBuild) {
+  if (m_implicitLinks) {
+    buildImplicitLinks(); // the links stay in factored form: no CSR to build
+  } else if (m_useMapBuild) {
     buildCsrFromMap(); // mode B (multilayer): sorted+aggregated map -> CSR
   } else {
     buildCsrFromBuffer(); // mode A (first-order): sort + merge the flat buffer -> CSR
@@ -632,26 +760,66 @@ void StateNetwork::buildCsrFromBuffer()
     m_nodeIds.push_back(n.first);
   }
 
-  // Sort an index permutation rather than the 16-byte triples: std::sort is
-  // in-place (no N-element temporary, unlike stable_sort), and the index array
-  // is 4 B/link instead of 16, cutting the finalize transient peak. The
-  // comparator orders by (source, target) and breaks ties on the arrival index,
-  // a total order whose ties preserve arrival order -- so the left-to-right
-  // weight merge below sums duplicates exactly as the old map's '+=' did,
-  // bit-for-bit identical.
+  // Order the links by (source, target, arrival) through an index permutation,
+  // 4 B/link instead of sorting the 16-byte triples. Arrival order within each
+  // (source, target) pair makes the left-to-right weight merge below sum
+  // duplicates exactly as the old map's '+=' did, bit-for-bit identical.
+  //
+  // The endpoints are first replaced by their node indices in place (the buffer
+  // is consumed here). A counting sort by source index, which keeps arrival order,
+  // then leaves only each node's own links to sort by target. A global comparison sort of the permutation instead jumps
+  // around the whole buffer on every comparison, and was most of this function's
+  // time on large networks.
   const std::size_t numTriples = m_linkBuffer.size();
-  std::vector<unsigned int> order(numTriples);
-  for (std::size_t i = 0; i < numTriples; ++i) {
-    order[i] = static_cast<unsigned int>(i);
-  }
-  const auto& buf = m_linkBuffer;
-  std::sort(order.begin(), order.end(), [&buf](unsigned int a, unsigned int b) {
-    if (buf[a].source != buf[b].source) return buf[a].source < buf[b].source;
-    if (buf[a].target != buf[b].target) return buf[a].target < buf[b].target;
-    return a < b; // arrival-order tiebreak keeps the weight sum bit-exact
-  });
-
+  auto& buf = m_linkBuffer;
   const unsigned int numNodes = static_cast<unsigned int>(m_nodeIds.size());
+  // A binary search per endpoint mispredicts its way through m_nodeIds, so when the
+  // ids are dense enough, look them up in a table indexed by id instead.
+  const unsigned int maxId = numNodes == 0 ? 0 : m_nodeIds.back();
+  if (numNodes > 0 && maxId / 4 < numNodes) {
+    std::vector<unsigned int> indexById(static_cast<std::size_t>(maxId) + 1);
+    for (unsigned int i = 0; i < numNodes; ++i) {
+      indexById[m_nodeIds[i]] = i;
+    }
+    for (auto& link : buf) {
+      link.source = indexById[link.source];
+      link.target = indexById[link.target];
+    }
+  } else {
+    for (auto& link : buf) {
+      link.source = indexOfId(link.source);
+      link.target = indexOfId(link.target);
+    }
+  }
+
+  if (m_keepArrivalOutWeights) {
+    m_arrivalOutWeights.assign(numNodes, 0.0);
+    for (const auto& link : buf) {
+      m_arrivalOutWeights[link.source] += link.weight;
+    }
+  }
+
+  std::vector<unsigned int> rowStart(numNodes + 1, 0);
+  for (const auto& link : buf) {
+    ++rowStart[link.source + 1];
+  }
+  for (unsigned int i = 0; i < numNodes; ++i) {
+    rowStart[i + 1] += rowStart[i];
+  }
+  std::vector<unsigned int> order(numTriples);
+  {
+    std::vector<unsigned int> next(rowStart.begin(), rowStart.end() - 1);
+    for (std::size_t i = 0; i < numTriples; ++i) {
+      order[next[buf[i].source]++] = static_cast<unsigned int>(i);
+    }
+  }
+  for (unsigned int s = 0; s < numNodes; ++s) {
+    std::sort(order.begin() + rowStart[s], order.begin() + rowStart[s + 1], [&buf](unsigned int a, unsigned int b) {
+      if (buf[a].target != buf[b].target) return buf[a].target < buf[b].target;
+      return a < b; // arrival-order tiebreak keeps the weight sum bit-exact
+    });
+  }
+
   m_linkOffsets.assign(numNodes + 1, 0);
   m_linkTargets.clear();
   m_linkWeights.clear();
@@ -662,22 +830,21 @@ void StateNetwork::buildCsrFromBuffer()
   unsigned int curSourceIndex = 0;
   unsigned int numSelfLinks = 0;
   while (k < numTriples) {
-    const unsigned int src = buf[order[k]].source;
-    const unsigned int tgt = buf[order[k]].target;
+    const unsigned int srcIdx = buf[order[k]].source;
+    const unsigned int tgtIdx = buf[order[k]].target;
     double w = buf[order[k]].weight;
     std::size_t m = k + 1;
-    while (m < numTriples && buf[order[m]].source == src && buf[order[m]].target == tgt) {
+    while (m < numTriples && buf[order[m]].source == srcIdx && buf[order[m]].target == tgtIdx) {
       w += buf[order[m]].weight; // arrival order via the index tiebreak
       ++m;
     }
-    if (src == tgt) {
+    if (srcIdx == tgtIdx) {
       ++numSelfLinks;
     }
-    const unsigned int srcIdx = indexOfId(src);
     while (curSourceIndex < srcIdx) {
       m_linkOffsets[++curSourceIndex] = static_cast<unsigned int>(m_linkTargets.size());
     }
-    m_linkTargets.push_back(indexOfId(tgt));
+    m_linkTargets.push_back(tgtIdx);
     m_linkWeights.push_back(w);
     k = m;
   }
@@ -689,6 +856,7 @@ void StateNetwork::buildCsrFromBuffer()
   // the transient peak down.
   std::vector<LinkTriple>().swap(m_linkBuffer);
   std::vector<unsigned int>().swap(order);
+  std::vector<unsigned int>().swap(rowStart);
 
   m_numLinks = static_cast<unsigned int>(m_linkTargets.size());
   m_numAggregatedLinks = m_rawLinkCount - m_numLinks;
@@ -697,7 +865,6 @@ void StateNetwork::buildCsrFromBuffer()
   // on a node with no other links made sumDegree() 0, and three made it wrap around.
   m_numSelfLinks = numSelfLinks;
   m_linkFlows.assign(m_linkTargets.size(), 0.0);
-  m_codedLinkFlows.clear();
 
   // m_outWeights is deliberately NOT derived in mode A: first-order consumers
   // don't read it (only the multilayer mode-B expansion does, where it's kept
@@ -728,7 +895,6 @@ void StateNetwork::definalize()
   m_linkTargets.clear();
   m_linkWeights.clear();
   m_linkFlows.clear();
-  m_codedLinkFlows.clear();
   m_linksFinalized = false;
 }
 
@@ -745,7 +911,6 @@ void StateNetwork::buildCsrFromMap()
   m_linkTargets.clear();
   m_linkWeights.clear();
   m_linkFlows.clear();
-  m_codedLinkFlows.clear();
   m_linkTargets.reserve(m_numLinks);
   m_linkWeights.reserve(m_numLinks);
   m_linkFlows.reserve(m_numLinks);
@@ -779,25 +944,200 @@ void StateNetwork::ensureMapBuild()
   if (m_useMapBuild) {
     return;
   }
+  materializeImplicitLinks();
   ensureFinalized();
   restoreEnteredLinks(); // the map holds the links as entered
   NodeLinkMap().swap(m_nodeLinkMap);
   m_outWeights.clear();
+  const bool haveArrivalOutWeights = m_arrivalOutWeights.size() == m_nodeIds.size();
+  // Ids come in ascending order, so each insertion goes at the end: hinted, it
+  // takes constant time instead of a walk down the tree.
   for (unsigned int s = 0; s < m_nodeIds.size(); ++s) {
     if (m_linkOffsets[s] == m_linkOffsets[s + 1]) {
       continue; // dangling: the historic nested map only held sources with out-links
     }
     const unsigned int srcId = m_nodeIds[s];
-    auto& outLinks = m_nodeLinkMap[srcId];
+    auto& outLinks = m_nodeLinkMap.emplace_hint(m_nodeLinkMap.end(), srcId, OutLinkMap())->second;
+    double outWeight = 0.0;
     for (unsigned int e = m_linkOffsets[s]; e < m_linkOffsets[s + 1]; ++e) {
       LinkData linkData(m_linkWeights[e]);
       linkData.flow = m_linkFlows[e];
-      outLinks[m_nodeIds[m_linkTargets[e]]] = linkData;
-      m_outWeights[srcId] += m_linkWeights[e];
+      outLinks.emplace_hint(outLinks.end(), m_nodeIds[m_linkTargets[e]], linkData);
+      outWeight += m_linkWeights[e];
     }
+    m_outWeights.emplace_hint(m_outWeights.end(), srcId, haveArrivalOutWeights ? m_arrivalOutWeights[s] : outWeight);
   }
+  std::vector<double>().swap(m_arrivalOutWeights);
+  m_keepArrivalOutWeights = false;
   m_useMapBuild = true;
   m_linksFinalized = false; // map is now the build rep; CSR will be rebuilt on finalize
+}
+
+void StateNetwork::buildImplicitLinks()
+{
+  ImplicitLinks& links = *m_implicitLinks;
+  if (!links.build) {
+    return;
+  }
+  const ImplicitLinks::Build& build = *links.build;
+
+  m_nodeIds.clear();
+  m_nodeIds.reserve(m_nodes.size());
+  for (const auto& n : m_nodes) {
+    m_nodeIds.push_back(n.first);
+  }
+  const unsigned int numNodes = static_cast<unsigned int>(m_nodeIds.size());
+
+  // As in buildCsrFromBuffer: a table indexed by id when the ids are dense enough
+  std::vector<unsigned int> indexById;
+  const unsigned int maxId = numNodes == 0 ? 0 : m_nodeIds.back();
+  if (numNodes > 0 && maxId / 4 < numNodes) {
+    indexById.resize(static_cast<std::size_t>(maxId) + 1);
+    for (unsigned int i = 0; i < numNodes; ++i) {
+      indexById[m_nodeIds[i]] = i;
+    }
+  }
+  const auto indexOf = [&](unsigned int id) { return indexById.empty() ? indexOfId(id) : indexById[id]; };
+
+  links.intraScale.assign(numNodes, 0.0);
+  links.relaxScale.assign(numNodes, 0.0);
+  links.intraFlowScale.assign(numNodes, 0.0);
+  links.relaxFlowScale.assign(numNodes, 0.0);
+  for (const auto& scale : build.nodeScales) {
+    const unsigned int index = indexOf(scale.id);
+    links.intraScale[index] = scale.intraScale;
+    links.relaxScale[index] = scale.relaxScale;
+  }
+
+  // Group the state nodes by physical node, each group by ascending index
+  const unsigned int noGroup = std::numeric_limits<unsigned int>::max();
+  std::vector<std::pair<unsigned int, unsigned int>> physIdAndIndex;
+  physIdAndIndex.reserve(build.nodeGroups.size());
+  for (const auto& nodeGroup : build.nodeGroups) {
+    physIdAndIndex.emplace_back(nodeGroup.physId, indexOf(nodeGroup.id));
+  }
+  std::sort(physIdAndIndex.begin(), physIdAndIndex.end());
+  links.groupOfNode.assign(numNodes, noGroup);
+  links.groupOffsets.clear();
+  links.groupNodes.clear();
+  links.groupNodes.reserve(numNodes);
+  for (std::size_t i = 0; i < physIdAndIndex.size(); ++i) {
+    if (i == 0 || physIdAndIndex[i].first != physIdAndIndex[i - 1].first) {
+      links.groupOffsets.push_back(static_cast<unsigned int>(links.groupNodes.size()));
+    }
+    links.groupOfNode[physIdAndIndex[i].second] = static_cast<unsigned int>(links.groupOffsets.size()) - 1;
+    links.groupNodes.push_back(physIdAndIndex[i].second);
+  }
+  for (unsigned int i = 0; i < numNodes; ++i) {
+    if (links.groupOfNode[i] == noGroup) {
+      links.groupOfNode[i] = static_cast<unsigned int>(links.groupOffsets.size());
+      links.groupOffsets.push_back(static_cast<unsigned int>(links.groupNodes.size()));
+      links.groupNodes.push_back(i);
+    }
+  }
+  links.groupOffsets.push_back(static_cast<unsigned int>(links.groupNodes.size()));
+
+  // The intra-layer links by source index, each row sorted by target index
+  const std::size_t numIntraLinks = build.intraLinks.size();
+  links.offsets.assign(numNodes + 1, 0);
+  std::vector<unsigned int> sourceIndex(numIntraLinks);
+  for (std::size_t i = 0; i < numIntraLinks; ++i) {
+    sourceIndex[i] = indexOf(build.intraLinks[i].source);
+    ++links.offsets[sourceIndex[i] + 1];
+  }
+  for (unsigned int i = 0; i < numNodes; ++i) {
+    links.offsets[i + 1] += links.offsets[i];
+  }
+  std::vector<std::pair<unsigned int, double>> rows(numIntraLinks);
+  {
+    std::vector<unsigned int> next(links.offsets.begin(), links.offsets.end() - 1);
+    for (std::size_t i = 0; i < numIntraLinks; ++i) {
+      rows[next[sourceIndex[i]]++] = { indexOf(build.intraLinks[i].target), build.intraLinks[i].weight };
+    }
+  }
+  links.targets.resize(numIntraLinks);
+  links.weights.resize(numIntraLinks);
+  for (unsigned int s = 0; s < numNodes; ++s) {
+    std::sort(rows.begin() + links.offsets[s], rows.begin() + links.offsets[s + 1]);
+  }
+  for (std::size_t i = 0; i < numIntraLinks; ++i) {
+    links.targets[i] = rows[i].first;
+    links.weights[i] = rows[i].second;
+  }
+  links.build.reset();
+
+  // The sums the scales apply to, here once for the flow and for every total
+  const unsigned int numGroups = links.numGroups();
+  links.intraWeight.assign(numNodes, 0.0);
+  links.groupWeight.assign(numGroups, 0.0);
+  links.groupIntraDegree.assign(numGroups, 0);
+  for (unsigned int group = 0; group < numGroups; ++group) {
+    for (unsigned int i = links.groupOffsets[group]; i < links.groupOffsets[group + 1]; ++i) {
+      const unsigned int u = links.groupNodes[i];
+      for (unsigned int e = links.offsets[u]; e < links.offsets[u + 1]; ++e) {
+        links.intraWeight[u] += links.weights[e];
+      }
+      links.groupWeight[group] += links.intraWeight[u];
+      links.groupIntraDegree[group] += links.intraDegree(u);
+    }
+  }
+
+  // The network's totals for the links the factored form stands for, per source node first
+  double sumLinkWeight = 0.0;
+  double sumSelfLinkWeight = 0.0;
+  for (unsigned int s = 0; s < numNodes; ++s) {
+    sumLinkWeight += links.outWeight(s);
+    sumSelfLinkWeight += links.selfLinkWeight(s);
+  }
+  m_sumLinkWeight += sumLinkWeight;
+  m_totalLinkWeightAdded += sumLinkWeight;
+  m_sumSelfLinkWeight += sumSelfLinkWeight;
+
+  // No link is stored as a link of its own
+  m_linkOffsets.assign(numNodes + 1, 0);
+  std::vector<unsigned int>().swap(m_linkTargets);
+  std::vector<double>().swap(m_linkWeights);
+  std::vector<double>().swap(m_linkFlows);
+  m_outWeights.clear();
+}
+
+void StateNetwork::materializeImplicitLinks()
+{
+  if (!m_implicitLinks) {
+    return;
+  }
+  if (m_implicitLinks->numLinks > std::numeric_limits<unsigned int>::max()) {
+    throw std::runtime_error(fmt::format(FMT_STRING("The multilayer network stands for {} links between state nodes, more than can be stored as links of their own."), m_implicitLinks->numLinks));
+  }
+  // The links go to the build buffer, as if added one by one, and the next finalize
+  // builds the CSR from it. The link counts and weight sums already describe them.
+  ensureFinalized();
+  std::vector<LinkTriple> buffer;
+  buffer.reserve(m_numLinks);
+  forEachLink([&](unsigned int s, unsigned int t, double weight, double&) {
+    buffer.push_back({ m_nodeIds[s], m_nodeIds[t], weight });
+  });
+  m_implicitLinks.reset();
+  m_linkBuffer.swap(buffer);
+  m_rawLinkCount = static_cast<unsigned int>(m_linkBuffer.size());
+  m_linkOffsets.clear();
+  m_outWeights.clear();
+  m_linksFinalized = false;
+}
+
+double StateNetwork::sumLinkFlow() const
+{
+  ensureFinalized();
+  double sum = 0.0;
+  if (!m_implicitLinks) {
+    for (const double flow : m_linkFlows)
+      sum += flow;
+    return sum;
+  }
+  const ImplicitLinks& links = *m_implicitLinks;
+  for (unsigned int s = 0; s < links.numNodes(); ++s)
+    sum += links.outFlow(s);
+  return sum;
 }
 
 void StateNetwork::deriveOutWeightsIfNeeded()
@@ -810,6 +1150,16 @@ void StateNetwork::deriveOutWeightsIfNeeded()
     return;
   }
   ensureFinalized(); // mode A: m_numLinks/CSR are only valid after finalize
+  if (m_implicitLinks) {
+    std::vector<double> outWeights(m_nodeIds.size(), 0.0);
+    forEachLink([&](unsigned int s, unsigned int, double weight, double&) { outWeights[s] += weight; });
+    for (unsigned int s = 0; s < m_nodeIds.size(); ++s) {
+      if (outWeights[s] != 0.0) {
+        m_outWeights[m_nodeIds[s]] = outWeights[s];
+      }
+    }
+    return;
+  }
   for (unsigned int s = 0; s < m_nodeIds.size(); ++s) {
     double w = 0.0;
     for (unsigned int e = m_linkOffsets[s]; e < m_linkOffsets[s + 1]; ++e) {

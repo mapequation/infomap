@@ -13,11 +13,13 @@
 #include "Config.h"
 #ifndef SWIG
 #include "ClusterMap.h"
+#include "InputFile.h"
 #endif
 #include "../core/StateNetwork.h"
 
 #include <limits>
 #include <map>
+#include <unordered_map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -37,7 +39,14 @@ private:
   std::map<LayerNode, std::map<unsigned int, double>> m_interLinks;
   // { layer -> { physId -> stateId }}
   std::map<unsigned int, std::map<unsigned int, unsigned int>> m_layerNodeToStateId;
-  std::map<unsigned int, std::map<unsigned int, double>> m_sumIntraOutWeight;
+  // The same map flattened into a hash table, which addMultilayerNode looks up for
+  // every link endpoint: two std::map walks per endpoint dominated reading
+  // multilayer input.
+  std::unordered_map<unsigned long long, unsigned int> m_stateIdByLayerNode;
+  static unsigned long long layerNodeKey(unsigned int layerId, unsigned int physicalId)
+  {
+    return static_cast<unsigned long long>(layerId) << 32 | physicalId;
+  }
   unsigned int m_numInterLayerLinks = 0;
   unsigned int m_numIntraLayerLinks = 0;
   unsigned int m_maxNodeIdInIntraLayerNetworks = 0;
@@ -53,6 +62,12 @@ private:
   // Hierarchical, reusing the same TreePaths model as a .tree cluster file.
   // Internal plumbing (JSON parser -> initTrialPartition); not a binding API.
   TreePaths m_initialPartitionPaths;
+
+  InputIdentity m_inputIdentity;
+  InputIdentity m_metaDataIdentity;
+  // Whether the inter-layer links were simulated by relaxation, as they are for intra-layer
+  // links given without inter-layer links. Only then are the relax rate and limits read.
+  bool m_haveSimulatedInterLayerLinks = false;
 #endif
 
 public:
@@ -99,6 +114,10 @@ public:
 #ifndef SWIG
   void addInitialPartitionPath(unsigned int nodeId, const Path& path, TreeLeafIdType idType);
   const TreePaths& initialPartitionPaths() const { return m_initialPartitionPaths; }
+  // The files the last readInputData() and readMetaData() read.
+  const InputIdentity& inputIdentity() const { return m_inputIdentity; }
+  const InputIdentity& metaDataIdentity() const { return m_metaDataIdentity; }
+  bool haveSimulatedInterLayerLinks() const { return m_haveSimulatedInterLayerLinks; }
 #endif
 
   bool isMultilayerNetwork() const { return !m_layerNodeToStateId.empty(); }
@@ -138,6 +157,10 @@ public:
 private:
   void generateStateNetworkFromMultilayerWithSimulatedInterLinksBasedOnLayerSimilarity();
   void generateStateNetworkFromMultilayerWithSimulatedInterLinksBasedOnNodeStrength();
+  // Keep the links of that state network in factored form (see StateNetwork::ImplicitLinks)
+  // instead of adding them one by one. False if it has no such form: nothing is entered then,
+  // apart from state nodes the expansion creates too, with the same ids.
+  bool generateImplicitStateNetworkFromMultilayer();
   void generateStateNetworkFromMultilayerWithSimulatedInterLinksBasedOnNodeStrengthRegularized();
 
 public:

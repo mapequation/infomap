@@ -37,14 +37,11 @@ struct LinkResult {
 };
 #endif
 
-// Single-traversal bulk node data for the Python (and JS) bindings. Excluded
-// from the R binding (#ifndef SWIGR): R wraps the struct as an undocumented S4
-// class, which trips an R CMD check WARNING, and R has no use for the Python
-// extractor. The C++ compiler and the Python/JS SWIG passes leave SWIGR
-// undefined, so the struct stays available there. Parallel std::vector columns
-// reuse the existing vector_uint/vector_double SWIG templates; the ragged path
-// is stored CSR-style (flat values + lengths).
-#ifndef SWIGR
+// Single-traversal bulk node data for the bindings. Python wraps the parallel
+// std::vector columns with the vector_uint/vector_double SWIG templates; R
+// converts the whole struct to a named list of vectors (see the SWIGR typemaps
+// in interfaces/swig/Infomap.i). The ragged path is stored CSR-style (flat
+// values + lengths).
 struct NodeData {
   std::vector<unsigned int> node_id; // physicalId
   std::vector<unsigned int> state_id; // stateId
@@ -57,7 +54,6 @@ struct NodeData {
   std::vector<unsigned int> path_flat; // CSR values: all path entries concatenated
   std::vector<unsigned int> path_len; // CSR lengths: per-node path length
 };
-#endif
 
 // Wrapper class for the Python API
 struct InfomapWrapper : public InfomapBase {
@@ -79,7 +75,7 @@ public:
     // Several accumulated files are a union no single path identifies, so it
     // gets no identity rather than the last file's.
     //
-    // The identity is hashed here, from the bytes just parsed -- not at run
+    // The identity is of the bytes just parsed, not of the file at run
     // start. A file edited or deleted between read_file() and run() would
     // otherwise be hashed in the name of a partition computed from the old
     // content.
@@ -111,7 +107,7 @@ public:
     if (!path.empty())
       m_readInputPaths.push_back(path);
     m_inputIdentityFromRead = (m_readInputPaths.size() == 1 && !m_networkHasInMemoryContent)
-        ? infomap::inputIdentity(m_readInputPaths.front())
+        ? m_network.inputIdentity()
         : InputIdentity();
   }
 
@@ -173,11 +169,38 @@ public:
     noteInMemoryMutation();
     m_network.addNode(id, std::move(name), weight);
   }
+  // The batch setters (addNodes, addNames, addStateNodes) call the scalar
+  // overload with the same columns once per id; see StateNetwork.
+  void addNodes(const std::vector<unsigned int>& ids)
+  {
+    noteInMemoryMutation();
+    m_network.addNodes(ids);
+  }
+  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names)
+  {
+    noteInMemoryMutation();
+    m_network.addNodes(ids, names);
+  }
+  void addNodes(const std::vector<unsigned int>& ids, const std::vector<double>& weights)
+  {
+    noteInMemoryMutation();
+    m_network.addNodes(ids, weights);
+  }
+  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names, const std::vector<double>& weights)
+  {
+    noteInMemoryMutation();
+    m_network.addNodes(ids, names, weights);
+  }
 
   void addName(unsigned int id, const std::string& name)
   {
     noteInMemoryMutation();
     m_network.addName(id, name);
+  }
+  void addNames(const std::vector<unsigned int>& ids, const std::vector<std::string>& names)
+  {
+    noteInMemoryMutation();
+    m_network.addNames(ids, names);
   }
   std::string getName(unsigned int id) const
   {
@@ -203,16 +226,6 @@ public:
     return stateNames;
   }
 
-  // Name of a single state node, or "" if the id is unknown or unnamed. The
-  // scalar counterpart of getStateNames(), mirroring getName(); the R binding
-  // walks state nodes calling this since SWIG-R exposes std::map opaquely.
-  std::string getStateName(unsigned int stateId) const
-  {
-    const auto& nodes = m_network.nodes();
-    auto it = nodes.find(stateId);
-    return it != nodes.end() ? it->second.name : "";
-  }
-
   void addPhysicalNode(unsigned int id, const std::string& name = "")
   {
     noteInMemoryMutation();
@@ -227,6 +240,36 @@ public:
   {
     noteInMemoryMutation();
     m_network.addStateNode(id, physId, std::move(name));
+  }
+  void addStateNode(unsigned int id, unsigned int physId, double weight)
+  {
+    noteInMemoryMutation();
+    m_network.addStateNode(id, physId, weight);
+  }
+  void addStateNode(unsigned int id, unsigned int physId, std::string name, double weight)
+  {
+    noteInMemoryMutation();
+    m_network.addStateNode(id, physId, std::move(name), weight);
+  }
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds)
+  {
+    noteInMemoryMutation();
+    m_network.addStateNodes(ids, physIds);
+  }
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names)
+  {
+    noteInMemoryMutation();
+    m_network.addStateNodes(ids, physIds, names);
+  }
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<double>& weights)
+  {
+    noteInMemoryMutation();
+    m_network.addStateNodes(ids, physIds, weights);
+  }
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names, const std::vector<double>& weights)
+  {
+    noteInMemoryMutation();
+    m_network.addStateNodes(ids, physIds, names, weights);
   }
 
   void addLink(unsigned int sourceId, unsigned int targetId, double weight = 1.0)
@@ -345,9 +388,7 @@ public:
   }
 
   // Single-traversal bulk node data; NodeData is defined at namespace scope
-  // (above) so SWIG wraps its parallel-vector members for Python. Excluded from
-  // the R binding together with NodeData (see the struct's #ifndef SWIGR note).
-#ifndef SWIGR
+  // (above) so SWIG can convert it for each binding.
   NodeData getNodeData(int level = 1, bool states = false)
   {
     // Mirror _results.get_nodes: physical iterator for higher-order networks
@@ -357,10 +398,8 @@ public:
     }
     return collectLeafData(iterLeafNodes(level));
   }
-#endif
 
 private:
-#ifndef SWIGR
   template <typename Iter>
   NodeData collectLeafData(Iter it) const
   {
@@ -382,7 +421,6 @@ private:
     }
     return d;
   }
-#endif
 
 public:
   using InfomapBase::codelength;

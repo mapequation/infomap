@@ -81,3 +81,37 @@ TEST_CASE("ProgramInterface requires explicit JSON parameter metadata [fast][cor
 }
 
 } // namespace
+
+TEST_CASE("Arguments are split at blanks outside double quotes")
+{
+  using infomap::splitArguments;
+  using Parts = std::vector<std::string>;
+
+  CHECK(splitArguments("") == Parts {});
+  CHECK(splitArguments("  a\tb\n") == Parts { "a", "b" });
+  CHECK(splitArguments("\"my net.net\" out") == Parts { "my net.net", "out" });
+  CHECK(splitArguments("--out-name \"a  b\"") == Parts { "--out-name", "a  b" });
+  CHECK(splitArguments("pre\"mid dle\"post") == Parts { "premid dlepost" });
+  CHECK(splitArguments("\"say \"\"hi\"\"\"") == Parts { "say \"hi\"" });
+  CHECK(splitArguments("\"\" x") == Parts { "", "x" });
+  CHECK(splitArguments("C:\\dir\\ \"C:\\my dir\\\"") == Parts { "C:\\dir\\", "C:\\my dir\\" });
+  CHECK(splitArguments("it's") == Parts { "it's" });
+  CHECK_THROWS_WITH_AS(splitArguments("\"open"), "A double quote in the arguments is not closed.", std::runtime_error);
+}
+
+TEST_CASE("A quoted argument splits back into itself")
+{
+  using infomap::quoteArgument;
+  using infomap::splitArguments;
+
+  CHECK(quoteArgument("plain") == "plain");
+  CHECK(quoteArgument("C:\\dir\\file.net") == "C:\\dir\\file.net");
+  CHECK(quoteArgument("my net.net") == "\"my net.net\"");
+  CHECK(quoteArgument("") == "\"\"");
+
+  const std::vector<std::string> arguments = { "my net.net", "", "a\tb", "say \"hi\"", "\"", "C:\\my dir\\", "--flag", "x  y" };
+  std::string joined;
+  for (const auto& argument : arguments)
+    joined += quoteArgument(argument) + " ";
+  CHECK(splitArguments(joined) == arguments);
+}
