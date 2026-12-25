@@ -96,45 +96,54 @@ test_that("construct_args returns no leading whitespace", {
   expect_false(grepl("^\\s", rendered))
 })
 
-# The rendered string is split on whitespace by the engine, with no quoting, so a
-# whitespace-bearing value does not stay one token: an out_name of "my run" used
-# to render "--out-name my run", truncating the name to "my" and letting "run"
-# become the output directory, at exit 0. Quoting cannot fix it -- the C++ side
-# does not strip quotes -- so the value is refused instead.
-test_that("whitespace in a string value is refused, naming the option", {
-  expect_error(
+# The engine splits its argument string at blanks outside double quotes, so a
+# value with a blank in it is quoted when it is rendered and stays one value.
+test_that("a string value with a blank is quoted when rendered", {
+  expect_match(
     construct_args(NULL, infomap_options(out_name = "my run")),
-    "out_name.*contains whitespace"
+    "--out-name \"my run\"",
+    fixed = TRUE
   )
-  expect_error(
+  expect_match(
     construct_args(NULL, infomap_options(cluster_data = "a b.clu")),
-    "cluster_data.*contains whitespace"
+    "--cluster-data \"a b.clu\"",
+    fixed = TRUE
   )
-  expect_error(
+  expect_match(
     construct_args(NULL, infomap_options(meta_data = "meta data.txt")),
-    "meta_data.*contains whitespace"
+    "--meta-data \"meta data.txt\"",
+    fixed = TRUE
   )
 })
 
-# The check runs on the rendered text, not on is.character(value), so a value that
-# is not a character vector but renders with whitespace is caught too. A factor is
-# the likely one (values arriving from a data.frame column); a POSIXct is the one
-# nobody would think to enumerate -- as.character() gives it a space of its own.
-test_that("whitespace is caught whatever type produced it", {
-  expect_error(
-    construct_args(NULL, infomap_options(out_name = factor("my run"))),
-    "out_name = \"my run\" contains whitespace"
+test_that("a double quote in a string value is doubled when rendered", {
+  expect_match(
+    construct_args(NULL, infomap_options(out_name = "say \"hi\"")),
+    "--out-name \"say \"\"hi\"\"\"",
+    fixed = TRUE
   )
-  expect_error(
+})
+
+# The quoting runs on the rendered text, not on is.character(value), so a value
+# that is not a character vector but renders with a blank is quoted too. A
+# factor is the likely one (values arriving from a data.frame column); a POSIXct
+# is the one nobody would think to enumerate.
+test_that("a blank is quoted whatever type produced it", {
+  expect_match(
+    construct_args(NULL, infomap_options(out_name = factor("my run"))),
+    "--out-name \"my run\"",
+    fixed = TRUE
+  )
+  expect_match(
     construct_args(
       NULL,
       infomap_options(
         out_name = as.POSIXct("2026-07-26 08:30:00", tz = "UTC")
       )
     ),
-    "contains whitespace"
+    "--out-name \"2026-07-26 08:30:00\"",
+    fixed = TRUE
   )
-  # A type whose rendering has no whitespace is still rendered, as before.
   expect_match(
     construct_args(NULL, infomap_options(out_name = as.Date("2026-07-26"))),
     "--out-name 2026-07-26",
@@ -142,7 +151,7 @@ test_that("whitespace is caught whatever type produced it", {
   )
 })
 
-test_that("whitespace-free values of the same options still render", {
+test_that("values without blanks are rendered as they are", {
   rendered <- construct_args(
     NULL,
     infomap_options(out_name = "my-run", cluster_data = "seed.clu")

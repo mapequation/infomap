@@ -14,6 +14,8 @@ boundary instead of importing the SWIG layer directly.
 
 from __future__ import annotations
 
+from array import array
+from types import SimpleNamespace
 from typing import Any
 
 from ._bindings import InfomapIterator as InfomapIterator
@@ -58,6 +60,22 @@ def _with_owner(proxy, owner):
     return proxy
 
 
+# The columns of the engine's node table, in the order it hands them over, with
+# their C types (``unsigned int`` and ``double``) as ``array`` typecodes.
+_NODE_COLUMNS = {
+    "node_id": "I",
+    "state_id": "I",
+    "module_id": "I",
+    "flow": "d",
+    "depth": "I",
+    "layer_id": "I",
+    "child_index": "I",
+    "modular_centrality": "d",
+    "path_flat": "I",
+    "path_len": "I",
+}
+
+
 class Core:
     def __init__(self, args):
         # Argument/config errors ("Unrecognized option: ...", option
@@ -91,14 +109,30 @@ class Core:
     def get_node_data(self, level=1, states=False):
         """Single-traversal bulk node data over the result tree.
 
-        Returns the SWIG ``NodeData`` snapshot of parallel columns
-        (``node_id``, ``state_id``, ``module_id``, ``flow``, ``depth``,
-        ``layer_id``, ``child_index``) plus the CSR-encoded ragged path
-        (``path_flat`` + ``path_len``). The canonical bulk-extraction entry
-        point for ``Result``; mirrors the iterator choice of the legacy
-        per-node accessors.
+        Returns parallel columns (``node_id``, ``state_id``, ``module_id``,
+        ``flow``, ``depth``, ``layer_id``, ``child_index``,
+        ``modular_centrality``) plus the CSR-encoded ragged path (``path_flat``
+        + ``path_len``), each an ``array`` of the engine's own C type: a copy
+        that is compact, picklable and independent of the engine. The canonical
+        bulk-extraction entry point for ``Result``; mirrors the iterator choice
+        of the legacy per-node accessors.
         """
-        return self._im.getNodeData(level, states)
+        columns = self._im.nodeColumns(level, states)
+        return SimpleNamespace(
+            **{
+                name: array(typecode, column)
+                for (name, typecode), column in zip(
+                    _NODE_COLUMNS.items(), columns, strict=True
+                )
+            }
+        )
+
+    def get_link_columns(self, flow=False):
+        """The links as ``(source, target, weight)`` columns, or with their flow
+        as the third, ordered by source and target id. ``array`` objects, as in
+        ``get_node_data``."""
+        sources, targets, values = self._im.linkColumns(flow)
+        return array("I", sources), array("I", targets), array("d", values)
 
     def __getattr__(self, name: str) -> Any:
         # Only called for attributes missing on Core itself. Guard against

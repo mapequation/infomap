@@ -20,9 +20,7 @@ struct FlowData {
   double enterFlow = 0.0;
   double exitFlow = 0.0;
   double teleportFlow = 0.0;
-  double teleportSourceFlow = 0.0;
   double teleportWeight = 0.0;
-  double danglingFlow = 0.0;
 
   FlowData() = default;
   FlowData(double flow) : flow(flow) {}
@@ -33,9 +31,7 @@ struct FlowData {
     enterFlow += other.enterFlow;
     exitFlow += other.exitFlow;
     teleportFlow += other.teleportFlow;
-    teleportSourceFlow += other.teleportSourceFlow;
     teleportWeight += other.teleportWeight;
-    danglingFlow += other.danglingFlow;
     return *this;
   }
 
@@ -45,17 +41,14 @@ struct FlowData {
     enterFlow -= other.enterFlow;
     exitFlow -= other.exitFlow;
     teleportFlow -= other.teleportFlow;
-    teleportSourceFlow -= other.teleportSourceFlow;
     teleportWeight -= other.teleportWeight;
-    danglingFlow -= other.danglingFlow;
     return *this;
   }
 
   friend std::ostream& operator<<(std::ostream& out, const FlowData& data)
   {
     return out << "flow: " << data.flow << ", enter: " << data.enterFlow << ", exit: " << data.exitFlow
-               << ", teleWeight: " << data.teleportWeight << ", danglingFlow: " << data.danglingFlow
-               << ", teleFlow: " << data.teleportFlow;
+               << ", teleWeight: " << data.teleportWeight << ", teleFlow: " << data.teleportFlow;
   }
 };
 

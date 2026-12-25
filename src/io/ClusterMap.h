@@ -10,6 +10,8 @@
 #ifndef CLUSTER_MAP_H_
 #define CLUSTER_MAP_H_
 
+#include "InputFile.h"
+
 #include <cstdint>
 #include <string>
 #include <map>
@@ -96,20 +98,23 @@ public:
   //! The file the last readClusterData() call parsed; empty before any read.
   const std::string& filename() const noexcept { return m_filename; }
 
+  const InputIdentity& identity() const noexcept { return m_identity; }
+
   TreeLeafIdType treeLeafIdType() const noexcept { return m_treeLeafIdType; }
 
   // Only ever non-empty for a clu file. The tree reader has its own report for the
   // same situation, which it can make more precise because a tree row carries a
   // path it can pair with a state id -- see normalizeTreePaths.
 private:
-  void readTree(const std::string& filename, bool includeFlow, const std::map<unsigned int, std::map<unsigned int, unsigned int>>* layerNodeToStateId = nullptr);
-  void readClu(const std::string& filename, bool includeFlow, const std::map<unsigned int, std::map<unsigned int, unsigned int>>* layerNodeToStateId = nullptr);
+  void readTree(InputFile& file, bool includeFlow, const std::map<unsigned int, std::map<unsigned int, unsigned int>>* layerNodeToStateId = nullptr);
+  void readClu(InputFile& file, bool includeFlow, const std::map<unsigned int, std::map<unsigned int, unsigned int>>* layerNodeToStateId = nullptr);
 
   PartitionRows m_partition;
   std::map<unsigned int, double> m_flowData;
   TreePaths m_treePaths;
   std::string m_extension;
   std::string m_filename;
+  InputIdentity m_identity;
   bool m_isHigherOrder = false;
   bool m_hasTreeLeafIdType = false;
   TreeLeafIdType m_treeLeafIdType = TreeLeafIdType::physical;

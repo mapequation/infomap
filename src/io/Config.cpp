@@ -377,7 +377,7 @@ namespace {
   // lines of English on the process's stdout, flushed at exit after everything the
   // Python program had written, against its documented quiet-by-default contract.
   //
-  // Split on whitespace, the way tokenizeArgs does, and compared whole, so
+  // Split by splitArguments, as the parser does, and compared whole, so
   // "--silentish" does not match; there is no short form. The parser accepts the
   // --no-<option> negation and lets the last occurrence win (verified:
   // "--silent --no-silent" parses to silent = false and the reverse to true), so
@@ -397,9 +397,14 @@ namespace {
   bool flagsRequestSilence(const std::string& flags)
   {
     bool silent = false;
-    std::istringstream stream(flags);
-    std::string token;
-    while (stream >> token) {
+    std::vector<std::string> tokens;
+    try {
+      tokens = splitArguments(flags);
+    } catch (const std::runtime_error&) {
+      // An unclosed quote. The parser reports it, under the default silence.
+      return silent;
+    }
+    for (const auto& token : tokens) {
       if (token == "--silent")
         silent = true;
       else if (token == "--no-silent")

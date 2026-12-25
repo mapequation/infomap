@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,error,"A link line whose weight cannot be read is refused, as is text glued to the last node id or to the weight. 1 2 abc and 1 2 1,5 were read with weight 1, 1 2 2.5abc with weight 2.5 and 1 2n as a link to node 2. A column after a readable weight is still ignored.",,1577
