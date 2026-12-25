@@ -193,8 +193,16 @@ public:
    */
   void getRandomizedIndexVector(std::vector<unsigned int>& randomOrder)
   {
-    unsigned int size = randomOrder.size();
     std::iota(randomOrder.begin(), randomOrder.end(), 0u);
+    shuffle(randomOrder);
+  }
+
+  /**
+   * Put the elements in random order
+   */
+  void shuffle(std::vector<unsigned int>& randomOrder)
+  {
+    unsigned int size = randomOrder.size();
     for (unsigned int i = 0; i < size; ++i)
       std::swap(randomOrder[i], randomOrder[i + randInt(0, size - i - 1)]);
   }
