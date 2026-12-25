@@ -111,6 +111,8 @@ protected:
 
   void initPartition() override;
 
+  void releaseSearchBuffers() override;
+
   void moveActiveNodesToPredefinedModules(const std::vector<unsigned int>& modules) override;
 
   bool moveNodeToPredefinedModule(InfoNode& current, unsigned int module);
@@ -447,6 +449,25 @@ void InfomapOptimizer<Objective>::initPartition()
   }
 
   m_objective.initPartition(network);
+}
+
+template <typename Objective>
+void InfomapOptimizer<Objective>::releaseSearchBuffers()
+{
+  // Assigning an empty vector frees the memory, which clear() does not
+  m_moduleFlowData = std::vector<FlowDataType>();
+  m_moduleMembers = std::vector<unsigned int>();
+  m_emptyModules = std::vector<unsigned int>();
+  m_nodeEnumeration = std::vector<unsigned int>();
+  m_moduleEnumeration = std::vector<unsigned int>();
+  m_deltaFlow = VectorMap<DeltaFlowDataType>();
+  m_threadDeltaFlow = std::vector<VectorMap<DeltaFlowDataType>>();
+  m_threadModuleEnumeration = std::vector<std::vector<unsigned int>>();
+  m_moveProposals = std::vector<ParallelMoveProposal>();
+  m_randomMoveTargets = std::vector<unsigned int>();
+  m_randomMoveTargetOffsets = std::vector<unsigned int>();
+  m_acceptedProposalIndices = std::vector<unsigned int>();
+  m_moduleTouchedSweep = std::vector<unsigned int>();
 }
 
 template <typename Objective>
