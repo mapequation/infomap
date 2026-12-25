@@ -230,9 +230,7 @@ class FlowData(object):
     enterFlow = property(_infomap.FlowData_enterFlow_get, _infomap.FlowData_enterFlow_set)
     exitFlow = property(_infomap.FlowData_exitFlow_get, _infomap.FlowData_exitFlow_set)
     teleportFlow = property(_infomap.FlowData_teleportFlow_get, _infomap.FlowData_teleportFlow_set)
-    teleportSourceFlow = property(_infomap.FlowData_teleportSourceFlow_get, _infomap.FlowData_teleportSourceFlow_set)
     teleportWeight = property(_infomap.FlowData_teleportWeight_get, _infomap.FlowData_teleportWeight_set)
-    danglingFlow = property(_infomap.FlowData_danglingFlow_get, _infomap.FlowData_danglingFlow_set)
 
     def __init__(self, *args):
         _infomap.FlowData_swiginit(self, _infomap.new_FlowData(*args))
@@ -502,8 +500,7 @@ class InfoNode(object):
     collapsedLastChild = property(_infomap.InfoNode_collapsedLastChild_get, _infomap.InfoNode_collapsedLastChild_set)
     codelength = property(_infomap.InfoNode_codelength_get, _infomap.InfoNode_codelength_set)
     dirty = property(_infomap.InfoNode_dirty_get, _infomap.InfoNode_dirty_set)
-    physicalNodes = property(_infomap.InfoNode_physicalNodes_get, _infomap.InfoNode_physicalNodes_set)
-    stateNodes = property(_infomap.InfoNode_stateNodes_get, _infomap.InfoNode_stateNodes_set)
+    dangling = property(_infomap.InfoNode_dangling_get, _infomap.InfoNode_dangling_set)
 
     def __init__(self, *args):
         _infomap.InfoNode_swiginit(self, _infomap.new_InfoNode(*args))
@@ -1054,8 +1051,7 @@ class InfomapIterator(object):
     collapsedLastChild = property(_infomap.InfomapIterator_collapsedLastChild_get, _infomap.InfomapIterator_collapsedLastChild_set)
     codelength = property(_infomap.InfomapIterator_codelength_get, _infomap.InfomapIterator_codelength_set)
     dirty = property(_infomap.InfomapIterator_dirty_get, _infomap.InfomapIterator_dirty_set)
-    physicalNodes = property(_infomap.InfomapIterator_physicalNodes_get, _infomap.InfomapIterator_physicalNodes_set)
-    stateNodes = property(_infomap.InfomapIterator_stateNodes_get, _infomap.InfomapIterator_stateNodes_set)
+    dangling = property(_infomap.InfomapIterator_dangling_get, _infomap.InfomapIterator_dangling_set)
 
     def getMetaData(self, dimension=0):
         return _infomap.InfomapIterator_getMetaData(self, dimension)
@@ -1762,8 +1758,7 @@ class InfomapParentIterator(object):
     collapsedLastChild = property(_infomap.InfomapParentIterator_collapsedLastChild_get, _infomap.InfomapParentIterator_collapsedLastChild_set)
     codelength = property(_infomap.InfomapParentIterator_codelength_get, _infomap.InfomapParentIterator_codelength_set)
     dirty = property(_infomap.InfomapParentIterator_dirty_get, _infomap.InfomapParentIterator_dirty_set)
-    physicalNodes = property(_infomap.InfomapParentIterator_physicalNodes_get, _infomap.InfomapParentIterator_physicalNodes_set)
-    stateNodes = property(_infomap.InfomapParentIterator_stateNodes_get, _infomap.InfomapParentIterator_stateNodes_set)
+    dangling = property(_infomap.InfomapParentIterator_dangling_get, _infomap.InfomapParentIterator_dangling_set)
 
     def getMetaData(self, dimension=0):
         return _infomap.InfomapParentIterator_getMetaData(self, dimension)

@@ -18,6 +18,7 @@
 #include "iterators/infomapIterators.h"
 #include "iterators/IterWrapper.h"
 #include "../utils/MetaCollection.h"
+#include "../utils/SlimVector.h"
 
 #include <stdexcept>
 #include <memory>
@@ -115,9 +116,13 @@ public:
   InfoNode* collapsedLastChild = nullptr;
   double codelength = 0.0; // TODO: Better design for hierarchical stuff!?
   bool dirty = false;
+  bool dangling = false; // Whether a leaf node has no out-link in the network
 
-  std::vector<PhysData> physicalNodes;
-  std::vector<unsigned int> stateNodes; // For physically aggregated nodes
+#ifndef SWIG
+  // Empty except on networks with state nodes
+  SlimVector<PhysData> physicalNodes;
+  SlimVector<unsigned int> stateNodes; // For physically aggregated nodes
+#endif
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   // Lossy map equation leaf aggregates, additive over contained leaf nodes:
@@ -183,6 +188,7 @@ public:
         collapsedLastChild(other.collapsedLastChild),
         codelength(other.codelength),
         dirty(other.dirty),
+        dangling(other.dangling),
         physicalNodes(other.physicalNodes),
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
         lossyEntropy(other.lossyEntropy),
@@ -221,6 +227,7 @@ public:
     collapsedLastChild = other.collapsedLastChild;
     codelength = other.codelength;
     dirty = other.dirty;
+    dangling = other.dangling;
     physicalNodes = other.physicalNodes;
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
     lossyEntropy = other.lossyEntropy;
@@ -563,9 +570,9 @@ private:
     && !defined(_LIBCPP_DEBUG) && !(defined(_LIBCPP_DEBUG_LEVEL) && _LIBCPP_DEBUG_LEVEL > 0) \
     && !(defined(_ITERATOR_DEBUG_LEVEL) && _ITERATOR_DEBUG_LEVEL > 0)
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-static_assert(sizeof(InfoNode) <= 288, "InfoNode grew beyond the shrink target (lossy build)");
+static_assert(sizeof(InfoNode) <= 272, "InfoNode grew beyond the shrink target (lossy build)");
 #else
-static_assert(sizeof(InfoNode) <= 272, "InfoNode grew beyond the shrink target");
+static_assert(sizeof(InfoNode) <= 256, "InfoNode grew beyond the shrink target");
 #endif
 #endif
 
