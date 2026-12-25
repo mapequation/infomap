@@ -27,6 +27,24 @@ Exposes the node's ids, flow, and position in the tree as properties.";
 /* Parse the header file to generate wrappers */
 %include "src/core/InfoNode.h"
 
+// The ids of the state nodes that a leaf of the physical iterators stands for, empty on
+// other nodes. The engine keeps them in a type of its own, which is not wrapped, so they
+// are read as a copy.
+%naturalvar infomap::InfoNode::stateNodes;
+%extend infomap::InfoNode
+{
+    const std::vector<unsigned int> stateNodes;
+}
+
+%{
+static const std::vector<unsigned int>& infomap_InfoNode_stateNodes_get(infomap::InfoNode* node)
+{
+    // Outlives the call: the wrapper converts the ids after it returns.
+    static thread_local std::vector<unsigned int> ids;
+    ids.assign(node->stateNodes.begin(), node->stateNodes.end());
+    return ids;
+}
+%}
 
 #ifdef SWIGPYTHON
 %extend infomap::InfoNode

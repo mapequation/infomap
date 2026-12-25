@@ -5785,6 +5785,15 @@ SWIGINTERN std::vector< unsigned int >::iterator std_vector_Sl_unsigned_SS_int_S
 SWIGINTERN std::vector< unsigned int >::iterator std_vector_Sl_unsigned_SS_int_Sg__insert__SWIG_0(std::vector< unsigned int > *self,std::vector< unsigned int >::iterator pos,std::vector< unsigned int >::value_type const &x){ return self->insert(pos, x); }
 SWIGINTERN void std_vector_Sl_unsigned_SS_int_Sg__insert__SWIG_1(std::vector< unsigned int > *self,std::vector< unsigned int >::iterator pos,std::vector< unsigned int >::size_type n,std::vector< unsigned int >::value_type const &x){ self->insert(pos, n, x); }
 
+static const std::vector<unsigned int>& infomap_InfoNode_stateNodes_get(infomap::InfoNode* node)
+{
+    // Outlives the call: the wrapper converts the ids after it returns.
+    static thread_local std::vector<unsigned int> ids;
+    ids.assign(node->stateNodes.begin(), node->stateNodes.end());
+    return ids;
+}
+
+
 /* Includes the header in the wrapper code */
 #include "src/core/iterators/InfomapIterator.h"
 
@@ -5894,6 +5903,17 @@ SWIGINTERN std::deque< unsigned int >::iterator std_deque_Sl_unsigned_SS_int_Sg_
 SWIGINTERN std::deque< unsigned int >::iterator std_deque_Sl_unsigned_SS_int_Sg__erase__SWIG_1(std::deque< unsigned int > *self,std::deque< unsigned int >::iterator first,std::deque< unsigned int >::iterator last){ return self->erase(first, last); }
 SWIGINTERN std::deque< unsigned int >::iterator std_deque_Sl_unsigned_SS_int_Sg__insert__SWIG_0(std::deque< unsigned int > *self,std::deque< unsigned int >::iterator pos,std::deque< unsigned int >::value_type const &x){ return self->insert(pos, x); }
 SWIGINTERN void std_deque_Sl_unsigned_SS_int_Sg__insert__SWIG_1(std::deque< unsigned int > *self,std::deque< unsigned int >::iterator pos,std::deque< unsigned int >::size_type n,std::deque< unsigned int >::value_type const &x){ self->insert(pos, n, x); }
+
+static const std::vector<unsigned int>& infomap_InfomapIterator_stateNodes_get(infomap::InfomapIterator* it)
+{
+    return infomap_InfoNode_stateNodes_get(it->current());
+}
+
+static const std::vector<unsigned int>& infomap_InfomapParentIterator_stateNodes_get(infomap::InfomapParentIterator* it)
+{
+    return infomap_InfoNode_stateNodes_get(it->current());
+}
+
 
 /* Includes the header in the wrapper code */
 #include "src/io/Network.h"
@@ -22430,6 +22450,36 @@ fail:
 }
 
 
+SWIGINTERN PyObject *_wrap_InfoNode_stateNodes_get(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfoNode *arg1 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  PyObject *swig_obj[1] ;
+  std::vector< unsigned int,std::allocator< unsigned int > > *result = 0 ;
+  
+  (void)self;
+  if (!args) SWIG_fail;
+  swig_obj[0] = args;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfoNode, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfoNode_stateNodes_get" "', argument " "1"" of type '" "infomap::InfoNode *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfoNode * >(argp1);
+  {
+    try {
+      result = (std::vector< unsigned int,std::allocator< unsigned int > > *) &infomap_InfoNode_stateNodes_get(arg1);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = swig::from(static_cast< std::vector< unsigned int,std::allocator< unsigned int > > >(*result));
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
 SWIGINTERN PyObject *InfoNode_swigregister(PyObject *SWIGUNUSEDPARM(self), PyObject *args) {
   PyObject *obj = NULL;
   if (!SWIG_Python_UnpackTuple(args, "swigregister", 1, 1, &obj)) return NULL;
@@ -28799,6 +28849,36 @@ SWIGINTERN PyObject *_wrap_InfomapIterator_addOutEdge(PyObject *self, PyObject *
     }
   }
   resultobj = SWIG_Py_Void();
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_InfomapIterator_stateNodes_get(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfomapIterator *arg1 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  PyObject *swig_obj[1] ;
+  std::vector< unsigned int,std::allocator< unsigned int > > *result = 0 ;
+  
+  (void)self;
+  if (!args) SWIG_fail;
+  swig_obj[0] = args;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapIterator, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapIterator_stateNodes_get" "', argument " "1"" of type '" "infomap::InfomapIterator *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapIterator * >(argp1);
+  {
+    try {
+      result = (std::vector< unsigned int,std::allocator< unsigned int > > *) &infomap_InfomapIterator_stateNodes_get(arg1);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = swig::from(static_cast< std::vector< unsigned int,std::allocator< unsigned int > > >(*result));
   return resultobj;
 fail:
   return NULL;
@@ -35760,6 +35840,36 @@ SWIGINTERN PyObject *_wrap_InfomapParentIterator_addOutEdge(PyObject *self, PyOb
     }
   }
   resultobj = SWIG_Py_Void();
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_InfomapParentIterator_stateNodes_get(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfomapParentIterator *arg1 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  PyObject *swig_obj[1] ;
+  std::vector< unsigned int,std::allocator< unsigned int > > *result = 0 ;
+  
+  (void)self;
+  if (!args) SWIG_fail;
+  swig_obj[0] = args;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapParentIterator, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapParentIterator_stateNodes_get" "', argument " "1"" of type '" "infomap::InfomapParentIterator *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapParentIterator * >(argp1);
+  {
+    try {
+      result = (std::vector< unsigned int,std::allocator< unsigned int > > *) &infomap_InfomapParentIterator_stateNodes_get(arg1);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = swig::from(static_cast< std::vector< unsigned int,std::allocator< unsigned int > > >(*result));
   return resultobj;
 fail:
   return NULL;
@@ -60580,6 +60690,7 @@ static PyMethodDef SwigMethods[] = {
 	 { "InfoNode_deleteChildren", _wrap_InfoNode_deleteChildren, METH_O, NULL},
 	 { "InfoNode_reserveEdges", _wrap_InfoNode_reserveEdges, METH_VARARGS, NULL},
 	 { "InfoNode_addOutEdge", _wrap_InfoNode_addOutEdge, METH_VARARGS, NULL},
+	 { "InfoNode_stateNodes_get", _wrap_InfoNode_stateNodes_get, METH_O, NULL},
 	 { "InfoNode_swigregister", InfoNode_swigregister, METH_O, NULL},
 	 { "InfoNode_swiginit", InfoNode_swiginit, METH_VARARGS, NULL},
 	 { "deque_uint_iterator", _wrap_deque_uint_iterator, METH_O, NULL},
@@ -60717,6 +60828,7 @@ static PyMethodDef SwigMethods[] = {
 	 { "InfomapIterator_deleteChildren", _wrap_InfomapIterator_deleteChildren, METH_O, NULL},
 	 { "InfomapIterator_reserveEdges", _wrap_InfomapIterator_reserveEdges, METH_VARARGS, NULL},
 	 { "InfomapIterator_addOutEdge", _wrap_InfomapIterator_addOutEdge, METH_VARARGS, NULL},
+	 { "InfomapIterator_stateNodes_get", _wrap_InfomapIterator_stateNodes_get, METH_O, NULL},
 	 { "InfomapIterator_swigregister", InfomapIterator_swigregister, METH_O, NULL},
 	 { "InfomapIterator_swiginit", InfomapIterator_swiginit, METH_VARARGS, NULL},
 	 { "delete_InfomapModuleIterator", _wrap_delete_InfomapModuleIterator, METH_O, NULL},
@@ -60871,6 +60983,7 @@ static PyMethodDef SwigMethods[] = {
 	 { "InfomapParentIterator_deleteChildren", _wrap_InfomapParentIterator_deleteChildren, METH_O, NULL},
 	 { "InfomapParentIterator_reserveEdges", _wrap_InfomapParentIterator_reserveEdges, METH_VARARGS, NULL},
 	 { "InfomapParentIterator_addOutEdge", _wrap_InfomapParentIterator_addOutEdge, METH_VARARGS, NULL},
+	 { "InfomapParentIterator_stateNodes_get", _wrap_InfomapParentIterator_stateNodes_get, METH_O, NULL},
 	 { "InfomapParentIterator_swigregister", InfomapParentIterator_swigregister, METH_O, NULL},
 	 { "InfomapParentIterator_swiginit", InfomapParentIterator_swiginit, METH_VARARGS, NULL},
 	 { "vector_double_iterator", _wrap_vector_double_iterator, METH_O, NULL},
