@@ -4331,6 +4331,36 @@ unsigned int InfomapBase::dissolveUnprofitableModules()
     return before - after;
   };
 
+  // Pricing the parent reads all its children, which for the modules under a root with
+  // very many of them is quadratic. Most of them do not pay to dissolve, and that shows
+  // from the module's own children: the index codebook of the parent changes only by the
+  // use of its codewords, whichever the objective is. The entropy correction, left out
+  // here, adds to the cost of the codewords lifted. So this is never below the gain, save
+  // for rounding.
+  std::unordered_map<const InfoNode*, double> codewordUse;
+  auto calcCodewordUse = [](const InfoNode& parent) {
+    double use = parent.data.exitFlow;
+    for (const auto& child : parent)
+      use += child.data.enterFlow;
+    return use;
+  };
+  auto upperBoundOfGain = [&](const InfoNode& m) {
+    const InfoNode& parent = *m.parent;
+    auto known = codewordUse.find(&parent);
+    if (known == codewordUse.end())
+      known = codewordUse.emplace(&parent, calcCodewordUse(parent)).first;
+    const double useBefore = known->second;
+    double useAfter = useBefore - m.data.enterFlow;
+    double sumEnterLogEnter = 0.0;
+    for (const auto& child : m) {
+      useAfter += child.data.enterFlow;
+      sumEnterLogEnter += infomath::plogp(child.data.enterFlow);
+    }
+    const double parentDelta = infomath::plogp(useAfter) - infomath::plogp(useBefore) + infomath::plogp(m.data.enterFlow) - sumEnterLogEnter;
+    return m.codelength - parentDelta;
+  };
+  constexpr double roundingMargin = 1e-9;
+
   struct Candidate {
     double gain;
     unsigned int order; // ties go to the earlier offer, so the result is deterministic
@@ -4351,6 +4381,14 @@ unsigned int InfomapBase::dissolveUnprofitableModules()
     const unsigned int version = ++versions[&m];
     if (!isCandidate(m))
       return;
+    if (!m.firstChild->isLeaf() && upperBoundOfGain(m) < minimumCodelengthImprovement - roundingMargin) {
+#if INFOMAP_CHECK_INVARIANTS
+      const double skippedGain = dissolveGain(m);
+      if (skippedGain > minimumCodelengthImprovement)
+        throw std::logic_error("InfomapBase::dissolveUnprofitableModules(): the bound leaves out a module that pays to dissolve");
+#endif
+      return;
+    }
     const double gain = dissolveGain(m);
     if (gain > minimumCodelengthImprovement)
       queue.push({ gain, nextOrder++, version, &m });
@@ -4378,6 +4416,8 @@ unsigned int InfomapBase::dissolveUnprofitableModules()
     top.node->liftChildrenIntoParent();
     top.node->destroyLifted();
     versions.erase(live);
+    codewordUse.erase(top.node);
+    codewordUse[&parent] = calcCodewordUse(parent);
     parent.codelength = calcCodelength(parent);
     ++numDissolved;
 
