@@ -3193,17 +3193,10 @@ void InfomapBase::partition()
       // Neither fine-tuning nor coarse-tuning shortens the code any more
       if (!isMainInfomap() || mergeSuperModules() == 0)
         break;
-      // Tuning starts over from the merged modules, if the merge gains what a tune iteration
-      // must gain to count as an improvement. A smaller gain is kept and ends the search.
-      const double mergedCodelength = getCodelength();
-      const bool tuneAgain = mergedCodelength < newCodelength - initialCodelength * minimumRelativeTuneIterationImprovement;
-      newCodelength = mergedCodelength;
+      // Tuning starts over from the merged modules
+      newCodelength = getCodelength();
       compression = oldCodelength < 1e-16 ? 0.0 : (oldCodelength - newCodelength) / oldCodelength;
       oldCodelength = newCodelength;
-      if (!tuneAgain) {
-        prettyCompression.push_back(logPercent(compression * 100));
-        break;
-      }
       coarseTuned = false;
       doFineTune = false; // Flipped below, so fine-tune next
     }
@@ -3997,13 +3990,19 @@ unsigned int InfomapBase::mergeSuperModules()
 
   setActiveNetworkFromChildrenOfRoot();
   initPartition();
+  const double codelengthBefore = getCodelength();
   // A multilevel search can instead keep the modules and put the super module above them
   // as a level of the hierarchy, which it tries next. There the merge is only for a super
   // module that codes shorter as one module than as its modules with an index codebook
   // above them: once some super modules are merged, the search for that level may no
   // longer find the others.
   const unsigned int numMerged = mergeActiveNodeGroups(superModules, twoLevel ? nullptr : &m_superModuleSearch.superModuleCodelengths);
-  if (numMerged == 0) {
+  // Tuning starts over after a merge, so the merges together must gain what a tune iteration
+  // must gain to count as an improvement. Below that the search ends with the modules it has.
+  const bool isImprovement = numMerged > 0 && getCodelength() < codelengthBefore - m_oneLevelCodelength * minimumRelativeTuneIterationImprovement;
+  if (!isImprovement) {
+    if (numMerged > 0)
+      initPartition();
     restoreConsolidatedOptimizationPointIfNoImprovement(true);
     Console::detail(1, 3, "super-merge: no improvement from {} super modules", numSuperModules);
     return 0;
