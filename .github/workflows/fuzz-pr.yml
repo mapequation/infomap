@@ -1,7 +1,7 @@
 name: Fuzz PR
 
 # A short fuzz run on PRs that touch the code a fuzz target covers: each
-# affected target runs for 60 s, starting from the weekly corpus (fuzz.yml).
+# affected target runs for 60 s, starting from the nightly corpus (fuzz.yml).
 # Non-blocking like fuzz.yml: a separate workflow that ci.yml's CI Summary does
 # not depend on, so it never gates a merge, but it goes RED on a finding. Do NOT
 # add continue-on-error, that would mask the alert.
@@ -26,13 +26,14 @@ on:
       - "mk/test.mk"
       - ".github/workflows/fuzz-pr.yml"
       - ".github/actions/restore-fuzz-corpus/**"
+      - ".github/actions/apt-install/**"
   workflow_dispatch:
 
 permissions:
   contents: read
   # dorny/paths-filter lists the PR's changed files through the API.
   pull-requests: read
-  # restore-fuzz-corpus finds the weekly corpus artifact.
+  # restore-fuzz-corpus finds the nightly corpus artifact.
   actions: read
 
 concurrency:
@@ -94,15 +95,14 @@ jobs:
       - name: Install clang
         # Same packages as fuzz.yml: libclang-rt-dev ships the libFuzzer and
         # ASan runtimes.
-        run: |
-          # A third-party repo in the runner image (azure-cli, chrome, ...) can
-          # 403, which fails `apt-get update` even when the Ubuntu archive we
-          # install from downloaded fine. The install is the real gate.
-          sudo apt-get update || echo "::warning::apt-get update reported errors; continuing to the install"
-          sudo apt-get install -y clang libclang-rt-dev
+        uses: ./.github/actions/apt-install
+        with:
+          packages: |
+            clang
+            libclang-rt-dev
 
-      # The weekly corpus of all three targets, read only: this workflow never
-      # uploads one, so a PR cannot change what the weekly run starts from.
+      # The nightly corpus of all three targets, read only: this workflow never
+      # uploads one, so a PR cannot change what the nightly run starts from.
       # With no artifact the fuzzers start from the seeds, as `make fuzz` does
       # locally.
       - name: Restore fuzz corpus

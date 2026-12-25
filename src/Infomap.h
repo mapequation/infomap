@@ -75,7 +75,7 @@ public:
     // Several accumulated files are a union no single path identifies, so it
     // gets no identity rather than the last file's.
     //
-    // The identity is hashed here, from the bytes just parsed -- not at run
+    // The identity is of the bytes just parsed, not of the file at run
     // start. A file edited or deleted between read_file() and run() would
     // otherwise be hashed in the name of a partition computed from the old
     // content.
@@ -107,7 +107,7 @@ public:
     if (!path.empty())
       m_readInputPaths.push_back(path);
     m_inputIdentityFromRead = (m_readInputPaths.size() == 1 && !m_networkHasInMemoryContent)
-        ? infomap::inputIdentity(m_readInputPaths.front())
+        ? m_network.inputIdentity()
         : InputIdentity();
   }
 
@@ -169,11 +169,38 @@ public:
     noteInMemoryMutation();
     m_network.addNode(id, std::move(name), weight);
   }
+  // The batch setters (addNodes, addNames, addStateNodes) call the scalar
+  // overload with the same columns once per id; see StateNetwork.
+  void addNodes(const std::vector<unsigned int>& ids)
+  {
+    noteInMemoryMutation();
+    m_network.addNodes(ids);
+  }
+  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names)
+  {
+    noteInMemoryMutation();
+    m_network.addNodes(ids, names);
+  }
+  void addNodes(const std::vector<unsigned int>& ids, const std::vector<double>& weights)
+  {
+    noteInMemoryMutation();
+    m_network.addNodes(ids, weights);
+  }
+  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names, const std::vector<double>& weights)
+  {
+    noteInMemoryMutation();
+    m_network.addNodes(ids, names, weights);
+  }
 
   void addName(unsigned int id, const std::string& name)
   {
     noteInMemoryMutation();
     m_network.addName(id, name);
+  }
+  void addNames(const std::vector<unsigned int>& ids, const std::vector<std::string>& names)
+  {
+    noteInMemoryMutation();
+    m_network.addNames(ids, names);
   }
   std::string getName(unsigned int id) const
   {
@@ -213,6 +240,36 @@ public:
   {
     noteInMemoryMutation();
     m_network.addStateNode(id, physId, std::move(name));
+  }
+  void addStateNode(unsigned int id, unsigned int physId, double weight)
+  {
+    noteInMemoryMutation();
+    m_network.addStateNode(id, physId, weight);
+  }
+  void addStateNode(unsigned int id, unsigned int physId, std::string name, double weight)
+  {
+    noteInMemoryMutation();
+    m_network.addStateNode(id, physId, std::move(name), weight);
+  }
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds)
+  {
+    noteInMemoryMutation();
+    m_network.addStateNodes(ids, physIds);
+  }
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names)
+  {
+    noteInMemoryMutation();
+    m_network.addStateNodes(ids, physIds, names);
+  }
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<double>& weights)
+  {
+    noteInMemoryMutation();
+    m_network.addStateNodes(ids, physIds, weights);
+  }
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names, const std::vector<double>& weights)
+  {
+    noteInMemoryMutation();
+    m_network.addStateNodes(ids, physIds, names, weights);
   }
 
   void addLink(unsigned int sourceId, unsigned int targetId, double weight = 1.0)

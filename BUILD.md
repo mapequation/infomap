@@ -164,7 +164,7 @@ extra flags explicitly with `CPPFLAGS`, `CXXFLAGS`, or `LDFLAGS`.
 
 Building the Python package requires Python packaging tooling. The normal
 build uses the tracked SWIG artifacts committed under `interfaces/python/`;
-you need SWIG 4.4.1 only when you refresh those tracked wrapper outputs.
+you need SWIG 4.5.1 only when you refresh those tracked wrapper outputs.
 Docs builds and doctest verification need Sphinx.
 
 On macOS with Homebrew:
@@ -207,6 +207,16 @@ the broader Python version matrix, doctests, examples, and release smoke checks
 for `master`, release, prerelease, and manual workflow runs. Release and
 prerelease workflows still build the Python sdist and platform wheels.
 
+The extension builds against the limited API of the lowest supported Python,
+the floor in `requires-python`, so it is an abi3 extension: one wheel per
+platform serves every supported Python version. The file is named
+`_infomap.abi3.so` (`_infomap.pyd` on Windows) whichever Python builds it,
+because that is the name all of them import. An interpreter prefers an
+extension tagged for its own version, so the build removes such a
+version-tagged `_infomap` beside the abi3 one it produces. Free-threaded
+CPython cannot load abi3 extensions and gets an extension built for its own
+version.
+
 To build the Python extension in debug mode, pass the same mode override:
 
 ```bash
@@ -226,7 +236,7 @@ under `interfaces/R/infomap/`. The package wraps the same C++ core via
 SWIG-generated R bindings tracked in `interfaces/R/generated/`.
 
 Building the R package requires R, Python 3 (for the staging script),
-and a C++ toolchain. You need SWIG 4.4.1 only when you refresh the
+and a C++ toolchain. You need SWIG 4.5.1 only when you refresh the
 tracked SWIG outputs.
 
 On macOS with Homebrew:
@@ -336,7 +346,7 @@ brew install sphinx-doc libomp
 `make build-python` builds a wheel from the repo root using the tracked SWIG
 artifacts under `interfaces/python/generated/` and
 `interfaces/python/src/infomap/_swig.py`. If you need to refresh those
-tracked files, use SWIG 4.4.1 and run:
+tracked files, use SWIG 4.5.1 and run:
 
 ```bash
 make build-python-swig
@@ -405,8 +415,8 @@ its corpus is `build/fuzz/corpus-cluster`. Its open bugs are listed in its own
 `isKnownFinding()` and pinned as `should_fail` cases in
 `test/cpp/test_partition.cpp`.
 
-A weekly non-blocking `.github/workflows/fuzz.yml` runs all three targets on
-Linux, and `.github/workflows/fuzz-pr.yml` runs each target for 60 s on PRs
+A nightly non-blocking `.github/workflows/fuzz.yml` runs all three targets on
+Linux for 30 minutes each, and `.github/workflows/fuzz-pr.yml` runs each target for 60 s on PRs
 that touch the code it covers, also non-blocking. The fuzzer writes findings under `build/fuzz/` as `crash-*` /
 `timeout-*` / `leak-*` (`run-crash-*` and `cluster-crash-*` and so on for the
 other targets); reproduce one with:
@@ -437,6 +447,11 @@ summary in `build/coverage/summary.txt`. It is not a gate: failing tests do not
 stop the report. `llvm-cov` warns about functions with mismatched data; those
 are header functions that the Python extension compiles with other defines.
 `COVERAGE_OPENMP=1` (with `COVERAGE_FUZZ_SECONDS=0`) covers the OpenMP paths.
+
+A weekly non-blocking `.github/workflows/coverage.yml` runs it with
+`COVERAGE_PYTHON=1`, uploads the report as the `coverage-report` artifact, lists
+the files with the most lines not run in the job summary, and fails when the
+share of lines run falls below `LINE_FLOOR` in that file.
 
 ```bash
 make coverage COVERAGE_CXX=/opt/homebrew/opt/llvm/bin/clang++ COVERAGE_CC=/opt/homebrew/opt/llvm/bin/clang

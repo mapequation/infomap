@@ -5,11 +5,11 @@ and compare the results. Both run in CI (`ci.yml`). Each compares builds on a
 single platform, because the default random number generator maps its draws
 through the standard library and gives other results on another one (#342).
 
-- **Current vs. last release** (`differential-release`, ubuntu-24.04): builds
+- **Current vs. last release** (steps of the ubuntu-24.04 `native` job): builds
   the CLI at the release tag named in `release_differences.tsv` and at the
   current commit, and runs the corpus through both. Every difference must be
   listed in `release_differences.tsv`, with the issue or PR numbers of the
-  `RESULT_CHANGES.csv` rows that explain it.
+  `RESULT_CHANGES.csv` or `result-changes/` rows that explain it.
 - **Front ends** (`differential-frontends`, macos-15): runs the corpus through
   the CLI, the Python package, the R package and the Node API of the npm
   package. All four build against libc++ there. Every front end must agree with

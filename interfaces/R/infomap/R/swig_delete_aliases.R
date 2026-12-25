@@ -7,7 +7,6 @@ delete_infomap__detail__PartitionQueue <- function(obj) {
   delete_PartitionQueue(obj)
 }
 delete_infomap__detail__PerLevelStat <- function(obj) delete_PerLevelStat(obj)
-delete_infomap__EdgeData <- function(obj) delete_EdgeData(obj)
 delete_infomap__FlowData <- function(obj) delete_FlowData(obj)
 delete_infomap__FlowModel <- function(obj) delete_FlowModel(obj)
 delete_infomap__InfoEdge <- function(obj) delete_InfoEdge(obj)
@@ -51,4 +50,7 @@ delete_std__pairT_unsigned_int_unsigned_int_t <- function(obj) {
   delete_pair_uint_uint(obj)
 }
 delete_std__vectorT_double_t <- function(obj) delete_vector_double(obj)
+# The string vector template has no name, so SWIG wraps no destructor for it,
+# and its only objects belong to a Config (Config_additionalInput_get).
+delete_std__vectorT_std__string_t <- function(obj) invisible(NULL)
 delete_std__vectorT_unsigned_int_t <- function(obj) delete_vector_uint(obj)

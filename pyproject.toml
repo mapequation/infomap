@@ -57,12 +57,13 @@ scipy = [
   "scipy",
 ]
 anndata = [
-  "anndata",
+  # Floor checked by the scverse workflow (lowest leg).
+  "anndata>=0.10",
   "pandas",
   "scipy",
 ]
 all = [
-  "anndata",
+  "anndata>=0.10",
   "igraph",
   "networkx",
   "numpy",
@@ -97,7 +98,7 @@ test = [
   # reasons in [tool.ruff.lint], and the E4/E7/E9/F rules 0.16.0 dropped from
   # the defaults re-selected there. Keep this in sync with the ruff-pre-commit
   # `rev` in .pre-commit-config.yaml, and bump both together, deliberately.
-  "ruff==0.17.3",
+  "ruff==0.17.6",
   "scipy",
   # Reads the loaded OpenMP runtime's thread count, which is how
   # test_thread_budget.py checks that a run gives the host's limit back. Without
@@ -117,6 +118,7 @@ docs = [
   "sphinx-copybutton",
   "sphinx-design",
   "sphinx-reredirects",
+  "sphinx-sitemap",
   "sphinx-togglebutton",
   "sphinxcontrib-bibtex",
   "sphinxext-opengraph",

@@ -28,7 +28,11 @@ permissions:
   contents: read
 
 jobs:
+  # With tests on, this check is a step of the ubuntu release test leg instead
+  # (~15 s; a runner of its own counted against the free plan's 20 concurrent
+  # jobs). It stays a job here for the callers that build without testing.
   swig-freshness:
+    if: ${{ !inputs.run-tests }}
     name: R SWIG freshness
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -92,7 +96,7 @@ jobs:
         id: setup-r
         continue-on-error: true
         timeout-minutes: 6
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           r-version: ${{ matrix.r }}
           use-public-rspm: true
@@ -106,7 +110,7 @@ jobs:
       - name: Set up R (retry)
         if: steps.setup-r.outcome == 'failure'
         timeout-minutes: 12
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           r-version: ${{ matrix.r }}
           use-public-rspm: true
@@ -126,6 +130,14 @@ jobs:
         with:
           python-version: "3.14"
 
+      - name: Set up SWIG
+        if: matrix.os == 'ubuntu-24.04' && matrix.r == 'release'
+        uses: ./.github/actions/setup-swig
+
+      - name: Verify tracked SWIG outputs
+        if: matrix.os == 'ubuntu-24.04' && matrix.r == 'release'
+        run: make test-r-swig-freshness
+
       # roxygen2 is version-pinned rather than `any::`: its output is
       # version-dependent (8.0.0 rewrites the whole R6 section), so the tracked man
       # pages only match one version and make test-r-man-freshness asserts it. Keep
@@ -136,7 +148,7 @@ jobs:
         id: r-deps
         continue-on-error: true
         timeout-minutes: 8
-        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           working-directory: interfaces/R/infomap
           extra-packages: |
@@ -157,7 +169,7 @@ jobs:
       - name: Install R package dependencies (retry)
         if: steps.r-deps.outcome == 'failure'
         timeout-minutes: 15
-        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           working-directory: interfaces/R/infomap
           extra-packages: |
@@ -247,7 +259,7 @@ jobs:
         id: setup-r
         continue-on-error: true
         timeout-minutes: 6
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           r-version: release
           use-public-rspm: true
@@ -261,7 +273,7 @@ jobs:
       - name: Set up R (retry)
         if: steps.setup-r.outcome == 'failure'
         timeout-minutes: 12
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           r-version: release
           use-public-rspm: true
@@ -275,7 +287,7 @@ jobs:
         id: r-deps
         continue-on-error: true
         timeout-minutes: 8
-        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           working-directory: interfaces/R/infomap
           extra-packages: |
@@ -292,7 +304,7 @@ jobs:
       - name: Install R package dependencies (retry)
         if: steps.r-deps.outcome == 'failure'
         timeout-minutes: 15
-        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           working-directory: interfaces/R/infomap
           extra-packages: |
@@ -334,7 +346,7 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
 
       - name: Set up R
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           r-version: ${{ matrix.r }}
           use-public-rspm: true
@@ -355,7 +367,7 @@ jobs:
           python-version: "3.14"
 
       - name: Install R package dependencies
-        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           working-directory: interfaces/R/infomap
 
@@ -478,7 +490,7 @@ jobs:
         id: setup-r
         continue-on-error: true
         timeout-minutes: 6
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           r-version: release
           use-public-rspm: true
@@ -492,7 +504,7 @@ jobs:
       - name: Set up R (retry)
         if: steps.setup-r.outcome == 'failure'
         timeout-minutes: 12
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           r-version: release
           use-public-rspm: true
@@ -506,7 +518,7 @@ jobs:
         id: r-deps
         continue-on-error: true
         timeout-minutes: 8
-        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           working-directory: interfaces/R/infomap
           extra-packages: |
@@ -525,7 +537,7 @@ jobs:
       - name: Install R package dependencies (retry)
         if: steps.r-deps.outcome == 'failure'
         timeout-minutes: 15
-        uses: r-lib/actions/setup-r-dependencies@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r-dependencies@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           working-directory: interfaces/R/infomap
           extra-packages: |

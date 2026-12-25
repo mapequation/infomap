@@ -4,7 +4,7 @@ from pathlib import Path
 
 import networkx as nx
 import pytest
-from infomap import Infomap, datasets
+from infomap import Infomap, Network, datasets
 from infomap._options import LEGACY_SURFACE_WARNING
 from infomap.export import (
     annotate_igraph,
@@ -347,3 +347,24 @@ def test_annotate_graph_suffix_spellings_warn_and_match():
     assert legacy_igraph.vs.attributes() == expected_igraph.vs.attributes()
     for attribute in expected_igraph.vs.attributes():
         assert legacy_igraph.vs[attribute] == expected_igraph.vs[attribute]
+
+
+def test_to_igraph_leaves_none_where_a_path_ends_above_the_deepest_level(tmp_path):
+    pytest.importorskip("igraph")
+    tree = tmp_path / "ragged.tree"
+    tree.write_text(
+        '1:1:1 0.2 "1" 1\n1:1:2 0.2 "2" 2\n'
+        '1:2:1 0.2 "3" 3\n1:2:2 0.2 "4" 4\n'
+        '2:1 0.1 "5" 5\n2:2 0.1 "6" 6\n'
+    )
+    network = Network().add_links([(1, 2), (2, 3), (3, 4), (4, 5), (5, 6)])
+    result = network.run(cluster_data=str(tree), no_infomap=True)
+    paths = [node.path for node in result.nodes()]
+    assert {len(path) for path in paths} == {2, 3}
+
+    graph = to_igraph(result)
+
+    assert graph.vs["infomap_level_3"] == [
+        path[2] if len(path) == 3 else None for path in paths
+    ]
+    assert graph.vs["infomap_level_2"] == [path[1] for path in paths]

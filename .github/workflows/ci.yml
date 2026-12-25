@@ -47,6 +47,7 @@ jobs:
       python-packaging: ${{ steps.filter.outputs.python-packaging }}
       python-swig: ${{ steps.filter.outputs.python-swig }}
       javascript: ${{ steps.filter.outputs.javascript }}
+      graphology: ${{ steps.filter.outputs.graphology }}
       r: ${{ steps.filter.outputs.r }}
       docs: ${{ steps.filter.outputs.docs }}
       docker: ${{ steps.filter.outputs.docker }}
@@ -99,6 +100,15 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: python3 scripts/check_reference_edits.py "origin/$BASE_REF"
 
+      # The mechanical repo rules (scripts/check_agent_rules.py), on the lines and
+      # commits this pull request adds; each finding says how to fix it. `make
+      # check` runs the same script locally.
+      - name: Check repo rules on the added lines and commits
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: python3 scripts/check_agent_rules.py "origin/$BASE_REF"
+
   pre-commit:
     needs: changes
     # Gated on every filter output: pre-commit is the base hygiene/lint gate
@@ -135,9 +145,9 @@ jobs:
           python-version: "3.14"
 
       # Air (R formatter) for the air-format hook. Pinned to the canonical
-      # version documented in AGENTS.md so local and CI formatting agree: Air is
+      # version quoted in AGENTS.md so local and CI formatting agree: Air is
       # pre-1.0 and, with no air.toml in the repo, its output is version-
-      # dependent. Bump this pin and the AGENTS.md note together.
+      # dependent. Bump this pin and the AGENTS.md note together (make check compares them).
       - name: Set up Air
         uses: posit-dev/setup-air@482cb5912394878ab5a63b75db0f9d19cc6df5ba # v1.0.3
         with:
@@ -146,7 +156,7 @@ jobs:
       # actionlint for the `actionlint` pre-commit hook. Downloading the pinned
       # release binary keeps the gate fast (no Go build). ubuntu runners already
       # ship shellcheck, which actionlint uses to lint embedded run: scripts.
-      # Bump this pin and the AGENTS.md note together.
+      # Bump this pin and the AGENTS.md note together (make check compares them).
       - name: Set up actionlint
         env:
           ACTIONLINT_VERSION: "1.7.12"
@@ -172,10 +182,13 @@ jobs:
           python -m pip install pre-commit
           pre-commit run --all-files --show-diff-on-failure
 
-  sanitizers:
+  # ASan/UBSan and clang-tidy share one runner: each is under two minutes of
+  # work, and as two jobs they took two of the free plan's 20 concurrent
+  # runners on every native change.
+  linux-clang:
     needs: changes
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.native == 'true'
-    name: Linux sanitizers
+    name: Linux sanitizers and clang-tidy
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -183,20 +196,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Install sanitizer toolchain
-        run: |
-          # A third-party repo in the runner image (azure-cli, chrome, ...) can
-          # 403, which fails `apt-get update` even when the Ubuntu archive we
-          # install from downloaded fine. The install is the real gate.
-          sudo apt-get update || echo "::warning::apt-get update reported errors; continuing to the install"
-          sudo apt-get install -y clang lld ninja-build
-        shell: bash
+      - name: Install clang toolchain
+        uses: ./.github/actions/apt-install
+        with:
+          packages: |
+            clang
+            lld
+            clang-tidy
+            ninja-build
 
       - name: Install Python test helpers
         run: python -m pip install --upgrade "jsonschema>=4.18" referencing
         shell: bash
 
-      - name: Configure sanitizer build
+      - name: Run clang-tidy
+        run: make tidy-native CMAKE_DEV_GENERATOR=Ninja CLANG_TIDY_WARNINGS_AS_ERRORS='readability-*,performance-*,modernize-use-override,bugprone-branch-clone'
+        shell: bash
+
+      # Also after a clang-tidy failure, so that one does not hide the other.
+      - name: Build and test under ASan/UBSan
+        if: ${{ !cancelled() }}
         run: make test-sanitizers CMAKE_GENERATOR=Ninja SANITIZER_CXX=clang++ SANITIZER_CMAKE_ARGS="-DPython3_EXECUTABLE=$(python -c 'from pathlib import Path; import sys; print(Path(sys.executable).as_posix())')"
         shell: bash
         env:
@@ -204,44 +223,24 @@ jobs:
           UBSAN_OPTIONS: print_stacktrace=1
 
   # ThreadSanitizer with OpenMP on: the only job that sees the threaded code
-  # (the sanitizers job above builds with OpenMP off). Runs on everything the
+  # (the ASan/UBSan build above has OpenMP off). Runs on everything the
   # native lane builds, plus its own suppressions and setup.
   tsan:
     needs: changes
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.native == 'true' || needs.changes.outputs.tsan == 'true'
     uses: ./.github/workflows/_tsan.yml
 
-  clang-tidy:
-    needs: changes
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.native == 'true'
-    name: Linux clang-tidy
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Install clang-tidy toolchain
-        run: |
-          # A third-party repo in the runner image (azure-cli, chrome, ...) can
-          # 403, which fails `apt-get update` even when the Ubuntu archive we
-          # install from downloaded fine. The install is the real gate.
-          sudo apt-get update || echo "::warning::apt-get update reported errors; continuing to the install"
-          sudo apt-get install -y clang-tidy ninja-build
-        shell: bash
-
-      - name: Run clang-tidy
-        run: make tidy-native CMAKE_DEV_GENERATOR=Ninja CLANG_TIDY_WARNINGS_AS_ERRORS='readability-*,performance-*,modernize-use-override,bugprone-branch-clone'
-        shell: bash
-
   native:
     needs: changes
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.native == 'true'
+    if: >-
+      github.event_name == 'workflow_dispatch'
+      || needs.changes.outputs.native == 'true'
+      || needs.changes.outputs.differential == 'true'
     uses: ./.github/workflows/_native-build.yml
     with:
-      # PRs skip the two macOS builds; the merge queue runs them.
+      # PRs skip the macOS build; the merge queue runs it.
       full-matrix: ${{ github.event_name != 'pull_request' }}
+      run-differential: ${{ github.event_name == 'workflow_dispatch' || needs.changes.outputs.differential == 'true' }}
 
   python:
     needs: changes
@@ -291,6 +290,52 @@ jobs:
       run-tests: true
       pack-artifact: false
 
+  graphology:
+    name: graphology adapter
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.graphology == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: interfaces/graphology
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            interfaces/graphology/package-lock.json
+
+      # The repo's pinned Biome lives in the root lockfile.
+      - name: Lint and format check
+        working-directory: .
+        run: |
+          npm ci --ignore-scripts
+          npx biome lint --error-on-warnings interfaces/graphology
+          npx biome format interfaces/graphology
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test
+
+      # prepack builds dist/ and copies the licence in.
+      - name: Build and pack
+        run: npm pack --dry-run
+
   r:
     needs: changes
     if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.r == 'true'
@@ -301,56 +346,6 @@ jobs:
       # oldrel and the r-universe simulation.
       full-matrix: ${{ github.event_name != 'pull_request' }}
       build-release-artifacts: false
-
-  # The current CLI against the last release on the corpus in test/differential,
-  # with the same seed and options. Every difference must be listed with the
-  # RESULT_CHANGES.csv rows that explain it. One platform only: the default RNG
-  # maps draws through the standard library (#342).
-  differential-release:
-    needs: changes
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.differential == 'true'
-    name: Differential check against the last release
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Set up Python
-        uses: ./.github/actions/setup-python-build
-        with:
-          python-version: "3.14"
-
-      - name: Set up ccache
-        uses: ./.github/actions/setup-ccache
-        with:
-          key-prefix: differential-release
-
-      - name: Build the current and the released CLI
-        run: |
-          set -euo pipefail
-          reference="$(python test/differential/differential.py release-reference)"
-          latest="$(git ls-remote --tags --refs origin 'v*' | sed 's#.*refs/tags/##' | sort -V | tail -n 1)"
-          if [ "$latest" != "$reference" ]; then
-            echo "::warning::test/differential/release_differences.tsv compares with $reference, but $latest is out. Set the reference to $latest and empty the list."
-          fi
-          git fetch --no-tags --depth 1 origin "refs/tags/$reference:refs/tags/$reference"
-          git worktree add --detach "$RUNNER_TEMP/reference" "$reference"
-          make -j build-native
-          make -C "$RUNNER_TEMP/reference" -j build-native
-
-      - name: Compare on the corpus
-        run: |
-          set -euo pipefail
-          out="$RUNNER_TEMP/differential"
-          python test/differential/differential.py run-cli "$RUNNER_TEMP/reference/Infomap" "$out/reference"
-          python test/differential/differential.py run-cli ./Infomap "$out/current"
-          status=0
-          python test/differential/differential.py compare-release "$out/reference" "$out/current" > "$out/report.txt" || status=$?
-          cat "$out/report.txt"
-          { echo '### Differences from the last release'; echo '```'; cat "$out/report.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-          exit "$status"
 
   # The CLI, Python, R and JavaScript front ends on the same corpus, seed and
   # options. macOS, so that all four build against one standard library (libc++,
@@ -389,7 +384,7 @@ jobs:
         uses: ./.github/actions/setup-js-build
 
       - name: Set up R
-        uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a # v2.14.1
         with:
           r-version: release
           use-public-rspm: true
@@ -464,7 +459,7 @@ jobs:
 
   ci-summary:
     name: CI Summary
-    needs: [changes, pre-commit, sanitizers, tsan, clang-tidy, native, python, notebooks, javascript, r, differential-release, differential-frontends, docs, docker]
+    needs: [changes, pre-commit, linux-clang, tsan, native, python, notebooks, javascript, graphology, r, differential-frontends, docs, docker]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10

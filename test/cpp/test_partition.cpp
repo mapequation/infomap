@@ -16,6 +16,7 @@
 #include <set>
 #include <iostream>
 #include <fstream>
+#include <functional>
 #include <regex>
 #include <sstream>
 #include <tuple>
@@ -45,16 +46,16 @@ std::map<EdgeKey, double> aggregatedInterModuleFlow(std::vector<InfoNode*>& node
 {
   std::map<EdgeKey, double> flows;
   for (auto* node : nodes) {
-    for (auto* edge : node->outEdges()) {
+    for (const auto& edge : node->outEdges()) {
       auto module1 = node->index;
-      auto module2 = edge->target->index;
+      auto module2 = edge.neighbour->index;
       if (module1 == module2) {
         continue;
       }
       if (undirected && module1 > module2) {
         std::swap(module1, module2);
       }
-      flows[{ module1, module2 }] += edge->data.flow;
+      flows[{ module1, module2 }] += edge.flow;
     }
   }
   return flows;
@@ -64,16 +65,16 @@ std::map<EdgeKey, double> aggregatedModuleFlow(InfoNode& root, bool undirected)
 {
   std::map<EdgeKey, double> flows;
   for (auto& module : root.children()) {
-    for (auto* edge : module.outEdges()) {
+    for (const auto& edge : module.outEdges()) {
       auto module1 = module.index;
-      auto module2 = edge->target->index;
+      auto module2 = edge.neighbour->index;
       if (module1 == module2) {
         continue;
       }
       if (undirected && module1 > module2) {
         std::swap(module1, module2);
       }
-      flows[{ module1, module2 }] += edge->data.flow;
+      flows[{ module1, module2 }] += edge.flow;
     }
   }
   return flows;
@@ -686,6 +687,28 @@ TEST_CASE("Mixed-depth cluster data is rejected instead of crashing [fast][core]
   }
 }
 
+TEST_CASE("Mixed-depth cluster data is accepted under --two-level [fast][core][partition][parser]")
+{
+  // The rejection above tells the user to pass --two-level, which keeps only each node's
+  // top-level module. The shape check ran before that collapse, so --two-level got the
+  // same error (#1469).
+  InfomapWrapper im(infomap::test::defaultFlags("--two-level"));
+  im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
+  im.initNetwork(im.network());
+
+  im.initPartition(infomap::test::clusterFixturePath("twotriangles_mixed_depth.tree"), false, &im.network());
+
+  CHECK(im.numTopModules() == 2);
+  CHECK(im.maxTreeDepth() == 2);
+
+  InfomapWrapper cli(infomap::test::defaultFlags(
+    "--two-level --no-infomap --cluster-data " + infomap::test::clusterFixturePath("twotriangles_mixed_depth.tree")));
+  cli.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
+  cli.run();
+  CHECK(cli.numTopModules() == 2);
+  CHECK(cli.codelength() > 0.0);
+}
+
 namespace {
 
 double scoreTreeFixture(const std::string& cluster)
@@ -898,6 +921,130 @@ TEST_CASE("Fast hierarchical search reports the codelength of the tree it return
   infomap::test::checkApproxCodelength(reader.codelength(), codelength, 1e-9);
   infomap::test::checkApproxCodelength(codelength, 3.371875026, 1e-9);
 
+  std::remove(resultPath.c_str());
+}
+
+TEST_CASE("Fast hierarchical search from a seeded tree never codes worse than its top modules flat (#1356) [fast][core][partition][tree]")
+{
+  // Two ways -F kept a seeded sub-tree that codes worse than its module flat, both from
+  // the cluster fuzzer. ninetriangles: top module 1 is ragged in the seed, so it was
+  // never fine-tuned, and nothing compared its seeded sub-modules with it flat (0.28
+  // bits). unbalanced: fine-tuning top module 1 found one sub module and wrapped the
+  // leaves in it, the recursion split that, and under --preferred-number-of-modules the
+  // dissolve pass that would lift it does not run (0.13 bits).
+  const std::string header = "# path flow name node_id\n";
+  const std::string unbalanced = "*Edges\n1 2 10\n1 3 10\n2 3 10\n4 5 10\n4 6 10\n5 6 10\n7 8 10\n7 9 10\n8 9 10\n3 4 0.3\n6 7 0.3\n9 1 0.3\n"
+                                 "10 11 1\n10 12 1\n10 13 1\n11 12 1\n12 16 1\n13 14 1\n13 15 1\n14 15 1\n15 17 1\n16 17 1\n16 18 1\n17 18 1\n"
+                                 "19 20 1\n19 21 1\n19 22 1\n20 21 1\n21 25 1\n22 23 1\n22 24 1\n23 24 1\n24 26 1\n25 26 1\n25 27 1\n26 27 1\n"
+                                 "28 29 1\n28 30 1\n28 31 1\n29 30 1\n30 34 1\n31 32 1\n31 33 1\n32 33 1\n33 35 1\n34 35 1\n34 36 1\n35 36 1\n"
+                                 "18 19 0.5\n27 28 0.5\n36 10 0.5\n7 10 0.05\n";
+  const std::string unbalancedPath = "fast_seeded_unbalanced.net";
+  {
+    std::ofstream out(unbalancedPath.c_str());
+    out << unbalanced;
+  }
+
+  struct Case {
+    std::string name;
+    std::string networkPath;
+    std::string seed;
+    const char* flags;
+  };
+  const std::vector<Case> cases = {
+    { "ninetriangles", infomap::test::repoPath("examples/networks/ninetriangles.net"), header + "1:1:1 0.1 \"1\" 1\n1:1:2 0.1 \"2\" 2\n1:2:1 0.1 \"3\" 3\n1:2:2 0.1 \"4\" 4\n1:3:1:1 0.1 \"6\" 6\n2:1:1 0.1 \"5\" 5\n2:2:1 0.1 \"7\" 7\n2:2:2 0.1 \"8\" 8\n", "" },
+    { "unbalanced", unbalancedPath, header + "1:1:1 0.1 \"1\" 1\n1:1:2 0.1 \"2\" 2\n1:2:1 0.1 \"3\" 3\n1:2:2 0.1 \"4\" 4\n2:1:1 0.1 \"6\" 6\n3:1 0.1 \"7\" 7\n4:1 0.1 \"8\" 8\n", " --preferred-number-of-modules 2" },
+  };
+
+  for (const auto& c : cases) {
+    CAPTURE(c.name);
+    const std::string seedPath = std::string("fast_seeded_") + c.name + ".tree";
+    const std::string topPath = std::string("fast_seeded_") + c.name + "_top.clu";
+    {
+      std::ofstream out(seedPath.c_str());
+      out << c.seed;
+    }
+
+    double codelength = 0.0;
+    {
+      InfomapWrapper im(infomap::test::defaultFlags(std::string("-F --cluster-data ") + seedPath + c.flags));
+      im.readInputData(c.networkPath);
+      im.run();
+      infomap::test::checkRunSanity(im);
+      codelength = im.codelength();
+      std::ofstream out(topPath.c_str());
+      out << "# node_id module\n";
+      for (const auto& nodeModule : im.getModules(1))
+        out << nodeModule.first << ' ' << nodeModule.second << '\n';
+    }
+
+    InfomapWrapper top(infomap::test::defaultFlags(std::string("--two-level --no-infomap --cluster-data ") + topPath + c.flags));
+    top.readInputData(c.networkPath);
+    top.run();
+    CHECK(codelength <= top.codelength() + 1e-9 * std::max(1.0, std::abs(codelength)));
+
+    std::remove(seedPath.c_str());
+    std::remove(topPath.c_str());
+  }
+  std::remove(unbalancedPath.c_str());
+}
+
+TEST_CASE("Fast hierarchical fine-tuning keeps each module's flow when a sub-search merges its leaf modules (#1347) [fast][core][partition][tree]")
+{
+  // From the cluster fuzzer. Top module 1 holds the three triangles and node 14, a node
+  // from another part of the network. Fine-tuning it merged the triangles into one sub
+  // module and split 14 off, but the new sub modules were keyed by the leaves' indices,
+  // which still named the three seeded modules, so each got a copy of the merged module's
+  // flow: 2.13 under a module of 0.72. Debug builds threw on the flow invariant, and a
+  // release build reported 4.22 bits for a tree that codes 3.16.
+  const std::string header = "# path flow name node_id\n";
+  const std::string unbalanced = "*Edges\n1 2 10\n1 3 10\n2 3 10\n4 5 10\n4 6 10\n5 6 10\n7 8 10\n7 9 10\n8 9 10\n3 4 0.3\n6 7 0.3\n9 1 0.3\n"
+                                 "10 11 1\n10 12 1\n10 13 1\n11 12 1\n12 16 1\n13 14 1\n13 15 1\n14 15 1\n15 17 1\n16 17 1\n16 18 1\n17 18 1\n"
+                                 "19 20 1\n19 21 1\n19 22 1\n20 21 1\n21 25 1\n22 23 1\n22 24 1\n23 24 1\n24 26 1\n25 26 1\n25 27 1\n26 27 1\n"
+                                 "28 29 1\n28 30 1\n28 31 1\n29 30 1\n30 34 1\n31 32 1\n31 33 1\n32 33 1\n33 35 1\n34 35 1\n34 36 1\n35 36 1\n"
+                                 "18 19 0.5\n27 28 0.5\n36 10 0.5\n7 10 0.05\n";
+  const std::string networkPath = "fast_fine_tune_1347.net";
+  const std::string seedPath = "fast_fine_tune_1347.tree";
+  const std::string resultPath = "fast_fine_tune_1347_result.tree";
+  {
+    std::ofstream out(networkPath.c_str());
+    out << unbalanced;
+  }
+  {
+    std::ofstream out(seedPath.c_str());
+    out << header << "1:1:1 0.1 \"7\" 7\n1:1:2 0.1 \"9\" 9\n1:1:3 0.1 \"8\" 8\n1:2:1 0.1 \"1\" 1\n1:2:2 0.1 \"3\" 3\n1:2:3 0.1 \"2\" 2\n"
+        << "1:3:1 0.1 \"4\" 4\n1:3:2 0.1 \"6\" 6\n1:3:3 0.1 \"5\" 5\n1:3:4 0.1 \"14\" 14\n";
+  }
+
+  double codelength = 0.0;
+  {
+    InfomapWrapper im(infomap::test::defaultFlags("-F --cluster-data " + seedPath));
+    im.readInputData(networkPath);
+    im.run();
+    infomap::test::checkRunSanity(im);
+    codelength = im.codelength();
+
+    const std::function<void(const infomap::InfoNode&)> checkFlow = [&](const infomap::InfoNode& node) {
+      if (node.isLeaf())
+        return;
+      double childFlow = 0.0;
+      for (const auto& child : node) {
+        childFlow += child.data.flow;
+        checkFlow(child);
+      }
+      CHECK(childFlow == doctest::Approx(node.data.flow).epsilon(1e-9));
+    };
+    checkFlow(im.root());
+    infomap::writeTree(im, im.network(), resultPath, false);
+  }
+
+  // The tree it returns has the codelength it reports.
+  InfomapWrapper reader(infomap::test::defaultFlags("--no-infomap --cluster-data " + resultPath));
+  reader.readInputData(networkPath);
+  reader.run();
+  infomap::test::checkApproxCodelength(reader.codelength(), codelength, 1e-9);
+
+  std::remove(networkPath.c_str());
+  std::remove(seedPath.c_str());
   std::remove(resultPath.c_str());
 }
 
@@ -1639,6 +1786,58 @@ TEST_CASE("InfoNode liftChildrenIntoParent is exactly reversible and commits lik
   CHECK_FALSE(first->liftChildrenIntoParent());
 }
 
+TEST_CASE("InfoNode takes over the children of other modules in order and is renewed around them [fast][core][partition][tree][ownership]")
+{
+  InfoNode root;
+  auto makeModule = [](unsigned int stateId, std::vector<unsigned int> children) {
+    auto* module = new InfoNode({}, stateId);
+    for (auto child : children)
+      module->addChild(new InfoNode({}, child));
+    return module;
+  };
+  auto* before = makeModule(10, { 1, 2 });
+  auto* kept = makeModule(20, { 3, 4, 5 });
+  auto* after = makeModule(30, { 6 });
+  auto* neighbour = makeModule(40, { 7 });
+  root.addChild(kept);
+  root.addChild(neighbour);
+  kept->addOutEdge(*neighbour, 0.5);
+  kept->codelength = 2.0;
+  kept->physicalNodes.emplace_back(1, 0.1);
+  kept->stateNodes.push_back(3);
+
+  kept->appendChildrenOf(*after);
+  kept->prependChildrenOf(*before);
+
+  CHECK(before->childDegree() == 0);
+  CHECK(after->childDegree() == 0);
+  CHECK(kept->childDegree() == 6);
+  CHECK(childStateIds(*kept) == std::vector<unsigned int> { 1, 2, 3, 4, 5, 6 });
+  CHECK(kept->lastChild->stateId == 6);
+  unsigned int numBackwards = 0;
+  for (InfoNode* child = kept->lastChild; child != nullptr; child = child->previous) {
+    CHECK(child->parent == kept);
+    ++numBackwards;
+  }
+  CHECK(numBackwards == 6);
+
+  before->destroyLifted();
+  after->destroyLifted();
+  neighbour->renew(infomap::FlowData(0.25));
+  kept->renew(infomap::FlowData(0.75));
+
+  CHECK(kept->data.flow == doctest::Approx(0.75));
+  CHECK(kept->stateId == 0);
+  CHECK(kept->codelength == 0.0);
+  CHECK(kept->outDegree() == 0);
+  CHECK(neighbour->inDegree() == 0);
+  CHECK(kept->physicalNodes.empty());
+  CHECK(kept->stateNodes.empty());
+  CHECK(childStateIds(*kept) == std::vector<unsigned int> { 1, 2, 3, 4, 5, 6 });
+  CHECK(kept->parent == &root);
+  CHECK(kept->next == neighbour);
+}
+
 TEST_CASE("InfoNode liftChildrenIntoParent handles first, last and only children [fast][core][partition][tree][ownership]")
 {
   {
@@ -1771,11 +1970,11 @@ TEST_CASE("InfoNode remove documents current child-chain ownership semantics [fa
   delete detachedChild;
 }
 
-TEST_CASE("InfoNode owns outgoing edges while incoming edges are non-owning references [fast][core][partition][tree][ownership]")
+TEST_CASE("InfoNode keeps its incoming edges when the source node is deleted [fast][core][partition][tree][ownership]")
 {
   auto* source = new InfoNode({}, 10);
   InfoNode target({}, 20);
-  source->addOutEdge(target, 1.0, 0.5);
+  source->addOutEdge(target, 0.5);
 
   CHECK(source->outDegree() == 1);
   CHECK(target.inDegree() == 1);
@@ -2348,8 +2547,7 @@ TEST_CASE("Every trial is reproducible from the seed reported for it [fast][core
     // Guarded because the field is `unsigned long`, whose width is not fixed:
     // 64-bit on LP64 (Linux, macOS), 32-bit on LLP64 (Windows). On Windows it is
     // exactly the engine's width, no seed above UINT_MAX is representable, and
-    // there is nothing here to test -- running it anyway wraps the base and asks
-    // for `--seed 0`, which the parser rejects (min is 1).
+    // there is nothing here to test.
     if (sizeof(unsigned long) > sizeof(unsigned int)) {
       // Derived rather than written as a literal or a shift: `1ul << 32` is
       // undefined where unsigned long is 32 bits, even on the branch not taken.
@@ -2864,6 +3062,90 @@ TEST_CASE("A tree row whose path is not positive integers separated by ':' is re
     const std::map<unsigned int, std::map<unsigned int, unsigned int>> noStates;
     CHECK_THROWS_AS(clusterMap.readClusterData(tree, false, &noStates), std::runtime_error);
     std::remove(tree.c_str());
+  }
+}
+
+TEST_CASE("A tree row with a flow or an id that cannot be read is refused [fast][core][partition][parser]")
+{
+  const std::map<unsigned int, std::map<unsigned int, unsigned int>> layerNodeToStateId { { 1, { { 2, 7 } } } };
+  const auto read = [&](const std::string& row, bool isMultilayer = false) {
+    const auto path = infomap::test::tempFilePath("infomap_unreadable_number.tree");
+    {
+      std::ofstream out(path);
+      out << row << "\n";
+    }
+    infomap::ClusterMap clusterMap;
+    try {
+      clusterMap.readClusterData(path, true, isMultilayer ? &layerNodeToStateId : nullptr);
+    } catch (...) {
+      std::remove(path.c_str());
+      throw;
+    }
+    std::remove(path.c_str());
+    return clusterMap;
+  };
+
+  for (const char* row : { "1:1 0.5 \"A b\" 2", "1:1 5e-1 \"A\" 2  ", "1:1 .5\"A\"2", "1:1 0.5 \"A\" 2 # note", "1:1 0.5 \"#1\" 2#note", "1:1 0.5 \"A\" 2\r" }) {
+    CAPTURE(row);
+    const auto clusterMap = read(row);
+    REQUIRE(clusterMap.treePaths().size() == 1);
+    CHECK(clusterMap.treePaths()[0].nodeId == 2);
+    CHECK(clusterMap.treePaths()[0].idType == infomap::TreeLeafIdType::physical);
+  }
+  CHECK(read("1:1 0.5 \"A\" 3 2").treePaths()[0].idType == infomap::TreeLeafIdType::state);
+  CHECK(read("1:1 0.5 \"A\" 3 2 1", true).treePaths()[0].nodeId == 7);
+
+  for (const char* row : { "1:1 abc \"A\" 2", "1:1 0,5 \"A\" 2", "1:1 0.5x \"A\" 2", "1:1 \"A\" 2", "1:1" }) {
+    CAPTURE(row);
+    CHECK_THROWS_WITH_AS(read(row), doctest::Contains("Couldn't parse node flow"), std::runtime_error);
+  }
+  for (const char* row : { "1:1 0.5 \"A\" 2.5", "1:1 0.5 \"A\" -1", "1:1 0.5 \"A\" two", "1:1 0.5 \"A\" 4294967296", "1:1 0.5 \"A\" 3 2.5", "1:1 0.5 \"A\" 3 -1", "1:1 0.5 \"A\" 3 two" }) {
+    CAPTURE(row);
+    CHECK_THROWS_WITH_AS(read(row), doctest::Contains("Can't parse node id"), std::runtime_error);
+  }
+  for (const char* row : { "1:1 0.5 \"A\" 3 2 1.5", "1:1 0.5 \"A\" 3 2 -1", "1:1 0.5 \"A\" 3 2 one" }) {
+    CAPTURE(row);
+    CHECK_THROWS_WITH_AS(read(row, true), doctest::Contains("Can't parse layer id"), std::runtime_error);
+  }
+}
+
+TEST_CASE("A clu row with a flow or an id that cannot be read is refused [fast][core][partition][parser]")
+{
+  const std::map<unsigned int, std::map<unsigned int, unsigned int>> layerNodeToStateId { { 1, { { 2, 7 } } } };
+  const auto read = [&](const std::string& row, bool isMultilayer = false) {
+    const auto path = infomap::test::tempFilePath("infomap_unreadable_number.clu");
+    {
+      std::ofstream out(path);
+      out << row << "\n";
+    }
+    infomap::ClusterMap clusterMap;
+    try {
+      clusterMap.readClusterData(path, true, isMultilayer ? &layerNodeToStateId : nullptr);
+    } catch (...) {
+      std::remove(path.c_str());
+      throw;
+    }
+    std::remove(path.c_str());
+    return clusterMap;
+  };
+
+  for (const char* row : { "2 1", "2 1 # note", "2 1 0.5", "2 1 0.5#note", "2 1 0.5 9", "2 1 0.5\r" }) {
+    CAPTURE(row);
+    CHECK(read(row).partition().nodeIds == std::vector<unsigned int> { 2 });
+  }
+  CHECK(read("3 1 0.5 2 1", true).partition().nodeIds == std::vector<unsigned int> { 7 });
+
+  for (const char* row : { "2 1 abc", "2 1 0,5", "2 1 0.5x" }) {
+    CAPTURE(row);
+    CHECK_THROWS_WITH_AS(read(row), doctest::Contains("Couldn't parse node flow"), std::runtime_error);
+  }
+  for (const char* row : { "3 1 0.5 2.5 1", "3 1 0.5 -1 1", "3 1 0.5 two 1" }) {
+    CAPTURE(row);
+    CHECK_THROWS_WITH_AS(read(row, true), doctest::Contains("Can't parse node id"), std::runtime_error);
+  }
+  for (const char* row : { "3 1 0.5 2 1.5", "3 1 0.5 2 -1" }) {
+    CAPTURE(row);
+    CHECK_THROWS_WITH_AS(read(row, true), doctest::Contains("Can't parse layer id"), std::runtime_error);
   }
 }
 

@@ -32,9 +32,13 @@ from ._logging import disable_log, enable_log
 from ._logging import engine_log_routing as _engine_log_routing
 from ._logging import is_routed as _is_log_routed
 from ._network_input import add_bulk_links as _add_bulk_links
+from ._network_input import add_nodes as _add_nodes
+from ._network_input import add_state_nodes as _add_state_nodes
 from ._network_input import first_order_unpacker as _first_order_unpacker
 from ._network_input import flat_multilayer_unpacker as _flat_multilayer_unpacker
+from ._network_input import link_type_error as _link_type_error
 from ._network_input import paired_multilayer_unpacker as _paired_multilayer_unpacker
+from ._network_input import set_names as _set_names
 from ._options import (
     _UNSET,
     TYPED_PARAMETER_WARNING,
@@ -48,6 +52,7 @@ from ._options import (
     _explicit_options,
     _external_stacklevel,
     _merge_options,
+    _quote_arg,
     _warn_advanced_tier_kwargs,
 )
 from ._results import (
@@ -78,7 +83,7 @@ from .io.networkx import find_communities
 from .io.scipy import add_scipy_sparse_matrix as _add_scipy_sparse_matrix
 from .io.writers import _InfomapWritersMixin
 from .network import Network
-from .result import Result, TreeNode, build_result
+from .result import Result, TreeNode, build_result, retire_previous_result
 
 
 def _package_construct_args():
@@ -220,9 +225,9 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         self._network = Network(core=self._core)
         self.node_id_to_label = {}
         # Run-generation token: incremented on every run(). A Result stamps the
-        # generation it was created in; node-level access on a stale Result
-        # (engine re-ran since) raises instead of reading freed memory. The C++
-        # result tree is rebuilt on every run() (design §7).
+        # generation it was created in; a walk over the live engine from a
+        # stale Result (engine re-ran since) raises instead of reading freed
+        # memory. The C++ result tree is rebuilt on every run() (design §7).
         self._generation = 0
         # The latest run's Result, held weakly (see `_result`).
         self._result_ref = None
@@ -609,8 +614,10 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             Deprecated. Accepted for backward compatibility; has no effect. Passing it
             explicitly emits a FutureWarning.
         two_level : bool, optional
-            Optimize a two-level partition instead of the default multi-level hierarchy
-            (default False).
+            Optimize a two-level partition instead of the default multi-level hierarchy.
+            Not needed to get a flat partition: result.modules() gives each node its top
+            module on any result. Pass it when the two-level solution itself is what you
+            want (default False).
         flow_model : str, optional
             Choose how Infomap derives flow from the input links. Options: undirected,
             directed, undirdir, outdirdir, rawdir, precomputed.
@@ -1173,17 +1180,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             ``use_node_weights_as_flow``. A weight read later from a file for
             the same node replaces it.
         """
-        if name is None:
-            name = ""
-
-        if len(name) and teleportation_weight is not None:
-            self._core.addNode(node_id, name, teleportation_weight)
-        elif len(name) and teleportation_weight is None:
-            self._core.addNode(node_id, name)
-        elif not len(name) and teleportation_weight is not None:
-            self._core.addNode(node_id, teleportation_weight)
-        else:
-            self._core.addNode(node_id)
+        _add_nodes(self._core, [(node_id, name, teleportation_weight)])
 
     def add_nodes(self, nodes: Any) -> None:
         """Add nodes.
@@ -1262,24 +1259,14 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             Iterable of tuples on the form
             ``(node_id, [name], [teleportation_weight])``.
         """
-        # Gate on the mapping protocol instead of catching AttributeError
-        # around the loop: an AttributeError raised mid-iteration inside the
-        # body would otherwise fall through and re-process earlier items.
-        if hasattr(nodes, "items"):
-            for node, attr in nodes.items():
-                if isinstance(attr, str):
-                    self.add_node(node, attr)
-                else:
-                    self.add_node(node, *attr)
-        else:
-            for node in nodes:
-                if isinstance(node, int):
-                    self.add_node(node)
-                else:
-                    self.add_node(*node)
+        _add_nodes(self._core, nodes)
 
     def add_state_node(
-        self, state_id: int, node_id: int, name: str | None = None
+        self,
+        state_id: int,
+        node_id: int,
+        name: str | None = None,
+        teleportation_weight: float | None = None,
     ) -> None:
         """Add a state node.
 
@@ -1295,11 +1282,11 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             Id of the physical node the state node should be added to.
         name : str, optional
             Name of the state node itself, as opposed to the physical node.
+        teleportation_weight : float, optional
+            State node weight, as the third field of a ``*States`` line: used
+            by ``to_nodes`` teleportation and by ``use_node_weights_as_flow``.
         """
-        if name:
-            self._core.addStateNode(state_id, node_id, name)
-        else:
-            self._core.addStateNode(state_id, node_id)
+        _add_state_nodes(self._core, [(state_id, node_id, name, teleportation_weight)])
 
     def add_state_nodes(self, state_nodes: Any) -> None:
         """Add state nodes.
@@ -1337,19 +1324,12 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         Parameters
         ----------
         state_nodes : iterable of tuples or dict of int: int
-            Iterable of tuples of the form ``(state_id, node_id)`` or
-            ``(state_id, node_id, name)``, or dict of the form
-            ``{state_id: node_id}``.
+            Iterable of tuples of the form ``(state_id, node_id)``,
+            ``(state_id, node_id, name)`` or
+            ``(state_id, node_id, name, teleportation_weight)``, or dict of
+            the form ``{state_id: node_id}``.
         """
-        # Gate on the mapping protocol instead of catching AttributeError
-        # around the loop: an AttributeError raised mid-iteration inside the
-        # body would otherwise fall through and re-process earlier items.
-        if hasattr(state_nodes, "items"):
-            for node in state_nodes.items():
-                self.add_state_node(*node)
-        else:
-            for node in state_nodes:
-                self.add_state_node(*node)
+        _add_state_nodes(self._core, state_nodes)
 
     def set_name(self, node_id: int, name: str | None) -> None:
         """Set the name of a node.
@@ -1359,9 +1339,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         node_id : int
         name : str
         """
-        if name is None:
-            name = ""
-        self._core.addName(node_id, name)
+        _set_names(self._core, [(node_id, name)])
 
     def set_names(self, names: Any) -> None:
         """Set names to several nodes at once.
@@ -1404,15 +1382,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             Iterable of tuples on the form ``(node_id, name)``
             or dict of the form ``{node_id: name}``.
         """
-        # Gate on the mapping protocol instead of catching AttributeError
-        # around the loop: an AttributeError raised mid-iteration inside the
-        # body would otherwise fall through and re-process earlier items.
-        if hasattr(names, "items"):
-            for name in names.items():
-                self.set_name(*name)
-        else:
-            for name in names:
-                self.set_name(*name)
+        _set_names(self._core, names)
 
     def add_link(self, source_id: int, target_id: int, weight: float = 1.0) -> None:
         """Add a link.
@@ -1431,7 +1401,15 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         target_id : int
         weight : float, optional
         """
-        self._core.addLink(source_id, target_id, weight)
+        try:
+            self._core.addLink(source_id, target_id, weight)
+        except TypeError:
+            explained = _link_type_error(
+                "link", ((source_id,), (target_id,)), (weight,)
+            )
+            if explained is None:
+                raise
+            raise explained from None
 
     def add_links(self, links: Any) -> None:
         """Add several links.
@@ -2122,7 +2100,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         edge_index,
         edge_weight=None,
         num_nodes=None,
-        directed=True,
+        directed: bool | None = True,
         node_ids=None,
     ):
         mapping = _add_edge_index(
@@ -2386,6 +2364,11 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             kwargs = _apply_engine_log_overrides(kwargs)
         args = _package_construct_args()(args, **kwargs)
 
+        # The run rebuilds the C++ result tree, so the Result of the previous
+        # run copies its node tables first and stops walking the engine. It
+        # stays this instance's latest Result until the run succeeds.
+        retire_previous_result(self)
+
         # classify=True: the engine reads auxiliary input (cluster_data,
         # meta_data) at run time, so input failures surfacing here become
         # NetworkParseError; everything else is InfomapError.
@@ -2400,13 +2383,12 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             with _engine_log_routing(), _translate_engine_errors(classify=True):
                 self._core.run(args)
 
-        # Stamp a fresh Result with the new generation (shared helper). The C++
-        # result tree is rebuilt on every run(), so any previously returned
-        # Result becomes stale for node-level access (its eager scalars stay
-        # valid).
-        result = build_result(self)
-        self._result_ref = weakref.ref(result)
-        return result
+        # Stamp a fresh Result with a generation of its own (shared helper),
+        # held weakly (see `_result`). The C++ result tree is rebuilt on every
+        # run(), so any previously returned Result has been stale since this
+        # run started: it answers from the node tables it kept, and no longer
+        # walks the engine.
+        return build_result(self)
 
     def run_with_options(self, options, *, args=None, initial_partition=None):
         """Run Infomap using a reusable :class:`Options` instance.
@@ -2577,7 +2559,7 @@ def main():
     the signal that stopped it, like the native command line; on Windows,
     which has no signal death to report, ``main`` returns 130.
     """
-    args = " ".join(sys.argv[1:])
+    args = " ".join(_quote_arg(arg) for arg in sys.argv[1:])
     stopped_by = signal.SIGINT
     handles_sigterm = False
 

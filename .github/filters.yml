@@ -37,6 +37,7 @@ policy:
   - "interfaces/R/generated/**"
   - "scripts/check_cpp_stream_policy.py"
   - "scripts/check_reference_edits.py"
+  - "scripts/check_agent_rules.py"
   - ".github/workflows/ci.yml"
   - ".github/filters.yml"
 
@@ -51,6 +52,7 @@ native:
   - ".github/workflows/ci.yml"
   - ".github/filters.yml"
   - ".github/actions/setup-ccache/action.yml"
+  - ".github/actions/apt-install/**"
 
 # The TSan job (ci.yml `tsan`) also runs on every `native` change; this adds
 # the inputs only it reads.
@@ -71,6 +73,7 @@ python-core:
   - "examples/networks/**"
   - "test/python/**"
   - "RESULT_CHANGES.csv"
+  - "result-changes/**"
   - "test/scripts/**"
   - "test/schemas/**"
   - "scripts/build_config.py"
@@ -78,6 +81,7 @@ python-core:
   - "scripts/notebook_manifest.py"
   - ".github/actions/setup-python-build/action.yml"
   - ".github/actions/setup-ccache/action.yml"
+  - ".github/actions/apt-install/**"
   - ".github/workflows/ci.yml"
   - ".github/workflows/_python-package.yml"
   - ".github/filters.yml"
@@ -94,6 +98,7 @@ python-packaging:
   - "scripts/build_config.py"
   - ".github/actions/setup-python-build/action.yml"
   - ".github/actions/setup-ccache/action.yml"
+  - ".github/actions/apt-install/**"
   - ".github/workflows/_python-package.yml"
   - ".github/filters.yml"
 
@@ -115,20 +120,10 @@ python-swig:
   - "src/core/InfoNode.h"
   - "src/core/InfomapBase.h"
   - "src/core/InfomapConfig.h"
-  - "src/core/InfomapOptimizer.h"
-  - "src/core/InfomapTypes.h"
-  - "src/core/MapEquation.h"
-  - "src/core/MemMapEquation.h"
-  - "src/core/MetaMapEquation.h"
   - "src/core/StateNetwork.h"
   - "src/core/iterators/InfomapIterator.h"
-  - "src/core/iterators/IterWrapper.h"
-  - "src/core/iterators/infomapIterators.h"
-  - "src/core/iterators/treeIterators.h"
   - "src/io/Config.h"
   - "src/io/Network.h"
-  - "src/utils/Date.h"
-  - "src/utils/MetaCollection.h"
   - ".github/actions/setup-swig/action.yml"
   - ".github/workflows/_python-package.yml"
   - ".github/filters.yml"
@@ -163,6 +158,14 @@ javascript:
   - ".github/workflows/_js-package.yml"
   - ".github/filters.yml"
 
+# The graphology adapter installs @mapequation/infomap from npm, so the C++
+# core and the worker build do not feed it.
+graphology:
+  - "interfaces/graphology/**"
+  - "biome.json"
+  - ".github/workflows/ci.yml"
+  - ".github/filters.yml"
+
 r:
   - *build_core
   - "interfaces/swig/**"
@@ -175,6 +178,7 @@ r:
   - "scripts/r_check.R"
   - ".github/actions/setup-swig/action.yml"
   - ".github/actions/setup-ccache/action.yml"
+  - ".github/actions/apt-install/**"
   - ".github/actions/setup-python-build/action.yml"
   - ".github/actions/use-fast-apt-mirror/action.yml"
   - ".github/workflows/ci.yml"
@@ -187,6 +191,7 @@ docs:
   - "README.rst"
   - "BUILD.md"
   - "RESULT_CHANGES.csv"
+  - "result-changes/**"
   - "pyproject.toml"
   - "setup.py"
   - "examples/notebooks/**"
@@ -214,6 +219,7 @@ notebooks:
   - "interfaces/python/**"
   - "test/python/**"
   - "RESULT_CHANGES.csv"
+  - "result-changes/**"
   - "examples/notebooks/**"
   - "scripts/notebook_manifest.py"
   - ".github/actions/setup-python-build/action.yml"
@@ -230,6 +236,7 @@ differential:
   - "test/fixtures/**"
   - "examples/networks/**"
   - "RESULT_CHANGES.csv"
+  - "result-changes/**"
   - "pyproject.toml"
   - "setup.py"
   - "scripts/build_config.py"
@@ -244,6 +251,7 @@ differential:
   - ".github/actions/setup-python-build/action.yml"
   - ".github/actions/setup-js-build/action.yml"
   - ".github/actions/setup-ccache/action.yml"
+  - ".github/actions/apt-install/**"
   - ".github/workflows/ci.yml"
   - ".github/filters.yml"
 

@@ -60,16 +60,25 @@ class NotRunError(InfomapError, ValueError):
 
 
 class StaleResultError(InfomapError):
-    """Node-level data was read from a :class:`~infomap.Result` after a re-run.
+    """A :class:`~infomap.Result` was asked to walk an engine it no longer has.
 
-    The C++ result tree is rebuilt on every ``run()``, so node-level access
-    on a ``Result`` created by an earlier run raises instead of reading the
-    rebuilt tree. The eager scalars captured at ``run()`` time (codelength,
-    module counts, ...) stay valid on the stale ``Result``.
+    The C++ result tree is rebuilt on every ``run()``. A ``Result`` created by
+    an earlier run keeps its partition -- the scalars, ``modules()``,
+    ``multilevel_modules()``, ``nodes()``, ``to_dataframe()`` and
+    ``effective_num_modules()`` stay readable -- but ``tree()``,
+    ``leaf_modules()``, ``links()``, the file writers and the graph exports
+    walk the live engine, and raise instead of reading the rebuilt tree. The
+    same holds for a ``Result`` that was pickled or copied, which carries the
+    partition without an engine.
 
     Only a re-run of the engine the ``Result`` came from -- an
-    :class:`~infomap.Infomap` or a :class:`~infomap.Network` -- invalidates it.
-    Running a different engine leaves this ``Result`` alone.
+    :class:`~infomap.Infomap` or a :class:`~infomap.Network` -- makes it stale.
+    Running a different engine leaves this ``Result`` alone. A re-run that
+    fails or is interrupted counts, because the engine may have reset its tree
+    before it stopped.
+
+    .. versionchanged:: 2.17
+       Reading the partition of a stale ``Result`` no longer raises.
     """
 
 
@@ -81,8 +90,7 @@ class StaleResultError(InfomapError):
 _PARSE_MESSAGE_PREFIXES = (
     "Can't parse",
     "Cannot parse",
-    "Cannot open input file",
-    "Can't open file",
+    "Cannot read input file",
     "Unrecognized heading",
     "JSON parse error",
     # Malformed --cluster-data (.clu, .tree, .ftree); src/io/ClusterMap.cpp.
@@ -95,8 +103,8 @@ _PARSE_MESSAGE_PREFIXES = (
     "Filename '",
 )
 _PARSE_MESSAGE_SUBSTRINGS = (
-    # SafeFile's read-side open error ("... read permissions."); the
-    # write-side variant says "write permissions" and stays InfomapError.
+    # InputFile's open error ("... read permissions."); the
+    # one for output files says "write permissions" and stays InfomapError.
     "read permissions",
 )
 

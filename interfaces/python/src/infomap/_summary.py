@@ -6,6 +6,8 @@ it; nothing here mutates state or touches the C++ network construction path.
 
 from html import escape
 
+from .errors import StaleResultError
+
 _REPR_MAX_FLOW_FRACTION = 0.90
 _REPR_MAX_MODULES = 12
 _REPR_COLORS = (
@@ -82,11 +84,17 @@ def _format_percent(value):
 
 
 def _top_module_flow_bars(im):
-    modules = [
-        (module.module_id, module.flow)
-        for module in im._result.tree(1)
-        if module.depth == 1
-    ]
+    try:
+        modules = [
+            (module.module_id, module.flow)
+            for module in im._result.tree(1)
+            if module.depth == 1
+        ]
+    except StaleResultError:
+        # The strip walks the live tree. After a run that failed, the instance
+        # still shows its latest Result, but the tree is no longer that
+        # Result's own, so the card goes without the strip.
+        return []
     total_flow = sum(flow for _, flow in modules)
     if total_flow <= 0:
         return []

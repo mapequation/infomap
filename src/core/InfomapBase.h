@@ -373,7 +373,6 @@ private:
   {
     InfoNode& node = *m_nodePool.alloc(std::forward<Args>(args)...);
     node.m_pool = &m_nodePool;
-    node.m_edgePool = &m_edgePool;
     return node;
   }
 
@@ -446,7 +445,7 @@ private:
   // module is split with the standard map equation. A lossy sub-search keeps a noise module
   // whole, since every split costs names the noise module saves, so the module-level moves
   // could never take a community back out of it; the near-collapse modules of the noise
-  // seeding (#1428) got stuck that way. The sub-modules are only proposals: the moves that
+  // seeding got stuck that way. The sub-modules are only proposals: the moves that
   // follow are scored with the lossy objective.
   InfomapBase& getCoarseTuneSubInfomap(InfoNode& module) const
   {
@@ -766,6 +765,13 @@ private:
   unsigned int coarseTune();
 
   /**
+   * Partition a module on its own and set the index of each of its children to the
+   * sub-module found for it, from zero.
+   * @return the number of sub-modules
+   */
+  unsigned int findSubModules(InfoNode& module);
+
+  /**
    * Return the number of effective core loops, i.e. not the last if not at coreLoopLimit
    */
   unsigned int optimizeActiveNetwork() { return m_optimizer->optimizeActiveNetwork(); }
@@ -833,11 +839,23 @@ private:
    */
   unsigned int dissolveUnprofitableModules();
 
+  /**
+   * Flatten every module whose sub-tree codes worse than the module as a leaf
+   * module of all the leaves under it. Bottom-up, so a module is judged on what is
+   * left below it. Only -F on a seeded tree needs it: there the search keeps levels
+   * from the seed that no accept test has compared with the module flat (#1356).
+   * @return the number of modules flattened
+   */
+  unsigned int flattenUnprofitableModules();
+
   void queueTopModules(PartitionQueue& partitionQueue);
 
   void queueLeafModules(PartitionQueue& partitionQueue);
 
-  void partitionModuleRecursively(InfoNode& module, unsigned int level, detail::PartitionTaskRecord& record) const;
+  // The task body: partitionModule, with any exception kept on the record.
+  void partitionModuleRecursively(InfoNode& module, unsigned int level, detail::PartitionTaskRecord& record) const noexcept;
+
+  void partitionModule(InfoNode& module, unsigned int level, detail::PartitionTaskRecord& record) const;
 
 public:
   // ===================================================
@@ -894,6 +912,9 @@ private:
   // Debug: *
   // ===================================================
 
+  // The codelength terms as text for a log line, or nothing while the log is muted.
+  std::string codelengthText() const;
+
   void printDebug() const { return m_optimizer->printDebug(); }
 
   // ===================================================
@@ -905,7 +926,6 @@ protected:
   // reclaimed by ~m_root before the pool storage is dropped. Destruction runs
   // in reverse declaration order.
   NodePool m_nodePool;
-  EdgePool m_edgePool;
   InfoNode m_root;
   std::vector<InfoNode*> m_leafNodes;
   std::vector<InfoNode*> m_moduleNodes;

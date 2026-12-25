@@ -3,6 +3,7 @@
 #include "Infomap.h"
 #include "io/InfomapError.h"
 #include "io/OutputView.h"
+#include "utils/FaultInjection.h"
 #include "utils/Log.h"
 
 #include "TestUtils.h"
@@ -12,10 +13,12 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <tuple>
@@ -29,7 +32,7 @@ namespace {
 
 using infomap::InfomapWrapper;
 
-using InternalEdge = std::tuple<unsigned int, unsigned int, double, double>;
+using InternalEdge = std::tuple<unsigned int, unsigned int, double>;
 using NodeIdentity = std::tuple<unsigned int, unsigned int, std::vector<int>>;
 using OutputRowIdentity = std::tuple<unsigned int, unsigned int, unsigned int>;
 
@@ -59,9 +62,9 @@ std::multiset<InternalEdge> internalEdgesForModule(infomap::InfoNode& module)
 {
   std::multiset<InternalEdge> edges;
   for (auto& node : module) {
-    for (auto* edge : node.outEdges()) {
-      if (edge->target->parent == &module) {
-        edges.emplace(edge->source->stateId, edge->target->stateId, edge->data.weight, edge->data.flow);
+    for (const auto& edge : node.outEdges()) {
+      if (edge.neighbour->parent == &module) {
+        edges.emplace(node.stateId, edge.neighbour->stateId, edge.flow);
       }
     }
   }
@@ -381,6 +384,62 @@ TEST_CASE("Cancelling a recursive run from another thread never terminates [fast
   INFO("run outcome: " << outcome);
   CHECK(outcome.rfind("wrong-type:", 0) != 0);
 }
+
+#ifdef INFOMAP_FAULT_INJECTION
+// A throw inside any OpenMP region must reach the caller after the join, not end
+// in std::terminate (#1252). No known input throws there, so a test-only hook does.
+struct ArmedFault {
+  explicit ArmedFault(infomap::faultinjection::Site site) { infomap::faultinjection::arm(site); }
+  ~ArmedFault() { infomap::faultinjection::disarm(); }
+  ArmedFault(const ArmedFault&) = delete;
+  ArmedFault& operator=(const ArmedFault&) = delete;
+};
+
+// Runs once with the fault armed, expecting it to surface, then again without
+// it, expecting the instance to have recovered.
+void checkFaultReachesCaller(InfomapWrapper& im, infomap::faultinjection::Site site)
+{
+  {
+    ArmedFault armed(site);
+    CHECK_THROWS_WITH(im.run(), doctest::Contains("injected fault"));
+  }
+  im.run();
+  infomap::test::checkRunSanity(im);
+}
+
+TEST_CASE("A throw while building a recursive task's sub-network reaches the caller [fast][core][lifecycle][crash]")
+{
+  InfomapWrapper im("--silent --seed 1 --num-trials 1 --no-file-output");
+  im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
+  checkFaultReachesCaller(im, infomap::faultinjection::Site::RecursiveSubNetwork);
+}
+
+TEST_CASE("A throw while materializing a recursive task's sub-modules reaches the caller [fast][core][lifecycle][crash]")
+{
+  InfomapWrapper im("--silent --seed 1 --num-trials 1 --no-file-output");
+  im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
+  checkFaultReachesCaller(im, infomap::faultinjection::Site::RecursiveMaterialize);
+  CHECK(im.numLevels() == 3);
+}
+
+#ifdef _OPENMP
+// Without OpenMP, --parallel-trials runs the trials serially.
+TEST_CASE("A throw while setting up a parallel-trials worker reaches the caller [fast][core][lifecycle][crash]")
+{
+  InfomapWrapper im("--silent --seed 1 --num-trials 4 --parallel-trials --no-file-output");
+  im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
+  checkFaultReachesCaller(im, infomap::faultinjection::Site::ParallelTrialWorkerSetup);
+}
+
+TEST_CASE("A throw in the inner-parallel move loop reaches the caller [fast][core][lifecycle][crash]")
+{
+  // The parallel sweep needs two threads and minNetworkSizeForInnerParallelization nodes.
+  InfomapWrapper im("--silent --seed 1 --num-trials 1 --num-threads 2 --two-level --inner-parallelization --no-file-output");
+  buildClusteredNetwork(im, 2600);
+  checkFaultReachesCaller(im, infomap::faultinjection::Site::InnerParallelMoveLoop);
+}
+#endif
+#endif
 
 TEST_CASE("Infomap partitions the unweighted two-triangle fixture into two modules [fast][core][lifecycle]")
 {
@@ -824,9 +883,10 @@ TEST_CASE("undirdir keeps its links directed, and the run report, summary and pa
 TEST_CASE("Timing report counts the threads a run started [fast][core][lifecycle][output][openmp]")
 {
   // threads_used is the largest OpenMP team the run started, not the number of
-  // trial workers (#1145). A single trial still runs its recursive partition on
-  // the whole budget; a two-level run without --inner-parallelization starts no
-  // team; parallel trials start one worker per trial, up to the budget.
+  // trial workers (#1145). A single trial still runs coarse-tune and its
+  // recursive partition on the whole budget; a two-level run without tuning or
+  // --inner-parallelization starts no team; parallel trials start one worker per
+  // trial, up to the budget.
   const std::string path = "run_report_threads_used.json";
   const auto threadsUsed = [&path](const std::string& flags) {
     removeFiles({ path });
@@ -843,8 +903,9 @@ TEST_CASE("Timing report counts the threads a run started [fast][core][lifecycle
 
 #ifdef _OPENMP
   CHECK(threadsUsed("--num-trials 1 --num-threads 3") == 3);
-  CHECK(threadsUsed("--num-trials 1 --num-threads 3 --two-level") == 1);
-  CHECK(threadsUsed("--num-trials 1 --num-threads 3 --two-level --inner-parallelization") == 1); // below the size threshold
+  CHECK(threadsUsed("--num-trials 1 --num-threads 3 --two-level") == 3);
+  CHECK(threadsUsed("--num-trials 1 --num-threads 3 --two-level --tune-iteration-limit 1") == 1);
+  CHECK(threadsUsed("--num-trials 1 --num-threads 3 --two-level --tune-iteration-limit 1 --inner-parallelization") == 1); // below the size threshold
   CHECK(threadsUsed("--num-trials 2 --num-threads 3 --parallel-trials") == 2);
   CHECK(threadsUsed("--num-trials 1 --num-threads 1") == 1);
 
@@ -947,6 +1008,38 @@ TEST_CASE("Parallel trial workers reset between strided trials [fast][core][life
   REQUIRE(codelengths.size() == 8);
   for (unsigned int i = 0; i < codelengths.size(); ++i) {
     CHECK(codelengths[i] == doctest::Approx(runSingleTrialFixture(7 + i)));
+  }
+#endif
+}
+
+// A worker builds its leaf network once and resets it between strided trials (#996). Under a
+// hard partition each trial swaps the collapsed hard modules in as the leaf network and back
+// out at the end, so the reset must still hand every trial the original leaves: one worker
+// running all eight trials must match a fresh run of each trial's seed.
+TEST_CASE("Parallel trial workers reset between strided trials under a hard partition [fast][core][lifecycle][openmp]")
+{
+#ifdef _OPENMP
+  const std::map<unsigned int, unsigned int> partition { { 1, 1 }, { 2, 1 }, { 3, 1 }, { 4, 2 }, { 5, 2 }, { 6, 2 }, { 7, 3 }, { 8, 3 }, { 9, 3 } };
+  const auto run = [&](unsigned int seed, unsigned int numTrials) {
+    const auto parallel = numTrials > 1 ? " --parallel-trials" : "";
+    InfomapWrapper im("--silent --seed " + std::to_string(seed) + " --num-trials " + std::to_string(numTrials) + parallel + " --no-file-output");
+    im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
+    im.clusterDataIsHard = true;
+    infomap::test::setInitialPartition(im, partition);
+    im.run();
+    infomap::test::checkRunSanity(im);
+    return im.codelengths();
+  };
+
+  const int previousThreads = omp_get_max_threads();
+  omp_set_num_threads(1);
+  const auto codelengths = run(7, 8);
+  omp_set_num_threads(previousThreads);
+
+  REQUIRE(codelengths.size() == 8);
+  for (unsigned int i = 0; i < codelengths.size(); ++i) {
+    CAPTURE(i);
+    CHECK(codelengths[i] == doctest::Approx(run(7 + i, 1).front()));
   }
 #endif
 }
@@ -1703,6 +1796,128 @@ TEST_CASE("InfomapWrapper reuses pooled nodes across repeated runs without leaki
   CHECK(first > 0.0);
   CHECK(std::isfinite(second));
   CHECK(second > 0.0);
+}
+
+// Everything the node setters can write: each state node's physical id, own
+// name and weight, the physical names, the physical-node count, and whether
+// the network has memory input and state node weights.
+using NodeSnapshot = std::tuple<std::vector<std::tuple<unsigned int, unsigned int, std::string, double>>,
+                                std::map<unsigned int, std::string>,
+                                unsigned int,
+                                bool,
+                                bool>;
+
+NodeSnapshot nodeSnapshot(InfomapWrapper& im)
+{
+  std::vector<std::tuple<unsigned int, unsigned int, std::string, double>> nodes;
+  for (const auto& entry : im.network().nodes()) {
+    const auto& node = entry.second;
+    nodes.emplace_back(node.id, node.physicalId, node.name, node.weight);
+  }
+  return NodeSnapshot(nodes, im.getNames(), im.network().numPhysicalNodes(), im.network().haveMemoryInput(), im.network().haveStateNodeWeights());
+}
+
+TEST_CASE("Batch node setters build the same network as the scalar setters [fast][core][network]")
+{
+  // Repeated ids exercise last-wins (node names, weights) and first-wins
+  // (addName, state-node names) exactly as the scalar calls resolve them.
+  const std::vector<unsigned int> ids { 1, 2, 1, 3, 2 };
+  const std::vector<std::string> names { "a", "b", "c", "", "e" };
+  const std::vector<double> weights { 0.5, 2.0, 1.5, 3.0, 0.25 };
+
+  SUBCASE("addNodes, every overload")
+  {
+    for (int mask = 0; mask < 4; ++mask) {
+      const bool withNames = (mask & 1) != 0;
+      const bool withWeights = (mask & 2) != 0;
+      InfomapWrapper scalar(infomap::test::defaultFlags());
+      InfomapWrapper batch(infomap::test::defaultFlags());
+      for (std::size_t i = 0; i < ids.size(); ++i) {
+        if (withNames && withWeights) {
+          scalar.addNode(ids[i], names[i], weights[i]);
+        } else if (withNames) {
+          scalar.addNode(ids[i], names[i]);
+        } else if (withWeights) {
+          scalar.addNode(ids[i], weights[i]);
+        } else {
+          scalar.addNode(ids[i]);
+        }
+      }
+      if (withNames && withWeights) {
+        batch.addNodes(ids, names, weights);
+      } else if (withNames) {
+        batch.addNodes(ids, names);
+      } else if (withWeights) {
+        batch.addNodes(ids, weights);
+      } else {
+        batch.addNodes(ids);
+      }
+      INFO("names: " << withNames << ", weights: " << withWeights);
+      CHECK(nodeSnapshot(batch) == nodeSnapshot(scalar));
+    }
+  }
+
+  SUBCASE("addStateNodes, every overload")
+  {
+    const std::vector<unsigned int> physIds { 10, 20, 30, 10, 20 };
+    for (int mask = 0; mask < 4; ++mask) {
+      const bool withNames = (mask & 1) != 0;
+      const bool withWeights = (mask & 2) != 0;
+      InfomapWrapper scalar(infomap::test::defaultFlags());
+      InfomapWrapper batch(infomap::test::defaultFlags());
+      for (std::size_t i = 0; i < ids.size(); ++i) {
+        if (withNames && withWeights) {
+          scalar.addStateNode(ids[i], physIds[i], names[i], weights[i]);
+        } else if (withNames) {
+          scalar.addStateNode(ids[i], physIds[i], names[i]);
+        } else if (withWeights) {
+          scalar.addStateNode(ids[i], physIds[i], weights[i]);
+        } else {
+          scalar.addStateNode(ids[i], physIds[i]);
+        }
+      }
+      if (withNames && withWeights) {
+        batch.addStateNodes(ids, physIds, names, weights);
+      } else if (withNames) {
+        batch.addStateNodes(ids, physIds, names);
+      } else if (withWeights) {
+        batch.addStateNodes(ids, physIds, weights);
+      } else {
+        batch.addStateNodes(ids, physIds);
+      }
+      INFO("names: " << withNames << ", weights: " << withWeights);
+      CHECK(nodeSnapshot(batch) == nodeSnapshot(scalar));
+      // A given weight is the state node's weight, last one wins, as for nodes.
+      CHECK(scalar.network().haveStateNodeWeights() == withWeights);
+      CHECK(scalar.network().nodes().at(1).weight == (withWeights ? 1.5 : 1.0));
+    }
+  }
+
+  SUBCASE("addNames")
+  {
+    InfomapWrapper scalar(infomap::test::defaultFlags());
+    InfomapWrapper batch(infomap::test::defaultFlags());
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+      scalar.addName(ids[i], names[i]);
+    }
+    batch.addNames(ids, names);
+    CHECK(nodeSnapshot(batch) == nodeSnapshot(scalar));
+    CHECK(batch.getName(1) == "a");
+  }
+
+  SUBCASE("a column of the wrong length is rejected")
+  {
+    InfomapWrapper im(infomap::test::defaultFlags());
+    const std::vector<unsigned int> physIds { 1, 2, 3, 4, 5 };
+    CHECK_THROWS_AS(im.addNodes(ids, std::vector<std::string> { "a" }), std::invalid_argument);
+    CHECK_THROWS_AS(im.addNodes(ids, std::vector<double> { 1.0 }), std::invalid_argument);
+    CHECK_THROWS_AS(im.addNodes(ids, names, std::vector<double> { 1.0 }), std::invalid_argument);
+    CHECK_THROWS_AS(im.addStateNodes(ids, std::vector<unsigned int>()), std::invalid_argument);
+    CHECK_THROWS_AS(im.addStateNodes(ids, physIds, std::vector<std::string> { "a" }), std::invalid_argument);
+    CHECK_THROWS_AS(im.addStateNodes(ids, physIds, names, std::vector<double> { 1.0 }), std::invalid_argument);
+    CHECK_THROWS_AS(im.addNames(ids, std::vector<std::string>()), std::invalid_argument);
+    CHECK(im.network().nodes().empty()); // a rejected batch adds nothing
+  }
 }
 
 } // namespace

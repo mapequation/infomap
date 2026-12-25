@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--no-file-output,error,"JavaScript worker and Node run(): -0, the short form of --no-file-output, also on its own or grouped like -20, is read as no file output. The run failed with an error saying none of the output files were found.",,1443

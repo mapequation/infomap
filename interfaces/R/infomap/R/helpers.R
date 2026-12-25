@@ -85,24 +85,27 @@ multilayer_node <- function(layer_id, node_id) {
 
 #' Run Infomap from the command line
 #'
-#' Parses arguments from `commandArgs()` (or the `args` parameter), runs
-#' Infomap, and exits. Useful for invoking the optimizer from `Rscript`:
+#' Runs Infomap on command-line flags from `commandArgs()` (or the `args`
+#' parameter), as the native `Infomap` program does: the first positional
+#' argument is the network file and the second the output directory.
+#' Useful for invoking the optimizer from `Rscript`:
 #' `Rscript -e 'infomap::main()' --args <flags...>`.
 #'
-#' Each element of `args` is treated as a single token; spaces inside a
-#' token (e.g. in filenames) survive via `shQuote`. Pass tokens, not a
-#' single pre-joined string.
+#' Each element of `args` is one argument and may hold blanks, such as a
+#' file name with a space.
 #'
 #' @param args Character vector of CLI arguments (default: from `commandArgs()`).
-#' @return Invisibly returns the resulting `Infomap` instance.
+#' @return Invisibly returns `0L`. An invalid argument or a failed run is
+#'   an R error.
 #' @export
 main <- function(args = NULL) {
   if (is.null(args)) {
     args <- commandArgs(trailingOnly = TRUE)
   }
   args <- as.character(args)
-  cli <- paste(shQuote(args), collapse = " ")
-  im <- Infomap(args = cli)
-  im$run()
-  invisible(im)
+  if (anyNA(args)) {
+    stop("`args` cannot contain missing values.", call. = FALSE)
+  }
+  quoted <- vapply(args, .quote_arg, character(1L), USE.NAMES = FALSE)
+  invisible(runCli(paste(quoted, collapse = " ")))
 }

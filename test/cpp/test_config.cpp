@@ -204,6 +204,16 @@ TEST_CASE("A rejected command line hands its usage hint to whoever prints the er
   CHECK(silentLibrary.usage.empty());
 }
 
+TEST_CASE("Config refuses a number with something after it [fast][core][config][cli]")
+{
+  CHECK(Config("--markov-time 1.5 --clu-level 2 --silent").markovTime == 1.5);
+
+  for (const char* flags : { "--markov-time 1,5", "--markov-time 1abc", "--markov-time 0x2", "--clu-level 1.5", "--teleportation-probability 0.1x" }) {
+    CAPTURE(flags);
+    CHECK_THROWS_WITH_AS(Config(std::string(flags) + " --silent"), doctest::Contains("as argument to option"), std::runtime_error);
+  }
+}
+
 TEST_CASE("Config construction applies runtime output interactions [fast][core][config][cli]")
 {
   const Config config("input.net --silent --no-file-output --verbose --pretty --print-all-trials --num-trials 1 --output json", true);
@@ -1101,6 +1111,18 @@ TEST_CASE("Config parses --trial-results and --no-final-output [fast][core][conf
   CHECK(c.noFinalOutput);
 }
 
+TEST_CASE("Config rejects a --variable-markov-min-scale that is not positive [fast][core][config][cli]")
+{
+  CHECK_NOTHROW(Config("input.net --silent --no-file-output --variable-markov-time --variable-markov-min-scale 0.5", true));
+  CHECK_THROWS_AS(Config("input.net --silent --no-file-output --variable-markov-time --variable-markov-min-scale 0", true), std::runtime_error);
+  CHECK_THROWS_AS(Config("input.net --silent --no-file-output --variable-markov-time --variable-markov-min-scale -1", true), std::runtime_error);
+
+  Config config;
+  config.variableMarkovTime = true;
+  config.variableMarkovTimeMinLocalScale = 0;
+  CHECK_THROWS_AS(config.adaptDefaults(), std::runtime_error);
+}
+
 TEST_CASE("Config parses --multilayer-relax-to-self [fast][core][config][cli]")
 {
   CHECK_FALSE(Config("input.net --silent --no-file-output", true).multilayerRelaxToSelf);
@@ -1110,3 +1132,25 @@ TEST_CASE("Config parses --multilayer-relax-to-self [fast][core][config][cli]")
 
 
 } // namespace
+
+TEST_CASE("A quoted argument with blanks is one value")
+{
+  const Config config("\"my dir/my net.net\" \"out dir\" --silent --out-name \"a b\" --cluster-data \"start here.clu\"", true);
+  CHECK(config.networkFile == "my dir/my net.net");
+  CHECK(config.outDirectory == "out dir/");
+  CHECK(config.outName == "a b");
+  CHECK(config.clusterDataFile == "start here.clu");
+  CHECK(config.silent);
+}
+
+TEST_CASE("Quoted text that looks like options stays one value")
+{
+  const Config config("input.net --silent --no-file-output --out-name \"net --directed\"", true);
+  CHECK(config.outName == "net --directed");
+  CHECK(config.flowModel == infomap::FlowModel::undirected);
+}
+
+TEST_CASE("An unclosed quote is refused")
+{
+  CHECK_THROWS_AS(Config("\"input.net --silent --no-file-output", true), std::runtime_error);
+}
