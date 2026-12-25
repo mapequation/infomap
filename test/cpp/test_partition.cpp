@@ -14,6 +14,7 @@
 #include <cstdio>
 #include <limits>
 #include <map>
+#include <random>
 #include <set>
 #include <iostream>
 #include <fstream>
@@ -418,6 +419,89 @@ TEST_CASE("Columnar dissolve is never worse than the equal-depth stack it starts
   // worse tree. The golden is that stack's value, computed independently in Python from
   // the closed form (output/primer/rungs_models.py).
   CHECK(codelength("--non-redundant") == doctest::Approx(3.077553137896).epsilon(1e-7));
+}
+
+TEST_CASE("Columnar dissolve leaves no module that pays to dissolve [fast][core][partition][columnar][columnar-contract]")
+{
+  // The pass prices a module again only when it comes first in its queue, on the ground
+  // that a dissolve can only lower the gain of its siblings. Check the result without
+  // that argument: price every module of modules left in the tree against its parent.
+  if (infomap::test::testEngineFlags().find("--columnar") == std::string::npos)
+    return;
+  // Triangles in groups of 2 to 7, the groups in clusters of 2 to 6, linked in rings with
+  // weights that vary, so that some groups and clusters pay for their codebook and others
+  // do not.
+  const auto addNetwork = [](InfomapWrapper& im) {
+    std::mt19937 random(3);
+    const auto weight = [&random](double scale) { return scale * (1 + random() % 8); };
+    unsigned int numNodes = 0;
+    const auto addRing = [&](const std::vector<unsigned int>& nodes, double scale) {
+      for (std::size_t i = 0; i < nodes.size(); ++i)
+        im.addLink(nodes[i], nodes[(i + 1) % nodes.size()], weight(scale));
+    };
+    std::vector<unsigned int> clusters;
+    for (unsigned int c = 0; c < 24; ++c) {
+      std::vector<unsigned int> groups;
+      const unsigned int numGroups = 2 + random() % 5;
+      for (unsigned int g = 0; g < numGroups; ++g) {
+        std::vector<unsigned int> triangles;
+        const unsigned int numTriangles = 2 + random() % 6;
+        for (unsigned int i = 0; i < numTriangles; ++i) {
+          addRing({ numNodes, numNodes + 1, numNodes + 2 }, 4.0);
+          triangles.push_back(numNodes);
+          numNodes += 3;
+        }
+        addRing(triangles, 1.0);
+        groups.push_back(triangles.front() + 1);
+      }
+      addRing(groups, 0.5);
+      clusters.push_back(groups.front() + 1);
+    }
+    addRing(clusters, 0.25);
+  };
+
+  unsigned int numDissolvedRuns = 0;
+  for (const std::string extraFlags : { "", "--markov-time 0.5", "--markov-time 2", "-d --markov-time 0.5", "--entropy-corrected --markov-time 2" }) {
+    CAPTURE(extraFlags);
+    InfomapWrapper im(infomap::test::defaultFlags(extraFlags));
+    addNetwork(im);
+    im.run();
+    infomap::test::checkRunSanity(im);
+
+    std::set<unsigned int> leafModuleDepths;
+    for (auto it = im.root().begin_tree(); !it.isEnd(); ++it) {
+      if (it->isLeafModule())
+        leafModuleDepths.insert(it.depth());
+      if (it->isRoot() || it->isLeaf() || it->isLeafModule())
+        continue;
+      const InfoNode& module = *it;
+      const InfoNode& parent = *module.parent;
+      const auto indexTerm = [](double exitFlow, const std::vector<double>& enterFlows) {
+        double use = exitFlow;
+        double sumPlogp = infomap::infomath::plogp(exitFlow);
+        for (const double flow : enterFlows) {
+          use += flow;
+          sumPlogp += infomap::infomath::plogp(flow);
+        }
+        return infomap::infomath::plogp(use) - sumPlogp;
+      };
+      std::vector<double> own, before, after;
+      for (const auto& child : module.children())
+        own.push_back(child.data.enterFlow);
+      after = own;
+      for (const auto& child : parent.children()) {
+        before.push_back(child.data.enterFlow);
+        if (&child != &module)
+          after.push_back(child.data.enterFlow);
+      }
+      const double parentExit = parent.isRoot() ? 0.0 : parent.data.exitFlow;
+      const double gain = indexTerm(parentExit, before) + indexTerm(module.data.exitFlow, own) - indexTerm(parentExit, after);
+      CHECK(gain < 1e-9);
+    }
+    if (leafModuleDepths.size() > 1)
+      ++numDissolvedRuns;
+  }
+  CHECK(numDissolvedRuns > 0);
 }
 
 TEST_CASE("Columnar dissolve reports the codelength a re-score of its own tree gives [fast][core][partition][columnar][columnar-contract]")
