@@ -883,9 +883,10 @@ TEST_CASE("undirdir keeps its links directed, and the run report, summary and pa
 TEST_CASE("Timing report counts the threads a run started [fast][core][lifecycle][output][openmp]")
 {
   // threads_used is the largest OpenMP team the run started, not the number of
-  // trial workers (#1145). A single trial still runs its recursive partition on
-  // the whole budget; a two-level run without --inner-parallelization starts no
-  // team; parallel trials start one worker per trial, up to the budget.
+  // trial workers (#1145). A single trial still runs coarse-tune and its
+  // recursive partition on the whole budget; a two-level run without tuning or
+  // --inner-parallelization starts no team; parallel trials start one worker per
+  // trial, up to the budget.
   const std::string path = "run_report_threads_used.json";
   const auto threadsUsed = [&path](const std::string& flags) {
     removeFiles({ path });
@@ -902,8 +903,9 @@ TEST_CASE("Timing report counts the threads a run started [fast][core][lifecycle
 
 #ifdef _OPENMP
   CHECK(threadsUsed("--num-trials 1 --num-threads 3") == 3);
-  CHECK(threadsUsed("--num-trials 1 --num-threads 3 --two-level") == 1);
-  CHECK(threadsUsed("--num-trials 1 --num-threads 3 --two-level --inner-parallelization") == 1); // below the size threshold
+  CHECK(threadsUsed("--num-trials 1 --num-threads 3 --two-level") == 3);
+  CHECK(threadsUsed("--num-trials 1 --num-threads 3 --two-level --tune-iteration-limit 1") == 1);
+  CHECK(threadsUsed("--num-trials 1 --num-threads 3 --two-level --tune-iteration-limit 1 --inner-parallelization") == 1); // below the size threshold
   CHECK(threadsUsed("--num-trials 2 --num-threads 3 --parallel-trials") == 2);
   CHECK(threadsUsed("--num-trials 1 --num-threads 1") == 1);
 

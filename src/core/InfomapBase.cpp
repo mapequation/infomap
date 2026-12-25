@@ -86,6 +86,15 @@ namespace {
     return io::stringify(compression, ", ");
   }
 
+  // A sub-Infomap runs with the log muted, and one main run can start one per module.
+  // Rendering text for its muted lines costs more than searching a small module, so the
+  // callers below only build text that a visible line will show.
+  bool isLogVisible() { return Log::isVisible(0, std::numeric_limits<int>::max()); }
+
+  std::string logText(double value) { return isLogVisible() ? io::toPrecision(value) : std::string(); }
+
+  std::string logPercent(double value) { return isLogVisible() ? Console::percent(value) : std::string(); }
+
   void printPrettyStart(const Config& config, const Date& startDate, unsigned int numInitialModuleIds)
   {
     Console console;
@@ -341,6 +350,8 @@ public:
       threadSources.explicitThreads = m_infomap.numThreads; // 0 = auto
       m_threadBudget = resolveThreadBudget(threadSources);
       m_cpusetCount = threadSources.cpusetCount;
+      if (m_threadBudget.threads > 1)
+        noteThreadPoolStarted();
     }
 #ifdef _OPENMP
     // Publishing the budget as the process-global max lets every parallel region
@@ -1333,6 +1344,9 @@ private:
       if (m_cpusetCount > 0 && m_threadBudget.threads > m_cpusetCount) {
         Console::warn(0, "Thread budget {} ({}) exceeds the available cpuset of {} CPUs; this may oversubscribe the node.", m_threadBudget.threads, source, m_cpusetCount);
       }
+      if (m_threadBudget.source == ThreadSource::ForkedProcess && m_infomap.numThreads > 1) {
+        Console::warn(0, "--num-threads {} is not used: this process was forked from one that had already run on several threads, and can only run on one.", m_infomap.numThreads);
+      }
       if (m_cpusetCount > 0) {
         const unsigned int innerThreads = (m_infomap.innerParallelization && !m_runParallelTrials) ? m_threadBudget.threads : 1;
         const unsigned int demand = m_trialWorkers * innerThreads;
@@ -1715,6 +1729,11 @@ std::map<unsigned int, std::vector<unsigned int>> InfomapBase::getMultilevelModu
 // ===================================================
 // IO
 // ===================================================
+
+std::string InfomapBase::codelengthText() const
+{
+  return isLogVisible() ? io::stringify(*this) : std::string();
+}
 
 std::ostream& operator<<(std::ostream& out, const InfomapBase& infomap)
 {
@@ -2811,7 +2830,7 @@ void InfomapBase::init()
   // effect unless such a term is configured: with --preferred-number-of-modules
   // unset the cost is identically zero.
   m_oneLevelCodelength = calcCodelength(m_root) + calcTreeCodelengthCost(1);
-  Console::detail(1, "one-level codelength: {}", io::toPrecision(m_oneLevelCodelength));
+  Console::detail(1, "one-level codelength: {}", logText(m_oneLevelCodelength));
 }
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
@@ -2997,7 +3016,7 @@ void InfomapBase::hierarchicalPartition()
       restoreSilent.restore();
 
       const double diffCodelength = codelengthBefore - codelengthAfter;
-      Console::detail(1, "fine-tune bottom modules: improvement {:g}% {} codelength {}", (codelengthBefore < 1e-16 ? 0.0 : diffCodelength / codelengthBefore * 100), Console::arrow(), io::toPrecision(codelengthAfter));
+      Console::detail(1, "fine-tune bottom modules: improvement {:g}% {} codelength {}", (codelengthBefore < 1e-16 ? 0.0 : diffCodelength / codelengthBefore * 100), Console::arrow(), logText(codelengthAfter));
 
       // The recursion below starts from m_hierarchicalCodelength and the leaf modules'
       // codelength terms. Both still describe the seed tree, and the new sub modules have
@@ -3059,7 +3078,7 @@ void InfomapBase::hierarchicalPartition()
   dissolveUnprofitableModules();
 
   if (!superLevelTree.empty() && m_hierarchicalCodelength > superLevelCodelength + minimumCodelengthImprovement) {
-    Console::detail(1, "recursive: codelength {} above the super-level tree's {}, restoring it", io::toPrecision(m_hierarchicalCodelength), io::toPrecision(superLevelCodelength));
+    Console::detail(1, "recursive: codelength {} above the super-level tree's {}, restoring it", logText(m_hierarchicalCodelength), logText(superLevelCodelength));
     initTree(superLevelTree.toNodePaths());
   }
 }
@@ -3089,9 +3108,10 @@ void InfomapBase::partition()
 
   double newCodelength = getCodelength();
   double compression = oldCodelength < 1e-16 ? 0.0 : (oldCodelength - newCodelength) / oldCodelength;
-  prettyCompression.push_back(Console::percent(compression * 100));
+  prettyCompression.push_back(logPercent(compression * 100));
   oldCodelength = newCodelength;
-  progress.update(fmt::format(FMT_STRING("working… codelength {} · {} modules"), io::toPrecision(getCodelength()), numTopModules()));
+  if (isLogVisible())
+    progress.update(fmt::format(FMT_STRING("working… codelength {} · {} modules"), logText(getCodelength()), numTopModules()));
 
   bool doFineTune = true;
   bool coarseTuned = false;
@@ -3101,7 +3121,7 @@ void InfomapBase::partition()
       Log(3) << "\n";
       unsigned int numEffectiveLoops = fineTune();
       if (numEffectiveLoops > 0) {
-        Console::detail(1, 3, "fine-tune: done in {} effective loops {} codelength {}, {} modules", numEffectiveLoops, Console::arrow(), io::stringify(*this), numTopModules());
+        Console::detail(1, 3, "fine-tune: done in {} effective loops {} codelength {}, {} modules", numEffectiveLoops, Console::arrow(), codelengthText(), numTopModules());
         // Continue to merge fine-tuned modules
         findTopModulesRepeatedly(levelAggregationLimit);
       } else {
@@ -3113,7 +3133,7 @@ void InfomapBase::partition()
         Log(3) << "\n";
         unsigned int numEffectiveLoops = coarseTune();
         if (numEffectiveLoops > 0) {
-          Console::detail(1, 3, "coarse-tune: done in {} effective loops {} codelength {}, {} modules", numEffectiveLoops, Console::arrow(), io::stringify(*this), numTopModules());
+          Console::detail(1, 3, "coarse-tune: done in {} effective loops {} codelength {}, {} modules", numEffectiveLoops, Console::arrow(), codelengthText(), numTopModules());
           // Continue to merge fine-tuned modules
           findTopModulesRepeatedly(levelAggregationLimit);
         } else {
@@ -3131,15 +3151,17 @@ void InfomapBase::partition()
     } else {
       oldCodelength = newCodelength;
     }
-    prettyCompression.push_back(Console::percent(compression * 100));
-    progress.update(fmt::format(FMT_STRING("working… codelength {} · {} modules"), io::toPrecision(getCodelength()), numTopModules()));
+    prettyCompression.push_back(logPercent(compression * 100));
+    if (isLogVisible())
+      progress.update(fmt::format(FMT_STRING("working… codelength {} · {} modules"), logText(getCodelength()), numTopModules()));
     doFineTune = !doFineTune;
   }
 
   std::string nonTrivialSummary;
   if (m_numNonTrivialTopModules != numTopModules())
     nonTrivialSummary = fmt::format(FMT_STRING(" ({} non-trivial)"), m_numNonTrivialTopModules);
-  progress.finish(fmt::format(FMT_STRING("{} {} codelength {}, {} modules{}"), compressionSummary(prettyCompression), Console::arrow(), io::toPrecision(getCodelength()), numTopModules(), nonTrivialSummary));
+  if (isLogVisible())
+    progress.finish(fmt::format(FMT_STRING("{} {} codelength {}, {} modules{}"), compressionSummary(prettyCompression), Console::arrow(), logText(getCodelength()), numTopModules(), nonTrivialSummary));
 #if INFOMAP_CHECK_INVARIANTS
   checkPartitionCodelength();
 #endif
@@ -3654,17 +3676,18 @@ void InfomapBase::findTopModulesRepeatedly(unsigned int maxLevels)
       setActiveNetworkFromLeafs();
     initPartition();
     if (isFirstPass) {
-      initialCodelength = io::stringify(*this);
+      initialCodelength = codelengthText();
       isFirstPass = false;
     }
 
     const auto numActiveBeforeMove = activeNetwork().size();
-    Log(3).print("Level {} (codelength: {}): Moving {} nodes... ", numLevelsConsolidated + 1, io::stringify(*this), activeNetwork().size()) << std::flush;
+    Log(3).print("Level {} (codelength: {}): Moving {} nodes... ", numLevelsConsolidated + 1, codelengthText(), activeNetwork().size()) << std::flush;
     // Core loop, merging modules
     unsigned int numOptimizationLoops = optimizeActiveNetwork();
 
-    passList.push_back(fmt::format(FMT_STRING("{}*{}"), numActiveBeforeMove, numOptimizationLoops));
-    Log(3).print("done! -> codelength {} in {} modules.\n", io::stringify(*this), numActiveModules());
+    if (isLogVisible())
+      passList.push_back(fmt::format(FMT_STRING("{}*{}"), numActiveBeforeMove, numOptimizationLoops));
+    Log(3).print("done! -> codelength {} in {} modules.\n", codelengthText(), numActiveModules());
 
     // If no improvement, revert codelength terms to the last consolidated state. A pass that
     // merges nothing leaves the partition as it was, but rescoring it can shave a few ULPs off
@@ -3679,7 +3702,7 @@ void InfomapBase::findTopModulesRepeatedly(unsigned int maxLevels)
     // end of partition() still returns one module if that is shorter.
     const bool collapsedToOneModule = isMainInfomap() && numActiveModules() == 1 && numTopModules() < numLeafNodes();
     if (haveModules() && restoreConsolidatedOptimizationPointIfNoImprovement(mergedNothing || collapsedToOneModule)) {
-      Log(3).print("-> Restored to codelength {} in {} modules.\n", io::stringify(*this), numTopModules());
+      Log(3).print("-> Restored to codelength {} in {} modules.\n", codelengthText(), numTopModules());
       break;
     }
 
@@ -3694,7 +3717,7 @@ void InfomapBase::findTopModulesRepeatedly(unsigned int maxLevels)
 
   m_numNonTrivialTopModules = calculateNumNonTrivialTopModules();
 
-  Console::detail(1, 2, "iter {}: codelength {} {} {}, {} modules ({} non-trivial); passes ({}*loops): {}", m_tuneIterationIndex + 1, initialCodelength, Console::arrow(), io::stringify(*this), numTopModules(), m_numNonTrivialTopModules, m_isCoarseTune ? "modules" : "nodes", io::stringify(passList, ", "));
+  Console::detail(1, 2, "iter {}: codelength {} {} {}, {} modules ({} non-trivial); passes ({}*loops): {}", m_tuneIterationIndex + 1, initialCodelength, Console::arrow(), codelengthText(), numTopModules(), m_numNonTrivialTopModules, m_isCoarseTune ? "modules" : "nodes", io::stringify(passList, ", "));
 }
 
 unsigned int InfomapBase::fineTune()
@@ -3718,7 +3741,7 @@ unsigned int InfomapBase::fineTune()
   }
   moveActiveNodesToPredefinedModules(modules);
 
-  Log(3).print(" -> moved to codelength {} in {} existing modules. Try tuning...\n", io::stringify(*this), numActiveModules());
+  Log(3).print(" -> moved to codelength {} in {} existing modules. Try tuning...\n", codelengthText(), numActiveModules());
 
   // Continue to optimize from there to tune leaf nodes
   unsigned int numEffectiveLoops = optimizeActiveNetwork();
@@ -3730,10 +3753,33 @@ unsigned int InfomapBase::fineTune()
     root().replaceChildrenWithGrandChildren();
     consolidateModules(false);
     checkInvariants(m_root, "fine-tuning");
-    Log(4).print("Fine-tune done in {} effective loops to codelength {} in {} modules.\n", numEffectiveLoops, io::stringify(*this), numTopModules());
+    Log(4).print("Fine-tune done in {} effective loops to codelength {} in {} modules.\n", numEffectiveLoops, codelengthText(), numTopModules());
   }
 
   return numEffectiveLoops;
+}
+
+unsigned int InfomapBase::findSubModules(InfoNode& module)
+{
+  InfomapBase& subInfomap = getSubInfomap(module)
+                                .setTwoLevel(true)
+                                .setTuneIterationLimit(1);
+  // Free the sub-Infomap on interrupt before unwinding.
+  try {
+    subInfomap.initNetwork(module).run();
+  } catch (const InterruptionError&) {
+    module.disposeInfomap();
+    throw;
+  }
+
+  auto child = module.begin_child();
+  for (auto* leaf : subInfomap.leafNodes()) {
+    child->index = leaf->index;
+    ++child;
+  }
+  const unsigned int numSubModules = subInfomap.numTopModules();
+  module.disposeInfomap();
+  return numSubModules;
 }
 
 unsigned int InfomapBase::coarseTune()
@@ -3745,37 +3791,62 @@ unsigned int InfomapBase::coarseTune()
 
   Log::ScopedMute muteNestedMainRun(isMainInfomap());
 
-  unsigned int moduleIndexOffset = 0;
-  for (auto& node : m_root) {
+  // Search each module on its own, the largest first, shared between threads. A sub-Infomap
+  // seeds itself from the config, so what it finds does not depend on the order.
+  std::vector<InfoNode*> modules;
+  modules.reserve(numTopModules());
+  for (auto& module : m_root)
+    modules.push_back(&module);
+  std::vector<unsigned int> numSubModules(modules.size(), 1);
+  std::vector<unsigned int> searchOrder;
+  for (unsigned int i = 0; i < modules.size(); ++i) {
     // Don't search for sub-modules in too small modules
-    if (node.childDegree() < 2) {
-      for (auto& child : node) {
-        child.index = moduleIndexOffset;
-      }
-      moduleIndexOffset += 1;
-      continue;
+    if (modules[i]->childDegree() < 2) {
+      for (auto& child : *modules[i])
+        child.index = 0;
     } else {
-      InfomapBase& subInfomap = getSubInfomap(node)
-                                    .setTwoLevel(true)
-                                    .setTuneIterationLimit(1);
-      // Free the sub-Infomap on interrupt before unwinding (issue #412).
-      try {
-        subInfomap.initNetwork(node).run();
-      } catch (const InterruptionError&) {
-        node.disposeInfomap();
-        throw;
-      }
-
-      auto originalLeafIt = node.begin_child();
-      for (auto& subLeafPtr : subInfomap.leafNodes()) {
-        InfoNode& subLeaf = *subLeafPtr;
-        originalLeafIt->index = subLeaf.index + moduleIndexOffset;
-        ++originalLeafIt;
-      }
-      moduleIndexOffset += subInfomap.numTopModules();
-
-      node.disposeInfomap();
+      searchOrder.push_back(i);
     }
+  }
+  std::sort(searchOrder.begin(), searchOrder.end(), [&modules](unsigned int a, unsigned int b) {
+    const auto degreeA = modules[a]->childDegree();
+    const auto degreeB = modules[b]->childDegree();
+    return degreeA > degreeB || (degreeA == degreeB && a < b);
+  });
+
+  std::vector<std::exception_ptr> errors(modules.size());
+  const bool isMain = isMainInfomap();
+  const int numSearches = static_cast<int>(searchOrder.size());
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic, 1) if (isMain && !omp_in_parallel())
+#endif
+  for (int i = 0; i < numSearches; ++i) {
+    // No exception may leave the parallel region: the first is rethrown after it.
+    const auto moduleIndex = searchOrder[i];
+    try {
+      if (interruptRequested())
+        continue;
+#ifdef _OPENMP
+      recordTeamSize(static_cast<unsigned int>(omp_get_num_threads()));
+#endif
+      Log::ScopedMute muteWorker(isMain);
+      numSubModules[moduleIndex] = findSubModules(*modules[moduleIndex]);
+    } catch (...) {
+      errors[moduleIndex] = std::current_exception();
+    }
+  }
+  checkCancelled();
+  for (const auto& error : errors) {
+    if (error)
+      std::rethrow_exception(error);
+  }
+
+  // Number the sub-modules over all modules
+  unsigned int moduleIndexOffset = 0;
+  for (unsigned int i = 0; i < modules.size(); ++i) {
+    for (auto& child : *modules[i])
+      child.index += moduleIndexOffset;
+    moduleIndexOffset += numSubModules[i];
   }
 
   Log(4).print("Move leaf nodes to {} sub-modules... \n", moduleIndexOffset);
@@ -3794,28 +3865,28 @@ unsigned int InfomapBase::coarseTune()
   // Replace existing modules but store that structure on the sub-modules
   consolidateModules(true);
 
-  Log(4).print("Consolidated {} sub-modules to codelength {}\n", numTopModules(), io::stringify(*this));
+  Log(4).print("Consolidated {} sub-modules to codelength {}\n", numTopModules(), codelengthText());
 
   Log(4) << "Move sub-modules to former modular structure... \n";
   // Put sub-modules in the former modular structure
-  std::vector<unsigned int> modules(numTopModules());
+  std::vector<unsigned int> formerModules(numTopModules());
   unsigned int iModule = 0;
   for (auto& subModule : m_root) {
-    modules[iModule++] = subModule.index;
+    formerModules[iModule++] = subModule.index;
   }
 
   setActiveNetworkFromChildrenOfRoot();
   initPartition();
   // Move sub-modules to former modular structure
-  moveActiveNodesToPredefinedModules(modules);
+  moveActiveNodesToPredefinedModules(formerModules);
 
-  Log(4).print("Tune sub-modules from codelength {} in {} modules... \n", io::stringify(*this), numActiveModules());
+  Log(4).print("Tune sub-modules from codelength {} in {} modules... \n", codelengthText(), numActiveModules());
   // Continue to optimize from there to tune sub-modules
   unsigned int numEffectiveLoops = optimizeActiveNetwork();
-  Log(4).print("Tuned sub-modules in {} effective loops to codelength {} in {} modules.\n", numEffectiveLoops, io::stringify(*this), numActiveModules());
+  Log(4).print("Tuned sub-modules in {} effective loops to codelength {} in {} modules.\n", numEffectiveLoops, codelengthText(), numActiveModules());
   consolidateModules(true);
   checkInvariants(m_root, "coarse-tuning");
-  Log(4).print("Consolidated tuned sub-modules to codelength {} in {} modules.\n", io::stringify(*this), numTopModules());
+  Log(4).print("Consolidated tuned sub-modules to codelength {} in {} modules.\n", codelengthText(), numTopModules());
   return numEffectiveLoops;
 }
 
@@ -3901,8 +3972,9 @@ unsigned int InfomapBase::findHierarchicalSuperModules(unsigned int superLevelLi
     workingHierarchicalCodelength += superCodelength - oldIndexLength;
 
     const double superCompression = hierarchicalCodelength < 1e-16 ? 0.0 : (hierarchicalCodelength - workingHierarchicalCodelength) / hierarchicalCodelength * 100;
-    prettyCompression.push_back(Console::percent(superCompression));
-    progress.update(fmt::format(FMT_STRING("working… codelength {} · {} top modules"), io::toPrecision(workingHierarchicalCodelength), numSuperModules));
+    prettyCompression.push_back(logPercent(superCompression));
+    if (isLogVisible())
+      progress.update(fmt::format(FMT_STRING("working… codelength {} · {} top modules"), logText(workingHierarchicalCodelength), numSuperModules));
     Console::detail(1, "super iter {}: found {} super modules, codelength {:g} + {:g} + {:g} = {:g}", numLevelsCreated + 1, numSuperModules, superIndexCodelength, superCodelength - superIndexCodelength, workingHierarchicalCodelength - superCodelength, workingHierarchicalCodelength);
 
     // Merge current top modules to two-level solution found in the super Infomap instance.
@@ -3940,8 +4012,9 @@ unsigned int InfomapBase::findHierarchicalSuperModules(unsigned int superLevelLi
   // Restore the temporary transformation of flow to enter flow on super modules
   resetFlowOnModules();
 
-  progress.finish(fmt::format(FMT_STRING("{} {} codelength {}, {} top modules"), compressionSummary(prettyCompression), Console::arrow(), io::toPrecision(hierarchicalCodelength), numTopModules()));
-  Console::detail(1, "super-level: added {} levels, codelength {}", numLevelsCreated, io::toPrecision(hierarchicalCodelength));
+  if (isLogVisible())
+    progress.finish(fmt::format(FMT_STRING("{} {} codelength {}, {} top modules"), compressionSummary(prettyCompression), Console::arrow(), logText(hierarchicalCodelength), numTopModules()));
+  Console::detail(1, "super-level: added {} levels, codelength {}", numLevelsCreated, logText(hierarchicalCodelength));
 
   // Calculate and store hierarchical codelengths
   m_hierarchicalCodelength = calcCodelengthOnTree(root(), true);
@@ -3995,7 +4068,7 @@ unsigned int InfomapBase::findHierarchicalSuperModulesFast(unsigned int superLev
     Log(1) << hideIf(!acceptSolution) << (hierarchicalCodelength < 1e-16 ? 0.0 : (hierarchicalCodelength - workingHierarchicalCodelength) / hierarchicalCodelength * 100) << "% " << std::flush;
     Console::note(1, "Found {} super modules in {} effective loops with hierarchical codelength {:g} + {:g} = {:g}{}", numActiveModules(), numEffectiveLoops, indexCodelength, workingHierarchicalCodelength - indexCodelength, workingHierarchicalCodelength, acceptSolution ? "" : ", discarding the solution.");
     Log(1) << std::flush;
-    Log(1).print("{:g} -> {}\n", oldIndexLength, io::stringify(*this));
+    Log(1).print("{:g} -> {}\n", oldIndexLength, codelengthText());
 
     if (!acceptSolution) {
       restoreConsolidatedOptimizationPointIfNoImprovement(true);
@@ -4017,8 +4090,8 @@ unsigned int InfomapBase::findHierarchicalSuperModulesFast(unsigned int superLev
   // Restore the temporary transformation of flow to enter flow on super modules
   resetFlowOnModules();
 
-  Log(1).print("to codelength {} in {} top modules.\n", io::toPrecision(hierarchicalCodelength), numTopModules());
-  Log(1).print("Finding super modules done! Added {} levels with hierarchical codelength {} in {} top modules.\n", numLevelsCreated, io::toPrecision(hierarchicalCodelength), numTopModules());
+  Log(1).print("to codelength {} in {} top modules.\n", logText(hierarchicalCodelength), numTopModules());
+  Log(1).print("Finding super modules done! Added {} levels with hierarchical codelength {} in {} top modules.\n", numLevelsCreated, logText(hierarchicalCodelength), numTopModules());
 
   // Calculate and store hierarchical codelengths
   m_hierarchicalCodelength = calcCodelengthOnTree(root(), true);
@@ -4168,7 +4241,7 @@ unsigned int InfomapBase::recursivePartition()
     // without it a tree with K != K_pref top modules was reported |K - K_pref| short.
     hierarchicalCodelength = indexCodelength + moduleCodelength + calcTreeCodelengthCost(numTopModules());
   }
-  Console::detail(1, "recursive: from {}, codelength {:g} + {:g} = {}", queueSource, indexCodelength, hierarchicalCodelength - indexCodelength, io::toPrecision(hierarchicalCodelength));
+  Console::detail(1, "recursive: from {}, codelength {:g} + {:g} = {}", queueSource, indexCodelength, hierarchicalCodelength - indexCodelength, logText(hierarchicalCodelength));
 
   double sumConsolidatedCodelength = hierarchicalCodelength - partitionQueue.moduleCodelength;
 
@@ -4268,9 +4341,10 @@ unsigned int InfomapBase::recursivePartition()
     double limitCodelength = sumConsolidatedCodelength + leftToImprove;
 
     const double recursiveCompression = hierarchicalCodelength < 1e-16 ? 0.0 : (hierarchicalCodelength - limitCodelength) / hierarchicalCodelength * 100;
-    prettyCompression.push_back(Console::percent(recursiveCompression));
-    progress.update(fmt::format(FMT_STRING("working… {} levels · codelength {}"), levelNum, io::toPrecision(limitCodelength)));
-    Console::detail(1, "level {}: {} modules ({:g}% flow) {} codelength {:.6g} + {:.6g} (+{:.6g} to improve) = {} bits", levelNum, levelModules, levelFlowPct, Console::arrow(), sumIndexCodelength, sumLeafCodelength, leftToImprove, io::toPrecision(limitCodelength));
+    prettyCompression.push_back(logPercent(recursiveCompression));
+    if (isLogVisible())
+      progress.update(fmt::format(FMT_STRING("working… {} levels · codelength {}"), levelNum, logText(limitCodelength)));
+    Console::detail(1, "level {}: {} modules ({:g}% flow) {} codelength {:.6g} + {:.6g} (+{:.6g} to improve) = {} bits", levelNum, levelModules, levelFlowPct, Console::arrow(), sumIndexCodelength, sumLeafCodelength, leftToImprove, logText(limitCodelength));
 
     hierarchicalCodelength = limitCodelength;
 
@@ -4283,7 +4357,8 @@ unsigned int InfomapBase::recursivePartition()
   m_hierarchicalCodelength = hierarchicalCodelength;
   checkInvariants(m_root, "the recursive search");
 
-  progress.finish(fmt::format(FMT_STRING("{} {} {} levels, codelength {}"), compressionSummary(prettyCompression), Console::arrow(), level, io::toPrecision(hierarchicalCodelength)));
+  if (isLogVisible())
+    progress.finish(fmt::format(FMT_STRING("{} {} {} levels, codelength {}"), compressionSummary(prettyCompression), Console::arrow(), level, logText(hierarchicalCodelength)));
 
   return level;
 }
@@ -4329,6 +4404,36 @@ unsigned int InfomapBase::dissolveUnprofitableModules()
     return before - after;
   };
 
+  // Pricing the parent reads all its children, which for the modules under a root with
+  // very many of them is quadratic. Most of them do not pay to dissolve, and that shows
+  // from the module's own children: the index codebook of the parent changes only by the
+  // use of its codewords, whichever the objective is. The entropy correction, left out
+  // here, adds to the cost of the codewords lifted. So this is never below the gain, save
+  // for rounding.
+  std::unordered_map<const InfoNode*, double> codewordUse;
+  auto calcCodewordUse = [](const InfoNode& parent) {
+    double use = parent.data.exitFlow;
+    for (const auto& child : parent)
+      use += child.data.enterFlow;
+    return use;
+  };
+  auto upperBoundOfGain = [&](const InfoNode& m) {
+    const InfoNode& parent = *m.parent;
+    auto known = codewordUse.find(&parent);
+    if (known == codewordUse.end())
+      known = codewordUse.emplace(&parent, calcCodewordUse(parent)).first;
+    const double useBefore = known->second;
+    double useAfter = useBefore - m.data.enterFlow;
+    double sumEnterLogEnter = 0.0;
+    for (const auto& child : m) {
+      useAfter += child.data.enterFlow;
+      sumEnterLogEnter += infomath::plogp(child.data.enterFlow);
+    }
+    const double parentDelta = infomath::plogp(useAfter) - infomath::plogp(useBefore) + infomath::plogp(m.data.enterFlow) - sumEnterLogEnter;
+    return m.codelength - parentDelta;
+  };
+  constexpr double roundingMargin = 1e-9;
+
   struct Candidate {
     double gain;
     unsigned int order; // ties go to the earlier offer, so the result is deterministic
@@ -4349,6 +4454,14 @@ unsigned int InfomapBase::dissolveUnprofitableModules()
     const unsigned int version = ++versions[&m];
     if (!isCandidate(m))
       return;
+    if (!m.firstChild->isLeaf() && upperBoundOfGain(m) < minimumCodelengthImprovement - roundingMargin) {
+#if INFOMAP_CHECK_INVARIANTS
+      const double skippedGain = dissolveGain(m);
+      if (skippedGain > minimumCodelengthImprovement)
+        throw std::logic_error("InfomapBase::dissolveUnprofitableModules(): the bound leaves out a module that pays to dissolve");
+#endif
+      return;
+    }
     const double gain = dissolveGain(m);
     if (gain > minimumCodelengthImprovement)
       queue.push({ gain, nextOrder++, version, &m });
@@ -4376,6 +4489,8 @@ unsigned int InfomapBase::dissolveUnprofitableModules()
     top.node->liftChildrenIntoParent();
     top.node->destroyLifted();
     versions.erase(live);
+    codewordUse.erase(top.node);
+    codewordUse[&parent] = calcCodewordUse(parent);
     parent.codelength = calcCodelength(parent);
     ++numDissolved;
 
@@ -4394,7 +4509,7 @@ unsigned int InfomapBase::dissolveUnprofitableModules()
     m_hierarchicalCodelength = calcCodelengthOnTree(root(), true);
     // A dissolved top module lifts its children to the top level (#1361).
     m_numNonTrivialTopModules = calculateNumNonTrivialTopModules();
-    Console::detail(1, "prune: dissolved {} modules, codelength {} {} {}", numDissolved, io::toPrecision(codelengthBefore), Console::arrow(), io::toPrecision(m_hierarchicalCodelength));
+    Console::detail(1, "prune: dissolved {} modules, codelength {} {} {}", numDissolved, logText(codelengthBefore), Console::arrow(), logText(m_hierarchicalCodelength));
   }
   return numDissolved;
 }
@@ -4460,7 +4575,7 @@ unsigned int InfomapBase::flattenUnprofitableModules()
   if (numFlattened > 0) {
     m_hierarchicalCodelength = calcCodelengthOnTree(root(), true);
     m_numNonTrivialTopModules = calculateNumNonTrivialTopModules();
-    Console::detail(1, "prune: flattened {} modules, codelength {} {} {}", numFlattened, io::toPrecision(codelengthBefore), Console::arrow(), io::toPrecision(m_hierarchicalCodelength));
+    Console::detail(1, "prune: flattened {} modules, codelength {} {} {}", numFlattened, logText(codelengthBefore), Console::arrow(), logText(m_hierarchicalCodelength));
   }
   return numFlattened;
 }

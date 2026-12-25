@@ -17,6 +17,9 @@ Infomap is a network clustering algorithm based on the
 npm install @mapequation/infomap
 ```
 
+The package needs WebAssembly exception handling: Chrome or Edge 95, Firefox 100,
+Safari 15.2, Node.js 17, or later.
+
 ## Use with ES modules
 
 ```js

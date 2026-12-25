@@ -127,6 +127,8 @@ public:
 #endif
 
 private:
+  void deleteOutEdges() noexcept;
+
   unsigned int m_childDegree = 0;
   bool m_childrenChanged = false;
   unsigned int m_numLeafMembers = 0;
@@ -483,6 +485,15 @@ public:
 
   //! Commit liftChildrenIntoParent(): the children stay with the parent, this node is deleted.
   void destroyLifted() noexcept;
+
+  //! Move the children of another module before this module's own. Leaves the other without children.
+  void prependChildrenOf(InfoNode& module) noexcept;
+
+  //! Move the children of another module after this module's own. Leaves the other without children.
+  void appendChildrenOf(InfoNode& module) noexcept;
+
+  //! Make this module as a newly allocated one, except for its children and its place in the tree.
+  void renew(const FlowData& flowData) noexcept;
 #endif
 
   void replaceWithChildrenDebug() noexcept;
