@@ -18,11 +18,15 @@
 #define INFOMAP_ALWAYS_INLINE __attribute__((always_inline))
 #define INFOMAP_LIKELY(x) __builtin_expect(!!(x), 1)
 #define INFOMAP_UNLIKELY(x) __builtin_expect(!!(x), 0)
+// GCC takes a function that only prefetches for one without effects and drops its calls,
+// so such a function has to be INFOMAP_ALWAYS_INLINE.
+#define INFOMAP_PREFETCH(address) __builtin_prefetch(address)
 #else
 #define INFOMAP_HOT
 #define INFOMAP_ALWAYS_INLINE
 #define INFOMAP_LIKELY(x) (x)
 #define INFOMAP_UNLIKELY(x) (x)
+#define INFOMAP_PREFETCH(address) static_cast<void>(address)
 #endif
 
 #if defined(INFOMAP_USE_SIMD_LOG) && defined(__ARM_NEON) && defined(__aarch64__)
