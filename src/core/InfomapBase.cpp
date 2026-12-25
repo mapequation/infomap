@@ -4007,9 +4007,18 @@ unsigned int InfomapBase::coarseTune()
   moveActiveNodesToPredefinedModules(formerModules);
 
   Log(4).print("Tune sub-modules from codelength {} in {} modules... \n", codelengthText(), numActiveModules());
+  const double formerCodelength = getCodelength();
   // Continue to optimize from there to tune sub-modules
   unsigned int numEffectiveLoops = optimizeActiveNetwork();
   Log(4).print("Tuned sub-modules in {} effective loops to codelength {} in {} modules.\n", numEffectiveLoops, codelengthText(), numActiveModules());
+  // A loop that doesn't shorten the code has still moved sub-modules, and can lengthen it
+  // by more than the loops before it gained.
+  if (numEffectiveLoops == 0 || getCodelength() > formerCodelength) {
+    numEffectiveLoops = 0;
+    initPartition();
+    moveActiveNodesToPredefinedModules(formerModules);
+    Log(4) << "Coarse-tune didn't improve solution, restoring last.\n";
+  }
   consolidateModules(true);
   checkInvariants(m_root, "coarse-tuning");
   Log(4).print("Consolidated tuned sub-modules to codelength {} in {} modules.\n", codelengthText(), numTopModules());
