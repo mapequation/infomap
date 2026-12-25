@@ -212,6 +212,50 @@ TEST_CASE("Super-module merge: a merge must gain what a tune iteration must gain
   CHECK(pieces.codelength > planted + plantedMargin);
 }
 
+TEST_CASE("Super-module merge: puts the pieces together among modules without links to other modules [fast][core][partition]")
+{
+  // A two-level search leaves the modules without links to other modules out of its search
+  // for super modules. Here they are pairs of nodes linked only to each other, with node
+  // ids spread among the ids of the planted groups: node n of the groups has id 2n, and
+  // the pairs have odd ids. Without the merge the search ends with one group in pieces
+  // on this network too.
+  const unsigned int numPairs = 400;
+  const auto pairNodes = [](unsigned int pair) {
+    return std::make_pair(16 * pair + 1, 16 * pair + 9);
+  };
+  Links links;
+  for (const auto& link : undirectedLinks())
+    links.emplace_back(2 * link.first, 2 * link.second);
+  std::map<unsigned int, unsigned int> planted;
+  for (unsigned int node = 0; node < numNodes; ++node)
+    planted[2 * node] = node / groupSize + 1;
+  for (unsigned int pair = 0; pair < numPairs; ++pair) {
+    links.push_back(pairNodes(pair));
+    planted[pairNodes(pair).first] = numGroups + 1 + pair;
+    planted[pairNodes(pair).second] = numGroups + 1 + pair;
+  }
+  const double plantedWithPairs = runOnLinks(links, "--two-level --no-infomap", Input::Nodes, &planted).codelength;
+
+  const auto outcome = runOnLinks(links, "--two-level");
+
+  std::map<unsigned int, unsigned int> groupModules;
+  std::map<unsigned int, unsigned int> moduleSizes;
+  for (const auto& nodeModule : outcome.modules) {
+    ++moduleSizes[nodeModule.second];
+    if (nodeModule.first % 2 == 0)
+      groupModules[nodeModule.first / 2] = nodeModule.second;
+  }
+  unsigned int numPairsAlone = 0;
+  for (unsigned int pair = 0; pair < numPairs; ++pair) {
+    const unsigned int module = outcome.modules.at(pairNodes(pair).first);
+    if (outcome.modules.at(pairNodes(pair).second) == module && moduleSizes[module] == 2)
+      ++numPairsAlone;
+  }
+  CHECK(numAssembledGroups(groupModules) == numGroups);
+  CHECK(numPairsAlone == numPairs);
+  CHECK(outcome.codelength < plantedWithPairs + plantedMargin);
+}
+
 TEST_CASE("Super-module merge: three of ninetriangles' triangles code shorter as one module [fast][core][partition]")
 {
   // Nine triangles in three groups of three. No triangle gains by joining one other

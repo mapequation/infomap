@@ -505,10 +505,10 @@ private:
   // ===================================================
 
   InfomapBase& initNetwork(Network& network);
-  InfomapBase& initNetwork(InfoNode& parent, bool asSuperNetwork = false);
+  InfomapBase& initNetwork(InfoNode& parent, bool asSuperNetwork = false, bool onlyLinkedNodes = false);
 
   void generateSubNetwork(Network& network);
-  void generateSubNetwork(InfoNode& parent);
+  void generateSubNetwork(InfoNode& parent, bool onlyLinkedNodes = false);
 
   /**
    * Init categorical meta data on all nodes from a file with the following format:
@@ -728,7 +728,10 @@ private:
     double indexCodelength = 0.0;
   };
 
-  SuperModuleSearch searchSuperModules();
+  // With onlyLinkedModules the search leaves out the modules without links to other
+  // modules, which end alone in it either way. Its codelengths then cover the searched
+  // modules only, so the result serves as merge candidates and not as a level of the tree.
+  SuperModuleSearch searchSuperModules(bool onlyLinkedModules = false);
 
   /**
    * Merge the modules that the super-module search puts in the same super module,
