@@ -1,5 +1,6 @@
 from itertools import groupby
 from numbers import Integral, Real
+from operator import itemgetter
 
 # The engine's node, state and layer ids are unsigned 32-bit ints.
 MAX_NODE_ID = 2**32 - 1
@@ -128,6 +129,19 @@ def normalize_numpy_links(
     return as_contiguous_numeric_array(np, links_array, name)
 
 
+def _equal_length_columns(rows, valid_lengths):
+    """The columns of rows that are plain sequences, all of one valid length.
+
+    ``None`` for any other rows, which have to be read one at a time.
+    """
+    if not {*map(type, rows)} <= {tuple, list}:
+        return None
+    lengths = {*map(len, rows)}
+    if len(lengths) != 1 or not lengths <= {*valid_lengths}:
+        return None
+    return [list(map(itemgetter(index), rows)) for index in range(lengths.pop())]
+
+
 def split_optional_weight_rows(
     rows,
     *,
@@ -136,6 +150,13 @@ def split_optional_weight_rows(
     unpack,
     length_description,
 ):
+    if unpack.flat and isinstance(rows, (list, tuple)):
+        columns = _equal_length_columns(rows, valid_lengths)
+        if columns is not None:
+            if len(columns) == unpack.column_count:
+                columns.append([1.0] * len(rows))
+            return tuple(columns)
+
     columns = [[] for _ in range(unpack.column_count)]
     weights = []
 
@@ -161,9 +182,11 @@ def split_optional_weight_rows(
 
 
 class RowUnpacker:
-    def __init__(self, column_count, description, callback):
+    def __init__(self, column_count, description, callback, *, flat):
         self.column_count = column_count
         self.description = description
+        # Whether a row holds the columns in order, with the weight last.
+        self.flat = flat
         self._callback = callback
 
     def __call__(self, row, row_length):
@@ -178,7 +201,7 @@ def first_order_unpacker():
         source_id, target_id, weight = row
         return (source_id, target_id), weight
 
-    return RowUnpacker(2, "(source_id, target_id, [weight])", unpack)
+    return RowUnpacker(2, "(source_id, target_id, [weight])", unpack, flat=True)
 
 
 def flat_multilayer_unpacker(value_names):
@@ -192,6 +215,7 @@ def flat_multilayer_unpacker(value_names):
         len(value_names),
         f"({', '.join([*value_names, '[weight]'])})",
         unpack,
+        flat=True,
     )
 
 
@@ -218,7 +242,7 @@ def paired_multilayer_unpacker():
             target_node_id,
         ), weight
 
-    return RowUnpacker(4, "(source_node, target_node, [weight])", unpack)
+    return RowUnpacker(4, "(source_node, target_node, [weight])", unpack, flat=False)
 
 
 def add_bulk_links(
@@ -275,6 +299,71 @@ def add_bulk_links(
         raise explained from None
 
 
+def _add_columns(add, name, id_columns, weights):
+    try:
+        add(*id_columns, weights)
+    except TypeError:
+        explained = link_type_error(name, id_columns, weights)
+        if explained is None:
+            raise
+        raise explained from None
+
+
+def add_link_columns(core, sources, targets, weights):
+    """Add links given as parallel columns, in order, in one engine call."""
+    _add_columns(core.addLinks, "link", (sources, targets), weights)
+
+
+class IntraInterLinks:
+    """Multilayer links collected as columns, for two engine calls in all.
+
+    The engine keeps the links within the layers apart from the links between
+    them, so handing over each kind on its own gives the network that adding
+    them one by one does.
+    """
+
+    def __init__(self):
+        self._intra = ([], [], [])
+        self._intra_weights = []
+        self._inter = ([], [], [])
+        self._inter_weights = []
+
+    def add(self, source, target, weight):
+        """Add a link between two ``(layer_id, node_id)`` pairs."""
+        source_layer_id, source_node_id = source
+        target_layer_id, target_node_id = target
+        if source_layer_id == target_layer_id:
+            row = (source_layer_id, source_node_id, target_node_id)
+            columns, weights = self._intra, self._intra_weights
+        elif source_node_id == target_node_id:
+            row = (source_layer_id, source_node_id, target_layer_id)
+            columns, weights = self._inter, self._inter_weights
+        else:
+            raise ValueError(
+                "Multilayer intra/inter format does not support 'diagonal' links. "
+                "Use `multilayer_inter_intra_format=False`"
+            )
+        for column, value in zip(columns, row, strict=True):
+            column.append(value)
+        weights.append(weight)
+
+    def add_to(self, core):
+        if self._intra_weights:
+            _add_columns(
+                core.addMultilayerIntraLinks,
+                "multilayer intra-link",
+                self._intra,
+                self._intra_weights,
+            )
+        if self._inter_weights:
+            _add_columns(
+                core.addMultilayerInterLinks,
+                "multilayer inter-link",
+                self._inter,
+                self._inter_weights,
+            )
+
+
 # Node input. Each public node method (Infomap's and Network's) reads its input
 # into rows here and hands the engine whole columns, one call per batch instead
 # of one per node.
@@ -323,6 +412,9 @@ def _add_rows(add, rows, num_ids):
 
 def add_nodes(core, nodes):
     """Add nodes given as ``add_nodes`` takes them, in order."""
+    if isinstance(nodes, range):
+        core.addNodes(list(nodes))
+        return
     _add_rows(core.addNodes, _node_rows(nodes), num_ids=1)
 
 

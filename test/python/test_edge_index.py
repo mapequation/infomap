@@ -43,11 +43,12 @@ class Recorder:
     def note_inferred_flow_model(self, flow_model):
         self.inferred_flow_model = flow_model
 
-    def add_node(self, node_id, name=None):
-        self.nodes.append((node_id, name))
+    def add_nodes(self, nodes):
+        self.nodes.extend(nodes)
 
-    def add_link(self, source_id, target_id, weight=1.0):
-        self.links.append((source_id, target_id, weight))
+    def add_links(self, links):
+        # Unit weights are left to the engine, as links without a third column.
+        self.links.extend((int(s), int(t), *map(float, w)) for s, t, *w in links)
 
 
 def test_from_edge_index_accepts_numpy_array():
@@ -94,7 +95,7 @@ def test_add_edge_index_defaults_to_unweighted_edges():
 
     add_edge_index(recorder, np.array([[0, 1], [1, 2]], dtype=np.int64))
 
-    assert recorder.links == [(0, 1, 1.0), (1, 2, 1.0)]
+    assert recorder.links == [(0, 1), (1, 2)]
 
 
 def test_add_edge_index_rejects_invalid_edge_weight_length(make_infomap):

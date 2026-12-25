@@ -141,10 +141,10 @@ def test_find_igraph_communities_sets_directed_for_directed_graph(monkeypatch):
         def note_inferred_flow_model(self, flow_model):
             self.inferred_flow_model = flow_model
 
-        def add_node(self, node_id, name=None):
+        def add_nodes(self, nodes):
             pass
 
-        def add_link(self, source_id, target_id, weight=1.0):
+        def addLinks(self, source_ids, target_ids, weights):
             pass
 
         def run(self):
@@ -178,11 +178,11 @@ def test_add_igraph_graph_supports_edge_weight_inputs():
         def __init__(self):
             self.links = []
 
-        def add_node(self, node_id, name=None):
+        def add_nodes(self, nodes):
             pass
 
-        def add_link(self, source_id, target_id, weight=1.0):
-            self.links.append((source_id, target_id, weight))
+        def addLinks(self, source_ids, target_ids, weights):
+            self.links.extend(zip(source_ids, target_ids, weights, strict=True))
 
     graph = ig.Graph(edges=[(0, 1), (1, 2), (2, 0)], directed=False)
     graph.es["strength"] = [2, 3, 4]
@@ -366,10 +366,10 @@ def test_find_igraph_communities_skips_extra_minted_state_nodes(monkeypatch):
         def set_name(self, node_id, name):
             pass
 
-        def add_node(self, node_id, name=None):
+        def add_nodes(self, nodes):
             pass
 
-        def add_link(self, source_id, target_id, weight=1.0):
+        def addLinks(self, source_ids, target_ids, weights):
             pass
 
         def run(self):
@@ -447,8 +447,8 @@ class _Recorder:
     def set_name(self, node_id, name):
         pass
 
-    def add_node(self, node_id, name=None):
+    def add_nodes(self, nodes):
         pass
 
-    def add_link(self, source_id, target_id, weight=1.0):
+    def addLinks(self, source_ids, target_ids, weights):
         pass
