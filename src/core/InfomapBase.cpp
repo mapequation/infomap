@@ -1118,6 +1118,12 @@ private:
     else if (m_infomap.recordedTeleportation && !m_infomap.recordsTeleportation())
       Console::warn(0, "--recorded-teleportation has no effect with the {} flow model: it does not teleport, so there are no teleportation steps to record. The run optimizes and reports the codelength without them.", io::stringify(model));
 
+#if INFOMAP_FEATURE_MODULE_NUCLEATION
+    // The optimizer skips the move here: it ranks a module's growth by the link flow alone.
+    if (m_infomap.nucleateModules && (m_infomap.haveMemory() || m_infomap.haveMetaData()))
+      Console::warn(0, "--nucleate-modules has no effect on this run: the move prices a module's growth from the link flow alone, which leaves out what memory, multilayer and meta-data input add to the codelength.");
+#endif
+
     warnOnTeleportationOptionsNotApplied();
     warnOnMultilayerOptionsNotApplied();
     warnOnOptionsWithoutTheirCompanion();

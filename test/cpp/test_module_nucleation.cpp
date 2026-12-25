@@ -7,6 +7,8 @@
 #include <map>
 #include <random>
 #include <set>
+#include <sstream>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -204,24 +206,37 @@ TEST_CASE("Module nucleation: is ignored for a memory network [fast][core][nucle
   // from the physical ids, which makes it a memory network to the search.
   const auto links = trapLinks();
   const unsigned int stateIdOffset = 10000;
-  auto run = [&](const std::string& flags) {
-    InfomapWrapper im(defaultFlags(flags));
-    for (unsigned int node = 0; node < trapGroups * trapGroupSize; ++node)
-      im.addStateNode(node + stateIdOffset, node);
-    for (const auto& link : links)
-      im.addLink(link.first + stateIdOffset, link.second + stateIdOffset);
-    im.run();
+  auto run = [&](const std::string& flags, std::string* log = nullptr) {
+    std::ostringstream captured;
     Outcome outcome;
-    outcome.codelength = im.codelength();
-    outcome.modules = im.getModules(1, true);
+    {
+      ScopedLogCapture capture(captured);
+      // Not defaultFlags: it carries --silent, which mutes the warning under test.
+      InfomapWrapper im("--seed 123 --num-trials 1 --no-file-output " + flags);
+      for (unsigned int node = 0; node < trapGroups * trapGroupSize; ++node)
+        im.addStateNode(node + stateIdOffset, node);
+      for (const auto& link : links)
+        im.addLink(link.first + stateIdOffset, link.second + stateIdOffset);
+      im.run();
+      outcome.codelength = im.codelength();
+      outcome.modules = im.getModules(1, true);
+    }
+    if (log != nullptr)
+      *log = captured.str();
     return outcome;
   };
 
-  const auto without = run("--two-level");
-  const auto with = run("--two-level --nucleate-modules");
+  const std::string warning = "--nucleate-modules has no effect on this run";
+  std::string logWithout;
+  std::string logWith;
+  const auto without = run("--two-level", &logWithout);
+  const auto with = run("--two-level --nucleate-modules", &logWith);
 
   CHECK(with.codelength == without.codelength);
   CHECK(with.modules == without.modules);
+  // An option that is given and not applied says so
+  CHECK(logWith.find(warning) != std::string::npos);
+  CHECK(logWithout.find(warning) == std::string::npos);
 }
 
 } // namespace test
