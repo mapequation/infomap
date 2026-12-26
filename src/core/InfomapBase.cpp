@@ -342,7 +342,6 @@ namespace {
   void copyModuleAggregates(InfoNode& module, const InfoNode& subModule)
   {
     module.physicalNodes = subModule.physicalNodes;
-    module.stateNodes = subModule.stateNodes;
 #ifndef SWIG
     // #659 moved these feature-only fields out-of-line into InfoNodeExtras; only
     // allocate extras when the source actually carries them (preserve the shrink).
@@ -1934,7 +1933,7 @@ InfomapBase& InfomapBase::initNetwork(Network& network)
     throw std::domain_error("No nodes in network");
   // A fresh network init invalidates any previous hard partition restore buffer.
   m_originalLeafNodes.clear();
-  if (m_root.firstChild != nullptr || m_root.collapsedFirstChild != nullptr) {
+  if (m_root.firstChild != nullptr || m_root.collapsedFirstChild() != nullptr) {
     m_root.deleteChildren();
     m_leafNodes.clear();
   }
@@ -2678,18 +2677,20 @@ void InfomapBase::generateSubNetwork(Network& network)
   bool haveLayerTeleportFlow = false;
   if (isRegularizedMultilayerFlow()) {
     for (auto& nodeIt : network.nodes()) {
-      if (nodeIt.second.intraLayerTeleFlow > 0) {
+      if (nodeIt.second.teleportsWithinLayer && nodeIt.second.teleFlow > 0) {
         haveLayerTeleportFlow = true;
         break;
       }
     }
   }
 
+  m_leafNodes.reserve(network.numNodes());
   for (auto& nodeIt : network.nodes()) {
     auto& networkNode = nodeIt.second;
+    const double teleportFlow = networkNode.teleportsWithinLayer ? 0.0 : networkNode.teleFlow;
     auto* node = &allocNode(networkNode.flow, networkNode.id, networkNode.physicalId, networkNode.layerId);
     node->data.teleportWeight = networkNode.teleportWeight;
-    node->data.teleportFlow = networkNode.teleFlow;
+    node->data.teleportFlow = teleportFlow;
     node->data.exitFlow = networkNode.exitFlow;
     node->data.enterFlow = networkNode.enterFlow;
     // The tree drops self-links below, so a node whose only out-link is a self-link has
@@ -2700,8 +2701,8 @@ void InfomapBase::generateSubNetwork(Network& network)
     // unconditionally would allocate an InfoNodeExtras for every node and defeat
     // the out-of-line shrink (extras must stay null in the common case).
     if (haveLayerTeleportFlow)
-      node->ensureExtras().layerTeleFlowData.emplace_back(networkNode.layerId, networkNode.intraLayerTeleFlow, networkNode.intraLayerTeleWeight);
-    // Log(1) << "Node " << node->stateId << " (" << node->layerId << "," << node->physicalId << ") data: " << node->data << ", tele-flow: " << networkNode.teleFlow << ", intra-tele: " << networkNode.intraLayerTeleFlow << "\n";
+      node->ensureExtras().layerTeleFlowData.emplace_back(networkNode.layerId, networkNode.teleFlow, networkNode.teleportWeight);
+    // Log(1) << "Node " << node->stateId << " (" << node->layerId << "," << node->physicalId << ") data: " << node->data << ", tele-flow: " << networkNode.teleFlow << "\n";
     if (haveMetaData()) {
       auto meta = metaData.find(networkNode.id);
       if (meta != metaData.end()) {
@@ -2711,7 +2712,7 @@ void InfomapBase::generateSubNetwork(Network& network)
       }
     }
     sumNodeFlow += networkNode.flow;
-    sumTeleFlow += networkNode.teleFlow;
+    sumTeleFlow += teleportFlow;
     m_root.addChild(node);
     m_leafNodes.push_back(node);
   }
@@ -2756,13 +2757,17 @@ void InfomapBase::generateSubNetwork(Network& network)
       entropies[i] = sumWeight[i] > 1e-9 ? (entropies[i] + infomath::plogp(sumWeight[i])) / sumWeight[i] : 0;
   }
 
+  if (!useVirtualLeafEdges)
+    m_leafEdges.reset(new InfoEdge[std::accumulate(outDegree.begin(), outDegree.end(), std::accumulate(inDegree.begin(), inDegree.end(), std::size_t { 0 }))]);
+  InfoEdge* nextEdges = m_leafEdges.get();
+
   double maxEntropy = 0.0;
   double maxFlow = 0.0;
   double entropyRate = 0.0;
   for (unsigned int i = 0; i < numNodes; ++i) {
     InfoNode& node = *m_leafNodes[i];
     if (!useVirtualLeafEdges)
-      node.reserveEdges(outDegree[i], inDegree[i]);
+      nextEdges = node.useEdgeBlock(nextEdges, outDegree[i], inDegree[i]);
     maxEntropy = std::max(maxEntropy, entropies[i]);
     entropyRate += node.data.flow * entropies[i];
     maxFlow = std::max(maxFlow, node.data.flow);
@@ -2870,11 +2875,14 @@ void InfomapBase::generateSubNetwork(InfoNode& parent)
 
   Console::detail(1, "generate sub network with {} nodes", numNodes);
 
+  m_leafEdges.reset(new InfoEdge[std::accumulate(outDegree.begin(), outDegree.end(), std::accumulate(inDegree.begin(), inDegree.end(), std::size_t { 0 }))]);
+  InfoEdge* nextEdges = m_leafEdges.get();
+
   childIndex = 0;
   for (InfoNode& node : parent) {
     auto* clonedNode = &allocNode(node);
     clonedNode->initClean();
-    clonedNode->reserveEdges(outDegree[childIndex], inDegree[childIndex]);
+    nextEdges = clonedNode->useEdgeBlock(nextEdges, outDegree[childIndex], inDegree[childIndex]);
     m_root.addChild(clonedNode);
     node.index = childIndex;
     m_leafNodes[childIndex] = clonedNode;

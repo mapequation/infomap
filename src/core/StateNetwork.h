@@ -27,19 +27,44 @@ namespace infomap {
 
 class StateNetwork {
 public:
+  // The name of a state node, which few networks give: one pointer until there is one
+  class NodeName {
+  public:
+    NodeName() = default;
+    NodeName(std::string name) : m_name(name.empty() ? nullptr : new std::string(std::move(name))) {}
+    NodeName(const NodeName& other) : m_name(other.m_name ? new std::string(*other.m_name) : nullptr) {}
+    NodeName(NodeName&&) noexcept = default;
+    NodeName& operator=(NodeName other) noexcept
+    {
+      m_name.swap(other.m_name);
+      return *this;
+    }
+
+    bool empty() const noexcept { return !m_name; }
+    const std::string& str() const noexcept
+    {
+      static const std::string none;
+      return m_name ? *m_name : none;
+    }
+    operator const std::string&() const noexcept { return str(); }
+
+  private:
+    std::unique_ptr<std::string> m_name;
+  };
+
   struct StateNode {
     unsigned int id = 0;
     unsigned int physicalId = 0;
-    std::string name;
     unsigned int layerId = 0;
+    // Whether the teleportation out of the node stays in its layer (regularized multilayer flow)
+    bool teleportsWithinLayer = false;
+    NodeName name;
     double weight = 1.0; // as entered: the next run reads it again
     double teleportWeight = 0.0; // share of the teleportation that lands here, set by the flow
     double flow = 0.0;
     double enterFlow = 0.0;
     double exitFlow = 0.0;
     double teleFlow = 0.0;
-    double intraLayerTeleFlow = 0.0;
-    double intraLayerTeleWeight = 0.0;
 
     StateNode(unsigned int id = 0) : id(id), physicalId(id) {}
 
@@ -54,10 +79,10 @@ public:
 
   struct PhysNode {
     unsigned int physId = 0;
-    double weight = 1.0;
     // Whether the weight was given, as in a *Vertices record. Only then does it
     // replace a weight already set on the state node (#1183).
     bool hasWeight = false;
+    double weight = 1.0;
     PhysNode(unsigned int physId) : physId(physId) {}
     PhysNode(unsigned int physId, double weight) : physId(physId), weight(weight) {}
     PhysNode(double weight = 1.0) : weight(weight) {}
@@ -303,7 +328,7 @@ protected:
   bool m_haveStateNodeWeights = false;
   bool m_haveFileInput = false;
   // Attributes
-  std::map<unsigned int, std::string> m_names;
+  IdMap<std::string> m_names;
   IdMap<PhysNode> m_physNodes;
   // Unique physical-id count, tracked independently of m_physNodes so the map
   // can be released once redundant (postProcessInputData, first-order input)
@@ -367,7 +392,7 @@ public:
   PhysNode& addPhysicalNode(unsigned int physId, double weight);
   PhysNode& addPhysicalNode(unsigned int physId, const std::string& name);
   PhysNode& addPhysicalNode(unsigned int physId, double weight, const std::string& name);
-  std::pair<std::map<unsigned int, std::string>::iterator, bool> addName(unsigned int id, const std::string&);
+  std::pair<IdMap<std::string>::iterator, bool> addName(unsigned int id, const std::string&);
   bool addLink(unsigned int sourceId, unsigned int targetId, double weight = 1.0);
   bool addLink(unsigned int sourceId, unsigned int targetId, unsigned long weight);
   void addLinks(const std::vector<unsigned int>& sourceIds, const std::vector<unsigned int>& targetIds, const std::vector<double>& weights);
@@ -513,8 +538,13 @@ public:
 #endif
     return m_outWeights;
   }
-  std::map<unsigned int, std::string>& names() { return m_names; }
-  const std::map<unsigned int, std::string>& names() const { return m_names; }
+  std::map<unsigned int, std::string> names() const { return { m_names.begin(), m_names.end() }; }
+  // The name of a physical node, null if it has none
+  const std::string* findName(unsigned int physId) const
+  {
+    const auto entry = m_names.find(physId);
+    return entry != m_names.end() ? &entry->second : nullptr;
+  }
   //! Whether a power iteration ran and recorded its outcome.
   bool haveFlowConvergence() const { return m_haveFlowConvergence; }
   //! Whether the power iteration's final error is within the flow tolerance. True also

@@ -41,7 +41,7 @@ static const std::vector<unsigned int>& infomap_InfoNode_stateNodes_get(infomap:
 {
     // Outlives the call: the wrapper converts the ids after it returns.
     static thread_local std::vector<unsigned int> ids;
-    ids.assign(node->stateNodes.begin(), node->stateNodes.end());
+    ids.assign(node->stateNodes().begin(), node->stateNodes().end());
     return ids;
 }
 %}

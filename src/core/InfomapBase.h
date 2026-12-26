@@ -919,6 +919,10 @@ protected:
   // reclaimed by ~m_root before the pool storage is dropped. Destruction runs
   // in reverse declaration order.
   NodePool m_nodePool;
+#ifndef SWIG
+  // The edges of the leaf nodes, in one block instead of one per node
+  std::unique_ptr<InfoEdge[]> m_leafEdges;
+#endif
   InfoNode m_root;
   std::vector<InfoNode*> m_leafNodes;
   std::vector<InfoNode*> m_moduleNodes;
