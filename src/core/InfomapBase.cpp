@@ -1615,11 +1615,9 @@ private:
     // From trialSeed, not from the live config field: seedTrial has already moved
     // that field to this trial's seed, so recomputing from it would double-count
     // the global index.
-    // As many levels as numLevels, which counts over every branch, from the statistics that
-    // the best result prints, so that the tree is read once for both. This used to walk the first-child chain
-    // only, so on a ragged tree the JSON recorded one arbitrary branch's depth and
-    // disagreed with the .tree file and the summary it describes (#1036). The parallel
-    // path below records printPerLevelCodelength's level count, which is the same depth.
+    // One reading of the tree gives the number of levels here and the statistics that
+    // updateBestResult prints. The levels are counted over every branch, as numLevels does,
+    // so the JSON agrees with the .tree file on a ragged tree too (#1036).
     std::vector<detail::PerLevelStat> perLevelStats;
     aggregatePerLevelCodelength(m_infomap.root(), perLevelStats);
     m_timing.recordTrial(trialIndex, 0, trialSeed(trialIndex), timer.getElapsedTimeInSec(), m_infomap.m_hierarchicalCodelength, m_infomap.numTopModules(), static_cast<unsigned int>(perLevelStats.size()));

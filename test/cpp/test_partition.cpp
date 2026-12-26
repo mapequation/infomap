@@ -1892,9 +1892,9 @@ TEST_CASE("InfoNode liftChildrenIntoParent is exactly reversible and commits lik
 
 TEST_CASE("Nodes with edges in one shared block keep them when others grow or go [fast][core][partition]")
 {
-  auto a = std::make_unique<InfoNode>(FlowData(), 1);
-  auto b = std::make_unique<InfoNode>(FlowData(), 2);
-  auto c = std::make_unique<InfoNode>(FlowData(), 3);
+  auto a = std::make_unique<InfoNode>(infomap::FlowData(), 1);
+  auto b = std::make_unique<InfoNode>(infomap::FlowData(), 2);
+  auto c = std::make_unique<InfoNode>(infomap::FlowData(), 3);
   // a -> b and b -> c
   auto& block = *infomap::SharedEdges::create(4, 3);
   a->useSharedEdges(block, 0, 1, 0);
