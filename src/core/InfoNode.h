@@ -376,7 +376,7 @@ public:
     INFOMAP_PREFETCH(&m_edges);
   }
 
-  INFOMAP_ALWAYS_INLINE void prefetchEdges() const noexcept { INFOMAP_PREFETCH(m_edges.get()); }
+  INFOMAP_ALWAYS_INLINE void prefetchEdges() noexcept { INFOMAP_PREFETCH(begin_outEdge()); }
 #endif
 
   // ---------------------------- Capacity ----------------------------
