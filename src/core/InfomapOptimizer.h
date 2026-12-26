@@ -235,6 +235,10 @@ protected:
     DeltaFlowDataType newDelta;
   };
 
+  // Whether a node that others have joined stays where it is. In the first sweep over single
+  // nodes, modules then grow around the nodes visited first instead of breaking up again.
+  bool m_joinedNodesStay = false;
+
   // Scratch buffers reused across move sweeps, to avoid re-allocating them
   // per sweep (serial path) or per thread per sweep (parallel path).
   std::vector<unsigned int> m_nodeEnumeration;
@@ -743,6 +747,11 @@ INFOMAP_HOT inline unsigned int InfomapOptimizer<Objective>::optimizeActiveNetwo
   if (m_infomap->m_aggregationLevel > 0 || m_infomap->m_isCoarseTune) {
     loopLimit = 20;
   }
+  // The merges that follow move what is left over in whole modules, and tuning goes back to
+  // the nodes, so sweeping on here gains less than it costs.
+  const bool isFirstLoop = m_infomap->isFirstLoop() && m_infomap->tuneIterationLimit != 1;
+  if (isFirstLoop)
+    loopLimit = std::min(loopLimit, 4u);
 
   auto runCoreLoops = [&]() {
     coreLoopCount = 0;
@@ -752,6 +761,7 @@ INFOMAP_HOT inline unsigned int InfomapOptimizer<Objective>::optimizeActiveNetwo
       // never unwinds through an OpenMP region.
       m_infomap->pollInterrupt();
       ++coreLoopCount;
+      m_joinedNodesStay = isFirstLoop && coreLoopCount == 1;
       unsigned int numNodesMoved = shouldUseInnerParallelization()
           ? tryMoveEachNodeIntoBestModuleInParallel()
           : tryMoveEachNodeIntoBestModule();
@@ -909,8 +919,8 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     if (!(Dense ? denseDirty[nodeEnumeration[i]] != 0 : current.dirty) && !hasNoiseCandidates)
       continue;
 
-    // If other nodes have moved here, don't move away on first loop
-    if (m_moduleMembers[current.index] > 1 && m_infomap->isFirstLoop() && m_infomap->tuneIterationLimit != 1)
+    // If other nodes have moved here, don't move away in the first sweep
+    if (m_joinedNodesStay && m_moduleMembers[current.index] > 1)
       continue;
 
     deltaFlow.startRound();
@@ -1150,7 +1160,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     for (unsigned int i = 0; i < numNodes; ++i) {
       InfoNode& current = *network[nodeEnumeration[i]];
       bool wantRandomMoves = current.dirty
-          && !(m_moduleMembers[current.index] > 1 && m_infomap->isFirstLoop() && m_infomap->tuneIterationLimit != 1)
+          && !(m_joinedNodesStay && m_moduleMembers[current.index] > 1)
           && current.degree() <= m_infomap->maxDegreeForRandomMoves;
       if (wantRandomMoves) {
         for (unsigned int j = 0; j < numRandomMoves; ++j) {
@@ -1223,8 +1233,8 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
         if (!current.dirty && !hasNoiseCandidates)
           continue;
 
-        // If other nodes have moved here, don't move away on first loop
-        if (m_moduleMembers[current.index] > 1 && m_infomap->isFirstLoop() && m_infomap->tuneIterationLimit != 1)
+        // If other nodes have moved here, don't move away in the first sweep
+        if (m_joinedNodesStay && m_moduleMembers[current.index] > 1)
           continue;
 
         // If no links connecting this node with other nodes, it won't move into others,
