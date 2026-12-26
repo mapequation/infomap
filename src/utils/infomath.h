@@ -65,6 +65,20 @@ namespace infomath {
   inline DoublePair operator*(double a, DoublePair b) { return { { a * b[0], a * b[1] } }; }
 #endif
 
+  // The divisor of a bound below. Alone, it is above zero, as the bound is only taken where it
+  // holds. One of a pair can belong to a flow without a bound, so that must not be zero: the
+  // least divisor where the bound holds, for x > 1e-12, is 2e-24.
+  INFOMAP_ALWAYS_INLINE inline double nonZeroDivisor(double divisor) { return divisor; }
+  INFOMAP_ALWAYS_INLINE inline DoublePair nonZeroDivisor(DoublePair divisor)
+  {
+#if defined(__GNUC__) || defined(__clang__)
+    const DoublePair least { 1e-24, 1e-24 };
+    return divisor > least ? divisor : least;
+#else
+    return { { divisor[0] > 1e-24 ? divisor[0] : 1e-24, divisor[1] > 1e-24 ? divisor[1] : 1e-24 } };
+#endif
+  }
+
   // Bounds of plogp(x + h) - plogp(x) from plogp(x) without a logarithm, for x > 0 and
   // x + h >= 0. With u = h / x,
   //   plogp(x + h) - plogp(x) = h log2(x) + (x + h) log2(1 + u),
@@ -77,7 +91,7 @@ namespace infomath {
   {
     constexpr double log2e = 1.4426950408889634;
     const T divisor = 6.0 * x + 4.0 * h;
-    return h * (plogpX * divisor + log2e * (x + h) * (6.0 * x + h)) / (x * divisor);
+    return h * (plogpX * divisor + log2e * (x + h) * (6.0 * x + h)) / nonZeroDivisor(x * divisor);
   }
 
   template <typename T>
@@ -85,7 +99,7 @@ namespace infomath {
   {
     constexpr double log2e = 1.4426950408889634;
     const T divisor = 6.0 * x + 2.0 * h;
-    return h * (plogpX * divisor + log2e * x * (6.0 * x + 5.0 * h)) / (x * divisor);
+    return h * (plogpX * divisor + log2e * x * (6.0 * x + 5.0 * h)) / nonZeroDivisor(x * divisor);
   }
 
 #if defined(INFOMAP_AVX2_LOG)
