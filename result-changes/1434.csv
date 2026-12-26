@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--lossy,codelength partition,"FEATURES=lossy-map-equation build only: coarse-tune splits a noise module with the standard map equation, so a community inside it can leave. test/fixtures/networks/lossy_lfr_planted_noise.net at --lambda 2 with 10 trials goes from 7.5632 to 7.5232 bits (seeds 1-3). Other lossy runs can end in another partition; fresh runs on the four lossy fixtures over lambda 1-4 ended lower or equal. Runs without --lossy are unchanged.",,1434
