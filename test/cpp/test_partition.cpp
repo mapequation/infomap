@@ -7,6 +7,7 @@
 
 #include "TestUtils.h"
 
+#include <random>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -1597,6 +1598,36 @@ TEST_CASE("InfoNode releaseChildren detaches active children without deleting th
 
   delete childA;
   delete childB;
+}
+
+// With an engine of the host, coarse-tuning searches every module again. The standard engine
+// draws the same numbers as the built-in one, so the two runs have to agree.
+TEST_CASE("Coarse-tuning finds the same when it reuses the sub-modules of unchanged modules [fast][core][partition][tree]")
+{
+  const auto run = [](const std::string& flags, bool withHostEngine) {
+    InfomapWrapper im(infomap::test::defaultFlags(flags));
+    if (withHostEngine)
+      im.setRandomEngine(std::mt19937());
+    // A ring where most links are short, so that tuning keeps moving borders between modules
+    std::mt19937 links(7);
+    for (unsigned int node = 0; node < 1000; ++node) {
+      for (unsigned int k = 0; k < 3; ++k) {
+        im.addLink(node, (node + 1 + links() % 12) % 1000);
+      }
+      if (node % 10 == 0)
+        im.addLink(node, links() % 1000);
+    }
+    im.run();
+    std::vector<unsigned int> modules;
+    for (auto* leaf : im.leafNodes())
+      modules.push_back(leaf->parent->childIndex());
+    return std::make_pair(im.codelength(), modules);
+  };
+
+  for (const char* flags : { "--two-level", "--directed --two-level --num-trials 3", "" }) {
+    CAPTURE(flags);
+    CHECK(run(flags, false) == run(flags, true));
+  }
 }
 
 TEST_CASE("Reinitializing a network clears collapsed root children [fast][core][partition][tree]")

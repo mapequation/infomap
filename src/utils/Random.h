@@ -170,6 +170,9 @@ public:
     m_customEngine.reset(new EngineModel<EngineType>(std::move(engine)));
   }
 
+  // Whether setEngine() is in effect: such an engine may ignore seed()
+  bool hasCustomEngine() const noexcept { return m_customEngine != nullptr; }
+
   void seed(unsigned int seedValue)
   {
     if (m_customEngine) {
