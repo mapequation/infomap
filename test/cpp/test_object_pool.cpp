@@ -74,6 +74,29 @@ TEST_CASE("ObjectPool reuses freed slots")
   pool.free(b);
 }
 
+TEST_CASE("ObjectPool finds the chunk that holds an object")
+{
+  ObjectPool<Probe> pool;
+  Probe* alone = pool.alloc(0);
+  pool.reserve(100); // The first chunk has too little room, so these get one of their own
+  std::vector<Probe*> together;
+  for (int i = 0; i < 100; ++i)
+    together.push_back(pool.alloc(i));
+  Probe outside(0);
+
+  const auto chunk = pool.chunkOf(together.back());
+  CHECK(chunk.second == 100);
+  CHECK(chunk.first != nullptr);
+  CHECK(chunk.first <= together.back());
+  CHECK(together.back() < chunk.first + chunk.second);
+  CHECK(pool.chunkOf(alone).first != chunk.first);
+  CHECK(pool.chunkOf(&outside).first == nullptr);
+
+  pool.free(alone);
+  for (Probe* p : together)
+    pool.free(p);
+}
+
 TEST_CASE("ObjectPool first chunk is small, growth is geometric")
 {
   ObjectPool<Probe> pool;

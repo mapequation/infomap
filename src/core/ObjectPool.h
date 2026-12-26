@@ -149,6 +149,16 @@ public:
     m_chunks.emplace_back(n - m_free.size());
   }
 
+  // The first slot and the number of slots of the chunk that holds the object
+  std::pair<T*, std::size_t> chunkOf(const T* object) noexcept
+  {
+    for (auto& chunk : m_chunks) {
+      if (object >= chunk.slot(0) && object < chunk.slot(chunk.capacity))
+        return { chunk.slot(0), chunk.capacity };
+    }
+    return { nullptr, 0 };
+  }
+
   std::size_t liveCount() const noexcept { return m_liveCount; }
   std::size_t chunkCount() const noexcept { return m_chunks.size(); }
 };
