@@ -178,6 +178,17 @@ namespace {
     std::unordered_map<const InfoNode*, ModulePosition> m_positions;
   };
 
+  // The path from the root, read off the numbered positions. InfoNode::calculatePath()
+  // walks the siblings, which is quadratic when done for each of many top modules.
+  std::vector<unsigned int> modulePath(const ModulePosition& position)
+  {
+    std::vector<unsigned int> path;
+    for (const auto* current = &position; current->parent != nullptr; current = current->parent)
+      path.push_back(current->childIndex + 1);
+    std::reverse(path.begin(), path.end());
+    return path;
+  }
+
   // Sorts by module pair, with one row for each and the flows added in the order they came.
   void sumByModulePair(OutputModuleLinkFlows& links)
   {
@@ -236,7 +247,7 @@ OutputModuleLinks OutputView::moduleLinks()
       return;
 
     if (sourceParent->links == nullptr)
-      sourceParent->links = &moduleLinks[io::stringify(sourceParent->module->calculatePath(), ":")];
+      sourceParent->links = &moduleLinks[io::stringify(modulePath(*sourceParent), ":")];
     // An undirected link is stored in whichever direction the input listed it, so
     // aggregate it on the lower index first, as consolidateModules does. Otherwise one
     // module pair can be split over two opposite rows.

@@ -438,6 +438,40 @@ TEST_CASE("A link is listed in the lowest module that holds both of its ends [fa
   }
 }
 
+TEST_CASE("Module links are listed under the path of their module [fast][core][output]")
+{
+  // One chain through all the leaves, so each module holds one link fewer than it has
+  // children. The leaf modules differ in size, so links under a wrong path show.
+  const auto treePath = outputPath("chain.tree");
+  unsigned int numNodes = 0;
+  {
+    std::ofstream tree(treePath);
+    unsigned int size = 2;
+    for (const auto* module : { "1:1", "1:2", "1:3", "2:1", "2:2", "3:1", "3:2", "3:3", "3:4" }) {
+      for (unsigned int i = 1; i <= size; ++i) {
+        ++numNodes;
+        tree << module << ":" << i << " 0 \"\" " << numNodes << "\n";
+      }
+      ++size;
+    }
+  }
+  const auto addChain = [&](InfomapWrapper& infomap) {
+    for (unsigned int i = 1; i < numNodes; ++i)
+      infomap.addLink(i, i + 1);
+  };
+  auto im = infomap::test::makeRunningInfomap(addChain, "--no-infomap --cluster-data " + treePath);
+  removeOutput(treePath);
+
+  infomap::OutputView view(*im, im->network(), false);
+  unsigned int numModules = 0;
+  view.forEachModule([&](const infomap::OutputModuleRow& module) {
+    CAPTURE(module.linkPathLabel);
+    ++numModules;
+    CHECK(module.links.size() == module.numChildren - 1);
+  });
+  CHECK(numModules == 13);
+}
+
 TEST_CASE("Many links between two modules are summed to one row [fast][core][output]")
 {
   // Two groups of 60 nodes, with a link from every node to every node of the other group.
