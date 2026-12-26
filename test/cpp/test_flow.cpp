@@ -1842,6 +1842,26 @@ TEST_CASE("Flow on multilayer relax links in factored form is the flow on the ex
   }
 }
 
+TEST_CASE("Multilayer state nodes entered before the links keep their ids in factored form [fast][core][flow][multilayer]")
+{
+  bool sharedId = false;
+  SUBCASE("each with an id of its own") {}
+  SUBCASE("two with the same id, which has no factored form") { sharedId = true; }
+
+  std::map<std::pair<unsigned int, unsigned int>, double> linkWeights[2];
+  for (const bool expand : { false, true }) {
+    InfomapWrapper im(infomap::test::defaultFlags("--no-infomap --two-level" + (expand ? expandMultilayerFlags : std::string())));
+    im.network().addMultilayerNode(100, 1, 2, 1.0);
+    im.network().addMultilayerNode(sharedId ? 100 : 101, 2, 3, 1.0);
+    addMultilayerIntraLinks(im, relaxLayersIntraLinks);
+    im.run();
+    CHECK(im.network().haveImplicitLinks() == (!expand && !sharedId));
+    CHECK(im.network().nodes().count(100) == 1);
+    linkWeights[expand ? 1 : 0] = im.getLinks(false);
+  }
+  CHECK(linkWeights[0] == linkWeights[1]);
+}
+
 TEST_CASE("A flow model without a factored form runs on the expanded multilayer links [fast][core][flow][multilayer]")
 {
   for (const std::string model : { "--flow-model rawdir", "--flow-model outdirdir" }) {
