@@ -1360,6 +1360,44 @@ TEST_CASE("A JSON syntax error is refused with its position [fast][core][parser]
   CHECK(std::stoul(message.substr(start.size())) > header.size());
 }
 
+TEST_CASE("A JSON syntax error is reported rather than a fault it hides or follows [fast][core][parser][json]")
+{
+  std::string document;
+  std::size_t faultPosition = 0;
+  const std::string start = R"({"format":"infomap-network","version":"1.0",)";
+  SUBCASE("mismatched brackets that hide the edges")
+  {
+    document = start + R"("nodes":[{"id":1,{"id":2}],"edges":[{"source":1,"target":2}}]})";
+    faultPosition = document.find(R"({"id":2})");
+  }
+  SUBCASE("an unknown version before it")
+  {
+    document = R"({"format":"infomap-network","version":"9.0","edges":[{"source":1 "target":2}]})";
+    faultPosition = document.find(R"("target")");
+  }
+  SUBCASE("a link without a target before it")
+  {
+    document = start + R"("edges":[{"source":1},{"source":1 "target":2}]})";
+    faultPosition = document.find(R"("target")");
+  }
+  const std::string path = "json_syntax_error_first_test.json";
+  std::ofstream(path) << document;
+
+  FakeInputSink sink;
+  std::string message;
+  try {
+    infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+  } catch (const std::runtime_error& error) {
+    message = error.what();
+  }
+  std::remove(path.c_str());
+
+  CAPTURE(message);
+  const std::string prefix = "JSON parse error at byte ";
+  REQUIRE(message.compare(0, prefix.size(), prefix) == 0);
+  CHECK(std::stoul(message.substr(prefix.size())) > faultPosition);
+}
+
 TEST_CASE("JSON parser accepts integral-valued doubles as ids [fast][core][parser][json]")
 {
   FakeInputSink sink;

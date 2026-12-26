@@ -684,6 +684,7 @@ class InfoNode(object):
 
     def addOutEdge(self, target, flow):
         return _infomap.InfoNode_addOutEdge(self, target, flow)
+    stateNodes = property(_infomap.InfoNode_stateNodes_get)
 
 
     @property
@@ -1217,6 +1218,7 @@ class InfomapIterator(object):
 
     def addOutEdge(self, target, flow):
         return _infomap.InfomapIterator_addOutEdge(self, target, flow)
+    stateNodes = property(_infomap.InfomapIterator_stateNodes_get)
 
 # Register InfomapIterator in _infomap:
 _infomap.InfomapIterator_swigregister(InfomapIterator)
@@ -1928,6 +1930,7 @@ class InfomapParentIterator(object):
 
     def addOutEdge(self, target, flow):
         return _infomap.InfomapParentIterator_addOutEdge(self, target, flow)
+    stateNodes = property(_infomap.InfomapParentIterator_stateNodes_get)
 
 # Register InfomapParentIterator in _infomap:
 _infomap.InfomapParentIterator_swigregister(InfomapParentIterator)

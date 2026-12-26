@@ -48,6 +48,20 @@ belonging to the same physical node within each leaf module.";
 /* Parse the header file to generate wrappers */
 %include "src/core/iterators/InfomapIterator.h"
 
+// The iterators have the attributes of their current node, and SWIG calls a getter of
+// their own for the one that InfoNode.i adds.
+%{
+static const std::vector<unsigned int>& infomap_InfomapIterator_stateNodes_get(infomap::InfomapIterator* it)
+{
+    return infomap_InfoNode_stateNodes_get(it->current());
+}
+
+static const std::vector<unsigned int>& infomap_InfomapParentIterator_stateNodes_get(infomap::InfomapParentIterator* it)
+{
+    return infomap_InfoNode_stateNodes_get(it->current());
+}
+%}
+
 
 #ifdef SWIGPYTHON
 %extend infomap::InfomapIterator
