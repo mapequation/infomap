@@ -438,8 +438,9 @@ namespace {
     }
 
     // Add the flow along each link to y at its target: addFlow(sum, source, step probability)
-    // adds it to the sum. The caller writes that addition, since the compiler may round a
-    // product and a sum in one expression once and in two expressions twice.
+    // adds it to the sum. The caller writes that addition, since on processors with fused
+    // multiply-add Clang rounds a product and a sum once in one expression and twice in two.
+    // GCC may round them once in both cases.
     template <typename AddFlow>
     void addStep(std::vector<double>& y, AddFlow addFlow) const noexcept
     {
@@ -629,8 +630,9 @@ namespace {
       }
     }
 
-    // The same sums as addAlongLinks, to the last bit: each target has its links in the order
-    // of the pass there, by physical node. The products are rounded before they are added, as there.
+    // The same sums as addAlongLinks: each target has its links in the order of the pass there,
+    // by physical node. They are the same to the last bit unless GCC uses fused multiply-add,
+    // which it may do for other products here than there.
     auto stepper(unsigned int numNodes) const
     {
       const auto forEachLink = [this](auto&& f) {
