@@ -11,6 +11,7 @@
 #define RANDOM_H_
 
 #include "infomath.h"
+#include "SharedSeedTwister.h"
 
 #include <cstdint>
 #include <memory>
@@ -21,7 +22,7 @@
 #include <vector>
 
 namespace infomap {
-using RandGen = std::mt19937;
+using RandGen = SharedSeedTwister;
 using StdUniformUIntDistribution = std::uniform_int_distribution<unsigned int>;
 
 class PortableUniformUIntDistribution {

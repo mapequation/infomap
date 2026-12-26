@@ -336,7 +336,7 @@ void MapEquation<FlowDataType, DeltaFlowDataType>::addTeleportationFlow(InfoNode
   if (!recordedTeleportation)
     return;
 
-  auto& moduleDeltaEnterExit = moduleDeltaFlow.values();
+  auto* moduleDeltaEnterExit = moduleDeltaFlow.values();
 
   for (unsigned int j = 0; j < moduleDeltaFlow.size(); ++j) {
     auto& deltaEnterExit = moduleDeltaEnterExit[j];

@@ -799,7 +799,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     // For recorded teleportation
     m_objective.addTeleportationFlow(current, m_moduleFlowData, deltaFlow);
 
-    auto& moduleDeltaEnterExit = deltaFlow.values();
+    auto* moduleDeltaEnterExit = deltaFlow.values();
     unsigned int numModuleLinks = deltaFlow.size();
 
     // Randomize link order for optimized search
@@ -995,7 +995,9 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     const unsigned int capacity = m_threadDeltaFlow.empty()
         ? numNodes
         : std::max(numNodes, m_threadDeltaFlow.front().capacity());
-    m_threadDeltaFlow.assign(numThreads, VectorMap<DeltaFlowDataType>(capacity));
+    m_threadDeltaFlow.clear();
+    for (unsigned int i = 0; i < numThreads; ++i)
+      m_threadDeltaFlow.emplace_back(capacity);
     m_threadModuleEnumeration.resize(numThreads);
   }
 
@@ -1087,7 +1089,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
         // For recorded teleportation
         m_objective.addTeleportationFlow(current, m_moduleFlowData, deltaFlow);
 
-        auto& moduleDeltaEnterExit = deltaFlow.values();
+        auto* moduleDeltaEnterExit = deltaFlow.values();
         unsigned int numModuleLinks = deltaFlow.size();
 
         // Randomize link order for optimized search without sharing m_rand across threads.
