@@ -392,6 +392,13 @@ public:
     INFOMAP_PREFETCH(&m_edges);
   }
 
+  // Ask for the links to the rest of the tree too
+  INFOMAP_ALWAYS_INLINE void prefetchAll() const noexcept
+  {
+    prefetch();
+    INFOMAP_PREFETCH(&next);
+  }
+
   INFOMAP_ALWAYS_INLINE void prefetchEdges() noexcept { INFOMAP_PREFETCH(begin_outEdge()); }
 #endif
 
@@ -571,6 +578,18 @@ public:
     m_outCapacity = numOutEdges;
     m_inCapacity = numInEdges;
     return block + numOutEdges + numInEdges;
+  }
+#endif
+
+#ifndef SWIG
+  /**
+   * Give a node that has no edges this many, for the caller to fill in.
+   */
+  void makeEdges(unsigned int numOutEdges, unsigned int numInEdges)
+  {
+    reserveEdges(numOutEdges, numInEdges);
+    m_outDegree = numOutEdges;
+    m_inDegree = numInEdges;
   }
 #endif
 

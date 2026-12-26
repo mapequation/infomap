@@ -1659,14 +1659,27 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
   }
   bucketStart[numNodes] = numModuleLinks;
 
-  // Add the aggregated edge flow structure to the new modules
-  for (unsigned int m = 0; m < numNodes; ++m) {
-    if (modules[m] != nullptr)
-      modules[m]->reserveEdges(bucketStart[m + 1] - bucketStart[m], moduleInDegree[m]);
-  }
-  for (unsigned int m1 = 0; m1 < numNodes; ++m1) {
-    for (unsigned int k = bucketStart[m1]; k < bucketStart[m1 + 1]; ++k)
-      modules[m1]->addOutEdge(*modules[bucketLinks[k].first], bucketLinks[k].second);
+  // Add the aggregated edge flow structure to the new modules. The degrees are known, so the
+  // edges are written without reading the modules at the other end.
+  {
+    std::vector<InfoEdge*> nextInEdge(numNodes, nullptr);
+    for (unsigned int m = 0; m < numNodes; ++m) {
+      if (modules[m] == nullptr)
+        continue;
+      modules[m]->makeEdges(bucketStart[m + 1] - bucketStart[m], moduleInDegree[m]);
+      nextInEdge[m] = modules[m]->begin_inEdge();
+    }
+    for (unsigned int m1 = 0; m1 < numNodes; ++m1) {
+      if (bucketStart[m1] == bucketStart[m1 + 1])
+        continue;
+      InfoNode* const source = modules[m1];
+      InfoEdge* outEdge = source->begin_outEdge();
+      for (unsigned int k = bucketStart[m1]; k < bucketStart[m1 + 1]; ++k) {
+        const auto& link = bucketLinks[k];
+        *outEdge++ = { modules[link.first], link.second };
+        *nextInEdge[link.first]++ = { source, link.second };
+      }
+    }
   }
 
   if (replaceExistingModules && level == 2) {
