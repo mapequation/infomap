@@ -50,6 +50,9 @@ constexpr unsigned int minNodesForDenseSearch = 1000;
 // (team fork/join, proposal buffers, serial commit pass) outweigh the work.
 constexpr unsigned int minNetworkSizeForInnerParallelization = 10000;
 
+// The modules of a level share blocks of up to this many edges, unless one module has more
+constexpr std::size_t maxEdgesInSharedBlock = std::size_t { 1 } << 20;
+
 template <typename Objective>
 class InfomapOptimizer : public InfomapOptimizerBase {
   using FlowDataType = typename Objective::FlowDataType;
@@ -1641,14 +1644,44 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
   }
   bucketStart[numNodes] = numModuleLinks;
 
-  // Add the aggregated edge flow structure to the new modules
-  for (unsigned int m = 0; m < numNodes; ++m) {
-    if (modules[m] != nullptr)
-      modules[m]->reserveEdges(bucketStart[m + 1] - bucketStart[m], moduleInDegree[m]);
-  }
-  for (unsigned int m1 = 0; m1 < numNodes; ++m1) {
-    for (unsigned int k = bucketStart[m1]; k < bucketStart[m1 + 1]; ++k)
-      modules[m1]->addOutEdge(*modules[bucketLinks[k].first], bucketLinks[k].second);
+  // Give the new modules their edges, in blocks of many modules. The degrees are known, so the
+  // edges are written without reading the modules at the other end.
+  {
+    std::vector<InfoEdge*> nextInEdge(numNodes, nullptr);
+    const auto degreeOf = [&](unsigned int m) { return static_cast<std::size_t>(bucketStart[m + 1] - bucketStart[m]) + moduleInDegree[m]; };
+    for (unsigned int first = 0; first < numNodes;) {
+      std::size_t numEdges = 0;
+      unsigned int numModules = 0;
+      unsigned int end = first;
+      for (; end < numNodes && (numEdges == 0 || numEdges + degreeOf(end) <= maxEdgesInSharedBlock); ++end) {
+        numEdges += degreeOf(end);
+        numModules += degreeOf(end) > 0 ? 1 : 0;
+      }
+      if (numEdges > 0) {
+        SharedEdges& block = *SharedEdges::create(numEdges, numModules);
+        unsigned int start = 0;
+        for (unsigned int m = first; m < end; ++m) {
+          if (degreeOf(m) == 0)
+            continue;
+          const unsigned int numOutEdges = bucketStart[m + 1] - bucketStart[m];
+          modules[m]->useSharedEdges(block, start, numOutEdges, moduleInDegree[m]);
+          nextInEdge[m] = block.edges() + start + numOutEdges;
+          start += numOutEdges + moduleInDegree[m];
+        }
+      }
+      first = end;
+    }
+    for (unsigned int m1 = 0; m1 < numNodes; ++m1) {
+      if (bucketStart[m1] == bucketStart[m1 + 1])
+        continue;
+      InfoNode* const source = modules[m1];
+      InfoEdge* outEdge = source->begin_outEdge();
+      for (unsigned int k = bucketStart[m1]; k < bucketStart[m1 + 1]; ++k) {
+        const auto& link = bucketLinks[k];
+        *outEdge++ = { modules[link.first], link.second };
+        *nextInEdge[link.first]++ = { source, link.second };
+      }
+    }
   }
 
   if (replaceExistingModules && level == 2) {

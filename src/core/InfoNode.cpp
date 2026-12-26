@@ -51,17 +51,16 @@ InfoNode::~InfoNode() noexcept
 
 void InfoNode::reserveEdges(unsigned int numOutEdges, unsigned int numInEdges)
 {
-  if (numOutEdges <= m_outCapacity && numInEdges <= m_inCapacity)
+  if (numOutEdges <= m_outCapacity && numInEdges <= inCapacity())
     return;
   numOutEdges = std::max(numOutEdges, m_outCapacity);
-  numInEdges = std::max(numInEdges, m_inCapacity);
+  numInEdges = std::max(numInEdges, inCapacity());
   auto* edges = new InfoEdge[static_cast<std::size_t>(numOutEdges) + numInEdges];
   std::copy(begin_outEdge(), end_outEdge(), edges);
   std::copy(begin_inEdge(), end_inEdge(), edges + numOutEdges);
-  if (m_ownsEdges)
-    delete[] m_edges;
+  freeEdges();
   m_edges = edges;
-  m_ownsEdges = true;
+  m_edgeStorage = EdgeStorage::Owned;
   m_outCapacity = numOutEdges;
   m_inCapacity = numInEdges;
 }

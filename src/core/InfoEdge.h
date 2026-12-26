@@ -10,6 +10,12 @@
 #ifndef INFOEDGE_H_
 #define INFOEDGE_H_
 
+#ifndef SWIG
+#include <atomic>
+#include <cstddef>
+#include <new>
+#endif
+
 namespace infomap {
 
 class InfoNode;
@@ -23,6 +29,41 @@ struct InfoEdge {
   InfoNode* neighbour;
   double flow;
 };
+
+#ifndef SWIG
+/**
+ * One block for the edges of many nodes, freed by the last node that uses it. The nodes of a
+ * level are made together, so their edges can lie in the order of the nodes and need no
+ * allocation each.
+ */
+class SharedEdges {
+public:
+  static SharedEdges* create(std::size_t numEdges, unsigned int numNodes)
+  {
+    return ::new (::operator new(sizeof(SharedEdges) + numEdges * sizeof(InfoEdge))) SharedEdges(numNodes);
+  }
+
+  InfoEdge* edges() noexcept { return reinterpret_cast<InfoEdge*>(this + 1); }
+
+  // One node less uses the block that has its first edge here. Nodes of one block can be
+  // deleted from several threads.
+  static void release(InfoEdge* firstEdge) noexcept
+  {
+    auto* block = reinterpret_cast<SharedEdges*>(firstEdge) - 1;
+    if (block->m_numNodes.fetch_sub(1, std::memory_order_acq_rel) == 1) {
+      block->~SharedEdges();
+      ::operator delete(block);
+    }
+  }
+
+private:
+  explicit SharedEdges(unsigned int numNodes) : m_numNodes(numNodes) {}
+
+  alignas(std::max_align_t) std::atomic<unsigned int> m_numNodes;
+};
+
+static_assert(sizeof(SharedEdges) % alignof(InfoEdge) == 0, "The edges start right after the block's header");
+#endif
 
 } // namespace infomap
 
