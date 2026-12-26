@@ -97,6 +97,15 @@ public:
     return useEntropyBiasCorrection ? bound + calcDeltaEntropyBiasCorrection(getDeltaNumModulesIfMoving(oldModuleDelta.module, newModuleDelta.module, moduleMembers)) : bound;
   }
 
+  void lowerBoundsOfDeltaCodelength(const DeltaFlow& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlow* deltas, const unsigned int* order, unsigned int count, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers, double* bounds) const
+  {
+    Base::lowerBoundsOfDeltaCodelength(oldModuleDelta, oldSide, deltas, order, count, moduleFlowData, moduleMembers, bounds);
+    if (useEntropyBiasCorrection) {
+      for (unsigned int k = 0; k < count; ++k)
+        bounds[k] += calcDeltaEntropyBiasCorrection(getDeltaNumModulesIfMoving(oldModuleDelta.module, deltas[order[k]].module, moduleMembers));
+    }
+  }
+
   double getDeltaCodelengthOnMovingNodeHoisted(InfoNode& current,
                                                DeltaFlow& oldModuleDelta,
                                                const OldSideTerms& oldSide,
