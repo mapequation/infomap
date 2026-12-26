@@ -11,6 +11,7 @@
 #define RANDOM_H_
 
 #include "infomath.h"
+#include "SharedSeedTwister.h"
 
 #include <cstdint>
 #include <memory>
@@ -21,7 +22,7 @@
 #include <vector>
 
 namespace infomap {
-using RandGen = std::mt19937;
+using RandGen = SharedSeedTwister;
 using StdUniformUIntDistribution = std::uniform_int_distribution<unsigned int>;
 
 class PortableUniformUIntDistribution {
@@ -169,6 +170,9 @@ public:
                   "or a UniformRandomBitGenerator operator()().");
     m_customEngine.reset(new EngineModel<EngineType>(std::move(engine)));
   }
+
+  // Whether setEngine() is in effect: such an engine may ignore seed()
+  bool hasCustomEngine() const noexcept { return m_customEngine != nullptr; }
 
   void seed(unsigned int seedValue)
   {

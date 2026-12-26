@@ -89,6 +89,10 @@ public:
                             DeltaFlow& oldModuleDelta,
                             std::vector<FlowDataType>& moduleFlowData);
 
+  bool boundsDeltaCodelength() const { return false; }
+
+  using Base::lowerBoundOfDeltaCodelength;
+
   double getDeltaCodelengthOnMovingNodeHoisted(InfoNode& current,
                                                DeltaFlow& oldModuleDelta,
                                                const OldSideTerms& oldSide,
