@@ -328,7 +328,7 @@ protected:
   bool m_haveStateNodeWeights = false;
   bool m_haveFileInput = false;
   // Attributes
-  std::map<unsigned int, std::string> m_names;
+  IdMap<std::string> m_names;
   IdMap<PhysNode> m_physNodes;
   // Unique physical-id count, tracked independently of m_physNodes so the map
   // can be released once redundant (postProcessInputData, first-order input)
@@ -392,7 +392,7 @@ public:
   PhysNode& addPhysicalNode(unsigned int physId, double weight);
   PhysNode& addPhysicalNode(unsigned int physId, const std::string& name);
   PhysNode& addPhysicalNode(unsigned int physId, double weight, const std::string& name);
-  std::pair<std::map<unsigned int, std::string>::iterator, bool> addName(unsigned int id, const std::string&);
+  std::pair<IdMap<std::string>::iterator, bool> addName(unsigned int id, const std::string&);
   bool addLink(unsigned int sourceId, unsigned int targetId, double weight = 1.0);
   bool addLink(unsigned int sourceId, unsigned int targetId, unsigned long weight);
   void addLinks(const std::vector<unsigned int>& sourceIds, const std::vector<unsigned int>& targetIds, const std::vector<double>& weights);
@@ -538,8 +538,13 @@ public:
 #endif
     return m_outWeights;
   }
-  std::map<unsigned int, std::string>& names() { return m_names; }
-  const std::map<unsigned int, std::string>& names() const { return m_names; }
+  std::map<unsigned int, std::string> names() const { return { m_names.begin(), m_names.end() }; }
+  // The name of a physical node, null if it has none
+  const std::string* findName(unsigned int physId) const
+  {
+    const auto entry = m_names.find(physId);
+    return entry != m_names.end() ? &entry->second : nullptr;
+  }
   //! Whether a power iteration ran and recorded its outcome.
   bool haveFlowConvergence() const { return m_haveFlowConvergence; }
   //! Whether the power iteration's final error is within the flow tolerance. True also

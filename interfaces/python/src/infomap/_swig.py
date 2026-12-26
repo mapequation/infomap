@@ -2107,8 +2107,11 @@ class StateNetwork(object):
     def outWeights(self):
         return _infomap.StateNetwork_outWeights(self)
 
-    def names(self, *args):
-        return _infomap.StateNetwork_names(self, *args)
+    def names(self):
+        return _infomap.StateNetwork_names(self)
+
+    def findName(self, physId):
+        return _infomap.StateNetwork_findName(self, physId)
 
     def haveFlowConvergence(self):
         return _infomap.StateNetwork_haveFlowConvergence(self)

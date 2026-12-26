@@ -3311,21 +3311,22 @@ SWIG_Python_NonDynamicSetAttr(PyObject *obj, PyObject *name, PyObject *value) {
 #define SWIGTYPE_p_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t swig_types[94]
 #define SWIGTYPE_p_std__ostream swig_types[95]
 #define SWIGTYPE_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t swig_types[96]
-#define SWIGTYPE_p_std__pairT_std__mapT_unsigned_int_std__string_t__iterator_bool_t swig_types[97]
+#define SWIGTYPE_p_std__pairT_IdMapT_std__string_t__iterator_bool_t swig_types[97]
 #define SWIGTYPE_p_std__pairT_unsigned_int_unsigned_int_t swig_types[98]
 #define SWIGTYPE_p_std__runtime_error swig_types[99]
-#define SWIGTYPE_p_std__vectorT_ParsedOption_std__allocatorT_ParsedOption_t_t swig_types[100]
-#define SWIGTYPE_p_std__vectorT_double_t swig_types[101]
-#define SWIGTYPE_p_std__vectorT_infomap__InfoNode_p_std__allocatorT_infomap__InfoNode_p_t_t swig_types[102]
-#define SWIGTYPE_p_std__vectorT_infomap__detail__PerLevelStat_std__allocatorT_infomap__detail__PerLevelStat_t_t swig_types[103]
-#define SWIGTYPE_p_std__vectorT_int_std__allocatorT_int_t_t swig_types[104]
-#define SWIGTYPE_p_std__vectorT_std__string_t swig_types[105]
-#define SWIGTYPE_p_std__vectorT_unsigned_int_std__allocatorT_unsigned_int_t_t swig_types[106]
-#define SWIGTYPE_p_swig__SwigPyIterator swig_types[107]
-#define SWIGTYPE_p_tree_iterator swig_types[108]
-#define SWIGTYPE_p_value_type swig_types[109]
-static swig_type_info *swig_types[111];
-static swig_module_info swig_module = {swig_types, 110, 0, 0, 0, 0};
+#define SWIGTYPE_p_std__string swig_types[100]
+#define SWIGTYPE_p_std__vectorT_ParsedOption_std__allocatorT_ParsedOption_t_t swig_types[101]
+#define SWIGTYPE_p_std__vectorT_double_t swig_types[102]
+#define SWIGTYPE_p_std__vectorT_infomap__InfoNode_p_std__allocatorT_infomap__InfoNode_p_t_t swig_types[103]
+#define SWIGTYPE_p_std__vectorT_infomap__detail__PerLevelStat_std__allocatorT_infomap__detail__PerLevelStat_t_t swig_types[104]
+#define SWIGTYPE_p_std__vectorT_int_std__allocatorT_int_t_t swig_types[105]
+#define SWIGTYPE_p_std__vectorT_std__string_t swig_types[106]
+#define SWIGTYPE_p_std__vectorT_unsigned_int_std__allocatorT_unsigned_int_t_t swig_types[107]
+#define SWIGTYPE_p_swig__SwigPyIterator swig_types[108]
+#define SWIGTYPE_p_tree_iterator swig_types[109]
+#define SWIGTYPE_p_value_type swig_types[110]
+static swig_type_info *swig_types[112];
+static swig_module_info swig_module = {swig_types, 111, 0, 0, 0, 0};
 #define SWIG_TypeQuery(name) SWIG_TypeQueryModule(&swig_module, &swig_module, name)
 #define SWIG_MangledTypeQuery(name) SWIG_MangledTypeQueryModule(&swig_module, &swig_module, name)
 
@@ -38324,7 +38325,7 @@ SWIGINTERN PyObject *_wrap_StateNetwork_addName(PyObject *self, PyObject *args) 
   int ecode2 = 0 ;
   int res3 = SWIG_OLDOBJ ;
   PyObject *swig_obj[3] ;
-  SwigValueWrapper< std::pair< std::map< unsigned int,std::string >::iterator,bool > > result;
+  SwigValueWrapper< std::pair< IdMap< std::string >::iterator,bool > > result;
   
   (void)self;
   if (!SWIG_Python_UnpackTuple(args, "StateNetwork_addName", 3, 3, swig_obj)) SWIG_fail;
@@ -38356,7 +38357,7 @@ SWIGINTERN PyObject *_wrap_StateNetwork_addName(PyObject *self, PyObject *args) 
       SWIG_exception(SWIG_RuntimeError, e.what());
     }
   }
-  resultobj = SWIG_NewPointerObj((new std::pair< std::map< unsigned int,std::string,std::less< unsigned int >,std::allocator< std::pair< unsigned int const,std::string > > >::iterator,bool >(result)), SWIGTYPE_p_std__pairT_std__mapT_unsigned_int_std__string_t__iterator_bool_t, SWIG_POINTER_OWN |  0 );
+  resultobj = SWIG_NewPointerObj((new std::pair< IdMap< std::string >::iterator,bool >(result)), SWIGTYPE_p_std__pairT_IdMapT_std__string_t__iterator_bool_t, SWIG_POINTER_OWN |  0 );
   if (SWIG_IsNewObj(res3)) delete arg3;
   return resultobj;
 fail:
@@ -39889,43 +39890,17 @@ fail:
 }
 
 
-SWIGINTERN PyObject *_wrap_StateNetwork_names__SWIG_0(PyObject *self, Py_ssize_t nobjs, PyObject **swig_obj) {
+SWIGINTERN PyObject *_wrap_StateNetwork_names(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   infomap::StateNetwork *arg1 = 0 ;
   void *argp1 = 0 ;
   int res1 = 0 ;
-  std::map< unsigned int,std::string,std::less< unsigned int >,std::allocator< std::pair< unsigned int const,std::string > > > *result = 0 ;
+  PyObject *swig_obj[1] ;
+  std::map< unsigned int,std::string,std::less< unsigned int >,std::allocator< std::pair< unsigned int const,std::string > > > result;
   
   (void)self;
-  if ((nobjs < 1) || (nobjs > 1)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__StateNetwork, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "StateNetwork_names" "', argument " "1"" of type '" "infomap::StateNetwork *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::StateNetwork * >(argp1);
-  {
-    try {
-      result = (std::map< unsigned int,std::string,std::less< unsigned int >,std::allocator< std::pair< unsigned int const,std::string > > > *) &(arg1)->names();
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = SWIG_NewPointerObj(SWIG_as_voidptr(result), SWIGTYPE_p_std__mapT_unsigned_int_std__string_t, 0 |  0 );
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_StateNetwork_names__SWIG_1(PyObject *self, Py_ssize_t nobjs, PyObject **swig_obj) {
-  PyObject *resultobj = 0;
-  infomap::StateNetwork *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  std::map< unsigned int,std::string,std::less< unsigned int >,std::allocator< std::pair< unsigned int const,std::string > > > *result = 0 ;
-  
-  (void)self;
-  if ((nobjs < 1) || (nobjs > 1)) SWIG_fail;
+  if (!args) SWIG_fail;
+  swig_obj[0] = args;
   res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__StateNetwork, 0 |  0 );
   if (!SWIG_IsOK(res1)) {
     SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "StateNetwork_names" "', argument " "1"" of type '" "infomap::StateNetwork const *""'"); 
@@ -39933,51 +39908,52 @@ SWIGINTERN PyObject *_wrap_StateNetwork_names__SWIG_1(PyObject *self, Py_ssize_t
   arg1 = reinterpret_cast< infomap::StateNetwork * >(argp1);
   {
     try {
-      result = (std::map< unsigned int,std::string,std::less< unsigned int >,std::allocator< std::pair< unsigned int const,std::string > > > *) &((infomap::StateNetwork const *)arg1)->names();
+      result = ((infomap::StateNetwork const *)arg1)->names();
     } catch (const std::exception& e) {
       SWIG_exception(SWIG_RuntimeError, e.what());
     }
   }
-  resultobj = SWIG_NewPointerObj(SWIG_as_voidptr(result), SWIGTYPE_p_std__mapT_unsigned_int_std__string_t, 0 |  0 );
+  resultobj = SWIG_NewPointerObj((new std::map< unsigned int,std::string,std::less< unsigned int >,std::allocator< std::pair< unsigned int const,std::string > > >(result)), SWIGTYPE_p_std__mapT_unsigned_int_std__string_t, SWIG_POINTER_OWN |  0 );
   return resultobj;
 fail:
   return NULL;
 }
 
 
-SWIGINTERN PyObject *_wrap_StateNetwork_names(PyObject *self, PyObject *args) {
-  Py_ssize_t argc;
-  PyObject *argv[2] = {
-    0
-  };
+SWIGINTERN PyObject *_wrap_StateNetwork_findName(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::StateNetwork *arg1 = 0 ;
+  unsigned int arg2 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  unsigned int val2 ;
+  int ecode2 = 0 ;
+  PyObject *swig_obj[2] ;
+  std::string *result = 0 ;
   
-  if (!(argc = SWIG_Python_UnpackTuple(args, "StateNetwork_names", 0, 1, argv))) SWIG_fail;
-  --argc;
-  if (argc == 1) {
-    int _v = 0;
-    void *vptr = 0;
-    int res = SWIG_ConvertPtr(argv[0], &vptr, SWIGTYPE_p_infomap__StateNetwork, 0);
-    _v = SWIG_CheckState(res);
-    if (_v) {
-      return _wrap_StateNetwork_names__SWIG_0(self, argc, argv);
+  (void)self;
+  if (!SWIG_Python_UnpackTuple(args, "StateNetwork_findName", 2, 2, swig_obj)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__StateNetwork, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "StateNetwork_findName" "', argument " "1"" of type '" "infomap::StateNetwork const *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::StateNetwork * >(argp1);
+  ecode2 = SWIG_AsVal_unsigned_SS_int(swig_obj[1], &val2);
+  if (!SWIG_IsOK(ecode2)) {
+    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "StateNetwork_findName" "', argument " "2"" of type '" "unsigned int""'");
+  } 
+  arg2 = static_cast< unsigned int >(val2);
+  {
+    try {
+      result = (std::string *)((infomap::StateNetwork const *)arg1)->findName(arg2);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
     }
   }
-  if (argc == 1) {
-    int _v = 0;
-    void *vptr = 0;
-    int res = SWIG_ConvertPtr(argv[0], &vptr, SWIGTYPE_p_infomap__StateNetwork, 0);
-    _v = SWIG_CheckState(res);
-    if (_v) {
-      return _wrap_StateNetwork_names__SWIG_1(self, argc, argv);
-    }
-  }
-  
+  resultobj = SWIG_NewPointerObj(SWIG_as_voidptr(result), SWIGTYPE_p_std__string, 0 |  0 );
+  return resultobj;
 fail:
-  SWIG_Python_RaiseOrModifyTypeError("Wrong number or type of arguments for overloaded function 'StateNetwork_names'.\n"
-    "  Possible C/C++ prototypes are:\n"
-    "    infomap::StateNetwork::names()\n"
-    "    infomap::StateNetwork::names() const\n");
-  return 0;
+  return NULL;
 }
 
 
@@ -56587,7 +56563,7 @@ SWIGINTERN PyObject *_wrap_InfomapWrapper_getNames(PyObject *self, PyObject *arg
   void *argp1 = 0 ;
   int res1 = 0 ;
   PyObject *swig_obj[1] ;
-  std::map< unsigned int,std::string,std::less< unsigned int >,std::allocator< std::pair< unsigned int const,std::string > > > *result = 0 ;
+  std::map< unsigned int,std::string,std::less< unsigned int >,std::allocator< std::pair< unsigned int const,std::string > > > result;
   
   (void)self;
   if (!args) SWIG_fail;
@@ -56599,12 +56575,12 @@ SWIGINTERN PyObject *_wrap_InfomapWrapper_getNames(PyObject *self, PyObject *arg
   arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
   {
     try {
-      result = (std::map< unsigned int,std::string,std::less< unsigned int >,std::allocator< std::pair< unsigned int const,std::string > > > *) &((infomap::InfomapWrapper const *)arg1)->getNames();
+      result = ((infomap::InfomapWrapper const *)arg1)->getNames();
     } catch (const std::exception& e) {
       SWIG_exception(SWIG_RuntimeError, e.what());
     }
   }
-  resultobj = swig::traits_from<std::map< unsigned int,std::string,std::less< unsigned int >,std::allocator< std::pair< unsigned int const,std::string > > >>::asdict(*result); 
+  resultobj = swig::traits_from<std::map< unsigned int,std::string,std::less< unsigned int >,std::allocator< std::pair< unsigned int const,std::string > > >>::asdict(result); 
   return resultobj;
 fail:
   return NULL;
@@ -60594,7 +60570,8 @@ static PyMethodDef SwigMethods[] = {
 	 { "StateNetwork_sumWeightedDegree", _wrap_StateNetwork_sumWeightedDegree, METH_O, NULL},
 	 { "StateNetwork_sumDegree", _wrap_StateNetwork_sumDegree, METH_O, NULL},
 	 { "StateNetwork_outWeights", _wrap_StateNetwork_outWeights, METH_O, NULL},
-	 { "StateNetwork_names", _wrap_StateNetwork_names, METH_VARARGS, NULL},
+	 { "StateNetwork_names", _wrap_StateNetwork_names, METH_O, NULL},
+	 { "StateNetwork_findName", _wrap_StateNetwork_findName, METH_VARARGS, NULL},
 	 { "StateNetwork_haveFlowConvergence", _wrap_StateNetwork_haveFlowConvergence, METH_O, NULL},
 	 { "StateNetwork_flowConverged", _wrap_StateNetwork_flowConverged, METH_O, NULL},
 	 { "StateNetwork_flowIterations", _wrap_StateNetwork_flowIterations, METH_O, NULL},
@@ -61113,10 +61090,11 @@ static swig_type_info _swigt__p_std__mapT_unsigned_int_std__vectorT_unsigned_int
 static swig_type_info _swigt__p_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t = {"_p_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t", "std::map< unsigned int,unsigned int,std::less< unsigned int >,std::allocator< std::pair< unsigned int const,unsigned int > > > *|std::map< unsigned int,unsigned int > *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_std__ostream = {"_p_std__ostream", "std::ostream *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t = {"_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t", "std::pair< infomap::StateNetwork::NodeMap::iterator,bool > *|std::pair< IdMap< infomap::StateNetwork::StateNode >::iterator,bool > *", 0, 0, (void*)0, 0};
-static swig_type_info _swigt__p_std__pairT_std__mapT_unsigned_int_std__string_t__iterator_bool_t = {"_p_std__pairT_std__mapT_unsigned_int_std__string_t__iterator_bool_t", "std::pair< std::map< unsigned int,std::string,std::less< unsigned int >,std::allocator< std::pair< unsigned int const,std::string > > >::iterator,bool > *|std::pair< std::map< unsigned int,std::string >::iterator,bool > *", 0, 0, (void*)0, 0};
+static swig_type_info _swigt__p_std__pairT_IdMapT_std__string_t__iterator_bool_t = {"_p_std__pairT_IdMapT_std__string_t__iterator_bool_t", "std::pair< IdMap< std::string >::iterator,bool > *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_std__pairT_unsigned_int_unsigned_int_t = {"_p_std__pairT_unsigned_int_unsigned_int_t", "std::pair< unsigned int,unsigned int > *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_std__runtime_error = {"_p_std__runtime_error", "std::runtime_error *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_infomap__InterruptionError = {"_p_infomap__InterruptionError", 0, 0, 0, 0, 0};
+static swig_type_info _swigt__p_std__string = {"_p_std__string", "std::string *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_std__vectorT_ParsedOption_std__allocatorT_ParsedOption_t_t = {"_p_std__vectorT_ParsedOption_std__allocatorT_ParsedOption_t_t", "std::vector< ParsedOption,std::allocator< ParsedOption > > *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_std__vectorT_double_t = {"_p_std__vectorT_double_t", "std::vector< double,std::allocator< double > > *|std::vector< double > *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_std__vectorT_infomap__InfoNode_p_std__allocatorT_infomap__InfoNode_p_t_t = {"_p_std__vectorT_infomap__InfoNode_p_std__allocatorT_infomap__InfoNode_p_t_t", "std::vector< infomap::InfoNode *,std::allocator< infomap::InfoNode * > > *", 0, 0, (void*)0, 0};
@@ -61226,9 +61204,10 @@ static swig_type_info *swig_type_initial[] = {
   &_swigt__p_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t,
   &_swigt__p_std__ostream,
   &_swigt__p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t,
-  &_swigt__p_std__pairT_std__mapT_unsigned_int_std__string_t__iterator_bool_t,
+  &_swigt__p_std__pairT_IdMapT_std__string_t__iterator_bool_t,
   &_swigt__p_std__pairT_unsigned_int_unsigned_int_t,
   &_swigt__p_std__runtime_error,
+  &_swigt__p_std__string,
   &_swigt__p_std__vectorT_ParsedOption_std__allocatorT_ParsedOption_t_t,
   &_swigt__p_std__vectorT_double_t,
   &_swigt__p_std__vectorT_infomap__InfoNode_p_std__allocatorT_infomap__InfoNode_p_t_t,
@@ -61337,10 +61316,11 @@ static swig_cast_info _swigc__p_std__mapT_unsigned_int_std__vectorT_unsigned_int
 static swig_cast_info _swigc__p_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t[] = {  {&_swigt__p_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_std__ostream[] = {  {&_swigt__p_std__ostream, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t[] = {  {&_swigt__p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t, 0, 0, 0},{0, 0, 0, 0}};
-static swig_cast_info _swigc__p_std__pairT_std__mapT_unsigned_int_std__string_t__iterator_bool_t[] = {  {&_swigt__p_std__pairT_std__mapT_unsigned_int_std__string_t__iterator_bool_t, 0, 0, 0},{0, 0, 0, 0}};
+static swig_cast_info _swigc__p_std__pairT_IdMapT_std__string_t__iterator_bool_t[] = {  {&_swigt__p_std__pairT_IdMapT_std__string_t__iterator_bool_t, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_std__pairT_unsigned_int_unsigned_int_t[] = {  {&_swigt__p_std__pairT_unsigned_int_unsigned_int_t, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_infomap__InterruptionError[] = {{&_swigt__p_infomap__InterruptionError, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_std__runtime_error[] = {  {&_swigt__p_std__runtime_error, 0, 0, 0},  {&_swigt__p_infomap__InterruptionError, _p_infomap__InterruptionErrorTo_p_std__runtime_error, 0, 0},{0, 0, 0, 0}};
+static swig_cast_info _swigc__p_std__string[] = {  {&_swigt__p_std__string, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_std__vectorT_ParsedOption_std__allocatorT_ParsedOption_t_t[] = {  {&_swigt__p_std__vectorT_ParsedOption_std__allocatorT_ParsedOption_t_t, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_std__vectorT_double_t[] = {  {&_swigt__p_std__vectorT_double_t, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_std__vectorT_infomap__InfoNode_p_std__allocatorT_infomap__InfoNode_p_t_t[] = {  {&_swigt__p_std__vectorT_infomap__InfoNode_p_std__allocatorT_infomap__InfoNode_p_t_t, 0, 0, 0},{0, 0, 0, 0}};
@@ -61450,9 +61430,10 @@ static swig_cast_info *swig_cast_initial[] = {
   _swigc__p_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t,
   _swigc__p_std__ostream,
   _swigc__p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t,
-  _swigc__p_std__pairT_std__mapT_unsigned_int_std__string_t__iterator_bool_t,
+  _swigc__p_std__pairT_IdMapT_std__string_t__iterator_bool_t,
   _swigc__p_std__pairT_unsigned_int_unsigned_int_t,
   _swigc__p_std__runtime_error,
+  _swigc__p_std__string,
   _swigc__p_std__vectorT_ParsedOption_std__allocatorT_ParsedOption_t_t,
   _swigc__p_std__vectorT_double_t,
   _swigc__p_std__vectorT_infomap__InfoNode_p_std__allocatorT_infomap__InfoNode_p_t_t,

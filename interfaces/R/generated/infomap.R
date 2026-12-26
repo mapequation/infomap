@@ -16445,13 +16445,13 @@ class(`StateNetwork_addPhysicalNode__SWIG_3`) = c("SWIGFunction", class('StateNe
   s_arg3 = as(s_arg3, "character"); 
   ;ans = .Call('R_swig_StateNetwork_addName', self, id, s_arg3, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_std__pairT_std__mapT_unsigned_int_std__string_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__string_t_t_t__iterator_bool_t", ref=ans);
+  else new("_p_std__pairT_IdMapT_std__string_t__iterator_bool_t", ref=ans);
   
   ans
   
 }
 
-attr(`StateNetwork_addName`, 'returnType') = '_p_std__pairT_std__mapT_unsigned_int_std__string_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__string_t_t_t__iterator_bool_t'
+attr(`StateNetwork_addName`, 'returnType') = '_p_std__pairT_IdMapT_std__string_t__iterator_bool_t'
 attr(`StateNetwork_addName`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'character')
 class(`StateNetwork_addName`) = c("SWIGFunction", class('StateNetwork_addName'))
 
@@ -16992,55 +16992,40 @@ class(`StateNetwork_outWeights`) = c("SWIGFunction", class('StateNetwork_outWeig
 
 # Start of StateNetwork_names
 
-`StateNetwork_names__SWIG_0` = function(self, .copy = FALSE)
+`StateNetwork_names` = function(self, .copy = FALSE)
 {
   if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_StateNetwork_names__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
+  ;.Call('R_swig_StateNetwork_names', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`StateNetwork_names`, 'returnType') = 'character'
+attr(`StateNetwork_names`, "inputTypes") = c('_p_infomap__StateNetwork')
+class(`StateNetwork_names`) = c("SWIGFunction", class('StateNetwork_names'))
+
+# Start of StateNetwork_findName
+
+`StateNetwork_findName` = function(self, physId)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  physId = as.integer(physId);
+  
+  if(length(physId) > 1) {
+    warning("using only the first element of physId");
+  };
+  
+  ;ans = .Call('R_swig_StateNetwork_findName', self, physId, PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_std__mapT_unsigned_int_std__string_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__string_t_t_t", ref=ans);
+  else new("_p_std__string", ref=ans);
   
   ans
   
 }
 
-attr(`StateNetwork_names__SWIG_0`, 'returnType') = '_p_std__mapT_unsigned_int_std__string_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__string_t_t_t'
-attr(`StateNetwork_names__SWIG_0`, "inputTypes") = c('_p_infomap__StateNetwork')
-class(`StateNetwork_names__SWIG_0`) = c("SWIGFunction", class('StateNetwork_names__SWIG_0'))
+attr(`StateNetwork_findName`, 'returnType') = 'character'
+attr(`StateNetwork_findName`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer')
+class(`StateNetwork_findName`) = c("SWIGFunction", class('StateNetwork_findName'))
 
-# Start of StateNetwork_names
-
-`StateNetwork_names__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_StateNetwork_names__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`StateNetwork_names__SWIG_1`, 'returnType') = 'character'
-attr(`StateNetwork_names__SWIG_1`, "inputTypes") = c('_p_infomap__StateNetwork')
-class(`StateNetwork_names__SWIG_1`) = c("SWIGFunction", class('StateNetwork_names__SWIG_1'))
-
-`StateNetwork_names` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) {
-      f <- StateNetwork_names__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) {
-      f <- StateNetwork_names__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for StateNetwork_names with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
 # Start of StateNetwork_haveFlowConvergence
 
 `StateNetwork_haveFlowConvergence` = function(self, .copy = FALSE)
@@ -17341,7 +17326,7 @@ class(`StateNetwork_writePajekNetwork__SWIG_1`) = c("SWIGFunction", class('State
 setMethod('$', '_p_infomap__StateNetwork', function(x, name)
 
 {
-  accessorFuns = list('setConfig' = StateNetwork_setConfig, 'addStateNode' = StateNetwork_addStateNode, 'addNode' = StateNetwork_addNode, 'addPhysicalNode' = StateNetwork_addPhysicalNode, 'addName' = StateNetwork_addName, 'addLink' = StateNetwork_addLink, 'addLinks' = StateNetwork_addLinks, 'addNodes' = StateNetwork_addNodes, 'addStateNodes' = StateNetwork_addStateNodes, 'addNames' = StateNetwork_addNames, 'removeLink' = StateNetwork_removeLink, 'undirectedToDirected' = StateNetwork_undirectedToDirected, 'clear' = StateNetwork_clear, 'clearLinks' = StateNetwork_clearLinks, 'nodes' = StateNetwork_nodes, 'numNodes' = StateNetwork_numNodes, 'numPhysicalNodes' = StateNetwork_numPhysicalNodes, 'numAggregatedLinks' = StateNetwork_numAggregatedLinks, 'numLinks' = StateNetwork_numLinks, 'sumLinkWeight' = StateNetwork_sumLinkWeight, 'numSelfLinks' = StateNetwork_numSelfLinks, 'sumSelfLinkWeight' = StateNetwork_sumSelfLinkWeight, 'sumWeightedDegree' = StateNetwork_sumWeightedDegree, 'sumDegree' = StateNetwork_sumDegree, 'outWeights' = StateNetwork_outWeights, 'names' = StateNetwork_names, 'haveFlowConvergence' = StateNetwork_haveFlowConvergence, 'flowConverged' = StateNetwork_flowConverged, 'flowIterations' = StateNetwork_flowIterations, 'flowError' = StateNetwork_flowError, 'flowRate' = StateNetwork_flowRate, 'flowAccelerated' = StateNetwork_flowAccelerated, 'flowAcceleratedIterations' = StateNetwork_flowAcceleratedIterations, 'haveNodeWeights' = StateNetwork_haveNodeWeights, 'haveStateNodeWeights' = StateNetwork_haveStateNodeWeights, 'haveFileInput' = StateNetwork_haveFileInput, 'metaData' = StateNetwork_metaData, 'haveDirectedInput' = StateNetwork_haveDirectedInput, 'haveMemoryInput' = StateNetwork_haveMemoryInput, 'higherOrderInputMethodCalled' = StateNetwork_higherOrderInputMethodCalled, 'isBipartite' = StateNetwork_isBipartite, 'bipartiteStartId' = StateNetwork_bipartiteStartId, 'setBipartiteStartId' = StateNetwork_setBipartiteStartId, 'writeStateNetwork' = StateNetwork_writeStateNetwork, 'writePajekNetwork' = StateNetwork_writePajekNetwork);
+  accessorFuns = list('setConfig' = StateNetwork_setConfig, 'addStateNode' = StateNetwork_addStateNode, 'addNode' = StateNetwork_addNode, 'addPhysicalNode' = StateNetwork_addPhysicalNode, 'addName' = StateNetwork_addName, 'addLink' = StateNetwork_addLink, 'addLinks' = StateNetwork_addLinks, 'addNodes' = StateNetwork_addNodes, 'addStateNodes' = StateNetwork_addStateNodes, 'addNames' = StateNetwork_addNames, 'removeLink' = StateNetwork_removeLink, 'undirectedToDirected' = StateNetwork_undirectedToDirected, 'clear' = StateNetwork_clear, 'clearLinks' = StateNetwork_clearLinks, 'nodes' = StateNetwork_nodes, 'numNodes' = StateNetwork_numNodes, 'numPhysicalNodes' = StateNetwork_numPhysicalNodes, 'numAggregatedLinks' = StateNetwork_numAggregatedLinks, 'numLinks' = StateNetwork_numLinks, 'sumLinkWeight' = StateNetwork_sumLinkWeight, 'numSelfLinks' = StateNetwork_numSelfLinks, 'sumSelfLinkWeight' = StateNetwork_sumSelfLinkWeight, 'sumWeightedDegree' = StateNetwork_sumWeightedDegree, 'sumDegree' = StateNetwork_sumDegree, 'outWeights' = StateNetwork_outWeights, 'names' = StateNetwork_names, 'findName' = StateNetwork_findName, 'haveFlowConvergence' = StateNetwork_haveFlowConvergence, 'flowConverged' = StateNetwork_flowConverged, 'flowIterations' = StateNetwork_flowIterations, 'flowError' = StateNetwork_flowError, 'flowRate' = StateNetwork_flowRate, 'flowAccelerated' = StateNetwork_flowAccelerated, 'flowAcceleratedIterations' = StateNetwork_flowAcceleratedIterations, 'haveNodeWeights' = StateNetwork_haveNodeWeights, 'haveStateNodeWeights' = StateNetwork_haveStateNodeWeights, 'haveFileInput' = StateNetwork_haveFileInput, 'metaData' = StateNetwork_metaData, 'haveDirectedInput' = StateNetwork_haveDirectedInput, 'haveMemoryInput' = StateNetwork_haveMemoryInput, 'higherOrderInputMethodCalled' = StateNetwork_higherOrderInputMethodCalled, 'isBipartite' = StateNetwork_isBipartite, 'bipartiteStartId' = StateNetwork_bipartiteStartId, 'setBipartiteStartId' = StateNetwork_setBipartiteStartId, 'writeStateNetwork' = StateNetwork_writeStateNetwork, 'writePajekNetwork' = StateNetwork_writePajekNetwork);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));

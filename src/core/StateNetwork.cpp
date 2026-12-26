@@ -120,13 +120,13 @@ std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addNode(unsigned 
 
 std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addNode(unsigned int id, std::string name)
 {
-  m_names[id] = std::move(name);
+  m_names.emplace(id).first->second = std::move(name);
   return addNode(id);
 }
 
 std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addNode(unsigned int id, std::string name, double weight)
 {
-  m_names[id] = std::move(name);
+  m_names.emplace(id).first->second = std::move(name);
   return addNode(id, weight);
 }
 
@@ -153,7 +153,7 @@ StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId, doubl
 StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId, const std::string& name)
 {
   auto& physNode = addPhysicalNode(physId);
-  m_names[physId] = name;
+  m_names.emplace(physId).first->second = name;
   return physNode;
 }
 
@@ -162,13 +162,13 @@ StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId, doubl
   auto& physNode = addPhysicalNode(physId);
   physNode.weight = weight;
   physNode.hasWeight = true;
-  m_names[physId] = name;
+  m_names.emplace(physId).first->second = name;
   return physNode;
 }
 
-std::pair<std::map<unsigned int, std::string>::iterator, bool> StateNetwork::addName(unsigned int id, const std::string& name)
+std::pair<IdMap<std::string>::iterator, bool> StateNetwork::addName(unsigned int id, const std::string& name)
 {
-  return m_names.insert(std::make_pair(id, name));
+  return m_names.emplace(id, name);
 }
 
 bool StateNetwork::addLink(unsigned int sourceId, unsigned int targetId, double weight)
@@ -750,6 +750,7 @@ void StateNetwork::finalizeLinks()
   m_linksFinalized = true;
   m_nodes.compact();
   m_physNodes.compact();
+  m_names.compact();
 }
 
 void StateNetwork::buildCsrFromBuffer()

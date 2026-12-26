@@ -283,11 +283,8 @@ OutputTreeRow OutputView::treeRow(const InfoNode& node, unsigned int depth) cons
 
 std::string OutputView::nodeName(const InfoNode& node) const
 {
-  const auto nameIt = m_network.names().find(node.physicalId);
-  if (nameIt != m_network.names().end()) {
-    return nameIt->second;
-  }
-  return io::stringify(node.physicalId);
+  const std::string* name = m_network.findName(node.physicalId);
+  return name ? *name : io::stringify(node.physicalId);
 }
 
 } // namespace infomap
