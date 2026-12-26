@@ -19,6 +19,9 @@
 #include "FlowData.h"
 #include "../utils/Random.h"
 #include "../utils/FaultInjection.h"
+#if INFOMAP_CHECK_INVARIANTS
+#include "../io/InfomapError.h"
+#endif
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
 #include "LossyMapEquation.h"
 #endif
@@ -142,6 +145,10 @@ protected:
   void consolidateModules(bool replaceExistingModules = true) override;
 
   bool restoreConsolidatedOptimizationPointIfNoImprovement(bool forceRestore = false) override;
+
+  // The change of the codelength of a move, or infinity if it is certain to be worse than the
+  // best one so far. Most moves are, by far more than the bound is off.
+  double deltaCodelengthUnlessWorse(double bestDeltaCodelength, InfoNode& current, DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, DeltaFlowDataType& newModuleDelta);
 
   // The delta an accepted move was chosen on must be the change it made to the objective's
   // codelength. A wrong delta steers the search without breaking any bookkeeping (#830, #904),
@@ -821,12 +828,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
       if (withinLayers && m_moduleMembers[otherModule] != 0 && m_moduleLayer[otherModule] != currentLayer)
         continue;
       if (otherModule != current.index) {
-        double deltaCodelength = m_objective.getDeltaCodelengthOnMovingNodeHoisted(current,
-                                                                                   oldModuleDelta,
-                                                                                   oldSide,
-                                                                                   moduleDeltaEnterExit[j],
-                                                                                   m_moduleFlowData,
-                                                                                   m_moduleMembers);
+        double deltaCodelength = deltaCodelengthUnlessWorse(bestDeltaCodelength, current, oldModuleDelta, oldSide, moduleDeltaEnterExit[j]);
 
         if (deltaCodelength < bestDeltaCodelength - m_infomap->minimumSingleNodeCodelengthImprovement) {
           bestDeltaModule = moduleDeltaEnterExit[j];
@@ -914,6 +916,24 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
   }
 
   return numMoved;
+}
+
+template <typename Objective>
+INFOMAP_ALWAYS_INLINE inline double InfomapOptimizer<Objective>::deltaCodelengthUnlessWorse(double bestDeltaCodelength, InfoNode& current, DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, DeltaFlowDataType& newModuleDelta)
+{
+  if (m_objective.boundsDeltaCodelength()) {
+    // Far above the rounding of the bound and of the exact change
+    constexpr double roundingMargin = 1e-13;
+    const double bound = m_objective.lowerBoundOfDeltaCodelength(oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
+#if INFOMAP_CHECK_INVARIANTS
+    const double deltaCodelength = m_objective.getDeltaCodelengthOnMovingNodeHoisted(current, oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
+    if (bound > deltaCodelength + 0.1 * roundingMargin)
+      throw InfomapError(ExitCode::InternalError, fmt::format(FMT_STRING("A move changes the codelength by {:.17g}, below its lower bound {:.17g}"), deltaCodelength, bound));
+#endif
+    if (bound > bestDeltaCodelength + m_infomap->minimumSingleNodeCodelengthImprovement + roundingMargin)
+      return std::numeric_limits<double>::infinity();
+  }
+  return m_objective.getDeltaCodelengthOnMovingNodeHoisted(current, oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
 }
 
 /**
@@ -1092,12 +1112,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
           auto j = moduleEnumeration[k];
           unsigned int otherModule = moduleDeltaEnterExit[j].module;
           if (otherModule != current.index) {
-            double deltaCodelength = m_objective.getDeltaCodelengthOnMovingNodeHoisted(current,
-                                                                                       oldModuleDelta,
-                                                                                       oldSide,
-                                                                                       moduleDeltaEnterExit[j],
-                                                                                       m_moduleFlowData,
-                                                                                       m_moduleMembers);
+            double deltaCodelength = deltaCodelengthUnlessWorse(bestDeltaCodelength, current, oldModuleDelta, oldSide, moduleDeltaEnterExit[j]);
 
             if (deltaCodelength < bestDeltaCodelength - m_infomap->minimumSingleNodeCodelengthImprovement) {
               bestDeltaModule = moduleDeltaEnterExit[j];
