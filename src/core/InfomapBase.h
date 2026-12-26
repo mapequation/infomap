@@ -783,20 +783,40 @@ private:
    */
   unsigned int mergeSuperModules();
 
-  /**
-   * Set the index of each child to its sub-module, as findSubModules does, for the modules
-   * that the last coarse-tuning searched as they are now. Expects the index of each leaf
-   * node to be its place in m_leafNodes.
-   * @return the places of the modules left to search
-   */
-  std::vector<unsigned int> reuseSubModules(const std::vector<InfoNode*>& modules, std::vector<unsigned int>& numSubModules);
+  // The modules the last coarse-tuning started from and the sub-modules it found in them.
+  // The leaf nodes are listed module by module, in the order of the tree.
+  struct SearchedModules {
+    struct Module {
+      unsigned int start;
+      unsigned int size;
+      unsigned int numSubModules;
+      FlowData data;
+    };
+    std::vector<Module> modules;
+    std::vector<unsigned int> leaves;
+    std::vector<unsigned int> subModules;
+  };
 
   /**
-   * Partition a module on its own and set the index of each of its children to the
-   * sub-module found for it, from zero.
+   * Fill in the sub-modules of the modules that the last coarse-tuning searched as they
+   * are now.
+   * @return the places of the modules left to search
+   */
+  std::vector<unsigned int> reuseSubModules(const std::vector<InfoNode*>& modules, SearchedModules& searched);
+
+  /**
+   * Partition a module on its own and write the sub-module found for each of its children,
+   * from zero, in their order.
    * @return the number of sub-modules
    */
-  unsigned int findSubModules(InfoNode& module);
+  unsigned int findSubModules(InfoNode& module, unsigned int* subModules);
+
+  /**
+   * Delete the modules of a two-level tree and leave the leaf nodes without siblings, for
+   * consolidateModules() to put in new modules. It gives them new siblings anyway, and going
+   * through m_leafNodes is much faster than following the old ones through memory.
+   */
+  void removeTopModulesOfLeafNodes() noexcept;
 
   /**
    * Return the number of effective core loops, i.e. not the last if not at coreLoopLimit
@@ -1011,19 +1031,6 @@ protected:
   unsigned int m_numNonTrivialTopModules = 0;
   unsigned int m_tuneIterationIndex = 0;
 
-  // The modules the last coarse-tuning started from and the sub-modules it found in them.
-  // The leaf nodes are listed module by module, in the order of the tree.
-  struct SearchedModules {
-    struct Module {
-      unsigned int start;
-      unsigned int size;
-      unsigned int numSubModules;
-      FlowData data;
-    };
-    std::vector<Module> modules;
-    std::vector<unsigned int> leaves;
-    std::vector<unsigned int> subModules;
-  };
   SearchedModules m_searchedModules;
 
   bool m_isCoarseTune = false;

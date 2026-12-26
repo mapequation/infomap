@@ -392,6 +392,13 @@ public:
     INFOMAP_PREFETCH(&m_edges);
   }
 
+  // Ask for the links to the rest of the tree too
+  INFOMAP_ALWAYS_INLINE void prefetchAll() const noexcept
+  {
+    prefetch();
+    INFOMAP_PREFETCH(&next);
+  }
+
   INFOMAP_ALWAYS_INLINE void prefetchEdges() noexcept { INFOMAP_PREFETCH(begin_outEdge()); }
 #endif
 
