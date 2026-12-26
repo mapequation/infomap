@@ -87,6 +87,16 @@ public:
 
   using Base::hoistOldSide;
 
+  // The cost of missing the preferred number of modules, or an entropy correction scaled up,
+  // can be so large that rounding the sum with it takes more than the margin of the bound
+  bool boundsDeltaCodelength() const { return preferredNumModules == 0 && (!useEntropyBiasCorrection || entropyBiasCorrectionMultiplier <= 1); }
+
+  double lowerBoundOfDeltaCodelength(const DeltaFlow& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlow& newModuleDelta, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers) const
+  {
+    const double bound = Base::lowerBoundOfDeltaCodelength(oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers);
+    return useEntropyBiasCorrection ? bound + calcDeltaEntropyBiasCorrection(getDeltaNumModulesIfMoving(oldModuleDelta.module, newModuleDelta.module, moduleMembers)) : bound;
+  }
+
   double getDeltaCodelengthOnMovingNodeHoisted(InfoNode& current,
                                                DeltaFlow& oldModuleDelta,
                                                const OldSideTerms& oldSide,
@@ -144,6 +154,7 @@ private:
   double calcIndexEntropyBiasCorrection(unsigned int numModules) const;
   double calcModuleEntropyBiasCorrection(unsigned int numModules) const;
   double calcEntropyBiasCorrection(unsigned int numModules) const;
+  double calcDeltaEntropyBiasCorrection(int deltaNumModules) const;
 
   // ===================================================
   // Consolidation

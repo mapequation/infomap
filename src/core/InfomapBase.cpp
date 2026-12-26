@@ -53,6 +53,7 @@
 #include <algorithm>
 #include <numeric>
 #include <cmath>
+#include <cstring>
 #include <exception>
 #include <functional>
 #include <mutex>
@@ -342,7 +343,6 @@ namespace {
   void copyModuleAggregates(InfoNode& module, const InfoNode& subModule)
   {
     module.physicalNodes = subModule.physicalNodes;
-    module.stateNodes = subModule.stateNodes;
 #ifndef SWIG
     // #659 moved these feature-only fields out-of-line into InfoNodeExtras; only
     // allocate extras when the source actually carries them (preserve the shrink).
@@ -1934,7 +1934,7 @@ InfomapBase& InfomapBase::initNetwork(Network& network)
     throw std::domain_error("No nodes in network");
   // A fresh network init invalidates any previous hard partition restore buffer.
   m_originalLeafNodes.clear();
-  if (m_root.firstChild != nullptr || m_root.collapsedFirstChild != nullptr) {
+  if (m_root.firstChild != nullptr || m_root.collapsedFirstChild() != nullptr) {
     m_root.deleteChildren();
     m_leafNodes.clear();
   }
@@ -2678,18 +2678,20 @@ void InfomapBase::generateSubNetwork(Network& network)
   bool haveLayerTeleportFlow = false;
   if (isRegularizedMultilayerFlow()) {
     for (auto& nodeIt : network.nodes()) {
-      if (nodeIt.second.intraLayerTeleFlow > 0) {
+      if (nodeIt.second.teleportsWithinLayer && nodeIt.second.teleFlow > 0) {
         haveLayerTeleportFlow = true;
         break;
       }
     }
   }
 
+  m_leafNodes.reserve(network.numNodes());
   for (auto& nodeIt : network.nodes()) {
     auto& networkNode = nodeIt.second;
+    const double teleportFlow = networkNode.teleportsWithinLayer ? 0.0 : networkNode.teleFlow;
     auto* node = &allocNode(networkNode.flow, networkNode.id, networkNode.physicalId, networkNode.layerId);
     node->data.teleportWeight = networkNode.teleportWeight;
-    node->data.teleportFlow = networkNode.teleFlow;
+    node->data.teleportFlow = teleportFlow;
     node->data.exitFlow = networkNode.exitFlow;
     node->data.enterFlow = networkNode.enterFlow;
     // The tree drops self-links below, so a node whose only out-link is a self-link has
@@ -2700,8 +2702,8 @@ void InfomapBase::generateSubNetwork(Network& network)
     // unconditionally would allocate an InfoNodeExtras for every node and defeat
     // the out-of-line shrink (extras must stay null in the common case).
     if (haveLayerTeleportFlow)
-      node->ensureExtras().layerTeleFlowData.emplace_back(networkNode.layerId, networkNode.intraLayerTeleFlow, networkNode.intraLayerTeleWeight);
-    // Log(1) << "Node " << node->stateId << " (" << node->layerId << "," << node->physicalId << ") data: " << node->data << ", tele-flow: " << networkNode.teleFlow << ", intra-tele: " << networkNode.intraLayerTeleFlow << "\n";
+      node->ensureExtras().layerTeleFlowData.emplace_back(networkNode.layerId, networkNode.teleFlow, networkNode.teleportWeight);
+    // Log(1) << "Node " << node->stateId << " (" << node->layerId << "," << node->physicalId << ") data: " << node->data << ", tele-flow: " << networkNode.teleFlow << "\n";
     if (haveMetaData()) {
       auto meta = metaData.find(networkNode.id);
       if (meta != metaData.end()) {
@@ -2711,7 +2713,7 @@ void InfomapBase::generateSubNetwork(Network& network)
       }
     }
     sumNodeFlow += networkNode.flow;
-    sumTeleFlow += networkNode.teleFlow;
+    sumTeleFlow += teleportFlow;
     m_root.addChild(node);
     m_leafNodes.push_back(node);
   }
@@ -2756,13 +2758,17 @@ void InfomapBase::generateSubNetwork(Network& network)
       entropies[i] = sumWeight[i] > 1e-9 ? (entropies[i] + infomath::plogp(sumWeight[i])) / sumWeight[i] : 0;
   }
 
+  if (!useVirtualLeafEdges)
+    m_leafEdges.reset(new InfoEdge[std::accumulate(outDegree.begin(), outDegree.end(), std::accumulate(inDegree.begin(), inDegree.end(), std::size_t { 0 }))]);
+  InfoEdge* nextEdges = m_leafEdges.get();
+
   double maxEntropy = 0.0;
   double maxFlow = 0.0;
   double entropyRate = 0.0;
   for (unsigned int i = 0; i < numNodes; ++i) {
     InfoNode& node = *m_leafNodes[i];
     if (!useVirtualLeafEdges)
-      node.reserveEdges(outDegree[i], inDegree[i]);
+      nextEdges = node.useEdgeBlock(nextEdges, outDegree[i], inDegree[i]);
     maxEntropy = std::max(maxEntropy, entropies[i]);
     entropyRate += node.data.flow * entropies[i];
     maxFlow = std::max(maxFlow, node.data.flow);
@@ -2870,11 +2876,14 @@ void InfomapBase::generateSubNetwork(InfoNode& parent)
 
   Console::detail(1, "generate sub network with {} nodes", numNodes);
 
+  m_leafEdges.reset(new InfoEdge[std::accumulate(outDegree.begin(), outDegree.end(), std::accumulate(inDegree.begin(), inDegree.end(), std::size_t { 0 }))]);
+  InfoEdge* nextEdges = m_leafEdges.get();
+
   childIndex = 0;
   for (InfoNode& node : parent) {
     auto* clonedNode = &allocNode(node);
     clonedNode->initClean();
-    clonedNode->reserveEdges(outDegree[childIndex], inDegree[childIndex]);
+    nextEdges = clonedNode->useEdgeBlock(nextEdges, outDegree[childIndex], inDegree[childIndex]);
     m_root.addChild(clonedNode);
     node.index = childIndex;
     m_leafNodes[childIndex] = clonedNode;
@@ -3174,6 +3183,7 @@ void InfomapBase::partition()
   double oldCodelength = initialCodelength;
 
   m_tuneIterationIndex = 0;
+  m_searchedModules = {};
   // A single node is never moved, so findTopModulesRepeatedly never initialises the
   // objective's terms for it, and the run reported 0 instead of the codelength of the
   // tree it returns, including the term for the number of modules (#1293).
@@ -3239,6 +3249,8 @@ void InfomapBase::partition()
       progress.update(fmt::format(FMT_STRING("working… codelength {} · {} modules"), logText(getCodelength()), numTopModules()));
     doFineTune = !doFineTune;
   }
+
+  m_searchedModules = {};
 
   std::string nonTrivialSummary;
   if (m_numNonTrivialTopModules != numTopModules())
@@ -3905,6 +3917,66 @@ unsigned int InfomapBase::findSubModules(InfoNode& module)
   return numSubModules;
 }
 
+std::vector<unsigned int> InfomapBase::reuseSubModules(const std::vector<InfoNode*>& modules, std::vector<unsigned int>& numSubModules)
+{
+  const auto last = std::move(m_searchedModules);
+  m_searchedModules = {};
+  std::vector<const SearchedModules::Module*> lastModuleOfLeaf(last.leaves.size(), nullptr);
+  for (const auto& module : last.modules) {
+    for (unsigned int k = module.start; k < module.start + module.size; ++k)
+      lastModuleOfLeaf[last.leaves[k]] = &module;
+  }
+
+  const auto findLast = [&](const InfoNode& module) -> const SearchedModules::Module* {
+    // With an engine of the host, a search from the same start can draw other numbers
+    if (last.modules.empty() || m_rand.hasCustomEngine())
+      return nullptr;
+    const auto* searched = lastModuleOfLeaf[module.firstChild->index];
+    // A search depends on the leaf nodes, their order and the flow of the module, which is a
+    // running sum: another way to the same leaf nodes can have rounded it differently
+    if (searched->size != module.childDegree() || std::memcmp(&searched->data, &module.data, sizeof(FlowData)) != 0)
+      return nullptr;
+    unsigned int place = searched->start;
+    for (const auto& leaf : module) {
+      if (leaf.index != last.leaves[place++])
+        return nullptr;
+    }
+    return searched;
+  };
+
+  std::vector<unsigned int> toSearch;
+  for (unsigned int i = 0; i < modules.size(); ++i) {
+    auto& module = *modules[i];
+    // Don't search for sub-modules in too small modules
+    if (module.childDegree() < 2) {
+      for (auto& leaf : module)
+        leaf.index = 0;
+      continue;
+    }
+    const auto* searched = findLast(module);
+    if (searched == nullptr) {
+      toSearch.push_back(i);
+      continue;
+    }
+    numSubModules[i] = searched->numSubModules;
+#if INFOMAP_CHECK_INVARIANTS
+    const auto numFound = findSubModules(module);
+    if (numFound != searched->numSubModules)
+      throw InfomapError(ExitCode::InternalError, "A module searched again has another number of sub-modules than the ones reused");
+#endif
+    unsigned int place = searched->start;
+    for (auto& leaf : module) {
+      const auto subModule = last.subModules[place++];
+#if INFOMAP_CHECK_INVARIANTS
+      if (leaf.index != subModule)
+        throw InfomapError(ExitCode::InternalError, "A module searched again has other sub-modules than the ones reused");
+#endif
+      leaf.index = subModule;
+    }
+  }
+  return toSearch;
+}
+
 unsigned int InfomapBase::coarseTune()
 {
   if (depthOfFirstLeaf() != 2)
@@ -3921,16 +3993,21 @@ unsigned int InfomapBase::coarseTune()
   for (auto& module : m_root)
     modules.push_back(&module);
   std::vector<unsigned int> numSubModules(modules.size(), 1);
-  std::vector<unsigned int> searchOrder;
-  for (unsigned int i = 0; i < modules.size(); ++i) {
-    // Don't search for sub-modules in too small modules
-    if (modules[i]->childDegree() < 2) {
-      for (auto& child : *modules[i])
-        child.index = 0;
-    } else {
-      searchOrder.push_back(i);
-    }
+
+  // The modules as they are now, for the next coarse-tuning
+  for (unsigned int i = 0; i < numLeafNodes(); ++i)
+    m_leafNodes[i]->index = i;
+  SearchedModules searched;
+  searched.modules.reserve(modules.size());
+  searched.leaves.reserve(numLeafNodes());
+  for (const auto* module : modules) {
+    searched.modules.push_back({ static_cast<unsigned int>(searched.leaves.size()), module->childDegree(), 1, module->data });
+    for (const auto& leaf : *module)
+      searched.leaves.push_back(leaf.index);
   }
+
+  // Tuning leaves many modules as they were, and those have the same sub-modules as last time
+  auto searchOrder = reuseSubModules(modules, numSubModules);
   std::sort(searchOrder.begin(), searchOrder.end(), [&modules](unsigned int a, unsigned int b) {
     const auto degreeA = modules[a]->childDegree();
     const auto degreeB = modules[b]->childDegree();
@@ -3963,6 +4040,13 @@ unsigned int InfomapBase::coarseTune()
     if (error)
       std::rethrow_exception(error);
   }
+
+  searched.subModules.resize(numLeafNodes());
+  for (unsigned int i = 0; i < numLeafNodes(); ++i)
+    searched.subModules[i] = m_leafNodes[searched.leaves[i]]->index;
+  for (unsigned int i = 0; i < modules.size(); ++i)
+    searched.modules[i].numSubModules = numSubModules[i];
+  m_searchedModules = std::move(searched);
 
   // Number the sub-modules over all modules
   unsigned int moduleIndexOffset = 0;

@@ -141,6 +141,15 @@ public:
     m_ordered = true;
   }
 
+  // Free what only insertions need: the slack of the list of entries, and the hash index,
+  // which the next insertion of an id below the largest builds again. Ends the iterators,
+  // as an insertion does.
+  void compact()
+  {
+    std::vector<unsigned int>().swap(m_slots);
+    m_entries.shrink_to_fit();
+  }
+
   iterator begin() { return iterator(ordered().cbegin()); }
   iterator end() { return iterator(ordered().cend()); }
   const_iterator begin() const { return const_iterator(ordered().cbegin()); }
@@ -174,7 +183,7 @@ private:
       std::sort(m_entries.begin(), m_entries.end(), [](const value_type* a, const value_type* b) { return a->first < b->first; });
       m_ordered = true;
       // The index holds positions in the list
-      m_slots.clear();
+      std::vector<unsigned int>().swap(m_slots);
     }
     return m_entries;
   }

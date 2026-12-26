@@ -6043,6 +6043,60 @@ attr(`InfoNode_index_get`, 'returnType') = 'integer'
 attr(`InfoNode_index_get`, "inputTypes") = c('_p_infomap__InfoNode')
 class(`InfoNode_index_get`) = c("SWIGFunction", class('InfoNode_index_get'))
 
+# Start of InfoNode_dirty_set
+
+`InfoNode_dirty_set` = function(self, s_dirty)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  s_dirty = as.logical(s_dirty);
+  ;.Call('R_swig_InfoNode_dirty_set', self, s_dirty, PACKAGE='infomap');
+  
+}
+
+attr(`InfoNode_dirty_set`, 'returnType') = 'void'
+attr(`InfoNode_dirty_set`, "inputTypes") = c('_p_infomap__InfoNode', 'logical')
+class(`InfoNode_dirty_set`) = c("SWIGFunction", class('InfoNode_dirty_set'))
+
+# Start of InfoNode_dirty_get
+
+`InfoNode_dirty_get` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfoNode_dirty_get', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfoNode_dirty_get`, 'returnType') = 'logical'
+attr(`InfoNode_dirty_get`, "inputTypes") = c('_p_infomap__InfoNode')
+class(`InfoNode_dirty_get`) = c("SWIGFunction", class('InfoNode_dirty_get'))
+
+# Start of InfoNode_dangling_set
+
+`InfoNode_dangling_set` = function(self, s_dangling)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  s_dangling = as.logical(s_dangling);
+  ;.Call('R_swig_InfoNode_dangling_set', self, s_dangling, PACKAGE='infomap');
+  
+}
+
+attr(`InfoNode_dangling_set`, 'returnType') = 'void'
+attr(`InfoNode_dangling_set`, "inputTypes") = c('_p_infomap__InfoNode', 'logical')
+class(`InfoNode_dangling_set`) = c("SWIGFunction", class('InfoNode_dangling_set'))
+
+# Start of InfoNode_dangling_get
+
+`InfoNode_dangling_get` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfoNode_dangling_get', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfoNode_dangling_get`, 'returnType') = 'logical'
+attr(`InfoNode_dangling_get`, "inputTypes") = c('_p_infomap__InfoNode')
+class(`InfoNode_dangling_get`) = c("SWIGFunction", class('InfoNode_dangling_get'))
+
 # Start of InfoNode_stateId_set
 
 `InfoNode_stateId_set` = function(self, s_stateId)
@@ -6325,68 +6379,6 @@ attr(`InfoNode_lastChild_get`, 'returnType') = '_p_infomap__InfoNode'
 attr(`InfoNode_lastChild_get`, "inputTypes") = c('_p_infomap__InfoNode')
 class(`InfoNode_lastChild_get`) = c("SWIGFunction", class('InfoNode_lastChild_get'))
 
-# Start of InfoNode_collapsedFirstChild_set
-
-`InfoNode_collapsedFirstChild_set` = function(self, s_collapsedFirstChild)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_collapsedFirstChild, "ExternalReference")) s_collapsedFirstChild = slot(s_collapsedFirstChild,"ref"); 
-  ;.Call('R_swig_InfoNode_collapsedFirstChild_set', self, s_collapsedFirstChild, PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode_collapsedFirstChild_set`, 'returnType') = 'void'
-attr(`InfoNode_collapsedFirstChild_set`, "inputTypes") = c('_p_infomap__InfoNode', '_p_infomap__InfoNode')
-class(`InfoNode_collapsedFirstChild_set`) = c("SWIGFunction", class('InfoNode_collapsedFirstChild_set'))
-
-# Start of InfoNode_collapsedFirstChild_get
-
-`InfoNode_collapsedFirstChild_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_collapsedFirstChild_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_collapsedFirstChild_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfoNode_collapsedFirstChild_get`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_collapsedFirstChild_get`) = c("SWIGFunction", class('InfoNode_collapsedFirstChild_get'))
-
-# Start of InfoNode_collapsedLastChild_set
-
-`InfoNode_collapsedLastChild_set` = function(self, s_collapsedLastChild)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_collapsedLastChild, "ExternalReference")) s_collapsedLastChild = slot(s_collapsedLastChild,"ref"); 
-  ;.Call('R_swig_InfoNode_collapsedLastChild_set', self, s_collapsedLastChild, PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode_collapsedLastChild_set`, 'returnType') = 'void'
-attr(`InfoNode_collapsedLastChild_set`, "inputTypes") = c('_p_infomap__InfoNode', '_p_infomap__InfoNode')
-class(`InfoNode_collapsedLastChild_set`) = c("SWIGFunction", class('InfoNode_collapsedLastChild_set'))
-
-# Start of InfoNode_collapsedLastChild_get
-
-`InfoNode_collapsedLastChild_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_collapsedLastChild_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_collapsedLastChild_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfoNode_collapsedLastChild_get`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_collapsedLastChild_get`) = c("SWIGFunction", class('InfoNode_collapsedLastChild_get'))
-
 # Start of InfoNode_codelength_set
 
 `InfoNode_codelength_set` = function(self, s_codelength)
@@ -6413,60 +6405,6 @@ class(`InfoNode_codelength_set`) = c("SWIGFunction", class('InfoNode_codelength_
 attr(`InfoNode_codelength_get`, 'returnType') = 'numeric'
 attr(`InfoNode_codelength_get`, "inputTypes") = c('_p_infomap__InfoNode')
 class(`InfoNode_codelength_get`) = c("SWIGFunction", class('InfoNode_codelength_get'))
-
-# Start of InfoNode_dirty_set
-
-`InfoNode_dirty_set` = function(self, s_dirty)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  s_dirty = as.logical(s_dirty);
-  ;.Call('R_swig_InfoNode_dirty_set', self, s_dirty, PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode_dirty_set`, 'returnType') = 'void'
-attr(`InfoNode_dirty_set`, "inputTypes") = c('_p_infomap__InfoNode', 'logical')
-class(`InfoNode_dirty_set`) = c("SWIGFunction", class('InfoNode_dirty_set'))
-
-# Start of InfoNode_dirty_get
-
-`InfoNode_dirty_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfoNode_dirty_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode_dirty_get`, 'returnType') = 'logical'
-attr(`InfoNode_dirty_get`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_dirty_get`) = c("SWIGFunction", class('InfoNode_dirty_get'))
-
-# Start of InfoNode_dangling_set
-
-`InfoNode_dangling_set` = function(self, s_dangling)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  s_dangling = as.logical(s_dangling);
-  ;.Call('R_swig_InfoNode_dangling_set', self, s_dangling, PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode_dangling_set`, 'returnType') = 'void'
-attr(`InfoNode_dangling_set`, "inputTypes") = c('_p_infomap__InfoNode', 'logical')
-class(`InfoNode_dangling_set`) = c("SWIGFunction", class('InfoNode_dangling_set'))
-
-# Start of InfoNode_dangling_get
-
-`InfoNode_dangling_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfoNode_dangling_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode_dangling_get`, 'returnType') = 'logical'
-attr(`InfoNode_dangling_get`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_dangling_get`) = c("SWIGFunction", class('InfoNode_dangling_get'))
 
 # Start of new_InfoNode
 
@@ -8176,12 +8114,25 @@ attr(`InfoNode_addOutEdge`, 'returnType') = 'void'
 attr(`InfoNode_addOutEdge`, "inputTypes") = c('_p_infomap__InfoNode', '_p_infomap__InfoNode', 'numeric')
 class(`InfoNode_addOutEdge`) = c("SWIGFunction", class('InfoNode_addOutEdge'))
 
+# Start of InfoNode_stateNodes_get
+
+`InfoNode_stateNodes_get` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfoNode_stateNodes_get', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfoNode_stateNodes_get`, 'returnType') = 'integer'
+attr(`InfoNode_stateNodes_get`, "inputTypes") = c('_p_infomap__InfoNode')
+class(`InfoNode_stateNodes_get`) = c("SWIGFunction", class('InfoNode_stateNodes_get'))
+
 # Start of accessor method for infomap::InfoNode
 setMethod('$', '_p_infomap__InfoNode', function(x, name)
 
 {
-  accessorFuns = list('data' = InfoNode_data_get, 'index' = InfoNode_index_get, 'stateId' = InfoNode_stateId_get, 'physicalId' = InfoNode_physicalId_get, 'layerId' = InfoNode_layerId_get, 'owner' = InfoNode_owner_get, 'parent' = InfoNode_parent_get, 'previous' = InfoNode_previous_get, '_next' = InfoNode__next_get, 'firstChild' = InfoNode_firstChild_get, 'lastChild' = InfoNode_lastChild_get, 'collapsedFirstChild' = InfoNode_collapsedFirstChild_get, 'collapsedLastChild' = InfoNode_collapsedLastChild_get, 'codelength' = InfoNode_codelength_get, 'dirty' = InfoNode_dirty_get, 'dangling' = InfoNode_dangling_get, 'Equal' = InfoNode_Equal, 'getMetaData' = InfoNode_getMetaData, 'getInfomap' = InfoNode_getInfomap, 'setInfomap' = InfoNode_setInfomap, 'getInfomapRoot' = InfoNode_getInfomapRoot, 'disposeInfomap' = InfoNode_disposeInfomap, 'numPhysicalNodes' = InfoNode_numPhysicalNodes, 'begin' = InfoNode_begin, 'end' = InfoNode_end, 'begin_child' = InfoNode_begin_child, 'end_child' = InfoNode_end_child, 'children' = InfoNode_children, 'infomap_children' = InfoNode_infomap_children, 'begin_post_depth_first' = InfoNode_begin_post_depth_first, 'begin_leaf_nodes' = InfoNode_begin_leaf_nodes, 'begin_leaf_modules' = InfoNode_begin_leaf_modules, 'begin_tree' = InfoNode_begin_tree, 'end_tree' = InfoNode_end_tree, 'infomapTree' = InfoNode_infomapTree, 'begin_outEdge' = InfoNode_begin_outEdge, 'end_outEdge' = InfoNode_end_outEdge, 'begin_inEdge' = InfoNode_begin_inEdge, 'end_inEdge' = InfoNode_end_inEdge, 'outEdges' = InfoNode_outEdges, 'inEdges' = InfoNode_inEdges, 'childDegree' = InfoNode_childDegree, 'isLeaf' = InfoNode_isLeaf, 'isLeafModule' = InfoNode_isLeafModule, 'isRoot' = InfoNode_isRoot, 'depth' = InfoNode_depth, 'firstDepthBelow' = InfoNode_firstDepthBelow, 'numLeafMembers' = InfoNode_numLeafMembers, 'isDangling' = InfoNode_isDangling, 'outDegree' = InfoNode_outDegree, 'inDegree' = InfoNode_inDegree, 'degree' = InfoNode_degree, 'isFirst' = InfoNode_isFirst, 'isLast' = InfoNode_isLast, 'childIndex' = InfoNode_childIndex, 'calculatePath' = InfoNode_calculatePath, 'infomapChildDegree' = InfoNode_infomapChildDegree, 'id' = InfoNode_id, 'EqualEqual' = InfoNode_EqualEqual, 'NotEqual' = InfoNode_NotEqual, 'initClean' = InfoNode_initClean, 'sortChildrenOnFlow' = InfoNode_sortChildrenOnFlow, 'collapseChildren' = InfoNode_collapseChildren, 'expandChildren' = InfoNode_expandChildren, 'setChildDegree' = InfoNode_setChildDegree, 'setNumLeafNodes' = InfoNode_setNumLeafNodes, 'addChild' = InfoNode_addChild, 'releaseChildren' = InfoNode_releaseChildren, 'replaceChildrenWithOneNode' = InfoNode_replaceChildrenWithOneNode, 'replaceWithChildren' = InfoNode_replaceWithChildren, 'replaceWithChildrenDebug' = InfoNode_replaceWithChildrenDebug, 'replaceChildrenWithGrandChildren' = InfoNode_replaceChildrenWithGrandChildren, 'replaceChildrenWithGrandChildrenDebug' = InfoNode_replaceChildrenWithGrandChildrenDebug, 'remove' = InfoNode_remove, 'deleteChildren' = InfoNode_deleteChildren, 'reserveEdges' = InfoNode_reserveEdges, 'addOutEdge' = InfoNode_addOutEdge);
-  vaccessors = c('data', 'index', 'stateId', 'physicalId', 'layerId', 'owner', 'parent', 'previous', '_next', 'firstChild', 'lastChild', 'collapsedFirstChild', 'collapsedLastChild', 'codelength', 'dirty', 'dangling');
+  accessorFuns = list('data' = InfoNode_data_get, 'index' = InfoNode_index_get, 'dirty' = InfoNode_dirty_get, 'dangling' = InfoNode_dangling_get, 'stateId' = InfoNode_stateId_get, 'physicalId' = InfoNode_physicalId_get, 'layerId' = InfoNode_layerId_get, 'owner' = InfoNode_owner_get, 'parent' = InfoNode_parent_get, 'previous' = InfoNode_previous_get, '_next' = InfoNode__next_get, 'firstChild' = InfoNode_firstChild_get, 'lastChild' = InfoNode_lastChild_get, 'codelength' = InfoNode_codelength_get, 'Equal' = InfoNode_Equal, 'getMetaData' = InfoNode_getMetaData, 'getInfomap' = InfoNode_getInfomap, 'setInfomap' = InfoNode_setInfomap, 'getInfomapRoot' = InfoNode_getInfomapRoot, 'disposeInfomap' = InfoNode_disposeInfomap, 'numPhysicalNodes' = InfoNode_numPhysicalNodes, 'begin' = InfoNode_begin, 'end' = InfoNode_end, 'begin_child' = InfoNode_begin_child, 'end_child' = InfoNode_end_child, 'children' = InfoNode_children, 'infomap_children' = InfoNode_infomap_children, 'begin_post_depth_first' = InfoNode_begin_post_depth_first, 'begin_leaf_nodes' = InfoNode_begin_leaf_nodes, 'begin_leaf_modules' = InfoNode_begin_leaf_modules, 'begin_tree' = InfoNode_begin_tree, 'end_tree' = InfoNode_end_tree, 'infomapTree' = InfoNode_infomapTree, 'begin_outEdge' = InfoNode_begin_outEdge, 'end_outEdge' = InfoNode_end_outEdge, 'begin_inEdge' = InfoNode_begin_inEdge, 'end_inEdge' = InfoNode_end_inEdge, 'outEdges' = InfoNode_outEdges, 'inEdges' = InfoNode_inEdges, 'childDegree' = InfoNode_childDegree, 'isLeaf' = InfoNode_isLeaf, 'isLeafModule' = InfoNode_isLeafModule, 'isRoot' = InfoNode_isRoot, 'depth' = InfoNode_depth, 'firstDepthBelow' = InfoNode_firstDepthBelow, 'numLeafMembers' = InfoNode_numLeafMembers, 'isDangling' = InfoNode_isDangling, 'outDegree' = InfoNode_outDegree, 'inDegree' = InfoNode_inDegree, 'degree' = InfoNode_degree, 'isFirst' = InfoNode_isFirst, 'isLast' = InfoNode_isLast, 'childIndex' = InfoNode_childIndex, 'calculatePath' = InfoNode_calculatePath, 'infomapChildDegree' = InfoNode_infomapChildDegree, 'id' = InfoNode_id, 'EqualEqual' = InfoNode_EqualEqual, 'NotEqual' = InfoNode_NotEqual, 'initClean' = InfoNode_initClean, 'sortChildrenOnFlow' = InfoNode_sortChildrenOnFlow, 'collapseChildren' = InfoNode_collapseChildren, 'expandChildren' = InfoNode_expandChildren, 'setChildDegree' = InfoNode_setChildDegree, 'setNumLeafNodes' = InfoNode_setNumLeafNodes, 'addChild' = InfoNode_addChild, 'releaseChildren' = InfoNode_releaseChildren, 'replaceChildrenWithOneNode' = InfoNode_replaceChildrenWithOneNode, 'replaceWithChildren' = InfoNode_replaceWithChildren, 'replaceWithChildrenDebug' = InfoNode_replaceWithChildrenDebug, 'replaceChildrenWithGrandChildren' = InfoNode_replaceChildrenWithGrandChildren, 'replaceChildrenWithGrandChildrenDebug' = InfoNode_replaceChildrenWithGrandChildrenDebug, 'remove' = InfoNode_remove, 'deleteChildren' = InfoNode_deleteChildren, 'reserveEdges' = InfoNode_reserveEdges, 'addOutEdge' = InfoNode_addOutEdge, 'stateNodes' = InfoNode_stateNodes_get);
+  vaccessors = c('data', 'index', 'dirty', 'dangling', 'stateId', 'physicalId', 'layerId', 'owner', 'parent', 'previous', '_next', 'firstChild', 'lastChild', 'codelength', 'stateNodes');
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));
@@ -8198,7 +8149,7 @@ setMethod('$', '_p_infomap__InfoNode', function(x, name)
 setMethod('$<-', '_p_infomap__InfoNode', function(x, name, value)
 
 {
-  accessorFuns = list('data' = InfoNode_data_set, 'index' = InfoNode_index_set, 'stateId' = InfoNode_stateId_set, 'physicalId' = InfoNode_physicalId_set, 'layerId' = InfoNode_layerId_set, 'owner' = InfoNode_owner_set, 'parent' = InfoNode_parent_set, 'previous' = InfoNode_previous_set, '_next' = InfoNode__next_set, 'firstChild' = InfoNode_firstChild_set, 'lastChild' = InfoNode_lastChild_set, 'collapsedFirstChild' = InfoNode_collapsedFirstChild_set, 'collapsedLastChild' = InfoNode_collapsedLastChild_set, 'codelength' = InfoNode_codelength_set, 'dirty' = InfoNode_dirty_set, 'dangling' = InfoNode_dangling_set);
+  accessorFuns = list('data' = InfoNode_data_set, 'index' = InfoNode_index_set, 'dirty' = InfoNode_dirty_set, 'dangling' = InfoNode_dangling_set, 'stateId' = InfoNode_stateId_set, 'physicalId' = InfoNode_physicalId_set, 'layerId' = InfoNode_layerId_set, 'owner' = InfoNode_owner_set, 'parent' = InfoNode_parent_set, 'previous' = InfoNode_previous_set, '_next' = InfoNode__next_set, 'firstChild' = InfoNode_firstChild_set, 'lastChild' = InfoNode_lastChild_set, 'codelength' = InfoNode_codelength_set);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name, value));
@@ -8213,7 +8164,7 @@ setMethod('[[<-', c('_p_infomap__InfoNode', 'character'),function(x, i, j, ..., 
 
 {
   name = i;
-  accessorFuns = list('data' = InfoNode_data_set, 'index' = InfoNode_index_set, 'stateId' = InfoNode_stateId_set, 'physicalId' = InfoNode_physicalId_set, 'layerId' = InfoNode_layerId_set, 'owner' = InfoNode_owner_set, 'parent' = InfoNode_parent_set, 'previous' = InfoNode_previous_set, '_next' = InfoNode__next_set, 'firstChild' = InfoNode_firstChild_set, 'lastChild' = InfoNode_lastChild_set, 'collapsedFirstChild' = InfoNode_collapsedFirstChild_set, 'collapsedLastChild' = InfoNode_collapsedLastChild_set, 'codelength' = InfoNode_codelength_set, 'dirty' = InfoNode_dirty_set, 'dangling' = InfoNode_dangling_set);
+  accessorFuns = list('data' = InfoNode_data_set, 'index' = InfoNode_index_set, 'dirty' = InfoNode_dirty_set, 'dangling' = InfoNode_dangling_set, 'stateId' = InfoNode_stateId_set, 'physicalId' = InfoNode_physicalId_set, 'layerId' = InfoNode_layerId_set, 'owner' = InfoNode_owner_set, 'parent' = InfoNode_parent_set, 'previous' = InfoNode_previous_set, '_next' = InfoNode__next_set, 'firstChild' = InfoNode_firstChild_set, 'lastChild' = InfoNode_lastChild_set, 'codelength' = InfoNode_codelength_set);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name, value));
@@ -9211,6 +9162,60 @@ attr(`InfomapIterator_index_get`, 'returnType') = 'integer'
 attr(`InfomapIterator_index_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
 class(`InfomapIterator_index_get`) = c("SWIGFunction", class('InfomapIterator_index_get'))
 
+# Start of InfomapIterator_dirty_set
+
+`InfomapIterator_dirty_set` = function(self, s_dirty)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  s_dirty = as.logical(s_dirty);
+  ;.Call('R_swig_InfomapIterator_dirty_set', self, s_dirty, PACKAGE='infomap');
+  
+}
+
+attr(`InfomapIterator_dirty_set`, 'returnType') = 'void'
+attr(`InfomapIterator_dirty_set`, "inputTypes") = c('_p_infomap__InfomapIterator', 'logical')
+class(`InfomapIterator_dirty_set`) = c("SWIGFunction", class('InfomapIterator_dirty_set'))
+
+# Start of InfomapIterator_dirty_get
+
+`InfomapIterator_dirty_get` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapIterator_dirty_get', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapIterator_dirty_get`, 'returnType') = 'logical'
+attr(`InfomapIterator_dirty_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
+class(`InfomapIterator_dirty_get`) = c("SWIGFunction", class('InfomapIterator_dirty_get'))
+
+# Start of InfomapIterator_dangling_set
+
+`InfomapIterator_dangling_set` = function(self, s_dangling)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  s_dangling = as.logical(s_dangling);
+  ;.Call('R_swig_InfomapIterator_dangling_set', self, s_dangling, PACKAGE='infomap');
+  
+}
+
+attr(`InfomapIterator_dangling_set`, 'returnType') = 'void'
+attr(`InfomapIterator_dangling_set`, "inputTypes") = c('_p_infomap__InfomapIterator', 'logical')
+class(`InfomapIterator_dangling_set`) = c("SWIGFunction", class('InfomapIterator_dangling_set'))
+
+# Start of InfomapIterator_dangling_get
+
+`InfomapIterator_dangling_get` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapIterator_dangling_get', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapIterator_dangling_get`, 'returnType') = 'logical'
+attr(`InfomapIterator_dangling_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
+class(`InfomapIterator_dangling_get`) = c("SWIGFunction", class('InfomapIterator_dangling_get'))
+
 # Start of InfomapIterator_stateId_set
 
 `InfomapIterator_stateId_set` = function(self, s_stateId)
@@ -9493,68 +9498,6 @@ attr(`InfomapIterator_lastChild_get`, 'returnType') = '_p_infomap__InfoNode'
 attr(`InfomapIterator_lastChild_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
 class(`InfomapIterator_lastChild_get`) = c("SWIGFunction", class('InfomapIterator_lastChild_get'))
 
-# Start of InfomapIterator_collapsedFirstChild_set
-
-`InfomapIterator_collapsedFirstChild_set` = function(self, s_collapsedFirstChild)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_collapsedFirstChild, "ExternalReference")) s_collapsedFirstChild = slot(s_collapsedFirstChild,"ref"); 
-  ;.Call('R_swig_InfomapIterator_collapsedFirstChild_set', self, s_collapsedFirstChild, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator_collapsedFirstChild_set`, 'returnType') = 'void'
-attr(`InfomapIterator_collapsedFirstChild_set`, "inputTypes") = c('_p_infomap__InfomapIterator', '_p_infomap__InfoNode')
-class(`InfomapIterator_collapsedFirstChild_set`) = c("SWIGFunction", class('InfomapIterator_collapsedFirstChild_set'))
-
-# Start of InfomapIterator_collapsedFirstChild_get
-
-`InfomapIterator_collapsedFirstChild_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_collapsedFirstChild_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_collapsedFirstChild_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapIterator_collapsedFirstChild_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_collapsedFirstChild_get`) = c("SWIGFunction", class('InfomapIterator_collapsedFirstChild_get'))
-
-# Start of InfomapIterator_collapsedLastChild_set
-
-`InfomapIterator_collapsedLastChild_set` = function(self, s_collapsedLastChild)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_collapsedLastChild, "ExternalReference")) s_collapsedLastChild = slot(s_collapsedLastChild,"ref"); 
-  ;.Call('R_swig_InfomapIterator_collapsedLastChild_set', self, s_collapsedLastChild, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator_collapsedLastChild_set`, 'returnType') = 'void'
-attr(`InfomapIterator_collapsedLastChild_set`, "inputTypes") = c('_p_infomap__InfomapIterator', '_p_infomap__InfoNode')
-class(`InfomapIterator_collapsedLastChild_set`) = c("SWIGFunction", class('InfomapIterator_collapsedLastChild_set'))
-
-# Start of InfomapIterator_collapsedLastChild_get
-
-`InfomapIterator_collapsedLastChild_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_collapsedLastChild_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_collapsedLastChild_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapIterator_collapsedLastChild_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_collapsedLastChild_get`) = c("SWIGFunction", class('InfomapIterator_collapsedLastChild_get'))
-
 # Start of InfomapIterator_codelength_set
 
 `InfomapIterator_codelength_set` = function(self, s_codelength)
@@ -9581,60 +9524,6 @@ class(`InfomapIterator_codelength_set`) = c("SWIGFunction", class('InfomapIterat
 attr(`InfomapIterator_codelength_get`, 'returnType') = 'numeric'
 attr(`InfomapIterator_codelength_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
 class(`InfomapIterator_codelength_get`) = c("SWIGFunction", class('InfomapIterator_codelength_get'))
-
-# Start of InfomapIterator_dirty_set
-
-`InfomapIterator_dirty_set` = function(self, s_dirty)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  s_dirty = as.logical(s_dirty);
-  ;.Call('R_swig_InfomapIterator_dirty_set', self, s_dirty, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator_dirty_set`, 'returnType') = 'void'
-attr(`InfomapIterator_dirty_set`, "inputTypes") = c('_p_infomap__InfomapIterator', 'logical')
-class(`InfomapIterator_dirty_set`) = c("SWIGFunction", class('InfomapIterator_dirty_set'))
-
-# Start of InfomapIterator_dirty_get
-
-`InfomapIterator_dirty_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapIterator_dirty_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator_dirty_get`, 'returnType') = 'logical'
-attr(`InfomapIterator_dirty_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_dirty_get`) = c("SWIGFunction", class('InfomapIterator_dirty_get'))
-
-# Start of InfomapIterator_dangling_set
-
-`InfomapIterator_dangling_set` = function(self, s_dangling)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  s_dangling = as.logical(s_dangling);
-  ;.Call('R_swig_InfomapIterator_dangling_set', self, s_dangling, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator_dangling_set`, 'returnType') = 'void'
-attr(`InfomapIterator_dangling_set`, "inputTypes") = c('_p_infomap__InfomapIterator', 'logical')
-class(`InfomapIterator_dangling_set`) = c("SWIGFunction", class('InfomapIterator_dangling_set'))
-
-# Start of InfomapIterator_dangling_get
-
-`InfomapIterator_dangling_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapIterator_dangling_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator_dangling_get`, 'returnType') = 'logical'
-attr(`InfomapIterator_dangling_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_dangling_get`) = c("SWIGFunction", class('InfomapIterator_dangling_get'))
 
 # Start of InfomapIterator_getMetaData
 
@@ -11082,12 +10971,25 @@ attr(`InfomapIterator_addOutEdge`, 'returnType') = 'void'
 attr(`InfomapIterator_addOutEdge`, "inputTypes") = c('_p_infomap__InfomapIterator', '_p_infomap__InfoNode', 'numeric')
 class(`InfomapIterator_addOutEdge`) = c("SWIGFunction", class('InfomapIterator_addOutEdge'))
 
+# Start of InfomapIterator_stateNodes_get
+
+`InfomapIterator_stateNodes_get` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapIterator_stateNodes_get', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapIterator_stateNodes_get`, 'returnType') = 'integer'
+attr(`InfomapIterator_stateNodes_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
+class(`InfomapIterator_stateNodes_get`) = c("SWIGFunction", class('InfomapIterator_stateNodes_get'))
+
 # Start of accessor method for infomap::InfomapIterator
 setMethod('$', '_p_infomap__InfomapIterator', function(x, name)
 
 {
-  accessorFuns = list('Equal' = InfomapIterator_Equal, 'current' = InfomapIterator_current, '__ref__' = InfomapIterator___ref__, '__deref__' = InfomapIterator___deref__, 'EqualEqual' = InfomapIterator_EqualEqual, 'NotEqual' = InfomapIterator_NotEqual, 'PlusPlusPrefix' = InfomapIterator_PlusPlusPrefix, 'PlusPlusPostfix' = InfomapIterator_PlusPlusPostfix, 'stepForward' = InfomapIterator_stepForward, 'path' = InfomapIterator_path, 'moduleIndex' = InfomapIterator_moduleIndex, 'moduleId' = InfomapIterator_moduleId, 'childIndex' = InfomapIterator_childIndex, 'depth' = InfomapIterator_depth, 'modularCentrality' = InfomapIterator_modularCentrality, 'isEnd' = InfomapIterator_isEnd, 'copy' = InfomapIterator_copy, 'data' = InfomapIterator_data_get, 'index' = InfomapIterator_index_get, 'stateId' = InfomapIterator_stateId_get, 'physicalId' = InfomapIterator_physicalId_get, 'layerId' = InfomapIterator_layerId_get, 'owner' = InfomapIterator_owner_get, 'parent' = InfomapIterator_parent_get, 'previous' = InfomapIterator_previous_get, '_next' = InfomapIterator__next_get, 'firstChild' = InfomapIterator_firstChild_get, 'lastChild' = InfomapIterator_lastChild_get, 'collapsedFirstChild' = InfomapIterator_collapsedFirstChild_get, 'collapsedLastChild' = InfomapIterator_collapsedLastChild_get, 'codelength' = InfomapIterator_codelength_get, 'dirty' = InfomapIterator_dirty_get, 'dangling' = InfomapIterator_dangling_get, 'getMetaData' = InfomapIterator_getMetaData, 'getInfomap' = InfomapIterator_getInfomap, 'setInfomap' = InfomapIterator_setInfomap, 'getInfomapRoot' = InfomapIterator_getInfomapRoot, 'disposeInfomap' = InfomapIterator_disposeInfomap, 'numPhysicalNodes' = InfomapIterator_numPhysicalNodes, 'begin' = InfomapIterator_begin, 'end' = InfomapIterator_end, 'begin_child' = InfomapIterator_begin_child, 'end_child' = InfomapIterator_end_child, 'children' = InfomapIterator_children, 'infomap_children' = InfomapIterator_infomap_children, 'begin_post_depth_first' = InfomapIterator_begin_post_depth_first, 'begin_leaf_nodes' = InfomapIterator_begin_leaf_nodes, 'begin_leaf_modules' = InfomapIterator_begin_leaf_modules, 'begin_tree' = InfomapIterator_begin_tree, 'end_tree' = InfomapIterator_end_tree, 'infomapTree' = InfomapIterator_infomapTree, 'begin_outEdge' = InfomapIterator_begin_outEdge, 'end_outEdge' = InfomapIterator_end_outEdge, 'begin_inEdge' = InfomapIterator_begin_inEdge, 'end_inEdge' = InfomapIterator_end_inEdge, 'outEdges' = InfomapIterator_outEdges, 'inEdges' = InfomapIterator_inEdges, 'childDegree' = InfomapIterator_childDegree, 'isLeaf' = InfomapIterator_isLeaf, 'isLeafModule' = InfomapIterator_isLeafModule, 'isRoot' = InfomapIterator_isRoot, 'firstDepthBelow' = InfomapIterator_firstDepthBelow, 'numLeafMembers' = InfomapIterator_numLeafMembers, 'isDangling' = InfomapIterator_isDangling, 'outDegree' = InfomapIterator_outDegree, 'inDegree' = InfomapIterator_inDegree, 'degree' = InfomapIterator_degree, 'isFirst' = InfomapIterator_isFirst, 'isLast' = InfomapIterator_isLast, 'calculatePath' = InfomapIterator_calculatePath, 'infomapChildDegree' = InfomapIterator_infomapChildDegree, 'id' = InfomapIterator_id, 'initClean' = InfomapIterator_initClean, 'sortChildrenOnFlow' = InfomapIterator_sortChildrenOnFlow, 'collapseChildren' = InfomapIterator_collapseChildren, 'expandChildren' = InfomapIterator_expandChildren, 'setChildDegree' = InfomapIterator_setChildDegree, 'setNumLeafNodes' = InfomapIterator_setNumLeafNodes, 'addChild' = InfomapIterator_addChild, 'releaseChildren' = InfomapIterator_releaseChildren, 'replaceChildrenWithOneNode' = InfomapIterator_replaceChildrenWithOneNode, 'replaceWithChildren' = InfomapIterator_replaceWithChildren, 'replaceWithChildrenDebug' = InfomapIterator_replaceWithChildrenDebug, 'replaceChildrenWithGrandChildren' = InfomapIterator_replaceChildrenWithGrandChildren, 'replaceChildrenWithGrandChildrenDebug' = InfomapIterator_replaceChildrenWithGrandChildrenDebug, 'remove' = InfomapIterator_remove, 'deleteChildren' = InfomapIterator_deleteChildren, 'reserveEdges' = InfomapIterator_reserveEdges, 'addOutEdge' = InfomapIterator_addOutEdge);
-  vaccessors = c('data', 'index', 'stateId', 'physicalId', 'layerId', 'owner', 'parent', 'previous', '_next', 'firstChild', 'lastChild', 'collapsedFirstChild', 'collapsedLastChild', 'codelength', 'dirty', 'dangling');
+  accessorFuns = list('Equal' = InfomapIterator_Equal, 'current' = InfomapIterator_current, '__ref__' = InfomapIterator___ref__, '__deref__' = InfomapIterator___deref__, 'EqualEqual' = InfomapIterator_EqualEqual, 'NotEqual' = InfomapIterator_NotEqual, 'PlusPlusPrefix' = InfomapIterator_PlusPlusPrefix, 'PlusPlusPostfix' = InfomapIterator_PlusPlusPostfix, 'stepForward' = InfomapIterator_stepForward, 'path' = InfomapIterator_path, 'moduleIndex' = InfomapIterator_moduleIndex, 'moduleId' = InfomapIterator_moduleId, 'childIndex' = InfomapIterator_childIndex, 'depth' = InfomapIterator_depth, 'modularCentrality' = InfomapIterator_modularCentrality, 'isEnd' = InfomapIterator_isEnd, 'copy' = InfomapIterator_copy, 'data' = InfomapIterator_data_get, 'index' = InfomapIterator_index_get, 'dirty' = InfomapIterator_dirty_get, 'dangling' = InfomapIterator_dangling_get, 'stateId' = InfomapIterator_stateId_get, 'physicalId' = InfomapIterator_physicalId_get, 'layerId' = InfomapIterator_layerId_get, 'owner' = InfomapIterator_owner_get, 'parent' = InfomapIterator_parent_get, 'previous' = InfomapIterator_previous_get, '_next' = InfomapIterator__next_get, 'firstChild' = InfomapIterator_firstChild_get, 'lastChild' = InfomapIterator_lastChild_get, 'codelength' = InfomapIterator_codelength_get, 'getMetaData' = InfomapIterator_getMetaData, 'getInfomap' = InfomapIterator_getInfomap, 'setInfomap' = InfomapIterator_setInfomap, 'getInfomapRoot' = InfomapIterator_getInfomapRoot, 'disposeInfomap' = InfomapIterator_disposeInfomap, 'numPhysicalNodes' = InfomapIterator_numPhysicalNodes, 'begin' = InfomapIterator_begin, 'end' = InfomapIterator_end, 'begin_child' = InfomapIterator_begin_child, 'end_child' = InfomapIterator_end_child, 'children' = InfomapIterator_children, 'infomap_children' = InfomapIterator_infomap_children, 'begin_post_depth_first' = InfomapIterator_begin_post_depth_first, 'begin_leaf_nodes' = InfomapIterator_begin_leaf_nodes, 'begin_leaf_modules' = InfomapIterator_begin_leaf_modules, 'begin_tree' = InfomapIterator_begin_tree, 'end_tree' = InfomapIterator_end_tree, 'infomapTree' = InfomapIterator_infomapTree, 'begin_outEdge' = InfomapIterator_begin_outEdge, 'end_outEdge' = InfomapIterator_end_outEdge, 'begin_inEdge' = InfomapIterator_begin_inEdge, 'end_inEdge' = InfomapIterator_end_inEdge, 'outEdges' = InfomapIterator_outEdges, 'inEdges' = InfomapIterator_inEdges, 'childDegree' = InfomapIterator_childDegree, 'isLeaf' = InfomapIterator_isLeaf, 'isLeafModule' = InfomapIterator_isLeafModule, 'isRoot' = InfomapIterator_isRoot, 'firstDepthBelow' = InfomapIterator_firstDepthBelow, 'numLeafMembers' = InfomapIterator_numLeafMembers, 'isDangling' = InfomapIterator_isDangling, 'outDegree' = InfomapIterator_outDegree, 'inDegree' = InfomapIterator_inDegree, 'degree' = InfomapIterator_degree, 'isFirst' = InfomapIterator_isFirst, 'isLast' = InfomapIterator_isLast, 'calculatePath' = InfomapIterator_calculatePath, 'infomapChildDegree' = InfomapIterator_infomapChildDegree, 'id' = InfomapIterator_id, 'initClean' = InfomapIterator_initClean, 'sortChildrenOnFlow' = InfomapIterator_sortChildrenOnFlow, 'collapseChildren' = InfomapIterator_collapseChildren, 'expandChildren' = InfomapIterator_expandChildren, 'setChildDegree' = InfomapIterator_setChildDegree, 'setNumLeafNodes' = InfomapIterator_setNumLeafNodes, 'addChild' = InfomapIterator_addChild, 'releaseChildren' = InfomapIterator_releaseChildren, 'replaceChildrenWithOneNode' = InfomapIterator_replaceChildrenWithOneNode, 'replaceWithChildren' = InfomapIterator_replaceWithChildren, 'replaceWithChildrenDebug' = InfomapIterator_replaceWithChildrenDebug, 'replaceChildrenWithGrandChildren' = InfomapIterator_replaceChildrenWithGrandChildren, 'replaceChildrenWithGrandChildrenDebug' = InfomapIterator_replaceChildrenWithGrandChildrenDebug, 'remove' = InfomapIterator_remove, 'deleteChildren' = InfomapIterator_deleteChildren, 'reserveEdges' = InfomapIterator_reserveEdges, 'addOutEdge' = InfomapIterator_addOutEdge, 'stateNodes' = InfomapIterator_stateNodes_get);
+  vaccessors = c('data', 'index', 'dirty', 'dangling', 'stateId', 'physicalId', 'layerId', 'owner', 'parent', 'previous', '_next', 'firstChild', 'lastChild', 'codelength', 'stateNodes');
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));
@@ -11104,7 +11006,7 @@ setMethod('$', '_p_infomap__InfomapIterator', function(x, name)
 setMethod('$<-', '_p_infomap__InfomapIterator', function(x, name, value)
 
 {
-  accessorFuns = list('data' = InfomapIterator_data_set, 'index' = InfomapIterator_index_set, 'stateId' = InfomapIterator_stateId_set, 'physicalId' = InfomapIterator_physicalId_set, 'layerId' = InfomapIterator_layerId_set, 'owner' = InfomapIterator_owner_set, 'parent' = InfomapIterator_parent_set, 'previous' = InfomapIterator_previous_set, '_next' = InfomapIterator__next_set, 'firstChild' = InfomapIterator_firstChild_set, 'lastChild' = InfomapIterator_lastChild_set, 'collapsedFirstChild' = InfomapIterator_collapsedFirstChild_set, 'collapsedLastChild' = InfomapIterator_collapsedLastChild_set, 'codelength' = InfomapIterator_codelength_set, 'dirty' = InfomapIterator_dirty_set, 'dangling' = InfomapIterator_dangling_set);
+  accessorFuns = list('data' = InfomapIterator_data_set, 'index' = InfomapIterator_index_set, 'dirty' = InfomapIterator_dirty_set, 'dangling' = InfomapIterator_dangling_set, 'stateId' = InfomapIterator_stateId_set, 'physicalId' = InfomapIterator_physicalId_set, 'layerId' = InfomapIterator_layerId_set, 'owner' = InfomapIterator_owner_set, 'parent' = InfomapIterator_parent_set, 'previous' = InfomapIterator_previous_set, '_next' = InfomapIterator__next_set, 'firstChild' = InfomapIterator_firstChild_set, 'lastChild' = InfomapIterator_lastChild_set, 'codelength' = InfomapIterator_codelength_set);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name, value));
@@ -11119,7 +11021,7 @@ setMethod('[[<-', c('_p_infomap__InfomapIterator', 'character'),function(x, i, j
 
 {
   name = i;
-  accessorFuns = list('data' = InfomapIterator_data_set, 'index' = InfomapIterator_index_set, 'stateId' = InfomapIterator_stateId_set, 'physicalId' = InfomapIterator_physicalId_set, 'layerId' = InfomapIterator_layerId_set, 'owner' = InfomapIterator_owner_set, 'parent' = InfomapIterator_parent_set, 'previous' = InfomapIterator_previous_set, '_next' = InfomapIterator__next_set, 'firstChild' = InfomapIterator_firstChild_set, 'lastChild' = InfomapIterator_lastChild_set, 'collapsedFirstChild' = InfomapIterator_collapsedFirstChild_set, 'collapsedLastChild' = InfomapIterator_collapsedLastChild_set, 'codelength' = InfomapIterator_codelength_set, 'dirty' = InfomapIterator_dirty_set, 'dangling' = InfomapIterator_dangling_set);
+  accessorFuns = list('data' = InfomapIterator_data_set, 'index' = InfomapIterator_index_set, 'dirty' = InfomapIterator_dirty_set, 'dangling' = InfomapIterator_dangling_set, 'stateId' = InfomapIterator_stateId_set, 'physicalId' = InfomapIterator_physicalId_set, 'layerId' = InfomapIterator_layerId_set, 'owner' = InfomapIterator_owner_set, 'parent' = InfomapIterator_parent_set, 'previous' = InfomapIterator_previous_set, '_next' = InfomapIterator__next_set, 'firstChild' = InfomapIterator_firstChild_set, 'lastChild' = InfomapIterator_lastChild_set, 'codelength' = InfomapIterator_codelength_set);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name, value));
@@ -13659,6 +13561,60 @@ attr(`InfomapParentIterator_index_get`, 'returnType') = 'integer'
 attr(`InfomapParentIterator_index_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
 class(`InfomapParentIterator_index_get`) = c("SWIGFunction", class('InfomapParentIterator_index_get'))
 
+# Start of InfomapParentIterator_dirty_set
+
+`InfomapParentIterator_dirty_set` = function(self, s_dirty)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  s_dirty = as.logical(s_dirty);
+  ;.Call('R_swig_InfomapParentIterator_dirty_set', self, s_dirty, PACKAGE='infomap');
+  
+}
+
+attr(`InfomapParentIterator_dirty_set`, 'returnType') = 'void'
+attr(`InfomapParentIterator_dirty_set`, "inputTypes") = c('_p_infomap__InfomapParentIterator', 'logical')
+class(`InfomapParentIterator_dirty_set`) = c("SWIGFunction", class('InfomapParentIterator_dirty_set'))
+
+# Start of InfomapParentIterator_dirty_get
+
+`InfomapParentIterator_dirty_get` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapParentIterator_dirty_get', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapParentIterator_dirty_get`, 'returnType') = 'logical'
+attr(`InfomapParentIterator_dirty_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
+class(`InfomapParentIterator_dirty_get`) = c("SWIGFunction", class('InfomapParentIterator_dirty_get'))
+
+# Start of InfomapParentIterator_dangling_set
+
+`InfomapParentIterator_dangling_set` = function(self, s_dangling)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  s_dangling = as.logical(s_dangling);
+  ;.Call('R_swig_InfomapParentIterator_dangling_set', self, s_dangling, PACKAGE='infomap');
+  
+}
+
+attr(`InfomapParentIterator_dangling_set`, 'returnType') = 'void'
+attr(`InfomapParentIterator_dangling_set`, "inputTypes") = c('_p_infomap__InfomapParentIterator', 'logical')
+class(`InfomapParentIterator_dangling_set`) = c("SWIGFunction", class('InfomapParentIterator_dangling_set'))
+
+# Start of InfomapParentIterator_dangling_get
+
+`InfomapParentIterator_dangling_get` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapParentIterator_dangling_get', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapParentIterator_dangling_get`, 'returnType') = 'logical'
+attr(`InfomapParentIterator_dangling_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
+class(`InfomapParentIterator_dangling_get`) = c("SWIGFunction", class('InfomapParentIterator_dangling_get'))
+
 # Start of InfomapParentIterator_stateId_set
 
 `InfomapParentIterator_stateId_set` = function(self, s_stateId)
@@ -13941,68 +13897,6 @@ attr(`InfomapParentIterator_lastChild_get`, 'returnType') = '_p_infomap__InfoNod
 attr(`InfomapParentIterator_lastChild_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
 class(`InfomapParentIterator_lastChild_get`) = c("SWIGFunction", class('InfomapParentIterator_lastChild_get'))
 
-# Start of InfomapParentIterator_collapsedFirstChild_set
-
-`InfomapParentIterator_collapsedFirstChild_set` = function(self, s_collapsedFirstChild)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_collapsedFirstChild, "ExternalReference")) s_collapsedFirstChild = slot(s_collapsedFirstChild,"ref"); 
-  ;.Call('R_swig_InfomapParentIterator_collapsedFirstChild_set', self, s_collapsedFirstChild, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator_collapsedFirstChild_set`, 'returnType') = 'void'
-attr(`InfomapParentIterator_collapsedFirstChild_set`, "inputTypes") = c('_p_infomap__InfomapParentIterator', '_p_infomap__InfoNode')
-class(`InfomapParentIterator_collapsedFirstChild_set`) = c("SWIGFunction", class('InfomapParentIterator_collapsedFirstChild_set'))
-
-# Start of InfomapParentIterator_collapsedFirstChild_get
-
-`InfomapParentIterator_collapsedFirstChild_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_collapsedFirstChild_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_collapsedFirstChild_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapParentIterator_collapsedFirstChild_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_collapsedFirstChild_get`) = c("SWIGFunction", class('InfomapParentIterator_collapsedFirstChild_get'))
-
-# Start of InfomapParentIterator_collapsedLastChild_set
-
-`InfomapParentIterator_collapsedLastChild_set` = function(self, s_collapsedLastChild)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_collapsedLastChild, "ExternalReference")) s_collapsedLastChild = slot(s_collapsedLastChild,"ref"); 
-  ;.Call('R_swig_InfomapParentIterator_collapsedLastChild_set', self, s_collapsedLastChild, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator_collapsedLastChild_set`, 'returnType') = 'void'
-attr(`InfomapParentIterator_collapsedLastChild_set`, "inputTypes") = c('_p_infomap__InfomapParentIterator', '_p_infomap__InfoNode')
-class(`InfomapParentIterator_collapsedLastChild_set`) = c("SWIGFunction", class('InfomapParentIterator_collapsedLastChild_set'))
-
-# Start of InfomapParentIterator_collapsedLastChild_get
-
-`InfomapParentIterator_collapsedLastChild_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_collapsedLastChild_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_collapsedLastChild_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapParentIterator_collapsedLastChild_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_collapsedLastChild_get`) = c("SWIGFunction", class('InfomapParentIterator_collapsedLastChild_get'))
-
 # Start of InfomapParentIterator_codelength_set
 
 `InfomapParentIterator_codelength_set` = function(self, s_codelength)
@@ -14029,60 +13923,6 @@ class(`InfomapParentIterator_codelength_set`) = c("SWIGFunction", class('Infomap
 attr(`InfomapParentIterator_codelength_get`, 'returnType') = 'numeric'
 attr(`InfomapParentIterator_codelength_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
 class(`InfomapParentIterator_codelength_get`) = c("SWIGFunction", class('InfomapParentIterator_codelength_get'))
-
-# Start of InfomapParentIterator_dirty_set
-
-`InfomapParentIterator_dirty_set` = function(self, s_dirty)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  s_dirty = as.logical(s_dirty);
-  ;.Call('R_swig_InfomapParentIterator_dirty_set', self, s_dirty, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator_dirty_set`, 'returnType') = 'void'
-attr(`InfomapParentIterator_dirty_set`, "inputTypes") = c('_p_infomap__InfomapParentIterator', 'logical')
-class(`InfomapParentIterator_dirty_set`) = c("SWIGFunction", class('InfomapParentIterator_dirty_set'))
-
-# Start of InfomapParentIterator_dirty_get
-
-`InfomapParentIterator_dirty_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapParentIterator_dirty_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator_dirty_get`, 'returnType') = 'logical'
-attr(`InfomapParentIterator_dirty_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_dirty_get`) = c("SWIGFunction", class('InfomapParentIterator_dirty_get'))
-
-# Start of InfomapParentIterator_dangling_set
-
-`InfomapParentIterator_dangling_set` = function(self, s_dangling)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  s_dangling = as.logical(s_dangling);
-  ;.Call('R_swig_InfomapParentIterator_dangling_set', self, s_dangling, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator_dangling_set`, 'returnType') = 'void'
-attr(`InfomapParentIterator_dangling_set`, "inputTypes") = c('_p_infomap__InfomapParentIterator', 'logical')
-class(`InfomapParentIterator_dangling_set`) = c("SWIGFunction", class('InfomapParentIterator_dangling_set'))
-
-# Start of InfomapParentIterator_dangling_get
-
-`InfomapParentIterator_dangling_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapParentIterator_dangling_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator_dangling_get`, 'returnType') = 'logical'
-attr(`InfomapParentIterator_dangling_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_dangling_get`) = c("SWIGFunction", class('InfomapParentIterator_dangling_get'))
 
 # Start of InfomapParentIterator_getMetaData
 
@@ -15556,12 +15396,25 @@ attr(`InfomapParentIterator_addOutEdge`, 'returnType') = 'void'
 attr(`InfomapParentIterator_addOutEdge`, "inputTypes") = c('_p_infomap__InfomapParentIterator', '_p_infomap__InfoNode', 'numeric')
 class(`InfomapParentIterator_addOutEdge`) = c("SWIGFunction", class('InfomapParentIterator_addOutEdge'))
 
+# Start of InfomapParentIterator_stateNodes_get
+
+`InfomapParentIterator_stateNodes_get` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapParentIterator_stateNodes_get', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapParentIterator_stateNodes_get`, 'returnType') = 'integer'
+attr(`InfomapParentIterator_stateNodes_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
+class(`InfomapParentIterator_stateNodes_get`) = c("SWIGFunction", class('InfomapParentIterator_stateNodes_get'))
+
 # Start of accessor method for infomap::InfomapParentIterator
 setMethod('$', '_p_infomap__InfomapParentIterator', function(x, name)
 
 {
-  accessorFuns = list('Equal' = InfomapParentIterator_Equal, 'current' = InfomapParentIterator_current, '__ref__' = InfomapParentIterator___ref__, '__deref__' = InfomapParentIterator___deref__, 'EqualEqual' = InfomapParentIterator_EqualEqual, 'NotEqual' = InfomapParentIterator_NotEqual, 'PlusPlusPrefix' = InfomapParentIterator_PlusPlusPrefix, 'PlusPlusPostfix' = InfomapParentIterator_PlusPlusPostfix, 'stepForward' = InfomapParentIterator_stepForward, 'isEnd' = InfomapParentIterator_isEnd, 'data' = InfomapParentIterator_data_get, 'index' = InfomapParentIterator_index_get, 'stateId' = InfomapParentIterator_stateId_get, 'physicalId' = InfomapParentIterator_physicalId_get, 'layerId' = InfomapParentIterator_layerId_get, 'owner' = InfomapParentIterator_owner_get, 'parent' = InfomapParentIterator_parent_get, 'previous' = InfomapParentIterator_previous_get, '_next' = InfomapParentIterator__next_get, 'firstChild' = InfomapParentIterator_firstChild_get, 'lastChild' = InfomapParentIterator_lastChild_get, 'collapsedFirstChild' = InfomapParentIterator_collapsedFirstChild_get, 'collapsedLastChild' = InfomapParentIterator_collapsedLastChild_get, 'codelength' = InfomapParentIterator_codelength_get, 'dirty' = InfomapParentIterator_dirty_get, 'dangling' = InfomapParentIterator_dangling_get, 'getMetaData' = InfomapParentIterator_getMetaData, 'getInfomap' = InfomapParentIterator_getInfomap, 'setInfomap' = InfomapParentIterator_setInfomap, 'getInfomapRoot' = InfomapParentIterator_getInfomapRoot, 'disposeInfomap' = InfomapParentIterator_disposeInfomap, 'numPhysicalNodes' = InfomapParentIterator_numPhysicalNodes, 'begin' = InfomapParentIterator_begin, 'end' = InfomapParentIterator_end, 'begin_child' = InfomapParentIterator_begin_child, 'end_child' = InfomapParentIterator_end_child, 'children' = InfomapParentIterator_children, 'infomap_children' = InfomapParentIterator_infomap_children, 'begin_post_depth_first' = InfomapParentIterator_begin_post_depth_first, 'begin_leaf_nodes' = InfomapParentIterator_begin_leaf_nodes, 'begin_leaf_modules' = InfomapParentIterator_begin_leaf_modules, 'begin_tree' = InfomapParentIterator_begin_tree, 'end_tree' = InfomapParentIterator_end_tree, 'infomapTree' = InfomapParentIterator_infomapTree, 'begin_outEdge' = InfomapParentIterator_begin_outEdge, 'end_outEdge' = InfomapParentIterator_end_outEdge, 'begin_inEdge' = InfomapParentIterator_begin_inEdge, 'end_inEdge' = InfomapParentIterator_end_inEdge, 'outEdges' = InfomapParentIterator_outEdges, 'inEdges' = InfomapParentIterator_inEdges, 'childDegree' = InfomapParentIterator_childDegree, 'isLeaf' = InfomapParentIterator_isLeaf, 'isLeafModule' = InfomapParentIterator_isLeafModule, 'isRoot' = InfomapParentIterator_isRoot, 'depth' = InfomapParentIterator_depth, 'firstDepthBelow' = InfomapParentIterator_firstDepthBelow, 'numLeafMembers' = InfomapParentIterator_numLeafMembers, 'isDangling' = InfomapParentIterator_isDangling, 'outDegree' = InfomapParentIterator_outDegree, 'inDegree' = InfomapParentIterator_inDegree, 'degree' = InfomapParentIterator_degree, 'isFirst' = InfomapParentIterator_isFirst, 'isLast' = InfomapParentIterator_isLast, 'childIndex' = InfomapParentIterator_childIndex, 'calculatePath' = InfomapParentIterator_calculatePath, 'infomapChildDegree' = InfomapParentIterator_infomapChildDegree, 'id' = InfomapParentIterator_id, 'initClean' = InfomapParentIterator_initClean, 'sortChildrenOnFlow' = InfomapParentIterator_sortChildrenOnFlow, 'collapseChildren' = InfomapParentIterator_collapseChildren, 'expandChildren' = InfomapParentIterator_expandChildren, 'setChildDegree' = InfomapParentIterator_setChildDegree, 'setNumLeafNodes' = InfomapParentIterator_setNumLeafNodes, 'addChild' = InfomapParentIterator_addChild, 'releaseChildren' = InfomapParentIterator_releaseChildren, 'replaceChildrenWithOneNode' = InfomapParentIterator_replaceChildrenWithOneNode, 'replaceWithChildren' = InfomapParentIterator_replaceWithChildren, 'replaceWithChildrenDebug' = InfomapParentIterator_replaceWithChildrenDebug, 'replaceChildrenWithGrandChildren' = InfomapParentIterator_replaceChildrenWithGrandChildren, 'replaceChildrenWithGrandChildrenDebug' = InfomapParentIterator_replaceChildrenWithGrandChildrenDebug, 'remove' = InfomapParentIterator_remove, 'deleteChildren' = InfomapParentIterator_deleteChildren, 'reserveEdges' = InfomapParentIterator_reserveEdges, 'addOutEdge' = InfomapParentIterator_addOutEdge);
-  vaccessors = c('data', 'index', 'stateId', 'physicalId', 'layerId', 'owner', 'parent', 'previous', '_next', 'firstChild', 'lastChild', 'collapsedFirstChild', 'collapsedLastChild', 'codelength', 'dirty', 'dangling');
+  accessorFuns = list('Equal' = InfomapParentIterator_Equal, 'current' = InfomapParentIterator_current, '__ref__' = InfomapParentIterator___ref__, '__deref__' = InfomapParentIterator___deref__, 'EqualEqual' = InfomapParentIterator_EqualEqual, 'NotEqual' = InfomapParentIterator_NotEqual, 'PlusPlusPrefix' = InfomapParentIterator_PlusPlusPrefix, 'PlusPlusPostfix' = InfomapParentIterator_PlusPlusPostfix, 'stepForward' = InfomapParentIterator_stepForward, 'isEnd' = InfomapParentIterator_isEnd, 'data' = InfomapParentIterator_data_get, 'index' = InfomapParentIterator_index_get, 'dirty' = InfomapParentIterator_dirty_get, 'dangling' = InfomapParentIterator_dangling_get, 'stateId' = InfomapParentIterator_stateId_get, 'physicalId' = InfomapParentIterator_physicalId_get, 'layerId' = InfomapParentIterator_layerId_get, 'owner' = InfomapParentIterator_owner_get, 'parent' = InfomapParentIterator_parent_get, 'previous' = InfomapParentIterator_previous_get, '_next' = InfomapParentIterator__next_get, 'firstChild' = InfomapParentIterator_firstChild_get, 'lastChild' = InfomapParentIterator_lastChild_get, 'codelength' = InfomapParentIterator_codelength_get, 'getMetaData' = InfomapParentIterator_getMetaData, 'getInfomap' = InfomapParentIterator_getInfomap, 'setInfomap' = InfomapParentIterator_setInfomap, 'getInfomapRoot' = InfomapParentIterator_getInfomapRoot, 'disposeInfomap' = InfomapParentIterator_disposeInfomap, 'numPhysicalNodes' = InfomapParentIterator_numPhysicalNodes, 'begin' = InfomapParentIterator_begin, 'end' = InfomapParentIterator_end, 'begin_child' = InfomapParentIterator_begin_child, 'end_child' = InfomapParentIterator_end_child, 'children' = InfomapParentIterator_children, 'infomap_children' = InfomapParentIterator_infomap_children, 'begin_post_depth_first' = InfomapParentIterator_begin_post_depth_first, 'begin_leaf_nodes' = InfomapParentIterator_begin_leaf_nodes, 'begin_leaf_modules' = InfomapParentIterator_begin_leaf_modules, 'begin_tree' = InfomapParentIterator_begin_tree, 'end_tree' = InfomapParentIterator_end_tree, 'infomapTree' = InfomapParentIterator_infomapTree, 'begin_outEdge' = InfomapParentIterator_begin_outEdge, 'end_outEdge' = InfomapParentIterator_end_outEdge, 'begin_inEdge' = InfomapParentIterator_begin_inEdge, 'end_inEdge' = InfomapParentIterator_end_inEdge, 'outEdges' = InfomapParentIterator_outEdges, 'inEdges' = InfomapParentIterator_inEdges, 'childDegree' = InfomapParentIterator_childDegree, 'isLeaf' = InfomapParentIterator_isLeaf, 'isLeafModule' = InfomapParentIterator_isLeafModule, 'isRoot' = InfomapParentIterator_isRoot, 'depth' = InfomapParentIterator_depth, 'firstDepthBelow' = InfomapParentIterator_firstDepthBelow, 'numLeafMembers' = InfomapParentIterator_numLeafMembers, 'isDangling' = InfomapParentIterator_isDangling, 'outDegree' = InfomapParentIterator_outDegree, 'inDegree' = InfomapParentIterator_inDegree, 'degree' = InfomapParentIterator_degree, 'isFirst' = InfomapParentIterator_isFirst, 'isLast' = InfomapParentIterator_isLast, 'childIndex' = InfomapParentIterator_childIndex, 'calculatePath' = InfomapParentIterator_calculatePath, 'infomapChildDegree' = InfomapParentIterator_infomapChildDegree, 'id' = InfomapParentIterator_id, 'initClean' = InfomapParentIterator_initClean, 'sortChildrenOnFlow' = InfomapParentIterator_sortChildrenOnFlow, 'collapseChildren' = InfomapParentIterator_collapseChildren, 'expandChildren' = InfomapParentIterator_expandChildren, 'setChildDegree' = InfomapParentIterator_setChildDegree, 'setNumLeafNodes' = InfomapParentIterator_setNumLeafNodes, 'addChild' = InfomapParentIterator_addChild, 'releaseChildren' = InfomapParentIterator_releaseChildren, 'replaceChildrenWithOneNode' = InfomapParentIterator_replaceChildrenWithOneNode, 'replaceWithChildren' = InfomapParentIterator_replaceWithChildren, 'replaceWithChildrenDebug' = InfomapParentIterator_replaceWithChildrenDebug, 'replaceChildrenWithGrandChildren' = InfomapParentIterator_replaceChildrenWithGrandChildren, 'replaceChildrenWithGrandChildrenDebug' = InfomapParentIterator_replaceChildrenWithGrandChildrenDebug, 'remove' = InfomapParentIterator_remove, 'deleteChildren' = InfomapParentIterator_deleteChildren, 'reserveEdges' = InfomapParentIterator_reserveEdges, 'addOutEdge' = InfomapParentIterator_addOutEdge, 'stateNodes' = InfomapParentIterator_stateNodes_get);
+  vaccessors = c('data', 'index', 'dirty', 'dangling', 'stateId', 'physicalId', 'layerId', 'owner', 'parent', 'previous', '_next', 'firstChild', 'lastChild', 'codelength', 'stateNodes');
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));
@@ -15578,7 +15431,7 @@ setMethod('$', '_p_infomap__InfomapParentIterator', function(x, name)
 setMethod('$<-', '_p_infomap__InfomapParentIterator', function(x, name, value)
 
 {
-  accessorFuns = list('data' = InfomapParentIterator_data_set, 'index' = InfomapParentIterator_index_set, 'stateId' = InfomapParentIterator_stateId_set, 'physicalId' = InfomapParentIterator_physicalId_set, 'layerId' = InfomapParentIterator_layerId_set, 'owner' = InfomapParentIterator_owner_set, 'parent' = InfomapParentIterator_parent_set, 'previous' = InfomapParentIterator_previous_set, '_next' = InfomapParentIterator__next_set, 'firstChild' = InfomapParentIterator_firstChild_set, 'lastChild' = InfomapParentIterator_lastChild_set, 'collapsedFirstChild' = InfomapParentIterator_collapsedFirstChild_set, 'collapsedLastChild' = InfomapParentIterator_collapsedLastChild_set, 'codelength' = InfomapParentIterator_codelength_set, 'dirty' = InfomapParentIterator_dirty_set, 'dangling' = InfomapParentIterator_dangling_set);
+  accessorFuns = list('data' = InfomapParentIterator_data_set, 'index' = InfomapParentIterator_index_set, 'dirty' = InfomapParentIterator_dirty_set, 'dangling' = InfomapParentIterator_dangling_set, 'stateId' = InfomapParentIterator_stateId_set, 'physicalId' = InfomapParentIterator_physicalId_set, 'layerId' = InfomapParentIterator_layerId_set, 'owner' = InfomapParentIterator_owner_set, 'parent' = InfomapParentIterator_parent_set, 'previous' = InfomapParentIterator_previous_set, '_next' = InfomapParentIterator__next_set, 'firstChild' = InfomapParentIterator_firstChild_set, 'lastChild' = InfomapParentIterator_lastChild_set, 'codelength' = InfomapParentIterator_codelength_set);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name, value));
@@ -15593,7 +15446,7 @@ setMethod('[[<-', c('_p_infomap__InfomapParentIterator', 'character'),function(x
 
 {
   name = i;
-  accessorFuns = list('data' = InfomapParentIterator_data_set, 'index' = InfomapParentIterator_index_set, 'stateId' = InfomapParentIterator_stateId_set, 'physicalId' = InfomapParentIterator_physicalId_set, 'layerId' = InfomapParentIterator_layerId_set, 'owner' = InfomapParentIterator_owner_set, 'parent' = InfomapParentIterator_parent_set, 'previous' = InfomapParentIterator_previous_set, '_next' = InfomapParentIterator__next_set, 'firstChild' = InfomapParentIterator_firstChild_set, 'lastChild' = InfomapParentIterator_lastChild_set, 'collapsedFirstChild' = InfomapParentIterator_collapsedFirstChild_set, 'collapsedLastChild' = InfomapParentIterator_collapsedLastChild_set, 'codelength' = InfomapParentIterator_codelength_set, 'dirty' = InfomapParentIterator_dirty_set, 'dangling' = InfomapParentIterator_dangling_set);
+  accessorFuns = list('data' = InfomapParentIterator_data_set, 'index' = InfomapParentIterator_index_set, 'dirty' = InfomapParentIterator_dirty_set, 'dangling' = InfomapParentIterator_dangling_set, 'stateId' = InfomapParentIterator_stateId_set, 'physicalId' = InfomapParentIterator_physicalId_set, 'layerId' = InfomapParentIterator_layerId_set, 'owner' = InfomapParentIterator_owner_set, 'parent' = InfomapParentIterator_parent_set, 'previous' = InfomapParentIterator_previous_set, '_next' = InfomapParentIterator__next_set, 'firstChild' = InfomapParentIterator_firstChild_set, 'lastChild' = InfomapParentIterator_lastChild_set, 'codelength' = InfomapParentIterator_codelength_set);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name, value));
@@ -16631,13 +16484,13 @@ class(`StateNetwork_addPhysicalNode__SWIG_3`) = c("SWIGFunction", class('StateNe
   s_arg3 = as(s_arg3, "character"); 
   ;ans = .Call('R_swig_StateNetwork_addName', self, id, s_arg3, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_std__pairT_std__mapT_unsigned_int_std__string_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__string_t_t_t__iterator_bool_t", ref=ans);
+  else new("_p_std__pairT_IdMapT_std__string_t__iterator_bool_t", ref=ans);
   
   ans
   
 }
 
-attr(`StateNetwork_addName`, 'returnType') = '_p_std__pairT_std__mapT_unsigned_int_std__string_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__string_t_t_t__iterator_bool_t'
+attr(`StateNetwork_addName`, 'returnType') = '_p_std__pairT_IdMapT_std__string_t__iterator_bool_t'
 attr(`StateNetwork_addName`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'character')
 class(`StateNetwork_addName`) = c("SWIGFunction", class('StateNetwork_addName'))
 
@@ -17178,55 +17031,40 @@ class(`StateNetwork_outWeights`) = c("SWIGFunction", class('StateNetwork_outWeig
 
 # Start of StateNetwork_names
 
-`StateNetwork_names__SWIG_0` = function(self, .copy = FALSE)
+`StateNetwork_names` = function(self, .copy = FALSE)
 {
   if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_StateNetwork_names__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
+  ;.Call('R_swig_StateNetwork_names', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`StateNetwork_names`, 'returnType') = 'character'
+attr(`StateNetwork_names`, "inputTypes") = c('_p_infomap__StateNetwork')
+class(`StateNetwork_names`) = c("SWIGFunction", class('StateNetwork_names'))
+
+# Start of StateNetwork_findName
+
+`StateNetwork_findName` = function(self, physId)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  physId = as.integer(physId);
+  
+  if(length(physId) > 1) {
+    warning("using only the first element of physId");
+  };
+  
+  ;ans = .Call('R_swig_StateNetwork_findName', self, physId, PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_std__mapT_unsigned_int_std__string_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__string_t_t_t", ref=ans);
+  else new("_p_std__string", ref=ans);
   
   ans
   
 }
 
-attr(`StateNetwork_names__SWIG_0`, 'returnType') = '_p_std__mapT_unsigned_int_std__string_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__string_t_t_t'
-attr(`StateNetwork_names__SWIG_0`, "inputTypes") = c('_p_infomap__StateNetwork')
-class(`StateNetwork_names__SWIG_0`) = c("SWIGFunction", class('StateNetwork_names__SWIG_0'))
+attr(`StateNetwork_findName`, 'returnType') = 'character'
+attr(`StateNetwork_findName`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer')
+class(`StateNetwork_findName`) = c("SWIGFunction", class('StateNetwork_findName'))
 
-# Start of StateNetwork_names
-
-`StateNetwork_names__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_StateNetwork_names__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`StateNetwork_names__SWIG_1`, 'returnType') = 'character'
-attr(`StateNetwork_names__SWIG_1`, "inputTypes") = c('_p_infomap__StateNetwork')
-class(`StateNetwork_names__SWIG_1`) = c("SWIGFunction", class('StateNetwork_names__SWIG_1'))
-
-`StateNetwork_names` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) {
-      f <- StateNetwork_names__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) {
-      f <- StateNetwork_names__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for StateNetwork_names with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
 # Start of StateNetwork_haveFlowConvergence
 
 `StateNetwork_haveFlowConvergence` = function(self, .copy = FALSE)
@@ -17527,7 +17365,7 @@ class(`StateNetwork_writePajekNetwork__SWIG_1`) = c("SWIGFunction", class('State
 setMethod('$', '_p_infomap__StateNetwork', function(x, name)
 
 {
-  accessorFuns = list('setConfig' = StateNetwork_setConfig, 'addStateNode' = StateNetwork_addStateNode, 'addNode' = StateNetwork_addNode, 'addPhysicalNode' = StateNetwork_addPhysicalNode, 'addName' = StateNetwork_addName, 'addLink' = StateNetwork_addLink, 'addLinks' = StateNetwork_addLinks, 'addNodes' = StateNetwork_addNodes, 'addStateNodes' = StateNetwork_addStateNodes, 'addNames' = StateNetwork_addNames, 'removeLink' = StateNetwork_removeLink, 'undirectedToDirected' = StateNetwork_undirectedToDirected, 'clear' = StateNetwork_clear, 'clearLinks' = StateNetwork_clearLinks, 'nodes' = StateNetwork_nodes, 'numNodes' = StateNetwork_numNodes, 'numPhysicalNodes' = StateNetwork_numPhysicalNodes, 'numAggregatedLinks' = StateNetwork_numAggregatedLinks, 'numLinks' = StateNetwork_numLinks, 'sumLinkWeight' = StateNetwork_sumLinkWeight, 'numSelfLinks' = StateNetwork_numSelfLinks, 'sumSelfLinkWeight' = StateNetwork_sumSelfLinkWeight, 'sumWeightedDegree' = StateNetwork_sumWeightedDegree, 'sumDegree' = StateNetwork_sumDegree, 'outWeights' = StateNetwork_outWeights, 'names' = StateNetwork_names, 'haveFlowConvergence' = StateNetwork_haveFlowConvergence, 'flowConverged' = StateNetwork_flowConverged, 'flowIterations' = StateNetwork_flowIterations, 'flowError' = StateNetwork_flowError, 'flowRate' = StateNetwork_flowRate, 'flowAccelerated' = StateNetwork_flowAccelerated, 'flowAcceleratedIterations' = StateNetwork_flowAcceleratedIterations, 'haveNodeWeights' = StateNetwork_haveNodeWeights, 'haveStateNodeWeights' = StateNetwork_haveStateNodeWeights, 'haveFileInput' = StateNetwork_haveFileInput, 'metaData' = StateNetwork_metaData, 'haveDirectedInput' = StateNetwork_haveDirectedInput, 'haveMemoryInput' = StateNetwork_haveMemoryInput, 'higherOrderInputMethodCalled' = StateNetwork_higherOrderInputMethodCalled, 'isBipartite' = StateNetwork_isBipartite, 'bipartiteStartId' = StateNetwork_bipartiteStartId, 'setBipartiteStartId' = StateNetwork_setBipartiteStartId, 'writeStateNetwork' = StateNetwork_writeStateNetwork, 'writePajekNetwork' = StateNetwork_writePajekNetwork);
+  accessorFuns = list('setConfig' = StateNetwork_setConfig, 'addStateNode' = StateNetwork_addStateNode, 'addNode' = StateNetwork_addNode, 'addPhysicalNode' = StateNetwork_addPhysicalNode, 'addName' = StateNetwork_addName, 'addLink' = StateNetwork_addLink, 'addLinks' = StateNetwork_addLinks, 'addNodes' = StateNetwork_addNodes, 'addStateNodes' = StateNetwork_addStateNodes, 'addNames' = StateNetwork_addNames, 'removeLink' = StateNetwork_removeLink, 'undirectedToDirected' = StateNetwork_undirectedToDirected, 'clear' = StateNetwork_clear, 'clearLinks' = StateNetwork_clearLinks, 'nodes' = StateNetwork_nodes, 'numNodes' = StateNetwork_numNodes, 'numPhysicalNodes' = StateNetwork_numPhysicalNodes, 'numAggregatedLinks' = StateNetwork_numAggregatedLinks, 'numLinks' = StateNetwork_numLinks, 'sumLinkWeight' = StateNetwork_sumLinkWeight, 'numSelfLinks' = StateNetwork_numSelfLinks, 'sumSelfLinkWeight' = StateNetwork_sumSelfLinkWeight, 'sumWeightedDegree' = StateNetwork_sumWeightedDegree, 'sumDegree' = StateNetwork_sumDegree, 'outWeights' = StateNetwork_outWeights, 'names' = StateNetwork_names, 'findName' = StateNetwork_findName, 'haveFlowConvergence' = StateNetwork_haveFlowConvergence, 'flowConverged' = StateNetwork_flowConverged, 'flowIterations' = StateNetwork_flowIterations, 'flowError' = StateNetwork_flowError, 'flowRate' = StateNetwork_flowRate, 'flowAccelerated' = StateNetwork_flowAccelerated, 'flowAcceleratedIterations' = StateNetwork_flowAcceleratedIterations, 'haveNodeWeights' = StateNetwork_haveNodeWeights, 'haveStateNodeWeights' = StateNetwork_haveStateNodeWeights, 'haveFileInput' = StateNetwork_haveFileInput, 'metaData' = StateNetwork_metaData, 'haveDirectedInput' = StateNetwork_haveDirectedInput, 'haveMemoryInput' = StateNetwork_haveMemoryInput, 'higherOrderInputMethodCalled' = StateNetwork_higherOrderInputMethodCalled, 'isBipartite' = StateNetwork_isBipartite, 'bipartiteStartId' = StateNetwork_bipartiteStartId, 'setBipartiteStartId' = StateNetwork_setBipartiteStartId, 'writeStateNetwork' = StateNetwork_writeStateNetwork, 'writePajekNetwork' = StateNetwork_writePajekNetwork);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));
