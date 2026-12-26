@@ -115,6 +115,12 @@ protected:
 
   virtual void moveActiveNodesToPredefinedModules(const std::vector<unsigned int>& modules) = 0;
 
+  // Right after initPartition(): put the active nodes of each group in one module, group by
+  // group, and keep each merge that shortens the code. With `maxCodebookIncrease`, a merge
+  // must also add less than its group's entry to the codelength outside the index codebook.
+  // Returns the number of groups merged.
+  virtual unsigned int mergeActiveNodeGroups(const std::vector<unsigned int>& groups, const std::vector<double>* maxCodebookIncrease) = 0;
+
   virtual unsigned int optimizeActiveNetwork() = 0;
 
   virtual unsigned int tryMoveEachNodeIntoBestModule() = 0;

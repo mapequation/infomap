@@ -9,6 +9,7 @@
 # reference: v2.15.1
 id	changes	explained_by
 ninetriangles	codelength,tree	#1075
+ninetriangles-2	codelength,tree	#1555
 ninetriangles-n5	codelength,tree	#1075
 ninetriangles-m05	codelength,tree	#1075
 ninetriangles-ec	codelength,tree	#1033 #1291
@@ -16,4 +17,5 @@ ninetriangles-vmt	codelength,tree	#1075 #1270
 ninetriangles-pm2	codelength,tree	#1298
 ninetriangles-meta	codelength,tree	#1075 #1143
 unbalanced_hierarchy	codelength,tree	#1075
+unbalanced_hierarchy-2	codelength,tree	#1555
 modular_wd-outdirdir	codelength,tree	#1553

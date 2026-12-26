@@ -538,10 +538,10 @@ private:
   // ===================================================
 
   InfomapBase& initNetwork(Network& network);
-  InfomapBase& initNetwork(InfoNode& parent, bool asSuperNetwork = false);
+  InfomapBase& initNetwork(InfoNode& parent, bool asSuperNetwork = false, bool onlyLinkedNodes = false);
 
   void generateSubNetwork(Network& network);
-  void generateSubNetwork(InfoNode& parent);
+  void generateSubNetwork(InfoNode& parent, bool onlyLinkedNodes = false);
 
   /**
    * Init categorical meta data on all nodes from a file with the following format:
@@ -757,6 +757,29 @@ private:
 
   unsigned int coarseTune();
 
+  // A two-level search on the network of top modules
+  struct SuperModuleSearch {
+    std::vector<unsigned int> superModules; // The super module of each top module
+    std::vector<double> superModuleCodelengths; // The index codebook of each super module above its modules
+    unsigned int numSuperModules = 0;
+    double codelength = 0.0;
+    double indexCodelength = 0.0;
+  };
+
+  // With onlyLinkedModules the search leaves out the modules without links to other
+  // modules, which end alone in it either way. Its codelengths then cover the searched
+  // modules only, so the result serves as merge candidates and not as a level of the tree.
+  SuperModuleSearch searchSuperModules(bool onlyLinkedModules = false);
+
+  /**
+   * Merge the modules that the super-module search puts in the same super module,
+   * one super module at a time, where the merged module shortens the two-level code.
+   * A multilevel search keeps the super modules that code shorter as a level above
+   * their modules.
+   * @return the number of super modules merged into one module
+   */
+  unsigned int mergeSuperModules();
+
   /**
    * Set the index of each child to its sub-module, as findSubModules does, for the modules
    * that the last coarse-tuning searched as they are now. Expects the index of each leaf
@@ -780,6 +803,11 @@ private:
   void moveActiveNodesToPredefinedModules(const std::vector<unsigned int>& modules)
   {
     return m_optimizer->moveActiveNodesToPredefinedModules(modules);
+  }
+
+  unsigned int mergeActiveNodeGroups(const std::vector<unsigned int>& groups, const std::vector<double>* maxCodebookIncrease)
+  {
+    return m_optimizer->mergeActiveNodeGroups(groups, maxCodebookIncrease);
   }
 
   void consolidateModules(bool replaceExistingModules = true)
@@ -996,6 +1024,9 @@ protected:
   SearchedModules m_searchedModules;
 
   bool m_isCoarseTune = false;
+  // The search mergeSuperModules ended on without merging, for findHierarchicalSuperModules
+  SuperModuleSearch m_superModuleSearch;
+  bool m_haveSuperModuleSearch = false;
   unsigned int m_aggregationLevel = 0;
   //! Whether the objective's network-level terms currently describe the leaf network (#831).
   bool m_objectiveTermsAreForLeafNetwork = false;
