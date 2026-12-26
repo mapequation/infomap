@@ -2747,6 +2747,47 @@ TEST_CASE("Hierarchical partition is invariant to the OpenMP thread count [fast]
   CHECK(std::get<2>(parallelResult) == std::get<2>(serialResult));
 }
 
+TEST_CASE("The recursive search finds all levels of a large nested network [fast][core][partition]")
+{
+  // Two halves of 1280 nodes: cliques of five nodes in a tree where four parts at each level
+  // form a ring. A top module is large enough for the recursion to start from the modules
+  // that the two-level search found, and the cliques, which cannot be split, are passed over.
+  constexpr unsigned int cliqueSize = 5;
+  constexpr unsigned int numNodes = 2 * 256 * cliqueSize;
+  InfomapWrapper im("--silent --seed 1 --num-trials 1 --no-file-output");
+  for (unsigned int first = 0; first < numNodes; first += cliqueSize) {
+    for (unsigned int i = 0; i < cliqueSize; ++i) {
+      for (unsigned int j = i + 1; j < cliqueSize; ++j)
+        im.addLink(first + i, first + j, 1.0);
+    }
+  }
+  double weight = 1.0;
+  for (unsigned int partSize = cliqueSize; partSize < numNodes / 2; partSize *= 4) {
+    for (unsigned int first = 0; first < numNodes; first += partSize) {
+      const unsigned int parent = first - first % (4 * partSize);
+      im.addLink(first + partSize / 2, parent + (first - parent + partSize) % (4 * partSize) + partSize / 2, weight);
+    }
+    weight *= 0.8;
+  }
+  im.addLink(0, numNodes / 2, 0.1);
+  im.run();
+
+  infomap::test::checkRunSanity(im);
+  CHECK(im.maxTreeDepth() > 3);
+  std::map<const InfoNode*, std::set<unsigned int>> cliquesOf;
+  double sumCodelength = 0.0;
+  for (auto& node : im.root().infomapTree()) {
+    if (node.isLeaf())
+      cliquesOf[node.parent].insert(node.stateId / cliqueSize);
+    else
+      sumCodelength += im.calcCodelength(node);
+  }
+  CHECK(cliquesOf.size() == numNodes / cliqueSize);
+  for (const auto& cliques : cliquesOf)
+    CHECK(cliques.second.size() == 1);
+  infomap::test::checkApproxCodelength(im.codelength(), sumCodelength);
+}
+
 TEST_CASE("Aggregation stops at the first pass that merges nothing [fast][core][partition]")
 {
   // A slightly negative single-node threshold makes every rescoring of an unchanged
