@@ -28,13 +28,13 @@ namespace infomap {
 inline void adviseHugePages(void* block, std::size_t numBytes) noexcept
 {
 #if defined(__linux__) && defined(MADV_HUGEPAGE)
-  constexpr std::uintptr_t hugePage = std::uintptr_t { 1 } << 21;
+  constexpr std::size_t hugePage = std::size_t { 1 } << 21;
   if (numBytes < 2 * hugePage)
     return;
-  const auto address = reinterpret_cast<std::uintptr_t>(block);
-  const std::uintptr_t begin = (address + hugePage - 1) & ~(hugePage - 1);
-  const std::uintptr_t end = (address + numBytes) & ~(hugePage - 1);
-  ::madvise(reinterpret_cast<void*>(begin), end - begin, MADV_HUGEPAGE);
+  // Only whole huge pages count, and the address has to be on a page boundary
+  const std::size_t offset = reinterpret_cast<std::uintptr_t>(block) % hugePage;
+  const std::size_t skipped = offset == 0 ? 0 : hugePage - offset;
+  ::madvise(static_cast<unsigned char*>(block) + skipped, (numBytes - skipped) / hugePage * hugePage, MADV_HUGEPAGE);
 #else
   static_cast<void>(block);
   static_cast<void>(numBytes);
