@@ -538,6 +538,8 @@ void Network::generateStateNetworkFromMultilayerWithSimulatedInterLinksBasedOnLa
 
 namespace {
 
+  constexpr unsigned int noStateId = std::numeric_limits<unsigned int>::max();
+
   // The links of one layer in sorted rows, by the index of the node in the layer
   struct LayerLinks {
     unsigned int layerId = 0;
@@ -735,7 +737,6 @@ bool Network::generateImplicitStateNetworkFromMultilayer()
 
   // Create the state nodes in the order the expansion creates them, so that they get the
   // same ids: each node of each layer, followed the first time by its neighbours in all layers.
-  constexpr unsigned int noStateId = std::numeric_limits<unsigned int>::max();
   for (auto& layer : layers) {
     layer.stateIds.assign(layer.numNodes(), noStateId);
   }
