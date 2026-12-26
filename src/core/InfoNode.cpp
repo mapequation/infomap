@@ -33,6 +33,7 @@ void InfoNode::destroyNode(InfoNode* node) noexcept
 
 InfoNode::~InfoNode() noexcept
 {
+  releaseEdges();
   disposeInfomap();
   deleteChildren();
 
@@ -54,10 +55,13 @@ void InfoNode::reserveEdges(unsigned int numOutEdges, unsigned int numInEdges)
     return;
   numOutEdges = std::max(numOutEdges, m_outCapacity);
   numInEdges = std::max(numInEdges, m_inCapacity);
-  std::unique_ptr<InfoEdge[]> edges(new InfoEdge[static_cast<std::size_t>(numOutEdges) + numInEdges]);
-  std::copy(begin_outEdge(), end_outEdge(), edges.get());
-  std::copy(begin_inEdge(), end_inEdge(), edges.get() + numOutEdges);
-  m_edges = std::move(edges);
+  auto* edges = new InfoEdge[static_cast<std::size_t>(numOutEdges) + numInEdges];
+  std::copy(begin_outEdge(), end_outEdge(), edges);
+  std::copy(begin_inEdge(), end_inEdge(), edges + numOutEdges);
+  if (m_ownsEdges)
+    delete[] m_edges;
+  m_edges = edges;
+  m_ownsEdges = true;
   m_outCapacity = numOutEdges;
   m_inCapacity = numInEdges;
 }
@@ -360,8 +364,7 @@ void InfoNode::renew(const FlowData& flowData) noexcept
   lossyFlowLogFlow = 0.0;
 #endif
   m_numLeafMembers = 0;
-  m_edges.reset();
-  m_outCapacity = m_inCapacity = m_outDegree = m_inDegree = 0;
+  releaseEdges();
 }
 
 void InfoNode::replaceChildrenWithGrandChildrenDebug() noexcept

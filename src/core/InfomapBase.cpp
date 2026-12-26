@@ -2757,13 +2757,17 @@ void InfomapBase::generateSubNetwork(Network& network)
       entropies[i] = sumWeight[i] > 1e-9 ? (entropies[i] + infomath::plogp(sumWeight[i])) / sumWeight[i] : 0;
   }
 
+  if (!useVirtualLeafEdges)
+    m_leafEdges.reset(new InfoEdge[std::accumulate(outDegree.begin(), outDegree.end(), std::accumulate(inDegree.begin(), inDegree.end(), std::size_t { 0 }))]);
+  InfoEdge* nextEdges = m_leafEdges.get();
+
   double maxEntropy = 0.0;
   double maxFlow = 0.0;
   double entropyRate = 0.0;
   for (unsigned int i = 0; i < numNodes; ++i) {
     InfoNode& node = *m_leafNodes[i];
     if (!useVirtualLeafEdges)
-      node.reserveEdges(outDegree[i], inDegree[i]);
+      nextEdges = node.useEdgeBlock(nextEdges, outDegree[i], inDegree[i]);
     maxEntropy = std::max(maxEntropy, entropies[i]);
     entropyRate += node.data.flow * entropies[i];
     maxFlow = std::max(maxFlow, node.data.flow);
@@ -2871,11 +2875,14 @@ void InfomapBase::generateSubNetwork(InfoNode& parent)
 
   Console::detail(1, "generate sub network with {} nodes", numNodes);
 
+  m_leafEdges.reset(new InfoEdge[std::accumulate(outDegree.begin(), outDegree.end(), std::accumulate(inDegree.begin(), inDegree.end(), std::size_t { 0 }))]);
+  InfoEdge* nextEdges = m_leafEdges.get();
+
   childIndex = 0;
   for (InfoNode& node : parent) {
     auto* clonedNode = &allocNode(node);
     clonedNode->initClean();
-    clonedNode->reserveEdges(outDegree[childIndex], inDegree[childIndex]);
+    nextEdges = clonedNode->useEdgeBlock(nextEdges, outDegree[childIndex], inDegree[childIndex]);
     m_root.addChild(clonedNode);
     node.index = childIndex;
     m_leafNodes[childIndex] = clonedNode;

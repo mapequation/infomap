@@ -115,10 +115,11 @@ public:
 
 private:
   bool m_childrenChanged = false;
+  bool m_ownsEdges = false; // or else they are in a block that the Infomap instance owns
   // The out-edges and in-edges in one block, the in-edges from m_outCapacity on.
   // The degrees of a node are known before its edges are added (see reserveEdges),
   // so the block has no slack and never moves while the edges of a level are built.
-  std::unique_ptr<InfoEdge[]> m_edges;
+  InfoEdge* m_edges = nullptr;
   unsigned int m_outCapacity = 0;
   unsigned int m_inCapacity = 0;
   unsigned int m_outDegree = 0;
@@ -370,13 +371,13 @@ public:
 
   // ---------------------------- Graph iterators ----------------------------
 
-  edge_iterator begin_outEdge() noexcept { return m_edges.get(); }
+  edge_iterator begin_outEdge() noexcept { return m_edges; }
 
-  edge_iterator end_outEdge() noexcept { return m_edges.get() + m_outDegree; }
+  edge_iterator end_outEdge() noexcept { return m_edges + m_outDegree; }
 
-  edge_iterator begin_inEdge() noexcept { return m_edges.get() + m_outCapacity; }
+  edge_iterator begin_inEdge() noexcept { return m_edges + m_outCapacity; }
 
-  edge_iterator end_inEdge() noexcept { return m_edges.get() + m_outCapacity + m_inDegree; }
+  edge_iterator end_inEdge() noexcept { return m_edges + m_outCapacity + m_inDegree; }
 
   edge_iterator_wrapper outEdges() noexcept { return { begin_outEdge(), end_outEdge() }; }
 
@@ -547,6 +548,20 @@ public:
    */
   void reserveEdges(unsigned int numOutEdges, unsigned int numInEdges);
 
+#ifndef SWIG
+  /**
+   * Take this many edges at the front of the block, which has to outlive the node, for the
+   * out-edges and in-edges of a node that has none. Return the rest of the block.
+   */
+  InfoEdge* useEdgeBlock(InfoEdge* block, unsigned int numOutEdges, unsigned int numInEdges) noexcept
+  {
+    m_edges = block;
+    m_outCapacity = numOutEdges;
+    m_inCapacity = numInEdges;
+    return block + numOutEdges + numInEdges;
+  }
+#endif
+
   /**
    * List a link from this node to target at both ends.
    */
@@ -562,6 +577,15 @@ public:
 
 private:
   void calcChildDegree() noexcept;
+
+  void releaseEdges() noexcept
+  {
+    if (m_ownsEdges)
+      delete[] m_edges;
+    m_edges = nullptr;
+    m_ownsEdges = false;
+    m_outCapacity = m_inCapacity = m_outDegree = m_inDegree = 0;
+  }
 
   // Destroy a node through its owning pool, or via plain delete if it was not
   // pool-allocated (e.g. a standalone node built in a test). Lets InfoNode stay
