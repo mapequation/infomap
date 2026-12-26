@@ -74,6 +74,17 @@ void ColumnarStack::setFlat(std::vector<int> leafModule, int K)
   resetSavedFlags();
 }
 
+void ColumnarStack::keepBottomLevel()
+{
+  assert(hasModules());
+  if (numLevels() == 2)
+    return;
+  saveWhole();
+  m_levels.resize(2);
+  m_assign.resize(1);
+  resetSavedFlags();
+}
+
 bool ColumnarStack::setFromLeafPaths(const std::vector<std::vector<int>>& leafPaths)
 {
   const int nLeaves = m_leaf->n;

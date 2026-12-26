@@ -336,6 +336,18 @@ unsigned int ColumnarTwoLevel::moveLoop(unsigned int sweepCap)
   }
 }
 
+namespace {
+  constexpr int kPrefetchDistance = 4;
+
+  template <typename T>
+  INFOMAP_ALWAYS_INLINE inline void prefetchRange(const T* first, const T* last)
+  {
+    constexpr std::ptrdiff_t perLine = 64 / sizeof(T);
+    for (; first < last; first += perLine)
+      INFOMAP_PREFETCH(first);
+  }
+} // namespace
+
 template <ColumnarBoundaryFlow::TeleportKind Tele, bool LinklessPartners>
 unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
 {
@@ -407,21 +419,25 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
     const ModuleFlow* const moduleFlow = m_moduleFlow.data();
     const int cMod = module[u];
     const std::size_t numCorr = corr.size();
-    scratch.startVisit(numCorr);
+    MoveCandidates& candidates = scratch.candidates;
+    scratch.startVisit(numCorr, static_cast<std::size_t>(level.outStart[u + 1] - level.outStart[u] + level.inStart[u + 1] - level.inStart[u]));
 
     // Accumulate flow between u and each neighbouring module.
     {
       const int* const target = level.outTarget.data();
       const double* const flow = level.outFlow.data();
       for (int k = level.outStart[u], end = level.outStart[u + 1]; k < end; ++k)
-        scratch.candidate(module[target[k]]).exit += flow[k];
+        candidates.linked(module[target[k]]).exit += flow[k];
     }
     {
       const int* const target = level.inTarget.data();
       const double* const flow = level.inFlow.data();
       for (int k = level.inStart[u], end = level.inStart[u + 1]; k < end; ++k)
-        scratch.candidate(module[target[k]]).enter += flow[k];
+        candidates.linked(module[target[k]]).enter += flow[k];
     }
+    candidates.finishLinked();
+    for (const MoveCandidate& c : candidates.list)
+      INFOMAP_PREFETCH(&moduleFlow[c.module]);
 
     // Option to move to an empty module (if not already alone). Suppressed
     // during a purify-only polish (regroup ladder): there the loop's job is
@@ -429,7 +445,7 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
     // basin the seed was chosen against — the ladder's earlier rungs already
     // offer every finer scale as its own gated candidate.
     if (!m_noEmptyTargets && m_mMembers[cMod] > 1 && !m_emptyModules.empty())
-      scratch.candidate(m_emptyModules.back());
+      candidates.add(m_emptyModules.back());
 
     // Candidates a correction proposes beyond the link neighbourhood (Mem: the
     // main module of the state's physical node). These carry no direct flow to u
@@ -439,7 +455,7 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
         scratch.proposed.clear();
         c->proposeMoveTargets(u, scratch.proposed);
         for (int m : scratch.proposed)
-          scratch.candidate(m);
+          candidates.add(m);
       }
     }
 
@@ -459,14 +475,14 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
     constexpr int kLinklessCandidates = 5;
     if (isLinkless(u))
       for (int r = 1; r <= kLinklessCandidates; ++r)
-        scratch.candidate(module[order[(idx + r) % n]]);
+        candidates.add(module[order[(idx + r) % n]]);
 
     // The link flow between u and module m, a candidate or its own.
     const auto linkFlow = [&](int m) {
-      const int place = scratch.slot[static_cast<std::size_t>(m)];
+      const int place = candidates.slot[static_cast<std::size_t>(m)];
       if (place == 0)
         return 0.0;
-      const MoveScratch::Candidate& c = scratch.candidates[static_cast<std::size_t>(place - 1)];
+      const MoveCandidate& c = candidates.list[static_cast<std::size_t>(place - 1)];
       return c.enter + c.exit;
     };
     int bestMod = cMod;
@@ -483,26 +499,72 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
     const double enterFlow_log_enterFlow = m_enterFlow_log_enterFlow;
     const ModuleFlow& own = moduleFlow[cMod];
     const OldSideTerms oldSide = hoistOldSide(curEnter, curExit, curFlow, own, deltaOld);
-    ColumnarCorrection* const* const correction = corr.data();
-    ColumnarCorrection::VisitCache* const visitCache = scratch.visit.data();
-    for (const MoveScratch::Candidate& candidate : scratch.candidates) {
-      const int m = candidate.module;
+    const double oldSideDelta = (own.enterLogEnter - oldSide.plogpOldEnterAfter) + (own.exitLogExit - oldSide.plogpOldExitAfter) - (own.flowLogFlow - oldSide.plogpOldEFAfter);
+
+    const std::size_t numCandidates = candidates.list.size();
+    const MoveCandidate* const candidate = candidates.list.data();
+    if (scratch.deltas.size() < numCandidates)
+      scratch.deltas.resize(numCandidates);
+    double* const deltas = scratch.deltas.data();
+    if (scratch.corrDeltas.size() < numCorr * numCandidates)
+      scratch.corrDeltas.resize(numCorr * numCandidates);
+    double* const corrDeltas = scratch.corrDeltas.data();
+    for (std::size_t c = 0; c < numCorr; ++c)
+      corr[c]->moveDeltas(u, cMod, candidates, m_module, scratch.visit[c], corrDeltas + c * numCandidates);
+
+    // Link plus recorded-teleport flow between u and a candidate.
+    const auto flowTo = [&](std::size_t i) {
+      double flow = candidate[i].enter + candidate[i].exit;
+      if (Tele != ColumnarBoundaryFlow::TeleportKind::none)
+        flow += m_tele.betweenAs<Tele>(level, u, candidate[i].module);
+      return flow;
+    };
+    const auto price = [&](std::size_t i) {
+      double dl = deltaCodelengthMovingNode(
+          enterFlow, enterFlow_log_enterFlow, curEnter, curExit, curFlow, own, oldSide, moduleFlow[candidate[i].module], deltaOld, flowTo(i));
+      for (std::size_t c = 0; c < numCorr; ++c)
+        dl += corrDeltas[c * numCandidates + i];
+      return dl;
+    };
+
+    // Most candidates are worse than the best one by a wide margin. A lower bound of what
+    // each gives, which takes no logarithm, tells them apart. The one with the lowest bound
+    // is priced first, and then only those whose bound does not already put them behind it
+    // or behind staying: they can neither win nor tie.
+    std::size_t likely = numCandidates;
+    double lowest = std::numeric_limits<double>::infinity();
+    for (std::size_t i = 0; i < numCandidates; ++i) {
+      if (candidate[i].module == cMod) {
+        deltas[i] = std::numeric_limits<double>::infinity();
+        continue;
+      }
+      double bound = deltaCodelengthLowerBound(
+          enterFlow, enterFlow_log_enterFlow, curEnter, curExit, curFlow, oldSideDelta, moduleFlow[candidate[i].module], deltaOld, flowTo(i));
+      for (std::size_t c = 0; c < numCorr; ++c) {
+        const double delta = corrDeltas[c * numCandidates + i];
+        bound += delta - kBoundRounding * std::abs(delta);
+      }
+      deltas[i] = bound - kBoundRounding;
+      if (deltas[i] < lowest) {
+        lowest = deltas[i];
+        likely = i;
+      }
+    }
+    const double likelyDelta = likely != numCandidates ? price(likely) : 0.0;
+    const double worse = std::min(0.0, likelyDelta) + kMinSingleImprovement;
+
+    for (std::size_t i = 0; i < numCandidates; ++i) {
+      const int m = candidate[i].module;
       if (m == cMod)
         continue;
-      double deltaNew = candidate.enter + candidate.exit;
-      if (Tele != ColumnarBoundaryFlow::TeleportKind::none)
-        deltaNew += m_tele.betweenAs<Tele>(level, u, m);
-      double dl = deltaCodelengthMovingNode(
-          enterFlow, enterFlow_log_enterFlow, curEnter, curExit, curFlow, own, oldSide, moduleFlow[m], deltaOld, deltaNew);
-      for (std::size_t i = 0; i < numCorr; ++i)
-        dl += correction[i]->moveDelta(u, cMod, m, visitCache[i]);
+      const double dl = i == likely ? likelyDelta : (deltas[i] > worse ? deltas[i] : price(i));
       if (dl < bestDelta - kMinSingleImprovement) {
         bestDelta = dl;
         bestMod = m;
       }
       // This tie-break stays on link exit flow only.
-      if (candidate.exit > strongestExit) {
-        strongestExit = candidate.exit;
+      if (candidate[i].exit > strongestExit) {
+        strongestExit = candidate[i].exit;
         strongestMod = m;
         strongestDelta = dl;
       }
@@ -622,6 +684,22 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
   std::vector<int> round; // positions in `order`
   std::vector<Proposal> ahead;
 
+  // The units are visited in random order, so on a network larger than the cache a visit
+  // starts by waiting for the unit's links. Ask for them kPrefetchDistance visits ahead.
+  const auto prefetchVisit = [&](int idx) {
+    if (idx + kPrefetchDistance >= n)
+      return;
+    const int u = order[static_cast<std::size_t>(idx + kPrefetchDistance)];
+    if (!dirty[static_cast<std::size_t>(u)])
+      return;
+    prefetchRange(level.outTarget.data() + level.outStart[u], level.outTarget.data() + level.outStart[u + 1]);
+    prefetchRange(level.outFlow.data() + level.outStart[u], level.outFlow.data() + level.outStart[u + 1]);
+    prefetchRange(level.inTarget.data() + level.inStart[u], level.inTarget.data() + level.inStart[u + 1]);
+    prefetchRange(level.inFlow.data() + level.inStart[u], level.inFlow.data() + level.inStart[u + 1]);
+    for (auto* c : corr)
+      c->prefetchMoveDeltas(u);
+  };
+
   // Price and settle one unit now.
   const auto visit = [&](int idx) {
     if (proposeExtra)
@@ -640,6 +718,7 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
       int visited = 1, moved = 0;
       if (roundSize == 1) {
         const int idx = next++;
+        prefetchVisit(idx);
         if (!dirty[order[idx]])
           continue;
         moved = visit(idx) == Outcome::moved ? 1 : 0;
