@@ -122,7 +122,7 @@
     "jsdom": "^31.0.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.5",
-    "rollup": "^4.52.4",
+    "rollup": "^5.2.1",
     "rollup-plugin-esbuild": "^6.2.1",
     "typescript": "^7.0.2",
     "vitest": "^5.0.0"
