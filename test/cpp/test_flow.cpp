@@ -754,6 +754,50 @@ std::map<unsigned int, double> leafFlows(InfomapWrapper& im)
 }
 } // namespace
 
+TEST_CASE("Directed flow is PageRank for targets with equal and unequal numbers of links [fast][core][flow]")
+{
+  // The step sums eight targets with the same number of links at a time. Of the 40 nodes,
+  // 0-18 have two in-links each (two groups and three left over), 19-28 one, 29 all the
+  // rest and 30-39 none. Node 29 has no out-links.
+  constexpr unsigned int numNodes = 40;
+  std::vector<std::tuple<unsigned int, unsigned int, double>> links;
+  for (unsigned int i = 0; i < 19; ++i) {
+    links.emplace_back(30 + i % 10, i, 1.0 + i);
+    links.emplace_back((i + 1) % 19, i, 2.0);
+  }
+  for (unsigned int i = 19; i < 29; ++i) {
+    links.emplace_back(i - 19, i, 0.5 * i);
+  }
+  for (unsigned int i = 0; i < numNodes; ++i) {
+    if (i != 29)
+      links.emplace_back(i, 29, 1.0);
+  }
+
+  InfomapWrapper im(infomap::test::defaultFlags("--directed --to-nodes --recorded-teleportation --teleportation-probability 0.2"));
+  std::vector<double> outWeight(numNodes, 0.0);
+  for (const auto& link : links) {
+    im.addLink(std::get<0>(link), std::get<1>(link), std::get<2>(link));
+    outWeight[std::get<0>(link)] += std::get<2>(link);
+  }
+  im.run();
+
+  std::vector<double> flow(numNodes, 1.0 / numNodes);
+  for (unsigned int iteration = 0; iteration < 200; ++iteration) {
+    std::vector<double> next(numNodes, (0.2 + 0.8 * flow[29]) / numNodes);
+    for (const auto& link : links) {
+      next[std::get<1>(link)] += 0.8 * flow[std::get<0>(link)] * std::get<2>(link) / outWeight[std::get<0>(link)];
+    }
+    flow = next;
+  }
+
+  const auto actual = leafFlows(im);
+  REQUIRE(actual.size() == numNodes);
+  for (unsigned int i = 0; i < numNodes; ++i) {
+    CAPTURE(i);
+    CHECK(actual.at(i) == doctest::Approx(flow[i]).epsilon(1e-10));
+  }
+}
+
 TEST_CASE("A link removed after a run is gone from the links the next run reads (#1570) [fast][core][flow]")
 {
   // A removal before the first run leaves the links in the nested map. The run builds its
