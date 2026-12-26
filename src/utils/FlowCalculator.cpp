@@ -402,12 +402,21 @@ namespace {
   class StepsByTarget {
   public:
     StepsByTarget(const std::vector<detail::FlowLink>& links, unsigned int numNodes)
-        : m_sources(links.size()), m_probabilities(links.size())
+        : StepsByTarget(links.size(), numNodes, [&links](auto&& f) {
+            for (const auto& link : links) {
+              f(link.source, link.target, link.flow);
+            }
+          })
+    {
+    }
+
+    // forEachLink calls its argument with the source, target and value of each link
+    template <typename ForEachLink>
+    StepsByTarget(std::size_t numLinks, unsigned int numNodes, const ForEachLink& forEachLink)
+        : m_sources(numLinks), m_probabilities(numLinks)
     {
       std::vector<unsigned int> degree(numNodes, 0);
-      for (const auto& link : links) {
-        ++degree[link.target];
-      }
+      forEachLink([&](unsigned int, unsigned int target, double) { ++degree[target]; });
       groupTargets(degree);
 
       // Where the next link of each target goes, and how far it is to the one after it
@@ -420,17 +429,20 @@ namespace {
           stride[target] = static_cast<unsigned char>(group.numTargets);
         }
       }
-      for (const auto& link : links) {
-        const auto position = next[link.target];
-        next[link.target] += stride[link.target];
-        m_sources[position] = link.source;
-        m_probabilities[position] = link.flow;
-      }
+      forEachLink([&](unsigned int source, unsigned int target, double value) {
+        const auto position = next[target];
+        next[target] += stride[target];
+        m_sources[position] = source;
+        m_probabilities[position] = value;
+      });
     }
 
-    // Add to y at the target of each link flowAlong(source, step probability)
-    template <typename FlowAlong>
-    void addStep(std::vector<double>& y, FlowAlong flowAlong) const noexcept
+    // Add the flow along each link to y at its target: addFlow(sum, source, step probability)
+    // adds it to the sum. The caller writes that addition, since on processors with fused
+    // multiply-add Clang rounds a product and a sum once in one expression and twice in two.
+    // GCC may round them once in both cases.
+    template <typename AddFlow>
+    void addStep(std::vector<double>& y, AddFlow addFlow) const noexcept
     {
       const auto numGroups = static_cast<int>(m_groups.size());
 #ifdef _OPENMP
@@ -439,16 +451,17 @@ namespace {
       for (int i = 0; i < numGroups; ++i) {
         const auto& group = m_groups[i];
         if (group.numTargets == kLanes) {
-          addToTargets<kLanes>(group, y, flowAlong);
+          addToTargets<kLanes>(group, y, addFlow);
         } else {
-          addToTargets<1>(group, y, flowAlong);
+          addToTargets<1>(group, y, addFlow);
         }
       }
     }
 
-  private:
     // Below this, waking the threads costs more than the step.
     static constexpr std::size_t kMinLinksInParallel = 50000;
+
+  private:
     static constexpr unsigned int kLanes = 8;
 
     // One or kLanes targets with the same number of links, which lie interleaved: the
@@ -460,8 +473,8 @@ namespace {
       unsigned int numTargets;
     };
 
-    template <unsigned int NumTargets, typename FlowAlong>
-    void addToTargets(const Group& group, std::vector<double>& y, const FlowAlong& flowAlong) const noexcept
+    template <unsigned int NumTargets, typename AddFlow>
+    void addToTargets(const Group& group, std::vector<double>& y, const AddFlow& addFlow) const noexcept
     {
       const unsigned int* targets = &m_targets[group.firstTarget];
       const unsigned int* source = &m_sources[group.firstLink];
@@ -472,7 +485,7 @@ namespace {
       }
       for (unsigned int i = 0; i < group.numLinksPerTarget; ++i) {
         for (unsigned int lane = 0; lane < NumTargets; ++lane) {
-          sum[lane] += flowAlong(source[lane], probability[lane]);
+          addFlow(sum[lane], source[lane], probability[lane]);
         }
         source += NumTargets;
         probability += NumTargets;
@@ -540,7 +553,10 @@ namespace {
     auto stepper(unsigned int numNodes) const
     {
       return [steps = StepsByTarget(links, numNodes)](const std::vector<double>& x, double factor, std::vector<double>& y) {
-        steps.addStep(y, [&x, factor](unsigned int source, double probability) { return factor * probability * x[source]; });
+        steps.addStep(y, [&x, factor](double& sum, unsigned int source, double probability) {
+          const double flow = factor * probability * x[source];
+          sum += flow;
+        });
       };
     }
 
@@ -614,9 +630,38 @@ namespace {
       }
     }
 
-    auto stepper(unsigned int /*numNodes*/) const
+    // The same sums as addAlongLinks: each target has its links in the order of the pass there,
+    // by physical node. They are the same to the last bit unless GCC uses fused multiply-add,
+    // which it may do for other products here than there.
+    auto stepper(unsigned int numNodes) const
     {
-      return [this](const std::vector<double>& x, double factor, std::vector<double>& y) { addAlongLinks(&x, factor, y); };
+      const auto forEachLink = [this](auto&& f) {
+        for (const auto u : links.groupNodes) {
+          for (unsigned int e = links.offsets[u]; e < links.offsets[u + 1]; ++e) {
+            f(u, links.targets[e], links.weights[e]);
+          }
+        }
+      };
+      return [this, steps = StepsByTarget(links.targets.size(), numNodes, forEachLink), scale = std::vector<double>(numNodes, 0.0)](const std::vector<double>& x, double factor, std::vector<double>& y) mutable {
+        const auto numGroups = static_cast<int>(links.numGroups());
+#ifdef _OPENMP
+#pragma omp parallel for schedule(static) if (links.targets.size() > StepsByTarget::kMinLinksInParallel)
+#endif
+        for (int group = 0; group < numGroups; ++group) {
+          double relaxSum = 0.0;
+          for (unsigned int i = links.groupOffsets[group]; i < links.groupOffsets[group + 1]; ++i) {
+            const unsigned int s = links.groupNodes[i];
+            const double relaxFlow = relax[s] * x[s];
+            relaxSum += relaxFlow;
+          }
+          for (unsigned int i = links.groupOffsets[group]; i < links.groupOffsets[group + 1]; ++i) {
+            const unsigned int u = links.groupNodes[i];
+            const double intraFlow = intra[u] * x[u];
+            scale[u] = factor * (relaxSum + intraFlow);
+          }
+        }
+        steps.addStep(y, [values = scale.data()](double& sum, unsigned int source, double weight) { sum += values[source] * weight; });
+      };
     }
 
     void addStepDividedBy(const std::vector<double>& x, double divisor, std::vector<double>& y) const noexcept
@@ -1044,7 +1089,7 @@ void FlowCalculator::calcDirectedFlow(const StateNetwork& network, const Config&
 
   // Normalize link weights with respect to its source nodes total out-link weight;
   links.divideBySource(sumLinkOutWeight);
-  const auto addStep = links.stepper(numNodes);
+  auto addStep = links.stepper(numNodes);
 
   std::vector<double> nodeFlowTmp(numNodes, 0.0);
   double danglingRank;
@@ -1413,7 +1458,10 @@ void FlowCalculator::calcDirectedRegularizedFlow(const StateNetwork& network, co
     }
 
     // Flow from links
-    steps.addStep(nodeFlowTmp, [&](unsigned int source, double probability) { return linkRate[source] * probability * nodeFlow[source]; });
+    steps.addStep(nodeFlowTmp, [&](double& sum, unsigned int source, double probability) {
+      const double flow = linkRate[source] * probability * nodeFlow[source];
+      sum += flow;
+    });
 
     // Update node flow from the power iteration above and check if converged
     double nodeFlowDiff = -1.0; // Start with -1.0 so we don't have to subtract it later
