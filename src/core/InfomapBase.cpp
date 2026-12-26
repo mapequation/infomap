@@ -3361,6 +3361,8 @@ void InfomapBase::partition()
   }
 
   m_fineTuned = {};
+  // For the recursive search
+  indexTwoLevelTree();
   storeSubModules();
   m_searchedModules = {};
 
@@ -5150,6 +5152,48 @@ void InfomapBase::partitionModuleRecursively(InfoNode& module, unsigned int leve
   }
 }
 
+std::vector<unsigned int> InfomapBase::findStartModules(const InfoNode& module)
+{
+  // Below this size, a search from single nodes is quick and finds as much
+  constexpr unsigned int minNodes = 1000;
+  // Below this share of the nodes in modules that coarse-tuning split, the modules are nearly as
+  // fine as they get. A search that starts from them can only merge, and finds fewer levels.
+  constexpr double minShareInSplitModules = 0.3;
+
+  if (module.childDegree() < minNodes)
+    return {};
+
+  struct StartModule {
+    unsigned int subModule;
+    unsigned int size;
+    bool isSplit;
+  };
+  std::vector<StartModule> startModules;
+  std::unordered_map<unsigned int, unsigned int> places;
+  std::vector<unsigned int> start;
+  start.reserve(module.childDegree());
+  for (const InfoNode& leaf : module) {
+    if (leaf.subModule == InfoNode::noSubModule)
+      return {};
+    const auto place = places.emplace(leaf.index, static_cast<unsigned int>(startModules.size()));
+    if (place.second)
+      startModules.push_back({ leaf.subModule, 0, false });
+    auto& startModule = startModules[place.first->second];
+    ++startModule.size;
+    startModule.isSplit = startModule.isSplit || leaf.subModule != startModule.subModule;
+    start.push_back(place.first->second);
+  }
+
+  unsigned int numInSplitModules = 0;
+  for (const auto& startModule : startModules) {
+    if (startModule.isSplit)
+      numInSplitModules += startModule.size;
+  }
+  if (startModules.size() == 1 || startModules.size() == start.size() || numInSplitModules < minShareInSplitModules * start.size())
+    return {};
+  return start;
+}
+
 void InfomapBase::partitionModule(InfoNode& module, unsigned int level, detail::PartitionTaskRecord& record) const
 {
   module.codelength = calcCodelength(module);
@@ -5180,9 +5224,16 @@ void InfomapBase::partitionModule(InfoNode& module, unsigned int level, detail::
 
   double oldModuleCodelength = module.codelength;
 
+  const auto startModules = findStartModules(module); // Before the sub-network takes over the indices
   faultinjection::inject(faultinjection::Site::RecursiveSubNetwork);
   auto& subInfomap = getSubInfomap(module)
                          .initNetwork(module);
+  if (!startModules.empty()) {
+    // Merge them, and tune the nodes once
+    subInfomap.initPartition(startModules);
+    if (tuneIterationLimit == 0 || tuneIterationLimit > 2)
+      subInfomap.setTuneIterationLimit(2);
+  }
   // Run two-level partition + find hierarchically super modules (skip recursion).
   // Contain an interrupt from the sub-run so it can't escape the enclosing
   // OpenMP task; free the sub-Infomap and bail (the flag stays set) (#412).
@@ -5288,6 +5339,7 @@ void InfomapBase::partitionModule(InfoNode& module, unsigned int level, detail::
     module.releaseChildren();
     for (std::size_t i = 0; i < originalLeaves.size(); ++i) {
       leafParents[i]->addChild(originalLeaves[i]);
+      originalLeaves[i]->index = cloneLeaves[i]->index;
       if (cloneLeaves[i]->subModule != InfoNode::noSubModule)
         originalLeaves[i]->subModule = cloneLeaves[i]->subModule;
     }
