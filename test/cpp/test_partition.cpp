@@ -2761,13 +2761,14 @@ TEST_CASE("The recursive search finds all levels of a large nested network [fast
         im.addLink(first + i, first + j, 1.0);
     }
   }
-  double weight = 1.0;
+  // The first rings are strong, so the two-level search ends with whole rings of cliques
+  double weight = 3.0;
   for (unsigned int partSize = cliqueSize; partSize < numNodes / 2; partSize *= 4) {
     for (unsigned int first = 0; first < numNodes; first += partSize) {
       const unsigned int parent = first - first % (4 * partSize);
       im.addLink(first + partSize / 2, parent + (first - parent + partSize) % (4 * partSize) + partSize / 2, weight);
     }
-    weight *= 0.8;
+    weight *= 0.3;
   }
   im.addLink(0, numNodes / 2, 0.1);
   im.run();
