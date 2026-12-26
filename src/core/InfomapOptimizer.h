@@ -30,6 +30,7 @@
 #include <utility>
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <exception>
 #include <limits>
 #include <numeric>
@@ -40,6 +41,10 @@
 #endif
 
 namespace infomap {
+
+// Below this active network size the nodes fit in the cache, so the module and the dirty
+// flag of each are read from the node itself.
+constexpr unsigned int minNodesForDenseSearch = 1000;
 
 // Below this active network size the fixed costs of a parallel move sweep
 // (team fork/join, proposal buffers, serial commit pass) outweigh the work.
@@ -134,11 +139,11 @@ protected:
 
   unsigned int tryMoveEachNodeIntoBestModule() override;
 
-  // The sweep of tryMoveEachNodeIntoBestModule(), compiled twice: for nodes that store
-  // their edges and may join any module, and with what links in factored form add, which
-  // is edges made on demand and a search within the layers. The first has none of the
-  // checks of the second.
-  template <bool Factored>
+  // The sweep of tryMoveEachNodeIntoBestModule(), compiled for nodes that store
+  // their edges and may join any module, and (Factored) with what links in factored form add,
+  // which is edges made on demand and a search within the layers. The first has none of the
+  // checks of the second. Dense reads the modules and dirty flags from m_dense.
+  template <bool Factored, bool Dense>
   unsigned int tryMoveEachNodeIntoBestModuleFor();
 
   unsigned int tryMoveEachNodeIntoBestModuleInParallel() override;
@@ -226,6 +231,23 @@ protected:
   // per sweep (serial path) or per thread per sweep (parallel path).
   std::vector<unsigned int> m_nodeEnumeration;
   std::vector<unsigned int> m_moduleEnumeration;
+
+  // The module index and the dirty flag of each node of a large active network, by the place
+  // of the node in memory. The search reads them for every neighbour of the nodes it visits,
+  // and a cache line holds one node but 16 module indices. The nodes keep their own index
+  // up to date, but not their own flag.
+  struct DenseNodes {
+    InfoNode* first = nullptr; // Start of the memory of the nodes, null when not in use
+    bool inNetworkOrder = false; // The node at position i of the network is first[i]
+    std::vector<unsigned int> module;
+    std::vector<std::uint8_t> dirty;
+  };
+  DenseNodes m_dense;
+
+  void initDenseNodes();
+
+  unsigned int moduleOf(const InfoNode& node) const { return m_dense.first != nullptr ? m_dense.module[&node - m_dense.first] : node.index; }
+
   VectorMap<DeltaFlowDataType> m_deltaFlow;
   std::vector<VectorMap<DeltaFlowDataType>> m_threadDeltaFlow;
   std::vector<std::vector<unsigned int>> m_threadModuleEnumeration;
@@ -456,6 +478,35 @@ inline void InfomapOptimizer<Objective>::initSuperNetwork()
 // ===================================================
 
 template <typename Objective>
+void InfomapOptimizer<Objective>::initDenseNodes()
+{
+  auto& network = m_infomap->activeNetwork();
+  m_dense.first = nullptr;
+  if (network.size() < minNodesForDenseSearch || shouldUseInnerParallelization() || m_infomap->haveVirtualLeafEdges())
+    return;
+
+  // The nodes of a level are allocated together, but the search can also start from
+  // modules that were made one at a time
+  const auto chunk = m_infomap->m_nodePool.chunkOf(network[0]);
+  InfoNode* const first = chunk.first;
+  if (first == nullptr)
+    return;
+  bool inNetworkOrder = true;
+  for (std::size_t i = 0; i < network.size(); ++i) {
+    if (network[i] < first || network[i] >= first + chunk.second)
+      return;
+    inNetworkOrder = inNetworkOrder && network[i] == first + i;
+  }
+
+  m_dense.first = first;
+  m_dense.inNetworkOrder = inNetworkOrder;
+  m_dense.module.resize(chunk.second);
+  m_dense.dirty.assign(chunk.second, 1);
+  for (const InfoNode* node : network)
+    m_dense.module[node - first] = node->index;
+}
+
+template <typename Objective>
 void InfomapOptimizer<Objective>::initPartition()
 {
   auto& network = m_infomap->activeNetwork();
@@ -477,6 +528,8 @@ void InfomapOptimizer<Objective>::initPartition()
     node.dirty = true;
     ++i;
   }
+
+  initDenseNodes();
 
   m_objective.initPartition(network, m_moduleFlowData);
 
@@ -561,7 +614,7 @@ bool InfomapOptimizer<Objective>::moveNodeToPredefinedModule(InfoNode& current, 
 
   // For all outlinks
   for (auto& e : m_infomap->outEdges(current, m_movedOutEdgeScratch)) {
-    unsigned int otherModule = e.neighbour->index;
+    unsigned int otherModule = moduleOf(*e.neighbour);
     if (otherModule == oldM) {
       oldModuleDelta.deltaExit += e.flow;
     } else if (otherModule == newM) {
@@ -570,7 +623,7 @@ bool InfomapOptimizer<Objective>::moveNodeToPredefinedModule(InfoNode& current, 
   }
   // For all inlinks
   for (auto& e : m_infomap->inEdges(current, m_movedInEdgeScratch)) {
-    unsigned int otherModule = e.neighbour->index;
+    unsigned int otherModule = moduleOf(*e.neighbour);
     if (otherModule == oldM) {
       oldModuleDelta.deltaEnter += e.flow;
     } else if (otherModule == newM) {
@@ -595,6 +648,8 @@ bool InfomapOptimizer<Objective>::moveNodeToPredefinedModule(InfoNode& current, 
   m_moduleMembers[newM] += 1;
 
   current.index = newM;
+  if (m_dense.first != nullptr)
+    m_dense.module[&current - m_dense.first] = newM;
   return true;
 }
 
@@ -696,13 +751,16 @@ bool InfomapOptimizer<Objective>::tryNucleateNoiseModule()
 
   for (auto& nodePtr : network)
     nodePtr->dirty = true;
+  std::fill(m_dense.dirty.begin(), m_dense.dirty.end(), std::uint8_t { 1 });
   return true;
 }
 
 template <typename Objective>
 unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestModule()
 {
-  return m_infomap->haveVirtualLeafEdges() ? tryMoveEachNodeIntoBestModuleFor<true>() : tryMoveEachNodeIntoBestModuleFor<false>();
+  if (m_infomap->haveVirtualLeafEdges())
+    return tryMoveEachNodeIntoBestModuleFor<true, false>();
+  return m_dense.first != nullptr ? tryMoveEachNodeIntoBestModuleFor<false, true>() : tryMoveEachNodeIntoBestModuleFor<false, false>();
 }
 
 // The nodes are visited in random order, so on a large network every visit starts by waiting
@@ -718,14 +776,30 @@ INFOMAP_ALWAYS_INLINE inline void prefetchVisits(const std::vector<InfoNode*>& n
 }
 
 template <typename Objective>
-template <bool Factored>
+template <bool Factored, bool Dense>
 INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestModuleFor()
 {
   // Get random enumeration of nodes
   auto& network = m_infomap->activeNetwork();
   auto& nodeEnumeration = m_nodeEnumeration;
+  InfoNode* const first = m_dense.first;
+  unsigned int* const denseModule = m_dense.module.data();
+  std::uint8_t* const denseDirty = m_dense.dirty.data();
+  const auto moduleIndex = [=](const InfoNode& node) { return Dense ? denseModule[&node - first] : node.index; };
+  const auto setDirty = [=](InfoNode& node, bool dirty) {
+    if (Dense)
+      denseDirty[&node - first] = dirty ? 1 : 0;
+    else
+      node.dirty = dirty;
+  };
   nodeEnumeration.resize(network.size());
   m_infomap->m_rand.getRandomizedIndexVector(nodeEnumeration);
+  // From places in the network to places in memory
+  if (Dense && !m_dense.inNetworkOrder) {
+    for (auto& place : nodeEnumeration)
+      place = static_cast<unsigned int>(network[place] - first);
+  }
+  const auto nodeAt = [&](unsigned int i) -> InfoNode& { return Dense ? first[nodeEnumeration[i]] : *network[nodeEnumeration[i]]; };
 
   unsigned int numNodes = nodeEnumeration.size();
   unsigned int numMoved = 0;
@@ -740,11 +814,21 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
   const bool hasNoiseCandidates = !m_noiseCandidates.empty();
 
   for (unsigned int i = 0; i < numNodes; ++i) {
-    prefetchVisits(network, nodeEnumeration, i);
-    InfoNode& current = *network[nodeEnumeration[i]];
+    if (Dense) {
+      if (i + 12 < numNodes) {
+        // Nodes that are passed over need not be read at all
+        if (denseDirty[nodeEnumeration[i + 12]] != 0)
+          nodeAt(i + 12).prefetch();
+        if (denseDirty[nodeEnumeration[i + 4]] != 0)
+          nodeAt(i + 4).prefetchEdges();
+      }
+    } else {
+      prefetchVisits(network, nodeEnumeration, i);
+    }
+    InfoNode& current = nodeAt(i);
 
     // A noise module can become attractive to a node none of whose neighbours moved
-    if (!current.dirty && !hasNoiseCandidates)
+    if (!(Dense ? denseDirty[nodeEnumeration[i]] != 0 : current.dirty) && !hasNoiseCandidates)
       continue;
 
     // If other nodes have moved here, don't move away on first loop
@@ -757,14 +841,14 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     // read again below if the node moves.
     auto outEdges = Factored ? m_infomap->outEdges(current, m_outEdgeScratch) : current.outEdges();
     for (auto& e : outEdges) {
-      InfoNode* neighbour = e.neighbour;
-      deltaFlow.add(neighbour->index, DeltaFlowDataType(neighbour->index, e.flow, 0.0));
+      const unsigned int neighbourModule = moduleIndex(*e.neighbour);
+      deltaFlow.add(neighbourModule, DeltaFlowDataType(neighbourModule, e.flow, 0.0));
     }
     // For all inlinks
     auto inEdges = Factored ? m_infomap->inEdges(current, m_inEdgeScratch) : current.inEdges();
     for (auto& e : inEdges) {
-      InfoNode* neighbour = e.neighbour;
-      deltaFlow.add(neighbour->index, DeltaFlowDataType(neighbour->index, 0.0, e.flow));
+      const unsigned int neighbourModule = moduleIndex(*e.neighbour);
+      deltaFlow.add(neighbourModule, DeltaFlowDataType(neighbourModule, 0.0, e.flow));
     }
 
     // For random moves
@@ -773,7 +857,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     if ((Factored ? numEdges(outEdges) + numEdges(inEdges) : current.degree()) <= m_infomap->maxDegreeForRandomMoves) {
       for (unsigned int j = 0; j < numRandomMoves; ++j) {
         unsigned int randIndex = m_infomap->m_rand.randInt(0, numNodes - 1);
-        InfoNode& neighbour = *network[nodeEnumeration[randIndex]];
+        InfoNode& neighbour = nodeAt(randIndex);
         deltaFlow.add(neighbour.index, DeltaFlowDataType(neighbour.index, 0, 0));
       }
     }
@@ -874,6 +958,8 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
 
       unsigned int oldModuleIndex = current.index;
       current.index = bestModuleIndex;
+      if (Dense)
+        denseModule[&current - first] = bestModuleIndex;
       // An empty module takes the layer of the node that moves into it
       if (withinLayers)
         m_moduleLayer[bestModuleIndex] = currentLayer;
@@ -885,15 +971,15 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
       // Mark neighbours as dirty
       const auto again = [](InfoNode::edge_iterator_wrapper& edges) { return InfoNode::edge_iterator_wrapper(edges.begin(), edges.end()); };
       for (auto& e : Factored ? again(outEdges) : current.outEdges()) {
-        e.neighbour->dirty = true;
-        if (e.neighbour->index == oldModuleIndex) {
+        setDirty(*e.neighbour, true);
+        if (moduleIndex(*e.neighbour) == oldModuleIndex) {
           nodeInOldModule = e.neighbour;
           ++numLinkedNodesInOldModule;
         }
       }
       for (auto& e : Factored ? again(inEdges) : current.inEdges()) {
-        e.neighbour->dirty = true;
-        if (e.neighbour->index == oldModuleIndex) {
+        setDirty(*e.neighbour, true);
+        if (moduleIndex(*e.neighbour) == oldModuleIndex) {
           nodeInOldModule = e.neighbour;
           ++numLinkedNodesInOldModule;
         }
@@ -906,13 +992,13 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
         // Mark neighbours as dirty
         if ((Factored ? m_infomap->degree(*nodeInOldModule) : nodeInOldModule->degree()) > 1) {
           for (auto& e : Factored ? m_infomap->outEdges(*nodeInOldModule, m_movedOutEdgeScratch) : nodeInOldModule->outEdges())
-            e.neighbour->dirty = true;
+            setDirty(*e.neighbour, true);
           for (auto& e : Factored ? m_infomap->inEdges(*nodeInOldModule, m_movedInEdgeScratch) : nodeInOldModule->inEdges())
-            e.neighbour->dirty = true;
+            setDirty(*e.neighbour, true);
         }
       }
     } else {
-      current.dirty = false;
+      setDirty(current, false);
     }
   }
 
@@ -1324,6 +1410,12 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
   auto& network = m_infomap->activeNetwork();
   auto numNodes = network.size();
   std::vector<InfoNode*> modules(numNodes, nullptr);
+#if INFOMAP_CHECK_INVARIANTS
+  for (const InfoNode* node : network) {
+    if (moduleOf(*node) != node->index)
+      throw InfomapError(ExitCode::InternalError, fmt::format(FMT_STRING("A node is in module {} but listed in module {}"), node->index, moduleOf(*node)));
+  }
+#endif
 
   InfoNode& firstActiveNode = *network[0];
   auto level = firstActiveNode.depth();
@@ -1368,6 +1460,7 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
         modules[moduleIndex]->prependChildrenOf(*network[i]);
     }
   } else {
+    m_infomap->reserveNodes(numActiveModules());
     // Create the new module nodes and re-parent the active network from its common parent to the new module level
     for (unsigned int i = 0; i < numNodes; ++i) {
       InfoNode* node = network[i];
@@ -1436,7 +1529,7 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
   } else {
     for (auto& node : network) {
       for (auto& e : node->outEdges()) {
-        unsigned int m1 = node->index, m2 = e.neighbour->index;
+        unsigned int m1 = node->index, m2 = moduleOf(*e.neighbour);
         if (m1 != m2)
           ++bucketStart[(undirected && m1 > m2 ? m2 : m1) + 1];
       }
@@ -1449,7 +1542,7 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
       std::vector<unsigned int> fill(bucketStart.begin(), bucketStart.end() - 1);
       for (auto& node : network) {
         for (auto& e : node->outEdges()) {
-          unsigned int m1 = node->index, m2 = e.neighbour->index;
+          unsigned int m1 = node->index, m2 = moduleOf(*e.neighbour);
           if (m1 == m2)
             continue;
           // If undirected, the order may be swapped to aggregate the edge on an opposite one

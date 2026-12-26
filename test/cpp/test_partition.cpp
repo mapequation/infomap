@@ -1468,6 +1468,55 @@ TEST_CASE("A restored best-of-N winner keeps the tree order of its trial [fast][
   std::remove(clu.c_str());
 }
 
+TEST_CASE("The search keeps the modules of a large network in step with its nodes [fast][core][partition]")
+{
+  // A ring of cliques with over a thousand nodes, and with over a thousand modules after
+  // the first pass, so that both levels keep the modules of their nodes in a dense array.
+  constexpr unsigned int numCliques = 1200;
+  constexpr unsigned int cliqueSize = 4;
+  const auto build = [](InfomapWrapper& im) {
+    for (unsigned int c = 0; c < numCliques; ++c) {
+      const unsigned int first = c * cliqueSize;
+      for (unsigned int a = 0; a < cliqueSize; ++a)
+        for (unsigned int b = a + 1; b < cliqueSize; ++b)
+          im.addLink(first + a, first + b);
+      im.addLink(first, (first + cliqueSize + 1) % (numCliques * cliqueSize));
+    }
+  };
+
+  for (const std::string flags : { "", "--directed" }) {
+    CAPTURE(flags);
+    InfomapWrapper im("--seed 1 --silent --two-level --no-file-output " + flags);
+    build(im);
+    im.run();
+
+    const auto modules = im.getModules();
+    REQUIRE(modules.size() == numCliques * cliqueSize);
+    unsigned int numSplitCliques = 0;
+    for (unsigned int c = 0; c < numCliques; ++c) {
+      for (unsigned int a = 1; a < cliqueSize; ++a) {
+        if (modules.at(c * cliqueSize + a) != modules.at(c * cliqueSize)) {
+          ++numSplitCliques;
+          break;
+        }
+      }
+    }
+    CHECK(numSplitCliques == 0);
+
+    // The codelength that the search added up move by move is that of its partition
+    InfomapWrapper scored("--silent --two-level --no-infomap --no-file-output " + flags);
+    build(scored);
+    std::vector<unsigned int> nodeIds, moduleIds;
+    for (const auto& nodeModule : modules) {
+      nodeIds.push_back(nodeModule.first);
+      moduleIds.push_back(nodeModule.second);
+    }
+    scored.setInitialPartition(nodeIds, moduleIds);
+    scored.run();
+    CHECK(scored.codelength() == doctest::Approx(im.codelength()).epsilon(1e-10));
+  }
+}
+
 TEST_CASE("Pretty per-level codelength renders a structured levels table [fast][core][partition][output]")
 {
   InfomapWrapper im(infomap::test::defaultFlags("--directed -0 --no-file-output --pretty"));

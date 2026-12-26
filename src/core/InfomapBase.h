@@ -396,6 +396,9 @@ private:
    */
   unsigned int depthOfFirstLeaf() const;
 
+  // Room for that many more tree nodes, side by side in memory
+  void reserveNodes(std::size_t numNodes) { m_nodePool.reserve(numNodes); }
+
   // Allocate a tree node from this instance's pool and stamp its owning pool
   // back-pointer so node-local teardown (deleteChildren / remove /
   // replaceWithChildren) can reclaim it without an InfomapBase handle.
