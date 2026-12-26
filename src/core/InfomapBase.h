@@ -796,6 +796,10 @@ private:
 
   void findTopModulesRepeatedly(unsigned int maxLevels);
 
+  // Merging leaves the few top modules spread over the memory of all modules that the first pass
+  // made. Move them to a block of their own and give back the rest, if that is much.
+  void gatherTopModules();
+
   void findTopModulesWithinLayers();
 
   // Start from the leaf nodes again, each in the top module it is in

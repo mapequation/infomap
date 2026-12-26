@@ -109,6 +109,51 @@ bool InfoNode::disposeInfomap() noexcept
   return false;
 }
 
+void InfoNode::moveTo(InfoNode& node) noexcept
+{
+  node.data = data;
+  node.index = index;
+  node.dirty = dirty;
+  node.dangling = dangling;
+  node.m_childrenChanged = m_childrenChanged;
+  std::swap(node.m_ownsEdges, m_ownsEdges);
+  std::swap(node.m_edges, m_edges);
+  std::swap(node.m_outCapacity, m_outCapacity);
+  std::swap(node.m_inCapacity, m_inCapacity);
+  std::swap(node.m_outDegree, m_outDegree);
+  std::swap(node.m_inDegree, m_inDegree);
+  node.stateId = stateId;
+  node.physicalId = physicalId;
+  node.layerId = layerId;
+  node.owner = owner;
+  node.codelength = codelength;
+  node.physicalNodes = std::move(physicalNodes);
+#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
+  node.lossyEntropy = lossyEntropy;
+  node.lossyFlowLogFlow = lossyFlowLogFlow;
+#endif
+  node.m_numLeafMembers = m_numLeafMembers;
+  node.m_extras = std::move(m_extras);
+
+  std::swap(node.firstChild, firstChild);
+  std::swap(node.lastChild, lastChild);
+  std::swap(node.m_childDegree, m_childDegree);
+  for (InfoNode* child = node.firstChild; child != nullptr; child = child->next)
+    child->parent = &node;
+
+  std::swap(node.parent, parent);
+  std::swap(node.previous, previous);
+  std::swap(node.next, next);
+  if (node.previous != nullptr)
+    node.previous->next = &node;
+  else if (node.parent != nullptr)
+    node.parent->firstChild = &node;
+  if (node.next != nullptr)
+    node.next->previous = &node;
+  else if (node.parent != nullptr)
+    node.parent->lastChild = &node;
+}
+
 unsigned int InfoNode::depth() const noexcept
 {
   unsigned int depth = 0;
