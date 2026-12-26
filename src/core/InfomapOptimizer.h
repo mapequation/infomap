@@ -155,6 +155,7 @@ protected:
   // The change of the codelength of a move, or infinity if it is certain to be worse than the
   // best one so far. Most moves are, by far more than the bound is off.
   double deltaCodelengthUnlessWorse(double bestDeltaCodelength, InfoNode& current, DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, DeltaFlowDataType& newModuleDelta);
+  double deltaCodelengthUnlessWorse(double bound, double bestDeltaCodelength, InfoNode& current, DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, DeltaFlowDataType& newModuleDelta);
 
   // The delta an accepted move was chosen on must be the change it made to the objective's
   // codelength. A wrong delta steers the search without breaking any bookkeeping (#830, #904),
@@ -231,6 +232,7 @@ protected:
   // per sweep (serial path) or per thread per sweep (parallel path).
   std::vector<unsigned int> m_nodeEnumeration;
   std::vector<unsigned int> m_moduleEnumeration;
+  std::vector<double> m_moveBounds; // of each move in m_moduleEnumeration
 
   // The module index and the dirty flag of each node of a large active network, by the place
   // of the node in memory. The search reads them for every neighbour of the nodes it visits,
@@ -907,6 +909,15 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     const bool withinLayers = Factored && !m_nodeLayer.empty();
     const unsigned int currentLayer = withinLayers ? m_nodeLayer[nodeEnumeration[i]] : 0;
 
+    // Bound many moves together, as vector instructions then do two or more at a time. Below
+    // about six, filling the blocks takes as long as that saves.
+    const bool haveBounds = numModuleLinks >= 6 && m_objective.boundsDeltaCodelength();
+    if (haveBounds) {
+      if (m_moveBounds.size() < numModuleLinks + Objective::boundBlockSize)
+        m_moveBounds.resize(2 * numModuleLinks + Objective::boundBlockSize);
+      m_objective.lowerBoundsOfDeltaCodelength(oldModuleDelta, oldSide, moduleDeltaEnterExit, moduleEnumeration.data(), numModuleLinks, m_moduleFlowData, m_moduleMembers, m_moveBounds.data());
+    }
+
     // Find the move that minimizes the description length
     for (unsigned int k = 0; k < numModuleLinks; ++k) {
       auto j = moduleEnumeration[k];
@@ -914,7 +925,9 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
       if (withinLayers && m_moduleMembers[otherModule] != 0 && m_moduleLayer[otherModule] != currentLayer)
         continue;
       if (otherModule != current.index) {
-        double deltaCodelength = deltaCodelengthUnlessWorse(bestDeltaCodelength, current, oldModuleDelta, oldSide, moduleDeltaEnterExit[j]);
+        const double deltaCodelength = haveBounds
+            ? deltaCodelengthUnlessWorse(m_moveBounds[k], bestDeltaCodelength, current, oldModuleDelta, oldSide, moduleDeltaEnterExit[j])
+            : deltaCodelengthUnlessWorse(bestDeltaCodelength, current, oldModuleDelta, oldSide, moduleDeltaEnterExit[j]);
 
         if (deltaCodelength < bestDeltaCodelength - m_infomap->minimumSingleNodeCodelengthImprovement) {
           bestDeltaModule = moduleDeltaEnterExit[j];
@@ -1009,18 +1022,23 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
 template <typename Objective>
 INFOMAP_ALWAYS_INLINE inline double InfomapOptimizer<Objective>::deltaCodelengthUnlessWorse(double bestDeltaCodelength, InfoNode& current, DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, DeltaFlowDataType& newModuleDelta)
 {
-  if (m_objective.boundsDeltaCodelength()) {
-    // Far above the rounding of the bound and of the exact change
-    constexpr double roundingMargin = 1e-13;
-    const double bound = m_objective.lowerBoundOfDeltaCodelength(oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
+  if (m_objective.boundsDeltaCodelength())
+    return deltaCodelengthUnlessWorse(m_objective.lowerBoundOfDeltaCodelength(oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers), bestDeltaCodelength, current, oldModuleDelta, oldSide, newModuleDelta);
+  return m_objective.getDeltaCodelengthOnMovingNodeHoisted(current, oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
+}
+
+template <typename Objective>
+INFOMAP_ALWAYS_INLINE inline double InfomapOptimizer<Objective>::deltaCodelengthUnlessWorse(double bound, double bestDeltaCodelength, InfoNode& current, DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, DeltaFlowDataType& newModuleDelta)
+{
+  // Far above the rounding of the bound and of the exact change
+  constexpr double roundingMargin = 1e-13;
 #if INFOMAP_CHECK_INVARIANTS
-    const double deltaCodelength = m_objective.getDeltaCodelengthOnMovingNodeHoisted(current, oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
-    if (bound > deltaCodelength + 0.1 * roundingMargin)
-      throw InfomapError(ExitCode::InternalError, fmt::format(FMT_STRING("A move changes the codelength by {:.17g}, below its lower bound {:.17g}"), deltaCodelength, bound));
+  const double deltaCodelength = m_objective.getDeltaCodelengthOnMovingNodeHoisted(current, oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
+  if (bound > deltaCodelength + 0.1 * roundingMargin)
+    throw InfomapError(ExitCode::InternalError, fmt::format(FMT_STRING("A move changes the codelength by {:.17g}, below its lower bound {:.17g}"), deltaCodelength, bound));
 #endif
-    if (bound > bestDeltaCodelength + m_infomap->minimumSingleNodeCodelengthImprovement + roundingMargin)
-      return std::numeric_limits<double>::infinity();
-  }
+  if (bound > bestDeltaCodelength + m_infomap->minimumSingleNodeCodelengthImprovement + roundingMargin)
+    return std::numeric_limits<double>::infinity();
   return m_objective.getDeltaCodelengthOnMovingNodeHoisted(current, oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
 }
 

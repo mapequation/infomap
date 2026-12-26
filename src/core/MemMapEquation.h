@@ -91,6 +91,16 @@ public:
     return Base::lowerBoundOfDeltaCodelength(oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers) - delta_nodeFlow_log_nodeFlow;
   }
 
+  using Base::boundBlockSize;
+  void lowerBoundsOfDeltaCodelength(const DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlowDataType* deltas, const unsigned int* order, unsigned int count, const std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>& moduleMembers, double* bounds) const
+  {
+    Base::lowerBoundsOfDeltaCodelength(oldModuleDelta, oldSide, deltas, order, count, moduleFlowData, moduleMembers, bounds);
+    for (unsigned int k = 0; k < count; ++k) {
+      const DeltaFlowDataType& move = deltas[order[k]];
+      bounds[k] -= oldModuleDelta.sumDeltaPlogpPhysFlow + move.sumDeltaPlogpPhysFlow + oldModuleDelta.sumPlogpPhysFlow - move.sumPlogpPhysFlow;
+    }
+  }
+
   double getDeltaCodelengthOnMovingNodeHoisted(InfoNode& current,
                                                DeltaFlowDataType& oldModuleDelta,
                                                const OldSideTerms& oldSide,

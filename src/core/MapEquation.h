@@ -226,6 +226,11 @@ public:
   // At most getDeltaCodelengthOnMovingNodeHoisted(), save for rounding, without a logarithm
   double lowerBoundOfDeltaCodelength(const DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlowDataType& newModuleDelta, const std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>& moduleMembers) const;
 
+  // lowerBoundOfDeltaCodelength() of the moves to deltas[order[k]], for k < count. Writes in
+  // whole blocks, so bounds needs room for count rounded up to a multiple of boundBlockSize.
+  static constexpr unsigned int boundBlockSize = 4;
+  void lowerBoundsOfDeltaCodelength(const DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlowDataType* deltas, const unsigned int* order, unsigned int count, const std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>& moduleMembers, double* bounds) const;
+
   // ===================================================
   // Consolidation
   // ===================================================
@@ -432,6 +437,48 @@ INFOMAP_HOT inline double MapEquation<FlowDataType, DeltaFlowDataType>::lowerBou
   const double deltaFlowLogFlow = infomath::plogpGrowthLowerBound(newModule.exitFlow + newModule.flow, newModule.terms.flowLogFlow, exitGrowth + oldSide.curFlow);
 
   return deltaEnter - (oldSide.deltaEnterLogEnter + deltaEnterLogEnter) - (oldSide.deltaExitLogExit + deltaExitLogExit) + (oldSide.deltaFlowLogFlow + deltaFlowLogFlow);
+}
+
+template <typename FlowDataType, typename DeltaFlowDataType>
+INFOMAP_HOT inline void MapEquation<FlowDataType, DeltaFlowDataType>::lowerBoundsOfDeltaCodelength(const DeltaFlowDataType& /*oldModuleDelta*/, const OldSideTerms& oldSide, const DeltaFlowDataType* deltas, const unsigned int* order, unsigned int count, const std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>& /*moduleMembers*/, double* bounds) const
+{
+  constexpr unsigned int size = boundBlockSize;
+  constexpr double smallestFlow = 1e-12;
+  constexpr double infinity = std::numeric_limits<double>::infinity();
+  // Copies, as for all the compiler knows a write to bounds changes the originals
+  const OldSideTerms old = oldSide;
+  const double totalEnter = enterFlow;
+  const double totalEnterLogEnter = enterFlow_log_enterFlow;
+  const double oldTerms = old.deltaFlowLogFlow - old.deltaEnterLogEnter - old.deltaExitLogExit;
+
+  for (unsigned int start = 0; start < count; start += size) {
+    double delta[size], enter[size], exit[size], exitPlusFlow[size], enterLogEnter[size], exitLogExit[size], flowLogFlow[size], bound[size];
+    // The last block is filled up with its last move
+    for (unsigned int i = 0; i < size; ++i) {
+      const DeltaFlowDataType& move = deltas[order[std::min(start + i, count - 1)]];
+      const FlowDataType& module = moduleFlowData[move.module];
+      delta[i] = move.deltaEnter + move.deltaExit;
+      enter[i] = module.enterFlow;
+      exit[i] = module.exitFlow;
+      exitPlusFlow[i] = module.exitFlow + module.flow;
+      enterLogEnter[i] = module.terms.enterLogEnter;
+      exitLogExit[i] = module.terms.exitLogExit;
+      flowLogFlow[i] = module.terms.flowLogFlow;
+    }
+    for (unsigned int i = 0; i < size; ++i) {
+      const double enterGrowth = old.curEnter - delta[i];
+      const double exitGrowth = old.curExit - delta[i];
+      const double total = infomath::plogpGrowthLowerBound(totalEnter, totalEnterLogEnter, old.deltaEnterExitOld - delta[i])
+          - infomath::plogpGrowthUpperBound(enter[i], enterLogEnter[i], enterGrowth)
+          - infomath::plogpGrowthUpperBound(exit[i], exitLogExit[i], exitGrowth)
+          + infomath::plogpGrowthLowerBound(exitPlusFlow[i], flowLogFlow[i], exitGrowth + old.curFlow)
+          + oldTerms;
+      const double smallest = enter[i] < exit[i] ? enter[i] : exit[i];
+      bound[i] = smallest > smallestFlow ? total : -infinity;
+    }
+    for (unsigned int i = 0; i < size; ++i)
+      bounds[start + i] = totalEnter > smallestFlow ? bound[i] : -infinity;
+  }
 }
 
 template <typename FlowDataType, typename DeltaFlowDataType>
