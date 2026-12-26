@@ -184,6 +184,11 @@ double BiasedMapEquation::calcEntropyBiasCorrection(unsigned int numModules) con
   return calcIndexEntropyBiasCorrection(numModules) + calcModuleEntropyBiasCorrection(numModules);
 }
 
+double BiasedMapEquation::calcDeltaEntropyBiasCorrection(int deltaNumModules) const
+{
+  return calcEntropyBiasCorrection(numModulesAfterMove(deltaNumModules)) - getEntropyBiasCorrection();
+}
+
 void BiasedMapEquation::calculateCodelength(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
   calculateCodelengthTerms(nodes, moduleFlowData);

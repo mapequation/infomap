@@ -224,7 +224,7 @@ public:
   bool boundsDeltaCodelength() const { return true; }
 
   // At most getDeltaCodelengthOnMovingNodeHoisted(), save for rounding, without a logarithm
-  double lowerBoundOfDeltaCodelength(const DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlowDataType& newModuleDelta, const std::vector<FlowDataType>& moduleFlowData) const;
+  double lowerBoundOfDeltaCodelength(const DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlowDataType& newModuleDelta, const std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>& moduleMembers) const;
 
   // ===================================================
   // Consolidation
@@ -412,7 +412,7 @@ INFOMAP_HOT double MapEquation<FlowDataType, DeltaFlowDataType>::getDeltaCodelen
 }
 
 template <typename FlowDataType, typename DeltaFlowDataType>
-INFOMAP_HOT inline double MapEquation<FlowDataType, DeltaFlowDataType>::lowerBoundOfDeltaCodelength(const DeltaFlowDataType& /*oldModuleDelta*/, const OldSideTerms& oldSide, const DeltaFlowDataType& newModuleDelta, const std::vector<FlowDataType>& moduleFlowData) const
+INFOMAP_HOT inline double MapEquation<FlowDataType, DeltaFlowDataType>::lowerBoundOfDeltaCodelength(const DeltaFlowDataType& /*oldModuleDelta*/, const OldSideTerms& oldSide, const DeltaFlowDataType& newModuleDelta, const std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>& /*moduleMembers*/) const
 {
   const double deltaEnterExitNewModule = newModuleDelta.deltaEnter + newModuleDelta.deltaExit;
   const FlowDataType& newModule = moduleFlowData[newModuleDelta.module];

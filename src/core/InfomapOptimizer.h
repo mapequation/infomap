@@ -908,7 +908,7 @@ INFOMAP_ALWAYS_INLINE inline double InfomapOptimizer<Objective>::deltaCodelength
   if (m_objective.boundsDeltaCodelength()) {
     // Far above the rounding of the bound and of the exact change
     constexpr double roundingMargin = 1e-13;
-    const double bound = m_objective.lowerBoundOfDeltaCodelength(oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData);
+    const double bound = m_objective.lowerBoundOfDeltaCodelength(oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
 #if INFOMAP_CHECK_INVARIANTS
     const double deltaCodelength = m_objective.getDeltaCodelengthOnMovingNodeHoisted(current, oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
     if (bound > deltaCodelength + 0.1 * roundingMargin)
