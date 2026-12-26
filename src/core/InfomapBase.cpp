@@ -3096,6 +3096,9 @@ void InfomapBase::hierarchicalPartition()
   const auto depth = maxTreeDepth();
   if (depth > 2) {
     Console::detail(1, "continuing from a tree with {} levels", depth);
+    // There was no coarse-tuning, so no leaf node has a sub-module
+    m_searchedModules = {};
+    storeSubModules();
 
     if (fastHierarchicalSolution == 0) {
       Console::detail(1, "removing sub modules");
@@ -3358,6 +3361,7 @@ void InfomapBase::partition()
   }
 
   m_fineTuned = {};
+  storeSubModules();
   m_searchedModules = {};
 
   std::string nonTrivialSummary;
@@ -4079,6 +4083,18 @@ unsigned int InfomapBase::findSubModules(InfoNode& module, unsigned int* subModu
   const unsigned int numSubModules = subInfomap.numTopModules();
   module.disposeInfomap();
   return numSubModules;
+}
+
+void InfomapBase::storeSubModules()
+{
+  for (InfoNode* leaf : m_leafNodes)
+    leaf->subModule = InfoNode::noSubModule;
+  unsigned int moduleIndexOffset = 0;
+  for (const auto& module : m_searchedModules.modules) {
+    for (unsigned int k = module.start; k < module.start + module.size; ++k)
+      m_leafNodes[m_searchedModules.leaves[k]]->subModule = m_searchedModules.subModules[k] + moduleIndexOffset;
+    moduleIndexOffset += module.numSubModules;
+  }
 }
 
 std::vector<unsigned int> InfomapBase::reuseSubModules(const std::vector<InfoNode*>& modules, SearchedModules& searched)
@@ -5154,6 +5170,14 @@ void InfomapBase::partitionModule(InfoNode& module, unsigned int level, detail::
     return;
   }
 
+  // The last coarse-tuning searched these nodes on their own too, and kept them together
+  const unsigned int subModule = module.firstChild->subModule;
+  if (subModule != InfoNode::noSubModule
+      && std::all_of(module.begin_child(), module.end_child(), [subModule](const InfoNode& child) { return child.subModule == subModule; })) {
+    record.leafCodelength = module.codelength;
+    return;
+  }
+
   double oldModuleCodelength = module.codelength;
 
   faultinjection::inject(faultinjection::Site::RecursiveSubNetwork);
@@ -5262,8 +5286,11 @@ void InfomapBase::partitionModule(InfoNode& module, unsigned int level, detail::
 
     // Nothing below throws until the sub-Infomap is disposed.
     module.releaseChildren();
-    for (std::size_t i = 0; i < originalLeaves.size(); ++i)
+    for (std::size_t i = 0; i < originalLeaves.size(); ++i) {
       leafParents[i]->addChild(originalLeaves[i]);
+      if (cloneLeaves[i]->subModule != InfoNode::noSubModule)
+        originalLeaves[i]->subModule = cloneLeaves[i]->subModule;
+    }
     for (auto& newSubModule : ownedSubModules)
       module.addChild(newSubModule.release());
 

@@ -810,6 +810,11 @@ private:
   std::vector<unsigned int> reuseSubModules(const std::vector<InfoNode*>& modules, SearchedModules& searched);
 
   /**
+   * Give each leaf node the sub-module that the last coarse-tuning found it in, if any.
+   */
+  void storeSubModules();
+
+  /**
    * Partition a module on its own and write the sub-module found for each of its children,
    * from zero, in their order.
    * @return the number of sub-modules
