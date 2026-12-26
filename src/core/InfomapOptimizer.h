@@ -557,6 +557,7 @@ void InfomapOptimizer<Objective>::releaseSearchBuffers()
   m_emptyModules = std::vector<unsigned int>();
   m_nodeEnumeration = std::vector<unsigned int>();
   m_moduleEnumeration = std::vector<unsigned int>();
+  m_dense = DenseNodes();
   m_deltaFlow = VectorMap<DeltaFlowDataType>();
   m_threadDeltaFlow = std::vector<VectorMap<DeltaFlowDataType>>();
   m_threadModuleEnumeration = std::vector<std::vector<unsigned int>>();
