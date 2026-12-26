@@ -697,6 +697,18 @@ unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestModule()
   return m_infomap->haveVirtualLeafEdges() ? tryMoveEachNodeIntoBestModuleFor<true>() : tryMoveEachNodeIntoBestModuleFor<false>();
 }
 
+// The nodes are visited in random order, so on a large network every visit starts by waiting
+// for memory. Ask for what the next visits read in three steps, as each one needs the last:
+// the pointer to the node, the node, and its edges.
+INFOMAP_ALWAYS_INLINE inline void prefetchVisits(const std::vector<InfoNode*>& network, const std::vector<unsigned int>& nodeEnumeration, std::size_t i)
+{
+  if (i + 24 >= nodeEnumeration.size())
+    return;
+  INFOMAP_PREFETCH(&network[nodeEnumeration[i + 24]]);
+  network[nodeEnumeration[i + 12]]->prefetch();
+  network[nodeEnumeration[i + 4]]->prefetchEdges();
+}
+
 template <typename Objective>
 template <bool Factored>
 INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestModuleFor()
@@ -720,6 +732,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
   const bool hasNoiseCandidates = !m_noiseCandidates.empty();
 
   for (unsigned int i = 0; i < numNodes; ++i) {
+    prefetchVisits(network, nodeEnumeration, i);
     InfoNode& current = *network[nodeEnumeration[i]];
 
     // A noise module can become attractive to a node none of whose neighbours moved
@@ -998,6 +1011,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
         deltaFlow.startRound();
 
         // Pick nodes in random order
+        prefetchVisits(network, nodeEnumeration, i);
         unsigned int nodeIndex = nodeEnumeration[i];
         InfoNode& current = *network[nodeIndex];
 

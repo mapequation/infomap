@@ -383,6 +383,18 @@ public:
 
   edge_iterator_wrapper inEdges() noexcept { return { begin_inEdge(), end_inEdge() }; }
 
+#ifndef SWIG
+  // Ask for the parts of the node a visit in the search reads: the flow and the module index
+  // at the start, and the place and number of the edges
+  INFOMAP_ALWAYS_INLINE void prefetch() const noexcept
+  {
+    INFOMAP_PREFETCH(this);
+    INFOMAP_PREFETCH(&m_edges);
+  }
+
+  INFOMAP_ALWAYS_INLINE void prefetchEdges() noexcept { INFOMAP_PREFETCH(begin_outEdge()); }
+#endif
+
   // ---------------------------- Capacity ----------------------------
 
   unsigned int childDegree() const noexcept { return m_childDegree; }
