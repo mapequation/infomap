@@ -93,6 +93,9 @@ public:
   unsigned int leafId(const OutputTreeRow& row) const;
 
   void forEachLeaf(int moduleIndexLevel, OutputLeafPolicy filter, const LeafCallback& callback);
+  // The module ids of each leaf on the levels 1 to numModuleLevels, leaf by leaf in the
+  // order of forEachLeaf.
+  std::vector<unsigned int> multilevelModules(unsigned int numModuleLevels, OutputLeafPolicy filter);
   void forEachTreeNode(const TreeCallback& callback);
   // OutputModuleRow::links is valid only for the duration of the callback.
   void forEachModule(const ModuleCallback& callback);

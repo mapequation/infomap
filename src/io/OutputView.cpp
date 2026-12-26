@@ -71,6 +71,21 @@ void OutputView::forEachLeaf(int moduleIndexLevel, OutputLeafPolicy filter, cons
   }
 }
 
+std::vector<unsigned int> OutputView::multilevelModules(unsigned int numModuleLevels, OutputLeafPolicy filter)
+{
+  std::vector<unsigned int> modules(static_cast<std::size_t>(numModuleLevels) * m_infomap.numLeafNodes());
+  for (unsigned int level = 1; level <= numModuleLevels; ++level) {
+    std::size_t i = level - 1;
+    for (auto it(m_infomap.iterTree(static_cast<int>(level))); !it.isEnd(); ++it) {
+      if (it->isLeaf() && shouldIncludeLeaf(*it, filter)) {
+        modules[i] = it.moduleId();
+        i += numModuleLevels;
+      }
+    }
+  }
+  return modules;
+}
+
 void OutputView::forEachTreeNode(const TreeCallback& callback)
 {
   if (isHigherOrderPhysicalLevel()) {
@@ -178,6 +193,42 @@ namespace {
     std::unordered_map<const InfoNode*, ModulePosition> m_positions;
   };
 
+  struct LeafPosition {
+    const ModulePosition* parent = nullptr;
+    unsigned int childIndex = 0;
+  };
+
+  // The position of each leaf by its state id, looked up for both ends of each link: in an
+  // array when the ids leave few gaps, as they mostly do, and otherwise in a hash table.
+  class LeafPositions {
+  public:
+    LeafPositions(const std::unordered_map<unsigned int, OutputStateNodeTarget>& targets, ModulePositions& modules)
+    {
+      std::size_t numIds = 0;
+      for (const auto& target : targets)
+        numIds = std::max(numIds, static_cast<std::size_t>(target.first) + 1);
+      m_isDense = numIds <= 4 * targets.size();
+      if (m_isDense)
+        m_byId.resize(numIds);
+      else
+        m_sparse.reserve(targets.size());
+      for (const auto& target : targets) {
+        const LeafPosition position { &modules.at(target.second.parent), target.second.childIndex };
+        if (m_isDense)
+          m_byId[target.first] = position;
+        else
+          m_sparse.emplace(target.first, position);
+      }
+    }
+
+    const LeafPosition& at(unsigned int stateId) const { return m_isDense ? m_byId[stateId] : m_sparse.at(stateId); }
+
+  private:
+    bool m_isDense = false;
+    std::vector<LeafPosition> m_byId;
+    std::unordered_map<unsigned int, LeafPosition> m_sparse;
+  };
+
   // The path from the root, read off the numbered positions. InfoNode::calculatePath()
   // walks the siblings, which is quadratic when done for each of many top modules.
   std::vector<unsigned int> modulePath(const ModulePosition& position)
@@ -218,18 +269,18 @@ namespace {
 
 OutputModuleLinks OutputView::moduleLinks()
 {
-  const auto stateTargets = stateNodeTargets();
   ModulePositions positions;
+  const LeafPositions leafPositions(stateNodeTargets(), positions);
   OutputModuleLinks moduleLinks;
   const bool undirected = m_infomap.isUndirectedClustering();
 
   // A link belongs to the lowest module that holds both of its ends, as a link
   // between the two children that they are in.
-  const auto addLink = [&](const OutputStateNodeTarget& sourceLeaf, const OutputStateNodeTarget& targetLeaf, double flow) {
+  const auto addLink = [&](const LeafPosition& sourceLeaf, const LeafPosition& targetLeaf, double flow) {
     auto sourceChildIndex = sourceLeaf.childIndex;
     auto targetChildIndex = targetLeaf.childIndex;
-    const auto* sourceParent = &positions.at(sourceLeaf.parent);
-    const auto* targetParent = &positions.at(targetLeaf.parent);
+    const auto* sourceParent = sourceLeaf.parent;
+    const auto* targetParent = targetLeaf.parent;
 
     while (sourceParent != targetParent) {
       const bool stepSource = sourceParent->depth >= targetParent->depth;
@@ -259,9 +310,9 @@ OutputModuleLinks OutputView::moduleLinks()
 
   InfomapBase::EdgeScratch edgeScratch;
   for (auto& leaf : m_infomap.leafNodes()) {
-    const auto& sourceLeaf = stateTargets.at(leaf->stateId);
+    const auto& sourceLeaf = leafPositions.at(leaf->stateId);
     for (auto& link : m_infomap.outEdges(*leaf, edgeScratch)) {
-      addLink(sourceLeaf, stateTargets.at(link.neighbour->stateId), link.flow);
+      addLink(sourceLeaf, leafPositions.at(link.neighbour->stateId), link.flow);
     }
   }
 

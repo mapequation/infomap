@@ -8,6 +8,7 @@
  ******************************************************************************/
 
 #include "StateNetwork.h"
+#include "../io/RowBuffer.h"
 #include "../utils/FlowCalculator.h"
 #include "../utils/Log.h"
 #include "../utils/format.h"
@@ -511,19 +512,21 @@ void StateNetwork::writeStateNetwork(const std::string& filename) const
 
   outFile << "*States\n";
   outFile << "# stateId physicalId\n";
+  RowBuffer rows(outFile);
   for (const auto& nodeIt : nodes()) {
     const auto& node = nodeIt.second;
-    outFile << node.id << " " << node.physicalId;
+    rows << node.id << " " << node.physicalId;
     // Optional name
     if (!node.name.empty())
-      outFile << " \"" << node.name.str() << "\"";
-    outFile << "\n";
+      rows << " \"" << node.name.str() << "\"";
+    rows << "\n";
   }
 
-  outFile << "*Links\n";
+  rows << "*Links\n";
   forEachLink([&](unsigned int s, unsigned int t, double weight, double&) {
-    outFile << nodeId(s) << " " << nodeId(t) << " " << weight << "\n";
+    rows << nodeId(s) << " " << nodeId(t) << " " << weight << "\n";
   });
+  rows.flush();
   outFile.commit();
 }
 
@@ -541,23 +544,25 @@ void StateNetwork::writePajekNetwork(const std::string& filename, bool printFlow
 
   outFile << "*Vertices\n";
   outFile << "#id name " << (printFlow ? "flow" : "weight") << "\n";
+  RowBuffer rows(outFile);
   for (const auto& nodeIt : nodes()) {
     const auto& node = nodeIt.second;
-    outFile << node.id << " \"";
+    rows << node.id << " \"";
     // Name, default to id
     const auto& nameIt = haveMemoryInput() ? m_names.end() : m_names.find(node.id);
     if (nameIt != m_names.end())
-      outFile << nameIt->second;
+      rows << nameIt->second;
     else
-      outFile << node.id;
-    outFile << "\" " << (printFlow ? node.flow : node.weight) << "\n";
+      rows << node.id;
+    rows << "\" " << (printFlow ? node.flow : node.weight) << "\n";
   }
 
-  outFile << (m_config.printAsUndirected() ? "*Edges" : "*Arcs") << "\n";
-  outFile << "#source target " << (printFlow ? "flow" : "weight") << "\n";
+  rows << (m_config.printAsUndirected() ? "*Edges" : "*Arcs") << "\n";
+  rows << "#source target " << (printFlow ? "flow" : "weight") << "\n";
   forEachLink([&](unsigned int s, unsigned int t, double weight, double& flow) {
-    outFile << nodeId(s) << " " << nodeId(t) << " " << (printFlow ? flow : weight) << "\n";
+    rows << nodeId(s) << " " << nodeId(t) << " " << (printFlow ? flow : weight) << "\n";
   });
+  rows.flush();
   outFile.commit();
 }
 

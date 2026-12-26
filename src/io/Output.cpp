@@ -11,6 +11,7 @@
 
 #include "Output.h"
 #include "OutputView.h"
+#include "RowBuffer.h"
 #include "RunMetadata.h"
 #include "../core/InfomapBase.h"
 #include "../core/StateNetwork.h"
@@ -286,16 +287,18 @@ std::string writeClu(InfomapBase& im, const StateNetwork& network, const std::st
     outFile << "# " << view.nodeIdHeaderName() << " module flow\n";
   }
 
+  RowBuffer rows(outFile);
   view.forEachLeaf(moduleIndexLevel, OutputLeafPolicy::HideBipartite, [&](const OutputLeafRow& row) {
     if (states) {
-      outFile << row.stateId << " " << row.moduleId << " " << row.flow << " " << row.physicalId;
+      rows << row.stateId << " " << row.moduleId << " " << row.flow << " " << row.physicalId;
       if (view.isMultilayer())
-        outFile << " " << row.layerId;
-      outFile << "\n";
+        rows << " " << row.layerId;
+      rows << "\n";
     } else {
-      outFile << row.physicalId << " " << row.moduleId << " " << row.flow << "\n";
+      rows << row.physicalId << " " << row.moduleId << " " << row.flow << "\n";
     }
   });
+  rows.flush();
   outFile.commit();
   return outputFilename;
 }
@@ -317,19 +320,21 @@ void writeTree(InfomapBase& im, const StateNetwork& network, std::ostream& outSt
     outStream << "# path flow name " << view.nodeIdHeaderName() << "\n";
   }
 
+  RowBuffer rows(outStream);
   view.forEachLeaf(1, leafPolicy, [&](const OutputLeafRow& row) {
-    outStream << io::stringify(row.path, ":") << " " << row.flow << " \"" << row.name << "\" ";
+    rows << row.path << " " << row.flow << " \"" << row.name << "\" ";
 
     if (states) {
-      outStream << row.stateId << " " << row.physicalId;
+      rows << row.stateId << " " << row.physicalId;
       if (view.isMultilayer())
-        outStream << " " << row.layerId;
-      outStream << '\n';
+        rows << " " << row.layerId;
+      rows << '\n';
     } else {
-      outStream << row.physicalId << '\n';
+      rows << row.physicalId << '\n';
     }
   });
 
+  rows.flush();
   outStream << std::setprecision(oldPrecision);
 }
 
@@ -348,16 +353,14 @@ void writeTreeLinks(InfomapBase& im, std::ostream& outStream, bool states)
     outStream << "# link flow is both directions combined, one row per module pair\n";
   outStream << "#*Links path enterFlow exitFlow numEdges numChildren\n";
 
-  fmt::memory_buffer row;
+  RowBuffer rows(outStream);
   view.forEachModule([&](const OutputModuleRow& module) {
-    outStream << "*Links " << module.linkPathLabel << " " << module.enterFlow << " " << module.exitFlow << " " << module.links.size() << " " << module.numChildren << "\n";
+    rows << "*Links " << module.linkPathLabel << " " << module.enterFlow << " " << module.exitFlow << " " << static_cast<unsigned int>(module.links.size()) << " " << module.numChildren << "\n";
 
-    for (const auto& link : module.links) {
-      row.clear();
-      fmt::format_to(std::back_inserter(row), FMT_STRING("{} {} {:g}\n"), link.first.first, link.first.second, link.second);
-      outStream.write(row.data(), static_cast<std::streamsize>(row.size()));
-    }
+    for (const auto& link : module.links)
+      rows << link.first.first << ' ' << link.first.second << ' ' << link.second << '\n';
   });
+  rows.flush();
 
   outStream << std::setprecision(oldPrecision);
 }
@@ -372,28 +375,29 @@ void writeNewickTree(InfomapBase& im, std::ostream& outStream, bool states)
   unsigned int lastDepth = 0;
   std::vector<double> flowStack;
 
+  RowBuffer rows(outStream);
   auto writeNewickNode = [&](const OutputTreeRow& row) {
     const auto& node = row.node;
     const auto depth = row.depth;
     if (depth > lastDepth || isRoot) {
-      outStream << "(";
+      rows << "(";
       flowStack.push_back(row.flow);
       if (node.isLeaf())
-        outStream << view.leafId(row) << ":" << row.flow;
+        rows << view.leafId(row) << ":" << row.flow;
     } else if (depth == lastDepth) {
-      outStream << ",";
+      rows << ",";
       flowStack[flowStack.size() - 1] = row.flow;
       if (node.isLeaf()) {
-        outStream << view.leafId(row) << ":" << row.flow;
+        rows << view.leafId(row) << ":" << row.flow;
       }
     } else {
       // depth < lastDepth
       while (flowStack.size() > depth + 1) {
         flowStack.pop_back();
-        outStream << "):" << flowStack.back();
+        rows << "):" << flowStack.back();
       }
       flowStack[flowStack.size() - 1] = row.flow;
-      outStream << ",";
+      rows << ",";
     }
     lastDepth = depth;
     isRoot = false;
@@ -402,9 +406,10 @@ void writeNewickTree(InfomapBase& im, std::ostream& outStream, bool states)
   view.forEachTreeNode(writeNewickNode);
   while (flowStack.size() > 1) {
     flowStack.pop_back();
-    outStream << "):" << flowStack.back();
+    rows << "):" << flowStack.back();
   }
-  outStream << ");\n";
+  rows << ");\n";
+  rows.flush();
   outStream << std::setprecision(oldPrecision);
 }
 
@@ -488,13 +493,19 @@ void writeJsonTree(InfomapBase& im, const StateNetwork& network, std::ostream& o
       node.endRow();
     });
   } else {
-    const auto multilevelModules = im.getMultilevelModules(states);
-    const std::vector<unsigned int> oneModule { 1 };
+    const unsigned int numModuleLevels = im.haveModules() ? im.maxTreeDepth() - 1 : 0;
+    const auto modulesOfLeaves = view.multilevelModules(numModuleLevels, OutputLeafPolicy::HideBipartite);
+    auto leafModules = modulesOfLeaves.cbegin();
+    std::vector<unsigned int> modules { 1 };
 
     view.forEachLeaf(1, OutputLeafPolicy::HideBipartite, [&](const OutputLeafRow& row) {
       node.beginRow();
       node.field("path", row.path);
-      node.field("modules", im.haveModules() ? multilevelModules.at(view.leafId(row)) : oneModule);
+      if (numModuleLevels > 0) {
+        modules.assign(leafModules, leafModules + numModuleLevels);
+        leafModules += numModuleLevels;
+      }
+      node.field("modules", modules);
       node.field("name", row.name);
       node.field("flow", jsonOutputNumber(row.flow));
       node.field("mec", jsonOutputNumber(row.modularCentrality));
@@ -573,22 +584,23 @@ void writeCsvTree(InfomapBase& im, const StateNetwork& network, std::ostream& ou
     outStream << "node_id\n";
   }
 
+  RowBuffer rows(outStream);
   view.forEachLeaf(1, OutputLeafPolicy::HideBipartite, [&](const OutputLeafRow& row) {
-    const auto path = io::stringify(row.path, ":");
     // RFC 4180: a quote inside a quoted field is written twice. Without it a name
     // containing one closed the field early and the row came out with more columns than
     // the header, so every CSV reader mis-parsed it (#908).
-    outStream << path << ',' << row.flow << ',' << io::csvQuoted(row.name) << ',';
+    rows << row.path << ',' << row.flow << ',' << io::csvQuoted(row.name) << ',';
 
     if (states) {
-      outStream << row.stateId << ',';
+      rows << row.stateId << ',';
       if (view.isMultilayer())
-        outStream << row.layerId << ',';
+        rows << row.layerId << ',';
     }
 
-    outStream << row.physicalId << '\n';
+    rows << row.physicalId << '\n';
   });
 
+  rows.flush();
   outStream << std::setprecision(oldPrecision);
 }
 
