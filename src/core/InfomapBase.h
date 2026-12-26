@@ -13,6 +13,7 @@
 #include "InfomapConfig.h"
 #include "InfoEdge.h"
 #include "InfoNode.h"
+#include "ModuleSnapshot.h"
 #include "ObjectPool.h"
 #include "InfomapOptimizerBase.h"
 #include "VirtualLeafEdges.h"
@@ -758,6 +759,10 @@ private:
 
   unsigned int fineTune();
 
+  // After a fine-tuning, let the next one visit only the leaf nodes in or beside a module
+  // that has changed since, and those that the last one did not settle.
+  void leaveOutSettledLeafs(const std::vector<unsigned int>& modules);
+
   unsigned int coarseTune();
 
   // A two-level search on the network of top modules
@@ -1039,6 +1044,14 @@ protected:
   unsigned int m_tuneIterationIndex = 0;
 
   SearchedModules m_searchedModules;
+
+  // What the last fine-tuning ended with, and the leaf nodes it left to visit. Any other leaf
+  // node was weighed against its surroundings and stayed.
+  struct FineTuned {
+    ModuleSnapshot modules;
+    std::vector<bool> isUnsettled;
+  };
+  FineTuned m_fineTuned;
 
   bool m_isCoarseTune = false;
   // The search mergeSuperModules ended on without merging, for findHierarchicalSuperModules

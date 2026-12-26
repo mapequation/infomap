@@ -113,6 +113,13 @@ protected:
   //! initPartition() is needed before the next move.
   virtual void releaseSearchBuffers() = 0;
 
+  // Let the next sweep visit only these nodes of the active network. All are visited after
+  // initPartition(), and the neighbours of a node that moves are visited again as always.
+  virtual void setNodesToVisit(const std::vector<bool>& toVisit) = 0;
+
+  // Whether each node of the active network is left to visit after the last sweep
+  virtual std::vector<bool> nodesToVisit() const = 0;
+
   virtual void moveActiveNodesToPredefinedModules(const std::vector<unsigned int>& modules) = 0;
 
   // Right after initPartition(): put the active nodes of each group in one module, group by

@@ -124,6 +124,10 @@ protected:
 
   void releaseSearchBuffers() override;
 
+  void setNodesToVisit(const std::vector<bool>& toVisit) override;
+
+  std::vector<bool> nodesToVisit() const override;
+
   void moveActiveNodesToPredefinedModules(const std::vector<unsigned int>& modules) override;
 
   bool moveNodeToPredefinedModule(InfoNode& current, unsigned int module);
@@ -580,6 +584,27 @@ void InfomapOptimizer<Objective>::releaseSearchBuffers()
 }
 
 template <typename Objective>
+void InfomapOptimizer<Objective>::setNodesToVisit(const std::vector<bool>& toVisit)
+{
+  const auto& network = m_infomap->activeNetwork();
+  for (std::size_t i = 0; i < network.size(); ++i) {
+    network[i]->dirty = toVisit[i];
+    if (m_dense.first != nullptr)
+      m_dense.dirty[network[i] - m_dense.first] = toVisit[i] ? 1 : 0;
+  }
+}
+
+template <typename Objective>
+std::vector<bool> InfomapOptimizer<Objective>::nodesToVisit() const
+{
+  const auto& network = m_infomap->activeNetwork();
+  std::vector<bool> toVisit(network.size());
+  for (std::size_t i = 0; i < network.size(); ++i)
+    toVisit[i] = m_dense.first != nullptr ? m_dense.dirty[network[i] - m_dense.first] != 0 : network[i]->dirty;
+  return toVisit;
+}
+
+template <typename Objective>
 void InfomapOptimizer<Objective>::moveActiveNodesToPredefinedModules(const std::vector<unsigned int>& modules)
 {
   auto& network = m_infomap->activeNetwork();
@@ -831,7 +856,6 @@ template <typename Objective>
 template <bool Factored, bool Dense>
 INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestModuleFor()
 {
-  // Get random enumeration of nodes
   auto& network = m_infomap->activeNetwork();
   auto& nodeEnumeration = m_nodeEnumeration;
   InfoNode* const first = m_dense.first;
@@ -844,42 +868,44 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     else
       node.dirty = dirty;
   };
-  nodeEnumeration.resize(network.size());
-  m_infomap->m_rand.getRandomizedIndexVector(nodeEnumeration);
-  // From places in the network to places in memory
-  if (Dense && !m_dense.inNetworkOrder) {
-    for (auto& place : nodeEnumeration)
-      place = static_cast<unsigned int>(network[place] - first);
-  }
-  const auto nodeAt = [&](unsigned int i) -> InfoNode& { return Dense ? first[nodeEnumeration[i]] : *network[nodeEnumeration[i]]; };
-
-  unsigned int numNodes = nodeEnumeration.size();
-  unsigned int numMoved = 0;
-  unsigned int numRandomMoves = std::min(m_infomap->numRandomMoves, numNodes);
-
-  // Map with module links, persistent across sweeps
-  if (m_deltaFlow.capacity() < numNodes)
-    m_deltaFlow = VectorMap<DeltaFlowDataType>(numNodes);
-  auto& deltaFlow = m_deltaFlow;
 
   collectNoiseCandidates(m_objective, 0);
   const bool hasNoiseCandidates = !m_noiseCandidates.empty();
 
+  // Get random enumeration of the nodes to visit, by their places in memory if those are
+  // known and else in the network. A noise module can become attractive to a node none of
+  // whose neighbours moved.
+  const unsigned int networkSize = network.size();
+  nodeEnumeration.clear();
+  for (unsigned int i = 0; i < networkSize; ++i) {
+    const unsigned int place = Dense && !m_dense.inNetworkOrder ? static_cast<unsigned int>(network[i] - first) : i;
+    if (hasNoiseCandidates || (Dense ? denseDirty[place] != 0 : network[place]->dirty))
+      nodeEnumeration.push_back(place);
+  }
+  m_infomap->m_rand.shuffle(nodeEnumeration);
+  const auto nodeAt = [&](unsigned int i) -> InfoNode& { return Dense ? first[nodeEnumeration[i]] : *network[nodeEnumeration[i]]; };
+
+  unsigned int numNodes = nodeEnumeration.size();
+  unsigned int numMoved = 0;
+  unsigned int numRandomMoves = std::min(m_infomap->numRandomMoves, networkSize);
+
+  // Map with module links, persistent across sweeps
+  if (m_deltaFlow.capacity() < networkSize)
+    m_deltaFlow = VectorMap<DeltaFlowDataType>(networkSize);
+  auto& deltaFlow = m_deltaFlow;
+
   for (unsigned int i = 0; i < numNodes; ++i) {
     if (Dense) {
       if (i + 12 < numNodes) {
-        // Nodes that are passed over need not be read at all
-        if (denseDirty[nodeEnumeration[i + 12]] != 0)
-          nodeAt(i + 12).prefetch();
-        if (denseDirty[nodeEnumeration[i + 4]] != 0)
-          nodeAt(i + 4).prefetchEdges();
+        nodeAt(i + 12).prefetch();
+        nodeAt(i + 4).prefetchEdges();
       }
     } else {
       prefetchVisits(network, nodeEnumeration, i);
     }
     InfoNode& current = nodeAt(i);
 
-    // A noise module can become attractive to a node none of whose neighbours moved
+    // Moving another node can have taken this one along
     if (!(Dense ? denseDirty[nodeEnumeration[i]] != 0 : current.dirty) && !hasNoiseCandidates)
       continue;
 
@@ -908,8 +934,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     const auto numEdges = [](InfoNode::edge_iterator_wrapper& edges) { return static_cast<unsigned int>(edges.end() - edges.begin()); };
     if ((Factored ? numEdges(outEdges) + numEdges(inEdges) : current.degree()) <= m_infomap->maxDegreeForRandomMoves) {
       for (unsigned int j = 0; j < numRandomMoves; ++j) {
-        unsigned int randIndex = m_infomap->m_rand.randInt(0, numNodes - 1);
-        InfoNode& neighbour = nodeAt(randIndex);
+        const InfoNode& neighbour = *network[m_infomap->m_rand.randInt(0, networkSize - 1)];
         deltaFlow.add(neighbour.index, DeltaFlowDataType(neighbour.index, 0, 0));
       }
     }
@@ -939,10 +964,12 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     auto* moduleDeltaEnterExit = deltaFlow.values();
     unsigned int numModuleLinks = deltaFlow.size();
 
-    // Randomize link order for optimized search
+    // Start at a random module. The order only decides between moves that are equally good.
     auto& moduleEnumeration = m_moduleEnumeration;
     moduleEnumeration.resize(numModuleLinks);
-    m_infomap->m_rand.getRandomizedIndexVector(moduleEnumeration);
+    const unsigned int firstModule = m_infomap->m_rand.randInt(0, numModuleLinks - 1);
+    std::iota(moduleEnumeration.begin(), moduleEnumeration.end() - firstModule, firstModule);
+    std::iota(moduleEnumeration.end() - firstModule, moduleEnumeration.end(), 0u);
 
     DeltaFlowDataType bestDeltaModule(oldModuleDelta);
     double bestDeltaCodelength = 0.0;

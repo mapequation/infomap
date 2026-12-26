@@ -3283,6 +3283,7 @@ void InfomapBase::partition()
 
   m_tuneIterationIndex = 0;
   m_haveSuperModuleSearch = false;
+  m_fineTuned = {};
   m_searchedModules = {};
   // A single node is never moved, so findTopModulesRepeatedly never initialises the
   // objective's terms for it, and the run reported 0 instead of the codelength of the
@@ -3356,6 +3357,7 @@ void InfomapBase::partition()
     doFineTune = !doFineTune;
   }
 
+  m_fineTuned = {};
   m_searchedModules = {};
 
   std::string nonTrivialSummary;
@@ -4005,6 +4007,25 @@ void InfomapBase::removeTopModulesOfLeafNodes() noexcept
   m_root.releaseChildren();
 }
 
+void InfomapBase::leaveOutSettledLeafs(const std::vector<unsigned int>& modules)
+{
+  if (m_fineTuned.modules.empty())
+    return;
+  const auto sameModules = m_fineTuned.modules.findSameModules(modules);
+  const auto isChanged = [&](unsigned int module) { return sameModules[module] == ModuleSnapshot::none(); };
+  const auto isBesideChanged = [&](InfoNode::edge_iterator_wrapper edges) {
+    return std::any_of(edges.begin(), edges.end(), [&](const InfoEdge& e) { return isChanged(e.neighbour->index); });
+  };
+  EdgeScratch edgeScratch;
+  std::vector<bool> toVisit(numLeafNodes());
+  for (unsigned int i = 0; i < numLeafNodes(); ++i) {
+    InfoNode& leaf = *m_leafNodes[i];
+    toVisit[i] = isChanged(modules[i]) || m_fineTuned.isUnsettled[i]
+        || isBesideChanged(outEdges(leaf, edgeScratch)) || isBesideChanged(inEdges(leaf, edgeScratch));
+  }
+  m_optimizer->setNodesToVisit(toVisit);
+}
+
 unsigned int InfomapBase::fineTune()
 {
   if (depthOfFirstLeaf() != 2)
@@ -4015,7 +4036,17 @@ unsigned int InfomapBase::fineTune()
   Log(3).print(" -> moved to codelength {} in {} existing modules. Try tuning...\n", codelengthText(), numActiveModules());
 
   // Continue to optimize from there to tune leaf nodes
+  std::vector<unsigned int> modules(numLeafNodes());
+  const auto readModules = [&]() {
+    for (unsigned int i = 0; i < numLeafNodes(); ++i)
+      modules[i] = m_leafNodes[i]->index;
+  };
+  readModules();
+  leaveOutSettledLeafs(modules);
   unsigned int numEffectiveLoops = optimizeActiveNetwork();
+  readModules();
+  m_fineTuned.modules.store(std::move(modules));
+  m_fineTuned.isUnsettled = m_optimizer->nodesToVisit();
   if (numEffectiveLoops == 0) {
     restoreConsolidatedOptimizationPointIfNoImprovement();
     Log(4) << "Fine-tune didn't improve solution, restoring last.\n";
