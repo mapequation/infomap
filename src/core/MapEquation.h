@@ -226,8 +226,9 @@ public:
   // At most getDeltaCodelengthOnMovingNodeHoisted(), save for rounding, without a logarithm
   double lowerBoundOfDeltaCodelength(const DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlowDataType& newModuleDelta, const std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>& moduleMembers) const;
 
-  // lowerBoundOfDeltaCodelength() of the moves to deltas[order[k]], for k < count. Writes in
-  // pairs, so bounds needs room for one more if count is odd.
+  // lowerBoundOfDeltaCodelength() of the moves to deltas[order[k]], for k < count, and minus
+  // infinity for the old module. Writes in pairs, so bounds needs room for one more if count
+  // is odd.
   void lowerBoundsOfDeltaCodelength(const DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlowDataType* deltas, const unsigned int* order, unsigned int count, const std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>& moduleMembers, double* bounds) const;
 
   // ===================================================
@@ -439,7 +440,7 @@ INFOMAP_HOT inline double MapEquation<FlowDataType, DeltaFlowDataType>::lowerBou
 }
 
 template <typename FlowDataType, typename DeltaFlowDataType>
-INFOMAP_HOT inline void MapEquation<FlowDataType, DeltaFlowDataType>::lowerBoundsOfDeltaCodelength(const DeltaFlowDataType& /*oldModuleDelta*/, const OldSideTerms& oldSide, const DeltaFlowDataType* deltas, const unsigned int* order, unsigned int count, const std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>& /*moduleMembers*/, double* bounds) const
+INFOMAP_HOT inline void MapEquation<FlowDataType, DeltaFlowDataType>::lowerBoundsOfDeltaCodelength(const DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlowDataType* deltas, const unsigned int* order, unsigned int count, const std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>& /*moduleMembers*/, double* bounds) const
 {
   using Pair = infomath::DoublePair;
   constexpr double infinity = std::numeric_limits<double>::infinity();
@@ -468,8 +469,12 @@ INFOMAP_HOT inline void MapEquation<FlowDataType, DeltaFlowDataType>::lowerBound
     const FlowDataType& module2 = moduleFlowData[move2.module];
 
     const Pair delta = Pair { move1.deltaEnter, move2.deltaEnter } + Pair { move1.deltaExit, move2.deltaExit };
-    const Pair enter { module1.enterFlow, module2.enterFlow };
-    const Pair exit { module1.exitFlow, module2.exitFlow };
+    // The flows are divided by, so a flow of one takes the place of a module without a bound: one
+    // with about no flow, and the old module, whose growth can be any since it has the node.
+    const bool bounded1 = move1.module != oldModuleDelta.module && module1.enterFlow > smallestFlow && module1.exitFlow > smallestFlow;
+    const bool bounded2 = move2.module != oldModuleDelta.module && module2.enterFlow > smallestFlow && module2.exitFlow > smallestFlow;
+    const Pair enter { bounded1 ? module1.enterFlow : 1.0, bounded2 ? module2.enterFlow : 1.0 };
+    const Pair exit { bounded1 ? module1.exitFlow : 1.0, bounded2 ? module2.exitFlow : 1.0 };
     const Pair flow { module1.flow, module2.flow };
     const Pair enterLogEnter { module1.terms.enterLogEnter, module2.terms.enterLogEnter };
     const Pair exitLogExit { module1.terms.exitLogExit, module2.terms.exitLogExit };
@@ -480,8 +485,8 @@ INFOMAP_HOT inline void MapEquation<FlowDataType, DeltaFlowDataType>::lowerBound
         - infomath::plogpGrowthUpperBound<Pair>(exit, exitLogExit, exitGrowth)
         + infomath::plogpGrowthLowerBound<Pair>(exit + flow, flowLogFlow, exitGrowth + curFlow)
         + oldTerms;
-    bounds[k] = module1.enterFlow > smallestFlow && module1.exitFlow > smallestFlow ? bound[0] : -infinity;
-    bounds[k + 1] = module2.enterFlow > smallestFlow && module2.exitFlow > smallestFlow ? bound[1] : -infinity;
+    bounds[k] = bounded1 ? bound[0] : -infinity;
+    bounds[k + 1] = bounded2 ? bound[1] : -infinity;
   }
 }
 
