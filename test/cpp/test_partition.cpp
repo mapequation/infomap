@@ -7,6 +7,7 @@
 
 #include "TestUtils.h"
 
+#include <random>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -1599,6 +1600,36 @@ TEST_CASE("InfoNode releaseChildren detaches active children without deleting th
   delete childB;
 }
 
+// With an engine of the host, coarse-tuning searches every module again. The standard engine
+// draws the same numbers as the built-in one, so the two runs have to agree.
+TEST_CASE("Coarse-tuning finds the same when it reuses the sub-modules of unchanged modules [fast][core][partition][tree]")
+{
+  const auto run = [](const std::string& flags, bool withHostEngine) {
+    InfomapWrapper im(infomap::test::defaultFlags(flags));
+    if (withHostEngine)
+      im.setRandomEngine(std::mt19937());
+    // A ring where most links are short, so that tuning keeps moving borders between modules
+    std::mt19937 links(7);
+    for (unsigned int node = 0; node < 1000; ++node) {
+      for (unsigned int k = 0; k < 3; ++k) {
+        im.addLink(node, (node + 1 + links() % 12) % 1000);
+      }
+      if (node % 10 == 0)
+        im.addLink(node, links() % 1000);
+    }
+    im.run();
+    std::vector<unsigned int> modules;
+    for (auto* leaf : im.leafNodes())
+      modules.push_back(leaf->parent->childIndex());
+    return std::make_pair(im.codelength(), modules);
+  };
+
+  for (const char* flags : { "--two-level", "--directed --two-level --num-trials 3", "" }) {
+    CAPTURE(flags);
+    CHECK(run(flags, false) == run(flags, true));
+  }
+}
+
 TEST_CASE("Reinitializing a network clears collapsed root children [fast][core][partition][tree]")
 {
   InfomapWrapper im(infomap::test::defaultFlags());
@@ -1612,8 +1643,8 @@ TEST_CASE("Reinitializing a network clears collapsed root children [fast][core][
   im.initNetwork(im.network());
 
   CHECK(im.root().childDegree() == 6);
-  CHECK(im.root().collapsedFirstChild == nullptr);
-  CHECK(im.root().collapsedLastChild == nullptr);
+  CHECK(im.root().collapsedFirstChild() == nullptr);
+  CHECK(im.root().collapsedLastChild() == nullptr);
 }
 
 TEST_CASE("InfoNode deleteChildren also clears collapsed children [fast][core][partition][tree]")
@@ -1625,15 +1656,15 @@ TEST_CASE("InfoNode deleteChildren also clears collapsed children [fast][core][p
   CHECK(root.collapseChildren() == 2);
   CHECK(root.childDegree() == 0);
   CHECK(root.firstChild == nullptr);
-  CHECK(root.collapsedFirstChild != nullptr);
+  CHECK(root.collapsedFirstChild() != nullptr);
 
   root.deleteChildren();
 
   CHECK(root.childDegree() == 0);
   CHECK(root.firstChild == nullptr);
   CHECK(root.lastChild == nullptr);
-  CHECK(root.collapsedFirstChild == nullptr);
-  CHECK(root.collapsedLastChild == nullptr);
+  CHECK(root.collapsedFirstChild() == nullptr);
+  CHECK(root.collapsedLastChild() == nullptr);
 }
 
 TEST_CASE("InfoNode deleteChildren clears both active and collapsed child chains [fast][core][partition][tree][ownership]")
@@ -1650,8 +1681,32 @@ TEST_CASE("InfoNode deleteChildren clears both active and collapsed child chains
   CHECK(root.childDegree() == 0);
   CHECK(root.firstChild == nullptr);
   CHECK(root.lastChild == nullptr);
-  CHECK(root.collapsedFirstChild == nullptr);
-  CHECK(root.collapsedLastChild == nullptr);
+  CHECK(root.collapsedFirstChild() == nullptr);
+  CHECK(root.collapsedLastChild() == nullptr);
+}
+
+TEST_CASE("A copy of an InfoNode has no sub-Infomap and keeps the meta data [fast][core][partition][tree][ownership]")
+{
+  InfoNode module;
+  CHECK_FALSE(module.hasInfomap());
+  module.ensureExtras().metaData = { 3 };
+  module.setInfomap(new InfomapWrapper(infomap::test::defaultFlags()));
+  CHECK(module.hasInfomap());
+
+  InfoNode copy(module);
+  CHECK_FALSE(copy.hasInfomap());
+  CHECK(copy.getMetaData() == 3);
+
+  InfoNode assigned;
+  assigned.setInfomap(new InfomapWrapper(infomap::test::defaultFlags()));
+  assigned = module;
+  CHECK_FALSE(assigned.hasInfomap());
+  CHECK(assigned.getMetaData() == 3);
+
+  CHECK(module.disposeInfomap());
+  CHECK_FALSE(module.hasInfomap());
+  CHECK_FALSE(module.disposeInfomap());
+  CHECK(module.getMetaData() == 3);
 }
 
 TEST_CASE("InfoNode initClean clears inherited collapsed children on clones [fast][core][partition][tree]")
@@ -1662,8 +1717,8 @@ TEST_CASE("InfoNode initClean clears inherited collapsed children on clones [fas
 
   CHECK(source.collapseChildren() == 2);
   CHECK(source.childDegree() == 0);
-  CHECK(source.collapsedFirstChild != nullptr);
-  CHECK(source.collapsedLastChild != nullptr);
+  CHECK(source.collapsedFirstChild() != nullptr);
+  CHECK(source.collapsedLastChild() != nullptr);
 
   InfoNode clone(source);
   clone.initClean();
@@ -1671,8 +1726,8 @@ TEST_CASE("InfoNode initClean clears inherited collapsed children on clones [fas
   CHECK(clone.childDegree() == 0);
   CHECK(clone.firstChild == nullptr);
   CHECK(clone.lastChild == nullptr);
-  CHECK(clone.collapsedFirstChild == nullptr);
-  CHECK(clone.collapsedLastChild == nullptr);
+  CHECK(clone.collapsedFirstChild() == nullptr);
+  CHECK(clone.collapsedLastChild() == nullptr);
 
   source.deleteChildren();
 }
@@ -1804,7 +1859,7 @@ TEST_CASE("InfoNode takes over the children of other modules in order and is ren
   kept->addOutEdge(*neighbour, 0.5);
   kept->codelength = 2.0;
   kept->physicalNodes.emplace_back(1, 0.1);
-  kept->stateNodes.push_back(3);
+  kept->ensureExtras().stateNodes.push_back(3);
 
   kept->appendChildrenOf(*after);
   kept->prependChildrenOf(*before);
@@ -1832,7 +1887,7 @@ TEST_CASE("InfoNode takes over the children of other modules in order and is ren
   CHECK(kept->outDegree() == 0);
   CHECK(neighbour->inDegree() == 0);
   CHECK(kept->physicalNodes.empty());
-  CHECK(kept->stateNodes.empty());
+  CHECK(kept->stateNodes().empty());
   CHECK(childStateIds(*kept) == std::vector<unsigned int> { 1, 2, 3, 4, 5, 6 });
   CHECK(kept->parent == &root);
   CHECK(kept->next == neighbour);

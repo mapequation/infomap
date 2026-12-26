@@ -395,20 +395,34 @@ namespace {
 
   // The step probabilities of a walk by target node. A step then only reads scattered
   // memory, where a pass over the links by source also writes to it, and the targets can
-  // be shared between threads. The links of a target keep their order, so the sum at each
-  // node, rounding included, is the same for any number of threads.
+  // be shared between threads. Eight targets with the same number of links are summed side
+  // by side: the processor works on several sums at once, and the length of the loop is
+  // the same from one group to the next. The links of a target keep their order, so the
+  // sum at each node, rounding included, does not depend on the grouping or the threads.
   class StepsByTarget {
   public:
     StepsByTarget(const std::vector<detail::FlowLink>& links, unsigned int numNodes)
-        : m_offsets(numNodes + 1, 0), m_sources(links.size()), m_probabilities(links.size())
+        : m_sources(links.size()), m_probabilities(links.size())
     {
+      std::vector<unsigned int> degree(numNodes, 0);
       for (const auto& link : links) {
-        ++m_offsets[link.target + 1];
+        ++degree[link.target];
       }
-      std::partial_sum(cbegin(m_offsets), cend(m_offsets), begin(m_offsets));
-      auto next = m_offsets;
+      groupTargets(degree);
+
+      // Where the next link of each target goes, and how far it is to the one after it
+      std::vector<unsigned int> next(numNodes, 0);
+      std::vector<unsigned char> stride(numNodes, 1);
+      for (const auto& group : m_groups) {
+        for (unsigned int lane = 0; lane < group.numTargets; ++lane) {
+          const auto target = m_targets[group.firstTarget + lane];
+          next[target] = group.firstLink + lane;
+          stride[target] = static_cast<unsigned char>(group.numTargets);
+        }
+      }
       for (const auto& link : links) {
-        const auto position = next[link.target]++;
+        const auto position = next[link.target];
+        next[link.target] += stride[link.target];
         m_sources[position] = link.source;
         m_probabilities[position] = link.flow;
       }
@@ -418,24 +432,79 @@ namespace {
     template <typename FlowAlong>
     void addStep(std::vector<double>& y, FlowAlong flowAlong) const noexcept
     {
-      const auto numNodes = static_cast<int>(m_offsets.size() - 1);
+      const auto numGroups = static_cast<int>(m_groups.size());
 #ifdef _OPENMP
-#pragma omp parallel for schedule(guided, 256) if (m_sources.size() > kMinLinksInParallel)
+#pragma omp parallel for schedule(guided, 16) if (m_sources.size() > kMinLinksInParallel)
 #endif
-      for (int target = 0; target < numNodes; ++target) {
-        double sum = y[target];
-        for (auto i = m_offsets[target]; i < m_offsets[target + 1]; ++i) {
-          sum += flowAlong(m_sources[i], m_probabilities[i]);
+      for (int i = 0; i < numGroups; ++i) {
+        const auto& group = m_groups[i];
+        if (group.numTargets == kLanes) {
+          addToTargets<kLanes>(group, y, flowAlong);
+        } else {
+          addToTargets<1>(group, y, flowAlong);
         }
-        y[target] = sum;
       }
     }
 
   private:
     // Below this, waking the threads costs more than the step.
     static constexpr std::size_t kMinLinksInParallel = 50000;
+    static constexpr unsigned int kLanes = 8;
 
-    std::vector<unsigned int> m_offsets; // by target, size numNodes + 1
+    // One or kLanes targets with the same number of links, which lie interleaved: the
+    // first link of each target, then the second of each
+    struct Group {
+      unsigned int firstLink;
+      unsigned int firstTarget;
+      unsigned int numLinksPerTarget;
+      unsigned int numTargets;
+    };
+
+    template <unsigned int NumTargets, typename FlowAlong>
+    void addToTargets(const Group& group, std::vector<double>& y, const FlowAlong& flowAlong) const noexcept
+    {
+      const unsigned int* targets = &m_targets[group.firstTarget];
+      const unsigned int* source = &m_sources[group.firstLink];
+      const double* probability = &m_probabilities[group.firstLink];
+      std::array<double, NumTargets> sum;
+      for (unsigned int lane = 0; lane < NumTargets; ++lane) {
+        sum[lane] = y[targets[lane]];
+      }
+      for (unsigned int i = 0; i < group.numLinksPerTarget; ++i) {
+        for (unsigned int lane = 0; lane < NumTargets; ++lane) {
+          sum[lane] += flowAlong(source[lane], probability[lane]);
+        }
+        source += NumTargets;
+        probability += NumTargets;
+      }
+      for (unsigned int lane = 0; lane < NumTargets; ++lane) {
+        y[targets[lane]] = sum[lane];
+      }
+    }
+
+    // Order the targets by their number of links, those without links left out
+    void groupTargets(const std::vector<unsigned int>& degree)
+    {
+      const auto numNodes = static_cast<unsigned int>(degree.size());
+      for (unsigned int i = 0; i < numNodes; ++i) {
+        if (degree[i] > 0)
+          m_targets.push_back(i);
+      }
+      std::stable_sort(begin(m_targets), end(m_targets), [&](unsigned int a, unsigned int b) { return degree[a] < degree[b]; });
+
+      const auto numTargets = static_cast<unsigned int>(m_targets.size());
+      unsigned int firstLink = 0;
+      for (unsigned int i = 0; i < numTargets;) {
+        const auto numLinks = degree[m_targets[i]];
+        const bool isFull = i + kLanes <= numTargets && degree[m_targets[i + kLanes - 1]] == numLinks;
+        m_groups.push_back({ firstLink, i, numLinks, isFull ? kLanes : 1 });
+        firstLink += m_groups.back().numTargets * numLinks;
+        i += m_groups.back().numTargets;
+      }
+    }
+
+    std::vector<unsigned int> m_targets;
+    std::vector<Group> m_groups;
     std::vector<unsigned int> m_sources;
     std::vector<double> m_probabilities;
   };
@@ -2191,7 +2260,7 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
     });
   }
 
-  double fractionIntraFlow = config.isMultilayerNetwork() && config.regularized ? 1 : 0;
+  const bool teleportsWithinLayers = config.isMultilayerNetwork() && config.regularized;
 
   sumTeleFlow = 0.0;
 
@@ -2203,16 +2272,16 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
     node.flow = nodeFlow[nodeIndex];
     node.teleportWeight = nodeTeleportWeights[nodeIndex];
     node.teleFlow = !nodeTeleportFlow.empty() ? nodeTeleportFlow[nodeIndex] : nodeFlow[nodeIndex] * (nodeOutDegree[nodeIndex] == 0 ? 1 : config.teleportationProbability);
-    node.intraLayerTeleFlow = fractionIntraFlow * node.teleFlow;
-    node.teleFlow *= 1 - fractionIntraFlow;
-    node.intraLayerTeleWeight = nodeTeleportWeights[nodeIndex];
+    node.teleportsWithinLayer = teleportsWithinLayers;
+    // What is teleported between the layers
+    const double teleFlow = teleportsWithinLayers ? 0.0 : node.teleFlow;
     node.enterFlow = node.flow;
     node.exitFlow = node.flow;
 
     if (!config.noSelfLinks) {
       // Remove self-teleportation flow
-      node.enterFlow -= node.teleFlow * node.teleportWeight;
-      node.exitFlow -= node.teleFlow * node.teleportWeight;
+      node.enterFlow -= teleFlow * node.teleportWeight;
+      node.exitFlow -= teleFlow * node.teleportWeight;
 
       // Remove self-link flow
       unsigned int norm = config.isUndirectedFlow() ? 2 : 1;
@@ -2225,7 +2294,7 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
       }
     }
 
-    sumTeleFlow += node.teleFlow;
+    sumTeleFlow += teleFlow;
     sumNodeFlow += node.flow;
   }
 

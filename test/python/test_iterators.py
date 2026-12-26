@@ -40,6 +40,19 @@ def test_iter_physical_reliability(make_infomap, example_network_path):
         assert modules == [(1, 1), (2, 1), (3, 1), (1, 2), (4, 2), (5, 2)]
 
 
+def test_state_nodes_of_physical_nodes(make_infomap):
+    im = make_infomap(no_infomap=True)
+    im.add_state_nodes([(1, 1), (2, 1), (3, 2)])
+    im.add_links([(1, 2), (2, 3), (3, 1)])
+    im.run()
+
+    nodes = [(node.node_id, tuple(node.stateNodes)) for node in im.physical_nodes]
+    assert sorted(nodes) == [(1, (1, 2)), (2, (3,))]
+    current = [tuple(node.current().stateNodes) for node in im.physical_nodes]
+    assert sorted(current) == [(1, 2), (3,)]
+    assert all(len(node.stateNodes) == 0 for node in im.nodes)
+
+
 def test_multilevel_modules_on_states(make_infomap, example_network_path):
     im = make_infomap()
     im.read_file(str(example_network_path("states.net")))

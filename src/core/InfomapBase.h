@@ -781,6 +781,14 @@ private:
   unsigned int mergeSuperModules();
 
   /**
+   * Set the index of each child to its sub-module, as findSubModules does, for the modules
+   * that the last coarse-tuning searched as they are now. Expects the index of each leaf
+   * node to be its place in m_leafNodes.
+   * @return the places of the modules left to search
+   */
+  std::vector<unsigned int> reuseSubModules(const std::vector<InfoNode*>& modules, std::vector<unsigned int>& numSubModules);
+
+  /**
    * Partition a module on its own and set the index of each of its children to the
    * sub-module found for it, from zero.
    * @return the number of sub-modules
@@ -947,6 +955,10 @@ protected:
   // reclaimed by ~m_root before the pool storage is dropped. Destruction runs
   // in reverse declaration order.
   NodePool m_nodePool;
+#ifndef SWIG
+  // The edges of the leaf nodes, in one block instead of one per node
+  std::unique_ptr<InfoEdge[]> m_leafEdges;
+#endif
   InfoNode m_root;
   std::vector<InfoNode*> m_leafNodes;
   std::vector<InfoNode*> m_moduleNodes;
@@ -995,6 +1007,22 @@ protected:
   bool m_networkHasInMemoryContent = false;
   unsigned int m_numNonTrivialTopModules = 0;
   unsigned int m_tuneIterationIndex = 0;
+
+  // The modules the last coarse-tuning started from and the sub-modules it found in them.
+  // The leaf nodes are listed module by module, in the order of the tree.
+  struct SearchedModules {
+    struct Module {
+      unsigned int start;
+      unsigned int size;
+      unsigned int numSubModules;
+      FlowData data;
+    };
+    std::vector<Module> modules;
+    std::vector<unsigned int> leaves;
+    std::vector<unsigned int> subModules;
+  };
+  SearchedModules m_searchedModules;
+
   bool m_isCoarseTune = false;
   // The search mergeSuperModules ended on without merging, for findHierarchicalSuperModules
   SuperModuleSearch m_superModuleSearch;

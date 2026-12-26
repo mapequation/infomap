@@ -46,12 +46,19 @@ struct InfoNodeExtras {
   std::vector<int> metaData; // Categorical value for each meta data dimension
   std::vector<LayerTeleFlowData> layerTeleFlowData; // For regularized multilayer flow
   std::unique_ptr<MetaCollection> metaCollection; // For modules; meta data only
+  SlimVector<unsigned int> stateNodes; // For physically aggregated nodes
+  InfoNode* collapsedFirstChild = nullptr;
+  InfoNode* collapsedLastChild = nullptr;
+  InfomapBase* infomap = nullptr;
 
   InfoNodeExtras() = default;
+  // A copy has neither the state nodes nor the sub-Infomap
   InfoNodeExtras(const InfoNodeExtras& other)
       : metaData(other.metaData),
         layerTeleFlowData(other.layerTeleFlowData),
-        metaCollection(other.metaCollection ? std::make_unique<MetaCollection>(*other.metaCollection) : nullptr) {}
+        metaCollection(other.metaCollection ? std::make_unique<MetaCollection>(*other.metaCollection) : nullptr),
+        collapsedFirstChild(other.collapsedFirstChild),
+        collapsedLastChild(other.collapsedLastChild) {}
 };
 #endif
 
@@ -100,8 +107,25 @@ public:
   using const_infomap_child_iterator_wrapper = IterWrapper<const_infomap_child_iterator>;
 
 public:
+  // The search reads the fields up to the edges at every visit
   FlowData data;
   unsigned int index = 0; // Temporary index used in finding best module
+  bool dirty = false; // Whether the search is to visit the node again
+  bool dangling = false; // Whether a leaf node has no out-link in the network
+
+private:
+  bool m_childrenChanged = false;
+  bool m_ownsEdges = false; // or else they are in a block that the Infomap instance owns
+  // The out-edges and in-edges in one block, the in-edges from m_outCapacity on.
+  // The degrees of a node are known before its edges are added (see reserveEdges),
+  // so the block has no slack and never moves while the edges of a level are built.
+  InfoEdge* m_edges = nullptr;
+  unsigned int m_outCapacity = 0;
+  unsigned int m_inCapacity = 0;
+  unsigned int m_outDegree = 0;
+  unsigned int m_inDegree = 0;
+
+public:
   unsigned int stateId = 0; // Unique state node id for the leaf nodes
   unsigned int physicalId = 0; // Physical id equals stateId for first order networks, otherwise can be non-unique
   unsigned int layerId = 0; // Layer id for multilayer networks
@@ -112,16 +136,11 @@ public:
   InfoNode* next = nullptr; // sibling
   InfoNode* firstChild = nullptr;
   InfoNode* lastChild = nullptr;
-  InfoNode* collapsedFirstChild = nullptr;
-  InfoNode* collapsedLastChild = nullptr;
   double codelength = 0.0; // TODO: Better design for hierarchical stuff!?
-  bool dirty = false;
-  bool dangling = false; // Whether a leaf node has no out-link in the network
 
 #ifndef SWIG
   // Empty except on networks with state nodes
   SlimVector<PhysData> physicalNodes;
-  SlimVector<unsigned int> stateNodes; // For physically aggregated nodes
 #endif
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
@@ -133,19 +152,7 @@ public:
 
 private:
   unsigned int m_childDegree = 0;
-  bool m_childrenChanged = false;
   unsigned int m_numLeafMembers = 0;
-
-  // The out-edges and in-edges in one block, the in-edges from m_outCapacity on.
-  // The degrees of a node are known before its edges are added (see reserveEdges),
-  // so the block has no slack and never moves while the edges of a level are built.
-  std::unique_ptr<InfoEdge[]> m_edges;
-  unsigned int m_outCapacity = 0;
-  unsigned int m_inCapacity = 0;
-  unsigned int m_outDegree = 0;
-  unsigned int m_inDegree = 0;
-
-  InfomapBase* m_infomap = nullptr;
 
 #ifndef SWIG
   // Owning pool. Set by InfomapBase::allocNode for every pool-allocated node;
@@ -176,6 +183,9 @@ public:
   InfoNode(const InfoNode& other)
       : data(other.data),
         index(other.index),
+        dirty(other.dirty),
+        dangling(other.dangling),
+        m_childrenChanged(other.m_childrenChanged),
         stateId(other.stateId),
         physicalId(other.physicalId),
         layerId(other.layerId),
@@ -184,18 +194,13 @@ public:
         next(other.next),
         firstChild(other.firstChild),
         lastChild(other.lastChild),
-        collapsedFirstChild(other.collapsedFirstChild),
-        collapsedLastChild(other.collapsedLastChild),
         codelength(other.codelength),
-        dirty(other.dirty),
-        dangling(other.dangling),
         physicalNodes(other.physicalNodes),
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
         lossyEntropy(other.lossyEntropy),
         lossyFlowLogFlow(other.lossyFlowLogFlow),
 #endif
         m_childDegree(other.m_childDegree),
-        m_childrenChanged(other.m_childrenChanged),
         m_numLeafMembers(other.m_numLeafMembers),
         m_extras(other.m_extras ? std::make_unique<InfoNodeExtras>(*other.m_extras) : nullptr)
   {
@@ -223,8 +228,6 @@ public:
     next = other.next;
     firstChild = other.firstChild;
     lastChild = other.lastChild;
-    collapsedFirstChild = other.collapsedFirstChild;
-    collapsedLastChild = other.collapsedLastChild;
     codelength = other.codelength;
     dirty = other.dirty;
     dangling = other.dangling;
@@ -236,6 +239,7 @@ public:
     m_childDegree = other.m_childDegree;
     m_childrenChanged = other.m_childrenChanged;
     m_numLeafMembers = other.m_numLeafMembers;
+    disposeInfomap();
     m_extras = other.m_extras ? std::make_unique<InfoNodeExtras>(*other.m_extras) : nullptr;
     return *this;
   }
@@ -262,6 +266,14 @@ public:
   const std::vector<int>& metaData() const noexcept { return m_extras ? m_extras->metaData : emptyMetaData(); }
   const std::vector<LayerTeleFlowData>& layerTeleFlowData() const noexcept { return m_extras ? m_extras->layerTeleFlowData : emptyLayerTeleFlowData(); }
 
+  const SlimVector<unsigned int>& stateNodes() const noexcept
+  {
+    static const SlimVector<unsigned int> empty;
+    return m_extras ? m_extras->stateNodes : empty;
+  }
+  InfoNode* collapsedFirstChild() const noexcept { return m_extras ? m_extras->collapsedFirstChild : nullptr; }
+  InfoNode* collapsedLastChild() const noexcept { return m_extras ? m_extras->collapsedLastChild : nullptr; }
+
   bool hasExtras() const noexcept { return m_extras != nullptr; }
   InfoNodeExtras& ensureExtras()
   {
@@ -287,6 +299,10 @@ public:
 #endif
 
   // ---------------------------- Infomap ----------------------------
+#ifndef SWIG
+  bool hasInfomap() const noexcept { return m_extras && m_extras->infomap != nullptr; }
+#endif
+
   InfomapBase& getInfomap();
 
   const InfomapBase& getInfomap() const;
@@ -355,17 +371,29 @@ public:
 
   // ---------------------------- Graph iterators ----------------------------
 
-  edge_iterator begin_outEdge() noexcept { return m_edges.get(); }
+  edge_iterator begin_outEdge() noexcept { return m_edges; }
 
-  edge_iterator end_outEdge() noexcept { return m_edges.get() + m_outDegree; }
+  edge_iterator end_outEdge() noexcept { return m_edges + m_outDegree; }
 
-  edge_iterator begin_inEdge() noexcept { return m_edges.get() + m_outCapacity; }
+  edge_iterator begin_inEdge() noexcept { return m_edges + m_outCapacity; }
 
-  edge_iterator end_inEdge() noexcept { return m_edges.get() + m_outCapacity + m_inDegree; }
+  edge_iterator end_inEdge() noexcept { return m_edges + m_outCapacity + m_inDegree; }
 
   edge_iterator_wrapper outEdges() noexcept { return { begin_outEdge(), end_outEdge() }; }
 
   edge_iterator_wrapper inEdges() noexcept { return { begin_inEdge(), end_inEdge() }; }
+
+#ifndef SWIG
+  // Ask for the parts of the node a visit in the search reads: the flow and the module index
+  // at the start, and the place and number of the edges
+  INFOMAP_ALWAYS_INLINE void prefetch() const noexcept
+  {
+    INFOMAP_PREFETCH(this);
+    INFOMAP_PREFETCH(&m_edges);
+  }
+
+  INFOMAP_ALWAYS_INLINE void prefetchEdges() noexcept { INFOMAP_PREFETCH(begin_outEdge()); }
+#endif
 
   // ---------------------------- Capacity ----------------------------
 
@@ -374,7 +402,7 @@ public:
   bool isLeaf() const noexcept { return firstChild == nullptr; }
 
   // TODO: Safe to assume all children are leaves if first child is leaf?
-  bool isLeafModule() const noexcept { return m_infomap == nullptr && firstChild != nullptr && firstChild->firstChild == nullptr; }
+  bool isLeafModule() const noexcept { return !hasInfomap() && firstChild != nullptr && firstChild->firstChild == nullptr; }
 
   bool isRoot() const noexcept { return parent == nullptr; }
 
@@ -436,7 +464,7 @@ public:
    * deleteChildren()/destruction deletes it.
    * @return the number of children collapsed
    */
-  unsigned int collapseChildren() noexcept;
+  unsigned int collapseChildren();
 
   /**
    * Move the collapsed child chain back to the active child chain.
@@ -532,6 +560,20 @@ public:
    */
   void reserveEdges(unsigned int numOutEdges, unsigned int numInEdges);
 
+#ifndef SWIG
+  /**
+   * Take this many edges at the front of the block, which has to outlive the node, for the
+   * out-edges and in-edges of a node that has none. Return the rest of the block.
+   */
+  InfoEdge* useEdgeBlock(InfoEdge* block, unsigned int numOutEdges, unsigned int numInEdges) noexcept
+  {
+    m_edges = block;
+    m_outCapacity = numOutEdges;
+    m_inCapacity = numInEdges;
+    return block + numOutEdges + numInEdges;
+  }
+#endif
+
   /**
    * List a link from this node to target at both ends.
    */
@@ -548,6 +590,15 @@ public:
 private:
   void calcChildDegree() noexcept;
 
+  void releaseEdges() noexcept
+  {
+    if (m_ownsEdges)
+      delete[] m_edges;
+    m_edges = nullptr;
+    m_ownsEdges = false;
+    m_outCapacity = m_inCapacity = m_outDegree = m_inDegree = 0;
+  }
+
   // Destroy a node through its owning pool, or via plain delete if it was not
   // pool-allocated (e.g. a standalone node built in a test). Lets InfoNode stay
   // usable without an InfomapBase pool while still recycling pooled nodes.
@@ -557,7 +608,7 @@ private:
 // Guards the InfoNode shrink (feature-only fields moved out-of-line into
 // InfoNodeExtras). The common case (ordinary + higher-order) pays only the
 // extras pointer. The lossy feature adds two doubles inline.
-// The default build has 264 B on 64-bit Linux and the lossy feature adds two doubles.
+// The default build has 176 B on 64-bit Linux and the lossy feature adds two doubles.
 // The bounds carry a small margin so struct layout differences across platforms don't
 // trip the guard, while still catching a field that belongs out-of-line.
 //
@@ -570,9 +621,9 @@ private:
     && !defined(_LIBCPP_DEBUG) && !(defined(_LIBCPP_DEBUG_LEVEL) && _LIBCPP_DEBUG_LEVEL > 0) \
     && !(defined(_ITERATOR_DEBUG_LEVEL) && _ITERATOR_DEBUG_LEVEL > 0)
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-static_assert(sizeof(InfoNode) <= 272, "InfoNode grew beyond the shrink target (lossy build)");
+static_assert(sizeof(InfoNode) <= 200, "InfoNode grew beyond the shrink target (lossy build)");
 #else
-static_assert(sizeof(InfoNode) <= 256, "InfoNode grew beyond the shrink target");
+static_assert(sizeof(InfoNode) <= 184, "InfoNode grew beyond the shrink target");
 #endif
 #endif
 

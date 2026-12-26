@@ -64,10 +64,24 @@ test_that("cluster_infomap accepts weighted edge lists", {
     two_level = TRUE
   )
 
+  by_index <- cluster_infomap(
+    as.matrix(edges),
+    weight = 3L,
+    silent = TRUE,
+    two_level = TRUE
+  )
+  link_weights <- function(result) {
+    links <- result$model$get_links()
+    links$weight[order(links$source, links$target)]
+  }
+
   expect_equal(default_weight$num_links, 7L)
   expect_equal(named_weight$num_links, 7L)
   expect_equal(unweighted$num_links, 7L)
-  expect_true(is.numeric(named_weight$codelength))
+  expect_equal(link_weights(default_weight), edges$w)
+  expect_equal(link_weights(named_weight), edges$w)
+  expect_equal(link_weights(by_index), edges$w)
+  expect_equal(link_weights(unweighted), rep(1, 7L))
 })
 
 test_that("infomap_result methods expose node table and summary", {
