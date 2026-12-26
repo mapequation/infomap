@@ -1890,6 +1890,40 @@ TEST_CASE("InfoNode liftChildrenIntoParent is exactly reversible and commits lik
   CHECK_FALSE(first->liftChildrenIntoParent());
 }
 
+TEST_CASE("Nodes with edges in one shared block keep them when others grow or go [fast][core][partition]")
+{
+  auto a = std::make_unique<InfoNode>(FlowData(), 1);
+  auto b = std::make_unique<InfoNode>(FlowData(), 2);
+  auto c = std::make_unique<InfoNode>(FlowData(), 3);
+  // a -> b and b -> c
+  auto& block = *infomap::SharedEdges::create(4, 3);
+  a->useSharedEdges(block, 0, 1, 0);
+  b->useSharedEdges(block, 1, 1, 1);
+  c->useSharedEdges(block, 3, 0, 1);
+  *a->begin_outEdge() = { b.get(), 0.25 };
+  *b->begin_inEdge() = { a.get(), 0.25 };
+  *b->begin_outEdge() = { c.get(), 0.5 };
+  *c->begin_inEdge() = { b.get(), 0.5 };
+
+  // One more link takes b and a out of the block, with the edges they have
+  b->addOutEdge(*a, 0.125);
+  REQUIRE(b->outDegree() == 2);
+  REQUIRE(b->inDegree() == 1);
+  CHECK(b->begin_outEdge()[0].neighbour == c.get());
+  CHECK(b->begin_outEdge()[1].neighbour == a.get());
+  CHECK(b->begin_inEdge()->flow == 0.25);
+  REQUIRE(a->outDegree() == 1);
+  REQUIRE(a->inDegree() == 1);
+  CHECK(a->begin_outEdge()->neighbour == b.get());
+  CHECK(a->begin_inEdge()->flow == 0.125);
+
+  // The last node in the block still has its edge, and frees the block
+  a.reset();
+  b.reset();
+  REQUIRE(c->inDegree() == 1);
+  CHECK(c->begin_inEdge()->flow == 0.5);
+}
+
 TEST_CASE("InfoNode takes over the children of other modules in order and is renewed around them [fast][core][partition][tree][ownership]")
 {
   InfoNode root;

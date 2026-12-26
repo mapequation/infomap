@@ -812,6 +812,13 @@ private:
   unsigned int findSubModules(InfoNode& module, unsigned int* subModules);
 
   /**
+   * Number the top modules in their order, and give each leaf node the index of its module.
+   * @return false if a leaf node is not a child of a top module. The indices are then not
+   * complete.
+   */
+  bool indexTwoLevelTree() noexcept;
+
+  /**
    * Delete the modules of a two-level tree and leave the leaf nodes without siblings, for
    * consolidateModules() to put in new modules. It gives them new siblings anyway, and going
    * through m_leafNodes is much faster than following the old ones through memory.
@@ -1079,6 +1086,10 @@ protected:
  * Print per level statistics
  */
 unsigned int printPerLevelCodelength(const InfoNode& parent, std::ostream& out);
+
+#ifndef SWIG
+unsigned int printPerLevelCodelength(const std::vector<detail::PerLevelStat>& perLevelStats, std::ostream& out);
+#endif
 
 void aggregatePerLevelCodelength(const InfoNode& parent, std::vector<detail::PerLevelStat>& perLevelStat, unsigned int level = 0);
 

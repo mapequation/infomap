@@ -1615,11 +1615,14 @@ private:
     // From trialSeed, not from the live config field: seedTrial has already moved
     // that field to this trial's seed, so recomputing from it would double-count
     // the global index.
-    // numLevels, which counts over every branch. This used to walk the first-child chain
+    // As many levels as numLevels, which counts over every branch, from the statistics that
+    // the best result prints, so that the tree is read once for both. This used to walk the first-child chain
     // only, so on a ragged tree the JSON recorded one arbitrary branch's depth and
     // disagreed with the .tree file and the summary it describes (#1036). The parallel
     // path below records printPerLevelCodelength's level count, which is the same depth.
-    m_timing.recordTrial(trialIndex, 0, trialSeed(trialIndex), timer.getElapsedTimeInSec(), m_infomap.m_hierarchicalCodelength, m_infomap.numTopModules(), m_infomap.numLevels());
+    std::vector<detail::PerLevelStat> perLevelStats;
+    aggregatePerLevelCodelength(m_infomap.root(), perLevelStats);
+    m_timing.recordTrial(trialIndex, 0, trialSeed(trialIndex), timer.getElapsedTimeInSec(), m_infomap.m_hierarchicalCodelength, m_infomap.numTopModules(), static_cast<unsigned int>(perLevelStats.size()));
 
     if (m_infomap.printAllTrials && m_numTrials > 1) {
       auto outputTimer = m_timing.scope("output_s");
@@ -1627,15 +1630,15 @@ private:
     }
 
     if (m_infomap.m_hierarchicalCodelength < result.bestHierarchicalCodelength - 1e-10) {
-      updateBestResult(trialIndex, result);
+      updateBestResult(trialIndex, perLevelStats, result);
     }
   }
 
-  void updateBestResult(unsigned int trialIndex, Result& result)
+  void updateBestResult(unsigned int trialIndex, const std::vector<detail::PerLevelStat>& perLevelStats, Result& result)
   {
     result.bestSolutionStatistics.clear();
     result.bestSolutionStatistics.str("");
-    result.bestNumLevels = printPerLevelCodelength(m_infomap.root(), result.bestSolutionStatistics);
+    result.bestNumLevels = printPerLevelCodelength(perLevelStats, result.bestSolutionStatistics);
     result.bestHierarchicalCodelength = m_infomap.m_hierarchicalCodelength;
     result.bestTrialIndex = trialIndex;
     m_infomap.root().sortChildrenOnFlow();
@@ -3376,13 +3379,17 @@ void InfomapBase::partition()
     }
 
   } else {
-    // Set consolidated cluster index on nodes and modules
-    for (auto clusterIt = m_root.begin_tree(); !clusterIt.isEnd(); ++clusterIt) {
-      clusterIt->index = clusterIt.moduleIndex();
+    // Set consolidated cluster index on nodes and modules, and calculate the codelength of
+    // each module
+    if (indexTwoLevelTree()) {
+      for (auto& module : m_root)
+        module.codelength = calcCodelength(module);
+    } else {
+      for (auto clusterIt = m_root.begin_tree(); !clusterIt.isEnd(); ++clusterIt) {
+        clusterIt->index = clusterIt.moduleIndex();
+      }
+      calcCodelengthOnTree(root(), false);
     }
-
-    // Calculate individual module codelengths and store on the modules
-    calcCodelengthOnTree(root(), false);
     m_root.codelength = getIndexCodelength();
     m_hierarchicalCodelength = getCodelength();
   }
@@ -3943,6 +3950,20 @@ void InfomapBase::moveLeafNodesToTopModules()
     modules[i] = m_leafNodes[i]->parent->index;
   }
   moveActiveNodesToPredefinedModules(modules);
+}
+
+bool InfomapBase::indexTwoLevelTree() noexcept
+{
+  unsigned int moduleIndex = 0;
+  for (auto& module : m_root)
+    module.index = moduleIndex++;
+  m_root.index = 0;
+  for (InfoNode* leaf : m_leafNodes) {
+    if (leaf->parent->parent != &m_root)
+      return false;
+    leaf->index = leaf->parent->index;
+  }
+  return true;
 }
 
 void InfomapBase::removeTopModulesOfLeafNodes() noexcept
@@ -4859,12 +4880,18 @@ unsigned int InfomapBase::dissolveUnprofitableModules()
   };
 
   // Every module term current, root included: the gains read node.codelength.
-  const double codelengthBefore = calcCodelengthOnTree(root(), true);
+  // This is calcCodelengthOnTree(), which would read the whole tree once more.
+  double codelengthBefore = 0.0;
   std::vector<InfoNode*> modules;
   for (auto& node : m_root.infomapTree()) {
-    if (!node.isLeaf() && !node.isRoot())
+    if (node.isLeaf())
+      continue;
+    node.codelength = calcCodelength(node);
+    codelengthBefore += node.codelength;
+    if (!node.isRoot())
       modules.push_back(&node);
   }
+  codelengthBefore += calcTreeCodelengthCost(m_root.childDegree());
   // Collected first: offer() splices the chain the tree iterator is walking.
   for (InfoNode* module : modules)
     offer(*module);
@@ -5063,7 +5090,6 @@ void InfomapBase::partitionModule(InfoNode& module, unsigned int level, detail::
 
   // If only trivial substructure is to be found, no need to create infomap instance to find sub-module structures.
   if (module.childDegree() <= 2) {
-    module.codelength = calcCodelength(module);
     record.leafCodelength = module.codelength;
     return;
   }
@@ -5140,16 +5166,14 @@ void InfomapBase::partitionModule(InfoNode& module, unsigned int level, detail::
   {
     std::vector<std::unique_ptr<InfoNode>> ownedSubModules;
     ownedSubModules.reserve(numSubModulesQueued);
-    std::unordered_map<const InfoNode*, InfoNode*> cloneToMaterialized;
-    cloneToMaterialized.reserve(numSubModulesQueued);
     for (unsigned int k = 0; k < numSubModulesQueued; ++k) {
-      const InfoNode* cloneSubModule = subQueue[k];
+      InfoNode* cloneSubModule = subQueue[k];
+      cloneSubModule->index = k; // To find the new node from the old, which is about to go
       ownedSubModules.push_back(std::make_unique<InfoNode>(cloneSubModule->data));
       InfoNode* newSubModule = ownedSubModules.back().get();
       newSubModule->codelength = cloneSubModule->codelength;
       // So the materialized node is equivalent to the lazy sub-Infomap module node.
       copyModuleAggregates(*newSubModule, *cloneSubModule);
-      cloneToMaterialized[cloneSubModule] = newSubModule;
       materializedSubModules[k] = newSubModule;
     }
 
@@ -5167,8 +5191,12 @@ void InfomapBase::partitionModule(InfoNode& module, unsigned int level, detail::
     if (cloneLeaves.size() != originalLeaves.size())
       throw std::logic_error("InfomapBase::partitionModuleRecursively(): sub-Infomap leaf count does not match the module's original leaves");
     std::vector<InfoNode*> leafParents(originalLeaves.size());
-    for (std::size_t i = 0; i < originalLeaves.size(); ++i)
-      leafParents[i] = cloneToMaterialized.at(cloneLeaves[i]->parent);
+    for (std::size_t i = 0; i < originalLeaves.size(); ++i) {
+      const InfoNode* cloneSubModule = cloneLeaves[i]->parent;
+      if (cloneSubModule->index >= numSubModulesQueued || subQueue[cloneSubModule->index] != cloneSubModule)
+        throw std::logic_error("InfomapBase::partitionModuleRecursively(): a leaf of the sub-Infomap is not in one of its top modules");
+      leafParents[i] = materializedSubModules[cloneSubModule->index];
+    }
 
     faultinjection::inject(faultinjection::Site::RecursiveMaterialize);
 
@@ -5246,7 +5274,11 @@ unsigned int printPerLevelCodelength(const InfoNode& parent, std::ostream& out)
 {
   std::vector<detail::PerLevelStat> perLevelStats;
   aggregatePerLevelCodelength(parent, perLevelStats);
+  return printPerLevelCodelength(perLevelStats, out);
+}
 
+unsigned int printPerLevelCodelength(const std::vector<detail::PerLevelStat>& perLevelStats, std::ostream& out)
+{
   unsigned int numLevels = perLevelStats.size();
 
   std::vector<std::vector<std::string>> rows;
