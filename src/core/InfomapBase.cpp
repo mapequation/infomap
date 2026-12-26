@@ -4842,7 +4842,9 @@ unsigned int InfomapBase::dissolveUnprofitableModules()
     const double parentDelta = infomath::plogp(useAfter) - infomath::plogp(useBefore) + infomath::plogp(m.data.enterFlow) - sumEnterLogEnter;
     return m.codelength - parentDelta;
   };
-  constexpr double roundingMargin = 1e-9;
+  // Has to be smaller than minimumCodelengthImprovement (1e-10 by default). Many modules
+  // gain nothing at all, and with a larger margin each of them reads the whole parent.
+  constexpr double roundingMargin = 5e-11;
 
   struct Candidate {
     double gain;
