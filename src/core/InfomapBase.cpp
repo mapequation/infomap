@@ -5215,9 +5215,9 @@ void InfomapBase::partitionModule(InfoNode& module, unsigned int level, detail::
   }
 
   // The last coarse-tuning searched these nodes on their own too, and kept them together
-  const unsigned int subModule = module.firstChild->subModule;
-  if (subModule != InfoNode::noSubModule
-      && std::all_of(module.begin_child(), module.end_child(), [subModule](const InfoNode& child) { return child.subModule == subModule; })) {
+  const unsigned int firstSubModule = module.firstChild->subModule;
+  if (firstSubModule != InfoNode::noSubModule
+      && std::all_of(module.begin_child(), module.end_child(), [firstSubModule](const InfoNode& child) { return child.subModule == firstSubModule; })) {
     record.leafCodelength = module.codelength;
     return;
   }
