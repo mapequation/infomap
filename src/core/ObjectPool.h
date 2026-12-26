@@ -10,6 +10,8 @@
 #ifndef INFOMAP_OBJECT_POOL_H_
 #define INFOMAP_OBJECT_POOL_H_
 
+#include "../utils/HugePages.h"
+
 #include <cassert>
 #include <cstddef>
 #include <memory>
@@ -64,7 +66,10 @@ class ObjectPool {
     std::size_t used = 0;
 
     explicit Chunk(std::size_t cap)
-        : storage(new unsigned char[cap * sizeof(T)]), capacity(cap) {}
+        : storage(new unsigned char[cap * sizeof(T)]), capacity(cap)
+    {
+      adviseHugePages(storage.get(), cap * sizeof(T));
+    }
 
     T* slot(std::size_t i) noexcept
     {

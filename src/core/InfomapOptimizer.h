@@ -12,6 +12,7 @@
 
 #include "InfomapOptimizerBase.h"
 #include "InfomapBase.h"
+#include "../utils/HugePages.h"
 #include "../utils/VectorMap.h"
 #include "../utils/infomath.h"
 #include "InfoNode.h"
@@ -454,6 +455,8 @@ void InfomapOptimizer<Objective>::initPartition()
 
   // Init one module for each node
   auto numNodes = network.size();
+  m_moduleFlowData.reserve(numNodes);
+  adviseHugePages(m_moduleFlowData.data(), numNodes * sizeof(FlowDataType));
   m_moduleFlowData.resize(numNodes);
   m_moduleMembers.assign(numNodes, 1);
   m_emptyModules.clear();
