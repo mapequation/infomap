@@ -1,5 +1,6 @@
 #include "vendor/doctest.h"
 
+#include "io/RowBuffer.h"
 #include "io/SafeFile.h"
 #include "utils/FileURI.h"
 #include "utils/Log.h"
@@ -8,12 +9,14 @@
 #include "utils/convert.h"
 
 #include <cerrno>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <random>
 #include <sstream>
 #include <string>
 #include <sys/stat.h>
@@ -434,4 +437,28 @@ TEST_CASE("csvQuoted doubles a quote inside the field [fast][core][utils][io]")
   CHECK(infomap::io::csvQuoted("gene \"X\", alias") == "\"gene \"\"X\"\", alias\"");
   CHECK(infomap::io::csvQuoted("") == "\"\"");
   CHECK(infomap::io::csvQuoted("\"") == "\"\"\"\"");
+}
+
+TEST_CASE("RowBuffer writes numbers, names and paths as the stream does [fast][io]")
+{
+  std::ostringstream direct;
+  std::ostringstream buffered;
+  infomap::RowBuffer rows(buffered);
+  const auto write = [&](double value) {
+    direct << value << '\n';
+    rows << value << '\n';
+  };
+  for (const double value : { 0.0, -0.0, 1.0, 0.1, 1e5, 1e6, 999999.5, 123456789.0, 1e-4, 1e-5, 0.00012345678, 1e300, 5e-324, std::numeric_limits<double>::max(), std::numeric_limits<double>::infinity() })
+    write(value);
+  // Enough rows to fill the buffer several times
+  std::mt19937 random(1);
+  std::uniform_real_distribution<double> mantissa(1.0, 10.0);
+  std::uniform_int_distribution<int> exponent(-20, 20);
+  for (unsigned int i = 0; i < 50000; ++i)
+    write(mantissa(random) * std::pow(10.0, exponent(random)));
+
+  direct << "a \"name\" " << 0u << ' ' << 4294967295u << " 1:20:300\n";
+  rows << std::string("a \"name\" ") << 0u << ' ' << 4294967295u << " " << std::vector<unsigned int> { 1, 20, 300 } << "\n";
+  rows.flush();
+  CHECK(buffered.str() == direct.str());
 }
