@@ -331,6 +331,12 @@ double MetaCorrection::mergeDelta(int a, int b) const
   return m_metaDataRate * d;
 }
 
+double MetaCorrection::mergeDeltaLowerBound(int a, int b) const
+{
+  // The entropy of the categories of two modules together is at least what it is apart.
+  return -m_metaDataRate * kBoundRounding * (1.0 + m_moduleFlow[a] + m_moduleFlow[b]);
+}
+
 void MetaCorrection::applyMerge(int a, int b)
 {
   m_moduleFlow[b] += m_moduleFlow[a];
@@ -384,13 +390,22 @@ MemCorrection::MemCorrection(std::vector<int> leafPhysical, std::vector<double> 
   std::vector<int> next(m_physStart.begin(), m_physStart.end() - 1);
   for (std::size_t i = 0; i < m_leafPhysical.size(); ++i)
     m_physLeaves[static_cast<std::size_t>(next[m_leafPhysical[i]]++)] = static_cast<int>(i);
-  m_physTableStart.assign(static_cast<std::size_t>(m_numPhys) + 1, 0);
-  for (int p = 0; p < m_numPhys; ++p) {
+  std::vector<int> counts(static_cast<std::size_t>(m_numPhys));
+  for (int p = 0; p < m_numPhys; ++p)
+    counts[p] = m_physStart[p + 1] - m_physStart[p];
+  m_leafTableStart = tableStarts(counts);
+}
+
+std::vector<std::size_t> MemCorrection::tableStarts(const std::vector<int>& counts)
+{
+  std::vector<std::size_t> starts(counts.size() + 1, 0);
+  for (std::size_t p = 0; p < counts.size(); ++p) {
     std::size_t capacity = 2;
-    while (capacity < 2 * static_cast<std::size_t>(m_physStart[p + 1] - m_physStart[p]))
+    while (capacity < 2 * static_cast<std::size_t>(counts[p]))
       capacity *= 2;
-    m_physTableStart[static_cast<std::size_t>(p) + 1] = m_physTableStart[static_cast<std::size_t>(p)] + capacity;
+    starts[p + 1] = starts[p] + capacity;
   }
+  return starts;
 }
 
 namespace {
@@ -501,17 +516,24 @@ double MemCorrection::hierarchicalCorrection(const ColumnarStackView& core, Stac
 
 void MemCorrection::setUnits(const std::vector<int>& leafToUnit, int numUnits)
 {
-  // Per-unit sparse (physical -> flow) aggregates, ascending physical id for
-  // deterministic iteration.
-  std::vector<std::unordered_map<int, double>> agg(numUnits);
-  const int nLeaves = static_cast<int>(leafToUnit.size());
-  for (int i = 0; i < nLeaves; ++i)
-    agg[leafToUnit[i]][m_leafPhysical[i]] += m_leafFlow[i];
-  m_unitPhys.assign(numUnits, {});
-  for (int u = 0; u < numUnits; ++u) {
-    m_unitPhys[u].assign(agg[u].begin(), agg[u].end());
-    std::sort(m_unitPhys[u].begin(), m_unitPhys[u].end());
-  }
+  // Per-unit sparse (physical -> flow) aggregates. The physical nodes come in
+  // ascending order, so each unit's do too, and the entry to add to is its last.
+  m_unitPhys.assign(static_cast<std::size_t>(numUnits), {});
+  std::vector<int> counts(static_cast<std::size_t>(m_numPhys), 0); // units that hold each node
+  for (int p = 0; p < m_numPhys; ++p)
+    for (int j = m_physStart[p]; j < m_physStart[p + 1]; ++j) {
+      const int leaf = m_physLeaves[j];
+      auto& phys = m_unitPhys[static_cast<std::size_t>(leafToUnit[static_cast<std::size_t>(leaf)])];
+      if (phys.empty() || phys.back().physical != p) {
+        phys.push_back({ p, 0.0, 0.0 });
+        ++counts[p];
+      }
+      phys.back().flow += m_leafFlow[leaf];
+    }
+  for (auto& phys : m_unitPhys)
+    for (UnitPhys& pf : phys)
+      pf.flowLogFlow = infomath::plogp(pf.flow);
+  m_unitTableStart = tableStarts(counts);
 }
 
 void MemCorrection::resetUnitsToLeaves()
@@ -522,52 +544,70 @@ void MemCorrection::resetUnitsToLeaves()
 double MemCorrection::initMoveLoop(const std::vector<int>& unitModule, int numModules)
 {
   using infomath::plogp;
-  m_modulePhysFlow.assign(numModules, {});
-  // physFlow is the move loop's hot read: once per candidate module of every unit
-  // visit. When the module x physical table fits comfortably in memory it is a
-  // dense array (state networks typically have far fewer physical nodes than state
-  // nodes), otherwise one small table per physical node (see m_physTable). The
-  // per-module maps are kept alongside for iteration (merge scan).
-  m_dense = static_cast<double>(numModules) * static_cast<double>(m_numPhys) <= kDenseLookupLimit;
+  // physFlow is the move loop's hot read. When the module x physical table fits
+  // comfortably in memory it is a dense array (state networks typically have far fewer
+  // physical nodes than state nodes), otherwise one small table per physical node (see
+  // m_physTable). Aggregated units always use the tables, for moveDeltas to walk.
+  m_dense = m_unitPhys.empty() && static_cast<double>(numModules) * static_cast<double>(m_numPhys) <= kDenseLookupLimit;
+  m_physTableStart = m_unitPhys.empty() ? m_leafTableStart : m_unitTableStart;
   if (m_dense)
     m_densePhysFlow.assign(static_cast<std::size_t>(numModules) * m_numPhys, 0.0);
   else
     m_physTable.assign(m_physTableStart.back(), PhysSlot { -1, 0, 0.0 });
-  const int nUnits = static_cast<int>(unitModule.size());
   m_physMain.clear();
+  m_modulePhysFlow.clear();
+
+  // The entries with flow, each listed once: when its first flow comes in.
+  std::vector<const double*> entries;
+  const auto place = [&](int m, int p, double f) {
+    double* flow;
+    if (m_dense) {
+      flow = &m_densePhysFlow[static_cast<std::size_t>(m) * m_numPhys + p];
+    } else {
+      PhysSlot* slot = physSlot(m, p, true);
+      ++slot->units;
+      flow = &slot->flow;
+    }
+    if (*flow == 0.0 && f != 0.0)
+      entries.push_back(flow);
+    *flow += f;
+  };
+  const int nUnits = static_cast<int>(unitModule.size());
   if (m_unitPhys.empty()) {
-    // Units are leaves.
-    for (int i = 0; i < nUnits; ++i) {
-      const int m = unitModule[i], p = m_leafPhysical[i];
-      m_modulePhysFlow[m][p] += m_leafFlow[i];
-      if (m_dense)
-        m_densePhysFlow[static_cast<std::size_t>(m) * m_numPhys + p] += m_leafFlow[i];
-      else {
-        PhysSlot* slot = physSlot(m, p, true);
-        slot->flow += m_leafFlow[i];
-        ++slot->units;
-      }
-    }
+    entries.reserve(static_cast<std::size_t>(nUnits));
+    for (int i = 0; i < nUnits; ++i)
+      place(unitModule[i], m_leafPhysical[i], m_leafFlow[i]);
   } else {
-    for (int u = 0; u < nUnits; ++u) {
-      const int m = unitModule[u];
-      for (const auto& pf : m_unitPhys[u]) {
-        m_modulePhysFlow[m][pf.first] += pf.second;
-        if (m_dense)
-          m_densePhysFlow[static_cast<std::size_t>(m) * m_numPhys + pf.first] += pf.second;
-        else {
-          PhysSlot* slot = physSlot(m, pf.first, true);
-          slot->flow += pf.second;
-          ++slot->units;
-        }
-      }
-    }
+    for (int u = 0; u < nUnits; ++u)
+      for (const auto& pf : m_unitPhys[u])
+        place(unitModule[u], pf.physical, pf.flow);
   }
   double sum = 0.0;
-  for (const auto& pf : m_modulePhysFlow)
-    for (const auto& kv : pf)
-      sum += plogp(kv.second);
+  for (const double* flow : entries)
+    sum += plogp(*flow);
   return m_cState - sum;
+}
+
+void MemCorrection::prepareMerges(const std::vector<int>& leafModule, int numModules)
+{
+  m_modulePhysFlow.assign(static_cast<std::size_t>(numModules), {});
+  m_mergeFlow.assign(static_cast<std::size_t>(numModules), 0.0);
+  for (int p = 0; p < m_numPhys; ++p)
+    for (int j = m_physStart[p]; j < m_physStart[p + 1]; ++j) {
+      const int leaf = m_physLeaves[j];
+      const double f = m_leafFlow[leaf];
+      if (f == 0.0)
+        continue;
+      const std::size_t m = static_cast<std::size_t>(leafModule[static_cast<std::size_t>(leaf)]);
+      auto& phys = m_modulePhysFlow[m];
+      if (phys.empty() || phys.back().first != p)
+        phys.emplace_back(p, 0.0);
+      phys.back().second += f;
+      m_mergeFlow[m] += f;
+    }
+  m_mergeFlowLogFlow.resize(m_mergeFlow.size());
+  for (std::size_t m = 0; m < m_mergeFlow.size(); ++m)
+    m_mergeFlowLogFlow[m] = infomath::plogp(m_mergeFlow[m]);
 }
 
 double MemCorrection::moveDelta(int unit, int oldMod, int newMod, VisitCache& visit) const
@@ -595,12 +635,89 @@ double MemCorrection::moveDelta(int unit, int oldMod, int newMod, VisitCache& vi
   }
   double d = 0.0;
   for (const auto& pf : m_unitPhys[unit]) {
-    const double oc = physFlow(oldMod, pf.first), nc = physFlow(newMod, pf.first);
-    const double dOld = (oc == 0.0) ? 0.0 : (plogp(oc) - plogp(oc - pf.second));
-    const double dNew = (nc == 0.0) ? -plogp(pf.second) : (plogp(nc) - plogp(nc + pf.second));
+    const double oc = physFlow(oldMod, pf.physical), nc = physFlow(newMod, pf.physical);
+    const double dOld = (oc == 0.0) ? 0.0 : (plogp(oc) - plogp(oc - pf.flow));
+    const double dNew = (nc == 0.0) ? -pf.flowLogFlow : (plogp(nc) - plogp(nc + pf.flow));
     d += dOld + dNew;
   }
   return d;
+}
+
+void MemCorrection::moveDeltas(int unit, int oldMod, const MoveCandidates& candidates, const std::vector<int>& unitModule, VisitCache& visit, double* deltas) const
+{
+  using infomath::plogp;
+  const std::size_t numCandidates = candidates.list.size();
+  if (!m_unitPhys.empty()) {
+    // As if no candidate held any of the unit's physical nodes, then, per node, what the
+    // candidates that do hold it gain by sharing it.
+    double unshared = 0.0;
+    for (const UnitPhys& pf : m_unitPhys[unit]) {
+      const double oc = physFlow(oldMod, pf.physical);
+      unshared += (oc == 0.0 ? 0.0 : plogp(oc) - plogp(oc - pf.flow)) - pf.flowLogFlow;
+    }
+    std::fill(deltas, deltas + numCandidates, unshared);
+    for (const UnitPhys& pf : m_unitPhys[unit]) {
+      if (pf.flow == 0.0)
+        continue;
+      const auto share = [&](std::size_t place, double nc) {
+        deltas[place] += plogp(nc) - plogp(nc + pf.flow) + pf.flowLogFlow;
+      };
+      const PhysSlot* const first = m_physTable.data() + m_physTableStart[static_cast<std::size_t>(pf.physical)];
+      const PhysSlot* const last = m_physTable.data() + m_physTableStart[static_cast<std::size_t>(pf.physical) + 1];
+      // Reading a slot in turn is cheaper than a probe.
+      if (static_cast<std::size_t>(last - first) <= 4 * numCandidates) {
+        for (const PhysSlot* entry = first; entry != last; ++entry) {
+          if (entry->module < 0 || entry->flow == 0.0 || entry->module == oldMod)
+            continue;
+          const int place = candidates.slot[static_cast<std::size_t>(entry->module)];
+          if (place != 0)
+            share(static_cast<std::size_t>(place) - 1, entry->flow);
+        }
+      } else {
+        for (std::size_t i = 0; i < numCandidates; ++i) {
+          const int m = candidates.list[i].module;
+          const double nc = m == oldMod ? 0.0 : physFlow(m, pf.physical);
+          if (nc != 0.0)
+            share(i, nc);
+        }
+      }
+    }
+    return;
+  }
+
+  // Most candidates hold none of the leaf's physical node. When the node has fewer states
+  // than there are candidates, find those that do from the states.
+  const int p = m_leafPhysical[unit];
+  if (static_cast<std::size_t>(m_physStart[p + 1] - m_physStart[p]) > numCandidates) {
+    for (std::size_t i = 0; i < numCandidates; ++i)
+      deltas[i] = moveDelta(unit, oldMod, candidates.list[i].module, visit);
+    return;
+  }
+  const double f = m_leafFlow[unit];
+  const double oc = physFlow(oldMod, p);
+  visit.oldTerm = plogp(oc) - plogp(oc - f);
+  visit.unitTerm = plogp(f);
+  visit.filled = true;
+  std::fill(deltas, deltas + numCandidates, visit.oldTerm + -visit.unitTerm);
+  for (int j = m_physStart[p]; j < m_physStart[p + 1]; ++j) {
+    const int m = unitModule[static_cast<std::size_t>(m_physLeaves[static_cast<std::size_t>(j)])];
+    const int place = candidates.slot[static_cast<std::size_t>(m)];
+    if (place == 0 || m == oldMod)
+      continue;
+    const double nc = physFlow(m, p);
+    if (nc != 0.0)
+      deltas[place - 1] = visit.oldTerm + (plogp(nc) - plogp(nc + f));
+  }
+}
+
+void MemCorrection::prefetchMoveDeltas(int unit) const
+{
+  if (!m_unitPhys.empty() || m_dense)
+    return;
+  const std::size_t p = static_cast<std::size_t>(m_leafPhysical[unit]);
+  const std::size_t first = m_physTableStart[p], last = std::min(m_physTableStart[p + 1], first + 32);
+  for (std::size_t i = first; i < last; i += 64 / sizeof(PhysSlot))
+    INFOMAP_PREFETCH(&m_physTable[i]);
 }
 
 void MemCorrection::applyMove(int unit, int oldMod, int newMod)
@@ -608,14 +725,6 @@ void MemCorrection::applyMove(int unit, int oldMod, int newMod)
   if (oldMod == newMod)
     return;
   auto moveFlow = [&](int p, double f) {
-    auto& oldPhys = m_modulePhysFlow[oldMod];
-    auto it = oldPhys.find(p);
-    if (it != oldPhys.end()) {
-      it->second -= f;
-      if (it->second <= 1e-16)
-        oldPhys.erase(it);
-    }
-    m_modulePhysFlow[newMod][p] += f;
     double grown;
     if (m_dense) {
       auto& ov = m_densePhysFlow[static_cast<std::size_t>(oldMod) * m_numPhys + p];
@@ -650,7 +759,7 @@ void MemCorrection::applyMove(int unit, int oldMod, int newMod)
     return;
   }
   for (const auto& pf : m_unitPhys[unit])
-    moveFlow(pf.first, pf.second);
+    moveFlow(pf.physical, pf.flow);
 }
 
 void MemCorrection::noteGrown(int module, int physical, double flow)
@@ -708,12 +817,20 @@ double MemCorrection::mergeDelta(int a, int b) const
   return -dSum; // correction = C_state - sum_p plogp; delta correction = -dSum
 }
 
+double MemCorrection::mergeDeltaLowerBound(int a, int b) const
+{
+  // Merging gains, per physical node, plogp(x + y) - plogp(x) - plogp(y) for its flows x and
+  // y in the two modules. By the log-sum inequality these add up to at most the same
+  // expression in the modules' flows, as if both held one and the same physical node.
+  const double gain = infomath::plogp(m_mergeFlow[a] + m_mergeFlow[b]) - m_mergeFlowLogFlow[a] - m_mergeFlowLogFlow[b];
+  return -gain - kBoundRounding;
+}
+
 void MemCorrection::applyMerge(int a, int b)
 {
   auto& pa = m_modulePhysFlow[a];
   auto& pb = m_modulePhysFlow[b];
   for (const auto& kv : pa) {
-    pb[kv.first] += kv.second;
     if (m_dense) {
       m_densePhysFlow[static_cast<std::size_t>(b) * m_numPhys + kv.first] += kv.second;
       m_densePhysFlow[static_cast<std::size_t>(a) * m_numPhys + kv.first] = 0.0;
@@ -728,7 +845,27 @@ void MemCorrection::applyMerge(int a, int b)
       to->units += units;
     }
   }
-  pa.clear();
+  std::vector<std::pair<int, double>> merged;
+  merged.reserve(pa.size() + pb.size());
+  auto ia = pa.begin(), ib = pb.begin();
+  while (ia != pa.end() && ib != pb.end()) {
+    if (ia->first < ib->first) {
+      merged.push_back(*ia++);
+    } else if (ib->first < ia->first) {
+      merged.push_back(*ib++);
+    } else {
+      merged.emplace_back(ib->first, ib->second + ia->second);
+      ++ia;
+      ++ib;
+    }
+  }
+  merged.insert(merged.end(), ia, pa.end());
+  merged.insert(merged.end(), ib, pb.end());
+  pb = std::move(merged);
+  std::vector<std::pair<int, double>>().swap(pa);
+  m_mergeFlow[b] += m_mergeFlow[a];
+  m_mergeFlowLogFlow[b] = infomath::plogp(m_mergeFlow[b]);
+  m_mergeFlow[a] = m_mergeFlowLogFlow[a] = 0.0;
 }
 
 std::unique_ptr<ColumnarCorrection> MemCorrection::sliceForLeaves(const std::vector<int>& globalLeafIds) const
