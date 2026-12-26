@@ -1617,7 +1617,7 @@ private:
     // the global index.
     // One reading of the tree gives the number of levels here and the statistics that
     // updateBestResult prints. The levels are counted over every branch, as numLevels does,
-    // so the JSON agrees with the .tree file on a ragged tree too (#1036).
+    // so the JSON agrees with the .tree file on a ragged tree too.
     std::vector<detail::PerLevelStat> perLevelStats;
     aggregatePerLevelCodelength(m_infomap.root(), perLevelStats);
     m_timing.recordTrial(trialIndex, 0, trialSeed(trialIndex), timer.getElapsedTimeInSec(), m_infomap.m_hierarchicalCodelength, m_infomap.numTopModules(), static_cast<unsigned int>(perLevelStats.size()));
