@@ -1,6 +1,9 @@
 #include "TestUtils.h"
 #include "io/Config.h"
 
+#include <memory>
+#include <vector>
+
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
 
 namespace infomap {
@@ -351,6 +354,26 @@ TEST_CASE("Lossy: reciprocal link listing gives identical results to single list
   CHECK(reciprocal.getLossyDistortion() == doctest::Approx(single.getLossyDistortion()).epsilon(1e-9));
   CHECK(reciprocal.getReferenceOneLevelCodelength() == doctest::Approx(single.getReferenceOneLevelCodelength()).epsilon(1e-9));
   CHECK(canonicalPartition(reciprocal.getModules(1, false)) == canonicalPartition(single.getModules(1, false)));
+}
+
+TEST_CASE("Lossy: the codelength does not depend on where the nodes lie in memory [fast][core][lossy]")
+{
+  // Weights that are not exact in binary, so the order of a sum shows in its last digits.
+  // The instances stay alive to give each one other addresses for its nodes.
+  constexpr unsigned int numNodes = 60;
+  std::vector<std::unique_ptr<InfomapWrapper>> instances;
+  for (int i = 0; i < 20; ++i) {
+    instances.push_back(std::make_unique<InfomapWrapper>(defaultFlags("--lossy --lambda 3")));
+    auto& im = *instances.back();
+    for (unsigned int node = 0; node < numNodes; ++node) {
+      im.addLink(node, (node + 1) % numNodes, 0.7);
+      im.addLink(node, (node + 2) % numNodes, 0.3);
+      im.addLink(node, (node + 3) % numNodes, 0.1);
+    }
+    im.run();
+    CHECK(im.codelength() == instances.front()->codelength());
+    CHECK(im.getModules() == instances.front()->getModules());
+  }
 }
 
 TEST_CASE("Lossy: reported one-level reference is the lambda-independent lossless L1 [fast][core][lossy]")
