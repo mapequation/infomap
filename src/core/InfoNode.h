@@ -115,18 +115,13 @@ public:
 
 private:
   bool m_childrenChanged = false;
-  enum class EdgeStorage : unsigned char {
-    Borrowed, // in a block that the Infomap instance owns
-    Owned, // in a block of its own
-    Shared, // in a SharedEdges block, which the last node to use it frees
-  };
-  EdgeStorage m_edgeStorage = EdgeStorage::Borrowed;
-  // The out-edges and in-edges side by side, the in-edges from m_outCapacity on.
+  bool m_ownsEdges = false; // or else they are in a block that the Infomap instance owns
+  // The out-edges and in-edges in one block, the in-edges from m_outCapacity on.
   // The degrees of a node are known before its edges are added (see reserveEdges),
-  // so there is no slack and the edges never move while a level is built.
+  // so the block has no slack and never moves while the edges of a level are built.
   InfoEdge* m_edges = nullptr;
   unsigned int m_outCapacity = 0;
-  unsigned int m_inCapacity = 0; // With shared edges, the place of m_edges in the block instead
+  unsigned int m_inCapacity = 0;
   unsigned int m_outDegree = 0;
   unsigned int m_inDegree = 0;
 
@@ -588,15 +583,12 @@ public:
 
 #ifndef SWIG
   /**
-   * Take these edges of the block for the out-edges and in-edges of a node that has none.
-   * The caller fills them in, and has counted the node as a user of the block.
+   * Give a node that has no edges this many, for the caller to fill in.
    */
-  void useSharedEdges(SharedEdges& block, unsigned int start, unsigned int numOutEdges, unsigned int numInEdges) noexcept
+  void makeEdges(unsigned int numOutEdges, unsigned int numInEdges)
   {
-    m_edgeStorage = EdgeStorage::Shared;
-    m_edges = block.edges() + start;
-    m_inCapacity = start;
-    m_outCapacity = m_outDegree = numOutEdges;
+    reserveEdges(numOutEdges, numInEdges);
+    m_outDegree = numOutEdges;
     m_inDegree = numInEdges;
   }
 #endif
@@ -607,9 +599,9 @@ public:
   void addOutEdge(InfoNode& target, double flow)
   {
     if (m_outDegree == m_outCapacity)
-      reserveEdges(2 * m_outCapacity + 1, inCapacity());
-    if (target.m_inDegree == target.inCapacity())
-      target.reserveEdges(target.m_outCapacity, 2 * target.inCapacity() + 1);
+      reserveEdges(2 * m_outCapacity + 1, m_inCapacity);
+    if (target.m_inDegree == target.m_inCapacity)
+      target.reserveEdges(target.m_outCapacity, 2 * target.m_inCapacity + 1);
     m_edges[m_outDegree++] = { &target, flow };
     target.m_edges[target.m_outCapacity + target.m_inDegree++] = { this, flow };
   }
@@ -617,21 +609,12 @@ public:
 private:
   void calcChildDegree() noexcept;
 
-  unsigned int inCapacity() const noexcept { return m_edgeStorage == EdgeStorage::Shared ? m_inDegree : m_inCapacity; }
-
-  void freeEdges() noexcept
-  {
-    if (m_edgeStorage == EdgeStorage::Owned)
-      delete[] m_edges;
-    else if (m_edgeStorage == EdgeStorage::Shared)
-      SharedEdges::release(m_edges - m_inCapacity);
-  }
-
   void releaseEdges() noexcept
   {
-    freeEdges();
+    if (m_ownsEdges)
+      delete[] m_edges;
     m_edges = nullptr;
-    m_edgeStorage = EdgeStorage::Borrowed;
+    m_ownsEdges = false;
     m_outCapacity = m_inCapacity = m_outDegree = m_inDegree = 0;
   }
 
