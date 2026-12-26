@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+using infomap::infomath::DoublePair;
 using infomap::infomath::linlog;
 using infomap::infomath::plogp;
 using infomap::infomath::plogpGrowthLowerBound;
@@ -147,5 +148,18 @@ TEST_CASE("The bounds of the growth of plogp enclose it [fast][core][utils]")
         CHECK(plogpGrowthUpperBound(x, plogp(x), h) == doctest::Approx(growth).epsilon(1e-6));
       }
     }
+  }
+}
+
+TEST_CASE("The bounds of two growths at once are those of each [fast][core][utils]")
+{
+  const DoublePair x { 0.2, 1e-3 };
+  const DoublePair plogpX { plogp(0.2), plogp(1e-3) };
+  const DoublePair h { -0.05, 0.03 };
+  const DoublePair lower = plogpGrowthLowerBound<DoublePair>(x, plogpX, h);
+  const DoublePair upper = plogpGrowthUpperBound<DoublePair>(x, plogpX, h);
+  for (int i = 0; i < 2; ++i) {
+    CHECK(lower[i] == doctest::Approx(plogpGrowthLowerBound<double>(x[i], plogpX[i], h[i])).epsilon(1e-12));
+    CHECK(upper[i] == doctest::Approx(plogpGrowthUpperBound<double>(x[i], plogpX[i], h[i])).epsilon(1e-12));
   }
 }

@@ -226,6 +226,10 @@ public:
   // At most getDeltaCodelengthOnMovingNodeHoisted(), save for rounding, without a logarithm
   double lowerBoundOfDeltaCodelength(const DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlowDataType& newModuleDelta, const std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>& moduleMembers) const;
 
+  // lowerBoundOfDeltaCodelength() of the moves to deltas[order[k]], for k < count. Writes in
+  // pairs, so bounds needs room for one more if count is odd.
+  void lowerBoundsOfDeltaCodelength(const DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlowDataType* deltas, const unsigned int* order, unsigned int count, const std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>& moduleMembers, double* bounds) const;
+
   // ===================================================
   // Consolidation
   // ===================================================
@@ -432,6 +436,53 @@ INFOMAP_HOT inline double MapEquation<FlowDataType, DeltaFlowDataType>::lowerBou
   const double deltaFlowLogFlow = infomath::plogpGrowthLowerBound(newModule.exitFlow + newModule.flow, newModule.terms.flowLogFlow, exitGrowth + oldSide.curFlow);
 
   return deltaEnter - (oldSide.deltaEnterLogEnter + deltaEnterLogEnter) - (oldSide.deltaExitLogExit + deltaExitLogExit) + (oldSide.deltaFlowLogFlow + deltaFlowLogFlow);
+}
+
+template <typename FlowDataType, typename DeltaFlowDataType>
+INFOMAP_HOT inline void MapEquation<FlowDataType, DeltaFlowDataType>::lowerBoundsOfDeltaCodelength(const DeltaFlowDataType& /*oldModuleDelta*/, const OldSideTerms& oldSide, const DeltaFlowDataType* deltas, const unsigned int* order, unsigned int count, const std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>& /*moduleMembers*/, double* bounds) const
+{
+  using Pair = infomath::DoublePair;
+  constexpr double infinity = std::numeric_limits<double>::infinity();
+  // As in lowerBoundOfDeltaCodelength()
+  constexpr double smallestFlow = 1e-12;
+  if (!(enterFlow > smallestFlow)) {
+    std::fill_n(bounds, count, -infinity);
+    return;
+  }
+
+  // Read once, as for all the compiler knows a write to bounds changes the originals
+  const Pair totalEnter { enterFlow, enterFlow };
+  const Pair totalEnterLogEnter { enterFlow_log_enterFlow, enterFlow_log_enterFlow };
+  const Pair curEnter { oldSide.curEnter, oldSide.curEnter };
+  const Pair curExit { oldSide.curExit, oldSide.curExit };
+  const Pair curFlow { oldSide.curFlow, oldSide.curFlow };
+  const Pair deltaEnterExitOld { oldSide.deltaEnterExitOld, oldSide.deltaEnterExitOld };
+  const double oldTerm = oldSide.deltaFlowLogFlow - oldSide.deltaEnterLogEnter - oldSide.deltaExitLogExit;
+  const Pair oldTerms { oldTerm, oldTerm };
+
+  for (unsigned int k = 0; k < count; k += 2) {
+    // The last of an odd number is paired with itself
+    const DeltaFlowDataType& move1 = deltas[order[k]];
+    const DeltaFlowDataType& move2 = deltas[order[k + 1 < count ? k + 1 : k]];
+    const FlowDataType& module1 = moduleFlowData[move1.module];
+    const FlowDataType& module2 = moduleFlowData[move2.module];
+
+    const Pair delta = Pair { move1.deltaEnter, move2.deltaEnter } + Pair { move1.deltaExit, move2.deltaExit };
+    const Pair enter { module1.enterFlow, module2.enterFlow };
+    const Pair exit { module1.exitFlow, module2.exitFlow };
+    const Pair flow { module1.flow, module2.flow };
+    const Pair enterLogEnter { module1.terms.enterLogEnter, module2.terms.enterLogEnter };
+    const Pair exitLogExit { module1.terms.exitLogExit, module2.terms.exitLogExit };
+    const Pair flowLogFlow { module1.terms.flowLogFlow, module2.terms.flowLogFlow };
+    const Pair exitGrowth = curExit - delta;
+    const Pair bound = infomath::plogpGrowthLowerBound<Pair>(totalEnter, totalEnterLogEnter, deltaEnterExitOld - delta)
+        - infomath::plogpGrowthUpperBound<Pair>(enter, enterLogEnter, curEnter - delta)
+        - infomath::plogpGrowthUpperBound<Pair>(exit, exitLogExit, exitGrowth)
+        + infomath::plogpGrowthLowerBound<Pair>(exit + flow, flowLogFlow, exitGrowth + curFlow)
+        + oldTerms;
+    bounds[k] = module1.enterFlow > smallestFlow && module1.exitFlow > smallestFlow ? bound[0] : -infinity;
+    bounds[k + 1] = module2.enterFlow > smallestFlow && module2.exitFlow > smallestFlow ? bound[1] : -infinity;
+  }
 }
 
 template <typename FlowDataType, typename DeltaFlowDataType>
