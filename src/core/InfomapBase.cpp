@@ -2066,6 +2066,16 @@ InfomapBase& InfomapBase::initPartition(const ClusterMap& clusterMap, bool hard,
   return *this;
 }
 
+namespace {
+
+  // Whether two leaves with these paths are children of the same module
+  bool haveSameParent(const Path& a, const Path& b)
+  {
+    return a.size() == b.size() && !a.empty() && std::equal(a.begin(), a.end() - 1, b.begin());
+  }
+
+} // namespace
+
 NodePaths InfomapBase::normalizeTreePaths(const TreePaths& tree, unsigned int& numNodesNotInNetwork) const
 {
   numNodesNotInNetwork = 0;
@@ -2082,21 +2092,25 @@ NodePaths InfomapBase::normalizeTreePaths(const TreePaths& tree, unsigned int& n
   }
 
   // Build physical -> [state ids] index across the active leaf set.
-  std::map<unsigned int, std::vector<unsigned int>> physicalToStateIds;
+  std::unordered_map<unsigned int, SlimVector<unsigned int>> physicalToStateIds;
+  physicalToStateIds.reserve(m_leafNodes.size());
   for (const auto* leafNode : m_leafNodes) {
     physicalToStateIds[leafNode->physicalId].push_back(leafNode->stateId);
   }
 
   // Count how many tree rows reference each physical id; a physical id may
   // appear multiple times (one row per state) on higher-order outputs.
-  std::map<unsigned int, unsigned int> physicalRowCount;
+  std::unordered_map<unsigned int, unsigned int> physicalRowCount;
+  physicalRowCount.reserve(m_leafNodes.size());
   for (const auto& tp : tree) {
     if (tp.idType == TreeLeafIdType::physical)
       ++physicalRowCount[tp.nodeId];
   }
 
-  std::map<unsigned int, unsigned int> physicalRowsConsumed;
-  std::map<unsigned int, unsigned int> physicalStatesConsumed;
+  std::unordered_map<unsigned int, unsigned int> physicalRowsConsumed;
+  physicalRowsConsumed.reserve(m_leafNodes.size());
+  std::unordered_map<unsigned int, unsigned int> physicalStatesConsumed;
+  physicalStatesConsumed.reserve(m_leafNodes.size());
   // Physical nodes whose states are spread over more than one module. A physical .tree
   // has one row per (module, physical node) and no state ids, so which state went to
   // which module simply is not in the file -- the pairing below is ascending state id
@@ -2180,10 +2194,14 @@ void InfomapBase::validateClusterDataTreeShape(const NodePaths& tree)
   // and drops the sub-module structure anyway (#1469).
   std::map<Path, bool> prefixHasLeafChild;
   std::map<Path, bool> prefixHasModuleChild;
+  const Path* previousPath = nullptr;
   for (const auto& nodePath : tree) {
     const auto& path = nodePath.second;
     if (path.size() < 2)
       continue;
+    if (previousPath != nullptr && haveSameParent(path, *previousPath))
+      continue;
+    previousPath = &path;
     Path prefix;
     for (size_t i = 0; i + 1 < path.size(); ++i) {
       prefix.push_back(path[i]);
@@ -2293,7 +2311,8 @@ InfomapBase& InfomapBase::initTree(const NodePaths& tree)
   // Tear down the existing partition. Detach the leaves first so that the
   // module destruction below does not also destroy them, then collect every
   // released leaf for re-attachment.
-  std::map<unsigned int, unsigned int> nodeIdToIndex;
+  std::unordered_map<unsigned int, unsigned int> nodeIdToIndex;
+  nodeIdToIndex.reserve(m_leafNodes.size());
   unsigned int leafIndex = 0;
   for (auto* leafNode : m_leafNodes) {
     if (leafNode->parent != nullptr)
@@ -2310,6 +2329,8 @@ InfomapBase& InfomapBase::initTree(const NodePaths& tree)
   // missing prefixes — this guarantees that two leaves sharing a path prefix
   // share the same ancestor modules, which is what determines codelength.
   std::map<Path, InfoNode*> moduleByPathPrefix;
+  const Path* previousPath = nullptr;
+  InfoNode* previousParent = nullptr;
 
   auto numNodesFound = 0;
   auto numNodesNotInNetwork = 0;
@@ -2327,6 +2348,12 @@ InfomapBase& InfomapBase::initTree(const NodePaths& tree)
     }
     leafNode = m_leafNodes[nodeIdIt->second];
 
+    // Most rows are in the same module as the row before
+    if (previousPath != nullptr && haveSameParent(path, *previousPath)) {
+      previousParent->addChild(leafNode);
+      continue;
+    }
+
     InfoNode* parent = &m_root;
     Path prefix;
     for (size_t i = 0; i + 1 < path.size(); ++i) {
@@ -2341,6 +2368,8 @@ InfomapBase& InfomapBase::initTree(const NodePaths& tree)
     }
 
     parent->addChild(leafNode);
+    previousPath = &path;
+    previousParent = parent;
     if (static_cast<int>(path.size()) > maxDepth)
       maxDepth = static_cast<int>(path.size());
   }
