@@ -32,6 +32,7 @@
 #include <cmath>
 #include <exception>
 #include <limits>
+#include <numeric>
 #include <vector>
 
 #ifdef _OPENMP
@@ -1015,6 +1016,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
 #endif
     auto& deltaFlow = m_threadDeltaFlow[threadNum];
     auto& moduleEnumeration = m_threadModuleEnumeration[threadNum];
+    std::vector<double> deltaCodelengths;
 
     // Chunked dynamic scheduling: load varies per node (dirty nodes cluster),
     // but chunk size 1 costs one scheduler round-trip per iteration.
@@ -1092,13 +1094,6 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
         auto* moduleDeltaEnterExit = deltaFlow.values();
         unsigned int numModuleLinks = deltaFlow.size();
 
-        // Randomize link order for optimized search without sharing m_rand across threads.
-        moduleEnumeration.resize(numModuleLinks);
-        Random moduleRand(static_cast<unsigned int>(m_infomap->seedToRandomNumberGenerator)
-                          + 0x9e3779b9u * (nodeIndex + 1u)
-                          + 0x85ebca6bu * parallelMoveSweep);
-        moduleRand.getRandomizedIndexVector(moduleEnumeration);
-
         DeltaFlowDataType bestDeltaModule(oldModuleDelta);
         double bestDeltaCodelength = 0.0;
         DeltaFlowDataType strongestConnectedModule(oldModuleDelta);
@@ -1109,12 +1104,37 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
         // MapEquation::hoistOldSide.
         const OldSideTerms oldSide = m_objective.hoistOldSide(current, oldModuleDelta, m_moduleFlowData);
 
+        // Price the moves, and find the two smallest changes of the codelength, with no move as 0
+        double leastDelta = 0.0;
+        double secondLeastDelta = std::numeric_limits<double>::infinity();
+        deltaCodelengths.assign(numModuleLinks, 0.0);
+        for (unsigned int j = 0; j < numModuleLinks; ++j) {
+          if (moduleDeltaEnterExit[j].module == current.index)
+            continue;
+          const double delta = deltaCodelengthUnlessWorse(leastDelta, current, oldModuleDelta, oldSide, moduleDeltaEnterExit[j]);
+          deltaCodelengths[j] = delta;
+          secondLeastDelta = std::min(secondLeastDelta, std::max(leastDelta, delta));
+          leastDelta = std::min(leastDelta, delta);
+        }
+
+        // The order of the modules decides only between moves that are about equally good, so a
+        // clear best move needs none. Otherwise it is random, from a seed of the node and the
+        // sweep, so that the threads do not share m_rand. Seeding costs more than most visits.
+        moduleEnumeration.resize(numModuleLinks);
+        std::iota(moduleEnumeration.begin(), moduleEnumeration.end(), 0u);
+        if (!(secondLeastDelta > leastDelta + 2 * m_infomap->minimumSingleNodeCodelengthImprovement)) {
+          Random moduleRand(static_cast<unsigned int>(m_infomap->seedToRandomNumberGenerator)
+                            + 0x9e3779b9u * (nodeIndex + 1u)
+                            + 0x85ebca6bu * parallelMoveSweep);
+          moduleRand.getRandomizedIndexVector(moduleEnumeration);
+        }
+
         // Find the move that minimizes the description length
         for (unsigned int k = 0; k < numModuleLinks; ++k) {
           auto j = moduleEnumeration[k];
           unsigned int otherModule = moduleDeltaEnterExit[j].module;
           if (otherModule != current.index) {
-            double deltaCodelength = deltaCodelengthUnlessWorse(bestDeltaCodelength, current, oldModuleDelta, oldSide, moduleDeltaEnterExit[j]);
+            double deltaCodelength = deltaCodelengths[j];
 
             if (deltaCodelength < bestDeltaCodelength - m_infomap->minimumSingleNodeCodelengthImprovement) {
               bestDeltaModule = moduleDeltaEnterExit[j];
