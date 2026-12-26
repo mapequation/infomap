@@ -13,6 +13,7 @@
 #include "InfomapOptimizerBase.h"
 #include "InfomapBase.h"
 #include "../utils/HugePages.h"
+#include "../utils/LinkQueue.h"
 #include "../utils/VectorMap.h"
 #include "../utils/infomath.h"
 #include "InfoNode.h"
@@ -1545,13 +1546,15 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
   // sort that keeps the network order, so each module pair sums its flows in the same
   // order as a sorted map would, then sum each bucket into a dense slot per target.
   const bool undirected = m_infomap->isUndirectedClustering();
+  const bool virtualEdges = !undirected && !mergeModules && m_infomap->hasVirtualEdges(firstActiveNode);
   std::vector<unsigned int> bucketStart(numNodes + 1, 0);
   std::vector<std::pair<unsigned int, double>> bucketLinks;
+  LinkQueue linkQueue;
   std::vector<unsigned int> slot(numNodes, std::numeric_limits<unsigned int>::max());
   std::vector<std::pair<unsigned int, double>> targets;
   std::vector<unsigned int> moduleInDegree(numNodes, 0);
   unsigned int numModuleLinks = 0;
-  if (!undirected && !mergeModules && m_infomap->hasVirtualEdges(firstActiveNode)) {
+  if (virtualEdges) {
     // Nodes without stored edges are bucketed themselves instead of their links, which
     // are then read one node at a time: a bucket of every link between modules is the
     // memory the nodes save by not storing them. The order of the sums is the same.
@@ -1589,7 +1592,7 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
       for (const auto& target : targets) {
         slot[target.first] = std::numeric_limits<unsigned int>::max();
         ++moduleInDegree[target.first];
-        bucketLinks.push_back(target);
+        linkQueue.push(target);
         ++numModuleLinks;
       }
     }
@@ -1675,7 +1678,7 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
       InfoNode* const source = modules[m1];
       InfoEdge* outEdge = source->begin_outEdge();
       for (unsigned int k = bucketStart[m1]; k < bucketStart[m1 + 1]; ++k) {
-        const auto& link = bucketLinks[k];
+        const auto link = virtualEdges ? linkQueue.pop() : bucketLinks[k];
         *outEdge++ = { modules[link.first], link.second };
         *nextInEdge[link.first]++ = { source, link.second };
       }
