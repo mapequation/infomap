@@ -957,7 +957,7 @@ private:
     // Infomap cannot read its own output back (#1273).
     if (m_network.isMultilayerNetwork() && m_infomap.isMultilayerNetwork()) {
       const auto& map = m_network.layerNodeToStateId();
-      m_clusterData.readClusterData(m_infomap.clusterDataFile, false, &map);
+      m_clusterData.readClusterData(m_infomap.clusterDataFile, &map);
     } else {
       m_clusterData.readClusterData(m_infomap.clusterDataFile);
     }
@@ -2022,7 +2022,7 @@ InfomapBase& InfomapBase::initPartition(const std::string& clusterDataFile, bool
   // Same test as readClusterData() in the run path (#1273).
   if (network != nullptr && network->isMultilayerNetwork() && isMultilayerNetwork()) {
     const auto& map = network->layerNodeToStateId();
-    clusterMap.readClusterData(clusterDataFile, false, &map);
+    clusterMap.readClusterData(clusterDataFile, &map);
   } else {
     clusterMap.readClusterData(clusterDataFile);
   }
