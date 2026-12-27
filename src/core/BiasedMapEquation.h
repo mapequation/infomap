@@ -66,6 +66,9 @@ public:
 
   void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
 
+  using StartsFromModules = std::true_type;
+  void initPartition(std::vector<InfoNode*>& nodes, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int numModules);
+
   // ===================================================
   // Codelength
   // ===================================================
@@ -80,6 +83,8 @@ public:
   using Base::prefetchMemoryContributions;
 
   using Base::addTeleportationFlow;
+
+  using Base::countsTeleportation;
 
   double getDeltaCodelengthOnMovingNode(InfoNode& current,
                                         DeltaFlow& oldModuleDelta,
@@ -151,6 +156,8 @@ private:
   // ===================================================
 
   void calculateCodelength(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
+
+  void setNumModules(unsigned int numModules);
 
   using Base::calculateCodelengthTerms;
 

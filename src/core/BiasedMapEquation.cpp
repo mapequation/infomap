@@ -121,6 +121,13 @@ void BiasedMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector
   calculateCodelength(nodes, moduleFlowData);
 }
 
+void BiasedMapEquation::initPartition(std::vector<InfoNode*>& /*nodes*/, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int numModules)
+{
+  calculateCodelengthTerms(moduleFlowData);
+  calculateCodelengthFromCodelengthTerms();
+  setNumModules(numModules);
+}
+
 // ===================================================
 // Codelength
 // ===================================================
@@ -195,7 +202,12 @@ void BiasedMapEquation::calculateCodelength(std::vector<InfoNode*>& nodes, std::
 
   calculateCodelengthFromCodelengthTerms();
 
-  currentNumModules = nodes.size();
+  setNumModules(nodes.size());
+}
+
+void BiasedMapEquation::setNumModules(unsigned int numModules)
+{
+  currentNumModules = numModules;
 
   biasedCost = calcNumModuleCost(currentNumModules);
 

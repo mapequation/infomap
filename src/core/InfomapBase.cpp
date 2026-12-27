@@ -2687,8 +2687,7 @@ InfomapBase& InfomapBase::initPartition(const std::vector<unsigned int>& modules
   // walk is over every leaf through the sibling chain, and paying it per trial costs
   // web-NotreDame --two-level --columnar ~2.5% for nothing.
   restoreLeafNetworkTerms();
-  initPartition(); // TODO: confusing same name, should be able to init default without arguments here too
-  moveActiveNodesToPredefinedModules(modules);
+  initPartitionFrom(modules);
   consolidateModules(false);
 
   if (hard) {
@@ -3100,6 +3099,9 @@ void InfomapBase::hierarchicalPartition()
   const auto depth = maxTreeDepth();
   if (depth > 2) {
     Console::detail(1, "continuing from a tree with {} levels", depth);
+    // There was no coarse-tuning, so no leaf node has a sub-module
+    m_searchedModules = {};
+    storeSubModules();
 
     if (fastHierarchicalSolution == 0) {
       Console::detail(1, "removing sub modules");
@@ -3287,6 +3289,7 @@ void InfomapBase::partition()
 
   m_tuneIterationIndex = 0;
   m_haveSuperModuleSearch = false;
+  m_fineTuned = {};
   m_searchedModules = {};
   // A single node is never moved, so findTopModulesRepeatedly never initialises the
   // objective's terms for it, and the run reported 0 instead of the codelength of the
@@ -3360,6 +3363,8 @@ void InfomapBase::partition()
     doFineTune = !doFineTune;
   }
 
+  m_fineTuned = {};
+  storeSubModules();
   m_searchedModules = {};
 
   std::string nonTrivialSummary;
@@ -3404,9 +3409,7 @@ void InfomapBase::partition()
     // its tree and codelengths.
     if (isMainInfomap()) {
       setActiveNetworkFromLeafs();
-      initPartition();
-      std::vector<unsigned int> oneModule(numLeafNodes(), 0);
-      moveActiveNodesToPredefinedModules(oneModule);
+      initPartitionFrom(std::vector<unsigned int>(numLeafNodes(), 0));
     }
 
   } else {
@@ -4000,12 +4003,14 @@ void InfomapBase::findTopModulesWithinLayers()
 void InfomapBase::moveLeafNodesToTopModules()
 {
   setActiveNetworkFromLeafs();
-  initPartition();
 
   // Make sure module nodes have correct index //TODO: Assume always correct here?
   unsigned int moduleIndex = 0;
+  std::vector<FlowData> moduleFlow;
+  moduleFlow.reserve(numTopModules());
   for (auto& module : m_root) {
     module.index = moduleIndex++;
+    moduleFlow.push_back(module.data);
   }
 
   // Put leaf modules in existing modules
@@ -4013,7 +4018,7 @@ void InfomapBase::moveLeafNodesToTopModules()
   for (unsigned int i = 0; i < numLeafNodes(); ++i) {
     modules[i] = m_leafNodes[i]->parent->index;
   }
-  moveActiveNodesToPredefinedModules(modules);
+  initPartitionFrom(modules, moduleFlow);
 }
 
 bool InfomapBase::indexTwoLevelTree() noexcept
@@ -4042,6 +4047,25 @@ void InfomapBase::removeTopModulesOfLeafNodes() noexcept
   m_root.releaseChildren();
 }
 
+void InfomapBase::leaveOutSettledLeafs(const std::vector<unsigned int>& modules)
+{
+  if (m_fineTuned.modules.empty())
+    return;
+  const auto sameModules = m_fineTuned.modules.findSameModules(modules);
+  const auto isChanged = [&](unsigned int module) { return sameModules[module] == ModuleSnapshot::none(); };
+  const auto isBesideChanged = [&](InfoNode::edge_iterator_wrapper edges) {
+    return std::any_of(edges.begin(), edges.end(), [&](const InfoEdge& e) { return isChanged(e.neighbour->index); });
+  };
+  EdgeScratch edgeScratch;
+  std::vector<bool> toVisit(numLeafNodes());
+  for (unsigned int i = 0; i < numLeafNodes(); ++i) {
+    InfoNode& leaf = *m_leafNodes[i];
+    toVisit[i] = isChanged(modules[i]) || m_fineTuned.isUnsettled[i]
+        || isBesideChanged(outEdges(leaf, edgeScratch)) || isBesideChanged(inEdges(leaf, edgeScratch));
+  }
+  m_optimizer->setNodesToVisit(toVisit);
+}
+
 unsigned int InfomapBase::fineTune()
 {
   if (depthOfFirstLeaf() != 2)
@@ -4052,7 +4076,17 @@ unsigned int InfomapBase::fineTune()
   Log(3).print(" -> moved to codelength {} in {} existing modules. Try tuning...\n", codelengthText(), numActiveModules());
 
   // Continue to optimize from there to tune leaf nodes
+  std::vector<unsigned int> modules(numLeafNodes());
+  const auto readModules = [&]() {
+    for (unsigned int i = 0; i < numLeafNodes(); ++i)
+      modules[i] = m_leafNodes[i]->index;
+  };
+  readModules();
+  leaveOutSettledLeafs(modules);
   unsigned int numEffectiveLoops = optimizeActiveNetwork();
+  readModules();
+  m_fineTuned.modules.store(std::move(modules));
+  m_fineTuned.isUnsettled = m_optimizer->nodesToVisit();
   if (numEffectiveLoops == 0) {
     restoreConsolidatedOptimizationPointIfNoImprovement();
     Log(4) << "Fine-tune didn't improve solution, restoring last.\n";
@@ -4085,6 +4119,18 @@ unsigned int InfomapBase::findSubModules(InfoNode& module, unsigned int* subModu
   const unsigned int numSubModules = subInfomap.numTopModules();
   module.disposeInfomap();
   return numSubModules;
+}
+
+void InfomapBase::storeSubModules()
+{
+  for (InfoNode* leaf : m_leafNodes)
+    leaf->subModule = InfoNode::noSubModule;
+  unsigned int moduleIndexOffset = 0;
+  for (const auto& module : m_searchedModules.modules) {
+    for (unsigned int k = module.start; k < module.start + module.size; ++k)
+      m_leafNodes[m_searchedModules.leaves[k]]->subModule = m_searchedModules.subModules[k] + moduleIndexOffset;
+    moduleIndexOffset += module.numSubModules;
+  }
 }
 
 std::vector<unsigned int> InfomapBase::reuseSubModules(const std::vector<InfoNode*>& modules, SearchedModules& searched)
@@ -4224,8 +4270,7 @@ unsigned int InfomapBase::coarseTune()
   // Put leaf modules in the calculated sub-modules
   Log(4).print("Move leaf nodes to {} sub-modules... \n", moduleIndexOffset);
   setActiveNetworkFromLeafs();
-  initPartition();
-  moveActiveNodesToPredefinedModules(subModules);
+  initPartitionFrom(subModules);
 
   Log(4).print("Moved to {} modules...\n", numActiveModules());
 
@@ -4237,15 +4282,17 @@ unsigned int InfomapBase::coarseTune()
   Log(4) << "Move sub-modules to former modular structure... \n";
   // Put sub-modules in the former modular structure
   std::vector<unsigned int> formerModules(numTopModules());
+  std::vector<FlowData> formerModuleFlow;
+  formerModuleFlow.reserve(m_searchedModules.modules.size());
+  for (const auto& module : m_searchedModules.modules)
+    formerModuleFlow.push_back(module.data);
   unsigned int iModule = 0;
   for (auto& subModule : m_root) {
     formerModules[iModule++] = subModule.index;
   }
 
   setActiveNetworkFromChildrenOfRoot();
-  initPartition();
-  // Move sub-modules to former modular structure
-  moveActiveNodesToPredefinedModules(formerModules);
+  initPartitionFrom(formerModules, formerModuleFlow);
 
   Log(4).print("Tune sub-modules from codelength {} in {} modules... \n", codelengthText(), numActiveModules());
   const double formerCodelength = getCodelength();
@@ -4256,8 +4303,7 @@ unsigned int InfomapBase::coarseTune()
   // by more than the loops before it gained.
   if (numEffectiveLoops == 0 || getCodelength() > formerCodelength) {
     numEffectiveLoops = 0;
-    initPartition();
-    moveActiveNodesToPredefinedModules(formerModules);
+    initPartitionFrom(formerModules, formerModuleFlow);
     Log(4) << "Coarse-tune didn't improve solution, restoring last.\n";
   }
   consolidateModules(true);
@@ -4372,8 +4418,7 @@ unsigned int InfomapBase::mergeSuperModules()
   std::vector<unsigned int> modules(numModules);
   for (unsigned int i = 0; i < numModules; ++i)
     modules[i] = activeNetwork()[i]->index;
-  initPartition();
-  moveActiveNodesToPredefinedModules(modules);
+  initPartitionFrom(modules);
   consolidateModules(true);
   checkInvariants(m_root, "merging super modules");
   m_numNonTrivialTopModules = calculateNumNonTrivialTopModules();
@@ -4461,9 +4506,7 @@ unsigned int InfomapBase::findHierarchicalSuperModules(unsigned int superLevelLi
 
     // Merge current top modules to two-level solution found in the super Infomap instance.
     setActiveNetworkFromChildrenOfRoot();
-    initPartition();
-    // Move top modules to super modules
-    moveActiveNodesToPredefinedModules(search.superModules);
+    initPartitionFrom(search.superModules);
 
     // Consolidate the dynamic modules without replacing any existing ones.
     consolidateModules(false);
@@ -5160,6 +5203,14 @@ void InfomapBase::partitionModule(InfoNode& module, unsigned int level, detail::
     return;
   }
 
+  // The last coarse-tuning searched these nodes on their own too, and kept them together
+  const unsigned int firstSubModule = module.firstChild->subModule;
+  if (firstSubModule != InfoNode::noSubModule
+      && std::all_of(module.begin_child(), module.end_child(), [firstSubModule](const InfoNode& child) { return child.subModule == firstSubModule; })) {
+    record.leafCodelength = module.codelength;
+    return;
+  }
+
   double oldModuleCodelength = module.codelength;
 
   faultinjection::inject(faultinjection::Site::RecursiveSubNetwork);
@@ -5268,8 +5319,11 @@ void InfomapBase::partitionModule(InfoNode& module, unsigned int level, detail::
 
     // Nothing below throws until the sub-Infomap is disposed.
     module.releaseChildren();
-    for (std::size_t i = 0; i < originalLeaves.size(); ++i)
+    for (std::size_t i = 0; i < originalLeaves.size(); ++i) {
       leafParents[i]->addChild(originalLeaves[i]);
+      if (cloneLeaves[i]->subModule != InfoNode::noSubModule)
+        originalLeaves[i]->subModule = cloneLeaves[i]->subModule;
+    }
     for (auto& newSubModule : ownedSubModules)
       module.addChild(newSubModule.release());
 

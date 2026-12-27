@@ -13,6 +13,7 @@
 #include "InfomapConfig.h"
 #include "InfoEdge.h"
 #include "InfoNode.h"
+#include "ModuleSnapshot.h"
 #include "ObjectPool.h"
 #include "InfomapOptimizerBase.h"
 #include "VirtualLeafEdges.h"
@@ -793,6 +794,7 @@ private:
   void setActiveNetworkFromChildrenOfRoot();
 
   void initPartition() { return m_optimizer->initPartition(); }
+  void initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow = {}) { m_optimizer->initPartitionFrom(modules, moduleFlow); }
 
   void findTopModulesRepeatedly(unsigned int maxLevels);
 
@@ -806,6 +808,10 @@ private:
   void moveLeafNodesToTopModules();
 
   unsigned int fineTune();
+
+  // After a fine-tuning, let the next one visit only the leaf nodes in or beside a module
+  // that has changed since, and those that the last one did not settle.
+  void leaveOutSettledLeafs(const std::vector<unsigned int>& modules);
 
   unsigned int coarseTune();
 
@@ -852,6 +858,11 @@ private:
    * @return the places of the modules left to search
    */
   std::vector<unsigned int> reuseSubModules(const std::vector<InfoNode*>& modules, SearchedModules& searched);
+
+  /**
+   * Give each leaf node the sub-module that the last coarse-tuning found it in, if any.
+   */
+  void storeSubModules();
 
   /**
    * Partition a module on its own and write the sub-module found for each of its children,
@@ -1088,6 +1099,14 @@ protected:
   unsigned int m_tuneIterationIndex = 0;
 
   SearchedModules m_searchedModules;
+
+  // What the last fine-tuning ended with, and the leaf nodes it left to visit. Any other leaf
+  // node was weighed against its surroundings and stayed.
+  struct FineTuned {
+    ModuleSnapshot modules;
+    std::vector<bool> isUnsettled;
+  };
+  FineTuned m_fineTuned;
 
   bool m_isCoarseTune = false;
   // The search mergeSuperModules ended on without merging, for findHierarchicalSuperModules

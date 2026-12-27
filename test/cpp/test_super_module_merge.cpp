@@ -199,17 +199,26 @@ TEST_CASE("Super-module merge: the search reports the codelength of the modules 
 TEST_CASE("Super-module merge: a merge must gain what a tune iteration must gain [fast][core][partition]")
 {
   // The merge shortens the code by 0.7 percent of the one-module codelength. With the
-  // threshold for a tune iteration above that, the search ends with the group in pieces.
+  // threshold for a tune iteration above that, some searches end with groups in pieces. Others
+  // build the groups without the merge, and which ones depends on the standard library (#342).
   const auto links = undirectedLinks();
   const double planted = plantedCodelength(links, "--two-level");
 
-  const auto merged = runOnLinks(links, "--two-level --tune-iteration-relative-threshold 0.004");
-  const auto pieces = runOnLinks(links, "--two-level --tune-iteration-relative-threshold 0.02");
+  unsigned int numInPieces = 0;
+  for (unsigned int seed = 1; seed <= 6; ++seed) {
+    CAPTURE(seed);
+    const auto flags = "--two-level --seed " + std::to_string(seed) + " --tune-iteration-relative-threshold ";
+    const auto pieces = runOnLinks(links, flags + "0.02");
+    if (numAssembledGroups(pieces.modules) == numGroups)
+      continue;
+    ++numInPieces;
+    CHECK(pieces.codelength > planted + plantedMargin);
 
-  CHECK(numAssembledGroups(merged.modules) == numGroups);
-  CHECK(merged.codelength < planted + plantedMargin);
-  CHECK(numAssembledGroups(pieces.modules) < numGroups);
-  CHECK(pieces.codelength > planted + plantedMargin);
+    const auto merged = runOnLinks(links, flags + "0.004");
+    CHECK(numAssembledGroups(merged.modules) == numGroups);
+    CHECK(merged.codelength < planted + plantedMargin);
+  }
+  CHECK(numInPieces > 0);
 }
 
 TEST_CASE("Super-module merge: puts the pieces together among modules without links to other modules [fast][core][partition]")

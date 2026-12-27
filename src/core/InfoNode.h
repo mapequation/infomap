@@ -130,6 +130,13 @@ public:
   unsigned int physicalId = 0; // Physical id equals stateId for first order networks, otherwise can be non-unique
   unsigned int layerId = 0; // Layer id for multilayer networks
 
+#ifndef SWIG
+  static constexpr unsigned int noSubModule = 0xffffffffu;
+  // The part of its module that the last coarse-tuning found a leaf node in, numbered over all
+  // modules, for the recursive search
+  unsigned int subModule = noSubModule;
+#endif
+
   InfoNode* owner = nullptr; // Infomap owner (if this is an Infomap root)
   InfoNode* parent = nullptr;
   InfoNode* previous = nullptr; // sibling
@@ -189,6 +196,7 @@ public:
         stateId(other.stateId),
         physicalId(other.physicalId),
         layerId(other.layerId),
+        subModule(other.subModule),
         parent(other.parent),
         previous(other.previous),
         next(other.next),
@@ -223,6 +231,7 @@ public:
     stateId = other.stateId;
     physicalId = other.physicalId;
     layerId = other.layerId;
+    subModule = other.subModule;
     parent = other.parent;
     previous = other.previous;
     next = other.next;

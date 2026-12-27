@@ -70,6 +70,14 @@ void MemMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<Mo
   calculateCodelength(nodes, moduleFlowData);
 }
 
+void MemMapEquation::initPartition(std::vector<InfoNode*>& nodes, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int /*numModules*/)
+{
+  initPartitionOfPhysicalNodes(nodes);
+  calculateCodelengthTerms(moduleFlowData);
+  calculateNodeFlow_log_nodeFlow();
+  calculateCodelengthFromCodelengthTerms();
+}
+
 namespace {
 
   // Numbers the physical nodes of a network from zero, by ascending id
@@ -207,14 +215,14 @@ void MemMapEquation::initPhysicalNodes(InfoNode& root)
 void MemMapEquation::initPartitionOfPhysicalNodes(std::vector<InfoNode*>& nodes)
 {
   Log(4) << "MemMapEquation::initPartitionOfPhysicalNodes()...\n";
-  // Keep the memory of each list from the level before, which had as many modules or more
+  // Keep the memory of the lists, which a trial fills again many times
+  m_physToModuleToMemNodes.resize(m_numPhysicalNodes);
   for (auto& moduleToMemNodes : m_physToModuleToMemNodes)
     moduleToMemNodes.clear();
-  m_physToModuleToMemNodes.resize(m_numPhysicalNodes);
 
   for (auto& n : nodes) {
     InfoNode& node = *n;
-    unsigned int moduleIndex = node.index; // Assume unique module index for all nodes in this initiation phase
+    unsigned int moduleIndex = node.index;
 
     for (PhysData& physData : node.physicalNodes) {
       m_physToModuleToMemNodes[physData.physNodeIndex].emplace_back(moduleIndex, 1, physData.sumFlowFromM2Node);
@@ -227,6 +235,24 @@ void MemMapEquation::initPartitionOfPhysicalNodes(std::vector<InfoNode*>& nodes)
   for (auto& moduleToMemNodes : m_physToModuleToMemNodes) {
     if (!std::is_sorted(moduleToMemNodes.begin(), moduleToMemNodes.end(), byModule))
       std::sort(moduleToMemNodes.begin(), moduleToMemNodes.end(), byModule);
+
+    // Sum the nodes that start in the same module
+    auto last = moduleToMemNodes.begin();
+    for (auto it = moduleToMemNodes.begin(); it != moduleToMemNodes.end(); ++it) {
+      if (it == last)
+        continue;
+      if (it->module == last->module) {
+        last->numMemNodes += it->numMemNodes;
+        last->sumFlow += it->sumFlow;
+      } else {
+        *last = ModuleMemNodes(last->module, last->numMemNodes, last->sumFlow);
+        *++last = *it;
+      }
+    }
+    if (last != moduleToMemNodes.end()) {
+      *last = ModuleMemNodes(last->module, last->numMemNodes, last->sumFlow);
+      moduleToMemNodes.erase(last + 1, moduleToMemNodes.end());
+    }
   }
 
   m_memoryContributionsAdded = false;
