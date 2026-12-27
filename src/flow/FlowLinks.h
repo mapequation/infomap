@@ -7,8 +7,8 @@
  For more information, see <http://www.mapequation.org>
  ******************************************************************************/
 
-#ifndef FLOW_CALCULATOR_LINKS_H_
-#define FLOW_CALCULATOR_LINKS_H_
+#ifndef FLOW_LINKS_H_
+#define FLOW_LINKS_H_
 
 #include "../network/ImplicitLinks.h"
 
@@ -316,4 +316,4 @@ namespace detail {
 } // namespace detail
 } // namespace infomap
 
-#endif // FLOW_CALCULATOR_LINKS_H_
+#endif // FLOW_LINKS_H_

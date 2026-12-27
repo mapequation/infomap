@@ -7,7 +7,8 @@
  For more information, see <http://www.mapequation.org>
  ******************************************************************************/
 
-#include "FlowCalculator.h"
+#include "FlowWorkspace.h"
+#include "FlowModels.h"
 #include "LinkWeightPerNode.h"
 #include "../network/StateNetwork.h"
 #include "../config/Config.h"
@@ -224,85 +225,71 @@ namespace {
 
 } // namespace
 
-void FlowCalculator::calcDirectedRegularizedMultilayerFlow(const StateNetwork& network, const Config& config)
+void calcDirectedRegularizedMultilayerFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config)
 {
   StateNodeLayers nodes;
   nodes.numPhysicalNodes = network.numPhysicalNodes();
   std::unordered_map<unsigned int, unsigned int> layerIndex;
   for (const unsigned int layerId : network.layers())
     layerIndex.emplace(layerId, static_cast<unsigned int>(layerIndex.size()));
-  nodes.layer.resize(numNodes);
+  nodes.layer.resize(data.numNodes);
   nodes.numNodesInLayer.assign(layerIndex.size(), 0);
   std::unordered_map<unsigned int, unsigned int> numLayersOfPhysicalNode;
-  forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) {
+  data.forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) {
     nodes.layer[nodeIndex] = layerIndex[node.layerId];
     ++nodes.numNodesInLayer[nodes.layer[nodeIndex]];
     ++numLayersOfPhysicalNode[node.physicalId];
   });
-  const auto physId = physicalIds(network);
-  nodes.numLayersOfNode.reserve(numNodes);
+  const auto physId = data.physicalIds(network);
+  nodes.numLayersOfNode.reserve(data.numNodes);
   for (const auto id : physId)
     nodes.numLayersOfNode.push_back(numLayersOfPhysicalNode[id]);
 
-  RegularizedMultilayerWalk walk(config, nodes, physId, flowLinks);
-  nodeTeleportWeights = walk.teleportWeights();
-  nodeFlow.assign(numNodes, 1.0 / numNodes);
-  std::vector<double> nextFlow(numNodes, 0.0);
-  m_convergence = iterateToStationaryFlow(config, nodeFlow, [&](unsigned int iter) {
-    walk.step(nodeFlow, nextFlow);
-    return advanceFlow(nextFlow, numNodes, iter, "ranks", 1.0e-4);
+  RegularizedMultilayerWalk walk(config, nodes, physId, data.flowLinks);
+  data.nodeTeleportWeights = walk.teleportWeights();
+  data.nodeFlow.assign(data.numNodes, 1.0 / data.numNodes);
+  std::vector<double> nextFlow(data.numNodes, 0.0);
+  data.convergence = iterateToStationaryFlow(config, data.nodeFlow, [&](unsigned int iter) {
+    walk.step(data.nodeFlow, nextFlow);
+    return data.advanceFlow(nextFlow, data.numNodes, iter, "ranks", 1.0e-4);
   });
 
   // As in the unregularized flow model, unrecorded teleportation is left out of the last step,
   // and the flow that follows links is normalized
-  const double unrecordedStepFlow = walk.unrecordedStepFlow(nodeFlow);
+  const double unrecordedStepFlow = walk.unrecordedStepFlow(data.nodeFlow);
   const double stepFlow = unrecordedStepFlow > 0 ? unrecordedStepFlow : 1.0;
-  enterFlow.assign(numNodes, 0.0);
-  exitFlow.assign(numNodes, 0.0);
-  for (std::size_t k = 0; k < flowLinks.size(); ++k) {
-    auto& link = flowLinks[k];
+  data.enterFlow.assign(data.numNodes, 0.0);
+  data.exitFlow.assign(data.numNodes, 0.0);
+  for (std::size_t k = 0; k < data.flowLinks.size(); ++k) {
+    auto& link = data.flowLinks[k];
     if (walk.isInterLayer(k))
-      link.flow = walk.interRate(link.source) * nodeFlow[link.source] * link.flow;
+      link.flow = walk.interRate(link.source) * data.nodeFlow[link.source] * link.flow;
     else
-      link.flow = walk.linkRate(link.source) * link.flow * walk.flowWithinLayer(link.source, nodeFlow) / stepFlow;
-    exitFlow[link.source] += link.flow;
-    enterFlow[link.target] += link.flow;
+      link.flow = walk.linkRate(link.source) * link.flow * walk.flowWithinLayer(link.source, data.nodeFlow) / stepFlow;
+    data.exitFlow[link.source] += link.flow;
+    data.enterFlow[link.target] += link.flow;
   }
 
-  nodeTeleportFlow.assign(numNodes, 0.0);
+  data.nodeTeleportFlow.assign(data.numNodes, 0.0);
   if (unrecordedStepFlow > 0) {
     // Only the steps along links within the layers are recorded, so those are all the visits
-    nodeFlow.assign(numNodes, 0.0);
-    for (std::size_t k = 0; k < flowLinks.size(); ++k) {
+    data.nodeFlow.assign(data.numNodes, 0.0);
+    for (std::size_t k = 0; k < data.flowLinks.size(); ++k) {
       if (!walk.isInterLayer(k))
-        nodeFlow[flowLinks[k].target] += flowLinks[k].flow;
+        data.nodeFlow[data.flowLinks[k].target] += data.flowLinks[k].flow;
     }
     return;
   }
-  for (unsigned int i = 0; i < numNodes; ++i) {
-    nodeTeleportFlow[i] = walk.alpha(i) * walk.flowWithinLayer(i, nodeFlow);
-    exitFlow[i] += nodeTeleportFlow[i] * (1 - nodeTeleportWeights[i]);
-    enterFlow[i] += (walk.teleportationInLayerOf(i) - nodeTeleportFlow[i]) * nodeTeleportWeights[i];
+  for (unsigned int i = 0; i < data.numNodes; ++i) {
+    data.nodeTeleportFlow[i] = walk.alpha(i) * walk.flowWithinLayer(i, data.nodeFlow);
+    data.exitFlow[i] += data.nodeTeleportFlow[i] * (1 - data.nodeTeleportWeights[i]);
+    data.enterFlow[i] += (walk.teleportationInLayerOf(i) - data.nodeTeleportFlow[i]) * data.nodeTeleportWeights[i];
   }
 }
-
-void FlowCalculator::calcUndirectedRegularizedMultilayerFlow(const StateNetwork&, const Config&)
-{
-  throw std::runtime_error("Undirected regularized multilayer flow is not implemented.");
-}
 #else
-namespace {
-  const char* const featureError = "Regularized multilayer flow requires building with FEATURES=regularized-multilayer.";
-} // namespace
-
-void FlowCalculator::calcDirectedRegularizedMultilayerFlow(const StateNetwork&, const Config&)
+void calcDirectedRegularizedMultilayerFlow(FlowWorkspace&, const StateNetwork&, const Config&)
 {
-  throw std::runtime_error(featureError);
-}
-
-void FlowCalculator::calcUndirectedRegularizedMultilayerFlow(const StateNetwork&, const Config&)
-{
-  throw std::runtime_error(featureError);
+  throw std::runtime_error("Regularized multilayer flow requires building with FEATURES=regularized-multilayer.");
 }
 #endif // INFOMAP_FEATURE_REGULARIZED_MULTILAYER
 
