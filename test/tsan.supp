@@ -7,4 +7,4 @@
 # handover, so writing the firstprivate copies of a new task in the spawn loop is
 # reported as racing with the finished task's reads of its own copies. A race-free
 # loop of `#pragma omp task firstprivate(...)` gives the same report (#1514).
-race_top:infomap::PartitionSearch::spawnPartitionTasks
+race_top:RecursiveSearch::spawnPartitionTasks

@@ -7,6 +7,7 @@
  For more information, see <http://www.mapequation.org>
  ******************************************************************************/
 
+#include "ModulePruning.h"
 #include "PartitionSearch.h"
 #include "SearchLog.h"
 #include "SubPartition.h"
@@ -165,54 +166,56 @@ namespace {
 
 // Runs after the recursive search and not within it, where each module is searched on its own and
 // none may change its parent.
-unsigned int PartitionSearch::dissolveUnprofitableModules()
+unsigned int dissolveUnprofitableModules(PartitionSearch& search)
 {
+  const Config& config = search.getConfig();
   // Both preferences charge for the shape of the whole tree, which the gain of one module does
   // not show
-  if (m_config.preferredNumberOfModules > 0 || prefersNumberOfLevels(m_config))
+  if (config.preferredNumberOfModules > 0 || prefersNumberOfLevels(config))
     return 0;
 
-  // As calcCodelengthOnTree(), which would read the whole tree once more
+  // As search.calcCodelengthOnTree(), which would read the whole tree once more
   double codelengthBefore = 0.0;
   std::vector<InfoNode*> modules;
-  for (InfoNode& node : m_root.infomapTree()) {
+  for (InfoNode& node : search.root().infomapTree()) {
     if (node.isLeaf())
       continue;
-    node.codelength = calcCodelength(node);
+    node.codelength = search.calcCodelength(node);
     codelengthBefore += node.codelength;
     if (!node.isRoot())
       modules.push_back(&node);
   }
-  codelengthBefore += calcTreeCodelengthCost(m_root.childDegree());
+  codelengthBefore += search.calcTreeCodelengthCost(search.root().childDegree());
 
-  const unsigned int numDissolved = ModuleDissolver(*this, m_config.minimumCodelengthImprovement).dissolve(modules);
+  const unsigned int numDissolved = ModuleDissolver(search, config.minimumCodelengthImprovement).dissolve(modules);
   if (numDissolved > 0) {
-    scoreTree();
-    m_numNonTrivialTopModules = calculateNumNonTrivialTopModules();
-    Console::detail(1, "prune: dissolved {} modules, codelength {} {} {}", numDissolved, logText(codelengthBefore), Console::arrow(), logText(m_hierarchicalCodelength));
+    search.scoreTree();
+    search.updateNumNonTrivialTopModules();
+    Console::detail(1, "prune: dissolved {} modules, codelength {} {} {}", numDissolved, logText(codelengthBefore), Console::arrow(), logText(search.getHierarchicalCodelength()));
   }
   return numDissolved;
 }
 
-// The accept test of partitionModule(), run on a finished tree: does a
+// The accept test of the recursive search, run on a finished tree: does a
 // module's sub-tree code better than the module as one leaf module? Flattening a
 // module keeps its flow, enter and exit flow, so only its own term and the terms
 // below it change, and the number of top modules stays, so --preferred-number-of-
 // modules prices both trees alike. The dissolve pass cannot do this: it lifts one
 // module of modules at a time, never a module of leaf modules into its parent.
-unsigned int PartitionSearch::flattenUnprofitableModules()
+unsigned int flattenUnprofitableModules(PartitionSearch& search)
 {
+  const Config& config = search.getConfig();
   // The levels can be there because they were asked for
-  if (prefersNumberOfLevels(m_config))
+  if (prefersNumberOfLevels(config))
     return 0;
 
   // Every module term current: the sub-tree sums read node.codelength.
-  const double codelengthBefore = calcCodelengthOnTree(m_root, true);
+  const double codelengthBefore = search.calcCodelengthOnTree(search.root(), true);
 
   // Reverse pre-order puts every module after its descendants, so a module is judged
   // on its flattened children, and flattening it only destroys modules already visited.
   std::vector<InfoNode*> modules;
-  for (auto& node : m_root.infomapTree()) {
+  for (auto& node : search.root().infomapTree()) {
     if (!node.isLeaf() && !node.isRoot())
       modules.push_back(&node);
   }
@@ -238,9 +241,9 @@ unsigned int PartitionSearch::flattenUnprofitableModules()
     // restore then see the same chain.
     for (auto it = below.rbegin(); it != below.rend(); ++it)
       (*it)->liftChildrenIntoParent();
-    const double flatCodelength = calcCodelength(module);
+    const double flatCodelength = search.calcCodelength(module);
 
-    if (flatCodelength < subTreeCodelength - m_config.minimumCodelengthImprovement) {
+    if (flatCodelength < subTreeCodelength - config.minimumCodelengthImprovement) {
       for (InfoNode* node : below)
         node->destroyLifted();
       module.codelength = flatCodelength;
@@ -252,9 +255,9 @@ unsigned int PartitionSearch::flattenUnprofitableModules()
   }
 
   if (numFlattened > 0) {
-    scoreTree();
-    m_numNonTrivialTopModules = calculateNumNonTrivialTopModules();
-    Console::detail(1, "prune: flattened {} modules, codelength {} {} {}", numFlattened, logText(codelengthBefore), Console::arrow(), logText(m_hierarchicalCodelength));
+    search.scoreTree();
+    search.updateNumNonTrivialTopModules();
+    Console::detail(1, "prune: flattened {} modules, codelength {} {} {}", numFlattened, logText(codelengthBefore), Console::arrow(), logText(search.getHierarchicalCodelength()));
   }
   return numFlattened;
 }

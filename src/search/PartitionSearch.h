@@ -11,7 +11,6 @@
 #define PARTITION_SEARCH_H_
 
 #include "Optimizer.h"
-#include "ModuleSnapshot.h"
 #include "RunControl.h"
 #include "VirtualLeafEdges.h"
 #include "../core/FlowData.h"
@@ -36,8 +35,6 @@ namespace infomap {
 
 class Network;
 
-class SearchProgress;
-
 /**
  * The search for the partition of a network with the shortest codelength.
  *
@@ -45,21 +42,21 @@ class SearchProgress;
  * then in the modules it finds. An optimizer moves the nodes of the active network, which is the
  * leaf nodes or the top modules, between modules.
  *
- *  - partition() finds the modules of a two-level tree. It moves the nodes, then the modules of
- *    nodes and so on, and tunes the result by moving nodes and parts of modules again.
- *  - hierarchicalPartition() goes on from there. It looks for modules of modules, and for
- *    modules within each module.
+ * The parts of the search work on this tree and with this optimizer:
  *
- * Both start searches of their own: in the nodes of one module, or in the network of the top
+ *  - TwoLevelSearch finds the modules of a two-level tree, with the help of SubModuleSearch
+ *  - hierarchicalPartition() goes on from there: searchSuperModules() looks for modules of modules,
+ *    recursivePartition() for modules within each module, and ModulePruning.h removes those that
+ *    do not pay for their codebook
+ *
+ * They start searches of their own: in the nodes of one module, or in the network of the top
  * modules. Those share the RunControl of the main search and read the edges of its nodes.
  *
- * The functions are in a file for each part of the search:
+ * The functions here are in a file for each subject:
  *
  *  - PartitionSearch.cpp: makes the searches, and reads and flattens the tree
  *  - SearchNetwork.cpp: builds the leaf nodes, and aggregates their flow
- *  - PartitionInput.cpp: starts from a partition that is given
- *  - TwoLevelSearch.cpp, HierarchicalSearch.cpp and RecursiveSearch.cpp: search
- *  - ModulePruning.cpp: removes modules that do not pay for their codebook
+ *  - PartitionInput.cpp and TreeInput.cpp: start from a partition that is given
  *  - SearchInvariants.cpp: checks of the flow and the codelength, in debug builds
  */
 class PartitionSearch {
@@ -155,13 +152,7 @@ public:
   // ===================================================
 
   // Search from the leaf nodes, or from the partition that the search was started with
-  void run()
-  {
-    if (m_config.twoLevel)
-      partition();
-    else
-      hierarchicalPartition();
-  }
+  void run();
 
   bool haveHardPartition() const { return !m_originalLeafNodes.empty(); }
 
@@ -320,6 +311,12 @@ public:
   // INFOMAP_CHECK_INVARIANTS is set (debug, sanitizer and fuzz builds); a no-op otherwise.
 #if INFOMAP_CHECK_INVARIANTS
   void checkInvariants(const InfoNode& root, const char* phase) const;
+
+  // The codelength the search tracked must be the one the objective prices on the partition it
+  // ended on, and the codelength that recursivePartition compared for a module must be the one
+  // of the subtree it kept. Throws InfomapError naming `phase` on a mismatch.
+  void checkCodelength(double tracked, double priced, const char* phase) const;
+  void checkPartitionCodelength() const;
 #else
   void checkInvariants(const InfoNode& /*root*/, const char* /*phase*/) const {}
 #endif
@@ -343,7 +340,9 @@ public:
     m_control.throwIfInterrupted();
   }
 
-  void recordTeamSize(unsigned int threads) noexcept { m_control.recordTeamSize(threads); }
+  void throwIfInterrupted() const { m_control.throwIfInterrupted(); }
+
+  void recordTeamSize(unsigned int threads) const noexcept { m_control.recordTeamSize(threads); }
 
   // Room for that many more tree nodes, side by side in memory
   void reserveNodes(std::size_t numNodes) { m_nodePool.reserve(numNodes); }
@@ -369,15 +368,6 @@ public:
    */
   unsigned int depthOfFirstLeaf() const noexcept;
 
-private:
-  // A search within the tree of another search, which has no optimizer yet
-  PartitionSearch(const PartitionSearch& parent, const Config& config);
-
-  // The engine takes 32 bits, so two seeds that differ only above those give the same run.
-  static unsigned int engineSeed(const Config& config) { return static_cast<unsigned int>(config.seedToRandomNumberGenerator); }
-
-  void initOptimizer();
-
   // ===================================================
   // Searches within the tree
   // ===================================================
@@ -396,8 +386,69 @@ private:
   // A search for modules of the top modules
   std::unique_ptr<PartitionSearch> makeSuperSearch() const;
 
-  bool isFullNetwork() const noexcept { return m_isMain && m_aggregationLevel == 0; }
-  bool isFirstLoop() const noexcept { return m_tuneIterationIndex == 0 && isFullNetwork(); }
+  // ===================================================
+  // For the parts of the search
+  // ===================================================
+
+  void setActiveNetworkFromLeafs() noexcept { m_activeNetwork = &m_leafNodes; }
+  void setActiveNetworkFromChildrenOfRoot();
+
+  Optimizer& optimizer() noexcept { return *m_optimizer; }
+
+  // Each node of the active network in a module of its own, or in the modules given
+  void initActivePartition() { m_optimizer->initPartition(); }
+  void initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow = {}) { m_optimizer->initPartitionFrom(modules, moduleFlow); }
+
+  void consolidateModules(bool replaceExistingModules)
+  {
+    m_optimizer->consolidateModules(replaceExistingModules);
+    m_numNonTrivialTopModules = countTopModulesOfManyNodes();
+  }
+
+  // The terms of the codelength for a log line, or nothing while the log is muted
+  std::string codelengthText() const;
+
+  // Remove all modules, or all modules within the top modules. Returns the number of levels removed.
+  unsigned int removeModules();
+  unsigned int removeSubModules(bool recalculateCodelengthOnTree);
+
+  // Merging leaves the few top modules spread over the memory of all modules that the first pass
+  // made. Move them to a block of their own and give back the rest, if that is much.
+  void gatherTopModules();
+
+  // Set the flow of the modules again from the leaf nodes in them
+  void resetFlowOnModules();
+
+  void updateNumNonTrivialTopModules() { m_numNonTrivialTopModules = calculateNumNonTrivialTopModules(); }
+
+  void setHierarchicalCodelength(double codelength) noexcept { m_hierarchicalCodelength = codelength; }
+
+  // False in a search within the tree
+  bool networkHasLinks() const noexcept { return m_networkHasLinks; }
+
+  // Whether this is the search that has the links of its leaf nodes in factored form
+  bool ownsVirtualLeafEdges() const noexcept { return m_ownVirtualLeafEdges != nullptr; }
+
+  // Makes the search stay within the layers for as long as it exists
+  class WithinLayers {
+  public:
+    explicit WithinLayers(PartitionSearch& search) : m_search(search) { m_search.m_searchesWithinLayers = true; }
+    ~WithinLayers() { m_search.m_searchesWithinLayers = false; }
+    WithinLayers(const WithinLayers&) = delete;
+    WithinLayers& operator=(const WithinLayers&) = delete;
+
+  private:
+    PartitionSearch& m_search;
+  };
+
+private:
+  // A search within the tree of another search, which has no optimizer yet
+  PartitionSearch(const PartitionSearch& parent, const Config& config);
+
+  // The engine takes 32 bits, so two seeds that differ only above those give the same run.
+  static unsigned int engineSeed(const Config& config) { return static_cast<unsigned int>(config.seedToRandomNumberGenerator); }
+
+  void initOptimizer();
 
   // ===================================================
   // The network
@@ -443,7 +494,6 @@ private:
 #endif
 
   void transformNodeFlowToEnterFlow(InfoNode& parent);
-  void resetFlowOnModules();
 
   // Give the objective the terms of the network of the children of the root, which are the leaf
   // nodes only sometimes. Remember which, so that a partition of the leaf nodes is not scored
@@ -472,236 +522,11 @@ private:
   // The same, but a single module with all nodes is trivial too
   unsigned int calculateNumNonTrivialTopModules() const { return numTopModules() == 1 ? 0 : countTopModulesOfManyNodes(); }
 
-  unsigned int removeModules();
-
-  unsigned int removeSubModules(bool recalculateCodelengthOnTree);
-
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   // Whether a top module of a lossy run is noise: its naming cost
   // l_i = plogp(P_i) - sum_alpha plogp(p_alpha) exceeds lambda * H_i. The per-module leaf
   // sums (P_i, F_i, H_i) are carried on the module node by consolidateModules.
   bool isLossyNoiseModule(const InfoNode& module) const;
-#endif
-
-  // ===================================================
-  // The optimizer
-  // ===================================================
-
-  void setActiveNetworkFromLeafs() noexcept { m_activeNetwork = &m_leafNodes; }
-  void setActiveNetworkFromChildrenOfRoot();
-
-  // Each node of the active network in a module of its own, or in the modules given
-  void initActivePartition() { m_optimizer->initPartition(); }
-  void initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow = {}) { m_optimizer->initPartitionFrom(modules, moduleFlow); }
-
-  // Returns the number of sweeps over the active network that shortened the code
-  unsigned int optimizeActiveNetwork() { return m_optimizer->optimizeActiveNetwork(sweepRules()); }
-  SweepRules sweepRules();
-
-  void consolidateModules(bool replaceExistingModules)
-  {
-    m_optimizer->consolidateModules(replaceExistingModules);
-    m_numNonTrivialTopModules = countTopModulesOfManyNodes();
-  }
-
-  // Returns true if the optimizer went back to the modules it last consolidated
-  bool restoreConsolidatedOptimizationPointIfNoImprovement(bool forceRestore = false)
-  {
-    return m_optimizer->restoreConsolidatedOptimizationPointIfNoImprovement(forceRestore);
-  }
-
-  // The terms of the codelength for a log line, or nothing while the log is muted
-  std::string codelengthText() const;
-
-  // ===================================================
-  // Two-level search
-  // ===================================================
-
-  void partition();
-
-  // Fine-tune and coarse-tune in turn, as long as the code gets shorter
-  void tuneTopModules(SearchProgress& progress);
-  void tuneAndMerge(const char* name, unsigned int (PartitionSearch::*tune)());
-
-  // Whether to end with all nodes in one module instead
-  bool isWorseThanOneModule() const;
-  void putAllNodesInOneModule();
-
-  // Set the index and the codelength of the modules, and the codelength of the tree
-  void scoreTopModules();
-
-  void findTopModulesRepeatedly(unsigned int maxLevels);
-
-  // Merging leaves the few top modules spread over the memory of all modules that the first pass
-  // made. Move them to a block of their own and give back the rest, if that is much.
-  void gatherTopModules();
-
-  void findTopModulesWithinLayers();
-
-  // Start from the leaf nodes again, each in the top module it is in
-  void moveLeafNodesToTopModules();
-
-  /**
-   * Number the top modules in their order, and give each leaf node the index of its module.
-   * @return false if a leaf node is not a child of a top module. The indices are then not
-   * complete.
-   */
-  bool indexTwoLevelTree() noexcept;
-
-  // Move the leaf nodes again. Returns the number of effective core loops.
-  unsigned int fineTune();
-
-  // After a fine-tuning, let the next one visit only the leaf nodes in or beside a module
-  // that has changed since, and those that the last one did not settle.
-  void leaveOutSettledLeafs(const std::vector<unsigned int>& modules);
-
-  // Split every module in sub-modules, and move those. Returns the number of effective core loops.
-  unsigned int coarseTune();
-
-  // The modules the last coarse-tuning started from and the sub-modules it found in them.
-  // The leaf nodes are listed module by module, in the order of the tree.
-  struct SearchedModules {
-    struct Module {
-      unsigned int start;
-      unsigned int size;
-      unsigned int numSubModules;
-      FlowData data;
-    };
-    std::vector<Module> modules;
-    std::vector<unsigned int> leaves;
-    std::vector<unsigned int> subModules;
-
-    // Numbered over all modules, by the index of the leaf node
-    std::vector<unsigned int> subModuleOfEachLeaf() const;
-  };
-
-  // Search within each top module for m_searchedModules, shared between threads
-  void searchTopModulesForSubModules();
-  void prefetchLeafNodes(const unsigned int* leaves, unsigned int numLeaves) const;
-
-  /**
-   * Fill in the sub-modules of the modules that the last coarse-tuning searched as they
-   * are now.
-   * @return the places of the modules left to search
-   */
-  std::vector<unsigned int> reuseSubModules(const std::vector<InfoNode*>& modules, SearchedModules& searched);
-
-  /**
-   * Partition a module on its own and write the sub-module found for each of its children,
-   * from zero, in their order.
-   * @return the number of sub-modules
-   */
-  unsigned int findSubModules(InfoNode& module, unsigned int* subModules) const;
-
-  // Give each leaf node the sub-module that the last coarse-tuning found it in, if any
-  void storeSubModules();
-
-  // A two-level search on the network of top modules
-  struct SuperModuleSearch {
-    std::vector<unsigned int> superModules; // The super module of each top module
-    std::vector<double> superModuleCodelengths; // The index codebook of each super module above its modules
-    unsigned int numSuperModules = 0;
-    double codelength = 0.0;
-    double indexCodelength = 0.0;
-  };
-
-  // With onlyLinkedModules the search leaves out the modules without links to other
-  // modules, which end alone in it either way. Its codelengths then cover the searched
-  // modules only, so the result serves as merge candidates and not as a level of the tree.
-  SuperModuleSearch searchSuperModules(bool onlyLinkedModules = false);
-
-  /**
-   * Merge the modules that the super-module search puts in the same super module,
-   * one super module at a time, where the merged module shortens the two-level code.
-   * A multilevel search keeps the super modules that code shorter as a level above
-   * their modules.
-   * @return the number of super modules merged into one module
-   */
-  unsigned int mergeSuperModules();
-
-  // ===================================================
-  // Hierarchical search
-  // ===================================================
-
-  void hierarchicalPartition();
-
-  // Go on from a tree of more than two levels, which was given
-  void refineTree();
-
-  // Fine-tune the leaf nodes of each module whose children are all leaf modules
-  void fineTuneBottomModules();
-  void fineTuneSubModules(InfoNode& module);
-
-  /**
-   * Find super modules applying the whole two-level algorithm on the
-   * top modules iteratively
-   * @return number of levels created
-   */
-  unsigned int findHierarchicalSuperModules();
-
-  // Look for modules within each module, and within those. Returns the number of levels.
-  unsigned int recursivePartition();
-
-  // Modules on one level, or the leaf modules at the end of each branch
-  struct ModulesToSearch {
-    std::vector<InfoNode*> modules;
-    unsigned int level = 1; // Of the deepest
-    double flow = 0.0;
-    double codelength = 0.0;
-  };
-  ModulesToSearch topModules();
-  ModulesToSearch leafModules();
-
-  struct ModuleRecord;
-
-  void searchWithinModules(const ModulesToSearch& start, std::vector<ModuleRecord>& records) const;
-
-  // Add up the codelength of the tree from the records, level by level. Returns the number of levels.
-  unsigned int addUpLevels(const ModulesToSearch& start, const std::vector<ModuleRecord>& records, SearchProgress& progress);
-
-  // Search within each module, each with its own record. Those with fewer children than
-  // minChildDegree get no task of their own.
-  void spawnPartitionTasks(const std::vector<InfoNode*>& modules, unsigned int level, std::vector<ModuleRecord>& records, unsigned int minChildDegree) const;
-
-  // The body of a task: partitionModule(), with any exception kept on the record
-  void partitionModuleRecursively(InfoNode& module, unsigned int level, ModuleRecord& record) const noexcept;
-
-  // Search for modules within a module, and then within those
-  void partitionModule(InfoNode& module, unsigned int level, ModuleRecord& record) const;
-
-  static bool canHaveSubModules(const InfoNode& module);
-  bool isBetterWithSubModules(const InfoNode& module, const PartitionSearch& subSearch, unsigned int subModuleLevel) const;
-
-  // Put the nodes of a module in new modules within it, as a search on them found. Returns those.
-  std::vector<InfoNode*> moveIntoSubModules(InfoNode& module, std::unique_ptr<PartitionSearch> subSearch) const;
-
-  /**
-   * Dissolve every intermediate module whose index codebook no longer pays for
-   * itself: its children move into its parent, one level up. Best-first over the
-   * whole tree; each gain is priced through the objective on the spliced tree.
-   * @return the number of modules dissolved
-   */
-  unsigned int dissolveUnprofitableModules();
-
-  /**
-   * Flatten every module whose sub-tree codes worse than the module as a leaf
-   * module of all the leaves under it. Bottom-up, so a module is judged on what is
-   * left below it. Only -F on a seeded tree needs it: there the search keeps levels
-   * from the seed that no accept test has compared with the module flat.
-   * @return the number of modules flattened
-   */
-  unsigned int flattenUnprofitableModules();
-
-  // ===================================================
-  // Checks
-  // ===================================================
-
-#if INFOMAP_CHECK_INVARIANTS
-  // The codelength the search tracked must be the one the objective prices on the partition it
-  // ended on, and the codelength that recursivePartition compared for a module must be the one
-  // of the subtree it kept. Throws InfomapError naming `phase` on a mismatch.
-  void checkCodelength(double tracked, double priced, const char* phase) const;
-  void checkPartitionCodelength() const;
 #endif
 
   // ===================================================
@@ -738,7 +563,6 @@ private:
   const VirtualLeafEdges* m_virtualLeafEdges = nullptr;
 
   // --- The network ---
-  // False in a search within the tree
   bool m_networkHasLinks = false;
   bool m_flowSumsToOne = false;
   double m_entropyRate = 0.0;
@@ -755,24 +579,8 @@ private:
   std::vector<InfoNode*>* m_activeNetwork = nullptr;
   std::vector<InfoNode*> m_moduleNodes;
 
-  unsigned int m_tuneIterationIndex = 0;
-  unsigned int m_aggregationLevel = 0;
-  // Set while findTopModulesWithinLayers() moves nodes
+  // See WithinLayers
   bool m_searchesWithinLayers = false;
-
-  SearchedModules m_searchedModules;
-
-  // What the last fine-tuning ended with, and the leaf nodes it left to visit. Any other leaf
-  // node was weighed against its surroundings and stayed.
-  struct FineTuned {
-    ModuleSnapshot modules;
-    std::vector<bool> isUnsettled;
-  };
-  FineTuned m_fineTuned;
-
-  // The search mergeSuperModules ended on without merging, for findHierarchicalSuperModules
-  SuperModuleSearch m_superModuleSearch;
-  bool m_haveSuperModuleSearch = false;
 
   std::unique_ptr<Optimizer> m_optimizer;
 };

@@ -1,0 +1,228 @@
+/*******************************************************************************
+ Infomap software package for multi-level network clustering
+ Copyright (c) 2013, 2014 Daniel Edler, Anton Holmgren, Martin Rosvall
+
+ This file is part of the Infomap software package.
+ See file LICENSE_GPLv3.txt for full license details.
+ For more information, see <http://www.mapequation.org>
+ ******************************************************************************/
+
+#include "SubModuleSearch.h"
+#include "PartitionSearch.h"
+#include "../core/InfoNode.h"
+#include "../io/InfomapError.h"
+#include "../utils/Log.h"
+
+#include <algorithm>
+#include <array>
+#include <cstring>
+#include <exception>
+#include <utility>
+
+#ifdef _OPENMP
+#include <omp.h>
+#endif
+
+namespace infomap {
+
+namespace {
+  // The index of each child of the modules, module by module. The children of a module are
+  // a linked list through memory, so the processor waits for one before it can ask for the
+  // next. Following the lists of several modules in turn has it wait for them together.
+  void listChildIndices(const std::vector<InfoNode*>& modules, std::vector<unsigned int>& indices)
+  {
+    struct Lane {
+      const InfoNode* node;
+      unsigned int place;
+    };
+    constexpr unsigned int maxLanes = 16;
+    std::array<Lane, maxLanes> lanes;
+    unsigned int numLanes = 0;
+    unsigned int nextPlace = 0;
+    auto nextModule = modules.cbegin();
+    const auto startModule = [&](Lane& lane) {
+      while (nextModule != modules.cend()) {
+        const InfoNode& module = **nextModule++;
+        lane = { module.firstChild(), nextPlace };
+        nextPlace += module.childDegree();
+        if (lane.node != nullptr) {
+          lane.node->prefetchAll();
+          return true;
+        }
+      }
+      return false;
+    };
+    while (numLanes < maxLanes && startModule(lanes[numLanes]))
+      ++numLanes;
+    while (numLanes > 0) {
+      for (unsigned int i = 0; i < numLanes;) {
+        Lane& lane = lanes[i];
+        indices[lane.place++] = lane.node->index;
+        lane.node = lane.node->next();
+        if (lane.node != nullptr)
+          lane.node->prefetchAll();
+        else if (!startModule(lane)) {
+          lane = lanes[--numLanes];
+          continue;
+        }
+        ++i;
+      }
+    }
+  }
+} // namespace
+
+void SubModuleSearch::searchTopModules()
+{
+  std::vector<InfoNode*> modules;
+  modules.reserve(m_search.numTopModules());
+  for (InfoNode& module : m_search.root())
+    modules.push_back(&module);
+
+  Found searched;
+  searched.modules.reserve(modules.size());
+  unsigned int numLeaves = 0;
+  for (const InfoNode* module : modules) {
+    searched.modules.push_back({ numLeaves, module->childDegree(), 1, module->data });
+    numLeaves += module->childDegree();
+  }
+  for (unsigned int i = 0; i < m_search.numLeafNodes(); ++i)
+    m_search.leafNodes()[i]->index = i;
+  searched.leaves.resize(numLeaves);
+  listChildIndices(modules, searched.leaves);
+  searched.subModules.assign(numLeaves, 0);
+
+  // Tuning leaves many modules as they were, and those have the same sub-modules as last time.
+  // Search the others with the largest first, so that the threads end at about the same time.
+  auto toSearch = reuseSubModules(modules, searched);
+  std::sort(toSearch.begin(), toSearch.end(), [&searched](unsigned int a, unsigned int b) {
+    const auto sizeA = searched.modules[a].size;
+    const auto sizeB = searched.modules[b].size;
+    return sizeA > sizeB || (sizeA == sizeB && a < b);
+  });
+
+  // A search takes its random numbers from the seed of the run, so what it finds does not depend
+  // on the order. No exception may leave the parallel region: the first is thrown after it.
+  std::vector<std::exception_ptr> errors(modules.size());
+  const bool isMain = m_search.isMainSearch();
+  const int numSearches = static_cast<int>(toSearch.size());
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic, 1) if (isMain && !omp_in_parallel())
+#endif
+  for (int i = 0; i < numSearches; ++i) {
+    const auto moduleIndex = toSearch[static_cast<std::size_t>(i)];
+    try {
+      if (m_search.isInterruptRequested())
+        continue;
+#ifdef _OPENMP
+      m_search.recordTeamSize(static_cast<unsigned int>(omp_get_num_threads()));
+#endif
+      Log::ScopedMute muteWorker(isMain);
+      auto& module = searched.modules[moduleIndex];
+      prefetchLeafNodes(&searched.leaves[module.start], module.size);
+      module.numSubModules = findSubModules(*modules[moduleIndex], &searched.subModules[module.start]);
+    } catch (...) {
+      errors[moduleIndex] = std::current_exception();
+    }
+  }
+  m_search.throwIfInterrupted();
+  for (const auto& error : errors) {
+    if (error)
+      std::rethrow_exception(error);
+  }
+  m_found = std::move(searched);
+}
+
+// A search within a module starts by reading its nodes one after the other along the list of
+// siblings, each from another place in memory. Ask for them all at once instead.
+void SubModuleSearch::prefetchLeafNodes(const unsigned int* leaves, unsigned int numLeaves) const
+{
+  // The first ones asked for would be gone from the cache when they are read
+  constexpr unsigned int maxNodesToPrefetch = 4096;
+  if (numLeaves > maxNodesToPrefetch)
+    return;
+  for (unsigned int k = 0; k < numLeaves; ++k)
+    m_search.leafNodes()[leaves[k]]->prefetchAll();
+  for (unsigned int k = 0; k < numLeaves; ++k)
+    m_search.leafNodes()[leaves[k]]->prefetchEdges();
+}
+
+std::vector<unsigned int> SubModuleSearch::Found::subModuleOfEachLeaf() const
+{
+  std::vector<unsigned int> subModuleOfLeaf(leaves.size());
+  unsigned int firstSubModule = 0;
+  for (const auto& module : modules) {
+    for (unsigned int k = module.start; k < module.start + module.size; ++k)
+      subModuleOfLeaf[leaves[k]] = subModules[k] + firstSubModule;
+    firstSubModule += module.numSubModules;
+  }
+  return subModuleOfLeaf;
+}
+
+std::vector<unsigned int> SubModuleSearch::reuseSubModules(const std::vector<InfoNode*>& modules, Found& searched)
+{
+  const auto last = std::move(m_found);
+  m_found = {};
+  std::vector<const Module*> lastModuleOfLeaf(last.leaves.size(), nullptr);
+  for (const auto& module : last.modules) {
+    for (unsigned int k = module.start; k < module.start + module.size; ++k)
+      lastModuleOfLeaf[last.leaves[k]] = &module;
+  }
+
+  const auto findLast = [&](const Module& module) -> const Module* {
+    // With an engine of the host, a search from the same start can draw other numbers
+    if (last.modules.empty() || m_search.random().hasCustomEngine())
+      return nullptr;
+    const auto leaves = searched.leaves.cbegin() + module.start;
+    const auto* lastModule = lastModuleOfLeaf[*leaves];
+    // A search depends on the leaf nodes, their order and the flow of the module, which is a
+    // running sum: another way to the same leaf nodes can have rounded it differently
+    if (lastModule->size != module.size || std::memcmp(&lastModule->data, &module.data, sizeof(FlowData)) != 0
+        || !std::equal(leaves, leaves + module.size, last.leaves.cbegin() + lastModule->start))
+      return nullptr;
+    return lastModule;
+  };
+
+  std::vector<unsigned int> toSearch;
+  for (unsigned int i = 0; i < modules.size(); ++i) {
+    auto& module = searched.modules[i];
+    // Don't search for sub-modules in too small modules, which are one sub-module of index 0
+    if (module.size < 2)
+      continue;
+    const auto* lastModule = findLast(module);
+    if (lastModule == nullptr) {
+      toSearch.push_back(i);
+      continue;
+    }
+    module.numSubModules = lastModule->numSubModules;
+    const auto lastSubModules = last.subModules.cbegin() + lastModule->start;
+    std::copy(lastSubModules, lastSubModules + module.size, searched.subModules.begin() + module.start);
+#if INFOMAP_CHECK_INVARIANTS
+    std::vector<unsigned int> subModules(module.size);
+    if (findSubModules(*modules[i], subModules.data()) != module.numSubModules)
+      throw InfomapError(ExitCode::InternalError, "A module searched again has another number of sub-modules than the ones reused");
+    if (!std::equal(subModules.cbegin(), subModules.cend(), lastSubModules))
+      throw InfomapError(ExitCode::InternalError, "A module searched again has other sub-modules than the ones reused");
+#endif
+  }
+  return toSearch;
+}
+
+unsigned int SubModuleSearch::findSubModules(InfoNode& module, unsigned int* subModules) const
+{
+  const auto search = m_search.makeCoarseTuneSearch(module);
+  search->initNetwork(module);
+  search->run();
+
+  for (const auto* leaf : search->leafNodes())
+    *subModules++ = leaf->index;
+  return search->numTopModules();
+}
+
+void SubModuleSearch::storeInLeafNodes() const
+{
+  const auto subModules = m_found.subModuleOfEachLeaf();
+  for (unsigned int i = 0; i < m_search.numLeafNodes(); ++i)
+    m_search.leafNodes()[i]->subModule = subModules.empty() ? InfoNode::noSubModule : subModules[i];
+}
+
+} // namespace infomap
