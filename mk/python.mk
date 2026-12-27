@@ -98,7 +98,6 @@ test-python-doctest:
 	cp examples/networks/*.net "$$tmp_dir"/; \
 	cd "$$tmp_dir" && $(PYTEST) --doctest-modules -q \
 		"$(CURDIR)/interfaces/python/src/infomap/_facade.py" \
-		"$(CURDIR)/interfaces/python/src/infomap/_results.py" \
 		"$(CURDIR)/interfaces/python/src/infomap/result.py" \
 		"$(CURDIR)/interfaces/python/src/infomap/network.py" \
 		"$(CURDIR)/interfaces/python/src/infomap/_run.py" \

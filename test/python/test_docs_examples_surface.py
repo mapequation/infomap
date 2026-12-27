@@ -29,9 +29,8 @@ EXAMPLES = REPO_ROOT / "examples" / "python"
 DOCS = REPO_ROOT / "interfaces" / "python" / "source"
 SRC = REPO_ROOT / "interfaces" / "python" / "src" / "infomap"
 
-# The legacy result/build/config mirror on Infomap (deprecated in 2.15;
-# LEGACY_SURFACE_WARNING, visible in __main__ under PEP 565; see
-# test_deprecations.py).
+# The members that 3.0 removed from Infomap (see test_removed_members.py), and the
+# deprecated graph adapters.
 # Curated by hand: introspecting
 # docstrings would misclassify blessed members whose docstrings merely
 # *contain* parameter-level deprecation directives (e.g. run()).
@@ -261,6 +260,10 @@ ALLOWLIST: dict[str, set[str]] = {
         "num_top_modules",
         "to_dataframe",
         "add_networkx_graph",
+        "from_edge_index",
+        "from_options",
+        "from_scipy_sparse_matrix",
+        "run_with_options",
     },
 }
 

@@ -32,10 +32,10 @@ def test_standalone_network_matches_infomap_delegated_build():
     # Same graph via Infomap's delegated building verbs, same settings.
     im = Infomap(silent=True, seed=123, num_trials=5)
     im.add_links(_LINKS)
-    im.run()
+    result = im.run()
 
-    assert net_codelength == pytest.approx(im.codelength)
-    assert net_modules == im.num_top_modules
+    assert net_codelength == pytest.approx(result.codelength)
+    assert net_modules == result.num_top_modules
     assert net.num_nodes == im.num_nodes
     assert net.num_links == im.num_links
 
@@ -52,10 +52,10 @@ def test_multilayer_standalone_matches_infomap_delegated_build():
     im = Infomap(silent=True, seed=123, num_trials=5)
     im.add_multilayer_intra_links(intra)
     im.add_multilayer_inter_links(inter)
-    im.run()
+    result = im.run()
 
-    assert net._core.codelength() == pytest.approx(im.codelength)
-    assert net._core.numTopModules() == im.num_top_modules
+    assert net._core.codelength() == pytest.approx(result.codelength)
+    assert net._core.numTopModules() == result.num_top_modules
 
 
 def test_add_nodes_accepts_numpy_integer_ids():

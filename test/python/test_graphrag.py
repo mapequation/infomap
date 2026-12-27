@@ -422,7 +422,7 @@ def test_write_graphrag_communities_exports_hierarchy(tmp_path, example_network_
     _add_graphrag_links(im, graph)
     result = im.run()
 
-    assert im.max_depth > 2
+    assert result.num_levels > 2
     # Leaf modules end at different depths, so the tree is ragged.
     depths = {node.node_id: node.depth for node in result.nodes()}
     assert len(set(depths.values())) > 1

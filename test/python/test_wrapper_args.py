@@ -110,9 +110,9 @@ def test_no_file_output_runs_without_output_directory(make_infomap, load_graph_f
         im = make_infomap(no_file_output=True)
     load_graph_fixture(im, "twotriangles_unweighted.edges")
 
-    im.run()
+    result = im.run()
 
-    assert im.num_top_modules == 2
+    assert result.num_top_modules == 2
 
 
 def test_cli_without_arguments_exits_without_traceback():

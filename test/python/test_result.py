@@ -21,22 +21,21 @@ def _two_triangles() -> Infomap:
 
 
 @pytest.mark.fast
-def test_get_node_data_single_traversal_matches_get_modules():
+def test_get_node_data_single_traversal_matches_modules():
     im = _two_triangles()
-    im.run()
+    result = im.run()
     nd = im._core.get_node_data(1, False)
     by_node = dict(zip(list(nd.node_id), list(nd.module_id), strict=True))
-    assert by_node == im.get_modules(1, False)
+    assert by_node == result.modules()
 
 
 @pytest.mark.fast
 def test_get_node_data_camelcase_swig_accessor_still_works():
     im = _two_triangles()
-    im.run()
+    result = im.run()
     nd = im._core.getNodeData(1, False)
-    assert dict(
-        zip(list(nd.node_id), list(nd.module_id), strict=True)
-    ) == im.get_modules(1, False)
+    by_node = dict(zip(list(nd.node_id), list(nd.module_id), strict=True))
+    assert by_node == result.modules()
 
 
 @pytest.mark.fast
@@ -78,16 +77,13 @@ def test_run_returns_result_with_eager_scalars():
 
     assert isinstance(result, Result)
     assert result is im._result
-    assert result.codelength == im.codelength
-    assert result.num_top_modules == im.num_top_modules
-    assert result.num_levels == im.max_depth
-    assert result.num_non_trivial_top_modules == im.num_non_trivial_top_modules
-    assert result.index_codelength == im.index_codelength
-    assert result.module_codelength == im.module_codelength
-    assert result.one_level_codelength == im.one_level_codelength
-    assert result.relative_codelength_savings == im.relative_codelength_savings
-    assert result.entropy_rate == im.entropy_rate
-    assert result.meta_codelength == im.meta_codelength
+    assert result.codelength == im._core.codelength()
+    assert result.num_top_modules == 2
+    assert result.num_levels == 2
+    assert result.index_codelength + result.module_codelength == pytest.approx(
+        result.codelength
+    )
+    assert result.codelength < result.one_level_codelength
     assert result.num_nodes == im.num_nodes
     assert result.num_links == im.num_links
 
@@ -157,7 +153,7 @@ def test_effective_num_modules_matches_modules_on_ragged_tree(
     """
     from collections import defaultdict
 
-    from infomap._results import perplexity
+    from infomap._information import perplexity
 
     im = make_infomap(seed=1, num_trials=2)
     im.read_file(str(example_network_path("ninetriangles.net")))
@@ -172,17 +168,6 @@ def test_effective_num_modules_matches_modules_on_ragged_tree(
             module_flow[module] += flow[node_id]
         expected = perplexity(module_flow.values())
         assert result.effective_num_modules(level) == pytest.approx(expected)
-        with pytest.warns(LEGACY_SURFACE_WARNING):
-            legacy = im.get_effective_num_modules(level)
-        assert legacy == pytest.approx(expected)
-
-
-@pytest.mark.fast
-def test_result_modules_matches_get_modules():
-    im = _two_triangles()
-    result = im.run()
-    assert result.modules() == im.get_modules()
-    assert result.modules(1, states=False) == im.get_modules(1, False)
 
 
 @pytest.mark.fast
@@ -218,8 +203,8 @@ def test_result_modules_raises_on_higher_order_without_states(network_fixture_pa
     assert result.have_memory
     with pytest.raises(RuntimeError, match="higher-order network without states"):
         result.modules(states=False)
-    # states=True is fine and matches the legacy accessor.
-    assert result.modules(states=True) == im.get_modules(1, True)
+    # states=True is fine: each state node has one module.
+    assert set(result.modules(states=True)) == {1, 2, 3, 4, 5, 6}
 
 
 _STATES_NET_STATE_NAMES = {
@@ -301,7 +286,7 @@ def test_stale_result_keeps_its_partition_but_stops_walking_the_engine():
     im = _two_triangles()
     first = im.run()
     first_codelength = first.codelength
-    first_modules = im.get_modules()
+    first_modules = dict(first.modules())
 
     # Re-run: the C++ tree is rebuilt. The first Result kept its own node
     # tables, so its partition still answers ...
@@ -325,7 +310,7 @@ def test_stale_result_keeps_its_partition_but_stops_walking_the_engine():
     assert first.codelength == first_codelength
 
     # The current Result still works.
-    assert second.modules() == im.get_modules()
+    assert second.modules() == im._result.modules()
 
 
 @pytest.mark.fast
@@ -463,14 +448,6 @@ def test_to_dataframe_resolves_the_selector_before_needing_pandas(
         result.to_dataframe(depth=2)
 
 
-def test_legacy_max_depth_points_at_num_levels():
-    # The legacy Infomap.max_depth used to steer to result.max_depth, itself a
-    # deprecated alias now; the replacement is the canonical property.
-    from infomap._results import _LEGACY_RESULT_ACCESSORS
-
-    assert _LEGACY_RESULT_ACCESSORS["max_depth"] == "result.num_levels"
-
-
 def test_nodes_iterator_acquired_before_a_rerun_yields_its_own_run(
     make_infomap,
     example_network_path,
@@ -481,7 +458,7 @@ def test_nodes_iterator_acquired_before_a_rerun_yields_its_own_run(
     im = make_infomap(num_trials=1, seed=1)
     im.read_file(str(example_network_path("ninetriangles.net")))
     result = im.run()
-    expected = im.get_modules()
+    expected = dict(result.modules())
     pending = result.nodes(level=1)
     rerun = im.run(no_infomap=True)
     assert rerun.modules() != expected

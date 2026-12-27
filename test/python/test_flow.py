@@ -106,9 +106,9 @@ def test_bipartite_regularized_partition_scores_the_same_when_read_back(
 
     rescored = infomap.Infomap(silent=True, no_infomap=True, **options)
     rescored.read_file(path)
-    rescored.run(initial_partition=result.modules())
+    rescored_result = rescored.run(initial_partition=result.modules())
 
-    assert rescored.codelength == pytest.approx(result.codelength)
+    assert rescored_result.codelength == pytest.approx(result.codelength)
 
 
 # A module's enter/exit flow is not the sum of its leaves', because the optimizer maintains

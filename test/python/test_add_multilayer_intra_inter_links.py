@@ -20,14 +20,14 @@ INTER_LINKS = [
 
 
 def assert_same_result(actual, expected):
-    actual.run()
-    expected.run()
+    actual_result = actual.run()
+    expected_result = expected.run()
 
     assert actual.num_links == expected.num_links
     assert actual.num_nodes == expected.num_nodes
     assert actual.num_physical_nodes == expected.num_physical_nodes
-    assert actual.codelength == pytest.approx(expected.codelength)
-    assert actual.get_modules(states=True) == expected.get_modules(states=True)
+    assert actual_result.codelength == pytest.approx(expected_result.codelength)
+    assert actual_result.modules(states=True) == expected_result.modules(states=True)
 
 
 def test_add_multilayer_intra_links_matches_repeated_add_multilayer_intra_link(

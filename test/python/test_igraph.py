@@ -84,7 +84,7 @@ def test_add_igraph_graph_preserves_named_vertices(make_infomap):
     mapping = im.add_igraph_graph(graph)
 
     assert mapping == {0: "alpha", 1: "beta", 2: "gamma"}
-    assert dict(im.names) == {0: "alpha", 1: "beta", 2: "gamma"}
+    assert dict(im._core.getNames()) == {0: "alpha", 1: "beta", 2: "gamma"}
 
 
 def test_find_igraph_communities_can_annotate_vertices():
@@ -148,7 +148,7 @@ def test_find_igraph_communities_sets_directed_for_directed_graph(monkeypatch):
             pass
 
         def run(self):
-            pass
+            return SimpleNamespace(codelength=0.0)
 
     monkeypatch.setattr(facade, "Infomap", FakeInfomap)
     graph = ig.Graph(edges=[(0, 1)], directed=True)
@@ -264,7 +264,7 @@ def test_add_igraph_graph_allows_repeated_integer_node_ids(make_infomap):
     im = make_infomap(no_infomap=True)
     im.add_igraph_graph(graph)
 
-    assert dict(im.names) == {5: "5", 3: "3"}
+    assert dict(im._core.getNames()) == {5: "5", 3: "3"}
 
 
 def test_add_igraph_graph_names_non_numeric_physical_ids(make_infomap):
@@ -275,7 +275,7 @@ def test_add_igraph_graph_names_non_numeric_physical_ids(make_infomap):
     im = make_infomap(no_infomap=True)
     im.add_igraph_graph(graph)
 
-    assert dict(im.names) == {0: "beta", 1: "alpha"}
+    assert dict(im._core.getNames()) == {0: "beta", 1: "alpha"}
 
 
 def test_add_igraph_multilayer_graph_keeps_vertex_names_as_state_names():
@@ -373,7 +373,7 @@ def test_find_igraph_communities_skips_extra_minted_state_nodes(monkeypatch):
             pass
 
         def run(self):
-            pass
+            return SimpleNamespace(codelength=0.0)
 
     monkeypatch.setattr(facade, "Infomap", FakeInfomap)
     graph = ig.Graph(edges=[(0, 1)], directed=False)

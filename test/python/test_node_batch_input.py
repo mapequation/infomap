@@ -11,7 +11,7 @@ def _snapshot(im):
     result = im.run(use_node_weights_as_flow=True, no_infomap=True)
     return (
         im.num_nodes,
-        dict(im.names),
+        dict(result.names),
         dict(im._core.getStateNames()),
         sorted((node.state_id, node.node_id, node.flow) for node in result.nodes()),
     )
@@ -121,7 +121,11 @@ def test_set_names_keeps_the_first_name_like_the_scalar_setter(make_infomap):
     scalar = make_infomap()
     for node_id, name in names + [(3, "c"), (4, "d")]:
         scalar._core.addName(node_id, "" if name is None else name)
-    assert dict(batch.names) == dict(scalar.names) == {1: "a", 2: "", 3: "c", 4: "d"}
+    assert (
+        dict(batch._core.getNames())
+        == dict(scalar._core.getNames())
+        == {1: "a", 2: "", 3: "c", 4: "d"}
+    )
 
 
 def test_empty_batches_add_nothing(make_infomap):
@@ -130,4 +134,4 @@ def test_empty_batches_add_nothing(make_infomap):
     im.add_state_nodes([])
     im.set_names({})
     assert im.num_nodes == 0
-    assert dict(im.names) == {}
+    assert dict(im._core.getNames()) == {}

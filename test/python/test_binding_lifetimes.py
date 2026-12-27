@@ -23,21 +23,20 @@ STATE_NETWORK = "test/fixtures/networks/states.net"
 def _state_run():
     im = infomap.Infomap(silent=True, seed=7)
     im.read_file(STATE_NETWORK)
-    im.run()
-    return im
+    return im.run()
 
 
 def test_collected_physical_tree_positions_match_eager_reads():
     """list(...) is the natural idiom and used to yield zeros on a higher-order network."""
-    im = _state_run()
+    result = _state_run()
 
     collected = [
         (node.node_id, node.flow)
-        for node in list(im.get_tree(states=False))
+        for node in list(result.tree(states=False))
         if node.is_leaf
     ]
     eager = [
-        (node.node_id, node.flow) for node in im.get_tree(states=False) if node.is_leaf
+        (node.node_id, node.flow) for node in result.tree(states=False) if node.is_leaf
     ]
 
     assert collected == eager
@@ -45,23 +44,12 @@ def test_collected_physical_tree_positions_match_eager_reads():
     assert all(flow > 0 for _, flow in collected)
 
 
-def test_collected_physical_nodes_match_eager_reads():
-    """The deprecated accessor filtered the tree and handed out the live cursor itself."""
-    im = _state_run()
-
-    collected = [(node.node_id, node.flow) for node in list(im.physical_nodes)]
-    eager = [(node.node_id, node.flow) for node in im.physical_nodes]
-
-    assert collected == eager
-    assert [node_id for node_id, _ in collected] == [1, 2, 3, 1, 4, 5]
-
-
 def test_sorting_collected_positions_sees_real_flows():
     """Sorting on a collected position's flow sorted on garbage keys."""
-    im = _state_run()
+    result = _state_run()
 
     by_flow = sorted(
-        (node for node in list(im.get_tree(states=False)) if node.is_leaf),
+        (node for node in list(result.tree(states=False)) if node.is_leaf),
         key=lambda node: -node.flow,
     )
 

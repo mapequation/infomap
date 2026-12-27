@@ -14,9 +14,12 @@ def test_matchable_multilayer_ids_with_python_read_file(
 ):
     im = make_infomap(no_infomap=True, matchable_multilayer_ids=3)
     im.read_file(str(example_network_path("multilayer.net")))
-    im.run()
+    result = im.run()
 
-    nodes = sorted((node.state_id, node.node_id, node.layer_id) for node in im.nodes)
+    nodes = sorted(
+        (node.state_id, node.node_id, node.layer_id)
+        for node in result.nodes(states=True)
+    )
 
     assert im.num_nodes == 6
     assert im.num_physical_nodes == 5
@@ -47,9 +50,10 @@ def test_initial_partition_accepts_physical_multilayer_keys(make_infomap):
 
     # Discover the generated state ids once.
     probe = _build_multilayer(make_infomap)
-    probe.run(no_infomap=True)
+    probe_result = probe.run(no_infomap=True)
     physical_to_state = {
-        (node.layer_id, node.node_id): node.state_id for node in probe.nodes
+        (node.layer_id, node.node_id): node.state_id
+        for node in probe_result.nodes(states=True)
     }
     # Group each layer into its own module by physical identity.
     physical_partition = {
@@ -62,14 +66,14 @@ def test_initial_partition_accepts_physical_multilayer_keys(make_infomap):
 
     state_im = _build_multilayer(make_infomap)
     state_im.initial_partition = state_partition
-    state_im.run(no_infomap=True)
+    state_im_result = state_im.run(no_infomap=True)
 
     physical_im = _build_multilayer(make_infomap)
     physical_im.initial_partition = physical_partition
-    physical_im.run(no_infomap=True)
+    physical_im_result = physical_im.run(no_infomap=True)
 
-    assert physical_im.codelength == pytest.approx(state_im.codelength)
-    assert physical_im.num_top_modules == state_im.num_top_modules
+    assert physical_im_result.codelength == pytest.approx(state_im_result.codelength)
+    assert physical_im_result.num_top_modules == state_im_result.num_top_modules
 
     # MultilayerNode keys are also accepted.
     node_im = _build_multilayer(make_infomap)
@@ -77,8 +81,8 @@ def test_initial_partition_accepts_physical_multilayer_keys(make_infomap):
         MultilayerNode(layer_id=layer_id, node_id=node_id): module
         for (layer_id, node_id), module in physical_partition.items()
     }
-    node_im.run(no_infomap=True)
-    assert node_im.codelength == pytest.approx(state_im.codelength)
+    node_im_result = node_im.run(no_infomap=True)
+    assert node_im_result.codelength == pytest.approx(state_im_result.codelength)
 
 
 def test_initial_partition_physical_unknown_key_raises(make_infomap):

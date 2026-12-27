@@ -8,7 +8,9 @@ def assert_same_multilayer_links(actual, expected):
     assert actual.num_links == expected.num_links
     assert actual.num_nodes == expected.num_nodes
     assert actual.num_physical_nodes == expected.num_physical_nodes
-    assert sorted(actual.get_links()) == sorted(expected.get_links())
+    assert sorted(zip(*actual._core.get_link_columns(), strict=True)) == sorted(
+        zip(*expected._core.get_link_columns(), strict=True)
+    )
 
 
 def test_add_multilayer_links_matches_repeated_add_multilayer_link(make_infomap):

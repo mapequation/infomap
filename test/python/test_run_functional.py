@@ -29,8 +29,8 @@ _SETTINGS = {"silent": True, "num_trials": 5, "seed": 123}
 def _oo_codelength(loader, **settings):
     im = Infomap(**settings)
     loader(im)
-    im.run()
-    return im.codelength
+    result = im.run()
+    return result.codelength
 
 
 def test_run_edgelist_matches_oo():
@@ -221,12 +221,12 @@ def test_infomap_read_file_accepts_pathlike(example_network_path):
 
     im = Infomap(silent=True, num_trials=1, seed=123)
     im.read_file(_FsPathOnly(path))
-    im.run()
+    result = im.run()
 
     expected = _oo_codelength(
         lambda im: im.read_file(str(path)), silent=True, num_trials=1, seed=123
     )
-    assert im.codelength == pytest.approx(expected)
+    assert result.codelength == pytest.approx(expected)
 
 
 def test_network_read_file_accepts_pathlike(example_network_path):
@@ -499,8 +499,8 @@ def test_network_run_initial_partition_matches_infomap():
 
     im = Infomap(**_SETTINGS)
     im.add_links(_LINKS)
-    im.run(initial_partition=partition)
-    assert net_result.codelength == pytest.approx(im.codelength)
+    result = im.run(initial_partition=partition)
+    assert net_result.codelength == pytest.approx(result.codelength)
 
 
 # -- adapter-argument guard (run() configures the engine, not input building) --

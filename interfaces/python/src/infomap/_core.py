@@ -114,8 +114,8 @@ class Core:
         ``modular_centrality``) plus the CSR-encoded ragged path (``path_flat``
         + ``path_len``), each an ``array`` of the engine's own C type: a copy
         that is compact, picklable and independent of the engine. The canonical
-        bulk-extraction entry point for ``Result``; mirrors the iterator choice
-        of the legacy per-node accessors.
+        bulk-extraction entry point for ``Result``: a higher-order network
+        is walked by physical node unless ``states``.
         """
         columns = self._im.nodeColumns(level, states)
         return SimpleNamespace(

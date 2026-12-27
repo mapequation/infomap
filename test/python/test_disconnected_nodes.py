@@ -36,35 +36,35 @@ def _expected_sbm_partition(g: nx.Graph) -> list[list[int]]:
 def test_isolated_nodes_remain_singletons_without_regularized(make_infomap):
     im = make_infomap()
     im.add_networkx_graph(_community_with_isolates())
-    im.run()
+    result = im.run()
 
-    modules = im.get_modules()
+    modules = result.modules()
     isolated_module_ids = {modules[n] for n in _ISOLATED_IDS}
 
     assert len(isolated_module_ids) == len(_ISOLATED_IDS)
-    assert im.num_top_modules >= 1 + len(_ISOLATED_IDS)
+    assert result.num_top_modules >= 1 + len(_ISOLATED_IDS)
 
 
 def test_isolated_nodes_merge_with_regularized(make_infomap):
     im = make_infomap(regularized=True)
     im.add_networkx_graph(_community_with_isolates())
-    im.run()
+    result = im.run()
 
-    modules = im.get_modules()
+    modules = result.modules()
     isolated_module_ids = {modules[n] for n in _ISOLATED_IDS}
 
     assert len(isolated_module_ids) < len(_ISOLATED_IDS)
     assert len(isolated_module_ids) <= 2
-    assert im.num_top_modules < 1 + len(_ISOLATED_IDS)
+    assert result.num_top_modules < 1 + len(_ISOLATED_IDS)
 
 
 @pytest.mark.parametrize("seed", [1, 7, 42, 123, 2026])
 def test_isolated_nodes_merge_robust_across_seeds(make_infomap, seed):
     im = make_infomap(seed=seed, regularized=True)
     im.add_networkx_graph(_community_with_isolates())
-    im.run()
+    result = im.run()
 
-    modules = im.get_modules()
+    modules = result.modules()
     isolated_module_ids = {modules[n] for n in _ISOLATED_IDS}
 
     assert len(isolated_module_ids) < len(_ISOLATED_IDS)
@@ -76,10 +76,10 @@ def test_regularized_recovers_planted_partition(make_infomap, canonical_modules)
 
     im = make_infomap(regularized=True)
     im.add_networkx_graph(g)
-    im.run()
+    result = im.run()
 
-    assert im.num_top_modules == len(_SBM_SIZES)
-    assert canonical_modules(im.get_modules()) == expected
+    assert result.num_top_modules == len(_SBM_SIZES)
+    assert canonical_modules(result.modules()) == expected
 
 
 @pytest.mark.parametrize("regularized", [False, True])
@@ -91,10 +91,10 @@ def test_regularized_matches_baseline_on_easy_partition(
 
     im = make_infomap(regularized=regularized)
     im.add_networkx_graph(g)
-    im.run()
+    result = im.run()
 
-    assert im.num_top_modules == len(_SBM_SIZES)
-    assert canonical_modules(im.get_modules()) == expected
+    assert result.num_top_modules == len(_SBM_SIZES)
+    assert canonical_modules(result.modules()) == expected
 
 
 def test_regularized_with_isolated_nodes_in_sbm(make_infomap):
@@ -104,9 +104,9 @@ def test_regularized_with_isolated_nodes_in_sbm(make_infomap):
 
     im = make_infomap(regularized=True)
     im.add_networkx_graph(g)
-    im.run()
+    result = im.run()
 
-    modules = im.get_modules()
+    modules = result.modules()
     sbm_module_ids = {modules[n] for n in range(_SBM_NODE_COUNT)}
     isolated_module_ids = {modules[n] for n in _SBM_ISOLATED_IDS}
 

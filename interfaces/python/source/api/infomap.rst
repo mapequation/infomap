@@ -21,17 +21,12 @@ docstrings, follows underneath.
 
 .. note::
 
-   ``run()`` returns a :class:`Result`. Read metrics and modules from it. The
-   on-instance result accessors below (``get_modules``, ``modules``,
-   ``codelength``, …) are **deprecated and leave in 3.0**. Read the
-   equivalently named members off the returned :class:`Result` instead. Mind the
-   shape shift: ``im.modules`` is a property, while ``result.modules()`` is a
-   method. These accessors emit a ``DeprecationWarning``, shown by default when
-   the reading code runs as a script (``__main__``, per PEP 565). See
-   :doc:`/the-infomap-class` for the full
-   migration table. For one-shot use, prefer :func:`infomap.run`. The stateful
-   class remains the way to build incrementally and to write the native output
-   files.
+   ``run()`` returns a :class:`Result`, and every metric and module is read from
+   it. The readers that the class itself had in 2.x (``im.get_modules()``,
+   ``im.codelength``, …) are gone: each raises an ``AttributeError`` that names
+   its replacement. See :doc:`/the-infomap-class` for the table. For one-shot
+   use, prefer :func:`infomap.run`. The stateful class remains the way to build
+   incrementally and to write the native output files.
 
 Building a network
 ------------------
@@ -47,9 +42,7 @@ file, is current.
    ~Infomap.add_networkx_graph
    ~Infomap.add_igraph_graph
    ~Infomap.add_scipy_sparse_matrix
-   ~Infomap.from_scipy_sparse_matrix
    ~Infomap.add_edge_index
-   ~Infomap.from_edge_index
 
 **Links and nodes directly:**
 
@@ -92,73 +85,16 @@ Running Infomap
 
    ~Infomap.run
    ~Infomap.options
-   ~Infomap.run_with_options
-   ~Infomap.from_options
 
-Reading the partition
----------------------
-
-Except for :attr:`~Infomap.network`, these accessors mirror the
-:class:`Result` API and are deprecated (they leave in 3.0). Read them off the
-:class:`Result` that ``run()`` returns -- for example, ``result.modules()``
-rather than ``im.get_modules()``.
+Reading the network and the last run
+------------------------------------
 
 .. autosummary::
 
-   ~Infomap.get_modules
-   ~Infomap.modules
-   ~Infomap.get_multilevel_modules
-   ~Infomap.multilevel_modules
-   ~Infomap.get_nodes
-   ~Infomap.nodes
-   ~Infomap.physical_nodes
-   ~Infomap.leaf_modules
-   ~Infomap.get_tree
-   ~Infomap.tree
-   ~Infomap.physical_tree
-   ~Infomap.get_links
-   ~Infomap.links
-   ~Infomap.flow_links
    ~Infomap.network
-   ~Infomap.to_dataframe
-   ~Infomap.get_dataframe
-   ~Infomap.get_name
-   ~Infomap.get_names
-   ~Infomap.names
-   ~Infomap.state_names
-   ~Infomap.get_state_names
-
-Solution metrics
-----------------
-
-Most of these metrics are also available (and preferred) on the
-:class:`Result` that ``run()`` returns. Those on-instance copies are deprecated
-and leave in 3.0.
-
-.. autosummary::
-
-   ~Infomap.codelength
-   ~Infomap.codelengths
-   ~Infomap.index_codelength
-   ~Infomap.module_codelength
-   ~Infomap.meta_codelength
-   ~Infomap.one_level_codelength
-   ~Infomap.relative_codelength_savings
-   ~Infomap.num_top_modules
-   ~Infomap.num_leaf_modules
-   ~Infomap.num_non_trivial_top_modules
-   ~Infomap.num_levels
-   ~Infomap.max_depth
    ~Infomap.num_nodes
    ~Infomap.num_links
    ~Infomap.num_physical_nodes
-   ~Infomap.effective_num_top_modules
-   ~Infomap.effective_num_leaf_modules
-   ~Infomap.get_effective_num_modules
-   ~Infomap.entropy_rate
-   ~Infomap.meta_entropy
-   ~Infomap.have_memory
-   ~Infomap.elapsed_time
    ~Infomap.summary
 
 Writing output
@@ -178,15 +114,6 @@ Writing output
 
 Full reference
 --------------
-
-.. attention::
-
-   Many members below are the **deprecated** on-instance result accessors
-   (``get_modules``, ``modules``, ``codelength``, ``to_dataframe``, …). Their
-   example bodies show the legacy ``im.<accessor>`` form for reference only. In
-   new code, read these off the :class:`Result` that ``run()`` returns instead.
-   See the note at the top of this page for the shape shift and the migration
-   table.
 
 .. autoclass:: Infomap
    :members:

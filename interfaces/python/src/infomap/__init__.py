@@ -41,9 +41,9 @@ attribute, explicit directedness, a state or multilayer layout), build it with
 Building incrementally and legacy code
 --------------------------------------
 The stateful :class:`Infomap` class still works as a builder; read results off
-the :class:`Result` that ``im.run()`` returns, not off the instance. Instance
-result accessors such as ``im.modules`` and ``im.codelength`` are deprecated and
-leave in 3.0 -- and note the shape shift: ``im.modules`` is a property while
+the :class:`Result` that ``im.run()`` returns, not off the instance. The readers
+on the instance, such as ``im.modules`` and ``im.codelength``, were removed in
+3.0 -- and note the shape shift: ``im.modules`` was a property while
 ``result.modules()`` is a method.
 
 Logging

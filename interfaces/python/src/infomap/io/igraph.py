@@ -510,7 +510,7 @@ def find_igraph_communities(
         multilayer_inter_intra_format=multilayer_inter_intra_format,
         meta_attribute=meta_attribute,
     )
-    infomap.run()
+    result = infomap.run()
 
     membership, flows = _membership_and_flows(infomap, g, node_mapping)
     if module_attribute is not None:
@@ -519,5 +519,5 @@ def find_igraph_communities(
         g.vs[flow_attribute] = flows
 
     clustering = ig.VertexClustering(g, membership=membership)
-    clustering.codelength = infomap.codelength
+    clustering.codelength = result.codelength
     return clustering

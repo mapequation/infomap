@@ -24,9 +24,9 @@ for source, target, weight in [
     (3, 2, 0.01),
 ]:
     im.add_link(source, target, weight)
-im.run()
-if not 1.0 < im.codelength < 2.0:
-    raise AssertionError(f"unexpected codelength: {im.codelength}")
+result = im.run()
+if not 1.0 < result.codelength < 2.0:
+    raise AssertionError(f"unexpected codelength: {result.codelength}")
 """
 
 

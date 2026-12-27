@@ -545,15 +545,3 @@ def test_result_crosses_a_process_boundary():
     assert received.multilevel_modules() == here.multilevel_modules()
     assert received.codelength == here.codelength
     assert received.effective_num_top_modules == here.effective_num_top_modules
-
-
-def test_legacy_instance_accessors_follow_the_latest_run():
-    im = _stateful_engine()
-    first = im.run(seed=1)
-    first_modules = first.modules()
-
-    second = _run_again(im)
-
-    assert im.get_modules() == second.modules()
-    assert first.modules() == first_modules
-    assert first.modules() != second.modules()

@@ -5,10 +5,10 @@ import pytest
 pytestmark = pytest.mark.fast
 
 
-def children_of_modules_of_modules(im):
+def children_of_modules_of_modules(result):
     """The number of children of each module below the root that has sub-modules."""
     children = defaultdict(set)
-    for node in im.get_nodes():
+    for node in result.nodes():
         modules = node.path[:-1]
         for depth in range(1, len(modules)):
             children[modules[:depth]].add(modules[depth])
@@ -34,9 +34,9 @@ def test_sub_searches_do_not_charge_the_preference(
     path = str(request.getfixturevalue(fixture)(network))
     im = make_infomap(seed=seed, num_trials=3, preferred_number_of_modules=preference)
     im.read_file(path)
-    im.run()
+    result = im.run()
 
-    sub_module_counts = children_of_modules_of_modules(im)
+    sub_module_counts = children_of_modules_of_modules(result)
     assert sub_module_counts
     assert set(sub_module_counts) != {preference}
 
@@ -46,5 +46,5 @@ def test_sub_searches_do_not_charge_the_preference(
         no_infomap=True, cluster_data=str(tree), preferred_number_of_modules=preference
     )
     back.read_file(path)
-    back.run()
-    assert back.codelength == pytest.approx(im.codelength, abs=1e-10)
+    back_result = back.run()
+    assert back_result.codelength == pytest.approx(result.codelength, abs=1e-10)

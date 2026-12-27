@@ -5,7 +5,7 @@ import warnings
 
 import numpy as np
 import pytest
-from infomap import Infomap, Network, Options, run
+from infomap import Network, Options, run
 from infomap.io.edge_index import add_edge_index
 
 
@@ -54,11 +54,11 @@ class Recorder:
 def test_from_edge_index_accepts_numpy_array():
     edge_index = np.array([[0, 1, 1, 2], [1, 0, 2, 1]], dtype=np.int64)
 
-    im = Infomap.from_edge_index(edge_index, directed=False, args="--silent")
-    im.run()
+    network = Network.from_edge_index(edge_index, directed=False)
+    result = network.run()
 
-    assert im.num_links == 2
-    assert set(im.get_modules()) == {0, 1, 2}
+    assert network.num_links == 2
+    assert set(result.modules()) == {0, 1, 2}
 
 
 def test_add_edge_index_accepts_list_input(make_infomap):
@@ -142,11 +142,11 @@ def test_add_edge_index_undirected_deduplicates_reverse_edges():
 
 
 def test_from_edge_index_preserves_isolated_nodes_with_num_nodes():
-    im = Infomap.from_edge_index([[0], [1]], num_nodes=4, args="--silent")
+    network = Network.from_edge_index([[0], [1]], num_nodes=4, directed=False)
 
-    im.run()
+    result = network.run()
 
-    assert set(im.get_modules()) == {0, 1, 2, 3}
+    assert set(result.modules()) == {0, 1, 2, 3}
 
 
 def test_add_edge_index_returns_custom_node_id_mapping(make_infomap):
@@ -156,13 +156,13 @@ def test_add_edge_index_returns_custom_node_id_mapping(make_infomap):
         [[0, 1], [1, 2]],
         node_ids=["gene_a", "gene_b", "gene_c"],
     )
-    im.run()
+    result = im.run()
     modules = {
-        mapping[node_id]: module_id for node_id, module_id in im.get_modules().items()
+        mapping[node_id]: module_id for node_id, module_id in result.modules().items()
     }
 
     assert mapping == {0: "gene_a", 1: "gene_b", 2: "gene_c"}
-    assert dict(im.names) == {0: "gene_a", 1: "gene_b", 2: "gene_c"}
+    assert dict(result.names) == {0: "gene_a", 1: "gene_b", 2: "gene_c"}
     assert set(modules) == {"gene_a", "gene_b", "gene_c"}
 
 

@@ -41,9 +41,7 @@ def _run_issue_352_graph(make_infomap, relabel=False):
             target_id = ISSUE_352_RELABEL[target_id]
         im.add_link(source_id, target_id, weight)
 
-    im.run()
-
-    return im
+    return im.run()
 
 
 def test_node_renumbering_preserves_codelength(make_infomap):

@@ -18,9 +18,9 @@ kernelspec:
 The {class}`infomap.Infomap` class is the stateful entry point: build a network
 with the `add_*` verbs, then call `run()` for an immutable
 {class}`~infomap.Result`. In new code, prefer {func}`infomap.run` for one-shot
-use and {class}`~infomap.Network` for incremental construction. Existing
-`Infomap` code keeps working essentially unchanged (see
-[Removed accessors](#removed-accessors) for the few exceptions).
+use and {class}`~infomap.Network` for incremental construction. Results are
+read from the `Result`, not from the instance (see
+[Removed accessors](#removed-accessors)).
 ```
 
 ## When to use it
@@ -54,21 +54,22 @@ print(result.modules())
 ```
 
 `im.run()` returns the same {class}`~infomap.Result` the functional API returns.
-The on-instance result accessors (`im.get_modules()`, `im.codelength`,
-`im.nodes`) still work and read from that result, but they are **deprecated
-and leave in 3.0**. Read the equivalently named members off the returned
-{class}`~infomap.Result` instead. Mind the shape shift: `im.modules` is a
-property, while `result.modules()` is a method. These accessors emit a
-`DeprecationWarning`, which Python shows by default when the code that reads
-them runs as a script (`__main__`, per PEP 565) and which any `-W` setting or
-warning-escalating tool surfaces everywhere else. The migration table below
-maps each one across.
+Every metric and module is read from it. The readers that the class itself had
+in 2.x are gone, and each raises an `AttributeError` that names its replacement:
+
+```{code-cell} python
+:tags: [raises-exception]
+im.get_modules()
+```
+
+Mind the shape shift: `im.modules` was a property, while `result.modules()` is a
+method.
 
 ## Migrating to the functional API
 
 Each stateful pattern has a direct functional or `Network` equivalent:
 
-| Task | Stateful `Infomap` | Functional / `Network` |
+| Task | Stateful `Infomap` in 2.x | Functional / `Network` |
 |---|---|---|
 | Run a graph | `im = Infomap(**opts); im.add_networkx_graph(g); im.run()` | `result = infomap.run(g, **opts)` |
 | Build incrementally | `im.add_node(...)`, `im.add_link(...)`, then `im.run()` | `net = Network(); net.add_node(...); net.add_link(...)`, then `infomap.run(net)` |
@@ -111,10 +112,15 @@ every signature and are never deprecated.
 
 ## Removed accessors
 
-The redesign dropped a few camelCase passthroughs. Their replacements:
+These left `Infomap` in 3.0:
 
 | Removed | Use instead |
 |---|---|
+| `im.get_modules()`, `im.codelength`, and every other reader of a result | the member of the {class}`~infomap.Result` that `im.run()` returns |
+| `Infomap.from_options(options)` | `Infomap(options=options)`, or `infomap.run(graph, options=options)` |
+| `im.run_with_options(options)` | `im.run(options=options)` |
+| `Infomap.from_scipy_sparse_matrix(matrix)` | {meth}`Network.from_scipy_sparse_matrix <infomap.Network.from_scipy_sparse_matrix>` |
+| `Infomap.from_edge_index(edge_index)` | {meth}`Network.from_edge_index <infomap.Network.from_edge_index>` |
 | `im.isBipartite()` | set {attr}`~infomap.Infomap.bipartite_start_id`; there is no separate status accessor |
 | `im.setBipartiteStartId(n)` | `im.bipartite_start_id = n` (a property) |
 | `im.haveMetaData()` | declare with {meth}`~infomap.Infomap.set_meta_data`; read {attr}`~infomap.Result.meta_entropy` |

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from infomap import Infomap
+from infomap import Infomap, Result
 
 SEEDS = (1, 2, 3, 4)
 
@@ -42,17 +42,16 @@ def few_large_groups(seed: int, *, n: int = 1250, mixing: float = 0.5):
     )
 
 
-def run(links, seed: int) -> Infomap:
+def run(links, seed: int) -> Result:
     im = Infomap(two_level=True, seed=seed, silent=True)
     im.add_links((int(a), int(b)) for a, b in links)
-    im.run()
-    return im
+    return im.run()
 
 
 def test_search_does_not_stop_at_one_module_above_the_groups():
     links = few_large_groups(seed=2)
     runs = [run(links, seed) for seed in SEEDS]
-    best = min(runs, key=lambda im: im.codelength)
+    best = min(runs, key=lambda result: result.codelength)
     assert best.num_top_modules > 1
     assert best.codelength < best.one_level_codelength - 0.01
 
@@ -62,7 +61,9 @@ def test_network_without_groups_still_ends_in_one_module():
     links = np.unique(np.sort(rng.integers(0, 2000, (20000, 2)), axis=1), axis=0)
     links = links[links[:, 0] != links[:, 1]]
     for seed in SEEDS[:2]:
-        im = run(links, seed)
-        assert im.num_top_modules == 1
+        result = run(links, seed)
+        assert result.num_top_modules == 1
         # The search can reach one module by itself, with the rounding of its moves
-        assert im.codelength == pytest.approx(im.one_level_codelength, abs=1e-10)
+        assert result.codelength == pytest.approx(
+            result.one_level_codelength, abs=1e-10
+        )

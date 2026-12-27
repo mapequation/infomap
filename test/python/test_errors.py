@@ -177,30 +177,6 @@ def test_writer_failure_raises_infomap_error_not_parse_error(make_infomap):
     assert not isinstance(excinfo.value, NetworkParseError)
 
 
-def test_higher_order_modules_parity_between_legacy_and_result(higher_order_run):
-    im, result = higher_order_run
-
-    with pytest.raises(InfomapError) as legacy:
-        im.get_modules()
-    with pytest.raises(InfomapError) as blessed:
-        result.modules()
-
-    assert str(legacy.value) == str(blessed.value)
-    assert type(legacy.value) is type(blessed.value)
-
-
-def test_higher_order_multilevel_modules_parity(higher_order_run):
-    im, result = higher_order_run
-
-    with pytest.raises(InfomapError) as legacy:
-        im.get_multilevel_modules()
-    with pytest.raises(InfomapError) as blessed:
-        result.multilevel_modules()
-
-    assert str(legacy.value) == str(blessed.value)
-    assert type(legacy.value) is type(blessed.value)
-
-
 def test_stale_result_raises_stale_result_error(make_infomap):
     im = make_infomap()
     im.add_link(1, 2)

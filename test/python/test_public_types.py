@@ -38,8 +38,8 @@ def test_tree_returns_a_documented_iterator_type():
     im = infomap.Infomap(silent=True)
     im.add_link(0, 1)
     im.add_link(1, 2)
-    im.run()
-    node = next(iter(im.tree))
+    result = im.run()
+    node = next(iter(result.tree(states=True)))
     assert isinstance(node, infomap.InfomapIterator)
 
 

@@ -94,65 +94,21 @@ infomap.Infomap.add_scipy_sparse_matrix: function (self, A, directed=, weighted=
 infomap.Infomap.add_state_node: function (self, state_id, node_id, name=, teleportation_weight=)
 infomap.Infomap.add_state_nodes: function (self, state_nodes)
 infomap.Infomap.bipartite_start_id: attribute
-infomap.Infomap.codelength: attribute
-infomap.Infomap.codelengths: attribute
-infomap.Infomap.effective_num_leaf_modules: attribute
-infomap.Infomap.effective_num_top_modules: attribute
-infomap.Infomap.elapsed_time: attribute
-infomap.Infomap.entropy_rate: attribute
-infomap.Infomap.flow_links: attribute
-infomap.Infomap.from_edge_index: classmethod (cls, edge_index, *, edge_weight=, num_nodes=, directed=, node_ids=, args=, **infomap_options)
-infomap.Infomap.from_options: classmethod (cls, options, args=)
-infomap.Infomap.from_scipy_sparse_matrix: classmethod (cls, A, *, directed=, weighted=, node_ids=, args=, **infomap_options)
-infomap.Infomap.get_dataframe: function (self, columns=, *, states=, depth_level=)
-infomap.Infomap.get_effective_num_modules: function (self, depth_level=)
-infomap.Infomap.get_links: function (self, data=)
-infomap.Infomap.get_modules: function (self, depth_level=, states=)
-infomap.Infomap.get_multilevel_modules: function (self, states=)
-infomap.Infomap.get_name: function (self, node_id, default=)
-infomap.Infomap.get_names: function (self)
-infomap.Infomap.get_nodes: function (self, depth_level=, states=)
-infomap.Infomap.get_state_names: function (self)
-infomap.Infomap.get_tree: function (self, depth_level=, states=)
-infomap.Infomap.have_memory: attribute
-infomap.Infomap.index_codelength: attribute
 infomap.Infomap.initial_partition: attribute
-infomap.Infomap.leaf_modules: attribute
-infomap.Infomap.links: attribute
-infomap.Infomap.max_depth: attribute
-infomap.Infomap.meta_codelength: attribute
-infomap.Infomap.meta_entropy: attribute
-infomap.Infomap.module_codelength: attribute
-infomap.Infomap.modules: attribute
-infomap.Infomap.multilevel_modules: attribute
-infomap.Infomap.names: attribute
 infomap.Infomap.network: attribute
-infomap.Infomap.nodes: attribute
-infomap.Infomap.num_leaf_modules: attribute
-infomap.Infomap.num_levels: attribute
 infomap.Infomap.num_links: attribute
 infomap.Infomap.num_nodes: attribute
-infomap.Infomap.num_non_trivial_top_modules: attribute
 infomap.Infomap.num_physical_nodes: attribute
-infomap.Infomap.num_top_modules: attribute
-infomap.Infomap.one_level_codelength: attribute
 infomap.Infomap.options: attribute
-infomap.Infomap.physical_nodes: attribute
-infomap.Infomap.physical_tree: attribute
 infomap.Infomap.read_file: function (self, filename, accumulate=)
-infomap.Infomap.relative_codelength_savings: attribute
 infomap.Infomap.remove_link: function (self, source_id, target_id)
 infomap.Infomap.remove_links: function (self, links)
 infomap.Infomap.remove_multilayer_link: function (self)
 infomap.Infomap.run: function (self, args=, initial_partition=, include_self_links=, skip_adjust_bipartite_flow=, bipartite_teleportation=, weight_threshold=, no_self_links=, node_limit=, matchable_multilayer_ids=, cluster_data=, assign_to_neighbouring_module=, meta_data=, meta_data_rate=, meta_data_unweighted=, no_infomap=, out_name=, no_file_output=, tree=, ftree=, clu=, clu_level=, output=, hide_bipartite_nodes=, print_all_trials=, no_overwrite=, print_config_fingerprint=, timing_json=, summary_json=, manifest_json=, memory_report=, trial_offset=, trial_results=, no_final_output=, verbosity_level=, silent=, pretty=, two_level=, flow_model=, directed=, recorded_teleportation=, use_node_weights_as_flow=, to_nodes=, teleportation_probability=, max_flow_iterations=, min_flow_iterations=, flow_tolerance=, regularized=, regularization_strength=, intra_regularization_strength=, inter_regularization_strength=, multilayer_skip_absent_nodes=, entropy_corrected=, entropy_correction_strength=, markov_time=, variable_markov_time=, variable_markov_damping=, variable_markov_min_scale=, preferred_number_of_modules=, preferred_number_of_levels=, preferred_number_of_levels_strength=, multilayer_relax_rate=, multilayer_relax_limit=, multilayer_relax_limit_up=, multilayer_relax_limit_down=, multilayer_relax_by_jsd=, multilayer_relax_to_self=, multilayer_layerwise_start=, seed=, num_trials=, core_loop_limit=, core_level_limit=, tune_iteration_limit=, core_loop_codelength_threshold=, tune_iteration_relative_threshold=, fast_hierarchical_solution=, inner_parallelization=, parallel_trials=, converge=, num_threads=, threads=, prefer_modular_solution=, num_random_moves=, max_degree_for_random_moves=, options=)
-infomap.Infomap.run_with_options: function (self, options, *, args=, initial_partition=)
 infomap.Infomap.set_meta_data: function (self, node_id, meta_category=)
 infomap.Infomap.set_name: function (self, node_id, name)
 infomap.Infomap.set_names: function (self, names)
-infomap.Infomap.state_names: attribute
 infomap.Infomap.summary: function (self)
-infomap.Infomap.to_dataframe: function (self, columns=, *, states=, level=, index=, sort=, depth_level=)
-infomap.Infomap.tree: attribute
 infomap.Infomap.write: function (self, filename, *args, **kwargs)
 infomap.Infomap.write_clu: function (self, filename, states=, level=, *, depth=, depth_level=)
 infomap.Infomap.write_csv: function (self, filename, states=)

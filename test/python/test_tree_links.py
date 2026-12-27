@@ -10,12 +10,11 @@ LINKS = ("owner", "parent", "previous", "next", "firstChild", "lastChild")
 def two_triangles():
     im = Infomap(silent=True)
     im.add_links([(1, 2), (1, 3), (2, 3), (3, 4), (4, 5), (4, 6), (5, 6)])
-    im.run()
-    return im
+    return im.run()
 
 
 def test_links_lead_through_the_tree(two_triangles):
-    leaf = next(node.current() for node in two_triangles.tree if node.is_leaf)
+    leaf = next(node.current() for node in two_triangles.tree() if node.is_leaf)
     module = leaf.parent
 
     assert module.firstChild.state_id == leaf.state_id
@@ -29,7 +28,7 @@ def test_links_lead_through_the_tree(two_triangles):
 
 @pytest.mark.parametrize("link", LINKS)
 def test_links_cannot_be_set(two_triangles, link):
-    leaf = next(node.current() for node in two_triangles.tree if node.is_leaf)
+    leaf = next(node.current() for node in two_triangles.tree() if node.is_leaf)
 
     with pytest.raises(AttributeError):
         setattr(leaf, link, None)
@@ -38,7 +37,9 @@ def test_links_cannot_be_set(two_triangles, link):
 def test_copy_is_not_in_the_tree(two_triangles):
     from infomap._swig import InfoNode
 
-    module = next(node.current() for node in two_triangles.tree if node.is_leaf).parent
+    module = next(
+        node.current() for node in two_triangles.tree() if node.is_leaf
+    ).parent
     copy = InfoNode(module)
 
     assert copy.is_leaf

@@ -51,8 +51,8 @@ def test_relax_to_self_recovers_spread_partition(make_infomap):
         im = make_infomap(num_trials=5, multilayer_relax_to_self=to_self)
         for link in intra:
             im.add_multilayer_intra_link(*link)
-        im.run()
-        return im.num_top_modules
+        result = im.run()
+        return result.num_top_modules
 
     spread = modules(False)
     assert spread == 2

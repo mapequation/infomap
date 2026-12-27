@@ -27,6 +27,7 @@ from ._core import (
 )
 from ._core import build_info as _engine_build_info
 from ._core import run as _cli_run
+from ._information import entropy, perplexity, plogp
 from ._logging import apply_engine_log_overrides as _apply_engine_log_overrides
 from ._logging import disable_log, enable_log
 from ._logging import engine_log_routing as _engine_log_routing
@@ -55,14 +56,7 @@ from ._options import (
     _quote_arg,
     _warn_advanced_tier_kwargs,
 )
-from ._results import (
-    _InfomapResultsMixin,
-    _install_accessor_deprecations,
-    _warn_method_deprecated,
-    entropy,
-    perplexity,
-    plogp,
-)
+from ._removed import missing_member_error
 from ._run import _warn_inert_output_options, run
 from ._summary import (
     repr_html as _repr_html,
@@ -127,7 +121,15 @@ __all__ = [
 ]
 
 
-class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
+class _InfomapType(type):
+    """Lets a removed class method, such as ``Infomap.from_options``, raise the
+    error that names its replacement."""
+
+    def __getattr__(cls, name):
+        raise missing_member_error(name)
+
+
+class Infomap(_InfomapWritersMixin, metaclass=_InfomapType):
     """The stateful entry point to the algorithm: build a network with the
     ``add_*`` verbs, then call :meth:`run` to get an immutable
     :class:`~infomap.Result`. Internally it composes a :class:`~infomap.Network`
@@ -1064,86 +1066,6 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
 
     def _repr_html_(self):
         return _repr_html(self)
-
-    @classmethod
-    def from_options(cls, options, args=None):
-        """Create an :class:`Infomap` instance from :class:`Options`.
-
-        .. deprecated:: 2.15
-            Pass options to :func:`infomap.run` or :meth:`Infomap.run`
-            instead, e.g. ``infomap.run(graph, options=options)``.
-        """
-        _warn_method_deprecated(
-            "from_options",
-            "pass options to infomap.run() instead, e.g. "
-            "infomap.run(graph, options=options).",
-        )
-        if not isinstance(options, Options):
-            raise TypeError("options must be an Options instance")
-        # As the carrier, not flattened: its removed fields were announced where
-        # it was built and must not be re-announced by the merge (#915).
-        return cls(args=args, options=options)
-
-    @classmethod
-    def from_scipy_sparse_matrix(
-        cls,
-        A,
-        *,
-        directed=False,
-        weighted=True,
-        node_ids=None,
-        args=None,
-        **infomap_options,
-    ):
-        """Create an :class:`Infomap` instance from a SciPy sparse adjacency matrix.
-
-        .. deprecated:: 2.15
-            Use :meth:`Network.from_scipy_sparse_matrix` or
-            ``infomap.run(matrix)``.
-        """
-        _warn_method_deprecated(
-            "from_scipy_sparse_matrix",
-            "use Network.from_scipy_sparse_matrix() or infomap.run(matrix) instead.",
-        )
-        im = cls(args=args, **infomap_options)
-        im._add_scipy_sparse_matrix_impl(
-            A,
-            directed=directed,
-            weighted=weighted,
-            node_ids=node_ids,
-        )
-        return im
-
-    @classmethod
-    def from_edge_index(
-        cls,
-        edge_index,
-        *,
-        edge_weight=None,
-        num_nodes=None,
-        directed=True,
-        node_ids=None,
-        args=None,
-        **infomap_options,
-    ):
-        """Create an :class:`Infomap` instance from a PyG-style edge index.
-
-        .. deprecated:: 2.15
-            Use :meth:`Network.from_edge_index` or ``infomap.run(edge_index)``.
-        """
-        _warn_method_deprecated(
-            "from_edge_index",
-            "use Network.from_edge_index() or infomap.run(edge_index) instead.",
-        )
-        im = cls(args=args, **infomap_options)
-        im._add_edge_index_impl(
-            edge_index,
-            edge_weight=edge_weight,
-            num_nodes=num_nodes,
-            directed=directed,
-            node_ids=node_ids,
-        )
-        return im
 
     # ----------------------------------------
     # Input
@@ -2401,25 +2323,6 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         # walks the engine.
         return build_result(self)
 
-    def run_with_options(self, options, *, args=None, initial_partition=None):
-        """Run Infomap using a reusable :class:`Options` instance.
-
-        .. deprecated:: 2.15
-            Use ``infomap.run(input, options=options)`` instead.
-        """
-        _warn_method_deprecated(
-            "run_with_options",
-            "use infomap.run(input, options=options) instead.",
-        )
-        if not isinstance(options, Options):
-            raise TypeError("options must be an Options instance")
-        # As the carrier, not flattened (see from_options).
-        return self.run(
-            args=args,
-            initial_partition=initial_partition,
-            options=options,
-        )
-
     @property
     def options(self) -> Options:
         """The :class:`Options` this instance was constructed with.
@@ -2439,77 +2342,56 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
     def network(self):
         """Get the internal network.
 
-        An escape hatch, not the supported build surface. Mutating through it
-        bypasses this class, so the run's input file identity is not dropped
-        and the published artifacts keep naming a file that no longer
-        describes the network (#1026). Build with the ``add_*`` and
-        ``remove_*`` methods instead.
+        An escape hatch, not the supported build surface. Build with the
+        ``add_*`` and ``remove_*`` methods instead.
         """
         return _with_owner(self._core.network(), self._core)
 
     @property
-    def codelength(self):
-        """Get the total (hierarchical) codelength.
+    def num_nodes(self):
+        """The number of state nodes if we have a higher order network, or the
+        number of physical nodes.
 
         See Also
         --------
-        index_codelength
-        module_codelength
+        num_physical_nodes
 
         Returns
         -------
-        float
-            The codelength
-
-        .. deprecated:: 2.15
-            Use ``result = im.run(); result.codelength``.
+        int
+            The number of nodes
         """
-        return self._core.codelength()
+        return self.network.numNodes()
 
     @property
-    def codelengths(self):
-        """Get the total (hierarchical) codelength for each trial.
+    def num_links(self):
+        """The number of links.
+
+        Returns
+        -------
+        int
+            The number of links
+        """
+        return self.network.numLinks()
+
+    @property
+    def num_physical_nodes(self):
+        """The number of physical nodes.
 
         See Also
         --------
-        codelength
+        num_nodes
 
         Returns
         -------
-        tuple of float
-            The codelengths for each trial
-
-        .. deprecated:: 2.15
-            Use ``result = im.run(); result.codelengths``.
+        int
+            The number of nodes
         """
-        return self._core.codelengths()
+        return self.network.numPhysicalNodes()
 
-    @property
-    def elapsed_time(self):
-        """Get the elapsed run time in seconds.
-
-        Returns
-        -------
-        float
-            The elapsed run time in seconds.
-
-        .. deprecated:: 2.15
-            Use ``result = im.run(); result.elapsed_time``.
-        """
-        return self._core.elapsedTime()
-
-
-# The result-scalar accessors defined directly on Infomap (the mixin owns the
-# rest); wrap them to emit the same pending-deprecation warning. See
-# _results.py::_install_accessor_deprecations.
-_install_accessor_deprecations(
-    Infomap,
-    {
-        "codelength": "result.codelength",
-        "codelengths": "result.codelengths",
-        "elapsed_time": "result.elapsed_time",
-    },
-)
+    def __getattr__(self, name):
+        # Only called for a name that is not found
+        raise missing_member_error(name)
 
 
 def build_info():

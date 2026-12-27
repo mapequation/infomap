@@ -11,10 +11,10 @@ def test_network_builder_is_used_and_builds():
     im.add_node(1, "a")
     im.add_node(2)
     im.add_links([(1, 2), (2, 3)])
-    im.run()
+    result = im.run()
     assert im.num_nodes == 3
     assert im.num_links >= 2
-    assert im.get_name(1) == "a"
+    assert result.names[1] == "a"
 
 
 @pytest.mark.fast
@@ -41,6 +41,6 @@ def test_multilayer_builder_is_used_and_builds():
     assert isinstance(im._network, Network)
     im.add_multilayer_intra_links([(1, 1, 2), (1, 2, 1), (2, 2, 3), (2, 3, 2)])
     im.add_multilayer_inter_links([(1, 2, 2), (2, 2, 1)])
-    im.run()
-    assert im.num_top_modules >= 1
-    assert im.have_memory
+    result = im.run()
+    assert result.num_top_modules >= 1
+    assert result.have_memory

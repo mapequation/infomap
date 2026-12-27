@@ -139,7 +139,7 @@ def test_dataframe_label_column_holds_the_label_objects():
     assert "label" not in result.to_dataframe().columns
 
 
-def test_unknown_column_error_lists_label_for_a_result_only():
+def test_unknown_column_error_lists_label():
     pytest.importorskip("pandas")
     im = Infomap(silent=True)
     im.add_links([(0, 1), (1, 2), (2, 0)])
@@ -147,12 +147,6 @@ def test_unknown_column_error_lists_label_for_a_result_only():
 
     with pytest.raises(ValueError, match="label, layer_id"):
         result.to_dataframe(["missing"])
-    with (
-        pytest.warns(DeprecationWarning),
-        pytest.raises(ValueError, match="Unknown DataFrame column") as excinfo,
-    ):
-        im.to_dataframe(["missing"])
-    assert "label" not in str(excinfo.value)
 
 
 def test_labels_survive_a_prebuilt_network_and_every_adapter():

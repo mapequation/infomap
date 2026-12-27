@@ -9,20 +9,20 @@ def test_add_link_smoke(make_infomap, load_graph_fixture, canonical_modules):
     im = make_infomap()
     load_graph_fixture(im, "twotriangles_unweighted.edges", method="add_link")
 
-    im.run()
+    result = im.run()
 
-    assert im.num_top_modules == 2
-    assert canonical_modules(im.get_modules()) == [[1, 2, 3], [4, 5, 6]]
+    assert result.num_top_modules == 2
+    assert canonical_modules(result.modules()) == [[1, 2, 3], [4, 5, 6]]
 
 
 def test_add_links_smoke(make_infomap, load_graph_fixture, canonical_modules):
     im = make_infomap()
     load_graph_fixture(im, "twotriangles_weighted.edges", method="add_links")
 
-    im.run()
+    result = im.run()
 
-    assert im.num_top_modules == 2
-    assert canonical_modules(im.get_modules()) == [[1, 2, 3], [4, 5, 6]]
+    assert result.num_top_modules == 2
+    assert canonical_modules(result.modules()) == [[1, 2, 3], [4, 5, 6]]
 
 
 def test_add_links_matches_repeated_add_link(make_infomap, canonical_modules):
@@ -39,17 +39,17 @@ def test_add_links_matches_repeated_add_link(make_infomap, canonical_modules):
     baseline = make_infomap()
     for link in links:
         baseline.add_link(*link)
-    baseline.run()
+    baseline_result = baseline.run()
 
     im = make_infomap()
     im.add_links(links)
-    im.run()
+    im_result = im.run()
 
     assert im.num_links == baseline.num_links
     assert im.num_nodes == baseline.num_nodes
-    assert im.codelength == pytest.approx(baseline.codelength)
-    assert canonical_modules(im.get_modules()) == canonical_modules(
-        baseline.get_modules()
+    assert im_result.codelength == pytest.approx(baseline_result.codelength)
+    assert canonical_modules(im_result.modules()) == canonical_modules(
+        baseline_result.modules()
     )
 
 
@@ -102,17 +102,17 @@ def test_add_links_accepts_weighted_numpy_array(make_infomap, canonical_modules)
     baseline = make_infomap()
     for link in links.tolist():
         baseline.add_link(*link)
-    baseline.run()
+    baseline_result = baseline.run()
 
     im = make_infomap()
     im.add_links(links)
-    im.run()
+    im_result = im.run()
 
     assert im.num_links == baseline.num_links
     assert im.num_nodes == baseline.num_nodes
-    assert im.codelength == pytest.approx(baseline.codelength)
-    assert canonical_modules(im.get_modules()) == canonical_modules(
-        baseline.get_modules()
+    assert im_result.codelength == pytest.approx(baseline_result.codelength)
+    assert canonical_modules(im_result.modules()) == canonical_modules(
+        baseline_result.modules()
     )
 
 
@@ -144,7 +144,9 @@ def test_add_links_accepts_numpy_array_with_duplicates_and_existing_links(make_i
 
     assert im.num_links == baseline.num_links
     assert im.num_nodes == baseline.num_nodes
-    assert sorted(im.get_links()) == sorted(baseline.get_links())
+    assert sorted(zip(*im._core.get_link_columns(), strict=True)) == sorted(
+        zip(*baseline._core.get_link_columns(), strict=True)
+    )
 
 
 def test_add_links_accepts_unweighted_numpy_array(make_infomap):

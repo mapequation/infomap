@@ -37,15 +37,14 @@ scalar metrics (``result.codelength``) and the fixed label / per-trial tables
 ``result.effective_num_modules(level)``) or you ask for a built structure
 (``result.summary()``, ``result.to_dataframe()``). The two canonical levels of
 ``effective_num_modules`` are also exposed as the ``effective_num_top_modules``
-/ ``effective_num_leaf_modules`` properties. Output is byte-identical to the
-legacy ``Infomap`` accessors (parity is a gate), with one exception: the default
-columns of a higher-order state table (see :meth:`Result.to_dataframe`).
+/ ``effective_num_leaf_modules`` properties.
 """
 
 from __future__ import annotations
 
 import copy
 import json
+import re
 import warnings
 import weakref
 from array import array
@@ -58,52 +57,19 @@ from typing import TYPE_CHECKING, Any, Literal, overload
 from ._level import resolve_level
 from ._optional import require_pandas
 from ._options import LEGACY_SURFACE_WARNING, _external_stacklevel
-from ._results import (
-    _DATAFRAME_COLUMN_ALIASES,
-    _DEFAULT_TO_DATAFRAME_COLUMNS,
-    _HIGHER_ORDER_MODULES_MESSAGE,
-    _to_dataframe_sort_columns,
-    _unknown_dataframe_column_error,
-)
+from ._removed import _RESULT_MEMBERS
 from ._summary import repr_html as _summary_repr_html
 from .errors import InfomapError, StaleResultError, _translate_engine_errors
 from .io.writers import _ResultWritersMixin
 
-# Legacy Infomap instance-mirror accessor names, mapped to their Result form. A
-# caller that learned the pre-Result API -- or hits the method/property flip
-# (``im.modules`` is a property, ``result.modules()`` is a method) -- reaches
-# for these on a Result; ``__getattr__`` turns the miss into a pointer instead
-# of a bare AttributeError. Kept in step with the deprecated members in
-# ``_results.py``.
-_LEGACY_ACCESSOR_HINTS = {
-    "get_modules": "result.modules()",
-    "get_multilevel_modules": "result.multilevel_modules()",
-    "get_nodes": "result.nodes()",
-    "get_tree": "result.tree()",
-    "get_links": "result.links()",
-    "get_name": "result.names[node_id]",
-    "get_names": "result.names",
-    "get_state_names": "result.state_names",
-    "get_dataframe": "result.to_dataframe()",
-    "get_effective_num_modules": "result.effective_num_modules()",
-    "flow_links": 'result.links(data="flow")',
-    "physical_tree": "result.tree(states=False)",
-    "physical_nodes": "result.nodes(states=False)",
+# The readers that ``Infomap`` had, in snake case and in the camel case of the C++
+# core. A caller who ports old code (``im.modules`` was a property,
+# ``result.modules()`` is a method) meets them on a Result.
+_READERS_OF_INFOMAP = {
+    spelling: replacement
+    for name, replacement in _RESULT_MEMBERS.items()
+    for spelling in (name, re.sub(r"_(\w)", lambda m: m[1].upper(), name))
 }
-
-
-# Also accept the camelCase SWIG-style spellings (``result.getModules()``) a caller
-# may carry over from the low-level C++ core API, mapping each to the same Result
-# pointer as its snake_case twin.
-_LEGACY_ACCESSOR_HINTS.update(
-    {
-        "".join(
-            part.capitalize() if i else part for i, part in enumerate(name.split("_"))
-        ): hint
-        for name, hint in list(_LEGACY_ACCESSOR_HINTS.items())
-        if name.startswith("get_")
-    }
-)
 
 if TYPE_CHECKING:
     import igraph  # pyright: ignore[reportMissingImports]  # optional dep, no stubs
@@ -140,11 +106,72 @@ _SNAPSHOT_COLUMNS = (
 # taxonomy (infomap.errors) under this private name.
 _StaleResultError = StaleResultError
 
+# Modules of physical nodes are ambiguous when a node has several states.
+_HIGHER_ORDER_MODULES_MESSAGE = (
+    "Cannot get modules on higher-order network without states. "
+    "Call result.modules(states=True) for the state-node partition, "
+    "then map state nodes back to physical nodes (and layers) with "
+    "result.nodes(states=True)."
+)
+
 # The engine's own refusal in getMultilevelModules (src/run/InfomapBase.cpp),
 # repeated by a Result that answers from its kept node tables.
 _HIGHER_ORDER_MULTILEVEL_MODULES_MESSAGE = (
     "Cannot get multilevel modules on higher-order network without states."
 )
+
+
+_DEFAULT_TO_DATAFRAME_COLUMNS = ("node_id", "module_id", "flow", "path", "name")
+
+_DATAFRAME_COLUMN_ALIASES = {"community": "module_id"}
+
+
+def _unknown_dataframe_column_error(requested, extra=()) -> ValueError:
+    # ``extra`` names the columns that depend on the result, such as ``label``.
+    available = ", ".join(
+        sorted(
+            {
+                *_DEFAULT_TO_DATAFRAME_COLUMNS,
+                *extra,
+                "child_index",
+                "community",
+                "depth",
+                "layer_id",
+                "modular_centrality",
+                "state_id",
+                "state_name",
+            }
+        )
+    )
+    return ValueError(
+        f"Unknown DataFrame column {requested!r}. "
+        f"Available columns include: {available}."
+    )
+
+
+def _to_dataframe_sort_columns(sort, dataframe_columns):
+    if sort is True:
+        sort_columns = [
+            column
+            for column in ("module_id", "community", "node_id")
+            if column in dataframe_columns
+        ]
+        return sort_columns or list(dataframe_columns)
+
+    if isinstance(sort, str):
+        sort_columns = [sort]
+    else:
+        sort_columns = list(sort)
+
+    missing = [column for column in sort_columns if column not in dataframe_columns]
+    if missing:
+        available = ", ".join(dataframe_columns)
+        raise ValueError(
+            f"Cannot sort by unknown DataFrame column {missing[0]!r}. "
+            f"Available columns: {available}."
+        )
+
+    return sort_columns
 
 
 def _captured_labels(engine: Any) -> dict[int, Any]:
@@ -345,8 +372,7 @@ class _Snapshot:
 class Result(_ResultWritersMixin):
     """Immutable snapshot of an Infomap run.
 
-    Returned by :meth:`Infomap.run` (and the functional :func:`infomap.run`) and
-    used to back the legacy on-instance accessors. Holds eager O(1) scalars;
+    Returned by :meth:`Infomap.run` and the functional :func:`infomap.run`. Holds eager O(1) scalars;
     tree-derived metrics (the ``effective_num_*`` modules) and
     node/dataframe data are materialized lazily.
 
@@ -476,8 +502,7 @@ class Result(_ResultWritersMixin):
 
     @staticmethod
     def _tree_iterator(core, level: int, states: bool):
-        """Mirror :meth:`Infomap.get_tree`: physical tree for higher-order
-        networks unless ``states`` is requested."""
+        """The physical tree of a higher-order network, unless ``states``."""
         if core.getConfig().haveMemory() and not states:
             return core.iterTreePhysical(level)
         return core.iterTree(level)
@@ -507,11 +532,10 @@ class Result(_ResultWritersMixin):
         # the instance where it was a property) becomes a pointer to the Result
         # form; every other miss keeps the standard AttributeError so dunder and
         # duck-typing probes degrade normally.
-        hint = _LEGACY_ACCESSOR_HINTS.get(name)
+        hint = _READERS_OF_INFOMAP.get(name)
         if hint is not None:
             raise AttributeError(
-                f"{name!r} is a legacy Infomap accessor, not a Result member; "
-                f"use {hint} instead."
+                f"{name!r} was a member of Infomap, not of Result; use {hint} instead."
             )
         raise AttributeError(
             f"{type(self).__name__!r} object has no attribute {name!r}"
@@ -1042,10 +1066,8 @@ class Result(_ResultWritersMixin):
     ) -> dict[Any, int]:
         """Map ``node_id`` (or ``state_id`` when ``states``) to ``module_id``.
 
-        Equivalent to the legacy ``Infomap.get_modules(depth_level, states)``:
-        for a higher-order (multilayer/memory) network, requesting physical-node
-        modules without ``states`` is ambiguous and raises, mirroring the C++
-        ``getModules`` guard.
+        A physical node of a higher-order (multilayer/memory) network can be in
+        several modules, so asking for its modules without ``states`` raises.
 
         Parameters
         ----------
@@ -1141,9 +1163,8 @@ class Result(_ResultWritersMixin):
                 "which carries each row's name."
             )
         if self.have_memory and not states:
-            # InfomapError (not ValueError) on purpose, and the exact message is
-            # shared with the legacy Infomap.get_modules path (_results.py) so
-            # both surfaces are byte-identical -- parity tests pin type and text.
+            # InfomapError, not ValueError: the arguments are right, the network
+            # has no such answer.
             raise InfomapError(_HIGHER_ORDER_MODULES_MESSAGE)
         snapshot = self._snapshot(resolved, states)
         if labels:
@@ -1268,9 +1289,8 @@ class Result(_ResultWritersMixin):
         """Iterate the hierarchical tree, modules and leaf nodes alike, depth
         first from the root.
 
-        Equivalent to the legacy ``Infomap.get_tree(depth_level, states)``.
         For a higher-order (multilayer/memory) network the physical tree is used
-        unless ``states`` is requested, mirroring the legacy semantics.
+        unless ``states`` is requested.
 
         Parameters
         ----------
@@ -1335,8 +1355,6 @@ class Result(_ResultWritersMixin):
 
         The top level is {a, b, c, d} and {e, f}; the level below is {a, b},
         {c, d} and {e, f}.
-
-        Equivalent to the legacy ``Infomap.get_multilevel_modules(states)``.
 
         Notes
         -----
@@ -1403,8 +1421,6 @@ class Result(_ResultWritersMixin):
         """Iterate the leaf modules (bottom modules containing leaf nodes),
         depth first from the root.
 
-        Equivalent to the legacy ``Infomap.leaf_modules`` iterator.
-
         Returns
         -------
         generator
@@ -1418,8 +1434,7 @@ class Result(_ResultWritersMixin):
     def links(self, data: str = "weight") -> Iterator[tuple[int, int, float]]:
         """Iterate the partitioned links with their weight or flow.
 
-        Equivalent to the legacy ``Infomap.get_links(data)``. The sources and
-        targets are state ids for a state or multilayer network.
+        The sources and targets are state ids for a state or multilayer network.
 
         Parameters
         ----------
@@ -1456,8 +1471,7 @@ class Result(_ResultWritersMixin):
         Measured as the perplexity of the module flow distribution. The modules
         are those of :meth:`modules` at ``level``: on a tree whose branches end
         at different depths, a leaf module that ends above ``level`` counts as
-        itself. Equivalent to the legacy
-        ``Infomap.get_effective_num_modules(depth_level)``.
+        itself.
 
         Parameters
         ----------

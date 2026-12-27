@@ -124,8 +124,8 @@ def test_tree_cluster_data_roundtrip(
 
     baseline = make_infomap(num_trials=5)
     baseline.read_file(network_path)
-    baseline.run()
-    expected_codelength = baseline.codelength
+    baseline_result = baseline.run()
+    expected_codelength = baseline_result.codelength
 
     tree_path = output_dir / f"{network_name}.{int(states_output)}.tree"
     baseline.write_tree(str(tree_path), states=states_output)
@@ -133,14 +133,14 @@ def test_tree_cluster_data_roundtrip(
     # --no-infomap path: codelength should match exactly.
     no_infomap = make_infomap(no_infomap=True, cluster_data=str(tree_path))
     no_infomap.read_file(network_path)
-    no_infomap.run()
-    assert no_infomap.codelength == pytest.approx(expected_codelength, abs=1e-9)
+    no_infomap_result = no_infomap.run()
+    assert no_infomap_result.codelength == pytest.approx(expected_codelength, abs=1e-9)
 
     # Continuing optimization: codelength must not regress, no crashes/leaks.
     continued = make_infomap(cluster_data=str(tree_path))
     continued.read_file(network_path)
-    continued.run()
-    assert continued.codelength <= expected_codelength + 1e-9
+    continued_result = continued.run()
+    assert continued_result.codelength <= expected_codelength + 1e-9
 
 
 def test_writers_accept_pathlike_filenames(

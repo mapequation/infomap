@@ -57,8 +57,8 @@ def codelength(links, seed: int, start=None) -> float:
     im.add_links((int(a), int(b)) for a, b in links)
     if start is not None:
         im.initial_partition = {node: int(module) for node, module in enumerate(start)}
-    im.run()
-    return im.codelength
+    result = im.run()
+    return result.codelength
 
 
 def test_start_from_linked_pairs_searches_as_far_as_from_the_leaves():

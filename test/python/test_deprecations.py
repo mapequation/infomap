@@ -1,24 +1,9 @@
-"""The legacy ``Infomap`` result/build/config mirror is deprecated in favour of
-the ``Result`` returned by :meth:`Infomap.run` and the ``Network`` / functional
-``infomap.run`` builders.
+"""Deprecated parameters and fields warn, and the package itself never does.
 
-The legacy result accessors emit a ``LEGACY_SURFACE_WARNING`` naming their
-``Result`` replacement (the caller-frame guard keeps internal readers -- the
-summary card, ``_repr_html_``, in-package reuse -- quiet, so only user code is
-flagged). It is a ``DeprecationWarning`` subclass: visible in ``__main__``
-under PEP 565, where the ``python analysis.py`` audience that has to migrate
-will see it, rather than the ``PendingDeprecationWarning`` CPython's default
-filters ignored outright (#915). Each such member must therefore (a) still work
-and return the same value as its replacement, (b) emit that
-``LEGACY_SURFACE_WARNING`` when read from user code, and (c) never emit the
-louder ``TYPED_PARAMETER_WARNING`` tier, which is reserved for a deprecated
-parameter the caller actually typed. The package itself must emit neither
-warning during normal operation (construct, run, repr, summary).
-
-The ``add_*`` build-from-graph adapters stay documentation-only for now (no
-runtime warning); the result mirror and the legacy config / constructor helpers
-(``from_options``, ``run_with_options``, ``from_scipy_sparse_matrix``,
-``from_edge_index``) emit the legacy-tier warning.
+``LEGACY_SURFACE_WARNING`` is a ``DeprecationWarning`` subclass: visible in
+``__main__`` under PEP 565, where the ``python analysis.py`` audience that has to
+migrate will see it. ``TYPED_PARAMETER_WARNING`` is the louder tier, for a
+deprecated parameter the caller typed.
 """
 
 from __future__ import annotations
@@ -66,7 +51,7 @@ def _run_script(tmp_path, body: str, *args: str) -> subprocess.CompletedProcess:
 
 @pytest.mark.fast
 def test_legacy_warning_reaches_a_plain_script_run(tmp_path):
-    """A legacy accessor read from ``python analysis.py`` prints on stderr.
+    """A deprecated spelling used in ``python analysis.py`` prints on stderr.
 
     This is the contract the whole change exists for, and the one no in-process
     test can check: every other test here forces its own filter, so it would pass
@@ -83,8 +68,7 @@ def test_legacy_warning_reaches_a_plain_script_run(tmp_path):
         im = Infomap(num_trials=1, seed=1)
         for source, target in [(0, 1), (1, 2), (2, 0)]:
             im.add_link(source, target)
-        im.run()
-        im.get_modules()
+        im.run().modules(depth_level=1)
         """,
     )
 
@@ -93,7 +77,7 @@ def test_legacy_warning_reaches_a_plain_script_run(tmp_path):
     # DeprecationWarning *subclass* inherits PEP 565's __main__ visibility --
     # the property the tier's design depends on.
     assert "LegacySurfaceWarning" in result.stderr, result.stderr
-    assert "Infomap.get_modules is deprecated" in result.stderr, result.stderr
+    assert "'depth_level' is deprecated" in result.stderr, result.stderr
     # Attributed to the user's script, not to a frame inside the package.
     assert "analysis.py" in result.stderr, result.stderr
 
@@ -156,87 +140,6 @@ def test_no_self_warnings_on_import_construct_run_repr_summary():
 
 
 @pytest.mark.fast
-def test_result_method_accessor_silent_and_matches():
-    im = _two_triangles()
-    result = im.run()
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", DeprecationWarning)
-        warnings.simplefilter("ignore", LEGACY_SURFACE_WARNING)
-        legacy = im.get_modules()
-    assert legacy == result.modules()
-
-
-@pytest.mark.fast
-def test_result_property_accessor_silent_and_matches():
-    im = _two_triangles()
-    result = im.run()
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", DeprecationWarning)
-        warnings.simplefilter("ignore", LEGACY_SURFACE_WARNING)
-        legacy = list(im.flow_links)
-    assert legacy == list(result.links(data="flow"))
-
-
-@pytest.mark.fast
-def test_result_metric_property_silent_and_matches():
-    im = _two_triangles()
-    result = im.run()
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", DeprecationWarning)
-        warnings.simplefilter("ignore", LEGACY_SURFACE_WARNING)
-        legacy = im.codelength
-        legacy_levels = im.num_levels
-    assert legacy == result.codelength
-    assert legacy_levels == result.num_levels
-
-
-def _assert_legacy_tier_only(records, member):
-    """The member warns on the legacy tier and not on the louder typed-parameter one.
-
-    These three used to assert silence under ``simplefilter("error",
-    DeprecationWarning)``, which stopped describing them when the legacy tier moved
-    up to that class (#915). The distinction they exist to protect is the tier
-    boundary, so that is what they assert now -- and they gained the positive half:
-    the warning is actually emitted, which the old form never checked.
-    """
-    matching = [r for r in records if member in str(r.message)]
-    assert matching, f"expected a deprecation warning naming {member}"
-    assert all(issubclass(r.category, LEGACY_SURFACE_WARNING) for r in matching)
-    assert not [
-        r
-        for r in matching
-        if issubclass(r.category, TYPED_PARAMETER_WARNING)
-        and not issubclass(r.category, LEGACY_SURFACE_WARNING)
-    ]
-
-
-@pytest.mark.fast
-def test_deprecated_result_accessor_warns_on_the_legacy_tier_naming_its_replacement():
-    """A legacy result accessor read from user code warns on the legacy tier and
-    names its Result replacement, and never on the louder typed-parameter tier.
-
-    The legacy tier is visible in ``__main__`` under PEP 565 rather than silent: it
-    was ``PendingDeprecationWarning``, which CPython's default filters ignore, so the
-    3.0 removal window reached nobody (#915).
-    """
-    im = _two_triangles()
-    im.run()
-    with warnings.catch_warnings(record=True) as records:
-        warnings.simplefilter("always")
-        im.get_modules()
-    legacy = [r for r in records if issubclass(r.category, LEGACY_SURFACE_WARNING)]
-    assert any("result.modules()" in str(r.message) for r in legacy)
-    # Reading a legacy accessor is not the same as typing a deprecated parameter,
-    # and the two tiers stay distinct: only the latter warns unconditionally.
-    assert not [
-        r
-        for r in records
-        if issubclass(r.category, TYPED_PARAMETER_WARNING)
-        and not issubclass(r.category, LEGACY_SURFACE_WARNING)
-    ]
-
-
-@pytest.mark.fast
 def test_result_getattr_redirects_legacy_accessors():
     """A legacy Infomap accessor typed on a Result raises an AttributeError that
     names the Result replacement -- the method/property flip (``im.modules`` was
@@ -268,52 +171,10 @@ def test_build_from_graph_accessor_silent():
     assert im.num_links > 0  # network was built and is not deprecated
 
 
-@pytest.mark.fast
-def test_from_graph_classmethod_warns_only_on_the_legacy_tier():
-    scipy_sparse = pytest.importorskip("scipy.sparse")
-    matrix = scipy_sparse.csr_matrix([[0, 1, 0], [1, 0, 1], [0, 1, 0]])
-    with warnings.catch_warnings(record=True) as records:
-        warnings.simplefilter("always")
-        im = Infomap.from_scipy_sparse_matrix(matrix, silent=True)
-    assert im.num_links > 0
-    _assert_legacy_tier_only(records, "from_scipy_sparse_matrix")
-
-
 # -- config group ------------------------------------------------------------
 
 
-@pytest.mark.fast
-def test_run_with_options_warns_on_the_legacy_tier_and_matches():
-    from infomap import Options
-
-    im = _two_triangles()
-    with warnings.catch_warnings(record=True) as records:
-        warnings.simplefilter("always")
-        result = im.run_with_options(Options(num_trials=2))
-    # Equivalent to running with the same options via the canonical path.
-    assert result.codelength == im._result.codelength
-    _assert_legacy_tier_only(records, "run_with_options")
-
-
-@pytest.mark.fast
-def test_from_options_warns_only_on_the_legacy_tier():
-    from infomap import Options
-
-    with warnings.catch_warnings(record=True) as records:
-        warnings.simplefilter("always")
-        im = Infomap.from_options(Options(num_trials=2), args=None)
-    im.add_link(1, 2)
-    assert im.run().num_top_modules >= 1
-    _assert_legacy_tier_only(records, "from_options")
-
-
 # -- docs-only policy --------------------------------------------------------
-
-
-@pytest.mark.fast
-def test_deprecated_member_still_documents_deprecation():
-    """The docs-only policy: deprecated members keep their ``.. deprecated::`` note."""
-    assert ".. deprecated::" in Infomap.codelength.__doc__
 
 
 # -- advanced-tier keyword parameters (#741) --------------------------------
@@ -454,60 +315,6 @@ def test_functional_run_mapping_options_stays_silent():
         warnings.simplefilter("always")
         run([(0, 1), (1, 2), (2, 0)], options={"regularized": True})
     assert _pending(records) == []
-
-
-@pytest.mark.fast
-def test_legacy_result_accessor_replacements_resolve_on_result():
-    """Every deprecated instance accessor names a ``Result`` replacement that
-    actually exists -- a stale or typo'd "use X instead" hint would otherwise
-    ship silently and mislead an agent following the steering."""
-    import re
-
-    from infomap._results import _LEGACY_RESULT_ACCESSORS
-
-    result = run([(0, 1), (1, 2), (2, 0), (2, 3), (3, 4), (4, 5), (5, 3)], seed=1)
-    for member, replacement in _LEGACY_RESULT_ACCESSORS.items():
-        match = re.match(r"result\.([A-Za-z_][A-Za-z0-9_]*)", replacement)
-        assert match, f"{member!r} hint {replacement!r} is not a result.* form"
-        attr = match.group(1)
-        assert hasattr(result, attr), (
-            f"{member!r} points at result.{attr}, absent on Result"
-        )
-
-
-@pytest.mark.fast
-def test_deprecated_infomap_methods_emit_pending():
-    """The legacy ``from_options`` / ``run_with_options`` methods are documented
-    ``.. deprecated::`` and now emit a LEGACY_SURFACE_WARNING naming their
-    replacement, aligning with the legacy result accessors (they previously
-    warned nowhere)."""
-    with warnings.catch_warnings(record=True) as records:
-        warnings.simplefilter("always")
-        Infomap.from_options(Options(num_trials=1))
-    assert any("from_options" in message for message in _pending(records))
-
-    with warnings.catch_warnings(record=True) as records:
-        warnings.simplefilter("always")
-        _two_triangles().run_with_options(Options(num_trials=1))
-    assert any("run_with_options" in message for message in _pending(records))
-
-
-@pytest.mark.fast
-def test_deprecated_infomap_graph_constructors_emit_pending():
-    """``from_scipy_sparse_matrix`` / ``from_edge_index`` emit the same
-    LEGACY_SURFACE_WARNING as the other deprecated ``Infomap`` methods."""
-    sp = pytest.importorskip("scipy.sparse")
-    np = pytest.importorskip("numpy")
-
-    with warnings.catch_warnings(record=True) as records:
-        warnings.simplefilter("always")
-        Infomap.from_scipy_sparse_matrix(sp.csr_matrix((3, 3)))
-    assert any("from_scipy_sparse_matrix" in message for message in _pending(records))
-
-    with warnings.catch_warnings(record=True) as records:
-        warnings.simplefilter("always")
-        Infomap.from_edge_index(np.array([[0, 1], [1, 0]]))
-    assert any("from_edge_index" in message for message in _pending(records))
 
 
 # -- removed Options fields ---------------------------------------------------
@@ -671,8 +478,8 @@ def test_removed_field_through_an_in_package_adapter_warns_at_the_caller():
 
 @pytest.mark.fast
 def test_options_carrier_through_the_adapters_is_not_re_announced():
-    """find_communities(g, options=Options(threads=1)) and the legacy
-    from_options / run_with_options used to flatten the carrier into keywords,
+    """find_communities(g, options=Options(threads=1)) and the engine
+    used to flatten the carrier into keywords,
     so every field reached the merge as if freshly typed and the removed field
     was announced a second time. The carrier now travels as itself."""
     nx = pytest.importorskip("networkx")
@@ -696,14 +503,10 @@ def test_options_carrier_through_the_adapters_is_not_re_announced():
 
     with warnings.catch_warnings(record=True) as records:
         warnings.simplefilter("always")
-        im = Infomap.from_options(options)
+        im = Infomap(options=options)
         im.add_link(0, 1)
-        im.run_with_options(options)
-    # Only the method deprecations themselves, nothing about the carrier's fields.
-    assert [m for m in _pending(records) if "'threads'" in m] == []
-    assert all(
-        "from_options" in m or "run_with_options" in m for m in _pending(records)
-    )
+        im.run(options=options)
+    assert _pending(records) == []
 
 
 @pytest.mark.fast

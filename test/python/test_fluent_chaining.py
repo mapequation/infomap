@@ -103,6 +103,6 @@ def test_infomap_builds_and_runs_without_chaining():
     im.add_links([(1, 2), (2, 3), (3, 1), (3, 4), (4, 5), (5, 6), (6, 4)])
     im.add_node(7, "isolated-ish")
     im.set_name(1, "a")
-    im.run()
-    assert im.num_top_modules >= 1
-    assert im.get_name(1) == "a"
+    result = im.run()
+    assert result.num_top_modules >= 1
+    assert result.names[1] == "a"

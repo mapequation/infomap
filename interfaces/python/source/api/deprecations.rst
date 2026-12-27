@@ -51,13 +51,12 @@ unchanged until 3.0.
 Redesigned result access
 -------------------------
 
-The stateful accessors on :class:`Infomap` (``get_modules``, ``codelength``,
-``num_top_modules``, and friends) are ``.. deprecated:: 2.15`` in favour of the
-immutable :class:`Result` that :func:`run` and :meth:`Infomap.run` return.
-Reading one from user code emits the same :class:`DeprecationWarning` as the
-advanced-tier keywords. Read scalars
-as properties (``result.codelength``) and collections as methods
-(``result.modules()``, ``result.nodes()``, ``result.tree()``). See
+The readers on :class:`Infomap` (``get_modules``, ``codelength``,
+``num_top_modules``, and friends) were deprecated in 2.15 and left in 3.0. The
+immutable :class:`Result` that :func:`run` and :meth:`Infomap.run` return has
+them all. Read scalars as properties (``result.codelength``) and collections as
+methods (``result.modules()``, ``result.nodes()``, ``result.tree()``). A removed
+name raises an :class:`AttributeError` that says what to write instead. See
 :doc:`/working-with-infomap/results-and-iteration`.
 
 The tree-level selector

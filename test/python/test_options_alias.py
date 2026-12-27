@@ -150,9 +150,9 @@ def test_num_threads_annotation_accepts_str_and_int():
 @pytest.mark.fast
 def test_options_roundtrips_through_facade():
     o = Options(num_trials=3, two_level=True)
-    im = infomap.Infomap.from_options(o, args=None)
+    im = infomap.Infomap(options=o)
     im.add_link(1, 2)
-    result = im.run_with_options(o)
+    result = im.run(options=o)
     assert isinstance(result.codelength, float)
     assert result.num_top_modules >= 1
     modules = result.modules()
