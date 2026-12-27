@@ -29,6 +29,7 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <unordered_map>
 #include <vector>
 
 namespace infomap {
@@ -134,16 +135,13 @@ public:
   // Start from a module index for each leaf node
   void initPartition(const std::vector<unsigned int>& modules, bool hard = false);
 
-  // Start from a tree that was read from input. A hard partition must be one level deep.
-  void initTreeInput(const NodePaths& tree, bool hard);
+  // Start from a tree that was read from input. Refuses one with a module of both nodes and
+  // modules, and for a hard partition one of more than one level. nodesName says what the nodes
+  // are, in the note about those that the network does not have.
+  void initTreeInput(const TreePaths& tree, bool hard, const char* nodesName);
 
   // Start from, or go back to, a tree given as a path for each node
   void initTree(const NodePaths& tree);
-
-  // Refuse a tree with a module that has both a leaf and a sub-module as children. Call this
-  // where a tree is read. initTree() does not, as it also makes trees that the search has found,
-  // which cannot have that shape.
-  static void validateClusterDataTreeShape(const NodePaths& tree);
 
   /**
    * Make every leaf id of a tree the id of a state node. For higher-order networks, the row of a
@@ -227,6 +225,23 @@ public:
   InfoNode::edge_iterator_wrapper inEdges(InfoNode& node, EdgeScratch& scratch) const
   {
     return hasVirtualEdges(node) ? m_virtualLeafEdges->inEdges(node, scratch, leafEdgeScope()) : node.inEdges();
+  }
+
+  // The first node that is accepted among those the node links to, or else those that link to it.
+  // Null if there is none.
+  template <typename Predicate>
+  const InfoNode* findNeighbour(InfoNode& node, Predicate accept) const
+  {
+    EdgeScratch scratch;
+    for (const InfoEdge& edge : outEdges(node, scratch)) {
+      if (accept(*edge.neighbour))
+        return edge.neighbour;
+    }
+    for (const InfoEdge& edge : inEdges(node, scratch)) {
+      if (accept(*edge.neighbour))
+        return edge.neighbour;
+    }
+    return nullptr;
   }
   unsigned int outDegree(const InfoNode& node) const noexcept
   {
@@ -395,6 +410,22 @@ private:
   bool canUseVirtualLeafEdges(const Network& network) const;
 
   void generateSubNetwork(InfoNode& parent, bool onlyLinkedNodes);
+  class CloneIndices;
+  struct InnerLinks;
+  std::vector<bool> listLinkedChildren(const InfoNode& parent) const;
+  InnerLinks findInnerLinks(InfoNode& parent, const CloneIndices& cloneIndices) const;
+
+  // The parts of resolvePartition()
+  std::unordered_map<unsigned int, unsigned int> leafIndexByStateId() const;
+  void placeNodesWithoutModule(std::vector<unsigned int>& modules, unsigned int numModules, const std::unordered_map<unsigned int, unsigned int>& leafIndex) const;
+
+  // Search with the top modules as leaf nodes, as a hard partition keeps them whole
+  void useModulesAsLeafNodes();
+
+  // The parts of initTree()
+  void detachLeafNodes();
+  void placeLeafNodesByPath(const NodePaths& tree);
+  void placeLeafNodesWithoutPath();
 
   void init();
 

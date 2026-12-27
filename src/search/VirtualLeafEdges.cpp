@@ -34,128 +34,127 @@ VirtualLeafEdges::VirtualLeafEdges(std::shared_ptr<const ImplicitLinks> links, c
   if (m_leaves.size() != numNodes)
     throw std::logic_error("The leaf nodes do not match the nodes of the network's links");
 
-  unsigned int maxId = 0;
+  indexLeafNodes();
+  listRelaxingNodes();
+  m_nodeScale.reserve(numNodes);
+  for (unsigned int s = 0; s < numNodes; ++s)
+    m_nodeScale.push_back({ implicit.relaxFlowScale[s] + implicit.intraFlowScale[s], implicit.groupOfNode[s], implicit.hasLinks(s) });
+  countEdges();
+  sortLinksBySource();
+}
+
+void VirtualLeafEdges::indexLeafNodes()
+{
+  std::size_t numIds = 1;
   for (const InfoNode* leaf : m_leaves)
-    maxId = std::max(maxId, leaf->stateId);
-  m_leafOfStateId.assign(static_cast<std::size_t>(maxId) + 1, nullptr);
-  m_indexOfStateId.assign(static_cast<std::size_t>(maxId) + 1, 0);
-  for (unsigned int i = 0; i < numNodes; ++i) {
+    numIds = std::max(numIds, std::size_t { leaf->stateId } + 1);
+  m_leafOfStateId.assign(numIds, nullptr);
+  m_indexOfStateId.assign(numIds, 0);
+  for (unsigned int i = 0; i < m_leaves.size(); ++i) {
     m_leafOfStateId[m_leaves[i]->stateId] = m_leaves[i];
     m_indexOfStateId[m_leaves[i]->stateId] = i;
   }
 
   m_firstLeaf = m_leaves.empty() ? nullptr : m_leaves[0];
-  for (unsigned int i = 0; i < numNodes && m_firstLeaf != nullptr; ++i) {
+  for (unsigned int i = 0; i < m_leaves.size() && m_firstLeaf != nullptr; ++i) {
     if (m_leaves[i] != m_firstLeaf + i)
       m_firstLeaf = nullptr;
   }
+}
 
-  // The state nodes of each physical node that relax to its other layers
-  const unsigned int numGroups = implicit.numGroups();
-  std::vector<unsigned int> numRelaxing(numGroups, 0);
-  for (unsigned int s = 0; s < numNodes; ++s) {
-    if (implicit.relaxScale[s] != 0.0)
-      ++numRelaxing[implicit.groupOfNode[s]];
-  }
-  m_relaxOffsets.assign(numGroups + 1, 0);
-  for (unsigned int group = 0; group < numGroups; ++group)
-    m_relaxOffsets[group + 1] = m_relaxOffsets[group] + numRelaxing[group];
-  m_relaxNodes.reserve(m_relaxOffsets[numGroups]);
-  m_relaxFlowScale.reserve(m_relaxOffsets[numGroups]);
-  for (unsigned int group = 0; group < numGroups; ++group) {
-    for (unsigned int i = implicit.groupOffsets[group]; i < implicit.groupOffsets[group + 1]; ++i) {
-      const unsigned int s = implicit.groupNodes[i];
-      if (implicit.relaxScale[s] != 0.0) {
+void VirtualLeafEdges::listRelaxingNodes()
+{
+  const ImplicitLinks& links = *m_links;
+  const auto numRelaxing = static_cast<std::size_t>(std::count_if(links.relaxScale.begin(), links.relaxScale.end(), [](double scale) { return scale != 0.0; }));
+  m_relaxNodes.reserve(numRelaxing);
+  m_relaxFlowScale.reserve(numRelaxing);
+  m_relaxOffsets.reserve(std::size_t { links.numGroups() } + 1);
+  m_relaxOffsets.push_back(0);
+  for (unsigned int group = 0; group < links.numGroups(); ++group) {
+    for (unsigned int i = links.groupOffsets[group]; i < links.groupOffsets[group + 1]; ++i) {
+      const unsigned int s = links.groupNodes[i];
+      if (links.relaxScale[s] != 0.0) {
         m_relaxNodes.push_back(s);
-        m_relaxFlowScale.push_back(implicit.relaxFlowScale[s]);
+        m_relaxFlowScale.push_back(links.relaxFlowScale[s]);
       }
     }
+    m_relaxOffsets.push_back(static_cast<unsigned int>(m_relaxNodes.size()));
   }
-  m_nodeScale.reserve(numNodes);
-  for (unsigned int s = 0; s < numNodes; ++s)
-    m_nodeScale.push_back({ implicit.relaxFlowScale[s] + implicit.intraFlowScale[s], implicit.groupOfNode[s], implicit.hasLinks(s) });
+}
 
-  m_outDegree.assign(numNodes, 0);
-  m_inDegree.assign(numNodes, 0);
-  m_layerOutDegree.assign(numNodes, 0);
-  m_layerInDegree.assign(numNodes, 0);
+void VirtualLeafEdges::countEdges()
+{
+  const ImplicitLinks& links = *m_links;
+  const unsigned int numNodes = links.numNodes();
+  m_outDegree.reserve(numNodes);
+  m_inDegree.reserve(numNodes);
+  m_layerOutDegree.reserve(numNodes);
+  m_layerInDegree.reserve(numNodes);
   for (unsigned int s = 0; s < numNodes; ++s) {
-    unsigned int outDegree = implicit.outDegree(s);
-    unsigned int layerOutDegree = implicit.hasLinks(s) ? implicit.intraDegree(s) : 0;
-    const auto first = implicit.targets.begin() + implicit.offsets[s];
-    const auto last = implicit.targets.begin() + implicit.offsets[s + 1];
-    const bool hasSelfLink = implicit.hasLinks(s) && std::binary_search(first, last, s);
-    if (hasSelfLink) {
-      --outDegree;
-      --layerOutDegree;
-    }
-    m_outDegree[s] = outDegree;
-    m_layerOutDegree[s] = layerOutDegree;
-    m_numEdges += outDegree;
-
     // An intra-layer link u -> s carries a link from u and from the other state nodes
     // of u's physical node that relax
     unsigned int inDegree = 0;
     unsigned int layerInDegree = 0;
-    for (unsigned int e = implicit.inOffsets[s]; e < implicit.inOffsets[s + 1]; ++e) {
-      const unsigned int u = implicit.inSources[e];
-      inDegree += numRelaxing[implicit.groupOfNode[u]];
-      if (implicit.relaxScale[u] == 0.0 && implicit.hasLinks(u))
-        ++inDegree;
-      if (implicit.hasLinks(u))
+    for (unsigned int e = links.inOffsets[s]; e < links.inOffsets[s + 1]; ++e) {
+      const unsigned int u = links.inSources[e];
+      const unsigned int group = links.groupOfNode[u];
+      inDegree += m_relaxOffsets[group + 1] - m_relaxOffsets[group];
+      if (links.hasLinks(u)) {
         ++layerInDegree;
+        if (links.relaxScale[u] == 0.0)
+          ++inDegree;
+      }
     }
-    if (hasSelfLink) {
-      --inDegree;
-      --layerInDegree;
-    }
-    m_inDegree[s] = inDegree;
-    m_layerInDegree[s] = layerInDegree;
+
+    const auto first = links.targets.begin() + links.offsets[s];
+    const auto last = links.targets.begin() + links.offsets[s + 1];
+    const unsigned int numSelfLinks = links.hasLinks(s) && std::binary_search(first, last, s) ? 1 : 0;
+    m_outDegree.push_back(links.outDegree(s) - numSelfLinks);
+    m_inDegree.push_back(inDegree - numSelfLinks);
+    m_layerOutDegree.push_back((links.hasLinks(s) ? links.intraDegree(s) : 0) - numSelfLinks);
+    m_layerInDegree.push_back(layerInDegree - numSelfLinks);
+    m_numEdges += m_outDegree.back();
+  }
+}
+
+void VirtualLeafEdges::sortLinksBySource()
+{
+  // With room for a link from the node to itself, and for the one more that is written
+  const unsigned int maxInDegree = m_inDegree.empty() ? 0 : *std::max_element(m_inDegree.begin(), m_inDegree.end());
+  std::vector<unsigned int> sources(std::size_t { maxInDegree } + 2);
+  std::vector<double> flows(sources.size());
+
+  const unsigned int numNodes = m_links->numNodes();
+  unsigned int maxLinks = 0;
+  m_orderOffsets.reserve(std::size_t { numNodes } + 1);
+  m_orderOffsets.push_back(0);
+  for (unsigned int t = 0; t < numNodes; ++t) {
+    const unsigned int numLinks = gatherLinksTo(t, sources.data(), flows.data());
+    maxLinks = std::max(maxLinks, numLinks);
+    m_orderOffsets.push_back(m_orderOffsets.back() + numLinks);
   }
 
-  // The order of each node's gathered links by source
-  std::size_t maxLinks = 0;
-  std::size_t sumLinks = 0;
-  m_orderOffsets.assign(static_cast<std::size_t>(numNodes) + 1, 0);
-  {
-    std::vector<unsigned int> sources;
-    std::vector<double> flows;
+  const auto fill = [&](auto& order) {
+    using Position = typename std::remove_reference<decltype(order)>::type::value_type;
+    order.reserve(m_orderOffsets.back());
+    std::vector<std::uint64_t> keys; // The source in the high half, and the place in the low
     for (unsigned int t = 0; t < numNodes; ++t) {
-      // One more than the node's edges with a link from the node to itself
-      const std::size_t numLinks = m_inDegree[t] + std::size_t { 1 };
-      if (sources.size() < numLinks + 1) {
-        sources.resize(numLinks + 1);
-        flows.resize(numLinks + 1);
-      }
-      const std::size_t found = gatherLinksTo(t, sources.data(), flows.data());
-      maxLinks = std::max(maxLinks, found);
-      sumLinks += found;
-      m_orderOffsets[t + 1] = sumLinks;
+      const unsigned int numLinks = gatherLinksTo(t, sources.data(), flows.data());
+      keys.resize(numLinks);
+      for (unsigned int i = 0; i < numLinks; ++i)
+        keys[i] = (std::uint64_t { sources[i] } << 32) | i;
+      // The state nodes of different physical nodes are different, so no source repeats
+      std::sort(keys.begin(), keys.end());
+      for (const auto key : keys)
+        order.push_back(static_cast<Position>(key & 0xffffffffU));
     }
-    const auto fill = [&](auto& order) {
-      using Position = typename std::remove_reference<decltype(order)>::type::value_type;
-      order.resize(sumLinks);
-      std::vector<std::uint64_t> keys;
-      for (unsigned int t = 0; t < numNodes; ++t) {
-        const std::size_t numLinks = gatherLinksTo(t, sources.data(), flows.data());
-        keys.resize(numLinks);
-        for (std::size_t i = 0; i < numLinks; ++i)
-          keys[i] = (static_cast<std::uint64_t>(sources[i]) << 32) | i;
-        // The state nodes of different physical nodes are different, so no source repeats
-        std::sort(keys.begin(), keys.end());
-        Position* place = order.data() + m_orderOffsets[t];
-        for (std::size_t i = 0; i < numLinks; ++i)
-          place[i] = static_cast<Position>(keys[i] & 0xffffffffU);
-      }
-    };
-    if (maxLinks <= std::numeric_limits<std::uint8_t>::max()) {
-      fill(m_order8);
-    } else if (maxLinks <= std::numeric_limits<std::uint16_t>::max()) {
-      fill(m_order16);
-    } else {
-      fill(m_order32);
-    }
-  }
+  };
+  if (maxLinks <= std::numeric_limits<std::uint8_t>::max())
+    fill(m_order8);
+  else if (maxLinks <= std::numeric_limits<std::uint16_t>::max())
+    fill(m_order16);
+  else
+    fill(m_order32);
 }
 
 unsigned int VirtualLeafEdges::gatherLinksTo(unsigned int t, unsigned int* sources, double* flows) const noexcept
