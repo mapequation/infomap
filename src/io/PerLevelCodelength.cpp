@@ -120,10 +120,7 @@ void aggregatePerLevelCodelength(const InfoNode& parent, std::vector<detail::Per
   for (auto& module : parent) {
     if (module.isLeaf())
       continue;
-    if (module.getInfomapRoot() != nullptr)
-      aggregatePerLevelCodelength(*module.getInfomapRoot(), perLevelStat, level + 1);
-    else
-      aggregatePerLevelCodelength(module, perLevelStat, level + 1);
+    aggregatePerLevelCodelength(module, perLevelStat, level + 1);
   }
 }
 

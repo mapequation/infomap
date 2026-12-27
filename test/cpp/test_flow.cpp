@@ -2079,7 +2079,7 @@ MultilayerSearchResult multilayerSearch(const std::vector<MultilayerIntraLink>& 
     result.partition = infomap::test::canonicalPartition(result.modules);
     result.codelength = im.codelength();
     result.factored = im.network().haveImplicitLinks();
-    result.edgesOnDemand = im.haveVirtualLeafEdges();
+    result.edgesOnDemand = im.search().haveVirtualLeafEdges();
   }
   result.log = captured.str();
   return result;
@@ -2121,7 +2121,7 @@ struct LeafEdge {
 void checkLeafEdgesAreThoseOfTheListedLinks(InfomapWrapper& im)
 {
   REQUIRE(im.network().haveImplicitLinks());
-  REQUIRE(im.haveVirtualLeafEdges());
+  REQUIRE(im.search().haveVirtualLeafEdges());
 
   const auto& leaves = im.leafNodes();
   std::vector<std::vector<LeafEdge>> outLinks(leaves.size());
@@ -2133,30 +2133,30 @@ void checkLeafEdgesAreThoseOfTheListedLinks(InfomapWrapper& im)
     inLinks[target].push_back({ leaves[source]->stateId, flow * im.getConfig().markovTime });
   });
 
-  infomap::InfomapBase::EdgeScratch scratch;
+  infomap::PartitionSearch::EdgeScratch scratch;
   std::size_t numEdges = 0;
   for (std::size_t i = 0; i < leaves.size(); ++i) {
     CAPTURE(i);
     infomap::InfoNode& leaf = *leaves[i];
-    CHECK(im.hasVirtualEdges(leaf));
+    CHECK(im.search().hasVirtualEdges(leaf));
     CHECK(leaf.outDegree() == 0);
     CHECK(leaf.inDegree() == 0);
 
     std::vector<LeafEdge> outEdges;
-    for (const infomap::InfoEdge& edge : im.outEdges(leaf, scratch))
+    for (const infomap::InfoEdge& edge : im.search().outEdges(leaf, scratch))
       outEdges.push_back({ edge.neighbour->stateId, edge.flow });
     CHECK(outEdges == outLinks[i]);
-    CHECK(im.outDegree(leaf) == outLinks[i].size());
+    CHECK(im.search().outDegree(leaf) == outLinks[i].size());
 
     std::vector<LeafEdge> inEdges;
-    for (const infomap::InfoEdge& edge : im.inEdges(leaf, scratch))
+    for (const infomap::InfoEdge& edge : im.search().inEdges(leaf, scratch))
       inEdges.push_back({ edge.neighbour->stateId, edge.flow });
     CHECK(inEdges == inLinks[i]);
-    CHECK(im.inDegree(leaf) == inLinks[i].size());
+    CHECK(im.search().inDegree(leaf) == inLinks[i].size());
     numEdges += outEdges.size();
   }
   // The module nodes store edges, as do the leaf nodes of the expansion
-  CHECK_FALSE(im.hasVirtualEdges(im.root()));
+  CHECK_FALSE(im.search().hasVirtualEdges(im.root()));
   CHECK(numEdges > 0);
 }
 

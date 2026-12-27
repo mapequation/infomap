@@ -10,87 +10,50 @@
 #ifndef INFOMAP_BASE_H_
 #define INFOMAP_BASE_H_
 
-#include "InfoEdge.h"
 #include "InfoNode.h"
-#include "ModuleSnapshot.h"
-#include "ObjectPool.h"
-#include "InfomapOptimizerBase.h"
-#include "VirtualLeafEdges.h"
 #include "iterators/InfomapIterator.h"
-#include "../network/ClusterMap.h"
 #include "../io/Config.h"
-#include "../network/Network.h"
 #include "../io/Output.h"
 #include "../io/RunMetadata.h"
-#include "../utils/Log.h"
+#include "../network/ClusterMap.h"
+#include "../network/Network.h"
+#include "../search/PartitionSearch.h"
+#include "../search/RunControl.h"
 #include "../utils/Date.h"
-#include "../utils/Random.h"
+#include "../utils/Log.h"
 #include "../utils/Stopwatch.h"
 
-#include <algorithm>
-#include <vector>
-#include <deque>
 #include <map>
-#include <array>
-#include <atomic>
-#include <stdexcept>
-#include <limits>
-#include <memory>
-#include <string>
-#include <thread>
 #include <ostream>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
 
 namespace infomap {
 
 namespace detail {
-  class PartitionQueue;
-  struct PartitionTaskRecord;
   struct PerLevelStat;
 } // namespace detail
 
-// Cooperative cancellation hook (issue #412). Return true to stop the run at the
-// next checkpoint. Invoked only on the owner thread, so it is safe to enter
-// host-language APIs (R_CheckUserInterrupt, PyErr_CheckSignals) from it.
-using InterruptCallback = bool (*)(void* userData);
-
-// Thrown out of run() on cancellation; std::runtime_error so existing
-// catch(std::exception) unwinding still applies.
-class InterruptionError : public std::runtime_error {
-public:
-  InterruptionError() : std::runtime_error("Infomap run interrupted.") {}
-};
-
+/**
+ * Infomap for one network: the network, the settings, and the partition of the last run.
+ *
+ * A run is a RunSession, which calculates the flow and searches for the partition a number of
+ * times. The search and the tree of the partition are in a PartitionSearch, so most of the
+ * functions here pass a question on to that.
+ */
 class InfomapBase {
-  template <typename Objective>
-  friend class InfomapOptimizer;
-
-  // An instance for the search in a part of the tree of another one, without its objective.
-  // It shares the run of the parent: the random number engine, the cancel flag and, so that a
-  // signal is still polled while the parent waits, the interrupt handler and the owner thread.
-  InfomapBase(const InfomapBase& parent, const Config& conf);
-
-  // The engine takes 32 bits, so two seeds that differ only above those give the same run.
-  static unsigned int engineSeed(const Config& conf) { return static_cast<unsigned int>(conf.seedToRandomNumberGenerator); }
-
-  void initOptimizer();
-
-  // First, since the members below are made from it
-  Config m_config;
-
 public:
-  using PartitionQueue = detail::PartitionQueue;
-
-  InfomapBase() { initOptimizer(); }
+  InfomapBase() : InfomapBase(Config()) {}
 
   // No Log::precision here: --parallel-trials workers are constructed inside OpenMP
   // regions, and the precision is process-global stream state. The main instance sets
   // it when it runs.
-  explicit InfomapBase(const Config& conf) : m_config(conf), m_network(conf), m_rand(engineSeed(conf)) { initOptimizer(); }
+  explicit InfomapBase(const Config& conf) : m_search(conf, m_runControl), m_network(conf) {}
 
-  explicit InfomapBase(const std::string& flags, bool isCli = false) : m_config(flags, isCli), m_rand(engineSeed(m_config))
+  explicit InfomapBase(const std::string& flags, bool isCli = false) : InfomapBase(Config(flags, isCli))
   {
-    initOptimizer();
-    m_network.setConfig(m_config);
     m_initialParameters = m_currentParameters = flags;
   }
 
@@ -100,14 +63,12 @@ public:
   // Settings and random numbers
   // ===================================================
 
-  Config& getConfig() noexcept { return m_config; }
-  const Config& getConfig() const noexcept { return m_config; }
+  Config& getConfig() noexcept { return m_search.getConfig(); }
+  const Config& getConfig() const noexcept { return m_search.getConfig(); }
 
   InfomapBase& setConfig(const Config& conf)
   {
-    // Only the settings: an injected random number engine stays, and is reseeded
-    m_config = conf;
-    m_rand.seed(engineSeed(conf));
+    m_search.setConfig(conf);
     Log::precision(conf.verboseNumberPrecision);
     return *this;
   }
@@ -140,79 +101,79 @@ public:
   template <typename Engine>
   InfomapBase& setRandomEngine(Engine engine)
   {
-    m_rand.setEngine(std::move(engine));
-    m_rand.seed(engineSeed(m_config));
+    m_search.setRandomEngine(std::move(engine));
     return *this;
   }
 #endif
 
   InfomapBase& reseed(unsigned int seed)
   {
-    m_rand.seed(seed);
+    m_search.reseed(seed);
     return *this;
   }
 
   InfomapBase& setNumTrials(unsigned int N)
   {
-    m_config.numTrials = N;
+    getConfig().numTrials = N;
     return *this;
   }
 
   InfomapBase& setVerbosity(unsigned int level)
   {
-    m_config.verbosity = level;
+    getConfig().verbosity = level;
     return *this;
   }
 
   InfomapBase& setTwoLevel(bool value)
   {
-    m_config.twoLevel = value;
+    getConfig().twoLevel = value;
     return *this;
   }
 
   InfomapBase& setTuneIterationLimit(unsigned int value)
   {
-    m_config.tuneIterationLimit = value;
+    getConfig().tuneIterationLimit = value;
     return *this;
   }
 
   InfomapBase& setFastHierarchicalSolution(unsigned int level)
   {
-    m_config.fastHierarchicalSolution = level;
+    getConfig().fastHierarchicalSolution = level;
     return *this;
   }
 
   InfomapBase& setOnlySuperModules(bool value)
   {
-    m_config.onlySuperModules = value;
+    getConfig().onlySuperModules = value;
     return *this;
   }
 
   InfomapBase& setNoCoarseTune(bool value)
   {
-    m_config.noCoarseTune = value;
+    getConfig().noCoarseTune = value;
     return *this;
   }
 
   InfomapBase& setNoInfomap(bool value = true)
   {
-    m_config.noInfomap = value;
+    getConfig().noInfomap = value;
     return *this;
   }
 
   InfomapBase& setMarkovTime(double codeRate)
   {
-    m_config.markovTime = codeRate;
+    getConfig().markovTime = codeRate;
     return *this;
   }
 
   InfomapBase& setDirected(bool value)
   {
-    m_config.directed = value;
-    if (m_config.directed && m_config.isUndirectedFlow()) {
-      m_config.flowModel = FlowModel::directed;
-    } else if (!m_config.directed && !m_config.isUndirectedFlow()) {
-      m_config.flowModel = FlowModel::undirected;
+    auto& config = getConfig();
+    config.directed = value;
+    if (config.directed && config.isUndirectedFlow()) {
+      config.flowModel = FlowModel::directed;
+    } else if (!config.directed && !config.isUndirectedFlow()) {
+      config.flowModel = FlowModel::undirected;
     }
     return *this;
   }
@@ -244,80 +205,52 @@ public:
   Network& network() { return m_network; }
   const Network& network() const { return m_network; }
 
-  InfoNode& root() { return m_root; }
-  const InfoNode& root() const { return m_root; }
+  InfoNode& root() { return m_search.root(); }
+  const InfoNode& root() const { return m_search.root(); }
 
-  unsigned int numLeafNodes() const { return static_cast<unsigned int>(m_leafNodes.size()); }
+  unsigned int numLeafNodes() const { return m_search.numLeafNodes(); }
 
-  const std::vector<InfoNode*>& leafNodes() const { return m_leafNodes; }
+  const std::vector<InfoNode*>& leafNodes() const { return m_search.leafNodes(); }
 
 #ifndef SWIG
-  // The edges of a node. The leaf nodes of a network with its links in factored form have
-  // none of their own (see VirtualLeafEdges): theirs are written to the scratch space and
-  // are valid until it is used again. Every other node returns the edges it stores.
-  //
-  // While the search stays within the layers (--multilayer-layerwise-start), those leaf
-  // nodes have the edges of their own layer only, and so have the modules built from them.
-  using EdgeScratch = VirtualLeafEdges::Scratch;
-  bool haveVirtualLeafEdges() const noexcept { return m_virtualLeafEdges != nullptr; }
-  bool hasVirtualEdges(const InfoNode& node) const noexcept { return m_virtualLeafEdges != nullptr && m_virtualLeafEdges->owns(node); }
-  bool searchesWithinLayers() const noexcept { return m_searchesWithinLayers; }
-  InfoNode::edge_iterator_wrapper outEdges(InfoNode& node, EdgeScratch& scratch) const
-  {
-    return hasVirtualEdges(node) ? m_virtualLeafEdges->outEdges(node, scratch, leafEdgeScope()) : node.outEdges();
-  }
-  InfoNode::edge_iterator_wrapper inEdges(InfoNode& node, EdgeScratch& scratch) const
-  {
-    return hasVirtualEdges(node) ? m_virtualLeafEdges->inEdges(node, scratch, leafEdgeScope()) : node.inEdges();
-  }
-  unsigned int outDegree(const InfoNode& node) const noexcept
-  {
-    return hasVirtualEdges(node) ? m_virtualLeafEdges->outDegree(node, leafEdgeScope()) : node.outDegree();
-  }
-  unsigned int inDegree(const InfoNode& node) const noexcept
-  {
-    return hasVirtualEdges(node) ? m_virtualLeafEdges->inDegree(node, leafEdgeScope()) : node.inDegree();
-  }
-  unsigned int degree(const InfoNode& node) const noexcept { return outDegree(node) + inDegree(node); }
+  // The search that found the partition, and its tree
+  const PartitionSearch& search() const noexcept { return m_search; }
 #endif
 
-  unsigned int numTopModules() const { return m_root.childDegree(); }
+  unsigned int numTopModules() const { return m_search.numTopModules(); }
 
-  unsigned int numActiveModules() const { return m_optimizer->numActiveModules(); }
+  unsigned int numActiveModules() const { return m_search.numActiveModules(); }
 
-  unsigned int numNonTrivialTopModules() const { return m_numNonTrivialTopModules; }
+  unsigned int numNonTrivialTopModules() const { return m_search.numNonTrivialTopModules(); }
 
-  bool haveModules() const { return !m_root.isLeaf() && !m_root.firstChild->isLeaf(); }
+  bool haveModules() const { return m_search.haveModules(); }
 
-  bool haveNonTrivialModules() const { return numNonTrivialTopModules() > 0; }
+  bool haveNonTrivialModules() const { return m_search.haveNonTrivialModules(); }
 
   /**
    * Number of node levels below the root, counted over every branch, 1 if no modules.
    * Alias of maxTreeDepth. This is the depth the summary, the tree writer and the JSON
-   * output report, so it is what any other report of a depth should use (#1036).
+   * output report, so it is what any other report of a depth should use.
    */
-  unsigned int numLevels() const;
+  unsigned int numLevels() const { return maxTreeDepth(); }
 
-  /**
-   * Get maximum depth of any child in the tree, following possible sub Infomap instances
-   */
-  unsigned int maxTreeDepth() const;
+  unsigned int maxTreeDepth() const { return m_search.maxTreeDepth(); }
 
-  double getCodelength() const { return objective().getCodelength(); }
+  double getCodelength() const { return m_search.getCodelength(); }
 
-  double getMetaCodelength(bool unweighted = false) const { return objective().getMetaCodelength(unweighted); }
+  double getMetaCodelength(bool unweighted = false) const { return m_search.objective().getMetaCodelength(unweighted); }
 
-  double codelength() const { return m_hierarchicalCodelength; }
+  double codelength() const { return m_search.getHierarchicalCodelength(); }
 
   const std::vector<double>& codelengths() const { return m_codelengths; }
 
-  double getIndexCodelength() const { return objective().getIndexCodelength(); }
+  double getIndexCodelength() const { return m_search.getIndexCodelength(); }
 
-  double getModuleCodelength() const { return m_hierarchicalCodelength - objective().getIndexCodelength(); }
+  double getModuleCodelength() const { return codelength() - getIndexCodelength(); }
 
-  double getHierarchicalCodelength() const { return m_hierarchicalCodelength; }
+  double getHierarchicalCodelength() const { return codelength(); }
 
-  double getOneLevelCodelength() const { return m_oneLevelCodelength; }
+  double getOneLevelCodelength() const { return m_search.getOneLevelCodelength(); }
 
 #ifndef SWIG
   // The seed the run was configured with, which is not the same as reading
@@ -330,7 +263,7 @@ public:
   //
   // Guarded from SWIG so it is not exposed as a new binding, the same way
   // getReferenceOneLevelCodelength above is: the output writer is its only caller.
-  unsigned long baseSeed() const { return m_haveBaseSeed ? m_baseSeed : m_config.seedToRandomNumberGenerator; }
+  unsigned long baseSeed() const { return m_haveBaseSeed ? m_baseSeed : getConfig().seedToRandomNumberGenerator; }
 
   // Identity of every result-affecting input file and of the effective config,
   // captured once when a run starts so every artifact the run writes -- the
@@ -347,15 +280,15 @@ public:
 #ifndef SWIG
   // One-level reference reported to the user. In lossy mode this is the lossless
   // L_1 = H(p_alpha) (a lambda-independent upper bound), not the lambda-dependent
-  // corrected one-module objective that m_oneLevelCodelength holds for the optimizer.
+  // corrected one-module objective that getOneLevelCodelength() holds for the optimizer.
   // Guarded from SWIG so it is not exposed as a new binding; callers below use it.
   double getReferenceOneLevelCodelength() const
   {
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-    if (m_config.lossy)
-      return objective().getOneLevelLossless();
+    if (getConfig().lossy)
+      return m_search.objective().getOneLevelLossless();
 #endif
-    return m_oneLevelCodelength;
+    return getOneLevelCodelength();
   }
 #endif
 
@@ -373,21 +306,21 @@ public:
   }
 #endif
 
-  double getEntropyRate() { return m_entropyRate; }
+  double getEntropyRate() { return m_search.entropyRate(); }
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-  double getLossyRate() const { return objective().getLossyRate(); }
-  double getLossyDistortion() const { return objective().getLossyDistortion(); }
-  double getLossyOneLevelLossless() const { return objective().getOneLevelLossless(); }
+  double getLossyRate() const { return m_search.objective().getLossyRate(); }
+  double getLossyDistortion() const { return m_search.objective().getLossyDistortion(); }
+  double getLossyOneLevelLossless() const { return m_search.objective().getOneLevelLossless(); }
   // 1-based indices of the top modules that are noise modules (l_i > lambda * H_i).
-  std::vector<unsigned int> noiseTopModules() const;
+  std::vector<unsigned int> noiseTopModules() const { return m_search.noiseTopModules(); }
 #endif
-  double getMaxEntropy() { return m_maxEntropy; }
-  double getMaxFlow() { return m_maxFlow; }
+  double getMaxEntropy() { return m_search.maxEntropy(); }
+  double getMaxFlow() { return m_search.maxFlow(); }
 
   const Date& getStartDate() const { return m_startDate; }
   const Stopwatch& getElapsedTime() const { return m_elapsedTime; }
 
-  std::vector<InfoNode*>& activeNetwork() const { return *m_activeNetwork; }
+  std::vector<InfoNode*>& activeNetwork() const { return m_search.activeNetwork(); }
 
   std::map<unsigned int, std::vector<unsigned int>> getMultilevelModules(bool states = false);
 
@@ -397,7 +330,7 @@ public:
 
   std::ostream& toString(std::ostream& out) const
   {
-    objective().print(out);
+    m_search.objective().print(out);
     return out;
   }
 
@@ -482,27 +415,24 @@ public:
   // InterruptionError. No handler = unchanged behavior.
   InfomapBase& setInterruptHandler(InterruptCallback callback, void* userData = nullptr)
   {
-    m_interruptCallback = callback;
-    m_interruptUserData = userData;
+    m_runControl.setInterruptHandler(callback, userData);
     return *this;
   }
 
   InfomapBase& clearInterruptHandler()
   {
-    m_interruptCallback = nullptr;
-    m_interruptUserData = nullptr;
+    m_runControl.setInterruptHandler(nullptr, nullptr);
     return *this;
   }
 
-  bool hasInterruptHandler() const { return m_interruptCallback != nullptr; }
+  bool hasInterruptHandler() const { return m_runControl.hasInterruptHandler(); }
 
   // Thread-safe push to cancel an in-progress run, observed at the next
   // checkpoint. A request made before run() is cleared at run entry (so it does
-  // not pre-cancel a fresh run). Relaxed (no companion data) — ordering comes
-  // from the OpenMP joins.
-  void requestInterrupt() noexcept { m_cancel->store(true, std::memory_order_relaxed); }
+  // not pre-cancel a fresh run).
+  void requestInterrupt() noexcept { m_runControl.requestInterrupt(); }
 
-  bool interruptRequested() const noexcept { return m_cancel->load(std::memory_order_relaxed); }
+  bool interruptRequested() const noexcept { return m_runControl.isInterruptRequested(); }
 
 private:
   class RunSession;
@@ -511,125 +441,11 @@ private:
                                        const std::vector<unsigned int>& nodeIds,
                                        const std::vector<unsigned int>& moduleIds);
 
-  // A partition resolved against the leaf network: a module index per leaf node,
-  // ready for initPartition(modules). Depends only on the partition and the
-  // network, so a run resolves once and every trial, serial or parallel, reuses it.
-  struct ResolvedPartition {
-    std::vector<unsigned int> modules;
-    DuplicateClusterIds duplicates; // over the rows that reach a leaf node
-  };
-
-  // Map the rows' ids to leaf nodes, the last row winning for a repeated node;
-  // number the modules by ascending module id, counting only ids that got a
-  // node; and place the nodes no row reached. Layer ids, if any, are resolved
-  // through the network's (layer, node) -> state id map.
-  ResolvedPartition resolvePartition(const PartitionRows& partition, const Network& network) const;
+  // A worker of parallel trials, which stops when the run that it is a part of does
+  InfomapBase(const Config& conf, RunControl& control) : m_search(conf, control), m_network(conf) { m_search.leaveInterruptHandler(); }
 
   /**
-   * Depth of the leftmost branch: follows firstChild to the first leaf. O(depth) where
-   * numLevels is O(nodes), which is why the search uses it -- consolidateModules alone
-   * calls it ~270k times per web-NotreDame trial. It equals numLevels only on a
-   * uniform-depth tree, which every one of its call sites has by construction: they run
-   * inside the per-module optimization, below the point where sub-Infomap results are
-   * stitched in and make the tree ragged. Measured over the test suite and the benchmark
-   * networks, the two never disagreed at any of those sites. Never report this value --
-   * that is the bug in #1036.
-   */
-  unsigned int depthOfFirstLeaf() const;
-
-  // Room for that many more tree nodes, side by side in memory
-  void reserveNodes(std::size_t numNodes) { m_nodePool.reserve(numNodes); }
-
-  // Allocate a tree node from this instance's pool and stamp its owning pool
-  // back-pointer so node-local teardown (deleteChildren / remove /
-  // replaceWithChildren) can reclaim it without an InfomapBase handle.
-  template <typename... Args>
-  InfoNode& allocNode(Args&&... args)
-  {
-    InfoNode& node = *m_nodePool.alloc(std::forward<Args>(args)...);
-    node.m_pool = &m_nodePool;
-    return node;
-  }
-
-  bool isFullNetwork() const { return m_isMain && m_aggregationLevel == 0; }
-  bool isFirstLoop() const { return m_tuneIterationIndex == 0 && isFullNetwork(); }
-
-  // Make the instance that partitions one module, owned by the node of the module
-  InfomapBase& makeSubInfomap(InfoNode& module) const { return makeSubInfomap(module, m_config.forSubInfomap()); }
-  InfomapBase& makeSubInfomap(InfoNode& module, const Config& conf) const;
-
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-  // Whether a top module of a lossy run is noise: its naming cost
-  // l_i = plogp(P_i) - sum_alpha plogp(p_alpha) exceeds lambda * H_i. The per-module leaf
-  // sums (P_i, F_i, H_i) are carried on the module node by consolidateModules.
-  bool isLossyNoiseModule(const InfoNode& module) const;
-#endif
-
-  // Make the sub-Infomap that proposes sub-modules of a module for coarse-tune. Lossy: a noise
-  // module is split with the standard map equation. A lossy sub-search keeps a noise module
-  // whole, since every split costs names the noise module saves, so the module-level moves
-  // could never take a community back out of it; the near-collapse modules of the noise
-  // seeding got stuck that way. The sub-modules are only proposals: the moves that
-  // follow are scored with the lossy objective.
-  InfomapBase& makeCoarseTuneSubInfomap(InfoNode& module) const;
-
-  // Make the instance that finds modules of the top modules, owned by the given node
-  InfomapBase& makeSuperInfomap(InfoNode& owner) const;
-
-  bool isMainInfomap() const { return m_isMain; }
-
-  bool haveHardPartition() const { return !m_originalLeafNodes.empty(); }
-
-  // Share the cancel flag and the largest-team count with a sub/worker Infomap.
-  // The callback is NOT inherited here — a parallel-trial worker only reads the flag.
-  InfomapBase& inheritRuntimeContext(const InfomapBase& other)
-  {
-    m_cancel = other.m_cancel;
-    m_largestTeam = other.m_largestTeam;
-    return *this;
-  }
-
-  // Any thread, from inside a parallel region: record the size of its team. The
-  // largest one is the timing report's threads_used, so that field counts the
-  // threads the run actually started rather than predicting them (#1145).
-  void recordTeamSize(unsigned int threads) noexcept
-  {
-    auto largest = m_largestTeam->load(std::memory_order_relaxed);
-    while (threads > largest && !m_largestTeam->compare_exchange_weak(largest, threads, std::memory_order_relaxed)) {
-    }
-  }
-
-  // Flag-only, any thread. Call only where a throw can unwind legally — NOT
-  // inside an OpenMP structured block.
-  void checkCancelled() const
-  {
-    if (m_cancel->load(std::memory_order_relaxed))
-      throw InterruptionError();
-  }
-
-  // The thread-id guard keeps the callback off worker threads even when this
-  // object's methods run inside the task graph (off-thread it is a flag check).
-  void pollInterrupt()
-  {
-    if (m_interruptCallback != nullptr
-        && std::this_thread::get_id() == m_ownerThreadId
-        && m_interruptCallback(m_interruptUserData))
-      m_cancel->store(true, std::memory_order_relaxed);
-    checkCancelled();
-  }
-
-  // ===================================================
-  // Run: *
-  // ===================================================
-
-  InfomapBase& initNetwork(Network& network);
-  InfomapBase& initNetwork(InfoNode& parent, bool asSuperNetwork = false, bool onlyLinkedNodes = false);
-
-  void generateSubNetwork(Network& network);
-  void generateSubNetwork(InfoNode& parent, bool onlyLinkedNodes = false);
-
-  /**
-   * Init categorical meta data on all nodes from a file with the following format:
+   * Read the categories of the nodes from a file with the following format:
    * # nodeId metaData
    * 1 1
    * 2 1
@@ -638,379 +454,9 @@ private:
    * 5 3
    *
    */
-  InfomapBase& initMetaData(const std::string& metaDataFile);
-
-  /**
-   * Provide an initial partition of the network.
-   *
-   * @param clusterDataFile A .clu, .tree or .ftree file containing cluster data.
-   * Tree input may be physical or state-level on higher-order networks.
-   * @param hard If true, the provided clusters will not be splitted. This reduces the
-   * effective network size during the optimization phase but the hard partitions are
-   * after that replaced by the original nodes.
-   */
-  InfomapBase& initPartition(const std::string& clusterDataFile, bool hard = false, const Network* network = nullptr);
-
-#ifndef SWIG
-  /**
-   * Apply cluster data that has already been parsed. A run parses --cluster-data
-   * once and applies it from here in every trial, so the file is read exactly
-   * once however many trials there are (#1072). Not binding API: the bindings
-   * set clusterDataFile and let the run do this.
-   */
-  InfomapBase& initPartition(const ClusterMap& clusterData, bool hard = false, const std::vector<unsigned int>* resolvedModules = nullptr);
-
-  /**
-   * Provide an initial partition of the network, resolved against the leaf network
-   * here (see resolvePartition).
-   *
-   * @param partition (node id, module id) rows, doesn't have to be complete
-   * @param hard If true, the provided clusters will not be splitted. This reduces the
-   * effective network size during the optimization phase but the hard partitions are
-   * after that replaced by the original nodes.
-   */
-  InfomapBase& initPartition(const PartitionRows& partition, bool hard = false);
-
-  [[deprecated("use initPartition(const PartitionRows&, bool)")]] InfomapBase& initPartition(const std::map<unsigned int, unsigned int>& clusterIds, bool hard = false)
-  {
-    PartitionRows partition;
-    partition.nodeIds.reserve(clusterIds.size());
-    partition.moduleIds.reserve(clusterIds.size());
-    for (const auto& nodeModule : clusterIds) {
-      partition.nodeIds.push_back(nodeModule.first);
-      partition.moduleIds.push_back(nodeModule.second);
-    }
-    return initPartition(partition, hard);
-  }
-#endif
-
-  /**
-   * Provide an initial partition of the network.
-   *
-   * @param clusters Each sub-vector contain node IDs for all nodes that should be merged.
-   * @param hard If true, the provided clusters will not be splitted. This reduces the
-   * effective network size during the optimization phase but the hard partitions are
-   * after that replaced by the original nodes.
-   */
-  InfomapBase& initPartition(std::vector<std::vector<unsigned int>>& clusters, bool hard = false);
-
-  /**
-   * Provide an initial partition of the network.
-   *
-   * @param modules Module indices for each node
-   */
-  InfomapBase& initPartition(const std::vector<unsigned int>& modules, bool hard = false);
-
-  /**
-   * Provide an initial hierarchical partition of the network
-   *
-   * @param tree A tree path for each node
-   */
-  InfomapBase& initTree(const NodePaths& tree);
-
-  //! Reject cluster data that gives a module both a leaf and a sub-module as children.
-  //! Call this where a tree is parsed from input; initTree does not, because it also
-  //! materializes engine-generated trees, which cannot have that shape (#990).
-  static void validateClusterDataTreeShape(const NodePaths& tree);
-
-#ifndef SWIG
-  //! Apply a tree parsed from input: a .tree/.ftree file or JSON node paths. A hard
-  //! partition from a tree must be one level deep, and is applied as from a .clu file.
-  InfomapBase& initTreeInput(const NodePaths& tree, bool hard);
-#endif
-
-  /**
-   * Normalize tree leaf ids so the leaf id always identifies a state node in
-   * m_leafNodes. For higher-order networks, physical-id rows are expanded by
-   * mapping each physical id to all state ids that share it.
-   *
-   * @param tree Tree paths as parsed from a .tree/.ftree cluster file.
-   * @param numNodesNotInNetwork Output count of physical ids that don't match any state node.
-   */
-  NodePaths normalizeTreePaths(const TreePaths& tree, unsigned int& numNodesNotInNetwork) const;
-
-  void init();
-
-  // The scale of enter and exit flow. They are built from link flow scaled by the Markov time, so
-  // their rounding grows with it, and so does the tolerance of every check on them (#1192).
-  double rateScale() const { return std::max(1.0, m_config.markovTime); }
-
-  // Flow invariants of the tree under `root`: total flow, no negative flow, enter and exit
-  // flow that balance at every module, and module flow that equals the sum of its children.
-  // Throws InfomapError naming `phase` on the first violation. Compiled in only when
-  // INFOMAP_CHECK_INVARIANTS is set (debug, sanitizer and fuzz builds); a no-op otherwise.
-#if INFOMAP_CHECK_INVARIANTS
-  void checkInvariants(const InfoNode& root, const char* phase) const;
-  // Throws the InfomapOptimizer::checkMoveDelta violation, formatted here rather than in the header.
-  [[noreturn]] void failMoveDelta(const char* where, double predictedDelta, double actualDelta) const;
-  // The codelength the search tracked must be the one the objective prices on the partition it
-  // ended on, and the codelength that recursivePartition compared for a module must be the one
-  // of the subtree it kept (#1279). Throws InfomapError naming `phase` on a mismatch.
-  void checkCodelength(double tracked, double priced, const char* phase) const;
-  void checkPartitionCodelength() const;
-#else
-  void checkInvariants(const InfoNode& /*root*/, const char* /*phase*/) const {}
-#endif
-
-  void runPartition()
-  {
-    if (m_config.twoLevel)
-      partition();
-    else
-      hierarchicalPartition();
-  }
-
-  void restoreHardPartition();
+  void initMetaData(const std::string& metaDataFile) { m_network.readMetaData(metaDataFile); }
 
   void writeResult(int trial = -1);
-
-  // ===================================================
-  // runPartition: *
-  // ===================================================
-
-  void hierarchicalPartition();
-
-  void partition();
-
-  // ===================================================
-  // runPartition: init: *
-  // ===================================================
-
-  /**
-   * Done in network?
-   */
-  void initEnterExitFlow();
-
-  void aggregateFlowValuesFromLeafToRoot();
-
-  // Init terms that is constant for the whole network
-  // What the search minimizes, with its running terms
-  MapEquationBase& objective() { return m_optimizer->objective(); }
-  const MapEquationBase& objective() const { return m_optimizer->objective(); }
-
-  void initTree() { objective().initTree(m_root); }
-
-  // The objective's network-level terms describe whichever network was active when they
-  // were last initialised -- root's children, which are the leaves only sometimes. Record
-  // which, so a later leaf-level partition can restore them instead of scoring the leaves
-  // against a module network's terms (#831; see initPartition(std::vector<unsigned int>&)).
-  void initNetwork()
-  {
-    objective().initNetwork(m_root);
-    if (!isMainInfomap())
-      objective().initSubNetwork(m_root);
-    m_objectiveTermsAreForLeafNetwork = m_root.firstChild != nullptr && m_root.firstChild->isLeaf();
-  }
-
-  // Re-init the network-level terms for the leaf network if they describe a module network.
-  // Call it with the leaves as root's children, after removeModules().
-  void restoreLeafNetworkTerms()
-  {
-    if (!m_objectiveTermsAreForLeafNetwork)
-      initNetwork();
-  }
-
-  void initSuperNetwork()
-  {
-    objective().initSuperNetwork(m_root);
-    m_objectiveTermsAreForLeafNetwork = false;
-  }
-
-  double calcCodelength(const InfoNode& parent) const { return objective().calcCodelength(parent); }
-
-  double calcTreeCodelengthCost(unsigned int numTopModules) const { return objective().calcTreeCodelengthCost(numTopModules); }
-
-  /**
-   * Calculate and store codelength on all modules in the tree
-   * @param includeRoot Also calculate the codelength on the root node
-   * @return the hierarchical codelength
-   */
-  double calcCodelengthOnTree(InfoNode& root, bool includeRoot = true) const;
-
-  // ===================================================
-  // Run: Partition: *
-  // ===================================================
-
-  void setActiveNetworkFromLeafs() { m_activeNetwork = &m_leafNodes; }
-
-  void setActiveNetworkFromChildrenOfRoot();
-
-  void initPartition() { return m_optimizer->initPartition(); }
-  void initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow = {}) { m_optimizer->initPartitionFrom(modules, moduleFlow); }
-
-  void findTopModulesRepeatedly(unsigned int maxLevels);
-
-  // Merging leaves the few top modules spread over the memory of all modules that the first pass
-  // made. Move them to a block of their own and give back the rest, if that is much.
-  void gatherTopModules();
-
-  void findTopModulesWithinLayers();
-
-  // Start from the leaf nodes again, each in the top module it is in
-  void moveLeafNodesToTopModules();
-
-  unsigned int fineTune();
-
-  // After a fine-tuning, let the next one visit only the leaf nodes in or beside a module
-  // that has changed since, and those that the last one did not settle.
-  void leaveOutSettledLeafs(const std::vector<unsigned int>& modules);
-
-  unsigned int coarseTune();
-
-  // A two-level search on the network of top modules
-  struct SuperModuleSearch {
-    std::vector<unsigned int> superModules; // The super module of each top module
-    std::vector<double> superModuleCodelengths; // The index codebook of each super module above its modules
-    unsigned int numSuperModules = 0;
-    double codelength = 0.0;
-    double indexCodelength = 0.0;
-  };
-
-  // With onlyLinkedModules the search leaves out the modules without links to other
-  // modules, which end alone in it either way. Its codelengths then cover the searched
-  // modules only, so the result serves as merge candidates and not as a level of the tree.
-  SuperModuleSearch searchSuperModules(bool onlyLinkedModules = false);
-
-  /**
-   * Merge the modules that the super-module search puts in the same super module,
-   * one super module at a time, where the merged module shortens the two-level code.
-   * A multilevel search keeps the super modules that code shorter as a level above
-   * their modules.
-   * @return the number of super modules merged into one module
-   */
-  unsigned int mergeSuperModules();
-
-  // The modules the last coarse-tuning started from and the sub-modules it found in them.
-  // The leaf nodes are listed module by module, in the order of the tree.
-  struct SearchedModules {
-    struct Module {
-      unsigned int start;
-      unsigned int size;
-      unsigned int numSubModules;
-      FlowData data;
-    };
-    std::vector<Module> modules;
-    std::vector<unsigned int> leaves;
-    std::vector<unsigned int> subModules;
-  };
-
-  /**
-   * Fill in the sub-modules of the modules that the last coarse-tuning searched as they
-   * are now.
-   * @return the places of the modules left to search
-   */
-  std::vector<unsigned int> reuseSubModules(const std::vector<InfoNode*>& modules, SearchedModules& searched);
-
-  /**
-   * Give each leaf node the sub-module that the last coarse-tuning found it in, if any.
-   */
-  void storeSubModules();
-
-  /**
-   * Partition a module on its own and write the sub-module found for each of its children,
-   * from zero, in their order.
-   * @return the number of sub-modules
-   */
-  unsigned int findSubModules(InfoNode& module, unsigned int* subModules);
-
-  /**
-   * Number the top modules in their order, and give each leaf node the index of its module.
-   * @return false if a leaf node is not a child of a top module. The indices are then not
-   * complete.
-   */
-  bool indexTwoLevelTree() noexcept;
-
-  /**
-   * Delete the modules of a two-level tree and leave the leaf nodes without siblings, for
-   * consolidateModules() to put in new modules. It gives them new siblings anyway, and going
-   * through m_leafNodes is much faster than following the old ones through memory.
-   */
-  void removeTopModulesOfLeafNodes() noexcept;
-
-  /**
-   * Return the number of effective core loops, i.e. not the last if not at coreLoopLimit
-   */
-  unsigned int optimizeActiveNetwork() { return m_optimizer->optimizeActiveNetwork(); }
-
-  void moveActiveNodesToPredefinedModules(const std::vector<unsigned int>& modules)
-  {
-    return m_optimizer->moveActiveNodesToPredefinedModules(modules);
-  }
-
-  unsigned int mergeActiveNodeGroups(const std::vector<unsigned int>& groups, const std::vector<double>* maxCodebookIncrease)
-  {
-    return m_optimizer->mergeActiveNodeGroups(groups, maxCodebookIncrease);
-  }
-
-  void consolidateModules(bool replaceExistingModules = true)
-  {
-    return m_optimizer->consolidateModules(replaceExistingModules);
-  }
-
-  unsigned int calculateNumNonTrivialTopModules() const;
-
-  // ===================================================
-  // Partition: findTopModulesRepeatedly: *
-  // ===================================================
-
-  /**
-   * Return true if restored to consolidated optimization state
-   */
-  bool restoreConsolidatedOptimizationPointIfNoImprovement(bool forceRestore = false)
-  {
-    return m_optimizer->restoreConsolidatedOptimizationPointIfNoImprovement(forceRestore);
-  }
-
-  // ===================================================
-  // Run: Hierarchical Partition: *
-  // ===================================================
-
-  /**
-   * Find super modules applying the whole two-level algorithm on the
-   * top modules iteratively
-   * @param superLevelLimit The maximum number of super module levels allowed
-   * @return number of levels created
-   */
-  unsigned int findHierarchicalSuperModules(unsigned int superLevelLimit = std::numeric_limits<unsigned int>::max());
-
-  void transformNodeFlowToEnterFlow(InfoNode& parent);
-
-  void resetFlowOnModules();
-
-  unsigned int removeModules();
-
-  unsigned int removeSubModules(bool recalculateCodelengthOnTree);
-
-  unsigned int recursivePartition();
-
-  /**
-   * Dissolve every intermediate module whose index codebook no longer pays for
-   * itself: its children move into its parent, one level up. Best-first over the
-   * whole tree; each gain is priced through the objective on the spliced tree.
-   * @return the number of modules dissolved
-   */
-  unsigned int dissolveUnprofitableModules();
-
-  /**
-   * Flatten every module whose sub-tree codes worse than the module as a leaf
-   * module of all the leaves under it. Bottom-up, so a module is judged on what is
-   * left below it. Only -F on a seeded tree needs it: there the search keeps levels
-   * from the seed that no accept test has compared with the module flat (#1356).
-   * @return the number of modules flattened
-   */
-  unsigned int flattenUnprofitableModules();
-
-  void queueTopModules(PartitionQueue& partitionQueue);
-
-  void queueLeafModules(PartitionQueue& partitionQueue);
-
-  // The task body: partitionModule, with any exception kept on the record.
-  void partitionModuleRecursively(InfoNode& module, unsigned int level, detail::PartitionTaskRecord& record) const noexcept;
-
-  void partitionModule(InfoNode& module, unsigned int level, detail::PartitionTaskRecord& record) const;
-
-  // Partition each sub-module further, each with its own child record of `record`
-  void spawnPartitionTasks(const std::vector<InfoNode*>& subModules, unsigned int level, detail::PartitionTaskRecord& record) const;
 
 public:
   // ===================================================
@@ -1062,58 +508,16 @@ public:
    */
   std::string writeClu(const std::string& filename = "", bool states = false, int moduleIndexLevel = 1) { return infomap::writeClu(*this, m_network, filename, states, moduleIndexLevel); }
 
-private:
-  // ===================================================
-  // Debug: *
-  // ===================================================
-
-  // The codelength terms as text for a log line, or nothing while the log is muted.
-  std::string codelengthText() const;
-
-  // ===================================================
-  // Members
-  // ===================================================
-
 protected:
-  // Declared before m_root so the tree (whose nodes live in m_nodePool) is
-  // reclaimed by ~m_root before the pool storage is dropped. Destruction runs
-  // in reverse declaration order.
-  NodePool m_nodePool;
 #ifndef SWIG
-  // The edges of the leaf nodes, in one block instead of one per node
-  std::unique_ptr<InfoEdge[]> m_leafEdges;
+  RunControl m_runControl;
+  PartitionSearch m_search;
 #endif
-  InfoNode m_root;
-  std::vector<InfoNode*> m_leafNodes;
-  std::vector<InfoNode*> m_moduleNodes;
-  std::vector<InfoNode*>* m_activeNetwork = nullptr;
-#ifndef SWIG
-  // The edges of the leaf nodes built from a network with its links in factored form.
-  // The instance that built them owns them; an instance for a sub-network reads the
-  // edges of its parent's nodes through the pointer.
-  std::unique_ptr<VirtualLeafEdges> m_ownVirtualLeafEdges;
-  const VirtualLeafEdges* m_virtualLeafEdges = nullptr;
-  // Set while findTopModulesWithinLayers() moves nodes
-  bool m_searchesWithinLayers = false;
-  VirtualLeafEdges::Scope leafEdgeScope() const noexcept
-  {
-    return m_searchesWithinLayers ? VirtualLeafEdges::Scope::WithinLayer : VirtualLeafEdges::Scope::All;
-  }
-#endif
-
-  std::vector<InfoNode*> m_originalLeafNodes;
-
   Network m_network;
-  Random m_rand;
   // As set: physical multilayer rows stay keyed by (layer_id, node_id) until
   // the run resolves them against the built network.
   PartitionRows m_initialPartition;
 
-  bool m_isMain = true;
-
-  bool m_calculateEnterExitFlow = false;
-
-  double m_oneLevelCodelength = 0.0;
   unsigned long m_baseSeed = 0;
   bool m_haveBaseSeed = false;
   // See inputIdentity(). The wrapper's readInputData records the files it read
@@ -1128,58 +532,15 @@ protected:
   // content. Dropped by any in-memory build call (InfomapWrapper).
   InputIdentity m_inputIdentityFromRead;
   bool m_networkHasInMemoryContent = false;
-  unsigned int m_numNonTrivialTopModules = 0;
-  unsigned int m_tuneIterationIndex = 0;
 
-  SearchedModules m_searchedModules;
-
-  // What the last fine-tuning ended with, and the leaf nodes it left to visit. Any other leaf
-  // node was weighed against its surroundings and stayed.
-  struct FineTuned {
-    ModuleSnapshot modules;
-    std::vector<bool> isUnsettled;
-  };
-  FineTuned m_fineTuned;
-
-  bool m_isCoarseTune = false;
-  // The search mergeSuperModules ended on without merging, for findHierarchicalSuperModules
-  SuperModuleSearch m_superModuleSearch;
-  bool m_haveSuperModuleSearch = false;
-  unsigned int m_aggregationLevel = 0;
-  //! Whether the objective's network-level terms currently describe the leaf network (#831).
-  bool m_objectiveTermsAreForLeafNetwork = false;
-
-  double m_hierarchicalCodelength = 0.0;
-  // Whether the leaf flow of this run sums to 1, for checkInvariants(). Set by the run once the
-  // flow is calculated; false until then, which skips that one check.
-  bool m_flowSumsToOne = false;
+  // The codelength of each trial
   std::vector<double> m_codelengths;
-  double m_entropyRate = 0.0;
-  double m_maxEntropy = 0.0;
-  double m_maxFlow = 0.0;
-
-  double m_sumDanglingFlow = 0.0;
 
   Date m_startDate;
   Date m_endDate;
   Stopwatch m_elapsedTime = Stopwatch(false);
   std::string m_initialParameters;
   std::string m_currentParameters;
-
-  // Cooperative interruption (issue #412). m_cancel points at m_cancelRequested
-  // (self) or, for sub/worker instances, at the main's flag (inheritRuntimeContext),
-  // so the run tree shares one flag. m_ownerThreadId is stamped in run(Network&).
-  std::atomic<bool> m_cancelRequested { false };
-  std::atomic<bool>* m_cancel = &m_cancelRequested;
-  // The largest OpenMP team the run started, shared through the run tree the same
-  // way. Reset in run(Network&); see recordTeamSize.
-  std::atomic<unsigned int> m_largestTeamSize { 1 };
-  std::atomic<unsigned int>* m_largestTeam = &m_largestTeamSize;
-  InterruptCallback m_interruptCallback = nullptr;
-  void* m_interruptUserData = nullptr;
-  std::thread::id m_ownerThreadId;
-
-  std::unique_ptr<InfomapOptimizerBase> m_optimizer;
 };
 
 #ifndef SWIG
@@ -1208,43 +569,6 @@ namespace detail {
     unsigned int numLeafNodes = 0;
     double indexLength = 0.0;
     double leafLength = 0.0;
-  };
-
-  class PartitionQueue {
-    using PendingModule = InfoNode*;
-
-    std::deque<PendingModule> m_queue;
-
-  public:
-    unsigned int level = 1;
-    unsigned int numNonTrivialModules = 0;
-    double flow = 0.0;
-    double nonTrivialFlow = 0.0;
-    bool skip = false;
-    double indexCodelength = 0.0; // Consolidated
-    double leafCodelength = 0.0; // Consolidated
-    double moduleCodelength = 0.0; // Left to improve on next level
-
-    using size_t = std::deque<PendingModule>::size_type;
-
-    void swap(PartitionQueue& other) noexcept
-    {
-      std::swap(level, other.level);
-      std::swap(numNonTrivialModules, other.numNonTrivialModules);
-      std::swap(flow, other.flow);
-      std::swap(nonTrivialFlow, other.nonTrivialFlow);
-      std::swap(skip, other.skip);
-      std::swap(indexCodelength, other.indexCodelength);
-      std::swap(leafCodelength, other.leafCodelength);
-      std::swap(moduleCodelength, other.moduleCodelength);
-      m_queue.swap(other.m_queue);
-    }
-
-    size_t size() const { return m_queue.size(); }
-
-    void resize(size_t size) { m_queue.resize(size); }
-
-    PendingModule& operator[](size_t i) { return m_queue[i]; }
   };
 
 } // namespace detail

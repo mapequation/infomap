@@ -29,8 +29,6 @@ public:
 
   void initNetwork(InfoNode& root) override;
 
-  void initSuperNetwork(InfoNode& root) override;
-
   void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
 
   bool startsFromModules() const override { return true; }

@@ -81,11 +81,11 @@ std::vector<NodeIdentity> nodeIdentitiesForModule(infomap::InfoNode& module)
   return identities;
 }
 
-std::vector<std::vector<unsigned int>> canonicalSubInfomapPartition(infomap::InfomapBase& subInfomap, bool states)
+std::vector<std::vector<unsigned int>> canonicalSubPartition(infomap::PartitionSearch& subSearch, bool states)
 {
   std::map<unsigned int, unsigned int> modules;
   unsigned int moduleIndex = 0;
-  for (auto& topModule : subInfomap.root()) {
+  for (auto& topModule : subSearch.root()) {
     if (topModule.isLeaf()) {
       modules[states ? topModule.stateId : topModule.physicalId] = moduleIndex;
     } else {
@@ -614,17 +614,18 @@ TEST_CASE("Sub-Infomap creation inherits the injected RNG engine [fast][core][li
   const auto seedsBeforeSub = stats->snapshot().size();
 
   auto& module = *im.root().firstChild;
-  auto& subInfomap = im.makeSubInfomap(module).initNetwork(module);
+  const auto subSearch = im.m_search.makeSubSearch();
+  subSearch->initNetwork(module);
 
   // Inheritance is proven by the extra recorded seed: a fresh default-engine
-  // sub-Infomap would record none. Sub-Infomaps seed from the config seed.
+  // sub-search would record none. Sub-searches seed from the config seed.
   const auto seedValues = stats->snapshot();
   REQUIRE(seedValues.size() == seedsBeforeSub + 1);
   CHECK(seedValues.back() == im.getConfig().seedToRandomNumberGenerator);
 
-  subInfomap.run();
-  CHECK(std::isfinite(subInfomap.codelength()));
-  CHECK(subInfomap.codelength() >= -1e-12);
+  subSearch->run();
+  CHECK(std::isfinite(subSearch->getHierarchicalCodelength()));
+  CHECK(subSearch->getHierarchicalCodelength() >= -1e-12);
 }
 
 // An igraph-shaped engine: only seed() + randInt(min, max), no
@@ -1370,7 +1371,7 @@ TEST_CASE("File-backed multilayer input reruns deterministically on the same ins
   CHECK(im.getIndexCodelength() == doctest::Approx(firstIndexCodelength));
 }
 
-TEST_CASE("Subnetwork reuse and dispose stay stable on the same parent module [fast][core][lifecycle][subnetwork]")
+TEST_CASE("Searches of the same parent module stay stable on the same parent module [fast][core][lifecycle][subnetwork]")
 {
   InfomapWrapper im(infomap::test::defaultFlags());
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
@@ -1388,22 +1389,22 @@ TEST_CASE("Subnetwork reuse and dispose stay stable on the same parent module [f
   std::sort(expectedLeafIds.begin(), expectedLeafIds.end());
 
   auto runSubnetwork = [&]() -> std::tuple<std::vector<std::vector<unsigned int>>, double, double> {
-    auto& subInfomap = im.makeSubInfomap(module).initNetwork(module);
-    REQUIRE(module.getInfomapRoot() == &subInfomap.root());
-    REQUIRE(subInfomap.root().owner == &module);
-    CHECK(internalEdgesForModule(subInfomap.root()) == originalEdges);
+    const auto subSearch = im.m_search.makeSubSearch();
+    subSearch->initNetwork(module);
+    REQUIRE(subSearch->root().owner == &module);
+    CHECK(internalEdgesForModule(subSearch->root()) == originalEdges);
 
-    subInfomap.run();
-    CHECK(std::isfinite(subInfomap.codelength()));
-    CHECK(std::isfinite(subInfomap.getIndexCodelength()));
-    CHECK(subInfomap.codelength() >= -1e-12);
-    CHECK(subInfomap.getIndexCodelength() >= -1e-12);
-    CHECK(subInfomap.numLevels() >= 1);
-    CHECK(subInfomap.numLeafNodes() == module.childDegree());
+    subSearch->run();
+    CHECK(std::isfinite(subSearch->getHierarchicalCodelength()));
+    CHECK(std::isfinite(subSearch->getIndexCodelength()));
+    CHECK(subSearch->getHierarchicalCodelength() >= -1e-12);
+    CHECK(subSearch->getIndexCodelength() >= -1e-12);
+    CHECK(subSearch->maxTreeDepth() >= 1);
+    CHECK(subSearch->numLeafNodes() == module.childDegree());
 
     std::map<unsigned int, unsigned int> modules;
     unsigned int moduleIndex = 0;
-    for (auto& topModule : subInfomap.root()) {
+    for (auto& topModule : subSearch->root()) {
       if (topModule.isLeaf()) {
         modules[topModule.stateId] = moduleIndex;
       } else {
@@ -1421,7 +1422,7 @@ TEST_CASE("Subnetwork reuse and dispose stay stable on the same parent module [f
     }
     CHECK(coveredIds == expectedLeafIds);
 
-    return { infomap::test::canonicalPartition(modules), subInfomap.codelength(), subInfomap.getIndexCodelength() };
+    return { infomap::test::canonicalPartition(modules), subSearch->getHierarchicalCodelength(), subSearch->getIndexCodelength() };
   };
 
   const auto firstRun = runSubnetwork();
@@ -1436,9 +1437,6 @@ TEST_CASE("Subnetwork reuse and dispose stay stable on the same parent module [f
   CHECK(secondPartition == firstPartition);
   CHECK(secondCodelength == doctest::Approx(firstCodelength));
   CHECK(secondIndexCodelength == doctest::Approx(firstIndexCodelength));
-
-  CHECK(module.disposeInfomap());
-  CHECK(module.getInfomapRoot() == nullptr);
 }
 
 TEST_CASE("Higher-order subnetwork rebuild preserves state identities and internal edges [fast][core][lifecycle][subnetwork]")
@@ -1457,20 +1455,21 @@ TEST_CASE("Higher-order subnetwork rebuild preserves state identities and intern
   const auto originalIdentities = nodeIdentitiesForModule(module);
 
   auto runSubnetwork = [&]() -> std::tuple<std::vector<std::vector<unsigned int>>, double, double> {
-    auto& subInfomap = im.makeSubInfomap(module).initNetwork(module);
-    REQUIRE(subInfomap.root().owner == &module);
-    REQUIRE(subInfomap.numLeafNodes() == module.childDegree());
-    CHECK(internalEdgesForModule(subInfomap.root()) == originalEdges);
-    CHECK(nodeIdentitiesForModule(subInfomap.root()) == originalIdentities);
+    const auto subSearch = im.m_search.makeSubSearch();
+    subSearch->initNetwork(module);
+    REQUIRE(subSearch->root().owner == &module);
+    REQUIRE(subSearch->numLeafNodes() == module.childDegree());
+    CHECK(internalEdgesForModule(subSearch->root()) == originalEdges);
+    CHECK(nodeIdentitiesForModule(subSearch->root()) == originalIdentities);
 
-    subInfomap.run();
-    CHECK(std::isfinite(subInfomap.codelength()));
-    CHECK(std::isfinite(subInfomap.getIndexCodelength()));
-    CHECK(subInfomap.codelength() >= -1e-12);
-    CHECK(subInfomap.getIndexCodelength() >= -1e-12);
-    CHECK(subInfomap.numLevels() >= 1);
+    subSearch->run();
+    CHECK(std::isfinite(subSearch->getHierarchicalCodelength()));
+    CHECK(std::isfinite(subSearch->getIndexCodelength()));
+    CHECK(subSearch->getHierarchicalCodelength() >= -1e-12);
+    CHECK(subSearch->getIndexCodelength() >= -1e-12);
+    CHECK(subSearch->maxTreeDepth() >= 1);
 
-    return { canonicalSubInfomapPartition(subInfomap, true), subInfomap.codelength(), subInfomap.getIndexCodelength() };
+    return { canonicalSubPartition(*subSearch, true), subSearch->getHierarchicalCodelength(), subSearch->getIndexCodelength() };
   };
 
   const auto firstRun = runSubnetwork();
@@ -1509,18 +1508,19 @@ TEST_CASE("Metadata-bearing subnetwork rebuild preserves leaf metadata [fast][co
   const auto originalIdentities = nodeIdentitiesForModule(module);
   REQUIRE_FALSE(originalIdentities.empty());
 
-  auto& subInfomap = im.makeSubInfomap(module).initNetwork(module);
-  REQUIRE(subInfomap.root().owner == &module);
-  REQUIRE(subInfomap.numLeafNodes() == module.childDegree());
-  CHECK(internalEdgesForModule(subInfomap.root()) == originalEdges);
-  CHECK(nodeIdentitiesForModule(subInfomap.root()) == originalIdentities);
+  const auto subSearch = im.m_search.makeSubSearch();
+  subSearch->initNetwork(module);
+  REQUIRE(subSearch->root().owner == &module);
+  REQUIRE(subSearch->numLeafNodes() == module.childDegree());
+  CHECK(internalEdgesForModule(subSearch->root()) == originalEdges);
+  CHECK(nodeIdentitiesForModule(subSearch->root()) == originalIdentities);
 
-  subInfomap.run();
-  CHECK(std::isfinite(subInfomap.codelength()));
-  CHECK(std::isfinite(subInfomap.getIndexCodelength()));
-  CHECK(subInfomap.codelength() >= -1e-12);
-  CHECK(subInfomap.getIndexCodelength() >= -1e-12);
-  CHECK(subInfomap.numLevels() >= 1);
+  subSearch->run();
+  CHECK(std::isfinite(subSearch->getHierarchicalCodelength()));
+  CHECK(std::isfinite(subSearch->getIndexCodelength()));
+  CHECK(subSearch->getHierarchicalCodelength() >= -1e-12);
+  CHECK(subSearch->getIndexCodelength() >= -1e-12);
+  CHECK(subSearch->maxTreeDepth() >= 1);
 }
 
 TEST_CASE("Higher-order metadata-bearing subnetwork rebuild stays stable [fast][core][lifecycle][subnetwork][parser]")
@@ -1544,20 +1544,21 @@ TEST_CASE("Higher-order metadata-bearing subnetwork rebuild stays stable [fast][
   }
 
   auto runSubnetwork = [&]() -> std::tuple<std::vector<std::vector<unsigned int>>, double, double> {
-    auto& subInfomap = im.makeSubInfomap(module).initNetwork(module);
-    REQUIRE(subInfomap.root().owner == &module);
-    REQUIRE(subInfomap.numLeafNodes() == module.childDegree());
-    CHECK(internalEdgesForModule(subInfomap.root()) == originalEdges);
-    CHECK(nodeIdentitiesForModule(subInfomap.root()) == originalIdentities);
+    const auto subSearch = im.m_search.makeSubSearch();
+    subSearch->initNetwork(module);
+    REQUIRE(subSearch->root().owner == &module);
+    REQUIRE(subSearch->numLeafNodes() == module.childDegree());
+    CHECK(internalEdgesForModule(subSearch->root()) == originalEdges);
+    CHECK(nodeIdentitiesForModule(subSearch->root()) == originalIdentities);
 
-    subInfomap.run();
-    CHECK(std::isfinite(subInfomap.codelength()));
-    CHECK(std::isfinite(subInfomap.getIndexCodelength()));
-    CHECK(subInfomap.codelength() >= -1e-12);
-    CHECK(subInfomap.getIndexCodelength() >= -1e-12);
-    CHECK(subInfomap.numLevels() >= 1);
+    subSearch->run();
+    CHECK(std::isfinite(subSearch->getHierarchicalCodelength()));
+    CHECK(std::isfinite(subSearch->getIndexCodelength()));
+    CHECK(subSearch->getHierarchicalCodelength() >= -1e-12);
+    CHECK(subSearch->getIndexCodelength() >= -1e-12);
+    CHECK(subSearch->maxTreeDepth() >= 1);
 
-    return { canonicalSubInfomapPartition(subInfomap, true), subInfomap.codelength(), subInfomap.getIndexCodelength() };
+    return { canonicalSubPartition(*subSearch, true), subSearch->getHierarchicalCodelength(), subSearch->getIndexCodelength() };
   };
 
   const auto firstRun = runSubnetwork();

@@ -28,7 +28,7 @@ namespace infomap {
 // the instance with the best solution.
 class InfomapBase::RunSession {
 public:
-  RunSession(InfomapBase& infomap, Network& network, TimingRegistry& timing) : m_infomap(infomap), m_config(infomap.getConfig()), m_network(network), m_timing(timing) {}
+  RunSession(InfomapBase& infomap, Network& network, TimingRegistry& timing) : m_infomap(infomap), m_search(infomap.m_search), m_control(infomap.m_runControl), m_config(infomap.getConfig()), m_network(network), m_timing(timing) {}
 
   RunResult run();
 
@@ -94,10 +94,10 @@ private:
   unsigned long trialSeed(unsigned int trialIndex) const;
 
   // Seed the engine, and the settings, which the searches in the modules take their seed from
-  void seedTrial(InfomapBase& infomap, unsigned int trialIndex) const;
+  void seedTrial(PartitionSearch& search, unsigned int trialIndex) const;
 
-  void initTrialPartition(InfomapBase& infomap) const;
-  void searchPartition(InfomapBase& infomap) const;
+  void initTrialPartition(PartitionSearch& search) const;
+  void searchPartition(PartitionSearch& search) const;
   void logTrialResult(unsigned int trialIndex, double seconds) const;
   void keepBestTrial(unsigned int trialIndex, RunResult& result);
 
@@ -107,6 +107,8 @@ private:
   void writeParallelTrial(InfomapBase& worker, unsigned int trialIndex);
 
   InfomapBase& m_infomap;
+  PartitionSearch& m_search;
+  RunControl& m_control;
   Config& m_config;
   Network& m_network;
   TimingRegistry& m_timing;
@@ -118,6 +120,7 @@ private:
   ThreadBudget m_threadBudget;
   unsigned int m_numCpusInSet = 0; // 0 if not known
   bool m_runParallelTrials = false;
+  bool m_flowSumsToOne = false;
   std::mutex m_outputMutex;
 
   ClusterMap m_clusterData;
@@ -127,7 +130,7 @@ private:
 };
 
 // The path to each leaf node of the tree, by state id and in the order of the tree
-NodePaths leafPaths(InfomapBase& infomap);
+NodePaths leafPaths(PartitionSearch& search);
 
 } // namespace infomap
 

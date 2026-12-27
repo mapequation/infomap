@@ -278,7 +278,7 @@ TEST_CASE("Super-module merge: puts the pieces together in a multilayer network 
     layer = 3 - layer;
   }
   im.run();
-  REQUIRE(im.haveVirtualLeafEdges());
+  REQUIRE(im.search().haveVirtualLeafEdges());
 
   // The module of each node in each layer
   std::map<unsigned int, std::map<unsigned int, unsigned int>> layerModules;

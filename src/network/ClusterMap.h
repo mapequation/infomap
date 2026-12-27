@@ -66,7 +66,7 @@ struct DuplicateClusterIds {
 // (layerIds[i], nodeIds[i]) of a multilayer network, resolved to its state id
 // once the network is built. The one form an initial partition takes, read from
 // a clu file or set from any binding, so every source has one consumer:
-// InfomapBase::resolvePartition. Rows may repeat a node; the last row wins.
+// PartitionSearch::resolvePartition. Rows may repeat a node; the last row wins.
 struct PartitionRows {
   std::vector<unsigned int> layerIds; // empty, or one per row
   std::vector<unsigned int> nodeIds;

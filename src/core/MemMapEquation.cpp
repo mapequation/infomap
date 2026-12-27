@@ -31,11 +31,6 @@ void MemMapEquation::initNetwork(InfoNode& root)
   initPhysicalNodes(root);
 }
 
-void MemMapEquation::initSuperNetwork(InfoNode& /*root*/)
-{
-  // TODO: How use enterFlow instead of flow
-}
-
 void MemMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
   initPartitionOfPhysicalNodes(nodes);

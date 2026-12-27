@@ -204,7 +204,7 @@ namespace {
     // identity *States file is first-order in substance and runs under --lossy); and
     // that guard reads haveMemory() without honouring the forceNoMemory argument, unlike
     // the objective dispatch just below it -- unreachable under --lossy today, because
-    // lossy is rejected before any sub-Infomap is constructed. See #1004.
+    // lossy is rejected before any search of a module is made.
     if (config.haveMetaData())
       throw std::runtime_error("--lossy does not support meta data");
     if (config.recordedTeleportation || config.regularized)
@@ -528,7 +528,7 @@ Config::Config(const std::string& flags, bool isCLI) : isCLI(isCLI)
 Config Config::forSubInfomap() const
 {
   Config config(*this);
-  // The modules of a sub-Infomap are never the top modules of the tree, which alone are charged
+  // The modules of a sub-search are never the top modules of the tree, which alone are charged
   // for the preferred number of modules (calcCodelengthOnTree). A sub-search that charged its own
   // would keep or reject splits on a cost that the tree does not have.
   config.preferredNumberOfModules = 0;

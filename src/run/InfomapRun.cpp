@@ -16,31 +16,26 @@
 #include "../utils/TimingRegistry.h"
 #include "../utils/format.h"
 
-#include <stdexcept>
 #include <string>
 
 namespace infomap {
 
 void InfomapBase::run(const std::string& parameters)
 {
-  if (!isMainInfomap()) {
-    runPartition();
-    return;
-  }
-
+  Config& config = getConfig();
   m_elapsedTime = Stopwatch(true);
   m_startDate = Date();
 
   std::string currentParameters = fmt::format(FMT_STRING("{}{}{}"), m_initialParameters, parameters.empty() ? "" : " ", parameters);
   if (currentParameters != m_currentParameters) {
     m_currentParameters = currentParameters;
-    setConfig(Config(m_currentParameters, m_config.isCLI));
-    m_network.setConfig(m_config);
+    setConfig(Config(m_currentParameters, config.isCLI));
+    m_network.setConfig(config);
   }
 
-  Log::init(m_config.verbosity, m_config.silent, m_config.verboseNumberPrecision);
+  Log::init(config.verbosity, config.silent, config.verboseNumberPrecision);
 
-  printRunStart(m_config, m_startDate, static_cast<unsigned int>(m_initialPartition.size()));
+  printRunStart(config, m_startDate, static_cast<unsigned int>(m_initialPartition.size()));
 #ifdef _OPENMP
   {
     // No thread count here: the budget is only resolved when the run starts, and
@@ -54,11 +49,11 @@ void InfomapBase::run(const std::string& parameters)
 
   m_network.postProcessInputData();
   if (m_network.numNodes() == 0) {
-    m_network.readInputData(m_config.networkFile);
+    m_network.readInputData(config.networkFile);
   }
 
-  if (!m_config.metaDataFile.empty()) {
-    initMetaData(m_config.metaDataFile);
+  if (!config.metaDataFile.empty()) {
+    initMetaData(config.metaDataFile);
   }
 
   run(m_network);
@@ -68,20 +63,13 @@ void InfomapBase::run(const std::string& parameters)
 
 void InfomapBase::run(Network& network)
 {
-  if (!isMainInfomap())
-    throw std::logic_error("Can't run a non-main Infomap with an input network");
+  // Set here rather than in the constructor, which also makes the workers of parallel trials,
+  // inside a parallel region
+  Log::precision(getConfig().verboseNumberPrecision);
 
-  // Set here rather than in the constructor, which also builds the sub-Infomaps
-  // inside the parallel regions.
-  Log::precision(m_config.verboseNumberPrecision);
-
-  // Stamp the owner thread (gates the callback) and clear any leftover cancel so
-  // the instance is reusable after an interrupted run. The team count
-  // starts over for the same reason: it describes this run, not the instance.
-  m_ownerThreadId = std::this_thread::get_id();
-  m_cancelRequested.store(false, std::memory_order_relaxed);
-  m_largestTeamSize.store(1, std::memory_order_relaxed);
-  pollInterrupt();
+  m_runControl.start();
+  m_runControl.askInterruptHandler();
+  m_runControl.throwIfInterrupted();
 
   TimingRegistry timing;
   Stopwatch totalTimer(true);

@@ -38,10 +38,10 @@ namespace infomap {
  * it does NOT run object destructors. A non-empty pool at teardown is a leak
  * (caught by the assert in debug and by LeakSanitizer otherwise).
  *
- * Thread safety: NOT thread-safe. Infomap relies on this: each InfomapBase owns
+ * Thread safety: NOT thread-safe. Infomap relies on this: each PartitionSearch owns
  * its own pools, which gives every parallel partition/trial worker a private,
  * lock-free allocator. Do NOT share one pool across instances that may run
- * concurrently (e.g. parallel sub-Infomap recursion) — concurrent alloc/free
+ * concurrently (e.g. parallel recursive search) — concurrent alloc/free
  * races on m_chunks/m_free and corrupts the heap. Making it shareable would
  * require locking every alloc/free, serializing the hot path and negating the
  * point of the per-instance design.
@@ -53,7 +53,7 @@ class ObjectPool {
   static_assert(alignof(T) <= alignof(std::max_align_t),
                 "ObjectPool does not support over-aligned types");
 
-  // A small initial chunk keeps the many tiny per-module sub-Infomap instances
+  // A small initial chunk keeps the many tiny per-module sub-searches
   // (each with its own node pool) close to their real footprint —
   // recursive partitioning spawns one pool per refined module, most of
   // them only a handful of nodes. A larger cap keeps the big main-instance pool
@@ -137,7 +137,7 @@ public:
   // that know the bulk count up front (leaf nodes = network size, sub-network
   // clones = parent child-degree). One exactly-sized chunk replaces the
   // 4,8,16,... ramp + tail slack, which is the bulk of pool over-reservation —
-  // most impactful for the swarm of small sub-Infomap pools.
+  // most impactful for the swarm of small pools of sub-searches.
   void reserve(std::size_t n)
   {
     std::size_t available = m_free.size();

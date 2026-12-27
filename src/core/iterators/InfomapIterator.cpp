@@ -15,8 +15,7 @@ namespace infomap {
 
 InfomapIterator& InfomapIterator::operator++() noexcept
 {
-  const auto root = m_current->getInfomapRoot();
-  auto current = root ? root : m_current;
+  auto* current = m_current;
 
   if (current->firstChild) {
     m_current = current->firstChild;

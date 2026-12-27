@@ -139,8 +139,6 @@ public:
 
   virtual void initNetwork(InfoNode& root);
 
-  virtual void initSuperNetwork(InfoNode& root);
-
   // The module's exit codeword in the index codebook of the sub-network
   void initSubNetwork(InfoNode& root)
   {
@@ -235,6 +233,12 @@ protected:
   double exitNetworkFlow = 0.0;
   double exitNetworkFlow_log_exitNetworkFlow = 0.0;
 };
+
+inline std::ostream& operator<<(std::ostream& out, const MapEquationBase& objective)
+{
+  objective.print(out);
+  return out;
+}
 
 } // namespace infomap
 

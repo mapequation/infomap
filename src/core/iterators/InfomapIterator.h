@@ -20,7 +20,7 @@ namespace infomap {
 class InfoNode;
 
 /**
- * Pre processing depth first iterator that explores sub-Infomap instances
+ * Pre processing depth first iterator
  * Note:
  * This iterator presupposes that the next pointer of a node can't reach a node with a different parent.
  */
@@ -286,9 +286,7 @@ public:
 };
 
 /**
- * Iterate parent by parent until it is nullptr,
- * moving up through possible sub infomap instances
- * on the way
+ * Iterate parent by parent until it is nullptr
  */
 struct InfomapParentIterator {
 protected:

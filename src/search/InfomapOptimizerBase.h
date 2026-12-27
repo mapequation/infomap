@@ -10,23 +10,25 @@
 #ifndef INFOMAP_OPTIMIZER_BASE_H_
 #define INFOMAP_OPTIMIZER_BASE_H_
 
-#include "InfomapBase.h"
-#include "InfoNode.h"
-#include "MapEquationBase.h"
-#include "FlowData.h"
+#include "../io/Config.h"
+#include "../core/InfoNode.h"
+#include "../core/MapEquationBase.h"
+#include "../core/FlowData.h"
 #include <vector>
 
 namespace infomap {
 
+class PartitionSearch;
+
 class InfomapOptimizerBase {
-  friend class InfomapBase;
+  friend class PartitionSearch;
 
 public:
   InfomapOptimizerBase() = default;
 
   virtual ~InfomapOptimizerBase() = default;
 
-  virtual void init(InfomapBase* infomap, const Config& objectiveConfig) = 0;
+  virtual void init(PartitionSearch* search, const Config& objectiveConfig) = 0;
 
   virtual MapEquationBase& objective() = 0;
   virtual const MapEquationBase& objective() const = 0;

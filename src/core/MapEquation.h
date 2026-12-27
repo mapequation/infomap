@@ -69,7 +69,7 @@ inline std::vector<ModuleMemNodes>::iterator findModuleMemNodes(std::vector<Modu
  * The functions are virtual so that the compiler checks each override. InfomapOptimizer still
  * calls them without a lookup at run time: it holds its objective by value, so the type is
  * known when it is compiled. The move loop depends on that to have the short ones inlined.
- * InfomapBase::initOptimizer() is where the objective of a run is chosen.
+ * PartitionSearch::initOptimizer() is where the objective of a run is chosen.
  */
 template <typename DeltaFlowDataType = DeltaFlow>
 class MapEquation : public MapEquationBase {
