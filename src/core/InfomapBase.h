@@ -927,13 +927,6 @@ private:
 
   void partitionModule(InfoNode& module, unsigned int level, detail::PartitionTaskRecord& record) const;
 
-  /**
-   * Find modules for the search in a module of leaf nodes to start from: those that the
-   * two-level search ended with, which the leaf nodes have as their index.
-   * @return the start module of each child, or nothing to start from single nodes
-   */
-  static std::vector<unsigned int> findStartModules(const InfoNode& module);
-
 public:
   // ===================================================
   // Output: *
