@@ -3,6 +3,7 @@
 #include "io/Config.h"
 #include "network/Network.h"
 #include "network/InputFile.h"
+#include "network/InputNumbers.h"
 #include "network/InputRows.h"
 #include "network/NetworkInputParser.h"
 #include "network/NetworkSink.h"
@@ -2191,7 +2192,7 @@ ReadNumber readNumber(const std::string& text)
 {
   ReadNumber result;
   const char* p = text.c_str();
-  result.read = infomap::input::detail::parseOptionalDouble(p, result.value);
+  result.read = infomap::input::parseOptionalDouble(p, result.value);
   result.length = static_cast<std::size_t>(p - text.c_str());
   return result;
 }
@@ -2373,7 +2374,7 @@ TEST_CASE("A multilayer link line with a weight that cannot be read is refused")
 
 TEST_CASE("The row reader skips blank lines and comments and stops at a heading [fast][core][parser]")
 {
-  using infomap::input::detail::RowReader;
+  using infomap::input::RowReader;
   using Rows = std::vector<std::pair<unsigned int, std::string>>;
   const std::string text = "# c\n\n1 2\r\n \t\r\n 3 4\n*Links 5\n6 7\n#\n*Edges";
 

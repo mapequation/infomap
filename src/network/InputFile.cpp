@@ -8,6 +8,8 @@
  ******************************************************************************/
 
 #include "InputFile.h"
+#include "../utils/Xxh64.h"
+#include "../utils/convert.h"
 #include "../utils/format.h"
 
 #include <cerrno>
@@ -26,108 +28,9 @@ namespace infomap {
 
 namespace {
 
-  // XXH64 (seed 0), the 64-bit xxHash: https://github.com/Cyan4973/xxHash
-  // It consumes the input eight bytes at a time in four independent lanes, where
-  // byte-at-a-time FNV-1a cost about 7.5 instructions per input byte. The
-  // value is the one `xxhsum -H64` prints for the same file.
-  constexpr std::uint64_t XXH_PRIME1 = 11400714785074694791ull;
-  constexpr std::uint64_t XXH_PRIME2 = 14029467366897019727ull;
-  constexpr std::uint64_t XXH_PRIME3 = 1609587929392839161ull;
-  constexpr std::uint64_t XXH_PRIME4 = 9650029242287828579ull;
-  constexpr std::uint64_t XXH_PRIME5 = 2870177450012600261ull;
-  constexpr std::size_t XXH_STRIPE = 32;
-
-  inline std::uint64_t rotl64(std::uint64_t x, int r) { return (x << r) | (x >> (64 - r)); }
-
-  // Little-endian on every host; compilers fold this into a single load.
-  inline std::uint64_t readLE64(const unsigned char* p)
-  {
-    std::uint64_t v = 0;
-    for (int i = 7; i >= 0; --i)
-      v = (v << 8) | p[i];
-    return v;
-  }
-
-  inline std::uint32_t readLE32(const unsigned char* p)
-  {
-    return static_cast<std::uint32_t>(p[0]) | (static_cast<std::uint32_t>(p[1]) << 8) | (static_cast<std::uint32_t>(p[2]) << 16) | (static_cast<std::uint32_t>(p[3]) << 24);
-  }
-
-  inline std::uint64_t xxhRound(std::uint64_t acc, std::uint64_t input)
-  {
-    acc += input * XXH_PRIME2;
-    acc = rotl64(acc, 31);
-    return acc * XXH_PRIME1;
-  }
-
-  inline std::uint64_t xxhMergeRound(std::uint64_t acc, std::uint64_t val)
-  {
-    acc ^= xxhRound(0, val);
-    return acc * XXH_PRIME1 + XXH_PRIME4;
-  }
-
-  class Xxh64 {
-  public:
-    // Whole stripes only; the caller passes any remainder to finish().
-    void stripes(const unsigned char* p, std::size_t size)
-    {
-      for (const auto* end = p + size; p != end; p += XXH_STRIPE) {
-        m_v1 = xxhRound(m_v1, readLE64(p));
-        m_v2 = xxhRound(m_v2, readLE64(p + 8));
-        m_v3 = xxhRound(m_v3, readLE64(p + 16));
-        m_v4 = xxhRound(m_v4, readLE64(p + 24));
-      }
-      m_length += size;
-    }
-
-    std::uint64_t finish(const unsigned char* p, std::size_t size) const
-    {
-      std::uint64_t h;
-      if (m_length >= XXH_STRIPE) {
-        h = rotl64(m_v1, 1) + rotl64(m_v2, 7) + rotl64(m_v3, 12) + rotl64(m_v4, 18);
-        h = xxhMergeRound(h, m_v1);
-        h = xxhMergeRound(h, m_v2);
-        h = xxhMergeRound(h, m_v3);
-        h = xxhMergeRound(h, m_v4);
-      } else {
-        h = XXH_PRIME5;
-      }
-      h += m_length + size;
-
-      for (; size >= 8; p += 8, size -= 8)
-        h = rotl64(h ^ xxhRound(0, readLE64(p)), 27) * XXH_PRIME1 + XXH_PRIME4;
-      if (size >= 4) {
-        h = rotl64(h ^ (readLE32(p) * XXH_PRIME1), 23) * XXH_PRIME2 + XXH_PRIME3;
-        p += 4;
-        size -= 4;
-      }
-      for (; size > 0; ++p, --size)
-        h = rotl64(h ^ (*p * XXH_PRIME5), 11) * XXH_PRIME1;
-
-      h ^= h >> 33;
-      h *= XXH_PRIME2;
-      h ^= h >> 29;
-      h *= XXH_PRIME3;
-      h ^= h >> 32;
-      return h;
-    }
-
-  private:
-    std::uint64_t m_v1 = XXH_PRIME1 + XXH_PRIME2;
-    std::uint64_t m_v2 = XXH_PRIME2;
-    std::uint64_t m_v3 = 0;
-    std::uint64_t m_v4 = 0 - XXH_PRIME1;
-    std::uint64_t m_length = 0;
-  };
-
   // A multiple of the stripe size, so only the last chunk leaves a remainder.
   constexpr std::size_t CHUNK_SIZE = 65536;
-  static_assert(CHUNK_SIZE % XXH_STRIPE == 0, "chunks must hold whole stripes");
-
-  bool isBlankByte(char c)
-  {
-    return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == '\v';
-  }
+  static_assert(CHUNK_SIZE % Xxh64::stripeSize == 0, "chunks must hold whole stripes");
 
   std::FILE* openForReading(const std::string& path)
   {
@@ -166,7 +69,7 @@ public:
     std::size_t pos = 0;
     do {
       for (; pos < m_data.size(); ++pos) {
-        if (!isBlankByte(m_data[pos]))
+        if (!io::isBlank(m_data[pos]))
           return m_data[pos];
       }
     } while (load(true));
@@ -242,7 +145,7 @@ private:
     m_loaded += got;
 
     const auto* bytes = reinterpret_cast<const unsigned char*>(m_data.data() + offset);
-    const auto whole = got - got % XXH_STRIPE;
+    const auto whole = got - got % Xxh64::stripeSize;
     m_hasher.stripes(bytes, whole);
     if (got < CHUNK_SIZE) {
       // A short read is the end of the input or an I/O error, and the two must not

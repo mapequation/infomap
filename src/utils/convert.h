@@ -42,6 +42,17 @@ struct TypeInfo<double> {
 
 namespace io {
 
+  // Not std::isspace and std::isdigit, which follow the locale of the process
+  inline bool isBlank(char c)
+  {
+    return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == '\v';
+  }
+
+  inline bool isDigit(char c)
+  {
+    return c >= '0' && c <= '9';
+  }
+
   inline std::string tolower(std::string str)
   {
     std::locale loc;
@@ -170,27 +181,11 @@ namespace io {
     return buf;
   }
 
-  // Whether `token` is exactly a non-negative decimal integer that fits an
-  // unsigned int, storing it in `value` when it is.
+  // Whether `token` is a non-negative decimal integer that fits an unsigned int, which is then
+  // stored in `value`. A '+' may come first. All ids are read by this rule, or by the same one in
+  // input::parseUnsigned for the rows of links. `std::istream >> unsigned` takes "-2" for 4294967294.
   //
-  // `std::istream >> unsigned` accepts a leading '-' and stores the value modulo
-  // 2^32, so reading an id that way turned "-2" into 4294967294 instead of
-  // failing: a phantom node in its own module, and the real node silently losing
-  // its name. The link and *States rows never had that problem because they parse
-  // ids by hand; this is the same rule, in a place every id reader can reach.
-  //
-  // An optional leading '+' is accepted because detail::parseUnsigned, which the link
-  // rows use, accepts it -- the point of this function is to give every id reader the
-  // same rule, so it has to match the reader that was already right. A '-' is refused,
-  // and so is anything after the digits: the link rows refuse "1x" and "1.5" too, so
-  // the *Vertices and .clu readers refusing them is the same convention rather than a
-  // new one.
-  //
-  // The bound is checked after every digit, not once at the end, so `result` is at
-  // most 4294967295 entering an iteration and the next step reaches at most
-  // 42949672959 -- nowhere near the 64-bit ceiling. That is what keeps an arbitrarily
-  // long digit string safe: it is rejected by the eleventh digit at the latest. Move
-  // the check out of the loop and that stops being true.
+  // The bound is checked after every digit, so a long string of digits can not overflow.
   inline bool parseNonNegativeInteger(const std::string& token, unsigned int& value)
   {
     std::size_t index = 0;
@@ -202,7 +197,7 @@ namespace io {
     unsigned long long result = 0;
     for (; index < token.size(); ++index) {
       const char c = token[index];
-      if (c < '0' || c > '9')
+      if (!isDigit(c))
         return false;
       result = result * 10 + static_cast<unsigned long long>(c - '0');
       if (result > std::numeric_limits<unsigned int>::max())
