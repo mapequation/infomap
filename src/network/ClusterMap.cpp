@@ -18,6 +18,7 @@
 #include <limits>
 #include <unordered_set>
 #include <sstream>
+#include <utility>
 #include "../utils/convert.h"
 
 namespace infomap {
@@ -25,9 +26,8 @@ namespace infomap {
 namespace {
 
   // A tree path is positive integers separated by ':' (1-based, kept as written).
-  // Reading it with `>> unsigned` stopped at the first non-digit, so `x` and `:1` gave
-  // an empty path that initTree then indexed, and `1:x` or `1.2` were cut or misread
-  // without a word (#1208).
+  // Reading it with `>> unsigned` would stop at the first non-digit, and so cut or misread
+  // `x`, `:1`, `1:x` and `1.2` without a word.
   bool parseTreePath(const std::string& pathString, Path& path)
   {
     std::size_t start = 0;
@@ -114,7 +114,7 @@ void ClusterMap::readClusterData(const std::string& filename, const LayerNodeToS
 
   // The readers throw a plain runtime_error on a missing or malformed file, and
   // FileURI an invalid_argument on a malformed name. Both are input errors (exit
-  // 2), as for the network and the meta data, not internal ones (#1263). Other
+  // 2), as for the network and the meta data, not internal ones. Other
   // logic errors pass through: they are bugs.
   try {
     m_extension = FileURI(filename).getExtension();
@@ -138,23 +138,56 @@ void ClusterMap::readClusterData(const std::string& filename, const LayerNodeToS
   }
 }
 
-/**
- * Sample from .tree file (physical level)
-# Codelength = 3.46227314 bits.
-# path flow name node_id
-1:1:1 0.0384615 "1" 1
-1:1:2 0.025641 "2" 2
- *
- * Sample from .tree file (state level)
-# path flow name state_id node_id
-1:1 0.166667 "i" 1 1
-2:1 0.166667 "i" 4 1
- */
+namespace {
+
+  // One row of a .tree file. It has an id of a physical node, or of a state node and of its
+  // physical node, and on a multilayer network also of its layer:
+  //   1:1:1 0.0384615 "1" 1
+  //   1:1 0.166667 "i" 1 1
+  struct TreeRow {
+    Path path;
+    unsigned int id = 0;
+    unsigned int nodeId = 0; // Of a state node
+    unsigned int layerId = 0; // Of a state node in a multilayer network
+    TreeLeafIdType idType = TreeLeafIdType::physical;
+  };
+
+  TreeRow parseTreeRow(const std::string& line, unsigned int lineNr, bool isMultilayer)
+  {
+    TreeRow row;
+    std::istringstream columns(line);
+    std::string path;
+    if (!(columns >> path))
+      throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse tree path from line '{}'"), line));
+    if (!parseTreePath(path, row.path))
+      throw std::runtime_error(fmt::format(FMT_STRING("Invalid tree path '{}' on line {} ('{}'). A path is positive integers separated by ':', such as 1:2:1."), path, lineNr, line));
+
+    // The name is everything between the first and the last quote, as for the vertices of a
+    // Pajek file. It can contain quotes itself, as in "gene "X", alias".
+    const auto pathEnd = columns.tellg();
+    const auto flowStart = pathEnd < 0 ? line.size() : static_cast<std::size_t>(pathEnd);
+    const auto nameStart = line.find_first_of('"', flowStart);
+    const auto nameEnd = line.find_last_of('"');
+    checkFlow(io::firstWord(line.substr(flowStart, nameStart - flowStart)), line);
+    if (nameStart == std::string::npos || nameEnd <= nameStart)
+      throw std::runtime_error(fmt::format(FMT_STRING("Can't parse node name from line {} ('{}')."), lineNr, line));
+
+    columns.seekg(static_cast<std::streamoff>(nameEnd + 1));
+    if (!readOptionalId(columns, row.id, "node id", line))
+      throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node id from line '{}'"), line));
+    if (readOptionalId(columns, row.nodeId, "node id", line)) {
+      row.idType = TreeLeafIdType::state;
+      if (isMultilayer && !readOptionalId(columns, row.layerId, "layer id", line))
+        throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse layer id from line '{}'"), line));
+    }
+    return row;
+  }
+
+} // namespace
+
 void ClusterMap::readTree(InputFile& file, const LayerNodeToStateId* layerNodeToStateId)
 {
-  bool isMultilayer = layerNodeToStateId != nullptr;
-
-  std::istringstream lineStream;
+  const bool isMultilayer = layerNodeToStateId != nullptr;
   std::unordered_set<unsigned int> seenStateIds;
 
   // A comment such as `# path flow name node_id [...]` is there for people. The columns
@@ -162,72 +195,29 @@ void ClusterMap::readTree(InputFile& file, const LayerNodeToStateId* layerNodeTo
   input::detail::RowReader rows(file.stream());
   while (rows.next()) {
     const std::string& line = rows.line();
-    const unsigned int lineNr = rows.lineNumber();
-    lineStream.clear();
-    lineStream.str(line);
-
-    std::string pathString;
-    std::string name;
-    unsigned int parsedId = 0;
-    unsigned int nodeId = 0;
-    unsigned int layerId = 0;
-    if (!(lineStream >> pathString))
-      throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse tree path from line '{}'"), line));
-    Path path;
-    if (!parseTreePath(pathString, path))
-      throw std::runtime_error(fmt::format(FMT_STRING("Invalid tree path '{}' on line {} ('{}'). A path is positive integers separated by ':', such as 1:2:1."), pathString, lineNr, line));
-    // Everything between the first and the last quote, the same rule the network parser
-    // uses for Pajek vertex names. Reading up to the first quote with getline truncated
-    // a name that contains one and shifted the rest of the line, so Infomap could not
-    // read back its own .tree: "gene "X", alias" failed as "Couldn't parse node id"
-    // (#908). The written format is unchanged.
-    const auto pathEnd = lineStream.tellg();
-    const auto flowStart = pathEnd < 0 ? line.size() : static_cast<std::size_t>(pathEnd);
-    const auto nameStart = line.find_first_of('"', flowStart);
-    const auto nameEnd = line.find_last_of('"');
-    checkFlow(io::firstWord(line.substr(flowStart, nameStart - flowStart)), line);
-    if (nameStart == std::string::npos || nameEnd <= nameStart)
-      throw std::runtime_error(fmt::format(FMT_STRING("Can't parse node name from line {} ('{}')."), lineNr, line));
-    name = line.substr(nameStart + 1, nameEnd - nameStart - 1);
-    lineStream.seekg(static_cast<std::streamoff>(nameEnd + 1));
-    if (!readOptionalId(lineStream, parsedId, "node id", line))
-      throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node id from line '{}'"), line));
-
-    const auto hasExplicitNodeId = readOptionalId(lineStream, nodeId, "node id", line);
-    const auto inferredLeafIdType = hasExplicitNodeId ? TreeLeafIdType::state : TreeLeafIdType::physical;
-
-    if (!m_hasTreeLeafIdType) {
-      m_treeLeafIdType = inferredLeafIdType;
-      m_hasTreeLeafIdType = true;
-    } else if (inferredLeafIdType != m_treeLeafIdType) {
-      // Earlier rows had a different column count. A file that mixes
-      // physical-id (4 columns) and state-id (5+ columns) rows cannot be
-      // parsed safely.
+    TreeRow row = parseTreeRow(line, rows.lineNumber(), isMultilayer);
+    if (m_hasTreeLeafIdType && row.idType != m_treeLeafIdType)
       throw std::runtime_error(fmt::format(FMT_STRING("Mixed state and physical tree ids are not supported in line '{}'."), line));
-    }
+    m_treeLeafIdType = row.idType;
+    m_hasTreeLeafIdType = true;
 
-    unsigned int stateId = parsedId;
-    if (isMultilayer && m_treeLeafIdType == TreeLeafIdType::state) {
-      if (!readOptionalId(lineStream, layerId, "layer id", line))
-        throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse layer id from line '{}'"), line));
-      if (!findStateId(*layerNodeToStateId, layerId, nodeId, stateId))
-        continue; // the network has no such node
-    }
+    if (row.idType == TreeLeafIdType::state) {
+      if (isMultilayer && !findStateId(*layerNodeToStateId, row.layerId, row.nodeId, row.id))
+        continue; // The network has no such node
 
-    // A states tree has one row per state node. A repeated state id put the same
-    // leaf into two modules, and a multi-level tree then crashed in initTree (#1335).
-    // Physical rows repeat by design on higher-order networks, one per module of a
-    // split physical node, and are paired with states in normalizeTreePaths.
-    if (m_treeLeafIdType == TreeLeafIdType::state && !seenStateIds.insert(stateId).second) {
-      const auto node = isMultilayer ? fmt::format(FMT_STRING("Node {} in layer {}"), nodeId, layerId) : fmt::format(FMT_STRING("State id {}"), stateId);
-      throw std::runtime_error(fmt::format(FMT_STRING("{} appears more than once in the tree, again on line {} ('{}'). "
-                                                      "A tree with state ids has one row per state node."),
-                                           node,
-                                           lineNr,
-                                           line));
+      // A repeated state id would put the same leaf into two modules. Physical ids repeat by
+      // design on higher-order networks, one for each module that the physical node is in, and
+      // are paired with states in normalizeTreePaths.
+      if (!seenStateIds.insert(row.id).second) {
+        const auto node = isMultilayer ? fmt::format(FMT_STRING("Node {} in layer {}"), row.nodeId, row.layerId) : fmt::format(FMT_STRING("State id {}"), row.id);
+        throw std::runtime_error(fmt::format(FMT_STRING("{} appears more than once in the tree, again on line {} ('{}'). "
+                                                        "A tree with state ids has one row per state node."),
+                                             node,
+                                             rows.lineNumber(),
+                                             line));
+      }
     }
-
-    m_treePaths.push_back({ stateId, path, m_treeLeafIdType });
+    m_treePaths.push_back({ row.id, std::move(row.path), row.idType });
   }
 }
 

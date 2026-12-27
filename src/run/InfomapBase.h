@@ -303,7 +303,7 @@ public:
   // Initial partition for a multilayer network keyed by physical identity, given
   // as parallel (layer_id, node_id, module_id) arrays. Resolution to state ids
   // waits until the network is built (the state ids don't exist before then),
-  // and a (layer_id, node_id) the network does not have is an error. (issue #616)
+  // and a (layer_id, node_id) the network does not have is an error.
   InfomapBase& setMultilayerInitialPartition(const std::vector<unsigned int>& layerIds,
                                              const std::vector<unsigned int>& nodeIds,
                                              const std::vector<unsigned int>& moduleIds)
@@ -357,7 +357,7 @@ public:
   void run(Network& network);
 
   // ===================================================
-  // Cooperative interruption (issue #412)
+  // Cooperative interruption
   // ===================================================
 
   // Polled on the owner thread during run(); return true to abort with an

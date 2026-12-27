@@ -23,47 +23,73 @@ namespace detail {
 
     // Anderson acceleration (type II) of the power iteration toward the stationary flow.
     // A power iteration shrinks its error by the step's second-largest eigenvalue each
-    // time. Under --regularized on a state network that can be 0.998 or more: the prior
-    // on a higher-order network teleports with probability about 1.4e-3 over the out-
-    // degree on wikispeedia, so its walk almost only follows its links, and the plain
-    // iteration took 21,953 steps to converge. This replaces each step's result by the
-    // combination of the last few results whose changes cancel best, which removes the slowest modes: wikispeedia then converges
-    // in a few hundred steps. Each step costs a few vector passes on top of the walk.
+    // time. Under --regularized on a state network that can be 0.998 or more, as the prior
+    // on a higher-order network seldom teleports and the walk almost only follows its links,
+    // and the plain iteration can take more than 20,000 steps to converge. This replaces each
+    // step's result by the combination of the last few results whose changes cancel best,
+    // which removes the slowest modes, and a few hundred steps are enough. Each step costs a
+    // few vector passes on top of the walk.
     class FlowAcceleration {
     public:
       // `x` is the flow a step read and `g` the flow it wrote; `g` becomes the mix.
       void mix(const std::vector<double>& x, std::vector<double>& g)
       {
+        if (!m_haveLast) {
+          start(x, g);
+          return;
+        }
+        const StepSums sums = storeChanges(x, g);
+        std::array<double, kMemory> weights {};
+        if (!findWeights(sums.changesTimesF, weights) || !combine(g, weights, sums.totalFlow))
+          reset();
+      }
+
+      void reset() noexcept
+      {
+        m_cols = 0;
+        m_next = 0;
+        m_haveLast = false;
+      }
+
+    private:
+      static constexpr unsigned int kMemory = 8;
+
+      struct StepSums {
+        std::array<double, kMemory> changesTimesF {}; // Each stored change of f times f
+        double totalFlow = 0.0;
+      };
+
+      // The first step only records f = g - x and g: a change needs two of each. The stored
+      // changes start as zeros, which add nothing to the sums of the steps that follow.
+      void start(const std::vector<double>& x, const std::vector<double>& g)
+      {
         const std::size_t n = g.size();
         m_fPrev.resize(n);
         m_gPrev.resize(n);
-        if (!m_haveLast) {
-          // The first step only records f = g - x and g: a change needs two of each.
-          // The stored changes start as zeros, which add nothing to the sums below.
-          for (std::size_t i = 0; i < n; ++i) {
-            m_fPrev[i] = g[i] - x[i];
-            m_gPrev[i] = g[i];
-          }
-          m_dF.assign(n * kMemory, 0.0);
-          m_dG.assign(n * kMemory, 0.0);
-          m_haveLast = true;
-          return;
+        for (std::size_t i = 0; i < n; ++i) {
+          m_fPrev[i] = g[i] - x[i];
+          m_gPrev[i] = g[i];
         }
+        m_dF.assign(n * kMemory, 0.0);
+        m_dG.assign(n * kMemory, 0.0);
+        m_haveLast = true;
+      }
 
+      // One pass over the flow for everything the least squares needs: this step's changes of f
+      // and g, the new change of f times every stored one (the new row of the Gram matrix), and
+      // every stored change of f times f (the right-hand side). The loops run over all kMemory
+      // stored changes, used or not, and through plain pointers: with a fixed count the compiler
+      // keeps the running sums in registers and adds them side by side.
+      StepSums storeChanges(const std::vector<double>& x, const std::vector<double>& g)
+      {
         const unsigned int slot = m_next;
         m_next = (m_next + 1) % kMemory;
-        // Pass a copy: binding kMemory itself to std::min's const& odr-uses it, and
-        // C++14 (igraph builds the sources as C++14) then needs an out-of-class definition.
+        // A copy of kMemory, as std::min takes a reference, for which C++14 needs a definition
+        // of the member outside the class
         m_cols = std::min(m_cols + 1, static_cast<unsigned int>(kMemory));
 
-        // One pass over the flow for everything the least squares below needs: this
-        // step's changes of f and g, the new change of f times every stored one (the new
-        // row of the Gram matrix), and every stored change of f times f (the right-hand
-        // side). The loops run over all kMemory stored changes, used or not, and through
-        // plain pointers: with a fixed count the compiler keeps the running sums in
-        // registers and adds them side by side.
         const double* const xs = x.data();
-        double* const gs = g.data();
+        const double* const gs = g.data();
         double* const fPrev = m_fPrev.data();
         double* const gPrev = m_gPrev.data();
         double* const dF = m_dF.data();
@@ -71,6 +97,7 @@ namespace detail {
         std::array<double, kMemory> gramRow {};
         std::array<double, kMemory> rhs {};
         double sumG = 0.0;
+        const std::size_t n = g.size();
         for (std::size_t i = 0; i < n; ++i) {
           const double f = gs[i] - xs[i];
           const double df = f - fPrev[i];
@@ -85,63 +112,55 @@ namespace detail {
           fPrev[i] = f;
           gPrev[i] = gs[i];
         }
-        for (unsigned int k = 0; k < m_cols; ++k) {
+        for (unsigned int k = 0; k < m_cols; ++k)
           m_gram[slot][k] = m_gram[k][slot] = gramRow[k];
-        }
+        return { rhs, sumG };
+      }
 
-        // Least squares: the weights gamma minimizing |f - dF gamma|, from the Gram
-        // matrix with a little ridge so near-parallel columns stay solvable.
-        std::array<std::array<double, kMemory + 1>, kMemory> a {};
+      // Least squares: the weights that minimize |f - dF weights|, from the Gram matrix with a
+      // little ridge so near-parallel columns stay solvable. Returns false if there are none.
+      bool findWeights(const std::array<double, kMemory>& rhs, std::array<double, kMemory>& weights) const noexcept
+      {
         double trace = 0.0;
-        for (unsigned int r = 0; r < m_cols; ++r) {
+        for (unsigned int r = 0; r < m_cols; ++r)
           trace += m_gram[r][r];
-        }
+        std::array<std::array<double, kMemory + 1>, kMemory> a {};
         for (unsigned int r = 0; r < m_cols; ++r) {
-          for (unsigned int c = 0; c < m_cols; ++c) {
+          for (unsigned int c = 0; c < m_cols; ++c)
             a[r][c] = m_gram[r][c];
-          }
           a[r][r] += 1e-10 * trace / m_cols;
           a[r][m_cols] = rhs[r];
         }
-        std::array<double, kMemory> gamma {};
-        if (!solve(a, gamma)) {
-          reset();
-          return;
-        }
+        return solve(a, weights);
+      }
 
-        // Keep the mix a flow: no negative entries, the step's own total. The weights of
-        // unused stored changes are zero.
+      // Mix the step's result with the stored ones, and keep it a flow: no negative entries, the
+      // step's own total. The weights of unused stored changes are zero. If nothing is left the
+      // result is put back, and false returned.
+      bool combine(std::vector<double>& g, const std::array<double, kMemory>& weights, double totalFlow) const
+      {
+        const std::size_t n = g.size();
+        double* const gs = g.data();
+        const double* const dG = m_dG.data();
         double sum = 0.0;
         for (std::size_t i = 0; i < n; ++i) {
           const double* const stored = dG + i * kMemory;
           double v = gs[i];
-          for (unsigned int k = 0; k < kMemory; ++k) {
-            v -= gamma[k] * stored[k];
-          }
+          for (unsigned int k = 0; k < kMemory; ++k)
+            v -= weights[k] * stored[k];
           v = std::max(0.0, v);
           gs[i] = v;
           sum += v;
         }
         if (!(sum > 0.0)) {
           g = m_gPrev;
-          reset();
-          return;
+          return false;
         }
-        const double scale = sumG / sum;
-        for (std::size_t i = 0; i < n; ++i) {
+        const double scale = totalFlow / sum;
+        for (std::size_t i = 0; i < n; ++i)
           gs[i] *= scale;
-        }
+        return true;
       }
-
-      void reset() noexcept
-      {
-        m_cols = 0;
-        m_next = 0;
-        m_haveLast = false;
-      }
-
-    private:
-      static constexpr unsigned int kMemory = 8;
 
       // Gaussian elimination with partial pivoting on the m_cols x (m_cols + 1) system.
       bool solve(std::array<std::array<double, kMemory + 1>, kMemory>& a, std::array<double, kMemory>& x) const noexcept

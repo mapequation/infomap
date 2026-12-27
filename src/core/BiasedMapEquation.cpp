@@ -139,7 +139,7 @@ double BiasedMapEquation::calcNumModuleCost(unsigned int numModules) const
 //
 // A network without links has D = 0: no walk step was observed, so there is no
 // estimate to correct and the correction is 0, which leaves such a network at the
-// one module and 0 bits it reports without the correction (#1296).
+// one module and 0 bits it reports without the correction.
 double BiasedMapEquation::bitsPerFreeParameter() const
 {
   if (m_totalDegree <= 0)
@@ -194,9 +194,8 @@ void BiasedMapEquation::setNumModules(unsigned int numModules)
 }
 
 // Charged once for the whole tree, not per node. biasedCost is a single scalar in
-// |K - K_pref|, so there is no share of it for calcCodelength to return, which is
-// why the scored value used to lose the term entirely while the search kept it --
-// up to 7 bits on a six-node fixture, unbounded in K_pref (#1021). Takes the count
+// |K - K_pref|, so there is no share of it for calcCodelength to return, and
+// the score of the tree has to add it. Takes the count
 // from the caller rather than from currentNumModules so a partition that was
 // materialized rather than searched is charged for the modules it actually has, and
 // so the one-level reference can price a module count its bare root does not show.
@@ -221,15 +220,14 @@ double BiasedMapEquation::calcCodelengthOnModuleOfModules(const InfoNode& parent
   if (!m_parameters.useEntropyBiasCorrection)
     return L;
 
-  // NOTE (#830): this recompute and the tracked value now agree on two-level
-  // trees -- the root term above was the whole of the disagreement there -- but
-  // not on deeper ones. The tracked side charges (numModules - 1) + numNodes,
+  // This recompute and the tracked value agree on two-level trees but not on
+  // deeper ones. The tracked side charges (numModules - 1) + numNodes,
   // which is every codebook a two-level partition has; this recompute walks the
   // whole tree, so it also charges the intermediate module-of-modules codebooks,
   // one free parameter per non-root module-of-modules more. This side is the
-  // correct one. The tracked side is left alone here because making it tree-aware
-  // changes what the search minimises, not what it reports: the recursive search
-  // reports a deep tree from terms priced in that tree, as this function does (#1176).
+  // correct one. Making the tracked side tree-aware would change what the search
+  // minimises, not what it reports: the recursive search reports a deep tree from
+  // terms priced in that tree, as this function does.
   return L + bitsPerFreeParameter() * calcCodebookFreeParameters(parent);
 }
 

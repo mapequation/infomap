@@ -27,7 +27,7 @@ enum class ExitCode : std::uint8_t {
   // MemoryEstimateExceeded = 4,
   // NoValidTrials = 5,
   InternalError = 7,
-  // Ctrl-C / cooperative cancellation; 128 + SIGINT(2), the shell convention (#412).
+  // Ctrl-C / cooperative cancellation; 128 + SIGINT(2), the shell convention.
   // What run() returns. On POSIX the native command line then ends by the signal
   // that interrupted it, which a shell reports as 130 for SIGINT and 143 for
   // SIGTERM, and so does the Python console script. On Windows both exit with

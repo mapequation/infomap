@@ -10,7 +10,7 @@
 #ifndef JSON_NETWORK_INPUT_PARSER_H_
 #define JSON_NETWORK_INPUT_PARSER_H_
 
-// JSON network input parser for the infomap-network v1.0 format (RFC #645).
+// JSON network input parser for the infomap-network v1.0 format.
 //
 // Parsing is order- and emitter-independent via two SAX passes (no DOM):
 //   pass 1 captures the root scalar discriminators (format/version/type/...) and
@@ -445,7 +445,7 @@ namespace input {
       std::size_t arrayDepth = 0;
       std::string currentKey;
       // The last key of the node, edge or state object itself. currentKey also
-      // follows keys inside nested objects, whose values are not the element's (#1451).
+      // follows keys inside nested objects, whose values are not the element's.
       std::string elementKey;
       const FieldType* elementField = nullptr; // null if the format does not know the key
       std::set<std::string> warnedUnknown;
@@ -770,7 +770,7 @@ namespace input {
           return true; // header scalars already captured in pass 1
         // Only the element's own fields: a scalar directly on it, or an item of its
         // path/layers array. Values inside nested objects or arrays are ignored, as
-        // the "Ignoring unrecognized JSON field" note says (#1451).
+        // the "Ignoring unrecognized JSON field" note says.
         const bool scalarField = objectDepth == 2 && arrayDepth == 1;
         const bool fieldArrayItem = inFieldArray() && (elementKey == "path" || elementKey == "layers");
         if (scalarField || fieldArrayItem)

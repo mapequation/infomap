@@ -78,7 +78,7 @@ std::string canonicalConfigJson(const Config& config)
 
   // Input identity (path, size, content) is captured separately by the input
   // fingerprints -- network, cluster data and metadata each get one in the
-  // manifest and the artifact headers (#1026); the config fingerprint covers
+  // manifest and the artifact headers; the config fingerprint covers
   // only algorithm-affecting settings. That makes it stable across paths for
   // the *network* alone: the cluster-data and meta-data paths are still fields
   // below, so moving either of those unchanged files does change this
@@ -95,9 +95,6 @@ std::string canonicalConfigJson(const Config& config)
   // same sequence of trials.
   //
   // Output-only settings are excluded because they cannot change the result.
-  // That held for trialResultsPath only after #905: it used to switch the
-  // per-trial reseeding on, which made two runs with the same fingerprint
-  // publish different partitions.
   json["additional_input_count"] = config.additionalInput.size();
   json["flow_model"] = flowModelToString(config.flowModel);
   json["directed"] = config.directed;
@@ -131,8 +128,7 @@ std::string canonicalConfigJson(const Config& config)
   json["bipartite_teleportation"] = config.bipartiteTeleportation;
   json["cluster_data"] = config.clusterDataFile;
   // Whether that initial partition is kept or optimized away, and where nodes the file
-  // does not mention end up: both change the partition, and both were missing, so two
-  // shards that disagreed on them fingerprinted identically and merged (#906).
+  // does not mention end up: both change the partition, so shards that disagree on them must not merge.
   json["cluster_data_is_hard"] = config.clusterDataIsHard;
   json["assign_to_neighbouring_module"] = config.assignToNeighbouringModule;
   json["meta_data"] = config.metaDataFile;
@@ -225,12 +221,10 @@ std::string runManifestJson(const Config& config, const RunIdentities& identitie
   // The identities the run captured when it started, not a re-hash of whatever
   // the paths point at now: re-reading could disagree if a file changed since,
   // and a network built through the bindings has no path in the config to
-  // re-read at all, so the manifest used to report a null input for a run whose
-  // headers named a file (#1026).
+  // re-read at all.
   json["input"] = Json::parse(inputIdentityJson(identities.input));
-  // Every file that changes the published partition, not only the network:
-  // a --cluster-data seed and a --meta-data file used to be recorded by path
-  // alone, so two runs on different files could not be told apart.
+  // Every file that changes the published partition, not only the network,
+  // so that two runs on different files can be told apart.
   json["cluster_data"] = Json::parse(inputIdentityJson(identities.clusterData));
   json["meta_data"] = Json::parse(inputIdentityJson(identities.metaData));
   json["outputs"] = Json::parse(outputArtifactsJson(config));

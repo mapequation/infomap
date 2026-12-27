@@ -104,7 +104,7 @@ Console::Progress::~Progress()
 void Console::Progress::update(const std::string& value)
 {
   // In-place redraw: carriage return, the line body, then clear-to-end-of-line
-  // (\033[K) to wipe any leftover from a previously longer value. Gated on a
+  // (\033[K) to wipe any leftover from a longer value. Gated on a
   // TTY (escapes would corrupt a file) and on Log(0, 0), which is visible only
   // at verbosity 0 and is muted in silent / parallel-trial workers — so verbose
   // mode keeps its detailed per-step lines instead of a clobbered live line.

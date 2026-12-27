@@ -72,6 +72,9 @@ public:
 private:
   double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const override;
 
+  // Add the meta data of the node, on its first dimension, or of the nodes in it
+  void addMetaDataOf(const InfoNode& node, MetaCollection& collection) const;
+
   void initMetaNodes(InfoNode& root);
 
   void initPartitionOfMetaNodes(std::vector<InfoNode*>& nodes);

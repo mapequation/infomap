@@ -134,8 +134,7 @@ public:
   /**
    * As above, recording a name on the state node it creates. The multilayer
    * import paths in the bindings build their state nodes here rather than via
-   * addStateNode, so without this overload a per-state name from the source
-   * graph had nowhere to go (#798). An already existing state node keeps its
+   * addStateNode, so a per-state name from the source graph comes in here. An already existing state node keeps its
    * name, as with addStateNode.
    */
   unsigned int addMultilayerNode(unsigned int stateId, unsigned int layerId, unsigned int physicalId, double weight, std::string name);
@@ -159,8 +158,7 @@ public:
 
   /**
    * Create links between (layer1,n) and (layer2,m) for all m connected to n in layer 2.
-   * The weight is distributed proportionally.
-   * TODO: This is done later..
+   * The weight is distributed proportionally, when the multilayer network is expanded.
    */
   void addMultilayerInterLink(unsigned int layer1, unsigned int n, unsigned int layer2, double interWeight);
   void addMultilayerInterLinks(const std::vector<unsigned int>& sourceLayerIds,
