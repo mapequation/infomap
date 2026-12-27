@@ -10,6 +10,11 @@
 %include "std_string.i"
 %include "StateNetwork.i"
 
+namespace std {
+    // No name: SWIG converts the names columns without a class for them
+    %template() std::vector<std::string>;
+}
+
 /* Parse the header file to generate wrappers */
 %include "src/network/Network.h"
 
@@ -26,6 +31,16 @@
 #ifdef SWIGPYTHON
 %extend infomap::Network
 {
+	void addNodes(const std::vector<unsigned int>& ids) { infomap::addNodes(*self, ids); }
+	void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names) { infomap::addNodes(*self, ids, names); }
+	void addNodes(const std::vector<unsigned int>& ids, const std::vector<double>& weights) { infomap::addNodes(*self, ids, weights); }
+	void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names, const std::vector<double>& weights) { infomap::addNodes(*self, ids, names, weights); }
+	void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds) { infomap::addStateNodes(*self, ids, physIds); }
+	void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names) { infomap::addStateNodes(*self, ids, physIds, names); }
+	void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<double>& weights) { infomap::addStateNodes(*self, ids, physIds, weights); }
+	void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names, const std::vector<double>& weights) { infomap::addStateNodes(*self, ids, physIds, names, weights); }
+	void addNames(const std::vector<unsigned int>& ids, const std::vector<std::string>& names) { infomap::addNames(*self, ids, names); }
+
 	%insert("python") %{
 
 		@property

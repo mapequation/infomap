@@ -65,7 +65,7 @@ def test_add_nodes_builds_the_scalar_network(make_infomap, nodes, rows):
     batch = make_infomap()
     batch.add_nodes(nodes)
     scalar = make_infomap()
-    _scalar_add_nodes(scalar._core, rows)
+    _scalar_add_nodes(scalar._input, rows)
     assert _snapshot(batch) == _snapshot(scalar)
 
 
@@ -75,7 +75,7 @@ def test_add_node_builds_the_scalar_network(make_infomap):
     for node_id, name, weight in rows:
         single.add_node(node_id, name, weight)
     scalar = make_infomap()
-    _scalar_add_nodes(scalar._core, rows)
+    _scalar_add_nodes(scalar._input, rows)
     assert _snapshot(single) == _snapshot(scalar)
 
 
@@ -102,11 +102,11 @@ def test_add_state_nodes_builds_the_scalar_network(make_infomap):
     batch.add_state_nodes({30: 3, 31: 1})
     batch.add_state_node(32, 1, "w", 0.25)
     scalar = make_infomap()
-    scalar._core.addName(1, "A")
-    scalar._core.addName(2, "B")
+    scalar._input.addName(1, "A")
+    scalar._input.addName(2, "B")
     rows = [(*state, *(None,) * (4 - len(state))) for state in states]
     rows += [(30, 3, None, None), (31, 1, None, None), (32, 1, "w", 0.25)]
-    _scalar_add_state_nodes(scalar._core, rows)
+    _scalar_add_state_nodes(scalar._input, rows)
     assert _snapshot(batch) == _snapshot(scalar)
     assert dict(batch._core.getStateNames()) == {10: "x", 22: "z", 32: "w"}
     assert batch._core.network().haveStateNodeWeights()
@@ -120,7 +120,7 @@ def test_set_names_keeps_the_first_name_like_the_scalar_setter(make_infomap):
     batch.set_name(4, "d")
     scalar = make_infomap()
     for node_id, name in names + [(3, "c"), (4, "d")]:
-        scalar._core.addName(node_id, "" if name is None else name)
+        scalar._input.addName(node_id, "" if name is None else name)
     assert dict(batch.names) == dict(scalar.names) == {1: "a", 2: "", 3: "c", 4: "d"}
 
 

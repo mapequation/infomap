@@ -428,7 +428,7 @@ def add_networkx_graph(
         return {}
 
     if g.is_directed():
-        infomap._core.note_inferred_flow_model("directed")
+        infomap._input.note_inferred_flow_model("directed")
 
     node_map = _label_to_internal_id(nodes)
     node_ids = dict(g.nodes.data(node_id))
@@ -499,7 +499,7 @@ def add_networkx_graph(
             else:
                 weight_seen = True
             links.add(layer_nodes[source], layer_nodes[target], edge_weight)
-        links.add_to(infomap._core)
+        links.add_to(infomap._input)
     elif is_multilayer_network:
         for source, target, edge_weight in _weighted_edges(g, weight):
             if edge_weight is _NO_WEIGHT:
@@ -525,7 +525,7 @@ def add_networkx_graph(
             sources.append(node_map[source])
             targets.append(node_map[target])
             weights.append(edge_weight)
-        add_link_columns(infomap._core, sources, targets, weights)
+        add_link_columns(infomap._input, sources, targets, weights)
 
     if not weight_seen:
         _warn_unread_edge_weights(g, weight)

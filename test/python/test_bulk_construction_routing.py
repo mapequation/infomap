@@ -9,22 +9,13 @@ from functools import partial
 import numpy as np
 import pytest
 from infomap import Infomap, Network, run
-from infomap._bindings import InfomapWrapper
-
-
-def _owner(method_name):
-    """The SWIG class that actually defines the bulk constructor; patching it
-    intercepts the call regardless of the Core forwarding in between."""
-    if method_name in InfomapWrapper.__dict__ or hasattr(InfomapWrapper, method_name):
-        return InfomapWrapper
-    raise AssertionError(f"{method_name} not found on InfomapWrapper")
+from infomap._bindings import Network as EngineNetwork
 
 
 @pytest.fixture
 def spy(monkeypatch):
     calls = {"addLinks": 0, "addLinksFromNumpy2D": 0}
     for name in calls:
-        owner = _owner(name)
 
         def make(counter_name):
             def stub(self, *args, **kwargs):
@@ -32,7 +23,7 @@ def spy(monkeypatch):
 
             return stub
 
-        monkeypatch.setattr(owner, name, make(name), raising=True)
+        monkeypatch.setattr(EngineNetwork, name, make(name), raising=True)
     return calls
 
 
@@ -88,7 +79,6 @@ def test_multilayer_bulk_routing(
 ):
     calls = {bulk: 0, bulk_numpy: 0, singular: 0}
     for name in calls:
-        owner = _owner(name)
 
         def make(counter_name):
             def stub(self, *args, **kwargs):
@@ -96,7 +86,7 @@ def test_multilayer_bulk_routing(
 
             return stub
 
-        monkeypatch.setattr(owner, name, make(name), raising=True)
+        monkeypatch.setattr(EngineNetwork, name, make(name), raising=True)
 
     getattr(Infomap(silent=True), method)(list_in)
     assert calls[bulk] == 1, "list input must route to the bulk C++ constructor"
@@ -147,8 +137,8 @@ def test_graph_adapters_hand_over_nodes_and_links_in_one_call_each(
         return spy
 
     for name in ("addNode", "addNodes", "addLink", "addLinks", "addLinksFromNumpy2D"):
-        call = getattr(InfomapWrapper, name)
-        monkeypatch.setattr(InfomapWrapper, name, counted(name, call))
+        call = getattr(EngineNetwork, name)
+        monkeypatch.setattr(EngineNetwork, name, counted(name, call))
 
     network = constructor(graph)
 

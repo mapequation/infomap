@@ -1778,6 +1778,15 @@ class Network(StateNetwork):
     def addMultilayerInterLinks(self, sourceLayerIds, nodeIds, targetLayerIds, weights):
         return _infomap.Network_addMultilayerInterLinks(self, sourceLayerIds, nodeIds, targetLayerIds, weights)
 
+    def addNodes(self, *args):
+        return _infomap.Network_addNodes(self, *args)
+
+    def addStateNodes(self, *args):
+        return _infomap.Network_addStateNodes(self, *args)
+
+    def addNames(self, ids, names):
+        return _infomap.Network_addNames(self, ids, names)
+
 
     @property
     def is_multilayer_network(self):
@@ -1845,6 +1854,18 @@ class Network(StateNetwork):
     	return self.addMultilayerLink(source_state_id, source_layer_id, source_node_id, target_state_id, target_layer_id, target_node_id, weight)
 
 
+
+    def addLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize):
+        return _infomap.Network_addLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize)
+
+    def addMultilayerLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize):
+        return _infomap.Network_addMultilayerLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize)
+
+    def addMultilayerIntraLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize):
+        return _infomap.Network_addMultilayerIntraLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize)
+
+    def addMultilayerInterLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize):
+        return _infomap.Network_addMultilayerInterLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize)
 
 # Register Network in _infomap:
 _infomap.Network_swigregister(Network)
@@ -2532,29 +2553,8 @@ class InfomapWrapper(InfomapBase):
         _infomap.InfomapWrapper_swiginit(self, _infomap.new_InfomapWrapper(*args))
     __swig_destroy__ = _infomap.delete_InfomapWrapper
 
-    def readInputData(self, *args):
-        return _infomap.InfomapWrapper_readInputData(self, *args)
-
     def provenanceJson(self):
         return _infomap.InfomapWrapper_provenanceJson(self)
-
-    def removeLink(self, sourceId, targetId):
-        return _infomap.InfomapWrapper_removeLink(self, sourceId, targetId)
-
-    def addMetaData(self, nodeId, meta):
-        return _infomap.InfomapWrapper_addMetaData(self, nodeId, meta)
-
-    def addNode(self, *args):
-        return _infomap.InfomapWrapper_addNode(self, *args)
-
-    def addNodes(self, *args):
-        return _infomap.InfomapWrapper_addNodes(self, *args)
-
-    def addName(self, id, name):
-        return _infomap.InfomapWrapper_addName(self, id, name)
-
-    def addNames(self, ids, names):
-        return _infomap.InfomapWrapper_addNames(self, ids, names)
 
     def getName(self, id):
         return _infomap.InfomapWrapper_getName(self, id)
@@ -2565,44 +2565,8 @@ class InfomapWrapper(InfomapBase):
     def getStateNames(self):
         return _infomap.InfomapWrapper_getStateNames(self)
 
-    def addPhysicalNode(self, *args):
-        return _infomap.InfomapWrapper_addPhysicalNode(self, *args)
-
-    def addStateNode(self, *args):
-        return _infomap.InfomapWrapper_addStateNode(self, *args)
-
-    def addStateNodes(self, *args):
-        return _infomap.InfomapWrapper_addStateNodes(self, *args)
-
-    def addLink(self, *args):
-        return _infomap.InfomapWrapper_addLink(self, *args)
-
-    def addLinks(self, sourceIds, targetIds, weights):
-        return _infomap.InfomapWrapper_addLinks(self, sourceIds, targetIds, weights)
-
-    def addMultilayerLink(self, layer1, n1, layer2, n2, weight=1.0):
-        return _infomap.InfomapWrapper_addMultilayerLink(self, layer1, n1, layer2, n2, weight)
-
-    def addMultilayerLinks(self, sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights):
-        return _infomap.InfomapWrapper_addMultilayerLinks(self, sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights)
-
-    def addMultilayerIntraLink(self, layer, n1, n2, weight):
-        return _infomap.InfomapWrapper_addMultilayerIntraLink(self, layer, n1, n2, weight)
-
-    def addMultilayerIntraLinks(self, layerIds, sourceNodeIds, targetNodeIds, weights):
-        return _infomap.InfomapWrapper_addMultilayerIntraLinks(self, layerIds, sourceNodeIds, targetNodeIds, weights)
-
-    def addMultilayerInterLink(self, layer1, n, layer2, interWeight):
-        return _infomap.InfomapWrapper_addMultilayerInterLink(self, layer1, n, layer2, interWeight)
-
-    def addMultilayerInterLinks(self, sourceLayerIds, nodeIds, targetLayerIds, weights):
-        return _infomap.InfomapWrapper_addMultilayerInterLinks(self, sourceLayerIds, nodeIds, targetLayerIds, weights)
-
     def getMultilayerStateId(self, layerId, nodeId):
         return _infomap.InfomapWrapper_getMultilayerStateId(self, layerId, nodeId)
-
-    def setBipartiteStartId(self, startId):
-        return _infomap.InfomapWrapper_setBipartiteStartId(self, startId)
 
     def getLinks(self, flow):
         return _infomap.InfomapWrapper_getLinks(self, flow)
@@ -2636,18 +2600,6 @@ class InfomapWrapper(InfomapBase):
 
     def run(self, *args):
         return _infomap.InfomapWrapper_run(self, *args)
-
-    def addLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize):
-        return _infomap.InfomapWrapper_addLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize)
-
-    def addMultilayerLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize):
-        return _infomap.InfomapWrapper_addMultilayerLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize)
-
-    def addMultilayerIntraLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize):
-        return _infomap.InfomapWrapper_addMultilayerIntraLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize)
-
-    def addMultilayerInterLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize):
-        return _infomap.InfomapWrapper_addMultilayerInterLinksFromNumpy2D(self, links, numRows, numColumns, dtypeKind, itemSize)
 
     def nodeColumns(self, level, states):
         return _infomap.InfomapWrapper_nodeColumns(self, level, states)
