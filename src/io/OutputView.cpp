@@ -11,7 +11,7 @@
 #include "../core/InfomapBase.h"
 #include "../core/InfoNode.h"
 #include "../core/iterators/InfomapIterator.h"
-#include "../core/StateNetwork.h"
+#include "../network/StateNetwork.h"
 #include "../utils/convert.h"
 
 #include <algorithm>

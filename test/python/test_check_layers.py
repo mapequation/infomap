@@ -36,7 +36,7 @@ def test_the_source_tree_follows_the_layers():
         ("flow/FlowCalculatorLinks.h", "flow"),
         ("io/Config.cpp", "settings"),
         ("io/InfomapError.h", "utilities"),
-        ("core/StateNetwork.h", "network"),
+        ("network/StateNetwork.h", "network"),
         ("core/iterators/treeIterators.h", "search"),
         ("core/InfomapRun.cpp", "run"),
         ("elsewhere/New.h", None),

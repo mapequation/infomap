@@ -11,7 +11,7 @@
 #include "../utils/Console.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
-#include "../core/StateNetwork.h"
+#include "../network/StateNetwork.h"
 #include "../io/Config.h"
 
 namespace infomap {

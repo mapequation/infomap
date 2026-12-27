@@ -56,16 +56,7 @@ LAYERS: list[tuple[str, tuple[str, ...]]] = [
             "io/TrialResults.*",
         ),
     ),
-    (
-        "network",
-        (
-            "io/*",
-            "core/CsrLinks.*",
-            "core/IdMap.h",
-            "core/ImplicitLinks.*",
-            "core/StateNetwork.*",
-        ),
-    ),
+    ("network", ("network/*",)),
     ("search", ("core/*",)),
 ]
 ORDER = ("utilities", "settings", "network", "flow", "search", "output", "run")

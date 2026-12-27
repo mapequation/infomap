@@ -1,4 +1,4 @@
-#include <io/Network.h>
+#include <network/Network.h>
 #include <igraph_interface.h>
 
 namespace infomap

@@ -21,8 +21,8 @@
 #include <ios>
 #include <unistd.h>
 
-#include "io/Network.h"
-#include "io/NetworkBuilder.h"
+#include "network/Network.h"
+#include "network/NetworkBuilder.h"
 
 extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
 {

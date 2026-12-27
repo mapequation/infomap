@@ -10,7 +10,7 @@
 #ifndef FLOW_CALCULATOR_LINKS_H_
 #define FLOW_CALCULATOR_LINKS_H_
 
-#include "../core/ImplicitLinks.h"
+#include "../network/ImplicitLinks.h"
 
 #include <algorithm>
 #include <array>

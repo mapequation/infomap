@@ -9,7 +9,7 @@
 
 #include "OutputPlan.h"
 #include "InfomapError.h"
-#include "Network.h"
+#include "../network/Network.h"
 #include "OutputFormats.h"
 #include "SafeFile.h"
 #include "../core/InfomapBase.h"

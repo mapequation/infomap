@@ -12,7 +12,7 @@
 
 #include "InputFile.h"
 #include "InputRows.h"
-#include "../core/StateNetwork.h"
+#include "StateNetwork.h"
 #include "../utils/Log.h"
 #include "../utils/Console.h"
 #include "../utils/convert.h"

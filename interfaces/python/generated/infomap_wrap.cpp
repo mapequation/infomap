@@ -5903,11 +5903,11 @@ static const std::vector<unsigned int>& infomap_InfomapParentIterator_stateNodes
 
 
 /* Includes the header in the wrapper code */
-#include "src/io/Network.h"
+#include "src/network/Network.h"
 
 
 /* Includes the header in the wrapper code */
-#include "src/core/StateNetwork.h"
+#include "src/network/StateNetwork.h"
 
 
 namespace swig {
