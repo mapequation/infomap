@@ -8,8 +8,8 @@
  ******************************************************************************/
 
 #include "FlowCalculatorIteration.h"
-#include "Console.h"
-#include "Log.h"
+#include "../utils/Console.h"
+#include "../utils/Log.h"
 #include "../io/Config.h"
 
 #include <algorithm>

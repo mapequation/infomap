@@ -92,7 +92,7 @@ void FlowCalculator::calcDirectedFlow(const StateNetwork& network, const Config&
 
 void FlowCalculator::calcDirectedImplicitFlow(StateNetwork& network, const Config& config)
 {
-  auto& links = *network.m_implicitLinks;
+  auto& links = network.implicitLinksToScale();
 
   // No link list needs the dangling nodes first here, so the nodes keep the network's order
   nodeIndices.resize(numNodes);

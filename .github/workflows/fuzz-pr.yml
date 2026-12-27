@@ -19,7 +19,7 @@ on:
       - "src/io/**"
       - "src/utils/convert.*"
       - "src/utils/FileURI.*"
-      - "src/utils/FlowCalculator*"
+      - "src/flow/**"
       - "test/fuzz/**"
       - "test/fixtures/clusters/**"
       - "CMakeLists.txt"
@@ -77,7 +77,7 @@ jobs:
             run:
               - *shared
               - "src/core/**"
-              - "src/utils/FlowCalculator*"
+              - "src/flow/**"
               - "src/io/Config.*"
               - "test/fuzz/fuzz_run.cpp"
               - "test/fuzz/intake.dict"

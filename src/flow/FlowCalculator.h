@@ -89,10 +89,10 @@ private:
 
   //! Call fn(node, nodeIndex) for each node, with its position in the vectors below.
   template <typename NodeMap, typename Fn>
-  void forEachNode(NodeMap& nodes, Fn&& fn) const
+  void forEachNode(const NodeMap& nodes, Fn&& fn) const
   {
     auto nodeIndex = nodeIndices.cbegin();
-    for (auto& node : nodes)
+    for (const auto& node : nodes)
       fn(node.second, *nodeIndex++);
   }
 

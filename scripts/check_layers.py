@@ -24,7 +24,7 @@ LAYERS: list[tuple[str, tuple[str, ...]]] = [
         "run",
         ("main.cpp", "Infomap.h", "core/InfomapRun.cpp"),
     ),
-    ("flow", ("utils/FlowCalculator*",)),
+    ("flow", ("flow/*",)),
     (
         "utilities",
         (
@@ -75,7 +75,6 @@ KNOWN: set[tuple[str, str]] = {
     ("core/InfomapBase.cpp", "io/RunMetadata.h"),
     ("core/InfomapBase.h", "io/Output.h"),
     ("core/InfomapBase.h", "io/RunMetadata.h"),
-    ("core/StateNetwork.cpp", "utils/FlowCalculator.h"),
     ("utils/formatters.h", "io/Config.h"),
 }
 

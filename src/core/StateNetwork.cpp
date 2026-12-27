@@ -9,7 +9,6 @@
 
 #include "StateNetwork.h"
 #include "../io/RowBuffer.h"
-#include "../utils/FlowCalculator.h"
 #include "../utils/Log.h"
 #include "../utils/format.h"
 #include "../io/SafeFile.h"

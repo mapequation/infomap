@@ -154,7 +154,6 @@ public:
 #endif
 
 protected:
-  friend class FlowCalculator;
   // Config
   Config m_config;
   // Network
@@ -208,10 +207,7 @@ protected:
   KnownIds m_knownNodeIds;
   KnownIds m_knownPhysIds;
 
-  // Flow calculation outcome. Written by FlowCalculator, which is a friend, so the
-  // power iteration's result outlives the calculator and can reach the run reports --
-  // it used to exist only as a console line, invisible to every automated consumer
-  // (#899).
+  // Kept here so that it outlives the flow calculation and reaches the run reports
   FlowConvergence m_flowConvergence;
 
   // Bipartite
@@ -342,6 +338,23 @@ public:
   // Whether the links are kept in factored form (see ImplicitLinks)
   bool haveImplicitLinks() const { return m_implicitLinks != nullptr; }
   const ImplicitLinks& implicitLinks() const { return *m_implicitLinks; }
+  // The links listed one by one, by node index. Empty for links in factored form.
+  const CsrLinks& links() const { return m_links; }
+
+  // --- What the flow calculation writes. It changes no nodes or links, only their flow. ---
+  // fn(node, index), in id order
+  template <typename Fn>
+  void updateNodeFlow(Fn&& fn)
+  {
+    unsigned int index = 0;
+    for (auto& node : m_nodes)
+      fn(node.second, index++);
+  }
+  void setLinkFlow(std::size_t link, double flow) { m_links.flow(link) = flow; }
+  // The scales that give the flow of links in factored form
+  ImplicitLinks& implicitLinksToScale() { return *m_implicitLinks; }
+  void setFlowConvergence(const FlowConvergence& convergence) { m_flowConvergence = convergence; }
+
   std::shared_ptr<const ImplicitLinks> sharedImplicitLinks() const { return m_implicitLinks; }
   // Replace the factored form by the links it stands for, as links of their own.
   // Everything that edits links or reads them through the CSR arrays calls this first.

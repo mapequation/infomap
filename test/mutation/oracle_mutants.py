@@ -66,9 +66,9 @@ MAPEQ = "src/core/MapEquation.h"
 MAPEQ_BASE = "src/core/MapEquationBase.cpp"
 MEM = "src/core/MemMapEquation.cpp"
 META = "src/core/MetaMapEquation.cpp"
-FLOW = "src/utils/FlowCalculator.cpp"
-FLOW_DIRECTED = "src/utils/FlowCalculatorDirected.cpp"
-FLOW_FINALIZE = "src/utils/FlowCalculatorFinalize.cpp"
+FLOW = "src/flow/FlowCalculator.cpp"
+FLOW_DIRECTED = "src/flow/FlowCalculatorDirected.cpp"
+FLOW_FINALIZE = "src/flow/FlowCalculatorFinalize.cpp"
 
 MUTANTS = [
     # MapEquation

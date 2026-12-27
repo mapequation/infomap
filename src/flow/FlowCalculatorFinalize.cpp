@@ -8,9 +8,9 @@
  ******************************************************************************/
 
 #include "FlowCalculator.h"
-#include "Console.h"
-#include "convert.h"
-#include "format.h"
+#include "../utils/Console.h"
+#include "../utils/convert.h"
+#include "../utils/format.h"
 #include "../core/StateNetwork.h"
 #include "../io/Config.h"
 
@@ -21,13 +21,14 @@ using detail::normalize;
 void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool normalizeNodeFlow) noexcept
 {
   // Hand the power iteration's outcome to the network so it outlives this calculator.
-  auto& convergence = network.m_flowConvergence;
+  StateNetwork::FlowConvergence convergence;
   convergence.haveIteration = m_haveIteration;
   convergence.converged = m_iteration.converged;
   convergence.iterations = m_iteration.iterations;
   convergence.error = m_iteration.error;
   convergence.rate = m_iteration.rate;
   convergence.acceleratedIterations = m_iteration.acceleratedIterations;
+  network.setFlowConvergence(convergence);
 
   if (network.isBipartite() && adjustBipartiteFlow(config)) {
     normalizeNodeFlow = true;
@@ -62,9 +63,9 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
 
   // Save enter/exit flow on nodes
   if (!enterFlow.empty()) {
-    forEachNode(network.m_nodes, [&](StateNetwork::StateNode& node, unsigned int nodeIndex) {
-      node.enterFlow = enterFlow[nodeIndex];
-      node.exitFlow = exitFlow[nodeIndex];
+    network.updateNodeFlow([&](StateNetwork::StateNode& node, unsigned int index) {
+      node.enterFlow = enterFlow[nodeIndices[index]];
+      node.exitFlow = exitFlow[nodeIndices[index]];
     });
   }
 
@@ -81,13 +82,13 @@ FlowCalculator::FlowSums FlowCalculator::writeFlow(StateNetwork& network, const 
     // The flow is on the network already, as the two flow scales of each node
     sums.link = network.sumLinkFlow();
   } else {
-    CsrLinks& links = network.m_links;
+    const CsrLinks& links = network.links();
     for (unsigned int srcIdx = 0; srcIdx < network.numNodes(); ++srcIdx) {
       const bool isFeatureNode = network.isBipartite() && network.nodeId(srcIdx) >= network.bipartiteStartId();
       auto& flowIndex = isFeatureNode ? featureLinkIndex : linkIndex;
       for (unsigned int e = links.rowBegin(srcIdx); e < links.rowEnd(srcIdx); ++e) {
         const double flow = flowLinks[flowIndex++].flow;
-        links.flow(e) = flow;
+        network.setLinkFlow(e, flow);
         sums.link += flow;
       }
     }
@@ -96,14 +97,11 @@ FlowCalculator::FlowSums FlowCalculator::writeFlow(StateNetwork& network, const 
   const bool teleportsWithinLayers = config.isMultilayerNetwork() && config.regularized;
 
   // Empty for links in factored form
-  const CsrLinks& links = network.m_links;
+  const CsrLinks& links = network.links();
 
   sumTeleFlow = 0.0;
 
-  unsigned int networkIndex = 0;
-  for (auto& nodeIt : network.m_nodes) {
-    auto& node = nodeIt.second;
-    const auto srcIdx = networkIndex++;
+  network.updateNodeFlow([&](StateNetwork::StateNode& node, unsigned int srcIdx) {
     const auto nodeIndex = nodeIndices[srcIdx];
     node.flow = nodeFlow[nodeIndex];
     node.teleportWeight = nodeTeleportWeights[nodeIndex];
@@ -132,7 +130,7 @@ FlowCalculator::FlowSums FlowCalculator::writeFlow(StateNetwork& network, const 
 
     sumTeleFlow += teleFlow;
     sums.node += node.flow;
-  }
+  });
 
   return sums;
 }
@@ -148,7 +146,7 @@ void FlowCalculator::calcEnterExitFlow(const StateNetwork& network, const Config
       sumDanglingFlow += nodeFlow[i];
     }
   }
-  const CsrLinks& links = network.m_links; // empty for links in factored form
+  const CsrLinks& links = network.links(); // empty for links in factored form
   unsigned int networkIndex = 0;
   for (const auto& nodeIt : network.nodes()) {
     const auto& node = nodeIt.second;
@@ -180,7 +178,7 @@ void FlowCalculator::calcRegularizedEnterExitFlow(const StateNetwork& network, c
   enterFlow.assign(numNodes, 0);
   exitFlow.assign(numNodes, 0);
   const bool undirectedLinks = config.isUndirectedClustering();
-  const CsrLinks& links = network.m_links;
+  const CsrLinks& links = network.links();
   unsigned int networkIndex = 0;
   for (const auto& nodeIt : network.nodes()) {
     const auto& node = nodeIt.second;
