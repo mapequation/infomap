@@ -490,12 +490,6 @@ class InfoNode(object):
     stateId = property(_infomap.InfoNode_stateId_get, _infomap.InfoNode_stateId_set)
     physicalId = property(_infomap.InfoNode_physicalId_get, _infomap.InfoNode_physicalId_set)
     layerId = property(_infomap.InfoNode_layerId_get, _infomap.InfoNode_layerId_set)
-    owner = property(_infomap.InfoNode_owner_get, _infomap.InfoNode_owner_set)
-    parent = property(_infomap.InfoNode_parent_get, _infomap.InfoNode_parent_set)
-    previous = property(_infomap.InfoNode_previous_get, _infomap.InfoNode_previous_set)
-    next = property(_infomap.InfoNode_next_get, _infomap.InfoNode_next_set)
-    firstChild = property(_infomap.InfoNode_firstChild_get, _infomap.InfoNode_firstChild_set)
-    lastChild = property(_infomap.InfoNode_lastChild_get, _infomap.InfoNode_lastChild_set)
     codelength = property(_infomap.InfoNode_codelength_get, _infomap.InfoNode_codelength_set)
 
     def __init__(self, *args):
@@ -652,6 +646,12 @@ class InfoNode(object):
     def addOutEdge(self, target, flow):
         return _infomap.InfoNode_addOutEdge(self, target, flow)
     stateNodes = property(_infomap.InfoNode_stateNodes_get)
+    owner = property(_infomap.InfoNode_owner_get)
+    parent = property(_infomap.InfoNode_parent_get)
+    previous = property(_infomap.InfoNode_previous_get)
+    next = property(_infomap.InfoNode_next_get)
+    firstChild = property(_infomap.InfoNode_firstChild_get)
+    lastChild = property(_infomap.InfoNode_lastChild_get)
 
     def infomapChildDegree(self):
         return _infomap.InfoNode_infomapChildDegree(self)
@@ -1022,12 +1022,6 @@ class InfomapIterator(object):
     stateId = property(_infomap.InfomapIterator_stateId_get, _infomap.InfomapIterator_stateId_set)
     physicalId = property(_infomap.InfomapIterator_physicalId_get, _infomap.InfomapIterator_physicalId_set)
     layerId = property(_infomap.InfomapIterator_layerId_get, _infomap.InfomapIterator_layerId_set)
-    owner = property(_infomap.InfomapIterator_owner_get, _infomap.InfomapIterator_owner_set)
-    parent = property(_infomap.InfomapIterator_parent_get, _infomap.InfomapIterator_parent_set)
-    previous = property(_infomap.InfomapIterator_previous_get, _infomap.InfomapIterator_previous_set)
-    next = property(_infomap.InfomapIterator_next_get, _infomap.InfomapIterator_next_set)
-    firstChild = property(_infomap.InfomapIterator_firstChild_get, _infomap.InfomapIterator_firstChild_set)
-    lastChild = property(_infomap.InfomapIterator_lastChild_get, _infomap.InfomapIterator_lastChild_set)
     codelength = property(_infomap.InfomapIterator_codelength_get, _infomap.InfomapIterator_codelength_set)
 
     def getMetaData(self, dimension=0):
@@ -1168,6 +1162,12 @@ class InfomapIterator(object):
     def addOutEdge(self, target, flow):
         return _infomap.InfomapIterator_addOutEdge(self, target, flow)
     stateNodes = property(_infomap.InfomapIterator_stateNodes_get)
+    owner = property(_infomap.InfomapIterator_owner_get)
+    parent = property(_infomap.InfomapIterator_parent_get)
+    previous = property(_infomap.InfomapIterator_previous_get)
+    next = property(_infomap.InfomapIterator_next_get)
+    firstChild = property(_infomap.InfomapIterator_firstChild_get)
+    lastChild = property(_infomap.InfomapIterator_lastChild_get)
 
     def infomapChildDegree(self):
         return _infomap.InfomapIterator_infomapChildDegree(self)
@@ -1320,12 +1320,6 @@ class InfomapParentIterator(object):
     stateId = property(_infomap.InfomapParentIterator_stateId_get, _infomap.InfomapParentIterator_stateId_set)
     physicalId = property(_infomap.InfomapParentIterator_physicalId_get, _infomap.InfomapParentIterator_physicalId_set)
     layerId = property(_infomap.InfomapParentIterator_layerId_get, _infomap.InfomapParentIterator_layerId_set)
-    owner = property(_infomap.InfomapParentIterator_owner_get, _infomap.InfomapParentIterator_owner_set)
-    parent = property(_infomap.InfomapParentIterator_parent_get, _infomap.InfomapParentIterator_parent_set)
-    previous = property(_infomap.InfomapParentIterator_previous_get, _infomap.InfomapParentIterator_previous_set)
-    next = property(_infomap.InfomapParentIterator_next_get, _infomap.InfomapParentIterator_next_set)
-    firstChild = property(_infomap.InfomapParentIterator_firstChild_get, _infomap.InfomapParentIterator_firstChild_set)
-    lastChild = property(_infomap.InfomapParentIterator_lastChild_get, _infomap.InfomapParentIterator_lastChild_set)
     codelength = property(_infomap.InfomapParentIterator_codelength_get, _infomap.InfomapParentIterator_codelength_set)
 
     def getMetaData(self, dimension=0):
@@ -1472,6 +1466,12 @@ class InfomapParentIterator(object):
     def addOutEdge(self, target, flow):
         return _infomap.InfomapParentIterator_addOutEdge(self, target, flow)
     stateNodes = property(_infomap.InfomapParentIterator_stateNodes_get)
+    owner = property(_infomap.InfomapParentIterator_owner_get)
+    parent = property(_infomap.InfomapParentIterator_parent_get)
+    previous = property(_infomap.InfomapParentIterator_previous_get)
+    next = property(_infomap.InfomapParentIterator_next_get)
+    firstChild = property(_infomap.InfomapParentIterator_firstChild_get)
+    lastChild = property(_infomap.InfomapParentIterator_lastChild_get)
 
     def infomapChildDegree(self):
         return _infomap.InfomapParentIterator_infomapChildDegree(self)

@@ -35,6 +35,16 @@ Exposes the node's ids, flow, and position in the tree as properties.";
 {
     const std::vector<unsigned int> stateNodes;
 
+    // The place in the tree, which only the engine changes
+    %immutable;
+    infomap::InfoNode* owner;
+    infomap::InfoNode* parent;
+    infomap::InfoNode* previous;
+    infomap::InfoNode* next;
+    infomap::InfoNode* firstChild;
+    infomap::InfoNode* lastChild;
+    %mutable;
+
     // A node has no Infomap of its own. These are kept for the programs that call them.
     unsigned int infomapChildDegree() const { return $self->childDegree(); }
     bool disposeInfomap() { return false; }
@@ -52,6 +62,21 @@ static const std::vector<unsigned int>& infomap_InfoNode_stateNodes_get(infomap:
     ids.assign(node->stateNodes().begin(), node->stateNodes().end());
     return ids;
 }
+
+static infomap::InfoNode& infomap_current(infomap::InfoNode* node) { return *node; }
+
+// The getters of the place in the tree, also for the iterators, with the attributes of their node
+#define INFOMAP_TREE_GETTER(TYPE, LINK) \
+    static infomap::InfoNode* infomap_##TYPE##_##LINK##_get(infomap::TYPE* self) { return infomap_current(self).LINK(); }
+#define INFOMAP_TREE_GETTERS(TYPE)         \
+    INFOMAP_TREE_GETTER(TYPE, owner)       \
+    INFOMAP_TREE_GETTER(TYPE, parent)      \
+    INFOMAP_TREE_GETTER(TYPE, previous)    \
+    INFOMAP_TREE_GETTER(TYPE, next)        \
+    INFOMAP_TREE_GETTER(TYPE, firstChild)  \
+    INFOMAP_TREE_GETTER(TYPE, lastChild)
+
+INFOMAP_TREE_GETTERS(InfoNode)
 %}
 
 #ifdef SWIGPYTHON

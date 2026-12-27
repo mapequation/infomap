@@ -402,7 +402,7 @@ TEST_CASE("Entropy-corrected sub- and super-searches charge their own nodes (rep
     checkApproxCodelength(search.getCodelength(), priced);
   };
 
-  InfoNode& triangle = *im.root().firstChild;
+  InfoNode& triangle = *im.root().firstChild();
   REQUIRE(triangle.childDegree() == 3);
   const auto subSearch = im.m_search.makeSubSearch();
   subSearch->initNetwork(triangle);
@@ -627,7 +627,7 @@ TEST_CASE("Flow invariants hold after a run and catch an unbalanced module [fast
   im.run();
   CHECK_NOTHROW(im.m_search.checkInvariants(im.root(), "a test"));
 
-  auto& module = *im.root().firstChild;
+  auto& module = *im.root().firstChild();
   module.data.exitFlow += 0.01;
   CHECK_THROWS_AS(im.m_search.checkInvariants(im.root(), "a test"), InfomapError);
 }

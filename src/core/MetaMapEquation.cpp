@@ -60,7 +60,7 @@ void MetaMapEquation::initNetwork(InfoNode& root)
   // Unweighted meta data weighs each leaf 1/N. A tree read with cluster data leaves
   // the top modules as root's children, so count the leaves, not the children (#1271).
   unsigned int numLeafNodes = 0;
-  if (root.firstChild != nullptr) {
+  if (root.firstChild() != nullptr) {
     for (auto it(root.begin_leaf_nodes()); !it.isEnd(); ++it)
       ++numLeafNodes;
   }
@@ -81,7 +81,7 @@ void MetaMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<M
 
 void MetaMapEquation::initMetaNodes(InfoNode& root)
 {
-  bool notInitiated = !root.firstChild->hasMetaCollection() || root.firstChild->metaCollection().empty();
+  bool notInitiated = !root.firstChild()->hasMetaCollection() || root.firstChild()->metaCollection().empty();
   if (notInitiated) {
     Log(3) << "MetaMapEquation::initMetaNodes()...\n";
 
@@ -94,15 +94,15 @@ void MetaMapEquation::initMetaNodes(InfoNode& root)
         if (!node.metaData().empty()) {
           // TODO: Use flow here and move weightByFlow choice to metaCollection, using flowCount?
           double flow = weightByFlow ? node.data.flow : m_unweightedNodeFlow;
-          node.parent->ensureMetaCollection().add(static_cast<unsigned int>(node.metaData()[0]), flow);
+          node.parent()->ensureMetaCollection().add(static_cast<unsigned int>(node.metaData()[0]), flow);
         } else if (node.hasMetaCollection()) {
           // A collapsed hard module is a leaf with its nodes' meta data already collected.
-          node.parent->ensureMetaCollection().add(node.metaCollection());
+          node.parent()->ensureMetaCollection().add(node.metaCollection());
         } else {
           throw std::length_error("A node is missing meta data using MetaMapEquation");
         }
       } else if (node.hasMetaCollection()) {
-        node.parent->ensureMetaCollection().add(node.metaCollection());
+        node.parent()->ensureMetaCollection().add(node.metaCollection());
       }
     }
   }

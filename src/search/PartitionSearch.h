@@ -193,7 +193,7 @@ public:
   // Those with more than one child
   unsigned int numNonTrivialTopModules() const noexcept { return m_numNonTrivialTopModules; }
 
-  bool haveModules() const noexcept { return !m_root.isLeaf() && !m_root.firstChild->isLeaf(); }
+  bool haveModules() const noexcept { return !m_root.isLeaf() && !m_root.firstChild()->isLeaf(); }
   bool haveNonTrivialModules() const noexcept { return numNonTrivialTopModules() > 0; }
 
   // The number of levels below the root in the deepest branch, 1 without modules
@@ -354,7 +354,7 @@ public:
   InfoNode& allocNode(Args&&... args)
   {
     InfoNode& node = *m_nodePool.alloc(std::forward<Args>(args)...);
-    node.m_pool = &m_nodePool;
+    node.usePool(m_nodePool);
     return node;
   }
 
@@ -453,7 +453,7 @@ private:
     objective().initNetwork(m_root);
     if (!isMainSearch())
       objective().initSubNetwork(m_root);
-    m_objectiveTermsAreForLeafNetwork = m_root.firstChild != nullptr && m_root.firstChild->isLeaf();
+    m_objectiveTermsAreForLeafNetwork = m_root.firstChild() != nullptr && m_root.firstChild()->isLeaf();
   }
 
   // Call it with the leaf nodes as children of the root, after removeModules()
@@ -547,13 +547,6 @@ private:
    * complete.
    */
   bool indexTwoLevelTree() noexcept;
-
-  /**
-   * Delete the modules of a two-level tree and leave the leaf nodes without siblings, for
-   * consolidateModules() to put in new modules. It gives them new siblings anyway, and going
-   * through m_leafNodes is much faster than following the old ones through memory.
-   */
-  void removeTopModulesOfLeafNodes() noexcept;
 
   // Move the leaf nodes again. Returns the number of effective core loops.
   unsigned int fineTune();

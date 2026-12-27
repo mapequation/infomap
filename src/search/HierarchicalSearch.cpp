@@ -33,9 +33,9 @@ namespace {
 
     void add(const InfoNode& leaf, const Path& path)
     {
-      if (m_modules.empty() || m_lastParent != leaf.parent)
+      if (m_modules.empty() || m_lastParent != leaf.parent())
         m_modules.push_back({ path, static_cast<unsigned int>(m_nodeIds.size()) });
-      m_lastParent = leaf.parent;
+      m_lastParent = leaf.parent();
       m_nodeIds.push_back(leaf.stateId);
     }
 
@@ -183,12 +183,12 @@ void PartitionSearch::fineTuneSubModules(InfoNode& module)
   // The leaf nodes of the search are copies of those of the module, in the same order. A single
   // module there is this module, so the leaf nodes are its children already.
   const auto& copies = subSearch->leafNodes();
-  const bool oneModule = std::all_of(copies.begin(), copies.end(), [&](const InfoNode* copy) { return copy->parent == copies[0]->parent; });
+  const bool oneModule = std::all_of(copies.begin(), copies.end(), [&](const InfoNode* copy) { return copy->parent() == copies[0]->parent(); });
   if (!oneModule) {
     module.releaseChildren();
     std::unordered_map<const InfoNode*, InfoNode*> newModules; // By the module of the search
     for (std::size_t i = 0; i < leafs.size(); ++i) {
-      const InfoNode& found = *copies[i]->parent;
+      const InfoNode& found = *copies[i]->parent();
       InfoNode*& newModule = newModules[&found];
       if (newModule == nullptr) {
         newModule = &allocNode(found.data);

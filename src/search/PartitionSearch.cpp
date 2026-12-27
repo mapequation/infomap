@@ -30,7 +30,7 @@ PartitionSearch::PartitionSearch(const PartitionSearch& parent, const Config& co
     : m_config(config), m_control(parent.m_control), m_rand(parent.m_rand), m_isMain(false), m_asksInterruptHandler(parent.m_asksInterruptHandler)
 {
   // The root has no pool of its own but may allocate from this one
-  m_root.m_pool = &m_nodePool;
+  m_root.usePool(m_nodePool);
   m_rand.seed(engineSeed(config));
 }
 
@@ -81,7 +81,7 @@ void PartitionSearch::initOptimizer()
   // The value-member root is never pool-freed (isRoot() guards every free path),
   // but it can allocate (e.g. the middle node in replaceChildrenWithOneNode), so
   // it needs the pool of this search. Idempotent: initOptimizer may run twice.
-  m_root.m_pool = &m_nodePool;
+  m_root.usePool(m_nodePool);
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   // Config::adaptDefaults validates the constraints decidable from the flags alone
@@ -128,10 +128,10 @@ std::string PartitionSearch::codelengthText() const
 unsigned int PartitionSearch::depthOfFirstLeaf() const noexcept
 {
   unsigned int depth = 0;
-  InfoNode* n = m_root.firstChild;
+  InfoNode* n = m_root.firstChild();
   while (n != nullptr) {
     ++depth;
-    n = n->firstChild;
+    n = n->firstChild();
   }
   return depth;
 }

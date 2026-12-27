@@ -262,7 +262,7 @@ bool PartitionSearch::canHaveSubModules(const InfoNode& module)
   if (module.childDegree() <= 2)
     return false;
   // The last coarse-tuning searched the module too. If it kept the nodes together, so would this.
-  const unsigned int subModule = module.firstChild->subModule;
+  const unsigned int subModule = module.firstChild()->subModule;
   return subModule == InfoNode::noSubModule
       || std::any_of(module.begin_child(), module.end_child(), [subModule](const InfoNode& child) { return child.subModule != subModule; });
 }
@@ -304,14 +304,14 @@ std::vector<InfoNode*> PartitionSearch::moveIntoSubModules(InfoNode& module, std
   for (InfoNode& node : module)
     nodes.push_back(&node);
   for (const InfoNode* copy : copies) {
-    if (copy->parent->parent != &subSearch->root())
+    if (copy->parent()->parent() != &subSearch->root())
       throw std::logic_error("PartitionSearch::moveIntoSubModules(): a leaf node of the search is not in one of its top modules");
   }
   faultinjection::inject(faultinjection::Site::RecursiveMaterialize);
 
   module.releaseChildren();
   for (std::size_t i = 0; i < nodes.size(); ++i) {
-    subModules[copies[i]->parent->index]->addChild(nodes[i]);
+    subModules[copies[i]->parent()->index]->addChild(nodes[i]);
     if (copies[i]->subModule != InfoNode::noSubModule)
       nodes[i]->subModule = copies[i]->subModule;
   }

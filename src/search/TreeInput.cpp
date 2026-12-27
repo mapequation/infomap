@@ -217,11 +217,9 @@ void PartitionSearch::initTree(const NodePaths& tree)
 void PartitionSearch::detachLeafNodes()
 {
   for (InfoNode* leafNode : m_leafNodes) {
-    if (leafNode->parent != nullptr)
-      leafNode->parent->releaseChildren();
-    leafNode->parent = nullptr;
-    leafNode->next = nullptr;
-    leafNode->previous = nullptr;
+    if (leafNode->parent() != nullptr)
+      leafNode->parent()->releaseChildren();
+    leafNode->forgetPlace();
   }
 }
 
@@ -270,14 +268,14 @@ void PartitionSearch::placeLeafNodesWithoutPath()
   unsigned int numWithoutPath = 0;
   unsigned int numInNeighbouringModules = 0;
   for (InfoNode* leafNode : m_leafNodes) {
-    if (leafNode->parent != nullptr)
+    if (leafNode->parent() != nullptr)
       continue;
     ++numWithoutPath;
     const InfoNode* neighbour = nullptr;
     if (m_config.assignToNeighbouringModule)
-      neighbour = findNeighbour(*leafNode, [](const InfoNode& node) { return node.parent != nullptr; });
+      neighbour = findNeighbour(*leafNode, [](const InfoNode& node) { return node.parent() != nullptr; });
     if (neighbour != nullptr) {
-      neighbour->parent->addChild(leafNode);
+      neighbour->parent()->addChild(leafNode);
       ++numInNeighbouringModules;
     } else {
       InfoNode& module = allocNode();

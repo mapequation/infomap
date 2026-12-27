@@ -25,9 +25,7 @@ unsigned int InfoNode::getMetaData(unsigned int dimension) noexcept
 InfoNodeExtras::InfoNodeExtras(const InfoNodeExtras& other)
     : metaData(other.metaData),
       layerTeleFlowData(other.layerTeleFlowData),
-      metaCollection(other.metaCollection ? std::make_unique<MetaCollection>(*other.metaCollection) : nullptr),
-      collapsedFirstChild(other.collapsedFirstChild),
-      collapsedLastChild(other.collapsedLastChild)
+      metaCollection(other.metaCollection ? std::make_unique<MetaCollection>(*other.metaCollection) : nullptr)
 {
 }
 
@@ -44,15 +42,15 @@ InfoNode::~InfoNode() noexcept
   releaseEdges();
   deleteChildren();
 
-  if (next != nullptr)
-    next->previous = previous;
-  if (previous != nullptr)
-    previous->next = next;
-  if (parent != nullptr) {
-    if (parent->firstChild == this)
-      parent->firstChild = next;
-    if (parent->lastChild == this)
-      parent->lastChild = previous;
+  if (m_next != nullptr)
+    m_next->m_previous = m_previous;
+  if (m_previous != nullptr)
+    m_previous->m_next = m_next;
+  if (m_parent != nullptr) {
+    if (m_parent->m_firstChild == this)
+      m_parent->m_firstChild = m_next;
+    if (m_parent->m_lastChild == this)
+      m_parent->m_lastChild = m_previous;
   }
 }
 
@@ -79,7 +77,6 @@ void InfoNode::moveTo(InfoNode& node) noexcept
   node.index = index;
   node.dirty = dirty;
   node.dangling = dangling;
-  node.m_childrenChanged = m_childrenChanged;
   std::swap(node.m_ownsEdges, m_ownsEdges);
   std::swap(node.m_edges, m_edges);
   std::swap(node.m_outCapacity, m_outCapacity);
@@ -89,7 +86,7 @@ void InfoNode::moveTo(InfoNode& node) noexcept
   node.stateId = stateId;
   node.physicalId = physicalId;
   node.layerId = layerId;
-  node.owner = owner;
+  node.m_owner = m_owner;
   node.codelength = codelength;
   node.physicalNodes = std::move(physicalNodes);
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
@@ -99,32 +96,32 @@ void InfoNode::moveTo(InfoNode& node) noexcept
   node.m_numLeafMembers = m_numLeafMembers;
   node.m_extras = std::move(m_extras);
 
-  std::swap(node.firstChild, firstChild);
-  std::swap(node.lastChild, lastChild);
+  std::swap(node.m_firstChild, m_firstChild);
+  std::swap(node.m_lastChild, m_lastChild);
   std::swap(node.m_childDegree, m_childDegree);
-  for (InfoNode* child = node.firstChild; child != nullptr; child = child->next)
-    child->parent = &node;
+  for (InfoNode* child = node.m_firstChild; child != nullptr; child = child->m_next)
+    child->m_parent = &node;
 
-  std::swap(node.parent, parent);
-  std::swap(node.previous, previous);
-  std::swap(node.next, next);
-  if (node.previous != nullptr)
-    node.previous->next = &node;
-  else if (node.parent != nullptr)
-    node.parent->firstChild = &node;
-  if (node.next != nullptr)
-    node.next->previous = &node;
-  else if (node.parent != nullptr)
-    node.parent->lastChild = &node;
+  std::swap(node.m_parent, m_parent);
+  std::swap(node.m_previous, m_previous);
+  std::swap(node.m_next, m_next);
+  if (node.m_previous != nullptr)
+    node.m_previous->m_next = &node;
+  else if (node.m_parent != nullptr)
+    node.m_parent->m_firstChild = &node;
+  if (node.m_next != nullptr)
+    node.m_next->m_previous = &node;
+  else if (node.m_parent != nullptr)
+    node.m_parent->m_lastChild = &node;
 }
 
 unsigned int InfoNode::depth() const noexcept
 {
   unsigned int depth = 0;
-  InfoNode* n = parent;
+  InfoNode* n = m_parent;
   while (n != nullptr) {
     ++depth;
-    n = n->parent;
+    n = n->m_parent;
   }
   return depth;
 }
@@ -132,10 +129,10 @@ unsigned int InfoNode::depth() const noexcept
 unsigned int InfoNode::firstDepthBelow() const noexcept
 {
   unsigned int depthBelow = 0;
-  InfoNode* child = firstChild;
+  InfoNode* child = m_firstChild;
   while (child != nullptr) {
     ++depthBelow;
-    child = child->firstChild;
+    child = child->m_firstChild;
   }
   return depthBelow;
 }
@@ -144,8 +141,8 @@ unsigned int InfoNode::childIndex() const noexcept
 {
   unsigned int childIndex = 0;
   const InfoNode* n(this);
-  while (n->previous) {
-    n = n->previous;
+  while (n->m_previous) {
+    n = n->m_previous;
     ++childIndex;
   }
   return childIndex;
@@ -155,11 +152,11 @@ std::vector<unsigned int> InfoNode::calculatePath() const noexcept
 {
   const InfoNode* current = this;
   std::vector<unsigned int> path;
-  while (current->parent != nullptr) {
+  while (current->m_parent != nullptr) {
     path.push_back(current->childIndex() + 1);
-    current = current->parent;
-    if (current->owner != nullptr) {
-      current = current->owner;
+    current = current->m_parent;
+    if (current->m_owner != nullptr) {
+      current = current->m_owner;
     }
   }
   std::reverse(path.begin(), path.end());
@@ -168,33 +165,40 @@ std::vector<unsigned int> InfoNode::calculatePath() const noexcept
 
 void InfoNode::addChild(InfoNode* child) noexcept
 {
-  if (firstChild == nullptr) {
-    child->previous = nullptr;
-    firstChild = child;
+  if (m_firstChild == nullptr) {
+    child->m_previous = nullptr;
+    m_firstChild = child;
   } else {
-    child->previous = lastChild;
-    lastChild->next = child;
+    child->m_previous = m_lastChild;
+    m_lastChild->m_next = child;
   }
-  lastChild = child;
-  child->next = nullptr;
-  child->parent = this;
+  m_lastChild = child;
+  child->m_next = nullptr;
+  child->m_parent = this;
   ++m_childDegree;
+}
+
+void InfoNode::forgetPlace() noexcept
+{
+  m_parent = nullptr;
+  m_previous = nullptr;
+  m_next = nullptr;
 }
 
 void InfoNode::releaseChildren() noexcept
 {
-  firstChild = nullptr;
-  lastChild = nullptr;
+  m_firstChild = nullptr;
+  m_lastChild = nullptr;
   m_childDegree = 0;
 }
 
 InfoNode& InfoNode::replaceChildrenWithOneNode()
 {
   if (childDegree() == 1)
-    return *firstChild;
-  if (firstChild == nullptr)
+    return *m_firstChild;
+  if (m_firstChild == nullptr)
     throw std::logic_error("replaceChildrenWithOneNode called on a node without any children.");
-  if (firstChild->firstChild == nullptr)
+  if (m_firstChild->m_firstChild == nullptr)
     throw std::logic_error("replaceChildrenWithOneNode called on a node without any grandchildren.");
   auto* middleNode = m_pool != nullptr ? m_pool->alloc() : new InfoNode();
   middleNode->m_pool = m_pool;
@@ -217,7 +221,7 @@ InfoNode& InfoNode::replaceChildrenWithOneNode()
 
 unsigned int InfoNode::replaceChildrenWithGrandChildren() noexcept
 {
-  if (firstChild == nullptr)
+  if (m_firstChild == nullptr)
     return 0;
   InfoNode::child_iterator nodeIt = begin_child();
   unsigned int numOriginalChildrenLeft = m_childDegree;
@@ -237,37 +241,43 @@ unsigned int InfoNode::replaceWithChildren() noexcept
 
   // Re-parent children
   unsigned int deltaChildDegree = 0;
-  InfoNode* child = firstChild;
+  InfoNode* child = m_firstChild;
   do {
-    child->parent = parent;
-    child = child->next;
+    child->m_parent = m_parent;
+    child = child->m_next;
     ++deltaChildDegree;
   } while (child != nullptr);
-  parent->m_childDegree += deltaChildDegree - 1; // -1 as this node is deleted
+  m_parent->m_childDegree += deltaChildDegree - 1; // -1 as this node is deleted
 
-  firstChild->previous = previous;
-  lastChild->next = next;
+  m_firstChild->m_previous = m_previous;
+  m_lastChild->m_next = m_next;
 
-  if (parent->firstChild == this) {
-    parent->firstChild = firstChild;
+  if (m_parent->m_firstChild == this) {
+    m_parent->m_firstChild = m_firstChild;
   } else {
-    previous->next = firstChild;
+    m_previous->m_next = m_firstChild;
   }
 
-  if (parent->lastChild == this) {
-    parent->lastChild = lastChild;
+  if (m_parent->m_lastChild == this) {
+    m_parent->m_lastChild = m_lastChild;
   } else {
-    next->previous = lastChild;
+    m_next->m_previous = m_lastChild;
   }
 
-  // Release connected nodes before delete, otherwise children are deleted and neighbours are reconnected.
-  firstChild = nullptr;
-  lastChild = nullptr;
-  next = nullptr;
-  previous = nullptr;
-  parent = nullptr;
-  destroyNode(this);
+  destroyLifted();
   return 1;
+}
+
+void InfoNode::removeModulesOf(const std::vector<InfoNode*>& leafNodes) noexcept
+{
+  for (InfoNode* leaf : leafNodes)
+    leaf->m_parent = this;
+  for (InfoNode* module = m_firstChild; module != nullptr;) {
+    InfoNode* next = module->m_next;
+    module->destroyLifted();
+    module = next;
+  }
+  releaseChildren();
 }
 
 bool InfoNode::liftChildrenIntoParent() noexcept
@@ -276,22 +286,22 @@ bool InfoNode::liftChildrenIntoParent() noexcept
     return false;
 
   unsigned int numChildren = 0;
-  for (InfoNode* child = firstChild; child != nullptr; child = child->next) {
-    child->parent = parent;
+  for (InfoNode* child = m_firstChild; child != nullptr; child = child->m_next) {
+    child->m_parent = m_parent;
     ++numChildren;
   }
-  parent->m_childDegree += numChildren - 1;
+  m_parent->m_childDegree += numChildren - 1;
 
-  firstChild->previous = previous;
-  lastChild->next = next;
-  if (previous != nullptr)
-    previous->next = firstChild;
+  m_firstChild->m_previous = m_previous;
+  m_lastChild->m_next = m_next;
+  if (m_previous != nullptr)
+    m_previous->m_next = m_firstChild;
   else
-    parent->firstChild = firstChild;
-  if (next != nullptr)
-    next->previous = lastChild;
+    m_parent->m_firstChild = m_firstChild;
+  if (m_next != nullptr)
+    m_next->m_previous = m_lastChild;
   else
-    parent->lastChild = lastChild;
+    m_parent->m_lastChild = m_lastChild;
   return true;
 }
 
@@ -299,43 +309,39 @@ void InfoNode::restoreLiftedChildren() noexcept
 {
   // The lifted chain runs from firstChild up to (excluding) this node's old next sibling.
   unsigned int numChildren = 0;
-  for (InfoNode* child = firstChild; child != next; child = child->next) {
-    child->parent = this;
+  for (InfoNode* child = m_firstChild; child != m_next; child = child->m_next) {
+    child->m_parent = this;
     ++numChildren;
   }
-  parent->m_childDegree -= numChildren - 1;
+  m_parent->m_childDegree -= numChildren - 1;
 
-  if (previous != nullptr)
-    previous->next = this;
+  if (m_previous != nullptr)
+    m_previous->m_next = this;
   else
-    parent->firstChild = this;
-  if (next != nullptr)
-    next->previous = this;
+    m_parent->m_firstChild = this;
+  if (m_next != nullptr)
+    m_next->m_previous = this;
   else
-    parent->lastChild = this;
-  firstChild->previous = nullptr;
-  lastChild->next = nullptr;
+    m_parent->m_lastChild = this;
+  m_firstChild->m_previous = nullptr;
+  m_lastChild->m_next = nullptr;
 }
 
 void InfoNode::destroyLifted() noexcept
 {
-  // Same release as replaceWithChildren(): a null child chain keeps the destructor
-  // from deleting the lifted children, and null siblings keep it from relinking them.
-  firstChild = nullptr;
-  lastChild = nullptr;
-  next = nullptr;
-  previous = nullptr;
-  parent = nullptr;
+  // The destructor would delete the children and link the siblings to each other
+  releaseChildren();
+  forgetPlace();
   destroyNode(this);
 }
 
 void InfoNode::prependChildrenOf(InfoNode& module) noexcept
 {
   for (auto& child : module)
-    child.parent = this;
-  module.lastChild->next = firstChild;
-  firstChild->previous = module.lastChild;
-  firstChild = module.firstChild;
+    child.m_parent = this;
+  module.m_lastChild->m_next = m_firstChild;
+  m_firstChild->m_previous = module.m_lastChild;
+  m_firstChild = module.m_firstChild;
   m_childDegree += module.m_childDegree;
   module.releaseChildren();
 }
@@ -343,10 +349,10 @@ void InfoNode::prependChildrenOf(InfoNode& module) noexcept
 void InfoNode::appendChildrenOf(InfoNode& module) noexcept
 {
   for (auto& child : module)
-    child.parent = this;
-  lastChild->next = module.firstChild;
-  module.firstChild->previous = lastChild;
-  lastChild = module.lastChild;
+    child.m_parent = this;
+  m_lastChild->m_next = module.m_firstChild;
+  module.m_firstChild->m_previous = m_lastChild;
+  m_lastChild = module.m_lastChild;
   m_childDegree += module.m_childDegree;
   module.releaseChildren();
 }
@@ -372,7 +378,7 @@ void InfoNode::renew(const FlowData& flowData) noexcept
 
 void InfoNode::remove(bool removeChildren) noexcept
 {
-  firstChild = removeChildren ? nullptr : firstChild;
+  m_firstChild = removeChildren ? nullptr : m_firstChild;
   destroyNode(this);
 }
 
@@ -384,7 +390,7 @@ void InfoNode::deleteChildren() noexcept
 
     InfoNode* node = first;
     while (node != nullptr) {
-      InfoNode* next_node = node->next;
+      InfoNode* next_node = node->m_next;
       destroyNode(node);
       node = next_node;
     }
@@ -393,7 +399,7 @@ void InfoNode::deleteChildren() noexcept
     last = nullptr;
   };
 
-  delete_child_chain(firstChild, lastChild);
+  delete_child_chain(m_firstChild, m_lastChild);
   if (m_extras)
     delete_child_chain(m_extras->collapsedFirstChild, m_extras->collapsedLastChild);
   m_childDegree = 0;
@@ -401,10 +407,9 @@ void InfoNode::deleteChildren() noexcept
 
 void InfoNode::calcChildDegree() noexcept
 {
-  m_childrenChanged = false;
-  if (firstChild == nullptr)
+  if (m_firstChild == nullptr)
     m_childDegree = 0;
-  else if (firstChild == lastChild)
+  else if (m_firstChild == m_lastChild)
     m_childDegree = 1;
   else {
     m_childDegree = 0;
@@ -422,8 +427,7 @@ void InfoNode::initClean() noexcept
     m_extras->collapsedFirstChild = nullptr;
     m_extras->collapsedLastChild = nullptr;
   }
-  previous = next = parent = nullptr;
-
+  forgetPlace();
   physicalNodes.clear();
 }
 
@@ -461,8 +465,8 @@ void InfoNode::sortChildrenOnFlow(bool recurse) noexcept
 unsigned int InfoNode::collapseChildren()
 {
   auto& extras = ensureExtras();
-  std::swap(extras.collapsedFirstChild, firstChild);
-  std::swap(extras.collapsedLastChild, lastChild);
+  std::swap(extras.collapsedFirstChild, m_firstChild);
+  std::swap(extras.collapsedLastChild, m_lastChild);
   unsigned int numCollapsedChildren = childDegree();
   releaseChildren();
   return numCollapsedChildren;
@@ -472,10 +476,10 @@ unsigned int InfoNode::expandChildren()
 {
   bool haveCollapsedChildren = collapsedFirstChild() != nullptr;
   if (haveCollapsedChildren) {
-    if (firstChild != nullptr || lastChild != nullptr)
+    if (m_firstChild != nullptr || m_lastChild != nullptr)
       throw std::logic_error("Expand collapsed children called on a node that already has children.");
-    std::swap(m_extras->collapsedFirstChild, firstChild);
-    std::swap(m_extras->collapsedLastChild, lastChild);
+    std::swap(m_extras->collapsedFirstChild, m_firstChild);
+    std::swap(m_extras->collapsedLastChild, m_lastChild);
     calcChildDegree();
     return childDegree();
   }

@@ -193,7 +193,7 @@ TEST_CASE("A physical traversal leaves the engine's tree untouched [fast][core][
   std::map<unsigned int, Links> before;
   for (auto it = im->iterLeafNodes(); !it.isEnd(); ++it) {
     const auto& node = *it;
-    before[node.stateId] = { node.previous, node.next, node.parent, node.firstChild };
+    before[node.stateId] = { node.previous(), node.next(), node.parent(), node.firstChild() };
   }
   REQUIRE(before.size() == 6);
 
@@ -219,10 +219,10 @@ TEST_CASE("A physical traversal leaves the engine's tree untouched [fast][core][
   for (auto it = im->iterLeafNodes(); !it.isEnd(); ++it) {
     const auto& node = *it;
     const auto& links = before.at(node.stateId);
-    CHECK(node.previous == links.previous);
-    CHECK(node.next == links.next);
-    CHECK(node.parent == links.parent);
-    CHECK(node.firstChild == links.firstChild);
+    CHECK(node.previous() == links.previous);
+    CHECK(node.next() == links.next);
+    CHECK(node.parent() == links.parent);
+    CHECK(node.firstChild() == links.firstChild);
   }
 }
 
@@ -847,10 +847,10 @@ TEST_CASE("removeSubModules flattens a ragged tree whose shallow branch comes fi
   // 2 for a three-level tree.
   REQUIRE(im.maxTreeDepth() == 3);
   REQUIRE(im.numLevels() == im.maxTreeDepth());
-  const infomap::InfoNode* firstTopModule = im.root().firstChild;
+  const infomap::InfoNode* firstTopModule = im.root().firstChild();
   REQUIRE(firstTopModule != nullptr);
-  REQUIRE(firstTopModule->firstChild != nullptr);
-  REQUIRE(firstTopModule->firstChild->isLeaf());
+  REQUIRE(firstTopModule->firstChild() != nullptr);
+  REQUIRE(firstTopModule->firstChild()->isLeaf());
 
   im.m_search.removeSubModules(true);
 
@@ -1217,7 +1217,7 @@ TEST_CASE("Regularized multilayer: a module holding every node has no exit flow 
     infomap::test::setInitialPartition(im, partition);
     im.run();
     REQUIRE(im.numTopModules() == 1);
-    const auto& module = *im.root().firstChild;
+    const auto& module = *im.root().firstChild();
     CHECK(module.childDegree() == 10);
     CHECK(std::abs(module.data.exitFlow) < 1e-12);
     CHECK(std::abs(module.data.enterFlow) < 1e-12);
@@ -1289,7 +1289,7 @@ TEST_CASE("An unknown node id in cluster data leaves the partition alone [fast][
     std::map<unsigned int, const infomap::InfoNode*> parentByStateId;
     for (auto it = im.iterLeafNodes(); !it.isEnd(); ++it) {
       const auto& node = *it;
-      parentByStateId[node.stateId] = node.parent;
+      parentByStateId[node.stateId] = node.parent();
     }
 
     std::map<const infomap::InfoNode*, unsigned int> groupOfParent;
@@ -1609,20 +1609,20 @@ TEST_CASE("InfoNode hierarchy mutations preserve parentage and child order [fast
 
   CHECK(root.collapseChildren() == 3);
   CHECK(root.childDegree() == 0);
-  CHECK(root.firstChild == nullptr);
-  CHECK(root.lastChild == nullptr);
+  CHECK(root.firstChild() == nullptr);
+  CHECK(root.lastChild() == nullptr);
 
   CHECK(root.expandChildren() == 3);
   CHECK(root.childDegree() == 3);
   CHECK(childStateIds(root) == std::vector<unsigned int> { 10, 20, 30 });
-  CHECK(childA->parent == &root);
-  CHECK(childB->parent == &root);
-  CHECK(childC->parent == &root);
+  CHECK(childA->parent() == &root);
+  CHECK(childB->parent() == &root);
+  CHECK(childC->parent() == &root);
 
   root.releaseChildren();
   CHECK(root.childDegree() == 0);
-  CHECK(root.firstChild == nullptr);
-  CHECK(root.lastChild == nullptr);
+  CHECK(root.firstChild() == nullptr);
+  CHECK(root.lastChild() == nullptr);
 
   delete childA;
   delete childB;
@@ -1648,14 +1648,14 @@ TEST_CASE("InfoNode releaseChildren detaches active children without deleting th
   root.releaseChildren();
 
   CHECK(root.childDegree() == 0);
-  CHECK(root.firstChild == nullptr);
-  CHECK(root.lastChild == nullptr);
+  CHECK(root.firstChild() == nullptr);
+  CHECK(root.lastChild() == nullptr);
   CHECK(childA->stateId == 10);
   CHECK(childB->stateId == 20);
-  CHECK(childA->parent == &root);
-  CHECK(childB->parent == &root);
-  CHECK(childA->next == childB);
-  CHECK(childB->previous == childA);
+  CHECK(childA->parent() == &root);
+  CHECK(childB->parent() == &root);
+  CHECK(childA->next() == childB);
+  CHECK(childB->previous() == childA);
 
   delete childA;
   delete childB;
@@ -1681,7 +1681,7 @@ TEST_CASE("Coarse-tuning finds the same when it reuses the sub-modules of unchan
     im.run();
     std::vector<unsigned int> modules;
     for (auto* leaf : im.leafNodes())
-      modules.push_back(leaf->parent->childIndex());
+      modules.push_back(leaf->parent()->childIndex());
     return std::make_pair(im.codelength(), modules);
   };
 
@@ -1716,14 +1716,14 @@ TEST_CASE("InfoNode deleteChildren also clears collapsed children [fast][core][p
 
   CHECK(root.collapseChildren() == 2);
   CHECK(root.childDegree() == 0);
-  CHECK(root.firstChild == nullptr);
+  CHECK(root.firstChild() == nullptr);
   CHECK(root.collapsedFirstChild() != nullptr);
 
   root.deleteChildren();
 
   CHECK(root.childDegree() == 0);
-  CHECK(root.firstChild == nullptr);
-  CHECK(root.lastChild == nullptr);
+  CHECK(root.firstChild() == nullptr);
+  CHECK(root.lastChild() == nullptr);
   CHECK(root.collapsedFirstChild() == nullptr);
   CHECK(root.collapsedLastChild() == nullptr);
 }
@@ -1740,8 +1740,8 @@ TEST_CASE("InfoNode deleteChildren clears both active and collapsed child chains
   root.deleteChildren();
 
   CHECK(root.childDegree() == 0);
-  CHECK(root.firstChild == nullptr);
-  CHECK(root.lastChild == nullptr);
+  CHECK(root.firstChild() == nullptr);
+  CHECK(root.lastChild() == nullptr);
   CHECK(root.collapsedFirstChild() == nullptr);
   CHECK(root.collapsedLastChild() == nullptr);
 }
@@ -1754,13 +1754,38 @@ TEST_CASE("A copy of an InfoNode keeps the meta data [fast][core][partition][tre
   InfoNode copy(module);
   CHECK(copy.getMetaData() == 3);
 
-  InfoNode assigned;
-  assigned = module;
-  CHECK(assigned.getMetaData() == 3);
   CHECK(module.getMetaData() == 3);
 }
 
-TEST_CASE("InfoNode initClean clears inherited collapsed children on clones [fast][core][partition][tree]")
+TEST_CASE("A copy of an InfoNode is not in the tree [fast][core][partition][tree][ownership]")
+{
+  InfoNode root;
+  auto* before = new InfoNode({}, 1);
+  auto* module = new InfoNode({}, 2);
+  auto* after = new InfoNode({}, 3);
+  for (InfoNode* child : { before, module, after })
+    root.addChild(child);
+  module->addChild(new InfoNode({}, 4));
+
+  {
+    const InfoNode copy(*module);
+    CHECK(copy.stateId == 2);
+    CHECK(copy.parent() == &root);
+    CHECK(copy.previous() == nullptr);
+    CHECK(copy.next() == nullptr);
+    CHECK(copy.isLeaf());
+    CHECK(copy.childDegree() == 0);
+  }
+
+  // Destroying the copy leaves the tree as it was
+  CHECK(root.childDegree() == 3);
+  CHECK(before->next() == module);
+  CHECK(after->previous() == module);
+  CHECK(module->childDegree() == 1);
+  CHECK(module->firstChild()->parent() == module);
+}
+
+TEST_CASE("A copy of an InfoNode does not have the collapsed children [fast][core][partition][tree]")
 {
   InfoNode source;
   source.addChild(new InfoNode({}, 10));
@@ -1772,11 +1797,10 @@ TEST_CASE("InfoNode initClean clears inherited collapsed children on clones [fas
   CHECK(source.collapsedLastChild() != nullptr);
 
   InfoNode clone(source);
-  clone.initClean();
 
   CHECK(clone.childDegree() == 0);
-  CHECK(clone.firstChild == nullptr);
-  CHECK(clone.lastChild == nullptr);
+  CHECK(clone.firstChild() == nullptr);
+  CHECK(clone.lastChild() == nullptr);
   CHECK(clone.collapsedFirstChild() == nullptr);
   CHECK(clone.collapsedLastChild() == nullptr);
 
@@ -1802,15 +1826,15 @@ TEST_CASE("InfoNode replace mutations preserve flattened tree structure [fast][c
   CHECK(moduleA->replaceWithChildren() == 1);
   CHECK(root.childDegree() == 3);
   CHECK(childStateIds(root) == std::vector<unsigned int> { 1, 2, 200 });
-  CHECK(root.firstChild->parent == &root);
-  CHECK(root.firstChild->next->parent == &root);
-  CHECK(root.lastChild == moduleB);
+  CHECK(root.firstChild()->parent() == &root);
+  CHECK(root.firstChild()->next()->parent() == &root);
+  CHECK(root.lastChild() == moduleB);
 
   CHECK(root.replaceChildrenWithGrandChildren() == 1);
   CHECK(root.childDegree() == 4);
   CHECK(childStateIds(root) == std::vector<unsigned int> { 1, 2, 3, 4 });
   for (const auto& child : root.children()) {
-    CHECK(child.parent == &root);
+    CHECK(child.parent() == &root);
     CHECK(child.isLeaf());
   }
 }
@@ -1830,14 +1854,14 @@ TEST_CASE("InfoNode replaceWithChildren reparents a middle child chain before de
   CHECK(module->replaceWithChildren() == 1);
 
   CHECK(childStateIds(root) == std::vector<unsigned int> { 10, 1, 2, 30 });
-  CHECK(root.firstChild == before);
-  CHECK(root.lastChild == after);
-  CHECK(before->next->stateId == 1);
-  CHECK(before->next->parent == &root);
-  CHECK(before->next->next->stateId == 2);
-  CHECK(before->next->next->parent == &root);
-  CHECK(before->next->next->next == after);
-  CHECK(after->previous->stateId == 2);
+  CHECK(root.firstChild() == before);
+  CHECK(root.lastChild() == after);
+  CHECK(before->next()->stateId == 1);
+  CHECK(before->next()->parent() == &root);
+  CHECK(before->next()->next()->stateId == 2);
+  CHECK(before->next()->next()->parent() == &root);
+  CHECK(before->next()->next()->next() == after);
+  CHECK(after->previous()->stateId == 2);
 }
 
 TEST_CASE("ModuleSnapshot finds the modules that hold just the same nodes [fast][core][partition]")
@@ -1882,35 +1906,35 @@ TEST_CASE("InfoNode liftChildrenIntoParent is exactly reversible and commits lik
   REQUIRE(module->liftChildrenIntoParent());
   CHECK(root.childDegree() == 4);
   CHECK(childStateIds(root) == std::vector<unsigned int> { 10, 1, 2, 30 });
-  CHECK(first->parent == &root);
-  CHECK(second->parent == &root);
-  CHECK(before->next == first);
-  CHECK(after->previous == second);
+  CHECK(first->parent() == &root);
+  CHECK(second->parent() == &root);
+  CHECK(before->next() == first);
+  CHECK(after->previous() == second);
   // The lifted node keeps everything it needs to undo the move.
-  CHECK(module->parent == &root);
-  CHECK(module->firstChild == first);
-  CHECK(module->lastChild == second);
+  CHECK(module->parent() == &root);
+  CHECK(module->firstChild() == first);
+  CHECK(module->lastChild() == second);
 
   module->restoreLiftedChildren();
   CHECK(root.childDegree() == 3);
   CHECK(childStateIds(root) == std::vector<unsigned int> { 10, 20, 30 });
   CHECK(module->childDegree() == 2);
-  CHECK(first->parent == module);
-  CHECK(second->parent == module);
-  CHECK(first->previous == nullptr);
-  CHECK(second->next == nullptr);
-  CHECK(before->next == module);
-  CHECK(after->previous == module);
-  CHECK(root.firstChild == before);
-  CHECK(root.lastChild == after);
+  CHECK(first->parent() == module);
+  CHECK(second->parent() == module);
+  CHECK(first->previous() == nullptr);
+  CHECK(second->next() == nullptr);
+  CHECK(before->next() == module);
+  CHECK(after->previous() == module);
+  CHECK(root.firstChild() == before);
+  CHECK(root.lastChild() == after);
 
   // Lift and commit: the same end state replaceWithChildren() produces.
   REQUIRE(module->liftChildrenIntoParent());
   module->destroyLifted();
   CHECK(root.childDegree() == 4);
   CHECK(childStateIds(root) == std::vector<unsigned int> { 10, 1, 2, 30 });
-  CHECK(first->parent == &root);
-  CHECK(second->next == after);
+  CHECK(first->parent() == &root);
+  CHECK(second->next() == after);
 
   // Roots and leaves refuse.
   CHECK_FALSE(root.liftChildrenIntoParent());
@@ -1944,10 +1968,10 @@ TEST_CASE("InfoNode takes over the children of other modules in order and is ren
   CHECK(after->childDegree() == 0);
   CHECK(kept->childDegree() == 6);
   CHECK(childStateIds(*kept) == std::vector<unsigned int> { 1, 2, 3, 4, 5, 6 });
-  CHECK(kept->lastChild->stateId == 6);
+  CHECK(kept->lastChild()->stateId == 6);
   unsigned int numBackwards = 0;
-  for (InfoNode* child = kept->lastChild; child != nullptr; child = child->previous) {
-    CHECK(child->parent == kept);
+  for (InfoNode* child = kept->lastChild(); child != nullptr; child = child->previous()) {
+    CHECK(child->parent() == kept);
     ++numBackwards;
   }
   CHECK(numBackwards == 6);
@@ -1965,8 +1989,8 @@ TEST_CASE("InfoNode takes over the children of other modules in order and is ren
   CHECK(kept->physicalNodes.empty());
   CHECK(kept->stateNodes().empty());
   CHECK(childStateIds(*kept) == std::vector<unsigned int> { 1, 2, 3, 4, 5, 6 });
-  CHECK(kept->parent == &root);
-  CHECK(kept->next == neighbour);
+  CHECK(kept->parent() == &root);
+  CHECK(kept->next() == neighbour);
 }
 
 TEST_CASE("InfoNode liftChildrenIntoParent handles first, last and only children [fast][core][partition][tree][ownership]")
@@ -1981,10 +2005,10 @@ TEST_CASE("InfoNode liftChildrenIntoParent handles first, last and only children
 
     REQUIRE(module->liftChildrenIntoParent());
     CHECK(childStateIds(root) == std::vector<unsigned int> { 1, 30 });
-    CHECK(root.firstChild->stateId == 1);
+    CHECK(root.firstChild()->stateId == 1);
     module->restoreLiftedChildren();
     CHECK(childStateIds(root) == std::vector<unsigned int> { 20, 30 });
-    CHECK(root.firstChild == module);
+    CHECK(root.firstChild() == module);
   }
   {
     InfoNode root;
@@ -1997,10 +2021,10 @@ TEST_CASE("InfoNode liftChildrenIntoParent handles first, last and only children
 
     REQUIRE(module->liftChildrenIntoParent());
     CHECK(childStateIds(root) == std::vector<unsigned int> { 10, 1, 2 });
-    CHECK(root.lastChild->stateId == 2);
+    CHECK(root.lastChild()->stateId == 2);
     module->restoreLiftedChildren();
     CHECK(childStateIds(root) == std::vector<unsigned int> { 10, 20 });
-    CHECK(root.lastChild == module);
+    CHECK(root.lastChild() == module);
   }
   {
     // An only child: the parent becomes a leaf module.
@@ -2015,8 +2039,8 @@ TEST_CASE("InfoNode liftChildrenIntoParent handles first, last and only children
     CHECK(root.isLeafModule());
     module->restoreLiftedChildren();
     CHECK(root.childDegree() == 1);
-    CHECK(root.firstChild == module);
-    CHECK(root.lastChild == module);
+    CHECK(root.firstChild() == module);
+    CHECK(root.lastChild() == module);
     CHECK(module->childDegree() == 2);
   }
 }
@@ -2064,7 +2088,7 @@ TEST_CASE("Dissolving intermediate modules never mixes leaves with modules under
     for (auto it = im.root().begin_tree(); !it.isEnd(); ++it) {
       if (it->isLeaf())
         continue;
-      const bool firstIsLeaf = it->firstChild->isLeaf();
+      const bool firstIsLeaf = it->firstChild()->isLeaf();
       for (const auto& child : *it)
         CHECK(child.isLeaf() == firstIsLeaf);
     }
@@ -2080,8 +2104,8 @@ TEST_CASE("InfoNode remove documents current child-chain ownership semantics [fa
 
   deletingParent->remove(false);
 
-  CHECK(deleteRoot.firstChild == nullptr);
-  CHECK(deleteRoot.lastChild == nullptr);
+  CHECK(deleteRoot.firstChild() == nullptr);
+  CHECK(deleteRoot.lastChild() == nullptr);
 
   InfoNode detachRoot;
   auto* detachingParent = new InfoNode({}, 20);
@@ -2091,13 +2115,11 @@ TEST_CASE("InfoNode remove documents current child-chain ownership semantics [fa
 
   detachingParent->remove(true);
 
-  CHECK(detachRoot.firstChild == nullptr);
-  CHECK(detachRoot.lastChild == nullptr);
+  CHECK(detachRoot.firstChild() == nullptr);
+  CHECK(detachRoot.lastChild() == nullptr);
   CHECK(detachedChild->stateId == 21);
 
-  detachedChild->parent = nullptr;
-  detachedChild->previous = nullptr;
-  detachedChild->next = nullptr;
+  detachedChild->forgetPlace();
   delete detachedChild;
 }
 
@@ -2780,7 +2802,7 @@ TEST_CASE("The recursive search finds all levels of a large nested network [fast
   double sumCodelength = 0.0;
   for (auto& node : im.root().infomapTree()) {
     if (node.isLeaf())
-      cliquesOf[node.parent].insert(node.stateId / cliqueSize);
+      cliquesOf[node.parent()].insert(node.stateId / cliqueSize);
     else
       sumCodelength += im.m_search.calcCodelength(node);
   }
@@ -2850,7 +2872,7 @@ bool hardModuleKept(const std::map<unsigned int, unsigned int>& partition)
   std::map<unsigned int, const InfoNode*> parentOf;
   for (auto& node : im.root().infomapTree()) {
     if (node.isLeaf())
-      parentOf[node.stateId] = node.parent;
+      parentOf[node.stateId] = node.parent();
   }
   return parentOf.at(1) == parentOf.at(10);
 }
@@ -2895,7 +2917,7 @@ TEST_CASE("A search over hard cluster-data returns every node once (#1206) [fast
     unsigned int numLeaves = 0;
     for (auto& node : im.root().infomapTree()) {
       if (node.isLeaf()) {
-        parentOf[node.stateId] = node.parent;
+        parentOf[node.stateId] = node.parent();
         ++numLeaves;
       }
     }
@@ -3059,7 +3081,7 @@ std::pair<double, bool> runHardNineTriangles(const std::string& network, const s
   std::map<unsigned int, const InfoNode*> parentOf;
   for (auto& node : im.root().infomapTree()) {
     if (node.isLeaf())
-      parentOf[node.stateId] = node.parent;
+      parentOf[node.stateId] = node.parent();
   }
   return { im.codelength(), parentOf.at(1) == parentOf.at(10) };
 }

@@ -203,7 +203,7 @@ void PartitionSearch::initNetwork(Network& network)
   if (network.numNodes() == 0)
     throw std::domain_error("No nodes in network");
   m_originalLeafNodes.clear();
-  if (m_root.firstChild != nullptr || m_root.collapsedFirstChild() != nullptr) {
+  if (m_root.firstChild() != nullptr || m_root.collapsedFirstChild() != nullptr) {
     m_root.deleteChildren();
     m_leafNodes.clear();
   }
@@ -343,7 +343,7 @@ bool PartitionSearch::canUseVirtualLeafEdges(const Network& network) const
 
 void PartitionSearch::generateSubNetwork(InfoNode& parent, bool onlyLinkedNodes)
 {
-  m_root.owner = &parent;
+  m_root.setOwner(parent);
   m_root.data = parent.data;
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   m_root.lossyEntropy = parent.lossyEntropy;
@@ -543,9 +543,9 @@ void PartitionSearch::aggregateNodeFlow()
   for (auto it = m_root.begin_post_depth_first(); !it.isEnd(); ++it) {
     InfoNode& node = *it;
     if (!node.isRoot()) {
-      node.parent->data.flow += node.data.flow;
-      node.parent->data.teleportFlow += node.data.teleportFlow;
-      node.parent->data.teleportWeight += node.data.teleportWeight;
+      node.parent()->data.flow += node.data.flow;
+      node.parent()->data.teleportFlow += node.data.teleportFlow;
+      node.parent()->data.teleportWeight += node.data.teleportWeight;
     }
     if (!node.isLeaf())
       node.index = it.depth(); // For aggregateLinkFlow()
@@ -563,17 +563,17 @@ void PartitionSearch::aggregateLinkFlow()
       const auto leave = [&](InfoNode*& module) {
         module->data.exitFlow += exitFlow;
         module->data.enterFlow += returnFlow;
-        module = module->parent;
+        module = module->parent();
       };
       const auto enter = [&](InfoNode*& module) {
         module->data.enterFlow += exitFlow;
         module->data.exitFlow += returnFlow;
-        module = module->parent;
+        module = module->parent();
       };
 
       // The link leaves and enters every module up to the one that holds both of its ends
-      InfoNode* source = leafNode->parent;
-      InfoNode* target = edge.neighbour->parent;
+      InfoNode* source = leafNode->parent();
+      InfoNode* target = edge.neighbour->parent();
       while (source->index > target->index)
         leave(source);
       while (target->index > source->index)
@@ -599,7 +599,7 @@ void PartitionSearch::aggregateLayerTeleportation()
   for (const InfoNode* leafNode : m_leafNodes) {
     for (const auto& layerData : leafNode->layerTeleFlowData()) {
       layers[layerData.layerId] += layerData;
-      for (InfoNode* module = leafNode->parent; module != nullptr && !module->isRoot(); module = module->parent) {
+      for (InfoNode* module = leafNode->parent(); module != nullptr && !module->isRoot(); module = module->parent()) {
         auto& moduleLayerData = layersOfModule[module][layerData.layerId];
         moduleLayerData.layerId = layerData.layerId;
         moduleLayerData += layerData;
@@ -641,7 +641,7 @@ void PartitionSearch::resetFlowOnModules()
   // Aggregate flow from leaf nodes up in the tree
   for (InfoNode* n : m_leafNodes) {
     const double leafNodeFlow = n->data.flow;
-    for (InfoNode* module = n->parent; module != nullptr; module = module->parent)
+    for (InfoNode* module = n->parent(); module != nullptr; module = module->parent())
       module->data.flow += leafNodeFlow;
   }
 }

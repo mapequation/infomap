@@ -63,11 +63,11 @@ public:
 
   ChildIterator() = default;
 
-  ChildIterator(NodePointerType parent) : Base(parent, parent == nullptr ? nullptr : parent->firstChild) {}
+  ChildIterator(NodePointerType parent) : Base(parent, parent == nullptr ? nullptr : parent->firstChild()) {}
 
   ChildIterator& operator++()
   {
-    moveTo(m_current->next);
+    moveTo(m_current->next());
     return *this;
   }
 
@@ -80,7 +80,7 @@ public:
 
   ChildIterator& operator--()
   {
-    moveTo(m_current->previous);
+    moveTo(m_current->previous());
     return *this;
   }
 
@@ -94,7 +94,7 @@ public:
 private:
   void moveTo(NodePointerType sibling)
   {
-    m_current = sibling != nullptr && sibling->parent == m_root ? sibling : nullptr;
+    m_current = sibling != nullptr && sibling->parent() == m_root ? sibling : nullptr;
   }
 };
 
@@ -128,8 +128,8 @@ public:
   TreeIterator& operator++()
   {
     NodePointerType curr = m_current;
-    if (curr->firstChild != nullptr) {
-      m_current = curr->firstChild;
+    if (curr->firstChild() != nullptr) {
+      m_current = curr->firstChild();
       ++m_depth;
       m_path.push_back(0);
       return *this;
@@ -140,22 +140,22 @@ public:
       m_current = nullptr;
       return *this;
     }
-    while (curr->next == nullptr) {
-      if (curr->parent != nullptr) {
-        curr = curr->parent;
+    while (curr->next() == nullptr) {
+      if (curr->parent() != nullptr) {
+        curr = curr->parent();
         --m_depth;
         m_path.pop_back();
         if (curr != m_root && countsModule(*curr))
           ++m_moduleIndex;
       } else {
-        curr = curr->owner; // null also if no children in first place
+        curr = curr->owner(); // null also if no children in first place
       }
       if (curr == m_root || curr == nullptr) {
         m_current = nullptr;
         return *this;
       }
     }
-    m_current = curr->next;
+    m_current = curr->next();
     ++m_path.back();
     return *this;
   }
@@ -203,11 +203,11 @@ public:
   {
     if (m_current == m_root) {
       m_current = nullptr;
-    } else if (m_current->next != nullptr) {
-      m_current = m_current->next;
+    } else if (m_current->next() != nullptr) {
+      m_current = m_current->next();
       moveToFirstLeaf();
     } else {
-      m_current = m_current->parent;
+      m_current = m_current->parent();
       --m_depth;
     }
     return *this;
@@ -223,8 +223,8 @@ public:
 private:
   void moveToFirstLeaf()
   {
-    while (m_current->firstChild != nullptr) {
-      m_current = m_current->firstChild;
+    while (m_current->firstChild() != nullptr) {
+      m_current = m_current->firstChild();
       ++m_depth;
     }
   }
@@ -246,7 +246,7 @@ public:
   {
     do {
       Base::operator++();
-    } while (!Base::isEnd() && Base::current()->firstChild != nullptr);
+    } while (!Base::isEnd() && Base::current()->firstChild() != nullptr);
     return *this;
   }
 

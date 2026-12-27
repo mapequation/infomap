@@ -34,8 +34,8 @@ namespace {
   // chain of only-children below the root has no exit codeword anywhere along it.
   bool hasExitCodeword(const InfoNode& module)
   {
-    for (const InfoNode* node = &module; node->parent != nullptr; node = node->parent) {
-      if (node->parent->childDegree() > 1)
+    for (const InfoNode* node = &module; node->parent() != nullptr; node = node->parent()) {
+      if (node->parent()->childDegree() > 1)
         return true;
     }
     return false;
