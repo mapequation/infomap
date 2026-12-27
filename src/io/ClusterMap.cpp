@@ -9,6 +9,7 @@
 
 #include "ClusterMap.h"
 #include "InfomapError.h"
+#include "InputRows.h"
 #include "../utils/Log.h"
 #include "../utils/Console.h"
 #include "../utils/FileURI.h"
@@ -78,6 +79,20 @@ namespace {
     return true;
   }
 
+  // Looks up the state node of a physical node in a layer, and says whether the network
+  // has it. The state ids of a multilayer file can differ from those of the network.
+  bool findStateId(const std::map<unsigned int, std::map<unsigned int, unsigned int>>& layerNodeToStateId, unsigned int layerId, unsigned int nodeId, unsigned int& stateId)
+  {
+    const auto layer = layerNodeToStateId.find(layerId);
+    if (layer == layerNodeToStateId.end())
+      return false;
+    const auto node = layer->second.find(nodeId);
+    if (node == layer->second.end())
+      return false;
+    stateId = node->second;
+    return true;
+  }
+
   double parseFlow(const std::string& column, const std::string& line)
   {
     double flow = 0.0;
@@ -142,26 +157,15 @@ void ClusterMap::readTree(InputFile& file, bool includeFlow, const std::map<unsi
 {
   bool isMultilayer = layerNodeToStateId != nullptr;
 
-  std::istream& input = file.stream();
-  std::string line;
   std::istringstream lineStream;
-
-  unsigned int lineNr = 0;
   std::unordered_set<unsigned int> seenStateIds;
 
-  while (!std::getline(input, line).fail()) {
-    ++lineNr;
-    if (io::isBlank(line))
-      continue;
-    if (line[0] == '#') {
-      // Header lines like `# path flow name node_id [...]` are just
-      // human-readable decoration — the row column count is authoritative.
-      continue;
-    }
-    if (line[0] == '*') {
-      break;
-    }
-
+  // A comment such as `# path flow name node_id [...]` is there for people. The columns
+  // of the rows say what they hold.
+  input::detail::RowReader rows(file.stream());
+  while (rows.next()) {
+    const std::string& line = rows.line();
+    const unsigned int lineNr = rows.lineNumber();
     lineStream.clear();
     lineStream.str(line);
 
@@ -219,24 +223,9 @@ void ClusterMap::readTree(InputFile& file, bool includeFlow, const std::map<unsi
       }
     }
 
-    bool multilayerNodeFound = false;
     unsigned int stateId = parsedId;
-
-    if (isMultilayer && m_treeLeafIdType == TreeLeafIdType::state) {
-      // Re-map state id from layer/node ids in case the multilayer state ids differ
-      auto it = layerNodeToStateId->find(layerId);
-      if (it != layerNodeToStateId->end()) {
-        auto nodeIdToStateId = it->second.find(nodeId);
-        if (nodeIdToStateId != it->second.end()) {
-          stateId = nodeIdToStateId->second;
-          multilayerNodeFound = true;
-        }
-      }
-      if (!multilayerNodeFound) {
-        // Skip rows whose layer/node combination is not present in the network
-        continue;
-      }
-    }
+    if (isMultilayer && m_treeLeafIdType == TreeLeafIdType::state && !findStateId(*layerNodeToStateId, layerId, nodeId, stateId))
+      continue; // the network has no such node
 
     // A states tree has one row per state node. A repeated state id put the same
     // leaf into two modules, and a multi-level tree then crashed in initTree (#1335).
@@ -263,14 +252,11 @@ void ClusterMap::readClu(InputFile& file, bool includeFlow, const std::map<unsig
   auto isMultilayer = layerNodeToStateId != nullptr;
 
   Console::detail(1, "reading initial partition from '{}'", file.path());
-  std::istream& input = file.stream();
-  std::string line;
   std::istringstream lineStream;
 
-  while (!std::getline(input, line).fail()) {
-    if (io::isBlank(line) || line[0] == '#' || line[0] == '*')
-      continue;
-
+  input::detail::RowReader rows(file.stream(), input::detail::RowReader::Headings::skip);
+  while (rows.next()) {
+    const std::string& line = rows.line();
     lineStream.clear();
     lineStream.str(line);
     // # state_id module flow node_id layer_id
@@ -296,7 +282,6 @@ void ClusterMap::readClu(InputFile& file, bool includeFlow, const std::map<unsig
         m_flowData[stateId] = flow;
     }
 
-    auto multilayerNodeFound = false;
     if (isMultilayer) {
       if (!readOptionalId(lineStream, nodeId, "node id", line))
         throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node key from line '{}'"), line));
@@ -304,20 +289,8 @@ void ClusterMap::readClu(InputFile& file, bool includeFlow, const std::map<unsig
       if (!readOptionalId(lineStream, layerId, "layer id", line))
         throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse layer id from line '{}'"), line));
 
-      // get new state id from map
-      auto it = layerNodeToStateId->find(layerId);
-
-      if (it != layerNodeToStateId->end()) {
-        auto nodeIdToStateId = it->second.find(nodeId);
-        if (nodeIdToStateId != it->second.end()) {
-          stateId = nodeIdToStateId->second;
-          multilayerNodeFound = true;
-        }
-      }
-    }
-
-    if (isMultilayer && !multilayerNodeFound) {
-      continue;
+      if (!findStateId(*layerNodeToStateId, layerId, nodeId, stateId))
+        continue; // the network has no such node
     }
 
     // Appended as read: a repeated id is resolved, and reported, where the rows
