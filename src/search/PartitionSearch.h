@@ -314,14 +314,13 @@ public:
   // Room for that many more tree nodes, side by side in memory
   void reserveNodes(std::size_t numNodes) { m_nodePool.reserve(numNodes); }
 
-  // A node from the pool of this search. It knows the pool, so that the functions of the node
-  // that take nodes away can give them back.
+  // A new node, which goes back to the pool of this search when it is destroyed
   template <typename... Args>
-  InfoNode& allocNode(Args&&... args)
+  NodePtr makeNode(Args&&... args)
   {
     InfoNode& node = *m_nodePool.alloc(std::forward<Args>(args)...);
     node.usePool(m_nodePool);
-    return node;
+    return NodePtr(&node);
   }
 
   // The block of memory that a node of the tree lies in: its first node and the number of them

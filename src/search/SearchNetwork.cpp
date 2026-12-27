@@ -353,7 +353,7 @@ void PartitionSearch::makeLeafNodes(const Network& network)
 
   for (const auto& nodeIt : network.nodes()) {
     const auto& networkNode = nodeIt.second;
-    InfoNode& node = allocNode(networkNode.flow, networkNode.id, networkNode.physicalId, networkNode.layerId);
+    InfoNode& node = m_root.addChild(makeNode(networkNode.flow, networkNode.id, networkNode.physicalId, networkNode.layerId));
     node.data.teleportWeight = networkNode.teleportWeight;
     node.data.teleportFlow = networkNode.teleportsWithinLayer ? 0.0 : networkNode.teleFlow;
     node.data.exitFlow = networkNode.exitFlow;
@@ -369,7 +369,6 @@ void PartitionSearch::makeLeafNodes(const Network& network)
     }
     sumNodeFlow += node.data.flow;
     sumTeleFlow += node.data.teleportFlow;
-    m_root.addChild(&node);
     m_leafNodes.push_back(&node);
   }
   m_root.data.flow = sumNodeFlow;
@@ -402,10 +401,10 @@ void PartitionSearch::generateSubNetwork(InfoNode& parent, bool onlyLinkedNodes)
     const unsigned int cloneIndex = cloneIndices.ofChild(childIndex++);
     if (cloneIndex == NodeIndexTable::notFound)
       continue;
-    InfoNode& clone = allocNode(node);
-    clone.initClean();
+    NodePtr newNode = makeNode(node);
+    newNode->initClean();
+    InfoNode& clone = m_root.addChild(std::move(newNode));
     nextEdges = clone.useEdgeBlock(nextEdges, links.outDegree[cloneIndex], links.inDegree[cloneIndex]);
-    m_root.addChild(&clone);
     m_leafNodes.push_back(&clone);
   }
 

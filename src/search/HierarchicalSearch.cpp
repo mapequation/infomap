@@ -73,14 +73,10 @@ namespace {
 
   void fineTuneSubModules(PartitionSearch& search, InfoNode& module)
   {
-    std::vector<InfoNode*> leafs;
     std::vector<unsigned int> modules;
     unsigned int moduleIndex = 0;
     for (InfoNode& leafModule : module) {
-      for (InfoNode& leaf : leafModule) {
-        leafs.push_back(&leaf);
-        modules.push_back(moduleIndex);
-      }
+      modules.insert(modules.end(), leafModule.childDegree(), moduleIndex);
       ++moduleIndex;
     }
     module.replaceChildrenWithGrandChildren();
@@ -97,18 +93,17 @@ namespace {
     const auto& copies = subSearch->leafNodes();
     const bool oneModule = std::all_of(copies.begin(), copies.end(), [&](const InfoNode* copy) { return copy->parent() == copies[0]->parent(); });
     if (!oneModule) {
-      module.releaseChildren();
+      auto leafs = module.takeChildren();
       std::unordered_map<const InfoNode*, InfoNode*> newModules; // By the module of the search
       for (std::size_t i = 0; i < leafs.size(); ++i) {
         const InfoNode& found = *copies[i]->parent();
         InfoNode*& newModule = newModules[&found];
         if (newModule == nullptr) {
-          newModule = &search.allocNode(found.data);
+          newModule = &module.addChild(search.makeNode(found.data));
           copyModuleAggregates(*newModule, found);
           newModule->index = static_cast<unsigned int>(newModules.size() - 1);
-          module.addChild(newModule);
         }
-        newModule->addChild(leafs[i]);
+        newModule->addChild(std::move(leafs[i]));
       }
     }
     module.codelength = search.calcCodelength(module);

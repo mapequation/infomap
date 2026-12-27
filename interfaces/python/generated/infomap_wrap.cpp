@@ -18951,35 +18951,6 @@ fail:
 }
 
 
-SWIGINTERN PyObject *_wrap_delete_InfoNode(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfoNode *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  PyObject *swig_obj[1] ;
-  
-  (void)self;
-  if (!args) SWIG_fail;
-  swig_obj[0] = args;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfoNode, SWIG_POINTER_DISOWN |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "delete_InfoNode" "', argument " "1"" of type '" "infomap::InfoNode *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfoNode * >(argp1);
-  {
-    try {
-      delete arg1;
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = SWIG_Py_Void();
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
 SWIGINTERN PyObject *_wrap_InfoNode_getMetaData__SWIG_0(PyObject *self, Py_ssize_t nobjs, PyObject **swig_obj) {
   PyObject *resultobj = 0;
   infomap::InfoNode *arg1 = 0 ;
@@ -22001,6 +21972,35 @@ fail:
     "    infomap::InfoNode::getInfomap()\n"
     "    infomap::InfoNode::getInfomap() const\n");
   return 0;
+}
+
+
+SWIGINTERN PyObject *_wrap_delete_InfoNode(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfoNode *arg1 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  PyObject *swig_obj[1] ;
+  
+  (void)self;
+  if (!args) SWIG_fail;
+  swig_obj[0] = args;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfoNode, SWIG_POINTER_DISOWN |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "delete_InfoNode" "', argument " "1"" of type '" "infomap::InfoNode *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfoNode * >(argp1);
+  {
+    try {
+      delete arg1;
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_Py_Void();
+  return resultobj;
+fail:
+  return NULL;
 }
 
 
@@ -55154,7 +55154,6 @@ static PyMethodDef SwigMethods[] = {
 	 { "InfoNode_codelength_set", _wrap_InfoNode_codelength_set, METH_VARARGS, NULL},
 	 { "InfoNode_codelength_get", _wrap_InfoNode_codelength_get, METH_O, NULL},
 	 { "new_InfoNode", _wrap_new_InfoNode, METH_VARARGS, NULL},
-	 { "delete_InfoNode", _wrap_delete_InfoNode, METH_O, NULL},
 	 { "InfoNode_getMetaData", _wrap_InfoNode_getMetaData, METH_VARARGS, NULL},
 	 { "InfoNode_numPhysicalNodes", _wrap_InfoNode_numPhysicalNodes, METH_O, NULL},
 	 { "InfoNode_begin", _wrap_InfoNode_begin, METH_VARARGS, NULL},
@@ -55217,6 +55216,7 @@ static PyMethodDef SwigMethods[] = {
 	 { "InfoNode_disposeInfomap", _wrap_InfoNode_disposeInfomap, METH_O, NULL},
 	 { "InfoNode_getInfomapRoot", _wrap_InfoNode_getInfomapRoot, METH_VARARGS, NULL},
 	 { "InfoNode_getInfomap", _wrap_InfoNode_getInfomap, METH_VARARGS, NULL},
+	 { "delete_InfoNode", _wrap_delete_InfoNode, METH_O, NULL},
 	 { "InfoNode_swigregister", InfoNode_swigregister, METH_O, NULL},
 	 { "InfoNode_swiginit", InfoNode_swiginit, METH_VARARGS, NULL},
 	 { "deque_uint_iterator", _wrap_deque_uint_iterator, METH_O, NULL},

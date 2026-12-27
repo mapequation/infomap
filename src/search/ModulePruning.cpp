@@ -65,8 +65,7 @@ namespace {
     {
       InfoNode& parent = *module.parent();
       m_codewordUse.erase(&module);
-      module.liftChildrenIntoParent();
-      module.destroyLifted();
+      module.liftChildrenIntoParent(); // and drop the module
       m_codewordUse[&parent] = calcCodewordUse(parent);
       parent.codelength = m_search.calcCodelength(parent);
 
@@ -112,9 +111,9 @@ namespace {
     {
       const InfoNode& parent = *module.parent();
       const double before = parent.codelength + module.codelength;
-      module.liftChildrenIntoParent();
+      LiftedModule lifted = module.liftChildrenIntoParent();
       const double after = m_search.calcCodelength(parent);
-      module.restoreLiftedChildren();
+      lifted.restore();
       return before - after;
     }
 
@@ -239,18 +238,18 @@ unsigned int flattenUnprofitableModules(PartitionSearch& search)
 
     // Lift the deepest first and restore in the opposite order: each lift and its
     // restore then see the same chain.
+    std::vector<LiftedModule> lifted;
+    lifted.reserve(below.size());
     for (auto it = below.rbegin(); it != below.rend(); ++it)
-      (*it)->liftChildrenIntoParent();
+      lifted.push_back((*it)->liftChildrenIntoParent());
     const double flatCodelength = search.calcCodelength(module);
 
     if (flatCodelength < subTreeCodelength - config.minimumCodelengthImprovement) {
-      for (InfoNode* node : below)
-        node->destroyLifted();
       module.codelength = flatCodelength;
       ++numFlattened;
     } else {
-      for (InfoNode* node : below)
-        node->restoreLiftedChildren();
+      for (auto it = lifted.rbegin(); it != lifted.rend(); ++it)
+        it->restore();
     }
   }
 

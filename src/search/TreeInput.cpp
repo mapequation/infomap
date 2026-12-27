@@ -105,16 +105,15 @@ namespace {
     unsigned int numStatesPlaced = 0;
   };
 
-  void detachLeafNodes(const std::vector<InfoNode*>& leafNodes)
+  std::vector<NodePtr> takeLeafNodes(const std::vector<InfoNode*>& leafNodes)
   {
-    for (InfoNode* leafNode : leafNodes) {
-      if (leafNode->parent() != nullptr)
-        leafNode->parent()->releaseChildren();
-      leafNode->forgetPlace();
-    }
+    auto nodes = InfoNode::takeFromParents(leafNodes);
+    for (NodePtr& node : nodes)
+      node->forgetPlace();
+    return nodes;
   }
 
-  void placeLeafNodesByPath(PartitionSearch& search, const NodePaths& tree)
+  void placeLeafNodesByPath(PartitionSearch& search, std::vector<NodePtr>& leafNodes, const NodePaths& tree)
   {
     const auto leafIndex = leafIndexByStateId(search);
     std::map<Path, InfoNode*> modules; // By their path
@@ -140,39 +139,35 @@ namespace {
         for (std::size_t i = 0; i + 1 < path.size(); ++i) {
           modulePath.push_back(path[i]);
           InfoNode*& module = modules[modulePath];
-          if (module == nullptr) {
-            module = &search.allocNode();
-            parent->addChild(module);
-          }
+          if (module == nullptr)
+            module = &parent->addChild(search.makeNode());
           parent = module;
         }
         previousPath = &path;
       }
-      parent->addChild(search.leafNodes()[leaf->second]);
+      parent->addChild(std::move(leafNodes[leaf->second]));
     }
     if (numNotInNetwork > 0)
       Console::note(1, "{}/{} nodes in tree not found in network.", numNotInNetwork, numNodes);
   }
 
-  void placeLeafNodesWithoutPath(PartitionSearch& search)
+  void placeLeafNodesWithoutPath(PartitionSearch& search, std::vector<NodePtr>& leafNodes)
   {
     const Config& config = search.getConfig();
     unsigned int numWithoutPath = 0;
     unsigned int numInNeighbouringModules = 0;
-    for (InfoNode* leafNode : search.leafNodes()) {
-      if (leafNode->parent() != nullptr)
+    for (NodePtr& leafNode : leafNodes) {
+      if (leafNode == nullptr)
         continue;
       ++numWithoutPath;
       const InfoNode* neighbour = nullptr;
       if (config.assignToNeighbouringModule)
         neighbour = search.findNeighbour(*leafNode, [](const InfoNode& node) { return node.parent() != nullptr; });
       if (neighbour != nullptr) {
-        neighbour->parent()->addChild(leafNode);
+        neighbour->parent()->addChild(std::move(leafNode));
         ++numInNeighbouringModules;
       } else {
-        InfoNode& module = search.allocNode();
-        search.root().addChild(&module);
-        module.addChild(leafNode);
+        search.root().addChild(search.makeNode()).addChild(std::move(leafNode));
       }
     }
     if (numWithoutPath == 0)
@@ -274,10 +269,10 @@ void PartitionSearch::initTree(const NodePaths& tree)
     return;
   }
 
-  detachLeafNodes(m_leafNodes);
+  auto leafNodes = takeLeafNodes(m_leafNodes);
   m_root.deleteChildren();
-  placeLeafNodesByPath(*this, tree);
-  placeLeafNodesWithoutPath(*this);
+  placeLeafNodesByPath(*this, leafNodes, tree);
+  placeLeafNodesWithoutPath(*this, leafNodes);
 
   aggregateFlow(*this);
   objective().initTree(m_root);

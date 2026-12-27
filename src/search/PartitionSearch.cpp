@@ -225,12 +225,14 @@ void PartitionSearch::gatherTopModules()
     modules.push_back(&module);
   }
   m_nodePool.startChunk(modules.size());
-  std::vector<InfoNode*> oldModules = modules;
+  std::vector<NodePtr> oldModules;
+  oldModules.reserve(modules.size());
   for (auto& module : modules) {
     InfoNode& old = *module;
-    module = m_nodePool.allocInNewChunk();
-    module->usePool(m_nodePool);
-    old.moveTo(*module);
+    NodePtr newModule(m_nodePool.allocInNewChunk());
+    newModule->usePool(m_nodePool);
+    module = newModule.get();
+    oldModules.push_back(old.moveTo(std::move(newModule)));
   }
   // The old nodes still hold the index that their neighbours need
   for (InfoNode* module : modules) {
@@ -239,8 +241,7 @@ void PartitionSearch::gatherTopModules()
     for (auto& e : module->inEdges())
       e.neighbour = modules[e.neighbour->index];
   }
-  for (InfoNode* module : oldModules)
-    m_nodePool.free(module);
+  oldModules.clear();
   m_nodePool.releaseEmptyChunks();
   setActiveNetworkFromChildrenOfRoot();
 }

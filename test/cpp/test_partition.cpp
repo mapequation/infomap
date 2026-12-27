@@ -1919,19 +1919,18 @@ TEST_CASE("InfoNode liftChildrenIntoParent is exactly reversible and commits lik
   module->addChild(first);
   module->addChild(second);
 
-  REQUIRE(module->liftChildrenIntoParent());
+  infomap::LiftedModule lifted = module->liftChildrenIntoParent();
   CHECK(root.childDegree() == 4);
   CHECK(childStateIds(root) == std::vector<unsigned int> { 10, 1, 2, 30 });
   CHECK(first->parent() == &root);
   CHECK(second->parent() == &root);
   CHECK(before->next() == first);
   CHECK(after->previous() == second);
-  // The lifted node keeps everything it needs to undo the move.
+  // The module has let go of the children, and knows where it was
   CHECK(module->parent() == &root);
-  CHECK(module->firstChild() == first);
-  CHECK(module->lastChild() == second);
+  CHECK(module->isLeaf());
 
-  module->restoreLiftedChildren();
+  lifted.restore();
   CHECK(root.childDegree() == 3);
   CHECK(childStateIds(root) == std::vector<unsigned int> { 10, 20, 30 });
   CHECK(module->childDegree() == 2);
@@ -1945,16 +1944,11 @@ TEST_CASE("InfoNode liftChildrenIntoParent is exactly reversible and commits lik
   CHECK(root.lastChild() == after);
 
   // Lift and commit: the same end state replaceWithChildren() produces.
-  REQUIRE(module->liftChildrenIntoParent());
-  module->destroyLifted();
+  module->liftChildrenIntoParent(); // and drop the module
   CHECK(root.childDegree() == 4);
   CHECK(childStateIds(root) == std::vector<unsigned int> { 10, 1, 2, 30 });
   CHECK(first->parent() == &root);
   CHECK(second->next() == after);
-
-  // Roots and leaves refuse.
-  CHECK_FALSE(root.liftChildrenIntoParent());
-  CHECK_FALSE(first->liftChildrenIntoParent());
 }
 
 TEST_CASE("InfoNode takes over the children of other modules in order and is renewed around them [fast][core][partition][tree][ownership]")
@@ -1992,8 +1986,8 @@ TEST_CASE("InfoNode takes over the children of other modules in order and is ren
   }
   CHECK(numBackwards == 6);
 
-  before->destroyLifted();
-  after->destroyLifted();
+  delete before;
+  delete after;
   neighbour->renew(infomap::FlowData(0.25));
   kept->renew(infomap::FlowData(0.75));
 
@@ -2019,10 +2013,10 @@ TEST_CASE("InfoNode liftChildrenIntoParent handles first, last and only children
     root.addChild(after);
     module->addChild(new InfoNode({}, 1));
 
-    REQUIRE(module->liftChildrenIntoParent());
+    infomap::LiftedModule lifted = module->liftChildrenIntoParent();
     CHECK(childStateIds(root) == std::vector<unsigned int> { 1, 30 });
     CHECK(root.firstChild()->stateId == 1);
-    module->restoreLiftedChildren();
+    lifted.restore();
     CHECK(childStateIds(root) == std::vector<unsigned int> { 20, 30 });
     CHECK(root.firstChild() == module);
   }
@@ -2035,10 +2029,10 @@ TEST_CASE("InfoNode liftChildrenIntoParent handles first, last and only children
     module->addChild(new InfoNode({}, 1));
     module->addChild(new InfoNode({}, 2));
 
-    REQUIRE(module->liftChildrenIntoParent());
+    infomap::LiftedModule lifted = module->liftChildrenIntoParent();
     CHECK(childStateIds(root) == std::vector<unsigned int> { 10, 1, 2 });
     CHECK(root.lastChild()->stateId == 2);
-    module->restoreLiftedChildren();
+    lifted.restore();
     CHECK(childStateIds(root) == std::vector<unsigned int> { 10, 20 });
     CHECK(root.lastChild() == module);
   }
@@ -2050,10 +2044,10 @@ TEST_CASE("InfoNode liftChildrenIntoParent handles first, last and only children
     module->addChild(new InfoNode({}, 1));
     module->addChild(new InfoNode({}, 2));
 
-    REQUIRE(module->liftChildrenIntoParent());
+    infomap::LiftedModule lifted = module->liftChildrenIntoParent();
     CHECK(root.childDegree() == 2);
     CHECK(root.isLeafModule());
-    module->restoreLiftedChildren();
+    lifted.restore();
     CHECK(root.childDegree() == 1);
     CHECK(root.firstChild() == module);
     CHECK(root.lastChild() == module);
@@ -2109,6 +2103,23 @@ TEST_CASE("Dissolving intermediate modules never mixes leaves with modules under
         CHECK(child.isLeaf() == firstIsLeaf);
     }
   }
+}
+
+TEST_CASE("A NodePtr owns a node until it is in a tree, and again when it is taken out [fast][core][partition][tree][ownership]")
+{
+  // The address sanitizer sees a node that is destroyed twice, or not at all
+  InfoNode root;
+  InfoNode& module = root.addChild(infomap::NodePtr(new InfoNode({}, 10)));
+  module.addChild(infomap::NodePtr(new InfoNode({}, 1)));
+  module.addChild(infomap::NodePtr(new InfoNode({}, 2)));
+  const infomap::NodePtr unused(new InfoNode({}, 3));
+
+  auto children = module.takeChildren();
+  REQUIRE(children.size() == 2);
+  CHECK(module.isLeaf());
+  root.addChild(std::move(children[1]));
+  CHECK(childStateIds(root) == std::vector<unsigned int> { 10, 2 });
+  CHECK(children[0]->stateId == 1); // Destroyed with the vector
 }
 
 TEST_CASE("InfoNode remove documents current child-chain ownership semantics [fast][core][partition][tree][ownership]")

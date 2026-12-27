@@ -6355,19 +6355,6 @@ class(`InfoNode__SWIG_5`) = c("SWIGFunction", class('InfoNode__SWIG_5'))
 }
 
 # Dispatch function
-# Start of delete_InfoNode
-
-`delete_InfoNode` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_delete_InfoNode', self, PACKAGE='infomap');
-  
-}
-
-attr(`delete_InfoNode`, 'returnType') = 'void'
-attr(`delete_InfoNode`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`delete_InfoNode`) = c("SWIGFunction", class('delete_InfoNode'))
-
 # Start of InfoNode_getMetaData
 
 `InfoNode_getMetaData__SWIG_0` = function(self, dimension, .copy = FALSE)
@@ -7848,6 +7835,19 @@ class(`InfoNode_getInfomap__SWIG_1`) = c("SWIGFunction", class('InfoNode_getInfo
 }
 
 # Dispatch function
+# Start of delete_InfoNode
+
+`delete_InfoNode` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_delete_InfoNode', self, PACKAGE='infomap');
+  
+}
+
+attr(`delete_InfoNode`, 'returnType') = 'void'
+attr(`delete_InfoNode`, "inputTypes") = c('_p_infomap__InfoNode')
+class(`delete_InfoNode`) = c("SWIGFunction", class('delete_InfoNode'))
+
 # Start of accessor method for infomap::InfoNode
 setMethod('$', '_p_infomap__InfoNode', function(x, name)
 
