@@ -9,6 +9,7 @@
 
 #include "NetworkInputParser.h"
 #include "InputFile.h"
+#include "InputNumbers.h"
 #include "InputRows.h"
 #include "NetworkSink.h"
 #include "../utils/Console.h"
@@ -28,8 +29,6 @@
 
 namespace infomap {
 namespace input {
-
-  using namespace detail;
 
   namespace {
 

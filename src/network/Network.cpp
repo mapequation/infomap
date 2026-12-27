@@ -23,6 +23,19 @@
 
 namespace infomap {
 
+namespace {
+
+  template <typename Column, typename... Columns>
+  void requireSameLength(const char* names, const Column& first, const Columns&... others)
+  {
+    for (const std::size_t size : { others.size()... }) {
+      if (size != first.size())
+        throw std::invalid_argument(fmt::format(FMT_STRING("{} must have the same length"), names));
+    }
+  }
+
+} // namespace
+
 void Network::setConfig(const Config& config)
 {
   m_config = config;
@@ -51,6 +64,23 @@ void Network::clear()
   m_initialPartitionPaths.clear();
 }
 
+template <typename Read>
+InputIdentity Network::readFile(Read read)
+{
+  // The parser writes straight into the network, so if it fails some of the file can be there
+  const NetworkSource sourceBefore = m_source;
+  m_source.addOther();
+  try {
+    auto identity = read();
+    m_source = sourceBefore;
+    return identity;
+  } catch (const InfomapError&) {
+    throw;
+  } catch (const std::exception& e) {
+    throw InfomapError(ExitCode::InputError, e.what());
+  }
+}
+
 void Network::readInputData(std::string filename, bool accumulate)
 {
   if (!accumulate) {
@@ -61,19 +91,8 @@ void Network::readInputData(std::string filename, bool accumulate)
   if (filename.empty()) {
     throw std::runtime_error("No input file to read network");
   }
-  // The parser writes straight into the network, so some of a file that cannot be parsed can
-  // be there. If it can, the file counts as one, and not as the build calls of the parser.
-  const NetworkSource sourceBefore = m_source;
-  m_source.addOther();
-  try {
-    m_inputIdentity = buildNetworkFromInput(*this, filename);
-    m_source = sourceBefore;
-    m_source.addFile(m_inputIdentity);
-  } catch (const InfomapError&) {
-    throw;
-  } catch (const std::exception& e) {
-    throw InfomapError(ExitCode::InputError, e.what());
-  }
+  m_inputIdentity = readFile([&] { return buildNetworkFromInput(*this, filename); });
+  m_source.addFile(m_inputIdentity);
   printSummary();
 }
 
@@ -125,16 +144,7 @@ void Network::readMetaData(const std::string& filename)
   if (!m_metaData.empty()) {
     Console::note(0, "External meta-data '{}' overrides {} meta-data entries already on the network (e.g. embedded JSON 'meta').", filename, m_metaData.size());
   }
-  // This file has an identity of its own
-  const NetworkSource sourceBefore = m_source;
-  try {
-    m_metaDataIdentity = buildMetaDataFromInput(*this, filename);
-    m_source = sourceBefore;
-  } catch (const InfomapError&) {
-    throw;
-  } catch (const std::exception& e) {
-    throw InfomapError(ExitCode::InputError, e.what());
-  }
+  m_metaDataIdentity = readFile([&] { return buildMetaDataFromInput(*this, filename); });
 }
 
 void Network::printSummary()
@@ -201,10 +211,7 @@ void Network::addMultilayerLinks(const std::vector<unsigned int>& sourceLayerIds
                                  const std::vector<unsigned int>& targetNodeIds,
                                  const std::vector<double>& weights)
 {
-  if (sourceLayerIds.size() != sourceNodeIds.size() || sourceLayerIds.size() != targetLayerIds.size() || sourceLayerIds.size() != targetNodeIds.size() || sourceLayerIds.size() != weights.size()) {
-    throw std::invalid_argument("sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, and weights must have the same length");
-  }
-
+  requireSameLength("sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, and weights", sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights);
   for (std::size_t i = 0; i < sourceLayerIds.size(); ++i) {
     addMultilayerLink(sourceLayerIds[i], sourceNodeIds[i], targetLayerIds[i], targetNodeIds[i], weights[i]);
   }
@@ -224,10 +231,7 @@ void Network::addMultilayerIntraLinks(const std::vector<unsigned int>& layerIds,
                                       const std::vector<unsigned int>& targetNodeIds,
                                       const std::vector<double>& weights)
 {
-  if (layerIds.size() != sourceNodeIds.size() || layerIds.size() != targetNodeIds.size() || layerIds.size() != weights.size()) {
-    throw std::invalid_argument("layerIds, sourceNodeIds, targetNodeIds, and weights must have the same length");
-  }
-
+  requireSameLength("layerIds, sourceNodeIds, targetNodeIds, and weights", layerIds, sourceNodeIds, targetNodeIds, weights);
   for (std::size_t i = 0; i < layerIds.size(); ++i) {
     addMultilayerIntraLink(layerIds[i], sourceNodeIds[i], targetNodeIds[i], weights[i]);
   }
@@ -254,10 +258,7 @@ void Network::addMultilayerInterLinks(const std::vector<unsigned int>& sourceLay
                                       const std::vector<unsigned int>& targetLayerIds,
                                       const std::vector<double>& weights)
 {
-  if (sourceLayerIds.size() != nodeIds.size() || sourceLayerIds.size() != targetLayerIds.size() || sourceLayerIds.size() != weights.size()) {
-    throw std::invalid_argument("sourceLayerIds, nodeIds, targetLayerIds, and weights must have the same length");
-  }
-
+  requireSameLength("sourceLayerIds, nodeIds, targetLayerIds, and weights", sourceLayerIds, nodeIds, targetLayerIds, weights);
   for (std::size_t i = 0; i < sourceLayerIds.size(); ++i) {
     addMultilayerInterLink(sourceLayerIds[i], nodeIds[i], targetLayerIds[i], weights[i]);
   }

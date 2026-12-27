@@ -1,2 +1,2 @@
 version,flags,changes,description,issue,pr
-unreleased,library use: read_file(accumulate=False),output,"A network that replaces a higher-order one in the same instance is no longer taken for higher-order: no warning and no state-level output. With --flow-model precomputed, a file without node weights is refused also when the file before it had them.",,1702
+unreleased,,output warning error,"Only for an instance that reads a second network with read_file(accumulate=False). A network that replaces a higher-order one is no longer taken for higher-order: no warning and no state-level output. With --flow-model precomputed, a file without node weights is refused also when the file before it had them.",,1702

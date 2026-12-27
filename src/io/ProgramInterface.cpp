@@ -339,7 +339,7 @@ std::vector<std::string> splitArguments(const std::string& args)
     } else if (c == '"') {
       inQuotes = true;
       inArgument = true;
-    } else if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v') {
+    } else if (io::isBlank(c)) {
       if (inArgument)
         result.push_back(current);
       current.clear();

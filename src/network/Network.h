@@ -12,7 +12,7 @@
 
 #include "../io/Config.h"
 #ifndef SWIG
-#include "ClusterMap.h"
+#include "InitialPartition.h"
 #include "InputFile.h"
 #include "MultilayerExpansion.h"
 #endif
@@ -171,6 +171,13 @@ public:
   void addMetaData(unsigned int nodeId, const std::vector<int>& metaData);
 
 private:
+#ifndef SWIG
+  // Let `read` add what is in a file, and return the identity of the file. What it adds does not
+  // count as build calls to the source of the network, unless it fails.
+  template <typename Read>
+  InputIdentity readFile(Read read);
+#endif
+
   const unsigned int* findMultilayerNode(unsigned int layerId, unsigned int physicalId) const;
   unsigned int registerMultilayerNode(StateNode& stateNode, unsigned int layerId, unsigned int physicalId, double weight);
 

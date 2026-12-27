@@ -38,7 +38,7 @@ namespace {
       unsigned long long childNumber = 0;
       for (auto i = start; i < end; ++i) {
         const char c = pathString[i];
-        if (c < '0' || c > '9')
+        if (!io::isDigit(c))
           return false;
         childNumber = childNumber * 10 + static_cast<unsigned int>(c - '0');
         if (childNumber > std::numeric_limits<unsigned int>::max())
@@ -109,8 +109,6 @@ void ClusterMap::readClusterData(const std::string& filename, const LayerNodeToS
   m_extension.clear();
   m_filename = filename;
   m_identity = InputIdentity();
-  m_hasTreeLeafIdType = false;
-  m_treeLeafIdType = TreeLeafIdType::physical;
 
   // The readers throw a plain runtime_error on a missing or malformed file, and
   // FileURI an invalid_argument on a malformed name. Both are input errors (exit
@@ -118,17 +116,15 @@ void ClusterMap::readClusterData(const std::string& filename, const LayerNodeToS
   // logic errors pass through: they are bugs.
   try {
     m_extension = FileURI(filename).getExtension();
-    if (m_extension == "tree" || m_extension == "ftree") {
-      InputFile file(filename);
-      readTree(file, layerNodeToStateId);
-      m_identity = file.identity();
-    } else if (m_extension == "clu") {
-      InputFile file(filename);
-      readClu(file, layerNodeToStateId);
-      m_identity = file.identity();
-    } else {
+    const bool isTree = m_extension == "tree" || m_extension == "ftree";
+    if (!isTree && m_extension != "clu")
       throw std::runtime_error(fmt::format(FMT_STRING("Input cluster data from file '{}' is of unknown extension '{}'. Must be 'clu', 'tree' or 'ftree'."), filename, m_extension));
-    }
+    InputFile file(filename);
+    if (isTree)
+      readTree(file, layerNodeToStateId);
+    else
+      readClu(file, layerNodeToStateId);
+    m_identity = file.identity();
   } catch (const InfomapError&) {
     throw;
   } catch (const std::runtime_error& e) {
@@ -189,17 +185,19 @@ void ClusterMap::readTree(InputFile& file, const LayerNodeToStateId* layerNodeTo
 {
   const bool isMultilayer = layerNodeToStateId != nullptr;
   std::unordered_set<unsigned int> seenStateIds;
+  auto idType = TreeLeafIdType::physical; // The same in every row
+  bool haveRow = false;
 
   // A comment such as `# path flow name node_id [...]` is there for people. The columns
   // of the rows say what they hold.
-  input::detail::RowReader rows(file.stream());
+  input::RowReader rows(file.stream());
   while (rows.next()) {
     const std::string& line = rows.line();
     TreeRow row = parseTreeRow(line, rows.lineNumber(), isMultilayer);
-    if (m_hasTreeLeafIdType && row.idType != m_treeLeafIdType)
+    if (haveRow && row.idType != idType)
       throw std::runtime_error(fmt::format(FMT_STRING("Mixed state and physical tree ids are not supported in line '{}'."), line));
-    m_treeLeafIdType = row.idType;
-    m_hasTreeLeafIdType = true;
+    idType = row.idType;
+    haveRow = true;
 
     if (row.idType == TreeLeafIdType::state) {
       if (isMultilayer && !findStateId(*layerNodeToStateId, row.layerId, row.nodeId, row.id))
@@ -228,7 +226,7 @@ void ClusterMap::readClu(InputFile& file, const LayerNodeToStateId* layerNodeToS
   Console::detail(1, "reading initial partition from '{}'", file.path());
   std::istringstream lineStream;
 
-  input::detail::RowReader rows(file.stream(), input::detail::RowReader::Headings::skip);
+  input::RowReader rows(file.stream(), input::RowReader::Headings::skip);
   while (rows.next()) {
     const std::string& line = rows.line();
     lineStream.clear();
