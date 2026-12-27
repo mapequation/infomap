@@ -15,6 +15,7 @@
 
 #include <cfloat>
 #include <cmath>
+#include <cstdint>
 #include <istream>
 #include <limits>
 #include <locale>
@@ -35,7 +36,7 @@ namespace input {
     //   return rows.heading();
     class RowReader {
     public:
-      enum class Headings {
+      enum class Headings : std::uint8_t {
         stop, // a heading ends the rows, and heading() is then that line
         skip,
       };
