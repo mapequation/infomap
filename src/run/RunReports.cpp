@@ -15,6 +15,7 @@
 #include "../io/OutputPlan.h"
 #include "../io/PartitionResult.h"
 #include "../io/RunMetadata.h"
+#include "../io/FileSystem.h"
 #include "../io/SafeFile.h"
 #include "../network/StateNetwork.h"
 #include "../utils/Log.h"

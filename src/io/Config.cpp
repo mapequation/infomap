@@ -8,21 +8,16 @@
  ******************************************************************************/
 
 #include "Config.h"
+#include "ConfigRules.h"
+#include "FileSystem.h"
 #include "InfomapError.h"
-#include "OutputFormats.h"
 #include "ParameterCatalog.h"
 #include "ProgramInterface.h"
-#include "SafeFile.h"
 #include "../utils/Console.h"
-#include "../utils/FileURI.h"
 #include "../utils/Log.h"
-#include "../utils/convert.h"
 #include "../utils/format.h"
 #include <algorithm>
-#include <cstddef>
 #include <iterator>
-#include <limits>
-#include <sstream>
 #include <vector>
 #include <stdexcept>
 #include <utility>
@@ -51,254 +46,9 @@ namespace {
     return mappings;
   }
 
-  void enableOutputFormat(Config& config, const OutputFormat& format)
-  {
-    switch (format.kind) {
-    case OutputKind::Clu:
-      config.printClu = true;
-      break;
-    case OutputKind::Tree:
-      config.printTree = true;
-      break;
-    case OutputKind::FlowTree:
-      config.printFlowTree = true;
-      break;
-    case OutputKind::Newick:
-      config.printNewick = true;
-      break;
-    case OutputKind::Json:
-      config.printJson = true;
-      break;
-    case OutputKind::Csv:
-      config.printCsv = true;
-      break;
-    case OutputKind::PajekNetwork:
-      config.printPajekNetwork = true;
-      break;
-    case OutputKind::StateNetwork:
-      config.printStateNetwork = true;
-      break;
-    case OutputKind::FlowNetwork:
-      config.printFlowNetwork = true;
-      break;
-    }
-  }
-
-  // Config invariants applied by adaptDefaults. These describe the coherent
-  // state of a Config after fields have been set, regardless of whether the
-  // fields were set by flag parsing or by direct mutation through bindings.
-
-  void applyLibraryOutputDefaults(Config& config)
-  {
-    if (!config.isCLI && config.outDirectory.empty())
-      config.noFileOutput = true;
-  }
-
-  void validateRequiredCliOutput(const Config& config)
-  {
-    if (!config.noFileOutput && config.outDirectory.empty() && config.isCLI) {
-      throw std::runtime_error("Missing out_directory");
-    }
-  }
-
-  void applyOptionInteractions(Config& config)
-  {
-    if (config.regularized) {
-      config.recordedTeleportation = true;
-    }
-
-    // The flag only reshapes the prior network that --regularized builds. Without it
-    // there is no prior to restrict, and every other multilayer model already treats a
-    // node as absent from the layers whose links never mention it.
-    if (config.multilayerSkipAbsentNodes && !config.regularized) {
-      throw std::runtime_error("--multilayer-skip-absent-nodes requires --regularized");
-    }
-
-    if (config.noInfomap) {
-      config.numTrials = 1;
-    }
-
-    // --converge reinterprets numTrials as a cap, and falls back to the default cap
-    // when the caller did not give one. Both signals are needed to decide that:
-    //   * the value, because a library caller mutates the struct and calls
-    //     adaptDefaults(), leaving parsedOptions empty -- provenance alone would
-    //     read a deliberate numTrials = 4 as "not given" and overwrite it;
-    //   * the provenance, because numTrials == 1 is also what an explicit
-    //     `-N 1 --converge` gives. A cap of one makes --converge a no-op, but that
-    //     is the caller's call to make.
-    //
-    // Two paths cannot tell the difference, and get the default cap:
-    //   * a library caller who sets numTrials = 1 deliberately, since
-    //     nothing distinguishes that from leaving it untouched;
-    //   * the Python/R bindings do parse an argument string, but their option
-    //     renderer omits any value equal to its default, so `num_trials=1` with
-    //     `converge=True` renders no --num-trials at all.
-    const bool trialCapWasChosen = config.isOptionGiven("num-trials") || config.numTrials != 1;
-    if (config.convergeTrials && !config.noInfomap && !trialCapWasChosen) {
-      config.numTrials = Config::convergeDefaultMaxTrials;
-    }
-  }
-
-  // The matchable state id is `physId << (ceil(log2(N)) + 1) | layerId`, so an N
-  // this large makes the shift count 32 or more: undefined behaviour, which in
-  // practice changed the flows even for single-digit node ids at exit 0. Bounding N
-  // keeps the shift inside 32 bits; the companion check on the physical id lives in
-  // StateNetwork::addStateNodeWithDeterministicId.
-  void validateMatchableMultilayerIds(const Config& config)
-  {
-    // Local copy avoids odr-use of the constexpr member (no out-of-line definition).
-    const unsigned int maxLargestLayerId = Config::maxMatchableMultilayerIds;
-    if (config.matchableMultilayerIds > maxLargestLayerId) {
-      throw std::runtime_error(fmt::format(FMT_STRING("--matchable-multilayer-ids {} is too large: the largest layer id must be at most {}, so the state id shift stays within 32 bits"), config.matchableMultilayerIds, maxLargestLayerId));
-    }
-  }
-
-  // Each link's Markov time is the largest local scale divided by its own, and both
-  // are floored at this value, so it ends up as a divisor. At 0 a node without flow
-  // got an infinite scale: the directed run reported codelength nan, wrote no output
-  // and exited 0. A negative value turned link flows negative.
-  void validateVariableMarkovTimeMinScale(const Config& config)
-  {
-    if (!(config.variableMarkovTimeMinLocalScale > 0)) {
-      throw std::runtime_error(fmt::format(FMT_STRING("--variable-markov-min-scale must be positive, got {:g}"), config.variableMarkovTimeMinLocalScale));
-    }
-  }
-
-  void validateConvergeTrials(const Config& config)
-  {
-    if (!config.convergeTrials) {
-      return;
-    }
-    if (config.parallelTrials) {
-      throw std::runtime_error("--converge cannot be combined with --parallel-trials (auto-convergence needs each trial's result before deciding to continue)");
-    }
-    if (config.trialOffset > 0 || !config.trialResultsPath.empty()) {
-      throw std::runtime_error("--converge cannot be combined with distributed sharding (--trial-offset / --trial-results); independent shards cannot coordinate a stop");
-    }
-  }
-
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-  void applyAndValidateLossyInteraction(Config& config)
-  {
-    if (!config.lossy)
-      return;
-
-    if (config.directed || (config.flowModelIsSet && config.flowModel != FlowModel::undirected))
-      throw std::runtime_error("--lossy requires undirected flow");
-    // No input check here, deliberately. This function runs during flag parsing, before
-    // any file is opened: `stateInput`/`multilayerInput` are set by
-    // classifyNetwork() when the network is READ, and no CLI option sets them
-    // (`additionalInput` is library-only -- a SWIG property with no CLI binding). An
-    // earlier cut rejected those three fields here and could never fire from the CLI.
-    // The rejection that actually fires is in InfomapBase::initOptimizer(), where the
-    // input type is known; it covers everything this did, plus meta data. Two things it
-    // is worth being precise about rather than calling it a strict superset: a *States
-    // file is rejected there iff its state->physical map is non-identity, since
-    // StateNetwork only sets m_haveMemoryInput when node.id != node.physicalId (an
-    // identity *States file is first-order in substance and runs under --lossy); and
-    // that guard reads haveMemory() without honouring the forceNoMemory argument, unlike
-    // the objective dispatch just below it -- unreachable under --lossy today, because
-    // lossy is rejected before any search of a module is made.
-    if (config.haveMetaData())
-      throw std::runtime_error("--lossy does not support meta data");
-    if (config.recordedTeleportation || config.regularized)
-      throw std::runtime_error("--lossy does not support recorded teleportation or regularization");
-    if (config.variableMarkovTime || config.markovTime != 1.0)
-      throw std::runtime_error("--lossy does not support Markov time scaling");
-
-    config.twoLevel = true;
-  }
-#endif
-
-  void applyFingerprintOnlyOutputInteraction(Config& config)
-  {
-    if (config.printConfigFingerprint) {
-      config.noFileOutput = true;
-    }
-  }
-
-  void applyRuntimeOutputInteractions(Config& config)
-  {
-    // Pretty is the only console rendering and is always on. --pretty/--no-pretty
-    // are deprecated no-ops kept for backward compatibility; neutralize them here.
-    config.prettyOutput = true;
-
-    if (config.printAllTrials && config.numTrials < 2) {
-      config.printAllTrials = false;
-    }
-  }
-
-  void validateRunReportOutput(const Config& config)
-  {
-    if (config.memoryReport && config.timingJsonPath.empty()) {
-      throw std::runtime_error("--memory-report requires --timing-json");
-    }
-    if (config.timingJsonPath == "-" && config.summaryJsonPath == "-") {
-      throw std::runtime_error("--timing-json - and --summary-json - cannot both write to stdout");
-    }
-    if (config.timingJsonPath == "-" && config.runManifestPath == "-") {
-      throw std::runtime_error("--timing-json - and --manifest-json - cannot both write to stdout");
-    }
-    if (config.summaryJsonPath == "-" && config.runManifestPath == "-") {
-      throw std::runtime_error("--summary-json - and --manifest-json - cannot both write to stdout");
-    }
-    if (config.timingJsonPath == "-" && !config.silent) {
-      throw std::runtime_error("--timing-json - requires --silent");
-    }
-    if (config.summaryJsonPath == "-" && !config.silent) {
-      throw std::runtime_error("--summary-json - requires --silent");
-    }
-    if (config.runManifestPath == "-" && !config.silent) {
-      throw std::runtime_error("--manifest-json - requires --silent");
-    }
-  }
-
-  void normalizeOutputDirectory(Config& config)
-  {
-    if (!config.haveOutput() || config.outDirectory.empty())
-      return;
-
-    if (config.outDirectory.back() != '/')
-      config.outDirectory.push_back('/');
-  }
-
-  void applyOutputNameDefault(Config& config)
-  {
-    if (config.outName.empty()) {
-      config.outName = !config.networkFile.empty() ? FileURI(config.networkFile).getName() : "no-name";
-    }
-  }
-
-  void applyThreadBudgetInteraction(Config& config)
-  {
-    if (config.numThreadsArg.empty() || config.numThreadsArg == "auto") {
-      config.numThreads = 0;
-      return;
-    }
-    const auto invalid = []() {
-      throw std::runtime_error("--num-threads must be 'auto' or a positive integer");
-    };
-    long value = 0;
-    try {
-      std::size_t consumed = 0;
-      value = std::stol(config.numThreadsArg, &consumed);
-      if (consumed != config.numThreadsArg.size()) {
-        invalid(); // trailing garbage like "4x"
-      }
-    } catch (const std::invalid_argument&) {
-      invalid();
-    } catch (const std::out_of_range&) {
-      invalid();
-    }
-    if (value < 1 || static_cast<unsigned long>(value) > std::numeric_limits<unsigned int>::max()) {
-      invalid();
-    }
-    config.numThreads = static_cast<unsigned int>(value);
-  }
-
-  // Lifecycle-only steps. These read staged parse state, touch the filesystem,
-  // or mutate global state — they are not Config invariants and must not fire
-  // when a library user calls adaptDefaults() on a mutated Config.
+  // The steps from here on are only for settings that come from flags: they read what the parser
+  // holds, touch the file system or set the global log. The rules that also hold for settings that
+  // a program has changed are in ConfigRules.cpp.
 
   void rejectDeprecatedAliases(const ParsedParameterSet& parsed)
   {
@@ -359,33 +109,12 @@ namespace {
     }
   }
 
-  // What the flags say about silence, read before anything is parsed.
+  // Whether the flags ask for silence, read before they are parsed, so that a rejected flag is as
+  // quiet as the caller asked for. The Python API passes --silent on every call.
   //
-  // Log visibility comes from the parsed Config, which does not exist yet while
-  // the flags are being read -- so a rejected argument emitted the version banner
-  // and the usage line through Log() at default verbosity
-  // (ProgramInterface::exitWithError) even for a caller that asked for silence.
-  // The Python API passes --silent on every call, so any rejected keyword put two
-  // lines of English on the process's stdout, flushed at exit after everything the
-  // Python program had written, against its documented quiet-by-default contract.
-  //
-  // Split by splitArguments, as the parser does, and compared whole, so
-  // "--silentish" does not match; there is no short form. The parser accepts the
-  // --no-<option> negation and lets the last occurrence win (verified:
-  // "--silent --no-silent" parses to silent = false and the reverse to true), so
-  // this reads the last of either rather than the first --silent and agrees with
-  // the Config the parse is about to produce. Defaults to Config::silent's own
-  // default when neither appears.
-  //
-  // Not option-aware, and that is a deliberate limit rather than an oversight.
-  // The parser decides option-versus-value by position -- parseLongOption consumes
-  // the following token as an argument even when it starts with "--" -- so
-  // `--out-name --silent` sets out_name to the literal "--silent" with silent
-  // false, while this scan counts the token and silences the window. Telling the
-  // two apart needs the per-option requireArgument knowledge that lives in
-  // ProgramInterface, and mirroring it here would put the parser's rules in a
-  // second place that can drift. The whole cost of being wrong is that a rejected
-  // argument prints no banner in a run whose out-name is literally "--silent".
+  // The last of --silent and --no-silent counts, as in the parser. Only the parser knows which options
+  // take a value, so in `--out-name --silent` this takes the value for the flag. It then leaves out
+  // the usage hint of a rejected flag and nothing else.
   bool flagsRequestSilence(const std::string& flags)
   {
     bool silent = false;
@@ -405,16 +134,8 @@ namespace {
     return silent;
   }
 
-  // Sets Log's silence for the window between the first token and
-  // initializeLogging, from the current flags alone, and restores the previous
-  // value on the way out.
-  //
-  // Unconditional on purpose. Engaging only for a silent request would leave a
-  // non-silent parse reading whatever the last run in this process happened to
-  // set -- a successful silent run leaves Log silent, so a later non-silent
-  // rejection printed nothing. Parse-time output has to follow the flags in front
-  // of it, not process history. Restoring also means a library caller that catches
-  // the error is not left with a muted engine.
+  // Silence of the log while the flags are read, and the previous one afterwards. Set also when it is
+  // not asked for, as an earlier run in the same process can have left the log silent.
   class ScopedParseSilence {
   public:
     explicit ScopedParseSilence(bool silent)
@@ -553,37 +274,7 @@ bool Config::isOptionGiven(const std::string& longName) const
 
 void Config::adaptDefaults()
 {
-  auto outputs = io::split(outputFormats, ',');
-  for (std::string& o : outputs) {
-    const auto* format = findOutputFormat(o);
-    if (format == nullptr) {
-      throw std::runtime_error(fmt::format(FMT_STRING("Unrecognized output format: '{}'."), o));
-    }
-    enableOutputFormat(*this, *format);
-  }
-
-  // Of no output format specified, use tree as default (if not used as a library).
-  if (isCLI && !haveModularResultOutput()) {
-    printTree = true;
-  }
-
-  // Cross-field invariants. These run whether construction was via flag parsing
-  // or library mutation followed by adaptDefaults().
-  applyFingerprintOnlyOutputInteraction(*this);
-  applyLibraryOutputDefaults(*this);
-  validateRequiredCliOutput(*this);
-  applyOptionInteractions(*this);
-  validateConvergeTrials(*this);
-  validateMatchableMultilayerIds(*this);
-  validateVariableMarkovTimeMinScale(*this);
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-  applyAndValidateLossyInteraction(*this);
-#endif
-  applyThreadBudgetInteraction(*this);
-  validateRunReportOutput(*this);
-  normalizeOutputDirectory(*this);
-  applyOutputNameDefault(*this);
-  applyRuntimeOutputInteractions(*this);
+  applyConfigRules(*this);
 }
 
 std::ostream& operator<<(std::ostream& out, FlowModel f)
