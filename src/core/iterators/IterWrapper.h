@@ -34,9 +34,9 @@ public:
       : m_begin(static_cast<IterWrapper<Iter>&>(container).begin()),
         m_end(static_cast<IterWrapper<Iter>&>(container).end()) {}
 
-  Iter begin() noexcept { return m_begin; };
+  Iter begin() noexcept { return m_begin; }
 
-  Iter end() noexcept { return m_end; };
+  Iter end() noexcept { return m_end; }
 };
 
 } // namespace infomap

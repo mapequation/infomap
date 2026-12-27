@@ -28,7 +28,7 @@ public:
   // No Log::precision here: sub-Infomaps and --parallel-trials workers are
   // constructed inside OpenMP regions, and the precision is process-global
   // stream state. The main instance sets it when it runs.
-  InfomapConfig(const Config& conf) : Config(conf), m_rand(conf.seedToRandomNumberGenerator) {}
+  InfomapConfig(const Config& conf) : Config(conf), m_rand(engineSeed(conf)) {}
 
   virtual ~InfomapConfig() = default;
 
@@ -42,6 +42,9 @@ private:
   {
     return static_cast<Infomap&>(*this);
   }
+
+  // The engine takes 32 bits, so two seeds that differ only above those give the same run.
+  static unsigned int engineSeed(const Config& conf) { return static_cast<unsigned int>(conf.seedToRandomNumberGenerator); }
 
 protected:
   Random m_rand;
@@ -64,7 +67,7 @@ public:
     // InfomapConfig and overwrite m_rand with a fresh default engine). The
     // default-engine case is unchanged: m_rand stays default and is reseeded. (#411)
     static_cast<Config&>(*this) = conf;
-    m_rand.seed(conf.seedToRandomNumberGenerator);
+    m_rand.seed(engineSeed(conf));
     Log::precision(conf.verboseNumberPrecision);
     return get();
   }
@@ -85,7 +88,7 @@ public:
   {
     cloneAsNonMain(conf);
     m_rand = conf.m_rand;
-    m_rand.seed(conf.seedToRandomNumberGenerator);
+    m_rand.seed(engineSeed(conf));
     return get();
   }
 
@@ -117,7 +120,7 @@ public:
   Infomap& setRandomEngine(Engine engine)
   {
     m_rand.setEngine(std::move(engine));
-    m_rand.seed(seedToRandomNumberGenerator);
+    m_rand.seed(engineSeed(*this));
     return get();
   }
 #endif

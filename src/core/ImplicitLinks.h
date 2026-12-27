@@ -101,10 +101,10 @@ struct ImplicitLinks {
   // The weight of the link from the state node to itself, zero without one
   double selfLinkWeight(unsigned int node) const
   {
-    const auto first = targets.begin() + offsets[node];
-    const auto last = targets.begin() + offsets[node + 1];
-    const auto self = std::lower_bound(first, last, node);
-    return self != last && *self == node ? (relaxScale[node] + intraScale[node]) * weights[self - targets.begin()] : 0.0;
+    const auto* const first = targets.data() + offsets[node];
+    const auto* const last = targets.data() + offsets[node + 1];
+    const auto* const self = std::lower_bound(first, last, node);
+    return self != last && *self == node ? (relaxScale[node] + intraScale[node]) * weights[static_cast<std::size_t>(self - targets.data())] : 0.0;
   }
 
   // Call fn(target, weight, flow) for each link from the state node, by ascending target

@@ -294,7 +294,7 @@ public:
 
   // Getters
   const NodeMap& nodes() const { return m_nodes; }
-  unsigned int numNodes() const { return m_nodes.size(); }
+  unsigned int numNodes() const { return static_cast<unsigned int>(m_nodes.size()); }
   unsigned int numPhysicalNodes() const { return m_numPhysicalNodesFound; }
 #ifndef SWIG
   // Mode B (multilayer) build representation, consumed only by the multilayer
@@ -439,7 +439,7 @@ public:
   void setBipartiteStartId(unsigned int value) { m_bipartiteStartId = value; }
   // Multilayer
 #ifndef SWIG
-  unsigned int numLayers() const { return m_layers.size(); }
+  unsigned int numLayers() const { return static_cast<unsigned int>(m_layers.size()); }
   const std::set<unsigned int>& layers() const { return m_layers; }
 #endif
 

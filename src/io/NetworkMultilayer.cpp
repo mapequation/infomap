@@ -804,7 +804,7 @@ void Network::generateStateNetworkFromMultilayerWithSimulatedInterLinksBasedOnNo
         continue;
       }
       const auto numInterTargets = m_config.noSelfLinks ? layers.size() - 1 : layers.size();
-      const double interLinkWeight = m_config.regularizationStrength * m_config.interRegularizationStrength * std::log(static_cast<double>(layers.size())) / numInterTargets;
+      const double interLinkWeight = m_config.regularizationStrength * m_config.interRegularizationStrength * std::log(static_cast<double>(layers.size())) / static_cast<double>(numInterTargets);
 
       for (auto layer2 : layers) {
         if (m_config.noSelfLinks && layer1 == layer2) {

@@ -325,7 +325,7 @@ TEST_CASE("Lossy: tree output header reports lambda, rate and distortion [fast][
   im.readInputData(networkFixturePath("lossy_benchmark.net"));
   im.run();
 
-  const std::string treePath = "/tmp/infomap_lossy_header_test.tree";
+  const std::string treePath = tempFilePath("infomap_lossy_header_test.tree");
   std::remove(treePath.c_str());
   im.writeTree(treePath);
   const auto content = readTextFile(treePath);

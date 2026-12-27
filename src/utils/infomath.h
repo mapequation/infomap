@@ -244,7 +244,7 @@ namespace infomath {
 #endif
   }
 
-  inline double isEqual(double a, double b, double tol = 1e-8)
+  inline bool isEqual(double a, double b, double tol = 1e-8)
   {
     return std::abs(a - b) <= tol;
   }
