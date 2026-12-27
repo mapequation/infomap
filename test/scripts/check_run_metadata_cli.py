@@ -698,13 +698,16 @@ def test_parallel_trial_artifacts_name_the_nodes(infomap_bin, work):
         assert result.returncode == 0, result.stderr
         text = (work / directory / "bipartite_trial_2.tree").read_text(encoding="utf-8")
         assert "# bipartite start id 4" in text, text
-        return [line for line in text.splitlines() if not line.startswith("#")]
+        # The flow, name and id of each node. Only the parallel trials sort them on flow
+        # before they write the file, so the order and the paths can differ.
+        rows = [line for line in text.splitlines() if not line.startswith("#")]
+        return sorted(row.split(" ", 1)[1] for row in rows)
 
     (work / "serial").mkdir()
     (work / "parallel").mkdir()
     rows = tree_rows("parallel", "--parallel-trials")
     assert rows == tree_rows("serial")
-    assert sorted(row.split('"')[1] for row in rows) == ["a", "b", "c"]
+    assert rows == ['0.25 "a" 1', '0.25 "c" 3', '0.5 "b" 2']
 
 
 def test_config_fingerprint_hashes_the_config_published_beside_it(infomap_bin, work):
