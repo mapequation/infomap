@@ -34963,6 +34963,41 @@ R_swig_StateNetwork_clearLinks ( SEXP self)
 
 
 SWIGEXPORT SEXP
+R_swig_StateNetwork_clearNodes ( SEXP self)
+{
+  {
+    infomap::StateNetwork *arg1 = 0 ;
+    void *argp1 = 0 ;
+    int res1 = 0 ;
+    unsigned int r_nprotect = 0;
+    SEXP r_ans = R_NilValue ;
+    VMAXTYPE r_vmax = vmaxget() ;
+    
+    res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__StateNetwork, 0 |  0 );
+    if (!SWIG_IsOK(res1)) {
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "StateNetwork_clearNodes" "', argument " "1"" of type '" "infomap::StateNetwork *""'"); 
+    }
+    arg1 = reinterpret_cast< infomap::StateNetwork * >(argp1);
+    {
+      try {
+        (arg1)->clearNodes();
+      } catch (const std::exception& e) {
+        SWIG_exception(SWIG_RuntimeError, e.what());
+      }
+    }
+    r_ans = R_NilValue;
+    vmaxset(r_vmax);
+    if(r_nprotect)  Rf_unprotect(r_nprotect);
+    
+    return r_ans;
+    fail: SWIGUNUSED;
+  }
+  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
+  return R_NilValue;
+}
+
+
+SWIGEXPORT SEXP
 R_swig_StateNetwork_nodes ( SEXP self, SEXP s_swig_copy)
 {
   {
@@ -50039,6 +50074,7 @@ SWIGINTERN R_CallMethodDef CallEntries[] = {
    {"R_swig_InfomapLeafIterator_depth", (DL_FUNC) &R_swig_InfomapLeafIterator_depth, 2},
    {"R_swig_InfomapIterator_EqualEqual", (DL_FUNC) &R_swig_InfomapIterator_EqualEqual, 3},
    {"R_swig_delete_InfomapIteratorPhysical", (DL_FUNC) &R_swig_delete_InfomapIteratorPhysical, 1},
+   {"R_swig_StateNetwork_clearNodes", (DL_FUNC) &R_swig_StateNetwork_clearNodes, 1},
    {"R_swig_Network_addMultilayerLink__SWIG_1", (DL_FUNC) &R_swig_Network_addMultilayerLink__SWIG_1, 8},
    {NULL, NULL, 0}
 };

@@ -2077,6 +2077,9 @@ class StateNetwork(object):
     def clearLinks(self):
         return _infomap.StateNetwork_clearLinks(self)
 
+    def clearNodes(self):
+        return _infomap.StateNetwork_clearNodes(self)
+
     def nodes(self):
         return _infomap.StateNetwork_nodes(self)
 
