@@ -671,6 +671,42 @@ def test_parallel_trial_artifacts_carry_the_runs_provenance(infomap_bin, work):
         assert f"# config fingerprint {data['config_fingerprint']}" in text, tree.name
 
 
+def test_parallel_trial_artifacts_name_the_nodes(infomap_bin, work):
+    # A parallel-trial worker has no network of its own, so its files take the names and
+    # the bipartite start id from the network of the run.
+    make_workdir(work)
+    (work / "bipartite.net").write_text(
+        '*Vertices 5\n1 "a"\n2 "b"\n3 "c"\n4 "x"\n5 "y"\n'
+        "*Bipartite 4\n1 4\n2 4\n2 5\n3 5\n",
+        encoding="utf-8",
+    )
+
+    def tree_rows(directory: str, *flags: str) -> list[str]:
+        result = run(
+            infomap_bin,
+            "bipartite.net",
+            directory,
+            "--silent",
+            "-N2",
+            "--print-all-trials",
+            "--hide-bipartite-nodes",
+            "-o",
+            "tree",
+            *flags,
+            cwd=work,
+        )
+        assert result.returncode == 0, result.stderr
+        text = (work / directory / "bipartite_trial_2.tree").read_text(encoding="utf-8")
+        assert "# bipartite start id 4" in text, text
+        return [line for line in text.splitlines() if not line.startswith("#")]
+
+    (work / "serial").mkdir()
+    (work / "parallel").mkdir()
+    rows = tree_rows("parallel", "--parallel-trials")
+    assert rows == tree_rows("serial")
+    assert sorted(row.split('"')[1] for row in rows) == ["a", "b", "c"]
+
+
 def test_config_fingerprint_hashes_the_config_published_beside_it(infomap_bin, work):
     # The fingerprint used to be taken before the flow model and the bipartite
     # flag were settled, so a directed run published a hash of a config that was
@@ -745,6 +781,7 @@ def main(argv):
             test_artifact_headers_carry_the_manifest_input_identity,
             test_input_fingerprint_sees_an_interior_edit,
             test_parallel_trial_artifacts_carry_the_runs_provenance,
+            test_parallel_trial_artifacts_name_the_nodes,
             test_config_fingerprint_hashes_the_config_published_beside_it,
         ]:
             try:

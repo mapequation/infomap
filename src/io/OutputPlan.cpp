@@ -8,6 +8,7 @@
  ******************************************************************************/
 
 #include "OutputPlan.h"
+#include "Output.h"
 #include "InfomapError.h"
 #include "../network/Network.h"
 #include "NetworkOutput.h"
@@ -218,26 +219,26 @@ namespace {
     return summaries;
   }
 
-  void writeModularOutput(InfomapBase& infomap, const OutputArtifact& output)
+  void writeModularOutput(InfomapBase& infomap, const Network& network, const OutputArtifact& output)
   {
     switch (output.kind) {
     case OutputKind::Tree:
-      infomap.writeTree(output.filename, output.states);
+      writeTree(infomap, network, output.filename, output.states);
       break;
     case OutputKind::FlowTree:
-      infomap.writeFlowTree(output.filename, output.states);
+      writeFlowTree(infomap, network, output.filename, output.states);
       break;
     case OutputKind::Newick:
-      infomap.writeNewickTree(output.filename, output.states);
+      writeNewickTree(infomap, output.filename, output.states);
       break;
     case OutputKind::Json:
-      infomap.writeJsonTree(output.filename, output.states, output.writeLinks);
+      writeJsonTree(infomap, network, output.filename, output.states, output.writeLinks);
       break;
     case OutputKind::Csv:
-      infomap.writeCsvTree(output.filename, output.states);
+      writeCsvTree(infomap, network, output.filename, output.states);
       break;
     case OutputKind::Clu:
-      infomap.writeClu(output.filename, output.states, output.cluLevel);
+      writeClu(infomap, network, output.filename, output.states, output.cluLevel);
       break;
     default:
       throw std::logic_error("Output artifact is not a modular result");
@@ -461,7 +462,7 @@ void preflightOutputTargets(const Config& config, HigherOrderInput higherOrder)
 void writeOutputArtifact(InfomapBase& infomap, Network& network, const OutputArtifact& output)
 {
   if (output.phase == OutputPhase::AfterPartition) {
-    writeModularOutput(infomap, output);
+    writeModularOutput(infomap, network, output);
     return;
   }
 
