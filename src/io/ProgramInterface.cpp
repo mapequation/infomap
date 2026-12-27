@@ -15,6 +15,8 @@
 #include "../utils/convert.h"
 #include "../utils/format.h"
 
+#include <sstream>
+#include <iomanip>
 #include <algorithm>
 #include <map>
 #include <utility>
@@ -360,13 +362,9 @@ std::string quoteArgument(const std::string& arg)
 {
   if (!arg.empty() && arg.find_first_of(" \t\n\r\f\v\"") == std::string::npos)
     return arg;
-  std::string quoted = "\"";
-  for (char c : arg) {
-    if (c == '"')
-      quoted += '"';
-    quoted += c;
-  }
-  return quoted + '"';
+  std::ostringstream quoted;
+  quoted << std::quoted(arg, '"', '"');
+  return quoted.str();
 }
 
 void ProgramInterface::parseArgs(const std::string& args)

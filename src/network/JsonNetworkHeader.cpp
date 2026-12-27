@@ -13,6 +13,8 @@
 #include "../utils/Log.h"
 #include "../utils/format.h"
 
+#include <iterator>
+#include <algorithm>
 #include <limits>
 #include <stdexcept>
 #include <utility>
@@ -44,13 +46,11 @@ namespace input {
     template <typename T, std::size_t N>
     bool findNamed(const Named<T> (&values)[N], const std::string& name, T& value)
     {
-      for (const auto& named : values) {
-        if (name == named.name) {
-          value = named.value;
-          return true;
-        }
-      }
-      return false;
+      const auto* named = std::find_if(std::begin(values), std::end(values), [&name](const Named<T>& v) { return name == v.name; });
+      if (named == std::end(values))
+        return false;
+      value = named->value;
+      return true;
     }
 
     // Takes the fields of the root as the JSON parser comes to them

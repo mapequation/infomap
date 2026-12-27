@@ -19,6 +19,8 @@
 
 namespace infomap {
 
+// The values added for some of the indices 0..capacity-1, in the order they were added, which
+// startRound() forgets without going through them
 template <typename T>
 class VectorMap {
   static_assert(std::is_trivially_destructible<T>::value, "VectorMap never runs a destructor");
@@ -90,7 +92,7 @@ private:
 
   unsigned int m_capacity = 0;
   // Not initialised, so that the memory a sweep never reaches is never taken: a node has
-  // few neighbouring modules, however many there are in all
+  // few neighbouring modules, however many there are in all. A std::vector writes to all of it.
   std::unique_ptr<T[], Free> m_values;
   std::vector<unsigned int> m_redirect;
   unsigned int m_maxOffset = std::numeric_limits<unsigned int>::max() - 1;

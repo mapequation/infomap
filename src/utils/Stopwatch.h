@@ -13,88 +13,47 @@
 #include <chrono>
 #include <ratio>
 #include <ostream>
-#include <cmath>
 
 namespace infomap {
 
 class Stopwatch {
 public:
-  using Clock = std::chrono::high_resolution_clock;
-  using TimeType = std::chrono::time_point<Clock>;
+  // Unlike the time of day, it never goes back
+  using Clock = std::chrono::steady_clock;
 
-  explicit Stopwatch(bool startImmediately)
-      : m_start(now()), m_stop(now()), m_running(false)
-  {
-    if (startImmediately) {
-      start();
-    }
-  }
-
-  void start()
-  {
-    m_start = Clock::now();
-    m_running = true;
-  }
-
-  void reset()
-  {
-    if (m_running)
-      m_start = Clock::now();
-  }
+  explicit Stopwatch(bool startImmediately) : m_start(Clock::now()), m_stop(m_start), m_running(startImmediately) {}
 
   void stop()
   {
-    if (m_running) {
+    if (m_running)
       m_stop = Clock::now();
-      m_running = false;
-    }
+    m_running = false;
   }
 
-  TimeType getCurrentTimePoint() const
-  {
-    return m_running ? Clock::now() : m_stop;
-  }
-
-  double getElapsedTimeInSec() const
-  {
-    std::chrono::duration<double> diff = getCurrentTimePoint() - m_start;
-    return diff.count();
-  }
-
-  double getElapsedTimeInMilliSec() const
-  {
-    std::chrono::duration<double, std::milli> diff = getCurrentTimePoint() - m_start;
-    return diff.count();
-  }
-
-  static TimeType now()
-  {
-    return Clock::now();
-  }
+  double getElapsedTimeInSec() const { return std::chrono::duration<double>(elapsed()).count(); }
 
   friend std::ostream& operator<<(std::ostream& out, const Stopwatch& stopwatch)
   {
-    auto temp = static_cast<unsigned int>(std::floor(stopwatch.getElapsedTimeInMilliSec()));
-    if (temp > 60'000) {
-      if (temp > 3600'000) {
-        if (temp > 86'400'000) {
-          out << temp / 86'400'000 << "d ";
-          temp %= 86'400'000;
-        }
-        out << temp / 3600'000 << "h ";
-        temp %= 3600'000;
-      }
-      out << temp / 60'000 << "m ";
-      temp %= 60'000;
-      out << temp * 1.0 / 1000 << "s";
-    } else {
-      out << stopwatch.getElapsedTimeInSec() << "s";
-    }
-    return out;
+    using Days = std::chrono::duration<int, std::ratio<86400>>;
+    using std::chrono::hours;
+    using std::chrono::milliseconds;
+    using std::chrono::minutes;
+
+    const auto total = std::chrono::duration_cast<milliseconds>(stopwatch.elapsed());
+    if (total < minutes(1))
+      return out << stopwatch.getElapsedTimeInSec() << "s";
+    if (total >= Days(1))
+      out << std::chrono::duration_cast<Days>(total).count() << "d ";
+    if (total >= hours(1))
+      out << std::chrono::duration_cast<hours>(total % Days(1)).count() << "h ";
+    return out << std::chrono::duration_cast<minutes>(total % hours(1)).count() << "m "
+               << std::chrono::duration<double>(total % minutes(1)).count() << "s";
   }
 
 private:
-  TimeType m_start, m_stop;
+  Clock::duration elapsed() const { return (m_running ? Clock::now() : m_stop) - m_start; }
+
+  Clock::time_point m_start, m_stop;
   bool m_running;
 };
 

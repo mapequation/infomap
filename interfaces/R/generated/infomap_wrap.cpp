@@ -12168,56 +12168,6 @@ R_swig_DeltaFlow_reset ( SEXP self)
 
 
 SWIGEXPORT SEXP
-R_swig_swap__SWIG_0 ( SEXP first, SEXP second)
-{
-  {
-    infomap::DeltaFlow *arg1 = 0 ;
-    infomap::DeltaFlow *arg2 = 0 ;
-    void *argp1 = 0 ;
-    int res1 = 0 ;
-    void *argp2 = 0 ;
-    int res2 = 0 ;
-    unsigned int r_nprotect = 0;
-    SEXP r_ans = R_NilValue ;
-    VMAXTYPE r_vmax = vmaxget() ;
-    
-    res1 = SWIG_R_ConvertPtr(first, &argp1, SWIGTYPE_p_infomap__DeltaFlow,  0 );
-    if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "swap" "', argument " "1"" of type '" "infomap::DeltaFlow &""'"); 
-    }
-    if (!argp1) {
-      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "swap" "', argument " "1"" of type '" "infomap::DeltaFlow &""'"); 
-    }
-    arg1 = reinterpret_cast< infomap::DeltaFlow * >(argp1);
-    res2 = SWIG_R_ConvertPtr(second, &argp2, SWIGTYPE_p_infomap__DeltaFlow,  0 );
-    if (!SWIG_IsOK(res2)) {
-      SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "swap" "', argument " "2"" of type '" "infomap::DeltaFlow &""'"); 
-    }
-    if (!argp2) {
-      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "swap" "', argument " "2"" of type '" "infomap::DeltaFlow &""'"); 
-    }
-    arg2 = reinterpret_cast< infomap::DeltaFlow * >(argp2);
-    {
-      try {
-        using namespace infomap;
-        swap(*arg1,*arg2);
-      } catch (const std::exception& e) {
-        SWIG_exception(SWIG_RuntimeError, e.what());
-      }
-    }
-    r_ans = R_NilValue;
-    vmaxset(r_vmax);
-    if(r_nprotect)  Rf_unprotect(r_nprotect);
-    
-    return r_ans;
-    fail: SWIGUNUSED;
-  }
-  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
-  return R_NilValue;
-}
-
-
-SWIGEXPORT SEXP
 R_swig_MemDeltaFlow_sumDeltaPlogpPhysFlow_set ( SEXP self, SEXP s_sumDeltaPlogpPhysFlow)
 {
   {
@@ -12559,56 +12509,6 @@ R_swig_MemDeltaFlow_reset ( SEXP self)
     {
       try {
         (arg1)->reset();
-      } catch (const std::exception& e) {
-        SWIG_exception(SWIG_RuntimeError, e.what());
-      }
-    }
-    r_ans = R_NilValue;
-    vmaxset(r_vmax);
-    if(r_nprotect)  Rf_unprotect(r_nprotect);
-    
-    return r_ans;
-    fail: SWIGUNUSED;
-  }
-  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
-  return R_NilValue;
-}
-
-
-SWIGEXPORT SEXP
-R_swig_swap__SWIG_1 ( SEXP first, SEXP second)
-{
-  {
-    infomap::MemDeltaFlow *arg1 = 0 ;
-    infomap::MemDeltaFlow *arg2 = 0 ;
-    void *argp1 = 0 ;
-    int res1 = 0 ;
-    void *argp2 = 0 ;
-    int res2 = 0 ;
-    unsigned int r_nprotect = 0;
-    SEXP r_ans = R_NilValue ;
-    VMAXTYPE r_vmax = vmaxget() ;
-    
-    res1 = SWIG_R_ConvertPtr(first, &argp1, SWIGTYPE_p_infomap__MemDeltaFlow,  0 );
-    if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "swap" "', argument " "1"" of type '" "infomap::MemDeltaFlow &""'"); 
-    }
-    if (!argp1) {
-      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "swap" "', argument " "1"" of type '" "infomap::MemDeltaFlow &""'"); 
-    }
-    arg1 = reinterpret_cast< infomap::MemDeltaFlow * >(argp1);
-    res2 = SWIG_R_ConvertPtr(second, &argp2, SWIGTYPE_p_infomap__MemDeltaFlow,  0 );
-    if (!SWIG_IsOK(res2)) {
-      SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "swap" "', argument " "2"" of type '" "infomap::MemDeltaFlow &""'"); 
-    }
-    if (!argp2) {
-      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "swap" "', argument " "2"" of type '" "infomap::MemDeltaFlow &""'"); 
-    }
-    arg2 = reinterpret_cast< infomap::MemDeltaFlow * >(argp2);
-    {
-      try {
-        using namespace infomap;
-        swap(*arg1,*arg2);
       } catch (const std::exception& e) {
         SWIG_exception(SWIG_RuntimeError, e.what());
       }
@@ -42432,8 +42332,8 @@ SWIGINTERN R_CallMethodDef CallEntries[] = {
    {"R_swig_StateNetwork_setBipartiteStartId", (DL_FUNC) &R_swig_StateNetwork_setBipartiteStartId, 2},
    {"R_swig_delete_InfomapWrapper", (DL_FUNC) &R_swig_delete_InfomapWrapper, 1},
    {"R_swig_new_InfomapIteratorPhysical__SWIG_4", (DL_FUNC) &R_swig_new_InfomapIteratorPhysical__SWIG_4, 1},
-   {"R_swig_InfomapParentIterator_sortChildrenOnFlow__SWIG_0", (DL_FUNC) &R_swig_InfomapParentIterator_sortChildrenOnFlow__SWIG_0, 2},
    {"R_swig_InfomapParentIterator_sortChildrenOnFlow__SWIG_1", (DL_FUNC) &R_swig_InfomapParentIterator_sortChildrenOnFlow__SWIG_1, 1},
+   {"R_swig_InfomapParentIterator_sortChildrenOnFlow__SWIG_0", (DL_FUNC) &R_swig_InfomapParentIterator_sortChildrenOnFlow__SWIG_0, 2},
    {"R_swig_new_InfomapIteratorPhysical__SWIG_5", (DL_FUNC) &R_swig_new_InfomapIteratorPhysical__SWIG_5, 1},
    {"R_swig_InfomapIterator_begin_post_depth_first", (DL_FUNC) &R_swig_InfomapIterator_begin_post_depth_first, 2},
    {"R_swig_InfomapParentIterator_deleteChildren", (DL_FUNC) &R_swig_InfomapParentIterator_deleteChildren, 1},
@@ -42878,10 +42778,8 @@ SWIGINTERN R_CallMethodDef CallEntries[] = {
    {"R_swig_Config_minFlowIterations_set", (DL_FUNC) &R_swig_Config_minFlowIterations_set, 2},
    {"R_swig_Network_addMetaData__SWIG_0", (DL_FUNC) &R_swig_Network_addMetaData__SWIG_0, 3},
    {"R_swig_Network_addMetaData__SWIG_1", (DL_FUNC) &R_swig_Network_addMetaData__SWIG_1, 3},
-   {"R_swig_swap__SWIG_0", (DL_FUNC) &R_swig_swap__SWIG_0, 2},
    {"R_swig_Config_multilayerLayerwiseStart_set", (DL_FUNC) &R_swig_Config_multilayerLayerwiseStart_set, 2},
    {"R_swig_StateNetwork_nodes", (DL_FUNC) &R_swig_StateNetwork_nodes, 2},
-   {"R_swig_swap__SWIG_1", (DL_FUNC) &R_swig_swap__SWIG_1, 2},
    {"R_swig_Config_numMetaDataDimensions_set", (DL_FUNC) &R_swig_Config_numMetaDataDimensions_set, 2},
    {"R_swig_InfomapParentIterator_codelength_get", (DL_FUNC) &R_swig_InfomapParentIterator_codelength_get, 2},
    {"R_swig_FlowData_flow_get", (DL_FUNC) &R_swig_FlowData_flow_get, 2},

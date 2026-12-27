@@ -167,16 +167,13 @@ namespace detail {
       {
         const unsigned int m = m_cols;
         for (unsigned int c = 0; c < m; ++c) {
-          unsigned int pivot = c;
-          for (unsigned int r = c + 1; r < m; ++r) {
-            if (std::abs(a[r][c]) > std::abs(a[pivot][c])) {
-              pivot = r;
-            }
-          }
-          if (!(std::abs(a[pivot][c]) > 0.0)) {
+          const auto pivot = std::max_element(a.begin() + c, a.begin() + m, [c](const auto& row1, const auto& row2) {
+            return std::abs(row1[c]) < std::abs(row2[c]);
+          });
+          if (!(std::abs((*pivot)[c]) > 0.0)) {
             return false;
           }
-          std::swap(a[c], a[pivot]);
+          std::swap(a[c], *pivot);
           for (unsigned int r = c + 1; r < m; ++r) {
             const double factor = a[r][c] / a[c][c];
             for (unsigned int k = c; k <= m; ++k) {

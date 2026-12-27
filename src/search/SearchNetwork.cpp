@@ -27,7 +27,8 @@ namespace infomap {
 
 namespace {
   // The position of each child of a module, by address: an open-addressing hash table that
-  // is at most half full.
+  // is at most half full. A std::unordered_map allocates each entry, which takes about 1 %
+  // of a whole run.
   class NodeIndexTable {
   public:
     // An enumerator, as an odr-used static constexpr member needs a definition in C++14

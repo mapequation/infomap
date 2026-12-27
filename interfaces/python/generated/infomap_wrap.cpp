@@ -14325,48 +14325,6 @@ fail:
 }
 
 
-SWIGINTERN PyObject *_wrap_swap__SWIG_0(PyObject *self, Py_ssize_t nobjs, PyObject **swig_obj) {
-  PyObject *resultobj = 0;
-  infomap::DeltaFlow *arg1 = 0 ;
-  infomap::DeltaFlow *arg2 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  void *argp2 = 0 ;
-  int res2 = 0 ;
-  
-  (void)self;
-  if ((nobjs < 2) || (nobjs > 2)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1, SWIGTYPE_p_infomap__DeltaFlow,  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "swap" "', argument " "1"" of type '" "infomap::DeltaFlow &""'"); 
-  }
-  if (!argp1) {
-    SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "swap" "', argument " "1"" of type '" "infomap::DeltaFlow &""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::DeltaFlow * >(argp1);
-  res2 = SWIG_ConvertPtr(swig_obj[1], &argp2, SWIGTYPE_p_infomap__DeltaFlow,  0 );
-  if (!SWIG_IsOK(res2)) {
-    SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "swap" "', argument " "2"" of type '" "infomap::DeltaFlow &""'"); 
-  }
-  if (!argp2) {
-    SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "swap" "', argument " "2"" of type '" "infomap::DeltaFlow &""'"); 
-  }
-  arg2 = reinterpret_cast< infomap::DeltaFlow * >(argp2);
-  {
-    try {
-      using namespace infomap;
-      swap(*arg1,*arg2);
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = SWIG_Py_Void();
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
 SWIGINTERN PyObject *_wrap___lshift____SWIG_2(PyObject *self, Py_ssize_t nobjs, PyObject **swig_obj) {
   PyObject *resultobj = 0;
   std::ostream *arg1 = 0 ;
@@ -14882,94 +14840,6 @@ SWIGINTERN PyObject *_wrap_MemDeltaFlow_reset(PyObject *self, PyObject *args) {
   return resultobj;
 fail:
   return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_swap__SWIG_1(PyObject *self, Py_ssize_t nobjs, PyObject **swig_obj) {
-  PyObject *resultobj = 0;
-  infomap::MemDeltaFlow *arg1 = 0 ;
-  infomap::MemDeltaFlow *arg2 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  void *argp2 = 0 ;
-  int res2 = 0 ;
-  
-  (void)self;
-  if ((nobjs < 2) || (nobjs > 2)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1, SWIGTYPE_p_infomap__MemDeltaFlow,  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "swap" "', argument " "1"" of type '" "infomap::MemDeltaFlow &""'"); 
-  }
-  if (!argp1) {
-    SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "swap" "', argument " "1"" of type '" "infomap::MemDeltaFlow &""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::MemDeltaFlow * >(argp1);
-  res2 = SWIG_ConvertPtr(swig_obj[1], &argp2, SWIGTYPE_p_infomap__MemDeltaFlow,  0 );
-  if (!SWIG_IsOK(res2)) {
-    SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "swap" "', argument " "2"" of type '" "infomap::MemDeltaFlow &""'"); 
-  }
-  if (!argp2) {
-    SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "swap" "', argument " "2"" of type '" "infomap::MemDeltaFlow &""'"); 
-  }
-  arg2 = reinterpret_cast< infomap::MemDeltaFlow * >(argp2);
-  {
-    try {
-      using namespace infomap;
-      swap(*arg1,*arg2);
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = SWIG_Py_Void();
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_swap(PyObject *self, PyObject *args) {
-  Py_ssize_t argc;
-  PyObject *argv[3] = {
-    0
-  };
-  
-  if (!(argc = SWIG_Python_UnpackTuple(args, "swap", 0, 2, argv))) SWIG_fail;
-  --argc;
-  if (argc == 2) {
-    int _v = 0;
-    void *vptr = 0;
-    int res = SWIG_ConvertPtr(argv[0], &vptr, SWIGTYPE_p_infomap__MemDeltaFlow, SWIG_POINTER_NO_NULL);
-    _v = SWIG_CheckState(res);
-    if (_v) {
-      void *vptr = 0;
-      int res = SWIG_ConvertPtr(argv[1], &vptr, SWIGTYPE_p_infomap__MemDeltaFlow, SWIG_POINTER_NO_NULL);
-      _v = SWIG_CheckState(res);
-      if (_v) {
-        return _wrap_swap__SWIG_1(self, argc, argv);
-      }
-    }
-  }
-  if (argc == 2) {
-    int _v = 0;
-    void *vptr = 0;
-    int res = SWIG_ConvertPtr(argv[0], &vptr, SWIGTYPE_p_infomap__DeltaFlow, SWIG_POINTER_NO_NULL);
-    _v = SWIG_CheckState(res);
-    if (_v) {
-      void *vptr = 0;
-      int res = SWIG_ConvertPtr(argv[1], &vptr, SWIGTYPE_p_infomap__DeltaFlow, SWIG_POINTER_NO_NULL);
-      _v = SWIG_CheckState(res);
-      if (_v) {
-        return _wrap_swap__SWIG_0(self, argc, argv);
-      }
-    }
-  }
-  
-fail:
-  SWIG_Python_RaiseOrModifyTypeError("Wrong number or type of arguments for overloaded function 'swap'.\n"
-    "  Possible C/C++ prototypes are:\n"
-    "    infomap::swap(infomap::DeltaFlow &,infomap::DeltaFlow &)\n"
-    "    infomap::swap(infomap::MemDeltaFlow &,infomap::MemDeltaFlow &)\n");
-  return 0;
 }
 
 
@@ -52818,7 +52688,6 @@ static PyMethodDef SwigMethods[] = {
 	 { "new_MemDeltaFlow", _wrap_new_MemDeltaFlow, METH_VARARGS, NULL},
 	 { "MemDeltaFlow___iadd__", _wrap_MemDeltaFlow___iadd__, METH_VARARGS, NULL},
 	 { "MemDeltaFlow_reset", _wrap_MemDeltaFlow_reset, METH_O, NULL},
-	 { "swap", _wrap_swap, METH_VARARGS, NULL},
 	 { "delete_MemDeltaFlow", _wrap_delete_MemDeltaFlow, METH_O, NULL},
 	 { "MemDeltaFlow_swigregister", MemDeltaFlow_swigregister, METH_O, NULL},
 	 { "MemDeltaFlow_swiginit", MemDeltaFlow_swiginit, METH_VARARGS, NULL},

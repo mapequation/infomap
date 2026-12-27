@@ -12,6 +12,7 @@
 
 #include "Stopwatch.h"
 
+#include <algorithm>
 #include <mutex>
 #include <string>
 #include <utility>
@@ -64,25 +65,13 @@ public:
   void addPhase(const std::string& phase, double seconds)
   {
     std::lock_guard<std::mutex> lock(m_mutex);
-    for (auto& entry : m_phases) {
-      if (entry.first == phase) {
-        entry.second += seconds;
-        return;
-      }
-    }
-    m_phases.emplace_back(phase, seconds);
+    secondsOf(phase) += seconds;
   }
 
   void setPhase(const std::string& phase, double seconds)
   {
     std::lock_guard<std::mutex> lock(m_mutex);
-    for (auto& entry : m_phases) {
-      if (entry.first == phase) {
-        entry.second = seconds;
-        return;
-      }
-    }
-    m_phases.emplace_back(phase, seconds);
+    secondsOf(phase) = seconds;
   }
 
   std::vector<std::pair<std::string, double>> phases() const
@@ -92,6 +81,15 @@ public:
   }
 
 private:
+  // Zero for a new phase. The phases are kept in the order they came.
+  double& secondsOf(const std::string& phase)
+  {
+    auto it = std::find_if(m_phases.begin(), m_phases.end(), [&phase](const auto& entry) { return entry.first == phase; });
+    if (it == m_phases.end())
+      it = m_phases.emplace(it, phase, 0.0);
+    return it->second;
+  }
+
   mutable std::mutex m_mutex;
   std::vector<std::pair<std::string, double>> m_phases;
 };

@@ -101,12 +101,9 @@ namespace {
   // other warning.
   void warnAboutDeprecatedNoOps(const Config& config)
   {
-    for (const auto& option : config.parsedOptions) {
-      if (option.longName == "pretty") {
-        Console::warn(0, "--pretty/--no-pretty is deprecated and has no effect: pretty console output is always on. The flag leaves the command line in 3.0; drop it from your invocation.");
-        return;
-      }
-    }
+    const auto& options = config.parsedOptions;
+    if (std::any_of(options.begin(), options.end(), [](const ParsedOption& option) { return option.longName == "pretty"; }))
+      Console::warn(0, "--pretty/--no-pretty is deprecated and has no effect: pretty console output is always on. The flag leaves the command line in 3.0; drop it from your invocation.");
   }
 
   // Whether the flags ask for silence, read before they are parsed, so that a rejected flag is as
@@ -117,21 +114,15 @@ namespace {
   // the usage hint of a rejected flag and nothing else.
   bool flagsRequestSilence(const std::string& flags)
   {
-    bool silent = false;
     std::vector<std::string> tokens;
     try {
       tokens = splitArguments(flags);
     } catch (const std::runtime_error&) {
       // An unclosed quote. The parser reports it, under the default silence.
-      return silent;
+      return false;
     }
-    for (const auto& token : tokens) {
-      if (token == "--silent")
-        silent = true;
-      else if (token == "--no-silent")
-        silent = false;
-    }
-    return silent;
+    const auto last = std::find_if(tokens.rbegin(), tokens.rend(), [](const std::string& token) { return token == "--silent" || token == "--no-silent"; });
+    return last != tokens.rend() && *last == "--silent";
   }
 
   // Silence of the log while the flags are read, and the previous one afterwards. Set also when it is
@@ -213,23 +204,19 @@ const std::vector<std::string>& flowModelNames()
 
 bool parseFlowModel(const std::string& name, FlowModel& flowModel)
 {
-  for (const auto& mapping : flowModelMappings()) {
-    if (mapping.first == name) {
-      flowModel = mapping.second;
-      return true;
-    }
-  }
-  return false;
+  const auto& mappings = flowModelMappings();
+  const auto mapping = std::find_if(mappings.begin(), mappings.end(), [&name](const auto& m) { return m.first == name; });
+  if (mapping == mappings.end())
+    return false;
+  flowModel = mapping->second;
+  return true;
 }
 
 const char* flowModelToString(const FlowModel& flowModel)
 {
-  for (const auto& mapping : flowModelMappings()) {
-    if (mapping.second == flowModel) {
-      return mapping.first.c_str();
-    }
-  }
-  return "undirected";
+  const auto& mappings = flowModelMappings();
+  const auto mapping = std::find_if(mappings.begin(), mappings.end(), [&flowModel](const auto& m) { return m.second == flowModel; });
+  return mapping != mappings.end() ? mapping->first.c_str() : "undirected";
 }
 
 Config::Config(const std::string& flags, bool isCLI) : isCLI(isCLI)

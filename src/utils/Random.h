@@ -99,7 +99,7 @@ class BasicRandom {
 
     std::unique_ptr<EngineConcept> clone() const override
     {
-      return std::unique_ptr<EngineConcept>(new EngineModel(*this));
+      return std::make_unique<EngineModel>(*this);
     }
 
     void seed(unsigned int seedValue) override { engine.seed(seedValue); }
@@ -167,7 +167,7 @@ public:
     static_assert(detail::HasBoundedDraw<EngineType>::value || detail::IsUniformBitGenerator<EngineType>::value,
                   "Random::setEngine() requires an engine with either randInt(min, max) "
                   "or a UniformRandomBitGenerator operator()().");
-    m_customEngine.reset(new EngineModel<EngineType>(std::move(engine)));
+    m_customEngine = std::make_unique<EngineModel<EngineType>>(std::move(engine));
   }
 
   // Whether setEngine() is in effect: such an engine may ignore seed()

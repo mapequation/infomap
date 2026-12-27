@@ -107,7 +107,7 @@ namespace {
 
 InputIdentity buildNetworkFromInput(Network& network, const std::string& filename)
 {
-  FileURI { filename, false };
+  FileURI { filename };
 
   network.setHaveFileInput();
   NetworkIntake sink(network);

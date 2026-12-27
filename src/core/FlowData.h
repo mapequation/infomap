@@ -88,14 +88,6 @@ struct DeltaFlow {
     count = 0;
   }
 
-  friend void swap(DeltaFlow& first, DeltaFlow& second) noexcept
-  {
-    std::swap(first.module, second.module);
-    std::swap(first.deltaExit, second.deltaExit);
-    std::swap(first.deltaEnter, second.deltaEnter);
-    std::swap(first.count, second.count);
-  }
-
   friend std::ostream& operator<<(std::ostream& out, const DeltaFlow& data)
   {
     return out << "module: " << data.module << ", deltaEnter: " << data.deltaEnter << ", deltaExit: " << data.deltaExit << ", count: " << data.count;
@@ -126,13 +118,6 @@ struct MemDeltaFlow : DeltaFlow {
     DeltaFlow::reset();
     sumDeltaPlogpPhysFlow = 0.0;
     sumPlogpPhysFlow = 0.0;
-  }
-
-  friend void swap(MemDeltaFlow& first, MemDeltaFlow& second) noexcept
-  {
-    swap(static_cast<DeltaFlow&>(first), static_cast<DeltaFlow&>(second));
-    std::swap(first.sumDeltaPlogpPhysFlow, second.sumDeltaPlogpPhysFlow);
-    std::swap(first.sumPlogpPhysFlow, second.sumPlogpPhysFlow);
   }
 
   friend std::ostream& operator<<(std::ostream& out, const MemDeltaFlow& data)

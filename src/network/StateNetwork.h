@@ -30,8 +30,8 @@ public:
   class NodeName {
   public:
     NodeName() = default;
-    NodeName(std::string name) : m_name(name.empty() ? nullptr : new std::string(std::move(name))) {}
-    NodeName(const NodeName& other) : m_name(other.m_name ? new std::string(*other.m_name) : nullptr) {}
+    NodeName(std::string name) : m_name(name.empty() ? nullptr : std::make_unique<std::string>(std::move(name))) {}
+    NodeName(const NodeName& other) : m_name(other.m_name ? std::make_unique<std::string>(*other.m_name) : nullptr) {}
     NodeName(NodeName&&) noexcept = default;
     NodeName& operator=(NodeName other) noexcept
     {

@@ -12,6 +12,8 @@
 
 #include "../utils/format.h"
 
+#include <iterator>
+#include <algorithm>
 #include <nlohmann/json.hpp>
 
 #include <cmath>
@@ -60,11 +62,8 @@ namespace input {
   template <std::size_t N>
   const FieldType* findField(const FieldType (&fields)[N], const std::string& name)
   {
-    for (const auto& field : fields) {
-      if (name == field.name)
-        return &field;
-    }
-    return nullptr;
+    const auto* field = std::find_if(std::begin(fields), std::end(fields), [&name](const FieldType& f) { return name == f.name; });
+    return field != std::end(fields) ? field : nullptr;
   }
 
   // Integer coercion (RFC): integral-valued doubles are accepted, non-integral
