@@ -69,9 +69,8 @@ LAYERS: list[tuple[str, tuple[str, ...]]] = [
 ]
 ORDER = ("utilities", "settings", "network", "flow", "tree", "search", "output", "run")
 
-KNOWN: set[tuple[str, str]] = {
-    ("utils/formatters.h", "io/Config.h"),
-}
+# Includes that point upward and are left as they are
+KNOWN: set[tuple[str, str]] = set()
 
 INCLUDE = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.MULTILINE)
 

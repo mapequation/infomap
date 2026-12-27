@@ -123,22 +123,16 @@ namespace {
     //   * the value, because a library caller mutates the struct and calls
     //     adaptDefaults(), leaving parsedOptions empty -- provenance alone would
     //     read a deliberate numTrials = 4 as "not given" and overwrite it;
-    //   * the provenance, because numTrials == 1 was the sole sentinel before, and
-    //     as the option's minimum it is also what an explicit `-N 1 --converge`
-    //     produces, which was silently rewritten to the default cap. A cap of one
-    //     makes --converge a no-op, but that is the caller's call to make.
+    //   * the provenance, because numTrials == 1 is also what an explicit
+    //     `-N 1 --converge` gives. A cap of one makes --converge a no-op, but that
+    //     is the caller's call to make.
     //
-    // So the fix reaches the CLI only, and two paths keep the old behaviour:
-    //   * a library caller who sets numTrials = 1 deliberately still gets the
-    //     default cap, since nothing distinguishes that from leaving it untouched;
+    // Two paths cannot tell the difference, and get the default cap:
+    //   * a library caller who sets numTrials = 1 deliberately, since
+    //     nothing distinguishes that from leaving it untouched;
     //   * the Python/R bindings do parse an argument string, but their option
     //     renderer omits any value equal to its default, so `num_trials=1` with
-    //     `converge=True` renders no --num-trials at all (measured: 6 trials on
-    //     unbalanced_hierarchy either way).
-    // That elision was assumed behaviour-preserving because the rendered defaults
-    // come from this catalog -- this option is the counter-example, since
-    // --converge makes "given as 1" mean something different from "not given".
-    // Fixing it belongs in the generator (the residue recorded in #914).
+    //     `converge=True` renders no --num-trials at all.
     const bool trialCapWasChosen = config.isOptionGiven("num-trials") || config.numTrials != 1;
     if (config.convergeTrials && !config.noInfomap && !trialCapWasChosen) {
       config.numTrials = Config::convergeDefaultMaxTrials;
@@ -351,12 +345,10 @@ namespace {
     Log::init(config.verbosity, config.silent, config.verboseNumberPrecision);
   }
 
-  // --pretty/--no-pretty have been no-ops since pretty console output became the
-  // only rendering (applyRuntimeOutputInteractions), and the 3.0 cleanup removes
-  // the flag from the command line (#756) -- but it never said so on any surface,
-  // so the first notice a script would get was the rejection (#915). One line
-  // where the flag was typed, emitted after logging is initialised so --silent
-  // mutes it like every other warning.
+  // --pretty/--no-pretty do nothing, as pretty console output is the only rendering
+  // (applyRuntimeOutputInteractions), and version 3.0 is to remove them. Say so where
+  // the flag is typed, after logging is initialised so --silent mutes it like every
+  // other warning.
   void warnAboutDeprecatedNoOps(const Config& config)
   {
     for (const auto& option : config.parsedOptions) {

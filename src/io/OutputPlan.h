@@ -55,7 +55,7 @@ std::vector<std::pair<std::string, std::string>> planReportArtifacts(const Confi
 // classifyNetwork() will classify it once the network is read. The pre-flight
 // runs before that classification but has to plan the paths it produces, so the
 // answer is passed in rather than read off Config::stateOutput, which is still
-// false at that point (#1018).
+// false at that point.
 enum class HigherOrderInput : std::uint8_t {
   No,
   Yes

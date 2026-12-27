@@ -70,7 +70,7 @@ public:
   void readInputData(std::string filename = "", bool accumulate = true)
   {
     // The bindings never set networkFile, so this is the only record of what a
-    // run read (#1026). Recorded after the read, so a failed one leaves no
+    // run read. Recorded after the read, so a failed one leaves no
     // claim; cleared when accumulate is false, since the network is replaced.
     // Several accumulated files are a union no single path identifies, so it
     // gets no identity rather than the last file's.
@@ -112,13 +112,13 @@ public:
   }
 
   // See provenanceJson() in io/Output.h: everything a caller needs to log or
-  // reproduce this run, as one JSON string the bindings parse (#1026).
+  // reproduce this run, as one JSON string the bindings parse.
   std::string provenanceJson() const { return infomap::provenanceJson(getConfig(), m_run); }
 
 #ifndef SWIG
   // Every in-memory build call below goes through this first: a network the
   // caller extended after reading a file is a mixture that file alone does not
-  // describe, so the file stops identifying the run (#1026).
+  // describe, so the file stops identifying the run.
   //
   // Guarded from SWIG like baseSeed() above: it is bookkeeping the mutators do
   // for themselves, not an operation to offer the bindings. The generated
@@ -134,9 +134,8 @@ public:
   }
 #endif
 
-  // Reached from Python's remove_link() and set_meta_data(), which used to call
-  // straight through to the network and so left a file identity standing over a
-  // network the call had changed (#1026).
+  // Python's remove_link() and set_meta_data() come here and not straight to the
+  // network, as the file does not describe a network that they have changed.
   bool removeLink(unsigned int sourceId, unsigned int targetId)
   {
     noteInMemoryMutation();
@@ -331,7 +330,7 @@ public:
   // Argument order is layer-first, consistent with MultilayerNode and the
   // add_multilayer_* / setMultilayerInitialPartition APIs. The network must be
   // built first (state nodes are created on the fly). Throws std::out_of_range
-  // if the combination is not present (issue #616).
+  // if the combination is not present.
   unsigned int getMultilayerStateId(unsigned int layerId, unsigned int nodeId) const
   {
     const auto& map = m_network.layerNodeToStateId();

@@ -101,7 +101,7 @@ struct Config {
   int multilayerJSRelaxLimit = -1;
   bool multilayerRelaxToSelf = false; // Couple only physical nodes across layers instead of spreading to neighbours
   bool multilayerLayerwiseStart = false; // Start the search within each layer, then go on across the layers
-  unsigned int maxFlowIterations = 0; // 0: no cap, iterate until converged or no longer falling (#1353)
+  unsigned int maxFlowIterations = 0; // 0: no cap, iterate until converged or no longer falling
   unsigned int minFlowIterations = 50;
   double flowTolerance = 1.0e-15; // Convergence tolerance for flow calculation (PageRank)
 
@@ -116,7 +116,7 @@ struct Config {
   double interRegularizationStrength = 1.0; // Scale the inter-layer part of the multilayer prior, relative to regularizationStrength
   double teleportationProbability = 0.15;
   unsigned int preferredNumberOfModules = 0;
-  unsigned int preferredNumberOfLevels = 0; // 0 = off. Soft, asymmetric depth preference (issue #308)
+  unsigned int preferredNumberOfLevels = 0; // 0 = off. Soft, asymmetric depth preference
   double preferredNumberOfLevelsStrength = 1.0; // Scale the depth preference; 0 disables it
   bool entropyBiasCorrection = false;
   double entropyBiasCorrectionMultiplier = 1;
@@ -130,7 +130,7 @@ struct Config {
   unsigned int numTrials = 1;
   // --converge: run up to numTrials trials but stop once the best codelength
   // has plateaued. The stop parameters below are calibration constants, not
-  // user-facing flags (see issue #664). Calibrated on an LFR suite spanning
+  // user-facing flags. Calibrated on an LFR suite spanning
   // n=300..3000 and mixing mu=0.1..0.7: these values keep worst-case codelength
   // regret vs a fixed N=200 run under ~0.05% while running a median of ~6 trials
   // (<=14 worst case). Trials-to-plateau did not grow with network size, so the
@@ -250,13 +250,13 @@ struct Config {
 
   // Whether the flow step adds the regularized prior. It is implemented for the directed and
   // undirected models; undirdir, outdirdir, rawdir and precomputed compute their flow as without
-  // it, so the option is ignored there (#1189). Multilayer input is left as it was: its flow
+  // it, so the option is ignored there. Multilayer input is left as it was: its flow
   // model is settled only after the network has been generated for --regularized.
   bool usesRegularizedFlow() const { return regularized && (flowModel == FlowModel::directed || flowModel == FlowModel::undirected || isMultilayerNetwork()); }
 
   // Whether the coded walk has teleportation steps to record. Only the directed model and the
   // regularized prior teleport; under the other flow models the link flow already sums to 1, and
-  // the recorded-teleportation terms would add exit flow with no enter flow to match (#1188).
+  // the recorded-teleportation terms would add exit flow with no enter flow to match.
   bool recordsTeleportation() const { return recordedTeleportation && (flowModel == FlowModel::directed || usesRegularizedFlow()); }
 #endif
 

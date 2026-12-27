@@ -83,8 +83,8 @@ namespace {
   // ones, resolve a relative path against the working directory, and drop "./"
   // segments, then compare. Anchoring to the working directory is what lets the
   // two sides be given in different forms -- a bare `ml.net` input against an
-  // absolute output directory names the same file, and every combination of that
-  // (absolute input with `.`, absolute --summary-json path) used to slip through.
+  // absolute output directory names the same file, and so does every combination
+  // of that (absolute input with `.`, absolute --summary-json path).
   // It does not resolve symlinks, "..", Windows case-insensitivity, or the
   // extended-length "\\?\C:\" prefix, so it can miss an exotic aliasing; it never
   // reports a collision that is not one --
@@ -357,15 +357,15 @@ std::vector<std::string> planAllOutputPaths(const Config& config, HigherOrderInp
 
   // Config::stateOutput is still false when the pre-flight runs -- it is set by
   // classifyNetwork() once the network is read -- so the classification is
-  // supplied instead. Every write phase now happens after that call, so one value
+  // supplied instead. Every write phase happens after that call, so one value
   // covers them all. Getting it wrong in either direction is a live defect: too
-  // few paths lets a run destroy its own input (#1018), too many refuses a run
+  // few paths lets a run destroy its own input, too many refuses a run
   // that would have been fine.
   //
   // The copy preserves a stateOutput the caller set itself -- the field is public
   // and the Python and R bindings expose a setter -- and the classification only
   // ever turns it on, never off. So the plan agrees with the writers on that case
-  // too, which is what the forced first-order plan this replaced got wrong.
+  // too.
   Config planConfig = config;
   if (higherOrder == HigherOrderInput::Yes)
     planConfig.setStateOutput();

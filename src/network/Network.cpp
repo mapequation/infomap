@@ -84,7 +84,7 @@ void Network::postProcessInputData()
   if (!haveMemoryInput()) {
     // If no memory input, add physical nodes as state nodes to not miss unconnected nodes.
     // Only a weight given for the physical node replaces the state node's, so a
-    // weight set through addNode(id, weight) survives (#1183).
+    // weight set through addNode(id, weight) survives.
     for (const auto& it : m_physNodes) {
       const auto& physNode = it.second;
       if (physNode.hasWeight) {

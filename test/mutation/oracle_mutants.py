@@ -161,9 +161,9 @@ MUTANTS = [
     Mutant(
         "Meta2",
         META,
-        "metaCollection.add(static_cast<unsigned int>(node.metaData()[0]), weightByFlow ? node.data.flow : m_unweightedNodeFlow);",
-        "metaCollection.add(static_cast<unsigned int>(node.metaData()[0]), m_unweightedNodeFlow);",
-        "leaf module meta entropy: always unweighted",
+        "collection.add(static_cast<unsigned int>(node.metaData()[0]), weightByFlow ? node.data.flow : m_unweightedNodeFlow);",
+        "collection.add(static_cast<unsigned int>(node.metaData()[0]), m_unweightedNodeFlow);",
+        "meta data of a node: always unweighted",
     ),
     Mutant(
         "Meta3",

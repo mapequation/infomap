@@ -21,7 +21,7 @@ namespace infomap {
 namespace faultinjection {
 
   // Test-only: makes one OpenMP region throw, so a test can check that the
-  // exception reaches the caller instead of ending in std::terminate (#1252).
+  // exception reaches the caller instead of ending in std::terminate.
   // Compiled in only where CMake defines INFOMAP_FAULT_INJECTION (debug,
   // sanitizer and TSan builds). Elsewhere inject() is an empty inline function.
   enum class Site : std::uint8_t {

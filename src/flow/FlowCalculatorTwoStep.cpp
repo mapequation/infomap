@@ -306,7 +306,6 @@ void FlowCalculator::teleportToPrimaryNodes(const StateNetwork& network, const C
   normalize(nodeTeleportWeights);
 }
 
-// TODO: Skip bipartite flow adjustment for directed / rawdir / .. ?
 bool FlowCalculator::adjustBipartiteFlow(const Config& config)
 {
   addFlowNote("Using bipartite links");
@@ -336,12 +335,9 @@ bool FlowCalculator::adjustBipartiteFlow(const Config& config)
         nodeFlow[link.source] += link.flow;
         uncode(link.target); // Doesn't matter if done multiple times on each node.
       }
-      // TODO: Should flow double before moving to nodes, does it cancel out in normalization?
-
       // Markov time 2 on the full network will correspond to markov time 1 between the real nodes.
       link.flow *= 2;
     }
-    // TODO: Should flow double before moving to nodes, does it cancel out in normalization?
 
     // The teleportation that landed on the feature nodes lands on the coded nodes instead.
     // Otherwise the weights sum to less than 1, part of the recorded teleportation leaves

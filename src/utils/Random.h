@@ -77,7 +77,7 @@ class BasicRandom {
   RandGen m_randGen;
   UniformUIntDistribution m_uniform;
 
-  // Optional injected engine for native embedders (e.g. igraph), issue #411.
+  // Optional injected engine for native embedders (e.g. igraph).
   // Null keeps the default fast path, so default behaviour and results are
   // unchanged. An engine with its own bounded draw (randInt) is used as-is; a
   // plain bit generator is mapped with the standard distribution. Either way
@@ -157,7 +157,7 @@ public:
   // wins when both are present. seed(unsigned int) is required either way and
   // may be a no-op when the host owns seeding. Must be copy-constructible
   // because Random is copied to sub-searches. Native-only; the language
-  // bindings do not expose it (#411).
+  // bindings do not expose it.
   template <typename Engine>
   void setEngine(Engine engine)
   {
