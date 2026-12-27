@@ -110,9 +110,19 @@ protected:
   // such as reading a file, puts back what the source was before it.
   NetworkSource m_source;
 #endif
-  bool m_haveDirectedInput = false;
-  bool m_haveMemoryInput = false;
-  bool m_higherOrderInputMethodCalled = false;
+#ifndef SWIG
+  // What the input had, which the nodes and links do not tell afterwards. Together, so that a
+  // network that is cleared forgets all of it.
+  struct InputTraits {
+    bool isFromFile = false;
+    bool isDirected = false;
+    bool haveMemory = false; // A state node with another id than its physical node
+    bool askedForHigherOrder = false;
+    bool haveNodeWeights = false;
+    bool haveStateNodeWeights = false;
+  };
+  InputTraits m_input;
+#endif
   NodeMap m_nodes; // Nodes indexed by state id (equal physical id for first-order networks)
 #ifndef SWIG
   // Built for the nodes there are when they are read
@@ -121,9 +131,6 @@ protected:
   // Links that are lighter than this are ignored
   double m_weightThreshold = 0.0;
   bool m_skipSelfLinks = false;
-  bool m_haveNodeWeights = false;
-  bool m_haveStateNodeWeights = false;
-  bool m_haveFileInput = false;
   // Attributes
   IdMap<std::string> m_names;
   IdMap<PhysNode> m_physNodes;
@@ -331,22 +338,21 @@ public:
   //! acceleration did not pay for its cost and the iteration went on without it.
   unsigned int flowAcceleratedIterations() const { return m_flowConvergence.acceleratedIterations; }
 
-  bool haveNodeWeights() const { return m_haveNodeWeights; }
-  bool haveStateNodeWeights() const { return m_haveStateNodeWeights; }
-  bool haveFileInput() const { return m_haveFileInput; }
+  bool haveNodeWeights() const { return m_input.haveNodeWeights; }
+  bool haveStateNodeWeights() const { return m_input.haveStateNodeWeights; }
+  bool haveFileInput() const { return m_input.isFromFile; }
 #ifndef SWIG
-  // What the input had, which the nodes and links do not tell afterwards
-  void setHaveNodeWeights() { m_haveNodeWeights = true; }
-  void setHaveStateNodeWeights() { m_haveStateNodeWeights = true; }
-  void setHaveFileInput() { m_haveFileInput = true; }
-  void setHaveHigherOrderInput() { m_higherOrderInputMethodCalled = true; }
+  void setHaveNodeWeights() { m_input.haveNodeWeights = true; }
+  void setHaveStateNodeWeights() { m_input.haveStateNodeWeights = true; }
+  void setHaveFileInput() { m_input.isFromFile = true; }
+  void setHaveHigherOrderInput() { m_input.askedForHigherOrder = true; }
 #endif
 
   virtual const std::map<unsigned int, std::vector<int>>& metaData() const = 0;
 
-  bool haveDirectedInput() const { return m_haveDirectedInput; }
-  bool haveMemoryInput() const { return m_haveMemoryInput; }
-  bool higherOrderInputMethodCalled() const { return m_higherOrderInputMethodCalled; }
+  bool haveDirectedInput() const { return m_input.isDirected; }
+  bool haveMemoryInput() const { return m_input.haveMemory; }
+  bool higherOrderInputMethodCalled() const { return m_input.askedForHigherOrder; }
   // Bipartite
   bool isBipartite() const { return m_bipartiteStartId > 0; }
   unsigned int bipartiteStartId() const { return m_bipartiteStartId; }

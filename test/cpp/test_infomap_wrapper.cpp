@@ -1214,6 +1214,46 @@ TEST_CASE("readInputData accumulate=false replaces the previous network [fast][c
   infomap::test::checkCanonicalPartition(im, { { 3, 4 } });
 }
 
+TEST_CASE("A network that replaces another one is not taken for the kind the other was [fast][core][lifecycle][parser]")
+{
+  InfomapWrapper fresh(infomap::test::defaultFlags());
+  fresh.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
+  fresh.run();
+
+  InfomapWrapper im(infomap::test::defaultFlags());
+  SUBCASE("states") { im.readInputData(infomap::test::repoPath("examples/networks/states.net")); }
+  SUBCASE("layers") { im.readInputData(infomap::test::repoPath("examples/networks/multilayer.net")); }
+  SUBCASE("two kinds of nodes") { im.readInputData(infomap::test::repoPath("examples/networks/bipartite.net")); }
+  im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"), false);
+
+  const auto& network = im.network();
+  CHECK_FALSE(network.higherOrderInputMethodCalled());
+  CHECK_FALSE(network.haveMemoryInput());
+  CHECK_FALSE(network.haveStateNodeWeights());
+  CHECK_FALSE(network.isBipartite());
+  CHECK(network.numLayers() == 0);
+
+  im.run();
+  CHECK(im.getConfig().printStates() == fresh.getConfig().printStates());
+  CHECK(im.codelength() == doctest::Approx(fresh.codelength()));
+}
+
+TEST_CASE("Precomputed flow asks for the weights of the nodes also after a network that had them [fast][core][lifecycle][flow]")
+{
+  const auto path = infomap::test::tempFilePath("precomputed_weights.net");
+  {
+    std::ofstream out(path);
+    out << "*Vertices\n1 \"a\" 0.5\n2 \"b\" 0.5\n*Arcs\n1 2 0.5\n2 1 0.5\n";
+  }
+  InfomapWrapper im(infomap::test::defaultFlags() + " --flow-model precomputed");
+  im.readInputData(path);
+  std::remove(path.c_str());
+  CHECK_NOTHROW(im.run());
+
+  im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"), false);
+  CHECK_THROWS_AS(im.run(), infomap::InfomapError);
+}
+
 TEST_CASE("readInputData accumulate=true appends first-order fixtures [fast][core][lifecycle][parser]")
 {
   InfomapWrapper im(infomap::test::defaultFlags());

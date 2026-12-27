@@ -39,13 +39,9 @@ void Network::clear()
   m_multilayerInput.clear();
   m_layerNodeToStateId.clear();
   m_stateIdByLayerNode.clear();
-  m_layers.clear();
   m_numInterLayerLinks = 0;
   m_numIntraLayerLinks = 0;
   m_haveSimulatedInterLayerLinks = false;
-
-  // Bipartite
-  m_bipartiteStartId = 0;
 
   // Meta data
   m_metaData.clear();
@@ -117,7 +113,7 @@ void Network::generateStateNetworkFromMultilayer()
   if (m_config.isUndirectedFlow()) {
     // The links between the layers are directed, so the undirdir model is replaced by the
     // directed one. The others keep the links within the layers as given.
-    m_haveDirectedInput = true;
+    m_input.isDirected = true;
   }
   const auto numLinks = MultilayerExpansion(*this, m_multilayerInput, m_config).expand();
   m_numIntraLayerLinks += numLinks.intraLayer;
@@ -177,7 +173,7 @@ void Network::printSummary()
 void Network::addMultilayerLink(unsigned int layer1, unsigned int n1, unsigned int layer2, unsigned int n2, double weight)
 {
   m_source.addOther();
-  m_higherOrderInputMethodCalled = true;
+  m_input.askedForHigherOrder = true;
   // A negative weight is not a light link to ignore: addLink() refuses it.
   if (weight >= 0 && weight < m_config.weightThreshold) {
     m_links.countIgnored(weight);
@@ -217,7 +213,7 @@ void Network::addMultilayerLinks(const std::vector<unsigned int>& sourceLayerIds
 void Network::addMultilayerIntraLink(unsigned int layer, unsigned int n1, unsigned int n2, double weight)
 {
   m_source.addOther();
-  m_higherOrderInputMethodCalled = true;
+  m_input.askedForHigherOrder = true;
   m_multilayerInput.layers[layer].add(n1, n2, weight);
   addPhysicalNodeIfNew(n1);
   addPhysicalNodeIfNew(n2);
@@ -243,7 +239,7 @@ void Network::addMultilayerInterLink(unsigned int layer1, unsigned int n, unsign
   if (layer1 == layer2) {
     throw std::runtime_error(fmt::format(FMT_STRING("Inter-layer link (layer1, node, layer2): {}, {}, {} must have layer1 != layer2"), layer1, n, layer2));
   }
-  m_higherOrderInputMethodCalled = true;
+  m_input.askedForHigherOrder = true;
   auto& interLinks = m_multilayerInput.interLinks[LayerNode(layer1, n)];
   auto it = interLinks.find(layer2);
 
@@ -285,7 +281,7 @@ unsigned int Network::registerMultilayerNode(StateNode& stateNode, unsigned int 
 
 unsigned int Network::addMultilayerNode(unsigned int layerId, unsigned int physicalId, double weight)
 {
-  m_higherOrderInputMethodCalled = true;
+  m_input.askedForHigherOrder = true;
   if (const auto* stateId = findMultilayerNode(layerId, physicalId)) {
     return *stateId;
   }
@@ -308,7 +304,7 @@ unsigned int Network::addMultilayerNode(unsigned int stateId, unsigned int layer
 
 unsigned int Network::addMultilayerNode(unsigned int stateId, unsigned int layerId, unsigned int physicalId, double weight, std::string name)
 {
-  m_higherOrderInputMethodCalled = true;
+  m_input.askedForHigherOrder = true;
   if (const auto* existingStateId = findMultilayerNode(layerId, physicalId)) {
     return *existingStateId;
   }
