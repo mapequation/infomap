@@ -43861,138 +43861,6 @@ fail:
 }
 
 
-SWIGINTERN PyObject *_wrap_InfomapConfigInfomapBase_getConfig__SWIG_0(PyObject *self, Py_ssize_t nobjs, PyObject **swig_obj) {
-  PyObject *resultobj = 0;
-  infomap::InfomapConfig< infomap::InfomapBase > *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  infomap::Config *result = 0 ;
-  
-  (void)self;
-  if ((nobjs < 1) || (nobjs > 1)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapConfigT_infomap__InfomapBase_t, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapConfigInfomapBase_getConfig" "', argument " "1"" of type '" "infomap::InfomapConfig< infomap::InfomapBase > *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapConfig< infomap::InfomapBase > * >(argp1);
-  {
-    try {
-      result = (infomap::Config *) &(arg1)->getConfig();
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = SWIG_NewPointerObj(SWIG_as_voidptr(result), SWIGTYPE_p_infomap__Config, 0 |  0 );
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapConfigInfomapBase_getConfig__SWIG_1(PyObject *self, Py_ssize_t nobjs, PyObject **swig_obj) {
-  PyObject *resultobj = 0;
-  infomap::InfomapConfig< infomap::InfomapBase > *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  infomap::Config *result = 0 ;
-  
-  (void)self;
-  if ((nobjs < 1) || (nobjs > 1)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapConfigT_infomap__InfomapBase_t, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapConfigInfomapBase_getConfig" "', argument " "1"" of type '" "infomap::InfomapConfig< infomap::InfomapBase > const *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapConfig< infomap::InfomapBase > * >(argp1);
-  {
-    try {
-      result = (infomap::Config *) &((infomap::InfomapConfig< infomap::InfomapBase > const *)arg1)->getConfig();
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = SWIG_NewPointerObj(SWIG_as_voidptr(result), SWIGTYPE_p_infomap__Config, 0 |  0 );
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapConfigInfomapBase_getConfig(PyObject *self, PyObject *args) {
-  Py_ssize_t argc;
-  PyObject *argv[2] = {
-    0
-  };
-  
-  if (!(argc = SWIG_Python_UnpackTuple(args, "InfomapConfigInfomapBase_getConfig", 0, 1, argv))) SWIG_fail;
-  --argc;
-  if (argc == 1) {
-    int _v = 0;
-    void *vptr = 0;
-    int res = SWIG_ConvertPtr(argv[0], &vptr, SWIGTYPE_p_infomap__InfomapConfigT_infomap__InfomapBase_t, 0);
-    _v = SWIG_CheckState(res);
-    if (_v) {
-      return _wrap_InfomapConfigInfomapBase_getConfig__SWIG_0(self, argc, argv);
-    }
-  }
-  if (argc == 1) {
-    int _v = 0;
-    void *vptr = 0;
-    int res = SWIG_ConvertPtr(argv[0], &vptr, SWIGTYPE_p_infomap__InfomapConfigT_infomap__InfomapBase_t, 0);
-    _v = SWIG_CheckState(res);
-    if (_v) {
-      return _wrap_InfomapConfigInfomapBase_getConfig__SWIG_1(self, argc, argv);
-    }
-  }
-  
-fail:
-  SWIG_Python_RaiseOrModifyTypeError("Wrong number or type of arguments for overloaded function 'InfomapConfigInfomapBase_getConfig'.\n"
-    "  Possible C/C++ prototypes are:\n"
-    "    infomap::InfomapConfig< infomap::InfomapBase >::getConfig()\n"
-    "    infomap::InfomapConfig< infomap::InfomapBase >::getConfig() const\n");
-  return 0;
-}
-
-
-SWIGINTERN PyObject *_wrap_InfomapConfigInfomapBase_setConfig(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapConfig< infomap::InfomapBase > *arg1 = 0 ;
-  infomap::Config *arg2 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  void *argp2 = 0 ;
-  int res2 = 0 ;
-  PyObject *swig_obj[2] ;
-  infomap::InfomapBase *result = 0 ;
-  
-  (void)self;
-  if (!SWIG_Python_UnpackTuple(args, "InfomapConfigInfomapBase_setConfig", 2, 2, swig_obj)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapConfigT_infomap__InfomapBase_t, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapConfigInfomapBase_setConfig" "', argument " "1"" of type '" "infomap::InfomapConfig< infomap::InfomapBase > *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapConfig< infomap::InfomapBase > * >(argp1);
-  res2 = SWIG_ConvertPtr(swig_obj[1], &argp2, SWIGTYPE_p_infomap__Config,  0  | 0);
-  if (!SWIG_IsOK(res2)) {
-    SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "InfomapConfigInfomapBase_setConfig" "', argument " "2"" of type '" "infomap::Config const &""'"); 
-  }
-  if (!argp2) {
-    SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "InfomapConfigInfomapBase_setConfig" "', argument " "2"" of type '" "infomap::Config const &""'"); 
-  }
-  arg2 = reinterpret_cast< infomap::Config * >(argp2);
-  {
-    try {
-      result = (infomap::InfomapBase *) &(arg1)->setConfig((infomap::Config const &)*arg2);
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = SWIG_NewPointerObj(SWIG_as_voidptr(result), SWIGTYPE_p_infomap__InfomapBase, 0 |  0 );
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
 SWIGINTERN PyObject *_wrap_InfomapConfigInfomapBase_setNumTrials(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   infomap::InfomapConfig< infomap::InfomapBase > *arg1 = 0 ;
@@ -44432,43 +44300,6 @@ fail:
 }
 
 
-SWIGINTERN PyObject *_wrap_InfomapConfigInfomapBase_reseed(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::InfomapConfig< infomap::InfomapBase > *arg1 = 0 ;
-  unsigned int arg2 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  unsigned int val2 ;
-  int ecode2 = 0 ;
-  PyObject *swig_obj[2] ;
-  infomap::InfomapBase *result = 0 ;
-  
-  (void)self;
-  if (!SWIG_Python_UnpackTuple(args, "InfomapConfigInfomapBase_reseed", 2, 2, swig_obj)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapConfigT_infomap__InfomapBase_t, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapConfigInfomapBase_reseed" "', argument " "1"" of type '" "infomap::InfomapConfig< infomap::InfomapBase > *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::InfomapConfig< infomap::InfomapBase > * >(argp1);
-  ecode2 = SWIG_AsVal_unsigned_SS_int(swig_obj[1], &val2);
-  if (!SWIG_IsOK(ecode2)) {
-    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "InfomapConfigInfomapBase_reseed" "', argument " "2"" of type '" "unsigned int""'");
-  } 
-  arg2 = static_cast< unsigned int >(val2);
-  {
-    try {
-      result = (infomap::InfomapBase *) &(arg1)->reseed(arg2);
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = SWIG_NewPointerObj(SWIG_as_voidptr(result), SWIGTYPE_p_infomap__InfomapBase, 0 |  0 );
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
 SWIGINTERN PyObject *InfomapConfigInfomapBase_swigregister(PyObject *SWIGUNUSEDPARM(self), PyObject *args) {
   PyObject *obj = NULL;
   if (!SWIG_Python_UnpackTuple(args, "swigregister", 1, 1, &obj)) return NULL;
@@ -44685,6 +44516,175 @@ SWIGINTERN PyObject *_wrap_delete_InfomapBase(PyObject *self, PyObject *args) {
     }
   }
   resultobj = SWIG_Py_Void();
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_InfomapBase_getConfig__SWIG_0(PyObject *self, Py_ssize_t nobjs, PyObject **swig_obj) {
+  PyObject *resultobj = 0;
+  infomap::InfomapBase *arg1 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  infomap::Config *result = 0 ;
+  
+  (void)self;
+  if ((nobjs < 1) || (nobjs > 1)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapBase, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapBase_getConfig" "', argument " "1"" of type '" "infomap::InfomapBase *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapBase * >(argp1);
+  {
+    try {
+      result = (infomap::Config *) &(arg1)->getConfig();
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_NewPointerObj(SWIG_as_voidptr(result), SWIGTYPE_p_infomap__Config, 0 |  0 );
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_InfomapBase_getConfig__SWIG_1(PyObject *self, Py_ssize_t nobjs, PyObject **swig_obj) {
+  PyObject *resultobj = 0;
+  infomap::InfomapBase *arg1 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  infomap::Config *result = 0 ;
+  
+  (void)self;
+  if ((nobjs < 1) || (nobjs > 1)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapBase, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapBase_getConfig" "', argument " "1"" of type '" "infomap::InfomapBase const *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapBase * >(argp1);
+  {
+    try {
+      result = (infomap::Config *) &((infomap::InfomapBase const *)arg1)->getConfig();
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_NewPointerObj(SWIG_as_voidptr(result), SWIGTYPE_p_infomap__Config, 0 |  0 );
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_InfomapBase_getConfig(PyObject *self, PyObject *args) {
+  Py_ssize_t argc;
+  PyObject *argv[2] = {
+    0
+  };
+  
+  if (!(argc = SWIG_Python_UnpackTuple(args, "InfomapBase_getConfig", 0, 1, argv))) SWIG_fail;
+  --argc;
+  if (argc == 1) {
+    int _v = 0;
+    void *vptr = 0;
+    int res = SWIG_ConvertPtr(argv[0], &vptr, SWIGTYPE_p_infomap__InfomapBase, 0);
+    _v = SWIG_CheckState(res);
+    if (_v) {
+      return _wrap_InfomapBase_getConfig__SWIG_0(self, argc, argv);
+    }
+  }
+  if (argc == 1) {
+    int _v = 0;
+    void *vptr = 0;
+    int res = SWIG_ConvertPtr(argv[0], &vptr, SWIGTYPE_p_infomap__InfomapBase, 0);
+    _v = SWIG_CheckState(res);
+    if (_v) {
+      return _wrap_InfomapBase_getConfig__SWIG_1(self, argc, argv);
+    }
+  }
+  
+fail:
+  SWIG_Python_RaiseOrModifyTypeError("Wrong number or type of arguments for overloaded function 'InfomapBase_getConfig'.\n"
+    "  Possible C/C++ prototypes are:\n"
+    "    infomap::InfomapBase::getConfig()\n"
+    "    infomap::InfomapBase::getConfig() const\n");
+  return 0;
+}
+
+
+SWIGINTERN PyObject *_wrap_InfomapBase_setConfig(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfomapBase *arg1 = 0 ;
+  infomap::Config *arg2 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  void *argp2 = 0 ;
+  int res2 = 0 ;
+  PyObject *swig_obj[2] ;
+  infomap::InfomapBase *result = 0 ;
+  
+  (void)self;
+  if (!SWIG_Python_UnpackTuple(args, "InfomapBase_setConfig", 2, 2, swig_obj)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapBase, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapBase_setConfig" "', argument " "1"" of type '" "infomap::InfomapBase *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapBase * >(argp1);
+  res2 = SWIG_ConvertPtr(swig_obj[1], &argp2, SWIGTYPE_p_infomap__Config,  0  | 0);
+  if (!SWIG_IsOK(res2)) {
+    SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "InfomapBase_setConfig" "', argument " "2"" of type '" "infomap::Config const &""'"); 
+  }
+  if (!argp2) {
+    SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "InfomapBase_setConfig" "', argument " "2"" of type '" "infomap::Config const &""'"); 
+  }
+  arg2 = reinterpret_cast< infomap::Config * >(argp2);
+  {
+    try {
+      result = (infomap::InfomapBase *) &(arg1)->setConfig((infomap::Config const &)*arg2);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_NewPointerObj(SWIG_as_voidptr(result), SWIGTYPE_p_infomap__InfomapBase, 0 |  0 );
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_InfomapBase_reseed(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfomapBase *arg1 = 0 ;
+  unsigned int arg2 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  unsigned int val2 ;
+  int ecode2 = 0 ;
+  PyObject *swig_obj[2] ;
+  infomap::InfomapBase *result = 0 ;
+  
+  (void)self;
+  if (!SWIG_Python_UnpackTuple(args, "InfomapBase_reseed", 2, 2, swig_obj)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapBase, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapBase_reseed" "', argument " "1"" of type '" "infomap::InfomapBase *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapBase * >(argp1);
+  ecode2 = SWIG_AsVal_unsigned_SS_int(swig_obj[1], &val2);
+  if (!SWIG_IsOK(ecode2)) {
+    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "InfomapBase_reseed" "', argument " "2"" of type '" "unsigned int""'");
+  } 
+  arg2 = static_cast< unsigned int >(val2);
+  {
+    try {
+      result = (infomap::InfomapBase *) &(arg1)->reseed(arg2);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_NewPointerObj(SWIG_as_voidptr(result), SWIGTYPE_p_infomap__InfomapBase, 0 |  0 );
   return resultobj;
 fail:
   return NULL;
@@ -59906,8 +59906,6 @@ static PyMethodDef SwigMethods[] = {
 	 { "map_uint_uint_swiginit", map_uint_uint_swiginit, METH_VARARGS, NULL},
 	 { "delete_InfomapConfigInfomapBase", _wrap_delete_InfomapConfigInfomapBase, METH_O, NULL},
 	 { "new_InfomapConfigInfomapBase", _wrap_new_InfomapConfigInfomapBase, METH_VARARGS, NULL},
-	 { "InfomapConfigInfomapBase_getConfig", _wrap_InfomapConfigInfomapBase_getConfig, METH_VARARGS, NULL},
-	 { "InfomapConfigInfomapBase_setConfig", _wrap_InfomapConfigInfomapBase_setConfig, METH_VARARGS, NULL},
 	 { "InfomapConfigInfomapBase_setNumTrials", _wrap_InfomapConfigInfomapBase_setNumTrials, METH_VARARGS, NULL},
 	 { "InfomapConfigInfomapBase_setVerbosity", _wrap_InfomapConfigInfomapBase_setVerbosity, METH_VARARGS, NULL},
 	 { "InfomapConfigInfomapBase_setTwoLevel", _wrap_InfomapConfigInfomapBase_setTwoLevel, METH_VARARGS, NULL},
@@ -59918,11 +59916,13 @@ static PyMethodDef SwigMethods[] = {
 	 { "InfomapConfigInfomapBase_setNoInfomap", _wrap_InfomapConfigInfomapBase_setNoInfomap, METH_VARARGS, NULL},
 	 { "InfomapConfigInfomapBase_setMarkovTime", _wrap_InfomapConfigInfomapBase_setMarkovTime, METH_VARARGS, NULL},
 	 { "InfomapConfigInfomapBase_setDirected", _wrap_InfomapConfigInfomapBase_setDirected, METH_VARARGS, NULL},
-	 { "InfomapConfigInfomapBase_reseed", _wrap_InfomapConfigInfomapBase_reseed, METH_VARARGS, NULL},
 	 { "InfomapConfigInfomapBase_swigregister", InfomapConfigInfomapBase_swigregister, METH_O, NULL},
 	 { "InfomapConfigInfomapBase_swiginit", InfomapConfigInfomapBase_swiginit, METH_VARARGS, NULL},
 	 { "new_InfomapBase", _wrap_new_InfomapBase, METH_VARARGS, NULL},
 	 { "delete_InfomapBase", _wrap_delete_InfomapBase, METH_O, NULL},
+	 { "InfomapBase_getConfig", _wrap_InfomapBase_getConfig, METH_VARARGS, NULL},
+	 { "InfomapBase_setConfig", _wrap_InfomapBase_setConfig, METH_VARARGS, NULL},
+	 { "InfomapBase_reseed", _wrap_InfomapBase_reseed, METH_VARARGS, NULL},
 	 { "InfomapBase_iterTree", _wrap_InfomapBase_iterTree, METH_VARARGS, NULL},
 	 { "InfomapBase_iterTreePhysical", _wrap_InfomapBase_iterTreePhysical, METH_VARARGS, NULL},
 	 { "InfomapBase_iterModules", _wrap_InfomapBase_iterModules, METH_VARARGS, NULL},

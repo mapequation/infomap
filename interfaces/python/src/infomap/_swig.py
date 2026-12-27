@@ -2386,12 +2386,6 @@ class InfomapConfigInfomapBase(Config):
     def __init__(self, *args):
         _infomap.InfomapConfigInfomapBase_swiginit(self, _infomap.new_InfomapConfigInfomapBase(*args))
 
-    def getConfig(self, *args):
-        return _infomap.InfomapConfigInfomapBase_getConfig(self, *args)
-
-    def setConfig(self, conf):
-        return _infomap.InfomapConfigInfomapBase_setConfig(self, conf)
-
     def setNumTrials(self, N):
         return _infomap.InfomapConfigInfomapBase_setNumTrials(self, N)
 
@@ -2422,9 +2416,6 @@ class InfomapConfigInfomapBase(Config):
     def setDirected(self, value):
         return _infomap.InfomapConfigInfomapBase_setDirected(self, value)
 
-    def reseed(self, seed):
-        return _infomap.InfomapConfigInfomapBase_reseed(self, seed)
-
 # Register InfomapConfigInfomapBase in _infomap:
 _infomap.InfomapConfigInfomapBase_swigregister(InfomapConfigInfomapBase)
 class InfomapBase(InfomapConfigInfomapBase):
@@ -2434,6 +2425,15 @@ class InfomapBase(InfomapConfigInfomapBase):
     def __init__(self, *args):
         _infomap.InfomapBase_swiginit(self, _infomap.new_InfomapBase(*args))
     __swig_destroy__ = _infomap.delete_InfomapBase
+
+    def getConfig(self, *args):
+        return _infomap.InfomapBase_getConfig(self, *args)
+
+    def setConfig(self, conf):
+        return _infomap.InfomapBase_setConfig(self, conf)
+
+    def reseed(self, seed):
+        return _infomap.InfomapBase_reseed(self, seed)
 
     def iterTree(self, maxClusterLevel=1):
         return _infomap.InfomapBase_iterTree(self, maxClusterLevel)
