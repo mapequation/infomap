@@ -379,11 +379,7 @@ double FlowCalculator::accumulateDanglingRank() const noexcept
     return std::accumulate(cbegin(nodeFlow), cbegin(nodeFlow) + nonDanglingStartIndex, 0.0);
   }
 
-  double sum = 0.0;
-  for (const auto i : danglingIndices) {
-    sum += nodeFlow[i];
-  }
-  return sum;
+  return std::accumulate(cbegin(danglingIndices), cend(danglingIndices), 0.0, [this](double sum, unsigned int i) { return sum + nodeFlow[i]; });
 }
 
 } // namespace infomap

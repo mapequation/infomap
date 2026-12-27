@@ -396,8 +396,7 @@ unsigned int OptimizerFor<Objective>::mergeActiveNodeGroups(const std::vector<un
   std::vector<unsigned int> groupStart(numNodes + 1, 0);
   for (unsigned int group : groups)
     ++groupStart[group + 1];
-  for (unsigned int i = 0; i < numNodes; ++i)
-    groupStart[i + 1] += groupStart[i];
+  std::partial_sum(groupStart.begin(), groupStart.end(), groupStart.begin());
   std::vector<unsigned int> members(numNodes);
   {
     std::vector<unsigned int> fill(groupStart.begin(), groupStart.end() - 1);

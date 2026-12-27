@@ -15,6 +15,7 @@
 #include "../utils/Log.h"
 
 #include <algorithm>
+#include <numeric>
 #include <unordered_map>
 
 namespace infomap {
@@ -209,9 +210,7 @@ bool FactoredExpansion::haveSharedStateNodes() const
 
 void FactoredExpansion::moveLinks()
 {
-  std::size_t numIntraLinks = 0;
-  for (const auto& layer : m_layers)
-    numIntraLinks += layer.links->rows().numLinks();
+  const auto numIntraLinks = std::accumulate(m_layers.begin(), m_layers.end(), std::size_t { 0 }, [](std::size_t sum, const Layer& layer) { return sum + layer.links->rows().numLinks(); });
   m_build->intraLinks.reserve(numIntraLinks);
 
   for (auto& layer : m_layers) {

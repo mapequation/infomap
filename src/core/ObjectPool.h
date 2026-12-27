@@ -16,8 +16,10 @@
 #include <cassert>
 #include <cstddef>
 #include <functional>
+#include <iterator>
 #include <memory>
 #include <new>
+#include <numeric>
 #include <utility>
 #include <vector>
 
@@ -168,8 +170,7 @@ public:
   {
     std::vector<std::size_t> numFree(m_chunks.size(), 0);
     std::vector<std::size_t> byAddress(m_chunks.size());
-    for (std::size_t i = 0; i < byAddress.size(); ++i)
-      byAddress[i] = i;
+    std::iota(byAddress.begin(), byAddress.end(), std::size_t { 0 });
     std::sort(byAddress.begin(), byAddress.end(), [this](std::size_t a, std::size_t b) { return std::less<const T*>()(m_chunks[a].slot(0), m_chunks[b].slot(0)); });
     const auto chunkIndexOf = [&](const T* object) {
       const auto next = std::upper_bound(byAddress.begin(), byAddress.end(), object, [this](const T* o, std::size_t i) { return std::less<const T*>()(o, m_chunks[i].slot(0)); });
@@ -180,10 +181,7 @@ public:
     const auto isEmpty = [&](std::size_t i) { return numFree[i] == m_chunks[i].used; };
 
     std::vector<T*> keptFree;
-    for (T* slot : m_free) {
-      if (!isEmpty(chunkIndexOf(slot)))
-        keptFree.push_back(slot);
-    }
+    std::copy_if(m_free.begin(), m_free.end(), std::back_inserter(keptFree), [&](const T* slot) { return !isEmpty(chunkIndexOf(slot)); });
     std::vector<Chunk> keptChunks;
     for (std::size_t i = 0; i < m_chunks.size(); ++i) {
       if (!isEmpty(i))

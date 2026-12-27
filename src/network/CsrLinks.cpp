@@ -11,6 +11,7 @@
 #include "../utils/format.h"
 
 #include <algorithm>
+#include <numeric>
 #include <cmath>
 #include <stdexcept>
 
@@ -27,8 +28,7 @@ namespace {
     std::vector<unsigned int> rowStart(static_cast<std::size_t>(numNodes) + 1, 0);
     for (const auto& link : links)
       ++rowStart[link.source + 1];
-    for (unsigned int i = 0; i < numNodes; ++i)
-      rowStart[i + 1] += rowStart[i];
+    std::partial_sum(rowStart.begin(), rowStart.end(), rowStart.begin());
 
     std::vector<unsigned int> order(links.size());
     std::vector<unsigned int> next(rowStart.begin(), rowStart.end() - 1);

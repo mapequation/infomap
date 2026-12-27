@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <numeric>
 
 namespace infomap {
 
@@ -55,8 +56,7 @@ namespace {
   // Turn the number of items of each bucket, in the element after its own, into where it starts
   void countsToStarts(std::vector<unsigned int>& start)
   {
-    for (std::size_t i = 1; i < start.size(); ++i)
-      start[i] += start[i - 1];
+    std::partial_sum(start.begin(), start.end(), start.begin());
   }
 } // namespace
 

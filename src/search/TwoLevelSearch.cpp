@@ -21,6 +21,7 @@
 #include <cstring>
 #include <exception>
 #include <limits>
+#include <numeric>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -746,13 +747,11 @@ PartitionSearch::SuperModuleSearch PartitionSearch::searchSuperModules(bool only
   search.superModules.reserve(numTopModules());
   search.superModuleCodelengths.assign(numTopModules(), 0.0);
   if (leaveOutUnlinked) {
-    unsigned int numLinkedModules = 0;
-    for (const InfoNode& module : m_root)
-      numLinkedModules += module.degree() > 0 ? 1 : 0;
+    const auto numLinkedModules = std::count_if(m_root.begin(), m_root.end(), [](const InfoNode& module) { return module.degree() > 0; });
     // Nothing to search: every module stays alone
     if (numLinkedModules < 2) {
-      for (unsigned int i = 0; i < numTopModules(); ++i)
-        search.superModules.push_back(i);
+      search.superModules.resize(numTopModules());
+      std::iota(search.superModules.begin(), search.superModules.end(), 0U);
       search.numSuperModules = numTopModules();
       return search;
     }

@@ -37,11 +37,8 @@ namespace {
   std::vector<OutputFileFormat> orderedOutputFiles()
   {
     std::vector<OutputFileFormat> files;
-    for (const auto& format : outputFormats()) {
-      for (const auto& file : format.files) {
-        files.push_back(file);
-      }
-    }
+    for (const auto& format : outputFormats())
+      files.insert(files.end(), format.files.begin(), format.files.end());
     std::sort(files.begin(), files.end(), [](const OutputFileFormat& a, const OutputFileFormat& b) {
       return a.resultOrder < b.resultOrder;
     });
