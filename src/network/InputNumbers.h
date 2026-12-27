@@ -70,101 +70,134 @@ namespace input {
     return true;
   }
 
-  // Reads a number the same way under every locale and on every platform:
+  // The parts of a number: digits * 10^(exponent - numFractionDigits)
+  struct Decimal {
+    unsigned long long digits = 0; // The first 18, which always fit
+    int numDigits = 0;
+    int numFractionDigits = 0;
+    int exponent = 0;
+  };
+
+  inline void readDigits(const char*& p, Decimal& number)
+  {
+    for (; io::isDigit(*p); ++p, ++number.numDigits) {
+      if (number.numDigits < 18)
+        number.digits = number.digits * 10 + static_cast<unsigned long long>(*p - '0');
+    }
+  }
+
+  // digits [. digits], with a digit before or after the point
+  inline void readMantissa(const char*& p, Decimal& number)
+  {
+    readDigits(p, number);
+    if (*p == '.' && (number.numDigits > 0 || io::isDigit(p[1]))) {
+      const int numIntegerDigits = number.numDigits;
+      ++p;
+      readDigits(p, number);
+      number.numFractionDigits = number.numDigits - numIntegerDigits;
+    }
+  }
+
+  // (e|E) [+-] digits. Without the digits, the 'e' is not a part of the number.
+  inline void readExponent(const char*& p, Decimal& number)
+  {
+    if (*p != 'e' && *p != 'E')
+      return;
+    const char* q = p + 1;
+    const bool negative = *q == '-';
+    if (*q == '-' || *q == '+')
+      ++q;
+    if (!io::isDigit(*q))
+      return;
+    int exponent = 0;
+    for (; io::isDigit(*q); ++q) {
+      if (exponent < 100000) // Far out of range already
+        exponent = exponent * 10 + (*q - '0');
+    }
+    number.exponent = negative ? -exponent : exponent;
+    p = q;
+  }
+
+  // At most 15 digits form an exact double, and so does 10^k for k <= 22. One multiplication or
+  // division of them is rounded correctly, so the result is the double nearest to the number
+  // (Clinger's fast path). Not where doubles may be evaluated in extended precision.
+  inline bool toDoubleExactly(const Decimal& number, double& magnitude)
+  {
+#if defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD == 0
+    static const double powersOfTen[] = { 1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22 };
+    const int power = number.exponent - number.numFractionDigits;
+    if (number.numDigits > 15 || power < -22 || power > 22)
+      return false;
+    const auto digits = static_cast<double>(number.digits);
+    magnitude = power < 0 ? digits / powersOfTen[-power] : digits * powersOfTen[power];
+    return true;
+#else
+    (void)number;
+    (void)magnitude;
+    return false;
+#endif
+  }
+
+  // Any number that follows the grammar, also rounded correctly but slow
+  inline double toDoubleByStream(const std::string& number)
+  {
+    std::istringstream stream(number);
+    stream.imbue(std::locale::classic());
+    double value = 0.0;
+    stream >> value;
+    // It fails for a number out of range, and leaves the largest double for one too large, and
+    // zero or the nearest tiny double for one too small.
+    if (stream.fail() && std::abs(value) >= std::numeric_limits<double>::max())
+      return std::copysign(std::numeric_limits<double>::infinity(), value);
+    return value;
+  }
+
+  // inf, infinity or nan, in any case
+  inline bool readNonFinite(const char*& p, bool negative, double& value)
+  {
+    if (skipWord(p, "infinity") || skipWord(p, "inf")) {
+      value = negative ? -std::numeric_limits<double>::infinity() : std::numeric_limits<double>::infinity();
+      return true;
+    }
+    if (skipWord(p, "nan")) {
+      value = std::numeric_limits<double>::quiet_NaN();
+      return true;
+    }
+    return false;
+  }
+
+  // Reads a number, if there is one before the end of the line or a comment:
   //
   //   [+-] digits [. digits] [(e|E) [+-] digits]     with a digit before or after the point
   //   [+-] (inf | infinity | nan)                    in any case
   //
-  // strtod is not used: it follows the locale of the process, and a program that
-  // embeds Infomap may have set one that writes decimals with a comma, where
-  // strtod stops at the point and reads "2.5e-3" as 2.
+  // Text after it is left for the caller, also without a blank between.
   //
-  // The number ends where the grammar ends, so text glued to it is left for the
-  // caller. With at most 15 digits the digits form an exact double, and so does
-  // 10^k for k <= 22, so one multiplication or division is correctly rounded: the
-  // result is the double strtod gives (Clinger's fast path). Longer numbers, and
-  // any platform that may evaluate doubles in extended precision, go through a
-  // stream in the classic locale, which is correctly rounded too but slow.
+  // Not strtod, which follows the locale of the process. A program that embeds Infomap may have
+  // set one with decimal commas, where strtod reads "2.5e-3" as 2.
   inline bool parseOptionalDouble(const char*& p, double& value)
   {
     skipWhitespace(p);
-    if (*p == '\0' || *p == '#') {
-      return false;
-    }
-
     const char* q = p;
     const bool negative = *q == '-';
-    if (*q == '-' || *q == '+') {
+    if (*q == '-' || *q == '+')
       ++q;
-    }
     if (q[0] == '0' && (q[1] == 'x' || q[1] == 'X'))
       throw std::runtime_error(fmt::format(FMT_STRING("Can't read the number at '{}': hexadecimal numbers are not supported."), p));
 
-    unsigned long long digits = 0;
-    int numDigits = 0;
-    int numFractionDigits = 0;
-    for (; io::isDigit(*q); ++q, ++numDigits) {
-      if (numDigits < 18)
-        digits = digits * 10 + static_cast<unsigned long long>(*q - '0');
-    }
-    if (*q == '.' && (numDigits > 0 || io::isDigit(q[1]))) {
-      ++q;
-      for (; io::isDigit(*q); ++q, ++numDigits, ++numFractionDigits) {
-        if (numDigits < 18)
-          digits = digits * 10 + static_cast<unsigned long long>(*q - '0');
-      }
-    }
-    if (numDigits == 0) {
-      if (skipWord(q, "infinity") || skipWord(q, "inf")) {
-        value = negative ? -std::numeric_limits<double>::infinity() : std::numeric_limits<double>::infinity();
-      } else if (skipWord(q, "nan")) {
-        value = std::numeric_limits<double>::quiet_NaN();
-      } else {
+    Decimal number;
+    readMantissa(q, number);
+    if (number.numDigits == 0) {
+      if (!readNonFinite(q, negative, value))
         return false;
-      }
-      p = q;
-      return true;
+    } else {
+      readExponent(q, number);
+      double magnitude = 0.0;
+      if (toDoubleExactly(number, magnitude))
+        value = negative ? -magnitude : magnitude;
+      else
+        value = toDoubleByStream(std::string(p, q));
     }
-
-    int exponent = 0;
-    if (*q == 'e' || *q == 'E') {
-      const char* e = q + 1;
-      const bool negativeExponent = *e == '-';
-      if (*e == '-' || *e == '+') {
-        ++e;
-      }
-      if (io::isDigit(*e)) {
-        for (; io::isDigit(*e); ++e) {
-          if (exponent < 100000)
-            exponent = exponent * 10 + (*e - '0');
-        }
-        if (negativeExponent)
-          exponent = -exponent;
-        q = e;
-      }
-    }
-
-#if defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD == 0
-    static const double powersOfTen[] = { 1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22 };
-    const int power = exponent - numFractionDigits;
-    if (numDigits <= 15 && power >= -22 && power <= 22) {
-      const double magnitude = power < 0 ? static_cast<double>(digits) / powersOfTen[-power] : static_cast<double>(digits) * powersOfTen[power];
-      value = negative ? -magnitude : magnitude;
-      p = q;
-      return true;
-    }
-#endif
-
-    std::istringstream number(std::string(p, q));
-    number.imbue(std::locale::classic());
-    double parsed = 0.0;
-    number >> parsed;
-    // The text is a well-formed number, so a failure says it is out of range: the
-    // stream then leaves the largest double for one too large, and zero or the
-    // nearest tiny double for one too small.
-    if (number.fail() && std::abs(parsed) >= std::numeric_limits<double>::max())
-      parsed = negative ? -std::numeric_limits<double>::infinity() : std::numeric_limits<double>::infinity();
-    value = parsed;
     p = q;
     return true;
   }
