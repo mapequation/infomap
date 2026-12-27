@@ -96,7 +96,7 @@ define warn_cmake_build_type_mismatch
 	fi
 endef
 
-.PHONY: check configure-cpp-dev tidy-native dev-cpp-check test-cpp-stream-policy test-native test-binding-options-freshness test-fast test-sanitizers test-tsan test-python-asan test-python-threads test-python-slow test-r-asan test-r-valgrind fuzz coverage bench-python bench-native bench-correctness
+.PHONY: check configure-cpp-dev tidy-native test-cpp-strict-warnings dev-cpp-check test-cpp-stream-policy test-native test-binding-options-freshness test-fast test-sanitizers test-tsan test-python-asan test-python-threads test-python-slow test-r-asan test-r-valgrind fuzz coverage bench-python bench-native bench-correctness
 
 configure-cpp-dev:
 	@generator_args=""; \
@@ -115,8 +115,14 @@ configure-cpp-dev:
 		-DCMAKE_EXPORT_COMPILE_COMMANDS=ON
 	@ln -sfn $(CMAKE_DEV_BUILD_DIR)/compile_commands.json compile_commands.json
 
+# Clang only: GCC names and scopes several of the warnings differently.
+STRICT_WARNINGS_CXX ?= clang++
+
 tidy-native: configure-cpp-dev
 	$(CLANG_TIDY) --quiet $(if $(CLANG_TIDY_WARNINGS_AS_ERRORS),--warnings-as-errors=$(CLANG_TIDY_WARNINGS_AS_ERRORS),) -p $(CMAKE_DEV_BUILD_DIR) $(SOURCES)
+
+test-cpp-strict-warnings:
+	@$(PYTHON) scripts/check_strict_warnings.py --cxx "$(STRICT_WARNINGS_CXX)"
 
 dev-cpp-check: format-native-check test-cpp-stream-policy
 	@$(MAKE) test-native MODE=debug OPENMP=0 CMAKE_GENERATOR="$(CMAKE_DEV_GENERATOR)" CMAKE_TEST_BUILD_DIR=$(CMAKE_DEV_BUILD_DIR) CMAKE_BUILD_TYPE=Debug
