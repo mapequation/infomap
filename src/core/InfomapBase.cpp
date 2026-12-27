@@ -420,7 +420,7 @@ void InfomapBase::generateSubNetwork(Network& network)
   std::vector<double> entropies(numNodes, 0);
   {
     std::vector<double> sumWeight(numNodes, 0);
-    network.forEachLink([&](unsigned int sourceIndex, unsigned int targetIndex, double weight, double&) {
+    network.forEachLink([&](unsigned int sourceIndex, unsigned int targetIndex, double weight, double) {
       if (sourceIndex == targetIndex)
         return;
       ++outDegree[sourceIndex];
@@ -495,7 +495,7 @@ void InfomapBase::generateSubNetwork(Network& network)
 
   // The scaled flow stays on the tree's edges and is not written back to the network, which
   // the workers of --parallel-trials share and getLinks(flow=True) reads.
-  network.forEachLink([&](unsigned int sourceIndex, unsigned int targetIndex, double, double& flow) {
+  network.forEachLink([&](unsigned int sourceIndex, unsigned int targetIndex, double, double flow) {
     if (sourceIndex == targetIndex)
       return;
     double linkFlow = flow * markovTime;

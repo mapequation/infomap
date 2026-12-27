@@ -350,7 +350,7 @@ public:
   {
     std::map<std::pair<unsigned int, unsigned int>, double> links;
 
-    m_network.forEachLink([&](unsigned int s, unsigned int t, double weight, double& linkFlow) {
+    m_network.forEachLink([&](unsigned int s, unsigned int t, double weight, double linkFlow) {
       links[{ m_network.nodeId(s), m_network.nodeId(t) }] = flow ? linkFlow : weight;
     });
 
@@ -363,7 +363,7 @@ public:
     std::vector<LinkResult> links;
     links.reserve(m_network.numLinks());
 
-    m_network.forEachLink([&](unsigned int s, unsigned int t, double weight, double& linkFlow) {
+    m_network.forEachLink([&](unsigned int s, unsigned int t, double weight, double linkFlow) {
       links.emplace_back(m_network.nodeId(s), m_network.nodeId(t), weight, linkFlow);
     });
 

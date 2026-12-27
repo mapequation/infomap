@@ -118,7 +118,7 @@ TEST_CASE("Network aggregates duplicate links after finalize [fast][core]")
   // Aggregated CSR weight read straight from the consumed store (mode A no longer
   // derives outWeights).
   double mergedWeight = -1.0;
-  network.forEachLink([&](unsigned int, unsigned int, double w, double&) { mergedWeight = w; });
+  network.forEachLink([&](unsigned int, unsigned int, double w, double) { mergedWeight = w; });
   CHECK(mergedWeight == doctest::Approx(3.5));
 }
 
@@ -204,7 +204,7 @@ TEST_CASE("addLink after finalize re-merges via definalize, preserving FP order 
 
   CHECK(network.numLinks() == 2);
   double w12 = -1.0, w13 = -1.0;
-  network.forEachLink([&](unsigned int s, unsigned int t, double w, double&) {
+  network.forEachLink([&](unsigned int s, unsigned int t, double w, double) {
     if (network.nodeId(s) == 1 && network.nodeId(t) == 2) w12 = w;
     if (network.nodeId(s) == 1 && network.nodeId(t) == 3) w13 = w;
   });
@@ -267,7 +267,7 @@ TEST_CASE("Isolated/dangling node is in-bounds in mode-A CSR [fast][core][csr]")
   CHECK(network.outDegree(network.indexOfId(9)) == 0);
   CHECK_FALSE(network.isDangling(network.indexOfId(1)));
   unsigned int emitted = 0;
-  network.forEachLink([&](unsigned int, unsigned int, double, double&) { ++emitted; });
+  network.forEachLink([&](unsigned int, unsigned int, double, double) { ++emitted; });
   CHECK(emitted == 1); // the isolated node contributes no link
 }
 
@@ -1226,7 +1226,7 @@ TEST_CASE("StateNetwork builds CSR link storage after finalize [fast][core][csr]
   CHECK(network.nodeId(0) == 1);                         // sorted ids {1,2,3}
 
   std::vector<std::tuple<unsigned int, unsigned int, double>> seen;
-  network.forEachLink([&](unsigned int s, unsigned int t, double w, double&) {
+  network.forEachLink([&](unsigned int s, unsigned int t, double w, double) {
     seen.emplace_back(network.nodeId(s), network.nodeId(t), w);
   });
   REQUIRE(seen.size() == 3);
@@ -1262,7 +1262,7 @@ TEST_CASE("CSR build matches a map reference with dense, sparse and huge ids [fa
     CHECK(network.numNodes() == ids.size());
     CHECK(network.numLinks() == reference.size());
     std::map<std::pair<unsigned int, unsigned int>, double> seen;
-    network.forEachLink([&](unsigned int s, unsigned int t, double w, double&) {
+    network.forEachLink([&](unsigned int s, unsigned int t, double w, double) {
       seen[std::make_pair(network.nodeId(s), network.nodeId(t))] = w;
     });
     CHECK(seen == reference); // exact: duplicates are summed in arrival order

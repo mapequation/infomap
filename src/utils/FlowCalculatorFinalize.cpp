@@ -81,14 +81,16 @@ FlowCalculator::FlowSums FlowCalculator::writeFlow(StateNetwork& network, const 
     // The flow is on the network already, as the two flow scales of each node
     sums.link = network.sumLinkFlow();
   } else {
-    network.forEachLink([&](unsigned int srcIdx, unsigned int, double, double& flow) {
-      if (network.isBipartite() && network.nodeId(srcIdx) >= network.bipartiteStartId()) {
-        flow = flowLinks[featureLinkIndex++].flow;
-      } else {
-        flow = flowLinks[linkIndex++].flow;
+    CsrLinks& links = network.m_links;
+    for (unsigned int srcIdx = 0; srcIdx < network.numNodes(); ++srcIdx) {
+      const bool isFeatureNode = network.isBipartite() && network.nodeId(srcIdx) >= network.bipartiteStartId();
+      auto& flowIndex = isFeatureNode ? featureLinkIndex : linkIndex;
+      for (unsigned int e = links.rowBegin(srcIdx); e < links.rowEnd(srcIdx); ++e) {
+        const double flow = flowLinks[flowIndex++].flow;
+        links.flow(e) = flow;
+        sums.link += flow;
       }
-      sums.link += flow;
-    });
+    }
   }
 
   const bool teleportsWithinLayers = config.isMultilayerNetwork() && config.regularized;
