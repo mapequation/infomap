@@ -11,7 +11,9 @@
 #include "../core/iterators/InfomapIterator.h"
 #include "../io/PartitionResult.h"
 #include "../network/StateNetwork.h"
+#include "../utils/infomath.h"
 
+#include <cmath>
 #include <stdexcept>
 
 namespace infomap {
@@ -42,6 +44,54 @@ namespace {
   }
 
 } // namespace
+
+ResultSummary resultSummary(const PartitionResult& result)
+{
+  const PartitionSearch& partition = result.partition;
+  const StateNetwork& network = result.network;
+  ResultSummary summary;
+  summary.have_memory = result.config().haveMemory();
+  summary.directed = !result.config().isUndirectedClustering();
+
+  summary.codelength = partition.getHierarchicalCodelength();
+  summary.index_codelength = partition.getIndexCodelength();
+  summary.module_codelength = summary.codelength - summary.index_codelength;
+  summary.one_level_codelength = partition.getOneLevelCodelength();
+  summary.relative_codelength_savings = partition.relativeCodelengthSavings();
+  summary.entropy_rate = partition.entropyRate();
+  summary.meta_codelength = partition.objective().getMetaCodelength();
+  summary.meta_entropy = partition.objective().getMetaCodelength(true);
+  summary.codelengths = result.run.codelengths;
+
+  summary.num_levels = partition.maxTreeDepth();
+  summary.num_top_modules = partition.numTopModules();
+  summary.num_non_trivial_top_modules = partition.numNonTrivialTopModules();
+  for (InfomapLeafModuleIterator it(&result.root(), 1); !it.isEnd(); ++it)
+    ++summary.num_leaf_modules;
+
+  summary.num_nodes = network.numNodes();
+  summary.num_physical_nodes = network.numPhysicalNodes();
+  summary.num_links = network.numLinks();
+
+  summary.flow_converged = network.flowConverged();
+  summary.flow_iterations = network.flowIterations();
+  summary.flow_error = network.flowError();
+
+  summary.elapsed_time = result.run.elapsedTime.getElapsedTimeInSec();
+  return summary;
+}
+
+double effectiveNumModules(const PartitionResult& result, int level)
+{
+  double sumFlowLogFlow = 0.0;
+  for (InfomapModuleIterator it(&result.root(), level); !it.isEnd(); ++it) {
+    const auto depth = static_cast<int>(it.depth());
+    const bool isAtLevel = level == -1 ? it->isLeafModule() : depth == level || (depth < level && it->isLeafModule());
+    if (isAtLevel)
+      sumFlowLogFlow += infomath::plogp(it->data.flow);
+  }
+  return std::exp2(-sumFlowLogFlow);
+}
 
 NodeData nodeTable(const PartitionResult& result, int level, bool states)
 {

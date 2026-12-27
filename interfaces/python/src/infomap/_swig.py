@@ -2619,6 +2619,12 @@ class InfomapWrapper(InfomapBase):
     def getModules(self, level=1, states=False):
         return _infomap.InfomapWrapper_getModules(self, level, states)
 
+    def getSummary(self):
+        return _infomap.InfomapWrapper_getSummary(self)
+
+    def getEffectiveNumModules(self, level=1):
+        return _infomap.InfomapWrapper_getEffectiveNumModules(self, level)
+
     def getNodeData(self, level=1, states=False):
         return _infomap.InfomapWrapper_getNodeData(self, level, states)
 

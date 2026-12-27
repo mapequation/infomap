@@ -6992,6 +6992,67 @@ std::string pythonEnabledFeaturesString()
 }
 
 
+namespace {
+
+// Puts `value` in `dict` and gives up the reference to it. False with a Python error set.
+bool addToDict(PyObject* dict, const char* name, PyObject* value)
+{
+  const bool added = value != nullptr && PyDict_SetItemString(dict, name, value) == 0;
+  Py_XDECREF(value);
+  return added;
+}
+
+PyObject* summaryDict(const infomap::ResultSummary& summary)
+{
+  PyObject* codelengths = PyTuple_New(static_cast<Py_ssize_t>(summary.codelengths.size()));
+  if (codelengths == nullptr)
+    return nullptr;
+  Py_ssize_t trial = 0;
+  for (const double codelength : summary.codelengths) {
+    PyObject* value = PyFloat_FromDouble(codelength);
+    if (value == nullptr) {
+      Py_DECREF(codelengths);
+      return nullptr;
+    }
+    PyTuple_SET_ITEM(codelengths, trial++, value);
+  }
+  PyObject* dict = PyDict_New();
+  if (dict == nullptr) {
+    Py_DECREF(codelengths);
+    return nullptr;
+  }
+  const bool complete = addToDict(dict, "codelengths", codelengths)
+      && addToDict(dict, "have_memory", PyBool_FromLong(summary.have_memory))
+      && addToDict(dict, "directed", PyBool_FromLong(summary.directed))
+      && addToDict(dict, "codelength", PyFloat_FromDouble(summary.codelength))
+      && addToDict(dict, "index_codelength", PyFloat_FromDouble(summary.index_codelength))
+      && addToDict(dict, "module_codelength", PyFloat_FromDouble(summary.module_codelength))
+      && addToDict(dict, "one_level_codelength", PyFloat_FromDouble(summary.one_level_codelength))
+      && addToDict(dict, "relative_codelength_savings", PyFloat_FromDouble(summary.relative_codelength_savings))
+      && addToDict(dict, "entropy_rate", PyFloat_FromDouble(summary.entropy_rate))
+      && addToDict(dict, "meta_codelength", PyFloat_FromDouble(summary.meta_codelength))
+      && addToDict(dict, "meta_entropy", PyFloat_FromDouble(summary.meta_entropy))
+      && addToDict(dict, "num_levels", PyLong_FromUnsignedLong(summary.num_levels))
+      && addToDict(dict, "num_top_modules", PyLong_FromUnsignedLong(summary.num_top_modules))
+      && addToDict(dict, "num_non_trivial_top_modules", PyLong_FromUnsignedLong(summary.num_non_trivial_top_modules))
+      && addToDict(dict, "num_leaf_modules", PyLong_FromUnsignedLong(summary.num_leaf_modules))
+      && addToDict(dict, "num_nodes", PyLong_FromUnsignedLong(summary.num_nodes))
+      && addToDict(dict, "num_physical_nodes", PyLong_FromUnsignedLong(summary.num_physical_nodes))
+      && addToDict(dict, "num_links", PyLong_FromUnsignedLong(summary.num_links))
+      && addToDict(dict, "flow_converged", PyBool_FromLong(summary.flow_converged))
+      && addToDict(dict, "flow_iterations", PyLong_FromUnsignedLong(summary.flow_iterations))
+      && addToDict(dict, "flow_error", PyFloat_FromDouble(summary.flow_error))
+      && addToDict(dict, "elapsed_time", PyFloat_FromDouble(summary.elapsed_time));
+  if (!complete) {
+    Py_DECREF(dict);
+    return nullptr;
+  }
+  return dict;
+}
+
+} // namespace
+
+
       namespace swig {
 	template <>  struct traits<std::vector< std::string, std::allocator< std::string > > > {
 	  typedef pointer_category category;
@@ -54241,6 +54302,144 @@ fail:
 }
 
 
+SWIGINTERN PyObject *_wrap_InfomapWrapper_getSummary(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfomapWrapper *arg1 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  PyObject *swig_obj[1] ;
+  infomap::ResultSummary result;
+  
+  (void)self;
+  if (!args) SWIG_fail;
+  swig_obj[0] = args;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getSummary" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
+  {
+    try {
+      result = (arg1)->getSummary();
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  {
+    resultobj = summaryDict(result); 
+  }
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_InfomapWrapper_getEffectiveNumModules__SWIG_0(PyObject *self, Py_ssize_t nobjs, PyObject **swig_obj) {
+  PyObject *resultobj = 0;
+  infomap::InfomapWrapper *arg1 = 0 ;
+  int arg2 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  int val2 ;
+  int ecode2 = 0 ;
+  double result;
+  
+  (void)self;
+  if ((nobjs < 2) || (nobjs > 2)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getEffectiveNumModules" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
+  ecode2 = SWIG_AsVal_int(swig_obj[1], &val2);
+  if (!SWIG_IsOK(ecode2)) {
+    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "InfomapWrapper_getEffectiveNumModules" "', argument " "2"" of type '" "int""'");
+  } 
+  arg2 = static_cast< int >(val2);
+  {
+    try {
+      result = (double)(arg1)->getEffectiveNumModules(arg2);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_From_double(static_cast< double >(result));
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_InfomapWrapper_getEffectiveNumModules__SWIG_1(PyObject *self, Py_ssize_t nobjs, PyObject **swig_obj) {
+  PyObject *resultobj = 0;
+  infomap::InfomapWrapper *arg1 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  double result;
+  
+  (void)self;
+  if ((nobjs < 1) || (nobjs > 1)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_getEffectiveNumModules" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
+  {
+    try {
+      result = (double)(arg1)->getEffectiveNumModules();
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_From_double(static_cast< double >(result));
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_InfomapWrapper_getEffectiveNumModules(PyObject *self, PyObject *args) {
+  Py_ssize_t argc;
+  PyObject *argv[3] = {
+    0
+  };
+  
+  if (!(argc = SWIG_Python_UnpackTuple(args, "InfomapWrapper_getEffectiveNumModules", 0, 2, argv))) SWIG_fail;
+  --argc;
+  if (argc == 1) {
+    int _v = 0;
+    void *vptr = 0;
+    int res = SWIG_ConvertPtr(argv[0], &vptr, SWIGTYPE_p_infomap__InfomapWrapper, 0);
+    _v = SWIG_CheckState(res);
+    if (_v) {
+      return _wrap_InfomapWrapper_getEffectiveNumModules__SWIG_1(self, argc, argv);
+    }
+  }
+  if (argc == 2) {
+    int _v = 0;
+    void *vptr = 0;
+    int res = SWIG_ConvertPtr(argv[0], &vptr, SWIGTYPE_p_infomap__InfomapWrapper, 0);
+    _v = SWIG_CheckState(res);
+    if (_v) {
+      {
+        int res = SWIG_AsVal_int(argv[1], NULL);
+        _v = SWIG_CheckState(res);
+      }
+      if (_v) {
+        return _wrap_InfomapWrapper_getEffectiveNumModules__SWIG_0(self, argc, argv);
+      }
+    }
+  }
+  
+fail:
+  SWIG_Python_RaiseOrModifyTypeError("Wrong number or type of arguments for overloaded function 'InfomapWrapper_getEffectiveNumModules'.\n"
+    "  Possible C/C++ prototypes are:\n"
+    "    infomap::InfomapWrapper::getEffectiveNumModules(int)\n"
+    "    infomap::InfomapWrapper::getEffectiveNumModules()\n");
+  return 0;
+}
+
+
 SWIGINTERN PyObject *_wrap_InfomapWrapper_getNodeData__SWIG_0(PyObject *self, Py_ssize_t nobjs, PyObject **swig_obj) {
   PyObject *resultobj = 0;
   infomap::InfomapWrapper *arg1 = 0 ;
@@ -56358,6 +56557,8 @@ static PyMethodDef SwigMethods[] = {
 	 { "InfomapWrapper_setBipartiteStartId", _wrap_InfomapWrapper_setBipartiteStartId, METH_VARARGS, NULL},
 	 { "InfomapWrapper_getLinks", _wrap_InfomapWrapper_getLinks, METH_VARARGS, NULL},
 	 { "InfomapWrapper_getModules", _wrap_InfomapWrapper_getModules, METH_VARARGS, NULL},
+	 { "InfomapWrapper_getSummary", _wrap_InfomapWrapper_getSummary, METH_O, NULL},
+	 { "InfomapWrapper_getEffectiveNumModules", _wrap_InfomapWrapper_getEffectiveNumModules, METH_VARARGS, NULL},
 	 { "InfomapWrapper_getNodeData", _wrap_InfomapWrapper_getNodeData, METH_VARARGS, NULL},
 	 { "InfomapWrapper_codelength", _wrap_InfomapWrapper_codelength, METH_O, NULL},
 	 { "InfomapWrapper_getEntropyRate", _wrap_InfomapWrapper_getEntropyRate, METH_O, NULL},
