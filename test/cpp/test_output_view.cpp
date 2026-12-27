@@ -4,6 +4,7 @@
 #include "io/Output.h"
 #include "io/RunMetadata.h"
 #include "io/OutputView.h"
+#include "utils/convert.h"
 
 #include "TestUtils.h"
 
@@ -86,8 +87,9 @@ std::map<std::string, ModuleLinkRow> moduleLinkRows(InfomapWrapper& im)
   infomap::OutputView view(im.result(), false);
   std::map<std::string, ModuleLinkRow> rows;
   view.forEachModule([&](const infomap::OutputModuleRow& module) {
-    rows[module.linkPathLabel] = { module.enterFlow, module.exitFlow, { module.links.begin(), module.links.end() } };
-    CHECK(rows[module.linkPathLabel].links.size() == module.links.size());
+    const auto path = module.path.empty() ? "root" : infomap::io::stringify(module.path, ":");
+    rows[path] = { module.enterFlow, module.exitFlow, { module.links.begin(), module.links.end() } };
+    CHECK(rows[path].links.size() == module.links.size());
   });
   return rows;
 }
@@ -465,7 +467,7 @@ TEST_CASE("Module links are listed under the path of their module [fast][core][o
   infomap::OutputView view(im->result(), false);
   unsigned int numModules = 0;
   view.forEachModule([&](const infomap::OutputModuleRow& module) {
-    CAPTURE(module.linkPathLabel);
+    CAPTURE(infomap::io::stringify(module.path, ":"));
     ++numModules;
     CHECK(module.links.size() == module.numChildren - 1);
   });
@@ -555,9 +557,8 @@ TEST_CASE("OutputView exposes serializable module rows for output adapters [fast
   bool foundLinks = false;
   view.forEachModule([&](const infomap::OutputModuleRow& module) {
     ++numModules;
-    if (module.linkPathLabel == "root") {
+    if (module.path.empty()) {
       foundRoot = true;
-      CHECK(module.jsonPath.empty());
       CHECK(module.numChildren > 0);
       CHECK(module.codelength >= 0.0);
     }

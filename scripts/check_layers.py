@@ -49,6 +49,8 @@ LAYERS: list[tuple[str, tuple[str, ...]]] = [
     (
         "output",
         (
+            "io/JsonOutput.cpp",
+            "io/JsonRowWriter.h",
             "io/Output*",
             "io/NetworkOutput.*",
             "io/PartitionResult.h",
