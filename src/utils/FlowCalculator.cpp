@@ -1397,7 +1397,7 @@ void FlowCalculator::calcDirectedRegularizedFlow(const StateNetwork& network, co
   if (network.numPhysicalNodes() < N) {
     // Adjust for higher-order network, lnN/N^2 recovers lnN/N on physical network, but divide by N again because physically unconstrained teleportation
     unsigned int Np = network.numPhysicalNodes();
-    lambda = config.regularizationStrength * std::log(Np) / (Np * Np * Np);
+    lambda = config.regularizationStrength * std::log(Np) / (static_cast<double>(Np) * Np * Np);
   }
   double u_t = average_weight;
 
@@ -1950,7 +1950,7 @@ void FlowCalculator::calcUndirectedRegularizedFlow(const StateNetwork& network, 
   if (network.numPhysicalNodes() < N) {
     // Adjust for higher-order network, lnN/N^2 recovers lnN/N on physical network, but divide by N again because physically unconstrained teleportation
     unsigned int Np = network.numPhysicalNodes();
-    lambda = config.regularizationStrength * std::log(Np) / (Np * Np * Np);
+    lambda = config.regularizationStrength * std::log(Np) / (static_cast<double>(Np) * Np * Np);
   }
   double u_t = average_weight;
 

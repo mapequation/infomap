@@ -965,6 +965,36 @@ TEST_CASE("A directed run after an undirected one gets uneven opposite weights b
   CHECK(im.getModules() == fresh.getModules());
 }
 
+TEST_CASE("The prior of a state network follows ln(N) / N^3 for any number of physical nodes [fast][core][flow]")
+{
+  // The cube was taken in 32 bits, which wrap at 1626 physical nodes. It came out as 0 at
+  // 2048, so the flow was NaN and the run stopped.
+  for (const unsigned int numPhysNodes : { 1000u, 1625u, 1626u, 2048u, 5000u }) {
+    for (const bool directed : { true, false }) {
+      CAPTURE(numPhysNodes);
+      CAPTURE(directed);
+      InfomapWrapper im(infomap::test::defaultFlags(std::string("--regularized --no-infomap") + (directed ? " --directed" : "")));
+      // A cycle over one state per physical node and a second state for the first one
+      const unsigned int numStates = numPhysNodes + 1;
+      for (unsigned int i = 0; i < numStates; ++i) {
+        im.addStateNode(i, i % numPhysNodes);
+      }
+      for (unsigned int i = 0; i < numStates; ++i) {
+        im.addLink(i, (i + 1) % numStates);
+      }
+      im.run();
+
+      // Every link has weight 1, so a state spreads the prior times the number of states
+      const double n = numPhysNodes;
+      const double priorWeight = std::log(n) / (n * n * n) * numStates;
+      const double linkWeight = directed ? 1 : 2;
+      for (const auto& node : im.network().nodes()) {
+        REQUIRE(node.second.teleFlow / node.second.flow == doctest::Approx(priorWeight / (linkWeight + priorWeight)).epsilon(1e-9));
+      }
+    }
+  }
+}
+
 TEST_CASE("Regularization strength 0 matches its small-strength limit with dangling nodes [fast][core][flow]")
 {
   // At strength 0 the prior out-weight t_i is zero, so alpha = t_i / (s_i + t_i) was
