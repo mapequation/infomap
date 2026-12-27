@@ -172,6 +172,23 @@ for (const { label, run } of [
     "string",
     `${label}: a repeated --out-name was read from the wrong occurrence`,
   );
+
+  // A filename with a directory, such as the path the network was read from, names
+  // the input and the outputs by its last part.
+  for (const filename of [
+    "data/twotriangles.net",
+    "/home/user/twotriangles.net",
+  ]) {
+    const fromPath = await run(network, {
+      filename,
+      args: ["-o", "tree", "--silent"],
+    });
+    assert.equal(
+      typeof fromPath.tree,
+      "string",
+      `${label}: filename ${filename} produced no tree`,
+    );
+  }
 }
 
 // Extra input files reach the engine through `files`, and give the same result as the
