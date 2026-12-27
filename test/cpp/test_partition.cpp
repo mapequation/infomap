@@ -621,7 +621,7 @@ TEST_CASE("The deprecated map form of the initial partition converts to and from
 
 TEST_CASE("The super consolidation log reports an index codelength [fast][core][partition]")
 {
-  // #837: the line said "index codelength X -> Y" but Y was io::stringify(*this) --
+  // #837: the line said "index codelength X -> Y" but Y was text::stringify(*this) --
   // the whole objective over the module network after the flat initPartition just
   // above it. A correctly computed but different quantity, so the arrow compared an
   // index codelength against a full one and landed on a value larger than the

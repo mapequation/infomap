@@ -178,7 +178,7 @@ std::string writeCsvTree(const PartitionResult& result, const std::string& filen
 
     RowBuffer rows(out);
     view.forEachLeaf(1, OutputLeafPolicy::HideBipartite, [&](const OutputLeafRow& row) {
-      rows << row.path << ',' << row.flow << ',' << io::csvQuoted(row.name) << ',';
+      rows << row.path << ',' << row.flow << ',' << text::csvQuoted(row.name) << ',';
       if (states)
         rows << row.stateId << ',';
       if (states && view.isMultilayer())

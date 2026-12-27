@@ -92,7 +92,7 @@ public:
 
   virtual void print(std::ostream& out) const
   {
-    out << getIndexCodelength() << " + " << getModuleCodelength() << " = " << io::toPrecision(getCodelength());
+    out << getIndexCodelength() << " + " << getModuleCodelength() << " = " << text::toPrecision(getCodelength());
   }
 
   // ===================================================

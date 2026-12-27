@@ -190,7 +190,7 @@ private:
   static T bound(const ParameterSpec& parameter, const std::string& text)
   {
     T value;
-    if (!io::stringToValue(text, value))
+    if (!text::stringToValue(text, value))
       throw std::logic_error("Invalid bound '" + text + "' for parameter --" + parameter.longName);
     return value;
   }

@@ -16,7 +16,7 @@
 //
 // fmt's own ostream bridge (fmt/ostream.h) is banned by the stream policy
 // because it pulls <ostream>/FILE* into shared runtime code. Instead we reuse
-// io::stringify (already iostream-based, confined to convert.*) once, behind a
+// text::stringify (already iostream-based, confined to convert.*) once, behind a
 // single OstreamFormatter adapter, so each type below is a one-line opt-in.
 
 #include "format.h"
@@ -32,7 +32,7 @@ struct OstreamFormatter : fmt::formatter<std::string> {
   template <typename FormatContext>
   auto format(const T& value, FormatContext& ctx) const -> decltype(ctx.out())
   {
-    return fmt::formatter<std::string>::format(io::stringify(value), ctx);
+    return fmt::formatter<std::string>::format(text::stringify(value), ctx);
   }
 };
 

@@ -15,9 +15,12 @@ namespace infomap {
 struct Config;
 class StateNetwork;
 
-// Calculates the flow of the links and nodes of the network, by the flow model of the config
-void calculateFlow(StateNetwork& network, const Config& config);
+namespace flow {
 
+  // Calculates the flow of the links and nodes of the network, by the flow model of the config
+  void calculateFlow(StateNetwork& network, const Config& config);
+
+} // namespace flow
 } // namespace infomap
 
 #endif // FLOW_CALCULATOR_H_

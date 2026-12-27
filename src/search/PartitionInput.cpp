@@ -183,8 +183,8 @@ void PartitionSearch::initPartition(const ClusterMap& clusterMap, const std::vec
     initTreeInput(clusterMap.treePaths(), hard, "physical nodes in tree");
 
   const unsigned int numLevels = maxTreeDepth();
-  Console().status("Initial", fmt::format(FMT_STRING("generated {} levels, codelength {}"), numLevels, io::toPrecision(m_hierarchicalCodelength)));
-  Console::detail(1, "generated {} levels, codelength {:g} + {:g} = {}", numLevels, getIndexCodelength(), m_hierarchicalCodelength - getIndexCodelength(), io::toPrecision(m_hierarchicalCodelength));
+  Console().status("Initial", fmt::format(FMT_STRING("generated {} levels, codelength {}"), numLevels, text::toPrecision(m_hierarchicalCodelength)));
+  Console::detail(1, "generated {} levels, codelength {:g} + {:g} = {}", numLevels, getIndexCodelength(), m_hierarchicalCodelength - getIndexCodelength(), text::toPrecision(m_hierarchicalCodelength));
 }
 
 void PartitionSearch::initPartition(const std::vector<unsigned int>& modules, bool hard)
@@ -200,7 +200,7 @@ void PartitionSearch::initPartition(const std::vector<unsigned int>& modules, bo
   if (hard)
     useModulesAsLeafNodes();
   else
-    Console().status("Initial", fmt::format(FMT_STRING("codelength {}, {} top modules"), io::stringify(objective()), numTopModules()));
+    Console().status("Initial", fmt::format(FMT_STRING("codelength {}, {} top modules"), text::stringify(objective()), numTopModules()));
   m_hierarchicalCodelength = getCodelength();
 }
 
@@ -210,7 +210,7 @@ void PartitionSearch::useModulesAsLeafNodes()
   unsigned int numLinks = 0;
   for (const InfoNode* module : leafNodes())
     numLinks += module->outDegree();
-  Console::detail(1, "hard-partitioned the network to {} nodes and {} links with codelength {}", numLeafNodes(), numLinks, io::stringify(objective()));
+  Console::detail(1, "hard-partitioned the network to {} nodes and {} links with codelength {}", numLeafNodes(), numLinks, text::stringify(objective()));
 }
 
 void PartitionSearch::restoreHardPartition()

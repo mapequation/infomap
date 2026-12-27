@@ -27,7 +27,7 @@ namespace infomap {
 // callers below only build text that a visible line will show.
 inline bool isLogVisible() { return Log::isVisible(0, std::numeric_limits<int>::max()); }
 
-inline std::string logText(double value) { return isLogVisible() ? io::toPrecision(value) : std::string(); }
+inline std::string logText(double value) { return isLogVisible() ? text::toPrecision(value) : std::string(); }
 
 // The progress line of a part of the search, which tells how much shorter each step made the code
 class SearchProgress {
@@ -52,7 +52,7 @@ public:
   void finish(fmt::format_string<Args...> format, Args&&... args)
   {
     if (isLogVisible())
-      m_progress.finish(fmt::format(FMT_STRING("{} {} "), m_steps.empty() ? "0%" : io::stringify(m_steps, ", "), Console::arrow()) + fmt::format(format, std::forward<Args>(args)...));
+      m_progress.finish(fmt::format(FMT_STRING("{} {} "), m_steps.empty() ? "0%" : text::stringify(m_steps, ", "), Console::arrow()) + fmt::format(format, std::forward<Args>(args)...));
   }
 
 private:

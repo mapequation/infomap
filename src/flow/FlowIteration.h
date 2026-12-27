@@ -22,7 +22,7 @@ namespace infomap {
 
 struct Config;
 
-namespace detail {
+namespace flow {
 
   // Divide by the sum, unless it is zero or not finite: such a total has no meaningful
   // normalization. Leaving the vector untouched keeps the degenerate state recognizable (an
@@ -63,7 +63,7 @@ namespace detail {
   // Iterate a step that teleports with the given probability to its stationary flow
   FlowConvergence iterateTeleportingFlow(const Config& config, std::vector<double>& flow, double teleportationProbability, const TeleportingFlowStep& step);
 
-} // namespace detail
+} // namespace flow
 } // namespace infomap
 
 #endif // FLOW_ITERATION_H_

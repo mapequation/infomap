@@ -71,7 +71,7 @@ namespace {
                                                 "codelength of such a module is not defined, so the tree cannot be used as an "
                                                 "initial partition. Give every node under module {0} the same depth, or pass "
                                                 "--two-level to keep only the top-level assignment."),
-                                     io::stringify(it.first, ":")));
+                                     text::stringify(it.first, ":")));
     }
   }
 

@@ -98,7 +98,7 @@ void OutputView::forEachModule(const ModuleCallback& callback)
   const auto linksByModulePath = moduleLinks();
   const OutputModuleLinkFlows emptyLinks;
   for (InfomapModuleIterator it(&m_result.root(), 1); !it.isEnd(); ++it) {
-    const auto path = io::stringify(it.path(), ":");
+    const auto path = text::stringify(it.path(), ":");
     const auto& module = *it;
     const auto linksIt = linksByModulePath.find(path);
     const auto& links = linksIt == linksByModulePath.end() ? emptyLinks : linksIt->second;
@@ -137,7 +137,7 @@ OutputTreeRow OutputView::treeRow(const InfoNode& node, unsigned int depth) cons
 std::string OutputView::nodeName(const InfoNode& node) const
 {
   const std::string* name = m_result.network.findName(node.physicalId);
-  return name ? *name : io::stringify(node.physicalId);
+  return name ? *name : text::stringify(node.physicalId);
 }
 
 } // namespace infomap

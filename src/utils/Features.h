@@ -11,7 +11,7 @@ namespace infomap {
 inline std::vector<std::string> enabledFeatures()
 {
 #ifdef INFOMAP_ENABLED_FEATURES
-  return io::split(INFOMAP_ENABLED_FEATURES, ',');
+  return text::split(INFOMAP_ENABLED_FEATURES, ',');
 #else
   return {};
 #endif

@@ -26,7 +26,7 @@ namespace {
 
   void applyOutputFormats(Config& config)
   {
-    for (const auto& name : io::split(config.outputFormats, ',')) {
+    for (const auto& name : text::split(config.outputFormats, ',')) {
       const auto* format = findOutputFormat(name);
       if (format == nullptr)
         throw std::runtime_error(fmt::format(FMT_STRING("Unrecognized output format: '{}'."), name));

@@ -87,7 +87,7 @@ std::map<std::string, ModuleLinkRow> moduleLinkRows(InfomapWrapper& im)
   infomap::OutputView view(im.result(), false);
   std::map<std::string, ModuleLinkRow> rows;
   view.forEachModule([&](const infomap::OutputModuleRow& module) {
-    const auto path = module.path.empty() ? "root" : infomap::io::stringify(module.path, ":");
+    const auto path = module.path.empty() ? "root" : infomap::text::stringify(module.path, ":");
     rows[path] = { module.enterFlow, module.exitFlow, { module.links.begin(), module.links.end() } };
     CHECK(rows[path].links.size() == module.links.size());
   });
@@ -467,7 +467,7 @@ TEST_CASE("Module links are listed under the path of their module [fast][core][o
   infomap::OutputView view(im->result(), false);
   unsigned int numModules = 0;
   view.forEachModule([&](const infomap::OutputModuleRow& module) {
-    CAPTURE(infomap::io::stringify(module.path, ":"));
+    CAPTURE(infomap::text::stringify(module.path, ":"));
     ++numModules;
     CHECK(module.links.size() == module.numChildren - 1);
   });

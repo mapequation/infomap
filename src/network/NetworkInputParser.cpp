@@ -158,7 +158,7 @@ namespace input {
         throw std::runtime_error(fmt::format(FMT_STRING("Can't parse node id from line '{}'"), line));
       // Not read straight into the unsigned, as that takes "-2" for 4294967294
       unsigned int id = 0;
-      if (!io::parseNonNegativeInteger(token, id))
+      if (!text::parseNonNegativeInteger(token, id))
         throw std::runtime_error(fmt::format(FMT_STRING("Can't parse node id '{}' from line '{}': expected a non-negative integer no greater than {}"), token, line, std::numeric_limits<unsigned int>::max()));
       return id;
     }
@@ -323,7 +323,7 @@ namespace input {
         if (!metaToken.empty()) {
           // Read as unsigned, so that "-1" is refused, and bounded by the int that holds it
           unsigned int metaId = 0;
-          if (!io::parseNonNegativeInteger(metaToken, metaId) || metaId > static_cast<unsigned int>(std::numeric_limits<int>::max()))
+          if (!text::parseNonNegativeInteger(metaToken, metaId) || metaId > static_cast<unsigned int>(std::numeric_limits<int>::max()))
             throw std::runtime_error(fmt::format(FMT_STRING("Can't parse meta category '{}' from line '{}': expected a non-negative integer no greater than {}"), metaToken, line, std::numeric_limits<int>::max()));
           metaData.push_back(static_cast<int>(metaId));
         }
@@ -383,7 +383,7 @@ namespace input {
     // Reads the section after a heading, and returns the heading that ends it, if any
     std::string parseSection(std::istream& input, const std::string& heading, NetworkSink& sink, const NetworkInputOptions& options, ParseProgress& progress)
     {
-      const std::string name = io::tolower(io::firstWord(heading));
+      const std::string name = text::tolower(text::firstWord(heading));
       switch (headingOf(name)) {
       case Heading::Vertices:
         return parseVertices(input, sink, progress);

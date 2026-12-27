@@ -22,7 +22,7 @@
 
 namespace infomap {
 
-namespace io {
+namespace text {
 
   // Not std::isspace and std::isdigit, which follow the locale of the process
   inline bool isBlank(char c)
@@ -216,7 +216,7 @@ namespace io {
     return quoted;
   }
 
-} // namespace io
+} // namespace text
 
 } // namespace infomap
 

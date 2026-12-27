@@ -102,7 +102,7 @@ public:
     m_target = value;
   }
 
-  std::string value() const override { return io::stringify(m_target); }
+  std::string value() const override { return text::stringify(m_target); }
 
 private:
   bool& m_target;
@@ -124,7 +124,7 @@ public:
       --m_target;
   }
 
-  std::string value() const override { return io::stringify(m_target); }
+  std::string value() const override { return text::stringify(m_target); }
 
 private:
   unsigned int& m_target;
@@ -138,12 +138,12 @@ public:
   bool parse(const std::string& value) override
   {
     used = true;
-    return io::stringToValue(value, m_target);
+    return text::stringToValue(value, m_target);
   }
 
   void set(bool) override { used = true; }
 
-  std::string value() const override { return io::stringify(m_target); }
+  std::string value() const override { return text::stringify(m_target); }
   std::string numericValue() const override { return std::is_arithmetic<T>::value ? value() : ""; }
 
 protected:

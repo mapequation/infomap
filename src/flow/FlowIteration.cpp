@@ -17,7 +17,7 @@
 #include <cstddef>
 
 namespace infomap {
-namespace detail {
+namespace flow {
 
   namespace {
 
@@ -401,5 +401,5 @@ namespace detail {
     });
   }
 
-} // namespace detail
+} // namespace flow
 } // namespace infomap

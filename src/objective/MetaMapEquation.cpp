@@ -34,7 +34,7 @@ double MetaMapEquation::getCodelength() const
 
 void MetaMapEquation::print(std::ostream& out) const
 {
-  out << indexCodelength << " + " << moduleCodelength << " + " << metaCodelength << " = " << io::toPrecision(getCodelength());
+  out << indexCodelength << " + " << moduleCodelength << " + " << metaCodelength << " = " << text::toPrecision(getCodelength());
 }
 
 // ===================================================

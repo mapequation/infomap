@@ -18,7 +18,7 @@
 #include <vector>
 
 namespace infomap {
-namespace detail {
+namespace flow {
 
   struct FlowLink {
     unsigned int source;
@@ -313,7 +313,7 @@ namespace detail {
     }
   };
 
-} // namespace detail
+} // namespace flow
 } // namespace infomap
 
 #endif // FLOW_LINKS_H_

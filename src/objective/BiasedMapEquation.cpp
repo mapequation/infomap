@@ -88,7 +88,7 @@ void BiasedMapEquation::print(std::ostream& out) const
   if (m_parameters.useEntropyBiasCorrection) {
     out << " + " << getEntropyBiasCorrection();
   }
-  out << " = " << io::toPrecision(getCodelength());
+  out << " = " << text::toPrecision(getCodelength());
 }
 
 // ===================================================
