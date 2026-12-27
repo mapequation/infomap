@@ -529,10 +529,6 @@ private:
     return *this;
   }
 
-  bool isTopLevel() const { return (m_subLevel & (SUPER_LEVEL_ADDITION - 1)) == 0; }
-
-  bool isSuperLevelOnTopLevel() const { return m_subLevel == SUPER_LEVEL_ADDITION; }
-
   bool isMainInfomap() const { return m_isMain; }
 
   bool haveHardPartition() const { return !m_originalLeafNodes.empty(); }
@@ -917,8 +913,6 @@ private:
 
   unsigned int calculateNumNonTrivialTopModules() const;
 
-  unsigned int calculateMaxDepth() const;
-
   // ===================================================
   // Partition: findTopModulesRepeatedly: *
   // ===================================================
@@ -942,13 +936,6 @@ private:
    * @return number of levels created
    */
   unsigned int findHierarchicalSuperModules(unsigned int superLevelLimit = std::numeric_limits<unsigned int>::max());
-
-  /**
-   * Find super modules fast by merge and consolidate top modules iteratively
-   * @param superLevelLimit The maximum number of super module levels allowed
-   * @return number of levels created
-   */
-  unsigned int findHierarchicalSuperModulesFast(unsigned int superLevelLimit = std::numeric_limits<unsigned int>::max());
 
   void transformNodeFlowToEnterFlow(InfoNode& parent);
 

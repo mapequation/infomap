@@ -987,11 +987,6 @@ void registerCatalogWithProgramInterface(ProgramInterface& api, ConfigParameterT
   }
 }
 
-void registerConfigParameters(ProgramInterface& api, ConfigParameterTargets targets, bool isCli)
-{
-  registerCatalogWithProgramInterface(api, targets, isCli);
-}
-
 std::string parameterCatalogJson()
 {
   Json json;

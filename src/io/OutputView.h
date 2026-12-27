@@ -83,8 +83,6 @@ public:
 
   OutputView(InfomapBase& infomap, const StateNetwork& network, bool states);
 
-  bool isStateLevel() const { return m_states; }
-  bool isPhysicalLevel() const { return !m_states; }
   bool isHigherOrderPhysicalLevel() const;
   bool isMultilayer() const;
   bool hasMetaData() const;

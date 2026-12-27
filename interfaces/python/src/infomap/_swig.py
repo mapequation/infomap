@@ -538,17 +538,11 @@ class InfoNode(object):
     def children(self, *args):
         return _infomap.InfoNode_children(self, *args)
 
-    def infomap_children(self, *args):
-        return _infomap.InfoNode_infomap_children(self, *args)
-
     def begin_post_depth_first(self):
         return _infomap.InfoNode_begin_post_depth_first(self)
 
     def begin_leaf_nodes(self):
         return _infomap.InfoNode_begin_leaf_nodes(self)
-
-    def begin_leaf_modules(self):
-        return _infomap.InfoNode_begin_leaf_modules(self)
 
     def begin_tree(self, *args):
         return _infomap.InfoNode_begin_tree(self, *args)
@@ -646,9 +640,6 @@ class InfoNode(object):
     def expandChildren(self):
         return _infomap.InfoNode_expandChildren(self)
 
-    def setChildDegree(self, value):
-        return _infomap.InfoNode_setChildDegree(self, value)
-
     def setNumLeafNodes(self, value):
         return _infomap.InfoNode_setNumLeafNodes(self, value)
 
@@ -664,14 +655,8 @@ class InfoNode(object):
     def replaceWithChildren(self):
         return _infomap.InfoNode_replaceWithChildren(self)
 
-    def replaceWithChildrenDebug(self):
-        return _infomap.InfoNode_replaceWithChildrenDebug(self)
-
     def replaceChildrenWithGrandChildren(self):
         return _infomap.InfoNode_replaceChildrenWithGrandChildren(self)
-
-    def replaceChildrenWithGrandChildrenDebug(self):
-        return _infomap.InfoNode_replaceChildrenWithGrandChildrenDebug(self)
 
     def remove(self, removeChildren):
         return _infomap.InfoNode_remove(self, removeChildren)
@@ -1084,17 +1069,11 @@ class InfomapIterator(object):
     def children(self, *args):
         return _infomap.InfomapIterator_children(self, *args)
 
-    def infomap_children(self, *args):
-        return _infomap.InfomapIterator_infomap_children(self, *args)
-
     def begin_post_depth_first(self):
         return _infomap.InfomapIterator_begin_post_depth_first(self)
 
     def begin_leaf_nodes(self):
         return _infomap.InfomapIterator_begin_leaf_nodes(self)
-
-    def begin_leaf_modules(self):
-        return _infomap.InfomapIterator_begin_leaf_modules(self)
 
     def begin_tree(self, *args):
         return _infomap.InfomapIterator_begin_tree(self, *args)
@@ -1180,9 +1159,6 @@ class InfomapIterator(object):
     def expandChildren(self):
         return _infomap.InfomapIterator_expandChildren(self)
 
-    def setChildDegree(self, value):
-        return _infomap.InfomapIterator_setChildDegree(self, value)
-
     def setNumLeafNodes(self, value):
         return _infomap.InfomapIterator_setNumLeafNodes(self, value)
 
@@ -1198,14 +1174,8 @@ class InfomapIterator(object):
     def replaceWithChildren(self):
         return _infomap.InfomapIterator_replaceWithChildren(self)
 
-    def replaceWithChildrenDebug(self):
-        return _infomap.InfomapIterator_replaceWithChildrenDebug(self)
-
     def replaceChildrenWithGrandChildren(self):
         return _infomap.InfomapIterator_replaceChildrenWithGrandChildren(self)
-
-    def replaceChildrenWithGrandChildrenDebug(self):
-        return _infomap.InfomapIterator_replaceChildrenWithGrandChildrenDebug(self)
 
     def remove(self, removeChildren):
         return _infomap.InfomapIterator_remove(self, removeChildren)
@@ -1790,17 +1760,11 @@ class InfomapParentIterator(object):
     def children(self, *args):
         return _infomap.InfomapParentIterator_children(self, *args)
 
-    def infomap_children(self, *args):
-        return _infomap.InfomapParentIterator_infomap_children(self, *args)
-
     def begin_post_depth_first(self):
         return _infomap.InfomapParentIterator_begin_post_depth_first(self)
 
     def begin_leaf_nodes(self):
         return _infomap.InfomapParentIterator_begin_leaf_nodes(self)
-
-    def begin_leaf_modules(self):
-        return _infomap.InfomapParentIterator_begin_leaf_modules(self)
 
     def begin_tree(self, *args):
         return _infomap.InfomapParentIterator_begin_tree(self, *args)
@@ -1892,9 +1856,6 @@ class InfomapParentIterator(object):
     def expandChildren(self):
         return _infomap.InfomapParentIterator_expandChildren(self)
 
-    def setChildDegree(self, value):
-        return _infomap.InfomapParentIterator_setChildDegree(self, value)
-
     def setNumLeafNodes(self, value):
         return _infomap.InfomapParentIterator_setNumLeafNodes(self, value)
 
@@ -1910,14 +1871,8 @@ class InfomapParentIterator(object):
     def replaceWithChildren(self):
         return _infomap.InfomapParentIterator_replaceWithChildren(self)
 
-    def replaceWithChildrenDebug(self):
-        return _infomap.InfomapParentIterator_replaceWithChildrenDebug(self)
-
     def replaceChildrenWithGrandChildren(self):
         return _infomap.InfomapParentIterator_replaceChildrenWithGrandChildren(self)
-
-    def replaceChildrenWithGrandChildrenDebug(self):
-        return _infomap.InfomapParentIterator_replaceChildrenWithGrandChildrenDebug(self)
 
     def remove(self, removeChildren):
         return _infomap.InfomapParentIterator_remove(self, removeChildren)
@@ -2221,9 +2176,6 @@ class Network(StateNetwork):
 
     def generateStateNetworkFromMultilayerWithSimulatedInterLinks(self):
         return _infomap.Network_generateStateNetworkFromMultilayerWithSimulatedInterLinks(self)
-
-    def simulateInterLayerLinks(self):
-        return _infomap.Network_simulateInterLayerLinks(self)
 
     def addMultilayerNode(self, *args):
         return _infomap.Network_addMultilayerNode(self, *args)

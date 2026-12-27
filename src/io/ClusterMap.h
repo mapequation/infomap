@@ -105,8 +105,6 @@ public:
 
   const InputIdentity& identity() const noexcept { return m_identity; }
 
-  TreeLeafIdType treeLeafIdType() const noexcept { return m_treeLeafIdType; }
-
   // Only ever non-empty for a clu file. The tree reader has its own report for the
   // same situation, which it can make more precise because a tree row carries a
   // path it can pair with a state id -- see normalizeTreePaths.
