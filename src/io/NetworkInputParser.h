@@ -11,6 +11,7 @@
 #define NETWORK_INPUT_PARSER_H_
 
 #include "InputFile.h"
+#include "InputRows.h"
 #include "../core/StateNetwork.h"
 #include "../utils/Log.h"
 #include "../utils/Console.h"
@@ -18,17 +19,13 @@
 #include "../utils/format.h"
 
 #include <algorithm>
-#include <cfloat>
 #include <cmath>
-#include <cstdlib>
-#include <fstream>
 #include <limits>
-#include <locale>
-#include <map>
 #include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace infomap {
@@ -84,8 +81,6 @@ namespace input {
 
   namespace detail {
 
-    using InsensitiveStringSet = std::set<std::string, io::InsensitiveCompare>;
-
     struct ParseProgress {
       unsigned int numPhysicalNodes = 0;
       unsigned int numLinks = 0;
@@ -94,158 +89,6 @@ namespace input {
       std::set<unsigned int> layers;
     };
 
-    inline bool isInputWhitespace(char c)
-    {
-      return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == '\v';
-    }
-
-    inline bool isDigit(char c)
-    {
-      return c >= '0' && c <= '9';
-    }
-
-    inline void skipWhitespace(const char*& p)
-    {
-      while (isInputWhitespace(*p)) {
-        ++p;
-      }
-    }
-
-    inline bool parseUnsigned(const char*& p, unsigned int& value)
-    {
-      skipWhitespace(p);
-      if (*p == '+') {
-        ++p;
-      }
-      if (!isDigit(*p)) {
-        return false;
-      }
-
-      unsigned long long result = 0;
-      const unsigned long long maxValue = std::numeric_limits<unsigned int>::max();
-      do {
-        result = result * 10 + static_cast<unsigned long long>(*p - '0');
-        if (result > maxValue) {
-          return false;
-        }
-        ++p;
-      } while (isDigit(*p));
-
-      value = static_cast<unsigned int>(result);
-      return true;
-    }
-
-    // True if the text at `p` is `word`, in any case; `p` is then moved past it.
-    inline bool skipWord(const char*& p, const char* word)
-    {
-      const char* q = p;
-      for (; *word != '\0'; ++word, ++q) {
-        if ((*q | 0x20) != *word)
-          return false;
-      }
-      p = q;
-      return true;
-    }
-
-    // Reads a number the same way under every locale and on every platform:
-    //
-    //   [+-] digits [. digits] [(e|E) [+-] digits]     with a digit before or after the point
-    //   [+-] (inf | infinity | nan)                    in any case
-    //
-    // strtod is not used: it follows the locale of the process, and a program that
-    // embeds Infomap may have set one that writes decimals with a comma, where
-    // strtod stops at the point and reads "2.5e-3" as 2.
-    //
-    // The number ends where the grammar ends, so text glued to it is left for the
-    // caller. With at most 15 digits the digits form an exact double, and so does
-    // 10^k for k <= 22, so one multiplication or division is correctly rounded: the
-    // result is the double strtod gives (Clinger's fast path). Longer numbers, and
-    // any platform that may evaluate doubles in extended precision, go through a
-    // stream in the classic locale, which is correctly rounded too but slow.
-    inline bool parseOptionalDouble(const char*& p, double& value)
-    {
-      skipWhitespace(p);
-      if (*p == '\0' || *p == '#') {
-        return false;
-      }
-
-      const char* q = p;
-      const bool negative = *q == '-';
-      if (*q == '-' || *q == '+') {
-        ++q;
-      }
-      if (q[0] == '0' && (q[1] == 'x' || q[1] == 'X'))
-        throw std::runtime_error(fmt::format(FMT_STRING("Can't read the number at '{}': hexadecimal numbers are not supported."), p));
-
-      unsigned long long digits = 0;
-      int numDigits = 0;
-      int numFractionDigits = 0;
-      for (; isDigit(*q); ++q, ++numDigits) {
-        if (numDigits < 18)
-          digits = digits * 10 + static_cast<unsigned long long>(*q - '0');
-      }
-      if (*q == '.' && (numDigits > 0 || isDigit(q[1]))) {
-        ++q;
-        for (; isDigit(*q); ++q, ++numDigits, ++numFractionDigits) {
-          if (numDigits < 18)
-            digits = digits * 10 + static_cast<unsigned long long>(*q - '0');
-        }
-      }
-      if (numDigits == 0) {
-        if (skipWord(q, "infinity") || skipWord(q, "inf")) {
-          value = negative ? -std::numeric_limits<double>::infinity() : std::numeric_limits<double>::infinity();
-        } else if (skipWord(q, "nan")) {
-          value = std::numeric_limits<double>::quiet_NaN();
-        } else {
-          return false;
-        }
-        p = q;
-        return true;
-      }
-
-      int exponent = 0;
-      if (*q == 'e' || *q == 'E') {
-        const char* e = q + 1;
-        const bool negativeExponent = *e == '-';
-        if (*e == '-' || *e == '+') {
-          ++e;
-        }
-        if (isDigit(*e)) {
-          for (; isDigit(*e); ++e) {
-            if (exponent < 100000)
-              exponent = exponent * 10 + (*e - '0');
-          }
-          if (negativeExponent)
-            exponent = -exponent;
-          q = e;
-        }
-      }
-
-#if defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD == 0
-      static const double powersOfTen[] = { 1e0, 1e1, 1e2, 1e3, 1e4, 1e5, 1e6, 1e7, 1e8, 1e9, 1e10, 1e11, 1e12, 1e13, 1e14, 1e15, 1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22 };
-      const int power = exponent - numFractionDigits;
-      if (numDigits <= 15 && power >= -22 && power <= 22) {
-        const double magnitude = power < 0 ? static_cast<double>(digits) / powersOfTen[-power] : static_cast<double>(digits) * powersOfTen[power];
-        value = negative ? -magnitude : magnitude;
-        p = q;
-        return true;
-      }
-#endif
-
-      std::istringstream number(std::string(p, q));
-      number.imbue(std::locale::classic());
-      double parsed = 0.0;
-      number >> parsed;
-      // The text is a well-formed number, so a failure says it is out of range: the
-      // stream then leaves the largest double for one too large, and zero or the
-      // nearest tiny double for one too small.
-      if (number.fail() && std::abs(parsed) >= std::numeric_limits<double>::max())
-        parsed = negative ? -std::numeric_limits<double>::infinity() : std::numeric_limits<double>::infinity();
-      value = parsed;
-      p = q;
-      return true;
-    }
-
     // Node weights feed the flow like link weights, so they get the same check as
     // StateNetwork::addLink: NaN and infinity passed here and surfaced later as a
     // degenerate-flow error, or not at all (#1437).
@@ -253,11 +96,6 @@ namespace input {
     {
       if (!std::isfinite(weight) || weight < 0)
         throw std::runtime_error(fmt::format(FMT_STRING("Node weight must be finite and non-negative, got {} for {} {} from line '{}'"), weight, kind, id, line));
-    }
-
-    inline bool endsNumber(char c)
-    {
-      return c == '\0' || c == '#' || isInputWhitespace(c);
     }
 
     // Reads the weight that may stand at `p` and says whether there is one, with
@@ -317,11 +155,11 @@ namespace input {
       if (!endsNumber(*p) && *p != '\"')
         throw std::runtime_error(fmt::format(FMT_STRING("Can't read the state node on line '{}': the physical node id before '{}' must be followed by a blank."), line, p));
 
-      auto nameStart = line.find_first_of('\"', static_cast<std::size_t>(p - line.c_str()));
-      auto nameEnd = line.find_last_of('\"');
-      if (nameStart < nameEnd) {
-        parsed.node.name = line.substr(nameStart + 1, nameEnd - nameStart - 1);
-        p = line.c_str() + nameEnd + 1;
+      std::string name;
+      const char* const afterName = readQuotedName(line, static_cast<std::size_t>(p - line.c_str()), name);
+      if (afterName != nullptr) {
+        parsed.node.name = std::move(name);
+        p = afterName;
       }
       parsed.hasWeight = parseNodeWeight(p, parsed.node.weight, "state node", parsed.node.id, line);
       return parsed;
@@ -359,29 +197,13 @@ namespace input {
       return link;
     }
 
-    inline InsensitiveStringSet generalValidHeadings()
-    {
-      return { "*vertices", "*states", "*multilayer", "*multiplex", "*intra", "*inter", "*paths", "*edges", "*arcs", "*links", "*contexts", "*bipartite" };
-    }
-
-    inline InsensitiveStringSet generalIgnoredHeadings()
-    {
-      return { "*contexts" };
-    }
-
     template <typename Sink>
-    std::string parseVertices(std::istream& file, const std::string&, Sink& sink, ParseProgress& progress)
+    std::string parseVertices(std::istream& file, Sink& sink, ParseProgress& progress)
     {
       Console::detail(1, "parsing vertices");
-      std::string line;
-      while (!std::getline(file, line).fail()) {
-        if (io::isBlank(line) || line[0] == '#')
-          continue;
-
-        if (line[0] == '*')
-          break;
-
-        const std::string fullLine = line; // line is cut after a quoted name below
+      RowReader rows(file);
+      while (rows.next()) {
+        const std::string& line = rows.line();
         std::istringstream extractor(line);
         ParsedVertex vertex;
         std::string idToken;
@@ -392,72 +214,55 @@ namespace input {
         if (!io::parseNonNegativeInteger(idToken, vertex.id))
           throw std::runtime_error(fmt::format(FMT_STRING("Can't parse node id '{}' from line '{}': expected a non-negative integer no greater than {}"), idToken, line, std::numeric_limits<unsigned int>::max()));
 
-        auto nameStart = line.find_first_of('\"');
-        auto nameEnd = line.find_last_of('\"');
-        if (nameStart < nameEnd) {
-          vertex.name = line.substr(nameStart + 1, nameEnd - nameStart - 1);
-          line = line.substr(nameEnd + 1);
-          extractor.clear();
-          extractor.str(line);
-        } else {
+        std::string unquotedRest;
+        const char* rest = readQuotedName(line, 0, vertex.name);
+        if (rest == nullptr) {
           if (!(extractor >> vertex.name))
             throw std::runtime_error(fmt::format(FMT_STRING("Can't parse node name from line '{}'"), line));
+          std::getline(extractor, unquotedRest);
+          rest = unquotedRest.c_str();
         }
-        std::string rest;
-        std::getline(extractor, rest);
-        vertex.hasWeight = parseNodeWeight(rest.c_str(), vertex.weight, "node", vertex.id, fullLine);
+        vertex.hasWeight = parseNodeWeight(rest, vertex.weight, "node", vertex.id, line);
 
         sink.onPhysicalNode(vertex);
         ++progress.numPhysicalNodes;
       }
       Console::detail(1, "{} physical nodes added", progress.numPhysicalNodes);
-      return line;
+      return rows.heading();
     }
 
     template <typename Sink>
-    std::string parseStateNodes(std::istream& file, const std::string&, Sink& sink)
+    std::string parseStateNodes(std::istream& file, Sink& sink)
     {
       Console::detail(1, "parsing state nodes");
       unsigned int numStateNodesFound = 0;
-      std::string line;
-      while (!std::getline(file, line).fail()) {
-        if (io::isBlank(line) || line[0] == '#')
-          continue;
-
-        if (line[0] == '*')
-          break;
-
-        auto stateNode = parseStateNode(line);
+      RowReader rows(file);
+      while (rows.next()) {
+        auto stateNode = parseStateNode(rows.line());
         sink.onStateNode(stateNode);
         ++numStateNodesFound;
       }
       Console::detail(1, "{} state nodes added", numStateNodesFound);
-      return line;
+      return rows.heading();
     }
 
     template <typename Sink>
     std::string parseLinks(std::istream& file, Sink& sink, ParseProgress& progress)
     {
       bool parsingLinks = false;
-      std::string line;
-      while (!std::getline(file, line).fail()) {
-        if (io::isBlank(line) || line[0] == '#')
-          continue;
-
-        if (line[0] == '*')
-          break;
-
+      RowReader rows(file);
+      while (rows.next()) {
         if (!parsingLinks) {
           parsingLinks = true;
           Console::detail(1, "parsing links");
         }
 
-        sink.onLink(parseLink(line));
+        sink.onLink(parseLink(rows.line()));
         ++progress.numLinks;
       }
       if (parsingLinks)
         Console::detail(1, "{} links", progress.numLinks);
-      return line;
+      return rows.heading();
     }
 
     template <typename Sink>
@@ -469,15 +274,9 @@ namespace input {
         Console::detail(1, "creating matchable state ids: nodeId << (log2({}) + 1) | layerId", options.matchableMultilayerIds);
       }
 
-      std::string line;
-      while (!std::getline(file, line).fail()) {
-        if (io::isBlank(line) || line[0] == '#')
-          continue;
-
-        if (line[0] == '*')
-          break;
-
-        const auto link = parseMultilayerLink(line);
+      RowReader rows(file);
+      while (rows.next()) {
+        const auto link = parseMultilayerLink(rows.line());
         sink.onMultilayerLink(link);
         progress.layers.insert(link.sourceLayer);
         progress.layers.insert(link.targetLayer);
@@ -490,7 +289,7 @@ namespace input {
       Console::detail(1, "{} links in {} layers", progress.numIntraLayerLinks + progress.numInterLayerLinks, progress.layers.size());
       Console::detail(1, "{} intra-layer links", progress.numIntraLayerLinks);
       Console::detail(1, "{} inter-layer links", progress.numInterLayerLinks);
-      return line;
+      return rows.heading();
     }
 
     template <typename Sink>
@@ -502,43 +301,31 @@ namespace input {
         Console::detail(1, "creating matchable state ids: nodeId << (log2({}) + 1) | layerId", options.matchableMultilayerIds);
       }
 
-      std::string line;
-      while (!std::getline(file, line).fail()) {
-        if (io::isBlank(line) || line[0] == '#')
-          continue;
-
-        if (line[0] == '*')
-          break;
-
-        const auto link = parseMultilayerIntraLink(line);
+      RowReader rows(file);
+      while (rows.next()) {
+        const auto link = parseMultilayerIntraLink(rows.line());
         sink.onMultilayerIntraLink(link);
         progress.layers.insert(link.layer);
         ++progress.numIntraLayerLinks;
       }
       Console::detail(1, "{} intra-layer links", progress.numIntraLayerLinks);
-      return line;
+      return rows.heading();
     }
 
     template <typename Sink>
     std::string parseMultilayerInterLinks(std::istream& file, Sink& sink, ParseProgress& progress)
     {
       Console::detail(1, "parsing inter-layer links");
-      std::string line;
-      while (!std::getline(file, line).fail()) {
-        if (io::isBlank(line) || line[0] == '#')
-          continue;
-
-        if (line[0] == '*')
-          break;
-
-        const auto link = parseMultilayerInterLink(line);
+      RowReader rows(file);
+      while (rows.next()) {
+        const auto link = parseMultilayerInterLink(rows.line());
         sink.onMultilayerInterLink(link);
         progress.layers.insert(link.sourceLayer);
         progress.layers.insert(link.targetLayer);
         ++progress.numInterLayerLinks;
       }
       Console::detail(1, "{} inter-layer links", progress.numInterLayerLinks);
-      return line;
+      return rows.heading();
     }
 
     template <typename Sink>
@@ -554,77 +341,61 @@ namespace input {
 
       Console::detail(1, "using bipartite start id {}", bipartiteStartId);
       sink.onBipartiteStart(bipartiteStartId);
-      std::string line;
-      while (!std::getline(file, line).fail()) {
-        if (io::isBlank(line) || line[0] == '#')
-          continue;
-
-        if (line[0] == '*')
-          break;
-
-        sink.onBipartiteLink(line, parseLink(line));
+      RowReader rows(file);
+      while (rows.next()) {
+        sink.onBipartiteLink(rows.line(), parseLink(rows.line()));
       }
-      return line;
+      return rows.heading();
     }
 
     inline std::string ignoreSection(std::istream& file, const std::string& heading)
     {
       Console::note(0, "Ignoring unrecognized section '{}'.", heading);
-      std::string line;
-      while (!std::getline(file, line).fail()) {
-        if (line[0] == '*')
-          break;
-      }
-      return line;
+      RowReader rows(file);
+      while (rows.next()) {}
+      return rows.heading();
     }
 
     template <typename Sink>
-    void parseNetwork(InputFile& file,
-                      const InsensitiveStringSet& validHeadings,
-                      const InsensitiveStringSet& ignoreHeadings,
-                      Sink& sink,
-                      const NetworkInputOptions& options,
-                      const std::string& startHeading = "")
+    void parseNetwork(InputFile& file, Sink& sink, const NetworkInputOptions& options)
     {
       std::istream& input = file.stream();
       ParseProgress progress;
 
-      std::string heading = !startHeading.empty() ? startHeading : parseLinks(input, sink, progress);
+      std::string heading = parseLinks(input, sink, progress);
 
-      while (!heading.empty() && heading[0] == '*') {
-        std::string headingLowerCase = io::tolower(io::firstWord(heading));
-        if (validHeadings.count(headingLowerCase) == 0) {
-          throw std::runtime_error(fmt::format(FMT_STRING("Unrecognized heading in network file: '{}'."), headingLowerCase));
-        }
-        bool shouldIgnoreHeading = ignoreHeadings.count(headingLowerCase) > 0;
-        if (!shouldIgnoreHeading && headingLowerCase == "*vertices") {
-          heading = parseVertices(input, heading, sink, progress);
-        } else if (!shouldIgnoreHeading && headingLowerCase == "*states") {
-          heading = parseStateNodes(input, heading, sink);
-        } else if (!shouldIgnoreHeading && headingLowerCase == "*edges") {
+      while (!heading.empty()) {
+        const std::string name = io::tolower(io::firstWord(heading));
+        if (name == "*vertices") {
+          heading = parseVertices(input, sink, progress);
+        } else if (name == "*states") {
+          heading = parseStateNodes(input, sink);
+        } else if (name == "*edges") {
           if (!options.undirectedLinks) {
             Log() << "\n";
             Console::note(0, "Links marked as undirected but parsed as directed.");
           }
           heading = parseLinks(input, sink, progress);
-        } else if (!shouldIgnoreHeading && headingLowerCase == "*arcs") {
+        } else if (name == "*arcs") {
           if (options.undirectedLinks) {
             Log() << "\n";
             Console::note(0, "Links marked as directed but parsed as undirected.");
           }
           heading = parseLinks(input, sink, progress);
-        } else if (!shouldIgnoreHeading && headingLowerCase == "*links") {
+        } else if (name == "*links") {
           heading = parseLinks(input, sink, progress);
-        } else if (!shouldIgnoreHeading && (headingLowerCase == "*multilayer" || headingLowerCase == "*multiplex")) {
+        } else if (name == "*multilayer" || name == "*multiplex") {
           heading = parseMultilayerLinks(input, sink, options, progress);
-        } else if (!shouldIgnoreHeading && headingLowerCase == "*intra") {
+        } else if (name == "*intra") {
           heading = parseMultilayerIntraLinks(input, sink, options, progress);
-        } else if (!shouldIgnoreHeading && headingLowerCase == "*inter") {
+        } else if (name == "*inter") {
           heading = parseMultilayerInterLinks(input, sink, progress);
-        } else if (!shouldIgnoreHeading && headingLowerCase == "*bipartite") {
+        } else if (name == "*bipartite") {
           heading = parseBipartiteLinks(input, heading, sink);
+        } else if (name == "*contexts" || name == "*paths") {
+          heading = ignoreSection(input, name);
         } else {
-          heading = ignoreSection(input, headingLowerCase);
+          throw std::runtime_error(fmt::format(FMT_STRING("Unrecognized heading in network file: '{}'."), name));
         }
       }
 
@@ -637,7 +408,7 @@ namespace input {
   void parseNetworkInput(InputFile& file, Sink& sink, const NetworkInputOptions& options)
   {
     Console::detail(1, "parsing {} network from {}", options.undirectedLinks ? "undirected" : "directed", file.path());
-    detail::parseNetwork(file, detail::generalValidHeadings(), detail::generalIgnoredHeadings(), sink, options);
+    detail::parseNetwork(file, sink, options);
   }
 
   template <typename Sink>
@@ -652,17 +423,11 @@ namespace input {
   {
     const auto& filename = file.path();
     Console::detail(1, "parsing meta data from {}", filename);
-    std::istream& input = file.stream();
-    std::string line;
     unsigned int numMetaDataColumns = 0;
     unsigned int numMetaDataRows = 0;
-    while (!std::getline(input, line).fail()) {
-      if (io::isBlank(line) || line[0] == '#')
-        continue;
-
-      if (line[0] == '*')
-        break;
-
+    detail::RowReader rows(file.stream());
+    while (rows.next()) {
+      const std::string& line = rows.line();
       std::istringstream extractor(line);
       unsigned int nodeId = 0;
       std::string nodeIdToken;
