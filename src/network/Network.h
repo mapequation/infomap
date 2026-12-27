@@ -10,7 +10,7 @@
 #ifndef NETWORK_H_
 #define NETWORK_H_
 
-#include "../io/Config.h"
+#include "../config/Config.h"
 #ifndef SWIG
 #include "InitialPartition.h"
 #include "InputFile.h"

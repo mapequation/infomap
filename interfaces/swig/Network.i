@@ -4,7 +4,7 @@
 /* Includes the header in the wrapper code */
 #include "src/network/Network.h"
 #include "src/network/NetworkColumns.h"
-#include "src/io/NetworkOutput.h"
+#include "src/output/NetworkOutput.h"
 %}
 
 %include "std_string.i"

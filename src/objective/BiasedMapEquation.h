@@ -11,7 +11,7 @@
 #define BIASED_MAPEQUATION_H_
 
 #include "MapEquation.h"
-#include "FlowData.h"
+#include "../core/FlowData.h"
 #include <ostream>
 #include <vector>
 

@@ -11,7 +11,7 @@
 #define SUB_PARTITION_H_
 
 #include "../core/InfoNode.h"
-#include "../io/Config.h"
+#include "../config/Config.h"
 
 namespace infomap {
 

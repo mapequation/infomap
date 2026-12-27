@@ -9,7 +9,7 @@
 
 #include "ResultTables.h"
 #include "../core/iterators/InfomapIterator.h"
-#include "../io/PartitionResult.h"
+#include "../output/PartitionResult.h"
 #include "../network/StateNetwork.h"
 #include "../utils/infomath.h"
 

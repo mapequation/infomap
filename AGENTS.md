@@ -34,13 +34,16 @@ not in this file.
 ## Source Of Truth
 
 - `src/` owns runtime behavior
+- each folder in `src/` is a layer, and a file may include only its own layer and those below it. From the
+  bottom up: `utils`, `config` (options and settings), `network` (input and links), `flow`, `core` (the module
+  tree), `objective` (the map equations), `search`, `output` and `run`. `scripts/check_layers.py` checks it
 - `README.rst` is the main repository and Python-docs landing-page source
 - `interfaces/js/README.md` is the source README for the public npm package
 - `interfaces/python/source/` owns the published Python docs source
 - `interfaces/python/generated/` and `interfaces/python/src/infomap/_swig.py` are tracked Python wrapper outputs
 - `scripts/generate_binding_options.py` (`make build-binding-options`) generates
   the option surface from the C++ parameter catalog
-  (`src/io/ParameterCatalog.cpp` + `interfaces/parameters/overrides.json`). The
+  (`src/config/ParameterCatalog.cpp` + `interfaces/parameters/overrides.json`). The
   option surface is the whole of `interfaces/python/src/infomap/_options.py`,
   the marked signature block in `interfaces/python/src/infomap/_facade.py`,
   `interfaces/parameters/policy.md`, and the R/TS option files. Edit the

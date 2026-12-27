@@ -257,10 +257,6 @@ setup(
             include_dirs=[
                 repo_rel(REPO_ROOT),
                 repo_rel(REPO_ROOT / "src"),
-                repo_rel(REPO_ROOT / "src" / "core"),
-                repo_rel(REPO_ROOT / "src" / "core" / "iterators"),
-                repo_rel(REPO_ROOT / "src" / "io"),
-                repo_rel(REPO_ROOT / "src" / "utils"),
                 repo_rel(REPO_ROOT / "vendor" / "nlohmann_json" / "include"),
                 repo_rel(REPO_ROOT / "vendor" / "fmt" / "include"),
             ],

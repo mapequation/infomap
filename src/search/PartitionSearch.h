@@ -15,10 +15,10 @@
 #include "../core/FlowData.h"
 #include "../core/InfoEdge.h"
 #include "../core/InfoNode.h"
-#include "../core/MapEquationBase.h"
+#include "../objective/MapEquationBase.h"
 #include "../core/ModuleTree.h"
 #include "../core/VirtualLeafEdges.h"
-#include "../io/Config.h"
+#include "../config/Config.h"
 #include "../network/ClusterMap.h"
 #include "../utils/Random.h"
 

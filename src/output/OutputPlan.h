@@ -10,7 +10,7 @@
 #ifndef OUTPUT_PLAN_H_
 #define OUTPUT_PLAN_H_
 
-#include "OutputFormats.h"
+#include "../config/OutputFormats.h"
 
 #include <cstdint>
 #include <string>

@@ -1,9 +1,9 @@
 #include "vendor/doctest.h"
 
 #include "Infomap.h"
-#include "io/Output.h"
-#include "io/RunMetadata.h"
-#include "io/OutputView.h"
+#include "output/Output.h"
+#include "output/RunMetadata.h"
+#include "output/OutputView.h"
 #include "utils/convert.h"
 
 #include "TestUtils.h"

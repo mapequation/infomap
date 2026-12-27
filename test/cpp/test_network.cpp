@@ -1,6 +1,6 @@
 #include "vendor/doctest.h"
 
-#include "io/Config.h"
+#include "config/Config.h"
 #include "network/Network.h"
 #include "network/InputFile.h"
 #include "network/InputNumbers.h"
@@ -9,7 +9,7 @@
 #include "network/NetworkSink.h"
 #include "network/NetworkSource.h"
 #include "network/JsonNetworkInputParser.h"
-#include "io/RunMetadata.h"
+#include "output/RunMetadata.h"
 
 #include "TestUtils.h"
 

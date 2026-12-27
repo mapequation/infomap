@@ -8,7 +8,7 @@
  ******************************************************************************/
 
 #include "vendor/doctest.h"
-#include "io/FileSystem.h"
+#include "utils/FileSystem.h"
 #include "Infomap.h"
 #include "TestUtils.h"
 

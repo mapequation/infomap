@@ -13,8 +13,8 @@
 #include "../utils/format.h"
 #include "../utils/infomath.h"
 #include "../network/StateNetwork.h"
-#include "../io/Config.h"
-#include "../io/InfomapError.h"
+#include "../config/Config.h"
+#include "../utils/InfomapError.h"
 #include <algorithm>
 #include <cmath>
 #include <iterator>

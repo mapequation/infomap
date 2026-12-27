@@ -12,7 +12,7 @@
 #include "../utils/convert.h"
 #include "../utils/format.h"
 #include "../network/StateNetwork.h"
-#include "../io/Config.h"
+#include "../config/Config.h"
 
 namespace infomap {
 

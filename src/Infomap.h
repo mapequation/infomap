@@ -13,7 +13,7 @@
 #include "network/NetworkColumns.h"
 #include "run/InfomapBase.h"
 #include "run/ResultTables.h"
-#include "io/Config.h"
+#include "config/Config.h"
 
 #include <string>
 #include <utility>
@@ -91,7 +91,7 @@ public:
   void setBipartiteStartId(unsigned int startId) { m_network.setBipartiteStartId(startId); }
 #endif
 
-  // See provenanceJson() in io/Output.h: everything a caller needs to log or
+  // See provenanceJson() in output/Output.h: everything a caller needs to log or
   // reproduce this run, as one JSON string the bindings parse.
   std::string provenanceJson() const { return infomap::provenanceJson(getConfig(), m_run); }
 

@@ -9,7 +9,7 @@
 #ifndef ROW_BUFFER_H_
 #define ROW_BUFFER_H_
 
-#include "../utils/format.h"
+#include "format.h"
 
 #include <cstddef>
 #include <iterator>

@@ -11,11 +11,11 @@
 #define OPTIMIZER_START_H_
 
 #include "OptimizerFor.h"
-#include "../core/MapEquation.h"
+#include "../objective/MapEquation.h"
 #include "../utils/HugePages.h"
 #include "../utils/Log.h"
 #if INFOMAP_CHECK_INVARIANTS
-#include "../io/InfomapError.h"
+#include "../utils/InfomapError.h"
 #include "../utils/format.h"
 #endif
 

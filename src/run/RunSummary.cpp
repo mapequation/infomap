@@ -9,7 +9,7 @@
 
 #include "RunSummary.h"
 #include "RunResult.h"
-#include "../io/PartitionResult.h"
+#include "../output/PartitionResult.h"
 #include "../network/StateNetwork.h"
 #include "../utils/Console.h"
 #include "../utils/Date.h"

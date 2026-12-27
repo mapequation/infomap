@@ -10,7 +10,7 @@
 #ifndef META_COLLECTION_H_
 #define META_COLLECTION_H_
 
-#include "infomath.h"
+#include "../utils/infomath.h"
 #include <ostream>
 #include <algorithm>
 #include <utility>

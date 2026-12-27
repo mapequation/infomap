@@ -10,7 +10,7 @@
 #ifndef RELAX_LIMITS_H_
 #define RELAX_LIMITS_H_
 
-#include "../io/Config.h"
+#include "../config/Config.h"
 #include "../utils/Console.h"
 
 #include <algorithm>

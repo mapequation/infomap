@@ -36,7 +36,7 @@
 #include <unistd.h>
 
 #include "Infomap.h"
-#include "io/InfomapError.h"
+#include "utils/InfomapError.h"
 
 namespace {
 

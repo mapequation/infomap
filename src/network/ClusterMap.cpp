@@ -8,7 +8,7 @@
  ******************************************************************************/
 
 #include "ClusterMap.h"
-#include "../io/InfomapError.h"
+#include "../utils/InfomapError.h"
 #include "InputRows.h"
 #include "../utils/Log.h"
 #include "../utils/Console.h"

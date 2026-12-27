@@ -8,7 +8,7 @@
  ******************************************************************************/
 
 #include "RunMetadata.h"
-#include "Config.h"
+#include "../config/Config.h"
 #include "OutputPlan.h"
 #include "RunMetadataJson.h"
 #include "../utils/format.h"

@@ -8,7 +8,7 @@
  ******************************************************************************/
 
 #include "OutputArtifacts.h"
-#include "Config.h"
+#include "../config/Config.h"
 #include "NetworkOutput.h"
 #include "Output.h"
 #include "PartitionResult.h"

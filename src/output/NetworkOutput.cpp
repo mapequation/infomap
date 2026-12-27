@@ -8,9 +8,9 @@
  ******************************************************************************/
 
 #include "NetworkOutput.h"
-#include "Config.h"
-#include "RowBuffer.h"
-#include "SafeFile.h"
+#include "../config/Config.h"
+#include "../utils/RowBuffer.h"
+#include "../utils/SafeFile.h"
 #include "../version.h"
 #include "../network/Network.h"
 

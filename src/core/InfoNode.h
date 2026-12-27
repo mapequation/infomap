@@ -17,7 +17,7 @@
 #endif
 #include "iterators/treeIterators.h"
 #include "iterators/IterWrapper.h"
-#include "../utils/MetaCollection.h"
+#include "MetaCollection.h"
 #include "../utils/SlimVector.h"
 
 #include <stdexcept>

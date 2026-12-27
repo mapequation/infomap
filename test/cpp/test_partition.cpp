@@ -3,9 +3,9 @@
 #include "Infomap.h"
 #include "network/ClusterMap.h"
 #include "search/PartitionInput.h"
-#include "io/InfomapError.h"
-#include "io/Output.h"
-#include "io/PerLevelCodelength.h"
+#include "utils/InfomapError.h"
+#include "output/Output.h"
+#include "output/PerLevelCodelength.h"
 #include "search/ModuleSnapshot.h"
 
 #include "TestUtils.h"

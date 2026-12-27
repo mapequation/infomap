@@ -1,7 +1,7 @@
 #ifndef INFOMAP_FEATURES_H
 #define INFOMAP_FEATURES_H
 
-#include "../utils/convert.h"
+#include "convert.h"
 
 #include <string>
 #include <vector>

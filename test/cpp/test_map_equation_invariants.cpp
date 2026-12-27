@@ -1,14 +1,14 @@
 #include "TestUtils.h"
-#include "core/BiasedMapEquation.h"
-#include "core/MapEquation.h"
-#include "core/MemMapEquation.h"
-#include "core/MetaMapEquation.h"
+#include "objective/BiasedMapEquation.h"
+#include "objective/MapEquation.h"
+#include "objective/MemMapEquation.h"
+#include "objective/MetaMapEquation.h"
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
-#include "core/RegularizedMultilayerMapEquation.h"
+#include "objective/RegularizedMultilayerMapEquation.h"
 #endif
 #include "search/OptimizerFor.h"
 #include "search/SearchInvariants.h"
-#include "io/InfomapError.h"
+#include "utils/InfomapError.h"
 
 #include <algorithm>
 #include <cmath>

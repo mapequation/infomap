@@ -10,7 +10,7 @@
 #include "FlowCalculatorIteration.h"
 #include "../utils/Console.h"
 #include "../utils/Log.h"
-#include "../io/Config.h"
+#include "../config/Config.h"
 
 #include <algorithm>
 #include <array>

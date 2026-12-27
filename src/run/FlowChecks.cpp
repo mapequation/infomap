@@ -9,8 +9,8 @@
 
 #include "FlowChecks.h"
 #include "../core/InfoNode.h"
-#include "../io/Config.h"
-#include "../io/InfomapError.h"
+#include "../config/Config.h"
+#include "../utils/InfomapError.h"
 #include "../network/Network.h"
 #include "../utils/Console.h"
 #include "../utils/format.h"

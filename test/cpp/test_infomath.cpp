@@ -1,6 +1,6 @@
 #include "vendor/doctest.h"
 
-#include "utils/MetaCollection.h"
+#include "core/MetaCollection.h"
 #include "utils/infomath.h"
 
 #include <cmath>

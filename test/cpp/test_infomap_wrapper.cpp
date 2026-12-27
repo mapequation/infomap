@@ -1,9 +1,9 @@
 #include "vendor/doctest.h"
 
 #include "Infomap.h"
-#include "io/InfomapError.h"
-#include "io/OutputArtifacts.h"
-#include "io/OutputView.h"
+#include "utils/InfomapError.h"
+#include "output/OutputArtifacts.h"
+#include "output/OutputView.h"
 #include "utils/FaultInjection.h"
 #include "utils/Log.h"
 

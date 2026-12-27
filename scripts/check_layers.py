@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that the parts of src/ depend on each other in one direction only.
 
-Every file belongs to one layer, and may include files of its own layer and of the
+Every folder is a layer. A file may include files of its own layer and of the
 layers below it. KNOWN lists the includes that point upward today. A new one fails the
 check, and so does an entry that is no longer needed, so the list can only get shorter.
 
@@ -13,63 +13,25 @@ from __future__ import annotations
 import argparse
 import re
 import sys
-from fnmatch import fnmatch
 from pathlib import Path, PurePosixPath
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 
-# From the bottom up. The first pattern that matches a file decides its layer.
-LAYERS: list[tuple[str, tuple[str, ...]]] = [
-    (
-        "run",
-        ("main.cpp", "Infomap.h", "run/*"),
-    ),
-    ("flow", ("flow/*",)),
-    (
-        "utilities",
-        (
-            "utils/*",
-            "version.h",
-            "io/Features.h",
-            "io/FileSystem.*",
-            "io/InfomapError.h",
-            "io/RowBuffer.h",
-            "io/SafeFile.*",
-        ),
-    ),
-    (
-        "settings",
-        (
-            "io/CommandLineOption.h",
-            "io/Config.*",
-            "io/ConfigRules.*",
-            "io/OutputFormats.*",
-            "io/ParameterCatalog.*",
-            "io/ParameterSpecBuilder.h",
-            "io/ParsedOption.h",
-            "io/ProgramInterface.*",
-            "io/ShellCompletion.*",
-        ),
-    ),
-    (
-        "output",
-        (
-            "io/JsonOutput.cpp",
-            "io/JsonRowWriter.h",
-            "io/Output*",
-            "io/NetworkOutput.*",
-            "io/PartitionResult.h",
-            "io/PerLevelCodelength.*",
-            "io/RunMetadata.*",
-            "io/RunMetadataJson.h",
-            "io/RunRecord.h",
-        ),
-    ),
-    ("network", ("network/*",)),
-    ("search", ("search/*",)),
-    ("tree", ("core/*",)),
-]
-ORDER = ("utilities", "settings", "network", "flow", "tree", "search", "output", "run")
+# Each folder is a layer, from the bottom up.
+ORDER = (
+    "utils",
+    "config",
+    "network",
+    "flow",
+    "core",
+    "objective",
+    "search",
+    "output",
+    "run",
+)
+
+# The layers of the files that lie directly in src/
+TOP_FILES = {"version.h": "utils", "main.cpp": "run", "Infomap.h": "run"}
 
 # Includes that point upward and are left as they are
 KNOWN: set[tuple[str, str]] = set()
@@ -79,10 +41,8 @@ INCLUDE = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.MULTILINE)
 
 def layer_of(path: str) -> str | None:
     """The layer of a file, given relative to src/."""
-    for name, patterns in LAYERS:
-        if any(fnmatch(path, pattern) for pattern in patterns):
-            return name
-    return None
+    folder = path.partition("/")[0]
+    return folder if folder in ORDER else TOP_FILES.get(path)
 
 
 def normalized(path: PurePosixPath) -> str:
@@ -119,7 +79,7 @@ def check(
 ) -> tuple[list[str], list[tuple[str, str]]]:
     """Return the problems, and the includes that point upward."""
     problems = [
-        f"src/{name}: belongs to no layer\n    Fix: add it to LAYERS in scripts/check_layers.py."
+        f"src/{name}: belongs to no layer\n    Fix: move it to the folder of its layer, or add the folder to ORDER in scripts/check_layers.py."
         for name in graph
         if layer_of(name) is None
     ]
