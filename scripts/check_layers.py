@@ -50,6 +50,7 @@ LAYERS: list[tuple[str, tuple[str, ...]]] = [
         "output",
         (
             "io/Output*",
+            "io/NetworkOutput.*",
             "io/PerLevelCodelength.cpp",
             "io/RunMetadata.*",
             "io/RunReport.*",

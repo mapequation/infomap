@@ -42,10 +42,10 @@ public:
 
   input::NetworkInputOptions inputOptions() const
   {
-    return { m_network.m_config.isUndirectedClustering(), m_network.m_config.matchableMultilayerIds };
+    return { m_network.config().isUndirectedClustering(), m_network.config().matchableMultilayerIds };
   }
 
-  void onFileInput() { m_network.m_haveFileInput = true; }
+  void onFileInput() { m_network.setHaveFileInput(); }
 
   void onNetworkParsed()
   {
@@ -55,7 +55,7 @@ public:
   void onPhysicalNode(const input::ParsedVertex& vertex)
   {
     if (vertex.hasWeight) {
-      m_network.m_haveNodeWeights = true;
+      m_network.setHaveNodeWeights();
     }
     addParsedVertex(m_network, vertex);
   }
@@ -63,9 +63,9 @@ public:
   void onStateNode(const input::ParsedStateNode& parsed)
   {
     const auto& stateNode = parsed.node;
-    m_network.m_higherOrderInputMethodCalled = true;
+    m_network.setHaveHigherOrderInput();
     if (parsed.hasWeight) {
-      m_network.m_haveStateNodeWeights = true;
+      m_network.setHaveStateNodeWeights();
     }
     m_network.addStateNode(stateNode);
     m_network.addPhysicalNode(stateNode.physicalId);
@@ -78,7 +78,7 @@ public:
 
   void onMultilayerLink(const input::ParsedMultilayerLink& link)
   {
-    if (m_network.m_config.regularized) {
+    if (m_network.config().regularized) {
       throw std::runtime_error("Regularized multilayer flow requires *Intra/*Inter input; explicit *Multilayer input is not supported with --regularized.");
     }
     m_network.addMultilayerLink(link.sourceLayer, link.sourceNode, link.targetLayer, link.targetNode, link.weight);
@@ -96,16 +96,15 @@ public:
 
   void onBipartiteStart(unsigned int bipartiteStartId)
   {
-    m_network.m_bipartiteStartId = bipartiteStartId;
-    m_network.m_config.bipartite = true;
+    m_network.setBipartiteStartId(bipartiteStartId);
   }
 
   void onBipartiteLink(const std::string& line, const input::ParsedLink& link)
   {
-    bool sourceIsFeature = link.source >= m_network.m_bipartiteStartId;
-    bool targetIsFeature = link.target >= m_network.m_bipartiteStartId;
+    bool sourceIsFeature = link.source >= m_network.bipartiteStartId();
+    bool targetIsFeature = link.target >= m_network.bipartiteStartId();
     if (sourceIsFeature == targetIsFeature) {
-      throw std::runtime_error(fmt::format(FMT_STRING("Bipartite link '{}' must cross bipartite start id {}."), line, m_network.m_bipartiteStartId));
+      throw std::runtime_error(fmt::format(FMT_STRING("Bipartite link '{}' must cross bipartite start id {}."), line, m_network.bipartiteStartId()));
     }
     m_network.addLink(link.source, link.target, link.weight);
   }

@@ -3224,98 +3224,96 @@ SWIG_Python_NonDynamicSetAttr(PyObject *obj, PyObject *name, PyObject *value) {
 #define SWIGTYPE_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_p_t_t swig_types[7]
 #define SWIGTYPE_p_IterWrapperT_infomap__InfoEdge_p_t swig_types[8]
 #define SWIGTYPE_p_LeafNodeIteratorT_infomap__InfoNode_p_t swig_types[9]
-#define SWIGTYPE_p_NodeLinkMap swig_types[10]
-#define SWIGTYPE_p_NodeMap swig_types[11]
-#define SWIGTYPE_p_OutLinkMap swig_types[12]
-#define SWIGTYPE_p_PartitionQueue swig_types[13]
-#define SWIGTYPE_p_PostDepthFirstIteratorT_infomap__InfoNode_p_t swig_types[14]
-#define SWIGTYPE_p_Stopwatch swig_types[15]
-#define SWIGTYPE_p_TreeIteratorT_infomap__InfoNode_const_p_t swig_types[16]
-#define SWIGTYPE_p_TreeIteratorT_infomap__InfoNode_p_t swig_types[17]
-#define SWIGTYPE_p_allocator_type swig_types[18]
-#define SWIGTYPE_p_char swig_types[19]
-#define SWIGTYPE_p_child_iterator swig_types[20]
-#define SWIGTYPE_p_child_iterator_wrapper swig_types[21]
-#define SWIGTYPE_p_const_child_iterator swig_types[22]
-#define SWIGTYPE_p_const_child_iterator_wrapper swig_types[23]
-#define SWIGTYPE_p_const_edge_iterator_wrapper swig_types[24]
-#define SWIGTYPE_p_const_infomap_iterator_wrapper swig_types[25]
-#define SWIGTYPE_p_const_leaf_node_iterator swig_types[26]
-#define SWIGTYPE_p_const_post_depth_first_iterator swig_types[27]
-#define SWIGTYPE_p_const_tree_iterator swig_types[28]
-#define SWIGTYPE_p_difference_type swig_types[29]
-#define SWIGTYPE_p_edge_iterator_wrapper swig_types[30]
-#define SWIGTYPE_p_first_type swig_types[31]
-#define SWIGTYPE_p_infomap__Config swig_types[32]
-#define SWIGTYPE_p_infomap__DeltaFlow swig_types[33]
-#define SWIGTYPE_p_infomap__FlowData swig_types[34]
-#define SWIGTYPE_p_infomap__FlowModel swig_types[35]
-#define SWIGTYPE_p_infomap__InfoEdge swig_types[36]
-#define SWIGTYPE_p_infomap__InfoNode swig_types[37]
-#define SWIGTYPE_p_infomap__InfomapBase swig_types[38]
-#define SWIGTYPE_p_infomap__InfomapIterator swig_types[39]
-#define SWIGTYPE_p_infomap__InfomapIteratorPhysical swig_types[40]
-#define SWIGTYPE_p_infomap__InfomapLeafIterator swig_types[41]
-#define SWIGTYPE_p_infomap__InfomapLeafIteratorPhysical swig_types[42]
-#define SWIGTYPE_p_infomap__InfomapLeafModuleIterator swig_types[43]
-#define SWIGTYPE_p_infomap__InfomapModuleIterator swig_types[44]
-#define SWIGTYPE_p_infomap__InfomapParentIterator swig_types[45]
-#define SWIGTYPE_p_infomap__InfomapWrapper swig_types[46]
-#define SWIGTYPE_p_infomap__InterruptionError swig_types[47]
-#define SWIGTYPE_p_infomap__MemDeltaFlow swig_types[48]
-#define SWIGTYPE_p_infomap__Network swig_types[49]
-#define SWIGTYPE_p_infomap__NodeData swig_types[50]
-#define SWIGTYPE_p_infomap__PhysData swig_types[51]
-#define SWIGTYPE_p_infomap__StateNetwork swig_types[52]
-#define SWIGTYPE_p_infomap__StateNetwork__PhysNode swig_types[53]
-#define SWIGTYPE_p_infomap__StateNetwork__StateNode swig_types[54]
-#define SWIGTYPE_p_infomap__detail__PartitionQueue swig_types[55]
-#define SWIGTYPE_p_infomap__detail__PerLevelStat swig_types[56]
-#define SWIGTYPE_p_infomap_iterator_wrapper swig_types[57]
-#define SWIGTYPE_p_key_type swig_types[58]
-#define SWIGTYPE_p_leaf_node_iterator swig_types[59]
-#define SWIGTYPE_p_mapped_type swig_types[60]
-#define SWIGTYPE_p_p_PyObject swig_types[61]
-#define SWIGTYPE_p_post_depth_first_iterator swig_types[62]
-#define SWIGTYPE_p_second_type swig_types[63]
-#define SWIGTYPE_p_size_t swig_types[64]
-#define SWIGTYPE_p_size_type swig_types[65]
-#define SWIGTYPE_p_std__allocatorT_double_t swig_types[66]
-#define SWIGTYPE_p_std__allocatorT_std__pairT_std__pairT_unsigned_int_unsigned_int_t_const_double_t_t swig_types[67]
-#define SWIGTYPE_p_std__allocatorT_std__pairT_unsigned_int_const_std__string_t_t swig_types[68]
-#define SWIGTYPE_p_std__allocatorT_std__pairT_unsigned_int_const_std__vectorT_unsigned_int_std__allocatorT_unsigned_int_t_t_t_t swig_types[69]
-#define SWIGTYPE_p_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t swig_types[70]
-#define SWIGTYPE_p_std__allocatorT_unsigned_int_t swig_types[71]
-#define SWIGTYPE_p_std__dequeT_infomap__InfoNode_p_std__allocatorT_infomap__InfoNode_p_t_t__size_type swig_types[72]
-#define SWIGTYPE_p_std__dequeT_unsigned_int_t swig_types[73]
-#define SWIGTYPE_p_std__invalid_argument swig_types[74]
-#define SWIGTYPE_p_std__lessT_std__pairT_unsigned_int_unsigned_int_t_t swig_types[75]
-#define SWIGTYPE_p_std__lessT_unsigned_int_t swig_types[76]
-#define SWIGTYPE_p_std__mapT_std__pairT_unsigned_int_unsigned_int_t_double_t swig_types[77]
-#define SWIGTYPE_p_std__mapT_unsigned_int_double_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_double_t_t_t swig_types[78]
-#define SWIGTYPE_p_std__mapT_unsigned_int_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t_t_t_t swig_types[79]
-#define SWIGTYPE_p_std__mapT_unsigned_int_std__string_t swig_types[80]
-#define SWIGTYPE_p_std__mapT_unsigned_int_std__vectorT_int_std__allocatorT_int_t_t_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__vectorT_int_std__allocatorT_int_t_t_t_t_t swig_types[81]
-#define SWIGTYPE_p_std__mapT_unsigned_int_std__vectorT_unsigned_int_t_t swig_types[82]
-#define SWIGTYPE_p_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t swig_types[83]
-#define SWIGTYPE_p_std__ostream swig_types[84]
-#define SWIGTYPE_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t swig_types[85]
-#define SWIGTYPE_p_std__pairT_IdMapT_std__string_t__iterator_bool_t swig_types[86]
-#define SWIGTYPE_p_std__pairT_unsigned_int_unsigned_int_t swig_types[87]
-#define SWIGTYPE_p_std__runtime_error swig_types[88]
-#define SWIGTYPE_p_std__string swig_types[89]
-#define SWIGTYPE_p_std__vectorT_ParsedOption_std__allocatorT_ParsedOption_t_t swig_types[90]
-#define SWIGTYPE_p_std__vectorT_double_t swig_types[91]
-#define SWIGTYPE_p_std__vectorT_infomap__InfoNode_p_std__allocatorT_infomap__InfoNode_p_t_t swig_types[92]
-#define SWIGTYPE_p_std__vectorT_infomap__detail__PerLevelStat_std__allocatorT_infomap__detail__PerLevelStat_t_t swig_types[93]
-#define SWIGTYPE_p_std__vectorT_int_std__allocatorT_int_t_t swig_types[94]
-#define SWIGTYPE_p_std__vectorT_std__string_t swig_types[95]
-#define SWIGTYPE_p_std__vectorT_unsigned_int_std__allocatorT_unsigned_int_t_t swig_types[96]
-#define SWIGTYPE_p_swig__SwigPyIterator swig_types[97]
-#define SWIGTYPE_p_tree_iterator swig_types[98]
-#define SWIGTYPE_p_value_type swig_types[99]
-static swig_type_info *swig_types[101];
-static swig_module_info swig_module = {swig_types, 100, 0, 0, 0, 0};
+#define SWIGTYPE_p_NodeMap swig_types[10]
+#define SWIGTYPE_p_PartitionQueue swig_types[11]
+#define SWIGTYPE_p_PostDepthFirstIteratorT_infomap__InfoNode_p_t swig_types[12]
+#define SWIGTYPE_p_Stopwatch swig_types[13]
+#define SWIGTYPE_p_TreeIteratorT_infomap__InfoNode_const_p_t swig_types[14]
+#define SWIGTYPE_p_TreeIteratorT_infomap__InfoNode_p_t swig_types[15]
+#define SWIGTYPE_p_allocator_type swig_types[16]
+#define SWIGTYPE_p_char swig_types[17]
+#define SWIGTYPE_p_child_iterator swig_types[18]
+#define SWIGTYPE_p_child_iterator_wrapper swig_types[19]
+#define SWIGTYPE_p_const_child_iterator swig_types[20]
+#define SWIGTYPE_p_const_child_iterator_wrapper swig_types[21]
+#define SWIGTYPE_p_const_edge_iterator_wrapper swig_types[22]
+#define SWIGTYPE_p_const_infomap_iterator_wrapper swig_types[23]
+#define SWIGTYPE_p_const_leaf_node_iterator swig_types[24]
+#define SWIGTYPE_p_const_post_depth_first_iterator swig_types[25]
+#define SWIGTYPE_p_const_tree_iterator swig_types[26]
+#define SWIGTYPE_p_difference_type swig_types[27]
+#define SWIGTYPE_p_edge_iterator_wrapper swig_types[28]
+#define SWIGTYPE_p_first_type swig_types[29]
+#define SWIGTYPE_p_infomap__Config swig_types[30]
+#define SWIGTYPE_p_infomap__DeltaFlow swig_types[31]
+#define SWIGTYPE_p_infomap__FlowData swig_types[32]
+#define SWIGTYPE_p_infomap__FlowModel swig_types[33]
+#define SWIGTYPE_p_infomap__InfoEdge swig_types[34]
+#define SWIGTYPE_p_infomap__InfoNode swig_types[35]
+#define SWIGTYPE_p_infomap__InfomapBase swig_types[36]
+#define SWIGTYPE_p_infomap__InfomapIterator swig_types[37]
+#define SWIGTYPE_p_infomap__InfomapIteratorPhysical swig_types[38]
+#define SWIGTYPE_p_infomap__InfomapLeafIterator swig_types[39]
+#define SWIGTYPE_p_infomap__InfomapLeafIteratorPhysical swig_types[40]
+#define SWIGTYPE_p_infomap__InfomapLeafModuleIterator swig_types[41]
+#define SWIGTYPE_p_infomap__InfomapModuleIterator swig_types[42]
+#define SWIGTYPE_p_infomap__InfomapParentIterator swig_types[43]
+#define SWIGTYPE_p_infomap__InfomapWrapper swig_types[44]
+#define SWIGTYPE_p_infomap__InterruptionError swig_types[45]
+#define SWIGTYPE_p_infomap__MemDeltaFlow swig_types[46]
+#define SWIGTYPE_p_infomap__Network swig_types[47]
+#define SWIGTYPE_p_infomap__NodeData swig_types[48]
+#define SWIGTYPE_p_infomap__PhysData swig_types[49]
+#define SWIGTYPE_p_infomap__StateNetwork swig_types[50]
+#define SWIGTYPE_p_infomap__StateNetwork__PhysNode swig_types[51]
+#define SWIGTYPE_p_infomap__StateNetwork__StateNode swig_types[52]
+#define SWIGTYPE_p_infomap__detail__PartitionQueue swig_types[53]
+#define SWIGTYPE_p_infomap__detail__PerLevelStat swig_types[54]
+#define SWIGTYPE_p_infomap_iterator_wrapper swig_types[55]
+#define SWIGTYPE_p_key_type swig_types[56]
+#define SWIGTYPE_p_leaf_node_iterator swig_types[57]
+#define SWIGTYPE_p_mapped_type swig_types[58]
+#define SWIGTYPE_p_p_PyObject swig_types[59]
+#define SWIGTYPE_p_post_depth_first_iterator swig_types[60]
+#define SWIGTYPE_p_second_type swig_types[61]
+#define SWIGTYPE_p_size_t swig_types[62]
+#define SWIGTYPE_p_size_type swig_types[63]
+#define SWIGTYPE_p_std__allocatorT_double_t swig_types[64]
+#define SWIGTYPE_p_std__allocatorT_std__pairT_std__pairT_unsigned_int_unsigned_int_t_const_double_t_t swig_types[65]
+#define SWIGTYPE_p_std__allocatorT_std__pairT_unsigned_int_const_std__string_t_t swig_types[66]
+#define SWIGTYPE_p_std__allocatorT_std__pairT_unsigned_int_const_std__vectorT_unsigned_int_std__allocatorT_unsigned_int_t_t_t_t swig_types[67]
+#define SWIGTYPE_p_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t swig_types[68]
+#define SWIGTYPE_p_std__allocatorT_unsigned_int_t swig_types[69]
+#define SWIGTYPE_p_std__dequeT_infomap__InfoNode_p_std__allocatorT_infomap__InfoNode_p_t_t__size_type swig_types[70]
+#define SWIGTYPE_p_std__dequeT_unsigned_int_t swig_types[71]
+#define SWIGTYPE_p_std__invalid_argument swig_types[72]
+#define SWIGTYPE_p_std__lessT_std__pairT_unsigned_int_unsigned_int_t_t swig_types[73]
+#define SWIGTYPE_p_std__lessT_unsigned_int_t swig_types[74]
+#define SWIGTYPE_p_std__mapT_std__pairT_unsigned_int_unsigned_int_t_double_t swig_types[75]
+#define SWIGTYPE_p_std__mapT_unsigned_int_double_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_double_t_t_t swig_types[76]
+#define SWIGTYPE_p_std__mapT_unsigned_int_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t_t_t_t swig_types[77]
+#define SWIGTYPE_p_std__mapT_unsigned_int_std__string_t swig_types[78]
+#define SWIGTYPE_p_std__mapT_unsigned_int_std__vectorT_int_std__allocatorT_int_t_t_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__vectorT_int_std__allocatorT_int_t_t_t_t_t swig_types[79]
+#define SWIGTYPE_p_std__mapT_unsigned_int_std__vectorT_unsigned_int_t_t swig_types[80]
+#define SWIGTYPE_p_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t swig_types[81]
+#define SWIGTYPE_p_std__ostream swig_types[82]
+#define SWIGTYPE_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t swig_types[83]
+#define SWIGTYPE_p_std__pairT_IdMapT_std__string_t__iterator_bool_t swig_types[84]
+#define SWIGTYPE_p_std__pairT_unsigned_int_unsigned_int_t swig_types[85]
+#define SWIGTYPE_p_std__runtime_error swig_types[86]
+#define SWIGTYPE_p_std__string swig_types[87]
+#define SWIGTYPE_p_std__vectorT_ParsedOption_std__allocatorT_ParsedOption_t_t swig_types[88]
+#define SWIGTYPE_p_std__vectorT_double_t swig_types[89]
+#define SWIGTYPE_p_std__vectorT_infomap__InfoNode_p_std__allocatorT_infomap__InfoNode_p_t_t swig_types[90]
+#define SWIGTYPE_p_std__vectorT_infomap__detail__PerLevelStat_std__allocatorT_infomap__detail__PerLevelStat_t_t swig_types[91]
+#define SWIGTYPE_p_std__vectorT_int_std__allocatorT_int_t_t swig_types[92]
+#define SWIGTYPE_p_std__vectorT_std__string_t swig_types[93]
+#define SWIGTYPE_p_std__vectorT_unsigned_int_std__allocatorT_unsigned_int_t_t swig_types[94]
+#define SWIGTYPE_p_swig__SwigPyIterator swig_types[95]
+#define SWIGTYPE_p_tree_iterator swig_types[96]
+#define SWIGTYPE_p_value_type swig_types[97]
+static swig_type_info *swig_types[99];
+static swig_module_info swig_module = {swig_types, 98, 0, 0, 0, 0};
 #define SWIG_TypeQuery(name) SWIG_TypeQueryModule(&swig_module, &swig_module, name)
 #define SWIG_MangledTypeQuery(name) SWIG_MangledTypeQueryModule(&swig_module, &swig_module, name)
 
@@ -5903,6 +5901,7 @@ static const std::vector<unsigned int>& infomap_InfomapParentIterator_stateNodes
 
 /* Includes the header in the wrapper code */
 #include "src/network/Network.h"
+#include "src/io/NetworkOutput.h"
 
 
 /* Includes the header in the wrapper code */
@@ -6014,6 +6013,8 @@ SWIGINTERN std::vector< double >::iterator std_vector_Sl_double_Sg__erase__SWIG_
 SWIGINTERN std::vector< double >::iterator std_vector_Sl_double_Sg__erase__SWIG_1(std::vector< double > *self,std::vector< double >::iterator first,std::vector< double >::iterator last){ return self->erase(first, last); }
 SWIGINTERN std::vector< double >::iterator std_vector_Sl_double_Sg__insert__SWIG_0(std::vector< double > *self,std::vector< double >::iterator pos,std::vector< double >::value_type const &x){ return self->insert(pos, x); }
 SWIGINTERN void std_vector_Sl_double_Sg__insert__SWIG_1(std::vector< double > *self,std::vector< double >::iterator pos,std::vector< double >::size_type n,std::vector< double >::value_type const &x){ self->insert(pos, n, x); }
+SWIGINTERN void infomap_Network_writeStateNetwork(infomap::Network const *self,std::string const &filename){ infomap::writeStateNetwork(*self, filename); }
+SWIGINTERN void infomap_Network_writePajekNetwork__SWIG_0(infomap::Network const *self,std::string const &filename,bool printFlow=false){ infomap::writePajekNetwork(*self, filename, printFlow); }
 
 #include <utility>
 
@@ -35204,45 +35205,6 @@ fail:
 }
 
 
-SWIGINTERN PyObject *_wrap_StateNetwork_setConfig(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::StateNetwork *arg1 = 0 ;
-  infomap::Config *arg2 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  void *argp2 = 0 ;
-  int res2 = 0 ;
-  PyObject *swig_obj[2] ;
-  
-  (void)self;
-  if (!SWIG_Python_UnpackTuple(args, "StateNetwork_setConfig", 2, 2, swig_obj)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__StateNetwork, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "StateNetwork_setConfig" "', argument " "1"" of type '" "infomap::StateNetwork *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::StateNetwork * >(argp1);
-  res2 = SWIG_ConvertPtr(swig_obj[1], &argp2, SWIGTYPE_p_infomap__Config,  0  | 0);
-  if (!SWIG_IsOK(res2)) {
-    SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "StateNetwork_setConfig" "', argument " "2"" of type '" "infomap::Config const &""'"); 
-  }
-  if (!argp2) {
-    SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "StateNetwork_setConfig" "', argument " "2"" of type '" "infomap::Config const &""'"); 
-  }
-  arg2 = reinterpret_cast< infomap::Config * >(argp2);
-  {
-    try {
-      (arg1)->setConfig((infomap::Config const &)*arg2);
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = SWIG_Py_Void();
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
 SWIGINTERN PyObject *_wrap_StateNetwork_addStateNode__SWIG_0(PyObject *self, Py_ssize_t nobjs, PyObject **swig_obj) {
   PyObject *resultobj = 0;
   infomap::StateNetwork *arg1 = 0 ;
@@ -37360,36 +37322,6 @@ fail:
 }
 
 
-SWIGINTERN PyObject *_wrap_StateNetwork_undirectedToDirected(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::StateNetwork *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  PyObject *swig_obj[1] ;
-  bool result;
-  
-  (void)self;
-  if (!args) SWIG_fail;
-  swig_obj[0] = args;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__StateNetwork, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "StateNetwork_undirectedToDirected" "', argument " "1"" of type '" "infomap::StateNetwork *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::StateNetwork * >(argp1);
-  {
-    try {
-      result = (bool)(arg1)->undirectedToDirected();
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = SWIG_From_bool(static_cast< bool >(result));
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
 SWIGINTERN PyObject *_wrap_StateNetwork_clear(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   infomap::StateNetwork *arg1 = 0 ;
@@ -37627,36 +37559,6 @@ fail:
 }
 
 
-SWIGINTERN PyObject *_wrap_StateNetwork_sumLinkWeight(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::StateNetwork *arg1 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  PyObject *swig_obj[1] ;
-  double result;
-  
-  (void)self;
-  if (!args) SWIG_fail;
-  swig_obj[0] = args;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__StateNetwork, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "StateNetwork_sumLinkWeight" "', argument " "1"" of type '" "infomap::StateNetwork const *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::StateNetwork * >(argp1);
-  {
-    try {
-      result = (double)((infomap::StateNetwork const *)arg1)->sumLinkWeight();
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = SWIG_From_double(static_cast< double >(result));
-  return resultobj;
-fail:
-  return NULL;
-}
-
-
 SWIGINTERN PyObject *_wrap_StateNetwork_numSelfLinks(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   infomap::StateNetwork *arg1 = 0 ;
@@ -37681,6 +37583,36 @@ SWIGINTERN PyObject *_wrap_StateNetwork_numSelfLinks(PyObject *self, PyObject *a
     }
   }
   resultobj = SWIG_From_unsigned_SS_int(static_cast< unsigned int >(result));
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_StateNetwork_sumLinkWeight(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::StateNetwork *arg1 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  PyObject *swig_obj[1] ;
+  double result;
+  
+  (void)self;
+  if (!args) SWIG_fail;
+  swig_obj[0] = args;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__StateNetwork, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "StateNetwork_sumLinkWeight" "', argument " "1"" of type '" "infomap::StateNetwork const *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::StateNetwork * >(argp1);
+  {
+    try {
+      result = (double)((infomap::StateNetwork const *)arg1)->sumLinkWeight();
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_From_double(static_cast< double >(result));
   return resultobj;
 fail:
   return NULL;
@@ -38387,191 +38319,6 @@ SWIGINTERN PyObject *_wrap_StateNetwork_setBipartiteStartId(PyObject *self, PyOb
   return resultobj;
 fail:
   return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_StateNetwork_writeStateNetwork(PyObject *self, PyObject *args) {
-  PyObject *resultobj = 0;
-  infomap::StateNetwork *arg1 = 0 ;
-  std::string *arg2 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  int res2 = SWIG_OLDOBJ ;
-  PyObject *swig_obj[2] ;
-  
-  (void)self;
-  if (!SWIG_Python_UnpackTuple(args, "StateNetwork_writeStateNetwork", 2, 2, swig_obj)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__StateNetwork, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "StateNetwork_writeStateNetwork" "', argument " "1"" of type '" "infomap::StateNetwork const *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::StateNetwork * >(argp1);
-  {
-    std::string *ptr = (std::string *)0;
-    res2 = SWIG_AsPtr_std_string(swig_obj[1], &ptr);
-    if (!SWIG_IsOK(res2)) {
-      SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "StateNetwork_writeStateNetwork" "', argument " "2"" of type '" "std::string const &""'"); 
-    }
-    if (!ptr) {
-      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "StateNetwork_writeStateNetwork" "', argument " "2"" of type '" "std::string const &""'"); 
-    }
-    arg2 = ptr;
-  }
-  {
-    try {
-      ((infomap::StateNetwork const *)arg1)->writeStateNetwork((std::string const &)*arg2);
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = SWIG_Py_Void();
-  if (SWIG_IsNewObj(res2)) delete arg2;
-  return resultobj;
-fail:
-  if (SWIG_IsNewObj(res2)) delete arg2;
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_StateNetwork_writePajekNetwork__SWIG_0(PyObject *self, Py_ssize_t nobjs, PyObject **swig_obj) {
-  PyObject *resultobj = 0;
-  infomap::StateNetwork *arg1 = 0 ;
-  std::string *arg2 = 0 ;
-  bool arg3 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  int res2 = SWIG_OLDOBJ ;
-  bool val3 ;
-  int ecode3 = 0 ;
-  
-  (void)self;
-  if ((nobjs < 3) || (nobjs > 3)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__StateNetwork, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "StateNetwork_writePajekNetwork" "', argument " "1"" of type '" "infomap::StateNetwork const *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::StateNetwork * >(argp1);
-  {
-    std::string *ptr = (std::string *)0;
-    res2 = SWIG_AsPtr_std_string(swig_obj[1], &ptr);
-    if (!SWIG_IsOK(res2)) {
-      SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "StateNetwork_writePajekNetwork" "', argument " "2"" of type '" "std::string const &""'"); 
-    }
-    if (!ptr) {
-      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "StateNetwork_writePajekNetwork" "', argument " "2"" of type '" "std::string const &""'"); 
-    }
-    arg2 = ptr;
-  }
-  ecode3 = SWIG_AsVal_bool(swig_obj[2], &val3);
-  if (!SWIG_IsOK(ecode3)) {
-    SWIG_exception_fail(SWIG_ArgError(ecode3), "in method '" "StateNetwork_writePajekNetwork" "', argument " "3"" of type '" "bool""'");
-  } 
-  arg3 = static_cast< bool >(val3);
-  {
-    try {
-      ((infomap::StateNetwork const *)arg1)->writePajekNetwork((std::string const &)*arg2,arg3);
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = SWIG_Py_Void();
-  if (SWIG_IsNewObj(res2)) delete arg2;
-  return resultobj;
-fail:
-  if (SWIG_IsNewObj(res2)) delete arg2;
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_StateNetwork_writePajekNetwork__SWIG_1(PyObject *self, Py_ssize_t nobjs, PyObject **swig_obj) {
-  PyObject *resultobj = 0;
-  infomap::StateNetwork *arg1 = 0 ;
-  std::string *arg2 = 0 ;
-  void *argp1 = 0 ;
-  int res1 = 0 ;
-  int res2 = SWIG_OLDOBJ ;
-  
-  (void)self;
-  if ((nobjs < 2) || (nobjs > 2)) SWIG_fail;
-  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__StateNetwork, 0 |  0 );
-  if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "StateNetwork_writePajekNetwork" "', argument " "1"" of type '" "infomap::StateNetwork const *""'"); 
-  }
-  arg1 = reinterpret_cast< infomap::StateNetwork * >(argp1);
-  {
-    std::string *ptr = (std::string *)0;
-    res2 = SWIG_AsPtr_std_string(swig_obj[1], &ptr);
-    if (!SWIG_IsOK(res2)) {
-      SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "StateNetwork_writePajekNetwork" "', argument " "2"" of type '" "std::string const &""'"); 
-    }
-    if (!ptr) {
-      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "StateNetwork_writePajekNetwork" "', argument " "2"" of type '" "std::string const &""'"); 
-    }
-    arg2 = ptr;
-  }
-  {
-    try {
-      ((infomap::StateNetwork const *)arg1)->writePajekNetwork((std::string const &)*arg2);
-    } catch (const std::exception& e) {
-      SWIG_exception(SWIG_RuntimeError, e.what());
-    }
-  }
-  resultobj = SWIG_Py_Void();
-  if (SWIG_IsNewObj(res2)) delete arg2;
-  return resultobj;
-fail:
-  if (SWIG_IsNewObj(res2)) delete arg2;
-  return NULL;
-}
-
-
-SWIGINTERN PyObject *_wrap_StateNetwork_writePajekNetwork(PyObject *self, PyObject *args) {
-  Py_ssize_t argc;
-  PyObject *argv[4] = {
-    0
-  };
-  
-  if (!(argc = SWIG_Python_UnpackTuple(args, "StateNetwork_writePajekNetwork", 0, 3, argv))) SWIG_fail;
-  --argc;
-  if (argc == 2) {
-    int _v = 0;
-    void *vptr = 0;
-    int res = SWIG_ConvertPtr(argv[0], &vptr, SWIGTYPE_p_infomap__StateNetwork, 0);
-    _v = SWIG_CheckState(res);
-    if (_v) {
-      int res = SWIG_AsPtr_std_string(argv[1], (std::string**)(0));
-      _v = SWIG_CheckState(res);
-      if (_v) {
-        return _wrap_StateNetwork_writePajekNetwork__SWIG_1(self, argc, argv);
-      }
-    }
-  }
-  if (argc == 3) {
-    int _v = 0;
-    void *vptr = 0;
-    int res = SWIG_ConvertPtr(argv[0], &vptr, SWIGTYPE_p_infomap__StateNetwork, 0);
-    _v = SWIG_CheckState(res);
-    if (_v) {
-      int res = SWIG_AsPtr_std_string(argv[1], (std::string**)(0));
-      _v = SWIG_CheckState(res);
-      if (_v) {
-        {
-          int res = SWIG_AsVal_bool(argv[2], NULL);
-          _v = SWIG_CheckState(res);
-        }
-        if (_v) {
-          return _wrap_StateNetwork_writePajekNetwork__SWIG_0(self, argc, argv);
-        }
-      }
-    }
-  }
-  
-fail:
-  SWIG_Python_RaiseOrModifyTypeError("Wrong number or type of arguments for overloaded function 'StateNetwork_writePajekNetwork'.\n"
-    "  Possible C/C++ prototypes are:\n"
-    "    infomap::StateNetwork::writePajekNetwork(std::string const &,bool) const\n"
-    "    infomap::StateNetwork::writePajekNetwork(std::string const &) const\n");
-  return 0;
 }
 
 
@@ -40357,6 +40104,191 @@ fail:
     "  Possible C/C++ prototypes are:\n"
     "    infomap::Network::addMetaData(unsigned int,int)\n"
     "    infomap::Network::addMetaData(unsigned int,std::vector< int,std::allocator< int > > const &)\n");
+  return 0;
+}
+
+
+SWIGINTERN PyObject *_wrap_Network_writeStateNetwork(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::Network *arg1 = 0 ;
+  std::string *arg2 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  int res2 = SWIG_OLDOBJ ;
+  PyObject *swig_obj[2] ;
+  
+  (void)self;
+  if (!SWIG_Python_UnpackTuple(args, "Network_writeStateNetwork", 2, 2, swig_obj)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__Network, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_writeStateNetwork" "', argument " "1"" of type '" "infomap::Network const *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::Network * >(argp1);
+  {
+    std::string *ptr = (std::string *)0;
+    res2 = SWIG_AsPtr_std_string(swig_obj[1], &ptr);
+    if (!SWIG_IsOK(res2)) {
+      SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "Network_writeStateNetwork" "', argument " "2"" of type '" "std::string const &""'"); 
+    }
+    if (!ptr) {
+      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "Network_writeStateNetwork" "', argument " "2"" of type '" "std::string const &""'"); 
+    }
+    arg2 = ptr;
+  }
+  {
+    try {
+      infomap_Network_writeStateNetwork((infomap::Network const *)arg1,(std::string const &)*arg2);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_Py_Void();
+  if (SWIG_IsNewObj(res2)) delete arg2;
+  return resultobj;
+fail:
+  if (SWIG_IsNewObj(res2)) delete arg2;
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_Network_writePajekNetwork__SWIG_0(PyObject *self, Py_ssize_t nobjs, PyObject **swig_obj) {
+  PyObject *resultobj = 0;
+  infomap::Network *arg1 = 0 ;
+  std::string *arg2 = 0 ;
+  bool arg3 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  int res2 = SWIG_OLDOBJ ;
+  bool val3 ;
+  int ecode3 = 0 ;
+  
+  (void)self;
+  if ((nobjs < 3) || (nobjs > 3)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__Network, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_writePajekNetwork" "', argument " "1"" of type '" "infomap::Network const *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::Network * >(argp1);
+  {
+    std::string *ptr = (std::string *)0;
+    res2 = SWIG_AsPtr_std_string(swig_obj[1], &ptr);
+    if (!SWIG_IsOK(res2)) {
+      SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "Network_writePajekNetwork" "', argument " "2"" of type '" "std::string const &""'"); 
+    }
+    if (!ptr) {
+      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "Network_writePajekNetwork" "', argument " "2"" of type '" "std::string const &""'"); 
+    }
+    arg2 = ptr;
+  }
+  ecode3 = SWIG_AsVal_bool(swig_obj[2], &val3);
+  if (!SWIG_IsOK(ecode3)) {
+    SWIG_exception_fail(SWIG_ArgError(ecode3), "in method '" "Network_writePajekNetwork" "', argument " "3"" of type '" "bool""'");
+  } 
+  arg3 = static_cast< bool >(val3);
+  {
+    try {
+      infomap_Network_writePajekNetwork__SWIG_0((infomap::Network const *)arg1,(std::string const &)*arg2,arg3);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_Py_Void();
+  if (SWIG_IsNewObj(res2)) delete arg2;
+  return resultobj;
+fail:
+  if (SWIG_IsNewObj(res2)) delete arg2;
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_Network_writePajekNetwork__SWIG_1(PyObject *self, Py_ssize_t nobjs, PyObject **swig_obj) {
+  PyObject *resultobj = 0;
+  infomap::Network *arg1 = 0 ;
+  std::string *arg2 = 0 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  int res2 = SWIG_OLDOBJ ;
+  
+  (void)self;
+  if ((nobjs < 2) || (nobjs > 2)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__Network, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_writePajekNetwork" "', argument " "1"" of type '" "infomap::Network const *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::Network * >(argp1);
+  {
+    std::string *ptr = (std::string *)0;
+    res2 = SWIG_AsPtr_std_string(swig_obj[1], &ptr);
+    if (!SWIG_IsOK(res2)) {
+      SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "Network_writePajekNetwork" "', argument " "2"" of type '" "std::string const &""'"); 
+    }
+    if (!ptr) {
+      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "Network_writePajekNetwork" "', argument " "2"" of type '" "std::string const &""'"); 
+    }
+    arg2 = ptr;
+  }
+  {
+    try {
+      infomap_Network_writePajekNetwork__SWIG_0((infomap::Network const *)arg1,(std::string const &)*arg2);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_Py_Void();
+  if (SWIG_IsNewObj(res2)) delete arg2;
+  return resultobj;
+fail:
+  if (SWIG_IsNewObj(res2)) delete arg2;
+  return NULL;
+}
+
+
+SWIGINTERN PyObject *_wrap_Network_writePajekNetwork(PyObject *self, PyObject *args) {
+  Py_ssize_t argc;
+  PyObject *argv[4] = {
+    0
+  };
+  
+  if (!(argc = SWIG_Python_UnpackTuple(args, "Network_writePajekNetwork", 0, 3, argv))) SWIG_fail;
+  --argc;
+  if (argc == 2) {
+    int _v = 0;
+    void *vptr = 0;
+    int res = SWIG_ConvertPtr(argv[0], &vptr, SWIGTYPE_p_infomap__Network, 0);
+    _v = SWIG_CheckState(res);
+    if (_v) {
+      int res = SWIG_AsPtr_std_string(argv[1], (std::string**)(0));
+      _v = SWIG_CheckState(res);
+      if (_v) {
+        return _wrap_Network_writePajekNetwork__SWIG_1(self, argc, argv);
+      }
+    }
+  }
+  if (argc == 3) {
+    int _v = 0;
+    void *vptr = 0;
+    int res = SWIG_ConvertPtr(argv[0], &vptr, SWIGTYPE_p_infomap__Network, 0);
+    _v = SWIG_CheckState(res);
+    if (_v) {
+      int res = SWIG_AsPtr_std_string(argv[1], (std::string**)(0));
+      _v = SWIG_CheckState(res);
+      if (_v) {
+        {
+          int res = SWIG_AsVal_bool(argv[2], NULL);
+          _v = SWIG_CheckState(res);
+        }
+        if (_v) {
+          return _wrap_Network_writePajekNetwork__SWIG_0(self, argc, argv);
+        }
+      }
+    }
+  }
+  
+fail:
+  SWIG_Python_RaiseOrModifyTypeError("Wrong number or type of arguments for overloaded function 'Network_writePajekNetwork'.\n"
+    "  Possible C/C++ prototypes are:\n"
+    "    infomap::Network::writePajekNetwork(std::string const &,bool) const\n"
+    "    infomap::Network::writePajekNetwork(std::string const &) const\n");
   return 0;
 }
 
@@ -57655,7 +57587,6 @@ static PyMethodDef SwigMethods[] = {
 	 { "vector_double_swigregister", vector_double_swigregister, METH_O, NULL},
 	 { "vector_double_swiginit", vector_double_swiginit, METH_VARARGS, NULL},
 	 { "delete_StateNetwork", _wrap_delete_StateNetwork, METH_O, NULL},
-	 { "StateNetwork_setConfig", _wrap_StateNetwork_setConfig, METH_VARARGS, NULL},
 	 { "StateNetwork_addStateNode", _wrap_StateNetwork_addStateNode, METH_VARARGS, NULL},
 	 { "StateNetwork_addNode", _wrap_StateNetwork_addNode, METH_VARARGS, NULL},
 	 { "StateNetwork_addPhysicalNode", _wrap_StateNetwork_addPhysicalNode, METH_VARARGS, NULL},
@@ -57666,7 +57597,6 @@ static PyMethodDef SwigMethods[] = {
 	 { "StateNetwork_addStateNodes", _wrap_StateNetwork_addStateNodes, METH_VARARGS, NULL},
 	 { "StateNetwork_addNames", _wrap_StateNetwork_addNames, METH_VARARGS, NULL},
 	 { "StateNetwork_removeLink", _wrap_StateNetwork_removeLink, METH_VARARGS, NULL},
-	 { "StateNetwork_undirectedToDirected", _wrap_StateNetwork_undirectedToDirected, METH_O, NULL},
 	 { "StateNetwork_clear", _wrap_StateNetwork_clear, METH_O, NULL},
 	 { "StateNetwork_clearLinks", _wrap_StateNetwork_clearLinks, METH_O, NULL},
 	 { "StateNetwork_clearNodes", _wrap_StateNetwork_clearNodes, METH_O, NULL},
@@ -57675,8 +57605,8 @@ static PyMethodDef SwigMethods[] = {
 	 { "StateNetwork_numPhysicalNodes", _wrap_StateNetwork_numPhysicalNodes, METH_O, NULL},
 	 { "StateNetwork_numAggregatedLinks", _wrap_StateNetwork_numAggregatedLinks, METH_O, NULL},
 	 { "StateNetwork_numLinks", _wrap_StateNetwork_numLinks, METH_O, NULL},
-	 { "StateNetwork_sumLinkWeight", _wrap_StateNetwork_sumLinkWeight, METH_O, NULL},
 	 { "StateNetwork_numSelfLinks", _wrap_StateNetwork_numSelfLinks, METH_O, NULL},
+	 { "StateNetwork_sumLinkWeight", _wrap_StateNetwork_sumLinkWeight, METH_O, NULL},
 	 { "StateNetwork_sumSelfLinkWeight", _wrap_StateNetwork_sumSelfLinkWeight, METH_O, NULL},
 	 { "StateNetwork_sumWeightedDegree", _wrap_StateNetwork_sumWeightedDegree, METH_O, NULL},
 	 { "StateNetwork_sumDegree", _wrap_StateNetwork_sumDegree, METH_O, NULL},
@@ -57700,8 +57630,6 @@ static PyMethodDef SwigMethods[] = {
 	 { "StateNetwork_isBipartite", _wrap_StateNetwork_isBipartite, METH_O, NULL},
 	 { "StateNetwork_bipartiteStartId", _wrap_StateNetwork_bipartiteStartId, METH_O, NULL},
 	 { "StateNetwork_setBipartiteStartId", _wrap_StateNetwork_setBipartiteStartId, METH_VARARGS, NULL},
-	 { "StateNetwork_writeStateNetwork", _wrap_StateNetwork_writeStateNetwork, METH_VARARGS, NULL},
-	 { "StateNetwork_writePajekNetwork", _wrap_StateNetwork_writePajekNetwork, METH_VARARGS, NULL},
 	 { "StateNetwork_swigregister", StateNetwork_swigregister, METH_O, NULL},
 	 { "new_Network", _wrap_new_Network, METH_VARARGS, NULL},
 	 { "delete_Network", _wrap_delete_Network, METH_O, NULL},
@@ -57723,6 +57651,8 @@ static PyMethodDef SwigMethods[] = {
 	 { "Network_addMultilayerInterLink", _wrap_Network_addMultilayerInterLink, METH_VARARGS, NULL},
 	 { "Network_addMultilayerInterLinks", _wrap_Network_addMultilayerInterLinks, METH_VARARGS, NULL},
 	 { "Network_addMetaData", _wrap_Network_addMetaData, METH_VARARGS, NULL},
+	 { "Network_writeStateNetwork", _wrap_Network_writeStateNetwork, METH_VARARGS, NULL},
+	 { "Network_writePajekNetwork", _wrap_Network_writePajekNetwork, METH_VARARGS, NULL},
 	 { "Network_swigregister", Network_swigregister, METH_O, NULL},
 	 { "Network_swiginit", Network_swiginit, METH_VARARGS, NULL},
 	 { "map_uint_uint_iterator", _wrap_map_uint_uint_iterator, METH_O, NULL},
@@ -58083,9 +58013,7 @@ static swig_type_info _swigt__p_IterWrapperT_TreeIteratorT_infomap__InfoNode_con
 static swig_type_info _swigt__p_IterWrapperT_TreeIteratorT_infomap__InfoNode_p_t_t = {"_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_p_t_t", "infomap::InfoNode::infomap_iterator_wrapper *|IterWrapper< TreeIterator< infomap::InfoNode * > > *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_IterWrapperT_infomap__InfoEdge_p_t = {"_p_IterWrapperT_infomap__InfoEdge_p_t", "infomap::InfoNode::edge_iterator_wrapper *|IterWrapper< infomap::InfoEdge * > *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_LeafNodeIteratorT_infomap__InfoNode_p_t = {"_p_LeafNodeIteratorT_infomap__InfoNode_p_t", "infomap::InfoNode::leaf_node_iterator *|LeafNodeIterator< infomap::InfoNode * > *", 0, 0, (void*)0, 0};
-static swig_type_info _swigt__p_NodeLinkMap = {"_p_NodeLinkMap", "NodeLinkMap *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_NodeMap = {"_p_NodeMap", "NodeMap *", 0, 0, (void*)0, 0};
-static swig_type_info _swigt__p_OutLinkMap = {"_p_OutLinkMap", "OutLinkMap *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_PartitionQueue = {"_p_PartitionQueue", "PartitionQueue *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_PostDepthFirstIteratorT_infomap__InfoNode_p_t = {"_p_PostDepthFirstIteratorT_infomap__InfoNode_p_t", "infomap::InfoNode::post_depth_first_iterator *|PostDepthFirstIterator< infomap::InfoNode * > *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_Stopwatch = {"_p_Stopwatch", "Stopwatch *", 0, 0, (void*)0, 0};
@@ -58185,9 +58113,7 @@ static swig_type_info *swig_type_initial[] = {
   &_swigt__p_IterWrapperT_TreeIteratorT_infomap__InfoNode_p_t_t,
   &_swigt__p_IterWrapperT_infomap__InfoEdge_p_t,
   &_swigt__p_LeafNodeIteratorT_infomap__InfoNode_p_t,
-  &_swigt__p_NodeLinkMap,
   &_swigt__p_NodeMap,
-  &_swigt__p_OutLinkMap,
   &_swigt__p_PartitionQueue,
   &_swigt__p_PostDepthFirstIteratorT_infomap__InfoNode_p_t,
   &_swigt__p_Stopwatch,
@@ -58287,9 +58213,7 @@ static swig_cast_info _swigc__p_IterWrapperT_TreeIteratorT_infomap__InfoNode_con
 static swig_cast_info _swigc__p_IterWrapperT_TreeIteratorT_infomap__InfoNode_p_t_t[] = {  {&_swigt__p_IterWrapperT_TreeIteratorT_infomap__InfoNode_p_t_t, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_IterWrapperT_infomap__InfoEdge_p_t[] = {  {&_swigt__p_IterWrapperT_infomap__InfoEdge_p_t, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_LeafNodeIteratorT_infomap__InfoNode_p_t[] = {  {&_swigt__p_LeafNodeIteratorT_infomap__InfoNode_p_t, 0, 0, 0},{0, 0, 0, 0}};
-static swig_cast_info _swigc__p_NodeLinkMap[] = {  {&_swigt__p_NodeLinkMap, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_NodeMap[] = {  {&_swigt__p_NodeMap, 0, 0, 0},{0, 0, 0, 0}};
-static swig_cast_info _swigc__p_OutLinkMap[] = {  {&_swigt__p_OutLinkMap, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_PartitionQueue[] = {  {&_swigt__p_PartitionQueue, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_PostDepthFirstIteratorT_infomap__InfoNode_p_t[] = {  {&_swigt__p_PostDepthFirstIteratorT_infomap__InfoNode_p_t, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_Stopwatch[] = {  {&_swigt__p_Stopwatch, 0, 0, 0},{0, 0, 0, 0}};
@@ -58389,9 +58313,7 @@ static swig_cast_info *swig_cast_initial[] = {
   _swigc__p_IterWrapperT_TreeIteratorT_infomap__InfoNode_p_t_t,
   _swigc__p_IterWrapperT_infomap__InfoEdge_p_t,
   _swigc__p_LeafNodeIteratorT_infomap__InfoNode_p_t,
-  _swigc__p_NodeLinkMap,
   _swigc__p_NodeMap,
-  _swigc__p_OutLinkMap,
   _swigc__p_PartitionQueue,
   _swigc__p_PostDepthFirstIteratorT_infomap__InfoNode_p_t,
   _swigc__p_Stopwatch,

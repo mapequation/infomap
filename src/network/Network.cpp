@@ -23,13 +23,11 @@
 
 namespace infomap {
 
-void Network::init()
+void Network::setConfig(const Config& config)
 {
-  updateDerivedConfig();
-}
-
-void Network::updateDerivedConfig()
-{
+  m_config = config;
+  m_weightThreshold = config.weightThreshold;
+  m_skipSelfLinks = config.noSelfLinks;
   m_multilayerStateIdBitShift = m_config.matchableMultilayerIds == 0
       ? 0
       : static_cast<unsigned int>(std::ceil(std::log2(m_config.matchableMultilayerIds)));
@@ -155,12 +153,13 @@ void Network::printSummary()
     console.metric("Layer links", fmt::format(FMT_STRING("{} ({} intra, {} inter)"), m_numIntraLayerLinks + m_numInterLayerLinks, m_numIntraLayerLinks, m_numInterLayerLinks));
   }
   console.metric("Links", fmt::to_string(numLinks()));
-  console.metric("Total weight", fmt::format(FMT_STRING("{:g}"), m_totals.linkWeightAdded));
-  if (m_totals.numLinksIgnored > 0) {
-    const double totalWeight = m_totals.linkWeightIgnored + m_totals.linkWeightAdded;
+  const auto& totals = m_links.totals();
+  console.metric("Total weight", fmt::format(FMT_STRING("{:g}"), totals.linkWeightAdded));
+  if (totals.numLinksIgnored > 0) {
+    const double totalWeight = totals.linkWeightIgnored + totals.linkWeightAdded;
     // Links of zero weight only have no share of the weight to show.
-    const std::string share = totalWeight > 0.0 ? fmt::format(FMT_STRING(" ({})"), Console::percent(m_totals.linkWeightIgnored / totalWeight * 100)) : "";
-    console.metric("Ignored by threshold", fmt::format(FMT_STRING("{} links, weight {:g}{}"), m_totals.numLinksIgnored, m_totals.linkWeightIgnored, share));
+    const std::string share = totalWeight > 0.0 ? fmt::format(FMT_STRING(" ({})"), Console::percent(totals.linkWeightIgnored / totalWeight * 100)) : "";
+    console.metric("Ignored by threshold", fmt::format(FMT_STRING("{} links, weight {:g}{}"), totals.numLinksIgnored, totals.linkWeightIgnored, share));
   }
 }
 
@@ -169,8 +168,7 @@ void Network::addMultilayerLink(unsigned int layer1, unsigned int n1, unsigned i
   m_higherOrderInputMethodCalled = true;
   // A negative weight is not a light link to ignore: addLink() refuses it.
   if (weight >= 0 && weight < m_config.weightThreshold) {
-    ++m_totals.numLinksIgnored;
-    m_totals.linkWeightIgnored += weight;
+    m_links.countIgnored(weight);
     return;
   }
   unsigned int stateId1 = addMultilayerNode(layer1, n1);

@@ -172,20 +172,6 @@ TEST_CASE("Mode-A map APIs work: outWeights / removeLink [fast][core][csr]")
   CHECK(network.outWeights().at(1) == doctest::Approx(2.0)); // 3.0 - 1.0
 }
 
-TEST_CASE("undirectedToDirected expands a mode-A network [fast][core][csr]")
-{
-  Config config("--two-level --silent");
-  Network network(config);
-  network.addLink(1, 2, 1.0);
-  network.addLink(2, 3, 2.0);
-  network.finalizeLinks();
-  CHECK(network.numLinks() == 2);
-
-  REQUIRE(config.isUndirectedFlow());
-  CHECK(network.undirectedToDirected()); // adds the two opposite links
-  CHECK(network.numLinks() == 4);
-}
-
 TEST_CASE("addLink after finalize re-merges via definalize, preserving FP order [fast][core][csr]")
 {
   Config config;

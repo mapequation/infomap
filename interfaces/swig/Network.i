@@ -3,6 +3,7 @@
 %{
 /* Includes the header in the wrapper code */
 #include "src/network/Network.h"
+#include "src/io/NetworkOutput.h"
 %}
 
 %include "std_string.i"
@@ -10,6 +11,12 @@
 
 /* Parse the header file to generate wrappers */
 %include "src/network/Network.h"
+
+%extend infomap::Network
+{
+	void writeStateNetwork(const std::string& filename) const { infomap::writeStateNetwork(*self, filename); }
+	void writePajekNetwork(const std::string& filename, bool printFlow = false) const { infomap::writePajekNetwork(*self, filename, printFlow); }
+}
 
 #ifdef SWIGPYTHON
 %extend infomap::Network

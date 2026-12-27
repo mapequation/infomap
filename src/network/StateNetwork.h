@@ -10,19 +10,16 @@
 #ifndef STATE_NETWORK_H_
 #define STATE_NETWORK_H_
 
-#include "CsrLinks.h"
 #include "IdMap.h"
-#include "ImplicitLinks.h"
-#include "../io/Config.h"
-#include <algorithm>
-#include <string>
+#include "StateLinks.h"
+
 #include <limits>
 #include <map>
 #include <memory>
+#include <set>
+#include <string>
 #include <utility>
 #include <vector>
-#include <set>
-#include <utility>
 
 namespace infomap {
 
@@ -89,57 +86,10 @@ public:
     PhysNode(double weight = 1.0) : weight(weight) {}
   };
 
-  struct LinkData {
-    double weight = 1.0;
-    double flow = 0.0;
-
-    LinkData(double weight = 1.0) : weight(weight) {}
-
-    LinkData& operator+=(double w)
-    {
-      weight += w;
-      return *this;
-    }
-  };
-
-  struct StateLink {
-    StateLink(unsigned int sourceIndex = 0, unsigned int targetIndex = 0, double weight = 0.0)
-        : source(sourceIndex),
-          target(targetIndex),
-          weight(weight),
-          flow(weight) {}
-
-    unsigned int source;
-    unsigned int target;
-    double weight;
-    double flow;
-  };
-
   // Unique state id to state node
   using NodeMap = IdMap<StateNode>;
-  // Links keyed by state id. StateNode keys were only ever compared by id
-  // (and never updated past construction), so plain ids give the same
-  // iteration order at a fraction of the per-link footprint.
-  using OutLinkMap = std::map<unsigned int, LinkData>;
-  using NodeLinkMap = std::map<unsigned int, OutLinkMap>;
 
 #ifndef SWIG
-  // Sums and counts of the links added. A link merged into a parallel link counts once.
-  struct LinkTotals {
-    unsigned int numLinks = 0;
-    unsigned int numAggregatedLinks = 0;
-    double sumLinkWeight = 0.0;
-    // Distinct self-links after aggregation, like numLinks, so that sumDegree()
-    // compares like with like. numSelfLinksFound counts every occurrence.
-    unsigned int numSelfLinks = 0;
-    unsigned int numSelfLinksFound = 0;
-    double sumSelfLinkWeight = 0.0;
-    double linkWeightAdded = 0.0;
-    // Below the weight threshold
-    unsigned int numLinksIgnored = 0;
-    double linkWeightIgnored = 0.0;
-  };
-
   // The outcome of the power iteration for the flow, if there was one
   struct FlowConvergence {
     bool haveIteration = false;
@@ -154,30 +104,17 @@ public:
 #endif
 
 protected:
-  // Config
-  Config m_config;
-  // Network
   bool m_haveDirectedInput = false;
   bool m_haveMemoryInput = false;
   bool m_higherOrderInputMethodCalled = false;
   NodeMap m_nodes; // Nodes indexed by state id (equal physical id for first-order networks)
-  // --- Link build representations (one active per instance) ---
-  NodeLinkMap m_nodeLinkMap; // mode B, once a link has been removed: found and changed one by one
-  std::vector<LinkTriple> m_linkBuffer; // mode A, links only added
-  bool m_useMapBuild = false; // true => mode B
-  bool m_linksFinalized = false;
-  // --- Consumed representation (valid after finalizeLinks) ---
-  std::vector<unsigned int> m_nodeIds; // ascending; index->id
-  CsrLinks m_links;
-  LinkTotals m_totals;
-  std::map<unsigned int, double> m_outWeights;
-  // The links in factored form. m_links is empty while this is set, and
-  // the link counts and weight sums are those of the links it stands for.
-  // Shared with the search, which reads the links from it instead of keeping its own copy
-  // of each, also after the network has released its links.
 #ifndef SWIG
-  std::shared_ptr<ImplicitLinks> m_implicitLinks;
+  // Built for the nodes there are when they are read
+  StateLinks m_links;
 #endif
+  // Links that are lighter than this are ignored
+  double m_weightThreshold = 0.0;
+  bool m_skipSelfLinks = false;
   bool m_haveNodeWeights = false;
   bool m_haveStateNodeWeights = false;
   bool m_haveFileInput = false;
@@ -210,17 +147,13 @@ protected:
   std::set<unsigned int> m_layers;
 
 public:
-  StateNetwork() {}
-  StateNetwork(Config config) : m_config(std::move(config)) {}
+  StateNetwork() = default;
   virtual ~StateNetwork() = default;
 
   StateNetwork(const StateNetwork&) = delete;
   StateNetwork& operator=(const StateNetwork&) = delete;
   StateNetwork(StateNetwork&&) = delete;
   StateNetwork& operator=(StateNetwork&&) = delete;
-
-  // Config
-  void setConfig(const Config& config) { m_config = config; }
 
   // Mutators
   std::pair<NodeMap::iterator, bool> addStateNode(const StateNode& node);
@@ -263,9 +196,6 @@ public:
    */
   bool removeLink(unsigned int sourceId, unsigned int targetId);
 
-  // Expand each undirected link to two opposite directed links
-  bool undirectedToDirected();
-
   /**
    * Clear all network data and reset to default state.
    */
@@ -288,6 +218,7 @@ public:
 #ifndef SWIG
   // Empty for first-order networks once their input is processed
   const IdMap<PhysNode>& physicalNodes() const { return m_physNodes; }
+  const IdMap<std::string>& physicalNames() const { return m_names; }
 #endif
 
 #ifndef SWIG
@@ -300,40 +231,34 @@ public:
   // must not run at the same time as another one.
   void ensureFinalized() const
   {
-    if (!m_linksFinalized) const_cast<StateNetwork*>(this)->finalizeLinks();
+    if (!m_links.isBuilt()) const_cast<StateNetwork*>(this)->finalizeLinks();
   }
-  unsigned int nodeId(unsigned int index) const { return m_nodeIds[index]; }
+  unsigned int nodeId(unsigned int index) const { return m_links.nodeIds()[index]; }
   unsigned int indexOfId(unsigned int id) const;
   unsigned int outDegree(unsigned int index) const
   {
-    return m_implicitLinks ? m_implicitLinks->outDegree(index) : m_links.outDegree(index);
+    return m_links.isFactored() ? m_links.factored().outDegree(index) : m_links.rows().outDegree(index);
   }
   bool isDangling(unsigned int index) const
   {
-    return m_implicitLinks ? !m_implicitLinks->hasLinks(index) : outDegree(index) == 0;
+    return m_links.isFactored() ? !m_links.factored().hasLinks(index) : m_links.rows().outDegree(index) == 0;
   }
   // fn(srcIndex, targetIndex, weight, flow) in (src,tgt) order
   template <typename Fn>
   void forEachLink(Fn&& fn) const
   {
     ensureFinalized();
-    if (m_implicitLinks) {
-      forEachImplicitLink(fn);
-      return;
-    }
-    for (unsigned int s = 0; s < m_nodeIds.size(); ++s)
-      for (unsigned int e = m_links.rowBegin(s); e < m_links.rowEnd(s); ++e)
-        fn(s, m_links.target(e), m_links.weight(e), m_links.flow(e));
+    m_links.forEach(std::forward<Fn>(fn));
   }
   // Whether the network has any links, in whichever form
-  bool haveStoredLinks() const { return m_useMapBuild || m_implicitLinks || !m_linkBuffer.empty() || !m_links.empty(); }
+  bool haveStoredLinks() const { return !m_links.empty(); }
   // Give a network without links the ones that a factored form stands for
   void setImplicitLinks(std::unique_ptr<ImplicitLinks::Build> build, unsigned long long numLinks, unsigned int numSelfLinks);
   // Whether the links are kept in factored form (see ImplicitLinks)
-  bool haveImplicitLinks() const { return m_implicitLinks != nullptr; }
-  const ImplicitLinks& implicitLinks() const { return *m_implicitLinks; }
+  bool haveImplicitLinks() const { return m_links.isFactored(); }
+  const ImplicitLinks& implicitLinks() const { return m_links.factored(); }
   // The links listed one by one, by node index. Empty for links in factored form.
-  const CsrLinks& links() const { return m_links; }
+  const CsrLinks& links() const { return m_links.rows(); }
 
   // --- What the flow calculation writes. It changes no nodes or links, only their flow. ---
   // fn(node, index), in id order
@@ -344,15 +269,15 @@ public:
     for (auto& node : m_nodes)
       fn(node.second, index++);
   }
-  void setLinkFlow(std::size_t link, double flow) { m_links.flow(link) = flow; }
+  void setLinkFlow(std::size_t link, double flow) { m_links.setFlow(link, flow); }
   // The scales that give the flow of links in factored form
-  ImplicitLinks& implicitLinksToScale() { return *m_implicitLinks; }
+  ImplicitLinks& implicitLinksToScale() { return m_links.factored(); }
   void setFlowConvergence(const FlowConvergence& convergence) { m_flowConvergence = convergence; }
 
-  std::shared_ptr<const ImplicitLinks> sharedImplicitLinks() const { return m_implicitLinks; }
+  std::shared_ptr<const ImplicitLinks> sharedImplicitLinks() const { return m_links.sharedFactored(); }
   // Replace the factored form by the links it stands for, as links of their own.
   // Everything that edits links or reads them through the CSR arrays calls this first.
-  void materializeImplicitLinks();
+  void materializeImplicitLinks() { m_links.listFactoredLinks(); }
   // The sum of the flow on all links
   double sumLinkFlow() const;
   // Duplicate links are summed on input only when they have the same direction, so a link
@@ -362,51 +287,18 @@ public:
   void useUndirectedLinkView(bool undirected);
 #endif
 
-  // Mode A (first-order and the main multilayer network) defers dedup to
-  // finalizeLinks(), so these counts are only valid afterwards -- ensure it. An
-  // early read (e.g. an in-memory numLinks() before the multilayer expansion
-  // populates the main network) just finalizes early; the next addLink re-opens
-  // the buffer via reopenLinks(). Mode B (the
-  // transient per-layer networks) keeps the counts eager and must NOT finalize:
-  // those networks are read through nodeLinkMap()/outWeights() and discarded,
-  // never consumed as CSR. The ensureFinalized() call is guarded so SWIG never
-  // parses a reference to the hidden method (the compiled library the wrapper
-  // calls still lazy-finalizes).
-  unsigned int numAggregatedLinks() const
-  {
-#ifndef SWIG
-    if (!m_useMapBuild) ensureFinalized();
-#endif
-    return m_totals.numAggregatedLinks;
-  }
-  unsigned int numLinks() const
-  {
-#ifndef SWIG
-    if (!m_useMapBuild) ensureFinalized();
-#endif
-    return m_totals.numLinks;
-  }
-  double sumLinkWeight() const { return m_totals.sumLinkWeight; }
-  // Finalizes like numLinks(): parallel self-links are only merged in the CSR build,
-  // so sumDegree() must not see a count from before it, whichever operand runs first.
-  unsigned int numSelfLinks() const
-  {
-#ifndef SWIG
-    if (!m_useMapBuild) ensureFinalized();
-#endif
-    return m_totals.numSelfLinks;
-  }
-  double sumSelfLinkWeight() const { return m_totals.sumSelfLinkWeight; }
+  // The counts are known when parallel links are merged, so reading them builds the links.
+  // Links held in the editable form are merged at once.
+  unsigned int numAggregatedLinks() const;
+  unsigned int numLinks() const;
+  unsigned int numSelfLinks() const;
+  double sumLinkWeight() const;
+  double sumSelfLinkWeight() const;
   // Use convention of counting self-links only once, treating them as directed
   double sumWeightedDegree() const { return 2 * sumLinkWeight() - sumSelfLinkWeight(); }
   unsigned int sumDegree() const { return 2 * numLinks() - numSelfLinks(); }
-  std::map<unsigned int, double>& outWeights()
-  {
-#ifndef SWIG
-    deriveOutWeightsIfNeeded(); // mode A derives it lazily; mode B keeps it eager
-#endif
-    return m_outWeights;
-  }
+  // By node id, for the nodes that have links
+  std::map<unsigned int, double>& outWeights();
   std::map<unsigned int, std::string> names() const { return { m_names.begin(), m_names.end() }; }
   // The name of a physical node, null if it has none
   const std::string* findName(unsigned int physId) const
@@ -434,6 +326,13 @@ public:
   bool haveNodeWeights() const { return m_haveNodeWeights; }
   bool haveStateNodeWeights() const { return m_haveStateNodeWeights; }
   bool haveFileInput() const { return m_haveFileInput; }
+#ifndef SWIG
+  // What the input had, which the nodes and links do not tell afterwards
+  void setHaveNodeWeights() { m_haveNodeWeights = true; }
+  void setHaveStateNodeWeights() { m_haveStateNodeWeights = true; }
+  void setHaveFileInput() { m_haveFileInput = true; }
+  void setHaveHigherOrderInput() { m_higherOrderInputMethodCalled = true; }
+#endif
 
   virtual const std::map<unsigned int, std::vector<int>>& metaData() const = 0;
 
@@ -450,55 +349,19 @@ public:
   const std::set<unsigned int>& layers() const { return m_layers; }
 #endif
 
-  /**
-   * Write state network to file.
-   */
-  void writeStateNetwork(const std::string& filename) const;
-
-  /**
-   * Write state network as first-order Pajek network, where
-   * state nodes are treated as physical nodes.
-   * For a non-memory input, the state nodes are equivalent to
-   * physical nodes.
-   */
-  void writePajekNetwork(const std::string& filename, bool printFlow = false) const;
-
 protected:
-#ifndef SWIG
-  template <typename Fn>
-  void forEachImplicitLink(Fn&& fn) const
-  {
-    const ImplicitLinks& links = *m_implicitLinks;
-    const unsigned int numNodes = links.numNodes();
-    for (unsigned int s = 0; s < numNodes; ++s) {
-      links.forEachLinkFrom(s, [&](unsigned int t, double weight, double flow) { fn(s, t, weight, flow); });
-    }
-  }
-#endif
-
   std::pair<NodeMap::iterator, bool> addStateNodeWithAutogeneratedId(unsigned int physId);
 
   std::pair<NodeMap::iterator, bool> addStateNodeWithDeterministicId(unsigned int physId, unsigned int layerId, unsigned int numLayersLog2);
 
-  // Build the links as consumed, from what they were entered into
-  void buildLinksFromMap();
-  void buildLinksFromBuffer();
-  void buildImplicitLinks();
+  // The totals of the links, which are built first unless they are held in the editable form
+#ifndef SWIG
+  const StateLinks::Totals& mergedTotals() const;
+#endif
   std::vector<unsigned int> sortedNodeIds() const;
-  // Take finalized links back to what they are built from, as entered, so that nodes and
-  // links can be added or removed. Every such change calls this first: built links hold each
-  // node by its index among the nodes there were, and their totals can be those of a view.
-  void reopenLinks();
-  void moveLinksToBuffer();
-  // Mode B eager aggregation into the nested map (the pre-CSR build path).
-  bool addLinkToMap(unsigned int sourceId, unsigned int targetId, double weight);
+  void compactNodes();
   void addNodeIfNew(unsigned int id);
   void addPhysicalNodeIfNew(unsigned int physId);
-  // Materialize the nested map from CSR so map-based mutation APIs work on a
-  // mode-A network (no-op in map-build mode).
-  void ensureMapBuild();
-  // Lazily fill m_outWeights from CSR for mode-A networks when outWeights() is read.
-  void deriveOutWeightsIfNeeded();
 };
 
 } // namespace infomap
