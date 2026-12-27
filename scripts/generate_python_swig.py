@@ -140,25 +140,29 @@ def main() -> int:
                 "SWIGINTERN PyObject *_wrap_new_InfomapWrapper__SWIG_2",
                 "return resultobj;",
             ),
+            (
+                "SWIGINTERN PyObject *_wrap_new_InfomapWrapper__SWIG_3",
+                "return resultobj;",
+            ),
             ("SWIGINTERN PyObject *_wrap_new_InfomapWrapper", "return 0;"),
             (
                 "SWIGINTERN PyObject *_wrap_delete_InfomapWrapper",
                 "resultobj = SWIG_Py_Void();",
             ),
             (
-                "SWIGINTERN PyObject *_wrap_InfomapWrapper_addLinksFromNumpy2D",
+                "SWIGINTERN PyObject *_wrap_Network_addLinksFromNumpy2D",
                 "resultobj = SWIG_Py_Void();",
             ),
             (
-                "SWIGINTERN PyObject *_wrap_InfomapWrapper_addMultilayerLinksFromNumpy2D",
+                "SWIGINTERN PyObject *_wrap_Network_addMultilayerLinksFromNumpy2D",
                 "resultobj = SWIG_Py_Void();",
             ),
             (
-                "SWIGINTERN PyObject *_wrap_InfomapWrapper_addMultilayerIntraLinksFromNumpy2D",
+                "SWIGINTERN PyObject *_wrap_Network_addMultilayerIntraLinksFromNumpy2D",
                 "resultobj = SWIG_Py_Void();",
             ),
             (
-                "SWIGINTERN PyObject *_wrap_InfomapWrapper_addMultilayerInterLinksFromNumpy2D",
+                "SWIGINTERN PyObject *_wrap_Network_addMultilayerInterLinksFromNumpy2D",
                 "resultobj = SWIG_Py_Void();",
             ),
         ):

@@ -166,7 +166,7 @@ def add_edge_index(
     internal_to_label = {index: label for index, label in enumerate(labels)}
 
     if directed:
-        infomap._core.note_inferred_flow_model("directed")
+        infomap._input.note_inferred_flow_model("directed")
 
     add_labelled_nodes(infomap, labels)
     sources, targets = edge_index_array

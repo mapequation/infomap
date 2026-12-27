@@ -25,6 +25,7 @@
 #include "../utils/Stopwatch.h"
 
 #include <map>
+#include <memory>
 #include <ostream>
 #include <stdexcept>
 #include <string>
@@ -44,12 +45,14 @@ class InfomapBase {
 public:
   InfomapBase() : InfomapBase(Config()) {}
 
-  explicit InfomapBase(const Config& conf) : m_search(conf, m_runControl), m_network(conf) {}
+  explicit InfomapBase(const Config& conf) : InfomapBase(conf, std::make_unique<Network>(conf)) {}
 
-  explicit InfomapBase(const std::string& flags, bool isCli = false) : InfomapBase(Config(flags, isCli))
-  {
-    m_initialParameters = m_currentParameters = flags;
-  }
+  explicit InfomapBase(const std::string& flags, bool isCli = false) : InfomapBase(Config(flags, isCli)) { setInitialParameters(flags); }
+
+#ifndef SWIG
+  // Runs on a network that the caller made with these flags, and that has to outlive this
+  InfomapBase(const std::string& flags, Network& network) : m_search(network.config(), m_runControl), m_network(network) { setInitialParameters(flags); }
+#endif
 
   virtual ~InfomapBase() = default;
 
@@ -450,12 +453,24 @@ public:
    */
   std::string writeClu(const std::string& filename = "", bool states = false, int moduleIndexLevel = 1) { return infomap::writeClu(result(), filename, states, moduleIndexLevel); }
 
+private:
+#ifndef SWIG
+  InfomapBase(const Config& conf, std::unique_ptr<Network> network) : m_search(conf, m_runControl), m_ownNetwork(std::move(network)), m_network(*m_ownNetwork) {}
+
+  void setInitialParameters(const std::string& flags) { m_initialParameters = m_currentParameters = flags; }
+#endif
+
 protected:
 #ifndef SWIG
   RunControl m_runControl;
   PartitionSearch m_search;
+
+private:
+  std::unique_ptr<Network> m_ownNetwork; // Null if the caller has it
+
+protected:
+  Network& m_network;
 #endif
-  Network m_network;
   // As set: physical multilayer rows stay keyed by (layer_id, node_id) until
   // the run resolves them against the built network.
   PartitionRows m_initialPartition;

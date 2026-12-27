@@ -113,7 +113,7 @@ def add_scipy_sparse_matrix(
     internal_to_label = {index: label for index, label in enumerate(labels)}
 
     if directed:
-        infomap._core.note_inferred_flow_model("directed")
+        infomap._input.note_inferred_flow_model("directed")
 
     add_labelled_nodes(infomap, labels)
     add_link_arrays(infomap, *_link_columns(coo, directed=directed, weighted=weighted))

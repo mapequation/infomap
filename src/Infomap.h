@@ -29,17 +29,18 @@ public:
   InfomapWrapper() {}
   InfomapWrapper(const std::string& flags) : InfomapBase(flags) {}
   InfomapWrapper(const Config& conf) : InfomapBase(conf) {}
+#ifndef SWIGR
+  InfomapWrapper(const std::string& flags, Network& network) : InfomapBase(flags, network) {}
+#endif
   ~InfomapWrapper() override = default;
 
   // ===================================================
   // Wrapper methods
   // ===================================================
 
+#ifndef SWIGPYTHON
+  // Python builds the network itself, with the functions of Network
   void readInputData(std::string filename = "", bool accumulate = true) { m_network.readInputData(std::move(filename), accumulate); }
-
-  // See provenanceJson() in io/Output.h: everything a caller needs to log or
-  // reproduce this run, as one JSON string the bindings parse.
-  std::string provenanceJson() const { return infomap::provenanceJson(getConfig(), m_run); }
 
   bool removeLink(unsigned int sourceId, unsigned int targetId) { return m_network.removeLink(sourceId, targetId); }
 
@@ -57,16 +58,6 @@ public:
 
   void addName(unsigned int id, const std::string& name) { m_network.addName(id, name); }
   void addNames(const std::vector<unsigned int>& ids, const std::vector<std::string>& names) { infomap::addNames(m_network, ids, names); }
-  std::string getName(unsigned int id) const
-  {
-    const std::string* name = m_network.findName(id);
-    return name ? *name : "";
-  }
-
-  std::map<unsigned int, std::string> getNames() const { return m_network.names(); }
-
-  std::map<unsigned int, std::string> getStateNames() const { return stateNodeNames(m_network); }
-
   void addPhysicalNode(unsigned int id, const std::string& name = "") { m_network.addPhysicalNode(id, name); }
   void addStateNode(unsigned int id, unsigned int physId) { m_network.addStateNode(id, physId); }
   void addStateNode(unsigned int id, unsigned int physId, std::string name) { m_network.addStateNode(id, physId, std::move(name)); }
@@ -97,6 +88,23 @@ public:
                                const std::vector<unsigned int>& targetLayerIds,
                                const std::vector<double>& weights) { infomap::addMultilayerInterLinks(m_network, sourceLayerIds, nodeIds, targetLayerIds, weights); }
 
+  void setBipartiteStartId(unsigned int startId) { m_network.setBipartiteStartId(startId); }
+#endif
+
+  // See provenanceJson() in io/Output.h: everything a caller needs to log or
+  // reproduce this run, as one JSON string the bindings parse.
+  std::string provenanceJson() const { return infomap::provenanceJson(getConfig(), m_run); }
+
+  std::string getName(unsigned int id) const
+  {
+    const std::string* name = m_network.findName(id);
+    return name ? *name : "";
+  }
+
+  std::map<unsigned int, std::string> getNames() const { return m_network.names(); }
+
+  std::map<unsigned int, std::string> getStateNames() const { return stateNodeNames(m_network); }
+
   // Resolve a physical (layer_id, node_id) to the internally generated state id.
   // Argument order is layer-first, consistent with MultilayerNode and the
   // add_multilayer_* / setMultilayerInitialPartition APIs. The network must be
@@ -113,8 +121,6 @@ public:
     }
     throw std::out_of_range("No state id for (layer " + std::to_string(layerId) + ", node " + std::to_string(nodeId) + "); build the multilayer network before requesting it");
   }
-
-  void setBipartiteStartId(unsigned int startId) { m_network.setBipartiteStartId(startId); }
 
   std::map<std::pair<unsigned int, unsigned int>, double> getLinks(bool flow) const { return linkValues(m_network, flow); }
 

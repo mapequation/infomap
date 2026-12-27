@@ -403,9 +403,9 @@ setClass("infomap::InfomapParentIterator",
 
 setClass('_p_std__vectorT_double_t', contains = 'C++Reference')
 setClass('_p_infomap__StateNetwork', contains = 'C++Reference')
+setClass('_p_std__vectorT_std__string_t', contains = 'C++Reference')
 setClass('_p_infomap__Network', contains = c('_p_infomap__StateNetwork'))
 setClass('_p_infomap__InfomapBase', contains = 'C++Reference')
-setClass('_p_std__vectorT_std__string_t', contains = 'C++Reference')
 setClass('_p_std__pairT_unsigned_int_unsigned_int_t', contains = 'C++Reference')
 setClass("std::pair<(unsigned int,unsigned int)>",
     representation(
@@ -15439,6 +15439,7 @@ setMethod('$', '_p_infomap__StateNetwork', function(x, name)
 );
 # end of accessor method for infomap::StateNetwork
 setMethod('delete', '_p_infomap__StateNetwork', function(obj) {delete_infomap__StateNetwork(obj)})
+setMethod('delete', '_p_std__vectorT_std__string_t', function(obj) {delete_std__vectorT_std__string_t(obj)})
 # Start of new_Network
 
 `Network__SWIG_0` = function()
@@ -18325,7 +18326,6 @@ setMethod('$', '_p_infomap__InfomapBase', function(x, name)
 );
 # end of accessor method for infomap::InfomapBase
 setMethod('delete', '_p_infomap__InfomapBase', function(obj) {delete_infomap__InfomapBase(obj)})
-setMethod('delete', '_p_std__vectorT_std__string_t', function(obj) {delete_std__vectorT_std__string_t(obj)})
 # Start of new_pair_uint_uint
 
 `pair_uint_uint__SWIG_0` = function()
@@ -18949,19 +18949,6 @@ class(`InfomapWrapper_readInputData__SWIG_2`) = c("SWIGFunction", class('Infomap
 }
 
 # Dispatch function
-# Start of InfomapWrapper_provenanceJson
-
-`InfomapWrapper_provenanceJson` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapWrapper_provenanceJson', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapWrapper_provenanceJson`, 'returnType') = 'character'
-attr(`InfomapWrapper_provenanceJson`, "inputTypes") = c('_p_infomap__InfomapWrapper')
-class(`InfomapWrapper_provenanceJson`) = c("SWIGFunction", class('InfomapWrapper_provenanceJson'))
-
 # Start of InfomapWrapper_removeLink
 
 `InfomapWrapper_removeLink` = function(self, sourceId, targetId, .copy = FALSE)
@@ -19244,51 +19231,6 @@ class(`InfomapWrapper_addName`) = c("SWIGFunction", class('InfomapWrapper_addNam
 attr(`InfomapWrapper_addNames`, 'returnType') = 'void'
 attr(`InfomapWrapper_addNames`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer', 'character')
 class(`InfomapWrapper_addNames`) = c("SWIGFunction", class('InfomapWrapper_addNames'))
-
-# Start of InfomapWrapper_getName
-
-`InfomapWrapper_getName` = function(self, id, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  id = as.integer(id);
-  
-  if(length(id) > 1) {
-    warning("using only the first element of id");
-  };
-  
-  ;.Call('R_swig_InfomapWrapper_getName', self, id, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapWrapper_getName`, 'returnType') = 'character'
-attr(`InfomapWrapper_getName`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer')
-class(`InfomapWrapper_getName`) = c("SWIGFunction", class('InfomapWrapper_getName'))
-
-# Start of InfomapWrapper_getNames
-
-`InfomapWrapper_getNames` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapWrapper_getNames', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapWrapper_getNames`, 'returnType') = 'character'
-attr(`InfomapWrapper_getNames`, "inputTypes") = c('_p_infomap__InfomapWrapper')
-class(`InfomapWrapper_getNames`) = c("SWIGFunction", class('InfomapWrapper_getNames'))
-
-# Start of InfomapWrapper_getStateNames
-
-`InfomapWrapper_getStateNames` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapWrapper_getStateNames', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapWrapper_getStateNames`, 'returnType') = 'character'
-attr(`InfomapWrapper_getStateNames`, "inputTypes") = c('_p_infomap__InfomapWrapper')
-class(`InfomapWrapper_getStateNames`) = c("SWIGFunction", class('InfomapWrapper_getStateNames'))
 
 # Start of InfomapWrapper_addPhysicalNode
 
@@ -19913,6 +19855,83 @@ attr(`InfomapWrapper_addMultilayerInterLinks`, 'returnType') = 'void'
 attr(`InfomapWrapper_addMultilayerInterLinks`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer', 'integer', 'integer', '_p_std__vectorT_double_t')
 class(`InfomapWrapper_addMultilayerInterLinks`) = c("SWIGFunction", class('InfomapWrapper_addMultilayerInterLinks'))
 
+# Start of InfomapWrapper_setBipartiteStartId
+
+`InfomapWrapper_setBipartiteStartId` = function(self, startId)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  startId = as.integer(startId);
+  
+  if(length(startId) > 1) {
+    warning("using only the first element of startId");
+  };
+  
+  ;.Call('R_swig_InfomapWrapper_setBipartiteStartId', self, startId, PACKAGE='infomap');
+  
+}
+
+attr(`InfomapWrapper_setBipartiteStartId`, 'returnType') = 'void'
+attr(`InfomapWrapper_setBipartiteStartId`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer')
+class(`InfomapWrapper_setBipartiteStartId`) = c("SWIGFunction", class('InfomapWrapper_setBipartiteStartId'))
+
+# Start of InfomapWrapper_provenanceJson
+
+`InfomapWrapper_provenanceJson` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapWrapper_provenanceJson', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapWrapper_provenanceJson`, 'returnType') = 'character'
+attr(`InfomapWrapper_provenanceJson`, "inputTypes") = c('_p_infomap__InfomapWrapper')
+class(`InfomapWrapper_provenanceJson`) = c("SWIGFunction", class('InfomapWrapper_provenanceJson'))
+
+# Start of InfomapWrapper_getName
+
+`InfomapWrapper_getName` = function(self, id, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  id = as.integer(id);
+  
+  if(length(id) > 1) {
+    warning("using only the first element of id");
+  };
+  
+  ;.Call('R_swig_InfomapWrapper_getName', self, id, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapWrapper_getName`, 'returnType') = 'character'
+attr(`InfomapWrapper_getName`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer')
+class(`InfomapWrapper_getName`) = c("SWIGFunction", class('InfomapWrapper_getName'))
+
+# Start of InfomapWrapper_getNames
+
+`InfomapWrapper_getNames` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapWrapper_getNames', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapWrapper_getNames`, 'returnType') = 'character'
+attr(`InfomapWrapper_getNames`, "inputTypes") = c('_p_infomap__InfomapWrapper')
+class(`InfomapWrapper_getNames`) = c("SWIGFunction", class('InfomapWrapper_getNames'))
+
+# Start of InfomapWrapper_getStateNames
+
+`InfomapWrapper_getStateNames` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapWrapper_getStateNames', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapWrapper_getStateNames`, 'returnType') = 'character'
+attr(`InfomapWrapper_getStateNames`, "inputTypes") = c('_p_infomap__InfomapWrapper')
+class(`InfomapWrapper_getStateNames`) = c("SWIGFunction", class('InfomapWrapper_getStateNames'))
+
 # Start of InfomapWrapper_getMultilayerStateId
 
 `InfomapWrapper_getMultilayerStateId` = function(self, layerId, nodeId, .copy = FALSE)
@@ -19937,25 +19956,6 @@ class(`InfomapWrapper_addMultilayerInterLinks`) = c("SWIGFunction", class('Infom
 attr(`InfomapWrapper_getMultilayerStateId`, 'returnType') = 'integer'
 attr(`InfomapWrapper_getMultilayerStateId`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer', 'integer')
 class(`InfomapWrapper_getMultilayerStateId`) = c("SWIGFunction", class('InfomapWrapper_getMultilayerStateId'))
-
-# Start of InfomapWrapper_setBipartiteStartId
-
-`InfomapWrapper_setBipartiteStartId` = function(self, startId)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  startId = as.integer(startId);
-  
-  if(length(startId) > 1) {
-    warning("using only the first element of startId");
-  };
-  
-  ;.Call('R_swig_InfomapWrapper_setBipartiteStartId', self, startId, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapWrapper_setBipartiteStartId`, 'returnType') = 'void'
-attr(`InfomapWrapper_setBipartiteStartId`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer')
-class(`InfomapWrapper_setBipartiteStartId`) = c("SWIGFunction", class('InfomapWrapper_setBipartiteStartId'))
 
 # Start of InfomapWrapper_getLinks
 
@@ -20413,7 +20413,7 @@ class(`InfomapWrapper_run__SWIG_2`) = c("SWIGFunction", class('InfomapWrapper_ru
 setMethod('$', '_p_infomap__InfomapWrapper', function(x, name)
 
 {
-  accessorFuns = list('readInputData' = InfomapWrapper_readInputData, 'provenanceJson' = InfomapWrapper_provenanceJson, 'removeLink' = InfomapWrapper_removeLink, 'addMetaData' = InfomapWrapper_addMetaData, 'addNode' = InfomapWrapper_addNode, 'addNodes' = InfomapWrapper_addNodes, 'addName' = InfomapWrapper_addName, 'addNames' = InfomapWrapper_addNames, 'getName' = InfomapWrapper_getName, 'getNames' = InfomapWrapper_getNames, 'getStateNames' = InfomapWrapper_getStateNames, 'addPhysicalNode' = InfomapWrapper_addPhysicalNode, 'addStateNode' = InfomapWrapper_addStateNode, 'addStateNodes' = InfomapWrapper_addStateNodes, 'addLink' = InfomapWrapper_addLink, 'addLinks' = InfomapWrapper_addLinks, 'addMultilayerLink' = InfomapWrapper_addMultilayerLink, 'addMultilayerLinks' = InfomapWrapper_addMultilayerLinks, 'addMultilayerIntraLink' = InfomapWrapper_addMultilayerIntraLink, 'addMultilayerIntraLinks' = InfomapWrapper_addMultilayerIntraLinks, 'addMultilayerInterLink' = InfomapWrapper_addMultilayerInterLink, 'addMultilayerInterLinks' = InfomapWrapper_addMultilayerInterLinks, 'getMultilayerStateId' = InfomapWrapper_getMultilayerStateId, 'setBipartiteStartId' = InfomapWrapper_setBipartiteStartId, 'getLinks' = InfomapWrapper_getLinks, 'getLinkResults' = InfomapWrapper_getLinkResults, 'getModules' = InfomapWrapper_getModules, 'getNodeData' = InfomapWrapper_getNodeData, 'codelength' = InfomapWrapper_codelength, 'getEntropyRate' = InfomapWrapper_getEntropyRate, 'getMultilevelModules' = InfomapWrapper_getMultilevelModules, 'iterLeafNodes' = InfomapWrapper_iterLeafNodes, 'iterTree' = InfomapWrapper_iterTree, 'run' = InfomapWrapper_run);
+  accessorFuns = list('readInputData' = InfomapWrapper_readInputData, 'removeLink' = InfomapWrapper_removeLink, 'addMetaData' = InfomapWrapper_addMetaData, 'addNode' = InfomapWrapper_addNode, 'addNodes' = InfomapWrapper_addNodes, 'addName' = InfomapWrapper_addName, 'addNames' = InfomapWrapper_addNames, 'addPhysicalNode' = InfomapWrapper_addPhysicalNode, 'addStateNode' = InfomapWrapper_addStateNode, 'addStateNodes' = InfomapWrapper_addStateNodes, 'addLink' = InfomapWrapper_addLink, 'addLinks' = InfomapWrapper_addLinks, 'addMultilayerLink' = InfomapWrapper_addMultilayerLink, 'addMultilayerLinks' = InfomapWrapper_addMultilayerLinks, 'addMultilayerIntraLink' = InfomapWrapper_addMultilayerIntraLink, 'addMultilayerIntraLinks' = InfomapWrapper_addMultilayerIntraLinks, 'addMultilayerInterLink' = InfomapWrapper_addMultilayerInterLink, 'addMultilayerInterLinks' = InfomapWrapper_addMultilayerInterLinks, 'setBipartiteStartId' = InfomapWrapper_setBipartiteStartId, 'provenanceJson' = InfomapWrapper_provenanceJson, 'getName' = InfomapWrapper_getName, 'getNames' = InfomapWrapper_getNames, 'getStateNames' = InfomapWrapper_getStateNames, 'getMultilayerStateId' = InfomapWrapper_getMultilayerStateId, 'getLinks' = InfomapWrapper_getLinks, 'getLinkResults' = InfomapWrapper_getLinkResults, 'getModules' = InfomapWrapper_getModules, 'getNodeData' = InfomapWrapper_getNodeData, 'codelength' = InfomapWrapper_codelength, 'getEntropyRate' = InfomapWrapper_getEntropyRate, 'getMultilevelModules' = InfomapWrapper_getMultilevelModules, 'iterLeafNodes' = InfomapWrapper_iterLeafNodes, 'iterTree' = InfomapWrapper_iterTree, 'run' = InfomapWrapper_run);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));
