@@ -160,7 +160,8 @@ Targeted checks:
 ## Formatting And Linting
 
 `make check` runs the lint and format gates (`ruff`, `clang-format`, `biome`,
-`air`, `actionlint`, the C++ stream policy) on the files your branch changes.
+`air`, `actionlint`, the C++ stream policy, the C++ layers) on the files your branch
+changes.
 The same gates can run as optional git hooks (`make hooks`); CI runs them
 either way.
 

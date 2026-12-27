@@ -104,6 +104,12 @@ repos:
         entry: python3 scripts/check_cpp_stream_policy.py
         pass_filenames: false
         files: ^src/.*\.(cpp|h)$
+      - id: cpp-layers
+        name: C++ layers
+        language: system
+        entry: python3 scripts/check_layers.py
+        pass_filenames: false
+        files: ^(src/.*\.(cpp|h)|scripts/check_layers\.py)$
       - id: biome-lint
         name: biome (JS lint)
         language: system
