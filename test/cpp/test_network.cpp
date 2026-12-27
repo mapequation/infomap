@@ -225,8 +225,8 @@ TEST_CASE("clearLinks before finalize leaves no garbage counts [fast][core][csr]
   network.addLink(3, 3, 1.0); // parallel self-link: also merged only on finalize
   network.clearLinks();       // cleared while still unfinalized (mode A)
 
-  // A lazy finalize here must NOT rebuild from cleared buffers and compute
-  // m_numAggregatedLinks = m_rawLinkCount - 0.
+  // A lazy finalize here must NOT rebuild from the cleared buffer or count its links
+  // as aggregated.
   CHECK(network.numLinks() == 0);
   CHECK(network.numAggregatedLinks() == 0);
   // Nor keep the self-link occurrences, which made sumDegree() wrap around.
@@ -262,7 +262,7 @@ TEST_CASE("Isolated/dangling node is in-bounds in mode-A CSR [fast][core][csr]")
   CHECK(network.numNodes() == 3);
   CHECK(network.numLinks() == 1);
   // The largest-id node sits at the last CSR index; outDegree()/isDangling()
-  // read m_linkOffsets[index+1] and must stay in bounds.
+  // read the end of its row and must stay in bounds.
   CHECK(network.isDangling(network.indexOfId(9)));
   CHECK(network.outDegree(network.indexOfId(9)) == 0);
   CHECK_FALSE(network.isDangling(network.indexOfId(1)));

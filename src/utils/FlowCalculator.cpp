@@ -2156,12 +2156,13 @@ void FlowCalculator::calcDirectedBipartiteFlow(const StateNetwork& network, cons
 void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool normalizeNodeFlow) noexcept
 {
   // Hand the power iteration's outcome to the network so it outlives this calculator.
-  network.m_haveFlowConvergence = m_havePageRank;
-  network.m_flowConverged = m_pageRankConverged;
-  network.m_flowIterations = m_pageRankIterations;
-  network.m_flowError = m_pageRankError;
-  network.m_flowRate = m_pageRankRate;
-  network.m_flowAcceleratedIterations = m_pageRankAcceleratedIterations;
+  auto& convergence = network.m_flowConvergence;
+  convergence.haveIteration = m_havePageRank;
+  convergence.converged = m_pageRankConverged;
+  convergence.iterations = m_pageRankIterations;
+  convergence.error = m_pageRankError;
+  convergence.rate = m_pageRankRate;
+  convergence.acceleratedIterations = m_pageRankAcceleratedIterations;
 
   // TODO: Skip bipartite flow adjustment for directed / rawdir / .. ?
   if (network.isBipartite()) {
@@ -2310,6 +2311,9 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
 
   const bool teleportsWithinLayers = config.isMultilayerNetwork() && config.regularized;
 
+  // Empty for links in factored form
+  const CsrLinks& links = network.m_links;
+
   sumTeleFlow = 0.0;
 
   unsigned int networkIndex = 0;
@@ -2333,10 +2337,10 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
 
       // Remove self-link flow
       unsigned int norm = config.isUndirectedFlow() ? 2 : 1;
-      for (unsigned int e = network.m_linkOffsets[srcIdx]; e < network.m_linkOffsets[srcIdx + 1]; ++e) {
-        if (network.m_linkTargets[e] == srcIdx) { // self-link: target index == source index
-          node.enterFlow -= network.m_linkFlows[e] / norm;
-          node.exitFlow -= network.m_linkFlows[e] / norm;
+      for (unsigned int e = links.rowBegin(srcIdx); e < links.rowEnd(srcIdx); ++e) {
+        if (links.target(e) == srcIdx) { // self-link: target index == source index
+          node.enterFlow -= links.flow(e) / norm;
+          node.exitFlow -= links.flow(e) / norm;
           break;
         }
       }
@@ -2369,10 +2373,10 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
           exitFlow[sourceIndex] += alpha * node.flow * (1.0 - node.teleportWeight);
           enterFlow[sourceIndex] += (alpha * (1.0 - node.flow) + (1 - alpha) * (sumDanglingFlow - danglingFlow)) * node.teleportWeight;
         }
-        for (unsigned int e = network.m_linkOffsets[srcIdx]; e < network.m_linkOffsets[srcIdx + 1]; ++e) {
-          const auto targetIndex = nodeIndices[network.m_linkTargets[e]];
-          exitFlow[sourceIndex] += network.m_linkFlows[e];
-          enterFlow[targetIndex] += network.m_linkFlows[e];
+        for (unsigned int e = links.rowBegin(srcIdx); e < links.rowEnd(srcIdx); ++e) {
+          const auto targetIndex = nodeIndices[links.target(e)];
+          exitFlow[sourceIndex] += links.flow(e);
+          enterFlow[targetIndex] += links.flow(e);
         }
         if (network.haveImplicitLinks()) {
           // Links in factored form are not in the arrays above
@@ -2393,11 +2397,11 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
         const auto sourceIndex = nodeIndices[srcIdx];
         exitFlow[sourceIndex] += node.teleFlow * (1.0 - node.teleportWeight);
         enterFlow[sourceIndex] += (sumTeleFlow - node.teleFlow) * node.teleportWeight;
-        for (unsigned int e = network.m_linkOffsets[srcIdx]; e < network.m_linkOffsets[srcIdx + 1]; ++e) {
-          if (network.m_linkTargets[e] == srcIdx)
+        for (unsigned int e = links.rowBegin(srcIdx); e < links.rowEnd(srcIdx); ++e) {
+          if (links.target(e) == srcIdx)
             continue;
-          const auto targetIndex = nodeIndices[network.m_linkTargets[e]];
-          const double flow = undirectedLinks ? network.m_linkFlows[e] / 2 : network.m_linkFlows[e];
+          const auto targetIndex = nodeIndices[links.target(e)];
+          const double flow = undirectedLinks ? links.flow(e) / 2 : links.flow(e);
           exitFlow[sourceIndex] += flow;
           enterFlow[targetIndex] += flow;
           if (undirectedLinks) {

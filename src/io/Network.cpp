@@ -155,12 +155,12 @@ void Network::printSummary()
     console.metric("Layer links", fmt::format(FMT_STRING("{} ({} intra, {} inter)"), m_numIntraLayerLinks + m_numInterLayerLinks, m_numIntraLayerLinks, m_numInterLayerLinks));
   }
   console.metric("Links", fmt::to_string(numLinks()));
-  console.metric("Total weight", fmt::format(FMT_STRING("{:g}"), m_totalLinkWeightAdded));
-  if (m_numLinksIgnoredByWeightThreshold > 0) {
-    const double totalWeight = m_totalLinkWeightIgnored + m_totalLinkWeightAdded;
+  console.metric("Total weight", fmt::format(FMT_STRING("{:g}"), m_totals.linkWeightAdded));
+  if (m_totals.numLinksIgnored > 0) {
+    const double totalWeight = m_totals.linkWeightIgnored + m_totals.linkWeightAdded;
     // Links of zero weight only have no share of the weight to show.
-    const std::string share = totalWeight > 0.0 ? fmt::format(FMT_STRING(" ({})"), Console::percent(m_totalLinkWeightIgnored / totalWeight * 100)) : "";
-    console.metric("Ignored by threshold", fmt::format(FMT_STRING("{} links, weight {:g}{}"), m_numLinksIgnoredByWeightThreshold, m_totalLinkWeightIgnored, share));
+    const std::string share = totalWeight > 0.0 ? fmt::format(FMT_STRING(" ({})"), Console::percent(m_totals.linkWeightIgnored / totalWeight * 100)) : "";
+    console.metric("Ignored by threshold", fmt::format(FMT_STRING("{} links, weight {:g}{}"), m_totals.numLinksIgnored, m_totals.linkWeightIgnored, share));
   }
 }
 
@@ -168,8 +168,8 @@ void Network::addMultilayerLink(unsigned int layer1, unsigned int n1, unsigned i
 {
   m_higherOrderInputMethodCalled = true;
   if (weight < m_config.weightThreshold) {
-    ++m_numLinksIgnoredByWeightThreshold;
-    m_totalLinkWeightIgnored += weight;
+    ++m_totals.numLinksIgnored;
+    m_totals.linkWeightIgnored += weight;
     return;
   }
   unsigned int stateId1 = addMultilayerNode(layer1, n1);
@@ -226,7 +226,7 @@ void Network::generateStateNetworkFromMultilayer()
   for (auto& layerIt : m_networks) {
     auto& network = layerIt.second;
     network.ensureFinalized();
-    m_numIntraLayerLinks += network.m_numLinks;
+    m_numIntraLayerLinks += network.m_totals.numLinks;
   }
 
   // As inter-layer links is directed to neighbouring nodes in target layer,
@@ -639,7 +639,7 @@ bool Network::generateImplicitStateNetworkFromMultilayer()
     return false;
   }
   // Links already on the network would have to be merged with the ones the factored form stands for
-  if (m_useMapBuild || m_implicitLinks || !m_linkBuffer.empty() || !m_linkTargets.empty()) {
+  if (m_useMapBuild || m_implicitLinks || !m_linkBuffer.empty() || !m_links.empty()) {
     return false;
   }
 
@@ -670,9 +670,9 @@ bool Network::generateImplicitStateNetworkFromMultilayer()
     auto& layer = layers.back();
     layer.layerId = layerIt.first;
     layer.nodeIds = network.m_nodeIds;
-    layer.offsets = network.m_linkOffsets;
-    layer.targets = network.m_linkTargets;
-    layer.weights = network.m_linkWeights;
+    layer.offsets = network.m_links.offsets();
+    layer.targets = network.m_links.targets();
+    layer.weights = network.m_links.weights();
     layer.outWeights = network.m_arrivalOutWeights;
     if (m_config.isUndirectedFlow()) {
       addOppositeLinks(layer);
@@ -824,12 +824,11 @@ bool Network::generateImplicitStateNetworkFromMultilayer()
   m_implicitLinks = std::make_shared<ImplicitLinks>();
   m_implicitLinks->build = std::move(build);
   m_implicitLinks->numLinks = numLinks;
-  m_numLinks = static_cast<unsigned int>(std::min<unsigned long long>(numLinks, std::numeric_limits<unsigned int>::max()));
-  m_numAggregatedLinks = 0;
-  m_rawLinkCount = 0;
-  m_numInterLayerLinks += m_numLinks;
-  m_numSelfLinksFound += numSelfLinks;
-  m_numSelfLinks = numSelfLinks;
+  m_totals.numLinks = static_cast<unsigned int>(std::min<unsigned long long>(numLinks, std::numeric_limits<unsigned int>::max()));
+  m_totals.numAggregatedLinks = 0;
+  m_numInterLayerLinks += m_totals.numLinks;
+  m_totals.numSelfLinksFound += numSelfLinks;
+  m_totals.numSelfLinks = numSelfLinks;
   m_linksFinalized = false;
   // Their weights are summed where the arrays of the factored form are built
   ensureFinalized();
@@ -1194,7 +1193,7 @@ void Network::addMultilayerInterLink(unsigned int layer1, unsigned int n, unsign
   // network during expansion, which builds via the flat buffer (mode A). The main
   // network is left at its default mode here. (File input expands before any
   // numLinks() read; an in-memory numLinks() read before expansion just finalizes
-  // an empty buffer, which the first expansion addLink re-opens via definalize().)
+  // an empty buffer, which the first expansion addLink re-opens via reopenLinks().)
   auto& interLinks = m_interLinks[LayerNode(layer1, n)];
   auto it = interLinks.find(layer2);
 
