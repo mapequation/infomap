@@ -191,6 +191,10 @@ public:
     return parent.isLeafModule() ? ME::calcCodelengthOnModuleOfLeafNodes(parent) : ME::calcCodelengthOnModuleOfModules(parent);
   }
 
+  // Ask for the memory that addMemoryContributions() reads for a node, in three steps, as each
+  // one needs the last
+  void prefetchMemoryContributions(const InfoNode& /*node*/, unsigned int /*step*/) const {}
+
   void addMemoryContributions(InfoNode& /*current*/, DeltaFlowDataType& /*oldModuleDelta*/, DeltaFlowDataType& /*newModuleDelta*/) {}
 
   void addMemoryContributions(InfoNode& /*current*/, DeltaFlowDataType& /*oldModuleDelta*/, VectorMap<DeltaFlowDataType>& /*moduleDeltaFlow*/) {}

@@ -881,6 +881,15 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     } else {
       prefetchVisits(network, nodeEnumeration, i);
     }
+    if (i + 12 < numNodes) {
+      const auto prefetchMemory = [&](unsigned int k, unsigned int step) {
+        if (!Dense || denseDirty[nodeEnumeration[k]] != 0)
+          m_objective.prefetchMemoryContributions(nodeAt(k), step);
+      };
+      prefetchMemory(i + 9, 0);
+      prefetchMemory(i + 6, 1);
+      prefetchMemory(i + 3, 2);
+    }
     InfoNode& current = nodeAt(i);
 
     // A noise module can become attractive to a node none of whose neighbours moved
