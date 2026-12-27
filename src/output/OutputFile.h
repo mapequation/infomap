@@ -10,9 +10,9 @@
 #ifndef OUTPUT_FILE_H_
 #define OUTPUT_FILE_H_
 
-#include "OutputFormats.h"
+#include "../config/OutputFormats.h"
 #include "PartitionResult.h"
-#include "SafeFile.h"
+#include "../utils/SafeFile.h"
 
 #include <string>
 

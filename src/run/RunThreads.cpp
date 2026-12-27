@@ -8,7 +8,7 @@
  ******************************************************************************/
 
 #include "RunThreads.h"
-#include "../io/Config.h"
+#include "../config/Config.h"
 #include "../utils/Console.h"
 #include "../utils/format.h"
 

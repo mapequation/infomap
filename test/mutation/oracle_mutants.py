@@ -62,10 +62,10 @@ class Mutant:
     what: str
 
 
-MAPEQ = "src/core/MapEquation.h"
-MAPEQ_BASE = "src/core/MapEquationBase.cpp"
-MEM = "src/core/MemMapEquation.cpp"
-META = "src/core/MetaMapEquation.cpp"
+MAPEQ = "src/objective/MapEquation.h"
+MAPEQ_BASE = "src/objective/MapEquationBase.cpp"
+MEM = "src/objective/MemMapEquation.cpp"
+META = "src/objective/MetaMapEquation.cpp"
 FLOW = "src/flow/FlowCalculator.cpp"
 FLOW_DIRECTED = "src/flow/FlowCalculatorDirected.cpp"
 FLOW_FINALIZE = "src/flow/FlowCalculatorFinalize.cpp"

@@ -11,7 +11,7 @@
 #define MEM_MAPEQUATION_H_
 
 #include "MapEquation.h"
-#include "FlowData.h"
+#include "../core/FlowData.h"
 #include <algorithm>
 #include <vector>
 

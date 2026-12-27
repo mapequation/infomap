@@ -23,7 +23,7 @@ pytestmark = pytest.mark.fast
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RESULT_CHANGES = REPO_ROOT / "RESULT_CHANGES.csv"
 UNRELEASED_DIR = REPO_ROOT / "result-changes"
-CATALOG = REPO_ROOT / "src" / "io" / "ParameterCatalog.cpp"
+CATALOG = REPO_ROOT / "src" / "config" / "ParameterCatalog.cpp"
 
 COLUMNS = ["version", "flags", "changes", "description", "issue", "pr"]
 CHANGES = {

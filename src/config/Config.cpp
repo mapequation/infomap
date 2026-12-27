@@ -9,8 +9,8 @@
 
 #include "Config.h"
 #include "ConfigRules.h"
-#include "FileSystem.h"
-#include "InfomapError.h"
+#include "../utils/FileSystem.h"
+#include "../utils/InfomapError.h"
 #include "ParameterCatalog.h"
 #include "ProgramInterface.h"
 #include "../utils/Console.h"

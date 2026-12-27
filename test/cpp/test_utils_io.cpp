@@ -1,8 +1,8 @@
 #include "vendor/doctest.h"
 
-#include "io/RowBuffer.h"
-#include "io/FileSystem.h"
-#include "io/SafeFile.h"
+#include "utils/RowBuffer.h"
+#include "utils/FileSystem.h"
+#include "utils/SafeFile.h"
 #include "utils/FileURI.h"
 #include "utils/Log.h"
 #include "utils/Console.h"

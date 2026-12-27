@@ -9,7 +9,7 @@
 
 #include "RunSession.h"
 #include "../core/InfoNode.h"
-#include "../io/PerLevelCodelength.h"
+#include "../output/PerLevelCodelength.h"
 #include "../network/Network.h"
 #include "../utils/FaultInjection.h"
 #include "../utils/Log.h"

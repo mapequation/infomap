@@ -11,9 +11,9 @@
 #define META_MAPEQUATION_H_
 
 #include "MapEquation.h"
-#include "FlowData.h"
+#include "../core/FlowData.h"
 #include "../utils/Log.h"
-#include "../utils/MetaCollection.h"
+#include "../core/MetaCollection.h"
 #include <vector>
 #include <utility>
 

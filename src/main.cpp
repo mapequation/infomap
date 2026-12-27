@@ -8,9 +8,9 @@
  ******************************************************************************/
 
 #include "Infomap.h"
-#include "io/InfomapError.h"
-#include "io/ProgramInterface.h"
-#include "io/RunMetadata.h"
+#include "utils/InfomapError.h"
+#include "config/ProgramInterface.h"
+#include "output/RunMetadata.h"
 #include <iostream>
 #include <stdexcept>
 

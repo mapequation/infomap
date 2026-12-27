@@ -8,7 +8,7 @@
  ******************************************************************************/
 
 #include "RegularizedMultilayerMapEquation.h"
-#include "InfoNode.h"
+#include "../core/InfoNode.h"
 
 #include <stdexcept>
 

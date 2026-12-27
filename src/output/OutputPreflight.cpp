@@ -8,9 +8,9 @@
  ******************************************************************************/
 
 #include "OutputPreflight.h"
-#include "Config.h"
-#include "FileSystem.h"
-#include "InfomapError.h"
+#include "../config/Config.h"
+#include "../utils/FileSystem.h"
+#include "../utils/InfomapError.h"
 #include "OutputPlan.h"
 #include "../utils/format.h"
 

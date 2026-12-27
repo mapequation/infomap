@@ -16,7 +16,7 @@
 #include "PartitionSearch.h"
 #include "../core/FlowData.h"
 #include "../core/InfoNode.h"
-#include "../core/MapEquation.h"
+#include "../objective/MapEquation.h"
 #include "../utils/VectorMap.h"
 
 #include <cstdint>

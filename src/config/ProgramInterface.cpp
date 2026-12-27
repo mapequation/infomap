@@ -8,8 +8,8 @@
  ******************************************************************************/
 
 #include "ProgramInterface.h"
-#include "Features.h"
-#include "InfomapError.h"
+#include "../utils/Features.h"
+#include "../utils/InfomapError.h"
 #include "ShellCompletion.h"
 #include "../utils/Log.h"
 #include "../utils/convert.h"

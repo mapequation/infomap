@@ -10,7 +10,7 @@
 #include "SubModuleSearch.h"
 #include "PartitionSearch.h"
 #include "../core/InfoNode.h"
-#include "../io/InfomapError.h"
+#include "../utils/InfomapError.h"
 #include "../utils/Log.h"
 
 #include <algorithm>

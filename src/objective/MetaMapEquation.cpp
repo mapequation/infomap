@@ -8,8 +8,8 @@
  ******************************************************************************/
 
 #include "MetaMapEquation.h"
-#include "FlowData.h"
-#include "InfoNode.h"
+#include "../core/FlowData.h"
+#include "../core/InfoNode.h"
 #include "../utils/Log.h"
 
 #include <memory>

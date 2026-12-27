@@ -1602,7 +1602,7 @@ template <typename T> T SwigValueInit() {
 
 /* Includes the header in the wrapper code */
 #include "src/Infomap.h"
-#include "src/io/Features.h"
+#include "src/utils/Features.h"
 #include "src/utils/Log.h"
 #ifdef SWIGPYTHON
 namespace infomap {
@@ -2042,7 +2042,7 @@ bool infomapHostInterruptPoll(void*) { return PyErr_CheckSignals() != 0; }
 
 
 /* Includes the header in the wrapper code */
-#include "src/io/Config.h"
+#include "src/config/Config.h"
 
 
 #define SWIG_FromBinaryCharPtrAndSize(carray, size, flags) SWIG_FromCharPtrAndSize(carray, size)
@@ -3579,7 +3579,7 @@ INFOMAP_TREE_GETTERS(InfomapParentIterator)
 /* Includes the header in the wrapper code */
 #include "src/network/Network.h"
 #include "src/network/NetworkColumns.h"
-#include "src/io/NetworkOutput.h"
+#include "src/output/NetworkOutput.h"
 
 
 /* Includes the header in the wrapper code */
@@ -3720,7 +3720,7 @@ namespace swig {
       }
     
 
-#include "src/io/ProgramInterface.h" // CleanExit
+#include "src/config/ProgramInterface.h" // CleanExit
 
 
 namespace infomap {

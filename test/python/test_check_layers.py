@@ -32,12 +32,14 @@ def test_the_source_tree_follows_the_layers():
 @pytest.mark.parametrize(
     ("path", "layer"),
     [
-        ("utils/Log.h", "utilities"),
+        ("utils/Log.h", "utils"),
         ("flow/FlowCalculatorLinks.h", "flow"),
-        ("io/Config.cpp", "settings"),
-        ("io/InfomapError.h", "utilities"),
+        ("config/Config.cpp", "config"),
+        ("utils/InfomapError.h", "utils"),
         ("network/StateNetwork.h", "network"),
-        ("core/iterators/treeIterators.h", "tree"),
+        ("core/iterators/treeIterators.h", "core"),
+        ("objective/MapEquation.h", "objective"),
+        ("version.h", "utils"),
         ("search/PartitionSearch.cpp", "search"),
         ("run/InfomapBase.cpp", "run"),
         ("elsewhere/New.h", None),
@@ -51,19 +53,19 @@ def test_layer_of(path, layer):
 def test_an_include_may_point_down_but_not_up(tmp_path):
     graph = tree(
         tmp_path,
-        utils__Log_h='#include "../io/Config.h"\n',
-        io__Config_h='#include "../utils/Log.h"\n#include <vector>\n',
+        utils__Log_h='#include "../config/Config.h"\n',
+        config__Config_h='#include "../utils/Log.h"\n#include <vector>\n',
     )
     problems, upward = check(graph, set())
-    assert upward == [("utils/Log.h", "io/Config.h")]
+    assert upward == [("utils/Log.h", "config/Config.h")]
     assert len(problems) == 1
-    assert "utilities may not include src/io/Config.h, which is settings" in problems[0]
+    assert "utils may not include src/config/Config.h, which is config" in problems[0]
     assert check(graph, set(upward))[0] == []
 
 
 def test_a_known_include_that_is_gone_is_reported(tmp_path):
-    graph = tree(tmp_path, utils__Log_h="", io__Config_h="")
-    problems, _ = check(graph, {("utils/Log.h", "io/Config.h")})
+    graph = tree(tmp_path, utils__Log_h="", config__Config_h="")
+    problems, _ = check(graph, {("utils/Log.h", "config/Config.h")})
     assert "no longer includes" in problems[0]
 
 

@@ -1,6 +1,6 @@
 #include "vendor/doctest.h"
 
-#include "io/ProgramInterface.h"
+#include "config/ProgramInterface.h"
 
 #include <string>
 #include <vector>

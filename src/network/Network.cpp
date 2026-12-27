@@ -8,7 +8,7 @@
  ******************************************************************************/
 
 #include "Network.h"
-#include "../io/InfomapError.h"
+#include "../utils/InfomapError.h"
 #include "NetworkBuilder.h"
 #include "../utils/Log.h"
 #include "../utils/Console.h"

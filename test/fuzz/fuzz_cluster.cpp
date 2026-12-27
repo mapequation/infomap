@@ -55,7 +55,7 @@
 #include "Infomap.h"
 #include "network/ClusterMap.h"
 #include "search/PartitionInput.h"
-#include "io/InfomapError.h"
+#include "utils/InfomapError.h"
 
 namespace {
 

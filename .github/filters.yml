@@ -124,7 +124,7 @@ python-swig:
   - "src/run/ResultTables.h"
   - "src/network/StateNetwork.h"
   - "src/core/iterators/InfomapIterator.h"
-  - "src/io/Config.h"
+  - "src/config/Config.h"
   - "src/network/Network.h"
   - ".github/actions/setup-swig/action.yml"
   - ".github/workflows/_python-package.yml"

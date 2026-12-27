@@ -10,7 +10,7 @@
 #include "FileSystem.h"
 #include "InfomapError.h"
 #include "SafeFile.h"
-#include "../utils/format.h"
+#include "format.h"
 
 #include <cerrno>
 #include <cstddef>

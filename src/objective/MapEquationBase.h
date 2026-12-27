@@ -12,9 +12,9 @@
 
 #include "../utils/infomath.h"
 #include "../utils/convert.h"
-#include "../io/Config.h"
-#include "FlowData.h"
-#include "InfoNode.h"
+#include "../config/Config.h"
+#include "../core/FlowData.h"
+#include "../core/InfoNode.h"
 #include <algorithm>
 #include <ostream>
 #include <vector>

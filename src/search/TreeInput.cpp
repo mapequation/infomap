@@ -11,7 +11,7 @@
 #include "PartitionSearch.h"
 #include "TreeFlow.h"
 #include "../core/InfoNode.h"
-#include "../io/InfomapError.h"
+#include "../utils/InfomapError.h"
 #include "../utils/Console.h"
 #include "../utils/Log.h"
 #include "../utils/convert.h"

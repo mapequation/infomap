@@ -13,8 +13,8 @@
 #include "MapEquationBase.h"
 #include "../utils/infomath.h"
 #include "../utils/VectorMap.h"
-#include "InfoNode.h"
-#include "FlowData.h"
+#include "../core/InfoNode.h"
+#include "../core/FlowData.h"
 #include <vector>
 #include <algorithm>
 #include <limits>

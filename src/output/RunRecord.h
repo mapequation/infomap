@@ -10,7 +10,7 @@
 #ifndef RUN_RECORD_H_
 #define RUN_RECORD_H_
 
-#include "Config.h"
+#include "../config/Config.h"
 #include "RunMetadata.h"
 #include "../utils/Date.h"
 #include "../utils/Stopwatch.h"

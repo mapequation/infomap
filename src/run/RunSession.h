@@ -12,9 +12,9 @@
 
 #include "RunResult.h"
 #include "RunThreads.h"
-#include "../io/OutputArtifacts.h"
-#include "../io/OutputPreflight.h"
-#include "../io/PartitionResult.h"
+#include "../output/OutputArtifacts.h"
+#include "../output/OutputPreflight.h"
+#include "../output/PartitionResult.h"
 #include "../network/ClusterMap.h"
 #include "../network/Network.h"
 #include "../search/PartitionSearch.h"

@@ -8,7 +8,7 @@
  ******************************************************************************/
 
 #include "StateNetwork.h"
-#include "../io/Config.h"
+#include "../config/Config.h"
 #include "../utils/format.h"
 
 #include <algorithm>

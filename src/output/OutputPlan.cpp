@@ -8,7 +8,7 @@
  ******************************************************************************/
 
 #include "OutputPlan.h"
-#include "Config.h"
+#include "../config/Config.h"
 
 #include <utility>
 

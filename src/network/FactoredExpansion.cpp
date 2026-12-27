@@ -10,7 +10,7 @@
 #include "FactoredExpansion.h"
 #include "MultilayerExpansion.h"
 #include "Network.h"
-#include "../io/Config.h"
+#include "../config/Config.h"
 #include "../utils/Console.h"
 #include "../utils/Log.h"
 

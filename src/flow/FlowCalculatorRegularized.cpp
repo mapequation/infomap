@@ -11,7 +11,7 @@
 #include "FlowCalculatorLinks.h"
 #include "LinkWeightPerNode.h"
 #include "../network/StateNetwork.h"
-#include "../io/Config.h"
+#include "../config/Config.h"
 #include <cmath>
 #include <numeric>
 #include <utility>

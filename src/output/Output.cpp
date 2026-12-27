@@ -10,7 +10,7 @@
 #include "Output.h"
 #include "OutputFile.h"
 #include "OutputView.h"
-#include "RowBuffer.h"
+#include "../utils/RowBuffer.h"
 #include "../utils/convert.h"
 
 #include <ostream>

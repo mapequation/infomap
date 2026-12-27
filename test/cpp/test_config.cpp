@@ -1,15 +1,15 @@
 #include "vendor/doctest.h"
 
 #include "TestUtils.h"
-#include "io/Config.h"
-#include "io/InfomapError.h"
-#include "io/OutputFormats.h"
-#include "io/OutputPlan.h"
-#include "io/OutputPreflight.h"
-#include "io/ParameterCatalog.h"
-#include "io/ProgramInterface.h"
-#include "io/RunMetadata.h"
-#include "io/FileSystem.h"
+#include "config/Config.h"
+#include "utils/InfomapError.h"
+#include "config/OutputFormats.h"
+#include "output/OutputPlan.h"
+#include "output/OutputPreflight.h"
+#include "config/ParameterCatalog.h"
+#include "config/ProgramInterface.h"
+#include "output/RunMetadata.h"
+#include "utils/FileSystem.h"
 
 #include <algorithm>
 #include <map>

@@ -61,11 +61,13 @@ def test_history_rule_skips_tests_and_workflows():
 
 
 def test_issue_numbers_in_src_comments():
-    assert rules("src/io/Config.h", "  int x; // see #1353") == ["issue-number-comment"]
-    assert rules("src/io/Config.h", "  int x; // see issue 664") == [
+    assert rules("src/config/Config.h", "  int x; // see #1353") == [
         "issue-number-comment"
     ]
-    assert rules("src/io/Config.h", '  auto s = "#123";') == []
+    assert rules("src/config/Config.h", "  int x; // see issue 664") == [
+        "issue-number-comment"
+    ]
+    assert rules("src/config/Config.h", '  auto s = "#123";') == []
 
 
 @pytest.mark.parametrize(
@@ -156,7 +158,8 @@ def test_hand_edited_generated_files():
 def test_regenerated_files_pass_with_their_source():
     assert (
         generated_rules(
-            "interfaces/python/src/infomap/_options.py", "src/io/ParameterCatalog.cpp"
+            "interfaces/python/src/infomap/_options.py",
+            "src/config/ParameterCatalog.cpp",
         )
         == []
     )

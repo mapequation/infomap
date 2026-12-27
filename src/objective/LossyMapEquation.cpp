@@ -10,8 +10,8 @@
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
 
 #include "LossyMapEquation.h"
-#include "InfoEdge.h"
-#include "InfoNode.h"
+#include "../core/InfoEdge.h"
+#include "../core/InfoNode.h"
 #include "../utils/Log.h"
 
 #include <algorithm>

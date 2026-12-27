@@ -14,7 +14,7 @@
 #include "OptimizerFor.h"
 #include "../utils/Log.h"
 #if INFOMAP_CHECK_INVARIANTS
-#include "../io/InfomapError.h"
+#include "../utils/InfomapError.h"
 #include "../utils/format.h"
 #endif
 

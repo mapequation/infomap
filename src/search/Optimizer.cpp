@@ -13,11 +13,11 @@
 #include "OptimizerSweep.h"
 #include "OptimizerParallelSweep.h"
 #include "OptimizerConsolidation.h"
-#include "../core/BiasedMapEquation.h"
-#include "../core/LossyMapEquation.h"
-#include "../core/MemMapEquation.h"
-#include "../core/MetaMapEquation.h"
-#include "../core/RegularizedMultilayerMapEquation.h"
+#include "../objective/BiasedMapEquation.h"
+#include "../objective/LossyMapEquation.h"
+#include "../objective/MemMapEquation.h"
+#include "../objective/MetaMapEquation.h"
+#include "../objective/RegularizedMultilayerMapEquation.h"
 
 namespace infomap {
 

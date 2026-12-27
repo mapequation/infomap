@@ -13,7 +13,7 @@
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
 
 #include "MapEquation.h"
-#include "FlowData.h"
+#include "../core/FlowData.h"
 #include <algorithm>
 #include <vector>
 

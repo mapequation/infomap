@@ -6,7 +6,7 @@
 %{
 /* Includes the header in the wrapper code */
 #include "src/Infomap.h"
-#include "src/io/Features.h"
+#include "src/utils/Features.h"
 #include "src/utils/Log.h"
 #ifdef SWIGPYTHON
 namespace infomap {
@@ -697,7 +697,7 @@ int run(const std::string& flags);
 // positional as the output directory (#1442). Errors reach R as errors, not
 // exit codes, and an interrupt is polled as in InfomapBase::run().
 %{
-#include "src/io/ProgramInterface.h" // CleanExit
+#include "src/config/ProgramInterface.h" // CleanExit
 %}
 %inline %{
 namespace infomap {

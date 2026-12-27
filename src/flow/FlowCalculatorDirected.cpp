@@ -10,7 +10,7 @@
 #include "FlowCalculator.h"
 #include "FlowCalculatorLinks.h"
 #include "../network/StateNetwork.h"
-#include "../io/Config.h"
+#include "../config/Config.h"
 #include <numeric>
 
 namespace infomap {

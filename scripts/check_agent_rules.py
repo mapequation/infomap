@@ -359,7 +359,7 @@ GENERATED = (
             "interfaces/parameters/policy.md",
         ),
         sources=("src/", "interfaces/parameters/overrides.json", "scripts/"),
-        regenerate="edit src/io/ParameterCatalog.cpp or interfaces/parameters/overrides.json, "
+        regenerate="edit src/config/ParameterCatalog.cpp or interfaces/parameters/overrides.json, "
         "then run `make build-binding-options` and `make test-binding-options-freshness`.",
     ),
     Generated(

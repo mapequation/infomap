@@ -16,7 +16,13 @@ on:
     # runner at all.
     paths:
       - "src/core/**"
-      - "src/io/**"
+      - "src/objective/**"
+      - "src/config/**"
+      - "src/output/**"
+      - "src/utils/FileSystem.*"
+      - "src/utils/InfomapError.h"
+      - "src/utils/RowBuffer.h"
+      - "src/utils/SafeFile.*"
       - "src/network/**"
       - "src/utils/convert.*"
       - "src/utils/FileURI.*"
@@ -72,7 +78,12 @@ jobs:
               - ".github/actions/restore-fuzz-corpus/**"
             intake:
               - *shared
-              - "src/io/**"
+              - "src/config/**"
+              - "src/output/**"
+              - "src/utils/FileSystem.*"
+              - "src/utils/InfomapError.h"
+              - "src/utils/RowBuffer.h"
+              - "src/utils/SafeFile.*"
               - "src/network/**"
               - "src/utils/convert.*"
               - "src/utils/FileURI.*"
@@ -81,11 +92,12 @@ jobs:
             run:
               - *shared
               - "src/core/**"
+              - "src/objective/**"
               - "src/network/**"
               - "src/flow/**"
               - "src/run/**"
               - "src/search/**"
-              - "src/io/Config.*"
+              - "src/config/Config.*"
               - "test/fuzz/fuzz_run.cpp"
               - "test/fuzz/intake.dict"
               - "test/fuzz/seed_run_corpus.sh"

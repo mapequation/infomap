@@ -1,5 +1,5 @@
 #include "TestUtils.h"
-#include "io/Config.h"
+#include "config/Config.h"
 
 #include <memory>
 #include <vector>

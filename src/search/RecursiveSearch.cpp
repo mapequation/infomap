@@ -12,7 +12,7 @@
 #include "SearchInvariants.h"
 #include "SearchLog.h"
 #include "SubPartition.h"
-#include "../io/InfomapError.h"
+#include "../utils/InfomapError.h"
 #include "../utils/Console.h"
 #include "../utils/FaultInjection.h"
 #include "../utils/Log.h"
