@@ -19,56 +19,36 @@ InfomapIterator& InfomapIterator::operator++() noexcept
   auto current = root ? root : m_current;
 
   if (current->firstChild) {
-    current = current->firstChild;
+    m_current = current->firstChild;
     ++m_depth;
     m_path.push_back(1);
-  } else {
-    // Current node is a leaf
-    // Presupposes that the next pointer can't reach out from the current parent.
-
-    bool tryNext = true;
-
-    while (tryNext) {
-      tryNext = false;
-
-      while (!current->next) {
-        if (current->owner) {
-          current = current->owner;
-
-          if (current == m_root) { // Check if back to beginning
-            m_current = nullptr;
-            return *this;
-          }
-
-          tryNext = true;
-          break;
-        }
-        if (current->parent) {
-          current = current->parent;
-          --m_depth;
-          m_path.pop_back();
-
-          if (current == m_root) { // Check if back to beginning
-            m_current = nullptr;
-            return *this;
-          }
-        } else { // null also if no children in first place
-          m_current = nullptr;
-          return *this;
-        }
-      }
-    }
-
-    current = current->next;
-
-    if (!current->isLeaf() && (static_cast<unsigned int>(m_moduleIndexLevel) >= m_depth)) {
-      ++m_moduleIndex;
-    }
-
-    ++m_path.back();
+    return *this;
   }
 
-  m_current = current;
+  // Current node is a leaf
+  // Presupposes that the next pointer can't reach out from the current parent.
+  while (!current->next) {
+    if (current->owner) {
+      current = current->owner;
+    } else {
+      current = current->parent; // null if no children in first place
+      if (current) {
+        --m_depth;
+        m_path.pop_back();
+      }
+    }
+    if (!current || current == m_root) { // Check if back to beginning
+      m_current = nullptr;
+      return *this;
+    }
+  }
+  m_current = current->next;
+
+  if (!m_current->isLeaf() && (static_cast<unsigned int>(m_moduleIndexLevel) >= m_depth)) {
+    ++m_moduleIndex;
+  }
+
+  ++m_path.back();
   return *this;
 }
 
