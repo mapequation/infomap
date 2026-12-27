@@ -8,7 +8,9 @@
  ******************************************************************************/
 
 #include "PartitionSearch.h"
+#include "HierarchicalSearch.h"
 #include "SearchLog.h"
+#include "TwoLevelSearch.h"
 #include "../utils/Console.h"
 #include "../utils/infomath.h"
 
@@ -120,6 +122,14 @@ void PartitionSearch::initOptimizer()
   m_optimizer = makeOptimizer(*this, m_config);
 }
 
+void PartitionSearch::run()
+{
+  if (m_config.twoLevel)
+    TwoLevelSearch(*this).run();
+  else
+    hierarchicalPartition(*this);
+}
+
 std::string PartitionSearch::codelengthText() const
 {
   return isLogVisible() ? io::stringify(objective()) : std::string();
@@ -201,6 +211,38 @@ void PartitionSearch::setActiveNetworkFromChildrenOfRoot()
   for (auto& node : m_root)
     m_moduleNodes[i++] = &node;
   m_activeNetwork = &m_moduleNodes;
+}
+
+void PartitionSearch::gatherTopModules()
+{
+  constexpr std::size_t minFreeNodes = 10000;
+  if (m_nodePool.freeCount() < std::max<std::size_t>(minFreeNodes, numLeafNodes() / 8) || !haveModules())
+    return;
+  std::vector<InfoNode*> modules;
+  modules.reserve(numTopModules());
+  for (InfoNode& module : m_root) {
+    module.index = static_cast<unsigned int>(modules.size());
+    modules.push_back(&module);
+  }
+  m_nodePool.startChunk(modules.size());
+  std::vector<InfoNode*> oldModules = modules;
+  for (auto& module : modules) {
+    InfoNode& old = *module;
+    module = m_nodePool.allocInNewChunk();
+    module->usePool(m_nodePool);
+    old.moveTo(*module);
+  }
+  // The old nodes still hold the index that their neighbours need
+  for (InfoNode* module : modules) {
+    for (auto& e : module->outEdges())
+      e.neighbour = modules[e.neighbour->index];
+    for (auto& e : module->inEdges())
+      e.neighbour = modules[e.neighbour->index];
+  }
+  for (InfoNode* module : oldModules)
+    m_nodePool.free(module);
+  m_nodePool.releaseEmptyChunks();
+  setActiveNetworkFromChildrenOfRoot();
 }
 
 namespace {

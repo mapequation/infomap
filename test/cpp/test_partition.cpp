@@ -5,6 +5,7 @@
 #include "io/InfomapError.h"
 #include "io/Output.h"
 #include "io/PerLevelCodelength.h"
+#include "search/ModuleSnapshot.h"
 
 #include "TestUtils.h"
 
