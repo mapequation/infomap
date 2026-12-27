@@ -10,17 +10,12 @@
 #ifndef MAPEQUATION_H_
 #define MAPEQUATION_H_
 
+#include "MapEquationBase.h"
 #include "../utils/infomath.h"
-#include "../utils/convert.h"
-#include "../io/Config.h"
-#include "../utils/Log.h"
 #include "../utils/VectorMap.h"
 #include "InfoNode.h"
 #include "FlowData.h"
-#include <type_traits>
 #include <vector>
-#include <map>
-#include <ostream>
 #include <algorithm>
 #include <limits>
 
@@ -47,32 +42,6 @@ struct ModuleMemNodes {
   double flowLogFlow; // plogp(sumFlow), read once for every visit to a state node of this physical node
 };
 
-// The terms of the map equation that belong to one module: plogp of its enter flow, of its
-// exit flow, and of its exit flow plus flow. Without a direction the enter and exit flow are
-// the same number, which the comparison below turns into one logarithm less.
-struct ModuleTerms {
-  double enterLogEnter = 0.0;
-  double exitLogExit = 0.0;
-  double flowLogFlow = 0.0;
-
-  ModuleTerms() = default;
-  ModuleTerms(double enterFlow, double exitFlow, double exitPlusFlow)
-      : enterLogEnter(infomath::plogp(enterFlow)),
-        exitLogExit(exitFlow == enterFlow ? enterLogEnter : infomath::plogp(exitFlow)),
-        flowLogFlow(infomath::plogp(exitPlusFlow)) {}
-};
-
-// The flow of a module in the search, with its terms kept beside it: the search reads them
-// for every candidate module of every node it visits but changes them only when a node moves.
-struct ModuleFlowData : FlowData {
-  ModuleTerms terms;
-
-  ModuleFlowData() = default;
-  explicit ModuleFlowData(const FlowData& data) : FlowData(data) { updateTerms(); }
-
-  void updateTerms() { terms = ModuleTerms(enterFlow, exitFlow, exitFlow + flow); }
-};
-
 // The old module's share of a move delta. For a fixed node visit the old module and the
 // node's own flow are the same for every candidate module, so hoistOldSide() computes
 // this once per node and getDeltaCodelengthOnMovingNode() reads it per candidate.
@@ -93,121 +62,17 @@ inline std::vector<ModuleMemNodes>::iterator findModuleMemNodes(std::vector<Modu
 }
 
 /**
- * The map equation, and the base class of every objective that adds to it or changes it.
- *
- * An objective overrides what it does differently, and inherits the rest. The defaults for
- * what only some objectives have, such as physical nodes, do nothing.
+ * The map equation with the moves of the search, and the base class of every objective that adds
+ * to it or changes it. The type of the deltas is what an objective needs to know of a move.
  *
  * The functions are virtual so that the compiler checks each override. InfomapOptimizer still
  * calls them without a lookup at run time: it holds its objective by value, so the type is
  * known when it is compiled. The move loop depends on that to have the short ones inlined.
- * InfomapOptimizerBase is where the objective of a run is chosen.
+ * InfomapBase::initOptimizer() is where the objective of a run is chosen.
  */
 template <typename DeltaFlowDataType = DeltaFlow>
-class MapEquation {
+class MapEquation : public MapEquationBase {
 public:
-  MapEquation() = default;
-
-  MapEquation(const MapEquation& other) = default;
-
-  MapEquation& operator=(const MapEquation& other) = default;
-
-  MapEquation(MapEquation&& other) noexcept = default;
-
-  MapEquation& operator=(MapEquation&& other) noexcept = default;
-
-  virtual ~MapEquation() = default;
-
-  // ===================================================
-  // Getters
-  // ===================================================
-
-  virtual double getIndexCodelength() const { return indexCodelength; }
-
-  virtual double getModuleCodelength() const { return moduleCodelength; }
-
-  virtual double getCodelength() const { return codelength; }
-
-  // ===================================================
-  // IO
-  // ===================================================
-
-  virtual void print(std::ostream& out) const
-  {
-    out << getIndexCodelength() << " + " << getModuleCodelength() << " = " << io::toPrecision(getCodelength());
-  }
-
-  // ===================================================
-  // Init
-  // ===================================================
-
-  virtual void init(const Config& config) { recordedTeleportation = config.recordedTeleportation; }
-
-  // Whether moves count teleportation, which a search for super modules leaves out
-  bool countsTeleportation() const { return recordedTeleportation; }
-
-  // What is constant for the whole tree
-  virtual void initTree(InfoNode& /*root*/) {}
-
-  virtual void initNetwork(InfoNode& root)
-  {
-    nodeFlow_log_nodeFlow = 0.0;
-    for (InfoNode& node : root) {
-      nodeFlow_log_nodeFlow += infomath::plogp(node.data.flow);
-    }
-    initSubNetwork(root);
-  }
-
-  virtual void initSuperNetwork(InfoNode& root)
-  {
-    nodeFlow_log_nodeFlow = 0.0;
-    for (InfoNode& node : root) {
-      nodeFlow_log_nodeFlow += infomath::plogp(node.data.enterFlow);
-    }
-  }
-
-  // The module's exit codeword in the index codebook of the sub-network
-  void initSubNetwork(InfoNode& root)
-  {
-    exitNetworkFlow = root.data.exitFlow;
-    exitNetworkFlow_log_exitNetworkFlow = infomath::plogp(exitNetworkFlow);
-  }
-
-  // Start with each node in a module of its own
-  virtual void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
-  {
-    calculateCodelengthTerms(nodes, moduleFlowData);
-    calculateCodelengthFromCodelengthTerms();
-  }
-
-  // Whether the objective can also start from modules that hold more than one node each. An
-  // objective that keeps more per module has to set that up too, or leave it to moving the
-  // nodes there one at a time.
-  virtual bool startsFromModules() const { return false; }
-
-  virtual void initPartitionFromModules(std::vector<InfoNode*>& /*nodes*/, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int /*numModules*/)
-  {
-    calculateCodelengthTerms(moduleFlowData);
-    calculateCodelengthFromCodelengthTerms();
-  }
-
-  // ===================================================
-  // Codelength
-  // ===================================================
-
-  // A codelength term owned by the partition as a whole rather than by any one
-  // node's codebook, added once by calcCodelengthOnTree instead of being carried
-  // by the per-node sum. Zero here: only the biased objective has one, and a
-  // single global scalar has no per-node share to hand back from calcCodelength
-  // (#1021).
-  virtual double calcTreeCodelengthCost(unsigned int /*numTopModules*/) const { return 0.0; }
-
-  // The codelength of the codebook that a node of the tree owns
-  double calcCodelength(const InfoNode& parent) const
-  {
-    return parent.isLeafModule() ? calcCodelengthOnModuleOfLeafNodes(parent) : calcCodelengthOnModuleOfModules(parent);
-  }
-
   // Ask for the memory that addMemoryContributions() reads for a node, in three steps, as each
   // one needs the last
   virtual void prefetchMemoryContributions(const InfoNode& /*node*/, unsigned int /*step*/) const {}
@@ -249,73 +114,11 @@ public:
   // is odd.
   virtual void lowerBoundsOfDeltaCodelength(const DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlowDataType* deltas, const unsigned int* order, unsigned int count, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers, double* bounds) const;
 
-  // ===================================================
-  // Consolidation
-  // ===================================================
-
   virtual void updateCodelengthOnMovingNode(InfoNode& current,
                                             DeltaFlowDataType& oldModuleDelta,
                                             DeltaFlowDataType& newModuleDelta,
                                             std::vector<ModuleFlowData>& moduleFlowData,
                                             std::vector<unsigned int>& moduleMembers);
-
-  // Hand over what the objective keeps per module to the new module nodes
-  virtual void consolidateModules(std::vector<InfoNode*>& /*modules*/) {}
-
-protected:
-  virtual double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const;
-
-  virtual double calcCodelengthOnModuleOfModules(const InfoNode& parent) const;
-
-  void calculateCodelengthTerms(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
-
-  // The terms for modules that hold more than one node each
-  void calculateCodelengthTerms(const std::vector<ModuleFlowData>& moduleFlowData)
-  {
-    enter_log_enter = 0.0;
-    flow_log_flow = 0.0;
-    exit_log_exit = 0.0;
-    enterFlow = exitNetworkFlow;
-    for (const auto& module : moduleFlowData) {
-      flow_log_flow += module.terms.flowLogFlow;
-      enter_log_enter += module.terms.enterLogEnter;
-      exit_log_exit += module.terms.exitLogExit;
-      enterFlow += module.enterFlow;
-    }
-    enterFlow_log_enterFlow = infomath::plogp(enterFlow);
-  }
-
-  void calculateCodelengthFromCodelengthTerms()
-  {
-    indexCodelength = clampedIndexCodelength(enterFlow_log_enterFlow - enter_log_enter - exitNetworkFlow_log_exitNetworkFlow);
-    moduleCodelength = -exit_log_exit + flow_log_flow - nodeFlow_log_nodeFlow;
-    codelength = indexCodelength + moduleCodelength;
-  }
-
-  // The index codelength is an entropy, sum_i q_i log(q / q_i), so it is never
-  // negative. When no flow crosses the modules, the running enter-flow sum keeps
-  // a rounding residue (~1e-17) that every module's own enter flow has shed, and
-  // plogp of it reads as about -1.5e-15 bits (#1416).
-  static double clampedIndexCodelength(double value) { return std::max(0.0, value); }
-
-  double codelength = 0.0;
-  double indexCodelength = 0.0;
-  double moduleCodelength = 0.0;
-
-  // The one option the terms depend on. An optimizer holds two objectives and copies one to
-  // the other at each merge level, so a whole Config here is copied far more than it is read.
-  bool recordedTeleportation = false;
-
-  double nodeFlow_log_nodeFlow = 0.0; // constant while the leaf network is the same
-  double flow_log_flow = 0.0; // node.(flow + exitFlow)
-  double exit_log_exit = 0.0;
-  double enter_log_enter = 0.0;
-  double enterFlow = 0.0;
-  double enterFlow_log_enterFlow = 0.0;
-
-  // For hierarchical
-  double exitNetworkFlow = 0.0;
-  double exitNetworkFlow_log_exitNetworkFlow = 0.0;
 };
 
 /**
@@ -518,82 +321,6 @@ void MapEquation<DeltaFlowDataType>::updateCodelengthOnMovingNode(InfoNode& curr
   indexCodelength = clampedIndexCodelength(enterFlow_log_enterFlow - enter_log_enter - exitNetworkFlow_log_exitNetworkFlow);
   moduleCodelength = -exit_log_exit + flow_log_flow - nodeFlow_log_nodeFlow;
   codelength = indexCodelength + moduleCodelength;
-}
-
-template <typename DeltaFlowDataType>
-double MapEquation<DeltaFlowDataType>::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const
-{
-  double parentFlow = parent.data.flow;
-  double parentExit = parent.data.exitFlow;
-  double totalParentFlow = parentFlow + parentExit;
-  if (totalParentFlow < 1e-16)
-    return 0.0;
-
-  double indexLength = 0.0;
-  for (const auto& node : parent) {
-    indexLength -= infomath::plogp(node.data.flow / totalParentFlow);
-  }
-  indexLength -= infomath::plogp(parentExit / totalParentFlow);
-
-  indexLength *= totalParentFlow;
-
-  return indexLength;
-}
-
-template <typename DeltaFlowDataType>
-double MapEquation<DeltaFlowDataType>::calcCodelengthOnModuleOfModules(const InfoNode& parent) const
-{
-  double parentExit = parent.data.exitFlow;
-
-  // H(x) = -xlog(x), T = q + SUM(p), q = exitFlow, p = enterFlow
-  // Normal format
-  // L = q * -log(q/T) + SUM(p * -log(p/T))
-  // Compact format
-  // L = T * ( H(q/T) + SUM( H(p/T) ) )
-  // Expanded format
-  // L = q * -log(q) - q * -log(T) + SUM( p * -log(p) - p * -log(T) )
-  // = T * log(T) - q*log(q) - SUM( p*log(p) )
-  // = -H(T) + H(q) + SUM(H(p))
-  // As T is not known, use expanded format to avoid two loops
-  double sumEnter = 0.0;
-  double sumEnterLogEnter = 0.0;
-  for (const auto& node : parent) {
-    sumEnter += node.data.enterFlow; // rate of enter to finer level
-    sumEnterLogEnter += infomath::plogp(node.data.enterFlow);
-  }
-  // The possibilities from this module: Either exit to coarser level or enter one of its children
-  double totalCodewordUse = parentExit + sumEnter;
-  // Guard on the codebook's use, not the module's flow: under bipartite input the
-  // feature nodes are not coded, so a module of them has no flow, yet the walker
-  // still enters its children, and the search's running terms charge for that (#1290).
-  if (totalCodewordUse < 1e-16)
-    return 0.0;
-
-  return infomath::plogp(totalCodewordUse) - sumEnterLogEnter - infomath::plogp(parentExit);
-}
-
-template <typename DeltaFlowDataType>
-void MapEquation<DeltaFlowDataType>::calculateCodelengthTerms(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
-{
-  enter_log_enter = 0.0;
-  flow_log_flow = 0.0;
-  exit_log_exit = 0.0;
-  enterFlow = 0.0;
-
-  // For each module
-  for (std::size_t i = 0; i < nodes.size(); ++i) {
-    ModuleFlowData& module = moduleFlowData[i];
-    module = ModuleFlowData(nodes[i]->data);
-    // own node/module codebook
-    flow_log_flow += module.terms.flowLogFlow;
-
-    // use of index codebook
-    enter_log_enter += module.terms.enterLogEnter;
-    exit_log_exit += module.terms.exitLogExit;
-    enterFlow += module.enterFlow;
-  }
-  enterFlow += exitNetworkFlow;
-  enterFlow_log_enterFlow = infomath::plogp(enterFlow);
 }
 
 } // namespace infomap

@@ -167,17 +167,17 @@ public:
    */
   unsigned int maxTreeDepth() const;
 
-  double getCodelength() const { return m_optimizer->getCodelength(); }
+  double getCodelength() const { return objective().getCodelength(); }
 
-  double getMetaCodelength(bool unweighted = false) const { return m_optimizer->getMetaCodelength(unweighted); }
+  double getMetaCodelength(bool unweighted = false) const { return objective().getMetaCodelength(unweighted); }
 
   double codelength() const { return m_hierarchicalCodelength; }
 
   const std::vector<double>& codelengths() const { return m_codelengths; }
 
-  double getIndexCodelength() const { return m_optimizer->getIndexCodelength(); }
+  double getIndexCodelength() const { return objective().getIndexCodelength(); }
 
-  double getModuleCodelength() const { return m_hierarchicalCodelength - m_optimizer->getIndexCodelength(); }
+  double getModuleCodelength() const { return m_hierarchicalCodelength - objective().getIndexCodelength(); }
 
   double getHierarchicalCodelength() const { return m_hierarchicalCodelength; }
 
@@ -217,7 +217,7 @@ public:
   {
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
     if (lossy)
-      return m_optimizer->getLossyOneLevelLossless();
+      return objective().getOneLevelLossless();
 #endif
     return m_oneLevelCodelength;
   }
@@ -239,9 +239,9 @@ public:
 
   double getEntropyRate() { return m_entropyRate; }
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-  double getLossyRate() const { return m_optimizer->getLossyRate(); }
-  double getLossyDistortion() const { return m_optimizer->getLossyDistortion(); }
-  double getLossyOneLevelLossless() const { return m_optimizer->getLossyOneLevelLossless(); }
+  double getLossyRate() const { return objective().getLossyRate(); }
+  double getLossyDistortion() const { return objective().getLossyDistortion(); }
+  double getLossyOneLevelLossless() const { return objective().getOneLevelLossless(); }
   // 1-based indices of the top modules that are noise modules (l_i > lambda * H_i).
   std::vector<unsigned int> noiseTopModules() const;
 #endif
@@ -259,7 +259,11 @@ public:
   // IO
   // ===================================================
 
-  std::ostream& toString(std::ostream& out) const { return m_optimizer->toString(out); }
+  std::ostream& toString(std::ostream& out) const
+  {
+    objective().print(out);
+    return out;
+  }
 
   // ===================================================
   // Run
@@ -442,7 +446,7 @@ private:
                            .inheritInterruptHandler(*this);
     // Carry the full-network properties down so entropy bias correction stays consistent
     // across the hierarchy (this used to be a shared static).
-    subInfomap.m_optimizer->inheritNetworkPropertiesFrom(*m_optimizer);
+    subInfomap.objective().setSampleSize(objective().sampleSize());
     // Its network is built from the edges of this instance's nodes
     subInfomap.m_virtualLeafEdges = m_virtualLeafEdges;
     return subInfomap;
@@ -501,12 +505,12 @@ private:
                              .setNonMainConfig(*this)
                              .inheritRuntimeContext(*this)
                              .inheritInterruptHandler(*this);
-    superInfomap.m_optimizer->inheritNetworkPropertiesFrom(*m_optimizer);
+    superInfomap.objective().setSampleSize(objective().sampleSize());
     // getNewInfomapInstanceWithoutMemory builds the objective from a default Config, so unlike a
     // sub-Infomap this one has to be told what to minimise. findHierarchicalSuperModules compares
     // its codelength directly against this instance's index codelength, and the two are only
     // comparable when both objectives are configured alike (#904).
-    superInfomap.m_optimizer->inheritObjectiveParametersFrom(*m_optimizer);
+    superInfomap.objective().setParameters(objective().parameters());
     return superInfomap;
   }
 
@@ -748,7 +752,11 @@ private:
   void aggregateFlowValuesFromLeafToRoot();
 
   // Init terms that is constant for the whole network
-  void initTree() { return m_optimizer->initTree(); }
+  // What the search minimizes, with its running terms
+  MapEquationBase& objective() { return m_optimizer->objective(); }
+  const MapEquationBase& objective() const { return m_optimizer->objective(); }
+
+  void initTree() { objective().initTree(m_root); }
 
   // The objective's network-level terms describe whichever network was active when they
   // were last initialised -- root's children, which are the leaves only sometimes. Record
@@ -756,7 +764,9 @@ private:
   // against a module network's terms (#831; see initPartition(std::vector<unsigned int>&)).
   void initNetwork()
   {
-    m_optimizer->initNetwork();
+    objective().initNetwork(m_root);
+    if (!isMainInfomap())
+      objective().initSubNetwork(m_root);
     m_objectiveTermsAreForLeafNetwork = m_root.firstChild != nullptr && m_root.firstChild->isLeaf();
   }
 
@@ -770,13 +780,13 @@ private:
 
   void initSuperNetwork()
   {
-    m_optimizer->initSuperNetwork();
+    objective().initSuperNetwork(m_root);
     m_objectiveTermsAreForLeafNetwork = false;
   }
 
-  double calcCodelength(const InfoNode& parent) const { return m_optimizer->calcCodelength(parent); }
+  double calcCodelength(const InfoNode& parent) const { return objective().calcCodelength(parent); }
 
-  double calcTreeCodelengthCost(unsigned int numTopModules) const { return m_optimizer->calcTreeCodelengthCost(numTopModules); }
+  double calcTreeCodelengthCost(unsigned int numTopModules) const { return objective().calcTreeCodelengthCost(numTopModules); }
 
   /**
    * Calculate and store codelength on all modules in the tree

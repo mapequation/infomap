@@ -299,7 +299,7 @@ InfomapBase& InfomapBase::initNetwork(Network& network)
   // Per-instance network properties for entropy bias correction must be set after the
   // optimizer/objective exists and before init() reads them via calcCodelength().
   if (entropyBiasCorrection)
-    m_optimizer->setNetworkProperties(network);
+    objective().setNetworkProperties(network);
 
   init();
   return *this;
@@ -314,7 +314,7 @@ InfomapBase& InfomapBase::initNetwork(InfoNode& parent, bool asSuperNetwork, boo
     transformNodeFlowToEnterFlow(m_root);
 
   // Before init() prices the one-level codelength with it (#1283).
-  m_optimizer->setNumNetworkNodes(numLeafNodes());
+  objective().setNumNodes(numLeafNodes());
 
   init();
   return *this;
