@@ -39,11 +39,13 @@ LAYERS: list[tuple[str, tuple[str, ...]]] = [
     (
         "settings",
         (
+            "io/CommandLineOption.h",
             "io/Config.*",
             "io/OutputFormats.*",
             "io/ParameterCatalog.*",
             "io/ParsedOption.h",
             "io/ProgramInterface.*",
+            "io/ShellCompletion.*",
         ),
     ),
     (
