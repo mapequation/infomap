@@ -35,12 +35,6 @@ namespace {
   constexpr unsigned long long FNV_PRIME = 1099511628211ull;
   using Json = nlohmann::ordered_json;
 
-  template <typename T>
-  void addCanonicalNumber(Json& json, const std::string& key, const T& value)
-  {
-    json[key] = value;
-  }
-
   void hashBytes(unsigned long long& hash, const char* data, std::streamsize size)
   {
     for (std::streamsize i = 0; i < size; ++i) {
@@ -104,35 +98,35 @@ std::string canonicalConfigJson(const Config& config)
   // That held for trialResultsPath only after #905: it used to switch the
   // per-trial reseeding on, which made two runs with the same fingerprint
   // publish different partitions.
-  addCanonicalNumber(json, "additional_input_count", config.additionalInput.size());
+  json["additional_input_count"] = config.additionalInput.size();
   json["flow_model"] = flowModelToString(config.flowModel);
   json["directed"] = config.directed;
-  addCanonicalNumber(json, "seed", config.seedToRandomNumberGenerator);
+  json["seed"] = config.seedToRandomNumberGenerator;
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   json["lossy"] = config.lossy;
-  addCanonicalNumber(json, "lossy_lambda", config.lossyLambda);
+  json["lossy_lambda"] = config.lossyLambda;
 #endif
   json["two_level"] = config.twoLevel;
   json["no_infomap"] = config.noInfomap;
   json["regularized"] = config.regularized;
-  addCanonicalNumber(json, "regularization_strength", config.regularizationStrength);
-  addCanonicalNumber(json, "intra_regularization_strength", config.intraRegularizationStrength);
-  addCanonicalNumber(json, "inter_regularization_strength", config.interRegularizationStrength);
+  json["regularization_strength"] = config.regularizationStrength;
+  json["intra_regularization_strength"] = config.intraRegularizationStrength;
+  json["inter_regularization_strength"] = config.interRegularizationStrength;
   json["multilayer_skip_absent_nodes"] = config.multilayerSkipAbsentNodes;
   json["recorded_teleportation"] = config.recordedTeleportation;
-  addCanonicalNumber(json, "teleportation_probability", config.teleportationProbability);
-  addCanonicalNumber(json, "markov_time", config.markovTime);
+  json["teleportation_probability"] = config.teleportationProbability;
+  json["markov_time"] = config.markovTime;
   json["variable_markov_time"] = config.variableMarkovTime;
-  addCanonicalNumber(json, "variable_markov_damping", config.variableMarkovTimeDamping);
-  addCanonicalNumber(json, "variable_markov_min_scale", config.variableMarkovTimeMinLocalScale);
+  json["variable_markov_damping"] = config.variableMarkovTimeDamping;
+  json["variable_markov_min_scale"] = config.variableMarkovTimeMinLocalScale;
   json["entropy_corrected"] = config.entropyBiasCorrection;
-  addCanonicalNumber(json, "entropy_correction_strength", config.entropyBiasCorrectionMultiplier);
+  json["entropy_correction_strength"] = config.entropyBiasCorrectionMultiplier;
   json["use_node_weights_as_flow"] = config.useNodeWeightsAsFlow;
   json["teleport_to_nodes"] = config.teleportToNodes;
-  addCanonicalNumber(json, "weight_threshold", config.weightThreshold);
+  json["weight_threshold"] = config.weightThreshold;
   json["no_self_links"] = config.noSelfLinks;
-  addCanonicalNumber(json, "node_limit", config.nodeLimit);
-  addCanonicalNumber(json, "matchable_multilayer_ids", config.matchableMultilayerIds);
+  json["node_limit"] = config.nodeLimit;
+  json["matchable_multilayer_ids"] = config.matchableMultilayerIds;
   json["bipartite"] = config.bipartite;
   json["bipartite_teleportation"] = config.bipartiteTeleportation;
   json["cluster_data"] = config.clusterDataFile;
@@ -142,41 +136,41 @@ std::string canonicalConfigJson(const Config& config)
   json["cluster_data_is_hard"] = config.clusterDataIsHard;
   json["assign_to_neighbouring_module"] = config.assignToNeighbouringModule;
   json["meta_data"] = config.metaDataFile;
-  addCanonicalNumber(json, "meta_data_rate", config.metaDataRate);
+  json["meta_data_rate"] = config.metaDataRate;
   json["meta_data_unweighted"] = config.unweightedMetaData;
-  addCanonicalNumber(json, "preferred_number_of_modules", config.preferredNumberOfModules);
-  addCanonicalNumber(json, "preferred_number_of_levels", config.preferredNumberOfLevels);
-  addCanonicalNumber(json, "preferred_number_of_levels_strength", config.preferredNumberOfLevelsStrength);
+  json["preferred_number_of_modules"] = config.preferredNumberOfModules;
+  json["preferred_number_of_levels"] = config.preferredNumberOfLevels;
+  json["preferred_number_of_levels_strength"] = config.preferredNumberOfLevelsStrength;
   json["parallel_trials"] = config.parallelTrials;
   json["converge_trials"] = config.convergeTrials;
   json["inner_parallelization"] = config.innerParallelization;
-  addCanonicalNumber(json, "core_loop_limit", config.coreLoopLimit);
-  addCanonicalNumber(json, "core_level_limit", config.levelAggregationLimit);
-  addCanonicalNumber(json, "tune_iteration_limit", config.tuneIterationLimit);
-  addCanonicalNumber(json, "core_loop_codelength_threshold", config.minimumCodelengthImprovement);
-  addCanonicalNumber(json, "tune_iteration_relative_threshold", config.minimumRelativeTuneIterationImprovement);
-  addCanonicalNumber(json, "max_flow_iterations", config.maxFlowIterations);
-  addCanonicalNumber(json, "min_flow_iterations", config.minFlowIterations);
-  addCanonicalNumber(json, "flow_tolerance", config.flowTolerance);
+  json["core_loop_limit"] = config.coreLoopLimit;
+  json["core_level_limit"] = config.levelAggregationLimit;
+  json["tune_iteration_limit"] = config.tuneIterationLimit;
+  json["core_loop_codelength_threshold"] = config.minimumCodelengthImprovement;
+  json["tune_iteration_relative_threshold"] = config.minimumRelativeTuneIterationImprovement;
+  json["max_flow_iterations"] = config.maxFlowIterations;
+  json["min_flow_iterations"] = config.minFlowIterations;
+  json["flow_tolerance"] = config.flowTolerance;
   json["prefer_modular_solution"] = config.preferModularSolution;
-  addCanonicalNumber(json, "num_random_moves", config.numRandomMoves);
-  addCanonicalNumber(json, "max_degree_for_random_moves", config.maxDegreeForRandomMoves);
+  json["num_random_moves"] = config.numRandomMoves;
+  json["max_degree_for_random_moves"] = config.maxDegreeForRandomMoves;
   json["skip_adjust_bipartite_flow"] = config.skipAdjustBipartiteFlow;
   json["markov_time_no_self_links"] = config.markovTimeNoSelfLinks;
-  addCanonicalNumber(json, "multilayer_relax_rate", config.multilayerRelaxRate);
-  addCanonicalNumber(json, "multilayer_relax_limit", config.multilayerRelaxLimit);
-  addCanonicalNumber(json, "multilayer_relax_limit_up", config.multilayerRelaxLimitUp);
-  addCanonicalNumber(json, "multilayer_relax_limit_down", config.multilayerRelaxLimitDown);
-  addCanonicalNumber(json, "multilayer_js_relax_rate", config.multilayerJSRelaxRate);
+  json["multilayer_relax_rate"] = config.multilayerRelaxRate;
+  json["multilayer_relax_limit"] = config.multilayerRelaxLimit;
+  json["multilayer_relax_limit_up"] = config.multilayerRelaxLimitUp;
+  json["multilayer_relax_limit_down"] = config.multilayerRelaxLimitDown;
+  json["multilayer_js_relax_rate"] = config.multilayerJSRelaxRate;
   json["multilayer_relax_to_self"] = config.multilayerRelaxToSelf;
   json["multilayer_layerwise_start"] = config.multilayerLayerwiseStart;
   json["multilayer_relax_by_jsd"] = config.multilayerRelaxByJensenShannonDivergence;
-  addCanonicalNumber(json, "multilayer_js_relax_limit", config.multilayerJSRelaxLimit);
+  json["multilayer_js_relax_limit"] = config.multilayerJSRelaxLimit;
   json["no_coarse_tune"] = config.noCoarseTune;
   json["only_super_modules"] = config.onlySuperModules;
-  addCanonicalNumber(json, "fast_hierarchical_solution", config.fastHierarchicalSolution);
+  json["fast_hierarchical_solution"] = config.fastHierarchicalSolution;
   json["randomize_core_loop_limit"] = config.randomizeCoreLoopLimit;
-  addCanonicalNumber(json, "minimum_single_node_codelength_improvement", config.minimumSingleNodeCodelengthImprovement);
+  json["minimum_single_node_codelength_improvement"] = config.minimumSingleNodeCodelengthImprovement;
 
   return json.dump();
 }
