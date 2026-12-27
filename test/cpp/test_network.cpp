@@ -2352,6 +2352,50 @@ TEST_CASE("A multilayer link line with a weight that cannot be read is refused")
   CHECK_THROWS_AS(parseMultilayerInterLink("1 2 3 0.5x"), std::runtime_error);
 }
 
+TEST_CASE("The row reader skips blank lines and comments and stops at a heading [fast][core][parser]")
+{
+  using infomap::input::detail::RowReader;
+  using Rows = std::vector<std::pair<unsigned int, std::string>>;
+  const std::string text = "# c\n\n1 2\r\n \t\r\n 3 4\n*Links 5\n6 7\n#\n*Edges";
+
+  const auto readAll = [](RowReader& rows) {
+    Rows found;
+    while (rows.next())
+      found.emplace_back(rows.lineNumber(), rows.line());
+    return found;
+  };
+
+  SUBCASE("a heading ends the rows, and the next reader starts after it")
+  {
+    std::istringstream file(text);
+    RowReader first(file);
+    CHECK(readAll(first) == Rows { { 3, "1 2\r" }, { 5, " 3 4" } });
+    CHECK(first.heading() == "*Links 5");
+    RowReader second(file);
+    CHECK(readAll(second) == Rows { { 1, "6 7" } });
+    CHECK(second.heading() == "*Edges");
+    RowReader third(file);
+    CHECK_FALSE(third.next());
+    CHECK(third.heading().empty());
+  }
+  SUBCASE("headings are skipped on request")
+  {
+    std::istringstream file(text);
+    RowReader rows(file, RowReader::Headings::skip);
+    CHECK(readAll(rows) == Rows { { 3, "1 2\r" }, { 5, " 3 4" }, { 7, "6 7" } });
+    CHECK(rows.heading().empty());
+  }
+  SUBCASE("the last row is no heading, with or without a line break after it")
+  {
+    for (const std::string end : { "", "\n" }) {
+      std::istringstream file("1 2" + end);
+      RowReader rows(file);
+      CHECK(readAll(rows) == Rows { { 1, "1 2" } });
+      CHECK(rows.heading().empty());
+    }
+  }
+}
+
 TEST_CASE("A node row with a weight that cannot be read is refused [fast][core][parser]")
 {
   struct Vertices {
@@ -2362,7 +2406,7 @@ TEST_CASE("A node row with a weight that cannot be read is refused [fast][core][
     std::istringstream file(line + "\n");
     Vertices sink;
     infomap::input::detail::ParseProgress progress;
-    infomap::input::detail::parseVertices(file, "*Vertices", sink, progress);
+    infomap::input::detail::parseVertices(file, sink, progress);
     REQUIRE(sink.rows.size() == 1);
     return sink.rows.front();
   };

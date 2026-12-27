@@ -115,7 +115,7 @@ void RegularizedMultilayerMapEquation::initPhysicalNodes(InfoNode& root)
       minPhysicalId = std::min(minPhysicalId, node.physicalId);
     }
 
-    m_numPhysicalNodes = setOfPhysicalNodes.size();
+    m_numPhysicalNodes = static_cast<unsigned int>(setOfPhysicalNodes.size());
 
     // Re-index physical nodes if necessary
     std::map<unsigned int, unsigned int> toZeroBasedIndex;
@@ -166,7 +166,7 @@ void RegularizedMultilayerMapEquation::initPhysicalNodes(InfoNode& root)
         }
       }
 
-      m_numPhysicalNodes = setOfPhysicalNodes.size();
+      m_numPhysicalNodes = static_cast<unsigned int>(setOfPhysicalNodes.size());
 
       // Re-index physical nodes if needed (not required when reconstructing tree)
       if (maxPhysNodeIndex >= m_numPhysicalNodes) {

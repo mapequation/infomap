@@ -1,6 +1,6 @@
 # libFuzzer dictionary for the network intake (Pajek-style + JSON).
 # Pajek-style section headings dispatched by parseNetwork -- keep in sync with
-# generalValidHeadings() in src/io/NetworkInputParser.h (matched
+# parseNetwork() in src/io/NetworkInputParser.h (matched
 # case-insensitively; spelled here as they appear in the docs/fixtures).
 "*Vertices"
 "*States"
