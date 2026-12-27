@@ -10,6 +10,7 @@
 #ifndef INFOMAP_H_
 #define INFOMAP_H_
 
+#include "network/NetworkColumns.h"
 #include "run/InfomapBase.h"
 #include "run/ResultTables.h"
 #include "io/Config.h"
@@ -48,15 +49,14 @@ public:
   void addNode(unsigned int id, std::string name) { m_network.addNode(id, std::move(name)); }
   void addNode(unsigned int id, double weight) { m_network.addNode(id, weight); }
   void addNode(unsigned int id, std::string name, double weight) { m_network.addNode(id, std::move(name), weight); }
-  // The batch setters (addNodes, addNames, addStateNodes) call the scalar
-  // overload with the same columns once per id; see StateNetwork.
-  void addNodes(const std::vector<unsigned int>& ids) { m_network.addNodes(ids); }
-  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names) { m_network.addNodes(ids, names); }
-  void addNodes(const std::vector<unsigned int>& ids, const std::vector<double>& weights) { m_network.addNodes(ids, weights); }
-  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names, const std::vector<double>& weights) { m_network.addNodes(ids, names, weights); }
+  // The functions that take columns are in network/NetworkColumns.h
+  void addNodes(const std::vector<unsigned int>& ids) { infomap::addNodes(m_network, ids); }
+  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names) { infomap::addNodes(m_network, ids, names); }
+  void addNodes(const std::vector<unsigned int>& ids, const std::vector<double>& weights) { infomap::addNodes(m_network, ids, weights); }
+  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names, const std::vector<double>& weights) { infomap::addNodes(m_network, ids, names, weights); }
 
   void addName(unsigned int id, const std::string& name) { m_network.addName(id, name); }
-  void addNames(const std::vector<unsigned int>& ids, const std::vector<std::string>& names) { m_network.addNames(ids, names); }
+  void addNames(const std::vector<unsigned int>& ids, const std::vector<std::string>& names) { infomap::addNames(m_network, ids, names); }
   std::string getName(unsigned int id) const
   {
     const std::string* name = m_network.findName(id);
@@ -72,30 +72,30 @@ public:
   void addStateNode(unsigned int id, unsigned int physId, std::string name) { m_network.addStateNode(id, physId, std::move(name)); }
   void addStateNode(unsigned int id, unsigned int physId, double weight) { m_network.addStateNode(id, physId, weight); }
   void addStateNode(unsigned int id, unsigned int physId, std::string name, double weight) { m_network.addStateNode(id, physId, std::move(name), weight); }
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds) { m_network.addStateNodes(ids, physIds); }
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names) { m_network.addStateNodes(ids, physIds, names); }
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<double>& weights) { m_network.addStateNodes(ids, physIds, weights); }
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names, const std::vector<double>& weights) { m_network.addStateNodes(ids, physIds, names, weights); }
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds) { infomap::addStateNodes(m_network, ids, physIds); }
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names) { infomap::addStateNodes(m_network, ids, physIds, names); }
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<double>& weights) { infomap::addStateNodes(m_network, ids, physIds, weights); }
+  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names, const std::vector<double>& weights) { infomap::addStateNodes(m_network, ids, physIds, names, weights); }
 
   void addLink(unsigned int sourceId, unsigned int targetId, double weight = 1.0) { m_network.addLink(sourceId, targetId, weight); }
   void addLink(unsigned int sourceId, unsigned int targetId, unsigned long weight) { m_network.addLink(sourceId, targetId, weight); }
-  void addLinks(const std::vector<unsigned int>& sourceIds, const std::vector<unsigned int>& targetIds, const std::vector<double>& weights) { m_network.addLinks(sourceIds, targetIds, weights); }
+  void addLinks(const std::vector<unsigned int>& sourceIds, const std::vector<unsigned int>& targetIds, const std::vector<double>& weights) { infomap::addLinks(m_network, sourceIds, targetIds, weights); }
   void addMultilayerLink(unsigned int layer1, unsigned int n1, unsigned int layer2, unsigned int n2, double weight = 1.0) { m_network.addMultilayerLink(layer1, n1, layer2, n2, weight); }
   void addMultilayerLinks(const std::vector<unsigned int>& sourceLayerIds,
                           const std::vector<unsigned int>& sourceNodeIds,
                           const std::vector<unsigned int>& targetLayerIds,
                           const std::vector<unsigned int>& targetNodeIds,
-                          const std::vector<double>& weights) { m_network.addMultilayerLinks(sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights); }
+                          const std::vector<double>& weights) { infomap::addMultilayerLinks(m_network, sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights); }
   void addMultilayerIntraLink(unsigned int layer, unsigned int n1, unsigned int n2, double weight) { m_network.addMultilayerIntraLink(layer, n1, n2, weight); }
   void addMultilayerIntraLinks(const std::vector<unsigned int>& layerIds,
                                const std::vector<unsigned int>& sourceNodeIds,
                                const std::vector<unsigned int>& targetNodeIds,
-                               const std::vector<double>& weights) { m_network.addMultilayerIntraLinks(layerIds, sourceNodeIds, targetNodeIds, weights); }
+                               const std::vector<double>& weights) { infomap::addMultilayerIntraLinks(m_network, layerIds, sourceNodeIds, targetNodeIds, weights); }
   void addMultilayerInterLink(unsigned int layer1, unsigned int n, unsigned int layer2, double interWeight) { m_network.addMultilayerInterLink(layer1, n, layer2, interWeight); }
   void addMultilayerInterLinks(const std::vector<unsigned int>& sourceLayerIds,
                                const std::vector<unsigned int>& nodeIds,
                                const std::vector<unsigned int>& targetLayerIds,
-                               const std::vector<double>& weights) { m_network.addMultilayerInterLinks(sourceLayerIds, nodeIds, targetLayerIds, weights); }
+                               const std::vector<double>& weights) { infomap::addMultilayerInterLinks(m_network, sourceLayerIds, nodeIds, targetLayerIds, weights); }
 
   // Resolve a physical (layer_id, node_id) to the internally generated state id.
   // Argument order is layer-first, consistent with MultilayerNode and the

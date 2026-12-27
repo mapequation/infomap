@@ -23,19 +23,6 @@
 
 namespace infomap {
 
-namespace {
-
-  template <typename Column, typename... Columns>
-  void requireSameLength(const char* names, const Column& first, const Columns&... others)
-  {
-    for (const std::size_t size : { others.size()... }) {
-      if (size != first.size())
-        throw std::invalid_argument(fmt::format(FMT_STRING("{} must have the same length"), names));
-    }
-  }
-
-} // namespace
-
 void Network::setConfig(const Config& config)
 {
   m_config = config;
@@ -205,18 +192,6 @@ void Network::addMultilayerLink(unsigned int stateId1, unsigned int layer1, unsi
   addLink(stateId1, stateId2, weight);
 }
 
-void Network::addMultilayerLinks(const std::vector<unsigned int>& sourceLayerIds,
-                                 const std::vector<unsigned int>& sourceNodeIds,
-                                 const std::vector<unsigned int>& targetLayerIds,
-                                 const std::vector<unsigned int>& targetNodeIds,
-                                 const std::vector<double>& weights)
-{
-  requireSameLength("sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, and weights", sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights);
-  for (std::size_t i = 0; i < sourceLayerIds.size(); ++i) {
-    addMultilayerLink(sourceLayerIds[i], sourceNodeIds[i], targetLayerIds[i], targetNodeIds[i], weights[i]);
-  }
-}
-
 void Network::addMultilayerIntraLink(unsigned int layer, unsigned int n1, unsigned int n2, double weight)
 {
   m_source.addOther();
@@ -224,17 +199,6 @@ void Network::addMultilayerIntraLink(unsigned int layer, unsigned int n1, unsign
   m_multilayerInput.layers[layer].add(n1, n2, weight);
   addPhysicalNodeIfNew(n1);
   addPhysicalNodeIfNew(n2);
-}
-
-void Network::addMultilayerIntraLinks(const std::vector<unsigned int>& layerIds,
-                                      const std::vector<unsigned int>& sourceNodeIds,
-                                      const std::vector<unsigned int>& targetNodeIds,
-                                      const std::vector<double>& weights)
-{
-  requireSameLength("layerIds, sourceNodeIds, targetNodeIds, and weights", layerIds, sourceNodeIds, targetNodeIds, weights);
-  for (std::size_t i = 0; i < layerIds.size(); ++i) {
-    addMultilayerIntraLink(layerIds[i], sourceNodeIds[i], targetNodeIds[i], weights[i]);
-  }
 }
 
 void Network::addMultilayerInterLink(unsigned int layer1, unsigned int n, unsigned int layer2, double interWeight)
@@ -251,17 +215,6 @@ void Network::addMultilayerInterLink(unsigned int layer1, unsigned int n, unsign
     ++m_numInterLayerLinks;
   }
   interLinks[layer2] += interWeight;
-}
-
-void Network::addMultilayerInterLinks(const std::vector<unsigned int>& sourceLayerIds,
-                                      const std::vector<unsigned int>& nodeIds,
-                                      const std::vector<unsigned int>& targetLayerIds,
-                                      const std::vector<double>& weights)
-{
-  requireSameLength("sourceLayerIds, nodeIds, targetLayerIds, and weights", sourceLayerIds, nodeIds, targetLayerIds, weights);
-  for (std::size_t i = 0; i < sourceLayerIds.size(); ++i) {
-    addMultilayerInterLink(sourceLayerIds[i], nodeIds[i], targetLayerIds[i], weights[i]);
-  }
 }
 
 const unsigned int* Network::findMultilayerNode(unsigned int layerId, unsigned int physicalId) const
