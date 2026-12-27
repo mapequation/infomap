@@ -7,6 +7,7 @@
 
 #include "TestUtils.h"
 
+#include <array>
 #include <random>
 #include <algorithm>
 #include <cctype>
@@ -3183,6 +3184,44 @@ TEST_CASE("Fuzz finding: a search on a state network from a tree seed reports th
   // States 1 and 4 together, every other state alone, scored with --no-infomap.
   CHECK(im.codelength() == doctest::Approx(4.251629167)); // was 4.584962501
 }
+
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+// The regularized multilayer objective has its own copy of the code #1209 is about.
+TEST_CASE("A regularized multilayer search from a deep tree seed reports the codelength of its tree [fast][core][partition]")
+{
+  const std::string input = infomap::test::repoPath("examples/networks/multilayer_intra.net");
+  const std::string flags = "--regularized --seed 1";
+  const std::string tree = "regularized_multilayer_seed.tree";
+  const std::string result = "regularized_multilayer_result.tree";
+
+  std::vector<std::array<unsigned int, 3>> leafs; // state, physical node, layer
+  {
+    InfomapWrapper im(infomap::test::defaultFlags(flags + " --no-infomap"));
+    im.readInputData(input);
+    im.run();
+    for (auto it = im.iterLeafNodes(); !it.isEnd(); ++it)
+      leafs.push_back({ it->stateId, it->physicalId, it->layerId });
+  }
+  {
+    std::ofstream out(tree);
+    for (std::size_t i = 0; i < leafs.size(); ++i)
+      out << (i % 2 + 1) << ':' << (i / 2 % 2 + 1) << ':' << (i + 1) << " 0 \"n\" " << leafs[i][0] << ' ' << leafs[i][1] << ' ' << leafs[i][2] << '\n';
+  }
+
+  InfomapWrapper im(infomap::test::defaultFlags(flags + " --cluster-data " + tree));
+  im.readInputData(input);
+  im.run();
+  const double reported = im.codelength();
+  im.writeTree(result, true);
+
+  InfomapWrapper readBack(infomap::test::defaultFlags(flags + " --no-infomap --cluster-data " + result));
+  readBack.readInputData(input);
+  readBack.run();
+  std::remove(tree.c_str());
+  std::remove(result.c_str());
+  CHECK(reported == doctest::Approx(readBack.codelength()).epsilon(1e-6));
+}
+#endif
 
 // Under undirected flow, --recorded-teleportation does not change what the search charges:
 // ninetriangles reports 3.371875026 with or without it. A tree of three or more levels
