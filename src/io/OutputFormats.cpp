@@ -99,11 +99,9 @@ const OutputFormat& outputFormat(OutputKind kind)
 
 const OutputFormat* findOutputFormat(const std::string& optionName)
 {
-  for (const auto& format : outputFormats()) {
-    if (format.optionName == optionName)
-      return &format;
-  }
-  return nullptr;
+  const auto& formats = outputFormats();
+  const auto format = std::find_if(formats.begin(), formats.end(), [&optionName](const OutputFormat& f) { return f.optionName == optionName; });
+  return format != formats.end() ? &*format : nullptr;
 }
 
 std::string outputFilename(const std::string& basename, const OutputFileFormat& file)

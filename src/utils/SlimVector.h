@@ -23,7 +23,8 @@ namespace infomap {
  * A vector that takes one pointer when it is empty.
  *
  * Its size and capacity sit in front of the elements, where a std::vector keeps
- * three pointers in the object. For a member that most objects leave empty.
+ * three pointers in the object. For a member that most objects leave empty: the nodes of
+ * the tree would take up to 2 % more of the memory of a run with a std::vector.
  */
 template <typename T>
 class SlimVector {

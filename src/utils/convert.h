@@ -10,6 +10,9 @@
 #ifndef CONVERT_H_
 #define CONVERT_H_
 
+#include <algorithm>
+#include <cstddef>
+#include <iterator>
 #include <stdexcept>
 #include <sstream>
 #include <string>
@@ -18,27 +21,6 @@
 #include <vector>
 
 namespace infomap {
-
-template <typename T>
-struct TypeInfo {
-  static bool isNumeric() { return false; }
-};
-template <>
-struct TypeInfo<bool> {
-  static bool isNumeric() { return false; }
-};
-template <>
-struct TypeInfo<int> {
-  static bool isNumeric() { return true; }
-};
-template <>
-struct TypeInfo<unsigned int> {
-  static bool isNumeric() { return true; }
-};
-template <>
-struct TypeInfo<double> {
-  static bool isNumeric() { return true; }
-};
 
 namespace io {
 
@@ -55,9 +37,8 @@ namespace io {
 
   inline std::string tolower(std::string str)
   {
-    std::locale loc;
-    for (char& c : str)
-      c = std::tolower(c, loc);
+    const std::locale loc;
+    std::transform(str.begin(), str.end(), str.begin(), [&loc](char c) { return std::tolower(c, loc); });
     return str;
   }
 
@@ -79,17 +60,12 @@ namespace io {
   template <typename Container>
   inline std::string stringify(const Container& cont, const std::string& delimiter)
   {
-    std::ostringstream o;
     if (cont.empty())
       return "";
-    const auto maxIndex = cont.size() - 1;
-    for (std::size_t i = 0; i < maxIndex; ++i) {
-      if (!(o << cont[i]))
-        throw std::runtime_error("Can't write element " + std::to_string(i) + " of a list as text");
-      o << delimiter;
-    }
-    if (!(o << cont[maxIndex]))
-      throw std::runtime_error("Can't write element " + std::to_string(maxIndex) + " of a list as text");
+    std::ostringstream o;
+    std::copy(cont.begin(), std::prev(cont.end()), std::ostream_iterator<typename Container::value_type>(o, delimiter.c_str()));
+    if (!(o << cont.back()))
+      throw std::runtime_error("Can't write a list as text");
     return o.str();
   }
 
@@ -225,6 +201,7 @@ namespace io {
   //! Render a value as an RFC 4180 quoted CSV field: wrapped in quotes, with any quote in
   //! it written twice. Without the doubling a name containing a quote closes the field
   //! early and the row gains a column, which every CSV reader then mis-parses.
+  //! As std::quoted(value, '"', '"') writes it, without a stream for each row.
   inline std::string csvQuoted(const std::string& value)
   {
     std::string quoted;

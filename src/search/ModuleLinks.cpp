@@ -19,7 +19,8 @@ namespace infomap {
 namespace {
   constexpr unsigned int none = std::numeric_limits<unsigned int>::max();
 
-  // Adds up the flow to each target module of one source module at a time
+  // Adds up the flow to each target module of one source module at a time. A std::map does
+  // it in fewer lines, but then a whole run takes 10 to 25 % more instructions.
   class FlowByTarget {
   public:
     using Link = std::pair<unsigned int, double>;

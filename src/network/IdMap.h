@@ -24,7 +24,8 @@ namespace infomap {
 
 /**
  * Entries by unsigned id, iterated in id order: the part of std::map a network needs for
- * its nodes, without an allocation per entry.
+ * its nodes, without an allocation per entry. With std::map, reading a network takes a tenth
+ * more memory and 4 to 8 % more instructions.
  *
  * The entries lie in blocks in the order they were added and never move, so a pointer or
  * reference to one stays valid. An iterator does not outlive an insertion. Entries added

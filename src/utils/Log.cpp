@@ -21,11 +21,6 @@ namespace infomap {
 
 namespace {
 
-  class NullStreambuf : public std::streambuf {
-  protected:
-    int_type overflow(int_type c) override { return traits_type::not_eof(c); }
-  };
-
   // Buffers characters until '\n' and delivers each complete line to the
   // installed sink, tagged with this buffer's level. One instance per
   // (thread, level) — see sinkStreamsForThisThread() — so concurrent
@@ -166,8 +161,8 @@ std::streamsize Log::sinkPrecision(std::streamsize precision)
 
 void Log::setNoOutput()
 {
-  static NullStreambuf nullBuf;
-  static std::ostream nullStream(&nullBuf);
+  // Without a buffer, a stream drops all that is written to it
+  static std::ostream nullStream(nullptr);
   s_ostream = &nullStream;
   s_silent = true;
 }

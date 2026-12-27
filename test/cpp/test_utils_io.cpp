@@ -285,7 +285,7 @@ TEST_CASE("FileURI splits valid paths and rejects invalid ones [fast][core][util
   CHECK(noExt.getExtension().empty());
 
   CHECK_THROWS_AS(FileURI("dir/"), std::invalid_argument);
-  CHECK_THROWS_AS(FileURI("file.", true), std::invalid_argument);
+  CHECK_THROWS_AS(FileURI("file."), std::invalid_argument);
 }
 
 TEST_CASE("SafeFile detects writable and missing directories [fast][core][utils][io]")

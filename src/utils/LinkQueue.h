@@ -17,7 +17,8 @@ namespace infomap {
 
 // Links written once and then read once in the same order. They lie in blocks that are not
 // moved when more are added and are freed when read, so that a list of many millions of
-// links never needs the room of two copies of itself.
+// links never needs the room of two copies of itself. A std::queue does the same as fast in
+// two of the three large standard libraries, but in Microsoft's it allocates each link alone.
 class LinkQueue {
 public:
   using Link = std::pair<unsigned int, double>;

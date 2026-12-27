@@ -293,10 +293,6 @@ class MemDeltaFlow(DeltaFlow):
 
 # Register MemDeltaFlow in _infomap:
 _infomap.MemDeltaFlow_swigregister(MemDeltaFlow)
-
-def swap(*args):
-    return _infomap.swap(*args)
-
 class PhysData(object):
     thisown = property(lambda x: x.this.own(), lambda x, v: x.this.own(v), doc="The membership flag")
     __repr__ = _swig_repr

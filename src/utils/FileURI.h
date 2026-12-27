@@ -27,7 +27,7 @@ class FileURI {
 public:
   FileURI() = default;
 
-  explicit FileURI(std::string filename, bool requireExtension = false);
+  explicit FileURI(std::string filename);
 
   const std::string& getFilename() const { return m_filename; }
 
@@ -42,9 +42,6 @@ public:
 
 private:
   std::string m_filename;
-  bool m_requireExtension = false;
-
-  std::string m_directory;
   std::string m_name;
   std::string m_extension;
 };

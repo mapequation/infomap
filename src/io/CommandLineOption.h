@@ -16,6 +16,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -128,7 +129,7 @@ public:
   void set(bool) override { used = true; }
 
   std::string value() const override { return io::stringify(m_target); }
-  std::string numericValue() const override { return TypeInfo<T>::isNumeric() ? value() : ""; }
+  std::string numericValue() const override { return std::is_arithmetic<T>::value ? value() : ""; }
 
 protected:
   T& m_target;

@@ -4597,20 +4597,6 @@ attr(`DeltaFlow_reset`, 'returnType') = 'void'
 attr(`DeltaFlow_reset`, "inputTypes") = c('_p_infomap__DeltaFlow')
 class(`DeltaFlow_reset`) = c("SWIGFunction", class('DeltaFlow_reset'))
 
-# Start of swap
-
-`swap__SWIG_0` = function(first, second)
-{
-  if (inherits(first, "ExternalReference")) first = slot(first,"ref"); 
-  if (inherits(second, "ExternalReference")) second = slot(second,"ref"); 
-  ;.Call('R_swig_swap__SWIG_0', first, second, PACKAGE='infomap');
-  
-}
-
-attr(`swap__SWIG_0`, 'returnType') = 'void'
-attr(`swap__SWIG_0`, "inputTypes") = c('_p_infomap__DeltaFlow', '_p_infomap__DeltaFlow')
-class(`swap__SWIG_0`) = c("SWIGFunction", class('swap__SWIG_0'))
-
 # Start of accessor method for infomap::DeltaFlow
 setMethod('$', '_p_infomap__DeltaFlow', function(x, name)
 
@@ -4897,41 +4883,6 @@ attr(`MemDeltaFlow_reset`, 'returnType') = 'void'
 attr(`MemDeltaFlow_reset`, "inputTypes") = c('_p_infomap__MemDeltaFlow')
 class(`MemDeltaFlow_reset`) = c("SWIGFunction", class('MemDeltaFlow_reset'))
 
-# Start of swap
-
-`swap__SWIG_1` = function(first, second)
-{
-  if (inherits(first, "ExternalReference")) first = slot(first,"ref"); 
-  if (inherits(second, "ExternalReference")) second = slot(second,"ref"); 
-  ;.Call('R_swig_swap__SWIG_1', first, second, PACKAGE='infomap');
-  
-}
-
-attr(`swap__SWIG_1`, 'returnType') = 'void'
-attr(`swap__SWIG_1`, "inputTypes") = c('_p_infomap__MemDeltaFlow', '_p_infomap__MemDeltaFlow')
-class(`swap__SWIG_1`) = c("SWIGFunction", class('swap__SWIG_1'))
-
-`swap` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 2) {
-    if (( extends(argtypes[1], '_p_infomap__MemDeltaFlow') && length(argv[[1]]) == 1 ) && ( extends(argtypes[2], '_p_infomap__MemDeltaFlow') && length(argv[[2]]) == 1 )) {
-      f <- swap__SWIG_1; 
-    }
-    else if (( extends(argtypes[1], '_p_infomap__DeltaFlow') && length(argv[[1]]) == 1 ) && ( extends(argtypes[2], '_p_infomap__DeltaFlow') && length(argv[[2]]) == 1 )) {
-      f <- swap__SWIG_0; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for swap with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
 # Start of delete_MemDeltaFlow
 
 `delete_MemDeltaFlow` = function(self)

@@ -41,8 +41,6 @@ struct OstreamFormatter : fmt::formatter<std::string> {
 template <>
 struct fmt::formatter<infomap::Date> : infomap::OstreamFormatter<infomap::Date> {};
 template <>
-struct fmt::formatter<infomap::ElapsedTime> : infomap::OstreamFormatter<infomap::ElapsedTime> {};
-template <>
 struct fmt::formatter<infomap::Stopwatch> : infomap::OstreamFormatter<infomap::Stopwatch> {};
 
 #endif // INFOMAP_FORMATTERS_H_

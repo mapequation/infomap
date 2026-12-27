@@ -10,6 +10,7 @@
 #include "ShellCompletion.h"
 #include "../utils/format.h"
 
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -59,10 +60,8 @@ namespace {
   // Without the characters that mean something in the description of an option
   std::string zshDescription(std::string value)
   {
-    for (char& c : value) {
-      if (c == '\'' || c == '[' || c == ']' || c == ':' || c == '\\')
-        c = ' ';
-    }
+    const std::string special = "'[]:\\";
+    std::replace_if(value.begin(), value.end(), [&special](char c) { return special.find(c) != std::string::npos; }, ' ');
     return value;
   }
 
