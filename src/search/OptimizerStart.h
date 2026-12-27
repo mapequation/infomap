@@ -90,7 +90,7 @@ void OptimizerFor<Objective>::initDenseNodes()
 
   // The nodes of a level are allocated together, but the search can also start from
   // modules that were made one at a time
-  const auto chunk = m_search.nodeBlockOf(*network[0]);
+  const auto chunk = m_search.tree().nodeBlockOf(*network[0]);
   InfoNode* const first = chunk.first;
   if (first == nullptr)
     return;

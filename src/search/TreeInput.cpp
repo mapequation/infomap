@@ -140,7 +140,7 @@ namespace {
           modulePath.push_back(path[i]);
           InfoNode*& module = modules[modulePath];
           if (module == nullptr)
-            module = &parent->addChild(search.makeNode());
+            module = &parent->addChild(search.tree().makeNode());
           parent = module;
         }
         previousPath = &path;
@@ -167,7 +167,7 @@ namespace {
         neighbour->parent()->addChild(std::move(leafNode));
         ++numInNeighbouringModules;
       } else {
-        search.root().addChild(search.makeNode()).addChild(std::move(leafNode));
+        search.root().addChild(search.tree().makeNode()).addChild(std::move(leafNode));
       }
     }
     if (numWithoutPath == 0)
@@ -236,7 +236,7 @@ NodePaths normalizeTreePaths(const std::vector<InfoNode*>& leafNodes, const Tree
 void PartitionSearch::initTreeInput(const TreePaths& paths, bool hard, const char* nodesName)
 {
   unsigned int numNodesNotInNetwork = 0;
-  const auto tree = normalizeTreePaths(m_leafNodes, paths, numNodesNotInNetwork);
+  const auto tree = normalizeTreePaths(leafNodes(), paths, numNodesNotInNetwork);
   if (numNodesNotInNetwork > 0)
     Console::note(1, "{} {} not found in network.", numNodesNotInNetwork, nodesName);
   // --two-level only keeps the top modules, where any tree will do
@@ -265,17 +265,17 @@ void PartitionSearch::initTree(const NodePaths& tree)
   if (maxDepth == 2 || m_config.twoLevel) {
     initPartition(resolvePartition(*this, topModulesOf(tree)).modules);
     // For the codelength of each module. That of the tree is the one from initPartition().
-    calcCodelengthOnTree(m_root, true);
+    calcCodelengthOnTree(root(), true);
     return;
   }
 
-  auto leafNodes = takeLeafNodes(m_leafNodes);
-  m_root.deleteChildren();
-  placeLeafNodesByPath(*this, leafNodes, tree);
-  placeLeafNodesWithoutPath(*this, leafNodes);
+  auto nodes = takeLeafNodes(leafNodes());
+  root().deleteChildren();
+  placeLeafNodesByPath(*this, nodes, tree);
+  placeLeafNodesWithoutPath(*this, nodes);
 
   aggregateFlow(*this);
-  objective().initTree(m_root);
+  objective().initTree(root());
   initObjectiveForNetwork();
   m_numNonTrivialTopModules = calculateNumNonTrivialTopModules();
   // For the index and module codelength of the top modules

@@ -80,7 +80,7 @@ namespace {
       json["metaData"] = identityJson(run.identities.metaData);
 
     json["numLevels"] = result.numLevels();
-    json["numTopModules"] = result.partition.numTopModules();
+    json["numTopModules"] = result.tree().numTopModules();
     Json numModules = Json::array();
     for (const auto& level : perLevelCodelength(result.root()))
       numModules.push_back(level.numModules);
@@ -126,7 +126,7 @@ namespace {
 
   void writeNodes(const PartitionResult& result, OutputView& view, std::ostream& out, bool states)
   {
-    const unsigned int numModuleLevels = result.partition.haveModules() ? result.numLevels() - 1 : 0;
+    const unsigned int numModuleLevels = result.tree().haveModules() ? result.numLevels() - 1 : 0;
     const auto modulesOfLeaves = view.multilevelModules(numModuleLevels, OutputLeafPolicy::HideBipartite);
     auto leafModules = modulesOfLeaves.cbegin();
     std::vector<unsigned int> modules { 1 };

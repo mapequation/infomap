@@ -31,8 +31,6 @@ PartitionSearch::PartitionSearch(const Config& config, RunControl& control)
 PartitionSearch::PartitionSearch(const PartitionSearch& parent, const Config& config)
     : m_config(config), m_control(parent.m_control), m_rand(parent.m_rand), m_isMain(false), m_asksInterruptHandler(parent.m_asksInterruptHandler)
 {
-  // The root has no pool of its own but may allocate from this one
-  m_root.usePool(m_nodePool);
   m_rand.seed(engineSeed(config));
 }
 
@@ -80,11 +78,6 @@ std::unique_ptr<PartitionSearch> PartitionSearch::makeSuperSearch() const
 
 void PartitionSearch::initOptimizer()
 {
-  // The value-member root is never pool-freed (isRoot() guards every free path),
-  // but it can allocate (e.g. the middle node in replaceChildrenWithOneNode), so
-  // it needs the pool of this search. Idempotent: initOptimizer may run twice.
-  m_root.usePool(m_nodePool);
-
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   // Config::adaptDefaults validates the constraints decidable from the flags alone
   // (teleportation, regularization, Markov time, --meta-data, an explicitly directed
@@ -138,7 +131,7 @@ std::string PartitionSearch::codelengthText() const
 unsigned int PartitionSearch::depthOfFirstLeaf() const noexcept
 {
   unsigned int depth = 0;
-  InfoNode* n = m_root.firstChild();
+  InfoNode* n = root().firstChild();
   while (n != nullptr) {
     ++depth;
     n = n->firstChild();
@@ -146,23 +139,9 @@ unsigned int PartitionSearch::depthOfFirstLeaf() const noexcept
   return depth;
 }
 
-unsigned int PartitionSearch::maxTreeDepth() const
-{
-  unsigned int maxDepth = 0;
-  for (auto it = m_root.begin_tree(); !it.isEnd(); ++it) {
-    const InfoNode& node = *it;
-    if (node.isLeaf()) {
-      if (it.depth() > maxDepth) {
-        maxDepth = it.depth();
-      }
-    }
-  }
-  return maxDepth;
-}
-
 unsigned int PartitionSearch::countTopModulesOfManyNodes() const
 {
-  return static_cast<unsigned int>(std::count_if(m_root.begin_child(), m_root.end_child(), [](const InfoNode& module) { return module.childDegree() > 1; }));
+  return static_cast<unsigned int>(std::count_if(root().begin_child(), root().end_child(), [](const InfoNode& module) { return module.childDegree() > 1; }));
 }
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
@@ -179,7 +158,7 @@ std::vector<unsigned int> PartitionSearch::noiseTopModules() const
   if (!m_config.lossy)
     return noise;
   unsigned int index = 1;
-  for (const InfoNode& module : m_root) {
+  for (const InfoNode& module : root()) {
     if (isLossyNoiseModule(module))
       noise.push_back(index);
     ++index;
@@ -206,88 +185,36 @@ double PartitionSearch::calcCodelengthOnTree(InfoNode& root, bool includeRoot) c
 
 void PartitionSearch::setActiveNetworkFromChildrenOfRoot()
 {
-  m_moduleNodes.resize(m_root.childDegree());
+  m_moduleNodes.resize(root().childDegree());
   unsigned int i = 0;
-  for (auto& node : m_root)
+  for (auto& node : root())
     m_moduleNodes[i++] = &node;
   m_activeNetwork = &m_moduleNodes;
 }
 
 void PartitionSearch::gatherTopModules()
 {
-  constexpr std::size_t minFreeNodes = 10000;
-  if (m_nodePool.freeCount() < std::max<std::size_t>(minFreeNodes, numLeafNodes() / 8) || !haveModules())
-    return;
-  std::vector<InfoNode*> modules;
-  modules.reserve(numTopModules());
-  for (InfoNode& module : m_root) {
-    module.index = static_cast<unsigned int>(modules.size());
-    modules.push_back(&module);
-  }
-  m_nodePool.startChunk(modules.size());
-  std::vector<NodePtr> oldModules;
-  oldModules.reserve(modules.size());
-  for (auto& module : modules) {
-    InfoNode& old = *module;
-    NodePtr newModule(m_nodePool.allocInNewChunk());
-    newModule->usePool(m_nodePool);
-    module = newModule.get();
-    oldModules.push_back(old.moveTo(std::move(newModule)));
-  }
-  // The old nodes still hold the index that their neighbours need
-  for (InfoNode* module : modules) {
-    for (auto& e : module->outEdges())
-      e.neighbour = modules[e.neighbour->index];
-    for (auto& e : module->inEdges())
-      e.neighbour = modules[e.neighbour->index];
-  }
-  oldModules.clear();
-  m_nodePool.releaseEmptyChunks();
-  setActiveNetworkFromChildrenOfRoot();
+  if (m_tree.gatherTopModules())
+    setActiveNetworkFromChildrenOfRoot();
 }
-
-namespace {
-
-  bool hasModuleChild(const InfoNode& node)
-  {
-    return std::any_of(node.begin(), node.end(), [](const InfoNode& child) { return !child.isLeaf(); });
-  }
-
-} // namespace
 
 unsigned int PartitionSearch::removeModules()
 {
-  // Flatten until every child of root is a leaf, and not by the depth of the first leaf:
-  // the branches of the tree can differ in depth.
-  unsigned int numLevelsDeleted = 0;
-  while (hasModuleChild(m_root)) {
-    m_root.replaceChildrenWithGrandChildren();
-    ++numLevelsDeleted;
-  }
-  if (numLevelsDeleted > 0) {
-    Console::detail(2, "removed {} levels of modules", numLevelsDeleted);
-  }
-  return numLevelsDeleted;
+  const unsigned int numLevels = m_tree.removeModules();
+  if (numLevels > 0)
+    Console::detail(2, "removed {} levels of modules", numLevels);
+  return numLevels;
 }
 
 unsigned int PartitionSearch::removeSubModules(bool recalculateCodelengthOnTree)
 {
-  // Loop on "any top module still has a module child", as removeModules does, since the
-  // branches of the tree can differ in depth.
-  const auto anyModuleHasModuleChild = [this] { return std::any_of(m_root.begin(), m_root.end(), hasModuleChild); };
-
-  unsigned int numLevelsDeleted = 0;
-  while (anyModuleHasModuleChild()) {
-    for (InfoNode& module : m_root)
-      module.replaceChildrenWithGrandChildren();
-    ++numLevelsDeleted;
-  }
-  if (numLevelsDeleted > 0) {
-    Console::detail(2, "removed {} levels of sub-modules", numLevelsDeleted);
+  const unsigned int numLevels = m_tree.removeSubModules();
+  if (numLevels > 0) {
+    Console::detail(2, "removed {} levels of sub-modules", numLevels);
     if (recalculateCodelengthOnTree)
-      calcCodelengthOnTree(m_root, false);
+      calcCodelengthOnTree(root(), false);
   }
-  return numLevelsDeleted;
+  return numLevels;
 }
 
 } // namespace infomap

@@ -99,7 +99,7 @@ namespace {
         const InfoNode& found = *copies[i]->parent();
         InfoNode*& newModule = newModules[&found];
         if (newModule == nullptr) {
-          newModule = &module.addChild(search.makeNode(found.data));
+          newModule = &module.addChild(search.tree().makeNode(found.data));
           copyModuleAggregates(*newModule, found);
           newModule->index = static_cast<unsigned int>(newModules.size() - 1);
         }
