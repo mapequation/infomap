@@ -92,17 +92,12 @@ public:
     }
   }
 
+  void addMemoryContributions(InfoNode& current, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta);
   void addMemoryContributions(InfoNode& current, DeltaFlowDataType& oldModuleDelta, VectorMap<DeltaFlowDataType>& moduleDeltaFlow);
 
   using Base::addTeleportationFlow;
 
   using Base::countsTeleportation;
-
-  double getDeltaCodelengthOnMovingNode(InfoNode& current,
-                                        DeltaFlowDataType& oldModuleDelta,
-                                        DeltaFlowDataType& newModuleDelta,
-                                        std::vector<FlowDataType>& moduleFlowData,
-                                        std::vector<unsigned int>& moduleMembers);
 
   using Base::hoistOldSide;
 
@@ -123,12 +118,12 @@ public:
     }
   }
 
-  double getDeltaCodelengthOnMovingNodeHoisted(InfoNode& current,
-                                               DeltaFlowDataType& oldModuleDelta,
-                                               const OldSideTerms& oldSide,
-                                               DeltaFlowDataType& newModuleDelta,
-                                               std::vector<FlowDataType>& moduleFlowData,
-                                               std::vector<unsigned int>& moduleMembers);
+  double getDeltaCodelengthOnMovingNode(InfoNode& current,
+                                        DeltaFlowDataType& oldModuleDelta,
+                                        const OldSideTerms& oldSide,
+                                        DeltaFlowDataType& newModuleDelta,
+                                        std::vector<FlowDataType>& moduleFlowData,
+                                        std::vector<unsigned int>& moduleMembers);
 
   // ===================================================
   // Consolidation
@@ -180,8 +175,6 @@ private:
 
   void updatePhysicalNodes(InfoNode& current, unsigned int oldModuleIndex, unsigned int bestModuleIndex);
 
-  void addMemoryContributionsAndUpdatePhysicalNodes(InfoNode& current, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta);
-
 public:
   // ===================================================
   // Public member variables
@@ -211,7 +204,6 @@ private:
 
   std::vector<ModuleToMemNodes> m_physToModuleToMemNodes; // vector[physicalNodeID] sorted vector of {moduleID, #memNodes, sumFlow}
   unsigned int m_numPhysicalNodes = 0;
-  bool m_memoryContributionsAdded = false;
 };
 
 } // namespace infomap

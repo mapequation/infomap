@@ -292,42 +292,12 @@ int BiasedMapEquation::getDeltaNumModulesIfMoving(unsigned int oldModule,
 
 INFOMAP_HOT double BiasedMapEquation::getDeltaCodelengthOnMovingNode(InfoNode& current,
                                                                      DeltaFlow& oldModuleDelta,
+                                                                     const OldSideTerms& oldSide,
                                                                      DeltaFlow& newModuleDelta,
                                                                      std::vector<ModuleFlowData>& moduleFlowData,
                                                                      std::vector<unsigned int>& moduleMembers)
 {
-  double deltaL = Base::getDeltaCodelengthOnMovingNode(current, oldModuleDelta, newModuleDelta, moduleFlowData, moduleMembers);
-
-  // Both extra terms below depend on the module count, so they only matter when
-  // the move changes it -- but each has its own switch. The guard used to test
-  // preferredNumModules alone, which silently excluded the entropy-bias
-  // correction from every move delta under the default
-  // --preferred-number-of-modules 0: the search then optimized the uncorrected
-  // map equation while reporting the corrected codelength (#830, #904).
-  if (preferredNumModules == 0 && !useEntropyBiasCorrection)
-    return deltaL;
-
-  int deltaNumModules = getDeltaNumModulesIfMoving(oldModuleDelta.module, newModuleDelta.module, moduleMembers);
-
-  const unsigned int numModules = numModulesAfterMove(deltaNumModules);
-
-  double deltaBiasedCost = preferredNumModules == 0
-      ? 0.0
-      : calcNumModuleCost(numModules) - biasedCost;
-
-  double deltaEntropyBiasCorrection = calcEntropyBiasCorrection(numModules) - getEntropyBiasCorrection();
-
-  return deltaL + deltaBiasedCost + deltaEntropyBiasCorrection;
-}
-
-INFOMAP_HOT double BiasedMapEquation::getDeltaCodelengthOnMovingNodeHoisted(InfoNode& current,
-                                                                            DeltaFlow& oldModuleDelta,
-                                                                            const OldSideTerms& oldSide,
-                                                                            DeltaFlow& newModuleDelta,
-                                                                            std::vector<ModuleFlowData>& moduleFlowData,
-                                                                            std::vector<unsigned int>& moduleMembers)
-{
-  double deltaL = Base::getDeltaCodelengthOnMovingNodeHoisted(current, oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers);
+  double deltaL = Base::getDeltaCodelengthOnMovingNode(current, oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers);
 
   // See getDeltaCodelengthOnMovingNode: the two terms have independent switches.
   if (preferredNumModules == 0 && !useEntropyBiasCorrection)

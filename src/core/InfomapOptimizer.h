@@ -132,6 +132,12 @@ protected:
 
   void initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow) override;
 
+  // The flow between a node and the module it is in, and one that it may move to, with all that
+  // the objective needs to price the move and to make it
+  void addDeltaFlow(InfoNode& current, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta);
+
+  double getDeltaCodelength(InfoNode& current, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta);
+
   bool moveNodeToPredefinedModule(InfoNode& current, unsigned int module);
 
   unsigned int mergeActiveNodeGroups(const std::vector<unsigned int>& groups, const std::vector<double>* maxCodebookIncrease) override;
@@ -749,6 +755,42 @@ void InfomapOptimizer<Objective>::relistEmptyModules()
 }
 
 template <typename Objective>
+void InfomapOptimizer<Objective>::addDeltaFlow(InfoNode& current, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta)
+{
+  // Kept apart from the deltas, which the compiler would read and write for every link
+  const unsigned int oldModule = oldModuleDelta.module;
+  const unsigned int newModule = newModuleDelta.module;
+  double exitOld = 0.0, exitNew = 0.0, enterOld = 0.0, enterNew = 0.0;
+  for (auto& e : m_infomap->outEdges(current, m_movedOutEdgeScratch)) {
+    const unsigned int otherModule = moduleOf(*e.neighbour);
+    if (otherModule == oldModule)
+      exitOld += e.flow;
+    else if (otherModule == newModule)
+      exitNew += e.flow;
+  }
+  for (auto& e : m_infomap->inEdges(current, m_movedInEdgeScratch)) {
+    const unsigned int otherModule = moduleOf(*e.neighbour);
+    if (otherModule == oldModule)
+      enterOld += e.flow;
+    else if (otherModule == newModule)
+      enterNew += e.flow;
+  }
+  oldModuleDelta.deltaExit += exitOld;
+  oldModuleDelta.deltaEnter += enterOld;
+  newModuleDelta.deltaExit += exitNew;
+  newModuleDelta.deltaEnter += enterNew;
+  m_objective.addMemoryContributions(current, oldModuleDelta, newModuleDelta);
+  m_objective.addTeleportationFlow(current, m_moduleFlowData, oldModuleDelta, newModuleDelta);
+}
+
+template <typename Objective>
+double InfomapOptimizer<Objective>::getDeltaCodelength(InfoNode& current, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta)
+{
+  const OldSideTerms oldSide = m_objective.hoistOldSide(current, oldModuleDelta, m_moduleFlowData);
+  return m_objective.getDeltaCodelengthOnMovingNode(current, oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
+}
+
+template <typename Objective>
 bool InfomapOptimizer<Objective>::moveNodeToPredefinedModule(InfoNode& current, unsigned int newModule)
 {
   unsigned int oldM = current.index;
@@ -760,28 +802,7 @@ bool InfomapOptimizer<Objective>::moveNodeToPredefinedModule(InfoNode& current, 
 
   DeltaFlowDataType oldModuleDelta(oldM, 0.0, 0.0);
   DeltaFlowDataType newModuleDelta(newM, 0.0, 0.0);
-
-  // For all outlinks
-  for (auto& e : m_infomap->outEdges(current, m_movedOutEdgeScratch)) {
-    unsigned int otherModule = moduleOf(*e.neighbour);
-    if (otherModule == oldM) {
-      oldModuleDelta.deltaExit += e.flow;
-    } else if (otherModule == newM) {
-      newModuleDelta.deltaExit += e.flow;
-    }
-  }
-  // For all inlinks
-  for (auto& e : m_infomap->inEdges(current, m_movedInEdgeScratch)) {
-    unsigned int otherModule = moduleOf(*e.neighbour);
-    if (otherModule == oldM) {
-      oldModuleDelta.deltaEnter += e.flow;
-    } else if (otherModule == newM) {
-      newModuleDelta.deltaEnter += e.flow;
-    }
-  }
-
-  // For recorded teleportation
-  m_objective.addTeleportationFlow(current, m_moduleFlowData, oldModuleDelta, newModuleDelta);
+  addDeltaFlow(current, oldModuleDelta, newModuleDelta);
 
   // Update empty module vector
   if (m_moduleMembers[newM] == 0) {
@@ -1236,7 +1257,7 @@ INFOMAP_ALWAYS_INLINE inline double InfomapOptimizer<Objective>::deltaCodelength
 {
   if (m_objective.boundsDeltaCodelength())
     return deltaCodelengthUnlessWorse(m_objective.lowerBoundOfDeltaCodelength(oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers), bestDeltaCodelength, current, oldModuleDelta, oldSide, newModuleDelta);
-  return m_objective.getDeltaCodelengthOnMovingNodeHoisted(current, oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
+  return m_objective.getDeltaCodelengthOnMovingNode(current, oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
 }
 
 template <typename Objective>
@@ -1245,13 +1266,13 @@ INFOMAP_ALWAYS_INLINE inline double InfomapOptimizer<Objective>::deltaCodelength
   // Far above the rounding of the bound and of the exact change
   constexpr double roundingMargin = 1e-13;
 #if INFOMAP_CHECK_INVARIANTS
-  const double deltaCodelength = m_objective.getDeltaCodelengthOnMovingNodeHoisted(current, oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
+  const double deltaCodelength = m_objective.getDeltaCodelengthOnMovingNode(current, oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
   if (bound > deltaCodelength + 0.1 * roundingMargin)
     throw InfomapError(ExitCode::InternalError, fmt::format(FMT_STRING("A move changes the codelength by {:.17g}, below its lower bound {:.17g}"), deltaCodelength, bound));
 #endif
   if (bound > bestDeltaCodelength + m_infomap->minimumSingleNodeCodelengthImprovement + roundingMargin)
     return std::numeric_limits<double>::infinity();
-  return m_objective.getDeltaCodelengthOnMovingNodeHoisted(current, oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
+  return m_objective.getDeltaCodelengthOnMovingNode(current, oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
 }
 
 /**
@@ -1528,7 +1549,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
       // The proposal's own delta saw the sweep-start total enter flow and module count, which
       // earlier commits may have changed, so check a delta taken now on the same flow deltas.
       const double codelengthBeforeMove = m_objective.getCodelength();
-      const double deltaNow = m_objective.getDeltaCodelengthOnMovingNode(current, proposal.oldDelta, proposal.newDelta, m_moduleFlowData, m_moduleMembers);
+      const double deltaNow = getDeltaCodelength(current, proposal.oldDelta, proposal.newDelta);
 #endif
       m_objective.updateCodelengthOnMovingNode(current, proposal.oldDelta, proposal.newDelta, m_moduleFlowData, m_moduleMembers);
 #if INFOMAP_CHECK_INVARIANTS
@@ -1560,32 +1581,9 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     unsigned int newModule = proposal.newModule;
     DeltaFlowDataType oldModuleDelta(oldModule, 0.0, 0.0);
     DeltaFlowDataType newModuleDelta(newModule, 0.0, 0.0);
+    addDeltaFlow(current, oldModuleDelta, newModuleDelta);
 
-    for (auto& e : current.outEdges()) {
-      unsigned int otherModule = e.neighbour->index;
-      if (otherModule == oldModule) {
-        oldModuleDelta.deltaExit += e.flow;
-      } else if (otherModule == newModule) {
-        newModuleDelta.deltaExit += e.flow;
-      }
-    }
-    for (auto& e : current.inEdges()) {
-      unsigned int otherModule = e.neighbour->index;
-      if (otherModule == oldModule) {
-        oldModuleDelta.deltaEnter += e.flow;
-      } else if (otherModule == newModule) {
-        newModuleDelta.deltaEnter += e.flow;
-      }
-    }
-
-    // For recorded teleportation
-    m_objective.addTeleportationFlow(current, m_moduleFlowData, oldModuleDelta, newModuleDelta);
-
-    double deltaCodelength = m_objective.getDeltaCodelengthOnMovingNode(current,
-                                                                        oldModuleDelta,
-                                                                        newModuleDelta,
-                                                                        m_moduleFlowData,
-                                                                        m_moduleMembers);
+    const double deltaCodelength = getDeltaCodelength(current, oldModuleDelta, newModuleDelta);
     if (deltaCodelength >= -m_infomap->minimumSingleNodeCodelengthImprovement) {
       ++numSkippedRejectedRecheck;
       continue;

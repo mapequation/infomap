@@ -171,25 +171,12 @@ double MetaMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent
 
 INFOMAP_HOT double MetaMapEquation::getDeltaCodelengthOnMovingNode(InfoNode& current,
                                                                    DeltaFlow& oldModuleDelta,
+                                                                   const OldSideTerms& oldSide,
                                                                    DeltaFlow& newModuleDelta,
                                                                    std::vector<ModuleFlowData>& moduleFlowData,
                                                                    std::vector<unsigned int>& moduleMembers)
 {
-  double deltaL = Base::getDeltaCodelengthOnMovingNode(current, oldModuleDelta, newModuleDelta, moduleFlowData, moduleMembers);
-
-  const double deltaMetaL = calcDeltaMetaCodelength(current, oldModuleDelta.module, calcModuleCodelengthWith(oldModuleDelta.module, current, -1), newModuleDelta.module);
-
-  return deltaL + deltaMetaL * metaDataRate;
-}
-
-INFOMAP_HOT double MetaMapEquation::getDeltaCodelengthOnMovingNodeHoisted(InfoNode& current,
-                                                                          DeltaFlow& oldModuleDelta,
-                                                                          const OldSideTerms& oldSide,
-                                                                          DeltaFlow& newModuleDelta,
-                                                                          std::vector<ModuleFlowData>& moduleFlowData,
-                                                                          std::vector<unsigned int>& moduleMembers)
-{
-  double deltaL = Base::getDeltaCodelengthOnMovingNodeHoisted(current, oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers);
+  double deltaL = Base::getDeltaCodelengthOnMovingNode(current, oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers);
 
   const double deltaMetaL = calcDeltaMetaCodelength(current, oldModuleDelta.module, oldSide.ownTerm, newModuleDelta.module);
 

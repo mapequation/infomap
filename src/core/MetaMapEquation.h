@@ -85,12 +85,6 @@ public:
 
   using Base::countsTeleportation;
 
-  double getDeltaCodelengthOnMovingNode(InfoNode& current,
-                                        DeltaFlow& oldModuleDelta,
-                                        DeltaFlow& newModuleDelta,
-                                        std::vector<ModuleFlowData>& moduleFlowData,
-                                        std::vector<unsigned int>& moduleMembers);
-
   OldSideTerms hoistOldSide(InfoNode& current,
                             DeltaFlow& oldModuleDelta,
                             std::vector<FlowDataType>& moduleFlowData);
@@ -101,12 +95,12 @@ public:
   using Base::lowerBoundOfDeltaCodelength;
   using Base::lowerBoundsOfDeltaCodelength;
 
-  double getDeltaCodelengthOnMovingNodeHoisted(InfoNode& current,
-                                               DeltaFlow& oldModuleDelta,
-                                               const OldSideTerms& oldSide,
-                                               DeltaFlow& newModuleDelta,
-                                               std::vector<ModuleFlowData>& moduleFlowData,
-                                               std::vector<unsigned int>& moduleMembers);
+  double getDeltaCodelengthOnMovingNode(InfoNode& current,
+                                        DeltaFlow& oldModuleDelta,
+                                        const OldSideTerms& oldSide,
+                                        DeltaFlow& newModuleDelta,
+                                        std::vector<ModuleFlowData>& moduleFlowData,
+                                        std::vector<unsigned int>& moduleMembers);
 
   // ===================================================
   // Consolidation
