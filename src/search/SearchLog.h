@@ -13,20 +13,14 @@
 #include "../utils/Console.h"
 #include "../utils/Log.h"
 #include "../utils/convert.h"
+#include "../utils/format.h"
 
 #include <limits>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace infomap {
-
-inline std::string compressionSummary(const std::vector<std::string>& compression)
-{
-  if (compression.empty())
-    return "0%";
-
-  return io::stringify(compression, ", ");
-}
 
 // A sub-search runs with the log muted, and one run can start one per module.
 // Rendering text for its muted lines costs more than searching a small module, so the
@@ -35,7 +29,36 @@ inline bool isLogVisible() { return Log::isVisible(0, std::numeric_limits<int>::
 
 inline std::string logText(double value) { return isLogVisible() ? io::toPrecision(value) : std::string(); }
 
-inline std::string logPercent(double value) { return isLogVisible() ? Console::percent(value) : std::string(); }
+// The progress line of a part of the search, which tells how much shorter each step made the code
+class SearchProgress {
+public:
+  explicit SearchProgress(const std::string& label) : m_progress(Console().progress(label)) { m_progress.update("working…"); }
+
+  void addStep(double codelengthBefore, double codelengthAfter)
+  {
+    if (isLogVisible())
+      m_steps.push_back(Console::percent(codelengthBefore < 1e-16 ? 0.0 : (codelengthBefore - codelengthAfter) / codelengthBefore * 100));
+  }
+
+  // The arguments are only made into text if the line is shown
+  template <typename... Args>
+  void update(fmt::format_string<Args...> format, Args&&... args)
+  {
+    if (isLogVisible())
+      m_progress.update("working… " + fmt::format(format, std::forward<Args>(args)...));
+  }
+
+  template <typename... Args>
+  void finish(fmt::format_string<Args...> format, Args&&... args)
+  {
+    if (isLogVisible())
+      m_progress.finish(fmt::format(FMT_STRING("{} {} "), m_steps.empty() ? "0%" : io::stringify(m_steps, ", "), Console::arrow()) + fmt::format(format, std::forward<Args>(args)...));
+  }
+
+private:
+  Console::Progress m_progress;
+  std::vector<std::string> m_steps;
+};
 
 } // namespace infomap
 

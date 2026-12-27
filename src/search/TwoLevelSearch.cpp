@@ -9,6 +9,7 @@
 
 #include "PartitionSearch.h"
 #include "SearchLog.h"
+#include "SubPartition.h"
 #include "../io/InfomapError.h"
 #include "../utils/Console.h"
 #include "../utils/Log.h"
@@ -75,30 +76,19 @@ namespace {
       }
     }
   }
-
-  // Above this many nodes, the first ones asked for can be gone from the cache when they are read
-  constexpr unsigned int maxNodesToPrefetch = 4096;
 } // namespace
 
 void PartitionSearch::partition()
 {
-  std::vector<std::string> prettyCompression;
   Console().section("Optimization");
-  auto progress = Console().progress("Two-level");
-  progress.update("working…");
-  double initialCodelength = m_oneLevelCodelength;
-  double oldCodelength = initialCodelength;
-
+  SearchProgress progress("Two-level");
   m_tuneIterationIndex = 0;
   m_haveSuperModuleSearch = false;
   m_fineTuned = {};
   m_searchedModules = {};
-  // A single node is never moved, so findTopModulesRepeatedly never initialises the
-  // objective's terms for it, and the run reported 0 instead of the codelength of the
-  // tree it returns, including the term for the number of modules.
-  // It also never reaches consolidateModules, so the node stayed a child of the root
-  // while every node of a larger network ends in a module of its own, which is also
-  // how its tree reads back. Consolidating gives it that module.
+
+  // A single node is never moved, so it is put in a module of its own here, like every node of a
+  // larger network. That also gives the objective its terms.
   if (numTopModules() == 1 && !haveModules()) {
     setActiveNetworkFromLeafs();
     initActivePartition();
@@ -107,130 +97,123 @@ void PartitionSearch::partition()
   if (m_config.multilayerLayerwiseStart && m_ownVirtualLeafEdges != nullptr && !haveModules())
     findTopModulesWithinLayers();
   findTopModulesRepeatedly(m_config.levelAggregationLimit);
+  progress.addStep(m_oneLevelCodelength, getCodelength());
+  progress.update(FMT_STRING("codelength {} · {} modules"), logText(getCodelength()), numTopModules());
 
-  double newCodelength = getCodelength();
-  double compression = oldCodelength < 1e-16 ? 0.0 : (oldCodelength - newCodelength) / oldCodelength;
-  prettyCompression.push_back(logPercent(compression * 100));
-  oldCodelength = newCodelength;
-  if (isLogVisible())
-    progress.update(fmt::format(FMT_STRING("working… codelength {} · {} modules"), logText(getCodelength()), numTopModules()));
-
-  bool doFineTune = true;
-  bool coarseTuned = false;
-  while (numTopModules() > 1 && (m_tuneIterationIndex + 1) != m_config.tuneIterationLimit) {
-    ++m_tuneIterationIndex;
-    if (doFineTune) {
-      Log(3) << "\n";
-      unsigned int numEffectiveLoops = fineTune();
-      if (numEffectiveLoops > 0) {
-        Console::detail(1, 3, "fine-tune: done in {} effective loops {} codelength {}, {} modules", numEffectiveLoops, Console::arrow(), codelengthText(), numTopModules());
-        // Continue to merge fine-tuned modules
-        findTopModulesRepeatedly(m_config.levelAggregationLimit);
-      } else {
-        Console::detail(1, 3, "fine-tune: no improvement");
-      }
-    } else {
-      coarseTuned = true;
-      if (!m_config.noCoarseTune) {
-        Log(3) << "\n";
-        unsigned int numEffectiveLoops = coarseTune();
-        if (numEffectiveLoops > 0) {
-          Console::detail(1, 3, "coarse-tune: done in {} effective loops {} codelength {}, {} modules", numEffectiveLoops, Console::arrow(), codelengthText(), numTopModules());
-          // Continue to merge fine-tuned modules
-          findTopModulesRepeatedly(m_config.levelAggregationLimit);
-        } else {
-          Console::detail(1, 3, "coarse-tune: no improvement");
-        }
-      }
-    }
-    newCodelength = getCodelength();
-    compression = oldCodelength < 1e-16 ? 0.0 : (oldCodelength - newCodelength) / oldCodelength;
-    bool isImprovement = newCodelength <= oldCodelength - m_config.minimumCodelengthImprovement && newCodelength < oldCodelength - initialCodelength * m_config.minimumRelativeTuneIterationImprovement;
-    if (isImprovement) {
-      oldCodelength = newCodelength;
-    } else if (coarseTuned) {
-      // Neither fine-tuning nor coarse-tuning shortens the code any more
-      if (!isMainSearch() || mergeSuperModules() == 0)
-        break;
-      // Tuning starts over from the merged modules
-      newCodelength = getCodelength();
-      compression = oldCodelength < 1e-16 ? 0.0 : (oldCodelength - newCodelength) / oldCodelength;
-      oldCodelength = newCodelength;
-      coarseTuned = false;
-      doFineTune = false; // Flipped below, so fine-tune next
-    }
-    prettyCompression.push_back(logPercent(compression * 100));
-    if (isLogVisible())
-      progress.update(fmt::format(FMT_STRING("working… codelength {} · {} modules"), logText(getCodelength()), numTopModules()));
-    doFineTune = !doFineTune;
-  }
-
+  tuneTopModules(progress);
   m_fineTuned = {};
   storeSubModules();
   m_searchedModules = {};
 
-  std::string nonTrivialSummary;
   if (m_numNonTrivialTopModules != numTopModules())
-    nonTrivialSummary = fmt::format(FMT_STRING(" ({} non-trivial)"), m_numNonTrivialTopModules);
-  if (isLogVisible())
-    progress.finish(fmt::format(FMT_STRING("{} {} codelength {}, {} modules{}"), compressionSummary(prettyCompression), Console::arrow(), logText(getCodelength()), numTopModules(), nonTrivialSummary));
+    progress.finish(FMT_STRING("codelength {}, {} modules ({} non-trivial)"), logText(getCodelength()), numTopModules(), m_numNonTrivialTopModules);
+  else
+    progress.finish(FMT_STRING("codelength {}, {} modules"), logText(getCodelength()), numTopModules());
 #if INFOMAP_CHECK_INVARIANTS
   checkPartitionCodelength();
 #endif
-  const bool regularizedPriorOnly = m_config.usesRegularizedFlow() && !m_networkHasLinks;
-  double oneModuleCodelength = getOneLevelCodelength();
-  // Modules of single nodes score 0 on the meta-data term, so a meta-data run can end
-  // with only those, above the one-level codelength. On the map term they often
-  // tie with one module up to rounding, so only a margin beyond that counts.
-  const bool metaSingletonsAboveOneModule = isMainSearch() && m_config.haveMetaData() && getCodelength() > oneModuleCodelength + m_config.minimumCodelengthImprovement;
-  if (!m_config.preferModularSolution && m_config.preferredNumberOfModules == 0 && (haveNonTrivialModules() || regularizedPriorOnly || metaSingletonsAboveOneModule) && getCodelength() > oneModuleCodelength) {
+
+  if (isWorseThanOneModule()) {
     Console::detail(1, "worse codelength than one-level, putting all nodes in one module");
-
-    // Create new single module between modules and root
-    auto& module = m_root.replaceChildrenWithOneNode();
-    // TODO: Extract copying from root and resetting index to a method, also copy metadata?
-    module.data = m_root.data;
-    module.physicalNodes = m_root.physicalNodes;
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-    module.lossyEntropy = m_root.lossyEntropy;
-    module.lossyFlowLogFlow = m_root.lossyFlowLogFlow;
-#endif
-    module.index = 0;
-    for (auto& node : module) {
-      node.index = 0;
-    }
-    module.codelength = oneModuleCodelength;
-    m_hierarchicalCodelength = oneModuleCodelength;
-    // calcCodelengthOnTree(m_root, true);
-    m_root.codelength = 0.0;
-    m_numNonTrivialTopModules = calculateNumNonTrivialTopModules();
-
-    // The objective still holds the discarded partition's terms, which the run reports as
-    // its index and meta-data codelengths. With one trial no best-tree restore rebuilds
-    // them, so move the objective to one module too. Callers of a sub-search read only
-    // its tree and codelengths.
-    if (isMainSearch()) {
-      setActiveNetworkFromLeafs();
-      initPartitionFrom(std::vector<unsigned int>(numLeafNodes(), 0));
-    }
-
+    putAllNodesInOneModule();
   } else {
-    // Set consolidated cluster index on nodes and modules, and calculate the codelength of
-    // each module
-    if (indexTwoLevelTree()) {
-      for (auto& module : m_root)
-        module.codelength = calcCodelength(module);
-    } else {
-      for (auto clusterIt = m_root.begin_tree(); !clusterIt.isEnd(); ++clusterIt) {
-        clusterIt->index = clusterIt.moduleIndex();
-      }
-      calcCodelengthOnTree(m_root, false);
-    }
-    m_root.codelength = getIndexCodelength();
-    m_hierarchicalCodelength = getCodelength();
+    scoreTopModules();
   }
-
   checkInvariants(m_root, "the two-level partition");
+}
+
+void PartitionSearch::tuneTopModules(SearchProgress& progress)
+{
+  double codelength = getCodelength();
+  bool doFineTune = true;
+  bool haveCoarseTuned = false;
+  while (numTopModules() > 1 && m_tuneIterationIndex + 1 != m_config.tuneIterationLimit) {
+    ++m_tuneIterationIndex;
+    if (doFineTune) {
+      tuneAndMerge("fine-tune", &PartitionSearch::fineTune);
+    } else {
+      haveCoarseTuned = true;
+      if (!m_config.noCoarseTune)
+        tuneAndMerge("coarse-tune", &PartitionSearch::coarseTune);
+    }
+
+    const double codelengthBefore = codelength;
+    const bool isImprovement = getCodelength() <= codelength - m_config.minimumCodelengthImprovement
+        && getCodelength() < codelength - m_oneLevelCodelength * m_config.minimumRelativeTuneIterationImprovement;
+    if (isImprovement) {
+      codelength = getCodelength();
+    } else if (haveCoarseTuned) {
+      // Neither fine-tuning nor coarse-tuning shortens the code any more
+      if (!isMainSearch() || mergeSuperModules() == 0)
+        break;
+      // Tuning starts over from the merged modules
+      codelength = getCodelength();
+      haveCoarseTuned = false;
+      doFineTune = false; // Changed below, so fine-tune next
+    }
+    progress.addStep(codelengthBefore, getCodelength());
+    progress.update(FMT_STRING("codelength {} · {} modules"), logText(getCodelength()), numTopModules());
+    doFineTune = !doFineTune;
+  }
+}
+
+void PartitionSearch::tuneAndMerge(const char* name, unsigned int (PartitionSearch::*tune)())
+{
+  Log(3) << "\n";
+  const unsigned int numEffectiveLoops = (this->*tune)();
+  if (numEffectiveLoops == 0) {
+    Console::detail(1, 3, "{}: no improvement", name);
+    return;
+  }
+  Console::detail(1, 3, "{}: done in {} effective loops {} codelength {}, {} modules", name, numEffectiveLoops, Console::arrow(), codelengthText(), numTopModules());
+  findTopModulesRepeatedly(m_config.levelAggregationLimit);
+}
+
+bool PartitionSearch::isWorseThanOneModule() const
+{
+  if (m_config.preferModularSolution || m_config.preferredNumberOfModules > 0 || getCodelength() <= m_oneLevelCodelength)
+    return false;
+  // Modules of single nodes often tie with one module up to rounding, and are kept. They can
+  // only be worse without links under --regularized, and with meta data, as they score 0 on the
+  // term for it. There, only a margin beyond the rounding counts.
+  const bool isRegularizedWithoutLinks = m_config.usesRegularizedFlow() && !m_networkHasLinks;
+  const bool isWorseWithMetaData = isMainSearch() && m_config.haveMetaData() && getCodelength() > m_oneLevelCodelength + m_config.minimumCodelengthImprovement;
+  return haveNonTrivialModules() || isRegularizedWithoutLinks || isWorseWithMetaData;
+}
+
+void PartitionSearch::putAllNodesInOneModule()
+{
+  InfoNode& module = m_root.replaceChildrenWithOneNode();
+  module.data = m_root.data;
+  copyModuleAggregates(module, m_root);
+  module.index = 0;
+  for (InfoNode& node : module)
+    node.index = 0;
+  module.codelength = m_oneLevelCodelength;
+  m_root.codelength = 0.0;
+  m_hierarchicalCodelength = m_oneLevelCodelength;
+  m_numNonTrivialTopModules = calculateNumNonTrivialTopModules();
+
+  // The run reports the index and meta-data codelengths of the objective, so give it the terms
+  // of one module too. Of a search within the tree, only the tree and its codelengths are read.
+  if (isMainSearch()) {
+    setActiveNetworkFromLeafs();
+    initPartitionFrom(std::vector<unsigned int>(numLeafNodes(), 0));
+  }
+}
+
+void PartitionSearch::scoreTopModules()
+{
+  if (indexTwoLevelTree()) {
+    for (InfoNode& module : m_root)
+      module.codelength = calcCodelength(module);
+  } else {
+    for (auto it = m_root.begin_tree(); !it.isEnd(); ++it)
+      it->index = it.moduleIndex();
+    calcCodelengthOnTree(m_root, false);
+  }
+  m_root.codelength = getIndexCodelength();
+  m_hierarchicalCodelength = getCodelength();
 }
 
 SweepRules PartitionSearch::sweepRules()
@@ -407,7 +390,6 @@ void PartitionSearch::moveLeafNodesToTopModules()
 {
   setActiveNetworkFromLeafs();
 
-  // Make sure module nodes have correct index //TODO: Assume always correct here?
   unsigned int moduleIndex = 0;
   std::vector<FlowData> moduleFlow;
   moduleFlow.reserve(numTopModules());
@@ -510,115 +492,29 @@ unsigned int PartitionSearch::coarseTune()
     throw std::logic_error("PartitionSearch::coarseTune() called but the tree is not two-level");
 
   Log(4) << "Coarse-tune...\nPartition each module in sub-modules for coarse tune...\n";
-
   Log::ScopedMute muteNestedMainRun(isMainSearch());
+  searchTopModulesForSubModules();
 
-  // Search each module on its own, the largest first, shared between threads. A sub-search
-  // seeds itself from the config, so what it finds does not depend on the order.
-  std::vector<InfoNode*> modules;
-  modules.reserve(numTopModules());
-  for (auto& module : m_root)
-    modules.push_back(&module);
-
-  // The modules as they are now, for this coarse-tuning and the next
-  for (unsigned int i = 0; i < numLeafNodes(); ++i)
-    m_leafNodes[i]->index = i;
-  SearchedModules searched;
-  searched.modules.reserve(modules.size());
-  unsigned int numLeavesListed = 0;
-  for (const auto* module : modules) {
-    searched.modules.push_back({ numLeavesListed, module->childDegree(), 1, module->data });
-    numLeavesListed += module->childDegree();
-  }
-  searched.leaves.resize(numLeavesListed);
-  listChildIndices(modules, searched.leaves);
-  searched.subModules.assign(numLeavesListed, 0);
-
-  // Tuning leaves many modules as they were, and those have the same sub-modules as last time
-  auto searchOrder = reuseSubModules(modules, searched);
-  std::sort(searchOrder.begin(), searchOrder.end(), [&searched](unsigned int a, unsigned int b) {
-    const auto degreeA = searched.modules[a].size;
-    const auto degreeB = searched.modules[b].size;
-    return degreeA > degreeB || (degreeA == degreeB && a < b);
-  });
-
-  std::vector<std::exception_ptr> errors(modules.size());
-  const bool isMain = isMainSearch();
-  const int numSearches = static_cast<int>(searchOrder.size());
-#ifdef _OPENMP
-#pragma omp parallel for schedule(dynamic, 1) if (isMain && !omp_in_parallel())
-#endif
-  for (int i = 0; i < numSearches; ++i) {
-    // No exception may leave the parallel region: the first is rethrown after it.
-    const auto moduleIndex = searchOrder[static_cast<std::size_t>(i)];
-    try {
-      if (isInterruptRequested())
-        continue;
-#ifdef _OPENMP
-      recordTeamSize(static_cast<unsigned int>(omp_get_num_threads()));
-#endif
-      Log::ScopedMute muteWorker(isMain);
-      auto& module = searched.modules[moduleIndex];
-      // The search starts by reading the nodes one after the other along the list of
-      // siblings, each from another place in memory. Ask for them all at once instead.
-      if (module.size <= maxNodesToPrefetch) {
-        const auto* leaves = &searched.leaves[module.start];
-        for (unsigned int k = 0; k < module.size; ++k)
-          m_leafNodes[leaves[k]]->prefetchAll();
-        for (unsigned int k = 0; k < module.size; ++k)
-          m_leafNodes[leaves[k]]->prefetchEdges();
-      }
-      module.numSubModules = findSubModules(*modules[moduleIndex], &searched.subModules[module.start]);
-    } catch (...) {
-      errors[moduleIndex] = std::current_exception();
-    }
-  }
-  m_control.throwIfInterrupted();
-  for (const auto& error : errors) {
-    if (error)
-      std::rethrow_exception(error);
-  }
-
-  // Number the sub-modules over all modules
-  std::vector<unsigned int> subModules(numLeafNodes());
-  unsigned int moduleIndexOffset = 0;
-  for (const auto& module : searched.modules) {
-    for (unsigned int k = module.start; k < module.start + module.size; ++k)
-      subModules[searched.leaves[k]] = searched.subModules[k] + moduleIndexOffset;
-    moduleIndexOffset += module.numSubModules;
-  }
-  m_searchedModules = std::move(searched);
-
-  // Put leaf modules in the calculated sub-modules
-  Log(4).print("Move leaf nodes to {} sub-modules... \n", moduleIndexOffset);
+  // Replace the modules by their sub-modules, which keep the index of the module they were in
   setActiveNetworkFromLeafs();
-  initPartitionFrom(subModules);
-
-  Log(4).print("Moved to {} modules...\n", numActiveModules());
-
-  // Replace existing modules but store that structure on the sub-modules
+  initPartitionFrom(m_searchedModules.subModuleOfEachLeaf());
   consolidateModules(true);
-
   Log(4).print("Consolidated {} sub-modules to codelength {}\n", numTopModules(), codelengthText());
 
-  Log(4) << "Move sub-modules to former modular structure... \n";
-  // Put sub-modules in the former modular structure
-  std::vector<unsigned int> formerModules(numTopModules());
+  // Put the sub-modules in those modules again, and move them from there
+  std::vector<unsigned int> formerModules;
+  formerModules.reserve(numTopModules());
+  for (const InfoNode& subModule : m_root)
+    formerModules.push_back(subModule.index);
   std::vector<FlowData> formerModuleFlow;
   formerModuleFlow.reserve(m_searchedModules.modules.size());
   for (const auto& module : m_searchedModules.modules)
     formerModuleFlow.push_back(module.data);
-  unsigned int iModule = 0;
-  for (auto& subModule : m_root) {
-    formerModules[iModule++] = subModule.index;
-  }
-
   setActiveNetworkFromChildrenOfRoot();
   initPartitionFrom(formerModules, formerModuleFlow);
-
   Log(4).print("Tune sub-modules from codelength {} in {} modules... \n", codelengthText(), numActiveModules());
+
   const double formerCodelength = getCodelength();
-  // Continue to optimize from there to tune sub-modules
   unsigned int numEffectiveLoops = optimizeActiveNetwork();
   Log(4).print("Tuned sub-modules in {} effective loops to codelength {} in {} modules.\n", numEffectiveLoops, codelengthText(), numActiveModules());
   // A loop that doesn't shorten the code has still moved sub-modules, and can lengthen it
@@ -632,6 +528,93 @@ unsigned int PartitionSearch::coarseTune()
   checkInvariants(m_root, "coarse-tuning");
   Log(4).print("Consolidated tuned sub-modules to codelength {} in {} modules.\n", codelengthText(), numTopModules());
   return numEffectiveLoops;
+}
+
+void PartitionSearch::searchTopModulesForSubModules()
+{
+  std::vector<InfoNode*> modules;
+  modules.reserve(numTopModules());
+  for (InfoNode& module : m_root)
+    modules.push_back(&module);
+
+  SearchedModules searched;
+  searched.modules.reserve(modules.size());
+  unsigned int numLeaves = 0;
+  for (const InfoNode* module : modules) {
+    searched.modules.push_back({ numLeaves, module->childDegree(), 1, module->data });
+    numLeaves += module->childDegree();
+  }
+  for (unsigned int i = 0; i < numLeafNodes(); ++i)
+    m_leafNodes[i]->index = i;
+  searched.leaves.resize(numLeaves);
+  listChildIndices(modules, searched.leaves);
+  searched.subModules.assign(numLeaves, 0);
+
+  // Tuning leaves many modules as they were, and those have the same sub-modules as last time.
+  // Search the others with the largest first, so that the threads end at about the same time.
+  auto toSearch = reuseSubModules(modules, searched);
+  std::sort(toSearch.begin(), toSearch.end(), [&searched](unsigned int a, unsigned int b) {
+    const auto sizeA = searched.modules[a].size;
+    const auto sizeB = searched.modules[b].size;
+    return sizeA > sizeB || (sizeA == sizeB && a < b);
+  });
+
+  // A search takes its random numbers from the seed of the run, so what it finds does not depend
+  // on the order. No exception may leave the parallel region: the first is thrown after it.
+  std::vector<std::exception_ptr> errors(modules.size());
+  const bool isMain = isMainSearch();
+  const int numSearches = static_cast<int>(toSearch.size());
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic, 1) if (isMain && !omp_in_parallel())
+#endif
+  for (int i = 0; i < numSearches; ++i) {
+    const auto moduleIndex = toSearch[static_cast<std::size_t>(i)];
+    try {
+      if (isInterruptRequested())
+        continue;
+#ifdef _OPENMP
+      recordTeamSize(static_cast<unsigned int>(omp_get_num_threads()));
+#endif
+      Log::ScopedMute muteWorker(isMain);
+      auto& module = searched.modules[moduleIndex];
+      prefetchLeafNodes(&searched.leaves[module.start], module.size);
+      module.numSubModules = findSubModules(*modules[moduleIndex], &searched.subModules[module.start]);
+    } catch (...) {
+      errors[moduleIndex] = std::current_exception();
+    }
+  }
+  m_control.throwIfInterrupted();
+  for (const auto& error : errors) {
+    if (error)
+      std::rethrow_exception(error);
+  }
+  m_searchedModules = std::move(searched);
+}
+
+// A search within a module starts by reading its nodes one after the other along the list of
+// siblings, each from another place in memory. Ask for them all at once instead.
+void PartitionSearch::prefetchLeafNodes(const unsigned int* leaves, unsigned int numLeaves) const
+{
+  // The first ones asked for would be gone from the cache when they are read
+  constexpr unsigned int maxNodesToPrefetch = 4096;
+  if (numLeaves > maxNodesToPrefetch)
+    return;
+  for (unsigned int k = 0; k < numLeaves; ++k)
+    m_leafNodes[leaves[k]]->prefetchAll();
+  for (unsigned int k = 0; k < numLeaves; ++k)
+    m_leafNodes[leaves[k]]->prefetchEdges();
+}
+
+std::vector<unsigned int> PartitionSearch::SearchedModules::subModuleOfEachLeaf() const
+{
+  std::vector<unsigned int> subModuleOfLeaf(leaves.size());
+  unsigned int firstSubModule = 0;
+  for (const auto& module : modules) {
+    for (unsigned int k = module.start; k < module.start + module.size; ++k)
+      subModuleOfLeaf[leaves[k]] = subModules[k] + firstSubModule;
+    firstSubModule += module.numSubModules;
+  }
+  return subModuleOfLeaf;
 }
 
 std::vector<unsigned int> PartitionSearch::reuseSubModules(const std::vector<InfoNode*>& modules, SearchedModules& searched)
@@ -696,14 +679,9 @@ unsigned int PartitionSearch::findSubModules(InfoNode& module, unsigned int* sub
 
 void PartitionSearch::storeSubModules()
 {
-  for (InfoNode* leaf : m_leafNodes)
-    leaf->subModule = InfoNode::noSubModule;
-  unsigned int moduleIndexOffset = 0;
-  for (const auto& module : m_searchedModules.modules) {
-    for (unsigned int k = module.start; k < module.start + module.size; ++k)
-      m_leafNodes[m_searchedModules.leaves[k]]->subModule = m_searchedModules.subModules[k] + moduleIndexOffset;
-    moduleIndexOffset += module.numSubModules;
-  }
+  const auto subModules = m_searchedModules.subModuleOfEachLeaf();
+  for (unsigned int i = 0; i < numLeafNodes(); ++i)
+    m_leafNodes[i]->subModule = subModules.empty() ? InfoNode::noSubModule : subModules[i];
 }
 
 // Fine-tuning and coarse-tuning move one node or one sub-module at a time, and the merge
