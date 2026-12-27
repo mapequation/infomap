@@ -111,7 +111,7 @@ public:
   InfoNode& root() { return m_root; }
   const InfoNode& root() const { return m_root; }
 
-  unsigned int numLeafNodes() const { return m_leafNodes.size(); }
+  unsigned int numLeafNodes() const { return static_cast<unsigned int>(m_leafNodes.size()); }
 
   const std::vector<InfoNode*>& leafNodes() const { return m_leafNodes; }
 
@@ -928,14 +928,14 @@ private:
   /**
    * Find super modules applying the whole two-level algorithm on the
    * top modules iteratively
-   * @param levelLimit The maximum number of super module levels allowed
+   * @param superLevelLimit The maximum number of super module levels allowed
    * @return number of levels created
    */
   unsigned int findHierarchicalSuperModules(unsigned int superLevelLimit = std::numeric_limits<unsigned int>::max());
 
   /**
    * Find super modules fast by merge and consolidate top modules iteratively
-   * @param levelLimit The maximum number of super module levels allowed
+   * @param superLevelLimit The maximum number of super module levels allowed
    * @return number of levels created
    */
   unsigned int findHierarchicalSuperModulesFast(unsigned int superLevelLimit = std::numeric_limits<unsigned int>::max());

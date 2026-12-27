@@ -41,7 +41,7 @@ public:
   double getMetaCodelength(bool unweighted = false) const
   {
     return unweighted ? metaCodelength : metaDataRate * metaCodelength;
-  };
+  }
 
   // ===================================================
   // IO

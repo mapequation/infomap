@@ -96,7 +96,7 @@ void MetaMapEquation::initMetaNodes(InfoNode& root)
         if (!node.metaData().empty()) {
           // TODO: Use flow here and move weightByFlow choice to metaCollection, using flowCount?
           double flow = weightByFlow ? node.data.flow : m_unweightedNodeFlow;
-          node.parent->ensureMetaCollection().add(node.metaData()[0], flow);
+          node.parent->ensureMetaCollection().add(static_cast<unsigned int>(node.metaData()[0]), flow);
         } else if (node.hasMetaCollection()) {
           // A collapsed hard module is a leaf with its nodes' meta data already collected.
           node.parent->ensureMetaCollection().add(node.metaCollection());
@@ -121,7 +121,7 @@ void MetaMapEquation::initPartitionOfMetaNodes(std::vector<InfoNode*>& nodes)
     if (!node.hasMetaCollection() || node.metaCollection().empty()) {
       if (!node.metaData().empty()) {
         double flow = weightByFlow ? node.data.flow : m_unweightedNodeFlow;
-        node.ensureMetaCollection().add(node.metaData()[0], flow);
+        node.ensureMetaCollection().add(static_cast<unsigned int>(node.metaData()[0]), flow);
       } else
         throw std::length_error("A node is missing meta data using MetaMapEquation");
     }
@@ -161,7 +161,7 @@ double MetaMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent
     if (node.hasMetaCollection() && !node.metaCollection().empty())
       metaCollection.add(node.metaCollection());
     else
-      metaCollection.add(node.metaData()[0], weightByFlow ? node.data.flow : m_unweightedNodeFlow); // TODO: Initiate to collection and use all dimensions
+      metaCollection.add(static_cast<unsigned int>(node.metaData()[0]), weightByFlow ? node.data.flow : m_unweightedNodeFlow); // TODO: Initiate to collection and use all dimensions
   }
 
   double _metaCodelength = metaCollection.calculateEntropy();

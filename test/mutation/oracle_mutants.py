@@ -102,8 +102,8 @@ MUTANTS = [
     Mutant(
         "M5",
         MAPEQ,
-        "double deltaL = delta_enter - delta_enter_log_enter - delta_exit_log_exit + delta_flow_log_flow;",
-        "double deltaL = delta_enter - delta_enter_log_enter + delta_exit_log_exit + delta_flow_log_flow;",
+        "return deltaEnter - deltaEnterLogEnter - deltaExitLogExit + deltaFlowLogFlow;",
+        "return deltaEnter - deltaEnterLogEnter + deltaExitLogExit + deltaFlowLogFlow;",
         "move delta: flip the sign of the exit term",
     ),
     Mutant(
@@ -116,8 +116,8 @@ MUTANTS = [
     Mutant(
         "M7",
         MAPEQ,
-        "  moduleFlowData[newModule].exitFlow -= deltaEnterExitNewModule;\n",
-        "  moduleFlowData[newModule].exitFlow += deltaEnterExitNewModule;\n",
+        "  newModule.exitFlow -= deltaEnterExitNewModule;\n",
+        "  newModule.exitFlow += deltaEnterExitNewModule;\n",
         "move update: flip the sign of the new module's exit flow change",
     ),
     # MemMapEquation
@@ -160,15 +160,15 @@ MUTANTS = [
     Mutant(
         "Meta2",
         META,
-        "metaCollection.add(node.metaData()[0], weightByFlow ? node.data.flow : m_unweightedNodeFlow);",
-        "metaCollection.add(node.metaData()[0], m_unweightedNodeFlow);",
+        "metaCollection.add(static_cast<unsigned int>(node.metaData()[0]), weightByFlow ? node.data.flow : m_unweightedNodeFlow);",
+        "metaCollection.add(static_cast<unsigned int>(node.metaData()[0]), m_unweightedNodeFlow);",
         "leaf module meta entropy: always unweighted",
     ),
     Mutant(
         "Meta3",
         META,
-        "  deltaMetaL += getCurrentModuleMetaCodelength(newModuleIndex, current, 1);\n",
-        "  deltaMetaL += getCurrentModuleMetaCodelength(newModuleIndex, current, 0);\n",
+        "return oldModuleCodelengthWithoutNode + calcModuleCodelengthWith(newModule, current, 1)\n",
+        "return oldModuleCodelengthWithoutNode + m_moduleMeta[newModule].codelength\n",
         "move delta: new module's meta entropy without the moved node",
     ),
     # FlowCalculator

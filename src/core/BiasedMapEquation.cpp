@@ -135,7 +135,7 @@ void BiasedMapEquation::initPartition(std::vector<InfoNode*>& /*nodes*/, const s
 double BiasedMapEquation::calcNumModuleCost(unsigned int numModules) const
 {
   if (preferredNumModules == 0) return 0;
-  int deltaNumModules = numModules - preferredNumModules;
+  int deltaNumModules = static_cast<int>(numModules) - static_cast<int>(preferredNumModules);
   return 1 * std::abs(deltaNumModules);
 }
 
@@ -202,7 +202,7 @@ void BiasedMapEquation::calculateCodelength(std::vector<InfoNode*>& nodes, std::
 
   calculateCodelengthFromCodelengthTerms();
 
-  setNumModules(nodes.size());
+  setNumModules(static_cast<unsigned int>(nodes.size()));
 }
 
 void BiasedMapEquation::setNumModules(unsigned int numModules)
