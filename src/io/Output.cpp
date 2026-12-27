@@ -173,7 +173,7 @@ namespace {
 
 } // namespace
 
-std::string getOutputFilename(const InfomapBase& im, const std::string& filename, const std::string& ext, bool states)
+static std::string getOutputFilename(const InfomapBase& im, const std::string& filename, const std::string& ext, bool states)
 {
   if (!filename.empty()) {
     return filename;
@@ -188,7 +188,7 @@ std::string getOutputFilename(const InfomapBase& im, const std::string& filename
   return defaultFilename + ext;
 }
 
-std::string getOutputFileHeader(const InfomapBase& im, const StateNetwork& network, bool states)
+static std::string getOutputFileHeader(const InfomapBase& im, const StateNetwork& network, bool states)
 {
   std::string bipartiteInfo = fmt::format(FMT_STRING("\n# bipartite start id {}"), network.bipartiteStartId());
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
@@ -303,7 +303,7 @@ std::string writeClu(InfomapBase& im, const StateNetwork& network, const std::st
   return outputFilename;
 }
 
-void writeTree(InfomapBase& im, const StateNetwork& network, std::ostream& outStream, bool states, OutputLeafPolicy leafPolicy)
+static void writeTree(InfomapBase& im, const StateNetwork& network, std::ostream& outStream, bool states, OutputLeafPolicy leafPolicy)
 {
   auto oldPrecision = outStream.precision();
   OutputView view(im, network, states);
@@ -335,10 +335,10 @@ void writeTree(InfomapBase& im, const StateNetwork& network, std::ostream& outSt
   });
 
   rows.flush();
-  outStream << std::setprecision(oldPrecision);
+  outStream.precision(oldPrecision);
 }
 
-void writeTreeLinks(InfomapBase& im, std::ostream& outStream, bool states)
+static void writeTreeLinks(InfomapBase& im, std::ostream& outStream, bool states)
 {
   auto oldPrecision = outStream.precision();
   outStream << std::setprecision(6);
@@ -362,10 +362,10 @@ void writeTreeLinks(InfomapBase& im, std::ostream& outStream, bool states)
   });
   rows.flush();
 
-  outStream << std::setprecision(oldPrecision);
+  outStream.precision(oldPrecision);
 }
 
-void writeNewickTree(InfomapBase& im, std::ostream& outStream, bool states)
+static void writeNewickTree(InfomapBase& im, std::ostream& outStream, bool states)
 {
   auto oldPrecision = outStream.precision();
   OutputView view(im, im.network(), states);
@@ -410,10 +410,10 @@ void writeNewickTree(InfomapBase& im, std::ostream& outStream, bool states)
   }
   rows << ");\n";
   rows.flush();
-  outStream << std::setprecision(oldPrecision);
+  outStream.precision(oldPrecision);
 }
 
-void writeJsonTree(InfomapBase& im, const StateNetwork& network, std::ostream& outStream, bool states, bool writeLinks)
+static void writeJsonTree(InfomapBase& im, const StateNetwork& network, std::ostream& outStream, bool states, bool writeLinks)
 {
   OutputView view(im, network, states);
   std::vector<detail::PerLevelStat> perLevelStats;
@@ -565,7 +565,7 @@ void writeJsonTree(InfomapBase& im, const StateNetwork& network, std::ostream& o
   outStream << "]}";
 }
 
-void writeCsvTree(InfomapBase& im, const StateNetwork& network, std::ostream& outStream, bool states)
+static void writeCsvTree(InfomapBase& im, const StateNetwork& network, std::ostream& outStream, bool states)
 {
   auto oldPrecision = outStream.precision();
   OutputView view(im, network, states);
@@ -601,7 +601,7 @@ void writeCsvTree(InfomapBase& im, const StateNetwork& network, std::ostream& ou
   });
 
   rows.flush();
-  outStream << std::setprecision(oldPrecision);
+  outStream.precision(oldPrecision);
 }
 
 std::string writeTree(InfomapBase& im, const StateNetwork& network, const std::string& filename, bool states)

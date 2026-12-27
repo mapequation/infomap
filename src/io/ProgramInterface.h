@@ -96,7 +96,7 @@ struct Option {
   {
     used = true;
     negated = !value;
-  };
+  }
 
   Option& setHidden(bool value)
   {
@@ -390,7 +390,7 @@ public:
 
   std::vector<ParsedOption> getUsedOptionArguments() const;
 
-  unsigned int numRequiredArguments() const { return m_nonOptionArguments.size() - m_numOptionalNonOptionArguments; }
+  unsigned int numRequiredArguments() const { return static_cast<unsigned int>(m_nonOptionArguments.size()) - m_numOptionalNonOptionArguments; }
 
 private:
   void exitWithUsage(bool showAdvanced) const;

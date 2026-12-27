@@ -10,10 +10,11 @@
 #ifndef STATE_NETWORK_H_
 #define STATE_NETWORK_H_
 
+#include "CsrLinks.h"
 #include "IdMap.h"
+#include "ImplicitLinks.h"
 #include "../io/Config.h"
 #include <algorithm>
-#include <deque>
 #include <string>
 #include <limits>
 #include <map>
@@ -122,144 +123,34 @@ public:
   using OutLinkMap = std::map<unsigned int, LinkData>;
   using NodeLinkMap = std::map<unsigned int, OutLinkMap>;
 
-  // Flat build buffer for first-order (mode A) link intake.
-  struct LinkTriple {
-    unsigned int source;
-    unsigned int target;
-    double weight;
-  };
-
 #ifndef SWIG
-  // The links of a multilayer network with relaxation between layers, in factored
-  // form. A state node relaxes to the neighbours its physical node has in every
-  // layer, so listing those links takes the number of intra-layer links times the
-  // number of layers, while all links from one state node share two factors: its
-  // link to the target of an intra-layer link u -> t, where u is a state node of the
-  // same physical node, has weight (relaxScale + intraScale) * weight(u -> t) if u is
-  // the state node itself and relaxScale * weight(u -> t) otherwise. Its flow is the
-  // same expression with the two flow scales. Only the intra-layer links are stored,
-  // and forEachLink() lists the links they stand for.
-  struct ImplicitLinks {
-    // What Network enters, by state id. finalizeLinks() turns it into the arrays
-    // below, as it turns the link buffer into the CSR arrays, and releases it.
-    struct Build {
-      struct NodeScale {
-        unsigned int id;
-        double intraScale;
-        double relaxScale;
-      };
-      struct NodeGroup {
-        unsigned int physId;
-        unsigned int id;
-      };
-      std::vector<LinkTriple> intraLinks;
-      std::vector<NodeScale> nodeScales;
-      std::vector<NodeGroup> nodeGroups;
-    };
-    std::unique_ptr<Build> build;
-    // The number of links the factored form stands for
-    unsigned long long numLinks = 0;
-    // Intra-layer links by source state node index, sorted by target index
-    std::vector<unsigned int> offsets;
-    std::vector<unsigned int> targets;
-    std::vector<double> weights;
-    // Per state node index
-    std::vector<double> intraScale;
-    std::vector<double> relaxScale;
-    std::vector<double> intraFlowScale;
-    std::vector<double> relaxFlowScale;
-    // The state nodes of each physical node, by ascending index. A state node that
-    // belongs to no layer is a group of its own.
-    std::vector<unsigned int> groupOfNode;
-    std::vector<unsigned int> groupOffsets;
-    std::vector<unsigned int> groupNodes;
-    // The summed weight and the number of each state node's intra-layer links, and of
-    // those of all state nodes of its physical node. All links from a state node share
-    // its two scales, so whatever sums their weights or their flows takes the scales
-    // times these sums.
-    std::vector<double> intraWeight;
-    std::vector<double> groupWeight;
-    std::vector<unsigned int> groupIntraDegree;
-    // The intra-layer links of each physical node's state nodes together, sorted by
-    // target index: the targets a state node relaxes to, in the order its links are listed
-    std::vector<unsigned int> groupLinkOffsets;
-    std::vector<unsigned int> groupLinkSources;
-    std::vector<unsigned int> groupLinkTargets;
-    std::vector<double> groupLinkWeights;
-    // Intra-layer links by target state node index, sorted by source index
-    std::vector<unsigned int> inOffsets;
-    std::vector<unsigned int> inSources;
-    std::vector<double> inWeights;
-
-    unsigned int numNodes() const { return static_cast<unsigned int>(groupOfNode.size()); }
-    unsigned int numGroups() const { return static_cast<unsigned int>(groupOffsets.size()) - 1; }
-    unsigned int intraDegree(unsigned int node) const { return offsets[node + 1] - offsets[node]; }
-    bool hasLinks(unsigned int node) const { return intraScale[node] != 0.0 || relaxScale[node] != 0.0; }
-    // The number of links from the state node that the factored form stands for
-    unsigned int outDegree(unsigned int node) const
-    {
-      if (relaxScale[node] == 0.0)
-        return intraScale[node] == 0.0 ? 0 : intraDegree(node);
-      return groupIntraDegree[groupOfNode[node]];
-    }
-    // The sum over the links from the state node of what its two scales give each link
-    double sumFrom(unsigned int node, double relax, double intra) const
-    {
-      return relax * groupWeight[groupOfNode[node]] + intra * intraWeight[node];
-    }
-    // The summed weight and the summed flow of the links from the state node
-    double outWeight(unsigned int node) const { return sumFrom(node, relaxScale[node], intraScale[node]); }
-    double outFlow(unsigned int node) const { return sumFrom(node, relaxFlowScale[node], intraFlowScale[node]); }
-    // The weight of the link from the state node to itself, zero without one
-    double selfLinkWeight(unsigned int node) const
-    {
-      const auto first = targets.begin() + offsets[node];
-      const auto last = targets.begin() + offsets[node + 1];
-      const auto self = std::lower_bound(first, last, node);
-      return self != last && *self == node ? (relaxScale[node] + intraScale[node]) * weights[self - targets.begin()] : 0.0;
-    }
-
-    // Call fn(target, weight, flow) for each link from the state node, by ascending target
-    template <typename Fn>
-    void forEachLinkFrom(unsigned int s, Fn&& fn) const
-    {
-      const double relax = relaxScale[s];
-      const double relaxFlow = relaxFlowScale[s];
-      // Summed before scaling the weight, as the expansion to links of their own does
-      const double own = relax + intraScale[s];
-      const double ownFlow = relaxFlow + intraFlowScale[s];
-      if (relax == 0.0) {
-        // Without relaxation the state node follows the links of its own layer only
-        if (own == 0.0)
-          return;
-        for (unsigned int e = offsets[s]; e < offsets[s + 1]; ++e)
-          fn(targets[e], own * weights[e], ownFlow * weights[e]);
-        return;
-      }
-      // The scales of a link of another state node of the physical node, and of its own
-      const double scales[2] = { relax, own };
-      const double flowScales[2] = { relaxFlow, ownFlow };
-      const unsigned int group = groupOfNode[s];
-      for (unsigned int e = groupLinkOffsets[group]; e < groupLinkOffsets[group + 1]; ++e) {
-        const unsigned int isOwn = groupLinkSources[e] == s ? 1 : 0;
-        fn(groupLinkTargets[e], scales[isOwn] * groupLinkWeights[e], flowScales[isOwn] * groupLinkWeights[e]);
-      }
-    }
-
-    // Call fn(target, weight, flow) for each link from the state node to its own layer,
-    // by ascending target. Those are its intra-layer links: the links it relaxes to end
-    // in the other layers of its physical node.
-    template <typename Fn>
-    void forEachLayerLinkFrom(unsigned int s, Fn&& fn) const
-    {
-      const double own = relaxScale[s] + intraScale[s];
-      const double ownFlow = relaxFlowScale[s] + intraFlowScale[s];
-      if (own == 0.0)
-        return;
-      for (unsigned int e = offsets[s]; e < offsets[s + 1]; ++e)
-        fn(targets[e], own * weights[e], ownFlow * weights[e]);
-    }
+  // Sums and counts of the links added. A link merged into a parallel link counts once.
+  struct LinkTotals {
+    unsigned int numLinks = 0;
+    unsigned int numAggregatedLinks = 0;
+    double sumLinkWeight = 0.0;
+    // Distinct self-links after aggregation, like numLinks, so that sumDegree()
+    // compares like with like. numSelfLinksFound counts every occurrence.
+    unsigned int numSelfLinks = 0;
+    unsigned int numSelfLinksFound = 0;
+    double sumSelfLinkWeight = 0.0;
+    double linkWeightAdded = 0.0;
+    // Below the weight threshold
+    unsigned int numLinksIgnored = 0;
+    double linkWeightIgnored = 0.0;
   };
+
+  // The outcome of the power iteration for the flow, if there was one
+  struct FlowConvergence {
+    bool haveIteration = false;
+    bool converged = true;
+    unsigned int iterations = 0;
+    double error = 0.0;
+    double rate = std::numeric_limits<double>::quiet_NaN();
+    unsigned int acceleratedIterations = 0;
+  };
+
+  using ImplicitLinks = infomap::ImplicitLinks;
 #endif
 
 protected:
@@ -273,7 +164,7 @@ protected:
   NodeMap m_nodes; // Nodes indexed by state id (equal physical id for first-order networks)
   // --- Link build representations (one active per instance) ---
   NodeLinkMap m_nodeLinkMap; // mode B (multilayer) build rep
-  mutable std::vector<LinkTriple> m_linkBuffer; // mode A (first-order) build rep
+  std::vector<LinkTriple> m_linkBuffer; // mode A (first-order) build rep
   bool m_useMapBuild = false; // true => mode B
   // Multilayer layer networks are entered through the flat buffer (mode A), which is
   // far cheaper per link than the nested map, and turned into the map (mode B) only
@@ -282,48 +173,19 @@ protected:
   // and the map comes out bit-identical to one built link by link.
   bool m_keepArrivalOutWeights = false;
   std::vector<double> m_arrivalOutWeights; // by node index, valid from finalize to ensureMapBuild
-  mutable bool m_linksFinalized = false;
-  mutable unsigned int m_rawLinkCount = 0; // pre-aggregation occurrences (mode A)
-  // --- Consumed CSR representation (valid after finalizeLinks) ---
-  mutable std::vector<unsigned int> m_nodeIds; // sorted unique ids; index->id
-  mutable std::vector<unsigned int> m_linkOffsets; // size numNodes+1
-  mutable std::vector<unsigned int> m_linkTargets; // dense target indices
-  mutable std::vector<double> m_linkWeights;
-  mutable std::vector<double> m_linkFlows;
-  unsigned int m_numStateNodesFound = 0;
-  unsigned int m_numLinks = 0;
-  double m_sumLinkWeight = 0.0;
-  unsigned int m_numSelfLinksFound = 0;
-  // Distinct self-links after aggregation, like m_numLinks, so that sumDegree()
-  // compares like with like. m_numSelfLinksFound counts every occurrence.
-  unsigned int m_numSelfLinks = 0;
-  double m_sumSelfLinkWeight = 0.0;
-  unsigned int m_numAggregatedLinks = 0;
-  double m_totalLinkWeightAdded = 0.0;
-  unsigned int m_numLinksIgnoredByWeightThreshold = 0;
-  double m_totalLinkWeightIgnored = 0.0;
+  bool m_linksFinalized = false;
+  // --- Consumed representation (valid after finalizeLinks) ---
+  std::vector<unsigned int> m_nodeIds; // ascending; index->id
+  mutable CsrLinks m_links; // mutable for the flow, which forEachLink() lets be written
+  LinkTotals m_totals;
   std::map<unsigned int, double> m_outWeights;
-  // While the CSR arrays hold the undirected view, which sums each link a b and its opposite
-  // link b a into one link at the lower source index (#1366), the dropped half of each such
-  // pair is set aside here: its source and target index and weight, and the weight as entered
-  // of the opposite link it is summed into. Empty without that view.
-  struct DroppedOppositeLink {
-    unsigned int source;
-    unsigned int target;
-    double weight;
-    double oppositeWeight;
-  };
-  bool m_haveUndirectedLinkView = false;
-  std::deque<DroppedOppositeLink> m_droppedOppositeLinks;
-  // The links in factored form. The CSR arrays above are empty while this is set, and
+  // The links in factored form. m_links is empty while this is set, and
   // the link counts and weight sums are those of the links it stands for.
   // Shared with the search, which reads the links from it instead of keeping its own copy
   // of each, also after the network has released its links.
 #ifndef SWIG
   std::shared_ptr<ImplicitLinks> m_implicitLinks;
 #endif
-  unsigned int m_enteredNumLinks = 0;
-  unsigned int m_enteredNumAggregatedLinks = 0;
   bool m_haveNodeWeights = false;
   bool m_haveStateNodeWeights = false;
   bool m_haveFileInput = false;
@@ -350,12 +212,7 @@ protected:
   // power iteration's result outlives the calculator and can reach the run reports --
   // it used to exist only as a console line, invisible to every automated consumer
   // (#899).
-  bool m_haveFlowConvergence = false;
-  bool m_flowConverged = true;
-  unsigned int m_flowIterations = 0;
-  double m_flowError = 0.0;
-  double m_flowRate = std::numeric_limits<double>::quiet_NaN();
-  unsigned int m_flowAcceleratedIterations = 0;
+  FlowConvergence m_flowConvergence;
 
   // Bipartite
   unsigned int m_bipartiteStartId = 0;
@@ -437,7 +294,7 @@ public:
 
   // Getters
   const NodeMap& nodes() const { return m_nodes; }
-  unsigned int numNodes() const { return m_nodes.size(); }
+  unsigned int numNodes() const { return static_cast<unsigned int>(m_nodes.size()); }
   unsigned int numPhysicalNodes() const { return m_numPhysicalNodesFound; }
 #ifndef SWIG
   // Mode B (multilayer) build representation, consumed only by the multilayer
@@ -460,7 +317,7 @@ public:
   unsigned int indexOfId(unsigned int id) const;
   unsigned int outDegree(unsigned int index) const
   {
-    return m_implicitLinks ? m_implicitLinks->outDegree(index) : m_linkOffsets[index + 1] - m_linkOffsets[index];
+    return m_implicitLinks ? m_implicitLinks->outDegree(index) : m_links.outDegree(index);
   }
   bool isDangling(unsigned int index) const
   {
@@ -479,8 +336,8 @@ public:
       return;
     }
     for (unsigned int s = 0; s < m_nodeIds.size(); ++s)
-      for (unsigned int e = m_linkOffsets[s]; e < m_linkOffsets[s + 1]; ++e)
-        fn(s, m_linkTargets[e], m_linkWeights[e], m_linkFlows[e]);
+      for (unsigned int e = m_links.rowBegin(s); e < m_links.rowEnd(s); ++e)
+        fn(s, m_links.target(e), m_links.weight(e), m_links.flow(e));
   }
   // Whether the links are kept in factored form (see ImplicitLinks)
   bool haveImplicitLinks() const { return m_implicitLinks != nullptr; }
@@ -502,7 +359,7 @@ public:
   // finalizeLinks(), so these counts are only valid afterwards -- ensure it. An
   // early read (e.g. an in-memory numLinks() before the multilayer expansion
   // populates the main network) just finalizes early; the next addLink re-opens
-  // the buffer via definalize(). Mode B (the
+  // the buffer via reopenLinks(). Mode B (the
   // transient per-layer networks) keeps the counts eager and must NOT finalize:
   // those networks are read through nodeLinkMap()/outWeights() and discarded,
   // never consumed as CSR. The ensureFinalized() call is guarded so SWIG never
@@ -513,16 +370,16 @@ public:
 #ifndef SWIG
     if (!m_useMapBuild) ensureFinalized();
 #endif
-    return m_numAggregatedLinks;
+    return m_totals.numAggregatedLinks;
   }
   unsigned int numLinks() const
   {
 #ifndef SWIG
     if (!m_useMapBuild) ensureFinalized();
 #endif
-    return m_numLinks;
+    return m_totals.numLinks;
   }
-  double sumLinkWeight() const { return m_sumLinkWeight; }
+  double sumLinkWeight() const { return m_totals.sumLinkWeight; }
   // Finalizes like numLinks(): parallel self-links are only merged in the CSR build,
   // so sumDegree() must not see a count from before it, whichever operand runs first.
   unsigned int numSelfLinks() const
@@ -530,9 +387,9 @@ public:
 #ifndef SWIG
     if (!m_useMapBuild) ensureFinalized();
 #endif
-    return m_numSelfLinks;
+    return m_totals.numSelfLinks;
   }
-  double sumSelfLinkWeight() const { return m_sumSelfLinkWeight; }
+  double sumSelfLinkWeight() const { return m_totals.sumSelfLinkWeight; }
   // Use convention of counting self-links only once, treating them as directed
   double sumWeightedDegree() const { return 2 * sumLinkWeight() - sumSelfLinkWeight(); }
   unsigned int sumDegree() const { return 2 * numLinks() - numSelfLinks(); }
@@ -551,21 +408,21 @@ public:
     return entry != m_names.end() ? &entry->second : nullptr;
   }
   //! Whether a power iteration ran and recorded its outcome.
-  bool haveFlowConvergence() const { return m_haveFlowConvergence; }
+  bool haveFlowConvergence() const { return m_flowConvergence.haveIteration; }
   //! Whether the power iteration's final error is within the flow tolerance. True also
   //! when tolerance is reached on the last allowed iteration, and when no iteration ran.
-  bool flowConverged() const { return m_flowConverged; }
-  unsigned int flowIterations() const { return m_flowIterations; }
-  double flowError() const { return m_flowError; }
+  bool flowConverged() const { return m_flowConvergence.converged; }
+  unsigned int flowIterations() const { return m_flowConvergence.iterations; }
+  double flowError() const { return m_flowConvergence.error; }
   //! The plain power iteration's change shrank by this factor per step, before any
   //! acceleration: an estimate of the walk's second-largest eigenvalue, so how slowly it
   //! mixes. NaN if no step was measured.
-  double flowRate() const { return m_flowRate; }
+  double flowRate() const { return m_flowConvergence.rate; }
   //! Whether the iteration was slow enough to be accelerated (#1353).
-  bool flowAccelerated() const { return m_flowAcceleratedIterations > 0; }
+  bool flowAccelerated() const { return m_flowConvergence.acceleratedIterations > 0; }
   //! How many of the iterations were accelerated. Fewer than all of the slow ones when
   //! acceleration did not pay for its cost and the iteration went on without it (#1478).
-  unsigned int flowAcceleratedIterations() const { return m_flowAcceleratedIterations; }
+  unsigned int flowAcceleratedIterations() const { return m_flowConvergence.acceleratedIterations; }
 
   bool haveNodeWeights() const { return m_haveNodeWeights; }
   bool haveStateNodeWeights() const { return m_haveStateNodeWeights; }
@@ -582,7 +439,7 @@ public:
   void setBipartiteStartId(unsigned int value) { m_bipartiteStartId = value; }
   // Multilayer
 #ifndef SWIG
-  unsigned int numLayers() const { return m_layers.size(); }
+  unsigned int numLayers() const { return static_cast<unsigned int>(m_layers.size()); }
   const std::set<unsigned int>& layers() const { return m_layers; }
 #endif
 
@@ -616,12 +473,16 @@ protected:
 
   std::pair<NodeMap::iterator, bool> addStateNodeWithDeterministicId(unsigned int physId, unsigned int layerId, unsigned int numLayersLog2);
 
-  // Build the consumed CSR arrays. Mode B (multilayer): from the already-sorted,
-  // already-aggregated m_nodeLinkMap. Mode A (first-order): from m_linkBuffer.
-  void buildCsrFromMap();
-  void buildCsrFromBuffer();
-  // Build the arrays of the factored form from what Network entered
+  // Build the links as consumed, from what they were entered into
+  void buildLinksFromMap();
+  void buildLinksFromBuffer();
   void buildImplicitLinks();
+  std::vector<unsigned int> sortedNodeIds() const;
+  // Take finalized links back to what they are built from, as entered, so that nodes and
+  // links can be added or removed. Every such change calls this first: built links hold each
+  // node by its index among the nodes there were, and their totals can be those of a view.
+  void reopenLinks();
+  void moveLinksToBuffer();
   // Mode B eager aggregation into the nested map (the pre-CSR build path).
   bool addLinkToMap(unsigned int sourceId, unsigned int targetId, double weight);
   void addNodeIfNew(unsigned int id);
@@ -631,11 +492,6 @@ protected:
   void ensureMapBuild();
   // Lazily fill m_outWeights from CSR for mode-A networks when outWeights() is read.
   void deriveOutWeightsIfNeeded();
-  // Move CSR rows back into the flat buffer so a finalized network can keep
-  // building (mode A accumulate / addLink-after-run).
-  void definalize();
-  // Put the CSR as entered back in place of the undirected view, if there is one.
-  void restoreEnteredLinks();
 };
 
 } // namespace infomap

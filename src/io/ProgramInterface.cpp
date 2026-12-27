@@ -125,7 +125,7 @@ namespace {
       const auto numArgsLeft = flags.size() - i - 1;
       if (numCharsLeft > 0) {
         optArg = arg.substr(j + 1);
-        j = arg.length() - 1;
+        j = static_cast<unsigned int>(arg.length() - 1);
       } else if (numArgsLeft > 0) {
         ++i;
         optArg = flags[i];
@@ -143,7 +143,7 @@ namespace {
       throw std::runtime_error("Missing required arguments.");
 
     unsigned int i = 0;
-    unsigned int numVectorArguments = nonOpts.size() - (nonOptionArguments.size() - 1);
+    auto numVectorArguments = nonOpts.size() - (nonOptionArguments.size() - 1);
     while (!nonOpts.empty()) {
       std::string arg = nonOpts.front();
       nonOpts.pop_front();
@@ -587,9 +587,8 @@ void ProgramInterface::parseArgs(const std::string& args)
 std::vector<ParsedOption> ProgramInterface::getUsedOptionArguments() const
 {
   std::vector<ParsedOption> opts;
-  unsigned int numFlags = m_optionArguments.size();
-  for (unsigned int i = 0; i < numFlags; ++i) {
-    auto& opt = *m_optionArguments[i];
+  for (const auto& optionArgument : m_optionArguments) {
+    auto& opt = *optionArgument;
     if (opt.used && opt.longName != "negate-next") {
       opts.push_back({
           opt.shortName,

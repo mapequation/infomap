@@ -36,6 +36,7 @@ policy:
   - "interfaces/swig/**"
   - "interfaces/R/generated/**"
   - "scripts/check_cpp_stream_policy.py"
+  - "scripts/check_strict_warnings.py"
   - "scripts/check_reference_edits.py"
   - "scripts/check_agent_rules.py"
   - ".github/workflows/ci.yml"
