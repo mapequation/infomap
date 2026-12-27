@@ -23,6 +23,17 @@ unsigned int InfoNode::getMetaData(unsigned int dimension) noexcept
   return meta < 0 ? 0 : static_cast<unsigned int>(meta);
 }
 
+InfoNodeExtras::InfoNodeExtras() = default;
+InfoNodeExtras::~InfoNodeExtras() = default;
+InfoNodeExtras::InfoNodeExtras(const InfoNodeExtras& other)
+    : metaData(other.metaData),
+      layerTeleFlowData(other.layerTeleFlowData),
+      metaCollection(other.metaCollection ? std::make_unique<MetaCollection>(*other.metaCollection) : nullptr),
+      collapsedFirstChild(other.collapsedFirstChild),
+      collapsedLastChild(other.collapsedLastChild)
+{
+}
+
 void InfoNode::destroyNode(InfoNode* node) noexcept
 {
   if (node->m_pool != nullptr)
@@ -66,13 +77,13 @@ void InfoNode::reserveEdges(unsigned int numOutEdges, unsigned int numInEdges)
   m_inCapacity = numInEdges;
 }
 
-InfomapBase& InfoNode::setInfomap(InfomapBase* infomap)
+InfomapBase& InfoNode::setInfomap(std::unique_ptr<InfomapBase> infomap)
 {
-  disposeInfomap();
-  ensureExtras().infomap = infomap;
   if (infomap == nullptr)
     throw std::logic_error("InfoNode::setInfomap(...) called with null infomap");
-  return *m_extras->infomap;
+  auto& extras = ensureExtras();
+  extras.infomap = std::move(infomap);
+  return *extras.infomap;
 }
 
 InfomapBase& InfoNode::getInfomap()
@@ -102,8 +113,7 @@ InfoNode const* InfoNode::getInfomapRoot() const noexcept
 bool InfoNode::disposeInfomap() noexcept
 {
   if (hasInfomap()) {
-    delete m_extras->infomap;
-    m_extras->infomap = nullptr;
+    m_extras->infomap.reset();
     return true;
   }
   return false;

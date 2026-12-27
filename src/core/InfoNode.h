@@ -49,16 +49,14 @@ struct InfoNodeExtras {
   SlimVector<unsigned int> stateNodes; // For physically aggregated nodes
   InfoNode* collapsedFirstChild = nullptr;
   InfoNode* collapsedLastChild = nullptr;
-  InfomapBase* infomap = nullptr;
+  std::unique_ptr<InfomapBase> infomap;
 
-  InfoNodeExtras() = default;
+  // Defined where InfomapBase is a complete type
+  InfoNodeExtras();
+  ~InfoNodeExtras();
   // A copy has neither the state nodes nor the sub-Infomap
-  InfoNodeExtras(const InfoNodeExtras& other)
-      : metaData(other.metaData),
-        layerTeleFlowData(other.layerTeleFlowData),
-        metaCollection(other.metaCollection ? std::make_unique<MetaCollection>(*other.metaCollection) : nullptr),
-        collapsedFirstChild(other.collapsedFirstChild),
-        collapsedLastChild(other.collapsedLastChild) {}
+  InfoNodeExtras(const InfoNodeExtras& other);
+  InfoNodeExtras& operator=(const InfoNodeExtras&) = delete;
 };
 #endif
 
@@ -309,7 +307,9 @@ public:
 
   const InfomapBase& getInfomap() const;
 
-  InfomapBase& setInfomap(InfomapBase*);
+#ifndef SWIG
+  InfomapBase& setInfomap(std::unique_ptr<InfomapBase> infomap);
+#endif
 
   InfoNode* getInfomapRoot() noexcept;
 

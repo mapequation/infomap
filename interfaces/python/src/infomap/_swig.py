@@ -173,9 +173,6 @@ class Config(object):
     def __init__(self, *args):
         _infomap.Config_swiginit(self, _infomap.new_Config(*args))
 
-    def cloneAsNonMain(self, other):
-        return _infomap.Config_cloneAsNonMain(self, other)
-
     def adaptDefaults(self):
         return _infomap.Config_adaptDefaults(self)
 
@@ -510,9 +507,6 @@ class InfoNode(object):
 
     def getInfomap(self, *args):
         return _infomap.InfoNode_getInfomap(self, *args)
-
-    def setInfomap(self, arg2):
-        return _infomap.InfoNode_setInfomap(self, arg2)
 
     def getInfomapRoot(self, *args):
         return _infomap.InfoNode_getInfomapRoot(self, *args)
@@ -1041,9 +1035,6 @@ class InfomapIterator(object):
 
     def getInfomap(self, *args):
         return _infomap.InfomapIterator_getInfomap(self, *args)
-
-    def setInfomap(self, arg2):
-        return _infomap.InfomapIterator_setInfomap(self, arg2)
 
     def getInfomapRoot(self, *args):
         return _infomap.InfomapIterator_getInfomapRoot(self, *args)
@@ -1733,9 +1724,6 @@ class InfomapParentIterator(object):
     def getInfomap(self, *args):
         return _infomap.InfomapParentIterator_getInfomap(self, *args)
 
-    def setInfomap(self, arg2):
-        return _infomap.InfomapParentIterator_setInfomap(self, arg2)
-
     def getInfomapRoot(self, *args):
         return _infomap.InfomapParentIterator_getInfomapRoot(self, *args)
 
@@ -2403,9 +2391,6 @@ class InfomapConfigInfomapBase(Config):
 
     def setConfig(self, conf):
         return _infomap.InfomapConfigInfomapBase_setConfig(self, conf)
-
-    def setNonMainConfig(self, conf):
-        return _infomap.InfomapConfigInfomapBase_setNonMainConfig(self, conf)
 
     def setNumTrials(self, N):
         return _infomap.InfomapConfigInfomapBase_setNumTrials(self, N)

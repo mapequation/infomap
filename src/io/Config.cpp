@@ -525,6 +525,33 @@ Config::Config(const std::string& flags, bool isCLI) : isCLI(isCLI)
 }
 
 // parsedOptions records the long name whichever form was typed.
+Config Config::forSubInfomap() const
+{
+  Config config(*this);
+  // The modules of a sub-Infomap are never the top modules of the tree, which alone are charged
+  // for the preferred number of modules (calcCodelengthOnTree). A sub-search that charged its own
+  // would keep or reject splits on a cost that the tree does not have.
+  config.preferredNumberOfModules = 0;
+  return config;
+}
+
+Config Config::forSuperInfomap() const
+{
+  const Config defaults;
+  Config config(*this);
+  // The limits hold for the search that the user asked for, not for the one on top of it
+  config.coreLoopLimit = defaults.coreLoopLimit;
+  config.levelAggregationLimit = defaults.levelAggregationLimit;
+  config.tuneIterationLimit = defaults.tuneIterationLimit;
+  config.onlySuperModules = defaults.onlySuperModules;
+  config.fastHierarchicalSolution = defaults.fastHierarchicalSolution;
+  // The preferences are for the whole tree
+  config.preferredNumberOfModules = defaults.preferredNumberOfModules;
+  config.preferredNumberOfLevels = defaults.preferredNumberOfLevels;
+  config.preferredNumberOfLevelsStrength = defaults.preferredNumberOfLevelsStrength;
+  return config;
+}
+
 bool Config::isOptionGiven(const std::string& longName) const
 {
   return std::any_of(parsedOptions.begin(), parsedOptions.end(), [&longName](const ParsedOption& option) {

@@ -1281,7 +1281,7 @@ private:
   //
   // Kept at the config field's own width. Every route into the engine takes
   // unsigned int (`BasicRandom(unsigned int)` on construction,
-  // `Random::seed(unsigned int)` from reseed and from setNonMainConfig), so the
+  // `Random::seed(unsigned int)` from reseed and from a sub-Infomap), so the
   // RNG only ever sees the low 32 bits of the seed.
   //
   // Whether that discards anything depends on the platform:
@@ -1306,7 +1306,7 @@ private:
   // and --timing-json would name seeds that never ran their trial.
   //
   // Set the config field as well as the engine: the recursive partition builds
-  // its sub-Infomaps with setNonMainConfig, which seeds each one from
+  // its sub-Infomaps with makeSubInfomap, which seeds each one from
   // Config::seedToRandomNumberGenerator, so an engine-only reseed would leave
   // the whole recursion on the base seed and make shard trial i differ from the
   // same trial run any other way. runTrials restores the base seed afterwards.

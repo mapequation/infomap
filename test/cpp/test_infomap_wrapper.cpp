@@ -614,7 +614,7 @@ TEST_CASE("Sub-Infomap creation inherits the injected RNG engine [fast][core][li
   const auto seedsBeforeSub = stats->snapshot().size();
 
   auto& module = *im.root().firstChild;
-  auto& subInfomap = im.getSubInfomap(module).initNetwork(module);
+  auto& subInfomap = im.makeSubInfomap(module).initNetwork(module);
 
   // Inheritance is proven by the extra recorded seed: a fresh default-engine
   // sub-Infomap would record none. Sub-Infomaps seed from the config seed.
@@ -1388,7 +1388,7 @@ TEST_CASE("Subnetwork reuse and dispose stay stable on the same parent module [f
   std::sort(expectedLeafIds.begin(), expectedLeafIds.end());
 
   auto runSubnetwork = [&]() -> std::tuple<std::vector<std::vector<unsigned int>>, double, double> {
-    auto& subInfomap = im.getSubInfomap(module).initNetwork(module);
+    auto& subInfomap = im.makeSubInfomap(module).initNetwork(module);
     REQUIRE(module.getInfomapRoot() == &subInfomap.root());
     REQUIRE(subInfomap.root().owner == &module);
     CHECK(internalEdgesForModule(subInfomap.root()) == originalEdges);
@@ -1457,7 +1457,7 @@ TEST_CASE("Higher-order subnetwork rebuild preserves state identities and intern
   const auto originalIdentities = nodeIdentitiesForModule(module);
 
   auto runSubnetwork = [&]() -> std::tuple<std::vector<std::vector<unsigned int>>, double, double> {
-    auto& subInfomap = im.getSubInfomap(module).initNetwork(module);
+    auto& subInfomap = im.makeSubInfomap(module).initNetwork(module);
     REQUIRE(subInfomap.root().owner == &module);
     REQUIRE(subInfomap.numLeafNodes() == module.childDegree());
     CHECK(internalEdgesForModule(subInfomap.root()) == originalEdges);
@@ -1509,7 +1509,7 @@ TEST_CASE("Metadata-bearing subnetwork rebuild preserves leaf metadata [fast][co
   const auto originalIdentities = nodeIdentitiesForModule(module);
   REQUIRE_FALSE(originalIdentities.empty());
 
-  auto& subInfomap = im.getSubInfomap(module).initNetwork(module);
+  auto& subInfomap = im.makeSubInfomap(module).initNetwork(module);
   REQUIRE(subInfomap.root().owner == &module);
   REQUIRE(subInfomap.numLeafNodes() == module.childDegree());
   CHECK(internalEdgesForModule(subInfomap.root()) == originalEdges);
@@ -1544,7 +1544,7 @@ TEST_CASE("Higher-order metadata-bearing subnetwork rebuild stays stable [fast][
   }
 
   auto runSubnetwork = [&]() -> std::tuple<std::vector<std::vector<unsigned int>>, double, double> {
-    auto& subInfomap = im.getSubInfomap(module).initNetwork(module);
+    auto& subInfomap = im.makeSubInfomap(module).initNetwork(module);
     REQUIRE(subInfomap.root().owner == &module);
     REQUIRE(subInfomap.numLeafNodes() == module.childDegree());
     CHECK(internalEdgesForModule(subInfomap.root()) == originalEdges);

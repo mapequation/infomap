@@ -63,7 +63,12 @@ class InfomapBase : public InfomapConfig<InfomapBase> {
   template <typename Objective>
   friend class InfomapOptimizer;
 
-  void initOptimizer(bool forceNoMemory = false);
+  // An instance for the search in a part of the tree of another one, without its objective.
+  // It shares the run of the parent: the random number engine, the cancel flag and, so that a
+  // signal is still polled while the parent waits, the interrupt handler and the owner thread.
+  InfomapBase(const InfomapBase& parent, const Config& conf);
+
+  void initOptimizer();
 
 public:
   using PartitionQueue = detail::PartitionQueue;
@@ -418,116 +423,27 @@ private:
   bool isFullNetwork() const { return m_isMain && m_aggregationLevel == 0; }
   bool isFirstLoop() const { return m_tuneIterationIndex == 0 && isFullNetwork(); }
 
-  // A sub-Infomap partitions one module, and its modules are never the tree's top modules, so it
-  // runs without --preferred-number-of-modules. The tree charges that term once, on its top
-  // modules (calcCodelengthOnTree); a sub-search charging it on its own module count kept or
-  // rejected splits on a cost the tree does not have (#1292). The objective reads the
-  // preference when the instance is built, so it is cleared here, not in cloneAsNonMain.
-  InfomapBase* getNewInfomapInstance() const
-  {
-    Config subConfig = getConfig();
-    subConfig.preferredNumberOfModules = 0;
-    return new InfomapBase(subConfig);
-  }
-  InfomapBase* getNewInfomapInstanceWithoutMemory() const
-  {
-    auto im = new InfomapBase();
-    im->initOptimizer(true);
-    return im;
-  }
-
-  InfomapBase& getSubInfomap(InfoNode& node) const
-  {
-    auto& subInfomap = node.setInfomap(getNewInfomapInstance())
-                           .setIsMain(false)
-                           .setSubLevel(m_subLevel + 1)
-                           .setNonMainConfig(*this)
-                           .inheritRuntimeContext(*this)
-                           .inheritInterruptHandler(*this);
-    // Carry the full-network properties down so entropy bias correction stays consistent
-    // across the hierarchy (this used to be a shared static).
-    subInfomap.objective().setSampleSize(objective().sampleSize());
-    // Its network is built from the edges of this instance's nodes
-    subInfomap.m_virtualLeafEdges = m_virtualLeafEdges;
-    return subInfomap;
-  }
+  // Make the instance that partitions one module, owned by the node of the module
+  InfomapBase& makeSubInfomap(InfoNode& module) const { return makeSubInfomap(module, forSubInfomap()); }
+  InfomapBase& makeSubInfomap(InfoNode& module, const Config& conf) const;
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   // Whether a top module of a lossy run is noise: its naming cost
   // l_i = plogp(P_i) - sum_alpha plogp(p_alpha) exceeds lambda * H_i. The per-module leaf
   // sums (P_i, F_i, H_i) are carried on the module node by consolidateModules.
   bool isLossyNoiseModule(const InfoNode& module) const;
-
-  // A sub-Infomap with the standard map equation, for coarse-tuning a noise module of a
-  // lossy run. The objective is fixed when the instance is built, so lossy is cleared in
-  // the config it is built from. setNonMainConfig copies lossy back from this instance, so
-  // it is cleared on the instance too, for the code that reads the flag. Entropy bias
-  // correction stays off: the lossy objective does not apply it, and a lossy parent has
-  // no BiasedMapEquation properties to hand down.
-  InfomapBase& getLosslessSubInfomap(InfoNode& node) const
-  {
-    Config subConfig = getConfig();
-    subConfig.preferredNumberOfModules = 0;
-    subConfig.lossy = false;
-    subConfig.entropyBiasCorrection = false;
-    auto& subInfomap = node.setInfomap(new InfomapBase(subConfig))
-                           .setIsMain(false)
-                           .setSubLevel(m_subLevel + 1)
-                           .setNonMainConfig(*this)
-                           .inheritRuntimeContext(*this)
-                           .inheritInterruptHandler(*this);
-    subInfomap.lossy = false;
-    subInfomap.entropyBiasCorrection = false;
-    return subInfomap;
-  }
 #endif
 
-  // The sub-Infomap that proposes sub-modules of a module for coarse-tune. Lossy: a noise
+  // Make the sub-Infomap that proposes sub-modules of a module for coarse-tune. Lossy: a noise
   // module is split with the standard map equation. A lossy sub-search keeps a noise module
   // whole, since every split costs names the noise module saves, so the module-level moves
   // could never take a community back out of it; the near-collapse modules of the noise
   // seeding got stuck that way. The sub-modules are only proposals: the moves that
   // follow are scored with the lossy objective.
-  InfomapBase& getCoarseTuneSubInfomap(InfoNode& module) const
-  {
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-    if (lossy && isLossyNoiseModule(module))
-      return getLosslessSubInfomap(module);
-#endif
-    return getSubInfomap(module);
-  }
+  InfomapBase& makeCoarseTuneSubInfomap(InfoNode& module) const;
 
-  InfomapBase& getSuperInfomap(InfoNode& node) const
-  {
-    auto& superInfomap = node.setInfomap(getNewInfomapInstanceWithoutMemory())
-                             .setIsMain(false)
-                             .setSubLevel(m_subLevel + SUPER_LEVEL_ADDITION)
-                             .setNonMainConfig(*this)
-                             .inheritRuntimeContext(*this)
-                             .inheritInterruptHandler(*this);
-    superInfomap.objective().setSampleSize(objective().sampleSize());
-    // getNewInfomapInstanceWithoutMemory builds the objective from a default Config, so unlike a
-    // sub-Infomap this one has to be told what to minimise. findHierarchicalSuperModules compares
-    // its codelength directly against this instance's index codelength, and the two are only
-    // comparable when both objectives are configured alike (#904).
-    superInfomap.objective().setParameters(objective().parameters());
-    return superInfomap;
-  }
-
-  /**
-   * Only the main infomap reads an external cluster file if exist
-   */
-  InfomapBase& setIsMain(bool isMain)
-  {
-    m_isMain = isMain;
-    return *this;
-  }
-
-  InfomapBase& setSubLevel(unsigned int level)
-  {
-    m_subLevel = level;
-    return *this;
-  }
+  // Make the instance that finds modules of the top modules, owned by the given node
+  InfomapBase& makeSuperInfomap(InfoNode& owner) const;
 
   bool isMainInfomap() const { return m_isMain; }
 
@@ -539,17 +455,6 @@ private:
   {
     m_cancel = other.m_cancel;
     m_largestTeam = other.m_largestTeam;
-    return *this;
-  }
-
-  // A nested sub/super Infomap also takes the callback and the owner thread, so a
-  // signal is still polled while the main instance waits inside its run(). The
-  // owner-thread guard in pollInterrupt() keeps the callback on that thread (#1134).
-  InfomapBase& inheritInterruptHandler(const InfomapBase& other)
-  {
-    m_interruptCallback = other.m_interruptCallback;
-    m_interruptUserData = other.m_interruptUserData;
-    m_ownerThreadId = other.m_ownerThreadId;
     return *this;
   }
 
@@ -1072,9 +977,7 @@ protected:
   // the run resolves them against the built network.
   PartitionRows m_initialPartition;
 
-  const unsigned int SUPER_LEVEL_ADDITION = 1 << 20;
   bool m_isMain = true;
-  unsigned int m_subLevel = 0;
 
   bool m_calculateEnterExitFlow = false;
 

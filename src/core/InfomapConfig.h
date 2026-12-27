@@ -43,10 +43,10 @@ private:
     return static_cast<Infomap&>(*this);
   }
 
+protected:
   // The engine takes 32 bits, so two seeds that differ only above those give the same run.
   static unsigned int engineSeed(const Config& conf) { return static_cast<unsigned int>(conf.seedToRandomNumberGenerator); }
 
-protected:
   Random m_rand;
 
 public:
@@ -72,26 +72,7 @@ public:
     return get();
   }
 
-  Infomap& setNonMainConfig(const Config& conf)
-  {
-    cloneAsNonMain(conf);
-    return get();
-  }
-
 #ifndef SWIG
-  // Sub/non-main Infomaps are created from the Config base, so they would start
-  // with a fresh default RNG. This overload propagates the parent's m_rand
-  // (cloning any injected engine) so the whole run tree shares the engine, then
-  // reseeds deterministically — matching the default behaviour when no engine is
-  // injected. Native-only; not exposed through the language bindings. (#411)
-  Infomap& setNonMainConfig(const InfomapConfig& conf)
-  {
-    cloneAsNonMain(conf);
-    m_rand = conf.m_rand;
-    m_rand.seed(engineSeed(conf));
-    return get();
-  }
-
   /**
    * Install a seedable RNG engine for native embedders (e.g. igraph), keeping
    * Infomap's default behaviour unchanged when unused.

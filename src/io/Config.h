@@ -216,97 +216,12 @@ struct Config {
 
   explicit Config(const std::string& flags, bool isCLI = false);
 
-  Config& cloneAsNonMain(const Config& other)
-  {
-    isCLI = other.isCLI;
-    networkFile = other.networkFile;
-    additionalInput = other.additionalInput;
-    stateInput = other.stateInput;
-    stateOutput = other.stateOutput;
-    multilayerInput = other.multilayerInput;
-    weightThreshold = other.weightThreshold;
-    bipartite = other.bipartite;
-    skipAdjustBipartiteFlow = other.skipAdjustBipartiteFlow;
-    bipartiteTeleportation = other.bipartiteTeleportation;
-    noSelfLinks = other.noSelfLinks;
-    nodeLimit = other.nodeLimit;
-    matchableMultilayerIds = other.matchableMultilayerIds;
-    metaDataRate = other.metaDataRate;
-    unweightedMetaData = other.unweightedMetaData;
-    numMetaDataDimensions = other.numMetaDataDimensions;
-    assignToNeighbouringModule = other.assignToNeighbouringModule;
-    noInfomap = other.noInfomap;
-    flowModel = other.flowModel;
-    flowModelIsSet = other.flowModelIsSet;
-    directed = other.directed;
-    useNodeWeightsAsFlow = other.useNodeWeightsAsFlow;
-    teleportToNodes = other.teleportToNodes;
-    markovTime = other.markovTime;
-    variableMarkovTime = other.variableMarkovTime;
-    variableMarkovTimeDamping = other.variableMarkovTimeDamping;
-    markovTimeNoSelfLinks = other.markovTimeNoSelfLinks;
-    multilayerRelaxRate = other.multilayerRelaxRate;
-    multilayerRelaxLimit = other.multilayerRelaxLimit;
-    multilayerRelaxLimitUp = other.multilayerRelaxLimitUp;
-    multilayerRelaxLimitDown = other.multilayerRelaxLimitDown;
-    multilayerJSRelaxRate = other.multilayerJSRelaxRate;
-    multilayerRelaxByJensenShannonDivergence = other.multilayerRelaxByJensenShannonDivergence;
-    multilayerJSRelaxLimit = other.multilayerJSRelaxLimit;
-    multilayerRelaxToSelf = other.multilayerRelaxToSelf;
-    multilayerLayerwiseStart = other.multilayerLayerwiseStart;
-    maxFlowIterations = other.maxFlowIterations;
-    minFlowIterations = other.minFlowIterations;
-    flowTolerance = other.flowTolerance;
-    twoLevel = other.twoLevel;
-    noCoarseTune = other.noCoarseTune;
-    recordedTeleportation = other.recordedTeleportation;
-    regularized = other.regularized;
-    regularizationStrength = other.regularizationStrength;
-    multilayerSkipAbsentNodes = other.multilayerSkipAbsentNodes;
-    intraRegularizationStrength = other.intraRegularizationStrength;
-    interRegularizationStrength = other.interRegularizationStrength;
-    teleportationProbability = other.teleportationProbability;
-    entropyBiasCorrection = other.entropyBiasCorrection;
-    entropyBiasCorrectionMultiplier = other.entropyBiasCorrectionMultiplier;
-    seedToRandomNumberGenerator = other.seedToRandomNumberGenerator;
-    minimumCodelengthImprovement = other.minimumCodelengthImprovement;
-    minimumSingleNodeCodelengthImprovement = other.minimumSingleNodeCodelengthImprovement;
-    randomizeCoreLoopLimit = other.randomizeCoreLoopLimit;
-    minimumRelativeTuneIterationImprovement = other.minimumRelativeTuneIterationImprovement;
-    preferModularSolution = other.preferModularSolution;
-    innerParallelization = other.innerParallelization;
-#if INFOMAP_FEATURE_TEST_FEATURE
-    testFeature = other.testFeature;
-#endif
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-    lossy = other.lossy;
-    lossyLambda = other.lossyLambda;
-#endif
-    numRandomMoves = other.numRandomMoves;
-    maxDegreeForRandomMoves = other.maxDegreeForRandomMoves;
-    outDirectory = other.outDirectory;
-    outName = other.outName;
-    outputFormats = other.outputFormats;
 #ifndef SWIG
-    noOverwriteOutput = other.noOverwriteOutput;
-    printConfigFingerprint = other.printConfigFingerprint;
-    timingJsonPath = other.timingJsonPath;
-    summaryJsonPath = other.summaryJsonPath;
-    runManifestPath = other.runManifestPath;
-    memoryReport = other.memoryReport;
-    numThreadsArg = other.numThreadsArg;
-    numThreads = other.numThreads;
-    trialOffset = other.trialOffset;
-    trialResultsPath = other.trialResultsPath;
-    noFinalOutput = other.noFinalOutput;
+  // The settings for a search in a part of the tree. They are those of the whole search, also
+  // the ones added in the future, except for what the two functions change.
+  Config forSubInfomap() const; // for the nodes of one module
+  Config forSuperInfomap() const; // for the top modules, to find modules above them
 #endif
-    verbosity = other.verbosity;
-    verboseNumberPrecision = other.verboseNumberPrecision;
-    prettyOutput = other.prettyOutput;
-    startDate = other.startDate;
-    version = other.version;
-    return *this;
-  }
 
   void adaptDefaults();
 

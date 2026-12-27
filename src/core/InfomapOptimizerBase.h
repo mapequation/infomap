@@ -26,7 +26,7 @@ public:
 
   virtual ~InfomapOptimizerBase() = default;
 
-  virtual void init(InfomapBase* infomap) = 0;
+  virtual void init(InfomapBase* infomap, const Config& objectiveConfig) = 0;
 
   virtual MapEquationBase& objective() = 0;
   virtual const MapEquationBase& objective() const = 0;
