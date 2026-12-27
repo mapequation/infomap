@@ -146,16 +146,6 @@ void PartitionSearch::checkPartitionCodelength() const
   checkCodelength(getCodelength(), priced, "the two-level partition");
 }
 
-void PartitionSearch::failMoveDelta(const char* where, double predictedDelta, double actualDelta) const
-{
-  throw InfomapError(ExitCode::InternalError,
-                     fmt::format(FMT_STRING("Move invariant violated in {}{}: the move was chosen on a codelength change of {:.12g} "
-                                            "but changed the codelength by {:.12g}. This is a bug in Infomap."),
-                                 where,
-                                 isMainSearch() ? "" : " in a sub-partition",
-                                 predictedDelta,
-                                 actualDelta));
-}
 #endif
 
 } // namespace infomap

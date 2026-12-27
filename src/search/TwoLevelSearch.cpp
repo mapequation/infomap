@@ -233,6 +233,35 @@ void PartitionSearch::partition()
   checkInvariants(m_root, "the two-level partition");
 }
 
+SweepRules PartitionSearch::sweepRules()
+{
+  SweepRules rules;
+  rules.maxSweeps = m_config.coreLoopLimit;
+  constexpr unsigned int minRandomLimit = 2;
+  if (m_config.randomizeCoreLoopLimit && m_config.coreLoopLimit >= minRandomLimit)
+    rules.maxSweeps = m_rand.randInt(minRandomLimit, m_config.coreLoopLimit);
+  if (m_aggregationLevel > 0)
+    rules.maxSweeps = 20;
+
+  // In the first sweeps of a search that tunes afterwards. The merges that follow move what is
+  // left over in whole modules, and tuning goes back to the nodes, so sweeping on here gains
+  // less than it costs.
+  if (isFirstLoop() && m_config.tuneIterationLimit != 1) {
+    rules.joinedNodesStayAtFirst = true;
+    // State networks do not gain on average from moving joined nodes again, and single ones get
+    // longer codes, so there they stay in every sweep.
+    if (m_config.haveMemory() && !m_config.isMultilayerNetwork())
+      rules.joinedNodesAlwaysStay = true;
+    else
+      rules.maxSweeps = std::min(rules.maxSweeps, 4u);
+  }
+
+  // Only when fine-tuning leaf nodes in the modules of a finished pass: starting one from the
+  // immature partition of the first pass can sweep the whole network into one module.
+  rules.mayStartNoiseModule = isFullNetwork() && m_tuneIterationIndex > 0 && activeNetwork().size() == numLeafNodes();
+  return rules;
+}
+
 void PartitionSearch::findTopModulesRepeatedly(unsigned int maxLevels)
 {
   std::vector<std::string> passList; // "<nodes>*<loops>" per aggregation pass, for the -v trace

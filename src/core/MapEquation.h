@@ -66,10 +66,10 @@ inline std::vector<ModuleMemNodes>::iterator findModuleMemNodes(std::vector<Modu
  * The map equation with the moves of the search, and the base class of every objective that adds
  * to it or changes it. The type of the deltas is what an objective needs to know of a move.
  *
- * The functions are virtual so that the compiler checks each override. InfomapOptimizer still
+ * The functions are virtual so that the compiler checks each override. OptimizerFor still
  * calls them without a lookup at run time: it holds its objective by value, so the type is
  * known when it is compiled. The move loop depends on that to have the short ones inlined.
- * PartitionSearch::initOptimizer() is where the objective of a run is chosen.
+ * makeOptimizer() is where the objective of a run is chosen.
  */
 template <typename DeltaFlowDataType = DeltaFlow>
 class MapEquation : public MapEquationBase {
@@ -120,6 +120,13 @@ public:
                                             DeltaFlowDataType& newModuleDelta,
                                             std::vector<ModuleFlowData>& moduleFlowData,
                                             std::vector<unsigned int>& moduleMembers);
+
+  // The modules to offer to every node in a sweep, linked or not. Only the lossy map equation
+  // has any, which are its noise modules.
+  virtual void collectNoiseModules(const std::vector<ModuleFlowData>& /*moduleFlowData*/, const std::vector<unsigned int>& /*moduleMembers*/, std::vector<unsigned int>& noiseModules) const { noiseModules.clear(); }
+
+  // How well a node suits a noise module, the higher the better, or infinite if not at all
+  virtual double noiseRank(const InfoNode& /*node*/) const { return -std::numeric_limits<double>::infinity(); }
 };
 
 /**
