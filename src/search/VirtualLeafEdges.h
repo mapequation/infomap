@@ -85,6 +85,12 @@ public:
   unsigned long long numEdges() const noexcept { return m_numEdges; }
 
 private:
+  // The parts of the constructor, in the order they need each other
+  void indexLeafNodes();
+  void listRelaxingNodes();
+  void countEdges();
+  void sortLinksBySource();
+
   // Room for the edges of a node, and the edges written there
   static InfoEdge* makeRoom(Scratch& scratch, std::size_t numEdges);
   static InfoNode::edge_iterator_wrapper wrap(Scratch& scratch, InfoEdge* end, std::size_t numEdges);

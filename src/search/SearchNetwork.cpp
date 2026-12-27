@@ -168,6 +168,36 @@ namespace {
   };
 } // namespace
 
+// The index among the clones in a sub-network of each child that they are made from
+class PartitionSearch::CloneIndices {
+public:
+  // Clones all children, in their order, unless isCloned says which
+  CloneIndices(const InfoNode& parent, const std::vector<bool>& isCloned) : m_numClones(parent.childDegree())
+  {
+    if (isCloned.empty())
+      return;
+    m_numClones = 0;
+    m_indices.reserve(isCloned.size());
+    for (const bool cloned : isCloned)
+      m_indices.push_back(cloned ? m_numClones++ : NodeIndexTable::notFound);
+  }
+
+  unsigned int numClones() const noexcept { return m_numClones; }
+  unsigned int ofChild(unsigned int childIndex) const noexcept { return m_indices.empty() ? childIndex : m_indices[childIndex]; }
+
+private:
+  unsigned int m_numClones;
+  std::vector<unsigned int> m_indices; // Empty if all are cloned
+};
+
+// The links between the children of a node, by the indices of their clones
+struct PartitionSearch::InnerLinks {
+  // Of each link from a child, in the order they are iterated in. notFound for one that leaves.
+  std::vector<unsigned int> targets;
+  std::vector<unsigned int> outDegree;
+  std::vector<unsigned int> inDegree;
+};
+
 void PartitionSearch::initNetwork(Network& network)
 {
   if (network.numNodes() == 0)
@@ -313,7 +343,6 @@ bool PartitionSearch::canUseVirtualLeafEdges(const Network& network) const
 
 void PartitionSearch::generateSubNetwork(InfoNode& parent, bool onlyLinkedNodes)
 {
-  // Store parent module
   m_root.owner = &parent;
   m_root.data = parent.data;
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
@@ -321,88 +350,75 @@ void PartitionSearch::generateSubNetwork(InfoNode& parent, bool onlyLinkedNodes)
   m_root.lossyFlowLogFlow = parent.lossyFlowLogFlow;
 #endif
 
-  // The place of each child among the cloned nodes, when the children without links are
-  // left out. All children are cloned otherwise, in their own order.
-  std::vector<unsigned int> cloneIndices;
-  unsigned int numNodes = parent.childDegree();
-  if (onlyLinkedNodes) {
-    cloneIndices.reserve(numNodes);
-    numNodes = 0;
-    for (const InfoNode& node : parent) {
-      if (degree(node) == 0)
-        cloneIndices.push_back(NodeIndexTable::notFound);
-      else
-        cloneIndices.push_back(numNodes++);
-    }
-  }
-  const bool leavesOutNodes = !cloneIndices.empty();
-  m_leafNodes.resize(numNodes);
-  // Reserve the pool to the exact clone count. The ramp slack is small, but the
-  // recursive phase keeps many sub-searches alive at once and the summed slack
-  // dominates the pool RSS overhead on higher-order networks; an exact first
-  // chunk removes it. Module nodes allocated later still ramp from
-  // kInitialChunk, which stays tight for the tiny refined modules.
-  m_nodePool.reserve(numNodes);
+  const CloneIndices cloneIndices(parent, onlyLinkedNodes ? listLinkedChildren(parent) : std::vector<bool>());
+  const InnerLinks links = findInnerLinks(parent, cloneIndices);
+  Console::detail(1, "generate sub network with {} nodes", cloneIndices.numClones());
 
-  // Decide whether a link stays inside the module from the module's own node
-  // list, never from the neighbour's parent pointer. In the recursive partition,
-  // the task that owns a neighbouring module reparents its nodes while this one
-  // runs, so reading the neighbour's parent would be a data race.
-  const NodeIndexTable ownNodes(parent);
-
-  // The index of each out-link's target in this module, in iteration order, so each
-  // link is looked up once.
-  std::vector<unsigned int> targetIndices;
-  std::vector<unsigned int> outDegree(numNodes, 0);
-  std::vector<unsigned int> inDegree(numNodes, 0);
-  unsigned int childIndex = 0;
-  EdgeScratch edgeScratch;
-  for (InfoNode& node : parent) {
-    const unsigned int sourceIndex = leavesOutNodes ? cloneIndices[childIndex] : childIndex;
-    for (const InfoEdge& edge : outEdges(node, edgeScratch)) {
-      unsigned int targetIndex = ownNodes.find(edge.neighbour);
-      if (leavesOutNodes && targetIndex != NodeIndexTable::notFound)
-        targetIndex = cloneIndices[targetIndex];
-      targetIndices.push_back(targetIndex);
-      if (targetIndex != NodeIndexTable::notFound) {
-        ++outDegree[sourceIndex];
-        ++inDegree[targetIndex];
-      }
-    }
-    ++childIndex;
-  }
-
-  Console::detail(1, "generate sub network with {} nodes", numNodes);
-
-  m_leafEdges = makeEdgeBlock(outDegree, inDegree);
+  // Reserved to the exact number, as the recursion keeps many of these networks at once
+  m_nodePool.reserve(cloneIndices.numClones());
+  m_leafNodes.reserve(cloneIndices.numClones());
+  m_leafEdges = makeEdgeBlock(links.outDegree, links.inDegree);
   InfoEdge* nextEdges = m_leafEdges.get();
-
-  childIndex = 0;
+  unsigned int childIndex = 0;
   for (InfoNode& node : parent) {
     node.index = childIndex;
-    const unsigned int cloneIndex = leavesOutNodes ? cloneIndices[childIndex] : childIndex;
-    ++childIndex;
+    const unsigned int cloneIndex = cloneIndices.ofChild(childIndex++);
     if (cloneIndex == NodeIndexTable::notFound)
       continue;
-    auto* clonedNode = &allocNode(node);
-    clonedNode->initClean();
-    nextEdges = clonedNode->useEdgeBlock(nextEdges, outDegree[cloneIndex], inDegree[cloneIndex]);
-    m_root.addChild(clonedNode);
-    m_leafNodes[cloneIndex] = clonedNode;
+    InfoNode& clone = allocNode(node);
+    clone.initClean();
+    nextEdges = clone.useEdgeBlock(nextEdges, links.outDegree[cloneIndex], links.inDegree[cloneIndex]);
+    m_root.addChild(&clone);
+    m_leafNodes.push_back(&clone);
   }
 
-  // Clone the links inside the module
-  auto targetIndex = targetIndices.cbegin();
+  EdgeScratch edgeScratch;
+  auto target = links.targets.cbegin();
   childIndex = 0;
   for (InfoNode& node : parent) {
-    const unsigned int sourceIndex = leavesOutNodes ? cloneIndices[childIndex] : childIndex;
+    const unsigned int source = cloneIndices.ofChild(childIndex++);
     for (const InfoEdge& edge : outEdges(node, edgeScratch)) {
-      if (*targetIndex != NodeIndexTable::notFound)
-        m_leafNodes[sourceIndex]->addOutEdge(*m_leafNodes[*targetIndex], edge.flow);
-      ++targetIndex;
+      if (*target != NodeIndexTable::notFound)
+        m_leafNodes[source]->addOutEdge(*m_leafNodes[*target], edge.flow);
+      ++target;
     }
-    ++childIndex;
   }
+}
+
+std::vector<bool> PartitionSearch::listLinkedChildren(const InfoNode& parent) const
+{
+  std::vector<bool> isLinked;
+  isLinked.reserve(parent.childDegree());
+  for (const InfoNode& node : parent)
+    isLinked.push_back(degree(node) != 0);
+  return isLinked;
+}
+
+PartitionSearch::InnerLinks PartitionSearch::findInnerLinks(InfoNode& parent, const CloneIndices& cloneIndices) const
+{
+  // Whether a link stays within the parent is decided from the children of the parent, and not
+  // from the parent of the neighbour. In the recursive search, the task that owns a neighbouring
+  // module moves its nodes to other modules at the same time, so to read that is a data race.
+  const NodeIndexTable children(parent);
+
+  InnerLinks links;
+  links.outDegree.assign(cloneIndices.numClones(), 0);
+  links.inDegree.assign(cloneIndices.numClones(), 0);
+  EdgeScratch edgeScratch;
+  unsigned int childIndex = 0;
+  for (InfoNode& node : parent) {
+    const unsigned int source = cloneIndices.ofChild(childIndex++);
+    for (const InfoEdge& edge : outEdges(node, edgeScratch)) {
+      const unsigned int child = children.find(edge.neighbour);
+      const unsigned int target = child == NodeIndexTable::notFound ? child : cloneIndices.ofChild(child);
+      links.targets.push_back(target);
+      if (target != NodeIndexTable::notFound) {
+        ++links.outDegree[source];
+        ++links.inDegree[target];
+      }
+    }
+  }
+  return links;
 }
 
 void PartitionSearch::init()

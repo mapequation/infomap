@@ -506,14 +506,7 @@ void RunSession::initTrialPartition(PartitionSearch& search) const
     search.initPartition(m_initialModules, isHard);
   } else if (!paths.empty()) {
     // The path of each node or state in JSON input, read as those of a .tree file
-    unsigned int numNodesNotInNetwork = 0;
-    const auto tree = search.normalizeTreePaths(paths, numNodesNotInNetwork);
-    if (numNodesNotInNetwork > 0)
-      Console::note(1, "{} nodes in embedded initial-partition paths not found in network.", numNodesNotInNetwork);
-    // --two-level keeps only the top-level module, so a ragged tree is fine there.
-    if (!m_config.twoLevel)
-      PartitionSearch::validateClusterDataTreeShape(tree);
-    search.initTreeInput(tree, isHard);
+    search.initTreeInput(paths, isHard, "nodes in embedded initial-partition paths");
   }
 }
 
