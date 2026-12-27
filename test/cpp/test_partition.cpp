@@ -1402,7 +1402,7 @@ TEST_CASE("A flat tree materialization scores its modules [fast][core][partition
 
 TEST_CASE("A restored flat best-of-N winner keeps its module codelengths [fast][core][partition][lifecycle]")
 {
-  // #1002, as users met it: restoreBestResult re-materializes the winning tree through
+  // #1002, as users met it: restoreBestTrial re-materializes the winning tree through
   // initTree and immediately rewrites the output file, so when the winner was flat every
   // modules[].codelength in the JSON output came out 0 -- while the same run at
   // --num-trials 1 wrote real values, because nothing restored. ninetriangles under
@@ -1420,7 +1420,7 @@ TEST_CASE("A restored flat best-of-N winner keeps its module codelengths [fast][
 
 TEST_CASE("A restored best-of-N winner keeps the tree order of its trial [fast][core][partition][lifecycle]")
 {
-  // #1202: restoreBestResult rebuilds a two-level winner through initPartition, which
+  // #1202: restoreBestTrial rebuilds a two-level winner through initPartition, which
   // creates the modules in node id order, so module 1 was the triangle on the lowest
   // ids and not the clique with the most flow. Every trial starts from that partition,
   // the optimum, so the trials tie, trial 1 is restored, and the tree must be the

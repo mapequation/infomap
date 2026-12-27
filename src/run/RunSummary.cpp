@@ -1,0 +1,176 @@
+/*******************************************************************************
+ Infomap software package for multi-level network clustering
+ Copyright (c) 2013, 2014 Daniel Edler, Anton Holmgren, Martin Rosvall
+
+ This file is part of the Infomap software package.
+ See file LICENSE_GPLv3.txt for full license details.
+ For more information, see <http://www.mapequation.org>
+ ******************************************************************************/
+
+#include "RunSummary.h"
+#include "RunResult.h"
+#include "../core/InfomapBase.h"
+#include "../network/Network.h"
+#include "../utils/Console.h"
+#include "../utils/Date.h"
+#include "../utils/Log.h"
+#include "../utils/Stopwatch.h"
+#include "../utils/convert.h"
+#include "../utils/format.h"
+#include "../utils/formatters.h"
+#include "../utils/infomath.h"
+#include "../version.h"
+
+#include <algorithm>
+#include <cmath>
+#include <numeric>
+#include <string>
+#include <vector>
+
+namespace infomap {
+
+namespace {
+
+  void printTrialTable(const std::vector<double>& codelengths, const std::vector<unsigned int>& numTopModules)
+  {
+    Console console;
+    // Mark the single global best (the first trial reaching the minimum
+    // codelength); other trials sharing that minimum are "tie". The previous
+    // running comparison flagged every new minimum — including trial 1 — as
+    // "best".
+    const double bestCodelength = codelengths.empty() ? 0.0 : *std::min_element(codelengths.begin(), codelengths.end());
+    bool markedBest = false;
+    Log().print("  {}Trial  Codelength     Top modules  Best{}\n", console.dim(), console.reset());
+    for (unsigned int i = 0; i < codelengths.size(); ++i) {
+      const bool isMin = std::abs(codelengths[i] - bestCodelength) < 1e-10;
+      const bool isBest = isMin && !markedBest;
+      const bool isTie = isMin && markedBest;
+      if (isBest)
+        markedBest = true;
+      Log().print("  {:>5}  {:>12}  {:>11}  {}{}{}\n",
+                  i + 1,
+                  io::toPrecision(codelengths[i]),
+                  numTopModules[i],
+                  isBest ? console.green() : isTie ? console.yellow()
+                                                   : "",
+                  isBest ? "best" : isTie ? "tie"
+                                          : "",
+                  console.reset());
+    }
+  }
+
+  // Flow-weighted effective number of top modules: the perplexity 2^H of the
+  // top modules' flow distribution, as in the Python effective_num_top_modules.
+  double effectiveNumTopModules(const InfoNode& root)
+  {
+    double entropy = 0.0;
+    for (const auto& module : root)
+      entropy -= infomath::plogp(module.data.flow);
+    return std::exp2(entropy);
+  }
+
+  struct Range {
+    double min;
+    double average;
+    double max;
+  };
+
+  template <typename T>
+  Range rangeOf(const std::vector<T>& values)
+  {
+    const auto minMax = std::minmax_element(values.begin(), values.end());
+    const double sum = std::accumulate(values.begin(), values.end(), 0.0);
+    return { static_cast<double>(*minMax.first), sum / static_cast<double>(values.size()), static_cast<double>(*minMax.second) };
+  }
+
+  void printRanges(const Console& console, const std::vector<double>& codelengths, const std::vector<unsigned int>& numTopModules)
+  {
+    const auto codelength = rangeOf(codelengths);
+    const auto topModules = rangeOf(numTopModules);
+    console.metric("Codelength min/avg/max", fmt::format(FMT_STRING("{} / {} / {}"), io::toPrecision(codelength.min), io::toPrecision(codelength.average), io::toPrecision(codelength.max)));
+    console.metric("Top modules min/avg/max", fmt::format(FMT_STRING("{:.0f} / {} / {:.0f}"), topModules.min, io::toPrecision(topModules.average, 1, true), topModules.max));
+  }
+
+  void printSolution(const Console& console, const RunResult& result, const InfomapBase& infomap, const Network& network)
+  {
+    console.metric("Nodes", fmt::to_string(infomap.numLeafNodes()));
+    console.metric("Links", fmt::to_string(network.numLinks()));
+    console.metric("Average degree", io::toPrecision(network.numLinks() * 2.0 / infomap.numLeafNodes(), 1, true));
+    console.metric("Top modules", fmt::format(FMT_STRING("{} ({} non-trivial, {} effective)"), infomap.numTopModules(), infomap.numNonTrivialTopModules(), io::toPrecision(effectiveNumTopModules(infomap.root()), 1, true)));
+    console.metric("Levels", fmt::to_string(result.bestNumLevels));
+    console.metric("One-level codelength", io::toPrecision(infomap.getReferenceOneLevelCodelength()));
+    console.metric("Best codelength", io::toPrecision(result.bestCodelength));
+  }
+
+#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
+  void printLossyTerms(const Console& console, const RunResult& result, const InfomapBase& infomap)
+  {
+    console.metric("Objective J", io::toPrecision(result.bestCodelength));
+    console.metric("Lossy rate", io::toPrecision(infomap.getLossyRate()));
+    console.metric("Lossy distortion", io::toPrecision(infomap.getLossyDistortion()));
+    console.metric("Lambda", io::toPrecision(infomap.getConfig().lossyLambda));
+    const auto noise = infomap.noiseTopModules();
+    std::string noiseSummary = std::to_string(noise.size()) + " of " + std::to_string(infomap.numTopModules());
+    if (!noise.empty()) {
+      noiseSummary += " (index:";
+      for (auto i : noise)
+        noiseSummary += " " + std::to_string(i);
+      noiseSummary += ')';
+    }
+    console.metric("Noise modules", noiseSummary);
+  }
+#endif
+
+} // namespace
+
+void printRunStart(const Config& config, const Date& startDate, unsigned int numInitialModuleIds)
+{
+  Console console;
+  Log().print("{}Infomap v{}{}\n", console.bold(), INFOMAP_VERSION, console.reset());
+  Log().print("{}{} started {}{}\n", console.dim(), console.branch(), startDate, console.reset());
+  Log().print("{} Input      {}\n", console.bullet(), config.networkFile);
+  Log().print("{} Output     {}\n", console.bullet(), config.noFileOutput ? "disabled" : config.outDirectory);
+  if (!config.parsedOptions.empty()) {
+    Log().print("{} Options    ", console.bullet());
+    for (unsigned int i = 0; i < config.parsedOptions.size(); ++i) {
+      if (i > 0)
+        Log() << ", ";
+      Log() << config.parsedOptions[i];
+    }
+    Log() << "\n";
+  }
+  if (numInitialModuleIds > 0) {
+    Log().print("{} Initial    {} module ids\n", console.bullet(), numInitialModuleIds);
+  }
+  Log() << "\n";
+}
+
+void printRunEnd(const Date& endDate, const Stopwatch& elapsedTime)
+{
+  Console console;
+  Log().print("\n{}Finished {} in {}{}\n", console.dim(), endDate, elapsedTime, console.reset());
+}
+
+void printRunSummary(const RunResult& result, const InfomapBase& infomap, const Network& network)
+{
+  const Console console;
+  console.section(fmt::format(FMT_STRING("Summary after {}{}"), result.numTrials, result.numTrials > 1 ? " trials" : " trial"));
+  if (result.stoppedEarly) {
+    const unsigned int patience = Config::convergePatience;
+    Console::detail(0, "auto: stopped after {} trials (no improvement in last {})", result.numTrials, patience);
+  }
+  if (result.numTrials > 1) {
+    printTrialTable(infomap.codelengths(), result.numTopModules);
+    printRanges(console, infomap.codelengths(), result.numTopModules);
+  }
+  printSolution(console, result, infomap, network);
+#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
+  if (infomap.getConfig().lossy)
+    printLossyTerms(console, result, infomap);
+#endif
+  console.metric("Relative savings", fmt::format(FMT_STRING("{}%"), io::toPrecision(infomap.getRelativeCodelengthSavings() * 100, 2, true)));
+  Log() << "\n";
+  Log().print("{}\n", result.bestStatistics);
+}
+
+} // namespace infomap

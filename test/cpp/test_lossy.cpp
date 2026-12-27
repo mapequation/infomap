@@ -79,7 +79,7 @@ TEST_CASE("Lossy: the undirected-flow guard is reachable from the input, not onl
 
   SUBCASE("multilayer expansion whose state map is identity")
   {
-    // Expansion marks the network as directed input, and configureNetworkMode() then
+    // Expansion marks the network as directed input, and classifyNetwork() then
     // switches the flow model. Ordinary multilayer input throws one clause earlier,
     // because expansion gives state ids that differ from the physical ids; this fixture's
     // coincide, so haveMemoryInput() stays false, neither setStateInput() nor
@@ -142,7 +142,7 @@ TEST_CASE("Lossy: the undirected-flow guard is reachable from the input, not onl
 TEST_CASE("Lossy: input constraints are owned by the optimizer dispatch, not by adaptDefaults [fast][core][lossy][config]")
 {
   // #1004: adaptDefaults used to reject stateInput/multilayerInput/additionalInput, which
-  // no CLI option can set at parse time -- configureNetworkMode() writes the first two
+  // no CLI option can set at parse time -- classifyNetwork() writes the first two
   // when the network is read, and additionalInput is library-only. The check was
   // therefore only reachable by a library caller mutating the struct, and even there the
   // same rejection arrives one stage later from initOptimizer(). The second CHECK of each

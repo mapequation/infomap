@@ -90,7 +90,7 @@ InfomapBase& InfomapBase::initPartition(const ClusterMap& clusterMap, bool hard,
     initTreeInput(normalizedTree, hard);
   } else if (ext == "clu") {
     // Repeated ids in this file are reported once per run by
-    // RunSession::reportDuplicateIds, not here: this runs per trial, and per
+    // warnAboutDuplicateIds, not here: this runs per trial, and per
     // trial it printed the warning ten times on -N10 and not at all under
     // --parallel-trials, where the worker's initTrialPartition is wrapped in
     // Log::ScopedMute.
@@ -331,10 +331,10 @@ InfomapBase& InfomapBase::initTree(const NodePaths& tree)
     // instance, or a stale value from an earlier, deeper trial on a reused one. The
     // deep branch below already ends in this same call, and the fields it writes are
     // read by the per-level table and by "codelength" per module in the JSON output.
-    // restoreBestResult re-materializes a best-of-N winner through here and rewrites
+    // restoreBestTrial re-materializes a best-of-N winner through here and rewrites
     // the output file, so without this a flat winner puts zeros in the rewritten JSON.
     // The return value is deliberately dropped: initPartition has just set
-    // m_hierarchicalCodelength from getCodelength(), which is what restoreBestResult
+    // m_hierarchicalCodelength from getCodelength(), which is what restoreBestTrial
     // reports, and for the biased objective the sum over nodes need not agree with the
     // search bookkeeping to the last digit. Side effect only means no reported number
     // moves -- verified bit-identical over the benchmark set.

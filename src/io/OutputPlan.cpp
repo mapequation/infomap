@@ -355,7 +355,7 @@ std::vector<std::string> planAllOutputPaths(const Config& config, HigherOrderInp
   std::vector<std::string> paths;
 
   // Config::stateOutput is still false when the pre-flight runs -- it is set by
-  // configureNetworkMode() once the network is read -- so the classification is
+  // classifyNetwork() once the network is read -- so the classification is
   // supplied instead. Every write phase now happens after that call, so one value
   // covers them all. Getting it wrong in either direction is a live defect: too
   // few paths lets a run destroy its own input (#1018), too many refuses a run

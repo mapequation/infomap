@@ -38,7 +38,7 @@ def test_the_source_tree_follows_the_layers():
         ("io/InfomapError.h", "utilities"),
         ("network/StateNetwork.h", "network"),
         ("core/iterators/treeIterators.h", "search"),
-        ("core/InfomapRun.cpp", "run"),
+        ("run/InfomapRun.cpp", "run"),
         ("elsewhere/New.h", None),
     ],
 )

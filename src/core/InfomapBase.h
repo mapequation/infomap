@@ -323,9 +323,9 @@ public:
   // The seed the run was configured with, which is not the same as reading
   // seedToRandomNumberGenerator: the serial loop moves that field to the current
   // trial's seed (base + trialOffset + index) and only gives it back when the loop
-  // ends, while updateBestResult writes the aggregate artifact from inside the loop.
+  // ends, while keepBestTrial writes the aggregate artifact from inside the loop.
   // A header reading the live field therefore recorded the last trial's seed
-  // whenever the best trial was the last one, since restoreBestResult then performs
+  // whenever the best trial was the last one, since restoreBestTrial then performs
   // no rewrite. Falls back to the live value until a run has captured it.
   //
   // Guarded from SWIG so it is not exposed as a new binding, the same way
@@ -1154,7 +1154,6 @@ protected:
   // flow is calculated; false until then, which skips that one check.
   bool m_flowSumsToOne = false;
   std::vector<double> m_codelengths;
-  std::vector<unsigned int> m_numTopModules;
   double m_entropyRate = 0.0;
   double m_maxEntropy = 0.0;
   double m_maxFlow = 0.0;

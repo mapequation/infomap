@@ -22,7 +22,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 LAYERS: list[tuple[str, tuple[str, ...]]] = [
     (
         "run",
-        ("main.cpp", "Infomap.h", "core/InfomapRun.cpp"),
+        ("main.cpp", "Infomap.h", "run/*"),
     ),
     ("flow", ("flow/*",)),
     (

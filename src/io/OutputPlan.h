@@ -52,7 +52,7 @@ std::vector<OutputArtifact> planOutputArtifacts(const Config& config, OutputPhas
 std::vector<std::pair<std::string, std::string>> planReportArtifacts(const Config& config);
 
 // Whether the network the run is about to partition is higher-order, as
-// configureNetworkMode() will classify it once the network is read. The pre-flight
+// classifyNetwork() will classify it once the network is read. The pre-flight
 // runs before that classification but has to plan the paths it produces, so the
 // answer is passed in rather than read off Config::stateOutput, which is still
 // false at that point (#1018).
@@ -67,7 +67,7 @@ enum class HigherOrderInput : std::uint8_t {
 //
 // `higherOrder` stands in for Config::stateOutput, which the caller cannot have
 // set yet. It applies to every phase: all three are written after
-// configureNetworkMode() installs the flag.
+// classifyNetwork() installs the flag.
 std::vector<std::string> planAllOutputPaths(const Config& config, HigherOrderInput higherOrder);
 
 // Throws InfomapError(OutputError) when a planned output path is one of the run's

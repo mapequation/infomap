@@ -2839,8 +2839,8 @@ void InfomapBase::initOptimizer()
   // The flow-model clause is narrower than it reads, and a directed edge list is not
   // what reaches it: *Arcs under an undirected flow model is parsed as undirected and
   // the model stays undirected. After parsing, flowModel is written by
-  // configureNetworkMode() and by the two config setters setDirected()/setFlowModel().
-  // configureNetworkMode() writes it only when the network was marked as directed input,
+  // classifyNetwork() and by the two config setters setDirected()/setFlowModel().
+  // classifyNetwork() writes it only when the network was marked as directed input,
   // which happens solely in multilayer expansion; that normally throws on the clause
   // above instead, because expansion assigns state ids that differ from the physical
   // ids, and gets past it only when the expanded map is identity, leaving
