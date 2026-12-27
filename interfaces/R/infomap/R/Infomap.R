@@ -257,6 +257,17 @@ Infomap <- function(args = NULL, opts = NULL, ...) {
   as.numeric(x)
 }
 
+# The layer id and node id of one multilayer node.
+.as_multilayer_node <- function(node) {
+  if (length(node) != 2L) {
+    stop(
+      "Each multilayer node must contain 2 values: layer id and node id.",
+      call. = FALSE
+    )
+  }
+  .as_ids(node, "multilayer node")
+}
+
 .network_input_columns <- function(input, columns) {
   if (is.matrix(input)) {
     lapply(columns, function(index) input[, index])
@@ -450,14 +461,7 @@ InfomapClass <- R6::R6Class(
     #' @param opts Optional options list from [infomap_options()].
     #' @param ... Named option overrides forwarded to [infomap_options()].
     initialize = function(args = NULL, opts = NULL, ...) {
-      overrides <- list(...)
-      if (is.null(opts)) {
-        opts <- do.call(infomap_options, overrides)
-      } else if (length(overrides) > 0L) {
-        for (name in names(overrides)) {
-          opts[[name]] <- overrides[[name]]
-        }
-      }
+      opts <- .resolve_options(opts, list(...))
       cli <- construct_args(args, opts)
       private$.swig <- InfomapWrapper(cli)
       private$.flow_model_set <-
@@ -477,7 +481,7 @@ InfomapClass <- R6::R6Class(
     read_file = function(filename, accumulate = TRUE) {
       private$.swig$readInputData(
         as.character(filename),
-        as.logical(accumulate)
+        .as_flag(accumulate, "`accumulate`")
       )
       invisible(self)
     },
@@ -601,13 +605,10 @@ InfomapClass <- R6::R6Class(
       # dispatcher for addLink() picks the unsigned long overload for any
       # length-1 numeric, so 2.5 became 2, 0.5 dropped the link, and the
       # engine's check for negative or non-finite weights was skipped (#1441).
-      if (length(weight) != 1L) {
-        stop("`weight` must be a single number.", call. = FALSE)
-      }
       private$.swig$addLinks(
-        .as_ids(source_id, "node id"),
-        .as_ids(target_id, "node id"),
-        .as_weight(weight)
+        .as_id(source_id, "node id"),
+        .as_id(target_id, "node id"),
+        .as_single_weight(weight)
       )
       invisible(self)
     },
@@ -672,8 +673,8 @@ InfomapClass <- R6::R6Class(
       # input file identity when the network is changed, and reaching past it
       # left a published artifact naming a file it no longer described (#1026).
       private$.swig$removeLink(
-        .as_ids(source_id, "node id"),
-        .as_ids(target_id, "node id")
+        .as_id(source_id, "node id"),
+        .as_id(target_id, "node id")
       )
       invisible(self)
     },
@@ -721,14 +722,14 @@ InfomapClass <- R6::R6Class(
       target_multilayer_node,
       weight = 1.0
     ) {
-      src <- .as_ids(source_multilayer_node, "multilayer node")
-      tgt <- .as_ids(target_multilayer_node, "multilayer node")
+      src <- .as_multilayer_node(source_multilayer_node)
+      tgt <- .as_multilayer_node(target_multilayer_node)
       private$.swig$addMultilayerLink(
         src[[1L]],
         src[[2L]],
         tgt[[1L]],
         tgt[[2L]],
-        .as_weight(weight)
+        .as_single_weight(weight)
       )
       invisible(self)
     },
@@ -745,10 +746,10 @@ InfomapClass <- R6::R6Class(
       weight = 1.0
     ) {
       private$.swig$addMultilayerIntraLink(
-        .as_ids(layer_id, "layer id"),
-        .as_ids(source_node_id, "node id"),
-        .as_ids(target_node_id, "node id"),
-        .as_weight(weight)
+        .as_id(layer_id, "layer id"),
+        .as_id(source_node_id, "node id"),
+        .as_id(target_node_id, "node id"),
+        .as_single_weight(weight)
       )
       invisible(self)
     },
@@ -810,10 +811,10 @@ InfomapClass <- R6::R6Class(
       weight = 1.0
     ) {
       private$.swig$addMultilayerInterLink(
-        .as_ids(source_layer_id, "layer id"),
-        .as_ids(node_id, "node id"),
-        .as_ids(target_layer_id, "layer id"),
-        .as_weight(weight)
+        .as_id(source_layer_id, "layer id"),
+        .as_id(node_id, "node id"),
+        .as_id(target_layer_id, "layer id"),
+        .as_single_weight(weight)
       )
       invisible(self)
     },
@@ -959,8 +960,8 @@ InfomapClass <- R6::R6Class(
     set_meta_data = function(node_id, meta_category) {
       # Through the wrapper, for the reason in remove_link() above (#1026).
       private$.swig$addMetaData(
-        .as_ids(node_id, "node id"),
-        .as_ids(meta_category, "meta category")
+        .as_id(node_id, "node id"),
+        .as_id(meta_category, "meta category")
       )
       invisible(self)
     },
@@ -987,14 +988,7 @@ InfomapClass <- R6::R6Class(
     #'   the run starts. [cluster_infomap()] also takes igraph membership
     #'   vectors, keyed by vertex name.
     run = function(args = NULL, opts = NULL, ..., initial_partition = NULL) {
-      overrides <- list(...)
-      if (is.null(opts)) {
-        opts <- do.call(infomap_options, overrides)
-      } else if (length(overrides) > 0L) {
-        for (name in names(overrides)) {
-          opts[[name]] <- overrides[[name]]
-        }
-      }
+      opts <- .resolve_options(opts, list(...))
       # Mirror Python: if add_igraph() saw a directed graph and the user
       # never set a flow model (at construction or here, in opts or args),
       # treat the network as directed.
@@ -1024,7 +1018,7 @@ InfomapClass <- R6::R6Class(
     #' @description Set the bipartite start id.
     #' @param start_id Integer node id where the second node type starts.
     set_bipartite_start_id = function(start_id) {
-      private$.swig$setBipartiteStartId(.as_ids(start_id, "bipartite start id"))
+      private$.swig$setBipartiteStartId(.as_id(start_id, "bipartite start id"))
       invisible(self)
     },
 
@@ -1284,7 +1278,7 @@ InfomapClass <- R6::R6Class(
     #'   module id, in id order.
     get_modules = function(level = 1L, states = FALSE, depth_level = NULL) {
       level <- .resolve_level(level, depth_level, "get_modules")
-      private$.swig$getModules(as.integer(level), isTRUE(states))
+      private$.swig$getModules(level, .as_flag(states, "`states`"))
     },
 
     #' @description Get the module of each leaf node on every module level,
@@ -1294,7 +1288,7 @@ InfomapClass <- R6::R6Class(
     #' @return A named list mapping node id (or state id), in id order, to
     #'   an integer vector of `num_levels - 1` module ids.
     get_multilevel_modules = function(states = FALSE) {
-      private$.swig$getMultilevelModules(isTRUE(states))
+      private$.swig$getMultilevelModules(.as_flag(states, "`states`"))
     },
 
     #' @description Get per-leaf-node attributes (state id, physical id,
@@ -1308,7 +1302,7 @@ InfomapClass <- R6::R6Class(
       level <- .resolve_level(level, depth_level, "get_nodes")
       # On a higher-order network without `states`, getNodeData merges the
       # state nodes of a physical node within each module.
-      nodes <- private$.swig$getNodeData(level, isTRUE(states))
+      nodes <- private$.swig$getNodeData(level, .as_flag(states, "`states`"))
       columns <- c("state_id", "node_id", "module_id", "flow")
       if (self$have_memory) {
         columns <- c(columns, "layer_id")
@@ -1334,7 +1328,7 @@ InfomapClass <- R6::R6Class(
     #' @param default Value returned when the node has no name.
     #' @return Character (or `default`).
     get_name = function(node_id, default = NULL) {
-      name <- private$.swig$getName(as.integer(node_id))
+      name <- private$.swig$getName(.as_id(node_id, "node id"))
       if (identical(name, "")) {
         return(default)
       }
@@ -1355,7 +1349,7 @@ InfomapClass <- R6::R6Class(
     get_state_name = function(state_id, default = NULL) {
       name <- .lookup_by_id(
         private$.swig$getStateNames(),
-        .as_ids(state_id, "state id")
+        .as_id(state_id, "state id")
       )
       if (is.na(name)) {
         return(default)
@@ -1393,7 +1387,7 @@ InfomapClass <- R6::R6Class(
       level <- .resolve_level(level, depth_level, "write_clu")
       private$.swig$writeClu(
         as.character(filename),
-        as.logical(states),
+        .as_flag(states, "`states`"),
         level
       )
       invisible(filename)
@@ -1403,7 +1397,10 @@ InfomapClass <- R6::R6Class(
     #' @param filename Output path.
     #' @param states Whether to include state ids.
     write_tree = function(filename, states = FALSE) {
-      private$.swig$writeTree(as.character(filename), as.logical(states))
+      private$.swig$writeTree(
+        as.character(filename),
+        .as_flag(states, "`states`")
+      )
       invisible(filename)
     },
 
@@ -1411,7 +1408,10 @@ InfomapClass <- R6::R6Class(
     #' @param filename Output path.
     #' @param states Whether to include state ids.
     write_flow_tree = function(filename, states = FALSE) {
-      private$.swig$writeFlowTree(as.character(filename), as.logical(states))
+      private$.swig$writeFlowTree(
+        as.character(filename),
+        .as_flag(states, "`states`")
+      )
       invisible(filename)
     },
 
@@ -1419,7 +1419,10 @@ InfomapClass <- R6::R6Class(
     #' @param filename Output path.
     #' @param states Whether to include state ids.
     write_newick = function(filename, states = FALSE) {
-      private$.swig$writeNewickTree(as.character(filename), as.logical(states))
+      private$.swig$writeNewickTree(
+        as.character(filename),
+        .as_flag(states, "`states`")
+      )
       invisible(filename)
     },
 
@@ -1427,7 +1430,10 @@ InfomapClass <- R6::R6Class(
     #' @param filename Output path.
     #' @param states Whether to include state ids.
     write_json = function(filename, states = FALSE) {
-      private$.swig$writeJsonTree(as.character(filename), as.logical(states))
+      private$.swig$writeJsonTree(
+        as.character(filename),
+        .as_flag(states, "`states`")
+      )
       invisible(filename)
     },
 
@@ -1435,7 +1441,10 @@ InfomapClass <- R6::R6Class(
     #' @param filename Output path.
     #' @param states Whether to include state ids.
     write_csv = function(filename, states = FALSE) {
-      private$.swig$writeCsvTree(as.character(filename), as.logical(states))
+      private$.swig$writeCsvTree(
+        as.character(filename),
+        .as_flag(states, "`states`")
+      )
       invisible(filename)
     },
 
@@ -1445,7 +1454,7 @@ InfomapClass <- R6::R6Class(
     write_pajek = function(filename, flow = FALSE) {
       private$.swig$network()$writePajekNetwork(
         as.character(filename),
-        as.logical(flow)
+        .as_flag(flow, "`flow`")
       )
       invisible(filename)
     },

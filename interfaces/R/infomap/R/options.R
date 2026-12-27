@@ -324,6 +324,9 @@ REMOVED_OPTIONS <- list(
 #' @export
 infomap_options <- function(...) {
   overrides <- list(...)
+  if (length(overrides) > sum(nzchar(names(overrides)))) {
+    stop("Infomap options must be named, as in num_trials = 10.", call. = FALSE)
+  }
   unknown <- setdiff(names(overrides), OPTION_FIELD_NAMES)
   if (length(unknown) > 0L) {
     stop(
