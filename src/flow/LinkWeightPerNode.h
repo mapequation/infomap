@@ -55,7 +55,7 @@ namespace detail {
     // The same with all nodes in one layer
     std::vector<double> means() const
     {
-      return means(1, [](unsigned int) { return 0; });
+      return means(1, [](unsigned int) { return 0U; });
     }
 
     std::vector<unsigned int> numLinks;
