@@ -8,13 +8,14 @@
 # package never warns about itself.
 #' @noRd
 .resolve_level <- function(level, depth_level, method) {
+  level <- .as_level(level, "level")
   if (is.null(depth_level)) {
-    return(as.integer(level))
+    return(level)
   }
   # Every caller defaults `level` to 1, so a level away from the default means
   # the user typed both spellings. Picking one silently would hide a migration
   # mistake, so refuse.
-  if (!identical(as.integer(level), 1L)) {
+  if (!identical(level, 1L)) {
     stop(
       "Both `level` and `depth_level` were passed to ",
       method,
@@ -34,7 +35,69 @@
       " instead."
     )
   )
-  as.integer(depth_level)
+  .as_level(depth_level, "depth_level")
+}
+
+# Single arguments. A generated SWIG function takes the first element of a longer
+# vector and reads outside an empty one, which can end the R process. R's own
+# conversions read a factor as its level codes and drop the fraction of a number.
+# So each single value that goes to the engine passes through one of these, which
+# returns that value or stops.
+
+.require_single <- function(x, what) {
+  if (length(x) != 1L) {
+    stop(
+      sprintf("%s must be a single value, got length %d.", what, length(x)),
+      call. = FALSE
+    )
+  }
+}
+
+.as_id <- function(x, what) {
+  .require_single(x, what)
+  .as_ids(x, what)
+}
+
+.as_single_weight <- function(x, what = "`weight`") {
+  if (length(x) != 1L) {
+    stop(sprintf("%s must be a single number.", what), call. = FALSE)
+  }
+  .as_weight(x, what)
+}
+
+.as_flag <- function(x, what) {
+  .require_single(x, what)
+  value <- as.logical(x)
+  if (is.na(value)) {
+    stop(sprintf("%s must be TRUE or FALSE.", what), call. = FALSE)
+  }
+  value
+}
+
+# A tree level: 1 is the top modules and a negative level counts from the bottom.
+.as_level <- function(x, what) {
+  .require_single(x, what)
+  value <- suppressWarnings(as.numeric(
+    if (is.factor(x)) as.character(x) else x
+  ))
+  if (is.na(value) || value != trunc(value) || abs(value) > .ID_MAX) {
+    stop(sprintf("%s must be a whole number.", what), call. = FALSE)
+  }
+  as.integer(value)
+}
+
+# The options of one call: `opts`, or the defaults, with the named arguments in
+# `overrides` on top.
+.resolve_options <- function(opts, overrides) {
+  if (is.null(opts)) {
+    return(do.call(infomap_options, overrides))
+  }
+  # Refuses a name that is not an option, as without `opts`.
+  do.call(infomap_options, overrides)
+  for (name in names(overrides)) {
+    opts[[name]] <- overrides[[name]]
+  }
+  opts
 }
 
 # The value `by_id` (a vector named by id) holds for each of `ids`, NA where it
@@ -77,7 +140,7 @@ perplexity <- function(p) {
 #' tgt <- multilayer_node(1L, 3L)
 #' @export
 multilayer_node <- function(layer_id, node_id) {
-  out <- c(as.integer(layer_id), as.integer(node_id))
+  out <- c(.as_id(layer_id, "layer id"), .as_id(node_id, "node id"))
   names(out) <- c("layer_id", "node_id")
   class(out) <- c("multilayer_node", class(out))
   out
