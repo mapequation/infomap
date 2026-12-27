@@ -55,6 +55,7 @@ private:
 
   // Settle the settings that depend on the kind of network
   void classifyNetwork();
+  void useDirectedFlow();
   void calculateFlow();
   void initLeafNetwork();
   void writeNetwork(OutputPhase phase, const char* timerName);

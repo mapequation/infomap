@@ -66,15 +66,16 @@ private:
   // The parts of finalize()
   // Move the flow of the feature nodes to the ordinary nodes; false if they keep it
   bool adjustBipartiteFlow(const Config&);
+  void moveFeatureFlow();
   void relayInterLayerFlow(const StateNetwork&);
-  FlowSums writeFlow(StateNetwork&, const Config&);
+  double writeLinkFlow(StateNetwork&) const;
+  double writeNodeFlow(StateNetwork&, const Config&);
   void calcEnterExitFlow(const StateNetwork&, const Config&);
   void calcRegularizedEnterExitFlow(const StateNetwork&, const Config&);
   void printSummary(const Config&, const FlowSums&) const;
 
   void addFlowNote(const std::string& note);
   void describeTeleportation(const Config&);
-  void recordIteration(const detail::FlowIteration&) noexcept;
 
   // The physical node of each node, by position in the vectors below
   std::vector<unsigned int> physicalIds(const StateNetwork&) const;
@@ -138,8 +139,7 @@ private:
   std::string m_flowMethod;
   std::string m_teleportation;
   std::vector<std::string> m_flowNotes;
-  bool m_haveIteration = false;
-  detail::FlowIteration m_iteration;
+  detail::FlowConvergence m_convergence;
 };
 
 inline void calculateFlow(StateNetwork& network, const Config& config)

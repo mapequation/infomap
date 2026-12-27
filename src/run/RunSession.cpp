@@ -214,6 +214,18 @@ HigherOrderInput RunSession::higherOrderInput() const
   return stateOutput ? HigherOrderInput::Yes : HigherOrderInput::No;
 }
 
+void RunSession::useDirectedFlow()
+{
+  // Only multilayer input with intra-layer links sets haveDirectedInput: the inter-layer links
+  // break the symmetry, so the intra-layer links are expanded to both directions and run with
+  // the directed model. That is the undirected multilayer flow. It replaces undirdir too, which
+  // the warning tells. outdirdir and rawdir are not replaced.
+  if (m_config.flowModel == FlowModel::undirdir)
+    Console::warn(0, "The undirdir flow model has no effect on multilayer input with intra-layer links: the links are expanded to both directions and run with the directed model, which is the flow of the default undirected model.");
+  Console::note(1, "Directed input found, changing flow model from '{}' to '{}'.", io::stringify(m_config.flowModel), io::stringify(FlowModel(FlowModel::directed)));
+  m_config.flowModel = FlowModel::directed;
+}
+
 void RunSession::classifyNetwork()
 {
   auto timer = m_timing.scope("configure_network_s");
@@ -243,16 +255,8 @@ void RunSession::classifyNetwork()
     m_config.setStateOutput();
   }
 
-  if (m_network.haveDirectedInput() && m_config.isUndirectedFlow()) {
-    // Only multilayer input with intra-layer links sets haveDirectedInput: the inter-layer links
-    // break the symmetry, so the intra-layer links are expanded to both directions and run with
-    // the directed model. That is the undirected multilayer flow. It replaces undirdir too, which
-    // the warning tells. outdirdir and rawdir are not replaced.
-    if (m_config.flowModel == FlowModel::undirdir)
-      Console::warn(0, "The undirdir flow model has no effect on multilayer input with intra-layer links: the links are expanded to both directions and run with the directed model, which is the flow of the default undirected model.");
-    Console::note(1, "Directed input found, changing flow model from '{}' to '{}'.", io::stringify(m_config.flowModel), io::stringify(FlowModel(FlowModel::directed)));
-    m_config.flowModel = FlowModel::directed;
-  }
+  if (m_network.haveDirectedInput() && m_config.isUndirectedFlow())
+    useDirectedFlow();
 
   // Undirected flow walks every state link in both directions. That fits states that say only
   // where the walker is, as in a multilayer network, but not a memory network, where a state also

@@ -20,15 +20,8 @@ using detail::normalize;
 
 void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool normalizeNodeFlow) noexcept
 {
-  // Hand the power iteration's outcome to the network so it outlives this calculator.
-  StateNetwork::FlowConvergence convergence;
-  convergence.haveIteration = m_haveIteration;
-  convergence.converged = m_iteration.converged;
-  convergence.iterations = m_iteration.iterations;
-  convergence.error = m_iteration.error;
-  convergence.rate = m_iteration.rate;
-  convergence.acceleratedIterations = m_iteration.acceleratedIterations;
-  network.setFlowConvergence(convergence);
+  // Hand the power iteration's outcome to the network so it outlives this calculator
+  network.setFlowConvergence(m_convergence);
 
   if (network.isBipartite() && adjustBipartiteFlow(config)) {
     normalizeNodeFlow = true;
@@ -50,7 +43,9 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
     normalize(nodeFlow);
   }
 
-  const auto sums = writeFlow(network, config);
+  FlowSums sums;
+  sums.link = writeLinkFlow(network);
+  sums.node = writeNodeFlow(network, config);
 
   // The regularized multilayer flow has these already
   if (enterFlow.empty()) {
@@ -72,33 +67,36 @@ void FlowCalculator::finalize(StateNetwork& network, const Config& config, bool 
   printSummary(config, sums);
 }
 
-FlowCalculator::FlowSums FlowCalculator::writeFlow(StateNetwork& network, const Config& config)
+double FlowCalculator::writeLinkFlow(StateNetwork& network) const
 {
-  FlowSums sums;
+  // The flow is on the network already, as the two flow scales of each node
+  if (network.haveImplicitLinks())
+    return network.sumLinkFlow();
+
+  double sumLinkFlow = 0.0;
   unsigned int linkIndex = 0;
   auto featureLinkIndex = bipartiteLinkStartIndex;
-
-  if (network.haveImplicitLinks()) {
-    // The flow is on the network already, as the two flow scales of each node
-    sums.link = network.sumLinkFlow();
-  } else {
-    const CsrLinks& links = network.links();
-    for (unsigned int srcIdx = 0; srcIdx < network.numNodes(); ++srcIdx) {
-      const bool isFeatureNode = network.isBipartite() && network.nodeId(srcIdx) >= network.bipartiteStartId();
-      auto& flowIndex = isFeatureNode ? featureLinkIndex : linkIndex;
-      for (unsigned int e = links.rowBegin(srcIdx); e < links.rowEnd(srcIdx); ++e) {
-        const double flow = flowLinks[flowIndex++].flow;
-        network.setLinkFlow(e, flow);
-        sums.link += flow;
-      }
+  const CsrLinks& links = network.links();
+  for (unsigned int srcIdx = 0; srcIdx < network.numNodes(); ++srcIdx) {
+    const bool isFeatureNode = network.isBipartite() && network.nodeId(srcIdx) >= network.bipartiteStartId();
+    auto& flowIndex = isFeatureNode ? featureLinkIndex : linkIndex;
+    for (unsigned int e = links.rowBegin(srcIdx); e < links.rowEnd(srcIdx); ++e) {
+      const double flow = flowLinks[flowIndex++].flow;
+      network.setLinkFlow(e, flow);
+      sumLinkFlow += flow;
     }
   }
+  return sumLinkFlow;
+}
 
+double FlowCalculator::writeNodeFlow(StateNetwork& network, const Config& config)
+{
   const bool teleportsWithinLayers = config.isMultilayerNetwork() && config.regularized;
 
   // Empty for links in factored form
   const CsrLinks& links = network.links();
 
+  double sumNodeFlow = 0.0;
   sumTeleFlow = 0.0;
 
   network.updateNodeFlow([&](StateNetwork::StateNode& node, unsigned int srcIdx) {
@@ -129,10 +127,10 @@ FlowCalculator::FlowSums FlowCalculator::writeFlow(StateNetwork& network, const 
     }
 
     sumTeleFlow += teleFlow;
-    sums.node += node.flow;
+    sumNodeFlow += node.flow;
   });
 
-  return sums;
+  return sumNodeFlow;
 }
 
 void FlowCalculator::calcEnterExitFlow(const StateNetwork& network, const Config& config)
@@ -209,9 +207,9 @@ void FlowCalculator::printSummary(const Config& config, const FlowSums& sums) co
   console.metric("Method", m_flowMethod.empty() ? "standard" : m_flowMethod);
   if (!m_teleportation.empty())
     console.metric("Teleportation", m_teleportation);
-  if (m_haveIteration) {
-    console.metric(m_iteration.converged ? "PageRank" : "PageRank warning",
-                   fmt::format(FMT_STRING("{} iterations, error {}"), m_iteration.iterations, io::toPrecision(m_iteration.error)));
+  if (m_convergence.haveIteration) {
+    console.metric(m_convergence.converged ? "PageRank" : "PageRank warning",
+                   fmt::format(FMT_STRING("{} iterations, error {}"), m_convergence.iterations, io::toPrecision(m_convergence.error)));
   }
   for (const auto& note : m_flowNotes)
     console.status("Note", note);

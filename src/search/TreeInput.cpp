@@ -177,6 +177,35 @@ namespace {
     else
       Console::note(1, "{} nodes not found in tree are put into separate modules.", numWithoutPath);
   }
+
+  // The state nodes and the rows of each physical node, for the rows of the tree that are for one
+  std::unordered_map<unsigned int, PhysicalNode> physicalNodesOfTree(const std::vector<InfoNode*>& leafNodes, const TreePaths& tree)
+  {
+    std::unordered_map<unsigned int, PhysicalNode> physicalNodes;
+    const auto isPhysical = [](const TreePath& row) { return row.idType == TreeLeafIdType::physical; };
+    if (std::none_of(tree.begin(), tree.end(), isPhysical))
+      return physicalNodes;
+    physicalNodes.reserve(leafNodes.size());
+    for (const auto* leafNode : leafNodes)
+      physicalNodes[leafNode->physicalId].stateIds.push_back(leafNode->stateId);
+    for (const auto& row : tree) {
+      const auto it = isPhysical(row) ? physicalNodes.find(row.nodeId) : physicalNodes.end();
+      if (it != physicalNodes.end())
+        ++it->second.numRows;
+    }
+    return physicalNodes;
+  }
+
+  void warnAboutSplitPhysicalNodes(unsigned int numSplit)
+  {
+    Console::warn(0,
+                  "{} {} states split across modules in this tree. A physical "
+                  "tree cannot express which state belongs to which module, so the states were paired "
+                  "with the rows in ascending state-id order and the partition read back is likely not "
+                  "the one that was written. Use the states tree (_states.tree) for an exact round trip.",
+                  numSplit,
+                  numSplit == 1 ? "physical node has its" : "physical nodes have their");
+  }
 } // namespace
 
 NodePaths normalizeTreePaths(const std::vector<InfoNode*>& leafNodes, const TreePaths& tree, unsigned int& numNodesNotInNetwork)
@@ -185,18 +214,7 @@ NodePaths normalizeTreePaths(const std::vector<InfoNode*>& leafNodes, const Tree
   NodePaths normalized;
   normalized.reserve(tree.size());
 
-  std::unordered_map<unsigned int, PhysicalNode> physicalNodes;
-  if (std::any_of(tree.begin(), tree.end(), [](const TreePath& row) { return row.idType == TreeLeafIdType::physical; })) {
-    physicalNodes.reserve(leafNodes.size());
-    for (const auto* leafNode : leafNodes)
-      physicalNodes[leafNode->physicalId].stateIds.push_back(leafNode->stateId);
-    for (const auto& row : tree) {
-      const auto it = row.idType == TreeLeafIdType::physical ? physicalNodes.find(row.nodeId) : physicalNodes.end();
-      if (it != physicalNodes.end())
-        ++it->second.numRows;
-    }
-  }
-
+  auto physicalNodes = physicalNodesOfTree(leafNodes, tree);
   unsigned int numSplitPhysicalNodes = 0;
   for (const auto& row : tree) {
     if (row.idType == TreeLeafIdType::state) {
@@ -220,15 +238,8 @@ NodePaths normalizeTreePaths(const std::vector<InfoNode*>& leafNodes, const Tree
       normalized.emplace_back(node.stateIds[node.numStatesPlaced], row.path);
   }
 
-  if (numSplitPhysicalNodes > 0) {
-    Console::warn(0,
-                  "{} {} states split across modules in this tree. A physical "
-                  "tree cannot express which state belongs to which module, so the states were paired "
-                  "with the rows in ascending state-id order and the partition read back is likely not "
-                  "the one that was written. Use the states tree (_states.tree) for an exact round trip.",
-                  numSplitPhysicalNodes,
-                  numSplitPhysicalNodes == 1 ? "physical node has its" : "physical nodes have their");
-  }
+  if (numSplitPhysicalNodes > 0)
+    warnAboutSplitPhysicalNodes(numSplitPhysicalNodes);
   completePathsOfOneIndex(normalized);
   return normalized;
 }

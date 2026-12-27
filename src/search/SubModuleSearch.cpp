@@ -78,6 +78,23 @@ void SubModuleSearch::searchTopModules()
   for (InfoNode& module : m_search.root())
     modules.push_back(&module);
 
+  Found searched = listModules(modules);
+
+  // Tuning leaves many modules as they were, and those have the same sub-modules as last time.
+  // Search the others with the largest first, so that the threads end at about the same time.
+  auto toSearch = reuseSubModules(modules, searched);
+  std::sort(toSearch.begin(), toSearch.end(), [&searched](unsigned int a, unsigned int b) {
+    const auto sizeA = searched.modules[a].size;
+    const auto sizeB = searched.modules[b].size;
+    return sizeA > sizeB || (sizeA == sizeB && a < b);
+  });
+
+  searchInParallel(modules, toSearch, searched);
+  m_found = std::move(searched);
+}
+
+SubModuleSearch::Found SubModuleSearch::listModules(const std::vector<InfoNode*>& modules) const
+{
   Found searched;
   searched.modules.reserve(modules.size());
   unsigned int numLeaves = 0;
@@ -90,16 +107,11 @@ void SubModuleSearch::searchTopModules()
   searched.leaves.resize(numLeaves);
   listChildIndices(modules, searched.leaves);
   searched.subModules.assign(numLeaves, 0);
+  return searched;
+}
 
-  // Tuning leaves many modules as they were, and those have the same sub-modules as last time.
-  // Search the others with the largest first, so that the threads end at about the same time.
-  auto toSearch = reuseSubModules(modules, searched);
-  std::sort(toSearch.begin(), toSearch.end(), [&searched](unsigned int a, unsigned int b) {
-    const auto sizeA = searched.modules[a].size;
-    const auto sizeB = searched.modules[b].size;
-    return sizeA > sizeB || (sizeA == sizeB && a < b);
-  });
-
+void SubModuleSearch::searchInParallel(const std::vector<InfoNode*>& modules, const std::vector<unsigned int>& toSearch, Found& searched) const
+{
   // A search takes its random numbers from the seed of the run, so what it finds does not depend
   // on the order. No exception may leave the parallel region: the first is thrown after it.
   std::vector<std::exception_ptr> errors(modules.size());
@@ -129,7 +141,6 @@ void SubModuleSearch::searchTopModules()
     if (error)
       std::rethrow_exception(error);
   }
-  m_found = std::move(searched);
 }
 
 // A search within a module starts by reading its nodes one after the other along the list of

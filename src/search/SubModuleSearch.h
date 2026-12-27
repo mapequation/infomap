@@ -60,6 +60,12 @@ private:
     std::vector<unsigned int> subModuleOfEachLeaf() const;
   };
 
+  // The leaf nodes of the modules, before any sub-module is found
+  Found listModules(const std::vector<InfoNode*>& modules) const;
+
+  // Search the modules in the places given, each by one thread
+  void searchInParallel(const std::vector<InfoNode*>& modules, const std::vector<unsigned int>& toSearch, Found& searched) const;
+
   void prefetchLeafNodes(const unsigned int* leaves, unsigned int numLeaves) const;
 
   /**

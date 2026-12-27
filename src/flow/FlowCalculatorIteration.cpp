@@ -327,9 +327,18 @@ namespace detail {
       double m_firstPlainRate = std::numeric_limits<double>::quiet_NaN();
     };
 
+    void warnAboutUnconvergedFlow(const FlowConvergence& result, bool isStuck)
+    {
+      Log() << "\n";
+      if (isStuck)
+        Console::warn(0, "PageRank calculation did not converge: the error stopped falling at {:g} after {} iterations.", result.error, result.iterations);
+      else
+        Console::warn(0, "PageRank calculation did not converge after {} iterations with error {:g}.", result.iterations, result.error);
+    }
+
   } // namespace
 
-  FlowIteration iterateToStationaryFlow(const Config& config, std::vector<double>& flow, const FlowStep& step)
+  FlowConvergence iterateToStationaryFlow(const Config& config, std::vector<double>& flow, const FlowStep& step)
   {
     ChangePerStep change(config.flowTolerance);
     MixingRule rule;
@@ -359,23 +368,19 @@ namespace detail {
       }
     }
 
-    FlowIteration result;
+    FlowConvergence result;
+    result.haveIteration = true;
     result.iterations = change.numSteps();
     result.error = change.last();
     result.converged = change.last() <= config.flowTolerance || (mayStop && change.isAtFloor());
     result.rate = rule.firstPlainRate();
     result.acceleratedIterations = rule.numMixedSteps();
-    if (!result.converged) {
-      Log() << "\n";
-      if (mayStop && change.isStuck())
-        Console::warn(0, "PageRank calculation did not converge: the error stopped falling at {:g} after {} iterations.", result.error, result.iterations);
-      else
-        Console::warn(0, "PageRank calculation did not converge after {} iterations with error {:g}.", result.iterations, result.error);
-    }
+    if (!result.converged)
+      warnAboutUnconvergedFlow(result, mayStop && change.isStuck());
     return result;
   }
 
-  FlowIteration iterateTeleportingFlow(const Config& config, std::vector<double>& flow, double teleportationProbability, const TeleportingFlowStep& step)
+  FlowConvergence iterateTeleportingFlow(const Config& config, std::vector<double>& flow, double teleportationProbability, const TeleportingFlowStep& step)
   {
     double alpha = teleportationProbability;
     double beta = 1.0 - alpha;

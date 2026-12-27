@@ -147,7 +147,7 @@ void FlowCalculator::calcDirectedRegularizedFlow(const StateNetwork& network, co
     });
     return advanceFlow(nextFlow, numNodes, iter, "ranks");
   };
-  recordIteration(iterateToStationaryFlow(config, nodeFlow, iteration));
+  m_convergence = iterateToStationaryFlow(config, nodeFlow, iteration);
 
   for (auto& link : flowLinks) {
     link.flow *= linkRate[link.source] * nodeFlow[link.source];

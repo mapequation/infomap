@@ -106,7 +106,7 @@ void FlowCalculator::calcDirectedRelaxToSelfFlow(const StateNetwork& network, co
     step.addStep(beta, nodeFlow, nextFlow);
     return advanceFlow(nextFlow, numNodes, iter, "flow");
   };
-  recordIteration(iterateTeleportingFlow(config, nodeFlow, config.teleportationProbability, iteration));
+  m_convergence = iterateTeleportingFlow(config, nodeFlow, config.teleportationProbability, iteration);
 
   double sumNodeRank = 1.0;
   double beta = 1.0 - config.teleportationProbability;
@@ -262,7 +262,7 @@ void FlowCalculator::calcDirectedBipartiteFlow(const StateNetwork& network, cons
     addStepFromFeatures(nodeFlow, nextFlow);
     return advanceFlow(nextFlow, bipartiteStartIndex, iter, "ranks");
   };
-  recordIteration(iterateTeleportingFlow(config, nodeFlow, config.teleportationProbability, iteration));
+  m_convergence = iterateTeleportingFlow(config, nodeFlow, config.teleportationProbability, iteration);
 
   // Each iteration ends without flow on the features, but the links from them need it below
   const double beta = config.recordedTeleportation ? 1.0 - config.teleportationProbability : 1.0;
@@ -310,50 +310,42 @@ bool FlowCalculator::adjustBipartiteFlow(const Config& config)
 {
   addFlowNote("Using bipartite links");
 
-  if (!config.skipAdjustBipartiteFlow && !config.bipartiteTeleportation) {
-    // A node that is not coded has no visit rate, and therefore no teleportation into it
-    // either. The enter/exit flow rests on a node's self-teleportation teleFlow * weight
-    // being part of its flow: without clearing both, the subtraction below zero leaves
-    // the modules of feature nodes with negative enter flow.
-    const auto uncode = [this](unsigned int nodeIndex) {
-      nodeFlow[nodeIndex] = 0.0;
-      if (!nodeTeleportFlow.empty())
-        nodeTeleportFlow[nodeIndex] = 0.0;
-      if (!nodeTeleportWeights.empty())
-        nodeTeleportWeights[nodeIndex] = 0.0;
-    };
-
-    // Only links between ordinary nodes and feature nodes in bipartite network
-    // Don't code feature nodes -> distribute all flow from those to ordinary nodes
-    for (auto& link : flowLinks) {
-      auto sourceIsFeature = link.source >= bipartiteStartIndex;
-
-      if (sourceIsFeature) {
-        nodeFlow[link.target] += link.flow;
-        uncode(link.source); // Doesn't matter if done multiple times on each node.
-      } else {
-        nodeFlow[link.source] += link.flow;
-        uncode(link.target); // Doesn't matter if done multiple times on each node.
-      }
-      // Markov time 2 on the full network will correspond to markov time 1 between the real nodes.
+  const bool codeFeatures = config.skipAdjustBipartiteFlow || config.bipartiteTeleportation;
+  if (!codeFeatures)
+    moveFeatureFlow();
+  if (!codeFeatures || config.bipartiteTeleportation) {
+    // Markov time 2 on the full network will correspond to markov time 1 between the real nodes.
+    for (auto& link : flowLinks)
       link.flow *= 2;
-    }
+  }
+  return !codeFeatures;
+}
 
-    // The teleportation that landed on the feature nodes lands on the coded nodes instead.
-    // Otherwise the weights sum to less than 1, part of the recorded teleportation leaves
-    // every module and enters none, and module enter and exit flow do not balance.
-    normalize(nodeTeleportWeights);
+void FlowCalculator::moveFeatureFlow()
+{
+  // A node that is not coded has no visit rate, and therefore no teleportation into it
+  // either. The enter/exit flow rests on a node's self-teleportation teleFlow * weight
+  // being part of its flow: without clearing both, the subtraction below zero leaves
+  // the modules of feature nodes with negative enter flow.
+  const auto uncode = [this](unsigned int nodeIndex) {
+    nodeFlow[nodeIndex] = 0.0;
+    if (!nodeTeleportFlow.empty())
+      nodeTeleportFlow[nodeIndex] = 0.0;
+    if (!nodeTeleportWeights.empty())
+      nodeTeleportWeights[nodeIndex] = 0.0;
+  };
 
-    return true;
+  // Every link is between an ordinary node and a feature node, which gives its flow to the other
+  for (const auto& link : flowLinks) {
+    const bool sourceIsFeature = link.source >= bipartiteStartIndex;
+    nodeFlow[sourceIsFeature ? link.target : link.source] += link.flow;
+    uncode(sourceIsFeature ? link.source : link.target); // Doesn't matter if done multiple times on each node.
   }
 
-  if (config.bipartiteTeleportation) {
-    for (auto& link : flowLinks) {
-      // Markov time 2 on the full network will correspond to markov time 1 between the real nodes.
-      link.flow *= 2;
-    }
-  }
-  return false;
+  // The teleportation that landed on the feature nodes lands on the coded nodes instead.
+  // Otherwise the weights sum to less than 1, part of the recorded teleportation leaves
+  // every module and enters none, and module enter and exit flow do not balance.
+  normalize(nodeTeleportWeights);
 }
 
 } // namespace infomap

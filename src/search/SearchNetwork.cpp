@@ -173,6 +173,40 @@ namespace {
     return network.haveImplicitLinks() && !config.variableMarkovTime && !config.innerParallelization && VirtualLeafEdges::supports(network);
   }
 
+  void addLeafEdges(ModuleTree& tree, const Config& config, const Network& network, const LinkStatistics& links)
+  {
+    tree.reserveLeafEdges(links.outDegree, links.inDegree);
+
+    std::unique_ptr<const VariableMarkovTime> markovTime;
+    // Without links, there is nothing to rescale
+    if (config.variableMarkovTime && network.sumDegree() > 0)
+      markovTime = std::make_unique<VariableMarkovTime>(config, tree.leafNodes(), links.entropy, network.sumDegree());
+
+    // Self-links are left out, as they don't change the enter and exit flow of any module. The
+    // scaled flow stays on the edges of the tree and is not written back to the network, which
+    // the workers of --parallel-trials share and getLinks(flow=True) reads.
+    const auto& leafs = tree.leafNodes();
+    network.forEachLink([&](unsigned int source, unsigned int target, double, double flow) {
+      if (source == target)
+        return;
+      double linkFlow = flow * config.markovTime;
+      if (markovTime != nullptr)
+        linkFlow *= markovTime->of(source, target);
+      leafs[source]->addOutEdge(*leafs[target], linkFlow);
+    });
+  }
+
+  void describeMarkovTime(const Config& config)
+  {
+    if (std::abs(config.markovTime - 1) > 1e-3)
+      Console::detail(1, "rescale link flow with global Markov time {:g}", config.markovTime);
+    if (config.variableMarkovTime) {
+      Console::detail(1, "rescale link flow with variable Markov time");
+      if (std::abs(config.variableMarkovTimeDamping - 1) > 1e-9)
+        Console::detail(1, "use variable Markov time strength {:g}", config.variableMarkovTimeDamping);
+    }
+  }
+
   // The index among the clones in a sub-network of each child that they are made from
   class CloneIndices {
   public:
@@ -279,14 +313,7 @@ void PartitionSearch::generateSubNetwork(Network& network)
 
   makeLeafNodes(network);
 
-  if (std::abs(m_config.markovTime - 1) > 1e-3)
-    Console::detail(1, "rescale link flow with global Markov time {:g}", m_config.markovTime);
-  if (m_config.variableMarkovTime) {
-    Console::detail(1, "rescale link flow with variable Markov time");
-    if (std::abs(m_config.variableMarkovTimeDamping - 1) > 1e-9)
-      Console::detail(1, "use variable Markov time strength {:g}", m_config.variableMarkovTimeDamping);
-  }
-
+  describeMarkovTime(m_config);
   const auto links = calcLinkStatistics(network, m_config.isUndirectedFlow());
   m_entropyRate = 0.0;
   m_maxEntropy = 0.0;
@@ -307,25 +334,7 @@ void PartitionSearch::generateSubNetwork(Network& network)
     return;
   }
 
-  m_tree.reserveLeafEdges(links.outDegree, links.inDegree);
-
-  std::unique_ptr<const VariableMarkovTime> markovTime;
-  // Without links, there is nothing to rescale
-  if (m_config.variableMarkovTime && network.sumDegree() > 0)
-    markovTime = std::make_unique<VariableMarkovTime>(m_config, leafNodes(), links.entropy, network.sumDegree());
-
-  // Self-links are left out, as they don't change the enter and exit flow of any module. The
-  // scaled flow stays on the edges of the tree and is not written back to the network, which
-  // the workers of --parallel-trials share and getLinks(flow=True) reads.
-  const auto& leafs = leafNodes();
-  network.forEachLink([&](unsigned int source, unsigned int target, double, double flow) {
-    if (source == target)
-      return;
-    double linkFlow = flow * m_config.markovTime;
-    if (markovTime != nullptr)
-      linkFlow *= markovTime->of(source, target);
-    leafs[source]->addOutEdge(*leafs[target], linkFlow);
-  });
+  addLeafEdges(m_tree, m_config, network, links);
 }
 
 void PartitionSearch::makeLeafNodes(const Network& network)

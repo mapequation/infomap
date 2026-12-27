@@ -248,10 +248,10 @@ void FlowCalculator::calcDirectedRegularizedMultilayerFlow(const StateNetwork& n
   nodeTeleportWeights = walk.teleportWeights();
   nodeFlow.assign(numNodes, 1.0 / numNodes);
   std::vector<double> nextFlow(numNodes, 0.0);
-  recordIteration(iterateToStationaryFlow(config, nodeFlow, [&](unsigned int iter) {
+  m_convergence = iterateToStationaryFlow(config, nodeFlow, [&](unsigned int iter) {
     walk.step(nodeFlow, nextFlow);
     return advanceFlow(nextFlow, numNodes, iter, "ranks", 1.0e-4);
-  }));
+  });
 
   // As in the unregularized flow model, unrecorded teleportation is left out of the last step,
   // and the flow that follows links is normalized

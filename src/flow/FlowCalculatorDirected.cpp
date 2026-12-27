@@ -64,7 +64,7 @@ void FlowCalculator::calcDirectedFlow(const StateNetwork& network, const Config&
   };
 
   const auto result = iterateTeleportingFlow(config, nodeFlow, config.teleportationProbability, iteration);
-  recordIteration(result);
+  m_convergence = result;
 
   double sumNodeRank = 1.0;
   double beta = 1.0 - config.teleportationProbability;
