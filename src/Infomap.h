@@ -11,6 +11,7 @@
 #define INFOMAP_H_
 
 #include "run/InfomapBase.h"
+#include "run/ResultTables.h"
 #include "io/Config.h"
 
 #include <string>
@@ -20,40 +21,6 @@
 #include <stdexcept>
 
 namespace infomap {
-
-#ifndef SWIGPYTHON
-struct LinkResult {
-  LinkResult() = default;
-  LinkResult(unsigned int source, unsigned int target, double weight, double flow)
-      : source(source),
-        target(target),
-        weight(weight),
-        flow(flow) {}
-
-  unsigned int source = 0;
-  unsigned int target = 0;
-  double weight = 0.0;
-  double flow = 0.0;
-};
-#endif
-
-// Single-traversal bulk node data for the bindings. Python wraps the parallel
-// std::vector columns with the vector_uint/vector_double SWIG templates; R
-// converts the whole struct to a named list of vectors (see the SWIGR typemaps
-// in interfaces/swig/Infomap.i). The ragged path is stored CSR-style (flat
-// values + lengths).
-struct NodeData {
-  std::vector<unsigned int> node_id; // physicalId
-  std::vector<unsigned int> state_id; // stateId
-  std::vector<unsigned int> module_id; // moduleId at `level`
-  std::vector<double> flow;
-  std::vector<unsigned int> depth;
-  std::vector<unsigned int> layer_id;
-  std::vector<unsigned int> child_index;
-  std::vector<double> modular_centrality;
-  std::vector<unsigned int> path_flat; // CSR values: all path entries concatenated
-  std::vector<unsigned int> path_len; // CSR lengths: per-node path length
-};
 
 // Wrapper class for the Python API
 struct InfomapWrapper : public InfomapBase {
@@ -69,46 +36,20 @@ public:
 
   void readInputData(std::string filename = "", bool accumulate = true)
   {
-    // The bindings never set networkFile, so this is the only record of what a
-    // run read. Recorded after the read, so a failed one leaves no
-    // claim; cleared when accumulate is false, since the network is replaced.
-    // Several accumulated files are a union no single path identifies, so it
-    // gets no identity rather than the last file's.
-    //
-    // The identity is of the bytes just parsed, not of the file at run
-    // start. A file edited or deleted between read_file() and run() would
-    // otherwise be hashed in the name of a partition computed from the old
-    // content.
-    const std::string path = filename;
-    if (!accumulate) {
-      // Before the call, not after: readInputData() clears the network first
-      // (Network.cpp), so the previous sources stop describing it the moment
-      // the read begins, whether or not the parse then succeeds.
-      m_readInputPaths.clear();
-      m_networkHasInMemoryContent = false;
-      m_inputIdentityFromRead = InputIdentity();
-    }
+    if (!accumulate)
+      m_networkSource.clear();
+    const bool hasName = !filename.empty();
     try {
       m_network.readInputData(std::move(filename), accumulate);
     } catch (...) {
-      // The parser writes straight into the network, so a malformed file can
-      // leave part of itself behind before it throws -- and nothing tells us
-      // how far it got. Node and link counts do not: a bad file whose ids
-      // overlap what is already there moves neither. So a failed read makes the
-      // network unidentifiable, and stays that way until accumulate=false
-      // replaces it. That costs a false negative on a read that failed before
-      // touching anything, such as a mistyped path, which is the safe
-      // direction: an artifact naming no file beats one naming the wrong file.
-      m_readInputPaths.clear();
-      m_networkHasInMemoryContent = true;
-      m_inputIdentityFromRead = InputIdentity();
+      // The parser writes straight into the network, so some of a malformed file can be there
+      m_networkSource.addOther();
       throw;
     }
-    if (!path.empty())
-      m_readInputPaths.push_back(path);
-    m_inputIdentityFromRead = (m_readInputPaths.size() == 1 && !m_networkHasInMemoryContent)
-        ? m_network.inputIdentity()
-        : InputIdentity();
+    if (hasName)
+      m_networkSource.addFile(m_network.inputIdentity());
+    else
+      m_networkSource.addOther();
   }
 
   // See provenanceJson() in io/Output.h: everything a caller needs to log or
@@ -116,22 +57,9 @@ public:
   std::string provenanceJson() const { return infomap::provenanceJson(getConfig(), m_run); }
 
 #ifndef SWIG
-  // Every in-memory build call below goes through this first: a network the
-  // caller extended after reading a file is a mixture that file alone does not
-  // describe, so the file stops identifying the run.
-  //
-  // Guarded from SWIG like baseSeed() above: it is bookkeeping the mutators do
-  // for themselves, not an operation to offer the bindings. The generated
-  // wrapper still compiles against the real header, where it is visible.
-  void noteInMemoryMutation()
-  {
-    m_readInputPaths.clear();
-    m_inputIdentityFromRead = InputIdentity();
-    // Sticky until accumulate=false replaces the network: a read that follows
-    // an in-memory build with the default accumulate=true keeps both sources,
-    // so the file does not describe the network then either.
-    m_networkHasInMemoryContent = true;
-  }
+  // Every function below that changes the network goes through this first. Not for the bindings,
+  // which need not know.
+  void noteInMemoryMutation() { m_networkSource.addOther(); }
 #endif
 
   // Python's remove_link() and set_meta_data() come here and not straight to the
@@ -209,20 +137,7 @@ public:
 
   std::map<unsigned int, std::string> getNames() const { return m_network.names(); }
 
-  // State-id -> name for higher-order (state/memory) networks. Physical names
-  // live in getNames(), keyed by physical id; state nodes carry their own
-  // optional name parsed from the *States section (StateNode::name). Only
-  // non-empty names are returned, so a first-order network (no per-state names)
-  // yields an empty map and callers fall back to the physical name.
-  std::map<unsigned int, std::string> getStateNames() const
-  {
-    std::map<unsigned int, std::string> stateNames;
-    for (const auto& entry : m_network.nodes()) {
-      if (!entry.second.name.empty())
-        stateNames[entry.first] = entry.second.name;
-    }
-    return stateNames;
-  }
+  std::map<unsigned int, std::string> getStateNames() const { return stateNodeNames(m_network); }
 
   void addPhysicalNode(unsigned int id, const std::string& name = "")
   {
@@ -345,82 +260,16 @@ public:
 
   void setBipartiteStartId(unsigned int startId) { m_network.setBipartiteStartId(startId); }
 
-  std::map<std::pair<unsigned int, unsigned int>, double> getLinks(bool flow) const
-  {
-    std::map<std::pair<unsigned int, unsigned int>, double> links;
-
-    m_network.forEachLink([&](unsigned int s, unsigned int t, double weight, double linkFlow) {
-      links[{ m_network.nodeId(s), m_network.nodeId(t) }] = flow ? linkFlow : weight;
-    });
-
-    return links;
-  }
+  std::map<std::pair<unsigned int, unsigned int>, double> getLinks(bool flow) const { return linkValues(m_network, flow); }
 
 #ifndef SWIGPYTHON
-  std::vector<LinkResult> getLinkResults() const
-  {
-    std::vector<LinkResult> links;
-    links.reserve(m_network.numLinks());
-
-    m_network.forEachLink([&](unsigned int s, unsigned int t, double weight, double linkFlow) {
-      links.emplace_back(m_network.nodeId(s), m_network.nodeId(t), weight, linkFlow);
-    });
-
-    return links;
-  }
+  std::vector<LinkResult> getLinkResults() const { return linkTable(m_network); }
 #endif
 
-  std::map<unsigned int, unsigned int> getModules(int level = 1, bool states = false)
-  {
-    if (getConfig().haveMemory() && !states) {
-      throw std::runtime_error("Cannot get modules on higher-order network without states.");
-    }
-    std::map<unsigned int, unsigned int> modules;
-    for (auto it = iterTree(level); !it.isEnd(); ++it) {
-      auto& node = *it;
-      if (node.isLeaf()) {
-        modules[states ? node.stateId : node.physicalId] = it.moduleId();
-      }
-    }
-    return modules;
-  }
+  std::map<unsigned int, unsigned int> getModules(int level = 1, bool states = false) { return modulesByNode(result(), level, states); }
 
-  // Single-traversal bulk node data; NodeData is defined at namespace scope
-  // (above) so SWIG can convert it for each binding.
-  NodeData getNodeData(int level = 1, bool states = false)
-  {
-    // Mirror _results.get_nodes: physical iterator for higher-order networks
-    // unless state-level data is requested.
-    if (getConfig().haveMemory() && !states) {
-      return collectLeafData(iterTreePhysical(level));
-    }
-    return collectLeafData(iterLeafNodes(level));
-  }
+  NodeData getNodeData(int level = 1, bool states = false) { return nodeTable(result(), level, states); }
 
-private:
-  template <typename Iter>
-  NodeData collectLeafData(Iter it) const
-  {
-    NodeData d;
-    for (; !it.isEnd(); ++it) {
-      auto& node = *it;
-      if (!node.isLeaf()) continue;
-      d.node_id.push_back(node.physicalId);
-      d.state_id.push_back(node.stateId);
-      d.module_id.push_back(it.moduleId());
-      d.flow.push_back(node.data.flow);
-      d.depth.push_back(it.depth());
-      d.layer_id.push_back(node.layerId);
-      d.child_index.push_back(it.childIndex());
-      d.modular_centrality.push_back(it.modularCentrality());
-      const auto& p = it.path();
-      d.path_len.push_back(static_cast<unsigned int>(p.size()));
-      d.path_flat.insert(d.path_flat.end(), p.begin(), p.end());
-    }
-    return d;
-  }
-
-public:
   using InfomapBase::codelength;
   using InfomapBase::getEntropyRate;
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION

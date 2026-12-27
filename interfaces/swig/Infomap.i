@@ -960,4 +960,5 @@ SEXP infomapRNamedStrings(const std::map<unsigned int, std::string>& map)
 #endif
 
 /* Parse the header file to generate wrappers */
+%include "src/run/ResultTables.h"
 %include "src/Infomap.h"

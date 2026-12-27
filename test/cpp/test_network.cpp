@@ -3,6 +3,7 @@
 #include "io/Config.h"
 #include "network/Network.h"
 #include "network/NetworkInputParser.h"
+#include "network/NetworkSource.h"
 #include "network/JsonNetworkInputParser.h"
 #include "io/RunMetadata.h"
 
@@ -2483,4 +2484,40 @@ TEST_CASE("A negative link weight is refused in every kind of input [fast][core]
 
   infomap::InfomapWrapper im(infomap::test::defaultFlags());
   CHECK_THROWS_AS(im.addMultilayerLink(1, 1, 1, 2, -1.0), std::invalid_argument);
+}
+
+TEST_CASE("Only a network that is all from one file is identified by it [fast][core]")
+{
+  infomap::InputIdentity first;
+  first.hash = "first";
+  infomap::InputIdentity second;
+  second.hash = "second";
+
+  infomap::NetworkSource source;
+  CHECK_FALSE(source.identity().known());
+
+  source.addFile(first);
+  CHECK(source.identity().hash == "first");
+
+  SUBCASE("a second file")
+  {
+    source.addFile(second);
+    CHECK_FALSE(source.identity().known());
+  }
+
+  SUBCASE("a build call after the file, and another file after that")
+  {
+    source.addOther();
+    CHECK_FALSE(source.identity().known());
+    source.addFile(second);
+    CHECK_FALSE(source.identity().known());
+  }
+
+  SUBCASE("an emptied network")
+  {
+    source.addOther();
+    source.clear();
+    source.addFile(second);
+    CHECK(source.identity().hash == "second");
+  }
 }
