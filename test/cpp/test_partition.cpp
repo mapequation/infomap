@@ -2705,6 +2705,31 @@ TEST_CASE("Every trial is reproducible from the seed reported for it [fast][core
   }
 }
 
+constexpr unsigned int nestedCliqueSize = 5;
+
+// Two halves of cliques in a tree where four parts at each level form a ring. The number of
+// cliques in a half is a power of four.
+static void addNestedNetwork(InfomapWrapper& im, unsigned int numCliquesInHalf)
+{
+  const unsigned int numNodes = 2 * numCliquesInHalf * nestedCliqueSize;
+  for (unsigned int first = 0; first < numNodes; first += nestedCliqueSize) {
+    for (unsigned int i = 0; i < nestedCliqueSize; ++i) {
+      for (unsigned int j = i + 1; j < nestedCliqueSize; ++j)
+        im.addLink(first + i, first + j, 1.0);
+    }
+  }
+  // The first rings are strong, so the two-level search ends with whole rings of cliques
+  double weight = 3.0;
+  for (unsigned int partSize = nestedCliqueSize; partSize < numNodes / 2; partSize *= 4) {
+    for (unsigned int first = 0; first < numNodes; first += partSize) {
+      const unsigned int parent = first - first % (4 * partSize);
+      im.addLink(first + partSize / 2, parent + (first - parent + partSize) % (4 * partSize) + partSize / 2, weight);
+    }
+    weight *= 0.5;
+  }
+  im.addLink(0, numNodes / 2, 0.1);
+}
+
 TEST_CASE("Hierarchical partition is invariant to the OpenMP thread count [fast][core][partition][threads]")
 {
   // The recursive partition runs sub-modules as parallel tasks. Results must
@@ -2712,11 +2737,19 @@ TEST_CASE("Hierarchical partition is invariant to the OpenMP thread count [fast]
   // so every module's partition is execution-order independent, and per-module
   // statistics are aggregated in a fixed order. Lock that guarantee in by
   // comparing a multi-level run at 1 thread against one at several threads.
+  bool nested = false;
+  SUBCASE("in small modules") {}
+  // Each half is large enough to share the searches of its coarse-tuning between threads
+  SUBCASE("in large modules") { nested = true; }
+
   auto runHierarchical = [&]() {
+    InfomapWrapper im("--seed 1 --num-trials 1 --silent --no-file-output");
     // ninetriangles yields a three-level solution, giving the recursive
     // phase real hierarchy to check.
-    InfomapWrapper im("--seed 1 --num-trials 1 --silent");
-    im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
+    if (nested)
+      addNestedNetwork(im, 1024);
+    else
+      im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
     im.run();
     infomap::test::checkRunSanity(im);
     // Precondition: multi-level, so the recursive phase actually ran and the
@@ -2749,27 +2782,10 @@ TEST_CASE("Hierarchical partition is invariant to the OpenMP thread count [fast]
 
 TEST_CASE("The recursive search finds all levels of a large nested network [fast][core][partition]")
 {
-  // Two halves of 1280 nodes: cliques of five nodes in a tree where four parts at each level
-  // form a ring. The recursion passes over the cliques, which cannot be split.
-  constexpr unsigned int cliqueSize = 5;
-  constexpr unsigned int numNodes = 2 * 256 * cliqueSize;
+  // The recursion passes over the cliques, which cannot be split
+  constexpr unsigned int numCliquesInHalf = 256;
   InfomapWrapper im("--silent --seed 1 --num-trials 1 --no-file-output");
-  for (unsigned int first = 0; first < numNodes; first += cliqueSize) {
-    for (unsigned int i = 0; i < cliqueSize; ++i) {
-      for (unsigned int j = i + 1; j < cliqueSize; ++j)
-        im.addLink(first + i, first + j, 1.0);
-    }
-  }
-  // The first rings are strong, so the two-level search ends with whole rings of cliques
-  double weight = 3.0;
-  for (unsigned int partSize = cliqueSize; partSize < numNodes / 2; partSize *= 4) {
-    for (unsigned int first = 0; first < numNodes; first += partSize) {
-      const unsigned int parent = first - first % (4 * partSize);
-      im.addLink(first + partSize / 2, parent + (first - parent + partSize) % (4 * partSize) + partSize / 2, weight);
-    }
-    weight *= 0.3;
-  }
-  im.addLink(0, numNodes / 2, 0.1);
+  addNestedNetwork(im, numCliquesInHalf);
   im.run();
 
   infomap::test::checkRunSanity(im);
@@ -2778,11 +2794,11 @@ TEST_CASE("The recursive search finds all levels of a large nested network [fast
   double sumCodelength = 0.0;
   for (auto& node : im.root().infomapTree()) {
     if (node.isLeaf())
-      cliquesOf[node.parent].insert(node.stateId / cliqueSize);
+      cliquesOf[node.parent].insert(node.stateId / nestedCliqueSize);
     else
       sumCodelength += im.calcCodelength(node);
   }
-  CHECK(cliquesOf.size() == numNodes / cliqueSize);
+  CHECK(cliquesOf.size() == 2 * numCliquesInHalf);
   for (const auto& cliques : cliquesOf)
     CHECK(cliques.second.size() == 1);
   infomap::test::checkApproxCodelength(im.codelength(), sumCodelength);
