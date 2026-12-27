@@ -10,7 +10,6 @@
 #ifndef INFOMAP_BASE_H_
 #define INFOMAP_BASE_H_
 
-#include "InfomapConfig.h"
 #include "InfoEdge.h"
 #include "InfoNode.h"
 #include "ModuleSnapshot.h"
@@ -19,6 +18,7 @@
 #include "VirtualLeafEdges.h"
 #include "iterators/InfomapIterator.h"
 #include "../io/ClusterMap.h"
+#include "../io/Config.h"
 #include "../io/Network.h"
 #include "../io/Output.h"
 #include "../io/RunMetadata.h"
@@ -60,7 +60,7 @@ public:
   InterruptionError() : std::runtime_error("Infomap run interrupted.") {}
 };
 
-class InfomapBase : public InfomapConfig<InfomapBase> {
+class InfomapBase {
   template <typename Objective>
   friend class InfomapOptimizer;
 
@@ -74,6 +74,9 @@ class InfomapBase : public InfomapConfig<InfomapBase> {
 
   void initOptimizer();
 
+  // First, since the members below are made from it
+  Config m_config;
+
 public:
   using PartitionQueue = detail::PartitionQueue;
 
@@ -82,35 +85,28 @@ public:
   // No Log::precision here: --parallel-trials workers are constructed inside OpenMP
   // regions, and the precision is process-global stream state. The main instance sets
   // it when it runs.
-  explicit InfomapBase(const Config& conf) : InfomapConfig<InfomapBase>(conf), m_network(conf), m_rand(engineSeed(conf)) { initOptimizer(); }
+  explicit InfomapBase(const Config& conf) : m_config(conf), m_network(conf), m_rand(engineSeed(conf)) { initOptimizer(); }
 
-  explicit InfomapBase(const std::string& flags, bool isCli = false) : InfomapConfig<InfomapBase>(flags, isCli), m_rand(engineSeed(*this))
+  explicit InfomapBase(const std::string& flags, bool isCli = false) : m_config(flags, isCli), m_rand(engineSeed(m_config))
   {
     initOptimizer();
-    m_network.setConfig(*this);
+    m_network.setConfig(m_config);
     m_initialParameters = m_currentParameters = flags;
   }
 
-  ~InfomapBase() override = default;
+  virtual ~InfomapBase() = default;
 
   // ===================================================
   // Settings and random numbers
   // ===================================================
 
-  Config& getConfig()
-  {
-    return *this;
-  }
-
-  const Config& getConfig() const
-  {
-    return *this;
-  }
+  Config& getConfig() noexcept { return m_config; }
+  const Config& getConfig() const noexcept { return m_config; }
 
   InfomapBase& setConfig(const Config& conf)
   {
     // Only the settings: an injected random number engine stays, and is reseeded
-    static_cast<Config&>(*this) = conf;
+    m_config = conf;
     m_rand.seed(engineSeed(conf));
     Log::precision(conf.verboseNumberPrecision);
     return *this;
@@ -145,7 +141,7 @@ public:
   InfomapBase& setRandomEngine(Engine engine)
   {
     m_rand.setEngine(std::move(engine));
-    m_rand.seed(engineSeed(*this));
+    m_rand.seed(engineSeed(m_config));
     return *this;
   }
 #endif
@@ -153,6 +149,71 @@ public:
   InfomapBase& reseed(unsigned int seed)
   {
     m_rand.seed(seed);
+    return *this;
+  }
+
+  InfomapBase& setNumTrials(unsigned int N)
+  {
+    m_config.numTrials = N;
+    return *this;
+  }
+
+  InfomapBase& setVerbosity(unsigned int level)
+  {
+    m_config.verbosity = level;
+    return *this;
+  }
+
+  InfomapBase& setTwoLevel(bool value)
+  {
+    m_config.twoLevel = value;
+    return *this;
+  }
+
+  InfomapBase& setTuneIterationLimit(unsigned int value)
+  {
+    m_config.tuneIterationLimit = value;
+    return *this;
+  }
+
+  InfomapBase& setFastHierarchicalSolution(unsigned int level)
+  {
+    m_config.fastHierarchicalSolution = level;
+    return *this;
+  }
+
+  InfomapBase& setOnlySuperModules(bool value)
+  {
+    m_config.onlySuperModules = value;
+    return *this;
+  }
+
+  InfomapBase& setNoCoarseTune(bool value)
+  {
+    m_config.noCoarseTune = value;
+    return *this;
+  }
+
+  InfomapBase& setNoInfomap(bool value = true)
+  {
+    m_config.noInfomap = value;
+    return *this;
+  }
+
+  InfomapBase& setMarkovTime(double codeRate)
+  {
+    m_config.markovTime = codeRate;
+    return *this;
+  }
+
+  InfomapBase& setDirected(bool value)
+  {
+    m_config.directed = value;
+    if (m_config.directed && m_config.isUndirectedFlow()) {
+      m_config.flowModel = FlowModel::directed;
+    } else if (!m_config.directed && !m_config.isUndirectedFlow()) {
+      m_config.flowModel = FlowModel::undirected;
+    }
     return *this;
   }
 
@@ -269,7 +330,7 @@ public:
   //
   // Guarded from SWIG so it is not exposed as a new binding, the same way
   // getReferenceOneLevelCodelength above is: the output writer is its only caller.
-  unsigned long baseSeed() const { return m_haveBaseSeed ? m_baseSeed : seedToRandomNumberGenerator; }
+  unsigned long baseSeed() const { return m_haveBaseSeed ? m_baseSeed : m_config.seedToRandomNumberGenerator; }
 
   // Identity of every result-affecting input file and of the effective config,
   // captured once when a run starts so every artifact the run writes -- the
@@ -291,7 +352,7 @@ public:
   double getReferenceOneLevelCodelength() const
   {
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-    if (lossy)
+    if (m_config.lossy)
       return objective().getOneLevelLossless();
 #endif
     return m_oneLevelCodelength;
@@ -494,7 +555,7 @@ private:
   bool isFirstLoop() const { return m_tuneIterationIndex == 0 && isFullNetwork(); }
 
   // Make the instance that partitions one module, owned by the node of the module
-  InfomapBase& makeSubInfomap(InfoNode& module) const { return makeSubInfomap(module, forSubInfomap()); }
+  InfomapBase& makeSubInfomap(InfoNode& module) const { return makeSubInfomap(module, m_config.forSubInfomap()); }
   InfomapBase& makeSubInfomap(InfoNode& module, const Config& conf) const;
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
@@ -672,7 +733,7 @@ private:
 
   // The scale of enter and exit flow. They are built from link flow scaled by the Markov time, so
   // their rounding grows with it, and so does the tolerance of every check on them (#1192).
-  double rateScale() const { return std::max(1.0, markovTime); }
+  double rateScale() const { return std::max(1.0, m_config.markovTime); }
 
   // Flow invariants of the tree under `root`: total flow, no negative flow, enter and exit
   // flow that balance at every module, and module flow that equals the sum of its children.
@@ -693,7 +754,7 @@ private:
 
   void runPartition()
   {
-    if (twoLevel)
+    if (m_config.twoLevel)
       partition();
     else
       hierarchicalPartition();

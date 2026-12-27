@@ -84,11 +84,11 @@ def test_directed_loaders_bake_directed_flow():
     for loader in (datasets.states, datasets.modular_wd):
         net = loader()
         net.run(options={"seed": 123})
-        assert not net._core.isUndirectedFlow()
+        assert not net._core.getConfig().isUndirectedFlow()
 
     plain = datasets.two_triangles()
     plain.run(options={"seed": 123})
-    assert plain._core.isUndirectedFlow()
+    assert plain._core.getConfig().isUndirectedFlow()
 
 
 def test_directed_loader_exports_directed_graph():

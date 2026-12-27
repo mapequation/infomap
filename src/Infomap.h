@@ -373,7 +373,7 @@ public:
 
   std::map<unsigned int, unsigned int> getModules(int level = 1, bool states = false)
   {
-    if (haveMemory() && !states) {
+    if (getConfig().haveMemory() && !states) {
       throw std::runtime_error("Cannot get modules on higher-order network without states.");
     }
     std::map<unsigned int, unsigned int> modules;
@@ -392,7 +392,7 @@ public:
   {
     // Mirror _results.get_nodes: physical iterator for higher-order networks
     // unless state-level data is requested.
-    if (haveMemory() && !states) {
+    if (getConfig().haveMemory() && !states) {
       return collectLeafData(iterTreePhysical(level));
     }
     return collectLeafData(iterLeafNodes(level));

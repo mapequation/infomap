@@ -13,6 +13,7 @@
 #include <map>
 #include <set>
 #include <sstream>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -419,6 +420,24 @@ TEST_CASE("Config fingerprint ignores presentation output options [fast][core][c
   CHECK(infomap::configFingerprint(base) == infomap::configFingerprint(cosmetic));
   CHECK(infomap::configFingerprint(base) != infomap::configFingerprint(changed));
   CHECK(infomap::canonicalConfigJson(base).find("\"seed\":7") != std::string::npos);
+}
+
+TEST_CASE("An instance has its settings and is not one of them [fast][core][config]")
+{
+  static_assert(!std::is_base_of<Config, infomap::InfomapBase>::value, "the settings are reached through getConfig()");
+
+  infomap::InfomapWrapper im("--two-level --seed 7");
+  CHECK(im.getConfig().twoLevel);
+  im.setTwoLevel(false).setNumTrials(3);
+  im.getConfig().markovTime = 2;
+  const infomap::InfomapWrapper& constIm = im;
+  CHECK_FALSE(constIm.getConfig().twoLevel);
+  CHECK(constIm.getConfig().numTrials == 3);
+  CHECK(constIm.getConfig().markovTime == 2);
+
+  im.setConfig(Config("--directed"));
+  CHECK(im.getConfig().directed);
+  CHECK(im.getConfig().numTrials == 1);
 }
 
 TEST_CASE("A search in a part of the tree takes over every setting except those named here [fast][core][config]")

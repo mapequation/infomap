@@ -8,7 +8,6 @@
  ******************************************************************************/
 
 #include "InfomapBase.h"
-#include "InfomapConfig.h"
 #include "InfoNode.h"
 #include "FlowData.h"
 #include "../io/InfomapError.h"
@@ -250,7 +249,7 @@ public:
       // constructed for the main Infomap (run(Network&) requires isMainInfomap),
       // so this fires exactly once, before any OpenMP region.
       ThreadSources threadSources = readThreadSourcesFromEnv();
-      threadSources.explicitThreads = m_infomap.numThreads; // 0 = auto
+      threadSources.explicitThreads = m_infomap.getConfig().numThreads; // 0 = auto
       m_threadBudget = resolveThreadBudget(threadSources);
       m_cpusetCount = threadSources.cpusetCount;
       if (m_threadBudget.threads > 1)
@@ -269,9 +268,9 @@ public:
     // post-processed -- a multilayer file has no state nodes at all until then.
     // Still ahead of every writer, which is what the check exists for.
     validateNetwork();
-    preflightOutputTargets(m_infomap, higherOrderInput());
+    preflightOutputTargets(m_infomap.getConfig(), higherOrderInput());
     // Before the first seedTrial, so this is the seed the run was asked for.
-    m_infomap.m_baseSeed = m_infomap.seedToRandomNumberGenerator;
+    m_infomap.m_baseSeed = m_infomap.getConfig().seedToRandomNumberGenerator;
     m_infomap.m_haveBaseSeed = true;
     // The identity of what this run reads, captured before anything is written
     // so the headers, the JSON tree and the manifest agree. The network
@@ -280,10 +279,10 @@ public:
     // The CLI names its file in the config; the bindings hashed theirs when they
     // read it, which is also where a multi-file union was already resolved to
     // "unknown" (InfomapWrapper::readInputData).
-    m_infomap.m_inputIdentity = !m_infomap.networkFile.empty()
-        ? identityFromRead(m_network.inputIdentity(), m_infomap.networkFile)
+    m_infomap.m_inputIdentity = !m_infomap.getConfig().networkFile.empty()
+        ? identityFromRead(m_network.inputIdentity(), m_infomap.getConfig().networkFile)
         : m_infomap.m_inputIdentityFromRead;
-    m_infomap.m_metaDataIdentity = identityFromRead(m_network.metaDataIdentity(), m_infomap.metaDataFile);
+    m_infomap.m_metaDataIdentity = identityFromRead(m_network.metaDataIdentity(), m_infomap.getConfig().metaDataFile);
     {
       auto timer = m_timing.scope("configure_network_s");
       configureNetworkMode();
@@ -313,7 +312,7 @@ public:
     m_reportNetwork.nodes = m_network.numNodes();
     m_reportNetwork.links = m_network.numLinks();
     // The links as the run treats them: undirdir keeps every link directed as given.
-    m_reportNetwork.directed = !m_infomap.isUndirectedClustering();
+    m_reportNetwork.directed = !m_infomap.getConfig().isUndirectedClustering();
     m_runParallelTrials = selectParallelTrialMode();
     m_trialWorkers = m_runParallelTrials ? parallelTrialWorkers() : 1;
     releaseInputNetworkIfCli();
@@ -384,11 +383,11 @@ public:
     console.metric("One-level codelength", io::toPrecision(m_infomap.getReferenceOneLevelCodelength()));
     console.metric("Best codelength", io::toPrecision(result.bestHierarchicalCodelength));
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-    if (m_infomap.lossy) {
+    if (m_infomap.getConfig().lossy) {
       console.metric("Objective J", io::toPrecision(result.bestHierarchicalCodelength));
       console.metric("Lossy rate", io::toPrecision(m_infomap.getLossyRate()));
       console.metric("Lossy distortion", io::toPrecision(m_infomap.getLossyDistortion()));
-      console.metric("Lambda", io::toPrecision(m_infomap.lossyLambda));
+      console.metric("Lambda", io::toPrecision(m_infomap.getConfig().lossyLambda));
       const auto noise = m_infomap.noiseTopModules();
       std::string noiseSummary = std::to_string(noise.size()) + " of " + std::to_string(m_infomap.numTopModules());
       if (!noise.empty()) {
@@ -420,7 +419,7 @@ private:
     // The serial paths below reseed the config per trial; give the run's base
     // seed back once the loop is done. Constructed before the first seedTrial,
     // so what it captures is the base seed.
-    const ScopedConfigSeed scopedSeed(m_infomap);
+    const ScopedConfigSeed scopedSeed(m_infomap.getConfig());
 
     if (m_convergeTrials) {
       runTrialsUntilConverged(result);
@@ -543,7 +542,7 @@ private:
         try {
           Log::ScopedMute muteWorkerLogs;
           const auto seed = trialSeed(trialIndex);
-          worker.seedToRandomNumberGenerator = seed;
+          worker.getConfig().seedToRandomNumberGenerator = seed;
           // A worker is its own Infomap, so it does not inherit the main instance's
           // captured base seed -- and its live seed field is this trial's. Without
           // this, a per-trial artifact written by a worker reports base + offset + i
@@ -597,7 +596,7 @@ private:
           numTopModules[trialIndex] = trialTopModules;
           m_timing.recordTrial(trialIndex, threadNumber, seed, trialTime, trialCodelength, trialTopModules, trialNumLevels);
 
-          if (worker.printAllTrials && m_numTrials > 1) {
+          if (worker.getConfig().printAllTrials && m_numTrials > 1) {
             std::lock_guard<std::mutex> lock(outputMutex);
             auto outputTimer = m_timing.scope("output_s");
             // Record this worker's one trial before it writes, so the header's
@@ -606,7 +605,7 @@ private:
             // artifact that reported 0 trials would be worse than none.
             if (worker.m_codelengths.empty())
               worker.m_codelengths.push_back(trialCodelength);
-            worker.writeResult(static_cast<int>(m_infomap.trialOffset + trialIndex + 1));
+            worker.writeResult(static_cast<int>(m_infomap.getConfig().trialOffset + trialIndex + 1));
           }
 
           std::lock_guard<std::mutex> lock(bestResultMutex);
@@ -688,7 +687,7 @@ private:
         m_infomap.initTree(result.bestTree);
         orderTreeAsRows(m_infomap.root(), result.bestTree);
       }
-      if (!m_infomap.noFinalOutput) {
+      if (!m_infomap.getConfig().noFinalOutput) {
         auto outputTimer = m_timing.scope("output_s");
         m_infomap.writeResult(); // Overwrite result to get total elapsed time in output file header.
       }
@@ -697,7 +696,7 @@ private:
 
   bool selectParallelTrialMode()
   {
-    if (!m_infomap.parallelTrials) {
+    if (!m_infomap.getConfig().parallelTrials) {
       return false;
     }
 
@@ -710,7 +709,7 @@ private:
     Console::warn(0, "--parallel-trials requires an OpenMP build; running trials serially.");
     return false;
 #else
-    if (m_infomap.innerParallelization) {
+    if (m_infomap.getConfig().innerParallelization) {
       Console::warn(0, "--parallel-trials ignores --inner-parallelization inside trial workers.");
     }
     const unsigned int workers = parallelTrialWorkers();
@@ -740,7 +739,7 @@ private:
   HigherOrderInput higherOrderInput() const
   {
     const bool stateOutput = m_network.haveMemoryInput()
-        || m_infomap.haveMemory()
+        || m_infomap.getConfig().haveMemory()
         || m_network.higherOrderInputMethodCalled();
     return stateOutput ? HigherOrderInput::Yes : HigherOrderInput::No;
   }
@@ -751,7 +750,7 @@ private:
   // --no-infomap -c scoring run.
   void readClusterData()
   {
-    if (!m_infomap.isMainInfomap() || m_infomap.clusterDataFile.empty()) {
+    if (!m_infomap.isMainInfomap() || m_infomap.getConfig().clusterDataFile.empty()) {
       return;
     }
 
@@ -759,11 +758,11 @@ private:
     // multilayer network whose expansion is the identity runs first-order (no memory
     // input, so configureNetworkMode() never sets it). Read with the same test, or
     // Infomap cannot read its own output back.
-    if (m_network.isMultilayerNetwork() && m_infomap.isMultilayerNetwork()) {
+    if (m_network.isMultilayerNetwork() && m_infomap.getConfig().isMultilayerNetwork()) {
       const auto& map = m_network.layerNodeToStateId();
-      m_clusterData.readClusterData(m_infomap.clusterDataFile, &map);
+      m_clusterData.readClusterData(m_infomap.getConfig().clusterDataFile, &map);
     } else {
-      m_clusterData.readClusterData(m_infomap.clusterDataFile);
+      m_clusterData.readClusterData(m_infomap.getConfig().clusterDataFile);
     }
     m_haveClusterData = true;
   }
@@ -777,7 +776,7 @@ private:
       return;
     }
     const PartitionRows* partition = nullptr;
-    if (!m_infomap.clusterDataFile.empty()) {
+    if (!m_infomap.getConfig().clusterDataFile.empty()) {
       if (m_haveClusterData && m_clusterData.extension() == "clu")
         partition = &m_clusterData.partition();
     } else if (!m_infomap.m_initialPartition.empty()) {
@@ -802,8 +801,8 @@ private:
       return;
     }
 
-    const bool fromFile = !m_infomap.clusterDataFile.empty();
-    const auto source = fromFile ? fmt::format(FMT_STRING("'{}'"), m_infomap.clusterDataFile) : std::string("the initial partition");
+    const bool fromFile = !m_infomap.getConfig().clusterDataFile.empty();
+    const auto source = fromFile ? fmt::format(FMT_STRING("'{}'"), m_infomap.getConfig().clusterDataFile) : std::string("the initial partition");
     const auto idPhrase = duplicates.ids == 1 ? "id appears" : "ids appear";
 
     if (!duplicates.anyConflicting()) {
@@ -827,7 +826,7 @@ private:
     const auto* advice = !fromFile
         ? "An initial partition has one module per node, so the last row wins and the earlier assignments are discarded. "
           "The codelength below is for the partition that survived, not for the one given."
-        : m_infomap.haveMemory()
+        : m_infomap.getConfig().haveMemory()
         ? "On a higher-order network the physical clu repeats ids by construction -- it has one row per "
           "(physical node, module) pair, and overlapping modules are not a partition. If that is this file, use "
           "the state clu (_states.clu) instead; if this already is the state clu, the repeats are in the file."
@@ -858,13 +857,13 @@ private:
 
     if (m_network.haveMemoryInput()) {
       Console::detail(1, "found higher-order network input, using the Map Equation for higher-order flows");
-      m_infomap.setStateInput();
+      m_infomap.getConfig().setStateInput();
 
-      if (m_network.isMultilayerNetwork() && !m_infomap.isMultilayerNetwork()) {
-        m_infomap.setMultilayerInput();
+      if (m_network.isMultilayerNetwork() && !m_infomap.getConfig().isMultilayerNetwork()) {
+        m_infomap.getConfig().setMultilayerInput();
       }
     } else {
-      if (m_infomap.haveMemory() || m_network.higherOrderInputMethodCalled()) {
+      if (m_infomap.getConfig().haveMemory() || m_network.higherOrderInputMethodCalled()) {
         Console::warn(0, "Higher-order network specified but no higher-order input found.");
       }
       Console::detail(1, "ordinary network input, using the Map Equation for first-order flows");
@@ -875,18 +874,18 @@ private:
     // run's. The first-order branch turns it on too, for consistency, when
     // higher-order input was asked for but not found.
     if (useStateOutput) {
-      m_infomap.setStateOutput();
+      m_infomap.getConfig().setStateOutput();
     }
 
-    if (m_network.haveDirectedInput() && m_infomap.isUndirectedFlow()) {
+    if (m_network.haveDirectedInput() && m_infomap.getConfig().isUndirectedFlow()) {
       // Only multilayer input with intra-layer links sets haveDirectedInput: the inter-layer links
       // break the symmetry, so the intra-layer links are expanded to both directions and run with
       // the directed model. That is the undirected multilayer flow. It replaces undirdir too, which
       // the warning tells. outdirdir and rawdir are not replaced.
-      if (m_infomap.flowModel == FlowModel::undirdir)
+      if (m_infomap.getConfig().flowModel == FlowModel::undirdir)
         Console::warn(0, "The undirdir flow model has no effect on multilayer input with intra-layer links: the links are expanded to both directions and run with the directed model, which is the flow of the default undirected model.");
-      Console::note(1, "Directed input found, changing flow model from '{}' to '{}'.", m_infomap.flowModel, FlowModel(FlowModel::directed));
-      m_infomap.flowModel = FlowModel::directed;
+      Console::note(1, "Directed input found, changing flow model from '{}' to '{}'.", m_infomap.getConfig().flowModel, FlowModel(FlowModel::directed));
+      m_infomap.getConfig().flowModel = FlowModel::directed;
     }
 
     // Undirected flow walks every state link in both directions. That fits states that say only
@@ -895,9 +894,9 @@ private:
     // the walker at 2 in the state that came from 0. Warn rather than switch to directed, which
     // would make every link one-way and change what the input means. Multilayer input is left out:
     // its states are layers, and *Intra/*Inter input was made directed above.
-    if (m_network.haveMemoryInput() && !m_network.isMultilayerNetwork() && m_infomap.isUndirectedFlow())
-      Console::warn(0, "The {} flow model walks every state link in both directions. That suits states that say only where the walker is, but not a memory network, where a state also says where the walker came from and a backward step lands in a state with the wrong memory. Use --directed for a memory network.", m_infomap.flowModel);
-    m_network.setConfig(m_infomap);
+    if (m_network.haveMemoryInput() && !m_network.isMultilayerNetwork() && m_infomap.getConfig().isUndirectedFlow())
+      Console::warn(0, "The {} flow model walks every state link in both directions. That suits states that say only where the walker is, but not a memory network, where a state also says where the walker came from and a backward step lands in a state with the wrong memory. Use --directed for a memory network.", m_infomap.getConfig().flowModel);
+    m_network.setConfig(m_infomap.getConfig());
   }
 
   void calculateFlowAndInitNetwork()
@@ -910,15 +909,15 @@ private:
     // model is final, and not when the links are added: the bindings choose it per run. The
     // multilayer expansion lists undirected links in both directions itself, so it reads its
     // links as entered.
-    m_network.useUndirectedLinkView(m_infomap.flowModel == FlowModel::undirected && !m_infomap.isMultilayerNetwork());
+    m_network.useUndirectedLinkView(m_infomap.getConfig().flowModel == FlowModel::undirected && !m_infomap.getConfig().isMultilayerNetwork());
 
     {
       auto timer = m_timing.scope("flow_calculation_s");
-      calculateFlow(m_network, m_infomap);
+      calculateFlow(m_network, m_infomap.getConfig());
     }
 
     if (m_network.isBipartite()) {
-      m_infomap.bipartite = true;
+      m_infomap.getConfig().bipartite = true;
     }
 
     {
@@ -938,13 +937,13 @@ private:
   // one without the option, so it says that the option is not applied.
   void warnOnLayerwiseStartNotApplied() const
   {
-    if (!m_infomap.multilayerLayerwiseStart || m_infomap.noInfomap)
+    if (!m_infomap.getConfig().multilayerLayerwiseStart || m_infomap.getConfig().noInfomap)
       return;
     if (!m_infomap.haveVirtualLeafEdges()) {
       Console::warn(0, "--multilayer-layerwise-start has no effect on this run: the start within the layers is implemented for multilayer input with intra-layer links only that relax by node strength to all layers, with the directed or undirected flow model. It is not implemented with a relax limit, --multilayer-relax-to-self, --multilayer-relax-by-jsd, --weight-threshold, --inner-parallelization, --variable-markov-time, --lossy or state ids with wide gaps. The search starts on all links.");
       return;
     }
-    if (!m_infomap.clusterDataFile.empty() || m_haveInitialModules || !m_network.initialPartitionPaths().empty())
+    if (!m_infomap.getConfig().clusterDataFile.empty() || m_haveInitialModules || !m_network.initialPartitionPaths().empty())
       Console::warn(0, "--multilayer-layerwise-start has no effect on this run: the search starts from the modules it is given, not from the nodes.");
   }
 
@@ -964,13 +963,13 @@ private:
       // select another one but not the only way -- --lossy does it on an ordinary network too, and
       // its own validation does not reject these options. The banner above the warning names the
       // objective in use, so the message does not have to.
-      if (m_infomap.entropyBiasCorrection)
+      if (m_infomap.getConfig().entropyBiasCorrection)
         Console::warn(0, "--entropy-corrected has no effect on this run: the entropy bias correction is implemented by the ordinary map equation only, and this run uses a different objective. The run optimizes and reports the uncorrected codelength.");
-      if (m_infomap.preferredNumberOfModules != 0)
+      if (m_infomap.getConfig().preferredNumberOfModules != 0)
         Console::warn(0, "--preferred-number-of-modules has no effect on this run: the module-count preference is implemented by the ordinary map equation only, and this run uses a different objective.");
     }
 
-    if (m_infomap.haveMetaData() && (m_infomap.haveMemory() || m_infomap.isMultilayerNetwork())) {
+    if (m_infomap.getConfig().haveMetaData() && (m_infomap.getConfig().haveMemory() || m_infomap.getConfig().isMultilayerNetwork())) {
       // initOptimizer tests haveMetaData() before haveMemory(), so meta-data wins and the run is
       // scored by a first-order objective with no physical-node codebook -- the aggregation that
       // makes this a memory network does not enter the objective at all.
@@ -979,10 +978,10 @@ private:
 
     // Recorded teleportation needs a walk that teleports (recordsTeleportation). --regularized sets
     // the option itself, so that warning covers both where the flow model ignores them.
-    const auto model = m_infomap.flowModel;
-    if (m_infomap.regularized && !m_infomap.usesRegularizedFlow())
+    const auto model = m_infomap.getConfig().flowModel;
+    if (m_infomap.getConfig().regularized && !m_infomap.getConfig().usesRegularizedFlow())
       Console::warn(0, "--regularized has no effect with the {} flow model: the regularized flow is implemented for the directed and undirected models only. The run uses the {} flow and reports the codelength without the prior.", io::stringify(model), io::stringify(model));
-    else if (m_infomap.recordedTeleportation && !m_infomap.recordsTeleportation())
+    else if (m_infomap.getConfig().recordedTeleportation && !m_infomap.getConfig().recordsTeleportation())
       Console::warn(0, "--recorded-teleportation has no effect with the {} flow model: it does not teleport, so there are no teleportation steps to record. The run optimizes and reports the codelength without them.", io::stringify(model));
 
     warnOnTeleportationOptionsNotApplied();
@@ -993,19 +992,19 @@ private:
   // Only options the caller gave are checked, not fields that hold a default.
   void warnIfGiven(const std::string& option, const std::string& reason) const
   {
-    if (m_infomap.isOptionGiven(option))
+    if (m_infomap.getConfig().isOptionGiven(option))
       Console::warn(0, "--{} has no effect on this run: {}.", option, reason);
   }
 
   void warnOnTeleportationOptionsNotApplied() const
   {
-    const bool regularized = m_infomap.usesRegularizedFlow();
-    if (m_infomap.flowModel == FlowModel::directed && !regularized)
+    const bool regularized = m_infomap.getConfig().usesRegularizedFlow();
+    if (m_infomap.getConfig().flowModel == FlowModel::directed && !regularized)
       return;
 
     const std::string reason = regularized
         ? "the prior network of --regularized sets how often and where the walk teleports"
-        : fmt::format(FMT_STRING("the {} flow model does not teleport"), io::stringify(m_infomap.flowModel));
+        : fmt::format(FMT_STRING("the {} flow model does not teleport"), io::stringify(m_infomap.getConfig().flowModel));
     warnIfGiven("teleportation-probability", reason);
     warnIfGiven("to-nodes", reason);
   }
@@ -1014,7 +1013,7 @@ private:
   // single layer has none, except that --multilayer-relax-by-jsd changes its links all the same.
   void warnOnMultilayerOptionsNotApplied() const
   {
-    const bool severalLayers = m_infomap.isMultilayerNetwork() && m_network.numLayers() > 1;
+    const bool severalLayers = m_infomap.getConfig().isMultilayerNetwork() && m_network.numLayers() > 1;
     const bool simulated = m_network.haveSimulatedInterLayerLinks();
     const std::string notRelaxed = severalLayers
         ? "the input gives the links between layers, so none are made by relaxation"
@@ -1027,13 +1026,13 @@ private:
     if (!severalLayers || !simulated) {
       for (const char* option : { "multilayer-relax-rate", "multilayer-relax-limit", "multilayer-relax-limit-up", "multilayer-relax-limit-down" })
         warnIfGiven(option, notRelaxed);
-    } else if (m_infomap.regularized) {
+    } else if (m_infomap.getConfig().regularized) {
       warnIfGiven("multilayer-relax-rate", byPrior);
     }
 
     if (!simulated)
       warnIfGiven("multilayer-relax-by-jsd", notRelaxed);
-    else if (m_infomap.regularized)
+    else if (m_infomap.getConfig().regularized)
       warnIfGiven("multilayer-relax-by-jsd", byPrior);
   }
 
@@ -1044,16 +1043,16 @@ private:
       if (!haveCompanion)
         warnIfGiven(option, fmt::format(FMT_STRING("it needs {}"), companion));
     };
-    needs(!m_infomap.clusterDataFile.empty() || !m_infomap.m_initialPartition.empty() || !m_network.initialPartitionPaths().empty(), "assign-to-neighbouring-module", "an initial partition, as from --cluster-data");
-    needs(m_infomap.haveMetaData(), "meta-data-rate", "--meta-data");
-    needs(m_infomap.haveMetaData(), "meta-data-unweighted", "--meta-data");
-    needs(m_infomap.entropyBiasCorrection, "entropy-correction-strength", "--entropy-corrected");
-    needs(m_infomap.regularized, "regularization-strength", "--regularized");
-    needs(m_infomap.regularized && m_infomap.isMultilayerNetwork(), "intra-regularization-strength", "--regularized and multilayer input");
-    needs(m_infomap.regularized && m_infomap.isMultilayerNetwork(), "inter-regularization-strength", "--regularized and multilayer input");
-    needs(m_infomap.variableMarkovTime, "variable-markov-damping", "--variable-markov-time");
-    needs(m_infomap.variableMarkovTime, "variable-markov-min-scale", "--variable-markov-time");
-    needs(m_infomap.preferredNumberOfLevels != 0, "preferred-number-of-levels-strength", "--preferred-number-of-levels");
+    needs(!m_infomap.getConfig().clusterDataFile.empty() || !m_infomap.m_initialPartition.empty() || !m_network.initialPartitionPaths().empty(), "assign-to-neighbouring-module", "an initial partition, as from --cluster-data");
+    needs(m_infomap.getConfig().haveMetaData(), "meta-data-rate", "--meta-data");
+    needs(m_infomap.getConfig().haveMetaData(), "meta-data-unweighted", "--meta-data");
+    needs(m_infomap.getConfig().entropyBiasCorrection, "entropy-correction-strength", "--entropy-corrected");
+    needs(m_infomap.getConfig().regularized, "regularization-strength", "--regularized");
+    needs(m_infomap.getConfig().regularized && m_infomap.getConfig().isMultilayerNetwork(), "intra-regularization-strength", "--regularized and multilayer input");
+    needs(m_infomap.getConfig().regularized && m_infomap.getConfig().isMultilayerNetwork(), "inter-regularization-strength", "--regularized and multilayer input");
+    needs(m_infomap.getConfig().variableMarkovTime, "variable-markov-damping", "--variable-markov-time");
+    needs(m_infomap.getConfig().variableMarkovTime, "variable-markov-min-scale", "--variable-markov-time");
+    needs(m_infomap.getConfig().preferredNumberOfLevels != 0, "preferred-number-of-levels-strength", "--preferred-number-of-levels");
   }
 
   // The map equation is defined on a visit-rate distribution, so a non-finite
@@ -1084,7 +1083,7 @@ private:
     // on every run, before the link-free return, so a reused instance never keeps a stale value,
     // and from the network actually run. The parallel-trial workers, whose own network member
     // stays empty, are handed the same value.
-    m_infomap.m_flowSumsToOne = !zeroFlowIsExpected && !m_infomap.skipAdjustBipartiteFlow && !(m_network.haveFlowConvergence() && !m_network.flowConverged());
+    m_infomap.m_flowSumsToOne = !zeroFlowIsExpected && !m_infomap.getConfig().skipAdjustBipartiteFlow && !(m_network.haveFlowConvergence() && !m_network.flowConverged());
 
     if (!std::isfinite(sumNodeFlow) || (sumNodeFlow <= 0 && !zeroFlowIsExpected))
       throw InfomapError(ExitCode::InputError,
@@ -1103,7 +1102,7 @@ private:
     // steps are then the whole walk, and with recorded teleportation to links they land on no
     // node, so the run reported a codelength above the one-level one. Without recorded
     // teleportation nothing is coded, and the trivial partition at zero bits stays the answer.
-    const bool checkWalk = !zeroFlowIsExpected || (sumNodeFlow > 0 && m_infomap.recordsTeleportation());
+    const bool checkWalk = !zeroFlowIsExpected || (sumNodeFlow > 0 && m_infomap.getConfig().recordsTeleportation());
     if (checkWalk) {
       const double sumLinkFlow = m_network.sumLinkFlow();
       double sumTeleportWeight = 0.0;
@@ -1230,7 +1229,7 @@ private:
   {
     // If used as a library, we may want to reuse the network instance, else clear to use less memory.
     // The leaf nodes hold the flow by now, and the output reads the names from the network.
-    if (m_infomap.isCLI && !m_runParallelTrials) {
+    if (m_infomap.getConfig().isCLI && !m_runParallelTrials) {
       m_network.clearLinks();
       m_network.clearNodes();
     }
@@ -1238,7 +1237,7 @@ private:
 
   void logRunPartitionStart()
   {
-    if (m_infomap.haveMemory())
+    if (m_infomap.getConfig().haveMemory())
       Console::detail(2, "run Infomap with memory");
     else
       Console::detail(2, "run Infomap");
@@ -1248,7 +1247,7 @@ private:
       // omp_get_num_procs(), which ignores affinity; fall back when unknown.
       const unsigned int cpus = m_cpusetCount > 0 ? m_cpusetCount : static_cast<unsigned int>(std::max(1, omp_get_num_procs()));
       const char* source = threadSourceName(m_threadBudget.source);
-      const char* innerState = m_infomap.innerParallelization ? "enabled" : "disabled";
+      const char* innerState = m_infomap.getConfig().innerParallelization ? "enabled" : "disabled";
       Console console;
       console.section("Threads");
       console.metric("CPUs available", fmt::to_string(cpus));
@@ -1261,11 +1260,11 @@ private:
       if (m_cpusetCount > 0 && m_threadBudget.threads > m_cpusetCount) {
         Console::warn(0, "Thread budget {} ({}) exceeds the available cpuset of {} CPUs; this may oversubscribe the node.", m_threadBudget.threads, source, m_cpusetCount);
       }
-      if (m_threadBudget.source == ThreadSource::ForkedProcess && m_infomap.numThreads > 1) {
-        Console::warn(0, "--num-threads {} is not used: this process was forked from one that had already run on several threads, and can only run on one.", m_infomap.numThreads);
+      if (m_threadBudget.source == ThreadSource::ForkedProcess && m_infomap.getConfig().numThreads > 1) {
+        Console::warn(0, "--num-threads {} is not used: this process was forked from one that had already run on several threads, and can only run on one.", m_infomap.getConfig().numThreads);
       }
       if (m_cpusetCount > 0) {
-        const unsigned int innerThreads = (m_infomap.innerParallelization && !m_runParallelTrials) ? m_threadBudget.threads : 1;
+        const unsigned int innerThreads = (m_infomap.getConfig().innerParallelization && !m_runParallelTrials) ? m_threadBudget.threads : 1;
         const unsigned int demand = m_trialWorkers * innerThreads;
         if (demand > m_cpusetCount) {
           Console::warn(0, "{} trial workers × {} inner threads = {} exceeds the available cpuset of {} CPUs.", m_trialWorkers, innerThreads, demand, m_cpusetCount);
@@ -1296,7 +1295,7 @@ private:
   // follows from the width mismatch, not from anything about per-trial seeding.
   unsigned long trialSeed(unsigned int trialIndex) const
   {
-    return m_baseSeed + m_infomap.trialOffset + trialIndex;
+    return m_baseSeed + m_infomap.getConfig().trialOffset + trialIndex;
   }
 
   // Reseed for every trial, in every mode.
@@ -1313,7 +1312,7 @@ private:
   void seedTrial(unsigned int trialIndex)
   {
     const auto seed = trialSeed(trialIndex);
-    m_infomap.seedToRandomNumberGenerator = seed;
+    m_infomap.getConfig().seedToRandomNumberGenerator = seed;
     m_infomap.reseed(static_cast<unsigned int>(seed));
   }
 
@@ -1354,19 +1353,19 @@ private:
       return;
     }
 
-    if (!infomap.clusterDataFile.empty() && !m_network.initialPartitionPaths().empty())
+    if (!infomap.getConfig().clusterDataFile.empty() && !m_network.initialPartitionPaths().empty())
       Console::note(0, "--cluster-data overrides embedded JSON initial-partition paths.");
 
-    if (!infomap.clusterDataFile.empty()) {
+    if (!infomap.getConfig().clusterDataFile.empty()) {
       // The parse readClusterData() did before the trials, and for a clu the
       // modules resolveInitialPartition() made from it; shared read-only by the
       // parallel-trial workers. The fallback only serves a caller that skipped run().
       if (m_haveClusterData)
-        infomap.initPartition(m_clusterData, infomap.clusterDataIsHard, m_haveInitialModules ? &m_initialModules : nullptr);
+        infomap.initPartition(m_clusterData, infomap.getConfig().clusterDataIsHard, m_haveInitialModules ? &m_initialModules : nullptr);
       else
-        infomap.initPartition(infomap.clusterDataFile, infomap.clusterDataIsHard, &m_network);
+        infomap.initPartition(infomap.getConfig().clusterDataFile, infomap.getConfig().clusterDataIsHard, &m_network);
     } else if (m_haveInitialModules)
-      infomap.initPartition(m_initialModules, infomap.clusterDataIsHard);
+      infomap.initPartition(m_initialModules, infomap.getConfig().clusterDataIsHard);
     else if (!m_network.initialPartitionPaths().empty()) {
       // Embedded JSON nodes[].path / states[].path, reusing the .tree channel.
       unsigned int numNodesNotInNetwork = 0;
@@ -1374,15 +1373,15 @@ private:
       if (numNodesNotInNetwork > 0)
         Console::note(1, "{} nodes in embedded initial-partition paths not found in network.", numNodesNotInNetwork);
       // --two-level keeps only the top-level module, so a ragged tree is fine there.
-      if (!infomap.twoLevel)
+      if (!infomap.getConfig().twoLevel)
         InfomapBase::validateClusterDataTreeShape(normalizedTree);
-      infomap.initTreeInput(normalizedTree, infomap.clusterDataIsHard);
+      infomap.initTreeInput(normalizedTree, infomap.getConfig().clusterDataIsHard);
     }
   }
 
   void executeTrial(InfomapBase& infomap)
   {
-    if (!infomap.noInfomap)
+    if (!infomap.getConfig().noInfomap)
       infomap.runPartition();
     else
       infomap.m_hierarchicalCodelength = infomap.calcCodelengthOnTree(infomap.root(), true);
@@ -1422,9 +1421,9 @@ private:
     aggregatePerLevelCodelength(m_infomap.root(), perLevelStats);
     m_timing.recordTrial(trialIndex, 0, trialSeed(trialIndex), timer.getElapsedTimeInSec(), m_infomap.m_hierarchicalCodelength, m_infomap.numTopModules(), static_cast<unsigned int>(perLevelStats.size()));
 
-    if (m_infomap.printAllTrials && m_numTrials > 1) {
+    if (m_infomap.getConfig().printAllTrials && m_numTrials > 1) {
       auto outputTimer = m_timing.scope("output_s");
-      m_infomap.writeResult(static_cast<int>(m_infomap.trialOffset + trialIndex + 1));
+      m_infomap.writeResult(static_cast<int>(m_infomap.getConfig().trialOffset + trialIndex + 1));
     }
 
     if (m_infomap.m_hierarchicalCodelength < result.bestHierarchicalCodelength - 1e-10) {
@@ -1441,7 +1440,7 @@ private:
     result.bestTrialIndex = trialIndex;
     m_infomap.root().sortChildrenOnFlow();
     auto outputTimer = m_timing.scope("output_s");
-    if (!m_infomap.noFinalOutput) {
+    if (!m_infomap.getConfig().noFinalOutput) {
       m_infomap.writeResult();
     }
     if (m_numTrials > 1) {
@@ -1456,7 +1455,7 @@ private:
 public:
   void writeRunReports(const Result& result)
   {
-    if (!m_infomap.summaryJsonPath.empty()) {
+    if (!m_infomap.getConfig().summaryJsonPath.empty()) {
       RunSummaryReport report;
       report.version = INFOMAP_VERSION;
       report.codelength = result.bestHierarchicalCodelength;
@@ -1473,10 +1472,10 @@ public:
       report.flowAccelerated = m_infomap.m_network.flowAccelerated();
       report.trialCodelengths = m_infomap.m_codelengths;
       report.trialTopModules = m_infomap.m_numTopModules;
-      writeJsonReport(m_infomap.summaryJsonPath, runSummaryReportJson(report), m_infomap.overwriteOutput());
+      writeJsonReport(m_infomap.getConfig().summaryJsonPath, runSummaryReportJson(report), m_infomap.getConfig().overwriteOutput());
     }
 
-    if (!m_infomap.timingJsonPath.empty()) {
+    if (!m_infomap.getConfig().timingJsonPath.empty()) {
       RunTimingReport report;
       report.version = INFOMAP_VERSION;
 #ifdef _OPENMP
@@ -1492,23 +1491,23 @@ public:
       report.network = m_reportNetwork;
       report.timing = m_timing.phases();
       report.trials = m_timing.trials();
-      report.includeMemory = m_infomap.memoryReport;
+      report.includeMemory = m_infomap.getConfig().memoryReport;
       if (report.includeMemory) {
         report.memory = currentMemoryReport(report.network.nodes, report.network.links);
       }
-      writeJsonReport(m_infomap.timingJsonPath, runTimingReportJson(report), m_infomap.overwriteOutput());
+      writeJsonReport(m_infomap.getConfig().timingJsonPath, runTimingReportJson(report), m_infomap.getConfig().overwriteOutput());
     }
 
-    if (!m_infomap.runManifestPath.empty()) {
+    if (!m_infomap.getConfig().runManifestPath.empty()) {
       RunIdentities identities;
       identities.input = m_infomap.inputIdentity();
       identities.clusterData = m_infomap.clusterDataIdentity();
       identities.metaData = m_infomap.metaDataIdentity();
       identities.configFingerprint = m_infomap.runConfigFingerprint();
-      writeJsonReport(m_infomap.runManifestPath, runManifestJson(m_infomap, identities), m_infomap.overwriteOutput());
+      writeJsonReport(m_infomap.getConfig().runManifestPath, runManifestJson(m_infomap.getConfig(), identities), m_infomap.getConfig().overwriteOutput());
     }
 
-    if (!m_infomap.trialResultsPath.empty()) {
+    if (!m_infomap.getConfig().trialResultsPath.empty()) {
       TrialResultsFile trialResultsFile;
       // The identity this run captured, not a re-read: a binding run has no
       // networkFile to re-hash and emitted an empty fingerprint, which
@@ -1518,7 +1517,7 @@ public:
       trialResultsFile.configFingerprint = m_infomap.runConfigFingerprint();
       trialResultsFile.infomapVersion = INFOMAP_VERSION;
       trialResultsFile.baseSeed = m_baseSeed;
-      trialResultsFile.trialOffset = m_infomap.trialOffset;
+      trialResultsFile.trialOffset = m_infomap.getConfig().trialOffset;
       trialResultsFile.numTrials = m_numTrials;
 
       // Build per-trial entries from timing records.
@@ -1527,7 +1526,7 @@ public:
         const auto& rec = timingTrials[s];
         if (!rec.valid) continue;
         TrialResultEntry entry;
-        entry.trial = m_infomap.trialOffset + static_cast<unsigned int>(s);
+        entry.trial = m_infomap.getConfig().trialOffset + static_cast<unsigned int>(s);
         entry.seed = rec.seed;
         entry.codelength = rec.codelength;
         entry.numTopModules = rec.topModules;
@@ -1543,16 +1542,16 @@ public:
       // conditional on printAllTrials) so the merge step has a stable reference.
       // If printAllTrials already wrote it and --no-overwrite is set, skip the write to
       // avoid a collision on the already-existing file.
-      const unsigned int globalBestIndex = m_infomap.trialOffset + result.bestTrialIndex;
-      if (m_infomap.printTree && !m_infomap.noFileOutput) {
+      const unsigned int globalBestIndex = m_infomap.getConfig().trialOffset + result.bestTrialIndex;
+      if (m_infomap.getConfig().printTree && !m_infomap.getConfig().noFileOutput) {
         // Always use the trial-numbered basename for the shard best tree, regardless of
         // printAllTrials, so the merge step always finds a per-shard-named file.
-        const auto treeBasename = m_infomap.outDirectory + m_infomap.outName
+        const auto treeBasename = m_infomap.getConfig().outDirectory + m_infomap.getConfig().outName
             + "_trial_" + std::to_string(globalBestIndex + 1);
         const auto treeAbsPath = outputFilenameForResultKey(treeBasename, "tree");
 
         const bool alreadyWritten = pathExists(treeAbsPath);
-        if (!alreadyWritten || m_infomap.overwriteOutput()) {
+        if (!alreadyWritten || m_infomap.getConfig().overwriteOutput()) {
           auto outputTimer = m_timing.scope("output_s");
           m_infomap.writeTree(treeAbsPath, false);
         }
@@ -1563,9 +1562,9 @@ public:
         // artifact infomap.merge reads and --no-final-output (which the HPC recipe
         // prescribes) means nothing else writes it.
         std::string statesTreeAbsPath;
-        if (m_infomap.haveMemory()) {
+        if (m_infomap.getConfig().haveMemory()) {
           statesTreeAbsPath = outputFilenameForResultKey(treeBasename + "_states", "tree");
-          if (!pathExists(statesTreeAbsPath) || m_infomap.overwriteOutput()) {
+          if (!pathExists(statesTreeAbsPath) || m_infomap.getConfig().overwriteOutput()) {
             auto outputTimer = m_timing.scope("output_s");
             m_infomap.writeTree(statesTreeAbsPath, true);
           }
@@ -1574,9 +1573,9 @@ public:
         // Store the tree path relative to the results file's directory, so the
         // merge tool can resolve it from wherever the results file lives.
         std::string resultsDir;
-        const auto lastSlash = m_infomap.trialResultsPath.find_last_of("/\\");
+        const auto lastSlash = m_infomap.getConfig().trialResultsPath.find_last_of("/\\");
         if (lastSlash != std::string::npos) {
-          resultsDir = m_infomap.trialResultsPath.substr(0, lastSlash + 1);
+          resultsDir = m_infomap.getConfig().trialResultsPath.substr(0, lastSlash + 1);
         }
         const auto relativeToResults = [&resultsDir](const std::string& path) {
           if (!resultsDir.empty() && path.substr(0, resultsDir.size()) == resultsDir) {
@@ -1593,7 +1592,7 @@ public:
           trialResultsFile.bestStatesTreeFile = relativeToResults(statesTreeAbsPath);
       }
 
-      writeJsonReport(m_infomap.trialResultsPath, serializeTrialResults(trialResultsFile), m_infomap.overwriteOutput());
+      writeJsonReport(m_infomap.getConfig().trialResultsPath, serializeTrialResults(trialResultsFile), m_infomap.getConfig().overwriteOutput());
     }
   }
 
@@ -1602,12 +1601,12 @@ private:
   Network& m_network;
   TimingRegistry& m_timing;
   RunReportNetwork m_reportNetwork;
-  const unsigned int m_numTrials = m_infomap.numTrials;
+  const unsigned int m_numTrials = m_infomap.getConfig().numTrials;
   // Captured before the first trial reseeds the config field, so the run keeps a
   // stable notion of "the seed the user asked for".
-  const unsigned long m_baseSeed = m_infomap.seedToRandomNumberGenerator;
-  const bool m_convergeTrials = m_infomap.convergeTrials;
-  unsigned int m_trialsRun = m_infomap.numTrials; // actual count; equals m_numTrials unless --converge stops early
+  const unsigned long m_baseSeed = m_infomap.getConfig().seedToRandomNumberGenerator;
+  const bool m_convergeTrials = m_infomap.getConfig().convergeTrials;
+  unsigned int m_trialsRun = m_infomap.getConfig().numTrials; // actual count; equals m_numTrials unless --converge stops early
   bool m_autoStopped = false;
   bool m_runParallelTrials = false;
   unsigned int m_trialWorkers = 1;
@@ -1639,13 +1638,13 @@ void InfomapBase::run(const std::string& parameters)
   std::string currentParameters = fmt::format(FMT_STRING("{}{}{}"), m_initialParameters, parameters.empty() ? "" : " ", parameters);
   if (currentParameters != m_currentParameters) {
     m_currentParameters = currentParameters;
-    setConfig(Config(m_currentParameters, isCLI));
-    m_network.setConfig(*this);
+    setConfig(Config(m_currentParameters, m_config.isCLI));
+    m_network.setConfig(m_config);
   }
 
-  Log::init(verbosity, silent, verboseNumberPrecision);
+  Log::init(m_config.verbosity, m_config.silent, m_config.verboseNumberPrecision);
 
-  printPrettyStart(*this, m_startDate, static_cast<unsigned int>(m_initialPartition.size()));
+  printPrettyStart(m_config, m_startDate, static_cast<unsigned int>(m_initialPartition.size()));
 #ifdef _OPENMP
   {
     // No thread count here: the budget is only resolved when the run starts, and
@@ -1659,11 +1658,11 @@ void InfomapBase::run(const std::string& parameters)
 
   m_network.postProcessInputData();
   if (m_network.numNodes() == 0) {
-    m_network.readInputData(networkFile);
+    m_network.readInputData(m_config.networkFile);
   }
 
-  if (!metaDataFile.empty()) {
-    initMetaData(metaDataFile);
+  if (!m_config.metaDataFile.empty()) {
+    initMetaData(m_config.metaDataFile);
   }
 
   run(m_network);
@@ -1678,7 +1677,7 @@ void InfomapBase::run(Network& network)
 
   // Set here rather than in the constructor, which also builds the sub-Infomaps
   // inside the parallel regions.
-  Log::precision(verboseNumberPrecision);
+  Log::precision(m_config.verboseNumberPrecision);
 
   // Stamp the owner thread (gates the callback) and clear any leftover cancel so
   // the instance is reusable after an interrupted run. The team count

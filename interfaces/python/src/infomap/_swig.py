@@ -1988,47 +1988,7 @@ class map_uint_uint(object):
 
 # Register map_uint_uint in _infomap:
 _infomap.map_uint_uint_swigregister(map_uint_uint)
-class InfomapConfigInfomapBase(Config):
-    thisown = property(lambda x: x.this.own(), lambda x, v: x.this.own(v), doc="The membership flag")
-    __repr__ = _swig_repr
-    __swig_destroy__ = _infomap.delete_InfomapConfigInfomapBase
-
-    def __init__(self, *args):
-        _infomap.InfomapConfigInfomapBase_swiginit(self, _infomap.new_InfomapConfigInfomapBase(*args))
-
-    def setNumTrials(self, N):
-        return _infomap.InfomapConfigInfomapBase_setNumTrials(self, N)
-
-    def setVerbosity(self, level):
-        return _infomap.InfomapConfigInfomapBase_setVerbosity(self, level)
-
-    def setTwoLevel(self, value):
-        return _infomap.InfomapConfigInfomapBase_setTwoLevel(self, value)
-
-    def setTuneIterationLimit(self, value):
-        return _infomap.InfomapConfigInfomapBase_setTuneIterationLimit(self, value)
-
-    def setFastHierarchicalSolution(self, level):
-        return _infomap.InfomapConfigInfomapBase_setFastHierarchicalSolution(self, level)
-
-    def setOnlySuperModules(self, value):
-        return _infomap.InfomapConfigInfomapBase_setOnlySuperModules(self, value)
-
-    def setNoCoarseTune(self, value):
-        return _infomap.InfomapConfigInfomapBase_setNoCoarseTune(self, value)
-
-    def setNoInfomap(self, value=True):
-        return _infomap.InfomapConfigInfomapBase_setNoInfomap(self, value)
-
-    def setMarkovTime(self, codeRate):
-        return _infomap.InfomapConfigInfomapBase_setMarkovTime(self, codeRate)
-
-    def setDirected(self, value):
-        return _infomap.InfomapConfigInfomapBase_setDirected(self, value)
-
-# Register InfomapConfigInfomapBase in _infomap:
-_infomap.InfomapConfigInfomapBase_swigregister(InfomapConfigInfomapBase)
-class InfomapBase(InfomapConfigInfomapBase):
+class InfomapBase(object):
     thisown = property(lambda x: x.this.own(), lambda x, v: x.this.own(v), doc="The membership flag")
     __repr__ = _swig_repr
 
@@ -2044,6 +2004,36 @@ class InfomapBase(InfomapConfigInfomapBase):
 
     def reseed(self, seed):
         return _infomap.InfomapBase_reseed(self, seed)
+
+    def setNumTrials(self, N):
+        return _infomap.InfomapBase_setNumTrials(self, N)
+
+    def setVerbosity(self, level):
+        return _infomap.InfomapBase_setVerbosity(self, level)
+
+    def setTwoLevel(self, value):
+        return _infomap.InfomapBase_setTwoLevel(self, value)
+
+    def setTuneIterationLimit(self, value):
+        return _infomap.InfomapBase_setTuneIterationLimit(self, value)
+
+    def setFastHierarchicalSolution(self, level):
+        return _infomap.InfomapBase_setFastHierarchicalSolution(self, level)
+
+    def setOnlySuperModules(self, value):
+        return _infomap.InfomapBase_setOnlySuperModules(self, value)
+
+    def setNoCoarseTune(self, value):
+        return _infomap.InfomapBase_setNoCoarseTune(self, value)
+
+    def setNoInfomap(self, value=True):
+        return _infomap.InfomapBase_setNoInfomap(self, value)
+
+    def setMarkovTime(self, codeRate):
+        return _infomap.InfomapBase_setMarkovTime(self, codeRate)
+
+    def setDirected(self, value):
+        return _infomap.InfomapBase_setDirected(self, value)
 
     def iterTree(self, maxClusterLevel=1):
         return _infomap.InfomapBase_iterTree(self, maxClusterLevel)

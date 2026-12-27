@@ -102,7 +102,7 @@ class Core:
         constructed with a flow model, and the first inference wins over a later
         one so a second adapter call cannot silently change the model.
         """
-        if self.flowModelIsSet or self.inferred_flow_model is not None:
+        if self.getConfig().flowModelIsSet or self.inferred_flow_model is not None:
             return
         self.inferred_flow_model = flow_model
 

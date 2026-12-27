@@ -106,7 +106,7 @@ TEST_CASE("Lossy: the undirected-flow guard is reachable from the input, not onl
 
   SUBCASE("embedder calling setDirected on a live instance")
   {
-    // InfomapConfig::setDirected writes flowModel too, and adaptDefaults ran once while
+    // InfomapBase::setDirected writes flowModel too, and adaptDefaults ran once while
     // the flag string was parsed and never runs again, so the parse-time clause cannot
     // see this. The next initOptimizer() -- here from run() via initNetwork() -- catches
     // it instead.
@@ -123,7 +123,7 @@ TEST_CASE("Lossy: the undirected-flow guard is reachable from the input, not onl
     // it.
     InfomapWrapper im(defaultFlags("--lossy"));
     im.readInputData(networkFixturePath("twotriangles_flow.net"));
-    im.setFlowModel(FlowModel::directed);
+    im.getConfig().setFlowModel(FlowModel::directed);
     CHECK(messageOf([&] { im.run(); }) == "--lossy requires undirected flow");
   }
 
@@ -134,7 +134,7 @@ TEST_CASE("Lossy: the undirected-flow guard is reachable from the input, not onl
     // because it tested the flow, not the coding (#1354).
     InfomapWrapper im(defaultFlags("--lossy"));
     im.readInputData(networkFixturePath("twotriangles_flow.net"));
-    im.setFlowModel(FlowModel::undirdir);
+    im.getConfig().setFlowModel(FlowModel::undirdir);
     CHECK(messageOf([&] { im.run(); }) == "--lossy requires undirected flow");
   }
 }
@@ -295,7 +295,7 @@ TEST_CASE("Lossy: reported codelength equals rate plus lambda times distortion [
     InfomapWrapper im(defaultFlags(lambdaFlag));
     im.readInputData(networkFixturePath("lossy_benchmark.net"));
     im.run();
-    const double lambda = im.lossyLambda;
+    const double lambda = im.getConfig().lossyLambda;
     CHECK(im.codelength() == doctest::Approx(im.getLossyRate() + lambda * im.getLossyDistortion()).epsilon(1e-9));
   }
 }

@@ -247,7 +247,7 @@ protected:
 template <typename Objective>
 inline bool InfomapOptimizer<Objective>::shouldUseInnerParallelization() const
 {
-  if (!m_infomap->innerParallelization || !m_objective.supportsParallelMoves())
+  if (!m_infomap->getConfig().innerParallelization || !m_objective.supportsParallelMoves())
     return false;
   // The parallel sweep reads the edges the nodes store
   if (m_infomap->haveVirtualLeafEdges())
@@ -614,7 +614,7 @@ unsigned int InfomapOptimizer<Objective>::mergeActiveNodeGroups(const std::vecto
       moveNodeToPredefinedModule(*network[members[k]], members[first]);
     const double deltaCodelength = m_objective.getCodelength() - codelengthBefore;
     const double deltaIndexCodelength = m_objective.getIndexCodelength() - indexCodelengthBefore;
-    if (deltaCodelength < -m_infomap->minimumCodelengthImprovement
+    if (deltaCodelength < -m_infomap->getConfig().minimumCodelengthImprovement
         && (maxCodebookIncrease == nullptr || deltaCodelength - deltaIndexCodelength < (*maxCodebookIncrease)[group])) {
       ++numMerged;
       continue;
@@ -633,19 +633,19 @@ INFOMAP_HOT inline unsigned int InfomapOptimizer<Objective>::optimizeActiveNetwo
   unsigned int coreLoopCount = 0;
   unsigned int numEffectiveLoops = 0;
   double oldCodelength = m_objective.getCodelength();
-  unsigned int loopLimit = m_infomap->coreLoopLimit;
+  unsigned int loopLimit = m_infomap->getConfig().coreLoopLimit;
   unsigned int minRandLoop = 2;
-  if (loopLimit >= minRandLoop && m_infomap->randomizeCoreLoopLimit)
+  if (loopLimit >= minRandLoop && m_infomap->getConfig().randomizeCoreLoopLimit)
     loopLimit = m_infomap->m_rand.randInt(minRandLoop, loopLimit);
   if (m_infomap->m_aggregationLevel > 0 || m_infomap->m_isCoarseTune) {
     loopLimit = 20;
   }
   // The merges that follow move what is left over in whole modules, and tuning goes back to
   // the nodes, so sweeping on here gains less than it costs.
-  const bool isFirstLoop = m_infomap->isFirstLoop() && m_infomap->tuneIterationLimit != 1;
+  const bool isFirstLoop = m_infomap->isFirstLoop() && m_infomap->getConfig().tuneIterationLimit != 1;
   // State networks do not gain from it on average, and single ones get longer codes, so there
   // the joined nodes stay in every sweep.
-  const bool canMoveAgain = isFirstLoop && (!m_infomap->haveMemory() || m_infomap->isMultilayerNetwork());
+  const bool canMoveAgain = isFirstLoop && (!m_infomap->getConfig().haveMemory() || m_infomap->getConfig().isMultilayerNetwork());
   if (canMoveAgain)
     loopLimit = std::min(loopLimit, 4u);
 
@@ -662,7 +662,7 @@ INFOMAP_HOT inline unsigned int InfomapOptimizer<Objective>::optimizeActiveNetwo
           ? tryMoveEachNodeIntoBestModuleInParallel()
           : tryMoveEachNodeIntoBestModule();
       // Break if not enough improvement
-      if (numNodesMoved == 0 || m_objective.getCodelength() >= oldCodelength - m_infomap->minimumCodelengthImprovement)
+      if (numNodesMoved == 0 || m_objective.getCodelength() >= oldCodelength - m_infomap->getConfig().minimumCodelengthImprovement)
         break;
       ++numEffectiveLoops;
       oldCodelength = m_objective.getCodelength();
@@ -719,7 +719,7 @@ bool InfomapOptimizer<Objective>::tryNucleateNoiseModule()
     InfoNode& node = *network[ranked[k].second];
     oldModules[k] = node.index;
     moveNodeToPredefinedModule(node, seedModule);
-    if (m_objective.getCodelength() < bestCodelength - m_infomap->minimumCodelengthImprovement) {
+    if (m_objective.getCodelength() < bestCodelength - m_infomap->getConfig().minimumCodelengthImprovement) {
       bestCodelength = m_objective.getCodelength();
       bestCount = k + 1;
     }
@@ -793,7 +793,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
 
   auto numNodes = static_cast<unsigned int>(nodeEnumeration.size());
   unsigned int numMoved = 0;
-  unsigned int numRandomMoves = std::min(m_infomap->numRandomMoves, networkSize);
+  unsigned int numRandomMoves = std::min(m_infomap->getConfig().numRandomMoves, networkSize);
 
   // Map with module links, persistent across sweeps
   if (m_deltaFlow.capacity() < networkSize)
@@ -847,7 +847,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     // For random moves
     // The degree of a node with edges made on demand is the number of edges just made
     const auto numEdges = [](InfoNode::edge_iterator_wrapper& edges) { return static_cast<unsigned int>(edges.end() - edges.begin()); };
-    if ((Factored ? numEdges(outEdges) + numEdges(inEdges) : current.degree()) <= m_infomap->maxDegreeForRandomMoves) {
+    if ((Factored ? numEdges(outEdges) + numEdges(inEdges) : current.degree()) <= m_infomap->getConfig().maxDegreeForRandomMoves) {
       for (unsigned int j = 0; j < numRandomMoves; ++j) {
         const InfoNode& neighbour = *network[m_infomap->m_rand.randInt(0, networkSize - 1)];
         deltaFlow.add(neighbour.index, DeltaFlowDataType(neighbour.index, 0, 0));
@@ -920,7 +920,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
             ? deltaCodelengthUnlessWorse(m_moveBounds[k], bestDeltaCodelength, current, oldModuleDelta, oldSide, moduleDeltaEnterExit[j])
             : deltaCodelengthUnlessWorse(bestDeltaCodelength, current, oldModuleDelta, oldSide, moduleDeltaEnterExit[j]);
 
-        if (deltaCodelength < bestDeltaCodelength - m_infomap->minimumSingleNodeCodelengthImprovement) {
+        if (deltaCodelength < bestDeltaCodelength - m_infomap->getConfig().minimumSingleNodeCodelengthImprovement) {
           bestDeltaModule = moduleDeltaEnterExit[j];
           bestDeltaCodelength = deltaCodelength;
         }
@@ -934,7 +934,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     }
 
     // Prefer strongest connected module if equal delta codelength
-    if (strongestConnectedModule.module != bestDeltaModule.module && deltaCodelengthOnStrongestConnectedModule <= bestDeltaCodelength + m_infomap->minimumSingleNodeCodelengthImprovement) {
+    if (strongestConnectedModule.module != bestDeltaModule.module && deltaCodelengthOnStrongestConnectedModule <= bestDeltaCodelength + m_infomap->getConfig().minimumSingleNodeCodelengthImprovement) {
       bestDeltaModule = strongestConnectedModule;
       bestDeltaCodelength = deltaCodelengthOnStrongestConnectedModule;
     }
@@ -1028,7 +1028,7 @@ INFOMAP_ALWAYS_INLINE inline double InfomapOptimizer<Objective>::deltaCodelength
   if (bound > deltaCodelength + 0.1 * roundingMargin)
     throw InfomapError(ExitCode::InternalError, fmt::format(FMT_STRING("A move changes the codelength by {:.17g}, below its lower bound {:.17g}"), deltaCodelength, bound));
 #endif
-  if (bound > bestDeltaCodelength + m_infomap->minimumSingleNodeCodelengthImprovement + roundingMargin)
+  if (bound > bestDeltaCodelength + m_infomap->getConfig().minimumSingleNodeCodelengthImprovement + roundingMargin)
     return std::numeric_limits<double>::infinity();
   return m_objective.getDeltaCodelengthOnMovingNode(current, oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
 }
@@ -1052,7 +1052,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
   m_infomap->m_rand.getRandomizedIndexVector(nodeEnumeration);
 
   auto numNodes = static_cast<unsigned int>(nodeEnumeration.size());
-  unsigned int numRandomMoves = std::min(m_infomap->numRandomMoves, numNodes);
+  unsigned int numRandomMoves = std::min(m_infomap->getConfig().numRandomMoves, numNodes);
   const unsigned int parallelMoveSweep = ++m_innerParallelMoveSweep;
 
   // Random-move targets in a flat array indexed by enumeration position, drawn
@@ -1066,7 +1066,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
       InfoNode& current = *network[nodeEnumeration[i]];
       bool wantRandomMoves = current.dirty
           && !(m_joinedNodesStay && m_moduleMembers[current.index] > 1)
-          && current.degree() <= m_infomap->maxDegreeForRandomMoves;
+          && current.degree() <= m_infomap->getConfig().maxDegreeForRandomMoves;
       if (wantRandomMoves) {
         for (unsigned int j = 0; j < numRandomMoves; ++j) {
           unsigned int randIndex = m_infomap->m_rand.randInt(0, numNodes - 1);
@@ -1218,8 +1218,8 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
         // sweep, so that the threads do not share m_rand. Seeding costs more than most visits.
         moduleEnumeration.resize(numModuleLinks);
         std::iota(moduleEnumeration.begin(), moduleEnumeration.end(), 0u);
-        if (!(secondLeastDelta > leastDelta + 2 * m_infomap->minimumSingleNodeCodelengthImprovement)) {
-          Random moduleRand(static_cast<unsigned int>(m_infomap->seedToRandomNumberGenerator)
+        if (!(secondLeastDelta > leastDelta + 2 * m_infomap->getConfig().minimumSingleNodeCodelengthImprovement)) {
+          Random moduleRand(static_cast<unsigned int>(m_infomap->getConfig().seedToRandomNumberGenerator)
                             + 0x9e3779b9u * (nodeIndex + 1u)
                             + 0x85ebca6bu * parallelMoveSweep);
           moduleRand.getRandomizedIndexVector(moduleEnumeration);
@@ -1232,7 +1232,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
           if (otherModule != current.index) {
             double deltaCodelength = deltaCodelengths[j];
 
-            if (deltaCodelength < bestDeltaCodelength - m_infomap->minimumSingleNodeCodelengthImprovement) {
+            if (deltaCodelength < bestDeltaCodelength - m_infomap->getConfig().minimumSingleNodeCodelengthImprovement) {
               bestDeltaModule = moduleDeltaEnterExit[j];
               bestDeltaCodelength = deltaCodelength;
             }
@@ -1246,7 +1246,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
         }
 
         // Prefer strongest connected module if equal delta codelength
-        if (strongestConnectedModule.module != bestDeltaModule.module && deltaCodelengthOnStrongestConnectedModule <= bestDeltaCodelength + m_infomap->minimumSingleNodeCodelengthImprovement) {
+        if (strongestConnectedModule.module != bestDeltaModule.module && deltaCodelengthOnStrongestConnectedModule <= bestDeltaCodelength + m_infomap->getConfig().minimumSingleNodeCodelengthImprovement) {
           bestDeltaModule = strongestConnectedModule;
         }
 
@@ -1342,7 +1342,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     addDeltaFlow(current, oldModuleDelta, newModuleDelta);
 
     const double deltaCodelength = getDeltaCodelength(current, oldModuleDelta, newModuleDelta);
-    if (deltaCodelength >= -m_infomap->minimumSingleNodeCodelengthImprovement) {
+    if (deltaCodelength >= -m_infomap->getConfig().minimumSingleNodeCodelengthImprovement) {
       ++numSkippedRejectedRecheck;
       continue;
     }
@@ -1465,7 +1465,7 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
   // Aggregate the links between modules. Bucket them by source module with a counting
   // sort that keeps the network order, so each module pair sums its flows in the same
   // order as a sorted map would, then sum each bucket into a dense slot per target.
-  const bool undirected = m_infomap->isUndirectedClustering();
+  const bool undirected = m_infomap->getConfig().isUndirectedClustering();
   const bool virtualEdges = !undirected && !mergeModules && m_infomap->hasVirtualEdges(firstActiveNode);
   std::vector<unsigned int> bucketStart(numNodes + 1, 0);
   std::vector<std::pair<unsigned int, double>> bucketLinks;
@@ -1632,7 +1632,7 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
 template <typename Objective>
 inline bool InfomapOptimizer<Objective>::restoreConsolidatedOptimizationPointIfNoImprovement(bool forceRestore)
 {
-  if (forceRestore || m_objective.getCodelength() >= m_consolidatedObjective.getCodelength() - m_infomap->minimumSingleNodeCodelengthImprovement) {
+  if (forceRestore || m_objective.getCodelength() >= m_consolidatedObjective.getCodelength() - m_infomap->getConfig().minimumSingleNodeCodelengthImprovement) {
     m_objective = m_consolidatedObjective;
     return true;
   }

@@ -1024,7 +1024,7 @@ TEST_CASE("Parallel trial workers reset between strided trials under a hard part
     const auto parallel = numTrials > 1 ? " --parallel-trials" : "";
     InfomapWrapper im("--silent --seed " + std::to_string(seed) + " --num-trials " + std::to_string(numTrials) + parallel + " --no-file-output");
     im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
-    im.clusterDataIsHard = true;
+    im.getConfig().clusterDataIsHard = true;
     infomap::test::setInitialPartition(im, partition);
     im.run();
     infomap::test::checkRunSanity(im);
@@ -1658,7 +1658,7 @@ TEST_CASE("OutputView applies bipartite hide filter centrally [fast][core][outpu
 {
   auto im = infomap::test::makeRunningInfomap(
       [&](InfomapWrapper& infomap) { infomap.readInputData(infomap::test::repoPath("examples/networks/bipartite.net")); });
-  im->hideBipartiteNodes = true;
+  im->getConfig().hideBipartiteNodes = true;
 
   infomap::OutputView view(*im, im->network(), false);
   std::vector<unsigned int> physicalIds;
@@ -1695,13 +1695,13 @@ TEST_CASE("writeResult renders selected first-order output artifacts [fast][core
   auto im = infomap::test::makeRunningInfomap(
       [&](InfomapWrapper& infomap) { infomap::test::addEdgeFixtureLinks(infomap, "graphs/twotriangles_unweighted.edges"); });
 
-  im->noFileOutput = false;
-  im->outDirectory = "";
-  im->outName = "output_result_first_order";
-  im->printTree = true;
-  im->printClu = true;
-  im->printJson = true;
-  im->printCsv = true;
+  im->getConfig().noFileOutput = false;
+  im->getConfig().outDirectory = "";
+  im->getConfig().outName = "output_result_first_order";
+  im->getConfig().printTree = true;
+  im->getConfig().printClu = true;
+  im->getConfig().printJson = true;
+  im->getConfig().printCsv = true;
 
   const std::vector<std::string> paths = {
     "output_result_first_order.tree",
@@ -1731,13 +1731,13 @@ TEST_CASE("writeResult renders selected physical and state output artifacts [fas
   auto im = infomap::test::makeRunningInfomap(
       [&](InfomapWrapper& infomap) { infomap::test::readNetworkFixture(infomap, "states.net"); });
 
-  im->noFileOutput = false;
-  im->outDirectory = "";
-  im->outName = "output_result_states";
-  im->printTree = true;
-  im->printClu = true;
-  im->printJson = true;
-  im->printCsv = true;
+  im->getConfig().noFileOutput = false;
+  im->getConfig().outDirectory = "";
+  im->getConfig().outName = "output_result_states";
+  im->getConfig().printTree = true;
+  im->getConfig().printClu = true;
+  im->getConfig().printJson = true;
+  im->getConfig().printCsv = true;
 
   const std::vector<std::string> paths = {
     "output_result_states.tree",
