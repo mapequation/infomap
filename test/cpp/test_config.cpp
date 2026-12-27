@@ -9,7 +9,7 @@
 #include "io/ParameterCatalog.h"
 #include "io/ProgramInterface.h"
 #include "io/RunMetadata.h"
-#include "io/SafeFile.h"
+#include "io/FileSystem.h"
 
 #include <map>
 #include <set>

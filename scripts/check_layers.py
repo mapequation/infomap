@@ -31,9 +31,10 @@ LAYERS: list[tuple[str, tuple[str, ...]]] = [
             "utils/*",
             "version.h",
             "io/Features.h",
+            "io/FileSystem.*",
             "io/InfomapError.h",
             "io/RowBuffer.h",
-            "io/SafeFile.h",
+            "io/SafeFile.*",
         ),
     ),
     (
@@ -41,6 +42,7 @@ LAYERS: list[tuple[str, tuple[str, ...]]] = [
         (
             "io/CommandLineOption.h",
             "io/Config.*",
+            "io/ConfigRules.*",
             "io/OutputFormats.*",
             "io/ParameterCatalog.*",
             "io/ParameterSpecBuilder.h",
