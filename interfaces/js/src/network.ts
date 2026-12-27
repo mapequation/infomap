@@ -65,10 +65,7 @@ export type NetworkTypes =
 // test/schemas/json/infomap-network.schema.json.
 
 export type InfomapNetworkJsonType =
-  | "standard"
-  | "bipartite"
-  | "multilayer"
-  | "state";
+  "standard" | "bipartite" | "multilayer" | "state";
 
 export interface InfomapNetworkJsonNode {
   id: number;
