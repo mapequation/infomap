@@ -28,7 +28,7 @@
 // A known open bug is recognised and swallowed rather than reported again: see
 // isKnownFinding().
 //
-// calcCodelengthOnTree and normalizeTreePaths are private on PartitionSearch; this
+// The search is private on InfomapBase; this
 // target is compiled with -fno-access-control (see CMakeLists.txt) to reach
 // them, as the invariant tests are.
 
@@ -54,6 +54,7 @@
 
 #include "Infomap.h"
 #include "network/ClusterMap.h"
+#include "search/PartitionInput.h"
 #include "io/InfomapError.h"
 
 namespace {
@@ -308,7 +309,7 @@ void checkKeepsPartition(infomap::InfomapWrapper& im, const Options& options, co
       given[partition.nodeIds[i]] = { partition.moduleIds[i], 1 };
   } else {
     unsigned int numNotInNetwork = 0;
-    for (const auto& nodePath : im.m_search.normalizeTreePaths(clusterMap.treePaths(), numNotInNetwork)) {
+    for (const auto& nodePath : infomap::normalizeTreePaths(im.leafNodes(), clusterMap.treePaths(), numNotInNetwork)) {
       given[nodePath.first] = nodePath.second;
       ++rows[nodePath.first];
     }
