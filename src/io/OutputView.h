@@ -10,19 +10,19 @@
 #ifndef OUTPUT_VIEW_H_
 #define OUTPUT_VIEW_H_
 
+#include "PartitionResult.h"
+
 #include <cstdint>
-#include <vector>
 #include <functional>
 #include <map>
 #include <string>
 #include <unordered_map>
 #include <utility>
+#include <vector>
 
 namespace infomap {
 
-class InfomapBase;
 class InfoNode;
-class StateNetwork;
 
 enum class OutputLeafPolicy : std::uint8_t {
   //! Honour --hide-bipartite-nodes.
@@ -81,7 +81,7 @@ public:
   using TreeCallback = std::function<void(const OutputTreeRow&)>;
   using ModuleCallback = std::function<void(const OutputModuleRow&)>;
 
-  OutputView(InfomapBase& infomap, const StateNetwork& network, bool states);
+  OutputView(const PartitionResult& result, bool states) : m_result(result), m_states(states) {}
 
   bool isHigherOrderPhysicalLevel() const;
   bool isMultilayer() const;
@@ -110,8 +110,7 @@ private:
   OutputTreeRow treeRow(const InfoNode& node, unsigned int depth) const;
   std::string nodeName(const InfoNode& node) const;
 
-  InfomapBase& m_infomap;
-  const StateNetwork& m_network;
+  PartitionResult m_result;
   bool m_states = false;
 };
 

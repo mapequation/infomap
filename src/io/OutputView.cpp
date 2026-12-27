@@ -8,7 +8,6 @@
  ******************************************************************************/
 
 #include "OutputView.h"
-#include "../core/InfomapBase.h"
 #include "../core/InfoNode.h"
 #include "../core/iterators/InfomapIterator.h"
 #include "../network/StateNetwork.h"
@@ -18,22 +17,19 @@
 
 namespace infomap {
 
-OutputView::OutputView(InfomapBase& infomap, const StateNetwork& network, bool states)
-    : m_infomap(infomap), m_network(network), m_states(states) {}
-
 bool OutputView::isHigherOrderPhysicalLevel() const
 {
-  return m_infomap.getConfig().haveMemory() && !m_states;
+  return m_result.config().haveMemory() && !m_states;
 }
 
 bool OutputView::isMultilayer() const
 {
-  return m_infomap.getConfig().isMultilayerNetwork();
+  return m_result.config().isMultilayerNetwork();
 }
 
 bool OutputView::hasMetaData() const
 {
-  return m_infomap.getConfig().haveMetaData();
+  return m_result.config().haveMetaData();
 }
 
 const char* OutputView::nodeIdHeaderName() const
@@ -54,7 +50,7 @@ unsigned int OutputView::leafId(const OutputTreeRow& row) const
 void OutputView::forEachLeaf(int moduleIndexLevel, OutputLeafPolicy filter, const LeafCallback& callback)
 {
   if (isHigherOrderPhysicalLevel()) {
-    for (auto it(m_infomap.iterTreePhysical(moduleIndexLevel)); !it.isEnd(); ++it) {
+    for (InfomapIteratorPhysical it(&m_result.root(), moduleIndexLevel); !it.isEnd(); ++it) {
       InfoNode& node = *it;
       if (node.isLeaf() && shouldIncludeLeaf(node, filter)) {
         callback(leafRow(node, it.path(), it.moduleId(), it.modularCentrality()));
@@ -63,7 +59,7 @@ void OutputView::forEachLeaf(int moduleIndexLevel, OutputLeafPolicy filter, cons
     return;
   }
 
-  for (auto it(m_infomap.iterTree(moduleIndexLevel)); !it.isEnd(); ++it) {
+  for (InfomapIterator it(&m_result.root(), moduleIndexLevel); !it.isEnd(); ++it) {
     InfoNode& node = *it;
     if (node.isLeaf() && shouldIncludeLeaf(node, filter)) {
       callback(leafRow(node, it.path(), it.moduleId(), it.modularCentrality()));
@@ -73,10 +69,10 @@ void OutputView::forEachLeaf(int moduleIndexLevel, OutputLeafPolicy filter, cons
 
 std::vector<unsigned int> OutputView::multilevelModules(unsigned int numModuleLevels, OutputLeafPolicy filter)
 {
-  std::vector<unsigned int> modules(static_cast<std::size_t>(numModuleLevels) * m_infomap.numLeafNodes());
+  std::vector<unsigned int> modules(static_cast<std::size_t>(numModuleLevels) * m_result.partition.numLeafNodes());
   for (unsigned int level = 1; level <= numModuleLevels; ++level) {
     std::size_t i = level - 1;
-    for (auto it(m_infomap.iterTree(static_cast<int>(level))); !it.isEnd(); ++it) {
+    for (InfomapIterator it(&m_result.root(), static_cast<int>(level)); !it.isEnd(); ++it) {
       if (it->isLeaf() && shouldIncludeLeaf(*it, filter)) {
         modules[i] = it.moduleId();
         i += numModuleLevels;
@@ -89,13 +85,13 @@ std::vector<unsigned int> OutputView::multilevelModules(unsigned int numModuleLe
 void OutputView::forEachTreeNode(const TreeCallback& callback)
 {
   if (isHigherOrderPhysicalLevel()) {
-    for (auto it(m_infomap.iterTreePhysical()); !it.isEnd(); ++it) {
+    for (InfomapIteratorPhysical it(&m_result.root(), 1); !it.isEnd(); ++it) {
       callback(treeRow(*it, it.depth()));
     }
     return;
   }
 
-  for (auto it(m_infomap.iterTree()); !it.isEnd(); ++it) {
+  for (InfomapIterator it(&m_result.root(), 1); !it.isEnd(); ++it) {
     callback(treeRow(*it, it.depth()));
   }
 }
@@ -104,7 +100,7 @@ void OutputView::forEachModule(const ModuleCallback& callback)
 {
   auto linksByModulePath = moduleLinks();
   const OutputModuleLinkFlows emptyLinks;
-  for (auto it(m_infomap.iterModules()); !it.isEnd(); ++it) {
+  for (InfomapModuleIterator it(&m_result.root(), 1); !it.isEnd(); ++it) {
     const auto path = io::stringify(it.path(), ":");
     const auto& module = *it;
     const auto linksIt = linksByModulePath.find(path);
@@ -124,10 +120,10 @@ void OutputView::forEachModule(const ModuleCallback& callback)
 std::unordered_map<unsigned int, OutputStateNodeTarget> OutputView::stateNodeTargets()
 {
   std::unordered_map<unsigned int, OutputStateNodeTarget> targets;
-  targets.reserve(m_infomap.leafNodes().size());
+  targets.reserve(m_result.partition.leafNodes().size());
 
   if (isHigherOrderPhysicalLevel()) {
-    for (auto it(m_infomap.iterTreePhysical()); !it.isEnd(); ++it) {
+    for (InfomapIteratorPhysical it(&m_result.root(), 1); !it.isEnd(); ++it) {
       if (it->isLeaf()) {
         for (auto stateId : it->stateNodes()) {
           targets[stateId] = { it->parent, it.childIndex() };
@@ -137,7 +133,7 @@ std::unordered_map<unsigned int, OutputStateNodeTarget> OutputView::stateNodeTar
     return targets;
   }
 
-  for (auto it(m_infomap.iterTree()); !it.isEnd(); ++it) {
+  for (InfomapIterator it(&m_result.root(), 1); !it.isEnd(); ++it) {
     if (it->isLeaf()) {
       targets[it->stateId] = { it->parent, it.childIndex() };
     }
@@ -272,7 +268,7 @@ OutputModuleLinks OutputView::moduleLinks()
   ModulePositions positions;
   const LeafPositions leafPositions(stateNodeTargets(), positions);
   OutputModuleLinks moduleLinks;
-  const bool undirected = m_infomap.getConfig().isUndirectedClustering();
+  const bool undirected = m_result.config().isUndirectedClustering();
 
   // A link belongs to the lowest module that holds both of its ends, as a link
   // between the two children that they are in.
@@ -309,9 +305,9 @@ OutputModuleLinks OutputView::moduleLinks()
   };
 
   PartitionSearch::EdgeScratch edgeScratch;
-  for (auto& leaf : m_infomap.leafNodes()) {
+  for (auto& leaf : m_result.partition.leafNodes()) {
     const auto& sourceLeaf = leafPositions.at(leaf->stateId);
-    for (auto& link : m_infomap.search().outEdges(*leaf, edgeScratch)) {
+    for (auto& link : m_result.partition.outEdges(*leaf, edgeScratch)) {
       addLink(sourceLeaf, leafPositions.at(link.neighbour->stateId), link.flow);
     }
   }
@@ -325,9 +321,9 @@ OutputModuleLinks OutputView::moduleLinks()
 bool OutputView::shouldIncludeLeaf(const InfoNode& node, OutputLeafPolicy filter) const
 {
   const auto shouldHideBipartiteNodes = filter == OutputLeafPolicy::HideBipartite
-      && m_infomap.getConfig().isBipartite() && m_infomap.getConfig().hideBipartiteNodes;
+      && m_result.config().isBipartite() && m_result.config().hideBipartiteNodes;
 
-  return !shouldHideBipartiteNodes || node.physicalId < m_network.bipartiteStartId();
+  return !shouldHideBipartiteNodes || node.physicalId < m_result.network.bipartiteStartId();
 }
 
 OutputLeafRow OutputView::leafRow(const InfoNode& node,
@@ -345,7 +341,7 @@ OutputTreeRow OutputView::treeRow(const InfoNode& node, unsigned int depth) cons
 
 std::string OutputView::nodeName(const InfoNode& node) const
 {
-  const std::string* name = m_network.findName(node.physicalId);
+  const std::string* name = m_result.network.findName(node.physicalId);
   return name ? *name : io::stringify(node.physicalId);
 }
 

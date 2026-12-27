@@ -9,14 +9,16 @@
 
 #include "RunReports.h"
 #include "RunResult.h"
-#include "../core/InfomapBase.h"
+#include "../io/Output.h"
 #include "../io/OutputFormats.h"
+#include "../io/PartitionResult.h"
 #include "../io/RunMetadata.h"
 #include "../io/SafeFile.h"
 #include "../io/TrialResults.h"
 #include "../utils/MemoryUsage.h"
 #include "../utils/ThreadConfig.h"
 #include "../utils/TimingRegistry.h"
+#include "../network/StateNetwork.h"
 #include "../version.h"
 
 #include <string>
@@ -25,13 +27,13 @@ namespace infomap {
 
 namespace {
 
-  RunSummaryReport summaryReport(const RunResult& result, const InfomapBase& infomap)
+  RunSummaryReport summaryReport(const RunResult& result, const PartitionResult& partitionResult)
   {
-    const auto& network = infomap.network();
+    const auto& network = partitionResult.network;
     RunSummaryReport report;
     report.version = INFOMAP_VERSION;
     report.codelength = result.bestCodelength;
-    report.topModules = infomap.numTopModules();
+    report.topModules = partitionResult.partition.numTopModules();
     report.levels = result.bestNumLevels;
     report.trials = result.numTrials;
     report.bestTrial = result.bestTrialIndex + 1;
@@ -42,7 +44,7 @@ namespace {
     report.flowError = network.flowError();
     report.flowRate = network.flowRate();
     report.flowAccelerated = network.flowAccelerated();
-    report.trialCodelengths = infomap.codelengths();
+    report.trialCodelengths = partitionResult.run.codelengths;
     report.trialTopModules = result.numTopModules;
     return report;
   }
@@ -68,16 +70,6 @@ namespace {
     return report;
   }
 
-  RunIdentities runIdentities(const InfomapBase& infomap)
-  {
-    RunIdentities identities;
-    identities.input = infomap.inputIdentity();
-    identities.clusterData = infomap.clusterDataIdentity();
-    identities.metaData = infomap.metaDataIdentity();
-    identities.configFingerprint = infomap.runConfigFingerprint();
-    return identities;
-  }
-
   // The path to a tree file as the trial results give it: relative to the directory of the
   // results file if the tree lies under it, so that the two can be moved together. Any other
   // path is relative to the working directory already.
@@ -91,27 +83,27 @@ namespace {
   // Write the best tree for infomap.merge to read, under a name with the number of the trial,
   // also when --print-all-trials is off. With that option the file may be there already.
   // Returns its path as the trial results give it.
-  std::string writeBestTree(InfomapBase& infomap, const std::string& basename, bool states, TimingRegistry& timing)
+  std::string writeBestTree(const PartitionResult& partitionResult, const std::string& basename, bool states, TimingRegistry& timing)
   {
-    const auto& config = infomap.getConfig();
+    const auto& config = partitionResult.config();
     const auto path = outputFilenameForResultKey(states ? basename + "_states" : basename, "tree");
     if (config.overwriteOutput() || !pathExists(path)) {
       auto outputTimer = timing.scope("output_s");
-      infomap.writeTree(path, states);
+      writeTree(partitionResult, path, states);
     }
     return relativeToResultsFile(path, config.trialResultsPath);
   }
 
-  void writeTrialResults(const RunResult& result, InfomapBase& infomap, TimingRegistry& timing)
+  void writeTrialResults(const RunResult& result, const PartitionResult& partitionResult, TimingRegistry& timing)
   {
-    const auto& config = infomap.getConfig();
+    const auto& config = partitionResult.config();
     TrialResultsFile file;
     // The identity that the run captured. The file may have changed since, and a network that
     // the bindings read has no file name in the settings.
-    file.networkFingerprint = infomap.inputIdentity().hash;
-    file.configFingerprint = infomap.runConfigFingerprint();
+    file.networkFingerprint = partitionResult.run.identities.input.hash;
+    file.configFingerprint = partitionResult.run.identities.configFingerprint;
     file.infomapVersion = INFOMAP_VERSION;
-    file.baseSeed = infomap.baseSeed();
+    file.baseSeed = partitionResult.run.seed(config);
     file.trialOffset = config.trialOffset;
     file.numTrials = config.numTrials;
 
@@ -134,11 +126,11 @@ namespace {
     if (config.printTree && !config.noFileOutput) {
       const auto bestTrial = config.trialOffset + result.bestTrialIndex + 1;
       const auto basename = config.outDirectory + config.outName + "_trial_" + std::to_string(bestTrial);
-      file.bestTreeFile = writeBestTree(infomap, basename, false, timing);
+      file.bestTreeFile = writeBestTree(partitionResult, basename, false, timing);
       // The physical tree of a higher-order network is a projection, where a node can be in
       // several modules. Only the tree of the states holds the partition that was found.
       if (config.haveMemory())
-        file.bestStatesTreeFile = writeBestTree(infomap, basename, true, timing);
+        file.bestStatesTreeFile = writeBestTree(partitionResult, basename, true, timing);
     }
 
     writeJsonReport(config.trialResultsPath, serializeTrialResults(file), config.overwriteOutput());
@@ -146,17 +138,17 @@ namespace {
 
 } // namespace
 
-void writeRunReports(const RunResult& result, InfomapBase& infomap, const RunReportNetwork& network, const ThreadBudget& threadBudget, TimingRegistry& timing)
+void writeRunReports(const RunResult& result, const PartitionResult& partitionResult, const RunReportNetwork& network, const ThreadBudget& threadBudget, TimingRegistry& timing)
 {
-  const auto& config = infomap.getConfig();
+  const auto& config = partitionResult.config();
   if (!config.summaryJsonPath.empty())
-    writeJsonReport(config.summaryJsonPath, runSummaryReportJson(summaryReport(result, infomap)), config.overwriteOutput());
+    writeJsonReport(config.summaryJsonPath, runSummaryReportJson(summaryReport(result, partitionResult)), config.overwriteOutput());
   if (!config.timingJsonPath.empty())
     writeJsonReport(config.timingJsonPath, runTimingReportJson(timingReport(result, config.memoryReport, network, threadBudget, timing)), config.overwriteOutput());
   if (!config.runManifestPath.empty())
-    writeJsonReport(config.runManifestPath, runManifestJson(config, runIdentities(infomap)), config.overwriteOutput());
+    writeJsonReport(config.runManifestPath, runManifestJson(config, partitionResult.run.identities), config.overwriteOutput());
   if (!config.trialResultsPath.empty())
-    writeTrialResults(result, infomap, timing);
+    writeTrialResults(result, partitionResult, timing);
 }
 
 } // namespace infomap

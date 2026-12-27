@@ -10,11 +10,12 @@
 #ifndef INFOMAP_BASE_H_
 #define INFOMAP_BASE_H_
 
-#include "InfoNode.h"
-#include "iterators/InfomapIterator.h"
+#include "../core/InfoNode.h"
+#include "../core/iterators/InfomapIterator.h"
 #include "../io/Config.h"
 #include "../io/Output.h"
-#include "../io/RunMetadata.h"
+#include "../io/PartitionResult.h"
+#include "../io/RunRecord.h"
 #include "../network/ClusterMap.h"
 #include "../network/Network.h"
 #include "../search/PartitionSearch.h"
@@ -32,10 +33,6 @@
 
 namespace infomap {
 
-namespace detail {
-  struct PerLevelStat;
-} // namespace detail
-
 /**
  * Infomap for one network: the network, the settings, and the partition of the last run.
  *
@@ -47,9 +44,6 @@ class InfomapBase {
 public:
   InfomapBase() : InfomapBase(Config()) {}
 
-  // No Log::precision here: --parallel-trials workers are constructed inside OpenMP
-  // regions, and the precision is process-global stream state. The main instance sets
-  // it when it runs.
   explicit InfomapBase(const Config& conf) : m_search(conf, m_runControl), m_network(conf) {}
 
   explicit InfomapBase(const std::string& flags, bool isCli = false) : InfomapBase(Config(flags, isCli))
@@ -215,6 +209,9 @@ public:
 #ifndef SWIG
   // The search that found the partition, and its tree
   const PartitionSearch& search() const noexcept { return m_search; }
+
+  // What the output reads
+  PartitionResult result() noexcept { return { m_search, m_network, m_run }; }
 #endif
 
   unsigned int numTopModules() const { return m_search.numTopModules(); }
@@ -242,7 +239,7 @@ public:
 
   double codelength() const { return m_search.getHierarchicalCodelength(); }
 
-  const std::vector<double>& codelengths() const { return m_codelengths; }
+  const std::vector<double>& codelengths() const { return m_run.codelengths; }
 
   double getIndexCodelength() const { return m_search.getIndexCodelength(); }
 
@@ -253,58 +250,10 @@ public:
   double getOneLevelCodelength() const { return m_search.getOneLevelCodelength(); }
 
 #ifndef SWIG
-  // The seed the run was configured with, which is not the same as reading
-  // seedToRandomNumberGenerator: the serial loop moves that field to the current
-  // trial's seed (base + trialOffset + index) and only gives it back when the loop
-  // ends, while keepBestTrial writes the aggregate artifact from inside the loop.
-  // A header reading the live field therefore recorded the last trial's seed
-  // whenever the best trial was the last one, since restoreBestTrial then performs
-  // no rewrite. Falls back to the live value until a run has captured it.
-  //
-  // Guarded from SWIG so it is not exposed as a new binding, the same way
-  // getReferenceOneLevelCodelength above is: the output writer is its only caller.
-  unsigned long baseSeed() const { return m_haveBaseSeed ? m_baseSeed : getConfig().seedToRandomNumberGenerator; }
-
-  // Identity of every result-affecting input file and of the effective config,
-  // captured once when a run starts so every artifact the run writes -- the
-  // .tree/.ftree/.clu headers, the JSON tree, the manifest -- carries the same
-  // values (#1026). Unknown (empty hash) when the network was built in memory
-  // or the file was not used. Guarded from SWIG like baseSeed(); the bindings
-  // read all of it through provenanceJson().
-  const InputIdentity& inputIdentity() const { return m_inputIdentity; }
-  const InputIdentity& clusterDataIdentity() const { return m_clusterDataIdentity; }
-  const InputIdentity& metaDataIdentity() const { return m_metaDataIdentity; }
-  const std::string& runConfigFingerprint() const { return m_configFingerprint; }
+  double getReferenceOneLevelCodelength() const { return m_search.referenceOneLevelCodelength(); }
 #endif
 
-#ifndef SWIG
-  // One-level reference reported to the user. In lossy mode this is the lossless
-  // L_1 = H(p_alpha) (a lambda-independent upper bound), not the lambda-dependent
-  // corrected one-module objective that getOneLevelCodelength() holds for the optimizer.
-  // Guarded from SWIG so it is not exposed as a new binding; callers below use it.
-  double getReferenceOneLevelCodelength() const
-  {
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-    if (getConfig().lossy)
-      return m_search.objective().getOneLevelLossless();
-#endif
-    return getOneLevelCodelength();
-  }
-#endif
-
-  double getRelativeCodelengthSavings() const
-  {
-    auto oneLevelCodelength = getReferenceOneLevelCodelength();
-    return oneLevelCodelength < 1e-16 ? 0 : 1.0 - codelength() / oneLevelCodelength;
-  }
-
-#ifndef SWIG
-  double getRelativeCodelengthSavings(double codelength) const
-  {
-    auto oneLevelCodelength = getReferenceOneLevelCodelength();
-    return oneLevelCodelength < 1e-16 ? 0 : 1.0 - codelength / oneLevelCodelength;
-  }
-#endif
+  double getRelativeCodelengthSavings() const { return m_search.relativeCodelengthSavings(); }
 
   double getEntropyRate() { return m_search.entropyRate(); }
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
@@ -317,8 +266,8 @@ public:
   double getMaxEntropy() { return m_search.maxEntropy(); }
   double getMaxFlow() { return m_search.maxFlow(); }
 
-  const Date& getStartDate() const { return m_startDate; }
-  const Stopwatch& getElapsedTime() const { return m_elapsedTime; }
+  const Date& getStartDate() const { return m_run.startDate; }
+  const Stopwatch& getElapsedTime() const { return m_run.elapsedTime; }
 
   std::vector<InfoNode*>& activeNetwork() const { return m_search.activeNetwork(); }
 
@@ -435,14 +384,9 @@ public:
   bool interruptRequested() const noexcept { return m_runControl.isInterruptRequested(); }
 
 private:
-  class RunSession;
-
   InfomapBase& setInitialPartitionRows(const std::vector<unsigned int>& layerIds,
                                        const std::vector<unsigned int>& nodeIds,
                                        const std::vector<unsigned int>& moduleIds);
-
-  // A worker of parallel trials, which stops when the run that it is a part of does
-  InfomapBase(const Config& conf, RunControl& control) : m_search(conf, control), m_network(conf) { m_search.leaveInterruptHandler(); }
 
   /**
    * Read the categories of the nodes from a file with the following format:
@@ -456,8 +400,6 @@ private:
    */
   void initMetaData(const std::string& metaDataFile) { m_network.readMetaData(metaDataFile); }
 
-  void writeResult(int trial = -1);
-
 public:
   // ===================================================
   // Output: *
@@ -470,7 +412,7 @@ public:
    * @param states if memory network, print the state-level network without merging physical nodes within modules
    * @return the filename written to
    */
-  std::string writeTree(const std::string& filename = "", bool states = false) { return infomap::writeTree(*this, m_network, filename, states); }
+  std::string writeTree(const std::string& filename = "", bool states = false) { return infomap::writeTree(result(), filename, states); }
 
   /**
    * Write flow tree to a .ftree file.
@@ -481,7 +423,7 @@ public:
    * @param states if memory network, print the state-level network without merging physical nodes within modules
    * @return the filename written to
    */
-  std::string writeFlowTree(const std::string& filename = "", bool states = false) { return infomap::writeFlowTree(*this, m_network, filename, states); }
+  std::string writeFlowTree(const std::string& filename = "", bool states = false) { return infomap::writeFlowTree(result(), filename, states); }
 
   /**
    * Write Newick tree to a .tre file.
@@ -490,11 +432,11 @@ public:
    * @param states if memory network, print the state-level network without merging physical nodes within modules
    * @return the filename written to
    */
-  std::string writeNewickTree(const std::string& filename = "", bool states = false) { return infomap::writeNewickTree(*this, filename, states); }
+  std::string writeNewickTree(const std::string& filename = "", bool states = false) { return infomap::writeNewickTree(result(), filename, states); }
 
-  std::string writeJsonTree(const std::string& filename = "", bool states = false, bool writeLinks = false) { return infomap::writeJsonTree(*this, m_network, filename, states, writeLinks); }
+  std::string writeJsonTree(const std::string& filename = "", bool states = false, bool writeLinks = false) { return infomap::writeJsonTree(result(), filename, states, writeLinks); }
 
-  std::string writeCsvTree(const std::string& filename = "", bool states = false) { return infomap::writeCsvTree(*this, m_network, filename, states); }
+  std::string writeCsvTree(const std::string& filename = "", bool states = false) { return infomap::writeCsvTree(result(), filename, states); }
 
   /**
    * Write tree to a .clu file.
@@ -506,7 +448,7 @@ public:
    * Value -1 will give the module index for the lowest level, i.e. the finest modular structure.
    * @return the filename written to
    */
-  std::string writeClu(const std::string& filename = "", bool states = false, int moduleIndexLevel = 1) { return infomap::writeClu(*this, m_network, filename, states, moduleIndexLevel); }
+  std::string writeClu(const std::string& filename = "", bool states = false, int moduleIndexLevel = 1) { return infomap::writeClu(result(), filename, states, moduleIndexLevel); }
 
 protected:
 #ifndef SWIG
@@ -518,14 +460,10 @@ protected:
   // the run resolves them against the built network.
   PartitionRows m_initialPartition;
 
-  unsigned long m_baseSeed = 0;
-  bool m_haveBaseSeed = false;
-  // See inputIdentity(). The wrapper's readInputData records the files it read
-  // in m_readInputPaths, since the bindings never set networkFile.
-  InputIdentity m_inputIdentity;
-  InputIdentity m_clusterDataIdentity;
-  InputIdentity m_metaDataIdentity;
-  std::string m_configFingerprint;
+#ifndef SWIG
+  RunRecord m_run;
+#endif
+  // The files that the wrapper's readInputData has read, since the bindings never set networkFile
   std::vector<std::string> m_readInputPaths;
   // Hashed when the file was read, not when the run starts: a file edited in
   // between must not be hashed in the name of a partition built from the old
@@ -533,12 +471,6 @@ protected:
   InputIdentity m_inputIdentityFromRead;
   bool m_networkHasInMemoryContent = false;
 
-  // The codelength of each trial
-  std::vector<double> m_codelengths;
-
-  Date m_startDate;
-  Date m_endDate;
-  Stopwatch m_elapsedTime = Stopwatch(false);
   std::string m_initialParameters;
   std::string m_currentParameters;
 };
@@ -546,32 +478,6 @@ protected:
 #ifndef SWIG
 std::ostream& operator<<(std::ostream& out, const InfomapBase& infomap);
 #endif
-
-/**
- * Print per level statistics
- */
-unsigned int printPerLevelCodelength(const InfoNode& parent, std::ostream& out);
-
-#ifndef SWIG
-unsigned int printPerLevelCodelength(const std::vector<detail::PerLevelStat>& perLevelStats, std::ostream& out);
-#endif
-
-void aggregatePerLevelCodelength(const InfoNode& parent, std::vector<detail::PerLevelStat>& perLevelStat, unsigned int level = 0);
-
-namespace detail {
-
-  struct PerLevelStat {
-    double codelength() const { return indexLength + leafLength; }
-
-    unsigned int numNodes() const { return numModules + numLeafNodes; }
-
-    unsigned int numModules = 0;
-    unsigned int numLeafNodes = 0;
-    double indexLength = 0.0;
-    double leafLength = 0.0;
-  };
-
-} // namespace detail
 
 } // namespace infomap
 

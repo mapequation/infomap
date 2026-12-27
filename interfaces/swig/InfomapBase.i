@@ -2,7 +2,7 @@
 
 %{
 /* Includes the header in the wrapper code */
-#include "src/core/InfomapBase.h"
+#include "src/run/InfomapBase.h"
 %}
 
 %include "Config.i"
@@ -33,4 +33,4 @@ namespace std {
 %ignore infomap::InfomapBase::interruptRequested;
 
 /* Parse the header file to generate wrappers */
-%include "src/core/InfomapBase.h"
+%include "src/run/InfomapBase.h"

@@ -142,7 +142,7 @@ _SNAPSHOT_COLUMNS = (
 # taxonomy (infomap.errors) under this private name.
 _StaleResultError = StaleResultError
 
-# The engine's own refusal in getMultilevelModules (src/core/InfomapBase.cpp),
+# The engine's own refusal in getMultilevelModules (src/run/InfomapBase.cpp),
 # repeated by a Result that answers from its kept node tables.
 _HIGHER_ORDER_MULTILEVEL_MODULES_MESSAGE = (
     "Cannot get multilevel modules on higher-order network without states."

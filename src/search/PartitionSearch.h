@@ -262,6 +262,24 @@ public:
   // The codelength with all nodes in one module
   double getOneLevelCodelength() const noexcept { return m_oneLevelCodelength; }
 
+  // The one-level codelength to compare the partition with. A lossy search has the lossless one
+  // here, which does not depend on lambda, and prices one module as any other in its own.
+  double referenceOneLevelCodelength() const
+  {
+#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
+    if (m_config.lossy)
+      return objective().getOneLevelLossless();
+#endif
+    return getOneLevelCodelength();
+  }
+
+  // How much shorter the codelength is than with one module, as a part of the latter
+  double relativeCodelengthSavings() const
+  {
+    const auto oneLevelCodelength = referenceOneLevelCodelength();
+    return oneLevelCodelength < 1e-16 ? 0 : 1.0 - getHierarchicalCodelength() / oneLevelCodelength;
+  }
+
   double calcCodelength(const InfoNode& parent) const { return objective().calcCodelength(parent); }
 
   double calcTreeCodelengthCost(unsigned int numTopModules) const { return objective().calcTreeCodelengthCost(numTopModules); }

@@ -9,12 +9,12 @@
 
 #include "OutputPlan.h"
 #include "Output.h"
+#include "PartitionResult.h"
 #include "InfomapError.h"
 #include "../network/Network.h"
 #include "NetworkOutput.h"
 #include "OutputFormats.h"
 #include "SafeFile.h"
-#include "../core/InfomapBase.h"
 #include "../utils/Console.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
@@ -219,33 +219,33 @@ namespace {
     return summaries;
   }
 
-  void writeModularOutput(InfomapBase& infomap, const Network& network, const OutputArtifact& output)
+  void writeModularOutput(const PartitionResult& result, const OutputArtifact& output)
   {
     switch (output.kind) {
     case OutputKind::Tree:
-      writeTree(infomap, network, output.filename, output.states);
+      writeTree(result, output.filename, output.states);
       break;
     case OutputKind::FlowTree:
-      writeFlowTree(infomap, network, output.filename, output.states);
+      writeFlowTree(result, output.filename, output.states);
       break;
     case OutputKind::Newick:
-      writeNewickTree(infomap, output.filename, output.states);
+      writeNewickTree(result, output.filename, output.states);
       break;
     case OutputKind::Json:
-      writeJsonTree(infomap, network, output.filename, output.states, output.writeLinks);
+      writeJsonTree(result, output.filename, output.states, output.writeLinks);
       break;
     case OutputKind::Csv:
-      writeCsvTree(infomap, network, output.filename, output.states);
+      writeCsvTree(result, output.filename, output.states);
       break;
     case OutputKind::Clu:
-      writeClu(infomap, network, output.filename, output.states, output.cluLevel);
+      writeClu(result, output.filename, output.states, output.cluLevel);
       break;
     default:
       throw std::logic_error("Output artifact is not a modular result");
     }
   }
 
-  void writeNetworkOutput(Network& network, const OutputArtifact& output)
+  void writeNetworkOutput(const Network& network, const OutputArtifact& output)
   {
     switch (output.kind) {
     case OutputKind::StateNetwork:
@@ -459,27 +459,19 @@ void preflightOutputTargets(const Config& config, HigherOrderInput higherOrder)
   }
 }
 
-void writeOutputArtifact(InfomapBase& infomap, Network& network, const OutputArtifact& output)
+void writeNetworkArtifacts(const Network& network, const Config& config, OutputPhase phase)
 {
-  if (output.phase == OutputPhase::AfterPartition) {
-    writeModularOutput(infomap, network, output);
-    return;
+  for (const auto& output : planOutputArtifacts(config, phase)) {
+    writeNetworkOutput(network, output);
+    Console().status("Output", fmt::format(FMT_STRING("{} -> {}"), output.label, output.filename));
   }
-
-  writeNetworkOutput(network, output);
 }
 
-void writeOutputArtifacts(InfomapBase& infomap, Network& network, OutputPhase phase, int trial)
+void writeResultArtifacts(const PartitionResult& result, int trial)
 {
-  const auto artifacts = planOutputArtifacts(infomap.getConfig(), phase, trial);
   std::vector<std::pair<std::string, std::string>> prettyOutputFiles;
-
-  for (const auto& output : artifacts) {
-    writeOutputArtifact(infomap, network, output);
-    if (phase != OutputPhase::AfterPartition) {
-      Console().status("Output", fmt::format(FMT_STRING("{} -> {}"), output.label, output.filename));
-      continue;
-    }
+  for (const auto& output : planOutputArtifacts(result.config(), OutputPhase::AfterPartition, trial)) {
+    writeModularOutput(result, output);
     prettyOutputFiles.emplace_back(output.label, output.filename);
   }
 

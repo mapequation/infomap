@@ -14,8 +14,8 @@
 
 namespace infomap {
 
-class InfomapBase;
 class TimingRegistry;
+struct PartitionResult;
 struct RunResult;
 struct ThreadBudget;
 
@@ -23,10 +23,10 @@ struct ThreadBudget;
  * Write the JSON reports that the settings ask for: the summary, the timing, the run manifest
  * and the results of the trials, for merging with the trials of other runs.
  *
- * @param infomap the instance that ran, holding the best solution
+ * @param partitionResult the best solution
  * @param network the size of the network, which may be released when the reports are written
  */
-void writeRunReports(const RunResult& result, InfomapBase& infomap, const RunReportNetwork& network, const ThreadBudget& threadBudget, TimingRegistry& timing);
+void writeRunReports(const RunResult& result, const PartitionResult& partitionResult, const RunReportNetwork& network, const ThreadBudget& threadBudget, TimingRegistry& timing);
 
 } // namespace infomap
 

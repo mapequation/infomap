@@ -13,10 +13,9 @@
 namespace infomap {
 
 class Date;
-class InfomapBase;
-class Network;
 class Stopwatch;
 struct Config;
+struct PartitionResult;
 struct RunResult;
 
 // What a run tells about itself in the log, before and after the trials.
@@ -28,7 +27,7 @@ void printRunEnd(const Date& endDate, const Stopwatch& elapsedTime);
 /**
  * Print the trials and the best solution, which the instance holds.
  */
-void printRunSummary(const RunResult& result, const InfomapBase& infomap, const Network& network);
+void printRunSummary(const RunResult& result, const PartitionResult& partitionResult);
 
 } // namespace infomap
 

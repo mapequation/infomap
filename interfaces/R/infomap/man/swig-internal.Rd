@@ -24,8 +24,6 @@
 \alias{$,_p_infomap__PhysData-method}
 \alias{$,_p_infomap__StateNetwork-method}
 \alias{$,_p_infomap__StateNetwork__PhysNode-method}
-\alias{$,_p_infomap__detail__PartitionQueue-method}
-\alias{$,_p_infomap__detail__PerLevelStat-method}
 \alias{$,_p_std__dequeT_unsigned_int_t-method}
 \alias{$,_p_std__mapT_std__pairT_unsigned_int_unsigned_int_t_double_t-method}
 \alias{$,_p_std__pairT_unsigned_int_unsigned_int_t-method}
@@ -43,8 +41,6 @@
 \alias{$<-,_p_infomap__LayerNode-method}
 \alias{$<-,_p_infomap__MemDeltaFlow-method}
 \alias{$<-,_p_infomap__PhysData-method}
-\alias{$<-,_p_infomap__detail__PartitionQueue-method}
-\alias{$<-,_p_infomap__detail__PerLevelStat-method}
 \alias{$<-,_p_std__pairT_unsigned_int_unsigned_int_t-method}
 % [ and [<- subscript methods for ExternalReference
 \alias{[,ExternalReference-method}
@@ -61,8 +57,6 @@
 \alias{[[<-,_p_infomap__LayerNode,character-method}
 \alias{[[<-,_p_infomap__MemDeltaFlow,character-method}
 \alias{[[<-,_p_infomap__PhysData,character-method}
-\alias{[[<-,_p_infomap__detail__PartitionQueue,character-method}
-\alias{[[<-,_p_infomap__detail__PerLevelStat,character-method}
 \alias{[[<-,_p_std__pairT_unsigned_int_unsigned_int_t,character-method}
 % length method for SWIGArray
 \alias{length,SWIGArray-method}

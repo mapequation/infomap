@@ -11,10 +11,13 @@
 #define RUN_SESSION_H_
 
 #include "RunResult.h"
-#include "../core/InfomapBase.h"
 #include "../io/OutputPlan.h"
+#include "../io/PartitionResult.h"
 #include "../io/RunReport.h"
 #include "../network/ClusterMap.h"
+#include "../network/Network.h"
+#include "../search/PartitionSearch.h"
+#include "../search/RunControl.h"
 #include "../utils/ThreadConfig.h"
 #include "../utils/TimingRegistry.h"
 
@@ -24,18 +27,29 @@
 
 namespace infomap {
 
-// One run of a main Infomap: it prepares the network and its flow, runs the trials and leaves
-// the instance with the best solution.
-class InfomapBase::RunSession {
+// What the instance gives a run besides its settings
+struct RunInput {
+  Network& network;
+  const PartitionRows& initialPartition;
+  // Of the file that the network was read from, if the settings do not name it
+  const InputIdentity& networkIdentity;
+};
+
+// One run: it prepares the network and its flow, runs the trials and leaves the search with the
+// best solution.
+class RunSession {
 public:
-  RunSession(InfomapBase& infomap, Network& network, TimingRegistry& timing) : m_infomap(infomap), m_search(infomap.m_search), m_control(infomap.m_runControl), m_config(infomap.getConfig()), m_network(network), m_timing(timing) {}
+  RunSession(PartitionSearch& search, RunControl& control, const RunInput& input, RunRecord& record, TimingRegistry& timing)
+      : m_search(search), m_control(control), m_config(search.getConfig()), m_input(input), m_network(input.network), m_record(record), m_timing(timing) {}
 
   RunResult run();
 
   /**
-   * Give the instance the tree of the best trial, if it holds the tree of another one.
+   * Give the search the tree of the best trial, if it holds the tree of another one.
    */
   void restoreBestTrial(const RunResult& result);
+
+  PartitionResult partitionResult() noexcept { return { m_search, m_network, m_record }; }
 
   // The size of the network that ran, also after a run from the command line has released it
   const RunReportNetwork& networkSize() const noexcept { return m_networkSize; }
@@ -61,7 +75,7 @@ private:
   void classifyNetwork();
   void calculateFlow();
   void initLeafNetwork();
-  void writeOutput(OutputPhase phase, const char* timerName);
+  void writeNetwork(OutputPhase phase, const char* timerName);
 
   // The trials read the nodes and links from the instance, and the output reads the names only
   void releaseNetwork();
@@ -102,15 +116,16 @@ private:
   void keepBestTrial(unsigned int trialIndex, RunResult& result);
 
   RunResult runParallelTrials();
-  std::unique_ptr<InfomapBase> makeTrialWorker() const;
-  void runParallelTrial(InfomapBase& worker, bool haveLeafNetwork, unsigned int trialIndex, BestOfParallelTrials& best);
-  void writeParallelTrial(InfomapBase& worker, unsigned int trialIndex);
+  std::unique_ptr<PartitionSearch> makeTrialWorker() const;
+  void runParallelTrial(PartitionSearch& search, bool haveLeafNetwork, unsigned int trialIndex, BestOfParallelTrials& best);
+  void writeParallelTrial(PartitionSearch& search, unsigned int trialIndex);
 
-  InfomapBase& m_infomap;
   PartitionSearch& m_search;
   RunControl& m_control;
   Config& m_config;
+  const RunInput m_input;
   Network& m_network;
+  RunRecord& m_record;
   TimingRegistry& m_timing;
   RunReportNetwork m_networkSize;
 

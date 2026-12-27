@@ -33,7 +33,7 @@ struct ProjectedLeaf {
 
 std::vector<ProjectedLeaf> leafRows(InfomapWrapper& im, bool states)
 {
-  infomap::OutputView view(im, im.network(), states);
+  infomap::OutputView view(im.result(), states);
   std::vector<ProjectedLeaf> rows;
   view.forEachLeaf(1, infomap::OutputLeafPolicy::HideBipartite, [&](const infomap::OutputLeafRow& row) {
     rows.push_back({ row.stateId, row.physicalId, row.layerId, row.moduleId, row.flow, row.name });
@@ -83,7 +83,7 @@ struct ModuleLinkRow {
 
 std::map<std::string, ModuleLinkRow> moduleLinkRows(InfomapWrapper& im)
 {
-  infomap::OutputView view(im, im.network(), false);
+  infomap::OutputView view(im.result(), false);
   std::map<std::string, ModuleLinkRow> rows;
   view.forEachModule([&](const infomap::OutputModuleRow& module) {
     rows[module.linkPathLabel] = { module.enterFlow, module.exitFlow, { module.links.begin(), module.links.end() } };
@@ -132,7 +132,7 @@ TEST_CASE("OutputView preserves multilayer layer ids in state projection [fast][
   auto im = infomap::test::makeRunningInfomap(
       [&](InfomapWrapper& infomap) { infomap::test::readNetworkFixture(infomap, "multilayer.net"); });
 
-  infomap::OutputView view(*im, im->network(), true);
+  infomap::OutputView view(im->result(), true);
   bool foundLayer = false;
   view.forEachLeaf(1, infomap::OutputLeafPolicy::HideBipartite, [&](const infomap::OutputLeafRow& row) {
     if (row.layerId != 0) {
@@ -150,7 +150,7 @@ TEST_CASE("OutputView applies bipartite leaf filtering [fast][core][output]")
       [&](InfomapWrapper& infomap) { infomap.readInputData(infomap::test::repoPath("examples/networks/bipartite.net")); });
   im->getConfig().hideBipartiteNodes = true;
 
-  infomap::OutputView view(*im, im->network(), false);
+  infomap::OutputView view(im->result(), false);
   std::vector<unsigned int> physicalIds;
   view.forEachLeaf(1, infomap::OutputLeafPolicy::HideBipartite, [&](const infomap::OutputLeafRow& row) {
     physicalIds.push_back(row.physicalId);
@@ -171,7 +171,7 @@ TEST_CASE("The tree header records how many trials produced it [fast][core][outp
 
   const std::string treePath = "trial_count_header.tree";
   std::remove(treePath.c_str());
-  infomap::writeTree(*im, im->network(), treePath, false);
+  infomap::writeTree(im->result(), treePath, false);
 
   const auto tree = infomap::test::readTextFile(treePath);
   CHECK(tree.find("# trials 3 of 3") != std::string::npos);
@@ -190,7 +190,7 @@ TEST_CASE("The tree header records the input fingerprint and the config fingerpr
 
   const std::string treePath = "input_fingerprint_header.tree";
   std::remove(treePath.c_str());
-  infomap::writeTree(*im, im->network(), treePath, false);
+  infomap::writeTree(im->result(), treePath, false);
   const auto tree = infomap::test::readTextFile(treePath);
   std::remove(treePath.c_str());
 
@@ -219,7 +219,7 @@ TEST_CASE("An in-memory network has no input identity, and its header says nothi
 
   const std::string treePath = "in_memory_header.tree";
   std::remove(treePath.c_str());
-  infomap::writeTree(*im, im->network(), treePath, false);
+  infomap::writeTree(im->result(), treePath, false);
   const auto tree = infomap::test::readTextFile(treePath);
   std::remove(treePath.c_str());
 
@@ -291,8 +291,8 @@ TEST_CASE("A node name with a quote survives the tree and csv writers [fast][cor
   std::remove(treePath.c_str());
   std::remove(csvPath.c_str());
 
-  infomap::writeTree(*im, im->network(), treePath, false);
-  infomap::writeCsvTree(*im, im->network(), csvPath, false);
+  infomap::writeTree(im->result(), treePath, false);
+  infomap::writeCsvTree(im->result(), csvPath, false);
 
   const auto tree = infomap::test::readTextFile(treePath);
   const auto csv = infomap::test::readTextFile(csvPath);
@@ -356,7 +356,7 @@ TEST_CASE("Bipartite hiding is decided per output, not by the flow-tree flag [fa
   // being told which file it was writing (#908).
   im->getConfig().printFlowTree = true;
 
-  infomap::OutputView view(*im, im->network(), false);
+  infomap::OutputView view(im->result(), false);
   auto physicalIdsWith = [&](infomap::OutputLeafPolicy policy) {
     std::vector<unsigned int> ids;
     view.forEachLeaf(1, policy, [&](const infomap::OutputLeafRow& row) { ids.push_back(row.physicalId); });
@@ -372,7 +372,7 @@ TEST_CASE("Bipartite hiding is decided per output, not by the flow-tree flag [fa
 TEST_CASE("OutputView owns module-link projection [fast][core][output]")
 {
   auto im = runTwoTriangles();
-  infomap::OutputView view(*im, im->network(), false);
+  infomap::OutputView view(im->result(), false);
 
   const auto moduleLinks = view.moduleLinks();
 
@@ -462,7 +462,7 @@ TEST_CASE("Module links are listed under the path of their module [fast][core][o
   auto im = infomap::test::makeRunningInfomap(addChain, "--no-infomap --cluster-data " + treePath);
   removeOutput(treePath);
 
-  infomap::OutputView view(*im, im->network(), false);
+  infomap::OutputView view(im->result(), false);
   unsigned int numModules = 0;
   view.forEachModule([&](const infomap::OutputModuleRow& module) {
     CAPTURE(module.linkPathLabel);
@@ -548,7 +548,7 @@ TEST_CASE("Module links under --flow-model undirdir are directed rows [fast][cor
 TEST_CASE("OutputView exposes serializable module rows for output adapters [fast][core][output]")
 {
   auto im = runTwoTriangles();
-  infomap::OutputView view(*im, im->network(), false);
+  infomap::OutputView view(im->result(), false);
 
   unsigned int numModules = 0;
   bool foundRoot = false;

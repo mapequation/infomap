@@ -11,9 +11,10 @@
 
 #include "Output.h"
 #include "OutputView.h"
+#include "PartitionResult.h"
+#include "PerLevelCodelength.h"
 #include "RowBuffer.h"
 #include "RunMetadata.h"
-#include "../core/InfomapBase.h"
 #include "../network/StateNetwork.h"
 #include "SafeFile.h"
 #include "../utils/convert.h"
@@ -173,40 +174,41 @@ namespace {
 
 } // namespace
 
-static std::string getOutputFilename(const InfomapBase& im, const std::string& filename, const std::string& ext, bool states)
+static std::string getOutputFilename(const PartitionResult& result, const std::string& filename, const std::string& ext, bool states)
 {
   if (!filename.empty()) {
     return filename;
   }
 
-  auto defaultFilename = im.getConfig().outDirectory + im.getConfig().outName;
+  auto defaultFilename = result.config().outDirectory + result.config().outName;
 
-  if (im.getConfig().haveMemory() && states) {
+  if (result.config().haveMemory() && states) {
     defaultFilename += "_states";
   }
 
   return defaultFilename + ext;
 }
 
-static std::string getOutputFileHeader(const InfomapBase& im, const StateNetwork& network, bool states)
+static std::string getOutputFileHeader(const PartitionResult& result, bool states)
 {
-  std::string bipartiteInfo = fmt::format(FMT_STRING("\n# bipartite start id {}"), network.bipartiteStartId());
+  const auto& run = result.run;
+  std::string bipartiteInfo = fmt::format(FMT_STRING("\n# bipartite start id {}"), result.network.bipartiteStartId());
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   std::string lossyInfo;
-  if (im.getConfig().lossy) {
-    const auto noise = im.noiseTopModules();
+  if (result.config().lossy) {
+    const auto noise = result.partition.noiseTopModules();
     std::string noiseStr;
     for (std::size_t i = 0; i < noise.size(); ++i)
       noiseStr += (i ? " " : "") + std::to_string(noise[i]);
     lossyInfo = fmt::format(FMT_STRING("\n# lossy lambda {:g} J {:g} rate {:g} distortion {:g} one-level lossless {:g}"
                                        "\n# noise modules {} of {}: {}"),
-                            im.getConfig().lossyLambda,
-                            im.codelength(),
-                            im.getLossyRate(),
-                            im.getLossyDistortion(),
-                            im.getLossyOneLevelLossless(),
+                            result.config().lossyLambda,
+                            result.partition.getHierarchicalCodelength(),
+                            result.partition.objective().getLossyRate(),
+                            result.partition.objective().getLossyDistortion(),
+                            result.partition.objective().getOneLevelLossless(),
                             noise.size(),
-                            im.numTopModules(),
+                            result.partition.numTopModules(),
                             noiseStr.empty() ? "(none)" : noiseStr);
   }
 #else
@@ -216,14 +218,14 @@ static std::string getOutputFileHeader(const InfomapBase& im, const StateNetwork
   // file (and which seed, above) produced it (#1026). Omitted lines mean the
   // file is unknown: an in-memory network, or an option not used.
   std::string provenanceInfo;
-  if (im.inputIdentity().known())
-    provenanceInfo += fmt::format(FMT_STRING("\n# input fingerprint {} ({} bytes)"), im.inputIdentity().hash, im.inputIdentity().size);
-  if (im.clusterDataIdentity().known())
-    provenanceInfo += fmt::format(FMT_STRING("\n# cluster data fingerprint {}"), im.clusterDataIdentity().hash);
-  if (im.metaDataIdentity().known())
-    provenanceInfo += fmt::format(FMT_STRING("\n# meta data fingerprint {}"), im.metaDataIdentity().hash);
-  if (!im.runConfigFingerprint().empty())
-    provenanceInfo += fmt::format(FMT_STRING("\n# config fingerprint {}"), im.runConfigFingerprint());
+  if (run.identities.input.known())
+    provenanceInfo += fmt::format(FMT_STRING("\n# input fingerprint {} ({} bytes)"), run.identities.input.hash, run.identities.input.size);
+  if (run.identities.clusterData.known())
+    provenanceInfo += fmt::format(FMT_STRING("\n# cluster data fingerprint {}"), run.identities.clusterData.hash);
+  if (run.identities.metaData.known())
+    provenanceInfo += fmt::format(FMT_STRING("\n# meta data fingerprint {}"), run.identities.metaData.hash);
+  if (!run.identities.configFingerprint.empty())
+    provenanceInfo += fmt::format(FMT_STRING("\n# config fingerprint {}"), run.identities.configFingerprint);
   return fmt::format(FMT_STRING("# v{}\n"
                                 "# ./Infomap {}\n"
                                 "# started at {}\n"
@@ -235,9 +237,9 @@ static std::string getOutputFileHeader(const InfomapBase& im, const StateNetwork
                                 "# relative codelength savings {:g}%\n"
                                 "# flow model {}"),
                      INFOMAP_VERSION,
-                     im.getConfig().parsedString,
-                     io::stringify(im.getStartDate()),
-                     im.getElapsedTime().getElapsedTimeInSec(),
+                     result.config().parsedString,
+                     io::stringify(run.startDate),
+                     run.elapsedTime.getElapsedTimeInSec(),
                      // Trials that actually produced this tree, against the budget that
                      // was asked for. An interrupted run leaves a complete, well-formed
                      // best-of-k artifact whose command line claims the full budget, and
@@ -245,36 +247,36 @@ static std::string getOutputFileHeader(const InfomapBase& im, const StateNetwork
                      // *.tree could not tell a 500-trial search from an aborted one
                      // (#906). Written on every artifact, so it needs no rewriting at
                      // interrupt time, when doing work is least reliable.
-                     im.codelengths().size(),
-                     im.getConfig().numTrials,
+                     run.codelengths.size(),
+                     result.config().numTrials,
                      // The effective seed, not whatever the user typed: the header
                      // echoes parsedString, so a run on the default seed published
                      // artifacts from which the one parameter reproducibility hinges
                      // on was unrecoverable (#1026). Per-trial seeds derive from
                      // base + offset + i, so the offset is part of the answer and is
                      // written when a shard is not the first.
-                     im.baseSeed(),
-                     im.getConfig().trialOffset == 0 ? std::string() : fmt::format(FMT_STRING(" offset {}"), im.getConfig().trialOffset),
-                     im.numLevels(),
-                     im.numTopModules(),
-                     im.codelength(),
-                     im.getRelativeCodelengthSavings() * 100,
-                     flowModelToString(im.getConfig().flowModel))
+                     run.seed(result.config()),
+                     result.config().trialOffset == 0 ? std::string() : fmt::format(FMT_STRING(" offset {}"), result.config().trialOffset),
+                     result.partition.maxTreeDepth(),
+                     result.partition.numTopModules(),
+                     result.partition.getHierarchicalCodelength(),
+                     result.partition.relativeCodelengthSavings() * 100,
+                     flowModelToString(result.config().flowModel))
       + provenanceInfo
-      + (im.getConfig().haveMemory() ? "\n# higher order" : "")
-      + (im.getConfig().haveMemory() ? states ? "\n# state level" : "\n# physical level" : "")
-      + (network.isBipartite() ? bipartiteInfo : "")
+      + (result.config().haveMemory() ? "\n# higher order" : "")
+      + (result.config().haveMemory() ? states ? "\n# state level" : "\n# physical level" : "")
+      + (result.network.isBipartite() ? bipartiteInfo : "")
       + lossyInfo;
 }
 
-std::string writeClu(InfomapBase& im, const StateNetwork& network, const std::string& filename, bool states, int moduleIndexLevel)
+std::string writeClu(const PartitionResult& result, const std::string& filename, bool states, int moduleIndexLevel)
 {
-  auto outputFilename = getOutputFilename(im, filename, ".clu", states);
-  SafeOutFile outFile { outputFilename, std::ios_base::out, im.getConfig().overwriteOutput() };
-  OutputView view(im, network, states);
+  auto outputFilename = getOutputFilename(result, filename, ".clu", states);
+  SafeOutFile outFile { outputFilename, std::ios_base::out, result.config().overwriteOutput() };
+  OutputView view(result, states);
 
   outFile << std::setprecision(9);
-  outFile << getOutputFileHeader(im, network, states) << "\n";
+  outFile << getOutputFileHeader(result, states) << "\n";
   outFile << "# module level " << moduleIndexLevel << "\n";
   outFile << std::resetiosflags(std::ios::floatfield) << std::setprecision(6);
 
@@ -303,12 +305,12 @@ std::string writeClu(InfomapBase& im, const StateNetwork& network, const std::st
   return outputFilename;
 }
 
-static void writeTree(InfomapBase& im, const StateNetwork& network, std::ostream& outStream, bool states, OutputLeafPolicy leafPolicy)
+static void writeTree(const PartitionResult& result, std::ostream& outStream, bool states, OutputLeafPolicy leafPolicy)
 {
   auto oldPrecision = outStream.precision();
-  OutputView view(im, network, states);
+  OutputView view(result, states);
   outStream << std::setprecision(9);
-  outStream << getOutputFileHeader(im, network, states) << "\n";
+  outStream << getOutputFileHeader(result, states) << "\n";
   outStream << std::setprecision(6);
 
   if (states) {
@@ -338,16 +340,16 @@ static void writeTree(InfomapBase& im, const StateNetwork& network, std::ostream
   outStream.precision(oldPrecision);
 }
 
-static void writeTreeLinks(InfomapBase& im, std::ostream& outStream, bool states)
+static void writeTreeLinks(const PartitionResult& result, std::ostream& outStream, bool states)
 {
   auto oldPrecision = outStream.precision();
   outStream << std::setprecision(6);
 
-  OutputView view(im, im.network(), states);
+  OutputView view(result, states);
 
   // Follow the clustering, not the flow: under --flow-model undirdir the flow is
   // undirected but the rows are directed flows, like the enter/exit flow beside them.
-  const bool undirected = im.getConfig().isUndirectedClustering();
+  const bool undirected = result.config().isUndirectedClustering();
   outStream << "*Links " << (undirected ? "undirected" : "directed") << "\n";
   if (undirected)
     outStream << "# link flow is both directions combined, one row per module pair\n";
@@ -365,10 +367,10 @@ static void writeTreeLinks(InfomapBase& im, std::ostream& outStream, bool states
   outStream.precision(oldPrecision);
 }
 
-static void writeNewickTree(InfomapBase& im, std::ostream& outStream, bool states)
+static void writeNewickTree(const PartitionResult& result, std::ostream& outStream, bool states)
 {
   auto oldPrecision = outStream.precision();
-  OutputView view(im, im.network(), states);
+  OutputView view(result, states);
   outStream << std::setprecision(6);
 
   auto isRoot = true;
@@ -413,61 +415,60 @@ static void writeNewickTree(InfomapBase& im, std::ostream& outStream, bool state
   outStream.precision(oldPrecision);
 }
 
-static void writeJsonTree(InfomapBase& im, const StateNetwork& network, std::ostream& outStream, bool states, bool writeLinks)
+static void writeJsonTree(const PartitionResult& result, std::ostream& outStream, bool states, bool writeLinks)
 {
-  OutputView view(im, network, states);
-  std::vector<detail::PerLevelStat> perLevelStats;
-  aggregatePerLevelCodelength(im.root(), perLevelStats);
+  OutputView view(result, states);
+  const auto& run = result.run;
 
   Json json;
   json["version"] = std::string("v") + INFOMAP_VERSION;
-  json["args"] = im.getConfig().parsedString;
-  json["startedAt"] = io::stringify(im.getStartDate());
-  json["completedIn"] = im.getElapsedTime().getElapsedTimeInSec();
-  json["codelength"] = im.codelength();
+  json["args"] = result.config().parsedString;
+  json["startedAt"] = io::stringify(run.startDate);
+  json["completedIn"] = run.elapsedTime.getElapsedTimeInSec();
+  json["codelength"] = result.partition.getHierarchicalCodelength();
   // See the text header: the effective seed, and the trial counts the text header
   // has had since #906 but this output never carried (#1026).
-  json["seed"] = im.baseSeed();
-  if (im.getConfig().trialOffset != 0) {
-    json["trialOffset"] = im.getConfig().trialOffset;
+  json["seed"] = run.seed(result.config());
+  if (result.config().trialOffset != 0) {
+    json["trialOffset"] = result.config().trialOffset;
   }
-  json["trials"] = im.codelengths().size();
-  json["numTrials"] = im.getConfig().numTrials;
+  json["trials"] = run.codelengths.size();
+  json["numTrials"] = result.config().numTrials;
   // The same identity the text header carries (#1026); absent when unknown.
-  if (!im.runConfigFingerprint().empty())
-    json["configFingerprint"] = im.runConfigFingerprint();
-  if (im.inputIdentity().known())
-    json["input"] = Json::parse(inputIdentityJson(im.inputIdentity()));
-  if (im.clusterDataIdentity().known())
-    json["clusterData"] = Json::parse(inputIdentityJson(im.clusterDataIdentity()));
-  if (im.metaDataIdentity().known())
-    json["metaData"] = Json::parse(inputIdentityJson(im.metaDataIdentity()));
-  json["numLevels"] = im.numLevels();
-  json["numTopModules"] = im.numTopModules();
+  if (!run.identities.configFingerprint.empty())
+    json["configFingerprint"] = run.identities.configFingerprint;
+  if (run.identities.input.known())
+    json["input"] = Json::parse(inputIdentityJson(run.identities.input));
+  if (run.identities.clusterData.known())
+    json["clusterData"] = Json::parse(inputIdentityJson(run.identities.clusterData));
+  if (run.identities.metaData.known())
+    json["metaData"] = Json::parse(inputIdentityJson(run.identities.metaData));
+  json["numLevels"] = result.partition.maxTreeDepth();
+  json["numTopModules"] = result.partition.numTopModules();
 
   Json numModules = Json::array();
-  for (const auto& perLevelStat : perLevelStats) {
-    numModules.push_back(perLevelStat.numModules);
+  for (const auto& level : perLevelCodelength(result.root())) {
+    numModules.push_back(level.numModules);
   }
   json["numModules"] = std::move(numModules);
-  json["relativeCodelengthSavings"] = im.getRelativeCodelengthSavings();
+  json["relativeCodelengthSavings"] = result.partition.relativeCodelengthSavings();
   // Like the .ftree *Links header: undirdir is clustered, and its module links written, as directed.
-  json["directed"] = !im.getConfig().isUndirectedClustering();
-  json["flowModel"] = flowModelToString(im.getConfig().flowModel);
-  json["higherOrder"] = im.getConfig().haveMemory();
+  json["directed"] = !result.config().isUndirectedClustering();
+  json["flowModel"] = flowModelToString(result.config().flowModel);
+  json["higherOrder"] = result.config().haveMemory();
 
-  if (im.getConfig().haveMemory()) {
+  if (result.config().haveMemory()) {
     json["stateLevel"] = states;
   }
 
-  if (im.getConfig().isBipartite()) {
-    json["bipartiteStartId"] = network.bipartiteStartId();
+  if (result.config().isBipartite()) {
+    json["bipartiteStartId"] = result.network.bipartiteStartId();
   }
 
   writeJsonObjectPrefix(outStream, json);
   outStream << ",\"nodes\":[";
 
-  const auto& metaData = network.metaData();
+  const auto& metaData = result.network.metaData();
   auto metadataJson = [&metaData](auto nodeId) {
     Json metadata;
     const auto metaIt = metaData.find(nodeId);
@@ -493,7 +494,7 @@ static void writeJsonTree(InfomapBase& im, const StateNetwork& network, std::ost
       node.endRow();
     });
   } else {
-    const unsigned int numModuleLevels = im.haveModules() ? im.maxTreeDepth() - 1 : 0;
+    const unsigned int numModuleLevels = result.partition.haveModules() ? result.partition.maxTreeDepth() - 1 : 0;
     const auto modulesOfLeaves = view.multilevelModules(numModuleLevels, OutputLeafPolicy::HideBipartite);
     auto leafModules = modulesOfLeaves.cbegin();
     std::vector<unsigned int> modules { 1 };
@@ -565,10 +566,10 @@ static void writeJsonTree(InfomapBase& im, const StateNetwork& network, std::ost
   outStream << "]}";
 }
 
-static void writeCsvTree(InfomapBase& im, const StateNetwork& network, std::ostream& outStream, bool states)
+static void writeCsvTree(const PartitionResult& result, std::ostream& outStream, bool states)
 {
   auto oldPrecision = outStream.precision();
-  OutputView view(im, network, states);
+  OutputView view(result, states);
   outStream << std::setprecision(6);
 
   outStream << "path,flow,name,";
@@ -604,77 +605,72 @@ static void writeCsvTree(InfomapBase& im, const StateNetwork& network, std::ostr
   outStream.precision(oldPrecision);
 }
 
-std::string writeTree(InfomapBase& im, const StateNetwork& network, const std::string& filename, bool states)
+std::string writeTree(const PartitionResult& result, const std::string& filename, bool states)
 {
-  auto outputFilename = getOutputFilename(im, filename, ".tree", states);
-  SafeOutFile outFile { outputFilename, std::ios_base::out, im.getConfig().overwriteOutput() };
+  auto outputFilename = getOutputFilename(result, filename, ".tree", states);
+  SafeOutFile outFile { outputFilename, std::ios_base::out, result.config().overwriteOutput() };
   // The .tree honours --hide-bipartite-nodes; only the flow tree below needs the
   // feature nodes kept, and deciding it here rather than from the global printFlowTree
   // flag is what stops --ftree from un-hiding them in this file too (#908).
-  writeTree(im, network, outFile, states, OutputLeafPolicy::HideBipartite);
+  writeTree(result, outFile, states, OutputLeafPolicy::HideBipartite);
   outFile.commit();
   return outputFilename;
 }
 
-std::string writeFlowTree(InfomapBase& im, const StateNetwork& network, const std::string& filename, bool states)
+std::string writeFlowTree(const PartitionResult& result, const std::string& filename, bool states)
 {
-  auto outputFilename = getOutputFilename(im, filename, ".ftree", states);
-  SafeOutFile outFile { outputFilename, std::ios_base::out, im.getConfig().overwriteOutput() };
+  auto outputFilename = getOutputFilename(result, filename, ".ftree", states);
+  SafeOutFile outFile { outputFilename, std::ios_base::out, result.config().overwriteOutput() };
   // The link section refers to the feature nodes, so they stay in this file.
-  writeTree(im, network, outFile, states, OutputLeafPolicy::KeepBipartite);
-  writeTreeLinks(im, outFile, states);
+  writeTree(result, outFile, states, OutputLeafPolicy::KeepBipartite);
+  writeTreeLinks(result, outFile, states);
   outFile.commit();
   return outputFilename;
 }
 
-std::string writeNewickTree(InfomapBase& im, const std::string& filename, bool states)
+std::string writeNewickTree(const PartitionResult& result, const std::string& filename, bool states)
 {
-  auto outputFilename = getOutputFilename(im, filename, ".nwk", states);
-  SafeOutFile outFile { outputFilename, std::ios_base::out, im.getConfig().overwriteOutput() };
-  writeNewickTree(im, outFile, states);
+  auto outputFilename = getOutputFilename(result, filename, ".nwk", states);
+  SafeOutFile outFile { outputFilename, std::ios_base::out, result.config().overwriteOutput() };
+  writeNewickTree(result, outFile, states);
   outFile.commit();
   return outputFilename;
 }
 
-std::string writeJsonTree(InfomapBase& im, const StateNetwork& network, const std::string& filename, bool states, bool writeLinks)
+std::string writeJsonTree(const PartitionResult& result, const std::string& filename, bool states, bool writeLinks)
 {
-  auto outputFilename = getOutputFilename(im, filename, ".json", states);
-  SafeOutFile outFile { outputFilename, std::ios_base::out, im.getConfig().overwriteOutput() };
-  writeJsonTree(im, network, outFile, states, writeLinks);
+  auto outputFilename = getOutputFilename(result, filename, ".json", states);
+  SafeOutFile outFile { outputFilename, std::ios_base::out, result.config().overwriteOutput() };
+  writeJsonTree(result, outFile, states, writeLinks);
   outFile.commit();
   return outputFilename;
 }
 
-std::string writeCsvTree(InfomapBase& im, const StateNetwork& network, const std::string& filename, bool states)
+std::string writeCsvTree(const PartitionResult& result, const std::string& filename, bool states)
 {
-  auto outputFilename = getOutputFilename(im, filename, ".csv", states);
-  SafeOutFile outFile { outputFilename, std::ios_base::out, im.getConfig().overwriteOutput() };
-  writeCsvTree(im, network, outFile, states);
+  auto outputFilename = getOutputFilename(result, filename, ".csv", states);
+  SafeOutFile outFile { outputFilename, std::ios_base::out, result.config().overwriteOutput() };
+  writeCsvTree(result, outFile, states);
   outFile.commit();
   return outputFilename;
 }
 
-} // namespace infomap
-
-namespace infomap {
-
-std::string provenanceJson(const InfomapBase& im)
+std::string provenanceJson(const Config& config, const RunRecord& run)
 {
   Json json;
   json["version"] = std::string("v") + INFOMAP_VERSION;
-  json["args"] = im.getConfig().parsedString;
-  json["seed"] = im.baseSeed();
-  json["trialOffset"] = im.getConfig().trialOffset;
-  json["trials"] = im.codelengths().size();
-  json["numTrials"] = im.getConfig().numTrials;
-  const auto canonicalConfig = canonicalConfigJson(im.getConfig());
-  json["config"] = Json::parse(canonicalConfig);
+  json["args"] = config.parsedString;
+  json["seed"] = run.seed(config);
+  json["trialOffset"] = config.trialOffset;
+  json["trials"] = run.codelengths.size();
+  json["numTrials"] = config.numTrials;
+  json["config"] = Json::parse(canonicalConfigJson(config));
   // The run's captured fingerprint when a run has happened, else computed from
   // the live config so a not-yet-run instance still reports what it would run.
-  json["configFingerprint"] = im.runConfigFingerprint().empty() ? configFingerprint(im.getConfig()) : im.runConfigFingerprint();
-  json["input"] = Json::parse(inputIdentityJson(im.inputIdentity()));
-  json["clusterData"] = Json::parse(inputIdentityJson(im.clusterDataIdentity()));
-  json["metaData"] = Json::parse(inputIdentityJson(im.metaDataIdentity()));
+  json["configFingerprint"] = run.identities.configFingerprint.empty() ? configFingerprint(config) : run.identities.configFingerprint;
+  json["input"] = Json::parse(inputIdentityJson(run.identities.input));
+  json["clusterData"] = Json::parse(inputIdentityJson(run.identities.clusterData));
+  json["metaData"] = Json::parse(inputIdentityJson(run.identities.metaData));
   return json.dump();
 }
 
