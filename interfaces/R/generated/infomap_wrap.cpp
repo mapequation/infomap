@@ -1367,50 +1367,49 @@ SWIGINTERN void SWIG_R_Raise(SEXP obj, const char *msg) {
 #define SWIGTYPE_p_infomap__InfomapModuleIterator swig_types[44]
 #define SWIGTYPE_p_infomap__InfomapParentIterator swig_types[45]
 #define SWIGTYPE_p_infomap__InfomapWrapper swig_types[46]
-#define SWIGTYPE_p_infomap__LayerNode swig_types[47]
-#define SWIGTYPE_p_infomap__MemDeltaFlow swig_types[48]
-#define SWIGTYPE_p_infomap__Network swig_types[49]
-#define SWIGTYPE_p_infomap__PhysData swig_types[50]
-#define SWIGTYPE_p_infomap__StateNetwork swig_types[51]
-#define SWIGTYPE_p_infomap__StateNetwork__PhysNode swig_types[52]
-#define SWIGTYPE_p_infomap__StateNetwork__StateNode swig_types[53]
-#define SWIGTYPE_p_infomap__detail__PartitionQueue swig_types[54]
-#define SWIGTYPE_p_infomap__detail__PerLevelStat swig_types[55]
-#define SWIGTYPE_p_infomap_iterator_wrapper swig_types[56]
-#define SWIGTYPE_p_key_type swig_types[57]
-#define SWIGTYPE_p_leaf_node_iterator swig_types[58]
-#define SWIGTYPE_p_mapped_type swig_types[59]
-#define SWIGTYPE_p_post_depth_first_iterator swig_types[60]
-#define SWIGTYPE_p_second_type swig_types[61]
-#define SWIGTYPE_p_size_t swig_types[62]
-#define SWIGTYPE_p_size_type swig_types[63]
-#define SWIGTYPE_p_std__allocatorT_double_t swig_types[64]
-#define SWIGTYPE_p_std__allocatorT_std__pairT_std__pairT_unsigned_int_unsigned_int_t_const_double_t_t swig_types[65]
-#define SWIGTYPE_p_std__allocatorT_unsigned_int_t swig_types[66]
-#define SWIGTYPE_p_std__dequeT_infomap__InfoNode_p_std__allocatorT_infomap__InfoNode_p_t_t__size_type swig_types[67]
-#define SWIGTYPE_p_std__dequeT_unsigned_int_t swig_types[68]
-#define SWIGTYPE_p_std__invalid_argument swig_types[69]
-#define SWIGTYPE_p_std__lessT_std__pairT_unsigned_int_unsigned_int_t_t swig_types[70]
-#define SWIGTYPE_p_std__mapT_std__pairT_unsigned_int_unsigned_int_t_double_t swig_types[71]
-#define SWIGTYPE_p_std__mapT_unsigned_int_double_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_double_t_t_t swig_types[72]
-#define SWIGTYPE_p_std__mapT_unsigned_int_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t_t_t_t swig_types[73]
-#define SWIGTYPE_p_std__mapT_unsigned_int_std__vectorT_int_std__allocatorT_int_t_t_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__vectorT_int_std__allocatorT_int_t_t_t_t_t swig_types[74]
-#define SWIGTYPE_p_std__ostream swig_types[75]
-#define SWIGTYPE_p_std__out_of_range swig_types[76]
-#define SWIGTYPE_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t swig_types[77]
-#define SWIGTYPE_p_std__pairT_IdMapT_std__string_t__iterator_bool_t swig_types[78]
-#define SWIGTYPE_p_std__pairT_unsigned_int_unsigned_int_t swig_types[79]
-#define SWIGTYPE_p_std__string swig_types[80]
-#define SWIGTYPE_p_std__vectorT_ParsedOption_std__allocatorT_ParsedOption_t_t swig_types[81]
-#define SWIGTYPE_p_std__vectorT_double_t swig_types[82]
-#define SWIGTYPE_p_std__vectorT_infomap__InfoNode_p_std__allocatorT_infomap__InfoNode_p_t_t swig_types[83]
-#define SWIGTYPE_p_std__vectorT_infomap__detail__PerLevelStat_std__allocatorT_infomap__detail__PerLevelStat_t_t swig_types[84]
-#define SWIGTYPE_p_std__vectorT_std__string_t swig_types[85]
-#define SWIGTYPE_p_std__vectorT_unsigned_int_t swig_types[86]
-#define SWIGTYPE_p_tree_iterator swig_types[87]
-#define SWIGTYPE_p_value_type swig_types[88]
-static swig_type_info *swig_types[90];
-static swig_module_info swig_module = {swig_types, 89, 0, 0, 0, 0};
+#define SWIGTYPE_p_infomap__MemDeltaFlow swig_types[47]
+#define SWIGTYPE_p_infomap__Network swig_types[48]
+#define SWIGTYPE_p_infomap__PhysData swig_types[49]
+#define SWIGTYPE_p_infomap__StateNetwork swig_types[50]
+#define SWIGTYPE_p_infomap__StateNetwork__PhysNode swig_types[51]
+#define SWIGTYPE_p_infomap__StateNetwork__StateNode swig_types[52]
+#define SWIGTYPE_p_infomap__detail__PartitionQueue swig_types[53]
+#define SWIGTYPE_p_infomap__detail__PerLevelStat swig_types[54]
+#define SWIGTYPE_p_infomap_iterator_wrapper swig_types[55]
+#define SWIGTYPE_p_key_type swig_types[56]
+#define SWIGTYPE_p_leaf_node_iterator swig_types[57]
+#define SWIGTYPE_p_mapped_type swig_types[58]
+#define SWIGTYPE_p_post_depth_first_iterator swig_types[59]
+#define SWIGTYPE_p_second_type swig_types[60]
+#define SWIGTYPE_p_size_t swig_types[61]
+#define SWIGTYPE_p_size_type swig_types[62]
+#define SWIGTYPE_p_std__allocatorT_double_t swig_types[63]
+#define SWIGTYPE_p_std__allocatorT_std__pairT_std__pairT_unsigned_int_unsigned_int_t_const_double_t_t swig_types[64]
+#define SWIGTYPE_p_std__allocatorT_unsigned_int_t swig_types[65]
+#define SWIGTYPE_p_std__dequeT_infomap__InfoNode_p_std__allocatorT_infomap__InfoNode_p_t_t__size_type swig_types[66]
+#define SWIGTYPE_p_std__dequeT_unsigned_int_t swig_types[67]
+#define SWIGTYPE_p_std__invalid_argument swig_types[68]
+#define SWIGTYPE_p_std__lessT_std__pairT_unsigned_int_unsigned_int_t_t swig_types[69]
+#define SWIGTYPE_p_std__mapT_std__pairT_unsigned_int_unsigned_int_t_double_t swig_types[70]
+#define SWIGTYPE_p_std__mapT_unsigned_int_double_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_double_t_t_t swig_types[71]
+#define SWIGTYPE_p_std__mapT_unsigned_int_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__mapT_unsigned_int_unsigned_int_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_unsigned_int_t_t_t_t_t_t swig_types[72]
+#define SWIGTYPE_p_std__mapT_unsigned_int_std__vectorT_int_std__allocatorT_int_t_t_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__vectorT_int_std__allocatorT_int_t_t_t_t_t swig_types[73]
+#define SWIGTYPE_p_std__ostream swig_types[74]
+#define SWIGTYPE_p_std__out_of_range swig_types[75]
+#define SWIGTYPE_p_std__pairT_IdMapT_infomap__StateNetwork__StateNode_t__iterator_bool_t swig_types[76]
+#define SWIGTYPE_p_std__pairT_IdMapT_std__string_t__iterator_bool_t swig_types[77]
+#define SWIGTYPE_p_std__pairT_unsigned_int_unsigned_int_t swig_types[78]
+#define SWIGTYPE_p_std__string swig_types[79]
+#define SWIGTYPE_p_std__vectorT_ParsedOption_std__allocatorT_ParsedOption_t_t swig_types[80]
+#define SWIGTYPE_p_std__vectorT_double_t swig_types[81]
+#define SWIGTYPE_p_std__vectorT_infomap__InfoNode_p_std__allocatorT_infomap__InfoNode_p_t_t swig_types[82]
+#define SWIGTYPE_p_std__vectorT_infomap__detail__PerLevelStat_std__allocatorT_infomap__detail__PerLevelStat_t_t swig_types[83]
+#define SWIGTYPE_p_std__vectorT_std__string_t swig_types[84]
+#define SWIGTYPE_p_std__vectorT_unsigned_int_t swig_types[85]
+#define SWIGTYPE_p_tree_iterator swig_types[86]
+#define SWIGTYPE_p_value_type swig_types[87]
+static swig_type_info *swig_types[89];
+static swig_module_info swig_module = {swig_types, 88, 0, 0, 0, 0};
 #define SWIG_TypeQuery(name) SWIG_TypeQueryModule(&swig_module, &swig_module, name)
 #define SWIG_MangledTypeQuery(name) SWIG_MangledTypeQueryModule(&swig_module, &swig_module, name)
 
@@ -34238,76 +34237,6 @@ R_swig_Network_generateStateNetworkFromMultilayer ( SEXP self)
 
 
 SWIGEXPORT SEXP
-R_swig_Network_generateStateNetworkFromMultilayerWithInterLinks ( SEXP self)
-{
-  {
-    infomap::Network *arg1 = 0 ;
-    void *argp1 = 0 ;
-    int res1 = 0 ;
-    unsigned int r_nprotect = 0;
-    SEXP r_ans = R_NilValue ;
-    VMAXTYPE r_vmax = vmaxget() ;
-    
-    res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
-    if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_generateStateNetworkFromMultilayerWithInterLinks" "', argument " "1"" of type '" "infomap::Network *""'"); 
-    }
-    arg1 = reinterpret_cast< infomap::Network * >(argp1);
-    {
-      try {
-        (arg1)->generateStateNetworkFromMultilayerWithInterLinks();
-      } catch (const std::exception& e) {
-        SWIG_exception(SWIG_RuntimeError, e.what());
-      }
-    }
-    r_ans = R_NilValue;
-    vmaxset(r_vmax);
-    if(r_nprotect)  Rf_unprotect(r_nprotect);
-    
-    return r_ans;
-    fail: SWIGUNUSED;
-  }
-  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
-  return R_NilValue;
-}
-
-
-SWIGEXPORT SEXP
-R_swig_Network_generateStateNetworkFromMultilayerWithSimulatedInterLinks ( SEXP self)
-{
-  {
-    infomap::Network *arg1 = 0 ;
-    void *argp1 = 0 ;
-    int res1 = 0 ;
-    unsigned int r_nprotect = 0;
-    SEXP r_ans = R_NilValue ;
-    VMAXTYPE r_vmax = vmaxget() ;
-    
-    res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__Network, 0 |  0 );
-    if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_generateStateNetworkFromMultilayerWithSimulatedInterLinks" "', argument " "1"" of type '" "infomap::Network *""'"); 
-    }
-    arg1 = reinterpret_cast< infomap::Network * >(argp1);
-    {
-      try {
-        (arg1)->generateStateNetworkFromMultilayerWithSimulatedInterLinks();
-      } catch (const std::exception& e) {
-        SWIG_exception(SWIG_RuntimeError, e.what());
-      }
-    }
-    r_ans = R_NilValue;
-    vmaxset(r_vmax);
-    if(r_nprotect)  Rf_unprotect(r_nprotect);
-    
-    return r_ans;
-    fail: SWIGUNUSED;
-  }
-  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
-  return R_NilValue;
-}
-
-
-SWIGEXPORT SEXP
 R_swig_Network_addMultilayerNode__SWIG_0 ( SEXP self, SEXP layerId, SEXP physicalId, SEXP weight, SEXP s_swig_copy)
 {
   {
@@ -35220,334 +35149,6 @@ R_swig_Network_addMetaData__SWIG_1 ( SEXP self, SEXP nodeId, SEXP metaData)
     return r_ans;
     fail: SWIGUNUSED;
     if (SWIG_IsNewObj(res3)) delete arg3;
-  }
-  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
-  return R_NilValue;
-}
-
-
-SWIGEXPORT SEXP
-R_swig_LayerNode_layer_set ( SEXP self, SEXP s_layer)
-{
-  {
-    infomap::LayerNode *arg1 = 0 ;
-    unsigned int arg2 ;
-    void *argp1 = 0 ;
-    int res1 = 0 ;
-    int val2 ;
-    int ecode2 = 0 ;
-    unsigned int r_nprotect = 0;
-    SEXP r_ans = R_NilValue ;
-    VMAXTYPE r_vmax = vmaxget() ;
-    
-    res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__LayerNode, 0 |  0 );
-    if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "LayerNode_layer_set" "', argument " "1"" of type '" "infomap::LayerNode *""'"); 
-    }
-    arg1 = reinterpret_cast< infomap::LayerNode * >(argp1);
-    ecode2 = SWIG_AsVal_int(s_layer, &val2);
-    if (!SWIG_IsOK(ecode2)) {
-      SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "LayerNode_layer_set" "', argument " "2"" of type '" "unsigned int""'");
-    } 
-    arg2 = static_cast< unsigned int >(val2);
-    if (arg1) (arg1)->layer = arg2;
-    r_ans = R_NilValue;
-    vmaxset(r_vmax);
-    if(r_nprotect)  Rf_unprotect(r_nprotect);
-    
-    return r_ans;
-    fail: SWIGUNUSED;
-  }
-  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
-  return R_NilValue;
-}
-
-
-SWIGEXPORT SEXP
-R_swig_LayerNode_layer_get ( SEXP self, SEXP s_swig_copy)
-{
-  {
-    unsigned int result;
-    infomap::LayerNode *arg1 = 0 ;
-    void *argp1 = 0 ;
-    int res1 = 0 ;
-    unsigned int r_nprotect = 0;
-    SEXP r_ans = R_NilValue ;
-    VMAXTYPE r_vmax = vmaxget() ;
-    
-    res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__LayerNode, 0 |  0 );
-    if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "LayerNode_layer_get" "', argument " "1"" of type '" "infomap::LayerNode *""'"); 
-    }
-    arg1 = reinterpret_cast< infomap::LayerNode * >(argp1);
-    result = (unsigned int) ((arg1)->layer);
-    r_ans = SWIG_From_int(static_cast< int >(result));
-    vmaxset(r_vmax);
-    if(r_nprotect)  Rf_unprotect(r_nprotect);
-    
-    return r_ans;
-    fail: SWIGUNUSED;
-  }
-  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
-  return R_NilValue;
-}
-
-
-SWIGEXPORT SEXP
-R_swig_LayerNode_node_set ( SEXP self, SEXP s_node)
-{
-  {
-    infomap::LayerNode *arg1 = 0 ;
-    unsigned int arg2 ;
-    void *argp1 = 0 ;
-    int res1 = 0 ;
-    int val2 ;
-    int ecode2 = 0 ;
-    unsigned int r_nprotect = 0;
-    SEXP r_ans = R_NilValue ;
-    VMAXTYPE r_vmax = vmaxget() ;
-    
-    res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__LayerNode, 0 |  0 );
-    if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "LayerNode_node_set" "', argument " "1"" of type '" "infomap::LayerNode *""'"); 
-    }
-    arg1 = reinterpret_cast< infomap::LayerNode * >(argp1);
-    ecode2 = SWIG_AsVal_int(s_node, &val2);
-    if (!SWIG_IsOK(ecode2)) {
-      SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "LayerNode_node_set" "', argument " "2"" of type '" "unsigned int""'");
-    } 
-    arg2 = static_cast< unsigned int >(val2);
-    if (arg1) (arg1)->node = arg2;
-    r_ans = R_NilValue;
-    vmaxset(r_vmax);
-    if(r_nprotect)  Rf_unprotect(r_nprotect);
-    
-    return r_ans;
-    fail: SWIGUNUSED;
-  }
-  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
-  return R_NilValue;
-}
-
-
-SWIGEXPORT SEXP
-R_swig_LayerNode_node_get ( SEXP self, SEXP s_swig_copy)
-{
-  {
-    unsigned int result;
-    infomap::LayerNode *arg1 = 0 ;
-    void *argp1 = 0 ;
-    int res1 = 0 ;
-    unsigned int r_nprotect = 0;
-    SEXP r_ans = R_NilValue ;
-    VMAXTYPE r_vmax = vmaxget() ;
-    
-    res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__LayerNode, 0 |  0 );
-    if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "LayerNode_node_get" "', argument " "1"" of type '" "infomap::LayerNode *""'"); 
-    }
-    arg1 = reinterpret_cast< infomap::LayerNode * >(argp1);
-    result = (unsigned int) ((arg1)->node);
-    r_ans = SWIG_From_int(static_cast< int >(result));
-    vmaxset(r_vmax);
-    if(r_nprotect)  Rf_unprotect(r_nprotect);
-    
-    return r_ans;
-    fail: SWIGUNUSED;
-  }
-  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
-  return R_NilValue;
-}
-
-
-SWIGEXPORT SEXP
-R_swig_new_LayerNode__SWIG_0 ( SEXP layer, SEXP node)
-{
-  {
-    infomap::LayerNode *result = 0 ;
-    unsigned int arg1 ;
-    unsigned int arg2 ;
-    int val1 ;
-    int ecode1 = 0 ;
-    int val2 ;
-    int ecode2 = 0 ;
-    unsigned int r_nprotect = 0;
-    SEXP r_ans = R_NilValue ;
-    VMAXTYPE r_vmax = vmaxget() ;
-    
-    ecode1 = SWIG_AsVal_int(layer, &val1);
-    if (!SWIG_IsOK(ecode1)) {
-      SWIG_exception_fail(SWIG_ArgError(ecode1), "in method '" "new_LayerNode" "', argument " "1"" of type '" "unsigned int""'");
-    } 
-    arg1 = static_cast< unsigned int >(val1);
-    ecode2 = SWIG_AsVal_int(node, &val2);
-    if (!SWIG_IsOK(ecode2)) {
-      SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "new_LayerNode" "', argument " "2"" of type '" "unsigned int""'");
-    } 
-    arg2 = static_cast< unsigned int >(val2);
-    {
-      try {
-        result = (infomap::LayerNode *)new infomap::LayerNode(arg1,arg2);
-      } catch (const std::exception& e) {
-        SWIG_exception(SWIG_RuntimeError, e.what());
-      }
-    }
-    r_ans = SWIG_R_NewPointerObj(SWIG_as_voidptr(result), SWIGTYPE_p_infomap__LayerNode, SWIG_POINTER_OWN |  0 );
-    vmaxset(r_vmax);
-    if(r_nprotect)  Rf_unprotect(r_nprotect);
-    
-    return r_ans;
-    fail: SWIGUNUSED;
-  }
-  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
-  return R_NilValue;
-}
-
-
-SWIGEXPORT SEXP
-R_swig_new_LayerNode__SWIG_1 ( SEXP layer)
-{
-  {
-    infomap::LayerNode *result = 0 ;
-    unsigned int arg1 ;
-    int val1 ;
-    int ecode1 = 0 ;
-    unsigned int r_nprotect = 0;
-    SEXP r_ans = R_NilValue ;
-    VMAXTYPE r_vmax = vmaxget() ;
-    
-    ecode1 = SWIG_AsVal_int(layer, &val1);
-    if (!SWIG_IsOK(ecode1)) {
-      SWIG_exception_fail(SWIG_ArgError(ecode1), "in method '" "new_LayerNode" "', argument " "1"" of type '" "unsigned int""'");
-    } 
-    arg1 = static_cast< unsigned int >(val1);
-    {
-      try {
-        result = (infomap::LayerNode *)new infomap::LayerNode(arg1);
-      } catch (const std::exception& e) {
-        SWIG_exception(SWIG_RuntimeError, e.what());
-      }
-    }
-    r_ans = SWIG_R_NewPointerObj(SWIG_as_voidptr(result), SWIGTYPE_p_infomap__LayerNode, SWIG_POINTER_OWN |  0 );
-    vmaxset(r_vmax);
-    if(r_nprotect)  Rf_unprotect(r_nprotect);
-    
-    return r_ans;
-    fail: SWIGUNUSED;
-  }
-  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
-  return R_NilValue;
-}
-
-
-SWIGEXPORT SEXP
-R_swig_new_LayerNode__SWIG_2 ( )
-{
-  {
-    infomap::LayerNode *result = 0 ;
-    unsigned int r_nprotect = 0;
-    SEXP r_ans = R_NilValue ;
-    VMAXTYPE r_vmax = vmaxget() ;
-    
-    {
-      try {
-        result = (infomap::LayerNode *)new infomap::LayerNode();
-      } catch (const std::exception& e) {
-        SWIG_exception(SWIG_RuntimeError, e.what());
-      }
-    }
-    r_ans = SWIG_R_NewPointerObj(SWIG_as_voidptr(result), SWIGTYPE_p_infomap__LayerNode, SWIG_POINTER_OWN |  0 );
-    vmaxset(r_vmax);
-    if(r_nprotect)  Rf_unprotect(r_nprotect);
-    
-    return r_ans;
-    fail: SWIGUNUSED;
-  }
-  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
-  return R_NilValue;
-}
-
-
-SWIGEXPORT SEXP
-R_swig_LayerNode_LessThan ( SEXP self, SEXP other, SEXP s_swig_copy)
-{
-  {
-    bool result;
-    infomap::LayerNode *arg1 = 0 ;
-    infomap::LayerNode arg2 ;
-    void *argp1 = 0 ;
-    int res1 = 0 ;
-    void *argp2 = 0 ;
-    int res2 = 0 ;
-    unsigned int r_nprotect = 0;
-    SEXP r_ans = R_NilValue ;
-    VMAXTYPE r_vmax = vmaxget() ;
-    
-    res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__LayerNode, 0 |  0 );
-    if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "LayerNode_LessThan" "', argument " "1"" of type '" "infomap::LayerNode const *""'"); 
-    }
-    arg1 = reinterpret_cast< infomap::LayerNode * >(argp1);
-    {
-      res2 = SWIG_R_ConvertPtr(other, &argp2, SWIGTYPE_p_infomap__LayerNode,  0 );
-      if (!SWIG_IsOK(res2)) {
-        SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "LayerNode_LessThan" "', argument " "2"" of type '" "infomap::LayerNode const""'"); 
-      }  
-      if (!argp2) {
-        SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "LayerNode_LessThan" "', argument " "2"" of type '" "infomap::LayerNode const""'");
-      } else {
-        arg2 = *(reinterpret_cast< infomap::LayerNode * >(argp2));
-      }
-    }
-    {
-      try {
-        result = (bool)((infomap::LayerNode const *)arg1)->operator <(SWIG_STD_MOVE(*(&arg2)));
-      } catch (const std::exception& e) {
-        SWIG_exception(SWIG_RuntimeError, e.what());
-      }
-    }
-    r_ans = Rf_ScalarLogical(result);
-    vmaxset(r_vmax);
-    if(r_nprotect)  Rf_unprotect(r_nprotect);
-    
-    return r_ans;
-    fail: SWIGUNUSED;
-  }
-  Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
-  return R_NilValue;
-}
-
-
-SWIGEXPORT SEXP
-R_swig_delete_LayerNode ( SEXP self)
-{
-  {
-    infomap::LayerNode *arg1 = 0 ;
-    void *argp1 = 0 ;
-    int res1 = 0 ;
-    unsigned int r_nprotect = 0;
-    SEXP r_ans = R_NilValue ;
-    VMAXTYPE r_vmax = vmaxget() ;
-    
-    res1 = SWIG_R_ConvertPtr(self, &argp1, SWIGTYPE_p_infomap__LayerNode, SWIG_POINTER_DISOWN |  0 );
-    if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "delete_LayerNode" "', argument " "1"" of type '" "infomap::LayerNode *""'"); 
-    }
-    arg1 = reinterpret_cast< infomap::LayerNode * >(argp1);
-    {
-      try {
-        delete arg1;
-      } catch (const std::exception& e) {
-        SWIG_exception(SWIG_RuntimeError, e.what());
-      }
-    }
-    r_ans = R_NilValue;
-    vmaxset(r_vmax);
-    if(r_nprotect)  Rf_unprotect(r_nprotect);
-    
-    R_ClearExternalPtr(self);
-    return r_ans;
-    fail: SWIGUNUSED;
   }
   Rf_error("%s %s", SWIG_ErrorType(SWIG_lasterror_code), SWIG_lasterror_msg);
   return R_NilValue;
@@ -45051,7 +44652,6 @@ static swig_type_info _swigt__p_infomap__InfomapLeafModuleIterator = {"_p_infoma
 static swig_type_info _swigt__p_infomap__InfomapModuleIterator = {"_p_infomap__InfomapModuleIterator", "infomap::InfomapModuleIterator *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_infomap__InfomapParentIterator = {"_p_infomap__InfomapParentIterator", "infomap::InfomapParentIterator *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_infomap__InfomapWrapper = {"_p_infomap__InfomapWrapper", "infomap::InfomapWrapper *", 0, 0, (void*)0, 0};
-static swig_type_info _swigt__p_infomap__LayerNode = {"_p_infomap__LayerNode", "infomap::LayerNode *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_infomap__MemDeltaFlow = {"_p_infomap__MemDeltaFlow", "infomap::MemDeltaFlow *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_infomap__Network = {"_p_infomap__Network", "infomap::Network *", 0, 0, (void*)0, 0};
 static swig_type_info _swigt__p_infomap__PhysData = {"_p_infomap__PhysData", "infomap::PhysData *", 0, 0, (void*)0, 0};
@@ -45142,7 +44742,6 @@ static swig_type_info *swig_type_initial[] = {
   &_swigt__p_infomap__InfomapModuleIterator,
   &_swigt__p_infomap__InfomapParentIterator,
   &_swigt__p_infomap__InfomapWrapper,
-  &_swigt__p_infomap__LayerNode,
   &_swigt__p_infomap__MemDeltaFlow,
   &_swigt__p_infomap__Network,
   &_swigt__p_infomap__PhysData,
@@ -45233,7 +44832,6 @@ static swig_cast_info _swigc__p_infomap__InfomapLeafModuleIterator[] = {  {&_swi
 static swig_cast_info _swigc__p_infomap__InfomapModuleIterator[] = {  {&_swigt__p_infomap__InfomapModuleIterator, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_infomap__InfomapParentIterator[] = {  {&_swigt__p_infomap__InfomapParentIterator, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_infomap__InfomapWrapper[] = {  {&_swigt__p_infomap__InfomapWrapper, 0, 0, 0},{0, 0, 0, 0}};
-static swig_cast_info _swigc__p_infomap__LayerNode[] = {  {&_swigt__p_infomap__LayerNode, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_infomap__MemDeltaFlow[] = {  {&_swigt__p_infomap__MemDeltaFlow, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_infomap__Network[] = {  {&_swigt__p_infomap__Network, 0, 0, 0},{0, 0, 0, 0}};
 static swig_cast_info _swigc__p_infomap__PhysData[] = {  {&_swigt__p_infomap__PhysData, 0, 0, 0},{0, 0, 0, 0}};
@@ -45324,7 +44922,6 @@ static swig_cast_info *swig_cast_initial[] = {
   _swigc__p_infomap__InfomapModuleIterator,
   _swigc__p_infomap__InfomapParentIterator,
   _swigc__p_infomap__InfomapWrapper,
-  _swigc__p_infomap__LayerNode,
   _swigc__p_infomap__MemDeltaFlow,
   _swigc__p_infomap__Network,
   _swigc__p_infomap__PhysData,
@@ -45801,8 +45398,6 @@ SWIGINTERN R_CallMethodDef CallEntries[] = {
    {"R_swig_new_InfomapIteratorPhysical__SWIG_3", (DL_FUNC) &R_swig_new_InfomapIteratorPhysical__SWIG_3, 1},
    {"R_swig_InfoNode_collapseChildren", (DL_FUNC) &R_swig_InfoNode_collapseChildren, 2},
    {"R_swig_StateNetwork_setBipartiteStartId", (DL_FUNC) &R_swig_StateNetwork_setBipartiteStartId, 2},
-   {"R_swig_Network_generateStateNetworkFromMultilayerWithInterLinks", (DL_FUNC) &R_swig_Network_generateStateNetworkFromMultilayerWithInterLinks, 1},
-   {"R_swig_Network_generateStateNetworkFromMultilayerWithSimulatedInterLinks", (DL_FUNC) &R_swig_Network_generateStateNetworkFromMultilayerWithSimulatedInterLinks, 1},
    {"R_swig_delete_InfomapWrapper", (DL_FUNC) &R_swig_delete_InfomapWrapper, 1},
    {"R_swig_new_InfomapIteratorPhysical__SWIG_4", (DL_FUNC) &R_swig_new_InfomapIteratorPhysical__SWIG_4, 1},
    {"R_swig_InfomapParentIterator_sortChildrenOnFlow__SWIG_0", (DL_FUNC) &R_swig_InfomapParentIterator_sortChildrenOnFlow__SWIG_0, 2},
@@ -45830,7 +45425,6 @@ SWIGINTERN R_CallMethodDef CallEntries[] = {
    {"R_swig_InfomapParentIterator_inEdges", (DL_FUNC) &R_swig_InfomapParentIterator_inEdges, 2},
    {"R_swig_StateNetwork_flowError", (DL_FUNC) &R_swig_StateNetwork_flowError, 2},
    {"R_swig_Config_bipartiteTeleportation_set", (DL_FUNC) &R_swig_Config_bipartiteTeleportation_set, 2},
-   {"R_swig_LayerNode_node_get", (DL_FUNC) &R_swig_LayerNode_node_get, 2},
    {"R_swig_InfoNode_end_inEdge", (DL_FUNC) &R_swig_InfoNode_end_inEdge, 2},
    {"R_swig_DeltaFlow_deltaExit_set", (DL_FUNC) &R_swig_DeltaFlow_deltaExit_set, 2},
    {"R_swig_new_vector_double__SWIG_0", (DL_FUNC) &R_swig_new_vector_double__SWIG_0, 0},
@@ -46173,7 +45767,6 @@ SWIGINTERN R_CallMethodDef CallEntries[] = {
    {"R_swig_new_map_pair_uint_uint_double__SWIG_1", (DL_FUNC) &R_swig_new_map_pair_uint_uint_double__SWIG_1, 0},
    {"R_swig_new_map_pair_uint_uint_double__SWIG_2", (DL_FUNC) &R_swig_new_map_pair_uint_uint_double__SWIG_2, 1},
    {"R_swig_InfoNode_end__SWIG_0", (DL_FUNC) &R_swig_InfoNode_end__SWIG_0, 2},
-   {"R_swig_LayerNode_layer_set", (DL_FUNC) &R_swig_LayerNode_layer_set, 2},
    {"R_swig_InfoNode_end__SWIG_1", (DL_FUNC) &R_swig_InfoNode_end__SWIG_1, 2},
    {"R_swig_Config_minimumRelativeTuneIterationImprovement_get", (DL_FUNC) &R_swig_Config_minimumRelativeTuneIterationImprovement_get, 2},
    {"R_swig_Config_minimumRelativeTuneIterationImprovement_set", (DL_FUNC) &R_swig_Config_minimumRelativeTuneIterationImprovement_set, 2},
@@ -46223,12 +45816,9 @@ SWIGINTERN R_CallMethodDef CallEntries[] = {
    {"R_swig_InfoNode_children__SWIG_0", (DL_FUNC) &R_swig_InfoNode_children__SWIG_0, 2},
    {"R_swig_InfoNode_lastChild_set", (DL_FUNC) &R_swig_InfoNode_lastChild_set, 2},
    {"R_swig_InfoNode_children__SWIG_1", (DL_FUNC) &R_swig_InfoNode_children__SWIG_1, 2},
-   {"R_swig_new_LayerNode__SWIG_0", (DL_FUNC) &R_swig_new_LayerNode__SWIG_0, 2},
    {"R_swig_Config_assignToNeighbouringModule_set", (DL_FUNC) &R_swig_Config_assignToNeighbouringModule_set, 2},
-   {"R_swig_new_LayerNode__SWIG_1", (DL_FUNC) &R_swig_new_LayerNode__SWIG_1, 1},
    {"R_swig_deque_uint_empty", (DL_FUNC) &R_swig_deque_uint_empty, 2},
    {"R_swig_Network_postProcessInputData", (DL_FUNC) &R_swig_Network_postProcessInputData, 1},
-   {"R_swig_new_LayerNode__SWIG_2", (DL_FUNC) &R_swig_new_LayerNode__SWIG_2, 0},
    {"R_swig_InfomapParentIterator_children__SWIG_0", (DL_FUNC) &R_swig_InfomapParentIterator_children__SWIG_0, 2},
    {"R_swig_InfomapParentIterator_children__SWIG_1", (DL_FUNC) &R_swig_InfomapParentIterator_children__SWIG_1, 2},
    {"R_swig_InfomapBase_maxTreeDepth", (DL_FUNC) &R_swig_InfomapBase_maxTreeDepth, 2},
@@ -46272,7 +45862,6 @@ SWIGINTERN R_CallMethodDef CallEntries[] = {
    {"R_swig_InfoNode_end_child__SWIG_1", (DL_FUNC) &R_swig_InfoNode_end_child__SWIG_1, 2},
    {"R_swig_InfomapParentIterator_physicalId_get", (DL_FUNC) &R_swig_InfomapParentIterator_physicalId_get, 2},
    {"R_swig_InfoNode_remove", (DL_FUNC) &R_swig_InfoNode_remove, 2},
-   {"R_swig_LayerNode_node_set", (DL_FUNC) &R_swig_LayerNode_node_set, 2},
    {"R_swig_delete_FlowModel", (DL_FUNC) &R_swig_delete_FlowModel, 1},
    {"R_swig_PerLevelStat_leafLength_set", (DL_FUNC) &R_swig_PerLevelStat_leafLength_set, 2},
    {"R_swig_InfoNode__next_set", (DL_FUNC) &R_swig_InfoNode__next_set, 2},
@@ -46762,7 +46351,6 @@ SWIGINTERN R_CallMethodDef CallEntries[] = {
    {"R_swig_InfoNode_setNumLeafNodes", (DL_FUNC) &R_swig_InfoNode_setNumLeafNodes, 2},
    {"R_swig_Config_printCsv_set", (DL_FUNC) &R_swig_Config_printCsv_set, 2},
    {"R_swig_Config_noCoarseTune_get", (DL_FUNC) &R_swig_Config_noCoarseTune_get, 2},
-   {"R_swig_delete_LayerNode", (DL_FUNC) &R_swig_delete_LayerNode, 1},
    {"R_swig_InfomapParentIterator_replaceWithChildren", (DL_FUNC) &R_swig_InfomapParentIterator_replaceWithChildren, 2},
    {"R_swig_InfomapWrapper_run__SWIG_0", (DL_FUNC) &R_swig_InfomapWrapper_run__SWIG_0, 2},
    {"R_swig_InfomapParentIterator_outEdges", (DL_FUNC) &R_swig_InfomapParentIterator_outEdges, 2},
@@ -46774,10 +46362,8 @@ SWIGINTERN R_CallMethodDef CallEntries[] = {
    {"R_swig_Config_entropyBiasCorrection_set", (DL_FUNC) &R_swig_Config_entropyBiasCorrection_set, 2},
    {"R_swig_InfomapParentIterator_end_child__SWIG_1", (DL_FUNC) &R_swig_InfomapParentIterator_end_child__SWIG_1, 2},
    {"R_swig_InfomapWrapper_iterTree__SWIG_0", (DL_FUNC) &R_swig_InfomapWrapper_iterTree__SWIG_0, 3},
-   {"R_swig_LayerNode_layer_get", (DL_FUNC) &R_swig_LayerNode_layer_get, 2},
    {"R_swig_InfomapWrapper_iterTree__SWIG_1", (DL_FUNC) &R_swig_InfomapWrapper_iterTree__SWIG_1, 2},
    {"R_swig_InfomapParentIterator_stateNodes_get", (DL_FUNC) &R_swig_InfomapParentIterator_stateNodes_get, 2},
-   {"R_swig_LayerNode_LessThan", (DL_FUNC) &R_swig_LayerNode_LessThan, 3},
    {"R_swig_InfomapParentIterator__next_set", (DL_FUNC) &R_swig_InfomapParentIterator__next_set, 2},
    {"R_swig_InfomapIterator_collapseChildren", (DL_FUNC) &R_swig_InfomapIterator_collapseChildren, 2},
    {"R_swig_InfomapBase_setNoInfomap__SWIG_0", (DL_FUNC) &R_swig_InfomapBase_setNoInfomap__SWIG_0, 3},

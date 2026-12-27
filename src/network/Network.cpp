@@ -38,8 +38,7 @@ void Network::updateDerivedConfig()
 void Network::clear()
 {
   StateNetwork::clear();
-  m_networks.clear();
-  m_interLinks.clear();
+  m_multilayerInput.clear();
   m_layerNodeToStateId.clear();
   m_stateIdByLayerNode.clear();
   m_layers.clear();
@@ -80,7 +79,7 @@ void Network::readInputData(std::string filename, bool accumulate)
 
 void Network::postProcessInputData()
 {
-  if (!m_networks.empty()) {
+  if (!m_multilayerInput.layers.empty()) {
     generateStateNetworkFromMultilayer();
   }
 
@@ -102,6 +101,21 @@ void Network::postProcessInputData()
     m_physNodes.clear();
     m_knownPhysIds.clear();
   }
+}
+
+void Network::generateStateNetworkFromMultilayer()
+{
+  if (m_multilayerInput.layers.empty())
+    return;
+  m_haveSimulatedInterLayerLinks = m_multilayerInput.interLinks.empty();
+  if (m_config.isUndirectedFlow()) {
+    // The links between the layers are directed, so the undirdir model is replaced by the
+    // directed one. The others keep the links within the layers as given.
+    m_haveDirectedInput = true;
+  }
+  const auto numLinks = MultilayerExpansion(*this, m_multilayerInput, m_config).expand();
+  m_numIntraLayerLinks += numLinks.intraLayer;
+  m_numInterLayerLinks += numLinks.interLayer;
 }
 
 void Network::readMetaData(const std::string& filename)
@@ -172,12 +186,6 @@ void Network::addMultilayerLink(unsigned int stateId1, unsigned int layer1, unsi
     ++m_numInterLayerLinks;
   }
 
-  // The main expanded network builds through the flat buffer (mode A), exactly
-  // like ordinary/state networks: this is a write-only sink during expansion
-  // (the only main-map read was already dead code) and during explicit
-  // *Multilayer parsing, so aggregation can be deferred to finalizeLinks()
-  // instead of paying a per-source std::map. Mode is left at its default (A);
-  // only the transient per-layer networks stay mode B (see addMultilayerIntraLink).
   addLink(stateId1, stateId2, weight);
 }
 
@@ -199,18 +207,7 @@ void Network::addMultilayerLinks(const std::vector<unsigned int>& sourceLayerIds
 void Network::addMultilayerIntraLink(unsigned int layer, unsigned int n1, unsigned int n2, double weight)
 {
   m_higherOrderInputMethodCalled = true;
-  // The main network gets its expansion links later and builds via the flat
-  // buffer (mode A) like ordinary/state networks, so it is left at its default
-  // mode. Only the transient per-layer network stays mode B: its nested map +
-  // outWeights are read directly during expansion, so set before addLink so it
-  // does not enter the buffer path.
-  auto& layerNetwork = m_networks[layer];
-  // Through the flat buffer: the expansion turns it into the nested map it reads
-  // (generateStateNetworkFromMultilayer), and counts the distinct links there.
-  layerNetwork.m_keepArrivalOutWeights = true;
-  if (layerNetwork.addLink(n1, n2, weight)) {
-    m_maxNodeIdInIntraLayerNetworks = std::max(m_maxNodeIdInIntraLayerNetworks, std::max(n1, n2));
-  }
+  m_multilayerInput.layers[layer].add(n1, n2, weight);
   addPhysicalNodeIfNew(n1);
   addPhysicalNodeIfNew(n2);
 }
@@ -235,12 +232,7 @@ void Network::addMultilayerInterLink(unsigned int layer1, unsigned int n, unsign
     throw std::runtime_error(fmt::format(FMT_STRING("Inter-layer link (layer1, node, layer2): {}, {}, {} must have layer1 != layer2"), layer1, n, layer2));
   }
   m_higherOrderInputMethodCalled = true;
-  // Inter-layer links are buffered in m_interLinks and only realized on the main
-  // network during expansion, which builds via the flat buffer (mode A). The main
-  // network is left at its default mode here. (File input expands before any
-  // numLinks() read; an in-memory numLinks() read before expansion just finalizes
-  // an empty buffer, which the first expansion addLink re-opens via reopenLinks().)
-  auto& interLinks = m_interLinks[LayerNode(layer1, n)];
+  auto& interLinks = m_multilayerInput.interLinks[LayerNode(layer1, n)];
   auto it = interLinks.find(layer2);
 
   if (it == interLinks.end()) {
