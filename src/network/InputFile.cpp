@@ -12,6 +12,8 @@
 #include "../utils/convert.h"
 #include "../utils/format.h"
 
+#include <algorithm>
+#include <array>
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
@@ -132,6 +134,18 @@ private:
     const auto consumed = append ? gptr() - eback() : 0;
     const auto offset = append ? m_data.size() : 0;
     m_droppedData = m_droppedData || (!append && m_loaded > 0);
+    readChunk(offset);
+    hashChunk(offset);
+    if (m_loaded == m_data.size() - offset)
+      removeByteOrderMark(offset);
+    translateLineEndings(offset);
+    setg(m_data.data(), m_data.data() + consumed, m_data.data() + m_data.size());
+    return !m_atEnd || m_data.size() > offset;
+  }
+
+  // Reads the next chunk into m_data from `offset` on
+  void readChunk(std::size_t offset)
+  {
     m_data.resize(offset + CHUNK_SIZE);
     std::size_t got = 0;
     while (got < CHUNK_SIZE) {
@@ -143,10 +157,6 @@ private:
     }
     m_data.resize(offset + got);
     m_loaded += got;
-
-    const auto* bytes = reinterpret_cast<const unsigned char*>(m_data.data() + offset);
-    const auto whole = got - got % Xxh64::stripeSize;
-    m_hasher.stripes(bytes, whole);
     if (got < CHUNK_SIZE) {
       // A short read is the end of the input or an I/O error, and the two must not
       // be confused. A stream swallows an exception thrown here, so checkRead()
@@ -154,18 +164,26 @@ private:
       m_atEnd = true;
       m_readFailed = std::ferror(m_file.get()) != 0;
     }
+  }
+
+  void hashChunk(std::size_t offset)
+  {
+    const auto* bytes = reinterpret_cast<const unsigned char*>(m_data.data() + offset);
+    const auto size = m_data.size() - offset;
+    const auto whole = size - size % Xxh64::stripeSize;
+    m_hasher.stripes(bytes, whole);
     if (m_atEnd)
-      m_hash = m_hasher.finish(bytes + whole, got - whole);
+      m_hash = m_hasher.finish(bytes + whole, size - whole);
+  }
 
-    // Editors on Windows mark a UTF-8 file with three bytes that are not part of
-    // the text. Left in place they glue onto the first id or heading of the file.
-    const bool firstChunk = m_loaded == got;
-    if (firstChunk && got >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF)
-      m_data.erase(m_data.begin() + static_cast<std::ptrdiff_t>(offset), m_data.begin() + static_cast<std::ptrdiff_t>(offset) + 3);
-
-    translateLineEndings(offset);
-    setg(m_data.data(), m_data.data() + consumed, m_data.data() + m_data.size());
-    return !m_atEnd || m_data.size() > offset;
+  // Editors on Windows mark a UTF-8 file with three bytes that are not part of
+  // the text. Left in place they glue onto the first id or heading of the file.
+  void removeByteOrderMark(std::size_t offset)
+  {
+    constexpr std::array<char, 3> mark = { '\xEF', '\xBB', '\xBF' };
+    const auto first = m_data.begin() + static_cast<std::ptrdiff_t>(offset);
+    if (m_data.size() - offset >= mark.size() && std::equal(mark.begin(), mark.end(), first))
+      m_data.erase(first, first + static_cast<std::ptrdiff_t>(mark.size()));
   }
 
   // Turns the line endings of Windows ("\r\n") and of old Mac files ("\r") into "\n"

@@ -10,6 +10,8 @@
 #ifndef FLOW_CALCULATOR_ITERATION_H_
 #define FLOW_CALCULATOR_ITERATION_H_
 
+#include "../network/StateNetwork.h"
+
 #include <cmath>
 #include <functional>
 #include <limits>
@@ -41,19 +43,7 @@ namespace detail {
     normalize(v, std::accumulate(v.cbegin(), v.cend(), 0.0));
   }
 
-  // The outcome of a power iteration
-  struct FlowIteration {
-    unsigned int iterations = 0;
-    double error = 0.0;
-    // The error is within tolerance or at the rounding floor, which can be so also when the
-    // last allowed iteration is the one that gets there
-    bool converged = true;
-    // The plain iteration's change shrank by this factor per step: an estimate of the
-    // walk's second-largest eigenvalue, so how slowly it mixes. NaN if never measured.
-    double rate = std::numeric_limits<double>::quiet_NaN();
-    // How many steps had their result mixed with earlier ones.
-    unsigned int acceleratedIterations = 0;
-  };
+  using FlowConvergence = StateNetwork::FlowConvergence;
 
   // One step of a power iteration, given the number of steps taken: reads the flow, writes
   // the next flow into it and returns the L1 change.
@@ -65,13 +55,13 @@ namespace detail {
   // default tolerance on some of them. Only --max-flow-iterations, when set,
   // caps the count. The last step is never mixed, so `flow` is what the step itself
   // wrote.
-  FlowIteration iterateToStationaryFlow(const Config& config, std::vector<double>& flow, const FlowStep& step);
+  FlowConvergence iterateToStationaryFlow(const Config& config, std::vector<double>& flow, const FlowStep& step);
 
   // As FlowStep, for a walk that teleports with probability alpha and follows links with beta
   using TeleportingFlowStep = std::function<double(unsigned int iteration, double alpha, double beta)>;
 
   // Iterate a step that teleports with the given probability to its stationary flow
-  FlowIteration iterateTeleportingFlow(const Config& config, std::vector<double>& flow, double teleportationProbability, const TeleportingFlowStep& step);
+  FlowConvergence iterateTeleportingFlow(const Config& config, std::vector<double>& flow, double teleportationProbability, const TeleportingFlowStep& step);
 
 } // namespace detail
 } // namespace infomap

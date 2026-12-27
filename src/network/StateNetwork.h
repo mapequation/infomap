@@ -94,10 +94,15 @@ public:
   // The outcome of the power iteration for the flow, if there was one
   struct FlowConvergence {
     bool haveIteration = false;
+    // The error is within tolerance or at the rounding floor, which can be so also when the
+    // last allowed iteration is the one that gets there
     bool converged = true;
     unsigned int iterations = 0;
     double error = 0.0;
+    // The plain iteration's change shrank by this factor per step: an estimate of the
+    // walk's second-largest eigenvalue, so how slowly it mixes. NaN if never measured.
     double rate = std::numeric_limits<double>::quiet_NaN();
+    // How many steps had their result mixed with earlier ones
     unsigned int acceleratedIterations = 0;
   };
 

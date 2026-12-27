@@ -15,92 +15,128 @@
 
 #include <algorithm>
 #include <cmath>
-#include <functional>
 #include <string>
 
 namespace infomap {
 
 #if INFOMAP_CHECK_INVARIANTS
-// An oracle for debug, sanitizer and fuzz builds. Each check holds for any correct
-// flow and tree, whatever the objective:
-// - the walker is somewhere, so the leaf flow sums to 1 in the main instance -- unless the flow
-//   step says otherwise and warns: a link-free network has no flow, and neither an unconverged
-//   power iteration nor --skip-adjust-bipartite-flow is normalised (PartitionSearch::flowSumsToOne());
-// - flow, enter flow and exit flow are finite rates, so none is NaN, infinite or negative;
-// - a module's flow is the flow of its children;
-// - a step that leaves a child of a module either enters a sibling or leaves the module, and a
-//   step that enters a child comes from a sibling or from outside, so the children's exit flow
-//   less the module's exit equals their enter flow less the module's enter;
-// - with undirected flow and nothing recorded but links, every node is entered as often as it
-//   is exited.
-// The balance is not checked at the root of a sub-instance, whose enter and exit flow belong
-// to the module it partitions.
+namespace {
+  // An oracle for debug, sanitizer and fuzz builds. Each check holds for any correct
+  // flow and tree, whatever the objective:
+  // - the walker is somewhere, so the leaf flow sums to 1 in the main instance -- unless the flow
+  //   step says otherwise and warns: a link-free network has no flow, and neither an unconverged
+  //   power iteration nor --skip-adjust-bipartite-flow is normalised (PartitionSearch::flowSumsToOne());
+  // - flow, enter flow and exit flow are finite rates, so none is NaN, infinite or negative;
+  // - a module's flow is the flow of its children;
+  // - a step that leaves a child of a module either enters a sibling or leaves the module, and a
+  //   step that enters a child comes from a sibling or from outside, so the children's exit flow
+  //   less the module's exit equals their enter flow less the module's enter;
+  // - with undirected flow and nothing recorded but links, every node is entered as often as it
+  //   is exited.
+  // The balance is not checked at the root of a sub-instance, whose enter and exit flow belong
+  // to the module it partitions.
+  class FlowInvariants {
+  public:
+    FlowInvariants(const PartitionSearch& search, const char* phase)
+        : m_search(search),
+          m_phase(phase),
+          m_rateScale(search.rateScale()),
+          m_undirectedBalance(search.getConfig().isUndirectedClustering() && !search.getConfig().recordsTeleportation())
+    {
+    }
+
+    void check()
+    {
+      checkTree(m_search.root(), 0);
+      if (m_search.isMainSearch() && m_search.flowSumsToOne() && std::abs(m_sumLeafFlow - 1.0) > tolerance)
+        fail(fmt::format(FMT_STRING("the leaf flow sums to {:.12g}, not 1"), m_sumLeafFlow));
+    }
+
+  private:
+    // Far above the rounding of a sum of flows, far below any real error. Flow is at most 1, but
+    // enter and exit flow scale with the Markov time and are built by adding and subtracting rates
+    // of that size, so their tolerance scales with it and with the rates compared.
+    static constexpr double tolerance = 1e-9;
+
+    double rateTolerance(double a, double b) const { return tolerance * std::max({ m_rateScale, std::abs(a), std::abs(b) }); }
+
+    [[noreturn]] void fail(const std::string& what) const
+    {
+      throw InfomapError(ExitCode::InternalError,
+                         fmt::format(FMT_STRING("Flow invariant violated after {}{}: {}. This is a bug in Infomap."),
+                                     m_phase,
+                                     m_search.isMainSearch() ? "" : " in a sub-partition",
+                                     what));
+    }
+
+    void checkTree(const InfoNode& node, unsigned int depth)
+    {
+      checkNode(node, depth);
+      if (node.isLeaf()) {
+        m_sumLeafFlow += node.data.flow;
+        return;
+      }
+      for (const InfoNode& child : node)
+        checkTree(child, depth + 1);
+      checkSumOfChildren(node, depth);
+    }
+
+    void checkNode(const InfoNode& node, unsigned int depth) const
+    {
+      const auto& data = node.data;
+      if (!std::isfinite(data.flow) || !std::isfinite(data.enterFlow) || !std::isfinite(data.exitFlow))
+        fail(fmt::format(FMT_STRING("non-finite flow on a node at depth {}: flow {:g}, enter flow {:g}, exit flow {:g}"), depth, data.flow, data.enterFlow, data.exitFlow));
+      // Worded like the run's own negative-flow guards, which only look at the finished tree, so a
+      // run they would refuse fails with the same message whichever check sees it first.
+      const char* negative = data.flow < -tolerance ? "flow" : data.enterFlow < -tolerance * m_rateScale ? "enter flow"
+          : data.exitFlow < -tolerance * m_rateScale                                                     ? "exit flow"
+                                                                                                         : nullptr;
+      if (negative != nullptr) {
+        const auto where = node.isLeaf() ? fmt::format(FMT_STRING("node {}"), node.stateId) : fmt::format(FMT_STRING("a module at depth {} with {} children"), depth, node.childDegree());
+        fail(fmt::format(FMT_STRING("Negative {} on {}: flow {:g}, enter flow {:g}, exit flow {:g}"), negative, where, data.flow, data.enterFlow, data.exitFlow));
+      }
+      if (m_undirectedBalance && std::abs(data.enterFlow - data.exitFlow) > rateTolerance(data.enterFlow, data.exitFlow))
+        fail(fmt::format(FMT_STRING("undirected flow enters a node at depth {} at rate {:.12g} but exits it at {:.12g}"), depth, data.enterFlow, data.exitFlow));
+    }
+
+    void checkSumOfChildren(const InfoNode& node, unsigned int depth) const
+    {
+      const auto& data = node.data;
+      double sumFlow = 0.0;
+      double sumEnter = 0.0;
+      double sumExit = 0.0;
+      for (const InfoNode& child : node) {
+        sumFlow += child.data.flow;
+        sumEnter += child.data.enterFlow;
+        sumExit += child.data.exitFlow;
+      }
+      if (std::abs(data.flow - sumFlow) > tolerance)
+        fail(fmt::format(FMT_STRING("a module at depth {} has flow {:.12g} but its {} children sum to {:.12g}"), depth, data.flow, node.childDegree(), sumFlow));
+      if (depth > 0 || m_search.isMainSearch()) {
+        const double imbalance = (sumExit - data.exitFlow) - (sumEnter - data.enterFlow);
+        if (std::abs(imbalance) > rateTolerance(sumExit + data.enterFlow, sumEnter + data.exitFlow))
+          fail(fmt::format(FMT_STRING("enter and exit flow do not balance at a module at depth {} with {} children: "
+                                      "children exit {:.12g} and enter {:.12g}, module exit {:.12g} and enter {:.12g}"),
+                           depth,
+                           node.childDegree(),
+                           sumExit,
+                           sumEnter,
+                           data.exitFlow,
+                           data.enterFlow));
+      }
+    }
+
+    const PartitionSearch& m_search;
+    const char* m_phase;
+    double m_rateScale;
+    bool m_undirectedBalance;
+    double m_sumLeafFlow = 0.0;
+  };
+} // namespace
+
 void checkInvariants(const PartitionSearch& search, const char* phase)
 {
-  // Far above the rounding of a sum of flows, far below any real error. Flow is at most 1, but
-  // enter and exit flow scale with the Markov time and are built by adding and subtracting rates
-  // of that size, so their tolerance scales with it and with the rates compared.
-  constexpr double tolerance = 1e-9;
-  const double rateScale = search.rateScale();
-  const auto rateTolerance = [rateScale](double a, double b) { return tolerance * std::max({ rateScale, std::abs(a), std::abs(b) }); };
-  const bool undirectedBalance = search.getConfig().isUndirectedClustering() && !search.getConfig().recordsTeleportation();
-
-  const auto fail = [&search, phase](const std::string& what) {
-    throw InfomapError(ExitCode::InternalError,
-                       fmt::format(FMT_STRING("Flow invariant violated after {}{}: {}. This is a bug in Infomap."),
-                                   phase,
-                                   search.isMainSearch() ? "" : " in a sub-partition",
-                                   what));
-  };
-
-  double sumLeafFlow = 0.0;
-  const std::function<void(const InfoNode&, unsigned int)> check = [&](const InfoNode& node, unsigned int depth) {
-    const auto& data = node.data;
-    if (!std::isfinite(data.flow) || !std::isfinite(data.enterFlow) || !std::isfinite(data.exitFlow))
-      fail(fmt::format(FMT_STRING("non-finite flow on a node at depth {}: flow {:g}, enter flow {:g}, exit flow {:g}"), depth, data.flow, data.enterFlow, data.exitFlow));
-    // Worded like the run's own negative-flow guards, which only look at the finished tree, so a
-    // run they would refuse fails with the same message whichever check sees it first.
-    const char* negative = data.flow < -tolerance ? "flow" : data.enterFlow < -tolerance * rateScale ? "enter flow"
-        : data.exitFlow < -tolerance * rateScale                                                     ? "exit flow"
-                                                                                                     : nullptr;
-    if (negative != nullptr) {
-      const auto where = node.isLeaf() ? fmt::format(FMT_STRING("node {}"), node.stateId) : fmt::format(FMT_STRING("a module at depth {} with {} children"), depth, node.childDegree());
-      fail(fmt::format(FMT_STRING("Negative {} on {}: flow {:g}, enter flow {:g}, exit flow {:g}"), negative, where, data.flow, data.enterFlow, data.exitFlow));
-    }
-    if (undirectedBalance && std::abs(data.enterFlow - data.exitFlow) > rateTolerance(data.enterFlow, data.exitFlow))
-      fail(fmt::format(FMT_STRING("undirected flow enters a node at depth {} at rate {:.12g} but exits it at {:.12g}"), depth, data.enterFlow, data.exitFlow));
-    if (node.isLeaf()) {
-      sumLeafFlow += data.flow;
-      return;
-    }
-    double sumFlow = 0.0;
-    double sumEnter = 0.0;
-    double sumExit = 0.0;
-    for (const InfoNode& child : node) {
-      check(child, depth + 1);
-      sumFlow += child.data.flow;
-      sumEnter += child.data.enterFlow;
-      sumExit += child.data.exitFlow;
-    }
-    if (std::abs(data.flow - sumFlow) > tolerance)
-      fail(fmt::format(FMT_STRING("a module at depth {} has flow {:.12g} but its {} children sum to {:.12g}"), depth, data.flow, node.childDegree(), sumFlow));
-    if (depth > 0 || search.isMainSearch()) {
-      const double imbalance = (sumExit - data.exitFlow) - (sumEnter - data.enterFlow);
-      if (std::abs(imbalance) > rateTolerance(sumExit + data.enterFlow, sumEnter + data.exitFlow))
-        fail(fmt::format(FMT_STRING("enter and exit flow do not balance at a module at depth {} with {} children: "
-                                    "children exit {:.12g} and enter {:.12g}, module exit {:.12g} and enter {:.12g}"),
-                         depth,
-                         node.childDegree(),
-                         sumExit,
-                         sumEnter,
-                         data.exitFlow,
-                         data.enterFlow));
-    }
-  };
-  check(search.root(), 0);
-
-  if (search.isMainSearch() && search.flowSumsToOne() && std::abs(sumLeafFlow - 1.0) > tolerance)
-    fail(fmt::format(FMT_STRING("the leaf flow sums to {:.12g}, not 1"), sumLeafFlow));
+  FlowInvariants(search, phase).check();
 }
 
 void checkCodelength(const PartitionSearch& search, double tracked, double priced, const char* phase)

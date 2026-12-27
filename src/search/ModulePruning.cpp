@@ -14,6 +14,8 @@
 #include "../utils/Console.h"
 #include "../utils/infomath.h"
 
+#include <algorithm>
+#include <iterator>
 #include <queue>
 #include <stdexcept>
 #include <unordered_map>
@@ -195,6 +197,36 @@ unsigned int dissolveUnprofitableModules(PartitionSearch& search)
   return numDissolved;
 }
 
+namespace {
+  // Whether the module got shorter without the modules below it, which are gone then
+  bool flattenIfShorter(PartitionSearch& search, InfoNode& module)
+  {
+    double subTreeCodelength = 0.0;
+    std::vector<InfoNode*> below;
+    for (auto& node : module.infomapTree()) {
+      if (node.isLeaf())
+        continue;
+      subTreeCodelength += node.codelength;
+      if (&node != &module)
+        below.push_back(&node);
+    }
+
+    // Lift the deepest first and restore in the opposite order: each lift and its
+    // restore then see the same chain.
+    std::vector<LiftedModule> lifted;
+    lifted.reserve(below.size());
+    std::transform(below.rbegin(), below.rend(), std::back_inserter(lifted), [](InfoNode* node) { return node->liftChildrenIntoParent(); });
+    const double flatCodelength = search.calcCodelength(module);
+
+    if (flatCodelength < subTreeCodelength - search.getConfig().minimumCodelengthImprovement) {
+      module.codelength = flatCodelength;
+      return true;
+    }
+    std::for_each(lifted.rbegin(), lifted.rend(), [](LiftedModule& children) { children.restore(); });
+    return false;
+  }
+} // namespace
+
 // The accept test of the recursive search, run on a finished tree: does a
 // module's sub-tree code better than the module as one leaf module? Flattening a
 // module keeps its flow, enter and exit flow, so only its own term and the terms
@@ -203,9 +235,8 @@ unsigned int dissolveUnprofitableModules(PartitionSearch& search)
 // module of modules at a time, never a module of leaf modules into its parent.
 unsigned int flattenUnprofitableModules(PartitionSearch& search)
 {
-  const Config& config = search.getConfig();
   // The levels can be there because they were asked for
-  if (prefersNumberOfLevels(config))
+  if (prefersNumberOfLevels(search.getConfig()))
     return 0;
 
   // Every module term current: the sub-tree sums read node.codelength.
@@ -220,37 +251,9 @@ unsigned int flattenUnprofitableModules(PartitionSearch& search)
   }
 
   unsigned int numFlattened = 0;
-  std::vector<InfoNode*> below;
-  for (auto moduleIt = modules.rbegin(); moduleIt != modules.rend(); ++moduleIt) {
-    InfoNode& module = **moduleIt;
-    if (module.isLeafModule())
-      continue;
-
-    double subTreeCodelength = 0.0;
-    below.clear();
-    for (auto& node : module.infomapTree()) {
-      if (node.isLeaf())
-        continue;
-      subTreeCodelength += node.codelength;
-      if (&node != &module)
-        below.push_back(&node);
-    }
-
-    // Lift the deepest first and restore in the opposite order: each lift and its
-    // restore then see the same chain.
-    std::vector<LiftedModule> lifted;
-    lifted.reserve(below.size());
-    for (auto it = below.rbegin(); it != below.rend(); ++it)
-      lifted.push_back((*it)->liftChildrenIntoParent());
-    const double flatCodelength = search.calcCodelength(module);
-
-    if (flatCodelength < subTreeCodelength - config.minimumCodelengthImprovement) {
-      module.codelength = flatCodelength;
+  for (auto module = modules.rbegin(); module != modules.rend(); ++module) {
+    if (!(*module)->isLeafModule() && flattenIfShorter(search, **module))
       ++numFlattened;
-    } else {
-      for (auto it = lifted.rbegin(); it != lifted.rend(); ++it)
-        it->restore();
-    }
   }
 
   if (numFlattened > 0) {

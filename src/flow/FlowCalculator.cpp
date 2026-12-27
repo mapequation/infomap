@@ -227,12 +227,6 @@ void FlowCalculator::describeTeleportation(const Config& config)
   m_teleportation = fmt::format(FMT_STRING("{}, to {}"), config.recordedTeleportation ? "recorded" : "unrecorded", config.teleportToNodes ? "nodes" : "links");
 }
 
-void FlowCalculator::recordIteration(const detail::FlowIteration& iteration) noexcept
-{
-  m_haveIteration = true;
-  m_iteration = iteration;
-}
-
 std::vector<unsigned int> FlowCalculator::physicalIds(const StateNetwork& network) const
 {
   std::vector<unsigned int> physId(numNodes, 0);
