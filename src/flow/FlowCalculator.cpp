@@ -12,7 +12,7 @@
 #include "../utils/Log.h"
 #include "../utils/format.h"
 #include "../utils/infomath.h"
-#include "../core/StateNetwork.h"
+#include "../network/StateNetwork.h"
 #include "../io/Config.h"
 #include "../io/InfomapError.h"
 #include <algorithm>

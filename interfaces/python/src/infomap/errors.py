@@ -93,7 +93,7 @@ _PARSE_MESSAGE_PREFIXES = (
     "Cannot read input file",
     "Unrecognized heading",
     "JSON parse error",
-    # Malformed --cluster-data (.clu, .tree, .ftree); src/io/ClusterMap.cpp.
+    # Malformed --cluster-data (.clu, .tree, .ftree); src/network/ClusterMap.cpp.
     "Couldn't parse",
     "Invalid tree path",
     "Mixed state and physical tree ids",
@@ -107,7 +107,7 @@ _PARSE_MESSAGE_SUBSTRINGS = (
     "read permissions",
 )
 
-# The engine's own empty-network error (src/io/Network.cpp) is file-oriented
+# The engine's own empty-network error (src/network/Network.cpp) is file-oriented
 # ("read network" from a file), which is meaningless on the in-memory Python
 # library surface where input is built with add_*/run(...). Re-message it with a
 # build-the-network pointer. Matched verbatim; test_errors guards against drift.

@@ -17,6 +17,7 @@ on:
     paths:
       - "src/core/**"
       - "src/io/**"
+      - "src/network/**"
       - "src/utils/convert.*"
       - "src/utils/FileURI.*"
       - "src/flow/**"
@@ -70,6 +71,7 @@ jobs:
             intake:
               - *shared
               - "src/io/**"
+              - "src/network/**"
               - "src/utils/convert.*"
               - "src/utils/FileURI.*"
               - "test/fuzz/fuzz_intake.cpp"
@@ -77,6 +79,7 @@ jobs:
             run:
               - *shared
               - "src/core/**"
+              - "src/network/**"
               - "src/flow/**"
               - "src/io/Config.*"
               - "test/fuzz/fuzz_run.cpp"
@@ -84,7 +87,7 @@ jobs:
               - "test/fuzz/seed_run_corpus.sh"
             cluster:
               - *shared
-              - "src/io/ClusterMap.*"
+              - "src/network/ClusterMap.*"
               - "src/core/InfomapBase.*"
               - "test/fuzz/fuzz_cluster.cpp"
               - "test/fuzz/cluster.dict"

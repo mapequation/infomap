@@ -10,12 +10,12 @@
 #ifndef NETWORK_H_
 #define NETWORK_H_
 
-#include "Config.h"
+#include "../io/Config.h"
 #ifndef SWIG
 #include "ClusterMap.h"
 #include "InputFile.h"
 #endif
-#include "../core/StateNetwork.h"
+#include "StateNetwork.h"
 
 #include <limits>
 #include <map>

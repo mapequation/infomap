@@ -10,7 +10,7 @@
 #ifndef RUNMETADATA_H_
 #define RUNMETADATA_H_
 
-#include "InputFile.h"
+#include "../network/InputFile.h"
 
 #include <string>
 

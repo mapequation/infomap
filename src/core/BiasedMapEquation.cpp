@@ -17,7 +17,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
-#include "StateNetwork.h"
+#include "../network/StateNetwork.h"
 
 namespace infomap {
 

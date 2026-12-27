@@ -1,9 +1,9 @@
 #include "vendor/doctest.h"
 
 #include "io/Config.h"
-#include "io/Network.h"
-#include "io/NetworkInputParser.h"
-#include "io/JsonNetworkInputParser.h"
+#include "network/Network.h"
+#include "network/NetworkInputParser.h"
+#include "network/JsonNetworkInputParser.h"
 #include "io/RunMetadata.h"
 
 #include "TestUtils.h"

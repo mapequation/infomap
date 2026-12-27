@@ -1,8 +1,8 @@
 #include "vendor/doctest.h"
 
-#include "core/CsrLinks.h"
-#include "core/StateNetwork.h"
-#include "io/Network.h"
+#include "network/CsrLinks.h"
+#include "network/StateNetwork.h"
+#include "network/Network.h"
 
 #include <map>
 #include <random>

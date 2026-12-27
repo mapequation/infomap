@@ -9,7 +9,7 @@
 
 #include "FlowCalculator.h"
 #include "FlowCalculatorLinks.h"
-#include "../core/StateNetwork.h"
+#include "../network/StateNetwork.h"
 #include "../io/Config.h"
 #include <algorithm>
 #include <iterator>

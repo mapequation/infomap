@@ -12,7 +12,7 @@
 
 #include "InfoEdge.h"
 #include "InfoNode.h"
-#include "StateNetwork.h"
+#include "../network/StateNetwork.h"
 
 #include <cstdint>
 #include <memory>

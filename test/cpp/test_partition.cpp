@@ -1,7 +1,7 @@
 #include "vendor/doctest.h"
 
 #include "Infomap.h"
-#include "io/ClusterMap.h"
+#include "network/ClusterMap.h"
 #include "io/InfomapError.h"
 #include "io/Output.h"
 

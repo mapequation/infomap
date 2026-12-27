@@ -14,8 +14,8 @@
 #include "RowBuffer.h"
 #include "RunMetadata.h"
 #include "../core/InfomapBase.h"
-#include "../core/StateNetwork.h"
-#include "../io/SafeFile.h"
+#include "../network/StateNetwork.h"
+#include "SafeFile.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
 
