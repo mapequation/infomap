@@ -224,7 +224,7 @@ void RunSession::writeParallelTrial(PartitionSearch& search, unsigned int trialI
   // The header tells how many trials have run, which is one for each file of a worker
   RunRecord record = m_record;
   record.codelengths = { search.getHierarchicalCodelength() };
-  writeResultArtifacts({ search, m_network, record }, static_cast<int>(m_config.trialOffset + trialIndex + 1));
+  writeResultArtifacts({ search, m_network, record }, m_config.trialOffset + trialIndex + 1);
 }
 
 } // namespace infomap

@@ -12,7 +12,8 @@
 
 #include "RunResult.h"
 #include "RunThreads.h"
-#include "../io/OutputPlan.h"
+#include "../io/OutputArtifacts.h"
+#include "../io/OutputPreflight.h"
 #include "../io/PartitionResult.h"
 #include "../network/ClusterMap.h"
 #include "../network/Network.h"

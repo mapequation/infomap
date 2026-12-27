@@ -10,17 +10,17 @@
 #ifndef OUTPUT_PLAN_H_
 #define OUTPUT_PLAN_H_
 
-#include "Config.h"
 #include "OutputFormats.h"
 
+#include <cstdint>
 #include <string>
-#include <utility>
 #include <vector>
 
 namespace infomap {
 
-class Network;
-struct PartitionResult;
+struct Config;
+
+// Which files a run writes, from its settings. Nothing is written here: see OutputArtifacts.h.
 
 enum class OutputPhase : std::uint8_t {
   BeforeFlow,
@@ -28,60 +28,30 @@ enum class OutputPhase : std::uint8_t {
   AfterPartition
 };
 
+// A file with the network or the partition
 struct OutputArtifact {
-  std::string resultKey;
-  std::string label;
+  std::string resultKey; // Of the file format, see OutputFormats.h
+  std::string label; // For the log
   std::string filename;
-  OutputPhase phase = OutputPhase::AfterPartition;
   OutputKind kind = OutputKind::Tree;
   bool states = false;
-  int cluLevel = 1;
-  bool writeLinks = false;
-  bool printFlow = false;
 };
 
-std::string outputPlanBasename(const Config& config, int trial = -1);
-
-std::vector<OutputArtifact> planOutputArtifacts(const Config& config, const std::string& basename, OutputPhase phase);
-
-std::vector<OutputArtifact> planOutputArtifacts(const Config& config, OutputPhase phase, int trial = -1);
-
-// JSON report sidecars (summary, timing, run manifest) as {resultKey, path} pairs.
-// Stdout targets ("-") and unset paths are excluded. Shared by the run manifest
-// and the no-overwrite pre-flight so the two never drift apart.
-std::vector<std::pair<std::string, std::string>> planReportArtifacts(const Config& config);
-
-// Whether the network the run is about to partition is higher-order, as
-// classifyNetwork() will classify it once the network is read. The pre-flight
-// runs before that classification but has to plan the paths it produces, so the
-// answer is passed in rather than read off Config::stateOutput, which is still
-// false at that point.
-enum class HigherOrderInput : std::uint8_t {
-  No,
-  Yes
+// A JSON report about the run
+struct ReportArtifact {
+  std::string resultKey;
+  std::string path;
+  std::string option; // That gives the path
 };
 
-// Every file path a CLI run would write: modular artifacts across all phases
-// (expanded per trial when --print-all-trials writes separate files) plus the
-// report sidecars. Used by the no-overwrite pre-flight.
-//
-// `higherOrder` stands in for Config::stateOutput, which the caller cannot have
-// set yet. It applies to every phase: all three are written after
-// classifyNetwork() installs the flag.
-std::vector<std::string> planAllOutputPaths(const Config& config, HigherOrderInput higherOrder);
+// The files that have names of their own for each trial have its number, from 1, in them, and those
+// of the best trial, 0, do not
+std::string outputBasename(const Config& config, unsigned int trial = 0);
 
-// Throws InfomapError(OutputError) when a planned output path is one of the run's
-// own input files, and additionally when --no-overwrite is set and any planned
-// output path already exists. No-op when overwriting is allowed and nothing
-// collides with an input.
-void preflightOutputTargets(const Config& config, HigherOrderInput higherOrder);
+std::vector<OutputArtifact> planOutputArtifacts(const Config& config, OutputPhase phase, unsigned int trial = 0);
 
-// Write the files about the network that the settings ask for, before or after the flow is calculated
-void writeNetworkArtifacts(const Network& network, const Config& config, OutputPhase phase);
-
-// Write the files with the partition that the settings ask for. With --print-all-trials each trial
-// has files of its own, and `trial` is its number, from 1.
-void writeResultArtifacts(const PartitionResult& result, int trial = -1);
+// Not those that go to the standard output
+std::vector<ReportArtifact> planReportArtifacts(const Config& config);
 
 } // namespace infomap
 

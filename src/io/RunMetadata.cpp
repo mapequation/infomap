@@ -66,7 +66,7 @@ namespace {
         appendArtifact(output.resultKey, output.filename);
     }
     for (const auto& report : planReportArtifacts(config))
-      appendArtifact(report.first, report.second);
+      appendArtifact(report.resultKey, report.path);
     return json.dump();
   }
 

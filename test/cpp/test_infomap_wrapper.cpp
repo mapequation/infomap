@@ -2,7 +2,7 @@
 
 #include "Infomap.h"
 #include "io/InfomapError.h"
-#include "io/OutputPlan.h"
+#include "io/OutputArtifacts.h"
 #include "io/OutputView.h"
 #include "utils/FaultInjection.h"
 #include "utils/Log.h"

@@ -438,7 +438,7 @@ void RunSession::runTrial(RunResult& result)
 
   if (m_config.printAllTrials && m_config.numTrials > 1) {
     auto outputTimer = m_timing.scope("output_s");
-    writeResultArtifacts(partitionResult(), static_cast<int>(m_config.trialOffset + trialIndex + 1));
+    writeResultArtifacts(partitionResult(), m_config.trialOffset + trialIndex + 1);
   }
 
   if (m_search.getHierarchicalCodelength() < result.bestCodelength - 1e-10) {

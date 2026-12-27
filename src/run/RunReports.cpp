@@ -12,7 +12,7 @@
 #include "RunReports.h"
 #include "RunResult.h"
 #include "../io/Output.h"
-#include "../io/OutputFormats.h"
+#include "../io/OutputPlan.h"
 #include "../io/PartitionResult.h"
 #include "../io/RunMetadata.h"
 #include "../io/SafeFile.h"
@@ -172,7 +172,7 @@ namespace {
     json["best_tree_file"] = "";
     if (config.printTree && !config.noFileOutput) {
       const auto bestTrial = config.trialOffset + result.bestTrialIndex + 1;
-      const auto basename = config.outDirectory + config.outName + "_trial_" + std::to_string(bestTrial);
+      const auto basename = outputBasename(config, bestTrial);
       json["best_tree_file"] = writeBestTree(best, basename, false, timing);
       // The physical tree of a higher-order network is a projection, where a node can be in
       // several modules. Only the tree of the states holds the partition that was found.
