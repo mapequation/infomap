@@ -109,6 +109,9 @@ export async function run(
   }
 
   const { filename = "network.net", args = [], outName } = options;
+  // A path such as "data/network.net" names the input by its last part, as the
+  // engine names the outputs, since its directory is not in the virtual filesystem.
+  const inputName = filename.slice(filename.lastIndexOf("/") + 1);
   const input = withInitialPartition(
     options.initialPartition,
     typeof args === "string" ? splitArguments(args) : [...args],
@@ -122,7 +125,8 @@ export async function run(
   const outNameFlagIndex = extraArgs.lastIndexOf("--out-name");
   const outNameFromArgs =
     outNameFlagIndex >= 0 ? extraArgs[outNameFlagIndex + 1] : undefined;
-  const base = outName ?? outNameFromArgs ?? basenameWithoutExtension(filename);
+  const base =
+    outName ?? outNameFromArgs ?? basenameWithoutExtension(inputName);
   if (outName) {
     extraArgs.push("--out-name", outName);
   }
@@ -160,7 +164,7 @@ export async function run(
   // input file and the "net" result key handed the caller its own network back (#903).
   const inputDir = `${workDir}/input`;
   Module.FS.mkdir(inputDir);
-  const inputPath = `${inputDir}/${filename}`;
+  const inputPath = `${inputDir}/${inputName}`;
   writeText(Module.FS, inputPath, network);
   // Extra files go in the working directory, so `--meta-data meta.clu` finds them
   // under the name they were given, as in the worker. That is not ${workDir}, so a
