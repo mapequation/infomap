@@ -10,6 +10,8 @@
 #ifndef OUTPUT_FORMATS_H_
 #define OUTPUT_FORMATS_H_
 
+#include "Config.h"
+
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -28,6 +30,7 @@ enum class OutputKind : std::uint8_t {
   FlowNetwork
 };
 
+// One of the files that a format can write
 struct OutputFileFormat {
   std::string resultKey;
   std::string displayName;
@@ -38,18 +41,24 @@ struct OutputFileFormat {
   unsigned int resultOrder;
 };
 
+// Everything there is to know about an output format but how to write it
 struct OutputFormat {
-  std::string optionName;
+  std::string optionName; // Of the value to --output
   OutputKind kind;
+  std::string label; // For the log
+  bool Config::* setting; // That asks for it
   std::vector<OutputFileFormat> files;
+
+  // For a format of the partition: the file with the state nodes, or the one with the physical nodes
+  const OutputFileFormat& partitionFile(bool states) const { return files.at(states ? 1 : 0); }
 };
 
 const std::vector<OutputFormat>& outputFormats();
 std::vector<std::string> outputFormatNames();
+const OutputFormat& outputFormat(OutputKind kind);
+// Null if there is no such format
 const OutputFormat* findOutputFormat(const std::string& optionName);
-const OutputFileFormat* findOutputFileFormat(const std::string& resultKey);
 std::string outputFilename(const std::string& basename, const OutputFileFormat& file);
-std::string outputFilenameForResultKey(const std::string& basename, const std::string& resultKey);
 std::string outputFormatsManifestJson();
 
 } // namespace infomap

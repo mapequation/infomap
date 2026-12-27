@@ -149,7 +149,7 @@ namespace {
   std::string writeBestTree(const PartitionResult& best, const std::string& basename, bool states, TimingRegistry& timing)
   {
     const auto& config = best.config();
-    const auto path = outputFilenameForResultKey(states ? basename + "_states" : basename, "tree");
+    const auto path = outputFilename(basename, outputFormat(OutputKind::Tree).partitionFile(states));
     if (config.overwriteOutput() || !pathExists(path)) {
       auto outputTimer = timing.scope("output_s");
       writeTree(best, path, states);

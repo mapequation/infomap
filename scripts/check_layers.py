@@ -61,6 +61,7 @@ LAYERS: list[tuple[str, tuple[str, ...]]] = [
             "io/PartitionResult.h",
             "io/PerLevelCodelength.*",
             "io/RunMetadata.*",
+            "io/RunMetadataJson.h",
             "io/RunRecord.h",
         ),
     ),

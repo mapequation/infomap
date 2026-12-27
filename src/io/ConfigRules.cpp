@@ -23,46 +23,13 @@ namespace infomap {
 
 namespace {
 
-  void enableOutputFormat(Config& config, const OutputFormat& format)
-  {
-    switch (format.kind) {
-    case OutputKind::Clu:
-      config.printClu = true;
-      break;
-    case OutputKind::Tree:
-      config.printTree = true;
-      break;
-    case OutputKind::FlowTree:
-      config.printFlowTree = true;
-      break;
-    case OutputKind::Newick:
-      config.printNewick = true;
-      break;
-    case OutputKind::Json:
-      config.printJson = true;
-      break;
-    case OutputKind::Csv:
-      config.printCsv = true;
-      break;
-    case OutputKind::PajekNetwork:
-      config.printPajekNetwork = true;
-      break;
-    case OutputKind::StateNetwork:
-      config.printStateNetwork = true;
-      break;
-    case OutputKind::FlowNetwork:
-      config.printFlowNetwork = true;
-      break;
-    }
-  }
-
   void applyOutputFormats(Config& config)
   {
     for (const auto& name : io::split(config.outputFormats, ',')) {
       const auto* format = findOutputFormat(name);
       if (format == nullptr)
         throw std::runtime_error(fmt::format(FMT_STRING("Unrecognized output format: '{}'."), name));
-      enableOutputFormat(config, *format);
+      config.*format->setting = true;
     }
   }
 

@@ -7,11 +7,10 @@
  For more information, see <http://www.mapequation.org>
  ******************************************************************************/
 
-#include <nlohmann/json.hpp>
-
 #include "RunMetadata.h"
 #include "Config.h"
 #include "OutputPlan.h"
+#include "RunMetadataJson.h"
 #include "../utils/format.h"
 #include "../version.h"
 
@@ -52,7 +51,7 @@ namespace {
     return out.str();
   }
 
-  std::string outputArtifactsJson(const Config& config)
+  Json outputArtifactsJson(const Config& config)
   {
     Json json = Json::array();
     const auto appendArtifact = [&](const std::string& key, const std::string& path) {
@@ -67,12 +66,12 @@ namespace {
     }
     for (const auto& report : planReportArtifacts(config))
       appendArtifact(report.resultKey, report.path);
-    return json.dump();
+    return json;
   }
 
 } // namespace
 
-std::string canonicalConfigJson(const Config& config)
+nlohmann::ordered_json configJson(const Config& config)
 {
   Json json;
 
@@ -168,8 +167,10 @@ std::string canonicalConfigJson(const Config& config)
   json["randomize_core_loop_limit"] = config.randomizeCoreLoopLimit;
   json["minimum_single_node_codelength_improvement"] = config.minimumSingleNodeCodelengthImprovement;
 
-  return json.dump();
+  return json;
 }
+
+std::string canonicalConfigJson(const Config& config) { return configJson(config).dump(); }
 
 std::string configFingerprint(const Config& config)
 {
@@ -192,16 +193,16 @@ InputIdentity inputIdentity(const std::string& path)
   return InputFile(path).identity();
 }
 
-std::string inputIdentityJson(const InputIdentity& identity)
+nlohmann::ordered_json identityJson(const InputIdentity& identity)
 {
-  if (!identity.known())
-    return "null";
   Json json;
+  if (!identity.known())
+    return json;
   json["path"] = identity.path;
   json["size"] = identity.size;
   json["mtime"] = identity.mtime;
   json["hash"] = identity.hash;
-  return json.dump();
+  return json;
 }
 
 std::string networkFingerprint(const std::string& path)
@@ -211,23 +212,22 @@ std::string networkFingerprint(const std::string& path)
 
 std::string runManifestJson(const Config& config, const RunIdentities& identities)
 {
-  const auto canonicalConfig = canonicalConfigJson(config);
   Json json;
   json["version"] = INFOMAP_VERSION;
   json["command"] = config.parsedString;
   json["num_trials"] = config.numTrials;
-  json["config"] = Json::parse(canonicalConfig);
-  json["config_fingerprint"] = identities.configFingerprint.empty() ? fnvHex(canonicalConfig) : identities.configFingerprint;
+  json["config"] = configJson(config);
+  json["config_fingerprint"] = identities.configFingerprint.empty() ? configFingerprint(config) : identities.configFingerprint;
   // The identities the run captured when it started, not a re-hash of whatever
   // the paths point at now: re-reading could disagree if a file changed since,
   // and a network built through the bindings has no path in the config to
   // re-read at all.
-  json["input"] = Json::parse(inputIdentityJson(identities.input));
+  json["input"] = identityJson(identities.input);
   // Every file that changes the published partition, not only the network,
   // so that two runs on different files can be told apart.
-  json["cluster_data"] = Json::parse(inputIdentityJson(identities.clusterData));
-  json["meta_data"] = Json::parse(inputIdentityJson(identities.metaData));
-  json["outputs"] = Json::parse(outputArtifactsJson(config));
+  json["cluster_data"] = identityJson(identities.clusterData);
+  json["meta_data"] = identityJson(identities.metaData);
+  json["outputs"] = outputArtifactsJson(config);
   return json.dump() + '\n';
 }
 

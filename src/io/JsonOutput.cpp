@@ -14,6 +14,7 @@
 #include "OutputFile.h"
 #include "OutputView.h"
 #include "PerLevelCodelength.h"
+#include "RunMetadataJson.h"
 #include "../network/StateNetwork.h"
 #include "../utils/convert.h"
 
@@ -51,8 +52,6 @@ namespace {
     const auto text = json.dump();
     out.write(text.data(), static_cast<std::streamsize>(text.size() - 1));
   }
-
-  Json identityJson(const InputIdentity& identity) { return Json::parse(inputIdentityJson(identity)); }
 
   // The same facts about the run as the header of the text files has
   Json runJson(const PartitionResult& result, bool states)
@@ -200,7 +199,7 @@ namespace {
 
 std::string writeJsonTree(const PartitionResult& result, const std::string& filename, bool states, bool writeLinks)
 {
-  return writeOutputFile(result, filename, ".json", states, [&](std::ostream& out) {
+  return writeOutputFile(result, filename, OutputKind::Json, states, [&](std::ostream& out) {
     OutputView view(result, states);
     writeOpenObject(out, runJson(result, states));
     out << ",\"nodes\":[";
@@ -223,7 +222,7 @@ std::string provenanceJson(const Config& config, const RunRecord& run)
   json["trialOffset"] = config.trialOffset;
   json["trials"] = run.codelengths.size();
   json["numTrials"] = config.numTrials;
-  json["config"] = Json::parse(canonicalConfigJson(config));
+  json["config"] = configJson(config);
   // The run's captured fingerprint when a run has happened, else computed from
   // the live config so a not-yet-run instance still reports what it would run.
   json["configFingerprint"] = run.identities.configFingerprint.empty() ? configFingerprint(config) : run.identities.configFingerprint;

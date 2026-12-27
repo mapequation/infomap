@@ -16,31 +16,23 @@ namespace infomap {
 
 namespace {
 
-  // A format for the partition. The files with the state nodes have "_states" after the key.
-  struct PartitionFormat {
-    bool Config::* isAskedFor;
-    OutputKind kind;
-    const char* resultKey;
-    const char* label;
-  };
-
   // In the order that they are written
-  constexpr PartitionFormat partitionFormats[] = {
-    { &Config::printTree, OutputKind::Tree, "tree", "tree" },
-    { &Config::printFlowTree, OutputKind::FlowTree, "ftree", "flow tree" },
-    { &Config::printNewick, OutputKind::Newick, "newick", "Newick tree" },
-    { &Config::printJson, OutputKind::Json, "json", "JSON tree" },
-    { &Config::printCsv, OutputKind::Csv, "csv", "CSV tree" },
-    { &Config::printClu, OutputKind::Clu, "clu", "node modules" },
+  constexpr OutputKind partitionKinds[] = {
+    OutputKind::Tree,
+    OutputKind::FlowTree,
+    OutputKind::Newick,
+    OutputKind::Json,
+    OutputKind::Csv,
+    OutputKind::Clu,
   };
 
   class ArtifactList {
   public:
     explicit ArtifactList(std::string basename) : m_basename(std::move(basename)) {}
 
-    void add(OutputKind kind, const std::string& resultKey, const std::string& label, bool states = false)
+    void add(OutputKind kind, const OutputFileFormat& file, const std::string& label)
     {
-      m_artifacts.push_back({ resultKey, label, outputFilenameForResultKey(m_basename, resultKey), kind, states });
+      m_artifacts.push_back({ file.resultKey, label, outputFilename(m_basename, file), kind, file.states });
     }
 
     std::vector<OutputArtifact> take() { return std::move(m_artifacts); }
@@ -52,36 +44,36 @@ namespace {
 
   void addPartitionFiles(ArtifactList& artifacts, const Config& config)
   {
-    for (const auto& format : partitionFormats) {
-      if (!(config.*format.isAskedFor))
+    for (const auto kind : partitionKinds) {
+      const auto& format = outputFormat(kind);
+      if (!(config.*format.setting))
         continue;
-      const std::string resultKey = format.resultKey;
-      const std::string label = format.label;
       if (config.printStates()) {
-        artifacts.add(format.kind, resultKey, "physical " + label);
-        artifacts.add(format.kind, resultKey + "_states", "state " + label, true);
+        artifacts.add(kind, format.partitionFile(false), "physical " + format.label);
+        artifacts.add(kind, format.partitionFile(true), "state " + format.label);
       } else {
-        artifacts.add(format.kind, resultKey, label);
+        artifacts.add(kind, format.partitionFile(false), format.label);
       }
     }
   }
 
-  void addNetworkFiles(ArtifactList& artifacts, const Config& config)
+  // The first file of the format, or for a higher-order network the second with its state nodes as nodes
+  void addNetworkFile(ArtifactList& artifacts, const Config& config, OutputKind kind, const std::string& higherOrderLabel)
   {
-    if (config.printStateNetwork)
-      artifacts.add(OutputKind::StateNetwork, "states", "state network", true);
-    if (config.printPajekNetwork && config.printStates())
-      artifacts.add(OutputKind::PajekNetwork, "states_as_physical", "state network as Pajek");
-    else if (config.printPajekNetwork)
-      artifacts.add(OutputKind::PajekNetwork, "net", "Pajek network");
+    const auto& format = outputFormat(kind);
+    if (!(config.*format.setting))
+      return;
+    if (config.printStates())
+      artifacts.add(kind, format.files.at(1), higherOrderLabel);
+    else
+      artifacts.add(kind, format.files.front(), format.label);
   }
 
-  void addFlowNetworkFile(ArtifactList& artifacts, const Config& config)
+  void addStateNetworkFile(ArtifactList& artifacts, const Config& config)
   {
-    if (config.printFlowNetwork && config.printStates())
-      artifacts.add(OutputKind::FlowNetwork, "flow_as_physical", "flow state network as Pajek", true);
-    else if (config.printFlowNetwork)
-      artifacts.add(OutputKind::FlowNetwork, "flow", "flow network");
+    const auto& format = outputFormat(OutputKind::StateNetwork);
+    if (config.*format.setting)
+      artifacts.add(format.kind, format.files.front(), format.label);
   }
 
 } // namespace
@@ -100,10 +92,11 @@ std::vector<OutputArtifact> planOutputArtifacts(const Config& config, OutputPhas
   ArtifactList artifacts(outputBasename(config, trial));
   switch (phase) {
   case OutputPhase::BeforeFlow:
-    addNetworkFiles(artifacts, config);
+    addStateNetworkFile(artifacts, config);
+    addNetworkFile(artifacts, config, OutputKind::PajekNetwork, "state network as Pajek");
     break;
   case OutputPhase::AfterFlow:
-    addFlowNetworkFile(artifacts, config);
+    addNetworkFile(artifacts, config, OutputKind::FlowNetwork, "flow state network as Pajek");
     break;
   case OutputPhase::AfterPartition:
     addPartitionFiles(artifacts, config);

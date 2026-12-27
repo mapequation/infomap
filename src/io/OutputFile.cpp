@@ -8,6 +8,7 @@
  ******************************************************************************/
 
 #include "OutputFile.h"
+#include "OutputPlan.h"
 #include "../network/StateNetwork.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
@@ -67,11 +68,11 @@ namespace {
 
 } // namespace
 
-std::string outputFilename(const Config& config, const std::string& filename, const char* extension, bool states)
+std::string outputFilename(const Config& config, const std::string& filename, OutputKind kind, bool states)
 {
   if (!filename.empty())
     return filename;
-  return config.outDirectory + config.outName + (config.haveMemory() && states ? "_states" : "") + extension;
+  return outputFilename(outputBasename(config), outputFormat(kind).partitionFile(config.haveMemory() && states));
 }
 
 std::string outputFileHeader(const PartitionResult& result, bool states)
