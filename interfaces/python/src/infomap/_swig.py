@@ -1191,28 +1191,13 @@ class InfomapModuleIterator(InfomapIterator):
 
     thisown = property(lambda x: x.this.own(), lambda x, v: x.this.own(v), doc="The membership flag")
     __repr__ = _swig_repr
-    __swig_destroy__ = _infomap.delete_InfomapModuleIterator
 
     def __init__(self, *args):
         _infomap.InfomapModuleIterator_swiginit(self, _infomap.new_InfomapModuleIterator(*args))
 
     def copy(self):
         return _infomap.InfomapModuleIterator_copy(self)
-
-    def childIndex(self):
-        return _infomap.InfomapModuleIterator_childIndex(self)
-
-    def current(self, *args):
-        return _infomap.InfomapModuleIterator_current(self, *args)
-
-    def depth(self):
-        return _infomap.InfomapModuleIterator_depth(self)
-
-    def modularCentrality(self):
-        return _infomap.InfomapModuleIterator_modularCentrality(self)
-
-    def path(self):
-        return _infomap.InfomapModuleIterator_path(self)
+    __swig_destroy__ = _infomap.delete_InfomapModuleIterator
 
 # Register InfomapModuleIterator in _infomap:
 _infomap.InfomapModuleIterator_swigregister(InfomapModuleIterator)
@@ -1224,7 +1209,6 @@ class InfomapLeafModuleIterator(InfomapIterator):
 
     thisown = property(lambda x: x.this.own(), lambda x, v: x.this.own(v), doc="The membership flag")
     __repr__ = _swig_repr
-    __swig_destroy__ = _infomap.delete_InfomapLeafModuleIterator
 
     def __init__(self, *args):
         _infomap.InfomapLeafModuleIterator_swiginit(self, _infomap.new_InfomapLeafModuleIterator(*args))
@@ -1234,99 +1218,7 @@ class InfomapLeafModuleIterator(InfomapIterator):
 
     def copy(self):
         return _infomap.InfomapLeafModuleIterator_copy(self)
-
-    def childIndex(self):
-        return _infomap.InfomapLeafModuleIterator_childIndex(self)
-
-    def current(self, *args):
-        return _infomap.InfomapLeafModuleIterator_current(self, *args)
-
-    def depth(self):
-        return _infomap.InfomapLeafModuleIterator_depth(self)
-
-    def modularCentrality(self):
-        return _infomap.InfomapLeafModuleIterator_modularCentrality(self)
-
-    def path(self):
-        return _infomap.InfomapLeafModuleIterator_path(self)
-
-    def __iter__(self):
-        self._firstYielded = False
-        return self
-
-    def __next__(self):
-        if not self._firstYielded:
-            self._firstYielded = True
-        else:
-            self.stepForward()
-
-        if self.isEnd():
-            raise StopIteration
-
-        return self.copy()
-
-    @property
-    def module_id(self):
-        """Get the module id of the node.
-
-        Returns
-        -------
-        int
-            The module id
-        """
-        return self.moduleId()
-
-    _path = path
-    @property
-    def path(self):
-        """Get the path to the node in the tree.
-
-        Returns
-        -------
-        tuple of ints
-            The path
-        """
-        return self._path()
-
-    _depth = depth
-    @property
-    def depth(self):
-        """Get the depth.
-
-        Returns
-        -------
-        int
-            The depth
-        """
-        return self._depth()
-
-    @property
-    def modular_centrality(self):
-        """Get the modular centrality of the node.
-
-        Returns
-        -------
-        float
-            The modular centrality
-        """
-        return self.modularCentrality()
-
-    @property
-    def child_index(self):
-        """Get the child index.
-
-        Returns
-        -------
-        int
-            The child index
-        """
-        return self.childIndex()
-
-    # Forward to the node it currently points to
-    def __getattr__(self, name):
-        return getattr(self.current(), name)
-
-
+    __swig_destroy__ = _infomap.delete_InfomapLeafModuleIterator
 
 # Register InfomapLeafModuleIterator in _infomap:
 _infomap.InfomapLeafModuleIterator_swigregister(InfomapLeafModuleIterator)
@@ -1338,7 +1230,6 @@ class InfomapLeafIterator(InfomapIterator):
 
     thisown = property(lambda x: x.this.own(), lambda x, v: x.this.own(v), doc="The membership flag")
     __repr__ = _swig_repr
-    __swig_destroy__ = _infomap.delete_InfomapLeafIterator
 
     def __init__(self, *args):
         _infomap.InfomapLeafIterator_swiginit(self, _infomap.new_InfomapLeafIterator(*args))
@@ -1348,100 +1239,7 @@ class InfomapLeafIterator(InfomapIterator):
 
     def copy(self):
         return _infomap.InfomapLeafIterator_copy(self)
-
-    def childIndex(self):
-        return _infomap.InfomapLeafIterator_childIndex(self)
-
-    def current(self, *args):
-        return _infomap.InfomapLeafIterator_current(self, *args)
-
-    def depth(self):
-        return _infomap.InfomapLeafIterator_depth(self)
-
-    def modularCentrality(self):
-        return _infomap.InfomapLeafIterator_modularCentrality(self)
-
-    def path(self):
-        return _infomap.InfomapLeafIterator_path(self)
-
-    def __iter__(self):
-        self._firstYielded = False
-        return self
-
-    def __next__(self):
-        if not self._firstYielded:
-            self._firstYielded = True
-        else:
-            self.stepForward()
-
-        if self.isEnd():
-            raise StopIteration
-
-        return self.copy()
-
-
-    @property
-    def module_id(self):
-        """Get the module id of the node.
-
-        Returns
-        -------
-        int
-            The module id
-        """
-        return self.moduleId()
-
-    _path = path
-    @property
-    def path(self):
-        """Get the path to the node in the tree.
-
-        Returns
-        -------
-        tuple of ints
-            The path
-        """
-        return self._path()
-
-    _depth = depth
-    @property
-    def depth(self):
-        """Get the depth.
-
-        Returns
-        -------
-        int
-            The depth
-        """
-        return self._depth()
-
-    @property
-    def modular_centrality(self):
-        """Get the modular centrality of the node.
-
-        Returns
-        -------
-        float
-            The modular centrality
-        """
-        return self.modularCentrality()
-
-    @property
-    def child_index(self):
-        """Get the child index.
-
-        Returns
-        -------
-        int
-            The child index
-        """
-        return self.childIndex()
-
-    # Forward to the node it currently points to
-    def __getattr__(self, name):
-        return getattr(self.current(), name)
-
-
+    __swig_destroy__ = _infomap.delete_InfomapLeafIterator
 
 # Register InfomapLeafIterator in _infomap:
 _infomap.InfomapLeafIterator_swigregister(InfomapLeafIterator)
@@ -1461,100 +1259,6 @@ class InfomapIteratorPhysical(InfomapIterator):
 
     def copy(self):
         return _infomap.InfomapIteratorPhysical_copy(self)
-
-    def childIndex(self):
-        return _infomap.InfomapIteratorPhysical_childIndex(self)
-
-    def current(self, *args):
-        return _infomap.InfomapIteratorPhysical_current(self, *args)
-
-    def depth(self):
-        return _infomap.InfomapIteratorPhysical_depth(self)
-
-    def modularCentrality(self):
-        return _infomap.InfomapIteratorPhysical_modularCentrality(self)
-
-    def path(self):
-        return _infomap.InfomapIteratorPhysical_path(self)
-
-    def __iter__(self):
-        self._firstYielded = False
-        return self
-
-    def __next__(self):
-        if not self._firstYielded:
-            self._firstYielded = True
-        else:
-            self.stepForward()
-
-        if self.isEnd():
-            raise StopIteration
-
-        return self.copy()
-
-
-    @property
-    def module_id(self):
-        """Get the module id of the node.
-
-        Returns
-        -------
-        int
-            The module id
-        """
-        return self.moduleId()
-
-    _path = path
-    @property
-    def path(self):
-        """Get the path to the node in the tree.
-
-        Returns
-        -------
-        tuple of ints
-            The path
-        """
-        return self._path()
-
-    _depth = depth
-    @property
-    def depth(self):
-        """Get the depth.
-
-        Returns
-        -------
-        int
-            The depth
-        """
-        return self._depth()
-
-    @property
-    def modular_centrality(self):
-        """Get the modular centrality of the node.
-
-        Returns
-        -------
-        float
-            The modular centrality
-        """
-        return self.modularCentrality()
-
-    @property
-    def child_index(self):
-        """Get the child index.
-
-        Returns
-        -------
-        int
-            The child index
-        """
-        return self.childIndex()
-
-    # Forward to the node it currently points to
-    def __getattr__(self, name):
-        return getattr(self.current(), name)
-
-
 
 # Register InfomapIteratorPhysical in _infomap:
 _infomap.InfomapIteratorPhysical_swigregister(InfomapIteratorPhysical)
@@ -1577,100 +1281,6 @@ class InfomapLeafIteratorPhysical(InfomapIteratorPhysical):
     def copy(self):
         return _infomap.InfomapLeafIteratorPhysical_copy(self)
 
-    def childIndex(self):
-        return _infomap.InfomapLeafIteratorPhysical_childIndex(self)
-
-    def current(self, *args):
-        return _infomap.InfomapLeafIteratorPhysical_current(self, *args)
-
-    def depth(self):
-        return _infomap.InfomapLeafIteratorPhysical_depth(self)
-
-    def modularCentrality(self):
-        return _infomap.InfomapLeafIteratorPhysical_modularCentrality(self)
-
-    def path(self):
-        return _infomap.InfomapLeafIteratorPhysical_path(self)
-
-    def __iter__(self):
-        self._firstYielded = False
-        return self
-
-    def __next__(self):
-        if not self._firstYielded:
-            self._firstYielded = True
-        else:
-            self.stepForward()
-
-        if self.isEnd():
-            raise StopIteration
-
-        return self.copy()
-
-
-    @property
-    def module_id(self):
-        """Get the module id of the node.
-
-        Returns
-        -------
-        int
-            The module id
-        """
-        return self.moduleId()
-
-    _path = path
-    @property
-    def path(self):
-        """Get the path to the node in the tree.
-
-        Returns
-        -------
-        tuple of ints
-            The path
-        """
-        return self._path()
-
-    _depth = depth
-    @property
-    def depth(self):
-        """Get the depth.
-
-        Returns
-        -------
-        int
-            The depth
-        """
-        return self._depth()
-
-    @property
-    def modular_centrality(self):
-        """Get the modular centrality of the node.
-
-        Returns
-        -------
-        float
-            The modular centrality
-        """
-        return self.modularCentrality()
-
-    @property
-    def child_index(self):
-        """Get the child index.
-
-        Returns
-        -------
-        int
-            The child index
-        """
-        return self.childIndex()
-
-    # Forward to the node it currently points to
-    def __getattr__(self, name):
-        return getattr(self.current(), name)
-
-
-
 # Register InfomapLeafIteratorPhysical in _infomap:
 _infomap.InfomapLeafIteratorPhysical_swigregister(InfomapLeafIteratorPhysical)
 class InfomapParentIterator(object):
@@ -1678,7 +1288,6 @@ class InfomapParentIterator(object):
 
     thisown = property(lambda x: x.this.own(), lambda x, v: x.this.own(v), doc="The membership flag")
     __repr__ = _swig_repr
-    __swig_destroy__ = _infomap.delete_InfomapParentIterator
 
     def __init__(self, *args):
         _infomap.InfomapParentIterator_swiginit(self, _infomap.new_InfomapParentIterator(*args))
@@ -1703,6 +1312,7 @@ class InfomapParentIterator(object):
 
     def isEnd(self):
         return _infomap.InfomapParentIterator_isEnd(self)
+    __swig_destroy__ = _infomap.delete_InfomapParentIterator
     data = property(_infomap.InfomapParentIterator_data_get, _infomap.InfomapParentIterator_data_set)
     index = property(_infomap.InfomapParentIterator_index_get, _infomap.InfomapParentIterator_index_set)
     dirty = property(_infomap.InfomapParentIterator_dirty_get, _infomap.InfomapParentIterator_dirty_set)

@@ -28,7 +28,7 @@ struct InfomapIterator {
 protected:
   InfoNode* m_root = nullptr;
   InfoNode* m_current = nullptr;
-  int m_moduleIndexLevel = -1; // TODO: Not used.
+  int m_moduleIndexLevel = -1; // The deepest level whose modules the module index counts, -1 for all
   unsigned int m_moduleIndex = 0;
   std::vector<unsigned int> m_path; // The tree path to current node (indexing starting from one!)
   unsigned int m_depth = 0;
@@ -104,15 +104,9 @@ public:
 
 struct InfomapModuleIterator : public InfomapIterator {
 public:
-  InfomapModuleIterator() {}
+  InfomapModuleIterator() = default;
 
   InfomapModuleIterator(InfoNode* nodePointer, int moduleIndexLevel = -1) : InfomapIterator(nodePointer, moduleIndexLevel) {}
-
-  ~InfomapModuleIterator() override = default;
-  InfomapModuleIterator(const InfomapModuleIterator&) = default;
-  InfomapModuleIterator& operator=(const InfomapModuleIterator&) = default;
-  InfomapModuleIterator(InfomapModuleIterator&&) = default;
-  InfomapModuleIterator& operator=(InfomapModuleIterator&&) = default;
 
   InfomapIterator& operator++() noexcept override;
 
@@ -127,26 +121,14 @@ public:
   {
     return InfomapModuleIterator(*this);
   }
-
-  using InfomapIterator::childIndex;
-  using InfomapIterator::current;
-  using InfomapIterator::depth;
-  using InfomapIterator::modularCentrality;
-  using InfomapIterator::path;
 };
 
 struct InfomapLeafModuleIterator : public InfomapIterator {
 public:
-  InfomapLeafModuleIterator() {}
+  InfomapLeafModuleIterator() = default;
 
   InfomapLeafModuleIterator(InfoNode* nodePointer, int moduleIndexLevel = -1)
       : InfomapIterator(nodePointer, moduleIndexLevel) { init(); }
-
-  ~InfomapLeafModuleIterator() override = default;
-  InfomapLeafModuleIterator(const InfomapLeafModuleIterator& other) : InfomapIterator(other) { init(); }
-  InfomapLeafModuleIterator& operator=(const InfomapLeafModuleIterator&) = default;
-  InfomapLeafModuleIterator(InfomapLeafModuleIterator&&) = default;
-  InfomapLeafModuleIterator& operator=(InfomapLeafModuleIterator&&) = default;
 
   /**
    * Iterate to first leaf module
@@ -166,26 +148,14 @@ public:
   {
     return InfomapLeafModuleIterator(*this);
   }
-
-  using InfomapIterator::childIndex;
-  using InfomapIterator::current;
-  using InfomapIterator::depth;
-  using InfomapIterator::modularCentrality;
-  using InfomapIterator::path;
 };
 
 struct InfomapLeafIterator : public InfomapIterator {
 public:
-  InfomapLeafIterator() {}
+  InfomapLeafIterator() = default;
 
   InfomapLeafIterator(InfoNode* nodePointer, int moduleIndexLevel = -1)
       : InfomapIterator(nodePointer, moduleIndexLevel) { init(); }
-
-  ~InfomapLeafIterator() override = default;
-  InfomapLeafIterator(const InfomapLeafIterator& other) : InfomapIterator(other) { init(); }
-  InfomapLeafIterator& operator=(const InfomapLeafIterator&) = default;
-  InfomapLeafIterator(InfomapLeafIterator&&) = default;
-  InfomapLeafIterator& operator=(InfomapLeafIterator&&) = default;
 
   /**
    * Iterate to first leaf node
@@ -205,12 +175,6 @@ public:
   {
     return InfomapLeafIterator(*this);
   }
-
-  using InfomapIterator::childIndex;
-  using InfomapIterator::current;
-  using InfomapIterator::depth;
-  using InfomapIterator::modularCentrality;
-  using InfomapIterator::path;
 };
 
 /**
@@ -241,7 +205,7 @@ protected:
   void anchorPhysNodes() { m_positionStorage = m_physNodes; }
 
 public:
-  InfomapIteratorPhysical() {}
+  InfomapIteratorPhysical() = default;
 
   InfomapIteratorPhysical(InfoNode* nodePointer, int moduleIndexLevel = -1)
       : InfomapIterator(nodePointer, moduleIndexLevel) {}
@@ -275,12 +239,6 @@ public:
   {
     return InfomapIteratorPhysical(*this);
   }
-
-  using InfomapIterator::childIndex;
-  using InfomapIterator::current;
-  using InfomapIterator::depth;
-  using InfomapIterator::modularCentrality;
-  using InfomapIterator::path;
 };
 
 /**
@@ -290,7 +248,7 @@ public:
  */
 struct InfomapLeafIteratorPhysical : public InfomapIteratorPhysical {
 public:
-  InfomapLeafIteratorPhysical() {}
+  InfomapLeafIteratorPhysical() = default;
 
   InfomapLeafIteratorPhysical(InfoNode* nodePointer, int moduleIndexLevel = -1)
       : InfomapIteratorPhysical(nodePointer, moduleIndexLevel) { init(); }
@@ -325,12 +283,6 @@ public:
   {
     return InfomapLeafIteratorPhysical(*this);
   }
-
-  using InfomapIteratorPhysical::childIndex;
-  using InfomapIteratorPhysical::current;
-  using InfomapIteratorPhysical::depth;
-  using InfomapIteratorPhysical::modularCentrality;
-  using InfomapIteratorPhysical::path;
 };
 
 /**
@@ -346,16 +298,6 @@ public:
   InfomapParentIterator() = default;
 
   InfomapParentIterator(InfoNode* nodePointer) : m_current(nodePointer) {}
-
-  ~InfomapParentIterator() = default;
-
-  InfomapParentIterator(const InfomapParentIterator&) = default;
-
-  InfomapParentIterator& operator=(const InfomapParentIterator&) = default;
-
-  InfomapParentIterator(InfomapParentIterator&&) = default;
-
-  InfomapParentIterator& operator=(InfomapParentIterator&&) = default;
 
   InfoNode* current() noexcept { return m_current; }
 
