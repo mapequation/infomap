@@ -58,7 +58,44 @@ struct NodeData {
   std::vector<unsigned int> path_len; // The length of the path of each node
 };
 
+// The numbers of a run, in one piece
+struct ResultSummary {
+  bool have_memory = false;
+  bool directed = false; // As the partition was scored, whatever the flow was calculated from
+
+  double codelength = 0.0;
+  double index_codelength = 0.0;
+  double module_codelength = 0.0;
+  double one_level_codelength = 0.0;
+  double relative_codelength_savings = 0.0;
+  double entropy_rate = 0.0;
+  double meta_codelength = 0.0;
+  double meta_entropy = 0.0;
+  std::vector<double> codelengths; // Of each trial
+
+  unsigned int num_levels = 0;
+  unsigned int num_top_modules = 0;
+  unsigned int num_non_trivial_top_modules = 0;
+  unsigned int num_leaf_modules = 0;
+
+  unsigned int num_nodes = 0;
+  unsigned int num_physical_nodes = 0;
+  unsigned int num_links = 0;
+
+  bool flow_converged = true;
+  unsigned int flow_iterations = 0;
+  double flow_error = 0.0;
+
+  double elapsed_time = 0.0; // In seconds
+};
+
 #ifndef SWIG
+ResultSummary resultSummary(const PartitionResult& result);
+
+// The number of modules of the same flow that would have the entropy that the flow of the
+// modules at `level` has. A module of leaf nodes above `level` counts as itself there.
+double effectiveNumModules(const PartitionResult& result, int level);
+
 // Each physical node once in each module, on a higher-order network without `states`
 NodeData nodeTable(const PartitionResult& result, int level, bool states);
 

@@ -268,6 +268,10 @@ public:
 
   std::map<unsigned int, unsigned int> getModules(int level = 1, bool states = false) { return modulesByNode(result(), level, states); }
 
+  ResultSummary getSummary() { return resultSummary(result()); }
+
+  double getEffectiveNumModules(int level = 1) { return effectiveNumModules(result(), level); }
+
   NodeData getNodeData(int level = 1, bool states = false) { return nodeTable(result(), level, states); }
 
   using InfomapBase::codelength;

@@ -93,33 +93,31 @@ def test_run_returns_result_with_eager_scalars():
 
 
 @pytest.mark.fast
-def test_effective_num_modules_is_computed_lazily(monkeypatch):
+def test_effective_num_modules_is_computed_lazily(monkeypatch, example_network_path):
     """``effective_num_*`` must not traverse the result tree until read.
 
     Computing them eagerly in ``Result.__init__`` walked the whole tree (twice)
     on every ``run()``, roughly doubling ``run()`` wall-clock for mid-size
     networks even when the caller never reads them.
     """
-    import infomap.result as result_mod
-
     calls: list[int] = []
-    original = result_mod.Result._compute_effective_num_modules
+    im = Infomap(silent=True, seed=1, num_trials=2)
+    im.read_file(str(example_network_path("ninetriangles.net")))
+    original = im._core.getEffectiveNumModules
 
-    def counting(module_flows, depth):
-        calls.append(depth)
-        return original(module_flows, depth)
+    def counting(level):
+        calls.append(level)
+        return original(level)
 
-    monkeypatch.setattr(
-        result_mod.Result,
-        "_compute_effective_num_modules",
-        staticmethod(counting),
-    )
+    monkeypatch.setattr(im._core, "getEffectiveNumModules", counting, raising=False)
 
-    im = _two_triangles()
     result = im.run()
 
     # Nothing computed just by running.
     assert calls == []
+
+    # The top modules have submodules, so the two levels are different ones.
+    assert result.num_levels > 2
 
     # First read computes; depth is the only thing requested.
     _ = result.effective_num_top_modules
@@ -194,9 +192,9 @@ def test_result_is_frozen():
     with pytest.raises(AttributeError):
         result.codelength = 0.0
     with pytest.raises(AttributeError):
-        result._codelength = 0.0
+        result._summary = 0.0
     with pytest.raises(AttributeError):
-        del result._codelength
+        del result._summary
 
 
 @pytest.mark.fast
@@ -388,7 +386,7 @@ def test_directed_is_an_eager_snapshot_and_export_guards():
 
     im = _two_triangles()
     first = im.run()
-    assert isinstance(first._directed, bool)  # captured eagerly in __init__
+    assert isinstance(first._summary["directed"], bool)  # captured eagerly in __init__
     assert infomap.to_networkx(first).number_of_nodes() > 0
     im.run()  # rerun -> export of the stale Result must raise, not read the engine
     with pytest.raises(RuntimeError, match="stale Result"):

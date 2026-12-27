@@ -959,6 +959,76 @@ SEXP infomapRNamedStrings(const std::map<unsigned int, std::string>& map)
 %typemap(scoerceout) infomap::NodeData, std::vector<infomap::LinkResult> %{ %}
 #endif
 
+// Python gets the numbers of a run as a dict. R reads them one by one.
+%ignore infomap::ResultSummary;
+#ifdef SWIGPYTHON
+%{
+namespace {
+
+// Puts `value` in `dict` and gives up the reference to it. False with a Python error set.
+bool addToDict(PyObject* dict, const char* name, PyObject* value)
+{
+  const bool added = value != nullptr && PyDict_SetItemString(dict, name, value) == 0;
+  Py_XDECREF(value);
+  return added;
+}
+
+PyObject* summaryDict(const infomap::ResultSummary& summary)
+{
+  PyObject* codelengths = PyTuple_New(static_cast<Py_ssize_t>(summary.codelengths.size()));
+  if (codelengths == nullptr)
+    return nullptr;
+  Py_ssize_t trial = 0;
+  for (const double codelength : summary.codelengths) {
+    PyObject* value = PyFloat_FromDouble(codelength);
+    if (value == nullptr) {
+      Py_DECREF(codelengths);
+      return nullptr;
+    }
+    PyTuple_SET_ITEM(codelengths, trial++, value);
+  }
+  PyObject* dict = PyDict_New();
+  if (dict == nullptr) {
+    Py_DECREF(codelengths);
+    return nullptr;
+  }
+  const bool complete = addToDict(dict, "codelengths", codelengths)
+      && addToDict(dict, "have_memory", PyBool_FromLong(summary.have_memory))
+      && addToDict(dict, "directed", PyBool_FromLong(summary.directed))
+      && addToDict(dict, "codelength", PyFloat_FromDouble(summary.codelength))
+      && addToDict(dict, "index_codelength", PyFloat_FromDouble(summary.index_codelength))
+      && addToDict(dict, "module_codelength", PyFloat_FromDouble(summary.module_codelength))
+      && addToDict(dict, "one_level_codelength", PyFloat_FromDouble(summary.one_level_codelength))
+      && addToDict(dict, "relative_codelength_savings", PyFloat_FromDouble(summary.relative_codelength_savings))
+      && addToDict(dict, "entropy_rate", PyFloat_FromDouble(summary.entropy_rate))
+      && addToDict(dict, "meta_codelength", PyFloat_FromDouble(summary.meta_codelength))
+      && addToDict(dict, "meta_entropy", PyFloat_FromDouble(summary.meta_entropy))
+      && addToDict(dict, "num_levels", PyLong_FromUnsignedLong(summary.num_levels))
+      && addToDict(dict, "num_top_modules", PyLong_FromUnsignedLong(summary.num_top_modules))
+      && addToDict(dict, "num_non_trivial_top_modules", PyLong_FromUnsignedLong(summary.num_non_trivial_top_modules))
+      && addToDict(dict, "num_leaf_modules", PyLong_FromUnsignedLong(summary.num_leaf_modules))
+      && addToDict(dict, "num_nodes", PyLong_FromUnsignedLong(summary.num_nodes))
+      && addToDict(dict, "num_physical_nodes", PyLong_FromUnsignedLong(summary.num_physical_nodes))
+      && addToDict(dict, "num_links", PyLong_FromUnsignedLong(summary.num_links))
+      && addToDict(dict, "flow_converged", PyBool_FromLong(summary.flow_converged))
+      && addToDict(dict, "flow_iterations", PyLong_FromUnsignedLong(summary.flow_iterations))
+      && addToDict(dict, "flow_error", PyFloat_FromDouble(summary.flow_error))
+      && addToDict(dict, "elapsed_time", PyFloat_FromDouble(summary.elapsed_time));
+  if (!complete) {
+    Py_DECREF(dict);
+    return nullptr;
+  }
+  return dict;
+}
+
+} // namespace
+%}
+%typemap(out) infomap::ResultSummary { $result = summaryDict($1); }
+#else
+%ignore infomap::InfomapWrapper::getSummary;
+%ignore infomap::InfomapWrapper::getEffectiveNumModules;
+#endif
+
 /* Parse the header file to generate wrappers */
 %include "src/run/ResultTables.h"
 %include "src/Infomap.h"

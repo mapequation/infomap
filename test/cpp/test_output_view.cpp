@@ -604,3 +604,34 @@ TEST_CASE("OutputView refactor preserves stable JSON output fields [fast][core][
 
   removeOutput(jsonPath);
 }
+
+TEST_CASE("The summary of a result has the numbers of the run [fast][core]")
+{
+  auto im = runTwoTriangles();
+  const auto summary = im->getSummary();
+
+  CHECK_FALSE(summary.have_memory);
+  CHECK_FALSE(summary.directed);
+  CHECK(summary.codelength == im->codelength());
+  CHECK(summary.index_codelength + summary.module_codelength == doctest::Approx(summary.codelength));
+  CHECK(summary.codelengths == im->codelengths());
+  CHECK(summary.num_levels == 2);
+  CHECK(summary.num_top_modules == 2);
+  CHECK(summary.num_leaf_modules == 2);
+  CHECK(summary.num_nodes == 6);
+  CHECK(summary.num_physical_nodes == 6);
+  CHECK(summary.num_links == 7);
+  CHECK(summary.flow_converged);
+}
+
+TEST_CASE("Two modules with half of the flow each count as two [fast][core]")
+{
+  auto im = runTwoTriangles();
+
+  CHECK(im->getEffectiveNumModules(1) == doctest::Approx(2.0));
+  CHECK(im->getEffectiveNumModules(-1) == doctest::Approx(2.0));
+  // The modules end above level 5, so they count as themselves there
+  CHECK(im->getEffectiveNumModules(5) == doctest::Approx(2.0));
+  // Only the root is above the top modules
+  CHECK(im->getEffectiveNumModules(0) == doctest::Approx(1.0));
+}
