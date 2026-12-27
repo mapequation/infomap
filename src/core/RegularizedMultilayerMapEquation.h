@@ -70,7 +70,6 @@ public:
   using Base::calcCodelength;
   using Base::calcTreeCodelengthCost;
   using Base::getDeltaCodelengthOnMovingNode;
-  using Base::getDeltaCodelengthOnMovingNodeHoisted;
   using Base::hoistOldSide;
   using Base::lowerBoundOfDeltaCodelength;
   using Base::lowerBoundsOfDeltaCodelength;

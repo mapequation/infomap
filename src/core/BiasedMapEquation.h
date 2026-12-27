@@ -86,12 +86,6 @@ public:
 
   using Base::countsTeleportation;
 
-  double getDeltaCodelengthOnMovingNode(InfoNode& current,
-                                        DeltaFlow& oldModuleDelta,
-                                        DeltaFlow& newModuleDelta,
-                                        std::vector<ModuleFlowData>& moduleFlowData,
-                                        std::vector<unsigned int>& moduleMembers);
-
   using Base::hoistOldSide;
 
   // The cost of missing the preferred number of modules, or an entropy correction scaled up,
@@ -113,12 +107,12 @@ public:
     }
   }
 
-  double getDeltaCodelengthOnMovingNodeHoisted(InfoNode& current,
-                                               DeltaFlow& oldModuleDelta,
-                                               const OldSideTerms& oldSide,
-                                               DeltaFlow& newModuleDelta,
-                                               std::vector<ModuleFlowData>& moduleFlowData,
-                                               std::vector<unsigned int>& moduleMembers);
+  double getDeltaCodelengthOnMovingNode(InfoNode& current,
+                                        DeltaFlow& oldModuleDelta,
+                                        const OldSideTerms& oldSide,
+                                        DeltaFlow& newModuleDelta,
+                                        std::vector<ModuleFlowData>& moduleFlowData,
+                                        std::vector<unsigned int>& moduleMembers);
 
   // ===================================================
   // Consolidation

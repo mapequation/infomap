@@ -105,6 +105,15 @@ namespace {
     bool m_areConsecutive = true;
   };
 
+  // The entry of the module that a node is in, which each of its physical nodes must have
+  std::vector<ModuleMemNodes>::iterator findOldModule(std::vector<ModuleMemNodes>& moduleToMemNodes, unsigned int module, unsigned int physNodeIndex)
+  {
+    const auto it = findModuleMemNodes(moduleToMemNodes, module);
+    if (it == moduleToMemNodes.end() || it->module != module)
+      throw std::length_error(fmt::format(FMT_STRING("Couldn't find old module {} in physical node {}"), module, physNodeIndex));
+    return it;
+  }
+
 } // namespace
 
 void MemMapEquation::initPhysicalNodes(InfoNode& root)
@@ -254,8 +263,6 @@ void MemMapEquation::initPartitionOfPhysicalNodes(std::vector<InfoNode*>& nodes)
       moduleToMemNodes.erase(last + 1, moduleToMemNodes.end());
     }
   }
-
-  m_memoryContributionsAdded = false;
 }
 
 // ===================================================
@@ -318,6 +325,26 @@ double MemMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent)
 
 void MemMapEquation::addMemoryContributions(InfoNode& current,
                                             DeltaFlowDataType& oldModuleDelta,
+                                            DeltaFlowDataType& newModuleDelta)
+{
+  for (const auto& physData : current.physicalNodes) {
+    const double physFlow = physData.sumFlowFromM2Node;
+    const double plogpPhysFlow = infomath::plogp(physFlow);
+    ModuleToMemNodes& moduleToMemNodes = m_physToModuleToMemNodes[physData.physNodeIndex];
+
+    const auto oldModule = findOldModule(moduleToMemNodes, oldModuleDelta.module, physData.physNodeIndex);
+    oldModuleDelta.sumDeltaPlogpPhysFlow += infomath::plogp(oldModule->sumFlow - physFlow) - oldModule->flowLogFlow;
+    oldModuleDelta.sumPlogpPhysFlow += plogpPhysFlow;
+
+    const auto newModule = findModuleMemNodes(moduleToMemNodes, newModuleDelta.module);
+    const bool isInNewModule = newModule != moduleToMemNodes.end() && newModule->module == newModuleDelta.module;
+    newModuleDelta.sumDeltaPlogpPhysFlow += isInNewModule ? infomath::plogp(newModule->sumFlow + physFlow) - newModule->flowLogFlow : plogpPhysFlow;
+    newModuleDelta.sumPlogpPhysFlow += plogpPhysFlow;
+  }
+}
+
+void MemMapEquation::addMemoryContributions(InfoNode& current,
+                                            DeltaFlowDataType& oldModuleDelta,
                                             VectorMap<DeltaFlowDataType>& moduleDeltaFlow)
 {
   // Overlapping modules
@@ -350,30 +377,16 @@ void MemMapEquation::addMemoryContributions(InfoNode& current,
       }
     }
   }
-  m_memoryContributionsAdded = true;
 }
 
 INFOMAP_HOT double MemMapEquation::getDeltaCodelengthOnMovingNode(InfoNode& current,
                                                                   DeltaFlowDataType& oldModuleDelta,
+                                                                  const OldSideTerms& oldSide,
                                                                   DeltaFlowDataType& newModuleDelta,
                                                                   std::vector<FlowDataType>& moduleFlowData,
                                                                   std::vector<unsigned int>& moduleMembers)
 {
-  double deltaL = Base::getDeltaCodelengthOnMovingNode(current, oldModuleDelta, newModuleDelta, moduleFlowData, moduleMembers);
-
-  double delta_nodeFlow_log_nodeFlow = oldModuleDelta.sumDeltaPlogpPhysFlow + newModuleDelta.sumDeltaPlogpPhysFlow + oldModuleDelta.sumPlogpPhysFlow - newModuleDelta.sumPlogpPhysFlow;
-
-  return deltaL - delta_nodeFlow_log_nodeFlow;
-}
-
-INFOMAP_HOT double MemMapEquation::getDeltaCodelengthOnMovingNodeHoisted(InfoNode& current,
-                                                                         DeltaFlowDataType& oldModuleDelta,
-                                                                         const OldSideTerms& oldSide,
-                                                                         DeltaFlowDataType& newModuleDelta,
-                                                                         std::vector<FlowDataType>& moduleFlowData,
-                                                                         std::vector<unsigned int>& moduleMembers)
-{
-  double deltaL = Base::getDeltaCodelengthOnMovingNodeHoisted(current, oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers);
+  double deltaL = Base::getDeltaCodelengthOnMovingNode(current, oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers);
 
   // The physical-codebook old-side terms are already per-node constants:
   // addMemoryContributions() computed them once into oldModuleDelta.
@@ -393,25 +406,13 @@ void MemMapEquation::updateCodelengthOnMovingNode(InfoNode& current,
                                                   std::vector<unsigned int>& moduleMembers)
 {
   Base::updateCodelengthOnMovingNode(current, oldModuleDelta, newModuleDelta, moduleFlowData, moduleMembers);
-  if (m_memoryContributionsAdded)
-    updatePhysicalNodes(current, oldModuleDelta.module, newModuleDelta.module);
-  else
-    addMemoryContributionsAndUpdatePhysicalNodes(current, oldModuleDelta, newModuleDelta);
+  updatePhysicalNodes(current, oldModuleDelta.module, newModuleDelta.module);
 
   double delta_nodeFlow_log_nodeFlow = oldModuleDelta.sumDeltaPlogpPhysFlow + newModuleDelta.sumDeltaPlogpPhysFlow + oldModuleDelta.sumPlogpPhysFlow - newModuleDelta.sumPlogpPhysFlow;
 
   nodeFlow_log_nodeFlow += delta_nodeFlow_log_nodeFlow;
   moduleCodelength -= delta_nodeFlow_log_nodeFlow;
   codelength -= delta_nodeFlow_log_nodeFlow;
-
-  // The flag marks that the memory contributions for THIS move were already
-  // accumulated onto the deltas by addMemoryContributions() (the optimize
-  // candidate-evaluation path). It is consumed by this one move; reset it so a
-  // following standalone moveNodeToPredefinedModule() — e.g. the single-node
-  // "drag along" in tryMoveEachNodeIntoBestModule(), which passes fresh
-  // zero-initialised deltas — recomputes its own contributions instead of
-  // updating the physical-node map while leaving nodeFlow_log_nodeFlow stale.
-  m_memoryContributionsAdded = false;
 }
 
 void MemMapEquation::updatePhysicalNodes(InfoNode& current, unsigned int oldModuleIndex, unsigned int bestModuleIndex)
@@ -421,10 +422,7 @@ void MemMapEquation::updatePhysicalNodes(InfoNode& current, unsigned int oldModu
     ModuleToMemNodes& moduleToMemNodes = m_physToModuleToMemNodes[physData.physNodeIndex];
 
     // Remove contribution to old module
-    auto overlapIt = findModuleMemNodes(moduleToMemNodes, oldModuleIndex);
-    if (overlapIt == moduleToMemNodes.end() || overlapIt->module != oldModuleIndex)
-      throw std::length_error(fmt::format(FMT_STRING("Couldn't find old module {} in physical node {}"), oldModuleIndex, physData.physNodeIndex));
-
+    auto overlapIt = findOldModule(moduleToMemNodes, oldModuleIndex, physData.physNodeIndex);
     overlapIt->addFlow(-physData.sumFlowFromM2Node);
     if (--overlapIt->numMemNodes == 0)
       moduleToMemNodes.erase(overlapIt);
@@ -437,43 +435,6 @@ void MemMapEquation::updatePhysicalNodes(InfoNode& current, unsigned int oldModu
       ++overlapIt->numMemNodes;
       overlapIt->addFlow(physData.sumFlowFromM2Node);
     }
-  }
-}
-
-void MemMapEquation::addMemoryContributionsAndUpdatePhysicalNodes(InfoNode& current, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta)
-{
-  unsigned int oldModuleIndex = oldModuleDelta.module;
-  unsigned int bestModuleIndex = newModuleDelta.module;
-
-  // For all multiple assigned nodes
-  for (const auto& physData : current.physicalNodes) {
-    ModuleToMemNodes& moduleToMemNodes = m_physToModuleToMemNodes[physData.physNodeIndex];
-
-    // Remove contribution to old module
-    auto overlapIt = findModuleMemNodes(moduleToMemNodes, oldModuleIndex);
-    if (overlapIt == moduleToMemNodes.end() || overlapIt->module != oldModuleIndex)
-      throw std::length_error("Couldn't find old module among physical node assignments.");
-
-    const double plogpPhysFlow = infomath::plogp(physData.sumFlowFromM2Node);
-    const double oldFlowLogFlow = overlapIt->flowLogFlow;
-    overlapIt->addFlow(-physData.sumFlowFromM2Node);
-    oldModuleDelta.sumDeltaPlogpPhysFlow += overlapIt->flowLogFlow - oldFlowLogFlow;
-    oldModuleDelta.sumPlogpPhysFlow += plogpPhysFlow;
-    if (--overlapIt->numMemNodes == 0)
-      moduleToMemNodes.erase(overlapIt);
-
-    // Add contribution to new module
-    overlapIt = findModuleMemNodes(moduleToMemNodes, bestModuleIndex);
-    if (overlapIt == moduleToMemNodes.end() || overlapIt->module != bestModuleIndex) {
-      moduleToMemNodes.insert(overlapIt, ModuleMemNodes(bestModuleIndex, 1, physData.sumFlowFromM2Node));
-      newModuleDelta.sumDeltaPlogpPhysFlow += plogpPhysFlow;
-    } else {
-      const double newModuleFlowLogFlow = overlapIt->flowLogFlow;
-      overlapIt->addFlow(physData.sumFlowFromM2Node);
-      newModuleDelta.sumDeltaPlogpPhysFlow += overlapIt->flowLogFlow - newModuleFlowLogFlow;
-      ++overlapIt->numMemNodes;
-    }
-    newModuleDelta.sumPlogpPhysFlow += plogpPhysFlow;
   }
 }
 

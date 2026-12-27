@@ -75,7 +75,7 @@ struct ModuleFlowData : FlowData {
 
 // The old module's share of a move delta. For a fixed node visit the old module and the
 // node's own flow are the same for every candidate module, so hoistOldSide() computes
-// this once per node and getDeltaCodelengthOnMovingNodeHoisted() reads it per candidate.
+// this once per node and getDeltaCodelengthOnMovingNode() reads it per candidate.
 struct OldSideTerms {
   double deltaEnterExitOld; // oldModuleDelta.deltaEnter + deltaExit (with teleportation folded in)
   double curEnter, curExit, curFlow; // current.data, cached to keep the hoisted delta self-contained
@@ -216,31 +216,25 @@ public:
 
   void addTeleportationFlow(InfoNode& current, const std::vector<FlowDataType>& moduleFlowData, VectorMap<DeltaFlowDataType>& moduleDeltaFlow);
 
-  double getDeltaCodelengthOnMovingNode(InfoNode& current,
-                                        DeltaFlowDataType& oldModuleDelta,
-                                        DeltaFlowDataType& newModuleDelta,
-                                        std::vector<FlowDataType>& moduleFlowData,
-                                        std::vector<unsigned int>& /*moduleMembers*/);
-
   // Precompute the old-module (per-node-constant) plogp terms of the move delta.
   // Called once per node visit by the optimize move loop; the result feeds every
-  // candidate through getDeltaCodelengthOnMovingNodeHoisted().
+  // candidate through getDeltaCodelengthOnMovingNode().
   OldSideTerms hoistOldSide(InfoNode& current,
                             DeltaFlowDataType& oldModuleDelta,
                             std::vector<FlowDataType>& moduleFlowData);
 
-  double getDeltaCodelengthOnMovingNodeHoisted(InfoNode& current,
-                                               DeltaFlowDataType& oldModuleDelta,
-                                               const OldSideTerms& oldSide,
-                                               DeltaFlowDataType& newModuleDelta,
-                                               std::vector<FlowDataType>& moduleFlowData,
-                                               std::vector<unsigned int>& /*moduleMembers*/);
+  double getDeltaCodelengthOnMovingNode(InfoNode& current,
+                                        DeltaFlowDataType& oldModuleDelta,
+                                        const OldSideTerms& oldSide,
+                                        DeltaFlowDataType& newModuleDelta,
+                                        std::vector<FlowDataType>& moduleFlowData,
+                                        std::vector<unsigned int>& /*moduleMembers*/);
 
   // Whether lowerBoundOfDeltaCodelength() holds. An objective with more terms than these has to
   // bound them too, or say no.
   bool boundsDeltaCodelength() const { return true; }
 
-  // At most getDeltaCodelengthOnMovingNodeHoisted(), save for rounding, without a logarithm
+  // At most getDeltaCodelengthOnMovingNode(), save for rounding, without a logarithm
   double lowerBoundOfDeltaCodelength(const DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlowDataType& newModuleDelta, const std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>& moduleMembers) const;
 
   // lowerBoundOfDeltaCodelength() of the moves to deltas[order[k]], for k < count. The one of
@@ -395,13 +389,6 @@ void MapEquation<FlowDataType, DeltaFlowDataType>::addTeleportationFlow(InfoNode
 }
 
 template <typename FlowDataType, typename DeltaFlowDataType>
-INFOMAP_HOT double MapEquation<FlowDataType, DeltaFlowDataType>::getDeltaCodelengthOnMovingNode(InfoNode& current, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta, std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>& moduleMembers)
-{
-  const OldSideTerms oldSide = ME::hoistOldSide(current, oldModuleDelta, moduleFlowData);
-  return ME::getDeltaCodelengthOnMovingNodeHoisted(current, oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers);
-}
-
-template <typename FlowDataType, typename DeltaFlowDataType>
 INFOMAP_HOT OldSideTerms MapEquation<FlowDataType, DeltaFlowDataType>::hoistOldSide(InfoNode& current, DeltaFlowDataType& oldModuleDelta, std::vector<FlowDataType>& moduleFlowData)
 {
   const double deltaEnterExitOldModule = oldModuleDelta.deltaEnter + oldModuleDelta.deltaExit;
@@ -417,7 +404,7 @@ INFOMAP_HOT OldSideTerms MapEquation<FlowDataType, DeltaFlowDataType>::hoistOldS
 }
 
 template <typename FlowDataType, typename DeltaFlowDataType>
-INFOMAP_HOT double MapEquation<FlowDataType, DeltaFlowDataType>::getDeltaCodelengthOnMovingNodeHoisted(InfoNode& /*current*/, DeltaFlowDataType& /*oldModuleDelta*/, const OldSideTerms& oldSide, DeltaFlowDataType& newModuleDelta, std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>&)
+INFOMAP_HOT double MapEquation<FlowDataType, DeltaFlowDataType>::getDeltaCodelengthOnMovingNode(InfoNode& /*current*/, DeltaFlowDataType& /*oldModuleDelta*/, const OldSideTerms& oldSide, DeltaFlowDataType& newModuleDelta, std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>&)
 {
   const double deltaEnterExitNewModule = newModuleDelta.deltaEnter + newModuleDelta.deltaExit;
   const FlowDataType& newModule = moduleFlowData[newModuleDelta.module];
