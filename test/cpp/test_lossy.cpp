@@ -1,6 +1,9 @@
 #include "TestUtils.h"
 #include "io/Config.h"
 
+#include <memory>
+#include <vector>
+
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
 
 namespace infomap {
@@ -247,6 +250,31 @@ TEST_CASE("Lossy: a noise module forms from nodes that share no links [fast][cor
   CHECK(im.codelength() == doctest::Approx(4.411311162911786).epsilon(1e-9));
 }
 
+TEST_CASE("Lossy: coarse-tune takes communities out of a noise module [fast][core][lossy]")
+{
+  // The start is the near-collapse partition the noise seeding reaches at lambda 2 on this
+  // planted-noise LFR network: one noise module holding 1188 of the 1200 nodes, most of
+  // the communities included. A lossy sub-search keeps a noise module whole, so coarse-tune
+  // had nothing to move out of it and every run stayed at J 7.6467. Split with the
+  // standard map equation, the communities come out as sub-modules and the runs reach
+  // J 7.523-7.525.
+  const std::string start = " --cluster-data " + clusterFixturePath("lossy_lfr_planted_noise_collapse.clu");
+
+  InfomapWrapper scored(defaultFlags("--lossy --lambda 2 --no-infomap" + start));
+  scored.readInputData(networkFixturePath("lossy_lfr_planted_noise.net"));
+  scored.run();
+  REQUIRE(scored.noiseTopModules().size() == 1);
+  REQUIRE(scored.codelength() == doctest::Approx(7.646743219).epsilon(1e-9));
+
+  for (const auto* seed : { "1", "2", "3", "123" }) {
+    CAPTURE(seed);
+    InfomapWrapper im("--silent --num-trials 1 --lossy --lambda 2 --seed " + std::string(seed) + start);
+    im.readInputData(networkFixturePath("lossy_lfr_planted_noise.net"));
+    im.run();
+    CHECK(im.codelength() < 7.53);
+  }
+}
+
 TEST_CASE("Lossy: lambda -> 0 lumps everything into one noise module [fast][core][lossy]")
 {
   InfomapWrapper im(defaultFlags("--lossy --lambda 0.001"));
@@ -326,6 +354,26 @@ TEST_CASE("Lossy: reciprocal link listing gives identical results to single list
   CHECK(reciprocal.getLossyDistortion() == doctest::Approx(single.getLossyDistortion()).epsilon(1e-9));
   CHECK(reciprocal.getReferenceOneLevelCodelength() == doctest::Approx(single.getReferenceOneLevelCodelength()).epsilon(1e-9));
   CHECK(canonicalPartition(reciprocal.getModules(1, false)) == canonicalPartition(single.getModules(1, false)));
+}
+
+TEST_CASE("Lossy: the codelength does not depend on where the nodes lie in memory [fast][core][lossy]")
+{
+  // Weights that are not exact in binary, so the order of a sum shows in its last digits.
+  // The instances stay alive to give each one other addresses for its nodes.
+  constexpr unsigned int numNodes = 60;
+  std::vector<std::unique_ptr<InfomapWrapper>> instances;
+  for (int i = 0; i < 20; ++i) {
+    instances.push_back(std::make_unique<InfomapWrapper>(defaultFlags("--lossy --lambda 3")));
+    auto& im = *instances.back();
+    for (unsigned int node = 0; node < numNodes; ++node) {
+      im.addLink(node, (node + 1) % numNodes, 0.7);
+      im.addLink(node, (node + 2) % numNodes, 0.3);
+      im.addLink(node, (node + 3) % numNodes, 0.1);
+    }
+    im.run();
+    CHECK(im.codelength() == instances.front()->codelength());
+    CHECK(im.getModules() == instances.front()->getModules());
+  }
 }
 
 TEST_CASE("Lossy: reported one-level reference is the lambda-independent lossless L1 [fast][core][lossy]")

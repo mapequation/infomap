@@ -3023,18 +3023,21 @@ void InfomapBase::init()
 }
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
+bool InfomapBase::isLossyNoiseModule(const InfoNode& module) const
+{
+  // A module is noise iff its naming overhead exceeds the priced dynamics it covers.
+  const double loss = infomath::plogp(module.data.flow) - module.lossyFlowLogFlow;
+  return loss > lossyLambda * module.lossyEntropy + 1e-12;
+}
+
 std::vector<unsigned int> InfomapBase::noiseTopModules() const
 {
   std::vector<unsigned int> noise;
   if (!lossy)
     return noise;
-  // A module is noise iff its naming overhead exceeds the priced dynamics it covers:
-  // l_i = plogp(P_i) - sum_alpha plogp(p_alpha) > lambda * H_i. The per-module leaf
-  // sums (P_i, F_i, H_i) are carried on the module node by consolidateModules.
   unsigned int index = 1;
   for (const InfoNode& module : m_root) {
-    const double loss = infomath::plogp(module.data.flow) - module.lossyFlowLogFlow;
-    if (loss > lossyLambda * module.lossyEntropy + 1e-12)
+    if (isLossyNoiseModule(module))
       noise.push_back(index);
     ++index;
   }
@@ -4032,7 +4035,7 @@ unsigned int InfomapBase::fineTune()
 
 unsigned int InfomapBase::findSubModules(InfoNode& module, unsigned int* subModules)
 {
-  InfomapBase& subInfomap = getSubInfomap(module)
+  InfomapBase& subInfomap = getCoarseTuneSubInfomap(module)
                                 .setTwoLevel(true)
                                 .setTuneIterationLimit(1);
   // Free the sub-Infomap on interrupt before unwinding.
