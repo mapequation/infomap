@@ -16,6 +16,8 @@
 namespace infomap {
 
 namespace {
+  constexpr unsigned int none = std::numeric_limits<unsigned int>::max();
+
   // Adds up the flow to each target module of one source module at a time
   class FlowByTarget {
   public:
@@ -46,7 +48,6 @@ namespace {
     }
 
   private:
-    static constexpr unsigned int none = std::numeric_limits<unsigned int>::max();
     std::vector<unsigned int> m_slot; // The place in m_links of each target
     std::vector<Link> m_links;
   };
