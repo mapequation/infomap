@@ -7,7 +7,9 @@
  For more information, see <http://www.mapequation.org>
  ******************************************************************************/
 
+#include "PartitionInput.h"
 #include "PartitionSearch.h"
+#include "TreeFlow.h"
 #include "../core/InfoNode.h"
 #include "../io/InfomapError.h"
 #include "../utils/Console.h"
@@ -102,34 +104,87 @@ namespace {
     unsigned int numRowsRead = 0;
     unsigned int numStatesPlaced = 0;
   };
+
+  void detachLeafNodes(const std::vector<InfoNode*>& leafNodes)
+  {
+    for (InfoNode* leafNode : leafNodes) {
+      if (leafNode->parent() != nullptr)
+        leafNode->parent()->releaseChildren();
+      leafNode->forgetPlace();
+    }
+  }
+
+  void placeLeafNodesByPath(PartitionSearch& search, const NodePaths& tree)
+  {
+    const auto leafIndex = leafIndexByStateId(search);
+    std::map<Path, InfoNode*> modules; // By their path
+    const Path* previousPath = nullptr;
+    InfoNode* parent = nullptr;
+    unsigned int numNodes = 0;
+    unsigned int numNotInNetwork = 0;
+    for (const auto& nodePath : tree) {
+      const auto& path = nodePath.second;
+      if (path.empty())
+        continue;
+      ++numNodes;
+      const auto leaf = leafIndex.find(nodePath.first);
+      if (leaf == leafIndex.end()) {
+        ++numNotInNetwork;
+        continue;
+      }
+
+      // Most rows are in the same module as the row before
+      if (previousPath == nullptr || !haveSameParent(path, *previousPath)) {
+        parent = &search.root();
+        Path modulePath;
+        for (std::size_t i = 0; i + 1 < path.size(); ++i) {
+          modulePath.push_back(path[i]);
+          InfoNode*& module = modules[modulePath];
+          if (module == nullptr) {
+            module = &search.allocNode();
+            parent->addChild(module);
+          }
+          parent = module;
+        }
+        previousPath = &path;
+      }
+      parent->addChild(search.leafNodes()[leaf->second]);
+    }
+    if (numNotInNetwork > 0)
+      Console::note(1, "{}/{} nodes in tree not found in network.", numNotInNetwork, numNodes);
+  }
+
+  void placeLeafNodesWithoutPath(PartitionSearch& search)
+  {
+    const Config& config = search.getConfig();
+    unsigned int numWithoutPath = 0;
+    unsigned int numInNeighbouringModules = 0;
+    for (InfoNode* leafNode : search.leafNodes()) {
+      if (leafNode->parent() != nullptr)
+        continue;
+      ++numWithoutPath;
+      const InfoNode* neighbour = nullptr;
+      if (config.assignToNeighbouringModule)
+        neighbour = search.findNeighbour(*leafNode, [](const InfoNode& node) { return node.parent() != nullptr; });
+      if (neighbour != nullptr) {
+        neighbour->parent()->addChild(leafNode);
+        ++numInNeighbouringModules;
+      } else {
+        InfoNode& module = search.allocNode();
+        search.root().addChild(&module);
+        module.addChild(leafNode);
+      }
+    }
+    if (numWithoutPath == 0)
+      return;
+    if (config.assignToNeighbouringModule)
+      Console::note(1, "{} nodes not found in tree, {} are put into neighbouring modules and {} into separate modules.", numWithoutPath, numInNeighbouringModules, numWithoutPath - numInNeighbouringModules);
+    else
+      Console::note(1, "{} nodes not found in tree are put into separate modules.", numWithoutPath);
+  }
 } // namespace
 
-void PartitionSearch::initTreeInput(const TreePaths& paths, bool hard, const char* nodesName)
-{
-  unsigned int numNodesNotInNetwork = 0;
-  const auto tree = normalizeTreePaths(paths, numNodesNotInNetwork);
-  if (numNodesNotInNetwork > 0)
-    Console::note(1, "{} {} not found in network.", numNodesNotInNetwork, nodesName);
-  // --two-level only keeps the top modules, where any tree will do
-  if (!m_config.twoLevel)
-    refuseModulesOfNodesAndModules(tree);
-  if (!hard) {
-    initTree(tree);
-    return;
-  }
-
-  // The modules to keep whole are only clear from a tree with one level of them
-  for (const auto& nodePath : tree) {
-    if (nodePath.second.size() > 2)
-      throw InfomapError(ExitCode::InputError,
-                         fmt::format(FMT_STRING("A hard partition from a tree must be one level deep, but node {} is "
-                                                "in a sub-module. Give only the top-level modules, as a .clu file does."),
-                                     nodePath.first));
-  }
-  initPartition(resolvePartition(topModulesOf(tree)).modules, true);
-}
-
-NodePaths PartitionSearch::normalizeTreePaths(const TreePaths& tree, unsigned int& numNodesNotInNetwork) const
+NodePaths normalizeTreePaths(const std::vector<InfoNode*>& leafNodes, const TreePaths& tree, unsigned int& numNodesNotInNetwork)
 {
   numNodesNotInNetwork = 0;
   NodePaths normalized;
@@ -137,8 +192,8 @@ NodePaths PartitionSearch::normalizeTreePaths(const TreePaths& tree, unsigned in
 
   std::unordered_map<unsigned int, PhysicalNode> physicalNodes;
   if (std::any_of(tree.begin(), tree.end(), [](const TreePath& row) { return row.idType == TreeLeafIdType::physical; })) {
-    physicalNodes.reserve(m_leafNodes.size());
-    for (const auto* leafNode : m_leafNodes)
+    physicalNodes.reserve(leafNodes.size());
+    for (const auto* leafNode : leafNodes)
       physicalNodes[leafNode->physicalId].stateIds.push_back(leafNode->stateId);
     for (const auto& row : tree) {
       const auto it = row.idType == TreeLeafIdType::physical ? physicalNodes.find(row.nodeId) : physicalNodes.end();
@@ -183,23 +238,48 @@ NodePaths PartitionSearch::normalizeTreePaths(const TreePaths& tree, unsigned in
   return normalized;
 }
 
+void PartitionSearch::initTreeInput(const TreePaths& paths, bool hard, const char* nodesName)
+{
+  unsigned int numNodesNotInNetwork = 0;
+  const auto tree = normalizeTreePaths(m_leafNodes, paths, numNodesNotInNetwork);
+  if (numNodesNotInNetwork > 0)
+    Console::note(1, "{} {} not found in network.", numNodesNotInNetwork, nodesName);
+  // --two-level only keeps the top modules, where any tree will do
+  if (!m_config.twoLevel)
+    refuseModulesOfNodesAndModules(tree);
+  if (!hard) {
+    initTree(tree);
+    return;
+  }
+
+  // The modules to keep whole are only clear from a tree with one level of them
+  for (const auto& nodePath : tree) {
+    if (nodePath.second.size() > 2)
+      throw InfomapError(ExitCode::InputError,
+                         fmt::format(FMT_STRING("A hard partition from a tree must be one level deep, but node {} is "
+                                                "in a sub-module. Give only the top-level modules, as a .clu file does."),
+                                     nodePath.first));
+  }
+  initPartition(resolvePartition(*this, topModulesOf(tree)).modules, true);
+}
+
 void PartitionSearch::initTree(const NodePaths& tree)
 {
   Log(4) << "Init tree... ";
   const auto maxDepth = maxDepthOf(tree);
   if (maxDepth == 2 || m_config.twoLevel) {
-    initPartition(resolvePartition(topModulesOf(tree)).modules);
+    initPartition(resolvePartition(*this, topModulesOf(tree)).modules);
     // For the codelength of each module. That of the tree is the one from initPartition().
     calcCodelengthOnTree(m_root, true);
     return;
   }
 
-  detachLeafNodes();
+  detachLeafNodes(m_leafNodes);
   m_root.deleteChildren();
-  placeLeafNodesByPath(tree);
-  placeLeafNodesWithoutPath();
+  placeLeafNodesByPath(*this, tree);
+  placeLeafNodesWithoutPath(*this);
 
-  aggregateFlowValuesFromLeafToRoot();
+  aggregateFlow(*this);
   objective().initTree(m_root);
   initObjectiveForNetwork();
   m_numNonTrivialTopModules = calculateNumNonTrivialTopModules();
@@ -212,83 +292,6 @@ void PartitionSearch::initTree(const NodePaths& tree)
 
   scoreTree();
   Console().status("Initial", fmt::format(FMT_STRING("codelength {:g}, {} levels, {} top modules"), m_hierarchicalCodelength, maxDepth, numTopModules()));
-}
-
-void PartitionSearch::detachLeafNodes()
-{
-  for (InfoNode* leafNode : m_leafNodes) {
-    if (leafNode->parent() != nullptr)
-      leafNode->parent()->releaseChildren();
-    leafNode->forgetPlace();
-  }
-}
-
-void PartitionSearch::placeLeafNodesByPath(const NodePaths& tree)
-{
-  const auto leafIndex = leafIndexByStateId();
-  std::map<Path, InfoNode*> modules; // By their path
-  const Path* previousPath = nullptr;
-  InfoNode* parent = nullptr;
-  unsigned int numNodes = 0;
-  unsigned int numNotInNetwork = 0;
-  for (const auto& nodePath : tree) {
-    const auto& path = nodePath.second;
-    if (path.empty())
-      continue;
-    ++numNodes;
-    const auto leaf = leafIndex.find(nodePath.first);
-    if (leaf == leafIndex.end()) {
-      ++numNotInNetwork;
-      continue;
-    }
-
-    // Most rows are in the same module as the row before
-    if (previousPath == nullptr || !haveSameParent(path, *previousPath)) {
-      parent = &m_root;
-      Path modulePath;
-      for (std::size_t i = 0; i + 1 < path.size(); ++i) {
-        modulePath.push_back(path[i]);
-        InfoNode*& module = modules[modulePath];
-        if (module == nullptr) {
-          module = &allocNode();
-          parent->addChild(module);
-        }
-        parent = module;
-      }
-      previousPath = &path;
-    }
-    parent->addChild(m_leafNodes[leaf->second]);
-  }
-  if (numNotInNetwork > 0)
-    Console::note(1, "{}/{} nodes in tree not found in network.", numNotInNetwork, numNodes);
-}
-
-void PartitionSearch::placeLeafNodesWithoutPath()
-{
-  unsigned int numWithoutPath = 0;
-  unsigned int numInNeighbouringModules = 0;
-  for (InfoNode* leafNode : m_leafNodes) {
-    if (leafNode->parent() != nullptr)
-      continue;
-    ++numWithoutPath;
-    const InfoNode* neighbour = nullptr;
-    if (m_config.assignToNeighbouringModule)
-      neighbour = findNeighbour(*leafNode, [](const InfoNode& node) { return node.parent() != nullptr; });
-    if (neighbour != nullptr) {
-      neighbour->parent()->addChild(leafNode);
-      ++numInNeighbouringModules;
-    } else {
-      InfoNode& module = allocNode();
-      m_root.addChild(&module);
-      module.addChild(leafNode);
-    }
-  }
-  if (numWithoutPath == 0)
-    return;
-  if (m_config.assignToNeighbouringModule)
-    Console::note(1, "{} nodes not found in tree, {} are put into neighbouring modules and {} into separate modules.", numWithoutPath, numInNeighbouringModules, numWithoutPath - numInNeighbouringModules);
-  else
-    Console::note(1, "{} nodes not found in tree are put into separate modules.", numWithoutPath);
 }
 
 } // namespace infomap

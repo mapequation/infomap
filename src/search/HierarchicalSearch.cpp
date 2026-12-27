@@ -11,9 +11,11 @@
 #include "ModulePruning.h"
 #include "PartitionSearch.h"
 #include "RecursiveSearch.h"
+#include "SearchInvariants.h"
 #include "SearchLog.h"
 #include "SubPartition.h"
 #include "SuperModules.h"
+#include "TreeFlow.h"
 #include "TwoLevelSearch.h"
 #include "../core/iterators/InfomapIterator.h"
 #include "../utils/Console.h"
@@ -212,12 +214,12 @@ namespace {
     } while (search.numNonTrivialTopModules() > 1);
 
     // The super modules have the flow that enters their modules, from the search for them
-    search.resetFlowOnModules();
+    resetFlowOnModules(search);
 
     progress.finish(FMT_STRING("codelength {}, {} top modules"), logText(hierarchicalCodelength), search.numTopModules());
     Console::detail(1, "super-level: added {} levels, codelength {}", numLevelsCreated, logText(hierarchicalCodelength));
     search.scoreTree();
-    search.checkInvariants(search.root(), "the super-module search");
+    checkInvariants(search, "the super-module search");
   }
 } // namespace
 

@@ -2,6 +2,7 @@
 
 #include "Infomap.h"
 #include "network/ClusterMap.h"
+#include "search/PartitionInput.h"
 #include "io/InfomapError.h"
 #include "io/Output.h"
 #include "io/PerLevelCodelength.h"
@@ -39,7 +40,7 @@ void initPartitionFromFile(infomap::InfomapBase& im, const std::string& filename
   const auto* layerNodeToStateId = network.isMultilayerNetwork() && im.getConfig().isMultilayerNetwork() ? &network.layerNodeToStateId() : nullptr;
   infomap::ClusterMap clusterMap;
   clusterMap.readClusterData(filename, layerNodeToStateId);
-  const auto modules = im.m_search.resolvePartition(clusterMap.partition(), layerNodeToStateId).modules;
+  const auto modules = infomap::resolvePartition(im.m_search, clusterMap.partition(), layerNodeToStateId).modules;
   im.m_search.initPartition(clusterMap, modules, hard);
 }
 

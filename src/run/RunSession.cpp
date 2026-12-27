@@ -12,6 +12,8 @@
 #include "RunReports.h"
 #include "RunSummary.h"
 #include "RunWarnings.h"
+#include "../search/PartitionInput.h"
+#include "../search/SearchInvariants.h"
 #include "../core/InfoNode.h"
 #include "../flow/FlowCalculator.h"
 #include "../core/iterators/InfomapIterator.h"
@@ -293,7 +295,7 @@ void RunSession::initLeafNetwork()
   m_search.setFlowSumsToOne(m_flowSumsToOne);
   checkFlow(m_search.root().data.flow, m_search.leafNodes(), m_config, m_network);
   if (m_network.numLinks() != 0)
-    m_search.checkInvariants(m_search.root(), "the flow calculation");
+    checkInvariants(m_search, "the flow calculation");
 }
 
 void RunSession::writeNetwork(OutputPhase phase, const char* timerName)
@@ -328,7 +330,7 @@ void RunSession::resolveInitialPartition()
   m_haveInitialModules = m_config.clusterDataFile.empty() ? !partition.empty() : m_clusterData.extension() == "clu";
   if (!m_haveInitialModules)
     return;
-  auto resolved = m_search.resolvePartition(partition, &m_network.layerNodeToStateId());
+  auto resolved = resolvePartition(m_search, partition, &m_network.layerNodeToStateId());
   warnAboutDuplicateIds(resolved.duplicates, m_config);
   m_initialModules = std::move(resolved.modules);
 }
@@ -482,7 +484,7 @@ void RunSession::searchPartition(PartitionSearch& search) const
   }
 
   checkNoNegativeModuleFlow(search.root(), search.rateScale());
-  search.checkInvariants(search.root(), "the finished tree");
+  checkInvariants(search, "the finished tree");
 }
 
 void RunSession::logTrialResult(unsigned int trialIndex, double seconds) const

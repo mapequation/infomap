@@ -9,6 +9,7 @@
 
 #include "RecursiveSearch.h"
 #include "PartitionSearch.h"
+#include "SearchInvariants.h"
 #include "SearchLog.h"
 #include "SubPartition.h"
 #include "../io/InfomapError.h"
@@ -241,7 +242,7 @@ namespace {
     double codelengthHere = 0.0;
     for (const InfoNode* subModule : subModules)
       codelengthHere += m_search.calcCodelength(*subModule);
-    m_search.checkCodelength(record.moduleCodelength, codelengthHere, "keeping a sub-partition");
+    checkCodelength(m_search, record.moduleCodelength, codelengthHere, "keeping a sub-partition");
 #endif
 
     spawnPartitionTasks(subModules, level + 1, record.subModules, minChildDegreeForTask);
@@ -357,7 +358,7 @@ void recursivePartition(PartitionSearch& search)
 
   search.setHierarchicalCodelength(codelength);
   const unsigned int numLevels = addUpLevels(search, start, records, progress);
-  search.checkInvariants(search.root(), "the recursive search");
+  checkInvariants(search, "the recursive search");
   progress.finish(FMT_STRING("{} levels, codelength {}"), numLevels, logText(search.getHierarchicalCodelength()));
 }
 

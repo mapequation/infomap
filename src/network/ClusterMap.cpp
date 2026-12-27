@@ -263,7 +263,7 @@ void ClusterMap::readClu(InputFile& file, const LayerNodeToStateId* layerNodeToS
     }
 
     // Appended as read: a repeated id is resolved, and reported, where the rows
-    // meet the network (PartitionSearch::resolvePartition), the same way for a file
+    // meet the network (resolvePartition), the same way for a file
     // as for a partition set in memory.
     m_partition.nodeIds.push_back(stateId);
     m_partition.moduleIds.push_back(moduleId);

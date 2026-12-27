@@ -8,6 +8,7 @@
  ******************************************************************************/
 
 #include "TwoLevelSearch.h"
+#include "SearchInvariants.h"
 #include "SearchLog.h"
 #include "SubPartition.h"
 #include "../utils/Console.h"
@@ -52,7 +53,7 @@ void TwoLevelSearch::run()
   else
     progress.finish(FMT_STRING("codelength {}, {} modules"), logText(m_search.getCodelength()), m_search.numTopModules());
 #if INFOMAP_CHECK_INVARIANTS
-  m_search.checkPartitionCodelength();
+  checkPartitionCodelength(m_search);
 #endif
 
   if (isWorseThanOneModule()) {
@@ -61,7 +62,7 @@ void TwoLevelSearch::run()
   } else {
     scoreTopModules();
   }
-  m_search.checkInvariants(m_search.root(), "the two-level partition");
+  checkInvariants(m_search, "the two-level partition");
 }
 
 void TwoLevelSearch::tuneTopModules(SearchProgress& progress)
@@ -244,7 +245,7 @@ void TwoLevelSearch::findTopModulesRepeatedly(unsigned int maxLevels)
     // Consolidate modules
     bool replaceExistingModules = m_search.haveModules();
     m_search.consolidateModules(replaceExistingModules);
-    m_search.checkInvariants(m_search.root(), "consolidating modules");
+    checkInvariants(m_search, "consolidating modules");
     ++numLevelsConsolidated;
     ++m_aggregationLevel;
   }
@@ -282,11 +283,11 @@ void TwoLevelSearch::findTopModulesWithinLayers()
   moveLeafNodesToTopModules();
 #if INFOMAP_CHECK_INVARIANTS
   // The same modules, now priced on all edges
-  m_search.checkCodelength(codelengthWithinLayers, m_search.getCodelength(), "the search within the layers");
+  checkCodelength(m_search, codelengthWithinLayers, m_search.getCodelength(), "the search within the layers");
 #endif
   m_search.root().removeModulesOf(m_search.leafNodes());
   m_search.consolidateModules(false);
-  m_search.checkInvariants(m_search.root(), "the search within the layers");
+  checkInvariants(m_search, "the search within the layers");
 }
 
 void TwoLevelSearch::moveLeafNodesToTopModules()
@@ -351,7 +352,7 @@ unsigned int TwoLevelSearch::fineTune()
     // Delete existing modules and consolidate fine-tuned modules
     m_search.root().removeModulesOf(m_search.leafNodes());
     m_search.consolidateModules(false);
-    m_search.checkInvariants(m_search.root(), "fine-tuning");
+    checkInvariants(m_search, "fine-tuning");
     Log(4).print("Fine-tune done in {} effective loops to codelength {} in {} modules.\n", numEffectiveLoops, m_search.codelengthText(), m_search.numTopModules());
   }
 
@@ -416,7 +417,7 @@ unsigned int TwoLevelSearch::coarseTune()
     Log(4) << "Coarse-tune didn't improve solution, restoring last.\n";
   }
   m_search.consolidateModules(true);
-  m_search.checkInvariants(m_search.root(), "coarse-tuning");
+  checkInvariants(m_search, "coarse-tuning");
   Log(4).print("Consolidated tuned sub-modules to codelength {} in {} modules.\n", m_search.codelengthText(), m_search.numTopModules());
   return numEffectiveLoops;
 }
@@ -482,7 +483,7 @@ unsigned int TwoLevelSearch::mergeSuperModules()
     modules[i] = m_search.activeNetwork()[i]->index;
   m_search.initPartitionFrom(modules);
   m_search.consolidateModules(true);
-  m_search.checkInvariants(m_search.root(), "merging super modules");
+  checkInvariants(m_search, "merging super modules");
   m_search.updateNumNonTrivialTopModules();
   Console::detail(1, 3, "super-merge: merged the modules of {} super modules {} codelength {}, {} modules", numMerged, Console::arrow(), m_search.codelengthText(), m_search.numTopModules());
   return numMerged;

@@ -174,7 +174,7 @@ void FlowCalculator::calcEnterExitFlow(const StateNetwork& network, const Config
 void FlowCalculator::calcRegularizedEnterExitFlow(const StateNetwork& network, const Config& config)
 {
   // The links plus the teleportation to and from other nodes, as
-  // PartitionSearch::initEnterExitFlow() sets them on the leaves.
+  // initEnterExitFlow() sets them on the leaves.
   enterFlow.assign(numNodes, 0);
   exitFlow.assign(numNodes, 0);
   const bool undirectedLinks = config.isUndirectedClustering();

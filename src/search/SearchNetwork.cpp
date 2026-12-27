@@ -9,6 +9,7 @@
 
 #include "PartitionSearch.h"
 #include "SearchLog.h"
+#include "TreeFlow.h"
 #include "../network/Network.h"
 #include "../utils/Console.h"
 #include "../utils/infomath.h"
@@ -17,11 +18,9 @@
 #include <cmath>
 #include <cstdint>
 #include <limits>
-#include <map>
 #include <memory>
 #include <numeric>
 #include <stdexcept>
-#include <unordered_map>
 #include <vector>
 
 namespace infomap {
@@ -166,37 +165,86 @@ namespace {
     double m_maxScale = 0.0;
     std::vector<double> m_scale; // Of each node
   };
-} // namespace
 
-// The index among the clones in a sub-network of each child that they are made from
-class PartitionSearch::CloneIndices {
-public:
-  // Clones all children, in their order, unless isCloned says which
-  CloneIndices(const InfoNode& parent, const std::vector<bool>& isCloned) : m_numClones(parent.childDegree())
+  // Whether the leaf nodes can get their edges when asked from the links of the network in
+  // factored form, instead of storing one for every link that form stands for
+  bool canUseVirtualLeafEdges(const Config& config, const Network& network)
   {
-    if (isCloned.empty())
-      return;
-    m_numClones = 0;
-    m_indices.reserve(isCloned.size());
-    for (const bool cloned : isCloned)
-      m_indices.push_back(cloned ? m_numClones++ : NodeIndexTable::notFound);
+#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
+    // The lossy map equation reads the stored edges of the leaf nodes
+    if (config.lossy)
+      return false;
+#endif
+    // Variable Markov time scales single edges, and several threads cannot share the scratch space
+    return network.haveImplicitLinks() && !config.variableMarkovTime && !config.innerParallelization && VirtualLeafEdges::supports(network);
   }
 
-  unsigned int numClones() const noexcept { return m_numClones; }
-  unsigned int ofChild(unsigned int childIndex) const noexcept { return m_indices.empty() ? childIndex : m_indices[childIndex]; }
+  // The index among the clones in a sub-network of each child that they are made from
+  class CloneIndices {
+  public:
+    // Clones all children, in their order, unless isCloned says which
+    CloneIndices(const InfoNode& parent, const std::vector<bool>& isCloned) : m_numClones(parent.childDegree())
+    {
+      if (isCloned.empty())
+        return;
+      m_numClones = 0;
+      m_indices.reserve(isCloned.size());
+      for (const bool cloned : isCloned)
+        m_indices.push_back(cloned ? m_numClones++ : NodeIndexTable::notFound);
+    }
 
-private:
-  unsigned int m_numClones;
-  std::vector<unsigned int> m_indices; // Empty if all are cloned
-};
+    unsigned int numClones() const noexcept { return m_numClones; }
+    unsigned int ofChild(unsigned int childIndex) const noexcept { return m_indices.empty() ? childIndex : m_indices[childIndex]; }
 
-// The links between the children of a node, by the indices of their clones
-struct PartitionSearch::InnerLinks {
-  // Of each link from a child, in the order they are iterated in. notFound for one that leaves.
-  std::vector<unsigned int> targets;
-  std::vector<unsigned int> outDegree;
-  std::vector<unsigned int> inDegree;
-};
+  private:
+    unsigned int m_numClones;
+    std::vector<unsigned int> m_indices; // Empty if all are cloned
+  };
+
+  // The links between the children of a node, by the indices of their clones
+  struct InnerLinks {
+    // Of each link from a child, in the order they are iterated in. notFound for one that leaves.
+    std::vector<unsigned int> targets;
+    std::vector<unsigned int> outDegree;
+    std::vector<unsigned int> inDegree;
+  };
+
+  std::vector<bool> listLinkedChildren(const PartitionSearch& search, const InfoNode& parent)
+  {
+    std::vector<bool> isLinked;
+    isLinked.reserve(parent.childDegree());
+    for (const InfoNode& node : parent)
+      isLinked.push_back(search.degree(node) != 0);
+    return isLinked;
+  }
+
+  InnerLinks findInnerLinks(const PartitionSearch& search, InfoNode& parent, const CloneIndices& cloneIndices)
+  {
+    // Whether a link stays within the parent is decided from the children of the parent, and not
+    // from the parent of the neighbour. In the recursive search, the task that owns a neighbouring
+    // module moves its nodes to other modules at the same time, so to read that is a data race.
+    const NodeIndexTable children(parent);
+
+    InnerLinks links;
+    links.outDegree.assign(cloneIndices.numClones(), 0);
+    links.inDegree.assign(cloneIndices.numClones(), 0);
+    PartitionSearch::EdgeScratch edgeScratch;
+    unsigned int childIndex = 0;
+    for (InfoNode& node : parent) {
+      const unsigned int source = cloneIndices.ofChild(childIndex++);
+      for (const InfoEdge& edge : search.outEdges(node, edgeScratch)) {
+        const unsigned int child = children.find(edge.neighbour);
+        const unsigned int target = child == NodeIndexTable::notFound ? child : cloneIndices.ofChild(child);
+        links.targets.push_back(target);
+        if (target != NodeIndexTable::notFound) {
+          ++links.outDegree[source];
+          ++links.inDegree[target];
+        }
+      }
+    }
+    return links;
+  }
+} // namespace
 
 void PartitionSearch::initNetwork(Network& network)
 {
@@ -215,7 +263,7 @@ void PartitionSearch::initNetwork(Network& network)
   if (m_config.entropyBiasCorrection)
     objective().setNetworkProperties(network);
 
-  initEnterExitFlow();
+  initEnterExitFlow(*this);
   init();
 }
 
@@ -225,7 +273,7 @@ void PartitionSearch::initNetwork(InfoNode& parent, bool asSuperNetwork, bool on
   generateSubNetwork(parent, onlyLinkedNodes);
 
   if (asSuperNetwork)
-    transformNodeFlowToEnterFlow(m_root);
+    useEnterFlowAsFlow(m_root);
 
   // Before init() prices the one-level codelength with it.
   objective().setNumNodes(numLeafNodes());
@@ -265,7 +313,7 @@ void PartitionSearch::generateSubNetwork(Network& network)
   m_virtualLeafEdges = nullptr;
   m_ownVirtualLeafEdges.reset();
   m_leafEdges.reset();
-  if (canUseVirtualLeafEdges(network)) {
+  if (canUseVirtualLeafEdges(m_config, network)) {
     Console::detail(1, "reading the links between state nodes from their factored form");
     m_ownVirtualLeafEdges = std::make_unique<VirtualLeafEdges>(network.sharedImplicitLinks(), m_leafNodes, m_config.markovTime);
     m_virtualLeafEdges = m_ownVirtualLeafEdges.get();
@@ -330,17 +378,6 @@ void PartitionSearch::makeLeafNodes(const Network& network)
     Console::warn(1, "Total flow on nodes differs from 1.0 by {:g}.", sumNodeFlow - 1.0);
 }
 
-bool PartitionSearch::canUseVirtualLeafEdges(const Network& network) const
-{
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-  // The lossy map equation reads the stored edges of the leaf nodes
-  if (m_config.lossy)
-    return false;
-#endif
-  // Variable Markov time scales single edges, and several threads cannot share the scratch space
-  return network.haveImplicitLinks() && !m_config.variableMarkovTime && !m_config.innerParallelization && VirtualLeafEdges::supports(network);
-}
-
 void PartitionSearch::generateSubNetwork(InfoNode& parent, bool onlyLinkedNodes)
 {
   m_root.setOwner(parent);
@@ -350,8 +387,8 @@ void PartitionSearch::generateSubNetwork(InfoNode& parent, bool onlyLinkedNodes)
   m_root.lossyFlowLogFlow = parent.lossyFlowLogFlow;
 #endif
 
-  const CloneIndices cloneIndices(parent, onlyLinkedNodes ? listLinkedChildren(parent) : std::vector<bool>());
-  const InnerLinks links = findInnerLinks(parent, cloneIndices);
+  const CloneIndices cloneIndices(parent, onlyLinkedNodes ? listLinkedChildren(*this, parent) : std::vector<bool>());
+  const InnerLinks links = findInnerLinks(*this, parent, cloneIndices);
   Console::detail(1, "generate sub network with {} nodes", cloneIndices.numClones());
 
   // Reserved to the exact number, as the recursion keeps many of these networks at once
@@ -385,42 +422,6 @@ void PartitionSearch::generateSubNetwork(InfoNode& parent, bool onlyLinkedNodes)
   }
 }
 
-std::vector<bool> PartitionSearch::listLinkedChildren(const InfoNode& parent) const
-{
-  std::vector<bool> isLinked;
-  isLinked.reserve(parent.childDegree());
-  for (const InfoNode& node : parent)
-    isLinked.push_back(degree(node) != 0);
-  return isLinked;
-}
-
-PartitionSearch::InnerLinks PartitionSearch::findInnerLinks(InfoNode& parent, const CloneIndices& cloneIndices) const
-{
-  // Whether a link stays within the parent is decided from the children of the parent, and not
-  // from the parent of the neighbour. In the recursive search, the task that owns a neighbouring
-  // module moves its nodes to other modules at the same time, so to read that is a data race.
-  const NodeIndexTable children(parent);
-
-  InnerLinks links;
-  links.outDegree.assign(cloneIndices.numClones(), 0);
-  links.inDegree.assign(cloneIndices.numClones(), 0);
-  EdgeScratch edgeScratch;
-  unsigned int childIndex = 0;
-  for (InfoNode& node : parent) {
-    const unsigned int source = cloneIndices.ofChild(childIndex++);
-    for (const InfoEdge& edge : outEdges(node, edgeScratch)) {
-      const unsigned int child = children.find(edge.neighbour);
-      const unsigned int target = child == NodeIndexTable::notFound ? child : cloneIndices.ofChild(child);
-      links.targets.push_back(target);
-      if (target != NodeIndexTable::notFound) {
-        ++links.outDegree[source];
-        ++links.inDegree[target];
-      }
-    }
-  }
-  return links;
-}
-
 void PartitionSearch::init()
 {
   initObjectiveForNetwork();
@@ -429,221 +430,6 @@ void PartitionSearch::init()
   // --preferred-number-of-modules adds a term for the number of modules
   m_oneLevelCodelength = calcCodelength(m_root) + calcTreeCodelengthCost(1);
   Console::detail(1, "one-level codelength: {}", logText(m_oneLevelCodelength));
-}
-
-void PartitionSearch::initEnterExitFlow()
-{
-  for (InfoNode* node : m_leafNodes)
-    node->data.enterFlow = node->data.exitFlow = 0.0;
-
-  if (m_config.usesRegularizedFlow()) {
-    initRegularizedEnterExitFlow();
-    return;
-  }
-
-  // The flow calculation gives the teleportation of the nodes only under --regularized
-  const double alpha = m_config.teleportationProbability;
-  double sumDanglingFlow = 0.0;
-  for (InfoNode* node : m_leafNodes) {
-    node->data.teleportFlow = node->dangling ? node->data.flow : alpha * node->data.flow;
-    if (node->dangling)
-      sumDanglingFlow += node->data.flow;
-  }
-
-  const double beta = 1.0 - alpha;
-  const bool addTeleportation = !m_config.isUndirectedClustering() && m_config.recordsTeleportation();
-  EdgeScratch edgeScratch;
-  for (InfoNode* n : m_leafNodes) {
-    InfoNode& node = *n;
-    addFlowOfOutEdges(node, edgeScratch);
-    if (addTeleportation) {
-      // Without the teleportation to the node itself
-      const double danglingFlow = node.dangling ? node.data.flow : 0.0;
-      node.data.exitFlow += (alpha * node.data.flow + beta * danglingFlow) * (1.0 - node.data.teleportWeight);
-      node.data.enterFlow += (alpha * (1.0 - node.data.flow) + beta * (sumDanglingFlow - danglingFlow)) * node.data.teleportWeight;
-    }
-  }
-}
-
-// The enter and exit flow are the flow on the links plus the teleportation to and from other
-// nodes, as aggregateFlowValuesFromLeafToRoot() and the optimizer price them. The node flow less
-// the teleportation to the node itself is the same only when the node flow is the walk's own, and
-// not with node weights as flow or with another Markov time than 1.
-void PartitionSearch::initRegularizedEnterExitFlow()
-{
-  // Regularized multilayer flow teleports within a layer, so the flow that enters a node by
-  // teleportation comes from the other nodes in its layer
-  std::map<unsigned int, double> layerTeleportFlow;
-  for (const InfoNode* node : m_leafNodes) {
-    for (const auto& layerData : node->layerTeleFlowData())
-      layerTeleportFlow[layerData.layerId] += layerData.teleportFlow;
-  }
-  const double sumTeleportFlow = m_root.data.teleportFlow;
-  EdgeScratch edgeScratch;
-  for (InfoNode* n : m_leafNodes) {
-    InfoNode& node = *n;
-    addFlowOfOutEdges(node, edgeScratch);
-    node.data.exitFlow += node.data.teleportFlow * (1.0 - node.data.teleportWeight);
-    node.data.enterFlow += (sumTeleportFlow - node.data.teleportFlow) * node.data.teleportWeight;
-    for (const auto& layerData : node.layerTeleFlowData()) {
-      node.data.exitFlow += layerData.teleportFlow * (1.0 - layerData.teleportWeight);
-      node.data.enterFlow += (layerTeleportFlow[layerData.layerId] - layerData.teleportFlow) * layerData.teleportWeight;
-    }
-  }
-}
-
-void PartitionSearch::addFlowOfOutEdges(InfoNode& node, EdgeScratch& edgeScratch)
-{
-  if (m_config.isUndirectedClustering()) {
-    // Half of the flow goes in each direction
-    for (const InfoEdge& edge : outEdges(node, edgeScratch)) {
-      const double halfFlow = edge.flow / 2;
-      node.data.exitFlow += halfFlow;
-      edge.neighbour->data.exitFlow += halfFlow;
-      node.data.enterFlow += halfFlow;
-      edge.neighbour->data.enterFlow += halfFlow;
-    }
-  } else {
-    for (const InfoEdge& edge : outEdges(node, edgeScratch)) {
-      node.data.exitFlow += edge.flow;
-      edge.neighbour->data.enterFlow += edge.flow;
-    }
-  }
-}
-
-void PartitionSearch::aggregateFlowValuesFromLeafToRoot()
-{
-  aggregateNodeFlow();
-  if (std::abs(m_root.data.flow - 1.0) > 1e-10)
-    Console::warn(1, "Aggregated flow is not exactly 1.0, but {:.10g}.", m_root.data.flow);
-
-  aggregateLinkFlow();
-
-  if (m_config.recordsTeleportation()) {
-    Console::detail(1, "aggregating enter/exit flow for recorded teleportation, sum teleFlow {:g}", m_root.data.teleportFlow);
-    for (InfoNode& node : m_root.infomapTree()) {
-      if (node.isLeaf())
-        continue;
-      // Without the teleportation within the module
-      node.data.enterFlow += (m_root.data.teleportFlow - node.data.teleportFlow) * node.data.teleportWeight;
-      node.data.exitFlow += node.data.teleportFlow * (1.0 - node.data.teleportWeight);
-    }
-  }
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
-  aggregateLayerTeleportation();
-#endif
-}
-
-void PartitionSearch::aggregateNodeFlow()
-{
-  for (InfoNode& node : m_root.infomapTree()) {
-    if (!node.isLeaf())
-      node.data = {};
-  }
-  for (auto it = m_root.begin_post_depth_first(); !it.isEnd(); ++it) {
-    InfoNode& node = *it;
-    if (!node.isRoot()) {
-      node.parent()->data.flow += node.data.flow;
-      node.parent()->data.teleportFlow += node.data.teleportFlow;
-      node.parent()->data.teleportWeight += node.data.teleportWeight;
-    }
-    if (!node.isLeaf())
-      node.index = it.depth(); // For aggregateLinkFlow()
-  }
-}
-
-void PartitionSearch::aggregateLinkFlow()
-{
-  const bool isUndirected = m_config.isUndirectedClustering();
-  EdgeScratch edgeScratch;
-  for (InfoNode* leafNode : m_leafNodes) {
-    for (const InfoEdge& edge : outEdges(*leafNode, edgeScratch)) {
-      const double exitFlow = isUndirected ? edge.flow / 2 : edge.flow;
-      const double returnFlow = isUndirected ? edge.flow / 2 : 0.0;
-      const auto leave = [&](InfoNode*& module) {
-        module->data.exitFlow += exitFlow;
-        module->data.enterFlow += returnFlow;
-        module = module->parent();
-      };
-      const auto enter = [&](InfoNode*& module) {
-        module->data.enterFlow += exitFlow;
-        module->data.exitFlow += returnFlow;
-        module = module->parent();
-      };
-
-      // The link leaves and enters every module up to the one that holds both of its ends
-      InfoNode* source = leafNode->parent();
-      InfoNode* target = edge.neighbour->parent();
-      while (source->index > target->index)
-        leave(source);
-      while (target->index > source->index)
-        enter(target);
-      while (source != target) {
-        leave(source);
-        enter(target);
-      }
-    }
-  }
-}
-
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
-// Regularized multilayer flow teleports within each layer, and the leaf nodes have that
-// teleportation per layer and not in teleportFlow. A module M sends T_{M,l} (W_l - W_{M,l}) out
-// of layer l and receives (T_l - T_{M,l}) W_{M,l} there, as the optimizer prices it. The module
-// keeps its sums for each layer, as consolidateModules() leaves them, for an optimizer that
-// continues from this tree.
-void PartitionSearch::aggregateLayerTeleportation()
-{
-  std::unordered_map<InfoNode*, std::map<unsigned int, LayerTeleFlowData>> layersOfModule;
-  std::map<unsigned int, LayerTeleFlowData> layers;
-  for (const InfoNode* leafNode : m_leafNodes) {
-    for (const auto& layerData : leafNode->layerTeleFlowData()) {
-      layers[layerData.layerId] += layerData;
-      for (InfoNode* module = leafNode->parent(); module != nullptr && !module->isRoot(); module = module->parent()) {
-        auto& moduleLayerData = layersOfModule[module][layerData.layerId];
-        moduleLayerData.layerId = layerData.layerId;
-        moduleLayerData += layerData;
-      }
-    }
-  }
-  for (const auto& moduleIt : layersOfModule) {
-    InfoNode& module = *moduleIt.first;
-    auto& moduleLayers = module.ensureExtras().layerTeleFlowData;
-    moduleLayers.clear();
-    for (const auto& layerIt : moduleIt.second) {
-      const auto& inModule = layerIt.second;
-      const auto& inLayer = layers[layerIt.first];
-      module.data.exitFlow += inModule.teleportFlow * (inLayer.teleportWeight - inModule.teleportWeight);
-      module.data.enterFlow += (inLayer.teleportFlow - inModule.teleportFlow) * inModule.teleportWeight;
-      moduleLayers.push_back(inModule);
-    }
-  }
-}
-#endif
-
-void PartitionSearch::transformNodeFlowToEnterFlow(InfoNode& parent)
-{
-  double sumFlow = 0.0;
-  for (auto& module : m_root) {
-    module.data.flow = module.data.enterFlow;
-    sumFlow += module.data.flow;
-  }
-  parent.data.flow = sumFlow;
-}
-
-void PartitionSearch::resetFlowOnModules()
-{
-  // Reset flow on all modules
-  for (auto& module : m_root.infomapTree()) {
-    if (!module.isLeaf())
-      module.data.flow = 0.0;
-  }
-  // Aggregate flow from leaf nodes up in the tree
-  for (InfoNode* n : m_leafNodes) {
-    const double leafNodeFlow = n->data.flow;
-    for (InfoNode* module = n->parent(); module != nullptr; module = module->parent())
-      module->data.flow += leafNodeFlow;
-  }
 }
 
 } // namespace infomap

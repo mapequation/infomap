@@ -7,6 +7,7 @@
  For more information, see <http://www.mapequation.org>
  ******************************************************************************/
 
+#include "PartitionInput.h"
 #include "PartitionSearch.h"
 #include "../core/InfoNode.h"
 #include "../utils/Console.h"
@@ -112,21 +113,46 @@ namespace {
     }
     return static_cast<unsigned int>(usedIds.size());
   }
+
+  void placeNodesWithoutModule(const PartitionSearch& search, std::vector<unsigned int>& modules, unsigned int numModules, const std::unordered_map<unsigned int, unsigned int>& leafIndex)
+  {
+    const Config& config = search.getConfig();
+    const auto numWithoutModule = std::count(modules.begin(), modules.end(), noModule);
+    if (numWithoutModule == 0)
+      return;
+    if (config.assignToNeighbouringModule)
+      Console::note(1, "{} nodes not found in cluster file are put into neighbouring modules if possible.", numWithoutModule);
+    else
+      Console::note(1, "{} nodes not found in cluster file are put into separate modules.", numWithoutModule);
+
+    const auto moduleOf = [&](const InfoNode& leafNode) { return modules[leafIndex.find(leafNode.stateId)->second]; };
+    for (unsigned int i = 0; i < search.numLeafNodes(); ++i) {
+      if (modules[i] != noModule)
+        continue;
+      if (config.assignToNeighbouringModule) {
+        const InfoNode* neighbour = search.findNeighbour(*search.leafNodes()[i], [&](const InfoNode& node) { return moduleOf(node) != noModule; });
+        if (neighbour != nullptr)
+          modules[i] = moduleOf(*neighbour);
+      }
+      if (modules[i] == noModule)
+        modules[i] = numModules++;
+    }
+  }
 } // namespace
 
-std::unordered_map<unsigned int, unsigned int> PartitionSearch::leafIndexByStateId() const
+std::unordered_map<unsigned int, unsigned int> leafIndexByStateId(const PartitionSearch& search)
 {
   std::unordered_map<unsigned int, unsigned int> leafIndex;
-  leafIndex.reserve(numLeafNodes());
-  for (unsigned int i = 0; i < numLeafNodes(); ++i)
-    leafIndex.emplace(m_leafNodes[i]->stateId, i);
+  leafIndex.reserve(search.numLeafNodes());
+  for (unsigned int i = 0; i < search.numLeafNodes(); ++i)
+    leafIndex.emplace(search.leafNodes()[i]->stateId, i);
   return leafIndex;
 }
 
-PartitionSearch::ResolvedPartition PartitionSearch::resolvePartition(const PartitionRows& partition, const ClusterMap::LayerNodeToStateId* layerNodeToStateId) const
+ResolvedPartition resolvePartition(const PartitionSearch& search, const PartitionRows& partition, const ClusterMap::LayerNodeToStateId* layerNodeToStateId)
 {
-  const auto leafIndex = leafIndexByStateId();
-  RowsOfLeaves rows(numLeafNodes());
+  const auto leafIndex = leafIndexByStateId(search);
+  RowsOfLeaves rows(search.numLeafNodes());
   unsigned int numNotInNetwork = 0;
   for (std::size_t row = 0; row < partition.size(); ++row) {
     const auto leaf = leafIndex.find(stateIdOfRow(partition, row, layerNodeToStateId));
@@ -139,35 +165,11 @@ PartitionSearch::ResolvedPartition PartitionSearch::resolvePartition(const Parti
     Console::note(1, "{} node ids in cluster file not found in network.", numNotInNetwork);
 
   ResolvedPartition resolved;
-  resolved.duplicates = countDuplicates(rows, m_leafNodes);
-  resolved.modules.assign(numLeafNodes(), noModule);
+  resolved.duplicates = countDuplicates(rows, search.leafNodes());
+  resolved.modules.assign(search.numLeafNodes(), noModule);
   const unsigned int numModules = numberModules(rows, resolved.modules);
-  placeNodesWithoutModule(resolved.modules, numModules, leafIndex);
+  placeNodesWithoutModule(search, resolved.modules, numModules, leafIndex);
   return resolved;
-}
-
-void PartitionSearch::placeNodesWithoutModule(std::vector<unsigned int>& modules, unsigned int numModules, const std::unordered_map<unsigned int, unsigned int>& leafIndex) const
-{
-  const auto numWithoutModule = std::count(modules.begin(), modules.end(), noModule);
-  if (numWithoutModule == 0)
-    return;
-  if (m_config.assignToNeighbouringModule)
-    Console::note(1, "{} nodes not found in cluster file are put into neighbouring modules if possible.", numWithoutModule);
-  else
-    Console::note(1, "{} nodes not found in cluster file are put into separate modules.", numWithoutModule);
-
-  const auto moduleOf = [&](const InfoNode& leafNode) { return modules[leafIndex.find(leafNode.stateId)->second]; };
-  for (unsigned int i = 0; i < numLeafNodes(); ++i) {
-    if (modules[i] != noModule)
-      continue;
-    if (m_config.assignToNeighbouringModule) {
-      const InfoNode* neighbour = findNeighbour(*m_leafNodes[i], [&](const InfoNode& node) { return moduleOf(node) != noModule; });
-      if (neighbour != nullptr)
-        modules[i] = moduleOf(*neighbour);
-    }
-    if (modules[i] == noModule)
-      modules[i] = numModules++;
-  }
 }
 
 void PartitionSearch::initPartition(const ClusterMap& clusterMap, const std::vector<unsigned int>& resolvedModules, bool hard)

@@ -7,6 +7,7 @@
 #include "core/RegularizedMultilayerMapEquation.h"
 #endif
 #include "search/OptimizerFor.h"
+#include "search/SearchInvariants.h"
 #include "io/InfomapError.h"
 
 #include <algorithm>
@@ -625,11 +626,11 @@ TEST_CASE("Flow invariants hold after a run and catch an unbalanced module [fast
   InfomapWrapper im(defaultFlags());
   im.readInputData(repoPath("examples/networks/ninetriangles.net"));
   im.run();
-  CHECK_NOTHROW(im.m_search.checkInvariants(im.root(), "a test"));
+  CHECK_NOTHROW(infomap::checkInvariants(im.m_search, "a test"));
 
   auto& module = *im.root().firstChild();
   module.data.exitFlow += 0.01;
-  CHECK_THROWS_AS(im.m_search.checkInvariants(im.root(), "a test"), InfomapError);
+  CHECK_THROWS_AS(infomap::checkInvariants(im.m_search, "a test"), InfomapError);
 }
 
 // Enter and exit flow scale with the Markov time, so they are checked relative to it. At
