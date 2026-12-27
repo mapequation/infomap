@@ -29,13 +29,14 @@ struct PartitionResult {
   const RunRecord& run;
 
   const Config& config() const noexcept { return partition.getConfig(); }
-  InfoNode& root() const noexcept { return partition.root(); }
+  ModuleTree& tree() const noexcept { return partition.tree(); }
+  InfoNode& root() const noexcept { return tree().root(); }
 
   // Several files give it, and it takes a walk through the whole tree
   unsigned int numLevels() const
   {
     if (knownNumLevels == 0)
-      knownNumLevels = partition.maxTreeDepth();
+      knownNumLevels = tree().maxDepth();
     return knownNumLevels;
   }
 

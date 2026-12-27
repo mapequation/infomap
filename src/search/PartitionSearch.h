@@ -12,12 +12,12 @@
 
 #include "Optimizer.h"
 #include "RunControl.h"
-#include "VirtualLeafEdges.h"
 #include "../core/FlowData.h"
 #include "../core/InfoEdge.h"
 #include "../core/InfoNode.h"
 #include "../core/MapEquationBase.h"
-#include "../core/ObjectPool.h"
+#include "../core/ModuleTree.h"
+#include "../core/VirtualLeafEdges.h"
 #include "../io/Config.h"
 #include "../network/ClusterMap.h"
 #include "../utils/Random.h"
@@ -132,12 +132,12 @@ public:
   // Search from the leaf nodes, or from the partition that the search was started with
   void run();
 
-  bool haveHardPartition() const { return !m_originalLeafNodes.empty(); }
+  bool haveHardPartition() const noexcept { return m_tree.haveCollapsedModules(); }
 
   void restoreHardPartition();
 
   // Take the codelength from the tree as it is
-  void scoreTree() { m_hierarchicalCodelength = calcCodelengthOnTree(m_root, true); }
+  void scoreTree() { m_hierarchicalCodelength = calcCodelengthOnTree(root(), true); }
 
   // Take away all modules, for another search from the leaf nodes
   void reset()
@@ -150,23 +150,25 @@ public:
   // Tree
   // ===================================================
 
-  InfoNode& root() noexcept { return m_root; }
-  const InfoNode& root() const noexcept { return m_root; }
+  ModuleTree& tree() noexcept { return m_tree; }
+  const ModuleTree& tree() const noexcept { return m_tree; }
 
-  const std::vector<InfoNode*>& leafNodes() const noexcept { return m_leafNodes; }
+  InfoNode& root() noexcept { return m_tree.root(); }
+  const InfoNode& root() const noexcept { return m_tree.root(); }
+
+  const std::vector<InfoNode*>& leafNodes() const noexcept { return m_tree.leafNodes(); }
   std::vector<InfoNode*>& activeNetwork() const noexcept { return *m_activeNetwork; }
 
-  unsigned int numLeafNodes() const noexcept { return static_cast<unsigned int>(m_leafNodes.size()); }
-  unsigned int numTopModules() const noexcept { return m_root.childDegree(); }
+  unsigned int numLeafNodes() const noexcept { return m_tree.numLeafNodes(); }
+  unsigned int numTopModules() const noexcept { return m_tree.numTopModules(); }
   unsigned int numActiveModules() const { return m_optimizer->numActiveModules(); }
   // Those with more than one child
   unsigned int numNonTrivialTopModules() const noexcept { return m_numNonTrivialTopModules; }
 
-  bool haveModules() const noexcept { return !m_root.isLeaf() && !m_root.firstChild()->isLeaf(); }
+  bool haveModules() const noexcept { return m_tree.haveModules(); }
   bool haveNonTrivialModules() const noexcept { return numNonTrivialTopModules() > 0; }
 
-  // The number of levels below the root in the deepest branch, 1 without modules
-  unsigned int maxTreeDepth() const;
+  unsigned int maxTreeDepth() const { return m_tree.maxDepth(); }
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   // The numbers, from 1, of the top modules that are noise modules
@@ -311,21 +313,6 @@ public:
 
   void recordTeamSize(unsigned int threads) const noexcept { m_control.recordTeamSize(threads); }
 
-  // Room for that many more tree nodes, side by side in memory
-  void reserveNodes(std::size_t numNodes) { m_nodePool.reserve(numNodes); }
-
-  // A new node, which goes back to the pool of this search when it is destroyed
-  template <typename... Args>
-  NodePtr makeNode(Args&&... args)
-  {
-    InfoNode& node = *m_nodePool.alloc(std::forward<Args>(args)...);
-    node.usePool(m_nodePool);
-    return NodePtr(&node);
-  }
-
-  // The block of memory that a node of the tree lies in: its first node and the number of them
-  std::pair<InfoNode*, std::size_t> nodeBlockOf(const InfoNode& node) noexcept { return m_nodePool.chunkOf(&node); }
-
   /**
    * The depth of the leftmost branch. It takes a step for each level where maxTreeDepth() takes
    * one for each node, which is why the search uses it: consolidateModules() alone calls it
@@ -356,7 +343,7 @@ public:
   // For the parts of the search
   // ===================================================
 
-  void setActiveNetworkFromLeafs() noexcept { m_activeNetwork = &m_leafNodes; }
+  void setActiveNetworkFromLeafs() noexcept { m_activeNetwork = &m_tree.leafNodes(); }
   void setActiveNetworkFromChildrenOfRoot();
 
   Optimizer& optimizer() noexcept { return *m_optimizer; }
@@ -378,8 +365,7 @@ public:
   unsigned int removeModules();
   unsigned int removeSubModules(bool recalculateCodelengthOnTree);
 
-  // Merging leaves the few top modules spread over the memory of all modules that the first pass
-  // made. Move them to a block of their own and give back the rest, if that is much.
+  // Move the top modules together in memory, if they are few of those that were made
   void gatherTopModules();
 
   void updateNumNonTrivialTopModules() { m_numNonTrivialTopModules = calculateNumNonTrivialTopModules(); }
@@ -390,7 +376,7 @@ public:
   bool networkHasLinks() const noexcept { return m_networkHasLinks; }
 
   // Whether this is the search that has the links of its leaf nodes in factored form
-  bool ownsVirtualLeafEdges() const noexcept { return m_ownVirtualLeafEdges != nullptr; }
+  bool ownsVirtualLeafEdges() const noexcept { return m_tree.virtualLeafEdges() != nullptr; }
 
   // Makes the search stay within the layers for as long as it exists
   class WithinLayers {
@@ -431,10 +417,10 @@ private:
   // with the terms of a network of modules.
   void initObjectiveForNetwork()
   {
-    objective().initNetwork(m_root);
+    objective().initNetwork(root());
     if (!isMainSearch())
-      objective().initSubNetwork(m_root);
-    m_objectiveTermsAreForLeafNetwork = m_root.firstChild() != nullptr && m_root.firstChild()->isLeaf();
+      objective().initSubNetwork(root());
+    m_objectiveTermsAreForLeafNetwork = root().firstChild() != nullptr && root().firstChild()->isLeaf();
   }
 
   // Call it with the leaf nodes as children of the root, after removeModules()
@@ -477,20 +463,9 @@ private:
   bool m_asksInterruptHandler = true;
 
   // --- The tree ---
-  // The nodes live in the pool, so it is declared before the root and outlives it
-  ObjectPool<InfoNode> m_nodePool;
-  // The edges of the leaf nodes, in one block instead of one per node
-  std::unique_ptr<InfoEdge[]> m_leafEdges;
-  InfoNode m_root;
-  std::vector<InfoNode*> m_leafNodes;
-  // While the modules of a hard partition are the leaf nodes
-  std::vector<InfoNode*> m_originalLeafNodes;
+  ModuleTree m_tree;
   unsigned int m_numNonTrivialTopModules = 0;
-
-  // The edges of the leaf nodes built from a network with its links in factored form.
-  // The search that built them owns them. A search within its tree reads the edges of its
-  // nodes through the pointer.
-  std::unique_ptr<VirtualLeafEdges> m_ownVirtualLeafEdges;
+  // Those of this tree, or for a search within the tree of another, those of that tree
   const VirtualLeafEdges* m_virtualLeafEdges = nullptr;
 
   // --- The network ---

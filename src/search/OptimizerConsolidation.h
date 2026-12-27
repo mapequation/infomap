@@ -85,11 +85,11 @@ template <typename Objective>
 std::vector<InfoNode*> OptimizerFor<Objective>::putModulesAboveNodes(std::vector<NodePtr> nodes)
 {
   std::vector<InfoNode*> modules(nodes.size(), nullptr);
-  m_search.reserveNodes(numActiveModules());
+  m_search.tree().reserveNodes(numActiveModules());
   for (NodePtr& node : nodes) {
     InfoNode*& module = modules[node->index];
     if (module == nullptr) {
-      module = &node->parent()->addChild(m_search.makeNode(m_moduleFlowData[node->index]));
+      module = &node->parent()->addChild(m_search.tree().makeNode(m_moduleFlowData[node->index]));
       module->index = node->index;
     }
     module->addChild(std::move(node));

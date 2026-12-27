@@ -68,7 +68,7 @@ namespace {
     Json json;
     json["version"] = INFOMAP_VERSION;
     json["codelength"] = result.bestCodelength;
-    json["top_modules"] = best.partition.numTopModules();
+    json["top_modules"] = best.tree().numTopModules();
     json["levels"] = result.bestNumLevels;
     json["trials"] = result.numTrials();
     json["best_trial"] = result.bestTrialIndex + 1;

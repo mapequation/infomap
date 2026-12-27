@@ -1,0 +1,138 @@
+/*******************************************************************************
+ Infomap software package for multi-level network clustering
+ Copyright (c) 2013, 2014 Daniel Edler, Anton Holmgren, Martin Rosvall
+
+ This file is part of the Infomap software package.
+ See file LICENSE_GPLv3.txt for full license details.
+ For more information, see <http://www.mapequation.org>
+ ******************************************************************************/
+
+#ifndef MODULE_TREE_H_
+#define MODULE_TREE_H_
+
+#include "InfoEdge.h"
+#include "InfoNode.h"
+#include "ObjectPool.h"
+#include "VirtualLeafEdges.h"
+
+#include <cstddef>
+#include <memory>
+#include <utility>
+#include <vector>
+
+namespace infomap {
+
+/**
+ * A partition of a network as a tree: the nodes of the network are its leaf nodes, first as
+ * children of the root and then in modules.
+ *
+ * It owns all that the tree is made of: the memory of the nodes, the nodes, and the edges between
+ * the leaf nodes. It knows nothing of the search that builds it.
+ */
+class ModuleTree {
+public:
+  ModuleTree() { m_root.usePool(m_nodePool); }
+
+  // The nodes know their pool, and each other
+  ModuleTree(const ModuleTree&) = delete;
+  ModuleTree& operator=(const ModuleTree&) = delete;
+
+  InfoNode& root() noexcept { return m_root; }
+  const InfoNode& root() const noexcept { return m_root; }
+
+  unsigned int numTopModules() const noexcept { return m_root.childDegree(); }
+  bool haveModules() const noexcept { return !m_root.isLeaf() && !m_root.firstChild()->isLeaf(); }
+
+  // The number of levels below the root in the deepest branch, 1 without modules
+  unsigned int maxDepth() const;
+
+  // Remove all modules, or all modules within the top modules. Returns the number of levels removed.
+  unsigned int removeModules() noexcept;
+  unsigned int removeSubModules() noexcept;
+
+  // Remove all nodes but the root. The leaf nodes keep no edges.
+  void clear() noexcept;
+
+  // ===================================================
+  // Nodes
+  // ===================================================
+
+  // Room for that many more nodes, side by side in memory
+  void reserveNodes(std::size_t numNodes) { m_nodePool.reserve(numNodes); }
+
+  // A new node, for a place in this tree. It goes back to the pool of the tree when it is destroyed.
+  template <typename... Args>
+  NodePtr makeNode(Args&&... args)
+  {
+    return own(m_nodePool.alloc(std::forward<Args>(args)...));
+  }
+
+  // The block of memory that a node of the tree lies in: its first node and the number of them
+  std::pair<InfoNode*, std::size_t> nodeBlockOf(const InfoNode& node) noexcept { return m_nodePool.chunkOf(&node); }
+
+  // Merging leaves the few top modules spread over the memory of all modules that the first pass
+  // made. Move them to a block of their own and give back the rest, if that is much. Returns
+  // true if it moves them, and pointers to them are then no longer valid.
+  bool gatherTopModules();
+
+  // ===================================================
+  // Leaf nodes
+  // ===================================================
+
+  // In the order of the network
+  const std::vector<InfoNode*>& leafNodes() const noexcept { return m_leafNodes; }
+  std::vector<InfoNode*>& leafNodes() noexcept { return m_leafNodes; }
+  unsigned int numLeafNodes() const noexcept { return static_cast<unsigned int>(m_leafNodes.size()); }
+
+  void reserveLeafNodes(std::size_t numNodes);
+
+  // Add a leaf node below the root
+  InfoNode& addLeafNode(NodePtr node);
+
+  // Take the top modules as the leaf nodes, with their own nodes set aside, and then the other way
+  // around. A module directly under the root is still there afterwards. Returns the number of
+  // nodes that are leaf nodes again.
+  void collapseTopModules();
+  unsigned int expandCollapsedModules();
+  bool haveCollapsedModules() const noexcept { return !m_collapsedLeafNodes.empty(); }
+
+  // ===================================================
+  // Edges between the leaf nodes
+  // ===================================================
+
+  // Room for the edges that InfoNode::addOutEdge() then adds, by the number of them at each node
+  void reserveLeafEdges(const std::vector<unsigned int>& outDegree, const std::vector<unsigned int>& inDegree);
+
+  // Make them when asked for, from links in factored form. flowScale multiplies the flow of each.
+  void useVirtualLeafEdges(std::shared_ptr<const VirtualLeafEdges::ImplicitLinks> links, double flowScale);
+
+  // Null if the leaf nodes store their edges
+  const VirtualLeafEdges* virtualLeafEdges() const noexcept { return m_virtualLeafEdges.get(); }
+
+  // The edges from a node, stored or not. Those that are not are written to the scratch space, and
+  // are valid until it is used again.
+  InfoNode::edge_iterator_wrapper outEdges(InfoNode& node, VirtualLeafEdges::Scratch& scratch) const
+  {
+    return m_virtualLeafEdges != nullptr && m_virtualLeafEdges->owns(node) ? m_virtualLeafEdges->outEdges(node, scratch) : node.outEdges();
+  }
+
+private:
+  NodePtr own(InfoNode* node) noexcept
+  {
+    node->usePool(m_nodePool);
+    return NodePtr(node);
+  }
+
+  // The nodes live in the pool and the leaf nodes have their edges in the block, so both are
+  // declared before the root and outlive it
+  NodePool m_nodePool;
+  std::unique_ptr<InfoEdge[]> m_leafEdges; // In one block instead of one for each node
+  std::unique_ptr<const VirtualLeafEdges> m_virtualLeafEdges;
+  InfoNode m_root;
+  std::vector<InfoNode*> m_leafNodes;
+  std::vector<InfoNode*> m_collapsedLeafNodes; // While the top modules are the leaf nodes
+};
+
+} // namespace infomap
+
+#endif // MODULE_TREE_H_

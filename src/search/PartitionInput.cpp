@@ -206,32 +206,18 @@ void PartitionSearch::initPartition(const std::vector<unsigned int>& modules, bo
 
 void PartitionSearch::useModulesAsLeafNodes()
 {
-  m_originalLeafNodes.swap(m_leafNodes);
-  m_leafNodes.clear();
-  m_leafNodes.reserve(numTopModules());
+  m_tree.collapseTopModules();
   unsigned int numLinks = 0;
-  for (InfoNode& module : m_root) {
-    // An id of its own, by which initTree() finds it
-    module.stateId = static_cast<unsigned int>(m_leafNodes.size());
-    module.collapseChildren();
-    numLinks += module.outDegree();
-    m_leafNodes.push_back(&module);
-  }
+  for (const InfoNode* module : leafNodes())
+    numLinks += module->outDegree();
   Console::detail(1, "hard-partitioned the network to {} nodes and {} links with codelength {}", numLeafNodes(), numLinks, io::stringify(objective()));
 }
 
 void PartitionSearch::restoreHardPartition()
 {
-  unsigned int numNodes = 0;
-  for (InfoNode* module : m_leafNodes) {
-    numNodes += module->expandChildren();
-    // A hard module directly under the root, as every one is under --no-infomap, stays a
-    // module. Replaced by its nodes there, the partition it was part of would be lost.
-    if (!module->parent()->isRoot())
-      module->replaceWithChildren();
-  }
-  Console::detail(1, "expanded {} hard modules to {} original nodes", numLeafNodes(), numNodes);
-  m_originalLeafNodes.swap(m_leafNodes);
+  const unsigned int numModules = numLeafNodes();
+  const unsigned int numNodes = m_tree.expandCollapsedModules();
+  Console::detail(1, "expanded {} hard modules to {} original nodes", numModules, numNodes);
 }
 
 } // namespace infomap

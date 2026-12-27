@@ -61,7 +61,7 @@ namespace {
                        objective.getLossyDistortion(),
                        objective.getOneLevelLossless(),
                        noise.size(),
-                       result.partition.numTopModules(),
+                       result.tree().numTopModules(),
                        noise.empty() ? "(none)" : io::stringify(noise, " "));
   }
 #endif
@@ -100,7 +100,7 @@ std::string outputFileHeader(const PartitionResult& result, bool states)
                      run.seed(config),
                      config.trialOffset == 0 ? std::string() : fmt::format(FMT_STRING(" offset {}"), config.trialOffset),
                      result.numLevels(),
-                     result.partition.numTopModules(),
+                     result.tree().numTopModules(),
                      result.partition.getHierarchicalCodelength(),
                      result.partition.relativeCodelengthSavings() * 100,
                      flowModelToString(config.flowModel))

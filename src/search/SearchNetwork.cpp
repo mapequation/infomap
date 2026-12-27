@@ -116,13 +116,6 @@ namespace {
     });
   }
 
-  // The room for the edges of all nodes in one block, each stored at both of its ends
-  std::unique_ptr<InfoEdge[]> makeEdgeBlock(const std::vector<unsigned int>& outDegree, const std::vector<unsigned int>& inDegree)
-  {
-    const auto numOutEdges = std::accumulate(outDegree.begin(), outDegree.end(), std::size_t { 0 });
-    return std::unique_ptr<InfoEdge[]>(new InfoEdge[std::accumulate(inDegree.begin(), inDegree.end(), numOutEdges)]);
-  }
-
   /**
    * The Markov time of each link with --variable-markov-time: long where the walk has few ways to
    * go, and short where it has many. It is the largest local scale over the one of the link.
@@ -250,11 +243,7 @@ void PartitionSearch::initNetwork(Network& network)
 {
   if (network.numNodes() == 0)
     throw std::domain_error("No nodes in network");
-  m_originalLeafNodes.clear();
-  if (m_root.firstChild() != nullptr || m_root.collapsedFirstChild() != nullptr) {
-    m_root.deleteChildren();
-    m_leafNodes.clear();
-  }
+  m_tree.clear();
   generateSubNetwork(network);
 
   initOptimizer();
@@ -269,11 +258,10 @@ void PartitionSearch::initNetwork(Network& network)
 
 void PartitionSearch::initNetwork(InfoNode& parent, bool asSuperNetwork, bool onlyLinkedNodes)
 {
-  m_originalLeafNodes.clear();
   generateSubNetwork(parent, onlyLinkedNodes);
 
   if (asSuperNetwork)
-    useEnterFlowAsFlow(m_root);
+    useEnterFlowAsFlow(root());
 
   // Before init() prices the one-level codelength with it.
   objective().setNumNodes(numLeafNodes());
@@ -303,7 +291,7 @@ void PartitionSearch::generateSubNetwork(Network& network)
   m_maxEntropy = 0.0;
   m_maxFlow = 0.0;
   for (unsigned int i = 0; i < numLeafNodes(); ++i) {
-    const double flow = m_leafNodes[i]->data.flow;
+    const double flow = leafNodes()[i]->data.flow;
     m_entropyRate += flow * links.entropy[i];
     m_maxEntropy = std::max(m_maxEntropy, links.entropy[i]);
     m_maxFlow = std::max(m_maxFlow, flow);
@@ -311,49 +299,44 @@ void PartitionSearch::generateSubNetwork(Network& network)
 
   m_networkHasLinks = network.numLinks() != 0;
   m_virtualLeafEdges = nullptr;
-  m_ownVirtualLeafEdges.reset();
-  m_leafEdges.reset();
   if (canUseVirtualLeafEdges(m_config, network)) {
     Console::detail(1, "reading the links between state nodes from their factored form");
-    m_ownVirtualLeafEdges = std::make_unique<VirtualLeafEdges>(network.sharedImplicitLinks(), m_leafNodes, m_config.markovTime);
-    m_virtualLeafEdges = m_ownVirtualLeafEdges.get();
+    m_tree.useVirtualLeafEdges(network.sharedImplicitLinks(), m_config.markovTime);
+    m_virtualLeafEdges = m_tree.virtualLeafEdges();
     return;
   }
 
-  m_leafEdges = makeEdgeBlock(links.outDegree, links.inDegree);
-  InfoEdge* nextEdges = m_leafEdges.get();
-  for (unsigned int i = 0; i < numLeafNodes(); ++i)
-    nextEdges = m_leafNodes[i]->useEdgeBlock(nextEdges, links.outDegree[i], links.inDegree[i]);
+  m_tree.reserveLeafEdges(links.outDegree, links.inDegree);
 
   std::unique_ptr<const VariableMarkovTime> markovTime;
   // Without links, there is nothing to rescale
   if (m_config.variableMarkovTime && network.sumDegree() > 0)
-    markovTime = std::make_unique<VariableMarkovTime>(m_config, m_leafNodes, links.entropy, network.sumDegree());
+    markovTime = std::make_unique<VariableMarkovTime>(m_config, leafNodes(), links.entropy, network.sumDegree());
 
   // Self-links are left out, as they don't change the enter and exit flow of any module. The
   // scaled flow stays on the edges of the tree and is not written back to the network, which
   // the workers of --parallel-trials share and getLinks(flow=True) reads.
+  const auto& leafs = leafNodes();
   network.forEachLink([&](unsigned int source, unsigned int target, double, double flow) {
     if (source == target)
       return;
     double linkFlow = flow * m_config.markovTime;
     if (markovTime != nullptr)
       linkFlow *= markovTime->of(source, target);
-    m_leafNodes[source]->addOutEdge(*m_leafNodes[target], linkFlow);
+    leafs[source]->addOutEdge(*leafs[target], linkFlow);
   });
 }
 
 void PartitionSearch::makeLeafNodes(const Network& network)
 {
-  m_leafNodes.reserve(network.numNodes());
-  m_nodePool.reserve(network.numNodes());
+  m_tree.reserveLeafNodes(network.numNodes());
   const bool haveLayerTeleportFlow = m_config.isRegularizedMultilayerFlow() && teleportsWithinLayers(network);
   double sumNodeFlow = 0.0;
   double sumTeleFlow = 0.0;
 
   for (const auto& nodeIt : network.nodes()) {
     const auto& networkNode = nodeIt.second;
-    InfoNode& node = m_root.addChild(makeNode(networkNode.flow, networkNode.id, networkNode.physicalId, networkNode.layerId));
+    InfoNode& node = m_tree.addLeafNode(m_tree.makeNode(networkNode.flow, networkNode.id, networkNode.physicalId, networkNode.layerId));
     node.data.teleportWeight = networkNode.teleportWeight;
     node.data.teleportFlow = networkNode.teleportsWithinLayer ? 0.0 : networkNode.teleFlow;
     node.data.exitFlow = networkNode.exitFlow;
@@ -369,45 +352,39 @@ void PartitionSearch::makeLeafNodes(const Network& network)
     }
     sumNodeFlow += node.data.flow;
     sumTeleFlow += node.data.teleportFlow;
-    m_leafNodes.push_back(&node);
   }
-  m_root.data.flow = sumNodeFlow;
-  m_root.data.teleportFlow = sumTeleFlow;
+  root().data.flow = sumNodeFlow;
+  root().data.teleportFlow = sumTeleFlow;
   if (std::abs(sumNodeFlow - 1.0) > 1e-10)
     Console::warn(1, "Total flow on nodes differs from 1.0 by {:g}.", sumNodeFlow - 1.0);
 }
 
 void PartitionSearch::generateSubNetwork(InfoNode& parent, bool onlyLinkedNodes)
 {
-  m_root.setOwner(parent);
-  m_root.data = parent.data;
+  root().setOwner(parent);
+  root().data = parent.data;
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-  m_root.lossyEntropy = parent.lossyEntropy;
-  m_root.lossyFlowLogFlow = parent.lossyFlowLogFlow;
+  root().lossyEntropy = parent.lossyEntropy;
+  root().lossyFlowLogFlow = parent.lossyFlowLogFlow;
 #endif
 
   const CloneIndices cloneIndices(parent, onlyLinkedNodes ? listLinkedChildren(*this, parent) : std::vector<bool>());
   const InnerLinks links = findInnerLinks(*this, parent, cloneIndices);
   Console::detail(1, "generate sub network with {} nodes", cloneIndices.numClones());
 
-  // Reserved to the exact number, as the recursion keeps many of these networks at once
-  m_nodePool.reserve(cloneIndices.numClones());
-  m_leafNodes.reserve(cloneIndices.numClones());
-  m_leafEdges = makeEdgeBlock(links.outDegree, links.inDegree);
-  InfoEdge* nextEdges = m_leafEdges.get();
+  m_tree.reserveLeafNodes(cloneIndices.numClones());
   unsigned int childIndex = 0;
   for (InfoNode& node : parent) {
     node.index = childIndex;
-    const unsigned int cloneIndex = cloneIndices.ofChild(childIndex++);
-    if (cloneIndex == NodeIndexTable::notFound)
+    if (cloneIndices.ofChild(childIndex++) == NodeIndexTable::notFound)
       continue;
-    NodePtr newNode = makeNode(node);
-    newNode->initClean();
-    InfoNode& clone = m_root.addChild(std::move(newNode));
-    nextEdges = clone.useEdgeBlock(nextEdges, links.outDegree[cloneIndex], links.inDegree[cloneIndex]);
-    m_leafNodes.push_back(&clone);
+    NodePtr clone = m_tree.makeNode(node);
+    clone->initClean();
+    m_tree.addLeafNode(std::move(clone));
   }
+  m_tree.reserveLeafEdges(links.outDegree, links.inDegree);
 
+  const auto& leafs = leafNodes();
   EdgeScratch edgeScratch;
   auto target = links.targets.cbegin();
   childIndex = 0;
@@ -415,7 +392,7 @@ void PartitionSearch::generateSubNetwork(InfoNode& parent, bool onlyLinkedNodes)
     const unsigned int source = cloneIndices.ofChild(childIndex++);
     for (const InfoEdge& edge : outEdges(node, edgeScratch)) {
       if (*target != NodeIndexTable::notFound)
-        m_leafNodes[source]->addOutEdge(*m_leafNodes[*target], edge.flow);
+        leafs[source]->addOutEdge(*leafs[*target], edge.flow);
       ++target;
     }
   }
@@ -427,7 +404,7 @@ void PartitionSearch::init()
 
   // The codelength of the partition with one module, and not of the root alone, since
   // --preferred-number-of-modules adds a term for the number of modules
-  m_oneLevelCodelength = calcCodelength(m_root) + calcTreeCodelengthCost(1);
+  m_oneLevelCodelength = calcCodelength(root()) + calcTreeCodelengthCost(1);
   Console::detail(1, "one-level codelength: {}", logText(m_oneLevelCodelength));
 }
 

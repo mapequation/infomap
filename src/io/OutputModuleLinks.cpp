@@ -75,7 +75,7 @@ namespace {
   std::vector<Leaf> leavesByState(const PartitionResult& result, bool physicalLevel)
   {
     std::vector<Leaf> leaves;
-    leaves.reserve(result.partition.leafNodes().size());
+    leaves.reserve(result.tree().leafNodes().size());
     if (physicalLevel) {
       for (InfomapIteratorPhysical it(&result.root(), 1); !it.isEnd(); ++it) {
         if (!it->isLeaf())
@@ -205,10 +205,10 @@ OutputModuleLinks aggregateModuleLinks(const PartitionResult& result, bool physi
     addLinkFlow(*sourceParent->links, modulePair, flow);
   };
 
-  PartitionSearch::EdgeScratch edgeScratch;
-  for (auto& leaf : result.partition.leafNodes()) {
+  VirtualLeafEdges::Scratch edgeScratch;
+  for (auto& leaf : result.tree().leafNodes()) {
     const auto& sourceLeaf = leafPositions.at(leaf->stateId);
-    for (auto& link : result.partition.outEdges(*leaf, edgeScratch)) {
+    for (auto& link : result.tree().outEdges(*leaf, edgeScratch)) {
       addLink(sourceLeaf, leafPositions.at(link.neighbour->stateId), link.flow);
     }
   }
