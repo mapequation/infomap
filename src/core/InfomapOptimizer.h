@@ -251,6 +251,10 @@ protected:
 
   void initDenseNodes();
 
+  // Give back the memory of the module flows once the module nodes have them. It is as large as
+  // the active network was, and the most memory is in use while the modules get their edges.
+  void releaseModuleFlow();
+
   unsigned int moduleOf(const InfoNode& node) const { return m_dense.first != nullptr ? m_dense.module[&node - m_dense.first] : node.index; }
 
   VectorMap<DeltaFlowDataType> m_deltaFlow;
@@ -551,6 +555,15 @@ void InfomapOptimizer<Objective>::initPartition()
     }
     m_moduleLayer = m_nodeLayer;
   }
+}
+
+template <typename Objective>
+void InfomapOptimizer<Objective>::releaseModuleFlow()
+{
+  // Small arrays are kept, since allocating them anew takes longer than they are worth
+  constexpr std::size_t minBytesToRelease = std::size_t { 1 } << 20;
+  if (m_moduleFlowData.capacity() * sizeof(FlowDataType) >= minBytesToRelease)
+    m_moduleFlowData = std::vector<FlowDataType>();
 }
 
 template <typename Objective>
@@ -1540,6 +1553,7 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
       }
       modules[moduleIndex]->addChild(node);
     }
+    releaseModuleFlow();
   }
 
   // Aggregate the links between modules. Bucket them by source module with a counting
@@ -1635,6 +1649,7 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
           node->destroyLifted();
         }
       }
+      releaseModuleFlow();
     }
 
     // Sum the flows of each module pair, ordered by (source, target)
