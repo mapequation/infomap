@@ -844,7 +844,10 @@ INFOMAP_HOT inline unsigned int InfomapOptimizer<Objective>::optimizeActiveNetwo
   // The merges that follow move what is left over in whole modules, and tuning goes back to
   // the nodes, so sweeping on here gains less than it costs.
   const bool isFirstLoop = m_infomap->isFirstLoop() && m_infomap->tuneIterationLimit != 1;
-  if (isFirstLoop)
+  // State networks do not gain from it on average, and single ones get longer codes, so there
+  // the joined nodes stay in every sweep.
+  const bool canMoveAgain = isFirstLoop && (!m_infomap->haveMemory() || m_infomap->isMultilayerNetwork());
+  if (canMoveAgain)
     loopLimit = std::min(loopLimit, 4u);
 
   auto runCoreLoops = [&]() {
@@ -855,7 +858,7 @@ INFOMAP_HOT inline unsigned int InfomapOptimizer<Objective>::optimizeActiveNetwo
       // never unwinds through an OpenMP region.
       m_infomap->pollInterrupt();
       ++coreLoopCount;
-      m_joinedNodesStay = isFirstLoop && coreLoopCount == 1;
+      m_joinedNodesStay = isFirstLoop && (coreLoopCount == 1 || !canMoveAgain);
       unsigned int numNodesMoved = shouldUseInnerParallelization()
           ? tryMoveEachNodeIntoBestModuleInParallel()
           : tryMoveEachNodeIntoBestModule();
