@@ -59,8 +59,6 @@ LAYERS: list[tuple[str, tuple[str, ...]]] = [
             "io/PerLevelCodelength.*",
             "io/RunMetadata.*",
             "io/RunRecord.h",
-            "io/RunReport.*",
-            "io/TrialResults.*",
         ),
     ),
     ("network", ("network/*",)),

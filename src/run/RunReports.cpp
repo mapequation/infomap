@@ -7,6 +7,8 @@
  For more information, see <http://www.mapequation.org>
  ******************************************************************************/
 
+#include <nlohmann/json.hpp>
+
 #include "RunReports.h"
 #include "RunResult.h"
 #include "../io/Output.h"
@@ -14,60 +16,120 @@
 #include "../io/PartitionResult.h"
 #include "../io/RunMetadata.h"
 #include "../io/SafeFile.h"
-#include "../io/TrialResults.h"
+#include "../network/StateNetwork.h"
+#include "../utils/Log.h"
 #include "../utils/MemoryUsage.h"
 #include "../utils/ThreadConfig.h"
 #include "../utils/TimingRegistry.h"
-#include "../network/StateNetwork.h"
 #include "../version.h"
 
+#include <cmath>
+#include <ios>
 #include <string>
+#include <utility>
 
 namespace infomap {
 
 namespace {
 
-  RunSummaryReport summaryReport(const RunResult& result, const PartitionResult& partitionResult)
+  using Json = nlohmann::ordered_json;
+
+  // "-" is the standard output
+  void writeReport(const std::string& path, const std::string& text, const Config& config)
   {
-    const auto& network = partitionResult.network;
-    RunSummaryReport report;
-    report.version = INFOMAP_VERSION;
-    report.codelength = result.bestCodelength;
-    report.topModules = partitionResult.partition.numTopModules();
-    report.levels = result.bestNumLevels;
-    report.trials = result.numTrials;
-    report.bestTrial = result.bestTrialIndex + 1;
-    report.autoStopped = result.stoppedEarly;
-    report.haveFlowConvergence = network.haveFlowConvergence();
-    report.flowConverged = network.flowConverged();
-    report.flowIterations = network.flowIterations();
-    report.flowError = network.flowError();
-    report.flowRate = network.flowRate();
-    report.flowAccelerated = network.flowAccelerated();
-    report.trialCodelengths = partitionResult.run.codelengths;
-    report.trialTopModules = result.numTopModules;
-    return report;
+    if (path == "-") {
+      Log::getOutputStream() << text;
+      return;
+    }
+    SafeOutFile file(path, std::ios_base::out, config.overwriteOutput());
+    file << text;
+    file.commit();
   }
 
-  RunTimingReport timingReport(const RunResult& result, bool includeMemory, const RunReportNetwork& network, const ThreadBudget& threadBudget, const TimingRegistry& timing)
+  void writeReport(const std::string& path, const Json& json, const Config& config) { writeReport(path, json.dump() + '\n', config); }
+
+  // How the power iteration went. If it failed, the flow is not the stationary distribution of
+  // the network, and that goes for every codelength too.
+  Json flowSummary(const StateNetwork& network)
   {
-    RunTimingReport report;
-    report.version = INFOMAP_VERSION;
+    Json flow;
+    flow["converged"] = network.flowConverged();
+    flow["iterations"] = network.flowIterations();
+    flow["error"] = network.flowError();
+    // How slowly the walk mixes. There is no rate if no step was measured.
+    flow["rate"] = std::isfinite(network.flowRate()) ? Json(network.flowRate()) : Json(nullptr);
+    flow["accelerated"] = network.flowAccelerated();
+    return flow;
+  }
+
+  Json summaryReport(const RunResult& result, const PartitionResult& best)
+  {
+    Json json;
+    json["version"] = INFOMAP_VERSION;
+    json["codelength"] = result.bestCodelength;
+    json["top_modules"] = best.partition.numTopModules();
+    json["levels"] = result.bestNumLevels;
+    json["trials"] = result.numTrials();
+    json["best_trial"] = result.bestTrialIndex + 1;
+    json["auto_stopped"] = result.stoppedEarly;
+    if (best.network.haveFlowConvergence())
+      json["flow"] = flowSummary(best.network);
+
+    json["trial_codelengths"] = Json::array();
+    json["trial_top_modules"] = Json::array();
+    for (const auto& trial : result.trials) {
+      json["trial_codelengths"].push_back(trial.codelength);
+      json["trial_top_modules"].push_back(trial.numTopModules);
+    }
+    return json;
+  }
+
+  Json memoryReport(const NetworkSize& network)
+  {
+    const auto bytes = static_cast<double>(peakRssBytes());
+    Json memory;
+    memory["rss_peak_mb"] = bytes / (1024.0 * 1024.0);
+    if (network.nodes > 0)
+      memory["bytes_per_node"] = bytes / static_cast<double>(network.nodes);
+    if (network.links > 0)
+      memory["bytes_per_link"] = bytes / static_cast<double>(network.links);
+    return memory;
+  }
+
+  Json timingReport(const RunResult& result, bool includeMemory, const TimingRegistry& timing)
+  {
+    Json json;
+    json["version"] = INFOMAP_VERSION;
 #ifdef _OPENMP
-    report.openmp = true;
-    report.threadsRequested = threadBudget.threads;
-    report.threadSource = threadSourceName(threadBudget.source);
+    json["openmp"] = true;
+    json["threads_requested"] = result.threads.threads;
+    json["threads_used"] = result.numThreadsUsed;
+    json["thread_source"] = threadSourceName(result.threads.source);
 #else
-    static_cast<void>(threadBudget);
+    json["openmp"] = false;
+    json["threads_requested"] = 1;
+    json["threads_used"] = result.numThreadsUsed;
+    json["thread_source"] = "serial";
 #endif
-    report.threadsUsed = result.threadsUsed;
-    report.network = network;
-    report.timing = timing.phases();
-    report.trials = timing.trials();
-    report.includeMemory = includeMemory;
+    json["network"] = { { "nodes", result.network.nodes }, { "links", result.network.links }, { "directed", result.network.directed } };
+
+    for (const auto& phase : timing.phases())
+      json["timing"][phase.first] = phase.second;
+
+    json["trials"] = Json::array();
+    for (unsigned int i = 0; i < result.numTrials(); ++i) {
+      const auto& trial = result.trials[i];
+      json["trials"].push_back({ { "trial", i + 1 },
+                                 { "thread", trial.thread },
+                                 { "seed", trial.seed },
+                                 { "time_s", trial.seconds },
+                                 { "codelength", trial.codelength },
+                                 { "top_modules", trial.numTopModules },
+                                 { "num_levels", trial.numLevels } });
+    }
     if (includeMemory)
-      report.memory = currentMemoryReport(network.nodes, network.links);
-    return report;
+      json["memory"] = memoryReport(result.network);
+    return json;
   }
 
   // The path to a tree file as the trial results give it: relative to the directory of the
@@ -83,72 +145,68 @@ namespace {
   // Write the best tree for infomap.merge to read, under a name with the number of the trial,
   // also when --print-all-trials is off. With that option the file may be there already.
   // Returns its path as the trial results give it.
-  std::string writeBestTree(const PartitionResult& partitionResult, const std::string& basename, bool states, TimingRegistry& timing)
+  std::string writeBestTree(const PartitionResult& best, const std::string& basename, bool states, TimingRegistry& timing)
   {
-    const auto& config = partitionResult.config();
+    const auto& config = best.config();
     const auto path = outputFilenameForResultKey(states ? basename + "_states" : basename, "tree");
     if (config.overwriteOutput() || !pathExists(path)) {
       auto outputTimer = timing.scope("output_s");
-      writeTree(partitionResult, path, states);
+      writeTree(best, path, states);
     }
     return relativeToResultsFile(path, config.trialResultsPath);
   }
 
-  void writeTrialResults(const RunResult& result, const PartitionResult& partitionResult, TimingRegistry& timing)
+  void writeTrialResults(const RunResult& result, const PartitionResult& best, TimingRegistry& timing)
   {
-    const auto& config = partitionResult.config();
-    TrialResultsFile file;
+    const auto& config = best.config();
+    Json json;
     // The identity that the run captured. The file may have changed since, and a network that
     // the bindings read has no file name in the settings.
-    file.networkFingerprint = partitionResult.run.identities.input.hash;
-    file.configFingerprint = partitionResult.run.identities.configFingerprint;
-    file.infomapVersion = INFOMAP_VERSION;
-    file.baseSeed = partitionResult.run.seed(config);
-    file.trialOffset = config.trialOffset;
-    file.numTrials = config.numTrials;
+    json["network_fingerprint"] = best.run.identities.input.hash;
+    json["config_fingerprint"] = best.run.identities.configFingerprint;
+    json["infomap_version"] = INFOMAP_VERSION;
+    json["base_seed"] = best.run.seed(config);
+    json["trial_offset"] = config.trialOffset;
+    json["num_trials"] = config.numTrials;
 
-    unsigned int trialIndex = 0;
-    for (const auto& record : timing.trials()) {
-      const auto globalTrialIndex = config.trialOffset + trialIndex++;
-      if (!record.valid)
-        continue;
-      TrialResultEntry entry;
-      entry.trial = globalTrialIndex;
-      entry.seed = record.seed;
-      entry.codelength = record.codelength;
-      entry.numTopModules = record.topModules;
-      entry.numLevels = record.numLevels;
-      entry.thread = record.thread;
-      entry.timeSec = record.timeSec;
-      file.trials.push_back(entry);
-    }
-
+    json["best_tree_file"] = "";
     if (config.printTree && !config.noFileOutput) {
       const auto bestTrial = config.trialOffset + result.bestTrialIndex + 1;
       const auto basename = config.outDirectory + config.outName + "_trial_" + std::to_string(bestTrial);
-      file.bestTreeFile = writeBestTree(partitionResult, basename, false, timing);
+      json["best_tree_file"] = writeBestTree(best, basename, false, timing);
       // The physical tree of a higher-order network is a projection, where a node can be in
       // several modules. Only the tree of the states holds the partition that was found.
       if (config.haveMemory())
-        file.bestStatesTreeFile = writeBestTree(partitionResult, basename, true, timing);
+        json["best_states_tree_file"] = writeBestTree(best, basename, true, timing);
     }
 
-    writeJsonReport(config.trialResultsPath, serializeTrialResults(file), config.overwriteOutput());
+    json["trials"] = Json::array();
+    for (unsigned int i = 0; i < result.numTrials(); ++i) {
+      const auto& trial = result.trials[i];
+      json["trials"].push_back({ { "trial", config.trialOffset + i }, // From 0 over all the runs to merge
+                                 { "seed", trial.seed },
+                                 { "codelength", trial.codelength },
+                                 { "num_top_modules", trial.numTopModules },
+                                 { "num_levels", trial.numLevels },
+                                 { "thread", trial.thread },
+                                 { "time_s", trial.seconds } });
+    }
+    writeReport(config.trialResultsPath, json, config);
   }
 
 } // namespace
 
-void writeRunReports(const RunResult& result, const PartitionResult& partitionResult, const RunReportNetwork& network, const ThreadBudget& threadBudget, TimingRegistry& timing)
+void writeRunReports(const RunResult& result, const PartitionResult& best, TimingRegistry& timing)
 {
-  const auto& config = partitionResult.config();
+  const auto& config = best.config();
   if (!config.summaryJsonPath.empty())
-    writeJsonReport(config.summaryJsonPath, runSummaryReportJson(summaryReport(result, partitionResult)), config.overwriteOutput());
+    writeReport(config.summaryJsonPath, summaryReport(result, best), config);
   if (!config.timingJsonPath.empty())
-    writeJsonReport(config.timingJsonPath, runTimingReportJson(timingReport(result, config.memoryReport, network, threadBudget, timing)), config.overwriteOutput());
+    writeReport(config.timingJsonPath, timingReport(result, config.memoryReport, timing), config);
   if (!config.runManifestPath.empty())
-    writeJsonReport(config.runManifestPath, runManifestJson(config, partitionResult.run.identities), config.overwriteOutput());
+    writeReport(config.runManifestPath, runManifestJson(config, best.run.identities), config);
   if (!config.trialResultsPath.empty())
-    writeTrialResults(result, partitionResult, timing);
+    writeTrialResults(result, best, timing);
 }
 
 } // namespace infomap

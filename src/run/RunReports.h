@@ -10,23 +10,19 @@
 #ifndef RUN_REPORTS_H_
 #define RUN_REPORTS_H_
 
-#include "../io/RunReport.h"
-
 namespace infomap {
 
 class TimingRegistry;
 struct PartitionResult;
 struct RunResult;
-struct ThreadBudget;
 
 /**
  * Write the JSON reports that the settings ask for: the summary, the timing, the run manifest
  * and the results of the trials, for merging with the trials of other runs.
  *
- * @param partitionResult the best solution
- * @param network the size of the network, which may be released when the reports are written
+ * @param best the partition of the best trial
  */
-void writeRunReports(const RunResult& result, const PartitionResult& partitionResult, const RunReportNetwork& network, const ThreadBudget& threadBudget, TimingRegistry& timing);
+void writeRunReports(const RunResult& result, const PartitionResult& best, TimingRegistry& timing);
 
 } // namespace infomap
 

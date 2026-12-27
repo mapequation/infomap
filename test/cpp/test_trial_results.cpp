@@ -8,7 +8,6 @@
  ******************************************************************************/
 
 #include "vendor/doctest.h"
-#include "io/TrialResults.h"
 #include "io/SafeFile.h"
 #include "Infomap.h"
 #include "TestUtils.h"
@@ -20,43 +19,6 @@
 
 using namespace infomap;
 using infomap::test::readTextFile;
-
-TEST_CASE("serializeTrialResults emits the documented JSON fields [fast][core][merge]")
-{
-  TrialResultsFile r;
-  r.networkFingerprint = "abc123";
-  r.configFingerprint = "def456";
-  r.infomapVersion = "2.8.0";
-  r.baseSeed = 100;
-  r.trialOffset = 3;
-  r.numTrials = 2;
-  r.bestTreeFile = "out_trial_4.tree";
-  r.trials.push_back({ 3, 103, 6.5, 10, 3, 0, 1.2 });
-  r.trials.push_back({ 4, 104, 6.1, 12, 4, 1, 1.3 });
-
-  const std::string json = serializeTrialResults(r);
-
-  // Run-identity header.
-  CHECK(json.find("\"network_fingerprint\":\"abc123\"") != std::string::npos);
-  CHECK(json.find("\"config_fingerprint\":\"def456\"") != std::string::npos);
-  CHECK(json.find("\"infomap_version\":\"2.8.0\"") != std::string::npos);
-  CHECK(json.find("\"base_seed\":100") != std::string::npos);
-  CHECK(json.find("\"trial_offset\":3") != std::string::npos);
-  CHECK(json.find("\"num_trials\":2") != std::string::npos);
-  CHECK(json.find("\"best_tree_file\":\"out_trial_4.tree\"") != std::string::npos);
-
-  // Per-trial entries (global indices, codelength, levels).
-  CHECK(json.find("\"trial\":3") != std::string::npos);
-  CHECK(json.find("\"trial\":4") != std::string::npos);
-  CHECK(json.find("\"seed\":104") != std::string::npos);
-  CHECK(json.find("\"num_levels\":4") != std::string::npos);
-
-  // An empty trials array serializes to a valid (empty) array.
-  TrialResultsFile empty;
-  empty.networkFingerprint = "h";
-  const std::string emptyJson = serializeTrialResults(empty);
-  CHECK(emptyJson.find("\"trials\":[]") != std::string::npos);
-}
 
 TEST_CASE("--trial-results records the run without changing it [fast][core][merge]")
 {
@@ -145,6 +107,10 @@ TEST_CASE("Shard run emits trial-results JSON and best-tree file; --no-final-out
   // Global trial indices must be 5 and 6 (offset 5 + local slots 0 and 1).
   CHECK(json.find("\"trial\":5") != std::string::npos);
   CHECK(json.find("\"trial\":6") != std::string::npos);
+  // Each trial has the seed that it ran with, which is what a merge checks the runs by
+  CHECK(json.find("\"base_seed\":7") != std::string::npos);
+  CHECK(json.find("\"trial\":5,\"seed\":12,\"codelength\":") != std::string::npos);
+  CHECK(json.find("\"trial\":6,\"seed\":13,\"codelength\":") != std::string::npos);
   // best_tree_file must be recorded and non-empty.
   CHECK(json.find("\"best_tree_file\":\"") != std::string::npos);
   CHECK(json.find("\"best_tree_file\":\"\"") == std::string::npos);

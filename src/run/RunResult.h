@@ -11,6 +11,7 @@
 #define RUN_RESULT_H_
 
 #include "../network/ClusterMap.h"
+#include "../utils/ThreadConfig.h"
 
 #include <limits>
 #include <string>
@@ -18,13 +19,31 @@
 
 namespace infomap {
 
-// What the trials of a run ended with. The codelength of each trial is kept by the Infomap
-// instance, as the output files list them.
+// The size of the network as it ran
+struct NetworkSize {
+  unsigned long long nodes = 0;
+  unsigned long long links = 0;
+  bool directed = false; // As the search reads the links: undirdir keeps every link directed as given
+};
+
+struct TrialResult {
+  unsigned long seed = 0;
+  double codelength = std::numeric_limits<double>::max();
+  unsigned int numTopModules = 0;
+  unsigned int numLevels = 0;
+  int thread = 0; // That ran the trial
+  double seconds = 0.0;
+};
+
+// What a run has found, which is what its summary and its reports tell. The best partition itself
+// is in the search.
 struct RunResult {
-  unsigned int numTrials = 0; // The trials that ran: fewer than asked for if stoppedEarly
+  NetworkSize network; // Kept, as a run from the command line releases the network
+  ThreadBudget threads;
+  unsigned int numThreadsUsed = 1;
+
+  std::vector<TrialResult> trials; // Fewer than asked for if stoppedEarly
   bool stoppedEarly = false; // --converge found that the codelength no longer improves
-  std::vector<unsigned int> numTopModules; // Of each trial
-  unsigned int threadsUsed = 1;
 
   // The best trial
   unsigned int bestTrialIndex = 0;
@@ -33,6 +52,8 @@ struct RunResult {
   std::string bestStatistics; // The codelength and the modules of each level, as text
   NodePaths bestTree;
   bool bestTreeNeedsRestore = false; // No trial ran on the main instance
+
+  unsigned int numTrials() const noexcept { return static_cast<unsigned int>(trials.size()); }
 };
 
 } // namespace infomap

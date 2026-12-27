@@ -31,26 +31,23 @@ namespace infomap {
 
 namespace {
 
-  void printTrialTable(const std::vector<double>& codelengths, const std::vector<unsigned int>& numTopModules)
+  // The first trial with the shortest codelength is the best, and the others with it are ties
+  void printTrialTable(const std::vector<TrialResult>& trials)
   {
     Console console;
-    // Mark the single global best (the first trial reaching the minimum
-    // codelength); other trials sharing that minimum are "tie". The previous
-    // running comparison flagged every new minimum — including trial 1 — as
-    // "best".
-    const double bestCodelength = codelengths.empty() ? 0.0 : *std::min_element(codelengths.begin(), codelengths.end());
+    const auto best = std::min_element(trials.begin(), trials.end(), [](const TrialResult& a, const TrialResult& b) { return a.codelength < b.codelength; });
     bool markedBest = false;
     Log().print("  {}Trial  Codelength     Top modules  Best{}\n", console.dim(), console.reset());
-    for (unsigned int i = 0; i < codelengths.size(); ++i) {
-      const bool isMin = std::abs(codelengths[i] - bestCodelength) < 1e-10;
+    for (unsigned int i = 0; i < trials.size(); ++i) {
+      const bool isMin = std::abs(trials[i].codelength - best->codelength) < 1e-10;
       const bool isBest = isMin && !markedBest;
       const bool isTie = isMin && markedBest;
       if (isBest)
         markedBest = true;
       Log().print("  {:>5}  {:>12}  {:>11}  {}{}{}\n",
                   i + 1,
-                  io::toPrecision(codelengths[i]),
-                  numTopModules[i],
+                  io::toPrecision(trials[i].codelength),
+                  trials[i].numTopModules,
                   isBest ? console.green() : isTie ? console.yellow()
                                                    : "",
                   isBest ? "best" : isTie ? "tie"
@@ -75,16 +72,21 @@ namespace {
     double max;
   };
 
-  template <typename T>
-  Range rangeOf(const std::vector<T>& values)
+  Range rangeOf(const std::vector<double>& values)
   {
     const auto minMax = std::minmax_element(values.begin(), values.end());
     const double sum = std::accumulate(values.begin(), values.end(), 0.0);
-    return { static_cast<double>(*minMax.first), sum / static_cast<double>(values.size()), static_cast<double>(*minMax.second) };
+    return { *minMax.first, sum / static_cast<double>(values.size()), *minMax.second };
   }
 
-  void printRanges(const Console& console, const std::vector<double>& codelengths, const std::vector<unsigned int>& numTopModules)
+  void printRanges(const Console& console, const std::vector<TrialResult>& trials)
   {
+    std::vector<double> codelengths;
+    std::vector<double> numTopModules;
+    for (const auto& trial : trials) {
+      codelengths.push_back(trial.codelength);
+      numTopModules.push_back(trial.numTopModules);
+    }
     const auto codelength = rangeOf(codelengths);
     const auto topModules = rangeOf(numTopModules);
     console.metric("Codelength min/avg/max", fmt::format(FMT_STRING("{} / {} / {}"), io::toPrecision(codelength.min), io::toPrecision(codelength.average), io::toPrecision(codelength.max)));
@@ -145,6 +147,10 @@ void printRunStart(const Config& config, const Date& startDate, unsigned int num
     Log().print("{} Initial    {} module ids\n", console.bullet(), numInitialModuleIds);
   }
   Log() << "\n";
+#ifdef _OPENMP
+  // The number of threads is told when it is settled. To ask OpenMP for it here would start them.
+  Log().print("{} Runtime    OpenMP {}\n", console.bullet(), _OPENMP);
+#endif
 }
 
 void printRunEnd(const Date& endDate, const Stopwatch& elapsedTime)
@@ -156,14 +162,14 @@ void printRunEnd(const Date& endDate, const Stopwatch& elapsedTime)
 void printRunSummary(const RunResult& result, const PartitionResult& partitionResult)
 {
   const Console console;
-  console.section(fmt::format(FMT_STRING("Summary after {}{}"), result.numTrials, result.numTrials > 1 ? " trials" : " trial"));
+  console.section(fmt::format(FMT_STRING("Summary after {}{}"), result.numTrials(), result.numTrials() > 1 ? " trials" : " trial"));
   if (result.stoppedEarly) {
     const unsigned int patience = Config::convergePatience;
-    Console::detail(0, "auto: stopped after {} trials (no improvement in last {})", result.numTrials, patience);
+    Console::detail(0, "auto: stopped after {} trials (no improvement in last {})", result.numTrials(), patience);
   }
-  if (result.numTrials > 1) {
-    printTrialTable(partitionResult.run.codelengths, result.numTopModules);
-    printRanges(console, partitionResult.run.codelengths, result.numTopModules);
+  if (result.numTrials() > 1) {
+    printTrialTable(result.trials);
+    printRanges(console, result.trials);
   }
   printSolution(console, result, partitionResult);
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION

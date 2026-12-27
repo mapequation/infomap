@@ -9,11 +9,8 @@
 
 #include "InfomapBase.h"
 #include "ResultTables.h"
-#include "RunReports.h"
 #include "RunSession.h"
 #include "RunSummary.h"
-#include "../utils/Console.h"
-#include "../utils/TimingRegistry.h"
 #include "../utils/format.h"
 
 #include <map>
@@ -52,25 +49,12 @@ void InfomapBase::run(const std::string& parameters)
   Log::init(config.verbosity, config.silent, config.verboseNumberPrecision);
 
   printRunStart(config, m_run.startDate, static_cast<unsigned int>(m_initialPartition.size()));
-#ifdef _OPENMP
-  {
-    // No thread count here: the budget is only resolved when the run starts, and
-    // the Threads section reports it. Opening a team to count it printed the
-    // OpenMP default instead, and started that many threads before the budget
-    // applied.
-    Console console;
-    Log().print("{} Runtime    OpenMP {}\n", console.bullet(), _OPENMP);
-  }
-#endif
-
   m_network.postProcessInputData();
-  if (m_network.numNodes() == 0) {
+  if (m_network.numNodes() == 0)
     m_network.readInputData(config.networkFile);
-  }
 
-  if (!config.metaDataFile.empty()) {
+  if (!config.metaDataFile.empty())
     initMetaData(config.metaDataFile);
-  }
 
   run(m_network);
 
@@ -85,20 +69,7 @@ void InfomapBase::run(Network& network)
   m_runControl.askInterruptHandler();
   m_runControl.throwIfInterrupted();
 
-  TimingRegistry timing;
-  Stopwatch totalTimer(true);
-  RunSession runSession(m_search, m_runControl, { network, m_initialPartition }, m_run, timing);
-  const auto result = runSession.run();
-  m_run.elapsedTime.stop();
-  m_run.endDate = Date();
-  runSession.restoreBestTrial(result);
-  {
-    auto timer = timing.scope("summary_s");
-    printRunSummary(result, runSession.partitionResult());
-  }
-  totalTimer.stop();
-  timing.setPhase("total_s", totalTimer.getElapsedTimeInSec());
-  writeRunReports(result, runSession.partitionResult(), runSession.networkSize(), runSession.threadBudget(), timing);
+  RunSession(m_search, m_runControl, network, m_initialPartition, m_run).run();
 }
 
 std::map<unsigned int, std::vector<unsigned int>> InfomapBase::getMultilevelModules(bool states)

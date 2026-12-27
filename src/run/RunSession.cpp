@@ -9,6 +9,8 @@
 
 #include "RunSession.h"
 #include "FlowChecks.h"
+#include "RunReports.h"
+#include "RunSummary.h"
 #include "RunWarnings.h"
 #include "../core/InfoNode.h"
 #include "../flow/FlowCalculator.h"
@@ -27,7 +29,6 @@
 #include "../utils/formatters.h"
 
 #include <algorithm>
-#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -41,15 +42,6 @@
 namespace infomap {
 
 namespace {
-
-#ifdef _OPENMP
-  // Clamp before the signed cast: the budget is unsigned, and a value above
-  // INT_MAX would make omp_set_num_threads see a negative thread count.
-  int asOpenMpThreadCount(unsigned int threads)
-  {
-    return static_cast<int>(std::min(threads, static_cast<unsigned int>(std::numeric_limits<int>::max())));
-  }
-#endif
 
   // Each trial sets the seed in the settings to its own. Everything after the trials reports
   // the seed the user asked for, so give it back, also when a trial throws.
@@ -119,14 +111,57 @@ NodePaths leafPaths(PartitionSearch& search)
   return paths;
 }
 
-RunResult RunSession::run()
+void RunSession::run()
 {
-  resolveThreads();
+  Stopwatch totalTimer(true);
+  const auto result = findBestPartition();
+  m_record.elapsedTime.stop();
+  m_record.endDate = Date();
+
+  restoreBestTrial(result);
+  {
+    auto timer = m_timing.scope("summary_s");
+    printRunSummary(result, partitionResult());
+  }
+  totalTimer.stop();
+  m_timing.setPhase("total_s", totalTimer.getElapsedTimeInSec());
+  writeRunReports(result, partitionResult(), m_timing);
+}
+
+// ===================================================
+// The steps of a run
+// ===================================================
+
+RunResult RunSession::findBestPartition()
+{
 #ifdef _OPENMP
-  // Every parallel region of the run takes its number of threads from here. The scope lasts
-  // for the whole run and gives the process its own number back.
-  const ScopedOpenMpNumThreads scopedThreadBudget(asOpenMpThreadCount(m_threadBudget.threads));
+  // Every parallel region takes its number of threads from here. The scope gives the process its
+  // own number back.
+  const ScopedOpenMpNumThreads scopedNumThreads(m_threads.openMpThreads());
 #endif
+  prepareNetwork();
+  readClusterData();
+  resolveInitialPartition();
+  warnAboutLayerwiseStartNotApplied(m_config, m_search.haveVirtualLeafEdges(), haveInitialPartition());
+  m_record.identities.clusterData = m_clusterData.identity();
+
+  Console::detail(2, m_config.haveMemory() ? "run Infomap with memory" : "run Infomap");
+  m_threads.print(m_config, m_numTrialWorkers);
+
+  RunResult result;
+  {
+    auto timer = m_timing.scope("trial_optimize_s");
+    result = m_numTrialWorkers > 0 ? runParallelTrials() : runTrials();
+  }
+  result.network = m_networkSize;
+  result.threads = m_threads.budget();
+  // Measured: serial trials use several threads too, in the recursive partition
+  result.numThreadsUsed = m_control.largestTeam();
+  return result;
+}
+
+void RunSession::prepareNetwork()
+{
   checkNetworkNotEmpty();
   // Before anything is written, and when the network is read, which tells if it is higher-order
   preflightOutputTargets(m_config, higherOrderInput());
@@ -143,43 +178,9 @@ RunResult RunSession::run()
   m_record.identities.configFingerprint = configFingerprint(m_config);
   writeNetwork(OutputPhase::AfterFlow, "post_flow_output_s");
 
-  m_networkSize.nodes = m_network.numNodes();
-  m_networkSize.links = m_network.numLinks();
-  // The links as the run treats them: undirdir keeps every link directed as given.
-  m_networkSize.directed = !m_config.isUndirectedClustering();
-  m_runParallelTrials = canRunParallelTrials();
+  m_networkSize = { m_network.numNodes(), m_network.numLinks(), !m_config.isUndirectedClustering() };
+  m_numTrialWorkers = planTrialWorkers();
   releaseNetwork();
-
-  readClusterData();
-  resolveInitialPartition();
-  warnAboutLayerwiseStartNotApplied(m_config, m_search.haveVirtualLeafEdges(), haveInitialPartition());
-  m_record.identities.clusterData = m_clusterData.identity();
-
-  Console::detail(2, m_config.haveMemory() ? "run Infomap with memory" : "run Infomap");
-  logThreads();
-
-  RunResult result;
-  {
-    auto timer = m_timing.scope("trial_optimize_s");
-    result = m_runParallelTrials ? runParallelTrials() : runTrials();
-  }
-  // Measured: serial trials use several threads too, in the recursive partition
-  result.threadsUsed = m_control.largestTeam();
-  return result;
-}
-
-// ===================================================
-// Before the trials
-// ===================================================
-
-void RunSession::resolveThreads()
-{
-  ThreadSources sources = readThreadSourcesFromEnv();
-  sources.explicitThreads = m_config.numThreads; // 0 = auto
-  m_threadBudget = resolveThreadBudget(sources);
-  m_numCpusInSet = sources.cpusetCount;
-  if (m_threadBudget.threads > 1)
-    noteThreadPoolStarted();
 }
 
 void RunSession::checkNetworkNotEmpty()
@@ -304,7 +305,7 @@ void RunSession::writeNetwork(OutputPhase phase, const char* timerName)
 void RunSession::releaseNetwork()
 {
   // A library may use the network again, and the workers of parallel trials read it
-  if (m_config.isCLI && !m_runParallelTrials) {
+  if (m_config.isCLI && m_numTrialWorkers == 0) {
     m_network.clearLinks();
     m_network.clearNodes();
   }
@@ -323,7 +324,7 @@ void RunSession::readClusterData()
 
 void RunSession::resolveInitialPartition()
 {
-  const auto& partition = m_config.clusterDataFile.empty() ? m_input.initialPartition : m_clusterData.partition();
+  const auto& partition = m_config.clusterDataFile.empty() ? m_initialPartition : m_clusterData.partition();
   m_haveInitialModules = m_config.clusterDataFile.empty() ? !partition.empty() : m_clusterData.extension() == "clu";
   if (!m_haveInitialModules)
     return;
@@ -334,77 +335,35 @@ void RunSession::resolveInitialPartition()
 
 bool RunSession::haveInitialPartition() const
 {
-  return !m_config.clusterDataFile.empty() || !m_input.initialPartition.empty() || !m_network.initialPartitionPaths().empty();
+  return !m_config.clusterDataFile.empty() || !m_initialPartition.empty() || !m_network.initialPartitionPaths().empty();
 }
 
-bool RunSession::canRunParallelTrials() const
+unsigned int RunSession::planTrialWorkers() const
 {
   if (!m_config.parallelTrials)
-    return false;
+    return 0;
 
   if (m_config.numTrials < 2) {
     Console::warn(0, "--parallel-trials requires --num-trials > 1; running trials serially.");
-    return false;
+    return 0;
   }
 
 #ifndef _OPENMP
   Console::warn(0, "--parallel-trials requires an OpenMP build; running trials serially.");
-  return false;
+  return 0;
 #else
   if (m_config.innerParallelization)
     Console::warn(0, "--parallel-trials ignores --inner-parallelization inside trial workers.");
-  Console console;
-  Log() << "\n"
-        << console.dim() << "  Parallel trials: " << numParallelTrialWorkers() << " workers from "
-        << omp_get_max_threads() << " OpenMP threads (memory scales with workers; inner parallelization off)"
-        << console.reset() << "\n";
-  return true;
-#endif
-}
-
-unsigned int RunSession::numParallelTrialWorkers() const
-{
-#ifdef _OPENMP
   // Each worker holds its own leaf network, so the memory grows with them. The user sets their
   // number with the number of threads.
   const auto maxThreads = static_cast<unsigned int>(std::max(1, omp_get_max_threads()));
-  return std::max(1u, std::min(m_config.numTrials, maxThreads));
-#else
-  return 1;
-#endif
-}
-
-void RunSession::logThreads() const
-{
-#ifdef _OPENMP
-  // Prefer the cpuset size (the actual allocation under Linux/SLURM) over
-  // omp_get_num_procs(), which ignores affinity; fall back when unknown.
-  const unsigned int cpus = m_numCpusInSet > 0 ? m_numCpusInSet : static_cast<unsigned int>(std::max(1, omp_get_num_procs()));
-  const char* source = threadSourceName(m_threadBudget.source);
-  const char* innerState = m_config.innerParallelization ? "enabled" : "disabled";
+  const auto numWorkers = std::min(m_config.numTrials, maxThreads);
   Console console;
-  console.section("Threads");
-  console.metric("CPUs available", fmt::to_string(cpus));
-  console.metric("Thread budget", fmt::format(FMT_STRING("{} ({})"), m_threadBudget.threads, source));
-  console.metric("Inner parallelization", innerState);
-
-  // Oversubscription warnings (only meaningful when cpuset is known, i.e. Linux).
-  // Warn whenever the *resolved* budget exceeds the cpuset, regardless of source
-  // (explicit --num-threads, INFOMAP_NUM_THREADS, SLURM_CPUS_PER_TASK, OMP_NUM_THREADS).
-  if (m_numCpusInSet > 0 && m_threadBudget.threads > m_numCpusInSet) {
-    Console::warn(0, "Thread budget {} ({}) exceeds the available cpuset of {} CPUs; this may oversubscribe the node.", m_threadBudget.threads, source, m_numCpusInSet);
-  }
-  if (m_threadBudget.source == ThreadSource::ForkedProcess && m_config.numThreads > 1) {
-    Console::warn(0, "--num-threads {} is not used: this process was forked from one that had already run on several threads, and can only run on one.", m_config.numThreads);
-  }
-  if (m_numCpusInSet > 0) {
-    const unsigned int innerThreads = (m_config.innerParallelization && !m_runParallelTrials) ? m_threadBudget.threads : 1;
-    const unsigned int numTrialWorkers = m_runParallelTrials ? numParallelTrialWorkers() : 1;
-    const unsigned int demand = numTrialWorkers * innerThreads;
-    if (demand > m_numCpusInSet) {
-      Console::warn(0, "{} trial workers × {} inner threads = {} exceeds the available cpuset of {} CPUs.", numTrialWorkers, innerThreads, demand, m_numCpusInSet);
-    }
-  }
+  Log() << "\n"
+        << console.dim() << "  Parallel trials: " << numWorkers << " workers from "
+        << maxThreads << " OpenMP threads (memory scales with workers; inner parallelization off)"
+        << console.reset() << "\n";
+  return numWorkers;
 #endif
 }
 
@@ -416,21 +375,19 @@ RunResult RunSession::runTrials()
 {
   RunResult result;
   m_record.codelengths.clear();
-  m_timing.resetTrials(m_config.numTrials);
 
   const ScopedConfigSeed scopedSeed(m_config);
 
   unsigned int numTrialsSinceImprovement = 0;
-  while (result.numTrials < m_config.numTrials) {
+  while (result.numTrials() < m_config.numTrials) {
     m_control.askInterruptHandler();
     m_control.throwIfInterrupted();
     const double previousBest = result.bestCodelength;
-    runTrial(result.numTrials, result);
-    ++result.numTrials;
+    runTrial(result);
 
     const bool improved = result.bestCodelength < previousBest * (1.0 - Config::convergeTolerance);
     numTrialsSinceImprovement = improved ? 0 : numTrialsSinceImprovement + 1;
-    if (haveTrialsConverged(result.numTrials, numTrialsSinceImprovement)) {
+    if (haveTrialsConverged(result.numTrials(), numTrialsSinceImprovement)) {
       result.stoppedEarly = true;
       break;
     }
@@ -457,8 +414,9 @@ void RunSession::seedTrial(PartitionSearch& search, unsigned int trialIndex) con
   search.reseed(static_cast<unsigned int>(seed));
 }
 
-void RunSession::runTrial(unsigned int trialIndex, RunResult& result)
+void RunSession::runTrial(RunResult& result)
 {
+  const auto trialIndex = result.numTrials();
   seedTrial(m_search, trialIndex);
   m_search.reset();
   const Date startDate;
@@ -473,11 +431,10 @@ void RunSession::runTrial(unsigned int trialIndex, RunResult& result)
   searchPartition(m_search);
 
   logTrialResult(trialIndex, timer.getElapsedTimeInSec());
-  m_record.codelengths.push_back(m_search.getHierarchicalCodelength());
-  result.numTopModules.push_back(m_search.numTopModules());
-
   const auto levels = perLevelCodelength(m_search.root());
-  m_timing.recordTrial(trialIndex, 0, trialSeed(trialIndex), timer.getElapsedTimeInSec(), m_search.getHierarchicalCodelength(), m_search.numTopModules(), static_cast<unsigned int>(levels.size()));
+  const auto numLevels = static_cast<unsigned int>(levels.size());
+  result.trials.push_back({ trialSeed(trialIndex), m_search.getHierarchicalCodelength(), m_search.numTopModules(), numLevels, 0, timer.getElapsedTimeInSec() });
+  m_record.codelengths.push_back(m_search.getHierarchicalCodelength());
 
   if (m_config.printAllTrials && m_config.numTrials > 1) {
     auto outputTimer = m_timing.scope("output_s");
@@ -487,7 +444,7 @@ void RunSession::runTrial(unsigned int trialIndex, RunResult& result)
   if (m_search.getHierarchicalCodelength() < result.bestCodelength - 1e-10) {
     std::ostringstream statistics;
     printPerLevelCodelength(levels, statistics);
-    result.bestNumLevels = static_cast<unsigned int>(levels.size());
+    result.bestNumLevels = numLevels;
     result.bestStatistics = statistics.str();
     keepBestTrial(trialIndex, result);
   }
@@ -552,8 +509,8 @@ void RunSession::keepBestTrial(unsigned int trialIndex, RunResult& result)
 
 void RunSession::restoreBestTrial(const RunResult& result)
 {
-  const bool haveBestTree = !result.bestTreeNeedsRestore && result.bestTrialIndex + 1 == result.numTrials;
-  if (result.numTrials < 2 || haveBestTree)
+  const bool haveBestTree = !result.bestTreeNeedsRestore && result.bestTrialIndex + 1 == result.numTrials();
+  if (result.numTrials() < 2 || haveBestTree)
     return;
 
   // The log told about the output when the best trial ran
