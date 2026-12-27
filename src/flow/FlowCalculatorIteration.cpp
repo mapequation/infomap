@@ -189,143 +189,173 @@ namespace detail {
       bool m_haveLast = false;
     };
 
+    // How much each step changed the flow, which says when the flow is stationary
+    class ChangePerStep {
+    public:
+      explicit ChangePerStep(double flowTolerance) : m_floor(std::max(flowTolerance, 1e3 * std::numeric_limits<double>::epsilon())) {}
+
+      void add(double change)
+      {
+        m_changes.push_back(change);
+        if (change < 0.5 * m_halvedTo) {
+          m_halvedTo = change;
+          m_halvedAt = numSteps();
+        }
+        if (change < 0.99 * m_fellTo) {
+          m_fellTo = change;
+          m_fellAt = numSteps();
+        }
+      }
+
+      unsigned int numSteps() const noexcept { return static_cast<unsigned int>(m_changes.size()); }
+      double last() const { return m_changes.back(); }
+      // The change that many steps before the last one
+      double before(std::size_t numStepsBefore) const { return m_changes[m_changes.size() - 1 - numStepsBefore]; }
+      // The factor that the change shrank by per step, over the last ones
+      double rate(std::size_t window) const { return std::pow(last() / before(window), 1.0 / static_cast<double>(window)); }
+
+      // Far enough above the floor that rounding has not yet flattened the decay
+      bool isAboveFloor() const { return last() > 1e3 * m_floor; }
+      // At or below the rounding floor, a change that has not halved for a while has converged
+      bool isAtFloor() const { return last() <= m_floor && numSteps() - m_halvedAt >= 50; }
+      // Anywhere, one that has not fallen 1% for long is stuck
+      bool isStuck() const noexcept { return numSteps() - m_fellAt >= 1000; }
+
+    private:
+      double m_floor;
+      std::vector<double> m_changes;
+      double m_halvedTo = std::numeric_limits<double>::infinity();
+      double m_fellTo = std::numeric_limits<double>::infinity();
+      unsigned int m_halvedAt = 0;
+      unsigned int m_fellAt = 0;
+    };
+
+    /**
+     * Decides which steps to mix with FlowAcceleration.
+     *
+     * Mixing starts on a slow iteration, as a fast one converges in a few hundred plain steps,
+     * which is cheaper than mixing them. A mixed step costs about two plain steps, so mixing
+     * pays only while one mixed step shrinks the change as much as two plain steps would. The
+     * plain rate it is compared with dates from before the mixing, when the plain iteration was
+     * at its fastest, so the comparison can stop mixing that would pay. The plain steps that
+     * follow measure the rate afresh, and mixing can start again.
+     */
+    class MixingRule {
+    public:
+      bool isMixing() const noexcept { return m_isMixing; }
+      unsigned int numMixedSteps() const noexcept { return m_numMixedSteps; }
+      // The rate of the plain iteration before any mixing. NaN if never measured.
+      double firstPlainRate() const noexcept { return m_firstPlainRate; }
+
+      // Call after each step. The rate is measured over steps that each read the result of the
+      // step before: the change of a step that reads a mix, or the start, says nothing about it.
+      void measurePlainRate(const ChangePerStep& change)
+      {
+        m_numPlainSteps = m_nextReadsMix ? 0 : m_numPlainSteps + 1;
+        m_nextReadsMix = false;
+        const std::size_t window = std::min(m_numPlainSteps, static_cast<unsigned int>(kRateWindow));
+        if (window == 0 || !change.isAboveFloor() || !(change.before(window) > 0.0))
+          return;
+        m_plainRate = change.rate(window);
+        if (!m_isMixing && m_numMixedSteps == 0)
+          m_firstPlainRate = m_plainRate;
+      }
+
+      // Call after a plain step
+      void startIfSlow(const ChangePerStep& change)
+      {
+        if (m_numPlainSteps < kRateWindow || !change.isAboveFloor())
+          return;
+        m_isMixing = std::isnan(m_mixedRate) ? m_plainRate > kSlowRate : worthOfMixedStep() >= kResumeWorth;
+        m_numStepsInRun = 0;
+      }
+
+      // Call after a step taken while mixing. Returns whether to mix its result.
+      bool isStillWorthIt(const ChangePerStep& change)
+      {
+        ++m_numStepsInRun;
+        if (m_numStepsInRun % kMixWindow == 0 && change.isAboveFloor()) {
+          m_mixedRate = change.rate(kMixWindow);
+          m_isMixing = !(worthOfMixedStep() < kMixCost);
+        }
+        m_nextReadsMix = m_isMixing;
+        if (m_isMixing)
+          ++m_numMixedSteps;
+        return m_isMixing;
+      }
+
+    private:
+      static constexpr double kSlowRate = 0.95;
+      static constexpr unsigned int kRateWindow = 10;
+      static constexpr double kMixCost = 2.0;
+      static constexpr double kResumeWorth = 1.5 * kMixCost;
+      static constexpr unsigned int kMixWindow = 50;
+
+      // How many plain steps shrink the change as much as a mixed one
+      double worthOfMixedStep() const
+      {
+        if (!(m_mixedRate < 1.0))
+          return 0.0;
+        if (!(m_plainRate < 1.0) || !(m_mixedRate > 0.0))
+          return std::numeric_limits<double>::infinity();
+        return std::log(m_mixedRate) / std::log(m_plainRate);
+      }
+
+      bool m_isMixing = false;
+      bool m_nextReadsMix = true;
+      unsigned int m_numPlainSteps = 0; // In a row
+      unsigned int m_numStepsInRun = 0; // Since the mixing started
+      unsigned int m_numMixedSteps = 0;
+      double m_plainRate = std::numeric_limits<double>::quiet_NaN();
+      double m_mixedRate = std::numeric_limits<double>::quiet_NaN();
+      double m_firstPlainRate = std::numeric_limits<double>::quiet_NaN();
+    };
+
   } // namespace
 
   FlowIteration iterateToStationaryFlow(const Config& config, std::vector<double>& flow, const FlowStep& step)
   {
-    // At or below the rounding floor, a change that has not halved in kFloorWindow steps
-    // has converged. Anywhere, one that has not fallen 1% in kStuckWindow steps is stuck.
-    const double floor = std::max(config.flowTolerance, 1e3 * std::numeric_limits<double>::epsilon());
-    constexpr unsigned int kFloorWindow = 50;
-    constexpr unsigned int kStuckWindow = 1000;
-
-    // Mixing starts on a slow iteration, one whose change shrinks by less than 5% per
-    // step: a fast one converges in a few hundred plain steps, cheaper than mixing them.
-    constexpr double kSlowRate = 0.95;
-    constexpr unsigned int kRateWindow = 10;
-
-    // A mixed step costs about two plain steps, so mixing pays only while one mixed
-    // step shrinks the change as much as two plain steps would. Each kMixWindow mixed
-    // steps, their rate is compared with the plain rate measured last; mixing that is
-    // worth less stops. On web-NotreDame at teleportation 0.01 it is worth 0.7 plain
-    // steps. That plain rate dates from before the mixing, when the plain
-    // iteration was at its fastest, so the comparison can stop mixing that would pay.
-    // The plain steps that follow measure the rate afresh, and mixing starts again
-    // once its last measured rate is worth kResumeWorth of them.
-    constexpr double kMixCost = 2.0;
-    constexpr double kResumeWorth = 1.5 * kMixCost;
-    constexpr unsigned int kMixWindow = 50;
-
-    // How many steps at `plainRate` shrink the change as much as one at `mixedRate`.
-    const auto worth = [](double mixedRate, double plainRate) {
-      if (!(mixedRate < 1.0)) {
-        return 0.0;
-      }
-      if (!(plainRate < 1.0) || !(mixedRate > 0.0)) {
-        return std::numeric_limits<double>::infinity();
-      }
-      return std::log(mixedRate) / std::log(plainRate);
-    };
-
+    ChangePerStep change(config.flowTolerance);
+    MixingRule rule;
     FlowAcceleration acceleration;
     std::vector<double> before;
-    std::vector<double> errors;
-    bool mixing = false;
-    unsigned int acceleratedIterations = 0;
-    // The flow the next step reads is a mix, or the start: its change then says
-    // nothing about the plain rate.
-    bool readsMix = true;
-    unsigned int plainRun = 0;
-    unsigned int mixRun = 0;
-    double plainRate = std::numeric_limits<double>::quiet_NaN();
-    double mixedRate = std::numeric_limits<double>::quiet_NaN();
-    double rate = std::numeric_limits<double>::quiet_NaN();
-    unsigned int iterations = 0;
-    double err = 0.0;
-    double halvedTo = std::numeric_limits<double>::infinity();
-    double fellTo = std::numeric_limits<double>::infinity();
-    unsigned int halvedAt = 0;
-    unsigned int fellAt = 0;
-    bool atFloor = false;
-    bool stuck = false;
+    bool mayStop = false;
     for (;;) {
-      const bool mixThisStep = mixing;
-      if (mixThisStep) {
+      const bool isMixing = rule.isMixing();
+      if (isMixing)
         before = flow;
-      }
-      err = step(iterations);
-      errors.push_back(err);
-      ++iterations;
-      // The plain rate is measured over the last kRateWindow steps that each read the
-      // previous step's own result (fewer at the start), and above the floor, where
-      // rounding has not yet flattened the decay. The reported rate is the one from
-      // before any mixing.
-      plainRun = readsMix ? 0 : plainRun + 1;
-      const bool aboveFloor = err > 1e3 * floor;
-      if (plainRun > 0 && aboveFloor) {
-        const std::size_t window = std::min<std::size_t>(kRateWindow, plainRun);
-        const double earlier = errors[errors.size() - 1 - window];
-        if (earlier > 0.0) {
-          plainRate = std::pow(err / earlier, 1.0 / static_cast<double>(window));
-          if (!mixing && acceleratedIterations == 0) {
-            rate = plainRate;
-          }
-        }
-      }
-      if (err < 0.5 * halvedTo) {
-        halvedTo = err;
-        halvedAt = iterations;
-      }
-      if (err < 0.99 * fellTo) {
-        fellTo = err;
-        fellAt = iterations;
-      }
-      if (iterations >= config.minFlowIterations) {
-        atFloor = err <= floor && iterations - halvedAt >= kFloorWindow;
-        stuck = iterations - fellAt >= kStuckWindow;
-        if (err <= config.flowTolerance || atFloor || stuck) {
-          break;
-        }
-      }
-      if (config.maxFlowIterations > 0 && iterations >= config.maxFlowIterations) {
+      change.add(step(change.numSteps()));
+      rule.measurePlainRate(change);
+
+      mayStop = change.numSteps() >= config.minFlowIterations;
+      if (mayStop && (change.last() <= config.flowTolerance || change.isAtFloor() || change.isStuck()))
         break;
+      if (config.maxFlowIterations > 0 && change.numSteps() >= config.maxFlowIterations)
+        break;
+
+      if (!isMixing) {
+        if (mayStop)
+          rule.startIfSlow(change);
+      } else if (rule.isStillWorthIt(change)) {
+        acceleration.mix(before, flow);
+      } else {
+        acceleration.reset();
       }
-      if (mixThisStep) {
-        ++mixRun;
-        if (mixRun % kMixWindow == 0 && aboveFloor) {
-          const double earlier = errors[errors.size() - 1 - kMixWindow];
-          mixedRate = std::pow(err / earlier, 1.0 / static_cast<double>(kMixWindow));
-          if (worth(mixedRate, plainRate) < kMixCost) {
-            mixing = false;
-            acceleration.reset();
-          }
-        }
-        if (mixing) {
-          acceleration.mix(before, flow);
-          ++acceleratedIterations;
-        }
-      } else if (iterations >= config.minFlowIterations && plainRun >= kRateWindow && aboveFloor) {
-        mixing = std::isnan(mixedRate) ? plainRate > kSlowRate : worth(mixedRate, plainRate) >= kResumeWorth;
-        mixRun = 0;
-      }
-      readsMix = mixThisStep && mixing;
     }
 
-    const bool converged = err <= config.flowTolerance || atFloor;
-    if (!converged) {
-      Log() << "\n";
-      if (stuck) {
-        Console::warn(0, "PageRank calculation did not converge: the error stopped falling at {:g} after {} iterations.", err, iterations);
-      } else {
-        Console::warn(0, "PageRank calculation did not converge after {} iterations with error {:g}.", iterations, err);
-      }
-    }
     FlowIteration result;
-    result.iterations = iterations;
-    result.error = err;
-    result.converged = converged;
-    result.rate = rate;
-    result.acceleratedIterations = acceleratedIterations;
+    result.iterations = change.numSteps();
+    result.error = change.last();
+    result.converged = change.last() <= config.flowTolerance || (mayStop && change.isAtFloor());
+    result.rate = rule.firstPlainRate();
+    result.acceleratedIterations = rule.numMixedSteps();
+    if (!result.converged) {
+      Log() << "\n";
+      if (mayStop && change.isStuck())
+        Console::warn(0, "PageRank calculation did not converge: the error stopped falling at {:g} after {} iterations.", result.error, result.iterations);
+      else
+        Console::warn(0, "PageRank calculation did not converge after {} iterations with error {:g}.", result.iterations, result.error);
+    }
     return result;
   }
 
