@@ -423,9 +423,10 @@ void MemMapEquation::updatePhysicalNodes(InfoNode& current, unsigned int oldModu
 
     // Remove contribution to old module
     auto overlapIt = findOldModule(moduleToMemNodes, oldModuleIndex, physData.physNodeIndex);
-    overlapIt->addFlow(-physData.sumFlowFromM2Node);
     if (--overlapIt->numMemNodes == 0)
       moduleToMemNodes.erase(overlapIt);
+    else
+      overlapIt->addFlow(-physData.sumFlowFromM2Node);
 
     // Add contribution to new module
     overlapIt = findModuleMemNodes(moduleToMemNodes, bestModuleIndex);

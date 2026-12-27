@@ -757,22 +757,28 @@ void InfomapOptimizer<Objective>::relistEmptyModules()
 template <typename Objective>
 void InfomapOptimizer<Objective>::addDeltaFlow(InfoNode& current, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta)
 {
+  // Kept apart from the deltas, which the compiler would read and write for every link
+  const unsigned int oldModule = oldModuleDelta.module;
+  const unsigned int newModule = newModuleDelta.module;
+  double exitOld = 0.0, exitNew = 0.0, enterOld = 0.0, enterNew = 0.0;
   for (auto& e : m_infomap->outEdges(current, m_movedOutEdgeScratch)) {
     const unsigned int otherModule = moduleOf(*e.neighbour);
-    if (otherModule == oldModuleDelta.module) {
-      oldModuleDelta.deltaExit += e.flow;
-    } else if (otherModule == newModuleDelta.module) {
-      newModuleDelta.deltaExit += e.flow;
-    }
+    if (otherModule == oldModule)
+      exitOld += e.flow;
+    else if (otherModule == newModule)
+      exitNew += e.flow;
   }
   for (auto& e : m_infomap->inEdges(current, m_movedInEdgeScratch)) {
     const unsigned int otherModule = moduleOf(*e.neighbour);
-    if (otherModule == oldModuleDelta.module) {
-      oldModuleDelta.deltaEnter += e.flow;
-    } else if (otherModule == newModuleDelta.module) {
-      newModuleDelta.deltaEnter += e.flow;
-    }
+    if (otherModule == oldModule)
+      enterOld += e.flow;
+    else if (otherModule == newModule)
+      enterNew += e.flow;
   }
+  oldModuleDelta.deltaExit += exitOld;
+  oldModuleDelta.deltaEnter += enterOld;
+  newModuleDelta.deltaExit += exitNew;
+  newModuleDelta.deltaEnter += enterNew;
   m_objective.addMemoryContributions(current, oldModuleDelta, newModuleDelta);
   m_objective.addTeleportationFlow(current, m_moduleFlowData, oldModuleDelta, newModuleDelta);
 }
