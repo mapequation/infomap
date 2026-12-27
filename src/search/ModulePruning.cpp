@@ -9,6 +9,7 @@
 
 #include "PartitionSearch.h"
 #include "SearchLog.h"
+#include "SubPartition.h"
 #include "../utils/Console.h"
 #include "../utils/infomath.h"
 
@@ -19,105 +20,162 @@
 
 namespace infomap {
 
-// not change what the recursion finds below it, the task graph relies on per-module
-// independence, and the depth-1 candidates come from the super-level build anyway.
+namespace {
+  /**
+   * Dissolves modules one by one, the one that shortens the code the most first.
+   *
+   * A module that is dissolved gives its children to its parent. That changes what the modules
+   * around it gain, so those are offered again.
+   */
+  class ModuleDissolver {
+  public:
+    ModuleDissolver(const PartitionSearch& search, double minGain) : m_search(search), m_minGain(minGain) {}
+
+    // The modules need to have their codelength
+    unsigned int dissolve(const std::vector<InfoNode*>& modules)
+    {
+      for (InfoNode* module : modules)
+        offer(*module);
+
+      unsigned int numDissolved = 0;
+      while (!m_queue.empty()) {
+        const Candidate best = m_queue.top();
+        m_queue.pop();
+        const auto offered = m_lastOffer.find(best.module);
+        if (offered == m_lastOffer.end() || offered->second != best.offer)
+          continue; // It is gone, or was offered again
+        m_lastOffer.erase(offered);
+        dissolve(*best.module);
+        ++numDissolved;
+      }
+      return numDissolved;
+    }
+
+  private:
+    struct Candidate {
+      double gain;
+      unsigned int offer;
+      InfoNode* module;
+      // Among equal gains the first one offered comes first, so that the result is always the same
+      bool operator<(const Candidate& other) const noexcept { return gain < other.gain || (gain == other.gain && offer > other.offer); }
+    };
+
+    void dissolve(InfoNode& module)
+    {
+      InfoNode& parent = *module.parent;
+      m_codewordUse.erase(&module);
+      module.liftChildrenIntoParent();
+      module.destroyLifted();
+      m_codewordUse[&parent] = calcCodewordUse(parent);
+      parent.codelength = m_search.calcCodelength(parent);
+
+      // The gain of the parent depends on its children, and theirs on its codelength. They are
+      // listed first, as an offer moves them for a while.
+      offer(parent);
+      std::vector<InfoNode*> subModules;
+      for (InfoNode& child : parent) {
+        if (!child.isLeaf())
+          subModules.push_back(&child);
+      }
+      for (InfoNode* subModule : subModules)
+        offer(*subModule);
+    }
+
+    void offer(InfoNode& module)
+    {
+      const unsigned int offer = ++m_numOffers;
+      m_lastOffer[&module] = offer;
+      if (!canDissolve(module))
+        return;
+      if (!module.firstChild->isLeaf() && calcUpperBoundOfGain(module) < m_minGain - roundingMargin) {
+#if INFOMAP_CHECK_INVARIANTS
+        if (calcGain(module) > m_minGain)
+          throw std::logic_error("ModuleDissolver::offer(): the bound leaves out a module that pays to dissolve");
+#endif
+        return;
+      }
+      const double gain = calcGain(module);
+      if (gain > m_minGain)
+        m_queue.push({ gain, offer, &module });
+    }
+
+    // No leaf nodes may end beside modules, so it takes a module of modules, or one that is
+    // alone in its parent, which then becomes a leaf module
+    static bool canDissolve(const InfoNode& module)
+    {
+      return !module.isRoot() && !module.isLeaf() && (!module.firstChild->isLeaf() || module.parent->childDegree() == 1);
+    }
+
+    // Prices the tree with the module dissolved, so it holds for every objective
+    double calcGain(InfoNode& module) const
+    {
+      const InfoNode& parent = *module.parent;
+      const double before = parent.codelength + module.codelength;
+      module.liftChildrenIntoParent();
+      const double after = m_search.calcCodelength(parent);
+      module.restoreLiftedChildren();
+      return before - after;
+    }
+
+    // Pricing the parent reads all its children, which is quadratic in the number of modules
+    // under a root with very many of them. Most do not pay to dissolve, and that shows from the
+    // module's own children: the index codebook of the parent changes only by the use of its
+    // codewords, whichever the objective is. The entropy correction, left out here, adds to the
+    // cost of the codewords lifted. So this is never below the gain, save for rounding.
+    double calcUpperBoundOfGain(const InfoNode& module)
+    {
+      const InfoNode& parent = *module.parent;
+      auto known = m_codewordUse.find(&parent);
+      if (known == m_codewordUse.end())
+        known = m_codewordUse.emplace(&parent, calcCodewordUse(parent)).first;
+      const double useBefore = known->second;
+      double useAfter = useBefore - module.data.enterFlow;
+      double sumEnterLogEnter = 0.0;
+      for (const InfoNode& child : module) {
+        useAfter += child.data.enterFlow;
+        sumEnterLogEnter += infomath::plogp(child.data.enterFlow);
+      }
+      const double parentDelta = infomath::plogp(useAfter) - infomath::plogp(useBefore) + infomath::plogp(module.data.enterFlow) - sumEnterLogEnter;
+      return module.codelength - parentDelta;
+    }
+
+    // Of the index codebook of a module
+    static double calcCodewordUse(const InfoNode& module)
+    {
+      double use = module.data.exitFlow;
+      for (const InfoNode& child : module)
+        use += child.data.enterFlow;
+      return use;
+    }
+
+    // Has to be smaller than minimumCodelengthImprovement (1e-10 by default). Many modules
+    // gain nothing at all, and with a larger margin each of them reads the whole parent.
+    static constexpr double roundingMargin = 5e-11;
+
+    const PartitionSearch& m_search;
+    double m_minGain;
+    std::priority_queue<Candidate> m_queue;
+    unsigned int m_numOffers = 0;
+    // The number of the last offer of each module left. No node is made here, so the address of
+    // a module that is gone is never that of another one.
+    std::unordered_map<const InfoNode*, unsigned int> m_lastOffer;
+    std::unordered_map<const InfoNode*, double> m_codewordUse; // Of the parents seen
+  };
+} // namespace
+
+// Runs after the recursive search and not within it, where each module is searched on its own and
+// none may change its parent.
 unsigned int PartitionSearch::dissolveUnprofitableModules()
 {
-  // Both biases charge tree-level costs -- |K - K_pref| on the number of top modules,
-  // the depth bias per level created -- that a local gain cannot see. A depth
-  // preference with zero strength is a no-op everywhere else and has to be one here.
-  const bool depthBiasActive = m_config.preferredNumberOfLevels > 0 && m_config.preferredNumberOfLevelsStrength > 0.0;
-  if (m_config.preferredNumberOfModules > 0 || depthBiasActive)
+  // Both preferences charge for the shape of the whole tree, which the gain of one module does
+  // not show
+  if (m_config.preferredNumberOfModules > 0 || prefersNumberOfLevels(m_config))
     return 0;
 
-  // Lifting a module's children into its parent must not put leaves beside modules
-  // there, so only a module of modules qualifies -- unless it is the parent's only
-  // child, in which case the parent simply becomes a leaf module.
-  auto isCandidate = [](const InfoNode& m) {
-    return !m.isRoot() && !m.isLeaf() && (!m.firstChild->isLeaf() || m.parent->childDegree() == 1);
-  };
-
-  // The parent's term with m's children in m's place, priced by the objective on the
-  // spliced tree so composed objectives are exact; m's own term disappears.
-  auto dissolveGain = [this](InfoNode& m) {
-    InfoNode& parent = *m.parent;
-    const double before = parent.codelength + m.codelength;
-    m.liftChildrenIntoParent();
-    const double after = calcCodelength(parent);
-    m.restoreLiftedChildren();
-    return before - after;
-  };
-
-  // Pricing the parent reads all its children, which for the modules under a root with
-  // very many of them is quadratic. Most of them do not pay to dissolve, and that shows
-  // from the module's own children: the index codebook of the parent changes only by the
-  // use of its codewords, whichever the objective is. The entropy correction, left out
-  // here, adds to the cost of the codewords lifted. So this is never below the gain, save
-  // for rounding.
-  std::unordered_map<const InfoNode*, double> codewordUse;
-  auto calcCodewordUse = [](const InfoNode& parent) {
-    double use = parent.data.exitFlow;
-    for (const auto& child : parent)
-      use += child.data.enterFlow;
-    return use;
-  };
-  auto upperBoundOfGain = [&](const InfoNode& m) {
-    const InfoNode& parent = *m.parent;
-    auto known = codewordUse.find(&parent);
-    if (known == codewordUse.end())
-      known = codewordUse.emplace(&parent, calcCodewordUse(parent)).first;
-    const double useBefore = known->second;
-    double useAfter = useBefore - m.data.enterFlow;
-    double sumEnterLogEnter = 0.0;
-    for (const auto& child : m) {
-      useAfter += child.data.enterFlow;
-      sumEnterLogEnter += infomath::plogp(child.data.enterFlow);
-    }
-    const double parentDelta = infomath::plogp(useAfter) - infomath::plogp(useBefore) + infomath::plogp(m.data.enterFlow) - sumEnterLogEnter;
-    return m.codelength - parentDelta;
-  };
-  // Has to be smaller than minimumCodelengthImprovement (1e-10 by default). Many modules
-  // gain nothing at all, and with a larger margin each of them reads the whole parent.
-  constexpr double roundingMargin = 5e-11;
-
-  struct Candidate {
-    double gain;
-    unsigned int order; // ties go to the earlier offer, so the result is deterministic
-    unsigned int version;
-    InfoNode* node;
-    bool operator<(const Candidate& other) const noexcept
-    {
-      return gain < other.gain || (gain == other.gain && order > other.order);
-    }
-  };
-  std::priority_queue<Candidate> queue;
-  // A node's live entry is the one carrying its current version; older entries are
-  // skipped when popped. Erased once the node is destroyed, and nothing allocates an
-  // InfoNode during the pass, so a dead pointer can never denote a live node.
-  std::unordered_map<InfoNode*, unsigned int> versions;
-  unsigned int nextOrder = 0;
-  auto offer = [&](InfoNode& m) {
-    const unsigned int version = ++versions[&m];
-    if (!isCandidate(m))
-      return;
-    if (!m.firstChild->isLeaf() && upperBoundOfGain(m) < m_config.minimumCodelengthImprovement - roundingMargin) {
-#if INFOMAP_CHECK_INVARIANTS
-      const double skippedGain = dissolveGain(m);
-      if (skippedGain > m_config.minimumCodelengthImprovement)
-        throw std::logic_error("PartitionSearch::dissolveUnprofitableModules(): the bound leaves out a module that pays to dissolve");
-#endif
-      return;
-    }
-    const double gain = dissolveGain(m);
-    if (gain > m_config.minimumCodelengthImprovement)
-      queue.push({ gain, nextOrder++, version, &m });
-  };
-
-  // Every module term current, root included: the gains read node.codelength.
-  // This is calcCodelengthOnTree(), which would read the whole tree once more.
+  // As calcCodelengthOnTree(), which would read the whole tree once more
   double codelengthBefore = 0.0;
   std::vector<InfoNode*> modules;
-  for (auto& node : m_root.infomapTree()) {
+  for (InfoNode& node : m_root.infomapTree()) {
     if (node.isLeaf())
       continue;
     node.codelength = calcCodelength(node);
@@ -126,47 +184,17 @@ unsigned int PartitionSearch::dissolveUnprofitableModules()
       modules.push_back(&node);
   }
   codelengthBefore += calcTreeCodelengthCost(m_root.childDegree());
-  // Collected first: offer() splices the chain the tree iterator is walking.
-  for (InfoNode* module : modules)
-    offer(*module);
 
-  unsigned int numDissolved = 0;
-  while (!queue.empty()) {
-    const Candidate top = queue.top();
-    queue.pop();
-    auto live = versions.find(top.node);
-    if (live == versions.end() || live->second != top.version)
-      continue;
-    InfoNode& parent = *top.node->parent;
-    top.node->liftChildrenIntoParent();
-    top.node->destroyLifted();
-    versions.erase(live);
-    codewordUse.erase(top.node);
-    codewordUse[&parent] = calcCodewordUse(parent);
-    parent.codelength = calcCodelength(parent);
-    ++numDissolved;
-
-    // The parent's gain reads its new child set; its children's gains read its new term.
-    offer(parent);
-    std::vector<InfoNode*> children;
-    for (auto& child : parent) {
-      if (!child.isLeaf())
-        children.push_back(&child);
-    }
-    for (InfoNode* child : children)
-      offer(*child);
-  }
-
+  const unsigned int numDissolved = ModuleDissolver(*this, m_config.minimumCodelengthImprovement).dissolve(modules);
   if (numDissolved > 0) {
     scoreTree();
-    // A dissolved top module lifts its children to the top level.
     m_numNonTrivialTopModules = calculateNumNonTrivialTopModules();
     Console::detail(1, "prune: dissolved {} modules, codelength {} {} {}", numDissolved, logText(codelengthBefore), Console::arrow(), logText(m_hierarchicalCodelength));
   }
   return numDissolved;
 }
 
-// The accept test of partitionModuleRecursively, run on a finished tree: does a
+// The accept test of partitionModule(), run on a finished tree: does a
 // module's sub-tree code better than the module as one leaf module? Flattening a
 // module keeps its flow, enter and exit flow, so only its own term and the terms
 // below it change, and the number of top modules stays, so --preferred-number-of-
@@ -174,9 +202,8 @@ unsigned int PartitionSearch::dissolveUnprofitableModules()
 // module of modules at a time, never a module of leaf modules into its parent.
 unsigned int PartitionSearch::flattenUnprofitableModules()
 {
-  // The depth bias keeps levels on purpose without pricing them in the codelength.
-  const bool depthBiasActive = m_config.preferredNumberOfLevels > 0 && m_config.preferredNumberOfLevelsStrength > 0.0;
-  if (depthBiasActive)
+  // The levels can be there because they were asked for
+  if (prefersNumberOfLevels(m_config))
     return 0;
 
   // Every module term current: the sub-tree sums read node.codelength.

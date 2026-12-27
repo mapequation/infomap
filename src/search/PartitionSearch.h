@@ -35,10 +35,7 @@ namespace infomap {
 
 class Network;
 
-namespace detail {
-  class PartitionQueue;
-  struct PartitionTaskRecord;
-} // namespace detail
+class SearchProgress;
 
 /**
  * The search for the partition of a network with the shortest codelength.
@@ -358,8 +355,6 @@ public:
   unsigned int depthOfFirstLeaf() const noexcept;
 
 private:
-  using PartitionQueue = detail::PartitionQueue;
-
   // A search within the tree of another search, which has no optimizer yet
   PartitionSearch(const PartitionSearch& parent, const Config& config);
 
@@ -394,10 +389,28 @@ private:
   // ===================================================
 
   void generateSubNetwork(Network& network);
+  void makeLeafNodes(const Network& network);
+  // Whether the leaf nodes can get their edges when asked from the links of the network in
+  // factored form, instead of storing one for every link that form stands for
+  bool canUseVirtualLeafEdges(const Network& network) const;
+
   void generateSubNetwork(InfoNode& parent, bool onlyLinkedNodes);
+
   void init();
+
+  // Set the enter and exit flow of the leaf nodes from their links and the teleportation
   void initEnterExitFlow();
+  void initRegularizedEnterExitFlow();
+  void addFlowOfOutEdges(InfoNode& node, EdgeScratch& edgeScratch);
+
+  // Set all flow of the modules from the leaf nodes in them and their links
   void aggregateFlowValuesFromLeafToRoot();
+  void aggregateNodeFlow();
+  void aggregateLinkFlow();
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+  void aggregateLayerTeleportation();
+#endif
+
   void transformNodeFlowToEnterFlow(InfoNode& parent);
   void resetFlowOnModules();
 
@@ -475,6 +488,17 @@ private:
 
   void partition();
 
+  // Fine-tune and coarse-tune in turn, as long as the code gets shorter
+  void tuneTopModules(SearchProgress& progress);
+  void tuneAndMerge(const char* name, unsigned int (PartitionSearch::*tune)());
+
+  // Whether to end with all nodes in one module instead
+  bool isWorseThanOneModule() const;
+  void putAllNodesInOneModule();
+
+  // Set the index and the codelength of the modules, and the codelength of the tree
+  void scoreTopModules();
+
   void findTopModulesRepeatedly(unsigned int maxLevels);
 
   // Merging leaves the few top modules spread over the memory of all modules that the first pass
@@ -522,7 +546,14 @@ private:
     std::vector<Module> modules;
     std::vector<unsigned int> leaves;
     std::vector<unsigned int> subModules;
+
+    // Numbered over all modules, by the index of the leaf node
+    std::vector<unsigned int> subModuleOfEachLeaf() const;
   };
+
+  // Search within each top module for m_searchedModules, shared between threads
+  void searchTopModulesForSubModules();
+  void prefetchLeafNodes(const unsigned int* leaves, unsigned int numLeaves) const;
 
   /**
    * Fill in the sub-modules of the modules that the last coarse-tuning searched as they
@@ -570,6 +601,13 @@ private:
 
   void hierarchicalPartition();
 
+  // Go on from a tree of more than two levels, which was given
+  void refineTree();
+
+  // Fine-tune the leaf nodes of each module whose children are all leaf modules
+  void fineTuneBottomModules();
+  void fineTuneSubModules(InfoNode& module);
+
   /**
    * Find super modules applying the whole two-level algorithm on the
    * top modules iteratively
@@ -580,16 +618,38 @@ private:
   // Look for modules within each module, and within those. Returns the number of levels.
   unsigned int recursivePartition();
 
-  void queueTopModules(PartitionQueue& partitionQueue);
-  void queueLeafModules(PartitionQueue& partitionQueue);
+  // Modules on one level, or the leaf modules at the end of each branch
+  struct ModulesToSearch {
+    std::vector<InfoNode*> modules;
+    unsigned int level = 1; // Of the deepest
+    double flow = 0.0;
+    double codelength = 0.0;
+  };
+  ModulesToSearch topModules();
+  ModulesToSearch leafModules();
 
-  // The task body: partitionModule, with any exception kept on the record.
-  void partitionModuleRecursively(InfoNode& module, unsigned int level, detail::PartitionTaskRecord& record) const noexcept;
+  struct ModuleRecord;
 
-  void partitionModule(InfoNode& module, unsigned int level, detail::PartitionTaskRecord& record) const;
+  void searchWithinModules(const ModulesToSearch& start, std::vector<ModuleRecord>& records) const;
 
-  // Partition each sub-module further, each with its own child record of `record`
-  void spawnPartitionTasks(const std::vector<InfoNode*>& subModules, unsigned int level, detail::PartitionTaskRecord& record) const;
+  // Add up the codelength of the tree from the records, level by level. Returns the number of levels.
+  unsigned int addUpLevels(const ModulesToSearch& start, const std::vector<ModuleRecord>& records, SearchProgress& progress);
+
+  // Search within each module, each with its own record. Those with fewer children than
+  // minChildDegree get no task of their own.
+  void spawnPartitionTasks(const std::vector<InfoNode*>& modules, unsigned int level, std::vector<ModuleRecord>& records, unsigned int minChildDegree) const;
+
+  // The body of a task: partitionModule(), with any exception kept on the record
+  void partitionModuleRecursively(InfoNode& module, unsigned int level, ModuleRecord& record) const noexcept;
+
+  // Search for modules within a module, and then within those
+  void partitionModule(InfoNode& module, unsigned int level, ModuleRecord& record) const;
+
+  static bool canHaveSubModules(const InfoNode& module);
+  bool isBetterWithSubModules(const InfoNode& module, const PartitionSearch& subSearch, unsigned int subModuleLevel) const;
+
+  // Put the nodes of a module in new modules within it, as a search on them found. Returns those.
+  std::vector<InfoNode*> moveIntoSubModules(InfoNode& module, std::unique_ptr<PartitionSearch> subSearch) const;
 
   /**
    * Dissolve every intermediate module whose index codebook no longer pays for
@@ -657,7 +717,6 @@ private:
   // False in a search within the tree
   bool m_networkHasLinks = false;
   bool m_flowSumsToOne = false;
-  double m_sumDanglingFlow = 0.0;
   double m_entropyRate = 0.0;
   double m_maxEntropy = 0.0;
   double m_maxFlow = 0.0;

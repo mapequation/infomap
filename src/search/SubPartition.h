@@ -11,6 +11,7 @@
 #define SUB_PARTITION_H_
 
 #include "../core/InfoNode.h"
+#include "../io/Config.h"
 
 namespace infomap {
 
@@ -25,6 +26,12 @@ inline double prefLevelsBias(unsigned int target, double strength, unsigned int 
   constexpr double ln2 = 0.6931471805599453;
   const double delta = static_cast<double>(static_cast<int>(target) - static_cast<int>(currentDepth));
   return strength * (delta + 0.5) / ln2;
+}
+
+// Whether the settings ask for a number of levels, which prefLevelsBias() works towards
+inline bool prefersNumberOfLevels(const Config& config)
+{
+  return config.preferredNumberOfLevels > 0 && config.preferredNumberOfLevelsStrength > 0.0;
 }
 
 // Copy the objective-specific module aggregates from a module of a sub-search onto the
