@@ -163,12 +163,6 @@ namespace {
   // Above this many nodes, the first ones asked for can be gone from the cache when they are read
   constexpr unsigned int maxNodesToPrefetch = 4096;
 
-#ifdef _OPENMP
-  // Coarse-tuning within the recursion shares its searches between threads from this many nodes
-  constexpr unsigned int minNodesForSearchTasks = 5000;
-  constexpr unsigned int minNodesInSearchTask = 500;
-#endif
-
   // Depth-prior bias (bits) for a hierarchy-stage accept test: the log-odds of a
   // Bernoulli depth prior, added to the codelength comparison. > 0 below the target
   // depth (toward deeper), < 0 above. Disabled for target 0 or strength <= 0 (a
@@ -4192,11 +4186,15 @@ unsigned int InfomapBase::coarseTune()
   std::vector<std::exception_ptr> errors(modules.size());
   const bool isMain = isMainInfomap();
   const int numSearches = static_cast<int>(searchOrder.size());
-  // No exception may leave the parallel region or the task: the first is rethrown after it
-  const auto searchModule = [&](unsigned int moduleIndex) {
+#ifdef _OPENMP
+#pragma omp parallel for schedule(dynamic, 1) if (isMain && !omp_in_parallel())
+#endif
+  for (int i = 0; i < numSearches; ++i) {
+    // No exception may leave the parallel region: the first is rethrown after it.
+    const auto moduleIndex = searchOrder[i];
     try {
       if (interruptRequested())
-        return;
+        continue;
 #ifdef _OPENMP
       recordTeamSize(static_cast<unsigned int>(omp_get_num_threads()));
 #endif
@@ -4215,30 +4213,7 @@ unsigned int InfomapBase::coarseTune()
     } catch (...) {
       errors[moduleIndex] = std::current_exception();
     }
-  };
-#ifdef _OPENMP
-  if (!isMain && omp_in_parallel() && numLeafNodes() >= minNodesForSearchTasks) {
-    // In the recursion, where other threads may have run out of modules. Tasks of about the same
-    // size, the largest modules first.
-    for (int first = 0; first < numSearches;) {
-      int last = first;
-      for (unsigned int numNodes = 0; last < numSearches && numNodes < minNodesInSearchTask; ++last)
-        numNodes += searched.modules[searchOrder[last]].size;
-#pragma omp task firstprivate(first, last) shared(searchModule, searchOrder)
-      for (int i = first; i < last; ++i)
-        searchModule(searchOrder[i]);
-      first = last;
-    }
-#pragma omp taskwait
-  } else {
-#pragma omp parallel for schedule(dynamic, 1) if (isMain && !omp_in_parallel())
-    for (int i = 0; i < numSearches; ++i)
-      searchModule(searchOrder[i]);
   }
-#else
-  for (int i = 0; i < numSearches; ++i)
-    searchModule(searchOrder[i]);
-#endif
   checkCancelled();
   for (const auto& error : errors) {
     if (error)
