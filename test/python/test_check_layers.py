@@ -33,7 +33,7 @@ def test_the_source_tree_follows_the_layers():
     ("path", "layer"),
     [
         ("utils/Log.h", "utils"),
-        ("flow/FlowCalculatorLinks.h", "flow"),
+        ("flow/FlowLinks.h", "flow"),
         ("config/Config.cpp", "config"),
         ("utils/InfomapError.h", "utils"),
         ("network/StateNetwork.h", "network"),

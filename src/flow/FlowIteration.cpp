@@ -7,7 +7,7 @@
  For more information, see <http://www.mapequation.org>
  ******************************************************************************/
 
-#include "FlowCalculatorIteration.h"
+#include "FlowIteration.h"
 #include "../utils/Console.h"
 #include "../utils/Log.h"
 #include "../config/Config.h"

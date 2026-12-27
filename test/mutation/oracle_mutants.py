@@ -2,7 +2,7 @@
 """Count how many hand-made faults in the map equation and flow code the oracle tests kill.
 
 A one-off measure of oracle strength (#1261). Each mutant is a small textual
-change to MapEquation, MemMapEquation, MetaMapEquation or FlowCalculator: a sign
+change to MapEquation, MemMapEquation, MetaMapEquation or the flow models: a sign
 flip, an off-by-one, a dropped term or a wrong log base. For each one the script
 applies it, rebuilds the Python extension in place with the flow invariants on
 (INFOMAP_CHECK_INVARIANTS, as in debug builds), runs the oracle tests, and
@@ -66,9 +66,9 @@ MAPEQ = "src/objective/MapEquation.h"
 MAPEQ_BASE = "src/objective/MapEquationBase.cpp"
 MEM = "src/objective/MemMapEquation.cpp"
 META = "src/objective/MetaMapEquation.cpp"
-FLOW = "src/flow/FlowCalculator.cpp"
-FLOW_DIRECTED = "src/flow/FlowCalculatorDirected.cpp"
-FLOW_FINALIZE = "src/flow/FlowCalculatorFinalize.cpp"
+FLOW = "src/flow/LinkFlow.cpp"
+FLOW_DIRECTED = "src/flow/DirectedFlow.cpp"
+FLOW_OUTPUT = "src/flow/FlowOutput.cpp"
 
 MUTANTS = [
     # MapEquation
@@ -172,7 +172,7 @@ MUTANTS = [
         "return oldModuleCodelengthWithoutNode + m_moduleMeta[newModule].codelength\n",
         "move delta: new module's meta entropy without the moved node",
     ),
-    # FlowCalculator
+    # Flow models
     Mutant(
         "F1",
         FLOW,
@@ -183,50 +183,50 @@ MUTANTS = [
     Mutant(
         "F2",
         FLOW_DIRECTED,
-        "links.addValues(nodeTeleportWeights, config.recordedTeleportation);",
-        "links.addValues(nodeTeleportWeights, !config.recordedTeleportation);",
+        "links.addValues(data.nodeTeleportWeights, config.recordedTeleportation);",
+        "links.addValues(data.nodeTeleportWeights, !config.recordedTeleportation);",
         "directed teleportation to links: swap link source and target",
     ),
     Mutant(
         "F3",
         FLOW_DIRECTED,
-        "    const auto teleportationFlow = alpha + beta * danglingRank;\n    for (unsigned int i = 0; i < numNodes; ++i) {",
-        "    const auto teleportationFlow = alpha + danglingRank;\n    for (unsigned int i = 0; i < numNodes; ++i) {",
+        "      const auto teleportationFlow = alpha + beta * danglingRank;\n      for (unsigned int i = 0; i < data.numNodes; ++i) {",
+        "      const auto teleportationFlow = alpha + danglingRank;\n      for (unsigned int i = 0; i < data.numNodes; ++i) {",
         "directed PageRank: dangling flow teleports without beta",
     ),
     Mutant(
         "F4",
         FLOW_DIRECTED,
-        "    sumNodeRank = 1.0 - danglingRank;\n    nodeFlow.assign(numNodes, 0.0);",
-        "    sumNodeRank = 1.0;\n    nodeFlow.assign(numNodes, 0.0);",
+        "      sumNodeRank = 1.0 - danglingRank;\n      data.nodeFlow.assign(data.numNodes, 0.0);",
+        "      sumNodeRank = 1.0;\n      data.nodeFlow.assign(data.numNodes, 0.0);",
         "unrecorded teleportation: do not renormalize the last step",
     ),
     Mutant(
         "F5",
         FLOW,
-        "link.flow *= nodeFlowSteadyState[link.source] / sumLinkOutWeight[link.source] / sumNodeFlow;",
-        "link.flow *= nodeFlowSteadyState[link.source] / sumLinkOutWeight[link.source];",
+        "link.flow *= nodeFlowSteadyState[link.source] / data.sumLinkOutWeight[link.source] / sumNodeFlow;",
+        "link.flow *= nodeFlowSteadyState[link.source] / data.sumLinkOutWeight[link.source];",
         "undirdir/outdirdir link flow: drop the normalization",
     ),
     Mutant(
         "F6",
-        FLOW_FINALIZE,
-        "exitFlow[sourceIndex] += alpha * node.flow * (1.0 - node.teleportWeight);",
-        "exitFlow[sourceIndex] += alpha * node.flow;",
+        FLOW_OUTPUT,
+        "data.exitFlow[sourceIndex] += alpha * node.flow * (1.0 - node.teleportWeight);",
+        "data.exitFlow[sourceIndex] += alpha * node.flow;",
         "recorded teleportation: count self-teleportation as exit flow",
     ),
     Mutant(
         "F7",
-        FLOW_FINALIZE,
+        FLOW_OUTPUT,
         "unsigned int norm = config.isUndirectedFlow() ? 2 : 1;",
         "unsigned int norm = 1;",
         "leaf enter/exit flow: remove an undirected self-link twice",
     ),
     Mutant(
         "F8",
-        FLOW_FINALIZE,
-        "enterFlow[sourceIndex] += (sumTeleFlow - node.teleFlow) * node.teleportWeight;",
-        "enterFlow[sourceIndex] += sumTeleFlow * node.teleportWeight;",
+        FLOW_OUTPUT,
+        "data.enterFlow[sourceIndex] += (sumTeleFlow - node.teleFlow) * node.teleportWeight;",
+        "data.enterFlow[sourceIndex] += sumTeleFlow * node.teleportWeight;",
         "regularized leaf enter flow: count self-teleportation",
     ),
 ]

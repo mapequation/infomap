@@ -7,8 +7,8 @@
  For more information, see <http://www.mapequation.org>
  ******************************************************************************/
 
-#ifndef FLOW_CALCULATOR_ITERATION_H_
-#define FLOW_CALCULATOR_ITERATION_H_
+#ifndef FLOW_ITERATION_H_
+#define FLOW_ITERATION_H_
 
 #include "../network/StateNetwork.h"
 
@@ -66,4 +66,4 @@ namespace detail {
 } // namespace detail
 } // namespace infomap
 
-#endif // FLOW_CALCULATOR_ITERATION_H_
+#endif // FLOW_ITERATION_H_
