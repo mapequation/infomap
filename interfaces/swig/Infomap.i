@@ -191,7 +191,7 @@ std::size_t expectedNumpy2DBytes(std::size_t numRows, unsigned int numColumns, u
   return expectedBytes;
 }
 
-void addLinksFromNumpy2D(InfomapWrapper& infomap, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
+void addLinksFromNumpy2D(Network& network, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
 {
   if (numColumns != 2 && numColumns != 3) {
     throw std::invalid_argument("NumPy link arrays must have 2 or 3 columns");
@@ -210,11 +210,11 @@ void addLinksFromNumpy2D(InfomapWrapper& infomap, PyObject* links, std::size_t n
     const auto source = readUnsignedId(row, dtypeKind, itemSize, "source id");
     const auto target = readUnsignedId(row + itemSize, dtypeKind, itemSize, "target id");
     const auto weight = numColumns == 3 ? readWeight(row + 2 * itemSize, dtypeKind, itemSize) : 1.0;
-    infomap.addLink(source, target, weight);
+    network.addLink(source, target, weight);
   }
 }
 
-void addMultilayerLinksFromNumpy2D(InfomapWrapper& infomap, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
+void addMultilayerLinksFromNumpy2D(Network& network, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
 {
   if (numColumns != 4 && numColumns != 5) {
     throw std::invalid_argument("NumPy multilayer link arrays must have 4 or 5 columns");
@@ -248,10 +248,10 @@ void addMultilayerLinksFromNumpy2D(InfomapWrapper& infomap, PyObject* links, std
     weights.push_back(numColumns == 5 ? readWeight(row + 4 * itemSize, dtypeKind, itemSize) : 1.0);
   }
 
-  infomap.addMultilayerLinks(sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights);
+  addMultilayerLinks(network, sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights);
 }
 
-void addMultilayerIntraLinksFromNumpy2D(InfomapWrapper& infomap, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
+void addMultilayerIntraLinksFromNumpy2D(Network& network, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
 {
   if (numColumns != 3 && numColumns != 4) {
     throw std::invalid_argument("NumPy multilayer intra-link arrays must have 3 or 4 columns");
@@ -282,10 +282,10 @@ void addMultilayerIntraLinksFromNumpy2D(InfomapWrapper& infomap, PyObject* links
     weights.push_back(numColumns == 4 ? readWeight(row + 3 * itemSize, dtypeKind, itemSize) : 1.0);
   }
 
-  infomap.addMultilayerIntraLinks(layerIds, sourceNodeIds, targetNodeIds, weights);
+  addMultilayerIntraLinks(network, layerIds, sourceNodeIds, targetNodeIds, weights);
 }
 
-void addMultilayerInterLinksFromNumpy2D(InfomapWrapper& infomap, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
+void addMultilayerInterLinksFromNumpy2D(Network& network, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
 {
   if (numColumns != 3 && numColumns != 4) {
     throw std::invalid_argument("NumPy multilayer inter-link arrays must have 3 or 4 columns");
@@ -316,7 +316,7 @@ void addMultilayerInterLinksFromNumpy2D(InfomapWrapper& infomap, PyObject* links
     weights.push_back(numColumns == 4 ? readWeight(row + 3 * itemSize, dtypeKind, itemSize) : 1.0);
   }
 
-  infomap.addMultilayerInterLinks(sourceLayerIds, nodeIds, targetLayerIds, weights);
+  addMultilayerInterLinks(network, sourceLayerIds, nodeIds, targetLayerIds, weights);
 }
 
 // The values of a result column as bytes in the host's own format, which Python
@@ -725,7 +725,7 @@ int runCli(const std::string& flags)
 }
 
 #ifdef SWIGPYTHON
-%extend infomap::InfomapWrapper
+%extend infomap::Network
 {
     void addLinksFromNumpy2D(PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
     {
@@ -746,7 +746,10 @@ int runCli(const std::string& flags)
     {
         infomap::addMultilayerInterLinksFromNumpy2D(*$self, links, numRows, numColumns, dtypeKind, itemSize);
     }
+}
 
+%extend infomap::InfomapWrapper
+{
     PyObject* nodeColumns(int level, bool states)
     {
         return infomap::nodeColumns(*$self, level, states);

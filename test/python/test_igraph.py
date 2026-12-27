@@ -125,6 +125,10 @@ def test_find_igraph_communities_sets_directed_for_directed_graph(monkeypatch):
         def _core(self):
             return self
 
+        @property
+        def _input(self):
+            return self
+
         def __init__(self, **options):
             self.options = options
             self.inferred_flow_model = None
@@ -173,6 +177,10 @@ def test_add_igraph_graph_supports_edge_weight_inputs():
 
         @property
         def _core(self):
+            return self
+
+        @property
+        def _input(self):
             return self
 
         def __init__(self):
@@ -348,6 +356,10 @@ def test_find_igraph_communities_skips_extra_minted_state_nodes(monkeypatch):
         def _core(self):
             return self
 
+        @property
+        def _input(self):
+            return self
+
         def __init__(self, **options):
             self.options = options
             self.directed = False
@@ -442,6 +454,10 @@ class _Recorder:
 
     @property
     def _core(self):
+        return self
+
+    @property
+    def _input(self):
         return self
 
     def set_name(self, node_id, name):

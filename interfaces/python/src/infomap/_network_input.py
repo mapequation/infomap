@@ -35,7 +35,7 @@ def link_type_error(name, id_columns, weights):
     """The readable form of the engine's refusal of a link's ids or weight.
 
     The bindings report a value they cannot convert as a SWIG overload dump
-    (``in method 'InfomapWrapper_addLinks', argument 2 of type
+    (``in method 'Network_addLinks', argument 2 of type
     'std::vector< unsigned int, ...``), which names neither the value nor the
     row. Called after such a ``TypeError`` with the columns that were handed
     over, this finds the first refused value and returns a ``TypeError`` that
@@ -309,9 +309,9 @@ def _add_columns(add, name, id_columns, weights):
         raise explained from None
 
 
-def add_link_columns(core, sources, targets, weights):
+def add_link_columns(network, sources, targets, weights):
     """Add links given as parallel columns, in order, in one engine call."""
-    _add_columns(core.addLinks, "link", (sources, targets), weights)
+    _add_columns(network.addLinks, "link", (sources, targets), weights)
 
 
 class IntraInterLinks:
@@ -347,17 +347,17 @@ class IntraInterLinks:
             column.append(value)
         weights.append(weight)
 
-    def add_to(self, core):
+    def add_to(self, network):
         if self._intra_weights:
             _add_columns(
-                core.addMultilayerIntraLinks,
+                network.addMultilayerIntraLinks,
                 "multilayer intra-link",
                 self._intra,
                 self._intra_weights,
             )
         if self._inter_weights:
             _add_columns(
-                core.addMultilayerInterLinks,
+                network.addMultilayerInterLinks,
                 "multilayer inter-link",
                 self._inter,
                 self._inter_weights,
@@ -410,12 +410,12 @@ def _add_rows(add, rows, num_ids):
         add(*columns[:num_ids], *optional)
 
 
-def add_nodes(core, nodes):
+def add_nodes(network, nodes):
     """Add nodes given as ``add_nodes`` takes them, in order."""
     if isinstance(nodes, range):
-        core.addNodes(list(nodes))
+        network.addNodes(list(nodes))
         return
-    _add_rows(core.addNodes, _node_rows(nodes), num_ids=1)
+    _add_rows(network.addNodes, _node_rows(nodes), num_ids=1)
 
 
 def _state_node_row(state_id, node_id, name=None, teleportation_weight=None):
@@ -423,18 +423,18 @@ def _state_node_row(state_id, node_id, name=None, teleportation_weight=None):
     return state_id, node_id, name or None, teleportation_weight
 
 
-def add_state_nodes(core, state_nodes):
+def add_state_nodes(network, state_nodes):
     """Add state nodes given as ``add_state_nodes`` takes them, in order."""
     rows = state_nodes.items() if hasattr(state_nodes, "items") else state_nodes
-    _add_rows(core.addStateNodes, [_state_node_row(*row) for row in rows], num_ids=2)
+    _add_rows(network.addStateNodes, [_state_node_row(*row) for row in rows], num_ids=2)
 
 
 def _name_row(node_id, name):
     return node_id, "" if name is None else name
 
 
-def set_names(core, names):
+def set_names(network, names):
     """Set names given as ``set_names`` takes them."""
     rows = names.items() if hasattr(names, "items") else names
     rows = [_name_row(*row) for row in rows]
-    core.addNames([row[0] for row in rows], [row[1] for row in rows])
+    network.addNames([row[0] for row in rows], [row[1] for row in rows])

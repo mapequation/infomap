@@ -11,6 +11,8 @@ A standalone ``Network`` runs via :meth:`Network.run` or the functional
 against the identical graph built and run through ``Infomap``.
 """
 
+import gc
+
 import pytest
 from infomap import Infomap, MultilayerNode, Network
 
@@ -118,6 +120,29 @@ def test_default_constructor_makes_owned_core():
     a = Network()
     b = Network()
     assert a._core is not b._core
+    assert a._core is a._core
+
+
+def test_a_network_has_no_engine_before_it_is_run():
+    net = Network()
+    net.add_links([(1, 2), (2, 3), (3, 1)])
+    net.set_names({1: "a"})
+    net.set_meta_data(1, 1)
+    assert (net.num_nodes, net.num_links) == (3, 3)
+    assert net._engine is None
+    result = net.run()
+    assert net._engine is not None
+    # Later links go to the network that the engine runs on
+    net.add_link(3, 4)
+    assert net.run().num_nodes == 4
+    assert result.num_nodes == 3
+
+
+def test_the_network_outlives_the_builder():
+    result = Network().add_links([(1, 2), (2, 3), (3, 1)]).set_name(1, "a").run()
+    gc.collect()
+    assert result.names == {1: "a"}
+    assert len(list(result.links())) == 3
 
 
 def test_shared_core_is_used_when_passed():
