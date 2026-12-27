@@ -121,6 +121,13 @@ void BiasedMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector
   calculateCodelength(nodes, moduleFlowData);
 }
 
+void BiasedMapEquation::initPartition(std::vector<InfoNode*>& /*nodes*/, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int numModules)
+{
+  calculateCodelengthTerms(moduleFlowData);
+  calculateCodelengthFromCodelengthTerms();
+  setNumModules(numModules);
+}
+
 // ===================================================
 // Codelength
 // ===================================================
@@ -184,13 +191,23 @@ double BiasedMapEquation::calcEntropyBiasCorrection(unsigned int numModules) con
   return calcIndexEntropyBiasCorrection(numModules) + calcModuleEntropyBiasCorrection(numModules);
 }
 
+double BiasedMapEquation::calcDeltaEntropyBiasCorrection(int deltaNumModules) const
+{
+  return calcEntropyBiasCorrection(numModulesAfterMove(deltaNumModules)) - getEntropyBiasCorrection();
+}
+
 void BiasedMapEquation::calculateCodelength(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
   calculateCodelengthTerms(nodes, moduleFlowData);
 
   calculateCodelengthFromCodelengthTerms();
 
-  currentNumModules = nodes.size();
+  setNumModules(nodes.size());
+}
+
+void BiasedMapEquation::setNumModules(unsigned int numModules)
+{
+  currentNumModules = numModules;
 
   biasedCost = calcNumModuleCost(currentNumModules);
 

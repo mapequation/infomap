@@ -320,7 +320,7 @@ namespace input {
       auto nameStart = line.find_first_of('\"', static_cast<std::size_t>(p - line.c_str()));
       auto nameEnd = line.find_last_of('\"');
       if (nameStart < nameEnd) {
-        parsed.node.name = std::string(line.begin() + nameStart + 1, line.begin() + nameEnd);
+        parsed.node.name = line.substr(nameStart + 1, nameEnd - nameStart - 1);
         p = line.c_str() + nameEnd + 1;
       }
       parsed.hasWeight = parseNodeWeight(p, parsed.node.weight, "state node", parsed.node.id, line);
@@ -395,7 +395,7 @@ namespace input {
         auto nameStart = line.find_first_of('\"');
         auto nameEnd = line.find_last_of('\"');
         if (nameStart < nameEnd) {
-          vertex.name = std::string(line.begin() + nameStart + 1, line.begin() + nameEnd);
+          vertex.name = line.substr(nameStart + 1, nameEnd - nameStart - 1);
           line = line.substr(nameEnd + 1);
           extractor.clear();
           extractor.str(line);
@@ -702,7 +702,7 @@ namespace input {
         throw std::runtime_error(fmt::format(FMT_STRING("Can't parse any meta data from line '{}'"), line));
 
       sink.onMetaData(nodeId, metaData);
-      numMetaDataColumns = std::max<unsigned int>(numMetaDataColumns, metaData.size());
+      numMetaDataColumns = std::max(numMetaDataColumns, static_cast<unsigned int>(metaData.size()));
       ++numMetaDataRows;
     }
     // No records means no meta-data columns, and the run would then give every node

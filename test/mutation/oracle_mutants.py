@@ -66,6 +66,8 @@ MAPEQ = "src/core/MapEquation.h"
 MEM = "src/core/MemMapEquation.cpp"
 META = "src/core/MetaMapEquation.cpp"
 FLOW = "src/utils/FlowCalculator.cpp"
+FLOW_DIRECTED = "src/utils/FlowCalculatorDirected.cpp"
+FLOW_FINALIZE = "src/utils/FlowCalculatorFinalize.cpp"
 
 MUTANTS = [
     # MapEquation
@@ -179,21 +181,21 @@ MUTANTS = [
     ),
     Mutant(
         "F2",
-        FLOW,
-        "auto toNode = config.recordedTeleportation ? link.target : link.source;\n      nodeTeleportWeights[toNode] += link.flow / sumLinkWeight;\n    }\n  }\n\n  // Normalize link weights with respect to its source nodes total out-link weight;\n  for (auto& link : flowLinks) {\n    if (sumLinkOutWeight[link.source] > 0) {\n      link.flow /= sumLinkOutWeight[link.source];\n    }\n  }\n\n  std::vector<double> nodeFlowTmp(numNodes, 0.0);\n  double danglingRank;\n\n  // Calculate PageRank",
-        "auto toNode = config.recordedTeleportation ? link.source : link.target;\n      nodeTeleportWeights[toNode] += link.flow / sumLinkWeight;\n    }\n  }\n\n  // Normalize link weights with respect to its source nodes total out-link weight;\n  for (auto& link : flowLinks) {\n    if (sumLinkOutWeight[link.source] > 0) {\n      link.flow /= sumLinkOutWeight[link.source];\n    }\n  }\n\n  std::vector<double> nodeFlowTmp(numNodes, 0.0);\n  double danglingRank;\n\n  // Calculate PageRank",
+        FLOW_DIRECTED,
+        "links.addValues(nodeTeleportWeights, config.recordedTeleportation);",
+        "links.addValues(nodeTeleportWeights, !config.recordedTeleportation);",
         "directed teleportation to links: swap link source and target",
     ),
     Mutant(
         "F3",
-        FLOW,
+        FLOW_DIRECTED,
         "    const auto teleportationFlow = alpha + beta * danglingRank;\n    for (unsigned int i = 0; i < numNodes; ++i) {",
         "    const auto teleportationFlow = alpha + danglingRank;\n    for (unsigned int i = 0; i < numNodes; ++i) {",
         "directed PageRank: dangling flow teleports without beta",
     ),
     Mutant(
         "F4",
-        FLOW,
+        FLOW_DIRECTED,
         "    sumNodeRank = 1.0 - danglingRank;\n    nodeFlow.assign(numNodes, 0.0);",
         "    sumNodeRank = 1.0;\n    nodeFlow.assign(numNodes, 0.0);",
         "unrecorded teleportation: do not renormalize the last step",
@@ -207,23 +209,23 @@ MUTANTS = [
     ),
     Mutant(
         "F6",
-        FLOW,
-        "exitFlow[sourceIndex] += alpha * node.flow * (1.0 - node.weight);",
+        FLOW_FINALIZE,
+        "exitFlow[sourceIndex] += alpha * node.flow * (1.0 - node.teleportWeight);",
         "exitFlow[sourceIndex] += alpha * node.flow;",
         "recorded teleportation: count self-teleportation as exit flow",
     ),
     Mutant(
         "F7",
-        FLOW,
+        FLOW_FINALIZE,
         "unsigned int norm = config.isUndirectedFlow() ? 2 : 1;",
         "unsigned int norm = 1;",
         "leaf enter/exit flow: remove an undirected self-link twice",
     ),
     Mutant(
         "F8",
-        FLOW,
-        "enterFlow[sourceIndex] += (sumTeleFlow - node.teleFlow) * node.weight;",
-        "enterFlow[sourceIndex] += sumTeleFlow * node.weight;",
+        FLOW_FINALIZE,
+        "enterFlow[sourceIndex] += (sumTeleFlow - node.teleFlow) * node.teleportWeight;",
+        "enterFlow[sourceIndex] += sumTeleFlow * node.teleportWeight;",
         "regularized leaf enter flow: count self-teleportation",
     ),
 ]

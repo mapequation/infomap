@@ -28,6 +28,7 @@ using std::iterator_traits;
  */
 template <typename NodePointerType> // pointer or const pointer
 class ChildIterator {
+public:
   using iterator_category = std::bidirectional_iterator_tag;
   using value_type = typename iterator_traits<NodePointerType>::value_type;
   using difference_type = typename iterator_traits<NodePointerType>::difference_type;

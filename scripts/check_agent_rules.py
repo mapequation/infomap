@@ -75,7 +75,16 @@ def merge_bases(base: str) -> list[str]:
 
 
 def lines_added_since(base: str) -> dict[str, list[tuple[int, str]]]:
-    diff = git("diff", "-M", "-U0", "--no-color", "--no-ext-diff", base)
+    diff = git(
+        "diff",
+        "-M",
+        "-U0",
+        "--no-color",
+        "--no-ext-diff",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        base,
+    )
     out: dict[str, list[tuple[int, str]]] = {}
     path: str | None = None
     line_no = 0

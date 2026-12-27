@@ -195,6 +195,7 @@ help:
 		"  format-python         Rewrite Python sources with Ruff." \
 		"  format-js             Rewrite JS/TS sources with Biome." \
 		"  tidy-native           Run clang-tidy over C++ source files." \
+		"  test-cpp-strict-warnings  Fail on strict compiler warnings in the C++ sources." \
 		"  print-parameter-policy  Render the parameter-policy surface matrix as Markdown." \
 		"  dev-cpp-check         Run the fast C++ developer feedback suite." \
 		"  dev-bootstrap         Install Python dev dependencies, run npm ci, and install git hooks." \

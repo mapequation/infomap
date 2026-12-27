@@ -260,6 +260,7 @@ if(BUILD_TESTING)
     add_infomap_cpp_test(infomap_cpp_network_tests test/cpp/test_network.cpp "fast;core;network;parser")
     add_infomap_cpp_test(infomap_cpp_lifecycle_tests test/cpp/test_infomap_wrapper.cpp "fast;core;lifecycle;crash")
     add_infomap_cpp_test(infomap_cpp_partition_tests test/cpp/test_partition.cpp "fast;core;partition;parser")
+    add_infomap_cpp_test(infomap_cpp_super_module_merge_tests test/cpp/test_super_module_merge.cpp "fast;core;partition")
     add_infomap_cpp_test(infomap_cpp_flow_tests test/cpp/test_flow.cpp "fast;core;flow")
     add_infomap_cpp_test(infomap_cpp_utils_io_tests test/cpp/test_utils_io.cpp "fast;core;utils;io")
     add_infomap_cpp_test(infomap_cpp_program_interface_tests test/cpp/test_program_interface.cpp "fast;core;parser;cli")
@@ -269,6 +270,8 @@ if(BUILD_TESTING)
     add_infomap_cpp_test(infomap_cpp_trial_results_tests test/cpp/test_trial_results.cpp "fast;core;merge")
     add_infomap_cpp_test(infomap_cpp_output_view_tests test/cpp/test_output_view.cpp "fast;core;output")
     add_infomap_cpp_test(infomap_cpp_object_pool_tests test/cpp/test_object_pool.cpp "fast;core;memory")
+    add_infomap_cpp_test(infomap_cpp_link_queue_tests test/cpp/test_link_queue.cpp "fast;core;memory")
+    add_infomap_cpp_test(infomap_cpp_csr_links_tests test/cpp/test_csr_links.cpp "fast;core;memory")
     add_infomap_cpp_test(infomap_cpp_slim_vector_tests test/cpp/test_slim_vector.cpp "fast;core;memory")
     add_infomap_cpp_test(infomap_cpp_lossy_tests test/cpp/test_lossy.cpp "fast;core;lossy")
     add_infomap_cpp_test(infomap_cpp_preferred_levels_tests test/cpp/test_preferred_levels.cpp "fast;core;preferred-levels")
@@ -406,6 +409,7 @@ if(BUILD_TESTING)
             infomap_cpp_network_tests
             infomap_cpp_lifecycle_tests
             infomap_cpp_partition_tests
+            infomap_cpp_super_module_merge_tests
             infomap_cpp_flow_tests
             infomap_cpp_utils_io_tests
             infomap_cpp_program_interface_tests
@@ -415,6 +419,8 @@ if(BUILD_TESTING)
             infomap_cpp_output_view_tests
             infomap_cpp_trial_results_tests
             infomap_cpp_object_pool_tests
+            infomap_cpp_link_queue_tests
+            infomap_cpp_csr_links_tests
             infomap_cpp_slim_vector_tests
             infomap_cpp_lossy_tests
             infomap_cpp_preferred_levels_tests

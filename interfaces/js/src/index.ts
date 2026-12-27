@@ -159,10 +159,7 @@ interface Event<Type extends keyof EventCallbacks> {
 }
 
 type EventData =
-  | Event<"data">
-  | Event<"progress">
-  | Event<"error">
-  | Event<"finished">;
+  Event<"data"> | Event<"progress"> | Event<"error"> | Event<"finished">;
 
 function normalizeErrorMessage(message: string) {
   return message.replace(/^(?:Error:\s*)+/i, "");

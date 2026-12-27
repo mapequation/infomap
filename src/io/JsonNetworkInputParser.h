@@ -937,31 +937,34 @@ namespace input {
     Console::detail(1, "parsing infomap-network from {}", file.path());
     file.allowRewind();
 
-    JsonHeader header;
     try {
-      RootLevelReader reader(file.stream());
-      HeaderSaxHandler handler(header);
-      Json::sax_parse(RootLevelIterator(reader), RootLevelIterator(), &handler);
-    } catch (const std::runtime_error&) {
-      // Read the document in full, for the position of the error in it.
+      JsonHeader header;
+      {
+        RootLevelReader reader(file.stream());
+        HeaderSaxHandler handler(header);
+        Json::sax_parse(RootLevelIterator(reader), RootLevelIterator(), &handler);
+      }
+
+      validateHeader(header, options);
+      Console::detail(1, "infomap-network type '{}'", header.type);
+
+      // The bipartite boundary is a discriminator known from the header pass, so
+      // emit it before any links regardless of nodes/edges key order.
+      if (header.type == "bipartite")
+        sink.onBipartiteStart(header.bipartiteStartId);
+
       file.rewind();
-      header = JsonHeader {};
-      HeaderSaxHandler handler(header);
-      Json::sax_parse(file.stream(), &handler);
-    }
-
-    validateHeader(header, options);
-    Console::detail(1, "infomap-network type '{}'", header.type);
-
-    // The bipartite boundary is a discriminator known from the header pass, so
-    // emit it before any links regardless of nodes/edges key order.
-    if (header.type == "bipartite")
-      sink.onBipartiteStart(header.bipartiteStartId);
-
-    file.rewind();
-    {
       ContentSaxHandler<Sink> handler(header, sink, options);
       Json::sax_parse(file.stream(), &handler);
+    } catch (const std::exception&) {
+      // A syntax error can look like another fault, since the first pass skips over the
+      // contents of the arrays: mismatched brackets can hide the edges. So read the
+      // document in full, to report a syntax error in it with its position.
+      file.rewind();
+      JsonHeader header;
+      HeaderSaxHandler handler(header);
+      Json::sax_parse(file.stream(), &handler);
+      throw;
     }
 
     Console::detail(1, "done");

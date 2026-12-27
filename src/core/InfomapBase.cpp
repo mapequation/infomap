@@ -51,8 +51,10 @@
 #include <unordered_map>
 #include <cstdlib>
 #include <algorithm>
+#include <array>
 #include <numeric>
 #include <cmath>
+#include <cstring>
 #include <exception>
 #include <functional>
 #include <mutex>
@@ -113,6 +115,53 @@ namespace {
     unsigned int m_shift = 62;
     std::vector<Slot> m_slots;
   };
+
+  // The index of each child of the modules, module by module. The children of a module are
+  // a linked list through memory, so the processor waits for one before it can ask for the
+  // next. Following the lists of several modules in turn has it wait for them together.
+  void listChildIndices(const std::vector<InfoNode*>& modules, std::vector<unsigned int>& indices)
+  {
+    struct Lane {
+      const InfoNode* node;
+      unsigned int place;
+    };
+    constexpr unsigned int maxLanes = 16;
+    std::array<Lane, maxLanes> lanes;
+    unsigned int numLanes = 0;
+    unsigned int nextPlace = 0;
+    auto nextModule = modules.cbegin();
+    const auto startModule = [&](Lane& lane) {
+      while (nextModule != modules.cend()) {
+        const InfoNode& module = **nextModule++;
+        lane = { module.firstChild, nextPlace };
+        nextPlace += module.childDegree();
+        if (lane.node != nullptr) {
+          lane.node->prefetchAll();
+          return true;
+        }
+      }
+      return false;
+    };
+    while (numLanes < maxLanes && startModule(lanes[numLanes]))
+      ++numLanes;
+    while (numLanes > 0) {
+      for (unsigned int i = 0; i < numLanes;) {
+        Lane& lane = lanes[i];
+        indices[lane.place++] = lane.node->index;
+        lane.node = lane.node->next;
+        if (lane.node != nullptr)
+          lane.node->prefetchAll();
+        else if (!startModule(lane)) {
+          lane = lanes[--numLanes];
+          continue;
+        }
+        ++i;
+      }
+    }
+  }
+
+  // Above this many nodes, the first ones asked for can be gone from the cache when they are read
+  constexpr unsigned int maxNodesToPrefetch = 4096;
 
   // Depth-prior bias (bits) for a hierarchy-stage accept test: the log-odds of a
   // Bernoulli depth prior, added to the codelength comparison. > 0 below the target
@@ -342,7 +391,6 @@ namespace {
   void copyModuleAggregates(InfoNode& module, const InfoNode& subModule)
   {
     module.physicalNodes = subModule.physicalNodes;
-    module.stateNodes = subModule.stateNodes;
 #ifndef SWIG
     // #659 moved these feature-only fields out-of-line into InfoNodeExtras; only
     // allocate extras when the source actually carries them (preserve the shrink).
@@ -463,7 +511,7 @@ public:
     m_reportNetwork.directed = !m_infomap.isUndirectedClustering();
     m_runParallelTrials = selectParallelTrialMode();
     m_trialWorkers = m_runParallelTrials ? parallelTrialWorkers() : 1;
-    releaseInputLinksIfCli();
+    releaseInputNetworkIfCli();
     readClusterData();
     resolveInitialPartition();
     warnOnLayerwiseStartNotApplied();
@@ -1376,12 +1424,13 @@ private:
     }
   }
 
-  void releaseInputLinksIfCli()
+  void releaseInputNetworkIfCli()
   {
-    // If used as a library, we may want to reuse the network instance, else clear to use less memory
-    // TODO: May have to use some meta data for output?
+    // If used as a library, we may want to reuse the network instance, else clear to use less memory.
+    // The leaf nodes hold the flow by now, and the output reads the names from the network.
     if (m_infomap.isCLI && !m_runParallelTrials) {
       m_network.clearLinks();
+      m_network.clearNodes();
     }
   }
 
@@ -1567,11 +1616,12 @@ private:
     // From trialSeed, not from the live config field: seedTrial has already moved
     // that field to this trial's seed, so recomputing from it would double-count
     // the global index.
-    // numLevels, which counts over every branch. This used to walk the first-child chain
-    // only, so on a ragged tree the JSON recorded one arbitrary branch's depth and
-    // disagreed with the .tree file and the summary it describes (#1036). The parallel
-    // path below records printPerLevelCodelength's level count, which is the same depth.
-    m_timing.recordTrial(trialIndex, 0, trialSeed(trialIndex), timer.getElapsedTimeInSec(), m_infomap.m_hierarchicalCodelength, m_infomap.numTopModules(), m_infomap.numLevels());
+    // One reading of the tree gives the number of levels here and the statistics that
+    // updateBestResult prints. The levels are counted over every branch, as numLevels does,
+    // so the JSON agrees with the .tree file on a ragged tree too.
+    std::vector<detail::PerLevelStat> perLevelStats;
+    aggregatePerLevelCodelength(m_infomap.root(), perLevelStats);
+    m_timing.recordTrial(trialIndex, 0, trialSeed(trialIndex), timer.getElapsedTimeInSec(), m_infomap.m_hierarchicalCodelength, m_infomap.numTopModules(), static_cast<unsigned int>(perLevelStats.size()));
 
     if (m_infomap.printAllTrials && m_numTrials > 1) {
       auto outputTimer = m_timing.scope("output_s");
@@ -1579,15 +1629,15 @@ private:
     }
 
     if (m_infomap.m_hierarchicalCodelength < result.bestHierarchicalCodelength - 1e-10) {
-      updateBestResult(trialIndex, result);
+      updateBestResult(trialIndex, perLevelStats, result);
     }
   }
 
-  void updateBestResult(unsigned int trialIndex, Result& result)
+  void updateBestResult(unsigned int trialIndex, const std::vector<detail::PerLevelStat>& perLevelStats, Result& result)
   {
     result.bestSolutionStatistics.clear();
     result.bestSolutionStatistics.str("");
-    result.bestNumLevels = printPerLevelCodelength(m_infomap.root(), result.bestSolutionStatistics);
+    result.bestNumLevels = printPerLevelCodelength(perLevelStats, result.bestSolutionStatistics);
     result.bestHierarchicalCodelength = m_infomap.m_hierarchicalCodelength;
     result.bestTrialIndex = trialIndex;
     m_infomap.root().sortChildrenOnFlow();
@@ -1934,7 +1984,7 @@ InfomapBase& InfomapBase::initNetwork(Network& network)
     throw std::domain_error("No nodes in network");
   // A fresh network init invalidates any previous hard partition restore buffer.
   m_originalLeafNodes.clear();
-  if (m_root.firstChild != nullptr || m_root.collapsedFirstChild != nullptr) {
+  if (m_root.firstChild != nullptr || m_root.collapsedFirstChild() != nullptr) {
     m_root.deleteChildren();
     m_leafNodes.clear();
   }
@@ -1951,10 +2001,10 @@ InfomapBase& InfomapBase::initNetwork(Network& network)
   return *this;
 }
 
-InfomapBase& InfomapBase::initNetwork(InfoNode& parent, bool asSuperNetwork)
+InfomapBase& InfomapBase::initNetwork(InfoNode& parent, bool asSuperNetwork, bool onlyLinkedNodes)
 {
   m_originalLeafNodes.clear();
-  generateSubNetwork(parent);
+  generateSubNetwork(parent, onlyLinkedNodes);
 
   if (asSuperNetwork)
     transformNodeFlowToEnterFlow(m_root);
@@ -2017,6 +2067,16 @@ InfomapBase& InfomapBase::initPartition(const ClusterMap& clusterMap, bool hard,
   return *this;
 }
 
+namespace {
+
+  // Whether two leaves with these paths are children of the same module
+  bool haveSameParent(const Path& a, const Path& b)
+  {
+    return a.size() == b.size() && !a.empty() && std::equal(a.begin(), a.end() - 1, b.begin());
+  }
+
+} // namespace
+
 NodePaths InfomapBase::normalizeTreePaths(const TreePaths& tree, unsigned int& numNodesNotInNetwork) const
 {
   numNodesNotInNetwork = 0;
@@ -2033,21 +2093,25 @@ NodePaths InfomapBase::normalizeTreePaths(const TreePaths& tree, unsigned int& n
   }
 
   // Build physical -> [state ids] index across the active leaf set.
-  std::map<unsigned int, std::vector<unsigned int>> physicalToStateIds;
+  std::unordered_map<unsigned int, SlimVector<unsigned int>> physicalToStateIds;
+  physicalToStateIds.reserve(m_leafNodes.size());
   for (const auto* leafNode : m_leafNodes) {
     physicalToStateIds[leafNode->physicalId].push_back(leafNode->stateId);
   }
 
   // Count how many tree rows reference each physical id; a physical id may
   // appear multiple times (one row per state) on higher-order outputs.
-  std::map<unsigned int, unsigned int> physicalRowCount;
+  std::unordered_map<unsigned int, unsigned int> physicalRowCount;
+  physicalRowCount.reserve(m_leafNodes.size());
   for (const auto& tp : tree) {
     if (tp.idType == TreeLeafIdType::physical)
       ++physicalRowCount[tp.nodeId];
   }
 
-  std::map<unsigned int, unsigned int> physicalRowsConsumed;
-  std::map<unsigned int, unsigned int> physicalStatesConsumed;
+  std::unordered_map<unsigned int, unsigned int> physicalRowsConsumed;
+  physicalRowsConsumed.reserve(m_leafNodes.size());
+  std::unordered_map<unsigned int, unsigned int> physicalStatesConsumed;
+  physicalStatesConsumed.reserve(m_leafNodes.size());
   // Physical nodes whose states are spread over more than one module. A physical .tree
   // has one row per (module, physical node) and no state ids, so which state went to
   // which module simply is not in the file -- the pairing below is ascending state id
@@ -2131,10 +2195,14 @@ void InfomapBase::validateClusterDataTreeShape(const NodePaths& tree)
   // and drops the sub-module structure anyway (#1469).
   std::map<Path, bool> prefixHasLeafChild;
   std::map<Path, bool> prefixHasModuleChild;
+  const Path* previousPath = nullptr;
   for (const auto& nodePath : tree) {
     const auto& path = nodePath.second;
     if (path.size() < 2)
       continue;
+    if (previousPath != nullptr && haveSameParent(path, *previousPath))
+      continue;
+    previousPath = &path;
     Path prefix;
     for (size_t i = 0; i + 1 < path.size(); ++i) {
       prefix.push_back(path[i]);
@@ -2244,7 +2312,8 @@ InfomapBase& InfomapBase::initTree(const NodePaths& tree)
   // Tear down the existing partition. Detach the leaves first so that the
   // module destruction below does not also destroy them, then collect every
   // released leaf for re-attachment.
-  std::map<unsigned int, unsigned int> nodeIdToIndex;
+  std::unordered_map<unsigned int, unsigned int> nodeIdToIndex;
+  nodeIdToIndex.reserve(m_leafNodes.size());
   unsigned int leafIndex = 0;
   for (auto* leafNode : m_leafNodes) {
     if (leafNode->parent != nullptr)
@@ -2261,6 +2330,8 @@ InfomapBase& InfomapBase::initTree(const NodePaths& tree)
   // missing prefixes — this guarantees that two leaves sharing a path prefix
   // share the same ancestor modules, which is what determines codelength.
   std::map<Path, InfoNode*> moduleByPathPrefix;
+  const Path* previousPath = nullptr;
+  InfoNode* previousParent = nullptr;
 
   auto numNodesFound = 0;
   auto numNodesNotInNetwork = 0;
@@ -2278,6 +2349,12 @@ InfomapBase& InfomapBase::initTree(const NodePaths& tree)
     }
     leafNode = m_leafNodes[nodeIdIt->second];
 
+    // Most rows are in the same module as the row before
+    if (previousPath != nullptr && haveSameParent(path, *previousPath)) {
+      previousParent->addChild(leafNode);
+      continue;
+    }
+
     InfoNode* parent = &m_root;
     Path prefix;
     for (size_t i = 0; i + 1 < path.size(); ++i) {
@@ -2292,6 +2369,8 @@ InfomapBase& InfomapBase::initTree(const NodePaths& tree)
     }
 
     parent->addChild(leafNode);
+    previousPath = &path;
+    previousParent = parent;
     if (static_cast<int>(path.size()) > maxDepth)
       maxDepth = static_cast<int>(path.size());
   }
@@ -2608,8 +2687,7 @@ InfomapBase& InfomapBase::initPartition(const std::vector<unsigned int>& modules
   // walk is over every leaf through the sibling chain, and paying it per trial costs
   // web-NotreDame --two-level --columnar ~2.5% for nothing.
   restoreLeafNetworkTerms();
-  initPartition(); // TODO: confusing same name, should be able to init default without arguments here too
-  moveActiveNodesToPredefinedModules(modules);
+  initPartitionFrom(modules);
   consolidateModules(false);
 
   if (hard) {
@@ -2678,18 +2756,20 @@ void InfomapBase::generateSubNetwork(Network& network)
   bool haveLayerTeleportFlow = false;
   if (isRegularizedMultilayerFlow()) {
     for (auto& nodeIt : network.nodes()) {
-      if (nodeIt.second.intraLayerTeleFlow > 0) {
+      if (nodeIt.second.teleportsWithinLayer && nodeIt.second.teleFlow > 0) {
         haveLayerTeleportFlow = true;
         break;
       }
     }
   }
 
+  m_leafNodes.reserve(network.numNodes());
   for (auto& nodeIt : network.nodes()) {
     auto& networkNode = nodeIt.second;
+    const double teleportFlow = networkNode.teleportsWithinLayer ? 0.0 : networkNode.teleFlow;
     auto* node = &allocNode(networkNode.flow, networkNode.id, networkNode.physicalId, networkNode.layerId);
     node->data.teleportWeight = networkNode.teleportWeight;
-    node->data.teleportFlow = networkNode.teleFlow;
+    node->data.teleportFlow = teleportFlow;
     node->data.exitFlow = networkNode.exitFlow;
     node->data.enterFlow = networkNode.enterFlow;
     // The tree drops self-links below, so a node whose only out-link is a self-link has
@@ -2700,8 +2780,8 @@ void InfomapBase::generateSubNetwork(Network& network)
     // unconditionally would allocate an InfoNodeExtras for every node and defeat
     // the out-of-line shrink (extras must stay null in the common case).
     if (haveLayerTeleportFlow)
-      node->ensureExtras().layerTeleFlowData.emplace_back(networkNode.layerId, networkNode.intraLayerTeleFlow, networkNode.intraLayerTeleWeight);
-    // Log(1) << "Node " << node->stateId << " (" << node->layerId << "," << node->physicalId << ") data: " << node->data << ", tele-flow: " << networkNode.teleFlow << ", intra-tele: " << networkNode.intraLayerTeleFlow << "\n";
+      node->ensureExtras().layerTeleFlowData.emplace_back(networkNode.layerId, networkNode.teleFlow, networkNode.teleportWeight);
+    // Log(1) << "Node " << node->stateId << " (" << node->layerId << "," << node->physicalId << ") data: " << node->data << ", tele-flow: " << networkNode.teleFlow << "\n";
     if (haveMetaData()) {
       auto meta = metaData.find(networkNode.id);
       if (meta != metaData.end()) {
@@ -2711,7 +2791,7 @@ void InfomapBase::generateSubNetwork(Network& network)
       }
     }
     sumNodeFlow += networkNode.flow;
-    sumTeleFlow += networkNode.teleFlow;
+    sumTeleFlow += teleportFlow;
     m_root.addChild(node);
     m_leafNodes.push_back(node);
   }
@@ -2756,13 +2836,17 @@ void InfomapBase::generateSubNetwork(Network& network)
       entropies[i] = sumWeight[i] > 1e-9 ? (entropies[i] + infomath::plogp(sumWeight[i])) / sumWeight[i] : 0;
   }
 
+  if (!useVirtualLeafEdges)
+    m_leafEdges.reset(new InfoEdge[std::accumulate(outDegree.begin(), outDegree.end(), std::accumulate(inDegree.begin(), inDegree.end(), std::size_t { 0 }))]);
+  InfoEdge* nextEdges = m_leafEdges.get();
+
   double maxEntropy = 0.0;
   double maxFlow = 0.0;
   double entropyRate = 0.0;
   for (unsigned int i = 0; i < numNodes; ++i) {
     InfoNode& node = *m_leafNodes[i];
     if (!useVirtualLeafEdges)
-      node.reserveEdges(outDegree[i], inDegree[i]);
+      nextEdges = node.useEdgeBlock(nextEdges, outDegree[i], inDegree[i]);
     maxEntropy = std::max(maxEntropy, entropies[i]);
     entropyRate += node.data.flow * entropies[i];
     maxFlow = std::max(maxFlow, node.data.flow);
@@ -2824,7 +2908,7 @@ void InfomapBase::generateSubNetwork(Network& network)
   });
 }
 
-void InfomapBase::generateSubNetwork(InfoNode& parent)
+void InfomapBase::generateSubNetwork(InfoNode& parent, bool onlyLinkedNodes)
 {
   // Store parent module
   m_root.owner = &parent;
@@ -2834,7 +2918,21 @@ void InfomapBase::generateSubNetwork(InfoNode& parent)
   m_root.lossyFlowLogFlow = parent.lossyFlowLogFlow;
 #endif
 
+  // The place of each child among the cloned nodes, when the children without links are
+  // left out. All children are cloned otherwise, in their own order.
+  std::vector<unsigned int> cloneIndices;
   unsigned int numNodes = parent.childDegree();
+  if (onlyLinkedNodes) {
+    cloneIndices.reserve(numNodes);
+    numNodes = 0;
+    for (const InfoNode& node : parent) {
+      if (degree(node) == 0)
+        cloneIndices.push_back(NodeIndexTable::notFound);
+      else
+        cloneIndices.push_back(numNodes++);
+    }
+  }
+  const bool leavesOutNodes = !cloneIndices.empty();
   m_leafNodes.resize(numNodes);
   // Reserve the pool to the exact clone count. The ramp slack is small, but the
   // recursive phase keeps many sub-Infomaps alive at once and the summed slack
@@ -2857,11 +2955,14 @@ void InfomapBase::generateSubNetwork(InfoNode& parent)
   unsigned int childIndex = 0;
   EdgeScratch edgeScratch;
   for (InfoNode& node : parent) {
+    const unsigned int sourceIndex = leavesOutNodes ? cloneIndices[childIndex] : childIndex;
     for (const InfoEdge& edge : outEdges(node, edgeScratch)) {
-      const unsigned int targetIndex = ownNodes.find(edge.neighbour);
+      unsigned int targetIndex = ownNodes.find(edge.neighbour);
+      if (leavesOutNodes && targetIndex != NodeIndexTable::notFound)
+        targetIndex = cloneIndices[targetIndex];
       targetIndices.push_back(targetIndex);
       if (targetIndex != NodeIndexTable::notFound) {
-        ++outDegree[childIndex];
+        ++outDegree[sourceIndex];
         ++inDegree[targetIndex];
       }
     }
@@ -2870,24 +2971,31 @@ void InfomapBase::generateSubNetwork(InfoNode& parent)
 
   Console::detail(1, "generate sub network with {} nodes", numNodes);
 
+  m_leafEdges.reset(new InfoEdge[std::accumulate(outDegree.begin(), outDegree.end(), std::accumulate(inDegree.begin(), inDegree.end(), std::size_t { 0 }))]);
+  InfoEdge* nextEdges = m_leafEdges.get();
+
   childIndex = 0;
   for (InfoNode& node : parent) {
+    node.index = childIndex;
+    const unsigned int cloneIndex = leavesOutNodes ? cloneIndices[childIndex] : childIndex;
+    ++childIndex;
+    if (cloneIndex == NodeIndexTable::notFound)
+      continue;
     auto* clonedNode = &allocNode(node);
     clonedNode->initClean();
-    clonedNode->reserveEdges(outDegree[childIndex], inDegree[childIndex]);
+    nextEdges = clonedNode->useEdgeBlock(nextEdges, outDegree[cloneIndex], inDegree[cloneIndex]);
     m_root.addChild(clonedNode);
-    node.index = childIndex;
-    m_leafNodes[childIndex] = clonedNode;
-    ++childIndex;
+    m_leafNodes[cloneIndex] = clonedNode;
   }
 
   // Clone the links inside the module
   auto targetIndex = targetIndices.cbegin();
   childIndex = 0;
   for (InfoNode& node : parent) {
+    const unsigned int sourceIndex = leavesOutNodes ? cloneIndices[childIndex] : childIndex;
     for (const InfoEdge& edge : outEdges(node, edgeScratch)) {
       if (*targetIndex != NodeIndexTable::notFound)
-        m_leafNodes[childIndex]->addOutEdge(*m_leafNodes[*targetIndex], edge.flow);
+        m_leafNodes[sourceIndex]->addOutEdge(*m_leafNodes[*targetIndex], edge.flow);
       ++targetIndex;
     }
     ++childIndex;
@@ -2915,18 +3023,21 @@ void InfomapBase::init()
 }
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
+bool InfomapBase::isLossyNoiseModule(const InfoNode& module) const
+{
+  // A module is noise iff its naming overhead exceeds the priced dynamics it covers.
+  const double loss = infomath::plogp(module.data.flow) - module.lossyFlowLogFlow;
+  return loss > lossyLambda * module.lossyEntropy + 1e-12;
+}
+
 std::vector<unsigned int> InfomapBase::noiseTopModules() const
 {
   std::vector<unsigned int> noise;
   if (!lossy)
     return noise;
-  // A module is noise iff its naming overhead exceeds the priced dynamics it covers:
-  // l_i = plogp(P_i) - sum_alpha plogp(p_alpha) > lambda * H_i. The per-module leaf
-  // sums (P_i, F_i, H_i) are carried on the module node by consolidateModules.
   unsigned int index = 1;
   for (const InfoNode& module : m_root) {
-    const double loss = infomath::plogp(module.data.flow) - module.lossyFlowLogFlow;
-    if (loss > lossyLambda * module.lossyEntropy + 1e-12)
+    if (isLossyNoiseModule(module))
       noise.push_back(index);
     ++index;
   }
@@ -2988,6 +3099,9 @@ void InfomapBase::hierarchicalPartition()
   const auto depth = maxTreeDepth();
   if (depth > 2) {
     Console::detail(1, "continuing from a tree with {} levels", depth);
+    // There was no coarse-tuning, so no leaf node has a sub-module
+    m_searchedModules = {};
+    storeSubModules();
 
     if (fastHierarchicalSolution == 0) {
       Console::detail(1, "removing sub modules");
@@ -3174,6 +3288,9 @@ void InfomapBase::partition()
   double oldCodelength = initialCodelength;
 
   m_tuneIterationIndex = 0;
+  m_haveSuperModuleSearch = false;
+  m_fineTuned = {};
+  m_searchedModules = {};
   // A single node is never moved, so findTopModulesRepeatedly never initialises the
   // objective's terms for it, and the run reported 0 instead of the codelength of the
   // tree it returns, including the term for the number of modules (#1293).
@@ -3227,18 +3344,28 @@ void InfomapBase::partition()
     newCodelength = getCodelength();
     compression = oldCodelength < 1e-16 ? 0.0 : (oldCodelength - newCodelength) / oldCodelength;
     bool isImprovement = newCodelength <= oldCodelength - minimumCodelengthImprovement && newCodelength < oldCodelength - initialCodelength * minimumRelativeTuneIterationImprovement;
-    if (!isImprovement) {
-      // Make sure coarse-tuning have been tried
-      if (coarseTuned)
-        break;
-    } else {
+    if (isImprovement) {
       oldCodelength = newCodelength;
+    } else if (coarseTuned) {
+      // Neither fine-tuning nor coarse-tuning shortens the code any more
+      if (!isMainInfomap() || mergeSuperModules() == 0)
+        break;
+      // Tuning starts over from the merged modules
+      newCodelength = getCodelength();
+      compression = oldCodelength < 1e-16 ? 0.0 : (oldCodelength - newCodelength) / oldCodelength;
+      oldCodelength = newCodelength;
+      coarseTuned = false;
+      doFineTune = false; // Flipped below, so fine-tune next
     }
     prettyCompression.push_back(logPercent(compression * 100));
     if (isLogVisible())
       progress.update(fmt::format(FMT_STRING("working… codelength {} · {} modules"), logText(getCodelength()), numTopModules()));
     doFineTune = !doFineTune;
   }
+
+  m_fineTuned = {};
+  storeSubModules();
+  m_searchedModules = {};
 
   std::string nonTrivialSummary;
   if (m_numNonTrivialTopModules != numTopModules())
@@ -3282,19 +3409,21 @@ void InfomapBase::partition()
     // its tree and codelengths.
     if (isMainInfomap()) {
       setActiveNetworkFromLeafs();
-      initPartition();
-      std::vector<unsigned int> oneModule(numLeafNodes(), 0);
-      moveActiveNodesToPredefinedModules(oneModule);
+      initPartitionFrom(std::vector<unsigned int>(numLeafNodes(), 0));
     }
 
   } else {
-    // Set consolidated cluster index on nodes and modules
-    for (auto clusterIt = m_root.begin_tree(); !clusterIt.isEnd(); ++clusterIt) {
-      clusterIt->index = clusterIt.moduleIndex();
+    // Set consolidated cluster index on nodes and modules, and calculate the codelength of
+    // each module
+    if (indexTwoLevelTree()) {
+      for (auto& module : m_root)
+        module.codelength = calcCodelength(module);
+    } else {
+      for (auto clusterIt = m_root.begin_tree(); !clusterIt.isEnd(); ++clusterIt) {
+        clusterIt->index = clusterIt.moduleIndex();
+      }
+      calcCodelengthOnTree(root(), false);
     }
-
-    // Calculate individual module codelengths and store on the modules
-    calcCodelengthOnTree(root(), false);
     m_root.codelength = getIndexCodelength();
     m_hierarchicalCodelength = getCodelength();
   }
@@ -3792,10 +3921,43 @@ void InfomapBase::findTopModulesRepeatedly(unsigned int maxLevels)
     ++m_aggregationLevel;
   }
   m_aggregationLevel = 0;
+  gatherTopModules();
 
   m_numNonTrivialTopModules = calculateNumNonTrivialTopModules();
 
   Console::detail(1, 2, "iter {}: codelength {} {} {}, {} modules ({} non-trivial); passes ({}*loops): {}", m_tuneIterationIndex + 1, initialCodelength, Console::arrow(), codelengthText(), numTopModules(), m_numNonTrivialTopModules, m_isCoarseTune ? "modules" : "nodes", io::stringify(passList, ", "));
+}
+
+void InfomapBase::gatherTopModules()
+{
+  constexpr std::size_t minFreeNodes = 10000;
+  if (m_nodePool.freeCount() < std::max<std::size_t>(minFreeNodes, numLeafNodes() / 8) || !haveModules())
+    return;
+  std::vector<InfoNode*> modules;
+  modules.reserve(numTopModules());
+  for (InfoNode& module : m_root) {
+    module.index = static_cast<unsigned int>(modules.size());
+    modules.push_back(&module);
+  }
+  m_nodePool.startChunk(modules.size());
+  std::vector<InfoNode*> oldModules = modules;
+  for (auto& module : modules) {
+    InfoNode& old = *module;
+    module = m_nodePool.allocInNewChunk();
+    module->m_pool = &m_nodePool;
+    old.moveTo(*module);
+  }
+  // The old nodes still hold the index that their neighbours need
+  for (InfoNode* module : modules) {
+    for (auto& e : module->outEdges())
+      e.neighbour = modules[e.neighbour->index];
+    for (auto& e : module->inEdges())
+      e.neighbour = modules[e.neighbour->index];
+  }
+  for (InfoNode* module : oldModules)
+    m_nodePool.free(module);
+  m_nodePool.releaseEmptyChunks();
+  setActiveNetworkFromChildrenOfRoot();
 }
 
 // The first part of a search with --multilayer-layerwise-start: find modules as
@@ -3833,7 +3995,7 @@ void InfomapBase::findTopModulesWithinLayers()
   // The same modules, now priced on all edges
   checkCodelength(codelengthWithinLayers, getCodelength(), "the search within the layers");
 #endif
-  root().replaceChildrenWithGrandChildren();
+  removeTopModulesOfLeafNodes();
   consolidateModules(false);
   checkInvariants(m_root, "the search within the layers");
 }
@@ -3841,12 +4003,14 @@ void InfomapBase::findTopModulesWithinLayers()
 void InfomapBase::moveLeafNodesToTopModules()
 {
   setActiveNetworkFromLeafs();
-  initPartition();
 
   // Make sure module nodes have correct index //TODO: Assume always correct here?
   unsigned int moduleIndex = 0;
+  std::vector<FlowData> moduleFlow;
+  moduleFlow.reserve(numTopModules());
   for (auto& module : m_root) {
     module.index = moduleIndex++;
+    moduleFlow.push_back(module.data);
   }
 
   // Put leaf modules in existing modules
@@ -3854,7 +4018,52 @@ void InfomapBase::moveLeafNodesToTopModules()
   for (unsigned int i = 0; i < numLeafNodes(); ++i) {
     modules[i] = m_leafNodes[i]->parent->index;
   }
-  moveActiveNodesToPredefinedModules(modules);
+  initPartitionFrom(modules, moduleFlow);
+}
+
+bool InfomapBase::indexTwoLevelTree() noexcept
+{
+  unsigned int moduleIndex = 0;
+  for (auto& module : m_root)
+    module.index = moduleIndex++;
+  m_root.index = 0;
+  for (InfoNode* leaf : m_leafNodes) {
+    if (leaf->parent->parent != &m_root)
+      return false;
+    leaf->index = leaf->parent->index;
+  }
+  return true;
+}
+
+void InfomapBase::removeTopModulesOfLeafNodes() noexcept
+{
+  for (InfoNode* leaf : m_leafNodes)
+    leaf->parent = &m_root;
+  for (InfoNode* module = m_root.firstChild; module != nullptr;) {
+    InfoNode* next = module->next;
+    module->destroyLifted();
+    module = next;
+  }
+  m_root.releaseChildren();
+}
+
+void InfomapBase::leaveOutSettledLeafs(const std::vector<unsigned int>& modules)
+{
+  if (m_fineTuned.modules.empty())
+    return;
+  const auto sameModules = m_fineTuned.modules.findSameModules(modules);
+  const auto isChanged = [&](unsigned int module) { return sameModules[module] == ModuleSnapshot::none(); };
+  const auto isBesideChanged = [&](InfoNode::edge_iterator_wrapper edges) {
+    return std::any_of(edges.begin(), edges.end(), [&](const InfoEdge& e) { return isChanged(e.neighbour->index); });
+  };
+  EdgeScratch edgeScratch;
+  std::vector<bool> toVisit(numLeafNodes());
+  for (unsigned int i = 0; i < numLeafNodes(); ++i) {
+    InfoNode& leaf = *m_leafNodes[i];
+    toVisit[i] = isChanged(modules[i]) || m_fineTuned.isUnsettled[i]
+        || isBesideChanged(outEdges(leaf, edgeScratch)) || isBesideChanged(inEdges(leaf, edgeScratch));
+  }
+  m_optimizer->setNodesToVisit(toVisit);
 }
 
 unsigned int InfomapBase::fineTune()
@@ -3867,13 +4076,23 @@ unsigned int InfomapBase::fineTune()
   Log(3).print(" -> moved to codelength {} in {} existing modules. Try tuning...\n", codelengthText(), numActiveModules());
 
   // Continue to optimize from there to tune leaf nodes
+  std::vector<unsigned int> modules(numLeafNodes());
+  const auto readModules = [&]() {
+    for (unsigned int i = 0; i < numLeafNodes(); ++i)
+      modules[i] = m_leafNodes[i]->index;
+  };
+  readModules();
+  leaveOutSettledLeafs(modules);
   unsigned int numEffectiveLoops = optimizeActiveNetwork();
+  readModules();
+  m_fineTuned.modules.store(std::move(modules));
+  m_fineTuned.isUnsettled = m_optimizer->nodesToVisit();
   if (numEffectiveLoops == 0) {
     restoreConsolidatedOptimizationPointIfNoImprovement();
     Log(4) << "Fine-tune didn't improve solution, restoring last.\n";
   } else {
     // Delete existing modules and consolidate fine-tuned modules
-    root().replaceChildrenWithGrandChildren();
+    removeTopModulesOfLeafNodes();
     consolidateModules(false);
     checkInvariants(m_root, "fine-tuning");
     Log(4).print("Fine-tune done in {} effective loops to codelength {} in {} modules.\n", numEffectiveLoops, codelengthText(), numTopModules());
@@ -3882,9 +4101,9 @@ unsigned int InfomapBase::fineTune()
   return numEffectiveLoops;
 }
 
-unsigned int InfomapBase::findSubModules(InfoNode& module)
+unsigned int InfomapBase::findSubModules(InfoNode& module, unsigned int* subModules)
 {
-  InfomapBase& subInfomap = getSubInfomap(module)
+  InfomapBase& subInfomap = getCoarseTuneSubInfomap(module)
                                 .setTwoLevel(true)
                                 .setTuneIterationLimit(1);
   // Free the sub-Infomap on interrupt before unwinding.
@@ -3895,14 +4114,72 @@ unsigned int InfomapBase::findSubModules(InfoNode& module)
     throw;
   }
 
-  auto child = module.begin_child();
-  for (auto* leaf : subInfomap.leafNodes()) {
-    child->index = leaf->index;
-    ++child;
-  }
+  for (const auto* leaf : subInfomap.leafNodes())
+    *subModules++ = leaf->index;
   const unsigned int numSubModules = subInfomap.numTopModules();
   module.disposeInfomap();
   return numSubModules;
+}
+
+void InfomapBase::storeSubModules()
+{
+  for (InfoNode* leaf : m_leafNodes)
+    leaf->subModule = InfoNode::noSubModule;
+  unsigned int moduleIndexOffset = 0;
+  for (const auto& module : m_searchedModules.modules) {
+    for (unsigned int k = module.start; k < module.start + module.size; ++k)
+      m_leafNodes[m_searchedModules.leaves[k]]->subModule = m_searchedModules.subModules[k] + moduleIndexOffset;
+    moduleIndexOffset += module.numSubModules;
+  }
+}
+
+std::vector<unsigned int> InfomapBase::reuseSubModules(const std::vector<InfoNode*>& modules, SearchedModules& searched)
+{
+  const auto last = std::move(m_searchedModules);
+  m_searchedModules = {};
+  std::vector<const SearchedModules::Module*> lastModuleOfLeaf(last.leaves.size(), nullptr);
+  for (const auto& module : last.modules) {
+    for (unsigned int k = module.start; k < module.start + module.size; ++k)
+      lastModuleOfLeaf[last.leaves[k]] = &module;
+  }
+
+  const auto findLast = [&](const SearchedModules::Module& module) -> const SearchedModules::Module* {
+    // With an engine of the host, a search from the same start can draw other numbers
+    if (last.modules.empty() || m_rand.hasCustomEngine())
+      return nullptr;
+    const auto leaves = searched.leaves.cbegin() + module.start;
+    const auto* lastModule = lastModuleOfLeaf[*leaves];
+    // A search depends on the leaf nodes, their order and the flow of the module, which is a
+    // running sum: another way to the same leaf nodes can have rounded it differently
+    if (lastModule->size != module.size || std::memcmp(&lastModule->data, &module.data, sizeof(FlowData)) != 0
+        || !std::equal(leaves, leaves + module.size, last.leaves.cbegin() + lastModule->start))
+      return nullptr;
+    return lastModule;
+  };
+
+  std::vector<unsigned int> toSearch;
+  for (unsigned int i = 0; i < modules.size(); ++i) {
+    auto& module = searched.modules[i];
+    // Don't search for sub-modules in too small modules, which are one sub-module of index 0
+    if (module.size < 2)
+      continue;
+    const auto* lastModule = findLast(module);
+    if (lastModule == nullptr) {
+      toSearch.push_back(i);
+      continue;
+    }
+    module.numSubModules = lastModule->numSubModules;
+    const auto lastSubModules = last.subModules.cbegin() + lastModule->start;
+    std::copy(lastSubModules, lastSubModules + module.size, searched.subModules.begin() + module.start);
+#if INFOMAP_CHECK_INVARIANTS
+    std::vector<unsigned int> subModules(module.size);
+    if (findSubModules(*modules[i], subModules.data()) != module.numSubModules)
+      throw InfomapError(ExitCode::InternalError, "A module searched again has another number of sub-modules than the ones reused");
+    if (!std::equal(subModules.cbegin(), subModules.cend(), lastSubModules))
+      throw InfomapError(ExitCode::InternalError, "A module searched again has other sub-modules than the ones reused");
+#endif
+  }
+  return toSearch;
 }
 
 unsigned int InfomapBase::coarseTune()
@@ -3920,20 +4197,26 @@ unsigned int InfomapBase::coarseTune()
   modules.reserve(numTopModules());
   for (auto& module : m_root)
     modules.push_back(&module);
-  std::vector<unsigned int> numSubModules(modules.size(), 1);
-  std::vector<unsigned int> searchOrder;
-  for (unsigned int i = 0; i < modules.size(); ++i) {
-    // Don't search for sub-modules in too small modules
-    if (modules[i]->childDegree() < 2) {
-      for (auto& child : *modules[i])
-        child.index = 0;
-    } else {
-      searchOrder.push_back(i);
-    }
+
+  // The modules as they are now, for this coarse-tuning and the next
+  for (unsigned int i = 0; i < numLeafNodes(); ++i)
+    m_leafNodes[i]->index = i;
+  SearchedModules searched;
+  searched.modules.reserve(modules.size());
+  unsigned int numLeavesListed = 0;
+  for (const auto* module : modules) {
+    searched.modules.push_back({ numLeavesListed, module->childDegree(), 1, module->data });
+    numLeavesListed += module->childDegree();
   }
-  std::sort(searchOrder.begin(), searchOrder.end(), [&modules](unsigned int a, unsigned int b) {
-    const auto degreeA = modules[a]->childDegree();
-    const auto degreeB = modules[b]->childDegree();
+  searched.leaves.resize(numLeavesListed);
+  listChildIndices(modules, searched.leaves);
+  searched.subModules.assign(numLeavesListed, 0);
+
+  // Tuning leaves many modules as they were, and those have the same sub-modules as last time
+  auto searchOrder = reuseSubModules(modules, searched);
+  std::sort(searchOrder.begin(), searchOrder.end(), [&searched](unsigned int a, unsigned int b) {
+    const auto degreeA = searched.modules[a].size;
+    const auto degreeB = searched.modules[b].size;
     return degreeA > degreeB || (degreeA == degreeB && a < b);
   });
 
@@ -3953,7 +4236,17 @@ unsigned int InfomapBase::coarseTune()
       recordTeamSize(static_cast<unsigned int>(omp_get_num_threads()));
 #endif
       Log::ScopedMute muteWorker(isMain);
-      numSubModules[moduleIndex] = findSubModules(*modules[moduleIndex]);
+      auto& module = searched.modules[moduleIndex];
+      // The search starts by reading the nodes one after the other along the list of
+      // siblings, each from another place in memory. Ask for them all at once instead.
+      if (module.size <= maxNodesToPrefetch) {
+        const auto* leaves = &searched.leaves[module.start];
+        for (unsigned int k = 0; k < module.size; ++k)
+          m_leafNodes[leaves[k]]->prefetchAll();
+        for (unsigned int k = 0; k < module.size; ++k)
+          m_leafNodes[leaves[k]]->prefetchEdges();
+      }
+      module.numSubModules = findSubModules(*modules[moduleIndex], &searched.subModules[module.start]);
     } catch (...) {
       errors[moduleIndex] = std::current_exception();
     }
@@ -3965,23 +4258,19 @@ unsigned int InfomapBase::coarseTune()
   }
 
   // Number the sub-modules over all modules
-  unsigned int moduleIndexOffset = 0;
-  for (unsigned int i = 0; i < modules.size(); ++i) {
-    for (auto& child : *modules[i])
-      child.index += moduleIndexOffset;
-    moduleIndexOffset += numSubModules[i];
-  }
-
-  Log(4).print("Move leaf nodes to {} sub-modules... \n", moduleIndexOffset);
-  // Put leaf modules in the calculated sub-modules
   std::vector<unsigned int> subModules(numLeafNodes());
-  for (unsigned int i = 0; i < numLeafNodes(); ++i) {
-    subModules[i] = m_leafNodes[i]->index;
+  unsigned int moduleIndexOffset = 0;
+  for (const auto& module : searched.modules) {
+    for (unsigned int k = module.start; k < module.start + module.size; ++k)
+      subModules[searched.leaves[k]] = searched.subModules[k] + moduleIndexOffset;
+    moduleIndexOffset += module.numSubModules;
   }
+  m_searchedModules = std::move(searched);
 
+  // Put leaf modules in the calculated sub-modules
+  Log(4).print("Move leaf nodes to {} sub-modules... \n", moduleIndexOffset);
   setActiveNetworkFromLeafs();
-  initPartition();
-  moveActiveNodesToPredefinedModules(subModules);
+  initPartitionFrom(subModules);
 
   Log(4).print("Moved to {} modules...\n", numActiveModules());
 
@@ -3993,24 +4282,148 @@ unsigned int InfomapBase::coarseTune()
   Log(4) << "Move sub-modules to former modular structure... \n";
   // Put sub-modules in the former modular structure
   std::vector<unsigned int> formerModules(numTopModules());
+  std::vector<FlowData> formerModuleFlow;
+  formerModuleFlow.reserve(m_searchedModules.modules.size());
+  for (const auto& module : m_searchedModules.modules)
+    formerModuleFlow.push_back(module.data);
   unsigned int iModule = 0;
   for (auto& subModule : m_root) {
     formerModules[iModule++] = subModule.index;
   }
 
   setActiveNetworkFromChildrenOfRoot();
-  initPartition();
-  // Move sub-modules to former modular structure
-  moveActiveNodesToPredefinedModules(formerModules);
+  initPartitionFrom(formerModules, formerModuleFlow);
 
   Log(4).print("Tune sub-modules from codelength {} in {} modules... \n", codelengthText(), numActiveModules());
+  const double formerCodelength = getCodelength();
   // Continue to optimize from there to tune sub-modules
   unsigned int numEffectiveLoops = optimizeActiveNetwork();
   Log(4).print("Tuned sub-modules in {} effective loops to codelength {} in {} modules.\n", numEffectiveLoops, codelengthText(), numActiveModules());
+  // A loop that doesn't shorten the code has still moved sub-modules, and can lengthen it
+  // by more than the loops before it gained.
+  if (numEffectiveLoops == 0 || getCodelength() > formerCodelength) {
+    numEffectiveLoops = 0;
+    initPartitionFrom(formerModules, formerModuleFlow);
+    Log(4) << "Coarse-tune didn't improve solution, restoring last.\n";
+  }
   consolidateModules(true);
   checkInvariants(m_root, "coarse-tuning");
   Log(4).print("Consolidated tuned sub-modules to codelength {} in {} modules.\n", codelengthText(), numTopModules());
   return numEffectiveLoops;
+}
+
+InfomapBase::SuperModuleSearch InfomapBase::searchSuperModules(bool onlyLinkedModules)
+{
+  SuperModuleSearch search;
+  // A module without links to other modules has no flow in or out, and the search groups
+  // the modules by that flow. Recorded teleportation moves flow between modules without
+  // links, so there every module is searched.
+  const bool leaveOutUnlinked = onlyLinkedModules && !recordsTeleportation();
+  search.superModules.reserve(numTopModules());
+  search.superModuleCodelengths.assign(numTopModules(), 0.0);
+  if (leaveOutUnlinked) {
+    unsigned int numLinkedModules = 0;
+    for (const InfoNode& module : m_root)
+      numLinkedModules += module.degree() > 0 ? 1 : 0;
+    // Nothing to search: every module stays alone
+    if (numLinkedModules < 2) {
+      for (unsigned int i = 0; i < numTopModules(); ++i)
+        search.superModules.push_back(i);
+      search.numSuperModules = numTopModules();
+      return search;
+    }
+  }
+  const bool shouldMuteNestedMainRun = isMainInfomap() && !Log::isThreadMuted();
+  // Unmutes again if superInfomap.run() throws InterruptionError.
+  Log::ScopedSilentRestore restoreSilent(shouldMuteNestedMainRun);
+  if (shouldMuteNestedMainRun)
+    Log::setSilent(true);
+  InfoNode tmp(m_root.data); // Temporary owner for the super Infomap instance
+  auto& superInfomap = getSuperInfomap(tmp)
+                           .setTwoLevel(true);
+  superInfomap.initNetwork(m_root, true, leaveOutUnlinked); //.initSuperNetwork();
+  // No interrupt catch needed: local `tmp` owns the super-Infomap, so
+  // ~InfoNode frees it if run() throws InterruptionError.
+  superInfomap.run();
+  restoreSilent.restore();
+  search.codelength = superInfomap.getCodelength();
+  search.indexCodelength = superInfomap.getIndexCodelength();
+  search.numSuperModules = superInfomap.numTopModules();
+  // The modules left out each stay alone, numbered after the super modules found
+  auto searchedModule = superInfomap.leafNodes().cbegin();
+  for (const InfoNode& module : m_root) {
+    if (leaveOutUnlinked && module.degree() == 0)
+      search.superModules.push_back(search.numSuperModules++);
+    else
+      search.superModules.push_back((*searchedModule++)->index);
+  }
+  for (const InfoNode& superModule : superInfomap.root())
+    search.superModuleCodelengths[superModule.index] = superModule.codelength;
+  return search;
+}
+
+// Fine-tuning and coarse-tuning move one node or one sub-module at a time, and the merge
+// levels one module at a time. All of them stop where no single move shortens the code,
+// also when putting several modules together at once would: pieces of one large sparse
+// group each lose by joining a single other piece and gain by all joining. The super-module
+// search sees that structure, since it searches the network of modules for an index
+// codebook above them. Here its super modules are only candidates: each is priced as one
+// module of the two-level code, and kept if that code gets shorter.
+unsigned int InfomapBase::mergeSuperModules()
+{
+  if (depthOfFirstLeaf() != 2)
+    throw std::logic_error("InfomapBase::mergeSuperModules() called but the tree is not two-level");
+
+  // Two modules can only merge into one, which the one-level codelength already covers
+  const unsigned int numModules = numTopModules();
+  if (numModules < 3)
+    return 0;
+
+  // A multilevel search starts its super levels from this search if nothing merges here:
+  // the modules are then the ones it would search again, with the same result. A two-level
+  // search has no super levels, so its search leaves out the modules without links to
+  // other modules, which are most of the modules in a network of many small components.
+  m_superModuleSearch = searchSuperModules(twoLevel);
+  m_haveSuperModuleSearch = !twoLevel;
+  const auto& superModules = m_superModuleSearch.superModules;
+  const unsigned int numSuperModules = m_superModuleSearch.numSuperModules;
+  if (numSuperModules == 1 || numSuperModules == numModules) {
+    Console::detail(1, 3, "super-merge: no non-trivial super modules found");
+    return 0;
+  }
+
+  setActiveNetworkFromChildrenOfRoot();
+  initPartition();
+  const double codelengthBefore = getCodelength();
+  // A multilevel search can instead keep the modules and put the super module above them
+  // as a level of the hierarchy, which it tries next. There the merge is only for a super
+  // module that codes shorter as one module than as its modules with an index codebook
+  // above them: once some super modules are merged, the search for that level may no
+  // longer find the others.
+  const unsigned int numMerged = mergeActiveNodeGroups(superModules, twoLevel ? nullptr : &m_superModuleSearch.superModuleCodelengths);
+  // Tuning starts over after a merge, so the merges together must gain what a tune iteration
+  // must gain to count as an improvement. Below that the search ends with the modules it has.
+  const bool isImprovement = numMerged > 0 && getCodelength() < codelengthBefore - m_oneLevelCodelength * minimumRelativeTuneIterationImprovement;
+  if (!isImprovement) {
+    if (numMerged > 0)
+      initPartition();
+    restoreConsolidatedOptimizationPointIfNoImprovement(true);
+    Console::detail(1, 3, "super-merge: no improvement from {} super modules", numSuperModules);
+    return 0;
+  }
+  m_haveSuperModuleSearch = false;
+
+  // Apply the kept merges to a fresh partition, so that the codelength terms carry no
+  // rounding from the merges that were tried and undone.
+  std::vector<unsigned int> modules(numModules);
+  for (unsigned int i = 0; i < numModules; ++i)
+    modules[i] = activeNetwork()[i]->index;
+  initPartitionFrom(modules);
+  consolidateModules(true);
+  checkInvariants(m_root, "merging super modules");
+  m_numNonTrivialTopModules = calculateNumNonTrivialTopModules();
+  Console::detail(1, 3, "super-merge: merged the modules of {} super modules {} codelength {}, {} modules", numMerged, Console::arrow(), codelengthText(), numTopModules());
+  return numMerged;
 }
 
 unsigned int InfomapBase::calculateNumNonTrivialTopModules() const
@@ -4058,23 +4471,14 @@ unsigned int InfomapBase::findHierarchicalSuperModules(unsigned int superLevelLi
   // Add index codebooks as long as the code gets shorter
   do {
     Console::detail(1, "super iter {}: searching {} modules", numLevelsCreated + 1, numTopModules());
-    const bool shouldMuteNestedMainRun = isMainInfomap() && !Log::isThreadMuted();
-    // Unmutes again if superInfomap.run() throws InterruptionError (#1134).
-    Log::ScopedSilentRestore restoreSilent(shouldMuteNestedMainRun);
-    if (shouldMuteNestedMainRun)
-      Log::setSilent(true);
-    InfoNode tmp(m_root.data); // Temporary owner for the super Infomap instance
-    auto& superInfomap = getSuperInfomap(tmp)
-                             .setTwoLevel(true);
-    superInfomap.initNetwork(m_root, true); //.initSuperNetwork();
-    // No interrupt catch needed: local `tmp` owns the super-Infomap, so
-    // ~InfoNode frees it if run() throws InterruptionError (#412).
-    superInfomap.run();
-    restoreSilent.restore();
-    double superCodelength = superInfomap.getCodelength();
-    double superIndexCodelength = superInfomap.getIndexCodelength();
+    // The two-level search has done this search already if it ended on merging no super modules
+    const bool haveSearch = m_haveSuperModuleSearch && m_superModuleSearch.superModules.size() == numTopModules();
+    const SuperModuleSearch search = haveSearch ? std::move(m_superModuleSearch) : searchSuperModules();
+    m_haveSuperModuleSearch = false;
+    double superCodelength = search.codelength;
+    double superIndexCodelength = search.indexCodelength;
 
-    unsigned int numSuperModules = superInfomap.numTopModules();
+    unsigned int numSuperModules = search.numSuperModules;
     bool trivialSolution = numSuperModules == 1 || numSuperModules == numTopModules();
 
     if (trivialSolution) {
@@ -4101,16 +4505,8 @@ unsigned int InfomapBase::findHierarchicalSuperModules(unsigned int superLevelLi
     Console::detail(1, "super iter {}: found {} super modules, codelength {:g} + {:g} + {:g} = {:g}", numLevelsCreated + 1, numSuperModules, superIndexCodelength, superCodelength - superIndexCodelength, workingHierarchicalCodelength - superCodelength, workingHierarchicalCodelength);
 
     // Merge current top modules to two-level solution found in the super Infomap instance.
-    std::vector<unsigned int> modules(numTopModules());
-    unsigned int iModule = 0;
-    for (InfoNode* n : superInfomap.leafNodes()) {
-      modules[iModule++] = n->index;
-    }
-
     setActiveNetworkFromChildrenOfRoot();
-    initPartition();
-    // Move top modules to super modules
-    moveActiveNodesToPredefinedModules(modules);
+    initPartitionFrom(search.superModules);
 
     // Consolidate the dynamic modules without replacing any existing ones.
     consolidateModules(false);
@@ -4555,7 +4951,9 @@ unsigned int InfomapBase::dissolveUnprofitableModules()
     const double parentDelta = infomath::plogp(useAfter) - infomath::plogp(useBefore) + infomath::plogp(m.data.enterFlow) - sumEnterLogEnter;
     return m.codelength - parentDelta;
   };
-  constexpr double roundingMargin = 1e-9;
+  // Has to be smaller than minimumCodelengthImprovement (1e-10 by default). Many modules
+  // gain nothing at all, and with a larger margin each of them reads the whole parent.
+  constexpr double roundingMargin = 5e-11;
 
   struct Candidate {
     double gain;
@@ -4591,12 +4989,18 @@ unsigned int InfomapBase::dissolveUnprofitableModules()
   };
 
   // Every module term current, root included: the gains read node.codelength.
-  const double codelengthBefore = calcCodelengthOnTree(root(), true);
+  // This is calcCodelengthOnTree(), which would read the whole tree once more.
+  double codelengthBefore = 0.0;
   std::vector<InfoNode*> modules;
   for (auto& node : m_root.infomapTree()) {
-    if (!node.isLeaf() && !node.isRoot())
+    if (node.isLeaf())
+      continue;
+    node.codelength = calcCodelength(node);
+    codelengthBefore += node.codelength;
+    if (!node.isRoot())
       modules.push_back(&node);
   }
+  codelengthBefore += calcTreeCodelengthCost(m_root.childDegree());
   // Collected first: offer() splices the chain the tree iterator is walking.
   for (InfoNode* module : modules)
     offer(*module);
@@ -4795,7 +5199,14 @@ void InfomapBase::partitionModule(InfoNode& module, unsigned int level, detail::
 
   // If only trivial substructure is to be found, no need to create infomap instance to find sub-module structures.
   if (module.childDegree() <= 2) {
-    module.codelength = calcCodelength(module);
+    record.leafCodelength = module.codelength;
+    return;
+  }
+
+  // The last coarse-tuning searched these nodes on their own too, and kept them together
+  const unsigned int firstSubModule = module.firstChild->subModule;
+  if (firstSubModule != InfoNode::noSubModule
+      && std::all_of(module.begin_child(), module.end_child(), [firstSubModule](const InfoNode& child) { return child.subModule == firstSubModule; })) {
     record.leafCodelength = module.codelength;
     return;
   }
@@ -4872,16 +5283,14 @@ void InfomapBase::partitionModule(InfoNode& module, unsigned int level, detail::
   {
     std::vector<std::unique_ptr<InfoNode>> ownedSubModules;
     ownedSubModules.reserve(numSubModulesQueued);
-    std::unordered_map<const InfoNode*, InfoNode*> cloneToMaterialized;
-    cloneToMaterialized.reserve(numSubModulesQueued);
     for (unsigned int k = 0; k < numSubModulesQueued; ++k) {
-      const InfoNode* cloneSubModule = subQueue[k];
+      InfoNode* cloneSubModule = subQueue[k];
+      cloneSubModule->index = k; // To find the new node from the old, which is about to go
       ownedSubModules.push_back(std::make_unique<InfoNode>(cloneSubModule->data));
       InfoNode* newSubModule = ownedSubModules.back().get();
       newSubModule->codelength = cloneSubModule->codelength;
       // So the materialized node is equivalent to the lazy sub-Infomap module node.
       copyModuleAggregates(*newSubModule, *cloneSubModule);
-      cloneToMaterialized[cloneSubModule] = newSubModule;
       materializedSubModules[k] = newSubModule;
     }
 
@@ -4899,15 +5308,22 @@ void InfomapBase::partitionModule(InfoNode& module, unsigned int level, detail::
     if (cloneLeaves.size() != originalLeaves.size())
       throw std::logic_error("InfomapBase::partitionModuleRecursively(): sub-Infomap leaf count does not match the module's original leaves");
     std::vector<InfoNode*> leafParents(originalLeaves.size());
-    for (std::size_t i = 0; i < originalLeaves.size(); ++i)
-      leafParents[i] = cloneToMaterialized.at(cloneLeaves[i]->parent);
+    for (std::size_t i = 0; i < originalLeaves.size(); ++i) {
+      const InfoNode* cloneSubModule = cloneLeaves[i]->parent;
+      if (cloneSubModule->index >= numSubModulesQueued || subQueue[cloneSubModule->index] != cloneSubModule)
+        throw std::logic_error("InfomapBase::partitionModuleRecursively(): a leaf of the sub-Infomap is not in one of its top modules");
+      leafParents[i] = materializedSubModules[cloneSubModule->index];
+    }
 
     faultinjection::inject(faultinjection::Site::RecursiveMaterialize);
 
     // Nothing below throws until the sub-Infomap is disposed.
     module.releaseChildren();
-    for (std::size_t i = 0; i < originalLeaves.size(); ++i)
+    for (std::size_t i = 0; i < originalLeaves.size(); ++i) {
       leafParents[i]->addChild(originalLeaves[i]);
+      if (cloneLeaves[i]->subModule != InfoNode::noSubModule)
+        originalLeaves[i]->subModule = cloneLeaves[i]->subModule;
+    }
     for (auto& newSubModule : ownedSubModules)
       module.addChild(newSubModule.release());
 
@@ -4978,7 +5394,11 @@ unsigned int printPerLevelCodelength(const InfoNode& parent, std::ostream& out)
 {
   std::vector<detail::PerLevelStat> perLevelStats;
   aggregatePerLevelCodelength(parent, perLevelStats);
+  return printPerLevelCodelength(perLevelStats, out);
+}
 
+unsigned int printPerLevelCodelength(const std::vector<detail::PerLevelStat>& perLevelStats, std::ostream& out)
+{
   unsigned int numLevels = perLevelStats.size();
 
   std::vector<std::vector<std::string>> rows;

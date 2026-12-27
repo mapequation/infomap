@@ -62,6 +62,9 @@ public:
 
   void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
 
+  using StartsFromModules = std::true_type;
+  void initPartition(std::vector<InfoNode*>& nodes, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int numModules);
+
   // ===================================================
   // Codelength
   // ===================================================
@@ -71,9 +74,29 @@ public:
   // No partition-level term of its own; see MapEquation::calcTreeCodelengthCost.
   using Base::calcTreeCodelengthCost;
 
+  // The first physical nodes of a node: their list, the modules that hold them and those modules' data
+  INFOMAP_ALWAYS_INLINE void prefetchMemoryContributions(const InfoNode& node, unsigned int step) const
+  {
+    const auto* physicalNodes = node.physicalNodes.begin();
+    if (step == 0) {
+      INFOMAP_PREFETCH(physicalNodes);
+      return;
+    }
+    const unsigned int count = std::min(node.physicalNodes.size(), 8u);
+    for (unsigned int i = 0; i < count; ++i) {
+      const auto& modules = m_physToModuleToMemNodes[physicalNodes[i].physNodeIndex];
+      if (step == 1)
+        INFOMAP_PREFETCH(&modules);
+      else
+        INFOMAP_PREFETCH(modules.data());
+    }
+  }
+
   void addMemoryContributions(InfoNode& current, DeltaFlowDataType& oldModuleDelta, VectorMap<DeltaFlowDataType>& moduleDeltaFlow);
 
   using Base::addTeleportationFlow;
+
+  using Base::countsTeleportation;
 
   double getDeltaCodelengthOnMovingNode(InfoNode& current,
                                         DeltaFlowDataType& oldModuleDelta,
@@ -82,6 +105,23 @@ public:
                                         std::vector<unsigned int>& moduleMembers);
 
   using Base::hoistOldSide;
+
+  using Base::boundsDeltaCodelength;
+
+  double lowerBoundOfDeltaCodelength(const DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlowDataType& newModuleDelta, const std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>& moduleMembers) const
+  {
+    const double delta_nodeFlow_log_nodeFlow = oldModuleDelta.sumDeltaPlogpPhysFlow + newModuleDelta.sumDeltaPlogpPhysFlow + oldModuleDelta.sumPlogpPhysFlow - newModuleDelta.sumPlogpPhysFlow;
+    return Base::lowerBoundOfDeltaCodelength(oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers) - delta_nodeFlow_log_nodeFlow;
+  }
+
+  void lowerBoundsOfDeltaCodelength(const DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlowDataType* deltas, const unsigned int* order, unsigned int count, const std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>& moduleMembers, double* bounds) const
+  {
+    Base::lowerBoundsOfDeltaCodelength(oldModuleDelta, oldSide, deltas, order, count, moduleFlowData, moduleMembers, bounds);
+    for (unsigned int k = 0; k < count; ++k) {
+      const DeltaFlowDataType& move = deltas[order[k]];
+      bounds[k] -= oldModuleDelta.sumDeltaPlogpPhysFlow + move.sumDeltaPlogpPhysFlow + oldModuleDelta.sumPlogpPhysFlow - move.sumPlogpPhysFlow;
+    }
+  }
 
   double getDeltaCodelengthOnMovingNodeHoisted(InfoNode& current,
                                                DeltaFlowDataType& oldModuleDelta,

@@ -14,7 +14,6 @@
 #include "../utils/format.h"
 
 #include <vector>
-#include <set>
 #include <map>
 #include <limits>
 #include <utility>
@@ -71,6 +70,43 @@ void MemMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<Mo
   calculateCodelength(nodes, moduleFlowData);
 }
 
+void MemMapEquation::initPartition(std::vector<InfoNode*>& nodes, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int /*numModules*/)
+{
+  initPartitionOfPhysicalNodes(nodes);
+  calculateCodelengthTerms(moduleFlowData);
+  calculateNodeFlow_log_nodeFlow();
+  calculateCodelengthFromCodelengthTerms();
+}
+
+namespace {
+
+  // Numbers the physical nodes of a network from zero, by ascending id
+  class PhysicalNodeIndices {
+  public:
+    explicit PhysicalNodeIndices(std::vector<unsigned int> ids) : m_ids(std::move(ids))
+    {
+      std::sort(m_ids.begin(), m_ids.end());
+      m_ids.erase(std::unique(m_ids.begin(), m_ids.end()), m_ids.end());
+      m_areConsecutive = m_ids.empty() || m_ids.back() - m_ids.front() + 1 == m_ids.size();
+    }
+
+    unsigned int size() const { return static_cast<unsigned int>(m_ids.size()); }
+
+    // Whether each id is its own index
+    bool areTheIds() const { return m_ids.empty() || (m_areConsecutive && m_ids.front() == 0); }
+
+    unsigned int operator[](unsigned int id) const
+    {
+      return m_areConsecutive ? id - m_ids.front() : static_cast<unsigned int>(std::lower_bound(m_ids.begin(), m_ids.end(), id) - m_ids.begin());
+    }
+
+  private:
+    std::vector<unsigned int> m_ids;
+    bool m_areConsecutive = true;
+  };
+
+} // namespace
+
 void MemMapEquation::initPhysicalNodes(InfoNode& root)
 {
   bool notInitiatedOnRoot = root.physicalNodes.empty();
@@ -105,31 +141,15 @@ void MemMapEquation::initPhysicalNodes(InfoNode& root)
   bool notInitiatedOnLeafNodes = firstLeafIt->physicalNodes.empty();
   if (notInitiatedOnLeafNodes) {
     Log(3) << "MemMapEquation::initPhysicalNodesOnOriginalNetwork()...\n";
-    std::set<unsigned int> setOfPhysicalNodes;
-    unsigned int maxPhysicalId = 0;
-    unsigned int minPhysicalId = std::numeric_limits<unsigned int>::max();
-    for (auto it(root.begin_leaf_nodes()); !it.isEnd(); ++it) {
-      InfoNode& node = *it;
-      setOfPhysicalNodes.insert(node.physicalId);
-      maxPhysicalId = std::max(maxPhysicalId, node.physicalId);
-      minPhysicalId = std::min(minPhysicalId, node.physicalId);
-    }
-
-    m_numPhysicalNodes = setOfPhysicalNodes.size();
-
-    // Re-index physical nodes if necessary
-    std::map<unsigned int, unsigned int> toZeroBasedIndex;
-    if (maxPhysicalId - minPhysicalId + 1 > m_numPhysicalNodes) {
-      unsigned int zeroBasedPhysicalId = 0;
-      for (unsigned int physIndex : setOfPhysicalNodes) {
-        toZeroBasedIndex.insert(std::make_pair(physIndex, zeroBasedPhysicalId++));
-      }
-    }
+    std::vector<unsigned int> physicalIds;
+    for (auto it(root.begin_leaf_nodes()); !it.isEnd(); ++it)
+      physicalIds.push_back(it->physicalId);
+    const PhysicalNodeIndices indices(std::move(physicalIds));
+    m_numPhysicalNodes = indices.size();
 
     for (auto it(root.begin_leaf_nodes()); !it.isEnd(); ++it) {
       InfoNode& node = *it;
-      unsigned int zeroBasedIndex = !toZeroBasedIndex.empty() ? toZeroBasedIndex[node.physicalId] : (node.physicalId - minPhysicalId);
-      node.physicalNodes.emplace_back(zeroBasedIndex, node.data.flow);
+      node.physicalNodes.emplace_back(indices[node.physicalId], node.data.flow);
     }
 
     // If leaf nodes were not directly under root, make sure modules have
@@ -157,36 +177,19 @@ void MemMapEquation::initPhysicalNodes(InfoNode& root)
     if (depth == 1) {
       // new sub-network
       Log(3) << "MemMapEquation::initPhysicalNodesOnSubNetwork()...\n";
-      std::set<unsigned int> setOfPhysicalNodes;
-      unsigned int maxPhysNodeIndex = 0;
-      unsigned int minPhysNodeIndex = std::numeric_limits<unsigned int>::max();
-
-      // Collect all physical nodes in this sub network
+      std::vector<unsigned int> physNodeIndices;
       for (InfoNode& node : root) {
-        for (PhysData& physData : node.physicalNodes) {
-          setOfPhysicalNodes.insert(physData.physNodeIndex);
-          maxPhysNodeIndex = std::max(maxPhysNodeIndex, physData.physNodeIndex);
-          minPhysNodeIndex = std::min(minPhysNodeIndex, physData.physNodeIndex);
-        }
+        for (PhysData& physData : node.physicalNodes)
+          physNodeIndices.push_back(physData.physNodeIndex);
       }
-
-      m_numPhysicalNodes = setOfPhysicalNodes.size();
+      const PhysicalNodeIndices indices(std::move(physNodeIndices));
+      m_numPhysicalNodes = indices.size();
 
       // Re-index physical nodes if needed (not required when reconstructing tree)
-      if (maxPhysNodeIndex >= m_numPhysicalNodes) {
-        std::map<unsigned int, unsigned int> toZeroBasedIndex;
-        if (maxPhysNodeIndex - minPhysNodeIndex + 1 > m_numPhysicalNodes) {
-          unsigned int zeroBasedPhysicalId = 0;
-          for (unsigned int physIndex : setOfPhysicalNodes) {
-            toZeroBasedIndex.insert(std::make_pair(physIndex, zeroBasedPhysicalId++));
-          }
-        }
-
+      if (!indices.areTheIds()) {
         for (InfoNode& node : root) {
-          for (PhysData& physData : node.physicalNodes) {
-            unsigned int zeroBasedIndex = !toZeroBasedIndex.empty() ? toZeroBasedIndex[physData.physNodeIndex] : (physData.physNodeIndex - minPhysNodeIndex);
-            physData.physNodeIndex = zeroBasedIndex;
-          }
+          for (PhysData& physData : node.physicalNodes)
+            physData.physNodeIndex = indices[physData.physNodeIndex];
         }
       }
     } else {
@@ -212,12 +215,14 @@ void MemMapEquation::initPhysicalNodes(InfoNode& root)
 void MemMapEquation::initPartitionOfPhysicalNodes(std::vector<InfoNode*>& nodes)
 {
   Log(4) << "MemMapEquation::initPartitionOfPhysicalNodes()...\n";
-  m_physToModuleToMemNodes.clear();
+  // Keep the memory of the lists, which a trial fills again many times
   m_physToModuleToMemNodes.resize(m_numPhysicalNodes);
+  for (auto& moduleToMemNodes : m_physToModuleToMemNodes)
+    moduleToMemNodes.clear();
 
   for (auto& n : nodes) {
     InfoNode& node = *n;
-    unsigned int moduleIndex = node.index; // Assume unique module index for all nodes in this initiation phase
+    unsigned int moduleIndex = node.index;
 
     for (PhysData& physData : node.physicalNodes) {
       m_physToModuleToMemNodes[physData.physNodeIndex].emplace_back(moduleIndex, 1, physData.sumFlowFromM2Node);
@@ -226,8 +231,28 @@ void MemMapEquation::initPartitionOfPhysicalNodes(std::vector<InfoNode*>& nodes)
 
   // Keep each physical node's entries sorted by module id; the move and
   // codelength code relies on this for lookups and summation order.
+  const auto byModule = [](const ModuleMemNodes& a, const ModuleMemNodes& b) { return a.module < b.module; };
   for (auto& moduleToMemNodes : m_physToModuleToMemNodes) {
-    std::sort(moduleToMemNodes.begin(), moduleToMemNodes.end(), [](const ModuleMemNodes& a, const ModuleMemNodes& b) { return a.module < b.module; });
+    if (!std::is_sorted(moduleToMemNodes.begin(), moduleToMemNodes.end(), byModule))
+      std::sort(moduleToMemNodes.begin(), moduleToMemNodes.end(), byModule);
+
+    // Sum the nodes that start in the same module
+    auto last = moduleToMemNodes.begin();
+    for (auto it = moduleToMemNodes.begin(); it != moduleToMemNodes.end(); ++it) {
+      if (it == last)
+        continue;
+      if (it->module == last->module) {
+        last->numMemNodes += it->numMemNodes;
+        last->sumFlow += it->sumFlow;
+      } else {
+        *last = ModuleMemNodes(last->module, last->numMemNodes, last->sumFlow);
+        *++last = *it;
+      }
+    }
+    if (last != moduleToMemNodes.end()) {
+      *last = ModuleMemNodes(last->module, last->numMemNodes, last->sumFlow);
+      moduleToMemNodes.erase(last + 1, moduleToMemNodes.end());
+    }
   }
 
   m_memoryContributionsAdded = false;

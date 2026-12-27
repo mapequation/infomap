@@ -18,11 +18,15 @@
 #define INFOMAP_ALWAYS_INLINE __attribute__((always_inline))
 #define INFOMAP_LIKELY(x) __builtin_expect(!!(x), 1)
 #define INFOMAP_UNLIKELY(x) __builtin_expect(!!(x), 0)
+// GCC takes a function that only prefetches for one without effects and drops its calls,
+// so such a function has to be INFOMAP_ALWAYS_INLINE.
+#define INFOMAP_PREFETCH(address) __builtin_prefetch(address)
 #else
 #define INFOMAP_HOT
 #define INFOMAP_ALWAYS_INLINE
 #define INFOMAP_LIKELY(x) (x)
 #define INFOMAP_UNLIKELY(x) (x)
+#define INFOMAP_PREFETCH(address) static_cast<void>(address)
 #endif
 
 #if defined(INFOMAP_USE_SIMD_LOG) && defined(__ARM_NEON) && defined(__aarch64__)
@@ -43,6 +47,59 @@ namespace infomath {
   INFOMAP_HOT INFOMAP_ALWAYS_INLINE inline double plogp(double p)
   {
     return INFOMAP_LIKELY(p > 0.0) ? p * log2(p) : 0.0;
+  }
+
+  // Two doubles that are computed with together, in one register where the target has one of
+  // that size: SSE2, which all x86-64 has, and Neon.
+#if defined(__GNUC__) || defined(__clang__)
+  typedef double DoublePair __attribute__((vector_size(16)));
+#else
+  struct DoublePair {
+    double values[2];
+    double operator[](int i) const { return values[i]; }
+  };
+  inline DoublePair operator+(DoublePair a, DoublePair b) { return { { a[0] + b[0], a[1] + b[1] } }; }
+  inline DoublePair operator-(DoublePair a, DoublePair b) { return { { a[0] - b[0], a[1] - b[1] } }; }
+  inline DoublePair operator*(DoublePair a, DoublePair b) { return { { a[0] * b[0], a[1] * b[1] } }; }
+  inline DoublePair operator/(DoublePair a, DoublePair b) { return { { a[0] / b[0], a[1] / b[1] } }; }
+  inline DoublePair operator*(double a, DoublePair b) { return { { a * b[0], a * b[1] } }; }
+#endif
+
+  // The divisor of a bound below. Alone, it is above zero, as the bound is only taken where it
+  // holds. One of a pair can belong to a flow without a bound, so that must not be zero: the
+  // least divisor where the bound holds, for x > 1e-12, is 2e-24.
+  INFOMAP_ALWAYS_INLINE inline double nonZeroDivisor(double divisor) { return divisor; }
+  INFOMAP_ALWAYS_INLINE inline DoublePair nonZeroDivisor(DoublePair divisor)
+  {
+#if defined(__GNUC__) || defined(__clang__)
+    const DoublePair least { 1e-24, 1e-24 };
+    return divisor > least ? divisor : least;
+#else
+    return { { divisor[0] > 1e-24 ? divisor[0] : 1e-24, divisor[1] > 1e-24 ? divisor[1] : 1e-24 } };
+#endif
+  }
+
+  // Bounds of plogp(x + h) - plogp(x) from plogp(x) without a logarithm, for x > 0 and
+  // x + h >= 0. With u = h / x,
+  //   plogp(x + h) - plogp(x) = h log2(x) + (x + h) log2(1 + u),
+  // and ln(1 + u) <= u (6 + u) / (6 + 4u) for u > -1: the difference is zero at u = 0, and its
+  // derivative, -4u^3 / ((1 + u) (6 + 4u)^2), has the opposite sign of u. The same bound of
+  // -ln(1 + u) = ln(1 - u / (1 + u)) gives ln(1 + u) >= u (6 + 5u) / ((1 + u) (6 + 2u)).
+  // The gap is of the order h^4 / x^3. T is double, or DoublePair for two bounds at once.
+  template <typename T>
+  INFOMAP_HOT INFOMAP_ALWAYS_INLINE inline T plogpGrowthUpperBound(T x, T plogpX, T h)
+  {
+    constexpr double log2e = 1.4426950408889634;
+    const T divisor = 6.0 * x + 4.0 * h;
+    return h * (plogpX * divisor + log2e * (x + h) * (6.0 * x + h)) / nonZeroDivisor(x * divisor);
+  }
+
+  template <typename T>
+  INFOMAP_HOT INFOMAP_ALWAYS_INLINE inline T plogpGrowthLowerBound(T x, T plogpX, T h)
+  {
+    constexpr double log2e = 1.4426950408889634;
+    const T divisor = 6.0 * x + 2.0 * h;
+    return h * (plogpX * divisor + log2e * x * (6.0 * x + 5.0 * h)) / nonZeroDivisor(x * divisor);
   }
 
 #if defined(INFOMAP_AVX2_LOG)
@@ -187,7 +244,7 @@ namespace infomath {
 #endif
   }
 
-  inline double isEqual(double a, double b, double tol = 1e-8)
+  inline bool isEqual(double a, double b, double tol = 1e-8)
   {
     return std::abs(a - b) <= tol;
   }

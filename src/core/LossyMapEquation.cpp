@@ -15,6 +15,7 @@
 #include "../utils/Log.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <limits>
 #include <unordered_map>
 #include <vector>
@@ -67,18 +68,31 @@ void LossyMapEquation::initNetwork(InfoNode& root)
   // so they survive tree rewrites that bypass consolidateModules.
   root.lossyEntropy = 0.0;
   root.lossyFlowLogFlow = 0.0;
-  std::unordered_map<const InfoNode*, double> neighborWeight;
+  //
+  // The weights are summed in the order of the edges. The map is only for lookup: its
+  // iteration order follows the addresses of the nodes, which differ between runs, and
+  // the rounding of the sums would differ with it.
+  std::unordered_map<const InfoNode*, std::size_t> neighborPosition;
+  std::vector<double> neighborWeight;
   for (InfoNode& node : root) {
+    neighborPosition.clear();
     neighborWeight.clear();
+    auto addWeight = [&](const InfoEdge& e) {
+      const auto inserted = neighborPosition.emplace(e.neighbour, neighborWeight.size());
+      if (inserted.second)
+        neighborWeight.push_back(e.flow);
+      else
+        neighborWeight[inserted.first->second] += e.flow;
+    };
     for (const InfoEdge& e : node.outEdges())
-      neighborWeight[e.neighbour] += e.flow;
+      addWeight(e);
     for (const InfoEdge& e : node.inEdges())
-      neighborWeight[e.neighbour] += e.flow;
+      addWeight(e);
     double sumWLogW = 0.0;
     double strength = 0.0;
-    for (const auto& nw : neighborWeight) {
-      sumWLogW += infomath::plogp(nw.second);
-      strength += nw.second;
+    for (double weight : neighborWeight) {
+      sumWLogW += infomath::plogp(weight);
+      strength += weight;
     }
     // h = -sum (w/s) log2 (w/s) = (plogp(s) - sum plogp(w)) / s
     double h = strength > 1e-16 ? (infomath::plogp(strength) - sumWLogW) / strength : 0.0;

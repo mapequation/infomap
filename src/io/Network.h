@@ -192,7 +192,15 @@ private:
   void init();
   void updateDerivedConfig();
 
-  static double calculateJensenShannonDivergence(bool& intersect, const OutLinkMap& layer1OutLinks, double sumOutLinkWeightLayer1, const OutLinkMap& layer2OutLinks, double sumOutLinkWeightLayer2);
+  const unsigned int* findMultilayerNode(unsigned int layerId, unsigned int physicalId) const;
+  unsigned int registerMultilayerNode(StateNode& stateNode, unsigned int layerId, unsigned int physicalId, double weight);
+
+  // The links from a physical node in one layer, null if it has none there. Only valid during
+  // the expansion, which holds the layer networks as nested maps.
+  const OutLinkMap* intraLayerOutLinks(unsigned int layer, unsigned int physId) const;
+  // Add an inter-layer link from the state node, spread over the links its physical node has
+  // in the target layer in proportion to their weights
+  void spreadInterLayerLink(unsigned int stateId, unsigned int physId, unsigned int targetLayer, double weight);
 
   void printSummary();
 };

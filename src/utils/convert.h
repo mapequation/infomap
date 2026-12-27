@@ -55,7 +55,7 @@ namespace io {
   {
     std::ostringstream o;
     if (!(o << x))
-      throw std::runtime_error((o << "stringify(" << x << ")", o.str()));
+      throw std::runtime_error("Can't write a value as text");
     return o.str();
   }
 
@@ -71,14 +71,14 @@ namespace io {
     std::ostringstream o;
     if (cont.empty())
       return "";
-    unsigned int maxIndex = cont.size() - 1;
-    for (unsigned int i = 0; i < maxIndex; ++i) {
+    const auto maxIndex = cont.size() - 1;
+    for (std::size_t i = 0; i < maxIndex; ++i) {
       if (!(o << cont[i]))
-        throw std::runtime_error((o << "stringify(container[" << i << "])", o.str()));
+        throw std::runtime_error("Can't write element " + std::to_string(i) + " of a list as text");
       o << delimiter;
     }
     if (!(o << cont[maxIndex]))
-      throw std::runtime_error((o << "stringify(container[" << maxIndex << "])", o.str()));
+      throw std::runtime_error("Can't write element " + std::to_string(maxIndex) + " of a list as text");
     return o.str();
   }
 

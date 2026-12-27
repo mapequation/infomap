@@ -66,6 +66,9 @@ public:
 
   void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
 
+  using StartsFromModules = std::true_type;
+  void initPartition(std::vector<InfoNode*>& nodes, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int numModules);
+
   // ===================================================
   // Codelength
   // ===================================================
@@ -77,7 +80,11 @@ public:
 
   using Base::addMemoryContributions;
 
+  using Base::prefetchMemoryContributions;
+
   using Base::addTeleportationFlow;
+
+  using Base::countsTeleportation;
 
   double getDeltaCodelengthOnMovingNode(InfoNode& current,
                                         DeltaFlow& oldModuleDelta,
@@ -86,6 +93,25 @@ public:
                                         std::vector<unsigned int>& moduleMembers);
 
   using Base::hoistOldSide;
+
+  // The cost of missing the preferred number of modules, or an entropy correction scaled up,
+  // can be so large that rounding the sum with it takes more than the margin of the bound
+  bool boundsDeltaCodelength() const { return preferredNumModules == 0 && (!useEntropyBiasCorrection || entropyBiasCorrectionMultiplier <= 1); }
+
+  double lowerBoundOfDeltaCodelength(const DeltaFlow& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlow& newModuleDelta, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers) const
+  {
+    const double bound = Base::lowerBoundOfDeltaCodelength(oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers);
+    return useEntropyBiasCorrection ? bound + calcDeltaEntropyBiasCorrection(getDeltaNumModulesIfMoving(oldModuleDelta.module, newModuleDelta.module, moduleMembers)) : bound;
+  }
+
+  void lowerBoundsOfDeltaCodelength(const DeltaFlow& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlow* deltas, const unsigned int* order, unsigned int count, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers, double* bounds) const
+  {
+    Base::lowerBoundsOfDeltaCodelength(oldModuleDelta, oldSide, deltas, order, count, moduleFlowData, moduleMembers, bounds);
+    if (useEntropyBiasCorrection) {
+      for (unsigned int k = 0; k < count; ++k)
+        bounds[k] += calcDeltaEntropyBiasCorrection(getDeltaNumModulesIfMoving(oldModuleDelta.module, deltas[order[k]].module, moduleMembers));
+    }
+  }
 
   double getDeltaCodelengthOnMovingNodeHoisted(InfoNode& current,
                                                DeltaFlow& oldModuleDelta,
@@ -131,6 +157,8 @@ private:
 
   void calculateCodelength(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
 
+  void setNumModules(unsigned int numModules);
+
   using Base::calculateCodelengthTerms;
 
   using Base::calculateCodelengthFromCodelengthTerms;
@@ -144,6 +172,7 @@ private:
   double calcIndexEntropyBiasCorrection(unsigned int numModules) const;
   double calcModuleEntropyBiasCorrection(unsigned int numModules) const;
   double calcEntropyBiasCorrection(unsigned int numModules) const;
+  double calcDeltaEntropyBiasCorrection(int deltaNumModules) const;
 
   // ===================================================
   // Consolidation

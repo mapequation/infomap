@@ -62,6 +62,8 @@ public:
 
   void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
 
+  using StartsFromModules = std::false_type;
+
   // ===================================================
   // Codelength
   // ===================================================
@@ -70,6 +72,8 @@ public:
 
   // No partition-level term of its own; see MapEquation::calcTreeCodelengthCost.
   using Base::calcTreeCodelengthCost;
+
+  using Base::prefetchMemoryContributions;
 
   void addMemoryContributions(InfoNode& current, DeltaFlowDataType& oldModuleDelta, VectorMap<DeltaFlowDataType>& moduleDeltaFlow);
 
@@ -83,6 +87,11 @@ public:
                                         std::vector<unsigned int>& moduleMembers);
 
   using Base::hoistOldSide;
+
+  bool boundsDeltaCodelength() const { return false; }
+
+  using Base::lowerBoundOfDeltaCodelength;
+  using Base::lowerBoundsOfDeltaCodelength;
 
   double getDeltaCodelengthOnMovingNodeHoisted(InfoNode& current,
                                                DeltaFlowDataType& oldModuleDelta,

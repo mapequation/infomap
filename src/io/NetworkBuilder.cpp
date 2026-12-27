@@ -69,7 +69,6 @@ public:
     }
     m_network.addStateNode(stateNode);
     m_network.addPhysicalNode(stateNode.physicalId);
-    ++m_network.m_numStateNodesFound;
   }
 
   void onLink(const input::ParsedLink& link)

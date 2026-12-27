@@ -92,7 +92,7 @@ protected:
   }
 
 public:
-  unsigned int size() const { return m_metaToFlowCount.size(); }
+  unsigned int size() const { return static_cast<unsigned int>(m_metaToFlowCount.size()); }
 
   bool empty() const { return m_metaToFlowCount.empty(); }
 

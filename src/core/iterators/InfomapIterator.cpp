@@ -174,8 +174,10 @@ InfomapIterator& InfomapIteratorPhysical::operator++() noexcept
         physCopy.next = nullptr;
         physCopy.firstChild = nullptr;
         physCopy.lastChild = nullptr;
-        physCopy.collapsedFirstChild = nullptr;
-        physCopy.collapsedLastChild = nullptr;
+        if (physCopy.hasExtras()) {
+          physCopy.ensureExtras().collapsedFirstChild = nullptr;
+          physCopy.ensureExtras().collapsedLastChild = nullptr;
+        }
 
         auto ret = m_physNodes->insert(std::make_pair(m_current->physicalId, physCopy));
         auto& physNode = ret.first->second;
@@ -187,7 +189,7 @@ InfomapIterator& InfomapIteratorPhysical::operator++() noexcept
           // TODO: If exitFlow should be correct, flow between memory nodes within same physical node should be subtracted.
           physNode.data += m_current->data;
         }
-        physNode.stateNodes.push_back(m_current->stateId);
+        physNode.ensureExtras().stateNodes.push_back(m_current->stateId);
         InfomapIterator::operator++();
       }
       // Store current iterator to continue with after iterating physical leaf nodes

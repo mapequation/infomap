@@ -12,12 +12,17 @@
 
 #include "InfomapOptimizerBase.h"
 #include "InfomapBase.h"
+#include "../utils/HugePages.h"
+#include "../utils/LinkQueue.h"
 #include "../utils/VectorMap.h"
 #include "../utils/infomath.h"
 #include "InfoNode.h"
 #include "FlowData.h"
 #include "../utils/Random.h"
 #include "../utils/FaultInjection.h"
+#if INFOMAP_CHECK_INVARIANTS
+#include "../io/InfomapError.h"
+#endif
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
 #include "LossyMapEquation.h"
 #endif
@@ -26,8 +31,10 @@
 #include <utility>
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <exception>
 #include <limits>
+#include <numeric>
 #include <vector>
 
 #ifdef _OPENMP
@@ -35,6 +42,10 @@
 #endif
 
 namespace infomap {
+
+// Below this active network size the nodes fit in the cache, so the module and the dirty
+// flag of each are read from the node itself.
+constexpr unsigned int minNodesForDenseSearch = 1000;
 
 // Below this active network size the fixed costs of a parallel move sweep
 // (team fork/join, proposal buffers, serial commit pass) outweigh the work.
@@ -113,9 +124,17 @@ protected:
 
   void releaseSearchBuffers() override;
 
+  void setNodesToVisit(const std::vector<bool>& toVisit) override;
+
+  std::vector<bool> nodesToVisit() const override;
+
   void moveActiveNodesToPredefinedModules(const std::vector<unsigned int>& modules) override;
 
+  void initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow) override;
+
   bool moveNodeToPredefinedModule(InfoNode& current, unsigned int module);
+
+  unsigned int mergeActiveNodeGroups(const std::vector<unsigned int>& groups, const std::vector<double>* maxCodebookIncrease) override;
 
   void relistEmptyModules();
 
@@ -129,11 +148,11 @@ protected:
 
   unsigned int tryMoveEachNodeIntoBestModule() override;
 
-  // The sweep of tryMoveEachNodeIntoBestModule(), compiled twice: for nodes that store
-  // their edges and may join any module, and with what links in factored form add, which
-  // is edges made on demand and a search within the layers. The first has none of the
-  // checks of the second.
-  template <bool Factored>
+  // The sweep of tryMoveEachNodeIntoBestModule(), compiled for nodes that store
+  // their edges and may join any module, and (Factored) with what links in factored form add,
+  // which is edges made on demand and a search within the layers. The first has none of the
+  // checks of the second. Dense reads the modules and dirty flags from m_dense.
+  template <bool Factored, bool Dense>
   unsigned int tryMoveEachNodeIntoBestModuleFor();
 
   unsigned int tryMoveEachNodeIntoBestModuleInParallel() override;
@@ -142,12 +161,20 @@ protected:
 
   bool restoreConsolidatedOptimizationPointIfNoImprovement(bool forceRestore = false) override;
 
+  // The change of the codelength of a move, or infinity if it is certain to be worse than the
+  // best one so far. Most moves are, by far more than the bound is off.
+  double deltaCodelengthUnlessWorse(double bestDeltaCodelength, InfoNode& current, DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, DeltaFlowDataType& newModuleDelta);
+  double deltaCodelengthUnlessWorse(double bound, double bestDeltaCodelength, InfoNode& current, DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, DeltaFlowDataType& newModuleDelta);
+
   // The delta an accepted move was chosen on must be the change it made to the objective's
   // codelength. A wrong delta steers the search without breaking any bookkeeping (#830, #904),
   // so neither the flow invariants nor a recomputed codelength can see it. Throws through
   // InfomapBase::failMoveDelta. Compiled in only with INFOMAP_CHECK_INVARIANTS, like checkInvariants.
 #if INFOMAP_CHECK_INVARIANTS
   void checkMoveDelta(double predictedDelta, double codelengthBefore, const char* where) const;
+
+  // Throws if initPartitionFrom() ends elsewhere than moving the nodes to the modules does
+  void checkStartFromModules(const std::vector<FlowDataType>& expectedFlow, double expectedCodelength) const;
 #endif
 
   // ===================================================
@@ -213,10 +240,42 @@ protected:
     DeltaFlowDataType newDelta;
   };
 
+  // Whether a node that others have joined stays where it is. In the first sweep over single
+  // nodes, modules then grow around the nodes visited first instead of breaking up again.
+  bool m_joinedNodesStay = false;
+
   // Scratch buffers reused across move sweeps, to avoid re-allocating them
   // per sweep (serial path) or per thread per sweep (parallel path).
   std::vector<unsigned int> m_nodeEnumeration;
   std::vector<unsigned int> m_moduleEnumeration;
+  std::vector<double> m_moveBounds; // of each move in m_moduleEnumeration
+
+  // The module index and the dirty flag of each node of a large active network, by the place
+  // of the node in memory. The search reads them for every neighbour of the nodes it visits,
+  // and a cache line holds one node but 16 module indices. The nodes keep their own index
+  // up to date, but not their own flag.
+  struct DenseNodes {
+    InfoNode* first = nullptr; // Start of the memory of the nodes, null when not in use
+    bool inNetworkOrder = false; // The node at position i of the network is first[i]
+    std::vector<unsigned int> module;
+    std::vector<std::uint8_t> dirty;
+  };
+  DenseNodes m_dense;
+
+  void initDenseNodes();
+
+  void initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow, std::true_type);
+  void initPartitionFrom(const std::vector<unsigned int>&, const std::vector<FlowData>&, std::false_type) {}
+
+  // The flow of the modules that the active nodes are in, from the nodes and their links
+  std::vector<FlowData> sumModuleFlow();
+
+  // Give back the memory of the module flows once the module nodes have them. It is as large as
+  // the active network was, and the most memory is in use while the modules get their edges.
+  void releaseModuleFlow();
+
+  unsigned int moduleOf(const InfoNode& node) const { return m_dense.first != nullptr ? m_dense.module[&node - m_dense.first] : node.index; }
+
   VectorMap<DeltaFlowDataType> m_deltaFlow;
   std::vector<VectorMap<DeltaFlowDataType>> m_threadDeltaFlow;
   std::vector<std::vector<unsigned int>> m_threadModuleEnumeration;
@@ -447,6 +506,39 @@ inline void InfomapOptimizer<Objective>::initSuperNetwork()
 // ===================================================
 
 template <typename Objective>
+void InfomapOptimizer<Objective>::initDenseNodes()
+{
+  auto& network = m_infomap->activeNetwork();
+  m_dense.first = nullptr;
+  if (network.size() < minNodesForDenseSearch || shouldUseInnerParallelization())
+    return;
+
+  // The nodes of a level are allocated together, but the search can also start from
+  // modules that were made one at a time
+  const auto chunk = m_infomap->m_nodePool.chunkOf(network[0]);
+  InfoNode* const first = chunk.first;
+  if (first == nullptr)
+    return;
+  bool inNetworkOrder = true;
+  for (std::size_t i = 0; i < network.size(); ++i) {
+    if (network[i] < first || network[i] >= first + chunk.second)
+      return;
+    inNetworkOrder = inNetworkOrder && network[i] == first + i;
+  }
+
+  // The layers of the nodes are listed in network order
+  if (m_infomap->searchesWithinLayers() && !inNetworkOrder)
+    return;
+
+  m_dense.first = first;
+  m_dense.inNetworkOrder = inNetworkOrder;
+  m_dense.module.resize(chunk.second);
+  m_dense.dirty.assign(chunk.second, 1);
+  for (const InfoNode* node : network)
+    m_dense.module[node - first] = node->index;
+}
+
+template <typename Objective>
 void InfomapOptimizer<Objective>::initPartition()
 {
   auto& network = m_infomap->activeNetwork();
@@ -454,6 +546,8 @@ void InfomapOptimizer<Objective>::initPartition()
 
   // Init one module for each node
   auto numNodes = network.size();
+  m_moduleFlowData.reserve(numNodes);
+  adviseHugePages(m_moduleFlowData.data(), numNodes * sizeof(FlowDataType));
   m_moduleFlowData.resize(numNodes);
   m_moduleMembers.assign(numNodes, 1);
   m_emptyModules.clear();
@@ -466,6 +560,8 @@ void InfomapOptimizer<Objective>::initPartition()
     node.dirty = true;
     ++i;
   }
+
+  initDenseNodes();
 
   m_objective.initPartition(network, m_moduleFlowData);
 
@@ -485,6 +581,15 @@ void InfomapOptimizer<Objective>::initPartition()
 }
 
 template <typename Objective>
+void InfomapOptimizer<Objective>::releaseModuleFlow()
+{
+  // Small arrays are kept, since allocating them anew takes longer than they are worth
+  constexpr std::size_t minBytesToRelease = std::size_t { 1 } << 20;
+  if (m_moduleFlowData.capacity() * sizeof(FlowDataType) >= minBytesToRelease)
+    m_moduleFlowData = std::vector<FlowDataType>();
+}
+
+template <typename Objective>
 void InfomapOptimizer<Objective>::releaseSearchBuffers()
 {
   // Assigning an empty vector frees the memory, which clear() does not
@@ -493,6 +598,7 @@ void InfomapOptimizer<Objective>::releaseSearchBuffers()
   m_emptyModules = std::vector<unsigned int>();
   m_nodeEnumeration = std::vector<unsigned int>();
   m_moduleEnumeration = std::vector<unsigned int>();
+  m_dense = DenseNodes();
   m_deltaFlow = VectorMap<DeltaFlowDataType>();
   m_threadDeltaFlow = std::vector<VectorMap<DeltaFlowDataType>>();
   m_threadModuleEnumeration = std::vector<std::vector<unsigned int>>();
@@ -510,6 +616,27 @@ void InfomapOptimizer<Objective>::releaseSearchBuffers()
 }
 
 template <typename Objective>
+void InfomapOptimizer<Objective>::setNodesToVisit(const std::vector<bool>& toVisit)
+{
+  const auto& network = m_infomap->activeNetwork();
+  for (std::size_t i = 0; i < network.size(); ++i) {
+    network[i]->dirty = toVisit[i];
+    if (m_dense.first != nullptr)
+      m_dense.dirty[network[i] - m_dense.first] = toVisit[i] ? 1 : 0;
+  }
+}
+
+template <typename Objective>
+std::vector<bool> InfomapOptimizer<Objective>::nodesToVisit() const
+{
+  const auto& network = m_infomap->activeNetwork();
+  std::vector<bool> toVisit(network.size());
+  for (std::size_t i = 0; i < network.size(); ++i)
+    toVisit[i] = m_dense.first != nullptr ? m_dense.dirty[network[i] - m_dense.first] != 0 : network[i]->dirty;
+  return toVisit;
+}
+
+template <typename Objective>
 void InfomapOptimizer<Objective>::moveActiveNodesToPredefinedModules(const std::vector<unsigned int>& modules)
 {
   auto& network = m_infomap->activeNetwork();
@@ -523,6 +650,89 @@ void InfomapOptimizer<Objective>::moveActiveNodesToPredefinedModules(const std::
 
   // A predefined move can enter any empty module, not only the last one listed
   relistEmptyModules();
+}
+
+template <typename Objective>
+std::vector<FlowData> InfomapOptimizer<Objective>::sumModuleFlow()
+{
+  auto& network = m_infomap->activeNetwork();
+  std::vector<FlowData> moduleFlow(network.size());
+  for (const auto* node : network) {
+    auto& module = moduleFlow[node->index];
+    module.flow += node->data.flow;
+    module.enterFlow += node->data.enterFlow;
+    module.exitFlow += node->data.exitFlow;
+    module.teleportFlow += node->data.teleportFlow;
+    module.teleportWeight += node->data.teleportWeight;
+  }
+
+  // The nodes also have flow to and from nodes outside the active network, so take away what
+  // goes on within the modules instead of adding up what goes between them. An undirected
+  // link has half its flow in each direction at both ends.
+  const bool countsTeleportation = m_objective.countsTeleportation();
+  for (auto* node : network) {
+    double flowWithin = 0.0;
+    for (const auto& e : node->outEdges()) {
+      if (moduleOf(*e.neighbour) == node->index)
+        flowWithin += e.flow;
+    }
+    auto& module = moduleFlow[node->index];
+    if (countsTeleportation)
+      flowWithin += node->data.teleportFlow * (module.teleportWeight - node->data.teleportWeight);
+    module.enterFlow -= flowWithin;
+    module.exitFlow -= flowWithin;
+  }
+  return moduleFlow;
+}
+
+template <typename Objective>
+void InfomapOptimizer<Objective>::initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow)
+{
+  // Nodes without stored links are left to the slower way
+  if (Objective::StartsFromModules::value && !m_infomap->haveVirtualLeafEdges()) {
+#if INFOMAP_CHECK_INVARIANTS
+    initPartition();
+    moveActiveNodesToPredefinedModules(modules);
+    const auto expectedFlow = m_moduleFlowData;
+    const double expectedCodelength = getCodelength();
+#endif
+    initPartitionFrom(modules, moduleFlow, typename Objective::StartsFromModules());
+#if INFOMAP_CHECK_INVARIANTS
+    checkStartFromModules(expectedFlow, expectedCodelength);
+#endif
+  } else {
+    initPartition();
+    moveActiveNodesToPredefinedModules(modules);
+  }
+}
+
+template <typename Objective>
+void InfomapOptimizer<Objective>::initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow, std::true_type)
+{
+  auto& network = m_infomap->activeNetwork();
+  const auto numNodes = static_cast<unsigned int>(network.size());
+  if (modules.size() != numNodes)
+    throw std::length_error("Size of predefined modules differ from size of active network.");
+
+  m_moduleMembers.assign(numNodes, 0);
+  for (unsigned int i = 0; i < numNodes; ++i) {
+    network[i]->index = modules[i];
+    network[i]->dirty = true;
+    ++m_moduleMembers[modules[i]];
+  }
+  relistEmptyModules();
+  initDenseNodes();
+
+  std::vector<FlowData> summedFlow;
+  if (moduleFlow.empty())
+    summedFlow = sumModuleFlow();
+  m_moduleFlowData.reserve(numNodes);
+  adviseHugePages(m_moduleFlowData.data(), numNodes * sizeof(FlowDataType));
+  m_moduleFlowData.clear();
+  for (const auto& flow : moduleFlow.empty() ? summedFlow : moduleFlow)
+    m_moduleFlowData.emplace_back(flow);
+  m_moduleFlowData.resize(numNodes);
+  m_objective.initPartition(network, m_moduleFlowData, numActiveModules());
 }
 
 template <typename Objective>
@@ -550,7 +760,7 @@ bool InfomapOptimizer<Objective>::moveNodeToPredefinedModule(InfoNode& current, 
 
   // For all outlinks
   for (auto& e : m_infomap->outEdges(current, m_movedOutEdgeScratch)) {
-    unsigned int otherModule = e.neighbour->index;
+    unsigned int otherModule = moduleOf(*e.neighbour);
     if (otherModule == oldM) {
       oldModuleDelta.deltaExit += e.flow;
     } else if (otherModule == newM) {
@@ -559,7 +769,7 @@ bool InfomapOptimizer<Objective>::moveNodeToPredefinedModule(InfoNode& current, 
   }
   // For all inlinks
   for (auto& e : m_infomap->inEdges(current, m_movedInEdgeScratch)) {
-    unsigned int otherModule = e.neighbour->index;
+    unsigned int otherModule = moduleOf(*e.neighbour);
     if (otherModule == oldM) {
       oldModuleDelta.deltaEnter += e.flow;
     } else if (otherModule == newM) {
@@ -584,7 +794,55 @@ bool InfomapOptimizer<Objective>::moveNodeToPredefinedModule(InfoNode& current, 
   m_moduleMembers[newM] += 1;
 
   current.index = newM;
+  if (m_dense.first != nullptr)
+    m_dense.module[&current - m_dense.first] = newM;
   return true;
+}
+
+template <typename Objective>
+unsigned int InfomapOptimizer<Objective>::mergeActiveNodeGroups(const std::vector<unsigned int>& groups, const std::vector<double>* maxCodebookIncrease)
+{
+  auto& network = m_infomap->activeNetwork();
+  const auto numNodes = static_cast<unsigned int>(network.size());
+  if (groups.size() != numNodes)
+    throw std::length_error("Size of groups differ from size of active network.");
+
+  // The nodes of each group, in network order
+  std::vector<unsigned int> groupStart(numNodes + 1, 0);
+  for (unsigned int group : groups)
+    ++groupStart[group + 1];
+  for (unsigned int i = 0; i < numNodes; ++i)
+    groupStart[i + 1] += groupStart[i];
+  std::vector<unsigned int> members(numNodes);
+  {
+    std::vector<unsigned int> fill(groupStart.begin(), groupStart.end() - 1);
+    for (unsigned int i = 0; i < numNodes; ++i)
+      members[fill[groups[i]]++] = i;
+  }
+
+  unsigned int numMerged = 0;
+  for (unsigned int group = 0; group < numNodes; ++group) {
+    const unsigned int first = groupStart[group];
+    const unsigned int last = groupStart[group + 1];
+    if (last - first < 2)
+      continue;
+    const double codelengthBefore = m_objective.getCodelength();
+    const double indexCodelengthBefore = m_objective.getIndexCodelength();
+    for (unsigned int k = first + 1; k < last; ++k)
+      moveNodeToPredefinedModule(*network[members[k]], members[first]);
+    const double deltaCodelength = m_objective.getCodelength() - codelengthBefore;
+    const double deltaIndexCodelength = m_objective.getIndexCodelength() - indexCodelengthBefore;
+    if (deltaCodelength < -m_infomap->minimumCodelengthImprovement
+        && (maxCodebookIncrease == nullptr || deltaCodelength - deltaIndexCodelength < (*maxCodebookIncrease)[group])) {
+      ++numMerged;
+      continue;
+    }
+    // Each node started alone in the module of its own index. Undo in reverse order
+    // (keeps m_emptyModules consistent).
+    for (unsigned int k = last; k-- > first + 1;)
+      moveNodeToPredefinedModule(*network[members[k]], members[k]);
+  }
+  return numMerged;
 }
 
 template <typename Objective>
@@ -600,6 +858,14 @@ INFOMAP_HOT inline unsigned int InfomapOptimizer<Objective>::optimizeActiveNetwo
   if (m_infomap->m_aggregationLevel > 0 || m_infomap->m_isCoarseTune) {
     loopLimit = 20;
   }
+  // The merges that follow move what is left over in whole modules, and tuning goes back to
+  // the nodes, so sweeping on here gains less than it costs.
+  const bool isFirstLoop = m_infomap->isFirstLoop() && m_infomap->tuneIterationLimit != 1;
+  // State networks do not gain from it on average, and single ones get longer codes, so there
+  // the joined nodes stay in every sweep.
+  const bool canMoveAgain = isFirstLoop && (!m_infomap->haveMemory() || m_infomap->isMultilayerNetwork());
+  if (canMoveAgain)
+    loopLimit = std::min(loopLimit, 4u);
 
   auto runCoreLoops = [&]() {
     coreLoopCount = 0;
@@ -609,6 +875,7 @@ INFOMAP_HOT inline unsigned int InfomapOptimizer<Objective>::optimizeActiveNetwo
       // never unwinds through an OpenMP region.
       m_infomap->pollInterrupt();
       ++coreLoopCount;
+      m_joinedNodesStay = isFirstLoop && (coreLoopCount == 1 || !canMoveAgain);
       unsigned int numNodesMoved = shouldUseInnerParallelization()
           ? tryMoveEachNodeIntoBestModuleInParallel()
           : tryMoveEachNodeIntoBestModule();
@@ -685,46 +952,98 @@ bool InfomapOptimizer<Objective>::tryNucleateNoiseModule()
 
   for (auto& nodePtr : network)
     nodePtr->dirty = true;
+  std::fill(m_dense.dirty.begin(), m_dense.dirty.end(), std::uint8_t { 1 });
   return true;
 }
 
 template <typename Objective>
 unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestModule()
 {
-  return m_infomap->haveVirtualLeafEdges() ? tryMoveEachNodeIntoBestModuleFor<true>() : tryMoveEachNodeIntoBestModuleFor<false>();
+  if (m_infomap->haveVirtualLeafEdges())
+    return m_dense.first != nullptr ? tryMoveEachNodeIntoBestModuleFor<true, true>() : tryMoveEachNodeIntoBestModuleFor<true, false>();
+  return m_dense.first != nullptr ? tryMoveEachNodeIntoBestModuleFor<false, true>() : tryMoveEachNodeIntoBestModuleFor<false, false>();
+}
+
+// The nodes are visited in random order, so on a large network every visit starts by waiting
+// for memory. Ask for what the next visits read in three steps, as each one needs the last:
+// the pointer to the node, the node, and its edges.
+INFOMAP_ALWAYS_INLINE inline void prefetchVisits(const std::vector<InfoNode*>& network, const std::vector<unsigned int>& nodeEnumeration, std::size_t i)
+{
+  if (i + 24 >= nodeEnumeration.size())
+    return;
+  INFOMAP_PREFETCH(&network[nodeEnumeration[i + 24]]);
+  network[nodeEnumeration[i + 12]]->prefetch();
+  network[nodeEnumeration[i + 4]]->prefetchEdges();
 }
 
 template <typename Objective>
-template <bool Factored>
+template <bool Factored, bool Dense>
 INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestModuleFor()
 {
-  // Get random enumeration of nodes
   auto& network = m_infomap->activeNetwork();
   auto& nodeEnumeration = m_nodeEnumeration;
-  nodeEnumeration.resize(network.size());
-  m_infomap->m_rand.getRandomizedIndexVector(nodeEnumeration);
-
-  unsigned int numNodes = nodeEnumeration.size();
-  unsigned int numMoved = 0;
-  unsigned int numRandomMoves = std::min(m_infomap->numRandomMoves, numNodes);
-
-  // Map with module links, persistent across sweeps
-  if (m_deltaFlow.capacity() < numNodes)
-    m_deltaFlow = VectorMap<DeltaFlowDataType>(numNodes);
-  auto& deltaFlow = m_deltaFlow;
+  InfoNode* const first = m_dense.first;
+  unsigned int* const denseModule = m_dense.module.data();
+  std::uint8_t* const denseDirty = m_dense.dirty.data();
+  const auto moduleIndex = [=](const InfoNode& node) { return Dense ? denseModule[&node - first] : node.index; };
+  const auto setDirty = [=](InfoNode& node, bool dirty) {
+    if (Dense)
+      denseDirty[&node - first] = dirty ? 1 : 0;
+    else
+      node.dirty = dirty;
+  };
 
   collectNoiseCandidates(m_objective, 0);
   const bool hasNoiseCandidates = !m_noiseCandidates.empty();
 
-  for (unsigned int i = 0; i < numNodes; ++i) {
-    InfoNode& current = *network[nodeEnumeration[i]];
+  // Get random enumeration of the nodes to visit, by their places in memory if those are
+  // known and else in the network. A noise module can become attractive to a node none of
+  // whose neighbours moved.
+  const unsigned int networkSize = network.size();
+  nodeEnumeration.clear();
+  for (unsigned int i = 0; i < networkSize; ++i) {
+    const unsigned int place = Dense && !m_dense.inNetworkOrder ? static_cast<unsigned int>(network[i] - first) : i;
+    if (hasNoiseCandidates || (Dense ? denseDirty[place] != 0 : network[place]->dirty))
+      nodeEnumeration.push_back(place);
+  }
+  m_infomap->m_rand.shuffle(nodeEnumeration);
+  const auto nodeAt = [&](unsigned int i) -> InfoNode& { return Dense ? first[nodeEnumeration[i]] : *network[nodeEnumeration[i]]; };
 
-    // A noise module can become attractive to a node none of whose neighbours moved
-    if (!current.dirty && !hasNoiseCandidates)
+  unsigned int numNodes = nodeEnumeration.size();
+  unsigned int numMoved = 0;
+  unsigned int numRandomMoves = std::min(m_infomap->numRandomMoves, networkSize);
+
+  // Map with module links, persistent across sweeps
+  if (m_deltaFlow.capacity() < networkSize)
+    m_deltaFlow = VectorMap<DeltaFlowDataType>(networkSize);
+  auto& deltaFlow = m_deltaFlow;
+
+  for (unsigned int i = 0; i < numNodes; ++i) {
+    if (Dense) {
+      if (i + 12 < numNodes) {
+        nodeAt(i + 12).prefetch();
+        nodeAt(i + 4).prefetchEdges();
+      }
+    } else {
+      prefetchVisits(network, nodeEnumeration, i);
+    }
+    if (i + 12 < numNodes) {
+      const auto prefetchMemory = [&](unsigned int k, unsigned int step) {
+        if (!Dense || denseDirty[nodeEnumeration[k]] != 0)
+          m_objective.prefetchMemoryContributions(nodeAt(k), step);
+      };
+      prefetchMemory(i + 9, 0);
+      prefetchMemory(i + 6, 1);
+      prefetchMemory(i + 3, 2);
+    }
+    InfoNode& current = nodeAt(i);
+
+    // Moving another node can have taken this one along
+    if (!(Dense ? denseDirty[nodeEnumeration[i]] != 0 : current.dirty) && !hasNoiseCandidates)
       continue;
 
-    // If other nodes have moved here, don't move away on first loop
-    if (m_moduleMembers[current.index] > 1 && m_infomap->isFirstLoop() && m_infomap->tuneIterationLimit != 1)
+    // If other nodes have moved here, don't move away in the first sweep
+    if (m_joinedNodesStay && m_moduleMembers[current.index] > 1)
       continue;
 
     deltaFlow.startRound();
@@ -733,14 +1052,14 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     // read again below if the node moves.
     auto outEdges = Factored ? m_infomap->outEdges(current, m_outEdgeScratch) : current.outEdges();
     for (auto& e : outEdges) {
-      InfoNode* neighbour = e.neighbour;
-      deltaFlow.add(neighbour->index, DeltaFlowDataType(neighbour->index, e.flow, 0.0));
+      const unsigned int neighbourModule = moduleIndex(*e.neighbour);
+      deltaFlow.add(neighbourModule, DeltaFlowDataType(neighbourModule, e.flow, 0.0));
     }
     // For all inlinks
     auto inEdges = Factored ? m_infomap->inEdges(current, m_inEdgeScratch) : current.inEdges();
     for (auto& e : inEdges) {
-      InfoNode* neighbour = e.neighbour;
-      deltaFlow.add(neighbour->index, DeltaFlowDataType(neighbour->index, 0.0, e.flow));
+      const unsigned int neighbourModule = moduleIndex(*e.neighbour);
+      deltaFlow.add(neighbourModule, DeltaFlowDataType(neighbourModule, 0.0, e.flow));
     }
 
     // For random moves
@@ -748,8 +1067,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     const auto numEdges = [](InfoNode::edge_iterator_wrapper& edges) { return static_cast<unsigned int>(edges.end() - edges.begin()); };
     if ((Factored ? numEdges(outEdges) + numEdges(inEdges) : current.degree()) <= m_infomap->maxDegreeForRandomMoves) {
       for (unsigned int j = 0; j < numRandomMoves; ++j) {
-        unsigned int randIndex = m_infomap->m_rand.randInt(0, numNodes - 1);
-        InfoNode& neighbour = *network[nodeEnumeration[randIndex]];
+        const InfoNode& neighbour = *network[m_infomap->m_rand.randInt(0, networkSize - 1)];
         deltaFlow.add(neighbour.index, DeltaFlowDataType(neighbour.index, 0, 0));
       }
     }
@@ -776,13 +1094,15 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     // For recorded teleportation
     m_objective.addTeleportationFlow(current, m_moduleFlowData, deltaFlow);
 
-    auto& moduleDeltaEnterExit = deltaFlow.values();
+    auto* moduleDeltaEnterExit = deltaFlow.values();
     unsigned int numModuleLinks = deltaFlow.size();
 
-    // Randomize link order for optimized search
+    // Start at a random module. The order only decides between moves that are equally good.
     auto& moduleEnumeration = m_moduleEnumeration;
     moduleEnumeration.resize(numModuleLinks);
-    m_infomap->m_rand.getRandomizedIndexVector(moduleEnumeration);
+    const unsigned int firstModule = m_infomap->m_rand.randInt(0, numModuleLinks - 1);
+    std::iota(moduleEnumeration.begin(), moduleEnumeration.end() - firstModule, firstModule);
+    std::iota(moduleEnumeration.end() - firstModule, moduleEnumeration.end(), 0u);
 
     DeltaFlowDataType bestDeltaModule(oldModuleDelta);
     double bestDeltaCodelength = 0.0;
@@ -798,6 +1118,15 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     const bool withinLayers = Factored && !m_nodeLayer.empty();
     const unsigned int currentLayer = withinLayers ? m_nodeLayer[nodeEnumeration[i]] : 0;
 
+    // Bound the moves two at a time in vector registers. Below about six moves, filling the
+    // registers takes as long as that saves.
+    const bool haveBounds = numModuleLinks >= 6 && m_objective.boundsDeltaCodelength();
+    if (haveBounds) {
+      if (m_moveBounds.size() < numModuleLinks + 1)
+        m_moveBounds.resize(2 * numModuleLinks + 1);
+      m_objective.lowerBoundsOfDeltaCodelength(oldModuleDelta, oldSide, moduleDeltaEnterExit, moduleEnumeration.data(), numModuleLinks, m_moduleFlowData, m_moduleMembers, m_moveBounds.data());
+    }
+
     // Find the move that minimizes the description length
     for (unsigned int k = 0; k < numModuleLinks; ++k) {
       auto j = moduleEnumeration[k];
@@ -805,12 +1134,9 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
       if (withinLayers && m_moduleMembers[otherModule] != 0 && m_moduleLayer[otherModule] != currentLayer)
         continue;
       if (otherModule != current.index) {
-        double deltaCodelength = m_objective.getDeltaCodelengthOnMovingNodeHoisted(current,
-                                                                                   oldModuleDelta,
-                                                                                   oldSide,
-                                                                                   moduleDeltaEnterExit[j],
-                                                                                   m_moduleFlowData,
-                                                                                   m_moduleMembers);
+        const double deltaCodelength = haveBounds
+            ? deltaCodelengthUnlessWorse(m_moveBounds[k], bestDeltaCodelength, current, oldModuleDelta, oldSide, moduleDeltaEnterExit[j])
+            : deltaCodelengthUnlessWorse(bestDeltaCodelength, current, oldModuleDelta, oldSide, moduleDeltaEnterExit[j]);
 
         if (deltaCodelength < bestDeltaCodelength - m_infomap->minimumSingleNodeCodelengthImprovement) {
           bestDeltaModule = moduleDeltaEnterExit[j];
@@ -855,6 +1181,8 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
 
       unsigned int oldModuleIndex = current.index;
       current.index = bestModuleIndex;
+      if (Dense)
+        denseModule[&current - first] = bestModuleIndex;
       // An empty module takes the layer of the node that moves into it
       if (withinLayers)
         m_moduleLayer[bestModuleIndex] = currentLayer;
@@ -866,15 +1194,15 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
       // Mark neighbours as dirty
       const auto again = [](InfoNode::edge_iterator_wrapper& edges) { return InfoNode::edge_iterator_wrapper(edges.begin(), edges.end()); };
       for (auto& e : Factored ? again(outEdges) : current.outEdges()) {
-        e.neighbour->dirty = true;
-        if (e.neighbour->index == oldModuleIndex) {
+        setDirty(*e.neighbour, true);
+        if (moduleIndex(*e.neighbour) == oldModuleIndex) {
           nodeInOldModule = e.neighbour;
           ++numLinkedNodesInOldModule;
         }
       }
       for (auto& e : Factored ? again(inEdges) : current.inEdges()) {
-        e.neighbour->dirty = true;
-        if (e.neighbour->index == oldModuleIndex) {
+        setDirty(*e.neighbour, true);
+        if (moduleIndex(*e.neighbour) == oldModuleIndex) {
           nodeInOldModule = e.neighbour;
           ++numLinkedNodesInOldModule;
         }
@@ -887,17 +1215,40 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
         // Mark neighbours as dirty
         if ((Factored ? m_infomap->degree(*nodeInOldModule) : nodeInOldModule->degree()) > 1) {
           for (auto& e : Factored ? m_infomap->outEdges(*nodeInOldModule, m_movedOutEdgeScratch) : nodeInOldModule->outEdges())
-            e.neighbour->dirty = true;
+            setDirty(*e.neighbour, true);
           for (auto& e : Factored ? m_infomap->inEdges(*nodeInOldModule, m_movedInEdgeScratch) : nodeInOldModule->inEdges())
-            e.neighbour->dirty = true;
+            setDirty(*e.neighbour, true);
         }
       }
     } else {
-      current.dirty = false;
+      setDirty(current, false);
     }
   }
 
   return numMoved;
+}
+
+template <typename Objective>
+INFOMAP_ALWAYS_INLINE inline double InfomapOptimizer<Objective>::deltaCodelengthUnlessWorse(double bestDeltaCodelength, InfoNode& current, DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, DeltaFlowDataType& newModuleDelta)
+{
+  if (m_objective.boundsDeltaCodelength())
+    return deltaCodelengthUnlessWorse(m_objective.lowerBoundOfDeltaCodelength(oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers), bestDeltaCodelength, current, oldModuleDelta, oldSide, newModuleDelta);
+  return m_objective.getDeltaCodelengthOnMovingNodeHoisted(current, oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
+}
+
+template <typename Objective>
+INFOMAP_ALWAYS_INLINE inline double InfomapOptimizer<Objective>::deltaCodelengthUnlessWorse(double bound, double bestDeltaCodelength, InfoNode& current, DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, DeltaFlowDataType& newModuleDelta)
+{
+  // Far above the rounding of the bound and of the exact change
+  constexpr double roundingMargin = 1e-13;
+#if INFOMAP_CHECK_INVARIANTS
+  const double deltaCodelength = m_objective.getDeltaCodelengthOnMovingNodeHoisted(current, oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
+  if (bound > deltaCodelength + 0.1 * roundingMargin)
+    throw InfomapError(ExitCode::InternalError, fmt::format(FMT_STRING("A move changes the codelength by {:.17g}, below its lower bound {:.17g}"), deltaCodelength, bound));
+#endif
+  if (bound > bestDeltaCodelength + m_infomap->minimumSingleNodeCodelengthImprovement + roundingMargin)
+    return std::numeric_limits<double>::infinity();
+  return m_objective.getDeltaCodelengthOnMovingNodeHoisted(current, oldModuleDelta, oldSide, newModuleDelta, m_moduleFlowData, m_moduleMembers);
 }
 
 /**
@@ -932,7 +1283,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     for (unsigned int i = 0; i < numNodes; ++i) {
       InfoNode& current = *network[nodeEnumeration[i]];
       bool wantRandomMoves = current.dirty
-          && !(m_moduleMembers[current.index] > 1 && m_infomap->isFirstLoop() && m_infomap->tuneIterationLimit != 1)
+          && !(m_joinedNodesStay && m_moduleMembers[current.index] > 1)
           && current.degree() <= m_infomap->maxDegreeForRandomMoves;
       if (wantRandomMoves) {
         for (unsigned int j = 0; j < numRandomMoves; ++j) {
@@ -959,7 +1310,9 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     const unsigned int capacity = m_threadDeltaFlow.empty()
         ? numNodes
         : std::max(numNodes, m_threadDeltaFlow.front().capacity());
-    m_threadDeltaFlow.assign(numThreads, VectorMap<DeltaFlowDataType>(capacity));
+    m_threadDeltaFlow.clear();
+    for (unsigned int i = 0; i < numThreads; ++i)
+      m_threadDeltaFlow.emplace_back(capacity);
     m_threadModuleEnumeration.resize(numThreads);
   }
 
@@ -977,6 +1330,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
 #endif
     auto& deltaFlow = m_threadDeltaFlow[threadNum];
     auto& moduleEnumeration = m_threadModuleEnumeration[threadNum];
+    std::vector<double> deltaCodelengths;
 
     // Chunked dynamic scheduling: load varies per node (dirty nodes cluster),
     // but chunk size 1 costs one scheduler round-trip per iteration.
@@ -995,14 +1349,15 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
         deltaFlow.startRound();
 
         // Pick nodes in random order
+        prefetchVisits(network, nodeEnumeration, i);
         unsigned int nodeIndex = nodeEnumeration[i];
         InfoNode& current = *network[nodeIndex];
 
         if (!current.dirty && !hasNoiseCandidates)
           continue;
 
-        // If other nodes have moved here, don't move away on first loop
-        if (m_moduleMembers[current.index] > 1 && m_infomap->isFirstLoop() && m_infomap->tuneIterationLimit != 1)
+        // If other nodes have moved here, don't move away in the first sweep
+        if (m_joinedNodesStay && m_moduleMembers[current.index] > 1)
           continue;
 
         // If no links connecting this node with other nodes, it won't move into others,
@@ -1050,15 +1405,8 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
         // For recorded teleportation
         m_objective.addTeleportationFlow(current, m_moduleFlowData, deltaFlow);
 
-        auto& moduleDeltaEnterExit = deltaFlow.values();
+        auto* moduleDeltaEnterExit = deltaFlow.values();
         unsigned int numModuleLinks = deltaFlow.size();
-
-        // Randomize link order for optimized search without sharing m_rand across threads.
-        moduleEnumeration.resize(numModuleLinks);
-        Random moduleRand(static_cast<unsigned int>(m_infomap->seedToRandomNumberGenerator)
-                          + 0x9e3779b9u * (nodeIndex + 1u)
-                          + 0x85ebca6bu * parallelMoveSweep);
-        moduleRand.getRandomizedIndexVector(moduleEnumeration);
 
         DeltaFlowDataType bestDeltaModule(oldModuleDelta);
         double bestDeltaCodelength = 0.0;
@@ -1070,17 +1418,37 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
         // MapEquation::hoistOldSide.
         const OldSideTerms oldSide = m_objective.hoistOldSide(current, oldModuleDelta, m_moduleFlowData);
 
+        // Price the moves, and find the two smallest changes of the codelength, with no move as 0
+        double leastDelta = 0.0;
+        double secondLeastDelta = std::numeric_limits<double>::infinity();
+        deltaCodelengths.assign(numModuleLinks, 0.0);
+        for (unsigned int j = 0; j < numModuleLinks; ++j) {
+          if (moduleDeltaEnterExit[j].module == current.index)
+            continue;
+          const double delta = deltaCodelengthUnlessWorse(leastDelta, current, oldModuleDelta, oldSide, moduleDeltaEnterExit[j]);
+          deltaCodelengths[j] = delta;
+          secondLeastDelta = std::min(secondLeastDelta, std::max(leastDelta, delta));
+          leastDelta = std::min(leastDelta, delta);
+        }
+
+        // The order of the modules decides only between moves that are about equally good, so a
+        // clear best move needs none. Otherwise it is random, from a seed of the node and the
+        // sweep, so that the threads do not share m_rand. Seeding costs more than most visits.
+        moduleEnumeration.resize(numModuleLinks);
+        std::iota(moduleEnumeration.begin(), moduleEnumeration.end(), 0u);
+        if (!(secondLeastDelta > leastDelta + 2 * m_infomap->minimumSingleNodeCodelengthImprovement)) {
+          Random moduleRand(static_cast<unsigned int>(m_infomap->seedToRandomNumberGenerator)
+                            + 0x9e3779b9u * (nodeIndex + 1u)
+                            + 0x85ebca6bu * parallelMoveSweep);
+          moduleRand.getRandomizedIndexVector(moduleEnumeration);
+        }
+
         // Find the move that minimizes the description length
         for (unsigned int k = 0; k < numModuleLinks; ++k) {
           auto j = moduleEnumeration[k];
           unsigned int otherModule = moduleDeltaEnterExit[j].module;
           if (otherModule != current.index) {
-            double deltaCodelength = m_objective.getDeltaCodelengthOnMovingNodeHoisted(current,
-                                                                                       oldModuleDelta,
-                                                                                       oldSide,
-                                                                                       moduleDeltaEnterExit[j],
-                                                                                       m_moduleFlowData,
-                                                                                       m_moduleMembers);
+            double deltaCodelength = deltaCodelengths[j];
 
             if (deltaCodelength < bestDeltaCodelength - m_infomap->minimumSingleNodeCodelengthImprovement) {
               bestDeltaModule = moduleDeltaEnterExit[j];
@@ -1270,6 +1638,12 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
   auto& network = m_infomap->activeNetwork();
   auto numNodes = network.size();
   std::vector<InfoNode*> modules(numNodes, nullptr);
+#if INFOMAP_CHECK_INVARIANTS
+  for (const InfoNode* node : network) {
+    if (moduleOf(*node) != node->index)
+      throw InfomapError(ExitCode::InternalError, fmt::format(FMT_STRING("A node is in module {} but listed in module {}"), node->index, moduleOf(*node)));
+  }
+#endif
 
   InfoNode& firstActiveNode = *network[0];
   auto level = firstActiveNode.depth();
@@ -1314,6 +1688,7 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
         modules[moduleIndex]->prependChildrenOf(*network[i]);
     }
   } else {
+    m_infomap->reserveNodes(numActiveModules());
     // Create the new module nodes and re-parent the active network from its common parent to the new module level
     for (unsigned int i = 0; i < numNodes; ++i) {
       InfoNode* node = network[i];
@@ -1325,19 +1700,22 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
       }
       modules[moduleIndex]->addChild(node);
     }
+    releaseModuleFlow();
   }
 
   // Aggregate the links between modules. Bucket them by source module with a counting
   // sort that keeps the network order, so each module pair sums its flows in the same
   // order as a sorted map would, then sum each bucket into a dense slot per target.
   const bool undirected = m_infomap->isUndirectedClustering();
+  const bool virtualEdges = !undirected && !mergeModules && m_infomap->hasVirtualEdges(firstActiveNode);
   std::vector<unsigned int> bucketStart(numNodes + 1, 0);
   std::vector<std::pair<unsigned int, double>> bucketLinks;
+  LinkQueue linkQueue;
   std::vector<unsigned int> slot(numNodes, std::numeric_limits<unsigned int>::max());
   std::vector<std::pair<unsigned int, double>> targets;
   std::vector<unsigned int> moduleInDegree(numNodes, 0);
   unsigned int numModuleLinks = 0;
-  if (!undirected && !mergeModules && m_infomap->hasVirtualEdges(firstActiveNode)) {
+  if (virtualEdges) {
     // Nodes without stored edges are bucketed themselves instead of their links, which
     // are then read one node at a time: a bucket of every link between modules is the
     // memory the nodes save by not storing them. The order of the sums is the same.
@@ -1375,14 +1753,14 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
       for (const auto& target : targets) {
         slot[target.first] = std::numeric_limits<unsigned int>::max();
         ++moduleInDegree[target.first];
-        bucketLinks.push_back(target);
+        linkQueue.push(target);
         ++numModuleLinks;
       }
     }
   } else {
     for (auto& node : network) {
       for (auto& e : node->outEdges()) {
-        unsigned int m1 = node->index, m2 = e.neighbour->index;
+        unsigned int m1 = node->index, m2 = moduleOf(*e.neighbour);
         if (m1 != m2)
           ++bucketStart[(undirected && m1 > m2 ? m2 : m1) + 1];
       }
@@ -1395,7 +1773,7 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
       std::vector<unsigned int> fill(bucketStart.begin(), bucketStart.end() - 1);
       for (auto& node : network) {
         for (auto& e : node->outEdges()) {
-          unsigned int m1 = node->index, m2 = e.neighbour->index;
+          unsigned int m1 = node->index, m2 = moduleOf(*e.neighbour);
           if (m1 == m2)
             continue;
           // If undirected, the order may be swapped to aggregate the edge on an opposite one
@@ -1418,6 +1796,7 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
           node->destroyLifted();
         }
       }
+      releaseModuleFlow();
     }
 
     // Sum the flows of each module pair, ordered by (source, target)
@@ -1445,14 +1824,27 @@ inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExisting
   }
   bucketStart[numNodes] = numModuleLinks;
 
-  // Add the aggregated edge flow structure to the new modules
-  for (unsigned int m = 0; m < numNodes; ++m) {
-    if (modules[m] != nullptr)
-      modules[m]->reserveEdges(bucketStart[m + 1] - bucketStart[m], moduleInDegree[m]);
-  }
-  for (unsigned int m1 = 0; m1 < numNodes; ++m1) {
-    for (unsigned int k = bucketStart[m1]; k < bucketStart[m1 + 1]; ++k)
-      modules[m1]->addOutEdge(*modules[bucketLinks[k].first], bucketLinks[k].second);
+  // Add the aggregated edge flow structure to the new modules. The degrees are known, so the
+  // edges are written without reading the modules at the other end.
+  {
+    std::vector<InfoEdge*> nextInEdge(numNodes, nullptr);
+    for (unsigned int m = 0; m < numNodes; ++m) {
+      if (modules[m] == nullptr)
+        continue;
+      modules[m]->makeEdges(bucketStart[m + 1] - bucketStart[m], moduleInDegree[m]);
+      nextInEdge[m] = modules[m]->begin_inEdge();
+    }
+    for (unsigned int m1 = 0; m1 < numNodes; ++m1) {
+      if (bucketStart[m1] == bucketStart[m1 + 1])
+        continue;
+      InfoNode* const source = modules[m1];
+      InfoEdge* outEdge = source->begin_outEdge();
+      for (unsigned int k = bucketStart[m1]; k < bucketStart[m1 + 1]; ++k) {
+        const auto link = virtualEdges ? linkQueue.pop() : bucketLinks[k];
+        *outEdge++ = { modules[link.first], link.second };
+        *nextInEdge[link.first]++ = { source, link.second };
+      }
+    }
   }
 
   if (replaceExistingModules && level == 2) {
@@ -1489,6 +1881,22 @@ inline bool InfomapOptimizer<Objective>::restoreConsolidatedOptimizationPointIfN
 }
 
 #if INFOMAP_CHECK_INVARIANTS
+template <typename Objective>
+void InfomapOptimizer<Objective>::checkStartFromModules(const std::vector<FlowDataType>& expectedFlow, double expectedCodelength) const
+{
+  // The running sums of the moves round off with the codelength and the flow
+  const double tolerance = 1e-9 * std::max({ 1.0, std::abs(expectedCodelength), m_infomap->rateScale() });
+  const auto differs = [tolerance](double a, double b) { return std::abs(a - b) > tolerance; };
+  if (differs(getCodelength(), expectedCodelength))
+    throw InfomapError(ExitCode::InternalError, fmt::format(FMT_STRING("Starting from modules gives codelength {}, but moving the nodes there gives {}"), getCodelength(), expectedCodelength));
+  for (std::size_t i = 0; i < expectedFlow.size(); ++i) {
+    const auto& flow = m_moduleFlowData[i];
+    const auto& expected = expectedFlow[i];
+    if (differs(flow.flow, expected.flow) || differs(flow.enterFlow, expected.enterFlow) || differs(flow.exitFlow, expected.exitFlow))
+      throw InfomapError(ExitCode::InternalError, fmt::format(FMT_STRING("Starting from modules gives module {} flow {}, enter flow {} and exit flow {}, but moving the nodes there gives {}, {} and {}"), i, flow.flow, flow.enterFlow, flow.exitFlow, expected.flow, expected.enterFlow, expected.exitFlow));
+  }
+}
+
 template <typename Objective>
 void InfomapOptimizer<Objective>::checkMoveDelta(double predictedDelta, double codelengthBefore, const char* where) const
 {

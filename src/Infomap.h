@@ -204,12 +204,11 @@ public:
   }
   std::string getName(unsigned int id) const
   {
-    auto& names = m_network.names();
-    auto it = names.find(id);
-    return it != names.end() ? it->second : "";
+    const std::string* name = m_network.findName(id);
+    return name ? *name : "";
   }
 
-  const std::map<unsigned int, std::string>& getNames() const { return m_network.names(); }
+  std::map<unsigned int, std::string> getNames() const { return m_network.names(); }
 
   // State-id -> name for higher-order (state/memory) networks. Physical names
   // live in getNames(), keyed by physical id; state nodes carry their own

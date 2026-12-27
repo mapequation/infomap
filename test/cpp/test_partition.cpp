@@ -7,6 +7,7 @@
 
 #include "TestUtils.h"
 
+#include <random>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -1411,8 +1412,8 @@ TEST_CASE("A restored flat best-of-N winner keeps its module codelengths [fast][
   im.run();
 
   REQUIRE(im.numLevels() == 2);
-  // Root plus nine module nodes.
-  CHECK(numScoredModules(im.root()) == 10);
+  // Root plus seven module nodes: six triangles and one module of three triangles.
+  CHECK(numScoredModules(im.root()) == 8);
   CHECK(sumModuleCodelengths(im.root()) == doctest::Approx(im.codelength()));
 }
 
@@ -1465,6 +1466,55 @@ TEST_CASE("A restored best-of-N winner keeps the tree order of its trial [fast][
   }
 
   std::remove(clu.c_str());
+}
+
+TEST_CASE("The search keeps the modules of a large network in step with its nodes [fast][core][partition]")
+{
+  // A ring of cliques with over a thousand nodes, and with over a thousand modules after
+  // the first pass, so that both levels keep the modules of their nodes in a dense array.
+  constexpr unsigned int numCliques = 1200;
+  constexpr unsigned int cliqueSize = 4;
+  const auto build = [](InfomapWrapper& im) {
+    for (unsigned int c = 0; c < numCliques; ++c) {
+      const unsigned int first = c * cliqueSize;
+      for (unsigned int a = 0; a < cliqueSize; ++a)
+        for (unsigned int b = a + 1; b < cliqueSize; ++b)
+          im.addLink(first + a, first + b);
+      im.addLink(first, (first + cliqueSize + 1) % (numCliques * cliqueSize));
+    }
+  };
+
+  for (const std::string flags : { "", "--directed" }) {
+    CAPTURE(flags);
+    InfomapWrapper im("--seed 1 --silent --two-level --no-file-output " + flags);
+    build(im);
+    im.run();
+
+    const auto modules = im.getModules();
+    REQUIRE(modules.size() == numCliques * cliqueSize);
+    unsigned int numSplitCliques = 0;
+    for (unsigned int c = 0; c < numCliques; ++c) {
+      for (unsigned int a = 1; a < cliqueSize; ++a) {
+        if (modules.at(c * cliqueSize + a) != modules.at(c * cliqueSize)) {
+          ++numSplitCliques;
+          break;
+        }
+      }
+    }
+    CHECK(numSplitCliques == 0);
+
+    // The codelength that the search added up move by move is that of its partition
+    InfomapWrapper scored("--silent --two-level --no-infomap --no-file-output " + flags);
+    build(scored);
+    std::vector<unsigned int> nodeIds, moduleIds;
+    for (const auto& nodeModule : modules) {
+      nodeIds.push_back(nodeModule.first);
+      moduleIds.push_back(nodeModule.second);
+    }
+    scored.setInitialPartition(nodeIds, moduleIds);
+    scored.run();
+    CHECK(scored.codelength() == doctest::Approx(im.codelength()).epsilon(1e-10));
+  }
 }
 
 TEST_CASE("Pretty per-level codelength renders a structured levels table [fast][core][partition][output]")
@@ -1599,6 +1649,36 @@ TEST_CASE("InfoNode releaseChildren detaches active children without deleting th
   delete childB;
 }
 
+// With an engine of the host, coarse-tuning searches every module again. The standard engine
+// draws the same numbers as the built-in one, so the two runs have to agree.
+TEST_CASE("Coarse-tuning finds the same when it reuses the sub-modules of unchanged modules [fast][core][partition][tree]")
+{
+  const auto run = [](const std::string& flags, bool withHostEngine) {
+    InfomapWrapper im(infomap::test::defaultFlags(flags));
+    if (withHostEngine)
+      im.setRandomEngine(std::mt19937());
+    // A ring where most links are short, so that tuning keeps moving borders between modules
+    std::mt19937 links(7);
+    for (unsigned int node = 0; node < 1000; ++node) {
+      for (unsigned int k = 0; k < 3; ++k) {
+        im.addLink(node, (node + 1 + links() % 12) % 1000);
+      }
+      if (node % 10 == 0)
+        im.addLink(node, links() % 1000);
+    }
+    im.run();
+    std::vector<unsigned int> modules;
+    for (auto* leaf : im.leafNodes())
+      modules.push_back(leaf->parent->childIndex());
+    return std::make_pair(im.codelength(), modules);
+  };
+
+  for (const char* flags : { "--two-level", "--directed --two-level --num-trials 3", "" }) {
+    CAPTURE(flags);
+    CHECK(run(flags, false) == run(flags, true));
+  }
+}
+
 TEST_CASE("Reinitializing a network clears collapsed root children [fast][core][partition][tree]")
 {
   InfomapWrapper im(infomap::test::defaultFlags());
@@ -1612,8 +1692,8 @@ TEST_CASE("Reinitializing a network clears collapsed root children [fast][core][
   im.initNetwork(im.network());
 
   CHECK(im.root().childDegree() == 6);
-  CHECK(im.root().collapsedFirstChild == nullptr);
-  CHECK(im.root().collapsedLastChild == nullptr);
+  CHECK(im.root().collapsedFirstChild() == nullptr);
+  CHECK(im.root().collapsedLastChild() == nullptr);
 }
 
 TEST_CASE("InfoNode deleteChildren also clears collapsed children [fast][core][partition][tree]")
@@ -1625,15 +1705,15 @@ TEST_CASE("InfoNode deleteChildren also clears collapsed children [fast][core][p
   CHECK(root.collapseChildren() == 2);
   CHECK(root.childDegree() == 0);
   CHECK(root.firstChild == nullptr);
-  CHECK(root.collapsedFirstChild != nullptr);
+  CHECK(root.collapsedFirstChild() != nullptr);
 
   root.deleteChildren();
 
   CHECK(root.childDegree() == 0);
   CHECK(root.firstChild == nullptr);
   CHECK(root.lastChild == nullptr);
-  CHECK(root.collapsedFirstChild == nullptr);
-  CHECK(root.collapsedLastChild == nullptr);
+  CHECK(root.collapsedFirstChild() == nullptr);
+  CHECK(root.collapsedLastChild() == nullptr);
 }
 
 TEST_CASE("InfoNode deleteChildren clears both active and collapsed child chains [fast][core][partition][tree][ownership]")
@@ -1650,8 +1730,32 @@ TEST_CASE("InfoNode deleteChildren clears both active and collapsed child chains
   CHECK(root.childDegree() == 0);
   CHECK(root.firstChild == nullptr);
   CHECK(root.lastChild == nullptr);
-  CHECK(root.collapsedFirstChild == nullptr);
-  CHECK(root.collapsedLastChild == nullptr);
+  CHECK(root.collapsedFirstChild() == nullptr);
+  CHECK(root.collapsedLastChild() == nullptr);
+}
+
+TEST_CASE("A copy of an InfoNode has no sub-Infomap and keeps the meta data [fast][core][partition][tree][ownership]")
+{
+  InfoNode module;
+  CHECK_FALSE(module.hasInfomap());
+  module.ensureExtras().metaData = { 3 };
+  module.setInfomap(new InfomapWrapper(infomap::test::defaultFlags()));
+  CHECK(module.hasInfomap());
+
+  InfoNode copy(module);
+  CHECK_FALSE(copy.hasInfomap());
+  CHECK(copy.getMetaData() == 3);
+
+  InfoNode assigned;
+  assigned.setInfomap(new InfomapWrapper(infomap::test::defaultFlags()));
+  assigned = module;
+  CHECK_FALSE(assigned.hasInfomap());
+  CHECK(assigned.getMetaData() == 3);
+
+  CHECK(module.disposeInfomap());
+  CHECK_FALSE(module.hasInfomap());
+  CHECK_FALSE(module.disposeInfomap());
+  CHECK(module.getMetaData() == 3);
 }
 
 TEST_CASE("InfoNode initClean clears inherited collapsed children on clones [fast][core][partition][tree]")
@@ -1662,8 +1766,8 @@ TEST_CASE("InfoNode initClean clears inherited collapsed children on clones [fas
 
   CHECK(source.collapseChildren() == 2);
   CHECK(source.childDegree() == 0);
-  CHECK(source.collapsedFirstChild != nullptr);
-  CHECK(source.collapsedLastChild != nullptr);
+  CHECK(source.collapsedFirstChild() != nullptr);
+  CHECK(source.collapsedLastChild() != nullptr);
 
   InfoNode clone(source);
   clone.initClean();
@@ -1671,8 +1775,8 @@ TEST_CASE("InfoNode initClean clears inherited collapsed children on clones [fas
   CHECK(clone.childDegree() == 0);
   CHECK(clone.firstChild == nullptr);
   CHECK(clone.lastChild == nullptr);
-  CHECK(clone.collapsedFirstChild == nullptr);
-  CHECK(clone.collapsedLastChild == nullptr);
+  CHECK(clone.collapsedFirstChild() == nullptr);
+  CHECK(clone.collapsedLastChild() == nullptr);
 
   source.deleteChildren();
 }
@@ -1732,6 +1836,31 @@ TEST_CASE("InfoNode replaceWithChildren reparents a middle child chain before de
   CHECK(before->next->next->parent == &root);
   CHECK(before->next->next->next == after);
   CHECK(after->previous->stateId == 2);
+}
+
+TEST_CASE("ModuleSnapshot finds the modules that hold just the same nodes [fast][core][partition]")
+{
+  using infomap::ModuleSnapshot;
+  constexpr unsigned int none = std::numeric_limits<unsigned int>::max();
+  using Modules = std::vector<unsigned int>;
+
+  ModuleSnapshot snapshot;
+  CHECK(snapshot.empty());
+  CHECK(snapshot.findSameModules({ 0, 0, 1 }) == Modules { none, none, none });
+
+  snapshot.store({ 0, 0, 1, 1, 1, 2 });
+  CHECK_FALSE(snapshot.empty());
+
+  // Same nodes under other indices
+  CHECK(snapshot.findSameModules({ 5, 5, 0, 0, 0, 3 }) == Modules { 1, none, none, 2, none, 0 });
+  // One node left its module for another: neither is the same
+  CHECK(snapshot.findSameModules({ 0, 0, 1, 1, 2, 2 }) == Modules { 0, none, none, none, none, none });
+  // Merged and split modules
+  CHECK(snapshot.findSameModules({ 0, 0, 0, 0, 0, 1 }) == Modules { none, 2, none, none, none, none });
+  CHECK(snapshot.findSameModules({ 0, 1, 2, 2, 2, 3 }) == Modules { none, none, 1, 2, none, none });
+
+  snapshot.clear();
+  CHECK(snapshot.empty());
 }
 
 TEST_CASE("InfoNode liftChildrenIntoParent is exactly reversible and commits like replaceWithChildren [fast][core][partition][tree][ownership]")
@@ -1804,7 +1933,7 @@ TEST_CASE("InfoNode takes over the children of other modules in order and is ren
   kept->addOutEdge(*neighbour, 0.5);
   kept->codelength = 2.0;
   kept->physicalNodes.emplace_back(1, 0.1);
-  kept->stateNodes.push_back(3);
+  kept->ensureExtras().stateNodes.push_back(3);
 
   kept->appendChildrenOf(*after);
   kept->prependChildrenOf(*before);
@@ -1832,7 +1961,7 @@ TEST_CASE("InfoNode takes over the children of other modules in order and is ren
   CHECK(kept->outDegree() == 0);
   CHECK(neighbour->inDegree() == 0);
   CHECK(kept->physicalNodes.empty());
-  CHECK(kept->stateNodes.empty());
+  CHECK(kept->stateNodes().empty());
   CHECK(childStateIds(*kept) == std::vector<unsigned int> { 1, 2, 3, 4, 5, 6 });
   CHECK(kept->parent == &root);
   CHECK(kept->next == neighbour);
@@ -2616,6 +2745,76 @@ TEST_CASE("Hierarchical partition is invariant to the OpenMP thread count [fast]
   // aggregation order, so the codelengths must match bitwise.
   CHECK(std::get<1>(parallelResult) == std::get<1>(serialResult));
   CHECK(std::get<2>(parallelResult) == std::get<2>(serialResult));
+}
+
+TEST_CASE("The recursive search finds all levels of a large nested network [fast][core][partition]")
+{
+  // Two halves of 1280 nodes: cliques of five nodes in a tree where four parts at each level
+  // form a ring. The recursion passes over the cliques, which cannot be split.
+  constexpr unsigned int cliqueSize = 5;
+  constexpr unsigned int numNodes = 2 * 256 * cliqueSize;
+  InfomapWrapper im("--silent --seed 1 --num-trials 1 --no-file-output");
+  for (unsigned int first = 0; first < numNodes; first += cliqueSize) {
+    for (unsigned int i = 0; i < cliqueSize; ++i) {
+      for (unsigned int j = i + 1; j < cliqueSize; ++j)
+        im.addLink(first + i, first + j, 1.0);
+    }
+  }
+  // The first rings are strong, so the two-level search ends with whole rings of cliques
+  double weight = 3.0;
+  for (unsigned int partSize = cliqueSize; partSize < numNodes / 2; partSize *= 4) {
+    for (unsigned int first = 0; first < numNodes; first += partSize) {
+      const unsigned int parent = first - first % (4 * partSize);
+      im.addLink(first + partSize / 2, parent + (first - parent + partSize) % (4 * partSize) + partSize / 2, weight);
+    }
+    weight *= 0.3;
+  }
+  im.addLink(0, numNodes / 2, 0.1);
+  im.run();
+
+  infomap::test::checkRunSanity(im);
+  CHECK(im.maxTreeDepth() > 3);
+  std::map<const InfoNode*, std::set<unsigned int>> cliquesOf;
+  double sumCodelength = 0.0;
+  for (auto& node : im.root().infomapTree()) {
+    if (node.isLeaf())
+      cliquesOf[node.parent].insert(node.stateId / cliqueSize);
+    else
+      sumCodelength += im.calcCodelength(node);
+  }
+  CHECK(cliquesOf.size() == numNodes / cliqueSize);
+  for (const auto& cliques : cliquesOf)
+    CHECK(cliques.second.size() == 1);
+  infomap::test::checkApproxCodelength(im.codelength(), sumCodelength);
+}
+
+TEST_CASE("Tuning starts from the modules that moving the nodes there gives [fast][core][partition]")
+{
+  // The check is in the search itself, in builds with invariant checks. The search for super
+  // modules leaves out teleportation that the search within them counts, so go through both.
+  constexpr unsigned int numNodes = 1000;
+  for (const bool withStates : { false, true }) {
+    for (const std::string flags : { "", "--directed", "--directed --recorded-teleportation", "--directed --recorded-teleportation --to-nodes", "--entropy-corrected", "--preferred-number-of-modules 5" }) {
+      CAPTURE(withStates);
+      CAPTURE(flags);
+      InfomapWrapper im("--silent --num-trials 2 --no-file-output " + flags);
+      std::mt19937 draw(5);
+      if (withStates) {
+        for (unsigned int i = 0; i < numNodes; ++i)
+          im.addStateNode(i, i / 2);
+      }
+      // Groups of 10 in groups of 100
+      for (unsigned int i = 0; i < numNodes; ++i) {
+        for (unsigned int k = 0; k < 4; ++k)
+          im.addLink(i, i - i % 10 + draw() % 10, 1.0);
+        im.addLink(i, i - i % 100 + draw() % 100, 1.0);
+        if (i % 4 == 0)
+          im.addLink(i, draw() % numNodes, 1.0);
+      }
+      im.run();
+      infomap::test::checkRunSanity(im);
+    }
+  }
 }
 
 TEST_CASE("Aggregation stops at the first pass that merges nothing [fast][core][partition]")

@@ -153,8 +153,10 @@ TEST_CASE("A module preference reaches a scored partition, not only the search [
 // tree with K != K_pref top modules was reported |K - K_pref| short: 3.579251676 for
 // ninetriangles with -s 3 on macOS, against 4.579251676 for the same tree scored
 // with --no-infomap. Seeds reach different trees on different standard libraries
-// (std::uniform_int_distribution is implementation-defined), so this sweeps seeds
-// and requires that some run reaches the case.
+// (std::uniform_int_distribution is implementation-defined), and with K_pref = 2 the
+// search can end with two top modules for every seed. A tree with more than two
+// levels has at least two top modules, so with K_pref = 1 every deep tree is off the
+// preference. This sweeps seeds for both and requires that some run reaches the case.
 TEST_CASE("A module preference reaches a deep tree from the recursive search [fast][core][mapeq][biased]")
 {
   const std::vector<std::string> networks {
@@ -163,18 +165,20 @@ TEST_CASE("A module preference reaches a deep tree from the recursive search [fa
   };
   unsigned int numDeepTreesOffPreference = 0;
   for (const auto& network : networks) {
-    for (unsigned int seed = 1; seed <= 20; ++seed) {
-      InfomapWrapper im(defaultFlags("--preferred-number-of-modules 2 --seed " + std::to_string(seed)));
-      im.readInputData(network);
-      im.run();
-      if (im.numLevels() > 2 && im.numTopModules() != 2)
-        ++numDeepTreesOffPreference;
+    for (const unsigned int preference : { 1u, 2u }) {
+      for (unsigned int seed = 1; seed <= 20; ++seed) {
+        InfomapWrapper im(defaultFlags("--preferred-number-of-modules " + std::to_string(preference) + " --seed " + std::to_string(seed)));
+        im.readInputData(network);
+        im.run();
+        if (im.numLevels() > 2 && im.numTopModules() != preference)
+          ++numDeepTreesOffPreference;
 
-      const double reported = im.codelength();
-      const double recomputed = im.calcCodelengthOnTree(im.root(), true);
-      INFO(network << " seed " << seed << ": " << im.numLevels() << " levels, " << im.numTopModules() << " top modules");
-      INFO("reported=" << reported << " recomputed=" << recomputed);
-      checkApproxCodelength(reported, recomputed);
+        const double reported = im.codelength();
+        const double recomputed = im.calcCodelengthOnTree(im.root(), true);
+        INFO(network << " K_pref=" << preference << " seed " << seed << ": " << im.numLevels() << " levels, " << im.numTopModules() << " top modules");
+        INFO("reported=" << reported << " recomputed=" << recomputed);
+        checkApproxCodelength(reported, recomputed);
+      }
     }
   }
   REQUIRE(numDeepTreesOffPreference > 0);

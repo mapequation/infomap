@@ -62,6 +62,7 @@ test-js: build-js build-native
 	$(RM) -r $(NPM_UNPACK_DIR) $(NPM_STAGE_DIR)/*.tgz $(NPM_PACK_JSON)
 	@mkdir -p dist/npm
 	$(NPM) run lint
+	$(NPM) run format:check
 	$(NPM) run typecheck
 	$(NPM) run test:unit
 	$(NPM) pack --json $(NPM_STAGE_DIR) > $(NPM_PACK_JSON)

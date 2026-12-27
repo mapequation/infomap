@@ -10,8 +10,12 @@
 #ifndef INFOMAP_OBJECT_POOL_H_
 #define INFOMAP_OBJECT_POOL_H_
 
+#include "../utils/HugePages.h"
+
+#include <algorithm>
 #include <cassert>
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <new>
 #include <utility>
@@ -64,7 +68,10 @@ class ObjectPool {
     std::size_t used = 0;
 
     explicit Chunk(std::size_t cap)
-        : storage(new unsigned char[cap * sizeof(T)]), capacity(cap) {}
+        : storage(new unsigned char[cap * sizeof(T)]), capacity(cap)
+    {
+      adviseHugePages(storage.get(), cap * sizeof(T));
+    }
 
     T* slot(std::size_t i) noexcept
     {
@@ -144,7 +151,60 @@ public:
     m_chunks.emplace_back(n - m_free.size());
   }
 
+  // Room for n objects side by side in a chunk of their own, for allocInNewChunk()
+  void startChunk(std::size_t n) { m_chunks.emplace_back(n); }
+
+  // As alloc(), but after the last object of the newest chunk and never in a freed slot
+  template <typename... Args>
+  T* allocInNewChunk(Args&&... args)
+  {
+    T* obj = ::new (static_cast<void*>(nextRawSlot())) T(std::forward<Args>(args)...);
+    ++m_liveCount;
+    return obj;
+  }
+
+  // Give back the memory of the chunks where every object has been freed
+  void releaseEmptyChunks()
+  {
+    std::vector<std::size_t> numFree(m_chunks.size(), 0);
+    std::vector<std::size_t> byAddress(m_chunks.size());
+    for (std::size_t i = 0; i < byAddress.size(); ++i)
+      byAddress[i] = i;
+    std::sort(byAddress.begin(), byAddress.end(), [this](std::size_t a, std::size_t b) { return std::less<const T*>()(m_chunks[a].slot(0), m_chunks[b].slot(0)); });
+    const auto chunkIndexOf = [&](const T* object) {
+      const auto next = std::upper_bound(byAddress.begin(), byAddress.end(), object, [this](const T* o, std::size_t i) { return std::less<const T*>()(o, m_chunks[i].slot(0)); });
+      return *(next - 1);
+    };
+    for (const T* slot : m_free)
+      ++numFree[chunkIndexOf(slot)];
+    const auto isEmpty = [&](std::size_t i) { return numFree[i] == m_chunks[i].used; };
+
+    std::vector<T*> keptFree;
+    for (T* slot : m_free) {
+      if (!isEmpty(chunkIndexOf(slot)))
+        keptFree.push_back(slot);
+    }
+    std::vector<Chunk> keptChunks;
+    for (std::size_t i = 0; i < m_chunks.size(); ++i) {
+      if (!isEmpty(i))
+        keptChunks.push_back(std::move(m_chunks[i]));
+    }
+    m_free = std::move(keptFree);
+    m_chunks = std::move(keptChunks);
+  }
+
+  // The first slot and the number of slots of the chunk that holds the object
+  std::pair<T*, std::size_t> chunkOf(const T* object) noexcept
+  {
+    for (auto& chunk : m_chunks) {
+      if (object >= chunk.slot(0) && object < chunk.slot(chunk.capacity))
+        return { chunk.slot(0), chunk.capacity };
+    }
+    return { nullptr, 0 };
+  }
+
   std::size_t liveCount() const noexcept { return m_liveCount; }
+  std::size_t freeCount() const noexcept { return m_free.size(); }
   std::size_t chunkCount() const noexcept { return m_chunks.size(); }
 };
 

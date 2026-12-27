@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,codelength partition,"The search ends in other partitions for most seeds: nodes can move again before the first merge, and tuning skips what has not changed. On 393 networks the two-level codelength is 0.05 % shorter on average, and practically the same without --two-level. A few networks get up to 0.4 % longer codes.",,1642

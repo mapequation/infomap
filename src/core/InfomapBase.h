@@ -13,6 +13,7 @@
 #include "InfomapConfig.h"
 #include "InfoEdge.h"
 #include "InfoNode.h"
+#include "ModuleSnapshot.h"
 #include "ObjectPool.h"
 #include "InfomapOptimizerBase.h"
 #include "VirtualLeafEdges.h"
@@ -396,6 +397,9 @@ private:
    */
   unsigned int depthOfFirstLeaf() const;
 
+  // Room for that many more tree nodes, side by side in memory
+  void reserveNodes(std::size_t numNodes) { m_nodePool.reserve(numNodes); }
+
   // Allocate a tree node from this instance's pool and stamp its owning pool
   // back-pointer so node-local teardown (deleteChildren / remove /
   // replaceWithChildren) can reclaim it without an InfomapBase handle.
@@ -442,6 +446,51 @@ private:
     // Its network is built from the edges of this instance's nodes
     subInfomap.m_virtualLeafEdges = m_virtualLeafEdges;
     return subInfomap;
+  }
+
+#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
+  // Whether a top module of a lossy run is noise: its naming cost
+  // l_i = plogp(P_i) - sum_alpha plogp(p_alpha) exceeds lambda * H_i. The per-module leaf
+  // sums (P_i, F_i, H_i) are carried on the module node by consolidateModules.
+  bool isLossyNoiseModule(const InfoNode& module) const;
+
+  // A sub-Infomap with the standard map equation, for coarse-tuning a noise module of a
+  // lossy run. The objective is fixed when the instance is built, so lossy is cleared in
+  // the config it is built from. setNonMainConfig copies lossy back from this instance, so
+  // it is cleared on the instance too, for the code that reads the flag. Entropy bias
+  // correction stays off: the lossy objective does not apply it, and a lossy parent has
+  // no BiasedMapEquation properties to hand down.
+  InfomapBase& getLosslessSubInfomap(InfoNode& node) const
+  {
+    Config subConfig = getConfig();
+    subConfig.preferredNumberOfModules = 0;
+    subConfig.lossy = false;
+    subConfig.entropyBiasCorrection = false;
+    auto& subInfomap = node.setInfomap(new InfomapBase(subConfig))
+                           .setIsMain(false)
+                           .setSubLevel(m_subLevel + 1)
+                           .setNonMainConfig(*this)
+                           .inheritRuntimeContext(*this)
+                           .inheritInterruptHandler(*this);
+    subInfomap.lossy = false;
+    subInfomap.entropyBiasCorrection = false;
+    return subInfomap;
+  }
+#endif
+
+  // The sub-Infomap that proposes sub-modules of a module for coarse-tune. Lossy: a noise
+  // module is split with the standard map equation. A lossy sub-search keeps a noise module
+  // whole, since every split costs names the noise module saves, so the module-level moves
+  // could never take a community back out of it; the near-collapse modules of the noise
+  // seeding got stuck that way. The sub-modules are only proposals: the moves that
+  // follow are scored with the lossy objective.
+  InfomapBase& getCoarseTuneSubInfomap(InfoNode& module) const
+  {
+#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
+    if (lossy && isLossyNoiseModule(module))
+      return getLosslessSubInfomap(module);
+#endif
+    return getSubInfomap(module);
   }
 
   InfomapBase& getSuperInfomap(InfoNode& node) const
@@ -538,10 +587,10 @@ private:
   // ===================================================
 
   InfomapBase& initNetwork(Network& network);
-  InfomapBase& initNetwork(InfoNode& parent, bool asSuperNetwork = false);
+  InfomapBase& initNetwork(InfoNode& parent, bool asSuperNetwork = false, bool onlyLinkedNodes = false);
 
   void generateSubNetwork(Network& network);
-  void generateSubNetwork(InfoNode& parent);
+  void generateSubNetwork(InfoNode& parent, bool onlyLinkedNodes = false);
 
   /**
    * Init categorical meta data on all nodes from a file with the following format:
@@ -745,8 +794,13 @@ private:
   void setActiveNetworkFromChildrenOfRoot();
 
   void initPartition() { return m_optimizer->initPartition(); }
+  void initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow = {}) { m_optimizer->initPartitionFrom(modules, moduleFlow); }
 
   void findTopModulesRepeatedly(unsigned int maxLevels);
+
+  // Merging leaves the few top modules spread over the memory of all modules that the first pass
+  // made. Move them to a block of their own and give back the rest, if that is much.
+  void gatherTopModules();
 
   void findTopModulesWithinLayers();
 
@@ -755,14 +809,81 @@ private:
 
   unsigned int fineTune();
 
+  // After a fine-tuning, let the next one visit only the leaf nodes in or beside a module
+  // that has changed since, and those that the last one did not settle.
+  void leaveOutSettledLeafs(const std::vector<unsigned int>& modules);
+
   unsigned int coarseTune();
 
+  // A two-level search on the network of top modules
+  struct SuperModuleSearch {
+    std::vector<unsigned int> superModules; // The super module of each top module
+    std::vector<double> superModuleCodelengths; // The index codebook of each super module above its modules
+    unsigned int numSuperModules = 0;
+    double codelength = 0.0;
+    double indexCodelength = 0.0;
+  };
+
+  // With onlyLinkedModules the search leaves out the modules without links to other
+  // modules, which end alone in it either way. Its codelengths then cover the searched
+  // modules only, so the result serves as merge candidates and not as a level of the tree.
+  SuperModuleSearch searchSuperModules(bool onlyLinkedModules = false);
+
   /**
-   * Partition a module on its own and set the index of each of its children to the
-   * sub-module found for it, from zero.
+   * Merge the modules that the super-module search puts in the same super module,
+   * one super module at a time, where the merged module shortens the two-level code.
+   * A multilevel search keeps the super modules that code shorter as a level above
+   * their modules.
+   * @return the number of super modules merged into one module
+   */
+  unsigned int mergeSuperModules();
+
+  // The modules the last coarse-tuning started from and the sub-modules it found in them.
+  // The leaf nodes are listed module by module, in the order of the tree.
+  struct SearchedModules {
+    struct Module {
+      unsigned int start;
+      unsigned int size;
+      unsigned int numSubModules;
+      FlowData data;
+    };
+    std::vector<Module> modules;
+    std::vector<unsigned int> leaves;
+    std::vector<unsigned int> subModules;
+  };
+
+  /**
+   * Fill in the sub-modules of the modules that the last coarse-tuning searched as they
+   * are now.
+   * @return the places of the modules left to search
+   */
+  std::vector<unsigned int> reuseSubModules(const std::vector<InfoNode*>& modules, SearchedModules& searched);
+
+  /**
+   * Give each leaf node the sub-module that the last coarse-tuning found it in, if any.
+   */
+  void storeSubModules();
+
+  /**
+   * Partition a module on its own and write the sub-module found for each of its children,
+   * from zero, in their order.
    * @return the number of sub-modules
    */
-  unsigned int findSubModules(InfoNode& module);
+  unsigned int findSubModules(InfoNode& module, unsigned int* subModules);
+
+  /**
+   * Number the top modules in their order, and give each leaf node the index of its module.
+   * @return false if a leaf node is not a child of a top module. The indices are then not
+   * complete.
+   */
+  bool indexTwoLevelTree() noexcept;
+
+  /**
+   * Delete the modules of a two-level tree and leave the leaf nodes without siblings, for
+   * consolidateModules() to put in new modules. It gives them new siblings anyway, and going
+   * through m_leafNodes is much faster than following the old ones through memory.
+   */
+  void removeTopModulesOfLeafNodes() noexcept;
 
   /**
    * Return the number of effective core loops, i.e. not the last if not at coreLoopLimit
@@ -772,6 +893,11 @@ private:
   void moveActiveNodesToPredefinedModules(const std::vector<unsigned int>& modules)
   {
     return m_optimizer->moveActiveNodesToPredefinedModules(modules);
+  }
+
+  unsigned int mergeActiveNodeGroups(const std::vector<unsigned int>& groups, const std::vector<double>* maxCodebookIncrease)
+  {
+    return m_optimizer->mergeActiveNodeGroups(groups, maxCodebookIncrease);
   }
 
   void consolidateModules(bool replaceExistingModules = true)
@@ -919,6 +1045,10 @@ protected:
   // reclaimed by ~m_root before the pool storage is dropped. Destruction runs
   // in reverse declaration order.
   NodePool m_nodePool;
+#ifndef SWIG
+  // The edges of the leaf nodes, in one block instead of one per node
+  std::unique_ptr<InfoEdge[]> m_leafEdges;
+#endif
   InfoNode m_root;
   std::vector<InfoNode*> m_leafNodes;
   std::vector<InfoNode*> m_moduleNodes;
@@ -967,7 +1097,21 @@ protected:
   bool m_networkHasInMemoryContent = false;
   unsigned int m_numNonTrivialTopModules = 0;
   unsigned int m_tuneIterationIndex = 0;
+
+  SearchedModules m_searchedModules;
+
+  // What the last fine-tuning ended with, and the leaf nodes it left to visit. Any other leaf
+  // node was weighed against its surroundings and stayed.
+  struct FineTuned {
+    ModuleSnapshot modules;
+    std::vector<bool> isUnsettled;
+  };
+  FineTuned m_fineTuned;
+
   bool m_isCoarseTune = false;
+  // The search mergeSuperModules ended on without merging, for findHierarchicalSuperModules
+  SuperModuleSearch m_superModuleSearch;
+  bool m_haveSuperModuleSearch = false;
   unsigned int m_aggregationLevel = 0;
   //! Whether the objective's network-level terms currently describe the leaf network (#831).
   bool m_objectiveTermsAreForLeafNetwork = false;
@@ -1010,6 +1154,10 @@ protected:
  * Print per level statistics
  */
 unsigned int printPerLevelCodelength(const InfoNode& parent, std::ostream& out);
+
+#ifndef SWIG
+unsigned int printPerLevelCodelength(const std::vector<detail::PerLevelStat>& perLevelStats, std::ostream& out);
+#endif
 
 void aggregatePerLevelCodelength(const InfoNode& parent, std::vector<detail::PerLevelStat>& perLevelStat, unsigned int level = 0);
 

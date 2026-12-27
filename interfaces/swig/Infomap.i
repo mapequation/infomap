@@ -476,15 +476,13 @@ bool infomapHostInterruptPoll(void*) { return PyErr_CheckSignals() != 0; }
   %{ $result = infomapRNamedIntegerVectors($1); %}
 %typemap(out) std::map<unsigned int, std::string>
   %{ $result = infomapRNamedStrings($1); %}
-%typemap(out) const std::map<unsigned int, std::string>&
-  %{ $result = infomapRNamedStrings(*$1); %}
 
 %typemap(rtype) std::map<unsigned int, unsigned int> "integer";
 %typemap(rtype) std::map<unsigned int, std::vector<unsigned int>> "list";
-%typemap(rtype) std::map<unsigned int, std::string>, const std::map<unsigned int, std::string>& "character";
+%typemap(rtype) std::map<unsigned int, std::string> "character";
 %typemap(scoerceout) std::map<unsigned int, unsigned int>,
   std::map<unsigned int, std::vector<unsigned int>>,
-  std::map<unsigned int, std::string>, const std::map<unsigned int, std::string>& %{ %}
+  std::map<unsigned int, std::string> %{ %}
 #endif
 
 #ifdef SWIGPYTHON
@@ -496,9 +494,8 @@ bool infomapHostInterruptPoll(void*) { return PyErr_CheckSignals() != 0; }
   std::map<unsigned int, std::vector<unsigned int>> getMultilevelModules,
   std::map<std::pair<unsigned int, unsigned int>, double> getLinks
   %{ $result = swig::traits_from<$1_basetype>::asdict($1); %}
-%typemap(out) const std::map<unsigned int, std::string>& getNames
-  %{ $result = swig::traits_from<$*1_ltype>::asdict(*$1); %}
-%typemap(out) std::map<unsigned int, std::string> getStateNames
+%typemap(out) std::map<unsigned int, std::string> getNames,
+  std::map<unsigned int, std::string> getStateNames
   %{ $result = swig::traits_from<$1_basetype>::asdict($1); %}
 #endif
 

@@ -754,6 +754,50 @@ std::map<unsigned int, double> leafFlows(InfomapWrapper& im)
 }
 } // namespace
 
+TEST_CASE("Directed flow is PageRank for targets with equal and unequal numbers of links [fast][core][flow]")
+{
+  // The step sums eight targets with the same number of links at a time. Of the 40 nodes,
+  // 0-18 have two in-links each (two groups and three left over), 19-28 one, 29 all the
+  // rest and 30-39 none. Node 29 has no out-links.
+  constexpr unsigned int numNodes = 40;
+  std::vector<std::tuple<unsigned int, unsigned int, double>> links;
+  for (unsigned int i = 0; i < 19; ++i) {
+    links.emplace_back(30 + i % 10, i, 1.0 + i);
+    links.emplace_back((i + 1) % 19, i, 2.0);
+  }
+  for (unsigned int i = 19; i < 29; ++i) {
+    links.emplace_back(i - 19, i, 0.5 * i);
+  }
+  for (unsigned int i = 0; i < numNodes; ++i) {
+    if (i != 29)
+      links.emplace_back(i, 29, 1.0);
+  }
+
+  InfomapWrapper im(infomap::test::defaultFlags("--directed --to-nodes --recorded-teleportation --teleportation-probability 0.2"));
+  std::vector<double> outWeight(numNodes, 0.0);
+  for (const auto& link : links) {
+    im.addLink(std::get<0>(link), std::get<1>(link), std::get<2>(link));
+    outWeight[std::get<0>(link)] += std::get<2>(link);
+  }
+  im.run();
+
+  std::vector<double> flow(numNodes, 1.0 / numNodes);
+  for (unsigned int iteration = 0; iteration < 200; ++iteration) {
+    std::vector<double> next(numNodes, (0.2 + 0.8 * flow[29]) / numNodes);
+    for (const auto& link : links) {
+      next[std::get<1>(link)] += 0.8 * flow[std::get<0>(link)] * std::get<2>(link) / outWeight[std::get<0>(link)];
+    }
+    flow = next;
+  }
+
+  const auto actual = leafFlows(im);
+  REQUIRE(actual.size() == numNodes);
+  for (unsigned int i = 0; i < numNodes; ++i) {
+    CAPTURE(i);
+    CHECK(actual.at(i) == doctest::Approx(flow[i]).epsilon(1e-10));
+  }
+}
+
 TEST_CASE("A link removed after a run is gone from the links the next run reads (#1570) [fast][core][flow]")
 {
   // A removal before the first run leaves the links in the nested map. The run builds its
@@ -919,6 +963,36 @@ TEST_CASE("A directed run after an undirected one gets uneven opposite weights b
   CHECK(linksOf(im) == linksOf(fresh));
   CHECK(im.codelength() == fresh.codelength());
   CHECK(im.getModules() == fresh.getModules());
+}
+
+TEST_CASE("The prior of a state network follows ln(N) / N^3 for any number of physical nodes [fast][core][flow]")
+{
+  // The cube was taken in 32 bits, which wrap at 1626 physical nodes. It came out as 0 at
+  // 2048, so the flow was NaN and the run stopped.
+  for (const unsigned int numPhysNodes : { 1000u, 1625u, 1626u, 2048u, 5000u }) {
+    for (const bool directed : { true, false }) {
+      CAPTURE(numPhysNodes);
+      CAPTURE(directed);
+      InfomapWrapper im(infomap::test::defaultFlags(std::string("--regularized --no-infomap") + (directed ? " --directed" : "")));
+      // A cycle over one state per physical node and a second state for the first one
+      const unsigned int numStates = numPhysNodes + 1;
+      for (unsigned int i = 0; i < numStates; ++i) {
+        im.addStateNode(i, i % numPhysNodes);
+      }
+      for (unsigned int i = 0; i < numStates; ++i) {
+        im.addLink(i, (i + 1) % numStates);
+      }
+      im.run();
+
+      // Every link has weight 1, so a state spreads the prior times the number of states
+      const double n = numPhysNodes;
+      const double priorWeight = std::log(n) / (n * n * n) * numStates;
+      const double linkWeight = directed ? 1 : 2;
+      for (const auto& node : im.network().nodes()) {
+        REQUIRE(node.second.teleFlow / node.second.flow == doctest::Approx(priorWeight / (linkWeight + priorWeight)).epsilon(1e-9));
+      }
+    }
+  }
 }
 
 TEST_CASE("Regularization strength 0 matches its small-strength limit with dangling nodes [fast][core][flow]")
@@ -1796,6 +1870,26 @@ TEST_CASE("Flow on multilayer relax links in factored form is the flow on the ex
       }
     }
   }
+}
+
+TEST_CASE("Multilayer state nodes entered before the links keep their ids in factored form [fast][core][flow][multilayer]")
+{
+  bool sharedId = false;
+  SUBCASE("each with an id of its own") {}
+  SUBCASE("two with the same id, which has no factored form") { sharedId = true; }
+
+  std::map<std::pair<unsigned int, unsigned int>, double> linkWeights[2];
+  for (const bool expand : { false, true }) {
+    InfomapWrapper im(infomap::test::defaultFlags("--no-infomap --two-level" + (expand ? expandMultilayerFlags : std::string())));
+    im.network().addMultilayerNode(100, 1, 2, 1.0);
+    im.network().addMultilayerNode(sharedId ? 100 : 101, 2, 3, 1.0);
+    addMultilayerIntraLinks(im, relaxLayersIntraLinks);
+    im.run();
+    CHECK(im.network().haveImplicitLinks() == (!expand && !sharedId));
+    CHECK(im.network().nodes().count(100) == 1);
+    linkWeights[expand ? 1 : 0] = im.getLinks(false);
+  }
+  CHECK(linkWeights[0] == linkWeights[1]);
 }
 
 TEST_CASE("A flow model without a factored form runs on the expanded multilayer links [fast][core][flow][multilayer]")
