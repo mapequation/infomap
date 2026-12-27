@@ -18,7 +18,6 @@
 #include "../io/RunRecord.h"
 #include "../network/ClusterMap.h"
 #include "../network/Network.h"
-#include "../network/NetworkSource.h"
 #include "../search/PartitionSearch.h"
 #include "../search/RunControl.h"
 #include "../utils/Date.h"
@@ -464,8 +463,6 @@ protected:
 #ifndef SWIG
   RunRecord m_run;
 #endif
-  // Kept by InfomapWrapper, through which the bindings build the network
-  NetworkSource m_networkSource;
 
   std::string m_initialParameters;
   std::string m_currentParameters;

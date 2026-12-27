@@ -20,6 +20,7 @@ namespace infomap {
 
 std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNode(const StateNode& node)
 {
+  m_source.addOther();
   // Built links hold each node by its index among the nodes they are built for, and a new
   // node moves those indexes. So the links go back to what they are built from, and the
   // factored form to links of its own, for the next finalize to build them for the nodes
@@ -126,6 +127,7 @@ std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addNode(unsigned 
 
 StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId)
 {
+  m_source.addOther();
   auto result = m_physNodes.emplace(physId, PhysNode(physId));
   if (result.second) {
     ++m_numPhysicalNodesFound; // count uniques so numPhysicalNodes() survives a freed map
@@ -162,11 +164,13 @@ StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId, doubl
 
 std::pair<IdMap<std::string>::iterator, bool> StateNetwork::addName(unsigned int id, const std::string& name)
 {
+  m_source.addOther();
   return m_names.emplace(id, name);
 }
 
 bool StateNetwork::addLink(unsigned int sourceId, unsigned int targetId, double weight)
 {
+  m_source.addOther();
   // Every link comes this way, from a file as well as from the bindings
   requireLinkWeight(sourceId, targetId, weight);
 
@@ -260,6 +264,7 @@ void StateNetwork::addNames(const std::vector<unsigned int>& ids, const std::vec
 
 bool StateNetwork::removeLink(unsigned int sourceId, unsigned int targetId)
 {
+  m_source.addOther();
   if (!m_links.isEditable()) {
     m_links.listFactoredLinks();
     ensureFinalized();
@@ -288,6 +293,7 @@ void StateNetwork::clear()
   m_physNodes.clear();
   m_knownPhysIds.clear();
   m_names.clear();
+  m_source.clear();
 
   m_haveDirectedInput = false;
   m_haveMemoryInput = false;

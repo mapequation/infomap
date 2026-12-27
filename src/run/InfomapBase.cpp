@@ -87,7 +87,7 @@ void InfomapBase::run(Network& network)
 
   TimingRegistry timing;
   Stopwatch totalTimer(true);
-  RunSession runSession(m_search, m_runControl, { network, m_initialPartition, m_networkSource.identity() }, m_run, timing);
+  RunSession runSession(m_search, m_runControl, { network, m_initialPartition }, m_run, timing);
   const auto result = runSession.run();
   m_run.elapsedTime.stop();
   m_run.endDate = Date();

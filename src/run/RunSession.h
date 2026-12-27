@@ -31,8 +31,6 @@ namespace infomap {
 struct RunInput {
   Network& network;
   const PartitionRows& initialPartition;
-  // Of the file that the network was read from, if the settings do not name it
-  const InputIdentity& networkIdentity;
 };
 
 // One run: it prepares the network and its flow, runs the trials and leaves the search with the

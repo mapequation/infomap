@@ -194,11 +194,11 @@ void RunSession::recordIdentities()
 {
   m_record.baseSeed = m_baseSeed;
   m_record.haveBaseSeed = true;
-  // The command line names its file in the settings. The bindings do not, and the instance
-  // recorded what they read.
+  // The command line names its file in the settings. The bindings do not, and the network
+  // knows what it was read from.
   m_record.identities.input = !m_config.networkFile.empty()
       ? identityFromRead(m_network.inputIdentity(), m_config.networkFile)
-      : m_input.networkIdentity;
+      : m_network.source().identity();
   m_record.identities.metaData = identityFromRead(m_network.metaDataIdentity(), m_config.metaDataFile);
 }
 
