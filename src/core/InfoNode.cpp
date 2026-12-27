@@ -94,15 +94,6 @@ ChildList ChildList::putBack(NodePtr child, InfoNode* first, InfoNode* last, uns
   return children;
 }
 
-NodePtr ChildList::take(InfoNode& child) noexcept
-{
-  (child.m_previous != nullptr ? child.m_previous->m_next : m_first) = child.m_next;
-  (child.m_next != nullptr ? child.m_next->m_previous : m_last) = child.m_previous;
-  --m_size;
-  child.forgetPlace();
-  return NodePtr(&child);
-}
-
 void ChildList::linkIn(InfoNode* previous, InfoNode* first, InfoNode* last, InfoNode* next) noexcept
 {
   first->m_previous = previous;
@@ -377,13 +368,6 @@ void InfoNode::renew(const FlowData& flowData) noexcept
 #endif
   m_numLeafMembers = 0;
   m_edges = {};
-}
-
-void InfoNode::remove(bool removeChildren) noexcept
-{
-  if (removeChildren)
-    m_children.release();
-  const NodePtr self = m_parent != nullptr ? m_parent->m_children.take(*this) : NodePtr(this);
 }
 
 void InfoNode::deleteChildren() noexcept

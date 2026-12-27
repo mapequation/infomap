@@ -89,9 +89,6 @@ public:
   NodePtr replace(InfoNode& child, ChildList&& children) noexcept;
   ChildList putBack(NodePtr child, InfoNode* first, InfoNode* last, unsigned int numChildren) noexcept;
 
-  // Take one out
-  NodePtr take(InfoNode& child) noexcept;
-
   // Let go of the children without destroying them. Only for a caller that owns them from here.
   void release() noexcept
   {
@@ -631,12 +628,6 @@ public:
    * @return The number of children removed
    */
   unsigned int replaceChildrenWithGrandChildren() noexcept;
-
-  /**
-   * Destroy this node, and its children unless removeChildren is set. They are then left to the
-   * caller. For the bindings.
-   */
-  void remove(bool removeChildren) noexcept;
 
   /**
    * Delete active and collapsed child chains owned by this node.

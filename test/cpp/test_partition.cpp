@@ -2087,34 +2087,6 @@ TEST_CASE("A NodePtr owns a node until it is in a tree, and again when it is tak
   CHECK(children[0]->stateId == 1); // Destroyed with the vector
 }
 
-TEST_CASE("InfoNode remove documents current child-chain ownership semantics [fast][core][partition][tree][ownership]")
-{
-  InfoNode deleteRoot;
-  auto* deletingParent = new InfoNode({}, 10);
-  deletingParent->addChild(NodePtr(new InfoNode({}, 11)));
-  deleteRoot.addChild(NodePtr(deletingParent));
-
-  deletingParent->remove(false);
-
-  CHECK(deleteRoot.firstChild() == nullptr);
-  CHECK(deleteRoot.lastChild() == nullptr);
-
-  InfoNode detachRoot;
-  auto* detachingParent = new InfoNode({}, 20);
-  auto* detachedChild = new InfoNode({}, 21);
-  detachingParent->addChild(NodePtr(detachedChild));
-  detachRoot.addChild(NodePtr(detachingParent));
-
-  detachingParent->remove(true);
-
-  CHECK(detachRoot.firstChild() == nullptr);
-  CHECK(detachRoot.lastChild() == nullptr);
-  CHECK(detachedChild->stateId == 21);
-
-  detachedChild->forgetPlace();
-  delete detachedChild;
-}
-
 TEST_CASE("InfoNode keeps its incoming edges when the source node is deleted [fast][core][partition][tree][ownership]")
 {
   auto* source = new InfoNode({}, 10);
