@@ -12,7 +12,9 @@
 #include "../network/StateNetwork.h"
 #include "../io/Config.h"
 #include <algorithm>
+#include <cstddef>
 #include <iterator>
+#include <vector>
 
 namespace infomap {
 
@@ -28,135 +30,133 @@ namespace {
     return physId[link.source] == physId[link.target] && link.source != link.target;
   }
 
+  /**
+   * One step of the walk of --multilayer-relax-to-self.
+   *
+   * A walker on an intra-layer link takes an ordinary step. One on an inter-layer link comes to
+   * the same physical node in another layer, which is no visit, and goes on along the intra-layer
+   * links from there in the same step. That is the transition of the default model, where every
+   * node that relaxes has a link to each of those targets, so the node flow is the same, with far
+   * fewer links.
+   */
+  class RelaxToSelfStep {
+  public:
+    // The links have their step probability as flow
+    RelaxToSelfStep(const std::vector<detail::FlowLink>& links, const std::vector<char>& isInterLayer, unsigned int numNodes)
+        : m_links(links), m_isInterLayer(isInterLayer), m_intraOutSum(numNodes, 0.0), m_relaxed(numNodes, 0.0)
+    {
+      for (std::size_t k = 0; k < links.size(); ++k) {
+        if (!isInterLayer[k])
+          m_intraOutSum[links[k].source] += links[k].flow;
+      }
+    }
+
+    // Add beta times the flow after a step from x to y
+    void addStep(double beta, const std::vector<double>& x, std::vector<double>& y)
+    {
+      std::fill(m_relaxed.begin(), m_relaxed.end(), 0.0);
+      for (std::size_t k = 0; k < m_links.size(); ++k) {
+        const auto& link = m_links[k];
+        auto& arrived = m_isInterLayer[k] ? m_relaxed : y;
+        arrived[link.target] += beta * link.flow * x[link.source];
+      }
+      for (std::size_t k = 0; k < m_links.size(); ++k) {
+        const auto& link = m_links[k];
+        if (!m_isInterLayer[k] && m_intraOutSum[link.source] > 0.0)
+          y[link.target] += m_relaxed[link.source] * link.flow / m_intraOutSum[link.source];
+      }
+    }
+
+  private:
+    const std::vector<detail::FlowLink>& m_links;
+    const std::vector<char>& m_isInterLayer;
+    std::vector<double> m_intraOutSum; // Of the step probabilities from each node
+    std::vector<double> m_relaxed; // The flow on its way through each node
+  };
+
 } // namespace
 
 void FlowCalculator::calcDirectedRelaxToSelfFlow(const StateNetwork& network, const Config& config) noexcept
 {
-  // Node flow for --multilayer-relax-to-self. This mirrors calcDirectedFlow but
-  // uses a two-step transition: an intra-layer link is an ordinary one-hop, while
-  // an inter-layer link (to the same physical node in another layer) is transient
-  // -- its flow is relayed through the target's intra-layer out-links (the deferred
-  // relax intra-step) within the same iteration, so the inter-layer target accrues
-  // no visit. The fused inter+intra step equals the default spread model's
-  // transition, so the stationary node flow is exactly spread's on the compact
-  // O(L*k) network -- the same two-step trick as calcDirectedBipartiteFlow. The
-  // matching link flow is produced in relayInterLayerFlow().
   m_flowMethod = "directed multilayer relax-to-self (two-step)";
   describeTeleportation(config);
 
   std::vector<char> isInterLayer(flowLinks.size(), 0);
   {
     const auto physId = physicalIds(network);
-    for (unsigned int k = 0; k < flowLinks.size(); ++k) {
-      isInterLayer[k] = connectsLayers(flowLinks[k], physId);
-    }
+    std::transform(flowLinks.begin(), flowLinks.end(), isInterLayer.begin(), [&](const FlowLink& link) { return connectsLayers(link, physId); });
   }
 
-  // Calculate the teleport rate distribution
-  if (config.teleportToNodes) {
+  if (config.teleportToNodes)
     teleportToNodeWeights(network);
-  } else if (!config.recordedTeleportation) {
-    // Teleport proportionally to out-degree. A node has the same out-weight here as
-    // in the spread network.
-    for (const auto& link : flowLinks) {
-      nodeTeleportWeights[link.source] += link.flow;
-    }
-    normalize(nodeTeleportWeights);
-  } else {
-    // Teleport proportionally to in-degree in the spread network, where the weight of
-    // an inter-layer link lands on the target's intra-layer out-neighbours instead of
-    // on the target itself.
-    std::vector<double> intraOutWeight(numNodes, 0.0);
-    std::vector<double> interInWeight(numNodes, 0.0);
-    for (unsigned int k = 0; k < flowLinks.size(); ++k) {
-      const auto& link = flowLinks[k];
-      if (isInterLayer[k]) {
-        interInWeight[link.target] += link.flow;
-      } else {
-        intraOutWeight[link.source] += link.flow;
-        nodeTeleportWeights[link.target] += link.flow;
-      }
-    }
-    for (unsigned int k = 0; k < flowLinks.size(); ++k) {
-      const auto& link = flowLinks[k];
-      if (!isInterLayer[k] && intraOutWeight[link.source] > 0.0) {
-        nodeTeleportWeights[link.target] += interInWeight[link.source] * link.flow / intraOutWeight[link.source];
-      }
-    }
-    normalize(nodeTeleportWeights);
-  }
+  else
+    teleportToRelaxingLinks(isInterLayer, config.recordedTeleportation);
 
-  // Normalize link weights with respect to its source nodes total out-link weight;
   ListedLinks { flowLinks }.divideBySource(sumLinkOutWeight);
+  RelaxToSelfStep step(flowLinks, isInterLayer, numNodes);
 
-  // Accumulate per-node intra-layer out-mass.
-  std::vector<double> intraOutSum(numNodes, 0.0);
-  for (unsigned int k = 0; k < flowLinks.size(); ++k) {
-    if (!isInterLayer[k]) {
-      intraOutSum[flowLinks[k].source] += flowLinks[k].flow;
-    }
-  }
-
-  std::vector<double> nodeFlowTmp(numNodes, 0.0);
-  std::vector<double> interArrived(numNodes, 0.0);
+  std::vector<double> nextFlow(numNodes, 0.0);
   double danglingRank = 0.0;
-
-  // One fused transition step. First pass: every intra-layer link makes the ordinary
-  // one-hop dst += beta * P(src->dst) * src[src], while flow arriving on an inter-layer
-  // link is held back in interArrived (its target is not visited). Second pass: push
-  // that held-back flow on through the target's intra-layer out-links, split by their
-  // transition probability -- the deferred relax intra-step.
-  const auto twoStep = [&](const double beta, const std::vector<double>& src, std::vector<double>& dst) {
-    std::fill(interArrived.begin(), interArrived.end(), 0.0);
-    for (unsigned int k = 0; k < flowLinks.size(); ++k) {
-      const auto& link = flowLinks[k];
-      if (isInterLayer[k]) {
-        interArrived[link.target] += beta * link.flow * src[link.source];
-      } else {
-        dst[link.target] += beta * link.flow * src[link.source];
-      }
-    }
-    for (unsigned int k = 0; k < flowLinks.size(); ++k) {
-      const auto& link = flowLinks[k];
-      if (!isInterLayer[k] && intraOutSum[link.source] > 0.0) {
-        dst[link.target] += interArrived[link.source] * link.flow / intraOutSum[link.source];
-      }
-    }
-  };
-
   const auto iteration = [&](unsigned int iter, const double alpha, const double beta) {
     danglingRank = accumulateDanglingRank();
     const auto teleportationFlow = alpha + beta * danglingRank;
     for (unsigned int i = 0; i < numNodes; ++i) {
-      nodeFlowTmp[i] = teleportationFlow * nodeTeleportWeights[i];
+      nextFlow[i] = teleportationFlow * nodeTeleportWeights[i];
     }
-    twoStep(beta, nodeFlow, nodeFlowTmp);
-    return advanceFlow(nodeFlowTmp, numNodes, iter, "flow");
+    step.addStep(beta, nodeFlow, nextFlow);
+    return advanceFlow(nextFlow, numNodes, iter, "flow");
   };
-
-  const auto result = iterateTeleportingFlow(config, nodeFlow, config.teleportationProbability, iteration);
-  recordIteration(result);
+  recordIteration(iterateTeleportingFlow(config, nodeFlow, config.teleportationProbability, iteration));
 
   double sumNodeRank = 1.0;
   double beta = 1.0 - config.teleportationProbability;
-
   if (!config.recordedTeleportation) {
-    // Take one last (un-teleported) two-step iteration and normalize node flow.
+    // Take one last step without teleportation
     sumNodeRank = 1.0 - danglingRank;
     nodeFlow.assign(numNodes, 0.0);
-    twoStep(1.0, nodeFlowTmp, nodeFlow);
-    if (sumNodeRank > 0.0) {
+    step.addStep(1.0, nextFlow, nodeFlow);
+    if (sumNodeRank > 0.0)
       normalize(nodeFlow, sumNodeRank);
-    }
     beta = 1.0;
   }
 
-  // Update the links with their global flow from the PageRank values.
-  // (Inter-layer links get their transit flow here; relayInterLayerFlow() also puts it on
-  // the target's intra-layer links for the matching two-step link flow.)
+  // From step probability to flow. An inter-layer link gets the flow that passes it here, and
+  // relayInterLayerFlow() puts that on the intra-layer links from its target too.
   for (auto& link : flowLinks) {
-    link.flow *= beta * nodeFlowTmp[link.source] / sumNodeRank;
+    link.flow *= beta * nextFlow[link.source] / sumNodeRank;
   }
+}
+
+void FlowCalculator::teleportToRelaxingLinks(const std::vector<char>& isInterLayer, bool toTargets)
+{
+  if (!toTargets) {
+    // A node has the same out-weight here as in the default model
+    for (const auto& link : flowLinks) {
+      nodeTeleportWeights[link.source] += link.flow;
+    }
+    normalize(nodeTeleportWeights);
+    return;
+  }
+
+  // The weight of an inter-layer link lands on the intra-layer out-neighbours of its target in
+  // the default model, and not on the target itself
+  std::vector<double> intraOutWeight(numNodes, 0.0);
+  std::vector<double> interInWeight(numNodes, 0.0);
+  for (std::size_t k = 0; k < flowLinks.size(); ++k) {
+    const auto& link = flowLinks[k];
+    if (isInterLayer[k]) {
+      interInWeight[link.target] += link.flow;
+    } else {
+      intraOutWeight[link.source] += link.flow;
+      nodeTeleportWeights[link.target] += link.flow;
+    }
+  }
+  for (std::size_t k = 0; k < flowLinks.size(); ++k) {
+    const auto& link = flowLinks[k];
+    if (!isInterLayer[k] && intraOutWeight[link.source] > 0.0)
+      nodeTeleportWeights[link.target] += interInWeight[link.source] * link.flow / intraOutWeight[link.source];
+  }
+  normalize(nodeTeleportWeights);
 }
 
 // Link flow for --multilayer-relax-to-self. calcDirectedRelaxToSelfFlow gave the
@@ -217,64 +217,34 @@ void FlowCalculator::calcDirectedBipartiteFlow(const StateNetwork& network, cons
 {
   m_flowMethod = "directed bipartite links";
   describeTeleportation(config);
-
-  const auto bipartiteStartId = network.bipartiteStartId();
-  const auto firstFeatureLink = std::next(begin(flowLinks), bipartiteLinkStartIndex);
-
-  if (config.teleportToNodes) {
-    forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) {
-      if (node.id < bipartiteStartId) {
-        nodeTeleportWeights[nodeIndex] = node.weight;
-      }
-    });
-  } else {
-    // Teleport proportionally to out-degree, or in-degree if recorded teleportation.
-    // Two-step degree: sum of products between incoming and outgoing links from bipartite nodes
-
-    if (config.recordedTeleportation) {
-      for (auto link = firstFeatureLink; link != end(flowLinks); ++link) {
-        // target is an ordinary node
-        nodeTeleportWeights[link->target] += link->flow;
-      }
-    } else {
-      // Unrecorded teleportation
-
-      for (auto link = begin(flowLinks); link != firstFeatureLink; ++link) {
-        // source is an ordinary node
-        nodeTeleportWeights[link->source] += link->flow;
-      }
-    }
-  }
-
-  normalize(nodeTeleportWeights);
-
+  teleportToPrimaryNodes(network, config);
   nodeFlow = nodeTeleportWeights;
-
-  // Normalize link weights with respect to its source nodes total out-link weight;
   ListedLinks { flowLinks }.divideBySource(sumLinkOutWeight);
 
-  std::vector<double> nodeFlowTmp(numNodes, 0.0);
-  double danglingRank = 0.0;
+  // The links from the primary nodes come first, and then those from the features. A step of the
+  // walk is one of each, so that it starts and ends among the primary nodes.
+  const auto firstFeatureLink = std::next(begin(flowLinks), bipartiteLinkStartIndex);
+  const auto addStepToFeatures = [&](double beta, std::vector<double>& flow) {
+    for (auto link = begin(flowLinks); link != firstFeatureLink; ++link) {
+      flow[link->target] += beta * link->flow * flow[link->source];
+    }
+  };
+  const auto addStepFromFeatures = [&](const std::vector<double>& flow, std::vector<double>& next) {
+    for (auto link = firstFeatureLink; link != end(flowLinks); ++link) {
+      next[link->target] += link->flow * flow[link->source];
+    }
+  };
 
-  // Calculate two-step PageRank
+  std::vector<double> nextFlow(numNodes, 0.0);
+  double danglingRank = 0.0;
   const auto iteration = [&](unsigned int iter, const double alpha, const double beta) {
     danglingRank = accumulateDanglingRank();
-
-    // Flow from teleportation
     const auto teleportationFlow = alpha + beta * danglingRank;
     for (unsigned int i = 0; i < bipartiteStartIndex; ++i) {
-      nodeFlowTmp[i] = teleportationFlow * nodeTeleportWeights[i];
+      nextFlow[i] = teleportationFlow * nodeTeleportWeights[i];
     }
-
-    for (unsigned int i = bipartiteStartIndex; i < numNodes; ++i) {
-      nodeFlowTmp[i] = 0.0;
-    }
-
-    // Flow from links
-    // First step
-    for (auto link = begin(flowLinks); link != firstFeatureLink; ++link) {
-      nodeFlow[link->target] += beta * link->flow * nodeFlow[link->source];
-    }
+    std::fill(nextFlow.begin() + bipartiteStartIndex, nextFlow.end(), 0.0);
+    addStepToFeatures(beta, nodeFlow);
 
     // The flow that reaches a feature without links back teleports, as from a dangling
     // primary node. The dangling rank above does not cover it, as feature flow is 0
@@ -286,49 +256,54 @@ void FlowCalculator::calcDirectedBipartiteFlow(const StateNetwork& network, cons
       }
     }
     for (unsigned int i = 0; i < bipartiteStartIndex; ++i) {
-      nodeFlowTmp[i] += danglingFeatureFlow * nodeTeleportWeights[i];
+      nextFlow[i] += danglingFeatureFlow * nodeTeleportWeights[i];
     }
 
-    // Second step back to primary nodes
-    for (auto link = firstFeatureLink; link != end(flowLinks); ++link) {
-      nodeFlowTmp[link->target] += link->flow * nodeFlow[link->source];
-    }
-
-    return advanceFlow(nodeFlowTmp, bipartiteStartIndex, iter, "ranks");
+    addStepFromFeatures(nodeFlow, nextFlow);
+    return advanceFlow(nextFlow, bipartiteStartIndex, iter, "ranks");
   };
+  recordIteration(iterateTeleportingFlow(config, nodeFlow, config.teleportationProbability, iteration));
 
-  const auto result = iterateTeleportingFlow(config, nodeFlow, config.teleportationProbability, iteration);
-  recordIteration(result);
+  // Each iteration ends without flow on the features, but the links from them need it below
+  const double beta = config.recordedTeleportation ? 1.0 - config.teleportationProbability : 1.0;
+  addStepToFeatures(beta, nextFlow);
 
   double sumNodeRank = 1.0;
-  const double beta = config.recordedTeleportation ? 1.0 - config.teleportationProbability : 1.0;
-
-  // The feature flow of the final primary flow. The power iteration resets it to 0 at the
-  // end of each iteration, and the feature -> primary links need it below.
-  for (auto link = begin(flowLinks); link != firstFeatureLink; ++link) {
-    nodeFlowTmp[link->target] += beta * link->flow * nodeFlowTmp[link->source];
-  }
-
   if (!config.recordedTeleportation) {
-    // Take one last power iteration excluding the teleportation and normalize node flow
-    // to sum 1.0. The flow that stops at a dangling node never reaches the primary side,
-    // so the sum is less than 1 when there is one.
+    // Take one last step without teleportation. The flow that stops at a dangling node never
+    // reaches the primary side, so the sum is less than 1 when there is one.
     sumNodeRank = 1.0 - danglingRank;
     nodeFlow.assign(numNodes, 0.0);
-
-    // Second step back to primary nodes
-    for (auto link = firstFeatureLink; link != end(flowLinks); ++link) {
-      nodeFlow[link->target] += link->flow * nodeFlowTmp[link->source];
-    }
+    addStepFromFeatures(nextFlow, nodeFlow);
     normalize(nodeFlow);
   }
 
-  // Update the links with their global flow from the PageRank values. The feature flow
-  // already includes beta, which is 1 if unrecorded teleportation.
+  // From step probability to flow. The flow of the features has the factor beta already.
   for (auto link = begin(flowLinks); link != end(flowLinks); ++link) {
     const auto isPrimarySide = link < firstFeatureLink;
-    link->flow *= (isPrimarySide ? beta : 1.0) * nodeFlowTmp[link->source] / sumNodeRank;
+    link->flow *= (isPrimarySide ? beta : 1.0) * nextFlow[link->source] / sumNodeRank;
   }
+}
+
+void FlowCalculator::teleportToPrimaryNodes(const StateNetwork& network, const Config& config)
+{
+  if (config.teleportToNodes) {
+    forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) {
+      if (nodeIndex < bipartiteStartIndex)
+        nodeTeleportWeights[nodeIndex] = node.weight;
+    });
+  } else if (config.recordedTeleportation) {
+    // In proportion to the weight of the links from features to the node
+    for (std::size_t k = bipartiteLinkStartIndex; k < flowLinks.size(); ++k) {
+      nodeTeleportWeights[flowLinks[k].target] += flowLinks[k].flow;
+    }
+  } else {
+    // In proportion to the weight of the links from the node
+    for (std::size_t k = 0; k < bipartiteLinkStartIndex; ++k) {
+      nodeTeleportWeights[flowLinks[k].source] += flowLinks[k].flow;
+    }
+  }
+  normalize(nodeTeleportWeights);
 }
 
 // TODO: Skip bipartite flow adjustment for directed / rawdir / .. ?

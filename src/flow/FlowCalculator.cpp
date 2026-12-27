@@ -87,20 +87,15 @@ void FlowCalculator::orderNodes(const StateNetwork& network, const Config& confi
 
 void FlowCalculator::readLinks(StateNetwork& network, const Config& config)
 {
-  flowLinks.resize(network.numLinks(), { 0, 0, 0.0 });
-
-  if (network.isBipartite()) {
-    const auto bipartiteStartId = network.bipartiteStartId();
-
-    for (unsigned int s = 0; s < numNodes; ++s) {
-      const auto sourceIsFeature = network.nodeId(s) >= bipartiteStartId;
-      if (sourceIsFeature) continue;
+  const bool isBipartite = network.isBipartite();
+  const auto isFeature = [&](unsigned int node) { return isBipartite && network.nodeId(node) >= network.bipartiteStartId(); };
+  for (unsigned int s = 0; isBipartite && s < numNodes; ++s) {
+    if (!isFeature(s))
       bipartiteLinkStartIndex += network.outDegree(s);
-    }
   }
-
+  flowLinks.resize(network.numLinks(), { 0, 0, 0.0 });
   unsigned int linkIndex = 0;
-  unsigned int featureLinkIndex = bipartiteLinkStartIndex; // bipartite case
+  unsigned int featureLinkIndex = bipartiteLinkStartIndex;
 
   // The link-weight totals are summed here from the links this flow reads, per source
   // node first, so they agree with those links. The network's own totals are running
@@ -109,58 +104,37 @@ void FlowCalculator::readLinks(StateNetwork& network, const Config& config)
   // weights they drift by about 1e-10.
   std::vector<double> linkWeightBySource(numNodes, 0.0);
   double sumSelfLinkWeight = 0.0;
-
-  // CSR iterates links in (source, target) id order, identical to the nested
-  // map, so flowLinks indices match. Translate CSR index -> FlowCalculator
-  // internal index (the directed model reorders dangling nodes first).
-  network.forEachLink([&](unsigned int srcIdx, unsigned int tgtIdx, double linkWeight, double) {
-    const auto sourceId = network.nodeId(srcIdx);
-    const auto targetId = network.nodeId(tgtIdx);
-    const auto sourceIndex = nodeIndices[srcIdx];
-    const auto targetIndex = nodeIndices[tgtIdx];
-
+  network.forEachLink([&](unsigned int source, unsigned int target, double linkWeight, double) {
+    const bool isFromFeature = isFeature(source);
     // The parser checks this for the *Bipartite section only, so links from a *Links
     // section or the API reach here unchecked. A link inside one side breaks the flow
     // below, which takes every link to cross.
-    if (network.isBipartite() && (sourceId >= network.bipartiteStartId()) == (targetId >= network.bipartiteStartId())) {
+    if (isBipartite && isFromFeature == isFeature(target)) {
       throw InfomapError(ExitCode::InputError,
                          fmt::format(FMT_STRING("Link {} -> {} does not cross bipartite start id {}. In a bipartite network every "
                                                 "link connects a node below the start id to a node at or above it."),
-                                     sourceId,
-                                     targetId,
+                                     network.nodeId(source),
+                                     network.nodeId(target),
                                      network.bipartiteStartId()));
     }
 
+    const auto sourceIndex = nodeIndices[source];
+    const auto targetIndex = nodeIndices[target];
+    flowLinks[isFromFeature ? featureLinkIndex++ : linkIndex++] = { sourceIndex, targetIndex, linkWeight };
     ++nodeOutDegree[sourceIndex];
     sumLinkOutWeight[sourceIndex] += linkWeight;
     linkWeightBySource[sourceIndex] += linkWeight;
     nodeFlow[sourceIndex] += linkWeight;
-
-    if (network.isBipartite() && sourceId >= network.bipartiteStartId()) {
-      // Link from feature node to ordinary node
-      flowLinks[featureLinkIndex].source = sourceIndex;
-      flowLinks[featureLinkIndex].target = targetIndex;
-      flowLinks[featureLinkIndex].flow = linkWeight;
-      ++featureLinkIndex;
-    } else {
-      // Ordinary link, or unipartite
-      flowLinks[linkIndex].source = sourceIndex;
-      flowLinks[linkIndex].target = targetIndex;
-      flowLinks[linkIndex].flow = linkWeight;
-      ++linkIndex;
-    }
-
-    if (sourceIndex != targetIndex) {
-      if (config.isUndirectedFlow()) {
-        ++nodeOutDegree[targetIndex];
-        sumLinkOutWeight[targetIndex] += linkWeight;
-      }
-      if (config.flowModel != FlowModel::outdirdir) {
-        nodeFlow[targetIndex] += linkWeight;
-      }
-    } else {
+    if (sourceIndex == targetIndex) {
       sumSelfLinkWeight += linkWeight;
+      return;
     }
+    if (config.isUndirectedFlow()) {
+      ++nodeOutDegree[targetIndex];
+      sumLinkOutWeight[targetIndex] += linkWeight;
+    }
+    if (config.flowModel != FlowModel::outdirdir)
+      nodeFlow[targetIndex] += linkWeight;
   });
 
   sumLinkWeight = std::accumulate(cbegin(linkWeightBySource), cend(linkWeightBySource), 0.0);
@@ -187,68 +161,60 @@ void FlowCalculator::findDanglingNodes(const StateNetwork& network, const Config
 
 bool FlowCalculator::calcFlow(const StateNetwork& network, const Config& config)
 {
-  bool normalizeNodeFlow = false;
-
   switch (config.flowModel) {
   case FlowModel::undirected:
-    if (config.regularized) {
-      if (config.isMultilayerNetwork()) {
-        calcUndirectedRegularizedMultilayerFlow(network, config);
-      } else {
-        calcUndirectedRegularizedFlow(network, config);
-      }
-    } else {
+    if (!config.regularized)
       calcUndirectedFlow();
-    }
-    break;
+    else if (config.isMultilayerNetwork())
+      calcUndirectedRegularizedMultilayerFlow(network, config);
+    else
+      calcUndirectedRegularizedFlow(network, config);
+    return false;
   case FlowModel::directed:
-    if (network.isBipartite() && config.bipartiteTeleportation) {
-      // The two-step walk needs a step back: the option's second half sends flow from
-      // the feature side to the primary side along explicit feature -> primary links.
-      // A canonical bipartite file has none -- every link runs primary -> feature -- so
-      // that half is a no-op and what comes out is not this flow model. It can
-      // still look plausible: with --to-nodes, the flow is the uniform teleport distribution.
-      if (bipartiteLinkStartIndex == flowLinks.size()) {
-        throw InfomapError(ExitCode::InputError,
-                           fmt::format(FMT_STRING("--bipartite-teleportation needs links from the feature side back to the "
-                                                  "primary side, and all {} links in this network run from the primary side "
-                                                  "to the feature side. Without them the second step of the two-step walk "
-                                                  "has nothing to follow and the resulting flow does not describe the "
-                                                  "network. Drop --bipartite-teleportation to use the two-step projection "
-                                                  "instead, which handles this input."),
-                                       flowLinks.size()));
-      }
-      calcDirectedBipartiteFlow(network, config);
-    } else {
-      if (config.regularized) {
-        if (config.isMultilayerNetwork()) {
-          calcDirectedRegularizedMultilayerFlow(network, config);
-        } else {
-          calcDirectedRegularizedFlow(network, config);
-        }
-      } else if (config.isMultilayerNetwork() && config.multilayerRelaxToSelf) {
-        calcDirectedRelaxToSelfFlow(network, config);
-      } else {
-        calcDirectedFlow(network, config);
-      }
-    }
-    break;
+    calcFlowOfDirectedModel(network, config);
+    return false;
   case FlowModel::undirdir:
   case FlowModel::outdirdir:
     calcDirdirFlow(config);
-    normalizeNodeFlow = true;
-    break;
+    return true;
   case FlowModel::rawdir:
     calcRawdirFlow();
-    normalizeNodeFlow = true;
-    break;
+    return true;
   case FlowModel::precomputed:
     usePrecomputedFlow(network, config);
-    normalizeNodeFlow = true;
-    break;
+    return true;
   }
+  return false;
+}
 
-  return normalizeNodeFlow;
+void FlowCalculator::calcFlowOfDirectedModel(const StateNetwork& network, const Config& config)
+{
+  if (network.isBipartite() && config.bipartiteTeleportation) {
+    // The two-step walk needs a step back: the option's second half sends flow from
+    // the feature side to the primary side along explicit feature -> primary links.
+    // A canonical bipartite file has none -- every link runs primary -> feature -- so
+    // that half is a no-op and what comes out is not this flow model. It can
+    // still look plausible: with --to-nodes, the flow is the uniform teleport distribution.
+    if (bipartiteLinkStartIndex == flowLinks.size()) {
+      throw InfomapError(ExitCode::InputError,
+                         fmt::format(FMT_STRING("--bipartite-teleportation needs links from the feature side back to the "
+                                                "primary side, and all {} links in this network run from the primary side "
+                                                "to the feature side. Without them the second step of the two-step walk "
+                                                "has nothing to follow and the resulting flow does not describe the "
+                                                "network. Drop --bipartite-teleportation to use the two-step projection "
+                                                "instead, which handles this input."),
+                                     flowLinks.size()));
+    }
+    calcDirectedBipartiteFlow(network, config);
+  } else if (config.regularized && config.isMultilayerNetwork()) {
+    calcDirectedRegularizedMultilayerFlow(network, config);
+  } else if (config.regularized) {
+    calcDirectedRegularizedFlow(network, config);
+  } else if (config.isMultilayerNetwork() && config.multilayerRelaxToSelf) {
+    calcDirectedRelaxToSelfFlow(network, config);
+  } else {
+    calcDirectedFlow(network, config);
+  }
 }
 
 void FlowCalculator::addFlowNote(const std::string& note)

@@ -45,6 +45,7 @@ private:
 
   // The flow models. Those that can throw are not noexcept: a throw escaping a noexcept
   // function calls std::terminate rather than reaching Infomap's error handler.
+  void calcFlowOfDirectedModel(const StateNetwork&, const Config&);
   void calcUndirectedFlow() noexcept;
   void calcDirdirFlow(const Config&) noexcept;
   void calcRawdirFlow() noexcept;
@@ -77,7 +78,13 @@ private:
 
   // The physical node of each node, by position in the vectors below
   std::vector<unsigned int> physicalIds(const StateNetwork&) const;
+
+  // Set where the teleportation lands: on nodes by their weight, or by that of their links. The
+  // last two are for the walks that take two steps in one.
   void teleportToNodeWeights(const StateNetwork&);
+  void teleportToRelaxingLinks(const std::vector<char>& isInterLayer, bool toTargets);
+  void teleportToPrimaryNodes(const StateNetwork&, const Config&);
+
   void setUniformFlow();
 
   // End a step of a power iteration: make next the node flow, normalized if its total is

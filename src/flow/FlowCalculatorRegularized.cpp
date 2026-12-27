@@ -9,15 +9,18 @@
 
 #include "FlowCalculator.h"
 #include "FlowCalculatorLinks.h"
+#include "LinkWeightPerNode.h"
 #include "../network/StateNetwork.h"
 #include "../io/Config.h"
-#include <algorithm>
 #include <cmath>
-#include <limits>
+#include <numeric>
+#include <utility>
+#include <vector>
 
 namespace infomap {
 
 using detail::iterateToStationaryFlow;
+using detail::LinkWeightPerNode;
 using detail::ListedLinks;
 using detail::StepsByTarget;
 
@@ -36,6 +39,58 @@ namespace {
     return config.regularizationStrength * std::log(N) / numTeleportationTargets;
   }
 
+  /**
+   * The Bayesian prior of Smiljanić et al. (2021): a weak link from every node to every node, of
+   * weight proportional to the mean weight of the links out of the one and into the other. To
+   * follow a prior link is to teleport.
+   */
+  class LinkPrior {
+  public:
+    // strength is that of the prior between two nodes, relative to a link of weight 1
+    LinkPrior(double strength, std::vector<double> meanOutWeight, std::vector<double> meanInWeight, bool noSelfLinks)
+        : m_strength(strength), m_noSelfLinks(noSelfLinks), m_meanOutWeight(std::move(meanOutWeight)), m_meanInWeight(std::move(meanInWeight)), m_sumInWeight(std::accumulate(m_meanInWeight.cbegin(), m_meanInWeight.cend(), 0.0))
+    {
+    }
+
+    // The share of the teleportation that lands on the node
+    double targetWeight(unsigned int node) const { return m_meanInWeight[node] / m_sumInWeight; }
+
+    // The weight of the prior links from the node, to the other nodes only without self-links
+    double outWeight(unsigned int node) const
+    {
+      return m_strength * m_meanOutWeight[node] * (m_noSelfLinks ? m_sumInWeight - m_meanInWeight[node] : m_sumInWeight);
+    }
+
+    // The rate that the node teleports at, given the weight of its own links
+    double teleportationRate(unsigned int node, double linkWeight) const
+    {
+      const double priorWeight = outWeight(node);
+      // 1 for a node without links, also at strength 0 where the prior has no weight either
+      const double rate = linkWeight > 0 ? priorWeight / (linkWeight + priorWeight) : 1.0;
+      // Inflate to adjust for no self-teleportation. Teleporting at rate / (1 - w_i) to every
+      // node, the node itself included, sends rate w_j / (1 - w_i) to each other node j: what
+      // teleporting at the rate to the others only sends. The self part is no step of the walk:
+      // the node follows its links at linkRate() below, and since a node always shares its module
+      // with itself, the map equation never charges it. This keeps each teleportation flow a
+      // source term times a target weight, which the map equation sums over modules.
+      return m_noSelfLinks ? rate / (1 - targetWeight(node)) : rate;
+    }
+
+    // The rate that the node follows its own links at: 1 less the rate before it was inflated
+    double linkRate(unsigned int node, double teleportationRate) const
+    {
+      const double target = targetWeight(node);
+      return 1 - teleportationRate * (m_noSelfLinks ? 1 - target : 1);
+    }
+
+  private:
+    double m_strength;
+    bool m_noSelfLinks;
+    std::vector<double> m_meanOutWeight;
+    std::vector<double> m_meanInWeight;
+    double m_sumInWeight;
+  };
+
 } // namespace
 
 void FlowCalculator::setUniformFlow()
@@ -50,118 +105,55 @@ void FlowCalculator::calcDirectedRegularizedFlow(const StateNetwork& network, co
 {
   m_flowMethod = "directed regularized flow";
   m_teleportation = "recorded, Bayesian prior to nodes";
-
-  // Calculate node weights w_i = s_i/k_i, where s_i is the node strength (weighted degree) and k_i the (unweighted) degree
-  unsigned int N = network.numNodes();
-
-  std::vector<unsigned int> k_out(N, 0);
-  std::vector<unsigned int> k_in(N, 0);
-  std::vector<double> s_out(N, 0);
-  std::vector<double> s_in(N, 0);
-  // Average link weight sum(s_in + s_out) / sum(k_in + k_out) (Eq. 13 in Smiljanić et al. 2021).
-  // Every link is one out-link and one in-link, a self-link too, as in u_out and u_in below,
-  // so this is sumLinkWeight / numLinks, not the undirected sumWeightedDegree / sumDegree.
-  double sum_s = sumLinkWeight;
-  unsigned int sum_k = network.numLinks();
-  if (sum_k == 0) {
+  if (network.numLinks() == 0) {
     setUniformFlow();
     return;
   }
-  double average_weight = sum_s / sum_k;
 
-  for (auto& link : flowLinks) {
-    k_out[link.source] += 1;
-    s_out[link.source] += link.flow;
-    k_in[link.target] += 1;
-    s_in[link.target] += link.flow;
+  LinkWeightPerNode outLinks(numNodes);
+  LinkWeightPerNode inLinks(numNodes);
+  for (const auto& link : flowLinks) {
+    outLinks.add(link.source, link.flow);
+    inLinks.add(link.target, link.flow);
   }
+  // Average link weight sum(s_in + s_out) / sum(k_in + k_out) (Eq. 13 in Smiljanić et al. 2021).
+  // Every link is one out-link and one in-link, a self-link too, as in outLinks and inLinks,
+  // so this is not the undirected sumWeightedDegree / sumDegree.
+  const double averageWeight = sumLinkWeight / network.numLinks();
+  const LinkPrior prior(priorRate(network, config) / averageWeight, outLinks.means(), inLinks.means(), config.noSelfLinks);
 
-  double min_u_out = std::numeric_limits<double>::max();
-  double min_u_in = std::numeric_limits<double>::max();
-  for (unsigned int i = 0; i < N; ++i) {
-    if (k_out[i] > 0) {
-      min_u_out = std::min(min_u_out, s_out[i] / k_out[i]);
-    }
-    if (k_in[i] > 0) {
-      min_u_in = std::min(min_u_in, s_in[i] / k_in[i]);
-    }
-  }
-
-  auto u_out = [&s_out, &k_out, min_u_out](auto i) { return k_out[i] == 0 ? min_u_out : s_out[i] / k_out[i]; };
-  auto u_in = [&s_in, &k_in, min_u_in](auto i) { return k_in[i] == 0 ? min_u_in : s_in[i] / k_in[i]; };
-
-  const double lambda = priorRate(network, config);
-  double u_t = average_weight;
-
-  double sum_u_in = 0.0;
-  for (unsigned int i = 0; i < N; ++i) {
-    sum_u_in += u_in(i);
-  }
-
-  for (unsigned int i = 0; i < N; ++i) {
-    nodeTeleportWeights[i] = u_in(i) / sum_u_in;
-  }
-
-  // What a node spreads over the prior, to the other nodes only without self-links
-  const auto t_out = [&](unsigned int i) { return lambda / u_t * u_out(i) * (config.noSelfLinks ? sum_u_in - u_in(i) : sum_u_in); };
-
-  std::vector<double> alpha(N, 0);
-  for (unsigned int i = 0; i < N; ++i) {
-    auto t_i = t_out(i);
-    // = 1 for dangling nodes, also at strength 0 where t_i = 0 would make it 0/0
-    alpha[i] = s_out[i] > 0 ? t_i / (s_out[i] + t_i) : 1.0;
-    if (config.noSelfLinks) {
-      // Inflate to adjust for no self-teleportation. Teleporting at alpha / (1 - w_i) to every
-      // node, the node itself included, sends alpha w_j / (1 - w_i) to each other node j: what
-      // teleporting at alpha to the others only sends. The self part is no step of the walk:
-      // the node follows its links at 1 - alpha (the beta below), and since a node always
-      // shares its module with itself, the map equation never charges it. This keeps each
-      // teleportation flow a source term times a target weight, which the map equation sums
-      // over modules.
-      alpha[i] /= 1 - nodeTeleportWeights[i];
-    }
-  }
-
-  // Normalize link weights with respect to its source nodes total out-link weight;
-  ListedLinks { flowLinks }.divideBySource(sumLinkOutWeight);
-
-  const StepsByTarget steps(flowLinks, numNodes);
+  std::vector<double> alpha(numNodes);
   std::vector<double> linkRate(numNodes);
   for (unsigned int i = 0; i < numNodes; ++i) {
-    linkRate[i] = 1 - alpha[i] * (config.noSelfLinks ? 1 - nodeTeleportWeights[i] : 1);
+    nodeTeleportWeights[i] = prior.targetWeight(i);
+    alpha[i] = prior.teleportationRate(i, outLinks.weight[i]);
+    linkRate[i] = prior.linkRate(i, alpha[i]);
   }
 
-  std::vector<double> nodeFlowTmp(numNodes, 0.0);
-
-  // Calculate PageRank
+  ListedLinks { flowLinks }.divideBySource(sumLinkOutWeight);
+  const StepsByTarget steps(flowLinks, numNodes);
+  std::vector<double> nextFlow(numNodes, 0.0);
   const auto iteration = [&](unsigned int iter) {
-    double teleTmp = 0.0;
-    for (unsigned int i = 0; i < N; ++i) {
-      teleTmp += alpha[i] * nodeFlow[i];
+    double sumTeleportation = 0.0;
+    for (unsigned int i = 0; i < numNodes; ++i) {
+      sumTeleportation += alpha[i] * nodeFlow[i];
     }
-
-    for (unsigned int i = 0; i < N; ++i) {
-      nodeFlowTmp[i] = nodeTeleportWeights[i] * (config.noSelfLinks ? (teleTmp - alpha[i] * nodeFlow[i]) : teleTmp);
+    for (unsigned int i = 0; i < numNodes; ++i) {
+      nextFlow[i] = nodeTeleportWeights[i] * (config.noSelfLinks ? (sumTeleportation - alpha[i] * nodeFlow[i]) : sumTeleportation);
     }
-
-    // Flow from links
-    steps.addStep(nodeFlowTmp, [&](double& sum, unsigned int source, double probability) {
+    steps.addStep(nextFlow, [&](double& sum, unsigned int source, double probability) {
       const double flow = linkRate[source] * probability * nodeFlow[source];
       sum += flow;
     });
-
-    return advanceFlow(nodeFlowTmp, numNodes, iter, "ranks");
+    return advanceFlow(nextFlow, numNodes, iter, "ranks");
   };
-
-  const auto result = iterateToStationaryFlow(config, nodeFlow, iteration);
-  recordIteration(result);
+  recordIteration(iterateToStationaryFlow(config, nodeFlow, iteration));
 
   for (auto& link : flowLinks) {
     link.flow *= linkRate[link.source] * nodeFlow[link.source];
   }
-
   nodeTeleportFlow.assign(numNodes, 0.0);
-  for (unsigned int i = 0; i < N; ++i) {
+  for (unsigned int i = 0; i < numNodes; ++i) {
     nodeTeleportFlow[i] = nodeFlow[i] * alpha[i];
   }
 }
@@ -170,86 +162,44 @@ void FlowCalculator::calcUndirectedRegularizedFlow(const StateNetwork& network, 
 {
   m_flowMethod = "undirected regularized flow";
   m_teleportation = "recorded, Bayesian prior to nodes";
-
-  // Calculate node weights w_i = s_i/k_i, where s_i is the node strength (weighted degree) and k_i the (unweighted) degree
-  unsigned int N = network.numNodes();
-  std::vector<unsigned int> k(N, 0);
-  std::vector<double> s(N, 0);
-  double sum_s = sumWeightedDegree;
   // An undirected run reads a link a b and its opposite link b a as one link
-  unsigned int sum_k = network.sumDegree();
-  if (sum_k == 0) {
+  const unsigned int sumDegree = network.sumDegree();
+  if (sumDegree == 0) {
     setUniformFlow();
     return;
   }
-  double average_weight = sum_s / sum_k;
 
-  // Undirected flow keeps the network's node order, so these are its CSR indices
-  for (auto& link : flowLinks) {
-    k[link.source] += 1;
-    s[link.source] += link.flow;
-    if (link.source != link.target) {
-      k[link.target] += 1;
-      s[link.target] += link.flow;
-    }
+  LinkWeightPerNode links(numNodes);
+  for (const auto& link : flowLinks) {
+    links.add(link.source, link.flow);
+    if (link.source != link.target)
+      links.add(link.target, link.flow);
+  }
+  const double averageWeight = sumWeightedDegree / sumDegree;
+  const LinkPrior prior(priorRate(network, config) / averageWeight, links.means(), links.means(), config.noSelfLinks);
+
+  double sumPriorWeight = 0.0;
+  for (unsigned int i = 0; i < numNodes; ++i) {
+    sumPriorWeight += prior.outWeight(i);
   }
 
-  double min_u = std::numeric_limits<double>::max();
-  for (unsigned int i = 0; i < N; ++i) {
-    if (k[i] > 0) {
-      min_u = std::min(min_u, s[i] / k[i]);
-    }
-  }
-
-  auto u = [&s, &k, min_u](auto i) { return k[i] == 0 ? min_u : s[i] / k[i]; };
-
-  const double lambda = priorRate(network, config);
-  double u_t = average_weight;
-
-  double sum_u = 0.0;
-  for (unsigned int i = 0; i < N; ++i) {
-    sum_u += u(i);
-  }
-
-  // nodeTeleportWeights is the fraction of teleportation flow landing on each node. This is proportional to u_in
-  for (unsigned int i = 0; i < N; ++i) {
-    nodeTeleportWeights[i] = u(i) / sum_u;
-  }
-
-  // What a node spreads over the prior, to the other nodes only without self-links
-  const auto t = [&](unsigned int i) { return lambda / u_t * u(i) * (config.noSelfLinks ? sum_u - u(i) : sum_u); };
-
-  std::vector<double> alpha(N, 0);
-  double sum_t = 0.0;
-  for (unsigned int i = 0; i < N; ++i) {
-    auto t_i = t(i);
-    // = 1 for isolated nodes, also at strength 0 where t_i = 0 would make it 0/0
-    alpha[i] = s[i] > 0 ? t_i / (s[i] + t_i) : 1.0;
-    if (config.noSelfLinks) {
-      // Inflate to adjust for no self-teleportation, as in calcDirectedRegularizedFlow
-      alpha[i] /= 1 - nodeTeleportWeights[i];
-    }
-    sum_t += t_i;
-  }
-
+  // The walk is stationary where each node has flow in proportion to the weight of its links,
+  // those of the prior too
   ListedLinks { flowLinks }.divideBySource(sumLinkOutWeight);
-
-  for (unsigned int i = 0; i < N; ++i) {
-    nodeFlow[i] = (s[i] + t(i)) / (sum_s + sum_t);
-  }
-
   nodeTeleportFlow.assign(numNodes, 0.0);
-  for (unsigned int i = 0; i < N; ++i) {
-    nodeTeleportFlow[i] = nodeFlow[i] * alpha[i];
+  std::vector<double> linkRate(numNodes);
+  for (unsigned int i = 0; i < numNodes; ++i) {
+    const double alpha = prior.teleportationRate(i, links.weight[i]);
+    linkRate[i] = prior.linkRate(i, alpha);
+    nodeTeleportWeights[i] = prior.targetWeight(i);
+    nodeFlow[i] = (links.weight[i] + prior.outWeight(i)) / (sumWeightedDegree + sumPriorWeight);
+    nodeTeleportFlow[i] = nodeFlow[i] * alpha;
   }
-
   for (auto& link : flowLinks) {
-    // 1 - alpha before the inflation above
-    double beta = 1 - alpha[link.source] * (config.noSelfLinks ? 1 - nodeTeleportWeights[link.source] : 1);
     // Both directions of an undirected link, but a self-link has only one, as in
-    // calcUndirectedFlow.
+    // calcUndirectedFlow()
     const double numDirections = link.source != link.target ? 2 : 1;
-    link.flow *= beta * nodeFlow[link.source] * numDirections;
+    link.flow *= linkRate[link.source] * nodeFlow[link.source] * numDirections;
   }
 }
 
