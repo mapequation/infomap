@@ -54,6 +54,7 @@ struct OldSideTerms {
   // the least that they add to the change of the codelength, whichever module the node moves to
   double ownTerm = 0.0;
   double leastOwnDelta = 0.0;
+  double ownNodeTerm = 0.0; // what the node itself brings to them, if a bound needs it
 };
 
 inline std::vector<ModuleMemNodes>::iterator findModuleMemNodes(std::vector<ModuleMemNodes>& moduleToMemNodes, unsigned int module)

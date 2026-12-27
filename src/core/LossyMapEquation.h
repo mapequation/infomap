@@ -14,6 +14,7 @@
 
 #include "MapEquation.h"
 #include "FlowData.h"
+#include <algorithm>
 #include <vector>
 
 namespace infomap {
@@ -65,7 +66,25 @@ public:
 
   void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
 
-  bool boundsDeltaCodelength() const override { return false; }
+  OldSideTerms hoistOldSide(InfoNode& current,
+                            DeltaFlow& oldModuleDelta,
+                            std::vector<ModuleFlowData>& moduleFlowData) override;
+
+  // At a high lambda, rounding the correction takes more than the margin of the bound
+  bool boundsDeltaCodelength() const override { return m_lambda <= 2; }
+
+  double lowerBoundOfDeltaCodelength(const DeltaFlow& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlow& newModuleDelta, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers) const override
+  {
+    return Base::lowerBoundOfDeltaCodelength(oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers)
+        + leastCorrectionDelta(m_modules[oldModuleDelta.module], oldSide, newModuleDelta.module, moduleFlowData);
+  }
+
+  void lowerBoundsOfDeltaCodelength(const DeltaFlow& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlow* deltas, const unsigned int* order, unsigned int count, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers, double* bounds) const override
+  {
+    Base::lowerBoundsOfDeltaCodelength(oldModuleDelta, oldSide, deltas, order, count, moduleFlowData, moduleMembers, bounds);
+    for (unsigned int k = 0; k < count; ++k)
+      bounds[k] += leastCorrectionDelta(m_modules[oldModuleDelta.module], oldSide, deltas[order[k]].module, moduleFlowData);
+  }
 
   double getDeltaCodelengthOnMovingNode(InfoNode& current,
                                         DeltaFlow& oldModuleDelta,
@@ -85,17 +104,38 @@ public:
 private:
   double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const override;
 
-  // l_i = -sum_{alpha in i} p_alpha log2(p_alpha / P_i) = plogp(P_i) - sum plogp(p_alpha),
-  // for a module with member flow P_i and member-leaf sum F_i of plogp(p_alpha).
-  double calcLoss(double moduleFlow, double flowLogFlow) const;
+  // What a module adds to the codelength when its nodes are not told apart. The indices are those
+  // of the flow of the modules in the optimizer.
+  struct LossyTerms {
+    double flowLogFlow = 0.0; // F_i, the sum of plogp(p_alpha) over the leaf nodes
+    double entropy = 0.0; // H_i
+    double plogpFlow = 0.0; // plogp(P_i) of its flow
+    double correction = 0.0; // c_i
+  };
 
-  // Correction c_i = max(0, l_i - lambda * H_i); the module is noise iff c_i > 0.
-  double calcCorrection(double moduleFlow, double flowLogFlow, double entropy) const;
+  LossyTerms moduleTerms(double moduleFlow, double flowLogFlow, double entropy) const;
+
+  // Correction c_i = max(0, l_i - lambda * H_i); the module is noise iff c_i > 0. The loss is
+  // l_i = -sum_{alpha in i} p_alpha log2(p_alpha / P_i) = plogp(P_i) - F_i.
+  double calcCorrection(double plogpFlow, double flowLogFlow, double entropy) const
+  {
+    return std::max(0.0, plogpFlow - flowLogFlow - m_lambda * entropy);
+  }
+
+  // Add a module to the totals, or take it away with sign -1
+  void addToSums(const LossyTerms& module, double sign);
+
+  // The least that the corrections add to the change of the codelength, without a logarithm
+  double leastCorrectionDelta(const LossyTerms& oldModule, const OldSideTerms& oldSide, unsigned int newModuleIndex, const std::vector<ModuleFlowData>& moduleFlowData) const
+  {
+    const LossyTerms& newModule = m_modules[newModuleIndex];
+    const double mostPlogpFlow = newModule.plogpFlow + infomath::plogpGrowthUpperBound(moduleFlowData[newModuleIndex].flow, newModule.plogpFlow, oldSide.curFlow);
+    const double mostCorrection = calcCorrection(mostPlogpFlow, newModule.flowLogFlow + oldSide.ownNodeTerm, newModule.entropy);
+    return oldModule.correction + newModule.correction - oldSide.ownTerm - mostCorrection;
+  }
 
   double m_lambda = 1.0;
-  // Per-module aggregates, indexed like the optimizer's m_moduleFlowData.
-  std::vector<double> m_moduleEntropy; // H_i
-  std::vector<double> m_moduleFlowLogFlow; // F_i
+  std::vector<LossyTerms> m_modules;
   // Totals over all modules / noise modules.
   double m_sumCorrection = 0.0; // sum_i c_i  (J = codelength - m_sumCorrection)
   double m_sumNoiseLoss = 0.0; // sum over noise modules of l_i
