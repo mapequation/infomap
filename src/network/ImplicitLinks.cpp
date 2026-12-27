@@ -10,6 +10,7 @@
 #include "ImplicitLinks.h"
 #include <cstddef>
 #include <limits>
+#include <numeric>
 #include <utility>
 
 namespace infomap {
@@ -85,9 +86,7 @@ void ImplicitLinks::sortIntraLinks(const std::vector<LinkTriple>& intraLinks, co
     sourceIndex[i] = indexOf(intraLinks[i].source);
     ++offsets[sourceIndex[i] + 1];
   }
-  for (unsigned int i = 0; i < numNodes; ++i) {
-    offsets[i + 1] += offsets[i];
-  }
+  std::partial_sum(offsets.begin(), offsets.end(), offsets.begin());
   std::vector<std::pair<unsigned int, double>> rows(numIntraLinks);
   {
     std::vector<unsigned int> next(offsets.begin(), offsets.end() - 1);
@@ -132,9 +131,7 @@ void ImplicitLinks::sortLinksByGroup()
 {
   const unsigned int numGroups = this->numGroups();
   groupLinkOffsets.assign(numGroups + 1, 0);
-  for (unsigned int group = 0; group < numGroups; ++group) {
-    groupLinkOffsets[group + 1] = groupLinkOffsets[group] + groupIntraDegree[group];
-  }
+  std::partial_sum(groupIntraDegree.begin(), groupIntraDegree.end(), groupLinkOffsets.begin() + 1);
   groupLinkSources.resize(targets.size());
   groupLinkTargets.resize(targets.size());
   groupLinkWeights.resize(targets.size());
@@ -171,9 +168,7 @@ void ImplicitLinks::sortLinksByTarget()
   for (std::size_t i = 0; i < targets.size(); ++i) {
     ++inOffsets[targets[i] + 1];
   }
-  for (unsigned int i = 0; i < numNodes; ++i) {
-    inOffsets[i + 1] += inOffsets[i];
-  }
+  std::partial_sum(inOffsets.begin(), inOffsets.end(), inOffsets.begin());
   inSources.resize(targets.size());
   inWeights.resize(targets.size());
   std::vector<unsigned int> next(inOffsets.begin(), inOffsets.end() - 1);

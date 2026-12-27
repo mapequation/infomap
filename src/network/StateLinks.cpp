@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <numeric>
 #include <stdexcept>
 #include <utility>
 
@@ -284,14 +285,11 @@ void StateLinks::setUndirectedView(bool undirected)
 
 double StateLinks::sumFlow() const
 {
+  if (!m_factored)
+    return std::accumulate(m_rows.flows().begin(), m_rows.flows().end(), 0.0);
   double sum = 0.0;
-  if (m_factored) {
-    for (unsigned int s = 0; s < m_factored->numNodes(); ++s)
-      sum += m_factored->outFlow(s);
-    return sum;
-  }
-  for (const double flow : m_rows.flows())
-    sum += flow;
+  for (unsigned int s = 0; s < m_factored->numNodes(); ++s)
+    sum += m_factored->outFlow(s);
   return sum;
 }
 

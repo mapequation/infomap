@@ -10,6 +10,7 @@
 #ifndef CONVERT_H_
 #define CONVERT_H_
 
+#include <algorithm>
 #include <stdexcept>
 #include <sstream>
 #include <string>
@@ -85,19 +86,8 @@ namespace io {
   struct InsensitiveCompare {
     bool operator()(const std::string& a, const std::string& b) const
     {
-      auto lhs = a.begin();
-      auto rhs = b.begin();
-
-      std::locale loc;
-      for (; lhs != a.end() && rhs != b.end(); ++lhs, ++rhs) {
-        auto lhs_val = std::tolower(*lhs, loc);
-        auto rhs_val = std::tolower(*rhs, loc);
-
-        if (lhs_val != rhs_val)
-          return lhs_val < rhs_val;
-      }
-
-      return (rhs != b.end());
+      const std::locale loc;
+      return std::lexicographical_compare(a.begin(), a.end(), b.begin(), b.end(), [&loc](char lhs, char rhs) { return std::tolower(lhs, loc) < std::tolower(rhs, loc); });
     }
   };
 
@@ -242,11 +232,7 @@ namespace io {
   // "\r", and a line of spaces is just as empty.
   inline bool isBlank(const std::string& line)
   {
-    for (const char c : line) {
-      if (c != ' ' && c != '\t' && c != '\r' && c != '\n' && c != '\f' && c != '\v')
-        return false;
-    }
-    return true;
+    return line.find_first_not_of(" \t\r\n\f\v") == std::string::npos;
   }
 
   // Defined in convert.cpp with fmt, to keep the heavy fmt header out of this

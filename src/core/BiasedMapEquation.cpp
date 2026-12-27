@@ -317,13 +317,8 @@ void BiasedMapEquation::updateCodelengthOnMovingNode(InfoNode& current,
 
 void BiasedMapEquation::consolidateModules(std::vector<InfoNode*>& modules)
 {
-  unsigned int numModules = 0;
-  for (auto& module : modules) {
-    if (module == nullptr)
-      continue;
-    ++numModules;
-  }
-  currentNumModules = numModules;
+  const auto numEmpty = std::count(modules.begin(), modules.end(), nullptr);
+  currentNumModules = static_cast<unsigned int>(modules.size()) - static_cast<unsigned int>(numEmpty);
 }
 
 } // namespace infomap

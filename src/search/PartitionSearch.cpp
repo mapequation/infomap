@@ -203,19 +203,21 @@ void PartitionSearch::setActiveNetworkFromChildrenOfRoot()
   m_activeNetwork = &m_moduleNodes;
 }
 
+namespace {
+
+  bool hasModuleChild(const InfoNode& node)
+  {
+    return std::any_of(node.begin(), node.end(), [](const InfoNode& child) { return !child.isLeaf(); });
+  }
+
+} // namespace
+
 unsigned int PartitionSearch::removeModules()
 {
   // Flatten until every child of root is a leaf, and not by the depth of the first leaf:
   // the branches of the tree can differ in depth.
-  auto rootHasModuleChild = [this]() {
-    for (auto& child : m_root)
-      if (!child.isLeaf())
-        return true;
-    return false;
-  };
-
   unsigned int numLevelsDeleted = 0;
-  while (rootHasModuleChild()) {
+  while (hasModuleChild(m_root)) {
     m_root.replaceChildrenWithGrandChildren();
     ++numLevelsDeleted;
   }
@@ -229,13 +231,7 @@ unsigned int PartitionSearch::removeSubModules(bool recalculateCodelengthOnTree)
 {
   // Loop on "any top module still has a module child", as removeModules does, since the
   // branches of the tree can differ in depth.
-  auto anyModuleHasModuleChild = [this]() {
-    for (auto& module : m_root)
-      for (auto& child : module)
-        if (!child.isLeaf())
-          return true;
-    return false;
-  };
+  const auto anyModuleHasModuleChild = [this] { return std::any_of(m_root.begin(), m_root.end(), hasModuleChild); };
 
   unsigned int numLevelsDeleted = 0;
   while (anyModuleHasModuleChild()) {

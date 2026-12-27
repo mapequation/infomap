@@ -10,6 +10,7 @@
 #include "LayerLinks.h"
 
 #include <algorithm>
+#include <numeric>
 
 namespace infomap {
 
@@ -99,8 +100,7 @@ LayerLinks LayerLinks::withOppositeLinks() const
   std::vector<unsigned int> inOffsets(static_cast<std::size_t>(numNodes()) + 1, 0);
   for (const unsigned int target : m_rows.targets())
     ++inOffsets[target + 1];
-  for (unsigned int i = 0; i < numNodes(); ++i)
-    inOffsets[i + 1] += inOffsets[i];
+  std::partial_sum(inOffsets.begin(), inOffsets.end(), inOffsets.begin());
 
   struct InLink {
     unsigned int source;
