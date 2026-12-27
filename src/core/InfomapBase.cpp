@@ -185,13 +185,13 @@ namespace {
   // Copy the objective-specific module aggregates from a sub-Infomap module onto the
   // main-tree module node made from it. calcCodelength and the deeper recursion read
   // these on module nodes (e.g. MemMapEquation reads parent.physicalNodes); without
-  // them, higher-order and feature builds price the module wrongly (#1262).
+  // them, higher-order and feature builds price the module wrongly.
   void copyModuleAggregates(InfoNode& module, const InfoNode& subModule)
   {
     module.physicalNodes = subModule.physicalNodes;
 #ifndef SWIG
-    // #659 moved these feature-only fields out-of-line into InfoNodeExtras; only
-    // allocate extras when the source actually carries them (preserve the shrink).
+    // These feature-only fields live out-of-line in InfoNodeExtras to keep InfoNode
+    // small; allocate extras only when the source actually carries them.
     if (!subModule.layerTeleFlowData().empty())
       module.ensureExtras().layerTeleFlowData = subModule.layerTeleFlowData();
     if (subModule.hasMetaCollection())
