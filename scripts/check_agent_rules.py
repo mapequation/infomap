@@ -81,6 +81,9 @@ def lines_added_since(base: str) -> dict[str, list[tuple[int, str]]]:
         "-U0",
         "--no-color",
         "--no-ext-diff",
+        # The algorithm decides which lines around moved code count as added, so a
+        # setting in the user's git config must not decide it.
+        "--diff-algorithm=histogram",
         "--src-prefix=a/",
         "--dst-prefix=b/",
         base,
