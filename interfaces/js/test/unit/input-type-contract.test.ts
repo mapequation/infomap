@@ -500,28 +500,29 @@ function written(way: Way, value: unknown): string | undefined {
 const ways = [...networkWays, ...fileWays, ...partitionWays, ...argumentWays];
 
 describe.each(ways)("$name", (way) => {
-  test.each(
-    values,
-  )("takes %s unchanged or throws", (label, value, id, weight) => {
-    const meaning = meaningIn(way.kind, value, id, weight);
-    const text = written(way, value);
+  test.each(values)(
+    "takes %s unchanged or throws",
+    (label, value, id, weight) => {
+      const meaning = meaningIn(way.kind, value, id, weight);
+      const text = written(way, value);
 
-    if (text === undefined) {
-      expect(plain.has(label), `${label} is refused`).toBe(false);
-      return;
-    }
+      if (text === undefined) {
+        expect(plain.has(label), `${label} is refused`).toBe(false);
+        return;
+      }
 
-    const match = way.text.exec(text);
-    expect(match, `wrote ${JSON.stringify(text)}`).not.toBeNull();
-    if (way.kind === "integer" && typeof value === "bigint") {
-      expect(match?.[1]).toBe(String(value));
-      return;
-    }
-    // + 0 because -0 is written as 0.
-    expect(Number(match?.[1])).toBe(
-      meaning === none ? "a refusal" : meaning + 0,
-    );
-  });
+      const match = way.text.exec(text);
+      expect(match, `wrote ${JSON.stringify(text)}`).not.toBeNull();
+      if (way.kind === "integer" && typeof value === "bigint") {
+        expect(match?.[1]).toBe(String(value));
+        return;
+      }
+      // + 0 because -0 is written as 0.
+      expect(Number(match?.[1])).toBe(
+        meaning === none ? "a refusal" : meaning + 0,
+      );
+    },
+  );
 
   test.each(absent)("%s is left out or throws", (_label, value) => {
     const text = written(way, value);

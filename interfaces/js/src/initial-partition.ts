@@ -21,9 +21,7 @@ export interface InitialPartitionRow {
  * warning.
  */
 export type InitialPartition =
-  | { [id: number]: number }
-  | Map<number, number>
-  | InitialPartitionRow[];
+  { [id: number]: number } | Map<number, number> | InitialPartitionRow[];
 
 /** The name the partition's clu is written under, next to the other input files. */
 export const INITIAL_PARTITION_FILENAME = "initial-partition.clu";
