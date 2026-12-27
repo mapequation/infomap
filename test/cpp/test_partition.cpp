@@ -2750,8 +2750,7 @@ TEST_CASE("Hierarchical partition is invariant to the OpenMP thread count [fast]
 TEST_CASE("The recursive search finds all levels of a large nested network [fast][core][partition]")
 {
   // Two halves of 1280 nodes: cliques of five nodes in a tree where four parts at each level
-  // form a ring. A top module is large enough for the recursion to start from the modules
-  // that the two-level search found, and the cliques, which cannot be split, are passed over.
+  // form a ring. The recursion passes over the cliques, which cannot be split.
   constexpr unsigned int cliqueSize = 5;
   constexpr unsigned int numNodes = 2 * 256 * cliqueSize;
   InfomapWrapper im("--silent --seed 1 --num-trials 1 --no-file-output");
