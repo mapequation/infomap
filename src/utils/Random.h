@@ -203,7 +203,7 @@ public:
 
   void shuffle(std::vector<unsigned int>& values)
   {
-    unsigned int size = values.size();
+    const auto size = static_cast<unsigned int>(values.size());
     for (unsigned int i = 0; i < size; ++i)
       std::swap(values[i], values[i + randInt(0, size - i - 1)]);
   }

@@ -99,7 +99,7 @@ public:
   bool implementsObjectiveParameters() const override;
 
 protected:
-  unsigned int numActiveModules() const override { return m_infomap->activeNetwork().size() - m_emptyModules.size(); }
+  unsigned int numActiveModules() const override { return static_cast<unsigned int>(m_infomap->activeNetwork().size() - m_emptyModules.size()); }
 
   // ===================================================
   // Run: Init: *
@@ -274,7 +274,10 @@ protected:
   // the active network was, and the most memory is in use while the modules get their edges.
   void releaseModuleFlow();
 
-  unsigned int moduleOf(const InfoNode& node) const { return m_dense.first != nullptr ? m_dense.module[&node - m_dense.first] : node.index; }
+  // The place of a node in the arrays of m_dense. Only when m_dense.first is set.
+  std::size_t denseIndex(const InfoNode& node) const { return static_cast<std::size_t>(&node - m_dense.first); }
+
+  unsigned int moduleOf(const InfoNode& node) const { return m_dense.first != nullptr ? m_dense.module[denseIndex(node)] : node.index; }
 
   VectorMap<DeltaFlowDataType> m_deltaFlow;
   std::vector<VectorMap<DeltaFlowDataType>> m_threadDeltaFlow;
@@ -535,7 +538,7 @@ void InfomapOptimizer<Objective>::initDenseNodes()
   m_dense.module.resize(chunk.second);
   m_dense.dirty.assign(chunk.second, 1);
   for (const InfoNode* node : network)
-    m_dense.module[node - first] = node->index;
+    m_dense.module[static_cast<std::size_t>(node - first)] = node->index;
 }
 
 template <typename Objective>
@@ -622,7 +625,7 @@ void InfomapOptimizer<Objective>::setNodesToVisit(const std::vector<bool>& toVis
   for (std::size_t i = 0; i < network.size(); ++i) {
     network[i]->dirty = toVisit[i];
     if (m_dense.first != nullptr)
-      m_dense.dirty[network[i] - m_dense.first] = toVisit[i] ? 1 : 0;
+      m_dense.dirty[denseIndex(*network[i])] = toVisit[i] ? 1 : 0;
   }
 }
 
@@ -632,7 +635,7 @@ std::vector<bool> InfomapOptimizer<Objective>::nodesToVisit() const
   const auto& network = m_infomap->activeNetwork();
   std::vector<bool> toVisit(network.size());
   for (std::size_t i = 0; i < network.size(); ++i)
-    toVisit[i] = m_dense.first != nullptr ? m_dense.dirty[network[i] - m_dense.first] != 0 : network[i]->dirty;
+    toVisit[i] = m_dense.first != nullptr ? m_dense.dirty[denseIndex(*network[i])] != 0 : network[i]->dirty;
   return toVisit;
 }
 
@@ -795,7 +798,7 @@ bool InfomapOptimizer<Objective>::moveNodeToPredefinedModule(InfoNode& current, 
 
   current.index = newM;
   if (m_dense.first != nullptr)
-    m_dense.module[&current - m_dense.first] = newM;
+    m_dense.module[denseIndex(current)] = newM;
   return true;
 }
 
@@ -999,7 +1002,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
   // Get random enumeration of the nodes to visit, by their places in memory if those are
   // known and else in the network. A noise module can become attractive to a node none of
   // whose neighbours moved.
-  const unsigned int networkSize = network.size();
+  const auto networkSize = static_cast<unsigned int>(network.size());
   nodeEnumeration.clear();
   for (unsigned int i = 0; i < networkSize; ++i) {
     const unsigned int place = Dense && !m_dense.inNetworkOrder ? static_cast<unsigned int>(network[i] - first) : i;
@@ -1009,7 +1012,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
   m_infomap->m_rand.shuffle(nodeEnumeration);
   const auto nodeAt = [&](unsigned int i) -> InfoNode& { return Dense ? first[nodeEnumeration[i]] : *network[nodeEnumeration[i]]; };
 
-  unsigned int numNodes = nodeEnumeration.size();
+  auto numNodes = static_cast<unsigned int>(nodeEnumeration.size());
   unsigned int numMoved = 0;
   unsigned int numRandomMoves = std::min(m_infomap->numRandomMoves, networkSize);
 
@@ -1269,7 +1272,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
   nodeEnumeration.resize(network.size());
   m_infomap->m_rand.getRandomizedIndexVector(nodeEnumeration);
 
-  unsigned int numNodes = nodeEnumeration.size();
+  auto numNodes = static_cast<unsigned int>(nodeEnumeration.size());
   unsigned int numRandomMoves = std::min(m_infomap->numRandomMoves, numNodes);
   const unsigned int parallelMoveSweep = ++m_innerParallelMoveSweep;
 
@@ -1605,7 +1608,7 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
     selectedProposalIndices.push_back(nodeIndex);
   }
 
-  unsigned int numMoved = selectedProposalIndices.size();
+  auto numMoved = static_cast<unsigned int>(selectedProposalIndices.size());
   Log(3).print("Inner-parallelization proposals: {}, accepted: {} (fast: {}), skipped after changed module: {}, invalid target: {}, rejected by recheck: {}\n",
                numProposals,
                numMoved,
@@ -1636,7 +1639,7 @@ template <typename Objective>
 inline void InfomapOptimizer<Objective>::consolidateModules(bool replaceExistingModules)
 {
   auto& network = m_infomap->activeNetwork();
-  auto numNodes = network.size();
+  const auto numNodes = static_cast<unsigned int>(network.size());
   std::vector<InfoNode*> modules(numNodes, nullptr);
 #if INFOMAP_CHECK_INVARIANTS
   for (const InfoNode* node : network) {

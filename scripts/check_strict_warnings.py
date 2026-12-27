@@ -44,19 +44,6 @@ FLAGS = [
 
 FEATURES = ["LOSSY_MAP_EQUATION", "REGULARIZED_MULTILAYER"]
 
-# Files with warnings left to go through. Only take names away from here.
-PENDING = {
-    "src/core/BiasedMapEquation.cpp",
-    "src/core/InfoNode.h",
-    "src/core/InfomapBase.cpp",
-    "src/core/InfomapBase.h",
-    "src/core/InfomapOptimizer.h",
-    "src/core/MetaMapEquation.cpp",
-    "src/core/MetaMapEquation.h",
-    "src/core/RegularizedMultilayerMapEquation.cpp",
-    "src/utils/Random.h",
-}
-
 WARNING = re.compile(
     r"^(?P<path>[^:\n]+):(?P<line>\d+):\d+: (?P<kind>warning|(?:fatal )?error): (?P<text>.*)$"
 )
@@ -96,7 +83,6 @@ def main() -> int:
         results = list(pool.map(lambda job: compile_file(args.cxx, *job), jobs))
 
     found: set[tuple[str, int, str]] = set()
-    pending: set[str] = set()
     for (_, source), (returncode, stderr) in zip(jobs, results, strict=True):
         errors = False
         for line in stderr.splitlines():
@@ -105,27 +91,18 @@ def main() -> int:
                 continue
             path = os.path.normpath(match["path"])
             errors = errors or match["kind"] != "warning"
-            if path in PENDING and match["kind"] == "warning":
-                pending.add(path)
-            else:
-                found.add((path, int(match["line"]), match["text"]))
+            found.add((path, int(match["line"]), match["text"]))
         if returncode != 0 and not errors:
             sys.exit(f"check_strict_warnings: {args.cxx} failed on {source}:\n{stderr}")
 
     for path, line, text in sorted(found):
         print(f"{path}:{line}: {text}")
-    for path in sorted(PENDING - pending):
-        print(
-            f"{path}: has no warnings left; take it off PENDING in {Path(__file__).name}"
-        )
     if found:
         print(
             "\nStrict warnings found. Fix: make the conversion or the intent explicit in the code."
         )
         return 1
-    print(
-        f"No strict warnings in {len(jobs) // 2} files ({len(pending)} files pending)."
-    )
+    print(f"No strict warnings in {len(jobs) // 2} files.")
     return 0
 
 

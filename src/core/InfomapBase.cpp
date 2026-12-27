@@ -3132,7 +3132,7 @@ void InfomapBase::hierarchicalPartition()
       for (InfoNode& module : m_root.infomapTree()) {
         if (isModuleOfLeafModules(module)) {
           codelengthBefore += module.codelength;
-          auto numLeafs = 0;
+          unsigned int numLeafs = 0;
           for (auto& leafModule : module) {
             numLeafs += leafModule.childDegree();
           }
@@ -3140,7 +3140,7 @@ void InfomapBase::hierarchicalPartition()
           std::vector<unsigned int> modules(numLeafs);
           std::vector<InfoNode*> leafs(numLeafs);
 
-          auto i = 0;
+          unsigned int i = 0;
           for (auto it = module.begin_tree(); !it.isEnd(); ++it) {
             if (it->isLeaf()) {
               modules[i] = it.moduleIndex();
@@ -3189,7 +3189,7 @@ void InfomapBase::hierarchicalPartition()
           }
 
           std::unordered_map<const InfoNode*, InfoNode*> subModules;
-          for (auto j = 0; j < numLeafs && !oneSubModule; ++j) {
+          for (unsigned int j = 0; j < numLeafs && !oneSubModule; ++j) {
             InfoNode* leaf = leafs[j];
             const InfoNode& subModule = *subLeafModules[j];
             auto inserted = subModules.emplace(&subModule, nullptr);
@@ -4228,7 +4228,7 @@ unsigned int InfomapBase::coarseTune()
 #endif
   for (int i = 0; i < numSearches; ++i) {
     // No exception may leave the parallel region: the first is rethrown after it.
-    const auto moduleIndex = searchOrder[i];
+    const auto moduleIndex = searchOrder[static_cast<std::size_t>(i)];
     try {
       if (interruptRequested())
         continue;
@@ -5399,7 +5399,7 @@ unsigned int printPerLevelCodelength(const InfoNode& parent, std::ostream& out)
 
 unsigned int printPerLevelCodelength(const std::vector<detail::PerLevelStat>& perLevelStats, std::ostream& out)
 {
-  unsigned int numLevels = perLevelStats.size();
+  unsigned int numLevels = static_cast<unsigned int>(perLevelStats.size());
 
   std::vector<std::vector<std::string>> rows;
   rows.reserve(numLevels + 1);
