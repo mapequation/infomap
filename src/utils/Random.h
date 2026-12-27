@@ -128,8 +128,7 @@ class BasicRandom {
 public:
   BasicRandom(unsigned int seed = 123) : m_randGen(seed) {}
 
-  // Copyable so InfomapConfig (which holds a Random by value) stays copyable and
-  // the engine propagates to sub-Infomaps; clone the type-erased engine.
+  // Copyable so that the engine propagates to sub-Infomaps; clone the type-erased engine.
   BasicRandom(const BasicRandom& other)
       : m_randGen(other.m_randGen),
         m_uniform(other.m_uniform),

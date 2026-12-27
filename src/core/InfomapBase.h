@@ -24,6 +24,7 @@
 #include "../io/RunMetadata.h"
 #include "../utils/Log.h"
 #include "../utils/Date.h"
+#include "../utils/Random.h"
 #include "../utils/Stopwatch.h"
 
 #include <algorithm>
@@ -68,6 +69,9 @@ class InfomapBase : public InfomapConfig<InfomapBase> {
   // signal is still polled while the parent waits, the interrupt handler and the owner thread.
   InfomapBase(const InfomapBase& parent, const Config& conf);
 
+  // The engine takes 32 bits, so two seeds that differ only above those give the same run.
+  static unsigned int engineSeed(const Config& conf) { return static_cast<unsigned int>(conf.seedToRandomNumberGenerator); }
+
   void initOptimizer();
 
 public:
@@ -75,9 +79,12 @@ public:
 
   InfomapBase() { initOptimizer(); }
 
-  explicit InfomapBase(const Config& conf) : InfomapConfig<InfomapBase>(conf), m_network(conf) { initOptimizer(); }
+  // No Log::precision here: --parallel-trials workers are constructed inside OpenMP
+  // regions, and the precision is process-global stream state. The main instance sets
+  // it when it runs.
+  explicit InfomapBase(const Config& conf) : InfomapConfig<InfomapBase>(conf), m_network(conf), m_rand(engineSeed(conf)) { initOptimizer(); }
 
-  explicit InfomapBase(const std::string& flags, bool isCli = false) : InfomapConfig<InfomapBase>(flags, isCli)
+  explicit InfomapBase(const std::string& flags, bool isCli = false) : InfomapConfig<InfomapBase>(flags, isCli), m_rand(engineSeed(*this))
   {
     initOptimizer();
     m_network.setConfig(*this);
@@ -85,6 +92,69 @@ public:
   }
 
   ~InfomapBase() override = default;
+
+  // ===================================================
+  // Settings and random numbers
+  // ===================================================
+
+  Config& getConfig()
+  {
+    return *this;
+  }
+
+  const Config& getConfig() const
+  {
+    return *this;
+  }
+
+  InfomapBase& setConfig(const Config& conf)
+  {
+    // Only the settings: an injected random number engine stays, and is reseeded
+    static_cast<Config&>(*this) = conf;
+    m_rand.seed(engineSeed(conf));
+    Log::precision(conf.verboseNumberPrecision);
+    return *this;
+  }
+
+#ifndef SWIG
+  /**
+   * Install a seedable RNG engine for native embedders (e.g. igraph), keeping
+   * Infomap's default behaviour unchanged when unused.
+   *
+   * Two engine shapes are accepted, both with seed(unsigned int) (which may be
+   * a no-op when the host owns seeding):
+   *
+   * - unsigned int randInt(unsigned int min, unsigned int max): the engine's
+   *   own bounded draw is used as-is. Recommended for hosts with a bounded-draw
+   *   API (e.g. igraph_rng_get_integer), whose integer mapping stays
+   *   platform-stable. Takes precedence when both shapes are present.
+   * - A standard UniformRandomBitGenerator: its bits are mapped with
+   *   std::uniform_int_distribution, whose sequence is implementation-defined
+   *   (may differ between standard libraries).
+   *
+   * The engine drives all draws except the opt-in inner-parallel move loop
+   * (--inner-parallelization, default off), which uses per-node mt19937s
+   * seeded from the config seed — a host RNG is never shared across OpenMP
+   * worker threads.
+   *
+   * Example:
+   *   im.setRandomEngine(MyEngine{});
+   *   im.reseed(123);
+   */
+  template <typename Engine>
+  InfomapBase& setRandomEngine(Engine engine)
+  {
+    m_rand.setEngine(std::move(engine));
+    m_rand.seed(engineSeed(*this));
+    return *this;
+  }
+#endif
+
+  InfomapBase& reseed(unsigned int seed)
+  {
+    m_rand.seed(seed);
+    return *this;
+  }
 
   // ===================================================
   // Iterators
@@ -973,6 +1043,7 @@ protected:
   std::vector<InfoNode*> m_originalLeafNodes;
 
   Network m_network;
+  Random m_rand;
   // As set: physical multilayer rows stay keyed by (layer_id, node_id) until
   // the run resolves them against the built network.
   PartitionRows m_initialPartition;

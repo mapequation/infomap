@@ -2772,6 +2772,7 @@ void InfomapBase::writeResult(int trial)
 
 InfomapBase::InfomapBase(const InfomapBase& parent, const Config& conf)
     : InfomapConfig<InfomapBase>(conf),
+      m_rand(parent.m_rand),
       m_isMain(false),
       m_interruptCallback(parent.m_interruptCallback),
       m_interruptUserData(parent.m_interruptUserData),
@@ -2779,7 +2780,6 @@ InfomapBase::InfomapBase(const InfomapBase& parent, const Config& conf)
 {
   // The root has no pool of its own but may allocate from this one
   m_root.m_pool = &m_nodePool;
-  m_rand = parent.m_rand;
   m_rand.seed(engineSeed(conf));
   inheritRuntimeContext(parent);
 }
