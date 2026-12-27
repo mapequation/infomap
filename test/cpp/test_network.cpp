@@ -2,7 +2,10 @@
 
 #include "io/Config.h"
 #include "network/Network.h"
+#include "network/InputFile.h"
+#include "network/InputRows.h"
 #include "network/NetworkInputParser.h"
+#include "network/NetworkSink.h"
 #include "network/NetworkSource.h"
 #include "network/JsonNetworkInputParser.h"
 #include "io/RunMetadata.h"
@@ -18,6 +21,7 @@
 #include <fstream>
 #include <limits>
 #include <map>
+#include <memory>
 #include <sstream>
 #include <string>
 #include <tuple>
@@ -36,12 +40,10 @@ using infomap::Network;
 
 const infomap::input::NetworkInputOptions defaultInputOptions {};
 
-struct FakeInputSink {
+struct FakeInputSink : infomap::input::NetworkSink {
   bool undirectedFlow = true;
   unsigned int matchableIds = 0;
   unsigned int bipartiteStartId = 0;
-  bool fileInput = false;
-  bool parsed = false;
 
   std::vector<infomap::input::ParsedVertex> vertices;
   std::vector<infomap::input::ParsedStateNode> stateNodes;
@@ -68,18 +70,16 @@ struct FakeInputSink {
   unsigned int numMetaDataColumns() const { return metaDataRows.empty() ? 0 : metaDataRows.front().size(); }
   unsigned int numMetaDataRows() const { return metaDataRows.size(); }
 
-  void onFileInput() { fileInput = true; }
-  void onNetworkParsed() { parsed = true; }
-  void onPhysicalNode(const infomap::input::ParsedVertex& vertex) { vertices.push_back(vertex); }
-  void onStateNode(const infomap::input::ParsedStateNode& stateNode) { stateNodes.push_back(stateNode); }
-  void onLink(const infomap::input::ParsedLink& link) { links.push_back(link); }
-  void onMultilayerLink(const infomap::input::ParsedMultilayerLink& link) { multilayerLinks.push_back(link); }
-  void onMultilayerIntraLink(const infomap::input::ParsedMultilayerIntraLink& link) { intraLinks.push_back(link); }
-  void onMultilayerInterLink(const infomap::input::ParsedMultilayerInterLink& link) { interLinks.push_back(link); }
-  void onBipartiteStart(unsigned int startId) { bipartiteStartId = startId; }
-  void onBipartiteLink(const std::string&, const infomap::input::ParsedLink& link) { bipartiteLinks.push_back(link); }
-  void onMetaData(unsigned int, const std::vector<int>& metaData) { metaDataRows.push_back(metaData); }
-  void onInitialPartitionPath(unsigned int id, const std::vector<unsigned int>& path, bool stateLevel) { initialPaths.push_back({ id, path, stateLevel }); }
+  void onPhysicalNode(const infomap::input::ParsedVertex& vertex) override { vertices.push_back(vertex); }
+  void onStateNode(const infomap::input::ParsedStateNode& stateNode) override { stateNodes.push_back(stateNode); }
+  void onLink(const infomap::input::ParsedLink& link) override { links.push_back(link); }
+  void onMultilayerLink(const infomap::input::ParsedMultilayerLink& link) override { multilayerLinks.push_back(link); }
+  void onMultilayerIntraLink(const infomap::input::ParsedMultilayerIntraLink& link) override { intraLinks.push_back(link); }
+  void onMultilayerInterLink(const infomap::input::ParsedMultilayerInterLink& link) override { interLinks.push_back(link); }
+  void onBipartiteStart(unsigned int startId) override { bipartiteStartId = startId; }
+  void onBipartiteLink(const std::string&, const infomap::input::ParsedLink& link) override { bipartiteLinks.push_back(link); }
+  void onMetaData(unsigned int, const std::vector<int>& metaData) override { metaDataRows.push_back(metaData); }
+  void onInitialPartitionPath(unsigned int id, const std::vector<unsigned int>& path, bool stateLevel) override { initialPaths.push_back({ id, path, stateLevel }); }
 
 private:
   unsigned int countExplicitIntraLinks() const
@@ -98,6 +98,40 @@ private:
     return multilayerLinks.size() - countExplicitIntraLinks();
   }
 };
+
+void parseNetworkFile(const std::string& path, FakeInputSink& sink, const infomap::input::NetworkInputOptions& options)
+{
+  infomap::InputFile file(path);
+  infomap::input::parseNetworkInput(file, sink, options);
+}
+
+void parseJsonNetworkFile(const std::string& path, FakeInputSink& sink, const infomap::input::NetworkInputOptions& options)
+{
+  infomap::InputFile file(path);
+  infomap::input::parseJsonNetworkInput(file, sink, options);
+}
+
+// What the parser reads from a file with this text
+std::unique_ptr<FakeInputSink> parseNetworkText(const std::string& text)
+{
+  const auto path = infomap::test::tempFilePath("infomap_network_text.net");
+  std::ofstream(path.c_str()) << text << "\n";
+  auto sink = std::make_unique<FakeInputSink>();
+  try {
+    parseNetworkFile(path, *sink, defaultInputOptions);
+  } catch (const std::runtime_error&) {
+    std::remove(path.c_str());
+    throw;
+  }
+  std::remove(path.c_str());
+  return sink;
+}
+
+void parseMetaDataFile(const std::string& path, FakeInputSink& sink)
+{
+  infomap::InputFile file(path);
+  infomap::input::parseMetaDataInput(file, sink);
+}
 
 TEST_CASE("Network aggregates duplicate links after finalize [fast][core]")
 {
@@ -991,10 +1025,8 @@ TEST_CASE("NetworkInputParser emits events for link-list input [fast][core][pars
 {
   FakeInputSink sink;
 
-  infomap::input::parseNetworkInput(infomap::test::repoPath("test/fixtures/graphs/twotriangles_unweighted.edges"), sink, defaultInputOptions);
+  parseNetworkFile(infomap::test::repoPath("test/fixtures/graphs/twotriangles_unweighted.edges"), sink, defaultInputOptions);
 
-  CHECK_FALSE(sink.fileInput);
-  CHECK_FALSE(sink.parsed);
   CHECK(sink.links.size() == 7);
   CHECK(sink.links.front().source == 1);
   CHECK(sink.links.front().target == 2);
@@ -1006,7 +1038,7 @@ TEST_CASE("NetworkInputParser accepts explicit parser options without querying s
   FakeInputSink sink;
   const infomap::input::NetworkInputOptions options { false, 3 };
 
-  infomap::input::parseNetworkInput(infomap::test::repoPath("examples/networks/multilayer.net"), sink, options);
+  parseNetworkFile(infomap::test::repoPath("examples/networks/multilayer.net"), sink, options);
 
   CHECK(sink.multilayerLinks.size() == 16);
   CHECK(sink.matchableIds == 0);
@@ -1016,7 +1048,7 @@ TEST_CASE("NetworkInputParser emits vertex and bipartite events [fast][core][par
 {
   FakeInputSink sink;
 
-  infomap::input::parseNetworkInput(infomap::test::repoPath("examples/networks/bipartite.net"), sink, defaultInputOptions);
+  parseNetworkFile(infomap::test::repoPath("examples/networks/bipartite.net"), sink, defaultInputOptions);
 
   CHECK(sink.vertices.size() == 5);
   CHECK(sink.vertices.front().id == 1);
@@ -1029,7 +1061,7 @@ TEST_CASE("NetworkInputParser emits state-network events [fast][core][parser]")
 {
   FakeInputSink sink;
 
-  infomap::input::parseNetworkInput(infomap::test::repoPath("examples/networks/states.net"), sink, defaultInputOptions);
+  parseNetworkFile(infomap::test::repoPath("examples/networks/states.net"), sink, defaultInputOptions);
 
   CHECK(sink.vertices.size() == 5);
   CHECK(sink.stateNodes.size() == 6);
@@ -1042,7 +1074,7 @@ TEST_CASE("NetworkInputParser emits explicit multilayer events [fast][core][pars
 {
   FakeInputSink sink;
 
-  infomap::input::parseNetworkInput(infomap::test::repoPath("examples/networks/multilayer.net"), sink, defaultInputOptions);
+  parseNetworkFile(infomap::test::repoPath("examples/networks/multilayer.net"), sink, defaultInputOptions);
 
   CHECK(sink.vertices.size() == 5);
   CHECK(sink.multilayerLinks.size() == 16);
@@ -1054,7 +1086,7 @@ TEST_CASE("NetworkInputParser emits intra and inter events [fast][core][parser]"
 {
   FakeInputSink sink;
 
-  infomap::input::parseNetworkInput(infomap::test::repoPath("test/fixtures/networks/intra_inter.net"), sink, defaultInputOptions);
+  parseNetworkFile(infomap::test::repoPath("test/fixtures/networks/intra_inter.net"), sink, defaultInputOptions);
 
   CHECK(sink.intraLinks.size() == 2);
   CHECK(sink.interLinks.size() == 2);
@@ -1067,7 +1099,7 @@ TEST_CASE("NetworkInputParser emits metadata events [fast][core][parser]")
 {
   FakeInputSink sink;
 
-  infomap::input::parseMetaDataInput(infomap::test::repoPath("test/fixtures/meta/states.meta"), sink);
+  parseMetaDataFile(infomap::test::repoPath("test/fixtures/meta/states.meta"), sink);
 
   CHECK(sink.metaDataRows.size() == 6);
   CHECK(sink.metaDataRows.front().size() == 1);
@@ -1143,19 +1175,19 @@ TEST_CASE("NetworkInputParser skips whitespace-only lines, also with CRLF line e
   }
 
   FakeInputSink sink;
-  infomap::input::parseNetworkInput(network, sink, defaultInputOptions);
+  parseNetworkFile(network, sink, defaultInputOptions);
   CHECK(sink.vertices.size() == 3);
   CHECK(sink.vertices.back().name == "c");
   REQUIRE(sink.links.size() == 3);
   CHECK(sink.links[1].weight == doctest::Approx(0.5));
 
   FakeInputSink stateSink;
-  infomap::input::parseNetworkInput(states, stateSink, defaultInputOptions);
+  parseNetworkFile(states, stateSink, defaultInputOptions);
   CHECK(stateSink.stateNodes.size() == 2);
   CHECK(stateSink.links.size() == 2);
 
   FakeInputSink metaSink;
-  infomap::input::parseMetaDataInput(meta, metaSink);
+  parseMetaDataFile(meta, metaSink);
   CHECK(metaSink.metaDataRows.size() == 2);
 
   std::remove(network.c_str());
@@ -1180,7 +1212,7 @@ TEST_CASE("NetworkInputParser says what a link line must look like [fast][core][
 
     FakeInputSink sink;
     CHECK_THROWS_WITH_AS(
-        infomap::input::parseNetworkInput(path, sink, defaultInputOptions),
+        parseNetworkFile(path, sink, defaultInputOptions),
         ("Can't parse link data from line '" + line + "'" + expected).c_str(),
         std::runtime_error);
     std::remove(path.c_str());
@@ -1192,7 +1224,7 @@ TEST_CASE("NetworkInputParser preserves malformed multilayer errors [fast][core]
   FakeInputSink sink;
 
   CHECK_THROWS_WITH_AS(
-      infomap::input::parseNetworkInput(infomap::test::repoPath("test/fixtures/networks/invalid_multilayer.net"), sink, defaultInputOptions),
+      parseNetworkFile(infomap::test::repoPath("test/fixtures/networks/invalid_multilayer.net"), sink, defaultInputOptions),
       "Can't parse multilayer link data from line '1 1 broken'",
       std::runtime_error);
 }
@@ -1281,7 +1313,7 @@ TEST_CASE("JSON parser emits link events for a standard network [fast][core][par
 {
   FakeInputSink sink;
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/standard_minimal.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/standard_minimal.json"), sink, defaultInputOptions);
 
   CHECK(sink.vertices.empty());
   CHECK(sink.links.size() == 3);
@@ -1294,7 +1326,7 @@ TEST_CASE("JSON parser emits vertex events with names and weights [fast][core][p
 {
   FakeInputSink sink;
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/standard.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/standard.json"), sink, defaultInputOptions);
 
   CHECK(sink.vertices.size() == 2);
   CHECK(sink.vertices.front().id == 1);
@@ -1310,7 +1342,7 @@ TEST_CASE("JSON parser is emitter-independent (edges before discriminators) [fas
 {
   FakeInputSink sink;
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/standard_keys_sorted.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/standard_keys_sorted.json"), sink, defaultInputOptions);
 
   CHECK(sink.links.size() == 1);
   CHECK(sink.links.front().source == 1);
@@ -1328,7 +1360,7 @@ TEST_CASE("JSON fields after an array are found whatever the array holds [fast][
                       << R"("bipartiteStartId":4001,"type":"bipartite","version":"1.0","format":"infomap-network"})";
 
   FakeInputSink sink;
-  infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+  parseJsonNetworkFile(path, sink, defaultInputOptions);
   std::remove(path.c_str());
 
   REQUIRE(sink.vertices.size() == 5000);
@@ -1350,7 +1382,7 @@ TEST_CASE("A JSON syntax error is refused with its position [fast][core][parser]
   FakeInputSink sink;
   std::string message;
   try {
-    infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+    parseJsonNetworkFile(path, sink, defaultInputOptions);
   } catch (const std::runtime_error& error) {
     message = error.what();
   }
@@ -1388,7 +1420,7 @@ TEST_CASE("A JSON syntax error is reported rather than a fault it hides or follo
   FakeInputSink sink;
   std::string message;
   try {
-    infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+    parseJsonNetworkFile(path, sink, defaultInputOptions);
   } catch (const std::runtime_error& error) {
     message = error.what();
   }
@@ -1404,7 +1436,7 @@ TEST_CASE("JSON parser accepts integral-valued doubles as ids [fast][core][parse
 {
   FakeInputSink sink;
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/coercion_integral_double.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/coercion_integral_double.json"), sink, defaultInputOptions);
 
   CHECK(sink.vertices.size() == 1);
   CHECK(sink.vertices.front().id == 10);
@@ -1418,7 +1450,7 @@ TEST_CASE("JSON parser rejects non-integral ids [fast][core][parser][json]")
   FakeInputSink sink;
 
   CHECK_THROWS_AS(
-      infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/invalid/noninteger_id.json"), sink, defaultInputOptions),
+      parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/invalid/noninteger_id.json"), sink, defaultInputOptions),
       std::runtime_error);
 }
 
@@ -1446,7 +1478,7 @@ TEST_CASE("JSON parser tolerates unknown fields [fast][core][parser][json]")
   }
 
   FakeInputSink sink;
-  infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+  parseJsonNetworkFile(path, sink, defaultInputOptions);
 
   CHECK(sink.links.size() == 1);
   CHECK(sink.links.front().weight == doctest::Approx(1.0)); // typo'd weight ignored, default used
@@ -1459,7 +1491,7 @@ TEST_CASE("JSON parser emits bipartite events [fast][core][parser][json]")
   FakeInputSink sink;
   sink.onBipartiteStart(0);
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/bipartite.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/bipartite.json"), sink, defaultInputOptions);
 
   CHECK(sink.bipartiteStartId == 4);
   CHECK(sink.bipartiteLinks.size() == 1);
@@ -1473,7 +1505,7 @@ TEST_CASE("JSON parser rejects bipartite without start id [fast][core][parser][j
   FakeInputSink sink;
 
   CHECK_THROWS_AS(
-      infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/invalid/bipartite_no_start.json"), sink, defaultInputOptions),
+      parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/invalid/bipartite_no_start.json"), sink, defaultInputOptions),
       std::runtime_error);
 }
 
@@ -1481,7 +1513,7 @@ TEST_CASE("JSON parser emits explicit state events [fast][core][parser][json]")
 {
   FakeInputSink sink;
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/state.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/state.json"), sink, defaultInputOptions);
 
   CHECK(sink.vertices.size() == 2);
   CHECK(sink.stateNodes.size() == 2);
@@ -1502,7 +1534,7 @@ TEST_CASE("JSON parser infers identity states when states[] omitted [fast][core]
   }
 
   FakeInputSink sink;
-  infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+  parseJsonNetworkFile(path, sink, defaultInputOptions);
 
   CHECK(sink.stateNodes.size() == 3); // 1, 2, 3 inferred once each
   CHECK(sink.stateNodes.front().node.id == sink.stateNodes.front().node.physicalId);
@@ -1515,7 +1547,7 @@ TEST_CASE("JSON parser emits full multilayer events [fast][core][parser][json]")
 {
   FakeInputSink sink;
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/multilayer_full.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/multilayer_full.json"), sink, defaultInputOptions);
 
   REQUIRE(sink.multilayerLinks.size() == 1);
   CHECK(sink.multilayerLinks.front().sourceLayer == 1);
@@ -1528,7 +1560,7 @@ TEST_CASE("JSON parser emits intra-layer multilayer events [fast][core][parser][
 {
   FakeInputSink sink;
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/multilayer_intra.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/multilayer_intra.json"), sink, defaultInputOptions);
 
   REQUIRE(sink.intraLinks.size() == 1);
   CHECK(sink.intraLinks.front().layer == 1);
@@ -1540,7 +1572,7 @@ TEST_CASE("JSON parser emits intra-inter multilayer events [fast][core][parser][
 {
   FakeInputSink sink;
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/multilayer_intra_inter.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/multilayer_intra_inter.json"), sink, defaultInputOptions);
 
   REQUIRE(sink.intraLinks.size() == 1);
   REQUIRE(sink.interLinks.size() == 1);
@@ -1555,7 +1587,7 @@ TEST_CASE("JSON parser rejects full multilayer edge with one layer [fast][core][
   FakeInputSink sink;
 
   CHECK_THROWS_AS(
-      infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/invalid/multilayer_full_one_layer.json"), sink, defaultInputOptions),
+      parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/invalid/multilayer_full_one_layer.json"), sink, defaultInputOptions),
       std::runtime_error);
 }
 
@@ -1569,7 +1601,7 @@ TEST_CASE("JSON parser rejects intra-inter inter-layer edge with source != targe
   }
 
   FakeInputSink sink;
-  CHECK_THROWS_AS(infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions), std::runtime_error);
+  CHECK_THROWS_AS(parseJsonNetworkFile(path, sink, defaultInputOptions), std::runtime_error);
 
   std::remove(path.c_str());
 }
@@ -1616,7 +1648,7 @@ TEST_CASE("JSON parser emits embedded meta events [fast][core][parser][json]")
 {
   FakeInputSink sink;
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/standard.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/standard.json"), sink, defaultInputOptions);
 
   REQUIRE(sink.metaDataRows.size() == 2);
   CHECK(sink.metaDataRows.front().size() == 1);
@@ -1642,7 +1674,7 @@ TEST_CASE("JSON parser emits node initial-partition paths [fast][core][parser][j
 {
   FakeInputSink sink;
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/standard.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/standard.json"), sink, defaultInputOptions);
 
   REQUIRE(sink.initialPaths.size() == 2);
   CHECK(sink.initialPaths.front().id == 1);
@@ -1655,7 +1687,7 @@ TEST_CASE("JSON parser emits state-level initial-partition paths [fast][core][pa
 {
   FakeInputSink sink;
 
-  infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/state.json"), sink, defaultInputOptions);
+  parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/state.json"), sink, defaultInputOptions);
 
   REQUIRE(sink.initialPaths.size() == 2);
   CHECK(sink.initialPaths.front().stateLevel);
@@ -1668,7 +1700,7 @@ TEST_CASE("JSON parser rejects path on a multilayer node [fast][core][parser][js
   FakeInputSink sink;
 
   CHECK_THROWS_AS(
-      infomap::input::parseJsonNetworkInput(infomap::test::repoPath("test/fixtures/networks/json/invalid/multilayer_node_path.json"), sink, defaultInputOptions),
+      parseJsonNetworkFile(infomap::test::repoPath("test/fixtures/networks/json/invalid/multilayer_node_path.json"), sink, defaultInputOptions),
       std::runtime_error);
 }
 
@@ -1725,10 +1757,10 @@ TEST_CASE("Negative node ids are rejected rather than wrapped [fast][core][parse
   }
 
   FakeInputSink sink;
-  CHECK_THROWS_AS(infomap::input::parseNetworkInput(path, sink, defaultInputOptions), std::runtime_error);
+  CHECK_THROWS_AS(parseNetworkFile(path, sink, defaultInputOptions), std::runtime_error);
   try {
     FakeInputSink retry;
-    infomap::input::parseNetworkInput(path, retry, defaultInputOptions);
+    parseNetworkFile(path, retry, defaultInputOptions);
   } catch (const std::runtime_error& e) {
     const std::string message = e.what();
     // The message has to name the token, or the reader cannot find the bad line.
@@ -1749,7 +1781,7 @@ TEST_CASE("Node id tokens must be exactly a non-negative integer [fast][core][pa
     FakeInputSink sink;
     bool ok = true;
     try {
-      infomap::input::parseNetworkInput(path, sink, defaultInputOptions);
+      parseNetworkFile(path, sink, defaultInputOptions);
     } catch (const std::runtime_error&) {
       ok = false;
     }
@@ -1757,7 +1789,7 @@ TEST_CASE("Node id tokens must be exactly a non-negative integer [fast][core][pa
     return ok;
   };
 
-  // The reference is what the link rows accept: detail::parseUnsigned is the reader
+  // The reference is what the link rows accept: parseUnsigned in InputRows.h is the reader
   // that was already right, so the *Vertices reader has to agree with it token for
   // token. Verified against the link rows for every case here -- "+1" is accepted
   // because they accept it, and "1x"/"1.5" are refused because they refuse those.
@@ -1797,7 +1829,7 @@ TEST_CASE("JSON fields inside nested objects do not reach the node or edge (#145
   }
 
   FakeInputSink sink;
-  infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+  parseJsonNetworkFile(path, sink, defaultInputOptions);
   std::remove(path.c_str());
 
   REQUIRE(sink.vertices.size() == 3);
@@ -1834,7 +1866,7 @@ TEST_CASE("Text node and state weights must be finite and non-negative (#1437) [
     FakeInputSink sink;
     bool ok = true;
     try {
-      infomap::input::parseNetworkInput(path, sink, defaultInputOptions);
+      parseNetworkFile(path, sink, defaultInputOptions);
     } catch (const std::runtime_error& e) {
       ok = false;
       message = e.what();
@@ -1882,7 +1914,7 @@ TEST_CASE("JSON node and state weights must be finite and non-negative [fast][co
     FakeInputSink sink;
     bool ok = true;
     try {
-      infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+      parseJsonNetworkFile(path, sink, defaultInputOptions);
     } catch (const std::runtime_error&) {
       ok = false;
     }
@@ -1906,9 +1938,9 @@ TEST_CASE("A JSON value of the wrong type is refused and named [fast][core][pars
       std::ofstream out(path.c_str());
       out << R"({"format":"infomap-network","version":"1.0",)" << fields << "}";
     }
-    FakeInputSink sink;
+    auto sink = std::make_unique<FakeInputSink>();
     try {
-      infomap::input::parseJsonNetworkInput(path, sink, defaultInputOptions);
+      parseJsonNetworkFile(path, *sink, defaultInputOptions);
     } catch (const std::runtime_error&) {
       std::remove(path.c_str());
       throw;
@@ -1943,9 +1975,9 @@ TEST_CASE("A JSON value of the wrong type is refused and named [fast][core][pars
   }
 
   // An integral double is an integer here too, as it is for the ids.
-  CHECK(parse(R"("type":"bipartite","bipartiteStartId":2.0,)" + edges).bipartiteStartId == 2);
+  CHECK(parse(R"("type":"bipartite","bipartiteStartId":2.0,)" + edges)->bipartiteStartId == 2);
   // The type of an unknown field does not matter.
-  CHECK(parse(R"("comment":null,"edges":[{"source":1,"target":2,"tags":["a",null]}])").links.size() == 1);
+  CHECK(parse(R"("comment":null,"edges":[{"source":1,"target":2,"tags":["a",null]}])")->links.size() == 1);
 }
 
 TEST_CASE("A JSON node without a name keeps its id as name [fast][core][parser][json]")
@@ -2030,7 +2062,7 @@ TEST_CASE("Meta categories must be non-negative and fit an int [fast][core][pars
     FakeInputSink sink;
     bool ok = true;
     try {
-      infomap::input::parseMetaDataInput(meta, sink);
+      parseMetaDataFile(meta, sink);
     } catch (const std::runtime_error&) {
       ok = false;
     }
@@ -2302,7 +2334,7 @@ TEST_CASE("The number reader does not follow the locale of the process")
 
 TEST_CASE("A link line with a weight that cannot be read is refused")
 {
-  using infomap::input::detail::parseLink;
+  const auto parseLink = [](const std::string& line) { return parseNetworkText(line)->links.at(0); };
 
   CHECK(parseLink("1 2").weight == 1.0);
   CHECK(parseLink("1 2  ").weight == 1.0);
@@ -2326,9 +2358,9 @@ TEST_CASE("A link line with a weight that cannot be read is refused")
 
 TEST_CASE("A multilayer link line with a weight that cannot be read is refused")
 {
-  using infomap::input::detail::parseMultilayerInterLink;
-  using infomap::input::detail::parseMultilayerIntraLink;
-  using infomap::input::detail::parseMultilayerLink;
+  const auto parseMultilayerLink = [](const std::string& line) { return parseNetworkText("*Multilayer\n" + line)->multilayerLinks.at(0); };
+  const auto parseMultilayerIntraLink = [](const std::string& line) { return parseNetworkText("*Intra\n" + line)->intraLinks.at(0); };
+  const auto parseMultilayerInterLink = [](const std::string& line) { return parseNetworkText("*Inter\n" + line)->interLinks.at(0); };
 
   CHECK(parseMultilayerLink("1 2 2 3").weight == 1.0);
   CHECK(parseMultilayerLink("1 2 2 3 0.5").weight == 0.5);
@@ -2385,19 +2417,8 @@ TEST_CASE("The row reader skips blank lines and comments and stops at a heading 
 
 TEST_CASE("A node row with a weight that cannot be read is refused [fast][core][parser]")
 {
-  struct Vertices {
-    std::vector<infomap::input::ParsedVertex> rows;
-    void onPhysicalNode(const infomap::input::ParsedVertex& vertex) { rows.push_back(vertex); }
-  };
-  const auto parseVertex = [](const std::string& line) {
-    std::istringstream file(line + "\n");
-    Vertices sink;
-    infomap::input::detail::ParseProgress progress;
-    infomap::input::detail::parseVertices(file, sink, progress);
-    REQUIRE(sink.rows.size() == 1);
-    return sink.rows.front();
-  };
-  const auto parseState = infomap::input::detail::parseStateNode;
+  const auto parseVertex = [](const std::string& line) { return parseNetworkText("*Vertices\n" + line)->vertices.at(0); };
+  const auto parseState = [](const std::string& line) { return parseNetworkText("*States\n" + line)->stateNodes.at(0); };
 
   for (const char* line : { "1 \"a b\"", "1 \"a b\"  ", "1 \"a b\" # comment", "1 a", "1 a # comment" }) {
     CAPTURE(line);
@@ -2437,17 +2458,7 @@ TEST_CASE("A node row with a weight that cannot be read is refused [fast][core][
 
 TEST_CASE("A bipartite start id that is not a non-negative integer is refused [fast][core][parser]")
 {
-  struct Bipartite {
-    unsigned int startId = 0;
-    void onBipartiteStart(unsigned int id) { startId = id; }
-    void onBipartiteLink(const std::string&, const infomap::input::ParsedLink&) {}
-  };
-  const auto startId = [](const std::string& heading) {
-    std::istringstream file("");
-    Bipartite sink;
-    infomap::input::detail::parseBipartiteLinks(file, heading, sink);
-    return sink.startId;
-  };
+  const auto startId = [](const std::string& heading) { return parseNetworkText(heading)->bipartiteStartId; };
 
   for (const char* heading : { "*Bipartite 5", "*bipartite\t5 ", "*Bipartite 5 # comment", "*Bipartite 5\r" }) {
     CAPTURE(heading);
