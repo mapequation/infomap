@@ -11,6 +11,7 @@
 #define STATE_NETWORK_H_
 
 #include "IdMap.h"
+#include "NetworkSource.h"
 #include "StateLinks.h"
 
 #include <limits>
@@ -104,6 +105,11 @@ public:
 #endif
 
 protected:
+#ifndef SWIG
+  // Told of every change by the functions that make one. What the network does on its own,
+  // such as reading a file, puts back what the source was before it.
+  NetworkSource m_source;
+#endif
   bool m_haveDirectedInput = false;
   bool m_haveMemoryInput = false;
   bool m_higherOrderInputMethodCalled = false;
@@ -219,6 +225,8 @@ public:
   // Empty for first-order networks once their input is processed
   const IdMap<PhysNode>& physicalNodes() const { return m_physNodes; }
   const IdMap<std::string>& physicalNames() const { return m_names; }
+  // The file that all of the network is from, if there is one
+  const NetworkSource& source() const noexcept { return m_source; }
 #endif
 
 #ifndef SWIG

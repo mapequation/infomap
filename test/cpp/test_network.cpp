@@ -2521,3 +2521,67 @@ TEST_CASE("Only a network that is all from one file is identified by it [fast][c
     CHECK(source.identity().hash == "second");
   }
 }
+
+TEST_CASE("A network knows the file it is from until it is changed [fast][core]")
+{
+  const std::string path = infomap::test::repoPath("examples/networks/twotriangles.net");
+  infomap::Network network;
+  network.readInputData(path);
+  REQUIRE(network.source().identity().path == path);
+
+  SUBCASE("what a run does to it is no change")
+  {
+    network.postProcessInputData();
+    CHECK(network.source().identity().path == path);
+  }
+
+  SUBCASE("read again on its own")
+  {
+    network.addLink(1, 9);
+    network.readInputData(path, false);
+    CHECK(network.source().identity().path == path);
+  }
+
+  SUBCASE("changed")
+  {
+    SUBCASE("node") { network.addNode(9); }
+    SUBCASE("state node") { network.addStateNode(9, 1); }
+    SUBCASE("physical node") { network.addPhysicalNode(9); }
+    SUBCASE("name") { network.addName(1, "a"); }
+    SUBCASE("link") { network.addLink(1, 9); }
+    SUBCASE("removed link") { network.removeLink(1, 2); }
+    SUBCASE("multilayer node") { network.addMultilayerNode(1, 9); }
+    SUBCASE("multilayer link") { network.addMultilayerLink(1, 1, 2, 1, 1.0); }
+    SUBCASE("link within a layer") { network.addMultilayerIntraLink(1, 1, 2, 1.0); }
+    SUBCASE("link between layers") { network.addMultilayerInterLink(1, 1, 2, 1.0); }
+    SUBCASE("meta data") { network.addMetaData(1, 1); }
+    SUBCASE("the same file once more") { network.readInputData(path); }
+    CHECK_FALSE(network.source().identity().known());
+  }
+
+  SUBCASE("a file that cannot be read")
+  {
+    CHECK_THROWS(network.readInputData(path + ".missing"));
+    CHECK_FALSE(network.source().identity().known());
+  }
+}
+
+TEST_CASE("Expanding the layers of a file and reading meta data leave the file as the source [fast][core]")
+{
+  const std::string path = infomap::test::repoPath("examples/networks/multilayer_intra.net");
+  infomap::Network network;
+  network.readInputData(path);
+  network.postProcessInputData();
+  REQUIRE(network.numLinks() > 0);
+  CHECK(network.source().identity().path == path);
+
+  const std::string metaDataPath = infomap::test::tempFilePath("source_meta.txt");
+  {
+    std::ofstream out(metaDataPath);
+    out << "1 1\n2 2\n";
+  }
+  network.readMetaData(metaDataPath);
+  std::remove(metaDataPath.c_str());
+  CHECK(network.metaData().size() == 2);
+  CHECK(network.source().identity().path == path);
+}

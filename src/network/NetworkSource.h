@@ -37,6 +37,7 @@ public:
   // Something else than a whole file: a build call, or a part of a file that could not be parsed
   void addOther()
   {
+    if (m_hasOther) return; // comes for every link that is added
     m_hasOther = true;
     m_identity = InputIdentity();
   }

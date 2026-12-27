@@ -65,8 +65,14 @@ void Network::readInputData(std::string filename, bool accumulate)
   if (filename.empty()) {
     throw std::runtime_error("No input file to read network");
   }
+  // The parser writes straight into the network, so some of a file that cannot be parsed can
+  // be there. If it can, the file counts as one, and not as the build calls of the parser.
+  const NetworkSource sourceBefore = m_source;
+  m_source.addOther();
   try {
     m_inputIdentity = buildNetworkFromInput(*this, filename);
+    m_source = sourceBefore;
+    m_source.addFile(m_inputIdentity);
   } catch (const InfomapError&) {
     throw;
   } catch (const std::exception& e) {
@@ -77,6 +83,7 @@ void Network::readInputData(std::string filename, bool accumulate)
 
 void Network::postProcessInputData()
 {
+  const NetworkSource sourceBefore = m_source;
   if (!m_multilayerInput.layers.empty()) {
     generateStateNetworkFromMultilayer();
   }
@@ -99,6 +106,7 @@ void Network::postProcessInputData()
     m_physNodes.clear();
     m_knownPhysIds.clear();
   }
+  m_source = sourceBefore;
 }
 
 void Network::generateStateNetworkFromMultilayer()
@@ -121,8 +129,11 @@ void Network::readMetaData(const std::string& filename)
   if (!m_metaData.empty()) {
     Console::note(0, "External meta-data '{}' overrides {} meta-data entries already on the network (e.g. embedded JSON 'meta').", filename, m_metaData.size());
   }
+  // This file has an identity of its own
+  const NetworkSource sourceBefore = m_source;
   try {
     m_metaDataIdentity = buildMetaDataFromInput(*this, filename);
+    m_source = sourceBefore;
   } catch (const InfomapError&) {
     throw;
   } catch (const std::exception& e) {
@@ -165,6 +176,7 @@ void Network::printSummary()
 
 void Network::addMultilayerLink(unsigned int layer1, unsigned int n1, unsigned int layer2, unsigned int n2, double weight)
 {
+  m_source.addOther();
   m_higherOrderInputMethodCalled = true;
   // A negative weight is not a light link to ignore: addLink() refuses it.
   if (weight >= 0 && weight < m_config.weightThreshold) {
@@ -204,6 +216,7 @@ void Network::addMultilayerLinks(const std::vector<unsigned int>& sourceLayerIds
 
 void Network::addMultilayerIntraLink(unsigned int layer, unsigned int n1, unsigned int n2, double weight)
 {
+  m_source.addOther();
   m_higherOrderInputMethodCalled = true;
   m_multilayerInput.layers[layer].add(n1, n2, weight);
   addPhysicalNodeIfNew(n1);
@@ -226,6 +239,7 @@ void Network::addMultilayerIntraLinks(const std::vector<unsigned int>& layerIds,
 
 void Network::addMultilayerInterLink(unsigned int layer1, unsigned int n, unsigned int layer2, double interWeight)
 {
+  m_source.addOther();
   if (layer1 == layer2) {
     throw std::runtime_error(fmt::format(FMT_STRING("Inter-layer link (layer1, node, layer2): {}, {}, {} must have layer1 != layer2"), layer1, n, layer2));
   }
@@ -315,6 +329,7 @@ void Network::addMetaData(unsigned int nodeId, int meta)
 
 void Network::addMetaData(unsigned int nodeId, const std::vector<int>& metaData)
 {
+  m_source.addOther();
   m_metaData[nodeId] = metaData;
   if (m_numMetaDataColumns == 0) {
     m_numMetaDataColumns = static_cast<unsigned int>(metaData.size());
