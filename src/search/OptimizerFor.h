@@ -205,11 +205,11 @@ private:
   std::vector<unsigned int> findLargestNodes() const;
 
   // Put new tree nodes for the modules between the active nodes and their parents
-  std::vector<InfoNode*> putModulesAboveNodes();
+  std::vector<InfoNode*> putModulesAboveNodes(std::vector<NodePtr> nodes);
 
   // Make each new module of the largest of the old ones in it, which takes over the children of
   // the others
-  std::vector<InfoNode*> mergeIntoLargestNodes(const std::vector<unsigned int>& largestNodes);
+  std::vector<InfoNode*> mergeIntoLargestNodes(std::vector<NodePtr>& nodes, const std::vector<unsigned int>& largestNodes);
 
   // Then give those the flow of the new modules, and delete the others
   void renewLargestNodes(const std::vector<unsigned int>& largestNodes);

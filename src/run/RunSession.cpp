@@ -80,14 +80,15 @@ namespace {
       const auto it = rowOfState.find(node.stateId);
       return it != rowOfState.end() ? it->second : rowOfState.size();
     }
-    std::vector<std::pair<std::size_t, InfoNode*>> children;
+    std::vector<std::pair<std::size_t, NodePtr>> children;
     children.reserve(node.childDegree());
-    for (InfoNode& child : node.children())
-      children.emplace_back(orderChildrenAsRows(child, rowOfState), &child);
+    for (NodePtr& child : node.takeChildren()) {
+      const auto firstRow = orderChildrenAsRows(*child, rowOfState);
+      children.emplace_back(firstRow, std::move(child));
+    }
     std::stable_sort(children.begin(), children.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-    node.releaseChildren();
-    for (const auto& child : children)
-      node.addChild(child.second);
+    for (auto& child : children)
+      node.addChild(std::move(child.second));
     return children.front().first;
   }
 

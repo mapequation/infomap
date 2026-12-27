@@ -1036,8 +1036,8 @@ TEST_CASE("A module without flow prices the entry of its children as the search 
     FlowData data;
     data.enterFlow = 1.0 / 3;
     auto* subModule = new InfoNode(data);
-    subModule->addChild(new InfoNode());
-    module.addChild(subModule);
+    subModule->addChild(infomap::NodePtr(new InfoNode()));
+    module.addChild(infomap::NodePtr(subModule));
     subModules.push_back(subModule);
   }
   MapEquation<> objective;

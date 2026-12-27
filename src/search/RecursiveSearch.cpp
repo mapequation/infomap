@@ -264,13 +264,13 @@ namespace {
   std::vector<InfoNode*> RecursiveSearch::moveIntoSubModules(InfoNode& module, std::unique_ptr<PartitionSearch> subSearch) const
   {
     // Not from the pool of this search, which the tasks cannot share. They are few.
-    std::vector<std::unique_ptr<InfoNode>> newModules;
+    std::vector<NodePtr> newModules;
     newModules.reserve(subSearch->numTopModules());
     std::vector<InfoNode*> subModules;
     subModules.reserve(subSearch->numTopModules());
     for (InfoNode& found : subSearch->root()) {
       found.index = static_cast<unsigned int>(newModules.size());
-      newModules.push_back(std::make_unique<InfoNode>(found.data));
+      newModules.emplace_back(new InfoNode(found.data));
       subModules.push_back(newModules.back().get());
       subModules.back()->codelength = found.codelength;
       copyModuleAggregates(*subModules.back(), found);
@@ -280,24 +280,20 @@ namespace {
     const auto& copies = subSearch->leafNodes();
     if (copies.size() != module.childDegree())
       throw std::logic_error("RecursiveSearch::moveIntoSubModules(): the search has another number of leaf nodes than the module has nodes");
-    std::vector<InfoNode*> nodes;
-    nodes.reserve(copies.size());
-    for (InfoNode& node : module)
-      nodes.push_back(&node);
     for (const InfoNode* copy : copies) {
       if (copy->parent()->parent() != &subSearch->root())
         throw std::logic_error("RecursiveSearch::moveIntoSubModules(): a leaf node of the search is not in one of its top modules");
     }
     faultinjection::inject(faultinjection::Site::RecursiveMaterialize);
 
-    module.releaseChildren();
+    auto nodes = module.takeChildren();
     for (std::size_t i = 0; i < nodes.size(); ++i) {
-      subModules[copies[i]->parent()->index]->addChild(nodes[i]);
+      InfoNode& node = subModules[copies[i]->parent()->index]->addChild(std::move(nodes[i]));
       if (copies[i]->subModule != InfoNode::noSubModule)
-        nodes[i]->subModule = copies[i]->subModule;
+        node.subModule = copies[i]->subModule;
     }
     for (auto& newModule : newModules)
-      module.addChild(newModule.release());
+      module.addChild(std::move(newModule));
     return subModules;
   }
 

@@ -619,12 +619,6 @@ class InfoNode(object):
     def setNumLeafNodes(self, value):
         return _infomap.InfoNode_setNumLeafNodes(self, value)
 
-    def addChild(self, child):
-        return _infomap.InfoNode_addChild(self, child)
-
-    def releaseChildren(self):
-        return _infomap.InfoNode_releaseChildren(self)
-
     def replaceChildrenWithOneNode(self):
         return _infomap.InfoNode_replaceChildrenWithOneNode(self)
 
@@ -633,9 +627,6 @@ class InfoNode(object):
 
     def replaceChildrenWithGrandChildren(self):
         return _infomap.InfoNode_replaceChildrenWithGrandChildren(self)
-
-    def remove(self, removeChildren):
-        return _infomap.InfoNode_remove(self, removeChildren)
 
     def deleteChildren(self):
         return _infomap.InfoNode_deleteChildren(self)
@@ -1135,12 +1126,6 @@ class InfomapIterator(object):
     def setNumLeafNodes(self, value):
         return _infomap.InfomapIterator_setNumLeafNodes(self, value)
 
-    def addChild(self, child):
-        return _infomap.InfomapIterator_addChild(self, child)
-
-    def releaseChildren(self):
-        return _infomap.InfomapIterator_releaseChildren(self)
-
     def replaceChildrenWithOneNode(self):
         return _infomap.InfomapIterator_replaceChildrenWithOneNode(self)
 
@@ -1149,9 +1134,6 @@ class InfomapIterator(object):
 
     def replaceChildrenWithGrandChildren(self):
         return _infomap.InfomapIterator_replaceChildrenWithGrandChildren(self)
-
-    def remove(self, removeChildren):
-        return _infomap.InfomapIterator_remove(self, removeChildren)
 
     def deleteChildren(self):
         return _infomap.InfomapIterator_deleteChildren(self)
@@ -1439,12 +1421,6 @@ class InfomapParentIterator(object):
     def setNumLeafNodes(self, value):
         return _infomap.InfomapParentIterator_setNumLeafNodes(self, value)
 
-    def addChild(self, child):
-        return _infomap.InfomapParentIterator_addChild(self, child)
-
-    def releaseChildren(self):
-        return _infomap.InfomapParentIterator_releaseChildren(self)
-
     def replaceChildrenWithOneNode(self):
         return _infomap.InfomapParentIterator_replaceChildrenWithOneNode(self)
 
@@ -1453,9 +1429,6 @@ class InfomapParentIterator(object):
 
     def replaceChildrenWithGrandChildren(self):
         return _infomap.InfomapParentIterator_replaceChildrenWithGrandChildren(self)
-
-    def remove(self, removeChildren):
-        return _infomap.InfomapParentIterator_remove(self, removeChildren)
 
     def deleteChildren(self):
         return _infomap.InfomapParentIterator_deleteChildren(self)
