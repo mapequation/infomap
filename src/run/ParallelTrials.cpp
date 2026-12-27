@@ -235,7 +235,8 @@ void InfomapBase::RunSession::writeParallelTrial(InfomapBase& worker, unsigned i
   // The header tells how many trials have run, which is one for each file of a worker
   if (worker.m_codelengths.empty())
     worker.m_codelengths.push_back(worker.codelength());
-  worker.writeResult(static_cast<int>(m_config.trialOffset + trialIndex + 1));
+  // The worker has no network of its own to take the names and the metadata of the nodes from
+  writeOutputArtifacts(worker, m_network, OutputPhase::AfterPartition, static_cast<int>(m_config.trialOffset + trialIndex + 1));
 }
 
 } // namespace infomap
