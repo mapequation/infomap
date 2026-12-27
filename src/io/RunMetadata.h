@@ -24,8 +24,6 @@ struct Config;
 // identity capture must not pre-empt that. A file that exists but cannot be
 // read still throws.
 InputIdentity inputIdentity(const std::string& path);
-// ``{"path","size","mtime","hash"}`` as JSON text, or ``null`` when unknown.
-std::string inputIdentityJson(const InputIdentity& identity);
 
 // The identities a run captured when it started, for the artifacts it writes.
 // An empty fingerprint means "compute it from the config".
@@ -36,6 +34,7 @@ struct RunIdentities {
   std::string configFingerprint;
 };
 
+// The settings that can change the result, as JSON text
 std::string canonicalConfigJson(const Config& config);
 std::string configFingerprint(const Config& config);
 // Node-stable content hash of the input network (no size/mtime). Used by the

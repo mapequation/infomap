@@ -10,6 +10,7 @@
 #ifndef OUTPUT_FILE_H_
 #define OUTPUT_FILE_H_
 
+#include "OutputFormats.h"
 #include "PartitionResult.h"
 #include "SafeFile.h"
 
@@ -18,7 +19,7 @@
 namespace infomap {
 
 // `filename`, or if it is empty the default one from the output directory and the name of the run
-std::string outputFilename(const Config& config, const std::string& filename, const char* extension, bool states);
+std::string outputFilename(const Config& config, const std::string& filename, OutputKind kind, bool states);
 
 // The comments at the top of the text files: which run, network and settings made the file, and
 // how good the partition is
@@ -26,9 +27,9 @@ std::string outputFileHeader(const PartitionResult& result, bool states);
 
 // Let `write` fill in the file, which gets its name only when it is complete. Returns the name.
 template <typename Write>
-std::string writeOutputFile(const PartitionResult& result, const std::string& filename, const char* extension, bool states, Write write)
+std::string writeOutputFile(const PartitionResult& result, const std::string& filename, OutputKind kind, bool states, Write write)
 {
-  const auto name = outputFilename(result.config(), filename, extension, states);
+  const auto name = outputFilename(result.config(), filename, kind, states);
   SafeOutFile file { name, std::ios_base::out, result.config().overwriteOutput() };
   write(file);
   file.commit();

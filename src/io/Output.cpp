@@ -115,7 +115,7 @@ namespace {
 
 std::string writeClu(const PartitionResult& result, const std::string& filename, bool states, int moduleIndexLevel)
 {
-  return writeOutputFile(result, filename, ".clu", states, [&](std::ostream& out) {
+  return writeOutputFile(result, filename, OutputKind::Clu, states, [&](std::ostream& out) {
     OutputView view(result, states);
     out << outputFileHeader(result, states) << "\n# module level " << moduleIndexLevel << "\n# " << view.nodeIdHeaderName() << " module flow";
     if (states)
@@ -139,14 +139,14 @@ std::string writeClu(const PartitionResult& result, const std::string& filename,
 
 std::string writeTree(const PartitionResult& result, const std::string& filename, bool states)
 {
-  return writeOutputFile(result, filename, ".tree", states, [&](std::ostream& out) {
+  return writeOutputFile(result, filename, OutputKind::Tree, states, [&](std::ostream& out) {
     writeTreeNodes(result, out, states, OutputLeafPolicy::HideBipartite);
   });
 }
 
 std::string writeFlowTree(const PartitionResult& result, const std::string& filename, bool states)
 {
-  return writeOutputFile(result, filename, ".ftree", states, [&](std::ostream& out) {
+  return writeOutputFile(result, filename, OutputKind::FlowTree, states, [&](std::ostream& out) {
     // The links refer to the feature nodes, so they stay in this file
     writeTreeNodes(result, out, states, OutputLeafPolicy::KeepBipartite);
     writeModuleLinks(result, out, states);
@@ -155,7 +155,7 @@ std::string writeFlowTree(const PartitionResult& result, const std::string& file
 
 std::string writeNewickTree(const PartitionResult& result, const std::string& filename, bool states)
 {
-  return writeOutputFile(result, filename, ".nwk", states, [&](std::ostream& out) {
+  return writeOutputFile(result, filename, OutputKind::Newick, states, [&](std::ostream& out) {
     OutputView view(result, states);
     RowBuffer rows(out);
     NewickWriter newick(view, rows);
@@ -167,7 +167,7 @@ std::string writeNewickTree(const PartitionResult& result, const std::string& fi
 
 std::string writeCsvTree(const PartitionResult& result, const std::string& filename, bool states)
 {
-  return writeOutputFile(result, filename, ".csv", states, [&](std::ostream& out) {
+  return writeOutputFile(result, filename, OutputKind::Csv, states, [&](std::ostream& out) {
     OutputView view(result, states);
     out << "path,flow,name,";
     if (states)

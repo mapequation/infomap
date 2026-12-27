@@ -11,6 +11,7 @@
 #include "io/RunMetadata.h"
 #include "io/FileSystem.h"
 
+#include <algorithm>
 #include <map>
 #include <set>
 #include <sstream>
@@ -690,7 +691,8 @@ TEST_CASE("Output plan assigns network artifacts to write phases [fast][core][co
 
   for (const auto phase : { infomap::OutputPhase::BeforeFlow, infomap::OutputPhase::AfterFlow, infomap::OutputPhase::AfterPartition }) {
     for (const auto& artifact : infomap::planOutputArtifacts(config, phase)) {
-      CHECK(infomap::findOutputFileFormat(artifact.resultKey) != nullptr);
+      const auto& files = infomap::outputFormat(artifact.kind).files;
+      CHECK(std::count_if(files.begin(), files.end(), [&](const infomap::OutputFileFormat& file) { return file.resultKey == artifact.resultKey; }) == 1);
     }
   }
 }

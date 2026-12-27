@@ -24,16 +24,6 @@ namespace {
   const std::string jsonMimeType = "application/json;charset=utf-8";
   using Json = nlohmann::ordered_json;
 
-  OutputFileFormat file(const std::string& resultKey, const std::string& displayName, bool states, const std::string& suffix, const std::string& extension, const std::string& mimeType, unsigned int resultOrder)
-  {
-    return { resultKey, displayName, states, suffix, extension, mimeType, resultOrder };
-  }
-
-  OutputFormat format(const std::string& optionName, OutputKind kind, std::vector<OutputFileFormat> files)
-  {
-    return { optionName, kind, std::move(files) };
-  }
-
   std::vector<OutputFileFormat> orderedOutputFiles()
   {
     std::vector<OutputFileFormat> files;
@@ -50,41 +40,41 @@ namespace {
 const std::vector<OutputFormat>& outputFormats()
 {
   static const std::vector<OutputFormat> formats = {
-    format("clu", OutputKind::Clu, {
-                                       file("clu", "Clu", false, "", "clu", textMimeType, 0),
-                                       file("clu_states", "Clu", true, "_states", "clu", textMimeType, 5),
-                                   }),
-    format("tree", OutputKind::Tree, {
-                                         file("tree", "Tree", false, "", "tree", textMimeType, 1),
-                                         file("tree_states", "Tree", true, "_states", "tree", textMimeType, 6),
-                                     }),
-    format("ftree", OutputKind::FlowTree, {
-                                              file("ftree", "Ftree", false, "", "ftree", textMimeType, 2),
-                                              file("ftree_states", "Ftree", true, "_states", "ftree", textMimeType, 7),
-                                          }),
-    format("newick", OutputKind::Newick, {
-                                             file("newick", "Newick", false, "", "nwk", textMimeType, 11),
-                                             file("newick_states", "Newick", true, "_states", "nwk", textMimeType, 12),
-                                         }),
-    format("json", OutputKind::Json, {
-                                         file("json", "JSON", false, "", "json", jsonMimeType, 13),
-                                         file("json_states", "JSON", true, "_states", "json", jsonMimeType, 14),
-                                     }),
-    format("csv", OutputKind::Csv, {
-                                       file("csv", "CSV", false, "", "csv", textMimeType, 15),
-                                       file("csv_states", "CSV", true, "_states", "csv", textMimeType, 16),
-                                   }),
-    format("network", OutputKind::PajekNetwork, {
-                                                    file("net", "Network", false, "", "net", textMimeType, 3),
-                                                    file("states_as_physical", "States as physical", false, "_states_as_physical", "net", textMimeType, 4),
-                                                }),
-    format("states", OutputKind::StateNetwork, {
-                                                   file("states", "States", true, "_states", "net", textMimeType, 8),
-                                               }),
-    format("flow", OutputKind::FlowNetwork, {
-                                                file("flow", "Flow", false, "_flow", "net", textMimeType, 9),
-                                                file("flow_as_physical", "Flow states as physical", true, "_states_as_physical_flow", "net", textMimeType, 10),
-                                            }),
+    { "clu", OutputKind::Clu, "node modules", &Config::printClu, {
+                                                                     { "clu", "Clu", false, "", "clu", textMimeType, 0 },
+                                                                     { "clu_states", "Clu", true, "_states", "clu", textMimeType, 5 },
+                                                                 } },
+    { "tree", OutputKind::Tree, "tree", &Config::printTree, {
+                                                                { "tree", "Tree", false, "", "tree", textMimeType, 1 },
+                                                                { "tree_states", "Tree", true, "_states", "tree", textMimeType, 6 },
+                                                            } },
+    { "ftree", OutputKind::FlowTree, "flow tree", &Config::printFlowTree, {
+                                                                              { "ftree", "Ftree", false, "", "ftree", textMimeType, 2 },
+                                                                              { "ftree_states", "Ftree", true, "_states", "ftree", textMimeType, 7 },
+                                                                          } },
+    { "newick", OutputKind::Newick, "Newick tree", &Config::printNewick, {
+                                                                             { "newick", "Newick", false, "", "nwk", textMimeType, 11 },
+                                                                             { "newick_states", "Newick", true, "_states", "nwk", textMimeType, 12 },
+                                                                         } },
+    { "json", OutputKind::Json, "JSON tree", &Config::printJson, {
+                                                                     { "json", "JSON", false, "", "json", jsonMimeType, 13 },
+                                                                     { "json_states", "JSON", true, "_states", "json", jsonMimeType, 14 },
+                                                                 } },
+    { "csv", OutputKind::Csv, "CSV tree", &Config::printCsv, {
+                                                                 { "csv", "CSV", false, "", "csv", textMimeType, 15 },
+                                                                 { "csv_states", "CSV", true, "_states", "csv", textMimeType, 16 },
+                                                             } },
+    { "network", OutputKind::PajekNetwork, "Pajek network", &Config::printPajekNetwork, {
+                                                                                            { "net", "Network", false, "", "net", textMimeType, 3 },
+                                                                                            { "states_as_physical", "States as physical", false, "_states_as_physical", "net", textMimeType, 4 },
+                                                                                        } },
+    { "states", OutputKind::StateNetwork, "state network", &Config::printStateNetwork, {
+                                                                                           { "states", "States", true, "_states", "net", textMimeType, 8 },
+                                                                                       } },
+    { "flow", OutputKind::FlowNetwork, "flow network", &Config::printFlowNetwork, {
+                                                                                      { "flow", "Flow", false, "_flow", "net", textMimeType, 9 },
+                                                                                      { "flow_as_physical", "Flow states as physical", true, "_states_as_physical_flow", "net", textMimeType, 10 },
+                                                                                  } },
   };
   return formats;
 }
@@ -98,6 +88,15 @@ std::vector<std::string> outputFormatNames()
   return names;
 }
 
+const OutputFormat& outputFormat(OutputKind kind)
+{
+  const auto& formats = outputFormats();
+  const auto format = std::find_if(formats.begin(), formats.end(), [kind](const auto& candidate) { return candidate.kind == kind; });
+  if (format == formats.end())
+    throw std::logic_error("Output kind without a format");
+  return *format;
+}
+
 const OutputFormat* findOutputFormat(const std::string& optionName)
 {
   for (const auto& format : outputFormats()) {
@@ -107,28 +106,9 @@ const OutputFormat* findOutputFormat(const std::string& optionName)
   return nullptr;
 }
 
-const OutputFileFormat* findOutputFileFormat(const std::string& resultKey)
-{
-  for (const auto& format : outputFormats()) {
-    for (const auto& file : format.files) {
-      if (file.resultKey == resultKey)
-        return &file;
-    }
-  }
-  return nullptr;
-}
-
 std::string outputFilename(const std::string& basename, const OutputFileFormat& file)
 {
   return basename + file.suffix + "." + file.extension;
-}
-
-std::string outputFilenameForResultKey(const std::string& basename, const std::string& resultKey)
-{
-  const auto* file = findOutputFileFormat(resultKey);
-  if (file == nullptr)
-    throw std::logic_error("Unknown output result key: " + resultKey);
-  return outputFilename(basename, *file);
 }
 
 std::string outputFormatsManifestJson()
