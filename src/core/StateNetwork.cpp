@@ -24,13 +24,16 @@ namespace infomap {
 
 std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNode(const StateNode& node)
 {
+  // Built links hold each node by its index among the nodes they are built for, and a new
+  // node moves those indexes. So the links go back to what they are built from, and the
+  // factored form to links of its own, for the next finalize to build them for the nodes
+  // there are then. This comes before the node is added: it can move the nodes in memory,
+  // and it throws when the links are too many to list.
+  if ((m_linksFinalized || m_implicitLinks) && m_nodes.find(node.id) == m_nodes.end()) {
+    reopenLinks();
+  }
   auto ret = m_nodes.emplace(node.id, node);
   if (ret.second) {
-    // Built links hold each node by its index among the nodes they are built for, and
-    // a new node moves those indexes. So the links go back to what they are built from,
-    // and the factored form to links of its own, for the next finalize to build them
-    // for the nodes there are then.
-    reopenLinks();
     m_knownNodeIds.insert(node.id, m_nodes.size());
     // If state node didn't exist, also create the associated physical node
     addPhysicalNode(node.physicalId);

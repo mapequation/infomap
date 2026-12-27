@@ -824,6 +824,21 @@ TEST_CASE("A node added to links in factored form leaves the same links, as link
   }
 }
 
+TEST_CASE("A node added to links in factored form is returned as the one in the network [fast][core][multilayer]")
+{
+  Network network(Config("--silent --directed", false));
+  addRelaxLayers(network);
+  network.postProcessInputData();
+  REQUIRE(network.haveImplicitLinks());
+
+  const unsigned int newId = network.nodes().maxId() + 1;
+  const auto added = network.addNode(newId, 3.5);
+  CHECK(added.second);
+  CHECK(added.first->first == newId);
+  CHECK(&added.first->second == &network.nodes().find(newId)->second);
+  CHECK(network.nodes().find(newId)->second.weight == 3.5);
+}
+
 TEST_CASE("A node added after the links are built leaves the links between the nodes they join [fast][core]")
 {
   for (const bool aggregatedInMap : { false, true }) {
