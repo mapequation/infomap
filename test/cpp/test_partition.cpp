@@ -701,6 +701,20 @@ TEST_CASE("Mixed-depth cluster data is rejected instead of crashing [fast][core]
   }
 }
 
+TEST_CASE("A result has the number of levels of the tree it was made from [fast][core][partition]")
+{
+  InfomapWrapper im(infomap::test::defaultFlags("--two-level"));
+  im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
+  im.run();
+  const auto result = im.result();
+  CHECK(result.numLevels() == im.maxTreeDepth());
+  CHECK(result.numLevels() == 2);
+
+  im.run("--no-infomap");
+  CHECK(im.result().numLevels() == im.maxTreeDepth());
+  CHECK(im.result().numLevels() == 1);
+}
+
 TEST_CASE("Mixed-depth cluster data is accepted under --two-level [fast][core][partition][parser]")
 {
   // The rejection above tells the user to pass --two-level, which keeps only each node's

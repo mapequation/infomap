@@ -21,7 +21,7 @@ class StateNetwork;
  * What a run ended with, which is all that the output reads: the tree of the partition, the
  * network with the names and the metadata of the nodes, and the record of the run.
  *
- * It owns nothing.
+ * It owns nothing. Make a new one when the tree has changed, since it keeps the number of levels.
  */
 struct PartitionResult {
   PartitionSearch& partition;
@@ -30,6 +30,16 @@ struct PartitionResult {
 
   const Config& config() const noexcept { return partition.getConfig(); }
   InfoNode& root() const noexcept { return partition.root(); }
+
+  // Several files give it, and it takes a walk through the whole tree
+  unsigned int numLevels() const
+  {
+    if (knownNumLevels == 0)
+      knownNumLevels = partition.maxTreeDepth();
+    return knownNumLevels;
+  }
+
+  mutable unsigned int knownNumLevels = 0; // 0 until numLevels() is called
 };
 
 } // namespace infomap

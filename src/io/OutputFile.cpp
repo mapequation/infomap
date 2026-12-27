@@ -99,7 +99,7 @@ std::string outputFileHeader(const PartitionResult& result, bool states)
                      config.numTrials,
                      run.seed(config),
                      config.trialOffset == 0 ? std::string() : fmt::format(FMT_STRING(" offset {}"), config.trialOffset),
-                     result.partition.maxTreeDepth(),
+                     result.numLevels(),
                      result.partition.numTopModules(),
                      result.partition.getHierarchicalCodelength(),
                      result.partition.relativeCodelengthSavings() * 100,

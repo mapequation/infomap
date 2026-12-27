@@ -63,7 +63,7 @@ ResultSummary resultSummary(const PartitionResult& result)
   summary.meta_entropy = partition.objective().getMetaCodelength(true);
   summary.codelengths = result.run.codelengths;
 
-  summary.num_levels = partition.maxTreeDepth();
+  summary.num_levels = result.numLevels();
   summary.num_top_modules = partition.numTopModules();
   summary.num_non_trivial_top_modules = partition.numNonTrivialTopModules();
   for (InfomapLeafModuleIterator it(&result.root(), 1); !it.isEnd(); ++it)
@@ -117,7 +117,7 @@ std::map<unsigned int, std::vector<unsigned int>> multilevelModulesByNode(const 
   if (result.config().haveMemory() && !states)
     throw std::runtime_error("Cannot get multilevel modules on higher-order network without states.");
   std::map<unsigned int, std::vector<unsigned int>> modules;
-  const auto maxDepth = static_cast<int>(result.partition.maxTreeDepth());
+  const auto maxDepth = static_cast<int>(result.numLevels());
   for (int level = 1; level < maxDepth; ++level) {
     for (InfomapLeafIterator it(&result.root(), level); !it.isEnd(); ++it)
       modules[states ? it->stateId : it->physicalId].push_back(it.moduleId());
