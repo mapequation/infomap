@@ -220,8 +220,10 @@ void MemMapEquation::initPhysicalNodes(InfoNode& root)
 void MemMapEquation::initPartitionOfPhysicalNodes(std::vector<InfoNode*>& nodes)
 {
   Log(4) << "MemMapEquation::initPartitionOfPhysicalNodes()...\n";
-  m_physToModuleToMemNodes.clear();
+  // Keep the memory of the lists, which a trial fills again many times
   m_physToModuleToMemNodes.resize(m_numPhysicalNodes);
+  for (auto& moduleToMemNodes : m_physToModuleToMemNodes)
+    moduleToMemNodes.clear();
 
   for (auto& n : nodes) {
     InfoNode& node = *n;
