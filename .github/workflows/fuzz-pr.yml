@@ -22,6 +22,7 @@ on:
       - "src/utils/FileURI.*"
       - "src/flow/**"
       - "src/run/**"
+      - "src/search/**"
       - "test/fuzz/**"
       - "test/fixtures/clusters/**"
       - "CMakeLists.txt"
@@ -83,6 +84,7 @@ jobs:
               - "src/network/**"
               - "src/flow/**"
               - "src/run/**"
+              - "src/search/**"
               - "src/io/Config.*"
               - "test/fuzz/fuzz_run.cpp"
               - "test/fuzz/intake.dict"
@@ -90,7 +92,8 @@ jobs:
             cluster:
               - *shared
               - "src/network/ClusterMap.*"
-              - "src/core/InfomapBase.*"
+              - "src/search/PartitionInput.cpp"
+              - "src/search/PartitionSearch.*"
               - "test/fuzz/fuzz_cluster.cpp"
               - "test/fuzz/cluster.dict"
               - "test/fuzz/cluster_seeds/**"

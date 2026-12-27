@@ -128,7 +128,7 @@ class BasicRandom {
 public:
   BasicRandom(unsigned int seed = 123) : m_randGen(seed) {}
 
-  // Copyable so that the engine propagates to sub-Infomaps; clone the type-erased engine.
+  // Copyable so that the engine propagates to sub-searches; clone the type-erased engine.
   BasicRandom(const BasicRandom& other)
       : m_randGen(other.m_randGen),
         m_uniform(other.m_uniform),
@@ -156,7 +156,7 @@ public:
   // std::uniform_int_distribution (implementation-defined sequence). randInt()
   // wins when both are present. seed(unsigned int) is required either way and
   // may be a no-op when the host owns seeding. Must be copy-constructible
-  // because Random is copied to sub-Infomaps. Native-only; the language
+  // because Random is copied to sub-searches. Native-only; the language
   // bindings do not expose it (#411).
   template <typename Engine>
   void setEngine(Engine engine)

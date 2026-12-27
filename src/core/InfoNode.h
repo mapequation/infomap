@@ -28,7 +28,7 @@
 
 namespace infomap {
 
-class InfomapBase;
+class PartitionSearch;
 
 #ifndef SWIG
 // Internal allocation plumbing; kept out of the SWIG bindings so the pool type
@@ -49,12 +49,9 @@ struct InfoNodeExtras {
   SlimVector<unsigned int> stateNodes; // For physically aggregated nodes
   InfoNode* collapsedFirstChild = nullptr;
   InfoNode* collapsedLastChild = nullptr;
-  std::unique_ptr<InfomapBase> infomap;
 
-  // Defined where InfomapBase is a complete type
-  InfoNodeExtras();
-  ~InfoNodeExtras();
-  // A copy has neither the state nodes nor the sub-Infomap
+  InfoNodeExtras() = default;
+  // A copy does not have the state nodes
   InfoNodeExtras(const InfoNodeExtras& other);
   InfoNodeExtras& operator=(const InfoNodeExtras&) = delete;
 };
@@ -68,8 +65,8 @@ struct InfoNodeExtras {
  * collapsedLastChild. Destruction deletes both chains. releaseChildren() only
  * detaches the active chain from this parent; the caller must reattach or delete
  * those nodes. Reparenting helpers detach children before deleting the removed
- * intermediate node. An InfoNode also owns its sub-Infomap pointer and its lists
- * of out-edges and in-edges, whose neighbour pointers are non-owning.
+ * intermediate node. An InfoNode also owns its lists of out-edges and
+ * in-edges, whose neighbour pointers are non-owning.
  */
 class InfoNode {
 public:
@@ -153,13 +150,13 @@ private:
   unsigned int m_numLeafMembers = 0;
 
 #ifndef SWIG
-  // Owning pool. Set by InfomapBase::allocNode for every pool-allocated node;
+  // Owning pool. Set by PartitionSearch::allocNode for every pool-allocated node;
   // stays nullptr only for the value-member root, which is never pool-freed.
   NodePool* m_pool = nullptr;
   // Out-of-line feature-only fields (meta data / regularized multilayer);
   // nullptr for the common case (ordinary + higher-order networks).
   std::unique_ptr<InfoNodeExtras> m_extras;
-  friend class InfomapBase;
+  friend class PartitionSearch;
 #endif
 
 public:
@@ -239,7 +236,6 @@ public:
     m_childDegree = other.m_childDegree;
     m_childrenChanged = other.m_childrenChanged;
     m_numLeafMembers = other.m_numLeafMembers;
-    disposeInfomap();
     m_extras = other.m_extras ? std::make_unique<InfoNodeExtras>(*other.m_extras) : nullptr;
     return *this;
   }
@@ -297,29 +293,6 @@ public:
     return *extras.metaCollection;
   }
 #endif
-
-  // ---------------------------- Infomap ----------------------------
-#ifndef SWIG
-  bool hasInfomap() const noexcept { return m_extras && m_extras->infomap != nullptr; }
-#endif
-
-  InfomapBase& getInfomap();
-
-  const InfomapBase& getInfomap() const;
-
-#ifndef SWIG
-  InfomapBase& setInfomap(std::unique_ptr<InfomapBase> infomap);
-#endif
-
-  InfoNode* getInfomapRoot() noexcept;
-
-  InfoNode const* getInfomapRoot() const noexcept;
-
-  /**
-   * Dispose the Infomap instance if it exists
-   * @return true if an existing Infomap instance was deleted
-   */
-  bool disposeInfomap() noexcept;
 
   /**
    * Number of physical nodes in memory nodes
@@ -406,7 +379,7 @@ public:
   bool isLeaf() const noexcept { return firstChild == nullptr; }
 
   // TODO: Safe to assume all children are leaves if first child is leaf?
-  bool isLeafModule() const noexcept { return !hasInfomap() && firstChild != nullptr && firstChild->firstChild == nullptr; }
+  bool isLeafModule() const noexcept { return firstChild != nullptr && firstChild->firstChild == nullptr; }
 
   bool isRoot() const noexcept { return parent == nullptr; }
 
@@ -433,8 +406,6 @@ public:
 
   // Generate 1-based tree path
   std::vector<unsigned int> calculatePath() const noexcept;
-
-  unsigned int infomapChildDegree() const noexcept;
 
   unsigned int id() const noexcept { return stateId; }
 
@@ -612,7 +583,7 @@ private:
 
   // Destroy a node through its owning pool, or via plain delete if it was not
   // pool-allocated (e.g. a standalone node built in a test). Lets InfoNode stay
-  // usable without an InfomapBase pool while still recycling pooled nodes.
+  // usable without the pool of a search while still recycling pooled nodes.
   static void destroyNode(InfoNode* node) noexcept;
 };
 

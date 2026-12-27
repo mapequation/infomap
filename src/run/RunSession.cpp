@@ -108,11 +108,11 @@ namespace {
   }
 } // namespace
 
-NodePaths leafPaths(InfomapBase& infomap)
+NodePaths leafPaths(PartitionSearch& search)
 {
   NodePaths paths;
-  paths.reserve(infomap.numLeafNodes());
-  for (auto it(infomap.iterLeafNodes()); !it.isEnd(); ++it)
+  paths.reserve(search.numLeafNodes());
+  for (InfomapLeafIterator it(&search.root(), 1); !it.isEnd(); ++it)
     paths.emplace_back(it->stateId, it.path());
   return paths;
 }
@@ -136,7 +136,7 @@ RunResult InfomapBase::RunSession::run()
   writeOutput(OutputPhase::BeforeFlow, "pre_run_output_s");
   calculateFlow();
   initLeafNetwork();
-  warnAboutOptionsNotApplied(m_config, m_network, haveInitialPartition(), m_infomap.objective().hasParameters());
+  warnAboutOptionsNotApplied(m_config, m_network, haveInitialPartition(), m_search.objective().hasParameters());
   // The classification and the flow calculation have settled the settings that it hashes
   m_infomap.m_configFingerprint = configFingerprint(m_config);
   writeOutput(OutputPhase::AfterFlow, "post_flow_output_s");
@@ -150,7 +150,7 @@ RunResult InfomapBase::RunSession::run()
 
   readClusterData();
   resolveInitialPartition();
-  warnAboutLayerwiseStartNotApplied(m_config, m_infomap.haveVirtualLeafEdges(), haveInitialPartition());
+  warnAboutLayerwiseStartNotApplied(m_config, m_search.haveVirtualLeafEdges(), haveInitialPartition());
   m_infomap.m_clusterDataIdentity = m_clusterData.identity();
 
   Console::detail(2, m_config.haveMemory() ? "run Infomap with memory" : "run Infomap");
@@ -162,7 +162,7 @@ RunResult InfomapBase::RunSession::run()
     result = m_runParallelTrials ? runParallelTrials() : runTrials();
   }
   // Measured: serial trials use several threads too, in the recursive partition
-  result.threadsUsed = m_infomap.m_largestTeam->load(std::memory_order_relaxed);
+  result.threadsUsed = m_control.largestTeam();
   return result;
 }
 
@@ -281,15 +281,16 @@ void InfomapBase::RunSession::initLeafNetwork()
 {
   {
     auto timer = m_timing.scope("init_network_s");
-    m_infomap.initNetwork(m_network);
+    m_search.initNetwork(m_network);
   }
-  if (m_infomap.numLeafNodes() == 0)
+  if (m_search.numLeafNodes() == 0)
     throw std::domain_error("No nodes to partition");
 
-  m_infomap.m_flowSumsToOne = isFlowNormalized(m_config, m_network);
-  checkFlow(m_infomap.root().data.flow, m_infomap.leafNodes(), m_config, m_network);
+  m_flowSumsToOne = isFlowNormalized(m_config, m_network);
+  m_search.setFlowSumsToOne(m_flowSumsToOne);
+  checkFlow(m_search.root().data.flow, m_search.leafNodes(), m_config, m_network);
   if (m_network.numLinks() != 0)
-    m_infomap.checkInvariants(m_infomap.root(), "the flow calculation");
+    m_search.checkInvariants(m_search.root(), "the flow calculation");
 }
 
 void InfomapBase::RunSession::writeOutput(OutputPhase phase, const char* timerName)
@@ -324,7 +325,7 @@ void InfomapBase::RunSession::resolveInitialPartition()
   m_haveInitialModules = m_config.clusterDataFile.empty() ? !partition.empty() : m_clusterData.extension() == "clu";
   if (!m_haveInitialModules)
     return;
-  auto resolved = m_infomap.resolvePartition(partition, m_network);
+  auto resolved = m_search.resolvePartition(partition, &m_network.layerNodeToStateId());
   warnAboutDuplicateIds(resolved.duplicates, m_config);
   m_initialModules = std::move(resolved.modules);
 }
@@ -419,7 +420,8 @@ RunResult InfomapBase::RunSession::runTrials()
 
   unsigned int numTrialsSinceImprovement = 0;
   while (result.numTrials < m_config.numTrials) {
-    m_infomap.pollInterrupt();
+    m_control.askInterruptHandler();
+    m_control.throwIfInterrupted();
     const double previousBest = result.bestCodelength;
     runTrial(result.numTrials, result);
     ++result.numTrials;
@@ -446,19 +448,17 @@ unsigned long InfomapBase::RunSession::trialSeed(unsigned int trialIndex) const
   return m_baseSeed + m_config.trialOffset + trialIndex;
 }
 
-void InfomapBase::RunSession::seedTrial(InfomapBase& infomap, unsigned int trialIndex) const
+void InfomapBase::RunSession::seedTrial(PartitionSearch& search, unsigned int trialIndex) const
 {
   const auto seed = trialSeed(trialIndex);
-  infomap.getConfig().seedToRandomNumberGenerator = seed;
-  infomap.reseed(static_cast<unsigned int>(seed));
+  search.getConfig().seedToRandomNumberGenerator = seed;
+  search.reseed(static_cast<unsigned int>(seed));
 }
 
 void InfomapBase::RunSession::runTrial(unsigned int trialIndex, RunResult& result)
 {
-  seedTrial(m_infomap, trialIndex);
-  m_infomap.removeModules();
-  // The last trial can leave the terms of the objective for a network of modules
-  m_infomap.restoreLeafNetworkTerms();
+  seedTrial(m_search, trialIndex);
+  m_search.reset();
   const Date startDate;
   Stopwatch timer(true);
 
@@ -467,23 +467,23 @@ void InfomapBase::RunSession::runTrial(unsigned int trialIndex, RunResult& resul
         << console.cyan() << "Trial " << (trialIndex + 1) << "/" << m_config.numTrials << console.reset()
         << console.dim() << " started " << startDate << console.reset() << "\n";
 
-  initTrialPartition(m_infomap);
-  searchPartition(m_infomap);
+  initTrialPartition(m_search);
+  searchPartition(m_search);
 
   logTrialResult(trialIndex, timer.getElapsedTimeInSec());
-  m_infomap.m_codelengths.push_back(m_infomap.codelength());
-  result.numTopModules.push_back(m_infomap.numTopModules());
+  m_infomap.m_codelengths.push_back(m_search.getHierarchicalCodelength());
+  result.numTopModules.push_back(m_search.numTopModules());
 
   std::vector<detail::PerLevelStat> perLevelStats;
-  aggregatePerLevelCodelength(m_infomap.root(), perLevelStats);
-  m_timing.recordTrial(trialIndex, 0, trialSeed(trialIndex), timer.getElapsedTimeInSec(), m_infomap.codelength(), m_infomap.numTopModules(), static_cast<unsigned int>(perLevelStats.size()));
+  aggregatePerLevelCodelength(m_search.root(), perLevelStats);
+  m_timing.recordTrial(trialIndex, 0, trialSeed(trialIndex), timer.getElapsedTimeInSec(), m_search.getHierarchicalCodelength(), m_search.numTopModules(), static_cast<unsigned int>(perLevelStats.size()));
 
   if (m_config.printAllTrials && m_config.numTrials > 1) {
     auto outputTimer = m_timing.scope("output_s");
     m_infomap.writeResult(static_cast<int>(m_config.trialOffset + trialIndex + 1));
   }
 
-  if (m_infomap.codelength() < result.bestCodelength - 1e-10) {
+  if (m_search.getHierarchicalCodelength() < result.bestCodelength - 1e-10) {
     std::ostringstream statistics;
     result.bestNumLevels = printPerLevelCodelength(perLevelStats, statistics);
     result.bestStatistics = statistics.str();
@@ -491,7 +491,7 @@ void InfomapBase::RunSession::runTrial(unsigned int trialIndex, RunResult& resul
   }
 }
 
-void InfomapBase::RunSession::initTrialPartition(InfomapBase& infomap) const
+void InfomapBase::RunSession::initTrialPartition(PartitionSearch& search) const
 {
   const auto& paths = m_network.initialPartitionPaths();
   const bool isHard = m_config.clusterDataIsHard;
@@ -499,38 +499,38 @@ void InfomapBase::RunSession::initTrialPartition(InfomapBase& infomap) const
   if (!m_config.clusterDataFile.empty()) {
     if (!paths.empty())
       Console::note(0, "--cluster-data overrides embedded JSON initial-partition paths.");
-    infomap.initPartition(m_clusterData, isHard, m_haveInitialModules ? &m_initialModules : nullptr);
+    search.initPartition(m_clusterData, m_initialModules, isHard);
   } else if (m_haveInitialModules) {
-    infomap.initPartition(m_initialModules, isHard);
+    search.initPartition(m_initialModules, isHard);
   } else if (!paths.empty()) {
     // The path of each node or state in JSON input, read as those of a .tree file
     unsigned int numNodesNotInNetwork = 0;
-    const auto tree = infomap.normalizeTreePaths(paths, numNodesNotInNetwork);
+    const auto tree = search.normalizeTreePaths(paths, numNodesNotInNetwork);
     if (numNodesNotInNetwork > 0)
       Console::note(1, "{} nodes in embedded initial-partition paths not found in network.", numNodesNotInNetwork);
     // --two-level keeps only the top-level module, so a ragged tree is fine there.
     if (!m_config.twoLevel)
-      InfomapBase::validateClusterDataTreeShape(tree);
-    infomap.initTreeInput(tree, isHard);
+      PartitionSearch::validateClusterDataTreeShape(tree);
+    search.initTreeInput(tree, isHard);
   }
 }
 
-void InfomapBase::RunSession::searchPartition(InfomapBase& infomap) const
+void InfomapBase::RunSession::searchPartition(PartitionSearch& search) const
 {
   if (!m_config.noInfomap)
-    infomap.runPartition();
+    search.run();
   else
-    infomap.m_hierarchicalCodelength = infomap.calcCodelengthOnTree(infomap.root(), true);
+    search.scoreTree();
 
-  if (infomap.haveHardPartition()) {
-    infomap.restoreHardPartition();
+  if (search.haveHardPartition()) {
+    search.restoreHardPartition();
     // The hard modules were leaves while the run scored the tree, so their own codebooks
     // were not in its codelength. Score the tree that is returned.
-    infomap.m_hierarchicalCodelength = infomap.calcCodelengthOnTree(infomap.root(), true);
+    search.scoreTree();
   }
 
-  checkNoNegativeModuleFlow(infomap.root(), infomap.rateScale());
-  infomap.checkInvariants(infomap.root(), "the finished tree");
+  checkNoNegativeModuleFlow(search.root(), search.rateScale());
+  search.checkInvariants(search.root(), "the finished tree");
 }
 
 void InfomapBase::RunSession::logTrialResult(unsigned int trialIndex, double seconds) const
@@ -540,19 +540,19 @@ void InfomapBase::RunSession::logTrialResult(unsigned int trialIndex, double sec
         << console.green() << "Done" << console.reset()
         << " trial " << (trialIndex + 1) << "/" << m_config.numTrials
         << " in " << seconds << "s"
-        << " | codelength " << io::toPrecision(m_infomap.codelength()) << "\n";
+        << " | codelength " << io::toPrecision(m_search.getHierarchicalCodelength()) << "\n";
 }
 
 void InfomapBase::RunSession::keepBestTrial(unsigned int trialIndex, RunResult& result)
 {
-  result.bestCodelength = m_infomap.codelength();
+  result.bestCodelength = m_search.getHierarchicalCodelength();
   result.bestTrialIndex = trialIndex;
-  m_infomap.root().sortChildrenOnFlow();
+  m_search.root().sortChildrenOnFlow();
   auto outputTimer = m_timing.scope("output_s");
   if (!m_config.noFinalOutput)
     m_infomap.writeResult();
   if (m_config.numTrials > 1)
-    result.bestTree = leafPaths(m_infomap);
+    result.bestTree = leafPaths(m_search);
 }
 
 void InfomapBase::RunSession::restoreBestTrial(const RunResult& result)
@@ -565,8 +565,8 @@ void InfomapBase::RunSession::restoreBestTrial(const RunResult& result)
   Log::ScopedMute mute;
   {
     auto timer = m_timing.scope("best_restore_s");
-    m_infomap.initTree(result.bestTree);
-    orderTreeAsRows(m_infomap.root(), result.bestTree);
+    m_search.initTree(result.bestTree);
+    orderTreeAsRows(m_search.root(), result.bestTree);
   }
   if (!m_config.noFinalOutput) {
     auto outputTimer = m_timing.scope("output_s");

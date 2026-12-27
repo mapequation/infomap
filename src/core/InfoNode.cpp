@@ -8,7 +8,6 @@
  ******************************************************************************/
 
 #include "InfoNode.h"
-#include "InfomapBase.h"
 #include "ObjectPool.h"
 #include <algorithm>
 
@@ -23,8 +22,6 @@ unsigned int InfoNode::getMetaData(unsigned int dimension) noexcept
   return meta < 0 ? 0 : static_cast<unsigned int>(meta);
 }
 
-InfoNodeExtras::InfoNodeExtras() = default;
-InfoNodeExtras::~InfoNodeExtras() = default;
 InfoNodeExtras::InfoNodeExtras(const InfoNodeExtras& other)
     : metaData(other.metaData),
       layerTeleFlowData(other.layerTeleFlowData),
@@ -45,7 +42,6 @@ void InfoNode::destroyNode(InfoNode* node) noexcept
 InfoNode::~InfoNode() noexcept
 {
   releaseEdges();
-  disposeInfomap();
   deleteChildren();
 
   if (next != nullptr)
@@ -75,48 +71,6 @@ void InfoNode::reserveEdges(unsigned int numOutEdges, unsigned int numInEdges)
   m_ownsEdges = true;
   m_outCapacity = numOutEdges;
   m_inCapacity = numInEdges;
-}
-
-InfomapBase& InfoNode::setInfomap(std::unique_ptr<InfomapBase> infomap)
-{
-  if (infomap == nullptr)
-    throw std::logic_error("InfoNode::setInfomap(...) called with null infomap");
-  auto& extras = ensureExtras();
-  extras.infomap = std::move(infomap);
-  return *extras.infomap;
-}
-
-InfomapBase& InfoNode::getInfomap()
-{
-  if (!hasInfomap())
-    throw std::logic_error("InfoNode::getInfomap() called but infomap is null");
-  return *m_extras->infomap;
-}
-
-const InfomapBase& InfoNode::getInfomap() const
-{
-  if (!hasInfomap())
-    throw std::logic_error("InfoNode::getInfomap() called but infomap is null");
-  return *m_extras->infomap;
-}
-
-InfoNode* InfoNode::getInfomapRoot() noexcept
-{
-  return hasInfomap() ? &m_extras->infomap->root() : nullptr;
-}
-
-InfoNode const* InfoNode::getInfomapRoot() const noexcept
-{
-  return hasInfomap() ? &m_extras->infomap->root() : nullptr;
-}
-
-bool InfoNode::disposeInfomap() noexcept
-{
-  if (hasInfomap()) {
-    m_extras->infomap.reset();
-    return true;
-  }
-  return false;
 }
 
 void InfoNode::moveTo(InfoNode& node) noexcept
@@ -210,11 +164,6 @@ std::vector<unsigned int> InfoNode::calculatePath() const noexcept
   }
   std::reverse(path.begin(), path.end());
   return path;
-}
-
-unsigned int InfoNode::infomapChildDegree() const noexcept
-{
-  return hasInfomap() ? m_extras->infomap->root().childDegree() : childDegree();
 }
 
 void InfoNode::addChild(InfoNode* child) noexcept
@@ -412,7 +361,6 @@ void InfoNode::renew(const FlowData& flowData) noexcept
   codelength = 0.0;
   dirty = false;
   physicalNodes.clear();
-  disposeInfomap();
   m_extras.reset();
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   lossyEntropy = 0.0;
@@ -505,11 +453,8 @@ void InfoNode::sortChildrenOnFlow(bool recurse) noexcept
     }
   }
   if (recurse) {
-    for (InfoNode& child : children()) {
-      auto newRoot = child.getInfomapRoot();
-      InfoNode& node = newRoot ? *newRoot : child;
-      node.sortChildrenOnFlow(recurse);
-    }
+    for (InfoNode& child : children())
+      child.sortChildrenOnFlow(recurse);
   }
 }
 

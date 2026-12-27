@@ -58,13 +58,13 @@ LAYERS: list[tuple[str, tuple[str, ...]]] = [
         ),
     ),
     ("network", ("network/*",)),
-    ("search", ("core/*",)),
+    ("search", ("search/*", "core/InfomapBase.*")),
+    ("tree", ("core/*",)),
 ]
-ORDER = ("utilities", "settings", "network", "flow", "search", "output", "run")
+ORDER = ("utilities", "settings", "network", "flow", "tree", "search", "output", "run")
 
 KNOWN: set[tuple[str, str]] = {
     ("core/InfomapBase.cpp", "io/OutputPlan.h"),
-    ("core/InfomapBase.cpp", "io/RunMetadata.h"),
     ("core/InfomapBase.h", "io/Output.h"),
     ("core/InfomapBase.h", "io/RunMetadata.h"),
     ("utils/formatters.h", "io/Config.h"),

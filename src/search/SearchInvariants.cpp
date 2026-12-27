@@ -7,8 +7,8 @@
  For more information, see <http://www.mapequation.org>
  ******************************************************************************/
 
-#include "InfomapBase.h"
-#include "InfoNode.h"
+#include "PartitionSearch.h"
+#include "../core/InfoNode.h"
 #include "../io/InfomapError.h"
 #include "../utils/format.h"
 
@@ -34,7 +34,7 @@ namespace infomap {
 //   is exited.
 // The balance is not checked at the root of a sub-instance, whose enter and exit flow belong
 // to the module it partitions.
-void InfomapBase::checkInvariants(const InfoNode& root, const char* phase) const
+void PartitionSearch::checkInvariants(const InfoNode& root, const char* phase) const
 {
   // Far above the rounding of a sum of flows, far below any real error. Flow is at most 1, but
   // enter and exit flow scale with the Markov time and are built by adding and subtracting rates
@@ -48,7 +48,7 @@ void InfomapBase::checkInvariants(const InfoNode& root, const char* phase) const
     throw InfomapError(ExitCode::InternalError,
                        fmt::format(FMT_STRING("Flow invariant violated after {}{}: {}. This is a bug in Infomap."),
                                    phase,
-                                   isMainInfomap() ? "" : " in a sub-partition",
+                                   isMainSearch() ? "" : " in a sub-partition",
                                    what));
   };
 
@@ -83,7 +83,7 @@ void InfomapBase::checkInvariants(const InfoNode& root, const char* phase) const
     }
     if (std::abs(data.flow - sumFlow) > tolerance)
       fail(fmt::format(FMT_STRING("a module at depth {} has flow {:.12g} but its {} children sum to {:.12g}"), depth, data.flow, node.childDegree(), sumFlow));
-    if (depth > 0 || isMainInfomap()) {
+    if (depth > 0 || isMainSearch()) {
       const double imbalance = (sumExit - data.exitFlow) - (sumEnter - data.enterFlow);
       if (std::abs(imbalance) > rateTolerance(sumExit + data.enterFlow, sumEnter + data.exitFlow))
         fail(fmt::format(FMT_STRING("enter and exit flow do not balance at a module at depth {} with {} children: "
@@ -98,11 +98,11 @@ void InfomapBase::checkInvariants(const InfoNode& root, const char* phase) const
   };
   check(root, 0);
 
-  if (isMainInfomap() && m_flowSumsToOne && std::abs(sumLeafFlow - 1.0) > tolerance)
+  if (isMainSearch() && m_flowSumsToOne && std::abs(sumLeafFlow - 1.0) > tolerance)
     fail(fmt::format(FMT_STRING("the leaf flow sums to {:.12g}, not 1"), sumLeafFlow));
 }
 
-void InfomapBase::checkCodelength(double tracked, double priced, const char* phase) const
+void PartitionSearch::checkCodelength(double tracked, double priced, const char* phase) const
 {
   // Like checkMoveDelta: the tracked value is a difference of running plogp sums, whose
   // rounding scales with the codelength and, through the enter and exit flow, with the Markov time.
@@ -113,20 +113,20 @@ void InfomapBase::checkCodelength(double tracked, double priced, const char* pha
                        fmt::format(FMT_STRING("Codelength invariant violated after {}{}: the search has {:.12g} bits, "
                                               "the tree it ended on {:.12g}. This is a bug in Infomap."),
                                    phase,
-                                   isMainInfomap() ? "" : " in a sub-partition",
+                                   isMainSearch() ? "" : " in a sub-partition",
                                    tracked,
                                    priced));
 }
 
 // The objective tracks the codelength through running sums of its terms, and the search
 // compares that value: against the one-level codelength here, and, in a sub-partition,
-// through the sub-Infomap's codelength against the module's own term in recursivePartition.
+// through the sub-search's codelength against the module's own term in recursivePartition.
 // Every reported codelength is instead priced again node by node on the tree, so a fault in
 // the running terms steers those decisions without showing in any result. Hence the
 // two must agree on the two-level tree the search ended on. The root's term is the index
 // codebook. In a sub-partition it has the module's exit codeword, as the module's own term
 // does in the parent tree, so the two price that codeword alike.
-void InfomapBase::checkPartitionCodelength() const
+void PartitionSearch::checkPartitionCodelength() const
 {
   // A hard partition searches the hard modules as leaves, so its codelength leaves out
   // their own codebooks, which the tree under the root still has.
@@ -136,9 +136,9 @@ void InfomapBase::checkPartitionCodelength() const
   // - a sub-search of a memory network has no exit codeword in its index codebook;
   // - an entropy-corrected sub- or super-search charges the parameters of the whole network;
   // - a trial after a restored tree starts from the module network's terms.
-  if (!isMainInfomap() && (m_config.haveMemory() || m_config.entropyBiasCorrection))
+  if (!isMainSearch() && (m_config.haveMemory() || m_config.entropyBiasCorrection))
     return;
-  if (isMainInfomap() && !m_objectiveTermsAreForLeafNetwork)
+  if (isMainSearch() && !m_objectiveTermsAreForLeafNetwork)
     return;
   double priced = calcCodelength(m_root) + calcTreeCodelengthCost(numTopModules());
   for (const InfoNode& module : m_root)
@@ -146,13 +146,13 @@ void InfomapBase::checkPartitionCodelength() const
   checkCodelength(getCodelength(), priced, "the two-level partition");
 }
 
-void InfomapBase::failMoveDelta(const char* where, double predictedDelta, double actualDelta) const
+void PartitionSearch::failMoveDelta(const char* where, double predictedDelta, double actualDelta) const
 {
   throw InfomapError(ExitCode::InternalError,
                      fmt::format(FMT_STRING("Move invariant violated in {}{}: the move was chosen on a codelength change of {:.12g} "
                                             "but changed the codelength by {:.12g}. This is a bug in Infomap."),
                                  where,
-                                 isMainInfomap() ? "" : " in a sub-partition",
+                                 isMainSearch() ? "" : " in a sub-partition",
                                  predictedDelta,
                                  actualDelta));
 }

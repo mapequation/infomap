@@ -114,7 +114,7 @@ void OutputView::forEachModule(const ModuleCallback& callback)
         path.empty() ? "root" : path,
         module.data.enterFlow,
         module.data.exitFlow,
-        module.infomapChildDegree(),
+        module.childDegree(),
         module.codelength,
         links,
     });
@@ -308,10 +308,10 @@ OutputModuleLinks OutputView::moduleLinks()
     addLinkFlow(*sourceParent->links, modulePair, flow);
   };
 
-  InfomapBase::EdgeScratch edgeScratch;
+  PartitionSearch::EdgeScratch edgeScratch;
   for (auto& leaf : m_infomap.leafNodes()) {
     const auto& sourceLeaf = leafPositions.at(leaf->stateId);
-    for (auto& link : m_infomap.outEdges(*leaf, edgeScratch)) {
+    for (auto& link : m_infomap.search().outEdges(*leaf, edgeScratch)) {
       addLink(sourceLeaf, leafPositions.at(link.neighbour->stateId), link.flow);
     }
   }

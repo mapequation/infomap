@@ -34,6 +34,14 @@ Exposes the node's ids, flow, and position in the tree as properties.";
 %extend infomap::InfoNode
 {
     const std::vector<unsigned int> stateNodes;
+
+    // A node has no Infomap of its own. These are kept for the programs that call them.
+    unsigned int infomapChildDegree() const { return $self->childDegree(); }
+    bool disposeInfomap() { return false; }
+    infomap::InfoNode* getInfomapRoot() { return nullptr; }
+    const infomap::InfoNode* getInfomapRoot() const { return nullptr; }
+    infomap::InfomapBase& getInfomap() { throw std::logic_error("InfoNode::getInfomap() called but infomap is null"); }
+    const infomap::InfomapBase& getInfomap() const { throw std::logic_error("InfoNode::getInfomap() called but infomap is null"); }
 }
 
 %{

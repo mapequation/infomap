@@ -96,7 +96,7 @@ public:
   // Keep the trial if it is the best so far. The tree is empty if the trial could not win when
   // it was listed. A chain of ties can have raised the best codelength since, and then it is
   // listed here.
-  void offer(unsigned int trialIndex, double codelength, unsigned int numLevels, std::string statistics, NodePaths tree, InfomapBase& worker)
+  void offer(unsigned int trialIndex, double codelength, unsigned int numLevels, std::string statistics, NodePaths tree, PartitionSearch& search)
   {
     std::lock_guard<std::mutex> lock(m_mutex);
     const bool isBetter = codelength < m_result.bestCodelength - tolerance;
@@ -107,7 +107,7 @@ public:
     m_result.bestNumLevels = numLevels;
     m_result.bestCodelength = codelength;
     m_result.bestTrialIndex = trialIndex;
-    m_result.bestTree = tree.empty() ? leafPaths(worker) : std::move(tree);
+    m_result.bestTree = tree.empty() ? leafPaths(search) : std::move(tree);
     m_bestCodelength.store(codelength, std::memory_order_relaxed);
   }
 
@@ -140,7 +140,7 @@ RunResult InfomapBase::RunSession::runParallelTrials()
 #endif
   for (int workerIndex = 0; workerIndex < static_cast<int>(numWorkers); ++workerIndex) {
 #ifdef _OPENMP
-    m_infomap.recordTeamSize(static_cast<unsigned int>(omp_get_num_threads()));
+    m_control.recordTeamSize(static_cast<unsigned int>(omp_get_num_threads()));
 #endif
     const auto firstTrial = static_cast<unsigned int>(workerIndex);
     std::unique_ptr<InfomapBase> worker;
@@ -165,7 +165,7 @@ RunResult InfomapBase::RunSession::runParallelTrials()
   }
 
   // A cancelled trial has recorded an error of its own, but the run was interrupted
-  if (m_infomap.interruptRequested())
+  if (m_control.isInterruptRequested())
     throw InterruptionError();
   firstError.throwIfAny(numTrials);
 
@@ -182,7 +182,7 @@ std::unique_ptr<InfomapBase> InfomapBase::RunSession::makeTrialWorker() const
   config.parallelTrials = false;
   config.innerParallelization = false;
 
-  auto worker = std::make_unique<InfomapBase>(config);
+  std::unique_ptr<InfomapBase> worker(new InfomapBase(config, m_control));
   // For the headers of the files it writes
   worker->m_inputIdentity = m_infomap.m_inputIdentity;
   worker->m_clusterDataIdentity = m_infomap.m_clusterDataIdentity;
@@ -190,16 +190,15 @@ std::unique_ptr<InfomapBase> InfomapBase::RunSession::makeTrialWorker() const
   worker->m_configFingerprint = m_infomap.m_configFingerprint;
   worker->m_baseSeed = m_baseSeed;
   worker->m_haveBaseSeed = true;
-  // So that it stops when the run is cancelled
-  worker->inheritRuntimeContext(m_infomap);
-  worker->m_flowSumsToOne = m_infomap.m_flowSumsToOne;
+  worker->m_search.setFlowSumsToOne(m_flowSumsToOne);
   return worker;
 }
 
 void InfomapBase::RunSession::runParallelTrial(InfomapBase& worker, bool haveLeafNetwork, unsigned int trialIndex, BestOfParallelTrials& best)
 {
   Log::ScopedMute muteWorkerLogs;
-  seedTrial(worker, trialIndex);
+  PartitionSearch& search = worker.m_search;
+  seedTrial(search, trialIndex);
   int threadNumber = 0;
 #ifdef _OPENMP
   threadNumber = omp_get_thread_num();
@@ -207,27 +206,26 @@ void InfomapBase::RunSession::runParallelTrial(InfomapBase& worker, bool haveLea
   Stopwatch timer(true);
 
   if (haveLeafNetwork) {
-    worker.removeModules();
-    worker.restoreLeafNetworkTerms();
+    search.reset();
   } else {
-    worker.initNetwork(m_network);
+    search.initNetwork(m_network);
   }
-  initTrialPartition(worker);
-  searchPartition(worker);
-  worker.root().sortChildrenOnFlow();
+  initTrialPartition(search);
+  searchPartition(search);
+  search.root().sortChildrenOnFlow();
 
   std::ostringstream statistics;
-  const auto numLevels = printPerLevelCodelength(worker.root(), statistics);
-  const auto codelength = worker.codelength();
-  const auto numTopModules = worker.numTopModules();
-  auto tree = best.canWin(codelength) ? leafPaths(worker) : NodePaths();
+  const auto numLevels = printPerLevelCodelength(search.root(), statistics);
+  const auto codelength = search.getHierarchicalCodelength();
+  const auto numTopModules = search.numTopModules();
+  auto tree = best.canWin(codelength) ? leafPaths(search) : NodePaths();
   best.setTrial(trialIndex, codelength, numTopModules);
   m_timing.recordTrial(trialIndex, threadNumber, trialSeed(trialIndex), timer.getElapsedTimeInSec(), codelength, numTopModules, numLevels);
 
   if (m_config.printAllTrials)
     writeParallelTrial(worker, trialIndex);
 
-  best.offer(trialIndex, codelength, numLevels, statistics.str(), std::move(tree), worker);
+  best.offer(trialIndex, codelength, numLevels, statistics.str(), std::move(tree), search);
 }
 
 void InfomapBase::RunSession::writeParallelTrial(InfomapBase& worker, unsigned int trialIndex)

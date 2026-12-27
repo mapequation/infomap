@@ -505,15 +505,6 @@ class InfoNode(object):
     def getMetaData(self, dimension=0):
         return _infomap.InfoNode_getMetaData(self, dimension)
 
-    def getInfomap(self, *args):
-        return _infomap.InfoNode_getInfomap(self, *args)
-
-    def getInfomapRoot(self, *args):
-        return _infomap.InfoNode_getInfomapRoot(self, *args)
-
-    def disposeInfomap(self):
-        return _infomap.InfoNode_disposeInfomap(self)
-
     def numPhysicalNodes(self):
         return _infomap.InfoNode_numPhysicalNodes(self)
 
@@ -610,9 +601,6 @@ class InfoNode(object):
     def calculatePath(self):
         return _infomap.InfoNode_calculatePath(self)
 
-    def infomapChildDegree(self):
-        return _infomap.InfoNode_infomapChildDegree(self)
-
     def id(self):
         return _infomap.InfoNode_id(self)
 
@@ -664,6 +652,18 @@ class InfoNode(object):
     def addOutEdge(self, target, flow):
         return _infomap.InfoNode_addOutEdge(self, target, flow)
     stateNodes = property(_infomap.InfoNode_stateNodes_get)
+
+    def infomapChildDegree(self):
+        return _infomap.InfoNode_infomapChildDegree(self)
+
+    def disposeInfomap(self):
+        return _infomap.InfoNode_disposeInfomap(self)
+
+    def getInfomapRoot(self, *args):
+        return _infomap.InfoNode_getInfomapRoot(self, *args)
+
+    def getInfomap(self, *args):
+        return _infomap.InfoNode_getInfomap(self, *args)
 
 
     @property
@@ -1033,15 +1033,6 @@ class InfomapIterator(object):
     def getMetaData(self, dimension=0):
         return _infomap.InfomapIterator_getMetaData(self, dimension)
 
-    def getInfomap(self, *args):
-        return _infomap.InfomapIterator_getInfomap(self, *args)
-
-    def getInfomapRoot(self, *args):
-        return _infomap.InfomapIterator_getInfomapRoot(self, *args)
-
-    def disposeInfomap(self):
-        return _infomap.InfomapIterator_disposeInfomap(self)
-
     def numPhysicalNodes(self):
         return _infomap.InfomapIterator_numPhysicalNodes(self)
 
@@ -1132,9 +1123,6 @@ class InfomapIterator(object):
     def calculatePath(self):
         return _infomap.InfomapIterator_calculatePath(self)
 
-    def infomapChildDegree(self):
-        return _infomap.InfomapIterator_infomapChildDegree(self)
-
     def id(self):
         return _infomap.InfomapIterator_id(self)
 
@@ -1180,6 +1168,18 @@ class InfomapIterator(object):
     def addOutEdge(self, target, flow):
         return _infomap.InfomapIterator_addOutEdge(self, target, flow)
     stateNodes = property(_infomap.InfomapIterator_stateNodes_get)
+
+    def infomapChildDegree(self):
+        return _infomap.InfomapIterator_infomapChildDegree(self)
+
+    def disposeInfomap(self):
+        return _infomap.InfomapIterator_disposeInfomap(self)
+
+    def getInfomapRoot(self, *args):
+        return _infomap.InfomapIterator_getInfomapRoot(self, *args)
+
+    def getInfomap(self, *args):
+        return _infomap.InfomapIterator_getInfomap(self, *args)
 
 # Register InfomapIterator in _infomap:
 _infomap.InfomapIterator_swigregister(InfomapIterator)
@@ -1331,15 +1331,6 @@ class InfomapParentIterator(object):
     def getMetaData(self, dimension=0):
         return _infomap.InfomapParentIterator_getMetaData(self, dimension)
 
-    def getInfomap(self, *args):
-        return _infomap.InfomapParentIterator_getInfomap(self, *args)
-
-    def getInfomapRoot(self, *args):
-        return _infomap.InfomapParentIterator_getInfomapRoot(self, *args)
-
-    def disposeInfomap(self):
-        return _infomap.InfomapParentIterator_disposeInfomap(self)
-
     def numPhysicalNodes(self):
         return _infomap.InfomapParentIterator_numPhysicalNodes(self)
 
@@ -1436,9 +1427,6 @@ class InfomapParentIterator(object):
     def calculatePath(self):
         return _infomap.InfomapParentIterator_calculatePath(self)
 
-    def infomapChildDegree(self):
-        return _infomap.InfomapParentIterator_infomapChildDegree(self)
-
     def id(self):
         return _infomap.InfomapParentIterator_id(self)
 
@@ -1484,6 +1472,18 @@ class InfomapParentIterator(object):
     def addOutEdge(self, target, flow):
         return _infomap.InfomapParentIterator_addOutEdge(self, target, flow)
     stateNodes = property(_infomap.InfomapParentIterator_stateNodes_get)
+
+    def infomapChildDegree(self):
+        return _infomap.InfomapParentIterator_infomapChildDegree(self)
+
+    def disposeInfomap(self):
+        return _infomap.InfomapParentIterator_disposeInfomap(self)
+
+    def getInfomapRoot(self, *args):
+        return _infomap.InfomapParentIterator_getInfomapRoot(self, *args)
+
+    def getInfomap(self, *args):
+        return _infomap.InfomapParentIterator_getInfomap(self, *args)
 
 # Register InfomapParentIterator in _infomap:
 _infomap.InfomapParentIterator_swigregister(InfomapParentIterator)
@@ -2183,33 +2183,6 @@ class PerLevelStat(object):
 
 # Register PerLevelStat in _infomap:
 _infomap.PerLevelStat_swigregister(PerLevelStat)
-class PartitionQueue(object):
-    thisown = property(lambda x: x.this.own(), lambda x, v: x.this.own(v), doc="The membership flag")
-    __repr__ = _swig_repr
-    level = property(_infomap.PartitionQueue_level_get, _infomap.PartitionQueue_level_set)
-    numNonTrivialModules = property(_infomap.PartitionQueue_numNonTrivialModules_get, _infomap.PartitionQueue_numNonTrivialModules_set)
-    flow = property(_infomap.PartitionQueue_flow_get, _infomap.PartitionQueue_flow_set)
-    nonTrivialFlow = property(_infomap.PartitionQueue_nonTrivialFlow_get, _infomap.PartitionQueue_nonTrivialFlow_set)
-    skip = property(_infomap.PartitionQueue_skip_get, _infomap.PartitionQueue_skip_set)
-    indexCodelength = property(_infomap.PartitionQueue_indexCodelength_get, _infomap.PartitionQueue_indexCodelength_set)
-    leafCodelength = property(_infomap.PartitionQueue_leafCodelength_get, _infomap.PartitionQueue_leafCodelength_set)
-    moduleCodelength = property(_infomap.PartitionQueue_moduleCodelength_get, _infomap.PartitionQueue_moduleCodelength_set)
-
-    def swap(self, other):
-        return _infomap.PartitionQueue_swap(self, other)
-
-    def size(self):
-        return _infomap.PartitionQueue_size(self)
-
-    def resize(self, size):
-        return _infomap.PartitionQueue_resize(self, size)
-
-    def __init__(self):
-        _infomap.PartitionQueue_swiginit(self, _infomap.new_PartitionQueue())
-    __swig_destroy__ = _infomap.delete_PartitionQueue
-
-# Register PartitionQueue in _infomap:
-_infomap.PartitionQueue_swigregister(PartitionQueue)
 class map_uint_vector_uint(object):
     thisown = property(lambda x: x.this.own(), lambda x, v: x.this.own(v), doc="The membership flag")
     __repr__ = _swig_repr

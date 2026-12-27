@@ -7,8 +7,8 @@
  For more information, see <http://www.mapequation.org>
  ******************************************************************************/
 
-#include "InfomapBase.h"
-#include "InfoNode.h"
+#include "PartitionSearch.h"
+#include "../core/InfoNode.h"
 #include "../io/InfomapError.h"
 #include "../utils/Console.h"
 #include "../utils/convert.h"
@@ -39,8 +39,8 @@ namespace {
   // top-level id a real module -- and neither does --two-level, which keeps path[0] as
   // the module id. Only a file that mixes a bare row with a deeper one took the other
   // reading, and it took it silently and inconsistently: whether it did depended on
-  // which row sorted first, because haveModules() tests the root's first child alone
-  //. The leaf-under-the-root shape it produced is also one the search never
+  // which row sorted first, because haveModules() tests the root's first child
+  // alone. The leaf-under-the-root shape it produced is also one the search never
   // builds and one Infomap will not accept a level down, where a parent holding a leaf
   // and a sub-module side by side is rejected outright.
   //
@@ -58,20 +58,7 @@ namespace {
 
 } // namespace
 
-InfomapBase& InfomapBase::initPartition(const std::string& clusterDataFile, bool hard, const Network* network)
-{
-  ClusterMap clusterMap;
-  // Same test as readClusterData() in the run path.
-  if (network != nullptr && network->isMultilayerNetwork() && m_config.isMultilayerNetwork()) {
-    const auto& map = network->layerNodeToStateId();
-    clusterMap.readClusterData(clusterDataFile, &map);
-  } else {
-    clusterMap.readClusterData(clusterDataFile);
-  }
-  return initPartition(clusterMap, hard);
-}
-
-InfomapBase& InfomapBase::initPartition(const ClusterMap& clusterMap, bool hard, const std::vector<unsigned int>* resolvedModules)
+void PartitionSearch::initPartition(const ClusterMap& clusterMap, const std::vector<unsigned int>& resolvedModules, bool hard)
 {
   Console().status("Initial", fmt::format(FMT_STRING("reading {}"), clusterMap.filename()));
   Console::detail(1, "init partition from file '{}'", clusterMap.filename());
@@ -94,19 +81,14 @@ InfomapBase& InfomapBase::initPartition(const ClusterMap& clusterMap, bool hard,
     // trial it printed the warning ten times on -N10 and not at all under
     // --parallel-trials, where the worker's initTrialPartition is wrapped in
     // Log::ScopedMute.
-    if (resolvedModules != nullptr)
-      initPartition(*resolvedModules, hard);
-    else
-      initPartition(clusterMap.partition(), hard);
+    initPartition(resolvedModules, hard);
   }
 
   // An initial partition read from a .tree file is exactly the ragged case, so this has
   // to count over every branch, not only the first-child branch.
-  const unsigned int initialDepth = numLevels();
+  const unsigned int initialDepth = maxTreeDepth();
   Console().status("Initial", fmt::format(FMT_STRING("generated {} levels, codelength {}"), initialDepth, io::toPrecision(m_hierarchicalCodelength)));
   Console::detail(1, "generated {} levels, codelength {:g} + {:g} = {}", initialDepth, getIndexCodelength(), m_hierarchicalCodelength - getIndexCodelength(), io::toPrecision(m_hierarchicalCodelength));
-
-  return *this;
 }
 
 namespace {
@@ -119,7 +101,7 @@ namespace {
 
 } // namespace
 
-NodePaths InfomapBase::normalizeTreePaths(const TreePaths& tree, unsigned int& numNodesNotInNetwork) const
+NodePaths PartitionSearch::normalizeTreePaths(const TreePaths& tree, unsigned int& numNodesNotInNetwork) const
 {
   numNodesNotInNetwork = 0;
   NodePaths normalized;
@@ -222,7 +204,7 @@ NodePaths InfomapBase::normalizeTreePaths(const TreePaths& tree, unsigned int& n
 // trial on a 325k-node network. Validating where input enters keeps initTree a pure
 // materialization step, and keeps ExitCode::InputError on a path that is actually
 // handling input.
-void InfomapBase::validateClusterDataTreeShape(const NodePaths& tree)
+void PartitionSearch::validateClusterDataTreeShape(const NodePaths& tree)
 {
   // Refuse a module that would get both a leaf and a sub-module as children. The
   // search never produces that shape -- checked across 205k leaves at depths 2 to 8 --
@@ -277,7 +259,7 @@ void InfomapBase::validateClusterDataTreeShape(const NodePaths& tree)
 // one level of modules. A deeper tree is refused rather than read as one of its
 // levels. A one-level tree is the partition a .clu file gives, and is applied the
 // same way; initTree has no hard partition and ran it as a soft one.
-InfomapBase& InfomapBase::initTreeInput(const NodePaths& tree, bool hard)
+void PartitionSearch::initTreeInput(const NodePaths& tree, bool hard)
 {
   if (!hard)
     return initTree(tree);
@@ -296,10 +278,10 @@ InfomapBase& InfomapBase::initTreeInput(const NodePaths& tree, bool hard)
     topModules.nodeIds.push_back(nodePath.first);
     topModules.moduleIds.push_back(path[0]);
   }
-  return initPartition(topModules, true);
+  initPartition(resolvePartition(topModules).modules, true);
 }
 
-InfomapBase& InfomapBase::initTree(const NodePaths& tree)
+void PartitionSearch::initTree(const NodePaths& tree)
 {
   Log(4) << "Init tree... ";
   int maxDepth = 2;
@@ -324,7 +306,7 @@ InfomapBase& InfomapBase::initTree(const NodePaths& tree)
       topModules.nodeIds.push_back(nodePath.first);
       topModules.moduleIds.push_back(nodePath.second[0]); // First level module
     }
-    initPartition(topModules, false);
+    initPartition(resolvePartition(topModules).modules);
     // Score the tree for the side effect only. initPartition updates the objective's
     // aggregate bookkeeping but writes no InfoNode::codelength, so without this the
     // shortcut leaves every module holding whatever it held before -- 0 on a fresh
@@ -347,7 +329,7 @@ InfomapBase& InfomapBase::initTree(const NodePaths& tree)
     // scored" flag from here into the trial loop -- buys back one pass on a path that
     // runs no search, at the price of a stateful contract between the two.
     calcCodelengthOnTree(root(), true);
-    return *this;
+    return;
   }
 
   // Tear down the existing partition. Detach the leaves first so that the
@@ -453,13 +435,13 @@ InfomapBase& InfomapBase::initTree(const NodePaths& tree)
       // Set to own module if no neighbour module available
       if (leafNode->parent == nullptr) {
         auto* module = &allocNode();
-        root().addChild(module);
+        m_root.addChild(module);
         module->addChild(leafNode);
       }
     } else {
       // Set to own module if no neighbour module available
       auto* module = &allocNode();
-      root().addChild(module);
+      m_root.addChild(module);
       module->addChild(leafNode);
     }
   }
@@ -472,43 +454,25 @@ InfomapBase& InfomapBase::initTree(const NodePaths& tree)
   }
 
   aggregateFlowValuesFromLeafToRoot();
-  initTree();
-  initNetwork();
+  objective().initTree(m_root);
+  initObjectiveForNetwork();
   m_numNonTrivialTopModules = calculateNumNonTrivialTopModules();
   // Init partition to calculate indexCodelength and moduleCodelength
   if (haveModules())
     setActiveNetworkFromChildrenOfRoot();
   else
     setActiveNetworkFromLeafs();
-  initPartition();
+  initActivePartition();
 
-  m_hierarchicalCodelength = calcCodelengthOnTree(root(), true);
+  scoreTree();
   Console().status("Initial", fmt::format(FMT_STRING("codelength {:g}, {} levels, {} top modules"), m_hierarchicalCodelength, maxDepth, numTopModules()));
   Log(1) << std::setprecision(6);
-  return *this;
 }
 
 /**
  * clusterIds is a map from nodeId -> clusterId
  */
-InfomapBase& InfomapBase::setInitialPartitionRows(const std::vector<unsigned int>& layerIds,
-                                                  const std::vector<unsigned int>& nodeIds,
-                                                  const std::vector<unsigned int>& moduleIds)
-{
-  if (nodeIds.size() != moduleIds.size())
-    throw std::invalid_argument("setInitialPartition: node/module arrays must have equal length");
-  m_initialPartition.layerIds = layerIds;
-  m_initialPartition.nodeIds = nodeIds;
-  m_initialPartition.moduleIds = moduleIds;
-  return *this;
-}
-
-InfomapBase& InfomapBase::initPartition(const PartitionRows& partition, bool hard)
-{
-  return initPartition(resolvePartition(partition, m_network).modules, hard);
-}
-
-InfomapBase::ResolvedPartition InfomapBase::resolvePartition(const PartitionRows& partition, const Network& network) const
+PartitionSearch::ResolvedPartition PartitionSearch::resolvePartition(const PartitionRows& partition, const ClusterMap::LayerNodeToStateId* layerNodeToStateId) const
 {
   const unsigned int numNodes = numLeafNodes();
 
@@ -526,11 +490,9 @@ InfomapBase::ResolvedPartition InfomapBase::resolvePartition(const PartitionRows
   std::vector<unsigned int> conflictingRowsOfLeaf;
   unsigned int numClusterNodeIdsNotInNetwork = 0;
 
-  const auto* layerNodeToStateId = partition.hasLayers() ? &network.layerNodeToStateId() : nullptr;
-
   for (std::size_t row = 0; row < partition.size(); ++row) {
     auto stateId = partition.nodeIds[row];
-    if (layerNodeToStateId != nullptr) {
+    if (partition.hasLayers()) {
       const auto layerId = partition.layerIds[row];
       const auto nodeId = partition.nodeIds[row];
       const auto notInNetwork = [&]() {
@@ -674,41 +636,7 @@ InfomapBase::ResolvedPartition InfomapBase::resolvePartition(const PartitionRows
   return resolved;
 }
 
-InfomapBase& InfomapBase::initPartition(std::vector<std::vector<unsigned int>>& clusters, bool hard)
-{
-  Log(3).print("\n -> Init {} partition... ", hard ? "hard" : "soft") << std::flush;
-  unsigned int numNodes = numLeafNodes();
-  // Get module indices from the merge structure
-  std::vector<unsigned int> modules(numNodes);
-  std::vector<unsigned int> selectedNodes(numNodes, 0);
-  unsigned int moduleIndex = 0;
-
-  for (auto& cluster : clusters) {
-    if (cluster.empty())
-      continue;
-    for (auto id : cluster) {
-      ++selectedNodes[id];
-      modules[id] = moduleIndex;
-    }
-    ++moduleIndex;
-  }
-
-  // Put non-selected nodes in its own module
-  unsigned int numNodesWithoutClusterInfo = 0;
-  for (unsigned int i = 0; i < numNodes; ++i) {
-    if (selectedNodes[i] == 0) {
-      modules[i] = moduleIndex;
-      ++moduleIndex;
-      ++numNodesWithoutClusterInfo;
-    }
-  }
-  if (numNodesWithoutClusterInfo > 0)
-    Console::note(1, "{} nodes not found in cluster file are put into separate modules.", numNodesWithoutClusterInfo);
-
-  return initPartition(modules, hard);
-}
-
-InfomapBase& InfomapBase::initPartition(const std::vector<unsigned int>& modules, bool hard)
+void PartitionSearch::initPartition(const std::vector<unsigned int>& modules, bool hard)
 {
   removeModules();
   setActiveNetworkFromLeafs();
@@ -721,7 +649,7 @@ InfomapBase& InfomapBase::initPartition(const std::vector<unsigned int>& modules
   // would otherwise score the leaves against the module network's terms, and its codelength
   // could come out one whole one-level codelength too low, even negative.
   // removeModules() above has just made the leaves root's children again, which is what
-  // initNetwork() reads. Skip it when the terms already describe the leaf network: the
+  // initObjectiveForNetwork() reads. Skip it when the terms already describe the leaf network: the
   // walk is over every leaf through the sibling chain, and paying it per trial costs
   // web-NotreDame --two-level --columnar ~2.5% for nothing.
   restoreLeafNetworkTerms();
@@ -748,13 +676,40 @@ InfomapBase& InfomapBase::initPartition(const std::vector<unsigned int>& modules
       ++nodeIndex;
     }
 
-    Console::detail(1, "hard-partitioned the network to {} nodes and {} links with codelength {}", numNodesInNewNetwork, numLinksInNewNetwork, io::stringify(*this));
+    Console::detail(1, "hard-partitioned the network to {} nodes and {} links with codelength {}", numNodesInNewNetwork, numLinksInNewNetwork, io::stringify(objective()));
   } else {
-    Console().status("Initial", fmt::format(FMT_STRING("codelength {}, {} top modules"), io::stringify(*this), numTopModules()));
+    Console().status("Initial", fmt::format(FMT_STRING("codelength {}, {} top modules"), io::stringify(objective()), numTopModules()));
   }
   m_hierarchicalCodelength = getCodelength();
+}
 
-  return *this;
+void PartitionSearch::restoreHardPartition()
+{
+  // Collect all leaf nodes in a separate sequence to be able to iterate independent of tree structure
+  std::vector<InfoNode*> leafNodes(numLeafNodes());
+  unsigned int leafIndex = 0;
+  for (InfoNode& node : m_root.infomapTree()) {
+    if (node.isLeaf()) {
+      leafNodes[leafIndex] = &node;
+      ++leafIndex;
+    }
+  }
+  // Expand all children
+  unsigned int numExpandedChildren = 0;
+  unsigned int numExpandedNodes = 0;
+  for (InfoNode* node : leafNodes) {
+    ++numExpandedNodes;
+    numExpandedChildren += node->expandChildren();
+    // A hard module directly under the root, as every one is under --no-infomap, stays a
+    // module. Replaced by its nodes there, the partition it was part of would be lost.
+    if (!node->parent->isRoot())
+      node->replaceWithChildren();
+  }
+
+  // Swap back original leaf nodes
+  m_originalLeafNodes.swap(m_leafNodes);
+
+  Console::detail(1, "expanded {} hard modules to {} original nodes", numExpandedNodes, numExpandedChildren);
 }
 
 } // namespace infomap

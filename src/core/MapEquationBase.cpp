@@ -22,14 +22,6 @@ void MapEquationBase::initNetwork(InfoNode& root)
   initSubNetwork(root);
 }
 
-void MapEquationBase::initSuperNetwork(InfoNode& root)
-{
-  nodeFlow_log_nodeFlow = 0.0;
-  for (InfoNode& node : root) {
-    nodeFlow_log_nodeFlow += infomath::plogp(node.data.enterFlow);
-  }
-}
-
 void MapEquationBase::calculateCodelengthTerms(const std::vector<ModuleFlowData>& moduleFlowData)
 {
   enter_log_enter = 0.0;

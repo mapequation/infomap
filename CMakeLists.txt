@@ -20,7 +20,7 @@ option(INFOMAP_ENABLE_TSAN "Enable the thread sanitizer (Clang only; excludes IN
 option(INFOMAP_FP_TRAPS "Trap invalid operations and division by zero in the C++ test runner." OFF)
 option(INFOMAP_BUILD_FUZZERS "Build libFuzzer harnesses for the network intake and full runs (Clang only)." OFF)
 option(INFOMAP_ENABLE_COVERAGE "Instrument for Clang source-based coverage (llvm-cov). Run via make coverage." OFF)
-option(INFOMAP_CHECK_INVARIANTS "Compile in the flow invariant checks (InfomapBase::checkInvariants). Always on with sanitizers, fuzzers or INFOMAP_MODE=debug." OFF)
+option(INFOMAP_CHECK_INVARIANTS "Compile in the flow invariant checks (PartitionSearch::checkInvariants). Always on with sanitizers, fuzzers or INFOMAP_MODE=debug." OFF)
 option(INFOMAP_FAULT_INJECTION "Compile in the test-only fault injection hooks (utils/FaultInjection.h). Always on with sanitizers, TSan or INFOMAP_MODE=debug." OFF)
 option(INFOMAP_NATIVE_ARCH "Enable -march=native, LTO, and loop unrolling for the host CPU. Produces non-portable binaries; opt-in for local builds only." OFF)
 set(INFOMAP_MODE "release" CACHE STRING "Build mode shared with the Make-based native build policy.")
@@ -399,7 +399,7 @@ if(BUILD_TESTING)
     if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
         target_compile_options(infomap_cpp_lifecycle_tests PRIVATE -fno-access-control)
         target_compile_options(infomap_cpp_partition_tests PRIVATE -fno-access-control)
-        # Reaches InfomapBase::calcCodelengthOnTree (private) to recompute a
+        # Reaches PartitionSearch::calcCodelengthOnTree (private) to recompute a
         # partition from scratch and compare against the tracked codelength.
         target_compile_options(infomap_cpp_map_equation_invariants_tests PRIVATE -fno-access-control)
     endif()

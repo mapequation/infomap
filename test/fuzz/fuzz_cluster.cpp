@@ -308,7 +308,7 @@ void checkKeepsPartition(infomap::InfomapWrapper& im, const Options& options, co
       given[partition.nodeIds[i]] = { partition.moduleIds[i], 1 };
   } else {
     unsigned int numNotInNetwork = 0;
-    for (const auto& nodePath : im.normalizeTreePaths(clusterMap.treePaths(), numNotInNetwork)) {
+    for (const auto& nodePath : im.m_search.normalizeTreePaths(clusterMap.treePaths(), numNotInNetwork)) {
       given[nodePath.first] = nodePath.second;
       ++rows[nodePath.first];
     }
@@ -487,7 +487,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     const bool leafUnderRoot = std::any_of(leaves.begin(), leaves.end(), [](const Leaf& leaf) { return leaf.path.size() == 1; });
     const char* shape = leafUnderRoot ? " (a leaf sits directly under the root)" : "";
     const double reported = im.codelength();
-    const double recomputed = im.calcCodelengthOnTree(im.root(), true);
+    const double recomputed = im.m_search.calcCodelengthOnTree(im.root(), true);
     if (!sameCodelength(reported, recomputed))
       throw Finding("reported codelength " + formatCodelength(reported) + " but the finished tree scores " + formatCodelength(recomputed) + shape);
 

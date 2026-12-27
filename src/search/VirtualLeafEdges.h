@@ -10,8 +10,8 @@
 #ifndef VIRTUAL_LEAF_EDGES_H_
 #define VIRTUAL_LEAF_EDGES_H_
 
-#include "InfoEdge.h"
-#include "InfoNode.h"
+#include "../core/InfoEdge.h"
+#include "../core/InfoNode.h"
 #include "../network/StateNetwork.h"
 
 #include <cstdint>

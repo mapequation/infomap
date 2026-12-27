@@ -99,7 +99,7 @@ private:
 };
 
 /**
- * Pre processing depth first iterator that explores sub-Infomap instances
+ * Pre processing depth first iterator
  */
 template <typename NodePointerType>
 class TreeIterator : public NodeIteratorBase<NodePointerType> {
@@ -128,11 +128,6 @@ public:
   TreeIterator& operator++()
   {
     NodePointerType curr = m_current;
-    NodePointerType infomapRoot = curr->getInfomapRoot();
-    if (infomapRoot != nullptr) {
-      curr = infomapRoot;
-    }
-
     if (curr->firstChild != nullptr) {
       m_current = curr->firstChild;
       ++m_depth;
