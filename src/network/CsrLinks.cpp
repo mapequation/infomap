@@ -8,9 +8,50 @@
  ******************************************************************************/
 
 #include "CsrLinks.h"
+#include "../utils/format.h"
+
 #include <algorithm>
+#include <cmath>
+#include <stdexcept>
 
 namespace infomap {
+
+namespace {
+
+  // The positions of the links, ordered by source, target and arrival. A counting sort by
+  // source keeps the arrival order and leaves only the links of each node to sort. Sorting
+  // positions and not links takes a quarter of the memory, and one sort of them all would
+  // jump around the whole array on every comparison.
+  std::vector<unsigned int> sortedOrder(const std::vector<LinkTriple>& links, unsigned int numNodes)
+  {
+    std::vector<unsigned int> rowStart(static_cast<std::size_t>(numNodes) + 1, 0);
+    for (const auto& link : links)
+      ++rowStart[link.source + 1];
+    for (unsigned int i = 0; i < numNodes; ++i)
+      rowStart[i + 1] += rowStart[i];
+
+    std::vector<unsigned int> order(links.size());
+    std::vector<unsigned int> next(rowStart.begin(), rowStart.end() - 1);
+    for (std::size_t i = 0; i < links.size(); ++i)
+      order[next[links[i].source]++] = static_cast<unsigned int>(i);
+
+    for (unsigned int s = 0; s < numNodes; ++s) {
+      std::sort(order.begin() + rowStart[s], order.begin() + rowStart[s + 1], [&links](unsigned int a, unsigned int b) {
+        return links[a].target != links[b].target ? links[a].target < links[b].target : a < b;
+      });
+    }
+    return order;
+  }
+
+} // namespace
+
+void requireLinkWeight(unsigned int source, unsigned int target, double weight)
+{
+  if (!std::isfinite(weight) || weight < 0) {
+    throw std::invalid_argument(
+        fmt::format(FMT_STRING("Link weight must be finite and non-negative, got {} for link ({}, {})"), weight, source, target));
+  }
+}
 
 NodeIndexer::NodeIndexer(const std::vector<unsigned int>& nodeIds)
     : m_nodeIds(nodeIds)
@@ -41,8 +82,27 @@ void CsrLinks::start(unsigned int numNodes, std::size_t maxNumLinks)
 
 void CsrLinks::finish()
 {
-  endRowsBefore(static_cast<unsigned int>(m_offsets.size()) - 1);
+  endRows();
   m_flows.assign(m_targets.size(), 0.0);
+}
+
+unsigned int CsrLinks::buildFrom(std::vector<LinkTriple>& links, unsigned int numNodes)
+{
+  const auto order = sortedOrder(links, numNodes);
+  start(numNodes, links.size());
+  unsigned int numSelfLinks = 0;
+  for (std::size_t i = 0; i < order.size();) {
+    const auto& link = links[order[i]];
+    double weight = link.weight;
+    for (++i; i < order.size() && links[order[i]].source == link.source && links[order[i]].target == link.target; ++i)
+      weight += links[order[i]].weight;
+    if (link.source == link.target)
+      ++numSelfLinks;
+    add(link.source, link.target, weight);
+  }
+  endRows();
+  std::vector<LinkTriple>().swap(links);
+  return numSelfLinks;
 }
 
 void CsrLinks::clear()

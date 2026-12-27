@@ -1769,12 +1769,6 @@ class Network(StateNetwork):
     def generateStateNetworkFromMultilayer(self):
         return _infomap.Network_generateStateNetworkFromMultilayer(self)
 
-    def generateStateNetworkFromMultilayerWithInterLinks(self):
-        return _infomap.Network_generateStateNetworkFromMultilayerWithInterLinks(self)
-
-    def generateStateNetworkFromMultilayerWithSimulatedInterLinks(self):
-        return _infomap.Network_generateStateNetworkFromMultilayerWithSimulatedInterLinks(self)
-
     def addMultilayerNode(self, *args):
         return _infomap.Network_addMultilayerNode(self, *args)
 
@@ -1869,21 +1863,6 @@ class Network(StateNetwork):
 
 # Register Network in _infomap:
 _infomap.Network_swigregister(Network)
-class LayerNode(object):
-    thisown = property(lambda x: x.this.own(), lambda x, v: x.this.own(v), doc="The membership flag")
-    __repr__ = _swig_repr
-    layer = property(_infomap.LayerNode_layer_get, _infomap.LayerNode_layer_set)
-    node = property(_infomap.LayerNode_node_get, _infomap.LayerNode_node_set)
-
-    def __init__(self, layer=0, node=0):
-        _infomap.LayerNode_swiginit(self, _infomap.new_LayerNode(layer, node))
-
-    def __lt__(self, other):
-        return _infomap.LayerNode___lt__(self, other)
-    __swig_destroy__ = _infomap.delete_LayerNode
-
-# Register LayerNode in _infomap:
-_infomap.LayerNode_swigregister(LayerNode)
 class map_uint_uint(object):
     thisown = property(lambda x: x.this.own(), lambda x, v: x.this.own(v), doc="The membership flag")
     __repr__ = _swig_repr

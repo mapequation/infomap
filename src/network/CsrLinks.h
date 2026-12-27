@@ -23,6 +23,10 @@ struct LinkTriple {
   double weight;
 };
 
+// Throws std::invalid_argument unless the weight is finite and not negative. Any other
+// weight makes the flow meaningless, without an error anywhere.
+void requireLinkWeight(unsigned int source, unsigned int target, double weight);
+
 /**
  * The index of a node id among ascending ids. Looks ids up in a table when they are dense
  * enough, since a binary search for each end of each link mispredicts its way through them.
@@ -58,9 +62,15 @@ public:
     m_targets.push_back(target);
     m_weights.push_back(weight);
   }
+  // Ends the rows. The links have no flow.
+  void endRows() { endRowsBefore(static_cast<unsigned int>(m_offsets.size()) - 1); }
   // Ends the rows and gives every link zero flow. The flows are not allocated until then,
   // so that what the links are built from can be released first.
   void finish();
+
+  // Builds the rows, without flow, of links given by node index in the order they came, and
+  // frees them. Parallel links are summed in that order. Returns the number of self-links.
+  unsigned int buildFrom(std::vector<LinkTriple>& links, unsigned int numNodes);
 
   // Remove the links but keep their memory for the next build
   void clear();

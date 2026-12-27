@@ -162,16 +162,9 @@ protected:
   bool m_higherOrderInputMethodCalled = false;
   NodeMap m_nodes; // Nodes indexed by state id (equal physical id for first-order networks)
   // --- Link build representations (one active per instance) ---
-  NodeLinkMap m_nodeLinkMap; // mode B (multilayer) build rep
-  std::vector<LinkTriple> m_linkBuffer; // mode A (first-order) build rep
+  NodeLinkMap m_nodeLinkMap; // mode B, once a link has been removed: found and changed one by one
+  std::vector<LinkTriple> m_linkBuffer; // mode A, links only added
   bool m_useMapBuild = false; // true => mode B
-  // Multilayer layer networks are entered through the flat buffer (mode A), which is
-  // far cheaper per link than the nested map, and turned into the map (mode B) only
-  // when the expansion reads it (ensureMapBuild). Mode B summed each source's
-  // out-weight in arrival order, so finalize keeps those sums for ensureMapBuild,
-  // and the map comes out bit-identical to one built link by link.
-  bool m_keepArrivalOutWeights = false;
-  std::vector<double> m_arrivalOutWeights; // by node index, valid from finalize to ensureMapBuild
   bool m_linksFinalized = false;
   // --- Consumed representation (valid after finalizeLinks) ---
   std::vector<unsigned int> m_nodeIds; // ascending; index->id
@@ -293,11 +286,8 @@ public:
   unsigned int numNodes() const { return static_cast<unsigned int>(m_nodes.size()); }
   unsigned int numPhysicalNodes() const { return m_numPhysicalNodesFound; }
 #ifndef SWIG
-  // Mode B (multilayer) build representation, consumed only by the multilayer
-  // expansion in Network. Hidden from the bindings: external callers read links
-  // through getLinks()/getLinkResults(), which now serve the consumed CSR store.
-  const NodeLinkMap& nodeLinkMap() const { return m_nodeLinkMap; }
-  NodeLinkMap& nodeLinkMap() { return m_nodeLinkMap; }
+  // Empty for first-order networks once their input is processed
+  const IdMap<PhysNode>& physicalNodes() const { return m_physNodes; }
 #endif
 
 #ifndef SWIG
@@ -335,6 +325,10 @@ public:
       for (unsigned int e = m_links.rowBegin(s); e < m_links.rowEnd(s); ++e)
         fn(s, m_links.target(e), m_links.weight(e), m_links.flow(e));
   }
+  // Whether the network has any links, in whichever form
+  bool haveStoredLinks() const { return m_useMapBuild || m_implicitLinks || !m_linkBuffer.empty() || !m_links.empty(); }
+  // Give a network without links the ones that a factored form stands for
+  void setImplicitLinks(std::unique_ptr<ImplicitLinks::Build> build, unsigned long long numLinks, unsigned int numSelfLinks);
   // Whether the links are kept in factored form (see ImplicitLinks)
   bool haveImplicitLinks() const { return m_implicitLinks != nullptr; }
   const ImplicitLinks& implicitLinks() const { return *m_implicitLinks; }

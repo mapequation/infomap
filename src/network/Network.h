@@ -14,6 +14,7 @@
 #ifndef SWIG
 #include "ClusterMap.h"
 #include "InputFile.h"
+#include "MultilayerExpansion.h"
 #endif
 #include "StateNetwork.h"
 
@@ -27,7 +28,6 @@
 
 namespace infomap {
 
-struct LayerNode;
 class NetworkIntakeAdapter;
 
 class Network : public StateNetwork {
@@ -35,8 +35,9 @@ class Network : public StateNetwork {
 
 private:
   // Multilayer
-  std::map<unsigned int, Network> m_networks; // intra-layer links
-  std::map<LayerNode, std::map<unsigned int, double>> m_interLinks;
+#ifndef SWIG
+  MultilayerInput m_multilayerInput; // until the state network is made from it
+#endif
   // { layer -> { physId -> stateId }}
   std::map<unsigned int, std::map<unsigned int, unsigned int>> m_layerNodeToStateId;
   // The same map flattened into a hash table, which addMultilayerNode looks up for
@@ -49,7 +50,6 @@ private:
   }
   unsigned int m_numInterLayerLinks = 0;
   unsigned int m_numIntraLayerLinks = 0;
-  unsigned int m_maxNodeIdInIntraLayerNetworks = 0;
 
   unsigned int m_multilayerStateIdBitShift = 0;
 
@@ -125,8 +125,6 @@ public:
 
   void postProcessInputData();
   void generateStateNetworkFromMultilayer();
-  void generateStateNetworkFromMultilayerWithInterLinks();
-  void generateStateNetworkFromMultilayerWithSimulatedInterLinks();
 
   /**
    * Create state node corresponding to this multilayer node if not already exist
@@ -153,16 +151,6 @@ public:
                           const std::vector<unsigned int>& targetNodeIds,
                           const std::vector<double>& weights);
 
-private:
-  void generateStateNetworkFromMultilayerWithSimulatedInterLinksBasedOnLayerSimilarity();
-  void generateStateNetworkFromMultilayerWithSimulatedInterLinksBasedOnNodeStrength();
-  // Keep the links of that state network in factored form (see StateNetwork::ImplicitLinks)
-  // instead of adding them one by one. False if it has no such form: nothing is entered then,
-  // apart from state nodes the expansion creates too, with the same ids.
-  bool generateImplicitStateNetworkFromMultilayer();
-  void generateStateNetworkFromMultilayerWithSimulatedInterLinksBasedOnNodeStrengthRegularized();
-
-public:
   /**
    * Create an intra-layer link
    */
@@ -194,24 +182,7 @@ private:
   const unsigned int* findMultilayerNode(unsigned int layerId, unsigned int physicalId) const;
   unsigned int registerMultilayerNode(StateNode& stateNode, unsigned int layerId, unsigned int physicalId, double weight);
 
-  // The links from a physical node in one layer, null if it has none there. Only valid during
-  // the expansion, which holds the layer networks as nested maps.
-  const OutLinkMap* intraLayerOutLinks(unsigned int layer, unsigned int physId) const;
-  // Add an inter-layer link from the state node, spread over the links its physical node has
-  // in the target layer in proportion to their weights
-  void spreadInterLayerLink(unsigned int stateId, unsigned int physId, unsigned int targetLayer, double weight);
-
   void printSummary();
-};
-
-struct LayerNode {
-  unsigned int layer, node;
-  explicit LayerNode(unsigned int layer = 0, unsigned int node = 0) : layer(layer), node(node) {}
-
-  bool operator<(const LayerNode other) const
-  {
-    return layer == other.layer ? node < other.node : layer < other.layer;
-  }
 };
 
 } // namespace infomap

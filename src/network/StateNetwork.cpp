@@ -170,17 +170,8 @@ std::pair<IdMap<std::string>::iterator, bool> StateNetwork::addName(unsigned int
 
 bool StateNetwork::addLink(unsigned int sourceId, unsigned int targetId, double weight)
 {
-  // Reject ill-defined weights at ingestion. Link weights feed a flow
-  // distribution, so negative, NaN and infinite values are never valid for the
-  // map equation -- without this guard the engine silently computes a
-  // meaningless result. Zero is well-defined (no flow) and stays allowed; it is
-  // filtered by the weight threshold below. This is the single funnel for the
-  // in-memory API, file parsing and multilayer expansion, so the language
-  // bindings (R, JS, native CLI) no longer need to re-implement the check.
-  if (!std::isfinite(weight) || weight < 0) {
-    throw std::invalid_argument(
-        fmt::format(FMT_STRING("Link weight must be finite and non-negative, got {} for link ({}, {})"), weight, sourceId, targetId));
-  }
+  // Every link comes this way, from a file as well as from the bindings
+  requireLinkWeight(sourceId, targetId, weight);
 
   // weight is finite and >= 0 past the guard above, so this drops zero-weight
   // links (no flow) and anything below the configured threshold.
@@ -206,10 +197,10 @@ bool StateNetwork::addLink(unsigned int sourceId, unsigned int targetId, double 
   m_totals.sumLinkWeight += weight;
 
   if (m_useMapBuild) {
-    return addLinkToMap(sourceId, targetId, weight); // mode B (multilayer)
+    return addLinkToMap(sourceId, targetId, weight); // mode B
   }
 
-  // mode A (first-order): deferred storage -- append now, aggregate in
+  // mode A: deferred storage -- append now, aggregate in
   // finalizeLinks(). New-vs-aggregated isn't known until then, so the return
   // value becomes "accepted" (passed the filters above) rather than "new unique".
   reopenLinks(); // re-entered build (e.g. accumulate=true read, addLink after run)
@@ -219,9 +210,7 @@ bool StateNetwork::addLink(unsigned int sourceId, unsigned int targetId, double 
 
 bool StateNetwork::addLinkToMap(unsigned int sourceId, unsigned int targetId, double weight)
 {
-  // Mode B (multilayer): eager aggregation into the nested map, exactly as the
-  // pre-CSR build did. Multilayer expansion reads this map and outWeights()
-  // mid-build, so both must stay populated with the original arrival-order sums.
+  // Mode B: summed into the nested map at once
   reopenLinks();
 
   ++m_totals.numLinks;
@@ -380,7 +369,7 @@ bool StateNetwork::undirectedToDirected()
     return false;
   }
   // Reads/extends the nested map; materialize it from CSR for mode-A networks
-  // (no-op for the multilayer sub-networks that already build the map).
+  // (no-op if the network is held in the map already).
   ensureMapBuild();
   std::deque<StateLink> oppositeLinks;
   for (auto& linkIt : m_nodeLinkMap) {
@@ -435,8 +424,6 @@ void StateNetwork::clear()
 {
   m_nodes.clear();
   m_knownNodeIds.clear();
-  m_keepArrivalOutWeights = false;
-  std::vector<double>().swap(m_arrivalOutWeights);
   NodeLinkMap().swap(m_nodeLinkMap);
   std::vector<LinkTriple>().swap(m_linkBuffer);
   std::vector<unsigned int>().swap(m_nodeIds);
@@ -589,9 +576,9 @@ void StateNetwork::finalizeLinks()
   if (m_implicitLinks) {
     buildImplicitLinks(); // the links stay in factored form
   } else if (m_useMapBuild) {
-    buildLinksFromMap(); // mode B (multilayer): sorted and aggregated already
+    buildLinksFromMap(); // mode B: sorted and aggregated already
   } else {
-    buildLinksFromBuffer(); // mode A (first-order): sort and merge the flat buffer
+    buildLinksFromBuffer(); // mode A: sort and merge the flat buffer
   }
   m_linksFinalized = true;
   m_nodes.compact();
@@ -611,82 +598,24 @@ std::vector<unsigned int> StateNetwork::sortedNodeIds() const
 
 void StateNetwork::buildLinksFromBuffer()
 {
-  // The endpoints are first replaced by their node indices in place, as the buffer is
-  // consumed here. Every link endpoint was added as a node with the link.
-  auto& buf = m_linkBuffer;
-  const auto numNodes = static_cast<unsigned int>(m_nodeIds.size());
+  // The endpoints are replaced by their node indices in place, as the buffer is consumed
+  // here. Every link endpoint was added as a node with the link.
+  const std::size_t numAdded = m_linkBuffer.size();
   {
     const NodeIndexer indexOf(m_nodeIds);
-    for (auto& link : buf) {
+    for (auto& link : m_linkBuffer) {
       link.source = indexOf(link.source);
       link.target = indexOf(link.target);
     }
   }
-
-  if (m_keepArrivalOutWeights) {
-    m_arrivalOutWeights.assign(numNodes, 0.0);
-    for (const auto& link : buf) {
-      m_arrivalOutWeights[link.source] += link.weight;
-    }
-  }
-
-  // Order the links by (source, target, arrival) through an index permutation, 4 B/link
-  // instead of sorting the 16-byte triples. A counting sort by source, which keeps arrival
-  // order, leaves only each node's own links to sort by target. A global comparison sort
-  // jumps around the whole buffer on every comparison, and was most of this function's time
-  // on large networks.
-  const std::size_t numTriples = buf.size();
-  std::vector<unsigned int> rowStart(static_cast<std::size_t>(numNodes) + 1, 0);
-  for (const auto& link : buf) {
-    ++rowStart[link.source + 1];
-  }
-  for (unsigned int i = 0; i < numNodes; ++i) {
-    rowStart[i + 1] += rowStart[i];
-  }
-  std::vector<unsigned int> order(numTriples);
-  {
-    std::vector<unsigned int> next(rowStart.begin(), rowStart.end() - 1);
-    for (std::size_t i = 0; i < numTriples; ++i) {
-      order[next[buf[i].source]++] = static_cast<unsigned int>(i);
-    }
-  }
-  for (unsigned int s = 0; s < numNodes; ++s) {
-    std::sort(order.begin() + rowStart[s], order.begin() + rowStart[s + 1], [&buf](unsigned int a, unsigned int b) {
-      if (buf[a].target != buf[b].target) return buf[a].target < buf[b].target;
-      return a < b; // the weights of parallel links are summed in arrival order
-    });
-  }
-
-  m_links.start(numNodes, numTriples);
-  unsigned int numSelfLinks = 0;
-  for (std::size_t k = 0; k < numTriples;) {
-    const auto& link = buf[order[k]];
-    double weight = link.weight;
-    for (++k; k < numTriples && buf[order[k]].source == link.source && buf[order[k]].target == link.target; ++k) {
-      weight += buf[order[k]].weight;
-    }
-    if (link.source == link.target) {
-      ++numSelfLinks;
-    }
-    m_links.add(link.source, link.target, weight);
-  }
-
-  // Free what the links are built from before finish() sizes the flow array, to keep the
-  // transient peak down.
-  std::vector<LinkTriple>().swap(m_linkBuffer);
-  std::vector<unsigned int>().swap(order);
-  std::vector<unsigned int>().swap(rowStart);
+  // addLink counted every self-link occurrence. Parallel self-links are merged here, so
+  // count them the way numLinks counts links.
+  m_totals.numSelfLinks = m_links.buildFrom(m_linkBuffer, static_cast<unsigned int>(m_nodeIds.size()));
   m_links.finish();
-
   m_totals.numLinks = m_links.numLinks();
-  m_totals.numAggregatedLinks = static_cast<unsigned int>(numTriples) - m_totals.numLinks;
-  // addLink counted every self-link occurrence. Parallel self-links have just been
-  // merged, so count them the way numLinks counts links: two parallel self-loops
-  // on a node with no other links made sumDegree() 0, and three made it wrap around.
-  m_totals.numSelfLinks = numSelfLinks;
+  m_totals.numAggregatedLinks = static_cast<unsigned int>(numAdded) - m_totals.numLinks;
 
-  // The out-weights are deliberately not derived here: first-order consumers don't read
-  // them. Leaving them empty avoids a ~per-source std::map.
+  // Derived when they are read, which first-order networks never do
   m_outWeights.clear();
 }
 
@@ -707,6 +636,21 @@ void StateNetwork::buildLinksFromMap()
       m_links.flow(e++) = link.second.flow;
     }
   }
+}
+
+void StateNetwork::setImplicitLinks(std::unique_ptr<ImplicitLinks::Build> build, unsigned long long numLinks, unsigned int numSelfLinks)
+{
+  m_implicitLinks = std::make_shared<ImplicitLinks>();
+  m_implicitLinks->build = std::move(build);
+  m_implicitLinks->numLinks = numLinks;
+  // The counts of the links the factored form stands for, as adding them one by one gives
+  m_totals.numLinks = static_cast<unsigned int>(std::min<unsigned long long>(numLinks, std::numeric_limits<unsigned int>::max()));
+  m_totals.numAggregatedLinks = 0;
+  m_totals.numSelfLinksFound += numSelfLinks;
+  m_totals.numSelfLinks = numSelfLinks;
+  m_linksFinalized = false;
+  // Their weights are summed where the arrays of the factored form are built
+  finalizeLinks();
 }
 
 void StateNetwork::buildImplicitLinks()
@@ -821,8 +765,7 @@ void StateNetwork::ensureMapBuild()
 {
   // Materialize the nested map (mode B) from the consumed CSR so the map-based
   // mutation APIs (removeLink, undirectedToDirected) work on a mode-A network.
-  // No-op when already building the map (e.g. multilayer sub-networks), so those
-  // paths are unchanged. The network then stays in map-build mode; a later
+  // No-op when already building the map. The network then stays in map-build mode; a later
   // finalizeLinks() rebuilds the CSR via buildLinksFromMap().
   if (m_useMapBuild) {
     return;
@@ -832,7 +775,6 @@ void StateNetwork::ensureMapBuild()
   useUndirectedLinkView(false); // the map holds the links as entered
   NodeLinkMap().swap(m_nodeLinkMap);
   m_outWeights.clear();
-  const bool haveArrivalOutWeights = m_arrivalOutWeights.size() == m_nodeIds.size();
   // Ids come in ascending order, so each insertion goes at the end: hinted, it
   // takes constant time instead of a walk down the tree.
   for (unsigned int s = 0; s < m_nodeIds.size(); ++s) {
@@ -848,10 +790,8 @@ void StateNetwork::ensureMapBuild()
       outLinks.emplace_hint(outLinks.end(), m_nodeIds[m_links.target(e)], linkData);
       outWeight += m_links.weight(e);
     }
-    m_outWeights.emplace_hint(m_outWeights.end(), srcId, haveArrivalOutWeights ? m_arrivalOutWeights[s] : outWeight);
+    m_outWeights.emplace_hint(m_outWeights.end(), srcId, outWeight);
   }
-  std::vector<double>().swap(m_arrivalOutWeights);
-  m_keepArrivalOutWeights = false;
   m_useMapBuild = true;
   m_linksFinalized = false; // map is now the build rep; CSR will be rebuilt on finalize
 }
