@@ -81,6 +81,10 @@ struct OldSideTerms {
   double curEnter, curExit, curFlow; // current.data, cached to keep the hoisted delta self-contained
   // The change in the old module's terms when the node leaves it
   double deltaEnterLogEnter, deltaExitLogExit, deltaFlowLogFlow;
+  // For an objective with more terms: what they are for the old module without the node, and
+  // the least that they add to the change of the codelength, whichever module the node moves to
+  double ownTerm = 0.0;
+  double leastOwnDelta = 0.0;
 };
 
 /**
@@ -409,7 +413,7 @@ INFOMAP_HOT OldSideTerms MapEquation<FlowDataType, DeltaFlowDataType>::hoistOldS
                           oldModule.exitFlow - node.exitFlow + deltaEnterExitOldModule,
                           oldModule.exitFlow + oldModule.flow - node.exitFlow - node.flow + deltaEnterExitOldModule);
 
-  return OldSideTerms { deltaEnterExitOldModule, node.enterFlow, node.exitFlow, node.flow, after.enterLogEnter - oldModule.terms.enterLogEnter, after.exitLogExit - oldModule.terms.exitLogExit, after.flowLogFlow - oldModule.terms.flowLogFlow };
+  return OldSideTerms { deltaEnterExitOldModule, node.enterFlow, node.exitFlow, node.flow, after.enterLogEnter - oldModule.terms.enterLogEnter, after.exitLogExit - oldModule.terms.exitLogExit, after.flowLogFlow - oldModule.terms.flowLogFlow, 0.0, 0.0 };
 }
 
 template <typename FlowDataType, typename DeltaFlowDataType>
@@ -465,7 +469,7 @@ INFOMAP_HOT inline double MapEquation<FlowDataType, DeltaFlowDataType>::lowerBou
       : infomath::plogpGrowthUpperBound(newModule.exitFlow, newModule.terms.exitLogExit, exitGrowth);
   const double deltaFlowLogFlow = infomath::plogpGrowthLowerBound(newModule.exitFlow + newModule.flow, newModule.terms.flowLogFlow, exitGrowth + oldSide.curFlow);
 
-  return deltaEnter - (oldSide.deltaEnterLogEnter + deltaEnterLogEnter) - (oldSide.deltaExitLogExit + deltaExitLogExit) + (oldSide.deltaFlowLogFlow + deltaFlowLogFlow);
+  return deltaEnter - (oldSide.deltaEnterLogEnter + deltaEnterLogEnter) - (oldSide.deltaExitLogExit + deltaExitLogExit) + (oldSide.deltaFlowLogFlow + deltaFlowLogFlow) + oldSide.leastOwnDelta;
 }
 
 template <typename FlowDataType, typename DeltaFlowDataType>
@@ -487,7 +491,7 @@ INFOMAP_HOT inline void MapEquation<FlowDataType, DeltaFlowDataType>::lowerBound
   const Pair curExit { oldSide.curExit, oldSide.curExit };
   const Pair curFlow { oldSide.curFlow, oldSide.curFlow };
   const Pair deltaEnterExitOld { oldSide.deltaEnterExitOld, oldSide.deltaEnterExitOld };
-  const double oldTerm = oldSide.deltaFlowLogFlow - oldSide.deltaEnterLogEnter - oldSide.deltaExitLogExit;
+  const double oldTerm = oldSide.deltaFlowLogFlow - oldSide.deltaEnterLogEnter - oldSide.deltaExitLogExit + oldSide.leastOwnDelta;
   const Pair oldTerms { oldTerm, oldTerm };
 
   for (unsigned int k = 0; k < count; k += 2) {

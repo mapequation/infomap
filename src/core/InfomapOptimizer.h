@@ -417,8 +417,8 @@ inline bool InfomapOptimizer<BiasedMapEquation>::implementsObjectiveParameters()
 template <>
 inline bool InfomapOptimizer<MetaMapEquation>::shouldUseInnerParallelization() const
 {
-  // MetaMapEquation's delta evaluation mutates shared metadata state while
-  // testing moves, so the lock-free inner parallel loop is not thread-safe.
+  // MetaMapEquation keeps metadata per module that is updated together with
+  // accepted moves; keep it on the serial path for now.
   return false;
 }
 
