@@ -8,6 +8,7 @@
  ******************************************************************************/
 
 #include "InfomapBase.h"
+#include "ResultTables.h"
 #include "RunReports.h"
 #include "RunSession.h"
 #include "RunSummary.h"
@@ -86,7 +87,7 @@ void InfomapBase::run(Network& network)
 
   TimingRegistry timing;
   Stopwatch totalTimer(true);
-  RunSession runSession(m_search, m_runControl, { network, m_initialPartition, m_inputIdentityFromRead }, m_run, timing);
+  RunSession runSession(m_search, m_runControl, { network, m_initialPartition, m_networkSource.identity() }, m_run, timing);
   const auto result = runSession.run();
   m_run.elapsedTime.stop();
   m_run.endDate = Date();
@@ -102,21 +103,7 @@ void InfomapBase::run(Network& network)
 
 std::map<unsigned int, std::vector<unsigned int>> InfomapBase::getMultilevelModules(bool states)
 {
-  if (getConfig().haveMemory() && !states) {
-    throw std::runtime_error("Cannot get multilevel modules on higher-order network without states.");
-  }
-  unsigned int maxDepth = maxTreeDepth();
-  unsigned int numModuleLevels = maxDepth - 1;
-  std::map<unsigned int, std::vector<unsigned int>> modules;
-  if (maxDepth < 2) return modules;
-  for (unsigned int level = 1; level <= numModuleLevels; ++level) {
-    for (auto it(iterLeafNodes(static_cast<int>(level))); !it.isEnd(); ++it) {
-      auto& node = *it;
-      auto nodeId = states ? node.stateId : node.physicalId;
-      modules[nodeId].push_back(it.moduleId());
-    }
-  }
-  return modules;
+  return multilevelModulesByNode(result(), states);
 }
 
 std::ostream& operator<<(std::ostream& out, const InfomapBase& infomap)

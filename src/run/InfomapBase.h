@@ -18,6 +18,7 @@
 #include "../io/RunRecord.h"
 #include "../network/ClusterMap.h"
 #include "../network/Network.h"
+#include "../network/NetworkSource.h"
 #include "../search/PartitionSearch.h"
 #include "../search/RunControl.h"
 #include "../utils/Date.h"
@@ -463,13 +464,8 @@ protected:
 #ifndef SWIG
   RunRecord m_run;
 #endif
-  // The files that the wrapper's readInputData has read, since the bindings never set networkFile
-  std::vector<std::string> m_readInputPaths;
-  // Hashed when the file was read, not when the run starts: a file edited in
-  // between must not be hashed in the name of a partition built from the old
-  // content. Dropped by any in-memory build call (InfomapWrapper).
-  InputIdentity m_inputIdentityFromRead;
-  bool m_networkHasInMemoryContent = false;
+  // Kept by InfomapWrapper, through which the bindings build the network
+  NetworkSource m_networkSource;
 
   std::string m_initialParameters;
   std::string m_currentParameters;

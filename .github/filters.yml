@@ -121,6 +121,7 @@ python-swig:
   - "src/core/InfoEdge.h"
   - "src/core/InfoNode.h"
   - "src/run/InfomapBase.h"
+  - "src/run/ResultTables.h"
   - "src/network/StateNetwork.h"
   - "src/core/iterators/InfomapIterator.h"
   - "src/io/Config.h"
