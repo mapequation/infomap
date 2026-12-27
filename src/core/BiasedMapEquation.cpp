@@ -82,10 +82,10 @@ double BiasedMapEquation::getEntropyBiasCorrection() const
 void BiasedMapEquation::print(std::ostream& out) const
 {
   out << indexCodelength << " + " << moduleCodelength;
-  if (preferredNumModules != 0) {
+  if (m_parameters.preferredNumModules != 0) {
     out << " + " << biasedCost;
   }
-  if (useEntropyBiasCorrection) {
+  if (m_parameters.useEntropyBiasCorrection) {
     out << " + " << getEntropyBiasCorrection();
   }
   out << " = " << io::toPrecision(getCodelength());
@@ -98,9 +98,9 @@ void BiasedMapEquation::print(std::ostream& out) const
 void BiasedMapEquation::init(const Config& config)
 {
   Base::init(config);
-  preferredNumModules = config.preferredNumberOfModules;
-  useEntropyBiasCorrection = config.entropyBiasCorrection;
-  entropyBiasCorrectionMultiplier = config.entropyBiasCorrectionMultiplier;
+  m_parameters.preferredNumModules = config.preferredNumberOfModules;
+  m_parameters.useEntropyBiasCorrection = config.entropyBiasCorrection;
+  m_parameters.entropyBiasCorrectionMultiplier = config.entropyBiasCorrectionMultiplier;
 }
 
 void BiasedMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
@@ -121,8 +121,8 @@ void BiasedMapEquation::initPartitionFromModules(std::vector<InfoNode*>& nodes, 
 
 double BiasedMapEquation::calcNumModuleCost(unsigned int numModules) const
 {
-  if (preferredNumModules == 0) return 0;
-  int deltaNumModules = static_cast<int>(numModules) - static_cast<int>(preferredNumModules);
+  if (m_parameters.preferredNumModules == 0) return 0;
+  int deltaNumModules = static_cast<int>(numModules) - static_cast<int>(m_parameters.preferredNumModules);
   return 1 * std::abs(deltaNumModules);
 }
 
@@ -144,14 +144,14 @@ double BiasedMapEquation::bitsPerFreeParameter() const
 {
   if (m_totalDegree <= 0)
     return 0;
-  return entropyBiasCorrectionMultiplier / (2 * m_totalDegree * LOG_2);
+  return m_parameters.entropyBiasCorrectionMultiplier / (2 * m_totalDegree * LOG_2);
 }
 
 double BiasedMapEquation::calcIndexEntropyBiasCorrection(unsigned int numModules) const
 {
   // One codeword per module, so numModules - 1 free parameters -- and none at all
   // for a single module, whose index codebook is never used.
-  if (!useEntropyBiasCorrection)
+  if (!m_parameters.useEntropyBiasCorrection)
     return 0;
   const double numCodewords = static_cast<double>(numModules);
   return bitsPerFreeParameter() * std::max(numCodewords - 1, 0.0);
@@ -167,7 +167,7 @@ double BiasedMapEquation::calcModuleEntropyBiasCorrection(unsigned int numModule
   // serve. The single exception is impossible by construction rather than
   // unobserved -- one module holding the whole network can never be exited, so
   // that codeword does not exist and the partition has one parameter less.
-  if (!useEntropyBiasCorrection)
+  if (!m_parameters.useEntropyBiasCorrection)
     return 0;
   const double numParameters = numModules == 1 ? std::max(m_numNodes - 1.0, 0.0) : m_numNodes;
   return bitsPerFreeParameter() * numParameters;
@@ -218,7 +218,7 @@ double BiasedMapEquation::calcCodebookFreeParameters(const InfoNode& parent) con
 double BiasedMapEquation::calcCodelengthOnModuleOfModules(const InfoNode& parent) const
 {
   double L = Base::calcCodelengthOnModuleOfModules(parent);
-  if (!useEntropyBiasCorrection)
+  if (!m_parameters.useEntropyBiasCorrection)
     return L;
 
   // NOTE (#830): this recompute and the tracked value now agree on two-level
@@ -236,7 +236,7 @@ double BiasedMapEquation::calcCodelengthOnModuleOfModules(const InfoNode& parent
 double BiasedMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const
 {
   double L = Base::calcCodelengthOnModuleOfLeafNodes(parent);
-  if (!useEntropyBiasCorrection)
+  if (!m_parameters.useEntropyBiasCorrection)
     return L;
 
   return L + bitsPerFreeParameter() * calcCodebookFreeParameters(parent);
@@ -271,14 +271,14 @@ INFOMAP_HOT double BiasedMapEquation::getDeltaCodelengthOnMovingNode(InfoNode& c
   double deltaL = Base::getDeltaCodelengthOnMovingNode(current, oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers);
 
   // See getDeltaCodelengthOnMovingNode: the two terms have independent switches.
-  if (preferredNumModules == 0 && !useEntropyBiasCorrection)
+  if (m_parameters.preferredNumModules == 0 && !m_parameters.useEntropyBiasCorrection)
     return deltaL;
 
   int deltaNumModules = getDeltaNumModulesIfMoving(oldModuleDelta.module, newModuleDelta.module, moduleMembers);
 
   const unsigned int numModules = numModulesAfterMove(deltaNumModules);
 
-  double deltaBiasedCost = preferredNumModules == 0
+  double deltaBiasedCost = m_parameters.preferredNumModules == 0
       ? 0.0
       : calcNumModuleCost(numModules) - biasedCost;
 
@@ -302,16 +302,16 @@ void BiasedMapEquation::updateCodelengthOnMovingNode(InfoNode& current,
   // Must match getDeltaCodelengthOnMovingNode's guard exactly: if the delta
   // accounts for a term, the accepted move has to update the state that term is
   // computed from. Widening the delta guard while leaving this one on
-  // preferredNumModules would leave currentNumModules and
+  // m_parameters.preferredNumModules would leave currentNumModules and
   // indexEntropyBiasCorrection frozen at their initPartition values, so every
   // later delta would be measured against a stale module count.
-  if (preferredNumModules == 0 && !useEntropyBiasCorrection)
+  if (m_parameters.preferredNumModules == 0 && !m_parameters.useEntropyBiasCorrection)
     return;
 
   int deltaNumModules = getDeltaNumModulesIfMoving(oldModuleDelta.module, newModuleDelta.module, moduleMembers);
 
   currentNumModules = numModulesAfterMove(deltaNumModules);
-  if (preferredNumModules != 0)
+  if (m_parameters.preferredNumModules != 0)
     biasedCost = calcNumModuleCost(currentNumModules);
   indexEntropyBiasCorrection = calcIndexEntropyBiasCorrection(currentNumModules);
   moduleEntropyBiasCorrection = calcModuleEntropyBiasCorrection(currentNumModules);

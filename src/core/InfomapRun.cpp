@@ -958,7 +958,7 @@ private:
   // call directly, and it runs again per parallel-trial worker.
   void warnOnObjectiveOptionsNotApplied()
   {
-    if (!m_infomap.m_optimizer->implementsObjectiveParameters()) {
+    if (!m_infomap.objective().hasParameters()) {
       // Worded from the objective, not from the input: the condition is which objective
       // initOptimizer selected, and state, multilayer and meta-data input are the common way to
       // select another one but not the only way -- --lossy does it on an ordinary network too, and

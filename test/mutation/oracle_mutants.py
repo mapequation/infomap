@@ -63,6 +63,7 @@ class Mutant:
 
 
 MAPEQ = "src/core/MapEquation.h"
+MAPEQ_BASE = "src/core/MapEquationBase.cpp"
 MEM = "src/core/MemMapEquation.cpp"
 META = "src/core/MetaMapEquation.cpp"
 FLOW = "src/utils/FlowCalculator.cpp"
@@ -73,30 +74,30 @@ MUTANTS = [
     # MapEquation
     Mutant(
         "M1",
-        MAPEQ,
+        MAPEQ_BASE,
         "  }\n  indexLength -= infomath::plogp(parentExit / totalParentFlow);\n",
         "  }\n",
         "leaf module codebook: drop the exit codeword",
     ),
     Mutant(
         "M2",
-        MAPEQ,
+        MAPEQ_BASE,
         "return infomath::plogp(totalCodewordUse) - sumEnterLogEnter - infomath::plogp(parentExit);",
         "return infomath::plogp(totalCodewordUse) - sumEnterLogEnter + infomath::plogp(parentExit);",
         "module of modules codebook: flip the sign of the exit term",
     ),
     Mutant(
         "M3",
-        MAPEQ,
+        MAPEQ_BASE,
         "  enterFlow += exitNetworkFlow;\n",
         "",
         "index codebook: drop the network exit flow from its use rate",
     ),
     Mutant(
         "M4",
-        MAPEQ,
-        "  enterFlow_log_enterFlow = infomath::plogp(enterFlow);\n}",
-        "  enterFlow_log_enterFlow = enterFlow * std::log(enterFlow);\n}",
+        MAPEQ_BASE,
+        "  enterFlow += exitNetworkFlow;\n  enterFlow_log_enterFlow = infomath::plogp(enterFlow);\n}",
+        "  enterFlow += exitNetworkFlow;\n  enterFlow_log_enterFlow = enterFlow * std::log(enterFlow);\n}",
         "index codebook use rate: natural log instead of log2",
     ),
     Mutant(
@@ -108,9 +109,9 @@ MUTANTS = [
     ),
     Mutant(
         "M6",
-        MAPEQ,
-        "      nodeFlow_log_nodeFlow += infomath::plogp(node.data.flow);\n",
-        "      nodeFlow_log_nodeFlow += infomath::plogp(node.data.enterFlow);\n",
+        MAPEQ_BASE,
+        "    nodeFlow_log_nodeFlow += infomath::plogp(node.data.flow);\n",
+        "    nodeFlow_log_nodeFlow += infomath::plogp(node.data.enterFlow);\n",
         "leaf entropy term: enter flow instead of node flow",
     ),
     Mutant(

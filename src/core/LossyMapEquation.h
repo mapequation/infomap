@@ -37,13 +37,13 @@ public:
 
   double getCodelength() const override { return codelength - m_sumCorrection; } // J_lambda
 
-  double getLossyRate() const { return codelength - m_sumNoiseLoss; } // L_lossy
+  double getLossyRate() const override { return codelength - m_sumNoiseLoss; } // L_lossy
 
-  double getLossyDistortion() const { return m_sumNoiseEntropy; } // D
+  double getLossyDistortion() const override { return m_sumNoiseEntropy; } // D
 
   // L_1 = H(p_alpha): the lossless one-level reference, captured in calcCodelength
   // of the root. Independent of lambda; used for reporting and relative savings.
-  double getOneLevelLossless() const { return m_oneLevelLossless; }
+  double getOneLevelLossless() const override { return m_oneLevelLossless; }
 
   // Modules that are noise now (c_i > 0), largest flow first, at most maxCount.
   // The optimizer offers them as move targets to every node. Whether a node gains

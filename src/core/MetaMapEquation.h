@@ -32,7 +32,7 @@ public:
 
   double getCodelength() const override;
 
-  double getMetaCodelength(bool unweighted = false) const
+  double getMetaCodelength(bool unweighted = false) const override
   {
     return unweighted ? metaCodelength : metaDataRate * metaCodelength;
   }

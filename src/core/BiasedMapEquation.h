@@ -51,18 +51,18 @@ public:
 
   // The cost of missing the preferred number of modules, or an entropy correction scaled up,
   // can be so large that rounding the sum with it takes more than the margin of the bound
-  bool boundsDeltaCodelength() const override { return preferredNumModules == 0 && (!useEntropyBiasCorrection || entropyBiasCorrectionMultiplier <= 1); }
+  bool boundsDeltaCodelength() const override { return m_parameters.preferredNumModules == 0 && (!m_parameters.useEntropyBiasCorrection || m_parameters.entropyBiasCorrectionMultiplier <= 1); }
 
   double lowerBoundOfDeltaCodelength(const DeltaFlow& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlow& newModuleDelta, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers) const override
   {
     const double bound = Base::lowerBoundOfDeltaCodelength(oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers);
-    return useEntropyBiasCorrection ? bound + calcDeltaEntropyBiasCorrection(getDeltaNumModulesIfMoving(oldModuleDelta.module, newModuleDelta.module, moduleMembers)) : bound;
+    return m_parameters.useEntropyBiasCorrection ? bound + calcDeltaEntropyBiasCorrection(getDeltaNumModulesIfMoving(oldModuleDelta.module, newModuleDelta.module, moduleMembers)) : bound;
   }
 
   void lowerBoundsOfDeltaCodelength(const DeltaFlow& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlow* deltas, const unsigned int* order, unsigned int count, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers, double* bounds) const override
   {
     Base::lowerBoundsOfDeltaCodelength(oldModuleDelta, oldSide, deltas, order, count, moduleFlowData, moduleMembers, bounds);
-    if (useEntropyBiasCorrection) {
+    if (m_parameters.useEntropyBiasCorrection) {
       for (unsigned int k = 0; k < count; ++k)
         bounds[k] += calcDeltaEntropyBiasCorrection(getDeltaNumModulesIfMoving(oldModuleDelta.module, deltas[order[k]].module, moduleMembers));
     }
@@ -83,40 +83,25 @@ public:
 
   void consolidateModules(std::vector<InfoNode*>& modules) override;
 
-  void setNetworkProperties(const StateNetwork& network);
+  bool hasParameters() const override { return true; }
 
-  // Copy the whole-network properties from a parent objective. Sub/super Infomap instances
-  // partition InfoNodes and have no StateNetwork of their own, but the entropy bias correction
-  // must keep using the full network's total degree, the sample size every codebook is
-  // estimated from (previously a shared static).
-  void setNetworkPropertiesFrom(const BiasedMapEquation& other)
-  {
-    m_totalDegree = other.m_totalDegree;
-  }
+  ObjectiveParameters parameters() const override { return m_parameters; }
 
-  // The node count is that of the network this instance partitions: a module codebook has a
-  // free parameter per node it holds, so the modules of a sub- or super-network hold only its
-  // own nodes. With the parent's count, such a search charged every partition it tracked for
-  // the nodes of the whole network, but not the one-level codelength it is compared with,
-  // which is priced on the tree. So it fell back to one module too often (#1283).
-  void setNumNodes(unsigned int numNodes) { m_numNodes = numNodes; }
+  void setParameters(const ObjectiveParameters& parameters) override { m_parameters = parameters; }
 
-  // Copy what the objective minimises from a parent objective. The super-level Infomap is built
-  // without memory, which today means from a default Config, so its objective would otherwise run
-  // with the entropy correction off and no module-count preference however the run was configured.
-  // findHierarchicalSuperModules then weighed that uncorrected super codelength against this
-  // objective's corrected index codelength and could accept a super level that makes the tree
-  // worse than the two-level partition the same trial had just found (#904).
-  //
-  // Only the objective's own parameters travel. The flow model deliberately does not: the super
-  // network's node flows are aggregated module enter flows that already carry teleportation, so
-  // handing the super objective a recordedTeleportation of true would count it twice.
-  void setObjectiveParametersFrom(const BiasedMapEquation& other)
-  {
-    preferredNumModules = other.preferredNumModules;
-    useEntropyBiasCorrection = other.useEntropyBiasCorrection;
-    entropyBiasCorrectionMultiplier = other.entropyBiasCorrectionMultiplier;
-  }
+  double sampleSize() const override { return m_totalDegree; }
+
+  void setSampleSize(double size) override { m_totalDegree = size; }
+
+  void setNetworkProperties(const StateNetwork& network) override;
+
+  // A module codebook has a free parameter per node it holds, so the modules of a sub- or
+  // super-network hold only its own nodes. With the count of the whole network, such a search
+  // charged every partition it tracked for all its nodes, but not the one-level codelength it is
+  // compared with, which is priced on the tree. So it fell back to one module too often.
+  void setNumNodes(unsigned int numNodes) override { m_numNodes = numNodes; }
+
+  bool supportsParallelMoves() const override { return true; }
 
 private:
   double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const override;
@@ -137,14 +122,13 @@ private:
   double calcEntropyBiasCorrection(unsigned int numModules) const;
   double calcDeltaEntropyBiasCorrection(int deltaNumModules) const;
 
+  ObjectiveParameters m_parameters;
+
   // For biased
-  unsigned int preferredNumModules = 0;
   unsigned int currentNumModules = 0;
   double biasedCost = 0.0;
 
   // For entropy bias correction
-  bool useEntropyBiasCorrection = false;
-  double entropyBiasCorrectionMultiplier = 1;
   double indexEntropyBiasCorrection = 0;
   double moduleEntropyBiasCorrection = 0;
   double m_totalDegree = 1;

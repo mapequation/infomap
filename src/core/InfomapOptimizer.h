@@ -63,61 +63,11 @@ public:
     m_innerParallelMoveSweep = 0;
   }
 
-  // ===================================================
-  // IO
-  // ===================================================
-
-  std::ostream& toString(std::ostream& out) const override
-  {
-    m_objective.print(out);
-    return out;
-  }
-
-  // ===================================================
-  // Getters
-  // ===================================================
-
-  double getCodelength() const override { return m_objective.getCodelength(); }
-
-  double getIndexCodelength() const override { return m_objective.getIndexCodelength(); }
-
-  double getModuleCodelength() const override { return m_objective.getModuleCodelength(); }
-
-  double getMetaCodelength(bool unweighted = false) const override;
-
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-  double getLossyRate() const override;
-  double getLossyDistortion() const override;
-  double getLossyOneLevelLossless() const override;
-#endif
-
-  void setNetworkProperties(const StateNetwork& network) override;
-
-  void inheritNetworkPropertiesFrom(const InfomapOptimizerBase& parent) override;
-
-  void setNumNetworkNodes(unsigned int numNodes) override;
-
-  void inheritObjectiveParametersFrom(const InfomapOptimizerBase& parent) override;
-
-  bool implementsObjectiveParameters() const override;
+  MapEquationBase& objective() override { return m_objective; }
+  const MapEquationBase& objective() const override { return m_objective; }
 
 protected:
   unsigned int numActiveModules() const override { return static_cast<unsigned int>(m_infomap->activeNetwork().size() - m_emptyModules.size()); }
-
-  // ===================================================
-  // Run: Init: *
-  // ===================================================
-
-  // Init terms that is constant for the whole network
-  void initTree() override;
-
-  void initNetwork() override;
-
-  void initSuperNetwork() override;
-
-  double calcCodelength(const InfoNode& parent) const override { return m_objective.calcCodelength(parent); }
-
-  double calcTreeCodelengthCost(unsigned int numTopModules) const override { return m_objective.calcTreeCodelengthCost(numTopModules); }
 
   // ===================================================
   // Run: Partition: *
@@ -294,170 +244,10 @@ protected:
   std::vector<unsigned int> m_moduleTouchedSweep;
 };
 
-// ===================================================
-// Getters
-// ===================================================
-
-template <>
-inline double InfomapOptimizer<MetaMapEquation>::getMetaCodelength(bool unweighted) const
-{
-  return m_objective.getMetaCodelength(unweighted);
-}
-
-template <typename Objective>
-inline double InfomapOptimizer<Objective>::getMetaCodelength(bool /*unweighted*/) const
-{
-  return 0.0;
-}
-
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-template <>
-inline double InfomapOptimizer<LossyMapEquation>::getLossyRate() const
-{
-  return m_objective.getLossyRate();
-}
-
-template <>
-inline double InfomapOptimizer<LossyMapEquation>::getLossyDistortion() const
-{
-  return m_objective.getLossyDistortion();
-}
-
-template <typename Objective>
-inline double InfomapOptimizer<Objective>::getLossyRate() const
-{
-  return 0.0;
-}
-
-template <typename Objective>
-inline double InfomapOptimizer<Objective>::getLossyDistortion() const
-{
-  return 0.0;
-}
-
-template <>
-inline double InfomapOptimizer<LossyMapEquation>::getLossyOneLevelLossless() const
-{
-  return m_objective.getOneLevelLossless();
-}
-
-template <typename Objective>
-inline double InfomapOptimizer<Objective>::getLossyOneLevelLossless() const
-{
-  return 0.0;
-}
-#endif
-
-// Only BiasedMapEquation uses per-network properties; every other objective keeps the no-op.
-template <typename Objective>
-inline void InfomapOptimizer<Objective>::setNetworkProperties(const StateNetwork& /*network*/)
-{
-}
-
-template <>
-inline void InfomapOptimizer<BiasedMapEquation>::setNetworkProperties(const StateNetwork& network)
-{
-  m_objective.setNetworkProperties(network);
-}
-
-template <typename Objective>
-inline void InfomapOptimizer<Objective>::inheritNetworkPropertiesFrom(const InfomapOptimizerBase& /*parent*/)
-{
-}
-
-template <>
-inline void InfomapOptimizer<BiasedMapEquation>::inheritNetworkPropertiesFrom(const InfomapOptimizerBase& parent)
-{
-  // The objective type is identical across a whole run, so the parent optimizer is also a
-  // BiasedMapEquation optimizer. Copy the full-network properties so sub/super instances keep
-  // the same entropy bias correction normalization the shared static used to provide.
-  if (const auto* p = dynamic_cast<const InfomapOptimizer<BiasedMapEquation>*>(&parent))
-    m_objective.setNetworkPropertiesFrom(p->m_objective);
-}
-
-template <typename Objective>
-inline void InfomapOptimizer<Objective>::setNumNetworkNodes(unsigned int /*numNodes*/)
-{
-}
-
-template <>
-inline void InfomapOptimizer<BiasedMapEquation>::setNumNetworkNodes(unsigned int numNodes)
-{
-  m_objective.setNumNodes(numNodes);
-}
-
-template <typename Objective>
-inline void InfomapOptimizer<Objective>::inheritObjectiveParametersFrom(const InfomapOptimizerBase& /*parent*/)
-{
-}
-
-template <>
-inline void InfomapOptimizer<BiasedMapEquation>::inheritObjectiveParametersFrom(const InfomapOptimizerBase& parent)
-{
-  // The super-level instance is the only one whose objective is not built from the run's own
-  // Config, so it is the only one that needs this. The super objective is always this one, but the
-  // parent's is not: a memory, meta-data or regularized-multilayer run has a different objective
-  // at the level above, the cast then fails, and nothing is inherited. That is the status quo for
-  // those runs -- only BiasedMapEquation implements the correction and the module-count preference
-  // at all, which is the separate open box in #904.
-  if (const auto* p = dynamic_cast<const InfomapOptimizer<BiasedMapEquation>*>(&parent))
-    m_objective.setObjectiveParametersFrom(p->m_objective);
-}
-
-template <typename Objective>
-inline bool InfomapOptimizer<Objective>::implementsObjectiveParameters() const
-{
-  return false;
-}
-
-template <>
-inline bool InfomapOptimizer<BiasedMapEquation>::implementsObjectiveParameters() const
-{
-  return true;
-}
-
-template <>
-inline bool InfomapOptimizer<MetaMapEquation>::shouldUseInnerParallelization() const
-{
-  // MetaMapEquation keeps metadata per module that is updated together with
-  // accepted moves; keep it on the serial path for now.
-  return false;
-}
-
-template <>
-inline bool InfomapOptimizer<MemMapEquation>::shouldUseInnerParallelization() const
-{
-  // MemMapEquation keeps extra physical-node state that is updated together
-  // with accepted moves. Keep it on the stable serial path until that state can
-  // be batched with the module-flow updates.
-  return false;
-}
-
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
-template <>
-inline bool InfomapOptimizer<RegularizedMultilayerMapEquation>::shouldUseInnerParallelization() const
-{
-  // RegularizedMultilayerMapEquation extends the memory objective with layer
-  // teleportation state. Keep it on the stable serial path until those updates
-  // can be batched with module-flow and physical-node updates.
-  return false;
-}
-#endif
-
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-template <>
-inline bool InfomapOptimizer<LossyMapEquation>::shouldUseInnerParallelization() const
-{
-  // LossyMapEquation keeps per-module loss/entropy aggregates that are updated
-  // together with accepted moves; keep it on the serial path for now.
-  return false;
-}
-#endif
-
 template <typename Objective>
 inline bool InfomapOptimizer<Objective>::shouldUseInnerParallelization() const
 {
-  if (!m_infomap->innerParallelization)
+  if (!m_infomap->innerParallelization || !m_objective.supportsParallelMoves())
     return false;
   // The parallel sweep reads the edges the nodes store
   if (m_infomap->haveVirtualLeafEdges())
@@ -476,34 +266,6 @@ inline bool InfomapOptimizer<Objective>::shouldUseInnerParallelization() const
 #else
   return false;
 #endif
-}
-
-// ===================================================
-// Run: Init: *
-// ===================================================
-
-template <typename Objective>
-inline void InfomapOptimizer<Objective>::initTree()
-{
-  Log(4) << "InfomapOptimizer::initTree()...\n";
-  m_objective.initTree(m_infomap->root());
-}
-
-template <typename Objective>
-inline void InfomapOptimizer<Objective>::initNetwork()
-{
-  Log(4) << "InfomapOptimizer::initNetwork()...\n";
-  m_objective.initNetwork(m_infomap->root());
-
-  if (!m_infomap->isMainInfomap())
-    m_objective.initSubNetwork(m_infomap->root());
-}
-
-template <typename Objective>
-inline void InfomapOptimizer<Objective>::initSuperNetwork()
-{
-  Log(4) << "InfomapOptimizer::initSuperNetwork()...\n";
-  m_objective.initSuperNetwork(m_infomap->root());
 }
 
 // ===================================================
@@ -699,7 +461,7 @@ void InfomapOptimizer<Objective>::initPartitionFrom(const std::vector<unsigned i
     initPartition();
     moveActiveNodesToPredefinedModules(modules);
     const auto expectedFlow = m_moduleFlowData;
-    const double expectedCodelength = getCodelength();
+    const double expectedCodelength = m_objective.getCodelength();
 #endif
     initPartitionFromModules(modules, moduleFlow);
 #if INFOMAP_CHECK_INVARIANTS
@@ -1884,8 +1646,8 @@ void InfomapOptimizer<Objective>::checkStartFromModules(const std::vector<Module
   // The running sums of the moves round off with the codelength and the flow
   const double tolerance = 1e-9 * std::max({ 1.0, std::abs(expectedCodelength), m_infomap->rateScale() });
   const auto differs = [tolerance](double a, double b) { return std::abs(a - b) > tolerance; };
-  if (differs(getCodelength(), expectedCodelength))
-    throw InfomapError(ExitCode::InternalError, fmt::format(FMT_STRING("Starting from modules gives codelength {}, but moving the nodes there gives {}"), getCodelength(), expectedCodelength));
+  if (differs(m_objective.getCodelength(), expectedCodelength))
+    throw InfomapError(ExitCode::InternalError, fmt::format(FMT_STRING("Starting from modules gives codelength {}, but moving the nodes there gives {}"), m_objective.getCodelength(), expectedCodelength));
   for (std::size_t i = 0; i < expectedFlow.size(); ++i) {
     const auto& flow = m_moduleFlowData[i];
     const auto& expected = expectedFlow[i];
