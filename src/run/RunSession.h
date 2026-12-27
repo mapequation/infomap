@@ -11,14 +11,13 @@
 #define RUN_SESSION_H_
 
 #include "RunResult.h"
+#include "RunThreads.h"
 #include "../io/OutputPlan.h"
 #include "../io/PartitionResult.h"
-#include "../io/RunReport.h"
 #include "../network/ClusterMap.h"
 #include "../network/Network.h"
 #include "../search/PartitionSearch.h"
 #include "../search/RunControl.h"
-#include "../utils/ThreadConfig.h"
 #include "../utils/TimingRegistry.h"
 
 #include <memory>
@@ -27,41 +26,25 @@
 
 namespace infomap {
 
-// What the instance gives a run besides its settings
-struct RunInput {
-  Network& network;
-  const PartitionRows& initialPartition;
-};
-
-// One run: it prepares the network and its flow, runs the trials and leaves the search with the
-// best solution.
+// One run: it prepares the network and its flow, runs the trials, leaves the search with the best
+// solution and tells about it.
 class RunSession {
 public:
-  RunSession(PartitionSearch& search, RunControl& control, const RunInput& input, RunRecord& record, TimingRegistry& timing)
-      : m_search(search), m_control(control), m_config(search.getConfig()), m_input(input), m_network(input.network), m_record(record), m_timing(timing) {}
+  RunSession(PartitionSearch& search, RunControl& control, Network& network, const PartitionRows& initialPartition, RunRecord& record)
+      : m_search(search), m_control(control), m_config(search.getConfig()), m_network(network), m_initialPartition(initialPartition), m_record(record), m_threads(m_config) {}
 
-  RunResult run();
-
-  /**
-   * Give the search the tree of the best trial, if it holds the tree of another one.
-   */
-  void restoreBestTrial(const RunResult& result);
-
-  PartitionResult partitionResult() noexcept { return { m_search, m_network, m_record }; }
-
-  // The size of the network that ran, also after a run from the command line has released it
-  const RunReportNetwork& networkSize() const noexcept { return m_networkSize; }
-  const ThreadBudget& threadBudget() const noexcept { return m_threadBudget; }
+  void run();
 
 private:
   class FirstError;
   class BestOfParallelTrials;
 
   // ===================================================
-  // Before the trials
+  // The steps of a run
   // ===================================================
 
-  void resolveThreads();
+  RunResult findBestPartition();
+  void prepareNetwork();
   void checkNetworkNotEmpty();
   void recordIdentities();
 
@@ -86,16 +69,20 @@ private:
   void resolveInitialPartition();
   bool haveInitialPartition() const;
 
-  bool canRunParallelTrials() const;
-  unsigned int numParallelTrialWorkers() const;
-  void logThreads() const;
+  // How many trials to run at the same time, or 0 to run them one by one
+  unsigned int planTrialWorkers() const;
+
+  // Give the search the tree of the best trial, if it holds the tree of another one
+  void restoreBestTrial(const RunResult& result);
+
+  PartitionResult partitionResult() noexcept { return { m_search, m_network, m_record }; }
 
   // ===================================================
   // The trials
   // ===================================================
 
   RunResult runTrials();
-  void runTrial(unsigned int trialIndex, RunResult& result);
+  void runTrial(RunResult& result);
 
   // --converge stops when this many trials in a row have not improved the best codelength. It
   // depends on the codelengths only, so the same input and seed give the same number of trials.
@@ -121,18 +108,17 @@ private:
   PartitionSearch& m_search;
   RunControl& m_control;
   Config& m_config;
-  const RunInput m_input;
   Network& m_network;
+  const PartitionRows& m_initialPartition;
   RunRecord& m_record;
-  TimingRegistry& m_timing;
-  RunReportNetwork m_networkSize;
+  RunThreads m_threads;
+  TimingRegistry m_timing;
 
   // The seed that the run was asked for. The settings hold the seed of a trial while it runs.
   const unsigned long m_baseSeed = m_config.seedToRandomNumberGenerator;
 
-  ThreadBudget m_threadBudget;
-  unsigned int m_numCpusInSet = 0; // 0 if not known
-  bool m_runParallelTrials = false;
+  NetworkSize m_networkSize;
+  unsigned int m_numTrialWorkers = 0; // See planTrialWorkers()
   bool m_flowSumsToOne = false;
   std::mutex m_outputMutex;
 
