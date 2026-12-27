@@ -214,11 +214,6 @@ std::string inputIdentityJson(const InputIdentity& identity)
   return json.dump();
 }
 
-std::string inputFingerprintJson(const std::string& path)
-{
-  return inputIdentityJson(inputIdentity(path));
-}
-
 std::string networkFingerprint(const std::string& path)
 {
   return inputIdentity(path).hash;

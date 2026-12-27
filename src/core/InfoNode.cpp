@@ -412,58 +412,6 @@ void InfoNode::renew(const FlowData& flowData) noexcept
   releaseEdges();
 }
 
-void InfoNode::replaceChildrenWithGrandChildrenDebug() noexcept
-{
-  if (firstChild == nullptr)
-    return;
-  InfoNode::child_iterator nodeIt = begin_child();
-  unsigned int numOriginalChildrenLeft = m_childDegree;
-  do {
-    InfoNode* n = nodeIt.current();
-    ++nodeIt;
-    n->replaceWithChildrenDebug();
-  } while (--numOriginalChildrenLeft != 0);
-}
-
-void InfoNode::replaceWithChildrenDebug() noexcept
-{
-  if (isLeaf() || isRoot())
-    return;
-
-  // Re-parent children
-  unsigned int deltaChildDegree = 0;
-  InfoNode* child = firstChild;
-  do {
-    child->parent = parent;
-    child = child->next;
-    ++deltaChildDegree;
-  } while (child != nullptr);
-  parent->m_childDegree += deltaChildDegree - 1; // -1 as this node is deleted
-
-  if (parent->firstChild == this) {
-    parent->firstChild = firstChild;
-  } else {
-    previous->next = firstChild;
-    firstChild->previous = previous;
-  }
-
-  if (parent->lastChild == this) {
-    parent->lastChild = lastChild;
-  } else {
-    next->previous = lastChild;
-    lastChild->next = next;
-  }
-
-  // Release connected nodes before delete, otherwise children are deleted and neighbours are reconnected.
-  firstChild = nullptr;
-  lastChild = nullptr;
-  next = nullptr;
-  previous = nullptr;
-  parent = nullptr;
-
-  destroyNode(this);
-}
-
 void InfoNode::remove(bool removeChildren) noexcept
 {
   firstChild = removeChildren ? nullptr : firstChild;
@@ -507,12 +455,6 @@ void InfoNode::calcChildDegree() noexcept
       ++m_childDegree;
     }
   }
-}
-
-void InfoNode::setChildDegree(unsigned int value) noexcept
-{
-  m_childDegree = value;
-  m_childrenChanged = false;
 }
 
 void InfoNode::initClean() noexcept

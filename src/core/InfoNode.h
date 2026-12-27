@@ -15,7 +15,7 @@
 #ifndef SWIG
 #include "ObjectPool.h"
 #endif
-#include "iterators/infomapIterators.h"
+#include "iterators/treeIterators.h"
 #include "iterators/IterWrapper.h"
 #include "../utils/MetaCollection.h"
 #include "../utils/SlimVector.h"
@@ -77,19 +77,15 @@ class InfoNode {
 public:
   using child_iterator = ChildIterator<InfoNode*>;
   using const_child_iterator = ChildIterator<InfoNode const*>;
-  using infomap_child_iterator = InfomapChildIterator<InfoNode*>;
-  using const_infomap_child_iterator = InfomapChildIterator<InfoNode const*>;
 
   using tree_iterator = TreeIterator<InfoNode*>;
   using const_tree_iterator = TreeIterator<InfoNode const*>;
 
   using leaf_node_iterator = LeafNodeIterator<InfoNode*>;
   using const_leaf_node_iterator = LeafNodeIterator<InfoNode const*>;
-  using leaf_module_iterator = LeafModuleIterator<InfoNode*>;
-  using const_leaf_module_iterator = LeafModuleIterator<InfoNode const*>;
 
-  using post_depth_first_iterator = DepthFirstIterator<InfoNode*, false>;
-  using const_post_depth_first_iterator = DepthFirstIterator<InfoNode const*, false>;
+  using post_depth_first_iterator = PostDepthFirstIterator<InfoNode*>;
+  using const_post_depth_first_iterator = PostDepthFirstIterator<InfoNode const*>;
 
   using edge_iterator = InfoEdge*;
   using const_edge_iterator = InfoEdge const*;
@@ -102,9 +98,6 @@ public:
 
   using child_iterator_wrapper = IterWrapper<child_iterator>;
   using const_child_iterator_wrapper = IterWrapper<const_child_iterator>;
-
-  using infomap_child_iterator_wrapper = IterWrapper<infomap_child_iterator>;
-  using const_infomap_child_iterator_wrapper = IterWrapper<const_infomap_child_iterator>;
 
 public:
   // The search reads the fields up to the edges at every visit
@@ -356,15 +349,9 @@ public:
 
   const_child_iterator_wrapper children() const noexcept { return { { this }, { nullptr } }; }
 
-  infomap_child_iterator_wrapper infomap_children() noexcept { return { { this }, { nullptr } }; }
-
-  const_infomap_child_iterator_wrapper infomap_children() const noexcept { return { { this }, { nullptr } }; }
-
   post_depth_first_iterator begin_post_depth_first() noexcept { return { this }; }
 
   leaf_node_iterator begin_leaf_nodes() noexcept { return { this }; }
-
-  leaf_module_iterator begin_leaf_modules() noexcept { return { this }; }
 
   tree_iterator begin_tree(unsigned int maxClusterLevel = std::numeric_limits<unsigned int>::max()) noexcept { return { this, static_cast<int>(maxClusterLevel) }; }
 
@@ -489,11 +476,6 @@ public:
    */
   unsigned int expandChildren();
 
-  // ------ OLD -----
-
-  // After change, set the child degree if known instead of lazily computing it by traversing the linked list
-  void setChildDegree(unsigned int value) noexcept;
-
   void setNumLeafNodes(unsigned int value) noexcept { m_numLeafMembers = value; }
 
   /**
@@ -553,14 +535,10 @@ public:
   void renew(const FlowData& flowData) noexcept;
 #endif
 
-  void replaceWithChildrenDebug() noexcept;
-
   /**
    * @return The number of children removed
    */
   unsigned int replaceChildrenWithGrandChildren() noexcept;
-
-  void replaceChildrenWithGrandChildrenDebug() noexcept;
 
   /**
    * Delete this node.

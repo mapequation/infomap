@@ -196,10 +196,6 @@ void Network::addMultilayerLinks(const std::vector<unsigned int>& sourceLayerIds
   }
 }
 
-void Network::simulateInterLayerLinks()
-{
-}
-
 void Network::addMultilayerIntraLink(unsigned int layer, unsigned int n1, unsigned int n2, double weight)
 {
   m_higherOrderInputMethodCalled = true;

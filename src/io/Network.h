@@ -127,7 +127,6 @@ public:
   void generateStateNetworkFromMultilayer();
   void generateStateNetworkFromMultilayerWithInterLinks();
   void generateStateNetworkFromMultilayerWithSimulatedInterLinks();
-  void simulateInterLayerLinks();
 
   /**
    * Create state node corresponding to this multilayer node if not already exist

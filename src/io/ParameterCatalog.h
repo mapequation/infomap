@@ -55,7 +55,6 @@ struct ParameterSpec {
 // mutable runtime state that receives parsed values and applies adaptation rules.
 const std::vector<ParameterSpec>& parameterCatalog();
 void registerCatalogWithProgramInterface(ProgramInterface& api, ConfigParameterTargets targets, bool isCli);
-void registerConfigParameters(ProgramInterface& api, ConfigParameterTargets targets, bool isCli);
 std::string parameterCatalogJson();
 
 } // namespace infomap

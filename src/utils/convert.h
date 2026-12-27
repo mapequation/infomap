@@ -194,21 +194,6 @@ namespace io {
     return buf;
   }
 
-  template <typename T>
-  inline std::string padValue(T value, const std::string::size_type size, bool rightAligned = true, const char paddingChar = ' ')
-  {
-    std::string valStr = stringify(value);
-    if (size == valStr.size())
-      return valStr;
-    if (size < valStr.size())
-      return valStr.substr(0, size);
-
-    if (!rightAligned)
-      return valStr.append(size - valStr.size(), paddingChar);
-
-    return std::string(size - valStr.size(), paddingChar).append(valStr);
-  }
-
   // Whether `token` is exactly a non-negative decimal integer that fits an
   // unsigned int, storing it in `value` when it is.
   //
