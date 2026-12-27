@@ -77,6 +77,8 @@ public:
 
   using Base::addMemoryContributions;
 
+  using Base::prefetchMemoryContributions;
+
   using Base::addTeleportationFlow;
 
   double getDeltaCodelengthOnMovingNode(InfoNode& current,

@@ -71,6 +71,24 @@ public:
   // No partition-level term of its own; see MapEquation::calcTreeCodelengthCost.
   using Base::calcTreeCodelengthCost;
 
+  // The first physical nodes of a node: their list, the modules that hold them and those modules' data
+  INFOMAP_ALWAYS_INLINE void prefetchMemoryContributions(const InfoNode& node, unsigned int step) const
+  {
+    const auto* physicalNodes = node.physicalNodes.begin();
+    if (step == 0) {
+      INFOMAP_PREFETCH(physicalNodes);
+      return;
+    }
+    const unsigned int count = std::min(node.physicalNodes.size(), 8u);
+    for (unsigned int i = 0; i < count; ++i) {
+      const auto& modules = m_physToModuleToMemNodes[physicalNodes[i].physNodeIndex];
+      if (step == 1)
+        INFOMAP_PREFETCH(&modules);
+      else
+        INFOMAP_PREFETCH(modules.data());
+    }
+  }
+
   void addMemoryContributions(InfoNode& current, DeltaFlowDataType& oldModuleDelta, VectorMap<DeltaFlowDataType>& moduleDeltaFlow);
 
   using Base::addTeleportationFlow;

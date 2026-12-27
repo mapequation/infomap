@@ -390,6 +390,7 @@ public:
   {
     INFOMAP_PREFETCH(this);
     INFOMAP_PREFETCH(&m_edges);
+    INFOMAP_PREFETCH(&physicalNodes);
   }
 
   // Ask for the links to the rest of the tree too

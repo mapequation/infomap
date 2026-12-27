@@ -491,7 +491,7 @@ void InfomapOptimizer<Objective>::initDenseNodes()
 {
   auto& network = m_infomap->activeNetwork();
   m_dense.first = nullptr;
-  if (network.size() < minNodesForDenseSearch || shouldUseInnerParallelization() || m_infomap->haveVirtualLeafEdges())
+  if (network.size() < minNodesForDenseSearch || shouldUseInnerParallelization())
     return;
 
   // The nodes of a level are allocated together, but the search can also start from
@@ -506,6 +506,10 @@ void InfomapOptimizer<Objective>::initDenseNodes()
       return;
     inNetworkOrder = inNetworkOrder && network[i] == first + i;
   }
+
+  // The layers of the nodes are listed in network order
+  if (m_infomap->searchesWithinLayers() && !inNetworkOrder)
+    return;
 
   m_dense.first = first;
   m_dense.inNetworkOrder = inNetworkOrder;
@@ -824,7 +828,7 @@ template <typename Objective>
 unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestModule()
 {
   if (m_infomap->haveVirtualLeafEdges())
-    return tryMoveEachNodeIntoBestModuleFor<true, false>();
+    return m_dense.first != nullptr ? tryMoveEachNodeIntoBestModuleFor<true, true>() : tryMoveEachNodeIntoBestModuleFor<true, false>();
   return m_dense.first != nullptr ? tryMoveEachNodeIntoBestModuleFor<false, true>() : tryMoveEachNodeIntoBestModuleFor<false, false>();
 }
 
@@ -889,6 +893,15 @@ INFOMAP_HOT unsigned int InfomapOptimizer<Objective>::tryMoveEachNodeIntoBestMod
       }
     } else {
       prefetchVisits(network, nodeEnumeration, i);
+    }
+    if (i + 12 < numNodes) {
+      const auto prefetchMemory = [&](unsigned int k, unsigned int step) {
+        if (!Dense || denseDirty[nodeEnumeration[k]] != 0)
+          m_objective.prefetchMemoryContributions(nodeAt(k), step);
+      };
+      prefetchMemory(i + 9, 0);
+      prefetchMemory(i + 6, 1);
+      prefetchMemory(i + 3, 2);
     }
     InfoNode& current = nodeAt(i);
 
