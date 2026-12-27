@@ -187,21 +187,6 @@ public:
   std::pair<IdMap<std::string>::iterator, bool> addName(unsigned int id, const std::string&);
   bool addLink(unsigned int sourceId, unsigned int targetId, double weight = 1.0);
   bool addLink(unsigned int sourceId, unsigned int targetId, unsigned long weight);
-  void addLinks(const std::vector<unsigned int>& sourceIds, const std::vector<unsigned int>& targetIds, const std::vector<double>& weights);
-
-  // Batch forms of the scalar setters above, for bindings that would otherwise
-  // cross the language boundary once per node: each calls the scalar overload
-  // with the same columns once per id, in order. Every column holds one value
-  // per id.
-  void addNodes(const std::vector<unsigned int>& ids);
-  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names);
-  void addNodes(const std::vector<unsigned int>& ids, const std::vector<double>& weights);
-  void addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names, const std::vector<double>& weights);
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds);
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names);
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<double>& weights);
-  void addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names, const std::vector<double>& weights);
-  void addNames(const std::vector<unsigned int>& ids, const std::vector<std::string>& names);
 
   /**
    * Remove link

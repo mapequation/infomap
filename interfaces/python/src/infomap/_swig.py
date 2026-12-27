@@ -1603,18 +1603,6 @@ class StateNetwork(object):
     def addLink(self, *args):
         return _infomap.StateNetwork_addLink(self, *args)
 
-    def addLinks(self, sourceIds, targetIds, weights):
-        return _infomap.StateNetwork_addLinks(self, sourceIds, targetIds, weights)
-
-    def addNodes(self, *args):
-        return _infomap.StateNetwork_addNodes(self, *args)
-
-    def addStateNodes(self, *args):
-        return _infomap.StateNetwork_addStateNodes(self, *args)
-
-    def addNames(self, ids, names):
-        return _infomap.StateNetwork_addNames(self, ids, names)
-
     def removeLink(self, sourceId, targetId):
         return _infomap.StateNetwork_removeLink(self, sourceId, targetId)
 
@@ -1763,20 +1751,11 @@ class Network(StateNetwork):
     def addMultilayerLink(self, *args):
         return _infomap.Network_addMultilayerLink(self, *args)
 
-    def addMultilayerLinks(self, sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights):
-        return _infomap.Network_addMultilayerLinks(self, sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights)
-
     def addMultilayerIntraLink(self, layer, n1, n2, weight):
         return _infomap.Network_addMultilayerIntraLink(self, layer, n1, n2, weight)
 
-    def addMultilayerIntraLinks(self, layerIds, sourceNodeIds, targetNodeIds, weights):
-        return _infomap.Network_addMultilayerIntraLinks(self, layerIds, sourceNodeIds, targetNodeIds, weights)
-
     def addMultilayerInterLink(self, layer1, n, layer2, interWeight):
         return _infomap.Network_addMultilayerInterLink(self, layer1, n, layer2, interWeight)
-
-    def addMultilayerInterLinks(self, sourceLayerIds, nodeIds, targetLayerIds, weights):
-        return _infomap.Network_addMultilayerInterLinks(self, sourceLayerIds, nodeIds, targetLayerIds, weights)
 
     def addMetaData(self, *args):
         return _infomap.Network_addMetaData(self, *args)
@@ -1786,6 +1765,18 @@ class Network(StateNetwork):
 
     def writePajekNetwork(self, filename, printFlow=False):
         return _infomap.Network_writePajekNetwork(self, filename, printFlow)
+
+    def addLinks(self, sourceIds, targetIds, weights):
+        return _infomap.Network_addLinks(self, sourceIds, targetIds, weights)
+
+    def addMultilayerLinks(self, sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights):
+        return _infomap.Network_addMultilayerLinks(self, sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights)
+
+    def addMultilayerIntraLinks(self, layerIds, sourceNodeIds, targetNodeIds, weights):
+        return _infomap.Network_addMultilayerIntraLinks(self, layerIds, sourceNodeIds, targetNodeIds, weights)
+
+    def addMultilayerInterLinks(self, sourceLayerIds, nodeIds, targetLayerIds, weights):
+        return _infomap.Network_addMultilayerInterLinks(self, sourceLayerIds, nodeIds, targetLayerIds, weights)
 
 
     @property

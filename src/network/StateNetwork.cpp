@@ -12,7 +12,6 @@
 #include "../utils/format.h"
 
 #include <algorithm>
-#include <initializer_list>
 #include <stdexcept>
 #include <utility>
 
@@ -191,75 +190,6 @@ bool StateNetwork::addLink(unsigned int sourceId, unsigned int targetId, double 
 bool StateNetwork::addLink(unsigned int sourceId, unsigned int targetId, unsigned long weight)
 {
   return addLink(sourceId, targetId, static_cast<double>(weight));
-}
-
-namespace {
-
-  // Calls add(ids[i], columns[i]...) for each row in order, after checking that
-  // every column holds one value per id.
-  template <typename Add, typename... Columns>
-  void addRows(const std::vector<unsigned int>& ids, Add add, const Columns&... columns)
-  {
-    for (std::size_t size : std::initializer_list<std::size_t> { columns.size()... }) {
-      if (size != ids.size()) {
-        throw std::invalid_argument(fmt::format(FMT_STRING("Every column must hold one value per id: {} ids, {} values"), ids.size(), size));
-      }
-    }
-    for (std::size_t i = 0; i < ids.size(); ++i) {
-      add(ids[i], columns[i]...);
-    }
-  }
-
-} // namespace
-
-void StateNetwork::addLinks(const std::vector<unsigned int>& sourceIds, const std::vector<unsigned int>& targetIds, const std::vector<double>& weights)
-{
-  addRows(sourceIds, [this](unsigned int sourceId, unsigned int targetId, double weight) { addLink(sourceId, targetId, weight); }, targetIds, weights);
-}
-
-void StateNetwork::addNodes(const std::vector<unsigned int>& ids)
-{
-  addRows(ids, [this](unsigned int id) { addNode(id); });
-}
-
-void StateNetwork::addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names)
-{
-  addRows(ids, [this](unsigned int id, const std::string& name) { addNode(id, name); }, names);
-}
-
-void StateNetwork::addNodes(const std::vector<unsigned int>& ids, const std::vector<double>& weights)
-{
-  addRows(ids, [this](unsigned int id, double weight) { addNode(id, weight); }, weights);
-}
-
-void StateNetwork::addNodes(const std::vector<unsigned int>& ids, const std::vector<std::string>& names, const std::vector<double>& weights)
-{
-  addRows(ids, [this](unsigned int id, const std::string& name, double weight) { addNode(id, name, weight); }, names, weights);
-}
-
-void StateNetwork::addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds)
-{
-  addRows(ids, [this](unsigned int id, unsigned int physId) { addStateNode(id, physId); }, physIds);
-}
-
-void StateNetwork::addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names)
-{
-  addRows(ids, [this](unsigned int id, unsigned int physId, const std::string& name) { addStateNode(id, physId, name); }, physIds, names);
-}
-
-void StateNetwork::addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<double>& weights)
-{
-  addRows(ids, [this](unsigned int id, unsigned int physId, double weight) { addStateNode(id, physId, weight); }, physIds, weights);
-}
-
-void StateNetwork::addStateNodes(const std::vector<unsigned int>& ids, const std::vector<unsigned int>& physIds, const std::vector<std::string>& names, const std::vector<double>& weights)
-{
-  addRows(ids, [this](unsigned int id, unsigned int physId, const std::string& name, double weight) { addStateNode(id, physId, name, weight); }, physIds, names, weights);
-}
-
-void StateNetwork::addNames(const std::vector<unsigned int>& ids, const std::vector<std::string>& names)
-{
-  addRows(ids, [this](unsigned int id, const std::string& name) { addName(id, name); }, names);
 }
 
 bool StateNetwork::removeLink(unsigned int sourceId, unsigned int targetId)

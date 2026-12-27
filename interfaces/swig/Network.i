@@ -3,6 +3,7 @@
 %{
 /* Includes the header in the wrapper code */
 #include "src/network/Network.h"
+#include "src/network/NetworkColumns.h"
 #include "src/io/NetworkOutput.h"
 %}
 
@@ -16,6 +17,10 @@
 {
 	void writeStateNetwork(const std::string& filename) const { infomap::writeStateNetwork(*self, filename); }
 	void writePajekNetwork(const std::string& filename, bool printFlow = false) const { infomap::writePajekNetwork(*self, filename, printFlow); }
+	void addLinks(const std::vector<unsigned int>& sourceIds, const std::vector<unsigned int>& targetIds, const std::vector<double>& weights) { infomap::addLinks(*self, sourceIds, targetIds, weights); }
+	void addMultilayerLinks(const std::vector<unsigned int>& sourceLayerIds, const std::vector<unsigned int>& sourceNodeIds, const std::vector<unsigned int>& targetLayerIds, const std::vector<unsigned int>& targetNodeIds, const std::vector<double>& weights) { infomap::addMultilayerLinks(*self, sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights); }
+	void addMultilayerIntraLinks(const std::vector<unsigned int>& layerIds, const std::vector<unsigned int>& sourceNodeIds, const std::vector<unsigned int>& targetNodeIds, const std::vector<double>& weights) { infomap::addMultilayerIntraLinks(*self, layerIds, sourceNodeIds, targetNodeIds, weights); }
+	void addMultilayerInterLinks(const std::vector<unsigned int>& sourceLayerIds, const std::vector<unsigned int>& nodeIds, const std::vector<unsigned int>& targetLayerIds, const std::vector<double>& weights) { infomap::addMultilayerInterLinks(*self, sourceLayerIds, nodeIds, targetLayerIds, weights); }
 }
 
 #ifdef SWIGPYTHON
