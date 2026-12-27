@@ -113,7 +113,7 @@ void FlowCalculator::readLinks(StateNetwork& network, const Config& config)
   // CSR iterates links in (source, target) id order, identical to the nested
   // map, so flowLinks indices match. Translate CSR index -> FlowCalculator
   // internal index (the directed model reorders dangling nodes first).
-  network.forEachLink([&](unsigned int srcIdx, unsigned int tgtIdx, double linkWeight, double&) {
+  network.forEachLink([&](unsigned int srcIdx, unsigned int tgtIdx, double linkWeight, double) {
     const auto sourceId = network.nodeId(srcIdx);
     const auto targetId = network.nodeId(tgtIdx);
     const auto sourceIndex = nodeIndices[srcIdx];

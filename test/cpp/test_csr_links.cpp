@@ -55,7 +55,7 @@ CsrLinks build(const LinkMap& entered, unsigned int numNodes)
 LinkMap asMap(const infomap::Network& network)
 {
   LinkMap map;
-  network.forEachLink([&](unsigned int s, unsigned int t, double weight, double&) {
+  network.forEachLink([&](unsigned int s, unsigned int t, double weight, double) {
     map[{ network.nodeId(s), network.nodeId(t) }] = weight;
   });
   return map;

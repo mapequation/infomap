@@ -488,7 +488,7 @@ void StateNetwork::writeStateNetwork(const std::string& filename) const
   }
 
   rows << "*Links\n";
-  forEachLink([&](unsigned int s, unsigned int t, double weight, double&) {
+  forEachLink([&](unsigned int s, unsigned int t, double weight, double) {
     rows << nodeId(s) << " " << nodeId(t) << " " << weight << "\n";
   });
   rows.flush();
@@ -524,7 +524,7 @@ void StateNetwork::writePajekNetwork(const std::string& filename, bool printFlow
 
   rows << (m_config.printAsUndirected() ? "*Edges" : "*Arcs") << "\n";
   rows << "#source target " << (printFlow ? "flow" : "weight") << "\n";
-  forEachLink([&](unsigned int s, unsigned int t, double weight, double& flow) {
+  forEachLink([&](unsigned int s, unsigned int t, double weight, double flow) {
     rows << nodeId(s) << " " << nodeId(t) << " " << (printFlow ? flow : weight) << "\n";
   });
   rows.flush();
@@ -884,7 +884,7 @@ void StateNetwork::deriveOutWeightsIfNeeded()
   ensureFinalized(); // mode A: m_totals.numLinks/CSR are only valid after finalize
   if (m_implicitLinks) {
     std::vector<double> outWeights(m_nodeIds.size(), 0.0);
-    forEachLink([&](unsigned int s, unsigned int, double weight, double&) { outWeights[s] += weight; });
+    forEachLink([&](unsigned int s, unsigned int, double weight, double) { outWeights[s] += weight; });
     for (unsigned int s = 0; s < m_nodeIds.size(); ++s) {
       if (outWeights[s] != 0.0) {
         m_outWeights[m_nodeIds[s]] = outWeights[s];

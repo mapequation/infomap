@@ -176,7 +176,7 @@ protected:
   bool m_linksFinalized = false;
   // --- Consumed representation (valid after finalizeLinks) ---
   std::vector<unsigned int> m_nodeIds; // ascending; index->id
-  mutable CsrLinks m_links; // mutable for the flow, which forEachLink() lets be written
+  CsrLinks m_links;
   LinkTotals m_totals;
   std::map<unsigned int, double> m_outWeights;
   // The links in factored form. m_links is empty while this is set, and
@@ -309,6 +309,9 @@ public:
   // bindings: these expose CSR index mechanics, so external callers read links
   // through getLinks()/getLinkResults(), which serve the consumed CSR store. ---
   void finalizeLinks();
+  // Reading the links builds them first, also through a const reference: the network is the
+  // same before and after, and only held in another form. So the first read after an edit
+  // must not run at the same time as another one.
   void ensureFinalized() const
   {
     if (!m_linksFinalized) const_cast<StateNetwork*>(this)->finalizeLinks();
@@ -323,10 +326,7 @@ public:
   {
     return m_implicitLinks ? !m_implicitLinks->hasLinks(index) : outDegree(index) == 0;
   }
-  // fn(srcIndex, targetIndex, weight, double& flow) in (src,tgt) order. flow is
-  // writable (CSR arrays are mutable) so FlowCalculator can write flow back.
-  // Links in factored form are listed with their flow, which is not stored per link:
-  // writing to it there changes nothing.
+  // fn(srcIndex, targetIndex, weight, flow) in (src,tgt) order
   template <typename Fn>
   void forEachLink(Fn&& fn) const
   {

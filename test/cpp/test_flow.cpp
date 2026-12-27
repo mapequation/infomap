@@ -941,7 +941,7 @@ TEST_CASE("A directed run after an undirected one gets uneven opposite weights b
   using Link = std::tuple<unsigned int, unsigned int, double>;
   const auto linksOf = [](InfomapWrapper& im) {
     std::vector<Link> links;
-    im.network().forEachLink([&](unsigned int s, unsigned int t, double weight, double&) { links.emplace_back(s, t, weight); });
+    im.network().forEachLink([&](unsigned int s, unsigned int t, double weight, double) { links.emplace_back(s, t, weight); });
     return links;
   };
 

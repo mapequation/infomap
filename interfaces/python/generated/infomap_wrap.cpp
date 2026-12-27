@@ -3834,7 +3834,7 @@ PyObject* linkColumns(InfomapWrapper& infomap, bool flow)
   std::vector<unsigned int> targets;
   std::vector<double> values;
   bool ordered = true;
-  network.forEachLink([&](unsigned int s, unsigned int t, double weight, double& linkFlow) {
+  network.forEachLink([&](unsigned int s, unsigned int t, double weight, double linkFlow) {
     const auto source = network.nodeId(s);
     const auto target = network.nodeId(t);
     ordered = ordered && (sources.empty() || std::make_pair(sources.back(), targets.back()) < std::make_pair(source, target));
