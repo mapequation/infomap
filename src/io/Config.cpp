@@ -516,7 +516,6 @@ Config::Config(const std::string& flags, bool isCLI) : isCLI(isCLI)
   buildConfigFromFlags(*this, flags, isCLI);
 }
 
-// parsedOptions records the long name whichever form was typed.
 Config Config::forSubInfomap() const
 {
   Config config(*this);
@@ -544,6 +543,7 @@ Config Config::forSuperInfomap() const
   return config;
 }
 
+// parsedOptions has the long name, also of an option that was given by its short one
 bool Config::isOptionGiven(const std::string& longName) const
 {
   return std::any_of(parsedOptions.begin(), parsedOptions.end(), [&longName](const ParsedOption& option) {

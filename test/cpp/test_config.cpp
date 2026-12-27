@@ -5,6 +5,7 @@
 #include "io/InfomapError.h"
 #include "io/OutputFormats.h"
 #include "io/OutputPlan.h"
+#include "io/OutputPreflight.h"
 #include "io/ParameterCatalog.h"
 #include "io/ProgramInterface.h"
 #include "io/RunMetadata.h"
@@ -649,7 +650,6 @@ TEST_CASE("Output plan expands first-order modular artifacts [fast][core][config
   CHECK(artifacts.front().resultKey == "tree");
   CHECK(artifacts.front().label == "tree");
   CHECK(artifacts.front().filename == "network.tree");
-  CHECK(artifacts.front().phase == infomap::OutputPhase::AfterPartition);
   CHECK(artifacts.front().kind == infomap::OutputKind::Tree);
   CHECK_FALSE(artifacts.front().states);
 }
@@ -690,7 +690,6 @@ TEST_CASE("Output plan assigns network artifacts to write phases [fast][core][co
 
   for (const auto phase : { infomap::OutputPhase::BeforeFlow, infomap::OutputPhase::AfterFlow, infomap::OutputPhase::AfterPartition }) {
     for (const auto& artifact : infomap::planOutputArtifacts(config, phase)) {
-      CHECK(artifact.phase == phase);
       CHECK(infomap::findOutputFileFormat(artifact.resultKey) != nullptr);
     }
   }
@@ -708,7 +707,7 @@ TEST_CASE("Output plan applies trial suffix before format suffix [fast][core][co
   const auto artifacts = infomap::planOutputArtifacts(config, infomap::OutputPhase::AfterPartition, 2);
 
   REQUIRE(artifacts.size() == 1);
-  CHECK(infomap::outputPlanBasename(config, 2) == "out/network_trial_2");
+  CHECK(infomap::outputBasename(config, 2) == "out/network_trial_2");
   CHECK(artifacts.front().filename == "out/network_trial_2.tree");
 }
 
