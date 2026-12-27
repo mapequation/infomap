@@ -23,28 +23,8 @@
 namespace infomap {
 
 // ===================================================
-// IO
-// ===================================================
-
-std::ostream& MemMapEquation::print(std::ostream& out) const
-{
-  return out << indexCodelength << " + " << moduleCodelength << " = " << io::toPrecision(codelength);
-}
-
-std::ostream& operator<<(std::ostream& out, const MemMapEquation& mapEq)
-{
-  return mapEq.print(out);
-}
-
-// ===================================================
 // Init
 // ===================================================
-
-void MemMapEquation::init(const Config& config)
-{
-  Log(3) << "MemMapEquation::init()...\n";
-  Base::init(config);
-}
 
 void MemMapEquation::initNetwork(InfoNode& root)
 {
@@ -56,26 +36,18 @@ void MemMapEquation::initSuperNetwork(InfoNode& /*root*/)
   // TODO: How use enterFlow instead of flow
 }
 
-void MemMapEquation::initSubNetwork(InfoNode& root)
-{
-  // The module's exit codeword in the index codebook of the sub-network, as for
-  // MapEquation. initNetwork has already set up the physical nodes (#1282).
-  Base::initSubNetwork(root);
-}
-
 void MemMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
   initPartitionOfPhysicalNodes(nodes);
-
-  calculateCodelength(nodes, moduleFlowData);
+  calculateNodeFlow_log_nodeFlow();
+  Base::initPartition(nodes, moduleFlowData);
 }
 
-void MemMapEquation::initPartition(std::vector<InfoNode*>& nodes, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int /*numModules*/)
+void MemMapEquation::initPartitionFromModules(std::vector<InfoNode*>& nodes, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int numModules)
 {
   initPartitionOfPhysicalNodes(nodes);
-  calculateCodelengthTerms(moduleFlowData);
   calculateNodeFlow_log_nodeFlow();
-  calculateCodelengthFromCodelengthTerms();
+  Base::initPartitionFromModules(nodes, moduleFlowData, numModules);
 }
 
 namespace {
@@ -269,15 +241,6 @@ void MemMapEquation::initPartitionOfPhysicalNodes(std::vector<InfoNode*>& nodes)
 // Codelength
 // ===================================================
 
-void MemMapEquation::calculateCodelength(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
-{
-  calculateCodelengthTerms(nodes, moduleFlowData);
-
-  calculateNodeFlow_log_nodeFlow();
-
-  calculateCodelengthFromCodelengthTerms();
-}
-
 void MemMapEquation::calculateNodeFlow_log_nodeFlow()
 {
   nodeFlow_log_nodeFlow = 0.0;
@@ -288,19 +251,10 @@ void MemMapEquation::calculateNodeFlow_log_nodeFlow()
   }
 }
 
-double MemMapEquation::calcCodelength(const InfoNode& parent) const
-{
-  if (parent.isLeafModule()) {
-    return calcCodelengthOnModuleOfLeafNodes(parent);
-  }
-  // Use first-order model on index codebook
-  return Base::calcCodelengthOnModuleOfModules(parent);
-}
-
 double MemMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const
 {
   if (parent.numPhysicalNodes() == 0) {
-    return Base::calcCodelength(parent); // Infomap root node
+    return Base::calcCodelengthOnModuleOfLeafNodes(parent); // Infomap root node
   }
 
   // TODO: For ordinary networks, flow should be used instead of enter flow
@@ -324,8 +278,8 @@ double MemMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent)
 }
 
 void MemMapEquation::addMemoryContributions(InfoNode& current,
-                                            DeltaFlowDataType& oldModuleDelta,
-                                            DeltaFlowDataType& newModuleDelta)
+                                            MemDeltaFlow& oldModuleDelta,
+                                            MemDeltaFlow& newModuleDelta)
 {
   for (const auto& physData : current.physicalNodes) {
     const double physFlow = physData.sumFlowFromM2Node;
@@ -344,8 +298,8 @@ void MemMapEquation::addMemoryContributions(InfoNode& current,
 }
 
 void MemMapEquation::addMemoryContributions(InfoNode& current,
-                                            DeltaFlowDataType& oldModuleDelta,
-                                            VectorMap<DeltaFlowDataType>& moduleDeltaFlow)
+                                            MemDeltaFlow& oldModuleDelta,
+                                            VectorMap<MemDeltaFlow>& moduleDeltaFlow)
 {
   // Overlapping modules
   /*
@@ -373,17 +327,17 @@ void MemMapEquation::addMemoryContributions(InfoNode& current,
       } else // To where the multiple assigned node is moved
       {
         double sumDeltaPlogpPhysFlow = infomath::plogp(memNodes.sumFlow + physFlow) - memNodes.flowLogFlow;
-        moduleDeltaFlow.add(moduleIndex, DeltaFlowDataType(moduleIndex, 0.0, 0.0, sumDeltaPlogpPhysFlow, plogpPhysFlow));
+        moduleDeltaFlow.add(moduleIndex, MemDeltaFlow(moduleIndex, 0.0, 0.0, sumDeltaPlogpPhysFlow, plogpPhysFlow));
       }
     }
   }
 }
 
 INFOMAP_HOT double MemMapEquation::getDeltaCodelengthOnMovingNode(InfoNode& current,
-                                                                  DeltaFlowDataType& oldModuleDelta,
+                                                                  MemDeltaFlow& oldModuleDelta,
                                                                   const OldSideTerms& oldSide,
-                                                                  DeltaFlowDataType& newModuleDelta,
-                                                                  std::vector<FlowDataType>& moduleFlowData,
+                                                                  MemDeltaFlow& newModuleDelta,
+                                                                  std::vector<ModuleFlowData>& moduleFlowData,
                                                                   std::vector<unsigned int>& moduleMembers)
 {
   double deltaL = Base::getDeltaCodelengthOnMovingNode(current, oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers);
@@ -400,9 +354,9 @@ INFOMAP_HOT double MemMapEquation::getDeltaCodelengthOnMovingNode(InfoNode& curr
 // ===================================================
 
 void MemMapEquation::updateCodelengthOnMovingNode(InfoNode& current,
-                                                  DeltaFlowDataType& oldModuleDelta,
-                                                  DeltaFlowDataType& newModuleDelta,
-                                                  std::vector<FlowDataType>& moduleFlowData,
+                                                  MemDeltaFlow& oldModuleDelta,
+                                                  MemDeltaFlow& newModuleDelta,
+                                                  std::vector<ModuleFlowData>& moduleFlowData,
                                                   std::vector<unsigned int>& moduleMembers)
 {
   Base::updateCodelengthOnMovingNode(current, oldModuleDelta, newModuleDelta, moduleFlowData, moduleMembers);
@@ -451,16 +405,6 @@ void MemMapEquation::consolidateModules(std::vector<InfoNode*>& modules)
       modules[modToMemNodes[j].module]->physicalNodes.emplace_back(i, modToMemNodes[j].sumFlow);
     }
   }
-}
-
-// ===================================================
-// Debug
-// ===================================================
-
-void MemMapEquation::printDebug() const
-{
-  Log().print("MemMapEquation::m_numPhysicalNodes: {}\n", m_numPhysicalNodes);
-  Base::printDebug();
 }
 
 } // namespace infomap

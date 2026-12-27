@@ -87,28 +87,24 @@ struct OldSideTerms {
   double leastOwnDelta = 0.0;
 };
 
-/**
- * Base implementation of the map equation, shared by the concrete objectives
- * (BiasedMapEquation, MemMapEquation, MetaMapEquation, RegularizedMultilayerMapEquation).
- *
- * Dispatch is static, not dynamic: each objective is used as the concrete
- * `Objective` type parameter of InfomapOptimizer<Objective> and stored by value,
- * so no call here goes through a base pointer/reference. Subclasses inherit
- * privately and re-expose or redefine members by name; the methods below are
- * therefore deliberately non-virtual (a redefinition in a subclass hides the
- * base version). Internal cross-calls are qualified with `ME::` so they always
- * bind to this base implementation regardless of the most-derived type.
- */
-
 inline std::vector<ModuleMemNodes>::iterator findModuleMemNodes(std::vector<ModuleMemNodes>& moduleToMemNodes, unsigned int module)
 {
   return std::lower_bound(moduleToMemNodes.begin(), moduleToMemNodes.end(), module, [](const ModuleMemNodes& memNodes, unsigned int target) { return memNodes.module < target; });
 }
 
-template <typename FlowDataType = ModuleFlowData, typename DeltaFlowDataType = DeltaFlow>
+/**
+ * The map equation, and the base class of every objective that adds to it or changes it.
+ *
+ * An objective overrides what it does differently, and inherits the rest. The defaults for
+ * what only some objectives have, such as physical nodes, do nothing.
+ *
+ * The functions are virtual so that the compiler checks each override. InfomapOptimizer still
+ * calls them without a lookup at run time: it holds its objective by value, so the type is
+ * known when it is compiled. The move loop depends on that to have the short ones inlined.
+ * InfomapOptimizerBase is where the objective of a run is chosen.
+ */
+template <typename DeltaFlowDataType = DeltaFlow>
 class MapEquation {
-  using ME = MapEquation<FlowDataType, DeltaFlowDataType>;
-
 public:
   MapEquation() = default;
 
@@ -120,73 +116,80 @@ public:
 
   MapEquation& operator=(MapEquation&& other) noexcept = default;
 
-  ~MapEquation() = default;
+  virtual ~MapEquation() = default;
 
   // ===================================================
   // Getters
   // ===================================================
 
-  double getIndexCodelength() const { return indexCodelength; }
+  virtual double getIndexCodelength() const { return indexCodelength; }
 
-  double getModuleCodelength() const { return moduleCodelength; }
+  virtual double getModuleCodelength() const { return moduleCodelength; }
 
-  double getCodelength() const { return codelength; }
+  virtual double getCodelength() const { return codelength; }
 
   // ===================================================
   // IO
   // ===================================================
 
-  std::ostream& print(std::ostream& out) const
+  virtual void print(std::ostream& out) const
   {
-    return out << indexCodelength << " + " << moduleCodelength << " = " << io::toPrecision(codelength);
+    out << getIndexCodelength() << " + " << getModuleCodelength() << " = " << io::toPrecision(getCodelength());
   }
 
   // ===================================================
   // Init
   // ===================================================
 
-  void init(const Config& config)
-  {
-    Log(3) << "MapEquation::init()...\n";
-    recordedTeleportation = config.recordedTeleportation;
-  }
+  virtual void init(const Config& config) { recordedTeleportation = config.recordedTeleportation; }
 
   // Whether moves count teleportation, which a search for super modules leaves out
   bool countsTeleportation() const { return recordedTeleportation; }
 
-  void initNetwork(InfoNode& root)
-  {
-    Log(3) << "MapEquation::initNetwork()...\n";
+  // What is constant for the whole tree
+  virtual void initTree(InfoNode& /*root*/) {}
 
+  virtual void initNetwork(InfoNode& root)
+  {
     nodeFlow_log_nodeFlow = 0.0;
     for (InfoNode& node : root) {
       nodeFlow_log_nodeFlow += infomath::plogp(node.data.flow);
     }
-    ME::initSubNetwork(root);
+    initSubNetwork(root);
   }
 
-  void initSuperNetwork(InfoNode& root)
+  virtual void initSuperNetwork(InfoNode& root)
   {
-    Log(3) << "MapEquation::initSuperNetwork()...\n";
-
     nodeFlow_log_nodeFlow = 0.0;
     for (InfoNode& node : root) {
       nodeFlow_log_nodeFlow += infomath::plogp(node.data.enterFlow);
     }
   }
 
+  // The module's exit codeword in the index codebook of the sub-network
   void initSubNetwork(InfoNode& root)
   {
     exitNetworkFlow = root.data.exitFlow;
     exitNetworkFlow_log_exitNetworkFlow = infomath::plogp(exitNetworkFlow);
   }
 
-  void initPartition(std::vector<InfoNode*>& nodes, std::vector<FlowDataType>& moduleFlowData) { ME::calculateCodelength(nodes, moduleFlowData); }
+  // Start with each node in a module of its own
+  virtual void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
+  {
+    calculateCodelengthTerms(nodes, moduleFlowData);
+    calculateCodelengthFromCodelengthTerms();
+  }
 
-  // Whether the objective can start from modules that hold more than one node each, with
-  // initPartition(nodes, moduleFlowData, numModules). An objective that keeps more per module
-  // has to set that up too, or leave it to moving the nodes there one at a time.
-  using StartsFromModules = std::false_type;
+  // Whether the objective can also start from modules that hold more than one node each. An
+  // objective that keeps more per module has to set that up too, or leave it to moving the
+  // nodes there one at a time.
+  virtual bool startsFromModules() const { return false; }
+
+  virtual void initPartitionFromModules(std::vector<InfoNode*>& /*nodes*/, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int /*numModules*/)
+  {
+    calculateCodelengthTerms(moduleFlowData);
+    calculateCodelengthFromCodelengthTerms();
+  }
 
   // ===================================================
   // Codelength
@@ -197,92 +200,77 @@ public:
   // by the per-node sum. Zero here: only the biased objective has one, and a
   // single global scalar has no per-node share to hand back from calcCodelength
   // (#1021).
-  double calcTreeCodelengthCost(unsigned int /*numTopModules*/) const { return 0.0; }
+  virtual double calcTreeCodelengthCost(unsigned int /*numTopModules*/) const { return 0.0; }
 
+  // The codelength of the codebook that a node of the tree owns
   double calcCodelength(const InfoNode& parent) const
   {
-    return parent.isLeafModule() ? ME::calcCodelengthOnModuleOfLeafNodes(parent) : ME::calcCodelengthOnModuleOfModules(parent);
+    return parent.isLeafModule() ? calcCodelengthOnModuleOfLeafNodes(parent) : calcCodelengthOnModuleOfModules(parent);
   }
 
   // Ask for the memory that addMemoryContributions() reads for a node, in three steps, as each
   // one needs the last
-  void prefetchMemoryContributions(const InfoNode& /*node*/, unsigned int /*step*/) const {}
+  virtual void prefetchMemoryContributions(const InfoNode& /*node*/, unsigned int /*step*/) const {}
 
-  void addMemoryContributions(InfoNode& /*current*/, DeltaFlowDataType& /*oldModuleDelta*/, DeltaFlowDataType& /*newModuleDelta*/) {}
+  // What the physical nodes of a node add to the deltas of a move to one module, or to each
+  // module in moduleDeltaFlow and to more modules that hold the same physical nodes
+  virtual void addMemoryContributions(InfoNode& /*current*/, DeltaFlowDataType& /*oldModuleDelta*/, DeltaFlowDataType& /*newModuleDelta*/) {}
 
-  void addMemoryContributions(InfoNode& /*current*/, DeltaFlowDataType& /*oldModuleDelta*/, VectorMap<DeltaFlowDataType>& /*moduleDeltaFlow*/) {}
+  virtual void addMemoryContributions(InfoNode& /*current*/, DeltaFlowDataType& /*oldModuleDelta*/, VectorMap<DeltaFlowDataType>& /*moduleDeltaFlow*/) {}
 
-  void addTeleportationFlow(InfoNode& current, const std::vector<FlowDataType>& moduleFlowData, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta);
+  // What teleportation adds to the deltas, as above
+  virtual void addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta);
 
-  void addTeleportationFlow(InfoNode& current, const std::vector<FlowDataType>& moduleFlowData, VectorMap<DeltaFlowDataType>& moduleDeltaFlow);
+  virtual void addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, VectorMap<DeltaFlowDataType>& moduleDeltaFlow);
 
   // Precompute the old-module (per-node-constant) plogp terms of the move delta.
   // Called once per node visit by the optimize move loop; the result feeds every
   // candidate through getDeltaCodelengthOnMovingNode().
-  OldSideTerms hoistOldSide(InfoNode& current,
-                            DeltaFlowDataType& oldModuleDelta,
-                            std::vector<FlowDataType>& moduleFlowData);
+  virtual OldSideTerms hoistOldSide(InfoNode& current,
+                                    DeltaFlowDataType& oldModuleDelta,
+                                    std::vector<ModuleFlowData>& moduleFlowData);
 
-  double getDeltaCodelengthOnMovingNode(InfoNode& current,
-                                        DeltaFlowDataType& oldModuleDelta,
-                                        const OldSideTerms& oldSide,
-                                        DeltaFlowDataType& newModuleDelta,
-                                        std::vector<FlowDataType>& moduleFlowData,
-                                        std::vector<unsigned int>& /*moduleMembers*/);
+  virtual double getDeltaCodelengthOnMovingNode(InfoNode& current,
+                                                DeltaFlowDataType& oldModuleDelta,
+                                                const OldSideTerms& oldSide,
+                                                DeltaFlowDataType& newModuleDelta,
+                                                std::vector<ModuleFlowData>& moduleFlowData,
+                                                std::vector<unsigned int>& moduleMembers);
 
   // Whether lowerBoundOfDeltaCodelength() holds. An objective with more terms than these has to
   // bound them too, or say no.
-  bool boundsDeltaCodelength() const { return true; }
+  virtual bool boundsDeltaCodelength() const { return true; }
 
   // At most getDeltaCodelengthOnMovingNode(), save for rounding, without a logarithm
-  double lowerBoundOfDeltaCodelength(const DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlowDataType& newModuleDelta, const std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>& moduleMembers) const;
+  virtual double lowerBoundOfDeltaCodelength(const DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlowDataType& newModuleDelta, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers) const;
 
   // lowerBoundOfDeltaCodelength() of the moves to deltas[order[k]], for k < count. The one of
   // the old module has no meaning. Writes in pairs, so bounds needs room for one more if count
   // is odd.
-  void lowerBoundsOfDeltaCodelength(const DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlowDataType* deltas, const unsigned int* order, unsigned int count, const std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>& moduleMembers, double* bounds) const;
+  virtual void lowerBoundsOfDeltaCodelength(const DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlowDataType* deltas, const unsigned int* order, unsigned int count, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers, double* bounds) const;
 
   // ===================================================
   // Consolidation
   // ===================================================
 
-  void updateCodelengthOnMovingNode(InfoNode& current,
-                                    DeltaFlowDataType& oldModuleDelta,
-                                    DeltaFlowDataType& newModuleDelta,
-                                    std::vector<FlowDataType>& moduleFlowData,
-                                    std::vector<unsigned int>& /*moduleMembers*/);
+  virtual void updateCodelengthOnMovingNode(InfoNode& current,
+                                            DeltaFlowDataType& oldModuleDelta,
+                                            DeltaFlowDataType& newModuleDelta,
+                                            std::vector<ModuleFlowData>& moduleFlowData,
+                                            std::vector<unsigned int>& moduleMembers);
 
-  // ===================================================
-  // Debug
-  // ===================================================
-
-  void printDebug() const
-  {
-    Log().print("(enterFlow_log_enterFlow: {:g}, enter_log_enter: {:g}, exitNetworkFlow_log_exitNetworkFlow: {:g}) ",
-                enterFlow_log_enterFlow,
-                enter_log_enter,
-                exitNetworkFlow_log_exitNetworkFlow);
-  }
+  // Hand over what the objective keeps per module to the new module nodes
+  virtual void consolidateModules(std::vector<InfoNode*>& /*modules*/) {}
 
 protected:
-  // ===================================================
-  // Protected member functions
-  // ===================================================
+  virtual double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const;
 
-  double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const;
+  virtual double calcCodelengthOnModuleOfModules(const InfoNode& parent) const;
 
-  double calcCodelengthOnModuleOfModules(const InfoNode& parent) const;
-
-  void calculateCodelength(std::vector<InfoNode*>& nodes, std::vector<FlowDataType>& moduleFlowData)
-  {
-    ME::calculateCodelengthTerms(nodes, moduleFlowData);
-    ME::calculateCodelengthFromCodelengthTerms();
-  }
-
-  void calculateCodelengthTerms(std::vector<InfoNode*>& nodes, std::vector<FlowDataType>& moduleFlowData);
+  void calculateCodelengthTerms(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
 
   // The terms for modules that hold more than one node each
-  void calculateCodelengthTerms(const std::vector<FlowDataType>& moduleFlowData)
+  void calculateCodelengthTerms(const std::vector<ModuleFlowData>& moduleFlowData)
   {
     enter_log_enter = 0.0;
     flow_log_flow = 0.0;
@@ -310,19 +298,9 @@ protected:
   // plogp of it reads as about -1.5e-15 bits (#1416).
   static double clampedIndexCodelength(double value) { return std::max(0.0, value); }
 
-public:
-  // ===================================================
-  // Public member variables
-  // ===================================================
-
   double codelength = 0.0;
   double indexCodelength = 0.0;
   double moduleCodelength = 0.0;
-
-protected:
-  // ===================================================
-  // Protected member variables
-  // ===================================================
 
   // The one option the terms depend on. An optimizer holds two objectives and copies one to
   // the other at each merge level, so a whole Config here is copied far more than it is read.
@@ -343,8 +321,8 @@ protected:
 /**
  * Add teleportation flow for predefined move
  */
-template <typename FlowDataType, typename DeltaFlowDataType>
-void MapEquation<FlowDataType, DeltaFlowDataType>::addTeleportationFlow(InfoNode& current, const std::vector<FlowDataType>& moduleFlowData, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta)
+template <typename DeltaFlowDataType>
+void MapEquation<DeltaFlowDataType>::addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta)
 {
   if (!recordedTeleportation)
     return;
@@ -362,8 +340,8 @@ void MapEquation<FlowDataType, DeltaFlowDataType>::addTeleportationFlow(InfoNode
   newModuleDelta.deltaExit += deltaExitNew;
 }
 
-template <typename FlowDataType, typename DeltaFlowDataType>
-void MapEquation<FlowDataType, DeltaFlowDataType>::addTeleportationFlow(InfoNode& current, const std::vector<FlowDataType>& moduleFlowData, VectorMap<DeltaFlowDataType>& moduleDeltaFlow)
+template <typename DeltaFlowDataType>
+void MapEquation<DeltaFlowDataType>::addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, VectorMap<DeltaFlowDataType>& moduleDeltaFlow)
 {
   if (!recordedTeleportation)
     return;
@@ -388,11 +366,11 @@ void MapEquation<FlowDataType, DeltaFlowDataType>::addTeleportationFlow(InfoNode
   }
 }
 
-template <typename FlowDataType, typename DeltaFlowDataType>
-INFOMAP_HOT OldSideTerms MapEquation<FlowDataType, DeltaFlowDataType>::hoistOldSide(InfoNode& current, DeltaFlowDataType& oldModuleDelta, std::vector<FlowDataType>& moduleFlowData)
+template <typename DeltaFlowDataType>
+INFOMAP_HOT OldSideTerms MapEquation<DeltaFlowDataType>::hoistOldSide(InfoNode& current, DeltaFlowDataType& oldModuleDelta, std::vector<ModuleFlowData>& moduleFlowData)
 {
   const double deltaEnterExitOldModule = oldModuleDelta.deltaEnter + oldModuleDelta.deltaExit;
-  const FlowDataType& oldModule = moduleFlowData[oldModuleDelta.module];
+  const ModuleFlowData& oldModule = moduleFlowData[oldModuleDelta.module];
   const FlowData& node = current.data;
 
   // The old module without the node
@@ -403,11 +381,11 @@ INFOMAP_HOT OldSideTerms MapEquation<FlowDataType, DeltaFlowDataType>::hoistOldS
   return OldSideTerms { deltaEnterExitOldModule, node.enterFlow, node.exitFlow, node.flow, after.enterLogEnter - oldModule.terms.enterLogEnter, after.exitLogExit - oldModule.terms.exitLogExit, after.flowLogFlow - oldModule.terms.flowLogFlow, 0.0, 0.0 };
 }
 
-template <typename FlowDataType, typename DeltaFlowDataType>
-INFOMAP_HOT double MapEquation<FlowDataType, DeltaFlowDataType>::getDeltaCodelengthOnMovingNode(InfoNode& /*current*/, DeltaFlowDataType& /*oldModuleDelta*/, const OldSideTerms& oldSide, DeltaFlowDataType& newModuleDelta, std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>&)
+template <typename DeltaFlowDataType>
+INFOMAP_HOT double MapEquation<DeltaFlowDataType>::getDeltaCodelengthOnMovingNode(InfoNode& /*current*/, DeltaFlowDataType& /*oldModuleDelta*/, const OldSideTerms& oldSide, DeltaFlowDataType& newModuleDelta, std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>&)
 {
   const double deltaEnterExitNewModule = newModuleDelta.deltaEnter + newModuleDelta.deltaExit;
-  const FlowDataType& newModule = moduleFlowData[newModuleDelta.module];
+  const ModuleFlowData& newModule = moduleFlowData[newModuleDelta.module];
 
   // The total enter flow after the move, and the new module with the node
   const double enterFlowAfter = enterFlow + oldSide.deltaEnterExitOld - deltaEnterExitNewModule;
@@ -436,11 +414,11 @@ INFOMAP_HOT double MapEquation<FlowDataType, DeltaFlowDataType>::getDeltaCodelen
   return deltaEnter - deltaEnterLogEnter - deltaExitLogExit + deltaFlowLogFlow;
 }
 
-template <typename FlowDataType, typename DeltaFlowDataType>
-INFOMAP_HOT inline double MapEquation<FlowDataType, DeltaFlowDataType>::lowerBoundOfDeltaCodelength(const DeltaFlowDataType& /*oldModuleDelta*/, const OldSideTerms& oldSide, const DeltaFlowDataType& newModuleDelta, const std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>& /*moduleMembers*/) const
+template <typename DeltaFlowDataType>
+INFOMAP_HOT inline double MapEquation<DeltaFlowDataType>::lowerBoundOfDeltaCodelength(const DeltaFlowDataType& /*oldModuleDelta*/, const OldSideTerms& oldSide, const DeltaFlowDataType& newModuleDelta, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& /*moduleMembers*/) const
 {
   const double deltaEnterExitNewModule = newModuleDelta.deltaEnter + newModuleDelta.deltaExit;
-  const FlowDataType& newModule = moduleFlowData[newModuleDelta.module];
+  const ModuleFlowData& newModule = moduleFlowData[newModuleDelta.module];
   // The bounds divide by the flows, and do not hold for a flow that a move takes below zero, as
   // rounding can if the flow is about zero. Such a module, or an empty one, is priced exactly.
   constexpr double smallestFlow = 1e-12;
@@ -459,8 +437,8 @@ INFOMAP_HOT inline double MapEquation<FlowDataType, DeltaFlowDataType>::lowerBou
   return deltaEnter - (oldSide.deltaEnterLogEnter + deltaEnterLogEnter) - (oldSide.deltaExitLogExit + deltaExitLogExit) + (oldSide.deltaFlowLogFlow + deltaFlowLogFlow) + oldSide.leastOwnDelta;
 }
 
-template <typename FlowDataType, typename DeltaFlowDataType>
-INFOMAP_HOT inline void MapEquation<FlowDataType, DeltaFlowDataType>::lowerBoundsOfDeltaCodelength(const DeltaFlowDataType& /*oldModuleDelta*/, const OldSideTerms& oldSide, const DeltaFlowDataType* deltas, const unsigned int* order, unsigned int count, const std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>& /*moduleMembers*/, double* bounds) const
+template <typename DeltaFlowDataType>
+INFOMAP_HOT inline void MapEquation<DeltaFlowDataType>::lowerBoundsOfDeltaCodelength(const DeltaFlowDataType& /*oldModuleDelta*/, const OldSideTerms& oldSide, const DeltaFlowDataType* deltas, const unsigned int* order, unsigned int count, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& /*moduleMembers*/, double* bounds) const
 {
   using Pair = infomath::DoublePair;
   constexpr double infinity = std::numeric_limits<double>::infinity();
@@ -485,8 +463,8 @@ INFOMAP_HOT inline void MapEquation<FlowDataType, DeltaFlowDataType>::lowerBound
     // The last of an odd number is paired with itself
     const DeltaFlowDataType& move1 = deltas[order[k]];
     const DeltaFlowDataType& move2 = deltas[order[k + 1 < count ? k + 1 : k]];
-    const FlowDataType& module1 = moduleFlowData[move1.module];
-    const FlowDataType& module2 = moduleFlowData[move2.module];
+    const ModuleFlowData& module1 = moduleFlowData[move1.module];
+    const ModuleFlowData& module2 = moduleFlowData[move2.module];
 
     const Pair delta = Pair { move1.deltaEnter, move2.deltaEnter } + Pair { move1.deltaExit, move2.deltaExit };
     const Pair enter { module1.enterFlow, module2.enterFlow };
@@ -506,14 +484,14 @@ INFOMAP_HOT inline void MapEquation<FlowDataType, DeltaFlowDataType>::lowerBound
   }
 }
 
-template <typename FlowDataType, typename DeltaFlowDataType>
-void MapEquation<FlowDataType, DeltaFlowDataType>::updateCodelengthOnMovingNode(InfoNode& current, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta, std::vector<FlowDataType>& moduleFlowData, std::vector<unsigned int>&)
+template <typename DeltaFlowDataType>
+void MapEquation<DeltaFlowDataType>::updateCodelengthOnMovingNode(InfoNode& current, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta, std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>&)
 {
   using infomath::plogp;
   const double deltaEnterExitOldModule = oldModuleDelta.deltaEnter + oldModuleDelta.deltaExit;
   const double deltaEnterExitNewModule = newModuleDelta.deltaEnter + newModuleDelta.deltaExit;
-  FlowDataType& oldModule = moduleFlowData[oldModuleDelta.module];
-  FlowDataType& newModule = moduleFlowData[newModuleDelta.module];
+  ModuleFlowData& oldModule = moduleFlowData[oldModuleDelta.module];
+  ModuleFlowData& newModule = moduleFlowData[newModuleDelta.module];
 
   enterFlow -= oldModule.enterFlow + newModule.enterFlow;
   enter_log_enter -= oldModule.terms.enterLogEnter + newModule.terms.enterLogEnter;
@@ -542,8 +520,8 @@ void MapEquation<FlowDataType, DeltaFlowDataType>::updateCodelengthOnMovingNode(
   codelength = indexCodelength + moduleCodelength;
 }
 
-template <typename FlowDataType, typename DeltaFlowDataType>
-double MapEquation<FlowDataType, DeltaFlowDataType>::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const
+template <typename DeltaFlowDataType>
+double MapEquation<DeltaFlowDataType>::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const
 {
   double parentFlow = parent.data.flow;
   double parentExit = parent.data.exitFlow;
@@ -562,8 +540,8 @@ double MapEquation<FlowDataType, DeltaFlowDataType>::calcCodelengthOnModuleOfLea
   return indexLength;
 }
 
-template <typename FlowDataType, typename DeltaFlowDataType>
-double MapEquation<FlowDataType, DeltaFlowDataType>::calcCodelengthOnModuleOfModules(const InfoNode& parent) const
+template <typename DeltaFlowDataType>
+double MapEquation<DeltaFlowDataType>::calcCodelengthOnModuleOfModules(const InfoNode& parent) const
 {
   double parentExit = parent.data.exitFlow;
 
@@ -594,8 +572,8 @@ double MapEquation<FlowDataType, DeltaFlowDataType>::calcCodelengthOnModuleOfMod
   return infomath::plogp(totalCodewordUse) - sumEnterLogEnter - infomath::plogp(parentExit);
 }
 
-template <typename FlowDataType, typename DeltaFlowDataType>
-void MapEquation<FlowDataType, DeltaFlowDataType>::calculateCodelengthTerms(std::vector<InfoNode*>& nodes, std::vector<FlowDataType>& moduleFlowData)
+template <typename DeltaFlowDataType>
+void MapEquation<DeltaFlowDataType>::calculateCodelengthTerms(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
   enter_log_enter = 0.0;
   flow_log_flow = 0.0;
@@ -604,8 +582,8 @@ void MapEquation<FlowDataType, DeltaFlowDataType>::calculateCodelengthTerms(std:
 
   // For each module
   for (std::size_t i = 0; i < nodes.size(); ++i) {
-    FlowDataType& module = moduleFlowData[i];
-    module = FlowDataType(nodes[i]->data);
+    ModuleFlowData& module = moduleFlowData[i];
+    module = ModuleFlowData(nodes[i]->data);
     // own node/module codebook
     flow_log_flow += module.terms.flowLogFlow;
 

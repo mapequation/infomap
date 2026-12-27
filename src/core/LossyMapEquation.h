@@ -27,22 +27,15 @@ class InfoNode;
 //   J_lambda = L_full - sum_i max(0, l_i - lambda * H_i),
 // so the optimal type follows in closed form from the membership alone:
 // noise iff l_i > lambda * H_i. The base class maintains L_full.
-class LossyMapEquation final : private MapEquation<> {
+class LossyMapEquation final : public MapEquation<> {
   using Base = MapEquation<>;
 
 public:
-  using FlowDataType = ModuleFlowData;
   using DeltaFlowDataType = DeltaFlow;
 
-  // ===================================================
-  // Getters
-  // ===================================================
+  double getModuleCodelength() const override { return moduleCodelength - m_sumCorrection; }
 
-  double getIndexCodelength() const { return indexCodelength; }
-
-  double getModuleCodelength() const { return moduleCodelength - m_sumCorrection; }
-
-  double getCodelength() const { return codelength - m_sumCorrection; } // J_lambda
+  double getCodelength() const override { return codelength - m_sumCorrection; } // J_lambda
 
   double getLossyRate() const { return codelength - m_sumNoiseLoss; } // L_lossy
 
@@ -66,87 +59,31 @@ public:
   // aggregated node the flow-weighted mean over its leaves. Zero-flow nodes rank last.
   double noiseRank(const InfoNode& node) const;
 
-  // ===================================================
-  // IO
-  // ===================================================
+  void init(const Config& config) override;
 
-  std::ostream& print(std::ostream& out) const;
+  void initNetwork(InfoNode& root) override;
 
-  friend std::ostream& operator<<(std::ostream&, const LossyMapEquation&);
+  void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
 
-  // ===================================================
-  // Init
-  // ===================================================
-
-  void init(const Config& config);
-
-  void initTree(InfoNode& /*root*/) {}
-
-  void initNetwork(InfoNode& root);
-
-  using Base::initSuperNetwork;
-
-  using Base::initSubNetwork;
-
-  void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
-
-  using StartsFromModules = std::false_type;
-
-  // ===================================================
-  // Codelength
-  // ===================================================
-
-  double calcCodelength(const InfoNode& parent) const;
-
-  // No partition-level term of its own; see MapEquation::calcTreeCodelengthCost.
-  using Base::calcTreeCodelengthCost;
-
-  using Base::addMemoryContributions;
-
-  using Base::prefetchMemoryContributions;
-
-  using Base::addTeleportationFlow;
-
-  using Base::countsTeleportation;
-
-  using Base::hoistOldSide;
-
-  bool boundsDeltaCodelength() const { return false; }
-
-  using Base::lowerBoundOfDeltaCodelength;
-  using Base::lowerBoundsOfDeltaCodelength;
+  bool boundsDeltaCodelength() const override { return false; }
 
   double getDeltaCodelengthOnMovingNode(InfoNode& current,
                                         DeltaFlow& oldModuleDelta,
                                         const OldSideTerms& oldSide,
                                         DeltaFlow& newModuleDelta,
                                         std::vector<ModuleFlowData>& moduleFlowData,
-                                        std::vector<unsigned int>& moduleMembers);
-
-  // ===================================================
-  // Consolidation
-  // ===================================================
+                                        std::vector<unsigned int>& moduleMembers) override;
 
   void updateCodelengthOnMovingNode(InfoNode& current,
                                     DeltaFlow& oldModuleDelta,
                                     DeltaFlow& newModuleDelta,
                                     std::vector<ModuleFlowData>& moduleFlowData,
-                                    std::vector<unsigned int>& moduleMembers);
+                                    std::vector<unsigned int>& moduleMembers) override;
 
-  void consolidateModules(std::vector<InfoNode*>& modules);
-
-  // ===================================================
-  // Debug
-  // ===================================================
-
-  void printDebug() const;
+  void consolidateModules(std::vector<InfoNode*>& modules) override;
 
 private:
-  // ===================================================
-  // Private member functions
-  // ===================================================
-
-  void calculateCodelength(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
+  double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const override;
 
   // l_i = -sum_{alpha in i} p_alpha log2(p_alpha / P_i) = plogp(P_i) - sum plogp(p_alpha),
   // for a module with member flow P_i and member-leaf sum F_i of plogp(p_alpha).
@@ -154,31 +91,6 @@ private:
 
   // Correction c_i = max(0, l_i - lambda * H_i); the module is noise iff c_i > 0.
   double calcCorrection(double moduleFlow, double flowLogFlow, double entropy) const;
-
-public:
-  // ===================================================
-  // Public member variables
-  // ===================================================
-
-  using Base::codelength;
-  using Base::indexCodelength;
-  using Base::moduleCodelength;
-
-private:
-  // ===================================================
-  // Private member variables
-  // ===================================================
-
-  using Base::enter_log_enter;
-  using Base::enterFlow;
-  using Base::enterFlow_log_enterFlow;
-  using Base::exit_log_exit;
-  using Base::flow_log_flow;
-  using Base::nodeFlow_log_nodeFlow;
-
-  // For hierarchical
-  using Base::exitNetworkFlow;
-  using Base::exitNetworkFlow_log_exitNetworkFlow;
 
   double m_lambda = 1.0;
   // Per-module aggregates, indexed like the optimizer's m_moduleFlowData.

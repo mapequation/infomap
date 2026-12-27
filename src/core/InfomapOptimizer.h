@@ -53,7 +53,6 @@ constexpr unsigned int minNetworkSizeForInnerParallelization = 10000;
 
 template <typename Objective>
 class InfomapOptimizer : public InfomapOptimizerBase {
-  using FlowDataType = typename Objective::FlowDataType;
   using DeltaFlowDataType = typename Objective::DeltaFlowDataType;
 
 public:
@@ -68,7 +67,11 @@ public:
   // IO
   // ===================================================
 
-  std::ostream& toString(std::ostream& out) const override { return out << m_objective; }
+  std::ostream& toString(std::ostream& out) const override
+  {
+    m_objective.print(out);
+    return out;
+  }
 
   // ===================================================
   // Getters
@@ -180,14 +183,8 @@ protected:
   void checkMoveDelta(double predictedDelta, double codelengthBefore, const char* where) const;
 
   // Throws if initPartitionFrom() ends elsewhere than moving the nodes to the modules does
-  void checkStartFromModules(const std::vector<FlowDataType>& expectedFlow, double expectedCodelength) const;
+  void checkStartFromModules(const std::vector<ModuleFlowData>& expectedFlow, double expectedCodelength) const;
 #endif
-
-  // ===================================================
-  // Debug: *
-  // ===================================================
-
-  void printDebug() override { m_objective.printDebug(); }
 
   // ===================================================
   // Protected members
@@ -206,7 +203,7 @@ protected:
   InfomapBase::EdgeScratch m_inEdgeScratch;
   InfomapBase::EdgeScratch m_movedOutEdgeScratch;
   InfomapBase::EdgeScratch m_movedInEdgeScratch;
-  std::vector<FlowDataType> m_moduleFlowData;
+  std::vector<ModuleFlowData> m_moduleFlowData;
   std::vector<unsigned int> m_moduleMembers;
   std::vector<unsigned int> m_emptyModules;
 
@@ -270,8 +267,7 @@ protected:
 
   void initDenseNodes();
 
-  void initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow, std::true_type);
-  void initPartitionFrom(const std::vector<unsigned int>&, const std::vector<FlowData>&, std::false_type) {}
+  void initPartitionFromModules(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow);
 
   // The flow of the modules that the active nodes are in, from the nodes and their links
   std::vector<FlowData> sumModuleFlow();
@@ -500,7 +496,7 @@ inline void InfomapOptimizer<Objective>::initNetwork()
   m_objective.initNetwork(m_infomap->root());
 
   if (!m_infomap->isMainInfomap())
-    m_objective.initSubNetwork(m_infomap->root()); // TODO: Already called in initNetwork?
+    m_objective.initSubNetwork(m_infomap->root());
 }
 
 template <typename Objective>
@@ -556,7 +552,7 @@ void InfomapOptimizer<Objective>::initPartition()
   // Init one module for each node
   auto numNodes = network.size();
   m_moduleFlowData.reserve(numNodes);
-  adviseHugePages(m_moduleFlowData.data(), numNodes * sizeof(FlowDataType));
+  adviseHugePages(m_moduleFlowData.data(), numNodes * sizeof(ModuleFlowData));
   m_moduleFlowData.resize(numNodes);
   m_moduleMembers.assign(numNodes, 1);
   m_emptyModules.clear();
@@ -594,15 +590,15 @@ void InfomapOptimizer<Objective>::releaseModuleFlow()
 {
   // Small arrays are kept, since allocating them anew takes longer than they are worth
   constexpr std::size_t minBytesToRelease = std::size_t { 1 } << 20;
-  if (m_moduleFlowData.capacity() * sizeof(FlowDataType) >= minBytesToRelease)
-    m_moduleFlowData = std::vector<FlowDataType>();
+  if (m_moduleFlowData.capacity() * sizeof(ModuleFlowData) >= minBytesToRelease)
+    m_moduleFlowData = std::vector<ModuleFlowData>();
 }
 
 template <typename Objective>
 void InfomapOptimizer<Objective>::releaseSearchBuffers()
 {
   // Assigning an empty vector frees the memory, which clear() does not
-  m_moduleFlowData = std::vector<FlowDataType>();
+  m_moduleFlowData = std::vector<ModuleFlowData>();
   m_moduleMembers = std::vector<unsigned int>();
   m_emptyModules = std::vector<unsigned int>();
   m_nodeEnumeration = std::vector<unsigned int>();
@@ -698,14 +694,14 @@ template <typename Objective>
 void InfomapOptimizer<Objective>::initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow)
 {
   // Nodes without stored links are left to the slower way
-  if (Objective::StartsFromModules::value && !m_infomap->haveVirtualLeafEdges()) {
+  if (m_objective.startsFromModules() && !m_infomap->haveVirtualLeafEdges()) {
 #if INFOMAP_CHECK_INVARIANTS
     initPartition();
     moveActiveNodesToPredefinedModules(modules);
     const auto expectedFlow = m_moduleFlowData;
     const double expectedCodelength = getCodelength();
 #endif
-    initPartitionFrom(modules, moduleFlow, typename Objective::StartsFromModules());
+    initPartitionFromModules(modules, moduleFlow);
 #if INFOMAP_CHECK_INVARIANTS
     checkStartFromModules(expectedFlow, expectedCodelength);
 #endif
@@ -716,7 +712,7 @@ void InfomapOptimizer<Objective>::initPartitionFrom(const std::vector<unsigned i
 }
 
 template <typename Objective>
-void InfomapOptimizer<Objective>::initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow, std::true_type)
+void InfomapOptimizer<Objective>::initPartitionFromModules(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow)
 {
   auto& network = m_infomap->activeNetwork();
   const auto numNodes = static_cast<unsigned int>(network.size());
@@ -736,12 +732,12 @@ void InfomapOptimizer<Objective>::initPartitionFrom(const std::vector<unsigned i
   if (moduleFlow.empty())
     summedFlow = sumModuleFlow();
   m_moduleFlowData.reserve(numNodes);
-  adviseHugePages(m_moduleFlowData.data(), numNodes * sizeof(FlowDataType));
+  adviseHugePages(m_moduleFlowData.data(), numNodes * sizeof(ModuleFlowData));
   m_moduleFlowData.clear();
   for (const auto& flow : moduleFlow.empty() ? summedFlow : moduleFlow)
     m_moduleFlowData.emplace_back(flow);
   m_moduleFlowData.resize(numNodes);
-  m_objective.initPartition(network, m_moduleFlowData, numActiveModules());
+  m_objective.initPartitionFromModules(network, m_moduleFlowData, numActiveModules());
 }
 
 template <typename Objective>
@@ -1883,7 +1879,7 @@ inline bool InfomapOptimizer<Objective>::restoreConsolidatedOptimizationPointIfN
 
 #if INFOMAP_CHECK_INVARIANTS
 template <typename Objective>
-void InfomapOptimizer<Objective>::checkStartFromModules(const std::vector<FlowDataType>& expectedFlow, double expectedCodelength) const
+void InfomapOptimizer<Objective>::checkStartFromModules(const std::vector<ModuleFlowData>& expectedFlow, double expectedCodelength) const
 {
   // The running sums of the moves round off with the codelength and the flow
   const double tolerance = 1e-9 * std::max({ 1.0, std::abs(expectedCodelength), m_infomap->rateScale() });

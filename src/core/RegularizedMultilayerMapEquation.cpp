@@ -15,15 +15,6 @@
 namespace infomap {
 
 // ===================================================
-// IO
-// ===================================================
-
-std::ostream& operator<<(std::ostream& out, const RegularizedMultilayerMapEquation& mapEq)
-{
-  return mapEq.print(out);
-}
-
-// ===================================================
 // Init
 // ===================================================
 
@@ -51,7 +42,7 @@ void RegularizedMultilayerMapEquation::initPartitionLayerTeleFlowData(std::vecto
 /**
  * Add teleportation flow for predefined move
  */
-void RegularizedMultilayerMapEquation::addTeleportationFlow(InfoNode& current, const std::vector<FlowDataType>& moduleFlowData, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta)
+void RegularizedMultilayerMapEquation::addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, MemDeltaFlow& oldModuleDelta, MemDeltaFlow& newModuleDelta)
 {
   // TODO: Optimize: check if teleportFlow is zero and skip this (true for multilayer regularization now)
   Base::addTeleportationFlow(current, moduleFlowData, oldModuleDelta, newModuleDelta);
@@ -79,7 +70,7 @@ void RegularizedMultilayerMapEquation::addTeleportationFlow(InfoNode& current, c
   }
 }
 
-void RegularizedMultilayerMapEquation::addTeleportationFlow(InfoNode& current, const std::vector<FlowDataType>& moduleFlowData, VectorMap<DeltaFlowDataType>& moduleDeltaFlow)
+void RegularizedMultilayerMapEquation::addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, VectorMap<MemDeltaFlow>& moduleDeltaFlow)
 {
   Base::addTeleportationFlow(current, moduleFlowData, moduleDeltaFlow);
 
@@ -115,7 +106,7 @@ void RegularizedMultilayerMapEquation::addTeleportationFlow(InfoNode& current, c
         }
       }
     }
-    moduleDeltaFlow.add(moduleIndex, DeltaFlowDataType(moduleIndex, deltaExit, deltaEnter));
+    moduleDeltaFlow.add(moduleIndex, MemDeltaFlow(moduleIndex, deltaExit, deltaEnter));
   }
 }
 
@@ -124,9 +115,9 @@ void RegularizedMultilayerMapEquation::addTeleportationFlow(InfoNode& current, c
 // ===================================================
 
 void RegularizedMultilayerMapEquation::updateCodelengthOnMovingNode(InfoNode& current,
-                                                                    DeltaFlowDataType& oldModuleDelta,
-                                                                    DeltaFlowDataType& newModuleDelta,
-                                                                    std::vector<FlowDataType>& moduleFlowData,
+                                                                    MemDeltaFlow& oldModuleDelta,
+                                                                    MemDeltaFlow& newModuleDelta,
+                                                                    std::vector<ModuleFlowData>& moduleFlowData,
                                                                     std::vector<unsigned int>& moduleMembers)
 {
   Base::updateCodelengthOnMovingNode(current, oldModuleDelta, newModuleDelta, moduleFlowData, moduleMembers);

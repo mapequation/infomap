@@ -143,12 +143,6 @@ protected:
   virtual void consolidateModules(bool replaceExistingModules = true) = 0;
 
   virtual bool restoreConsolidatedOptimizationPointIfNoImprovement(bool forceRestore = false) = 0;
-
-  // ===================================================
-  // Debug: *
-  // ===================================================
-
-  virtual void printDebug() = 0;
 };
 
 } /* namespace infomap */
