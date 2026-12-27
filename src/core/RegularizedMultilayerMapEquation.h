@@ -10,95 +10,75 @@
 #ifndef REGULARIZED_MULTILAYER_MAPEQUATION_H_
 #define REGULARIZED_MULTILAYER_MAPEQUATION_H_
 
-#include "MapEquation.h"
-#include "FlowData.h"
-#include "../utils/Log.h"
+#include "MemMapEquation.h"
+
 #include <map>
-#include <set>
-#include <utility>
+#include <ostream>
 #include <vector>
 
 namespace infomap {
 
-class InfoNode;
-
-class RegularizedMultilayerMapEquation final : private MapEquation<ModuleFlowData, MemDeltaFlow> {
-  using Base = MapEquation<ModuleFlowData, MemDeltaFlow>;
+/**
+ * The map equation for state networks with teleportation within each layer.
+ *
+ * Physical nodes are coded as in MemMapEquation, which does all of that work. This
+ * class only keeps the teleportation flow of each module in each layer, and adds what
+ * it brings to the enter and exit flow of a move.
+ */
+class RegularizedMultilayerMapEquation final : private MemMapEquation {
+  using Base = MemMapEquation;
 
 public:
-  using FlowDataType = ModuleFlowData;
-  using DeltaFlowDataType = MemDeltaFlow;
+  using Base::DeltaFlowDataType;
+  using Base::FlowDataType;
 
   // ===================================================
   // Getters
   // ===================================================
 
-  using Base::getIndexCodelength;
-
-  using Base::getModuleCodelength;
-
   using Base::getCodelength;
+  using Base::getIndexCodelength;
+  using Base::getModuleCodelength;
 
   // ===================================================
   // IO
   // ===================================================
 
-  std::ostream& print(std::ostream& out) const;
   friend std::ostream& operator<<(std::ostream&, const RegularizedMultilayerMapEquation&);
 
   // ===================================================
   // Init
   // ===================================================
 
-  void init(const Config& config);
-
-  void initTree(InfoNode& /*root*/) {}
-
-  void initNetwork(InfoNode& root);
-
-  void initSuperNetwork(InfoNode& root);
-
-  void initSubNetwork(InfoNode& root);
+  using Base::init;
+  using Base::initNetwork;
+  using Base::initSubNetwork;
+  using Base::initSuperNetwork;
+  using Base::initTree;
 
   void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
 
+  // The layer teleportation of the modules is only set up for nodes alone in their modules
   using StartsFromModules = std::false_type;
 
   // ===================================================
   // Codelength
   // ===================================================
 
-  double calcCodelength(const InfoNode& parent) const;
-
-  // No partition-level term of its own; see MapEquation::calcTreeCodelengthCost.
+  using Base::addMemoryContributions;
+  using Base::calcCodelength;
   using Base::calcTreeCodelengthCost;
-
-  using Base::prefetchMemoryContributions;
-
-  void addMemoryContributions(InfoNode& current, DeltaFlowDataType& oldModuleDelta, VectorMap<DeltaFlowDataType>& moduleDeltaFlow);
-
-  void addTeleportationFlow(InfoNode& current, const std::vector<FlowDataType>& moduleFlowData, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta);
-  void addTeleportationFlow(InfoNode& current, const std::vector<FlowDataType>& moduleFlowData, VectorMap<DeltaFlowDataType>& moduleDeltaFlow);
-
-  double getDeltaCodelengthOnMovingNode(InfoNode& current,
-                                        DeltaFlowDataType& oldModuleDelta,
-                                        DeltaFlowDataType& newModuleDelta,
-                                        std::vector<FlowDataType>& moduleFlowData,
-                                        std::vector<unsigned int>& moduleMembers);
-
+  using Base::getDeltaCodelengthOnMovingNode;
+  using Base::getDeltaCodelengthOnMovingNodeHoisted;
   using Base::hoistOldSide;
+  using Base::lowerBoundOfDeltaCodelength;
+  using Base::lowerBoundsOfDeltaCodelength;
+  using Base::prefetchMemoryContributions;
 
   bool boundsDeltaCodelength() const { return false; }
 
-  using Base::lowerBoundOfDeltaCodelength;
-  using Base::lowerBoundsOfDeltaCodelength;
-
-  double getDeltaCodelengthOnMovingNodeHoisted(InfoNode& current,
-                                               DeltaFlowDataType& oldModuleDelta,
-                                               const OldSideTerms& oldSide,
-                                               DeltaFlowDataType& newModuleDelta,
-                                               std::vector<FlowDataType>& moduleFlowData,
-                                               std::vector<unsigned int>& moduleMembers);
+  void addTeleportationFlow(InfoNode& current, const std::vector<FlowDataType>& moduleFlowData, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta);
+  void addTeleportationFlow(InfoNode& current, const std::vector<FlowDataType>& moduleFlowData, VectorMap<DeltaFlowDataType>& moduleDeltaFlow);
 
   // ===================================================
   // Consolidation
@@ -116,47 +96,8 @@ public:
   // Debug
   // ===================================================
 
-  void printDebug() const;
+  using Base::printDebug;
 
-private:
-  // ===================================================
-  // Private member functions
-  // ===================================================
-  double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const;
-
-  // ===================================================
-  // Init
-  // ===================================================
-
-  void initPhysicalNodes(InfoNode& root);
-
-  void initPartitionOfPhysicalNodes(std::vector<InfoNode*>& nodes);
-  void initPartitionLayerTeleFlowData(std::vector<InfoNode*>& nodes);
-
-  // ===================================================
-  // Codelength
-  // ===================================================
-
-  void calculateCodelength(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
-
-  using Base::calculateCodelengthTerms;
-
-  using Base::calculateCodelengthFromCodelengthTerms;
-
-  void calculateNodeFlow_log_nodeFlow();
-
-  // ===================================================
-  // Consolidation
-  // ===================================================
-
-  void updatePhysicalNodes(InfoNode& current, unsigned int oldModuleIndex, unsigned int bestModuleIndex);
-
-  void addMemoryContributionsAndUpdatePhysicalNodes(InfoNode& current, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta);
-
-  void addLayerTeleFlow(unsigned int moduleIndex, const std::vector<LayerTeleFlowData>& layerTeleFlowData);
-  void removeLayerTeleFlow(unsigned int moduleIndex, const std::vector<LayerTeleFlowData>& layerTeleFlowData);
-
-public:
   // ===================================================
   // Public member variables
   // ===================================================
@@ -166,28 +107,14 @@ public:
   using Base::moduleCodelength;
 
 private:
-  // ===================================================
-  // Private member variables
-  // ===================================================
+  void initPartitionLayerTeleFlowData(std::vector<InfoNode*>& nodes);
 
-  using Base::enter_log_enter;
-  using Base::enterFlow;
-  using Base::enterFlow_log_enterFlow;
-  using Base::exit_log_exit;
-  using Base::flow_log_flow; // node.(flow + exitFlow)
-  using Base::nodeFlow_log_nodeFlow; // constant while the leaf network is the same
+  void addLayerTeleFlow(unsigned int moduleIndex, const std::vector<LayerTeleFlowData>& layerTeleFlowData);
+  void removeLayerTeleFlow(unsigned int moduleIndex, const std::vector<LayerTeleFlowData>& layerTeleFlowData);
 
-  // For hierarchical
-  using Base::exitNetworkFlow;
-  using Base::exitNetworkFlow_log_exitNetworkFlow;
-
-  using ModuleToMemNodes = std::vector<ModuleMemNodes>; // sorted by module id
   using LayerTeleFlowMap = std::map<unsigned int, LayerTeleFlowData>;
 
-  std::vector<ModuleToMemNodes> m_physToModuleToMemNodes; // vector[physicalNodeID] sorted vector of {moduleID, #memNodes, sumFlow}
   std::vector<LayerTeleFlowMap> m_moduleLayerTeleFlowData; // vector[moduleID] map<layerID, layer teleport flow>
-  unsigned int m_numPhysicalNodes = 0;
-  bool m_memoryContributionsAdded = false;
 };
 
 } // namespace infomap

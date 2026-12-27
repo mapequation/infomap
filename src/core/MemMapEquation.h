@@ -22,7 +22,7 @@ namespace infomap {
 
 class InfoNode;
 
-class MemMapEquation final : private MapEquation<ModuleFlowData, MemDeltaFlow> {
+class MemMapEquation : private MapEquation<ModuleFlowData, MemDeltaFlow> {
   using Base = MapEquation<ModuleFlowData, MemDeltaFlow>;
 
 public:
