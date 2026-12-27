@@ -10,279 +10,19 @@
 #include <nlohmann/json.hpp>
 
 #include "ParameterCatalog.h"
+#include "ParameterSpecBuilder.h"
 #include "Config.h"
 #include "OutputFormats.h"
-#include "ProgramInterface.h"
-#include "../utils/convert.h"
-#include "../utils/format.h"
 
-#include <stdexcept>
 #include <utility>
 
 namespace infomap {
 
 namespace {
 
-  template <typename T>
-  void registerOptionForTarget(ProgramInterface& api, T& target, const ParameterSpec& parameter);
-
-  void registerOptionForTarget(ProgramInterface& api, bool& target, const ParameterSpec& parameter);
-
-  void registerIncrementalOptionForTarget(ProgramInterface& api, unsigned int& target, const ParameterSpec& parameter);
-
-  class SpecBuilder {
-  public:
-    SpecBuilder() = default;
-
-    SpecBuilder& shortName(char value)
-    {
-      parameter_.shortName = value;
-      return *this;
-    }
-
-    SpecBuilder& longName(std::string value)
-    {
-      parameter_.longName = std::move(value);
-      return *this;
-    }
-
-    SpecBuilder& description(std::string value)
-    {
-      parameter_.description = std::move(value);
-      return *this;
-    }
-
-    SpecBuilder& group(std::string value)
-    {
-      parameter_.group = std::move(value);
-      return *this;
-    }
-
-    SpecBuilder& argument(std::string value)
-    {
-      parameter_.argumentName = std::move(value);
-      parameter_.requireArgument = true;
-      return *this;
-    }
-
-    SpecBuilder& defaultValue(std::string value)
-    {
-      parameter_.defaultValue = std::move(value);
-      return *this;
-    }
-
-    SpecBuilder& advanced()
-    {
-      parameter_.isAdvanced = true;
-      return *this;
-    }
-
-    SpecBuilder& hidden()
-    {
-      parameter_.hidden = true;
-      return *this;
-    }
-
-    SpecBuilder& incremental()
-    {
-      parameter_.incrementalArgument = true;
-      return *this;
-    }
-
-    SpecBuilder& choices(std::vector<std::string> values)
-    {
-      parameter_.choices = std::move(values);
-      return *this;
-    }
-
-    SpecBuilder& min(std::string value)
-    {
-      parameter_.minValue = std::move(value);
-      return *this;
-    }
-
-    SpecBuilder& range(std::string minValue, std::string maxValue)
-    {
-      parameter_.minValue = std::move(minValue);
-      parameter_.maxValue = std::move(maxValue);
-      return *this;
-    }
-
-    SpecBuilder& renderPolicy(std::string value)
-    {
-      parameter_.renderPolicy = std::move(value);
-      return *this;
-    }
-
-    SpecBuilder& cliOnly()
-    {
-      parameter_.cliOnly = true;
-      return *this;
-    }
-
-    SpecBuilder& libraryOnly()
-    {
-      parameter_.libraryOnly = true;
-      return *this;
-    }
-
-    SpecBuilder& hideFromJson()
-    {
-      parameter_.includeInJson = false;
-      return *this;
-    }
-
-    template <typename T>
-    SpecBuilder& configTarget(T Config::* member)
-    {
-      parameter_.registrar = [member](ProgramInterface& api, ConfigParameterTargets& targets, const ParameterSpec& parameter) {
-        registerOptionForTarget(api, targets.config.*member, parameter);
-      };
-      return *this;
-    }
-
-    SpecBuilder& incrementalTarget(unsigned int Config::* member)
-    {
-      parameter_.registrar = [member](ProgramInterface& api, ConfigParameterTargets& targets, const ParameterSpec& parameter) {
-        registerIncrementalOptionForTarget(api, targets.config.*member, parameter);
-      };
-      return *this;
-    }
-
-    SpecBuilder& flowModelTarget()
-    {
-      parameter_.registrar = [](ProgramInterface& api, ConfigParameterTargets& targets, const ParameterSpec& parameter) {
-        registerOptionForTarget(api, targets.parsed.flowModelArg, parameter);
-      };
-      return *this;
-    }
-
-    SpecBuilder& deprecatedIncludeSelfLinksTarget()
-    {
-      parameter_.registrar = [](ProgramInterface& api, ConfigParameterTargets& targets, const ParameterSpec& parameter) {
-        registerOptionForTarget(api, targets.parsed.deprecatedIncludeSelfLinks, parameter);
-      };
-      return *this;
-    }
-
-    SpecBuilder& networkFileArgument()
-    {
-      parameter_.registrar = [](ProgramInterface& api, ConfigParameterTargets& targets, const ParameterSpec& parameter) {
-        api.addNonOptionArgument(targets.config.networkFile, "network_file", parameter.description, parameter.group);
-      };
-      return *this;
-    }
-
-    SpecBuilder& outputDirectoryArgument()
-    {
-      parameter_.registrar = [](ProgramInterface& api, ConfigParameterTargets& targets, const ParameterSpec& parameter) {
-        api.addOptionalNonOptionArguments(targets.parsed.optionalOutputDir, "out_directory", parameter.description, parameter.group);
-      };
-      return *this;
-    }
-
-    operator ParameterSpec() const { return parameter_; }
-
-  private:
-    ParameterSpec parameter_;
-  };
-
-  SpecBuilder param()
-  {
-    return SpecBuilder();
-  }
-
   using Json = nlohmann::ordered_json;
 
-  std::string stringDefault(const ParameterSpec& parameter)
-  {
-    return parameter.requireArgument ? parameter.defaultValue : "";
-  }
-
-  Option& addConfiguredOption(Option& option, const ParameterSpec& parameter)
-  {
-    if (parameter.hidden)
-      option.setHidden(true);
-    if (!parameter.choices.empty())
-      option.setChoices(parameter.choices);
-    return option;
-  }
-
-  Option& addFlagOption(ProgramInterface& api, bool& target, const ParameterSpec& parameter)
-  {
-    if (parameter.shortName == '\0') {
-      return api.addOptionArgument(target, parameter.longName, parameter.description, parameter.group, parameter.isAdvanced);
-    }
-    return api.addOptionArgument(target, parameter.shortName, parameter.longName, parameter.description, parameter.group, parameter.isAdvanced);
-  }
-
-  template <typename T>
-  Option& addValueOption(ProgramInterface& api, T& target, const ParameterSpec& parameter)
-  {
-    if (parameter.shortName == '\0') {
-      return api.addOptionArgument(target, parameter.longName, parameter.description, parameter.argumentName, parameter.group, parameter.isAdvanced);
-    }
-    return api.addOptionArgument(target, parameter.shortName, parameter.longName, parameter.description, parameter.argumentName, parameter.group, parameter.isAdvanced);
-  }
-
-  template <typename T>
-  T numericConstraint(const ParameterSpec& parameter, const std::string& value, const std::string& name)
-  {
-    T constraint;
-    if (value.empty() || !io::stringToValue(value, constraint)) {
-      throw std::runtime_error(fmt::format(FMT_STRING("Invalid {} for parameter --{}."), name, parameter.longName));
-    }
-    return constraint;
-  }
-
-  template <typename T>
-  Option& addLowerBoundOption(ProgramInterface& api, T& target, const ParameterSpec& parameter)
-  {
-    const auto minValue = numericConstraint<T>(parameter, parameter.minValue, "minValue");
-    if (parameter.shortName == '\0') {
-      return api.addOptionArgument(target, parameter.longName, parameter.description, parameter.argumentName, parameter.group, minValue, parameter.isAdvanced);
-    }
-    return api.addOptionArgument(target, parameter.shortName, parameter.longName, parameter.description, parameter.argumentName, parameter.group, minValue, parameter.isAdvanced);
-  }
-
-  template <typename T>
-  Option& addRangeOption(ProgramInterface& api, T& target, const ParameterSpec& parameter)
-  {
-    const auto minValue = numericConstraint<T>(parameter, parameter.minValue, "minValue");
-    const auto maxValue = numericConstraint<T>(parameter, parameter.maxValue, "maxValue");
-    if (parameter.shortName == '\0') {
-      return api.addOptionArgument(target, parameter.longName, parameter.description, parameter.argumentName, parameter.group, minValue, maxValue, parameter.isAdvanced);
-    }
-    return api.addOptionArgument(target, parameter.shortName, parameter.longName, parameter.description, parameter.argumentName, parameter.group, minValue, maxValue, parameter.isAdvanced);
-  }
-
-  template <typename T>
-  Option& addValueOptionForSpec(ProgramInterface& api, T& target, const ParameterSpec& parameter)
-  {
-    if (!parameter.minValue.empty() && !parameter.maxValue.empty()) {
-      return addRangeOption(api, target, parameter);
-    }
-    if (!parameter.minValue.empty()) {
-      return addLowerBoundOption(api, target, parameter);
-    }
-    return addValueOption(api, target, parameter);
-  }
-
-  void registerOptionForTarget(ProgramInterface& api, bool& target, const ParameterSpec& parameter)
-  {
-    addConfiguredOption(addFlagOption(api, target, parameter), parameter);
-  }
-
-  template <typename T>
-  void registerOptionForTarget(ProgramInterface& api, T& target, const ParameterSpec& parameter)
-  {
-    addConfiguredOption(addValueOptionForSpec(api, target, parameter), parameter);
-  }
-
-  void registerIncrementalOptionForTarget(ProgramInterface& api, unsigned int& target, const ParameterSpec& parameter)
-  {
-    addConfiguredOption(api.addIncrementalOptionArgument(target, parameter.shortName, parameter.longName, parameter.description, parameter.group, parameter.isAdvanced), parameter);
-  }
+  ParameterSpecBuilder param() { return {}; }
 
 } // namespace
 
@@ -316,7 +56,7 @@ const std::vector<ParameterSpec>& parameterCatalog()
         .group("Input")
         .cliOnly()
         .hideFromJson()
-        .networkFileArgument(),
+        .argumentTarget(&Config::networkFile),
     param()
         .longName("input")
         .description("Network file to read. Infomap assumes link-list format unless the file starts with a Pajek heading: one link per line as 'source target [weight]', with integer node ids separated by whitespace and # for comments. Header rows, commas and node names are not read; a Pajek *Vertices section names nodes.")
@@ -353,7 +93,7 @@ const std::vector<ParameterSpec>& parameterCatalog()
         .group("Input")
         .advanced()
         .hidden()
-        .deprecatedIncludeSelfLinksTarget(),
+        .parsedTarget(&ParsedParameterSet::deprecatedIncludeSelfLinks),
     param()
         .longName("no-self-links")
         .description("Exclude self-links from the input network.")
@@ -532,7 +272,7 @@ const std::vector<ParameterSpec>& parameterCatalog()
         .argument(ArgType::option)
         .group("Algorithm")
         .choices(flowModelNames())
-        .flowModelTarget(),
+        .parsedTarget(&ParsedParameterSet::flowModelArg),
     param()
         .shortName('d')
         .longName("directed")
@@ -946,7 +686,7 @@ const std::vector<ParameterSpec>& parameterCatalog()
         .description("Directory where output files are written, named after the network file. For results a program can read, add -o json (writes [out_directory]/[name].json) and --silent --summary-json - (prints a run summary as JSON on stdout).")
         .group("Output")
         .hideFromJson()
-        .outputDirectoryArgument(),
+        .listArgumentTarget(&ParsedParameterSet::optionalOutputDir),
     param()
         .shortName('v')
         .longName("verbose")
@@ -1006,7 +746,7 @@ std::string parameterCatalogJson()
     if (parameter.requireArgument) {
       item["longType"] = parameter.argumentName;
       item["shortType"] = std::string(1, ArgType::toShort.at(parameter.argumentName));
-      item["default"] = stringDefault(parameter);
+      item["default"] = parameter.defaultValue;
     } else {
       item["default"] = false;
     }

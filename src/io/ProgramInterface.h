@@ -16,7 +16,6 @@
 #include <stdexcept>
 #include <utility>
 #include <vector>
-#include <deque>
 #include <functional>
 #include <memory>
 #include <string>
@@ -39,9 +38,10 @@ std::string quoteArgument(const std::string& arg);
 
 /// Thrown by ProgramInterface::parseArgs for a command line it rejects. what() is
 /// the reason. usage() is the version-and-usage hint that goes with it. parseArgs
-/// does not print it, as where a diagnostic belongs depends on who is asking. The command line prints it on stderr next to the error, a library
-/// caller gets it on its log. It is empty when the log is silenced, so --silent
-/// mutes the hint wherever it would have gone.
+/// does not print it, as where a diagnostic belongs depends on who is asking: the
+/// command line prints it on stderr next to the error, and a library caller gets it
+/// on its log. It is empty when the log is silenced, so --silent mutes the hint
+/// wherever it would have gone.
 class UsageError : public std::runtime_error {
 public:
   UsageError(const std::string& message, std::string usage)
@@ -60,99 +60,27 @@ public:
 
   void setGroups(std::vector<std::string> groups) { m_groups = std::move(groups); }
 
-  template <typename T>
-  void addNonOptionArgument(T& target, std::string variableName, std::string desc, std::string group, bool isAdvanced = false)
+  void addArgument(std::string& target, std::string name, std::string description)
   {
-    m_nonOptionArguments.emplace_back(new Target<T>(target, std::move(variableName), std::move(desc), std::move(group), isAdvanced));
+    m_arguments.push_back({ std::move(name), std::move(description), false, [&target](const std::string& value) { target = value; } });
   }
 
-  template <typename T>
-  void addOptionalNonOptionArguments(std::vector<T>& target, std::string variableName, std::string desc, std::string group, bool isAdvanced = false)
+  // For the arguments that are left when the others have theirs. There can be one of these.
+  void addListArgument(std::vector<std::string>& target, std::string name, std::string description)
   {
-    if (m_numOptionalNonOptionArguments != 0)
-      throw std::runtime_error("Can't have two non-option vector arguments");
-    ++m_numOptionalNonOptionArguments;
-    m_nonOptionArguments.emplace_back(new OptionalTargets<T>(target, std::move(variableName), std::move(desc), std::move(group), isAdvanced));
+    if (m_haveListArgument)
+      throw std::runtime_error("Can't have two list arguments");
+    m_haveListArgument = true;
+    m_arguments.push_back({ std::move(name), std::move(description), true, [&target](const std::string& value) { target.push_back(value); } });
   }
 
-  Option& addOptionArgument(char shortName, std::string longName, std::string description, std::string group, bool isAdvanced = false)
-  {
-    auto* o = new Option(shortName, std::move(longName), std::move(description), std::move(group), isAdvanced);
-    m_optionArguments.emplace_back(o);
-    return *o;
-  }
-
-  Option& addIncrementalOptionArgument(unsigned int& target, char shortName, std::string longName, std::string description, std::string group, bool isAdvanced = false)
-  {
-    auto* o = new IncrementalOption(target, shortName, std::move(longName), std::move(description), std::move(group), isAdvanced);
-    m_optionArguments.emplace_back(o);
-    return *o;
-  }
-
-  Option& addOptionArgument(bool& target, char shortName, std::string longName, std::string description, std::string group, bool isAdvanced = false)
-  {
-    auto* o = new ArgumentOption<bool>(target, shortName, std::move(longName), std::move(description), std::move(group), isAdvanced);
-    m_optionArguments.emplace_back(o);
-    return *o;
-  }
-
-  // Without shortName
-  Option& addOptionArgument(bool& target, std::string longName, std::string description, std::string group, bool isAdvanced = false)
-  {
-    return addOptionArgument(target, '\0', std::move(longName), std::move(description), std::move(group), isAdvanced);
-  }
-
-  template <typename T>
-  Option& addOptionArgument(T& target, char shortName, std::string longName, std::string description, std::string argumentName, std::string group, bool isAdvanced = false)
-  {
-    auto* o = new ArgumentOption<T>(target, shortName, std::move(longName), std::move(description), std::move(group), isAdvanced, std::move(argumentName));
-    m_optionArguments.emplace_back(o);
-    return *o;
-  }
-
-  template <typename T>
-  Option& addOptionArgument(T& target, char shortName, std::string longName, std::string description, std::string argumentName, std::string group, T minValue, bool isAdvanced = false)
-  {
-    auto* o = new LowerBoundArgumentOption<T>(target, shortName, std::move(longName), std::move(description), std::move(group), isAdvanced, std::move(argumentName), minValue);
-    m_optionArguments.emplace_back(o);
-    return *o;
-  }
-
-  template <typename T>
-  Option& addOptionArgument(T& target, char shortName, std::string longName, std::string description, std::string argumentName, std::string group, T minValue, T maxValue, bool isAdvanced = false)
-  {
-    auto* o = new LowerUpperBoundArgumentOption<T>(target, shortName, std::move(longName), std::move(description), std::move(group), isAdvanced, std::move(argumentName), minValue, maxValue);
-    m_optionArguments.emplace_back(o);
-    return *o;
-  }
-
-  // Without shortName
-  template <typename T>
-  Option& addOptionArgument(T& target, std::string longName, std::string description, std::string argumentName, std::string group, bool isAdvanced = false)
-  {
-    return addOptionArgument(target, '\0', std::move(longName), std::move(description), std::move(argumentName), std::move(group), isAdvanced);
-  }
-
-  template <typename T>
-  Option& addOptionArgument(T& target, std::string longName, std::string description, std::string argumentName, std::string group, T minValue, bool isAdvanced = false)
-  {
-    return addOptionArgument(target, '\0', std::move(longName), std::move(description), std::move(argumentName), std::move(group), minValue, isAdvanced);
-  }
-
-  template <typename T>
-  Option& addOptionArgument(T& target, std::string longName, std::string description, std::string argumentName, std::string group, T minValue, T maxValue, bool isAdvanced = false)
-  {
-    return addOptionArgument(target, '\0', std::move(longName), std::move(description), std::move(argumentName), std::move(group), minValue, maxValue, isAdvanced);
-  }
+  void addOption(std::unique_ptr<Option> option) { m_options.push_back(std::move(option)); }
 
   void parseArgs(const std::string& args);
 
-  void setJsonParameters(std::string jsonParameters) { m_jsonParameters = std::move(jsonParameters); }
   void setJsonParametersProvider(std::function<std::string()> jsonParametersProvider) { m_jsonParametersProvider = std::move(jsonParametersProvider); }
 
   std::vector<ParsedOption> getUsedOptionArguments() const;
-
-  unsigned int numRequiredArguments() const { return static_cast<unsigned int>(m_nonOptionArguments.size()) - m_numOptionalNonOptionArguments; }
 
 private:
   // Print what an option such as --help asks for, and throw CleanExit
@@ -168,8 +96,9 @@ private:
 
   [[noreturn]] void rejectArguments(const std::string& reason) const;
 
-  Options m_optionArguments;
-  std::deque<std::unique_ptr<TargetBase>> m_nonOptionArguments;
+  Options m_options;
+  std::vector<PositionalArgument> m_arguments;
+  bool m_haveListArgument = false;
   std::string m_programName = "Infomap";
   std::string m_shortProgramDescription;
   std::string m_programVersion;
@@ -179,10 +108,7 @@ private:
   bool m_displayVersion = false;
   bool m_printJsonParameters = false;
   std::string m_completionShell;
-  std::string m_jsonParameters;
   std::function<std::string()> m_jsonParametersProvider;
-
-  unsigned int m_numOptionalNonOptionArguments = 0;
 };
 
 } // namespace infomap

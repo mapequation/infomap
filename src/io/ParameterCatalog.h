@@ -10,6 +10,8 @@
 #ifndef PARAMETER_CATALOG_H_
 #define PARAMETER_CATALOG_H_
 
+#include "CommandLineOption.h"
+
 #include <functional>
 #include <string>
 #include <vector>
@@ -30,20 +32,10 @@ struct ConfigParameterTargets {
   ParsedParameterSet& parsed;
 };
 
-struct ParameterSpec {
-  char shortName;
-  std::string longName;
-  std::string description;
-  std::string argumentName;
-  std::string group;
-  bool isAdvanced = false;
-  bool hidden = false;
-  bool requireArgument = false;
-  bool incrementalArgument = false;
+struct ParameterSpec : OptionInfo {
   std::string defaultValue;
   std::string minValue;
   std::string maxValue;
-  std::vector<std::string> choices;
   std::string renderPolicy;
   bool cliOnly = false;
   bool libraryOnly = false;
