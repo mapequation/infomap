@@ -423,7 +423,7 @@ bool StateNetwork::undirectedToDirected()
 void StateNetwork::clearLinks()
 {
   // Release ALL link storage so none of it survives into the optimize phase.
-  // releaseInputLinksIfCli() calls this before runTrials(); the pre-CSR build
+  // releaseInputNetworkIfCli() calls this before runTrials(); the pre-CSR build
   // freed its nested map here, so the CSR (and outWeights) must be freed too
   // (vector::clear keeps capacity, so swap with empty).
   NodeLinkMap().swap(m_nodeLinkMap);
@@ -450,6 +450,14 @@ void StateNetwork::clearLinks()
   }
   m_rawLinkCount = 0;
   m_linksFinalized = true;
+}
+
+void StateNetwork::clearNodes()
+{
+  m_nodes.clear();
+  m_physNodes.clear();
+  m_knownNodeIds.clear();
+  m_knownPhysIds.clear();
 }
 
 void StateNetwork::clear()

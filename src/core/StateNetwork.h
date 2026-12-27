@@ -430,6 +430,11 @@ public:
    */
   virtual void clearLinks();
 
+  /**
+   * Clear node data but keep the names, when the links are cleared too.
+   */
+  void clearNodes();
+
   // Getters
   const NodeMap& nodes() const { return m_nodes; }
   unsigned int numNodes() const { return m_nodes.size(); }

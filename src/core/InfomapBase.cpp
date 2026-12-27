@@ -511,7 +511,7 @@ public:
     m_reportNetwork.directed = !m_infomap.isUndirectedClustering();
     m_runParallelTrials = selectParallelTrialMode();
     m_trialWorkers = m_runParallelTrials ? parallelTrialWorkers() : 1;
-    releaseInputLinksIfCli();
+    releaseInputNetworkIfCli();
     readClusterData();
     resolveInitialPartition();
     warnOnLayerwiseStartNotApplied();
@@ -1424,12 +1424,13 @@ private:
     }
   }
 
-  void releaseInputLinksIfCli()
+  void releaseInputNetworkIfCli()
   {
-    // If used as a library, we may want to reuse the network instance, else clear to use less memory
-    // TODO: May have to use some meta data for output?
+    // If used as a library, we may want to reuse the network instance, else clear to use less memory.
+    // The leaf nodes hold the flow by now, and the output reads the names from the network.
     if (m_infomap.isCLI && !m_runParallelTrials) {
       m_network.clearLinks();
+      m_network.clearNodes();
     }
   }
 
