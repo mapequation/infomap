@@ -90,7 +90,7 @@ public:
 
   void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
 
-  using typename Base::StartsFromModules;
+  using StartsFromModules = std::false_type;
 
   // ===================================================
   // Codelength
