@@ -18,11 +18,15 @@
 #define INFOMAP_ALWAYS_INLINE __attribute__((always_inline))
 #define INFOMAP_LIKELY(x) __builtin_expect(!!(x), 1)
 #define INFOMAP_UNLIKELY(x) __builtin_expect(!!(x), 0)
+// GCC takes a function that only prefetches for one without effects and drops its calls,
+// so such a function has to be INFOMAP_ALWAYS_INLINE.
+#define INFOMAP_PREFETCH(address) __builtin_prefetch(address)
 #else
 #define INFOMAP_HOT
 #define INFOMAP_ALWAYS_INLINE
 #define INFOMAP_LIKELY(x) (x)
 #define INFOMAP_UNLIKELY(x) (x)
+#define INFOMAP_PREFETCH(address) static_cast<void>(address)
 #endif
 
 #if defined(INFOMAP_USE_SIMD_LOG) && defined(__ARM_NEON) && defined(__aarch64__)
@@ -43,6 +47,27 @@ namespace infomath {
   INFOMAP_HOT INFOMAP_ALWAYS_INLINE inline double plogp(double p)
   {
     return INFOMAP_LIKELY(p > 0.0) ? p * log2(p) : 0.0;
+  }
+
+  // Bounds of plogp(x + h) - plogp(x) from plogp(x) without a logarithm, for x > 0 and
+  // x + h >= 0. With u = h / x,
+  //   plogp(x + h) - plogp(x) = h log2(x) + (x + h) log2(1 + u),
+  // and ln(1 + u) <= u (6 + u) / (6 + 4u) for u > -1: the difference is zero at u = 0, and its
+  // derivative, -4u^3 / ((1 + u) (6 + 4u)^2), has the opposite sign of u. The same bound of
+  // -ln(1 + u) = ln(1 - u / (1 + u)) gives ln(1 + u) >= u (6 + 5u) / ((1 + u) (6 + 2u)).
+  // The gap is of the order h^4 / x^3.
+  INFOMAP_HOT INFOMAP_ALWAYS_INLINE inline double plogpGrowthUpperBound(double x, double plogpX, double h)
+  {
+    constexpr double log2e = 1.4426950408889634;
+    const double divisor = 6 * x + 4 * h;
+    return h * (plogpX * divisor + log2e * (x + h) * (6 * x + h)) / (x * divisor);
+  }
+
+  INFOMAP_HOT INFOMAP_ALWAYS_INLINE inline double plogpGrowthLowerBound(double x, double plogpX, double h)
+  {
+    constexpr double log2e = 1.4426950408889634;
+    const double divisor = 6 * x + 2 * h;
+    return h * (plogpX * divisor + log2e * x * (6 * x + 5 * h)) / (x * divisor);
   }
 
 #if defined(INFOMAP_AVX2_LOG)

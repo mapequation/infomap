@@ -7881,3 +7881,68 @@ two rows and the sync in #1611, where the pass is the same, for the others:
 The order of the dissolves is the same but for ties, which now go to the lower module id. On 363 networks in 8
 configurations (`-C -N1`, seed 1) all 2 904 codelengths are the same to the ten digits printed, and 2 890
 trees. The other 14 are ties.
+
+### F93 — State and multilayer networks: the same search with fewer logarithms, probes and hash maps (2026-12-26)
+
+On `multi.net` (five layers, 49 999 state nodes) `-C` was slower than the OO engine, where it wins on other large
+networks. A profile put the time in the memory correction and in the merge pass, not in the search as such. None of
+the changes below adds, removes or reorders a move or a merge.
+
+- **Candidates of a visit are priced together.** `MemCorrection::moveDeltas` walks the states of the node's physical
+  node (leaf pass) or the table of each physical node of the unit (module passes) once, and spreads the flow over
+  the candidates. Before, each candidate looked up each physical node. With few candidates the lookups are kept.
+- **A bound turns down most candidates.** The correction is exact, and the base change has a lower bound without
+  logarithms (`deltaCodelengthLowerBound`, the bound of #1619). The candidate with the lowest bound is priced
+  first, then only those whose bound is not above the best change so far.
+- **The two up-builds share their start.** Both strategies built the bottom level and ran the first pass over it,
+  with the same result. Now it is done once.
+- **`mergeLeafModulesWithinParents`** kept a hash map of neighbours per module and priced every pair in every
+  round. Now it holds a list of the neighbours under the same parent, prices a module again only when its
+  neighbourhood changed, and drops a pair whose bound (log-sum inequality) shows no gain.
+- **`setUnits` and `initMoveLoop`** build their aggregates by going through the physical nodes in order, without hash maps.
+- Links and module data of the visits ahead are prefetched (as #1617 does for the OO engine).
+
+What did not help: fewer sweeps in the first pass (1, 2, 3 or 5 instead of 10) gave longer codes and no less time.
+
+An open question this did not touch: with `-N1` the default search never starts from the two-level partition (F59),
+and on most of the multilayer networks below its code is longer than the OO engine's, by up to 26 %. With
+`--two-level` in both, `-C` is as good as the OO engine or better on all of them, but still the slower of the two on
+most of the made-up ones.
+
+Wall time of the whole process, `-N1`, one thread, mean over seeds 1–3, runs interleaved. OO is master `ef011fb6`,
+before is `b25d9d0c`. The `ml_` networks are made up (planted groups, 2 to 30 layers); `multi` is a
+multilayer network with five layers, `astro2` a state network built on ca-AstroPh.
+
+Default search:
+
+| network | OO (s) | `-C` before (s) | `-C` now (s) | OO (bits) | `-C`, both (bits) | peak MB, OO / before / now |
+|---|--:|--:|--:|--:|--:|--:|
+| ml_10layers | 1.50 | 4.80 | 1.59 | 8.0043 | 10.0660 | 85 / 306 / 259 |
+| ml_2layers | 1.58 | 1.95 | 1.29 | 8.1200 | 8.1974 | 79 / 113 / 109 |
+| ml_30layers | 3.47 | 6.14 | 1.91 | 8.9525 | 8.5779 | 96 / 246 / 209 |
+| ml_50k | 3.42 | 5.18 | 2.26 | 11.0074 | 11.1841 | 109 / 221 / 169 |
+| ml_differs | 0.81 | 1.73 | 0.74 | 8.9066 | 9.3481 | 51 / 173 / 157 |
+| ml_noise | 0.52 | 1.98 | 0.70 | 11.5242 | 10.9701 | 41 / 150 / 128 |
+| ml_partly | 0.60 | 0.78 | 0.41 | 8.5060 | 8.5536 | 32 / 57 / 52 |
+| ml_small | 0.03 | 0.04 | 0.03 | 6.2106 | 6.5382 | 9 / 17 / 17 |
+| multi | 3.03 | 4.54 | 2.71 | 9.6148 | 9.7198 | 160 / 247 / 247 |
+| astro2 | 2.88 | 1.78 | 1.28 | 6.4106 | 6.4707 | 81 / 146 / 137 |
+
+`--two-level`:
+
+| network | OO (s) | `-C` before (s) | `-C` now (s) | OO (bits) | `-C`, both (bits) | peak MB, OO / before / now |
+|---|--:|--:|--:|--:|--:|--:|
+| ml_10layers | 1.23 | 3.54 | 1.90 | 8.0043 | 8.0030 | 85 / 169 / 156 |
+| ml_2layers | 1.15 | 2.23 | 1.25 | 8.1200 | 8.1199 | 80 / 231 / 226 |
+| ml_30layers | 2.52 | 10.24 | 3.28 | 9.4042 | 9.0737 | 96 / 244 / 201 |
+| ml_50k | 2.25 | 10.47 | 3.38 | 11.5580 | 11.4986 | 101 / 202 / 182 |
+| ml_differs | 0.60 | 1.79 | 0.80 | 8.9703 | 8.9694 | 51 / 137 / 81 |
+| ml_noise | 0.51 | 3.95 | 1.29 | 11.5242 | 11.5242 | 41 / 113 / 90 |
+| ml_partly | 0.31 | 1.66 | 0.71 | 9.2163 | 9.2023 | 30 / 143 / 132 |
+| ml_small | 0.02 | 0.05 | 0.04 | 6.2106 | 6.2106 | 9 / 22 / 22 |
+| multi | 2.78 | 4.65 | 2.41 | 9.6148 | 9.6148 | 161 / 186 / 178 |
+| astro2 | 2.04 | 2.26 | 1.24 | 6.5369 | 6.4669 | 80 / 152 / 140 |
+
+On 393 networks from netzschleuder in 8 configurations (`-C -N1`, seed 1) all 3 144 codelengths and trees are the same
+as before. So are those of the four example state and multilayer networks and the `ml_` networks in 7 configurations
+(`-N2`, seed 3). The performance snapshot was not measured again.

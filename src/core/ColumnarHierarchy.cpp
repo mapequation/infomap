@@ -914,11 +914,15 @@ int ColumnarHierarchy::buildBottom(unsigned int bottomBlockLimit, std::vector<in
 // the bottom is identical across strategies (superAgg only shapes the up-build),
 // so recomputing it was waste. Repeated calls from the same bottom are
 // deterministic and produce the same result as a full rebuild.
-double ColumnarHierarchy::buildHierarchyFromBottom(std::vector<int> bottom, int bottomK, unsigned int superAggLimit)
+double ColumnarHierarchy::buildHierarchyFromBottom(std::vector<int> bottom, int bottomK, unsigned int superAggLimit, std::unique_ptr<ColumnarTwoLevel>* firstSuper)
 {
   using infomath::plogp;
 
-  m_stack.setFlat(std::move(bottom), bottomK);
+  // The last strategy's stack may stand on this very bottom: keep its bottom level then.
+  if (m_stack.hasModules() && m_stack.size(1) == bottomK && m_stack.assign(0) == bottom)
+    m_stack.keepBottomLevel();
+  else
+    m_stack.setFlat(std::move(bottom), bottomK);
 
   // The super-network over the current top modules. Enter-flow transform: its node
   // flow is the module's index rate q; enter/exit, the teleport aggregates and the
@@ -952,9 +956,18 @@ double ColumnarHierarchy::buildHierarchyFromBottom(std::vector<int> bottom, int 
     double curIndexCodelength = 0.0;
     Level superNet = superNetwork(curIndexCodelength);
 
-    ColumnarTwoLevel superOpt;
+    auto superSearch = std::make_unique<ColumnarTwoLevel>();
+    ColumnarTwoLevel& superOpt = *superSearch;
     superOpt.setRun(m_search.run());
     superOpt.buildFromLevel(std::move(superNet), m_search.flow(), m_search.seed(), 0.0);
+    const bool sharesPass1 = firstSuper != nullptr && m_stack.numLevels() == 2;
+    if (sharesPass1) {
+      if (*firstSuper != nullptr)
+        superOpt.adoptPass1State(**firstSuper);
+      else
+        superOpt.setKeepPass1State(true);
+      firstSuper->reset();
+    }
     // Conservative up-build (superAggLimit > 0): fewer aggregation passes per
     // super-level so we don't collapse the whole level in one greedy jump —
     // more, finer super-levels for the down-sweep to tune and (later) collapse.
@@ -966,6 +979,9 @@ double ColumnarHierarchy::buildHierarchyFromBottom(std::vector<int> bottom, int 
       lastSuper = superOpt.leafTopModule();
       lastSuperK = static_cast<int>(superK);
     }
+    std::vector<int> superModule = superOpt.leafTopModule();
+    if (sharesPass1)
+      *firstSuper = std::move(superSearch);
 
     const bool trivial = superK <= 1 || static_cast<int>(superK) == m_stack.numTopModules();
     if (trivial || superCodelength >= curIndexCodelength - kMinImprovement)
@@ -974,7 +990,7 @@ double ColumnarHierarchy::buildHierarchyFromBottom(std::vector<int> bottom, int 
     if (static_cast<int>(superK) < target)
       break;
 
-    m_stack.pushLevel(superOpt.leafTopModule(), static_cast<int>(superK));
+    m_stack.pushLevel(std::move(superModule), static_cast<int>(superK));
   }
 
   // Crossing regroup: the top is still above the target, so group its modules
@@ -1604,23 +1620,34 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
   const int numParents = hasGrandparent ? m_stack.size(2) : 1;
 
   // Seed the corrections' per-module state at the current leaf-module partition.
-  for (auto* c : corr)
+  for (auto* c : corr) {
     c->initMoveLoop(m_stack.assign(0), K);
+    c->prepareMerges(m_stack.assign(0), K);
+  }
 
   // Mutable leaf-module aggregates + parent map + adjacency (crossing flow).
   std::vector<double> flow = m_stack.level(1).flow;
   std::vector<double> enter = m_stack.level(1).enter;
   std::vector<double> exit = m_stack.level(1).exit;
   std::vector<int> parent = hasGrandparent ? m_stack.assign(1) : std::vector<int>(K, 0);
-  std::vector<std::unordered_map<int, double>> adjOut(K), adjIn(K);
+  // The modules a module can merge with, and the link flow between the two in both
+  // directions. Only modules of one parent merge, and parents stay, so links between
+  // parents are left out. An entry may name a module that has merged since, and a module
+  // more than once: gatherNeighbours puts a list in order before it is read.
+  struct Neighbour {
+    int module;
+    double flow;
+  };
+  std::vector<std::vector<Neighbour>> neighbours(static_cast<std::size_t>(K));
   {
     const Level& L1 = m_stack.level(1);
     for (int a = 0; a < K; ++a)
       for (int e = L1.outStart[a]; e < L1.outStart[a + 1]; ++e) {
         const int t = L1.outTarget[e];
-        const double f = L1.outFlow[e];
-        adjOut[a][t] += f;
-        adjIn[t][a] += f;
+        if (t == a || parent[t] != parent[a])
+          continue;
+        neighbours[a].push_back({ t, L1.outFlow[e] });
+        neighbours[t].push_back({ a, L1.outFlow[e] });
       }
   }
   // enter/exit are total rates, so a merge subtracts the recorded-teleport flow
@@ -1643,18 +1670,39 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
   std::vector<int> mergedInto(K);
   for (int a = 0; a < K; ++a)
     mergedInto[a] = a;
-
-  auto crossing = [&](int a, int b) {
-    double w = 0.0;
-    const auto o = adjOut[a].find(b);
-    if (o != adjOut[a].end()) w += o->second;
-    const auto i = adjIn[a].find(b);
-    if (i != adjIn[a].end()) w += i->second;
-    return w;
+  // The module that x is part of now.
+  const auto root = [&](int x) {
+    while (mergedInto[x] != x) {
+      mergedInto[x] = mergedInto[mergedInto[x]];
+      x = mergedInto[x];
+    }
+    return x;
   };
-  // Delta of folding module a into module b (both alive, same parent).
-  auto mergeCost = [&](int a, int b) {
-    const double w = crossing(a, b) + tele.betweenModules(a, b);
+
+  std::vector<int> slot(static_cast<std::size_t>(K), 0); // 1 + place in the list at hand, else 0
+  const auto gatherNeighbours = [&](int a) -> std::vector<Neighbour>& {
+    std::vector<Neighbour>& list = neighbours[a];
+    int count = 0;
+    for (const Neighbour entry : list) {
+      const int m = root(entry.module);
+      if (m == a)
+        continue;
+      if (slot[m] == 0) {
+        list[static_cast<std::size_t>(count)] = { m, entry.flow };
+        slot[m] = ++count;
+      } else {
+        list[static_cast<std::size_t>(slot[m] - 1)].flow += entry.flow;
+      }
+    }
+    list.resize(static_cast<std::size_t>(count));
+    for (const Neighbour& entry : list)
+      slot[entry.module] = 0;
+    return list;
+  };
+
+  // Delta of folding module a into module b (both alive, same parent), with flow w between
+  // them, on the base objective.
+  auto baseMergeCost = [&](int a, int b, double w) {
     const double flowB2 = flow[a] + flow[b];
     const double exitA = exit[a], exitB = exit[b];
     const double enterA = enter[a], enterB = enter[b];
@@ -1672,71 +1720,64 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
     const double useDrop = w;
     const double dPar = (plogp(tu - useDrop) - plogp(tu))
         - (plogp(enterB2) - plogp(enterA) - plogp(enterB));
-    double d = dL1 + dPar;
-    for (auto* c : corr)
-      d += c->mergeDelta(a, b);
-    return d;
+    return dL1 + dPar;
   };
 
+  // Whether a module, or a neighbour of it, has changed since the module last found no
+  // merge that pays. While neither has, it cannot find one: a merge elsewhere changes its
+  // merges only through the parent's total use, which falls, and by the number of modules,
+  // which a preferred number prices; both make a merge cost more the more have been done.
+  std::vector<char> dirty(static_cast<std::size_t>(K), 1);
   int totalMerges = 0;
   bool anyPass = true;
   while (anyPass) {
     anyPass = false;
     for (int a = 0; a < K; ++a) {
-      if (!alive[a])
+      if (!alive[a] || !dirty[a])
         continue;
-      // Candidates: alive same-parent modules connected to a in the L1 network.
+      dirty[a] = 0;
       int bestB = -1;
       double bestD = -kMinImprovement;
-      auto consider = [&](int b) {
-        if (b == a || !alive[b] || parent[b] != parent[a])
-          return;
-        const double d = mergeCost(a, b);
+      double bestW = 0.0;
+      for (const Neighbour& neighbour : gatherNeighbours(a)) {
+        const int b = neighbour.module;
+        const double w = neighbour.flow + tele.betweenModules(a, b);
+        double d = baseMergeCost(a, b, w);
+        // Most merges cost more than any correction can give back.
+        double bound = d;
+        for (auto* c : corr)
+          bound += c->mergeDeltaLowerBound(a, b);
+        if (bound >= bestD)
+          continue;
+        for (auto* c : corr)
+          d += c->mergeDelta(a, b);
         if (d < bestD) {
           bestD = d;
           bestB = b;
+          bestW = w;
         }
-      };
-      for (const auto& kv : adjOut[a])
-        consider(kv.first);
-      for (const auto& kv : adjIn[a])
-        consider(kv.first);
+      }
       if (bestB < 0)
         continue;
 
       const int b = bestB;
-      const double w = crossing(a, b) + tele.betweenModules(a, b);
       // Commit aggregates.
       flow[b] += flow[a];
-      const double newExit = exit[a] + exit[b] - w;
-      const double newEnter = enter[a] + enter[b] - w;
+      const double newExit = exit[a] + exit[b] - bestW;
+      const double newEnter = enter[a] + enter[b] - bestW;
       exit[b] = newExit;
       enter[b] = newEnter;
-      totalUse[parent[b]] -= w;
+      totalUse[parent[b]] -= bestW;
       tele.merge(a, b);
       for (auto* c : corr)
         c->applyMerge(a, b);
-      // Rewire adjacency: fold a's edges into b.
-      for (const auto& kv : adjOut[a]) {
-        const int x = kv.first;
-        if (x == b) continue;
-        adjOut[b][x] += kv.second;
-        adjIn[x][b] += kv.second;
-        adjIn[x].erase(a);
-      }
-      for (const auto& kv : adjIn[a]) {
-        const int x = kv.first;
-        if (x == b) continue;
-        adjOut[x][b] += kv.second;
-        adjIn[b][x] += kv.second;
-        adjOut[x].erase(a);
-      }
-      adjOut[b].erase(a);
-      adjIn[b].erase(a);
-      adjOut[a].clear();
-      adjIn[a].clear();
       alive[a] = 0;
       mergedInto[a] = b;
+      neighbours[b].insert(neighbours[b].end(), neighbours[a].begin(), neighbours[a].end());
+      std::vector<Neighbour>().swap(neighbours[a]);
+      dirty[b] = 1;
+      for (const Neighbour& neighbour : gatherNeighbours(b))
+        dirty[neighbour.module] = 1;
       ++totalMerges;
       anyPass = true;
     }
@@ -1746,11 +1787,6 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
     return false;
 
   // Rebuild the leaf-module level from the surviving modules.
-  std::function<int(int)> root = [&](int x) {
-    while (mergedInto[x] != x)
-      x = mergedInto[x];
-    return x;
-  };
   std::vector<int> newId(K, -1);
   int Knew = 0;
   for (int a = 0; a < K; ++a)
@@ -1992,9 +2028,10 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
   (void)bestSuperAgg;
   bool bestBottomConverged = false;
 
+  std::unique_ptr<ColumnarTwoLevel> firstSuper;
   for (unsigned int superAgg : kSuperAggSettings) {
     pollInterrupt();
-    const double buildL = buildHierarchyFromBottom(bottom, bottomK, superAgg);
+    const double buildL = buildHierarchyFromBottom(bottom, bottomK, superAgg, &firstSuper);
 #ifdef COLUMNAR_DEBUG
     std::fprintf(stderr, "[screen] superAgg=%u buildL=%.6f top=%d\n", superAgg, buildL, m_stack.numTopModules());
 #endif
@@ -2005,6 +2042,8 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
       bestBottomConverged = false;
     }
   }
+
+  firstSuper.reset();
 
   // Flat-first trial: complete the flat pipeline when the probe lands within
   // the margin, keep the flat stack as a candidate, and screen the up-builds
@@ -2032,7 +2071,7 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
       const int flatK = flatStack.size(1);
       for (unsigned int superAgg : kSuperAggSettings) {
         pollInterrupt();
-        const double buildL = buildHierarchyFromBottom(flatStack.assign(0), flatK, superAgg);
+        const double buildL = buildHierarchyFromBottom(flatStack.assign(0), flatK, superAgg, &firstSuper);
         if (buildL < bestBuildL - kMinImprovement) {
           bestBuildL = buildL;
           best = m_stack;
@@ -2042,6 +2081,8 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
       }
     }
   }
+
+  firstSuper.reset();
 
   // Restore the winning build and refine only it.
   m_stack = std::move(best);

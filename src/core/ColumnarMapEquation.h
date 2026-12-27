@@ -14,6 +14,7 @@
 #include "ColumnarBoundaryFlow.h"
 #include "ColumnarObjective.h"
 #include "ColumnarStack.h"
+#include "../utils/infomath.h"
 
 #include <cmath>
 #include <functional>
@@ -60,6 +61,61 @@ namespace columnar {
           sum += term;
       return sum;
     }
+  };
+
+  // A module that a unit can move to, with the link flow between the two.
+  struct MoveCandidate {
+    int module;
+    double enter, exit;
+  };
+
+  // The candidates of one visit of the move loop.
+  struct MoveCandidates {
+    std::vector<MoveCandidate> list;
+    std::vector<int> slot; // per module: 1 + its place in `list`, 0 for none
+
+    void fit(int numModules)
+    {
+      if (slot.size() < static_cast<std::size_t>(numModules))
+        slot.resize(static_cast<std::size_t>(numModules), 0);
+    }
+    // Forget the last visit's candidates and make room for one per link of the next.
+    void start(std::size_t numLinks)
+    {
+      for (const MoveCandidate& c : list)
+        slot[static_cast<std::size_t>(c.module)] = 0;
+      m_numLinked = 0;
+      list.clear();
+      if (m_linked.size() < numLinks + 1)
+        m_linked.resize(numLinks + 1);
+    }
+    // The candidate for the module of a linked unit, added if it is not there yet. Whether
+    // it is there is close to random, so this takes no branch on it: the next free entry is
+    // always written, and counted only when it is needed.
+    INFOMAP_ALWAYS_INLINE MoveCandidate& linked(int module)
+    {
+      MoveCandidate* const all = m_linked.data();
+      int& place = slot[static_cast<std::size_t>(module)];
+      all[m_numLinked] = { module, 0.0, 0.0 };
+      m_numLinked += place == 0 ? 1 : 0;
+      place = place == 0 ? m_numLinked : place;
+      return all[place - 1];
+    }
+    // After the last call of linked().
+    void finishLinked() { list.assign(m_linked.begin(), m_linked.begin() + m_numLinked); }
+    // Add a module without links to the unit, unless it is there.
+    void add(int module)
+    {
+      int& place = slot[static_cast<std::size_t>(module)];
+      if (place != 0)
+        return;
+      list.push_back({ module, 0.0, 0.0 });
+      place = static_cast<int>(list.size());
+    }
+
+  private:
+    std::vector<MoveCandidate> m_linked;
+    int m_numLinked = 0;
   };
 } // namespace columnar
 
@@ -159,6 +215,15 @@ public:
   };
   // Change in this correction's contribution from moving `leaf` oldMod -> newMod.
   virtual double moveDelta(int /*leaf*/, int /*oldMod*/, int /*newMod*/, VisitCache& /*visit*/) const { return 0.0; }
+  // moveDelta for every candidate of a visit, the unit's own module among them, in the
+  // order of the candidates. `unitModule` is the loop's current assignment.
+  virtual void moveDeltas(int leaf, int oldMod, const columnar::MoveCandidates& candidates, const std::vector<int>& /*unitModule*/, VisitCache& visit, double* deltas) const
+  {
+    for (std::size_t i = 0; i < candidates.list.size(); ++i)
+      deltas[i] = moveDelta(leaf, oldMod, candidates.list[i].module, visit);
+  }
+  // Ask the memory for what moveDeltas reads for `leaf`, a few visits ahead.
+  virtual void prefetchMoveDeltas(int /*leaf*/) const {}
   // Commit the move to the per-module state.
   virtual void applyMove(int /*leaf*/, int /*oldMod*/, int /*newMod*/) {}
 
@@ -246,8 +311,14 @@ public:
   // initMoveLoop (so modules here are leaf-module ids), and needs the change in
   // this correction's contribution from merging module A into module B, plus a
   // commit. Base objective / structural corrections leave these zero/no-op.
+  // prepareMerges comes between initMoveLoop and the first merge, with the assignment as
+  // it then is; no moves may follow it.
+  virtual void prepareMerges(const std::vector<int>& /*leafModule*/, int /*numModules*/) {}
   virtual double mergeDelta(int /*moduleA*/, int /*moduleB*/) const { return 0.0; }
   virtual void applyMerge(int /*moduleA*/, int /*moduleB*/) {}
+  // At most mergeDelta, and cheaper where that reads the modules' attributes. mergeDelta
+  // itself may depend on other merges only by growing as they are made.
+  virtual double mergeDeltaLowerBound(int moduleA, int moduleB) const { return mergeDelta(moduleA, moduleB); }
 
   // Restrict this correction to a subset of leaves for an in-context leaf refine
   // (the bottom-level re-partition within a first-order parent). `globalLeafIds`
@@ -551,35 +622,15 @@ private:
 
   // What one thread writes while it prices a unit's moves (moveLoopWith).
   struct MoveScratch {
-    // A module the unit can move to, with the link flow between the two.
-    struct Candidate {
-      int module;
-      double enter, exit;
-    };
-    std::vector<Candidate> candidates;
-    std::vector<int> slot; // per module: 1 + its place in `candidates`, 0 for none
+    columnar::MoveCandidates candidates;
+    std::vector<double> deltas; // per candidate: the change of the codelength, or its bound
+    std::vector<double> corrDeltas; // per correction and candidate: its moveDelta
     std::vector<int> proposed; // modules a correction adds (proposeMoveTargets)
     std::vector<ColumnarCorrection::VisitCache> visit; // per correction in the loop
-    void fit(int numModules)
+    void fit(int numModules) { candidates.fit(numModules); }
+    void startVisit(std::size_t numCorrections, std::size_t numLinks)
     {
-      if (slot.size() < static_cast<std::size_t>(numModules))
-        slot.resize(static_cast<std::size_t>(numModules), 0);
-    }
-    // The candidate for a module, added if it is not there yet.
-    Candidate& candidate(int module)
-    {
-      int& place = slot[static_cast<std::size_t>(module)];
-      if (place == 0) {
-        candidates.push_back({ module, 0.0, 0.0 });
-        place = static_cast<int>(candidates.size());
-      }
-      return candidates[static_cast<std::size_t>(place - 1)];
-    }
-    void startVisit(std::size_t numCorrections)
-    {
-      for (const Candidate& c : candidates)
-        slot[static_cast<std::size_t>(c.module)] = 0;
-      candidates.clear();
+      candidates.start(numLinks);
       startPricing(numCorrections);
     }
     void startPricing(std::size_t numCorrections)
@@ -816,6 +867,7 @@ public:
   void applyMove(int leaf, int oldMod, int newMod) override;
   double mergeDelta(int moduleA, int moduleB) const override;
   void applyMerge(int moduleA, int moduleB) override;
+  double mergeDeltaLowerBound(int moduleA, int moduleB) const override;
   std::unique_ptr<ColumnarCorrection> sliceForLeaves(const std::vector<int>& globalLeafIds) const override;
 
   bool participatesInModuleMoves() const override { return true; }
@@ -885,12 +937,16 @@ public:
   bool participatesInMoveLoop() const override { return true; }
   double initMoveLoop(const std::vector<int>& leafModule, int numModules) override;
   double moveDelta(int leaf, int oldMod, int newMod, VisitCache& visit) const override;
+  void moveDeltas(int leaf, int oldMod, const columnar::MoveCandidates& candidates, const std::vector<int>& unitModule, VisitCache& visit, double* deltas) const override;
+  void prefetchMoveDeltas(int leaf) const override;
   void applyMove(int leaf, int oldMod, int newMod) override;
   void prepareMoveTargets(int leaf, const std::vector<int>& leafModule) override;
   void proposeMoveTargets(int leaf, std::vector<int>& out) const override;
   bool proposesMoveTargets() const override { return true; }
+  void prepareMerges(const std::vector<int>& leafModule, int numModules) override;
   double mergeDelta(int moduleA, int moduleB) const override;
   void applyMerge(int moduleA, int moduleB) override;
+  double mergeDeltaLowerBound(int moduleA, int moduleB) const override;
   std::unique_ptr<ColumnarCorrection> sliceForLeaves(const std::vector<int>& globalLeafIds) const override;
 
   bool participatesInModuleMoves() const override { return true; }
@@ -917,10 +973,9 @@ private:
   mutable std::vector<int> m_touched;
 
   // physFlow_{m,p} for the move loop's hot path, in one of two forms chosen in
-  // initMoveLoop. The per-module maps (m_modulePhysFlow) stay authoritative for
-  // iteration (merge scan).
+  // initMoveLoop.
   //
-  // Dense, when numModules * numPhys <= kDenseLookupLimit: one array read.
+  // Dense, in a leaf loop with numModules * numPhys <= kDenseLookupLimit: one array read.
   bool m_dense = false;
   int m_numPhys = 0;
   std::vector<double> m_densePhysFlow;
@@ -930,10 +985,12 @@ private:
   // network never fits the dense form (558k states x 1000 physical nodes, #1460);
   // one hash map per module, the form before this one, cost a cache miss per probe
   // and was half of that search's time. A leaf visit asks for ONE physical node in
-  // every candidate module, so all its probes stay inside that node's table.
+  // every candidate module, so all its probes stay inside that node's table. A loop over
+  // aggregated units always takes this form: the table of a physical node lists the
+  // modules that hold it, so a visit prices those alone (moveDeltas).
   // `units` counts the units of the module that hold the physical node: an entry
-  // lives while it is positive, which bounds a table's entries by the node's state
-  // count, so a table of at least twice that count never fills and every probe
+  // lives while it is positive, which bounds a table's entries by the number of units
+  // that hold the node, so a table of at least twice that number never fills and every probe
   // ends at an empty slot.
   struct PhysSlot {
     int module;
@@ -942,15 +999,27 @@ private:
   };
   std::vector<PhysSlot> m_physTable;
   std::vector<std::size_t> m_physTableStart; // per physical node: first slot; the capacity is a power of two
+  std::vector<std::size_t> m_leafTableStart; // m_physTableStart of a leaf loop
+  std::vector<std::size_t> m_unitTableStart; // m_physTableStart with the units as they are set
+  // The first slots of tables with room for `counts[p]` entries of each physical node.
+  static std::vector<std::size_t> tableStarts(const std::vector<int>& counts);
   PhysSlot* physSlot(int module, int physical, bool insert);
   void physSlotErase(int physical, PhysSlot* slot);
 
   // Aggregated-unit mode (module-level passes): per-unit sparse
   // (physical -> flow) aggregates of COMPACT physical ids, ascending. Empty =
   // units are leaves (the leaf arrays are used directly).
-  std::vector<std::vector<std::pair<int, double>>> m_unitPhys;
+  struct UnitPhys {
+    int physical;
+    double flow, flowLogFlow;
+  };
+  std::vector<std::vector<UnitPhys>> m_unitPhys;
 
-  std::vector<std::unordered_map<int, double>> m_modulePhysFlow; // physFlow_{m,p}
+  // For the merges, built by prepareMerges and empty in a move loop: physFlow_{m,p} once
+  // more, per module and in ascending order of p, and each module's flow over all p with
+  // its plogp.
+  std::vector<std::vector<std::pair<int, double>>> m_modulePhysFlow;
+  std::vector<double> m_mergeFlow, m_mergeFlowLogFlow;
 
   // Per physical node, its main module in a leaf loop: the module that holds most
   // of its flow, the smallest id on a tie; kNoMain when no module holds any. Empty

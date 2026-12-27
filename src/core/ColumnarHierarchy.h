@@ -16,6 +16,7 @@
 
 #include <limits>
 #include <map>
+#include <memory>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -153,7 +154,11 @@ public:
   // optimizeConverge). Replaces the stack;
   // the bottom is an argument, so optimizeColumnar builds the bottom once and
   // reuses it across up-merge strategies. Returns hierarchical codelength.
-  double buildHierarchyFromBottom(std::vector<int> bottom, int bottomK, unsigned int superAggLimit = 0);
+  //
+  // Strategies grown from the same bottom begin alike: with the same bottom level, and
+  // with the same leaf pass of the first super-search. `firstSuper`, shared by the calls,
+  // hands that pass from one to the next.
+  double buildHierarchyFromBottom(std::vector<int> bottom, int bottomK, unsigned int superAggLimit = 0, std::unique_ptr<ColumnarTwoLevel>* firstSuper = nullptr);
 
   // M2: build the hierarchy, then refine to convergence. Returns hierarchical
   // codelength. Uses a fine bottom by default so the interior tune has room.

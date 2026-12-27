@@ -91,6 +91,9 @@ public:
   void clear();
   // Leaves and one module level: leaf -> module, K modules.
   void setFlat(std::vector<int> leafModule, int K);
+  // The leaves and the lowest module level alone: what setFlat gives for assign(0),
+  // without aggregating it again.
+  void keepBottomLevel();
   // From one module path per leaf, coarsest first (path[0] = top module); ids
   // need not be compact. Every path must have the same length >= 1: returns
   // false, leaving the stack untouched, for a ragged tree or a count mismatch.

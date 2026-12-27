@@ -9,6 +9,9 @@
 #include <vector>
 
 using infomap::infomath::linlog;
+using infomap::infomath::plogp;
+using infomap::infomath::plogpGrowthLowerBound;
+using infomap::infomath::plogpGrowthUpperBound;
 using infomap::infomath::tsallisEntropyUniform;
 
 namespace {
@@ -125,4 +128,24 @@ TEST_CASE("MetaCollection scores an add or a remove without changing itself [fas
   }
   CHECK(flows(module) == before);
   CHECK(module.calculateEntropy() == entropyBefore);
+}
+
+TEST_CASE("The bounds of the growth of plogp enclose it [fast][core][utils]")
+{
+  for (double x : { 1e-100, 1e-9, 1e-3, 0.2, 1.0, 1.7 }) {
+    // From emptying the flow to a hundred times it
+    for (double u : { -1.0, -0.999, -0.5, -0.01, -1e-6, 0.0, 1e-6, 0.01, 0.5, 3.0, 100.0 }) {
+      CAPTURE(x);
+      CAPTURE(u);
+      const double h = u * x;
+      const double growth = plogp(x + h) - plogp(x);
+      const double rounding = 1e-14 * (std::abs(plogp(x + h)) + std::abs(plogp(x)) + x);
+      CHECK(plogpGrowthLowerBound(x, plogp(x), h) <= growth + rounding);
+      CHECK(plogpGrowthUpperBound(x, plogp(x), h) >= growth - rounding);
+      if (std::abs(u) <= 0.01) {
+        CHECK(plogpGrowthLowerBound(x, plogp(x), h) == doctest::Approx(growth).epsilon(1e-6));
+        CHECK(plogpGrowthUpperBound(x, plogp(x), h) == doctest::Approx(growth).epsilon(1e-6));
+      }
+    }
+  }
 }

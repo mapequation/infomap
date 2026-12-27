@@ -29,6 +29,7 @@
 #include "../utils/infomath.h"
 
 #include <cmath>
+#include <limits>
 
 namespace infomap {
 namespace columnar {
@@ -38,6 +39,9 @@ namespace columnar {
   constexpr double kMinImprovement = 1e-10;
   constexpr double kMinSingleImprovement = 1e-16;
   constexpr unsigned int kCoreLoopLimit = 10;
+  // Taken off a lower bound of a codelength change (deltaCodelengthLowerBound), per bit of
+  // what is added up: far above the rounding of the bound and of the exact change.
+  constexpr double kBoundRounding = 1e-13;
 
   // Moves priced ahead of the sweep (--inner-parallelization, ColumnarTwoLevel::moveLoopWith).
   // A round is sized so that at most about this share of its units has to be priced
@@ -160,6 +164,30 @@ namespace columnar {
         + o.plogpOldEFAfter + plogp(target.exit + target.flow + curExit + curFlow - deltaNew);
 
     return delta_enter - delta_enter_log_enter - delta_exit_log_exit + delta_flow_log_flow;
+  }
+
+  // At most deltaCodelengthMovingNode for the same move, save for rounding, without a
+  // logarithm: it reads the terms the modules keep.
+  inline double deltaCodelengthLowerBound(double enterFlow, double enterFlow_log_enterFlow, double curEnter, double curExit, double curFlow, double oldSideDelta, const ModuleFlow& target, double deltaOld, double deltaNew)
+  {
+    using infomath::plogpGrowthLowerBound;
+    using infomath::plogpGrowthUpperBound;
+    // The bounds divide by the flows, and do not hold for a flow that a move takes below
+    // zero, as rounding can if the flow is about zero. Such a module, or an empty one, has
+    // no bound.
+    constexpr double smallestFlow = 1e-12;
+    if (!(target.enter > smallestFlow && target.exit > smallestFlow && enterFlow > smallestFlow))
+      return -std::numeric_limits<double>::infinity();
+    const double enterGrowth = curEnter - deltaNew;
+    const double exitGrowth = curExit - deltaNew;
+    const double enterTerm = plogpGrowthUpperBound(target.enter, target.enterLogEnter, enterGrowth);
+    const double exitTerm = target.enter == target.exit && enterGrowth == exitGrowth
+        ? enterTerm
+        : plogpGrowthUpperBound(target.exit, target.exitLogExit, exitGrowth);
+    return oldSideDelta
+        + plogpGrowthLowerBound(enterFlow, enterFlow_log_enterFlow, deltaOld - deltaNew)
+        - enterTerm - exitTerm
+        + plogpGrowthLowerBound(target.exit + target.flow, target.flowLogFlow, exitGrowth + curFlow);
   }
 
   // --- Generative map equation (Lhat*) per-node terms --------------------------
