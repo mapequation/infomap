@@ -139,6 +139,7 @@ check:
 	@$(PYTHON) scripts/check_agent_rules.py $(CHECK_BASE)
 	@$(PYTHON) scripts/check_reference_edits.py $(CHECK_BASE)
 	@$(PYTHON) scripts/check_cpp_stream_policy.py >/dev/null
+	@$(PYTHON) scripts/check_layers.py >/dev/null
 	@if ! $(PRECOMMIT) --version >/dev/null 2>&1; then \
 		printf "make check: pre-commit is not installed.\n    Fix: run 'make dev-bootstrap', or 'pip install pre-commit'.\n"; \
 		exit 1; \
