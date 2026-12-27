@@ -13,38 +13,42 @@
 namespace infomap {
 
 struct Config;
-struct FlowWorkspace;
 class StateNetwork;
 
-// The flow models. Each makes the weights of the links into flow, and sets the flow of the nodes.
-// Those that can throw are not noexcept: a throw escaping a noexcept function calls std::terminate
-// rather than reaching Infomap's error handler.
+namespace flow {
 
-void calcUndirectedFlow(FlowWorkspace&) noexcept;
-void calcDirdirFlow(FlowWorkspace&, const Config&) noexcept;
-void calcRawdirFlow(FlowWorkspace&) noexcept;
-void usePrecomputedFlow(FlowWorkspace&, const StateNetwork&);
+  struct FlowWorkspace;
 
-void calcDirectedFlow(FlowWorkspace&, const StateNetwork&, const Config&) noexcept;
-// For links in factored form (ImplicitLinks), which get their flow in the network
-void calcDirectedImplicitFlow(FlowWorkspace&, StateNetwork&, const Config&);
+  // The flow models. Each makes the weights of the links into flow, and sets the flow of the nodes.
+  // Those that can throw are not noexcept: a throw escaping a noexcept function calls std::terminate
+  // rather than reaching Infomap's error handler.
 
-void calcDirectedRegularizedFlow(FlowWorkspace&, const StateNetwork&, const Config&) noexcept;
-void calcUndirectedRegularizedFlow(FlowWorkspace&, const StateNetwork&, const Config&) noexcept;
-// Throws if this build is without the feature
-void calcDirectedRegularizedMultilayerFlow(FlowWorkspace&, const StateNetwork&, const Config&);
+  void calcUndirectedFlow(FlowWorkspace&) noexcept;
+  void calcDirdirFlow(FlowWorkspace&, const Config&) noexcept;
+  void calcRawdirFlow(FlowWorkspace&) noexcept;
+  void usePrecomputedFlow(FlowWorkspace&, const StateNetwork&);
 
-// The walk of --multilayer-relax-to-self
-void calcDirectedRelaxToSelfFlow(FlowWorkspace&, const StateNetwork&, const Config&) noexcept;
-// Then puts the flow that crosses to another layer on the links that it goes on along there
-void relayInterLayerFlow(FlowWorkspace&, const StateNetwork&);
+  void calcDirectedFlow(FlowWorkspace&, const StateNetwork&, const Config&) noexcept;
+  // For links in factored form (ImplicitLinks), which get their flow in the network
+  void calcDirectedImplicitFlow(FlowWorkspace&, StateNetwork&, const Config&);
 
-// The walk of --bipartite-teleportation
-void calcDirectedBipartiteFlow(FlowWorkspace&, const StateNetwork&, const Config&);
-// After any model on a bipartite network: moves the flow of the feature nodes to the ordinary
-// nodes. False if they keep it.
-bool adjustBipartiteFlow(FlowWorkspace&, const Config&);
+  void calcDirectedRegularizedFlow(FlowWorkspace&, const StateNetwork&, const Config&) noexcept;
+  void calcUndirectedRegularizedFlow(FlowWorkspace&, const StateNetwork&, const Config&) noexcept;
+  // Throws if this build is without the feature
+  void calcDirectedRegularizedMultilayerFlow(FlowWorkspace&, const StateNetwork&, const Config&);
 
+  // The walk of --multilayer-relax-to-self
+  void calcDirectedRelaxToSelfFlow(FlowWorkspace&, const StateNetwork&, const Config&) noexcept;
+  // Then puts the flow that crosses to another layer on the links that it goes on along there
+  void relayInterLayerFlow(FlowWorkspace&, const StateNetwork&);
+
+  // The walk of --bipartite-teleportation
+  void calcDirectedBipartiteFlow(FlowWorkspace&, const StateNetwork&, const Config&);
+  // After any model on a bipartite network: moves the flow of the feature nodes to the ordinary
+  // nodes. False if they keep it.
+  bool adjustBipartiteFlow(FlowWorkspace&, const Config&);
+
+} // namespace flow
 } // namespace infomap
 
 #endif // FLOW_MODELS_H_

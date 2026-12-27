@@ -29,7 +29,7 @@ namespace input {
 
   inline void skipWhitespace(const char*& p)
   {
-    while (io::isBlank(*p)) {
+    while (text::isBlank(*p)) {
       ++p;
     }
   }
@@ -40,7 +40,7 @@ namespace input {
     if (*p == '+') {
       ++p;
     }
-    if (!io::isDigit(*p)) {
+    if (!text::isDigit(*p)) {
       return false;
     }
 
@@ -52,7 +52,7 @@ namespace input {
         return false;
       }
       ++p;
-    } while (io::isDigit(*p));
+    } while (text::isDigit(*p));
 
     value = static_cast<unsigned int>(result);
     return true;
@@ -80,7 +80,7 @@ namespace input {
 
   inline void readDigits(const char*& p, Decimal& number)
   {
-    for (; io::isDigit(*p); ++p, ++number.numDigits) {
+    for (; text::isDigit(*p); ++p, ++number.numDigits) {
       if (number.numDigits < 18)
         number.digits = number.digits * 10 + static_cast<unsigned long long>(*p - '0');
     }
@@ -90,7 +90,7 @@ namespace input {
   inline void readMantissa(const char*& p, Decimal& number)
   {
     readDigits(p, number);
-    if (*p == '.' && (number.numDigits > 0 || io::isDigit(p[1]))) {
+    if (*p == '.' && (number.numDigits > 0 || text::isDigit(p[1]))) {
       const int numIntegerDigits = number.numDigits;
       ++p;
       readDigits(p, number);
@@ -107,10 +107,10 @@ namespace input {
     const bool negative = *q == '-';
     if (*q == '-' || *q == '+')
       ++q;
-    if (!io::isDigit(*q))
+    if (!text::isDigit(*q))
       return;
     int exponent = 0;
-    for (; io::isDigit(*q); ++q) {
+    for (; text::isDigit(*q); ++q) {
       if (exponent < 100000) // Far out of range already
         exponent = exponent * 10 + (*q - '0');
     }
@@ -204,7 +204,7 @@ namespace input {
 
   inline bool endsNumber(char c)
   {
-    return c == '\0' || c == '#' || io::isBlank(c);
+    return c == '\0' || c == '#' || text::isBlank(c);
   }
 
 } // namespace input

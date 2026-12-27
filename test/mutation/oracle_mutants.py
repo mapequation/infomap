@@ -176,8 +176,8 @@ MUTANTS = [
     Mutant(
         "F1",
         FLOW,
-        "    if (link.source != link.target) {\n      link.flow *= 2;\n",
-        "    if (link.source != link.target) {\n      link.flow *= 1;\n",
+        "      if (link.source != link.target) {\n        link.flow *= 2;\n",
+        "      if (link.source != link.target) {\n        link.flow *= 1;\n",
         "undirected link flow: count one direction only",
     ),
     Mutant(
@@ -190,15 +190,15 @@ MUTANTS = [
     Mutant(
         "F3",
         FLOW_DIRECTED,
-        "      const auto teleportationFlow = alpha + beta * danglingRank;\n      for (unsigned int i = 0; i < data.numNodes; ++i) {",
-        "      const auto teleportationFlow = alpha + danglingRank;\n      for (unsigned int i = 0; i < data.numNodes; ++i) {",
+        "        const auto teleportationFlow = alpha + beta * danglingRank;\n        for (unsigned int i = 0; i < data.numNodes; ++i) {",
+        "        const auto teleportationFlow = alpha + danglingRank;\n        for (unsigned int i = 0; i < data.numNodes; ++i) {",
         "directed PageRank: dangling flow teleports without beta",
     ),
     Mutant(
         "F4",
         FLOW_DIRECTED,
-        "      sumNodeRank = 1.0 - danglingRank;\n      data.nodeFlow.assign(data.numNodes, 0.0);",
-        "      sumNodeRank = 1.0;\n      data.nodeFlow.assign(data.numNodes, 0.0);",
+        "        sumNodeRank = 1.0 - danglingRank;\n        data.nodeFlow.assign(data.numNodes, 0.0);",
+        "        sumNodeRank = 1.0;\n        data.nodeFlow.assign(data.numNodes, 0.0);",
         "unrecorded teleportation: do not renormalize the last step",
     ),
     Mutant(

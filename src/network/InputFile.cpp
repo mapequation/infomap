@@ -71,7 +71,7 @@ public:
     std::size_t pos = 0;
     do {
       for (; pos < m_data.size(); ++pos) {
-        if (!io::isBlank(m_data[pos]))
+        if (!text::isBlank(m_data[pos]))
           return m_data[pos];
       }
     } while (load(true));

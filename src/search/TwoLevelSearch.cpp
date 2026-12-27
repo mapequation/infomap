@@ -254,7 +254,7 @@ void TwoLevelSearch::findTopModulesRepeatedly(unsigned int maxLevels)
 
   m_search.updateNumNonTrivialTopModules();
 
-  Console::detail(1, 2, "iter {}: codelength {} {} {}, {} modules ({} non-trivial); passes ({}*loops): {}", m_tuneIterationIndex + 1, initialCodelength, Console::arrow(), m_search.codelengthText(), m_search.numTopModules(), m_search.numNonTrivialTopModules(), "nodes", io::stringify(passList, ", "));
+  Console::detail(1, 2, "iter {}: codelength {} {} {}, {} modules ({} non-trivial); passes ({}*loops): {}", m_tuneIterationIndex + 1, initialCodelength, Console::arrow(), m_search.codelengthText(), m_search.numTopModules(), m_search.numNonTrivialTopModules(), "nodes", text::stringify(passList, ", "));
 }
 
 // The first part of a search with --multilayer-layerwise-start: find modules as
@@ -275,7 +275,7 @@ void TwoLevelSearch::findTopModulesWithinLayers()
     const PartitionSearch::WithinLayers withinLayers(m_search);
     findTopModulesRepeatedly(m_config.levelAggregationLimit);
   }
-  Console::detail(1, 2, "within the layers: codelength {}, {} modules", io::stringify(m_search.objective()), m_search.numTopModules());
+  Console::detail(1, 2, "within the layers: codelength {}, {} modules", text::stringify(m_search.objective()), m_search.numTopModules());
 
 #if INFOMAP_CHECK_INVARIANTS
   const double codelengthWithinLayers = m_search.getCodelength();

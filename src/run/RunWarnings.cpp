@@ -37,7 +37,7 @@ namespace {
 
     const std::string reason = regularized
         ? "the prior network of --regularized sets how often and where the walk teleports"
-        : fmt::format(FMT_STRING("the {} flow model does not teleport"), io::stringify(config.flowModel));
+        : fmt::format(FMT_STRING("the {} flow model does not teleport"), text::stringify(config.flowModel));
     warnIfGiven(config, "teleportation-probability", reason);
     warnIfGiven(config, "to-nodes", reason);
   }
@@ -118,9 +118,9 @@ namespace {
     // the option itself, so that warning covers both where the flow model ignores them.
     const auto model = config.flowModel;
     if (config.regularized && !config.usesRegularizedFlow())
-      Console::warn(0, "--regularized has no effect with the {} flow model: the regularized flow is implemented for the directed and undirected models only. The run uses the {} flow and reports the codelength without the prior.", io::stringify(model), io::stringify(model));
+      Console::warn(0, "--regularized has no effect with the {} flow model: the regularized flow is implemented for the directed and undirected models only. The run uses the {} flow and reports the codelength without the prior.", text::stringify(model), text::stringify(model));
     else if (config.recordedTeleportation && !config.recordsTeleportation())
-      Console::warn(0, "--recorded-teleportation has no effect with the {} flow model: it does not teleport, so there are no teleportation steps to record. The run optimizes and reports the codelength without them.", io::stringify(model));
+      Console::warn(0, "--recorded-teleportation has no effect with the {} flow model: it does not teleport, so there are no teleportation steps to record. The run optimizes and reports the codelength without them.", text::stringify(model));
   }
 
 } // namespace

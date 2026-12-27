@@ -41,7 +41,7 @@ namespace {
       for (auto& word : optionWords(*option))
         words.push_back(std::move(word));
     }
-    return io::stringify(words, separator);
+    return text::stringify(words, separator);
   }
 
   // The lines of the script that complete the value of an option
@@ -51,7 +51,7 @@ namespace {
     for (const auto& option : options) {
       if (option->hidden || option->choices.empty())
         continue;
-      cases += fmt::format(FMT_STRING("    {}) __infomap_words \"{}\"; return ;;\n"), io::stringify(optionWords(*option), "|"), io::stringify(option->choices, " "));
+      cases += fmt::format(FMT_STRING("    {}) __infomap_words \"{}\"; return ;;\n"), text::stringify(optionWords(*option), "|"), text::stringify(option->choices, " "));
     }
     const auto pathOptions = optionWords(options, "|", [](const Option& option) { return option.argumentType == ArgType::path; });
     if (!pathOptions.empty())
@@ -71,7 +71,7 @@ namespace {
   {
     if (!option.requireArgument)
       return std::string();
-    const std::string action = !option.choices.empty() ? fmt::format(FMT_STRING("({})"), io::stringify(option.choices, " "))
+    const std::string action = !option.choices.empty() ? fmt::format(FMT_STRING("({})"), text::stringify(option.choices, " "))
         : option.argumentType == ArgType::path         ? "_files"
                                                        : "";
     return fmt::format(FMT_STRING(":{}:{}"), argTypeName(option.argumentType), action);
@@ -184,7 +184,7 @@ std::string completionScript(const std::string& shellName, const Options& option
 {
   const auto* shell = std::find_if(std::begin(shells), std::end(shells), [&shellName](const Shell& s) { return s.name == shellName; });
   if (shell == std::end(shells))
-    throw std::runtime_error(fmt::format(FMT_STRING("Unsupported completion shell '{}'. Supported shells: {}."), shellName, io::stringify(completionShells(), ", ")));
+    throw std::runtime_error(fmt::format(FMT_STRING("Unsupported completion shell '{}'. Supported shells: {}."), shellName, text::stringify(completionShells(), ", ")));
   return shell->script(options);
 }
 

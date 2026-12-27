@@ -38,7 +38,7 @@ namespace {
       unsigned long long childNumber = 0;
       for (auto i = start; i < end; ++i) {
         const char c = pathString[i];
-        if (!io::isDigit(c))
+        if (!text::isDigit(c))
           return false;
         childNumber = childNumber * 10 + static_cast<unsigned int>(c - '0');
         if (childNumber > std::numeric_limits<unsigned int>::max())
@@ -74,7 +74,7 @@ namespace {
     std::string column;
     if (!nextColumn(columns, column))
       return false;
-    if (!io::parseNonNegativeInteger(column, id))
+    if (!text::parseNonNegativeInteger(column, id))
       throw std::runtime_error(fmt::format(FMT_STRING("Can't parse {} '{}' from line '{}': expected a non-negative integer no greater than {}"), name, column, line, std::numeric_limits<unsigned int>::max()));
     return true;
   }
@@ -96,7 +96,7 @@ namespace {
   void checkFlow(const std::string& column, const std::string& line)
   {
     double flow = 0.0;
-    if (!io::stringToValue(column, flow))
+    if (!text::stringToValue(column, flow))
       throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node flow from line '{}': '{}' is not a number. Numbers are written with a decimal point, such as 0.5 or 2.5e-3."), line, column));
   }
 
@@ -171,7 +171,7 @@ namespace {
     const auto flowStart = pathEnd < 0 ? line.size() : static_cast<std::size_t>(pathEnd);
     const auto nameStart = line.find_first_of('"', flowStart);
     const auto nameEnd = line.find_last_of('"');
-    checkFlow(io::firstWord(line.substr(flowStart, nameStart - flowStart)), line);
+    checkFlow(text::firstWord(line.substr(flowStart, nameStart - flowStart)), line);
     if (nameStart == std::string::npos || nameEnd <= nameStart)
       throw std::runtime_error(fmt::format(FMT_STRING("Can't parse node name from line {} ('{}')."), lineNr, line));
 
@@ -251,7 +251,7 @@ void ClusterMap::readClu(InputFile& file, const LayerNodeToStateId* layerNodeToS
     std::string moduleIdToken;
     if (!(lineStream >> stateIdToken >> moduleIdToken))
       throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node key and cluster id from line '{}'"), line));
-    if (!io::parseNonNegativeInteger(stateIdToken, stateId) || !io::parseNonNegativeInteger(moduleIdToken, moduleId))
+    if (!text::parseNonNegativeInteger(stateIdToken, stateId) || !text::parseNonNegativeInteger(moduleIdToken, moduleId))
       throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node key and cluster id from line '{}': expected two non-negative integers, got '{}' and '{}'"), line, stateIdToken, moduleIdToken));
 
     std::string flowColumn;

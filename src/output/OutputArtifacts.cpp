@@ -60,7 +60,7 @@ namespace {
         summaries.push_back(group.second.front().empty() ? group.first : fmt::format(FMT_STRING("{}.{}"), group.first, group.second.front()));
         continue;
       }
-      summaries.push_back(fmt::format(FMT_STRING("{}.{{{}}}"), group.first, io::stringify(group.second, ",")));
+      summaries.push_back(fmt::format(FMT_STRING("{}.{{{}}}"), group.first, text::stringify(group.second, ",")));
     }
     return summaries;
   }

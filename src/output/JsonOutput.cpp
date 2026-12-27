@@ -62,7 +62,7 @@ namespace {
     Json json;
     json["version"] = std::string("v") + INFOMAP_VERSION;
     json["args"] = config.parsedString;
-    json["startedAt"] = io::stringify(run.startDate);
+    json["startedAt"] = text::stringify(run.startDate);
     json["completedIn"] = run.elapsedTime.getElapsedTimeInSec();
     json["codelength"] = result.partition.getHierarchicalCodelength();
     json["seed"] = run.seed(config);

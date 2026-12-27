@@ -13,13 +13,17 @@
 namespace infomap {
 
 struct Config;
-struct FlowWorkspace;
 class StateNetwork;
 
-// Writes the flow to the links and nodes of the network, with what enters and exits each node, and
-// tells the user how it was worked out
-void writeFlow(FlowWorkspace&, StateNetwork&, const Config&) noexcept;
+namespace flow {
 
+  struct FlowWorkspace;
+
+  // Writes the flow to the links and nodes of the network, with what enters and exits each node, and
+  // tells the user how it was worked out
+  void writeFlow(FlowWorkspace&, StateNetwork&, const Config&) noexcept;
+
+} // namespace flow
 } // namespace infomap
 
 #endif // FLOW_OUTPUT_H_

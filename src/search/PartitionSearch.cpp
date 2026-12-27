@@ -125,7 +125,7 @@ void PartitionSearch::run()
 
 std::string PartitionSearch::codelengthText() const
 {
-  return isLogVisible() ? io::stringify(objective()) : std::string();
+  return isLogVisible() ? text::stringify(objective()) : std::string();
 }
 
 unsigned int PartitionSearch::depthOfFirstLeaf() const noexcept

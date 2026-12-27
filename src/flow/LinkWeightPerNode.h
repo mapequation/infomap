@@ -16,7 +16,7 @@
 #include <vector>
 
 namespace infomap {
-namespace detail {
+namespace flow {
 
   // The number of links of each node, and their total weight. The Bayesian prior of the
   // regularized flow models takes the weight of its links from the mean of these.
@@ -62,7 +62,7 @@ namespace detail {
     std::vector<double> weight;
   };
 
-} // namespace detail
+} // namespace flow
 } // namespace infomap
 
 #endif // LINK_WEIGHT_PER_NODE_H_

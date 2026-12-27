@@ -195,7 +195,7 @@ OutputModuleLinks aggregateModuleLinks(const PartitionResult& result, bool physi
       return;
 
     if (sourceParent->links == nullptr)
-      sourceParent->links = &moduleLinks[io::stringify(modulePath(*sourceParent), ":")];
+      sourceParent->links = &moduleLinks[text::stringify(modulePath(*sourceParent), ":")];
     // An undirected link is stored in whichever direction the input listed it, so
     // aggregate it on the lower index first, as consolidateModules does. Otherwise one
     // module pair can be split over two opposite rows.

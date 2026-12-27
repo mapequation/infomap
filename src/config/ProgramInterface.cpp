@@ -322,7 +322,7 @@ std::string ProgramInterface::programLine() const
 std::string ProgramInterface::versionText() const
 {
   const auto features = enabledFeatures();
-  return programLine() + (features.empty() ? "" : "Features: " + io::stringify(features, ", ") + "\n") + "See www.mapequation.org for terms of use.\n";
+  return programLine() + (features.empty() ? "" : "Features: " + text::stringify(features, ", ") + "\n") + "See www.mapequation.org for terms of use.\n";
 }
 
 std::string ProgramInterface::jsonParameters() const
@@ -376,7 +376,7 @@ std::vector<std::string> splitArguments(const std::string& args)
     } else if (c == '"') {
       inQuotes = true;
       inArgument = true;
-    } else if (io::isBlank(c)) {
+    } else if (text::isBlank(c)) {
       if (inArgument)
         result.push_back(current);
       current.clear();

@@ -41,7 +41,7 @@ namespace input {
     {
       while (!std::getline(m_file, m_line).fail()) {
         ++m_lineNumber;
-        if (io::isBlank(m_line) || m_line[0] == '#')
+        if (text::isBlank(m_line) || m_line[0] == '#')
           continue;
         if (m_line[0] != '*')
           return true;

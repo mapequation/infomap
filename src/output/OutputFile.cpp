@@ -62,7 +62,7 @@ namespace {
                        objective.getOneLevelLossless(),
                        noise.size(),
                        result.tree().numTopModules(),
-                       noise.empty() ? "(none)" : io::stringify(noise, " "));
+                       noise.empty() ? "(none)" : text::stringify(noise, " "));
   }
 #endif
 
@@ -93,7 +93,7 @@ std::string outputFileHeader(const PartitionResult& result, bool states)
                                 "# flow model {}"),
                      INFOMAP_VERSION,
                      config.parsedString,
-                     io::stringify(run.startDate),
+                     text::stringify(run.startDate),
                      run.elapsedTime.getElapsedTimeInSec(),
                      run.codelengths.size(),
                      config.numTrials,
