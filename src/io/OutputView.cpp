@@ -125,7 +125,7 @@ std::unordered_map<unsigned int, OutputStateNodeTarget> OutputView::stateNodeTar
     for (InfomapIteratorPhysical it(&m_result.root(), 1); !it.isEnd(); ++it) {
       if (it->isLeaf()) {
         for (auto stateId : it->stateNodes()) {
-          targets[stateId] = { it->parent, it.childIndex() };
+          targets[stateId] = { it->parent(), it.childIndex() };
         }
       }
     }
@@ -134,7 +134,7 @@ std::unordered_map<unsigned int, OutputStateNodeTarget> OutputView::stateNodeTar
 
   for (InfomapIterator it(&m_result.root(), 1); !it.isEnd(); ++it) {
     if (it->isLeaf()) {
-      targets[it->stateId] = { it->parent, it.childIndex() };
+      targets[it->stateId] = { it->parent(), it.childIndex() };
     }
   }
 
@@ -172,9 +172,9 @@ namespace {
       // Number all the siblings in one walk.
       const auto& parent = at(parentIt.current());
       const InfoNode* sibling = module;
-      while (sibling->previous != nullptr)
-        sibling = sibling->previous;
-      for (unsigned int index = 0; sibling != nullptr; sibling = sibling->next, ++index) {
+      while (sibling->previous() != nullptr)
+        sibling = sibling->previous();
+      for (unsigned int index = 0; sibling != nullptr; sibling = sibling->next(), ++index) {
         auto& position = m_positions[sibling];
         position.parent = &parent;
         position.module = sibling;

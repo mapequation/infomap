@@ -17,8 +17,8 @@ InfomapIterator& InfomapIterator::operator++() noexcept
 {
   auto* current = m_current;
 
-  if (current->firstChild) {
-    m_current = current->firstChild;
+  if (current->firstChild()) {
+    m_current = current->firstChild();
     ++m_depth;
     m_path.push_back(1);
     return *this;
@@ -26,11 +26,11 @@ InfomapIterator& InfomapIterator::operator++() noexcept
 
   // Current node is a leaf
   // Presupposes that the next pointer can't reach out from the current parent.
-  while (!current->next) {
-    if (current->owner) {
-      current = current->owner;
+  while (!current->next()) {
+    if (current->owner()) {
+      current = current->owner();
     } else {
-      current = current->parent; // null if no children in first place
+      current = current->parent(); // null if no children in first place
       if (current) {
         --m_depth;
         m_path.pop_back();
@@ -41,7 +41,7 @@ InfomapIterator& InfomapIterator::operator++() noexcept
       return *this;
     }
   }
-  m_current = current->next;
+  m_current = current->next();
 
   if (!m_current->isLeaf() && (static_cast<unsigned int>(m_moduleIndexLevel) >= m_depth)) {
     ++m_moduleIndex;
@@ -53,12 +53,12 @@ InfomapIterator& InfomapIterator::operator++() noexcept
 
 double InfomapIterator::modularCentrality() const noexcept
 {
-  if (m_current->parent == nullptr) {
+  if (m_current->parent() == nullptr) {
     // The root node has no modular centrality
     return 0.0;
   }
 
-  const auto p_m = m_current->parent->data.flow;
+  const auto p_m = m_current->parent()->data.flow;
   const auto p_u = m_current->data.flow;
   const auto p_diff = p_m - p_u;
 
@@ -141,33 +141,12 @@ InfomapIterator& InfomapIteratorPhysical::operator++() noexcept
       while (!isEnd() && m_current->isLeaf()) {
         if (!m_physNodes)
           resetPhysNodes();
-        // Detach the copy's sibling and child links before it can be destroyed anywhere.
-        // InfoNode's copy constructor takes them verbatim and ~InfoNode unlinks through
-        // them, so destroying such an aggregate writes into the engine's live tree -- on
-        // a traversal documented as read-only, and into freed memory if a position
-        // outlives the engine (#900). Detaching after insert() would miss the case where
-        // the key is already present: insert then destroys the copy it was handed, links
-        // and all. The parent stays, since the path needs it.
-        InfoNode physCopy(*m_current);
-        physCopy.previous = nullptr;
-        physCopy.next = nullptr;
-        physCopy.firstChild = nullptr;
-        physCopy.lastChild = nullptr;
-        if (physCopy.hasExtras()) {
-          physCopy.ensureExtras().collapsedFirstChild = nullptr;
-          physCopy.ensureExtras().collapsedLastChild = nullptr;
-        }
-
-        auto ret = m_physNodes->insert(std::make_pair(m_current->physicalId, physCopy));
-        auto& physNode = ret.first->second;
-        if (ret.second) {
-          // New physical node, use same parent as the state leaf node
-          physNode.parent = m_current->parent;
-        } else {
-          // Not inserted, add flow to existing physical node
-          // TODO: If exitFlow should be correct, flow between memory nodes within same physical node should be subtracted.
+        // The physical node is a copy of its first state node, with the flow of them all.
+        // Its enter and exit flow then also have the flow between those state nodes.
+        const auto inserted = m_physNodes->emplace(m_current->physicalId, *m_current);
+        InfoNode& physNode = inserted.first->second;
+        if (!inserted.second)
           physNode.data += m_current->data;
-        }
         physNode.ensureExtras().stateNodes.push_back(m_current->stateId);
         InfomapIterator::operator++();
       }
@@ -230,9 +209,9 @@ InfomapIterator& InfomapLeafIteratorPhysical::operator++() noexcept
 
 InfomapParentIterator& InfomapParentIterator::operator++() noexcept
 {
-  m_current = m_current->parent;
-  if (m_current != nullptr && m_current->owner != nullptr) {
-    m_current = m_current->owner;
+  m_current = m_current->parent();
+  if (m_current != nullptr && m_current->owner() != nullptr) {
+    m_current = m_current->owner();
   }
   return *this;
 }

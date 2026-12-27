@@ -62,7 +62,7 @@ namespace {
 
     void dissolve(InfoNode& module)
     {
-      InfoNode& parent = *module.parent;
+      InfoNode& parent = *module.parent();
       m_codewordUse.erase(&module);
       module.liftChildrenIntoParent();
       module.destroyLifted();
@@ -87,7 +87,7 @@ namespace {
       m_lastOffer[&module] = offer;
       if (!canDissolve(module))
         return;
-      if (!module.firstChild->isLeaf() && calcUpperBoundOfGain(module) < m_minGain - roundingMargin) {
+      if (!module.firstChild()->isLeaf() && calcUpperBoundOfGain(module) < m_minGain - roundingMargin) {
 #if INFOMAP_CHECK_INVARIANTS
         if (calcGain(module) > m_minGain)
           throw std::logic_error("ModuleDissolver::offer(): the bound leaves out a module that pays to dissolve");
@@ -103,13 +103,13 @@ namespace {
     // alone in its parent, which then becomes a leaf module
     static bool canDissolve(const InfoNode& module)
     {
-      return !module.isRoot() && !module.isLeaf() && (!module.firstChild->isLeaf() || module.parent->childDegree() == 1);
+      return !module.isRoot() && !module.isLeaf() && (!module.firstChild()->isLeaf() || module.parent()->childDegree() == 1);
     }
 
     // Prices the tree with the module dissolved, so it holds for every objective
     double calcGain(InfoNode& module) const
     {
-      const InfoNode& parent = *module.parent;
+      const InfoNode& parent = *module.parent();
       const double before = parent.codelength + module.codelength;
       module.liftChildrenIntoParent();
       const double after = m_search.calcCodelength(parent);
@@ -124,7 +124,7 @@ namespace {
     // cost of the codewords lifted. So this is never below the gain, save for rounding.
     double calcUpperBoundOfGain(const InfoNode& module)
     {
-      const InfoNode& parent = *module.parent;
+      const InfoNode& parent = *module.parent();
       auto known = m_codewordUse.find(&parent);
       if (known == m_codewordUse.end())
         known = m_codewordUse.emplace(&parent, calcCodewordUse(parent)).first;

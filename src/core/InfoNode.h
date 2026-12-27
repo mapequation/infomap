@@ -28,8 +28,6 @@
 
 namespace infomap {
 
-class PartitionSearch;
-
 #ifndef SWIG
 // Internal allocation plumbing; kept out of the SWIG bindings so the pool type
 // does not leak into the generated wrappers.
@@ -58,15 +56,14 @@ struct InfoNodeExtras {
 #endif
 
 /**
- * Tree node with raw-pointer ownership.
+ * A node of the module tree: the root, a module or a leaf.
  *
- * An InfoNode owns the active child chain reachable through firstChild/lastChild
- * and the collapsed child chain reachable through collapsedFirstChild/
- * collapsedLastChild. Destruction deletes both chains. releaseChildren() only
- * detaches the active chain from this parent; the caller must reattach or delete
- * those nodes. Reparenting helpers detach children before deleting the removed
- * intermediate node. An InfoNode also owns its lists of out-edges and
- * in-edges, whose neighbour pointers are non-owning.
+ * A node owns its children, and those that collapseChildren() has set aside, and deletes them
+ * when it is destroyed. releaseChildren() lets go of them, and the caller has to give them a
+ * new parent or delete them. A node also owns the lists of its links, but not its neighbours.
+ *
+ * Only the functions of the node change the tree. A copy of a node is not in the tree: it knows
+ * the parent of the original but has no siblings, children or links.
  */
 class InfoNode {
 public:
@@ -102,7 +99,6 @@ public:
   bool dangling = false; // Whether a leaf node has no out-link in the network
 
 private:
-  bool m_childrenChanged = false;
   bool m_ownsEdges = false; // or else they are in a block that the Infomap instance owns
   // The out-edges and in-edges in one block, the in-edges from m_outCapacity on.
   // The degrees of a node are known before its edges are added (see reserveEdges),
@@ -125,13 +121,17 @@ public:
   unsigned int subModule = noSubModule;
 #endif
 
-  InfoNode* owner = nullptr; // Infomap owner (if this is an Infomap root)
-  InfoNode* parent = nullptr;
-  InfoNode* previous = nullptr; // sibling
-  InfoNode* next = nullptr; // sibling
-  InfoNode* firstChild = nullptr;
-  InfoNode* lastChild = nullptr;
-  double codelength = 0.0; // TODO: Better design for hierarchical stuff!?
+private:
+  InfoNode* m_owner = nullptr; // For the root of a sub-network, the module that it is a copy of
+  InfoNode* m_parent = nullptr;
+  InfoNode* m_previous = nullptr; // sibling
+  InfoNode* m_next = nullptr; // sibling
+  InfoNode* m_firstChild = nullptr;
+  InfoNode* m_lastChild = nullptr;
+
+public:
+  // What the module adds to the codelength of the tree, for its own codebook
+  double codelength = 0.0;
 
 #ifndef SWIG
   // Empty except on networks with state nodes
@@ -150,13 +150,11 @@ private:
   unsigned int m_numLeafMembers = 0;
 
 #ifndef SWIG
-  // Owning pool. Set by PartitionSearch::allocNode for every pool-allocated node;
-  // stays nullptr only for the value-member root, which is never pool-freed.
+  // Where the node was allocated and new nodes below it are, or null for the heap
   NodePool* m_pool = nullptr;
   // Out-of-line feature-only fields (meta data / regularized multilayer);
   // nullptr for the common case (ordinary + higher-order networks).
   std::unique_ptr<InfoNodeExtras> m_extras;
-  friend class PartitionSearch;
 #endif
 
 public:
@@ -180,23 +178,17 @@ public:
         index(other.index),
         dirty(other.dirty),
         dangling(other.dangling),
-        m_childrenChanged(other.m_childrenChanged),
         stateId(other.stateId),
         physicalId(other.physicalId),
         layerId(other.layerId),
         subModule(other.subModule),
-        parent(other.parent),
-        previous(other.previous),
-        next(other.next),
-        firstChild(other.firstChild),
-        lastChild(other.lastChild),
+        m_parent(other.m_parent),
         codelength(other.codelength),
         physicalNodes(other.physicalNodes),
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
         lossyEntropy(other.lossyEntropy),
         lossyFlowLogFlow(other.lossyFlowLogFlow),
 #endif
-        m_childDegree(other.m_childDegree),
         m_numLeafMembers(other.m_numLeafMembers),
         m_extras(other.m_extras ? std::make_unique<InfoNodeExtras>(*other.m_extras) : nullptr)
   {
@@ -204,46 +196,10 @@ public:
 
   ~InfoNode() noexcept;
 
-  // Copy-assignment is required: InfomapIteratorPhysical holds a
-  // std::map<unsigned int, InfoNode> and its defaulted operator= copy-assigns
-  // the mapped InfoNode values. Mirror the copy constructor member-for-member
-  // so the two copy paths stay consistent (the previous hand-written version
-  // had silently dropped physicalNodes). stateNodes is intentionally omitted in
-  // both, matching the constructor's long-standing behavior.
-  InfoNode& operator=(const InfoNode& other)
-  {
-    if (this == &other)
-      return *this;
-    data = other.data;
-    index = other.index;
-    stateId = other.stateId;
-    physicalId = other.physicalId;
-    layerId = other.layerId;
-    subModule = other.subModule;
-    parent = other.parent;
-    previous = other.previous;
-    next = other.next;
-    firstChild = other.firstChild;
-    lastChild = other.lastChild;
-    codelength = other.codelength;
-    dirty = other.dirty;
-    dangling = other.dangling;
-    physicalNodes = other.physicalNodes;
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-    lossyEntropy = other.lossyEntropy;
-    lossyFlowLogFlow = other.lossyFlowLogFlow;
-#endif
-    m_childDegree = other.m_childDegree;
-    m_childrenChanged = other.m_childrenChanged;
-    m_numLeafMembers = other.m_numLeafMembers;
-    m_extras = other.m_extras ? std::make_unique<InfoNodeExtras>(*other.m_extras) : nullptr;
-    return *this;
-  }
+  InfoNode& operator=(const InfoNode&) = delete;
 
   // ---------------------------- Getters ----------------------------
 
-  // Body lives in InfoNode.cpp so the SWIG-parsed header carries only the
-  // declaration (metaData now lives in the SWIG-hidden extras struct).
   unsigned int getMetaData(unsigned int dimension = 0) noexcept;
 
 #ifndef SWIG
@@ -298,6 +254,23 @@ public:
    * Number of physical nodes in memory nodes
    */
   unsigned int numPhysicalNodes() const noexcept { return physicalNodes.size(); }
+
+#ifndef SWIG
+  // ---------------------------- Tree ----------------------------
+
+  InfoNode* parent() const noexcept { return m_parent; }
+  InfoNode* previous() const noexcept { return m_previous; } // sibling
+  InfoNode* next() const noexcept { return m_next; } // sibling
+  InfoNode* firstChild() const noexcept { return m_firstChild; }
+  InfoNode* lastChild() const noexcept { return m_lastChild; }
+
+  // For the root of a sub-network, the module of the parent network that it is a copy of
+  InfoNode* owner() const noexcept { return m_owner; }
+  void setOwner(InfoNode& module) noexcept { m_owner = &module; }
+
+  // Take new nodes below this one from the pool, and give this one back to it when it is removed
+  void usePool(NodePool& pool) noexcept { m_pool = &pool; }
+#endif
 
   // ---------------------------- Tree iterators ----------------------------
 
@@ -366,7 +339,7 @@ public:
   INFOMAP_ALWAYS_INLINE void prefetchAll() const noexcept
   {
     prefetch();
-    INFOMAP_PREFETCH(&next);
+    INFOMAP_PREFETCH(&m_next);
   }
 
   INFOMAP_ALWAYS_INLINE void prefetchEdges() noexcept { INFOMAP_PREFETCH(begin_outEdge()); }
@@ -376,12 +349,12 @@ public:
 
   unsigned int childDegree() const noexcept { return m_childDegree; }
 
-  bool isLeaf() const noexcept { return firstChild == nullptr; }
+  bool isLeaf() const noexcept { return m_firstChild == nullptr; }
 
-  // TODO: Safe to assume all children are leaves if first child is leaf?
-  bool isLeafModule() const noexcept { return firstChild != nullptr && firstChild->firstChild == nullptr; }
+  // The children of a module are all leaves or all modules
+  bool isLeafModule() const noexcept { return m_firstChild != nullptr && m_firstChild->m_firstChild == nullptr; }
 
-  bool isRoot() const noexcept { return parent == nullptr; }
+  bool isRoot() const noexcept { return m_parent == nullptr; }
 
   unsigned int depth() const noexcept;
 
@@ -398,9 +371,9 @@ public:
   unsigned int degree() const noexcept { return outDegree() + inDegree(); }
 
   // ---------------------------- Order ----------------------------
-  bool isFirst() const noexcept { return !parent || parent->firstChild == this; }
+  bool isFirst() const noexcept { return !m_parent || m_parent->m_firstChild == this; }
 
-  bool isLast() const noexcept { return !parent || parent->lastChild == this; }
+  bool isLast() const noexcept { return !m_parent || m_parent->m_lastChild == this; }
 
   unsigned int childIndex() const noexcept;
 
@@ -461,6 +434,21 @@ public:
    * delete the detached chain before those stale links can be observed.
    */
   void releaseChildren() noexcept;
+
+#ifndef SWIG
+  /**
+   * Forget the parent and siblings, for a node that they have let go of. They are not told.
+   */
+  void forgetPlace() noexcept;
+
+  /**
+   * Delete the modules between this root and all its leaf nodes, in a two-level tree. The leaf
+   * nodes have this root as their parent, but it has no children until they are added to it.
+   * Going through the leaf nodes in a list is much faster than following them from sibling to
+   * sibling through memory.
+   */
+  void removeModulesOf(const std::vector<InfoNode*>& leafNodes) noexcept;
+#endif
 
   /**
    * If not already having a single child, replace children

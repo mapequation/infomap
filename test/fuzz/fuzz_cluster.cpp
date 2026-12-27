@@ -397,8 +397,8 @@ std::vector<Leaf> flattened(const std::vector<Leaf>& leaves, bool toTopModules)
   for (const auto& leaf : leaves) {
     const infomap::InfoNode* module = leaf.parent;
     if (toTopModules) {
-      while (module->parent != nullptr && module->parent->parent != nullptr)
-        module = module->parent;
+      while (module->parent() != nullptr && module->parent()->parent() != nullptr)
+        module = module->parent();
     }
     const auto index = moduleIndex.insert({ module, static_cast<unsigned int>(moduleIndex.size() + 1) }).first->second;
     flat.push_back({ leaf.node, module, { index, ++moduleSize[index] } });

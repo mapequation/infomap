@@ -64,7 +64,7 @@ std::multiset<InternalEdge> internalEdgesForModule(infomap::InfoNode& module)
   std::multiset<InternalEdge> edges;
   for (auto& node : module) {
     for (const auto& edge : node.outEdges()) {
-      if (edge.neighbour->parent == &module) {
+      if (edge.neighbour->parent() == &module) {
         edges.emplace(node.stateId, edge.neighbour->stateId, edge.flow);
       }
     }
@@ -614,7 +614,7 @@ TEST_CASE("Sub-Infomap creation inherits the injected RNG engine [fast][core][li
 
   const auto seedsBeforeSub = stats->snapshot().size();
 
-  auto& module = *im.root().firstChild;
+  auto& module = *im.root().firstChild();
   const auto subSearch = im.m_search.makeSubSearch();
   subSearch->initNetwork(module);
 
@@ -950,10 +950,10 @@ TEST_CASE("Per-trial num_levels reports the tree's depth, not the first-child br
   // 2 for a three-level tree.
   REQUIRE(im.maxTreeDepth() == 3);
   REQUIRE(im.numLevels() == im.maxTreeDepth());
-  const infomap::InfoNode* firstTopModule = im.root().firstChild;
+  const infomap::InfoNode* firstTopModule = im.root().firstChild();
   REQUIRE(firstTopModule != nullptr);
-  REQUIRE(firstTopModule->firstChild != nullptr);
-  REQUIRE(firstTopModule->firstChild->isLeaf());
+  REQUIRE(firstTopModule->firstChild() != nullptr);
+  REQUIRE(firstTopModule->firstChild()->isLeaf());
 
   CHECK(infomap::test::readTextFile(paths[0]).find("\"num_levels\":3") != std::string::npos);
   CHECK(infomap::test::readTextFile(paths[1]).find("\"num_levels\":3") != std::string::npos);
@@ -1381,7 +1381,7 @@ TEST_CASE("Searches of the same parent module stay stable on the same parent mod
   infomap::test::checkRunSanity(im);
   REQUIRE(im.numTopModules() == 2);
 
-  auto& module = *im.root().firstChild;
+  auto& module = *im.root().firstChild();
   const auto originalEdges = internalEdgesForModule(module);
   std::vector<unsigned int> expectedLeafIds;
   for (const auto& node : module) {
@@ -1392,7 +1392,7 @@ TEST_CASE("Searches of the same parent module stay stable on the same parent mod
   auto runSubnetwork = [&]() -> std::tuple<std::vector<std::vector<unsigned int>>, double, double> {
     const auto subSearch = im.m_search.makeSubSearch();
     subSearch->initNetwork(module);
-    REQUIRE(subSearch->root().owner == &module);
+    REQUIRE(subSearch->root().owner() == &module);
     CHECK(internalEdgesForModule(subSearch->root()) == originalEdges);
 
     subSearch->run();
@@ -1449,7 +1449,7 @@ TEST_CASE("Higher-order subnetwork rebuild preserves state identities and intern
   infomap::test::checkRunSanity(im);
   REQUIRE(im.numTopModules() == 2);
 
-  auto& module = *im.root().firstChild;
+  auto& module = *im.root().firstChild();
   REQUIRE(module.childDegree() >= 2);
 
   const auto originalEdges = internalEdgesForModule(module);
@@ -1458,7 +1458,7 @@ TEST_CASE("Higher-order subnetwork rebuild preserves state identities and intern
   auto runSubnetwork = [&]() -> std::tuple<std::vector<std::vector<unsigned int>>, double, double> {
     const auto subSearch = im.m_search.makeSubSearch();
     subSearch->initNetwork(module);
-    REQUIRE(subSearch->root().owner == &module);
+    REQUIRE(subSearch->root().owner() == &module);
     REQUIRE(subSearch->numLeafNodes() == module.childDegree());
     CHECK(internalEdgesForModule(subSearch->root()) == originalEdges);
     CHECK(nodeIdentitiesForModule(subSearch->root()) == originalIdentities);
@@ -1504,14 +1504,14 @@ TEST_CASE("Metadata-bearing subnetwork rebuild preserves leaf metadata [fast][co
   infomap::test::checkRunSanity(im);
   REQUIRE(im.numTopModules() == 2);
 
-  auto& module = *im.root().firstChild;
+  auto& module = *im.root().firstChild();
   const auto originalEdges = internalEdgesForModule(module);
   const auto originalIdentities = nodeIdentitiesForModule(module);
   REQUIRE_FALSE(originalIdentities.empty());
 
   const auto subSearch = im.m_search.makeSubSearch();
   subSearch->initNetwork(module);
-  REQUIRE(subSearch->root().owner == &module);
+  REQUIRE(subSearch->root().owner() == &module);
   REQUIRE(subSearch->numLeafNodes() == module.childDegree());
   CHECK(internalEdgesForModule(subSearch->root()) == originalEdges);
   CHECK(nodeIdentitiesForModule(subSearch->root()) == originalIdentities);
@@ -1534,7 +1534,7 @@ TEST_CASE("Higher-order metadata-bearing subnetwork rebuild stays stable [fast][
   infomap::test::checkRunSanity(im);
   REQUIRE(im.numTopModules() == 2);
 
-  auto& module = *im.root().firstChild;
+  auto& module = *im.root().firstChild();
   REQUIRE(module.childDegree() >= 2);
 
   const auto originalEdges = internalEdgesForModule(module);
@@ -1547,7 +1547,7 @@ TEST_CASE("Higher-order metadata-bearing subnetwork rebuild stays stable [fast][
   auto runSubnetwork = [&]() -> std::tuple<std::vector<std::vector<unsigned int>>, double, double> {
     const auto subSearch = im.m_search.makeSubSearch();
     subSearch->initNetwork(module);
-    REQUIRE(subSearch->root().owner == &module);
+    REQUIRE(subSearch->root().owner() == &module);
     REQUIRE(subSearch->numLeafNodes() == module.childDegree());
     CHECK(internalEdgesForModule(subSearch->root()) == originalEdges);
     CHECK(nodeIdentitiesForModule(subSearch->root()) == originalIdentities);

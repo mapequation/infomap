@@ -64,8 +64,8 @@ void OptimizerFor<Objective>::initLayers()
   m_nodeLayer.reserve(network.size());
   for (const InfoNode* node : network) {
     // All the leaf nodes of a module are in the same layer
-    while (node->firstChild != nullptr)
-      node = node->firstChild;
+    while (node->firstChild() != nullptr)
+      node = node->firstChild();
     m_nodeLayer.push_back(node->layerId);
   }
   // Each module starts with its only node

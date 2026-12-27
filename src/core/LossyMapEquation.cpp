@@ -39,7 +39,7 @@ void LossyMapEquation::initNetwork(InfoNode& root)
   // Sub-Infomap networks are cloned from one module of the full network and lack the
   // links leaving the module, so recomputing h_alpha there would understate the
   // distortion; the cloned nodes already carry the full-network values.
-  if (root.owner != nullptr)
+  if (root.owner() != nullptr)
     return;
 
   // Compute each leaf node's share of the Markov entropy rate, p_alpha * h_alpha,

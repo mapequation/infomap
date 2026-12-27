@@ -43,7 +43,7 @@ void OptimizerFor<Objective>::consolidateModules(bool replaceExistingModules)
 
   // Take the nodes from their parents, to put the new modules between
   for (InfoNode* node : network)
-    node->parent->releaseChildren(); // Safe to call multiple times
+    node->parent()->releaseChildren(); // Safe to call multiple times
 
   ModuleLinks links(static_cast<unsigned int>(network.size()));
   std::vector<InfoNode*> modules;
@@ -92,7 +92,7 @@ std::vector<InfoNode*> OptimizerFor<Objective>::putModulesAboveNodes()
     if (module == nullptr) {
       module = &m_search.allocNode(m_moduleFlowData[node->index]);
       module->index = node->index;
-      node->parent->addChild(module);
+      node->parent()->addChild(module);
     }
     module->addChild(node);
   }

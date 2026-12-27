@@ -225,7 +225,7 @@ void PartitionSearch::restoreHardPartition()
     numNodes += module->expandChildren();
     // A hard module directly under the root, as every one is under --no-infomap, stays a
     // module. Replaced by its nodes there, the partition it was part of would be lost.
-    if (!module->parent->isRoot())
+    if (!module->parent()->isRoot())
       module->replaceWithChildren();
   }
   Console::detail(1, "expanded {} hard modules to {} original nodes", numLeafNodes(), numNodes);

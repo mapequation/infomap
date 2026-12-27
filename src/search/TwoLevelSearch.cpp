@@ -50,7 +50,7 @@ namespace {
     const auto startModule = [&](Lane& lane) {
       while (nextModule != modules.cend()) {
         const InfoNode& module = **nextModule++;
-        lane = { module.firstChild, nextPlace };
+        lane = { module.firstChild(), nextPlace };
         nextPlace += module.childDegree();
         if (lane.node != nullptr) {
           lane.node->prefetchAll();
@@ -65,7 +65,7 @@ namespace {
       for (unsigned int i = 0; i < numLanes;) {
         Lane& lane = lanes[i];
         indices[lane.place++] = lane.node->index;
-        lane.node = lane.node->next;
+        lane.node = lane.node->next();
         if (lane.node != nullptr)
           lane.node->prefetchAll();
         else if (!startModule(lane)) {
@@ -330,7 +330,7 @@ void PartitionSearch::gatherTopModules()
   for (auto& module : modules) {
     InfoNode& old = *module;
     module = m_nodePool.allocInNewChunk();
-    module->m_pool = &m_nodePool;
+    module->usePool(m_nodePool);
     old.moveTo(*module);
   }
   // The old nodes still hold the index that their neighbours need
@@ -381,7 +381,7 @@ void PartitionSearch::findTopModulesWithinLayers()
   // The same modules, now priced on all edges
   checkCodelength(codelengthWithinLayers, getCodelength(), "the search within the layers");
 #endif
-  removeTopModulesOfLeafNodes();
+  m_root.removeModulesOf(m_leafNodes);
   consolidateModules(false);
   checkInvariants(m_root, "the search within the layers");
 }
@@ -401,7 +401,7 @@ void PartitionSearch::moveLeafNodesToTopModules()
   // Put leaf modules in existing modules
   std::vector<unsigned int> modules(numLeafNodes());
   for (unsigned int i = 0; i < numLeafNodes(); ++i) {
-    modules[i] = m_leafNodes[i]->parent->index;
+    modules[i] = m_leafNodes[i]->parent()->index;
   }
   initPartitionFrom(modules, moduleFlow);
 }
@@ -413,23 +413,11 @@ bool PartitionSearch::indexTwoLevelTree() noexcept
     module.index = moduleIndex++;
   m_root.index = 0;
   for (InfoNode* leaf : m_leafNodes) {
-    if (leaf->parent->parent != &m_root)
+    if (leaf->parent()->parent() != &m_root)
       return false;
-    leaf->index = leaf->parent->index;
+    leaf->index = leaf->parent()->index;
   }
   return true;
-}
-
-void PartitionSearch::removeTopModulesOfLeafNodes() noexcept
-{
-  for (InfoNode* leaf : m_leafNodes)
-    leaf->parent = &m_root;
-  for (InfoNode* module = m_root.firstChild; module != nullptr;) {
-    InfoNode* next = module->next;
-    module->destroyLifted();
-    module = next;
-  }
-  m_root.releaseChildren();
 }
 
 unsigned int PartitionSearch::fineTune()
@@ -458,7 +446,7 @@ unsigned int PartitionSearch::fineTune()
     Log(4) << "Fine-tune didn't improve solution, restoring last.\n";
   } else {
     // Delete existing modules and consolidate fine-tuned modules
-    removeTopModulesOfLeafNodes();
+    m_root.removeModulesOf(m_leafNodes);
     consolidateModules(false);
     checkInvariants(m_root, "fine-tuning");
     Log(4).print("Fine-tune done in {} effective loops to codelength {} in {} modules.\n", numEffectiveLoops, codelengthText(), numTopModules());
