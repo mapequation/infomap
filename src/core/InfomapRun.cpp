@@ -17,7 +17,7 @@
 #include "../io/SafeFile.h"
 #include "../io/OutputPlan.h"
 #include "../io/TrialResults.h"
-#include "../utils/FlowCalculator.h"
+#include "../flow/FlowCalculator.h"
 #include "../utils/MemoryUsage.h"
 #include "../utils/Console.h"
 #include "../utils/ThreadConfig.h"
