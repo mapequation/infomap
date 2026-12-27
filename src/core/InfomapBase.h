@@ -1150,6 +1150,10 @@ protected:
   std::unique_ptr<InfomapOptimizerBase> m_optimizer;
 };
 
+#ifndef SWIG
+std::ostream& operator<<(std::ostream& out, const InfomapBase& infomap);
+#endif
+
 /**
  * Print per level statistics
  */

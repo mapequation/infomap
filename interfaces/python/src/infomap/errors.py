@@ -96,7 +96,6 @@ _PARSE_MESSAGE_PREFIXES = (
     # Malformed --cluster-data (.clu, .tree, .ftree); src/io/ClusterMap.cpp.
     "Couldn't parse",
     "Invalid tree path",
-    "Missing node id from line",
     "Mixed state and physical tree ids",
     "Input cluster data from file",
     # FileURI's malformed-name error; it only checks input file names.
