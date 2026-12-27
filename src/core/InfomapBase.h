@@ -976,6 +976,9 @@ private:
 
   void partitionModule(InfoNode& module, unsigned int level, detail::PartitionTaskRecord& record) const;
 
+  // Partition each sub-module further, each with its own child record of `record`
+  void spawnPartitionTasks(const std::vector<InfoNode*>& subModules, unsigned int level, detail::PartitionTaskRecord& record) const;
+
 public:
   // ===================================================
   // Output: *

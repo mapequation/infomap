@@ -8,3 +8,4 @@
 # reported as racing with the finished task's reads of its own copies. A race-free
 # loop of `#pragma omp task firstprivate(...)` gives the same report (#1514).
 race_top:infomap::InfomapBase::recursivePartition
+race_top:infomap::InfomapBase::spawnPartitionTasks

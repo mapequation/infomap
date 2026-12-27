@@ -2812,31 +2812,37 @@ void InfomapBase::partitionModule(InfoNode& module, unsigned int level, detail::
 #endif
   record.indexCodelength = module.codelength;
 
+  spawnPartitionTasks(materializedSubModules, level + 1, record);
+}
+
+// Does nothing but spawn, as test/tsan.supp hides what ThreadSanitizer reports in here
+void InfomapBase::spawnPartitionTasks(const std::vector<InfoNode*>& subModules, unsigned int level, detail::PartitionTaskRecord& record) const
+{
   // Spawn the largest sub-modules first so the dominant subtrees start immediately.
   // Children recurse into the materialized real nodes (disjoint subtrees, no shared
   // sub-Infomap), so the task graph is unchanged and no taskwait is needed.
-  std::vector<PartitionQueue::size_t> spawnOrder(numSubModulesQueued);
-  std::iota(spawnOrder.begin(), spawnOrder.end(), PartitionQueue::size_t { 0 });
-  std::sort(spawnOrder.begin(), spawnOrder.end(), [&materializedSubModules](PartitionQueue::size_t a, PartitionQueue::size_t b) {
-    return materializedSubModules[a]->data.flow > materializedSubModules[b]->data.flow;
+  std::vector<std::size_t> spawnOrder(subModules.size());
+  std::iota(spawnOrder.begin(), spawnOrder.end(), std::size_t { 0 });
+  std::sort(spawnOrder.begin(), spawnOrder.end(), [&subModules](std::size_t a, std::size_t b) {
+    return subModules[a]->data.flow > subModules[b]->data.flow;
   });
 
   for (auto subModuleIndex : spawnOrder) {
     // Stop spawning once cancelled (in-flight children bail at their own check).
     if (interruptRequested())
       break;
-    InfoNode* subModule = materializedSubModules[subModuleIndex];
+    InfoNode* subModule = subModules[subModuleIndex];
     detail::PartitionTaskRecord* childRecord = &record.children[subModuleIndex];
     // Small subtrees run inline: spawning them as tasks costs more in task
     // scheduling and idle-thread stealing than their work is worth.
     // NOLINTNEXTLINE(bugprone-branch-clone) -- the branches differ by the task pragma
     if (subModule->childDegree() < minChildDegreeForPartitionTask) {
-      partitionModuleRecursively(*subModule, level + 1, *childRecord);
+      partitionModuleRecursively(*subModule, level, *childRecord);
     } else {
 #ifdef _OPENMP
 #pragma omp task firstprivate(subModule, childRecord)
 #endif
-      partitionModuleRecursively(*subModule, level + 1, *childRecord);
+      partitionModuleRecursively(*subModule, level, *childRecord);
     }
   }
   // No taskwait needed: child tasks only write their own records, which outlive
