@@ -23,27 +23,11 @@
 namespace infomap {
 
 // ===================================================
-// IO
-// ===================================================
-
-std::ostream& LossyMapEquation::print(std::ostream& out) const
-{
-  return out << indexCodelength << " + " << (moduleCodelength - m_sumCorrection)
-             << " = " << io::toPrecision(getCodelength());
-}
-
-std::ostream& operator<<(std::ostream& out, const LossyMapEquation& mapEq)
-{
-  return mapEq.print(out);
-}
-
-// ===================================================
 // Init
 // ===================================================
 
 void LossyMapEquation::init(const Config& config)
 {
-  Log(3) << "LossyMapEquation::init()...\n";
   Base::init(config);
   m_lambda = config.lossyLambda;
 }
@@ -105,7 +89,28 @@ void LossyMapEquation::initNetwork(InfoNode& root)
 
 void LossyMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
-  calculateCodelength(nodes, moduleFlowData);
+  Base::initPartition(nodes, moduleFlowData);
+
+  // Rebuild per-module aggregates; at this point each active node is its own
+  // module and node->index is its module id.
+  auto numNodes = nodes.size();
+  m_moduleEntropy.assign(numNodes, 0.0);
+  m_moduleFlowLogFlow.assign(numNodes, 0.0);
+  m_sumCorrection = 0.0;
+  m_sumNoiseLoss = 0.0;
+  m_sumNoiseEntropy = 0.0;
+
+  for (InfoNode* n : nodes) {
+    auto i = n->index;
+    m_moduleEntropy[i] = n->lossyEntropy;
+    m_moduleFlowLogFlow[i] = n->lossyFlowLogFlow;
+    double c = calcCorrection(n->data.flow, n->lossyFlowLogFlow, n->lossyEntropy);
+    if (c > 0.0) {
+      m_sumCorrection += c;
+      m_sumNoiseLoss += calcLoss(n->data.flow, n->lossyFlowLogFlow);
+      m_sumNoiseEntropy += n->lossyEntropy;
+    }
+  }
 }
 
 // ===================================================
@@ -150,53 +155,21 @@ double LossyMapEquation::noiseRank(const InfoNode& node) const
   return (-node.lossyFlowLogFlow - m_lambda * node.lossyEntropy) / node.data.flow;
 }
 
-void LossyMapEquation::calculateCodelength(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
+double LossyMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const
 {
-  Base::calculateCodelength(nodes, moduleFlowData);
-
-  // Rebuild per-module aggregates; at this point each active node is its own
-  // module and node->index is its module id.
-  auto numNodes = nodes.size();
-  m_moduleEntropy.assign(numNodes, 0.0);
-  m_moduleFlowLogFlow.assign(numNodes, 0.0);
-  m_sumCorrection = 0.0;
-  m_sumNoiseLoss = 0.0;
-  m_sumNoiseEntropy = 0.0;
-
-  for (InfoNode* n : nodes) {
-    auto i = n->index;
-    m_moduleEntropy[i] = n->lossyEntropy;
-    m_moduleFlowLogFlow[i] = n->lossyFlowLogFlow;
-    double c = calcCorrection(n->data.flow, n->lossyFlowLogFlow, n->lossyEntropy);
-    if (c > 0.0) {
-      m_sumCorrection += c;
-      m_sumNoiseLoss += calcLoss(n->data.flow, n->lossyFlowLogFlow);
-      m_sumNoiseEntropy += n->lossyEntropy;
-    }
-  }
-}
-
-double LossyMapEquation::calcCodelength(const InfoNode& parent) const
-{
-  double L = Base::calcCodelength(parent);
+  double L = Base::calcCodelengthOnModuleOfLeafNodes(parent);
 
   // The one-level baseline (the whole network as a single module) is the lossless
   // map-equation code length L_1 = H(p_alpha): a fixed, lambda-independent upper
   // reference. Capture it before any noise correction so reporting and relative
   // savings use L_1 rather than the lambda-dependent corrected one-module objective
   // (which still drives the optimizer via m_oneLevelCodelength). Only the root whose
-  // children are the leaf nodes equals L_1; once the root is a module-of-modules,
-  // Base::calcCodelength(root) is an index codebook, so guard on isLeafModule() to
-  // avoid overwriting L_1 with a partition-dependent value.
-  if (parent.isRoot() && parent.isLeafModule())
+  // children are the leaf nodes equals L_1, and a root of modules does not get here.
+  if (parent.isRoot())
     m_oneLevelLossless = L;
 
-  // Corrections apply to modules that own a visit codebook, i.e. leaf modules in
-  // the two-level partition. The root (and any module of modules) is an index
-  // codebook and must not be treated as an anonymizable module.
-  if (!parent.isLeafModule())
-    return L;
-
+  // Corrections apply to modules that own a visit codebook, which are the ones that hold
+  // the leaf nodes. A module of modules has an index codebook, with nothing to anonymize.
   // Subtract this module's correction, computed from leaf sums carried by the children.
   double flowLogFlow = 0.0;
   double entropy = 0.0;
@@ -290,16 +263,6 @@ void LossyMapEquation::consolidateModules(std::vector<InfoNode*>& modules)
     modules[i]->lossyEntropy = m_moduleEntropy[i];
     modules[i]->lossyFlowLogFlow = m_moduleFlowLogFlow[i];
   }
-}
-
-// ===================================================
-// Debug
-// ===================================================
-
-void LossyMapEquation::printDebug() const
-{
-  Log() << "LossyMapEquation\n";
-  Base::printDebug();
 }
 
 } // namespace infomap

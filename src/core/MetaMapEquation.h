@@ -21,170 +21,68 @@ namespace infomap {
 
 class InfoNode;
 
-class MetaMapEquation final : private MapEquation<> {
+// The map equation with a codebook of metadata for each module
+class MetaMapEquation final : public MapEquation<> {
   using Base = MapEquation<>;
 
 public:
-  using FlowDataType = ModuleFlowData;
   using DeltaFlowDataType = DeltaFlow;
 
-  // ===================================================
-  // Getters
-  // ===================================================
+  double getModuleCodelength() const override;
 
-  using Base::getIndexCodelength;
-
-  double getModuleCodelength() const;
-
-  double getCodelength() const;
+  double getCodelength() const override;
 
   double getMetaCodelength(bool unweighted = false) const
   {
     return unweighted ? metaCodelength : metaDataRate * metaCodelength;
   }
 
-  // ===================================================
-  // IO
-  // ===================================================
+  void print(std::ostream& out) const override;
 
-  std::ostream& print(std::ostream& out) const;
-  friend std::ostream& operator<<(std::ostream&, const MetaMapEquation&);
+  void init(const Config& config) override;
 
-  // ===================================================
-  // Init
-  // ===================================================
+  void initTree(InfoNode& root) override;
 
-  void init(const Config& config);
+  void initNetwork(InfoNode& root) override;
 
-  void initTree(InfoNode& root);
-
-  void initNetwork(InfoNode& root);
-
-  using Base::initSuperNetwork;
-
-  using Base::initSubNetwork;
-
-  void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
-
-  using StartsFromModules = std::false_type;
-
-  // ===================================================
-  // Codelength
-  // ===================================================
-
-  double calcCodelength(const InfoNode& parent) const;
-
-  // No partition-level term of its own; see MapEquation::calcTreeCodelengthCost.
-  using Base::calcTreeCodelengthCost;
-
-  using Base::addMemoryContributions;
-
-  using Base::prefetchMemoryContributions;
-
-  using Base::addTeleportationFlow;
-
-  using Base::countsTeleportation;
+  void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
 
   OldSideTerms hoistOldSide(InfoNode& current,
                             DeltaFlow& oldModuleDelta,
-                            std::vector<FlowDataType>& moduleFlowData);
+                            std::vector<ModuleFlowData>& moduleFlowData) override;
 
   // At a high rate, rounding the metadata term takes more than the margin of the bound
-  bool boundsDeltaCodelength() const { return metaDataRate <= 1; }
-
-  using Base::lowerBoundOfDeltaCodelength;
-  using Base::lowerBoundsOfDeltaCodelength;
+  bool boundsDeltaCodelength() const override { return metaDataRate <= 1; }
 
   double getDeltaCodelengthOnMovingNode(InfoNode& current,
                                         DeltaFlow& oldModuleDelta,
                                         const OldSideTerms& oldSide,
                                         DeltaFlow& newModuleDelta,
                                         std::vector<ModuleFlowData>& moduleFlowData,
-                                        std::vector<unsigned int>& moduleMembers);
-
-  // ===================================================
-  // Consolidation
-  // ===================================================
+                                        std::vector<unsigned int>& moduleMembers) override;
 
   void updateCodelengthOnMovingNode(InfoNode& current,
                                     DeltaFlow& oldModuleDelta,
                                     DeltaFlow& newModuleDelta,
                                     std::vector<ModuleFlowData>& moduleFlowData,
-                                    std::vector<unsigned int>& moduleMembers);
+                                    std::vector<unsigned int>& moduleMembers) override;
 
-  void consolidateModules(std::vector<InfoNode*>& modules);
-
-  // ===================================================
-  // Debug
-  // ===================================================
-
-  void printDebug() const;
+  void consolidateModules(std::vector<InfoNode*>& modules) override;
 
 private:
-  // ===================================================
-  // Private member functions
-  // ===================================================
-  double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const;
-
-  // ===================================================
-  // Init
-  // ===================================================
+  double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const override;
 
   void initMetaNodes(InfoNode& root);
 
   void initPartitionOfMetaNodes(std::vector<InfoNode*>& nodes);
 
-  // ===================================================
-  // Codelength
-  // ===================================================
-
-  void calculateCodelength(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
-
-  using Base::calculateCodelengthTerms;
-
-  using Base::calculateCodelengthFromCodelengthTerms;
-
-  // ===================================================
-  // Consolidation
-  // ===================================================
-
   void updateMetaData(InfoNode& current, unsigned int oldModuleIndex, unsigned int bestModuleIndex);
-
-public:
-  // ===================================================
-  // Public member variables
-  // ===================================================
-
-  using Base::codelength;
-  using Base::indexCodelength;
-  using Base::moduleCodelength;
-
-private:
-  // ===================================================
-  // Private member functions
-  // ===================================================
 
   // The meta codelength of a module as if the node were added (sign > 0) or removed (sign < 0)
   double calcModuleCodelengthWith(unsigned int module, const InfoNode& node, int sign) const;
 
   double calcDeltaMetaCodelength(const InfoNode& current, unsigned int oldModule, double oldModuleCodelengthWithoutNode, unsigned int newModule) const;
 
-  // ===================================================
-  // Private member variables
-  // ===================================================
-
-  using Base::enter_log_enter;
-  using Base::enterFlow;
-  using Base::enterFlow_log_enterFlow;
-  using Base::exit_log_exit;
-  using Base::flow_log_flow; // node.(flow + exitFlow)
-  using Base::nodeFlow_log_nodeFlow; // constant while the leaf network is the same
-
-  // For hierarchical
-  using Base::exitNetworkFlow;
-  using Base::exitNetworkFlow_log_exitNetworkFlow;
-
-  // For meta data
   struct ModuleMeta {
     MetaCollection collection;
     double codelength = 0.0; // of the collection, which only changes when a node moves

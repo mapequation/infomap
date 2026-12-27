@@ -1037,8 +1037,6 @@ private:
   // The codelength terms as text for a log line, or nothing while the log is muted.
   std::string codelengthText() const;
 
-  void printDebug() const { return m_optimizer->printDebug(); }
-
   // ===================================================
   // Members
   // ===================================================

@@ -13,7 +13,6 @@
 #include "MemMapEquation.h"
 
 #include <map>
-#include <ostream>
 #include <vector>
 
 namespace infomap {
@@ -21,88 +20,28 @@ namespace infomap {
 /**
  * The map equation for state networks with teleportation within each layer.
  *
- * Physical nodes are coded as in MemMapEquation, which does all of that work. This
- * class only keeps the teleportation flow of each module in each layer, and adds what
- * it brings to the enter and exit flow of a move.
+ * Physical nodes are coded as in MemMapEquation. This class keeps the teleportation flow of
+ * each module in each layer, and adds what it brings to the enter and exit flow of a move.
  */
-class RegularizedMultilayerMapEquation final : private MemMapEquation {
+class RegularizedMultilayerMapEquation final : public MemMapEquation {
   using Base = MemMapEquation;
 
 public:
-  using Base::DeltaFlowDataType;
-  using Base::FlowDataType;
-
-  // ===================================================
-  // Getters
-  // ===================================================
-
-  using Base::getCodelength;
-  using Base::getIndexCodelength;
-  using Base::getModuleCodelength;
-
-  // ===================================================
-  // IO
-  // ===================================================
-
-  friend std::ostream& operator<<(std::ostream&, const RegularizedMultilayerMapEquation&);
-
-  // ===================================================
-  // Init
-  // ===================================================
-
-  using Base::init;
-  using Base::initNetwork;
-  using Base::initSubNetwork;
-  using Base::initSuperNetwork;
-  using Base::initTree;
-
-  void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
+  void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
 
   // The layer teleportation of the modules is only set up for nodes alone in their modules
-  using StartsFromModules = std::false_type;
+  bool startsFromModules() const override { return false; }
 
-  // ===================================================
-  // Codelength
-  // ===================================================
-
-  using Base::addMemoryContributions;
-  using Base::boundsDeltaCodelength;
-  using Base::calcCodelength;
-  using Base::calcTreeCodelengthCost;
-  using Base::getDeltaCodelengthOnMovingNode;
-  using Base::hoistOldSide;
-  using Base::lowerBoundOfDeltaCodelength;
-  using Base::lowerBoundsOfDeltaCodelength;
-  using Base::prefetchMemoryContributions;
-
-  void addTeleportationFlow(InfoNode& current, const std::vector<FlowDataType>& moduleFlowData, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta);
-  void addTeleportationFlow(InfoNode& current, const std::vector<FlowDataType>& moduleFlowData, VectorMap<DeltaFlowDataType>& moduleDeltaFlow);
-
-  // ===================================================
-  // Consolidation
-  // ===================================================
+  void addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, MemDeltaFlow& oldModuleDelta, MemDeltaFlow& newModuleDelta) override;
+  void addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, VectorMap<MemDeltaFlow>& moduleDeltaFlow) override;
 
   void updateCodelengthOnMovingNode(InfoNode& current,
-                                    DeltaFlowDataType& oldModuleDelta,
-                                    DeltaFlowDataType& newModuleDelta,
-                                    std::vector<FlowDataType>& moduleFlowData,
-                                    std::vector<unsigned int>& moduleMembers);
+                                    MemDeltaFlow& oldModuleDelta,
+                                    MemDeltaFlow& newModuleDelta,
+                                    std::vector<ModuleFlowData>& moduleFlowData,
+                                    std::vector<unsigned int>& moduleMembers) override;
 
-  void consolidateModules(std::vector<InfoNode*>& modules);
-
-  // ===================================================
-  // Debug
-  // ===================================================
-
-  using Base::printDebug;
-
-  // ===================================================
-  // Public member variables
-  // ===================================================
-
-  using Base::codelength;
-  using Base::indexCodelength;
-  using Base::moduleCodelength;
+  void consolidateModules(std::vector<InfoNode*>& modules) override;
 
 private:
   void initPartitionLayerTeleFlowData(std::vector<InfoNode*>& nodes);

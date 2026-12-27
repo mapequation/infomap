@@ -32,14 +32,9 @@ double MetaMapEquation::getCodelength() const
 // IO
 // ===================================================
 
-std::ostream& MetaMapEquation::print(std::ostream& out) const
+void MetaMapEquation::print(std::ostream& out) const
 {
-  return out << indexCodelength << " + " << moduleCodelength << " + " << metaCodelength << " = " << io::toPrecision(getCodelength());
-}
-
-std::ostream& operator<<(std::ostream& out, const MetaMapEquation& mapEq)
-{
-  return mapEq.print(out);
+  out << indexCodelength << " + " << moduleCodelength << " + " << metaCodelength << " = " << io::toPrecision(getCodelength());
 }
 
 // ===================================================
@@ -48,7 +43,6 @@ std::ostream& operator<<(std::ostream& out, const MetaMapEquation& mapEq)
 
 void MetaMapEquation::init(const Config& config)
 {
-  Log(3) << "MetaMapEquation::init()...\n";
   Base::init(config);
   numMetaDataDimensions = config.numMetaDataDimensions;
   metaDataRate = config.metaDataRate;
@@ -57,13 +51,11 @@ void MetaMapEquation::init(const Config& config)
 
 void MetaMapEquation::initTree(InfoNode& root)
 {
-  Log(3) << "MetaMapEquation::initTree()...\n";
   initMetaNodes(root);
 }
 
 void MetaMapEquation::initNetwork(InfoNode& root)
 {
-  Log(3) << "MetaMapEquation::initNetwork()...\n";
   Base::initNetwork(root);
   // Unweighted meta data weighs each leaf 1/N. A tree read with cluster data leaves
   // the top modules as root's children, so count the leaves, not the children (#1271).
@@ -78,7 +70,13 @@ void MetaMapEquation::initNetwork(InfoNode& root)
 void MetaMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
   initPartitionOfMetaNodes(nodes);
-  calculateCodelength(nodes, moduleFlowData);
+  Base::initPartition(nodes, moduleFlowData);
+
+  metaCodelength = 0.0;
+
+  // Treat each node as a single module
+  for (const auto& moduleMeta : m_moduleMeta)
+    metaCodelength += moduleMeta.codelength;
 }
 
 void MetaMapEquation::initMetaNodes(InfoNode& root)
@@ -133,27 +131,9 @@ void MetaMapEquation::initPartitionOfMetaNodes(std::vector<InfoNode*>& nodes)
 // Codelength
 // ===================================================
 
-void MetaMapEquation::calculateCodelength(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
-{
-  calculateCodelengthTerms(nodes, moduleFlowData);
-
-  calculateCodelengthFromCodelengthTerms();
-
-  metaCodelength = 0.0;
-
-  // Treat each node as a single module
-  for (const auto& moduleMeta : m_moduleMeta)
-    metaCodelength += moduleMeta.codelength;
-}
-
-double MetaMapEquation::calcCodelength(const InfoNode& parent) const
-{
-  return parent.isLeafModule() ? calcCodelengthOnModuleOfLeafNodes(parent) : Base::calcCodelengthOnModuleOfModules(parent);
-}
-
 double MetaMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const
 {
-  double indexLength = Base::calcCodelength(parent);
+  double indexLength = Base::calcCodelengthOnModuleOfLeafNodes(parent);
 
   // Meta addition
   MetaCollection metaCollection;
@@ -183,7 +163,7 @@ INFOMAP_HOT double MetaMapEquation::getDeltaCodelengthOnMovingNode(InfoNode& cur
   return deltaL + deltaMetaL * metaDataRate;
 }
 
-OldSideTerms MetaMapEquation::hoistOldSide(InfoNode& current, DeltaFlow& oldModuleDelta, std::vector<FlowDataType>& moduleFlowData)
+OldSideTerms MetaMapEquation::hoistOldSide(InfoNode& current, DeltaFlow& oldModuleDelta, std::vector<ModuleFlowData>& moduleFlowData)
 {
   OldSideTerms oldSide = Base::hoistOldSide(current, oldModuleDelta, moduleFlowData);
   oldSide.ownTerm = calcModuleCodelengthWith(oldModuleDelta.module, current, -1);
@@ -262,16 +242,6 @@ void MetaMapEquation::consolidateModules(std::vector<InfoNode*>& modules)
       continue;
     modules[moduleIndex]->ensureExtras().metaCollection = std::make_unique<MetaCollection>(m_moduleMeta[moduleIndex].collection);
   }
-}
-
-// ===================================================
-// Debug
-// ===================================================
-
-void MetaMapEquation::printDebug() const
-{
-  Log() << "MetaMapEquation\n";
-  Base::printDebug();
 }
 
 } // namespace infomap

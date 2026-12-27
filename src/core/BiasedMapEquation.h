@@ -12,93 +12,54 @@
 
 #include "MapEquation.h"
 #include "FlowData.h"
-#include "../utils/Log.h"
+#include <ostream>
 #include <vector>
-#include <set>
-#include <map>
-#include <utility>
 
 namespace infomap {
 
 class InfoNode;
 class StateNetwork;
 
-class BiasedMapEquation final : private MapEquation<> {
+// The map equation with a cost for missing a preferred number of modules, and a correction
+// for the entropy bias of a small sample. Both are off by default, which leaves the plain one.
+class BiasedMapEquation final : public MapEquation<> {
   using Base = MapEquation<>;
 
 public:
-  using FlowDataType = ModuleFlowData;
   using DeltaFlowDataType = DeltaFlow;
 
-  // ===================================================
-  // Getters
-  // ===================================================
+  double getIndexCodelength() const override;
 
-  double getIndexCodelength() const;
+  double getModuleCodelength() const override;
 
-  double getModuleCodelength() const;
-
-  double getCodelength() const;
+  double getCodelength() const override;
 
   double getEntropyBiasCorrection() const;
 
-  // ===================================================
-  // IO
-  // ===================================================
+  void print(std::ostream& out) const override;
 
-  std::ostream& print(std::ostream& out) const;
+  void init(const Config& config) override;
 
-  friend std::ostream& operator<<(std::ostream&, const BiasedMapEquation&);
+  void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
 
-  // ===================================================
-  // Init
-  // ===================================================
+  bool startsFromModules() const override { return true; }
 
-  void init(const Config& config);
-
-  void initTree(InfoNode& /*root*/) {}
-
-  void initNetwork(InfoNode& root);
-
-  using Base::initSuperNetwork;
-
-  using Base::initSubNetwork;
-
-  void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
-
-  using StartsFromModules = std::true_type;
-  void initPartition(std::vector<InfoNode*>& nodes, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int numModules);
-
-  // ===================================================
-  // Codelength
-  // ===================================================
-
-  double calcCodelength(const InfoNode& parent) const;
+  void initPartitionFromModules(std::vector<InfoNode*>& nodes, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int numModules) override;
 
   // The |K - K_pref| cost, charged once from the tree's own top-module count.
-  double calcTreeCodelengthCost(unsigned int numTopModules) const;
-
-  using Base::addMemoryContributions;
-
-  using Base::prefetchMemoryContributions;
-
-  using Base::addTeleportationFlow;
-
-  using Base::countsTeleportation;
-
-  using Base::hoistOldSide;
+  double calcTreeCodelengthCost(unsigned int numTopModules) const override;
 
   // The cost of missing the preferred number of modules, or an entropy correction scaled up,
   // can be so large that rounding the sum with it takes more than the margin of the bound
-  bool boundsDeltaCodelength() const { return preferredNumModules == 0 && (!useEntropyBiasCorrection || entropyBiasCorrectionMultiplier <= 1); }
+  bool boundsDeltaCodelength() const override { return preferredNumModules == 0 && (!useEntropyBiasCorrection || entropyBiasCorrectionMultiplier <= 1); }
 
-  double lowerBoundOfDeltaCodelength(const DeltaFlow& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlow& newModuleDelta, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers) const
+  double lowerBoundOfDeltaCodelength(const DeltaFlow& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlow& newModuleDelta, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers) const override
   {
     const double bound = Base::lowerBoundOfDeltaCodelength(oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers);
     return useEntropyBiasCorrection ? bound + calcDeltaEntropyBiasCorrection(getDeltaNumModulesIfMoving(oldModuleDelta.module, newModuleDelta.module, moduleMembers)) : bound;
   }
 
-  void lowerBoundsOfDeltaCodelength(const DeltaFlow& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlow* deltas, const unsigned int* order, unsigned int count, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers, double* bounds) const
+  void lowerBoundsOfDeltaCodelength(const DeltaFlow& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlow* deltas, const unsigned int* order, unsigned int count, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers, double* bounds) const override
   {
     Base::lowerBoundsOfDeltaCodelength(oldModuleDelta, oldSide, deltas, order, count, moduleFlowData, moduleMembers, bounds);
     if (useEntropyBiasCorrection) {
@@ -112,105 +73,16 @@ public:
                                         const OldSideTerms& oldSide,
                                         DeltaFlow& newModuleDelta,
                                         std::vector<ModuleFlowData>& moduleFlowData,
-                                        std::vector<unsigned int>& moduleMembers);
-
-  // ===================================================
-  // Consolidation
-  // ===================================================
+                                        std::vector<unsigned int>& moduleMembers) override;
 
   void updateCodelengthOnMovingNode(InfoNode& current,
                                     DeltaFlow& oldModuleDelta,
                                     DeltaFlow& newModuleDelta,
                                     std::vector<ModuleFlowData>& moduleFlowData,
-                                    std::vector<unsigned int>& moduleMembers);
+                                    std::vector<unsigned int>& moduleMembers) override;
 
-  void consolidateModules(std::vector<InfoNode*>& modules);
+  void consolidateModules(std::vector<InfoNode*>& modules) override;
 
-  // ===================================================
-  // Debug
-  // ===================================================
-
-  void printDebug() const;
-
-private:
-  // ===================================================
-  // Private member functions
-  // ===================================================
-  double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const;
-  double calcCodelengthOnModuleOfModules(const InfoNode& parent) const;
-
-  static int getDeltaNumModulesIfMoving(unsigned int oldModule, unsigned int newModule, std::vector<unsigned int>& moduleMembers);
-
-  // ===================================================
-  // Init
-  // ===================================================
-
-  // ===================================================
-  // Codelength
-  // ===================================================
-
-  void calculateCodelength(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
-
-  void setNumModules(unsigned int numModules);
-
-  using Base::calculateCodelengthTerms;
-
-  using Base::calculateCodelengthFromCodelengthTerms;
-
-  double calcNumModuleCost(unsigned int numModules) const;
-
-  unsigned int numModulesAfterMove(int deltaNumModules) const;
-
-  double bitsPerFreeParameter() const;
-  double calcCodebookFreeParameters(const InfoNode& parent) const;
-  double calcIndexEntropyBiasCorrection(unsigned int numModules) const;
-  double calcModuleEntropyBiasCorrection(unsigned int numModules) const;
-  double calcEntropyBiasCorrection(unsigned int numModules) const;
-  double calcDeltaEntropyBiasCorrection(int deltaNumModules) const;
-
-  // ===================================================
-  // Consolidation
-  // ===================================================
-
-public:
-  // ===================================================
-  // Public member variables
-  // ===================================================
-
-  using Base::codelength;
-  using Base::indexCodelength;
-  using Base::moduleCodelength;
-
-private:
-  // ===================================================
-  // Private member variables
-  // ===================================================
-
-  using Base::enter_log_enter;
-  using Base::enterFlow;
-  using Base::enterFlow_log_enterFlow;
-  using Base::exit_log_exit;
-  using Base::flow_log_flow; // node.(flow + exitFlow)
-  using Base::nodeFlow_log_nodeFlow; // constant while the leaf network is the same
-
-  // For hierarchical
-  using Base::exitNetworkFlow;
-  using Base::exitNetworkFlow_log_exitNetworkFlow;
-
-  // For biased
-  unsigned int preferredNumModules = 0;
-  unsigned int currentNumModules = 0;
-  double biasedCost = 0.0;
-
-  // For entropy bias correction
-  bool useEntropyBiasCorrection = false;
-  double entropyBiasCorrectionMultiplier = 1;
-  double indexEntropyBiasCorrection = 0;
-  double moduleEntropyBiasCorrection = 0;
-  double m_totalDegree = 1;
-  unsigned int m_numNodes = 0;
-
-public:
   void setNetworkProperties(const StateNetwork& network);
 
   // Copy the whole-network properties from a parent objective. Sub/super Infomap instances
@@ -245,6 +117,38 @@ public:
     useEntropyBiasCorrection = other.useEntropyBiasCorrection;
     entropyBiasCorrectionMultiplier = other.entropyBiasCorrectionMultiplier;
   }
+
+private:
+  double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const override;
+  double calcCodelengthOnModuleOfModules(const InfoNode& parent) const override;
+
+  static int getDeltaNumModulesIfMoving(unsigned int oldModule, unsigned int newModule, std::vector<unsigned int>& moduleMembers);
+
+  void setNumModules(unsigned int numModules);
+
+  double calcNumModuleCost(unsigned int numModules) const;
+
+  unsigned int numModulesAfterMove(int deltaNumModules) const;
+
+  double bitsPerFreeParameter() const;
+  double calcCodebookFreeParameters(const InfoNode& parent) const;
+  double calcIndexEntropyBiasCorrection(unsigned int numModules) const;
+  double calcModuleEntropyBiasCorrection(unsigned int numModules) const;
+  double calcEntropyBiasCorrection(unsigned int numModules) const;
+  double calcDeltaEntropyBiasCorrection(int deltaNumModules) const;
+
+  // For biased
+  unsigned int preferredNumModules = 0;
+  unsigned int currentNumModules = 0;
+  double biasedCost = 0.0;
+
+  // For entropy bias correction
+  bool useEntropyBiasCorrection = false;
+  double entropyBiasCorrectionMultiplier = 1;
+  double indexEntropyBiasCorrection = 0;
+  double moduleEntropyBiasCorrection = 0;
+  double m_totalDegree = 1;
+  unsigned int m_numNodes = 0;
 };
 
 } // namespace infomap

@@ -79,7 +79,7 @@ double BiasedMapEquation::getEntropyBiasCorrection() const
 // IO
 // ===================================================
 
-std::ostream& BiasedMapEquation::print(std::ostream& out) const
+void BiasedMapEquation::print(std::ostream& out) const
 {
   out << indexCodelength << " + " << moduleCodelength;
   if (preferredNumModules != 0) {
@@ -89,12 +89,6 @@ std::ostream& BiasedMapEquation::print(std::ostream& out) const
     out << " + " << getEntropyBiasCorrection();
   }
   out << " = " << io::toPrecision(getCodelength());
-  return out;
-}
-
-std::ostream& operator<<(std::ostream& out, const BiasedMapEquation& mapEq)
-{
-  return mapEq.print(out);
 }
 
 // ===================================================
@@ -103,28 +97,21 @@ std::ostream& operator<<(std::ostream& out, const BiasedMapEquation& mapEq)
 
 void BiasedMapEquation::init(const Config& config)
 {
-  Log(3) << "BiasedMapEquation::init()...\n";
   Base::init(config);
   preferredNumModules = config.preferredNumberOfModules;
   useEntropyBiasCorrection = config.entropyBiasCorrection;
   entropyBiasCorrectionMultiplier = config.entropyBiasCorrectionMultiplier;
 }
 
-void BiasedMapEquation::initNetwork(InfoNode& root)
-{
-  Log(3) << "BiasedMapEquation::initNetwork()...\n";
-  Base::initNetwork(root);
-}
-
 void BiasedMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
-  calculateCodelength(nodes, moduleFlowData);
+  Base::initPartition(nodes, moduleFlowData);
+  setNumModules(static_cast<unsigned int>(nodes.size()));
 }
 
-void BiasedMapEquation::initPartition(std::vector<InfoNode*>& /*nodes*/, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int numModules)
+void BiasedMapEquation::initPartitionFromModules(std::vector<InfoNode*>& nodes, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int numModules)
 {
-  calculateCodelengthTerms(moduleFlowData);
-  calculateCodelengthFromCodelengthTerms();
+  Base::initPartitionFromModules(nodes, moduleFlowData, numModules);
   setNumModules(numModules);
 }
 
@@ -196,15 +183,6 @@ double BiasedMapEquation::calcDeltaEntropyBiasCorrection(int deltaNumModules) co
   return calcEntropyBiasCorrection(numModulesAfterMove(deltaNumModules)) - getEntropyBiasCorrection();
 }
 
-void BiasedMapEquation::calculateCodelength(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
-{
-  calculateCodelengthTerms(nodes, moduleFlowData);
-
-  calculateCodelengthFromCodelengthTerms();
-
-  setNumModules(static_cast<unsigned int>(nodes.size()));
-}
-
 void BiasedMapEquation::setNumModules(unsigned int numModules)
 {
   currentNumModules = numModules;
@@ -213,13 +191,6 @@ void BiasedMapEquation::setNumModules(unsigned int numModules)
 
   indexEntropyBiasCorrection = calcIndexEntropyBiasCorrection(currentNumModules);
   moduleEntropyBiasCorrection = calcModuleEntropyBiasCorrection(currentNumModules);
-}
-
-double BiasedMapEquation::calcCodelength(const InfoNode& parent) const
-{
-  return parent.isLeafModule()
-      ? calcCodelengthOnModuleOfLeafNodes(parent)
-      : calcCodelengthOnModuleOfModules(parent);
 }
 
 // Charged once for the whole tree, not per node. biasedCost is a single scalar in
@@ -264,7 +235,7 @@ double BiasedMapEquation::calcCodelengthOnModuleOfModules(const InfoNode& parent
 
 double BiasedMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const
 {
-  double L = Base::calcCodelength(parent);
+  double L = Base::calcCodelengthOnModuleOfLeafNodes(parent);
   if (!useEntropyBiasCorrection)
     return L;
 
@@ -355,16 +326,6 @@ void BiasedMapEquation::consolidateModules(std::vector<InfoNode*>& modules)
     ++numModules;
   }
   currentNumModules = numModules;
-}
-
-// ===================================================
-// Debug
-// ===================================================
-
-void BiasedMapEquation::printDebug() const
-{
-  Log() << "BiasedMapEquation\n";
-  Base::printDebug();
 }
 
 } // namespace infomap
