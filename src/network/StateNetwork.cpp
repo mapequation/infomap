@@ -8,14 +8,11 @@
  ******************************************************************************/
 
 #include "StateNetwork.h"
-#include "../io/RowBuffer.h"
-#include "../utils/Log.h"
+#include "../io/Config.h"
 #include "../utils/format.h"
-#include "../io/SafeFile.h"
+
 #include <algorithm>
-#include <cmath>
-#include <deque>
-#include <limits>
+#include <initializer_list>
 #include <stdexcept>
 #include <utility>
 
@@ -28,8 +25,8 @@ std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNode(cons
   // factored form to links of its own, for the next finalize to build them for the nodes
   // there are then. This comes before the node is added: it can move the nodes in memory,
   // and it throws when the links are too many to list.
-  if ((m_linksFinalized || m_implicitLinks) && m_nodes.find(node.id) == m_nodes.end()) {
-    reopenLinks();
+  if (m_links.isBuilt() && m_nodes.find(node.id) == m_nodes.end()) {
+    m_links.reopen();
   }
   auto ret = m_nodes.emplace(node.id, node);
   if (ret.second) {
@@ -173,72 +170,18 @@ bool StateNetwork::addLink(unsigned int sourceId, unsigned int targetId, double 
   // Every link comes this way, from a file as well as from the bindings
   requireLinkWeight(sourceId, targetId, weight);
 
-  // weight is finite and >= 0 past the guard above, so this drops zero-weight
-  // links (no flow) and anything below the configured threshold.
-  if (weight < m_config.weightThreshold || weight == 0) {
-    ++m_totals.numLinksIgnored;
-    m_totals.linkWeightIgnored += weight;
+  if (weight < m_weightThreshold || weight == 0) {
+    m_links.countIgnored(weight);
     return false;
   }
-  m_totals.linkWeightAdded += weight;
-
-  if (sourceId == targetId) {
-    ++m_totals.numSelfLinksFound;
-    if (m_config.noSelfLinks) {
-      return false;
-    }
-    ++m_totals.numSelfLinks;
-    m_totals.sumSelfLinkWeight += weight;
+  if (sourceId == targetId && m_skipSelfLinks) {
+    m_links.countSkippedSelfLink(weight);
+    return false;
   }
 
   addNodeIfNew(sourceId);
   addNodeIfNew(targetId);
-
-  m_totals.sumLinkWeight += weight;
-
-  if (m_useMapBuild) {
-    return addLinkToMap(sourceId, targetId, weight); // mode B
-  }
-
-  // mode A: deferred storage -- append now, aggregate in
-  // finalizeLinks(). New-vs-aggregated isn't known until then, so the return
-  // value becomes "accepted" (passed the filters above) rather than "new unique".
-  reopenLinks(); // re-entered build (e.g. accumulate=true read, addLink after run)
-  m_linkBuffer.push_back({ sourceId, targetId, weight });
-  return true;
-}
-
-bool StateNetwork::addLinkToMap(unsigned int sourceId, unsigned int targetId, double weight)
-{
-  // Mode B: summed into the nested map at once
-  reopenLinks();
-
-  ++m_totals.numLinks;
-
-  bool addedNewLink = true;
-
-  // Aggregate link weights if they are defined more than once. A link a b and its opposite
-  // link b a stay two links: an undirected run sums them in its view (useUndirectedLinkView).
-  auto& outLinks = m_nodeLinkMap[sourceId];
-  if (outLinks.empty()) {
-    outLinks[targetId] = weight;
-  } else {
-    auto ret = outLinks.insert(std::make_pair(targetId, LinkData(weight)));
-    auto& linkData = ret.first->second;
-    if (!ret.second) {
-      linkData.weight += weight;
-      ++m_totals.numAggregatedLinks;
-      --m_totals.numLinks;
-      if (sourceId == targetId) {
-        --m_totals.numSelfLinks; // merged into an existing self-link
-      }
-      addedNewLink = false;
-    } else {
-      linkData.weight = weight;
-    }
-  }
-  m_outWeights[sourceId] += weight;
-  return addedNewLink;
+  return m_links.add(sourceId, targetId, weight);
 }
 
 bool StateNetwork::addLink(unsigned int sourceId, unsigned int targetId, unsigned long weight)
@@ -317,99 +260,16 @@ void StateNetwork::addNames(const std::vector<unsigned int>& ids, const std::vec
 
 bool StateNetwork::removeLink(unsigned int sourceId, unsigned int targetId)
 {
-  // removeLink operates on the nested map. For a mode-A (flat-buffer) network the
-  // map is empty, so materialize it from CSR and switch to map build first;
-  // otherwise this would silently no-op for ordinary/state networks.
-  ensureMapBuild();
-  auto itSource = m_nodeLinkMap.find(sourceId);
-  if (itSource == m_nodeLinkMap.end()) {
-    return false;
+  if (!m_links.isEditable()) {
+    m_links.listFactoredLinks();
+    ensureFinalized();
   }
-
-  auto& targetMap = itSource->second;
-  auto itTarget = targetMap.find(targetId);
-
-  if (itTarget == targetMap.end()) {
-    return false;
-  }
-
-  double weight = itTarget->second.weight;
-
-  reopenLinks(); // the links were built from the map with this link counted
-
-  targetMap.erase(itTarget);
-  if (targetMap.empty()) {
-    m_nodeLinkMap.erase(itSource);
-  } else if (m_totals.numAggregatedLinks > 0) {
-    // Guard the unsigned counter: it's 0 for networks with no aggregated
-    // duplicates (per-edge occurrence counts aren't tracked, so this can't be
-    // exact, but must not underflow now that numAggregatedLinks() is exposed).
-    --m_totals.numAggregatedLinks;
-  }
-
-  --m_totals.numLinks;
-  m_totals.sumLinkWeight -= weight;
-  m_totals.linkWeightAdded -= weight;
-
-  if (sourceId == targetId) {
-    --m_totals.numSelfLinksFound;
-    --m_totals.numSelfLinks;
-    m_totals.sumSelfLinkWeight -= weight;
-  }
-
-  m_outWeights[sourceId] -= weight;
-
-  return true;
-}
-
-bool StateNetwork::undirectedToDirected()
-{
-  // Collect links in separate data structure to not risk iterating newly added links
-  if (!m_config.isUndirectedFlow()) {
-    return false;
-  }
-  // Reads/extends the nested map; materialize it from CSR for mode-A networks
-  // (no-op if the network is held in the map already).
-  ensureMapBuild();
-  std::deque<StateLink> oppositeLinks;
-  for (auto& linkIt : m_nodeLinkMap) {
-    unsigned int sourceId = linkIt.first;
-    const auto& subLinks = linkIt.second;
-    for (auto& subIt : subLinks) {
-      unsigned int targetId = subIt.first;
-      if (targetId == sourceId) {
-        continue; // Self-links are treated as directed on undirected networks
-      }
-      double weight = subIt.second.weight;
-      oppositeLinks.emplace_back(targetId, sourceId, weight);
-    }
-  }
-  for (auto& link : oppositeLinks) {
-    addLink(link.source, link.target, link.weight);
-  }
-  return true;
+  return m_links.remove(sourceId, targetId);
 }
 
 void StateNetwork::clearLinks()
 {
-  // Release ALL link storage so none of it survives into the optimize phase.
-  // releaseInputNetworkIfCli() calls this before runTrials().
-  // vector::clear keeps capacity, so swap with empty.
-  NodeLinkMap().swap(m_nodeLinkMap);
-  std::vector<LinkTriple>().swap(m_linkBuffer);
-  std::vector<unsigned int>().swap(m_nodeIds);
   m_links.release();
-  std::map<unsigned int, double>().swap(m_outWeights);
-  m_implicitLinks.reset();
-  // The network counts as finalized, without links: forEachLink() yields nothing, and a
-  // lazy finalize has nothing to build. The totals keep describing the links there were,
-  // except that an unbuilt buffer was never merged. numLinks never counted its links, so
-  // its self-link occurrences are not distinct self-links either, and keeping them would
-  // make sumDegree() = 2 * numLinks() - numSelfLinks() wrap around.
-  if (!m_useMapBuild && !m_linksFinalized) {
-    m_totals.numSelfLinks = 0;
-  }
-  m_linksFinalized = true;
 }
 
 void StateNetwork::clearNodes()
@@ -424,97 +284,14 @@ void StateNetwork::clear()
 {
   m_nodes.clear();
   m_knownNodeIds.clear();
-  NodeLinkMap().swap(m_nodeLinkMap);
-  std::vector<LinkTriple>().swap(m_linkBuffer);
-  std::vector<unsigned int>().swap(m_nodeIds);
-  m_links.release();
-  m_implicitLinks.reset();
+  m_links.clear();
   m_physNodes.clear();
   m_knownPhysIds.clear();
-  m_outWeights.clear();
   m_names.clear();
 
-  m_linksFinalized = false;
-  m_useMapBuild = false; // reset build mode so a reused instance defaults to mode A
   m_haveDirectedInput = false;
   m_haveMemoryInput = false;
   m_numPhysicalNodesFound = 0;
-  m_totals = LinkTotals();
-}
-
-void StateNetwork::writeStateNetwork(const std::string& filename) const
-{
-  if (filename.empty())
-    throw std::runtime_error("writeStateNetwork called with empty filename");
-
-  SafeOutFile outFile(filename, std::ios_base::out, m_config.overwriteOutput());
-
-  outFile << "# v" << INFOMAP_VERSION << "\n"
-          << "# ./Infomap " << m_config.parsedString << "\n";
-
-  if (!m_names.empty()) {
-    outFile << "*Vertices\n";
-    for (auto& nameIt : m_names) {
-      auto& physId = nameIt.first;
-      auto& name = nameIt.second;
-      outFile << physId << " \"" << name << "\"\n";
-    }
-  }
-
-  outFile << "*States\n";
-  outFile << "# stateId physicalId\n";
-  RowBuffer rows(outFile);
-  for (const auto& nodeIt : nodes()) {
-    const auto& node = nodeIt.second;
-    rows << node.id << " " << node.physicalId;
-    // Optional name
-    if (!node.name.empty())
-      rows << " \"" << node.name.str() << "\"";
-    rows << "\n";
-  }
-
-  rows << "*Links\n";
-  forEachLink([&](unsigned int s, unsigned int t, double weight, double) {
-    rows << nodeId(s) << " " << nodeId(t) << " " << weight << "\n";
-  });
-  rows.flush();
-  outFile.commit();
-}
-
-void StateNetwork::writePajekNetwork(const std::string& filename, bool printFlow) const
-{
-  if (filename.empty())
-    throw std::runtime_error("writePajekNetwork called with empty filename");
-
-  SafeOutFile outFile(filename, std::ios_base::out, m_config.overwriteOutput());
-
-  outFile << "# v" << INFOMAP_VERSION << "\n"
-          << "# ./Infomap " << m_config.parsedString << "\n";
-  if (haveMemoryInput())
-    outFile << "# State network as physical network\n";
-
-  outFile << "*Vertices\n";
-  outFile << "#id name " << (printFlow ? "flow" : "weight") << "\n";
-  RowBuffer rows(outFile);
-  for (const auto& nodeIt : nodes()) {
-    const auto& node = nodeIt.second;
-    rows << node.id << " \"";
-    // Name, default to id
-    const auto& nameIt = haveMemoryInput() ? m_names.end() : m_names.find(node.id);
-    if (nameIt != m_names.end())
-      rows << nameIt->second;
-    else
-      rows << node.id;
-    rows << "\" " << (printFlow ? node.flow : node.weight) << "\n";
-  }
-
-  rows << (m_config.printAsUndirected() ? "*Edges" : "*Arcs") << "\n";
-  rows << "#source target " << (printFlow ? "flow" : "weight") << "\n";
-  forEachLink([&](unsigned int s, unsigned int t, double weight, double flow) {
-    rows << nodeId(s) << " " << nodeId(t) << " " << (printFlow ? flow : weight) << "\n";
-  });
-  rows.flush();
-  outFile.commit();
 }
 
 std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNodeWithAutogeneratedId(unsigned int physId)
@@ -553,34 +330,29 @@ std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNodeWithD
 
 unsigned int StateNetwork::indexOfId(unsigned int id) const
 {
-  // Precondition: `id` must exist in m_nodeIds (i.e. be one of nodes()). Every
-  // link endpoint is addNode'd before finalize and all callers query ids drawn
-  // from nodes(), so this holds; the result is then a valid index in [0,numNodes).
-  // For an absent id this returns the lower_bound insertion point (possibly
-  // numNodes), which the CSR accessors would read out of bounds -- don't call it
-  // with an unknown id.
-  return static_cast<unsigned int>(
-      std::lower_bound(m_nodeIds.begin(), m_nodeIds.end(), id) - m_nodeIds.begin());
+  // The id has to be that of a node, as the index of any other id can be out of range
+  const auto& ids = m_links.nodeIds();
+  return static_cast<unsigned int>(std::lower_bound(ids.begin(), ids.end(), id) - ids.begin());
 }
+
+// --- Links ---
 
 void StateNetwork::finalizeLinks()
 {
-  // Idempotent: build the consumed CSR exactly once. A second call would rebuild
-  // from a freed buffer (mode A -> empty CSR) or re-read flow-less map entries
-  // (mode B -> wiped flows), so mutations after finalize go through reopenLinks(),
-  // which resets m_linksFinalized instead of rebuilding here.
-  if (m_linksFinalized) {
+  if (m_links.isBuilt())
     return;
-  }
-  m_nodeIds = sortedNodeIds();
-  if (m_implicitLinks) {
-    buildImplicitLinks(); // the links stay in factored form
-  } else if (m_useMapBuild) {
-    buildLinksFromMap(); // mode B: sorted and aggregated already
-  } else {
-    buildLinksFromBuffer(); // mode A: sort and merge the flat buffer
-  }
-  m_linksFinalized = true;
+  m_links.build(sortedNodeIds());
+  compactNodes();
+}
+
+void StateNetwork::setImplicitLinks(std::unique_ptr<ImplicitLinks::Build> build, unsigned long long numLinks, unsigned int numSelfLinks)
+{
+  m_links.setFactored(std::move(build), numLinks, numSelfLinks, sortedNodeIds());
+  compactNodes();
+}
+
+void StateNetwork::compactNodes()
+{
   m_nodes.compact();
   m_physNodes.compact();
   m_names.compact();
@@ -590,256 +362,44 @@ std::vector<unsigned int> StateNetwork::sortedNodeIds() const
 {
   std::vector<unsigned int> ids;
   ids.reserve(m_nodes.size());
-  for (const auto& node : m_nodes) {
+  for (const auto& node : m_nodes)
     ids.push_back(node.first);
-  }
   return ids;
-}
-
-void StateNetwork::buildLinksFromBuffer()
-{
-  // The endpoints are replaced by their node indices in place, as the buffer is consumed
-  // here. Every link endpoint was added as a node with the link.
-  const std::size_t numAdded = m_linkBuffer.size();
-  {
-    const NodeIndexer indexOf(m_nodeIds);
-    for (auto& link : m_linkBuffer) {
-      link.source = indexOf(link.source);
-      link.target = indexOf(link.target);
-    }
-  }
-  // addLink counted every self-link occurrence. Parallel self-links are merged here, so
-  // count them the way numLinks counts links.
-  m_totals.numSelfLinks = m_links.buildFrom(m_linkBuffer, static_cast<unsigned int>(m_nodeIds.size()));
-  m_links.finish();
-  m_totals.numLinks = m_links.numLinks();
-  m_totals.numAggregatedLinks = static_cast<unsigned int>(numAdded) - m_totals.numLinks;
-
-  // Derived when they are read, which first-order networks never do
-  m_outWeights.clear();
-}
-
-void StateNetwork::buildLinksFromMap()
-{
-  const NodeIndexer indexOf(m_nodeIds);
-  m_links.start(static_cast<unsigned int>(m_nodeIds.size()), m_totals.numLinks);
-  for (const auto& node : m_nodeLinkMap) {
-    const unsigned int source = indexOf(node.first);
-    for (const auto& link : node.second) {
-      m_links.add(source, indexOf(link.first), link.second.weight);
-    }
-  }
-  m_links.finish();
-  std::size_t e = 0;
-  for (const auto& node : m_nodeLinkMap) {
-    for (const auto& link : node.second) {
-      m_links.flow(e++) = link.second.flow;
-    }
-  }
-}
-
-void StateNetwork::setImplicitLinks(std::unique_ptr<ImplicitLinks::Build> build, unsigned long long numLinks, unsigned int numSelfLinks)
-{
-  m_implicitLinks = std::make_shared<ImplicitLinks>();
-  m_implicitLinks->build = std::move(build);
-  m_implicitLinks->numLinks = numLinks;
-  // The counts of the links the factored form stands for, as adding them one by one gives
-  m_totals.numLinks = static_cast<unsigned int>(std::min<unsigned long long>(numLinks, std::numeric_limits<unsigned int>::max()));
-  m_totals.numAggregatedLinks = 0;
-  m_totals.numSelfLinksFound += numSelfLinks;
-  m_totals.numSelfLinks = numSelfLinks;
-  m_linksFinalized = false;
-  // Their weights are summed where the arrays of the factored form are built
-  finalizeLinks();
-}
-
-void StateNetwork::buildImplicitLinks()
-{
-  if (!m_implicitLinks->finalize(m_nodeIds)) {
-    return;
-  }
-
-  // The network's totals for the links the factored form stands for, per source node first
-  const ImplicitLinks& links = *m_implicitLinks;
-  double sumLinkWeight = 0.0;
-  double sumSelfLinkWeight = 0.0;
-  for (unsigned int s = 0; s < links.numNodes(); ++s) {
-    sumLinkWeight += links.outWeight(s);
-    sumSelfLinkWeight += links.selfLinkWeight(s);
-  }
-  m_totals.sumLinkWeight += sumLinkWeight;
-  m_totals.linkWeightAdded += sumLinkWeight;
-  m_totals.sumSelfLinkWeight += sumSelfLinkWeight;
-
-  // No link is stored as a link of its own
-  m_links.release();
-  m_links.start(links.numNodes(), 0);
-  m_links.finish();
-  m_outWeights.clear();
-}
-
-void StateNetwork::reopenLinks()
-{
-  if (m_implicitLinks) {
-    materializeImplicitLinks();
-  } else if (m_linksFinalized && m_useMapBuild) {
-    // The map still holds the links as entered
-    useUndirectedLinkView(false);
-    m_linksFinalized = false;
-  } else if (m_linksFinalized) {
-    moveLinksToBuffer();
-  }
-}
-
-void StateNetwork::moveLinksToBuffer()
-{
-  // Merged weights become single occurrences; a later finalizeLinks() re-sorts and
-  // re-merges them (and any newly appended links).
-  // NOTE: interleaving addLink with finalizing reads (numLinks()/outWeights()/
-  // forEachLink()) re-runs the full sort+merge on every addLink-after-finalize.
-  // The parse path appends all links first and finalizes once, so this is cheap
-  // there; callers doing repeated query/append cycles pay O(L log L) per append.
-  useUndirectedLinkView(false); // the buffer holds the links as entered
-  m_linkBuffer.clear();
-  m_linkBuffer.reserve(m_links.numLinks()); // final size is known -> single allocation
-  for (unsigned int s = 0; s < m_nodeIds.size(); ++s) {
-    for (unsigned int e = m_links.rowBegin(s); e < m_links.rowEnd(s); ++e) {
-      m_linkBuffer.push_back({ m_nodeIds[s], m_nodeIds[m_links.target(e)], m_links.weight(e) });
-    }
-  }
-  m_links.clear();
-  m_linksFinalized = false;
-}
-
-void StateNetwork::materializeImplicitLinks()
-{
-  if (!m_implicitLinks) {
-    return;
-  }
-  if (m_implicitLinks->numLinks > std::numeric_limits<unsigned int>::max()) {
-    throw std::runtime_error(fmt::format(FMT_STRING("The multilayer network stands for {} links between state nodes, more than can be stored as links of their own."), m_implicitLinks->numLinks));
-  }
-  // The links go to the build buffer, as if added one by one, and the next finalize
-  // builds the CSR from it. The link counts and weight sums already describe them.
-  ensureFinalized();
-  std::vector<LinkTriple> buffer;
-  buffer.reserve(m_totals.numLinks);
-  forEachLink([&](unsigned int s, unsigned int t, double weight, double) {
-    buffer.push_back({ m_nodeIds[s], m_nodeIds[t], weight });
-  });
-  m_implicitLinks.reset();
-  m_linkBuffer.swap(buffer);
-  m_links.clear();
-  m_outWeights.clear();
-  m_linksFinalized = false;
 }
 
 void StateNetwork::useUndirectedLinkView(bool undirected)
 {
-  // The undirected coding steps along a link in either direction, so a link a b and its
-  // opposite link b a are one link there. The flow model is chosen per run, after the links
-  // are added, so the opposite links are summed in a view of the links rather than on input.
-  // A later run of the same network with a directed coding brings the links back as entered.
   if (undirected) {
-    materializeImplicitLinks();
+    m_links.listFactoredLinks();
     ensureFinalized();
   }
-  const unsigned int numSummedBefore = m_links.numSummedLinks();
-  if (undirected) {
-    m_links.sumOppositeLinks();
-  } else {
-    m_links.restoreOppositeLinks();
-  }
-  const unsigned int numSummed = m_links.numSummedLinks();
-  if (numSummed == numSummedBefore) {
-    return;
-  }
-  m_totals.numLinks = m_links.numLinks();
-  m_totals.numAggregatedLinks = m_totals.numAggregatedLinks + numSummed - numSummedBefore;
-  if (!m_useMapBuild) {
-    m_outWeights.clear(); // derived from the links on demand; a map build keeps the map's
-  }
-}
-
-void StateNetwork::ensureMapBuild()
-{
-  // Materialize the nested map (mode B) from the consumed CSR so the map-based
-  // mutation APIs (removeLink, undirectedToDirected) work on a mode-A network.
-  // No-op when already building the map. The network then stays in map-build mode; a later
-  // finalizeLinks() rebuilds the CSR via buildLinksFromMap().
-  if (m_useMapBuild) {
-    return;
-  }
-  materializeImplicitLinks();
-  ensureFinalized();
-  useUndirectedLinkView(false); // the map holds the links as entered
-  NodeLinkMap().swap(m_nodeLinkMap);
-  m_outWeights.clear();
-  // Ids come in ascending order, so each insertion goes at the end: hinted, it
-  // takes constant time instead of a walk down the tree.
-  for (unsigned int s = 0; s < m_nodeIds.size(); ++s) {
-    if (m_links.outDegree(s) == 0) {
-      continue; // dangling: the historic nested map only held sources with out-links
-    }
-    const unsigned int srcId = m_nodeIds[s];
-    auto& outLinks = m_nodeLinkMap.emplace_hint(m_nodeLinkMap.end(), srcId, OutLinkMap())->second;
-    double outWeight = 0.0;
-    for (unsigned int e = m_links.rowBegin(s); e < m_links.rowEnd(s); ++e) {
-      LinkData linkData(m_links.weight(e));
-      linkData.flow = m_links.flow(e);
-      outLinks.emplace_hint(outLinks.end(), m_nodeIds[m_links.target(e)], linkData);
-      outWeight += m_links.weight(e);
-    }
-    m_outWeights.emplace_hint(m_outWeights.end(), srcId, outWeight);
-  }
-  m_useMapBuild = true;
-  m_linksFinalized = false; // map is now the build rep; CSR will be rebuilt on finalize
+  m_links.setUndirectedView(undirected);
 }
 
 double StateNetwork::sumLinkFlow() const
 {
   ensureFinalized();
-  double sum = 0.0;
-  if (!m_implicitLinks) {
-    for (const double flow : m_links.flows())
-      sum += flow;
-    return sum;
-  }
-  const ImplicitLinks& links = *m_implicitLinks;
-  for (unsigned int s = 0; s < links.numNodes(); ++s)
-    sum += links.outFlow(s);
-  return sum;
+  return m_links.sumFlow();
 }
 
-void StateNetwork::deriveOutWeightsIfNeeded()
+const StateLinks::Totals& StateNetwork::mergedTotals() const
 {
-  // Mode A doesn't keep m_outWeights during build (first-order consumers don't
-  // read it). Derive it on demand from CSR when the public outWeights() getter is
-  // called, so the bound API still returns per-source out-weights. Cleared on
-  // every (re)finalize, so it stays consistent.
-  if (m_useMapBuild || !m_outWeights.empty()) {
-    return;
-  }
-  ensureFinalized(); // mode A: m_totals.numLinks/CSR are only valid after finalize
-  if (m_implicitLinks) {
-    std::vector<double> outWeights(m_nodeIds.size(), 0.0);
-    forEachLink([&](unsigned int s, unsigned int, double weight, double) { outWeights[s] += weight; });
-    for (unsigned int s = 0; s < m_nodeIds.size(); ++s) {
-      if (outWeights[s] != 0.0) {
-        m_outWeights[m_nodeIds[s]] = outWeights[s];
-      }
-    }
-    return;
-  }
-  for (unsigned int s = 0; s < m_nodeIds.size(); ++s) {
-    double w = 0.0;
-    for (unsigned int e = m_links.rowBegin(s); e < m_links.rowEnd(s); ++e) {
-      w += m_links.weight(e);
-    }
-    if (w != 0.0) {
-      m_outWeights[m_nodeIds[s]] = w;
-    }
-  }
+  if (!m_links.isEditable())
+    ensureFinalized();
+  return m_links.totals();
+}
+
+unsigned int StateNetwork::numAggregatedLinks() const { return mergedTotals().numAggregatedLinks; }
+unsigned int StateNetwork::numLinks() const { return mergedTotals().numLinks; }
+unsigned int StateNetwork::numSelfLinks() const { return mergedTotals().numSelfLinks; }
+double StateNetwork::sumLinkWeight() const { return m_links.totals().sumLinkWeight; }
+double StateNetwork::sumSelfLinkWeight() const { return m_links.totals().sumSelfLinkWeight; }
+
+std::map<unsigned int, double>& StateNetwork::outWeights()
+{
+  if (!m_links.isEditable())
+    ensureFinalized();
+  return m_links.outWeights();
 }
 
 } // namespace infomap

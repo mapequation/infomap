@@ -28,12 +28,10 @@
 
 namespace infomap {
 
-class NetworkIntakeAdapter;
-
 class Network : public StateNetwork {
-  friend class NetworkIntakeAdapter;
-
 private:
+  Config m_config;
+
   // Multilayer
 #ifndef SWIG
   MultilayerInput m_multilayerInput; // until the state network is made from it
@@ -71,9 +69,9 @@ private:
 #endif
 
 public:
-  Network() { init(); }
-  explicit Network(const Config& config) : StateNetwork(config) { init(); }
-  explicit Network(const std::string& flags) : StateNetwork(Config(flags)) { init(); }
+  Network() : Network(Config()) {}
+  explicit Network(const Config& config) { setConfig(config); }
+  explicit Network(const std::string& flags) : Network(Config(flags)) {}
   ~Network() override = default;
 
   Network(const Network&) = delete;
@@ -81,11 +79,10 @@ public:
   Network(Network&&) = delete;
   Network& operator=(Network&&) = delete;
 
-  void setConfig(const Config& config)
-  {
-    StateNetwork::setConfig(config);
-    updateDerivedConfig();
-  }
+  void setConfig(const Config& config);
+#ifndef SWIG
+  const Config& config() const { return m_config; }
+#endif
 
   void clear() override;
 
@@ -176,9 +173,6 @@ public:
   void addMetaData(unsigned int nodeId, const std::vector<int>& metaData);
 
 private:
-  void init();
-  void updateDerivedConfig();
-
   const unsigned int* findMultilayerNode(unsigned int layerId, unsigned int physicalId) const;
   unsigned int registerMultilayerNode(StateNode& stateNode, unsigned int layerId, unsigned int physicalId, double weight);
 

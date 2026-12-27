@@ -10,6 +10,7 @@
 #include "OutputPlan.h"
 #include "InfomapError.h"
 #include "../network/Network.h"
+#include "NetworkOutput.h"
 #include "OutputFormats.h"
 #include "SafeFile.h"
 #include "../core/InfomapBase.h"
@@ -247,11 +248,11 @@ namespace {
   {
     switch (output.kind) {
     case OutputKind::StateNetwork:
-      network.writeStateNetwork(output.filename);
+      writeStateNetwork(network, output.filename);
       break;
     case OutputKind::PajekNetwork:
     case OutputKind::FlowNetwork:
-      network.writePajekNetwork(output.filename, output.printFlow);
+      writePajekNetwork(network, output.filename, output.printFlow);
       break;
     default:
       throw std::logic_error("Output artifact is not a network result");

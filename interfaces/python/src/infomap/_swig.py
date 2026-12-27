@@ -1588,9 +1588,6 @@ class StateNetwork(object):
     __repr__ = _swig_repr
     __swig_destroy__ = _infomap.delete_StateNetwork
 
-    def setConfig(self, config):
-        return _infomap.StateNetwork_setConfig(self, config)
-
     def addStateNode(self, *args):
         return _infomap.StateNetwork_addStateNode(self, *args)
 
@@ -1621,9 +1618,6 @@ class StateNetwork(object):
     def removeLink(self, sourceId, targetId):
         return _infomap.StateNetwork_removeLink(self, sourceId, targetId)
 
-    def undirectedToDirected(self):
-        return _infomap.StateNetwork_undirectedToDirected(self)
-
     def clear(self):
         return _infomap.StateNetwork_clear(self)
 
@@ -1648,11 +1642,11 @@ class StateNetwork(object):
     def numLinks(self):
         return _infomap.StateNetwork_numLinks(self)
 
-    def sumLinkWeight(self):
-        return _infomap.StateNetwork_sumLinkWeight(self)
-
     def numSelfLinks(self):
         return _infomap.StateNetwork_numSelfLinks(self)
+
+    def sumLinkWeight(self):
+        return _infomap.StateNetwork_sumLinkWeight(self)
 
     def sumSelfLinkWeight(self):
         return _infomap.StateNetwork_sumSelfLinkWeight(self)
@@ -1723,12 +1717,6 @@ class StateNetwork(object):
     def setBipartiteStartId(self, value):
         return _infomap.StateNetwork_setBipartiteStartId(self, value)
 
-    def writeStateNetwork(self, filename):
-        return _infomap.StateNetwork_writeStateNetwork(self, filename)
-
-    def writePajekNetwork(self, filename, printFlow=False):
-        return _infomap.StateNetwork_writePajekNetwork(self, filename, printFlow)
-
 # Register StateNetwork in _infomap:
 _infomap.StateNetwork_swigregister(StateNetwork)
 class Network(StateNetwork):
@@ -1792,6 +1780,12 @@ class Network(StateNetwork):
 
     def addMetaData(self, *args):
         return _infomap.Network_addMetaData(self, *args)
+
+    def writeStateNetwork(self, filename):
+        return _infomap.Network_writeStateNetwork(self, filename)
+
+    def writePajekNetwork(self, filename, printFlow=False):
+        return _infomap.Network_writePajekNetwork(self, filename, printFlow)
 
 
     @property
