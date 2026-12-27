@@ -13,15 +13,18 @@
 #include "CommandLineOption.h"
 
 #include <string>
+#include <vector>
 
 namespace infomap {
 
 // Scripts that let the shell complete the options and file names after `Infomap` on the command
 // line. The user loads them, so they only know the options of this version.
 
-std::string bashCompletion(const Options& options);
+// The shells there is a script for
+std::vector<std::string> completionShells();
 
-std::string zshCompletion(const Options& options);
+// Throws if there is none for the shell
+std::string completionScript(const std::string& shell, const Options& options);
 
 } // namespace infomap
 

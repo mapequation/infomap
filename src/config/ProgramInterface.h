@@ -58,7 +58,8 @@ class ProgramInterface {
 public:
   ProgramInterface(std::string name, std::string shortDescription, std::string version);
 
-  void setGroups(std::vector<std::string> groups) { m_groups = std::move(groups); }
+  // The groups in the help, after the one about the program itself
+  void setGroups(std::vector<OptionGroup> groups) { m_groups = std::move(groups); }
 
   void addArgument(std::string& target, std::string name, std::string description)
   {
@@ -90,7 +91,6 @@ private:
   std::string helpText(bool showAdvanced) const;
   std::string optionsText(bool showAdvanced) const;
   std::string versionText() const;
-  std::string completionScript() const;
   std::string jsonParameters() const;
   std::string programLine() const;
 
@@ -102,7 +102,7 @@ private:
   std::string m_programName = "Infomap";
   std::string m_shortProgramDescription;
   std::string m_programVersion;
-  std::vector<std::string> m_groups;
+  std::vector<OptionGroup> m_groups;
   std::string m_executableName = "Infomap";
   unsigned int m_displayHelp = 0;
   bool m_displayVersion = false;

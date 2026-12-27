@@ -100,13 +100,23 @@ namespace {
       throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node flow from line '{}': '{}' is not a number. Numbers are written with a decimal point, such as 0.5 or 2.5e-3."), line, column));
   }
 
+  ClusterMap::Format formatOf(const std::string& filename)
+  {
+    const std::string extension = FileURI(filename).getExtension();
+    if (extension == "clu")
+      return ClusterMap::Format::Clu;
+    if (extension == "tree" || extension == "ftree")
+      return ClusterMap::Format::Tree;
+    throw std::runtime_error(fmt::format(FMT_STRING("Input cluster data from file '{}' is of unknown extension '{}'. Must be 'clu', 'tree' or 'ftree'."), filename, extension));
+  }
+
 } // namespace
 
 void ClusterMap::readClusterData(const std::string& filename, const LayerNodeToStateId* layerNodeToStateId)
 {
   m_partition.clear();
   m_treePaths.clear();
-  m_extension.clear();
+  m_format = Format::None;
   m_filename = filename;
   m_identity = InputIdentity();
 
@@ -115,12 +125,9 @@ void ClusterMap::readClusterData(const std::string& filename, const LayerNodeToS
   // 2), as for the network and the meta data, not internal ones. Other
   // logic errors pass through: they are bugs.
   try {
-    m_extension = FileURI(filename).getExtension();
-    const bool isTree = m_extension == "tree" || m_extension == "ftree";
-    if (!isTree && m_extension != "clu")
-      throw std::runtime_error(fmt::format(FMT_STRING("Input cluster data from file '{}' is of unknown extension '{}'. Must be 'clu', 'tree' or 'ftree'."), filename, m_extension));
+    m_format = formatOf(filename);
     InputFile file(filename);
-    if (isTree)
+    if (m_format == Format::Tree)
       readTree(file, layerNodeToStateId);
     else
       readClu(file, layerNodeToStateId);

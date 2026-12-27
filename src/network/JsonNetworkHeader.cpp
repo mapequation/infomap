@@ -66,7 +66,7 @@ namespace input {
       bool boolean(bool val)
       {
         checkRootValue(ValueType::Boolean);
-        if (atRoot() && m_currentKey == "directed") {
+        if (isAt(RootField::Directed)) {
           m_header.hasDirected = true;
           m_header.directed = val;
         }
@@ -90,16 +90,14 @@ namespace input {
       bool string(std::string& val)
       {
         checkRootValue(ValueType::String);
-        if (atRoot()) {
-          if (m_currentKey == "format")
-            m_header.format = val;
-          else if (m_currentKey == "version")
-            m_header.version = val;
-          else if (m_currentKey == "type")
-            m_header.type = val;
-          else if (m_currentKey == "multilayer")
-            m_header.multilayer = val;
-        }
+        if (isAt(RootField::Format))
+          m_header.format = val;
+        else if (isAt(RootField::Version))
+          m_header.version = val;
+        else if (isAt(RootField::Type))
+          m_header.type = val;
+        else if (isAt(RootField::Multilayer))
+          m_header.multilayer = val;
         return true;
       }
       bool binary(nlohmann::json::binary_t&) { return true; }
@@ -111,8 +109,10 @@ namespace input {
       }
       bool key(std::string& val)
       {
-        m_currentKey = val;
-        if (atRoot() && val == "layers")
+        if (!atRoot())
+          return true;
+        m_rootField = findRootField(val);
+        if (val == "layers")
           fail("Invalid JSON field 'layers': layers are given on each edge, as edges[].layers");
         return true;
       }
@@ -124,12 +124,10 @@ namespace input {
       bool start_array(std::size_t)
       {
         checkRootValue(ValueType::Array);
-        if (atRoot()) {
-          if (m_currentKey == "edges")
-            m_header.hasEdges = true;
-          else if (m_currentKey == "states")
-            m_header.hasStates = true;
-        }
+        if (isAt(RootField::Edges))
+          m_header.hasEdges = true;
+        else if (isAt(RootField::States))
+          m_header.hasStates = true;
         ++m_arrayDepth;
         return true;
       }
@@ -142,6 +140,7 @@ namespace input {
 
     private:
       bool atRoot() const { return m_objectDepth == 1 && m_arrayDepth == 0; }
+      bool isAt(RootField field) const { return atRoot() && m_rootField != nullptr && m_rootField->field == field; }
 
       void fail(std::string message)
       {
@@ -151,18 +150,15 @@ namespace input {
 
       void checkRootValue(ValueType type)
       {
-        if (!atRoot())
-          return;
-        const auto* field = findRootField(m_currentKey);
-        if (field != nullptr && field->type != type)
-          fail(fmt::format(FMT_STRING("Invalid JSON field '{}': expected {}, got {}"), m_currentKey, describe(field->type), describe(type)));
+        if (atRoot() && m_rootField != nullptr && m_rootField->type != type)
+          fail(fmt::format(FMT_STRING("Invalid JSON field '{}': expected {}, got {}"), m_rootField->name, describe(m_rootField->type), describe(type)));
       }
 
       template <typename T>
       void rootNumber(T val)
       {
         checkRootValue(ValueType::Number);
-        if (!atRoot() || m_currentKey != "bipartiteStartId")
+        if (!isAt(RootField::BipartiteStartId))
           return;
         if (!coerceUnsigned(val, m_header.bipartiteStartId))
           fail(fmt::format(FMT_STRING("Invalid bipartiteStartId '{}' (must be a non-negative integer <= {})"), val, std::numeric_limits<unsigned int>::max()));
@@ -172,23 +168,23 @@ namespace input {
       JsonNetworkHeader& m_header;
       std::size_t m_objectDepth = 0;
       std::size_t m_arrayDepth = 0;
-      std::string m_currentKey;
+      const FieldType<RootField>* m_rootField = nullptr; // Of the last key at the root. Null if the format does not know it
     };
 
   } // namespace
 
-  const FieldType* findRootField(const std::string& name)
+  const FieldType<RootField>* findRootField(const std::string& name)
   {
-    static const FieldType fields[] = {
-      { "format", ValueType::String },
-      { "version", ValueType::String },
-      { "type", ValueType::String },
-      { "directed", ValueType::Boolean },
-      { "multilayer", ValueType::String },
-      { "bipartiteStartId", ValueType::Number },
-      { "nodes", ValueType::Array },
-      { "states", ValueType::Array },
-      { "edges", ValueType::Array },
+    static const FieldType<RootField> fields[] = {
+      { "format", RootField::Format, ValueType::String },
+      { "version", RootField::Version, ValueType::String },
+      { "type", RootField::Type, ValueType::String },
+      { "directed", RootField::Directed, ValueType::Boolean },
+      { "multilayer", RootField::Multilayer, ValueType::String },
+      { "bipartiteStartId", RootField::BipartiteStartId, ValueType::Number },
+      { "nodes", RootField::Nodes, ValueType::Array },
+      { "states", RootField::States, ValueType::Array },
+      { "edges", RootField::Edges, ValueType::Array },
     };
     return findField(fields, name);
   }

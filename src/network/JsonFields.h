@@ -53,16 +53,19 @@ namespace input {
     return "an unknown value";
   }
 
-  // The type a field must have. A field the format does not know may hold anything.
+  // A field that the format knows, and the type it must have. Others may hold anything.
+  template <typename Field>
   struct FieldType {
     const char* name;
+    Field field;
     ValueType type;
   };
 
-  template <std::size_t N>
-  const FieldType* findField(const FieldType (&fields)[N], const std::string& name)
+  // Null if the name is not of one of the fields
+  template <typename Field, std::size_t N>
+  const FieldType<Field>* findField(const FieldType<Field> (&fields)[N], const std::string& name)
   {
-    const auto* field = std::find_if(std::begin(fields), std::end(fields), [&name](const FieldType& f) { return name == f.name; });
+    const auto* field = std::find_if(std::begin(fields), std::end(fields), [&name](const FieldType<Field>& f) { return name == f.name; });
     return field != std::end(fields) ? field : nullptr;
   }
 

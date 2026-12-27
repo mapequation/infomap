@@ -263,6 +263,7 @@ struct Config {
 #ifndef SWIG
   // Whether the caller passed the option among the flags, as opposed to it holding its default.
   // A library caller that sets the fields directly passes no flags, so nothing counts as given.
+  // Throws if there is no option of that name.
   bool isOptionGiven(const std::string& longName) const;
 #endif
 

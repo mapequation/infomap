@@ -46,15 +46,15 @@ public:
     return *this;
   }
 
-  ParameterSpecBuilder& group(std::string value)
+  ParameterSpecBuilder& group(OptionGroup value)
   {
-    m_parameter.group = std::move(value);
+    m_parameter.group = value;
     return *this;
   }
 
-  ParameterSpecBuilder& argument(std::string value)
+  ParameterSpecBuilder& argument(ArgType value)
   {
-    m_parameter.argumentName = std::move(value);
+    m_parameter.argumentType = value;
     m_parameter.requireArgument = true;
     return *this;
   }

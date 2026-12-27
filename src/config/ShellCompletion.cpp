@@ -11,6 +11,8 @@
 #include "../utils/format.h"
 
 #include <algorithm>
+#include <iterator>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -45,13 +47,13 @@ namespace {
   // The lines of the script that complete the value of an option
   std::string bashValueCases(const Options& options)
   {
-    std::string cases = "    --completion) __infomap_words \"bash zsh\"; return ;;\n";
+    std::string cases;
     for (const auto& option : options) {
-      if (option->hidden || option->choices.empty() || option->longName == "completion")
+      if (option->hidden || option->choices.empty())
         continue;
       cases += fmt::format(FMT_STRING("    {}) __infomap_words \"{}\"; return ;;\n"), io::stringify(optionWords(*option), "|"), io::stringify(option->choices, " "));
     }
-    const auto pathOptions = optionWords(options, "|", [](const Option& option) { return option.argumentName == ArgType::path; });
+    const auto pathOptions = optionWords(options, "|", [](const Option& option) { return option.argumentType == ArgType::path; });
     if (!pathOptions.empty())
       cases += fmt::format(FMT_STRING("    {}) __infomap_files; return ;;\n"), pathOptions);
     return cases;
@@ -70,9 +72,9 @@ namespace {
     if (!option.requireArgument)
       return std::string();
     const std::string action = !option.choices.empty() ? fmt::format(FMT_STRING("({})"), io::stringify(option.choices, " "))
-        : option.argumentName == ArgType::path         ? "_files"
+        : option.argumentType == ArgType::path         ? "_files"
                                                        : "";
-    return fmt::format(FMT_STRING(":{}:{}"), option.argumentName, action);
+    return fmt::format(FMT_STRING(":{}:{}"), argTypeName(option.argumentType), action);
   }
 
   std::string zshOption(const Option& option)
@@ -85,14 +87,12 @@ namespace {
     return fmt::format(FMT_STRING("    '(-{0} --{1})'{{-{0},--{1}}}'[{2}]{3}' \\\n"), option.shortName, option.longName, description, value);
   }
 
-} // namespace
+  std::string bashCompletion(const Options& options)
+  {
+    const auto valueOptions = optionWords(options, "|", [](const Option& option) { return option.requireArgument; });
+    const auto allOptions = optionWords(options, " ", [](const Option&) { return true; });
 
-std::string bashCompletion(const Options& options)
-{
-  const auto valueOptions = optionWords(options, "|", [](const Option& option) { return option.requireArgument; });
-  const auto allOptions = optionWords(options, " ", [](const Option&) { return true; });
-
-  return R"sh(# bash completion for Infomap
+    return R"sh(# bash completion for Infomap
 _infomap_completion()
 {
   local cur prev position
@@ -106,7 +106,7 @@ _infomap_completion()
   __infomap_option_requires_value() {
     case "$1" in
       )sh"
-      + valueOptions + R"sh() return 0 ;;
+        + valueOptions + R"sh() return 0 ;;
     esac
     return 1
   }
@@ -123,11 +123,11 @@ _infomap_completion()
 
   case "$prev" in
 )sh" + bashValueCases(options)
-      + R"sh(  esac
+        + R"sh(  esac
 
   case "$cur" in
     -*) __infomap_words ")sh"
-      + allOptions + R"sh("; return ;;
+        + allOptions + R"sh("; return ;;
   esac
 
   position="$(__infomap_position)"
@@ -140,25 +140,52 @@ _infomap_completion()
 
 complete -F _infomap_completion Infomap infomap
 )sh";
-}
+  }
 
-std::string zshCompletion(const Options& options)
-{
-  std::string script = R"sh(#compdef Infomap infomap
+  std::string zshCompletion(const Options& options)
+  {
+    std::string script = R"sh(#compdef Infomap infomap
 
 _infomap() {
   _arguments -C \
 )sh";
-  for (const auto& option : options) {
-    if (!option->hidden)
-      script += zshOption(*option);
-  }
-  return script + R"sh(    '1:network file:_files' \
+    for (const auto& option : options) {
+      if (!option->hidden)
+        script += zshOption(*option);
+    }
+    return script + R"sh(    '1:network file:_files' \
     '2:output directory:_files -/'
 }
 
 _infomap "$@"
 )sh";
+  }
+
+  struct Shell {
+    const char* name;
+    std::string (*script)(const Options& options);
+  };
+
+  constexpr Shell shells[] = {
+    { "bash", bashCompletion },
+    { "zsh", zshCompletion },
+  };
+
+} // namespace
+
+std::vector<std::string> completionShells()
+{
+  std::vector<std::string> names;
+  std::transform(std::begin(shells), std::end(shells), std::back_inserter(names), [](const Shell& shell) { return shell.name; });
+  return names;
+}
+
+std::string completionScript(const std::string& shellName, const Options& options)
+{
+  const auto* shell = std::find_if(std::begin(shells), std::end(shells), [&shellName](const Shell& s) { return s.name == shellName; });
+  if (shell == std::end(shells))
+    throw std::runtime_error(fmt::format(FMT_STRING("Unsupported completion shell '{}'. Supported shells: {}."), shellName, io::stringify(completionShells(), ", ")));
+  return shell->script(options);
 }
 
 } // namespace infomap

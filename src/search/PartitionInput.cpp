@@ -177,7 +177,7 @@ void PartitionSearch::initPartition(const ClusterMap& clusterMap, const std::vec
   Console().status("Initial", fmt::format(FMT_STRING("reading {}"), clusterMap.filename()));
   Console::detail(1, "init partition from file '{}'", clusterMap.filename());
 
-  if (clusterMap.extension() == "clu")
+  if (clusterMap.format() == ClusterMap::Format::Clu)
     initPartition(resolvedModules, hard);
   else
     initTreeInput(clusterMap.treePaths(), hard, "physical nodes in tree");

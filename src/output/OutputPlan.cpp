@@ -8,6 +8,7 @@
  ******************************************************************************/
 
 #include "OutputPlan.h"
+#include "../utils/FileSystem.h"
 #include "../config/Config.h"
 
 #include <utility>
@@ -109,7 +110,7 @@ std::vector<ReportArtifact> planReportArtifacts(const Config& config)
 {
   std::vector<ReportArtifact> reports;
   const auto add = [&reports](const char* resultKey, const std::string& path, const char* option) {
-    if (!path.empty() && path != "-")
+    if (!path.empty() && !isStandardOutput(path))
       reports.push_back({ resultKey, path, option });
   };
   add("summary_json", config.summaryJsonPath, "--summary-json");

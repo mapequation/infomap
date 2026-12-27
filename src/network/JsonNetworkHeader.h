@@ -57,8 +57,20 @@ namespace input {
     void validate(const NetworkInputOptions& options);
   };
 
-  // The type that a field at the root must have, or null if the format does not know the field
-  const FieldType* findRootField(const std::string& name);
+  enum class RootField : std::uint8_t {
+    Format,
+    Version,
+    Type,
+    Directed,
+    Multilayer,
+    BipartiteStartId,
+    Nodes,
+    States,
+    Edges
+  };
+
+  // Null if the format does not know the field
+  const FieldType<RootField>* findRootField(const std::string& name);
 
   // Reads the header without looking into the arrays, which can be long
   JsonNetworkHeader readJsonNetworkHeader(std::istream& stream);

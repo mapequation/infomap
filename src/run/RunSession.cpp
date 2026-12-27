@@ -332,7 +332,7 @@ void RunSession::readClusterData()
 void RunSession::resolveInitialPartition()
 {
   const auto& partition = m_config.clusterDataFile.empty() ? m_initialPartition : m_clusterData.partition();
-  m_haveInitialModules = m_config.clusterDataFile.empty() ? !partition.empty() : m_clusterData.extension() == "clu";
+  m_haveInitialModules = m_config.clusterDataFile.empty() ? !partition.empty() : m_clusterData.format() == ClusterMap::Format::Clu;
   if (!m_haveInitialModules)
     return;
   auto resolved = resolvePartition(m_search, partition, &m_network.layerNodeToStateId());
