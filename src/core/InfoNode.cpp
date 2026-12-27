@@ -259,8 +259,6 @@ InfoNode& InfoNode::addChild(NodePtr child) noexcept
   return node;
 }
 
-void InfoNode::addChild(InfoNode* child) noexcept { addChild(NodePtr(child)); }
-
 std::vector<NodePtr> InfoNode::takeChildren()
 {
   std::vector<NodePtr> nodes;

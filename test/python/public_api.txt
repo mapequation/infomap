@@ -1,4 +1,3 @@
-infomap.InfoNode.addChild: function (self, child)
 infomap.InfoNode.addOutEdge: function (self, target, flow)
 infomap.InfoNode.begin: function (self, *args)
 infomap.InfoNode.begin_child: function (self, *args)
@@ -64,7 +63,6 @@ infomap.InfoNode.owner: attribute
 infomap.InfoNode.parent: attribute
 infomap.InfoNode.physicalId: attribute
 infomap.InfoNode.previous: attribute
-infomap.InfoNode.releaseChildren: function (self)
 infomap.InfoNode.remove: function (self, removeChildren)
 infomap.InfoNode.replaceChildrenWithGrandChildren: function (self)
 infomap.InfoNode.replaceChildrenWithOneNode: function (self)
@@ -164,7 +162,6 @@ infomap.Infomap.write_state_network: function (self, filename)
 infomap.Infomap.write_tree: function (self, filename, states=)
 infomap.Infomap: class
 infomap.InfomapError: class
-infomap.InfomapIterator.addChild: function (self, child)
 infomap.InfomapIterator.addOutEdge: function (self, target, flow)
 infomap.InfomapIterator.begin: function (self, *args)
 infomap.InfomapIterator.begin_child: function (self, *args)
@@ -231,7 +228,6 @@ infomap.InfomapIterator.parent: attribute
 infomap.InfomapIterator.path: attribute
 infomap.InfomapIterator.physicalId: attribute
 infomap.InfomapIterator.previous: attribute
-infomap.InfomapIterator.releaseChildren: function (self)
 infomap.InfomapIterator.remove: function (self, removeChildren)
 infomap.InfomapIterator.replaceChildrenWithGrandChildren: function (self)
 infomap.InfomapIterator.replaceChildrenWithOneNode: function (self)
@@ -244,7 +240,6 @@ infomap.InfomapIterator.stateNodes: attribute
 infomap.InfomapIterator.stepForward: function (self)
 infomap.InfomapIterator.thisown: attribute
 infomap.InfomapIterator: class
-infomap.InfomapIteratorPhysical.addChild: function (self, child)
 infomap.InfomapIteratorPhysical.addOutEdge: function (self, target, flow)
 infomap.InfomapIteratorPhysical.begin: function (self, *args)
 infomap.InfomapIteratorPhysical.begin_child: function (self, *args)
@@ -311,7 +306,6 @@ infomap.InfomapIteratorPhysical.parent: attribute
 infomap.InfomapIteratorPhysical.path: attribute
 infomap.InfomapIteratorPhysical.physicalId: attribute
 infomap.InfomapIteratorPhysical.previous: attribute
-infomap.InfomapIteratorPhysical.releaseChildren: function (self)
 infomap.InfomapIteratorPhysical.remove: function (self, removeChildren)
 infomap.InfomapIteratorPhysical.replaceChildrenWithGrandChildren: function (self)
 infomap.InfomapIteratorPhysical.replaceChildrenWithOneNode: function (self)
@@ -324,7 +318,6 @@ infomap.InfomapIteratorPhysical.stateNodes: attribute
 infomap.InfomapIteratorPhysical.stepForward: function (self)
 infomap.InfomapIteratorPhysical.thisown: attribute
 infomap.InfomapIteratorPhysical: class
-infomap.InfomapLeafIterator.addChild: function (self, child)
 infomap.InfomapLeafIterator.addOutEdge: function (self, target, flow)
 infomap.InfomapLeafIterator.begin: function (self, *args)
 infomap.InfomapLeafIterator.begin_child: function (self, *args)
@@ -392,7 +385,6 @@ infomap.InfomapLeafIterator.parent: attribute
 infomap.InfomapLeafIterator.path: attribute
 infomap.InfomapLeafIterator.physicalId: attribute
 infomap.InfomapLeafIterator.previous: attribute
-infomap.InfomapLeafIterator.releaseChildren: function (self)
 infomap.InfomapLeafIterator.remove: function (self, removeChildren)
 infomap.InfomapLeafIterator.replaceChildrenWithGrandChildren: function (self)
 infomap.InfomapLeafIterator.replaceChildrenWithOneNode: function (self)
@@ -405,7 +397,6 @@ infomap.InfomapLeafIterator.stateNodes: attribute
 infomap.InfomapLeafIterator.stepForward: function (self)
 infomap.InfomapLeafIterator.thisown: attribute
 infomap.InfomapLeafIterator: class
-infomap.InfomapLeafIteratorPhysical.addChild: function (self, child)
 infomap.InfomapLeafIteratorPhysical.addOutEdge: function (self, target, flow)
 infomap.InfomapLeafIteratorPhysical.begin: function (self, *args)
 infomap.InfomapLeafIteratorPhysical.begin_child: function (self, *args)
@@ -473,7 +464,6 @@ infomap.InfomapLeafIteratorPhysical.parent: attribute
 infomap.InfomapLeafIteratorPhysical.path: attribute
 infomap.InfomapLeafIteratorPhysical.physicalId: attribute
 infomap.InfomapLeafIteratorPhysical.previous: attribute
-infomap.InfomapLeafIteratorPhysical.releaseChildren: function (self)
 infomap.InfomapLeafIteratorPhysical.remove: function (self, removeChildren)
 infomap.InfomapLeafIteratorPhysical.replaceChildrenWithGrandChildren: function (self)
 infomap.InfomapLeafIteratorPhysical.replaceChildrenWithOneNode: function (self)
@@ -486,7 +476,6 @@ infomap.InfomapLeafIteratorPhysical.stateNodes: attribute
 infomap.InfomapLeafIteratorPhysical.stepForward: function (self)
 infomap.InfomapLeafIteratorPhysical.thisown: attribute
 infomap.InfomapLeafIteratorPhysical: class
-infomap.InfomapLeafModuleIterator.addChild: function (self, child)
 infomap.InfomapLeafModuleIterator.addOutEdge: function (self, target, flow)
 infomap.InfomapLeafModuleIterator.begin: function (self, *args)
 infomap.InfomapLeafModuleIterator.begin_child: function (self, *args)
@@ -554,7 +543,6 @@ infomap.InfomapLeafModuleIterator.parent: attribute
 infomap.InfomapLeafModuleIterator.path: attribute
 infomap.InfomapLeafModuleIterator.physicalId: attribute
 infomap.InfomapLeafModuleIterator.previous: attribute
-infomap.InfomapLeafModuleIterator.releaseChildren: function (self)
 infomap.InfomapLeafModuleIterator.remove: function (self, removeChildren)
 infomap.InfomapLeafModuleIterator.replaceChildrenWithGrandChildren: function (self)
 infomap.InfomapLeafModuleIterator.replaceChildrenWithOneNode: function (self)

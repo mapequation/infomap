@@ -46,6 +46,7 @@ void initPartitionFromFile(infomap::InfomapBase& im, const std::string& filename
 
 using infomap::InfomapWrapper;
 using infomap::InfoNode;
+using infomap::NodePtr;
 
 using EdgeKey = std::pair<unsigned int, unsigned int>;
 
@@ -1581,12 +1582,12 @@ TEST_CASE("Per-level aggregation survives a module with both kinds of child [fas
   auto* nestedLeafA = new InfoNode({}, 2);
   auto* nestedLeafB = new InfoNode({}, 3);
 
-  root.addChild(module);
+  root.addChild(NodePtr(module));
   // Sub-module first, then the leaf: the order that used to crash.
-  module->addChild(subModule);
-  module->addChild(leafBeside);
-  subModule->addChild(nestedLeafA);
-  subModule->addChild(nestedLeafB);
+  module->addChild(NodePtr(subModule));
+  module->addChild(NodePtr(leafBeside));
+  subModule->addChild(NodePtr(nestedLeafA));
+  subModule->addChild(NodePtr(nestedLeafB));
 
   std::vector<infomap::PerLevelStat> levels;
   CHECK_NOTHROW(levels = infomap::perLevelCodelength(root));
@@ -1598,15 +1599,6 @@ TEST_CASE("Per-level aggregation survives a module with both kinds of child [fas
   for (const auto& level : levels)
     totalLeaves += level.numLeafNodes;
   CHECK(totalLeaves == 3);
-
-  root.releaseChildren();
-  module->releaseChildren();
-  subModule->releaseChildren();
-  delete nestedLeafA;
-  delete nestedLeafB;
-  delete subModule;
-  delete leafBeside;
-  delete module;
 }
 
 TEST_CASE("InfoNode hierarchy mutations preserve parentage and child order [fast][core][partition][tree]")
@@ -1616,9 +1608,9 @@ TEST_CASE("InfoNode hierarchy mutations preserve parentage and child order [fast
   auto* childA = new InfoNode({}, 10);
   auto* childB = new InfoNode({}, 20);
   auto* childC = new InfoNode({}, 30);
-  root.addChild(childA);
-  root.addChild(childB);
-  root.addChild(childC);
+  root.addChild(NodePtr(childA));
+  root.addChild(NodePtr(childB));
+  root.addChild(NodePtr(childC));
 
   CHECK(root.childDegree() == 3);
   CHECK(childStateIds(root) == std::vector<unsigned int> { 10, 20, 30 });
@@ -1635,46 +1627,19 @@ TEST_CASE("InfoNode hierarchy mutations preserve parentage and child order [fast
   CHECK(childB->parent() == &root);
   CHECK(childC->parent() == &root);
 
-  root.releaseChildren();
+  const auto children = root.takeChildren();
+  CHECK(children.size() == 3);
   CHECK(root.childDegree() == 0);
   CHECK(root.firstChild() == nullptr);
   CHECK(root.lastChild() == nullptr);
-
-  delete childA;
-  delete childB;
-  delete childC;
 
   auto* rebuiltA = new InfoNode({}, 40);
   auto* rebuiltB = new InfoNode({}, 50);
-  root.addChild(rebuiltA);
-  root.addChild(rebuiltB);
+  root.addChild(NodePtr(rebuiltA));
+  root.addChild(NodePtr(rebuiltB));
 
   CHECK(root.childDegree() == 2);
   CHECK(childStateIds(root) == std::vector<unsigned int> { 40, 50 });
-}
-
-TEST_CASE("InfoNode releaseChildren detaches active children without deleting them [fast][core][partition][tree][ownership]")
-{
-  InfoNode root;
-  auto* childA = new InfoNode({}, 10);
-  auto* childB = new InfoNode({}, 20);
-  root.addChild(childA);
-  root.addChild(childB);
-
-  root.releaseChildren();
-
-  CHECK(root.childDegree() == 0);
-  CHECK(root.firstChild() == nullptr);
-  CHECK(root.lastChild() == nullptr);
-  CHECK(childA->stateId == 10);
-  CHECK(childB->stateId == 20);
-  CHECK(childA->parent() == &root);
-  CHECK(childB->parent() == &root);
-  CHECK(childA->next() == childB);
-  CHECK(childB->previous() == childA);
-
-  delete childA;
-  delete childB;
 }
 
 // With an engine of the host, coarse-tuning searches every module again. The standard engine
@@ -1727,8 +1692,8 @@ TEST_CASE("Reinitializing a network clears collapsed root children [fast][core][
 TEST_CASE("InfoNode deleteChildren also clears collapsed children [fast][core][partition][tree]")
 {
   InfoNode root;
-  root.addChild(new InfoNode({}, 10));
-  root.addChild(new InfoNode({}, 20));
+  root.addChild(NodePtr(new InfoNode({}, 10)));
+  root.addChild(NodePtr(new InfoNode({}, 20)));
 
   CHECK(root.collapseChildren() == 2);
   CHECK(root.childDegree() == 0);
@@ -1747,11 +1712,11 @@ TEST_CASE("InfoNode deleteChildren also clears collapsed children [fast][core][p
 TEST_CASE("InfoNode deleteChildren clears both active and collapsed child chains [fast][core][partition][tree][ownership]")
 {
   InfoNode root;
-  root.addChild(new InfoNode({}, 10));
-  root.addChild(new InfoNode({}, 20));
+  root.addChild(NodePtr(new InfoNode({}, 10)));
+  root.addChild(NodePtr(new InfoNode({}, 20)));
 
   CHECK(root.collapseChildren() == 2);
-  root.addChild(new InfoNode({}, 30));
+  root.addChild(NodePtr(new InfoNode({}, 30)));
 
   root.deleteChildren();
 
@@ -1780,8 +1745,8 @@ TEST_CASE("A copy of an InfoNode is not in the tree [fast][core][partition][tree
   auto* module = new InfoNode({}, 2);
   auto* after = new InfoNode({}, 3);
   for (InfoNode* child : { before, module, after })
-    root.addChild(child);
-  module->addChild(new InfoNode({}, 4));
+    root.addChild(NodePtr(child));
+  module->addChild(NodePtr(new InfoNode({}, 4)));
 
   {
     const InfoNode copy(*module);
@@ -1804,8 +1769,8 @@ TEST_CASE("A copy of an InfoNode is not in the tree [fast][core][partition][tree
 TEST_CASE("A copy of an InfoNode does not have the collapsed children [fast][core][partition][tree]")
 {
   InfoNode source;
-  source.addChild(new InfoNode({}, 10));
-  source.addChild(new InfoNode({}, 20));
+  source.addChild(NodePtr(new InfoNode({}, 10)));
+  source.addChild(NodePtr(new InfoNode({}, 20)));
 
   CHECK(source.collapseChildren() == 2);
   CHECK(source.childDegree() == 0);
@@ -1828,12 +1793,12 @@ TEST_CASE("InfoNode replace mutations preserve flattened tree structure [fast][c
   InfoNode root;
   auto* moduleA = new InfoNode({}, 100);
   auto* moduleB = new InfoNode({}, 200);
-  root.addChild(moduleA);
-  root.addChild(moduleB);
-  moduleA->addChild(new InfoNode({}, 1));
-  moduleA->addChild(new InfoNode({}, 2));
-  moduleB->addChild(new InfoNode({}, 3));
-  moduleB->addChild(new InfoNode({}, 4));
+  root.addChild(NodePtr(moduleA));
+  root.addChild(NodePtr(moduleB));
+  moduleA->addChild(NodePtr(new InfoNode({}, 1)));
+  moduleA->addChild(NodePtr(new InfoNode({}, 2)));
+  moduleB->addChild(NodePtr(new InfoNode({}, 3)));
+  moduleB->addChild(NodePtr(new InfoNode({}, 4)));
 
   CHECK(root.childDegree() == 2);
   CHECK(moduleA->childDegree() == 2);
@@ -1861,11 +1826,11 @@ TEST_CASE("InfoNode replaceWithChildren reparents a middle child chain before de
   auto* before = new InfoNode({}, 10);
   auto* module = new InfoNode({}, 20);
   auto* after = new InfoNode({}, 30);
-  root.addChild(before);
-  root.addChild(module);
-  root.addChild(after);
-  module->addChild(new InfoNode({}, 1));
-  module->addChild(new InfoNode({}, 2));
+  root.addChild(NodePtr(before));
+  root.addChild(NodePtr(module));
+  root.addChild(NodePtr(after));
+  module->addChild(NodePtr(new InfoNode({}, 1)));
+  module->addChild(NodePtr(new InfoNode({}, 2)));
 
   CHECK(module->replaceWithChildren() == 1);
 
@@ -1911,13 +1876,13 @@ TEST_CASE("InfoNode liftChildrenIntoParent is exactly reversible and commits lik
   auto* before = new InfoNode({}, 10);
   auto* module = new InfoNode({}, 20);
   auto* after = new InfoNode({}, 30);
-  root.addChild(before);
-  root.addChild(module);
-  root.addChild(after);
+  root.addChild(NodePtr(before));
+  root.addChild(NodePtr(module));
+  root.addChild(NodePtr(after));
   auto* first = new InfoNode({}, 1);
   auto* second = new InfoNode({}, 2);
-  module->addChild(first);
-  module->addChild(second);
+  module->addChild(NodePtr(first));
+  module->addChild(NodePtr(second));
 
   infomap::LiftedModule lifted = module->liftChildrenIntoParent();
   CHECK(root.childDegree() == 4);
@@ -1957,15 +1922,15 @@ TEST_CASE("InfoNode takes over the children of other modules in order and is ren
   auto makeModule = [](unsigned int stateId, std::vector<unsigned int> children) {
     auto* module = new InfoNode({}, stateId);
     for (auto child : children)
-      module->addChild(new InfoNode({}, child));
+      module->addChild(NodePtr(new InfoNode({}, child)));
     return module;
   };
   auto* before = makeModule(10, { 1, 2 });
   auto* kept = makeModule(20, { 3, 4, 5 });
   auto* after = makeModule(30, { 6 });
   auto* neighbour = makeModule(40, { 7 });
-  root.addChild(kept);
-  root.addChild(neighbour);
+  root.addChild(NodePtr(kept));
+  root.addChild(NodePtr(neighbour));
   kept->addOutEdge(*neighbour, 0.5);
   kept->codelength = 2.0;
   kept->physicalNodes.emplace_back(1, 0.1);
@@ -2009,9 +1974,9 @@ TEST_CASE("InfoNode liftChildrenIntoParent handles first, last and only children
     InfoNode root;
     auto* module = new InfoNode({}, 20);
     auto* after = new InfoNode({}, 30);
-    root.addChild(module);
-    root.addChild(after);
-    module->addChild(new InfoNode({}, 1));
+    root.addChild(NodePtr(module));
+    root.addChild(NodePtr(after));
+    module->addChild(NodePtr(new InfoNode({}, 1)));
 
     infomap::LiftedModule lifted = module->liftChildrenIntoParent();
     CHECK(childStateIds(root) == std::vector<unsigned int> { 1, 30 });
@@ -2024,10 +1989,10 @@ TEST_CASE("InfoNode liftChildrenIntoParent handles first, last and only children
     InfoNode root;
     auto* before = new InfoNode({}, 10);
     auto* module = new InfoNode({}, 20);
-    root.addChild(before);
-    root.addChild(module);
-    module->addChild(new InfoNode({}, 1));
-    module->addChild(new InfoNode({}, 2));
+    root.addChild(NodePtr(before));
+    root.addChild(NodePtr(module));
+    module->addChild(NodePtr(new InfoNode({}, 1)));
+    module->addChild(NodePtr(new InfoNode({}, 2)));
 
     infomap::LiftedModule lifted = module->liftChildrenIntoParent();
     CHECK(childStateIds(root) == std::vector<unsigned int> { 10, 1, 2 });
@@ -2040,9 +2005,9 @@ TEST_CASE("InfoNode liftChildrenIntoParent handles first, last and only children
     // An only child: the parent becomes a leaf module.
     InfoNode root;
     auto* module = new InfoNode({}, 20);
-    root.addChild(module);
-    module->addChild(new InfoNode({}, 1));
-    module->addChild(new InfoNode({}, 2));
+    root.addChild(NodePtr(module));
+    module->addChild(NodePtr(new InfoNode({}, 1)));
+    module->addChild(NodePtr(new InfoNode({}, 2)));
 
     infomap::LiftedModule lifted = module->liftChildrenIntoParent();
     CHECK(root.childDegree() == 2);
@@ -2109,10 +2074,10 @@ TEST_CASE("A NodePtr owns a node until it is in a tree, and again when it is tak
 {
   // The address sanitizer sees a node that is destroyed twice, or not at all
   InfoNode root;
-  InfoNode& module = root.addChild(infomap::NodePtr(new InfoNode({}, 10)));
-  module.addChild(infomap::NodePtr(new InfoNode({}, 1)));
-  module.addChild(infomap::NodePtr(new InfoNode({}, 2)));
-  const infomap::NodePtr unused(new InfoNode({}, 3));
+  InfoNode& module = root.addChild(NodePtr(new InfoNode({}, 10)));
+  module.addChild(NodePtr(new InfoNode({}, 1)));
+  module.addChild(NodePtr(new InfoNode({}, 2)));
+  const NodePtr unused(new InfoNode({}, 3));
 
   auto children = module.takeChildren();
   REQUIRE(children.size() == 2);
@@ -2126,8 +2091,8 @@ TEST_CASE("InfoNode remove documents current child-chain ownership semantics [fa
 {
   InfoNode deleteRoot;
   auto* deletingParent = new InfoNode({}, 10);
-  deletingParent->addChild(new InfoNode({}, 11));
-  deleteRoot.addChild(deletingParent);
+  deletingParent->addChild(NodePtr(new InfoNode({}, 11)));
+  deleteRoot.addChild(NodePtr(deletingParent));
 
   deletingParent->remove(false);
 
@@ -2137,8 +2102,8 @@ TEST_CASE("InfoNode remove documents current child-chain ownership semantics [fa
   InfoNode detachRoot;
   auto* detachingParent = new InfoNode({}, 20);
   auto* detachedChild = new InfoNode({}, 21);
-  detachingParent->addChild(detachedChild);
-  detachRoot.addChild(detachingParent);
+  detachingParent->addChild(NodePtr(detachedChild));
+  detachRoot.addChild(NodePtr(detachingParent));
 
   detachingParent->remove(true);
 

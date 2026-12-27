@@ -345,6 +345,8 @@ public:
 
   InfoNode& operator=(const InfoNode&) = delete;
 
+  ~InfoNode() = default; // Declared for the bindings, which destroy the nodes they create
+
   // ---------------------------- Getters ----------------------------
 
   unsigned int getMetaData(unsigned int dimension = 0) noexcept;
@@ -593,11 +595,6 @@ public:
    */
   void removeModulesOf(const std::vector<InfoNode*>& leafNodes);
 #endif
-
-  // For the bindings, which have no NodePtr. The node takes over the child, and lets go of its
-  // children without destroying them.
-  void addChild(InfoNode* child) noexcept;
-  void releaseChildren() noexcept { m_children.release(); }
 
   /**
    * If not already having a single child, replace children
