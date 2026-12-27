@@ -56,10 +56,10 @@ class InfomapOptimizer : public InfomapOptimizerBase {
   using DeltaFlowDataType = typename Objective::DeltaFlowDataType;
 
 public:
-  void init(InfomapBase* infomap) override
+  void init(InfomapBase* infomap, const Config& objectiveConfig) override
   {
     m_infomap = infomap;
-    m_objective.init(infomap->getConfig());
+    m_objective.init(objectiveConfig);
     m_innerParallelMoveSweep = 0;
   }
 

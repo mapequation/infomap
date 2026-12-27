@@ -752,7 +752,7 @@ void InfomapBase::hierarchicalPartition()
 
           module.replaceChildrenWithGrandChildren();
 
-          auto& subInfomap = getSubInfomap(module).initNetwork(module);
+          auto& subInfomap = makeSubInfomap(module).initNetwork(module);
 
           subInfomap.initPartition(modules);
 
@@ -1565,7 +1565,7 @@ unsigned int InfomapBase::fineTune()
 
 unsigned int InfomapBase::findSubModules(InfoNode& module, unsigned int* subModules)
 {
-  InfomapBase& subInfomap = getCoarseTuneSubInfomap(module)
+  InfomapBase& subInfomap = makeCoarseTuneSubInfomap(module)
                                 .setTwoLevel(true)
                                 .setTuneIterationLimit(1);
   // Free the sub-Infomap on interrupt before unwinding.
@@ -1801,7 +1801,7 @@ InfomapBase::SuperModuleSearch InfomapBase::searchSuperModules(bool onlyLinkedMo
   if (shouldMuteNestedMainRun)
     Log::setSilent(true);
   InfoNode tmp(m_root.data); // Temporary owner for the super Infomap instance
-  auto& superInfomap = getSuperInfomap(tmp)
+  auto& superInfomap = makeSuperInfomap(tmp)
                            .setTwoLevel(true);
   superInfomap.initNetwork(m_root, true, leaveOutUnlinked); //.initSuperNetwork();
   // No interrupt catch needed: local `tmp` owns the super-Infomap, so
@@ -2588,7 +2588,7 @@ void InfomapBase::partitionModule(InfoNode& module, unsigned int level, detail::
   double oldModuleCodelength = module.codelength;
 
   faultinjection::inject(faultinjection::Site::RecursiveSubNetwork);
-  auto& subInfomap = getSubInfomap(module)
+  auto& subInfomap = makeSubInfomap(module)
                          .initNetwork(module);
   // Run two-level partition + find hierarchically super modules (skip recursion).
   // Contain an interrupt from the sub-run so it can't escape the enclosing
@@ -2770,7 +2770,58 @@ void InfomapBase::writeResult(int trial)
   writeOutputArtifacts(*this, m_network, OutputPhase::AfterPartition, trial);
 }
 
-void InfomapBase::initOptimizer(bool forceNoMemory)
+InfomapBase::InfomapBase(const InfomapBase& parent, const Config& conf)
+    : InfomapConfig<InfomapBase>(conf),
+      m_isMain(false),
+      m_interruptCallback(parent.m_interruptCallback),
+      m_interruptUserData(parent.m_interruptUserData),
+      m_ownerThreadId(parent.m_ownerThreadId)
+{
+  // The root has no pool of its own but may allocate from this one
+  m_root.m_pool = &m_nodePool;
+  m_rand = parent.m_rand;
+  m_rand.seed(engineSeed(conf));
+  inheritRuntimeContext(parent);
+}
+
+InfomapBase& InfomapBase::makeSubInfomap(InfoNode& module, const Config& conf) const
+{
+  std::unique_ptr<InfomapBase> subInfomap(new InfomapBase(*this, conf));
+  subInfomap->initOptimizer();
+  // The entropy bias correction is based on the size of the whole network
+  subInfomap->objective().setSampleSize(objective().sampleSize());
+  // Its network is built from the edges of this instance's nodes
+  subInfomap->m_virtualLeafEdges = m_virtualLeafEdges;
+  return module.setInfomap(std::move(subInfomap));
+}
+
+InfomapBase& InfomapBase::makeCoarseTuneSubInfomap(InfoNode& module) const
+{
+  Config conf = forSubInfomap();
+#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
+  if (lossy && isLossyNoiseModule(module)) {
+    conf.lossy = false;
+    // The lossy objective does not apply it
+    conf.entropyBiasCorrection = false;
+  }
+#endif
+  return makeSubInfomap(module, conf);
+}
+
+InfomapBase& InfomapBase::makeSuperInfomap(InfoNode& owner) const
+{
+  std::unique_ptr<InfomapBase> superInfomap(new InfomapBase(*this, forSuperInfomap()));
+  // The search moves whole modules, so it needs no objective for memory or meta data, and it
+  // counts no teleportation. It minimises the index codelength of this instance, which its
+  // codelength is compared with, so the rest of the objective is set up alike.
+  superInfomap->m_optimizer = std::make_unique<InfomapOptimizer<BiasedMapEquation>>();
+  superInfomap->m_optimizer->init(superInfomap.get(), Config());
+  superInfomap->objective().setSampleSize(objective().sampleSize());
+  superInfomap->objective().setParameters(objective().parameters());
+  return owner.setInfomap(std::move(superInfomap));
+}
+
+void InfomapBase::initOptimizer()
 {
   // The value-member root is never pool-freed (isRoot() guards every free path),
   // but it can allocate (e.g. the middle node in replaceChildrenWithOneNode), so
@@ -2813,7 +2864,7 @@ void InfomapBase::initOptimizer(bool forceNoMemory)
 #endif
   if (haveMetaData()) {
     m_optimizer = std::make_unique<InfomapOptimizer<MetaMapEquation>>();
-  } else if (haveMemory() && !forceNoMemory) {
+  } else if (haveMemory()) {
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
     if (isRegularizedMultilayerFlow()) {
       m_optimizer = std::make_unique<InfomapOptimizer<RegularizedMultilayerMapEquation>>();
@@ -2834,7 +2885,7 @@ void InfomapBase::initOptimizer(bool forceNoMemory)
     m_optimizer = std::make_unique<InfomapOptimizer<BiasedMapEquation>>();
 #endif
   }
-  m_optimizer->init(this);
+  m_optimizer->init(this, *this);
 }
 
 } // namespace infomap

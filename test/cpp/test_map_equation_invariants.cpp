@@ -405,12 +405,12 @@ TEST_CASE("Entropy-corrected sub- and super-searches charge their own nodes (rep
 
   InfoNode& triangle = *im.root().firstChild;
   REQUIRE(triangle.childDegree() == 3);
-  auto& subInfomap = im.getSubInfomap(triangle).initNetwork(triangle);
+  auto& subInfomap = im.makeSubInfomap(triangle).initNetwork(triangle);
   checkPinned(subInfomap, { 0, 0, 0 });
   checkPinned(subInfomap, { 0, 0, 1 });
 
   InfoNode superOwner(im.root().data);
-  auto& superInfomap = im.getSuperInfomap(superOwner).initNetwork(im.root(), true);
+  auto& superInfomap = im.makeSuperInfomap(superOwner).initNetwork(im.root(), true);
   checkPinned(superInfomap, { 0, 0 });
   checkPinned(superInfomap, { 0, 1 });
 }

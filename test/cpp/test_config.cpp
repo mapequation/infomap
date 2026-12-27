@@ -421,6 +421,41 @@ TEST_CASE("Config fingerprint ignores presentation output options [fast][core][c
   CHECK(infomap::canonicalConfigJson(base).find("\"seed\":7") != std::string::npos);
 }
 
+TEST_CASE("A search in a part of the tree takes over every setting except those named here [fast][core][config]")
+{
+  // Every setting in the canonical JSON that can be given is given with another value than its
+  // default, so a setting that a sub-Infomap loses shows up as a change
+  Config config;
+  config.recordedTeleportation = config.teleportToNodes = config.noSelfLinks = true;
+  config.markovTime = 2;
+  config.minimumCodelengthImprovement = 1e-3;
+  config.minimumSingleNodeCodelengthImprovement = 1e-4;
+  config.minimumRelativeTuneIterationImprovement = 1e-2;
+  config.randomizeCoreLoopLimit = config.noCoarseTune = config.preferModularSolution = true;
+  config.numRandomMoves = config.maxDegreeForRandomMoves = 7;
+  config.variableMarkovTimeMinLocalScale = 3;
+  config.seedToRandomNumberGenerator = 7;
+  config.coreLoopLimit = config.levelAggregationLimit = config.tuneIterationLimit = 3;
+  config.onlySuperModules = true;
+  config.fastHierarchicalSolution = 2;
+  config.preferredNumberOfModules = 4;
+  config.preferredNumberOfLevels = 5;
+  config.preferredNumberOfLevelsStrength = 6;
+
+  Config expected = config;
+  expected.preferredNumberOfModules = 0;
+  CHECK(infomap::canonicalConfigJson(config.forSubInfomap()) == infomap::canonicalConfigJson(expected));
+
+  const Config defaults;
+  expected.coreLoopLimit = defaults.coreLoopLimit;
+  expected.levelAggregationLimit = expected.tuneIterationLimit = 0;
+  expected.onlySuperModules = false;
+  expected.fastHierarchicalSolution = 0;
+  expected.preferredNumberOfLevels = 0;
+  expected.preferredNumberOfLevelsStrength = defaults.preferredNumberOfLevelsStrength;
+  CHECK(infomap::canonicalConfigJson(config.forSuperInfomap()) == infomap::canonicalConfigJson(expected));
+}
+
 TEST_CASE("Config fingerprint ignores the input path [fast][core][config][cli]")
 {
   // Input identity is captured by the input fingerprint, not the config

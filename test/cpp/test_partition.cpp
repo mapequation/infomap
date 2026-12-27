@@ -1740,7 +1740,7 @@ TEST_CASE("A copy of an InfoNode has no sub-Infomap and keeps the meta data [fas
   InfoNode module;
   CHECK_FALSE(module.hasInfomap());
   module.ensureExtras().metaData = { 3 };
-  module.setInfomap(new InfomapWrapper(infomap::test::defaultFlags()));
+  module.setInfomap(std::make_unique<InfomapWrapper>(infomap::test::defaultFlags()));
   CHECK(module.hasInfomap());
 
   InfoNode copy(module);
@@ -1748,7 +1748,7 @@ TEST_CASE("A copy of an InfoNode has no sub-Infomap and keeps the meta data [fas
   CHECK(copy.getMetaData() == 3);
 
   InfoNode assigned;
-  assigned.setInfomap(new InfomapWrapper(infomap::test::defaultFlags()));
+  assigned.setInfomap(std::make_unique<InfomapWrapper>(infomap::test::defaultFlags()));
   assigned = module;
   CHECK_FALSE(assigned.hasInfomap());
   CHECK(assigned.getMetaData() == 3);
@@ -2669,7 +2669,7 @@ TEST_CASE("Every trial is reproducible from the seed reported for it [fast][core
   SUBCASE("the contract survives a base seed wider than the engine")
   {
     // Every route into the RNG takes unsigned int (BasicRandom's constructor,
-    // Random::seed from reseed and from setNonMainConfig), so the engine only
+    // Random::seed from reseed and from a sub-Infomap), so the engine only
     // ever sees the low 32 bits of Config::seedToRandomNumberGenerator. Where
     // that field is wider, the narrowing has to stay uniform, or the seed a run
     // reports would name a trial it cannot reproduce.
