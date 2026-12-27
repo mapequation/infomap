@@ -460,7 +460,7 @@ class Result(_ResultWritersMixin):
         # The input graph's own node labels, of any type. Captured like the
         # names: the engine's mapping is replaced when another graph is added.
         object.__setattr__(self, "_labels", _captured_labels(engine))
-        object.__setattr__(self, "_have_memory", core.haveMemory())
+        object.__setattr__(self, "_have_memory", core.getConfig().haveMemory())
         # Captured eagerly so a Result is a stable artifact: exporters read the
         # directedness off the snapshot, not the live engine. Derived from the
         # effective flow model, not the --directed CLI bool, so
@@ -468,7 +468,9 @@ class Result(_ResultWritersMixin):
         # export directed graphs just like ``directed=True`` does. It follows
         # the clustering, like the .ftree and JSON headers: ``undirdir`` has
         # undirected flow but is clustered as directed, so it exports directed.
-        object.__setattr__(self, "_directed", not core.isUndirectedClustering())
+        object.__setattr__(
+            self, "_directed", not core.getConfig().isUndirectedClustering()
+        )
         # Eager scalar metrics (O(1), no tree traversal).
         object.__setattr__(self, "_codelength", core.codelength())
         object.__setattr__(self, "_num_top_modules", core.numTopModules())
@@ -525,7 +527,7 @@ class Result(_ResultWritersMixin):
     def _tree_iterator(core, level: int, states: bool):
         """Mirror :meth:`Infomap.get_tree`: physical tree for higher-order
         networks unless ``states`` is requested."""
-        if core.haveMemory() and not states:
+        if core.getConfig().haveMemory() and not states:
             return core.iterTreePhysical(level)
         return core.iterTree(level)
 

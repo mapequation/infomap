@@ -10,7 +10,6 @@
 \alias{$,_p_infomap__InfoEdge-method}
 \alias{$,_p_infomap__InfoNode-method}
 \alias{$,_p_infomap__InfomapBase-method}
-\alias{$,_p_infomap__InfomapConfigT_infomap__InfomapBase_t-method}
 \alias{$,_p_infomap__InfomapIterator-method}
 \alias{$,_p_infomap__InfomapIteratorPhysical-method}
 \alias{$,_p_infomap__InfomapLeafIterator-method}

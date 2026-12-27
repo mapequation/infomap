@@ -321,7 +321,7 @@ void checkKeepsPartition(infomap::InfomapWrapper& im, const Options& options, co
       compared.emplace_back(&it->second, &leaf.path);
   }
 
-  const size_t maxDepth = im.twoLevel ? 1 : static_cast<size_t>(-1);
+  const size_t maxDepth = im.getConfig().twoLevel ? 1 : static_cast<size_t>(-1);
   for (size_t i = 0; i < compared.size(); ++i) {
     for (size_t j = i + 1; j < compared.size(); ++j) {
       const auto givenDepth = std::min(maxDepth, sharedDepth(*compared[i].first, *compared[j].first));
@@ -412,7 +412,7 @@ std::vector<Leaf> flattened(const std::vector<Leaf>& leaves, bool toTopModules)
 // more, which keeps a super level without comparing it with its top modules flat.
 void checkFlattenings(const Options& options, const std::string& networkPath, const std::vector<Leaf>& leaves, const infomap::InfomapWrapper& im)
 {
-  if (options.noInfomap || options.hard || im.twoLevel || options.fastLevels >= 2)
+  if (options.noInfomap || options.hard || im.getConfig().twoLevel || options.fastLevels >= 2)
     return;
   const double hierarchy = im.codelength();
   const double slack = 1e-9 * std::max(1.0, std::abs(hierarchy));
@@ -455,7 +455,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
   std::unique_ptr<infomap::InfomapWrapper> owner;
   try {
     owner = std::make_unique<infomap::InfomapWrapper>(options.flags + " -c " + clusterFile.path);
-    owner->clusterDataIsHard = options.hard;
+    owner->getConfig().clusterDataIsHard = options.hard;
     owner->readInputData(networkFile.path);
   } catch (const std::exception&) { // NOLINT(bugprone-empty-catch)
     // A rejected option combination for this network: not what this target is for.

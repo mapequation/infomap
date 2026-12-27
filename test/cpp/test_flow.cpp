@@ -524,7 +524,7 @@ InnerParallelThresholdRun runInnerParallelThresholdNetwork(
 
   const auto report = nlohmann::json::parse(infomap::test::readTextFile(reportPath));
   std::remove(reportPath.c_str());
-  return { im.getModules(1, im.haveMemory()), im.codelength(), im.getIndexCodelength(), report.at("threads_used").get<unsigned long>() };
+  return { im.getModules(1, im.getConfig().haveMemory()), im.codelength(), im.getIndexCodelength(), report.at("threads_used").get<unsigned long>() };
 }
 
 TEST_CASE("Recorded teleportation stays stable across trial counts for the directed fixture [fast][core][flow]")
@@ -2129,8 +2129,8 @@ void checkLeafEdgesAreThoseOfTheListedLinks(InfomapWrapper& im)
   im.network().forEachLink([&](unsigned int source, unsigned int target, double, double flow) {
     if (source == target)
       return;
-    outLinks[source].push_back({ leaves[target]->stateId, flow * im.markovTime });
-    inLinks[target].push_back({ leaves[source]->stateId, flow * im.markovTime });
+    outLinks[source].push_back({ leaves[target]->stateId, flow * im.getConfig().markovTime });
+    inLinks[target].push_back({ leaves[source]->stateId, flow * im.getConfig().markovTime });
   });
 
   infomap::InfomapBase::EdgeScratch scratch;
@@ -2479,7 +2479,7 @@ TEST_CASE("undirected flow on state input that is not multilayer warns about mem
       InfomapWrapper im("--seed 1 --num-trials 1 --no-file-output --flow-model " + model);
       addInput(im);
       im.run();
-      CHECK(std::string(flowModelToString(im.flowModel)) == model);
+      CHECK(std::string(flowModelToString(im.getConfig().flowModel)) == model);
     }
     return captured.str().find(warning) != std::string::npos;
   };

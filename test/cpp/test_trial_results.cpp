@@ -122,8 +122,8 @@ TEST_CASE("Shard run emits trial-results JSON and best-tree file; --no-final-out
     // Set output directory explicitly so library mode writes tree files to CWD.
     // adaptDefaults sets noFileOutput=true when outDirectory is empty in non-CLI
     // mode, so we override both after construction.
-    im.outDirectory = "./";
-    im.noFileOutput = false;
+    im.getConfig().outDirectory = "./";
+    im.getConfig().noFileOutput = false;
     // Two-triangle network: nodes 0-2 and 3-5.
     im.addLink(0, 1);
     im.addLink(1, 2);

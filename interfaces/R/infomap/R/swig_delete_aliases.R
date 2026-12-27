@@ -11,9 +11,6 @@ delete_infomap__FlowData <- function(obj) delete_FlowData(obj)
 delete_infomap__FlowModel <- function(obj) delete_FlowModel(obj)
 delete_infomap__InfoEdge <- function(obj) delete_InfoEdge(obj)
 delete_infomap__InfomapBase <- function(obj) delete_InfomapBase(obj)
-delete_infomap__InfomapConfigT_infomap__InfomapBase_t <- function(obj) {
-  delete_InfomapConfigInfomapBase(obj)
-}
 delete_infomap__InfomapIterator <- function(obj) delete_InfomapIterator(obj)
 delete_infomap__InfomapIteratorPhysical <- function(obj) {
   delete_InfomapIteratorPhysical(obj)
