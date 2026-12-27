@@ -8,16 +8,11 @@
  ******************************************************************************/
 
 #include "PartitionSearch.h"
-#include "InfomapOptimizer.h"
 #include "SearchLog.h"
-#include "../core/BiasedMapEquation.h"
-#include "../core/LossyMapEquation.h"
-#include "../core/MemMapEquation.h"
-#include "../core/MetaMapEquation.h"
-#include "../core/RegularizedMultilayerMapEquation.h"
 #include "../utils/Console.h"
 #include "../utils/infomath.h"
 
+#include <algorithm>
 #include <memory>
 #include <stdexcept>
 #include <string>
@@ -75,8 +70,7 @@ std::unique_ptr<PartitionSearch> PartitionSearch::makeSuperSearch() const
   // The search moves whole modules, so it needs no objective for memory or meta data, and it
   // counts no teleportation. It minimises the index codelength of this search, which its
   // codelength is compared with, so the rest of the objective is set up alike.
-  search->m_optimizer = std::make_unique<InfomapOptimizer<BiasedMapEquation>>();
-  search->m_optimizer->init(search.get(), Config());
+  search->m_optimizer = makeOptimizer(*search, Config());
   search->objective().setSampleSize(objective().sampleSize());
   search->objective().setParameters(objective().parameters());
   return search;
@@ -123,30 +117,7 @@ void PartitionSearch::initOptimizer()
       throw std::runtime_error("--lossy requires undirected flow");
   }
 #endif
-  if (m_config.haveMetaData()) {
-    m_optimizer = std::make_unique<InfomapOptimizer<MetaMapEquation>>();
-  } else if (m_config.haveMemory()) {
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
-    if (m_config.isRegularizedMultilayerFlow()) {
-      m_optimizer = std::make_unique<InfomapOptimizer<RegularizedMultilayerMapEquation>>();
-    } else {
-      m_optimizer = std::make_unique<InfomapOptimizer<MemMapEquation>>();
-    }
-#else
-    m_optimizer = std::make_unique<InfomapOptimizer<MemMapEquation>>();
-#endif
-  } else {
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-    if (m_config.lossy) {
-      m_optimizer = std::make_unique<InfomapOptimizer<LossyMapEquation>>();
-    } else {
-      m_optimizer = std::make_unique<InfomapOptimizer<BiasedMapEquation>>();
-    }
-#else
-    m_optimizer = std::make_unique<InfomapOptimizer<BiasedMapEquation>>();
-#endif
-  }
-  m_optimizer->init(this, m_config);
+  m_optimizer = makeOptimizer(*this, m_config);
 }
 
 std::string PartitionSearch::codelengthText() const
@@ -179,16 +150,9 @@ unsigned int PartitionSearch::maxTreeDepth() const
   return maxDepth;
 }
 
-unsigned int PartitionSearch::calculateNumNonTrivialTopModules() const
+unsigned int PartitionSearch::countTopModulesOfManyNodes() const
 {
-  if (m_root.childDegree() == 1)
-    return 0;
-  unsigned int numNonTrivialTopModules = 0;
-  for (auto& module : m_root) {
-    if (module.childDegree() > 1)
-      ++numNonTrivialTopModules;
-  }
-  return numNonTrivialTopModules;
+  return static_cast<unsigned int>(std::count_if(m_root.begin_child(), m_root.end_child(), [](const InfoNode& module) { return module.childDegree() > 1; }));
 }
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION

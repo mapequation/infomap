@@ -130,12 +130,10 @@ void LossyMapEquation::addToSums(const LossyTerms& module, double sign)
 
 void LossyMapEquation::collectNoiseModules(const std::vector<ModuleFlowData>& moduleFlowData,
                                            const std::vector<unsigned int>& moduleMembers,
-                                           std::vector<unsigned int>& noiseModules,
-                                           unsigned int maxCount) const
+                                           std::vector<unsigned int>& noiseModules) const
 {
+  constexpr unsigned int maxCount = 4;
   noiseModules.clear();
-  if (maxCount == 0)
-    return;
   const auto numModules = static_cast<unsigned int>(std::min(moduleMembers.size(), m_modules.size()));
   for (unsigned int i = 0; i < numModules; ++i) {
     if (moduleMembers[i] != 0 && m_modules[i].correction > 0.0)

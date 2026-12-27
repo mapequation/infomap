@@ -6,7 +6,7 @@
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
 #include "core/RegularizedMultilayerMapEquation.h"
 #endif
-#include "search/InfomapOptimizer.h"
+#include "search/OptimizerFor.h"
 #include "io/InfomapError.h"
 
 #include <algorithm>
@@ -293,7 +293,7 @@ TEST_CASE("MapEquation invariant: MetaMapEquation (meta-data), tracked == recomp
 }
 
 // Regression for #1138: coarse-tune splits each module into sub-modules and
-// consolidates them, and by then InfomapOptimizer has overwritten each
+// consolidates them, and by then the optimizer has overwritten each
 // sub-module's index with its former module's index. MetaMapEquation looked the
 // sub-modules' metadata up by that index, so they received each other's
 // collections. The tune loop runs coarse-tune under --two-level too, so the case
@@ -603,7 +603,7 @@ TEST_CASE("The empty modules are listed after predefined moves [fast][core][mape
 
   im.m_search.setActiveNetworkFromLeafs();
   im.m_search.initActivePartition();
-  auto& optimizer = static_cast<InfomapOptimizer<BiasedMapEquation>&>(*im.m_search.m_optimizer);
+  auto& optimizer = static_cast<OptimizerFor<BiasedMapEquation>&>(*im.m_search.m_optimizer);
   REQUIRE(im.activeNetwork().size() == 6);
 
   // Nodes 0 and 1 empty modules 0 and 1, in that order, before nodes 2 to 5 enter module 0

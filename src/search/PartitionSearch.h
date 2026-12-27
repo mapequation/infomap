@@ -10,7 +10,7 @@
 #ifndef PARTITION_SEARCH_H_
 #define PARTITION_SEARCH_H_
 
-#include "InfomapOptimizerBase.h"
+#include "Optimizer.h"
 #include "ModuleSnapshot.h"
 #include "RunControl.h"
 #include "VirtualLeafEdges.h"
@@ -65,9 +65,6 @@ namespace detail {
  *  - SearchInvariants.cpp: checks of the flow and the codelength, in debug builds
  */
 class PartitionSearch {
-  template <typename Objective>
-  friend class InfomapOptimizer;
-
 public:
   // The main search of a run, or of one of the trials that run in parallel
   PartitionSearch(const Config& config, RunControl& control);
@@ -315,6 +312,51 @@ public:
   void checkInvariants(const InfoNode& /*root*/, const char* /*phase*/) const {}
 #endif
 
+  // ===================================================
+  // For the optimizer
+  // ===================================================
+
+  // Whether this is no search within the tree of another
+  bool isMainSearch() const noexcept { return m_isMain; }
+
+  Random& random() noexcept { return m_rand; }
+
+  bool isInterruptRequested() const noexcept { return m_control.isInterruptRequested(); }
+
+  // Throws InterruptionError if the run is stopped
+  void pollInterrupt()
+  {
+    if (m_asksInterruptHandler)
+      m_control.askInterruptHandler();
+    m_control.throwIfInterrupted();
+  }
+
+  void recordTeamSize(unsigned int threads) noexcept { m_control.recordTeamSize(threads); }
+
+  // Room for that many more tree nodes, side by side in memory
+  void reserveNodes(std::size_t numNodes) { m_nodePool.reserve(numNodes); }
+
+  // A node from the pool of this search. It knows the pool, so that the functions of the node
+  // that take nodes away can give them back.
+  template <typename... Args>
+  InfoNode& allocNode(Args&&... args)
+  {
+    InfoNode& node = *m_nodePool.alloc(std::forward<Args>(args)...);
+    node.m_pool = &m_nodePool;
+    return node;
+  }
+
+  // The block of memory that a node of the tree lies in: its first node and the number of them
+  std::pair<InfoNode*, std::size_t> nodeBlockOf(const InfoNode& node) noexcept { return m_nodePool.chunkOf(&node); }
+
+  /**
+   * The depth of the leftmost branch. It takes a step for each level where maxTreeDepth() takes
+   * one for each node, which is why the search uses it: consolidateModules() alone calls it
+   * ~270k times per web-NotreDame trial. The two are equal only where all leaf nodes are on the
+   * same level, as they are while modules are searched for. Never report this value.
+   */
+  unsigned int depthOfFirstLeaf() const noexcept;
+
 private:
   using PartitionQueue = detail::PartitionQueue;
 
@@ -344,25 +386,8 @@ private:
   // A search for modules of the top modules
   std::unique_ptr<PartitionSearch> makeSuperSearch() const;
 
-  bool isMainSearch() const noexcept { return m_isMain; }
   bool isFullNetwork() const noexcept { return m_isMain && m_aggregationLevel == 0; }
   bool isFirstLoop() const noexcept { return m_tuneIterationIndex == 0 && isFullNetwork(); }
-
-  // ===================================================
-  // Run control
-  // ===================================================
-
-  bool isInterruptRequested() const noexcept { return m_control.isInterruptRequested(); }
-
-  // Throws InterruptionError if the run is stopped
-  void pollInterrupt()
-  {
-    if (m_asksInterruptHandler)
-      m_control.askInterruptHandler();
-    m_control.throwIfInterrupted();
-  }
-
-  void recordTeamSize(unsigned int threads) noexcept { m_control.recordTeamSize(threads); }
 
   // ===================================================
   // The network
@@ -398,28 +423,10 @@ private:
   // The tree
   // ===================================================
 
-  // Room for that many more tree nodes, side by side in memory
-  void reserveNodes(std::size_t numNodes) { m_nodePool.reserve(numNodes); }
+  unsigned int countTopModulesOfManyNodes() const;
 
-  // A node from the pool of this search. It knows the pool, so that the functions of the node
-  // that take nodes away can give them back.
-  template <typename... Args>
-  InfoNode& allocNode(Args&&... args)
-  {
-    InfoNode& node = *m_nodePool.alloc(std::forward<Args>(args)...);
-    node.m_pool = &m_nodePool;
-    return node;
-  }
-
-  /**
-   * The depth of the leftmost branch. It takes a step for each level where maxTreeDepth() takes
-   * one for each node, which is why the search uses it: consolidateModules() alone calls it
-   * ~270k times per web-NotreDame trial. The two are equal only where all leaf nodes are on the
-   * same level, as they are while modules are searched for. Never report this value.
-   */
-  unsigned int depthOfFirstLeaf() const noexcept;
-
-  unsigned int calculateNumNonTrivialTopModules() const;
+  // The same, but a single module with all nodes is trivial too
+  unsigned int calculateNumNonTrivialTopModules() const { return numTopModules() == 1 ? 0 : countTopModulesOfManyNodes(); }
 
   unsigned int removeModules();
 
@@ -443,10 +450,15 @@ private:
   void initActivePartition() { m_optimizer->initPartition(); }
   void initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow = {}) { m_optimizer->initPartitionFrom(modules, moduleFlow); }
 
-  // Returns the number of effective core loops, i.e. not the last if not at coreLoopLimit
-  unsigned int optimizeActiveNetwork() { return m_optimizer->optimizeActiveNetwork(); }
+  // Returns the number of sweeps over the active network that shortened the code
+  unsigned int optimizeActiveNetwork() { return m_optimizer->optimizeActiveNetwork(sweepRules()); }
+  SweepRules sweepRules();
 
-  void consolidateModules(bool replaceExistingModules) { m_optimizer->consolidateModules(replaceExistingModules); }
+  void consolidateModules(bool replaceExistingModules)
+  {
+    m_optimizer->consolidateModules(replaceExistingModules);
+    m_numNonTrivialTopModules = countTopModulesOfManyNodes();
+  }
 
   // Returns true if the optimizer went back to the modules it last consolidated
   bool restoreConsolidatedOptimizationPointIfNoImprovement(bool forceRestore = false)
@@ -601,8 +613,6 @@ private:
   // ===================================================
 
 #if INFOMAP_CHECK_INVARIANTS
-  // Throws the InfomapOptimizer::checkMoveDelta violation, formatted here rather than in the header.
-  [[noreturn]] void failMoveDelta(const char* where, double predictedDelta, double actualDelta) const;
   // The codelength the search tracked must be the one the objective prices on the partition it
   // ended on, and the codelength that recursivePartition compared for a module must be the one
   // of the subtree it kept. Throws InfomapError naming `phase` on a mismatch.
@@ -681,7 +691,7 @@ private:
   SuperModuleSearch m_superModuleSearch;
   bool m_haveSuperModuleSearch = false;
 
-  std::unique_ptr<InfomapOptimizerBase> m_optimizer;
+  std::unique_ptr<Optimizer> m_optimizer;
 };
 
 } // namespace infomap
