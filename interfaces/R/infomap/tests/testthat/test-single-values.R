@@ -139,3 +139,18 @@ test_that("an unknown or unnamed option is refused with and without opts", {
   }
   expect_no_error(Infomap(opts = opts, num_trials = 5))
 })
+
+# as.integer(), as.logical() and as.numeric() read some values as other values.
+# The functions in engine_values.R check the value first, so methods use those.
+test_that("no method converts a value to the engine by itself", {
+  methods <- c(InfomapClass$public_methods, InfomapClass$private_methods)
+  # Reads the engine's own result.
+  methods$as_communities <- NULL
+  for (name in names(methods)) {
+    used <- intersect(
+      all.names(body(methods[[name]])),
+      c("as.integer", "as.logical", "as.numeric", "as.double")
+    )
+    expect_identical(used, character(0), info = name)
+  }
+})
