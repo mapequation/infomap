@@ -225,6 +225,9 @@ if(BUILD_TESTING)
     )
     target_link_libraries(infomap_native_benchmark PRIVATE infomap_core)
 
+    # All that ctest runs. add_infomap_cpp_test() adds each test to it.
+    add_custom_target(infomap_cpp_tests DEPENDS infomap_cli)
+
     function(add_infomap_cpp_test target_name source_file labels)
         add_executable(
             ${target_name}
@@ -253,6 +256,7 @@ if(BUILD_TESTING)
             target_compile_definitions(${target_name} PRIVATE INFOMAP_TEST_FP_TRAPS=1)
         endif()
         target_link_libraries(${target_name} PRIVATE infomap_core)
+        add_dependencies(infomap_cpp_tests ${target_name})
         add_test(NAME ${target_name} COMMAND ${target_name})
         set_tests_properties(${target_name} PROPERTIES LABELS "${labels}")
     endfunction()
@@ -403,33 +407,6 @@ if(BUILD_TESTING)
         # partition from scratch and compare against the tracked codelength.
         target_compile_options(infomap_cpp_map_equation_invariants_tests PRIVATE -fno-access-control)
     endif()
-
-    add_custom_target(
-        infomap_cpp_tests
-        DEPENDS
-            infomap_cpp_network_tests
-            infomap_cpp_lifecycle_tests
-            infomap_cpp_partition_tests
-            infomap_cpp_super_module_merge_tests
-            infomap_cpp_flow_tests
-            infomap_cpp_utils_io_tests
-            infomap_cpp_program_interface_tests
-            infomap_cpp_config_tests
-            infomap_cpp_thread_config_tests
-            infomap_cpp_no_output_tests
-            infomap_cpp_output_view_tests
-            infomap_cpp_trial_results_tests
-            infomap_cpp_object_pool_tests
-            infomap_cpp_link_queue_tests
-            infomap_cpp_csr_links_tests
-            infomap_cpp_slim_vector_tests
-            infomap_cpp_lossy_tests
-            infomap_cpp_preferred_levels_tests
-            infomap_cpp_random_tests
-            infomap_cpp_map_equation_invariants_tests
-            infomap_cpp_infomath_tests
-            infomap_cli
-    )
 endif()
 
 # libFuzzer harnesses for the network intake and full runs. Opt-in and
