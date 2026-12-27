@@ -30,7 +30,7 @@ namespace {
     const unsigned int Np = network.numPhysicalNodes();
     if (Np < N) {
       // Adjust for higher-order network, lnN/N^2 recovers lnN/N on physical network, but divide by N again because physically unconstrained teleportation
-      return config.regularizationStrength * std::log(Np) / (Np * Np * Np);
+      return config.regularizationStrength * std::log(Np) / (static_cast<double>(Np) * Np * Np);
     }
     const unsigned int numTeleportationTargets = config.noSelfLinks ? N - 1 : N;
     return config.regularizationStrength * std::log(N) / numTeleportationTargets;
