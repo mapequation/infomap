@@ -10,6 +10,9 @@
 #ifndef FLOW_CALCULATOR_H_
 #define FLOW_CALCULATOR_H_
 
+#include "FlowCalculatorIteration.h"
+#include "FlowCalculatorLinks.h"
+
 #include <limits>
 #include <string>
 #include <vector>
@@ -19,14 +22,6 @@ namespace infomap {
 struct Config;
 class StateNetwork;
 
-namespace detail {
-  struct FlowLink {
-    unsigned int source;
-    unsigned int target;
-    double flow;
-  };
-} // namespace detail
-
 /**
  * Calculate flow on network based on different flow models
  */
@@ -35,31 +30,60 @@ public:
   FlowCalculator(StateNetwork&, const Config&);
 
 private:
+  struct FlowSums {
+    double node = 0.0;
+    double link = 0.0;
+  };
+
+  // The steps of a calculation, in order. calcFlow returns whether the node flow is still
+  // to be normalized.
+  void orderNodes(const StateNetwork&, const Config&);
+  void readLinks(StateNetwork&, const Config&);
+  void findDanglingNodes(const StateNetwork&, const Config&);
+  bool calcFlow(const StateNetwork&, const Config&);
+  void finalize(StateNetwork&, const Config&, bool normalizeNodeFlow) noexcept;
+
+  // The flow models. Those that can throw are not noexcept: a throw escaping a noexcept
+  // function calls std::terminate rather than reaching Infomap's error handler.
   void calcUndirectedFlow() noexcept;
-  // The flow of the directed model, for links listed one by one or kept in factored form
-  template <typename Links>
-  void calcDirectedFlow(const StateNetwork&, const Config&, Links links) noexcept;
-  // Sets up and runs calcDirectedFlow on links in factored form (StateNetwork::ImplicitLinks)
-  void calcDirectedImplicitFlow(StateNetwork&, const Config&);
-  void calcDirectedRelaxToSelfFlow(const StateNetwork&, const Config&) noexcept;
-  void calcUndirectedRegularizedFlow(const StateNetwork&, const Config&) noexcept;
-  void calcUndirectedRegularizedMultilayerFlow(const StateNetwork&, const Config&);
-  void calcDirectedRegularizedFlow(const StateNetwork&, const Config&) noexcept;
-  // Not noexcept: this one throws on a flow imbalance it cannot normalize away,
-  // and a throw escaping a noexcept function calls std::terminate rather than
-  // reaching Infomap's error handler (#1019). The same reason
-  // calcUndirectedRegularizedMultilayerFlow and usePrecomputedFlow are unmarked;
-  // every flow method that cannot throw keeps the marking.
-  void calcDirectedRegularizedMultilayerFlow(const StateNetwork&, const Config&);
-  void calcDirectedBipartiteFlow(const StateNetwork&, const Config&) noexcept;
   void calcDirdirFlow(const Config&) noexcept;
   void calcRawdirFlow() noexcept;
   void usePrecomputedFlow(const StateNetwork&, const Config&);
+  void calcDirectedFlow(const StateNetwork&, const Config&) noexcept;
+  // The flow of the directed model, for links listed one by one or kept in factored form
+  template <typename Links>
+  void calcDirectedFlow(const StateNetwork&, const Config&, Links links) noexcept;
+  // Sets up and runs calcDirectedFlow on links in factored form (ImplicitLinks)
+  void calcDirectedImplicitFlow(StateNetwork&, const Config&);
+  void calcDirectedRelaxToSelfFlow(const StateNetwork&, const Config&) noexcept;
+  void calcDirectedBipartiteFlow(const StateNetwork&, const Config&) noexcept;
+  void calcDirectedRegularizedFlow(const StateNetwork&, const Config&) noexcept;
+  void calcUndirectedRegularizedFlow(const StateNetwork&, const Config&) noexcept;
+  void calcDirectedRegularizedMultilayerFlow(const StateNetwork&, const Config&);
+  void calcUndirectedRegularizedMultilayerFlow(const StateNetwork&, const Config&);
 
-  void finalize(StateNetwork&, const Config&, bool) noexcept;
+  // The parts of finalize()
+  // Move the flow of the feature nodes to the ordinary nodes; false if they keep it
+  bool adjustBipartiteFlow(const Config&);
+  void relayInterLayerFlow(const StateNetwork&);
+  FlowSums writeFlow(StateNetwork&, const Config&);
+  void calcEnterExitFlow(const StateNetwork&, const Config&);
+  void calcRegularizedEnterExitFlow(const StateNetwork&, const Config&);
+  void printSummary(const Config&, const FlowSums&) const;
 
   void addFlowNote(const std::string& note);
-  void recordPageRank(unsigned int iterations, double error, bool converged, double rate, unsigned int acceleratedIterations) noexcept;
+  void describeTeleportation(const Config&);
+  void recordIteration(const detail::FlowIteration&) noexcept;
+
+  // The physical node of each node, by position in the vectors below
+  std::vector<unsigned int> physicalIds(const StateNetwork&) const;
+  void teleportToNodeWeights(const StateNetwork&);
+  void setUniformFlow();
+
+  // End a step of a power iteration: make next the node flow, normalized if its total is
+  // off, and return the L1 change over the first numCodedNodes nodes. Throws if the total
+  // is off by more than maxImbalance.
+  double advanceFlow(const std::vector<double>& next, unsigned int numCodedNodes, unsigned int iteration, const char* name, double maxImbalance = std::numeric_limits<double>::infinity());
 
   double accumulateDanglingRank() const noexcept;
 
@@ -107,12 +131,8 @@ private:
   std::string m_flowMethod;
   std::string m_teleportation;
   std::vector<std::string> m_flowNotes;
-  unsigned int m_pageRankIterations = 0;
-  double m_pageRankError = 0.0;
-  bool m_havePageRank = false;
-  bool m_pageRankConverged = true;
-  double m_pageRankRate = std::numeric_limits<double>::quiet_NaN();
-  unsigned int m_pageRankAcceleratedIterations = 0;
+  bool m_haveIteration = false;
+  detail::FlowIteration m_iteration;
 };
 
 inline void calculateFlow(StateNetwork& network, const Config& config)
