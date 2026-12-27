@@ -469,7 +469,7 @@ void writeOutputArtifact(InfomapBase& infomap, Network& network, const OutputArt
 
 void writeOutputArtifacts(InfomapBase& infomap, Network& network, OutputPhase phase, int trial)
 {
-  const auto artifacts = planOutputArtifacts(infomap, phase, trial);
+  const auto artifacts = planOutputArtifacts(infomap.getConfig(), phase, trial);
   std::vector<std::pair<std::string, std::string>> prettyOutputFiles;
 
   for (const auto& output : artifacts) {

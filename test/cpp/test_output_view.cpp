@@ -148,7 +148,7 @@ TEST_CASE("OutputView applies bipartite leaf filtering [fast][core][output]")
 {
   auto im = infomap::test::makeRunningInfomap(
       [&](InfomapWrapper& infomap) { infomap.readInputData(infomap::test::repoPath("examples/networks/bipartite.net")); });
-  im->hideBipartiteNodes = true;
+  im->getConfig().hideBipartiteNodes = true;
 
   infomap::OutputView view(*im, im->network(), false);
   std::vector<unsigned int> physicalIds;
@@ -350,11 +350,11 @@ TEST_CASE("Bipartite hiding is decided per output, not by the flow-tree flag [fa
 {
   auto im = infomap::test::makeRunningInfomap(
       [&](InfomapWrapper& infomap) { infomap.readInputData(infomap::test::repoPath("examples/networks/bipartite.net")); });
-  im->hideBipartiteNodes = true;
+  im->getConfig().hideBipartiteNodes = true;
   // Asking for the flow tree used to un-hide the feature nodes in the plain .tree as
   // well: one writer serves both files, so it consulted this global flag instead of
   // being told which file it was writing (#908).
-  im->printFlowTree = true;
+  im->getConfig().printFlowTree = true;
 
   infomap::OutputView view(*im, im->network(), false);
   auto physicalIdsWith = [&](infomap::OutputLeafPolicy policy) {

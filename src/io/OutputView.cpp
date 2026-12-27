@@ -23,17 +23,17 @@ OutputView::OutputView(InfomapBase& infomap, const StateNetwork& network, bool s
 
 bool OutputView::isHigherOrderPhysicalLevel() const
 {
-  return m_infomap.haveMemory() && !m_states;
+  return m_infomap.getConfig().haveMemory() && !m_states;
 }
 
 bool OutputView::isMultilayer() const
 {
-  return m_infomap.isMultilayerNetwork();
+  return m_infomap.getConfig().isMultilayerNetwork();
 }
 
 bool OutputView::hasMetaData() const
 {
-  return m_infomap.haveMetaData();
+  return m_infomap.getConfig().haveMetaData();
 }
 
 const char* OutputView::nodeIdHeaderName() const
@@ -272,7 +272,7 @@ OutputModuleLinks OutputView::moduleLinks()
   ModulePositions positions;
   const LeafPositions leafPositions(stateNodeTargets(), positions);
   OutputModuleLinks moduleLinks;
-  const bool undirected = m_infomap.isUndirectedClustering();
+  const bool undirected = m_infomap.getConfig().isUndirectedClustering();
 
   // A link belongs to the lowest module that holds both of its ends, as a link
   // between the two children that they are in.
@@ -325,7 +325,7 @@ OutputModuleLinks OutputView::moduleLinks()
 bool OutputView::shouldIncludeLeaf(const InfoNode& node, OutputLeafPolicy filter) const
 {
   const auto shouldHideBipartiteNodes = filter == OutputLeafPolicy::HideBipartite
-      && m_infomap.isBipartite() && m_infomap.hideBipartiteNodes;
+      && m_infomap.getConfig().isBipartite() && m_infomap.getConfig().hideBipartiteNodes;
 
   return !shouldHideBipartiteNodes || node.physicalId < m_network.bipartiteStartId();
 }

@@ -42,7 +42,7 @@ void InfomapBase::checkInvariants(const InfoNode& root, const char* phase) const
   constexpr double tolerance = 1e-9;
   const double rateScale = this->rateScale();
   const auto rateTolerance = [rateScale](double a, double b) { return tolerance * std::max({ rateScale, std::abs(a), std::abs(b) }); };
-  const bool undirectedBalance = isUndirectedClustering() && !recordsTeleportation();
+  const bool undirectedBalance = m_config.isUndirectedClustering() && !m_config.recordsTeleportation();
 
   const auto fail = [this, phase](const std::string& what) {
     throw InfomapError(ExitCode::InternalError,
@@ -136,7 +136,7 @@ void InfomapBase::checkPartitionCodelength() const
   // - a sub-search of a memory network has no exit codeword in its index codebook;
   // - an entropy-corrected sub- or super-search charges the parameters of the whole network;
   // - a trial after a restored tree starts from the module network's terms.
-  if (!isMainInfomap() && (haveMemory() || entropyBiasCorrection))
+  if (!isMainInfomap() && (m_config.haveMemory() || m_config.entropyBiasCorrection))
     return;
   if (isMainInfomap() && !m_objectiveTermsAreForLeafNetwork)
     return;

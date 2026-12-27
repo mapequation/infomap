@@ -8,7 +8,6 @@
  ******************************************************************************/
 
 #include "InfomapBase.h"
-#include "InfomapConfig.h"
 #include "InfoNode.h"
 #include "FlowData.h"
 #include "BiasedMapEquation.h"
@@ -207,7 +206,7 @@ namespace {
 
 std::map<unsigned int, std::vector<unsigned int>> InfomapBase::getMultilevelModules(bool states)
 {
-  if (haveMemory() && !states) {
+  if (m_config.haveMemory() && !states) {
     throw std::runtime_error("Cannot get multilevel modules on higher-order network without states.");
   }
   unsigned int maxDepth = maxTreeDepth();
@@ -298,7 +297,7 @@ InfomapBase& InfomapBase::initNetwork(Network& network)
 
   // Per-instance network properties for entropy bias correction must be set after the
   // optimizer/objective exists and before init() reads them via calcCodelength().
-  if (entropyBiasCorrection)
+  if (m_config.entropyBiasCorrection)
     objective().setNetworkProperties(network);
 
   init();
@@ -324,11 +323,11 @@ void InfomapBase::generateSubNetwork(Network& network)
 {
   unsigned int numNodes = network.numNodes();
   auto& metaData = network.metaData();
-  numMetaDataDimensions = network.numMetaDataColumns();
+  m_config.numMetaDataDimensions = network.numMetaDataColumns();
 
   Console::detail(1, "build internal network with {} nodes and {} links", numNodes, network.numLinks());
   if (!metaData.empty()) {
-    Console::detail(1, "with {} meta-data records in {} dimensions", metaData.size(), numMetaDataDimensions);
+    Console::detail(1, "with {} meta-data records in {} dimensions", metaData.size(), m_config.numMetaDataDimensions);
   }
 
   // With the links in factored form, the leaf nodes get their edges from it when asked
@@ -336,10 +335,10 @@ void InfomapBase::generateSubNetwork(Network& network)
   // reads the stored ones from several threads keeps the stored edges.
   m_virtualLeafEdges = nullptr;
   m_ownVirtualLeafEdges.reset();
-  bool useVirtualLeafEdges = network.haveImplicitLinks() && !variableMarkovTime && !innerParallelization && VirtualLeafEdges::supports(network);
+  bool useVirtualLeafEdges = network.haveImplicitLinks() && !m_config.variableMarkovTime && !m_config.innerParallelization && VirtualLeafEdges::supports(network);
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   // The lossy map equation reads the stored edges of the leaf nodes
-  if (lossy)
+  if (m_config.lossy)
     useVirtualLeafEdges = false;
 #endif
 
@@ -355,7 +354,7 @@ void InfomapBase::generateSubNetwork(Network& network)
   // or nothing: a node that does not teleport still pays the flow its module teleports
   // away, so its own zero is not enough to leave it out.
   bool haveLayerTeleportFlow = false;
-  if (isRegularizedMultilayerFlow()) {
+  if (m_config.isRegularizedMultilayerFlow()) {
     for (auto& nodeIt : network.nodes()) {
       if (nodeIt.second.teleportsWithinLayer && nodeIt.second.teleFlow > 0) {
         haveLayerTeleportFlow = true;
@@ -383,12 +382,12 @@ void InfomapBase::generateSubNetwork(Network& network)
     if (haveLayerTeleportFlow)
       node->ensureExtras().layerTeleFlowData.emplace_back(networkNode.layerId, networkNode.teleFlow, networkNode.teleportWeight);
     // Log(1) << "Node " << node->stateId << " (" << node->layerId << "," << node->physicalId << ") data: " << node->data << ", tele-flow: " << networkNode.teleFlow << "\n";
-    if (haveMetaData()) {
+    if (m_config.haveMetaData()) {
       auto meta = metaData.find(networkNode.id);
       if (meta != metaData.end()) {
         node->ensureExtras().metaData = meta->second;
       } else {
-        node->ensureExtras().metaData = std::vector<int>(numMetaDataDimensions, -1);
+        node->ensureExtras().metaData = std::vector<int>(m_config.numMetaDataDimensions, -1);
       }
     }
     sumNodeFlow += networkNode.flow;
@@ -402,15 +401,15 @@ void InfomapBase::generateSubNetwork(Network& network)
   if (std::abs(sumNodeFlow - 1.0) > 1e-10)
     Console::warn(1, "Total flow on nodes differs from 1.0 by {:g}.", sumNodeFlow - 1.0);
 
-  bool changeMarkovTime = std::abs(markovTime - 1) > 1e-3;
+  bool changeMarkovTime = std::abs(m_config.markovTime - 1) > 1e-3;
   if (changeMarkovTime) {
-    Console::detail(1, "rescale link flow with global Markov time {:g}", markovTime);
+    Console::detail(1, "rescale link flow with global Markov time {:g}", m_config.markovTime);
   }
 
-  if (variableMarkovTime) {
+  if (m_config.variableMarkovTime) {
     Console::detail(1, "rescale link flow with variable Markov time");
-    if (std::abs(variableMarkovTimeDamping - 1) > 1e-9) {
-      Console::detail(1, "use variable Markov time strength {:g}", variableMarkovTimeDamping);
+    if (std::abs(m_config.variableMarkovTimeDamping - 1) > 1e-9) {
+      Console::detail(1, "use variable Markov time strength {:g}", m_config.variableMarkovTimeDamping);
     }
   }
 
@@ -428,7 +427,7 @@ void InfomapBase::generateSubNetwork(Network& network)
       const double weightEntropy = infomath::plogp(weight);
       entropies[sourceIndex] -= weightEntropy;
       sumWeight[sourceIndex] += weight;
-      if (isUndirectedFlow()) {
+      if (m_config.isUndirectedFlow()) {
         entropies[targetIndex] -= weightEntropy;
         sumWeight[targetIndex] += weight;
       }
@@ -457,8 +456,8 @@ void InfomapBase::generateSubNetwork(Network& network)
   m_maxEntropy = maxEntropy;
   m_maxFlow = maxFlow;
 
-  double minLocalScale = variableMarkovTimeMinLocalScale;
-  double damping = variableMarkovTimeDamping;
+  double minLocalScale = m_config.variableMarkovTimeMinLocalScale;
+  double damping = m_config.variableMarkovTimeDamping;
 
   // An undirected run reads a link a b and its opposite link b a as one link (#1264, #1366)
   double totDegree = network.sumDegree();
@@ -468,7 +467,7 @@ void InfomapBase::generateSubNetwork(Network& network)
   // maxFlow * totDegree = 0 would give linlog(0) = log2(0).
   double maxScale = 0.0;
   std::vector<double> localScale;
-  if (variableMarkovTime && totDegree > 0) {
+  if (m_config.variableMarkovTime && totDegree > 0) {
     // maxFlow * totDegree is the largest effective degree. With the walk's own flow it is at
     // least 1, but node weights as flow or the teleportation flow under --regularized can put
     // it below, and its log would scale the links by a negative Markov time (#1191).
@@ -488,7 +487,7 @@ void InfomapBase::generateSubNetwork(Network& network)
 
   if (useVirtualLeafEdges) {
     Console::detail(1, "reading the links between state nodes from their factored form");
-    m_ownVirtualLeafEdges = std::make_unique<VirtualLeafEdges>(network.sharedImplicitLinks(), m_leafNodes, markovTime);
+    m_ownVirtualLeafEdges = std::make_unique<VirtualLeafEdges>(network.sharedImplicitLinks(), m_leafNodes, m_config.markovTime);
     m_virtualLeafEdges = m_ownVirtualLeafEdges.get();
     return;
   }
@@ -498,11 +497,11 @@ void InfomapBase::generateSubNetwork(Network& network)
   network.forEachLink([&](unsigned int sourceIndex, unsigned int targetIndex, double, double flow) {
     if (sourceIndex == targetIndex)
       return;
-    double linkFlow = flow * markovTime;
+    double linkFlow = flow * m_config.markovTime;
     if (!localScale.empty()) {
       // Under undirected flow a link takes the larger scale of its two ends. Keep it per link,
       // so the scale does not depend on the links listed before it.
-      const double linkLocalScale = isUndirectedFlow() ? std::max(localScale[sourceIndex], localScale[targetIndex]) : localScale[sourceIndex];
+      const double linkLocalScale = m_config.isUndirectedFlow() ? std::max(localScale[sourceIndex], localScale[targetIndex]) : localScale[sourceIndex];
       linkFlow *= maxScale / std::max(minLocalScale, linkLocalScale);
     }
     m_leafNodes[sourceIndex]->addOutEdge(*m_leafNodes[targetIndex], linkFlow);
@@ -628,13 +627,13 @@ bool InfomapBase::isLossyNoiseModule(const InfoNode& module) const
 {
   // A module is noise iff its naming overhead exceeds the priced dynamics it covers.
   const double loss = infomath::plogp(module.data.flow) - module.lossyFlowLogFlow;
-  return loss > lossyLambda * module.lossyEntropy + 1e-12;
+  return loss > m_config.lossyLambda * module.lossyEntropy + 1e-12;
 }
 
 std::vector<unsigned int> InfomapBase::noiseTopModules() const
 {
   std::vector<unsigned int> noise;
-  if (!lossy)
+  if (!m_config.lossy)
     return noise;
   unsigned int index = 1;
   for (const InfoNode& module : m_root) {
@@ -704,13 +703,13 @@ void InfomapBase::hierarchicalPartition()
     m_searchedModules = {};
     storeSubModules();
 
-    if (fastHierarchicalSolution == 0) {
+    if (m_config.fastHierarchicalSolution == 0) {
       Console::detail(1, "removing sub modules");
       removeSubModules(true);
       m_hierarchicalCodelength = calcCodelengthOnTree(root(), true);
     }
 
-    else if (fastHierarchicalSolution == 1) {
+    else if (m_config.fastHierarchicalSolution == 1) {
       Log::ScopedSilentRestore restoreSilent(isMainInfomap() && !Log::isThreadMuted());
 
       double codelengthBefore = 0.0;
@@ -826,7 +825,7 @@ void InfomapBase::hierarchicalPartition()
     // above, so a seeded sub-tree may code worse than its module flat (#1356). After the
     // dissolve pass, which can do better by lifting one level than by removing them all,
     // and once more after it, for the levels a flattened module no longer pays for.
-    if (fastHierarchicalSolution == 1 && flattenUnprofitableModules() > 0)
+    if (m_config.fastHierarchicalSolution == 1 && flattenUnprofitableModules() > 0)
       dissolveUnprofitableModules();
     return;
   }
@@ -838,17 +837,17 @@ void InfomapBase::hierarchicalPartition()
     return;
   }
 
-  if (numTopModules() > preferredNumberOfModules) {
+  if (numTopModules() > m_config.preferredNumberOfModules) {
     findHierarchicalSuperModules();
   }
 
-  if (onlySuperModules) {
+  if (m_config.onlySuperModules) {
     removeSubModules(true);
     m_hierarchicalCodelength = calcCodelengthOnTree(root(), true);
     return;
   }
 
-  if (fastHierarchicalSolution >= 2) {
+  if (m_config.fastHierarchicalSolution >= 2) {
     // FIXME Calculate individual module codelengths and store on the modules?
     return;
   }
@@ -857,7 +856,7 @@ void InfomapBase::hierarchicalPartition()
   // super-level tree it threw away (#837). Keep that tree and its codelength to fall back on.
   LeafPaths superLevelTree;
   double superLevelCodelength = 0.0;
-  if (fastHierarchicalSolution == 0) {
+  if (m_config.fastHierarchicalSolution == 0) {
     superLevelCodelength = m_hierarchicalCodelength;
     superLevelTree.reserve(numLeafNodes());
     for (auto it(iterLeafNodes()); !it.isEnd(); ++it)
@@ -873,7 +872,7 @@ void InfomapBase::hierarchicalPartition()
   recursivePartition();
   dissolveUnprofitableModules();
 
-  if (!superLevelTree.empty() && m_hierarchicalCodelength > superLevelCodelength + minimumCodelengthImprovement) {
+  if (!superLevelTree.empty() && m_hierarchicalCodelength > superLevelCodelength + m_config.minimumCodelengthImprovement) {
     Console::detail(1, "recursive: codelength {} above the super-level tree's {}, restoring it", logText(m_hierarchicalCodelength), logText(superLevelCodelength));
     initTree(superLevelTree.toNodePaths());
   }
@@ -903,9 +902,9 @@ void InfomapBase::partition()
     initPartition();
     consolidateModules(false);
   }
-  if (multilayerLayerwiseStart && m_ownVirtualLeafEdges != nullptr && !haveModules())
+  if (m_config.multilayerLayerwiseStart && m_ownVirtualLeafEdges != nullptr && !haveModules())
     findTopModulesWithinLayers();
-  findTopModulesRepeatedly(levelAggregationLimit);
+  findTopModulesRepeatedly(m_config.levelAggregationLimit);
 
   double newCodelength = getCodelength();
   double compression = oldCodelength < 1e-16 ? 0.0 : (oldCodelength - newCodelength) / oldCodelength;
@@ -916,7 +915,7 @@ void InfomapBase::partition()
 
   bool doFineTune = true;
   bool coarseTuned = false;
-  while (numTopModules() > 1 && (m_tuneIterationIndex + 1) != tuneIterationLimit) {
+  while (numTopModules() > 1 && (m_tuneIterationIndex + 1) != m_config.tuneIterationLimit) {
     ++m_tuneIterationIndex;
     if (doFineTune) {
       Log(3) << "\n";
@@ -924,19 +923,19 @@ void InfomapBase::partition()
       if (numEffectiveLoops > 0) {
         Console::detail(1, 3, "fine-tune: done in {} effective loops {} codelength {}, {} modules", numEffectiveLoops, Console::arrow(), codelengthText(), numTopModules());
         // Continue to merge fine-tuned modules
-        findTopModulesRepeatedly(levelAggregationLimit);
+        findTopModulesRepeatedly(m_config.levelAggregationLimit);
       } else {
         Console::detail(1, 3, "fine-tune: no improvement");
       }
     } else {
       coarseTuned = true;
-      if (!noCoarseTune) {
+      if (!m_config.noCoarseTune) {
         Log(3) << "\n";
         unsigned int numEffectiveLoops = coarseTune();
         if (numEffectiveLoops > 0) {
           Console::detail(1, 3, "coarse-tune: done in {} effective loops {} codelength {}, {} modules", numEffectiveLoops, Console::arrow(), codelengthText(), numTopModules());
           // Continue to merge fine-tuned modules
-          findTopModulesRepeatedly(levelAggregationLimit);
+          findTopModulesRepeatedly(m_config.levelAggregationLimit);
         } else {
           Console::detail(1, 3, "coarse-tune: no improvement");
         }
@@ -944,7 +943,7 @@ void InfomapBase::partition()
     }
     newCodelength = getCodelength();
     compression = oldCodelength < 1e-16 ? 0.0 : (oldCodelength - newCodelength) / oldCodelength;
-    bool isImprovement = newCodelength <= oldCodelength - minimumCodelengthImprovement && newCodelength < oldCodelength - initialCodelength * minimumRelativeTuneIterationImprovement;
+    bool isImprovement = newCodelength <= oldCodelength - m_config.minimumCodelengthImprovement && newCodelength < oldCodelength - initialCodelength * m_config.minimumRelativeTuneIterationImprovement;
     if (isImprovement) {
       oldCodelength = newCodelength;
     } else if (coarseTuned) {
@@ -976,13 +975,13 @@ void InfomapBase::partition()
 #if INFOMAP_CHECK_INVARIANTS
   checkPartitionCodelength();
 #endif
-  const bool regularizedPriorOnly = usesRegularizedFlow() && network().numLinks() == 0;
+  const bool regularizedPriorOnly = m_config.usesRegularizedFlow() && network().numLinks() == 0;
   double oneModuleCodelength = getOneLevelCodelength();
   // Modules of single nodes score 0 on the meta-data term, so a meta-data run can end
   // with only those, above the one-level codelength (#1320). On the map term they often
   // tie with one module up to rounding, so only a margin beyond that counts.
-  const bool metaSingletonsAboveOneModule = isMainInfomap() && haveMetaData() && getCodelength() > oneModuleCodelength + minimumCodelengthImprovement;
-  if (!preferModularSolution && preferredNumberOfModules == 0 && (haveNonTrivialModules() || regularizedPriorOnly || metaSingletonsAboveOneModule) && getCodelength() > oneModuleCodelength) {
+  const bool metaSingletonsAboveOneModule = isMainInfomap() && m_config.haveMetaData() && getCodelength() > oneModuleCodelength + m_config.minimumCodelengthImprovement;
+  if (!m_config.preferModularSolution && m_config.preferredNumberOfModules == 0 && (haveNonTrivialModules() || regularizedPriorOnly || metaSingletonsAboveOneModule) && getCodelength() > oneModuleCodelength) {
     Console::detail(1, "worse codelength than one-level, putting all nodes in one module");
 
     // Create new single module between modules and root
@@ -1070,7 +1069,7 @@ void InfomapBase::initEnterExitFlow()
   // Not done in Bayesian
   // TODO: Skip this, always add enter/exit/tele flow from flow calculator
   // Calculate enter/exit
-  double alpha = teleportationProbability;
+  double alpha = m_config.teleportationProbability;
   double beta = 1.0 - alpha;
   EdgeScratch edgeScratch;
 
@@ -1085,9 +1084,9 @@ void InfomapBase::initEnterExitFlow()
   // 1 or variable Markov time it is not, and modules got negative enter flow (#1191), exit
   // flow the walk does not have (#1231), and a restored tree a different codelength than the
   // search gave it (#1189).
-  if (usesRegularizedFlow()) {
+  if (m_config.usesRegularizedFlow()) {
     const double sumTeleportFlow = m_root.data.teleportFlow;
-    const bool undirectedLinks = isUndirectedClustering();
+    const bool undirectedLinks = m_config.isUndirectedClustering();
     // Regularized multilayer flow teleports within a layer, so a node's teleportation
     // enter flow comes from the other nodes in its layer (#1287).
     std::map<unsigned int, double> layerTeleportFlow;
@@ -1121,7 +1120,7 @@ void InfomapBase::initEnterExitFlow()
   // Per run: a second run on this instance, or a --parallel-trials worker's next
   // trial, would otherwise count the dangling flow again (#1201).
   m_sumDanglingFlow = 0.0;
-  if (!isUndirectedClustering()) {
+  if (!m_config.isUndirectedClustering()) {
     for (auto* n : m_leafNodes) {
       auto& node = *n;
       node.data.teleportFlow = alpha * node.data.flow;
@@ -1138,7 +1137,7 @@ void InfomapBase::initEnterExitFlow()
         node.data.exitFlow += edge.flow;
         edge.neighbour->data.enterFlow += edge.flow;
       }
-      if (recordsTeleportation()) {
+      if (m_config.recordsTeleportation()) {
         const double danglingFlow = node.dangling ? node.data.flow : 0.0;
         // Don't let self-teleportation add to the enter/exit flow (i.e. multiply with (1.0 - node.data.teleportWeight))
         node.data.exitFlow += (alpha * node.data.flow + beta * danglingFlow) * (1.0 - node.data.teleportWeight);
@@ -1212,7 +1211,7 @@ void InfomapBase::aggregateFlowValuesFromLeafToRoot()
 
       // First aggregate link flow until equal depth
       while (node1->index > node2->index) {
-        if (isUndirectedClustering()) {
+        if (m_config.isUndirectedClustering()) {
           node1->data.exitFlow += halfFlow;
           node1->data.enterFlow += halfFlow;
         } else {
@@ -1221,7 +1220,7 @@ void InfomapBase::aggregateFlowValuesFromLeafToRoot()
         node1 = node1->parent;
       }
       while (node2->index > node1->index) {
-        if (isUndirectedClustering()) {
+        if (m_config.isUndirectedClustering()) {
           node2->data.enterFlow += halfFlow;
           node2->data.exitFlow += halfFlow;
         } else {
@@ -1232,7 +1231,7 @@ void InfomapBase::aggregateFlowValuesFromLeafToRoot()
 
       // Then aggregate link flow until equal parent
       while (node1 != node2) {
-        if (isUndirectedClustering()) {
+        if (m_config.isUndirectedClustering()) {
           node1->data.exitFlow += halfFlow;
           node1->data.enterFlow += halfFlow;
           node2->data.enterFlow += halfFlow;
@@ -1246,7 +1245,7 @@ void InfomapBase::aggregateFlowValuesFromLeafToRoot()
       }
     }
   }
-  if (recordsTeleportation()) {
+  if (m_config.recordsTeleportation()) {
     Console::detail(1, "aggregating enter/exit flow for recorded teleportation, sum teleFlow {:g}", m_root.data.teleportFlow);
 
     for (auto& node : m_root.infomapTree()) {
@@ -1445,7 +1444,7 @@ void InfomapBase::findTopModulesWithinLayers()
   };
   {
     WithinLayers withinLayers(m_searchesWithinLayers);
-    findTopModulesRepeatedly(levelAggregationLimit);
+    findTopModulesRepeatedly(m_config.levelAggregationLimit);
   }
   Console::detail(1, 2, "within the layers: codelength {}, {} modules", io::stringify(*this), numTopModules());
 
@@ -1780,7 +1779,7 @@ InfomapBase::SuperModuleSearch InfomapBase::searchSuperModules(bool onlyLinkedMo
   // A module without links to other modules has no flow in or out, and the search groups
   // the modules by that flow. Recorded teleportation moves flow between modules without
   // links, so there every module is searched.
-  const bool leaveOutUnlinked = onlyLinkedModules && !recordsTeleportation();
+  const bool leaveOutUnlinked = onlyLinkedModules && !m_config.recordsTeleportation();
   search.superModules.reserve(numTopModules());
   search.superModuleCodelengths.assign(numTopModules(), 0.0);
   if (leaveOutUnlinked) {
@@ -1845,8 +1844,8 @@ unsigned int InfomapBase::mergeSuperModules()
   // the modules are then the ones it would search again, with the same result. A two-level
   // search has no super levels, so its search leaves out the modules without links to
   // other modules, which are most of the modules in a network of many small components.
-  m_superModuleSearch = searchSuperModules(twoLevel);
-  m_haveSuperModuleSearch = !twoLevel;
+  m_superModuleSearch = searchSuperModules(m_config.twoLevel);
+  m_haveSuperModuleSearch = !m_config.twoLevel;
   const auto& superModules = m_superModuleSearch.superModules;
   const unsigned int numSuperModules = m_superModuleSearch.numSuperModules;
   if (numSuperModules == 1 || numSuperModules == numModules) {
@@ -1862,10 +1861,10 @@ unsigned int InfomapBase::mergeSuperModules()
   // module that codes shorter as one module than as its modules with an index codebook
   // above them: once some super modules are merged, the search for that level may no
   // longer find the others.
-  const unsigned int numMerged = mergeActiveNodeGroups(superModules, twoLevel ? nullptr : &m_superModuleSearch.superModuleCodelengths);
+  const unsigned int numMerged = mergeActiveNodeGroups(superModules, m_config.twoLevel ? nullptr : &m_superModuleSearch.superModuleCodelengths);
   // Tuning starts over after a merge, so the merges together must gain what a tune iteration
   // must gain to count as an improvement. Below that the search ends with the modules it has.
-  const bool isImprovement = numMerged > 0 && getCodelength() < codelengthBefore - m_oneLevelCodelength * minimumRelativeTuneIterationImprovement;
+  const bool isImprovement = numMerged > 0 && getCodelength() < codelengthBefore - m_oneLevelCodelength * m_config.minimumRelativeTuneIterationImprovement;
   if (!isImprovement) {
     if (numMerged > 0)
       initPartition();
@@ -1938,10 +1937,10 @@ unsigned int InfomapBase::findHierarchicalSuperModules(unsigned int superLevelLi
     }
 
     // #308: bias the super-level accept test by the depth it would create.
-    const double superPrefBias = twoLevel
+    const double superPrefBias = m_config.twoLevel
         ? 0.0
-        : prefLevelsBias(preferredNumberOfLevels, preferredNumberOfLevelsStrength, prefBaseDepth + numLevelsCreated + 1);
-    bool improvedCodelength = superCodelength < oldIndexLength - minimumCodelengthImprovement + superPrefBias;
+        : prefLevelsBias(m_config.preferredNumberOfLevels, m_config.preferredNumberOfLevelsStrength, prefBaseDepth + numLevelsCreated + 1);
+    bool improvedCodelength = superCodelength < oldIndexLength - m_config.minimumCodelengthImprovement + superPrefBias;
     if (!improvedCodelength) {
       Console::detail(1, "super: index codebook not improved over one-level");
       break;
@@ -2118,7 +2117,7 @@ unsigned int InfomapBase::recursivePartition()
 
   PartitionQueue partitionQueue;
   std::string queueSource;
-  if (fastHierarchicalSolution > 0) {
+  if (m_config.fastHierarchicalSolution > 0) {
     queueLeafModules(partitionQueue);
     // partitionQueue.level, not a depth recomputed here (#1036): queueLeafModules already
     // recorded the depth of the deepest queued module. The old `numLevels() - 2` walked the
@@ -2275,8 +2274,8 @@ unsigned int InfomapBase::dissolveUnprofitableModules()
   // Both biases charge tree-level costs -- |K - K_pref| on the number of top modules,
   // the depth bias per level created -- that a local gain cannot see. A depth
   // preference with zero strength is a no-op everywhere else and has to be one here.
-  const bool depthBiasActive = preferredNumberOfLevels > 0 && preferredNumberOfLevelsStrength > 0.0;
-  if (preferredNumberOfModules > 0 || depthBiasActive)
+  const bool depthBiasActive = m_config.preferredNumberOfLevels > 0 && m_config.preferredNumberOfLevelsStrength > 0.0;
+  if (m_config.preferredNumberOfModules > 0 || depthBiasActive)
     return 0;
 
   // Lifting a module's children into its parent must not put leaves beside modules
@@ -2349,16 +2348,16 @@ unsigned int InfomapBase::dissolveUnprofitableModules()
     const unsigned int version = ++versions[&m];
     if (!isCandidate(m))
       return;
-    if (!m.firstChild->isLeaf() && upperBoundOfGain(m) < minimumCodelengthImprovement - roundingMargin) {
+    if (!m.firstChild->isLeaf() && upperBoundOfGain(m) < m_config.minimumCodelengthImprovement - roundingMargin) {
 #if INFOMAP_CHECK_INVARIANTS
       const double skippedGain = dissolveGain(m);
-      if (skippedGain > minimumCodelengthImprovement)
+      if (skippedGain > m_config.minimumCodelengthImprovement)
         throw std::logic_error("InfomapBase::dissolveUnprofitableModules(): the bound leaves out a module that pays to dissolve");
 #endif
       return;
     }
     const double gain = dissolveGain(m);
-    if (gain > minimumCodelengthImprovement)
+    if (gain > m_config.minimumCodelengthImprovement)
       queue.push({ gain, nextOrder++, version, &m });
   };
 
@@ -2424,7 +2423,7 @@ unsigned int InfomapBase::dissolveUnprofitableModules()
 unsigned int InfomapBase::flattenUnprofitableModules()
 {
   // The depth bias keeps levels on purpose without pricing them in the codelength.
-  const bool depthBiasActive = preferredNumberOfLevels > 0 && preferredNumberOfLevelsStrength > 0.0;
+  const bool depthBiasActive = m_config.preferredNumberOfLevels > 0 && m_config.preferredNumberOfLevelsStrength > 0.0;
   if (depthBiasActive)
     return 0;
 
@@ -2462,7 +2461,7 @@ unsigned int InfomapBase::flattenUnprofitableModules()
       (*it)->liftChildrenIntoParent();
     const double flatCodelength = calcCodelength(module);
 
-    if (flatCodelength < subTreeCodelength - minimumCodelengthImprovement) {
+    if (flatCodelength < subTreeCodelength - m_config.minimumCodelengthImprovement) {
       for (InfoNode* node : below)
         node->destroyLifted();
       module.codelength = flatCodelength;
@@ -2615,10 +2614,10 @@ void InfomapBase::partitionModule(InfoNode& module, unsigned int level, detail::
   unsigned int numSubModules = subRoot.childDegree();
   bool trivialSubPartition = numSubModules == 1 || numSubModules == module.childDegree();
   // #308: bias the refinement accept test by the local recursion depth (level + 1).
-  const double subPrefBias = twoLevel
+  const double subPrefBias = m_config.twoLevel
       ? 0.0
-      : prefLevelsBias(preferredNumberOfLevels, preferredNumberOfLevelsStrength, level + 1);
-  bool improvedCodelength = subCodelength < oldModuleCodelength - minimumCodelengthImprovement + subPrefBias;
+      : prefLevelsBias(m_config.preferredNumberOfLevels, m_config.preferredNumberOfLevelsStrength, level + 1);
+  bool improvedCodelength = subCodelength < oldModuleCodelength - m_config.minimumCodelengthImprovement + subPrefBias;
 
   if (trivialSubPartition || !improvedCodelength) {
     Console::detail(1, "disposing unaccepted sub Infomap instance");
@@ -2771,7 +2770,7 @@ void InfomapBase::writeResult(int trial)
 }
 
 InfomapBase::InfomapBase(const InfomapBase& parent, const Config& conf)
-    : InfomapConfig<InfomapBase>(conf),
+    : m_config(conf),
       m_rand(parent.m_rand),
       m_isMain(false),
       m_interruptCallback(parent.m_interruptCallback),
@@ -2797,9 +2796,9 @@ InfomapBase& InfomapBase::makeSubInfomap(InfoNode& module, const Config& conf) c
 
 InfomapBase& InfomapBase::makeCoarseTuneSubInfomap(InfoNode& module) const
 {
-  Config conf = forSubInfomap();
+  Config conf = m_config.forSubInfomap();
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-  if (lossy && isLossyNoiseModule(module)) {
+  if (m_config.lossy && isLossyNoiseModule(module)) {
     conf.lossy = false;
     // The lossy objective does not apply it
     conf.entropyBiasCorrection = false;
@@ -2810,7 +2809,7 @@ InfomapBase& InfomapBase::makeCoarseTuneSubInfomap(InfoNode& module) const
 
 InfomapBase& InfomapBase::makeSuperInfomap(InfoNode& owner) const
 {
-  std::unique_ptr<InfomapBase> superInfomap(new InfomapBase(*this, forSuperInfomap()));
+  std::unique_ptr<InfomapBase> superInfomap(new InfomapBase(*this, m_config.forSuperInfomap()));
   // The search moves whole modules, so it needs no objective for memory or meta data, and it
   // counts no teleportation. It minimises the index codelength of this instance, which its
   // codelength is compared with, so the rest of the objective is set up alike.
@@ -2853,20 +2852,20 @@ void InfomapBase::initOptimizer()
   // assigning flowModel on a Config directly, which leaves flowModelIsSet false and is
   // invisible to adaptDefaults even in the Config-then-adaptDefaults order. All four
   // routes are pinned in test_lossy.cpp.
-  if (lossy) {
-    if (haveMetaData() || haveMemory() || isMultilayerNetwork())
+  if (m_config.lossy) {
+    if (m_config.haveMetaData() || m_config.haveMemory() || m_config.isMultilayerNetwork())
       throw std::runtime_error("--lossy does not support memory, multilayer or meta-data input");
     // undirdir has an undirected steady state but a directed coding, which the lossy
     // objective does not price, and the flag check rejects it too (#1354).
-    if (!isUndirectedClustering())
+    if (!m_config.isUndirectedClustering())
       throw std::runtime_error("--lossy requires undirected flow");
   }
 #endif
-  if (haveMetaData()) {
+  if (m_config.haveMetaData()) {
     m_optimizer = std::make_unique<InfomapOptimizer<MetaMapEquation>>();
-  } else if (haveMemory()) {
+  } else if (m_config.haveMemory()) {
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
-    if (isRegularizedMultilayerFlow()) {
+    if (m_config.isRegularizedMultilayerFlow()) {
       m_optimizer = std::make_unique<InfomapOptimizer<RegularizedMultilayerMapEquation>>();
     } else {
       m_optimizer = std::make_unique<InfomapOptimizer<MemMapEquation>>();
@@ -2876,7 +2875,7 @@ void InfomapBase::initOptimizer()
 #endif
   } else {
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-    if (lossy) {
+    if (m_config.lossy) {
       m_optimizer = std::make_unique<InfomapOptimizer<LossyMapEquation>>();
     } else {
       m_optimizer = std::make_unique<InfomapOptimizer<BiasedMapEquation>>();
@@ -2885,7 +2884,7 @@ void InfomapBase::initOptimizer()
     m_optimizer = std::make_unique<InfomapOptimizer<BiasedMapEquation>>();
 #endif
   }
-  m_optimizer->init(this, *this);
+  m_optimizer->init(this, m_config);
 }
 
 } // namespace infomap

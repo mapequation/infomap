@@ -869,7 +869,7 @@ def run(
         # A flow model from options or raw args states the direction already;
         # without one the adapter warns that it reads the edges as directed.
         im._add_edge_index_impl(
-            input, directed=True if im._core.flowModelIsSet else None
+            input, directed=True if im._core.getConfig().flowModelIsSet else None
         )
         return im.run(
             initial_partition=_partition_to_internal_ids(

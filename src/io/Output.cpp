@@ -179,9 +179,9 @@ static std::string getOutputFilename(const InfomapBase& im, const std::string& f
     return filename;
   }
 
-  auto defaultFilename = im.outDirectory + im.outName;
+  auto defaultFilename = im.getConfig().outDirectory + im.getConfig().outName;
 
-  if (im.haveMemory() && states) {
+  if (im.getConfig().haveMemory() && states) {
     defaultFilename += "_states";
   }
 
@@ -193,14 +193,14 @@ static std::string getOutputFileHeader(const InfomapBase& im, const StateNetwork
   std::string bipartiteInfo = fmt::format(FMT_STRING("\n# bipartite start id {}"), network.bipartiteStartId());
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   std::string lossyInfo;
-  if (im.lossy) {
+  if (im.getConfig().lossy) {
     const auto noise = im.noiseTopModules();
     std::string noiseStr;
     for (std::size_t i = 0; i < noise.size(); ++i)
       noiseStr += (i ? " " : "") + std::to_string(noise[i]);
     lossyInfo = fmt::format(FMT_STRING("\n# lossy lambda {:g} J {:g} rate {:g} distortion {:g} one-level lossless {:g}"
                                        "\n# noise modules {} of {}: {}"),
-                            im.lossyLambda,
+                            im.getConfig().lossyLambda,
                             im.codelength(),
                             im.getLossyRate(),
                             im.getLossyDistortion(),
@@ -235,7 +235,7 @@ static std::string getOutputFileHeader(const InfomapBase& im, const StateNetwork
                                 "# relative codelength savings {:g}%\n"
                                 "# flow model {}"),
                      INFOMAP_VERSION,
-                     im.parsedString,
+                     im.getConfig().parsedString,
                      io::stringify(im.getStartDate()),
                      im.getElapsedTime().getElapsedTimeInSec(),
                      // Trials that actually produced this tree, against the budget that
@@ -246,7 +246,7 @@ static std::string getOutputFileHeader(const InfomapBase& im, const StateNetwork
                      // (#906). Written on every artifact, so it needs no rewriting at
                      // interrupt time, when doing work is least reliable.
                      im.codelengths().size(),
-                     im.numTrials,
+                     im.getConfig().numTrials,
                      // The effective seed, not whatever the user typed: the header
                      // echoes parsedString, so a run on the default seed published
                      // artifacts from which the one parameter reproducibility hinges
@@ -254,15 +254,15 @@ static std::string getOutputFileHeader(const InfomapBase& im, const StateNetwork
                      // base + offset + i, so the offset is part of the answer and is
                      // written when a shard is not the first.
                      im.baseSeed(),
-                     im.trialOffset == 0 ? std::string() : fmt::format(FMT_STRING(" offset {}"), im.trialOffset),
+                     im.getConfig().trialOffset == 0 ? std::string() : fmt::format(FMT_STRING(" offset {}"), im.getConfig().trialOffset),
                      im.numLevels(),
                      im.numTopModules(),
                      im.codelength(),
                      im.getRelativeCodelengthSavings() * 100,
-                     flowModelToString(im.flowModel))
+                     flowModelToString(im.getConfig().flowModel))
       + provenanceInfo
-      + (im.haveMemory() ? "\n# higher order" : "")
-      + (im.haveMemory() ? states ? "\n# state level" : "\n# physical level" : "")
+      + (im.getConfig().haveMemory() ? "\n# higher order" : "")
+      + (im.getConfig().haveMemory() ? states ? "\n# state level" : "\n# physical level" : "")
       + (network.isBipartite() ? bipartiteInfo : "")
       + lossyInfo;
 }
@@ -270,7 +270,7 @@ static std::string getOutputFileHeader(const InfomapBase& im, const StateNetwork
 std::string writeClu(InfomapBase& im, const StateNetwork& network, const std::string& filename, bool states, int moduleIndexLevel)
 {
   auto outputFilename = getOutputFilename(im, filename, ".clu", states);
-  SafeOutFile outFile { outputFilename, std::ios_base::out, im.overwriteOutput() };
+  SafeOutFile outFile { outputFilename, std::ios_base::out, im.getConfig().overwriteOutput() };
   OutputView view(im, network, states);
 
   outFile << std::setprecision(9);
@@ -347,7 +347,7 @@ static void writeTreeLinks(InfomapBase& im, std::ostream& outStream, bool states
 
   // Follow the clustering, not the flow: under --flow-model undirdir the flow is
   // undirected but the rows are directed flows, like the enter/exit flow beside them.
-  const bool undirected = im.isUndirectedClustering();
+  const bool undirected = im.getConfig().isUndirectedClustering();
   outStream << "*Links " << (undirected ? "undirected" : "directed") << "\n";
   if (undirected)
     outStream << "# link flow is both directions combined, one row per module pair\n";
@@ -421,18 +421,18 @@ static void writeJsonTree(InfomapBase& im, const StateNetwork& network, std::ost
 
   Json json;
   json["version"] = std::string("v") + INFOMAP_VERSION;
-  json["args"] = im.parsedString;
+  json["args"] = im.getConfig().parsedString;
   json["startedAt"] = io::stringify(im.getStartDate());
   json["completedIn"] = im.getElapsedTime().getElapsedTimeInSec();
   json["codelength"] = im.codelength();
   // See the text header: the effective seed, and the trial counts the text header
   // has had since #906 but this output never carried (#1026).
   json["seed"] = im.baseSeed();
-  if (im.trialOffset != 0) {
-    json["trialOffset"] = im.trialOffset;
+  if (im.getConfig().trialOffset != 0) {
+    json["trialOffset"] = im.getConfig().trialOffset;
   }
   json["trials"] = im.codelengths().size();
-  json["numTrials"] = im.numTrials;
+  json["numTrials"] = im.getConfig().numTrials;
   // The same identity the text header carries (#1026); absent when unknown.
   if (!im.runConfigFingerprint().empty())
     json["configFingerprint"] = im.runConfigFingerprint();
@@ -452,15 +452,15 @@ static void writeJsonTree(InfomapBase& im, const StateNetwork& network, std::ost
   json["numModules"] = std::move(numModules);
   json["relativeCodelengthSavings"] = im.getRelativeCodelengthSavings();
   // Like the .ftree *Links header: undirdir is clustered, and its module links written, as directed.
-  json["directed"] = !im.isUndirectedClustering();
-  json["flowModel"] = flowModelToString(im.flowModel);
-  json["higherOrder"] = im.haveMemory();
+  json["directed"] = !im.getConfig().isUndirectedClustering();
+  json["flowModel"] = flowModelToString(im.getConfig().flowModel);
+  json["higherOrder"] = im.getConfig().haveMemory();
 
-  if (im.haveMemory()) {
+  if (im.getConfig().haveMemory()) {
     json["stateLevel"] = states;
   }
 
-  if (im.isBipartite()) {
+  if (im.getConfig().isBipartite()) {
     json["bipartiteStartId"] = network.bipartiteStartId();
   }
 
@@ -607,7 +607,7 @@ static void writeCsvTree(InfomapBase& im, const StateNetwork& network, std::ostr
 std::string writeTree(InfomapBase& im, const StateNetwork& network, const std::string& filename, bool states)
 {
   auto outputFilename = getOutputFilename(im, filename, ".tree", states);
-  SafeOutFile outFile { outputFilename, std::ios_base::out, im.overwriteOutput() };
+  SafeOutFile outFile { outputFilename, std::ios_base::out, im.getConfig().overwriteOutput() };
   // The .tree honours --hide-bipartite-nodes; only the flow tree below needs the
   // feature nodes kept, and deciding it here rather than from the global printFlowTree
   // flag is what stops --ftree from un-hiding them in this file too (#908).
@@ -619,7 +619,7 @@ std::string writeTree(InfomapBase& im, const StateNetwork& network, const std::s
 std::string writeFlowTree(InfomapBase& im, const StateNetwork& network, const std::string& filename, bool states)
 {
   auto outputFilename = getOutputFilename(im, filename, ".ftree", states);
-  SafeOutFile outFile { outputFilename, std::ios_base::out, im.overwriteOutput() };
+  SafeOutFile outFile { outputFilename, std::ios_base::out, im.getConfig().overwriteOutput() };
   // The link section refers to the feature nodes, so they stay in this file.
   writeTree(im, network, outFile, states, OutputLeafPolicy::KeepBipartite);
   writeTreeLinks(im, outFile, states);
@@ -630,7 +630,7 @@ std::string writeFlowTree(InfomapBase& im, const StateNetwork& network, const st
 std::string writeNewickTree(InfomapBase& im, const std::string& filename, bool states)
 {
   auto outputFilename = getOutputFilename(im, filename, ".nwk", states);
-  SafeOutFile outFile { outputFilename, std::ios_base::out, im.overwriteOutput() };
+  SafeOutFile outFile { outputFilename, std::ios_base::out, im.getConfig().overwriteOutput() };
   writeNewickTree(im, outFile, states);
   outFile.commit();
   return outputFilename;
@@ -639,7 +639,7 @@ std::string writeNewickTree(InfomapBase& im, const std::string& filename, bool s
 std::string writeJsonTree(InfomapBase& im, const StateNetwork& network, const std::string& filename, bool states, bool writeLinks)
 {
   auto outputFilename = getOutputFilename(im, filename, ".json", states);
-  SafeOutFile outFile { outputFilename, std::ios_base::out, im.overwriteOutput() };
+  SafeOutFile outFile { outputFilename, std::ios_base::out, im.getConfig().overwriteOutput() };
   writeJsonTree(im, network, outFile, states, writeLinks);
   outFile.commit();
   return outputFilename;
@@ -648,7 +648,7 @@ std::string writeJsonTree(InfomapBase& im, const StateNetwork& network, const st
 std::string writeCsvTree(InfomapBase& im, const StateNetwork& network, const std::string& filename, bool states)
 {
   auto outputFilename = getOutputFilename(im, filename, ".csv", states);
-  SafeOutFile outFile { outputFilename, std::ios_base::out, im.overwriteOutput() };
+  SafeOutFile outFile { outputFilename, std::ios_base::out, im.getConfig().overwriteOutput() };
   writeCsvTree(im, network, outFile, states);
   outFile.commit();
   return outputFilename;
@@ -662,11 +662,11 @@ std::string provenanceJson(const InfomapBase& im)
 {
   Json json;
   json["version"] = std::string("v") + INFOMAP_VERSION;
-  json["args"] = im.parsedString;
+  json["args"] = im.getConfig().parsedString;
   json["seed"] = im.baseSeed();
-  json["trialOffset"] = im.trialOffset;
+  json["trialOffset"] = im.getConfig().trialOffset;
   json["trials"] = im.codelengths().size();
-  json["numTrials"] = im.numTrials;
+  json["numTrials"] = im.getConfig().numTrials;
   const auto canonicalConfig = canonicalConfigJson(im.getConfig());
   json["config"] = Json::parse(canonicalConfig);
   // The run's captured fingerprint when a run has happened, else computed from

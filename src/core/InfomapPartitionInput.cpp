@@ -8,7 +8,6 @@
  ******************************************************************************/
 
 #include "InfomapBase.h"
-#include "InfomapConfig.h"
 #include "InfoNode.h"
 #include "../io/InfomapError.h"
 #include "../utils/Console.h"
@@ -63,7 +62,7 @@ InfomapBase& InfomapBase::initPartition(const std::string& clusterDataFile, bool
 {
   ClusterMap clusterMap;
   // Same test as readClusterData() in the run path.
-  if (network != nullptr && network->isMultilayerNetwork() && isMultilayerNetwork()) {
+  if (network != nullptr && network->isMultilayerNetwork() && m_config.isMultilayerNetwork()) {
     const auto& map = network->layerNodeToStateId();
     clusterMap.readClusterData(clusterDataFile, &map);
   } else {
@@ -86,7 +85,7 @@ InfomapBase& InfomapBase::initPartition(const ClusterMap& clusterMap, bool hard,
       Console::note(1, "{} physical nodes in tree not found in network.", numTreeNodesNotInNetwork);
     }
     // --two-level keeps only the top-level module, so a ragged tree is fine there.
-    if (!twoLevel)
+    if (!m_config.twoLevel)
       validateClusterDataTreeShape(normalizedTree);
     initTreeInput(normalizedTree, hard);
   } else if (ext == "clu") {
@@ -317,7 +316,7 @@ InfomapBase& InfomapBase::initTree(const NodePaths& tree)
   // running a two-level search over it left the search with the deeper tree's
   // index/module codelengths, which it reported as 0 -- or, with the tuning loop
   // enabled, aborted on "fineTune() called but numLevels != 2".
-  if (maxDepth == 2 || twoLevel) {
+  if (maxDepth == 2 || m_config.twoLevel) {
     PartitionRows topModules;
     topModules.nodeIds.reserve(tree.size());
     topModules.moduleIds.reserve(tree.size());
@@ -432,7 +431,7 @@ InfomapBase& InfomapBase::initTree(const NodePaths& tree)
     }
 
     ++numNodesWithoutClusterInfo;
-    if (assignToNeighbouringModule) {
+    if (m_config.assignToNeighbouringModule) {
       // Take first neighbour that has a module assigned
       for (auto& edge : outEdges(*leafNode, orphanEdgeScratch)) {
         if (edge.neighbour->parent != nullptr) {
@@ -465,7 +464,7 @@ InfomapBase& InfomapBase::initTree(const NodePaths& tree)
     }
   }
   if (numNodesWithoutClusterInfo > 0) {
-    if (assignToNeighbouringModule) {
+    if (m_config.assignToNeighbouringModule) {
       Console::note(1, "{} nodes not found in tree, {} are put into neighbouring modules and {} into separate modules.", numNodesWithoutClusterInfo, numNodesAddedToNeighbouringModules, numNodesWithoutClusterInfo - numNodesAddedToNeighbouringModules);
     } else {
       Console::note(1, "{} nodes not found in tree are put into separate modules.", numNodesWithoutClusterInfo);
@@ -627,7 +626,7 @@ InfomapBase::ResolvedPartition InfomapBase::resolvePartition(const PartitionRows
   // Reused as the placed flag: a leaf a row reached, or one placed below.
   auto& placed = rowsOfLeaf;
 
-  if (assignToNeighbouringModule) {
+  if (m_config.assignToNeighbouringModule) {
     Console::note(1, "{} nodes not found in cluster file are put into neighbouring modules if possible.", numNodesWithoutClusterInfo);
     EdgeScratch edgeScratch;
     for (unsigned int i = 0; i < numNodes; ++i) {

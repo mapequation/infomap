@@ -346,7 +346,7 @@ TEST_CASE("Cluster output of multilayer and state networks reads back [fast][cor
       writer.readInputData(networkPath);
       writer.run();
       written = writer.codelength();
-      higherOrder = writer.haveMemory();
+      higherOrder = writer.getConfig().haveMemory();
       infomap::writeClu(writer, writer.network(), physicalClu, false, 1);
       infomap::writeClu(writer, writer.network(), statesClu, true, 1);
       infomap::writeTree(writer, writer.network(), physicalTree, false);
@@ -1435,7 +1435,7 @@ TEST_CASE("A restored best-of-N winner keeps the tree order of its trial [fast][
   using Leaves = std::vector<std::pair<unsigned int, std::vector<unsigned int>>>;
   const auto run = [&clu](const std::string& flags, bool hard) {
     InfomapWrapper im("--seed 1 --silent --two-level --no-file-output --cluster-data " + clu + " " + flags);
-    im.clusterDataIsHard = hard;
+    im.getConfig().clusterDataIsHard = hard;
     im.addLink(1, 2);
     im.addLink(2, 3);
     im.addLink(3, 1);
@@ -2243,14 +2243,14 @@ TEST_CASE("Consolidate modules preserves aggregated inter-module flow [fast][cor
   std::vector<unsigned int> modules { 0, 0, 0, 1, 1, 1 };
   im.moveActiveNodesToPredefinedModules(modules);
 
-  const auto expectedFlows = aggregatedInterModuleFlow(im.activeNetwork(), im.isUndirectedClustering());
+  const auto expectedFlows = aggregatedInterModuleFlow(im.activeNetwork(), im.getConfig().isUndirectedClustering());
   REQUIRE(expectedFlows.size() == 1);
 
   im.consolidateModules(false);
 
   CHECK(im.numTopModules() == 2);
   CHECK(im.root().childDegree() == 2);
-  CHECK(aggregatedModuleFlow(im.root(), im.isUndirectedClustering()) == expectedFlows);
+  CHECK(aggregatedModuleFlow(im.root(), im.getConfig().isUndirectedClustering()) == expectedFlows);
 }
 
 TEST_CASE("Invalid cluster-data fixtures fail deterministically [fast][core][partition][parser]")
@@ -2826,7 +2826,7 @@ TEST_CASE("Aggregation stops at the first pass that merges nothing [fast][core][
   // without it this run never returns.
   InfomapWrapper im("--silent --seed 1 --num-trials 1 --no-file-output");
   im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
-  im.minimumSingleNodeCodelengthImprovement = -1e-12;
+  im.getConfig().minimumSingleNodeCodelengthImprovement = -1e-12;
   im.run();
 
   infomap::test::checkRunSanity(im);
@@ -2843,7 +2843,7 @@ bool hardModuleKept(const std::map<unsigned int, unsigned int>& partition)
 {
   InfomapWrapper im(infomap::test::defaultFlags());
   im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
-  im.clusterDataIsHard = true;
+  im.getConfig().clusterDataIsHard = true;
   infomap::test::setInitialPartition(im, partition);
   im.run();
   std::map<unsigned int, const InfoNode*> parentOf;
@@ -2887,7 +2887,7 @@ TEST_CASE("A search over hard cluster-data returns every node once (#1206) [fast
     }
     InfomapWrapper im(infomap::test::defaultFlags());
     im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
-    im.clusterDataIsHard = true;
+    im.getConfig().clusterDataIsHard = true;
     infomap::test::setInitialPartition(im, partition);
     im.run();
     std::map<unsigned int, const InfoNode*> parentOf;
@@ -2924,7 +2924,7 @@ TEST_CASE("A search over hard cluster-data ends no higher than its super-level t
     auto run = [&](const std::string& extraFlags) {
       InfomapWrapper im(infomap::test::defaultFlags(extraFlags));
       im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
-      im.clusterDataIsHard = true;
+      im.getConfig().clusterDataIsHard = true;
       infomap::test::setInitialPartition(im, partition);
       im.run();
       return im.codelength();
@@ -2951,7 +2951,7 @@ TEST_CASE("A search over hard cluster-data with meta data ends no higher than it
       im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
       for (unsigned int node = 1; node <= 27; ++node)
         im.addMetaData(node, static_cast<int>(node % 2));
-      im.clusterDataIsHard = true;
+      im.getConfig().clusterDataIsHard = true;
       infomap::test::setInitialPartition(im, partition);
       im.run();
       return im.codelength();
@@ -3025,7 +3025,7 @@ TEST_CASE("Hard cluster-data under --no-infomap keeps its modules and their code
 {
   InfomapWrapper im(infomap::test::defaultFlags("--no-infomap"));
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
-  im.clusterDataIsHard = true;
+  im.getConfig().clusterDataIsHard = true;
   im.setInitialPartition({ 1, 2, 3, 4, 5, 6 }, { 1, 1, 1, 2, 2, 2 });
   im.run();
   CHECK(im.numTopModules() == 2); // was 6 leaves under the root
@@ -3036,7 +3036,7 @@ TEST_CASE("A search over hard cluster-data reports the codelength of its tree (#
 {
   InfomapWrapper im(infomap::test::defaultFlags());
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
-  im.clusterDataIsHard = true;
+  im.getConfig().clusterDataIsHard = true;
   // The search joins {4} and {5,6} and leaves {1,2,3} alone in its module.
   im.setInitialPartition({ 1, 2, 3, 4, 5, 6 }, { 1, 1, 1, 2, 3, 3 });
   im.run();
@@ -3053,7 +3053,7 @@ std::pair<double, bool> runHardNineTriangles(const std::string& network, const s
 {
   InfomapWrapper im(infomap::test::defaultFlags(clusterData.empty() ? "" : "--cluster-data " + clusterData));
   im.readInputData(network);
-  im.clusterDataIsHard = true;
+  im.getConfig().clusterDataIsHard = true;
   im.run();
   std::map<unsigned int, const InfoNode*> parentOf;
   for (auto& node : im.root().infomapTree()) {
@@ -3153,7 +3153,7 @@ TEST_CASE("Hard cluster-data from a tree with sub-modules is rejected (#1244) [f
   }
   InfomapWrapper im(infomap::test::defaultFlags("--cluster-data " + tree));
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
-  im.clusterDataIsHard = true;
+  im.getConfig().clusterDataIsHard = true;
   try {
     im.run();
     FAIL("expected a hard partition from a deeper tree to be rejected");
