@@ -153,7 +153,8 @@ void Network::printSummary()
 void Network::addMultilayerLink(unsigned int layer1, unsigned int n1, unsigned int layer2, unsigned int n2, double weight)
 {
   m_higherOrderInputMethodCalled = true;
-  if (weight < m_config.weightThreshold) {
+  // A negative weight is not a light link to ignore: addLink() refuses it.
+  if (weight >= 0 && weight < m_config.weightThreshold) {
     ++m_totals.numLinksIgnored;
     m_totals.linkWeightIgnored += weight;
     return;

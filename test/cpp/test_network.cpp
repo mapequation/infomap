@@ -2471,3 +2471,30 @@ TEST_CASE("A bipartite start id that is not a non-negative integer is refused [f
     CHECK_THROWS_WITH_AS(startId(heading), doctest::Contains("Can't parse bipartite start id"), std::runtime_error);
   }
 }
+
+TEST_CASE("A negative link weight is refused in every kind of input [fast][core][network][parser]")
+{
+  const std::string vertices = "*Vertices 3\n1 \"a\"\n2 \"b\"\n3 \"c\"\n";
+  for (const std::string threshold : { "", " --weight-threshold 0.5" }) {
+    for (const std::string links : {
+             "*Links\n1 2 1\n2 3 -1\n",
+             "*Multilayer\n1 1 1 2 1\n1 2 2 3 -1\n",
+             "*Intra\n1 1 2 1\n1 2 3 -1\n",
+             "*Intra\n1 1 2 1\n2 1 2 1\n*Inter\n1 2 2 -1\n",
+         }) {
+      CAPTURE(threshold);
+      CAPTURE(links);
+      const auto path = infomap::test::tempFilePath("infomap_negative_weight.net");
+      {
+        std::ofstream out(path);
+        out << vertices << links;
+      }
+      infomap::InfomapWrapper im(infomap::test::defaultFlags("--no-infomap" + threshold));
+      CHECK_THROWS_WITH_AS([&] { im.readInputData(path); im.run(); }(), doctest::Contains("Link weight must be finite and non-negative, got -1"), std::exception);
+      std::remove(path.c_str());
+    }
+  }
+
+  infomap::InfomapWrapper im(infomap::test::defaultFlags());
+  CHECK_THROWS_AS(im.addMultilayerLink(1, 1, 1, 2, -1.0), std::invalid_argument);
+}
