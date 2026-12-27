@@ -511,7 +511,7 @@ public:
     m_reportNetwork.directed = !m_infomap.isUndirectedClustering();
     m_runParallelTrials = selectParallelTrialMode();
     m_trialWorkers = m_runParallelTrials ? parallelTrialWorkers() : 1;
-    releaseInputLinksIfCli();
+    releaseInputNetworkIfCli();
     readClusterData();
     resolveInitialPartition();
     warnOnLayerwiseStartNotApplied();
@@ -1424,12 +1424,13 @@ private:
     }
   }
 
-  void releaseInputLinksIfCli()
+  void releaseInputNetworkIfCli()
   {
-    // If used as a library, we may want to reuse the network instance, else clear to use less memory
-    // TODO: May have to use some meta data for output?
+    // If used as a library, we may want to reuse the network instance, else clear to use less memory.
+    // The leaf nodes hold the flow by now, and the output reads the names from the network.
     if (m_infomap.isCLI && !m_runParallelTrials) {
       m_network.clearLinks();
+      m_network.clearNodes();
     }
   }
 
@@ -3022,18 +3023,21 @@ void InfomapBase::init()
 }
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
+bool InfomapBase::isLossyNoiseModule(const InfoNode& module) const
+{
+  // A module is noise iff its naming overhead exceeds the priced dynamics it covers.
+  const double loss = infomath::plogp(module.data.flow) - module.lossyFlowLogFlow;
+  return loss > lossyLambda * module.lossyEntropy + 1e-12;
+}
+
 std::vector<unsigned int> InfomapBase::noiseTopModules() const
 {
   std::vector<unsigned int> noise;
   if (!lossy)
     return noise;
-  // A module is noise iff its naming overhead exceeds the priced dynamics it covers:
-  // l_i = plogp(P_i) - sum_alpha plogp(p_alpha) > lambda * H_i. The per-module leaf
-  // sums (P_i, F_i, H_i) are carried on the module node by consolidateModules.
   unsigned int index = 1;
   for (const InfoNode& module : m_root) {
-    const double loss = infomath::plogp(module.data.flow) - module.lossyFlowLogFlow;
-    if (loss > lossyLambda * module.lossyEntropy + 1e-12)
+    if (isLossyNoiseModule(module))
       noise.push_back(index);
     ++index;
   }
@@ -3917,10 +3921,43 @@ void InfomapBase::findTopModulesRepeatedly(unsigned int maxLevels)
     ++m_aggregationLevel;
   }
   m_aggregationLevel = 0;
+  gatherTopModules();
 
   m_numNonTrivialTopModules = calculateNumNonTrivialTopModules();
 
   Console::detail(1, 2, "iter {}: codelength {} {} {}, {} modules ({} non-trivial); passes ({}*loops): {}", m_tuneIterationIndex + 1, initialCodelength, Console::arrow(), codelengthText(), numTopModules(), m_numNonTrivialTopModules, m_isCoarseTune ? "modules" : "nodes", io::stringify(passList, ", "));
+}
+
+void InfomapBase::gatherTopModules()
+{
+  constexpr std::size_t minFreeNodes = 10000;
+  if (m_nodePool.freeCount() < std::max<std::size_t>(minFreeNodes, numLeafNodes() / 8) || !haveModules())
+    return;
+  std::vector<InfoNode*> modules;
+  modules.reserve(numTopModules());
+  for (InfoNode& module : m_root) {
+    module.index = static_cast<unsigned int>(modules.size());
+    modules.push_back(&module);
+  }
+  m_nodePool.startChunk(modules.size());
+  std::vector<InfoNode*> oldModules = modules;
+  for (auto& module : modules) {
+    InfoNode& old = *module;
+    module = m_nodePool.allocInNewChunk();
+    module->m_pool = &m_nodePool;
+    old.moveTo(*module);
+  }
+  // The old nodes still hold the index that their neighbours need
+  for (InfoNode* module : modules) {
+    for (auto& e : module->outEdges())
+      e.neighbour = modules[e.neighbour->index];
+    for (auto& e : module->inEdges())
+      e.neighbour = modules[e.neighbour->index];
+  }
+  for (InfoNode* module : oldModules)
+    m_nodePool.free(module);
+  m_nodePool.releaseEmptyChunks();
+  setActiveNetworkFromChildrenOfRoot();
 }
 
 // The first part of a search with --multilayer-layerwise-start: find modules as
@@ -4066,7 +4103,7 @@ unsigned int InfomapBase::fineTune()
 
 unsigned int InfomapBase::findSubModules(InfoNode& module, unsigned int* subModules)
 {
-  InfomapBase& subInfomap = getSubInfomap(module)
+  InfomapBase& subInfomap = getCoarseTuneSubInfomap(module)
                                 .setTwoLevel(true)
                                 .setTuneIterationLimit(1);
   // Free the sub-Infomap on interrupt before unwinding.

@@ -399,6 +399,7 @@ public:
   {
     INFOMAP_PREFETCH(this);
     INFOMAP_PREFETCH(&m_edges);
+    INFOMAP_PREFETCH(&physicalNodes);
   }
 
   // Ask for the links to the rest of the tree too
@@ -543,6 +544,10 @@ public:
 
   //! Move the children of another module after this module's own. Leaves the other without children.
   void appendChildrenOf(InfoNode& module) noexcept;
+
+  //! Hand everything this node holds, and its place in the tree, over to a newly allocated node.
+  //! Leaves this node on its own and empty. The edges of its neighbours still point to it.
+  void moveTo(InfoNode& node) noexcept;
 
   //! Make this module as a newly allocated one, except for its children and its place in the tree.
   void renew(const FlowData& flowData) noexcept;

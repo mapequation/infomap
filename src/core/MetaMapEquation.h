@@ -79,6 +79,8 @@ public:
 
   using Base::addMemoryContributions;
 
+  using Base::prefetchMemoryContributions;
+
   using Base::addTeleportationFlow;
 
   using Base::countsTeleportation;

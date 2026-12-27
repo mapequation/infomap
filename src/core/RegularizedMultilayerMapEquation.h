@@ -73,6 +73,8 @@ public:
   // No partition-level term of its own; see MapEquation::calcTreeCodelengthCost.
   using Base::calcTreeCodelengthCost;
 
+  using Base::prefetchMemoryContributions;
+
   void addMemoryContributions(InfoNode& current, DeltaFlowDataType& oldModuleDelta, VectorMap<DeltaFlowDataType>& moduleDeltaFlow);
 
   void addTeleportationFlow(InfoNode& current, const std::vector<FlowDataType>& moduleFlowData, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta);
