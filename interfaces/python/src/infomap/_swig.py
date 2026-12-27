@@ -494,6 +494,7 @@ class InfoNode(object):
 
     def __init__(self, *args):
         _infomap.InfoNode_swiginit(self, _infomap.new_InfoNode(*args))
+    __swig_destroy__ = _infomap.delete_InfoNode
 
     def getMetaData(self, dimension=0):
         return _infomap.InfoNode_getMetaData(self, dimension)
@@ -617,12 +618,6 @@ class InfoNode(object):
 
     def setNumLeafNodes(self, value):
         return _infomap.InfoNode_setNumLeafNodes(self, value)
-
-    def addChild(self, child):
-        return _infomap.InfoNode_addChild(self, child)
-
-    def releaseChildren(self):
-        return _infomap.InfoNode_releaseChildren(self)
 
     def replaceChildrenWithOneNode(self):
         return _infomap.InfoNode_replaceChildrenWithOneNode(self)
@@ -779,7 +774,6 @@ class InfoNode(object):
     	"""
     	return self.getMetaData(dimension)
 
-    __swig_destroy__ = _infomap.delete_InfoNode
 
 # Register InfoNode in _infomap:
 _infomap.InfoNode_swigregister(InfoNode)
@@ -1135,12 +1129,6 @@ class InfomapIterator(object):
     def setNumLeafNodes(self, value):
         return _infomap.InfomapIterator_setNumLeafNodes(self, value)
 
-    def addChild(self, child):
-        return _infomap.InfomapIterator_addChild(self, child)
-
-    def releaseChildren(self):
-        return _infomap.InfomapIterator_releaseChildren(self)
-
     def replaceChildrenWithOneNode(self):
         return _infomap.InfomapIterator_replaceChildrenWithOneNode(self)
 
@@ -1438,12 +1426,6 @@ class InfomapParentIterator(object):
 
     def setNumLeafNodes(self, value):
         return _infomap.InfomapParentIterator_setNumLeafNodes(self, value)
-
-    def addChild(self, child):
-        return _infomap.InfomapParentIterator_addChild(self, child)
-
-    def releaseChildren(self):
-        return _infomap.InfomapParentIterator_releaseChildren(self)
 
     def replaceChildrenWithOneNode(self):
         return _infomap.InfomapParentIterator_replaceChildrenWithOneNode(self)
