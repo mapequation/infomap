@@ -13,7 +13,7 @@
 // exactly like the browser worker package (clu, tree, ftree, json, ...) and
 // contains only the formats Infomap produced.
 import outputFormatsManifest from "../generated/output-formats.json";
-import { disablesFileOutput } from "./file-output";
+import { disablesFileOutput, optionValue } from "./engine-options";
 import fileToString, { type FileTypes } from "./filetypes";
 import type { Result } from "./index";
 import {
@@ -121,12 +121,11 @@ export async function run(
   const files = input.files;
   // --out-name inside args is honoured too, the way the worker entry point reads it, so
   // the two surfaces agree and the results are read back under the basename the
-  // engine wrote. lastIndexOf, mirroring the engine: it takes the last occurrence of an option.
-  const outNameFlagIndex = extraArgs.lastIndexOf("--out-name");
-  const outNameFromArgs =
-    outNameFlagIndex >= 0 ? extraArgs[outNameFlagIndex + 1] : undefined;
+  // engine wrote.
   const base =
-    outName ?? outNameFromArgs ?? basenameWithoutExtension(inputName);
+    outName ??
+    optionValue(extraArgs, "--out-name") ??
+    basenameWithoutExtension(inputName);
   if (outName) {
     extraArgs.push("--out-name", outName);
   }

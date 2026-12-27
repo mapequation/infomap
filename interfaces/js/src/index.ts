@@ -1,5 +1,5 @@
 import argumentsToString from "./arguments";
-import { disablesFileOutput } from "./file-output";
+import { disablesFileOutput, optionValue } from "./engine-options";
 import { splitArguments } from "./split-arguments";
 import fileToString from "./filetypes";
 import networkToString from "./network";
@@ -227,13 +227,8 @@ class Infomap {
     // Split the way the engine does, so a quoted value with a blank stays one
     // argument and a run of blanks gives no empty ones.
     const splitArgs = splitArguments(args);
-    // The last occurrence wins, because that is what the engine does: "-N 1 -N 5"
-    // runs five trials. Reading the first one would have the engine write under one
-    // basename while the results are read back under another.
-    const outNameFlagIndex = splitArgs.lastIndexOf("--out-name");
-    const outNameFromArgs =
-      outNameFlagIndex >= 0 ? splitArgs[outNameFlagIndex + 1] : undefined;
-    const outName = outNameFromArgs ? outNameFromArgs : networkName;
+    // The results are read back under the basename the engine writes.
+    const outName = optionValue(splitArgs, "--out-name") || networkName;
     const input = withInitialPartition(initialPartition, splitArgs, files);
     const argv = input.argv;
     // Whether output files are expected at all, so the worker can tell "the engine
