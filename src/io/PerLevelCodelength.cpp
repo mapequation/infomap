@@ -7,7 +7,7 @@
  For more information, see <http://www.mapequation.org>
  ******************************************************************************/
 
-#include "../core/InfomapBase.h"
+#include "PerLevelCodelength.h"
 #include "../core/InfoNode.h"
 #include "../utils/Console.h"
 #include "../utils/convert.h"
@@ -20,16 +20,60 @@
 
 namespace infomap {
 
-unsigned int printPerLevelCodelength(const InfoNode& parent, std::ostream& out)
+namespace {
+
+  void addLevelsBelow(const InfoNode& parent, unsigned int level, std::vector<PerLevelStat>& levels)
+  {
+    if (levels.size() < level + 1)
+      levels.resize(level + 1);
+
+    // Classify each child on its own rather than reading the first one and assuming the
+    // rest match. A module with both kinds of child made this crash or lie depending on
+    // which came first: a leaf after a sub-module was recursed into, dereferencing
+    // its null firstChild, while a leaf *before* one returned early and dropped every
+    // remaining sub-module subtree from the report.
+    unsigned int numLeafChildren = 0;
+    unsigned int numModuleChildren = 0;
+    for (const auto& child : parent) {
+      if (child.isLeaf())
+        ++numLeafChildren;
+      else
+        ++numModuleChildren;
+    }
+
+    if (numLeafChildren > 0) {
+      levels[level].numLeafNodes += numLeafChildren;
+      // The codelength of coding these leaves belongs to this level. Charged once even
+      // when sub-modules sit alongside them, since it is the parent's own codelength.
+      levels[level].leafLength += parent.codelength;
+    }
+
+    if (numModuleChildren == 0)
+      return;
+
+    levels[level].numModules += numModuleChildren;
+    if (numLeafChildren == 0)
+      levels[level].indexLength += parent.codelength;
+
+    for (auto& module : parent) {
+      if (module.isLeaf())
+        continue;
+      addLevelsBelow(module, level + 1, levels);
+    }
+  }
+
+} // namespace
+
+std::vector<PerLevelStat> perLevelCodelength(const InfoNode& root)
 {
-  std::vector<detail::PerLevelStat> perLevelStats;
-  aggregatePerLevelCodelength(parent, perLevelStats);
-  return printPerLevelCodelength(perLevelStats, out);
+  std::vector<PerLevelStat> levels;
+  addLevelsBelow(root, 0, levels);
+  return levels;
 }
 
-unsigned int printPerLevelCodelength(const std::vector<detail::PerLevelStat>& perLevelStats, std::ostream& out)
+void printPerLevelCodelength(const std::vector<PerLevelStat>& levels, std::ostream& out)
 {
-  unsigned int numLevels = static_cast<unsigned int>(perLevelStats.size());
+  unsigned int numLevels = static_cast<unsigned int>(levels.size());
 
   std::vector<std::vector<std::string>> rows;
   rows.reserve(numLevels + 1);
@@ -40,24 +84,24 @@ unsigned int printPerLevelCodelength(const std::vector<detail::PerLevelStat>& pe
   double sumLeafLengths = 0.0;
   double sumCodelengths = 0.0;
   for (unsigned int i = 0; i < numLevels; ++i) {
-    double averageChildDegree = perLevelStats[i].numNodes();
-    if (i > 0 && perLevelStats[i - 1].numModules > 0) {
-      averageChildDegree = perLevelStats[i].numNodes() * 1.0 / perLevelStats[i - 1].numModules;
+    double averageChildDegree = levels[i].numNodes();
+    if (i > 0 && levels[i - 1].numModules > 0) {
+      averageChildDegree = levels[i].numNodes() * 1.0 / levels[i - 1].numModules;
     }
-    sumNumModules += perLevelStats[i].numModules;
-    sumNumLeafNodes += perLevelStats[i].numLeafNodes;
-    sumAverageChildDegree += averageChildDegree * perLevelStats[i].numNodes();
-    sumIndexLengths += perLevelStats[i].indexLength;
-    sumLeafLengths += perLevelStats[i].leafLength;
-    sumCodelengths += perLevelStats[i].codelength();
+    sumNumModules += levels[i].numModules;
+    sumNumLeafNodes += levels[i].numLeafNodes;
+    sumAverageChildDegree += averageChildDegree * levels[i].numNodes();
+    sumIndexLengths += levels[i].indexLength;
+    sumLeafLengths += levels[i].leafLength;
+    sumCodelengths += levels[i].codelength();
     rows.push_back({
         fmt::to_string(i + 1),
-        fmt::to_string(perLevelStats[i].numModules),
-        fmt::to_string(perLevelStats[i].numLeafNodes),
+        fmt::to_string(levels[i].numModules),
+        fmt::to_string(levels[i].numLeafNodes),
         io::toPrecision(averageChildDegree, 2, true),
-        Console::fixed(perLevelStats[i].indexLength),
-        Console::fixed(perLevelStats[i].leafLength),
-        Console::fixed(perLevelStats[i].codelength()),
+        Console::fixed(levels[i].indexLength),
+        Console::fixed(levels[i].leafLength),
+        Console::fixed(levels[i].codelength()),
     });
   }
   const unsigned int sumNumNodes = sumNumModules + sumNumLeafNodes;
@@ -80,47 +124,6 @@ unsigned int printPerLevelCodelength(const std::vector<detail::PerLevelStat>& pe
         << "  " << std::setw(11) << row[4]
         << "  " << std::setw(9) << row[5]
         << "  " << std::setw(10) << row[6] << "\n";
-  }
-  return numLevels;
-}
-
-void aggregatePerLevelCodelength(const InfoNode& parent, std::vector<detail::PerLevelStat>& perLevelStat, unsigned int level)
-{
-  if (perLevelStat.size() < level + 1)
-    perLevelStat.resize(level + 1);
-
-  // Classify each child on its own rather than reading the first one and assuming the
-  // rest match. A module with both kinds of child made this crash or lie depending on
-  // which came first: a leaf after a sub-module was recursed into, dereferencing
-  // its null firstChild, while a leaf *before* one returned early and dropped every
-  // remaining sub-module subtree from the report.
-  unsigned int numLeafChildren = 0;
-  unsigned int numModuleChildren = 0;
-  for (const auto& child : parent) {
-    if (child.isLeaf())
-      ++numLeafChildren;
-    else
-      ++numModuleChildren;
-  }
-
-  if (numLeafChildren > 0) {
-    perLevelStat[level].numLeafNodes += numLeafChildren;
-    // The codelength of coding these leaves belongs to this level. Charged once even
-    // when sub-modules sit alongside them, since it is the parent's own codelength.
-    perLevelStat[level].leafLength += parent.codelength;
-  }
-
-  if (numModuleChildren == 0)
-    return;
-
-  perLevelStat[level].numModules += numModuleChildren;
-  if (numLeafChildren == 0)
-    perLevelStat[level].indexLength += parent.codelength;
-
-  for (auto& module : parent) {
-    if (module.isLeaf())
-      continue;
-    aggregatePerLevelCodelength(module, perLevelStat, level + 1);
   }
 }
 

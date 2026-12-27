@@ -10,7 +10,7 @@
 #ifndef INFOMAP_H_
 #define INFOMAP_H_
 
-#include "core/InfomapBase.h"
+#include "run/InfomapBase.h"
 #include "io/Config.h"
 
 #include <string>
@@ -113,7 +113,7 @@ public:
 
   // See provenanceJson() in io/Output.h: everything a caller needs to log or
   // reproduce this run, as one JSON string the bindings parse (#1026).
-  std::string provenanceJson() const { return infomap::provenanceJson(*this); }
+  std::string provenanceJson() const { return infomap::provenanceJson(getConfig(), m_run); }
 
 #ifndef SWIG
   // Every in-memory build call below goes through this first: a network the

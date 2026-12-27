@@ -4,6 +4,7 @@
 #include "network/ClusterMap.h"
 #include "io/InfomapError.h"
 #include "io/Output.h"
+#include "io/PerLevelCodelength.h"
 
 #include "TestUtils.h"
 
@@ -242,8 +243,8 @@ TEST_CASE("A physical tree that cannot express the partition says so [fast][core
     InfomapWrapper writer(infomap::test::defaultFlags("--seed 1"));
     writer.readInputData(infomap::test::repoPath("examples/networks/multilayer.net"));
     writer.run();
-    infomap::writeTree(writer, writer.network(), physicalTree, false);
-    infomap::writeTree(writer, writer.network(), statesTree, true);
+    infomap::writeTree(writer.result(), physicalTree, false);
+    infomap::writeTree(writer.result(), statesTree, true);
   }
 
   auto warningsWhenReading = [](const std::string& clusterFile) {
@@ -292,8 +293,8 @@ TEST_CASE("A physical clu whose ids repeat says so [fast][core][partition][parse
     InfomapWrapper writer(infomap::test::defaultFlags("--seed 1"));
     writer.readInputData(infomap::test::repoPath("examples/networks/states.net"));
     writer.run();
-    infomap::writeClu(writer, writer.network(), physicalClu, false, 1);
-    infomap::writeClu(writer, writer.network(), statesClu, true, 1);
+    infomap::writeClu(writer.result(), physicalClu, false, 1);
+    infomap::writeClu(writer.result(), statesClu, true, 1);
   }
 
   auto warningsWhenReading = [](const std::string& clusterFile) {
@@ -358,10 +359,10 @@ TEST_CASE("Cluster output of multilayer and state networks reads back [fast][cor
       writer.run();
       written = writer.codelength();
       higherOrder = writer.getConfig().haveMemory();
-      infomap::writeClu(writer, writer.network(), physicalClu, false, 1);
-      infomap::writeClu(writer, writer.network(), statesClu, true, 1);
-      infomap::writeTree(writer, writer.network(), physicalTree, false);
-      infomap::writeTree(writer, writer.network(), statesTree, true);
+      infomap::writeClu(writer.result(), physicalClu, false, 1);
+      infomap::writeClu(writer.result(), statesClu, true, 1);
+      infomap::writeTree(writer.result(), physicalTree, false);
+      infomap::writeTree(writer.result(), statesTree, true);
     }
 
     std::vector<std::string> files = { statesClu, statesTree };
@@ -897,7 +898,7 @@ TEST_CASE("Fast hierarchical fine-tuning survives a ragged cluster-data tree [fa
       im.run();
       infomap::test::checkRunSanity(im);
       codelength = im.codelength();
-      infomap::writeTree(im, im.network(), resultPath, false);
+      infomap::writeTree(im.result(), resultPath, false);
     }
 
     // The tree it returns has the codelength it reports.
@@ -925,7 +926,7 @@ TEST_CASE("Fast hierarchical search reports the codelength of the tree it return
     im.run();
     infomap::test::checkRunSanity(im);
     codelength = im.codelength();
-    infomap::writeTree(im, im.network(), resultPath, false);
+    infomap::writeTree(im.result(), resultPath, false);
   }
 
   InfomapWrapper reader(infomap::test::defaultFlags("--no-infomap --cluster-data " + resultPath));
@@ -1047,7 +1048,7 @@ TEST_CASE("Fast hierarchical fine-tuning keeps each module's flow when a sub-sea
       CHECK(childFlow == doctest::Approx(node.data.flow).epsilon(1e-9));
     };
     checkFlow(im.root());
-    infomap::writeTree(im, im.network(), resultPath, false);
+    infomap::writeTree(im.result(), resultPath, false);
   }
 
   // The tree it returns has the codelength it reports.
@@ -1143,7 +1144,7 @@ TEST_CASE("Fast hierarchical search on a state network reports the codelength of
     im.run();
     infomap::test::checkRunSanity(im);
     codelength = im.codelength();
-    infomap::writeTree(im, im.network(), resultPath, true);
+    infomap::writeTree(im.result(), resultPath, true);
   }
 
   InfomapWrapper reader(infomap::test::defaultFlags("--directed --no-infomap --cluster-data " + resultPath));
@@ -1185,7 +1186,7 @@ TEST_CASE("Regularized multilayer one-module fallback reports the codelength of 
       im.run();
       codelength = im.codelength();
       CHECK(im.numTopModules() == c.numTopModules);
-      infomap::writeTree(im, im.network(), resultPath, true);
+      infomap::writeTree(im.result(), resultPath, true);
     }
 
     InfomapWrapper reader(infomap::test::defaultFlags(c.flags + " --no-infomap --cluster-data " + resultPath));
@@ -1536,7 +1537,9 @@ TEST_CASE("Pretty per-level codelength renders a structured levels table [fast][
   im.run();
 
   std::ostringstream output;
-  const auto numLevels = infomap::printPerLevelCodelength(im.root(), output);
+  const auto levels = infomap::perLevelCodelength(im.root());
+  infomap::printPerLevelCodelength(levels, output);
+  const auto numLevels = levels.size();
   const auto text = output.str();
 
   CHECK(numLevels >= 2);
@@ -1569,18 +1572,15 @@ TEST_CASE("Per-level aggregation survives a module with both kinds of child [fas
   subModule->addChild(nestedLeafA);
   subModule->addChild(nestedLeafB);
 
-  std::ostringstream output;
-  unsigned int numLevels = 0;
-  CHECK_NOTHROW(numLevels = infomap::printPerLevelCodelength(root, output));
+  std::vector<infomap::PerLevelStat> levels;
+  CHECK_NOTHROW(levels = infomap::perLevelCodelength(root));
 
   // Three levels of nodes, and every leaf accounted for: one beside the sub-module and
   // two inside it.
-  CHECK(numLevels == 3);
-  std::vector<infomap::detail::PerLevelStat> stats;
-  infomap::aggregatePerLevelCodelength(root, stats);
+  CHECK(levels.size() == 3);
   unsigned int totalLeaves = 0;
-  for (const auto& stat : stats)
-    totalLeaves += stat.numLeafNodes;
+  for (const auto& level : levels)
+    totalLeaves += level.numLeafNodes;
   CHECK(totalLeaves == 3);
 
   root.releaseChildren();

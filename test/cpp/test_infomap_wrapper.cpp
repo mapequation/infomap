@@ -2,6 +2,7 @@
 
 #include "Infomap.h"
 #include "io/InfomapError.h"
+#include "io/OutputPlan.h"
 #include "io/OutputView.h"
 #include "utils/FaultInjection.h"
 #include "utils/Log.h"
@@ -112,7 +113,7 @@ void removeFiles(const std::vector<std::string>& paths)
 
 std::vector<OutputRowIdentity> outputViewIdentities(InfomapWrapper& im, bool states)
 {
-  infomap::OutputView view(im, im.network(), states);
+  infomap::OutputView view(im.result(), states);
   std::vector<OutputRowIdentity> rows;
   view.forEachLeaf(1, infomap::OutputLeafPolicy::HideBipartite, [&](const infomap::OutputLeafRow& row) {
     rows.emplace_back(row.stateId, row.physicalId, row.layerId);
@@ -1597,7 +1598,7 @@ TEST_CASE("OutputView projects first-order leaf rows [fast][core][output]")
   auto im = infomap::test::makeRunningInfomap(
       [&](InfomapWrapper& infomap) { infomap::test::addEdgeFixtureLinks(infomap, "graphs/twotriangles_unweighted.edges"); });
 
-  infomap::OutputView view(*im, im->network(), false);
+  infomap::OutputView view(im->result(), false);
   std::vector<unsigned int> physicalIds;
   unsigned int nonEmptyPaths = 0;
   view.forEachLeaf(1, infomap::OutputLeafPolicy::HideBipartite, [&](const infomap::OutputLeafRow& row) {
@@ -1619,8 +1620,8 @@ TEST_CASE("OutputView separates higher-order physical and state rows [fast][core
   auto im = infomap::test::makeRunningInfomap(
       [&](InfomapWrapper& infomap) { infomap::test::readNetworkFixture(infomap, "states.net"); });
 
-  infomap::OutputView physicalView(*im, im->network(), false);
-  infomap::OutputView stateView(*im, im->network(), true);
+  infomap::OutputView physicalView(im->result(), false);
+  infomap::OutputView stateView(im->result(), true);
 
   CHECK(physicalView.isHigherOrderPhysicalLevel());
   CHECK_FALSE(stateView.isHigherOrderPhysicalLevel());
@@ -1642,7 +1643,7 @@ TEST_CASE("OutputView exposes multilayer state layer ids [fast][core][output]")
   auto im = infomap::test::makeRunningInfomap(
       [&](InfomapWrapper& infomap) { infomap::test::readNetworkFixture(infomap, "multilayer.net"); });
 
-  infomap::OutputView view(*im, im->network(), true);
+  infomap::OutputView view(im->result(), true);
   bool foundLayer = false;
   view.forEachLeaf(1, infomap::OutputLeafPolicy::HideBipartite, [&](const infomap::OutputLeafRow& row) {
     CHECK(row.physicalId != 0);
@@ -1661,7 +1662,7 @@ TEST_CASE("OutputView applies bipartite hide filter centrally [fast][core][outpu
       [&](InfomapWrapper& infomap) { infomap.readInputData(infomap::test::repoPath("examples/networks/bipartite.net")); });
   im->getConfig().hideBipartiteNodes = true;
 
-  infomap::OutputView view(*im, im->network(), false);
+  infomap::OutputView view(im->result(), false);
   std::vector<unsigned int> physicalIds;
   view.forEachLeaf(1, infomap::OutputLeafPolicy::HideBipartite, [&](const infomap::OutputLeafRow& row) {
     physicalIds.push_back(row.physicalId);
@@ -1712,7 +1713,7 @@ TEST_CASE("writeResult renders selected first-order output artifacts [fast][core
   };
   removeFiles(paths);
 
-  im->writeResult();
+  infomap::writeResultArtifacts(im->result());
 
   const auto treeText = infomap::test::readTextFile(paths[0]);
   const auto cluText = infomap::test::readTextFile(paths[1]);
@@ -1752,7 +1753,7 @@ TEST_CASE("writeResult renders selected physical and state output artifacts [fas
   };
   removeFiles(paths);
 
-  im->writeResult();
+  infomap::writeResultArtifacts(im->result());
 
   const auto physicalTreeText = infomap::test::readTextFile(paths[0]);
   const auto stateTreeText = infomap::test::readTextFile(paths[1]);

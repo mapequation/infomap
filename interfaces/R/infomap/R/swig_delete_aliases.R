@@ -3,10 +3,6 @@
 # hand-written R code so R CMD check can resolve the methods statically.
 delete_infomap__Config <- function(obj) delete_Config(obj)
 delete_infomap__DeltaFlow <- function(obj) delete_DeltaFlow(obj)
-delete_infomap__detail__PartitionQueue <- function(obj) {
-  delete_PartitionQueue(obj)
-}
-delete_infomap__detail__PerLevelStat <- function(obj) delete_PerLevelStat(obj)
 delete_infomap__FlowData <- function(obj) delete_FlowData(obj)
 delete_infomap__FlowModel <- function(obj) delete_FlowModel(obj)
 delete_infomap__InfoEdge <- function(obj) delete_InfoEdge(obj)

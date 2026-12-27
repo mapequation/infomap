@@ -2157,32 +2157,6 @@ class InfomapBase(object):
 
 # Register InfomapBase in _infomap:
 _infomap.InfomapBase_swigregister(InfomapBase)
-
-def printPerLevelCodelength(parent, out):
-    return _infomap.printPerLevelCodelength(parent, out)
-
-def aggregatePerLevelCodelength(parent, perLevelStat, level=0):
-    return _infomap.aggregatePerLevelCodelength(parent, perLevelStat, level)
-class PerLevelStat(object):
-    thisown = property(lambda x: x.this.own(), lambda x, v: x.this.own(v), doc="The membership flag")
-    __repr__ = _swig_repr
-
-    def codelength(self):
-        return _infomap.PerLevelStat_codelength(self)
-
-    def numNodes(self):
-        return _infomap.PerLevelStat_numNodes(self)
-    numModules = property(_infomap.PerLevelStat_numModules_get, _infomap.PerLevelStat_numModules_set)
-    numLeafNodes = property(_infomap.PerLevelStat_numLeafNodes_get, _infomap.PerLevelStat_numLeafNodes_set)
-    indexLength = property(_infomap.PerLevelStat_indexLength_get, _infomap.PerLevelStat_indexLength_set)
-    leafLength = property(_infomap.PerLevelStat_leafLength_get, _infomap.PerLevelStat_leafLength_set)
-
-    def __init__(self):
-        _infomap.PerLevelStat_swiginit(self, _infomap.new_PerLevelStat())
-    __swig_destroy__ = _infomap.delete_PerLevelStat
-
-# Register PerLevelStat in _infomap:
-_infomap.PerLevelStat_swigregister(PerLevelStat)
 class map_uint_vector_uint(object):
     thisown = property(lambda x: x.this.own(), lambda x, v: x.this.own(v), doc="The membership flag")
     __repr__ = _swig_repr

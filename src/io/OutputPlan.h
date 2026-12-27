@@ -19,8 +19,8 @@
 
 namespace infomap {
 
-class InfomapBase;
 class Network;
+struct PartitionResult;
 
 enum class OutputPhase : std::uint8_t {
   BeforeFlow,
@@ -76,9 +76,12 @@ std::vector<std::string> planAllOutputPaths(const Config& config, HigherOrderInp
 // collides with an input.
 void preflightOutputTargets(const Config& config, HigherOrderInput higherOrder);
 
-void writeOutputArtifact(InfomapBase& infomap, Network& network, const OutputArtifact& artifact);
+// Write the files about the network that the settings ask for, before or after the flow is calculated
+void writeNetworkArtifacts(const Network& network, const Config& config, OutputPhase phase);
 
-void writeOutputArtifacts(InfomapBase& infomap, Network& network, OutputPhase phase, int trial = -1);
+// Write the files with the partition that the settings ask for. With --print-all-trials each trial
+// has files of its own, and `trial` is its number, from 1.
+void writeResultArtifacts(const PartitionResult& result, int trial = -1);
 
 } // namespace infomap
 

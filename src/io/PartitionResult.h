@@ -1,0 +1,37 @@
+/*******************************************************************************
+ Infomap software package for multi-level network clustering
+ Copyright (c) 2013, 2014 Daniel Edler, Anton Holmgren, Martin Rosvall
+
+ This file is part of the Infomap software package.
+ See file LICENSE_GPLv3.txt for full license details.
+ For more information, see <http://www.mapequation.org>
+ ******************************************************************************/
+
+#ifndef PARTITION_RESULT_H_
+#define PARTITION_RESULT_H_
+
+#include "RunRecord.h"
+#include "../search/PartitionSearch.h"
+
+namespace infomap {
+
+class StateNetwork;
+
+/**
+ * What a run ended with, which is all that the output reads: the tree of the partition, the
+ * network with the names and the metadata of the nodes, and the record of the run.
+ *
+ * It owns nothing.
+ */
+struct PartitionResult {
+  PartitionSearch& partition;
+  const StateNetwork& network;
+  const RunRecord& run;
+
+  const Config& config() const noexcept { return partition.getConfig(); }
+  InfoNode& root() const noexcept { return partition.root(); }
+};
+
+} // namespace infomap
+
+#endif // PARTITION_RESULT_H_

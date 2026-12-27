@@ -9,8 +9,8 @@
 
 #include "RunSummary.h"
 #include "RunResult.h"
-#include "../core/InfomapBase.h"
-#include "../network/Network.h"
+#include "../io/PartitionResult.h"
+#include "../network/StateNetwork.h"
 #include "../utils/Console.h"
 #include "../utils/Date.h"
 #include "../utils/Log.h"
@@ -91,26 +91,28 @@ namespace {
     console.metric("Top modules min/avg/max", fmt::format(FMT_STRING("{:.0f} / {} / {:.0f}"), topModules.min, io::toPrecision(topModules.average, 1, true), topModules.max));
   }
 
-  void printSolution(const Console& console, const RunResult& result, const InfomapBase& infomap, const Network& network)
+  void printSolution(const Console& console, const RunResult& result, const PartitionResult& partitionResult)
   {
-    console.metric("Nodes", fmt::to_string(infomap.numLeafNodes()));
-    console.metric("Links", fmt::to_string(network.numLinks()));
-    console.metric("Average degree", io::toPrecision(network.numLinks() * 2.0 / infomap.numLeafNodes(), 1, true));
-    console.metric("Top modules", fmt::format(FMT_STRING("{} ({} non-trivial, {} effective)"), infomap.numTopModules(), infomap.numNonTrivialTopModules(), io::toPrecision(effectiveNumTopModules(infomap.root()), 1, true)));
+    const auto& partition = partitionResult.partition;
+    console.metric("Nodes", fmt::to_string(partition.numLeafNodes()));
+    console.metric("Links", fmt::to_string(partitionResult.network.numLinks()));
+    console.metric("Average degree", io::toPrecision(partitionResult.network.numLinks() * 2.0 / partition.numLeafNodes(), 1, true));
+    console.metric("Top modules", fmt::format(FMT_STRING("{} ({} non-trivial, {} effective)"), partition.numTopModules(), partition.numNonTrivialTopModules(), io::toPrecision(effectiveNumTopModules(partition.root()), 1, true)));
     console.metric("Levels", fmt::to_string(result.bestNumLevels));
-    console.metric("One-level codelength", io::toPrecision(infomap.getReferenceOneLevelCodelength()));
+    console.metric("One-level codelength", io::toPrecision(partition.referenceOneLevelCodelength()));
     console.metric("Best codelength", io::toPrecision(result.bestCodelength));
   }
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-  void printLossyTerms(const Console& console, const RunResult& result, const InfomapBase& infomap)
+  void printLossyTerms(const Console& console, const RunResult& result, const PartitionResult& partitionResult)
   {
+    const auto& partition = partitionResult.partition;
     console.metric("Objective J", io::toPrecision(result.bestCodelength));
-    console.metric("Lossy rate", io::toPrecision(infomap.getLossyRate()));
-    console.metric("Lossy distortion", io::toPrecision(infomap.getLossyDistortion()));
-    console.metric("Lambda", io::toPrecision(infomap.getConfig().lossyLambda));
-    const auto noise = infomap.noiseTopModules();
-    std::string noiseSummary = std::to_string(noise.size()) + " of " + std::to_string(infomap.numTopModules());
+    console.metric("Lossy rate", io::toPrecision(partition.objective().getLossyRate()));
+    console.metric("Lossy distortion", io::toPrecision(partition.objective().getLossyDistortion()));
+    console.metric("Lambda", io::toPrecision(partitionResult.config().lossyLambda));
+    const auto noise = partition.noiseTopModules();
+    std::string noiseSummary = std::to_string(noise.size()) + " of " + std::to_string(partition.numTopModules());
     if (!noise.empty()) {
       noiseSummary += " (index:";
       for (auto i : noise)
@@ -151,7 +153,7 @@ void printRunEnd(const Date& endDate, const Stopwatch& elapsedTime)
   Log().print("\n{}Finished {} in {}{}\n", console.dim(), endDate, elapsedTime, console.reset());
 }
 
-void printRunSummary(const RunResult& result, const InfomapBase& infomap, const Network& network)
+void printRunSummary(const RunResult& result, const PartitionResult& partitionResult)
 {
   const Console console;
   console.section(fmt::format(FMT_STRING("Summary after {}{}"), result.numTrials, result.numTrials > 1 ? " trials" : " trial"));
@@ -160,15 +162,15 @@ void printRunSummary(const RunResult& result, const InfomapBase& infomap, const 
     Console::detail(0, "auto: stopped after {} trials (no improvement in last {})", result.numTrials, patience);
   }
   if (result.numTrials > 1) {
-    printTrialTable(infomap.codelengths(), result.numTopModules);
-    printRanges(console, infomap.codelengths(), result.numTopModules);
+    printTrialTable(partitionResult.run.codelengths, result.numTopModules);
+    printRanges(console, partitionResult.run.codelengths, result.numTopModules);
   }
-  printSolution(console, result, infomap, network);
+  printSolution(console, result, partitionResult);
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-  if (infomap.getConfig().lossy)
-    printLossyTerms(console, result, infomap);
+  if (partitionResult.config().lossy)
+    printLossyTerms(console, result, partitionResult);
 #endif
-  console.metric("Relative savings", fmt::format(FMT_STRING("{}%"), io::toPrecision(infomap.getRelativeCodelengthSavings() * 100, 2, true)));
+  console.metric("Relative savings", fmt::format(FMT_STRING("{}%"), io::toPrecision(partitionResult.partition.relativeCodelengthSavings() * 100, 2, true)));
   Log() << "\n";
   Log().print("{}\n", result.bestStatistics);
 }
