@@ -93,23 +93,15 @@ void LossyMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<
 
   // Rebuild per-module aggregates; at this point each active node is its own
   // module and node->index is its module id.
-  auto numNodes = nodes.size();
-  m_moduleEntropy.assign(numNodes, 0.0);
-  m_moduleFlowLogFlow.assign(numNodes, 0.0);
+  m_modules.clear();
+  m_modules.reserve(nodes.size());
   m_sumCorrection = 0.0;
   m_sumNoiseLoss = 0.0;
   m_sumNoiseEntropy = 0.0;
 
-  for (InfoNode* n : nodes) {
-    auto i = n->index;
-    m_moduleEntropy[i] = n->lossyEntropy;
-    m_moduleFlowLogFlow[i] = n->lossyFlowLogFlow;
-    double c = calcCorrection(n->data.flow, n->lossyFlowLogFlow, n->lossyEntropy);
-    if (c > 0.0) {
-      m_sumCorrection += c;
-      m_sumNoiseLoss += calcLoss(n->data.flow, n->lossyFlowLogFlow);
-      m_sumNoiseEntropy += n->lossyEntropy;
-    }
+  for (const InfoNode* node : nodes) {
+    m_modules.push_back(moduleTerms(node->data.flow, node->lossyFlowLogFlow, node->lossyEntropy));
+    addToSums(m_modules.back(), 1.0);
   }
 }
 
@@ -117,14 +109,23 @@ void LossyMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<
 // Codelength
 // ===================================================
 
-double LossyMapEquation::calcLoss(double moduleFlow, double flowLogFlow) const
+LossyMapEquation::LossyTerms LossyMapEquation::moduleTerms(double moduleFlow, double flowLogFlow, double entropy) const
 {
-  return infomath::plogp(moduleFlow) - flowLogFlow;
+  LossyTerms terms;
+  terms.flowLogFlow = flowLogFlow;
+  terms.entropy = entropy;
+  terms.plogpFlow = infomath::plogp(moduleFlow);
+  terms.correction = calcCorrection(terms.plogpFlow, flowLogFlow, entropy);
+  return terms;
 }
 
-double LossyMapEquation::calcCorrection(double moduleFlow, double flowLogFlow, double entropy) const
+void LossyMapEquation::addToSums(const LossyTerms& module, double sign)
 {
-  return std::max(0.0, calcLoss(moduleFlow, flowLogFlow) - m_lambda * entropy);
+  if (module.correction > 0.0) {
+    m_sumCorrection += sign * module.correction;
+    m_sumNoiseLoss += sign * (module.plogpFlow - module.flowLogFlow);
+    m_sumNoiseEntropy += sign * module.entropy;
+  }
 }
 
 void LossyMapEquation::collectNoiseModules(const std::vector<ModuleFlowData>& moduleFlowData,
@@ -135,11 +136,9 @@ void LossyMapEquation::collectNoiseModules(const std::vector<ModuleFlowData>& mo
   noiseModules.clear();
   if (maxCount == 0)
     return;
-  const auto numModules = static_cast<unsigned int>(std::min(moduleMembers.size(), m_moduleEntropy.size()));
+  const auto numModules = static_cast<unsigned int>(std::min(moduleMembers.size(), m_modules.size()));
   for (unsigned int i = 0; i < numModules; ++i) {
-    if (moduleMembers[i] == 0)
-      continue;
-    if (calcCorrection(moduleFlowData[i].flow, m_moduleFlowLogFlow[i], m_moduleEntropy[i]) > 0.0)
+    if (moduleMembers[i] != 0 && m_modules[i].correction > 0.0)
       noiseModules.push_back(i);
   }
   if (noiseModules.size() > maxCount) {
@@ -177,7 +176,16 @@ double LossyMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& paren
     flowLogFlow += node.lossyFlowLogFlow;
     entropy += node.lossyEntropy;
   }
-  return L - calcCorrection(parent.data.flow, flowLogFlow, entropy);
+  return L - calcCorrection(infomath::plogp(parent.data.flow), flowLogFlow, entropy);
+}
+
+INFOMAP_HOT OldSideTerms LossyMapEquation::hoistOldSide(InfoNode& current, DeltaFlow& oldModuleDelta, std::vector<ModuleFlowData>& moduleFlowData)
+{
+  OldSideTerms oldSide = Base::hoistOldSide(current, oldModuleDelta, moduleFlowData);
+  const LossyTerms& oldModule = m_modules[oldModuleDelta.module];
+  oldSide.ownTerm = calcCorrection(infomath::plogp(moduleFlowData[oldModuleDelta.module].flow - current.data.flow), oldModule.flowLogFlow - current.lossyFlowLogFlow, oldModule.entropy - current.lossyEntropy);
+  oldSide.ownNodeTerm = current.lossyFlowLogFlow + m_lambda * current.lossyEntropy;
+  return oldSide;
 }
 
 INFOMAP_HOT double LossyMapEquation::getDeltaCodelengthOnMovingNode(InfoNode& current,
@@ -189,19 +197,13 @@ INFOMAP_HOT double LossyMapEquation::getDeltaCodelengthOnMovingNode(InfoNode& cu
 {
   double deltaL = Base::getDeltaCodelengthOnMovingNode(current, oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers);
 
-  unsigned int oldM = oldModuleDelta.module;
-  unsigned int newM = newModuleDelta.module;
-  if (oldM == newM)
+  if (oldModuleDelta.module == newModuleDelta.module)
     return deltaL;
 
-  double curFlow = current.data.flow;
-  double curFlf = current.lossyFlowLogFlow;
-  double curEnt = current.lossyEntropy;
-
-  double corrBefore = calcCorrection(moduleFlowData[oldM].flow, m_moduleFlowLogFlow[oldM], m_moduleEntropy[oldM])
-      + calcCorrection(moduleFlowData[newM].flow, m_moduleFlowLogFlow[newM], m_moduleEntropy[newM]);
-  double corrAfter = calcCorrection(moduleFlowData[oldM].flow - curFlow, m_moduleFlowLogFlow[oldM] - curFlf, m_moduleEntropy[oldM] - curEnt)
-      + calcCorrection(moduleFlowData[newM].flow + curFlow, m_moduleFlowLogFlow[newM] + curFlf, m_moduleEntropy[newM] + curEnt);
+  const LossyTerms& newModule = m_modules[newModuleDelta.module];
+  const double newFlow = moduleFlowData[newModuleDelta.module].flow + current.data.flow;
+  const double corrBefore = m_modules[oldModuleDelta.module].correction + newModule.correction;
+  const double corrAfter = oldSide.ownTerm + calcCorrection(infomath::plogp(newFlow), newModule.flowLogFlow + current.lossyFlowLogFlow, newModule.entropy + current.lossyEntropy);
 
   // J = L_full - sum of corrections, so a correction increase lowers the objective.
   return deltaL - (corrAfter - corrBefore);
@@ -217,40 +219,25 @@ void LossyMapEquation::updateCodelengthOnMovingNode(InfoNode& current,
                                                     std::vector<ModuleFlowData>& moduleFlowData,
                                                     std::vector<unsigned int>& moduleMembers)
 {
-  unsigned int oldM = oldModuleDelta.module;
-  unsigned int newM = newModuleDelta.module;
+  const unsigned int oldM = oldModuleDelta.module;
+  const unsigned int newM = newModuleDelta.module;
 
-  auto removeModuleTerms = [&](unsigned int m) {
-    double c = calcCorrection(moduleFlowData[m].flow, m_moduleFlowLogFlow[m], m_moduleEntropy[m]);
-    if (c > 0.0) {
-      m_sumCorrection -= c;
-      m_sumNoiseLoss -= calcLoss(moduleFlowData[m].flow, m_moduleFlowLogFlow[m]);
-      m_sumNoiseEntropy -= m_moduleEntropy[m];
-    }
-  };
-  auto addModuleTerms = [&](unsigned int m) {
-    double c = calcCorrection(moduleFlowData[m].flow, m_moduleFlowLogFlow[m], m_moduleEntropy[m]);
-    if (c > 0.0) {
-      m_sumCorrection += c;
-      m_sumNoiseLoss += calcLoss(moduleFlowData[m].flow, m_moduleFlowLogFlow[m]);
-      m_sumNoiseEntropy += m_moduleEntropy[m];
-    }
-  };
-
-  removeModuleTerms(oldM);
+  addToSums(m_modules[oldM], -1.0);
   if (newM != oldM)
-    removeModuleTerms(newM);
+    addToSums(m_modules[newM], -1.0);
 
   Base::updateCodelengthOnMovingNode(current, oldModuleDelta, newModuleDelta, moduleFlowData, moduleMembers);
 
-  m_moduleEntropy[oldM] -= current.lossyEntropy;
-  m_moduleEntropy[newM] += current.lossyEntropy;
-  m_moduleFlowLogFlow[oldM] -= current.lossyFlowLogFlow;
-  m_moduleFlowLogFlow[newM] += current.lossyFlowLogFlow;
+  m_modules[oldM].flowLogFlow -= current.lossyFlowLogFlow;
+  m_modules[oldM].entropy -= current.lossyEntropy;
+  m_modules[newM].flowLogFlow += current.lossyFlowLogFlow;
+  m_modules[newM].entropy += current.lossyEntropy;
+  for (const unsigned int m : { oldM, newM })
+    m_modules[m] = moduleTerms(moduleFlowData[m].flow, m_modules[m].flowLogFlow, m_modules[m].entropy);
 
-  addModuleTerms(oldM);
+  addToSums(m_modules[oldM], 1.0);
   if (newM != oldM)
-    addModuleTerms(newM);
+    addToSums(m_modules[newM], 1.0);
 }
 
 void LossyMapEquation::consolidateModules(std::vector<InfoNode*>& modules)
@@ -260,8 +247,8 @@ void LossyMapEquation::consolidateModules(std::vector<InfoNode*>& modules)
   for (unsigned int i = 0; i < modules.size(); ++i) {
     if (modules[i] == nullptr)
       continue;
-    modules[i]->lossyEntropy = m_moduleEntropy[i];
-    modules[i]->lossyFlowLogFlow = m_moduleFlowLogFlow[i];
+    modules[i]->lossyEntropy = m_modules[i].entropy;
+    modules[i]->lossyFlowLogFlow = m_modules[i].flowLogFlow;
   }
 }
 
