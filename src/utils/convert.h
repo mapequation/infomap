@@ -239,7 +239,7 @@ namespace io {
 
   // Whether a line holds nothing but whitespace, so the input readers skip it like an
   // empty line. A blank line in a file with Windows (CRLF) line endings reaches them as
-  // "\r", and a line of spaces is just as empty; both used to fail as a parse error.
+  // "\r", and a line of spaces is just as empty.
   inline bool isBlank(const std::string& line)
   {
     for (const char c : line) {
@@ -257,7 +257,7 @@ namespace io {
 
   //! Render a value as an RFC 4180 quoted CSV field: wrapped in quotes, with any quote in
   //! it written twice. Without the doubling a name containing a quote closes the field
-  //! early and the row gains a column, which every CSV reader then mis-parses (#908).
+  //! early and the row gains a column, which every CSV reader then mis-parses.
   inline std::string csvQuoted(const std::string& value)
   {
     std::string quoted;

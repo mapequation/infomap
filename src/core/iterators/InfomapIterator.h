@@ -34,9 +34,8 @@ protected:
   unsigned int m_depth = 0;
   // Keeps storage that m_current may point into alive for as long as this position
   // exists. copy() and operator++(int) return the *base* class by value, so a derived
-  // iterator holding its own nodes is sliced -- and the surviving m_current pointed into
-  // storage that died with the temporary. Anchoring it here means the slice keeps it
-  // (#900). Empty for iterators that only point into the engine's own tree.
+  // iterator holding its own nodes is sliced, and the m_current of the slice points into
+  // the storage of the temporary. Anchoring it here means the slice keeps it. Empty for iterators that only point into the engine's own tree.
   std::shared_ptr<void> m_positionStorage;
 
 public:
@@ -185,10 +184,8 @@ public:
 struct InfomapIteratorPhysical : public InfomapIterator {
 protected:
   using PhysNodes = std::map<unsigned int, InfoNode>;
-  // Shared, so a copied or sliced position keeps the very nodes it points at rather than
-  // a deep copy its iterators do not belong to: the defaulted copy left m_current and
-  // m_physIter bound to the source's map, which is why comparing a copied iterator's
-  // position against its own end() compared iterators from two different maps (#900).
+  // Shared, so a copied or sliced position keeps the very nodes it points at and
+  // not a deep copy: m_current and m_physIter would still point into the source's map.
   std::shared_ptr<PhysNodes> m_physNodes;
   PhysNodes::iterator m_physIter;
   InfomapIterator m_oldIter;
@@ -255,7 +252,7 @@ public:
 
   // No init() here: a copy has to stand where the source stands. init() advances past
   // non-leaves, so on a leaf position it is a no-op and on any other position it moves
-  // the copy somewhere the source never was (#900).
+  // the copy somewhere the source never was.
   InfomapLeafIteratorPhysical(const InfomapLeafIteratorPhysical& other) = default;
 
   ~InfomapLeafIteratorPhysical() override = default;

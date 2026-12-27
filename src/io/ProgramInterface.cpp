@@ -10,10 +10,12 @@
 #include "ProgramInterface.h"
 #include "Features.h"
 #include "InfomapError.h"
+#include "ShellCompletion.h"
 #include "../utils/Log.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
 
+#include <algorithm>
 #include <map>
 #include <utility>
 #include <vector>
@@ -49,7 +51,7 @@ namespace {
     LongOptionMap longOptions;
   };
 
-  OptionLookup buildOptionLookup(std::deque<std::unique_ptr<Option>>& options)
+  OptionLookup buildOptionLookup(Options& options)
   {
     OptionLookup lookup;
     for (auto& optionArgument : options) {
@@ -156,74 +158,33 @@ namespace {
     }
   }
 
-  std::string join(const std::vector<std::string>& values, const std::string& separator)
+  // The name of an option as the help shows it, with the kind of value that it takes
+  std::string optionSyntax(const Option& option)
   {
-    return io::stringify(values, separator);
+    const auto value = [&option](const std::string& kind) {
+      return option.requireArgument ? fmt::format(FMT_STRING("<{}>"), kind) : option.incrementalArgument ? "[+]"
+                                                                                                         : "   ";
+    };
+    const auto shortKind = option.requireArgument ? std::string(1, ArgType::toShort.at(option.argumentName)) : std::string();
+    const auto shortOption = option.shortName != '\0' ? fmt::format(FMT_STRING("  -{}{}"), option.shortName, value(shortKind)) : std::string(7, ' ');
+    return fmt::format(FMT_STRING("{} --{} {}"), shortOption, option.longName, value(option.argumentName));
   }
 
-  std::string bashWords(const std::vector<std::string>& values)
+  // What a script can tell from the exit status. An interrupted run has none of its own on
+  // POSIX: it ends by the signal, which a shell turns into 128 plus the number of the signal.
+  std::string exitStatusText()
   {
-    return join(values, " ");
-  }
-
-  std::string zshDescription(std::string value)
-  {
-    for (char& c : value) {
-      if (c == '\'' || c == '[' || c == ']' || c == ':' || c == '\\')
-        c = ' ';
-    }
-    return value;
-  }
-
-  std::string zshAction(const Option& opt)
-  {
-    if (!opt.choices.empty())
-      return fmt::format(FMT_STRING("({})"), join(opt.choices, " "));
-    if (opt.argumentName == ArgType::path)
-      return "_files";
-    return "";
-  }
-
-  std::vector<std::string> visibleOptionWords(const std::deque<std::unique_ptr<Option>>& options)
-  {
-    std::vector<std::string> words;
-    for (const auto& optionArgument : options) {
-      const auto& opt = *optionArgument;
-      if (opt.hidden)
-        continue;
-      if (opt.shortName != '\0')
-        words.push_back(fmt::format(FMT_STRING("-{}"), opt.shortName));
-      words.push_back(fmt::format(FMT_STRING("--{}"), opt.longName));
-    }
-    return words;
-  }
-
-  std::vector<std::string> valueOptionWords(const std::deque<std::unique_ptr<Option>>& options)
-  {
-    std::vector<std::string> words;
-    for (const auto& optionArgument : options) {
-      const auto& opt = *optionArgument;
-      if (opt.hidden || !opt.requireArgument)
-        continue;
-      if (opt.shortName != '\0')
-        words.push_back(fmt::format(FMT_STRING("-{}"), opt.shortName));
-      words.push_back(fmt::format(FMT_STRING("--{}"), opt.longName));
-    }
-    return words;
-  }
-
-  std::vector<std::string> pathOptionWords(const std::deque<std::unique_ptr<Option>>& options)
-  {
-    std::vector<std::string> words;
-    for (const auto& optionArgument : options) {
-      const auto& opt = *optionArgument;
-      if (opt.hidden || opt.argumentName != ArgType::path)
-        continue;
-      if (opt.shortName != '\0')
-        words.push_back(fmt::format(FMT_STRING("-{}"), opt.shortName));
-      words.push_back(fmt::format(FMT_STRING("--{}"), opt.longName));
-    }
-    return words;
+    return fmt::format(
+        FMT_STRING("\nExit status\n-----------\n"
+                   "  {} on success, {} for invalid arguments, {} when input cannot be read or parsed or holds no nodes, {} when output cannot be written, {} for an internal error.\n"
+                   "  An interrupted run ends by the signal that interrupted it, which a shell reports as {} for SIGINT (Ctrl-C) and 143 for SIGTERM. On Windows it exits with {}.\n"),
+        exitCodeValue(ExitCode::Success),
+        exitCodeValue(ExitCode::InvalidArguments),
+        exitCodeValue(ExitCode::InputError),
+        exitCodeValue(ExitCode::OutputError),
+        exitCodeValue(ExitCode::InternalError),
+        exitCodeValue(ExitCode::Interrupted),
+        exitCodeValue(ExitCode::Interrupted));
   }
 
 } // namespace
@@ -239,256 +200,116 @@ ProgramInterface::ProgramInterface(std::string name, std::string shortDescriptio
   addOptionArgument(m_printJsonParameters, "print-json-parameters", "Print Infomap parameters in JSON.", "About").setHidden(true);
 }
 
-void ProgramInterface::exitWithUsage(bool showAdvanced) const
+std::string ProgramInterface::helpText(bool showAdvanced) const
 {
-  Log() << "Name:\n";
-  Log() << "        " << m_programName << " - " << m_shortProgramDescription << '\n';
-  Log() << "\nUsage:\n";
-  Log() << "        " << m_executableName;
-  for (auto& nonOptionArgument : m_nonOptionArguments)
-    if (showAdvanced || !nonOptionArgument->isAdvanced)
-      Log() << " " << nonOptionArgument->variableName;
-  if (!m_optionArguments.empty())
-    Log() << " [options]";
-  Log() << '\n';
+  std::string text = fmt::format(FMT_STRING("Name:\n        {} - {}\n\nUsage:\n        {}"), m_programName, m_shortProgramDescription, m_executableName);
+  std::string arguments;
+  for (const auto& argument : m_nonOptionArguments) {
+    if (argument->isAdvanced && !showAdvanced)
+      continue;
+    text += " " + argument->variableName;
+    arguments += fmt::format(FMT_STRING("\n[{}]\n    {}\n"), argument->variableName, argument->description);
+  }
+  text += " [options]\n" + arguments + "\n[options]\n" + optionsText(showAdvanced) + exitStatusText() + "\n";
+  return text;
+}
 
-  if (!m_programDescription.empty())
-    Log() << "\nDescription:\n        " << m_programDescription << '\n';
+std::string ProgramInterface::optionsText(bool showAdvanced) const
+{
+  std::string::size_type width = 0;
+  for (const auto& option : m_optionArguments)
+    width = std::max(width, optionSyntax(*option).length());
 
-  for (auto& nonOptionArgument : m_nonOptionArguments)
-    if (showAdvanced || !nonOptionArgument->isAdvanced)
-      Log() << "\n[" << nonOptionArgument->variableName << "]\n    " << nonOptionArgument->description << '\n';
+  std::string text;
+  const auto addOption = [&](const Option& option) {
+    if (option.isAdvanced && !showAdvanced)
+      return;
+    text += fmt::format(FMT_STRING("{:<{}}   {}"), optionSyntax(option), width, option.description);
+    const auto defaultValue = option.printNumericValue();
+    if (!defaultValue.empty())
+      text += fmt::format(FMT_STRING(" (Default: {})"), defaultValue);
+    text += '\n';
+  };
 
-  if (!m_optionArguments.empty())
-    Log() << "\n[options]\n";
-
-  // First stringify the options part to get the maximum length
-  std::deque<std::string> optionStrings(m_optionArguments.size());
-  std::string::size_type maxLength = 0;
-  for (unsigned int i = 0; i < m_optionArguments.size(); ++i) {
-    auto& opt = *m_optionArguments[i];
-    bool haveShort = opt.shortName != '\0';
-    std::string optArgShort = opt.requireArgument ? fmt::format(FMT_STRING("<{}>"), ArgType::toShort.at(opt.argumentName)) : opt.incrementalArgument ? "[+]"
-                                                                                                                                                     : std::string(3, ' ');
-    std::string optArgLong = opt.requireArgument ? fmt::format(FMT_STRING("<{}>"), opt.argumentName) : opt.incrementalArgument ? "[+]"
-                                                                                                                               : std::string(3, ' ');
-    std::string shortOption = haveShort ? fmt::format(FMT_STRING("  -{}{}"), opt.shortName, optArgShort) : std::string(7, ' ');
-    optionStrings[i] = fmt::format(FMT_STRING("{} --{} {}"), shortOption, opt.longName, optArgLong);
-    if (optionStrings[i].length() > maxLength)
-      maxLength = optionStrings[i].length();
+  if (m_groups.empty()) {
+    for (const auto& option : m_optionArguments)
+      addOption(*option);
+    return text;
   }
 
-  std::vector<std::string> groups { "About" };
-  for (auto& group : m_groups) {
+  const auto addGroup = [&](const std::string& group) {
+    text += fmt::format(FMT_STRING("\n{}\n{}\n"), group, std::string(group.length(), '-'));
+    for (const auto& option : m_optionArguments) {
+      if (option->group == group)
+        addOption(*option);
+    }
+  };
+  addGroup("About");
+  for (const auto& group : m_groups) {
     if (group != "About")
-      groups.push_back(group);
+      addGroup(group);
   }
-  if (m_groups.empty())
-    groups.emplace_back("All");
-
-  for (const auto& group : groups) {
-    if (group != "All") {
-      Log() << "\n"
-            << group << "\n";
-      Log() << std::string(group.length(), '-') << "\n";
-    }
-    for (unsigned int i = 0; i < m_optionArguments.size(); ++i) {
-      auto& opt = *m_optionArguments[i];
-      if (group == "All" || opt.group == group) {
-        std::string::size_type numSpaces = maxLength + 3 - optionStrings[i].length();
-        if (showAdvanced || !opt.isAdvanced) {
-          Log() << optionStrings[i] << std::string(numSpaces, ' ') << opt.description;
-          if (!opt.printNumericValue().empty())
-            Log() << " (Default: " << opt.printNumericValue() << ")";
-          Log() << "\n";
-        }
-      }
-    }
-  }
-  // A script branches on the exit status, so say what each value means next to
-  // the options. Read off the enum so the text cannot drift from the values.
-  // An interrupted run has no exit status of its own on POSIX: it ends by the
-  // signal, which a shell turns into 128 plus the signal number (see main.cpp).
-  Log() << "\nExit status\n-----------\n";
-  Log() << fmt::format(
-      FMT_STRING("  {} on success, {} for invalid arguments, {} when input cannot be read or parsed or holds no nodes, {} when output cannot be written, {} for an internal error.\n"
-                 "  An interrupted run ends by the signal that interrupted it, which a shell reports as {} for SIGINT (Ctrl-C) and 143 for SIGTERM. On Windows it exits with {}.\n"),
-      exitCodeValue(ExitCode::Success),
-      exitCodeValue(ExitCode::InvalidArguments),
-      exitCodeValue(ExitCode::InputError),
-      exitCodeValue(ExitCode::OutputError),
-      exitCodeValue(ExitCode::InternalError),
-      exitCodeValue(ExitCode::Interrupted),
-      exitCodeValue(ExitCode::Interrupted));
-  Log() << '\n';
-  throw CleanExit {};
+  return text;
 }
 
-void ProgramInterface::exitWithVersionInformation() const
+std::string ProgramInterface::programLine() const
 {
-  Log() << m_programName << " version " << m_programVersion;
+  std::string line = fmt::format(FMT_STRING("{} version {}"), m_programName, m_programVersion);
 #ifdef _OPENMP
-  Log() << " compiled with OpenMP";
+  line += " compiled with OpenMP";
 #endif
-  Log() << '\n';
+  return line + "\n";
+}
+
+std::string ProgramInterface::versionText() const
+{
   const auto features = enabledFeatures();
-  if (!features.empty()) {
-    Log() << "Features:";
-    const char* separator = " ";
-    for (const auto& feature : features) {
-      Log() << separator << feature;
-      separator = ", ";
-    }
-    Log() << '\n';
-  }
-  Log() << "See www.mapequation.org for terms of use.\n";
-  throw CleanExit {};
+  return programLine() + (features.empty() ? "" : "Features: " + io::stringify(features, ", ") + "\n") + "See www.mapequation.org for terms of use.\n";
 }
 
-void ProgramInterface::exitWithError(const std::string& message) const
+std::string ProgramInterface::completionScript() const
 {
-  std::string usage = fmt::format(FMT_STRING("{} version {}"), m_programName, m_programVersion);
-#ifdef _OPENMP
-  usage += " compiled with OpenMP";
-#endif
-  usage += fmt::format(FMT_STRING("\nUsage: {}"), m_executableName);
-  for (auto& nonOptionArgument : m_nonOptionArguments)
-    if (!nonOptionArgument->isAdvanced)
-      usage += fmt::format(FMT_STRING(" {}"), nonOptionArgument->variableName);
-  if (!m_optionArguments.empty())
-    usage += " [options]";
-  usage += ". Run with option '-h' for more information.\n";
-
-  // The hint travels with the error instead of being printed here; see UsageError.
-  // It used to go through Log(), so it is dropped exactly when Log() would have
-  // dropped it.
-  throw UsageError(message, Log().isVisible() ? usage : std::string());
+  if (m_completionShell == "bash")
+    return bashCompletion(m_optionArguments);
+  if (m_completionShell == "zsh")
+    return zshCompletion(m_optionArguments);
+  throw std::runtime_error(fmt::format(FMT_STRING("Unsupported completion shell '{}'. Supported shells: bash, zsh."), m_completionShell));
 }
 
-void ProgramInterface::printBashCompletion() const
+std::string ProgramInterface::jsonParameters() const
 {
-  const auto options = visibleOptionWords(m_optionArguments);
-  const auto valueOptions = valueOptionWords(m_optionArguments);
-  const auto pathOptions = pathOptionWords(m_optionArguments);
-
-  Log() << "# bash completion for Infomap\n";
-  Log() << "_infomap_completion()\n";
-  Log() << "{\n";
-  Log() << "  local cur prev position\n";
-  Log() << "  COMPREPLY=()\n";
-  Log() << "  cur=\"${COMP_WORDS[COMP_CWORD]}\"\n";
-  Log() << "  prev=\"${COMP_WORDS[COMP_CWORD-1]}\"\n";
-  Log() << "\n";
-  Log() << "  __infomap_words() { COMPREPLY=( $(compgen -W \"$1\" -- \"$cur\") ); }\n";
-  Log() << "  __infomap_files() { if declare -F _filedir >/dev/null; then _filedir; else COMPREPLY=( $(compgen -f -- \"$cur\") ); fi; }\n";
-  Log() << "  __infomap_dirs() { if declare -F _filedir >/dev/null; then _filedir -d; else COMPREPLY=( $(compgen -d -- \"$cur\") ); fi; }\n";
-  Log() << "  __infomap_option_requires_value() {\n";
-  Log() << "    case \"$1\" in\n";
-  Log() << "      " << join(valueOptions, "|") << ") return 0 ;;\n";
-  Log() << "    esac\n";
-  Log() << "    return 1\n";
-  Log() << "  }\n";
-  Log() << "  __infomap_position() {\n";
-  Log() << "    local i word count=0\n";
-  Log() << "    for ((i = 1; i < COMP_CWORD; ++i)); do\n";
-  Log() << "      word=\"${COMP_WORDS[i]}\"\n";
-  Log() << "      if __infomap_option_requires_value \"$word\"; then ((++i)); continue; fi\n";
-  Log() << "      [[ \"$word\" == -* ]] && continue\n";
-  Log() << "      ((++count))\n";
-  Log() << "    done\n";
-  Log() << "    printf '%s' \"$count\"\n";
-  Log() << "  }\n";
-  Log() << "\n";
-  Log() << "  case \"$prev\" in\n";
-  Log() << "    --completion) __infomap_words \"bash zsh\"; return ;;\n";
-  for (const auto& optionArgument : m_optionArguments) {
-    const auto& opt = *optionArgument;
-    if (opt.hidden || opt.choices.empty() || opt.longName == "completion")
-      continue;
-    std::vector<std::string> words;
-    if (opt.shortName != '\0')
-      words.push_back(fmt::format(FMT_STRING("-{}"), opt.shortName));
-    words.push_back(fmt::format(FMT_STRING("--{}"), opt.longName));
-    Log() << "    " << join(words, "|") << ") __infomap_words \"" << bashWords(opt.choices) << "\"; return ;;\n";
-  }
-  if (!pathOptions.empty())
-    Log() << "    " << join(pathOptions, "|") << ") __infomap_files; return ;;\n";
-  Log() << "  esac\n";
-  Log() << "\n";
-  Log() << "  case \"$cur\" in\n";
-  Log() << "    -*) __infomap_words \"" << bashWords(options) << "\"; return ;;\n";
-  Log() << "  esac\n";
-  Log() << "\n";
-  Log() << "  position=\"$(__infomap_position)\"\n";
-  Log() << "  if [[ \"$position\" -ge 1 ]]; then\n";
-  Log() << "    __infomap_dirs\n";
-  Log() << "  else\n";
-  Log() << "    __infomap_files\n";
-  Log() << "  fi\n";
-  Log() << "}\n";
-  Log() << "\n";
-  Log() << "complete -F _infomap_completion Infomap infomap\n";
-}
-
-void ProgramInterface::printZshCompletion() const
-{
-  Log() << "#compdef Infomap infomap\n";
-  Log() << "\n";
-  Log() << "_infomap() {\n";
-  Log() << "  _arguments -C \\\n";
-  for (const auto& optionArgument : m_optionArguments) {
-    const auto& opt = *optionArgument;
-    if (opt.hidden)
-      continue;
-
-    const auto desc = zshDescription(opt.description);
-    const auto action = zshAction(opt);
-    if (opt.shortName != '\0') {
-      Log() << "    '(-" << opt.shortName << " --" << opt.longName << ")'{-" << opt.shortName << ",--" << opt.longName << "}'[" << desc << "]";
-    } else {
-      Log() << "    '--" << opt.longName << "[" << desc << "]";
-    }
-    if (opt.requireArgument) {
-      Log() << ":" << opt.argumentName << ":";
-      if (!action.empty())
-        Log() << action;
-    }
-    Log() << "'";
-    Log() << " \\\n";
-  }
-  Log() << "    '1:network file:_files' \\\n";
-  Log() << "    '2:output directory:_files -/'\n";
-  Log() << "}\n";
-  Log() << "\n";
-  Log() << "_infomap \"$@\"\n";
-}
-
-void ProgramInterface::exitWithCompletion() const
-{
-  if (m_completionShell == "bash") {
-    printBashCompletion();
-  } else if (m_completionShell == "zsh") {
-    printZshCompletion();
-  } else {
-    throw std::runtime_error(fmt::format(FMT_STRING("Unsupported completion shell '{}'. Supported shells: bash, zsh."), m_completionShell));
-  }
-
-  throw CleanExit {};
-}
-
-void ProgramInterface::exitWithJsonParameters() const
-{
-  auto jsonParameters = m_jsonParameters;
-  if (jsonParameters.empty() && m_jsonParametersProvider) {
-    jsonParameters = m_jsonParametersProvider();
-  }
-
-  if (jsonParameters.empty()) {
+  auto parameters = m_jsonParameters;
+  if (parameters.empty() && m_jsonParametersProvider)
+    parameters = m_jsonParametersProvider();
+  if (parameters.empty())
     throw std::runtime_error("JSON parameter metadata is not configured for this ProgramInterface.");
-  }
+  return parameters;
+}
 
-  Log() << jsonParameters;
+void ProgramInterface::answerAndExit() const
+{
+  if (m_displayHelp > 0)
+    Log() << helpText(m_displayHelp > 1);
+  else if (m_displayVersion)
+    Log() << versionText();
+  else if (!m_completionShell.empty())
+    Log() << completionScript();
+  else
+    Log() << jsonParameters();
   throw CleanExit {};
+}
+
+void ProgramInterface::rejectArguments(const std::string& reason) const
+{
+  std::string usage = programLine() + "Usage: " + m_executableName;
+  for (const auto& argument : m_nonOptionArguments) {
+    if (!argument->isAdvanced)
+      usage += " " + argument->variableName;
+  }
+  usage += " [options]. Run with option '-h' for more information.\n";
+
+  // The caller prints the hint, or leaves it out when the log is silenced
+  throw UsageError(reason, Log().isVisible() ? usage : std::string());
 }
 
 std::vector<std::string> splitArguments(const std::string& args)
@@ -544,43 +365,27 @@ std::string quoteArgument(const std::string& arg)
 void ProgramInterface::parseArgs(const std::string& args)
 {
   const auto optionLookup = buildOptionLookup(m_optionArguments);
-  std::deque<std::string> nonOpts;
   try {
+    std::deque<std::string> nonOpts;
     const auto flags = splitArguments(args);
     for (unsigned int i = 0; i < flags.size(); ++i) {
       const std::string& arg = flags[i];
-      if (arg.empty())
-        throw std::runtime_error("Illegal argument ''");
+      if (arg.empty() || arg == "-")
+        throw std::runtime_error(fmt::format(FMT_STRING("Illegal argument '{}'"), arg));
 
-      if (arg[0] != '-') {
+      if (arg[0] != '-')
         nonOpts.push_back(arg);
-      } else {
-        if (arg.length() < 2)
-          throw std::runtime_error("Illegal argument '-'");
+      else if (arg[1] == '-')
+        parseLongOption(arg, optionLookup.longOptions, flags, i);
+      else
+        parseShortOptions(arg, optionLookup.shortOptions, flags, i);
 
-        if (arg[1] == '-') {
-          parseLongOption(arg, optionLookup.longOptions, flags, i);
-        } else {
-          parseShortOptions(arg, optionLookup.shortOptions, flags, i);
-        }
-      }
-      if (m_displayHelp > 0)
-        exitWithUsage(m_displayHelp > 1);
-      if (m_displayVersion)
-        exitWithVersionInformation();
-      if (!m_completionShell.empty())
-        exitWithCompletion();
-      if (m_printJsonParameters)
-        exitWithJsonParameters();
+      if (asksForAnswer())
+        answerAndExit();
     }
-  } catch (std::exception& e) {
-    exitWithError(e.what());
-  }
-
-  try {
     parseNonOptionArguments(nonOpts, m_nonOptionArguments, numRequiredArguments());
   } catch (std::exception& e) {
-    exitWithError(e.what());
+    rejectArguments(e.what());
   }
 }
 

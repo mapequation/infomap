@@ -34,9 +34,8 @@ struct TrialResultsFile {
   unsigned int numTrials = 0;
   std::string bestTreeFile; // path relative to this results file's directory
   // The state-level companion for higher-order input, same relative form. Empty for
-  // first-order networks. Without it a distributed higher-order run published only the
-  // physical projection, where one node id appears in several modules, and the merged
-  // .clu inherited that (#906).
+  // first-order networks. In the physical projection one node id can appear in several
+  // modules, so a distributed higher-order run cannot be merged from that alone.
   std::string bestStatesTreeFile;
   std::vector<TrialResultEntry> trials;
 };

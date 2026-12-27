@@ -28,7 +28,7 @@
 // A known open bug is recognised and swallowed rather than reported again: see
 // isKnownFinding().
 //
-// calcCodelengthOnTree and normalizeTreePaths are private on InfomapBase; this
+// calcCodelengthOnTree and normalizeTreePaths are private on PartitionSearch; this
 // target is compiled with -fno-access-control (see CMakeLists.txt) to reach
 // them, as the invariant tests are.
 

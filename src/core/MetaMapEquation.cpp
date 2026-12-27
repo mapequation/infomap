@@ -58,7 +58,7 @@ void MetaMapEquation::initNetwork(InfoNode& root)
 {
   Base::initNetwork(root);
   // Unweighted meta data weighs each leaf 1/N. A tree read with cluster data leaves
-  // the top modules as root's children, so count the leaves, not the children (#1271).
+  // the top modules as root's children, so count the leaves, not the children.
   unsigned int numLeafNodes = 0;
   if (root.firstChild() != nullptr) {
     for (auto it(root.begin_leaf_nodes()); !it.isEnd(); ++it)
@@ -79,32 +79,27 @@ void MetaMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<M
     metaCodelength += moduleMeta.codelength;
 }
 
+void MetaMapEquation::addMetaDataOf(const InfoNode& node, MetaCollection& collection) const
+{
+  // A node with a collection is a module, or a leaf that a module was collapsed to
+  if (node.hasMetaCollection() && !node.metaCollection().empty())
+    collection.add(node.metaCollection());
+  else if (!node.metaData().empty())
+    collection.add(static_cast<unsigned int>(node.metaData()[0]), weightByFlow ? node.data.flow : m_unweightedNodeFlow);
+  else
+    throw std::length_error("A node is missing meta data using MetaMapEquation");
+}
+
 void MetaMapEquation::initMetaNodes(InfoNode& root)
 {
-  bool notInitiated = !root.firstChild()->hasMetaCollection() || root.firstChild()->metaCollection().empty();
-  if (notInitiated) {
-    Log(3) << "MetaMapEquation::initMetaNodes()...\n";
-
-    for (auto it = root.begin_post_depth_first(); !it.isEnd(); ++it) {
-      auto& node = *it;
-      if (node.isRoot()) {
-        break;
-      }
-      if (node.isLeaf()) {
-        if (!node.metaData().empty()) {
-          // TODO: Use flow here and move weightByFlow choice to metaCollection, using flowCount?
-          double flow = weightByFlow ? node.data.flow : m_unweightedNodeFlow;
-          node.parent()->ensureMetaCollection().add(static_cast<unsigned int>(node.metaData()[0]), flow);
-        } else if (node.hasMetaCollection()) {
-          // A collapsed hard module is a leaf with its nodes' meta data already collected.
-          node.parent()->ensureMetaCollection().add(node.metaCollection());
-        } else {
-          throw std::length_error("A node is missing meta data using MetaMapEquation");
-        }
-      } else if (node.hasMetaCollection()) {
-        node.parent()->ensureMetaCollection().add(node.metaCollection());
-      }
-    }
+  const InfoNode& firstChild = *root.firstChild();
+  if (firstChild.hasMetaCollection() && !firstChild.metaCollection().empty())
+    return;
+  Log(3) << "MetaMapEquation::initMetaNodes()...\n";
+  // The children come before their parent
+  for (auto it = root.begin_post_depth_first(); !it.isEnd() && !it->isRoot(); ++it) {
+    if (it->isLeaf() || it->hasMetaCollection())
+      addMetaDataOf(*it, it->parent()->ensureMetaCollection());
   }
 }
 
@@ -113,17 +108,14 @@ void MetaMapEquation::initPartitionOfMetaNodes(std::vector<InfoNode*>& nodes)
   Log(4) << "MetaMapEquation::initPartitionOfMetaNodes()...\n";
   m_moduleMeta.assign(nodes.size(), ModuleMeta());
 
-  for (auto& n : nodes) {
-    InfoNode& node = *n;
-    unsigned int moduleIndex = node.index; // Assume unique module index for all nodes in this initiation phase
-    if (!node.hasMetaCollection() || node.metaCollection().empty()) {
-      if (!node.metaData().empty()) {
-        double flow = weightByFlow ? node.data.flow : m_unweightedNodeFlow;
-        node.ensureMetaCollection().add(static_cast<unsigned int>(node.metaData()[0]), flow);
-      } else
-        throw std::length_error("A node is missing meta data using MetaMapEquation");
+  for (InfoNode* node : nodes) {
+    if (!node->hasMetaCollection() || node->metaCollection().empty()) {
+      MetaCollection collection;
+      addMetaDataOf(*node, collection);
+      node->ensureMetaCollection().add(collection);
     }
-    m_moduleMeta[moduleIndex] = { node.metaCollection(), node.metaCollection().calculateEntropy() };
+    // Each node is a module of its own here
+    m_moduleMeta[node->index] = { node->metaCollection(), node->metaCollection().calculateEntropy() };
   }
 }
 
@@ -135,18 +127,12 @@ double MetaMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent
 {
   double indexLength = Base::calcCodelengthOnModuleOfLeafNodes(parent);
 
-  // Meta addition
   MetaCollection metaCollection;
-  for (const InfoNode& node : parent) {
-    if (node.hasMetaCollection() && !node.metaCollection().empty())
-      metaCollection.add(node.metaCollection());
-    else
-      metaCollection.add(static_cast<unsigned int>(node.metaData()[0]), weightByFlow ? node.data.flow : m_unweightedNodeFlow); // TODO: Initiate to collection and use all dimensions
-  }
+  for (const InfoNode& node : parent)
+    addMetaDataOf(node, metaCollection);
+  const double moduleMetaCodelength = metaCollection.calculateEntropy();
 
-  double _metaCodelength = metaCollection.calculateEntropy();
-
-  return indexLength + metaDataRate * _metaCodelength;
+  return indexLength + metaDataRate * moduleMetaCodelength;
 }
 
 INFOMAP_HOT double MetaMapEquation::getDeltaCodelengthOnMovingNode(InfoNode& current,
@@ -183,8 +169,7 @@ double MetaMapEquation::calcModuleCodelengthWith(unsigned int module, const Info
     return moduleMeta.codelength;
 
   // Score the module as if the node were added or removed, without touching the collection.
-  // Adding and then removing it again left a rounding residue behind on every evaluation,
-  // which drifted the metadata term down by a few ULPs per pass (#1134).
+  // Adding and then removing it again would leave a rounding residue on every evaluation.
   return moduleMeta.collection.calculateEntropyWith(*nodeMeta, sign);
 }
 
@@ -236,7 +221,7 @@ void MetaMapEquation::consolidateModules(std::vector<InfoNode*>& modules)
 {
   // Index by position: modules[i] is the module m_moduleMeta[i] tracked.
   // module->index has already been overwritten with the former module's index when
-  // coarse-tune consolidates sub-modules (#1138).
+  // coarse-tune consolidates sub-modules.
   for (unsigned int moduleIndex = 0; moduleIndex < modules.size(); ++moduleIndex) {
     if (modules[moduleIndex] == nullptr)
       continue;

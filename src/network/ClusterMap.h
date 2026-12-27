@@ -43,7 +43,7 @@ using TreePaths = std::vector<TreePath>;
 // applied to: the reader keeps whichever row it saw last and the earlier module
 // assignments are gone. The physical clu of a higher-order network is the case
 // that matters -- it has one row per (physical node, module) pair, so overlapping
-// modules make its ids repeat by construction (#1039).
+// modules make its ids repeat by construction.
 struct DuplicateClusterIds {
   unsigned int rows = 0; // repeated rows, whether or not they changed anything
   unsigned int ids = 0; // distinct node ids seen more than once

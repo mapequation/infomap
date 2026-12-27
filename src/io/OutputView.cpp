@@ -106,8 +106,7 @@ void OutputView::forEachModule(const ModuleCallback& callback)
     const auto linksIt = linksByModulePath.find(path);
     const auto& links = linksIt == linksByModulePath.end() ? emptyLinks : linksIt->second;
     callback({
-        io::stringify(it.path(), ","),
-        path.empty() ? "root" : path,
+        it.path(),
         module.data.enterFlow,
         module.data.exitFlow,
         module.childDegree(),

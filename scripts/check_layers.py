@@ -39,16 +39,20 @@ LAYERS: list[tuple[str, tuple[str, ...]]] = [
     (
         "settings",
         (
+            "io/CommandLineOption.h",
             "io/Config.*",
             "io/OutputFormats.*",
             "io/ParameterCatalog.*",
             "io/ParsedOption.h",
             "io/ProgramInterface.*",
+            "io/ShellCompletion.*",
         ),
     ),
     (
         "output",
         (
+            "io/JsonOutput.cpp",
+            "io/JsonRowWriter.h",
             "io/Output*",
             "io/NetworkOutput.*",
             "io/PartitionResult.h",
@@ -65,9 +69,8 @@ LAYERS: list[tuple[str, tuple[str, ...]]] = [
 ]
 ORDER = ("utilities", "settings", "network", "flow", "tree", "search", "output", "run")
 
-KNOWN: set[tuple[str, str]] = {
-    ("utils/formatters.h", "io/Config.h"),
-}
+# Includes that point upward and are left as they are
+KNOWN: set[tuple[str, str]] = set()
 
 INCLUDE = re.compile(r'^\s*#\s*include\s*"([^"]+)"', re.MULTILINE)
 

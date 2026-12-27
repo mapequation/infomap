@@ -27,10 +27,7 @@ class InfoNode;
 enum class OutputLeafPolicy : std::uint8_t {
   //! Honour --hide-bipartite-nodes.
   HideBipartite,
-  //! Keep the feature nodes whatever the option says, because the flow tree's link
-  //! section refers to them. Decided per output rather than from the global
-  //! printFlowTree flag: one writer serves both .tree and .ftree, so asking the flag
-  //! meant requesting --ftree also un-hid the nodes in the plain .tree (#908).
+  //! Keep the feature nodes whatever the option says, for a file that refers to them
   KeepBipartite
 };
 
@@ -66,8 +63,7 @@ using OutputModuleLinkFlows = std::vector<OutputModuleLinkFlow>; // sorted, one 
 using OutputModuleLinks = std::map<OutputModulePath, OutputModuleLinkFlows>;
 
 struct OutputModuleRow {
-  OutputModulePath jsonPath;
-  OutputModulePath linkPathLabel;
+  std::vector<unsigned int> path; // From the root, which has an empty one
   double enterFlow = 0.0;
   double exitFlow = 0.0;
   unsigned int numChildren = 0;

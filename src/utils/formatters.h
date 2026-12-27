@@ -24,7 +24,6 @@
 
 #include "Date.h"
 #include "Stopwatch.h"
-#include "../io/Config.h" // FlowModel
 
 namespace infomap {
 
@@ -45,7 +44,5 @@ template <>
 struct fmt::formatter<infomap::ElapsedTime> : infomap::OstreamFormatter<infomap::ElapsedTime> {};
 template <>
 struct fmt::formatter<infomap::Stopwatch> : infomap::OstreamFormatter<infomap::Stopwatch> {};
-template <>
-struct fmt::formatter<infomap::FlowModel> : infomap::OstreamFormatter<infomap::FlowModel> {};
 
 #endif // INFOMAP_FORMATTERS_H_

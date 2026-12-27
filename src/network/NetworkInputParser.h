@@ -90,8 +90,8 @@ namespace input {
     };
 
     // Node weights feed the flow like link weights, so they get the same check as
-    // StateNetwork::addLink: NaN and infinity passed here and surfaced later as a
-    // degenerate-flow error, or not at all (#1437).
+    // StateNetwork::addLink: NaN and infinity would surface later as a
+    // degenerate-flow error, or not at all.
     inline void checkNodeWeight(double weight, const char* kind, unsigned int id, const std::string& line)
     {
       if (!std::isfinite(weight) || weight < 0)
@@ -444,10 +444,7 @@ namespace input {
       std::string metaToken;
       while (extractor >> metaToken) {
         // An inline '#' ends the line, the same convention the link rows use
-        // (parseLink stops at '#'). Reading the categories as unsigned used to give
-        // this for free -- the stream failed on '#' and quietly ended the loop -- so
-        // validating the tokens has to keep it explicitly or "1 2 # note" stops
-        // parsing, which it did.
+        // (parseLink stops at '#'), so that "1 2 # note" can be read.
         const auto commentStart = metaToken.find('#');
         const bool commentFollows = commentStart != std::string::npos;
         if (commentFollows)

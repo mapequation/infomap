@@ -142,7 +142,7 @@ InfomapIterator& InfomapIteratorPhysical::operator++() noexcept
         if (!m_physNodes)
           resetPhysNodes();
         // The physical node is a copy of its first state node, with the flow of them all.
-        // TODO: If exitFlow should be correct, flow between memory nodes within same physical node should be subtracted.
+        // Its enter and exit flow then also have the flow between those state nodes.
         const auto inserted = m_physNodes->emplace(m_current->physicalId, *m_current);
         InfoNode& physNode = inserted.first->second;
         if (!inserted.second)

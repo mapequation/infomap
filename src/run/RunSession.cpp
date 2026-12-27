@@ -246,7 +246,7 @@ void RunSession::classifyNetwork()
     // the warning tells. outdirdir and rawdir are not replaced.
     if (m_config.flowModel == FlowModel::undirdir)
       Console::warn(0, "The undirdir flow model has no effect on multilayer input with intra-layer links: the links are expanded to both directions and run with the directed model, which is the flow of the default undirected model.");
-    Console::note(1, "Directed input found, changing flow model from '{}' to '{}'.", m_config.flowModel, FlowModel(FlowModel::directed));
+    Console::note(1, "Directed input found, changing flow model from '{}' to '{}'.", io::stringify(m_config.flowModel), io::stringify(FlowModel(FlowModel::directed)));
     m_config.flowModel = FlowModel::directed;
   }
 
@@ -257,7 +257,7 @@ void RunSession::classifyNetwork()
   // would make every link one-way and change what the input means. Multilayer input is left out:
   // its states are layers, and *Intra/*Inter input was made directed above.
   if (m_network.haveMemoryInput() && !m_network.isMultilayerNetwork() && m_config.isUndirectedFlow())
-    Console::warn(0, "The {} flow model walks every state link in both directions. That suits states that say only where the walker is, but not a memory network, where a state also says where the walker came from and a backward step lands in a state with the wrong memory. Use --directed for a memory network.", m_config.flowModel);
+    Console::warn(0, "The {} flow model walks every state link in both directions. That suits states that say only where the walker is, but not a memory network, where a state also says where the walker came from and a backward step lands in a state with the wrong memory. Use --directed for a memory network.", io::stringify(m_config.flowModel));
   m_network.setConfig(m_config);
 }
 

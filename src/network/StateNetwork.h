@@ -78,7 +78,7 @@ public:
   struct PhysNode {
     unsigned int physId = 0;
     // Whether the weight was given, as in a *Vertices record. Only then does it
-    // replace a weight already set on the state node (#1183).
+    // replace a weight already set on the state node.
     bool hasWeight = false;
     double weight = 1.0;
     PhysNode(unsigned int physId) : physId(physId) {}
@@ -283,7 +283,7 @@ public:
   // Duplicate links are summed on input only when they have the same direction, so a link
   // a b and its opposite link b a are two links of the stored network. A run with the
   // undirected coding calls this with true before its flow, to read them as one link; any
-  // other run calls it with false and reads the links as entered (#1366).
+  // other run calls it with false and reads the links as entered.
   void useUndirectedLinkView(bool undirected);
 #endif
 
@@ -317,10 +317,10 @@ public:
   //! acceleration: an estimate of the walk's second-largest eigenvalue, so how slowly it
   //! mixes. NaN if no step was measured.
   double flowRate() const { return m_flowConvergence.rate; }
-  //! Whether the iteration was slow enough to be accelerated (#1353).
+  //! Whether the iteration was slow enough to be accelerated.
   bool flowAccelerated() const { return m_flowConvergence.acceleratedIterations > 0; }
   //! How many of the iterations were accelerated. Fewer than all of the slow ones when
-  //! acceleration did not pay for its cost and the iteration went on without it (#1478).
+  //! acceleration did not pay for its cost and the iteration went on without it.
   unsigned int flowAcceleratedIterations() const { return m_flowConvergence.acceleratedIterations; }
 
   bool haveNodeWeights() const { return m_haveNodeWeights; }

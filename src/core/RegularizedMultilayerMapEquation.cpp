@@ -44,7 +44,6 @@ void RegularizedMultilayerMapEquation::initPartitionLayerTeleFlowData(std::vecto
  */
 void RegularizedMultilayerMapEquation::addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, MemDeltaFlow& oldModuleDelta, MemDeltaFlow& newModuleDelta)
 {
-  // TODO: Optimize: check if teleportFlow is zero and skip this (true for multilayer regularization now)
   Base::addTeleportationFlow(current, moduleFlowData, oldModuleDelta, newModuleDelta);
 
   auto& oldModuleLayerFlowData = m_moduleLayerTeleFlowData[oldModuleDelta.module];
