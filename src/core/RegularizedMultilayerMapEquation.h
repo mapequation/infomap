@@ -62,6 +62,8 @@ public:
 
   void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
 
+  using typename Base::StartsFromModules;
+
   // ===================================================
   // Codelength
   // ===================================================

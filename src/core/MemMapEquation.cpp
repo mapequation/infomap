@@ -71,6 +71,14 @@ void MemMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<Mo
   calculateCodelength(nodes, moduleFlowData);
 }
 
+void MemMapEquation::initPartition(std::vector<InfoNode*>& nodes, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int /*numModules*/)
+{
+  initPartitionOfPhysicalNodes(nodes);
+  calculateCodelengthTerms(moduleFlowData);
+  calculateNodeFlow_log_nodeFlow();
+  calculateCodelengthFromCodelengthTerms();
+}
+
 void MemMapEquation::initPhysicalNodes(InfoNode& root)
 {
   bool notInitiatedOnRoot = root.physicalNodes.empty();
@@ -217,7 +225,7 @@ void MemMapEquation::initPartitionOfPhysicalNodes(std::vector<InfoNode*>& nodes)
 
   for (auto& n : nodes) {
     InfoNode& node = *n;
-    unsigned int moduleIndex = node.index; // Assume unique module index for all nodes in this initiation phase
+    unsigned int moduleIndex = node.index;
 
     for (PhysData& physData : node.physicalNodes) {
       m_physToModuleToMemNodes[physData.physNodeIndex].emplace_back(moduleIndex, 1, physData.sumFlowFromM2Node);
@@ -228,6 +236,24 @@ void MemMapEquation::initPartitionOfPhysicalNodes(std::vector<InfoNode*>& nodes)
   // codelength code relies on this for lookups and summation order.
   for (auto& moduleToMemNodes : m_physToModuleToMemNodes) {
     std::sort(moduleToMemNodes.begin(), moduleToMemNodes.end(), [](const ModuleMemNodes& a, const ModuleMemNodes& b) { return a.module < b.module; });
+
+    // Sum the nodes that start in the same module
+    auto last = moduleToMemNodes.begin();
+    for (auto it = moduleToMemNodes.begin(); it != moduleToMemNodes.end(); ++it) {
+      if (it == last)
+        continue;
+      if (it->module == last->module) {
+        last->numMemNodes += it->numMemNodes;
+        last->sumFlow += it->sumFlow;
+      } else {
+        *last = ModuleMemNodes(last->module, last->numMemNodes, last->sumFlow);
+        *++last = *it;
+      }
+    }
+    if (last != moduleToMemNodes.end()) {
+      *last = ModuleMemNodes(last->module, last->numMemNodes, last->sumFlow);
+      moduleToMemNodes.erase(last + 1, moduleToMemNodes.end());
+    }
   }
 
   m_memoryContributionsAdded = false;

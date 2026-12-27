@@ -130,6 +130,8 @@ protected:
 
   void moveActiveNodesToPredefinedModules(const std::vector<unsigned int>& modules) override;
 
+  void initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow) override;
+
   bool moveNodeToPredefinedModule(InfoNode& current, unsigned int module);
 
   unsigned int mergeActiveNodeGroups(const std::vector<unsigned int>& groups, const std::vector<double>* maxCodebookIncrease) override;
@@ -170,6 +172,9 @@ protected:
   // InfomapBase::failMoveDelta. Compiled in only with INFOMAP_CHECK_INVARIANTS, like checkInvariants.
 #if INFOMAP_CHECK_INVARIANTS
   void checkMoveDelta(double predictedDelta, double codelengthBefore, const char* where) const;
+
+  // Throws if initPartitionFrom() ends elsewhere than moving the nodes to the modules does
+  void checkStartFromModules(const std::vector<FlowDataType>& expectedFlow, double expectedCodelength) const;
 #endif
 
   // ===================================================
@@ -258,6 +263,12 @@ protected:
   DenseNodes m_dense;
 
   void initDenseNodes();
+
+  void initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow, std::true_type);
+  void initPartitionFrom(const std::vector<unsigned int>&, const std::vector<FlowData>&, std::false_type) {}
+
+  // The flow of the modules that the active nodes are in, from the nodes and their links
+  std::vector<FlowData> sumModuleFlow();
 
   unsigned int moduleOf(const InfoNode& node) const { return m_dense.first != nullptr ? m_dense.module[&node - m_dense.first] : node.index; }
 
@@ -622,6 +633,89 @@ void InfomapOptimizer<Objective>::moveActiveNodesToPredefinedModules(const std::
 
   // A predefined move can enter any empty module, not only the last one listed
   relistEmptyModules();
+}
+
+template <typename Objective>
+std::vector<FlowData> InfomapOptimizer<Objective>::sumModuleFlow()
+{
+  auto& network = m_infomap->activeNetwork();
+  std::vector<FlowData> moduleFlow(network.size());
+  for (const auto* node : network) {
+    auto& module = moduleFlow[node->index];
+    module.flow += node->data.flow;
+    module.enterFlow += node->data.enterFlow;
+    module.exitFlow += node->data.exitFlow;
+    module.teleportFlow += node->data.teleportFlow;
+    module.teleportWeight += node->data.teleportWeight;
+  }
+
+  // The nodes also have flow to and from nodes outside the active network, so take away what
+  // goes on within the modules instead of adding up what goes between them. An undirected
+  // link has half its flow in each direction at both ends.
+  const bool countsTeleportation = m_objective.countsTeleportation();
+  for (auto* node : network) {
+    double flowWithin = 0.0;
+    for (const auto& e : node->outEdges()) {
+      if (moduleOf(*e.neighbour) == node->index)
+        flowWithin += e.flow;
+    }
+    auto& module = moduleFlow[node->index];
+    if (countsTeleportation)
+      flowWithin += node->data.teleportFlow * (module.teleportWeight - node->data.teleportWeight);
+    module.enterFlow -= flowWithin;
+    module.exitFlow -= flowWithin;
+  }
+  return moduleFlow;
+}
+
+template <typename Objective>
+void InfomapOptimizer<Objective>::initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow)
+{
+  // Nodes without stored links are left to the slower way
+  if (Objective::StartsFromModules::value && !m_infomap->haveVirtualLeafEdges()) {
+#if INFOMAP_CHECK_INVARIANTS
+    initPartition();
+    moveActiveNodesToPredefinedModules(modules);
+    const auto expectedFlow = m_moduleFlowData;
+    const double expectedCodelength = getCodelength();
+#endif
+    initPartitionFrom(modules, moduleFlow, typename Objective::StartsFromModules());
+#if INFOMAP_CHECK_INVARIANTS
+    checkStartFromModules(expectedFlow, expectedCodelength);
+#endif
+  } else {
+    initPartition();
+    moveActiveNodesToPredefinedModules(modules);
+  }
+}
+
+template <typename Objective>
+void InfomapOptimizer<Objective>::initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow, std::true_type)
+{
+  auto& network = m_infomap->activeNetwork();
+  const auto numNodes = static_cast<unsigned int>(network.size());
+  if (modules.size() != numNodes)
+    throw std::length_error("Size of predefined modules differ from size of active network.");
+
+  m_moduleMembers.assign(numNodes, 0);
+  for (unsigned int i = 0; i < numNodes; ++i) {
+    network[i]->index = modules[i];
+    network[i]->dirty = true;
+    ++m_moduleMembers[modules[i]];
+  }
+  relistEmptyModules();
+  initDenseNodes();
+
+  std::vector<FlowData> summedFlow;
+  if (moduleFlow.empty())
+    summedFlow = sumModuleFlow();
+  m_moduleFlowData.reserve(numNodes);
+  adviseHugePages(m_moduleFlowData.data(), numNodes * sizeof(FlowDataType));
+  m_moduleFlowData.clear();
+  for (const auto& flow : moduleFlow.empty() ? summedFlow : moduleFlow)
+    m_moduleFlowData.emplace_back(flow);
+  m_moduleFlowData.resize(numNodes);
+  m_objective.initPartition(network, m_moduleFlowData, numActiveModules());
 }
 
 template <typename Objective>
@@ -1756,6 +1850,22 @@ inline bool InfomapOptimizer<Objective>::restoreConsolidatedOptimizationPointIfN
 }
 
 #if INFOMAP_CHECK_INVARIANTS
+template <typename Objective>
+void InfomapOptimizer<Objective>::checkStartFromModules(const std::vector<FlowDataType>& expectedFlow, double expectedCodelength) const
+{
+  // The running sums of the moves round off with the codelength and the flow
+  const double tolerance = 1e-9 * std::max({ 1.0, std::abs(expectedCodelength), m_infomap->rateScale() });
+  const auto differs = [tolerance](double a, double b) { return std::abs(a - b) > tolerance; };
+  if (differs(getCodelength(), expectedCodelength))
+    throw InfomapError(ExitCode::InternalError, fmt::format(FMT_STRING("Starting from modules gives codelength {}, but moving the nodes there gives {}"), getCodelength(), expectedCodelength));
+  for (std::size_t i = 0; i < expectedFlow.size(); ++i) {
+    const auto& flow = m_moduleFlowData[i];
+    const auto& expected = expectedFlow[i];
+    if (differs(flow.flow, expected.flow) || differs(flow.enterFlow, expected.enterFlow) || differs(flow.exitFlow, expected.exitFlow))
+      throw InfomapError(ExitCode::InternalError, fmt::format(FMT_STRING("Starting from modules gives module {} flow {}, enter flow {} and exit flow {}, but moving the nodes there gives {}, {} and {}"), i, flow.flow, flow.enterFlow, flow.exitFlow, expected.flow, expected.enterFlow, expected.exitFlow));
+  }
+}
+
 template <typename Objective>
 void InfomapOptimizer<Objective>::checkMoveDelta(double predictedDelta, double codelengthBefore, const char* where) const
 {

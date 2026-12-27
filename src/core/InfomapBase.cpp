@@ -2686,8 +2686,7 @@ InfomapBase& InfomapBase::initPartition(const std::vector<unsigned int>& modules
   // walk is over every leaf through the sibling chain, and paying it per trial costs
   // web-NotreDame --two-level --columnar ~2.5% for nothing.
   restoreLeafNetworkTerms();
-  initPartition(); // TODO: confusing same name, should be able to init default without arguments here too
-  moveActiveNodesToPredefinedModules(modules);
+  initPartitionFrom(modules);
   consolidateModules(false);
 
   if (hard) {
@@ -3408,9 +3407,7 @@ void InfomapBase::partition()
     // its tree and codelengths.
     if (isMainInfomap()) {
       setActiveNetworkFromLeafs();
-      initPartition();
-      std::vector<unsigned int> oneModule(numLeafNodes(), 0);
-      moveActiveNodesToPredefinedModules(oneModule);
+      initPartitionFrom(std::vector<unsigned int>(numLeafNodes(), 0));
     }
 
   } else {
@@ -3971,12 +3968,14 @@ void InfomapBase::findTopModulesWithinLayers()
 void InfomapBase::moveLeafNodesToTopModules()
 {
   setActiveNetworkFromLeafs();
-  initPartition();
 
   // Make sure module nodes have correct index //TODO: Assume always correct here?
   unsigned int moduleIndex = 0;
+  std::vector<FlowData> moduleFlow;
+  moduleFlow.reserve(numTopModules());
   for (auto& module : m_root) {
     module.index = moduleIndex++;
+    moduleFlow.push_back(module.data);
   }
 
   // Put leaf modules in existing modules
@@ -3984,7 +3983,7 @@ void InfomapBase::moveLeafNodesToTopModules()
   for (unsigned int i = 0; i < numLeafNodes(); ++i) {
     modules[i] = m_leafNodes[i]->parent->index;
   }
-  moveActiveNodesToPredefinedModules(modules);
+  initPartitionFrom(modules, moduleFlow);
 }
 
 bool InfomapBase::indexTwoLevelTree() noexcept
@@ -4236,8 +4235,7 @@ unsigned int InfomapBase::coarseTune()
   // Put leaf modules in the calculated sub-modules
   Log(4).print("Move leaf nodes to {} sub-modules... \n", moduleIndexOffset);
   setActiveNetworkFromLeafs();
-  initPartition();
-  moveActiveNodesToPredefinedModules(subModules);
+  initPartitionFrom(subModules);
 
   Log(4).print("Moved to {} modules...\n", numActiveModules());
 
@@ -4249,15 +4247,17 @@ unsigned int InfomapBase::coarseTune()
   Log(4) << "Move sub-modules to former modular structure... \n";
   // Put sub-modules in the former modular structure
   std::vector<unsigned int> formerModules(numTopModules());
+  std::vector<FlowData> formerModuleFlow;
+  formerModuleFlow.reserve(m_searchedModules.modules.size());
+  for (const auto& module : m_searchedModules.modules)
+    formerModuleFlow.push_back(module.data);
   unsigned int iModule = 0;
   for (auto& subModule : m_root) {
     formerModules[iModule++] = subModule.index;
   }
 
   setActiveNetworkFromChildrenOfRoot();
-  initPartition();
-  // Move sub-modules to former modular structure
-  moveActiveNodesToPredefinedModules(formerModules);
+  initPartitionFrom(formerModules, formerModuleFlow);
 
   Log(4).print("Tune sub-modules from codelength {} in {} modules... \n", codelengthText(), numActiveModules());
   const double formerCodelength = getCodelength();
@@ -4268,8 +4268,7 @@ unsigned int InfomapBase::coarseTune()
   // by more than the loops before it gained.
   if (numEffectiveLoops == 0 || getCodelength() > formerCodelength) {
     numEffectiveLoops = 0;
-    initPartition();
-    moveActiveNodesToPredefinedModules(formerModules);
+    initPartitionFrom(formerModules, formerModuleFlow);
     Log(4) << "Coarse-tune didn't improve solution, restoring last.\n";
   }
   consolidateModules(true);
@@ -4384,8 +4383,7 @@ unsigned int InfomapBase::mergeSuperModules()
   std::vector<unsigned int> modules(numModules);
   for (unsigned int i = 0; i < numModules; ++i)
     modules[i] = activeNetwork()[i]->index;
-  initPartition();
-  moveActiveNodesToPredefinedModules(modules);
+  initPartitionFrom(modules);
   consolidateModules(true);
   checkInvariants(m_root, "merging super modules");
   m_numNonTrivialTopModules = calculateNumNonTrivialTopModules();
@@ -4473,9 +4471,7 @@ unsigned int InfomapBase::findHierarchicalSuperModules(unsigned int superLevelLi
 
     // Merge current top modules to two-level solution found in the super Infomap instance.
     setActiveNetworkFromChildrenOfRoot();
-    initPartition();
-    // Move top modules to super modules
-    moveActiveNodesToPredefinedModules(search.superModules);
+    initPartitionFrom(search.superModules);
 
     // Consolidate the dynamic modules without replacing any existing ones.
     consolidateModules(false);

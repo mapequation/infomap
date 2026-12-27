@@ -2789,6 +2789,35 @@ TEST_CASE("The recursive search finds all levels of a large nested network [fast
   infomap::test::checkApproxCodelength(im.codelength(), sumCodelength);
 }
 
+TEST_CASE("Tuning starts from the modules that moving the nodes there gives [fast][core][partition]")
+{
+  // The check is in the search itself, in builds with invariant checks. The search for super
+  // modules leaves out teleportation that the search within them counts, so go through both.
+  constexpr unsigned int numNodes = 1000;
+  for (const bool withStates : { false, true }) {
+    for (const std::string flags : { "", "--directed", "--directed --recorded-teleportation", "--directed --recorded-teleportation --to-nodes", "--entropy-corrected", "--preferred-number-of-modules 5" }) {
+      CAPTURE(withStates);
+      CAPTURE(flags);
+      InfomapWrapper im("--silent --num-trials 2 --no-file-output " + flags);
+      std::mt19937 draw(5);
+      if (withStates) {
+        for (unsigned int i = 0; i < numNodes; ++i)
+          im.addStateNode(i, i / 2);
+      }
+      // Groups of 10 in groups of 100
+      for (unsigned int i = 0; i < numNodes; ++i) {
+        for (unsigned int k = 0; k < 4; ++k)
+          im.addLink(i, i - i % 10 + draw() % 10, 1.0);
+        im.addLink(i, i - i % 100 + draw() % 100, 1.0);
+        if (i % 4 == 0)
+          im.addLink(i, draw() % numNodes, 1.0);
+      }
+      im.run();
+      infomap::test::checkRunSanity(im);
+    }
+  }
+}
+
 TEST_CASE("Aggregation stops at the first pass that merges nothing [fast][core][partition]")
 {
   // A slightly negative single-node threshold makes every rescoring of an unchanged

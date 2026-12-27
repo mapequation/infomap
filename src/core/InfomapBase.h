@@ -749,6 +749,7 @@ private:
   void setActiveNetworkFromChildrenOfRoot();
 
   void initPartition() { return m_optimizer->initPartition(); }
+  void initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow = {}) { m_optimizer->initPartitionFrom(modules, moduleFlow); }
 
   void findTopModulesRepeatedly(unsigned int maxLevels);
 

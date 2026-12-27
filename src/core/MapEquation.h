@@ -17,6 +17,7 @@
 #include "../utils/VectorMap.h"
 #include "InfoNode.h"
 #include "FlowData.h"
+#include <type_traits>
 #include <vector>
 #include <map>
 #include <ostream>
@@ -146,6 +147,9 @@ public:
     recordedTeleportation = config.recordedTeleportation;
   }
 
+  // Whether moves count teleportation, which a search for super modules leaves out
+  bool countsTeleportation() const { return recordedTeleportation; }
+
   void initNetwork(InfoNode& root)
   {
     Log(3) << "MapEquation::initNetwork()...\n";
@@ -174,6 +178,11 @@ public:
   }
 
   void initPartition(std::vector<InfoNode*>& nodes, std::vector<FlowDataType>& moduleFlowData) { ME::calculateCodelength(nodes, moduleFlowData); }
+
+  // Whether the objective can start from modules that hold more than one node each, with
+  // initPartition(nodes, moduleFlowData, numModules). An objective that keeps more per module
+  // has to set that up too, or leave it to moving the nodes there one at a time.
+  using StartsFromModules = std::false_type;
 
   // ===================================================
   // Codelength
@@ -269,6 +278,22 @@ protected:
   }
 
   void calculateCodelengthTerms(std::vector<InfoNode*>& nodes, std::vector<FlowDataType>& moduleFlowData);
+
+  // The terms for modules that hold more than one node each
+  void calculateCodelengthTerms(const std::vector<FlowDataType>& moduleFlowData)
+  {
+    enter_log_enter = 0.0;
+    flow_log_flow = 0.0;
+    exit_log_exit = 0.0;
+    enterFlow = exitNetworkFlow;
+    for (const auto& module : moduleFlowData) {
+      flow_log_flow += module.terms.flowLogFlow;
+      enter_log_enter += module.terms.enterLogEnter;
+      exit_log_exit += module.terms.exitLogExit;
+      enterFlow += module.enterFlow;
+    }
+    enterFlow_log_enterFlow = infomath::plogp(enterFlow);
+  }
 
   void calculateCodelengthFromCodelengthTerms()
   {

@@ -122,6 +122,10 @@ protected:
 
   virtual void moveActiveNodesToPredefinedModules(const std::vector<unsigned int>& modules) = 0;
 
+  // Start from the given modules of the active nodes instead of one module for each node. If the
+  // flow of the modules is known, it saves a pass over the links.
+  virtual void initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow = {}) = 0;
+
   // Right after initPartition(): put the active nodes of each group in one module, group by
   // group, and keep each merge that shortens the code. With `maxCodebookIncrease`, a merge
   // must also add less than its group's entry to the codelength outside the index codebook.
