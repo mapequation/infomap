@@ -10,14 +10,12 @@
 #ifndef OUTPUT_VIEW_H_
 #define OUTPUT_VIEW_H_
 
+#include "OutputModuleLinks.h"
 #include "PartitionResult.h"
 
 #include <cstdint>
 #include <functional>
-#include <map>
 #include <string>
-#include <unordered_map>
-#include <utility>
 #include <vector>
 
 namespace infomap {
@@ -51,17 +49,6 @@ struct OutputTreeRow {
   double flow = 0.0;
 };
 
-struct OutputStateNodeTarget {
-  InfoNode* parent = nullptr;
-  unsigned int childIndex = 0;
-};
-
-using OutputModulePath = std::string;
-using OutputModuleLink = std::pair<unsigned int, unsigned int>;
-using OutputModuleLinkFlow = std::pair<OutputModuleLink, double>;
-using OutputModuleLinkFlows = std::vector<OutputModuleLinkFlow>; // sorted, one for each module pair
-using OutputModuleLinks = std::map<OutputModulePath, OutputModuleLinkFlows>;
-
 struct OutputModuleRow {
   std::vector<unsigned int> path; // From the root, which has an empty one
   double enterFlow = 0.0;
@@ -94,8 +81,7 @@ public:
   // OutputModuleRow::links is valid only for the duration of the callback.
   void forEachModule(const ModuleCallback& callback);
 
-  std::unordered_map<unsigned int, OutputStateNodeTarget> stateNodeTargets();
-  OutputModuleLinks moduleLinks();
+  OutputModuleLinks moduleLinks() const { return aggregateModuleLinks(m_result, isHigherOrderPhysicalLevel()); }
 
 private:
   bool shouldIncludeLeaf(const InfoNode& node, OutputLeafPolicy filter) const;

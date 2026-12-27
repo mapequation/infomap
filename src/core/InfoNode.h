@@ -74,16 +74,13 @@ public:
   using const_tree_iterator = TreeIterator<InfoNode const*>;
 
   using leaf_node_iterator = LeafNodeIterator<InfoNode*>;
-  using const_leaf_node_iterator = LeafNodeIterator<InfoNode const*>;
 
   using post_depth_first_iterator = PostDepthFirstIterator<InfoNode*>;
-  using const_post_depth_first_iterator = PostDepthFirstIterator<InfoNode const*>;
 
   using edge_iterator = InfoEdge*;
   using const_edge_iterator = InfoEdge const*;
 
   using edge_iterator_wrapper = IterWrapper<edge_iterator>;
-  using const_edge_iterator_wrapper = IterWrapper<const_edge_iterator>;
 
   using infomap_iterator_wrapper = IterWrapper<tree_iterator>;
   using const_infomap_iterator_wrapper = IterWrapper<const_tree_iterator>;
@@ -226,7 +223,6 @@ public:
   InfoNode* collapsedFirstChild() const noexcept { return m_extras ? m_extras->collapsedFirstChild : nullptr; }
   InfoNode* collapsedLastChild() const noexcept { return m_extras ? m_extras->collapsedLastChild : nullptr; }
 
-  bool hasExtras() const noexcept { return m_extras != nullptr; }
   InfoNodeExtras& ensureExtras()
   {
     if (!m_extras)

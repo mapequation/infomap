@@ -176,7 +176,6 @@ TEST_CASE("convert helpers preserve current tokenization behavior [fast][core][u
   CHECK(infomap::io::firstWord("  one two three") == "one");
   CHECK(infomap::io::stringify(parts, "|") == "alpha|beta|gamma");
   CHECK(infomap::io::tolower("MiXeD") == "mixed");
-  CHECK(infomap::io::InsensitiveCompare {}("abc", "ABD"));
 }
 
 TEST_CASE("Console formats plain output without ANSI and clamps tiny percentages [fast][core][utils][io]")

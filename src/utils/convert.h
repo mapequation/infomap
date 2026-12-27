@@ -10,7 +10,6 @@
 #ifndef CONVERT_H_
 #define CONVERT_H_
 
-#include <algorithm>
 #include <stdexcept>
 #include <sstream>
 #include <string>
@@ -83,16 +82,10 @@ namespace io {
     return o.str();
   }
 
-  struct InsensitiveCompare {
-    bool operator()(const std::string& a, const std::string& b) const
-    {
-      const std::locale loc;
-      return std::lexicographical_compare(a.begin(), a.end(), b.begin(), b.end(), [&loc](char lhs, char rhs) { return std::tolower(lhs, loc) < std::tolower(rhs, loc); });
-    }
-  };
-
-  inline std::vector<std::string>& split(const std::string& s, char delim, std::vector<std::string>& items)
+  // The parts between the delimiters, without the empty ones
+  inline std::vector<std::string> split(const std::string& s, char delim)
   {
+    std::vector<std::string> items;
     std::stringstream ss(s);
     std::string item;
     while (std::getline(ss, item, delim)) {
@@ -100,13 +93,6 @@ namespace io {
         items.push_back(item);
       }
     }
-    return items;
-  }
-
-  inline std::vector<std::string> split(const std::string& s, char delim)
-  {
-    std::vector<std::string> items;
-    split(s, delim, items);
     return items;
   }
 
