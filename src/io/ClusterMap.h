@@ -85,7 +85,12 @@ struct PartitionRows {
 
 class ClusterMap {
 public:
-  void readClusterData(const std::string& filename, bool includeFlow = false, const std::map<unsigned int, std::map<unsigned int, unsigned int>>* layerNodeToStateId = nullptr);
+  // The state id of each physical node in each layer
+  using LayerNodeToStateId = std::map<unsigned int, std::map<unsigned int, unsigned int>>;
+
+  // Reads a .clu, .tree or .ftree file. The flow column is checked but not kept: the flow
+  // comes from the network. With `layerNodeToStateId`, the rows are of a multilayer network.
+  void readClusterData(const std::string& filename, const LayerNodeToStateId* layerNodeToStateId = nullptr);
 
   // The rows of a clu file, in file order. A multilayer clu is already resolved
   // to state ids, skipping the rows the network does not have.
@@ -106,16 +111,14 @@ public:
   // same situation, which it can make more precise because a tree row carries a
   // path it can pair with a state id -- see normalizeTreePaths.
 private:
-  void readTree(InputFile& file, bool includeFlow, const std::map<unsigned int, std::map<unsigned int, unsigned int>>* layerNodeToStateId = nullptr);
-  void readClu(InputFile& file, bool includeFlow, const std::map<unsigned int, std::map<unsigned int, unsigned int>>* layerNodeToStateId = nullptr);
+  void readTree(InputFile& file, const LayerNodeToStateId* layerNodeToStateId);
+  void readClu(InputFile& file, const LayerNodeToStateId* layerNodeToStateId);
 
   PartitionRows m_partition;
-  std::map<unsigned int, double> m_flowData;
   TreePaths m_treePaths;
   std::string m_extension;
   std::string m_filename;
   InputIdentity m_identity;
-  bool m_isHigherOrder = false;
   bool m_hasTreeLeafIdType = false;
   TreeLeafIdType m_treeLeafIdType = TreeLeafIdType::physical;
 };

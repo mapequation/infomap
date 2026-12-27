@@ -3259,7 +3259,7 @@ TEST_CASE("A tree row whose path is not positive integers separated by ':' is re
       out << "x 0.5 \"B\" 1 1 1\n";
     }
     const std::map<unsigned int, std::map<unsigned int, unsigned int>> noStates;
-    CHECK_THROWS_AS(clusterMap.readClusterData(tree, false, &noStates), std::runtime_error);
+    CHECK_THROWS_AS(clusterMap.readClusterData(tree, &noStates), std::runtime_error);
     std::remove(tree.c_str());
   }
 }
@@ -3275,7 +3275,7 @@ TEST_CASE("A tree row with a flow or an id that cannot be read is refused [fast]
     }
     infomap::ClusterMap clusterMap;
     try {
-      clusterMap.readClusterData(path, true, isMultilayer ? &layerNodeToStateId : nullptr);
+      clusterMap.readClusterData(path, isMultilayer ? &layerNodeToStateId : nullptr);
     } catch (...) {
       std::remove(path.c_str());
       throw;
@@ -3319,7 +3319,7 @@ TEST_CASE("A clu row with a flow or an id that cannot be read is refused [fast][
     }
     infomap::ClusterMap clusterMap;
     try {
-      clusterMap.readClusterData(path, true, isMultilayer ? &layerNodeToStateId : nullptr);
+      clusterMap.readClusterData(path, isMultilayer ? &layerNodeToStateId : nullptr);
     } catch (...) {
       std::remove(path.c_str());
       throw;
