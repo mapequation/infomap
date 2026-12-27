@@ -95,7 +95,8 @@ public:
                             DeltaFlow& oldModuleDelta,
                             std::vector<FlowDataType>& moduleFlowData);
 
-  bool boundsDeltaCodelength() const { return false; }
+  // At a high rate, rounding the metadata term takes more than the margin of the bound
+  bool boundsDeltaCodelength() const { return metaDataRate <= 1; }
 
   using Base::lowerBoundOfDeltaCodelength;
   using Base::lowerBoundsOfDeltaCodelength;
@@ -196,9 +197,6 @@ private:
   };
 
   std::vector<ModuleMeta> m_moduleMeta; // by module index
-
-  // The old module's codelength without the node that hoistOldSide() was called for
-  double m_oldModuleCodelengthWithoutNode = 0.0;
 
   unsigned int numMetaDataDimensions = 0;
   double metaDataRate = 1.0;

@@ -191,15 +191,21 @@ INFOMAP_HOT double MetaMapEquation::getDeltaCodelengthOnMovingNodeHoisted(InfoNo
 {
   double deltaL = Base::getDeltaCodelengthOnMovingNodeHoisted(current, oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers);
 
-  const double deltaMetaL = calcDeltaMetaCodelength(current, oldModuleDelta.module, m_oldModuleCodelengthWithoutNode, newModuleDelta.module);
+  const double deltaMetaL = calcDeltaMetaCodelength(current, oldModuleDelta.module, oldSide.ownTerm, newModuleDelta.module);
 
   return deltaL + deltaMetaL * metaDataRate;
 }
 
 OldSideTerms MetaMapEquation::hoistOldSide(InfoNode& current, DeltaFlow& oldModuleDelta, std::vector<FlowDataType>& moduleFlowData)
 {
-  m_oldModuleCodelengthWithoutNode = calcModuleCodelengthWith(oldModuleDelta.module, current, -1);
-  return Base::hoistOldSide(current, oldModuleDelta, moduleFlowData);
+  OldSideTerms oldSide = Base::hoistOldSide(current, oldModuleDelta, moduleFlowData);
+  oldSide.ownTerm = calcModuleCodelengthWith(oldModuleDelta.module, current, -1);
+  // Metadata coded together never takes less than coded apart, so the new module grows by at
+  // least what the node's own metadata takes
+  const MetaCollection* nodeMeta = current.metaCollectionPtr();
+  const double nodeCodelength = nodeMeta == nullptr ? 0.0 : nodeMeta->calculateEntropy();
+  oldSide.leastOwnDelta = metaDataRate * (oldSide.ownTerm - m_moduleMeta[oldModuleDelta.module].codelength + nodeCodelength);
+  return oldSide;
 }
 
 double MetaMapEquation::calcModuleCodelengthWith(unsigned int module, const InfoNode& node, int sign) const

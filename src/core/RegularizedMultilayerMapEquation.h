@@ -66,6 +66,7 @@ public:
   // ===================================================
 
   using Base::addMemoryContributions;
+  using Base::boundsDeltaCodelength;
   using Base::calcCodelength;
   using Base::calcTreeCodelengthCost;
   using Base::getDeltaCodelengthOnMovingNode;
@@ -74,8 +75,6 @@ public:
   using Base::lowerBoundOfDeltaCodelength;
   using Base::lowerBoundsOfDeltaCodelength;
   using Base::prefetchMemoryContributions;
-
-  bool boundsDeltaCodelength() const { return false; }
 
   void addTeleportationFlow(InfoNode& current, const std::vector<FlowDataType>& moduleFlowData, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta);
   void addTeleportationFlow(InfoNode& current, const std::vector<FlowDataType>& moduleFlowData, VectorMap<DeltaFlowDataType>& moduleDeltaFlow);

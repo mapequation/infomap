@@ -103,6 +103,16 @@ std::vector<std::pair<unsigned int, double>> flows(const infomap::MetaCollection
 
 } // namespace
 
+TEST_CASE("MetaCollection codes metadata together no shorter than apart [fast][core][utils]")
+{
+  // The search turns down moves on this (OldSideTerms::leastOwnDelta), so it must hold for
+  // shared, new and mixed metadata.
+  const auto module = metaCollection({ { 1, 0.2 }, { 2, 0.05 }, { 7, 0.1 } });
+  for (const auto& joining : { metaCollection({ { 1, 0.1 } }), metaCollection({ { 3, 0.1 } }), metaCollection({ { 1, 1e-9 } }), metaCollection({ { 2, 0.3 }, { 5, 0.02 } }), metaCollection({ { 1, 0.4 }, { 2, 0.1 }, { 7, 0.2 } }) }) {
+    CHECK(module.calculateEntropyWith(joining, 1) >= module.calculateEntropy() + joining.calculateEntropy() - 1e-15);
+  }
+}
+
 TEST_CASE("MetaCollection scores an add or a remove without changing itself [fast][core][utils]")
 {
   // #1134: scoring a move by adding the node's metadata and removing it again left a
