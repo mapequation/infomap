@@ -9,8 +9,9 @@
 
 #include "NetworkBuilder.h"
 #include "Network.h"
-#include "NetworkInputParser.h"
 #include "JsonNetworkInputParser.h"
+#include "NetworkInputParser.h"
+#include "NetworkSink.h"
 #include "../utils/FileURI.h"
 #include "../utils/format.h"
 
@@ -21,129 +22,111 @@ namespace infomap {
 
 namespace {
 
-  void addParsedVertex(Network& network, const input::ParsedVertex& vertex)
-  {
-    if (vertex.hasWeight) {
-      network.addPhysicalNode(vertex.id, vertex.weight);
-    } else {
-      network.addPhysicalNode(vertex.id);
+  // Adds what the parsers read to the network
+  class NetworkIntake : public input::NetworkSink {
+  public:
+    explicit NetworkIntake(Network& network) : m_network(network) {}
+
+    void onPhysicalNode(const input::ParsedVertex& vertex) override
+    {
+      if (vertex.hasWeight) {
+        m_network.setHaveNodeWeights();
+        m_network.addPhysicalNode(vertex.id, vertex.weight);
+      } else {
+        m_network.addPhysicalNode(vertex.id);
+      }
+      // A node without a name is written with its id. An empty name would replace it.
+      if (vertex.hasName)
+        m_network.addPhysicalNode(vertex.id, vertex.name);
     }
-    // A node without a name is written with its id. An empty name would replace it.
-    if (vertex.hasName) {
-      network.addPhysicalNode(vertex.id, vertex.name);
+
+    void onStateNode(const input::ParsedStateNode& parsed) override
+    {
+      const auto& stateNode = parsed.node;
+      m_network.setHaveHigherOrderInput();
+      if (parsed.hasWeight) {
+        m_network.setHaveStateNodeWeights();
+      }
+      m_network.addStateNode(stateNode);
+      m_network.addPhysicalNode(stateNode.physicalId);
     }
-  }
+
+    void onLink(const input::ParsedLink& link) override
+    {
+      m_network.addLink(link.source, link.target, link.weight);
+    }
+
+    void onMultilayerLink(const input::ParsedMultilayerLink& link) override
+    {
+      if (m_network.config().regularized) {
+        throw std::runtime_error("Regularized multilayer flow requires *Intra/*Inter input; explicit *Multilayer input is not supported with --regularized.");
+      }
+      m_network.addMultilayerLink(link.sourceLayer, link.sourceNode, link.targetLayer, link.targetNode, link.weight);
+    }
+
+    void onMultilayerIntraLink(const input::ParsedMultilayerIntraLink& link) override
+    {
+      m_network.addMultilayerIntraLink(link.layer, link.sourceNode, link.targetNode, link.weight);
+    }
+
+    void onMultilayerInterLink(const input::ParsedMultilayerInterLink& link) override
+    {
+      m_network.addMultilayerInterLink(link.sourceLayer, link.node, link.targetLayer, link.weight);
+    }
+
+    void onBipartiteStart(unsigned int bipartiteStartId) override
+    {
+      m_network.setBipartiteStartId(bipartiteStartId);
+    }
+
+    void onBipartiteLink(const std::string& line, const input::ParsedLink& link) override
+    {
+      bool sourceIsFeature = link.source >= m_network.bipartiteStartId();
+      bool targetIsFeature = link.target >= m_network.bipartiteStartId();
+      if (sourceIsFeature == targetIsFeature) {
+        throw std::runtime_error(fmt::format(FMT_STRING("Bipartite link '{}' must cross bipartite start id {}."), line, m_network.bipartiteStartId()));
+      }
+      m_network.addLink(link.source, link.target, link.weight);
+    }
+
+    void onMetaData(unsigned int nodeId, const std::vector<int>& metaData) override
+    {
+      m_network.addMetaData(nodeId, metaData);
+    }
+
+    void onInitialPartitionPath(unsigned int id, const std::vector<unsigned int>& path, bool stateLevel) override
+    {
+      m_network.addInitialPartitionPath(id, path, stateLevel ? TreeLeafIdType::state : TreeLeafIdType::physical);
+    }
+
+  private:
+    Network& m_network;
+  };
 
 } // namespace
-
-class NetworkIntakeAdapter {
-public:
-  explicit NetworkIntakeAdapter(Network& network) : m_network(network) {}
-
-  input::NetworkInputOptions inputOptions() const
-  {
-    return { m_network.config().isUndirectedClustering(), m_network.config().matchableMultilayerIds };
-  }
-
-  void onFileInput() { m_network.setHaveFileInput(); }
-
-  void onNetworkParsed()
-  {
-    m_network.postProcessInputData();
-  }
-
-  void onPhysicalNode(const input::ParsedVertex& vertex)
-  {
-    if (vertex.hasWeight) {
-      m_network.setHaveNodeWeights();
-    }
-    addParsedVertex(m_network, vertex);
-  }
-
-  void onStateNode(const input::ParsedStateNode& parsed)
-  {
-    const auto& stateNode = parsed.node;
-    m_network.setHaveHigherOrderInput();
-    if (parsed.hasWeight) {
-      m_network.setHaveStateNodeWeights();
-    }
-    m_network.addStateNode(stateNode);
-    m_network.addPhysicalNode(stateNode.physicalId);
-  }
-
-  void onLink(const input::ParsedLink& link)
-  {
-    m_network.addLink(link.source, link.target, link.weight);
-  }
-
-  void onMultilayerLink(const input::ParsedMultilayerLink& link)
-  {
-    if (m_network.config().regularized) {
-      throw std::runtime_error("Regularized multilayer flow requires *Intra/*Inter input; explicit *Multilayer input is not supported with --regularized.");
-    }
-    m_network.addMultilayerLink(link.sourceLayer, link.sourceNode, link.targetLayer, link.targetNode, link.weight);
-  }
-
-  void onMultilayerIntraLink(const input::ParsedMultilayerIntraLink& link)
-  {
-    m_network.addMultilayerIntraLink(link.layer, link.sourceNode, link.targetNode, link.weight);
-  }
-
-  void onMultilayerInterLink(const input::ParsedMultilayerInterLink& link)
-  {
-    m_network.addMultilayerInterLink(link.sourceLayer, link.node, link.targetLayer, link.weight);
-  }
-
-  void onBipartiteStart(unsigned int bipartiteStartId)
-  {
-    m_network.setBipartiteStartId(bipartiteStartId);
-  }
-
-  void onBipartiteLink(const std::string& line, const input::ParsedLink& link)
-  {
-    bool sourceIsFeature = link.source >= m_network.bipartiteStartId();
-    bool targetIsFeature = link.target >= m_network.bipartiteStartId();
-    if (sourceIsFeature == targetIsFeature) {
-      throw std::runtime_error(fmt::format(FMT_STRING("Bipartite link '{}' must cross bipartite start id {}."), line, m_network.bipartiteStartId()));
-    }
-    m_network.addLink(link.source, link.target, link.weight);
-  }
-
-  void onMetaData(unsigned int nodeId, const std::vector<int>& metaData)
-  {
-    m_network.addMetaData(nodeId, metaData);
-  }
-
-  void onInitialPartitionPath(unsigned int id, const std::vector<unsigned int>& path, bool stateLevel)
-  {
-    m_network.addInitialPartitionPath(id, path, stateLevel ? TreeLeafIdType::state : TreeLeafIdType::physical);
-  }
-
-private:
-  Network& m_network;
-};
 
 InputIdentity buildNetworkFromInput(Network& network, const std::string& filename)
 {
   FileURI { filename, false };
 
-  NetworkIntakeAdapter sink(network);
-  sink.onFileInput();
+  network.setHaveFileInput();
+  NetworkIntake sink(network);
+  const input::NetworkInputOptions options { network.config().isUndirectedClustering(), network.config().matchableMultilayerIds };
   InputFile file(filename);
   if (input::looksLikeJsonNetwork(file)) {
-    input::parseJsonNetworkInput(file, sink, sink.inputOptions());
+    input::parseJsonNetworkInput(file, sink, options);
   } else {
-    input::parseNetworkInput(file, sink, sink.inputOptions());
+    input::parseNetworkInput(file, sink, options);
   }
   // Before the network is built: this is where a failed read is reported.
   auto identity = file.identity();
-  sink.onNetworkParsed();
+  network.postProcessInputData();
   return identity;
 }
 
 InputIdentity buildMetaDataFromInput(Network& network, const std::string& filename)
 {
-  NetworkIntakeAdapter sink(network);
+  NetworkIntake sink(network);
   InputFile file(filename);
   input::parseMetaDataInput(file, sink);
   return file.identity();
