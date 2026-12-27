@@ -43,7 +43,7 @@ def few_large_groups(seed: int, *, n: int = 1250, mixing: float = 0.5):
 
 
 def run(links, seed: int) -> Result:
-    im = Infomap(two_level=True, seed=seed, silent=True)
+    im = Infomap(two_level=True, seed=seed)
     im.add_links((int(a), int(b)) for a, b in links)
     return im.run()
 

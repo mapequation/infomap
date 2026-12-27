@@ -87,7 +87,7 @@ def test_json_metadata_values_remain_strings(
     }.items():
         im.set_meta_data(node_id, category)
 
-    im.run(meta_data_rate=0)
+    im.run(options={"meta_data_rate": 0})
 
     json_path = output_dir / "metadata.json"
     im.write_json(str(json_path))
@@ -185,5 +185,5 @@ def test_infomap_set_meta_data_accepts_bulk_mapping(make_infomap):
     # Mirrors Network.set_meta_data: the {node: category} bulk form sets
     # per-node metadata in one call (and returns None, not self).
     assert im.set_meta_data({0: 0, 1: 1, 2: 0, 3: 0, 4: 1, 5: 1}) is None
-    result = im.run(meta_data_rate=1.0)
+    result = im.run(options={"meta_data_rate": 1.0})
     assert result.meta_codelength > 0

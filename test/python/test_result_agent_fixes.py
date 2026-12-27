@@ -75,16 +75,13 @@ def test_write_clu_level_aliases_match_and_announce_themselves(tmp_path):
     by_level = tmp_path / "level.clu"
     by_depth = tmp_path / "depth.clu"
     by_legacy = tmp_path / "legacy.clu"
-    positional = tmp_path / "positional.clu"
     result.write_clu(by_level, level=2)
-    result.write_clu(positional, False, 2)  # the level stays the third positional
     with pytest.warns(LEGACY_SURFACE_WARNING, match="'depth' is deprecated"):
         result.write_clu(by_depth, depth=2)
     with pytest.warns(LEGACY_SURFACE_WARNING, match="'depth_level' is deprecated"):
         result.write_clu(by_legacy, depth_level=2)
     assert by_level.read_bytes() == by_depth.read_bytes()
     assert by_level.read_bytes() == by_legacy.read_bytes()
-    assert by_level.read_bytes() == positional.read_bytes()
 
 
 def test_infomap_write_clu_alias_warning_names_no_receiver(tmp_path):

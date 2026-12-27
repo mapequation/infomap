@@ -15,13 +15,13 @@ pytestmark = pytest.mark.fast
 def test_run_with_empty_initial_partition_overrides_persisted_partition(make_infomap):
     baseline = make_infomap()
     baseline.add_links([(1, 2), (1, 3), (2, 3), (2, 4)])
-    baseline_result = baseline.run(no_infomap=True)
+    baseline_result = baseline.run(options={"no_infomap": True})
 
     im = make_infomap()
     im.add_links([(1, 2), (1, 3), (2, 3), (2, 4)])
     im.initial_partition = {1: 0, 2: 0, 3: 1, 4: 1}
 
-    im_result = im.run(no_infomap=True, initial_partition={})
+    im_result = im.run(initial_partition={}, options={"no_infomap": True})
 
     assert im_result.codelength == pytest.approx(baseline_result.codelength)
     assert dict(im.initial_partition) == {1: 0, 2: 0, 3: 1, 4: 1}

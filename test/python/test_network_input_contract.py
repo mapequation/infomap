@@ -46,11 +46,11 @@ def test_json_embedded_meta_matches_set_meta_data(
     in_memory.add_links(TWO_TRIANGLES)
     for node_id, category in meta.items():
         in_memory.set_meta_data(node_id, category)
-    in_memory_result = in_memory.run(meta_data_rate=2)
+    in_memory_result = in_memory.run(options={"meta_data_rate": 2})
 
     from_json = make_infomap(num_trials=10)
     from_json.read_file(str(network_fixture_path("json/twotriangles_meta.json")))
-    from_json_result = from_json.run(meta_data_rate=2)
+    from_json_result = from_json.run(options={"meta_data_rate": 2})
 
     assert canonical_modules(from_json_result.modules()) == canonical_modules(
         in_memory_result.modules()

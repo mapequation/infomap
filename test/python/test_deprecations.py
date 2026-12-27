@@ -22,7 +22,7 @@ from infomap._options import LEGACY_SURFACE_WARNING, TYPED_PARAMETER_WARNING
 def _two_triangles(**kwargs) -> Infomap:
     # No silent= (advanced-tier, deprecated); the API is quiet by
     # default, so the helper stays warning-free at construction.
-    im = Infomap(num_trials=2, **kwargs)
+    im = Infomap(num_trials=2, options=kwargs)
     for source, target in [(0, 1), (1, 2), (2, 0), (2, 3), (3, 4), (4, 5), (5, 3)]:
         im.add_link(source, target)
     return im
@@ -164,7 +164,7 @@ def test_result_getattr_redirects_legacy_accessors():
 def test_build_from_graph_accessor_silent():
     scipy_sparse = pytest.importorskip("scipy.sparse")
     matrix = scipy_sparse.csr_matrix([[0, 1, 0], [1, 0, 1], [0, 1, 0]])
-    im = Infomap(silent=True)
+    im = Infomap()
     with warnings.catch_warnings():
         warnings.simplefilter("error", DeprecationWarning)
         im.add_scipy_sparse_matrix(matrix)
@@ -177,7 +177,7 @@ def test_build_from_graph_accessor_silent():
 # -- docs-only policy --------------------------------------------------------
 
 
-# -- advanced-tier keyword parameters (#741) --------------------------------
+# -- option keywords --------------------------------
 
 
 def _pending(records):
@@ -189,102 +189,18 @@ def _pending(records):
 
 
 @pytest.mark.fast
-def test_advanced_tier_kwargs_stay_on_the_legacy_tier_and_work():
-    """Advanced-tier kwargs warn on the legacy tier only -- never the louder
-    typed-parameter tier, and never a bare deprecation from anywhere else -- and
-    they keep working.
-
-    The filters are ordered: ``simplefilter`` prepends, so the legacy-tier ignore
-    installed last is consulted first, and the two error filters still fire for
-    everything else. That ordering only means something because the tier is its
-    own subclass -- while ``LEGACY_SURFACE_WARNING`` was ``DeprecationWarning``
-    itself, ignoring it swallowed every warning the error filter was there to
-    catch, and this test asserted nothing (#915).
-    """
-    with warnings.catch_warnings():
-        warnings.simplefilter("error", FutureWarning)
-        warnings.simplefilter("error", DeprecationWarning)
-        warnings.simplefilter("ignore", LEGACY_SURFACE_WARNING)
-        im = _two_triangles(core_loop_limit=5, flow_model="undirected")
-        result = im.run(markov_time=1.0, core_loop_limit=5)
-    assert result.num_top_modules >= 1
-
-
-@pytest.mark.fast
-def test_advanced_tier_kwarg_emits_pending_on_direct_call():
-    """A non-default advanced-tier kwarg on a direct Infomap()/run() call
-    emits a LEGACY_SURFACE_WARNING naming the keyword (issue #741)."""
-    with warnings.catch_warnings(record=True) as records:
-        warnings.simplefilter("always")
-        Infomap(silent=True, no_file_output=True, regularized=True)
-    assert any("regularized" in message for message in _pending(records))
-
-    with warnings.catch_warnings(record=True) as records:
-        warnings.simplefilter("always")
-        im = _two_triangles()
-        im.run(core_loop_limit=5)
-    assert any("core_loop_limit" in message for message in _pending(records))
-
-
-@pytest.mark.fast
-def test_advanced_tier_message_follows_policy_action():
-    """The message routes keep-tier kwargs to Options and args-only kwargs to
-    the write_* methods -- never the contradictory 'via Options' for the
-    latter (issue #755)."""
-    with warnings.catch_warnings(record=True) as records:
-        warnings.simplefilter("always")
-        Infomap(silent=True, regularized=True, no_file_output=True)
-    messages = _pending(records)
-    regularized = next(m for m in messages if "regularized" in m)
-    no_file_output = next(m for m in messages if "no_file_output" in m)
-    assert "Options" in regularized
-    assert "write_" in no_file_output and "Options" not in no_file_output
-
-
-@pytest.mark.fast
-def test_advanced_tier_lead_follows_policy_action():
-    """A `remove` keyword leaves the Python surface, not just the signatures.
-
-    The lead used to say "deprecated on the Infomap() and run() signatures and leaves
-    them in 3.0" for every advanced-tier keyword. For a keyword classified ``remove``
-    that named a refuge which does not exist -- its replacement is another option, the
-    logging module or the CLI binary, never ``Options`` -- and it contradicted the
-    ``.. deprecated:: Not a Python library option`` note on the same field in the
-    Options reference (#915).
-    """
-    with warnings.catch_warnings(record=True) as records:
-        warnings.simplefilter("always")
-        Infomap(silent=True, threads=4, num_random_moves=7)
-    messages = _pending(records)
-
-    removed = next(m for m in messages if "'threads'" in m)
-    assert "leaves the Python surface in 3.0" in removed
-    # Naming the signatures would point at Options, where it does not survive.
-    assert "signatures" not in removed
-
-    # A keyword that really does only leave the signatures keeps the old lead, and
-    # Options is still where it goes.
-    kept = next(m for m in messages if "'num_random_moves'" in m)
-    assert "signatures and leaves them in 3.0" in kept
-    assert "Options" in kept
-
-
-@pytest.mark.fast
 def test_common_tier_kwargs_emit_no_pending_warning():
     """Common-tier kwargs stay on the signature and emit nothing."""
     with warnings.catch_warnings(record=True) as records:
         warnings.simplefilter("always")
-        im = Infomap(silent=True, num_trials=3, markov_time=2.0, two_level=True)
+        im = Infomap(num_trials=3, markov_time=2.0, two_level=True)
         im.add_link(0, 1)
         im.run(num_trials=2)
     assert _pending(records) == []
 
 
 @pytest.mark.fast
-def test_advanced_tier_kwarg_silent_through_options_and_adapters():
-    """The Options path and the internal adapters funnel through the same
-    Infomap()/run() but from inside the package, so they never warn -- using
-    Options is the sanctioned, nag-free migration."""
+def test_options_do_not_warn():
     with warnings.catch_warnings(record=True) as records:
         warnings.simplefilter("always")
         run(
@@ -296,10 +212,7 @@ def test_advanced_tier_kwarg_silent_through_options_and_adapters():
 
 @pytest.mark.fast
 def test_functional_run_direct_advanced_kwarg_does_not_warn():
-    """A bare advanced engine kwarg on the functional infomap.run() front door
-    forwards to Options without a deprecation warning: run(**kwargs) is a
-    permanent convenience, and only the giant explicit Infomap()/Infomap.run()
-    signatures are slimmed in 3.0 (issue #741)."""
+    """infomap.run() takes every engine option as a keyword."""
     with warnings.catch_warnings(record=True) as records:
         warnings.simplefilter("always")
         run([(0, 1), (1, 2), (2, 0)], regularized=True)
@@ -391,7 +304,7 @@ def test_removed_field_warns_once_across_the_internal_merges():
     # the merge that follows must not announce it again.
     with warnings.catch_warnings(record=True) as records:
         warnings.simplefilter("always")
-        im = Infomap(threads=1, num_trials=1, seed=1)
+        im = Infomap(num_trials=1, seed=1, options={"threads": 1})
         im.add_link(0, 1)
         im.run()
     assert len([m for m in _pending(records) if "'threads'" in m]) == 1
@@ -559,28 +472,12 @@ def test_options_carrier_through_the_igraph_finder_is_not_re_announced():
 
 
 @pytest.mark.fast
-def test_run_context_default_decides_what_counts_as_typed():
-    """On an instance, run(silent=True) is a real choice (the run context's no-op
-    default is False) and is announced; run(silent=False) restates that default
-    and is not. Mirrors the signature route this replaces for removed fields."""
-    im = _two_triangles()
-    with warnings.catch_warnings(record=True) as records:
-        warnings.simplefilter("always")
-        im.run(silent=True)
-    assert len([m for m in _pending(records) if "'silent'" in m]) == 1
-    with warnings.catch_warnings(record=True) as records:
-        warnings.simplefilter("always")
-        im.run(silent=False)
-    assert _pending(records) == []
-
-
-@pytest.mark.fast
 def test_functional_run_on_an_instance_uses_the_run_context():
-    """run(im, silent=True) agrees with im.run(silent=True): on an existing
+    """On an existing
     Infomap or Network a bare keyword is a run-context override, where the
     no-op default of a flag is False, so True is the typed choice and False is
     not. A mapping carrier stays a full Options, announced against the
-    dataclass defaults, as on im.run(options=mapping)."""
+    dataclass defaults."""
     from infomap import Network
 
     im = _two_triangles()
@@ -598,21 +495,6 @@ def test_functional_run_on_an_instance_uses_the_run_context():
             warnings.simplefilter("always")
             run(instance, options={"silent": False, "seed": 1})
         assert len([m for m in _pending(records) if "'silent'" in m]) == 1
-
-    # And the direct route it mirrors, for the record.
-    with warnings.catch_warnings(record=True) as records:
-        warnings.simplefilter("always")
-        im.run(silent=False)
-        im.run(options={"seed": 1})
-    assert _pending(records) == []
-
-
-@pytest.mark.fast
-def test_pretty_in_a_mapping_carrier_still_reaches_the_constructor():
-    """options={"pretty": True} on infomap.run() is not an engine option and must
-    keep its own path to Infomap(), where it emits the typed-parameter warning."""
-    with pytest.warns(TYPED_PARAMETER_WARNING, match="pretty is deprecated"):
-        run([(0, 1), (1, 2), (2, 0)], options={"pretty": True, "seed": 1})
 
 
 @pytest.mark.fast

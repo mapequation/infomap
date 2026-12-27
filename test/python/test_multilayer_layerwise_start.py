@@ -114,7 +114,7 @@ def test_layerwise_start_warns_on_a_first_order_network(
         seed=123,
         num_trials=1,
         two_level=True,
-        multilayer_layerwise_start=layerwise_start,
+        options={"multilayer_layerwise_start": layerwise_start},
     )
     for a, b in FIRST_ORDER_LINKS:
         im.add_link(a, b)
@@ -133,8 +133,10 @@ def test_layerwise_start_warns_where_the_links_are_expanded(
         seed=123,
         num_trials=1,
         two_level=True,
-        multilayer_layerwise_start=True,
-        multilayer_relax_limit=relax_limit,
+        options={
+            "multilayer_layerwise_start": True,
+            "multilayer_relax_limit": relax_limit,
+        },
     )
     for link in _three_layers():
         im.add_multilayer_intra_link(*link)

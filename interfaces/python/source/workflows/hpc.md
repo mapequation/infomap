@@ -319,8 +319,7 @@ sacct -j <job-id> --format=JobID,State,ExitCode,Elapsed,MaxRSS
 
 {func}`infomap.run` takes `num_trials` and `seed` directly; the parallelism
 options `num_threads`, `parallel_trials`, `trial_offset`, and `trial_results` are
-carried via {class}`~infomap.Options` (they leave the bare signature in 3.0, see
-{doc}`/api/deprecations`). {func}`infomap.merge.merge_trial_results` is the
+carried via {class}`~infomap.Options`. {func}`infomap.merge.merge_trial_results` is the
 programmatic equivalent of `python -m infomap.merge`. Read run metrics
 ({attr}`~infomap.Result.codelength`, {meth}`~infomap.Result.modules`, …) off the
 {class}`~infomap.Result` — see

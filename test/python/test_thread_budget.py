@@ -30,7 +30,7 @@ def openmp_threads():
 
 
 def run_something(**kwargs):
-    im = infomap.Infomap(silent=True, seed=123, **kwargs)
+    im = infomap.Infomap(seed=123, options=kwargs)
     im.add_links([(0, 1), (1, 2), (2, 0), (2, 3), (3, 4), (4, 5), (5, 3)])
     im.run()
     return im
@@ -64,7 +64,7 @@ def test_limit_survives_a_failing_run(openmp_present):
     """The guard unwinds, so a run that raises still hands the ICV back."""
     with threadpoolctl.threadpool_limits(limits=2):
         im = infomap.Infomap(
-            silent=True, num_threads=4, cluster_data="does-not-exist.clu"
+            options={"num_threads": 4, "cluster_data": "does-not-exist.clu"}
         )
         im.add_links([(0, 1), (1, 2)])
         with pytest.raises(infomap.NetworkParseError):

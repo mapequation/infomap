@@ -392,9 +392,9 @@ for name, graph in [("ring of cliques", G_ring), ("karate club", G_karate)]:
 ## API pointers
 
 {class}`~infomap.Options` is the canonical option carrier: {func}`infomap.run`
-and {meth}`infomap.Network.run` both take `options=`. On the stateful
-{class}`infomap.Infomap` the advanced keywords stay accepted but are
-deprecated and leave the signature in 3.0 ({doc}`/api/deprecations`).
+and {meth}`infomap.Network.run` both take `options=`, and so does the stateful
+{class}`infomap.Infomap`, which takes no engine option as a keyword except the
+five common ones ({doc}`/api/deprecations`).
 After a run, metrics and partition accessors live on the returned
 {class}`~infomap.Result` ({doc}`results-and-iteration`).
 

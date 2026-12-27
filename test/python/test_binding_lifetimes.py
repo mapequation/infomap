@@ -21,7 +21,7 @@ STATE_NETWORK = "test/fixtures/networks/states.net"
 
 
 def _state_run():
-    im = infomap.Infomap(silent=True, seed=7)
+    im = infomap.Infomap(seed=7)
     im.read_file(STATE_NETWORK)
     return im.run()
 
@@ -63,7 +63,7 @@ def test_network_proxy_keeps_its_owner_alive():
 
     def helper():
         nonlocal core_ref
-        im = infomap.Infomap(silent=True)
+        im = infomap.Infomap()
         im.add_links(((1, 2), (2, 3), (3, 1)))
         im.run()
         core_ref = weakref.ref(im._core)

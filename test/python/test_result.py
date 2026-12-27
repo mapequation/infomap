@@ -9,7 +9,7 @@ from infomap._options import LEGACY_SURFACE_WARNING
 
 
 def _two_triangles() -> Infomap:
-    im = Infomap(silent=True)
+    im = Infomap()
     im.add_link(0, 1)
     im.add_link(1, 2)
     im.add_link(2, 0)
@@ -97,7 +97,7 @@ def test_effective_num_modules_is_computed_lazily(monkeypatch, example_network_p
     networks even when the caller never reads them.
     """
     calls: list[int] = []
-    im = Infomap(silent=True, seed=1, num_trials=2)
+    im = Infomap(seed=1, num_trials=2)
     im.read_file(str(example_network_path("ninetriangles.net")))
     original = im._core.getEffectiveNumModules
 
@@ -197,7 +197,7 @@ def test_result_nodes_yield_immutable_treenodes():
 
 @pytest.mark.fast
 def test_result_modules_raises_on_higher_order_without_states(network_fixture_path):
-    im = Infomap(silent=True)
+    im = Infomap()
     im.read_file(str(network_fixture_path("states.net")))
     result = im.run()
     assert result.have_memory
@@ -220,7 +220,7 @@ _STATES_NET_PHYSICAL_NAMES = {1: "i", 2: "j", 3: "k", 4: "l", 5: "m"}
 
 @pytest.mark.fast
 def test_state_names_accessor_exposes_state_node_names(network_fixture_path):
-    im = Infomap(silent=True)
+    im = Infomap()
     im.read_file(str(network_fixture_path("states.net")))
     result = im.run()
 
@@ -235,7 +235,7 @@ def test_to_dataframe_state_name_column_distinguishes_state_nodes(
     network_fixture_path,
 ):
     pytest.importorskip("pandas")
-    im = Infomap(silent=True)
+    im = Infomap()
     im.read_file(str(network_fixture_path("states.net")))
     result = im.run()
 
@@ -268,7 +268,7 @@ def test_to_dataframe_state_name_column_distinguishes_state_nodes(
 @pytest.mark.fast
 def test_state_name_falls_back_to_physical_name_for_first_order(example_network_path):
     pytest.importorskip("pandas")
-    im = Infomap(silent=True)
+    im = Infomap()
     im.read_file(str(example_network_path("twotriangles.net")))
     result = im.run()
 
@@ -460,7 +460,7 @@ def test_nodes_iterator_acquired_before_a_rerun_yields_its_own_run(
     result = im.run()
     expected = dict(result.modules())
     pending = result.nodes(level=1)
-    rerun = im.run(no_infomap=True)
+    rerun = im.run(options={"no_infomap": True})
     assert rerun.modules() != expected
     assert {node.node_id: node.module_id for node in pending} == expected
 
@@ -480,7 +480,7 @@ def test_modules_conflicting_spellings_raise_before_the_higher_order_guard(
         result.modules(level=2, depth=1)
 
 
-def test_to_dataframe_index_true_is_rejected(make_infomap, example_network_path):
+def test_to_dataframe_index_is_a_column(make_infomap, example_network_path):
     pytest.importorskip("pandas")
 
     im = make_infomap(num_trials=10)
@@ -489,12 +489,13 @@ def test_to_dataframe_index_true_is_rejected(make_infomap, example_network_path)
 
     # index=True has no column to key on; it must raise clearly instead of a
     # bare pandas KeyError(True).
-    with pytest.raises(TypeError, match="index=True is not a column"):
-        result.to_dataframe(index=True)
+    for index in (True, False):
+        with pytest.raises(TypeError, match=f"index={index} is not a column"):
+            result.to_dataframe(index=index)
 
-    # A real column key still works, and False/None keep the RangeIndex.
+    # A real column key still works, and leaving it out keeps the RangeIndex.
     assert result.to_dataframe(index="node_id").index.name == "node_id"
-    assert result.to_dataframe(index=False).index.name is None
+    assert result.to_dataframe().index.name is None
 
 
 def test_level_is_the_canonical_selector_and_the_aliases_announce_themselves(

@@ -42,21 +42,14 @@ from ._network_input import paired_multilayer_unpacker as _paired_multilayer_unp
 from ._network_input import set_names as _set_names
 from ._options import (
     _UNSET,
-    TYPED_PARAMETER_WARNING,
-    # The Literal aliases are referenced by the generated __init__/run
-    # signatures below, which are evaluated at class-definition time.
-    FlowModel,
     InfomapOptions,
     Options,
-    OutputFormat,
     _construct_args,
-    _explicit_options,
-    _external_stacklevel,
+    _given,
     _merge_options,
     _quote_arg,
-    _warn_advanced_tier_kwargs,
 )
-from ._removed import missing_member_error
+from ._removed import missing_member_error, reject_removed_keywords
 from ._run import _warn_inert_output_options, run
 from ._summary import (
     repr_html as _repr_html,
@@ -138,19 +131,11 @@ class Infomap(_InfomapWritersMixin, metaclass=_InfomapType):
     directly. For one-shot use prefer the functional :func:`infomap.run`; for
     incremental construction prefer :class:`~infomap.Network`.
 
-    .. note::
-
-        Only ``seed``, ``num_trials``, ``two_level``, ``directed`` and
-        ``markov_time`` are first-class keyword options here. The 70+ other
-        keyword parameters in the ``__init__``/:meth:`run` signature are
-        per-option deprecation shims that move off these signatures in 3.0 --
-        carry every other engine option via :class:`~infomap.Options`
-        (``im.run(options=Options(regularized=True))``) rather than as a bare
-        keyword. The output-file flags (``tree``, ``clu``, ``output``,
-        ``out_name``, ``no_file_output`` ...) are inert here; write from the
-        :class:`~infomap.Result` / :class:`~infomap.Network` instead. For a
-        clean, one-entry-per-option parameter reference read
-        ``inspect.getdoc(infomap.Options)``, not the raw signature.
+    ``seed``, ``num_trials``, ``two_level``, ``directed`` and ``markov_time`` are
+    keywords here. Every other engine option is carried by
+    :class:`~infomap.Options`: ``Infomap(options=Options(regularized=True))``.
+    Output files are written from the :class:`~infomap.Result` and the
+    :class:`~infomap.Network`.
 
     Examples
     --------
@@ -253,791 +238,111 @@ class Infomap(_InfomapWritersMixin, metaclass=_InfomapType):
             self._result_ref = weakref.ref(result)
         return result
 
-    # === BEGIN generated: Infomap option signatures (scripts/generate_binding_options.py) ===
     def __init__(
         self,
         args: str | None = None,
-        include_self_links: bool | None = None,
-        skip_adjust_bipartite_flow: bool = False,
-        bipartite_teleportation: bool = False,
-        weight_threshold: float | None = None,
-        no_self_links: bool = False,
-        node_limit: int | None = None,
-        matchable_multilayer_ids: int | None = None,
-        cluster_data: str | os.PathLike[str] | None = None,
-        assign_to_neighbouring_module: bool = False,
-        meta_data: str | os.PathLike[str] | None = None,
-        meta_data_rate: float = 1.0,
-        meta_data_unweighted: bool = False,
-        no_infomap: bool = False,
-        out_name: str | None = None,
-        no_file_output: bool = False,
-        tree: bool = False,
-        ftree: bool = False,
-        clu: bool = False,
-        clu_level: int | None = None,
-        output: list[OutputFormat] | tuple[OutputFormat, ...] | None = None,
-        hide_bipartite_nodes: bool = False,
-        print_all_trials: bool = False,
-        no_overwrite: bool = False,
-        print_config_fingerprint: bool = False,
-        timing_json: str | os.PathLike[str] | None = None,
-        summary_json: str | os.PathLike[str] | None = None,
-        manifest_json: str | os.PathLike[str] | None = None,
-        memory_report: bool = False,
-        trial_offset: int | None = None,
-        trial_results: str | os.PathLike[str] | None = None,
-        no_final_output: bool = False,
-        verbosity_level: int = 1,
-        silent: bool = True,
-        pretty: bool | None = None,
-        two_level: bool = _UNSET,
-        flow_model: FlowModel | None = None,
-        directed: bool | None = _UNSET,
-        recorded_teleportation: bool = False,
-        use_node_weights_as_flow: bool = False,
-        to_nodes: bool = False,
-        teleportation_probability: float = 0.15,
-        max_flow_iterations: int = 0,
-        min_flow_iterations: int = 50,
-        flow_tolerance: float = 1e-15,
-        regularized: bool = False,
-        regularization_strength: float = 1.0,
-        intra_regularization_strength: float = 1.0,
-        inter_regularization_strength: float = 1.0,
-        multilayer_skip_absent_nodes: bool = False,
-        entropy_corrected: bool = False,
-        entropy_correction_strength: float = 1.0,
-        markov_time: float = _UNSET,
-        variable_markov_time: bool = False,
-        variable_markov_damping: float = 1.0,
-        variable_markov_min_scale: float = 1.0,
-        preferred_number_of_modules: int | None = None,
-        preferred_number_of_levels: int | None = None,
-        preferred_number_of_levels_strength: float = 1.0,
-        multilayer_relax_rate: float = 0.15,
-        multilayer_relax_limit: int = -1,
-        multilayer_relax_limit_up: int = -1,
-        multilayer_relax_limit_down: int = -1,
-        multilayer_relax_by_jsd: bool = False,
-        multilayer_relax_to_self: bool = False,
-        multilayer_layerwise_start: bool = False,
+        *,
+        options: Options | Mapping[str, Any] | None = None,
         seed: int = _UNSET,
         num_trials: int = _UNSET,
-        core_loop_limit: int = 10,
-        core_level_limit: int | None = None,
-        tune_iteration_limit: int | None = None,
-        core_loop_codelength_threshold: float = 1e-10,
-        tune_iteration_relative_threshold: float = 1e-05,
-        fast_hierarchical_solution: int | None = None,
-        inner_parallelization: bool = False,
-        parallel_trials: bool = False,
-        converge: bool = False,
-        num_threads: str | int | None = None,
-        threads: str | int | None = None,
-        prefer_modular_solution: bool = False,
-        num_random_moves: int = 5,
-        max_degree_for_random_moves: int = 2,
-        options: Options | Mapping | None = None,
+        two_level: bool = _UNSET,
+        directed: bool | None = _UNSET,
+        markov_time: float = _UNSET,
+        **removed: Any,
     ) -> None:
         """Create a new Infomap instance.
-
-        Keyword arguments mirror the Infomap CLI flags. Use
-        :class:`Options` for a reusable
-        configuration object and the full parameter reference.
 
         Parameters
         ----------
         args : str, optional
-            Raw Infomap arguments to prepend before rendered keyword options.
+            Raw Infomap arguments to prepend before the rendered options.
         options : Options, mapping, or None, optional
-            A reusable ``Options`` object (or a mapping) applied as the base
-            configuration; any keyword argument set to a non-default value overrides it.
-            This is the canonical, warning-free carrier for the advanced options that
-            leave the signature in 3.0.
-        include_self_links : bool, optional
-            Deprecated. Self-links are included by default; use no_self_links=True to
-            exclude them.
-        skip_adjust_bipartite_flow : bool, optional
-            Keep flow on bipartite nodes instead of distributing it to primary nodes.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        bipartite_teleportation : bool, optional
-            Use bipartite teleportation instead of the default two-step unipartite
-            teleportation.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        weight_threshold : float, optional
-            Ignore input links with weight below this threshold.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        no_self_links : bool, optional
-            Exclude self-links from the input network.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        node_limit : int, optional
-            Read only nodes up to this node id and ignore links connected to higher node
-            ids.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        matchable_multilayer_ids : int, optional
-            Construct state ids from node ids and layer ids that stay comparable across
-            networks. Set at least to the largest layer id among networks to match.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        cluster_data : str or os.PathLike, optional
-            Read an initial partition from a clu file or a hierarchy from a tree/ftree
-            file. Tree input may use physical or state nodes for higher-order networks.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        assign_to_neighbouring_module : bool, optional
-            With --cluster-data, assign nodes missing module ids to a neighboring node's
-            module when possible.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        meta_data : str or os.PathLike, optional
-            Read metadata to encode from a clu-format file.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        meta_data_rate : float, optional
-            With --meta-data, set the metadata encoding rate. The default encodes
-            metadata at each step.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        meta_data_unweighted : bool, optional
-            With --meta-data, encode metadata without weighting by node flow.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        no_infomap : bool, optional
-            Skip optimization. Use this to calculate codelength for --cluster-data or to
-            print non-modular statistics.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        out_name : str, optional
-            Base name for output files, for example [out_directory]/[out-name].tree.
-
-            Has no effect in the Python API unless an output directory is passed via
-            ``args`` (library mode disables file output otherwise; use the ``write_*``
-            methods to write results).
-
-            .. deprecated:: 2.15
-                This keyword leaves the ``Infomap`` signature in 3.0. Use
-                Result.write_tree/write_flow_tree/write_clu (write_clu takes level) or
-                Network.write_pajek/write_state_network. The flag only acts when an
-                output directory is passed via the raw args escape hatch.
-        no_file_output : bool, optional
-            Do not write output files.
-
-            Has no effect in the Python API unless an output directory is passed via
-            ``args`` (library mode disables file output otherwise; use the ``write_*``
-            methods to write results).
-
-            .. deprecated:: 2.15
-                This keyword leaves the ``Infomap`` signature in 3.0. Use
-                Result.write_tree/write_flow_tree/write_clu (write_clu takes level) or
-                Network.write_pajek/write_state_network. The flag only acts when an
-                output directory is passed via the raw args escape hatch.
-        tree : bool, optional
-            Write the modular hierarchy to a tree file. Enabled by default when no other
-            output format is selected.
-
-            Has no effect in the Python API unless an output directory is passed via
-            ``args`` (library mode disables file output otherwise; use the ``write_*``
-            methods to write results).
-
-            .. deprecated:: 2.15
-                This keyword leaves the ``Infomap`` signature in 3.0. Use
-                Result.write_tree/write_flow_tree/write_clu (write_clu takes level) or
-                Network.write_pajek/write_state_network. The flag only acts when an
-                output directory is passed via the raw args escape hatch.
-        ftree : bool, optional
-            Write the modular hierarchy and aggregated links between nested modules to
-            an ftree file. Used by Network Navigator.
-
-            Has no effect in the Python API unless an output directory is passed via
-            ``args`` (library mode disables file output otherwise; use the ``write_*``
-            methods to write results).
-
-            .. deprecated:: 2.15
-                This keyword leaves the ``Infomap`` signature in 3.0. Use
-                Result.write_tree/write_flow_tree/write_clu (write_clu takes level) or
-                Network.write_pajek/write_state_network. The flag only acts when an
-                output directory is passed via the raw args escape hatch.
-        clu : bool, optional
-            Write top-level module ids for each node to a clu file.
-
-            Has no effect in the Python API unless an output directory is passed via
-            ``args`` (library mode disables file output otherwise; use the ``write_*``
-            methods to write results).
-
-            .. deprecated:: 2.15
-                This keyword leaves the ``Infomap`` signature in 3.0. Use
-                Result.write_tree/write_flow_tree/write_clu (write_clu takes level) or
-                Network.write_pajek/write_state_network. The flag only acts when an
-                output directory is passed via the raw args escape hatch.
-        clu_level : int, optional
-            With --clu or --output clu, write module ids at this depth from the root.
-            Use -1 for bottom-level modules.
-
-            Has no effect in the Python API unless an output directory is passed via
-            ``args`` (library mode disables file output otherwise; use the ``write_*``
-            methods to write results).
-
-            .. deprecated:: 2.15
-                This keyword leaves the ``Infomap`` signature in 3.0. Use
-                Result.write_tree/write_flow_tree/write_clu (write_clu takes level) or
-                Network.write_pajek/write_state_network. The flag only acts when an
-                output directory is passed via the raw args escape hatch.
-        output : sequence of str, optional
-            Write selected output formats as a comma-separated list without spaces, e.g.
-            -o clu,tree,ftree. Options: clu, tree, ftree, newick, json, csv, network,
-            states, flow.
-
-            Has no effect in the Python API unless an output directory is passed via
-            ``args`` (library mode disables file output otherwise; use the ``write_*``
-            methods to write results).
-
-            .. deprecated:: 2.15
-                This keyword leaves the ``Infomap`` signature in 3.0. Use
-                Result.write_tree/write_flow_tree/write_clu (write_clu takes level) or
-                Network.write_pajek/write_state_network. The flag only acts when an
-                output directory is passed via the raw args escape hatch.
-        hide_bipartite_nodes : bool, optional
-            Hide bipartite nodes in output by projecting the solution to primary nodes.
-
-            .. deprecated:: 2.15
-                This keyword leaves the ``Infomap`` signature in 3.0. It projects the
-                secondary (type-B) bipartite nodes out of what
-                result.write_tree/write_clu emit, leaving the in-memory result covering
-                both node types. Set it via Options and write from the Result to use it.
-        print_all_trials : bool, optional
-            Write each trial to separate output files. Has effect only when --num-trials
-            is greater than 1.
-
-            Has no effect in the Python API unless an output directory is passed via
-            ``args`` (library mode disables file output otherwise; use the ``write_*``
-            methods to write results).
-
-            .. deprecated:: 2.15
-                This keyword leaves the ``Infomap`` signature in 3.0. Use
-                Result.write_tree/write_flow_tree/write_clu (write_clu takes level) or
-                Network.write_pajek/write_state_network. The flag only acts when an
-                output directory is passed via the raw args escape hatch.
-        no_overwrite : bool, optional
-            Fail with an output error if any target output file already exists. By
-            default existing files are replaced.
-
-            Has no effect in the Python API unless an output directory is passed via
-            ``args`` (library mode disables file output otherwise; use the ``write_*``
-            methods to write results).
-
-            .. deprecated:: 2.15
-                This keyword leaves the ``Infomap`` signature in 3.0. Use
-                Result.write_tree/write_flow_tree/write_clu (write_clu takes level) or
-                Network.write_pajek/write_state_network. The flag only acts when an
-                output directory is passed via the raw args escape hatch.
-        print_config_fingerprint : bool, optional
-            Print the canonical configuration fingerprint and exit.
-
-            .. deprecated:: 2.15
-                This keyword leaves the ``Infomap`` signature in 3.0. A print-and-exit
-                CLI diagnostic; run the infomap binary.
-        timing_json : str or os.PathLike, optional
-            Write machine-readable run timing JSON to this path. Use - for stdout.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        summary_json : str or os.PathLike, optional
-            Write machine-readable final run summary JSON to this path. Use - for
-            stdout.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        manifest_json : str or os.PathLike, optional
-            Write a machine-readable run manifest JSON to this path. Use - for stdout.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        memory_report : bool, optional
-            Include peak RSS and best-effort bytes per node/link estimates in timing
-            JSON. Requires --timing-json.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        trial_offset : int, optional
-            Global index of the first trial this process runs; trial i uses seed =
-            base_seed + (trial_offset + i). Default 0 (single-process behavior).
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        trial_results : str or os.PathLike, optional
-            Write this shard's per-trial results (codelengths, seeds, best-tree
-            reference, fingerprints) as JSON to this path, for deterministic merging of
-            distributed shard runs into a final solution.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        no_final_output : bool, optional
-            Skip writing this process's aggregate best result. Per-trial outputs and
-            --trial-results are still written.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        verbosity_level : int, optional
-            Verbosity level on the console. 1 keeps the default output level, 2 renders
-            -vv and so on.
-
-            .. deprecated:: 2.15
-                This keyword leaves the ``Infomap`` signature in 3.0. A DEBUG-enabled
-                'infomap' logger (infomap.enable_log(logging.DEBUG)) raises engine
-                verbosity; logger levels filter the records.
-        silent : bool, optional
-            Suppress console output. The Python API is already quiet by default; to see
-            the engine log, use infomap.enable_log() rather than this flag. The
-            command-line interface is unaffected.
-
-            .. deprecated:: 2.15
-                This keyword leaves the ``Infomap`` signature in 3.0. The Python API is
-                quiet by default; logging is the control. Attach handlers to
-                logging.getLogger('infomap') (e.g. infomap.enable_log()) for the engine
-                log.
-        pretty : bool | None, optional
-            Deprecated. Accepted for backward compatibility; has no effect. Passing it
-            explicitly emits a FutureWarning.
-        two_level : bool, optional
-            Optimize a two-level partition instead of the default multi-level hierarchy.
-            Not needed to get a flat partition: result.modules() gives each node its top
-            module on any result. Pass it when the two-level solution itself is what you
-            want (default False).
-        flow_model : str, optional
-            Choose how Infomap derives flow from the input links. Options: undirected,
-            directed, undirdir, outdirdir, rawdir, precomputed.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        directed : bool, optional
-            Treat input links as directed. Shorthand for --flow-model directed (default
-            None).
-        recorded_teleportation : bool, optional
-            When teleportation is used to calculate flow, also record teleportation
-            steps in the codelength.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        use_node_weights_as_flow : bool, optional
-            Use node weights from the API or Pajek node records as normalized node flow.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        to_nodes : bool, optional
-            Teleport to nodes instead of links. Uses uniform node weights unless node
-            weights are provided.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        teleportation_probability : float, optional
-            Set the probability of teleporting to a random node or link when calculating
-            flow.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        max_flow_iterations : int, optional
-            Cap the power iteration used to calculate flow (directed and regularized
-            flow models) at this many iterations. 0 sets no cap: the iteration runs
-            until --flow-tolerance is met or the change in flow stops falling.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        min_flow_iterations : int, optional
-            Require at least this many power iterations before the flow calculation can
-            converge, even if --flow-tolerance is already met.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        flow_tolerance : float, optional
-            Convergence tolerance for the power iteration used to calculate flow.
-            Iteration stops once the per-iteration change in flow drops to or below this
-            value, after --min-flow-iterations have run, or once that change has stopped
-            falling.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        regularized : bool, optional
-            Add a fully connected Bayesian prior network to reduce overfitting to
-            missing links. Activates --recorded-teleportation.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        regularization_strength : float, optional
-            Scale the relative strength of the Bayesian prior network used by
-            --regularized.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        intra_regularization_strength : float, optional
-            Scale the intra-layer part of the multilayer prior used by --regularized,
-            relative to --regularization-strength. Set to 0 to regularize only between
-            layers.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        inter_regularization_strength : float, optional
-            Scale the inter-layer part of the multilayer prior used by --regularized,
-            relative to --regularization-strength. Set to 0 to leave the layers
-            uncoupled.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        multilayer_skip_absent_nodes : bool, optional
-            Treat a physical node's absence from a layer as real rather than unobserved,
-            so the prior network of --regularized spans only the nodes each layer holds.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        entropy_corrected : bool, optional
-            Correct for negative entropy bias in small samples, especially solutions
-            with many modules.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        entropy_correction_strength : float, optional
-            Scale the default correction used by --entropy-corrected.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        markov_time : float, optional
-            Scale link flow to change the cost of moving between modules. Higher values
-            result in fewer modules (default 1.0).
-        variable_markov_time : bool, optional
-            Vary Markov time locally to reduce overpartitioning in sparse areas while
-            keeping higher resolution in dense areas.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        variable_markov_damping : float, optional
-            With --variable-markov-time, set damping between local effective degree (0)
-            and local entropy (1).
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        variable_markov_min_scale : float, optional
-            With --variable-markov-time, set the minimum local scale for zero-entropy
-            nodes. Local Markov time is max scale divided by local scale.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        preferred_number_of_modules : int, optional
-            Penalize solutions by how far their number of modules differs from this
-            value.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        preferred_number_of_levels : int, optional
-            Soft preference for the depth of the hierarchy. Steering to a shallower
-            depth is reliable at a small codelength cost; deeper is best-effort, bounded
-            by what the optimizer proposes. No-op with --two-level or strength 0.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        preferred_number_of_levels_strength : float, optional
-            Scale the strength of --preferred-number-of-levels. 0 disables the
-            preference; larger values increase the cost of deviating from the preferred
-            depth.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        multilayer_relax_rate : float, optional
-            Set the probability of relaxing from a state node to neighboring layers
-            instead of staying in the current layer.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        multilayer_relax_limit : int, optional
-            Limit relaxation to this many neighboring layer ids in each direction. Use a
-            negative value to allow relaxation to any layer.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        multilayer_relax_limit_up : int, optional
-            Limit relaxation upward to this many higher neighboring layer ids. Use a
-            negative value to allow relaxation to any higher layer.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        multilayer_relax_limit_down : int, optional
-            Limit relaxation downward to this many lower neighboring layer ids. Use a
-            negative value to allow relaxation to any lower layer.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        multilayer_relax_by_jsd : bool, optional
-            Weight multilayer relaxation by out-link similarity measured with
-            Jensen-Shannon divergence.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        multilayer_relax_to_self : bool, optional
-            On relaxation, link a state node to its own physical node in the target
-            layer instead of spreading to its out-neighbors. Builds a smaller state
-            network with the same flow as the default.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        multilayer_layerwise_start : bool, optional
-            Start the search within each layer: state nodes first join modules of their
-            own layer only, and the search then goes on across the layers. Faster on
-            many layers with a low relax rate, but can find a worse partition when the
-            layers are strongly coupled. For multilayer input with intra-layer links
-            only, relaxed by node strength without a relax limit.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
+            The configuration. :class:`Options` documents every engine option. A
+            keyword below wins over the same option in it.
         seed : int, optional
-            Set the random number generator seed for reproducible results (default 123).
+            Seed of the random number generator (default 123).
         num_trials : int, optional
-            Run this many independent trials and keep the best solution (default 1).
-        core_loop_limit : int, optional
-            Limit how many core loops try to move each node to the best module.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        core_level_limit : int, optional
-            Limit how many times core loops are reapplied to the aggregated modular
-            network to find larger structures. 0 means no limit.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        tune_iteration_limit : int, optional
-            Limit the main iterations in the two-level partition algorithm. 0 means no
-            limit.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        core_loop_codelength_threshold : float, optional
-            Require at least this codelength improvement to accept a new solution in a
-            core loop.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        tune_iteration_relative_threshold : float, optional
-            Require each tune iteration to improve codelength by this fraction of the
-            initial two-level codelength.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        fast_hierarchical_solution : int, optional
-            Find top modules fast. Use 2 to keep all fast levels and 3 to skip the
-            recursive part.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        inner_parallelization : bool, optional
-            Experimental: use batched parallel node moves for coarse optimization.
-            Performance gains are workload-dependent, often require a relaxed
-            core-loop-codelength-threshold and low tune-iteration-limit, and may produce
-            a different partition than serial optimization.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        parallel_trials : bool, optional
-            Run independent trials in parallel with OpenMP. --num-trials remains the
-            total number of trials; the number of parallel workers follows the OpenMP
-            thread count (e.g. OMP_NUM_THREADS), clamped to --num-trials. Peak memory
-            scales with the worker count. Nested OpenMP and --inner-parallelization are
-            disabled inside workers.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        converge : bool, optional
-            Treat the trial count as a cap and stop early once the best codelength has
-            plateaued (no meaningful improvement over several consecutive trials). Runs
-            trials serially; cannot be combined with parallel trials or distributed
-            sharding. With no explicit trial count, a default cap is used.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        num_threads : str or int, optional
-            Effective thread budget: 'auto' (resolve from --num-threads >
-            INFOMAP_NUM_THREADS > SLURM_CPUS_PER_TASK > OMP_NUM_THREADS > cpuset >
-            hardware), or a positive integer. 1 forces fully serial. Governs the
-            recursive partition, parallel trials, and inner parallelization.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        threads : str or int, optional
-            Alias for --num-threads.
-
-            .. deprecated:: 2.15
-                This keyword leaves the ``Infomap`` signature in 3.0. Use num_threads;
-                threads is a redundant alias of the same engine option.
-        prefer_modular_solution : bool, optional
-            Prefer a modular solution even when one module gives a lower codelength.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        num_random_moves : int, optional
-            Try this many random moves in each core loop to merge weakly connected
-            nodes.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        max_degree_for_random_moves : int, optional
-            Try random moves only for nodes with degree at most this value.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
+            Number of independent trials, of which the best is kept (default 1).
+        two_level : bool, optional
+            Search for a two-level partition instead of a hierarchy (default
+            False).
+        directed : bool, optional
+            Treat links as directed: short for ``flow_model="directed"``.
+        markov_time : float, optional
+            Scale the link flow: a higher value gives fewer modules (default 1.0).
         """
-        if pretty is not None:
-            warnings.warn(
-                "pretty is deprecated and has no effect",
-                TYPED_PARAMETER_WARNING,
-                stacklevel=_external_stacklevel(),
-            )
-        _warn_advanced_tier_kwargs(locals(), "init")
-        options = _merge_options(options, _explicit_options(locals(), "init"), "init")
-        self._init_from_options(args, options)
+        reject_removed_keywords("Infomap", removed)
+        self._init_from_options(
+            args,
+            _merge_options(
+                options,
+                _given(
+                    seed=seed,
+                    num_trials=num_trials,
+                    two_level=two_level,
+                    directed=directed,
+                    markov_time=markov_time,
+                ),
+                "init",
+            ),
+        )
 
     def run(
         self,
         args: str | None = None,
         initial_partition: dict | None = None,
-        include_self_links: bool | None = None,
-        skip_adjust_bipartite_flow: bool = False,
-        bipartite_teleportation: bool = False,
-        weight_threshold: float | None = None,
-        no_self_links: bool = False,
-        node_limit: int | None = None,
-        matchable_multilayer_ids: int | None = None,
-        cluster_data: str | os.PathLike[str] | None = None,
-        assign_to_neighbouring_module: bool = False,
-        meta_data: str | os.PathLike[str] | None = None,
-        meta_data_rate: float = 1.0,
-        meta_data_unweighted: bool = False,
-        no_infomap: bool = False,
-        out_name: str | None = None,
-        no_file_output: bool = False,
-        tree: bool = False,
-        ftree: bool = False,
-        clu: bool = False,
-        clu_level: int | None = None,
-        output: list[OutputFormat] | tuple[OutputFormat, ...] | None = None,
-        hide_bipartite_nodes: bool = False,
-        print_all_trials: bool = False,
-        no_overwrite: bool = False,
-        print_config_fingerprint: bool = False,
-        timing_json: str | os.PathLike[str] | None = None,
-        summary_json: str | os.PathLike[str] | None = None,
-        manifest_json: str | os.PathLike[str] | None = None,
-        memory_report: bool = False,
-        trial_offset: int | None = None,
-        trial_results: str | os.PathLike[str] | None = None,
-        no_final_output: bool = False,
-        verbosity_level: int = 1,
-        silent: bool = False,
-        pretty: bool | None = None,
-        two_level: bool = _UNSET,
-        flow_model: FlowModel | None = None,
-        directed: bool | None = _UNSET,
-        recorded_teleportation: bool = False,
-        use_node_weights_as_flow: bool = False,
-        to_nodes: bool = False,
-        teleportation_probability: float = 0.15,
-        max_flow_iterations: int = 0,
-        min_flow_iterations: int = 50,
-        flow_tolerance: float = 1e-15,
-        regularized: bool = False,
-        regularization_strength: float = 1.0,
-        intra_regularization_strength: float = 1.0,
-        inter_regularization_strength: float = 1.0,
-        multilayer_skip_absent_nodes: bool = False,
-        entropy_corrected: bool = False,
-        entropy_correction_strength: float = 1.0,
-        markov_time: float = _UNSET,
-        variable_markov_time: bool = False,
-        variable_markov_damping: float = 1.0,
-        variable_markov_min_scale: float = 1.0,
-        preferred_number_of_modules: int | None = None,
-        preferred_number_of_levels: int | None = None,
-        preferred_number_of_levels_strength: float = 1.0,
-        multilayer_relax_rate: float = 0.15,
-        multilayer_relax_limit: int = -1,
-        multilayer_relax_limit_up: int = -1,
-        multilayer_relax_limit_down: int = -1,
-        multilayer_relax_by_jsd: bool = False,
-        multilayer_relax_to_self: bool = False,
-        multilayer_layerwise_start: bool = False,
+        *,
+        options: Options | Mapping[str, Any] | None = None,
         seed: int = _UNSET,
         num_trials: int = _UNSET,
-        core_loop_limit: int = 10,
-        core_level_limit: int | None = None,
-        tune_iteration_limit: int | None = None,
-        core_loop_codelength_threshold: float = 1e-10,
-        tune_iteration_relative_threshold: float = 1e-05,
-        fast_hierarchical_solution: int | None = None,
-        inner_parallelization: bool = False,
-        parallel_trials: bool = False,
-        converge: bool = False,
-        num_threads: str | int | None = None,
-        threads: str | int | None = None,
-        prefer_modular_solution: bool = False,
-        num_random_moves: int = 5,
-        max_degree_for_random_moves: int = 2,
-        options: Options | Mapping | None = None,
+        two_level: bool = _UNSET,
+        directed: bool | None = _UNSET,
+        markov_time: float = _UNSET,
+        **removed: Any,
     ) -> "Result":
         """Run Infomap.
 
-        The per-option keyword arguments match :class:`Infomap` and are
-        documented there; :class:`Options` is the full parameter
-        reference. Reuse a saved configuration by passing
-        :func:`infomap.run` an ``options=`` carrier.
-
-        Boolean flags default to off here and render only when set; a
-        flag chosen at construction stays in effect for every run.
+        The options given here come on top of those :class:`Infomap` was created
+        with. A flag that was switched on there stays on for every run.
 
         Parameters
         ----------
         args : str, optional
-            Raw Infomap arguments to prepend before rendered keyword options.
+            Raw Infomap arguments to prepend before the rendered options.
         initial_partition : dict, optional
-            Initial partition to use for this run only. See initial_partition.
+            Initial partition to use for this run only. See
+            :attr:`initial_partition`.
         options : Options, mapping, or None, optional
-            A reusable ``Options`` object (or a mapping) applied as the base
-            configuration; any keyword argument set to a non-default value overrides it.
-            This is the canonical, warning-free carrier for the advanced options that
-            leave the signature in 3.0.
+            The configuration. :class:`Options` documents every engine option. A
+            keyword below wins over the same option in it.
+        seed, num_trials, two_level, directed, markov_time : optional
+            As for :class:`Infomap`.
 
         Returns
         -------
         Result
-            The result of this run. See :class:`~infomap.Result`.
+            The result of this run.
 
         See Also
         --------
         initial_partition
         """
-        if pretty is not None:
-            warnings.warn(
-                "pretty is deprecated and has no effect",
-                TYPED_PARAMETER_WARNING,
-                stacklevel=_external_stacklevel(),
-            )
-        _warn_advanced_tier_kwargs(locals(), "run")
-        options = _merge_options(options, _explicit_options(locals(), "run"), "run")
-        return self._run_from_options(args, initial_partition, options)
-
-    # === END generated ===
+        reject_removed_keywords("run", removed)
+        return self._run_from_options(
+            args,
+            initial_partition,
+            _merge_options(
+                options,
+                _given(
+                    seed=seed,
+                    num_trials=num_trials,
+                    two_level=two_level,
+                    directed=directed,
+                    markov_time=markov_time,
+                ),
+                "run",
+            ),
+        )
 
     def __repr__(self):
         return _repr_text(self)
@@ -1072,7 +377,7 @@ class Infomap(_InfomapWritersMixin, metaclass=_InfomapType):
     # ----------------------------------------
 
     def read_file(
-        self, filename: str | os.PathLike[str], accumulate: bool = True
+        self, filename: str | os.PathLike[str], *, accumulate: bool = True
     ) -> None:
         """Read network data from file.
 
@@ -1141,7 +446,7 @@ class Infomap(_InfomapWritersMixin, metaclass=_InfomapType):
         ...     (3, "Node 3")
         ... )
         >>> im.add_nodes(nodes)
-        >>> im.names
+        >>> im.run().names
         {1: 'Node 1', 2: 'Node 2', 3: 'Node 3'}
 
 
@@ -1155,7 +460,7 @@ class Infomap(_InfomapWritersMixin, metaclass=_InfomapType):
         ...     (3, "Node 3", 0.8)
         ... )
         >>> im.add_nodes(nodes)
-        >>> im.names
+        >>> im.run().names
         {1: 'Node 1', 2: 'Node 2', 3: 'Node 3'}
 
         Add named nodes using dict
@@ -1168,7 +473,7 @@ class Infomap(_InfomapWritersMixin, metaclass=_InfomapType):
         ...     3: "Node 3"
         ... }
         >>> im.add_nodes(nodes)
-        >>> im.names
+        >>> im.run().names
         {1: 'Node 1', 2: 'Node 2', 3: 'Node 3'}
 
 
@@ -1182,7 +487,7 @@ class Infomap(_InfomapWritersMixin, metaclass=_InfomapType):
         ...     3: ("Node 3", 0.8)
         ... }
         >>> im.add_nodes(nodes)
-        >>> im.names
+        >>> im.run().names
         {1: 'Node 1', 2: 'Node 2', 3: 'Node 3'}
 
 
@@ -1287,8 +592,9 @@ class Infomap(_InfomapWritersMixin, metaclass=_InfomapType):
         ...     (1, "Node 1"),
         ...     (2, "Node 2")
         ... )
+        >>> im.add_link(1, 2)
         >>> im.set_names(names)
-        >>> im.names
+        >>> im.run().names
         {1: 'Node 1', 2: 'Node 2'}
 
 
@@ -1300,8 +606,9 @@ class Infomap(_InfomapWritersMixin, metaclass=_InfomapType):
         ...     1: "Node 1",
         ...     2: "Node 2"
         ... }
+        >>> im.add_link(1, 2)
         >>> im.set_names(names)
-        >>> im.names
+        >>> im.run().names
         {1: 'Node 1', 2: 'Node 2'}
 
 
@@ -1763,6 +1070,7 @@ class Infomap(_InfomapWritersMixin, metaclass=_InfomapType):
     def add_networkx_graph(
         self,
         g,
+        *,
         weight="weight",
         node_id="node_id",
         layer_id="layer_id",
@@ -1927,7 +1235,9 @@ class Infomap(_InfomapWritersMixin, metaclass=_InfomapType):
         self.node_id_to_label = mapping
         return mapping
 
-    def add_scipy_sparse_matrix(self, A, directed=False, weighted=True, node_ids=None):
+    def add_scipy_sparse_matrix(
+        self, A, *, directed=False, weighted=True, node_ids=None
+    ):
         """Add links and nodes from a SciPy sparse adjacency matrix.
 
         Parameters
@@ -1981,6 +1291,7 @@ class Infomap(_InfomapWritersMixin, metaclass=_InfomapType):
     def add_edge_index(
         self,
         edge_index,
+        *,
         edge_weight=None,
         num_nodes=None,
         directed=True,
@@ -2050,6 +1361,7 @@ class Infomap(_InfomapWritersMixin, metaclass=_InfomapType):
     def add_igraph_graph(
         self,
         g,
+        *,
         edge_weights=None,
         vertex_weights=None,
         node_id="node_id",
@@ -2290,7 +1602,7 @@ class Infomap(_InfomapWritersMixin, metaclass=_InfomapType):
                     "instance was created silent before logging was "
                     "configured, so the run emits no log records. Configure "
                     "logging (e.g. infomap.enable_log()) before creating the "
-                    "instance, or create it with silent=False.",
+                    "instance.",
                     UserWarning,
                     stacklevel=3,
                 )

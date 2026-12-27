@@ -139,7 +139,7 @@ def test_construction_time_flow_model_overrides_the_inference(
 ):
     # The adapter must not override a flow model the caller chose when the
     # engine was created.
-    im = infomap.Infomap(flow_model="undirected", num_trials=1)
+    im = infomap.Infomap(num_trials=1, options={"flow_model": "undirected"})
     im.add_networkx_graph(digraph)
 
     assert im.run(seed=42).codelength == pytest.approx(undirected_codelength)

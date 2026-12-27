@@ -6,7 +6,7 @@ from numbers import Integral, Real
 from typing import TYPE_CHECKING, Any
 
 from .._network_input import IntraInterLinks, add_link_columns
-from .._options import _UNSET, _external_stacklevel
+from .._options import _UNSET, _external_stacklevel, _merge_options
 from ._arrays import apply_node_meta_data, community_node_data
 
 if TYPE_CHECKING:
@@ -196,15 +196,11 @@ def _run_networkx(
 ) -> tuple[Any, Any, dict[int, Any]]:
     from .._facade import Infomap
 
-    # The Python API is quiet by default (Infomap defaults silent=True), so the
-    # finder does not force silent (a deprecated bare kwarg leaving in 3.0) or
-    # no_file_output (redundant: the library surface writes no files without an
-    # output directory). Both stay overridable through infomap_options.
     # The options= carrier travels as itself rather than flattened into
     # keywords: an Options instance announced its removed fields where it was
     # built, and flattening it would present every field as a freshly typed
     # keyword to the merge, which announces them again (#915).
-    infomap = Infomap(options=options, **infomap_options)
+    infomap = Infomap(options=_merge_options(options, infomap_options, "init"))
     node_mapping = add_networkx_graph(
         infomap,
         g,

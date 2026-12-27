@@ -118,7 +118,7 @@ def test_write_graphrag_communities_accepts_generic_pathlike_output(tmp_path):
     entities_path, relationships_path = _write_graphrag_fixture(tmp_path)
     graph = read_graphrag(entities_path, relationships_path)
 
-    im = Infomap(silent=True, seed=123, num_trials=5)
+    im = Infomap(seed=123, num_trials=5)
     _add_graphrag_links(im, graph)
     im.run()
 
@@ -342,7 +342,7 @@ def test_write_graphrag_communities_exports_mvp_tables(tmp_path):
     entities_path, relationships_path = _write_graphrag_fixture(tmp_path)
     graph = read_graphrag(entities_path, relationships_path)
 
-    im = Infomap(silent=True, seed=123, num_trials=5)
+    im = Infomap(seed=123, num_trials=5)
     _add_graphrag_links(im, graph)
     im.run()
 
@@ -418,7 +418,7 @@ def test_write_graphrag_communities_exports_hierarchy(tmp_path, example_network_
     )
     graph = read_graphrag(entities, relationships)
 
-    im = Infomap(silent=True, seed=123, num_trials=5)
+    im = Infomap(seed=123, num_trials=5)
     _add_graphrag_links(im, graph)
     result = im.run()
 
@@ -495,7 +495,7 @@ def test_write_graphrag_communities_exports_text_unit_ids(tmp_path):
     entities_path, relationships_path = _write_graphrag_text_unit_fixture(tmp_path)
     graph = read_graphrag(entities_path, relationships_path)
 
-    im = Infomap(silent=True, seed=123, num_trials=5)
+    im = Infomap(seed=123, num_trials=5)
     _add_graphrag_links(im, graph)
     im.run()
 
@@ -533,7 +533,7 @@ def test_write_graphrag_communities_requires_run_results(tmp_path):
     entities_path, relationships_path = _write_graphrag_fixture(tmp_path)
     graph = read_graphrag(entities_path, relationships_path)
 
-    im = Infomap(silent=True)
+    im = Infomap()
     _add_graphrag_links(im, graph)
 
     with pytest.raises(ValueError, match="Run Infomap before exporting"):

@@ -104,7 +104,7 @@ def test_writer_effective_set_matches_catalog_inertness():
     import sys
     from pathlib import Path
 
-    from infomap._options import _ADVANCED_TIER_KWARGS
+    from infomap._options import _OPTION_TABLE
     from infomap._run import _WRITER_EFFECTIVE_ARGS_ONLY
 
     repo_root = Path(__file__).resolve().parents[2]
@@ -118,8 +118,8 @@ def test_writer_effective_set_matches_catalog_inertness():
     )
     args_only_flags = {
         "--" + name.replace("_", "-")
-        for name, spec in _ADVANCED_TIER_KWARGS.items()
-        if spec[2] == "args-only"
+        for name, spec in _OPTION_TABLE.items()
+        if spec.action == "args-only"
     }
     expected = {
         snake_name(flag)

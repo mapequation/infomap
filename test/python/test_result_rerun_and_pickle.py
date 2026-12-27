@@ -83,7 +83,7 @@ def _with_isolated_nodes() -> Network:
 
 
 def _stateful_engine() -> Infomap:
-    im = Infomap(silent=True)
+    im = Infomap()
     im.add_links(_LINKS)
     return im
 
@@ -103,7 +103,7 @@ class _Case:
             if not path.exists() or path.read_text() != self.tree:
                 path.write_text(self.tree)
             options.update(cluster_data=str(path), no_infomap=True)
-        return engine.run(seed=1, **options)
+        return engine.run(seed=1, options=options)
 
 
 _CASES = {
@@ -158,7 +158,7 @@ def _answers(result):
 
 def _run_again(engine):
     """Re-run ``engine`` into another partition: every node on its own."""
-    rerun = engine.run(seed=2, no_infomap=True)
+    rerun = engine.run(seed=2, options={"no_infomap": True})
     assert rerun.num_levels == 1
     return rerun
 
@@ -342,7 +342,7 @@ def test_rerun_copies_nothing_for_a_result_nobody_holds():
 def _fail_after_the_tree_is_reset(engine):
     # The cluster file is read late, once the engine has reset its tree.
     with pytest.raises(NetworkParseError):
-        engine.run(seed=2, cluster_data="no-such-file.clu")
+        engine.run(seed=2, options={"cluster_data": "no-such-file.clu"})
 
 
 def _fail_before_the_tree_is_touched(engine):

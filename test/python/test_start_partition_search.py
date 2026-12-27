@@ -53,7 +53,7 @@ def pairs_along_links(links, n: int, seed: int):
 
 
 def codelength(links, seed: int, start=None) -> float:
-    im = Infomap(two_level=True, seed=seed, silent=True)
+    im = Infomap(two_level=True, seed=seed)
     im.add_links((int(a), int(b)) for a, b in links)
     if start is not None:
         im.initial_partition = {node: int(module) for node, module in enumerate(start)}

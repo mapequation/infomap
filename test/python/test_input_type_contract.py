@@ -69,14 +69,14 @@ def _network_add_links_generator(rows):
 
 
 def _infomap_add_link(rows):
-    im = Infomap(silent=True, no_infomap=True, flow_model="rawdir")
+    im = Infomap(options={"no_infomap": True, "flow_model": "rawdir"})
     for row in rows:
         im.add_link(*row)
     return im.run()
 
 
 def _infomap_add_links(rows):
-    im = Infomap(silent=True, no_infomap=True, flow_model="rawdir")
+    im = Infomap(options={"no_infomap": True, "flow_model": "rawdir"})
     im.add_links(list(rows))
     return im.run()
 

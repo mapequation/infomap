@@ -600,7 +600,7 @@ def _run(net: Net, opts: Mapping[str, object], *, hard: bool = False):
     logger.addHandler(handler)
     logger.setLevel(logging.DEBUG)
     try:
-        im = Infomap(**opts)
+        im = Infomap(options=opts)
         im.read_file(str(net.path))
         if not hard:
             result = im.run()

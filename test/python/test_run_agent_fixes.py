@@ -293,7 +293,7 @@ def test_verbosity_level_not_flagged_inert_when_engine_emits():
 
     with warnings.catch_warnings(record=True) as records:
         warnings.simplefilter("always")
-        im = Infomap(silent=False, verbosity_level=3)
+        im = Infomap(options={"silent": False, "verbosity_level": 3})
         im.add_links(_LINKS)
         im.run()
     assert not any(

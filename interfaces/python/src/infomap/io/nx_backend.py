@@ -136,7 +136,7 @@ def _run(G, weight, seed, num_trials, teleportation, infomap_kwargs, *, two_leve
     if two_level:
         options.setdefault("two_level", True)
     # Read the modules off the Result the run returns, not off the engine: the
-    # instance result accessors are deprecated and leave in 3.0.
+    # an instance has no result accessors.
     return _run_network(G, net, weight, options), net.node_id_to_label
 
 

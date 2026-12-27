@@ -38,11 +38,9 @@ def test_node_weights_as_flow_do_not_hide_degenerate_flow_without_links():
     # 2 bits against a one-level codelength of 1 (#1253).
     im = infomap.Infomap(
         directed=True,
-        recorded_teleportation=True,
-        use_node_weights_as_flow=True,
         seed=7,
         num_trials=1,
-        silent=True,
+        options={"recorded_teleportation": True, "use_node_weights_as_flow": True},
     )
     im.add_node(1)
     im.add_node(2)
@@ -100,11 +98,11 @@ def test_bipartite_regularized_partition_scores_the_same_when_read_back(
     path = str(example_network_path("bipartite.net"))
     options = {"regularized": True, "two_level": True, "seed": 7, "num_trials": 1}
 
-    im = infomap.Infomap(silent=True, **options)
+    im = infomap.Infomap(options=options)
     im.read_file(path)
     result = im.run()
 
-    rescored = infomap.Infomap(silent=True, no_infomap=True, **options)
+    rescored = infomap.Infomap(options={**options, "no_infomap": True})
     rescored.read_file(path)
     rescored_result = rescored.run(initial_partition=result.modules())
 
@@ -142,11 +140,11 @@ def test_flow_convergence_is_visible_on_the_result():
     # consumer could see it at all.
     links = ((1, 2), (2, 3), (3, 1), (3, 4), (4, 5), (5, 3))
 
-    im = infomap.Infomap(silent=True, directed=True, max_flow_iterations=2)
+    im = infomap.Infomap(directed=True, options={"max_flow_iterations": 2})
     im.add_links(links)
     stopped_early = im.run()
 
-    converging = infomap.Infomap(silent=True, directed=True)
+    converging = infomap.Infomap(directed=True)
     converging.add_links(links)
     converged = converging.run()
 
@@ -171,7 +169,7 @@ def test_flow_convergence_reports_a_real_failure(example_network_path):
 
 def test_undirected_flow_reports_no_power_iteration():
     # Nothing to converge, so the flag must not read as a failure.
-    im = infomap.Infomap(silent=True)
+    im = infomap.Infomap()
     im.add_links(((1, 2), (2, 3), (3, 1), (3, 4), (4, 5), (5, 3)))
     result = im.run()
 

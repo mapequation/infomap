@@ -8,7 +8,7 @@ LINKS = ("owner", "parent", "previous", "next", "firstChild", "lastChild")
 
 @pytest.fixture
 def two_triangles():
-    im = Infomap(silent=True)
+    im = Infomap()
     im.add_links([(1, 2), (1, 3), (2, 3), (3, 4), (4, 5), (4, 6), (5, 6)])
     return im.run()
 

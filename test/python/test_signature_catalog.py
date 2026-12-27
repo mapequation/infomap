@@ -1,53 +1,57 @@
-"""Guard: the ``Infomap.__init__`` / ``Infomap.run`` keyword signatures must stay
-in sync with the GENERATED ``InfomapOptions`` field catalog (the single source of
-truth). This closes the divergence risk of hand-maintaining the ~90-param lists.
-
-Phase 3: the ``__init__``/``run`` signatures are themselves GENERATED into a
-marker block in ``_facade.py`` from this same catalog (by
-``scripts/generate_binding_options.py``), so this guard is belt-and-suspenders.
-Byte-level freshness of the generated block is enforced by
-``make test-binding-options-freshness``; the tests below enforce the runtime
-set-equality invariant independently of the generator.
-"""
+"""Every entry point takes the same few options as keywords: the common ones in the
+parameter policy. ``Options`` carries them all."""
 
 import inspect
 
+import infomap
+import infomap.merge
 import pytest
-from infomap import Infomap
-from infomap._options import _OPTION_FIELD_NAMES
+from infomap import Infomap, Network, Result
+from infomap._options import _COMMON_TIER_FIELDS
 
-# Facade-only kwargs intentionally NOT in the generated option catalog, kept for
-# backward compatibility. `pretty` is a deprecated no-op in the C++ ParameterCatalog
-# ("pretty console output is always on"); it is accepted-and-ignored so old user code
-# keeps working, hence absent from InfomapOptions. Any *new* extra parameter still fails.
-BACKWARD_COMPAT_EXTRA = {"pretty"}
+pytestmark = pytest.mark.fast
 
-# `options` is the reusable Options/mapping carrier accepted alongside the bare
-# keyword arguments; it is not itself an option field in the catalog.
-NON_OPTION_INIT = {"self", "args", "options"} | BACKWARD_COMPAT_EXTRA
-NON_OPTION_RUN = {
-    "self",
-    "args",
-    "initial_partition",
-    "options",
-} | BACKWARD_COMPAT_EXTRA
+CARRIERS = {"self", "input", "args", "options", "initial_partition"}
+ENTRY_POINTS = [Infomap.__init__, Infomap.run, Network.run, infomap.run]
 
 
-@pytest.mark.fast
-def test_init_signature_matches_option_catalog():
-    params = set(inspect.signature(Infomap.__init__).parameters) - NON_OPTION_INIT
-    assert params == set(_OPTION_FIELD_NAMES), (
-        "Infomap.__init__ drifted from InfomapOptions. "
-        f"In init not catalog={sorted(params - set(_OPTION_FIELD_NAMES))}; "
-        f"in catalog not init={sorted(set(_OPTION_FIELD_NAMES) - params)}"
-    )
+@pytest.mark.parametrize("entry_point", ENTRY_POINTS, ids=lambda f: f.__qualname__)
+def test_named_options_are_the_common_ones(entry_point):
+    parameters = inspect.signature(entry_point).parameters.values()
+    named = {p.name for p in parameters if p.kind is not p.VAR_KEYWORD}
+    assert named - CARRIERS == _COMMON_TIER_FIELDS
 
 
-@pytest.mark.fast
-def test_run_signature_matches_option_catalog():
-    params = set(inspect.signature(Infomap.run).parameters) - NON_OPTION_RUN
-    assert params == set(_OPTION_FIELD_NAMES), (
-        "Infomap.run drifted from InfomapOptions. "
-        f"In run not catalog={sorted(params - set(_OPTION_FIELD_NAMES))}; "
-        f"in catalog not run={sorted(set(_OPTION_FIELD_NAMES) - params)}"
-    )
+@pytest.mark.parametrize("entry_point", ENTRY_POINTS, ids=lambda f: f.__qualname__)
+def test_options_are_keyword_only_and_annotated(entry_point):
+    signature = inspect.signature(entry_point)
+    for name, parameter in signature.parameters.items():
+        if name in _COMMON_TIER_FIELDS | {"options"}:
+            assert parameter.kind is parameter.KEYWORD_ONLY, name
+        if name != "self":
+            assert parameter.annotation is not parameter.empty, name
+    assert signature.return_annotation in (None, "None", Result, "Result")
+
+
+def _public_callables():
+    for module in (infomap, infomap.merge):
+        for name in module.__all__:
+            value = getattr(module, name)
+            if inspect.isfunction(value):
+                yield name, value
+            elif inspect.isclass(value) and value.__module__.startswith("infomap."):
+                for member, function in inspect.getmembers(value, inspect.isfunction):
+                    if not member.startswith("_"):
+                        yield f"{name}.{member}", function
+
+
+def test_flags_are_keyword_only():
+    positional = [
+        f"{path}({parameter.name}=)"
+        for path, function in _public_callables()
+        if not function.__module__.endswith("_swig")
+        for parameter in inspect.signature(function).parameters.values()
+        if parameter.kind is parameter.POSITIONAL_OR_KEYWORD
+        and (isinstance(parameter.default, bool) or "bool" in str(parameter.annotation))
+    ]
+    assert positional == []

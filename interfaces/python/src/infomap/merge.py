@@ -286,6 +286,7 @@ def merge_trial_results(
     patterns: Sequence[str | os.PathLike[str]],
     out_name: str | os.PathLike[str],
     formats: Sequence[str] = SUPPORTED_FORMATS,
+    *,
     require_complete: bool = False,
 ) -> MergeSummary:
     """Merge distributed Infomap trial-results shards into final output.

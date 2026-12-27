@@ -48,10 +48,7 @@ INTENTIONALLY_EXCLUDED = {
 def _fingerprint_config(tmp_path: Path) -> dict:
     """Run Infomap once and return the canonical config object from its manifest."""
     manifest = tmp_path / "manifest.json"
-    im = infomap.Infomap(
-        silent=True,
-        options=infomap.Options(manifest_json=str(manifest)),
-    )
+    im = infomap.Infomap(options=infomap.Options(manifest_json=str(manifest)))
     im.add_links(((1, 2), (2, 3), (3, 1)))
     im.run()
     return json.loads(manifest.read_text())["config"]

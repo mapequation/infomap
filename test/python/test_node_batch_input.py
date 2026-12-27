@@ -8,7 +8,7 @@ pytestmark = pytest.mark.fast
 
 def _snapshot(im):
     # Node weights surface as flow when they are used as flow.
-    result = im.run(use_node_weights_as_flow=True, no_infomap=True)
+    result = im.run(options={"use_node_weights_as_flow": True, "no_infomap": True})
     return (
         im.num_nodes,
         dict(result.names),

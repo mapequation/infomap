@@ -53,7 +53,7 @@ def engine_messages():
 
 
 def _run_states(**kwargs) -> None:
-    im = Infomap(num_trials=1, **kwargs)
+    im = Infomap(num_trials=1, options=kwargs)
     im.add_state_node(1, 1)
     im.add_state_node(2, 2)
     im.add_state_node(3, 1)
@@ -66,7 +66,7 @@ def _run_states(**kwargs) -> None:
 
 
 def _run_ordinary(**kwargs) -> None:
-    im = Infomap(num_trials=1, **kwargs)
+    im = Infomap(num_trials=1, options=kwargs)
     im.add_link(1, 2)
     im.add_link(2, 3)
     im.add_link(1, 3)
@@ -132,7 +132,7 @@ INTRA_LINKS = [
 
 
 def _run_layers(*, inter: bool = False, layers: tuple[int, ...] = (1, 2), **kwargs):
-    im = Infomap(num_trials=1, **kwargs)
+    im = Infomap(num_trials=1, options=kwargs)
     for layer, source, target in INTRA_LINKS:
         if layer in layers:
             im.add_multilayer_intra_link(layer, source, target)
@@ -226,7 +226,7 @@ def test_relax_options_warn_on_a_single_layer(engine_messages):
 def test_assign_to_neighbouring_module_applies_with_an_initial_partition(
     engine_messages,
 ):
-    im = Infomap(num_trials=1, assign_to_neighbouring_module=True)
+    im = Infomap(num_trials=1, options={"assign_to_neighbouring_module": True})
     im.add_links([(1, 2), (2, 3), (1, 3), (3, 4), (4, 5), (5, 3)])
     im.run(initial_partition={1: 1, 2: 1, 3: 1})
 

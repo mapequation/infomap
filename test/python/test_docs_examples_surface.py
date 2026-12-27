@@ -263,6 +263,7 @@ ALLOWLIST: dict[str, set[str]] = {
         "from_edge_index",
         "from_options",
         "from_scipy_sparse_matrix",
+        "regularized",
         "run_with_options",
     },
 }
@@ -321,7 +322,7 @@ def test_docs_and_examples_avoid_the_deprecated_surface():
         for span in _call_argument_spans(text):
             span = _strip_nested_option_calls(span)
             for kwarg in _KWARG.findall(span):
-                if kwarg in advanced:
+                if kwarg in advanced and not _allowed(str(rel), kwarg):
                     violations.append(
                         f"{rel}: advanced kwarg {kwarg}= passed directly "
                         "(carry it via Options)"

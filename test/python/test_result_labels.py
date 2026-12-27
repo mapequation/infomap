@@ -141,7 +141,7 @@ def test_dataframe_label_column_holds_the_label_objects():
 
 def test_unknown_column_error_lists_label():
     pytest.importorskip("pandas")
-    im = Infomap(silent=True)
+    im = Infomap()
     im.add_links([(0, 1), (1, 2), (2, 0)])
     result = im.run()
 
@@ -242,7 +242,7 @@ def test_physical_nodes_of_a_state_graph_keep_their_ids():
 
 def test_label_keyed_readers_refuse_to_merge_two_nodes():
     # Node 0 is labelled 1, and node 1 has no label, so it keeps its id: 1.
-    im = Infomap(silent=True)
+    im = Infomap()
     im.add_links([(0, 1), (1, 2), (2, 0)])
     im.node_id_to_label = {0: 1}
     result = im.run()

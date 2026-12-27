@@ -491,14 +491,14 @@ class Network(_NetworkWritersMixin):
 
         Notes
         -----
-        A ``Network`` engine is silent for its whole lifetime; ``silent=False``
-        cannot re-enable the engine log here and warns instead. For the log,
-        run through the stateful :class:`~infomap.Infomap` (constructed with
-        ``silent=False``) or pass the input directly to :func:`infomap.run`.
+        A ``Network`` engine is silent for its whole lifetime. For the engine log,
+        call :func:`infomap.enable_log` and pass the input directly to
+        :func:`infomap.run`, or build it on a stateful :class:`~infomap.Infomap`.
         """
         from ._options import (
             Options,
             _construct_args,
+            _given,
             _internal_construction,
             _warn_removed_overrides,
         )
@@ -520,17 +520,13 @@ class Network(_NetworkWritersMixin):
         # it. Advanced-tier overrides win over the carrier too. replace()
         # re-validates through Options.__post_init__ (unknown key -> TypeError
         # with a suggestion, out-of-range -> ValueError).
-        common = {
-            name: value
-            for name, value in (
-                ("seed", seed),
-                ("num_trials", num_trials),
-                ("two_level", two_level),
-                ("directed", directed),
-                ("markov_time", markov_time),
-            )
-            if value is not _UNSET
-        }
+        common = _given(
+            seed=seed,
+            num_trials=num_trials,
+            two_level=two_level,
+            directed=directed,
+            markov_time=markov_time,
+        )
         if common or overrides:
             # The mapping branch above announces a removed field where it is
             # converted; bare overrides build no Options of their own, so they
@@ -567,8 +563,8 @@ class Network(_NetworkWritersMixin):
                 warnings.warn(
                     "A Network engine is silent for its whole lifetime; "
                     "silent=False has no effect here. For the engine log, run "
-                    "through Infomap(silent=False) or pass the input directly "
-                    "to infomap.run().",
+                    "through Infomap(...) or pass the input directly to "
+                    "infomap.run(), after infomap.enable_log().",
                     UserWarning,
                     stacklevel=2,
                 )
@@ -607,7 +603,7 @@ class Network(_NetworkWritersMixin):
     # ----------------------------------------
 
     def read_file(
-        self, filename: str | os.PathLike[str], accumulate: bool = True
+        self, filename: str | os.PathLike[str], *, accumulate: bool = True
     ) -> Network:
         """Read network data from file.
 

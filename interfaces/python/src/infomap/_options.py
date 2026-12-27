@@ -275,72 +275,10 @@ _OPTION_CHOICES = {
 
 _OPTION_PATHS = tuple(name for name, spec in _OPTION_TABLE.items() if spec.path)
 
-# Common-tier keywords: the five the Infomap()/run() signatures declare with
-# the _UNSET sentinel, so a passed value is distinguishable from silence even
-# when it equals the default (see _explicit_options).
+# The options that are keywords of their own on every entry point.
 _COMMON_TIER_FIELDS = frozenset(
     name for name, spec in _OPTION_TABLE.items() if spec.common
 )
-
-# Advanced-tier keywords on the Infomap()/run() signatures:
-# the init/run 'unset' defaults plus the policy action/replacement that
-# shape the deprecation warning. Infomap.run() re-renders keywords on
-# top of the constructed state and a rendered flag can only switch on, so a
-# truthy-by-default flag (silent) keeps the no-op False default in run
-# context.
-_ADVANCED_TIER_KWARGS = {
-    name: (
-        spec.default,
-        False if spec.render == "flag" else spec.default,
-        spec.action,
-        spec.replacement,
-    )
-    for name, spec in _OPTION_TABLE.items()
-    if not spec.common
-}
-
-
-def _warn_advanced_tier_kwargs(passed, context):
-    # Advanced-tier keywords are docs-only deprecated on the Infomap()/run()
-    # signatures and move off them in 3.0. Emit a LEGACY_SURFACE_WARNING --
-    # visible in __main__ under PEP 565, see its definition for the tier -- when
-    # one is set to a non-default value on a direct call.
-    # Internal funnels (the Options path builds Infomap(**resolved), the graph
-    # adapters, the from_* class methods) reach the same methods from inside
-    # the package; the caller-frame check skips them so only user-typed
-    # keywords are flagged.
-    caller = sys._getframe(2)
-    if caller.f_code.co_filename.startswith(_PACKAGE_PREFIX):
-        return
-    baseline = 1 if context == "run" else 0
-    for name, spec in _ADVANCED_TIER_KWARGS.items():
-        default = spec[baseline]
-        if passed.get(name, default) != default:
-            action, replacement = spec[2], spec[3]
-            # A keyword classified `remove` leaves the Python surface altogether
-            # -- its replacement is another option, the logging module or the CLI
-            # binary, never Options -- so the signature lead below would name a
-            # refuge that does not exist. Those are announced by the option merge
-            # instead (_warn_removed_overrides), which every route reaches,
-            # including the in-package adapters this frame gate skips (#915).
-            if action == "remove":
-                continue
-            lead = (
-                f"'{name}' is deprecated on the Infomap() and run() "
-                "signatures and leaves them in 3.0. "
-            )
-            if action in ("keep", "alias"):
-                guidance = (
-                    "Pass it via Options to infomap.run() or "
-                    "Network.run() instead."
-                )
-            elif replacement is not None:
-                guidance = replacement
-            else:
-                guidance = ""
-            warnings.warn(
-                lead + guidance, LEGACY_SURFACE_WARNING, stacklevel=3
-            )
 
 
 # The Options fields that leave the Python surface in 3.0, by policy action.
@@ -1193,41 +1131,17 @@ _CONTEXT_BASE_OVERRIDES: dict[str, dict[str, Any]] = {
 }
 
 
-def _explicit_options(passed, context):
-    """Return the facade keywords the caller actually supplied.
-
-    ``passed`` is the facade method's ``locals()``. Provenance differs by
-    tier, and both halves are honest about what they can know:
-
-    * common tier -- the signature default is :data:`_UNSET`, so the
-      keyword's presence is authoritative. This is what lets an explicit
-      value that happens to equal the default (``seed=123``, the default
-      seed, or ``two_level=False``) still count as an override.
-    * advanced tier -- the signature still declares the real default (it
-      documents the option, and these keywords move off the signature
-      entirely in 3.0), so the only signal available is a value that
-      differs from the context default. An advanced keyword passed at
-      exactly its default therefore still defers to the carrier.
-    """
-    explicit = {}
-    for name in _OPTION_FIELD_NAMES:
-        if name not in passed:
-            continue
-        value = passed[name]
-        if name in _COMMON_TIER_FIELDS:
-            if value is not _UNSET:
-                explicit[name] = value
-        elif value != _context_default(name, context):
-            explicit[name] = value
-    return explicit
+def _given(**keywords):
+    """The keywords the caller passed, also those at their default value."""
+    return {name: value for name, value in keywords.items() if value is not _UNSET}
 
 
 def _merge_options(base, keyword_overrides, context):
-    """Merge the ``options=`` carrier with the facade keyword options.
+    """Merge the ``options=`` carrier with the keywords of the call.
 
     ``base`` is the ``options=`` argument to ``Infomap()`` / ``Infomap.run()``
     (an :class:`Options`, a mapping, or ``None``); ``keyword_overrides`` is the
-    mapping of keywords the caller supplied, from :func:`_explicit_options`.
+    mapping of keywords the caller supplied, from :func:`_given`.
     A keyword the caller did not pass defers to ``base``; one they did pass
     wins -- mirroring the "overrides win over options" rule of
     :func:`infomap.run`, whose own common-tier parameters use the same

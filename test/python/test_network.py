@@ -30,7 +30,7 @@ def test_standalone_network_matches_infomap_delegated_build():
     net_modules = net._core.numTopModules()
 
     # Same graph via Infomap's delegated building verbs, same settings.
-    im = Infomap(silent=True, seed=123, num_trials=5)
+    im = Infomap(seed=123, num_trials=5)
     im.add_links(_LINKS)
     result = im.run()
 
@@ -49,7 +49,7 @@ def test_multilayer_standalone_matches_infomap_delegated_build():
     net.add_multilayer_inter_links(inter)
     net._core.run(_RUN_ARGS)
 
-    im = Infomap(silent=True, seed=123, num_trials=5)
+    im = Infomap(seed=123, num_trials=5)
     im.add_multilayer_intra_links(intra)
     im.add_multilayer_inter_links(inter)
     result = im.run()
@@ -63,7 +63,7 @@ def test_add_nodes_accepts_numpy_integer_ids():
     net = Network().add_nodes(np.arange(1, 4))
     assert net.num_nodes == 3
 
-    im = Infomap(silent=True)
+    im = Infomap()
     im.add_nodes(np.array([1, 2, 3], dtype=np.uint32))
     assert im.num_nodes == 3
 
@@ -121,7 +121,7 @@ def test_default_constructor_makes_owned_core():
 
 
 def test_shared_core_is_used_when_passed():
-    im = Infomap(silent=True)
+    im = Infomap()
     net = Network(core=im._core)
     assert net._core is im._core
     net.add_link(1, 2)

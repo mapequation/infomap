@@ -79,7 +79,7 @@ def test_run_accepts_pathlike_cluster_data(clu_file, fspath_only):
 
 
 def test_infomap_constructor_accepts_pathlike_cluster_data(clu_file, fspath_only):
-    im = Infomap(silent=True, cluster_data=fspath_only(clu_file), no_infomap=True)
+    im = Infomap(options={"cluster_data": fspath_only(clu_file), "no_infomap": True})
     im.add_links(_LINKS)
     result = im.run()
 
@@ -88,9 +88,9 @@ def test_infomap_constructor_accepts_pathlike_cluster_data(clu_file, fspath_only
 
 
 def test_infomap_run_accepts_pathlike_cluster_data(clu_file, fspath_only):
-    im = Infomap(silent=True)
+    im = Infomap()
     im.add_links(_LINKS)
-    result = im.run(cluster_data=fspath_only(clu_file), no_infomap=True)
+    result = im.run(options={"cluster_data": fspath_only(clu_file), "no_infomap": True})
 
     expected = infomap.run(_LINKS, cluster_data=str(clu_file), no_infomap=True)
     assert result.modules() == expected.modules()

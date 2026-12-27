@@ -41,6 +41,7 @@ from ._network_input import (
 from ._options import (
     _OPTION_FIELD_NAMES,
     Options,
+    _given,
     _internal_construction,
     _warn_removed_overrides,
 )
@@ -89,7 +90,7 @@ def _reject_unknown_options(resolved: dict) -> None:
     # here so that better-targeted error wins; only genuinely-unknown keys
     # (typos, CLI spellings like ``verbose``) are caught below.
     adapter_kwargs = set().union(*(kwargs for _, kwargs in _ADAPTER_KWARGS.values()))
-    allowed = set(_OPTION_FIELD_NAMES) | {"pretty"} | adapter_kwargs
+    allowed = set(_OPTION_FIELD_NAMES) | adapter_kwargs
     unknown = [key for key in resolved if key not in allowed]
     if not unknown:
         return
@@ -142,12 +143,12 @@ def _warn_inert_output_options(
     """
     if args:
         return
-    from ._options import _ADVANCED_TIER_KWARGS, _OPTION_DEFAULTS
+    from ._options import _OPTION_DEFAULTS, _OPTION_TABLE
 
     inert = sorted(
         name
-        for name, spec in _ADVANCED_TIER_KWARGS.items()
-        if spec[2] == "args-only"
+        for name, spec in _OPTION_TABLE.items()
+        if spec.action == "args-only"
         and name not in _WRITER_EFFECTIVE_ARGS_ONLY
         and getattr(options, name) != getattr(_OPTION_DEFAULTS, name)
     )
@@ -187,7 +188,7 @@ def _warn_inert_output_options(
     if engine_emits or (is_routed() and _engine_logger.isEnabledFor(logging.DEBUG)):
         removable.remove("verbosity_level")
     inert_removed = [
-        (name, _ADVANCED_TIER_KWARGS[name][3])
+        (name, _OPTION_TABLE[name].replacement)
         for name in removable
         if getattr(options, name) != getattr(_OPTION_DEFAULTS, name)
     ]
@@ -704,17 +705,13 @@ def run(
     # show up in inspect.signature(infomap.run) for IDE and tooling introspection;
     # every other engine option rides **overrides. Collect the common ones the
     # caller actually supplied (still at _UNSET means "defer to options").
-    common = {
-        name: value
-        for name, value in (
-            ("seed", seed),
-            ("num_trials", num_trials),
-            ("two_level", two_level),
-            ("directed", directed),
-            ("markov_time", markov_time),
-        )
-        if value is not _UNSET
-    }
+    common = _given(
+        seed=seed,
+        num_trials=num_trials,
+        two_level=two_level,
+        directed=directed,
+        markov_time=markov_time,
+    )
 
     resolved = _resolve_options(options, {**overrides, **common})
     _reject_unknown_options(resolved)
@@ -724,8 +721,7 @@ def run(
     # Options instance already announced its fields where it was constructed,
     # so folding the overrides into it is plumbing. Passing the instance on as
     # options= keeps every downstream merge internal too, where **resolved used
-    # to re-create it from scratch. Only engine options go on it: ``pretty`` is
-    # a facade-only keyword the constructor announces itself, and the adapter
+    # to re-create it from scratch. Only engine options go on it: the adapter
     # kwargs (weight, edge_weight, ...) are rejected per input kind below with a
     # message naming the right constructor, which has to win over Options'
     # generic unknown-option error.
@@ -734,15 +730,10 @@ def run(
         for name, value in {**overrides, **common}.items()
         if name in _OPTION_FIELD_NAMES
     }
-    facade_kwargs = {name: resolved[name] for name in ("pretty",) if name in resolved}
-    # Everything else that is neither an engine field nor ``pretty`` is an
+    # Everything else that is not an engine field is an
     # adapter kwarg; each branch below rejects it, its own kind's first with the
     # targeted message, so nothing the caller typed is dropped on the floor.
-    leftover = sorted(
-        name
-        for name in resolved
-        if name not in _OPTION_FIELD_NAMES and name != "pretty"
-    )
+    leftover = sorted(name for name in resolved if name not in _OPTION_FIELD_NAMES)
     # Bare keywords are announced against the context they land in, so this
     # front door agrees with the method it forwards to: on an existing Infomap
     # or Network they are Infomap.run()-style overrides, where the no-op default
@@ -806,7 +797,6 @@ def run(
             options=resolved_options,
             args=args,
             initial_partition=initial_partition,
-            **facade_kwargs,
         )
     if isinstance(input, Infomap):
         _reject_foreign_adapter_kwargs("an already built Infomap", leftover)
@@ -814,14 +804,13 @@ def run(
             options=resolved_options,
             args=args,
             initial_partition=initial_partition,
-            **facade_kwargs,
         )
 
     # 2. A network file path.
     if isinstance(input, (str, os.PathLike)):
         _reject_adapter_kwargs("file", user_keys)
         _reject_foreign_adapter_kwargs("a network file", leftover)
-        im = Infomap(args=args, options=resolved_options, **facade_kwargs)
+        im = Infomap(args=args, options=resolved_options)
         im.read_file(input)
         return im.run(initial_partition=initial_partition)
 
@@ -829,7 +818,7 @@ def run(
     if _is_networkx_graph(input):
         _reject_adapter_kwargs("networkx", user_keys)
         _reject_foreign_adapter_kwargs("a networkx graph", leftover)
-        im = Infomap(args=args, options=resolved_options, **facade_kwargs)
+        im = Infomap(args=args, options=resolved_options)
         im._add_networkx_graph_impl(input)
         return im.run(
             initial_partition=_partition_to_internal_ids(
@@ -841,7 +830,7 @@ def run(
     if _is_igraph_graph(input):
         _reject_adapter_kwargs("igraph", user_keys)
         _reject_foreign_adapter_kwargs("an igraph graph", leftover)
-        im = Infomap(args=args, options=resolved_options, **facade_kwargs)
+        im = Infomap(args=args, options=resolved_options)
         im._add_igraph_graph_impl(input)
         return im.run(
             initial_partition=_partition_to_internal_ids(
@@ -853,7 +842,7 @@ def run(
     if _is_scipy_sparse(input):
         _reject_adapter_kwargs("scipy", user_keys)
         _reject_foreign_adapter_kwargs("a scipy sparse matrix", leftover)
-        im = Infomap(args=args, options=resolved_options, **facade_kwargs)
+        im = Infomap(args=args, options=resolved_options)
         im._add_scipy_sparse_matrix_impl(input)
         return im.run(
             initial_partition=_partition_to_internal_ids(
@@ -865,7 +854,7 @@ def run(
     if _is_edge_index(input):
         _reject_adapter_kwargs("edge_index", user_keys)
         _reject_foreign_adapter_kwargs("an edge index", leftover)
-        im = Infomap(args=args, options=resolved_options, **facade_kwargs)
+        im = Infomap(args=args, options=resolved_options)
         # A flow model from options or raw args states the direction already;
         # without one the adapter warns that it reads the edges as directed.
         im._add_edge_index_impl(
@@ -922,7 +911,7 @@ def run(
     if isinstance(input, Iterable):
         _reject_iterable_adapter_kwargs(user_keys)
         _reject_foreign_adapter_kwargs("a link iterable", leftover)
-        im = Infomap(args=args, options=resolved_options, **facade_kwargs)
+        im = Infomap(args=args, options=resolved_options)
         im.node_id_to_label = _add_link_iterable(im, input)
         return im.run(
             initial_partition=_partition_to_internal_ids(

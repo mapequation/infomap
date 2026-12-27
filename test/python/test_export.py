@@ -21,7 +21,7 @@ pytestmark = pytest.mark.fast
 
 
 def _networkx_result(graph):
-    im = Infomap(silent=True, num_trials=1, seed=123)
+    im = Infomap(num_trials=1, seed=123)
     mapping = im.add_networkx_graph(graph)
     im.run()
     return im, mapping
@@ -114,7 +114,7 @@ def test_networkx_export_copy_false_mutates_original_graph():
 
 def test_networkx_export_rejects_unrun_infomap():
     graph = nx.Graph([(1, 2)])
-    im = Infomap(silent=True)
+    im = Infomap()
     im.add_networkx_graph(graph)
 
     with pytest.raises(ValueError, match="Run Infomap"):
@@ -190,7 +190,7 @@ def test_undirdir_result_exports_a_directed_igraph_graph():
 
 
 def _igraph_result(graph):
-    im = Infomap(silent=True, num_trials=1, seed=123)
+    im = Infomap(num_trials=1, seed=123)
     im.add_igraph_graph(graph)
     im.run()
     return im
@@ -291,7 +291,7 @@ def test_write_gexf_rejects_igraph_graph(tmp_path):
 
 def test_annotate_accepts_result_and_matches_infomap_input():
     graph = nx.Graph([(0, 1), (1, 2), (2, 0)])
-    im = Infomap(silent=True, num_trials=1, seed=123)
+    im = Infomap(num_trials=1, seed=123)
     im.add_networkx_graph(graph)
     result = im.run()
 
@@ -303,7 +303,7 @@ def test_annotate_accepts_result_and_matches_infomap_input():
 
 def test_annotate_rejects_stale_result():
     graph = nx.Graph([(0, 1), (1, 2), (2, 0)])
-    im = Infomap(silent=True, num_trials=1, seed=123)
+    im = Infomap(num_trials=1, seed=123)
     im.add_networkx_graph(graph)
     stale = im.run()
     im.run()  # rebuilds the C++ result tree; `stale` is now generation-stale

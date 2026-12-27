@@ -102,13 +102,13 @@ def test_package_does_not_re_export_raw_swig_types():
 
 
 def test_undocumented_swig_name_raises_attribute_error():
-    im = Infomap(silent=True)
+    im = Infomap()
     with pytest.raises(AttributeError):
         im.setDirected
 
 
 def test_documented_surface_still_works():
-    im = Infomap(silent=True)
+    im = Infomap()
     im.add_link(0, 1)
     assert im.run().codelength is not None
     assert im.network is not None

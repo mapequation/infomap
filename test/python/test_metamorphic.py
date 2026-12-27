@@ -752,13 +752,11 @@ def test_infomap_object_runs_twice_alike(to_nodes):
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         im = Infomap(
-            silent=True,
             directed=True,
-            recorded_teleportation=True,
-            to_nodes=to_nodes,
             two_level=True,
             num_trials=1,
             seed=1,
+            options={"recorded_teleportation": True, "to_nodes": to_nodes},
         )
     im.add_links(SINK)
     first = im.run()

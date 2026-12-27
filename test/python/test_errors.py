@@ -84,7 +84,7 @@ def test_stale_result_private_alias_is_the_public_class():
 
 def test_unrecognized_option_raises_infomap_error():
     with pytest.raises(InfomapError, match="Unrecognized option"):
-        Infomap(args="--bogus-flag", silent=True)
+        Infomap(args="--bogus-flag")
 
 
 def test_empty_network_run_raises_clear_infomap_error():
@@ -206,7 +206,7 @@ def test_stale_result_message_names_the_engine_that_was_re_run():
         list(stale.tree())
     assert "infomap.run()" not in str(excinfo.value)
 
-    im = Infomap(silent=True, seed=1)
+    im = Infomap(seed=1)
     im.add_links([(0, 1), (1, 2), (2, 0)])
     stale_engine_result = im.run()
     im.run()

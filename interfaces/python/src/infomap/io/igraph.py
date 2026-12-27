@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Any
 
 from .._network_input import IntraInterLinks, add_link_columns
 from .._optional import require_igraph
-from .._options import _UNSET, _external_stacklevel
+from .._options import _UNSET, _external_stacklevel, _merge_options
 from ..errors import InfomapError
 from ._arrays import apply_node_meta_data, community_node_data
 
@@ -489,9 +489,7 @@ def find_igraph_communities(
     # The options= carrier goes through as the base configuration and the
     # caller's bare keyword arguments override it (Infomap()'s own merge rule),
     # with the `trials` alias applied on top. num_trials is left to the engine
-    # default (1), matching infomap.run(). The engine is quiet by default, so
-    # silent is not forced (a deprecated bare kwarg leaving in 3.0); no_file_output
-    # is not forced either (redundant without an output directory). The carrier
+    # default (1), matching infomap.run(). The carrier
     # is not flattened into keywords: an Options instance announced its removed
     # fields where it was built, and flattened fields would be announced again
     # by the merge as if freshly typed (#915).
@@ -499,7 +497,7 @@ def find_igraph_communities(
     if trials is not None:
         engine_options["num_trials"] = trials
 
-    infomap = Infomap(options=options, **engine_options)
+    infomap = Infomap(options=_merge_options(options, engine_options, "init"))
     node_mapping = add_igraph_graph(
         infomap,
         g,

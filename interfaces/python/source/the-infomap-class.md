@@ -89,14 +89,21 @@ the stateful instance. You read results through the immutable
 {class}`~infomap.Result`
 (see {doc}`/working-with-infomap/results-and-iteration`).
 
-## Migrating deprecated keyword arguments
+## Migrating keyword arguments
 
-Advanced engine keywords still work on `Infomap()` and `infomap.run()` in 2.x,
-but they are deprecated and leave those signatures in 3.0. Passing one directly
-emits a `DeprecationWarning`, visible by default in `__main__` (PEP 565). Each
-falls into one of three groups, with a recommended replacement:
+`Infomap()` and `Infomap.run()` take `args`, `options` and the five common
+options: `seed`, `num_trials`, `two_level`, `directed`, `markov_time`. Up to 2.x
+they also took every other engine option as a keyword. From 3.0 that is a
+`TypeError` with the call to write instead:
 
-| Deprecated keyword | Where it moves |
+```{code-cell} python
+:tags: [raises-exception]
+Infomap(regularized=True)
+```
+
+Each option falls into one of three groups:
+
+| Removed keyword | Where it moves |
 |---|---|
 | Advanced tuning options -- `regularized`, `core_loop_limit`, `flow_model`, and the like | carry them on the {class}`~infomap.Options` object: `run(g, options=Options(regularized=True))` |
 | Output-artifact options -- `no_file_output`, `tree`, `clu`, `out_name` | write from the {class}`~infomap.Result` instead: `result.write_tree(path)`, `result.write_clu(path)`, or `network.write_pajek(path)` |
@@ -104,11 +111,8 @@ falls into one of three groups, with a recommended replacement:
 
 The `options` carrier accepts an {class}`~infomap.Options` instance or a plain
 mapping. It works the same on `Infomap()`, {meth}`Infomap.run`,
-{meth}`Network.run`, and {func}`infomap.run` — for example
-`im.run(options=Options(regularized=True))` gives the stateful builder the same
-carrier. A bare keyword set to a non-default value overrides it. The common
-options (`seed`, `num_trials`, `two_level`, `directed`, `markov_time`) stay on
-every signature and are never deprecated.
+{meth}`Network.run`, and {func}`infomap.run`. A keyword of the call wins over the
+same option in it.
 
 ## Removed accessors
 

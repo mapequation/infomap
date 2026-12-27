@@ -849,7 +849,7 @@ class Result(_ResultWritersMixin):
         Examples
         --------
         >>> from infomap import Infomap, Options
-        >>> im = Infomap(silent=True)
+        >>> im = Infomap()
         >>> im.read_file("ninetriangles.net")
         >>> result = im.run(options=Options(directed=True, max_flow_iterations=2))
         >>> result.flow_converged
@@ -1631,7 +1631,7 @@ class Result(_ResultWritersMixin):
         *,
         states: bool = False,
         level: int | None = None,
-        index: str | bool | None = None,
+        index: str | None = None,
         sort: bool | str | Sequence[str] = False,
         depth: int | None = None,
         depth_level: int | None = None,
@@ -1668,12 +1668,15 @@ class Result(_ResultWritersMixin):
             The module level reported by ``module_id``, as in
             :meth:`modules`. ``1`` (default) is the top (coarsest) level;
             ``-1`` the bottom (finest).
-        index : str, bool, or None, optional
-            Column to set as the DataFrame index. Use ``False`` or ``None``
-            (the default) to keep the default RangeIndex.
+        index : str, optional
+            Column to set as the DataFrame index. The default is to keep the
+            RangeIndex.
         sort : bool, str, or sequence of str, optional
-            Sort by one or more columns. Use ``True`` to sort by
-            ``["module_id", "node_id"]`` when available. Default ``False``.
+            The column or columns to sort by, in ascending order. ``True`` sorts
+            by module and then node: by those of ``"module_id"``,
+            ``"community"`` and ``"node_id"`` that are among the columns, and by
+            every column when none is. ``False`` (the default) keeps the order
+            of the tree, in which modules come by descending flow.
         depth : int, optional
             .. deprecated:: 2.16
                 Alias of ``level``; leaves in 3.0. (The ``"depth"`` column is
@@ -1732,12 +1735,12 @@ class Result(_ResultWritersMixin):
             sort_columns = _to_dataframe_sort_columns(sort, dataframe.columns)
             dataframe = dataframe.sort_values(sort_columns).reset_index(drop=True)
 
-        if index is not None and index is not False:
-            if index is True:
-                raise TypeError(
-                    "index=True is not a column. Pass a column name (str), or "
-                    "False/None (the default) to keep the RangeIndex."
-                )
+        if isinstance(index, bool):
+            raise TypeError(
+                f"index={index} is not a column. Pass a column name, or leave "
+                "index out to keep the RangeIndex."
+            )
+        if index is not None:
             dataframe = dataframe.set_index(index)
 
         return dataframe

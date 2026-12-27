@@ -17,60 +17,9 @@ OVERRIDES = REPO_ROOT / "interfaces" / "parameters" / "overrides.json"
 PYTHON_OUT = Path("interfaces/python/src/infomap/_options.py")
 R_OUT = Path("interfaces/R/infomap/R/options.R")
 TS_OUT = Path("interfaces/js/src/arguments.ts")
-FACADE_OUT = Path("interfaces/python/src/infomap/_facade.py")
 # The 3.0 parameter-policy matrix (issue #755), rendered from the same catalog
 # so it stays fresh under ``make test-binding-options-freshness``.
 PARAMETER_POLICY_OUT = Path("interfaces/parameters/policy.md")
-
-FACADE_BEGIN = (
-    "    # === BEGIN generated: Infomap option signatures "
-    "(scripts/generate_binding_options.py) ==="
-)
-FACADE_END = "    # === END generated ==="
-
-# Facade-only parameters that are NOT catalog options (rendered verbatim).
-# `pretty` is a deprecated no-op kept for backward compatibility. It is inserted
-# into the natural catalog order right after the catalog param named here.
-_FACADE_ONLY_PARAMS = {
-    "pretty": {
-        # None (not False) so an explicitly passed value is distinguishable
-        # from the default and can trigger the FutureWarning below --
-        # the same sentinel trick as include_self_links.
-        "default": "None",
-        "type": "bool | None",
-        "doc_type": "bool | None, optional",
-        "doc": (
-            "Deprecated. Accepted for backward compatibility; has no effect. "
-            "Passing it explicitly emits a FutureWarning."
-        ),
-        # Deprecated no-op; never part of the common signature tier.
-        "tier": "advanced",
-    },
-}
-
-# Emitted verbatim into the generated Infomap.__init__/run bodies. The stacklevel
-# is computed rather than fixed at 2: these methods are a public boundary only on a
-# direct Infomap()/im.run() call. infomap.run(graph, pretty=True) reaches the same
-# body through _run.run building Infomap(**resolved), where a fixed 2 named
-# _run.py's own line as the offending code -- an internal frame the caller cannot
-# act on, and now visible under every filter since the tier moved to
-# TYPED_PARAMETER_WARNING (#915). _external_stacklevel walks out to the first frame
-# outside the package, so both entry points point at the user's line, matching what
-# the include_self_links warning already does.
-_PRETTY_WARNING_LINES = [
-    "        if pretty is not None:",
-    "            warnings.warn(",
-    '                "pretty is deprecated and has no effect",',
-    "                TYPED_PARAMETER_WARNING,",
-    "                stacklevel=_external_stacklevel(),",
-    "            )",
-]
-
-# Where each facade-only param is spliced into the natural catalog order: it is
-# emitted immediately after this catalog parameter in Infomap.__init__/run.
-_FACADE_ONLY_AFTER = {
-    "pretty": "silent",
-}
 
 
 def load_parameters(infomap_bin: Path) -> list[dict]:
@@ -112,91 +61,10 @@ def wrap_doc(text: str, prefix: str, width: int = 88) -> list[str]:
     return lines
 
 
-def _facade_params(catalog: ParameterCatalog):
-    """Natural-order facade parameters: ``(ordered_names, info_by_name)``.
-
-    The order is the catalog order -- the same order the generator emits the
-    dataclass fields and ``_construct_args`` -- with ``include_self_links``
-    leading the ``Input`` group and each facade-only param (e.g. ``pretty``)
-    spliced in right after its anchor catalog param.
-    """
-    index = {}
-    names: list[str] = []
-    include_self_links = catalog.binding_only_entry("python", "include_self_links")
-    index["include_self_links"] = {
-        "type": include_self_links.type,
-        "default": include_self_links.default,
-        "run_default": include_self_links.default,
-        "doc_type": "bool, optional",
-        "doc": (
-            "Deprecated. Self-links are included by default; use "
-            "no_self_links=True to exclude them."
-        ),
-        # Deprecated alias; never part of the common signature tier.
-        "tier": "advanced",
-    }
-    # Map each anchor catalog name to the facade-only params that follow it.
-    after = {}
-    for facade_name, anchor in _FACADE_ONLY_AFTER.items():
-        after.setdefault(anchor, []).append(facade_name)
-    for facade_name, info in _FACADE_ONLY_PARAMS.items():
-        index[facade_name] = info
-
-    catalog_names = set()
-    for group in GROUPS:
-        if group == "Input":
-            names.append("include_self_links")
-        for param in catalog.grouped()[group]:
-            name = param.name("python")
-            catalog_names.add(name)
-            index[name] = {
-                "type": param.python_type(),
-                "default": param.python_default_expr(),
-                # Signature-tier metadata (issue #738/#739): "common" params
-                # stay as real keyword parameters in the 3.0 signatures;
-                # "advanced" params are docs-only deprecated on the facade
-                # (#741) and move to Options in 3.0 (#748).
-                "tier": param.tier("python"),
-                # Output-artifact params are inert through kwargs (library
-                # mode forces noFileOutput without an output directory).
-                "inert_without_outdir": param.python_inert_without_outdir(),
-                # ``Infomap.run`` re-renders its keywords on top of the
-                # constructed state, and a rendered flag can only switch on. A
-                # generic boolean flag whose binding default is truthy
-                # (silent=True) would re-render every run and override the
-                # constructor's choice, so the run signature keeps the flag's
-                # no-op default. Other policies (repeated_short etc.) render
-                # nothing at their binding default already.
-                "run_default": (
-                    "False"
-                    if param.render_policy == "flag"
-                    else param.python_default_expr()
-                ),
-                "doc_type": param.python_doc_type(),
-                "doc": param.python_doc_description(),
-                # The 3.0 cleanup-policy decision (issue #755) drives both the
-                # docstring migration note and the runtime deprecation warning
-                # so the two never diverge from render_parameter_policy.py.
-                "policy": param.policy("python"),
-                "init_default": param.python_default_expr(),
-            }
-            names.append(name)
-            names.extend(after.get(name, ()))
-    # A facade-only param is spliced in after its anchor catalog param; if the
-    # anchor were renamed/removed the param would be silently dropped. Fail loud.
-    missing_anchors = set(after) - catalog_names
-    if missing_anchors:
-        raise ValueError(
-            "facade-only param anchor(s) not present in the catalog -- the "
-            f"param(s) would be silently dropped: {sorted(missing_anchors)}"
-        )
-    return names, index
-
-
 def _python_literal_alias_lines(catalog: ParameterCatalog) -> list[str]:
     """Module-level ``Alias = Literal[...]`` definitions for choice params.
 
-    The aliases keep the generated Options fields and facade signatures short
+    The aliases keep the generated Options fields short
     (``flow_model: FlowModel | None``) while giving type checkers the exact
     value set from the catalog.
     """
@@ -219,66 +87,11 @@ def _python_literal_alias_lines(catalog: ParameterCatalog) -> list[str]:
     return lines
 
 
-# Static runtime helper (issue #741): warn when an advanced-tier keyword is set
-# on a *direct* Infomap()/run() call. The message shape mirrors
-# _advanced_tier_directive() -- kept/aliased keywords point at Options, every
-# other action carries its policy replacement -- so the docstring and the
-# warning never diverge.
-_ADVANCED_TIER_WARNING_HELPER = [
-    "def _warn_advanced_tier_kwargs(passed, context):",
-    "    # Advanced-tier keywords are docs-only deprecated on the Infomap()/run()",
-    "    # signatures and move off them in 3.0. Emit a LEGACY_SURFACE_WARNING --",
-    "    # visible in __main__ under PEP 565, see its definition for the tier -- when",
-    "    # one is set to a non-default value on a direct call.",
-    "    # Internal funnels (the Options path builds Infomap(**resolved), the graph",
-    "    # adapters, the from_* class methods) reach the same methods from inside",
-    "    # the package; the caller-frame check skips them so only user-typed",
-    "    # keywords are flagged.",
-    "    caller = sys._getframe(2)",
-    "    if caller.f_code.co_filename.startswith(_PACKAGE_PREFIX):",
-    "        return",
-    '    baseline = 1 if context == "run" else 0',
-    "    for name, spec in _ADVANCED_TIER_KWARGS.items():",
-    "        default = spec[baseline]",
-    "        if passed.get(name, default) != default:",
-    "            action, replacement = spec[2], spec[3]",
-    "            # A keyword classified `remove` leaves the Python surface altogether",
-    "            # -- its replacement is another option, the logging module or the CLI",
-    "            # binary, never Options -- so the signature lead below would name a",
-    "            # refuge that does not exist. Those are announced by the option merge",
-    "            # instead (_warn_removed_overrides), which every route reaches,",
-    "            # including the in-package adapters this frame gate skips (#915).",
-    '            if action == "remove":',
-    "                continue",
-    "            lead = (",
-    "                f\"'{name}' is deprecated on the Infomap() and run() \"",
-    '                "signatures and leaves them in 3.0. "',
-    "            )",
-    '            if action in ("keep", "alias"):',
-    "                guidance = (",
-    '                    "Pass it via Options to infomap.run() or "',
-    '                    "Network.run() instead."',
-    "                )",
-    "            elif replacement is not None:",
-    "                guidance = replacement",
-    "            else:",
-    '                guidance = ""',
-    "            warnings.warn(",
-    "                lead + guidance, LEGACY_SURFACE_WARNING, stacklevel=3",
-    "            )",
-]
-
-
-# Emitted right after _warn_advanced_tier_kwargs. The fields the 3.0 policy
-# classifies `remove` for Python leave Options too -- their replacement is another
+# The fields the 3.0 policy classifies `remove` for Python leave Options too -- their replacement is another
 # option, the logging module or the CLI binary -- so Options itself has to say so
-# when one is set. Same lead and guidance as the signature route above, read
-# from the same _OptionSpec, so a caller who moves a removed keyword onto Options
-# meets one message on both routes. Gated by _INTERNAL_CONSTRUCTION at the call
+# when one is set. Gated by _INTERNAL_CONSTRUCTION at the call
 # site in __post_init__, so the package's own constructions stay quiet (#915).
 _REMOVED_FIELDS_WARNING_HELPER = [
-    "",
-    "",
     "# The Options fields that leave the Python surface in 3.0, by policy action.",
     "_REMOVED_FIELDS = {",
     "    name: spec",
@@ -413,29 +226,10 @@ _OPTION_TABLE_VIEWS = [
     "",
     "_OPTION_PATHS = tuple(name for name, spec in _OPTION_TABLE.items() if spec.path)",
     "",
-    "# Common-tier keywords: the five the Infomap()/run() signatures declare with",
-    "# the _UNSET sentinel, so a passed value is distinguishable from silence even",
-    "# when it equals the default (see _explicit_options).",
+    "# The options that are keywords of their own on every entry point.",
     "_COMMON_TIER_FIELDS = frozenset(",
     "    name for name, spec in _OPTION_TABLE.items() if spec.common",
     ")",
-    "",
-    "# Advanced-tier keywords on the Infomap()/run() signatures:",
-    "# the init/run 'unset' defaults plus the policy action/replacement that",
-    "# shape the deprecation warning. Infomap.run() re-renders keywords on",
-    "# top of the constructed state and a rendered flag can only switch on, so a",
-    "# truthy-by-default flag (silent) keeps the no-op False default in run",
-    "# context.",
-    "_ADVANCED_TIER_KWARGS = {",
-    "    name: (",
-    "        spec.default,",
-    '        False if spec.render == "flag" else spec.default,',
-    "        spec.action,",
-    "        spec.replacement,",
-    "    )",
-    "    for name, spec in _OPTION_TABLE.items()",
-    "    if not spec.common",
-    "}",
 ]
 
 
@@ -447,7 +241,7 @@ def _option_table_lines(catalog: ParameterCatalog) -> list[str]:
     rendered-argument order; the deprecated ``include_self_links`` alias is
     handled explicitly in ``to_args``) and derives ``_OPTION_DOMAINS``,
     ``_OPTION_CHOICES``, ``_OPTION_PATHS`` and
-    ``_ADVANCED_TIER_KWARGS`` from it, so per-option data appears exactly once
+    ``_COMMON_TIER_FIELDS`` from it, so per-option data appears exactly once
     in the generated module.
     """
     grouped = catalog.grouped()
@@ -478,7 +272,6 @@ def _option_table_lines(catalog: ParameterCatalog) -> list[str]:
     lines.extend(["", ""])
     lines.extend(_OPTION_TABLE_VIEWS)
     lines.extend(["", ""])
-    lines.extend(_ADVANCED_TIER_WARNING_HELPER)
     lines.extend(_REMOVED_FIELDS_WARNING_HELPER)
     lines.extend(["", ""])
     lines.extend(_VALIDATE_OPTION_DOMAINS_HELPER)
@@ -719,7 +512,7 @@ def _options_doc_policy_note(policy: dict) -> str:
     Someone reading ``inspect.getdoc(infomap.Options)`` as the parameter
     reference would otherwise read args-only / removed / alias fields (``tree``,
     ``silent``, ``out_name``, ``threads`` ...) as usable library knobs. Reuse the
-    policy's own replacement guidance so the note stays in step with the facade
+    policy's own replacement guidance so the note stays in step with the errors
     docstrings and the runtime advanced-tier warning.
     """
     action = (policy or {}).get("action", "keep")
@@ -1283,41 +1076,17 @@ def generate_python(catalog: ParameterCatalog) -> str:
             "}",
             "",
             "",
-            "def _explicit_options(passed, context):",
-            '    """Return the facade keywords the caller actually supplied.',
-            "",
-            "    ``passed`` is the facade method's ``locals()``. Provenance differs by",
-            "    tier, and both halves are honest about what they can know:",
-            "",
-            "    * common tier -- the signature default is :data:`_UNSET`, so the",
-            "      keyword's presence is authoritative. This is what lets an explicit",
-            "      value that happens to equal the default (``seed=123``, the default",
-            "      seed, or ``two_level=False``) still count as an override.",
-            "    * advanced tier -- the signature still declares the real default (it",
-            "      documents the option, and these keywords move off the signature",
-            "      entirely in 3.0), so the only signal available is a value that",
-            "      differs from the context default. An advanced keyword passed at",
-            "      exactly its default therefore still defers to the carrier.",
-            '    """',
-            "    explicit = {}",
-            "    for name in _OPTION_FIELD_NAMES:",
-            "        if name not in passed:",
-            "            continue",
-            "        value = passed[name]",
-            "        if name in _COMMON_TIER_FIELDS:",
-            "            if value is not _UNSET:",
-            "                explicit[name] = value",
-            "        elif value != _context_default(name, context):",
-            "            explicit[name] = value",
-            "    return explicit",
+            "def _given(**keywords):",
+            '    """The keywords the caller passed, also those at their default value."""',
+            "    return {name: value for name, value in keywords.items() if value is not _UNSET}",
             "",
             "",
             "def _merge_options(base, keyword_overrides, context):",
-            '    """Merge the ``options=`` carrier with the facade keyword options.',
+            '    """Merge the ``options=`` carrier with the keywords of the call.',
             "",
             "    ``base`` is the ``options=`` argument to ``Infomap()`` / ``Infomap.run()``",
             "    (an :class:`Options`, a mapping, or ``None``); ``keyword_overrides`` is the",
-            "    mapping of keywords the caller supplied, from :func:`_explicit_options`.",
+            "    mapping of keywords the caller supplied, from :func:`_given`.",
             "    A keyword the caller did not pass defers to ``base``; one they did pass",
             '    wins -- mirroring the "overrides win over options" rule of',
             "    :func:`infomap.run`, whose own common-tier parameters use the same",
@@ -1875,219 +1644,7 @@ def generate_ts(catalog: ParameterCatalog) -> str:
     return "\n".join(lines)
 
 
-def _render_facade_signature(names, index, indent="        ", context="init"):
-    lines = []
-    for name in names:
-        if name in _FACADE_ONLY_PARAMS:
-            info = _FACADE_ONLY_PARAMS[name]
-            default = info["default"]
-        else:
-            info = index[name]
-            default = info["run_default"] if context == "run" else info["default"]
-            if info.get("tier") == "common":
-                # Provenance over documentation: these five are the ones a caller
-                # realistically passes at exactly the default (seed=123,
-                # two_level=False), and the merge has to see that as an override.
-                # The real default stays in the docstring and in Options.
-                default = "_UNSET"
-        lines.append(f"{indent}{name}: {info['type']} = {default},")
-    return lines
-
-
-# The release that recorded the advanced-tier facade-kwarg migration (issue
-# #741): kept kwargs get a ``.. versionchanged::`` note, removed/args-only ones
-# a ``.. deprecated::``. Bump alongside the next such pass, if any.
-_ADVANCED_TIER_CHANGED_IN = "2.15"
-
-# Parameters whose docstrings already carry their own deprecation text and
-# migration path; the generic advanced-tier directive would be noise on top.
-_SELF_DEPRECATED_PARAMS = {"include_self_links", "pretty"}
-
-_INERT_WITHOUT_OUTDIR_NOTE = (
-    "Has no effect in the Python API unless an output directory is passed "
-    "via `args` (library mode disables file output otherwise; use the "
-    "`write_*` methods to write results)."
-)
-
-_FACADE_OPTIONS_DOC = (
-    "A reusable `Options` object (or a mapping) applied as the base "
-    "configuration; any keyword argument set to a non-default value overrides "
-    "it. This is the canonical, warning-free carrier for the advanced options "
-    "that leave the signature in 3.0."
-)
-
-# A kept keyword is permanent -- only its entry point relocates to Options in
-# 3.0 -- so its docstring uses ``.. versionchanged::`` rather than
-# ``.. deprecated::``. Marking a still-supported tuning knob "deprecated" makes
-# tools and linters (which read the directive token literally) steer users
-# away from a valid option.
-_ADVANCED_TIER_KEEP_NOTE = "Pass it via `Options`; moves off this signature in 3.0."
-
-
-def _advanced_tier_directive(policy):
-    """The ``(directive, note)`` for an advanced-tier parameter's docstring.
-
-    A ``keep`` parameter stays fully supported and only relocates to
-    ``Options`` in 3.0, so it gets ``versionchanged``. Every other action
-    (``remove``, ``args-only``, ...) drops the keyword from the API, so it
-    gets ``deprecated`` plus its policy ``replacement`` migration path (the
-    #755 acceptance criterion); telling the user to "pass it via Options"
-    would contradict both the policy and render_parameter_policy.py.
-    """
-    action = (policy or {}).get("action", "keep")
-    if action == "keep":
-        return "versionchanged", _ADVANCED_TIER_KEEP_NOTE
-    return "deprecated", (
-        "This keyword leaves the `Infomap` signature in 3.0. " + policy["replacement"]
-    )
-
-
-def _render_facade_docstring_params(names, index):
-    lines = []
-    for name in names:
-        info = index[name]
-        if info["doc"] is None:
-            continue
-        lines.append(f"        {name} : {info['doc_type']}")
-        doc = info["doc"]
-        if info.get("tier") == "common":
-            # The signature declares these with the _UNSET sentinel so the merge
-            # can see an explicitly passed default (see _render_facade_signature),
-            # which means it no longer shows the real default. State it here
-            # instead. The hand-written infomap.run() docstring does the same for
-            # seed and num_trials ("...for reproducible results (default 123)");
-            # it leaves two_level, directed and markov_time to prose, and this
-            # covers all five uniformly.
-            doc = f"{doc.rstrip('.')} (default {info['default']})."
-        lines.extend(wrap_doc(doc, "            "))
-        if info.get("inert_without_outdir"):
-            lines.append("")
-            lines.extend(wrap_doc(_INERT_WITHOUT_OUTDIR_NOTE, "            "))
-        if info.get("tier") == "advanced" and name not in _SELF_DEPRECATED_PARAMS:
-            directive, note = _advanced_tier_directive(info.get("policy"))
-            lines.append("")
-            lines.append(f"            .. {directive}:: {_ADVANCED_TIER_CHANGED_IN}")
-            lines.extend(wrap_doc(note, "                "))
-    return lines
-
-
-def generate_facade(catalog: ParameterCatalog) -> str:
-    names, index = _facade_params(catalog)
-
-    lines = [FACADE_BEGIN]
-    # ---- __init__ ----
-    lines.append("    def __init__(")
-    lines.append("        self,")
-    lines.append("        args: str | None = None,")
-    lines.extend(_render_facade_signature(names, index))
-    lines.append("        options: Options | Mapping | None = None,")
-    lines.append("    ) -> None:")
-    lines.append('        """Create a new Infomap instance.')
-    lines.append("")
-    lines.append("        Keyword arguments mirror the Infomap CLI flags. Use")
-    lines.append("        :class:`Options` for a reusable")
-    lines.append("        configuration object and the full parameter reference.")
-    lines.append("")
-    lines.append("        Parameters")
-    lines.append("        ----------")
-    lines.append("        args : str, optional")
-    lines.extend(
-        wrap_doc(
-            "Raw Infomap arguments to prepend before rendered keyword options.",
-            "            ",
-        )
-    )
-    lines.append("        options : Options, mapping, or None, optional")
-    lines.extend(wrap_doc(_FACADE_OPTIONS_DOC, "            "))
-    lines.extend(_render_facade_docstring_params(names, index))
-    lines.append('        """')
-    lines.extend(_PRETTY_WARNING_LINES)
-    lines.append('        _warn_advanced_tier_kwargs(locals(), "init")')
-    lines.append(
-        '        options = _merge_options(options, _explicit_options(locals(), "init"), "init")'
-    )
-    lines.append("        self._init_from_options(args, options)")
-    lines.append("")
-    # ---- run ----
-    lines.append("    def run(")
-    lines.append("        self,")
-    lines.append("        args: str | None = None,")
-    lines.append("        initial_partition: dict | None = None,")
-    lines.extend(_render_facade_signature(names, index, context="run"))
-    lines.append("        options: Options | Mapping | None = None,")
-    lines.append('    ) -> "Result":')
-    lines.append('        """Run Infomap.')
-    lines.append("")
-    lines.append(
-        "        The per-option keyword arguments match :class:`Infomap` and are"
-    )
-    lines.append("        documented there; :class:`Options` is the full parameter")
-    lines.append("        reference. Reuse a saved configuration by passing")
-    lines.append("        :func:`infomap.run` an ``options=`` carrier.")
-    lines.append("")
-    lines.append(
-        "        Boolean flags default to off here and render only when set; a"
-    )
-    lines.append("        flag chosen at construction stays in effect for every run.")
-    lines.append("")
-    lines.append("        Parameters")
-    lines.append("        ----------")
-    lines.append("        args : str, optional")
-    lines.extend(
-        wrap_doc(
-            "Raw Infomap arguments to prepend before rendered keyword options.",
-            "            ",
-        )
-    )
-    lines.append("        initial_partition : dict, optional")
-    lines.extend(
-        wrap_doc(
-            "Initial partition to use for this run only. See initial_partition.",
-            "            ",
-        )
-    )
-    lines.append("        options : Options, mapping, or None, optional")
-    lines.extend(wrap_doc(_FACADE_OPTIONS_DOC, "            "))
-    lines.append("")
-    lines.append("        Returns")
-    lines.append("        -------")
-    lines.append("        Result")
-    lines.append("            The result of this run. See :class:`~infomap.Result`.")
-    lines.append("")
-    lines.append("        See Also")
-    lines.append("        --------")
-    lines.append("        initial_partition")
-    lines.append('        """')
-    lines.extend(_PRETTY_WARNING_LINES)
-    lines.append('        _warn_advanced_tier_kwargs(locals(), "run")')
-    lines.append(
-        '        options = _merge_options(options, _explicit_options(locals(), "run"), "run")'
-    )
-    lines.append(
-        "        return self._run_from_options(args, initial_partition, options)"
-    )
-    # Blank line before the end marker: ruff format wants one between the last
-    # method and the class-body comment, so emitting it keeps the spliced block
-    # format-clean and the freshness gate green.
-    lines.append("")
-    lines.append(FACADE_END)
-    return "\n".join(lines)
-
-
-def _splice_marker_block(path: Path, block: str) -> str:
-    text = path.read_text(encoding="utf-8")
-    begin_idx = text.find(FACADE_BEGIN)
-    end_idx = text.find(FACADE_END)
-    if begin_idx == -1 or end_idx == -1:
-        raise RuntimeError(
-            f"Marker block not found in {path}. Expected lines:\n"
-            f"  {FACADE_BEGIN}\n  {FACADE_END}"
-        )
-    end_idx += len(FACADE_END)
-    return text[:begin_idx] + block + text[end_idx:]
-
-
-def outputs(infomap_bin: Path):
+def outputs(infomap_bin: Path) -> dict[Path, str]:
     overrides = load_overrides()
     catalog = ParameterCatalog(load_parameters(infomap_bin), overrides)
     # The policy matrix is rendered from the same catalog and carried as one of
@@ -2101,44 +1658,29 @@ def outputs(infomap_bin: Path):
         + render_parameter_policy_md(catalog).rstrip("\n")
         + "\n"
     )
-    generated = {
+    return {
         PYTHON_OUT: generate_python(catalog),
         R_OUT: generate_r(catalog),
         TS_OUT: generate_ts(catalog),
         PARAMETER_POLICY_OUT: policy_matrix,
     }
-    facade_block = generate_facade(catalog)
-    return generated, facade_block
 
 
-def write_outputs(generated, facade_block, output_root: Path) -> None:
+def write_outputs(generated, output_root: Path) -> None:
     # newline="\n": emit LF on every platform so regenerating on Windows can't
     # introduce CRLF diffs against the committed (LF) outputs.
     for rel_path, text in generated.items():
         path = output_root / rel_path
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8", newline="\n")
-    facade_path = output_root / FACADE_OUT
-    facade_path.write_text(
-        _splice_marker_block(facade_path, facade_block),
-        encoding="utf-8",
-        newline="\n",
-    )
 
 
-def check_outputs(generated, facade_block, output_root: Path) -> int:
+def check_outputs(generated, output_root: Path) -> int:
     failures = []
     for rel_path, text in generated.items():
         path = output_root / rel_path
         if not path.exists() or path.read_text(encoding="utf-8") != text:
             failures.append(rel_path)
-    facade_path = output_root / FACADE_OUT
-    if not facade_path.exists():
-        failures.append(FACADE_OUT)
-    else:
-        spliced = _splice_marker_block(facade_path, facade_block)
-        if facade_path.read_text(encoding="utf-8") != spliced:
-            failures.append(FACADE_OUT)
     if not failures:
         print("Tracked binding option outputs are fresh.")
         return 0
@@ -2162,14 +1704,13 @@ def main() -> int:
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
 
-    generated, facade_block = outputs(Path(args.infomap_bin))
+    generated = outputs(Path(args.infomap_bin))
     output_root = Path(args.output_root)
     if args.check:
-        return check_outputs(generated, facade_block, output_root)
-    write_outputs(generated, facade_block, output_root)
+        return check_outputs(generated, output_root)
+    write_outputs(generated, output_root)
     for path in generated:
         print(f"Updated {path}")
-    print(f"Updated {FACADE_OUT} (generated signature block)")
     return 0
 
 

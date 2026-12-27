@@ -8,7 +8,7 @@ from types import SimpleNamespace
 import infomap
 import infomap._facade as facade
 import pytest
-from infomap import _optional
+from infomap import Options, _optional
 from infomap.io.igraph import _import_igraph, add_igraph_graph
 
 pytestmark = pytest.mark.fast
@@ -160,9 +160,8 @@ def test_find_igraph_communities_sets_directed_for_directed_graph(monkeypatch):
     # silent and no_file_output are no longer forced: the API is quiet by
     # default and the library surface writes no files without an output
     # directory, so the finder leaves both at the engine default.
-    assert "silent" not in instances[0].options
-    assert "no_file_output" not in instances[0].options
-    assert instances[0].options["num_trials"] == 3
+    options = instances[0].options["options"]
+    assert options == Options(num_trials=3)
 
 
 def test_add_igraph_graph_supports_edge_weight_inputs():
@@ -434,7 +433,7 @@ def test_find_igraph_communities_accepts_num_trials_alone(monkeypatch):
 
     monkeypatch.setattr(facade, "Infomap", RecordingInfomap)
     infomap.find_igraph_communities(ig.Graph(edges=[(0, 1)]), num_trials=4, seed=1)
-    assert captured["num_trials"] == 4
+    assert captured["options"].num_trials == 4
 
 
 class _Recorder:

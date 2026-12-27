@@ -29,7 +29,7 @@ def random_groups(nodes: int, group_size: int, half_degree: int, seed: int):
 
 
 def codelength(links, seed: int, limit: int) -> float:
-    im = Infomap(two_level=True, silent=True, seed=seed, tune_iteration_limit=limit)
+    im = Infomap(two_level=True, seed=seed, options={"tune_iteration_limit": limit})
     im.add_links(links)
     result = im.run()
     return result.codelength

@@ -42,7 +42,6 @@ not in this file.
   the option surface from the C++ parameter catalog
   (`src/io/ParameterCatalog.cpp` + `interfaces/parameters/overrides.json`). The
   option surface is the whole of `interfaces/python/src/infomap/_options.py`,
-  the marked signature block in `interfaces/python/src/infomap/_facade.py`,
   `interfaces/parameters/policy.md`, and the R/TS option files. Edit the
   catalog sources (and the generator for cross-cutting changes). Then
   regenerate with `make build-binding-options` and confirm with

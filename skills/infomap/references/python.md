@@ -15,7 +15,7 @@ The stateful `infomap.Infomap` class still works and is a fine builder for incre
 
 ## Options and the 3.0 transition
 
-Five options are first-class keyword arguments across `infomap.run()` / `Infomap()` / `Infomap.run()`: **`seed`, `num_trials`, `two_level`, `directed`, `markov_time`**. The functional `infomap.run()` and `Network.run()` also accept any other engine option (for example `regularized`, `flow_model`, `teleportation_probability`, `num_threads`, `multilayer_relax_rate`, `entropy_corrected`) as a bare keyword. The call forwards it to `Options`, so there is no friction for a one-off. The ~70 explicit advanced keywords on the *stateful* `Infomap()` / `Infomap.run()` signatures are pending-deprecated and move off those signatures in 3.0; `Options` is the recommended reusable, validated carrier and the parameter reference. This five-name set lives in the code, not this skill. Confirm it from `inspect.signature(infomap.run)` (the explicit keyword parameters) or the published `api/deprecations` reference rather than trusting a copied list.
+Five options are first-class keyword arguments across `infomap.run()` / `Infomap()` / `Infomap.run()`: **`seed`, `num_trials`, `two_level`, `directed`, `markov_time`**. The functional `infomap.run()` and `Network.run()` also accept any other engine option (for example `regularized`, `flow_model`, `teleportation_probability`, `num_threads`, `multilayer_relax_rate`, `entropy_corrected`) as a bare keyword. The call forwards it to `Options`, so there is no friction for a one-off. The *stateful* `Infomap()` / `Infomap.run()` take only the five as keywords from 3.0, and any other raises a `TypeError` with the call to write instead; `Options` is the recommended reusable, validated carrier and the parameter reference. This five-name set lives in the code, not this skill. Confirm it from `inspect.signature(infomap.run)` (the explicit keyword parameters) or the published `api/deprecations` reference rather than trusting a copied list.
 
 ```python
 import infomap
@@ -31,11 +31,11 @@ result = infomap.run(
 
 Prefer `infomap.run(g, options=Options(regularized=True))` when you reuse the configuration across runs or want it validated up front; a bare `infomap.run(g, regularized=True)` is fine for a one-off.
 
-The stateful `Infomap()` and `Infomap.run()` accept the `options=` carrier as well, not just `infomap.run()` and `Network.run()` — for example `im.run(options=Options(regularized=True))` — so the stateful builder has the same warning-free path (a bare keyword set to a non-default value still overrides the carrier).
+The stateful `Infomap()` and `Infomap.run()` accept the `options=` carrier as well, not just `infomap.run()` and `Network.run()` — for example `im.run(options=Options(regularized=True))` — and a keyword of the call wins over the same option in the carrier.
 
 `directed` is a direct engine kwarg only for graph, file, and link-iterable inputs. For a SciPy sparse matrix or a `(2, E)` edge index it names the *input adapter's* orientation, so `infomap.run(A, directed=True)` raises `TypeError`. Build the network explicitly with `Network.from_scipy_sparse_matrix(A, directed=True)` / `Network.from_edge_index(ei, directed=True)`, or pass `options=Options(flow_model="directed")`.
 
-The Python API is quiet by default. Do not reach for `silent=` (also going away); to see the engine log, attach a handler to the `infomap` logger, for example `infomap.enable_log()`.
+The Python API is quiet by default. Do not reach for `silent=` (removed from `Infomap()` in 3.0); to see the engine log, attach a handler to the `infomap` logger, for example `infomap.enable_log()`.
 
 ## Authority for current syntax
 

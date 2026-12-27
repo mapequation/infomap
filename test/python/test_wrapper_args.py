@@ -1,4 +1,3 @@
-import inspect
 import os
 import select
 import shlex
@@ -63,7 +62,7 @@ def test_run_forwards_variable_markov_options(monkeypatch):
     # Deliberately forwards advanced-tier engine kwargs through the stateful
     # run() to assert they reach the engine; the legacy-tier warning is expected.
     captured = {}
-    im = infomap_module.Infomap(silent=True)
+    im = infomap_module.Infomap()
 
     def fake_construct_args(args=None, **kwargs):
         captured["args"] = args
@@ -77,7 +76,9 @@ def test_run_forwards_variable_markov_options(monkeypatch):
     monkeypatch.setattr(infomap_module, "_construct_args", fake_construct_args)
     monkeypatch.setattr(InfomapWrapper, "run", fake_run)
 
-    result = im.run(variable_markov_time=True, variable_markov_damping=0.25)
+    result = im.run(
+        options={"variable_markov_time": True, "variable_markov_damping": 0.25}
+    )
 
     # run() now returns a Result; the rendered args are still forwarded to the
     # engine's run().
@@ -91,16 +92,6 @@ def test_construct_args_renders_variable_markov_min_scale():
     args = infomap_module._construct_args(variable_markov_min_scale=0.5)
 
     assert shlex.split(args) == ["--silent", "--variable-markov-min-scale", "0.5"]
-
-
-def test_infomap_facade_signatures_match_options():
-    option_fields = set(infomap_module.InfomapOptions.__dataclass_fields__)
-    init_params = set(inspect.signature(infomap_module.Infomap.__init__).parameters)
-    run_params = set(inspect.signature(infomap_module.Infomap.run).parameters)
-
-    assert "completion" not in option_fields
-    assert option_fields <= init_params - {"self", "args"}
-    assert option_fields <= run_params - {"self", "args", "initial_partition"}
 
 
 def test_no_file_output_runs_without_output_directory(make_infomap, load_graph_fixture):
@@ -230,59 +221,12 @@ def test_cli_completion_invalid_shell_exits_without_traceback():
     assert "Traceback" not in result.stderr
 
 
-def test_pretty_warns_when_passed_explicitly():
-    # Named rather than pytest.deprecated_call, which accepts FutureWarning too on
-    # pytest 9.1 and so cannot tell the tiers apart -- the same reason as the note
-    # on test_construct_args_deduplicates_no_self_links above (#915).
-    with pytest.warns(
-        TYPED_PARAMETER_WARNING, match="pretty is deprecated and has no effect"
-    ):
-        infomap_module.Infomap(silent=True, pretty=True)
-
-    im = infomap_module.Infomap(silent=True)
-    im.add_link(0, 1)
-    with pytest.warns(
-        TYPED_PARAMETER_WARNING, match="pretty is deprecated and has no effect"
-    ):
-        im.run(pretty=False)
-
-
-def test_pretty_warning_points_at_caller_through_the_functional_path():
-    """The `pretty` warning names the user's line, not an internal frame.
-
-    ``infomap.run(graph, pretty=True)`` reaches the same generated body through
-    ``_run.run`` building ``Infomap(**resolved)``, so the fixed ``stacklevel=2``
-    this used to carry attributed the warning to ``_run.py`` -- an internal line
-    the caller cannot act on, and one every filter now shows since the tier moved
-    to ``TYPED_PARAMETER_WARNING`` (#915). The direct call is asserted alongside
-    it because a computed stacklevel has to keep that case right too.
-    """
-    import warnings
-
-    nx = pytest.importorskip("networkx")
-    graph = nx.Graph([(1, 2), (2, 3), (3, 1)])
-
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        infomap_module.run(graph, pretty=True, silent=True)
-    functional = [w for w in caught if "pretty is deprecated" in str(w.message)]
-    assert functional, "expected a pretty warning from the functional path"
-    assert functional[0].filename == __file__
-
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        infomap_module.Infomap(silent=True, pretty=True)
-    direct = [w for w in caught if "pretty is deprecated" in str(w.message)]
-    assert direct, "expected a pretty warning from the direct constructor"
-    assert direct[0].filename == __file__
-
-
 def test_include_self_links_warning_points_at_caller():
     import warnings
 
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        infomap_module.Infomap(silent=True, include_self_links=True)
+        infomap_module.Infomap(options={"include_self_links": True})
 
     matching = [w for w in caught if "include_self_links" in str(w.message)]
     assert matching, "expected an include_self_links warning"

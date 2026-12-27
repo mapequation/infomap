@@ -204,13 +204,13 @@ def make_infomap():
     def _make_infomap(
         *, seed: int = 123, num_trials: int = 1, silent: bool = True, **kwargs
     ) -> Infomap:
-        # This helper deliberately builds the supported stateful Infomap compat
-        # surface for feature tests, so advanced-tier kwargs are exercised on
-        # purpose. The legacy-tier deprecation those emit is asserted in
-        # test_deprecations.py; here it is only noise, so silence it.
+        # Options of every kind go in here; test_deprecations.py has the tests of
+        # those that warn.
+        if not silent:
+            kwargs["silent"] = False
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", LEGACY_SURFACE_WARNING)
-            return Infomap(seed=seed, num_trials=num_trials, silent=silent, **kwargs)
+            return Infomap(seed=seed, num_trials=num_trials, options=kwargs)
 
     return _make_infomap
 

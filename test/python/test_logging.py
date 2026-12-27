@@ -69,7 +69,7 @@ def infomap_log_handler():
 
 
 def _run_triangle(**kwargs):
-    im = Infomap(**kwargs)
+    im = Infomap(options=kwargs)
     im.add_link(1, 2)
     im.add_link(2, 3)
     im.add_link(1, 3)
@@ -203,7 +203,7 @@ def test_propagated_root_handlers_do_not_engage_routing(capfd):
 
 def test_read_file_routes_through_logging(infomap_log_handler, capfd, test_paths):
     _engine_stdout(capfd)
-    im = Infomap(silent=False)
+    im = Infomap(options={"silent": False})
 
     im.read_file(str(test_paths.example_networks / "ninetriangles.net"))
 
@@ -366,7 +366,7 @@ class TestRejectedArgumentStaysQuiet:
 
     def test_the_args_escape_hatch_does_not_print(self, capfd):
         with pytest.raises(Exception, match="Unrecognized option"):
-            Infomap(args="--bogus-flag", silent=True)
+            Infomap(args="--bogus-flag")
         assert _engine_stdout(capfd) == ""
 
     def test_a_documented_keyword_does_not_print(self, capfd):
@@ -382,7 +382,7 @@ class TestRejectedArgumentStaysQuiet:
         # The fix is silence-aware, not a blanket mute: someone who did not ask for
         # silence still wants to know how to invoke the thing.
         with pytest.raises(Exception, match="Unrecognized option"):
-            Infomap(args="--bogus-flag", silent=False)
+            Infomap(args="--bogus-flag", options={"silent": False})
         printed = _engine_stdout(capfd)
         assert "Infomap version" in printed
         assert "Usage:" in printed
@@ -391,11 +391,11 @@ class TestRejectedArgumentStaysQuiet:
         # The parser accepts --no-silent and lets the last occurrence win, so the
         # pre-parse read has to do the same or the two disagree.
         with pytest.raises(Exception, match="Unrecognized option"):
-            Infomap(args="--silent --no-silent --bogus-flag", silent=False)
+            Infomap(args="--silent --no-silent --bogus-flag", options={"silent": False})
         assert "Infomap version" in _engine_stdout(capfd)
 
         with pytest.raises(Exception, match="Unrecognized option"):
-            Infomap(args="--no-silent --silent --bogus-flag", silent=False)
+            Infomap(args="--no-silent --silent --bogus-flag", options={"silent": False})
         assert _engine_stdout(capfd) == ""
 
     def test_a_value_that_looks_like_the_flag_is_a_known_limitation(self, capfd):
@@ -405,30 +405,30 @@ class TestRejectedArgumentStaysQuiet:
         # the documented behaviour rather than left to be discovered -- the whole
         # cost is a missing banner in a run whose out-name is literally "--silent".
         with pytest.raises(Exception, match="Unrecognized option"):
-            Infomap(args="--out-name --silent --bogus-flag", silent=False)
+            Infomap(args="--out-name --silent --bogus-flag", options={"silent": False})
         assert _engine_stdout(capfd) == ""
 
     def test_a_previous_silent_run_does_not_mute_a_later_rejection(self, capfd):
         # Log's silence is process-global and a successful silent run leaves it set,
         # so the parse window has to take its value from the flags in front of it
         # rather than from whatever ran last.
-        im = Infomap(silent=True, num_trials=1, seed=1)
+        im = Infomap(num_trials=1, seed=1)
         im.add_links([(0, 1), (1, 2), (2, 0)])
         im.run()
         _engine_stdout(capfd)  # drain
 
         with pytest.raises(Exception, match="Unrecognized option"):
-            Infomap(args="--bogus-flag", silent=False)
+            Infomap(args="--bogus-flag", options={"silent": False})
         assert "Infomap version" in _engine_stdout(capfd)
 
     def test_silence_is_not_left_behind_after_a_caught_rejection(self, capfd):
         # The parse-time silence is scoped, so a caller that catches the error and
         # carries on gets a working log again rather than a permanently muted engine.
         with pytest.raises(Exception, match="Unrecognized option"):
-            Infomap(args="--bogus-flag", silent=True)
+            Infomap(args="--bogus-flag")
         _engine_stdout(capfd)  # drain
 
-        im = Infomap(silent=False, num_trials=1, seed=1)
+        im = Infomap(num_trials=1, seed=1, options={"silent": False})
         im.add_links([(0, 1), (1, 2), (2, 0)])
         im.run()
         assert _engine_stdout(capfd) != ""

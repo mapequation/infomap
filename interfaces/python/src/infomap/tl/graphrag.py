@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from .._options import _merge_options
 from ..io._arrays import require_modules as _require_modules
 
 if TYPE_CHECKING:
@@ -767,7 +768,7 @@ def run_graphrag_communities(
         args=args,
         seed=seed,
         num_trials=num_trials,
-        **infomap_options,
+        options=_merge_options(None, infomap_options, "init"),
     )
     im.add_links(_links_array(graph))
     result = im.run()

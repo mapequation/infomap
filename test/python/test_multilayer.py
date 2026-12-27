@@ -50,7 +50,7 @@ def test_initial_partition_accepts_physical_multilayer_keys(make_infomap):
 
     # Discover the generated state ids once.
     probe = _build_multilayer(make_infomap)
-    probe_result = probe.run(no_infomap=True)
+    probe_result = probe.run(options={"no_infomap": True})
     physical_to_state = {
         (node.layer_id, node.node_id): node.state_id
         for node in probe_result.nodes(states=True)
@@ -66,11 +66,11 @@ def test_initial_partition_accepts_physical_multilayer_keys(make_infomap):
 
     state_im = _build_multilayer(make_infomap)
     state_im.initial_partition = state_partition
-    state_im_result = state_im.run(no_infomap=True)
+    state_im_result = state_im.run(options={"no_infomap": True})
 
     physical_im = _build_multilayer(make_infomap)
     physical_im.initial_partition = physical_partition
-    physical_im_result = physical_im.run(no_infomap=True)
+    physical_im_result = physical_im.run(options={"no_infomap": True})
 
     assert physical_im_result.codelength == pytest.approx(state_im_result.codelength)
     assert physical_im_result.num_top_modules == state_im_result.num_top_modules
@@ -81,7 +81,7 @@ def test_initial_partition_accepts_physical_multilayer_keys(make_infomap):
         MultilayerNode(layer_id=layer_id, node_id=node_id): module
         for (layer_id, node_id), module in physical_partition.items()
     }
-    node_im_result = node_im.run(no_infomap=True)
+    node_im_result = node_im.run(options={"no_infomap": True})
     assert node_im_result.codelength == pytest.approx(state_im_result.codelength)
 
 
@@ -89,7 +89,7 @@ def test_initial_partition_physical_unknown_key_raises(make_infomap):
     im = _build_multilayer(make_infomap)
     im.initial_partition = {(9, 9): 0}
     with pytest.raises((ValueError, RuntimeError)):
-        im.run(no_infomap=True)
+        im.run(options={"no_infomap": True})
 
 
 def test_initial_partition_physical_bad_tuple_shape_raises(make_infomap):

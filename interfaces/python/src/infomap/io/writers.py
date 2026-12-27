@@ -117,9 +117,9 @@ class _ResultWritersMixin(_WritersBase):
     def write_clu(
         self,
         filename: str | os.PathLike[str],
+        *,
         states: bool = False,
         level: int | None = None,
-        *,
         depth: int | None = None,
         depth_level: int | None = None,
     ) -> None:
@@ -156,7 +156,7 @@ class _ResultWritersMixin(_WritersBase):
             core.writeClu(os.fsdecode(filename), states, resolved)
 
     def write_tree(
-        self, filename: str | os.PathLike[str], states: bool = False
+        self, filename: str | os.PathLike[str], *, states: bool = False
     ) -> None:
         """Write result to a tree file.
 
@@ -178,7 +178,7 @@ class _ResultWritersMixin(_WritersBase):
             core.writeTree(os.fsdecode(filename), states)
 
     def write_flow_tree(
-        self, filename: str | os.PathLike[str], states: bool = False
+        self, filename: str | os.PathLike[str], *, states: bool = False
     ) -> None:
         """Write result to a ftree file.
 
@@ -200,7 +200,7 @@ class _ResultWritersMixin(_WritersBase):
             core.writeFlowTree(os.fsdecode(filename), states)
 
     def write_newick(
-        self, filename: str | os.PathLike[str], states: bool = False
+        self, filename: str | os.PathLike[str], *, states: bool = False
     ) -> None:
         """Write result to a Newick file.
 
@@ -222,7 +222,7 @@ class _ResultWritersMixin(_WritersBase):
             core.writeNewickTree(os.fsdecode(filename), states)
 
     def write_json(
-        self, filename: str | os.PathLike[str], states: bool = False
+        self, filename: str | os.PathLike[str], *, states: bool = False
     ) -> None:
         """Write result to a JSON file.
 
@@ -243,7 +243,9 @@ class _ResultWritersMixin(_WritersBase):
         with _translate_engine_errors():
             core.writeJsonTree(os.fsdecode(filename), states)
 
-    def write_csv(self, filename: str | os.PathLike[str], states: bool = False) -> None:
+    def write_csv(
+        self, filename: str | os.PathLike[str], *, states: bool = False
+    ) -> None:
         """Write result to a CSV file.
 
         An existing file at ``filename`` is overwritten.
@@ -310,7 +312,9 @@ class _NetworkWritersMixin(_WritersBase):
         with _translate_engine_errors():
             core.network().writeStateNetwork(os.fsdecode(filename))
 
-    def write_pajek(self, filename: str | os.PathLike[str], flow: bool = False) -> None:
+    def write_pajek(
+        self, filename: str | os.PathLike[str], *, flow: bool = False
+    ) -> None:
         """Write network to a Pajek file.
 
         An existing file at ``filename`` is overwritten.

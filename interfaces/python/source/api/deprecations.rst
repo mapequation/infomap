@@ -4,49 +4,47 @@ Deprecation policy
 .. currentmodule:: infomap
 
 Infomap's Python API follows a predictable deprecation contract so you can rely
-on it across releases. Nothing listed here leaves before 3.0; until then
-the old spelling keeps working. The reference docs mark each deprecated name
+on it across releases. Nothing listed here left before 3.0. The reference docs mark each deprecated name
 with the release that deprecated it.
 
 Signature tiers
 ---------------
 
-The keyword arguments on :class:`Infomap` and :meth:`Infomap.run` are split into
-two tiers:
+Every entry point (:func:`run`, :meth:`Network.run`, :class:`Infomap` and
+:meth:`Infomap.run`) has the options most runs touch as keywords of its own:
+``seed``, ``num_trials``, ``two_level``, ``directed`` and ``markov_time``.
 
-- **Common tier** — the handful of options most runs touch (``seed``,
-  ``num_trials``, ``two_level``, ``directed``, ``markov_time``). These stay on
-  the :class:`Infomap` signatures.
-- **Advanced tier** — the long tail of tuning and I/O options. From 2.15 they
-  carry a versioned note on the :class:`Infomap` signatures and leave those
-  signatures in 3.0. Most are *tuning* options that stay available — only their
-  entry point moves, marked ``.. versionchanged:: 2.15``. Pass them through
-  :class:`Options` instead::
+:class:`Options` carries them all, and it is the parameter reference::
 
-      import infomap
+    import infomap
 
-      options = infomap.Options(regularized=True, flow_tolerance=1e-12)
-      result = infomap.run("network.net", options=options)
+    options = infomap.Options(regularized=True, flow_tolerance=1e-12)
+    result = infomap.run("network.net", options=options)
+    im = infomap.Infomap(options=options)
 
-  The same :class:`Options` object works with :meth:`Network.run`. A few
-  advanced options migrate elsewhere rather than to :class:`Options`, and each
-  keyword's ``.. deprecated::`` note states its own path:
+:func:`run` and :meth:`Network.run` also take any other engine option as a
+keyword, for a one-off. :class:`Infomap` and :meth:`Infomap.run` did so up to
+2.x. From 3.0 they raise a :class:`TypeError` that has the call to write
+instead, with the values given. Some options have another replacement:
 
-  - The file-output options (``no_file_output``, ``tree``, ``clu``,
-    ``out_name``, …) move to the ``Result.write_*`` / ``Network.write_*``
-    methods.
-  - ``silent`` and ``verbosity_level`` give way to logging (see
-    :doc:`/working-with-infomap/running-and-options`).
-  - ``num_threads`` replaces ``threads``.
-  - ``print_config_fingerprint`` is a CLI-only diagnostic with no library
-    replacement.
+- Files are written with the ``Result.write_*`` and ``Network.write_*`` methods,
+  not with ``no_file_output``, ``tree``, ``clu``, ``out_name``, ….
+- The engine log goes through :mod:`logging`, not ``silent`` and
+  ``verbosity_level`` (see :doc:`/working-with-infomap/running-and-options`).
+- ``num_threads`` replaces ``threads``.
+- ``print_config_fingerprint`` is a CLI-only diagnostic with no library
+  replacement.
+- ``pretty`` had no effect.
 
-Passing an advanced-tier keyword to :class:`Infomap` or :meth:`Infomap.run`
-emits a :class:`DeprecationWarning`, shown by default when the calling code runs
-as a script (``__main__``, per PEP 565) and surfaced everywhere else by
-``python -W`` or a warning-escalating tool. Routing the option through
-:class:`Options` is the warning-free path, so existing code keeps running
-unchanged until 3.0.
+Flags are named
+---------------
+
+From 3.0 a flag has to be passed by name:
+``result.write_tree("out.tree", states=True)``, not
+``result.write_tree("out.tree", True)``. The writers, ``read_file``, the graph
+adapters on :class:`Infomap`, and :func:`infomap.merge.merge_trial_results` took
+them by position before. ``to_dataframe(index=)`` takes a column name only: leave
+it out, instead of passing ``False``, to keep the default index.
 
 Redesigned result access
 -------------------------
@@ -101,9 +99,6 @@ Compatibility aliases
   exclude them. Passing ``include_self_links`` explicitly emits a
   :class:`FutureWarning` -- the louder tier, shown under every filter, because
   an argument you actually typed is being ignored.
-- ``pretty`` is a deprecated no-op — the API accepts it for backward
-  compatibility but it has no effect. Passing it explicitly emits a
-  :class:`FutureWarning`, for the same reason as ``include_self_links``.
 
 Error base classes
 ------------------

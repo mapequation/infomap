@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
+from .._options import _merge_options
 from ..errors import InfomapError
 
 if TYPE_CHECKING:
@@ -228,11 +229,9 @@ def infomap(
     )
     _validate_adjacency_shape(matrix, n_obs=n_obs)
 
-    # The Python API is quiet by default (Infomap defaults silent=True), so the
-    # helper does not force silent (a deprecated bare kwarg leaving in 3.0) or
-    # no_file_output (redundant on the library surface: no output directory ->
-    # no files). Both stay overridable through infomap_options.
-    im = Infomap(args=args, **infomap_options)
+    keywords = dict(infomap_options)
+    options = keywords.pop("options", None)
+    im = Infomap(args=args, options=_merge_options(options, keywords, "init"))
     # Cells are added by position, not by obs name: AnnData allows duplicate
     # obs names (for example after concatenation), and the labels are written
     # back by position anyway. Use the internal impl rather than the

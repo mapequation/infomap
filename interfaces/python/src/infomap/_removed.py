@@ -1,9 +1,16 @@
-"""The ``Infomap`` members that 3.0 removed, and what replaces each of them.
+"""What 3.0 removed from ``Infomap``, and what replaces each part of it.
 
 A reader who upgrades past several releases meets 3.0 without having seen a
 warning, so a removed name does not just go missing: it raises an error that
 says what to write instead.
 """
+
+from __future__ import annotations
+
+import difflib
+from typing import Any
+
+from ._options import _OPTION_TABLE
 
 # Members that read a result, which only the ``Result`` of a run does now.
 _RESULT_MEMBERS = {
@@ -72,3 +79,34 @@ def missing_member_error(name: str) -> AttributeError:
     if name in _CALLS:
         return AttributeError(f"Infomap.{name} was removed in 3.0: {_CALLS[name]}.")
     return AttributeError(f"'Infomap' object has no attribute {name!r}")
+
+
+def reject_removed_keywords(call: str, keywords: dict[str, Any]) -> None:
+    """Raise a ``TypeError`` for keywords that ``call`` does not take.
+
+    An engine option gets the call to write instead, with the values given.
+    """
+    if not keywords:
+        return
+    carried, advice = {}, []
+    for name, value in keywords.items():
+        spec = _OPTION_TABLE.get(name)
+        if spec is None:
+            advice.append(_unknown_keyword(name))
+        elif spec.action in ("keep", "alias"):
+            carried[name] = value
+        else:
+            advice.append(f"{name!r}: {spec.replacement}")
+    if carried:
+        arguments = ", ".join(f"{name}={value!r}" for name, value in carried.items())
+        advice.insert(0, f"Write {call}(options=Options({arguments})).")
+    names = ", ".join(repr(name) for name in keywords)
+    raise TypeError(f"{call}() does not take {names} in 3.0. " + " ".join(advice))
+
+
+def _unknown_keyword(name: str) -> str:
+    if name == "pretty":
+        return "'pretty' had no effect: leave it out."
+    near = difflib.get_close_matches(name, _OPTION_TABLE, n=1)
+    hint = f" (did you mean {near[0]!r}?)" if near else ""
+    return f"{name!r} is not an option{hint}: see inspect.getdoc(infomap.Options)."

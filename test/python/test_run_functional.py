@@ -27,7 +27,7 @@ _SETTINGS = {"silent": True, "num_trials": 5, "seed": 123}
 
 
 def _oo_codelength(loader, **settings):
-    im = Infomap(**settings)
+    im = Infomap(options=settings)
     loader(im)
     result = im.run()
     return result.codelength
@@ -117,7 +117,7 @@ def test_stateful_infomap_silent_false_prints_engine_log(capfd):
     # 3.0) but still overrides the default in 2.x; the carrier/logging paths are
     # the warning-free replacements.
     with pytest.warns(LEGACY_SURFACE_WARNING, match="silent"):
-        im = Infomap(silent=False, num_trials=1, seed=1)
+        im = Infomap(num_trials=1, seed=1, options={"silent": False})
     im.add_links(_LINKS)
     im.run()
     assert _engine_log(capfd) != ""
@@ -219,7 +219,7 @@ def test_run_accepts_generic_pathlike(example_network_path):
 def test_infomap_read_file_accepts_pathlike(example_network_path):
     path = example_network_path("ninetriangles.net")
 
-    im = Infomap(silent=True, num_trials=1, seed=123)
+    im = Infomap(num_trials=1, seed=123)
     im.read_file(_FsPathOnly(path))
     result = im.run()
 
@@ -497,7 +497,7 @@ def test_network_run_initial_partition_matches_infomap():
     net.add_links(_LINKS)
     net_result = net.run(options=_SETTINGS, initial_partition=partition)
 
-    im = Infomap(**_SETTINGS)
+    im = Infomap(options=_SETTINGS)
     im.add_links(_LINKS)
     result = im.run(initial_partition=partition)
     assert net_result.codelength == pytest.approx(result.codelength)
