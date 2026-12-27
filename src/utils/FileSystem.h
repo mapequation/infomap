@@ -36,6 +36,9 @@ std::string currentWorkingDirectory();
  */
 std::string normalizePathForComparison(const std::string& path);
 
+// Whether a path given for a report stands for the standard output
+inline bool isStandardOutput(const std::string& path) { return path == "-"; }
+
 } // namespace infomap
 
 #endif // FILE_SYSTEM_H_

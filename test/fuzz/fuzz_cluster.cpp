@@ -303,7 +303,7 @@ void checkKeepsPartition(infomap::InfomapWrapper& im, const Options& options, co
 
   std::map<unsigned int, Path> given;
   std::map<unsigned int, unsigned int> rows;
-  if (clusterMap.extension() == "clu") {
+  if (clusterMap.format() == infomap::ClusterMap::Format::Clu) {
     const auto& partition = clusterMap.partition();
     for (size_t i = 0; i < partition.size(); ++i)
       given[partition.nodeIds[i]] = { partition.moduleIds[i], 1 };

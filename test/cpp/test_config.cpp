@@ -278,7 +278,7 @@ TEST_CASE("Config parses parallel trials flag [fast][core][config][cli]")
 
   const auto* parameter = findParameter("parallel-trials");
   REQUIRE(parameter != nullptr);
-  CHECK(parameter->group == "Accuracy");
+  CHECK(parameter->group == infomap::OptionGroup::Accuracy);
   CHECK(parameter->isAdvanced);
   CHECK_FALSE(parameter->requireArgument);
 }
@@ -291,7 +291,7 @@ TEST_CASE("Config parses converge flag and treats num-trials as a cap [fast][cor
 
   const auto* parameter = findParameter("converge");
   REQUIRE(parameter != nullptr);
-  CHECK(parameter->group == "Accuracy");
+  CHECK(parameter->group == infomap::OptionGroup::Accuracy);
   CHECK_FALSE(parameter->requireArgument);
 }
 
@@ -370,25 +370,25 @@ TEST_CASE("Config parses run report flags [fast][core][config][cli]")
 
   const auto* timingJson = findParameter("timing-json");
   REQUIRE(timingJson != nullptr);
-  CHECK(timingJson->group == "Output");
+  CHECK(timingJson->group == infomap::OptionGroup::Output);
   CHECK(timingJson->isAdvanced);
   CHECK(timingJson->requireArgument);
 
   const auto* summaryJson = findParameter("summary-json");
   REQUIRE(summaryJson != nullptr);
-  CHECK(summaryJson->group == "Output");
+  CHECK(summaryJson->group == infomap::OptionGroup::Output);
   CHECK(summaryJson->isAdvanced);
   CHECK(summaryJson->requireArgument);
 
   const auto* memoryReport = findParameter("memory-report");
   REQUIRE(memoryReport != nullptr);
-  CHECK(memoryReport->group == "Output");
+  CHECK(memoryReport->group == infomap::OptionGroup::Output);
   CHECK(memoryReport->isAdvanced);
   CHECK_FALSE(memoryReport->requireArgument);
 
   const auto* runManifest = findParameter("manifest-json");
   REQUIRE(runManifest != nullptr);
-  CHECK(runManifest->group == "Output");
+  CHECK(runManifest->group == infomap::OptionGroup::Output);
   CHECK(runManifest->isAdvanced);
   CHECK(runManifest->requireArgument);
 }
@@ -406,7 +406,7 @@ TEST_CASE("Config parses batch output safety flags [fast][core][config][cli]")
 
   const auto* noOverwrite = findParameter("no-overwrite");
   REQUIRE(noOverwrite != nullptr);
-  CHECK(noOverwrite->group == "Output");
+  CHECK(noOverwrite->group == infomap::OptionGroup::Output);
   CHECK(noOverwrite->isAdvanced);
   CHECK_FALSE(noOverwrite->requireArgument);
 
@@ -513,7 +513,7 @@ TEST_CASE("Config parses fingerprint-only CLI flag [fast][core][config][cli]")
 
   const auto* parameter = findParameter("print-config-fingerprint");
   REQUIRE(parameter != nullptr);
-  CHECK(parameter->group == "Output");
+  CHECK(parameter->group == infomap::OptionGroup::Output);
   CHECK(parameter->isAdvanced);
   CHECK_FALSE(parameter->requireArgument);
 }
@@ -1208,4 +1208,12 @@ TEST_CASE("Quoted text that looks like options stays one value")
 TEST_CASE("An unclosed quote is refused")
 {
   CHECK_THROWS_AS(Config("\"input.net --silent --no-file-output", true), std::runtime_error);
+}
+
+TEST_CASE("Asking for an option that does not exist is an error, not an option that is not given")
+{
+  const Config config("--silent --no-file-output --num-trials 2");
+  CHECK(config.isOptionGiven("num-trials"));
+  CHECK_FALSE(config.isOptionGiven("seed"));
+  CHECK_THROWS_AS(config.isOptionGiven("num-trial"), std::logic_error);
 }

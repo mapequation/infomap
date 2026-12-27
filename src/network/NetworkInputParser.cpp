@@ -19,11 +19,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdint>
 #include <limits>
 #include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -334,6 +336,81 @@ namespace input {
       return metaData;
     }
 
+    // The heading of a section of the file
+    enum class Heading : std::uint8_t {
+      Vertices,
+      States,
+      Edges,
+      Arcs,
+      Links,
+      Multilayer,
+      Intra,
+      Inter,
+      Bipartite,
+      Ignored
+    };
+
+    Heading headingOf(const std::string& name)
+    {
+      static const std::unordered_map<std::string, Heading> headings = {
+        { "*vertices", Heading::Vertices },
+        { "*states", Heading::States },
+        { "*edges", Heading::Edges },
+        { "*arcs", Heading::Arcs },
+        { "*links", Heading::Links },
+        { "*multilayer", Heading::Multilayer },
+        { "*multiplex", Heading::Multilayer },
+        { "*intra", Heading::Intra },
+        { "*inter", Heading::Inter },
+        { "*bipartite", Heading::Bipartite },
+        { "*contexts", Heading::Ignored },
+        { "*paths", Heading::Ignored },
+      };
+      const auto heading = headings.find(name);
+      if (heading == headings.end())
+        throw std::runtime_error(fmt::format(FMT_STRING("Unrecognized heading in network file: '{}'."), name));
+      return heading->second;
+    }
+
+    void noteIfNot(bool isExpected, const char* note)
+    {
+      if (isExpected)
+        return;
+      Log() << "\n";
+      Console::note(0, "{}", note);
+    }
+
+    // Reads the section after a heading, and returns the heading that ends it, if any
+    std::string parseSection(std::istream& input, const std::string& heading, NetworkSink& sink, const NetworkInputOptions& options, ParseProgress& progress)
+    {
+      const std::string name = io::tolower(io::firstWord(heading));
+      switch (headingOf(name)) {
+      case Heading::Vertices:
+        return parseVertices(input, sink, progress);
+      case Heading::States:
+        return parseStateNodes(input, sink);
+      case Heading::Edges:
+        noteIfNot(options.undirectedLinks, "Links marked as undirected but parsed as directed.");
+        return parseLinks(input, sink, progress);
+      case Heading::Arcs:
+        noteIfNot(!options.undirectedLinks, "Links marked as directed but parsed as undirected.");
+        return parseLinks(input, sink, progress);
+      case Heading::Links:
+        return parseLinks(input, sink, progress);
+      case Heading::Multilayer:
+        return parseMultilayerLinks(input, sink, options, progress);
+      case Heading::Intra:
+        return parseMultilayerIntraLinks(input, sink, options, progress);
+      case Heading::Inter:
+        return parseMultilayerInterLinks(input, sink, progress);
+      case Heading::Bipartite:
+        return parseBipartiteLinks(input, heading, sink);
+      case Heading::Ignored:
+        return ignoreSection(input, name);
+      }
+      return {};
+    }
+
   } // namespace
 
   void parseNetworkInput(InputFile& file, NetworkSink& sink, const NetworkInputOptions& options)
@@ -344,40 +421,8 @@ namespace input {
 
     std::string heading = parseLinks(input, sink, progress);
 
-    while (!heading.empty()) {
-      const std::string name = io::tolower(io::firstWord(heading));
-      if (name == "*vertices") {
-        heading = parseVertices(input, sink, progress);
-      } else if (name == "*states") {
-        heading = parseStateNodes(input, sink);
-      } else if (name == "*edges") {
-        if (!options.undirectedLinks) {
-          Log() << "\n";
-          Console::note(0, "Links marked as undirected but parsed as directed.");
-        }
-        heading = parseLinks(input, sink, progress);
-      } else if (name == "*arcs") {
-        if (options.undirectedLinks) {
-          Log() << "\n";
-          Console::note(0, "Links marked as directed but parsed as undirected.");
-        }
-        heading = parseLinks(input, sink, progress);
-      } else if (name == "*links") {
-        heading = parseLinks(input, sink, progress);
-      } else if (name == "*multilayer" || name == "*multiplex") {
-        heading = parseMultilayerLinks(input, sink, options, progress);
-      } else if (name == "*intra") {
-        heading = parseMultilayerIntraLinks(input, sink, options, progress);
-      } else if (name == "*inter") {
-        heading = parseMultilayerInterLinks(input, sink, progress);
-      } else if (name == "*bipartite") {
-        heading = parseBipartiteLinks(input, heading, sink);
-      } else if (name == "*contexts" || name == "*paths") {
-        heading = ignoreSection(input, name);
-      } else {
-        throw std::runtime_error(fmt::format(FMT_STRING("Unrecognized heading in network file: '{}'."), name));
-      }
-    }
+    while (!heading.empty())
+      heading = parseSection(input, heading, sink, options, progress);
 
     Console::detail(1, "done");
   }

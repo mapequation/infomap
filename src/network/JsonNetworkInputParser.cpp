@@ -126,7 +126,7 @@ namespace input {
       bool string(std::string& value)
       {
         checkValue(ValueType::String);
-        if (isFieldValue() && m_elementKey == "name") {
+        if (isFieldValue() && isAt(ElementField::Name)) {
           if (m_section == Section::Nodes) {
             m_node.vertex.name = value;
             m_node.vertex.hasName = true;
@@ -149,17 +149,14 @@ namespace input {
       bool key(std::string& name)
       {
         if (atRoot()) {
-          m_rootKey = name;
-          if (findRootField(name) == nullptr)
+          m_rootField = findRootField(name);
+          if (m_rootField == nullptr)
             noteUnknownField("(root)", name);
-        } else if (inElement()) {
-          m_elementKey = name;
-          if (m_section != Section::None) {
-            refuseMisplacedField(name);
-            m_elementField = findElementField(name);
-            if (m_elementField == nullptr)
-              noteUnknownField(elementName(), name);
-          }
+        } else if (inElement() && m_section != Section::None) {
+          refuseMisplacedField(name);
+          m_elementField = findElementField(name);
+          if (m_elementField == nullptr)
+            noteUnknownField(elementName(), name);
         }
         return true;
       }
@@ -180,14 +177,14 @@ namespace input {
         ++m_arrayDepth;
         if (m_objectDepth == 1 && m_arrayDepth == 1) {
           m_elementIndex = 0;
-          m_section = sectionOf(m_rootKey);
+          m_section = sectionOf(m_rootField);
         }
         return true;
       }
 
       bool end_array()
       {
-        if (isInFieldArray() && m_elementKey == "path" && ((m_section == Section::Nodes && m_node.path.empty()) || (m_section == Section::States && m_state.path.empty())))
+        if (isInFieldArray() && isAt(ElementField::Path) && ((m_section == Section::Nodes && m_node.path.empty()) || (m_section == Section::States && m_state.path.empty())))
           throw std::runtime_error(fmt::format(FMT_STRING("Invalid JSON field {}s[{}].path: expected at least one module"), elementName(), m_elementIndex));
         --m_arrayDepth;
         if (atRoot())
@@ -206,22 +203,41 @@ namespace input {
         Edges
       };
 
-      static Section sectionOf(const std::string& rootKey)
+      static Section sectionOf(const FieldType<RootField>* field)
       {
-        if (rootKey == "nodes")
+        if (field == nullptr)
+          return Section::None;
+        switch (field->field) {
+        case RootField::Nodes:
           return Section::Nodes;
-        if (rootKey == "states")
+        case RootField::States:
           return Section::States;
-        if (rootKey == "edges")
+        case RootField::Edges:
           return Section::Edges;
-        return Section::None;
+        default:
+          return Section::None;
+        }
       }
+
+      // The fields of the elements in the arrays
+      enum class ElementField : std::uint8_t {
+        Id,
+        Node,
+        Name,
+        Weight,
+        Meta,
+        Path,
+        Source,
+        Target,
+        Layers
+      };
 
       bool atRoot() const { return m_objectDepth == 1 && m_arrayDepth == 0; }
       bool inElement() const { return m_objectDepth == 2; }
       // The value of a field of the element, and not of an object or an array in it
       bool isFieldValue() const { return m_objectDepth == 2 && m_arrayDepth == 1; }
       bool isInFieldArray() const { return m_objectDepth == 2 && m_arrayDepth == 2; }
+      bool isAt(ElementField field) const { return m_elementField != nullptr && m_elementField->field == field; }
 
       const char* elementName() const
       {
@@ -238,27 +254,27 @@ namespace input {
         return "";
       }
 
-      const FieldType* findElementField(const std::string& name) const
+      const FieldType<ElementField>* findElementField(const std::string& name) const
       {
-        static const FieldType nodeFields[] = {
-          { "id", ValueType::Number },
-          { "name", ValueType::String },
-          { "weight", ValueType::Number },
-          { "meta", ValueType::Number },
-          { "path", ValueType::Array },
+        static const FieldType<ElementField> nodeFields[] = {
+          { "id", ElementField::Id, ValueType::Number },
+          { "name", ElementField::Name, ValueType::String },
+          { "weight", ElementField::Weight, ValueType::Number },
+          { "meta", ElementField::Meta, ValueType::Number },
+          { "path", ElementField::Path, ValueType::Array },
         };
-        static const FieldType stateFields[] = {
-          { "id", ValueType::Number },
-          { "node", ValueType::Number },
-          { "name", ValueType::String },
-          { "weight", ValueType::Number },
-          { "path", ValueType::Array },
+        static const FieldType<ElementField> stateFields[] = {
+          { "id", ElementField::Id, ValueType::Number },
+          { "node", ElementField::Node, ValueType::Number },
+          { "name", ElementField::Name, ValueType::String },
+          { "weight", ElementField::Weight, ValueType::Number },
+          { "path", ElementField::Path, ValueType::Array },
         };
-        static const FieldType edgeFields[] = {
-          { "source", ValueType::Number },
-          { "target", ValueType::Number },
-          { "weight", ValueType::Number },
-          { "layers", ValueType::Array },
+        static const FieldType<ElementField> edgeFields[] = {
+          { "source", ElementField::Source, ValueType::Number },
+          { "target", ElementField::Target, ValueType::Number },
+          { "weight", ElementField::Weight, ValueType::Number },
+          { "layers", ElementField::Layers, ValueType::Array },
         };
         switch (m_section) {
         case Section::Nodes:
@@ -289,7 +305,7 @@ namespace input {
         const bool isItem = m_arrayDepth == 2;
         const auto expected = isItem ? ValueType::Number : m_elementField->type;
         if (type != expected)
-          throw std::runtime_error(fmt::format(FMT_STRING("Invalid JSON field {}s[{}].{}{}: expected {}, got {}"), elementName(), m_elementIndex, m_elementKey, isItem ? "[]" : "", describe(expected), describe(type)));
+          throw std::runtime_error(fmt::format(FMT_STRING("Invalid JSON field {}s[{}].{}{}: expected {}, got {}"), elementName(), m_elementIndex, m_elementField->name, isItem ? "[]" : "", describe(expected), describe(type)));
       }
 
       // Fields that have a meaning somewhere else in the format. Ignored, they would give another
@@ -317,7 +333,7 @@ namespace input {
       void onNumber(const Number& number)
       {
         checkValue(ValueType::Number);
-        if (!isFieldValue() && !(isInFieldArray() && (m_elementKey == "path" || m_elementKey == "layers")))
+        if (!isFieldValue() && !(isInFieldArray() && (isAt(ElementField::Path) || isAt(ElementField::Layers))))
           return;
         switch (m_section) {
         case Section::Nodes:
@@ -336,47 +352,47 @@ namespace input {
 
       void onNodeNumber(const Number& number)
       {
-        if (m_elementKey == "id") {
+        if (isAt(ElementField::Id)) {
           m_node.vertex.id = toId(number, "node id");
           m_node.hasId = true;
-        } else if (m_elementKey == "weight") {
+        } else if (isAt(ElementField::Weight)) {
           m_node.vertex.weight = toNodeWeight(number, "node weight");
           m_node.vertex.hasWeight = true;
-        } else if (m_elementKey == "meta") {
+        } else if (isAt(ElementField::Meta)) {
           m_node.meta = static_cast<int>(toUnsigned(number, "node meta", "a non-negative integer no greater than 2147483647", 0, maxCategory));
           m_node.hasMeta = true;
-        } else if (m_elementKey == "path" && isInFieldArray()) {
+        } else if (isAt(ElementField::Path) && isInFieldArray()) {
           m_node.path.push_back(toModule(number));
         }
       }
 
       void onStateNumber(const Number& number)
       {
-        if (m_elementKey == "id") {
+        if (isAt(ElementField::Id)) {
           m_state.parsed.node.id = toId(number, "state id");
           m_state.hasId = true;
-        } else if (m_elementKey == "node") {
+        } else if (isAt(ElementField::Node)) {
           m_state.parsed.node.physicalId = toUnsigned(number, "state physical node", "a non-negative integer");
           m_state.hasNode = true;
-        } else if (m_elementKey == "weight") {
+        } else if (isAt(ElementField::Weight)) {
           m_state.parsed.node.weight = toNodeWeight(number, "state weight");
           m_state.parsed.hasWeight = true;
-        } else if (m_elementKey == "path" && isInFieldArray()) {
+        } else if (isAt(ElementField::Path) && isInFieldArray()) {
           m_state.path.push_back(toModule(number));
         }
       }
 
       void onEdgeNumber(const Number& number)
       {
-        if (m_elementKey == "source") {
+        if (isAt(ElementField::Source)) {
           m_edge.link.source = toId(number, "edge source");
           m_edge.hasSource = true;
-        } else if (m_elementKey == "target") {
+        } else if (isAt(ElementField::Target)) {
           m_edge.link.target = toId(number, "edge target");
           m_edge.hasTarget = true;
-        } else if (m_elementKey == "weight") {
+        } else if (isAt(ElementField::Weight)) {
           m_edge.link.weight = number.value;
-        } else if (m_elementKey == "layers" && isInFieldArray()) {
+        } else if (isAt(ElementField::Layers) && isInFieldArray()) {
           m_edge.layers.push_back(toUnsigned(number, "layer id", "a non-negative integer"));
         }
       }
@@ -495,12 +511,12 @@ namespace input {
 
       std::size_t m_objectDepth = 0;
       std::size_t m_arrayDepth = 0;
-      std::string m_rootKey; // The last at the root
+      const FieldType<RootField>* m_rootField = nullptr; // Of the last key at the root
       Section m_section = Section::None;
 
       std::size_t m_elementIndex = 0; // In the array of the section
-      std::string m_elementKey; // The last of the element, and not of an object in it
-      const FieldType* m_elementField = nullptr; // Null if the format does not know the key
+      // Of the last key of the element, and not of an object in it. Null if the format does not know it.
+      const FieldType<ElementField>* m_elementField = nullptr;
       PendingNode m_node;
       PendingState m_state;
       PendingEdge m_edge;

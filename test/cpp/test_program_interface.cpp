@@ -12,7 +12,6 @@ infomap::OptionInfo optionInfo(char shortName, const std::string& longName)
   infomap::OptionInfo info;
   info.shortName = shortName;
   info.longName = longName;
-  info.group = "Core";
   return info;
 }
 

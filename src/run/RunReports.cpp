@@ -35,10 +35,9 @@ namespace {
 
   using Json = nlohmann::ordered_json;
 
-  // "-" is the standard output
   void writeReport(const std::string& path, const std::string& text, const Config& config)
   {
-    if (path == "-") {
+    if (isStandardOutput(path)) {
       Log::getOutputStream() << text;
       return;
     }

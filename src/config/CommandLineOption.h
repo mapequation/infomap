@@ -17,31 +17,46 @@
 #include <memory>
 #include <string>
 #include <type_traits>
-#include <unordered_map>
+#include <cstdint>
 #include <utility>
 #include <vector>
 
 namespace infomap {
 
-// The kinds of value that an option takes, as the help shows them
-struct ArgType {
-  static const std::string integer;
-  static const std::string number;
-  static const std::string string;
-  static const std::string path;
-  static const std::string probability;
-  static const std::string option;
-  static const std::string list;
-  static const std::unordered_map<std::string, char> toShort;
+// The kinds of value that an option takes
+enum class ArgType : std::uint8_t {
+  none,
+  integer,
+  number,
+  string,
+  path,
+  probability,
+  option,
+  list
 };
+
+// As the help shows it. Empty for none.
+const char* argTypeName(ArgType type);
+char argTypeLetter(ArgType type);
+
+// The parts of the help
+enum class OptionGroup : std::uint8_t {
+  About,
+  Input,
+  Algorithm,
+  Accuracy,
+  Output
+};
+
+const char* optionGroupName(OptionGroup group);
 
 // What an option is called and what the help tells about it
 struct OptionInfo {
   char shortName = '\0'; // Or none
   std::string longName;
   std::string description;
-  std::string argumentName; // The kind of value that it takes, see ArgType
-  std::string group;
+  ArgType argumentType = ArgType::none; // Of the value that it takes
+  OptionGroup group = OptionGroup::About;
   bool isAdvanced = false;
   bool hidden = false;
   bool requireArgument = false;

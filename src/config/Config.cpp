@@ -152,7 +152,7 @@ namespace {
                          "Implementation of the Infomap clustering algorithm based on the Map Equation (see www.mapequation.org)",
                          INFOMAP_VERSION);
 
-    api.setGroups({ "Input", "Algorithm", "Accuracy", "Output" });
+    api.setGroups({ OptionGroup::Input, OptionGroup::Algorithm, OptionGroup::Accuracy, OptionGroup::Output });
     api.setJsonParametersProvider(parameterCatalogJson);
 
     ParsedParameterSet staging;
@@ -254,6 +254,9 @@ Config Config::forSuperInfomap() const
 // parsedOptions has the long name, also of an option that was given by its short one
 bool Config::isOptionGiven(const std::string& longName) const
 {
+  const auto& catalog = parameterCatalog();
+  if (std::none_of(catalog.begin(), catalog.end(), [&longName](const ParameterSpec& parameter) { return parameter.longName == longName; }))
+    throw std::logic_error(fmt::format(FMT_STRING("There is no option --{}"), longName));
   return std::any_of(parsedOptions.begin(), parsedOptions.end(), [&longName](const ParsedOption& option) {
     return option.longName == longName && !option.negated;
   });

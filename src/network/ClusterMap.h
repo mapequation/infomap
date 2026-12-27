@@ -13,6 +13,7 @@
 #include "InitialPartition.h"
 #include "InputFile.h"
 
+#include <cstdint>
 #include <map>
 #include <string>
 
@@ -34,7 +35,14 @@ public:
 
   const TreePaths& treePaths() const noexcept { return m_treePaths; }
 
-  const std::string& extension() const noexcept { return m_extension; }
+  // Of the file that was read, by its extension
+  enum class Format : std::uint8_t {
+    None, // Before any read
+    Clu,
+    Tree // Also with links, as in a .ftree file
+  };
+
+  Format format() const noexcept { return m_format; }
 
   //! The file the last readClusterData() call parsed; empty before any read.
   const std::string& filename() const noexcept { return m_filename; }
@@ -47,7 +55,7 @@ private:
 
   PartitionRows m_partition;
   TreePaths m_treePaths;
-  std::string m_extension;
+  Format m_format = Format::None;
   std::string m_filename;
   InputIdentity m_identity;
 };

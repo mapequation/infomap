@@ -10,6 +10,7 @@
 #include "ConfigRules.h"
 #include "Config.h"
 #include "OutputFormats.h"
+#include "../utils/FileSystem.h"
 #include "../utils/FileURI.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
@@ -177,7 +178,7 @@ namespace {
     };
     const char* onStdout = nullptr;
     for (const auto& report : reports) {
-      if (report.path != "-")
+      if (!isStandardOutput(report.path))
         continue;
       if (onStdout != nullptr)
         throw std::runtime_error(fmt::format(FMT_STRING("{} - and {} - cannot both write to stdout"), onStdout, report.option));

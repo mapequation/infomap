@@ -24,23 +24,68 @@
 
 namespace infomap {
 
-const std::string ArgType::integer = "integer";
-const std::string ArgType::number = "number";
-const std::string ArgType::string = "string";
-const std::string ArgType::path = "path";
-const std::string ArgType::probability = "probability";
-const std::string ArgType::option = "option";
-const std::string ArgType::list = "list";
+const char* argTypeName(ArgType type)
+{
+  switch (type) {
+  case ArgType::none:
+    return "";
+  case ArgType::integer:
+    return "integer";
+  case ArgType::number:
+    return "number";
+  case ArgType::string:
+    return "string";
+  case ArgType::path:
+    return "path";
+  case ArgType::probability:
+    return "probability";
+  case ArgType::option:
+    return "option";
+  case ArgType::list:
+    return "list";
+  }
+  throw std::logic_error("Unknown type of option value");
+}
 
-const std::unordered_map<std::string, char> ArgType::toShort = {
-  { "integer", 'n' },
-  { "number", 'f' },
-  { "string", 's' },
-  { "path", 'p' },
-  { "probability", 'P' },
-  { "option", 'o' },
-  { "list", 'l' },
-};
+char argTypeLetter(ArgType type)
+{
+  switch (type) {
+  case ArgType::integer:
+    return 'n';
+  case ArgType::number:
+    return 'f';
+  case ArgType::string:
+    return 's';
+  case ArgType::path:
+    return 'p';
+  case ArgType::probability:
+    return 'P';
+  case ArgType::option:
+    return 'o';
+  case ArgType::list:
+    return 'l';
+  case ArgType::none:
+    break;
+  }
+  throw std::logic_error("An option without a value has no letter for its type");
+}
+
+const char* optionGroupName(OptionGroup group)
+{
+  switch (group) {
+  case OptionGroup::About:
+    return "About";
+  case OptionGroup::Input:
+    return "Input";
+  case OptionGroup::Algorithm:
+    return "Algorithm";
+  case OptionGroup::Accuracy:
+    return "Accuracy";
+  case OptionGroup::Output:
+    return "Output";
+  }
+  throw std::logic_error("Unknown group of options");
+}
 
 namespace {
 
@@ -164,9 +209,9 @@ namespace {
       return option.requireArgument ? fmt::format(FMT_STRING("<{}>"), kind) : option.incrementalArgument ? "[+]"
                                                                                                          : "   ";
     };
-    const auto shortKind = option.requireArgument ? std::string(1, ArgType::toShort.at(option.argumentName)) : std::string();
+    const auto shortKind = option.requireArgument ? std::string(1, argTypeLetter(option.argumentType)) : std::string();
     const auto shortOption = option.shortName != '\0' ? fmt::format(FMT_STRING("  -{}{}"), option.shortName, value(shortKind)) : std::string(7, ' ');
-    return fmt::format(FMT_STRING("{} --{} {}"), shortOption, option.longName, value(option.argumentName));
+    return fmt::format(FMT_STRING("{} --{} {}"), shortOption, option.longName, value(argTypeName(option.argumentType)));
   }
 
   OptionInfo aboutOption(char shortName, std::string longName, std::string description)
@@ -175,7 +220,7 @@ namespace {
     info.shortName = shortName;
     info.longName = std::move(longName);
     info.description = std::move(description);
-    info.group = "About";
+    info.group = OptionGroup::About;
     return info;
   }
 
@@ -207,8 +252,8 @@ ProgramInterface::ProgramInterface(std::string name, std::string shortDescriptio
   addOption(std::make_unique<FlagOption>(m_displayVersion, aboutOption('V', "version", "Display program version information.")));
 
   auto completion = aboutOption('\0', "completion", "Print shell completion script for bash or zsh.");
-  completion.argumentName = ArgType::option;
-  completion.choices = { "bash", "zsh" };
+  completion.argumentType = ArgType::option;
+  completion.choices = completionShells();
   addOption(std::make_unique<ValueOption<std::string>>(m_completionShell, completion));
 
   auto printJsonParameters = aboutOption('\0', "print-json-parameters", "Print Infomap parameters in JSON.");
@@ -251,18 +296,17 @@ std::string ProgramInterface::optionsText(bool showAdvanced) const
     return text;
   }
 
-  const auto addGroup = [&](const std::string& group) {
-    text += fmt::format(FMT_STRING("\n{}\n{}\n"), group, std::string(group.length(), '-'));
+  const auto addGroup = [&](OptionGroup group) {
+    const std::string name = optionGroupName(group);
+    text += fmt::format(FMT_STRING("\n{}\n{}\n"), name, std::string(name.length(), '-'));
     for (const auto& option : m_options) {
       if (option->group == group)
         addOption(*option);
     }
   };
-  addGroup("About");
-  for (const auto& group : m_groups) {
-    if (group != "About")
-      addGroup(group);
-  }
+  addGroup(OptionGroup::About);
+  for (const auto group : m_groups)
+    addGroup(group);
   return text;
 }
 
@@ -281,15 +325,6 @@ std::string ProgramInterface::versionText() const
   return programLine() + (features.empty() ? "" : "Features: " + io::stringify(features, ", ") + "\n") + "See www.mapequation.org for terms of use.\n";
 }
 
-std::string ProgramInterface::completionScript() const
-{
-  if (m_completionShell == "bash")
-    return bashCompletion(m_options);
-  if (m_completionShell == "zsh")
-    return zshCompletion(m_options);
-  throw std::runtime_error(fmt::format(FMT_STRING("Unsupported completion shell '{}'. Supported shells: bash, zsh."), m_completionShell));
-}
-
 std::string ProgramInterface::jsonParameters() const
 {
   if (!m_jsonParametersProvider)
@@ -304,7 +339,7 @@ void ProgramInterface::answerAndExit() const
   else if (m_displayVersion)
     Log() << versionText();
   else if (!m_completionShell.empty())
-    Log() << completionScript();
+    Log() << completionScript(m_completionShell, m_options);
   else
     Log() << jsonParameters();
   throw CleanExit {};
@@ -404,11 +439,11 @@ std::vector<ParsedOption> ProgramInterface::getUsedOptionArguments() const
           opt.shortName,
           opt.longName,
           opt.description,
-          opt.group,
+          optionGroupName(opt.group),
           opt.isAdvanced,
           opt.requireArgument,
           opt.incrementalArgument,
-          opt.argumentName,
+          argTypeName(opt.argumentType),
           opt.negated,
           opt.value(),
       });
