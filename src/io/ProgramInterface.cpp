@@ -44,7 +44,6 @@ namespace {
 
   using ShortOptionMap = std::map<char, Option*>;
   using LongOptionMap = std::map<std::string, Option*>;
-  using NonOptionArguments = std::deque<std::unique_ptr<TargetBase>>;
 
   struct OptionLookup {
     ShortOptionMap shortOptions;
@@ -95,7 +94,7 @@ namespace {
     }
 
     auto& opt = *it->second;
-    if (!opt.requireArgument || opt.incrementalArgument) {
+    if (!opt.requireArgument) {
       opt.set(flagValue);
       return;
     }
@@ -118,7 +117,7 @@ namespace {
         throw std::runtime_error(fmt::format(FMT_STRING("Unrecognized option: '-{}'"), optionName));
 
       auto& opt = *it->second;
-      if (!opt.requireArgument || opt.incrementalArgument) {
+      if (!opt.requireArgument) {
         opt.set(true);
         continue;
       }
@@ -139,22 +138,20 @@ namespace {
     }
   }
 
-  void parseNonOptionArguments(std::deque<std::string>& nonOpts, NonOptionArguments& nonOptionArguments, unsigned int numRequiredArguments)
+  // The list gets the values that are left when each of the other arguments has one
+  void storeArguments(const std::vector<std::string>& values, const std::vector<PositionalArgument>& arguments, bool haveListArgument)
   {
-    if (nonOpts.size() < numRequiredArguments)
+    const auto numSingle = arguments.size() - (haveListArgument ? 1 : 0);
+    if (values.size() < numSingle)
       throw std::runtime_error("Missing required arguments.");
+    if (values.size() > numSingle && !haveListArgument)
+      throw std::runtime_error("Too many arguments.");
 
-    unsigned int i = 0;
-    auto numVectorArguments = nonOpts.size() - (nonOptionArguments.size() - 1);
-    while (!nonOpts.empty()) {
-      std::string arg = nonOpts.front();
-      nonOpts.pop_front();
-      if (nonOptionArguments[i]->isOptionalVector && numVectorArguments == 0)
-        ++i;
-      if (!nonOptionArguments[i]->parse(arg))
-        throw std::runtime_error("Argument error.");
-      if (!nonOptionArguments[i]->isOptionalVector || --numVectorArguments == 0)
-        ++i;
+    auto value = values.begin();
+    for (const auto& argument : arguments) {
+      const auto numValues = argument.isList ? values.size() - numSingle : 1;
+      for (std::size_t i = 0; i < numValues; ++i)
+        argument.store(*value++);
     }
   }
 
@@ -168,6 +165,16 @@ namespace {
     const auto shortKind = option.requireArgument ? std::string(1, ArgType::toShort.at(option.argumentName)) : std::string();
     const auto shortOption = option.shortName != '\0' ? fmt::format(FMT_STRING("  -{}{}"), option.shortName, value(shortKind)) : std::string(7, ' ');
     return fmt::format(FMT_STRING("{} --{} {}"), shortOption, option.longName, value(option.argumentName));
+  }
+
+  OptionInfo aboutOption(char shortName, std::string longName, std::string description)
+  {
+    OptionInfo info;
+    info.shortName = shortName;
+    info.longName = std::move(longName);
+    info.description = std::move(description);
+    info.group = "About";
+    return info;
   }
 
   // What a script can tell from the exit status. An interrupted run has none of its own on
@@ -194,21 +201,26 @@ ProgramInterface::ProgramInterface(std::string name, std::string shortDescriptio
       m_shortProgramDescription(std::move(shortDescription)),
       m_programVersion(std::move(version))
 {
-  addIncrementalOptionArgument(m_displayHelp, 'h', "help", "Prints this help message. Use -hh to show advanced options.", "About");
-  addOptionArgument(m_displayVersion, 'V', "version", "Display program version information.", "About");
-  addOptionArgument(m_completionShell, "completion", "Print shell completion script for bash or zsh.", ArgType::option, "About").setChoices({ "bash", "zsh" });
-  addOptionArgument(m_printJsonParameters, "print-json-parameters", "Print Infomap parameters in JSON.", "About").setHidden(true);
+  addOption(std::make_unique<CounterOption>(m_displayHelp, aboutOption('h', "help", "Prints this help message. Use -hh to show advanced options.")));
+  addOption(std::make_unique<FlagOption>(m_displayVersion, aboutOption('V', "version", "Display program version information.")));
+
+  auto completion = aboutOption('\0', "completion", "Print shell completion script for bash or zsh.");
+  completion.argumentName = ArgType::option;
+  completion.choices = { "bash", "zsh" };
+  addOption(std::make_unique<ValueOption<std::string>>(m_completionShell, completion));
+
+  auto printJsonParameters = aboutOption('\0', "print-json-parameters", "Print Infomap parameters in JSON.");
+  printJsonParameters.hidden = true;
+  addOption(std::make_unique<FlagOption>(m_printJsonParameters, printJsonParameters));
 }
 
 std::string ProgramInterface::helpText(bool showAdvanced) const
 {
   std::string text = fmt::format(FMT_STRING("Name:\n        {} - {}\n\nUsage:\n        {}"), m_programName, m_shortProgramDescription, m_executableName);
   std::string arguments;
-  for (const auto& argument : m_nonOptionArguments) {
-    if (argument->isAdvanced && !showAdvanced)
-      continue;
-    text += " " + argument->variableName;
-    arguments += fmt::format(FMT_STRING("\n[{}]\n    {}\n"), argument->variableName, argument->description);
+  for (const auto& argument : m_arguments) {
+    text += " " + argument.name;
+    arguments += fmt::format(FMT_STRING("\n[{}]\n    {}\n"), argument.name, argument.description);
   }
   text += " [options]\n" + arguments + "\n[options]\n" + optionsText(showAdvanced) + exitStatusText() + "\n";
   return text;
@@ -217,7 +229,7 @@ std::string ProgramInterface::helpText(bool showAdvanced) const
 std::string ProgramInterface::optionsText(bool showAdvanced) const
 {
   std::string::size_type width = 0;
-  for (const auto& option : m_optionArguments)
+  for (const auto& option : m_options)
     width = std::max(width, optionSyntax(*option).length());
 
   std::string text;
@@ -225,21 +237,21 @@ std::string ProgramInterface::optionsText(bool showAdvanced) const
     if (option.isAdvanced && !showAdvanced)
       return;
     text += fmt::format(FMT_STRING("{:<{}}   {}"), optionSyntax(option), width, option.description);
-    const auto defaultValue = option.printNumericValue();
+    const auto defaultValue = option.numericValue();
     if (!defaultValue.empty())
       text += fmt::format(FMT_STRING(" (Default: {})"), defaultValue);
     text += '\n';
   };
 
   if (m_groups.empty()) {
-    for (const auto& option : m_optionArguments)
+    for (const auto& option : m_options)
       addOption(*option);
     return text;
   }
 
   const auto addGroup = [&](const std::string& group) {
     text += fmt::format(FMT_STRING("\n{}\n{}\n"), group, std::string(group.length(), '-'));
-    for (const auto& option : m_optionArguments) {
+    for (const auto& option : m_options) {
       if (option->group == group)
         addOption(*option);
     }
@@ -270,20 +282,17 @@ std::string ProgramInterface::versionText() const
 std::string ProgramInterface::completionScript() const
 {
   if (m_completionShell == "bash")
-    return bashCompletion(m_optionArguments);
+    return bashCompletion(m_options);
   if (m_completionShell == "zsh")
-    return zshCompletion(m_optionArguments);
+    return zshCompletion(m_options);
   throw std::runtime_error(fmt::format(FMT_STRING("Unsupported completion shell '{}'. Supported shells: bash, zsh."), m_completionShell));
 }
 
 std::string ProgramInterface::jsonParameters() const
 {
-  auto parameters = m_jsonParameters;
-  if (parameters.empty() && m_jsonParametersProvider)
-    parameters = m_jsonParametersProvider();
-  if (parameters.empty())
+  if (!m_jsonParametersProvider)
     throw std::runtime_error("JSON parameter metadata is not configured for this ProgramInterface.");
-  return parameters;
+  return m_jsonParametersProvider();
 }
 
 void ProgramInterface::answerAndExit() const
@@ -302,10 +311,8 @@ void ProgramInterface::answerAndExit() const
 void ProgramInterface::rejectArguments(const std::string& reason) const
 {
   std::string usage = programLine() + "Usage: " + m_executableName;
-  for (const auto& argument : m_nonOptionArguments) {
-    if (!argument->isAdvanced)
-      usage += " " + argument->variableName;
-  }
+  for (const auto& argument : m_arguments)
+    usage += " " + argument.name;
   usage += " [options]. Run with option '-h' for more information.\n";
 
   // The caller prints the hint, or leaves it out when the log is silenced
@@ -364,9 +371,9 @@ std::string quoteArgument(const std::string& arg)
 
 void ProgramInterface::parseArgs(const std::string& args)
 {
-  const auto optionLookup = buildOptionLookup(m_optionArguments);
+  const auto optionLookup = buildOptionLookup(m_options);
   try {
-    std::deque<std::string> nonOpts;
+    std::vector<std::string> arguments;
     const auto flags = splitArguments(args);
     for (unsigned int i = 0; i < flags.size(); ++i) {
       const std::string& arg = flags[i];
@@ -374,7 +381,7 @@ void ProgramInterface::parseArgs(const std::string& args)
         throw std::runtime_error(fmt::format(FMT_STRING("Illegal argument '{}'"), arg));
 
       if (arg[0] != '-')
-        nonOpts.push_back(arg);
+        arguments.push_back(arg);
       else if (arg[1] == '-')
         parseLongOption(arg, optionLookup.longOptions, flags, i);
       else
@@ -383,7 +390,7 @@ void ProgramInterface::parseArgs(const std::string& args)
       if (asksForAnswer())
         answerAndExit();
     }
-    parseNonOptionArguments(nonOpts, m_nonOptionArguments, numRequiredArguments());
+    storeArguments(arguments, m_arguments, m_haveListArgument);
   } catch (std::exception& e) {
     rejectArguments(e.what());
   }
@@ -392,9 +399,9 @@ void ProgramInterface::parseArgs(const std::string& args)
 std::vector<ParsedOption> ProgramInterface::getUsedOptionArguments() const
 {
   std::vector<ParsedOption> opts;
-  for (const auto& optionArgument : m_optionArguments) {
+  for (const auto& optionArgument : m_options) {
     auto& opt = *optionArgument;
-    if (opt.used && opt.longName != "negate-next") {
+    if (opt.used) {
       opts.push_back({
           opt.shortName,
           opt.longName,
@@ -405,7 +412,7 @@ std::vector<ParsedOption> ProgramInterface::getUsedOptionArguments() const
           opt.incrementalArgument,
           opt.argumentName,
           opt.negated,
-          opt.printValue(),
+          opt.value(),
       });
     }
   }

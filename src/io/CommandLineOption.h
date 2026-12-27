@@ -13,8 +13,8 @@
 #include "../utils/convert.h"
 
 #include <deque>
+#include <functional>
 #include <memory>
-#include <ostream>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -34,179 +34,122 @@ struct ArgType {
   static const std::unordered_map<std::string, char> toShort;
 };
 
-/**
- * An option of the command line. This one only tells whether it was used, and those below also
- * write its value to the setting that it stands for.
- */
-struct Option {
-  Option(char shortName_, std::string longName_, std::string desc, std::string group_, bool isAdvanced_, bool requireArgument_ = false, std::string argName = "")
-      : shortName(shortName_),
-        longName(std::move(longName_)),
-        description(std::move(desc)),
-        group(std::move(group_)),
-        isAdvanced(isAdvanced_),
-        requireArgument(requireArgument_),
-        incrementalArgument(false),
-        argumentName(std::move(argName)) {}
-
-  virtual ~Option() = default;
-
-  Option(const Option&) = default;
-  Option& operator=(const Option&) = default;
-  Option(Option&&) = default;
-  Option& operator=(Option&&) = default;
-
-  virtual bool parse(std::string const&)
-  {
-    used = true;
-    return true;
-  }
-
-  virtual void set(bool value)
-  {
-    used = true;
-    negated = !value;
-  }
-
-  Option& setHidden(bool value)
-  {
-    hidden = value;
-    return *this;
-  }
-
-  Option& setChoices(std::vector<std::string> values)
-  {
-    choices = std::move(values);
-    return *this;
-  }
-
-  virtual std::ostream& printValue(std::ostream& out) const { return out; }
-  virtual std::string printValue() const { return ""; }
-  virtual std::string printNumericValue() const { return ""; }
-
-  friend std::ostream& operator<<(std::ostream& out, const Option& option)
-  {
-    out << option.longName;
-    if (option.requireArgument) {
-      out << " = ";
-      option.printValue(out);
-    }
-    return out;
-  }
-
-  char shortName;
+// What an option is called and what the help tells about it
+struct OptionInfo {
+  char shortName = '\0'; // Or none
   std::string longName;
   std::string description;
+  std::string argumentName; // The kind of value that it takes, see ArgType
   std::string group;
-  bool isAdvanced;
-  bool requireArgument;
-  bool incrementalArgument;
-  std::string argumentName;
+  bool isAdvanced = false;
   bool hidden = false;
-  bool used = false;
-  bool negated = false;
+  bool requireArgument = false;
+  bool incrementalArgument = false; // Counts how many times it is given
   std::vector<std::string> choices;
 };
 
-struct IncrementalOption : Option {
-  IncrementalOption(unsigned int& target_, char shortName_, std::string longName_, std::string desc, std::string group_, bool isAdvanced_)
-      : Option(shortName_, std::move(longName_), std::move(desc), std::move(group_), isAdvanced_, false), target(target_)
-  {
-    incrementalArgument = true;
-  }
+/**
+ * An option of the command line. Those below write its value to the setting that it stands for.
+ */
+struct Option : OptionInfo {
+  explicit Option(OptionInfo info) : OptionInfo(std::move(info)) {}
+  virtual ~Option() = default;
 
-  bool parse(std::string const& value) override
-  {
-    Option::parse(value);
-    return ++target;
-  }
+  Option(const Option&) = delete;
+  Option& operator=(const Option&) = delete;
+
+  // Give an option that takes a value this one. Returns false if the option can not have it.
+  virtual bool parse(const std::string& value) = 0;
+
+  // Switch an option that takes no value on, or off with --no- before its name
+  virtual void set(bool value) = 0;
+
+  virtual std::string value() const = 0;
+
+  // The value, for the help to show as the default
+  virtual std::string numericValue() const { return ""; }
+
+  bool used = false;
+  bool negated = false;
+};
+
+class FlagOption : public Option {
+public:
+  FlagOption(bool& target, OptionInfo info) : Option(std::move(info)), m_target(target) {}
+
+  bool parse(const std::string&) override { return false; }
 
   void set(bool value) override
   {
-    Option::set(value);
-    if (value) {
-      ++target;
-    } else if (target > 0) {
-      --target;
-    }
+    used = true;
+    negated = !value;
+    m_target = value;
   }
 
-  std::ostream& printValue(std::ostream& out) const override { return out << target; }
-  std::string printValue() const override { return io::stringify(target); }
+  std::string value() const override { return io::stringify(m_target); }
 
-  unsigned int& target;
+private:
+  bool& m_target;
 };
 
-template <typename T>
-struct ArgumentOption : Option {
-  ArgumentOption(T& target_, char shortName_, std::string longName_, std::string desc, std::string group_, bool isAdvanced_, std::string argName)
-      : Option(shortName_, std::move(longName_), std::move(desc), std::move(group_), isAdvanced_, true, std::move(argName)), target(target_) {}
+class CounterOption : public Option {
+public:
+  CounterOption(unsigned int& target, OptionInfo info) : Option(std::move(info)), m_target(target) { incrementalArgument = true; }
 
-  bool parse(std::string const& value) override
-  {
-    Option::parse(value);
-    return io::stringToValue(value, target);
-  }
-
-  std::string printValue() const override { return io::stringify(target); }
-  std::ostream& printValue(std::ostream& out) const override { return out << target; }
-  std::string printNumericValue() const override { return TypeInfo<T>::isNumeric() ? printValue() : ""; }
-
-  T& target;
-};
-
-template <typename T>
-struct LowerBoundArgumentOption : ArgumentOption<T> {
-  LowerBoundArgumentOption(T& target_, char shortName_, std::string longName_, std::string desc, std::string group_, bool isAdvanced_, std::string argName, T minValue_)
-      : ArgumentOption<T>(target_, shortName_, std::move(longName_), std::move(desc), std::move(group_), isAdvanced_, std::move(argName)), minValue(minValue_) {}
-
-  bool parse(std::string const& value) override
-  {
-    auto ok = ArgumentOption<T>::parse(value);
-    if (ArgumentOption<T>::target < minValue) return false;
-    return ok;
-  }
-
-  T minValue;
-};
-
-template <typename T>
-struct LowerUpperBoundArgumentOption : LowerBoundArgumentOption<T> {
-  LowerUpperBoundArgumentOption(T& target_, char shortName_, std::string longName_, std::string desc, std::string group_, bool isAdvanced_, std::string argName, T minValue_, T maxValue_)
-      : LowerBoundArgumentOption<T>(target_, shortName_, std::move(longName_), std::move(desc), std::move(group_), isAdvanced_, std::move(argName), minValue_), maxValue(maxValue_) {}
-
-  bool parse(std::string const& value) override
-  {
-    auto ok = LowerBoundArgumentOption<T>::parse(value);
-    if (LowerBoundArgumentOption<T>::target > maxValue) return false;
-    return ok;
-  }
-
-  T maxValue;
-};
-
-template <>
-struct ArgumentOption<bool> : Option {
-  ArgumentOption(bool& target_, char shortName_, std::string longName_, std::string desc, std::string group_, bool isAdvanced_)
-      : Option(shortName_, std::move(longName_), std::move(desc), std::move(group_), isAdvanced_, false), target(target_) {}
-
-  bool parse(std::string const& value) override
-  {
-    Option::parse(value);
-    return target = true;
-  }
+  bool parse(const std::string&) override { return false; }
 
   void set(bool value) override
   {
-    Option::set(value);
-    target = value;
+    used = true;
+    negated = !value;
+    if (value)
+      ++m_target;
+    else if (m_target > 0)
+      --m_target;
   }
 
-  std::ostream& printValue(std::ostream& out) const override { return out << target; }
-  std::string printValue() const override { return io::stringify(target); }
-  std::string printNumericValue() const override { return ""; }
+  std::string value() const override { return io::stringify(m_target); }
 
-  bool& target;
+private:
+  unsigned int& m_target;
+};
+
+template <typename T>
+class ValueOption : public Option {
+public:
+  ValueOption(T& target, OptionInfo info) : Option(std::move(info)), m_target(target) { requireArgument = true; }
+
+  bool parse(const std::string& value) override
+  {
+    used = true;
+    return io::stringToValue(value, m_target);
+  }
+
+  void set(bool) override { used = true; }
+
+  std::string value() const override { return io::stringify(m_target); }
+  std::string numericValue() const override { return TypeInfo<T>::isNumeric() ? value() : ""; }
+
+protected:
+  T& m_target;
+};
+
+template <typename T>
+class BoundedOption : public ValueOption<T> {
+public:
+  BoundedOption(T& target, OptionInfo info, const T& min) : ValueOption<T>(target, std::move(info)), m_min(min) {}
+  BoundedOption(T& target, OptionInfo info, const T& min, const T& max) : ValueOption<T>(target, std::move(info)), m_min(min), m_max(max), m_haveMax(true) {}
+
+  bool parse(const std::string& value) override
+  {
+    const T& target = this->m_target;
+    return ValueOption<T>::parse(value) && !(target < m_min) && !(m_haveMax && target > m_max);
+  }
+
+private:
+  T m_min;
+  T m_max {};
+  bool m_haveMax = false;
 };
 
 using Options = std::deque<std::unique_ptr<Option>>;
@@ -214,57 +157,11 @@ using Options = std::deque<std::unique_ptr<Option>>;
 /**
  * An argument that is known by its position and not by a name, as the network file is.
  */
-struct TargetBase {
-  TargetBase(std::string variableName_, std::string desc, std::string group_, bool isAdvanced_)
-      : variableName(std::move(variableName_)), description(std::move(desc)), group(std::move(group_)), isOptionalVector(false), isAdvanced(isAdvanced_) {}
-
-  virtual ~TargetBase() = default;
-
-  TargetBase(const TargetBase&) = default;
-  TargetBase& operator=(const TargetBase&) = default;
-  TargetBase(TargetBase&&) = default;
-  TargetBase& operator=(TargetBase&&) = default;
-
-  virtual bool parse(std::string const& value) = 0;
-
-  std::string variableName;
+struct PositionalArgument {
+  std::string name;
   std::string description;
-  std::string group;
-  bool isOptionalVector = false;
-  bool isAdvanced;
-};
-
-template <typename T>
-struct Target : TargetBase {
-  Target(T& target_, std::string variableName_, std::string desc, std::string group_, bool isAdvanced_)
-      : TargetBase(std::move(variableName_), std::move(desc), std::move(group_), isAdvanced_), target(target_) {}
-
-  bool parse(std::string const& value) override
-  {
-    return io::stringToValue(value, target);
-  }
-
-  T& target;
-};
-
-template <typename T>
-struct OptionalTargets : TargetBase {
-  OptionalTargets(std::vector<T>& target, std::string variableName, std::string desc, std::string group, bool isAdvanced)
-      : TargetBase(std::move(variableName), std::move(desc), std::move(group), isAdvanced), targets(target)
-  {
-    isOptionalVector = true;
-  }
-
-  bool parse(std::string const& value) override
-  {
-    T target;
-    bool ok = io::stringToValue(value, target);
-    if (ok)
-      targets.push_back(target);
-    return ok;
-  }
-
-  std::vector<T>& targets;
+  bool isList = false; // Takes any number of arguments, also none
+  std::function<void(const std::string&)> store;
 };
 
 } // namespace infomap
