@@ -135,7 +135,7 @@ describe("infomap-network authoring types stay in sync with the schema", () => {
       edges: { type: "array", items: { $ref: "#/$defs/standardEdge" } },
     };
     const expected = schemaFields(schema, { ...schema, properties }, names);
-    const type = source.match(/InfomapNetworkJsonType =\s*\|([^;]*);/)?.[1];
+    const type = source.match(/InfomapNetworkJsonType =\s*\|?([^;]*);/)?.[1];
 
     const actual = tsFields(source, "InfomapNetworkJson");
     expect(actual["type?"]).toBe("InfomapNetworkJsonType");
