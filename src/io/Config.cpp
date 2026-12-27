@@ -193,7 +193,7 @@ namespace {
       throw std::runtime_error("--lossy requires undirected flow");
     // No input check here, deliberately. This function runs during flag parsing, before
     // any file is opened: `stateInput`/`multilayerInput` are set by
-    // configureNetworkMode() when the network is READ, and no CLI option sets them
+    // classifyNetwork() when the network is READ, and no CLI option sets them
     // (`additionalInput` is library-only -- a SWIG property with no CLI binding). An
     // earlier cut rejected those three fields here and could never fire from the CLI.
     // The rejection that actually fires is in InfomapBase::initOptimizer(), where the

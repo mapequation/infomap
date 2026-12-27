@@ -954,7 +954,7 @@ TEST_CASE("Output preflight protects the input against the _states artifacts [fa
 
 TEST_CASE("Output preflight follows state output across the write phases [fast][core][config][output]")
 {
-  // Config::stateOutput is set by configureNetworkMode(), which now runs before
+  // Config::stateOutput is set by classifyNetwork(), which now runs before
   // every write phase, so one classification names every network artifact. It used
   // to run after the BeforeFlow write: the Pajek dump then kept the first-order
   // name on higher-order input, where it collided with an input the run had no
@@ -986,7 +986,7 @@ TEST_CASE("Output preflight follows state output across the write phases [fast][
 
   // A library caller can set stateOutput itself -- it is public, and the Python and
   // R bindings expose a setter. The classification only ever turns it on, never off,
-  // so the caller's value survives configureNetworkMode() and reaches the writer.
+  // so the caller's value survives classifyNetwork() and reaches the writer.
   // The plan has to carry it, not force the phase to first-order.
   const auto pajekWithStateOutput = [](Config& c) {
     c.printPajekNetwork = true;

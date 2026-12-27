@@ -25,7 +25,7 @@ namespace detail {
   // Divide by the sum, unless it is zero or not finite: such a total has no meaningful
   // normalization. Leaving the vector untouched keeps the degenerate state recognizable (an
   // all-zero distribution) instead of turning every entry into NaN, and
-  // InfomapBase::RunSession::checkFlowPostCondition -- run after initNetwork on the run
+  // checkFlow() in the run -- run after initNetwork on the run
   // path -- reports it with context.
   inline void normalize(std::vector<double>& v, const double sum) noexcept
   {

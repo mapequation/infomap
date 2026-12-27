@@ -312,7 +312,7 @@ def make_multilayer_workdir(path: Path) -> Path:
 def test_pajek_dump_of_a_higher_order_network_is_named_and_labelled_for_it(
     infomap_bin, work
 ):
-    # The BeforeFlow artifacts used to be written before configureNetworkMode(),
+    # The BeforeFlow artifacts used to be written before classifyNetwork(),
     # so the Pajek dump of a higher-order network was named `<out-name>.net` --
     # the `_states_as_physical` variant was unreachable from a run -- and declared
     # `*Edges` while the run had already expanded the links to directed. Both came
@@ -432,10 +432,10 @@ def test_headers_record_the_trial_offset_of_a_shard(infomap_bin, work):
 
 def test_every_artifact_records_the_same_base_seed(infomap_bin, work):
     # The serial loop moves Config::seedToRandomNumberGenerator to the current trial's
-    # seed and only gives it back when the loop ends, while updateBestResult writes the
+    # seed and only gives it back when the loop ends, while keepBestTrial writes the
     # aggregate artifact from inside the loop. A header reading the live field recorded
     # 42, 43, 44 across the per-trial files, and the aggregate kept the last trial's
-    # seed whenever the best trial was the last -- restoreBestResult then rewrites
+    # seed whenever the best trial was the last -- restoreBestTrial then rewrites
     # nothing. One stable meaning instead: every artifact carries the run's base seed,
     # and a trial's own seed is base + offset + (trial - 1), with the trial in the
     # filename.
