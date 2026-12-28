@@ -172,11 +172,11 @@ double PartitionSearch::calcCodelengthOnTree(InfoNode& root, bool includeRoot) c
 {
   double totalCodelength = 0.0;
   // Calculate enter/exit flow (assuming 0 by default)
-  for (auto& node : root.infomapTree()) {
-    if (node.isLeaf() || (!includeRoot && node.isRoot()))
+  for (InfoNode& module : root.modules()) {
+    if (!includeRoot && module.isRoot())
       continue;
-    node.codelength = calcCodelength(node);
-    totalCodelength += node.codelength;
+    module.codelength = calcCodelength(module);
+    totalCodelength += module.codelength;
   }
   // Added to the total only, never written into a node's codelength: the term
   // belongs to the partition, and the two callers that pass includeRoot=false do

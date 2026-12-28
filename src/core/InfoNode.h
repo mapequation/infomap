@@ -456,6 +456,15 @@ public:
 
   const_infomap_iterator_wrapper infomapTree(unsigned int maxClusterLevel = std::numeric_limits<unsigned int>::max()) const noexcept { return { { this, static_cast<int>(maxClusterLevel) }, { nullptr } }; }
 
+#ifndef SWIG
+  // This module and those below it, without the leaf nodes
+  ModuleIterator<InfoNode*> begin_modules() noexcept { return { this }; }
+
+  ModuleIterator<InfoNode const*> begin_modules() const noexcept { return { this }; }
+
+  IterWrapper<ModuleIterator<InfoNode*>> modules() noexcept { return { { this }, { nullptr } }; }
+#endif
+
   // ---------------------------- Graph iterators ----------------------------
 
   edge_iterator begin_outEdge() noexcept { return m_edges.beginOut(); }

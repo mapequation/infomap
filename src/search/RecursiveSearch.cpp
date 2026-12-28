@@ -86,7 +86,7 @@ namespace {
   {
     ModulesToSearch bottom;
     bottom.level = 0;
-    for (auto it = root.begin_tree(); !it.isEnd(); ++it) {
+    for (auto it = root.begin_modules(); !it.isEnd(); ++it) {
       if (!it->isLeafModule())
         continue;
       bottom.modules.push_back(it.current());

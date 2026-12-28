@@ -176,6 +176,50 @@ private:
 };
 
 /**
+ * Pre processing depth first iterator over the modules, the root with them. It does not read the
+ * leaf nodes, which are most of a tree. A module has either modules or leaf nodes as children.
+ */
+template <typename NodePointerType>
+class ModuleIterator : public NodeIteratorBase<NodePointerType> {
+  using Base = NodeIteratorBase<NodePointerType>;
+  using Base::m_current;
+  using Base::m_root;
+
+  unsigned int m_depth = 0;
+
+public:
+  using iterator_category = std::forward_iterator_tag;
+
+  ModuleIterator() = default;
+
+  ModuleIterator(NodePointerType root) : Base(root, root == nullptr || root->isLeaf() ? nullptr : root) {}
+
+  unsigned int depth() const { return m_depth; }
+
+  ModuleIterator& operator++()
+  {
+    if (!m_current->isLeafModule()) {
+      m_current = m_current->firstChild();
+      ++m_depth;
+      return *this;
+    }
+    while (m_current != m_root && m_current->next() == nullptr) {
+      m_current = m_current->parent();
+      --m_depth;
+    }
+    m_current = m_current == m_root ? nullptr : m_current->next();
+    return *this;
+  }
+
+  ModuleIterator operator++(int)
+  {
+    ModuleIterator copy(*this);
+    ++(*this);
+    return copy;
+  }
+};
+
+/**
  * Post processing depth first iterator, with the root as the last node
  */
 template <typename NodePointerType>

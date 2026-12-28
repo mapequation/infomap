@@ -113,14 +113,14 @@ namespace {
   {
     // Every child counts, since the branches of the tree can differ in depth
     const auto isModuleOfLeafModules = [](const InfoNode& module) {
-      return !module.isLeaf() && std::all_of(module.begin_child(), module.end_child(), [](const InfoNode& child) { return child.isLeafModule(); });
+      return std::all_of(module.begin_child(), module.end_child(), [](const InfoNode& child) { return child.isLeafModule(); });
     };
 
     double codelengthBefore = 0.0;
     double codelengthAfter = 0.0;
     {
       Log::ScopedSilentRestore restoreSilent(search.isMainSearch() && !Log::isThreadMuted());
-      for (InfoNode& module : search.root().infomapTree()) {
+      for (InfoNode& module : search.root().modules()) {
         if (!isModuleOfLeafModules(module))
           continue;
         codelengthBefore += module.codelength;

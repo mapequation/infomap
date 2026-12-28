@@ -66,10 +66,8 @@ namespace {
 
   void aggregateNodeFlow(PartitionSearch& search)
   {
-    for (InfoNode& node : search.root().infomapTree()) {
-      if (!node.isLeaf())
-        node.data = {};
-    }
+    for (InfoNode& module : search.root().modules())
+      module.data = {};
     for (auto it = search.root().begin_post_depth_first(); !it.isEnd(); ++it) {
       InfoNode& node = *it;
       if (!node.isRoot()) {
@@ -197,12 +195,10 @@ void aggregateFlow(PartitionSearch& search)
 
   if (search.getConfig().recordsTeleportation()) {
     Console::detail(1, "aggregating enter/exit flow for recorded teleportation, sum teleFlow {:g}", search.root().data.teleportFlow);
-    for (InfoNode& node : search.root().infomapTree()) {
-      if (node.isLeaf())
-        continue;
+    for (InfoNode& module : search.root().modules()) {
       // Without the teleportation within the module
-      node.data.enterFlow += (search.root().data.teleportFlow - node.data.teleportFlow) * node.data.teleportWeight;
-      node.data.exitFlow += node.data.teleportFlow * (1.0 - node.data.teleportWeight);
+      module.data.enterFlow += (search.root().data.teleportFlow - module.data.teleportFlow) * module.data.teleportWeight;
+      module.data.exitFlow += module.data.teleportFlow * (1.0 - module.data.teleportWeight);
     }
   }
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
@@ -212,10 +208,8 @@ void aggregateFlow(PartitionSearch& search)
 
 void resetFlowOnModules(PartitionSearch& search)
 {
-  for (auto& module : search.root().infomapTree()) {
-    if (!module.isLeaf())
-      module.data.flow = 0.0;
-  }
+  for (InfoNode& module : search.root().modules())
+    module.data.flow = 0.0;
   for (InfoNode* n : search.leafNodes()) {
     const double leafNodeFlow = n->data.flow;
     for (InfoNode* module = n->parent(); module != nullptr; module = module->parent())

@@ -66,6 +66,35 @@ TEST_CASE("A ModuleTree owns its nodes and their edges [fast][core][tree][owners
   CHECK(tree.numTopModules() == 4);
 }
 
+TEST_CASE("The modules of a tree come before those below them, without the leaf nodes [fast][core][tree]")
+{
+  ModuleTree tree;
+  const auto depths = [](InfoNode& module) {
+    std::vector<unsigned int> result;
+    for (auto it = module.begin_modules(); !it.isEnd(); ++it) {
+      CHECK_FALSE(it->isLeaf());
+      result.push_back(it.depth());
+    }
+    return result;
+  };
+  CHECK(depths(tree.root()).empty());
+  addRing(tree);
+  CHECK(depths(tree.root()) == std::vector<unsigned int> { 0 });
+  addModules(tree);
+  CHECK(depths(tree.root()) == std::vector<unsigned int> { 0, 1, 1 });
+
+  // A module more around the first two nodes
+  InfoNode& deep = *tree.root().firstChild();
+  auto nodes = deep.takeChildren();
+  InfoNode& inner = deep.addChild(tree.makeNode());
+  for (NodePtr& node : nodes)
+    inner.addChild(std::move(node));
+  CHECK(depths(tree.root()) == std::vector<unsigned int> { 0, 1, 2, 1 });
+  // Not the next module, which is beside this one
+  CHECK(depths(deep) == std::vector<unsigned int> { 0, 1 });
+  CHECK(depths(inner) == std::vector<unsigned int> { 0 });
+}
+
 TEST_CASE("A ModuleTree removes modules in branches of different depth [fast][core][tree]")
 {
   ModuleTree tree;
