@@ -275,6 +275,22 @@ TEST_CASE("Lossy: coarse-tune takes communities out of a noise module [fast][cor
   }
 }
 
+// The lossy objective has no term for the number of modules, and the option is ignored with a
+// warning. A search that held back for it kept a partition longer than one module.
+TEST_CASE("Lossy: --preferred-number-of-modules leaves the search alone [fast][core][lossy]")
+{
+  const auto run = [](const std::string& flags) {
+    auto im = std::make_unique<InfomapWrapper>(defaultFlags("--lossy " + flags));
+    im->readInputData(networkFixturePath("unbalanced_hierarchy.net"));
+    im->run();
+    return im;
+  };
+  const auto without = run("");
+  const auto with = run("--preferred-number-of-modules 2");
+  CHECK(with->codelength() == without->codelength());
+  CHECK(with->getModules() == without->getModules());
+}
+
 TEST_CASE("Lossy: lambda -> 0 lumps everything into one noise module [fast][core][lossy]")
 {
   InfomapWrapper im(defaultFlags("--lossy --lambda 0.001"));

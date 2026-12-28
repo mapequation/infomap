@@ -114,7 +114,7 @@ void TwoLevelSearch::tuneAndMerge(const char* name, unsigned int (TwoLevelSearch
 
 bool TwoLevelSearch::isWorseThanOneModule() const
 {
-  if (m_config.preferModularSolution || m_config.preferredNumberOfModules > 0 || m_search.getCodelength() <= m_search.getOneLevelCodelength())
+  if (m_config.preferModularSolution || m_search.preferredNumberOfModules() > 0 || m_search.getCodelength() <= m_search.getOneLevelCodelength())
     return false;
   // Modules of single nodes often tie with one module up to rounding, and are kept. They can
   // only be worse without links under --regularized, and with meta data, as they score 0 on the

@@ -170,7 +170,7 @@ unsigned int dissolveUnprofitableModules(PartitionSearch& search)
   const Config& config = search.getConfig();
   // Both preferences charge for the shape of the whole tree, which the gain of one module does
   // not show
-  if (config.preferredNumberOfModules > 0 || prefersNumberOfLevels(config))
+  if (search.preferredNumberOfModules() > 0 || prefersNumberOfLevels(config))
     return 0;
 
   // As search.calcCodelengthOnTree(), which would read the whole tree once more
