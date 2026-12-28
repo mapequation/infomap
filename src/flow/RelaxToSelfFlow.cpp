@@ -33,6 +33,9 @@ namespace flow {
      * links from there in the same step. That is the transition of the default model, where every
      * node that relaxes has a link to each of those targets, so the node flow is the same, with far
      * fewer links.
+     *
+     * A walker that finds no intra-layer links there stays. The layer had only links from the node to
+     * itself, and --no-self-links has left them out.
      */
     class RelaxToSelfStep {
     public:
@@ -60,6 +63,10 @@ namespace flow {
           if (!m_isInterLayer[k] && m_intraOutSum[link.source] > 0.0)
             y[link.target] += m_relaxed[link.source] * link.flow / m_intraOutSum[link.source];
         }
+        for (std::size_t i = 0; i < m_relaxed.size(); ++i) {
+          if (!(m_intraOutSum[i] > 0.0))
+            y[i] += m_relaxed[i];
+        }
       }
 
     private:
@@ -83,7 +90,7 @@ namespace flow {
       }
 
       // The weight of an inter-layer link lands on the intra-layer out-neighbours of its target in
-      // the default model, and not on the target itself
+      // the default model, and not on the target itself, unless it has none
       std::vector<double> intraOutWeight(data.numNodes, 0.0);
       std::vector<double> interInWeight(data.numNodes, 0.0);
       for (std::size_t k = 0; k < data.flowLinks.size(); ++k) {
@@ -99,6 +106,10 @@ namespace flow {
         const auto& link = data.flowLinks[k];
         if (!isInterLayer[k] && intraOutWeight[link.source] > 0.0)
           data.nodeTeleportWeights[link.target] += interInWeight[link.source] * link.flow / intraOutWeight[link.source];
+      }
+      for (std::size_t i = 0; i < interInWeight.size(); ++i) {
+        if (!(intraOutWeight[i] > 0.0))
+          data.nodeTeleportWeights[i] += interInWeight[i];
       }
       normalize(data.nodeTeleportWeights);
     }

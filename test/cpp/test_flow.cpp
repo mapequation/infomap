@@ -1714,11 +1714,14 @@ TEST_CASE("multilayer-relax-to-self gives spread's state flow for every teleport
   // Node 3 is missing from layer 3. With recorded teleportation to links the
   // teleport weights must be spread's in-weights (#1313), and an explicit
   // inter-layer link to node 3 in layer 3 must be dropped as spread drops it,
-  // not lose the flow that crosses it (#1314).
+  // not lose the flow that crosses it (#1314). Node 2 has only a self-link in
+  // layer 4. When --no-self-links leaves it out, a walker that relaxes to that
+  // layer stays at the node, and its flow was lost.
   const std::vector<MultilayerIntraLink> intraLinks {
     { 1, 1, 2, 1.0 }, { 1, 2, 3, 2.0 }, { 1, 3, 1, 1.0 }, { 1, 3, 4, 0.5 }, { 1, 4, 1, 1.0 },
     { 2, 1, 3, 1.0 }, { 2, 3, 2, 1.0 }, { 2, 2, 1, 3.0 }, { 2, 2, 4, 1.0 }, { 2, 4, 3, 2.0 },
     { 3, 4, 1, 1.0 }, { 3, 1, 2, 2.0 }, { 3, 2, 4, 1.0 },
+    { 4, 2, 2, 1.0 }, { 4, 1, 3, 1.0 },
   };
   const std::vector<MultilayerIntraLink> interLinks {
     { 1, 1, 2, 0.5 }, { 2, 1, 1, 0.5 }, { 2, 4, 1, 1.0 }, { 1, 3, 3, 0.3 }, // layer, node, target layer, weight
@@ -1741,7 +1744,7 @@ TEST_CASE("multilayer-relax-to-self gives spread's state flow for every teleport
   };
 
   for (const std::string model : { "--directed", "--flow-model undirected" }) {
-    for (const std::string teleportation : { "", "--to-nodes", "--recorded-teleportation", "--recorded-teleportation --to-nodes" }) {
+    for (const std::string teleportation : { "", "--to-nodes", "--recorded-teleportation", "--recorded-teleportation --to-nodes", "--no-self-links", "--no-self-links --recorded-teleportation" }) {
       for (const bool withInterLinks : { false, true }) {
         const auto flags = model + " " + teleportation;
         CAPTURE(flags);

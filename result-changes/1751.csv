@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--multilayer-relax-to-self --no-self-links,codelength partition,"Only when a node has no other links than self-links in a layer. The flow that relaxed to such a layer was lost, and the node flow did not sum to 1. It stays at the node, as without --multilayer-relax-to-self.",,1751
