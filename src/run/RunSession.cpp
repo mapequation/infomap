@@ -457,6 +457,7 @@ void RunSession::runTrial(RunResult& result)
   m_record.codelengths.push_back(m_search.getHierarchicalCodelength());
 
   if (m_config.printAllTrials && m_config.numTrials > 1) {
+    m_search.root().sortChildrenOnFlow();
     auto outputTimer = m_timing.scope("output_s");
     writeResultArtifacts(partitionResult(), m_config.trialOffset + trialIndex + 1);
   }
