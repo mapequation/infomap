@@ -150,8 +150,9 @@ public:
   double optimizeHierarchical(unsigned int bottomBlockLimit = 0, unsigned int superAggLimit = 0);
 
   // Grow the hierarchy from a bottom leaf -> module assignment (bottomK modules)
-  // via the enter-flow super-search; superAggLimit > 0 makes it conservative (see
-  // optimizeConverge). Replaces the stack;
+  // via the enter-flow super-search; superAggLimit > 0 makes it conservative (that
+  // many aggregation passes per super-level instead of a full two-level merge), which
+  // leaves more, finer levels for the sweep to tune. Replaces the stack;
   // the bottom is an argument, so optimizeColumnar builds the bottom once and
   // reuses it across up-merge strategies. Returns hierarchical codelength.
   //
@@ -166,24 +167,13 @@ public:
   // mirroring the sweep cap of the converge search (--tune-iteration-limit).
   double optimizeFlexible(unsigned int bottomBlockLimit = 1, unsigned int sweepLimit = 0);
 
-  // M3: build the hierarchy, then run the up/down convergence sweep — refine
-  // *every* interior layer within its grandparent, iterating across layers
-  // until the hierarchical codelength stops improving. Returns hierarchical
-  // codelength. Generalizes optimizeFlexible (which tunes only the bottom).
-  // superAggLimit > 0 makes the up-build conservative (that many aggregation
-  // passes per super-level instead of a full two-level merge), yielding more,
-  // finer levels for the sweep to tune — the "don't over-merge on the way up"
-  // building-block idea. 0 = full super-merge (as optimizeFlexible).
-  // sweepLimit caps the number of up/down tuning sweeps (0 = until convergence).
-  double optimizeConverge(unsigned int bottomBlockLimit = 1, unsigned int superAggLimit = 0, unsigned int sweepLimit = 0);
-
   // Refine the current built hierarchy (m_stack) in place: interior-layer
   // refinement (re-partition each interior layer within its grandparent, up/down
   // to convergence) followed by module coarsening. `startL` is the hierarchical
   // codelength of the incoming stack (used as the accept/revert baseline);
   // sweepLimit caps the sweeps (0 = until convergence). Returns the refined
-  // codelength. Split out of optimizeConverge so optimizeColumnar can screen
-  // several up-build strategies cheaply and refine only the winner. A stack
+  // codelength. Apart from the up-build, so that optimizeColumnar can screen
+  // several strategies cheaply and refine only the winner. A stack
   // still above `abandonAboveL` after the interior sweeps is returned without
   // the coarsening (see setAbandonUnrecoveredBuild).
   // externalSeed as in deepRepairTwoLevelStack, for the module coarsening.
@@ -278,9 +268,6 @@ public:
   // and must be the same vector passed to buildFromLeaves.
   std::vector<std::pair<unsigned int, std::vector<unsigned int>>>
   toNodePaths(const std::vector<InfoNode*>& leafNodes) const;
-
-  // Number of tree levels (leaves + module levels) after optimizeHierarchical.
-  unsigned int numHierLevels() const { return static_cast<unsigned int>(m_stack.numLevels()); }
 
   // Seed the stacked hierarchy (m_stack) from a given
   // partition, so hierarchicalCodelengthFromStack() evaluates it on the columnar

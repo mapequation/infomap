@@ -25,7 +25,6 @@
 #include <ctime>
 #include <functional>
 #include <limits>
-#include <map>
 #include <numeric>
 #include <unordered_map>
 #include <utility>
@@ -1760,12 +1759,6 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
     m_stack.setModules(0, std::move(newA0), Knew);
   }
   return true;
-}
-
-double ColumnarHierarchy::optimizeConverge(unsigned int bottomBlockLimit, unsigned int superAggLimit, unsigned int sweepLimit)
-{
-  const double L = optimizeHierarchical(bottomBlockLimit, superAggLimit);
-  return refineHierarchy(L, sweepLimit);
 }
 
 double ColumnarHierarchy::refineHierarchy(double startL, unsigned int sweepLimit, double abandonAboveL, bool externalSeed)

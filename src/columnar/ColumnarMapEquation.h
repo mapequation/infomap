@@ -19,13 +19,10 @@
 
 #include <cmath>
 #include <functional>
-#include <limits>
-#include <string>
 #include <vector>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
-#include <map>
 #include <memory>
 #include <unordered_map>
 
@@ -414,12 +411,11 @@ public:
   // refinements' partial seeding (see buildPartialSeed).
   double optimizeTwoLevel(unsigned int maxAggPasses = 0, bool doFineTune = true, const std::vector<int>* pass1Seed = nullptr);
   // optimizeTwoLevel's fine-tune: re-optimize the leaves of m_leafTop to
-  // convergence (or for at most fineTunePassLimit() passes), seeded at it;
+  // convergence (or for as many passes as setFineTunePassLimit allows), seeded at it;
   // returns the tuned codelength (bestCodelength if no sweep improved on it).
   double fineTuneLeafTop(double bestCodelength);
   // Cap on the fine-tune's seeded passes; 0 (the default) runs to convergence.
   // The within-grandparent refine's re-sweeps run one pass (#1391).
-  int fineTunePassLimit() const { return m_fineTunePassLimit; }
   void setFineTunePassLimit(int passes) { m_fineTunePassLimit = passes; }
   // Share of the leaf flow in the largest module of a leaf -> module assignment.
   double largestModuleFlowShare(const std::vector<int>& leafModule, int numModules) const;

@@ -10,7 +10,6 @@
 #include "ColumnarTuning.h"
 
 #include <cstdio>
-#include <ctime>
 
 namespace infomap {
 namespace columnar {

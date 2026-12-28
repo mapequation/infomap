@@ -15,26 +15,16 @@
 #include "../utils/infomath.h"
 
 #include <algorithm>
-#include <atomic>
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
-#include <ctime>
 #include <exception>
-#include <functional>
 #include <limits>
 #include <map>
 #include <numeric>
 #include <random>
-#include <string>
 #include <unordered_map>
 #include <utility>
-
-#ifdef COLUMNAR_DEBUG
-#include <cstdint>
-#include <cstdio>
-#endif
 
 #include "ColumnarObjective.h"
 #include "ColumnarTuning.h"

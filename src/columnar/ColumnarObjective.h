@@ -28,7 +28,6 @@
 
 #include "../utils/infomath.h"
 
-#include <cmath>
 #include <limits>
 
 namespace infomap {
