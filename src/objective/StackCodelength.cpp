@@ -22,7 +22,7 @@ using infomath::plogp;
 
 namespace {
 
-  constexpr double smallestFlow = 1e-16; // A module with less has no codebook
+  constexpr double smallestFlow = 1e-16; // A module whose codebook is used less than this is not charged for it
 
   // Adds up a codelength, and the same terms for each module if there is a breakdown
   class CodelengthSum {
@@ -80,10 +80,11 @@ namespace {
       enterLogEnter[module] += plogp(children.enter[child]);
     }
     for (int module = 0; module < modules.n; ++module) {
-      if (modules.flow[module] < smallestFlow)
-        continue;
       const double exit = modules.exit[module];
-      sum.addModule(k, module, plogp(exit + enter[module]) - enterLogEnter[module] - plogp(exit));
+      const double use = exit + enter[module]; // Can be more than the flow of the module, as feature nodes are not coded
+      if (use < smallestFlow)
+        continue;
+      sum.addModule(k, module, plogp(use) - enterLogEnter[module] - plogp(exit));
     }
   }
 
