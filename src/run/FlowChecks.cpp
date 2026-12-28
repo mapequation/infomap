@@ -63,7 +63,8 @@ namespace {
   {
     const auto& nodes = network.nodes();
     const double sumTeleportWeight = std::accumulate(nodes.begin(), nodes.end(), 0.0, [](double sum, const auto& node) { return sum + node.second.teleportWeight; });
-    const bool takesSteps = !(network.sumLinkFlow() <= 0 && sumTeleportWeight <= 0);
+    // The link flow is not a number when the walk never comes to a node with out-links
+    const bool takesSteps = std::isfinite(network.sumLinkFlow()) && (network.sumLinkFlow() > 0 || sumTeleportWeight > 0);
     if (takesSteps)
       return;
     throw InfomapError(ExitCode::InputError,
