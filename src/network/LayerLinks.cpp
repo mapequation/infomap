@@ -65,8 +65,17 @@ bool LayerLinks::add(unsigned int sourceId, unsigned int targetId, double weight
   return true;
 }
 
+void LayerLinks::add(LayerLinks other)
+{
+  reopen();
+  other.reopen();
+  m_added.insert(m_added.end(), other.m_added.begin(), other.m_added.end());
+}
+
 void LayerLinks::reopen()
 {
+  if (m_rows.empty())
+    return;
   for (unsigned int s = 0; s < numNodes(); ++s) {
     for (const auto e : m_rows.row(s))
       m_added.push_back({ m_nodeIds[s], m_nodeIds[m_rows.target(e)], m_rows.weight(e) });

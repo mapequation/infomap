@@ -29,6 +29,9 @@ public:
   // Returns false for a link without weight, which is ignored
   bool add(unsigned int sourceId, unsigned int targetId, double weight);
 
+  // Adds all links of another layer
+  void add(LayerLinks other);
+
   // Does nothing if no link was added since the last time
   void build();
 

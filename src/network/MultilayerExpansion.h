@@ -15,6 +15,7 @@
 #include "../utils/Range.h"
 
 #include <map>
+#include <utility>
 #include <vector>
 
 namespace infomap {
@@ -39,12 +40,27 @@ struct MultilayerInput {
   std::map<unsigned int, LayerLinks> layers;
   std::map<LayerNode, std::map<unsigned int, double>> interLinks;
 
+  bool empty() const { return layers.empty() && interLinks.empty(); }
+
+  void add(MultilayerInput other)
+  {
+    for (auto& layer : other.layers)
+      layers[layer.first].add(std::move(layer.second));
+    for (const auto& it : other.interLinks) {
+      for (const auto& link : it.second)
+        interLinks[it.first][link.first] += link.second;
+    }
+  }
+
   void clear()
   {
     layers.clear();
     interLinks.clear();
   }
 };
+
+// Whether a multilayer network is expanded to the same links with either settings
+bool expandAlike(const Config& a, const Config& b);
 
 // The expansion drops a link with a weight below this
 constexpr double minExpandedWeight = 1e-16;

@@ -229,6 +229,8 @@ void RunSession::useDirectedFlow()
   if (m_config.flowModel == FlowModel::undirdir)
     Console::warn(0, "The undirdir flow model has no effect on multilayer input with intra-layer links: the links are expanded to both directions and run with the directed model, which is the flow of the default undirected model.");
   Console::note(1, "Directed input found, changing flow model from '{}' to '{}'.", text::stringify(m_config.flowModel), text::stringify(FlowModel(FlowModel::directed)));
+  m_record.replacedFlowModel = m_config.flowModel;
+  m_record.isFlowModelReplaced = true;
   m_config.flowModel = FlowModel::directed;
 }
 

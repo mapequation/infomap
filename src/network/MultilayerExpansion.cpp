@@ -20,6 +20,7 @@
 #include <limits>
 #include <set>
 #include <stdexcept>
+#include <tuple>
 #include <utility>
 
 namespace infomap {
@@ -32,7 +33,32 @@ namespace {
     Log(1) << std::flush;
   }
 
+  // What the expansion reads of the settings
+  auto expansionSettings(const Config& config)
+  {
+    return std::make_tuple(
+        config.isUndirectedFlow(),
+        config.noSelfLinks,
+        config.weightThreshold,
+        config.multilayerRelaxRate,
+        config.multilayerRelaxLimit,
+        config.multilayerRelaxLimitUp,
+        config.multilayerRelaxLimitDown,
+        config.multilayerRelaxToSelf,
+        config.multilayerRelaxByJensenShannonDivergence,
+        config.multilayerJSRelaxLimit,
+        config.regularized,
+        config.regularizationStrength,
+        config.interRegularizationStrength,
+        config.multilayerSkipAbsentNodes);
+  }
+
 } // namespace
+
+bool expandAlike(const Config& a, const Config& b)
+{
+  return expansionSettings(a) == expansionSettings(b);
+}
 
 MultilayerExpansion::MultilayerExpansion(Network& network, MultilayerInput& input, const Config& config)
     : m_network(network), m_input(input), m_config(config), m_limits(config) {}
