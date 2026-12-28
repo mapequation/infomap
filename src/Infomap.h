@@ -29,16 +29,13 @@ public:
   InfomapWrapper() {}
   InfomapWrapper(const std::string& flags) : InfomapBase(flags) {}
   InfomapWrapper(const Config& conf) : InfomapBase(conf) {}
-#ifndef SWIGR
   InfomapWrapper(const std::string& flags, Network& network) : InfomapBase(flags, network) {}
-#endif
   ~InfomapWrapper() override = default;
 
   // ===================================================
   // Wrapper methods
   // ===================================================
 
-#ifndef SWIGPYTHON
   // Python builds the network itself, with the functions of Network
   void readInputData(std::string filename = "", bool accumulate = true) { m_network.readInputData(std::move(filename), accumulate); }
 
@@ -89,7 +86,6 @@ public:
                                const std::vector<double>& weights) { infomap::addMultilayerInterLinks(m_network, sourceLayerIds, nodeIds, targetLayerIds, weights); }
 
   void setBipartiteStartId(unsigned int startId) { m_network.setBipartiteStartId(startId); }
-#endif
 
   // See provenanceJson() in output/Output.h: everything a caller needs to log or
   // reproduce this run, as one JSON string the bindings parse.
@@ -124,9 +120,7 @@ public:
 
   std::map<std::pair<unsigned int, unsigned int>, double> getLinks(bool flow) const { return linkValues(m_network, flow); }
 
-#ifndef SWIGPYTHON
   std::vector<LinkResult> getLinkResults() const { return linkTable(m_network); }
-#endif
 
   std::map<unsigned int, unsigned int> getModules(int level = 1, bool states = false) { return modulesByNode(result(), level, states); }
 

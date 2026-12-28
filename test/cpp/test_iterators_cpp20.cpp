@@ -4,7 +4,6 @@
 #include "core/iterators/InfomapIterator.h"
 #include "network/CsrLinks.h"
 #include "network/IdMap.h"
-#include "utils/SlimVector.h"
 #include "utils/VectorMap.h"
 
 #include <algorithm>
@@ -37,7 +36,6 @@ static_assert(ForwardView<PostOrder>);
 static_assert(ForwardView<infomap::IndexRange>);
 static_assert(ForwardView<infomap::EdgeRange> && std::ranges::contiguous_range<infomap::EdgeRange>);
 
-static_assert(std::ranges::contiguous_range<infomap::SlimVector<int>&> && std::ranges::sized_range<infomap::SlimVector<int>&>);
 static_assert(std::ranges::contiguous_range<infomap::VectorMap<double>&> && std::ranges::sized_range<infomap::VectorMap<double>&>);
 static_assert(std::ranges::bidirectional_range<infomap::IdMap<int>&> && std::ranges::sized_range<infomap::IdMap<int>&>);
 static_assert(std::ranges::bidirectional_range<const infomap::IdMap<int>&>);

@@ -3388,7 +3388,7 @@ TEST_CASE("Every trial is reproducible from the seed reported for it [fast][core
 
   SUBCASE("the contract survives a base seed wider than the engine")
   {
-    // Every route into the RNG takes unsigned int (BasicRandom's constructor,
+    // Every route into the RNG takes unsigned int (Random's constructor,
     // Random::seed from reseed and from a sub-Infomap), so the engine only
     // ever sees the low 32 bits of Config::seedToRandomNumberGenerator. Where
     // that field is wider, the narrowing has to stay uniform, or the seed a run

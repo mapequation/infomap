@@ -146,8 +146,7 @@ help: ## Show this guide.
 		"Examples" \
 		"  make build-native MODE=debug OPENMP=0" \
 		"  make build-native JOBS=1" \
-		"  make build-native NATIVE_ARCH=1                   # -march=native + LTO + unroll (non-portable)" \
-		"  make build-native NATIVE_ARCH=1 FEATURES=simd-log # plus inlined SIMD log2 (arm64 Neon / x86_64 AVX2+FMA)" \
+		"  make build-native NATIVE_ARCH=1 # -march=native + LTO + unroll (non-portable)" \
 		"  make build-python dev-python-install test-python-unit" \
 		"  make build-js test-js"
 
@@ -163,7 +162,7 @@ doctor: ## Inspect tool availability and active build flags.
 	@printf "Platform: %s\n" "$(UNAME_S)"
 	@printf "Mode: MODE=%s OPENMP=%s NATIVE_ARCH=%s FEATURES=%s\n" "$(MODE)" "$(OPENMP)" "$(NATIVE_ARCH)" "$(if $(BUILD_CONFIG_ENABLED_FEATURES),$(BUILD_CONFIG_ENABLED_FEATURES),none)"
 	@printf "Policy: MODE drives Infomap optimization/debug flags for native, Python, and CMake targets.\n"
-	@printf "Opt-ins: NATIVE_ARCH=1 enables -march=native+LTO+unroll; FEATURES=simd-log enables inlined SIMD log2 (arm64 Neon or x86_64 AVX2+FMA). Both produce non-portable binaries.\n"
+	@printf "Opt-in: NATIVE_ARCH=1 enables -march=native+LTO+unroll and produces a non-portable binary.\n"
 	@printf "Mode detail: %s\n" "$(if $(filter debug,$(MODE)),$(if $(filter msvc,$(BUILD_CONFIG_COMPILER_FAMILY)),debug => /Od /Zi,debug => -O0 -g),$(if $(filter msvc,$(BUILD_CONFIG_COMPILER_FAMILY)),release => /O2,release => -O3))"
 	@printf "CMake detail: CMAKE_BUILD_TYPE=%s is kept for generator/output behavior; MODE still owns Infomap compile flags.\n" "$(CMAKE_BUILD_TYPE)"
 	@printf "Parallel jobs: %s\n" "$(JOBS)"

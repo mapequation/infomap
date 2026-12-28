@@ -10,7 +10,6 @@
 #ifndef FLOWDATA_H_
 #define FLOWDATA_H_
 
-#include <ostream>
 #include <utility>
 
 namespace infomap {
@@ -43,12 +42,6 @@ struct FlowData {
     teleportFlow -= other.teleportFlow;
     teleportWeight -= other.teleportWeight;
     return *this;
-  }
-
-  friend std::ostream& operator<<(std::ostream& out, const FlowData& data)
-  {
-    return out << "flow: " << data.flow << ", enter: " << data.enterFlow << ", exit: " << data.exitFlow
-               << ", teleWeight: " << data.teleportWeight << ", teleFlow: " << data.teleportFlow;
   }
 };
 
@@ -87,11 +80,6 @@ struct DeltaFlow {
     deltaEnter = 0.0;
     count = 0;
   }
-
-  friend std::ostream& operator<<(std::ostream& out, const DeltaFlow& data)
-  {
-    return out << "module: " << data.module << ", deltaEnter: " << data.deltaEnter << ", deltaExit: " << data.deltaExit << ", count: " << data.count;
-  }
 };
 
 struct MemDeltaFlow : DeltaFlow {
@@ -119,11 +107,6 @@ struct MemDeltaFlow : DeltaFlow {
     sumDeltaPlogpPhysFlow = 0.0;
     sumPlogpPhysFlow = 0.0;
   }
-
-  friend std::ostream& operator<<(std::ostream& out, const MemDeltaFlow& data)
-  {
-    return out << "module: " << data.module << ", deltaEnter: " << data.deltaEnter << ", deltaExit: " << data.deltaExit << ", count: " << data.count << ", sumDeltaPlogpPhysFlow: " << data.sumDeltaPlogpPhysFlow << ", sumPlogpPhysFlow: " << data.sumPlogpPhysFlow;
-  }
 };
 
 struct PhysData {
@@ -132,14 +115,8 @@ struct PhysData {
 
   explicit PhysData(unsigned int physNodeIndex, double sumFlowFromM2Node = 0.0)
       : physNodeIndex(physNodeIndex), sumFlowFromM2Node(sumFlowFromM2Node) {}
-
-  friend std::ostream& operator<<(std::ostream& out, const PhysData& data)
-  {
-    return out << "physNodeIndex: " << data.physNodeIndex << ", sumFlowFromM2Node: " << data.sumFlowFromM2Node;
-  }
 };
 
-#ifndef SWIG
 struct LayerTeleFlowData {
   unsigned int layerId = 0;
   unsigned int numNodes = 0;
@@ -170,13 +147,7 @@ struct LayerTeleFlowData {
   {
     return numNodes == 0;
   }
-
-  friend std::ostream& operator<<(std::ostream& out, const LayerTeleFlowData& data)
-  {
-    return out << "{" << data.layerId << "|" << data.numNodes << "|" << data.teleportFlow << "|" << data.teleportWeight << "}";
-  }
 };
-#endif
 
 } // namespace infomap
 

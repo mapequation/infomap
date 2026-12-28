@@ -927,18 +927,7 @@ InfomapClass <- R6::R6Class(
     #' @field codelength Total (hierarchical) codelength.
     codelength = function() private$.swig$codelength(),
     #' @field codelengths Codelength of each trial.
-    codelengths = function() {
-      v <- private$.swig$codelengths()
-      n <- v$size()
-      if (n == 0L) {
-        return(numeric(0L))
-      }
-      vapply(
-        seq_len(n) - 1L,
-        function(i) v$"__getitem__"(as.integer(i)),
-        numeric(1L)
-      )
-    },
+    codelengths = function() private$.swig$codelengths(),
     #' @field num_top_modules Number of top modules in the tree.
     num_top_modules = function() private$.swig$numTopModules(),
     #' @field num_non_trivial_top_modules Number of non-trivial top modules.
@@ -946,7 +935,7 @@ InfomapClass <- R6::R6Class(
       private$.swig$numNonTrivialTopModules()
     },
     #' @field num_levels Depth of the hierarchical tree.
-    num_levels = function() private$.swig$numLevels(),
+    num_levels = function() private$.swig$maxTreeDepth(),
     #' @field max_tree_depth Deprecated alias of `num_levels`; leaves the
     #'   infomap R surface in 3.0.
     max_tree_depth = function() {
@@ -976,9 +965,7 @@ InfomapClass <- R6::R6Class(
     #' @field module_codelength Module codelength (within-module part).
     module_codelength = function() private$.swig$getModuleCodelength(),
     #' @field hierarchical_codelength Hierarchical codelength.
-    hierarchical_codelength = function() {
-      private$.swig$getHierarchicalCodelength()
-    },
+    hierarchical_codelength = function() private$.swig$codelength(),
     #' @field one_level_codelength One-level codelength baseline.
     one_level_codelength = function() private$.swig$getOneLevelCodelength(),
     #' @field relative_codelength_savings Relative codelength savings.

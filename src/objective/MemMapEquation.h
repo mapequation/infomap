@@ -13,6 +13,7 @@
 #include "MapEquation.h"
 #include "../core/FlowData.h"
 #include <algorithm>
+#include <cstddef>
 #include <vector>
 
 namespace infomap {
@@ -40,13 +41,13 @@ public:
   // The first physical nodes of a node: their list, the modules that hold them and those modules' data
   INFOMAP_ALWAYS_INLINE void prefetchMemoryContributions(const InfoNode& node, unsigned int step) const override
   {
-    const auto* physicalNodes = node.physicalNodes.begin();
+    const auto* physicalNodes = node.physicalNodes.data();
     if (step == 0) {
       INFOMAP_PREFETCH(physicalNodes);
       return;
     }
-    const unsigned int count = std::min(node.physicalNodes.size(), 8u);
-    for (unsigned int i = 0; i < count; ++i) {
+    const auto count = std::min<std::size_t>(node.physicalNodes.size(), 8);
+    for (std::size_t i = 0; i < count; ++i) {
       const auto& modules = m_physToModuleToMemNodes[physicalNodes[i].physNodeIndex];
       if (step == 1)
         INFOMAP_PREFETCH(&modules);

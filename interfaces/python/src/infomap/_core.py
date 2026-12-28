@@ -29,9 +29,8 @@ from ._bindings import InfomapWrapper  # the only engine import
 # ``leaf_modules`` and the physical variants (source/api/iterators.rst). They are
 # public API, so they're re-exported through this single boundary -- like
 # ``build_info``/``run`` above -- for the facade to surface, rather than letting
-# any other module import the SWIG layer. Raw/undocumented SWIG containers
-# (vector_*, Config, StateNetwork, FlowModel, FlowData, ...) are deliberately
-# NOT re-exported.
+# any other module import the SWIG layer. The other classes of the bindings
+# (InfomapWrapper, FlowData) are deliberately NOT re-exported.
 from ._bindings import InfoNode as InfoNode
 from ._bindings import Network as _Network
 
@@ -92,7 +91,7 @@ class NetworkInput:
             self.network = _Network(SILENT_ARGS)
         else:
             self.network = _with_owner(core.network(), core)
-        self._flow_model_is_set = core is not None and core.getConfig().flowModelIsSet
+        self._flow_model_is_set = core is not None and core.flowModelIsSet()
         # Flow model an input adapter resolved from the input itself (a
         # directed graph object, an explicit ``directed=`` on the matrix and
         # edge-index adapters). Recorded rather than set on the engine: see

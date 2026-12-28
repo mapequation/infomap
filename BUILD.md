@@ -128,13 +128,7 @@ FEATURES=regularized-multilayer make build-python
 FEATURES=regularized-multilayer make dev-python-install
 ```
 
-`scripts/build_config.py` defines the feature names. Enable the existing SIMD
-log optimization with the feature `simd-log`:
-
-```bash
-make build-native NATIVE_ARCH=1 FEATURES=simd-log
-cmake -S . -B build/cmake-simd -DINFOMAP_NATIVE_ARCH=ON -DINFOMAP_FEATURES=simd-log
-```
+`scripts/build_config.py` defines the feature names.
 
 For the maintained CMake-based native test target, pass feature names through
 `TEST_CMAKE_ARGS`:
@@ -162,8 +156,9 @@ feature names, compile definitions, dependencies, and conflicts.
 extra flags explicitly with `CPPFLAGS`, `CXXFLAGS`, or `LDFLAGS`.
 
 The build uses the SWIG wrapper files tracked in the repository. You need SWIG
-4.5.1 (`brew install swig` on macOS) only to refresh them after a change to a
-C++ header or to `interfaces/swig/`:
+4.5.1 (`brew install swig` on macOS) only to refresh them after a change to
+`interfaces/swig/`. SWIG does not read the headers in `src/`: a C++ function
+reaches the packages only when an interface file declares it.
 
 ```bash
 make build-python-swig

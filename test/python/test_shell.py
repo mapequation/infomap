@@ -18,8 +18,6 @@ class FakeInfomap:
         # Metric fields are read by tests off ``im`` for convenience but flow to
         # the summary through ``_core`` (top-modules guard) and ``_result``.
         self.num_top_modules = 0
-        self.stateInput = False
-        self.multilayerInput = False
         self.num_levels = 0
         self.num_non_trivial_top_modules = 0
         self.num_leaf_modules = 0
@@ -42,9 +40,6 @@ class FakeInfomap:
     def _result(self):
         return self
 
-    def getConfig(self):
-        return self
-
     def numTopModules(self):
         return self.num_top_modules
 
@@ -53,6 +48,12 @@ class FakeInfomap:
         self.num_nodes = 6
         self.num_links = 7
         self.num_physical_nodes = 6
+
+    def haveStateInput(self):
+        return False
+
+    def haveMultilayerInput(self):
+        return False
 
     def isMultilayerNetwork(self):
         return False

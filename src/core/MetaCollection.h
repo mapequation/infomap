@@ -11,7 +11,6 @@
 #define META_COLLECTION_H_
 
 #include "../utils/infomath.h"
-#include <ostream>
 #include <algorithm>
 #include <utility>
 #include <vector>
@@ -50,11 +49,6 @@ struct FlowCount {
     flow -= f;
     --count;
     return *this;
-  }
-
-  friend std::ostream& operator<<(std::ostream& out, const FlowCount& o)
-  {
-    return out << o.flow << "/" << o.count;
   }
 
   void reset()
@@ -182,16 +176,6 @@ public:
   {
     m_total.reset();
     m_metaToFlowCount.clear();
-  }
-
-  friend std::ostream& operator<<(std::ostream& out, const MetaCollection& m)
-  {
-    out << "<( " << m.m_total << ": ";
-    for (auto& it : m.m_metaToFlowCount) {
-      out << "(" << it.first << "," << it.second << ") ";
-    }
-    out << ")>";
-    return out;
   }
 };
 

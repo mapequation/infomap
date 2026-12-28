@@ -1,20 +1,33 @@
-%module infomap
+// The nodes of the partition tree and the iterators over them, as Python hands them out:
+// the documented API (source/api/iterators.rst), and only for reading.
 
 %{
-/* Includes the header in the wrapper code */
 #include "src/core/InfoNode.h"
+#include "src/core/iterators/InfomapIterator.h"
 %}
 
-%include "FlowData.i"
-%include "InfoEdge.i"
-%include "std_string.i"
-%include "std_vector.i"
+%include "attribute.i"
 
-namespace std {
-    %template(vector_uint) std::vector<unsigned int>;
-}
+%nodefaultctor;
+%nodefaultdtor infomap::FlowData;
+%nodefaultdtor infomap::InfoNode;
 
-#ifdef SWIGPYTHON
+%immutable;
+
+%rename(enter_flow) infomap::FlowData::enterFlow;
+%rename(exit_flow) infomap::FlowData::exitFlow;
+%rename(teleport_flow) infomap::FlowData::teleportFlow;
+%rename(teleport_weight) infomap::FlowData::teleportWeight;
+%feature("docstring") infomap::FlowData "The flow of a node, as its ``data``.";
+%feature("docstring") infomap::FlowData::flow "The flow of the node.";
+%feature("docstring") infomap::FlowData::enterFlow "The flow entering the node.";
+%feature("docstring") infomap::FlowData::exitFlow "The flow exiting the node.";
+
+%rename(node_id) infomap::InfoNode::physicalId;
+%rename(state_id) infomap::InfoNode::stateId;
+%rename(layer_id) infomap::InfoNode::layerId;
+%rename(get_meta_data) infomap::InfoNode::getMetaData;
+
 %feature("docstring") infomap::InfoNode
 "A node in the hierarchical partition tree.
 
@@ -22,181 +35,138 @@ The underlying node type of the tree-walking iterators on :class:`Infomap`
 (:meth:`Infomap.tree`, :meth:`Infomap.nodes`, and friends); the iterators
 proxy its attributes and expose it directly via their ``current()`` method.
 Exposes the node's ids, flow, and position in the tree as properties.";
-#endif
+%feature("docstring") infomap::InfoNode::physicalId "The physical node id.";
+%feature("docstring") infomap::InfoNode::stateId "The state id of the node.";
+%feature("docstring") infomap::InfoNode::layerId "The layer id of a multilayer node.";
+%feature("docstring") infomap::InfoNode::flow "The flow of the node.";
+%feature("docstring") infomap::InfoNode::child_degree "The number of children.";
+%feature("docstring") infomap::InfoNode::is_leaf "True if the node has no children.";
+%feature("docstring") infomap::InfoNode::is_leaf_module "True if the node has children but no grandchildren.";
+%feature("docstring") infomap::InfoNode::is_root "True if the node has no parent.";
+%feature("docstring") infomap::InfoNode::meta_data "Meta data (on first dimension if more).";
+%feature("docstring") infomap::InfoNode::getMetaData
+"Get meta data on a specific dimension.
 
-/* Parse the header file to generate wrappers */
-%include "src/core/InfoNode.h"
+Parameters
+----------
+dimension : int
+    The dimension (default 0)
 
-// The ids of the state nodes that a leaf of the physical iterators stands for, empty on
-// other nodes. The engine keeps them in a type of its own, which is not wrapped, so they
-// are read as a copy.
-%naturalvar infomap::InfoNode::stateNodes;
-%extend infomap::InfoNode
-{
-    const std::vector<unsigned int> stateNodes;
+Returns
+-------
+int
+    The meta data";
 
-    // The place in the tree, which only the engine changes
-    %immutable;
-    infomap::InfoNode* owner;
-    infomap::InfoNode* parent;
-    infomap::InfoNode* previous;
-    infomap::InfoNode* next;
-    infomap::InfoNode* firstChild;
-    infomap::InfoNode* lastChild;
-    %mutable;
-
-    // A node has no Infomap of its own. These are kept for the programs that call them.
-    unsigned int infomapChildDegree() const { return $self->childDegree(); }
-    bool disposeInfomap() { return false; }
-    infomap::InfoNode* getInfomapRoot() { return nullptr; }
-    const infomap::InfoNode* getInfomapRoot() const { return nullptr; }
-    infomap::InfomapBase& getInfomap() { throw std::logic_error("InfoNode::getInfomap() called but infomap is null"); }
-    const infomap::InfomapBase& getInfomap() const { throw std::logic_error("InfoNode::getInfomap() called but infomap is null"); }
-}
-
+%feature("docstring") infomap::InfoNode::state_nodes
+"The ids of the state nodes that a leaf of :meth:`Infomap.physical_tree` stands
+for, a tuple of ints. Empty on other nodes.";
+%naturalvar infomap::InfoNode::state_nodes;
 %{
-static const std::vector<unsigned int>& infomap_InfoNode_stateNodes_get(infomap::InfoNode* node)
-{
-    // Outlives the call: the wrapper converts the ids after it returns.
-    static thread_local std::vector<unsigned int> ids;
-    ids.assign(node->stateNodes().begin(), node->stateNodes().end());
-    return ids;
-}
-
-static infomap::InfoNode& infomap_current(infomap::InfoNode* node) { return *node; }
-
-// The getters of the place in the tree, also for the iterators, with the attributes of their node
-#define INFOMAP_TREE_GETTER(TYPE, LINK) \
-    static infomap::InfoNode* infomap_##TYPE##_##LINK##_get(infomap::TYPE* self) { return infomap_current(self).LINK(); }
-#define INFOMAP_TREE_GETTERS(TYPE)         \
-    INFOMAP_TREE_GETTER(TYPE, owner)       \
-    INFOMAP_TREE_GETTER(TYPE, parent)      \
-    INFOMAP_TREE_GETTER(TYPE, previous)    \
-    INFOMAP_TREE_GETTER(TYPE, next)        \
-    INFOMAP_TREE_GETTER(TYPE, firstChild)  \
-    INFOMAP_TREE_GETTER(TYPE, lastChild)
-
-INFOMAP_TREE_GETTERS(InfoNode)
+static const std::vector<unsigned int>& infomap_InfoNode_state_nodes_get(infomap::InfoNode* node) { return node->stateNodes(); }
 %}
 
-#ifdef SWIGPYTHON
-%extend infomap::InfoNode
-{
-	%insert("python") %{
+%attribute_custom(infomap::InfoNode, double, flow, flow, flow, self_->data.flow, self_->data.flow);
+%attribute(infomap::InfoNode, unsigned int, child_degree, childDegree);
+%attribute(infomap::InfoNode, bool, is_leaf, isLeaf);
+%attribute(infomap::InfoNode, bool, is_leaf_module, isLeafModule);
+%attribute(infomap::InfoNode, bool, is_root, isRoot);
+%attribute(infomap::InfoNode, unsigned int, meta_data, getMetaData);
 
-		@property
-		def node_id(self):
-			"""Get the physical node id.
+%feature("docstring") infomap::InfomapIterator
+"Depth-first pre-order iterator over the full partition tree, modules and
+leaf nodes alike. Returned by :meth:`Infomap.tree`. Each step exposes the
+current node's attributes (``module_id``, ``path``, ``depth``, ``flow``, ...)
+directly on the iterator.";
+%feature("docstring") infomap::InfomapIterator::module_id "The module id of the node.";
+%feature("docstring") infomap::InfomapIterator::path "The path to the node in the tree, a tuple of ints.";
+%feature("docstring") infomap::InfomapIterator::depth "The depth of the node in the tree.";
+%feature("docstring") infomap::InfomapIterator::child_index "The child index of the node.";
+%feature("docstring") infomap::InfomapIterator::modular_centrality "The modular centrality of the node.";
 
-			Returns
-			-------
-			int
-				The node id
-			"""
-			return self.physicalId
+%feature("docstring") infomap::InfomapLeafModuleIterator
+"Iterator over the leaf modules of the partition tree (modules whose children
+are leaf nodes). Returned by :meth:`Infomap.leaf_modules`.";
 
-		@property
-		def state_id(self):
-			"""Get the state id of the node.
+%feature("docstring") infomap::InfomapLeafIterator
+"Iterator over the leaf nodes of the partition tree. Returned by
+:meth:`Infomap.nodes`.";
 
-			Returns
-			-------
-			int
-				The state id
-			"""
-			return self.stateId
+%feature("docstring") infomap::InfomapIteratorPhysical
+"Like :class:`InfomapIterator`, but aggregates state nodes belonging to the
+same physical node within each leaf module. Returned by
+:meth:`Infomap.physical_tree` for memory networks.";
 
-		@property
-		def flow(self):
-			"""Get the flow of the node.
+%feature("docstring") infomap::InfomapLeafIteratorPhysical
+"Iterator over the leaf nodes of the partition tree, aggregating state nodes
+belonging to the same physical node within each leaf module.";
 
-			Returns
-			-------
-			float
-				The flow
-			"""
-			return self.data.flow
+%attribute(infomap::InfomapIterator, unsigned int, module_id, moduleId);
+%attribute(infomap::InfomapIterator, unsigned int, depth, depth);
+%attribute(infomap::InfomapIterator, unsigned int, child_index, childIndex);
+%attribute(infomap::InfomapIterator, double, modular_centrality, modularCentrality);
+%naturalvar infomap::InfomapIterator::path;
+%extend infomap::InfomapIterator { const std::vector<unsigned int> path; }
+%{
+static const std::vector<unsigned int>& infomap_InfomapIterator_path_get(infomap::InfomapIterator* it) { return it->path(); }
+%}
 
-		@property
-		def layer_id(self):
-			"""Get the layer id of a multilayer node.
+namespace infomap {
 
-			Returns
-			-------
-			int
-				The layer id
-			"""
-			return self.layerId
+struct FlowData {
+  double flow;
+  double enterFlow;
+  double exitFlow;
+  double teleportFlow;
+  double teleportWeight;
+};
 
-		@property
-		def child_degree(self):
-			"""The number of children.
+class InfoNode {
+public:
+  FlowData data;
+  unsigned int stateId;
+  unsigned int physicalId;
+  unsigned int layerId;
 
-			Returns
-			-------
-			int
-				Number of children
-			"""
-			return self.childDegree()
+  unsigned int getMetaData(unsigned int dimension = 0);
 
-		@property
-		def is_leaf(self):
-			"""True if the node has no children.
+  %extend { const std::vector<unsigned int> state_nodes; }
+};
 
-			Returns
-			-------
-			bool
-				Is leaf node
-			"""
-			return self.isLeaf()
+struct InfomapIterator {
+  InfoNode* current();
+  void stepForward();
+  bool isEnd() const;
+  InfomapIterator copy() const;
 
-		@property
-		def is_leaf_module(self):
-			"""True if the node has children but no grandchildren.
+  // The first call to next() yields the element that the iterator starts at
+  %insert("python") %{
+        def __iter__(self):
+            self._firstYielded = False
+            return self
 
-			Returns
-			-------
-			bool
-				Is leaf module
-			"""
-			return self.isLeafModule()
+        def __next__(self):
+            if not self._firstYielded:
+                self._firstYielded = True
+            else:
+                self.stepForward()
 
-		@property
-		def is_root(self):
-			"""True if the node has no parent.
+            if self.isEnd():
+                raise StopIteration
 
-			Returns
-			-------
-			bool
-				Is root
-			"""
-			return self.isRoot()
+            return self.copy()
 
-		@property
-		def meta_data(self):
-			"""Meta data (on first dimension if more).
+        # Forward to the node it currently points to
+        def __getattr__(self, name):
+            return getattr(self.current(), name)
+  %}
+};
 
-			Returns
-			-------
-			int
-				The meta data
-			"""
-			return self.getMetaData()
+struct InfomapLeafModuleIterator : public InfomapIterator {};
+struct InfomapLeafIterator : public InfomapIterator {};
+struct InfomapIteratorPhysical : public InfomapIterator {};
+struct InfomapLeafIteratorPhysical : public InfomapIteratorPhysical {};
 
-		def get_meta_data(self, dimension = 0):
-			"""Get meta data on a specific dimension.
+} // namespace infomap
 
-			Parameters
-			----------
-			dimension : int
-				The dimension (default 0)
-
-			Returns
-			-------
-			int
-				The meta data
-			"""
-			return self.getMetaData(dimension)
-	%}
-}
-#endif
+%mutable;
+%clearnodefaultctor;

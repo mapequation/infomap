@@ -47,9 +47,9 @@ def summary_data(im):
     data.update(
         {
             "status": "run",
-            "state_input": core.getConfig().stateInput,
-            "multilayer_input": core.getConfig().multilayerInput,
-            "multilayer_network": core.getConfig().isMultilayerNetwork(),
+            "state_input": core.haveStateInput(),
+            "multilayer_input": core.haveMultilayerInput(),
+            "multilayer_network": core.isMultilayerNetwork(),
             "levels": result.num_levels,
             "leaf_nodes": core.numLeafNodes(),
             "top_modules": result.num_top_modules,

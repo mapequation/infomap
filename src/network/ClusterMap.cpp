@@ -31,27 +31,16 @@ namespace {
   // `x`, `:1`, `1:x` and `1.2` without a word.
   bool parseTreePath(const std::string& pathString, Path& path)
   {
-    std::size_t start = 0;
-    while (true) {
-      const auto end = std::min(pathString.find(':', start), pathString.size());
-      if (end == start)
-        return false;
-      unsigned long long childNumber = 0;
-      for (auto i = start; i < end; ++i) {
-        const char c = pathString[i];
-        if (!text::isDigit(c))
-          return false;
-        childNumber = childNumber * 10 + static_cast<unsigned int>(c - '0');
-        if (childNumber > std::numeric_limits<unsigned int>::max())
-          return false;
-      }
-      if (childNumber == 0)
-        return false;
-      path.push_back(static_cast<unsigned int>(childNumber));
-      if (end == pathString.size())
+    const char* p = pathString.c_str();
+    unsigned int childNumber = 0;
+    while (text::parseDigits(p, childNumber) && childNumber != 0) {
+      path.push_back(childNumber);
+      if (p == pathString.c_str() + pathString.size())
         return true;
-      start = end + 1;
+      if (*p++ != ':')
+        return false;
     }
+    return false;
   }
 
   // Reads the column at or after `position`, and moves `position` past it. False at the end of the

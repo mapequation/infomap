@@ -26,8 +26,6 @@ struct PartitionResult;
 // `level` is the depth of the modules, where 1 is the top modules and -1 the modules of the
 // leaf nodes. With `states`, the nodes of a higher-order network are its state nodes.
 
-// Python reads the links as columns, so SWIG makes no class of this for it
-#if !defined(SWIG) || !defined(SWIGPYTHON)
 struct LinkResult {
   LinkResult() = default;
   LinkResult(unsigned int source, unsigned int target, double weight, double flow)
@@ -41,7 +39,6 @@ struct LinkResult {
   double weight = 0.0;
   double flow = 0.0;
 };
-#endif
 
 // The leaf nodes as one column for each field, so that a binding can hand over a column at a
 // time. The paths have different lengths, and are stored after each other.
@@ -89,7 +86,6 @@ struct ResultSummary {
   double elapsed_time = 0.0; // In seconds
 };
 
-#ifndef SWIG
 ResultSummary resultSummary(const PartitionResult& result);
 
 // The number of modules of the same flow that would have the entropy that the flow of the
@@ -113,7 +109,6 @@ std::vector<LinkResult> linkTable(const StateNetwork& network);
 
 // The state nodes that have a name of their own. The others go by that of their physical node.
 std::map<unsigned int, std::string> stateNodeNames(const StateNetwork& network);
-#endif
 
 } // namespace infomap
 

@@ -169,30 +169,37 @@ namespace text {
     return word;
   }
 
-  // Whether `token` is a non-negative decimal integer that fits an unsigned int, which is then
-  // stored in `value`. A '+' may come first. All ids are read by this rule, or by the same one in
-  // input::parseUnsigned for the rows of links. `std::istream >> unsigned` takes "-2" for 4294967294.
+  // Reads the digits at `p` as a number and moves `p` past them. False if there is none, or if the
+  // number does not fit. `std::istream >> unsigned` takes "-2" for 4294967294.
   //
   // The bound is checked after every digit, so a long string of digits can not overflow.
-  inline bool parseNonNegativeInteger(const std::string& token, unsigned int& value)
+  inline bool parseDigits(const char*& p, unsigned int& value)
   {
-    std::size_t index = 0;
-    if (index < token.size() && token[index] == '+')
-      ++index;
-    if (index >= token.size())
+    if (!isDigit(*p))
       return false;
-
     unsigned long long result = 0;
-    for (; index < token.size(); ++index) {
-      const char c = token[index];
-      if (!isDigit(c))
-        return false;
-      result = result * 10 + static_cast<unsigned long long>(c - '0');
+    do {
+      result = result * 10 + static_cast<unsigned long long>(*p - '0');
       if (result > std::numeric_limits<unsigned int>::max())
         return false;
-    }
-
+      ++p;
+    } while (isDigit(*p));
     value = static_cast<unsigned int>(result);
+    return true;
+  }
+
+  // Whether `token` is a non-negative decimal integer that fits an unsigned int, which is then
+  // stored in `value`. A '+' may come first. All ids are read by this rule, or by the same one in
+  // input::parseUnsigned for the rows of links.
+  inline bool parseNonNegativeInteger(const std::string& token, unsigned int& value)
+  {
+    const char* p = token.c_str();
+    if (*p == '+')
+      ++p;
+    unsigned int number = 0;
+    if (!parseDigits(p, number) || p != token.c_str() + token.size())
+      return false;
+    value = number;
     return true;
   }
 

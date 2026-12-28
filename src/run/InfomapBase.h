@@ -49,10 +49,8 @@ public:
 
   explicit InfomapBase(const std::string& flags, bool isCli = false) : InfomapBase(Config(flags, isCli)) { setInitialParameters(flags); }
 
-#ifndef SWIG
   // Runs on a network that the caller made with these flags, and that has to outlive this
   InfomapBase(const std::string& flags, Network& network) : m_search(network.config(), m_runControl), m_network(network) { setInitialParameters(flags); }
-#endif
 
   virtual ~InfomapBase() = default;
 
@@ -70,7 +68,6 @@ public:
     return *this;
   }
 
-#ifndef SWIG
   /**
    * Install a seedable RNG engine for native embedders (e.g. igraph), keeping
    * Infomap's default behaviour unchanged when unused.
@@ -101,7 +98,6 @@ public:
     m_search.setRandomEngine(std::move(engine));
     return *this;
   }
-#endif
 
   InfomapBase& reseed(unsigned int seed)
   {
@@ -209,13 +205,11 @@ public:
 
   const std::vector<InfoNode*>& leafNodes() const { return m_search.leafNodes(); }
 
-#ifndef SWIG
   // The search that found the partition, and its tree
   const PartitionSearch& search() const noexcept { return m_search; }
 
   // What the output reads
   PartitionResult result() noexcept { return { m_search, m_network, m_run }; }
-#endif
 
   unsigned int numTopModules() const { return m_search.numTopModules(); }
 
@@ -252,9 +246,7 @@ public:
 
   double getOneLevelCodelength() const { return m_search.getOneLevelCodelength(); }
 
-#ifndef SWIG
   double getReferenceOneLevelCodelength() const { return m_search.referenceOneLevelCodelength(); }
-#endif
 
   double getRelativeCodelengthSavings() const { return m_search.relativeCodelengthSavings(); }
 
@@ -262,7 +254,7 @@ public:
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   double getLossyRate() const { return m_search.objective().getLossyRate(); }
   double getLossyDistortion() const { return m_search.objective().getLossyDistortion(); }
-  double getLossyOneLevelLossless() const { return m_search.objective().getOneLevelLossless(); }
+
   // 1-based indices of the top modules that are noise modules (l_i > lambda * H_i).
   std::vector<unsigned int> noiseTopModules() const { return m_search.noiseTopModules(); }
 #endif
@@ -323,7 +315,6 @@ public:
   const std::vector<unsigned int>& getInitialPartitionModuleIds() const { return m_initialPartition.moduleIds; }
   const std::vector<unsigned int>& getInitialPartitionLayerIds() const { return m_initialPartition.layerIds; }
 
-#ifndef SWIG
   const PartitionRows& initialPartition() const noexcept { return m_initialPartition; }
 
   // The nodeId -> moduleId map form, kept for C++ callers. The partition is
@@ -353,7 +344,6 @@ public:
       moduleIds[m_initialPartition.nodeIds[i]] = m_initialPartition.moduleIds[i];
     return moduleIds;
   }
-#endif
 
   void run(const std::string& parameters = "");
 
@@ -454,14 +444,11 @@ public:
   std::string writeClu(const std::string& filename = "", bool states = false, int moduleIndexLevel = 1) { return infomap::writeClu(result(), filename, states, moduleIndexLevel); }
 
 private:
-#ifndef SWIG
   InfomapBase(const Config& conf, std::unique_ptr<Network> network) : m_search(conf, m_runControl), m_ownNetwork(std::move(network)), m_network(*m_ownNetwork) {}
 
   void setInitialParameters(const std::string& flags) { m_initialParameters = m_currentParameters = flags; }
-#endif
 
 protected:
-#ifndef SWIG
   RunControl m_runControl;
   PartitionSearch m_search;
 
@@ -470,22 +457,17 @@ private:
 
 protected:
   Network& m_network;
-#endif
   // As set: physical multilayer rows stay keyed by (layer_id, node_id) until
   // the run resolves them against the built network.
   PartitionRows m_initialPartition;
 
-#ifndef SWIG
   RunRecord m_run;
-#endif
 
   std::string m_initialParameters;
   std::string m_currentParameters;
 };
 
-#ifndef SWIG
 std::ostream& operator<<(std::ostream& out, const InfomapBase& infomap);
-#endif
 
 } // namespace infomap
 

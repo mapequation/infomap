@@ -251,7 +251,7 @@ class _LeafIterWrapper:
 
     def __next__(self):
         self.it.stepForward()
-        while not self.it.isEnd() and not self.it.isLeaf():
+        while not self.it.isEnd() and not self.it.is_leaf:
             self.it.stepForward()
         if not self.it.isEnd():
             # A position, not the live cursor: returning self.it made every element of
@@ -280,7 +280,7 @@ class _InfomapResultsMixin:
         # message and taxonomy type as Result.modules() (parity is a gate). The
         # C++ getModules would otherwise throw a terser, differently-worded
         # message here; raising the shared text keeps the two surfaces identical.
-        if self._core.getConfig().haveMemory() and not states:
+        if self._core.haveMemory() and not states:
             raise InfomapError(_HIGHER_ORDER_MODULES_MESSAGE)
         with _translate_engine_errors():
             return self._core.getModules(depth_level, states)
@@ -290,12 +290,12 @@ class _InfomapResultsMixin:
             return self._core.getMultilevelModules(states)
 
     def _get_tree_impl(self, depth_level=1, states=False):
-        if self._core.getConfig().haveMemory() and not states:
+        if self._core.haveMemory() and not states:
             return self._core.iterTreePhysical(depth_level)
         return self._core.iterTree(depth_level)
 
     def _get_nodes_impl(self, depth_level=1, states=False):
-        if self._core.getConfig().haveMemory() and not states:
+        if self._core.haveMemory() and not states:
             # iterLeafNodesPhysical is unreliable in python; filter the tree.
             return _LeafIterWrapper(self._core.iterTreePhysical(depth_level))
         return self._core.iterLeafNodes(depth_level)
@@ -1391,7 +1391,7 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.have_memory``.
         """
-        return self._core.getConfig().haveMemory()
+        return self._core.haveMemory()
 
     @property
     def index_codelength(self):
