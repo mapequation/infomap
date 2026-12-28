@@ -210,6 +210,8 @@ endif()
 
 add_executable(infomap_cli "${infomap_main_source}")
 target_link_libraries(infomap_cli PRIVATE infomap_core)
+# Without these, the linker can keep a copy of an inline function that is not optimized.
+target_compile_options(infomap_cli PRIVATE ${INFOMAP_COMPILE_FLAGS})
 set_target_properties(infomap_cli PROPERTIES OUTPUT_NAME "Infomap")
 
 if(BUILD_TESTING)
@@ -225,6 +227,7 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/vendor/nlohmann_json/include"
     )
     target_link_libraries(infomap_native_benchmark PRIVATE infomap_core)
+    target_compile_options(infomap_native_benchmark PRIVATE ${INFOMAP_COMPILE_FLAGS})
 
     # All that ctest runs. add_infomap_cpp_test() adds each test to it.
     add_custom_target(infomap_cpp_tests DEPENDS infomap_cli)
