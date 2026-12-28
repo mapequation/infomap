@@ -16,6 +16,8 @@
 #include "../core/ColumnarLevel.h"
 #include "../core/IdVector.h"
 
+#include <utility>
+
 namespace infomap {
 
 class ColumnarProblem;
@@ -50,6 +52,11 @@ public:
   const IdVector<int>& move(const IdVector<int>* start, const MoveLoopOptions& options = {});
   // The same for leaf nodes or groups, as a partition of the leaf nodes
   LeafPartition improve(const IdVector<int>* start, const MoveLoopOptions& options = {});
+
+  // Free what the last move left. The next one makes it again.
+  void releaseBuffers();
+  // Take the partition of the units after a move, when it is not to be asked for again
+  ModulePartition takePartition() { return std::exchange(m_partition, ModulePartition()); }
 
   // The partition of the units after a move
   const ModulePartition& partition() const { return m_partition; }

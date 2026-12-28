@@ -52,11 +52,14 @@ bool ColumnarHierarchy::setPartition(const std::vector<std::vector<int>>& leafPa
 void ColumnarHierarchy::optimize(const TrialOptions& options)
 {
   Candidates found = findCandidates({ 0, 1 }, options.isFlatFirst);
+  m_twoLevel.mover().releaseBuffers();
   m_partition = std::move(found.grown);
   if (options.worseThanOneModule != WorseThanOneModule::giveUp || !isWorseThanOneModule(m_partition)) {
     LayerRefinement(m_scorer).refine(m_partition, m_options.maxSweeps, m_options.minSweepGain);
-    if (options.worseThanOneModule != WorseThanOneModule::giveUpAfterSweeps || !isWorseThanOneModule(m_partition))
+    if (options.worseThanOneModule != WorseThanOneModule::giveUpAfterSweeps || !isWorseThanOneModule(m_partition)) {
+      m_twoLevel.dropFirstPass(); // Only a run that ends in one module starts after it
       m_tuner.coarsenFully(m_partition, m_options.maxSweeps);
+    }
     m_tuner.removeLowestModulesAndTune(m_partition);
   }
   if (found.twoLevel.isBetterThan(m_partition))
@@ -93,7 +96,9 @@ ColumnarHierarchy::Candidates ColumnarHierarchy::findCandidates(std::initializer
 {
   Candidates found;
   if (!isFlatFirst) {
-    found.grown = HierarchyGrowth(m_scorer, withStack(findSmallModules())).growBest(growthLimits);
+    LeafPartition small = findSmallModules();
+    m_twoLevel.mover().releaseBuffers();
+    found.grown = HierarchyGrowth(m_scorer, withStack(std::move(small))).growBest(growthLimits);
     return found;
   }
 

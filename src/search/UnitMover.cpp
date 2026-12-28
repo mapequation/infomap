@@ -76,6 +76,12 @@ LeafPartition UnitMover::improve(const IdVector<int>* start, const MoveLoopOptio
   return result;
 }
 
+void UnitMover::releaseBuffers()
+{
+  m_partition = ModulePartition();
+  m_moveLoop = ColumnarMoveLoop();
+}
+
 bool UnitMover::correctsGroups() const
 {
   const auto& corrections = m_problem.corrections();
