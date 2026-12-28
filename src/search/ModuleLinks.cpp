@@ -9,6 +9,7 @@
 
 #include "ModuleLinks.h"
 #include "PartitionSearch.h"
+#include "../utils/Range.h"
 
 #include <algorithm>
 #include <limits>
@@ -92,8 +93,8 @@ void ModuleLinks::sum()
   m_inDegree.assign(m_numModules, 0);
   unsigned int numLinks = 0;
   for (unsigned int source = 0; source < m_numModules; ++source) {
-    for (unsigned int k = m_start[source]; k < m_start[source + 1]; ++k)
-      flowByTarget.add(m_links[k].first, m_links[k].second);
+    for (const Link& link : rowOf(m_links, m_start, source))
+      flowByTarget.add(link.first, link.second);
     // The summed links are at most as many as the links read so far, so they can take over the
     // front of the list
     m_start[source] = numLinks;
@@ -126,8 +127,8 @@ void ModuleLinks::sumLinksOnDemand(const std::vector<InfoNode*>& nodes, const Pa
   m_isQueued = true;
   unsigned int numLinks = 0;
   for (unsigned int source = 0; source < m_numModules; ++source) {
-    for (unsigned int k = nodeStart[source]; k < nodeStart[source + 1]; ++k) {
-      for (const auto& e : search.outEdges(*nodesByModule[k], edgeScratch)) {
+    for (InfoNode* node : rowOf(nodesByModule, nodeStart, source)) {
+      for (const auto& e : search.outEdges(*node, edgeScratch)) {
         if (e.neighbour->index != source)
           flowByTarget.add(e.neighbour->index, e.flow);
       }
@@ -156,7 +157,7 @@ void ModuleLinks::addTo(const std::vector<InfoNode*>& modules)
     if (m_start[m] == m_start[m + 1])
       continue;
     InfoEdge* outEdge = modules[m]->outEdges().begin();
-    for (unsigned int k = m_start[m]; k < m_start[m + 1]; ++k) {
+    for (const auto k : rowPositions(m_start, m)) {
       const Link link = m_isQueued ? m_queue.pop() : m_links[k];
       *outEdge++ = { modules[link.first], link.second };
       *nextInEdge[link.first]++ = { modules[m], link.second };

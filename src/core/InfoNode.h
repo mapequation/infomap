@@ -15,9 +15,9 @@
 #ifndef SWIG
 #include "ObjectPool.h"
 #endif
-#include "iterators/Range.h"
 #include "iterators/treeIterators.h"
 #include "MetaCollection.h"
+#include "../utils/Range.h"
 #include "../utils/SlimVector.h"
 
 #include <stdexcept>

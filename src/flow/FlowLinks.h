@@ -11,6 +11,7 @@
 #define FLOW_LINKS_H_
 
 #include "../network/ImplicitLinks.h"
+#include "../utils/Range.h"
 
 #include <algorithm>
 #include <array>
@@ -223,19 +224,16 @@ namespace flow {
     {
       const unsigned int numGroups = links.numGroups();
       for (unsigned int group = 0; group < numGroups; ++group) {
-        const unsigned int groupBegin = links.groupOffsets[group];
-        const unsigned int groupEnd = links.groupOffsets[group + 1];
+        const auto groupNodes = rowOf(links.groupNodes, links.groupOffsets, group);
         double relaxSum = 0.0;
-        for (unsigned int i = groupBegin; i < groupEnd; ++i) {
-          const unsigned int s = links.groupNodes[i];
+        for (const auto s : groupNodes) {
           relaxSum += x ? relax[s] * (*x)[s] : relax[s];
         }
-        for (unsigned int i = groupBegin; i < groupEnd; ++i) {
-          const unsigned int u = links.groupNodes[i];
+        for (const auto u : groupNodes) {
           const double scale = factor * (relaxSum + (x ? intra[u] * (*x)[u] : intra[u]));
           if (scale == 0.0)
             continue;
-          for (unsigned int e = links.offsets[u]; e < links.offsets[u + 1]; ++e) {
+          for (const auto e : rowPositions(links.offsets, u)) {
             y[links.targets[e]] += scale * links.weights[e];
           }
         }
@@ -270,7 +268,7 @@ namespace flow {
     {
       const auto forEachLink = [this](auto&& f) {
         for (const auto u : links.groupNodes) {
-          for (unsigned int e = links.offsets[u]; e < links.offsets[u + 1]; ++e) {
+          for (const auto e : rowPositions(links.offsets, u)) {
             f(u, links.targets[e], links.weights[e]);
           }
         }
@@ -282,14 +280,13 @@ namespace flow {
 #endif
         for (int i = 0; i < numGroups; ++i) {
           const auto group = static_cast<std::size_t>(i);
+          const auto groupNodes = rowOf(links.groupNodes, links.groupOffsets, group);
           double relaxSum = 0.0;
-          for (unsigned int k = links.groupOffsets[group]; k < links.groupOffsets[group + 1]; ++k) {
-            const unsigned int s = links.groupNodes[k];
+          for (const auto s : groupNodes) {
             const double relaxFlow = relax[s] * x[s];
             relaxSum += relaxFlow;
           }
-          for (unsigned int k = links.groupOffsets[group]; k < links.groupOffsets[group + 1]; ++k) {
-            const unsigned int u = links.groupNodes[k];
+          for (const auto u : groupNodes) {
             const double intraFlow = intra[u] * x[u];
             scale[u] = factor * (relaxSum + intraFlow);
           }

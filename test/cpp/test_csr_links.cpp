@@ -18,8 +18,8 @@ LinkMap asMap(const CsrLinks& links, unsigned int numNodes)
 {
   LinkMap map;
   for (unsigned int s = 0; s < numNodes; ++s) {
-    for (unsigned int e = links.rowBegin(s); e < links.rowEnd(s); ++e) {
-      if (e > links.rowBegin(s))
+    for (const auto e : links.row(s)) {
+      if (e != *links.row(s).begin())
         CHECK(links.target(e - 1) < links.target(e));
       map[{ s, links.target(e) }] = links.weight(e);
     }

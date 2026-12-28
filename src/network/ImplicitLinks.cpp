@@ -114,9 +114,9 @@ void ImplicitLinks::sumIntraWeights()
   groupWeight.assign(numGroups, 0.0);
   groupIntraDegree.assign(numGroups, 0);
   for (unsigned int group = 0; group < numGroups; ++group) {
-    for (unsigned int i = groupOffsets[group]; i < groupOffsets[group + 1]; ++i) {
-      const unsigned int u = groupNodes[i];
-      intraWeight[u] = std::accumulate(weights.begin() + offsets[u], weights.begin() + offsets[u + 1], 0.0);
+    for (const auto u : rowOf(groupNodes, groupOffsets, group)) {
+      const auto rowWeights = rowOf(weights, offsets, u);
+      intraWeight[u] = std::accumulate(rowWeights.begin(), rowWeights.end(), 0.0);
       groupWeight[group] += intraWeight[u];
       groupIntraDegree[group] += intraDegree(u);
     }
@@ -141,9 +141,8 @@ void ImplicitLinks::sortLinksByGroup()
   std::vector<GroupLink> groupLinks;
   for (unsigned int group = 0; group < numGroups; ++group) {
     groupLinks.clear();
-    for (unsigned int i = groupOffsets[group]; i < groupOffsets[group + 1]; ++i) {
-      const unsigned int u = groupNodes[i];
-      for (unsigned int e = offsets[u]; e < offsets[u + 1]; ++e) {
+    for (const auto u : rowOf(groupNodes, groupOffsets, group)) {
+      for (const auto e : rowPositions(offsets, u)) {
         groupLinks.push_back({ targets[e], u, weights[e] });
       }
     }
@@ -170,7 +169,7 @@ void ImplicitLinks::sortLinksByTarget()
   inWeights.resize(targets.size());
   std::vector<unsigned int> next(inOffsets.begin(), inOffsets.end() - 1);
   for (unsigned int u = 0; u < numNodes; ++u) {
-    for (unsigned int e = offsets[u]; e < offsets[u + 1]; ++e) {
+    for (const auto e : rowPositions(offsets, u)) {
       const unsigned int position = next[targets[e]]++;
       inSources[position] = u;
       inWeights[position] = weights[e];

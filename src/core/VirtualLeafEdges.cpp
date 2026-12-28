@@ -8,6 +8,7 @@
  ******************************************************************************/
 
 #include "VirtualLeafEdges.h"
+#include "../utils/Range.h"
 
 #include <algorithm>
 #include <limits>
@@ -71,8 +72,7 @@ void VirtualLeafEdges::listRelaxingNodes()
   m_relaxOffsets.reserve(std::size_t { links.numGroups() } + 1);
   m_relaxOffsets.push_back(0);
   for (unsigned int group = 0; group < links.numGroups(); ++group) {
-    for (unsigned int i = links.groupOffsets[group]; i < links.groupOffsets[group + 1]; ++i) {
-      const unsigned int s = links.groupNodes[i];
+    for (const auto s : rowOf(links.groupNodes, links.groupOffsets, group)) {
       if (links.relaxScale[s] != 0.0) {
         m_relaxNodes.push_back(s);
         m_relaxFlowScale.push_back(links.relaxFlowScale[s]);
@@ -95,7 +95,7 @@ void VirtualLeafEdges::countEdges()
     // of u's physical node that relax
     unsigned int inDegree = 0;
     unsigned int layerInDegree = 0;
-    for (unsigned int e = links.inOffsets[s]; e < links.inOffsets[s + 1]; ++e) {
+    for (const auto e : rowPositions(links.inOffsets, s)) {
       const unsigned int u = links.inSources[e];
       const unsigned int group = links.groupOfNode[u];
       inDegree += m_relaxOffsets[group + 1] - m_relaxOffsets[group];
@@ -106,9 +106,8 @@ void VirtualLeafEdges::countEdges()
       }
     }
 
-    const auto first = links.targets.begin() + links.offsets[s];
-    const auto last = links.targets.begin() + links.offsets[s + 1];
-    const unsigned int numSelfLinks = links.hasLinks(s) && std::binary_search(first, last, s) ? 1 : 0;
+    const auto targets = links.intraTargets(s);
+    const unsigned int numSelfLinks = links.hasLinks(s) && std::binary_search(targets.begin(), targets.end(), s) ? 1 : 0;
     m_outDegree.push_back(links.outDegree(s) - numSelfLinks);
     m_inDegree.push_back(inDegree - numSelfLinks);
     m_layerOutDegree.push_back((links.hasLinks(s) ? links.intraDegree(s) : 0) - numSelfLinks);
@@ -161,7 +160,7 @@ unsigned int VirtualLeafEdges::gatherLinksTo(unsigned int t, unsigned int* sourc
 {
   const ImplicitLinks& links = *m_links;
   unsigned int numLinks = 0;
-  for (unsigned int e = links.inOffsets[t]; e < links.inOffsets[t + 1]; ++e) {
+  for (const auto e : rowPositions(links.inOffsets, t)) {
     const unsigned int u = links.inSources[e];
     const double weight = links.inWeights[e];
     const NodeScale& source = m_nodeScale[u];
@@ -169,7 +168,7 @@ unsigned int VirtualLeafEdges::gatherLinksTo(unsigned int t, unsigned int* sourc
     sources[numLinks] = u;
     flows[numLinks] = source.ownFlow * weight;
     numLinks += source.hasLinks;
-    for (unsigned int i = m_relaxOffsets[source.group]; i < m_relaxOffsets[source.group + 1]; ++i) {
+    for (const auto i : rowPositions(m_relaxOffsets, source.group)) {
       sources[numLinks] = m_relaxNodes[i];
       flows[numLinks] = m_relaxFlowScale[i] * weight;
       numLinks += m_relaxNodes[i] != u;
@@ -240,7 +239,7 @@ EdgeRange VirtualLeafEdges::inEdges(const InfoNode& node, Scratch& scratch, Scop
     // The links to the node from its own layer are the intra-layer links to it
     const ImplicitLinks& links = *m_links;
     const double flowScale = m_flowScale;
-    for (unsigned int e = links.inOffsets[t]; e < links.inOffsets[t + 1]; ++e) {
+    for (const auto e : rowPositions(links.inOffsets, t)) {
       const unsigned int u = links.inSources[e];
       const NodeScale& source = m_nodeScale[u];
       *edge = { leaf(u), source.ownFlow * links.inWeights[e] * flowScale };

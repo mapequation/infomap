@@ -10,6 +10,8 @@
 #ifndef CSR_LINKS_H_
 #define CSR_LINKS_H_
 
+#include "../utils/Range.h"
+
 #include <cstddef>
 #include <deque>
 #include <vector>
@@ -80,9 +82,10 @@ public:
   // --- Read ---
   bool empty() const noexcept { return m_targets.empty(); }
   unsigned int numLinks() const noexcept { return static_cast<unsigned int>(m_targets.size()); }
-  // The links from a node are the positions from rowBegin(node) up to rowEnd(node)
-  unsigned int rowBegin(unsigned int node) const { return m_offsets[node]; }
-  unsigned int rowEnd(unsigned int node) const { return m_offsets[node + 1]; }
+  // The positions of the links from a node
+  IndexRange row(unsigned int node) const { return rowPositions(m_offsets, node); }
+  // Their targets, in ascending order
+  Range<const unsigned int*> targetsOf(unsigned int node) const { return rowOf(m_targets, m_offsets, node); }
   unsigned int outDegree(unsigned int node) const { return m_offsets[node + 1] - m_offsets[node]; }
   unsigned int target(std::size_t link) const { return m_targets[link]; }
   double weight(std::size_t link) const { return m_weights[link]; }

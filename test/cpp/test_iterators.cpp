@@ -6,6 +6,7 @@
 #include "core/ModuleTree.h"
 #include "core/iterators/InfomapIterator.h"
 #include "network/IdMap.h"
+#include "utils/Range.h"
 #include "utils/SlimVector.h"
 #include "utils/VectorMap.h"
 
@@ -57,6 +58,7 @@ static_assert(IsForwardIterator<IteratorOf<decltype(std::declval<const InfoNode&
 static_assert(IsForwardIterator<IteratorOf<decltype(std::declval<InfoNode&>().leafNodes())>>::value, "leaf nodes");
 static_assert(IsForwardIterator<IteratorOf<decltype(std::declval<InfoNode&>().postOrder())>>::value, "post order");
 static_assert(IsForwardIterator<IteratorOf<infomap::EdgeRange>>::value, "edges");
+static_assert(IsInputIterator<infomap::IndexIterator>::value, "positions");
 static_assert(IsForwardIterator<IteratorOf<infomap::IdMap<int>>>::value, "IdMap");
 static_assert(IsForwardIterator<IteratorOf<const infomap::IdMap<int>>>::value, "const IdMap");
 static_assert(IsForwardIterator<IteratorOf<infomap::SlimVector<int>>>::value, "SlimVector");
@@ -213,4 +215,22 @@ TEST_CASE("A VectorMap gives its values in the order they were added [fast][core
   CHECK(std::vector<double>(map.begin(), map.end()) == std::vector<double> { 4.0, 2.0 });
   map.startRound();
   CHECK(map.begin() == map.end());
+}
+
+TEST_CASE("A row gives its positions and its values [fast][core][iterators]")
+{
+  const std::vector<unsigned int> offsets = { 0, 2, 2, 5 };
+  const std::vector<double> values = { 1.0, 2.0, 3.0, 4.0, 5.0 };
+
+  const auto positions = [&](std::size_t row) {
+    const auto range = infomap::rowPositions(offsets, row);
+    return Ids(range.begin(), range.end());
+  };
+  CHECK(positions(0) == Ids { 0, 1 });
+  CHECK(positions(1).empty());
+  CHECK(positions(2) == Ids { 2, 3, 4 });
+
+  const auto last = infomap::rowOf(values, offsets, 2);
+  CHECK(std::accumulate(last.begin(), last.end(), 0.0) == 12.0);
+  CHECK(infomap::rowOf(values, offsets, 1).empty());
 }

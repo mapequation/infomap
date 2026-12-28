@@ -11,6 +11,7 @@
 #define IMPLICIT_LINKS_H_
 
 #include "CsrLinks.h"
+#include "../utils/Range.h"
 
 #include <algorithm>
 #include <memory>
@@ -82,6 +83,7 @@ struct ImplicitLinks {
   unsigned int numNodes() const { return static_cast<unsigned int>(groupOfNode.size()); }
   unsigned int numGroups() const { return static_cast<unsigned int>(groupOffsets.size()) - 1; }
   unsigned int intraDegree(unsigned int node) const { return offsets[node + 1] - offsets[node]; }
+  Range<const unsigned int*> intraTargets(unsigned int node) const { return rowOf(targets, offsets, node); }
   bool hasLinks(unsigned int node) const { return intraScale[node] != 0.0 || relaxScale[node] != 0.0; }
   // The number of links from the state node that the factored form stands for
   unsigned int outDegree(unsigned int node) const
@@ -101,10 +103,9 @@ struct ImplicitLinks {
   // The weight of the link from the state node to itself, zero without one
   double selfLinkWeight(unsigned int node) const
   {
-    const auto* const first = targets.data() + offsets[node];
-    const auto* const last = targets.data() + offsets[node + 1];
-    const auto* const self = std::lower_bound(first, last, node);
-    return self != last && *self == node ? (relaxScale[node] + intraScale[node]) * weights[static_cast<std::size_t>(self - targets.data())] : 0.0;
+    const auto own = intraTargets(node);
+    const auto* const self = std::lower_bound(own.begin(), own.end(), node);
+    return self != own.end() && *self == node ? (relaxScale[node] + intraScale[node]) * weights[static_cast<std::size_t>(self - targets.data())] : 0.0;
   }
 
   // Call fn(target, weight, flow) for each link from the state node, by ascending target
@@ -120,7 +121,7 @@ struct ImplicitLinks {
       // Without relaxation the state node follows the links of its own layer only
       if (own == 0.0)
         return;
-      for (unsigned int e = offsets[s]; e < offsets[s + 1]; ++e)
+      for (const auto e : rowPositions(offsets, s))
         fn(targets[e], own * weights[e], ownFlow * weights[e]);
       return;
     }
@@ -128,7 +129,7 @@ struct ImplicitLinks {
     const double scales[2] = { relax, own };
     const double flowScales[2] = { relaxFlow, ownFlow };
     const unsigned int group = groupOfNode[s];
-    for (unsigned int e = groupLinkOffsets[group]; e < groupLinkOffsets[group + 1]; ++e) {
+    for (const auto e : rowPositions(groupLinkOffsets, group)) {
       const unsigned int isOwn = groupLinkSources[e] == s ? 1 : 0;
       fn(groupLinkTargets[e], scales[isOwn] * groupLinkWeights[e], flowScales[isOwn] * groupLinkWeights[e]);
     }
@@ -144,7 +145,7 @@ struct ImplicitLinks {
     const double ownFlow = relaxFlowScale[s] + intraFlowScale[s];
     if (own == 0.0)
       return;
-    for (unsigned int e = offsets[s]; e < offsets[s + 1]; ++e)
+    for (const auto e : rowPositions(offsets, s))
       fn(targets[e], own * weights[e], ownFlow * weights[e]);
   }
 
