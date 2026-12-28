@@ -373,6 +373,11 @@ def test_build_benchmark_cases_pr_profile_focuses_on_stable_cases(
     ) -> None:
         generated_paths.append(path)
 
+    def stub_generate_state_block_network(
+        path: Path, physical_nodes: int, states_per_physical: int, block_size: int
+    ) -> None:
+        generated_paths.append(path)
+
     monkeypatch.setattr(
         benchmark_module, "generate_state_ring", stub_generate_state_ring
     )
@@ -381,6 +386,11 @@ def test_build_benchmark_cases_pr_profile_focuses_on_stable_cases(
     )
     monkeypatch.setattr(
         benchmark_module, "generate_ring_of_cliques", stub_generate_ring_of_cliques
+    )
+    monkeypatch.setattr(
+        benchmark_module,
+        "generate_state_block_network",
+        stub_generate_state_block_network,
     )
 
     cases = benchmark_module.build_benchmark_cases("pr", repo_root, tmp_path)
@@ -392,13 +402,22 @@ def test_build_benchmark_cases_pr_profile_focuses_on_stable_cases(
         "state_ring_5k",
         "sparse_100k",
         "ring_of_cliques_100k",
+        "sparse_100k_columnar",
+        "ring_of_cliques_100k_columnar",
+        "state_block_20k_states_columnar",
     ]
+    assert [case["flags"] for case in cases[4:]] == [
+        benchmark_module.COLUMNAR_FLAGS
+    ] * 3
     assert paths[0] == repo_root / "examples" / "networks" / "states.net"
-    assert paths[1:] == generated_paths
+    # A network is generated once, and both engines run on it.
+    assert paths[1:4] == generated_paths[:3]
+    assert paths[4:] == generated_paths[1:]
     assert [path.name for path in generated_paths] == [
         "state_ring_5k.net",
         "sparse_100k.net",
         "ring_of_cliques_100k.net",
+        "state_block_20k_states.net",
     ]
 
 

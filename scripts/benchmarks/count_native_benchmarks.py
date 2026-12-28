@@ -34,6 +34,7 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 from run_native_benchmarks import (  # noqa: E402
+    COLUMNAR_FLAGS,
     benchmark_command,
     generate_multilayer_block_network,
     generate_ring_of_cliques,
@@ -56,7 +57,8 @@ def build_count_cases(generated_dir: Path) -> list[dict[str, str | Path]]:
     """Cases of 10k to 20k nodes: big enough that start-up is a small part of the
     count, small enough that each runs in under a minute under cachegrind. They
     cover the two-level and multilevel search, directed flow, and memory and
-    multilayer input."""
+    multilayer input, each with both engines, and the non-redundant map equation,
+    which only the columnar engine has."""
     sparse_10k = generated_dir / "sparse_10k.net"
     sparse_20k = generated_dir / "sparse_20k.net"
     ring_20k = generated_dir / "ring_of_cliques_20k.net"
@@ -67,7 +69,7 @@ def build_count_cases(generated_dir: Path) -> list[dict[str, str | Path]]:
     generate_ring_of_cliques(ring_20k, clique_count=2_000, clique_size=10)
     generate_state_block_network(state_block_20k, 5_000, 4, 50)
     generate_multilayer_block_network(multilayer_5k_x4, 5_000, 4, 50)
-    return [
+    cases: list[dict[str, str | Path]] = [
         {"name": "sparse_20k", "path": sparse_20k, "flags": ""},
         {
             "name": "sparse_10k_directed",
@@ -77,6 +79,23 @@ def build_count_cases(generated_dir: Path) -> list[dict[str, str | Path]]:
         {"name": "ring_of_cliques_20k", "path": ring_20k, "flags": ""},
         {"name": "state_block_20k_states", "path": state_block_20k, "flags": ""},
         {"name": "multilayer_5k_x4", "path": multilayer_5k_x4, "flags": ""},
+    ]
+    columnar_cases = [
+        {
+            **case,
+            "name": f"{case['name']}_columnar",
+            "flags": f"{case['flags']} {COLUMNAR_FLAGS}".strip(),
+        }
+        for case in cases
+    ]
+    return [
+        *cases,
+        *columnar_cases,
+        {
+            "name": "ring_of_cliques_20k_non_redundant",
+            "path": ring_20k,
+            "flags": f"--non-redundant {COLUMNAR_FLAGS}",
+        },
     ]
 
 
