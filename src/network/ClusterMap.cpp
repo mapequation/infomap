@@ -9,15 +9,16 @@
 
 #include "ClusterMap.h"
 #include "../utils/InfomapError.h"
+#include "InputNumbers.h"
 #include "InputRows.h"
 #include "../utils/Log.h"
 #include "../utils/Console.h"
 #include "../utils/FileURI.h"
 #include "../utils/format.h"
 #include <algorithm>
+#include <cmath>
 #include <limits>
 #include <unordered_set>
-#include <sstream>
 #include <utility>
 #include "../utils/convert.h"
 
@@ -53,15 +54,16 @@ namespace {
     }
   }
 
-  // The next blank-separated column, false at the end of the line or at a comment.
-  bool nextColumn(std::istringstream& line, std::string& column)
+  // Reads the column at or after `position`, and moves `position` past it. False at the end of the
+  // line or at a comment.
+  bool readColumn(const std::string& line, std::size_t& position, std::string& column)
   {
-    if (!(line >> column))
+    if (!text::readWord(line, position, column))
       return false;
     const auto commentStart = column.find('#');
     if (commentStart != std::string::npos) {
       column.erase(commentStart);
-      line.setstate(std::ios::eofbit | std::ios::failbit); // nothing after it is a column
+      position = line.size(); // nothing after it is a column
     }
     return !column.empty();
   }
@@ -69,10 +71,10 @@ namespace {
   // Reads the next column as an id and says whether there is one. A column that is
   // not a non-negative integer is an error: `>> unsigned` read "2.5" as 2 and "-1"
   // as 4294967295, and left the id out if it was text.
-  bool readOptionalId(std::istringstream& columns, unsigned int& id, const char* name, const std::string& line)
+  bool readOptionalId(const std::string& line, std::size_t& position, unsigned int& id, const char* name)
   {
     std::string column;
-    if (!nextColumn(columns, column))
+    if (!readColumn(line, position, column))
       return false;
     if (!text::parseNonNegativeInteger(column, id))
       throw std::runtime_error(fmt::format(FMT_STRING("Can't parse {} '{}' from line '{}': expected a non-negative integer no greater than {}"), name, column, line, std::numeric_limits<unsigned int>::max()));
@@ -95,8 +97,11 @@ namespace {
 
   void checkFlow(const std::string& column, const std::string& line)
   {
+    // The parser's own error for a hexadecimal number does not show the line
+    const bool isHexadecimal = column.find_first_of("xX") != std::string::npos;
+    const char* end = column.c_str();
     double flow = 0.0;
-    if (!text::stringToValue(column, flow))
+    if (isHexadecimal || !input::parseOptionalDouble(end, flow) || end != column.c_str() + column.size() || !std::isfinite(flow))
       throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node flow from line '{}': '{}' is not a number. Numbers are written with a decimal point, such as 0.5 or 2.5e-3."), line, column));
   }
 
@@ -158,29 +163,27 @@ namespace {
   TreeRow parseTreeRow(const std::string& line, unsigned int lineNr, bool isMultilayer)
   {
     TreeRow row;
-    std::istringstream columns(line);
+    std::size_t position = 0;
     std::string path;
-    if (!(columns >> path))
+    if (!text::readWord(line, position, path))
       throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse tree path from line '{}'"), line));
     if (!parseTreePath(path, row.path))
       throw std::runtime_error(fmt::format(FMT_STRING("Invalid tree path '{}' on line {} ('{}'). A path is positive integers separated by ':', such as 1:2:1."), path, lineNr, line));
 
     // The name is everything between the first and the last quote, as for the vertices of a
     // Pajek file. It can contain quotes itself, as in "gene "X", alias".
-    const auto pathEnd = columns.tellg();
-    const auto flowStart = pathEnd < 0 ? line.size() : static_cast<std::size_t>(pathEnd);
-    const auto nameStart = line.find_first_of('"', flowStart);
-    const auto nameEnd = line.find_last_of('"');
-    checkFlow(text::firstWord(line.substr(flowStart, nameStart - flowStart)), line);
+    const auto nameStart = line.find('"', position);
+    const auto nameEnd = line.rfind('"');
+    checkFlow(text::firstWord(line.substr(position, nameStart - position)), line);
     if (nameStart == std::string::npos || nameEnd <= nameStart)
       throw std::runtime_error(fmt::format(FMT_STRING("Can't parse node name from line {} ('{}')."), lineNr, line));
 
-    columns.seekg(static_cast<std::streamoff>(nameEnd + 1));
-    if (!readOptionalId(columns, row.id, "node id", line))
+    position = nameEnd + 1;
+    if (!readOptionalId(line, position, row.id, "node id"))
       throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node id from line '{}'"), line));
-    if (readOptionalId(columns, row.nodeId, "node id", line)) {
+    if (readOptionalId(line, position, row.nodeId, "node id")) {
       row.idType = TreeLeafIdType::state;
-      if (isMultilayer && !readOptionalId(columns, row.layerId, "layer id", line))
+      if (isMultilayer && !readOptionalId(line, position, row.layerId, "layer id"))
         throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse layer id from line '{}'"), line));
     }
     return row;
@@ -231,13 +234,9 @@ void ClusterMap::readClu(InputFile& file, const LayerNodeToStateId* layerNodeToS
   auto isMultilayer = layerNodeToStateId != nullptr;
 
   Console::detail(1, "reading initial partition from '{}'", file.path());
-  std::istringstream lineStream;
-
   input::RowReader rows(file.stream(), input::RowReader::Headings::skip);
   while (rows.next()) {
     const std::string& line = rows.line();
-    lineStream.clear();
-    lineStream.str(line);
     // # state_id module flow node_id layer_id
 
     unsigned int stateId = 0;
@@ -249,20 +248,21 @@ void ClusterMap::readClu(InputFile& file, const LayerNodeToStateId* layerNodeToS
     // accepts a leading '-' and stores the value modulo 2^32.
     std::string stateIdToken;
     std::string moduleIdToken;
-    if (!(lineStream >> stateIdToken >> moduleIdToken))
+    std::size_t position = 0;
+    if (!text::readWord(line, position, stateIdToken) || !text::readWord(line, position, moduleIdToken))
       throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node key and cluster id from line '{}'"), line));
     if (!text::parseNonNegativeInteger(stateIdToken, stateId) || !text::parseNonNegativeInteger(moduleIdToken, moduleId))
       throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node key and cluster id from line '{}': expected two non-negative integers, got '{}' and '{}'"), line, stateIdToken, moduleIdToken));
 
     std::string flowColumn;
-    if (nextColumn(lineStream, flowColumn))
+    if (readColumn(line, position, flowColumn))
       checkFlow(flowColumn, line);
 
     if (isMultilayer) {
-      if (!readOptionalId(lineStream, nodeId, "node id", line))
+      if (!readOptionalId(line, position, nodeId, "node id"))
         throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse node key from line '{}'"), line));
 
-      if (!readOptionalId(lineStream, layerId, "layer id", line))
+      if (!readOptionalId(line, position, layerId, "layer id"))
         throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse layer id from line '{}'"), line));
 
       if (!findStateId(*layerNodeToStateId, layerId, nodeId, stateId))

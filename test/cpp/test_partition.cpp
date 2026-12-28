@@ -142,6 +142,33 @@ TEST_CASE("Cluster-data clu fixture initializes a two-level partition [fast][cor
   infomap::test::checkCanonicalPartition(im, { { 1, 2, 3 }, { 4, 5, 6 } });
 }
 
+TEST_CASE("The modules of each level are numbered in the order of the tree, also with modules of different depth [fast][core][partition]")
+{
+  const std::string path = "modules_of_different_depth.tree";
+  {
+    std::ofstream out(path);
+    out << "1:1:1:1 0 \"a\" 1\n1:1:1:2 0 \"b\" 2\n1:1:2:1 0 \"c\" 3\n1:2:1 0 \"d\" 4\n2:1 0 \"e\" 5\n2:2 0 \"f\" 6\n3:1:1 0 \"g\" 7\n3:2:1 0 \"h\" 8\n";
+  }
+  InfomapWrapper im(infomap::test::defaultFlags());
+  for (unsigned int i = 1; i <= 8; ++i)
+    im.addLink(i, i % 8 + 1);
+  im.m_search.initNetwork(im.network());
+  initPartitionFromFile(im, path, false);
+  std::remove(path.c_str());
+
+  const std::map<unsigned int, std::vector<unsigned int>> expected = {
+    { 1, { 1, 1, 1 } },
+    { 2, { 1, 1, 1 } },
+    { 3, { 1, 1, 2 } },
+    { 4, { 1, 2, 3 } },
+    { 5, { 2, 3, 4 } },
+    { 6, { 2, 3, 4 } },
+    { 7, { 3, 4, 5 } },
+    { 8, { 3, 5, 6 } },
+  };
+  CHECK(im.getMultilevelModules(false) == expected);
+}
+
 TEST_CASE("Tree cluster-data fixture initializes a multi-level tree [fast][core][partition]")
 {
   InfomapWrapper im(infomap::test::defaultFlags());
@@ -3310,7 +3337,7 @@ TEST_CASE("A tree row with a flow or an id that cannot be read is refused [fast]
     return clusterMap;
   };
 
-  for (const char* row : { "1:1 0.5 \"A b\" 2", "1:1 5e-1 \"A\" 2  ", "1:1 .5\"A\"2", "1:1 0.5 \"A\" 2 # note", "1:1 0.5 \"#1\" 2#note", "1:1 0.5 \"A\" 2\r" }) {
+  for (const char* row : { "1:1 0.5 \"A b\" 2", "1:1 5e-1 \"A\" 2  ", "1:1 1e-310 \"A\" 2", "1:1 .5\"A\"2", "1:1 0.5 \"A\" 2 # note", "1:1 0.5 \"#1\" 2#note", "1:1 0.5 \"A\" 2\r" }) {
     CAPTURE(row);
     const auto clusterMap = read(row);
     REQUIRE(clusterMap.treePaths().size() == 1);
@@ -3320,7 +3347,7 @@ TEST_CASE("A tree row with a flow or an id that cannot be read is refused [fast]
   CHECK(read("1:1 0.5 \"A\" 3 2").treePaths()[0].idType == infomap::TreeLeafIdType::state);
   CHECK(read("1:1 0.5 \"A\" 3 2 1", true).treePaths()[0].nodeId == 7);
 
-  for (const char* row : { "1:1 abc \"A\" 2", "1:1 0,5 \"A\" 2", "1:1 0.5x \"A\" 2", "1:1 \"A\" 2", "1:1" }) {
+  for (const char* row : { "1:1 abc \"A\" 2", "1:1 0,5 \"A\" 2", "1:1 0.5x \"A\" 2", "1:1 0x1p-3 \"A\" 2", "1:1 \"A\" 2", "1:1" }) {
     CAPTURE(row);
     CHECK_THROWS_WITH_AS(read(row), doctest::Contains("Couldn't parse node flow"), std::runtime_error);
   }
@@ -3360,7 +3387,7 @@ TEST_CASE("A clu row with a flow or an id that cannot be read is refused [fast][
   }
   CHECK(read("3 1 0.5 2 1", true).partition().nodeIds == std::vector<unsigned int> { 7 });
 
-  for (const char* row : { "2 1 abc", "2 1 0,5", "2 1 0.5x" }) {
+  for (const char* row : { "2 1 abc", "2 1 0,5", "2 1 0.5x", "2 1 0x1p-3" }) {
     CAPTURE(row);
     CHECK_THROWS_WITH_AS(read(row), doctest::Contains("Couldn't parse node flow"), std::runtime_error);
   }

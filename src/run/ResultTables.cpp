@@ -9,6 +9,7 @@
 
 #include "ResultTables.h"
 #include "../core/iterators/InfomapIterator.h"
+#include "../core/iterators/leafModules.h"
 #include "../output/PartitionResult.h"
 #include "../network/StateNetwork.h"
 #include "../utils/infomath.h"
@@ -117,11 +118,11 @@ std::map<unsigned int, std::vector<unsigned int>> multilevelModulesByNode(const 
   if (result.config().haveMemory() && !states)
     throw std::runtime_error("Cannot get multilevel modules on higher-order network without states.");
   std::map<unsigned int, std::vector<unsigned int>> modules;
-  const auto maxDepth = static_cast<int>(result.numLevels());
-  for (int level = 1; level < maxDepth; ++level) {
-    for (InfomapLeafIterator it(&result.root(), level); !it.isEnd(); ++it)
-      modules[states ? it->stateId : it->physicalId].push_back(it.moduleId());
-  }
+  if (result.numLevels() < 2)
+    return modules;
+  forEachLeafWithModules(result.root(), result.numLevels() - 1, [&](const InfoNode& leafNode, const std::vector<unsigned int>& moduleIds) {
+    modules[states ? leafNode.stateId : leafNode.physicalId] = moduleIds;
+  });
   return modules;
 }
 

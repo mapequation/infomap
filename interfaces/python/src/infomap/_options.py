@@ -1186,11 +1186,12 @@ def _warn_removed_overrides(overrides, context):
 
 # The starting point when no options= carrier is supplied: the dataclass
 # defaults, with the run context's no-op flag defaults applied on top (see
-# _RUN_DEFAULT_OVERRIDES).
-# Annotated Any-valued so the ** unpack below is not inferred as bool-only.
-_CONTEXT_BASE_OVERRIDES: dict[str, dict[str, Any]] = {
-    "run": dict(_RUN_DEFAULT_OVERRIDES),
-}
+# _RUN_DEFAULT_OVERRIDES). Built once, as an Options cannot change. That base
+# sets silent=False as a rendering device (a rendered flag can only switch
+# on); it is the package's own construction, not a caller typing the removed
+# field.
+with _internal_construction():
+    _RUN_CONTEXT_BASE = replace(_OPTION_DEFAULTS, **_RUN_DEFAULT_OVERRIDES)
 
 
 def _explicit_options(passed, context):
@@ -1234,11 +1235,7 @@ def _merge_options(base, keyword_overrides, context):
     sentinel.
     """
     if base is None:
-        # The run-context base sets silent=False as a rendering device (a
-        # rendered flag can only switch on); that is the package's own
-        # construction, not a caller typing the removed field.
-        with _internal_construction():
-            base = Options(**_CONTEXT_BASE_OVERRIDES.get(context, {}))
+        base = _RUN_CONTEXT_BASE if context == "run" else _OPTION_DEFAULTS
     elif isinstance(base, Mapping):
         # A caller's mapping: a removed field in it is theirs to hear about,
         # attributed to their Infomap()/run() line.
@@ -1247,6 +1244,8 @@ def _merge_options(base, keyword_overrides, context):
         raise TypeError(
             "options must be an Options instance, a mapping, or None"
         )
+    if not keyword_overrides:
+        return base
     # The keyword overrides are the caller's typing whichever frame reached
     # the constructor -- a direct call, or an in-package adapter such as
     # find_communities() forwarding its caller's kwargs -- so their removed
