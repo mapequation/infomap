@@ -1,4 +1,5 @@
 #include "TestUtils.h"
+#include "columnar/ColumnarIds.h"
 #include "columnar/ColumnarStack.h"
 
 #include <cstdint>
@@ -79,6 +80,30 @@ namespace {
   }
 
 } // namespace
+
+TEST_CASE("Renumbering gives the ids in use new ids in the order they first appear [fast][core][columnar-stack]")
+{
+  const std::vector<int> ids { 4, 1, 4, 0, 1 };
+  const columnar::Renumbering newId(ids, 6);
+  CHECK(newId.size() == 3);
+  CHECK(newId.of(ids) == std::vector<int> { 0, 1, 0, 2, 1 });
+  // Leaves in units 3, 0, 0 and 4
+  CHECK(newId.of(ids, { 3, 0, 0, 4 }) == std::vector<int> { 2, 0, 0, 1 });
+  CHECK(columnar::Renumbering({}, 0).size() == 0);
+}
+
+TEST_CASE("Groups list the units of each group in unit order [fast][core][columnar-stack]")
+{
+  const columnar::Groups groups({ 2, 0, 2, 3, 0 }, 4);
+  const auto units = [&](int group) { return std::vector<int>(groups[group].begin(), groups[group].end()); };
+  CHECK(groups.size() == 4);
+  CHECK(units(0) == std::vector<int> { 1, 4 });
+  CHECK(units(1).empty());
+  CHECK(units(2) == std::vector<int> { 0, 2 });
+  CHECK(units(3) == std::vector<int> { 3 });
+  CHECK(groups.numUnits(2) == 2);
+  CHECK(columnar::Groups().size() == 0);
+}
 
 TEST_CASE("ColumnarStack builds levels as aggregates of the level below")
 {
