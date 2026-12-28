@@ -163,10 +163,8 @@ namespace {
     // The best module for a unit. Changes only the scratch, so that several threads can do it.
     Proposal propose(int place, Scratch& scratch) const
     {
-      const int unit = m_order[place];
       gatherCandidates(place, scratch);
-      const int module = bestModule(unit, scratch);
-      return { module, linkFlowTo(m_partition.moduleOf(unit), scratch), linkFlowTo(module, scratch) };
+      return bestMove(m_order[place], scratch);
     }
 
     void gatherCandidates(int place, Scratch& scratch) const
@@ -232,7 +230,7 @@ namespace {
 
     // The candidate that makes the codelength shortest. If several do, the one that the unit has the
     // most flow to over its links.
-    int bestModule(int unit, Scratch& scratch) const
+    Proposal bestMove(int unit, Scratch& scratch) const
     {
       const int own = m_partition.moduleOf(unit);
       const std::size_t numCandidates = scratch.candidates.size();
@@ -241,7 +239,8 @@ namespace {
       const ModuleFlow* const moduleFlow = m_partition.flows().data();
       const IndexFlow index = m_partition.index();
       const FlowRates rates { m_units.flow[unit], m_units.enter[unit], m_units.exit[unit] };
-      const LeavingUnit leaving(rates, moduleFlow[own], m_partition.flowToOwn<Teleport>(m_units, unit, linkFlowTo(own, scratch)));
+      const double linkFlowToOwn = linkFlowTo(own, scratch);
+      const LeavingUnit leaving(rates, moduleFlow[own], m_partition.flowToOwn<Teleport>(m_units, unit, linkFlowToOwn));
       const double moduleChange = leaving.moduleChange();
       const double* const correctionDeltas = priceCorrections(unit, scratch);
 
@@ -275,11 +274,12 @@ namespace {
       for (std::size_t i = 0; i < numCandidates; ++i) {
         if (candidates[i].module == own)
           continue;
-        deltas[i] = lowerBound(i);
-        if (deltas[i] < lowest) {
-          lowest = deltas[i];
-          likely = i;
-        }
+        const double bound = lowerBound(i);
+        deltas[i] = bound;
+        // Written so that the compiler makes no branch, which would often be predicted wrong
+        const bool isLowest = bound < lowest;
+        likely = isLowest ? i : likely;
+        lowest = isLowest ? bound : lowest;
       }
       const double likelyDelta = likely != numCandidates ? price(likely) : 0.0;
       const double worst = std::min(0.0, likelyDelta) + minMoveImprovement;
@@ -301,7 +301,9 @@ namespace {
           strongestDelta = delta;
         }
       }
-      return strongestDelta <= bestDelta + minMoveImprovement && strongest != own ? strongest : best;
+      if (strongest != own && strongestDelta <= bestDelta + minMoveImprovement)
+        best = strongest;
+      return { best, linkFlowToOwn, linkFlowTo(best, scratch) };
     }
 
     const double* priceCorrections(int unit, Scratch& scratch) const
