@@ -66,40 +66,35 @@ export function useInfomap(args?: Arguments, options: UseInfomapOptions = {}) {
   collectOutputRef.current = options.collectOutput ?? false;
   clearOutputOnRunRef.current = options.clearOutputOnRun ?? true;
 
+  const cancelFrame = useCallback(() => {
+    if (outputFrameRef.current === null) return;
+    cancelOutputFrame(outputFrameRef.current);
+    outputFrameRef.current = null;
+  }, []);
+
   const clearOutput = useCallback(() => {
     outputBufferRef.current = [];
-    if (outputFrameRef.current !== null) {
-      cancelOutputFrame(outputFrameRef.current);
-      outputFrameRef.current = null;
-    }
+    cancelFrame();
     setOutput([]);
-  }, []);
+  }, [cancelFrame]);
 
   const flushOutput = useCallback(() => {
-    outputFrameRef.current = null;
+    cancelFrame();
     const buffered = outputBufferRef.current;
     if (buffered.length === 0) return;
     outputBufferRef.current = [];
     setOutput((currentOutput) => [...currentOutput, ...buffered]);
-  }, []);
-
-  const flushPendingOutput = useCallback(() => {
-    if (outputFrameRef.current !== null) {
-      cancelOutputFrame(outputFrameRef.current);
-      outputFrameRef.current = null;
-    }
-    const buffered = outputBufferRef.current;
-    if (buffered.length === 0) return;
-    outputBufferRef.current = [];
-    setOutput((currentOutput) => [...currentOutput, ...buffered]);
-  }, []);
+  }, [cancelFrame]);
 
   const queueOutput = useCallback(
     (data: string) => {
       if (!collectOutputRef.current) return;
       outputBufferRef.current.push(data);
       if (outputFrameRef.current !== null) return;
-      outputFrameRef.current = requestOutputFrame(flushOutput);
+      outputFrameRef.current = requestOutputFrame(() => {
+        outputFrameRef.current = null;
+        flushOutput();
+      });
     },
     [flushOutput],
   );
@@ -140,7 +135,7 @@ export function useInfomap(args?: Arguments, options: UseInfomapOptions = {}) {
 
   const [infomap] = useState<Infomap>(() =>
     new HookInfomap(() => {
-      flushPendingOutput();
+      flushOutput();
       finishRun();
     })
       .on("data", (output, id) => {
@@ -152,12 +147,12 @@ export function useInfomap(args?: Arguments, options: UseInfomapOptions = {}) {
         emitCallback("progress", currentProgress, id);
       })
       .on("error", (message, id) => {
-        flushPendingOutput();
+        flushOutput();
         finishRun();
         emitCallback("error", message, id);
       })
       .on("finished", (result, id) => {
-        flushPendingOutput();
+        flushOutput();
         finishRun();
         emitCallback("finished", result, id);
       }),
@@ -166,13 +161,10 @@ export function useInfomap(args?: Arguments, options: UseInfomapOptions = {}) {
   useEffect(
     () => () => {
       activeRunsRef.current = 0;
-      if (outputFrameRef.current !== null) {
-        cancelOutputFrame(outputFrameRef.current);
-        outputFrameRef.current = null;
-      }
+      cancelFrame();
       void infomap.terminateAll(0);
     },
-    [infomap],
+    [infomap, cancelFrame],
   );
 
   const run = useCallback(

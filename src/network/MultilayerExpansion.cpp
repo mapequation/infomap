@@ -11,7 +11,6 @@
 #include "FactoredExpansion.h"
 #include "Network.h"
 #include "../config/Config.h"
-#include "../utils/Features.h"
 #include "../utils/Console.h"
 #include "../utils/Log.h"
 

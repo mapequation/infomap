@@ -35,6 +35,7 @@ from ._network_input import (
     first_order_unpacker,
     is_numpy_input,
     link_type_error,
+    partition_to_internal_ids,
     split_optional_weight_rows,
     weight_type_error,
 )
@@ -80,8 +81,6 @@ def _reject_unknown_options(resolved: dict) -> None:
     internal and offers no correction. Catch it up front, name the offending
     key, suggest the nearest valid option, and point at the parameter reference.
     """
-    from ._options import _OPTION_FIELD_NAMES
-
     # Adapter kwargs (weight, meta_attribute, edge_weight, ...) are not engine
     # options, but they are legitimate keywords that the per-input
     # _reject_adapter_kwargs() rejects downstream with an input-specific
@@ -518,26 +517,6 @@ def _reject_iterable_adapter_kwargs(user_keys: set) -> None:
     )
 
 
-def _partition_to_internal_ids(initial_partition: Any, id_to_label: Any) -> Any:
-    """Translate a graph-label-keyed ``initial_partition`` to internal node ids.
-
-    ``run()`` on a graph adapter keys its ``Result`` by internal node id, but the
-    natural mental model -- and :func:`infomap.find_communities` -- keys the
-    initial partition by the graph's own node labels. Map labels back to ids so
-    ``run(g, initial_partition={label: module})`` behaves like
-    ``find_communities``. Keys not found in the label map pass through
-    unchanged, so an already-id-keyed partition and an integer-labeled graph
-    (where id == label) are both no-ops.
-    """
-    if not isinstance(initial_partition, Mapping) or not id_to_label:
-        return initial_partition
-    label_to_id = {label: node_id for node_id, label in id_to_label.items()}
-    return {
-        label_to_id.get(key, key): module_id
-        for key, module_id in initial_partition.items()
-    }
-
-
 # The sentinel for the common-tier keyword parameters below lives in the
 # generated options module, because the Infomap()/run() signatures declare the
 # same five with it: one object means ``value is not _UNSET`` holds on every
@@ -797,6 +776,14 @@ def run(
     if isinstance(options, Mapping):
         user_keys |= set(options)
 
+    def run_built(im: Infomap) -> Result:
+        """Run an engine filled from ``input``, whose labels key the partition."""
+        return im.run(
+            initial_partition=partition_to_internal_ids(
+                initial_partition, im.node_id_to_label
+            )
+        )
+
     # 1. An already-built engine (Network or stateful Infomap): run it in
     # place. These are the surfaces whose own run() methods are thin
     # conveniences that route back through here.
@@ -831,11 +818,7 @@ def run(
         _reject_foreign_adapter_kwargs("a networkx graph", leftover)
         im = Infomap(args=args, options=resolved_options, **facade_kwargs)
         im._add_networkx_graph_impl(input)
-        return im.run(
-            initial_partition=_partition_to_internal_ids(
-                initial_partition, im.node_id_to_label
-            )
-        )
+        return run_built(im)
 
     # 4. An igraph graph.
     if _is_igraph_graph(input):
@@ -843,11 +826,7 @@ def run(
         _reject_foreign_adapter_kwargs("an igraph graph", leftover)
         im = Infomap(args=args, options=resolved_options, **facade_kwargs)
         im._add_igraph_graph_impl(input)
-        return im.run(
-            initial_partition=_partition_to_internal_ids(
-                initial_partition, im.node_id_to_label
-            )
-        )
+        return run_built(im)
 
     # 5. A SciPy sparse adjacency matrix.
     if _is_scipy_sparse(input):
@@ -855,11 +834,7 @@ def run(
         _reject_foreign_adapter_kwargs("a scipy sparse matrix", leftover)
         im = Infomap(args=args, options=resolved_options, **facade_kwargs)
         im._add_scipy_sparse_matrix_impl(input)
-        return im.run(
-            initial_partition=_partition_to_internal_ids(
-                initial_partition, im.node_id_to_label
-            )
-        )
+        return run_built(im)
 
     # 6. A (2, E) edge index (ndarray or tensor).
     if _is_edge_index(input):
@@ -871,11 +846,7 @@ def run(
         im._add_edge_index_impl(
             input, directed=True if im._core.flowModelIsSet() else None
         )
-        return im.run(
-            initial_partition=_partition_to_internal_ids(
-                initial_partition, im.node_id_to_label
-            )
-        )
+        return run_built(im)
 
     # A dict is iterable, but iterating it yields only its keys and silently
     # drops the values -- a ``{(u, v): weight}`` edge dict would lose its
@@ -924,11 +895,7 @@ def run(
         _reject_foreign_adapter_kwargs("a link iterable", leftover)
         im = Infomap(args=args, options=resolved_options, **facade_kwargs)
         im.node_id_to_label = _add_link_iterable(im, input)
-        return im.run(
-            initial_partition=_partition_to_internal_ids(
-                initial_partition, im.node_id_to_label
-            )
-        )
+        return run_built(im)
 
     raise TypeError(
         f"Unsupported input type for infomap.run: {type(input).__name__}. "

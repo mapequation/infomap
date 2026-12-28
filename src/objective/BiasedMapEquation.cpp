@@ -10,14 +10,12 @@
 #include "BiasedMapEquation.h"
 #include "../core/FlowData.h"
 #include "../core/InfoNode.h"
-#include "../utils/Log.h"
+#include "../network/StateNetwork.h"
 
 #include <vector>
-#include <utility>
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
-#include "../network/StateNetwork.h"
 
 namespace infomap {
 
@@ -39,6 +37,16 @@ namespace {
         return true;
     }
     return false;
+  }
+
+  // Free parameters of the codebook this tree node owns: one codeword per child
+  // plus an exit codeword, minus one for the codebook's own normalisation. The root
+  // owns the index codebook, which has no exit codeword, and neither does any module
+  // that cannot be left (see hasExitCodeword).
+  double calcCodebookFreeParameters(const InfoNode& parent)
+  {
+    const double numCodewords = static_cast<double>(parent.childDegree()) + (hasExitCodeword(parent) ? 1.0 : 0.0);
+    return std::max(numCodewords - 1, 0.0);
   }
 
 } // namespace
@@ -128,7 +136,7 @@ double BiasedMapEquation::calcNumModuleCost(unsigned int numModules) const
 {
   if (m_parameters.preferredNumModules == 0) return 0;
   int deltaNumModules = static_cast<int>(numModules) - static_cast<int>(m_parameters.preferredNumModules);
-  return 1 * std::abs(deltaNumModules);
+  return std::abs(deltaNumModules);
 }
 
 // The network is the sample: an undirected link of weight w is w walk steps in
@@ -209,16 +217,6 @@ double BiasedMapEquation::calcTreeCodelengthCost(unsigned int numTopModules) con
   return calcNumModuleCost(numTopModules);
 }
 
-// Free parameters of the codebook this tree node owns: one codeword per child
-// plus an exit codeword, minus one for the codebook's own normalisation. The root
-// owns the index codebook, which has no exit codeword, and neither does any module
-// that cannot be left (see hasExitCodeword).
-double BiasedMapEquation::calcCodebookFreeParameters(const InfoNode& parent) const
-{
-  const double numCodewords = static_cast<double>(parent.childDegree()) + (hasExitCodeword(parent) ? 1.0 : 0.0);
-  return std::max(numCodewords - 1, 0.0);
-}
-
 double BiasedMapEquation::calcCodelengthOnModuleOfModules(const InfoNode& parent) const
 {
   double L = Base::calcCodelengthOnModuleOfModules(parent);
@@ -273,21 +271,17 @@ INFOMAP_HOT double BiasedMapEquation::getDeltaCodelengthOnMovingNode(InfoNode& c
 {
   double deltaL = Base::getDeltaCodelengthOnMovingNode(current, oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers);
 
-  // See getDeltaCodelengthOnMovingNode: the two terms have independent switches.
+  // The two terms have independent switches
   if (m_parameters.preferredNumModules == 0 && !m_parameters.useEntropyBiasCorrection)
     return deltaL;
 
   int deltaNumModules = getDeltaNumModulesIfMoving(oldModuleDelta.module, newModuleDelta.module, moduleMembers);
 
-  const unsigned int numModules = numModulesAfterMove(deltaNumModules);
-
   double deltaBiasedCost = m_parameters.preferredNumModules == 0
       ? 0.0
-      : calcNumModuleCost(numModules) - biasedCost;
+      : calcNumModuleCost(numModulesAfterMove(deltaNumModules)) - biasedCost;
 
-  double deltaEntropyBiasCorrection = calcEntropyBiasCorrection(numModules) - getEntropyBiasCorrection();
-
-  return deltaL + deltaBiasedCost + deltaEntropyBiasCorrection;
+  return deltaL + deltaBiasedCost + calcDeltaEntropyBiasCorrection(deltaNumModules);
 }
 
 // ===================================================
@@ -313,11 +307,7 @@ void BiasedMapEquation::updateCodelengthOnMovingNode(InfoNode& current,
 
   int deltaNumModules = getDeltaNumModulesIfMoving(oldModuleDelta.module, newModuleDelta.module, moduleMembers);
 
-  currentNumModules = numModulesAfterMove(deltaNumModules);
-  if (m_parameters.preferredNumModules != 0)
-    biasedCost = calcNumModuleCost(currentNumModules);
-  indexEntropyBiasCorrection = calcIndexEntropyBiasCorrection(currentNumModules);
-  moduleEntropyBiasCorrection = calcModuleEntropyBiasCorrection(currentNumModules);
+  setNumModules(numModulesAfterMove(deltaNumModules));
 }
 
 void BiasedMapEquation::consolidateModules(std::vector<InfoNode*>& modules)

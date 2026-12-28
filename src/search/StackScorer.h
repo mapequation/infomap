@@ -73,7 +73,7 @@ private:
 
   const Entry& entryOf(const ColumnarStack& stack);
   double scoreCorrections(const ColumnarStack& stack, StackBreakdown& breakdown);
-  const LeafTerm& leafTermOf(const ColumnarCorrection& correction, const ColumnarStack& stack, LeafTerm& known) const;
+  static const LeafTerm& leafTermOf(const ColumnarCorrection& correction, const ColumnarStack& stack, LeafTerm& known);
 
   const StackScorer& m_scorer;
   std::array<Entry, 2> m_entries;

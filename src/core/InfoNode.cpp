@@ -8,7 +8,6 @@
  ******************************************************************************/
 
 #include "InfoNode.h"
-#include "ObjectPool.h"
 #include <algorithm>
 
 namespace infomap {

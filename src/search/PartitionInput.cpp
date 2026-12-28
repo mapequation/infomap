@@ -13,7 +13,6 @@
 #include "../utils/Console.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
-#include "../utils/formatters.h"
 
 #include <algorithm>
 #include <limits>

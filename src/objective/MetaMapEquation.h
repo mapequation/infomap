@@ -12,7 +12,6 @@
 
 #include "MapEquation.h"
 #include "../core/FlowData.h"
-#include "../utils/Log.h"
 #include "../core/MetaCollection.h"
 #include <vector>
 #include <utility>
@@ -93,7 +92,6 @@ private:
 
   std::vector<ModuleMeta> m_moduleMeta; // by module index
 
-  unsigned int numMetaDataDimensions = 0;
   double metaDataRate = 1.0;
   bool weightByFlow = true;
   double metaCodelength = 0.0;

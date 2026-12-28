@@ -16,7 +16,6 @@
 #include "UnitMover.h"
 #include "../core/ColumnarIds.h"
 
-#include <algorithm>
 #include <utility>
 
 namespace infomap {

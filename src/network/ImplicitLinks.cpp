@@ -15,10 +15,8 @@
 
 namespace infomap {
 
-bool ImplicitLinks::finalize(const std::vector<unsigned int>& nodeIds)
+void ImplicitLinks::finalize(const std::vector<unsigned int>& nodeIds)
 {
-  if (!build)
-    return false;
   const auto numNodes = static_cast<unsigned int>(nodeIds.size());
   const NodeIndexer indexOf(nodeIds);
 
@@ -40,7 +38,6 @@ bool ImplicitLinks::finalize(const std::vector<unsigned int>& nodeIds)
   sumIntraWeights();
   sortLinksByGroup();
   sortLinksByTarget();
-  return true;
 }
 
 // Group the state nodes by physical node, each group by ascending index

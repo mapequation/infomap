@@ -5,7 +5,12 @@ from collections.abc import Mapping
 from numbers import Integral, Real
 from typing import TYPE_CHECKING, Any
 
-from .._network_input import IntraInterLinks, add_link_columns
+from .._network_input import (
+    MAX_NODE_ID,
+    IntraInterLinks,
+    add_link_columns,
+    partition_to_internal_ids,
+)
 from .._options import _UNSET, _external_stacklevel
 from ._arrays import apply_node_meta_data, community_node_data
 
@@ -19,10 +24,6 @@ if TYPE_CHECKING:
 __all__ = ["find_communities"]
 
 
-# The engine's node ids are unsigned 32-bit ints.
-_MAX_NODE_ID = 2**32 - 1
-
-
 def _is_node_id(label):
     # ``Integral`` rather than ``int``: a NumPy integer is not an ``int``, and
     # a graph built from an array carries them as labels. Bools are excluded
@@ -30,7 +31,7 @@ def _is_node_id(label):
     return (
         isinstance(label, Integral)
         and not isinstance(label, bool)
-        and 0 <= int(label) <= _MAX_NODE_ID
+        and 0 <= int(label) <= MAX_NODE_ID
     )
 
 
@@ -171,17 +172,6 @@ def _set_networkx_node_attributes(
             g.nodes[original_node][flow_attribute] = node.flow
 
 
-def _to_internal_partition(initial_partition, node_mapping):
-    if initial_partition is None or not isinstance(initial_partition, Mapping):
-        return initial_partition
-
-    internal_by_label = {label: node_id for node_id, label in node_mapping.items()}
-    return {
-        internal_by_label.get(node_id, node_id): module_id
-        for node_id, module_id in initial_partition.items()
-    }
-
-
 def _run_networkx(
     g: Any,
     *,
@@ -215,7 +205,7 @@ def _run_networkx(
         meta_attribute=meta_attribute,
     )
     result = infomap.run(
-        initial_partition=_to_internal_partition(initial_partition, node_mapping)
+        initial_partition=partition_to_internal_ids(initial_partition, node_mapping)
     )
     # Return the Result alongside the engine so callers can read off the
     # supported Result surface instead of the deprecated instance mirror.

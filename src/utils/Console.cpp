@@ -26,7 +26,7 @@ namespace {
   bool consoleSupportsAnsi()
   {
     // isatty(STDOUT) and TERM are fixed for the process lifetime — probe once.
-    static const bool terminalIsAnsiCapable = []() {
+    static const bool terminalIsAnsiCapable = [] {
 #if defined(_WIN32) || defined(__EMSCRIPTEN__)
       return false;
 #else

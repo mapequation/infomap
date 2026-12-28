@@ -15,7 +15,6 @@
 #include "../utils/Console.h"
 #include "../utils/Log.h"
 #include "../utils/format.h"
-#include "../utils/formatters.h"
 
 #include <algorithm>
 #include <limits>
@@ -365,7 +364,7 @@ unsigned int TwoLevelSearch::fineTune()
 
   // Continue to optimize from there to tune leaf nodes
   std::vector<unsigned int> modules(m_search.numLeafNodes());
-  const auto readModules = [&]() {
+  const auto readModules = [&] {
     std::transform(m_search.leafNodes().begin(), m_search.leafNodes().end(), modules.begin(), [](const InfoNode* leaf) { return leaf->index; });
   };
   readModules();

@@ -11,20 +11,13 @@
 #include "../config/Config.h"
 #include "OutputPlan.h"
 #include "RunMetadataJson.h"
-#include "../utils/format.h"
 #include "../version.h"
 
-#include <cstdio>
-#include <memory>
 #include <iomanip>
-#include <limits>
 #include <sstream>
-#include <stdexcept>
 #include <sys/stat.h>
 #include <utility>
 #include <vector>
-#include <algorithm>
-#include <cstdint>
 
 namespace infomap {
 

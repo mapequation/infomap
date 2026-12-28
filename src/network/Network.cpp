@@ -10,14 +10,12 @@
 #include "Network.h"
 #include "../utils/InfomapError.h"
 #include "NetworkBuilder.h"
-#include "../utils/Log.h"
 #include "../utils/Console.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
 
 #include <cmath>
 #include <algorithm>
-#include <limits>
 #include <stdexcept>
 #include <unordered_map>
 

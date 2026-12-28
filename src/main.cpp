@@ -12,7 +12,6 @@
 #include "config/ProgramInterface.h"
 #include "output/RunMetadata.h"
 #include <iostream>
-#include <stdexcept>
 
 #ifdef _OPENMP
 #include <omp.h>

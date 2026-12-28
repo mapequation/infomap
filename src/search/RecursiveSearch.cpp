@@ -12,7 +12,6 @@
 #include "SearchInvariants.h"
 #include "SearchLog.h"
 #include "SubPartition.h"
-#include "../utils/InfomapError.h"
 #include "../utils/Console.h"
 #include "../utils/FaultInjection.h"
 #include "../utils/Log.h"
@@ -146,7 +145,7 @@ namespace {
     bool isBetterWithSubModules(const InfoNode& module, const PartitionSearch& subSearch, unsigned int subModuleLevel) const;
 
     // Put the nodes of a module in new modules within it, as a search on them found. Returns those.
-    std::vector<InfoNode*> moveIntoSubModules(InfoNode& module, std::unique_ptr<PartitionSearch> subSearch) const;
+    static std::vector<InfoNode*> moveIntoSubModules(InfoNode& module, std::unique_ptr<PartitionSearch> subSearch);
 
     const PartitionSearch& m_search;
     const Config& m_config;
@@ -275,7 +274,7 @@ namespace {
 
   // Everything that can throw runs before the module lets go of its nodes, so that a failure leaves
   // the tree as it was and frees what was made.
-  std::vector<InfoNode*> RecursiveSearch::moveIntoSubModules(InfoNode& module, std::unique_ptr<PartitionSearch> subSearch) const
+  std::vector<InfoNode*> RecursiveSearch::moveIntoSubModules(InfoNode& module, std::unique_ptr<PartitionSearch> subSearch)
   {
     // Not from the pool of this search, which the tasks cannot share. They are few.
     std::vector<NodePtr> newModules;
