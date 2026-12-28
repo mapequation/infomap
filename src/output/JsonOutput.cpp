@@ -10,6 +10,7 @@
 #include <nlohmann/json.hpp>
 
 #include "JsonRowWriter.h"
+#include "JsonText.h"
 #include "Output.h"
 #include "OutputFile.h"
 #include "OutputView.h"
@@ -49,7 +50,7 @@ namespace {
   // The object without its last brace, for the caller to write more fields and close
   void writeOpenObject(std::ostream& out, const Json& json)
   {
-    const auto text = json.dump();
+    const auto text = jsonText(json);
     out.write(text.data(), static_cast<std::streamsize>(text.size() - 1));
   }
 
@@ -229,7 +230,7 @@ std::string provenanceJson(const Config& config, const RunRecord& run)
   json["input"] = identityJson(run.identities.input);
   json["clusterData"] = identityJson(run.identities.clusterData);
   json["metaData"] = identityJson(run.identities.metaData);
-  return json.dump();
+  return jsonText(json);
 }
 
 } // namespace infomap

@@ -128,6 +128,15 @@ describe("Infomap", () => {
     }
   });
 
+  test("leaves the caller's files as they were", () => {
+    const infomap = new Infomap();
+    const meta = [{ id: 1, meta: 1 }];
+    const files = Object.freeze({ "meta.clu": meta });
+    infomap.run({ network: "1 2\n", args: "--meta-data meta.clu", files });
+    expect(files["meta.clu"]).toBe(meta);
+    expect(postMessage.mock.lastCall?.[0].files["meta.clu"]).toContain("1 1");
+  });
+
   test("tells the worker whether to expect output files", () => {
     const infomap = new Infomap();
     const withFiles = infomap.run({ network: "1 2\n", args: "-o tree" });

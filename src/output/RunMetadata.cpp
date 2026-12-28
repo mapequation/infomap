@@ -9,6 +9,7 @@
 
 #include "RunMetadata.h"
 #include "../config/Config.h"
+#include "JsonText.h"
 #include "OutputPlan.h"
 #include "RunMetadataJson.h"
 #include "../utils/format.h"
@@ -177,7 +178,7 @@ nlohmann::ordered_json configJson(const Config& config)
   return json;
 }
 
-std::string canonicalConfigJson(const Config& config) { return configJson(config).dump(); }
+std::string canonicalConfigJson(const Config& config) { return jsonText(configJson(config)); }
 
 std::string configFingerprint(const Config& config)
 {
@@ -235,7 +236,7 @@ std::string runManifestJson(const Config& config, const RunIdentities& identitie
   json["cluster_data"] = identityJson(identities.clusterData);
   json["meta_data"] = identityJson(identities.metaData);
   json["outputs"] = outputArtifactsJson(config);
-  return json.dump() + '\n';
+  return jsonText(json) + '\n';
 }
 
 std::string runManifestJson(const Config& config)

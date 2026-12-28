@@ -12,6 +12,7 @@
 #include "SearchLog.h"
 #include "TwoLevelSearch.h"
 #include "../utils/Console.h"
+#include "../utils/InfomapError.h"
 #include "../utils/infomath.h"
 
 #include <algorithm>
@@ -110,18 +111,21 @@ void PartitionSearch::initOptimizer()
   // routes are pinned in test_lossy.cpp.
   if (m_config.lossy) {
     if (m_config.haveMetaData() || m_config.haveMemory() || m_config.isMultilayerNetwork())
-      throw std::runtime_error("--lossy does not support memory, multilayer or meta-data input");
+      throw InfomapError(ExitCode::InvalidArguments, "--lossy does not support memory, multilayer or meta-data input");
     // undirdir has an undirected steady state but a directed coding, which the lossy
     // objective does not price, and the flag check rejects it too.
     if (!m_config.isUndirectedClustering())
-      throw std::runtime_error("--lossy requires undirected flow");
+      throw InfomapError(ExitCode::InvalidArguments, "--lossy requires undirected flow");
   }
 #endif
   // The input can have or ask for what the check of the flags does not see
   if (m_config.usesBipartiteMapEquation() && (m_config.haveMetaData() || m_config.haveMemory() || m_config.isMultilayerNetwork() || !m_config.isUndirectedClustering()))
-    throw std::runtime_error("--bipartite-map-equation requires undirected flow on a first-order network without meta data");
+    throw InfomapError(ExitCode::InvalidArguments, "--bipartite-map-equation requires undirected flow on a first-order network without meta data");
   if (m_config.usesBipartiteMapEquation() && m_config.columnarSearch)
-    throw std::runtime_error("--bipartite-map-equation cannot be combined with the columnar search");
+    throw InfomapError(ExitCode::InvalidArguments, "--bipartite-map-equation cannot be combined with the columnar search");
+  // The meta-data objective of this engine does not follow the teleportation within each layer
+  if (m_config.isRegularizedMultilayerFlow() && m_config.haveMetaData() && !m_config.columnarSearch)
+    throw InfomapError(ExitCode::InvalidArguments, "--regularized with multilayer input does not support meta data");
   m_optimizer = makeOptimizer(*this, m_config);
 }
 

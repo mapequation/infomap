@@ -13,6 +13,9 @@
 #include "FlowOutput.h"
 #include "../config/Config.h"
 #include "../network/StateNetwork.h"
+#include "../utils/convert.h"
+#include "../utils/format.h"
+#include "../utils/InfomapError.h"
 #include <stdexcept>
 
 namespace infomap {
@@ -54,6 +57,8 @@ namespace flow {
     // Returns whether the node flow is still to be normalized
     bool calcFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config)
     {
+      if (config.isRegularizedMultilayerFlow() && config.flowModel != FlowModel::undirected && config.flowModel != FlowModel::directed)
+        throw InfomapError(ExitCode::InvalidArguments, fmt::format(FMT_STRING("--regularized with multilayer input does not support the {} flow model."), text::stringify(config.flowModel)));
       switch (config.flowModel) {
       case FlowModel::undirected:
         calcFlowOfUndirectedModel(data, network, config);

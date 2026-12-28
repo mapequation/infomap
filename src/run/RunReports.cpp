@@ -11,6 +11,7 @@
 
 #include "RunReports.h"
 #include "RunResult.h"
+#include "../output/JsonText.h"
 #include "../output/Output.h"
 #include "../output/OutputPlan.h"
 #include "../output/PartitionResult.h"
@@ -46,7 +47,7 @@ namespace {
     file.commit();
   }
 
-  void writeReport(const std::string& path, const Json& json, const Config& config) { writeReport(path, json.dump() + '\n', config); }
+  void writeReport(const std::string& path, const Json& json, const Config& config) { writeReport(path, jsonText(json) + '\n', config); }
 
   // How the power iteration went. If it failed, the flow is not the stationary distribution of
   // the network, and that goes for every codelength too.

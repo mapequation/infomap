@@ -180,3 +180,10 @@ def test_a_non_lazy_walker_skips_hyperedges_with_one_node():
 def test_refuses_malformed_input(hyperedges, weights, error, message):
     with pytest.raises(error, match=message):
         Network.from_hyperedges(hyperedges, weights=weights)
+
+
+def test_can_relax_by_layer_similarity():
+    # Hyperedges relax with rate 1, where the weights of this option divided by zero
+    network = Network.from_hyperedges([["a", "b", "c"], ["a", "b", "d"], ["d", "e"]])
+    result = network.run(multilayer_relax_by_jsd=True, silent=True)
+    assert result.codelength > 0

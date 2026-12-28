@@ -342,13 +342,12 @@ void Network::addMetaData(unsigned int nodeId, int meta)
 
 void Network::addMetaData(unsigned int nodeId, const std::vector<int>& metaData)
 {
-  m_source.addOther();
-  m_metaData[nodeId] = metaData;
-  if (m_numMetaDataColumns == 0) {
-    m_numMetaDataColumns = static_cast<unsigned int>(metaData.size());
-  } else if (metaData.size() != m_numMetaDataColumns) {
+  if (m_numMetaDataColumns != 0 && metaData.size() != m_numMetaDataColumns) {
     throw std::runtime_error(fmt::format(FMT_STRING("Must have same number of dimensions in meta data, error trying to add meta data '{}' on node {}."), text::stringify(metaData, ","), nodeId));
   }
+  m_source.addOther();
+  m_numMetaDataColumns = static_cast<unsigned int>(metaData.size());
+  m_metaData[nodeId] = metaData;
 }
 
 } // namespace infomap

@@ -1,5 +1,6 @@
 #include "TestUtils.h"
 #include "config/Config.h"
+#include "utils/InfomapError.h"
 
 #include <memory>
 #include <string>
@@ -54,7 +55,12 @@ TEST_CASE("Lossy: rejects unsupported input detected after parsing [fast][core][
   // haveMemory() afterwards, so the optimizer dispatch must re-validate.
   InfomapWrapper im(defaultFlags("--lossy"));
   im.readInputData(networkFixturePath("states.net"));
-  CHECK_THROWS_AS(im.run(), std::runtime_error);
+  try {
+    im.run();
+    FAIL("a run that should be refused went through");
+  } catch (const InfomapError& e) {
+    CHECK(e.code() == ExitCode::InvalidArguments);
+  }
 }
 
 TEST_CASE("Lossy: the undirected-flow guard is reachable from the input, not only from a flag [fast][core][lossy][config]")

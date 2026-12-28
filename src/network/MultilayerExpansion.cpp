@@ -281,10 +281,20 @@ void MultilayerExpansion::relaxToSimilarLayers(unsigned int physId)
     const Layer& layer = *it.first;
     const auto& similar = it.second;
     const double outWeight = outWeightOf(*layer.links, physId);
+    // The links within the layer keep their weights, and those to other layers are weighted against
+    // them. At relax rate 1 there is nothing to weigh against: a node with other similar layers
+    // never stays, and spreads its out-weight over those.
+    const bool alwaysRelaxes = relaxRate >= 1.0 && similar.layers.size() > 1;
+    double sumOfOthers = 0.0;
+    for (const auto& targetIt : similar.layers)
+      sumOfOthers += targetIt.first == &layer ? 0.0 : targetIt.second;
 
     for (const auto& targetIt : similar.layers) {
       const Layer& target = *targetIt.first;
-      const double scale = &target == &layer ? 1 : targetIt.second * relaxRate / (1.0 - relaxRate) * outWeight / similar.sum;
+      const bool isOwnLayer = &target == &layer;
+      const double scale = isOwnLayer ? 1
+          : alwaysRelaxes             ? targetIt.second * outWeight / sumOfOthers
+                                      : targetIt.second * relaxRate / (1.0 - relaxRate) * outWeight / similar.sum;
       const OutLinks outLinks = outLinksOf(*target.links, physId);
       for (const auto e : outLinks.positions) {
         // The state node takes its weight, which is where teleportation lands, from the
@@ -292,6 +302,8 @@ void MultilayerExpansion::relaxToSimilarLayers(unsigned int physId)
         const double weight = outLinks.weight(e);
         const unsigned int sourceState = m_network.addMultilayerNode(layer.id, physId, weight);
         const unsigned int targetState = m_network.addMultilayerNode(target.id, outLinks.targetId(e), 0.0);
+        if (isOwnLayer && alwaysRelaxes)
+          continue;
         addLink(sourceState, targetState, weight == 0.0 ? 0.0 : scale * weight);
       }
     }
