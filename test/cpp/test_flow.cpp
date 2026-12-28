@@ -2799,10 +2799,11 @@ TEST_CASE("Node weights as flow do not hide a walk without flow [fast][core][flo
   }
 }
 
-TEST_CASE("Node weights as flow do not hide a link flow that is not a number [fast][core][flow]")
+TEST_CASE("Node weights as flow do not hide a walk that never comes to a link [fast][core][flow]")
 {
-  // Teleportation to nodes never comes to node 3, the only one with an out-link. The run ended
-  // with exit code 0, a codelength of 0 or the largest double, and in the latter case no output.
+  // Teleportation to nodes never comes to node 3, the only one with an out-link. The link flow was
+  // divided by zero, and the run ended with exit code 0, a codelength of 0 or the largest double,
+  // and in the latter case no output.
   InfomapWrapper im(infomap::test::defaultFlags("-N 1 --seed 7 --directed --to-nodes --use-node-weights-as-flow"));
   im.addNode(1, 1.0);
   im.addNode(2, 1.0);
