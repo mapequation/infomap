@@ -125,14 +125,6 @@ namespace flow {
     normalize(data.nodeFlow, data.sumWeightedDegree);
 
     calcFlowAlong(data, network, config, factoredLinks);
-
-    // What each node sends and receives along its links, which finalize() has no list of
-    data.implicitLinkExitFlow.assign(data.numNodes, 0.0);
-    data.implicitLinkEnterFlow.assign(data.numNodes, 0.0);
-    for (unsigned int s = 0; s < data.numNodes; ++s) {
-      data.implicitLinkExitFlow[s] = links.outFlow(s);
-    }
-    factoredLinks.addValues(data.implicitLinkEnterFlow, true);
   }
 
 } // namespace flow

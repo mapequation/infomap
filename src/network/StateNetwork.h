@@ -14,6 +14,7 @@
 #include "NetworkSource.h"
 #include "StateLinks.h"
 
+#include <algorithm>
 #include <limits>
 #include <map>
 #include <memory>
@@ -158,6 +159,10 @@ protected:
   // Kept here so that it outlives the flow calculation and reaches the run reports
   FlowConvergence m_flowConvergence;
 
+  // By node index, and empty when every node has Markov time 1
+  std::vector<double> m_nodeMarkovTimes;
+  bool m_linksTakeSmallerMarkovTime = false;
+
   // Bipartite
   unsigned int m_bipartiteStartId = 0;
 
@@ -278,6 +283,28 @@ public:
   // The scales that give the flow of links in factored form
   ImplicitLinks& implicitLinksToScale() { return m_links.factored(); }
   void setFlowConvergence(const FlowConvergence& convergence) { m_flowConvergence = convergence; }
+  // The Markov time of each node, by index, or none when it is 1 for all. A link has that of its
+  // source. Under undirected flow it has the smaller one of its two ends, so that it does not
+  // depend on the direction it is listed in.
+  void setNodeMarkovTimes(std::vector<double> markovTimes, bool isUndirected);
+
+  // --- The link flow that the map equation codes, which Markov time scales. The flow of the
+  // network stays that of Markov time 1, as getLinks(flow=True) and the output report it. ---
+  double codedLinkFlow(unsigned int source, unsigned int target, double flow) const
+  {
+    if (m_nodeMarkovTimes.empty())
+      return flow;
+    const double markovTime = m_nodeMarkovTimes[source];
+    return flow * (m_linksTakeSmallerMarkovTime ? std::min(markovTime, m_nodeMarkovTimes[target]) : markovTime);
+  }
+  // fn(srcIndex, targetIndex, codedFlow) in (src,tgt) order
+  template <typename Fn>
+  void forEachCodedLink(Fn&& fn) const
+  {
+    forEachLink([&](unsigned int source, unsigned int target, double, double flow) {
+      fn(source, target, codedLinkFlow(source, target, flow));
+    });
+  }
 
   std::shared_ptr<const ImplicitLinks> sharedImplicitLinks() const { return m_links.sharedFactored(); }
   // Replace the factored form by the links it stands for, as links of their own.
