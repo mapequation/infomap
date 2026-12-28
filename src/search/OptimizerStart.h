@@ -218,7 +218,6 @@ void OptimizerFor<Objective>::releaseSearchBuffers()
   m_moduleLayer = decltype(m_moduleLayer)();
   m_visits = decltype(m_visits)();
   m_deltaFlow = decltype(m_deltaFlow)();
-  m_moduleEnumeration = decltype(m_moduleEnumeration)();
   m_moveBounds = decltype(m_moveBounds)();
   m_outEdgeScratch = decltype(m_outEdgeScratch)();
   m_inEdgeScratch = decltype(m_inEdgeScratch)();

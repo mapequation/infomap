@@ -77,11 +77,11 @@ public:
         + leastCorrectionDelta(m_modules[oldModuleDelta.module], oldSide, newModuleDelta.module, moduleFlowData);
   }
 
-  void lowerBoundsOfDeltaCodelength(const DeltaFlow& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlow* deltas, const unsigned int* order, unsigned int count, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers, double* bounds) const override
+  void lowerBoundsOfDeltaCodelength(const DeltaFlow& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlow* deltas, unsigned int count, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers, double* bounds) const override
   {
-    Base::lowerBoundsOfDeltaCodelength(oldModuleDelta, oldSide, deltas, order, count, moduleFlowData, moduleMembers, bounds);
+    Base::lowerBoundsOfDeltaCodelength(oldModuleDelta, oldSide, deltas, count, moduleFlowData, moduleMembers, bounds);
     for (unsigned int k = 0; k < count; ++k)
-      bounds[k] += leastCorrectionDelta(m_modules[oldModuleDelta.module], oldSide, deltas[order[k]].module, moduleFlowData);
+      bounds[k] += leastCorrectionDelta(m_modules[oldModuleDelta.module], oldSide, deltas[k].module, moduleFlowData);
   }
 
   double getDeltaCodelengthOnMovingNode(InfoNode& current,

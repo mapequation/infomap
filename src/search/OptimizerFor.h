@@ -243,8 +243,7 @@ private:
   // --- Scratch space, kept between the sweeps ---
   std::vector<unsigned int> m_visits; // The places of the nodes to visit, in order
   VectorMap<Delta> m_deltaFlow; // For each module that the visited node may move to
-  std::vector<unsigned int> m_moduleEnumeration;
-  std::vector<double> m_moveBounds; // of each move in m_moduleEnumeration
+  std::vector<double> m_moveBounds; // of each move of the node visited
   // For the edges of leaf nodes that store none (PartitionSearch::outEdges): one pair for the
   // node a sweep is at, one for a node moved to a given module
   PartitionSearch::EdgeScratch m_outEdgeScratch;

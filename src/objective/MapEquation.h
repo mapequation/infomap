@@ -110,10 +110,9 @@ public:
   // At most getDeltaCodelengthOnMovingNode(), save for rounding, without a logarithm
   virtual double lowerBoundOfDeltaCodelength(const DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlowDataType& newModuleDelta, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers) const;
 
-  // lowerBoundOfDeltaCodelength() of the moves to deltas[order[k]], for k < count. The one of
-  // the old module has no meaning. Writes in pairs, so bounds needs room for one more if count
-  // is odd.
-  virtual void lowerBoundsOfDeltaCodelength(const DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlowDataType* deltas, const unsigned int* order, unsigned int count, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers, double* bounds) const;
+  // lowerBoundOfDeltaCodelength() of the moves to deltas[k], for k < count. The one of the old
+  // module has no meaning. Writes in pairs, so bounds needs room for one more if count is odd.
+  virtual void lowerBoundsOfDeltaCodelength(const DeltaFlowDataType& oldModuleDelta, const OldSideTerms& oldSide, const DeltaFlowDataType* deltas, unsigned int count, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers, double* bounds) const;
 
   virtual void updateCodelengthOnMovingNode(InfoNode& current,
                                             DeltaFlowDataType& oldModuleDelta,
@@ -249,7 +248,7 @@ INFOMAP_HOT inline double MapEquation<DeltaFlowDataType>::lowerBoundOfDeltaCodel
 }
 
 template <typename DeltaFlowDataType>
-INFOMAP_HOT inline void MapEquation<DeltaFlowDataType>::lowerBoundsOfDeltaCodelength(const DeltaFlowDataType& /*oldModuleDelta*/, const OldSideTerms& oldSide, const DeltaFlowDataType* deltas, const unsigned int* order, unsigned int count, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& /*moduleMembers*/, double* bounds) const
+INFOMAP_HOT inline void MapEquation<DeltaFlowDataType>::lowerBoundsOfDeltaCodelength(const DeltaFlowDataType& /*oldModuleDelta*/, const OldSideTerms& oldSide, const DeltaFlowDataType* deltas, unsigned int count, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& /*moduleMembers*/, double* bounds) const
 {
   using Pair = infomath::DoublePair;
   constexpr double infinity = std::numeric_limits<double>::infinity();
@@ -272,8 +271,8 @@ INFOMAP_HOT inline void MapEquation<DeltaFlowDataType>::lowerBoundsOfDeltaCodele
 
   for (unsigned int k = 0; k < count; k += 2) {
     // The last of an odd number is paired with itself
-    const DeltaFlowDataType& move1 = deltas[order[k]];
-    const DeltaFlowDataType& move2 = deltas[order[k + 1 < count ? k + 1 : k]];
+    const DeltaFlowDataType& move1 = deltas[k];
+    const DeltaFlowDataType& move2 = deltas[k + 1 < count ? k + 1 : k];
     const ModuleFlowData& module1 = moduleFlowData[move1.module];
     const ModuleFlowData& module2 = moduleFlowData[move2.module];
 

@@ -196,13 +196,6 @@ INFOMAP_ALWAYS_INLINE inline auto OptimizerFor<Objective>::findBestMove(InfoNode
   Delta* const moves = m_deltaFlow.values();
   const unsigned int numMoves = m_deltaFlow.size();
 
-  // Start at a random module. The order only decides between moves that are equally good.
-  auto& order = m_moduleEnumeration;
-  order.resize(numMoves);
-  const unsigned int firstMove = m_search.random().randInt(0, numMoves - 1);
-  std::iota(order.begin(), order.end() - firstMove, firstMove);
-  std::iota(order.end() - firstMove, order.end(), 0u);
-
   // The terms of the old module are the same for every move
   const OldSideTerms oldSide = m_objective.hoistOldSide(current, oldModuleDelta, m_moduleFlowData);
 
@@ -212,7 +205,7 @@ INFOMAP_ALWAYS_INLINE inline auto OptimizerFor<Objective>::findBestMove(InfoNode
   if (haveBounds) {
     if (m_moveBounds.size() < numMoves + 1)
       m_moveBounds.resize(2 * numMoves + 1);
-    m_objective.lowerBoundsOfDeltaCodelength(oldModuleDelta, oldSide, moves, order.data(), numMoves, m_moduleFlowData, m_moduleMembers, m_moveBounds.data());
+    m_objective.lowerBoundsOfDeltaCodelength(oldModuleDelta, oldSide, moves, numMoves, m_moduleFlowData, m_moduleMembers, m_moveBounds.data());
   }
 
   // Within the layers, a module of another layer is no candidate. The node has no edge
@@ -221,13 +214,15 @@ INFOMAP_ALWAYS_INLINE inline auto OptimizerFor<Objective>::findBestMove(InfoNode
   const unsigned int currentLayer = withinLayers ? m_nodeLayer[place] : 0;
 
   BestMove<Delta> best(oldModuleDelta, config().minimumSingleNodeCodelengthImprovement);
-  for (unsigned int k = 0; k < numMoves; ++k) {
-    Delta& move = moves[order[k]];
+  // Start at a random module. The order only decides between moves that are equally good.
+  unsigned int i = m_search.random().randInt(0, numMoves - 1);
+  for (unsigned int k = 0; k < numMoves; ++k, i = i + 1 < numMoves ? i + 1 : 0) {
+    Delta& move = moves[i];
     if (move.module == current.index)
       continue;
     if (withinLayers && m_moduleMembers[move.module] != 0 && m_moduleLayer[move.module] != currentLayer)
       continue;
-    best.weigh(move, haveBounds ? deltaCodelengthUnlessWorse(m_moveBounds[k], best.deltaCodelength(), current, oldModuleDelta, oldSide, move) : deltaCodelengthUnlessWorse(best.deltaCodelength(), current, oldModuleDelta, oldSide, move));
+    best.weigh(move, haveBounds ? deltaCodelengthUnlessWorse(m_moveBounds[i], best.deltaCodelength(), current, oldModuleDelta, oldSide, move) : deltaCodelengthUnlessWorse(best.deltaCodelength(), current, oldModuleDelta, oldSide, move));
   }
   best.preferStrongestConnection();
   return best;

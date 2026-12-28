@@ -62,11 +62,11 @@ public:
     return Base::lowerBoundOfDeltaCodelength(oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers) - delta_nodeFlow_log_nodeFlow;
   }
 
-  void lowerBoundsOfDeltaCodelength(const MemDeltaFlow& oldModuleDelta, const OldSideTerms& oldSide, const MemDeltaFlow* deltas, const unsigned int* order, unsigned int count, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers, double* bounds) const override
+  void lowerBoundsOfDeltaCodelength(const MemDeltaFlow& oldModuleDelta, const OldSideTerms& oldSide, const MemDeltaFlow* deltas, unsigned int count, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers, double* bounds) const override
   {
-    Base::lowerBoundsOfDeltaCodelength(oldModuleDelta, oldSide, deltas, order, count, moduleFlowData, moduleMembers, bounds);
+    Base::lowerBoundsOfDeltaCodelength(oldModuleDelta, oldSide, deltas, count, moduleFlowData, moduleMembers, bounds);
     for (unsigned int k = 0; k < count; ++k) {
-      const MemDeltaFlow& move = deltas[order[k]];
+      const MemDeltaFlow& move = deltas[k];
       bounds[k] -= oldModuleDelta.sumDeltaPlogpPhysFlow + move.sumDeltaPlogpPhysFlow + oldModuleDelta.sumPlogpPhysFlow - move.sumPlogpPhysFlow;
     }
   }
