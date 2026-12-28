@@ -191,16 +191,17 @@ void MemMapEquation::initPartitionOfPhysicalNodes(std::vector<InfoNode*>& nodes)
       if (it == last)
         continue;
       if (it->module == last->module) {
-        last->numMemNodes += it->numMemNodes;
+        ++last->numMemNodes;
         last->sumFlow += it->sumFlow;
       } else {
-        *last = ModuleMemNodes(last->module, last->numMemNodes, last->sumFlow);
         *++last = *it;
       }
     }
-    if (last != moduleToMemNodes.end()) {
-      *last = ModuleMemNodes(last->module, last->numMemNodes, last->sumFlow);
+    if (last != moduleToMemNodes.end())
       moduleToMemNodes.erase(last + 1, moduleToMemNodes.end());
+    for (ModuleMemNodes& memNodes : moduleToMemNodes) {
+      if (memNodes.numMemNodes > 1)
+        memNodes.flowLogFlow = infomath::plogp(memNodes.sumFlow);
     }
   }
 }
