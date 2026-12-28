@@ -19,12 +19,6 @@ CXX_STANDARD = "c++14"
 
 
 FEATURE_REGISTRY = {
-    "simd-log": {
-        "define": "INFOMAP_USE_SIMD_LOG",
-        "description": "Batch plogp's log2 calls through an inlined SIMD polynomial.",
-        "requires": [],
-        "conflicts": [],
-    },
     "regularized-multilayer": {
         "define": "INFOMAP_FEATURE_REGULARIZED_MULTILAYER",
         "description": "Enable experimental regularized flow for multilayer networks.",

@@ -201,19 +201,8 @@ INFOMAP_HOT double MapEquation<DeltaFlowDataType>::getDeltaCodelengthOnMovingNod
   const double newEnter = newModule.enterFlow + oldSide.curEnter - deltaEnterExitNewModule;
   const double newExit = newModule.exitFlow + oldSide.curExit - deltaEnterExitNewModule;
   const double newExitPlusFlow = newModule.exitFlow + newModule.flow + oldSide.curExit + oldSide.curFlow - deltaEnterExitNewModule;
-#if defined(INFOMAP_AVX2_LOG) || defined(INFOMAP_NEON_LOG)
-  const double args[4] = { enterFlowAfter, newEnter, newExit, newExitPlusFlow };
-  double pl[4];
-  infomath::plogp_batch(args, pl, 4);
-  const double enterFlowAfter_log_enterFlowAfter = pl[0];
-  ModuleTerms after;
-  after.enterLogEnter = pl[1];
-  after.exitLogExit = pl[2];
-  after.flowLogFlow = pl[3];
-#else
   const double enterFlowAfter_log_enterFlowAfter = infomath::plogp(enterFlowAfter);
   const ModuleTerms after(newEnter, newExit, newExitPlusFlow);
-#endif
 
   const double deltaEnter = enterFlowAfter_log_enterFlowAfter - enterFlow_log_enterFlow;
   const double deltaEnterLogEnter = oldSide.deltaEnterLogEnter + (after.enterLogEnter - newModule.terms.enterLogEnter);

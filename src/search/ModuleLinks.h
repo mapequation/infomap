@@ -11,9 +11,7 @@
 #define MODULE_LINKS_H_
 
 #include "DenseNodes.h"
-#include "../utils/LinkQueue.h"
 
-#include <utility>
 #include <vector>
 
 namespace infomap {
@@ -47,15 +45,24 @@ public:
   void addTo(const std::vector<InfoNode*>& modules);
 
 private:
-  using Link = std::pair<unsigned int, double>; // The target module and the flow
+  struct Link {
+    unsigned int target; // Module
+    double flow;
+
+    Link& operator+=(const Link& other)
+    {
+      flow += other.flow;
+      return *this;
+    }
+    bool operator<(const Link& other) const { return target < other.target; }
+  };
 
   unsigned int m_numModules;
-  // The links from module m are those from m_start[m] up to m_start[m + 1], in m_links or, if
-  // made on demand, in m_queue
+  // The links from module m are those from m_start[m] up to m_start[m + 1] in m_links, or all in
+  // m_linksOnDemand[m] if made on demand
   std::vector<unsigned int> m_start;
   std::vector<Link> m_links;
-  LinkQueue m_queue;
-  bool m_isQueued = false;
+  std::vector<std::vector<Link>> m_linksOnDemand;
   std::vector<unsigned int> m_inDegree;
 };
 

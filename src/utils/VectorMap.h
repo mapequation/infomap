@@ -10,12 +10,9 @@
 #ifndef VECTOR_MAP_H_
 #define VECTOR_MAP_H_
 
-#include <vector>
+#include <algorithm>
 #include <limits>
-#include <memory>
-#include <new>
-#include <type_traits>
-#include <utility>
+#include <vector>
 
 namespace infomap {
 
@@ -23,26 +20,22 @@ namespace infomap {
 // startRound() forgets without going through them
 template <typename T>
 class VectorMap {
-  static_assert(std::is_trivially_destructible<T>::value, "VectorMap never runs a destructor");
-
 public:
   VectorMap(unsigned int capacity = 0)
-      : m_capacity(capacity),
-        m_values(static_cast<T*>(::operator new(capacity * sizeof(T)))),
-        m_redirect(capacity, 0),
-        m_maxOffset(std::numeric_limits<unsigned int>::max() - 1 - capacity) {}
-
-  VectorMap(VectorMap&&) = default;
-  VectorMap& operator=(VectorMap&&) = default;
+      : m_redirect(capacity, 0),
+        m_maxOffset(std::numeric_limits<unsigned int>::max() - 1 - capacity)
+  {
+    // Room for all values from the start: callers hold references to them across add() calls.
+    // Only the memory that is written to is taken, and a node has few neighbouring modules.
+    m_values.reserve(capacity);
+  }
 
   void startRound()
   {
-    if (m_size > 0) {
-      m_offset += m_size;
-      m_size = 0;
-    }
+    m_offset += size();
+    m_values.clear();
     if (m_offset > m_maxOffset) {
-      m_redirect.assign(m_capacity, 0);
+      std::fill(m_redirect.begin(), m_redirect.end(), 0);
       m_offset = 1;
     }
   }
@@ -50,54 +43,31 @@ public:
   void add(unsigned int index, const T& value)
   {
     if (isSet(index)) {
-      m_values[m_redirect[index] - m_offset] += value;
+      (*this)[index] += value;
     } else {
-      m_redirect[index] = m_offset + m_size;
-      // m_values has room for capacity values: callers hold references into it
-      // across add() calls, so it must never reallocate within a round.
-      ::new (static_cast<void*>(m_values.get() + m_size)) T(value);
-      ++m_size;
+      m_redirect[index] = m_offset + size();
+      m_values.push_back(value);
     }
   }
 
-  bool isSet(unsigned int index) const
-  {
-    return m_redirect[index] >= m_offset;
-  }
+  bool isSet(unsigned int index) const { return m_redirect[index] >= m_offset; }
 
-  unsigned int size() const
-  {
-    return m_size;
-  }
+  unsigned int size() const { return static_cast<unsigned int>(m_values.size()); }
 
-  unsigned int capacity() const
-  {
-    return m_capacity;
-  }
+  unsigned int capacity() const { return static_cast<unsigned int>(m_redirect.size()); }
 
-  T& operator[](unsigned int index)
-  {
-    return m_values[m_redirect[index] - m_offset];
-  }
+  T& operator[](unsigned int index) { return m_values[m_redirect[index] - m_offset]; }
 
   // The values in the order they were added. add() of an index that is set ends no iterator.
-  T* values() { return m_values.get(); }
+  T* values() { return m_values.data(); }
   T* begin() { return values(); }
-  T* end() { return values() + m_size; }
+  T* end() { return values() + size(); }
 
 private:
-  struct Free {
-    void operator()(T* values) const { ::operator delete(values); }
-  };
-
-  unsigned int m_capacity = 0;
-  // Not initialised, so that the memory a sweep never reaches is never taken: a node has
-  // few neighbouring modules, however many there are in all. A std::vector writes to all of it.
-  std::unique_ptr<T[], Free> m_values;
-  std::vector<unsigned int> m_redirect;
-  unsigned int m_maxOffset = std::numeric_limits<unsigned int>::max() - 1;
+  std::vector<T> m_values;
+  std::vector<unsigned int> m_redirect; // The place in m_values of each index, from m_offset on
+  unsigned int m_maxOffset;
   unsigned int m_offset = 1;
-  unsigned int m_size = 0;
 };
 
 } // namespace infomap

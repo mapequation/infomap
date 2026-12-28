@@ -10,18 +10,17 @@
 #include "FileURI.h"
 #include "format.h"
 #include <stdexcept>
-#include <utility>
 
 namespace infomap {
 
-FileURI::FileURI(std::string filename) : m_filename(std::move(filename))
+FileURI::FileURI(const std::string& filename)
 {
-  const auto throwError = [this] {
-    throw std::invalid_argument(fmt::format(FMT_STRING("Filename '{}' must match the pattern \"[dir/]name[.extension]\""), m_filename));
+  const auto throwError = [&] {
+    throw std::invalid_argument(fmt::format(FMT_STRING("Filename '{}' must match the pattern \"[dir/]name[.extension]\""), filename));
   };
 
-  const auto slash = m_filename.find_last_of('/');
-  m_name = slash == std::string::npos ? m_filename : m_filename.substr(slash + 1);
+  const auto slash = filename.find_last_of('/');
+  m_name = slash == std::string::npos ? filename : filename.substr(slash + 1);
   if (m_name.empty())
     throwError();
 
