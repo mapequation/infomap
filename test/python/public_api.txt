@@ -260,6 +260,7 @@ infomap.Network.add_state_nodes: function (self, state_nodes)
 infomap.Network.bipartite_start_id: attribute
 infomap.Network.from_edge_index: classmethod (cls, edge_index, *, edge_weight=, num_nodes=, directed=, node_labels=, node_ids=)
 infomap.Network.from_file: classmethod (cls, path, *, accumulate=)
+infomap.Network.from_hyperedges: classmethod (cls, hyperedges, *, weights=, lazy=)
 infomap.Network.from_igraph: classmethod (cls, g, *, edge_weights=, vertex_weights=, node_id_attribute=, layer_id_attribute=, multilayer_inter_intra_format=, meta_attribute=, node_id=, layer_id=)
 infomap.Network.from_networkx: classmethod (cls, g, *, weight=, node_id_attribute=, layer_id_attribute=, multilayer_inter_intra_format=, meta_attribute=, node_id=, layer_id=)
 infomap.Network.from_scipy_sparse_matrix: classmethod (cls, A, *, directed=, weighted=, node_labels=, node_ids=)
