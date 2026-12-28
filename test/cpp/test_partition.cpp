@@ -3310,7 +3310,7 @@ TEST_CASE("A tree row with a flow or an id that cannot be read is refused [fast]
     return clusterMap;
   };
 
-  for (const char* row : { "1:1 0.5 \"A b\" 2", "1:1 5e-1 \"A\" 2  ", "1:1 .5\"A\"2", "1:1 0.5 \"A\" 2 # note", "1:1 0.5 \"#1\" 2#note", "1:1 0.5 \"A\" 2\r" }) {
+  for (const char* row : { "1:1 0.5 \"A b\" 2", "1:1 5e-1 \"A\" 2  ", "1:1 1e-310 \"A\" 2", "1:1 .5\"A\"2", "1:1 0.5 \"A\" 2 # note", "1:1 0.5 \"#1\" 2#note", "1:1 0.5 \"A\" 2\r" }) {
     CAPTURE(row);
     const auto clusterMap = read(row);
     REQUIRE(clusterMap.treePaths().size() == 1);
@@ -3320,7 +3320,7 @@ TEST_CASE("A tree row with a flow or an id that cannot be read is refused [fast]
   CHECK(read("1:1 0.5 \"A\" 3 2").treePaths()[0].idType == infomap::TreeLeafIdType::state);
   CHECK(read("1:1 0.5 \"A\" 3 2 1", true).treePaths()[0].nodeId == 7);
 
-  for (const char* row : { "1:1 abc \"A\" 2", "1:1 0,5 \"A\" 2", "1:1 0.5x \"A\" 2", "1:1 \"A\" 2", "1:1" }) {
+  for (const char* row : { "1:1 abc \"A\" 2", "1:1 0,5 \"A\" 2", "1:1 0.5x \"A\" 2", "1:1 0x1p-3 \"A\" 2", "1:1 \"A\" 2", "1:1" }) {
     CAPTURE(row);
     CHECK_THROWS_WITH_AS(read(row), doctest::Contains("Couldn't parse node flow"), std::runtime_error);
   }
@@ -3360,7 +3360,7 @@ TEST_CASE("A clu row with a flow or an id that cannot be read is refused [fast][
   }
   CHECK(read("3 1 0.5 2 1", true).partition().nodeIds == std::vector<unsigned int> { 7 });
 
-  for (const char* row : { "2 1 abc", "2 1 0,5", "2 1 0.5x" }) {
+  for (const char* row : { "2 1 abc", "2 1 0,5", "2 1 0.5x", "2 1 0x1p-3" }) {
     CAPTURE(row);
     CHECK_THROWS_WITH_AS(read(row), doctest::Contains("Couldn't parse node flow"), std::runtime_error);
   }

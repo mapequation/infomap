@@ -148,13 +148,25 @@ namespace text {
     return stringToUnsignedValue(str, value);
   }
 
+  // Reads the word at or after `position`, and moves `position` past it. False if the rest of the
+  // line is blank.
+  inline bool readWord(const std::string& line, std::size_t& position, std::string& word)
+  {
+    while (position < line.size() && isBlank(line[position]))
+      ++position;
+    const std::size_t start = position;
+    while (position < line.size() && !isBlank(line[position]))
+      ++position;
+    word.assign(line, start, position - start);
+    return !word.empty();
+  }
+
   inline std::string firstWord(const std::string& line)
   {
-    std::istringstream ss;
-    std::string buf;
-    ss.str(line);
-    ss >> buf;
-    return buf;
+    std::size_t position = 0;
+    std::string word;
+    readWord(line, position, word);
+    return word;
   }
 
   // Whether `token` is a non-negative decimal integer that fits an unsigned int, which is then
