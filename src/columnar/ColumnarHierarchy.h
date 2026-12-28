@@ -75,7 +75,7 @@ public:
 
   // The stacked hierarchy the search holds: the seeded or optimized partition.
   // Walking leafModule + parent gives a leaf's whole ancestor chain, which is how
-  // InfomapBase maps stack modules onto the materialized InfoNode tree.
+  // ColumnarSearch maps stack modules onto the materialized InfoNode tree.
   const ColumnarStack& stack() const { return m_stack; }
   ColumnarStack& stack() { return m_stack; }
 
@@ -117,7 +117,7 @@ public:
   // stack in m_stack.
   double completeFlatFromAggregation(std::vector<int> aggTop, int aggK);
 
-  // Deep repair of a two-level stack (#889): the split operator interleaved
+  // Deep repair of a two-level stack: the split operator interleaved
   // with the seeded leaf fine-tune and the merge until a round of the trio
   // stalls (kRepairStallGain). This is the expensive discovery phase — the engine wiring
   // runs it ONCE on the winning trial (seeded from its tree), not inside
@@ -222,7 +222,7 @@ public:
   const std::vector<int>& dissolvedOrder() const { return m_dissolveOrder; }
   const std::vector<double>& dissolvedNodeTerms() const { return m_dissolveTerm; }
 
-  // Flat-first trial (#889, hierarchical half): the hierarchical searches build
+  // Flat-first trial (hierarchical half): the hierarchical searches build
   // the bottom of the hierarchy with the full two-level pipeline
   // (optimizeTwoLevelStack) instead of the fine building blocks, and keep the
   // flat stack itself as a gated candidate against the built + refined
@@ -233,21 +233,21 @@ public:
   // and best-of-N picks per network between the two search directions.
   void setFlatFirstBottom(bool on) { m_flatFirstBottom = on; }
   // Whether a hierarchical build whose unrefined codelength is already worse than
-  // one module is abandoned instead of refined (#1041, F56). Refinement cannot
+  // one module is abandoned instead of refined. Refinement cannot
   // pull such a build into the right basin -- it only squeezes it under the
   // one-level bound (om2 `-d --regularized -N1`: build 9.85 -> refined 7.49 while
   // the two-level search reaches 6.95; om5 `-d -N1` 7.81 against 6.87) -- so the
-  // trial is left above one-level for InfomapBase's fallback, and the run-level
+  // trial is left above one-level for ColumnarSearch's fallback, and the run-level
   // rescue answers with the two-level search when every trial ended there. At
-  // -N10 this is bit-identical on every benchmark row and removes the doomed
+  // -N10 this changes no codelength on the benchmark networks and saves the doomed
   // trials' refinement (malaria -16%, air30k -11%, om4 -24% in seconds). The
   // caller enables it exactly where its one-level fallback applies -- not under
   // the preferred-modules bias, whose unrefined builds all look far above
   // one-level and whose fallback is off -- and only in runs with more than one
   // trial, where the flat-first sibling supplies the flat answer for free; the
-  // lone trial of a -N1 run is refined as before (F56 addendum).
+  // lone trial of a -N1 run is refined.
   void setAbandonDoomedBuild(bool on) { m_abandonDoomedBuild = on; }
-  // The lone-trial counterpart (F57): a doomed build is refined, but only its
+  // The lone-trial counterpart: a doomed build is refined, but only its
   // leaf-near half -- the interior sweeps (-F: the bottom re-partition) -- before
   // the verdict. That half is what separates the two regimes: on malaria / air30k
   // / air30k reg `-N1` it takes the build well under one-level (malaria 8.49 ->
@@ -258,7 +258,7 @@ public:
   void setAbandonUnrecoveredBuild(bool on) { m_abandonUnrecoveredBuild = on; }
 
   // Materialize the best hierarchy (m_stack) as one module-path per leaf, in the
-  // shape InfomapBase::initTree expects: coarsest-first (path[0] = top module),
+  // shape PartitionSearch::initTree expects: coarsest-first (path[0] = top module),
   // 1-based module ids, plus a trailing leaf-rank slot (unused by initTree but
   // keeps path length = module levels + 1). `leafNodes` supplies leaf stateIds
   // and must be the same vector passed to buildFromLeaves.
@@ -286,7 +286,7 @@ public:
 
   // Continue the search from the partition currently seeded into the stack
   // (seedHierarchyFromLeafPaths must have run): the columnar analogue of the
-  // object-oriented warm start from a soft --cluster-data partition (#824).
+  // object-oriented warm start from a soft --cluster-data partition.
   //
   // Two steps. (1) POLISH the seed at its own granularity -- a flat seed through the
   // two-level interleave (from-singletons split, seeded leaf re-tune, module merge), a
@@ -335,7 +335,7 @@ public:
   double scoreStack(const ColumnarStack& stack, columnar::StackBreakdown* breakdown = nullptr) const;
 
   // Codelength of the all-in-one-module partition under the ACTIVE objective,
-  // corrections included. Not the same thing as InfomapBase::getOneLevelCodelength(),
+  // corrections included. Not the same thing as PartitionSearch::getOneLevelCodelength(),
   // which is calcCodelength on a tree with ZERO modules: under --entropy-corrected
   // the two differ by exactly multiplier/(2*totalDegree) (ninetriangles 4.918622452
   // vs 4.925032709), and the collapse the one-level fallback performs installs one
@@ -409,7 +409,7 @@ public:
   // without an attribute correction. Returns whether it improved (updates L).
   bool moveAttributeGroups(double& L);
 
-  // Split operator (#889), the subdivision half of a coarse-tune: subdivide
+  // Split operator, the subdivision half of a coarse-tune: subdivide
   // the top modules of a two-level stack into pieces — attribute groups
   // (moveAttributeGroups), the retained pass-1 building blocks, the last fresh
   // from-singletons derivation projected onto the current partition, or (when
@@ -459,15 +459,14 @@ public:
   // Rebuilds assign(k), assign(k+1) and level k+1 of the stack; layers k+2
   // and above are untouched. Requires k in [0, top-2]. refineBottomWithinParents
   // is the k == 0 special case. Each grandparent's new partition is kept or
-  // undone on its own (#1387): a grandparent's enter and exit do not change with
+  // undone on its own: a grandparent's enter and exit do not change with
   // its insides, so the layer's codelength change is the sum of per-grandparent
   // changes, and only the grandparents whose change lowers the codelength take
   // their new modules. Returns false if no grandparent layer exists or none
   // improves.
   // sweep: which up/down sweep of refineHierarchy asks (0 = the first, which
-  // re-derives every layer from singletons; partial seeding can be restricted to
-  // the later sweeps, where the layer already holds a re-derived partition worth
-  // locking).
+  // re-derives every layer from singletons; the later ones start from a partial
+  // seed, as the layer then holds a re-derived partition worth locking).
   bool refineLayerWithinGrandparent(int k, int sweep = 0);
 
   // Re-partition the top module grouping within the root (the whole network is
@@ -566,7 +565,7 @@ private:
   // units are leaves (k == 0) — interior levels stay first-order (base).
   void addSlicedLeafCorrections(ColumnarTwoLevel& subOpt, const std::vector<int>& globalLeafIds) const;
 
-  // Corrections that charge only the top modules (#1068): the top-module count
+  // Corrections that charge only the top modules: the top-module count
   // they steer to (0: none), and their copies onto a search whose partition
   // becomes the top level (ColumnarCorrection::topLevelCopy).
   int targetTopModules() const;
@@ -575,7 +574,7 @@ private:
   // the two-level search without the top-level-only corrections, unless that bottom
   // is already coarser than their target, when the top has to be found at the
   // leaves -- the biased leaf search from the unbiased bottom and from singletons,
-  // the better of the two (#1068).
+  // the better of the two.
   int buildBottom(unsigned int bottomBlockLimit, std::vector<int>& bottom);
 
   // Sum of the composable corrections' contributions to the codelength of
@@ -632,17 +631,10 @@ private:
   // with --tune-iteration-relative-threshold (1e-3 and 0 both work, and the
   // columnar path honors an explicit value even when it equals the OO default).
   //
-  // F23 lowered this to 1e-3 by default and F26 restored it, on a corrected
-  // measurement: the deeper knee buys web-NotreDame -0.097% and powergrid
-  // -0.054% but costs +20% and +23% CPU respectively, not the +8.7% F23
-  // reported (that A/B ran under load, which inflated the 5e-3 arm's baseline
-  // and compressed the delta -- on an idle machine it is 20.53s -> 24.69s).
-  // The deeper knee IS on the codelength/CPU Pareto frontier -- at a matched
-  // ~24.3s budget the old knee reaches only 5.5727 against 5.5674, and -N14
-  // does not move it at all -- but a fifth more CPU for a tenth of a percent is
-  // not the right DEFAULT, so it is a dial instead. Only bites on stacks with
-  // more than one interior layer (refineSweeps is 1 otherwise), so
-  // science2001/air30k/malaria and all of -F are unaffected either way.
+  // 1e-3 buys web-NotreDame 0.097% and powergrid 0.054% in bits for 20% and 23% more
+  // CPU time. More trials at 5e-3 do not reach that codelength in the same time, but a
+  // fifth more time for a tenth of a percent is no default. It only matters for stacks
+  // with more than one interior layer (refineSweeps is 1 otherwise), and never with -F.
   double m_minRelTuneImprovement = 5e-3;
 
   // The stacked hierarchy (see ColumnarStack), bound to leaf0() and m_flow by

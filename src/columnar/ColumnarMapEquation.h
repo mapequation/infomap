@@ -42,10 +42,8 @@ namespace columnar {
    *
    * This exists so the reported decomposition comes from the SAME objective as
    * the reported total. The console "Levels" table and -o json modules[].codelength
-   * used to read InfoNode::codelength, which only calcCodelengthOnTree ever wrote —
-   * i.e. the object-oriented base map equation — so under --non-redundant the table
-   * summed L while the headline number was L* (netsci -C --non-redundant -N10:
-   * table Total 4.103756 against Best codelength 3.892209764).
+   * read InfoNode::codelength, which the object-oriented objective fills in with the
+   * base map equation, and under --non-redundant that is not what the total sums.
    */
   struct StackBreakdown {
     double rootTerm = 0.0;
@@ -122,14 +120,13 @@ namespace columnar {
  * prices whatever stack it is shown -- the search's own or a candidate it never
  * installs -- so it reads neither the optimizer nor its live stack.
  *
- * It used to carry the active objective as well, because a correction that
- * SUBSTITUTES one quantity for another inside a base codebook term inherits that
- * term's coefficient, and L* charged the leaf plogp sum F_m at a per-module rate
- * >= 1 instead of at 1 (#1009). Both surviving objectives charge it at exactly 1 --
- * the base map equation because its T-normalized module term collapses to
+ * It does not need the active objective either. A correction that SUBSTITUTES one
+ * quantity for another inside a base codebook term inherits that term's coefficient,
+ * and both objectives charge the leaf plogp sum F_m at exactly 1 -- the base map
+ * equation because its T-normalized module term collapses to
  * plogp(T) - plogp(qExit) - F_m, Lhat* because its only F-carrying term is the
- * partition-independent H(p) = -sum_m F_m -- so there is no rate left to ask for.
- * A future base objective that does not charge F_m at 1 has to put it back.
+ * partition-independent H(p) = -sum_m F_m. A base objective that does not charge F_m
+ * at 1 would have to give the stack a rate for each module.
  */
 class ColumnarStackView {
 public:
@@ -187,8 +184,8 @@ public:
   // two modules, so the delta and update read/write per-module state keyed by
   // the unit's own attribute (Mem: its physical node; Meta: its category).
   virtual bool participatesInMoveLoop() const { return false; }
-  // Whether the correction charges only the TOP modules (the |K - K_pref| bias,
-  // #1068): it then joins only a move loop whose partition is the top level
+  // Whether the correction charges only the TOP modules (the |K - K_pref| bias):
+  // it then joins only a move loop whose partition is the top level
   // (ColumnarTwoLevel::setTopLevelSearch), since moves anywhere else leave its
   // cost unchanged. A search for the top level that does not own the correction
   // (the up-build's super-searches, the top regroup) gets topLevelCopy(), and
@@ -247,7 +244,7 @@ public:
   // those passes too, making the aggregation trajectory itself objective-aware.
   // Without this the module passes optimize the base objective only, so (e.g.)
   // the memory objective's aggregation stops far too fine and the whole
-  // coarsening burden falls on the later gated merges (issue #834).
+  // coarsening burden falls on the later gated merges.
   // setUnits rebuilds the per-unit aggregates for the given leaf -> unit map;
   // afterwards initMoveLoop / moveDelta / applyMove / proposeMoveTargets are
   // indexed by UNIT id. resetUnitsToLeaves restores leaf indexing (the
@@ -268,7 +265,7 @@ public:
   // the module moves without attributes (the |K - K_pref| bias) keeps the
   // aggregation and its descending trajectory repair, which pay for it. Of the
   // three, only the deep repair gains bits there, at 60-80x as much in
-  // instructions; it stays off (F82 addendum).
+  // instructions; it stays off.
   virtual const std::vector<int>* leafAttribute() const { return nullptr; }
 
   // --- Level-dissolve hooks (terminal ragged pass, dissolveUnprofitableLevels) ---
@@ -349,8 +346,7 @@ class ColumnarTwoLevel {
 public:
   // One aggregation level's working state (units = leaves, then modules, ...).
   // Defined at namespace scope in ColumnarLevel.h so a header that only holds a
-  // leaf level — InfomapBase, which owns the native columnar leaf input — does
-  // not have to include this one.
+  // leaf level does not have to include this one.
   using Level = ColumnarLevel;
 
   // Add a composable objective correction (ownership transferred). No
@@ -380,7 +376,7 @@ public:
   // teleport enter/exit included, and are kept as such (see ColumnarLevel).
   void buildFromLeaves(const std::vector<InfoNode*>& leafNodes, bool undirected, unsigned long seed, bool recordedTeleport = false);
 
-  // Build the leaf level directly from columnar arrays (used to feed the
+  // Build the leaf level directly from columnar arrays (to feed the
   // enter-flow super-network, or a sub-network within a module, into a nested
   // optimizer). exitNetworkFlow is the flow leaving the (sub-)network — 0 for
   // the whole closed network, the module's exit flow for an in-context refine.
@@ -393,7 +389,7 @@ public:
   void buildFromLevel(Level level, const ColumnarBoundaryFlow& flow, unsigned long seed, double exitNetworkFlow = 0.0);
 
   // Same, but the leaf level stays owned by the caller and is only read through
-  // (no copy). Used for the native columnar leaf input, which InfomapBase builds
+  // (no copy). Used for the native columnar leaf input, which ColumnarRun builds
   // once from the network and reuses across trials: the leaf CSR is the single
   // largest allocation in a run, so each trial borrows it instead of duplicating
   // it. The caller MUST keep `level` alive, and unchanged, for this optimizer's
@@ -415,18 +411,18 @@ public:
   // returns the tuned codelength (bestCodelength if no sweep improved on it).
   double fineTuneLeafTop(double bestCodelength);
   // Cap on the fine-tune's seeded passes; 0 (the default) runs to convergence.
-  // The within-grandparent refine's re-sweeps run one pass (#1391).
+  // The within-grandparent refine's re-sweeps run one pass.
   void setFineTunePassLimit(int passes) { m_fineTunePassLimit = passes; }
   // Share of the leaf flow in the largest module of a leaf -> module assignment.
   double largestModuleFlowShare(const std::vector<int>& leafModule, int numModules) const;
 
-  // Pass-1 reuse (#1120). The lone trial of a -N1 hierarchical run keeps what its
+  // Pass-1 reuse. The lone trial of a -N1 hierarchical run keeps what its
   // leaf pass left (setKeepPass1State); when that trial collapses to one module,
-  // InfomapBase's run-level rescue runs the two-level search on the SAME seed and
+  // ColumnarRun's rescue runs the two-level search on the SAME seed and
   // leaf network, whose pass 1 is that identical sweep, and adopts the kept state
   // instead of repeating it (adoptPass1State: only from a search on the same seed
   // and leaf count; returns whether it adopted). The next optimizeTwoLevel then
-  // starts at the first aggregation pass, bit-identical to a fresh run.
+  // starts at the first aggregation pass, with the result of a fresh run.
   void setKeepPass1State(bool on) { m_keepPass1State = on; }
 
   bool adoptPass1State(ColumnarTwoLevel& from);
@@ -504,7 +500,7 @@ public:
   // Whether this search's partition is the top level of the answer (default). The
   // hierarchical search's bottom is not, and clears it so the corrections that
   // charge only the top modules (chargesTopLevelOnly) stay out of its move loops
-  // and its score (#1068).
+  // and its score.
   void setTopLevelSearch(bool on) { m_topLevelSearch = on; }
   bool inMoveLoop(const ColumnarCorrection& c) const { return c.inMoveLoop(m_topLevelSearch); }
 
@@ -538,7 +534,7 @@ private:
   // zero, so that instantiation carries no teleport code in the per-candidate
   // path, and the global and per-layer kinds each inline their own sums.
   // LinklessPartners: only a loop with a correction that steers the number of modules
-  // offers units without links candidates (#1407, F86), so no other loop carries
+  // offers units without links candidates, so no other loop carries
   // that code.
   template <ColumnarBoundaryFlow::TeleportKind Tele, bool LinklessPartners>
   unsigned int moveLoopWith(unsigned int sweepCap);
@@ -727,7 +723,7 @@ private:
  * |K - K_pref| penalty (1 bit per module away from the target) that
  * BiasedMapEquation applies on the OO path. K counts the TOP modules -- the
  * object-oriented engine's reading, the root's child degree in
- * calcTreeCodelengthCost (#1068) -- so the score charges the top level of the
+ * calcTreeCodelengthCost -- so the score charges the top level of the
  * stack, and the move-loop bias acts only on a search whose partition is that
  * level (chargesTopLevelOnly): the two-level search (leaf and module passes and
  * merge), the leaf crossing of a hierarchy whose unbiased bottom is coarser than
@@ -761,11 +757,11 @@ public:
   int targetTopModules() const override { return m_preferredNumModules; }
 
   bool participatesInMoveLoop() const override { return true; }
-  // The aggregation's module passes too (#834's reason): without them they optimize
+  // The aggregation's module passes too: without the bias they optimize
   // the base objective, stop at the natural module count, and leave the gated
   // merges to drag K to K_pref one greedy merge at a time (word_assoc `-2`: ~760
   // modules to 25, +30% in instructions over the unbiased run and 0.62% in bits
-  // above OO, F82). K counts non-empty modules whatever the movers are, so the
+  // above OO). K counts non-empty modules whatever the movers are, so the
   // per-module member counts serve units as they serve leaves and setUnits has
   // nothing to rebuild. No unit attributes (leafAttribute).
   bool participatesInModuleMoves() const override { return true; }
@@ -857,13 +853,9 @@ private:
  *
  * So the whole correction telescopes into two global sums, C_state -
  * sum_{module,phys} plogp(physFlow), with C_state = sum_leaf plogp(stateFlow) a
- * constant, and hierarchicalCorrection needs no per-module rate. L* did not charge
- * F_m at 1 -- it split the module codebook into an enter book normalized by
- * moduleFlow and a within book normalized by T = moduleFlow + qExit and charged F_m
- * against both, giving a per-module rate >= 1 -- and applying the flat correction
- * under it is what broke invariance under exactly lumpable state duplication
- * (#1009). The invariance is still the regression guard, under both surviving
- * objectives. Leaf-module level only (module-of-modules delegates to base; neither
+ * constant, and hierarchicalCorrection needs no per-module rate. The regression guard
+ * is that the codelength does not change when state nodes are duplicated in a way that
+ * can be lumped together exactly, under both objectives. Leaf-module level only (module-of-modules delegates to base; neither
  * objective reads leaf flows above level 1). Same O(1) move-loop hook as Meta with
  * attribute = physical node id — the case the hook is designed for; those deltas
  * stay base-flavoured on purpose.
@@ -906,7 +898,7 @@ private:
   double m_cState; // constant sum_leaf plogp(stateFlow)
   // The leaves grouped by physical node (CSR over compact ids), so scoring a
   // stack sums each physical node's flow per module in a dense per-module
-  // scratch instead of a hash map keyed by (module, physical) (#1388).
+  // scratch instead of a hash map keyed by (module, physical).
   columnar::Groups m_physLeaves;
   mutable std::vector<double> m_moduleScratch; // all zero between calls
   mutable std::vector<int> m_touched;
@@ -921,10 +913,10 @@ private:
 
   // Otherwise one open-addressing table (module -> flow) per physical node, all in
   // one arena. A leaf loop has as many module slots as leaves, so a large state
-  // network never fits the dense form (558k states x 1000 physical nodes, #1460);
-  // one hash map per module, the form before this one, cost a cache miss per probe
-  // and was half of that search's time. A leaf visit asks for ONE physical node in
-  // every candidate module, so all its probes stay inside that node's table. A loop over
+  // network never fits the dense form (558k states x 1000 physical nodes), and one hash
+  // map per module costs a cache miss per probe, half of that search's time.
+  // A leaf visit asks for ONE physical node in every candidate module, so all its probes stay
+  // inside that node's table. A loop over
   // aggregated units always takes this form: the table of a physical node lists the
   // modules that hold it, so a visit prices those alone (moveDeltas).
   // `units` counts the units of the module that hold the physical node: an entry
@@ -987,15 +979,10 @@ private:
  * inputs); only the ColumnarSearch wiring is behind
  * INFOMAP_FEATURE_LOSSY_MAP_EQUATION.
  *
- * --lossy --non-redundant stays rejected in Config (#1011), for a reason that has
- * changed. Against L* the arithmetic was wrong: "l_m at coefficient 1" is the base
- * objective's rate for the naming cost sum_leaf plogp(f), L* charged it at a rate
- * >= 1, and the multiplier belonged inside the max(0, .) — it moved the gate, not
- * just the accounting (F38). Lhat* charges that cost at exactly 1, so that specific
- * obstacle is gone. What is not established is the rest: the rate-distortion
- * trade-off is derived against the standard map equation's codebook structure, and
- * noiseTopModules()/getLossyRate()/getLossyDistortion() are base-flavoured. Lifting
- * the rejection is a decision backed by that work, not a consequence of this one.
+ * Config rejects --lossy with --non-redundant. Lhat* charges the naming cost
+ * sum_leaf plogp(f) at exactly 1, as the base objective does, but the rate-distortion
+ * trade-off is derived for the codebook structure of the standard map equation, and
+ * noiseTopModules()/getLossyRate()/getLossyDistortion() report for that one.
  */
 class LossyCorrection final : public ColumnarCorrection {
 public:

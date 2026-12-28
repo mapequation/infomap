@@ -76,7 +76,7 @@ void ColumnarTwoLevel::buildFromLeaves(const std::vector<InfoNode*>& leafNodes, 
   }
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
   // Per-layer teleport data (regularized multilayer prior), present on every leaf
-  // or none (InfomapBase::initNetwork): one entry per leaf, compact layer ids.
+  // or none: one entry per leaf, compact layer ids.
   if (std::any_of(leafNodes.begin(), leafNodes.end(), [](const InfoNode* leaf) { return !leaf->layerTeleFlowData().empty(); })) {
     std::map<unsigned int, int> compactLayer;
     for (const InfoNode* leaf : leafNodes)
@@ -351,7 +351,7 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
   // do; on a module-level aggregation pass only those that maintain per-unit
   // aggregates (participatesInModuleMoves, unit indexing set via setUnits) —
   // that participation is what makes the aggregation trajectory itself
-  // objective-aware (#834). Their contribution is tracked alongside the base
+  // objective-aware. Their contribution is tracked alongside the base
   // codelength so move selection and convergence use the true augmented
   // objective. O(1) per candidate per correction on leaves; O(unit attributes)
   // for aggregated units.
@@ -449,16 +449,15 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
     // A unit with no links at this level -- after aggregation, a whole connected
     // component -- can move only to an empty module, so the preferred-modules bias,
     // which rewards any merge while K > K_pref, could never bring K below the
-    // number of components (#1407). Offer it the modules of the next
+    // number of components. Offer it the modules of the next
     // kLinklessCandidates units in the shuffled sweep: OO's five random moves,
     // without a draw. They may hold one unit or many, so the unit joins the
     // cheapest of a pair or a group, and it stays in the sweep (below), so each
     // sweep shows it five new modules: it re-sorts into a cheaper group, which can
     // leave its old partner alone to merge in turn, and at K = K_pref it still
     // re-balances groups, which only the base codelength prices. Pairing only lone
-    // units, while K > K_pref, halved them once per aggregation pass and left the
-    // rest of the merges to the linked units: netscience `-2` at K = 50 squeezed its
-    // 379-node component into 5 modules where OO keeps 15 (F86).
+    // units would halve them once per aggregation pass and leave the rest of the
+    // merges to the linked units, which then end in too few modules.
     constexpr int kLinklessCandidates = 5;
     if (isLinkless(u))
       for (int r = 1; r <= kLinklessCandidates; ++r)
@@ -924,7 +923,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
   }
   // Retain the pass-1 partition: the finest building blocks the aggregation
   // consumes. splitTopModules re-sorts them with hindsight of the final
-  // coarse structure (the subdivision half of a coarse-tune, #889). Pass 1
+  // coarse structure (the subdivision half of a coarse-tune). Pass 1
   // is the plain leaf loop, so the blocks are identical for every
   // aggregation strategy.
   m_leafBlocks = bestTop;
@@ -938,12 +937,10 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
     // Module passes (Louvain-style aggregation to convergence). The
     // module-move-capable corrections (Mem/Meta) stay active — setUnits gives
     // them per-unit aggregates so their deltas apply to aggregated units — so
-    // the aggregation trajectory itself descends the augmented objective
-    // (#834). Known limitation until a split operator exists: the objective-
-    // aware module-level gains can overshoot to a coarseness the downstream
-    // fine-tune and gated merges cannot split apart again (malaria, +0.4%
-    // across seeds) — the price of optimizing the true objective where it
-    // matters most (base-only aggregation loses 1.2% on air30k and 7.8% on
+    // the aggregation trajectory itself descends the augmented
+    // objective. Its gains can overshoot to a coarseness the fine-tune and the gated
+    // merges cannot split apart again, which the trajectory repair below and
+    // splitTopModules are for (base-only aggregation loses 1.2% on air30k and 7.8% on
     // regularized air30k, and is slower: the coarsening it skips falls on the
     // costlier merge scan + leaf re-tune).
     std::vector<ColumnarCorrection*> unitCorr;
@@ -972,7 +969,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
       ++pass;
       if (m_moduleCorrActive) {
         // The leaf network goes in as a placeholder (trajLevel reads it from
-        // leaf0()); aggregated levels are copied as before.
+        // leaf0()); aggregated levels are copied.
         if (&lvl() == &leaf0()) {
           trajLeafSlot = static_cast<int>(trajLevels.size());
           trajLevels.emplace_back();
@@ -989,7 +986,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
       // A stalled aggregation ends here: once a pass buys less than
       // kAggregationStallGain of the codelength, the next ones re-sort a few
       // units each (om6_N256_E100k `-2d --regularized`: ~0.001% per pass over
-      // ~2,700 units, #1042). Keep the pass, stop there.
+      // ~2,700 units). Keep the pass, stop there.
       const bool stalled = bestCodelength - L < kAggregationStallGain * bestCodelength;
       bestTop = std::move(newTop);
       bestCodelength = L;
@@ -1005,7 +1002,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
         cp->setUnits(m_leafTop, lvl().n);
     }
 
-    // Descending in-trajectory repair (#889): each consolidation makes the
+    // Descending in-trajectory repair: each consolidation makes the
     // previous pass's units atomic, so a merge the objective-aware
     // aggregation overshot cannot be undone by later passes — but at this
     // point the retained trajectory levels still nest EXACTLY inside the
@@ -1083,7 +1080,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
     // Attribute corrections only (hasAttributeCorrections): the hysteresis is
     // theirs, and with the count-only |K - K_pref| bias as the module-move
     // correction the ladder never moved a bit and cost up to 26% in
-    // instructions (F82).
+    // instructions.
     // The ladder's best non-collapsed candidate, kept for the collapsed-winner
     // comparison after the fine-tune (below).
     const bool trackRunnerUp = doFineTune;
@@ -1171,25 +1168,18 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
             // best partition so far after the same sweep. The best partition's
             // leaves last moved before the aggregation passes merged its modules,
             // so a sweep can lower its codelength as much as the candidate's: on
-            // the journal network of #1460 one sweep takes the best partition from
+            // a dense journal network one sweep takes the best partition from
             // 7.42 to 7.28 bits and the candidate from 7.50 to 7.34. Compared with
-            // the 7.42 without the sweep, the candidate (7.34) won although it is
-            // the worse of the two (7.34 against 7.28), in 8 of 10 trials. Where
-            // every leaf of the best partition is already in its best module the
-            // sweep moves nothing and the comparison is the old one.
+            // the 7.42 without the sweep, the candidate (7.34) would win although it
+            // is the worse of the two (7.34 against 7.28). Where every leaf of the best
+            // partition is already in its best module the sweep moves nothing.
             //
-            // Scope: first rung only, only when the cheap score does not already
-            // win, and — in the escalated ladder — only when the detector's own
-            // accepted rung came from this test (tuneWonInDetector). This is an escalation question,
-            // not a ladder question — the detector exists to decide whether the
-            // trial is in the pathological basin, and a candidate the block score
-            // rejects is exactly where that decision is being got wrong. A trial
-            // that escalated on the block score alone is one where the ladder is
-            // working normally, so carrying the test into its full ladder is pure
-            // cost — that is every `--regularized` overlapping row. Rung 0
-            // is the one candidate built from the same units the best partition
+            // First rung only, and only when the cheap score does not already win.
+            // Rung 0 is the one candidate built from the same units the best partition
             // so far is made of; later rungs are strictly coarser re-offerings, and on
-            // every row this fix improves, the rescue happens at rung 0.
+            // the benchmark networks this test only ever pays at rung 0. The detector
+            // needs it too: a candidate that the block score rejects is where it would
+            // take a trial in the pathological basin for a healthy one.
             double toBeat = bestCodelength; // the codelength the candidate has to beat
             if (rung == 0 && L >= bestCodelength - kMinImprovement) {
               for (auto* cp : unitCorr)
@@ -1263,10 +1253,9 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
       if (!escalate) {
         // DETECTOR ONLY: the cheap ladder's accepts are always rolled back.
         // Keeping them would let its marginal (~0.01%) wins and losses steer
-        // healthy trials off the shipped trajectory for nothing; discarding
-        // them makes a run whose detector stays quiet BIT-IDENTICAL to the
-        // pre-probe engine (the ladder consumes no shared RNG state, and
-        // everything downstream is re-derived from bestTop). A substantial
+        // healthy trials off their trajectory for nothing. The ladder consumes no
+        // shared RNG state, and everything downstream is re-derived from bestTop,
+        // so a run whose detector stays quiet is one without it. A substantial
         // win is re-found — better — by the full ladder below.
         const std::vector<int> savedTop = bestTop;
         const unsigned int savedK = bestK;
@@ -1297,7 +1286,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
 
   // A collapsed winner -- one module holding effectively the whole network --
   // is compared with the ladder's best non-collapsed candidate only after BOTH
-  // are leaf-tuned (#1042). The rungs are judged at the granularity of the
+  // are leaf-tuned. The rungs are judged at the granularity of the
   // pass-1 blocks, and those blocks can be impure: under recorded teleportation
   // the teleport term rewards merging states across communities from the very
   // first sweep. A structured candidate pays for every impure block until its

@@ -74,14 +74,9 @@ namespace {
     // fire) and no --two-level; a file whose every path is one level deep takes the
     // shortcut, arrives here rectangular, and never had an empty path to rescue.
     //
-    // Cluster input no longer produces that mix: normalizeTreePaths completes a bare
-    // top-level row (`2 0.15 "A" 1`) to `2:1`, so node A arrives in a real module
-    // of one node, a ragged but non-empty path. (Infomap's own writer never emitted the bare
-    // row; it writes `2:1`.) Before that completion, bailing here reported the base L for an
-    // L* run: twotriangles_flow.net with `1:1:1 .. 1:2:3` plus that bare row gave
-    // 2.714170945 with and without --non-redundant, against a true L* of 2.187131226. The
-    // rescue stays for a tree built some other way; the padding below is what every ragged
-    // tree still needs.
+    // Cluster input does not produce that mix, as normalizeTreePaths completes a bare top-level
+    // row (`2 0.15 "A" 1`) to `2:1`. This is for a tree built some other way; the padding below
+    // is what every ragged tree needs.
     //
     // An empty path has no finest id to repeat, but it does not need one: a top-level
     // leaf IS a module of one node -- writing the same partition as `2:1 "A"` gives an
@@ -105,13 +100,8 @@ namespace {
     // between it and its real parent. That level costs exactly 0 under L* (the
     // parent's enter codebook is e*(plogp(e)-plogp(e))/e == 0 and the child's exit
     // term has numerator plogp(x)-0-plogp(x) == 0) and costs
-    // plogp(x+e)-plogp(e)-plogp(x) under the base map equation (ninetriangles rect
-    // 3.38583082 -> 3.97958082 with one such level above every leaf module, against L*
-    // bit-identical at 3.078067323).
-    //
-    // That base cost is why this helper was once used only under --non-redundant. It no
-    // longer needs to be: the charge is a per-module breakdown entry and the caller takes
-    // it back off the total (padCharge), so padding now serves every objective. See
+    // plogp(x+e)-plogp(e)-plogp(x) under the base map equation. The charge is a per-module
+    // breakdown entry and the caller takes it back off the total (padCharge). See
     // calcTreeCodelength for why the subtraction is exact and for the one tree
     // shape that would break it.
     for (std::size_t i = 0; i < paths.size(); ++i) {
@@ -201,27 +191,15 @@ void ColumnarSearch::addCorrections(ColumnarHierarchy& stack) const
   //
   // Attached independently of the metadata correction above, not as its `else`
   // branch. They are independent codebooks over the same leaves, and the
-  // distinction that makes them safe to sum is the one Config.cpp's
-  // --non-redundant comment already spells out: MetaCorrection ADDS a term
+  // distinction that makes them safe to sum is that MetaCorrection ADDS a term
   // carrying its own rate (metaDataRate, charged per unit of node-visit flow),
   // while MemCorrection SUBSTITUTES the physical-node sum plogp for the
   // state-node one INSIDE the module codebook term. Neither reads the other's
-  // quantity, so composing them cannot double-count: on a small network
-  // of co-located states the composed 2.247219446970401 is the memory-only
-  // 1.331703102498692 plus the meta term 0.915516344471709 with a residual of
-  // exactly zero in double, and the aggregation saving comes back in full
-  // (-0.330578512396694 with metadata, bit-identical to the same delta without
-  // it, which was 0 before this change).
+  // quantity, so composing them cannot double-count.
   //
-  // The `else` was copied from the OO dispatch in initOptimizer, where the
-  // exclusivity is a type-level constraint and not a policy: MetaMapEquation and
-  // MemMapEquation are sibling `final` classes with different DeltaFlowDataTypes,
-  // so InfomapOptimizer<Objective> can hold exactly one. Corrections are summed
-  // rather than inherited, so the columnar core has no such constraint and the
-  // copy simply dropped the physical-node codebook -- --meta-data on
-  // state/multilayer input scored the plain state-level map equation plus the
-  // meta term. This is the one input class where -C deliberately disagrees with
-  // the default engine; a composed OO objective is a separate feature.
+  // The object-oriented engine takes metadata alone on state and multilayer input: its
+  // objectives are classes of which a search has exactly one. This is the one kind of
+  // input where the engines score a partition differently on purpose.
   if (m_config.haveMemory()) {
     std::vector<int> leafPhysical = valueOfEach(m_search.leafNodes(), [](const InfoNode& leaf) { return static_cast<int>(leaf.physicalId); });
     std::vector<double> leafFlow = valueOfEach(m_search.leafNodes(), [](const InfoNode& leaf) { return leaf.data.flow; });
@@ -603,7 +581,7 @@ bool ColumnarSearch::repair(NodePaths& tree, double& codelength, bool freshDisco
   // trial's own regroup detector escalated (the pathology signal): on a
   // healthy network the fresh sub-clusters are where the -N1 repair's whole
   // cost lives (malaria -C -N1: 0.36 -> 0.96 s) while the cheap sources are
-  // what it would have used anyway. -N >= 2 always runs in full, as before.
+  // what it would have used anyway. -N >= 2 always runs in full.
   stack.setFreshDiscovery(freshDiscovery);
 
   if (!seedFromTree(stack, tree))
@@ -815,20 +793,9 @@ double ColumnarSearch::calcTreeCodelength()
 {
   m_search.useIndexCodelengthOfObjective();
   ColumnarHierarchy stack;
-  // Through setUp, not a bare buildFromLeaves: it BORROWS the leaf
-  // CSR the run already built where that is eligible, instead of walking the InfoNode
-  // leaf tree again. Scoring does not care which, but rewriteNodeCodelengths calls
-  // this once per run on the restore path, where rebuilding a 325k-node/1.5M-link leaf
-  // level is the whole difference. Measured on the restore PHASE itself (--timing-json
-  // best_restore_s, web-NotreDame -d -C -N10 --seed 123, 5 interleaved reps per arm,
-  // min/median): 0.299/0.304 s without this re-score, 0.498/0.511 s with it and the
-  // borrow, 0.582/0.592 s with it and a bare buildFromLeaves. So the re-score costs
-  // ~0.20 s and the borrow takes ~0.084 s off that -- about 30% of it, not half.
-  // Against the quietest whole run in that session (18.25 s CPU) the re-score is
-  // ~+1.1% with the borrow and ~+1.6% without. The phase timer is quoted rather than a
-  // whole-run A/B because a whole-run A/B on a loaded machine cannot see a 1% effect:
-  // 7 interleaved reps in the same session put the three arms' minima at 19.69 / 19.93
-  // / 19.78 s with the medians in a different order again.
+  // Through setUp, not a bare buildFromLeaves: it borrows the leaf CSR that the run has
+  // built, instead of walking the leaves of the InfoNode tree again, which takes twice as
+  // long on a network of 325k nodes. rewriteNodeCodelengths calls this once per run.
   setUp(stack, m_config.seedToRandomNumberGenerator);
   auto paths = modulePaths();
   // A ragged tree does not fit the strict-level stack, and the object-oriented fallback

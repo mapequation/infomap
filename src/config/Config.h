@@ -156,17 +156,13 @@ struct Config {
   double minimumRelativeTuneIterationImprovement = 1e-5;
   bool onlySuperModules = false;
   unsigned int fastHierarchicalSolution = 0;
-  // Engine selector (hierarchical-search rethink, CLI --columnar / -C): use the
-  // non-recursive columnar search — fine building blocks, enter-flow up-build,
-  // and the up/down convergence sweep (best of a few up-merge settings, sweeps
-  // capped by tuneIterationLimit) — instead of the recursive two-level-then-
-  // refine algorithm. Produces the normal output tree.
+  // Use the columnar engine (--columnar), which builds the hierarchy from fine building blocks and
+  // up, and tunes it as a whole, instead of dividing the network recursively
   bool columnarSearch = false;
   // The non-redundant code on the columnar engine: the exit codebook of a module
   // excludes the module just left (no impossible immediate re-entry) and the first
   // visit after entering uses a separate enter codebook (no impossible immediate
-  // exit). Implemented as a base-objective variant of the columnar core, so it implies
-  // --columnar (the only implementation on this branch). Composes with every objective
+  // exit). Only the columnar engine has it, so it implies --columnar. Composes with every objective
   // correction and with higher-order input: the code restricts which walk steps are
   // possible, not which codebook a step is coded in.
   bool nonRedundant = false;

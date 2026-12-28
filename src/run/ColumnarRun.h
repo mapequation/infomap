@@ -65,7 +65,7 @@ public:
   // Whether the tree of a trial can be needed when it is not the best one
   bool mayKeepTree(const Trial& trial) const { return m_tracksRunnerUp || trial.isDeep; }
 
-  // Tell about each trial that is done. The result is as before the trial. Not from several
+  // Tell about each trial that is done. `result` is that of the trials before it. Not from several
   // threads at a time.
   void addTrial(const Trial& trial, bool isBest, RunResult& result, const std::function<NodePaths()>& tree);
 

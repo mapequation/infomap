@@ -75,7 +75,7 @@ double BiasedEntropyCorrection::hierarchicalCorrection(const ColumnarStackView& 
 double PreferredModulesCorrection::hierarchicalCorrection(const ColumnarStackView& core, StackBreakdown* breakdown) const
 {
   // The TOP modules, the root's children -- the object-oriented engine's K
-  // (calcTreeCodelengthCost(root.childDegree()), #1068). On a two-level stack that
+  // (calcTreeCodelengthCost(root.childDegree())). On a two-level stack that
   // is the leaf-module level. <2 levels means no modules; the base handles that
   // and the one-level fallback would collapse it anyway.
   if (core.hierNumLevels() < 2)

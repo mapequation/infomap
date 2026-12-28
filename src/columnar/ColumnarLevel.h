@@ -32,9 +32,9 @@ namespace infomap {
  * members, so a merge or move subtracts the teleport flow between the parts
  * exactly where it subtracts their link flow (ColumnarBoundaryFlow::TeleportSums);
  * only ColumnarBoundaryFlow::aggregate evaluates the closed form. Leaving that
- * subtraction out double-counts teleportation in every module rate (#1042).
+ * subtraction out double-counts teleportation in every module rate.
  *
- * Under the regularized multilayer prior (#828) the walker teleports within its
+ * Under the regularized multilayer prior the walker teleports within its
  * own layer, so the teleport aggregates are per layer instead: unit i's layers
  * are layerId[layerStart[i] .. layerStart[i + 1]) (compact ids) with
  * that layer's summed teleport flow / weight in layerTeleFlow / layerTeleWeight

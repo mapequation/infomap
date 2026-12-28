@@ -293,7 +293,7 @@ double ColumnarHierarchy::dissolveUnprofitableLevels(bool gainOnly)
 
   // The |K - K_pref| bias prices the number of top modules, which a local per-node
   // gain cannot see; dissolving a lower module leaves that number alone, so the
-  // bias only keeps the top modules out of the pass (#1068). Every other correction
+  // bias only keeps the top modules out of the pass. Every other correction
   // adds only a per-internal-codebook gain (the entropy bias; zero for the rest),
   // because dissolve moves module-of-modules terms only and each correction's own
   // cost lives on the leaf modules it never touches.
@@ -310,7 +310,7 @@ double ColumnarHierarchy::dissolveUnprofitableLevels(bool gainOnly)
   // (k == 1) is a leaf of THIS tree; only modules-of-modules (k >= 2) and the root
   // are parents, and only modules-of-modules are dissolve candidates. Lifting a
   // module's children into its parent keeps every child a module, so it never
-  // makes a module mix leaf nodes with sub-modules (#990) — it only makes the tree
+  // makes a module mix leaf nodes with sub-modules — it only makes the tree
   // ragged, which is the whole point.
   //
   // The OO pass has one more candidate, a leaf module that is its parent's only
@@ -482,7 +482,7 @@ double ColumnarHierarchy::dissolveUnprofitableLevels(bool gainOnly)
       m_dissolveTerm[id] = term(id) + nodeCharge(id, hasExitCodeword(id));
   // A correction that keeps the top modules prices only what they decide, which the
   // pass left alone, so its root share carries over unchanged (the |K - K_pref|
-  // penalty, #1068).
+  // penalty).
   double keptRootCharge = 0.0;
   if (keepTopModules) {
     const ColumnarStackView view = stackView(m_stack);

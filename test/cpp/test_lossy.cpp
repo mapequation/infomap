@@ -50,7 +50,7 @@ TEST_CASE("Lossy: rejects unsupported configurations [fast][core][lossy]")
   // sum_leaf plogp(f) at coefficient 1, which is the rate scoreStackBase charges it
   // at; what is not established is the rest -- the rate-distortion trade-off is derived
   // against the standard map equation and the reporting layer is base-flavoured. See
-  // #1011 / F38 / F83.
+  // #1011.
   throws("--lossy --non-redundant");
 }
 

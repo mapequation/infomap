@@ -33,8 +33,8 @@
 namespace infomap {
 namespace columnar {
 
-  // Codelength calibration constants, mirroring the Config defaults the OO core
-  // uses (the columnar path is a measurement scaffold, not user-tunable).
+  // The thresholds of the core loop. They are the defaults that Config has for the
+  // object-oriented engine, whose options do not apply here.
   constexpr double kMinImprovement = 1e-10;
   constexpr double kMinSingleImprovement = 1e-16;
   constexpr unsigned int kCoreLoopLimit = 10;
@@ -50,7 +50,7 @@ namespace columnar {
   // A round of fewer units is not worth starting a parallel region for.
   constexpr int kPriceAheadMinRound = 128;
 
-  // Flat-first trials (#889): the cheap flat probe (full aggregation, no leaf
+  // Flat-first trials: the cheap flat probe (full aggregation, no leaf
   // fine-tune) must land within this relative margin of the fine-blocks
   // up-build's post-build codelength for the trial to complete the expensive
   // leaf-level flat pipeline. Measured across the benchmark set, every network
@@ -62,7 +62,7 @@ namespace columnar {
   // sits in the middle of the observed gap.
   constexpr double kFlatProbeMargin = 0.005;
 
-  // Deep repair's fresh split discovery (splitTopModules, #1081 / F57). A module
+  // Deep repair's fresh split discovery (splitTopModules). A module
   // holding at least this share of the leaves, next to other modules, is not
   // sub-clustered from singletons: the search converged to it, and that
   // sub-problem is the whole-network search again. Measured: the regularized
@@ -80,17 +80,17 @@ namespace columnar {
   constexpr double kFreshYieldPerNetwork = 1e-4;
   // The same bar when the repair's seed is one module (the one-level fallback), where
   // the derivations stop at pass-1 blocks: each is cheap and the rounds after the
-  // first buy 0.005-0.03%, so 1e-4 lets them run 4-7 times (F59).
+  // first buy 0.005-0.03%, so 1e-4 lets them run 4-7 times.
   constexpr double kFreshYieldOneModule = 5e-4;
   // A two-level partition whose largest module holds at least this share of the
   // flow has collapsed. The regroup ladder judges it against structured rungs at a
   // granularity only the collapse is immune to, which matters where the collapse is
-  // an attractor of the greedy search, as under recorded teleportation (#1042, see
+  // an attractor of the greedy search, as under recorded teleportation (see
   // optimizeTwoLevel).
   // A flow share, not a leaf share: on the sparse om E50000 networks the collapsed
   // module holds 99.9% of the flow while its crumbs keep many low-flow states.
-  // F61 measured the collapsed winners at 0.966-0.975 and every other benchmark
-  // winner at <= 0.23.
+  // The collapsed winners on the benchmark networks hold 0.966-0.975, and every other
+  // winner at most 0.23.
   constexpr double kCollapsedModuleFlowShare = 0.9;
   // ...and the best non-collapsed candidate is leaf-tuned against it only when
   // its block-granularity codelength is within this fraction of the tuned
@@ -103,7 +103,7 @@ namespace columnar {
   // is the last one run (it is kept). The stalled passes re-sort a few units for
   // ~0.001% each; the productive ones buy 0.27% or more (om6_N256_E100k
   // `-2d --regularized`). Over the 148 benchmark searches without recorded
-  // teleportation it changed one codelength, by -0.003% (#1042).
+  // teleportation it changed one codelength, by -0.003%.
   constexpr double kAggregationStallGain = 1e-4;
   // Leaf sweeps that a rejected first candidate of the regroup ladder gets before it
   // is scored again (optimizeTwoLevel). They only have to show that it beats the best
@@ -118,7 +118,7 @@ namespace columnar {
   // A round of the winner's repair (split, leaf re-tune, merge) that improves the
   // codelength by less than this fraction is a stall: the repair's last round, or
   // its last before the corrections' targets are offered (deepRepairTwoLevelStack).
-  // On the 400-journal network of #1460 the rounds after the last productive one
+  // On the dense network of 400 journals the rounds after the last productive one
   // gain 1e-7 to 4e-6 of the codelength each and are a third of the instructions
   // of a `--regularized -N1` run (178.7G -> 122.2G, for +0.0003% in bits). At 1e-4
   // the repair of om2_N256_E50k `-2d --regularized` and om8_N256_E100k `-2d` ends
@@ -201,8 +201,7 @@ namespace columnar {
 
   // --- Generative map equation (Lhat*) per-node terms --------------------------
   // What the non-redundant code actually COSTS on the walk: the cross-entropy of
-  // the walk under that code's kernel, as opposed to L* above, which sums the same
-  // codebooks' ENTROPIES. The two differ because the non-redundant code is proper
+  // the walk under that code's kernel, not the sum of its codebooks' ENTROPIES. The two differ because the non-redundant code is proper
   // but unmatched -- each codebook's model weights are not the frequencies the
   // stream puts through it -- so its entropy is not its price.
   //

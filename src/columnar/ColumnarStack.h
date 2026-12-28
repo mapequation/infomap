@@ -122,7 +122,7 @@ public:
   void setParents(int k, std::vector<int> parents);
   // Re-aggregate levels k+1 .. top from their assignments. A module left without
   // children is dropped and the rest keep their order, so a level's size stays its
-  // module count (#1068). Returns the number of modules dropped.
+  // module count. Returns the number of modules dropped.
   int reaggregateFrom(int k);
 
   // --- Checkpoints -----------------------------------------------------------

@@ -36,7 +36,7 @@ public:
 
   // How teleportation is recorded in the boundary rates: not at all; globally
   // (regularized / --recorded-teleportation: a walker teleports anywhere, onto
-  // teleWeight); or per layer (the regularized multilayer prior, #828: a walker
+  // teleWeight); or per layer (the regularized multilayer prior: a walker
   // teleports within its own layer, onto the layer's teleport weights).
   enum class TeleportKind : std::uint8_t { none,
                                            global,
@@ -45,7 +45,7 @@ public:
   // The flow model of a leaf level: global teleport total = sum of leaf teleport
   // flow, and the layered kind whenever the level carries per-layer teleport
   // data (the regularized multilayer prior applies whether or not global
-  // teleportation is recorded, as in InfomapBase::aggregateFlowValuesFromLeafToRoot).
+  // teleportation is recorded, as in the object-oriented engine).
   static ColumnarBoundaryFlow forLeaves(const Level& leaf, bool undirected, bool recordedTeleport);
 
   void setUndirected(bool undirected) { m_undirected = undirected; }
@@ -63,7 +63,7 @@ public:
   int numLayers() const { return static_cast<int>(m_layerTeleFlow.size()); }
 
   // A module's recorded-teleport enter/exit from its aggregated teleport flow tf
-  // and weight tw (see InfomapBase::aggregateFlowValuesFromLeafToRoot): a walker
+  // and weight tw as the object-oriented engine aggregates them: a walker
   // teleports out with the fraction not landing back (exit), and teleports in from
   // the rest of the network onto this module's teleport weight (enter).
   double moduleTeleEnter(double tf, double tw) const { return (m_totalTeleFlow - tf) * tw; }
@@ -74,7 +74,7 @@ public:
   double layerTeleExit(int l, double tf, double tw) const { return tf * (m_layerTeleWeight[l] - tw); }
 
   // Enter-flow transform: node flow := enter for every unit. A unit's enter is its
-  // index-codebook use rate q (teleporting in included, #1038), which is what the
+  // index-codebook use rate q (teleporting in included), which is what the
   // objective charges for its codeword in a module-of-modules codebook. enter/exit,
   // teleport aggregates and edges are carried through untouched.
   static void setIndexRateAsFlow(Level& level) { level.flow = level.enter; }

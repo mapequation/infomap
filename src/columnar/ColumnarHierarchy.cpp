@@ -112,7 +112,7 @@ double ColumnarHierarchy::completeFlatFromAggregation(std::vector<int> aggTop, i
 
 double ColumnarHierarchy::deepRepairTwoLevelStack(bool externalSeed)
 {
-  // Exploitation phase (#889), run ONCE on the winning trial's partition
+  // Exploitation phase, run ONCE on the winning trial's partition
   // (seeded via seedHierarchyFromLeafPaths) instead of inside every trial:
   // the from-singletons split is the expensive discovery step, and spending
   // it on partitions that lose the best-of-N anyway is wasted search. Its
@@ -125,9 +125,9 @@ double ColumnarHierarchy::deepRepairTwoLevelStack(bool externalSeed)
   m_freshSinglesProductive = true;
   // Did the search converge to a module of (nearly) the whole network? Decided on
   // the seed, not per round: the one-level fallback (a single module) is no search
-  // result -- every trial ended worse and was replaced by it -- and extracting
+  // result -- it stands in for trials that all ended worse -- and extracting
   // communities from it top-down, then from what remains, is the only operator
-  // that leaves it (om3 E50000 `-d --regularized -N10`: 7.9697 -> 7.9312), F57.
+  // that leaves it (om3 E50000 `-d --regularized -N10`: 7.9697 -> 7.9312).
   {
     const int K = m_stack.size(1);
     std::vector<int> size(K, 0);
@@ -222,7 +222,7 @@ bool ColumnarHierarchy::moveAttributeGroups(double& L)
   // whose links lead mostly into another module can be held where it is by that
   // price alone. The leaves of one module that share an attribute AND that other
   // module pay it once between them: the group can leave at a profit where no
-  // member can (journal network of #1460: 100-200 state nodes of one journal in
+  // member can (on a dense journal network: 100-200 state nodes of one journal in
   // the wrong field module; 1,094 such groups move in one trial for 0.06 bits,
   // and the leaf re-tune after them finds another 0.015).
   //
@@ -315,7 +315,7 @@ int ColumnarHierarchy::splitTopModules(double& L, bool allowSingletons, bool ext
     if (m_search.inMoveLoop(*cp) && cp->participatesInModuleMoves())
       unitCorr.push_back(cp.get());
   // ...except on an externally seeded partition, whose modules the engine did not
-  // build and can need subdividing under any objective (externalSeed, #824).
+  // build and can need subdividing under any objective (externalSeed).
   if (unitCorr.empty() && !externalSeed)
     return 0;
 
@@ -391,7 +391,7 @@ int ColumnarHierarchy::splitTopModules(double& L, bool allowSingletons, bool ext
   // converged to such a module (m_seedHasWholeNetworkModule): re-deriving it
   // repeats that whole-network search. On the regularized om5-om8 E100000 winners
   // (one module of 99% of the states plus crumbs) each re-derivation cost 0.4 s --
-  // as much as the trial -- for <= 0.02% in bits (F57).
+  // as much as the trial -- for <= 0.02% in bits.
   const double wholeNetworkModule = m_seedHasWholeNetworkModule ? kWholeNetworkModuleShare * nLeaves() : std::numeric_limits<double>::infinity();
   std::size_t rederivedLeaves = 0;
   for (int P = 0; P < K; ++P) {
@@ -423,8 +423,8 @@ int ColumnarHierarchy::splitTopModules(double& L, bool allowSingletons, bool ext
       // `--regularized`: 48 groups of 3-23 states around one module of 99% of
       // them), finer than the aggregated pieces (~95 states there), and the
       // aggregation passes are about two thirds of a derivation's cost. The
-      // aggregated pieces exposed a few such groups per derivation, by chance, so
-      // the repair re-aggregated the whole remainder round after round (F59).
+      // aggregated pieces expose only a few such groups per derivation, by chance,
+      // so the repair would aggregate the whole remainder round after round.
       Ksub = subClusterLeaves(S, m_stack.level(1).exit[P], loc, localAssign, false, m_seedIsOneModule ? 1u : 0u);
       m_subClusterCache.emplace(S, std::make_pair(Ksub, localAssign));
       rederivedLeaves += S.size();
@@ -441,12 +441,11 @@ int ColumnarHierarchy::splitTopModules(double& L, bool allowSingletons, bool ext
   // codelength proportional to the share of the network it re-clustered. After
   // the leaf re-tune nearly every module differs by a few leaves, so each round
   // re-clusters ~all of it; on om5 `-d --regularized` the rounds after the first
-  // bought 0.0003-0.005% each at 0.4 s apiece (F57).
+  // bought 0.0003-0.005% each at 0.4 s apiece.
   // Block-granularity extraction from a one-module seed buys more per round at a
   // fraction of the cost, so the 1e-4 bar lets it run many rounds that each buy
-  // ~0.01%; there it has to buy kFreshYieldOneModule instead (F59: om3-om8 E50000
-  // `-2d --regularized` faster than before on every row, 0.02-0.07% in bits short
-  // of running on).
+  // ~0.01%; there it has to buy kFreshYieldOneModule instead, which is 0.02-0.07% in
+  // bits short of running on.
   const double yield = m_seedIsOneModule ? kFreshYieldOneModule : kFreshYieldPerNetwork;
   const double cost = yield * beforeSingles * static_cast<double>(rederivedLeaves) / nLeaves();
   m_freshSinglesProductive = singlesImproved && beforeSingles - L >= cost;
@@ -690,7 +689,7 @@ double ColumnarHierarchy::optimizeFromSeed(bool flat, unsigned int sweepLimit)
     return std::numeric_limits<double>::infinity(); // nothing seeded
 
   // The split and merge operators earn their keep on a seed the engine did not
-  // build, so every step below runs them as on an external seed (#824).
+  // build, so every step below runs them as on an external seed.
   const bool flatSeed = m_stack.numLevels() == 2;
 
   // (1) POLISH the seed at its own granularity.
@@ -862,7 +861,7 @@ double ColumnarHierarchy::buildHierarchyFromBottom(std::vector<int> bottom, int 
     return superNet;
   };
 
-  // With a top-module target (#1068) the levels grow without it while they stay at
+  // With a top-module target the levels grow without it while they stay at
   // or above the target; the last unbiased super partition seeds the crossing
   // regroup below.
   const int target = targetTopModules();
@@ -1168,8 +1167,7 @@ double ColumnarHierarchy::optimizeFlexible(unsigned int bottomBlockLimit, unsign
   // idempotent (same reasoning as the single-interior-level case in
   // refineHierarchy). A second pass therefore only ever re-derives the same
   // partition to detect convergence — a full O(n_leaves) re-partition of pure
-  // overhead — so we stop after one (measured: bit-identical, ~25-35% faster on
-  // the deep/memory nets).
+  // overhead — so one is enough.
   // Skipped on a converged flat bottom: refineBottomWithinParents IS the
   // leaf-layer re-derivation the flat pipeline already converged (see
   // m_bottomConverged).
@@ -1253,13 +1251,13 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
   const bool interior = (k > 0);
 
   // A re-sweep skips the grandparents that the previous refine of this layer
-  // already re-partitioned and that nothing has touched since (#1387): their
+  // already re-partitioned and that nothing has touched since: their
   // content (the units' leaf sets and the partition inside) is what that refine
   // left. On interior layers only a re-sweep's own output counts as tried: the
   // first sweep re-derives every grandparent from singletons and a re-sweep from
   // a partial seed (buildPartialSeed), so the first re-sweep of a grandparent
   // can still find what the first sweep missed. On the leaf layer the first
-  // sweep's output counts too, a speed-for-bits trade (#1390): few of those
+  // sweep's output counts too, a speed-for-bits trade: few of those
   // first re-sweeps change anything, and leaf-layer sub-searches cost the most.
   const bool resweep = sweep > 0;
   const bool recordTried = resweep || k == 0;
@@ -1322,7 +1320,7 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
     if (k == 0)
       addSlicedLeafCorrections(subOpt, S);
     // A re-sweep starts from a partial seed of a refined partition, so one
-    // fine-tune pass keeps nearly all of what tuning to convergence finds (#1391).
+    // fine-tune pass keeps nearly all of what tuning to convergence finds.
     // The first sweep starts from singletons and keeps the full fine-tune.
     if (resweep)
       subOpt.setFineTunePassLimit(1);
@@ -1336,7 +1334,7 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
     nextMod += Ksub;
   }
 
-  // Keep or undo each grandparent on its own (#1387). Re-partitioning G's insides
+  // Keep or undo each grandparent on its own. Re-partitioning G's insides
   // changes only G's own codebook term and its child modules' terms (G's enter and
   // exit, and so every term above it, stay), so the per-module breakdowns of the
   // stack before and after the whole new layer give each grandparent's change.
@@ -1364,7 +1362,7 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
     delta[oldAP[m]] -= before.moduleTerm[k + 1][m];
 
   // Undo only the grandparents that got worse; an unchanged one (delta ~ 0) keeps
-  // the new layer's copy of its old partition, as before.
+  // the new layer's copy of its old partition.
   std::vector<char> keep(numGP, 1);
   bool anyBetter = false;
   int numWorse = 0;
@@ -1428,7 +1426,7 @@ bool ColumnarHierarchy::refineTopLayer()
   ColumnarTwoLevel subOpt;
   subOpt.setRun(m_search.run());
   subOpt.buildFromLevel(std::move(sub), m_search.flow(), m_search.seed(), 0.0);
-  // Its modules become the top ones: price them with the top-level bias (#1068).
+  // Its modules become the top ones: price them with the top-level bias.
   addTopLevelCorrections(subOpt);
   subOpt.optimizeTwoLevel();
   const int Ksub = static_cast<int>(subOpt.numTopModules());
@@ -1450,20 +1448,19 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
   // Leaf modules are merged within their parent. With a level-2 grandparent each
   // leaf module has an explicit parent; in a two-level tree (e.g. lossy) the
   // parent is the root, i.e. one group whose codebook uses the top enter flows.
-  // Only there are the leaf modules the top ones (inMoveLoop, #1068).
+  // Only there are the leaf modules the top ones (inMoveLoop).
   const bool hasGrandparent = m_stack.numLevels() >= 3;
   std::vector<ColumnarCorrection*> corr;
   for (auto& c : corrections())
     if (c->inMoveLoop(!hasGrandparent))
       corr.push_back(c.get());
-  // ...unless the partition is an external seed (externalSeed, #824): "any merge only
+  // ...unless the partition is an external seed (externalSeed): "any merge only
   // raises the codelength" holds for a partition this engine's aggregation produced,
   // whose module-level move loop already settled every merge, not for an over-fine
   // cluster file. mergeCost below is the full base-objective delta, and the caller
-  // gates each accepted sweep on the true stack codelength. Measured: a 32-clique ring
-  // seeded with its own planted partition returned that partition unchanged at
-  // 3.652410119 under --two-level -- 2.3% above what the same run finds from scratch --
-  // because merging adjacent cliques was the only move that helped and it was skipped.
+  // gates each accepted sweep on the true stack codelength. On a 32-clique ring seeded
+  // with its planted partition, merging adjacent cliques is the only move that helps
+  // under --two-level, by 2.3% in bits.
   if (corr.empty() && !externalSeed)
     return false;
 
@@ -1502,8 +1499,8 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
   }
   // enter/exit are total rates, so a merge subtracts the recorded-teleport flow
   // between the two modules exactly where it subtracts their link flow; without
-  // it the pass priced a merge of modules with little link flow between them as
-  // pure cost and rejected merges the exact score accepts (#1357).
+  // it the pass would price a merge of modules with little link flow between them as
+  // pure cost and reject merges the exact score accepts.
   ColumnarBoundaryFlow::TeleportSums tele;
   tele.reset(m_search.flow(), m_stack.level(1));
 
@@ -1791,11 +1788,9 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
 {
   m_bottomConverged = false;
   // The up-merge aggressiveness selects which basin the build lands in, and the
-  // best setting varies by network (like Infomap's multi-trial search). The old
-  // approach refined *every* setting to convergence and kept the best — but the
-  // expensive interior-layer refinement then ran once per setting, and the
-  // losing setting's refinement was always discarded (up to ~half the optimize
-  // time on large, deep networks).
+  // best setting varies by network (like Infomap's multi-trial search). Refining
+  // every setting to convergence would spend up to half the time on large, deep
+  // networks on refinement that is then discarded.
   //
   // Instead, SCREEN cheaply: build each setting (no refinement) and compare the
   // post-build codelength, which empirically predicts the converged winner (the
@@ -1804,8 +1799,7 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
   //
   // The bottom two-level is IDENTICAL across strategies (superAggLimit only
   // shapes the up-build), so build the bottom ONCE and grow each strategy from
-  // the shared bottom via buildHierarchyFromBottom — half the build work,
-  // bit-identical result.
+  // the shared bottom via buildHierarchyFromBottom.
   static const unsigned int kSuperAggSettings[] = { 0u, 1u };
 
   double flatEst = std::numeric_limits<double>::infinity();
@@ -1860,15 +1854,14 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
   ColumnarStack flatStack;
   if (m_flatFirstBottom) {
     // The regroup ladder escalating inside the probe is the detector's own
-    // verdict that this trial sits in the group-hysteresis basin (F42): the
+    // verdict that this trial sits in the group-hysteresis basin: the
     // greedy fixpoint is not the objective's optimum, and the fine-blocks
     // up-build is the same greedy machinery. There the probe is the wrong
     // instrument for the gate -- on om8 E100000 it undersells the completed
     // flat pipeline by 3.7% (7.257 against 7.000), because the correction-driven
-    // merge/retune that completion runs is where this family's gain is, the
-    // reverse of the asymmetry the 0.5% margin was calibrated on (F21) -- so
+    // merge/retune that completion runs is where this family's gain is -- so
     // complete regardless of the margin. With a quiet detector the margin
-    // decides as before, so healthy rows are bit-identical (#1041, F56).
+    // decides.
     const bool complete = probeEscalated || flatEst < bestBuildL * (1.0 + kFlatProbeMargin);
     if (complete) {
       flatL = completeFlatFromAggregation(std::move(flatAggTop), flatAggK);
