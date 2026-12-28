@@ -128,10 +128,12 @@ public:
 template <typename NodePointerType>
 class PostDepthFirstIterator : public NodeIteratorBase<NodePointerType> {
   using Base = NodeIteratorBase<NodePointerType>;
-  using Base::m_current;
   using Base::m_root;
 
   unsigned int m_depth = 0;
+
+protected:
+  using Base::m_current;
 
 public:
   using iterator_category = std::forward_iterator_tag;
@@ -183,7 +185,7 @@ private:
 template <typename NodePointerType>
 class LeafNodeIterator : public PostDepthFirstIterator<NodePointerType> {
   using Base = PostDepthFirstIterator<NodePointerType>;
-  using NodeIteratorBase<NodePointerType>::m_current;
+  using Base::m_current;
 
 public:
   LeafNodeIterator() = default;
