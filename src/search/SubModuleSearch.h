@@ -12,6 +12,7 @@
 
 #include "../core/FlowData.h"
 
+#include <exception>
 #include <vector>
 
 namespace infomap {
@@ -65,6 +66,15 @@ private:
 
   // Search the modules in the places given, each by one thread
   void searchInParallel(const std::vector<InfoNode*>& modules, const std::vector<unsigned int>& toSearch, Found& searched) const;
+
+  // Whether this search is a large part of a recursive search that other threads take part in
+  bool hasIdleThreads() const;
+
+  // Search each of the modules in a task, and wait for them
+  void spawnSearches(const std::vector<InfoNode*>& modules, const std::vector<unsigned int>& toSearch, Found& searched, std::vector<std::exception_ptr>& errors) const;
+
+  // Search within one module, with any exception kept as the error
+  void searchModule(InfoNode& module, Module& found, Found& searched, std::exception_ptr& error) const noexcept;
 
   void prefetchLeafNodes(const unsigned int* leaves, unsigned int numLeaves) const;
 

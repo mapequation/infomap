@@ -888,12 +888,18 @@ TEST_CASE("Timing report counts the threads a run started [fast][core][lifecycle
   // trial workers (#1145). A single trial still runs coarse-tune and its
   // recursive partition on the whole budget; a two-level run without tuning or
   // --inner-parallelization starts no team; parallel trials start one worker per
-  // trial, up to the budget.
+  // trial, up to the budget. A search on fewer than 300 nodes starts no team either.
   const std::string path = "run_report_threads_used.json";
-  const auto threadsUsed = [&path](const std::string& flags) {
+  const auto threadsUsed = [&path](const std::string& flags, unsigned int numTriangles = 100) {
     removeFiles({ path });
     InfomapWrapper im("--silent --seed 7 --no-file-output --timing-json " + path + " " + flags);
-    infomap::test::addEdgeFixtureLinks(im, "graphs/twotriangles_unweighted.edges");
+    // A ring of triangles
+    for (unsigned int first = 0; first < 3 * numTriangles; first += 3) {
+      im.addLink(first, first + 1);
+      im.addLink(first + 1, first + 2);
+      im.addLink(first + 2, first);
+      im.addLink(first + 2, (first + 3) % (3 * numTriangles));
+    }
     im.run();
     const auto timingJson = infomap::test::readTextFile(path);
     removeFiles({ path });
@@ -905,6 +911,7 @@ TEST_CASE("Timing report counts the threads a run started [fast][core][lifecycle
 
 #ifdef _OPENMP
   CHECK(threadsUsed("--num-trials 1 --num-threads 3") == 3);
+  CHECK(threadsUsed("--num-trials 1 --num-threads 3", 99) == 1);
   CHECK(threadsUsed("--num-trials 1 --num-threads 3 --two-level") == 3);
   CHECK(threadsUsed("--num-trials 1 --num-threads 3 --two-level --tune-iteration-limit 1") == 1);
   CHECK(threadsUsed("--num-trials 1 --num-threads 3 --two-level --tune-iteration-limit 1 --inner-parallelization") == 1); // below the size threshold

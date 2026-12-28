@@ -869,7 +869,7 @@ TEST_CASE("removeSubModules flattens a ragged tree whose shallow branch comes fi
   REQUIRE(firstTopModule->firstChild() != nullptr);
   REQUIRE(firstTopModule->firstChild()->isLeaf());
 
-  im.m_search.removeSubModules(true);
+  im.m_search.removeSubModules();
 
   CHECK(im.maxTreeDepth() == 2);
   unsigned int numModules = 0;

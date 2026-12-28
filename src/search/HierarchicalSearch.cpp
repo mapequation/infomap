@@ -113,14 +113,14 @@ namespace {
   {
     // Every child counts, since the branches of the tree can differ in depth
     const auto isModuleOfLeafModules = [](const InfoNode& module) {
-      return !module.isLeaf() && std::all_of(module.begin_child(), module.end_child(), [](const InfoNode& child) { return child.isLeafModule(); });
+      return std::all_of(module.begin_child(), module.end_child(), [](const InfoNode& child) { return child.isLeafModule(); });
     };
 
     double codelengthBefore = 0.0;
     double codelengthAfter = 0.0;
     {
       Log::ScopedSilentRestore restoreSilent(search.isMainSearch() && !Log::isThreadMuted());
-      for (InfoNode& module : search.root().infomapTree()) {
+      for (InfoNode& module : search.root().modules()) {
         if (!isModuleOfLeafModules(module))
           continue;
         codelengthBefore += module.codelength;
@@ -141,7 +141,7 @@ namespace {
 
     if (config.fastHierarchicalSolution == 0) {
       Console::detail(1, "removing sub modules");
-      search.removeSubModules(true);
+      search.removeSubModules();
       search.scoreTree();
     } else if (config.fastHierarchicalSolution == 1) {
       fineTuneBottomModules(search);
@@ -236,7 +236,7 @@ void hierarchicalPartition(PartitionSearch& search)
   if (search.numTopModules() > config.preferredNumberOfModules)
     addSuperLevels(search, twoLevelSearch.takeSuperModules());
   if (config.onlySuperModules) {
-    search.removeSubModules(true);
+    search.removeSubModules();
     search.scoreTree();
     return;
   }
@@ -251,7 +251,7 @@ void hierarchicalPartition(PartitionSearch& search)
     superLevelTree.reserve(search.numLeafNodes());
     for (InfomapLeafIterator it(&search.root(), 1); !it.isEnd(); ++it)
       superLevelTree.add(*it, it.path());
-    search.removeSubModules(true);
+    search.removeSubModules();
     search.scoreTree();
   }
 

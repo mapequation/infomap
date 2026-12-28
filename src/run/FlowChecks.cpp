@@ -135,12 +135,9 @@ void checkFlow(double sumNodeFlow, const std::vector<InfoNode*>& leafNodes, cons
 // much even when the flow of every leaf is sound.
 void checkNoNegativeModuleFlow(InfoNode& root, double rateScale)
 {
-  for (auto it = root.begin_post_depth_first(); !it.isEnd(); ++it) {
-    const auto& node = *it;
-    if (node.isLeaf())
-      continue;
-
-    const char* quantity = negativeFlowQuantity(node.data, rateScale);
+  for (auto it = root.begin_modules(); !it.isEnd(); ++it) {
+    const InfoNode& module = *it;
+    const char* quantity = negativeFlowQuantity(module.data, rateScale);
     if (quantity == nullptr)
       continue;
 
@@ -151,10 +148,10 @@ void checkNoNegativeModuleFlow(InfoNode& root, double rateScale)
                                               "module flow is accumulated for this combination of input and flow model."),
                                    quantity,
                                    it.depth(),
-                                   node.childDegree(),
-                                   node.data.flow,
-                                   node.data.enterFlow,
-                                   node.data.exitFlow));
+                                   module.childDegree(),
+                                   module.data.flow,
+                                   module.data.enterFlow,
+                                   module.data.exitFlow));
   }
 }
 

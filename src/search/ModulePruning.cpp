@@ -178,13 +178,11 @@ unsigned int dissolveUnprofitableModules(PartitionSearch& search)
   // As search.calcCodelengthOnTree(), which would read the whole tree once more
   double codelengthBefore = 0.0;
   std::vector<InfoNode*> modules;
-  for (InfoNode& node : search.root().infomapTree()) {
-    if (node.isLeaf())
-      continue;
-    node.codelength = search.calcCodelength(node);
-    codelengthBefore += node.codelength;
-    if (!node.isRoot())
-      modules.push_back(&node);
+  for (InfoNode& module : search.root().modules()) {
+    module.codelength = search.calcCodelength(module);
+    codelengthBefore += module.codelength;
+    if (!module.isRoot())
+      modules.push_back(&module);
   }
   codelengthBefore += search.calcTreeCodelengthCost(search.root().childDegree());
 
@@ -203,9 +201,7 @@ namespace {
   {
     double subTreeCodelength = 0.0;
     std::vector<InfoNode*> below;
-    for (auto& node : module.infomapTree()) {
-      if (node.isLeaf())
-        continue;
+    for (InfoNode& node : module.modules()) {
       subTreeCodelength += node.codelength;
       if (&node != &module)
         below.push_back(&node);
@@ -245,9 +241,9 @@ unsigned int flattenUnprofitableModules(PartitionSearch& search)
   // Reverse pre-order puts every module after its descendants, so a module is judged
   // on its flattened children, and flattening it only destroys modules already visited.
   std::vector<InfoNode*> modules;
-  for (auto& node : search.root().infomapTree()) {
-    if (!node.isLeaf() && !node.isRoot())
-      modules.push_back(&node);
+  for (InfoNode& module : search.root().modules()) {
+    if (!module.isRoot())
+      modules.push_back(&module);
   }
 
   unsigned int numFlattened = 0;

@@ -47,7 +47,7 @@ public:
   unsigned int maxDepth() const;
 
   // Remove all modules, or all modules within the top modules. Returns the number of levels removed.
-  unsigned int removeModules() noexcept;
+  unsigned int removeModules();
   unsigned int removeSubModules() noexcept;
 
   // Remove all nodes but the root. The leaf nodes keep no edges.

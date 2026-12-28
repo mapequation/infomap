@@ -313,6 +313,13 @@ public:
 
   void recordTeamSize(unsigned int threads) const noexcept { m_control.recordTeamSize(threads); }
 
+  // Whether the network is so large that searching it takes longer than to wake a team of threads
+  bool isWorthThreads() const noexcept
+  {
+    constexpr unsigned int minNodes = 300;
+    return numLeafNodes() >= minNodes;
+  }
+
   /**
    * The depth of the leftmost branch. It takes a step for each level where maxTreeDepth() takes
    * one for each node, which is why the search uses it: consolidateModules() alone calls it
@@ -327,7 +334,7 @@ public:
 
   // A search for the modules within one module
   std::unique_ptr<PartitionSearch> makeSubSearch() const { return makeSubSearch(m_config.forSubInfomap()); }
-  std::unique_ptr<PartitionSearch> makeSubSearch(const Config& config) const;
+  std::unique_ptr<PartitionSearch> makeSubSearch(Config config) const;
 
   // A search that proposes sub-modules of a module for coarse-tune. Lossy: a noise module is
   // split with the standard map equation. A lossy sub-search keeps a noise module whole, since
@@ -361,9 +368,10 @@ public:
   // The terms of the codelength for a log line, or nothing while the log is muted
   std::string codelengthText() const;
 
-  // Remove all modules, or all modules within the top modules. Returns the number of levels removed.
+  // Remove all modules, or all modules within the top modules, which leaves those to be scored.
+  // Returns the number of levels removed.
   unsigned int removeModules();
-  unsigned int removeSubModules(bool recalculateCodelengthOnTree);
+  unsigned int removeSubModules();
 
   // Move the top modules together in memory, if they are few of those that were made
   void gatherTopModules();
@@ -392,7 +400,7 @@ public:
 
 private:
   // A search within the tree of another search, which has no optimizer yet
-  PartitionSearch(const PartitionSearch& parent, const Config& config);
+  PartitionSearch(const PartitionSearch& parent, Config config);
 
   // The engine takes 32 bits, so two seeds that differ only above those give the same run.
   static unsigned int engineSeed(const Config& config) { return static_cast<unsigned int>(config.seedToRandomNumberGenerator); }
