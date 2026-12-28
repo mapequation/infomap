@@ -10,7 +10,7 @@
 
 // ColumnarStack, the columnar search's stacked hierarchy, as a building block of
 // its own: the edits keep every level the aggregate of the level under it, and
-// checkpoints undo any sequence of edits, nested or not, including edits that
+// attempts undo any sequence of edits, nested or not, including edits that
 // change the number of levels.
 
 namespace infomap {
@@ -214,7 +214,7 @@ TEST_CASE("ColumnarStack reads a rectangular tree from leaf paths and refuses a 
   CHECK(sameStack(stack, before));
 }
 
-TEST_CASE("ColumnarStack checkpoints undo slot edits exactly and keep committed ones")
+TEST_CASE("ColumnarStack attempts undo slot edits exactly and keep committed ones")
 {
   const ColumnarLevel leaf = twoGroupLeaves();
   const ColumnarBoundaryFlow flow = ColumnarBoundaryFlow::forLeaves(leaf, false, false);
@@ -223,18 +223,26 @@ TEST_CASE("ColumnarStack checkpoints undo slot edits exactly and keep committed 
 
   // Move leaf 3 to the second group: a regroup across grandparents, so the levels
   // above need re-aggregating.
-  ColumnarStack::Checkpoint checkpoint = stack.checkpoint();
+  ColumnarStack::Attempt undone(stack);
   stack.setModules(0, { 0, 0, 1, 2, 2, 2, 3, 3 }, 4);
   stack.reaggregateFrom(1);
   CHECK(stack.leafModule(3) == 2);
   CHECK(sameLevel(stack.level(2), flow.aggregate(stack.level(1), stack.assign(1), 2)));
-  stack.rollback(checkpoint);
+  undone.undo();
   CHECK(sameStack(stack, original));
-  CHECK_FALSE(stack.hasOpenCheckpoint());
+  CHECK_FALSE(stack.hasOpenAttempt());
 
-  checkpoint = stack.checkpoint();
+  {
+    const ColumnarStack::Attempt leftOpen(stack);
+    stack.setModules(1, { 0, 1, 1, 1 }, 2);
+    CHECK_FALSE(sameStack(stack, original));
+  }
+  CHECK(sameStack(stack, original));
+  CHECK_FALSE(stack.hasOpenAttempt());
+
+  ColumnarStack::Attempt kept(stack);
   stack.setModules(1, { 0, 1, 1, 1 }, 2);
-  stack.commit(checkpoint);
+  kept.keep();
   CHECK(stack.parent(1, 1) == 1);
   CHECK_FALSE(sameStack(stack, original));
 }
@@ -260,37 +268,37 @@ TEST_CASE("ColumnarStack drops a module left without children")
   CHECK(sameLevel(stack.level(2), flow.aggregate(stack.level(1), stack.assign(1), 1)));
 }
 
-TEST_CASE("ColumnarStack checkpoints nest")
+TEST_CASE("ColumnarStack attempts nest")
 {
   const ColumnarLevel leaf = twoGroupLeaves();
   const ColumnarBoundaryFlow flow = ColumnarBoundaryFlow::forLeaves(leaf, false, false);
   ColumnarStack stack = threeLevelStack(leaf, flow);
   const ColumnarStack original = stack;
 
-  const ColumnarStack::Checkpoint outer = stack.checkpoint();
+  ColumnarStack::Attempt outer(stack);
   stack.setModules(0, { 0, 1, 1, 1, 2, 2, 3, 3 }, 4);
   const ColumnarStack afterOuterEdit = stack;
 
   // An inner step that is rolled back leaves the outer edit in place.
-  ColumnarStack::Checkpoint inner = stack.checkpoint();
+  ColumnarStack::Attempt inner(stack);
   stack.setParents(1, { 0, 1, 1, 1 });
   stack.reaggregateFrom(1);
   stack.setModules(0, { 0, 0, 0, 1, 2, 2, 3, 3 }, 4);
-  stack.rollback(inner);
+  inner.undo();
   CHECK(sameStack(stack, afterOuterEdit));
 
   // An inner step that is committed is still undone by the outer rollback.
-  inner = stack.checkpoint();
+  ColumnarStack::Attempt keptInner(stack);
   stack.setModules(0, { 0, 0, 0, 0, 1, 1, 1, 1 }, 4);
   stack.setParents(1, { 0, 1, 1, 1 });
   stack.reaggregateFrom(1);
-  stack.commit(inner);
-  CHECK(stack.hasOpenCheckpoint());
-  stack.rollback(outer);
+  keptInner.keep();
+  CHECK(stack.hasOpenAttempt());
+  outer.undo();
   CHECK(sameStack(stack, original));
 }
 
-TEST_CASE("ColumnarStack checkpoints undo edits that change the number of levels")
+TEST_CASE("ColumnarStack attempts undo edits that change the number of levels")
 {
   const ColumnarLevel leaf = twoGroupLeaves();
   const ColumnarBoundaryFlow flow = ColumnarBoundaryFlow::forLeaves(leaf, false, false);
@@ -299,18 +307,18 @@ TEST_CASE("ColumnarStack checkpoints undo edits that change the number of levels
 
   // A slot edit, a level insertion and removal, and a slot edit in the new shape,
   // all undone by one rollback.
-  const ColumnarStack::Checkpoint outer = stack.checkpoint();
+  ColumnarStack::Attempt outer(stack);
   stack.setModules(1, { 0, 1, 1, 1 }, 2);
-  const ColumnarStack::Checkpoint inner = stack.checkpoint();
+  ColumnarStack::Attempt inner(stack);
   stack.insertLevel(0, { 0, 0, 1, 1, 2, 2, 3, 4 }, 5, { 0, 1, 2, 3, 3 });
   CHECK(stack.numLevels() == 5);
   stack.removeLevel(2);
   CHECK(stack.numLevels() == 4);
   stack.setParents(2, { 0, 0 });
-  stack.commit(inner);
+  inner.keep();
   stack.pushLevel({ 0 }, 1);
   CHECK(stack.numLevels() == 5);
-  stack.rollback(outer);
+  outer.undo();
   CHECK(sameStack(stack, original));
 }
 
@@ -339,18 +347,18 @@ TEST_CASE("ColumnarStack inserts and removes a level without changing the levels
   CHECK(stack.numTopModules() == 2);
 }
 
-TEST_CASE("ColumnarStack copies are independent values with closed checkpoints")
+TEST_CASE("ColumnarStack copies are independent values with no open attempt")
 {
   const ColumnarLevel leaf = twoGroupLeaves();
   const ColumnarBoundaryFlow flow = ColumnarBoundaryFlow::forLeaves(leaf, false, false);
   ColumnarStack stack = threeLevelStack(leaf, flow);
 
-  const ColumnarStack::Checkpoint checkpoint = stack.checkpoint();
+  ColumnarStack::Attempt attempt(stack);
   stack.setModules(1, { 0, 1, 1, 1 }, 2);
   ColumnarStack copy = stack;
-  CHECK_FALSE(copy.hasOpenCheckpoint());
+  CHECK_FALSE(copy.hasOpenAttempt());
   CHECK(sameStack(copy, stack));
-  stack.rollback(checkpoint);
+  attempt.undo();
   CHECK(copy.parent(1, 1) == 1);
   CHECK(stack.parent(1, 1) == 0);
   CHECK(&copy.level(0) == &leaf);
@@ -363,17 +371,17 @@ TEST_CASE("ColumnarStack versions name its content: equal ids mean equal stacks"
   ColumnarStack stack = threeLevelStack(leaf, flow);
   const std::uint64_t built = stack.version();
 
-  // An edit takes a fresh id; a rollback restores the id its checkpoint saw.
-  const ColumnarStack::Checkpoint outer = stack.checkpoint();
+  // An edit takes a fresh id; a rollback restores the id its attempt began with.
+  ColumnarStack::Attempt outer(stack);
   stack.setModules(1, { 0, 1, 1, 1 }, 2);
   const std::uint64_t edited = stack.version();
   CHECK(edited != built);
-  const ColumnarStack::Checkpoint inner = stack.checkpoint();
+  ColumnarStack::Attempt inner(stack);
   stack.pushLevel({ 0 }, 1);
   CHECK(stack.version() != edited);
-  stack.rollback(inner);
+  inner.undo();
   CHECK(stack.version() == edited);
-  stack.rollback(outer);
+  outer.undo();
   CHECK(stack.version() == built);
 
   // A copy keeps the id; an edit of either one never reuses an id the other has
@@ -386,11 +394,11 @@ TEST_CASE("ColumnarStack versions name its content: equal ids mean equal stacks"
   CHECK(stack.version() != edited);
   CHECK(copy.version() != edited);
 
-  // A commit keeps the edit's id.
-  const ColumnarStack::Checkpoint kept = stack.checkpoint();
+  // To keep an edit keeps the edit's id.
+  ColumnarStack::Attempt kept(stack);
   stack.setParents(1, { 0, 0 });
   const std::uint64_t parentsSet = stack.version();
-  stack.commit(kept);
+  kept.keep();
   CHECK(stack.version() == parentsSet);
 }
 

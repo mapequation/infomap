@@ -12,41 +12,30 @@
 
 #include "IdVector.h"
 
-#include <cstddef>
-#include <numeric>
-
 namespace infomap {
 
 /**
- * One aggregation level of the columnar search: unit flow/enter/exit plus the
- * out and in adjacency as CSR (units = leaves at level 0, then modules, ...).
- * teleFlow/teleWeight are the per-unit recorded-teleportation aggregates (0 for
- * the base flow model); they sum under aggregation like flow.
+ * One level of the columnar search, with an array for each property of its units. The units are the
+ * leaf nodes at the lowest level and modules above it.
  *
- * enter / exit are the unit's TOTAL boundary rates -- the rates the map equation
- * charges: link flow crossing the boundary plus, under recorded teleportation,
- * the teleport enter (T - teleFlow) * teleWeight and exit teleFlow * (1 - teleWeight)
- * (T = the global teleport flow), as FlowCalculator stores them for leaves and as
- * the object-oriented core aggregates them. The teleport part is not additive over
- * members, so a merge or move subtracts the teleport flow between the parts
- * exactly where it subtracts their link flow (ColumnarBoundaryFlow::TeleportSums);
- * only ColumnarBoundaryFlow::aggregate evaluates the closed form. Leaving that
- * subtraction out double-counts teleportation in every module rate.
+ * The links are stored row by row: unit i has the outgoing links outStart[i] up to outStart[i + 1],
+ * and the incoming links the same way.
  *
- * Under the regularized multilayer prior the walker teleports within its
- * own layer, so the teleport aggregates are per layer instead: unit i's layers
- * are layerId[layerStart[i] .. layerStart[i + 1]) (compact ids) with
- * that layer's summed teleport flow / weight in layerTeleFlow / layerTeleWeight
- * -- one entry per leaf. All four are empty unless the flow model is layered
- * (ColumnarBoundaryFlow::layered()), and teleFlow then carries nothing (0).
+ * enter and exit are the rates that the map equation charges: the flow of the links that cross the
+ * boundary of the unit and, if teleportation is recorded, the teleportation that crosses it. The
+ * latter does not add up over the units of a module, as some of it stays inside. So what a move or
+ * a merge brings inside is taken off, for teleportation (TeleportSums) as for links.
  *
- * The leaf level is by far the largest object in a run (24 B per link: target +
- * flow in each direction), so it is passed around by reference and borrowed
- * rather than copied wherever its owner outlives the reader — see
- * ColumnarTwoLevel::buildFromBorrowedLevel and leaf0()/lvl().
+ * Teleportation is described by the flow that teleports from each unit and the share of all
+ * teleportation that lands on it, which do add up. Where a walker teleports within its own layer
+ * they are kept per layer, row by row in layerId, layerTeleFlow and layerTeleWeight, and teleFlow is
+ * zero. The four arrays of the layers are empty otherwise.
+ *
+ * The leaf level is the largest object of a run, with 24 bytes for each link, so it is made once and
+ * lent to the searches.
  */
 struct ColumnarLevel {
-  int n = 0;
+  int n = 0; // The number of units
   IdVector<double> flow, enter, exit;
   IdVector<double> teleFlow, teleWeight;
   IdVector<int> layerStart, layerId;
@@ -56,28 +45,9 @@ struct ColumnarLevel {
   IdVector<int> inStart, inTarget;
   IdVector<double> inFlow;
 
-  // Fills the incoming links from the outgoing ones: unit v's row has the units
-  // that link to v, in unit order. Both sides end up without spare capacity, also
-  // where the outgoing links were appended one by one, since levels are kept.
-  void fillIncomingLinks()
-  {
-    outTarget.shrink_to_fit();
-    outFlow.shrink_to_fit();
-    const std::size_t numUnits = outStart.size() - 1;
-    inStart.assign(numUnits + 1, 0);
-    for (const int v : outTarget)
-      ++inStart[v + 1];
-    std::partial_sum(inStart.begin(), inStart.end(), inStart.begin());
-    inTarget.assign(outTarget.size(), 0);
-    inFlow.assign(outTarget.size(), 0.0);
-    IdVector<int> next(inStart.begin(), inStart.end() - 1);
-    for (std::size_t u = 0; u < numUnits; ++u)
-      for (const auto k : rowPositions(outStart, u)) {
-        const int at = next[outTarget[k]]++;
-        inTarget[at] = static_cast<int>(u);
-        inFlow[at] = outFlow[k];
-      }
-  }
+  // Make the incoming links from the outgoing ones, which are complete. Those of a unit come in the
+  // order of the units they come from.
+  void fillIncomingLinks();
 };
 
 } // namespace infomap

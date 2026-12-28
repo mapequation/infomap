@@ -135,7 +135,7 @@ TEST_CASE("Columnar refine within grandparents: per-grandparent changes add up t
       }
       assign[u] = id;
     }
-    const ColumnarStack::Checkpoint cp = stack.checkpoint();
+    ColumnarStack::Attempt attempt(stack);
     stack.setModules(k, assign, static_cast<int>(parents.size()), parents);
     const double L1 = hier.scoreStack(stack, &b1);
 
@@ -148,7 +148,6 @@ TEST_CASE("Columnar refine within grandparents: per-grandparent changes add up t
     for (int level = k + 3; level <= stack.topLevel(); ++level)
       for (int m = 0; m < stack.size(level); ++m)
         CHECK(std::abs(b1.moduleTerm[level][m] - b0.moduleTerm[level][m]) < 1e-12);
-    stack.rollback(cp);
   }
 }
 

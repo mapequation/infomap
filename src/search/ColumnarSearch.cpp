@@ -8,6 +8,7 @@
  ******************************************************************************/
 
 #include "ColumnarSearch.h"
+#include "../core/ColumnarLeafLevel.h"
 #include "ColumnarHierarchy.h"
 #include "PartitionSearch.h"
 #include "SubPartition.h"
@@ -136,13 +137,14 @@ void ColumnarSearch::setUp(ColumnarHierarchy& stack, unsigned long seed)
   stack.search().setRun({ [this] { m_search.pollInterrupt(); }, m_config.innerParallelization, [this](unsigned int threads) { m_search.recordTeamSize(threads); } });
   if (m_search.haveHardPartition()) {
     // The leaf nodes are the modules that are kept together
-    stack.buildFromLeaves(m_search.leafNodes(), m_config.isUndirectedClustering(), seed, m_config.recordsTeleportation());
+    ColumnarLevel leaves = makeColumnarLeafLevel(m_search.leafNodes());
+    const auto flow = ColumnarBoundaryFlow::forLeaves(leaves, m_config.isUndirectedClustering(), m_config.recordsTeleportation());
+    stack.buildFromLevel(std::move(leaves), flow, seed);
   } else {
     // Lent to the stack, not copied: this is the leaf CSR, 24 B per link, and it is the same for
     // the whole run.
-    stack.buildFromBorrowedLevel(m_input.leaves, ColumnarBoundaryFlow::forLeaves(m_input.leaves, m_config.isUndirectedClustering(), m_config.recordsTeleportation()), seed, 0.0);
+    stack.buildFromBorrowedLevel(m_input.leaves, ColumnarBoundaryFlow::forLeaves(m_input.leaves, m_config.isUndirectedClustering(), m_config.recordsTeleportation()), seed);
   }
-  stack.search().setRecordedTeleportation(m_config.recordsTeleportation());
   stack.setNonRedundant(m_config.nonRedundant);
   // The columnar interior refinement stops at a diminishing-returns knee; its
   // default (5e-3, set in ColumnarHierarchy) drops the low-value tail sweeps

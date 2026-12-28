@@ -12,14 +12,19 @@
 
 #include "ColumnarLevel.h"
 
+#include <vector>
+
 namespace infomap {
 
 struct Config;
+class InfoNode;
 class StateNetwork;
 
-// The leaf level of the columnar search, from a network with flow: the nodes in node order, with
-// the links the map equation codes, self-links left out.
+// The leaf level of the columnar search, with the links that the map equation codes and without
+// self-links. From a network with flow, in the order of its nodes.
 ColumnarLevel makeColumnarLeafLevel(const StateNetwork& network, const Config& config);
+// From the leaf nodes of a tree, where links to other nodes than these are left out
+ColumnarLevel makeColumnarLeafLevel(const std::vector<InfoNode*>& leafNodes);
 
 } // namespace infomap
 

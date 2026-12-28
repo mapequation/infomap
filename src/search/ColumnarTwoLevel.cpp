@@ -84,92 +84,6 @@ namespace {
 
 } // namespace
 
-void ColumnarTwoLevel::buildFromLeaves(const std::vector<InfoNode*>& leafNodes, bool undirected, unsigned long seed, bool recordedTeleport)
-{
-  using infomath::plogp;
-  m_seed = seed;
-  m_exitNetworkFlow = 0.0; // whole network is closed
-  m_nLeaves = static_cast<int>(leafNodes.size());
-
-  std::unordered_map<const InfoNode*, int> leafId;
-  leafId.reserve(static_cast<std::size_t>(m_nLeaves) * 2);
-  for (const InfoNode* leaf : leafNodes)
-    leafId.emplace(leaf, static_cast<int>(leafId.size()));
-
-  Level& L = m_leaf0Owned;
-  m_leaf0Ptr = &m_leaf0Owned;
-  m_lvlPtr = &m_leaf0Owned;
-  L.n = m_nLeaves;
-  L.flow.resize(m_nLeaves);
-  L.enter.resize(m_nLeaves);
-  L.exit.resize(m_nLeaves);
-  L.teleFlow.resize(m_nLeaves);
-  L.teleWeight.resize(m_nLeaves);
-  m_leafFlow.resize(m_nLeaves);
-  m_leafTeleFlow.resize(m_nLeaves);
-  m_leafTeleWeight.resize(m_nLeaves);
-  m_leafNodeFlow_log_nodeFlow = 0.0;
-  for (int i = 0; i < m_nLeaves; ++i) {
-    const FlowData& data = leafNodes[static_cast<std::size_t>(i)]->data;
-    L.flow[i] = data.flow;
-    L.enter[i] = data.enterFlow; // total rates, teleport included
-    L.exit[i] = data.exitFlow;
-    m_leafFlow[i] = L.flow[i];
-    // Recorded-teleportation bookkeeping (used only when setRecordedTeleportation
-    // is on); harmless to populate otherwise.
-    L.teleFlow[i] = data.teleportFlow;
-    L.teleWeight[i] = data.teleportWeight;
-    m_leafTeleFlow[i] = L.teleFlow[i];
-    m_leafTeleWeight[i] = L.teleWeight[i];
-    m_leafNodeFlow_log_nodeFlow += plogp(L.flow[i]);
-  }
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
-  // Per-layer teleport data (regularized multilayer prior), present on every leaf
-  // or none: one entry per leaf, compact layer ids.
-  if (std::any_of(leafNodes.begin(), leafNodes.end(), [](const InfoNode* leaf) { return !leaf->layerTeleFlowData().empty(); })) {
-    std::map<unsigned int, int> compactLayer;
-    for (const InfoNode* leaf : leafNodes)
-      for (const auto& d : leaf->layerTeleFlowData())
-        compactLayer.emplace(d.layerId, 0);
-    int numLayers = 0;
-    for (auto& kv : compactLayer)
-      kv.second = numLayers++;
-    L.layerStart.assign(m_nLeaves + 1, 0);
-    for (int i = 0; i < m_nLeaves; ++i) {
-      for (const auto& d : leafNodes[static_cast<std::size_t>(i)]->layerTeleFlowData()) {
-        L.layerId.push_back(compactLayer[d.layerId]);
-        L.layerTeleFlow.push_back(d.teleportFlow);
-        L.layerTeleWeight.push_back(d.teleportWeight);
-      }
-      L.layerStart[i + 1] = static_cast<int>(L.layerId.size());
-    }
-  }
-#endif
-  m_flow = ColumnarBoundaryFlow::forLeaves(L, undirected, recordedTeleport);
-
-  // Out + in CSR from leaf out-edges, matching the OO core's use of
-  // outEdges()/inEdges() in the move loop.
-  std::size_t numLinks = 0;
-  for (const InfoNode* leaf : leafNodes)
-    numLinks += leaf->outDegree();
-  L.outStart.assign(m_nLeaves + 1, 0);
-  L.outTarget.clear();
-  L.outFlow.clear();
-  L.outTarget.reserve(numLinks);
-  L.outFlow.reserve(numLinks);
-  for (int i = 0; i < m_nLeaves; ++i) {
-    for (const InfoEdge& edge : leafNodes[static_cast<std::size_t>(i)]->outEdges()) {
-      auto it = leafId.find(edge.neighbour);
-      if (it == leafId.end())
-        continue;
-      L.outTarget.push_back(it->second);
-      L.outFlow.push_back(edge.flow);
-    }
-    L.outStart[i + 1] = static_cast<int>(L.outTarget.size());
-  }
-  L.fillIncomingLinks();
-}
-
 void ColumnarTwoLevel::buildFromLevel(Level level, const ColumnarBoundaryFlow& flow, unsigned long seed, double exitNetworkFlow)
 {
   m_leaf0Owned = std::move(level);
@@ -197,9 +111,6 @@ void ColumnarTwoLevel::initLeafContext(const Level* leaf, const ColumnarBoundary
   m_lvlPtr = leaf;
   m_nLeaves = leaf->n;
   m_rootLeaves = m_nLeaves; // sub-optimizers get the true root's count after build
-  m_leafFlow = leaf->flow;
-  m_leafTeleFlow = leaf->teleFlow;
-  m_leafTeleWeight = leaf->teleWeight;
   m_leafNodeFlow_log_nodeFlow = 0.0;
   for (double f : leaf->flow)
     m_leafNodeFlow_log_nodeFlow += plogp(f);
@@ -327,7 +238,6 @@ const IdVector<int>& ColumnarTwoLevel::moveUnits(Level&& level, const IdVector<i
   activateOwnedLevel(std::move(level));
   m_leafMoveLoop = false;
   m_moduleCorrActive = leafToUnit != nullptr;
-  m_seededPhase = true;
   if (leafToUnit != nullptr)
     for (auto& c : m_corrections)
       if (inMoveLoop(*c) && c->participatesInModuleMoves())
@@ -346,7 +256,6 @@ const IdVector<int>& ColumnarTwoLevel::moveLeaves(const IdVector<int>& seed, boo
 {
   activateLeafLevel();
   m_leafMoveLoop = true;
-  m_seededPhase = true;
   seedAssignment(seed);
   m_proposeTargets = proposeTargets;
   moveLoop();
@@ -361,7 +270,7 @@ unsigned int ColumnarTwoLevel::moveLoop(unsigned int sweepCap)
   const bool steersCount = std::any_of(m_corrections.begin(), m_corrections.end(), [&](const auto& c) {
     return c->targetTopModules() > 0 && inMoveLoop(*c) && (m_leafMoveLoop || (m_moduleCorrActive && c->participatesInModuleMoves()));
   });
-  using Kind = ColumnarBoundaryFlow::TeleportKind;
+  using Kind = TeleportKind;
   switch (m_tele.kind()) {
   case Kind::global:
     return steersCount ? moveLoopWith<Kind::global, true>(sweepCap) : moveLoopWith<Kind::global, false>(sweepCap);
@@ -384,7 +293,7 @@ namespace {
   }
 } // namespace
 
-template <ColumnarBoundaryFlow::TeleportKind Tele, bool LinklessPartners>
+template <TeleportKind Tele, bool LinklessPartners>
 unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
 {
   using infomath::plogp;
@@ -441,7 +350,7 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
 
   // Link plus recorded-teleport flow between u and the rest of its module.
   const auto flowToOwn = [&](int u, int cMod, double linkOld) {
-    if (Tele != ColumnarBoundaryFlow::TeleportKind::none)
+    if (Tele != TeleportKind::none)
       return linkOld + m_tele.betweenOwnAs<Tele>(level, u, cMod);
     else
       return linkOld;
@@ -550,7 +459,7 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
     // Link plus recorded-teleport flow between u and a candidate.
     const auto flowTo = [&](std::size_t i) {
       double flow = candidate[i].enter + candidate[i].exit;
-      if (Tele != ColumnarBoundaryFlow::TeleportKind::none)
+      if (Tele != TeleportKind::none)
         flow += m_tele.betweenAs<Tele>(level, u, candidate[i].module);
       return flow;
     };
@@ -633,7 +542,7 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
 
     const double deltaOld = flowToOwn(u, cMod, proposal.linkOld);
     double deltaNew = proposal.linkNew;
-    if (Tele != ColumnarBoundaryFlow::TeleportKind::none)
+    if (Tele != TeleportKind::none)
       deltaNew += m_tele.betweenAs<Tele>(level, u, newMod);
 
     // Both modules before and after the move.
@@ -659,7 +568,7 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
       m_emptyModules.push_back(cMod);
     m_moduleFlow[cMod] = oldAfter;
     m_moduleFlow[newMod] = newAfter;
-    if (Tele != ColumnarBoundaryFlow::TeleportKind::none)
+    if (Tele != TeleportKind::none)
       m_tele.moveAs<Tele>(level, u, cMod, newMod);
 
     m_enter_log_enter += -oldBefore.enterLogEnter - newBefore.enterLogEnter + oldAfter.enterLogEnter + newAfter.enterLogEnter;
@@ -887,7 +796,6 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
   // their per-unit aggregates (setUnits below) and the rest drop out.
   activateLeafLevel();
   m_leafMoveLoop = true;
-  m_seededPhase = false; // aggregation starts from singletons
   // Defensive: restore leaf indexing in case a prior optimize was interrupted
   // mid-aggregation (corrections would otherwise misread leaf-indexed input).
   for (auto& cp : m_corrections)
@@ -916,7 +824,6 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
     if (seed != nullptr) {
       // Singletons, then deterministically place every unit into its seeded
       // module, then improve greedily from there (OO's fine-tune init).
-      m_seededPhase = true;
       seedAssignment(*seed);
     } else {
       initPartition();
@@ -966,7 +873,6 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
         kept.topLevelSearch = m_topLevelSearch;
       }
     }
-    m_seededPhase = false;
     bestTop = std::move(newTop);
     bestK = static_cast<unsigned int>(c);
   }
@@ -1075,7 +981,6 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
       activateLevelCopy(trajLevel(k));
       for (auto* cp : unitCorr)
         cp->setUnits(comp, nU);
-      m_seededPhase = true;
       seedAssignment(unitParent);
       moveLoop();
       const Renumbering newId(m_module, nU);
@@ -1092,7 +997,6 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
         bestK = static_cast<unsigned int>(c);
       }
     }
-    m_seededPhase = false;
 
     // Flow-community regroup probe (the regroup ladder): the
     // repair above can only regroup within the trajectory's own module ids,
@@ -1183,7 +1087,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
           // to escape; the boundary-flow view is what exposes the base graph's
           // community structure at each scale.
           Level probeNet = rungLvl;
-          m_flow.setIndexRateAsFlow(probeNet);
+          ColumnarBoundaryFlow::useEnterFlow(probeNet);
           ColumnarTwoLevel probe;
           probe.setRun(m_run);
           probe.buildFromLevel(std::move(probeNet), m_flow, m_seed, 0.0);
@@ -1193,7 +1097,6 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
             break;
           const IdVector<int> group = probe.leafTopModule(); // rung unit -> group
           {
-            m_seededPhase = true;
             m_noEmptyTargets = true;
             seedAssignment(valuesAt(group, compBase));
             moveLoop();
@@ -1274,7 +1177,6 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
             } else {
               ++rejected;
             }
-            m_seededPhase = false;
           }
           // Next rung: the probe's grouping aggregated as its own network. Built
           // from the PROBE's assignment, not the gated candidate — the ladder
@@ -1373,7 +1275,6 @@ double ColumnarTwoLevel::fineTuneLeafTop(double bestCodelength)
     pollInterrupt();
     activateLeafLevel();
     m_leafMoveLoop = true; // fine-tune re-optimizes leaves
-    m_seededPhase = true; // seeded at the current partition
     seedAssignment(m_leafTop);
     moveLoop();
     // Fine-tune re-optimizes leaves, so m_lastCorrection is exactly this

@@ -64,9 +64,9 @@ public:
 
   // Build the leaf level through the root search (see ColumnarTwoLevel) and bind
   // the stack to it.
-  void buildFromLeaves(const std::vector<InfoNode*>& leafNodes, bool undirected, unsigned long seed, bool recordedTeleport = false)
+  void buildFromLevel(Level level, const ColumnarBoundaryFlow& flow, unsigned long seed, double exitNetworkFlow = 0.0)
   {
-    m_search.buildFromLeaves(leafNodes, undirected, seed, recordedTeleport);
+    m_search.buildFromLevel(std::move(level), flow, seed, exitNetworkFlow);
     m_stack.bind(m_search.leafLevel(), m_search.flow());
   }
   void buildFromBorrowedLevel(const Level& level, const ColumnarBoundaryFlow& flow, unsigned long seed, double exitNetworkFlow = 0.0)
@@ -380,19 +380,15 @@ public:
   template <class Step>
   bool gatedStep(double& L, Step&& step)
   {
-    const ColumnarStack::Checkpoint checkpoint = m_stack.checkpoint();
-    if (!step()) {
-      m_stack.rollback(checkpoint);
+    ColumnarStack::Attempt attempt(m_stack);
+    if (!step())
       return false;
-    }
     const double after = hierarchicalCodelengthFromStack();
-    if (after < L - columnar::kMinImprovement) {
-      m_stack.commit(checkpoint);
-      L = after;
-      return true;
-    }
-    m_stack.rollback(checkpoint);
-    return false;
+    if (after >= L - columnar::kMinImprovement)
+      return false;
+    attempt.keep();
+    L = after;
+    return true;
   }
 
   // Refine each level-2 module's leaves as their own in-context two-level

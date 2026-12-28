@@ -13,67 +13,101 @@
 #include <algorithm>
 #include <atomic>
 #include <cassert>
+#include <cstddef>
 #include <unordered_map>
 #include <utility>
 
 namespace infomap {
 
-std::uint64_t ColumnarStack::nextVersion()
+namespace {
+
+  std::uint64_t nextVersion()
+  {
+    static std::atomic<std::uint64_t> last { 0 };
+    return ++last;
+  }
+
+  struct Modules {
+    IdVector<int> ofLeaf;
+    int count = 0;
+  };
+
+  // The modules of the leaf nodes one level below `parents`, numbered in the order they first
+  // appear. Two leaf nodes are in the same one if they have the same parent and the same number in
+  // their paths at this depth.
+  Modules modulesBelow(const Modules& parents, const std::vector<std::vector<int>>& leafPaths, std::size_t depth)
+  {
+    Modules modules;
+    modules.ofLeaf.reserve(leafPaths.size());
+    std::unordered_map<std::uint64_t, int> numberOf;
+    numberOf.reserve(leafPaths.size());
+    for (std::size_t leaf = 0; leaf < leafPaths.size(); ++leaf) {
+      const auto parent = static_cast<std::uint32_t>(parents.ofLeaf[leaf]);
+      const auto inPath = static_cast<std::uint32_t>(leafPaths[leaf][depth]);
+      const std::uint64_t parentAndPath = static_cast<std::uint64_t>(parent) << 32U | inPath;
+      modules.ofLeaf.push_back(numberOf.emplace(parentAndPath, static_cast<int>(numberOf.size())).first->second);
+    }
+    modules.count = static_cast<int>(numberOf.size());
+    return modules;
+  }
+
+  // The parent of each module, where every leaf node is in one of `modules` and one of `parents`
+  IdVector<int> parentsOf(const Modules& modules, const Modules& parents)
+  {
+    IdVector<int> parentOf(modules.count, -1);
+    for (std::size_t leaf = 0; leaf < modules.ofLeaf.size(); ++leaf)
+      parentOf[modules.ofLeaf[leaf]] = parents.ofLeaf[leaf];
+    return parentOf;
+  }
+
+} // namespace
+
+ColumnarStack::Attempt::Attempt(ColumnarStack& stack) : m_stack(&stack)
 {
-  static std::atomic<std::uint64_t> next { 0 };
-  return ++next;
+  stack.m_journal.open(stack.m_content);
 }
 
-ColumnarStack::ColumnarStack(const ColumnarStack& other)
-    : m_leaf(other.m_leaf), m_flow(other.m_flow), m_levels(other.m_levels), m_assign(other.m_assign), m_version(other.m_version), m_leafVersion(other.m_leafVersion) {}
-
-ColumnarStack& ColumnarStack::operator=(const ColumnarStack& other)
+ColumnarStack::Attempt::~Attempt()
 {
-  assert(!hasOpenCheckpoint() && "replace a stack only outside its checkpoints");
-  if (this == &other)
-    return *this;
-  m_leaf = other.m_leaf;
-  m_flow = other.m_flow;
-  m_levels = other.m_levels;
-  m_assign = other.m_assign;
-  m_version = other.m_version;
-  m_leafVersion = other.m_leafVersion;
-  return *this;
+  if (m_stack != nullptr)
+    undo();
 }
 
-ColumnarStack::ColumnarStack(ColumnarStack&& other) noexcept
-    : m_leaf(other.m_leaf), m_flow(other.m_flow), m_levels(std::move(other.m_levels)), m_assign(std::move(other.m_assign)), m_version(other.m_version), m_leafVersion(other.m_leafVersion) {}
-
-ColumnarStack& ColumnarStack::operator=(ColumnarStack&& other) noexcept
+void ColumnarStack::Attempt::keep()
 {
-  assert(!hasOpenCheckpoint() && "replace a stack only outside its checkpoints");
-  m_leaf = other.m_leaf;
-  m_flow = other.m_flow;
-  m_levels = std::move(other.m_levels);
-  m_assign = std::move(other.m_assign);
-  m_version = other.m_version;
-  m_leafVersion = other.m_leafVersion;
-  return *this;
+  m_stack->m_journal.keep();
+  m_stack = nullptr;
+}
+
+void ColumnarStack::Attempt::undo()
+{
+  m_stack->m_journal.undo(m_stack->m_content);
+  m_stack = nullptr;
+}
+
+void ColumnarStack::bind(const ColumnarLevel& leaves, const ColumnarBoundaryFlow& flow)
+{
+  m_leaves = &leaves;
+  m_flow = &flow;
+  m_content.version = m_content.leafVersion = nextVersion();
 }
 
 void ColumnarStack::clear()
 {
-  saveWhole();
-  m_levels.clear();
-  m_assign.clear();
-  resetSavedFlags();
+  aboutToChangeLevels();
+  m_content.levels.clear();
+  m_content.assign.clear();
+  m_journal.numberOfLevelsChanged(m_content);
 }
 
-void ColumnarStack::setFlat(IdVector<int> leafModule, int K)
+void ColumnarStack::setFlat(IdVector<int> moduleOfLeaf, int numModules)
 {
-  saveWhole();
-  Level modules = m_flow->aggregate(*m_leaf, leafModule, K);
-  m_levels.clear();
-  m_levels.emplace_back(); // level 0 is the leaf network, read through m_leaf
-  m_levels.push_back(std::move(modules));
-  m_assign.clear();
-  m_assign.push_back(std::move(leafModule));
-  resetSavedFlags();
+  ColumnarLevel modules = m_flow->aggregate(*m_leaves, moduleOfLeaf, numModules);
+  clear();
+  m_content.levels.emplace_back(); // In the place of the leaf level
+  m_content.levels.push_back(std::move(modules));
+  m_content.assign.push_back(std::move(moduleOfLeaf));
+  m_journal.numberOfLevelsChanged(m_content);
 }
 
 void ColumnarStack::keepBottomLevel()
@@ -81,296 +115,140 @@ void ColumnarStack::keepBottomLevel()
   assert(hasModules());
   if (numLevels() == 2)
     return;
-  saveWhole();
-  m_levels.resize(2);
-  m_assign.resize(1);
-  resetSavedFlags();
+  aboutToChangeLevels();
+  m_content.levels.resize(2);
+  m_content.assign.resize(1);
+  m_journal.numberOfLevelsChanged(m_content);
 }
 
 bool ColumnarStack::setFromLeafPaths(const std::vector<std::vector<int>>& leafPaths)
 {
-  const int nLeaves = m_leaf->n;
-  if (static_cast<int>(leafPaths.size()) != nLeaves)
+  if (leafPaths.empty() || static_cast<int>(leafPaths.size()) != m_leaves->n)
+    return false;
+  const std::size_t depth = leafPaths.front().size();
+  if (depth == 0 || std::any_of(leafPaths.begin(), leafPaths.end(), [&](const auto& path) { return path.size() != depth; }))
     return false;
 
-  // Require a rectangular tree (every leaf the same number of module levels).
-  // Ragged trees don't map onto the strict-level stack; the caller falls back.
-  const int depth = leafPaths.empty() ? -1 : static_cast<int>(leafPaths.front().size());
-  if (depth == 0 || std::any_of(leafPaths.begin(), leafPaths.end(), [&](const auto& path) { return static_cast<int>(path.size()) != depth; }))
-    return false;
+  Modules root;
+  root.ofLeaf.assign(leafPaths.size(), 0);
+  std::vector<Modules> modules; // From the top
+  modules.reserve(depth);
+  for (std::size_t i = 0; i < depth; ++i)
+    modules.push_back(modulesBelow(i == 0 ? root : modules.back(), leafPaths, i));
 
-  // Compact a module id per leaf at each stack level. Stack level j (1 = finest
-  // .. depth = top) groups leaves that share the path prefix path[0 .. depth-j]:
-  // the finest module needs the whole path to match, the top module only path[0].
-  // Coarsest level first, so that a level-j module is the pair (its level-(j+1)
-  // module, path[depth-j]) and one 64-bit key stands in for the whole prefix. Ids
-  // are handed out in first-seen leaf order, exactly as the prefix map did, so the
-  // stack this builds is the same one. That map, keyed by a std::vector copy of the
-  // prefix per leaf per level, was about a third of the seed on web-NotreDame (325k
-  // leaves x 6 levels), and the seed is paid by every -c warm start, every
-  // ColumnarSearch::calcTreeCodelength and the terminal winner passes.
-  IdVector<IdVector<int>> levelId(depth + 2); // levelId[j][leaf], j = 1..depth
-  IdVector<int> levelK(depth + 2, 0);
-  levelId[depth + 1].assign(nLeaves, 0); // the root, above the top level
-  std::unordered_map<unsigned long long, int> ids;
-  ids.reserve(static_cast<std::size_t>(nLeaves));
-  for (int j = depth; j >= 1; --j) {
-    const int element = depth - j; // the path element that splits a level-(j+1) module into level-j ones
-    ids.clear();
-    levelId[j].resize(nLeaves);
-    for (int i = 0; i < nLeaves; ++i) {
-      const unsigned long long key = (static_cast<unsigned long long>(static_cast<unsigned int>(levelId[j + 1][i])) << 32)
-          | static_cast<unsigned long long>(static_cast<unsigned int>(leafPaths[static_cast<std::size_t>(i)][static_cast<std::size_t>(element)]));
-      const auto res = ids.emplace(key, static_cast<int>(ids.size()));
-      levelId[j][i] = res.first->second;
-    }
-    levelK[j] = static_cast<int>(ids.size());
-  }
-
-  // Build the stack bottom-up via aggregate: level 0 = leaves, level 1 = finest
-  // modules (leaf assignment levelId[1]), each coarser level from the level-k ->
-  // level-(k+1) module map derived from the per-leaf level ids.
-  saveWhole();
-  m_levels.clear();
-  m_assign.clear();
-  m_levels.emplace_back(); // level 0 is the leaf network, read through m_leaf
-  m_assign.push_back(levelId[1]);
-  Level cur = m_flow->aggregate(*m_leaf, levelId[1], levelK[1]);
-  m_levels.push_back(cur);
-  for (int k = 1; k < depth; ++k) {
-    // level-k module (columnar level k, my j=k) -> level-(k+1) module (j=k+1).
-    IdVector<int> assign(levelK[k], -1);
-    for (int i = 0; i < nLeaves; ++i)
-      assign[levelId[k][i]] = levelId[k + 1][i];
-    m_assign.push_back(assign);
-    cur = m_flow->aggregate(cur, assign, levelK[k + 1]);
-    m_levels.push_back(cur);
-  }
-  resetSavedFlags();
+  setFlat(modules.back().ofLeaf, modules.back().count);
+  for (std::size_t i = depth - 1; i > 0; --i)
+    pushLevel(parentsOf(modules[i], modules[i - 1]), modules[i - 1].count);
   return true;
 }
 
-void ColumnarStack::pushLevel(IdVector<int> topAssign, int K)
+void ColumnarStack::pushLevel(IdVector<int> moduleOfTop, int numModules)
 {
   assert(hasModules());
-  saveWhole();
-  Level top = m_flow->aggregate(level(topLevel()), topAssign, K);
-  m_assign.push_back(std::move(topAssign));
-  m_levels.push_back(std::move(top));
-  resetSavedFlags();
+  aboutToChangeLevels();
+  m_content.levels.push_back(m_flow->aggregate(level(topLevel()), moduleOfTop, numModules));
+  m_content.assign.push_back(std::move(moduleOfTop));
+  m_journal.numberOfLevelsChanged(m_content);
 }
 
-void ColumnarStack::insertLevel(int k, IdVector<int> assign, int K, IdVector<int> parents)
+void ColumnarStack::insertLevel(int k, IdVector<int> assign, int numModules, IdVector<int> parents)
 {
   assert(k >= 0 && k < topLevel());
-  assert(static_cast<int>(parents.size()) == K);
-  saveWhole();
-  Level mid = m_flow->aggregate(level(k), assign, K);
-  m_assign[k] = std::move(assign);
-  m_assign.insert(m_assign.begin() + (k + 1), std::move(parents));
-  m_levels.insert(m_levels.begin() + (k + 1), std::move(mid));
-  resetSavedFlags();
+  assert(static_cast<int>(parents.size()) == numModules);
+  aboutToChangeLevels();
+  m_content.levels.insert(m_content.levels.begin() + (k + 1), m_flow->aggregate(level(k), assign, numModules));
+  m_content.assign[k] = std::move(assign);
+  m_content.assign.insert(m_content.assign.begin() + (k + 1), std::move(parents));
+  m_journal.numberOfLevelsChanged(m_content);
 }
 
 void ColumnarStack::removeLevel(int k)
 {
   assert(k >= 1 && k <= topLevel() && topLevel() >= 2);
-  saveWhole();
-  if (k < topLevel()) {
-    // The children of a level-k module join its parent.
-    IdVector<int>& below = m_assign[k - 1];
-    const IdVector<int>& through = m_assign[k];
-    below = columnar::valuesAt(through, below);
-    m_assign.erase(m_assign.begin() + k);
-  } else {
-    // The top goes, and with it the assignment into it.
-    m_assign.pop_back();
-  }
-  m_levels.erase(m_levels.begin() + k);
-  resetSavedFlags();
+  aboutToChangeLevels();
+  if (k < topLevel())
+    m_content.assign[k - 1] = columnar::valuesAt(assign(k), assign(k - 1));
+  // At the top the units of level k - 1 have no parents any more
+  m_content.assign.erase(m_content.assign.begin() + std::min(k, topLevel() - 1));
+  m_content.levels.erase(m_content.levels.begin() + k);
+  m_journal.numberOfLevelsChanged(m_content);
 }
 
-void ColumnarStack::setModules(int k, IdVector<int> assign, int K)
+void ColumnarStack::setModules(int k, IdVector<int> assign, int numModules)
 {
-  assert(k >= 0 && k < topLevel());
-  assert(k + 1 == topLevel() || K == size(k + 1));
-  saveAssign(k);
-  m_assign[k] = std::move(assign);
-  Level modules = m_flow->aggregate(level(k), m_assign[k], K);
-  saveLevel(k + 1);
-  m_levels[k + 1] = std::move(modules);
+  assert(k + 1 == topLevel() || numModules == size(k + 1));
+  replaceAssign(k, std::move(assign));
+  makeLevelAbove(k, numModules);
 }
 
-void ColumnarStack::setModules(int k, IdVector<int> assign, int K, IdVector<int> parents)
+void ColumnarStack::setModules(int k, IdVector<int> assign, int numModules, IdVector<int> parents)
 {
-  assert(k >= 0 && k + 1 < topLevel());
-  assert(static_cast<int>(parents.size()) == K);
-  saveAssign(k);
-  m_assign[k] = std::move(assign);
-  Level modules = m_flow->aggregate(level(k), m_assign[k], K);
-  saveLevel(k + 1);
-  m_levels[k + 1] = std::move(modules);
-  saveAssign(k + 1);
-  m_assign[k + 1] = std::move(parents);
+  assert(static_cast<int>(parents.size()) == numModules);
+  replaceAssign(k, std::move(assign));
+  makeLevelAbove(k, numModules);
+  replaceAssign(k + 1, std::move(parents));
 }
 
-void ColumnarStack::setParents(int k, IdVector<int> parents)
-{
-  assert(k >= 0 && k < topLevel());
-  saveAssign(k);
-  m_assign[k] = std::move(parents);
-}
+void ColumnarStack::setParents(int k, IdVector<int> parents) { replaceAssign(k, std::move(parents)); }
 
 int ColumnarStack::reaggregateFrom(int k)
 {
-  int dropped = 0;
-  for (int j = k; j < topLevel(); ++j) {
-    // Renumber the level-(j+1) modules that still have children; dropping one can
-    // empty its parent in turn, which the next j drops.
-    const int K = size(j + 1);
-    IdVector<int> id(K, -1);
-    for (int m : m_assign[j])
-      id[m] = 0;
-    int kept = 0;
-    for (int& m : id)
-      if (m == 0)
-        m = kept++;
-    if (kept < K) {
-      setParents(j, columnar::valuesAt(id, m_assign[j]));
-      if (j + 1 < topLevel()) {
-        IdVector<int> above;
-        above.reserve(kept);
-        for (int m = 0; m < K; ++m)
-          if (id[m] >= 0)
-            above.push_back(m_assign[j + 1][m]);
-        setParents(j + 1, std::move(above));
-      }
-      dropped += K - kept;
-    }
-    Level modules = m_flow->aggregate(level(j), m_assign[j], kept);
-    saveLevel(j + 1);
-    m_levels[j + 1] = std::move(modules);
+  int numRemoved = 0;
+  // From below, as the parent of a module that is removed can be left without units in turn
+  for (; k < topLevel(); ++k) {
+    const int numEmpty = removeEmptyModules(k);
+    makeLevelAbove(k, size(k + 1) - numEmpty);
+    numRemoved += numEmpty;
   }
-  return dropped;
+  return numRemoved;
 }
 
-ColumnarStack::Checkpoint ColumnarStack::checkpoint()
+// Number the modules of the units in level k without those that have no units, and take these out
+// of the assignment to parents. Returns how many they are.
+int ColumnarStack::removeEmptyModules(int k)
 {
-  if (m_journal.marks.empty())
-    resetSavedFlags();
-  m_journal.marks.push_back(m_journal.entries.size());
-  Checkpoint checkpoint;
-  checkpoint.m_mark = m_journal.marks.back();
-  checkpoint.m_depth = m_journal.marks.size();
-  checkpoint.m_version = m_version;
-  checkpoint.m_leafVersion = m_leafVersion;
-  return checkpoint;
-}
-
-void ColumnarStack::commit(const Checkpoint& checkpoint)
-{
-  assert(checkpoint.m_depth == m_journal.marks.size() && "close checkpoints innermost first");
-  (void)checkpoint;
-  m_journal.marks.pop_back();
-  // An enclosing checkpoint still needs the saved values: its rollback restores
-  // them. With none left open they are dropped.
-  if (m_journal.marks.empty()) {
-    m_journal.entries.clear();
-    m_journal.wholeSavedAt = 0;
+  const int numModules = size(k + 1);
+  IdVector<int> newId(numModules, -1);
+  for (const int module : assign(k))
+    newId[module] = 0;
+  IdVector<int> kept;
+  for (int module = 0; module < numModules; ++module) {
+    if (newId[module] < 0)
+      continue;
+    newId[module] = static_cast<int>(kept.size());
+    kept.push_back(module);
   }
-}
-
-void ColumnarStack::rollback(const Checkpoint& checkpoint)
-{
-  assert(checkpoint.m_depth == m_journal.marks.size() && "close checkpoints innermost first");
-  // Newest first, so each slot ends at the value it had when it was first saved
-  // and a whole-stack save restores the shape the earlier slot saves refer to.
-  while (m_journal.entries.size() > checkpoint.m_mark) {
-    Entry& e = m_journal.entries.back();
-    switch (e.kind) {
-    case Entry::Kind::level:
-      m_levels[e.slot] = std::move(e.level);
-      break;
-    case Entry::Kind::assign:
-      m_assign[e.slot] = std::move(e.assign);
-      break;
-    case Entry::Kind::whole:
-      m_levels = std::move(e.levels);
-      m_assign = std::move(e.assigns);
-      break;
-    }
-    m_journal.entries.pop_back();
+  const int numEmpty = numModules - static_cast<int>(kept.size());
+  if (numEmpty > 0) {
+    replaceAssign(k, columnar::valuesAt(newId, assign(k)));
+    if (k + 1 < topLevel())
+      replaceAssign(k + 1, columnar::valuesAt(assign(k + 1), kept));
   }
-  m_journal.marks.pop_back();
-  // Saving a slot twice is harmless (rollback restores the older value last), so
-  // forget which slots were saved rather than tracking what survived.
-  resetSavedFlags();
-  m_journal.wholeSavedAt = 0;
-  m_version = checkpoint.m_version;
-  m_leafVersion = checkpoint.m_leafVersion;
+  return numEmpty;
 }
 
-// Every edit saves what it overwrites first, so the save helpers are where an
-// edit takes its fresh version.
-void ColumnarStack::saveLevel(int k)
+void ColumnarStack::aboutToChangeLevels()
 {
-  m_version = nextVersion();
-  if (!saving() || savedSince(m_journal.wholeSavedAt))
-    return;
-  auto& savedAt = m_journal.levelSavedAt;
-  if (savedAt.size() <= static_cast<std::size_t>(k))
-    savedAt.resize(k + 1, 0);
-  if (savedSince(savedAt[k]))
-    return;
-  Entry e;
-  e.kind = Entry::Kind::level;
-  e.slot = k;
-  e.level = std::move(m_levels[k]);
-  m_journal.entries.push_back(std::move(e));
-  savedAt[k] = m_journal.entries.size();
+  m_content.version = m_content.leafVersion = nextVersion();
+  m_journal.saveAll(m_content);
 }
 
-void ColumnarStack::saveAssign(int k)
+void ColumnarStack::replaceAssign(int k, IdVector<int> assign)
 {
-  m_version = nextVersion();
+  assert(k >= 0 && k < topLevel());
+  m_content.version = nextVersion();
   if (k == 0)
-    m_leafVersion = m_version;
-  if (!saving() || savedSince(m_journal.wholeSavedAt))
-    return;
-  auto& savedAt = m_journal.assignSavedAt;
-  if (savedAt.size() <= static_cast<std::size_t>(k))
-    savedAt.resize(k + 1, 0);
-  if (savedSince(savedAt[k]))
-    return;
-  Entry e;
-  e.kind = Entry::Kind::assign;
-  e.slot = k;
-  e.assign = std::move(m_assign[k]);
-  m_journal.entries.push_back(std::move(e));
-  savedAt[k] = m_journal.entries.size();
+    m_content.leafVersion = m_content.version;
+  m_journal.saveAssign(m_content, k);
+  m_content.assign[k] = std::move(assign);
 }
 
-void ColumnarStack::saveWhole()
+void ColumnarStack::makeLevelAbove(int k, int numModules)
 {
-  m_version = m_leafVersion = nextVersion();
-  if (!saving() || savedSince(m_journal.wholeSavedAt))
-    return;
-  // A copy of the current state: slots saved earlier under this checkpoint keep
-  // their own entries, which rollback applies after this one.
-  Entry e;
-  e.kind = Entry::Kind::whole;
-  e.levels = m_levels;
-  e.assigns = m_assign;
-  m_journal.entries.push_back(std::move(e));
-  m_journal.wholeSavedAt = m_journal.entries.size();
-}
-
-void ColumnarStack::resetSavedFlags()
-{
-  // Slot indices refer to the current shape; after a change of shape, or a
-  // rollback, every slot is saved afresh on its next write.
-  m_journal.levelSavedAt.assign(m_levels.size(), 0);
-  m_journal.assignSavedAt.assign(m_assign.size(), 0);
+  ColumnarLevel modules = m_flow->aggregate(level(k), assign(k), numModules);
+  m_content.version = nextVersion();
+  m_journal.saveLevel(m_content, k + 1);
+  m_content.levels[k + 1] = std::move(modules);
 }
 
 } // namespace infomap

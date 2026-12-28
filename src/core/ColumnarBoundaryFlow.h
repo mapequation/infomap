@@ -10,260 +10,72 @@
 #ifndef COLUMNARBOUNDARYFLOW_H_
 #define COLUMNARBOUNDARYFLOW_H_
 
-#include "IdVector.h"
 #include "ColumnarLevel.h"
+#include "IdVector.h"
 
-#include <cstddef>
 #include <cstdint>
-#include <unordered_map>
 
 namespace infomap {
 
+// Which teleportation the boundary rates have: none; that of a walker who can land on any node; or
+// that of a walker who lands within the layer it is in, as with regularized multilayer flow.
+enum class TeleportKind : std::uint8_t { none,
+                                         global,
+                                         layered };
+
 /**
- * Owns how a set of units' boundary (enter/exit) flow is computed, aggregated
- * and sliced in the columnar core: the flow model's configuration (undirected
- * link flow, recorded teleportation -- global or per layer -- and its totals),
- * the aggregation of a level under a unit -> group assignment, the slicing of a
- * unit subset into its own sub-network, and the recorded-teleport flow between
- * units and modules that a move or merge subtracts like link flow (TeleportSums).
+ * How flow crosses the boundary of a unit: whether links are undirected, and which teleportation is
+ * recorded. It makes the levels of the columnar search from each other with the rates that follow.
  *
- * ColumnarTwoLevel holds one of these and hands it on to every sub-optimizer
- * (buildFromLevel), so a sub-network sees the same flow model as its parent.
+ * The totals of teleportation are those of the whole network. A search in a part of the network is
+ * given this object as it is, and so has the same flow model.
  */
 class ColumnarBoundaryFlow {
 public:
-  using Level = ColumnarLevel;
+  ColumnarBoundaryFlow() = default;
 
-  // How teleportation is recorded in the boundary rates: not at all; globally
-  // (regularized / --recorded-teleportation: a walker teleports anywhere, onto
-  // teleWeight); or per layer (the regularized multilayer prior: a walker
-  // teleports within its own layer, onto the layer's teleport weights).
-  enum class TeleportKind : std::uint8_t { none,
-                                           global,
-                                           layered };
+  // The flow model of a network with these leaf nodes. If the leaf nodes have layers the walker
+  // teleports within them, whether or not recording is asked for.
+  static ColumnarBoundaryFlow forLeaves(const ColumnarLevel& leaves, bool undirected, bool recordsTeleportation);
 
-  // The flow model of a leaf level: global teleport total = sum of leaf teleport
-  // flow, and the layered kind whenever the level carries per-layer teleport
-  // data (the regularized multilayer prior applies whether or not global
-  // teleportation is recorded, as in the object-oriented engine).
-  static ColumnarBoundaryFlow forLeaves(const Level& leaf, bool undirected, bool recordedTeleport);
-
-  void setUndirected(bool undirected) { m_undirected = undirected; }
-  // Global recording on/off; the layered kind is a property of the input and stays.
-  void setRecordedTeleport(bool on)
-  {
-    if (m_kind != TeleportKind::layered)
-      m_kind = on ? TeleportKind::global : TeleportKind::none;
-  }
-  void setTotalTeleFlow(double totalTeleFlow) { m_totalTeleFlow = totalTeleFlow; }
-
-  bool undirected() const { return m_undirected; }
   TeleportKind teleportKind() const { return m_kind; }
-  double totalTeleFlow() const { return m_totalTeleFlow; }
   int numLayers() const { return static_cast<int>(m_layerTeleFlow.size()); }
 
-  // A module's recorded-teleport enter/exit from its aggregated teleport flow tf
-  // and weight tw as the object-oriented engine aggregates them: a walker
-  // teleports out with the fraction not landing back (exit), and teleports in from
-  // the rest of the network onto this module's teleport weight (enter).
-  double moduleTeleEnter(double tf, double tw) const { return (m_totalTeleFlow - tf) * tw; }
-  double moduleTeleExit(double tf, double tw) const { return tf * (1.0 - tw); }
-  // The same within layer l, against the layer's totals T_l, W_l: a module's
-  // teleport enter/exit is the sum of these over its layers.
-  double layerTeleEnter(int l, double tf, double tw) const { return (m_layerTeleFlow[l] - tf) * tw; }
-  double layerTeleExit(int l, double tf, double tw) const { return tf * (m_layerTeleWeight[l] - tw); }
+  /**
+   * The level above `base`, where the units with the same number in `group` are one unit.
+   * @param group is below numGroups, for each unit of `base`
+   */
+  ColumnarLevel aggregate(const ColumnarLevel& base, const IdVector<int>& group, int numGroups) const;
 
-  // Enter-flow transform: node flow := enter for every unit. A unit's enter is its
-  // index-codebook use rate q (teleporting in included), which is what the
-  // objective charges for its codeword in a module-of-modules codebook. enter/exit,
-  // teleport aggregates and edges are carried through untouched.
-  static void setIndexRateAsFlow(Level& level) { level.flow = level.enter; }
+  // The part of aggregate() that sets the links and layers of `groups`. For a search in a part of
+  // the network, which knows the rates of its modules: they have flow to nodes outside that part,
+  // and `base` has no links there.
+  void aggregateLinksAndLayers(const ColumnarLevel& base, const IdVector<int>& group, int numGroups, ColumnarLevel& groups) const;
+
+  // What a unit is charged in an index codebook: one use each time the walker enters it
+  enum class UnitFlow : std::uint8_t { visits,
+                                       enters };
 
   /**
-   * Live per-module teleport sums of a search over one level's units, so that a
-   * move or merge can subtract the recorded-teleport flow between the parts from
-   * the TOTAL enter/exit exactly as it subtracts their link flow. With module sums
-   * T_M = sum t, W_M = sum w, the teleport flow between unit u and module M (both
-   * directions) is t_u W_M + T_M w_u; per layer it is that sum over the layers u
-   * has (one for a leaf). Every query returns 0, and every update is a no-op, when
-   * the flow model does not record teleportation, so search code never branches
-   * on it. The move loop, the hottest caller, still asks kind() once and compiles
-   * one body per kind, calling the *As<Kind> forms (moveLoopWith).
-   *
-   * Layered sums live in a dense module x layer table up to 2^20 cells (the real
-   * multilayer networks benchmarked here stay well below it at singletons), else
-   * in a hash keyed (module, layer). A unit query iterates the unit's layers (one
-   * for a leaf, so O(1) per candidate); a module-module query (merge pass)
-   * iterates all layers, which are few wherever per-layer teleportation applies.
+   * The part of a level that has the given units and the links between them. The units are numbered
+   * by their place in `units`, and have the rates they have in `base`.
+   * @param unitFlow the flow the units get: for a search of modules of nodes that of `base`, and
+   * for a search of modules of modules their enter flow.
+   * @param localId work memory with -1 for each unit of `base`, which it has again afterwards
    */
-  class TeleportSums {
-  public:
-    TeleportKind kind() const { return m_kind; }
-    bool on() const { return m_kind != TeleportKind::none; }
+  static ColumnarLevel slice(const ColumnarLevel& base, const IdVector<int>& units, UnitFlow unitFlow, IdVector<int>& localId);
 
-    // Every unit of `units` in its own module.
-    void reset(const ColumnarBoundaryFlow& flow, const Level& units);
-
-    // Teleport flow between unit u and module M, u not in M.
-    template <TeleportKind K>
-    double betweenAs(const Level& units, int u, int M) const
-    {
-      if (K == TeleportKind::global) {
-        return units.teleFlow[u] * m_weight[M] + m_flow[M] * units.teleWeight[u];
-      } else {
-        double sum = 0.0;
-        for (const auto k : rowPositions(units.layerStart, u)) {
-          const Cell c = cell(M, units.layerId[k]);
-          sum += units.layerTeleFlow[k] * c.w + c.t * units.layerTeleWeight[k];
-        }
-        return sum;
-      }
-    }
-
-    // Teleport flow between unit u and the rest of its own module A.
-    template <TeleportKind K>
-    double betweenOwnAs(const Level& units, int u, int A) const
-    {
-      if (K == TeleportKind::global) {
-        const double tu = units.teleFlow[u], wu = units.teleWeight[u];
-        return tu * (m_weight[A] - wu) + (m_flow[A] - tu) * wu;
-      } else {
-        double sum = 0.0;
-        for (const auto k : rowPositions(units.layerStart, u)) {
-          const Cell c = cell(A, units.layerId[k]);
-          const double tu = units.layerTeleFlow[k], wu = units.layerTeleWeight[k];
-          sum += tu * (c.w - wu) + (c.t - tu) * wu;
-        }
-        return sum;
-      }
-    }
-
-    template <TeleportKind K>
-    void moveAs(const Level& units, int u, int from, int to)
-    {
-      if (K == TeleportKind::global) {
-        m_flow[from] -= units.teleFlow[u];
-        m_weight[from] -= units.teleWeight[u];
-        m_flow[to] += units.teleFlow[u];
-        m_weight[to] += units.teleWeight[u];
-      } else {
-        for (const auto k : rowPositions(units.layerStart, u)) {
-          const int l = units.layerId[k];
-          add(from, l, -units.layerTeleFlow[k], -units.layerTeleWeight[k]);
-          add(to, l, units.layerTeleFlow[k], units.layerTeleWeight[k]);
-        }
-      }
-    }
-
-    double between(const Level& units, int u, int M) const
-    {
-      switch (m_kind) {
-      case TeleportKind::global:
-        return betweenAs<TeleportKind::global>(units, u, M);
-      case TeleportKind::layered:
-        return betweenAs<TeleportKind::layered>(units, u, M);
-      default:
-        return 0.0;
-      }
-    }
-    double betweenOwn(const Level& units, int u, int A) const
-    {
-      switch (m_kind) {
-      case TeleportKind::global:
-        return betweenOwnAs<TeleportKind::global>(units, u, A);
-      case TeleportKind::layered:
-        return betweenOwnAs<TeleportKind::layered>(units, u, A);
-      default:
-        return 0.0;
-      }
-    }
-    void move(const Level& units, int u, int from, int to)
-    {
-      if (m_kind == TeleportKind::global)
-        moveAs<TeleportKind::global>(units, u, from, to);
-      else if (m_kind == TeleportKind::layered)
-        moveAs<TeleportKind::layered>(units, u, from, to);
-    }
-
-    // Module M's global teleport flow / weight sums (0 unless recording globally).
-    double flowOf(int M) const { return m_kind == TeleportKind::global ? m_flow[M] : 0.0; }
-    double weightOf(int M) const { return m_kind == TeleportKind::global ? m_weight[M] : 0.0; }
-
-    // Teleport flow between modules a and b.
-    double betweenModules(int a, int b) const;
-
-    // Fold module a into module b.
-    void merge(int a, int b);
-
-  private:
-    struct Cell {
-      double t = 0.0, w = 0.0;
-    };
-    Cell cell(int M, int l) const
-    {
-      if (m_dense)
-        return { m_flow[cellOf(M, m_numLayers, l)], m_weight[cellOf(M, m_numLayers, l)] };
-      const auto it = m_cells.find(static_cast<long long>(M) * m_numLayers + l);
-      return it == m_cells.end() ? Cell {} : it->second;
-    }
-    void add(int M, int l, double t, double w)
-    {
-      if (m_dense) {
-        m_flow[cellOf(M, m_numLayers, l)] += t;
-        m_weight[cellOf(M, m_numLayers, l)] += w;
-        return;
-      }
-      Cell& c = m_cells[static_cast<long long>(M) * m_numLayers + l];
-      c.t += t;
-      c.w += w;
-    }
-
-    TeleportKind m_kind = TeleportKind::none;
-    // global: per module, sum of member teleport flow / weight. layered + dense:
-    // the same per (module, layer), at M * m_numLayers + l.
-    IdVector<double> m_flow, m_weight;
-    int m_numLayers = 0;
-    bool m_dense = true;
-    std::unordered_map<long long, Cell> m_cells; // layered, not dense
-  };
-
-  // Aggregate a base level under a unit->group assignment (K groups): group
-  // flow = sum of member flow, group enter/exit = crossing link flow plus, under
-  // recorded teleportation, the group's moduleTeleEnter/Exit or per-layer
-  // layerTeleEnter/Exit (the only place the closed form is evaluated), plus the
-  // group-group CSR. A pure function of (base, assign) and the flow model.
-  Level aggregate(const Level& base, const IdVector<int>& assign, int K) const;
-
-  // The part of aggregate that the search's consolidation shares: the group-group CSR
-  // of `out` (K groups) and its per-layer teleport CSR (cleared when base carries none).
-  // The search keeps the groups' enter/exit itself: in a sub-network (slice) they
-  // include flow to units outside it, which base's links do not show.
-  void aggregateLinksAndLayers(const Level& base, const IdVector<int>& assign, int K, Level& out) const;
-
-  // The internal sub-network over the base units `units` (local id j = position
-  // in `units`): per-unit flow/enter/exit/teleport carried from base, and only
-  // the edges with both ends in `units`, out-edges in base out-edge order.
-  // indexRateAsFlow applies the enter-flow
-  // transform (an interior unit's codeword usage is its enter rate, see
-  // setIndexRateAsFlow) instead of carrying base flow. `loc` is an all -1 scratch
-  // vector over base units (global -> local id), restored before returning.
-  Level slice(const Level& base, const IdVector<int>& units, IdVector<int>& loc, bool indexRateAsFlow) const;
+  // Give the units of a level the flow that a search of modules of them needs
+  static void useEnterFlow(ColumnarLevel& level) { level.flow = level.enter; }
 
 private:
+  void setLinkRates(ColumnarLevel& groups) const;
+  void addTeleportRates(ColumnarLevel& groups) const;
+
   bool m_undirected = false;
-  // Recorded teleportation (regularized / --recorded-teleportation): the walker
-  // records teleport steps, so a module's enter/exit gains a dense all-to-all
-  // teleport term the link-crossing aggregation can't see. Per-unit teleport
-  // flow/weight (per layer when layered) are threaded through every Level (they
-  // sum under aggregation); aggregate folds the closed form into group
-  // enter/exit, and searches subtract the between-part teleport flow via
-  // TeleportSums. The totals are GLOBAL (constant across sub-networks), so
-  // sub-optimizers inherit this whole object via buildFromLevel rather than
-  // recomputing from their local units.
   TeleportKind m_kind = TeleportKind::none;
-  double m_totalTeleFlow = 0.0; // GLOBAL sum of leaf teleport flow (root teleport flow)
-  // layered: per compact layer id, the whole network's T_l / W_l.
-  IdVector<double> m_layerTeleFlow, m_layerTeleWeight;
+  double m_totalTeleFlow = 0.0;
+  IdVector<double> m_layerTeleFlow, m_layerTeleWeight; // The totals of each layer
 };
 
 } // namespace infomap

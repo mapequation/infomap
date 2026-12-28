@@ -10,183 +10,118 @@
 #ifndef COLUMNARSTACK_H_
 #define COLUMNARSTACK_H_
 
-#include "IdVector.h"
-#include "ColumnarLevel.h"
 #include "ColumnarBoundaryFlow.h"
+#include "ColumnarLevel.h"
+#include "ColumnarStackJournal.h"
+#include "IdVector.h"
 
-#include <cstddef>
 #include <cstdint>
 #include <vector>
 
 namespace infomap {
 
 /**
- * The stacked hierarchy of the columnar search: a rectangular multi-level
- * partition of a leaf network (every leaf at the same depth).
+ * The hierarchy that the columnar search works on: the leaf level and levels of modules on top of
+ * each other, where every leaf node is at the same depth.
  *
- * Level 0 is the leaf network and levels 1..topLevel() are module levels, each
- * a ColumnarLevel built by ColumnarBoundaryFlow::aggregate. assign(k) maps a
- * level-k unit to its level-(k+1) module. The leaf network is bound, not
- * owned: it is the largest object in a run, so level 0 is read through the
- * binding and never copied into the stack or into any copy of it.
+ * assign(k) has the module in level k + 1 of each unit in level k. Each level is what
+ * ColumnarBoundaryFlow::aggregate makes of the level below it. That depends only on which leaf nodes
+ * a module has. So an edit that regroups units within the parents of their modules leaves the
+ * levels above it valid, and after any other edit reaggregateFrom() makes them again.
  *
- * The stack is a value. Copying it copies the module levels and assignments
- * (never the leaf network), which is how a search keeps a whole candidate
- * partition. Every write goes through the edits below, which keep the levels
- * the aggregates of the levels under them. A module level's aggregates depend
- * only on the leaf set of each of its modules, so an edit that regroups units
- * within their parents leaves the levels above it valid; an edit that moves
- * units across parents re-aggregates them with reaggregateFrom.
+ * The stack is a value, which a search copies to keep a partition. The leaf level is the largest
+ * object of a run, so the stack and its copies refer to one that somebody else owns.
  *
- * Checkpoints make any sequence of edits tentative at no copying cost: while
- * one is open, the first write to a slot moves the slot's old value into a
- * journal, and rollback moves it back. Checkpoints nest, so a tentative step
- * can contain gated steps of its own. Edits that change the number of levels
- * save the whole stack once instead (module levels only).
+ * To try edits that may turn out worse, make an Attempt first.
  */
 class ColumnarStack {
 public:
-  using Level = ColumnarLevel;
-
-  ColumnarStack() = default;
-  ColumnarStack(const ColumnarStack& other);
-  ColumnarStack& operator=(const ColumnarStack& other);
-  ColumnarStack(ColumnarStack&& other) noexcept;
-  ColumnarStack& operator=(ColumnarStack&& other) noexcept;
-  ~ColumnarStack() = default;
-
-  // The leaf network (level 0) and the flow model every level is aggregated
-  // with. Both must outlive the stack and every copy of it.
-  void bind(const Level& leaf, const ColumnarBoundaryFlow& flow)
-  {
-    m_leaf = &leaf;
-    m_flow = &flow;
-    m_version = m_leafVersion = nextVersion();
-  }
-
-  // Names the stack's content: every edit takes a fresh id, a rollback restores
-  // the id its checkpoint saw, and a copy keeps its source's. Ids are unique
-  // across stacks, so equal ids mean equal content and a scorer can cache by it.
-  std::uint64_t version() const { return m_version; }
-  // The same for the leaf partition alone (the leaf -> level-1 assignment, and so
-  // level 1): it changes only with assign(0) or the stack's shape.
-  std::uint64_t leafPartitionVersion() const { return m_leafVersion; }
-
-  // --- Shape ---------------------------------------------------------------
-  // Levels including the leaves; 0 until a partition is built.
-  int numLevels() const { return static_cast<int>(m_levels.size()); }
-  // Index of the top module level (numLevels() - 1).
-  int topLevel() const { return numLevels() - 1; }
-  // Whether at least one module level exists.
-  bool hasModules() const { return m_levels.size() >= 2; }
-  const Level& level(int k) const { return k == 0 ? *m_leaf : m_levels[k]; }
-  int size(int k) const { return level(k).n; }
-  // Level-k unit -> level-(k+1) module, for k = 0 .. topLevel() - 1.
-  const IdVector<int>& assign(int k) const { return m_assign[k]; }
-  int parent(int k, int unit) const { return m_assign[k][unit]; }
-  int leafModule(int leaf) const { return m_assign[0][leaf]; }
-  int numTopModules() const { return hasModules() ? m_levels.back().n : 0; }
-
-  // --- Building a stack (these change the number of levels) ------------------
-  // No levels at all.
-  void clear();
-  // Leaves and one module level: leaf -> module, K modules.
-  void setFlat(IdVector<int> leafModule, int K);
-  // The leaves and the lowest module level alone: what setFlat gives for assign(0),
-  // without aggregating it again.
-  void keepBottomLevel();
-  // From one module path per leaf, coarsest first (path[0] = top module); ids
-  // need not be compact. Every path must have the same length >= 1: returns
-  // false, leaving the stack untouched, for a ragged tree or a count mismatch.
-  bool setFromLeafPaths(const std::vector<std::vector<int>>& leafPaths);
-  // A new top level over the current top: top unit -> new module, K modules.
-  void pushLevel(IdVector<int> topAssign, int K);
-  // A new module level between level k and level k+1 (0 <= k < topLevel()):
-  // assign is level k -> new module (K of them), parents is new module ->
-  // level-(k+1) module. The levels above keep their aggregates.
-  void insertLevel(int k, IdVector<int> assign, int K, IdVector<int> parents);
-  // Remove module level k (1 <= k <= topLevel(), with at least two module
-  // levels): its children join its parent, or become top modules when k is the
-  // top. The levels above keep their aggregates.
-  void removeLevel(int k);
-
-  // --- Editing a stack (the number of levels stays) --------------------------
-  // Regroup level k into K modules at level k+1 (re-aggregated). When k+1 is
-  // not the top, assign(k+1) must stay valid: K equals the old size, or the
-  // caller passes the new modules' parents with the overload below.
-  void setModules(int k, IdVector<int> assign, int K);
-  // Same, with parents: new level-(k+1) module -> level-(k+2) module. The levels
-  // above keep their aggregates, so every new module must stay inside the
-  // grandparent its units had; otherwise call reaggregateFrom(k + 1).
-  void setModules(int k, IdVector<int> assign, int K, IdVector<int> parents);
-  // Replace assign(k) without re-aggregating anything; module counts unchanged.
-  void setParents(int k, IdVector<int> parents);
-  // Re-aggregate levels k+1 .. top from their assignments. A module left without
-  // children is dropped and the rest keep their order, so a level's size stays its
-  // module count. Returns the number of modules dropped.
-  int reaggregateFrom(int k);
-
-  // --- Checkpoints -----------------------------------------------------------
-  class Checkpoint {
+  /**
+   * The edits of a stack from here on are undone when this goes out of scope, unless keep() is
+   * called. Attempts can be nested. A stack must not be replaced or moved during one.
+   */
+  class Attempt {
   public:
-    Checkpoint() = default;
+    explicit Attempt(ColumnarStack& stack);
+    ~Attempt();
+    Attempt(const Attempt&) = delete;
+    Attempt& operator=(const Attempt&) = delete;
+
+    void keep();
+    void undo();
 
   private:
-    friend class ColumnarStack;
-    std::size_t m_mark = 0;
-    std::size_t m_depth = 0;
-    std::uint64_t m_version = 0;
-    std::uint64_t m_leafVersion = 0;
+    ColumnarStack* m_stack; // Null when the attempt has ended
   };
-  // Open a checkpoint. Close it with commit or rollback, innermost first.
-  Checkpoint checkpoint();
-  // Keep every edit since the checkpoint.
-  void commit(const Checkpoint& checkpoint);
-  // Undo every edit since the checkpoint.
-  void rollback(const Checkpoint& checkpoint);
-  bool hasOpenCheckpoint() const { return !m_journal.marks.empty(); }
+
+  // The leaf level and the flow model. Both must outlive the stack and its copies.
+  void bind(const ColumnarLevel& leaves, const ColumnarBoundaryFlow& flow);
+
+  // A number for the content. An edit takes one that no stack has had, a copy keeps it, and to undo
+  // edits gives the earlier one back. So a value that was computed from the content can be used
+  // again as long as the number is the same.
+  std::uint64_t version() const { return m_content.version; }
+  // The same for the lowest modules alone
+  std::uint64_t leafPartitionVersion() const { return m_content.leafVersion; }
+
+  int numLevels() const { return static_cast<int>(m_content.levels.size()); } // With the leaf level
+  int topLevel() const { return numLevels() - 1; }
+  bool hasModules() const { return numLevels() >= 2; }
+  int numTopModules() const { return hasModules() ? m_content.levels.back().n : 0; }
+
+  const ColumnarLevel& level(int k) const { return k == 0 ? *m_leaves : m_content.levels[k]; }
+  int size(int k) const { return level(k).n; }
+  const IdVector<int>& assign(int k) const { return m_content.assign[k]; }
+  int parent(int k, int unit) const { return m_content.assign[k][unit]; }
+  int leafModule(int leaf) const { return parent(0, leaf); }
+
+  // Edits that change the number of levels
+
+  void clear();
+  // One level of modules
+  void setFlat(IdVector<int> moduleOfLeaf, int numModules);
+  // Remove all modules but the lowest
+  void keepBottomLevel();
+  /**
+   * The levels of a tree, given as the path of modules from the top to each leaf node. The numbers
+   * in the paths need not be in sequence.
+   * @return false, with the stack as it was, if the leaf nodes are not all at the same depth
+   */
+  bool setFromLeafPaths(const std::vector<std::vector<int>>& leafPaths);
+  // Modules of the top modules
+  void pushLevel(IdVector<int> moduleOfTop, int numModules);
+  // Modules between level k and level k + 1: the new module of each unit in level k, and the
+  // module in the old level k + 1 of each new module
+  void insertLevel(int k, IdVector<int> assign, int numModules, IdVector<int> parents);
+  // Units in modules of level k get the parents of those modules instead
+  void removeLevel(int k);
+
+  // Edits that keep the number of levels
+
+  // Regroup the units of level k. The parents of the modules stay, so unless these are the top
+  // modules there must be as many as before.
+  void setModules(int k, IdVector<int> assign, int numModules);
+  // The same with new parents. Unless each unit has the grandparent it had, reaggregateFrom(k + 1)
+  // is needed after it.
+  void setModules(int k, IdVector<int> assign, int numModules, IdVector<int> parents);
+  // Change only which modules the units of level k are in
+  void setParents(int k, IdVector<int> parents);
+  // Make the levels above level k again. Modules without units are removed, and the others keep
+  // their order. Returns how many were removed.
+  int reaggregateFrom(int k);
+
+  bool hasOpenAttempt() const { return m_journal.isOpen(); }
 
 private:
-  // One saved value: a level slot, an assignment slot, or the whole stack.
-  struct Entry {
-    enum class Kind : std::uint8_t { level,
-                                     assign,
-                                     whole };
-    Kind kind = Kind::level;
-    int slot = 0;
-    Level level;
-    IdVector<int> assign;
-    IdVector<Level> levels;
-    IdVector<IdVector<int>> assigns;
-  };
-  // A copy or move of a stack starts with a closed journal: checkpoints belong
-  // to the object they were opened on.
-  struct Journal {
-    IdVector<Entry> entries;
-    IdVector<std::size_t> marks; // entries.size() at each open checkpoint
-    // Index + 1 of the entry that last saved a slot (0 = none); a slot is saved
-    // again once a checkpoint opens after that entry.
-    IdVector<std::size_t> levelSavedAt, assignSavedAt;
-    std::size_t wholeSavedAt = 0;
-  };
+  void aboutToChangeLevels();
+  void replaceAssign(int k, IdVector<int> assign);
+  void makeLevelAbove(int k, int numModules);
+  int removeEmptyModules(int k);
 
-  bool saving() const { return !m_journal.marks.empty(); }
-  bool savedSince(std::size_t savedAt) const { return savedAt > m_journal.marks.back(); }
-  void saveLevel(int k);
-  void saveAssign(int k);
-  // Before an edit that changes the number of levels.
-  void saveWhole();
-  void resetSavedFlags();
-  static std::uint64_t nextVersion();
-
-  const Level* m_leaf = nullptr;
+  const ColumnarLevel* m_leaves = nullptr;
   const ColumnarBoundaryFlow* m_flow = nullptr;
-  // m_levels[0] is an empty placeholder: level 0 is read from m_leaf.
-  IdVector<Level> m_levels;
-  IdVector<IdVector<int>> m_assign;
-  Journal m_journal;
-  std::uint64_t m_version = 0;
-  std::uint64_t m_leafVersion = 0;
+  StackContent m_content;
+  StackJournal m_journal;
 };
 
 } // namespace infomap

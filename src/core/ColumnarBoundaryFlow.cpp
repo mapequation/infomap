@@ -12,269 +12,217 @@
 
 #include <algorithm>
 #include <cassert>
+#include <cstddef>
 #include <numeric>
 
 namespace infomap {
 
 namespace {
-  // Largest module x layer table TeleportSums keeps dense (cells, 16 B each);
-  // beyond it the per-(module, layer) sums go to a hash.
-  constexpr long long kDenseLayerCells = 1LL << 20;
 
-  // The outgoing links between groups: group g's row sums its units' flow to each
-  // other group, in the order these first appear.
-  void gatherLinks(const ColumnarLevel& base, const IdVector<int>& assign, const columnar::Groups& groups, ColumnarLevel& out)
+  double sum(Range<const double*> values) { return std::accumulate(values.begin(), values.end(), 0.0); }
+
+  // The outgoing links of each group, in the order their targets first appear among its units
+  void gatherLinks(const ColumnarLevel& base, const IdVector<int>& group, const columnar::Groups& unitsOf, ColumnarLevel& groups)
   {
-    const int K = groups.size();
-    out.outStart.assign(K + 1, 0);
-    out.outTarget.clear();
-    out.outFlow.clear();
-    IdVector<int> place(K, -1); // of each group in the current row
-    for (int g = 0; g < K; ++g) {
-      for (const int i : groups[g]) {
-        for (const auto k : rowPositions(base.outStart, i)) {
-          const int other = assign[base.outTarget[k]];
-          if (other == g)
+    const int numGroups = unitsOf.size();
+    groups.outStart.assign(numGroups + 1, 0);
+    groups.outTarget.clear();
+    groups.outFlow.clear();
+    IdVector<int> linkTo(numGroups, -1); // The link of the source at hand to each group
+    for (int source = 0; source < numGroups; ++source) {
+      for (const int unit : unitsOf[source]) {
+        for (const auto k : rowPositions(base.outStart, unit)) {
+          const int target = group[base.outTarget[k]];
+          if (target == source)
             continue;
-          if (place[other] < 0) {
-            place[other] = static_cast<int>(out.outTarget.size());
-            out.outTarget.push_back(other);
-            out.outFlow.push_back(0.0);
+          if (linkTo[target] < 0) {
+            linkTo[target] = static_cast<int>(groups.outTarget.size());
+            groups.outTarget.push_back(target);
+            groups.outFlow.push_back(0.0);
           }
-          out.outFlow[place[other]] += base.outFlow[k];
+          groups.outFlow[linkTo[target]] += base.outFlow[k];
         }
       }
-      out.outStart[g + 1] = static_cast<int>(out.outTarget.size());
-      for (const int other : rowOf(out.outTarget, out.outStart, g))
-        place[other] = -1;
+      groups.outStart[source + 1] = static_cast<int>(groups.outTarget.size());
+      for (const int target : rowOf(groups.outTarget, groups.outStart, source))
+        linkTo[target] = -1;
     }
   }
 
-  // Each group's teleport layers with their summed flow and weight, in the order
-  // these first appear.
-  void gatherLayers(const ColumnarLevel& base, const columnar::Groups& groups, int numLayers, ColumnarLevel& out)
+  // The layers of each group with their teleportation, in the order they first appear
+  void gatherLayers(const ColumnarLevel& base, const columnar::Groups& unitsOf, int numLayers, ColumnarLevel& groups)
   {
-    const int K = groups.size();
-    out.layerStart.clear();
-    out.layerId.clear();
-    out.layerTeleFlow.clear();
-    out.layerTeleWeight.clear();
+    groups.layerStart.clear();
+    groups.layerId.clear();
+    groups.layerTeleFlow.clear();
+    groups.layerTeleWeight.clear();
     if (base.layerStart.empty())
       return;
-    IdVector<int> slot(numLayers, -1);
-    out.layerStart.assign(K + 1, 0);
-    out.layerId.reserve(base.layerId.size());
-    out.layerTeleFlow.reserve(base.layerId.size());
-    out.layerTeleWeight.reserve(base.layerId.size());
-    for (int g = 0; g < K; ++g) {
-      for (const int i : groups[g]) {
-        for (const auto k : rowPositions(base.layerStart, i)) {
-          const int l = base.layerId[k];
-          if (slot[l] < 0) {
-            slot[l] = static_cast<int>(out.layerId.size());
-            out.layerId.push_back(l);
-            out.layerTeleFlow.push_back(0.0);
-            out.layerTeleWeight.push_back(0.0);
+
+    const int numGroups = unitsOf.size();
+    groups.layerStart.assign(numGroups + 1, 0);
+    groups.layerId.reserve(base.layerId.size());
+    groups.layerTeleFlow.reserve(base.layerId.size());
+    groups.layerTeleWeight.reserve(base.layerId.size());
+    IdVector<int> placeOf(numLayers, -1); // The place of each layer of the group at hand
+    for (int g = 0; g < numGroups; ++g) {
+      for (const int unit : unitsOf[g]) {
+        for (const auto k : rowPositions(base.layerStart, unit)) {
+          int& place = placeOf[base.layerId[k]];
+          if (place < 0) {
+            place = static_cast<int>(groups.layerId.size());
+            groups.layerId.push_back(base.layerId[k]);
+            groups.layerTeleFlow.push_back(0.0);
+            groups.layerTeleWeight.push_back(0.0);
           }
-          out.layerTeleFlow[slot[l]] += base.layerTeleFlow[k];
-          out.layerTeleWeight[slot[l]] += base.layerTeleWeight[k];
+          groups.layerTeleFlow[place] += base.layerTeleFlow[k];
+          groups.layerTeleWeight[place] += base.layerTeleWeight[k];
         }
       }
-      out.layerStart[g + 1] = static_cast<int>(out.layerId.size());
-      for (const int l : rowOf(out.layerId, out.layerStart, g))
-        slot[l] = -1;
+      groups.layerStart[g + 1] = static_cast<int>(groups.layerId.size());
+      for (const int layer : rowOf(groups.layerId, groups.layerStart, g))
+        placeOf[layer] = -1;
     }
   }
+
+  // The sum over each group of what its units have
+  IdVector<double> sumOfEach(const IdVector<double>& values, const IdVector<int>& group, int numGroups)
+  {
+    IdVector<double> sums(numGroups, 0.0);
+    for (std::size_t unit = 0; unit < values.size(); ++unit)
+      sums[group[unit]] += values[unit];
+    return sums;
+  }
+
+  // The outgoing links between the units that have a local id, each unit's in the order of `base`
+  void sliceLinks(const ColumnarLevel& base, const IdVector<int>& units, const IdVector<int>& localId, ColumnarLevel& part)
+  {
+    part.outStart.reserve(units.size() + 1);
+    part.outStart.push_back(0);
+    for (const int unit : units) {
+      for (const auto k : rowPositions(base.outStart, unit)) {
+        const int target = localId[base.outTarget[k]];
+        if (target < 0)
+          continue;
+        part.outTarget.push_back(target);
+        part.outFlow.push_back(base.outFlow[k]);
+      }
+      part.outStart.push_back(static_cast<int>(part.outTarget.size()));
+    }
+  }
+
+  void sliceLayers(const ColumnarLevel& base, const IdVector<int>& units, ColumnarLevel& part)
+  {
+    if (base.layerStart.empty())
+      return;
+    part.layerStart.reserve(units.size() + 1);
+    part.layerStart.push_back(0);
+    for (const int unit : units) {
+      for (const auto k : rowPositions(base.layerStart, unit)) {
+        part.layerId.push_back(base.layerId[k]);
+        part.layerTeleFlow.push_back(base.layerTeleFlow[k]);
+        part.layerTeleWeight.push_back(base.layerTeleWeight[k]);
+      }
+      part.layerStart.push_back(static_cast<int>(part.layerId.size()));
+    }
+  }
+
 } // namespace
 
-ColumnarBoundaryFlow ColumnarBoundaryFlow::forLeaves(const Level& leaf, bool undirected, bool recordedTeleport)
+ColumnarBoundaryFlow ColumnarBoundaryFlow::forLeaves(const ColumnarLevel& leaves, bool undirected, bool recordsTeleportation)
 {
   ColumnarBoundaryFlow flow;
-  flow.setUndirected(undirected);
-  flow.setRecordedTeleport(recordedTeleport);
-  flow.setTotalTeleFlow(std::accumulate(leaf.teleFlow.begin(), leaf.teleFlow.end(), 0.0));
-  if (!leaf.layerStart.empty()) {
+  flow.m_undirected = undirected;
+  flow.m_kind = recordsTeleportation ? TeleportKind::global : TeleportKind::none;
+  flow.m_totalTeleFlow = std::accumulate(leaves.teleFlow.begin(), leaves.teleFlow.end(), 0.0);
+  if (!leaves.layerStart.empty()) {
     flow.m_kind = TeleportKind::layered;
-    const auto lastLayer = std::max_element(leaf.layerId.begin(), leaf.layerId.end());
-    const int numLayers = lastLayer == leaf.layerId.end() ? 0 : *lastLayer + 1;
-    flow.m_layerTeleFlow.assign(numLayers, 0.0);
-    flow.m_layerTeleWeight.assign(numLayers, 0.0);
-    for (std::size_t k = 0; k < leaf.layerId.size(); ++k) {
-      flow.m_layerTeleFlow[leaf.layerId[k]] += leaf.layerTeleFlow[k];
-      flow.m_layerTeleWeight[leaf.layerId[k]] += leaf.layerTeleWeight[k];
-    }
+    const auto lastLayer = std::max_element(leaves.layerId.begin(), leaves.layerId.end());
+    const int numLayers = lastLayer == leaves.layerId.end() ? 0 : *lastLayer + 1;
+    flow.m_layerTeleFlow = sumOfEach(leaves.layerTeleFlow, leaves.layerId, numLayers);
+    flow.m_layerTeleWeight = sumOfEach(leaves.layerTeleWeight, leaves.layerId, numLayers);
   }
   return flow;
 }
 
-void ColumnarBoundaryFlow::TeleportSums::reset(const ColumnarBoundaryFlow& flow, const Level& units)
+ColumnarLevel ColumnarBoundaryFlow::aggregate(const ColumnarLevel& base, const IdVector<int>& group, int numGroups) const
 {
-  m_kind = flow.teleportKind();
-  if (m_kind == TeleportKind::global && units.teleFlow.empty())
-    m_kind = TeleportKind::none;
-  if (m_kind == TeleportKind::layered && units.layerStart.empty())
-    m_kind = TeleportKind::none;
-  if (m_kind == TeleportKind::global) {
-    m_flow = units.teleFlow;
-    m_weight = units.teleWeight;
-    return;
-  }
-  m_cells.clear();
-  if (m_kind != TeleportKind::layered)
-    return;
-  m_numLayers = flow.numLayers();
-  m_dense = static_cast<long long>(units.n) * m_numLayers <= kDenseLayerCells;
-  if (m_dense) {
-    m_flow.assign(cellOf(units.n, m_numLayers, 0), 0.0);
-    m_weight.assign(cellOf(units.n, m_numLayers, 0), 0.0);
-  } else {
-    m_flow.clear();
-    m_weight.clear();
-    m_cells.reserve(units.layerId.size());
-  }
-  for (int u = 0; u < units.n; ++u)
-    for (const auto k : rowPositions(units.layerStart, u))
-      add(u, units.layerId[k], units.layerTeleFlow[k], units.layerTeleWeight[k]);
+  ColumnarLevel groups;
+  groups.n = numGroups;
+  groups.flow = sumOfEach(base.flow, group, numGroups);
+  groups.teleFlow = sumOfEach(base.teleFlow, group, numGroups);
+  groups.teleWeight = sumOfEach(base.teleWeight, group, numGroups);
+  aggregateLinksAndLayers(base, group, numGroups, groups);
+  setLinkRates(groups);
+  addTeleportRates(groups);
+  return groups;
 }
 
-double ColumnarBoundaryFlow::TeleportSums::betweenModules(int a, int b) const
+void ColumnarBoundaryFlow::aggregateLinksAndLayers(const ColumnarLevel& base, const IdVector<int>& group, int numGroups, ColumnarLevel& groups) const
 {
-  if (m_kind == TeleportKind::global)
-    return m_flow[a] * m_weight[b] + m_flow[b] * m_weight[a];
-  if (m_kind != TeleportKind::layered)
-    return 0.0;
-  double sum = 0.0;
-  for (int l = 0; l < m_numLayers; ++l) {
-    const Cell ca = cell(a, l), cb = cell(b, l);
-    sum += ca.t * cb.w + cb.t * ca.w;
-  }
-  return sum;
+  assert(static_cast<int>(group.size()) == base.n);
+  const columnar::Groups unitsOf(group, numGroups);
+  gatherLinks(base, group, unitsOf, groups);
+  groups.fillIncomingLinks();
+  gatherLayers(base, unitsOf, numLayers(), groups);
 }
 
-void ColumnarBoundaryFlow::TeleportSums::merge(int a, int b)
+void ColumnarBoundaryFlow::setLinkRates(ColumnarLevel& groups) const
 {
-  if (m_kind == TeleportKind::global) {
-    m_flow[b] += m_flow[a];
-    m_weight[b] += m_weight[a];
-    m_flow[a] = 0.0;
-    m_weight[a] = 0.0;
-    return;
-  }
-  if (m_kind != TeleportKind::layered)
-    return;
-  for (int l = 0; l < m_numLayers; ++l) {
-    const Cell ca = cell(a, l);
-    if (ca.t == 0.0 && ca.w == 0.0)
-      continue;
-    add(b, l, ca.t, ca.w);
-    add(a, l, -ca.t, -ca.w);
-  }
-}
-
-void ColumnarBoundaryFlow::aggregateLinksAndLayers(const Level& base, const IdVector<int>& assign, int K, Level& out) const
-{
-  assert(static_cast<int>(assign.size()) == base.n);
-  const columnar::Groups groups(assign, K);
-  gatherLinks(base, assign, groups, out);
-  out.fillIncomingLinks();
-  gatherLayers(base, groups, numLayers(), out);
-}
-
-ColumnarBoundaryFlow::Level ColumnarBoundaryFlow::aggregate(const Level& base, const IdVector<int>& assign, int K) const
-{
-  Level out;
-  out.n = K;
-  out.flow.assign(K, 0.0);
-  out.enter.assign(K, 0.0);
-  out.exit.assign(K, 0.0);
-  out.teleFlow.assign(K, 0.0);
-  out.teleWeight.assign(K, 0.0);
-  const bool haveTele = !base.teleFlow.empty();
-  for (int i = 0; i < base.n; ++i) {
-    out.flow[assign[i]] += base.flow[i];
-    if (haveTele) {
-      out.teleFlow[assign[i]] += base.teleFlow[i];
-      out.teleWeight[assign[i]] += base.teleWeight[i];
-    }
-  }
-
-  aggregateLinksAndLayers(base, assign, K, out);
-  // Enter/exit rates: the flow of the links that cross the boundary.
-  for (int g = 0; g < K; ++g) {
-    const auto outFlow = rowOf(out.outFlow, out.outStart, g);
-    const auto inFlow = rowOf(out.inFlow, out.inStart, g);
-    out.exit[g] = std::accumulate(outFlow.begin(), outFlow.end(), 0.0);
-    out.enter[g] = std::accumulate(inFlow.begin(), inFlow.end(), 0.0);
+  groups.enter.resize(groups.n);
+  groups.exit.resize(groups.n);
+  for (int g = 0; g < groups.n; ++g) {
+    groups.exit[g] = sum(rowOf(groups.outFlow, groups.outStart, g));
+    groups.enter[g] = sum(rowOf(groups.inFlow, groups.inStart, g));
+    // Half of the flow of an undirected link goes each way
     if (m_undirected)
-      out.exit[g] = out.enter[g] = (out.exit[g] + out.enter[g]) / 2.0;
+      groups.exit[g] = groups.enter[g] = (groups.exit[g] + groups.enter[g]) / 2.0;
   }
-
-  // Total rates: add each group's teleport enter/exit from its aggregated sums.
-  if (m_kind == TeleportKind::global && haveTele) {
-    for (int g = 0; g < K; ++g) {
-      out.enter[g] += moduleTeleEnter(out.teleFlow[g], out.teleWeight[g]);
-      out.exit[g] += moduleTeleExit(out.teleFlow[g], out.teleWeight[g]);
-    }
-  }
-  if (m_kind == TeleportKind::layered && !out.layerStart.empty()) {
-    for (int g = 0; g < K; ++g) {
-      for (const auto k : rowPositions(out.layerStart, g)) {
-        out.enter[g] += layerTeleEnter(out.layerId[k], out.layerTeleFlow[k], out.layerTeleWeight[k]);
-        out.exit[g] += layerTeleExit(out.layerId[k], out.layerTeleFlow[k], out.layerTeleWeight[k]);
-      }
-    }
-  }
-  return out;
 }
 
-ColumnarBoundaryFlow::Level ColumnarBoundaryFlow::slice(const Level& base, const IdVector<int>& units, IdVector<int>& loc, bool indexRateAsFlow) const
+// The flow that teleports from a group and lands outside it, and that which teleports from outside
+// it and lands in it
+void ColumnarBoundaryFlow::addTeleportRates(ColumnarLevel& groups) const
 {
-  const int nP = static_cast<int>(units.size());
-  for (int j = 0; j < nP; ++j)
-    loc[units[j]] = j;
-
-  Level sub;
-  sub.n = nP;
-  sub.flow.resize(nP);
-  sub.enter.resize(nP);
-  sub.exit.resize(nP);
-  sub.teleFlow.resize(nP);
-  sub.teleWeight.resize(nP);
-  sub.outStart.assign(nP + 1, 0);
-  for (int j = 0; j < nP; ++j) {
-    const int g = units[j];
-    sub.flow[j] = indexRateAsFlow ? base.enter[g] : base.flow[g];
-    sub.enter[j] = base.enter[g];
-    sub.exit[j] = base.exit[g];
-    sub.teleFlow[j] = base.teleFlow.empty() ? 0.0 : base.teleFlow[g];
-    sub.teleWeight[j] = base.teleWeight.empty() ? 0.0 : base.teleWeight[g];
-    for (const auto k : rowPositions(base.outStart, g)) {
-      const int lt = loc[base.outTarget[k]];
-      if (lt != -1) {
-        sub.outTarget.push_back(lt);
-        sub.outFlow.push_back(base.outFlow[k]);
+  if (m_kind == TeleportKind::global) {
+    for (int g = 0; g < groups.n; ++g) {
+      const double entering = (m_totalTeleFlow - groups.teleFlow[g]) * groups.teleWeight[g];
+      const double exiting = groups.teleFlow[g] * (1.0 - groups.teleWeight[g]);
+      groups.enter[g] += entering;
+      groups.exit[g] += exiting;
+    }
+  } else if (m_kind == TeleportKind::layered && !groups.layerStart.empty()) {
+    for (int g = 0; g < groups.n; ++g) {
+      for (const auto k : rowPositions(groups.layerStart, g)) {
+        const int layer = groups.layerId[k];
+        const double entering = (m_layerTeleFlow[layer] - groups.layerTeleFlow[k]) * groups.layerTeleWeight[k];
+        const double exiting = groups.layerTeleFlow[k] * (m_layerTeleWeight[layer] - groups.layerTeleWeight[k]);
+        groups.enter[g] += entering;
+        groups.exit[g] += exiting;
       }
     }
-    sub.outStart[j + 1] = static_cast<int>(sub.outTarget.size());
   }
-  sub.fillIncomingLinks();
+}
 
-  if (!base.layerStart.empty()) {
-    sub.layerStart.assign(nP + 1, 0);
-    for (int j = 0; j < nP; ++j) {
-      const int g = units[j];
-      for (const auto k : rowPositions(base.layerStart, g)) {
-        sub.layerId.push_back(base.layerId[k]);
-        sub.layerTeleFlow.push_back(base.layerTeleFlow[k]);
-        sub.layerTeleWeight.push_back(base.layerTeleWeight[k]);
-      }
-      sub.layerStart[j + 1] = static_cast<int>(sub.layerId.size());
-    }
-  }
+ColumnarLevel ColumnarBoundaryFlow::slice(const ColumnarLevel& base, const IdVector<int>& units, UnitFlow unitFlow, IdVector<int>& localId)
+{
+  using columnar::valuesAt;
+  ColumnarLevel part;
+  part.n = static_cast<int>(units.size());
+  part.flow = valuesAt(unitFlow == UnitFlow::enters ? base.enter : base.flow, units);
+  part.enter = valuesAt(base.enter, units);
+  part.exit = valuesAt(base.exit, units);
+  part.teleFlow = base.teleFlow.empty() ? IdVector<double>(part.n, 0.0) : valuesAt(base.teleFlow, units);
+  part.teleWeight = base.teleWeight.empty() ? IdVector<double>(part.n, 0.0) : valuesAt(base.teleWeight, units);
 
-  for (const int g : units)
-    loc[g] = -1; // reset scratch
-  return sub;
+  for (int j = 0; j < part.n; ++j)
+    localId[units[j]] = j;
+  sliceLinks(base, units, localId, part);
+  for (const int unit : units)
+    localId[unit] = -1;
+  part.fillIncomingLinks();
+  sliceLayers(base, units, part);
+  return part;
 }
 
 } // namespace infomap

@@ -13,19 +13,17 @@
 #include "../core/ColumnarBoundaryFlow.h"
 #include "../core/ColumnarIds.h"
 #include "../core/ColumnarLevel.h"
+#include "../core/ColumnarTeleportSums.h"
 #include "../objective/ColumnarCorrections.h"
 #include "../objective/ColumnarMapEquation.h"
 
 #include <cstddef>
-#include <cstdlib>
 #include <functional>
 #include <memory>
 #include <utility>
 #include <vector>
 
 namespace infomap {
-
-class InfoNode;
 
 namespace columnar {
 
@@ -78,11 +76,6 @@ public:
   const RunContext& run() const { return m_run; }
 
   int numLeaves() const { return m_nLeaves; }
-
-  // Build the leaf level (flow, enter/exit, out+in CSR) from the leaf network.
-  // recordedTeleport: the leaves' stored enter/exit are total rates, their own
-  // teleport enter/exit included, and are kept as such (see ColumnarLevel).
-  void buildFromLeaves(const std::vector<InfoNode*>& leafNodes, bool undirected, unsigned long seed, bool recordedTeleport = false);
 
   // Build the leaf level directly from columnar arrays (to feed the
   // enter-flow super-network, or a sub-network within a module, into a nested
@@ -216,11 +209,6 @@ public:
   // Final leaf -> top-module assignment (compacted ids), one entry per leaf.
   const IdVector<int>& leafTopModule() const { return m_leafTop; }
 
-  // Enable recorded-teleportation codebook terms (regularized flow). Must be set
-  // before hierarchicalCodelengthFromStack; per-leaf teleport flow/weight come
-  // from buildFromLeaves. No effect on the base/mem/meta objectives.
-  void setRecordedTeleportation(bool on) { m_flow.setRecordedTeleport(on); }
-
 private:
   // Move-loop machinery operating on the current level `m_lvl`.
   void initPartition();
@@ -244,7 +232,7 @@ private:
   // LinklessPartners: only a loop with a correction that steers the number of modules
   // offers units without links candidates, so no other loop carries
   // that code.
-  template <ColumnarBoundaryFlow::TeleportKind Tele, bool LinklessPartners>
+  template <TeleportKind Tele, bool LinklessPartners>
   unsigned int moveLoopWith(unsigned int sweepCap);
   // Build the next level from the current module assignment; returns unit count.
   int consolidateToNextLevel();
@@ -257,7 +245,6 @@ private:
   bool m_noEmptyTargets = false; // purify-only move loop: no empty-module candidates (regroup ladder polish)
   bool m_leafMoveLoop = false; // true while moveLoop units are leaves (corrections active)
   bool m_moduleCorrActive = false; // true while module-move-capable corrections participate in a module-level move loop
-  bool m_seededPhase = false; // true when the move loop starts from an existing partition (fine-tune/refine)
   bool m_proposeTargets = false; // true in a leaf loop that also offers the corrections' targets (moveLeaves)
   bool m_topLevelSearch = true; // see setTopLevelSearch
   double m_lastCorrection = 0.0; // correction total of the last move loop's active corrections (0 if none)
@@ -346,7 +333,7 @@ private:
   IdVector<columnar::ModuleFlow> m_moduleFlow; // enter and exit are TOTAL rates
   // Supplies the recorded-teleport flow between a unit and a module, which a move
   // subtracts alongside the link flow.
-  ColumnarBoundaryFlow::TeleportSums m_tele;
+  TeleportSums m_tele;
   IdVector<int> m_mMembers;
   IdVector<int> m_emptyModules;
 
@@ -361,7 +348,6 @@ private:
 
   // Leaf-level bookkeeping across aggregation.
   int m_nLeaves = 0;
-  IdVector<double> m_leafFlow;
   IdVector<int> m_leafTop; // leaf -> current top-unit id
   IdVector<int> m_leafBlocks; // leaf -> pass-1 building block (see splitTopModules)
   // What the leaf pass of optimizeTwoLevel left, before any aggregation: enough to
@@ -369,7 +355,7 @@ private:
   struct Pass1State {
     IdVector<int> module;
     IdVector<columnar::ModuleFlow> moduleFlow;
-    ColumnarBoundaryFlow::TeleportSums tele;
+    TeleportSums tele;
     IdVector<int> mMembers;
     double codelength = 0.0;
     bool topLevelSearch = true; // the sweep's m_topLevelSearch: it decides which corrections ran
@@ -387,8 +373,6 @@ private:
   // scale-free rather than an absolute size cutoff.
   bool m_regroupEscalated = false;
   int m_rootLeaves = 0;
-  IdVector<double> m_leafTeleFlow;
-  IdVector<double> m_leafTeleWeight;
 };
 
 } // namespace infomap

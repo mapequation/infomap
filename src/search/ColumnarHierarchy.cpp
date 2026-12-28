@@ -12,6 +12,7 @@
 // search they call live in ColumnarTwoLevel.cpp.
 
 #include "ColumnarHierarchy.h"
+#include "../core/ColumnarTeleportSums.h"
 #include "../core/ColumnarIds.h"
 #include "../core/InfoNode.h"
 #include "../utils/infomath.h"
@@ -149,7 +150,7 @@ bool ColumnarHierarchy::removeUnprofitableLeafLevels(double& L, double bar)
 {
   if (m_stack.numLevels() < 3)
     return false;
-  const ColumnarStack::Checkpoint checkpoint = m_stack.checkpoint();
+  ColumnarStack::Attempt attempt(m_stack);
   double after = L;
   while (m_stack.numLevels() >= 3 && gatedStep(after, [&] {
            m_stack.removeLevel(1);
@@ -157,24 +158,22 @@ bool ColumnarHierarchy::removeUnprofitableLeafLevels(double& L, double bar)
          })) {
   }
   if (after < L && after < bar - kMinImprovement) {
-    m_stack.commit(checkpoint);
+    attempt.keep();
     L = after;
     return true;
   }
-  m_stack.rollback(checkpoint);
   return false;
 }
 
 void ColumnarHierarchy::offerBuildAsFlatStart(double buildL, double& flatEst, IdVector<int>& flatTop, int& flatK)
 {
-  const ColumnarStack::Checkpoint checkpoint = m_stack.checkpoint();
+  ColumnarStack::Attempt attempt(m_stack);
   double est = buildL;
   if (removeUnprofitableLeafLevels(est, flatEst) && m_stack.numLevels() == 2) {
     flatEst = est;
     flatTop = m_stack.assign(0);
     flatK = m_stack.size(1);
   }
-  m_stack.rollback(checkpoint);
 }
 
 void ColumnarHierarchy::removeUnprofitableLeafLevelsAndTune(double& L)
@@ -585,7 +584,7 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L)
   // transform; the stack levels keep the true flows.
   Level moveBase = m_stack.level(k);
   if (interior)
-    m_search.flow().setIndexRateAsFlow(moveBase);
+    ColumnarBoundaryFlow::useEnterFlow(moveBase);
 
   if (static_cast<int>(m_lastLevelPieces.size()) <= k) {
     m_lastLevelPieces.resize(k + 1);
@@ -622,7 +621,7 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L)
     // Tentative from here: the checkpoint saves only the slots the rebuild
     // writes (the level-k assignment, the module->grandparent map and the levels
     // above k), by moving them aside rather than copying them.
-    const ColumnarStack::Checkpoint checkpoint = m_stack.checkpoint();
+    ColumnarStack::Attempt attempt(m_stack);
     const Renumbering newId(module, m_search.activeLevel().n);
     const int nk = newId.size();
     IdVector<int> newAK = newId.of(module, unitToPiece);
@@ -658,11 +657,10 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L)
 
     const double splitL = hierarchicalCodelengthFromStack();
     if (splitL < L - kMinImprovement) {
-      m_stack.commit(checkpoint);
+      attempt.keep();
       L = splitL;
       return true;
     }
-    m_stack.rollback(checkpoint);
     return false;
   };
 
@@ -948,7 +946,7 @@ double ColumnarHierarchy::buildHierarchyFromBottom(IdVector<int> bottom, int bot
   // codebook.
   auto superNetwork = [&](double& curIndexCodelength) {
     Level superNet = m_stack.level(m_stack.topLevel());
-    m_search.flow().setIndexRateAsFlow(superNet);
+    ColumnarBoundaryFlow::useEnterFlow(superNet);
     double sumEnter = 0.0, sumPlogpEnter = 0.0;
     for (double q : superNet.flow) {
       sumEnter += q;
@@ -1115,7 +1113,7 @@ int ColumnarHierarchy::subClusterUnits(const Level& base, bool interior, bool sl
   // Build the parent's internal sub-network over its children (global flow --
   // or enter flow for interior units, whose codeword usage is the enter flow --
   // and the edges internal to the parent).
-  Level sub = m_search.flow().slice(base, S, loc, interior);
+  Level sub = ColumnarBoundaryFlow::slice(base, S, interior ? ColumnarBoundaryFlow::UnitFlow::enters : ColumnarBoundaryFlow::UnitFlow::visits, loc);
 
   // Optimal in-context two-level of the parent's children (its exit is the
   // sub-network exit), objective-aware at leaf level: slice Meta/Mem to the
@@ -1399,7 +1397,7 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
     }
     // Build G's internal sub-network over layer-k units (flow/enter/exit carried
     // from the units; only edges internal to G are kept).
-    Level sub = m_search.flow().slice(base, S, loc, interior);
+    Level sub = ColumnarBoundaryFlow::slice(base, S, interior ? ColumnarBoundaryFlow::UnitFlow::enters : ColumnarBoundaryFlow::UnitFlow::visits, loc);
 
     // Optimal in-context two-level of G's units (G's exit = sub-network exit).
     // At k == 0 the units are leaves, so the leaf-shaping corrections apply and
@@ -1520,7 +1518,7 @@ bool ColumnarHierarchy::refineTopLayer()
   IdVector<int> all(nU);
   std::iota(all.begin(), all.end(), 0);
   IdVector<int> loc(nU, -1);
-  Level sub = m_search.flow().slice(base, all, loc, true);
+  Level sub = ColumnarBoundaryFlow::slice(base, all, ColumnarBoundaryFlow::UnitFlow::enters, loc);
 
   ColumnarTwoLevel subOpt;
   subOpt.setRun(m_search.run());
@@ -1600,7 +1598,7 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
   // between the two modules exactly where it subtracts their link flow; without
   // it the pass would price a merge of modules with little link flow between them as
   // pure cost and reject merges the exact score accepts.
-  ColumnarBoundaryFlow::TeleportSums tele;
+  TeleportSums tele;
   tele.reset(m_search.flow(), m_stack.level(1));
 
   // Parent module-of-modules "total use" = parent exit + sum of child enter.
