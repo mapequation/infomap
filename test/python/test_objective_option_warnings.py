@@ -163,6 +163,24 @@ def test_object_oriented_engine_warning_is_true_on_state_input(
     assert _matching(engine_messages, warning)
 
 
+@pytest.mark.parametrize("columnar", [False, True])
+def test_only_the_columnar_engine_ignores_the_core_limits(engine_messages, columnar):
+    _run_ordinary(
+        columnar=columnar,
+        core_loop_limit=5,
+        core_level_limit=1,
+        core_loop_codelength_threshold=1e-6,
+    )
+
+    for option in (
+        "core-loop-limit",
+        "core-level-limit",
+        "core-loop-codelength-threshold",
+    ):
+        warned = _matching(engine_messages, f"--{option} has no effect on this run")
+        assert bool(warned) == columnar
+
+
 # --no-infomap without an input partition scores the tree with no modules. The columnar stack
 # cannot hold that, so the object-oriented objective scores it, and there the two options part
 # ways: the fallback adds the module-count penalty by hand, but not the entropy term.

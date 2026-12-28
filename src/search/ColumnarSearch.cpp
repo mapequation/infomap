@@ -154,9 +154,7 @@ void ColumnarSearch::setUp(ColumnarHierarchy& stack, unsigned long seed)
   // equal to the OO default also counts), or to a non-default value through the
   // library API (which bypasses the CLI parser).
   static const double kOoRelTuneDefault = Config().minimumRelativeTuneIterationImprovement;
-  const bool relTuneSetExplicitly = std::any_of(m_config.parsedOptions.begin(), m_config.parsedOptions.end(), [](const ParsedOption& o) {
-    return o.longName == "tune-iteration-relative-threshold";
-  });
+  const bool relTuneSetExplicitly = m_config.isOptionGiven("tune-iteration-relative-threshold");
   if (relTuneSetExplicitly || m_config.minimumRelativeTuneIterationImprovement != kOoRelTuneDefault)
     stack.setMinRelativeTuneImprovement(m_config.minimumRelativeTuneIterationImprovement);
   addCorrections(stack);

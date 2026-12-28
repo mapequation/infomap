@@ -120,6 +120,8 @@ namespace {
       return;
     if (config.preferredNumberOfLevels != 0)
       Console::warn(0, "--preferred-number-of-levels has no effect with --columnar (the columnar up-build has no depth-preference bias); ignoring it.");
+    for (const char* option : { "core-loop-limit", "core-level-limit", "core-loop-codelength-threshold" })
+      warnIfGiven(config, option, "the columnar search has limits of its own");
     // The stack cannot hold a tree without modules, so that is scored by the objective, which has
     // the term for the number of modules added to it, but not the entropy correction
     if (config.noInfomap && !haveInitialPartition && config.entropyBiasCorrection && !objectiveHasParameters)
