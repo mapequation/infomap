@@ -87,16 +87,6 @@ namespace {
     }
   }
 
-  void addRoot(CodelengthSum& sum, const ColumnarLevel& topModules)
-  {
-    double enter = 0.0, enterLogEnter = 0.0;
-    for (const double enterOfModule : topModules.enter) {
-      enter += enterOfModule;
-      enterLogEnter += plogp(enterOfModule);
-    }
-    sum.addRoot(plogp(enter) - enterLogEnter);
-  }
-
   void addNonRedundantLeafModules(CodelengthSum& sum, const ColumnarStack& stack)
   {
     const ColumnarLevel &leaves = stack.level(0), &modules = stack.level(1);
@@ -145,13 +135,23 @@ double StackBreakdown::total() const
   });
 }
 
+double indexCodelengthOf(const ColumnarStack& stack)
+{
+  double enter = 0.0, enterLogEnter = 0.0; // Of the top modules
+  for (const double enterOfModule : stack.level(stack.topLevel()).enter) {
+    enter += enterOfModule;
+    enterLogEnter += plogp(enterOfModule);
+  }
+  return plogp(enter) - enterLogEnter;
+}
+
 double codelengthOf(const ColumnarStack& stack, StackBreakdown* breakdown)
 {
   CodelengthSum sum(breakdown);
   addLeafModules(sum, stack);
   for (int k = 2; k <= stack.topLevel(); ++k)
     addModulesOfModules(sum, stack, k);
-  addRoot(sum, stack.level(stack.topLevel()));
+  sum.addRoot(indexCodelengthOf(stack));
   return sum.total();
 }
 

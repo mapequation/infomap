@@ -8,9 +8,9 @@
  ******************************************************************************/
 
 #include "ProgramInterface.h"
+#include "ShellCompletion.h"
 #include "../utils/Features.h"
 #include "../utils/InfomapError.h"
-#include "ShellCompletion.h"
 #include "../utils/Log.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
@@ -19,6 +19,7 @@
 #include <iomanip>
 #include <algorithm>
 #include <map>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 

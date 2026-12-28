@@ -15,7 +15,6 @@
 
 #include <vector>
 #include <map>
-#include <limits>
 #include <utility>
 #include <algorithm>
 #include <numeric>
@@ -368,7 +367,7 @@ void MemMapEquation::consolidateModules(std::vector<InfoNode*>& modules)
     for (unsigned int j = 0; j < modToMemNodes.size(); ++j) {
       // Sorted strictly increasing module ids guarantee no (module, phys) duplicates
       if (j > 0 && modToMemNodes[j].module <= modToMemNodes[j - 1].module)
-        throw std::domain_error("[InfomapGreedy::consolidateModules] Error updating physical nodes: duplication error");
+        throw std::domain_error("MemMapEquation::consolidateModules(): a physical node is in a module more than once");
 
       modules[modToMemNodes[j].module]->physicalNodes.emplace_back(i, modToMemNodes[j].sumFlow);
     }

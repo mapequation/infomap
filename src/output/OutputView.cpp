@@ -83,7 +83,10 @@ std::vector<unsigned int> OutputView::multilevelModules(unsigned int numModuleLe
 
 void OutputView::forEachTreeNode(const TreeCallback& callback)
 {
-  const auto visit = [&](const auto& it) { callback(treeRow(*it, it.depth())); };
+  const auto visit = [&](const auto& it) {
+    const InfoNode& node = *it;
+    callback({ node, it.depth(), node.stateId, node.physicalId, node.data.flow });
+  };
   if (isHigherOrderPhysicalLevel())
     visitNodes(InfomapIteratorPhysical(&m_result.root(), 1), visit);
   else
@@ -124,11 +127,6 @@ OutputLeafRow OutputView::leafRow(const InfoNode& node,
                                   double modularCentrality) const
 {
   return { node, path, moduleId, modularCentrality, node.stateId, node.physicalId, node.layerId, node.data.flow, nodeName(node) };
-}
-
-OutputTreeRow OutputView::treeRow(const InfoNode& node, unsigned int depth) const
-{
-  return { node, depth, node.stateId, node.physicalId, node.data.flow };
 }
 
 std::string OutputView::nodeName(const InfoNode& node) const

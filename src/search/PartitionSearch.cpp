@@ -174,7 +174,6 @@ std::vector<unsigned int> PartitionSearch::noiseTopModules() const
 double PartitionSearch::calcCodelengthOnTree(InfoNode& root, bool includeRoot) const
 {
   double totalCodelength = 0.0;
-  // Calculate enter/exit flow (assuming 0 by default)
   for (InfoNode& module : root.modules()) {
     if (!includeRoot && module.isRoot())
       continue;

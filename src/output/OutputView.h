@@ -89,7 +89,6 @@ private:
                         const std::vector<unsigned int>& path,
                         unsigned int moduleId,
                         double modularCentrality) const;
-  OutputTreeRow treeRow(const InfoNode& node, unsigned int depth) const;
   std::string nodeName(const InfoNode& node) const;
 
   PartitionResult m_result;

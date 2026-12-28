@@ -14,7 +14,6 @@
 #include "../utils/Console.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
-#include "../utils/formatters.h"
 
 #include <string>
 
@@ -153,7 +152,8 @@ void warnAboutDuplicateIds(const DuplicateClusterIds& duplicates, const Config& 
 
   const bool fromFile = !config.clusterDataFile.empty();
   const auto source = fromFile ? fmt::format(FMT_STRING("'{}'"), config.clusterDataFile) : std::string("the initial partition");
-  const auto idPhrase = duplicates.ids == 1 ? "id appears" : "ids appear";
+  const auto* idPhrase = duplicates.ids == 1 ? "id appears" : "ids appear";
+  const auto* rowPhrase = duplicates.rows == 1 ? "row" : "rows";
 
   if (!duplicates.anyConflicting()) {
     // Every repeat agrees on the module, so no row replaces another and the reader
@@ -166,7 +166,7 @@ void warnAboutDuplicateIds(const DuplicateClusterIds& duplicates, const Config& 
                   idPhrase,
                   source,
                   duplicates.rows,
-                  duplicates.rows == 1 ? "row" : "rows");
+                  rowPhrase);
     return;
   }
 
@@ -189,10 +189,10 @@ void warnAboutDuplicateIds(const DuplicateClusterIds& duplicates, const Config& 
   Console::warn(0,
                 "{} node {} more than once in {}: {} repeated {}, {} of which changed an id's module, and node {} alone has {} rows. {}",
                 duplicates.ids,
-                duplicates.ids == 1 ? "id appears" : "ids appear",
+                idPhrase,
                 source,
                 duplicates.rows,
-                duplicates.rows == 1 ? "row" : "rows",
+                rowPhrase,
                 duplicates.conflictingRows,
                 duplicates.exampleId,
                 duplicates.maxRowsForOneId,

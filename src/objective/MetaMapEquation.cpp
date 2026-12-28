@@ -16,7 +16,6 @@
 #include <memory>
 #include <numeric>
 #include <vector>
-#include <utility>
 
 namespace infomap {
 
@@ -46,7 +45,6 @@ void MetaMapEquation::print(std::ostream& out) const
 void MetaMapEquation::init(const Config& config)
 {
   Base::init(config);
-  numMetaDataDimensions = config.numMetaDataDimensions;
   metaDataRate = config.metaDataRate;
   weightByFlow = !config.unweightedMetaData;
 }

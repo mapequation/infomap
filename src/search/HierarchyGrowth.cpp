@@ -10,28 +10,12 @@
 #include "HierarchyGrowth.h"
 #include "ColumnarProblem.h"
 #include "StackScorer.h"
-#include "../utils/infomath.h"
+#include "../objective/StackCodelength.h"
 
 #include <cstdlib>
 #include <utility>
 
 namespace infomap {
-
-namespace {
-
-  // Of the root, with the top modules in it
-  double indexCodelengthOf(const ColumnarStack& stack)
-  {
-    using infomath::plogp;
-    double sumEnter = 0.0, sumEnterLogEnter = 0.0;
-    for (const double enter : stack.level(stack.topLevel()).enter) {
-      sumEnter += enter;
-      sumEnterLogEnter += plogp(enter);
-    }
-    return plogp(sumEnter) - sumEnterLogEnter;
-  }
-
-} // namespace
 
 HierarchyPartition HierarchyGrowth::growBest(std::initializer_list<unsigned int> maxPasses)
 {

@@ -48,9 +48,7 @@ struct FlowData {
 };
 
 struct DeltaFlow {
-  // module and count grouped so the two 4-byte fields pack into one 8-byte slot
   unsigned int module = 0;
-  unsigned int count = 0;
   double deltaExit = 0.0;
   double deltaEnter = 0.0;
 
@@ -71,7 +69,6 @@ struct DeltaFlow {
     module = other.module;
     deltaExit += other.deltaExit;
     deltaEnter += other.deltaEnter;
-    ++count;
     return *this;
   }
 
@@ -80,7 +77,6 @@ struct DeltaFlow {
     module = 0;
     deltaExit = 0.0;
     deltaEnter = 0.0;
-    count = 0;
   }
 };
 
