@@ -12,7 +12,6 @@
 #include "SearchLog.h"
 #include "SubPartition.h"
 #include "../utils/Console.h"
-#include "../utils/infomath.h"
 
 #include <algorithm>
 #include <iterator>
@@ -127,6 +126,7 @@ namespace {
     // cost of the codewords lifted. So this is never below the gain, save for rounding.
     double calcUpperBoundOfGain(const InfoNode& module)
     {
+      const MapEquationBase& objective = m_search.objective();
       const InfoNode& parent = *module.parent();
       auto known = m_codewordUse.find(&parent);
       if (known == m_codewordUse.end())
@@ -136,9 +136,9 @@ namespace {
       double sumEnterLogEnter = 0.0;
       for (const InfoNode& child : module) {
         useAfter += child.data.enterFlow;
-        sumEnterLogEnter += infomath::plogp(child.data.enterFlow);
+        sumEnterLogEnter += objective.plogpOfEnterFlow(child.data);
       }
-      const double parentDelta = infomath::plogp(useAfter) - infomath::plogp(useBefore) + infomath::plogp(module.data.enterFlow) - sumEnterLogEnter;
+      const double parentDelta = objective.plogpOfCodewordUse(useAfter) - objective.plogpOfCodewordUse(useBefore) + objective.plogpOfEnterFlow(module.data) - sumEnterLogEnter;
       return module.codelength - parentDelta;
     }
 
