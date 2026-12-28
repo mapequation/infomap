@@ -136,7 +136,7 @@ def test_graph_adapters_hand_over_nodes_and_links_in_one_call_each(
 
         return spy
 
-    for name in ("addNode", "addNodes", "addLink", "addLinks", "addLinksFromNumpy2D"):
+    for name in ("addNodes", "addLink", "addLinks", "addLinksFromNumpy2D"):
         call = getattr(EngineNetwork, name)
         monkeypatch.setattr(EngineNetwork, name, counted(name, call))
 

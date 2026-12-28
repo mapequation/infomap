@@ -478,7 +478,7 @@ class Result(_ResultWritersMixin):
     def _tree_iterator(core, level: int, states: bool):
         """Mirror :meth:`Infomap.get_tree`: physical tree for higher-order
         networks unless ``states`` is requested."""
-        if core.getConfig().haveMemory() and not states:
+        if core.haveMemory() and not states:
             return core.iterTreePhysical(level)
         return core.iterTree(level)
 

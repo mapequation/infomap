@@ -1,48 +1,44 @@
 # The result accessors read each result with one SWIG call. get_modules(),
 # get_multilevel_modules(), get_names() and get_state_names() call the C++
 # functions Python calls, so these tests assert the values Python gives for
-# the same networks and options. get_nodes() is held to the per-node tree walk
-# it replaced: the same SWIG iterators, stepped one node at a time from R.
+# the same networks and options. get_nodes() is held to the .tree file that the
+# engine writes: one row per node with its path, in the order of the tree.
 
-swig_of <- function(im) im$.__enclos_env__$private$.swig
+tree_nodes <- function(im, level, states) {
+  file <- tempfile(fileext = ".tree")
+  im$write_tree(file, states = states)
+  lines <- readLines(file)
+  columns <- strsplit(
+    sub("^# ", "", grep("^# path ", lines, value = TRUE)),
+    " "
+  )
+  rows <- utils::read.table(text = lines, col.names = columns[[1L]])
 
-walk_nodes <- function(im, level, states) {
-  sw <- swig_of(im)
-  it <- if (im$have_memory && !states) {
-    sw$iterTreePhysical(level)
-  } else {
-    sw$iterLeafNodes(level)
-  }
-  rows <- list()
-  while (!it$isEnd()) {
-    if (it$isLeaf()) {
-      rows[[length(rows) + 1L]] <- list(
-        state_id = as.integer(it$stateId),
-        node_id = as.integer(it$physicalId),
-        module_id = as.integer(it$moduleId()),
-        flow = as.numeric(it$data$flow),
-        layer_id = as.integer(it$layerId)
-      )
-    }
-    it$stepForward()
-  }
-  columns <- c("state_id", "node_id", "module_id", "flow")
-  if (im$have_memory) {
-    columns <- c(columns, "layer_id")
-  }
-  out <- lapply(columns, function(column) unlist(lapply(rows, `[[`, column)))
-  names(out) <- columns
-  out
+  # A node's module on a level is the first `level` steps of its path, or all
+  # of them where the branch ends above it. Modules are numbered in tree order.
+  modules <- vapply(
+    strsplit(rows$path, ":"),
+    function(path) {
+      depth <- length(path) - 1L
+      depth <- if (level < 0L) depth else min(level, depth)
+      paste(path[seq_len(depth)], collapse = ":")
+    },
+    character(1L)
+  )
+  rows$module_id <- match(modules, unique(modules))
+  rows
 }
 
-expect_nodes_match_walk <- function(im) {
+expect_nodes_match_tree <- function(im) {
   levels <- unique(c(1L, -1L, seq_len(im$num_levels)))
   for (states in c(TRUE, FALSE)) {
     for (level in levels) {
-      expect_identical(
-        im$get_nodes(level, states),
-        walk_nodes(im, level, states)
-      )
+      nodes <- im$get_nodes(level, states)
+      expected <- tree_nodes(im, level, states)
+      columns <- intersect(names(nodes), names(expected))
+      expect_true(all(c("node_id", "module_id", "flow") %in% columns))
+      # The file has six digits of the flow.
+      expect_equal(nodes[columns], as.list(expected[columns]), tolerance = 1e-5)
     }
   }
   df <- as.data.frame(im)
@@ -170,7 +166,7 @@ test_that("modules match Python on a multilevel network", {
   )
   expect_identical(multilevel, Map(c, as.list(top), as.list(bottom)))
   expect_identical(im$multilevel_modules, multilevel)
-  expect_nodes_match_walk(im)
+  expect_nodes_match_tree(im)
 })
 
 test_that("names match Python before and after run()", {
@@ -190,7 +186,7 @@ test_that("names match Python before and after run()", {
   im$run()
   expect_identical(im$get_names(), named)
   expect_identical(im$names, named)
-  expect_nodes_match_walk(im)
+  expect_nodes_match_tree(im)
 })
 
 test_that("results before run() match Python", {
@@ -198,7 +194,10 @@ test_that("results before run() match Python", {
   im <- Infomap(silent = TRUE)
   im$add_links(list(c(1, 2)))
   for (states in c(TRUE, FALSE)) {
-    expect_identical(im$get_nodes(1L, states), walk_nodes(im, 1L, states))
+    expect_identical(
+      im$get_nodes(1L, states),
+      list(state_id = 0L, node_id = 0L, module_id = 1L, flow = 0)
+    )
   }
   expect_identical(im$get_modules(), c("0" = 1L))
   expect_identical(im$num_levels, 0L)
@@ -239,7 +238,7 @@ test_that("a state network's results match Python", {
     higher_order_multilevel_error,
     fixed = TRUE
   )
-  expect_nodes_match_walk(im)
+  expect_nodes_match_tree(im)
 
   expect_identical(im$get_state_names(), state_names)
   expect_identical(im$get_state_name(4L), "d_i")
@@ -279,7 +278,7 @@ test_that("a multilayer network's modules are keyed by state id", {
       as.character(sort(states$state_id))
     ]
   )
-  expect_nodes_match_walk(im)
+  expect_nodes_match_tree(im)
   expect_true("layer_id" %in% names(as.data.frame(im)))
 })
 

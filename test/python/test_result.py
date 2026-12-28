@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import gc
+import re
 import weakref
 
 import pytest
@@ -27,16 +28,6 @@ def test_get_node_data_single_traversal_matches_get_modules():
     nd = im._core.get_node_data(1, False)
     by_node = dict(zip(list(nd.node_id), list(nd.module_id), strict=True))
     assert by_node == im.get_modules(1, False)
-
-
-@pytest.mark.fast
-def test_get_node_data_camelcase_swig_accessor_still_works():
-    im = _two_triangles()
-    im.run()
-    nd = im._core.getNodeData(1, False)
-    assert dict(
-        zip(list(nd.node_id), list(nd.module_id), strict=True)
-    ) == im.get_modules(1, False)
 
 
 @pytest.mark.fast
@@ -774,12 +765,23 @@ def test_provenance_hashes_the_content_that_was_read(tmp_path):
 @pytest.mark.parametrize(
     "dataset", ["two_triangles", "states", "multilayer", "bipartite"]
 )
-def test_links_come_ordered_by_id_with_the_engine_values(dataset, data):
+def test_links_come_ordered_by_id_with_the_engine_values(tmp_path, dataset, data):
     # A multilayer network without inter links stores its relax links compactly,
     # not in id order.
-    result = getattr(datasets, dataset)().run(seed=1)
+    im = getattr(datasets, dataset)()
+    result = im.run(seed=1)
 
-    expected = result._engine._core.getLinks(data == "flow")
+    # The engine writes the same links to its network files.
+    path = tmp_path / "links.net"
+    if data == "flow":
+        im.write_pajek(path, flow=True)
+    else:
+        im.write_state_network(path)
+    section = re.split(r"\*(?:Links|Edges|Arcs)\n", path.read_text())[1]
+    rows = [row.split() for row in section.splitlines() if row[0] != "#"]
+    expected = {(int(row[0]), int(row[1])): float(row[2]) for row in rows}
 
     links = list(result.links(data=data))
-    assert links == [(*pair, value) for pair, value in sorted(expected.items())]
+    assert [link[:2] for link in links] == sorted(expected)
+    values = [link[2] for link in links]
+    assert values == pytest.approx([expected[link[:2]] for link in links], rel=1e-5)

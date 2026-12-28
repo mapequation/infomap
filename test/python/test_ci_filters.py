@@ -5,19 +5,16 @@
 pattern in its own lane's filter therefore does not merely run less often --
 it never runs, and the required check goes green with nothing verified.
 
-Two gates own files outside the lane that hosts them, which is what these tests
-pin:
+Two gates depend on that, which is what these tests pin:
 
 - the Python SWIG freshness gate (`_python-package.yml`, keyed off the
-  `python-swig` filter) regenerates the wrapper from the headers the SWIG
-  interface `%include`s;
+  `python-swig` filter) regenerates the wrapper from `interfaces/swig`, and the
+  files there may not read a header the filter does not name;
 - the binding-option freshness gate (`make test-binding-options-freshness`,
   invoked only from `_js-package.yml`, keyed off the `javascript` filter) owns
-  generated artifacts under `interfaces/python` and `interfaces/R`.
-
-Both lists are derived here from their real sources rather than duplicated, so a
-new `%include` or a new generated artifact fails this test instead of silently
-widening the hole.
+  generated artifacts under `interfaces/python` and `interfaces/R`. The list is
+  derived from the generator, so a new artifact fails this test instead of
+  silently widening the hole.
 """
 
 from __future__ import annotations
@@ -86,19 +83,6 @@ def _uncovered(paths: list[str], patterns: list[str]) -> list[str]:
     return [path for path in paths if not any(r.match(path) for r in compiled)]
 
 
-def _swig_included_headers() -> list[str]:
-    if not SWIG_INTERFACE_DIR.is_dir():
-        pytest.skip("SWIG interface files not available in this layout")
-    include = re.compile(r'^\s*%include\s+"(src/[^"]+)"', re.MULTILINE)
-    found = {
-        match.group(1)
-        for path in sorted(SWIG_INTERFACE_DIR.glob("*.i"))
-        for match in include.finditer(path.read_text())
-    }
-    assert found, "no %include of a src/ header found; the parser or layout changed"
-    return sorted(found)
-
-
 def _binding_option_artifacts() -> list[str]:
     """The tracked outputs of scripts/generate_binding_options.py.
 
@@ -113,26 +97,31 @@ def _binding_option_artifacts() -> list[str]:
     return sorted(set(found))
 
 
-def test_swig_wrapped_headers_trigger_the_swig_freshness_filter(filters):
-    """A header SWIG wraps must fire `python-swig`, or the gate never runs.
+def test_swig_reads_no_header_of_the_engine():
+    """Interface files declare what the bindings expose, and include no src/ header.
 
-    ci.yml derives `run-swig-freshness` from this filter, so a header edit that
-    matches nothing here leaves the generated wrapper unchecked.
+    A header that SWIG reads puts every public function in it into the bindings.
+    It would also have to fire `python-swig`: ci.yml derives `run-swig-freshness`
+    from that filter, which names the interface files and no header.
     """
-    headers = _swig_included_headers()
-    uncovered = _uncovered(headers, filters["python-swig"])
-    assert not uncovered, (
-        "these headers are wrapped by SWIG but match no python-swig pattern, so the "
-        f"freshness gate is skipped when they change: {uncovered}"
+    if not SWIG_INTERFACE_DIR.is_dir():
+        pytest.skip("SWIG interface files not available in this layout")
+    include = re.compile(r'^\s*%(?:include|import)\s+"(src/[^"]+)"', re.MULTILINE)
+    read = {
+        path.name: include.findall(path.read_text())
+        for path in sorted(SWIG_INTERFACE_DIR.glob("*.i"))
+    }
+    assert "Infomap.i" in read
+    assert not any(read.values()), (
+        f"declare these in the interface file instead: {read}"
     )
 
 
 def test_every_swig_interface_file_is_included_from_infomap_i():
     """Each interface file must be part of the bindings SWIG generates.
 
-    The generators run SWIG on Infomap.i only, and the header list above is
-    read from every *.i file here. A file that Infomap.i never reaches wraps
-    nothing, yet its headers would still be listed in the `python-swig` filter.
+    The generators run SWIG on Infomap.i only, so a file that it never reaches
+    wraps nothing.
     """
     if not SWIG_INTERFACE_DIR.is_dir():
         pytest.skip("SWIG interface files not available in this layout")

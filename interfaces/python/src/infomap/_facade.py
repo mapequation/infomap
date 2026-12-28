@@ -1417,7 +1417,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         """
         try:
             self._input.addLink(source_id, target_id, weight)
-        except TypeError:
+        except (TypeError, OverflowError):
             explained = _link_type_error(
                 "link", ((source_id,), (target_id,)), (weight,)
             )

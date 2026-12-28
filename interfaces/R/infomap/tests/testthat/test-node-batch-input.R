@@ -1,127 +1,112 @@
 # The node methods hand the engine whole columns; the network must be the one
-# the engine's scalar setters build, called once per node in input order.
-
-.swig_of <- function(im) im$.__enclos_env__$private$.swig
+# that adding the rows one at a time in input order means: a later name or
+# weight of a node replaces an earlier one, and a row without one leaves it alone.
 
 .node_snapshot <- function(im) {
   im$run(no_infomap = TRUE, use_node_weights_as_flow = TRUE, silent = TRUE)
   nodes <- as.data.frame(
     im$get_nodes(states = TRUE)[c("state_id", "node_id", "flow")]
   )
+  nodes <- nodes[order(nodes$state_id), ]
+  rownames(nodes) <- NULL
+  list(names = im$get_names(), nodes = nodes)
+}
+
+# A node without a weight has weight 1.
+.expected_nodes <- function(names, state_id, weight, node_id = state_id) {
   list(
-    num_nodes = im$num_nodes,
-    names = im$get_names(),
-    state_names = im$get_state_names(),
-    nodes = nodes[order(nodes$state_id), ]
+    names = names,
+    nodes = data.frame(
+      state_id = as.integer(state_id),
+      node_id = as.integer(node_id),
+      flow = weight / sum(weight)
+    )
   )
 }
 
-# rows: list of list(node_id, name or NULL, weight or NULL)
-.scalar_add_nodes <- function(im, rows) {
-  swig <- .swig_of(im)
-  for (row in rows) {
-    id <- as.integer(row[[1L]])
-    name <- row[[2L]]
-    weight <- row[[3L]]
-    if (!is.null(name) && !is.null(weight)) {
-      swig$addNode(id, name, weight)
-    } else if (!is.null(name)) {
-      swig$addNode(id, name)
-    } else if (!is.null(weight)) {
-      swig$addNode(id, weight)
-    } else {
-      swig$addNode(id)
-    }
-  }
-}
+mixed_rows <- list(
+  list(1, "a", 0.5),
+  2,
+  list(1, teleportation_weight = 2.5),
+  c(3, "", "3"),
+  list(1, "d"),
+  list(3, "e")
+)
+mixed_nodes <- .expected_nodes(c("1" = "d", "3" = "e"), 1:3, c(2.5, 1, 3))
 
 node_cases <- list(
   plain = list(
     input = list(1, 2, 3),
-    rows = list(list(1, NULL, NULL), list(2, NULL, NULL), list(3, NULL, NULL))
+    expected = .expected_nodes(
+      stats::setNames(character(), character()),
+      1:3,
+      c(1, 1, 1)
+    )
   ),
   named_with_repeats = list(
     input = list(list(1, "a"), list(2, "b"), list(1, "c")),
-    rows = list(list(1, "a", NULL), list(2, "b", NULL), list(1, "c", NULL))
+    expected = .expected_nodes(c("1" = "c", "2" = "b"), 1:2, c(1, 1))
   ),
-  # Mixed rows: a later row without a name or weight must not clear one.
-  mixed = list(
-    input = list(
-      list(1, "a", 0.5),
-      2,
-      list(1, teleportation_weight = 2.5),
-      c(3, "", "3"),
-      list(1, "d"),
-      list(3, "e")
-    ),
-    rows = list(
-      list(1, "a", 0.5),
-      list(2, NULL, NULL),
-      list(1, NULL, 2.5),
-      list(3, "", 3),
-      list(1, "d", NULL),
-      list(3, "e", NULL)
-    )
-  ),
+  mixed = list(input = mixed_rows, expected = mixed_nodes),
   named_mapping = list(
     input = list("1" = "a", "2" = list("b", 2), "3" = 7),
-    rows = list(list(1, "a", NULL), list(2, "b", 2), list(3, "7", NULL))
+    expected = .expected_nodes(
+      c("1" = "a", "2" = "b", "3" = "7"),
+      1:3,
+      c(1, 2, 1)
+    )
   )
 )
 
 for (case_name in names(node_cases)) {
-  test_that(sprintf("add_nodes builds the scalar network: %s", case_name), {
+  test_that(sprintf("add_nodes reads the rows in order: %s", case_name), {
     case <- node_cases[[case_name]]
-    batch <- Infomap(silent = TRUE)
-    batch$add_nodes(case$input)
-    scalar <- Infomap(silent = TRUE)
-    .scalar_add_nodes(scalar, case$rows)
-    expect_equal(.node_snapshot(batch), .node_snapshot(scalar))
+    im <- Infomap(silent = TRUE)
+    im$add_nodes(case$input)
+    expect_equal(.node_snapshot(im), case$expected)
   })
 }
 
-test_that("add_node builds the scalar network", {
-  rows <- node_cases$mixed$rows
-  single <- Infomap(silent = TRUE)
-  for (row in rows) {
-    single$add_node(row[[1L]], row[[2L]], row[[3L]])
-  }
-  scalar <- Infomap(silent = TRUE)
-  .scalar_add_nodes(scalar, rows)
-  expect_equal(.node_snapshot(single), .node_snapshot(scalar))
+test_that("add_node reads the rows in order", {
+  im <- Infomap(silent = TRUE)
+  im$add_node(1, "a", 0.5)
+  im$add_node(2)
+  im$add_node(1, teleportation_weight = 2.5)
+  im$add_node(3, "", 3)
+  im$add_node(1, "d")
+  im$add_node(3, "e")
+  expect_equal(.node_snapshot(im), mixed_nodes)
 })
 
-test_that("add_state_nodes builds the scalar network", {
-  batch <- Infomap(silent = TRUE)
-  batch$set_names(list("1" = "A", "2" = "B"))
-  # Mixed rows: a later row without a name or weight must not clear one.
-  batch$add_state_nodes(list(
+test_that("add_state_nodes reads the rows in order", {
+  im <- Infomap(silent = TRUE)
+  im$set_names(list("1" = "A", "2" = "B"))
+  im$add_state_nodes(list(
     c(10, 1),
     list(11, 1, "x"),
     list(10, 2, "y", 2),
     list(20, 2, teleportation_weight = 0.5),
     list(23, 1, "u", 1.5)
   ))
-  batch$add_state_nodes(list("21" = 3, "24" = 1))
-  batch$add_state_node(22, 3, name = "z", teleportation_weight = 0.25)
-  scalar <- Infomap(silent = TRUE)
-  swig <- .swig_of(scalar)
-  swig$addName(1L, "A")
-  swig$addName(2L, "B")
-  swig$addStateNode(10L, 1L)
-  swig$addStateNode(11L, 1L, "x")
-  swig$addStateNode(10L, 2L, "y", 2)
-  swig$addStateNode(20L, 2L, 0.5)
-  swig$addStateNode(23L, 1L, "u", 1.5)
-  swig$addStateNode(21L, 3L)
-  swig$addStateNode(24L, 1L)
-  swig$addStateNode(22L, 3L, "z", 0.25)
-  expect_equal(.node_snapshot(batch), .node_snapshot(scalar))
-  expect_identical(batch$get_state_name(11L), "x")
-  expect_true(.swig_of(batch)$network()$haveStateNodeWeights())
+  im$add_state_nodes(list("21" = 3, "24" = 1))
+  im$add_state_node(22, 3, name = "z", teleportation_weight = 0.25)
+  # A state node keeps its first physical node and name, and its last weight.
+  expect_equal(
+    .node_snapshot(im),
+    .expected_nodes(
+      c("1" = "A", "2" = "B"),
+      state_id = c(10, 11, 20, 21, 22, 23, 24),
+      weight = c(2, 1, 0.5, 1, 0.25, 1.5, 1),
+      node_id = c(1, 1, 2, 3, 3, 1, 1)
+    )
+  )
+  expect_identical(
+    im$get_state_names(),
+    c("11" = "x", "22" = "z", "23" = "u")
+  )
 })
 
-test_that("set_names keeps the first name, like the scalar setter", {
+test_that("set_names keeps the first name", {
   batch <- Infomap(silent = TRUE)
   batch$set_names(list(c(1, "a"), list(2, NULL), list(1, "b")))
   batch$set_names(list("3" = "c"))

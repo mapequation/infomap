@@ -19,7 +19,7 @@ def test_core_forwards_unknown_attributes_to_swig():
     core = Core("--silent --no-file-output", network_input)
     # addLink/codelength are SWIG methods; they must be reachable through
     # NetworkInput and Core.
-    network_input.addLink(0, 1)
+    network_input.addLink(0, 1, 1.0)
     core.run("")
     assert core.codelength() >= 0.0
 

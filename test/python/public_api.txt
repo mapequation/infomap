@@ -1,61 +1,15 @@
-infomap.InfoNode.addOutEdge: function (self, target, flow)
-infomap.InfoNode.calculatePath: function (self)
-infomap.InfoNode.childDegree: function (self)
-infomap.InfoNode.childIndex: function (self)
 infomap.InfoNode.child_degree: attribute
-infomap.InfoNode.codelength: attribute
-infomap.InfoNode.collapseChildren: function (self)
-infomap.InfoNode.dangling: attribute
 infomap.InfoNode.data: attribute
-infomap.InfoNode.degree: function (self)
-infomap.InfoNode.deleteChildren: function (self)
-infomap.InfoNode.depth: function (self)
-infomap.InfoNode.dirty: attribute
-infomap.InfoNode.disposeInfomap: function (self)
-infomap.InfoNode.expandChildren: function (self)
-infomap.InfoNode.firstChild: attribute
-infomap.InfoNode.firstDepthBelow: function (self)
 infomap.InfoNode.flow: attribute
-infomap.InfoNode.getInfomap: function (self, *args)
-infomap.InfoNode.getInfomapRoot: function (self, *args)
-infomap.InfoNode.getMetaData: function (self, dimension=)
 infomap.InfoNode.get_meta_data: function (self, dimension=)
-infomap.InfoNode.id: function (self)
-infomap.InfoNode.inDegree: function (self)
-infomap.InfoNode.index: attribute
-infomap.InfoNode.infomapChildDegree: function (self)
-infomap.InfoNode.initClean: function (self)
-infomap.InfoNode.isDangling: function (self)
-infomap.InfoNode.isFirst: function (self)
-infomap.InfoNode.isLast: function (self)
-infomap.InfoNode.isLeaf: function (self)
-infomap.InfoNode.isLeafModule: function (self)
-infomap.InfoNode.isRoot: function (self)
 infomap.InfoNode.is_leaf: attribute
 infomap.InfoNode.is_leaf_module: attribute
 infomap.InfoNode.is_root: attribute
-infomap.InfoNode.lastChild: attribute
-infomap.InfoNode.layerId: attribute
 infomap.InfoNode.layer_id: attribute
 infomap.InfoNode.meta_data: attribute
-infomap.InfoNode.next: attribute
 infomap.InfoNode.node_id: attribute
-infomap.InfoNode.numLeafMembers: function (self)
-infomap.InfoNode.numPhysicalNodes: function (self)
-infomap.InfoNode.outDegree: function (self)
-infomap.InfoNode.owner: attribute
-infomap.InfoNode.parent: attribute
-infomap.InfoNode.physicalId: attribute
-infomap.InfoNode.previous: attribute
-infomap.InfoNode.replaceChildrenWithGrandChildren: function (self)
-infomap.InfoNode.replaceChildrenWithOneNode: function (self)
-infomap.InfoNode.replaceWithChildren: function (self)
-infomap.InfoNode.reserveEdges: function (self, numOutEdges, numInEdges)
-infomap.InfoNode.setNumLeafNodes: function (self, value)
-infomap.InfoNode.sortChildrenOnFlow: function (self, recurse=)
-infomap.InfoNode.stateId: attribute
-infomap.InfoNode.stateNodes: attribute
 infomap.InfoNode.state_id: attribute
+infomap.InfoNode.state_nodes: attribute
 infomap.InfoNode.thisown: attribute
 infomap.InfoNode: class
 infomap.Infomap.add_edge_index: function (self, edge_index, edge_weight=, num_nodes=, directed=, node_ids=)
@@ -145,311 +99,58 @@ infomap.Infomap.write_state_network: function (self, filename)
 infomap.Infomap.write_tree: function (self, filename, states=)
 infomap.Infomap: class
 infomap.InfomapError: class
-infomap.InfomapIterator.addOutEdge: function (self, target, flow)
-infomap.InfomapIterator.calculatePath: function (self)
-infomap.InfomapIterator.childDegree: function (self)
-infomap.InfomapIterator.childIndex: function (self)
 infomap.InfomapIterator.child_index: attribute
-infomap.InfomapIterator.codelength: attribute
-infomap.InfomapIterator.collapseChildren: function (self)
 infomap.InfomapIterator.copy: function (self)
-infomap.InfomapIterator.current: function (self, *args)
-infomap.InfomapIterator.dangling: attribute
-infomap.InfomapIterator.data: attribute
-infomap.InfomapIterator.degree: function (self)
-infomap.InfomapIterator.deleteChildren: function (self)
+infomap.InfomapIterator.current: function (self)
 infomap.InfomapIterator.depth: attribute
-infomap.InfomapIterator.dirty: attribute
-infomap.InfomapIterator.disposeInfomap: function (self)
-infomap.InfomapIterator.expandChildren: function (self)
-infomap.InfomapIterator.firstChild: attribute
-infomap.InfomapIterator.firstDepthBelow: function (self)
-infomap.InfomapIterator.getInfomap: function (self, *args)
-infomap.InfomapIterator.getInfomapRoot: function (self, *args)
-infomap.InfomapIterator.getMetaData: function (self, dimension=)
-infomap.InfomapIterator.id: function (self)
-infomap.InfomapIterator.inDegree: function (self)
-infomap.InfomapIterator.index: attribute
-infomap.InfomapIterator.infomapChildDegree: function (self)
-infomap.InfomapIterator.initClean: function (self)
-infomap.InfomapIterator.isDangling: function (self)
 infomap.InfomapIterator.isEnd: function (self)
-infomap.InfomapIterator.isFirst: function (self)
-infomap.InfomapIterator.isLast: function (self)
-infomap.InfomapIterator.isLeaf: function (self)
-infomap.InfomapIterator.isLeafModule: function (self)
-infomap.InfomapIterator.isRoot: function (self)
-infomap.InfomapIterator.lastChild: attribute
-infomap.InfomapIterator.layerId: attribute
-infomap.InfomapIterator.modularCentrality: function (self)
 infomap.InfomapIterator.modular_centrality: attribute
-infomap.InfomapIterator.moduleId: function (self)
-infomap.InfomapIterator.moduleIndex: function (self)
 infomap.InfomapIterator.module_id: attribute
-infomap.InfomapIterator.next: attribute
-infomap.InfomapIterator.numLeafMembers: function (self)
-infomap.InfomapIterator.numPhysicalNodes: function (self)
-infomap.InfomapIterator.outDegree: function (self)
-infomap.InfomapIterator.owner: attribute
-infomap.InfomapIterator.parent: attribute
 infomap.InfomapIterator.path: attribute
-infomap.InfomapIterator.physicalId: attribute
-infomap.InfomapIterator.previous: attribute
-infomap.InfomapIterator.replaceChildrenWithGrandChildren: function (self)
-infomap.InfomapIterator.replaceChildrenWithOneNode: function (self)
-infomap.InfomapIterator.replaceWithChildren: function (self)
-infomap.InfomapIterator.reserveEdges: function (self, numOutEdges, numInEdges)
-infomap.InfomapIterator.setNumLeafNodes: function (self, value)
-infomap.InfomapIterator.sortChildrenOnFlow: function (self, recurse=)
-infomap.InfomapIterator.stateId: attribute
-infomap.InfomapIterator.stateNodes: attribute
 infomap.InfomapIterator.stepForward: function (self)
 infomap.InfomapIterator.thisown: attribute
 infomap.InfomapIterator: class
-infomap.InfomapIteratorPhysical.addOutEdge: function (self, target, flow)
-infomap.InfomapIteratorPhysical.calculatePath: function (self)
-infomap.InfomapIteratorPhysical.childDegree: function (self)
-infomap.InfomapIteratorPhysical.childIndex: function (self)
 infomap.InfomapIteratorPhysical.child_index: attribute
-infomap.InfomapIteratorPhysical.codelength: attribute
-infomap.InfomapIteratorPhysical.collapseChildren: function (self)
 infomap.InfomapIteratorPhysical.copy: function (self)
-infomap.InfomapIteratorPhysical.current: function (self, *args)
-infomap.InfomapIteratorPhysical.dangling: attribute
-infomap.InfomapIteratorPhysical.data: attribute
-infomap.InfomapIteratorPhysical.degree: function (self)
-infomap.InfomapIteratorPhysical.deleteChildren: function (self)
+infomap.InfomapIteratorPhysical.current: function (self)
 infomap.InfomapIteratorPhysical.depth: attribute
-infomap.InfomapIteratorPhysical.dirty: attribute
-infomap.InfomapIteratorPhysical.disposeInfomap: function (self)
-infomap.InfomapIteratorPhysical.expandChildren: function (self)
-infomap.InfomapIteratorPhysical.firstChild: attribute
-infomap.InfomapIteratorPhysical.firstDepthBelow: function (self)
-infomap.InfomapIteratorPhysical.getInfomap: function (self, *args)
-infomap.InfomapIteratorPhysical.getInfomapRoot: function (self, *args)
-infomap.InfomapIteratorPhysical.getMetaData: function (self, dimension=)
-infomap.InfomapIteratorPhysical.id: function (self)
-infomap.InfomapIteratorPhysical.inDegree: function (self)
-infomap.InfomapIteratorPhysical.index: attribute
-infomap.InfomapIteratorPhysical.infomapChildDegree: function (self)
-infomap.InfomapIteratorPhysical.initClean: function (self)
-infomap.InfomapIteratorPhysical.isDangling: function (self)
 infomap.InfomapIteratorPhysical.isEnd: function (self)
-infomap.InfomapIteratorPhysical.isFirst: function (self)
-infomap.InfomapIteratorPhysical.isLast: function (self)
-infomap.InfomapIteratorPhysical.isLeaf: function (self)
-infomap.InfomapIteratorPhysical.isLeafModule: function (self)
-infomap.InfomapIteratorPhysical.isRoot: function (self)
-infomap.InfomapIteratorPhysical.lastChild: attribute
-infomap.InfomapIteratorPhysical.layerId: attribute
-infomap.InfomapIteratorPhysical.modularCentrality: function (self)
 infomap.InfomapIteratorPhysical.modular_centrality: attribute
-infomap.InfomapIteratorPhysical.moduleId: function (self)
-infomap.InfomapIteratorPhysical.moduleIndex: function (self)
 infomap.InfomapIteratorPhysical.module_id: attribute
-infomap.InfomapIteratorPhysical.next: attribute
-infomap.InfomapIteratorPhysical.numLeafMembers: function (self)
-infomap.InfomapIteratorPhysical.numPhysicalNodes: function (self)
-infomap.InfomapIteratorPhysical.outDegree: function (self)
-infomap.InfomapIteratorPhysical.owner: attribute
-infomap.InfomapIteratorPhysical.parent: attribute
 infomap.InfomapIteratorPhysical.path: attribute
-infomap.InfomapIteratorPhysical.physicalId: attribute
-infomap.InfomapIteratorPhysical.previous: attribute
-infomap.InfomapIteratorPhysical.replaceChildrenWithGrandChildren: function (self)
-infomap.InfomapIteratorPhysical.replaceChildrenWithOneNode: function (self)
-infomap.InfomapIteratorPhysical.replaceWithChildren: function (self)
-infomap.InfomapIteratorPhysical.reserveEdges: function (self, numOutEdges, numInEdges)
-infomap.InfomapIteratorPhysical.setNumLeafNodes: function (self, value)
-infomap.InfomapIteratorPhysical.sortChildrenOnFlow: function (self, recurse=)
-infomap.InfomapIteratorPhysical.stateId: attribute
-infomap.InfomapIteratorPhysical.stateNodes: attribute
 infomap.InfomapIteratorPhysical.stepForward: function (self)
 infomap.InfomapIteratorPhysical.thisown: attribute
 infomap.InfomapIteratorPhysical: class
-infomap.InfomapLeafIterator.addOutEdge: function (self, target, flow)
-infomap.InfomapLeafIterator.calculatePath: function (self)
-infomap.InfomapLeafIterator.childDegree: function (self)
-infomap.InfomapLeafIterator.childIndex: function (self)
 infomap.InfomapLeafIterator.child_index: attribute
-infomap.InfomapLeafIterator.codelength: attribute
-infomap.InfomapLeafIterator.collapseChildren: function (self)
 infomap.InfomapLeafIterator.copy: function (self)
-infomap.InfomapLeafIterator.current: function (self, *args)
-infomap.InfomapLeafIterator.dangling: attribute
-infomap.InfomapLeafIterator.data: attribute
-infomap.InfomapLeafIterator.degree: function (self)
-infomap.InfomapLeafIterator.deleteChildren: function (self)
+infomap.InfomapLeafIterator.current: function (self)
 infomap.InfomapLeafIterator.depth: attribute
-infomap.InfomapLeafIterator.dirty: attribute
-infomap.InfomapLeafIterator.disposeInfomap: function (self)
-infomap.InfomapLeafIterator.expandChildren: function (self)
-infomap.InfomapLeafIterator.firstChild: attribute
-infomap.InfomapLeafIterator.firstDepthBelow: function (self)
-infomap.InfomapLeafIterator.getInfomap: function (self, *args)
-infomap.InfomapLeafIterator.getInfomapRoot: function (self, *args)
-infomap.InfomapLeafIterator.getMetaData: function (self, dimension=)
-infomap.InfomapLeafIterator.id: function (self)
-infomap.InfomapLeafIterator.inDegree: function (self)
-infomap.InfomapLeafIterator.index: attribute
-infomap.InfomapLeafIterator.infomapChildDegree: function (self)
-infomap.InfomapLeafIterator.init: function (self)
-infomap.InfomapLeafIterator.initClean: function (self)
-infomap.InfomapLeafIterator.isDangling: function (self)
 infomap.InfomapLeafIterator.isEnd: function (self)
-infomap.InfomapLeafIterator.isFirst: function (self)
-infomap.InfomapLeafIterator.isLast: function (self)
-infomap.InfomapLeafIterator.isLeaf: function (self)
-infomap.InfomapLeafIterator.isLeafModule: function (self)
-infomap.InfomapLeafIterator.isRoot: function (self)
-infomap.InfomapLeafIterator.lastChild: attribute
-infomap.InfomapLeafIterator.layerId: attribute
-infomap.InfomapLeafIterator.modularCentrality: function (self)
 infomap.InfomapLeafIterator.modular_centrality: attribute
-infomap.InfomapLeafIterator.moduleId: function (self)
-infomap.InfomapLeafIterator.moduleIndex: function (self)
 infomap.InfomapLeafIterator.module_id: attribute
-infomap.InfomapLeafIterator.next: attribute
-infomap.InfomapLeafIterator.numLeafMembers: function (self)
-infomap.InfomapLeafIterator.numPhysicalNodes: function (self)
-infomap.InfomapLeafIterator.outDegree: function (self)
-infomap.InfomapLeafIterator.owner: attribute
-infomap.InfomapLeafIterator.parent: attribute
 infomap.InfomapLeafIterator.path: attribute
-infomap.InfomapLeafIterator.physicalId: attribute
-infomap.InfomapLeafIterator.previous: attribute
-infomap.InfomapLeafIterator.replaceChildrenWithGrandChildren: function (self)
-infomap.InfomapLeafIterator.replaceChildrenWithOneNode: function (self)
-infomap.InfomapLeafIterator.replaceWithChildren: function (self)
-infomap.InfomapLeafIterator.reserveEdges: function (self, numOutEdges, numInEdges)
-infomap.InfomapLeafIterator.setNumLeafNodes: function (self, value)
-infomap.InfomapLeafIterator.sortChildrenOnFlow: function (self, recurse=)
-infomap.InfomapLeafIterator.stateId: attribute
-infomap.InfomapLeafIterator.stateNodes: attribute
 infomap.InfomapLeafIterator.stepForward: function (self)
 infomap.InfomapLeafIterator.thisown: attribute
 infomap.InfomapLeafIterator: class
-infomap.InfomapLeafIteratorPhysical.addOutEdge: function (self, target, flow)
-infomap.InfomapLeafIteratorPhysical.calculatePath: function (self)
-infomap.InfomapLeafIteratorPhysical.childDegree: function (self)
-infomap.InfomapLeafIteratorPhysical.childIndex: function (self)
 infomap.InfomapLeafIteratorPhysical.child_index: attribute
-infomap.InfomapLeafIteratorPhysical.codelength: attribute
-infomap.InfomapLeafIteratorPhysical.collapseChildren: function (self)
 infomap.InfomapLeafIteratorPhysical.copy: function (self)
-infomap.InfomapLeafIteratorPhysical.current: function (self, *args)
-infomap.InfomapLeafIteratorPhysical.dangling: attribute
-infomap.InfomapLeafIteratorPhysical.data: attribute
-infomap.InfomapLeafIteratorPhysical.degree: function (self)
-infomap.InfomapLeafIteratorPhysical.deleteChildren: function (self)
+infomap.InfomapLeafIteratorPhysical.current: function (self)
 infomap.InfomapLeafIteratorPhysical.depth: attribute
-infomap.InfomapLeafIteratorPhysical.dirty: attribute
-infomap.InfomapLeafIteratorPhysical.disposeInfomap: function (self)
-infomap.InfomapLeafIteratorPhysical.expandChildren: function (self)
-infomap.InfomapLeafIteratorPhysical.firstChild: attribute
-infomap.InfomapLeafIteratorPhysical.firstDepthBelow: function (self)
-infomap.InfomapLeafIteratorPhysical.getInfomap: function (self, *args)
-infomap.InfomapLeafIteratorPhysical.getInfomapRoot: function (self, *args)
-infomap.InfomapLeafIteratorPhysical.getMetaData: function (self, dimension=)
-infomap.InfomapLeafIteratorPhysical.id: function (self)
-infomap.InfomapLeafIteratorPhysical.inDegree: function (self)
-infomap.InfomapLeafIteratorPhysical.index: attribute
-infomap.InfomapLeafIteratorPhysical.infomapChildDegree: function (self)
-infomap.InfomapLeafIteratorPhysical.init: function (self)
-infomap.InfomapLeafIteratorPhysical.initClean: function (self)
-infomap.InfomapLeafIteratorPhysical.isDangling: function (self)
 infomap.InfomapLeafIteratorPhysical.isEnd: function (self)
-infomap.InfomapLeafIteratorPhysical.isFirst: function (self)
-infomap.InfomapLeafIteratorPhysical.isLast: function (self)
-infomap.InfomapLeafIteratorPhysical.isLeaf: function (self)
-infomap.InfomapLeafIteratorPhysical.isLeafModule: function (self)
-infomap.InfomapLeafIteratorPhysical.isRoot: function (self)
-infomap.InfomapLeafIteratorPhysical.lastChild: attribute
-infomap.InfomapLeafIteratorPhysical.layerId: attribute
-infomap.InfomapLeafIteratorPhysical.modularCentrality: function (self)
 infomap.InfomapLeafIteratorPhysical.modular_centrality: attribute
-infomap.InfomapLeafIteratorPhysical.moduleId: function (self)
-infomap.InfomapLeafIteratorPhysical.moduleIndex: function (self)
 infomap.InfomapLeafIteratorPhysical.module_id: attribute
-infomap.InfomapLeafIteratorPhysical.next: attribute
-infomap.InfomapLeafIteratorPhysical.numLeafMembers: function (self)
-infomap.InfomapLeafIteratorPhysical.numPhysicalNodes: function (self)
-infomap.InfomapLeafIteratorPhysical.outDegree: function (self)
-infomap.InfomapLeafIteratorPhysical.owner: attribute
-infomap.InfomapLeafIteratorPhysical.parent: attribute
 infomap.InfomapLeafIteratorPhysical.path: attribute
-infomap.InfomapLeafIteratorPhysical.physicalId: attribute
-infomap.InfomapLeafIteratorPhysical.previous: attribute
-infomap.InfomapLeafIteratorPhysical.replaceChildrenWithGrandChildren: function (self)
-infomap.InfomapLeafIteratorPhysical.replaceChildrenWithOneNode: function (self)
-infomap.InfomapLeafIteratorPhysical.replaceWithChildren: function (self)
-infomap.InfomapLeafIteratorPhysical.reserveEdges: function (self, numOutEdges, numInEdges)
-infomap.InfomapLeafIteratorPhysical.setNumLeafNodes: function (self, value)
-infomap.InfomapLeafIteratorPhysical.sortChildrenOnFlow: function (self, recurse=)
-infomap.InfomapLeafIteratorPhysical.stateId: attribute
-infomap.InfomapLeafIteratorPhysical.stateNodes: attribute
 infomap.InfomapLeafIteratorPhysical.stepForward: function (self)
 infomap.InfomapLeafIteratorPhysical.thisown: attribute
 infomap.InfomapLeafIteratorPhysical: class
-infomap.InfomapLeafModuleIterator.addOutEdge: function (self, target, flow)
-infomap.InfomapLeafModuleIterator.calculatePath: function (self)
-infomap.InfomapLeafModuleIterator.childDegree: function (self)
-infomap.InfomapLeafModuleIterator.childIndex: function (self)
 infomap.InfomapLeafModuleIterator.child_index: attribute
-infomap.InfomapLeafModuleIterator.codelength: attribute
-infomap.InfomapLeafModuleIterator.collapseChildren: function (self)
 infomap.InfomapLeafModuleIterator.copy: function (self)
-infomap.InfomapLeafModuleIterator.current: function (self, *args)
-infomap.InfomapLeafModuleIterator.dangling: attribute
-infomap.InfomapLeafModuleIterator.data: attribute
-infomap.InfomapLeafModuleIterator.degree: function (self)
-infomap.InfomapLeafModuleIterator.deleteChildren: function (self)
+infomap.InfomapLeafModuleIterator.current: function (self)
 infomap.InfomapLeafModuleIterator.depth: attribute
-infomap.InfomapLeafModuleIterator.dirty: attribute
-infomap.InfomapLeafModuleIterator.disposeInfomap: function (self)
-infomap.InfomapLeafModuleIterator.expandChildren: function (self)
-infomap.InfomapLeafModuleIterator.firstChild: attribute
-infomap.InfomapLeafModuleIterator.firstDepthBelow: function (self)
-infomap.InfomapLeafModuleIterator.getInfomap: function (self, *args)
-infomap.InfomapLeafModuleIterator.getInfomapRoot: function (self, *args)
-infomap.InfomapLeafModuleIterator.getMetaData: function (self, dimension=)
-infomap.InfomapLeafModuleIterator.id: function (self)
-infomap.InfomapLeafModuleIterator.inDegree: function (self)
-infomap.InfomapLeafModuleIterator.index: attribute
-infomap.InfomapLeafModuleIterator.infomapChildDegree: function (self)
-infomap.InfomapLeafModuleIterator.init: function (self)
-infomap.InfomapLeafModuleIterator.initClean: function (self)
-infomap.InfomapLeafModuleIterator.isDangling: function (self)
 infomap.InfomapLeafModuleIterator.isEnd: function (self)
-infomap.InfomapLeafModuleIterator.isFirst: function (self)
-infomap.InfomapLeafModuleIterator.isLast: function (self)
-infomap.InfomapLeafModuleIterator.isLeaf: function (self)
-infomap.InfomapLeafModuleIterator.isLeafModule: function (self)
-infomap.InfomapLeafModuleIterator.isRoot: function (self)
-infomap.InfomapLeafModuleIterator.lastChild: attribute
-infomap.InfomapLeafModuleIterator.layerId: attribute
-infomap.InfomapLeafModuleIterator.modularCentrality: function (self)
 infomap.InfomapLeafModuleIterator.modular_centrality: attribute
-infomap.InfomapLeafModuleIterator.moduleId: function (self)
-infomap.InfomapLeafModuleIterator.moduleIndex: function (self)
 infomap.InfomapLeafModuleIterator.module_id: attribute
-infomap.InfomapLeafModuleIterator.next: attribute
-infomap.InfomapLeafModuleIterator.numLeafMembers: function (self)
-infomap.InfomapLeafModuleIterator.numPhysicalNodes: function (self)
-infomap.InfomapLeafModuleIterator.outDegree: function (self)
-infomap.InfomapLeafModuleIterator.owner: attribute
-infomap.InfomapLeafModuleIterator.parent: attribute
 infomap.InfomapLeafModuleIterator.path: attribute
-infomap.InfomapLeafModuleIterator.physicalId: attribute
-infomap.InfomapLeafModuleIterator.previous: attribute
-infomap.InfomapLeafModuleIterator.replaceChildrenWithGrandChildren: function (self)
-infomap.InfomapLeafModuleIterator.replaceChildrenWithOneNode: function (self)
-infomap.InfomapLeafModuleIterator.replaceWithChildren: function (self)
-infomap.InfomapLeafModuleIterator.reserveEdges: function (self, numOutEdges, numInEdges)
-infomap.InfomapLeafModuleIterator.setNumLeafNodes: function (self, value)
-infomap.InfomapLeafModuleIterator.sortChildrenOnFlow: function (self, recurse=)
-infomap.InfomapLeafModuleIterator.stateId: attribute
-infomap.InfomapLeafModuleIterator.stateNodes: attribute
 infomap.InfomapLeafModuleIterator.stepForward: function (self)
 infomap.InfomapLeafModuleIterator.thisown: attribute
 infomap.InfomapLeafModuleIterator: class

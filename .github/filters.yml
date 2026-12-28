@@ -113,23 +113,8 @@ python-swig:
   - "interfaces/python/src/infomap/_swig.py"
   - "scripts/generate_python_swig.py"
   - "scripts/swig_outputs.py"
-  # The wrapper is generated from these headers, so a change to any of them can
-  # stale interfaces/python/generated/infomap_wrap.cpp and _swig.py. Without them
-  # here this filter never fires on a header edit, ci.yml passes
-  # run-swig-freshness: false, and the gate is skipped on every such PR. Listed
-  # explicitly rather than as src/** so an ordinary C++ change does not pay for
-  # a SWIG regeneration; derived from the %include lines in interfaces/swig/*.i
-  # and kept in sync by test/python/test_ci_filters.py.
-  - "src/Infomap.h"
-  - "src/core/FlowData.h"
-  - "src/core/InfoEdge.h"
-  - "src/core/InfoNode.h"
-  - "src/run/InfomapBase.h"
-  - "src/run/ResultTables.h"
-  - "src/network/StateNetwork.h"
-  - "src/core/iterators/InfomapIterator.h"
-  - "src/config/Config.h"
-  - "src/network/Network.h"
+  # The interface files declare what is wrapped, and SWIG reads no header in src/
+  # (test/python/test_ci_filters.py), so a change there cannot stale the wrapper.
   - ".github/actions/setup-swig/action.yml"
   - ".github/workflows/_python-package.yml"
   - ".github/filters.yml"
