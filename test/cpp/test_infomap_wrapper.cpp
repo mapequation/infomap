@@ -272,6 +272,27 @@ TEST_CASE("Tuning ends when no improvement is too small to accept [fast][core][l
   }
 }
 
+TEST_CASE("The codelength is that of the modules when fine-tuning gains less than the threshold [fast][core][lifecycle]")
+{
+  // The moves behind such a gain are not kept, but the codelength was
+  const std::vector<std::pair<unsigned int, unsigned int>> links { { 2, 1 }, { 3, 0 }, { 3, 2 }, { 5, 1 }, { 5, 2 }, { 5, 3 }, { 6, 2 }, { 6, 3 }, { 6, 4 }, { 6, 5 }, { 8, 2 }, { 8, 7 }, { 9, 3 }, { 9, 8 } };
+  const std::map<unsigned int, unsigned int> start { { 0, 4 }, { 1, 1 }, { 2, 1 }, { 3, 4 }, { 4, 4 }, { 5, 1 }, { 6, 2 }, { 7, 2 }, { 8, 3 }, { 9, 1 } };
+  for (unsigned int seed = 1; seed <= 20; ++seed) {
+    CAPTURE(seed);
+    InfomapWrapper im("--silent --two-level --no-file-output --core-loop-codelength-threshold 1 --seed " + std::to_string(seed));
+    InfomapWrapper given("--silent --no-infomap --no-file-output");
+    for (const auto& link : links) {
+      im.addLink(link.first, link.second);
+      given.addLink(link.first, link.second);
+    }
+    infomap::test::setInitialPartition(im, start);
+    im.run();
+    infomap::test::setInitialPartition(given, im.getModules());
+    given.run();
+    CHECK(im.codelength() == doctest::Approx(given.codelength()).epsilon(1e-9));
+  }
+}
+
 TEST_CASE("A handler that fires only inside the nested super-module run stops the run and unmutes logging [fast][core][lifecycle][crash]")
 {
   // Not --silent: findHierarchicalSuperModules sets Log silent only while the super

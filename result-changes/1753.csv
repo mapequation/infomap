@@ -1,2 +1,3 @@
 version,flags,changes,description,issue,pr
 unreleased,--core-loop-codelength-threshold,error,"With a threshold of 0, a run on a network in several parts could go on forever. It ends.",,1753
+unreleased,--core-loop-codelength-threshold,codelength,"With a threshold far above the default, the codelength could be lower than that of the modules, by a gain below the threshold whose moves were not kept.",,1753

@@ -376,7 +376,8 @@ unsigned int TwoLevelSearch::fineTune()
   m_fineTuned.modules.store(std::move(modules));
   m_fineTuned.isUnsettled = m_search.optimizer().nodesToVisit();
   if (numEffectiveLoops == 0) {
-    m_search.optimizer().restoreConsolidatedOptimizationPointIfNoImprovement();
+    // Also after a gain below the threshold, as the tree does not get the moves behind it
+    m_search.optimizer().restoreConsolidatedOptimizationPointIfNoImprovement(true);
     Log(4) << "Fine-tune didn't improve solution, restoring last.\n";
   } else {
     // Delete existing modules and consolidate fine-tuned modules
