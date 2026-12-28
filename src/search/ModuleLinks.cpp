@@ -90,7 +90,7 @@ void ModuleLinks::sumLinksOnDemand(const std::vector<InfoNode*>& nodes, const Pa
   PartitionSearch::EdgeScratch edgeScratch;
   m_start.assign(m_numModules + 1, 0);
   m_inDegree.assign(m_numModules, 0);
-  m_linksOnDemand.resize(m_numModules);
+  m_isQueued = true;
   for (unsigned int source = 0; source < m_numModules; ++source) {
     links.startRound();
     for (InfoNode* node : rowOf(nodesByModule, nodeStart, source)) {
@@ -100,10 +100,11 @@ void ModuleLinks::sumLinksOnDemand(const std::vector<InfoNode*>& nodes, const Pa
       }
     }
     std::sort(links.begin(), links.end());
-    for (const Link& link : links)
+    for (const Link& link : links) {
       ++m_inDegree[link.target];
+      m_queue.push(link);
+    }
     m_start[source + 1] = m_start[source] + links.size();
-    m_linksOnDemand[source].assign(links.begin(), links.end());
   }
 }
 
@@ -121,16 +122,11 @@ void ModuleLinks::addTo(const std::vector<InfoNode*>& modules)
     if (m_start[m] == m_start[m + 1])
       continue;
     InfoEdge* outEdge = modules[m]->outEdges().begin();
-    const auto addEdges = [&](const auto& links) {
-      for (const Link& link : links) {
-        *outEdge++ = { modules[link.target], link.flow };
-        *nextInEdge[link.target]++ = { modules[m], link.flow };
-      }
-    };
-    if (m_linksOnDemand.empty())
-      addEdges(rowOf(m_links, m_start, m));
-    else
-      addEdges(std::vector<Link>(std::move(m_linksOnDemand[m]))); // Freed here, as the edges take the memory
+    for (const auto k : rowPositions(m_start, m)) {
+      const Link link = m_isQueued ? m_queue.pop() : m_links[k];
+      *outEdge++ = { modules[link.target], link.flow };
+      *nextInEdge[link.target]++ = { modules[m], link.flow };
+    }
   }
 }
 
