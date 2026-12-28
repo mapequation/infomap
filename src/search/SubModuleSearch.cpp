@@ -115,31 +115,70 @@ void SubModuleSearch::searchInParallel(const std::vector<InfoNode*>& modules, co
   // A search takes its random numbers from the seed of the run, so what it finds does not depend
   // on the order. No exception may leave the parallel region: the first is thrown after it.
   std::vector<std::exception_ptr> errors(modules.size());
-  const bool isMain = m_search.isMainSearch();
-  const int numSearches = static_cast<int>(toSearch.size());
+  if (hasIdleThreads()) {
+    spawnSearches(modules, toSearch, searched, errors);
+  } else {
+    const int numSearches = static_cast<int>(toSearch.size());
 #ifdef _OPENMP
-#pragma omp parallel for schedule(dynamic, 1) if (isMain && !omp_in_parallel())
+#pragma omp parallel for schedule(dynamic, 1) if (m_search.isMainSearch() && !omp_in_parallel())
 #endif
-  for (int i = 0; i < numSearches; ++i) {
-    const auto moduleIndex = toSearch[static_cast<std::size_t>(i)];
-    try {
-      if (m_search.isInterruptRequested())
-        continue;
-#ifdef _OPENMP
-      m_search.recordTeamSize(static_cast<unsigned int>(omp_get_num_threads()));
-#endif
-      Log::ScopedMute muteWorker(isMain);
-      auto& module = searched.modules[moduleIndex];
-      prefetchLeafNodes(&searched.leaves[module.start], module.size);
-      module.numSubModules = findSubModules(*modules[moduleIndex], &searched.subModules[module.start]);
-    } catch (...) {
-      errors[moduleIndex] = std::current_exception();
+    for (int i = 0; i < numSearches; ++i) {
+      const auto moduleIndex = toSearch[static_cast<std::size_t>(i)];
+      Log::ScopedMute muteWorker(m_search.isMainSearch());
+      searchModule(*modules[moduleIndex], searched.modules[moduleIndex], searched, errors[moduleIndex]);
     }
   }
   m_search.throwIfInterrupted();
   for (const auto& error : errors) {
     if (error)
       std::rethrow_exception(error);
+  }
+}
+
+// The recursive search has a task for each module. If one of them holds much of the network, the
+// other threads run out of modules long before that task is done.
+bool SubModuleSearch::hasIdleThreads() const
+{
+#ifdef _OPENMP
+  constexpr unsigned int minNodes = 1000;
+  return !m_search.isMainSearch() && m_search.numLeafNodes() >= minNodes && omp_get_num_threads() > 1;
+#else
+  return false;
+#endif
+}
+
+// Does nothing but spawn, as test/tsan.supp hides what ThreadSanitizer reports in here
+void SubModuleSearch::spawnSearches(const std::vector<InfoNode*>& modules, const std::vector<unsigned int>& toSearch, Found& searched, std::vector<std::exception_ptr>& errors) const
+{
+  for (const unsigned int moduleIndex : toSearch) {
+    InfoNode* module = modules[moduleIndex];
+    Module* found = &searched.modules[moduleIndex];
+    std::exception_ptr* error = &errors[moduleIndex];
+#ifdef _OPENMP
+#pragma omp task firstprivate(module, found, error) shared(searched)
+#endif
+    {
+      Log::ScopedMute muteTask;
+      searchModule(*module, *found, searched, *error);
+    }
+  }
+#ifdef _OPENMP
+#pragma omp taskwait
+#endif
+}
+
+void SubModuleSearch::searchModule(InfoNode& module, Module& found, Found& searched, std::exception_ptr& error) const noexcept
+{
+  try {
+    if (m_search.isInterruptRequested())
+      return;
+#ifdef _OPENMP
+    m_search.recordTeamSize(static_cast<unsigned int>(omp_get_num_threads()));
+#endif
+    prefetchLeafNodes(&searched.leaves[found.start], found.size);
+    found.numSubModules = findSubModules(module, &searched.subModules[found.start]);
+  } catch (...) {
+    error = std::current_exception();
   }
 }
 

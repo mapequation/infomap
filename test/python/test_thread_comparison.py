@@ -166,8 +166,13 @@ def _modules(result) -> set[frozenset]:
 # --- the recursive search and parallel trials --------------------------------------
 
 # 8 x 8 groups of 30, and 4 x 5 x 4 groups of 20: every sub-module has more than
-# 16 children, so the recursion spawns tasks below the top level too.
-SHAPES = {"8x8x30": ((8, 8), 30), "4x5x4x20": ((4, 5, 4), 20)}
+# 16 children, so the recursion spawns tasks below the top level too. In 2 x 6 x 10 groups
+# of 20, a search within a top module of 1,200 nodes spawns tasks to find what to coarse-tune.
+SHAPES = {
+    "8x8x30": ((8, 8), 30),
+    "4x5x4x20": ((4, 5, 4), 20),
+    "2x6x10x20": ((2, 6, 10), 20),
+}
 
 VARIANTS = {
     "undirected": {},
