@@ -4,7 +4,12 @@ from collections.abc import Sequence
 from typing import Any
 
 from .._optional import require_scipy_sparse
-from ._arrays import add_labelled_nodes, add_link_arrays, fold_undirected
+from ._arrays import (
+    add_labelled_nodes,
+    add_link_arrays,
+    fold_undirected,
+    read_node_labels,
+)
 
 # No user-facing API: the adapter (add_scipy_sparse_matrix) is reached through
 # Network.from_scipy_sparse_matrix / infomap.run(A). Empty __all__ so the
@@ -26,20 +31,6 @@ def _validate_sparse_matrix(sparse: Any, A: Any) -> Any:
     if A.shape[0] != A.shape[1]:
         raise ValueError("`A` must be a square adjacency matrix.")
     return A
-
-
-def _validate_node_ids(
-    node_ids: Sequence[Any] | None, n_nodes: int, *, name: str = "node_ids"
-) -> list[Any]:
-    if node_ids is None:
-        return list(range(n_nodes))
-
-    labels = list(node_ids)
-    if len(labels) != n_nodes:
-        raise ValueError(f"`{name}` length must match `A.shape[0]`.")
-    if len(set(labels)) != len(labels):
-        raise ValueError(f"`{name}` values must be unique.")
-    return labels
 
 
 def _validate_weights(coo: Any) -> None:
@@ -105,12 +96,14 @@ def add_scipy_sparse_matrix(
     """
     sparse = _import_sparse()
     matrix = _validate_sparse_matrix(sparse, A)
-    labels = _validate_node_ids(node_ids, matrix.shape[0], name=labels_parameter)
+    labels = read_node_labels(
+        node_ids, matrix.shape[0], name=labels_parameter, count="A.shape[0]"
+    )
     coo = matrix.tocoo(copy=False)
     coo.sum_duplicates()
     _validate_weights(coo)
 
-    internal_to_label = {index: label for index, label in enumerate(labels)}
+    internal_to_label = dict(enumerate(labels))
 
     if directed:
         infomap._input.note_inferred_flow_model("directed")

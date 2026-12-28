@@ -5,8 +5,9 @@ This module holds the pieces that more than one adapter needs, so the
 
 * :func:`fold_undirected` -- the one undirected dedup policy used by the
   ``scipy`` and ``edge_index`` adapters.
-* :func:`add_labelled_nodes` and :func:`add_link_arrays` -- how those two hand
-  their nodes and links to the engine, whole columns at a time.
+* :func:`read_node_labels`, :func:`add_labelled_nodes` and
+  :func:`add_link_arrays` -- how those two read the labels and hand their nodes
+  and links to the engine, whole columns at a time.
 * :func:`community_node_data` -- the single, non-deprecated way the community
   helpers read leaf state nodes back out of a finished run.
 * :func:`require_modules` -- the shared "did Infomap actually run?" guard used by
@@ -16,7 +17,7 @@ This module holds the pieces that more than one adapter needs, so the
 from __future__ import annotations
 
 import math
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from itertools import starmap
 from typing import Any, NamedTuple
 
@@ -33,6 +34,25 @@ def require_modules(infomap: Any) -> None:
             "result = infomap.run(graph); result.to_networkx()), or call "
             "im.run() on the instance first."
         )
+
+
+def read_node_labels(
+    labels: Sequence[Any] | None, num_nodes: int, *, name: str, count: str
+) -> list[Any]:
+    """One unique label for each node, the node's index when none are given.
+
+    ``name`` is the parameter the labels came in and ``count`` what gives the
+    number of nodes, both as the caller of the adapter knows them.
+    """
+    if labels is None:
+        return list(range(num_nodes))
+
+    labels = list(labels)
+    if len(labels) != num_nodes:
+        raise ValueError(f"`{name}` length must match `{count}`.")
+    if len(set(labels)) != len(labels):
+        raise ValueError(f"`{name}` values must be unique.")
+    return labels
 
 
 def add_labelled_nodes(infomap: Any, labels: list[Any]) -> None:
