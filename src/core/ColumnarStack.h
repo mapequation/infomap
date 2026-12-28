@@ -80,8 +80,6 @@ public:
   void clear();
   // One level of modules
   void setFlat(IdVector<int> moduleOfLeaf, int numModules);
-  // Remove all modules but the lowest
-  void keepBottomLevel();
   /**
    * The levels of a tree, given as the path of modules from the top to each leaf node. The numbers
    * in the paths need not be in sequence.

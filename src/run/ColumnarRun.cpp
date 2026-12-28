@@ -14,7 +14,6 @@
 #include "../network/Network.h"
 #include "../objective/BiasedMapEquation.h"
 #include "../output/PerLevelCodelength.h"
-#include "../search/ColumnarHierarchy.h"
 #include "../search/PartitionSearch.h"
 #include "../utils/Console.h"
 #include "../utils/Date.h"

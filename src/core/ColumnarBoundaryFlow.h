@@ -41,20 +41,22 @@ public:
   TeleportKind teleportKind() const { return m_kind; }
   int numLayers() const { return static_cast<int>(m_layerTeleFlow.size()); }
 
+  // How often the codeword of a unit is used: in a module codebook each time the walker visits it,
+  // and in an index codebook each time the walker enters it
+  enum class UnitFlow : std::uint8_t { visits,
+                                       enters };
+
   /**
    * The level above `base`, where the units with the same number in `group` are one unit.
    * @param group is below numGroups, for each unit of `base`
+   * @param unitFlow the flow of `base` that is added up
    */
-  ColumnarLevel aggregate(const ColumnarLevel& base, const IdVector<int>& group, int numGroups) const;
+  ColumnarLevel aggregate(const ColumnarLevel& base, const IdVector<int>& group, int numGroups, UnitFlow unitFlow = UnitFlow::visits) const;
 
   // The part of aggregate() that sets the links and layers of `groups`. For a search in a part of
   // the network, which knows the rates of its modules: they have flow to nodes outside that part,
   // and `base` has no links there.
   void aggregateLinksAndLayers(const ColumnarLevel& base, const IdVector<int>& group, int numGroups, ColumnarLevel& groups) const;
-
-  // What a unit is charged in an index codebook: one use each time the walker enters it
-  enum class UnitFlow : std::uint8_t { visits,
-                                       enters };
 
   /**
    * The part of a level that has the given units and the links between them. The units are numbered

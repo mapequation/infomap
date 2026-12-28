@@ -110,17 +110,6 @@ void ColumnarStack::setFlat(IdVector<int> moduleOfLeaf, int numModules)
   m_journal.numberOfLevelsChanged(m_content);
 }
 
-void ColumnarStack::keepBottomLevel()
-{
-  assert(hasModules());
-  if (numLevels() == 2)
-    return;
-  aboutToChangeLevels();
-  m_content.levels.resize(2);
-  m_content.assign.resize(1);
-  m_journal.numberOfLevelsChanged(m_content);
-}
-
 bool ColumnarStack::setFromLeafPaths(const std::vector<std::vector<int>>& leafPaths)
 {
   if (leafPaths.empty() || static_cast<int>(leafPaths.size()) != m_leaves->n)

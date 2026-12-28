@@ -12,6 +12,7 @@
 
 #include "RunResult.h"
 #include "../network/ClusterMap.h"
+#include "../search/ColumnarInput.h"
 #include "../search/ColumnarSearch.h"
 
 #include <functional>

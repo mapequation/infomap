@@ -96,8 +96,7 @@ double RegroupLadder::climb(LeafPartition& best, const LeafGroups& base)
 // flow it has, this would be the same search as the one that made the units and end where that did.
 LeafPartition RegroupLadder::clusterByFlow(ColumnarLevel units) const
 {
-  ColumnarBoundaryFlow::useEnterFlow(units);
-  ColumnarProblem problem = m_problem.part(std::move(units), 0.0);
+  const ColumnarProblem problem = m_problem.ofModules(std::move(units));
   TwoLevelOptions options;
   options.tunesLeaves = false;
   return ColumnarTwoLevel(problem).optimize(options);

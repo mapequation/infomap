@@ -10,7 +10,6 @@
 #ifndef COLUMNAR_SEARCH_H_
 #define COLUMNAR_SEARCH_H_
 
-#include "../core/ColumnarLevel.h"
 #include "../network/ClusterMap.h"
 
 #include <memory>
@@ -18,19 +17,13 @@
 
 namespace infomap {
 
+struct ColumnarInput;
 struct Config;
-class ColumnarHierarchy;
-class ColumnarProblem;
-class PartitionSearch;
-
 struct StackBreakdown;
-
-// What the columnar searches of a run read of the network. It is made once, and all trials
-// borrow it, also those that run in parallel: the leaf level is the largest allocation of a run.
-struct ColumnarInput {
-  ColumnarLevel leaves;
-  double totalDegree = 0.0; // The divisor of the entropy bias correction
-};
+class ColumnarHierarchy;
+class ColumnarStack;
+class LevelDissolution;
+class PartitionSearch;
 
 /**
  * Searches with the columnar engine (--columnar) instead of the object-oriented one, for a
@@ -107,27 +100,27 @@ public:
   void releaseStack();
 
 private:
-  using ModulePaths = std::vector<std::vector<int>>; // The modules of each leaf node, from the top
-
-  ColumnarProblem makeProblem(unsigned long seed) const;
-  std::unique_ptr<ColumnarHierarchy> makeStack(unsigned long seed) const;
-  void addCorrections(ColumnarProblem& problem) const;
-  bool seedFromTree(ColumnarHierarchy& stack, const NodePaths& tree) const;
+  std::unique_ptr<ColumnarHierarchy> makeHierarchy(unsigned long seed) const;
+  // One that has the tree, or null if a stack cannot have it
+  std::unique_ptr<ColumnarHierarchy> makeHierarchyOf(const NodePaths& tree) const;
 
   // ===================================================
   // The parts of run()
   // ===================================================
 
-  bool initialPartition(ModulePaths& paths, bool& squared) const;
-  void makeTree(const ColumnarHierarchy& stack);
+  double startFromGivenPartition();
+  void optimize(bool isFlatFirst);
+  void makeTree();
+  bool replacesWorseThanOneModule() const;
+  void compareWithOneModule(double codelength);
   void putAllNodesInOneModule();
 
   // ===================================================
   // The parts of dissolve()
   // ===================================================
 
-  bool dissolveNonRedundant(ColumnarHierarchy& stack, NodePaths& tree, double& codelength);
-  bool liftDissolvedModules(const ColumnarHierarchy& stack);
+  bool dissolveNonRedundant(NodePaths dissolvedTree, NodePaths& tree, double& codelength);
+  bool liftDissolvedModules(const ColumnarStack& stack, const LevelDissolution& dissolution, const StackBreakdown& before);
 
   // ===================================================
   // The codelength of the tree
@@ -135,8 +128,7 @@ private:
 
   double calcTreeCodelength();
   double calcTreeCodelengthWithObjective();
-  ModulePaths modulePaths() const;
-  bool writeNodeCodelengths(const ColumnarHierarchy& stack, const StackBreakdown& breakdown, const std::vector<int>& padDepth, double& padCharge);
+  void writeIndexCodelength(double codelength);
 
   PartitionSearch& m_search;
   const Config& m_config;
@@ -144,12 +136,12 @@ private:
 
   // The stack of the last trial. It is kept, as dissolve() can go on from it when that trial is
   // the best one, which it is in a run with one trial.
-  std::unique_ptr<ColumnarHierarchy> m_stack;
+  std::unique_ptr<ColumnarHierarchy> m_hierarchy;
   bool m_stackHasTree = false;
 
   bool m_regroupEscalated = false;
   double m_oneLevelCodelength = -1.0; // -1 until it is needed. The same for all trials
-  double m_seedCodelength = -1.0; // Of the initial partition, if the stack cannot hold it
+  double m_givenCodelength = -1.0; // Of the initial partition, if the stack cannot hold it. As above
 };
 
 } // namespace infomap

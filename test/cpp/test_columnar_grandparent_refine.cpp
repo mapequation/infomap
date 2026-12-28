@@ -1,14 +1,16 @@
 #include "TestUtils.h"
-#include "search/ColumnarHierarchy.h"
+#include "search/ColumnarProblem.h"
+#include "search/LayerRefinement.h"
+#include "search/StackScorer.h"
 
 #include <cmath>
 #include <tuple>
 #include <vector>
 
-// refineLayerWithinGrandparent keeps or undoes each grandparent on its own (#1387).
-// That rests on one property of the stack codelength: re-partitioning the insides
-// of a grandparent changes only its own codebook term and its child modules'
-// terms, so the per-grandparent changes add up to the change of the whole layer.
+// LayerRefinement keeps or undoes the new modules of each grandparent on its own. That rests on one
+// property of the stack codelength: new modules inside a grandparent change only the terms of its own
+// codebook and those of its child modules, so the changes of the grandparents add up to that of the
+// whole level.
 
 namespace infomap {
 namespace test {
@@ -111,13 +113,15 @@ TEST_CASE("Columnar refine within grandparents: per-grandparent changes add up t
 {
   const ColumnarLevel leaf = plantedLeaves();
   const ColumnarBoundaryFlow flow = ColumnarBoundaryFlow::forLeaves(leaf, false, false);
-  ColumnarHierarchy hier(ColumnarProblem::withBorrowedLeaves(leaf, flow, 123));
-  setScrambledStack(hier.stack());
+  const ColumnarProblem problem = ColumnarProblem::withBorrowedLeaves(leaf, flow, 123);
+  const StackScorer scorer(problem, false);
+  ColumnarStack stack;
+  stack.bind(leaf, flow);
+  setScrambledStack(stack);
 
   for (int k = 0; k <= 1; ++k) {
-    ColumnarStack& stack = hier.stack();
     StackBreakdown b0, b1;
-    const double L0 = hier.scoreStack(stack, &b0);
+    const double L0 = scorer.score(stack, &b0);
     const ColumnarStack before = stack;
 
     // Re-partition layer k inside every grandparent: units alternate between two
@@ -136,7 +140,7 @@ TEST_CASE("Columnar refine within grandparents: per-grandparent changes add up t
     }
     ColumnarStack::Attempt attempt(stack);
     stack.setModules(k, assign, static_cast<int>(parents.size()), parents);
-    const double L1 = hier.scoreStack(stack, &b1);
+    const double L1 = scorer.score(stack, &b1);
 
     const IdVector<double> delta = perGrandparentDelta(k, before, b0, stack, b1);
     double sum = 0.0;
@@ -154,22 +158,24 @@ TEST_CASE("Columnar refine within grandparents: no grandparent ends worse [fast]
 {
   const ColumnarLevel leaf = plantedLeaves();
   const ColumnarBoundaryFlow flow = ColumnarBoundaryFlow::forLeaves(leaf, false, false);
-  ColumnarHierarchy hier(ColumnarProblem::withBorrowedLeaves(leaf, flow, 123));
-  setScrambledStack(hier.stack());
+  const ColumnarProblem problem = ColumnarProblem::withBorrowedLeaves(leaf, flow, 123);
+  const StackScorer scorer(problem, false);
+  HierarchyPartition partition;
+  partition.stack.bind(leaf, flow);
+  setScrambledStack(partition.stack);
 
   StackBreakdown b0, b1;
-  double L = hier.scoreStack(hier.stack(), &b0);
-  const double start = L;
-  const ColumnarStack before = hier.stack();
-  REQUIRE(hier.gatedStep(L, [&] { return hier.refineLayerWithinGrandparent(0); }));
-  CHECK(L < start);
-  hier.scoreStack(hier.stack(), &b1);
-  for (double d : perGrandparentDelta(0, before, b0, hier.stack(), b1))
+  const double start = partition.codelength = scorer.score(partition.stack, &b0);
+  const ColumnarStack before = partition.stack;
+  REQUIRE(LayerRefinement(scorer).refineLevelAbove(partition, 0));
+  CHECK(partition.codelength < start);
+  CHECK(partition.codelength == doctest::Approx(scorer.score(partition.stack, &b1)));
+  for (double d : perGrandparentDelta(0, before, b0, partition.stack, b1))
     CHECK(d <= minImprovement);
   // The scrambled groups are put back together: every clique is one module.
   for (int c = 0; c < 16; ++c)
     for (int j = 1; j < 4; ++j)
-      CHECK(hier.stack().assign(0)[c * 4 + j] == hier.stack().assign(0)[c * 4]);
+      CHECK(partition.stack.assign(0)[c * 4 + j] == partition.stack.assign(0)[c * 4]);
 }
 
 } // namespace test

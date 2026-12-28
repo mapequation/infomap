@@ -145,11 +145,11 @@ ColumnarBoundaryFlow ColumnarBoundaryFlow::forLeaves(const ColumnarLevel& leaves
   return flow;
 }
 
-ColumnarLevel ColumnarBoundaryFlow::aggregate(const ColumnarLevel& base, const IdVector<int>& group, int numGroups) const
+ColumnarLevel ColumnarBoundaryFlow::aggregate(const ColumnarLevel& base, const IdVector<int>& group, int numGroups, UnitFlow unitFlow) const
 {
   ColumnarLevel groups;
   groups.n = numGroups;
-  groups.flow = sumOfEach(base.flow, group, numGroups);
+  groups.flow = sumOfEach(unitFlow == UnitFlow::enters ? base.enter : base.flow, group, numGroups);
   groups.teleFlow = sumOfEach(base.teleFlow, group, numGroups);
   groups.teleWeight = sumOfEach(base.teleWeight, group, numGroups);
   aggregateLinksAndLayers(base, group, numGroups, groups);

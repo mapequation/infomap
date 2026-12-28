@@ -42,6 +42,12 @@ ColumnarProblem ColumnarProblem::part(ColumnarLevel units, double exitFlow) cons
   return problem;
 }
 
+ColumnarProblem ColumnarProblem::ofModules(ColumnarLevel modules) const
+{
+  ColumnarBoundaryFlow::useEnterFlow(modules);
+  return part(std::move(modules), 0.0);
+}
+
 void ColumnarProblem::addCorrectionsForLeaves(const ColumnarProblem& whole, const IdVector<int>& leaves)
 {
   for (const auto& correction : whole.m_corrections)

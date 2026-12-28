@@ -45,6 +45,8 @@ public:
   // For a search among these units, without corrections. The exit flow is what leaves them all for
   // the rest of the network. It is coded in their index codebook.
   ColumnarProblem part(ColumnarLevel units, double exitFlow) const;
+  // For a search among all modules of a level, for modules of them
+  ColumnarProblem ofModules(ColumnarLevel modules) const;
 
   const ColumnarLevel& leaves() const { return *m_leaves; }
   int numLeaves() const { return m_leaves->n; }
