@@ -1,5 +1,5 @@
 #include "TestUtils.h"
-#include "columnar/ColumnarObjective.h"
+#include "objective/ColumnarMapEquation.h"
 #include "config/Config.h"
 
 #include <cmath>

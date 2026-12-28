@@ -7,8 +7,8 @@
  For more information, see <http://www.mapequation.org>
  ******************************************************************************/
 
-#include "ColumnarMapEquation.h"
-#include "ColumnarIds.h"
+#include "ColumnarTwoLevel.h"
+#include "../core/ColumnarIds.h"
 #include "../core/InfoNode.h"
 #include "../core/InfoEdge.h"
 #include "../utils/FaultInjection.h"
@@ -26,8 +26,6 @@
 #include <unordered_map>
 #include <utility>
 
-#include "ColumnarObjective.h"
-
 #ifdef _OPENMP
 #include <omp.h>
 #endif
@@ -35,6 +33,56 @@
 namespace infomap {
 
 using namespace columnar;
+
+namespace {
+
+  // The thresholds of the core loop. They are the defaults that Config has for the
+  // object-oriented engine, whose options do not apply here.
+  constexpr double kMinSingleImprovement = 1e-16;
+  constexpr unsigned int kCoreLoopLimit = 10;
+
+  // Moves priced ahead of the sweep (--inner-parallelization, ColumnarTwoLevel::moveLoopWith).
+  // A round is sized so that at most about this share of its units has to be priced
+  // again because a neighbour moved first. Between 0.06 and 0.25 the search time at
+  // eight threads moves by a few percent.
+  constexpr double kPriceAheadStaleShare = 0.125;
+
+  // A round of fewer units is not worth starting a parallel region for.
+  constexpr int kPriceAheadMinRound = 128;
+
+  // A two-level partition whose largest module holds at least this share of the
+  // flow has collapsed. The regroup ladder judges it against structured rungs at a
+  // granularity only the collapse is immune to, which matters where the collapse is
+  // an attractor of the greedy search, as under recorded teleportation (see
+  // optimizeTwoLevel).
+  // A flow share, not a leaf share: on the sparse om E50000 networks the collapsed
+  // module holds 99.9% of the flow while its crumbs keep many low-flow states.
+  // The collapsed winners on the benchmark networks hold 0.966-0.975, and every other
+  // winner at most 0.23.
+  constexpr double kCollapsedModuleFlowShare = 0.9;
+
+  // ...and the best non-collapsed candidate is leaf-tuned against it only when
+  // its block-granularity codelength is within this fraction of the tuned
+  // collapsed winner. Measured over the 98 comparisons of the om family at
+  // `-2d --regularized -N10`: every one the candidate won started 0.34-4.57%
+  // behind, every one it lost 6.19-12.99% behind (om7 / om8 E100000 and om3-om6
+  // E50000 lose all ten), so the bound skips exactly the tunes that cannot win.
+  constexpr double kRunnerUpTuneGap = 0.05;
+
+  // An aggregation pass that improves the codelength by less than this fraction
+  // is the last one run (it is kept). The stalled passes re-sort a few units for
+  // ~0.001% each; the productive ones buy 0.27% or more (om6_N256_E100k
+  // `-2d --regularized`). Over the 148 benchmark searches without recorded
+  // teleportation it changed one codelength, by -0.003%.
+  constexpr double kAggregationStallGain = 1e-4;
+
+  // Leaf sweeps that a rejected first candidate of the regroup ladder gets before it
+  // is scored again (optimizeTwoLevel). They only have to show that it beats the best
+  // partition so far; the fine-tune converges an accepted one. One sweep gives the
+  // outcome of an unlimited number on the benchmark networks, at a fraction of the cost.
+  constexpr unsigned int kRegroupLeafTuneSweeps = 1;
+
+} // namespace
 
 void ColumnarTwoLevel::buildFromLeaves(const std::vector<InfoNode*>& leafNodes, bool undirected, unsigned long seed, bool recordedTeleport)
 {

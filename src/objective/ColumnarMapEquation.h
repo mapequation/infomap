@@ -7,123 +7,28 @@
  For more information, see <http://www.mapequation.org>
  ******************************************************************************/
 
-#ifndef COLUMNAR_OBJECTIVE_H_
-#define COLUMNAR_OBJECTIVE_H_
+#ifndef COLUMNAR_MAP_EQUATION_H_
+#define COLUMNAR_MAP_EQUATION_H_
 
-// The columnar base map equation, as arithmetic: a module's terms and the
-// per-candidate move delta, the non-redundant map equation's per-module codebook
-// terms, and the calibration constants.
+// The map equation of the columnar search: the base one and the non-redundant one.
 //
-// A header, not a .cpp, on purpose. These kernels are the innermost arithmetic
-// of the move loop — millions of calls per trial, and every logarithm that two
-// candidates share is taken once — and the native build has no
-// LTO, so a cross-translation-unit call here would cost real time. Defined
-// inline, they inline into the move loop exactly as they did when they shared
-// its file.
+// The terms of a module and the change of a move are inline. They are the innermost
+// arithmetic of the move loop, with millions of calls per trial, and the native build
+// has no LTO. The codelength of a whole stack takes O(units) work and is in the .cpp.
 //
 // `infomap::columnar` rather than plain `infomap`: MapEquation.h already declares
 // an `OldSideTerms` at namespace scope for the object-oriented objectives, and
-// the two must not collide in a translation unit that sees both. Consumers open
-// this namespace with `using namespace columnar;` so call sites read unqualified.
+// the two must not collide in a translation unit that sees both.
 
+#include "../core/ColumnarStack.h"
 #include "../utils/infomath.h"
-
-#include <limits>
 
 namespace infomap {
 namespace columnar {
 
-  // The thresholds of the core loop. They are the defaults that Config has for the
-  // object-oriented engine, whose options do not apply here.
-  constexpr double kMinImprovement = 1e-10;
-  constexpr double kMinSingleImprovement = 1e-16;
-  constexpr unsigned int kCoreLoopLimit = 10;
   // Taken off a lower bound of a codelength change (deltaCodelengthLowerBound), per bit of
   // what is added up: far above the rounding of the bound and of the exact change.
   constexpr double kBoundRounding = 1e-13;
-
-  // Moves priced ahead of the sweep (--inner-parallelization, ColumnarTwoLevel::moveLoopWith).
-  // A round is sized so that at most about this share of its units has to be priced
-  // again because a neighbour moved first. Between 0.06 and 0.25 the search time at
-  // eight threads moves by a few percent.
-  constexpr double kPriceAheadStaleShare = 0.125;
-  // A round of fewer units is not worth starting a parallel region for.
-  constexpr int kPriceAheadMinRound = 128;
-
-  // Flat-first trials: the cheap flat probe (full aggregation, no leaf
-  // fine-tune) must land within this relative margin of the fine-blocks
-  // up-build's post-build codelength for the trial to complete the expensive
-  // leaf-level flat pipeline. Measured across the benchmark set, every network
-  // where the flat search truly wins probes at est/build <= 1.000 (air30k
-  // 0.84, malaria 0.88, jazz 0.996, lazega 0.995) and every true flat-loser
-  // probes at >= 1.008 (science2001 1.008, netsci 1.034, powergrid 1.10,
-  // web-NotreDame 1.18) — the post-build refinement gains more than the flat
-  // completion does, so a generous margin only buys false positives. 0.5%
-  // sits in the middle of the observed gap.
-  constexpr double kFlatProbeMargin = 0.005;
-
-  // Deep repair's fresh split discovery (splitTopModules). A module
-  // holding at least this share of the leaves, next to other modules, is not
-  // sub-clustered from singletons: the search converged to it, and that
-  // sub-problem is the whole-network search again. Measured: the regularized
-  // om5-om8 E100000 winners hold one module of 98.6-99.1% (each re-derivation
-  // 0.4 s for <= 0.02% in bits); the largest module on every other benchmark
-  // winner holds at most 31%. Decided on the repair's seed, so the one-level
-  // fallback (a single module, which no search produced) is repaired in full.
-  constexpr double kWholeNetworkModuleShare = 0.95;
-  // ...and a fresh derivation is repeated only while the last one bought at least
-  // this fraction of the codelength per whole network of leaves it re-clustered
-  // (the work a derivation pays, cache misses only). The productive rounds sit
-  // far above it (malaria 0.04-0.5%, om2 >= 0.019%, om4 4.6%); the om5 regularized
-  // re-draws of a barely changed module at 0.0003%. Near the threshold a round
-  // buys <= 0.01% either way, so its sensitivity is in seconds, not bits.
-  constexpr double kFreshYieldPerNetwork = 1e-4;
-  // The same bar when the repair's seed is one module (the one-level fallback), where
-  // the derivations stop at pass-1 blocks: each is cheap and the rounds after the
-  // first buy 0.005-0.03%, so 1e-4 lets them run 4-7 times.
-  constexpr double kFreshYieldOneModule = 5e-4;
-  // A two-level partition whose largest module holds at least this share of the
-  // flow has collapsed. The regroup ladder judges it against structured rungs at a
-  // granularity only the collapse is immune to, which matters where the collapse is
-  // an attractor of the greedy search, as under recorded teleportation (see
-  // optimizeTwoLevel).
-  // A flow share, not a leaf share: on the sparse om E50000 networks the collapsed
-  // module holds 99.9% of the flow while its crumbs keep many low-flow states.
-  // The collapsed winners on the benchmark networks hold 0.966-0.975, and every other
-  // winner at most 0.23.
-  constexpr double kCollapsedModuleFlowShare = 0.9;
-  // ...and the best non-collapsed candidate is leaf-tuned against it only when
-  // its block-granularity codelength is within this fraction of the tuned
-  // collapsed winner. Measured over the 98 comparisons of the om family at
-  // `-2d --regularized -N10`: every one the candidate won started 0.34-4.57%
-  // behind, every one it lost 6.19-12.99% behind (om7 / om8 E100000 and om3-om6
-  // E50000 lose all ten), so the bound skips exactly the tunes that cannot win.
-  constexpr double kRunnerUpTuneGap = 0.05;
-  // An aggregation pass that improves the codelength by less than this fraction
-  // is the last one run (it is kept). The stalled passes re-sort a few units for
-  // ~0.001% each; the productive ones buy 0.27% or more (om6_N256_E100k
-  // `-2d --regularized`). Over the 148 benchmark searches without recorded
-  // teleportation it changed one codelength, by -0.003%.
-  constexpr double kAggregationStallGain = 1e-4;
-  // Leaf sweeps that a rejected first candidate of the regroup ladder gets before it
-  // is scored again (optimizeTwoLevel). They only have to show that it beats the best
-  // partition so far; the fine-tune converges an accepted one. One sweep gives the
-  // outcome of an unlimited number on the benchmark networks, at a fraction of the cost.
-  constexpr unsigned int kRegroupLeafTuneSweeps = 1;
-  // The share of a grandparent's units that a re-refine gets back as singletons
-  // (buildPartialSeed). 1 would search from singletons, and 0 would only reproduce the
-  // partition. The codelength is flat between 0.25 and 0.5 and gets worse above 0.6,
-  // where too little is locked.
-  constexpr double kPartialSeedRelease = 0.40;
-  // A round of the winner's repair (split, leaf re-tune, merge) that improves the
-  // codelength by less than this fraction is a stall: the repair's last round, or
-  // its last before the corrections' targets are offered (deepRepairTwoLevelStack).
-  // On the dense network of 400 journals the rounds after the last productive one
-  // gain 1e-7 to 4e-6 of the codelength each and are a third of the instructions
-  // of a `--regularized -N1` run (178.7G -> 122.2G, for +0.0003% in bits). At 1e-4
-  // the repair of om2_N256_E50k `-2d --regularized` and om8_N256_E100k `-2d` ends
-  // in another partition (-0.09% and +0.02% in bits).
-  constexpr double kRepairStallGain = 1e-5;
 
   // A module's flow, enter flow and exit flow, with the three codelength terms they
   // give. The terms are kept, not computed per use: a move changes them for two
@@ -293,7 +198,108 @@ namespace columnar {
     return term;
   }
 
+  // ===================================================
+  // The codelength of a stack
+  // ===================================================
+
+  /**
+   * Per-node decomposition of the stack codelength, in stack coordinates.
+   *
+   * moduleTerm[k][m] is what module m at stack level k is charged (level 1 =
+   * the leaf modules .. topLevel = the top modules); rootTerm is the root's own
+   * charge. Slot moduleTerm[0] is the leaf level and stays empty: a leaf owns no
+   * codebook. The entries sum to hierarchicalCodelengthFromStack().
+   *
+   * This exists so the reported decomposition comes from the SAME objective as
+   * the reported total. The console "Levels" table and -o json modules[].codelength
+   * read InfoNode::codelength, which the object-oriented objective fills in with the
+   * base map equation, and under --non-redundant that is not what the total sums.
+   */
+  struct StackBreakdown {
+    double rootTerm = 0.0;
+    IdVector<IdVector<double>> moduleTerm;
+
+    double total() const
+    {
+      double sum = rootTerm;
+      for (const auto& level : moduleTerm)
+        for (double term : level)
+          sum += term;
+      return sum;
+    }
+  };
+
+  /**
+   * Everything a stack scoring reads, resolved once per call.
+   *
+   * The objectives differ in how they combine these terms, not in which terms
+   * they need — so this is the shared preamble that both scorers below consume,
+   * rather than a branch inside one long function. `enter`/`exit` return the
+   * levels' total boundary rates (recorded teleportation included, see
+   * ColumnarLevel), so neither scorer has to know whether the flow model records
+   * teleportation.
+   */
+  struct StackTerms {
+    const ColumnarLevel& leaves; // level 0
+    const ColumnarStack& stack; // levels 1..topLevel and the assignments
+    int topLevel;
+    // Flow leaving the (sub-)network: 0 for the whole closed network, the module's
+    // exit flow for an in-context refine. L* charges the top modules' exit
+    // codebooks against it; the base index term does not read it.
+    double exitNetworkFlow;
+
+    const ColumnarLevel& level(int k) const { return stack.level(k); }
+    // assign(k): level k -> level k+1.
+    const IdVector<int>& assign(int k) const { return stack.assign(k); }
+    double enter(int k, int m) const { return level(k).enter[m]; }
+    double exit(int k, int m) const { return level(k).exit[m]; }
+  };
+
+  // The levels, assignments and teleport-augmented boundary rates a stack scoring
+  // reads, resolved once. The single source of truth for the recorded-teleportation
+  // augmentation: every scorer goes through it, so no consumer can re-derive a
+  // module's enter/exit differently.
+  StackTerms buildStackTerms(const ColumnarStack& stack, double exitNetworkFlow);
+
+  /**
+   * Size `breakdown` to the stack and zero it, so a scorer can charge straight
+   * into moduleTerm[level][module] without bounds checks.
+   */
+  void prepareBreakdown(const StackTerms& t, StackBreakdown& breakdown);
+
+  /**
+   * The base map equation over the stack: every internal node codes its children.
+   *
+   * Level-1 modules code their leaf children (module-of-leaf-nodes term), higher
+   * levels code their module children (module-of-modules term), and the root codes
+   * the top modules (the index term).
+   */
+  double scoreStackBase(const StackTerms& t, StackBreakdown* breakdown = nullptr);
+
+  /**
+   * The generative map equation Lhat* over the stack.
+   *
+   * What the non-redundant code COSTS on the walk -- the cross-entropy of the walk under
+   * that code's kernel, not the entropy of its codebooks. The node-level terms are
+   * above; the objective reads only module-level statistics, with the leaf-node
+   * entropy H(p) folded into the level-1 charges:
+   *  (1) a leaf module (level 1) charges its within codebook plus its leaves' own
+   *      entropy -F_m;
+   *  (2) every internal node (level 2..top) charges its children's leave-one-out
+   *      index-book terms plus its own `exit' symbol and its descend-only arrival book;
+   *  (3) the root is an internal node like any other, with the (sub-)network's
+   *      exitNetworkFlow as both its enter and its exit rate — 0 for the whole closed
+   *      network, where its own two terms vanish and only its children's index-book
+   *      terms remain.
+   *
+   * A single-child internal node contributes exactly 0 (there D - enter_c == exit_p and
+   * E == enter_p), so Lhat* is invariant to the pass-through levels
+   * padToUniformDepth inserts: the three spellings of a bare top-level leaf
+   * score alike without a special case.
+   */
+  double scoreStackLhat(const StackTerms& t, StackBreakdown* breakdown = nullptr);
+
 } // namespace columnar
 } // namespace infomap
 
-#endif // COLUMNAR_OBJECTIVE_H_
+#endif // COLUMNAR_MAP_EQUATION_H_

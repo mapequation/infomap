@@ -10,9 +10,10 @@
 #ifndef COLUMNARHIERARCHY_H_
 #define COLUMNARHIERARCHY_H_
 
-#include "ColumnarMapEquation.h"
-#include "ColumnarObjective.h"
-#include "ColumnarStack.h"
+#include "ColumnarTwoLevel.h"
+#include "../core/ColumnarStack.h"
+#include "../objective/ColumnarCorrections.h"
+#include "../objective/ColumnarMapEquation.h"
 
 #include <limits>
 #include <map>
