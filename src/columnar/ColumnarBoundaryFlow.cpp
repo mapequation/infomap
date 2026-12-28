@@ -23,13 +23,13 @@ namespace {
 
   // The outgoing links between groups: group g's row sums its units' flow to each
   // other group, in the order these first appear.
-  void gatherLinks(const ColumnarLevel& base, const std::vector<int>& assign, const columnar::Groups& groups, ColumnarLevel& out)
+  void gatherLinks(const ColumnarLevel& base, const IdVector<int>& assign, const columnar::Groups& groups, ColumnarLevel& out)
   {
     const int K = groups.size();
-    out.outStart.assign(static_cast<std::size_t>(K) + 1, 0);
+    out.outStart.assign(K + 1, 0);
     out.outTarget.clear();
     out.outFlow.clear();
-    std::vector<int> place(static_cast<std::size_t>(K), -1); // of each group in the current row
+    IdVector<int> place(K, -1); // of each group in the current row
     for (int g = 0; g < K; ++g) {
       for (const int i : groups[g]) {
         for (const auto k : rowPositions(base.outStart, i)) {
@@ -61,7 +61,7 @@ namespace {
     out.layerTeleWeight.clear();
     if (base.layerStart.empty())
       return;
-    std::vector<int> slot(numLayers, -1);
+    IdVector<int> slot(numLayers, -1);
     out.layerStart.assign(K + 1, 0);
     out.layerId.reserve(base.layerId.size());
     out.layerTeleFlow.reserve(base.layerId.size());
@@ -125,8 +125,8 @@ void ColumnarBoundaryFlow::TeleportSums::reset(const ColumnarBoundaryFlow& flow,
   m_numLayers = flow.numLayers();
   m_dense = static_cast<long long>(units.n) * m_numLayers <= kDenseLayerCells;
   if (m_dense) {
-    m_flow.assign(static_cast<std::size_t>(units.n) * m_numLayers, 0.0);
-    m_weight.assign(static_cast<std::size_t>(units.n) * m_numLayers, 0.0);
+    m_flow.assign(cellOf(units.n, m_numLayers, 0), 0.0);
+    m_weight.assign(cellOf(units.n, m_numLayers, 0), 0.0);
   } else {
     m_flow.clear();
     m_weight.clear();
@@ -171,7 +171,7 @@ void ColumnarBoundaryFlow::TeleportSums::merge(int a, int b)
   }
 }
 
-void ColumnarBoundaryFlow::aggregateLinksAndLayers(const Level& base, const std::vector<int>& assign, int K, Level& out) const
+void ColumnarBoundaryFlow::aggregateLinksAndLayers(const Level& base, const IdVector<int>& assign, int K, Level& out) const
 {
   assert(static_cast<int>(assign.size()) == base.n);
   const columnar::Groups groups(assign, K);
@@ -180,7 +180,7 @@ void ColumnarBoundaryFlow::aggregateLinksAndLayers(const Level& base, const std:
   gatherLayers(base, groups, numLayers(), out);
 }
 
-ColumnarBoundaryFlow::Level ColumnarBoundaryFlow::aggregate(const Level& base, const std::vector<int>& assign, int K) const
+ColumnarBoundaryFlow::Level ColumnarBoundaryFlow::aggregate(const Level& base, const IdVector<int>& assign, int K) const
 {
   Level out;
   out.n = K;
@@ -227,7 +227,7 @@ ColumnarBoundaryFlow::Level ColumnarBoundaryFlow::aggregate(const Level& base, c
   return out;
 }
 
-ColumnarBoundaryFlow::Level ColumnarBoundaryFlow::slice(const Level& base, const std::vector<int>& units, std::vector<int>& loc, bool indexRateAsFlow) const
+ColumnarBoundaryFlow::Level ColumnarBoundaryFlow::slice(const Level& base, const IdVector<int>& units, IdVector<int>& loc, bool indexRateAsFlow) const
 {
   const int nP = static_cast<int>(units.size());
   for (int j = 0; j < nP; ++j)

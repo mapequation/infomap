@@ -61,8 +61,8 @@ namespace {
     leaf.outFlow.assign(links.size(), 0.0);
     leaf.inTarget.assign(links.size(), 0);
     leaf.inFlow.assign(links.size(), 0.0);
-    std::vector<int> outPos(leaf.outStart.begin(), leaf.outStart.end() - 1);
-    std::vector<int> inPos(leaf.inStart.begin(), leaf.inStart.end() - 1);
+    IdVector<int> outPos(leaf.outStart.begin(), leaf.outStart.end() - 1);
+    IdVector<int> inPos(leaf.inStart.begin(), leaf.inStart.end() - 1);
     for (const auto& l : links) {
       const int s = std::get<0>(l), t = std::get<1>(l);
       const double f = std::get<2>(l) / total;
@@ -83,7 +83,7 @@ namespace {
   // refine within the groups (the grandparents of the leaves) has work to do.
   void setScrambledStack(ColumnarStack& stack)
   {
-    std::vector<int> leafModule(64);
+    IdVector<int> leafModule(64);
     for (int i = 0; i < 64; ++i)
       leafModule[i] = (i / 16) * 4 + i % 4;
     stack.setFlat(leafModule, 16);
@@ -93,9 +93,9 @@ namespace {
 
   // Codelength change of every layer-(k+2) module G between two stacks that
   // differ only inside the grandparents: G's own term plus its children's terms.
-  std::vector<double> perGrandparentDelta(int k, const ColumnarStack& before, const columnar::StackBreakdown& b0, const ColumnarStack& after, const columnar::StackBreakdown& b1)
+  IdVector<double> perGrandparentDelta(int k, const ColumnarStack& before, const columnar::StackBreakdown& b0, const ColumnarStack& after, const columnar::StackBreakdown& b1)
   {
-    std::vector<double> delta(static_cast<std::size_t>(before.size(k + 2)), 0.0);
+    IdVector<double> delta(static_cast<std::size_t>(before.size(k + 2)), 0.0);
     for (int G = 0; G < before.size(k + 2); ++G)
       delta[G] = b1.moduleTerm[k + 2][G] - b0.moduleTerm[k + 2][G];
     for (int m = 0; m < after.size(k + 1); ++m)
@@ -124,8 +124,8 @@ TEST_CASE("Columnar refine within grandparents: per-grandparent changes add up t
     // Re-partition layer k inside every grandparent: units alternate between two
     // new modules per grandparent.
     const int nU = stack.size(k);
-    std::vector<int> assign(nU), parents;
-    std::vector<int> firstOf(static_cast<std::size_t>(stack.size(k + 2)) * 2, -1);
+    IdVector<int> assign(nU), parents;
+    IdVector<int> firstOf(static_cast<std::size_t>(stack.size(k + 2)) * 2, -1);
     for (int u = 0; u < nU; ++u) {
       const int G = stack.parent(k + 1, stack.parent(k, u));
       int& id = firstOf[static_cast<std::size_t>(G) * 2 + u % 2];
@@ -139,7 +139,7 @@ TEST_CASE("Columnar refine within grandparents: per-grandparent changes add up t
     stack.setModules(k, assign, static_cast<int>(parents.size()), parents);
     const double L1 = hier.scoreStack(stack, &b1);
 
-    const std::vector<double> delta = perGrandparentDelta(k, before, b0, stack, b1);
+    const IdVector<double> delta = perGrandparentDelta(k, before, b0, stack, b1);
     double sum = 0.0;
     for (double d : delta)
       sum += d;

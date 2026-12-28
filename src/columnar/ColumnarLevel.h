@@ -10,11 +10,10 @@
 #ifndef COLUMNARLEVEL_H_
 #define COLUMNARLEVEL_H_
 
-#include "../utils/Range.h"
+#include "IdVector.h"
 
 #include <cstddef>
 #include <numeric>
-#include <vector>
 
 namespace infomap {
 
@@ -48,14 +47,14 @@ namespace infomap {
  */
 struct ColumnarLevel {
   int n = 0;
-  std::vector<double> flow, enter, exit;
-  std::vector<double> teleFlow, teleWeight;
-  std::vector<int> layerStart, layerId;
-  std::vector<double> layerTeleFlow, layerTeleWeight;
-  std::vector<int> outStart, outTarget;
-  std::vector<double> outFlow;
-  std::vector<int> inStart, inTarget;
-  std::vector<double> inFlow;
+  IdVector<double> flow, enter, exit;
+  IdVector<double> teleFlow, teleWeight;
+  IdVector<int> layerStart, layerId;
+  IdVector<double> layerTeleFlow, layerTeleWeight;
+  IdVector<int> outStart, outTarget;
+  IdVector<double> outFlow;
+  IdVector<int> inStart, inTarget;
+  IdVector<double> inFlow;
 
   // Fills the incoming links from the outgoing ones: unit v's row has the units
   // that link to v, in unit order. Both sides end up without spare capacity, also
@@ -67,11 +66,11 @@ struct ColumnarLevel {
     const std::size_t numUnits = outStart.size() - 1;
     inStart.assign(numUnits + 1, 0);
     for (const int v : outTarget)
-      ++inStart[static_cast<std::size_t>(v) + 1];
+      ++inStart[v + 1];
     std::partial_sum(inStart.begin(), inStart.end(), inStart.begin());
     inTarget.assign(outTarget.size(), 0);
     inFlow.assign(outTarget.size(), 0.0);
-    std::vector<int> next(inStart.begin(), inStart.end() - 1);
+    IdVector<int> next(inStart.begin(), inStart.end() - 1);
     for (std::size_t u = 0; u < numUnits; ++u)
       for (const auto k : rowPositions(outStart, u)) {
         const int at = next[outTarget[k]]++;

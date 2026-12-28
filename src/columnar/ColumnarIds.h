@@ -10,12 +10,11 @@
 #ifndef COLUMNARIDS_H_
 #define COLUMNARIDS_H_
 
-#include "../utils/Range.h"
+#include "IdVector.h"
 
 #include <algorithm>
 #include <cstddef>
 #include <numeric>
-#include <vector>
 
 namespace infomap {
 
@@ -23,10 +22,10 @@ namespace columnar {
 
   // values[i] for each i in `indices`
   template <typename T>
-  std::vector<T> valuesAt(const std::vector<T>& values, const std::vector<int>& indices)
+  IdVector<T> valuesAt(const IdVector<T>& values, const IdVector<int>& indices)
   {
-    std::vector<T> result(indices.size());
-    std::transform(indices.begin(), indices.end(), result.begin(), [&](int i) { return values[static_cast<std::size_t>(i)]; });
+    IdVector<T> result(indices.size());
+    std::transform(indices.begin(), indices.end(), result.begin(), [&](int i) { return values[i]; });
     return result;
   }
 
@@ -34,30 +33,30 @@ namespace columnar {
   class Renumbering {
   public:
     // Each id is below idLimit
-    Renumbering(const std::vector<int>& ids, int idLimit)
-        : m_newId(static_cast<std::size_t>(idLimit), -1)
+    Renumbering(const IdVector<int>& ids, int idLimit)
+        : m_newId(idLimit, -1)
     {
       for (const int id : ids) {
-        int& newId = m_newId[static_cast<std::size_t>(id)];
+        int& newId = m_newId[id];
         if (newId == -1)
           newId = m_size++;
       }
     }
 
     int size() const { return m_size; } // the number of ids in use
-    int operator[](int id) const { return m_newId[static_cast<std::size_t>(id)]; }
+    int operator[](int id) const { return m_newId[id]; }
 
-    std::vector<int> of(const std::vector<int>& ids) const { return valuesAt(m_newId, ids); }
+    IdVector<int> of(const IdVector<int>& ids) const { return valuesAt(m_newId, ids); }
     // The new id of each leaf, from the id of its unit
-    std::vector<int> of(const std::vector<int>& unitIds, const std::vector<int>& leafToUnit) const
+    IdVector<int> of(const IdVector<int>& unitIds, const IdVector<int>& leafToUnit) const
     {
-      std::vector<int> result(leafToUnit.size());
-      std::transform(leafToUnit.begin(), leafToUnit.end(), result.begin(), [&](int unit) { return (*this)[unitIds[static_cast<std::size_t>(unit)]]; });
+      IdVector<int> result(leafToUnit.size());
+      std::transform(leafToUnit.begin(), leafToUnit.end(), result.begin(), [&](int unit) { return (*this)[unitIds[unit]]; });
       return result;
     }
 
   private:
-    std::vector<int> m_newId; // -1 for an id that is not in use
+    IdVector<int> m_newId; // -1 for an id that is not in use
     int m_size = 0;
   };
 
@@ -65,25 +64,25 @@ namespace columnar {
   class Groups {
   public:
     Groups() = default;
-    Groups(const std::vector<int>& groupOfUnit, int numGroups)
-        : m_start(static_cast<std::size_t>(numGroups) + 1, 0), m_units(groupOfUnit.size())
+    Groups(const IdVector<int>& groupOfUnit, int numGroups)
+        : m_start(numGroups + 1, 0), m_units(groupOfUnit.size())
     {
       for (const int group : groupOfUnit)
-        ++m_start[static_cast<std::size_t>(group) + 1];
+        ++m_start[group + 1];
       std::partial_sum(m_start.begin(), m_start.end(), m_start.begin());
-      std::vector<int> next(m_start.begin(), m_start.end() - 1);
+      IdVector<int> next(m_start.begin(), m_start.end() - 1);
       int unit = 0;
       for (const int group : groupOfUnit)
-        m_units[static_cast<std::size_t>(next[static_cast<std::size_t>(group)]++)] = unit++;
+        m_units[next[group]++] = unit++;
     }
 
     int size() const { return static_cast<int>(m_start.size()) - 1; }
-    Range<const int*> operator[](int group) const { return rowOf(m_units, m_start, static_cast<std::size_t>(group)); }
-    int numUnits(int group) const { return m_start[static_cast<std::size_t>(group) + 1] - m_start[static_cast<std::size_t>(group)]; }
+    Range<const int*> operator[](int group) const { return rowOf(m_units, m_start, group); }
+    int numUnits(int group) const { return m_start[group + 1] - m_start[group]; }
 
   private:
-    std::vector<int> m_start { 0 }; // group g has m_units[m_start[g] .. m_start[g + 1])
-    std::vector<int> m_units;
+    IdVector<int> m_start { 0 }; // group g has m_units[m_start[g] .. m_start[g + 1])
+    IdVector<int> m_units;
   };
 
 } // namespace columnar

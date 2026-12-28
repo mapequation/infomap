@@ -57,7 +57,7 @@ namespace columnar {
 
     const ColumnarLevel& level(int k) const { return stack.level(k); }
     // assign(k): level k -> level k+1.
-    const std::vector<int>& assign(int k) const { return stack.assign(k); }
+    const IdVector<int>& assign(int k) const { return stack.assign(k); }
     double enter(int k, int m) const { return level(k).enter[m]; }
     double exit(int k, int m) const { return level(k).exit[m]; }
   };
@@ -73,9 +73,9 @@ namespace {
   void prepareBreakdown(const StackTerms& t, StackBreakdown& breakdown)
   {
     breakdown.rootTerm = 0.0;
-    breakdown.moduleTerm.assign(static_cast<std::size_t>(t.topLevel) + 1, {});
+    breakdown.moduleTerm.assign(t.topLevel + 1, {});
     for (int k = 1; k <= t.topLevel; ++k)
-      breakdown.moduleTerm[static_cast<std::size_t>(k)].assign(static_cast<std::size_t>(t.level(k).n), 0.0);
+      breakdown.moduleTerm[k].assign(t.level(k).n, 0.0);
   }
 
   // Charge `term` to module m at stack level k, when a breakdown was asked for.
@@ -85,7 +85,7 @@ namespace {
   inline void charge(StackBreakdown* breakdown, int level, int module, double term)
   {
     if (breakdown != nullptr)
-      breakdown->moduleTerm[static_cast<std::size_t>(level)][static_cast<std::size_t>(module)] += term;
+      breakdown->moduleTerm[level][module] += term;
   }
 
   inline void chargeRoot(StackBreakdown* breakdown, double term)
@@ -109,10 +109,10 @@ namespace {
     // Level-1 modules code their leaf children (module-of-leaf-nodes term).
     {
       const ColumnarLevel& L1 = t.level(1);
-      const std::vector<int>& leafToL1 = t.assign(0);
-      std::vector<double> T(L1.n);
+      const IdVector<int>& leafToL1 = t.assign(0);
+      IdVector<double> T(L1.n);
       std::transform(L1.flow.begin(), L1.flow.end(), L1.exit.begin(), T.begin(), std::plus<double>());
-      std::vector<double> acc(L1.n, 0.0);
+      IdVector<double> acc(L1.n, 0.0);
       for (int i = 0; i < t.leaves.n; ++i) {
         const int m = leafToL1[i];
         if (T[m] >= 1e-16)
@@ -132,8 +132,8 @@ namespace {
     for (int lvl = 2; lvl <= t.topLevel; ++lvl) {
       const ColumnarLevel& Lk = t.level(lvl);
       const ColumnarLevel& Lkm1 = t.level(lvl - 1);
-      const std::vector<int>& childToParent = t.assign(lvl - 1);
-      std::vector<double> sumEnter(Lk.n, 0.0), sumPlogpEnter(Lk.n, 0.0);
+      const IdVector<int>& childToParent = t.assign(lvl - 1);
+      IdVector<double> sumEnter(Lk.n, 0.0), sumPlogpEnter(Lk.n, 0.0);
       for (int c = 0; c < Lkm1.n; ++c) {
         const int p = childToParent[c];
         const double ec = t.enter(lvl - 1, c);
@@ -195,8 +195,8 @@ namespace {
     // (1) Level-1 leaf modules: within codebook + the leaves' own entropy.
     {
       const ColumnarLevel& L1 = t.level(1);
-      const std::vector<int>& leafToL1 = t.assign(0);
-      std::vector<double> F(L1.n, 0.0);
+      const IdVector<int>& leafToL1 = t.assign(0);
+      IdVector<double> F(L1.n, 0.0);
       for (int i = 0; i < t.leaves.n; ++i)
         F[leafToL1[i]] += plogp(t.leaves.flow[i]);
       for (int m = 0; m < L1.n; ++m) {
@@ -212,8 +212,8 @@ namespace {
     for (int k = 2; k <= t.topLevel; ++k) {
       const ColumnarLevel& Lk = t.level(k);
       const ColumnarLevel& Lkm1 = t.level(k - 1);
-      const std::vector<int>& childToParent = t.assign(k - 1);
-      std::vector<double> E(Lk.n, 0.0);
+      const IdVector<int>& childToParent = t.assign(k - 1);
+      IdVector<double> E(Lk.n, 0.0);
       for (int c = 0; c < Lkm1.n; ++c)
         E[childToParent[c]] += t.enter(k - 1, c);
       for (int c = 0; c < Lkm1.n; ++c) {
@@ -321,26 +321,26 @@ double ColumnarHierarchy::dissolveUnprofitableLevels(bool gainOnly)
   // p's), and p is already a candidate. The single-child parents a dissolved tree
   // still holds (web-NotreDame: 1183 above a leaf module, 157 above a module) are
   // zero-exit chains, whose term -- and so gain -- is 0.
-  std::vector<int> offset(top + 2, 0);
+  IdVector<int> offset(top + 2, 0);
   offset[1] = 1; // root is id 0
   for (int k = 1; k <= top; ++k)
     offset[k + 1] = offset[k] + t.level(k).n;
   const int N = offset[top + 1];
 
-  std::vector<int> parent(N, -1);
-  std::vector<double> nodeEnter(N, 0.0), nodeExit(N, 0.0);
+  IdVector<int> parent(N, -1);
+  IdVector<double> nodeEnter(N, 0.0), nodeExit(N, 0.0);
   // A child that dissolves stays in its parent's list, marked as not alive: taking it out
   // reads the whole list, which is quadratic for a root with very many children. The
   // number of live children is kept beside the list.
-  std::vector<std::vector<int>> children(N);
-  std::vector<int> numChildren(N, 0);
-  std::vector<char> alive(N, 1);
+  IdVector<IdVector<int>> children(N);
+  IdVector<int> numChildren(N, 0);
+  IdVector<char> alive(N, 1);
   // Per parent, running sums over its CURRENT children. The module-of-modules term
   // is plogp(exit + sumEnter) - sumPlogpEnter - plogp(exit), so with these a term,
   // a gain and an applied dissolve are all O(1). Re-deriving them from the child
   // list made one gain O(degree) and one dissolve O(degree^2) -- the pass was 30% of
   // an om4 -d -N1 run (302 of 999 samples) and 0.19 s of web-NotreDame -d -N1.
-  std::vector<double> sumEnter(N, 0.0), sumPlogpEnter(N, 0.0);
+  IdVector<double> sumEnter(N, 0.0), sumPlogpEnter(N, 0.0);
 
   // The root's exit stays 0: the base index term never reads it (scoreStackBase),
   // and this pass prices exactly the base module-of-modules terms.
@@ -399,7 +399,7 @@ double ColumnarHierarchy::dissolveUnprofitableLevels(bool gainOnly)
     bool operator<(const Cand& o) const noexcept { return gain < o.gain || (gain == o.gain && node > o.node); }
   };
   std::priority_queue<Cand> heap;
-  std::vector<unsigned int> version(N, 0);
+  IdVector<unsigned int> version(N, 0);
   auto offer = [&](int m) {
     ++version[m];
     if (m < firstModuleOfModules || m >= endCandidates) // only a module-of-modules can dissolve
@@ -441,7 +441,7 @@ double ColumnarHierarchy::dissolveUnprofitableLevels(bool gainOnly)
     sumEnter[p] += sumEnter[m] - nodeEnter[m];
     sumPlogpEnter[p] += sumPlogpEnter[m] - plogp(nodeEnter[m]);
     numChildren[p] += numChildren[m] - 1;
-    std::vector<int> lifted;
+    IdVector<int> lifted;
     lifted.swap(children[m]);
     lifted.erase(std::remove_if(lifted.begin(), lifted.end(), [&](int ch) { return !alive[ch]; }), lifted.end());
     for (int ch : lifted)
@@ -470,7 +470,7 @@ double ColumnarHierarchy::dissolveUnprofitableLevels(bool gainOnly)
   m_dissolveOffset = offset;
   m_dissolveTerm.assign(N, std::numeric_limits<double>::quiet_NaN());
   for (int m = 0; m < t.level(1).n; ++m)
-    m_dissolveTerm[offset[1] + m] = breakdown.moduleTerm[1][static_cast<std::size_t>(m)];
+    m_dissolveTerm[offset[1] + m] = breakdown.moduleTerm[1][m];
   auto nodeCharge = [&](int p, bool hasExit) {
     double charge = 0.0;
     for (const auto& c : corrections())
@@ -502,7 +502,7 @@ double ColumnarHierarchy::dissolveUnprofitableLevels(bool gainOnly)
   // re-parented, so every chain runs through live nodes only.
   const int nLeaves = t.leaves.n;
   m_dissolvedPaths.assign(nLeaves, {});
-  std::vector<int> chain;
+  IdVector<int> chain;
   for (int i = 0; i < nLeaves; ++i) {
     chain.clear();
     for (int id = offset[1] + m_stack.leafModule(i); id != 0; id = parent[id])
@@ -528,7 +528,7 @@ double ColumnarHierarchy::oneLevelCodelength() const
   // over the leaf network.
   ColumnarStack oneModule;
   oneModule.bind(leaf0(), m_search.flow());
-  oneModule.setFlat(std::vector<int>(static_cast<std::size_t>(nLeaves()), 0), 1);
+  oneModule.setFlat(IdVector<int>(nLeaves(), 0), 1);
   return scoreStack(oneModule);
 }
 
@@ -560,7 +560,7 @@ double ColumnarHierarchy::objectiveCorrection(const ColumnarStack& stack, StackB
       if (score.charged) {
         StackBreakdown own;
         own.moduleTerm.resize(2);
-        own.moduleTerm[1].assign(static_cast<std::size_t>(stack.size(1)), 0.0);
+        own.moduleTerm[1].assign(stack.size(1), 0.0);
         score.value = correction.hierarchicalCorrection(view, &own);
         score.level1 = std::move(own.moduleTerm[1]);
         score.root = own.rootTerm;

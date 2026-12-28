@@ -10,12 +10,12 @@
 #ifndef COLUMNARBOUNDARYFLOW_H_
 #define COLUMNARBOUNDARYFLOW_H_
 
+#include "IdVector.h"
 #include "ColumnarLevel.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <unordered_map>
-#include <vector>
 
 namespace infomap {
 
@@ -202,15 +202,15 @@ public:
     Cell cell(int M, int l) const
     {
       if (m_dense)
-        return { m_flow[static_cast<std::size_t>(M) * m_numLayers + l], m_weight[static_cast<std::size_t>(M) * m_numLayers + l] };
+        return { m_flow[cellOf(M, m_numLayers, l)], m_weight[cellOf(M, m_numLayers, l)] };
       const auto it = m_cells.find(static_cast<long long>(M) * m_numLayers + l);
       return it == m_cells.end() ? Cell {} : it->second;
     }
     void add(int M, int l, double t, double w)
     {
       if (m_dense) {
-        m_flow[static_cast<std::size_t>(M) * m_numLayers + l] += t;
-        m_weight[static_cast<std::size_t>(M) * m_numLayers + l] += w;
+        m_flow[cellOf(M, m_numLayers, l)] += t;
+        m_weight[cellOf(M, m_numLayers, l)] += w;
         return;
       }
       Cell& c = m_cells[static_cast<long long>(M) * m_numLayers + l];
@@ -221,7 +221,7 @@ public:
     TeleportKind m_kind = TeleportKind::none;
     // global: per module, sum of member teleport flow / weight. layered + dense:
     // the same per (module, layer), at M * m_numLayers + l.
-    std::vector<double> m_flow, m_weight;
+    IdVector<double> m_flow, m_weight;
     int m_numLayers = 0;
     bool m_dense = true;
     std::unordered_map<long long, Cell> m_cells; // layered, not dense
@@ -232,13 +232,13 @@ public:
   // recorded teleportation, the group's moduleTeleEnter/Exit or per-layer
   // layerTeleEnter/Exit (the only place the closed form is evaluated), plus the
   // group-group CSR. A pure function of (base, assign) and the flow model.
-  Level aggregate(const Level& base, const std::vector<int>& assign, int K) const;
+  Level aggregate(const Level& base, const IdVector<int>& assign, int K) const;
 
   // The part of aggregate that the search's consolidation shares: the group-group CSR
   // of `out` (K groups) and its per-layer teleport CSR (cleared when base carries none).
   // The search keeps the groups' enter/exit itself: in a sub-network (slice) they
   // include flow to units outside it, which base's links do not show.
-  void aggregateLinksAndLayers(const Level& base, const std::vector<int>& assign, int K, Level& out) const;
+  void aggregateLinksAndLayers(const Level& base, const IdVector<int>& assign, int K, Level& out) const;
 
   // The internal sub-network over the base units `units` (local id j = position
   // in `units`): per-unit flow/enter/exit/teleport carried from base, and only
@@ -247,7 +247,7 @@ public:
   // transform (an interior unit's codeword usage is its enter rate, see
   // setIndexRateAsFlow) instead of carrying base flow. `loc` is an all -1 scratch
   // vector over base units (global -> local id), restored before returning.
-  Level slice(const Level& base, const std::vector<int>& units, std::vector<int>& loc, bool indexRateAsFlow) const;
+  Level slice(const Level& base, const IdVector<int>& units, IdVector<int>& loc, bool indexRateAsFlow) const;
 
 private:
   bool m_undirected = false;
@@ -263,7 +263,7 @@ private:
   TeleportKind m_kind = TeleportKind::none;
   double m_totalTeleFlow = 0.0; // GLOBAL sum of leaf teleport flow (root teleport flow)
   // layered: per compact layer id, the whole network's T_l / W_l.
-  std::vector<double> m_layerTeleFlow, m_layerTeleWeight;
+  IdVector<double> m_layerTeleFlow, m_layerTeleWeight;
 };
 
 } // namespace infomap

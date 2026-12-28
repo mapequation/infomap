@@ -115,7 +115,7 @@ public:
   // materialize the stack, run the deferred leaf fine-tune to convergence,
   // then regroupMergeAndRetune. Returns the flat codelength; leaves the flat
   // stack in m_stack.
-  double completeFlatFromAggregation(std::vector<int> aggTop, int aggK);
+  double completeFlatFromAggregation(IdVector<int> aggTop, int aggK);
 
   // Deep repair of a two-level stack: the split operator interleaved
   // with the seeded leaf fine-tune and the merge until a round of the trio
@@ -155,7 +155,7 @@ public:
   // Strategies grown from the same bottom begin alike: with the same bottom level, and
   // with the same leaf pass of the first super-search. `firstSuper`, shared by the calls,
   // hands that pass from one to the next.
-  double buildHierarchyFromBottom(std::vector<int> bottom, int bottomK, unsigned int superAggLimit = 0, std::unique_ptr<ColumnarTwoLevel>* firstSuper = nullptr);
+  double buildHierarchyFromBottom(IdVector<int> bottom, int bottomK, unsigned int superAggLimit = 0, std::unique_ptr<ColumnarTwoLevel>* firstSuper = nullptr);
 
   // M2: build the hierarchy, then refine to convergence. Returns hierarchical
   // codelength. Uses a fine bottom by default so the interior tune has room.
@@ -219,8 +219,8 @@ public:
   // for a dissolved node), including every correction's per-node share.
   int dissolveNodeId(int level, int module) const { return m_dissolveOffset[level] + module; }
   int dissolveNumNodes() const { return static_cast<int>(m_dissolveTerm.size()); }
-  const std::vector<int>& dissolvedOrder() const { return m_dissolveOrder; }
-  const std::vector<double>& dissolvedNodeTerms() const { return m_dissolveTerm; }
+  const IdVector<int>& dissolvedOrder() const { return m_dissolveOrder; }
+  const IdVector<double>& dissolvedNodeTerms() const { return m_dissolveTerm; }
 
   // Flat-first trial (hierarchical half): the hierarchical searches build
   // the bottom of the hierarchy with the full two-level pipeline
@@ -383,7 +383,7 @@ public:
   // of that partition instead of from singletons (see buildPartialSeed).
   // maxAggPasses: the sub-optimize's aggregation depth (0 = to convergence; 1 =
   // its pass-1 building blocks, splitTopModules on a one-module seed).
-  int subClusterLeaves(const std::vector<int>& S, double parentExit, std::vector<int>& loc, std::vector<int>& localAssign, bool fineTune = true, unsigned int maxAggPasses = 0);
+  int subClusterLeaves(const IdVector<int>& S, double parentExit, IdVector<int>& loc, IdVector<int>& localAssign, bool fineTune = true, unsigned int maxAggPasses = 0);
 
   // Generalized in-context two-level of one parent's children S at an arbitrary
   // stack level (subClusterLeaves is the level-0 case). `base` is the level the
@@ -395,13 +395,13 @@ public:
   // over base units, restored before returning. `unitModule` is the partial-seed
   // source (see subClusterLeaves' leafModule); interior callers pass nullptr,
   // which is the from-singletons default.
-  int subClusterUnits(const Level& base, bool interior, bool sliceCorrections, const std::vector<int>& S, double parentExit, std::vector<int>& loc, std::vector<int>& localAssign, bool fineTune, unsigned int maxAggPasses = 0);
+  int subClusterUnits(const Level& base, bool interior, bool sliceCorrections, const IdVector<int>& S, double parentExit, IdVector<int>& loc, IdVector<int>& localAssign, bool fineTune, unsigned int maxAggPasses = 0);
 
   // Re-sort pieces of the top modules of a two-level stack with a seeded
   // module-level move loop (module corrections active): leafToPiece names each
   // leaf's piece, pieceParent the module each piece starts in. Gated on the true
   // stack codelength; returns whether it improved (updates L).
-  bool recombinePieces(double& L, const std::vector<int>& leafToPiece, const std::vector<int>& pieceParent);
+  bool recombinePieces(double& L, const IdVector<int>& leafToPiece, const IdVector<int>& pieceParent);
 
   // The piece source every trial uses: the leaves of one module that share an
   // attribute (ColumnarCorrection::leafAttribute) and link mostly into the same
@@ -525,22 +525,22 @@ private:
     std::uint64_t leafVersion = 0;
     double value = 0.0;
     bool charged = false; // level1/root hold its breakdown charges
-    std::vector<double> level1;
+    IdVector<double> level1;
     double root = 0.0;
   };
-  mutable std::vector<CorrectionScore> m_correctionScores;
+  mutable IdVector<CorrectionScore> m_correctionScores;
   // Per layer k: the content of every grandparent as the last recorded refine of
   // layer k left it (every refine of the leaf layer, re-sweeps of interior layers),
   // for the next re-sweep to skip the grandparents nothing has touched since (see
   // refineLayerWithinGrandparent). Cleared when refineHierarchy starts.
-  std::vector<std::unordered_set<std::uint64_t>> m_resweptContent;
+  IdVector<std::unordered_set<std::uint64_t>> m_resweptContent;
   // Per layer-k unit, a hash of its leaf set.
-  std::vector<std::uint64_t> unitHashes(int k) const;
+  IdVector<std::uint64_t> unitHashes(int k) const;
 
   const Level& leaf0() const { return m_search.leafLevel(); }
   int nLeaves() const { return m_search.numLeaves(); }
-  std::vector<std::unique_ptr<ColumnarCorrection>>& corrections() { return m_search.corrections(); }
-  const std::vector<std::unique_ptr<ColumnarCorrection>>& corrections() const { return m_search.corrections(); }
+  IdVector<std::unique_ptr<ColumnarCorrection>>& corrections() { return m_search.corrections(); }
+  const IdVector<std::unique_ptr<ColumnarCorrection>>& corrections() const { return m_search.corrections(); }
   void pollInterrupt() const { m_search.pollInterrupt(); }
 
   // Partial seed for one sub-optimize over the units S of a single parent /
@@ -556,14 +556,14 @@ private:
   // module id space at high release fractions). Only for a re-refine of a layer:
   // before the first one the layer holds no partition worth locking, since the
   // greedy up-build made it. Returns false for a single unit.
-  bool buildPartialSeed(const Level& sub, const std::vector<int>& S, const std::vector<int>& assign, std::vector<int>& seed) const;
+  bool buildPartialSeed(const Level& sub, const IdVector<int>& S, const IdVector<int>& assign, IdVector<int>& seed) const;
 
   // Add leaf-shaping corrections, sliced to the given subset of leaves, onto a
   // sub-optimizer so an in-context bottom refine optimizes the augmented
   // objective (base + Meta/Mem) rather than base alone. No-op for the base
   // objective and for structural corrections. Only valid where the refined
   // units are leaves (k == 0) — interior levels stay first-order (base).
-  void addSlicedLeafCorrections(ColumnarTwoLevel& subOpt, const std::vector<int>& globalLeafIds) const;
+  void addSlicedLeafCorrections(ColumnarTwoLevel& subOpt, const IdVector<int>& globalLeafIds) const;
 
   // Corrections that charge only the top modules: the top-module count
   // they steer to (0: none), and their copies onto a search whose partition
@@ -575,7 +575,7 @@ private:
   // is already coarser than their target, when the top has to be found at the
   // leaves -- the biased leaf search from the unbiased bottom and from singletons,
   // the better of the two.
-  int buildBottom(unsigned int bottomBlockLimit, std::vector<int>& bottom);
+  int buildBottom(unsigned int bottomBlockLimit, IdVector<int>& bottom);
 
   // Sum of the composable corrections' contributions to the codelength of
   // `stack` (0 for the base objective, i.e. no corrections). `breakdown`, when
@@ -606,20 +606,20 @@ private:
   // once the structure it nests in actually moves.
   bool m_bottomConverged = false;
 
-  std::vector<int> m_lastSinglesPieces; // leaf -> piece of the last fresh from-singletons derivation
+  IdVector<int> m_lastSinglesPieces; // leaf -> piece of the last fresh from-singletons derivation
   bool m_freshSinglesProductive = true; // last fresh derivation paid its cost (gates further fresh derives)
   bool m_seedHasWholeNetworkModule = false; // deep repair's seed: >1 module, one of kWholeNetworkModuleShare of the leaves
   bool m_seedIsOneModule = false; // deep repair's seed is a single module (the one-level fallback): extract at block granularity
   // Sub-cluster memo for splitTopModules' from-singletons pieces: sorted leaf
   // set -> (K, per-leaf local assignment). A module's sub-clustering depends
   // only on its own leaf set, so results survive across interleave rounds.
-  std::map<std::vector<int>, std::pair<int, std::vector<int>>> m_subClusterCache;
+  std::map<IdVector<int>, std::pair<int, IdVector<int>>> m_subClusterCache;
   // splitLevelModules per-stack-level state: the last piece
   // derivation at level k (unit -> piece, reusable as a cheap source while the
   // level's unit count is unchanged) and whether it improved (gates the fresh
   // derivation, as m_freshSinglesProductive does at leaf level).
-  std::vector<std::vector<int>> m_lastLevelPieces;
-  std::vector<char> m_levelFreshProductive;
+  IdVector<IdVector<int>> m_lastLevelPieces;
+  IdVector<char> m_levelFreshProductive;
 
   // The generative map equation Lhat* as the base objective (see setNonRedundant).
   bool m_nonRedundant = false;
@@ -646,11 +646,11 @@ private:
   // branch: one ragged module-path per leaf (coarsest-first, no trailing leaf
   // slot), the partition the rectangular stack cannot represent. toNodePaths emits
   // these when present; every stack rebuild clears them (clearDissolvedPaths()).
-  std::vector<std::vector<int>> m_dissolvedPaths;
+  IdVector<IdVector<int>> m_dissolvedPaths;
   // The dissolve's module-tree, alongside m_dissolvedPaths (see dissolveNodeId).
-  std::vector<int> m_dissolveOffset;
-  std::vector<int> m_dissolveOrder;
-  std::vector<double> m_dissolveTerm;
+  IdVector<int> m_dissolveOffset;
+  IdVector<int> m_dissolveOrder;
+  IdVector<double> m_dissolveTerm;
   // Allow the split operators' expensive fresh from-singletons sub-clustering
   // (see setFreshDiscovery).
   bool m_freshDiscovery = true;

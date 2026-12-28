@@ -77,7 +77,7 @@ namespace {
 
     leaves.outTarget.resize(leaves.outStart[numNodes]);
     leaves.outFlow.resize(leaves.outStart[numNodes]);
-    std::vector<int> next(leaves.outStart.begin(), leaves.outStart.end() - 1);
+    IdVector<int> next(leaves.outStart.begin(), leaves.outStart.end() - 1);
     network.forEachCodedLink([&](unsigned int source, unsigned int target, double flow) {
       if (source == target)
         return;
