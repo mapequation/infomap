@@ -15,6 +15,7 @@
 #include "MapEquation.h"
 #include "../core/FlowData.h"
 #include <algorithm>
+#include <limits>
 #include <vector>
 
 namespace infomap {
@@ -126,8 +127,15 @@ private:
   // The least that the corrections add to the change of the codelength, without a logarithm
   double leastCorrectionDelta(const LossyTerms& oldModule, const OldSideTerms& oldSide, unsigned int newModuleIndex, const std::vector<ModuleFlowData>& moduleFlowData) const
   {
+    // The bound divides by the flow. Rounding can leave a flow below zero in a module when its
+    // last node moves out, and the bound does not hold there. Such a move is priced exactly.
+    constexpr double smallestFlow = 1e-12;
+    const double newModuleFlow = moduleFlowData[newModuleIndex].flow;
+    if (!(newModuleFlow > smallestFlow))
+      return -std::numeric_limits<double>::infinity();
+
     const LossyTerms& newModule = m_modules[newModuleIndex];
-    const double mostPlogpFlow = newModule.plogpFlow + infomath::plogpGrowthUpperBound(moduleFlowData[newModuleIndex].flow, newModule.plogpFlow, oldSide.curFlow);
+    const double mostPlogpFlow = newModule.plogpFlow + infomath::plogpGrowthUpperBound(newModuleFlow, newModule.plogpFlow, oldSide.curFlow);
     const double mostCorrection = calcCorrection(mostPlogpFlow, newModule.flowLogFlow + oldSide.ownNodeTerm, newModule.entropy);
     return oldModule.correction + newModule.correction - oldSide.ownTerm - mostCorrection;
   }

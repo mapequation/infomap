@@ -2,6 +2,7 @@
 #include "config/Config.h"
 
 #include <memory>
+#include <string>
 #include <vector>
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
@@ -232,6 +233,20 @@ TEST_CASE("Lossy: direct optimization at lambda 2 finds cliques standard and cha
   CHECK(im.codelength() == doctest::Approx(2.730915964229051).epsilon(1e-9));
   CHECK(im.getLossyRate() == doctest::Approx(2.4232236565367433).epsilon(1e-9));
   CHECK(im.getLossyDistortion() == doctest::Approx(0.15384615384615385).epsilon(1e-9));
+}
+
+// The bound that turns down a move without pricing it was too high for a move to a module that
+// rounding had left a flow just below zero. Builds with INFOMAP_CHECK_INVARIANTS throw on that,
+// and the sanitizers on the division by a flow of zero.
+TEST_CASE("Lossy: no move costs less than its lower bound [fast][core][lossy]")
+{
+  // Which modules are left with such a flow depends on the order of the moves
+  for (unsigned int seed = 1; seed <= 10; ++seed) {
+    CAPTURE(seed);
+    InfomapWrapper im("--num-trials 5 --silent --lossy --lambda 0.5 --seed " + std::to_string(seed));
+    im.readInputData(networkFixturePath("unbalanced_hierarchy.net"));
+    CHECK_NOTHROW(im.run());
+  }
 }
 
 TEST_CASE("Lossy: a noise module forms from nodes that share no links [fast][core][lossy]")
