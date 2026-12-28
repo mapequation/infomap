@@ -161,23 +161,18 @@ void MapEquation<DeltaFlowDataType>::addTeleportationFlow(InfoNode& current, con
   if (!recordedTeleportation)
     return;
 
-  auto* moduleDeltaEnterExit = moduleDeltaFlow.values();
-
+  const FlowData& node = current.data;
   for (unsigned int j = 0; j < moduleDeltaFlow.size(); ++j) {
-    auto& deltaEnterExit = moduleDeltaEnterExit[j];
-    auto moduleIndex = deltaEnterExit.module;
-
-    if (moduleIndex == current.index) {
-      auto& oldModuleFlowData = moduleFlowData[moduleIndex];
-      double deltaEnterOld = (oldModuleFlowData.teleportFlow - current.data.teleportFlow) * current.data.teleportWeight;
-      double deltaExitOld = current.data.teleportFlow * (oldModuleFlowData.teleportWeight - current.data.teleportWeight);
-      moduleDeltaFlow.add(moduleIndex, DeltaFlowDataType(moduleIndex, deltaExitOld, deltaEnterOld));
-    } else {
-      auto& newModuleFlowData = moduleFlowData[moduleIndex];
-      double deltaEnterNew = newModuleFlowData.teleportFlow * current.data.teleportWeight;
-      double deltaExitNew = current.data.teleportFlow * newModuleFlowData.teleportWeight;
-      moduleDeltaFlow.add(moduleIndex, DeltaFlowDataType(moduleIndex, deltaExitNew, deltaEnterNew));
-    }
+    DeltaFlowDataType& delta = moduleDeltaFlow.values()[j];
+    const ModuleFlowData& module = moduleFlowData[delta.module];
+    // The old module without the node
+    const bool isOld = delta.module == current.index;
+    const double teleportFlow = isOld ? module.teleportFlow - node.teleportFlow : module.teleportFlow;
+    const double teleportWeight = isOld ? module.teleportWeight - node.teleportWeight : module.teleportWeight;
+    const double deltaEnter = teleportFlow * node.teleportWeight;
+    const double deltaExit = node.teleportFlow * teleportWeight;
+    delta.deltaEnter += deltaEnter;
+    delta.deltaExit += deltaExit;
   }
 }
 
