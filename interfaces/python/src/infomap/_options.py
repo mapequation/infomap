@@ -872,12 +872,11 @@ class Options(metaclass=_OptionsMeta):
         Find top modules fast. Use 2 to keep all fast levels and 3 to skip the recursive
         part.
     columnar : bool, optional
-        Experimental engine (columnar-hierarchical-core): use the non-recursive columnar
-        search (fine building blocks, enter-flow up-build, and the up/down convergence
-        sweep) instead of the recursive two-level-then-refine algorithm. The number of
-        tuning sweeps follows --tune-iteration-limit (0 = until convergence). Supports
-        the composable objectives (metadata, memory/state, multilayer, lossy) and
-        --two-level. Produces the normal output tree.
+        Experimental: use the columnar search, which builds the hierarchy from fine
+        building blocks and up and then tunes all its levels, instead of dividing the
+        network recursively. Works with every objective and with --two-level, and writes
+        the same kinds of output files. The number of tuning sweeps follows
+        --tune-iteration-limit (0 = until convergence).
     inner_parallelization : bool, optional
         Experimental: use several threads for the node moves inside a trial. May produce
         a different partition than serial optimization. With --columnar it applies to

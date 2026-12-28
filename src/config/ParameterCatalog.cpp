@@ -581,7 +581,7 @@ const std::vector<ParameterSpec>& parameterCatalog()
     param()
         .shortName('C')
         .longName("columnar")
-        .description("Experimental engine (columnar-hierarchical-core): use the non-recursive columnar search (fine building blocks, enter-flow up-build, and the up/down convergence sweep) instead of the recursive two-level-then-refine algorithm. The number of tuning sweeps follows --tune-iteration-limit (0 = until convergence). Supports the composable objectives (metadata, memory/state, multilayer, lossy) and --two-level. Produces the normal output tree.")
+        .description("Experimental: use the columnar search, which builds the hierarchy from fine building blocks and up and then tunes all its levels, instead of dividing the network recursively. Works with every objective and with --two-level, and writes the same kinds of output files. The number of tuning sweeps follows --tune-iteration-limit (0 = until convergence).")
         .group(OptionGroup::Accuracy)
         .advanced()
         .configTarget(&Config::columnarSearch),
