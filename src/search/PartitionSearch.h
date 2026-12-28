@@ -65,9 +65,6 @@ public:
   PartitionSearch(const PartitionSearch&) = delete;
   PartitionSearch& operator=(const PartitionSearch&) = delete;
 
-  // Leave it to the main search to ask the host whether to stop
-  void leaveInterruptHandler() noexcept { m_asksInterruptHandler = false; }
-
   // ===================================================
   // Settings and random numbers
   // ===================================================
@@ -304,8 +301,7 @@ public:
   // Throws InterruptionError if the run is stopped
   void pollInterrupt()
   {
-    if (m_asksInterruptHandler)
-      m_control.askInterruptHandler();
+    m_control.askInterruptHandler();
     m_control.throwIfInterrupted();
   }
 
@@ -467,8 +463,6 @@ private:
   RunControl& m_control;
   Random m_rand;
   const bool m_isMain;
-  // A trial that runs in parallel with others leaves the handler of the host alone
-  bool m_asksInterruptHandler = true;
 
   // --- The tree ---
   ModuleTree m_tree;

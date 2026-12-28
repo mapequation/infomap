@@ -30,7 +30,7 @@ PartitionSearch::PartitionSearch(const Config& config, RunControl& control)
 }
 
 PartitionSearch::PartitionSearch(const PartitionSearch& parent, Config config)
-    : m_config(std::move(config)), m_control(parent.m_control), m_rand(parent.m_rand), m_isMain(false), m_asksInterruptHandler(parent.m_asksInterruptHandler)
+    : m_config(std::move(config)), m_control(parent.m_control), m_rand(parent.m_rand), m_isMain(false)
 {
   m_rand.seed(engineSeed(m_config));
 }
