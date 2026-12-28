@@ -32,6 +32,10 @@ struct RunRecord {
   // Taken once when the run starts, so that everything it writes has the same ones
   RunIdentities identities;
 
+  // The flow model that the run was asked for, if it ran with the directed one instead
+  FlowModel replacedFlowModel = FlowModel::undirected;
+  bool isFlowModelReplaced = false;
+
   // Of each trial that has run
   std::vector<double> codelengths;
 

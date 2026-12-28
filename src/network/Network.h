@@ -19,6 +19,7 @@
 #include <limits>
 #include <map>
 #include <unordered_map>
+#include <unordered_set>
 #include <memory>
 #include <string>
 #include <utility>
@@ -32,6 +33,16 @@ private:
 
   // Multilayer
   MultilayerInput m_multilayerInput; // until the state network is made from it
+  // What the state network is made from, if it can be made again for a run with other settings
+  // or more links. The command line makes one run and does not keep it.
+  MultilayerInput m_expandedInput;
+  Config m_expandedWith;
+  bool m_isExpanded = false;
+  // The state nodes that the expansion made. They keep their ids when it is made again.
+  std::vector<unsigned int> m_expandedNodes;
+  // Those that still have the weight of the last expansion, while a new one is made
+  std::unordered_set<unsigned int> m_nodesToWeigh;
+  bool m_isExpanding = false;
   // { layer -> { physId -> stateId }}
   std::map<unsigned int, std::map<unsigned int, unsigned int>> m_layerNodeToStateId;
   // The same map flattened into a hash table, which addMultilayerNode looks up for
@@ -154,6 +165,7 @@ private:
   InputIdentity readFile(Read read);
 
   const unsigned int* findMultilayerNode(unsigned int layerId, unsigned int physicalId) const;
+  void startExpansionOver();
   unsigned int registerMultilayerNode(StateNode& stateNode, unsigned int layerId, unsigned int physicalId, double weight);
 
   void printSummary();

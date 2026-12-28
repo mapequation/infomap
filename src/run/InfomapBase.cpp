@@ -44,7 +44,13 @@ void InfomapBase::run(const std::string& parameters)
     m_currentParameters = currentParameters;
     setConfig(Config(m_currentParameters, config.isCLI));
     m_network.setConfig(config);
+  } else if (m_run.isFlowModelReplaced) {
+    // The settings are those that the last run ended with. The network expands its layers by
+    // the flow model that was asked for, as undirected links are listed in both directions.
+    config.flowModel = m_run.replacedFlowModel;
+    m_network.setConfig(config);
   }
+  m_run.isFlowModelReplaced = false;
 
   Log::init(config.verbosity, config.silent, config.verboseNumberPrecision);
 

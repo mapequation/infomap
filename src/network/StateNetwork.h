@@ -121,6 +121,7 @@ protected:
     bool askedForHigherOrder = false;
     bool haveNodeWeights = false;
     bool haveStateNodeWeights = false;
+    bool haveStateLinks = false; // Links added or removed between state nodes, not within layers
   };
   InputTraits m_input;
   NodeMap m_nodes; // Nodes indexed by state id (equal physical id for first-order networks)

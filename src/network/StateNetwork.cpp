@@ -170,6 +170,7 @@ std::pair<IdMap<std::string>::iterator, bool> StateNetwork::addName(unsigned int
 bool StateNetwork::addLink(unsigned int sourceId, unsigned int targetId, double weight)
 {
   m_source.addOther();
+  m_input.haveStateLinks = true;
   // Every link comes this way, from a file as well as from the bindings
   requireLinkWeight(sourceId, targetId, weight);
 
@@ -195,6 +196,7 @@ bool StateNetwork::addLink(unsigned int sourceId, unsigned int targetId, unsigne
 bool StateNetwork::removeLink(unsigned int sourceId, unsigned int targetId)
 {
   m_source.addOther();
+  m_input.haveStateLinks = true;
   if (!m_links.isEditable()) {
     m_links.listFactoredLinks();
     ensureFinalized();

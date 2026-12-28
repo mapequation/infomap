@@ -117,11 +117,9 @@ def test_run_options_win_over_those_of_the_hypergraph():
     assert infomap.run(network, seed=1).codelength == plain
     assert network.run(options=Options(seed=1)).codelength == plain
 
-    # The first run of a multilayer network fixes the links between its layers
-    sticky = Network.from_hyperedges(PAPER_HYPEREDGES, weights=PAPER_WEIGHTS).run(
-        seed=1, options=Options(multilayer_relax_rate=0.5)
-    )
+    sticky = network.run(seed=1, options=Options(multilayer_relax_rate=0.5))
     assert sticky.codelength < plain
+    assert network.run(seed=1).codelength == pytest.approx(plain)
 
 
 def test_layers_follow_the_order_of_the_hyperedges():
