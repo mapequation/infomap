@@ -131,18 +131,12 @@ std::string PartitionSearch::codelengthText() const
 
 unsigned int PartitionSearch::depthOfFirstLeaf() const noexcept
 {
-  unsigned int depth = 0;
-  InfoNode* n = root().firstChild();
-  while (n != nullptr) {
-    ++depth;
-    n = n->firstChild();
-  }
-  return depth;
+  return root().firstDepthBelow();
 }
 
 unsigned int PartitionSearch::countTopModulesOfManyNodes() const
 {
-  return static_cast<unsigned int>(std::count_if(root().begin_child(), root().end_child(), [](const InfoNode& module) { return module.childDegree() > 1; }));
+  return static_cast<unsigned int>(std::count_if(root().begin(), root().end(), [](const InfoNode& module) { return module.childDegree() > 1; }));
 }
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION

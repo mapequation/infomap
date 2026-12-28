@@ -162,8 +162,7 @@ void MapEquation<DeltaFlowDataType>::addTeleportationFlow(InfoNode& current, con
     return;
 
   const FlowData& node = current.data;
-  for (unsigned int j = 0; j < moduleDeltaFlow.size(); ++j) {
-    DeltaFlowDataType& delta = moduleDeltaFlow.values()[j];
+  for (DeltaFlowDataType& delta : moduleDeltaFlow) {
     const ModuleFlowData& module = moduleFlowData[delta.module];
     // The old module without the node
     const bool isOld = delta.module == current.index;

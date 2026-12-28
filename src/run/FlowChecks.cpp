@@ -135,7 +135,8 @@ void checkFlow(double sumNodeFlow, const std::vector<InfoNode*>& leafNodes, cons
 // much even when the flow of every leaf is sound.
 void checkNoNegativeModuleFlow(InfoNode& root, double rateScale)
 {
-  for (auto it = root.begin_modules(); !it.isEnd(); ++it) {
+  const auto modules = root.modules();
+  for (auto it = modules.begin(); it != modules.end(); ++it) {
     const InfoNode& module = *it;
     const char* quantity = negativeFlowQuantity(module.data, rateScale);
     if (quantity == nullptr)

@@ -73,11 +73,8 @@ void RegularizedMultilayerMapEquation::addTeleportationFlow(InfoNode& current, c
 {
   Base::addTeleportationFlow(current, moduleFlowData, moduleDeltaFlow);
 
-  const auto* moduleDeltaEnterExit = moduleDeltaFlow.values();
-
-  for (unsigned int j = 0; j < moduleDeltaFlow.size(); ++j) {
-    const auto& deltaEnterExit = moduleDeltaEnterExit[j];
-    auto moduleIndex = deltaEnterExit.module;
+  for (const MemDeltaFlow& moduleDelta : moduleDeltaFlow) {
+    const unsigned int moduleIndex = moduleDelta.module;
     double deltaEnter = 0;
     double deltaExit = 0;
 

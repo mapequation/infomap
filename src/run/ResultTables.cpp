@@ -14,6 +14,7 @@
 #include "../network/StateNetwork.h"
 #include "../utils/infomath.h"
 
+#include <algorithm>
 #include <cmath>
 #include <stdexcept>
 
@@ -67,8 +68,8 @@ ResultSummary resultSummary(const PartitionResult& result)
   summary.num_levels = result.numLevels();
   summary.num_top_modules = partition.numTopModules();
   summary.num_non_trivial_top_modules = partition.numNonTrivialTopModules();
-  for (InfomapLeafModuleIterator it(&result.root(), 1); !it.isEnd(); ++it)
-    ++summary.num_leaf_modules;
+  const auto modules = result.root().modules();
+  summary.num_leaf_modules = static_cast<unsigned int>(std::count_if(modules.begin(), modules.end(), [](const InfoNode& module) { return module.isLeafModule(); }));
 
   summary.num_nodes = network.numNodes();
   summary.num_physical_nodes = network.numPhysicalNodes();
@@ -85,7 +86,8 @@ ResultSummary resultSummary(const PartitionResult& result)
 double effectiveNumModules(const PartitionResult& result, int level)
 {
   double sumFlowLogFlow = 0.0;
-  for (InfomapModuleIterator it(&result.root(), level); !it.isEnd(); ++it) {
+  const auto modules = result.root().modules();
+  for (auto it = modules.begin(); it != modules.end(); ++it) {
     const auto depth = static_cast<int>(it.depth());
     const bool isAtLevel = level == -1 ? it->isLeafModule() : depth == level || (depth < level && it->isLeafModule());
     if (isAtLevel)

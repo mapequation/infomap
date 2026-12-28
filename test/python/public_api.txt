@@ -1,16 +1,8 @@
 infomap.InfoNode.addOutEdge: function (self, target, flow)
-infomap.InfoNode.begin: function (self, *args)
-infomap.InfoNode.begin_child: function (self, *args)
-infomap.InfoNode.begin_inEdge: function (self)
-infomap.InfoNode.begin_leaf_nodes: function (self)
-infomap.InfoNode.begin_outEdge: function (self)
-infomap.InfoNode.begin_post_depth_first: function (self)
-infomap.InfoNode.begin_tree: function (self, *args)
 infomap.InfoNode.calculatePath: function (self)
 infomap.InfoNode.childDegree: function (self)
 infomap.InfoNode.childIndex: function (self)
 infomap.InfoNode.child_degree: attribute
-infomap.InfoNode.children: function (self, *args)
 infomap.InfoNode.codelength: attribute
 infomap.InfoNode.collapseChildren: function (self)
 infomap.InfoNode.dangling: attribute
@@ -20,11 +12,6 @@ infomap.InfoNode.deleteChildren: function (self)
 infomap.InfoNode.depth: function (self)
 infomap.InfoNode.dirty: attribute
 infomap.InfoNode.disposeInfomap: function (self)
-infomap.InfoNode.end: function (self, *args)
-infomap.InfoNode.end_child: function (self, *args)
-infomap.InfoNode.end_inEdge: function (self)
-infomap.InfoNode.end_outEdge: function (self)
-infomap.InfoNode.end_tree: function (self, *args)
 infomap.InfoNode.expandChildren: function (self)
 infomap.InfoNode.firstChild: attribute
 infomap.InfoNode.firstDepthBelow: function (self)
@@ -35,10 +22,8 @@ infomap.InfoNode.getMetaData: function (self, dimension=)
 infomap.InfoNode.get_meta_data: function (self, dimension=)
 infomap.InfoNode.id: function (self)
 infomap.InfoNode.inDegree: function (self)
-infomap.InfoNode.inEdges: function (self)
 infomap.InfoNode.index: attribute
 infomap.InfoNode.infomapChildDegree: function (self)
-infomap.InfoNode.infomapTree: function (self, *args)
 infomap.InfoNode.initClean: function (self)
 infomap.InfoNode.isDangling: function (self)
 infomap.InfoNode.isFirst: function (self)
@@ -58,7 +43,6 @@ infomap.InfoNode.node_id: attribute
 infomap.InfoNode.numLeafMembers: function (self)
 infomap.InfoNode.numPhysicalNodes: function (self)
 infomap.InfoNode.outDegree: function (self)
-infomap.InfoNode.outEdges: function (self)
 infomap.InfoNode.owner: attribute
 infomap.InfoNode.parent: attribute
 infomap.InfoNode.physicalId: attribute
@@ -162,18 +146,10 @@ infomap.Infomap.write_tree: function (self, filename, states=)
 infomap.Infomap: class
 infomap.InfomapError: class
 infomap.InfomapIterator.addOutEdge: function (self, target, flow)
-infomap.InfomapIterator.begin: function (self, *args)
-infomap.InfomapIterator.begin_child: function (self, *args)
-infomap.InfomapIterator.begin_inEdge: function (self)
-infomap.InfomapIterator.begin_leaf_nodes: function (self)
-infomap.InfomapIterator.begin_outEdge: function (self)
-infomap.InfomapIterator.begin_post_depth_first: function (self)
-infomap.InfomapIterator.begin_tree: function (self, *args)
 infomap.InfomapIterator.calculatePath: function (self)
 infomap.InfomapIterator.childDegree: function (self)
 infomap.InfomapIterator.childIndex: function (self)
 infomap.InfomapIterator.child_index: attribute
-infomap.InfomapIterator.children: function (self, *args)
 infomap.InfomapIterator.codelength: attribute
 infomap.InfomapIterator.collapseChildren: function (self)
 infomap.InfomapIterator.copy: function (self)
@@ -185,11 +161,6 @@ infomap.InfomapIterator.deleteChildren: function (self)
 infomap.InfomapIterator.depth: attribute
 infomap.InfomapIterator.dirty: attribute
 infomap.InfomapIterator.disposeInfomap: function (self)
-infomap.InfomapIterator.end: function (self, *args)
-infomap.InfomapIterator.end_child: function (self, *args)
-infomap.InfomapIterator.end_inEdge: function (self)
-infomap.InfomapIterator.end_outEdge: function (self)
-infomap.InfomapIterator.end_tree: function (self, *args)
 infomap.InfomapIterator.expandChildren: function (self)
 infomap.InfomapIterator.firstChild: attribute
 infomap.InfomapIterator.firstDepthBelow: function (self)
@@ -198,10 +169,8 @@ infomap.InfomapIterator.getInfomapRoot: function (self, *args)
 infomap.InfomapIterator.getMetaData: function (self, dimension=)
 infomap.InfomapIterator.id: function (self)
 infomap.InfomapIterator.inDegree: function (self)
-infomap.InfomapIterator.inEdges: function (self)
 infomap.InfomapIterator.index: attribute
 infomap.InfomapIterator.infomapChildDegree: function (self)
-infomap.InfomapIterator.infomapTree: function (self, *args)
 infomap.InfomapIterator.initClean: function (self)
 infomap.InfomapIterator.isDangling: function (self)
 infomap.InfomapIterator.isEnd: function (self)
@@ -221,7 +190,6 @@ infomap.InfomapIterator.next: attribute
 infomap.InfomapIterator.numLeafMembers: function (self)
 infomap.InfomapIterator.numPhysicalNodes: function (self)
 infomap.InfomapIterator.outDegree: function (self)
-infomap.InfomapIterator.outEdges: function (self)
 infomap.InfomapIterator.owner: attribute
 infomap.InfomapIterator.parent: attribute
 infomap.InfomapIterator.path: attribute
@@ -239,18 +207,10 @@ infomap.InfomapIterator.stepForward: function (self)
 infomap.InfomapIterator.thisown: attribute
 infomap.InfomapIterator: class
 infomap.InfomapIteratorPhysical.addOutEdge: function (self, target, flow)
-infomap.InfomapIteratorPhysical.begin: function (self, *args)
-infomap.InfomapIteratorPhysical.begin_child: function (self, *args)
-infomap.InfomapIteratorPhysical.begin_inEdge: function (self)
-infomap.InfomapIteratorPhysical.begin_leaf_nodes: function (self)
-infomap.InfomapIteratorPhysical.begin_outEdge: function (self)
-infomap.InfomapIteratorPhysical.begin_post_depth_first: function (self)
-infomap.InfomapIteratorPhysical.begin_tree: function (self, *args)
 infomap.InfomapIteratorPhysical.calculatePath: function (self)
 infomap.InfomapIteratorPhysical.childDegree: function (self)
 infomap.InfomapIteratorPhysical.childIndex: function (self)
 infomap.InfomapIteratorPhysical.child_index: attribute
-infomap.InfomapIteratorPhysical.children: function (self, *args)
 infomap.InfomapIteratorPhysical.codelength: attribute
 infomap.InfomapIteratorPhysical.collapseChildren: function (self)
 infomap.InfomapIteratorPhysical.copy: function (self)
@@ -262,11 +222,6 @@ infomap.InfomapIteratorPhysical.deleteChildren: function (self)
 infomap.InfomapIteratorPhysical.depth: attribute
 infomap.InfomapIteratorPhysical.dirty: attribute
 infomap.InfomapIteratorPhysical.disposeInfomap: function (self)
-infomap.InfomapIteratorPhysical.end: function (self, *args)
-infomap.InfomapIteratorPhysical.end_child: function (self, *args)
-infomap.InfomapIteratorPhysical.end_inEdge: function (self)
-infomap.InfomapIteratorPhysical.end_outEdge: function (self)
-infomap.InfomapIteratorPhysical.end_tree: function (self, *args)
 infomap.InfomapIteratorPhysical.expandChildren: function (self)
 infomap.InfomapIteratorPhysical.firstChild: attribute
 infomap.InfomapIteratorPhysical.firstDepthBelow: function (self)
@@ -275,10 +230,8 @@ infomap.InfomapIteratorPhysical.getInfomapRoot: function (self, *args)
 infomap.InfomapIteratorPhysical.getMetaData: function (self, dimension=)
 infomap.InfomapIteratorPhysical.id: function (self)
 infomap.InfomapIteratorPhysical.inDegree: function (self)
-infomap.InfomapIteratorPhysical.inEdges: function (self)
 infomap.InfomapIteratorPhysical.index: attribute
 infomap.InfomapIteratorPhysical.infomapChildDegree: function (self)
-infomap.InfomapIteratorPhysical.infomapTree: function (self, *args)
 infomap.InfomapIteratorPhysical.initClean: function (self)
 infomap.InfomapIteratorPhysical.isDangling: function (self)
 infomap.InfomapIteratorPhysical.isEnd: function (self)
@@ -298,7 +251,6 @@ infomap.InfomapIteratorPhysical.next: attribute
 infomap.InfomapIteratorPhysical.numLeafMembers: function (self)
 infomap.InfomapIteratorPhysical.numPhysicalNodes: function (self)
 infomap.InfomapIteratorPhysical.outDegree: function (self)
-infomap.InfomapIteratorPhysical.outEdges: function (self)
 infomap.InfomapIteratorPhysical.owner: attribute
 infomap.InfomapIteratorPhysical.parent: attribute
 infomap.InfomapIteratorPhysical.path: attribute
@@ -316,18 +268,10 @@ infomap.InfomapIteratorPhysical.stepForward: function (self)
 infomap.InfomapIteratorPhysical.thisown: attribute
 infomap.InfomapIteratorPhysical: class
 infomap.InfomapLeafIterator.addOutEdge: function (self, target, flow)
-infomap.InfomapLeafIterator.begin: function (self, *args)
-infomap.InfomapLeafIterator.begin_child: function (self, *args)
-infomap.InfomapLeafIterator.begin_inEdge: function (self)
-infomap.InfomapLeafIterator.begin_leaf_nodes: function (self)
-infomap.InfomapLeafIterator.begin_outEdge: function (self)
-infomap.InfomapLeafIterator.begin_post_depth_first: function (self)
-infomap.InfomapLeafIterator.begin_tree: function (self, *args)
 infomap.InfomapLeafIterator.calculatePath: function (self)
 infomap.InfomapLeafIterator.childDegree: function (self)
 infomap.InfomapLeafIterator.childIndex: function (self)
 infomap.InfomapLeafIterator.child_index: attribute
-infomap.InfomapLeafIterator.children: function (self, *args)
 infomap.InfomapLeafIterator.codelength: attribute
 infomap.InfomapLeafIterator.collapseChildren: function (self)
 infomap.InfomapLeafIterator.copy: function (self)
@@ -339,11 +283,6 @@ infomap.InfomapLeafIterator.deleteChildren: function (self)
 infomap.InfomapLeafIterator.depth: attribute
 infomap.InfomapLeafIterator.dirty: attribute
 infomap.InfomapLeafIterator.disposeInfomap: function (self)
-infomap.InfomapLeafIterator.end: function (self, *args)
-infomap.InfomapLeafIterator.end_child: function (self, *args)
-infomap.InfomapLeafIterator.end_inEdge: function (self)
-infomap.InfomapLeafIterator.end_outEdge: function (self)
-infomap.InfomapLeafIterator.end_tree: function (self, *args)
 infomap.InfomapLeafIterator.expandChildren: function (self)
 infomap.InfomapLeafIterator.firstChild: attribute
 infomap.InfomapLeafIterator.firstDepthBelow: function (self)
@@ -352,10 +291,8 @@ infomap.InfomapLeafIterator.getInfomapRoot: function (self, *args)
 infomap.InfomapLeafIterator.getMetaData: function (self, dimension=)
 infomap.InfomapLeafIterator.id: function (self)
 infomap.InfomapLeafIterator.inDegree: function (self)
-infomap.InfomapLeafIterator.inEdges: function (self)
 infomap.InfomapLeafIterator.index: attribute
 infomap.InfomapLeafIterator.infomapChildDegree: function (self)
-infomap.InfomapLeafIterator.infomapTree: function (self, *args)
 infomap.InfomapLeafIterator.init: function (self)
 infomap.InfomapLeafIterator.initClean: function (self)
 infomap.InfomapLeafIterator.isDangling: function (self)
@@ -376,7 +313,6 @@ infomap.InfomapLeafIterator.next: attribute
 infomap.InfomapLeafIterator.numLeafMembers: function (self)
 infomap.InfomapLeafIterator.numPhysicalNodes: function (self)
 infomap.InfomapLeafIterator.outDegree: function (self)
-infomap.InfomapLeafIterator.outEdges: function (self)
 infomap.InfomapLeafIterator.owner: attribute
 infomap.InfomapLeafIterator.parent: attribute
 infomap.InfomapLeafIterator.path: attribute
@@ -394,18 +330,10 @@ infomap.InfomapLeafIterator.stepForward: function (self)
 infomap.InfomapLeafIterator.thisown: attribute
 infomap.InfomapLeafIterator: class
 infomap.InfomapLeafIteratorPhysical.addOutEdge: function (self, target, flow)
-infomap.InfomapLeafIteratorPhysical.begin: function (self, *args)
-infomap.InfomapLeafIteratorPhysical.begin_child: function (self, *args)
-infomap.InfomapLeafIteratorPhysical.begin_inEdge: function (self)
-infomap.InfomapLeafIteratorPhysical.begin_leaf_nodes: function (self)
-infomap.InfomapLeafIteratorPhysical.begin_outEdge: function (self)
-infomap.InfomapLeafIteratorPhysical.begin_post_depth_first: function (self)
-infomap.InfomapLeafIteratorPhysical.begin_tree: function (self, *args)
 infomap.InfomapLeafIteratorPhysical.calculatePath: function (self)
 infomap.InfomapLeafIteratorPhysical.childDegree: function (self)
 infomap.InfomapLeafIteratorPhysical.childIndex: function (self)
 infomap.InfomapLeafIteratorPhysical.child_index: attribute
-infomap.InfomapLeafIteratorPhysical.children: function (self, *args)
 infomap.InfomapLeafIteratorPhysical.codelength: attribute
 infomap.InfomapLeafIteratorPhysical.collapseChildren: function (self)
 infomap.InfomapLeafIteratorPhysical.copy: function (self)
@@ -417,11 +345,6 @@ infomap.InfomapLeafIteratorPhysical.deleteChildren: function (self)
 infomap.InfomapLeafIteratorPhysical.depth: attribute
 infomap.InfomapLeafIteratorPhysical.dirty: attribute
 infomap.InfomapLeafIteratorPhysical.disposeInfomap: function (self)
-infomap.InfomapLeafIteratorPhysical.end: function (self, *args)
-infomap.InfomapLeafIteratorPhysical.end_child: function (self, *args)
-infomap.InfomapLeafIteratorPhysical.end_inEdge: function (self)
-infomap.InfomapLeafIteratorPhysical.end_outEdge: function (self)
-infomap.InfomapLeafIteratorPhysical.end_tree: function (self, *args)
 infomap.InfomapLeafIteratorPhysical.expandChildren: function (self)
 infomap.InfomapLeafIteratorPhysical.firstChild: attribute
 infomap.InfomapLeafIteratorPhysical.firstDepthBelow: function (self)
@@ -430,10 +353,8 @@ infomap.InfomapLeafIteratorPhysical.getInfomapRoot: function (self, *args)
 infomap.InfomapLeafIteratorPhysical.getMetaData: function (self, dimension=)
 infomap.InfomapLeafIteratorPhysical.id: function (self)
 infomap.InfomapLeafIteratorPhysical.inDegree: function (self)
-infomap.InfomapLeafIteratorPhysical.inEdges: function (self)
 infomap.InfomapLeafIteratorPhysical.index: attribute
 infomap.InfomapLeafIteratorPhysical.infomapChildDegree: function (self)
-infomap.InfomapLeafIteratorPhysical.infomapTree: function (self, *args)
 infomap.InfomapLeafIteratorPhysical.init: function (self)
 infomap.InfomapLeafIteratorPhysical.initClean: function (self)
 infomap.InfomapLeafIteratorPhysical.isDangling: function (self)
@@ -454,7 +375,6 @@ infomap.InfomapLeafIteratorPhysical.next: attribute
 infomap.InfomapLeafIteratorPhysical.numLeafMembers: function (self)
 infomap.InfomapLeafIteratorPhysical.numPhysicalNodes: function (self)
 infomap.InfomapLeafIteratorPhysical.outDegree: function (self)
-infomap.InfomapLeafIteratorPhysical.outEdges: function (self)
 infomap.InfomapLeafIteratorPhysical.owner: attribute
 infomap.InfomapLeafIteratorPhysical.parent: attribute
 infomap.InfomapLeafIteratorPhysical.path: attribute
@@ -472,18 +392,10 @@ infomap.InfomapLeafIteratorPhysical.stepForward: function (self)
 infomap.InfomapLeafIteratorPhysical.thisown: attribute
 infomap.InfomapLeafIteratorPhysical: class
 infomap.InfomapLeafModuleIterator.addOutEdge: function (self, target, flow)
-infomap.InfomapLeafModuleIterator.begin: function (self, *args)
-infomap.InfomapLeafModuleIterator.begin_child: function (self, *args)
-infomap.InfomapLeafModuleIterator.begin_inEdge: function (self)
-infomap.InfomapLeafModuleIterator.begin_leaf_nodes: function (self)
-infomap.InfomapLeafModuleIterator.begin_outEdge: function (self)
-infomap.InfomapLeafModuleIterator.begin_post_depth_first: function (self)
-infomap.InfomapLeafModuleIterator.begin_tree: function (self, *args)
 infomap.InfomapLeafModuleIterator.calculatePath: function (self)
 infomap.InfomapLeafModuleIterator.childDegree: function (self)
 infomap.InfomapLeafModuleIterator.childIndex: function (self)
 infomap.InfomapLeafModuleIterator.child_index: attribute
-infomap.InfomapLeafModuleIterator.children: function (self, *args)
 infomap.InfomapLeafModuleIterator.codelength: attribute
 infomap.InfomapLeafModuleIterator.collapseChildren: function (self)
 infomap.InfomapLeafModuleIterator.copy: function (self)
@@ -495,11 +407,6 @@ infomap.InfomapLeafModuleIterator.deleteChildren: function (self)
 infomap.InfomapLeafModuleIterator.depth: attribute
 infomap.InfomapLeafModuleIterator.dirty: attribute
 infomap.InfomapLeafModuleIterator.disposeInfomap: function (self)
-infomap.InfomapLeafModuleIterator.end: function (self, *args)
-infomap.InfomapLeafModuleIterator.end_child: function (self, *args)
-infomap.InfomapLeafModuleIterator.end_inEdge: function (self)
-infomap.InfomapLeafModuleIterator.end_outEdge: function (self)
-infomap.InfomapLeafModuleIterator.end_tree: function (self, *args)
 infomap.InfomapLeafModuleIterator.expandChildren: function (self)
 infomap.InfomapLeafModuleIterator.firstChild: attribute
 infomap.InfomapLeafModuleIterator.firstDepthBelow: function (self)
@@ -508,10 +415,8 @@ infomap.InfomapLeafModuleIterator.getInfomapRoot: function (self, *args)
 infomap.InfomapLeafModuleIterator.getMetaData: function (self, dimension=)
 infomap.InfomapLeafModuleIterator.id: function (self)
 infomap.InfomapLeafModuleIterator.inDegree: function (self)
-infomap.InfomapLeafModuleIterator.inEdges: function (self)
 infomap.InfomapLeafModuleIterator.index: attribute
 infomap.InfomapLeafModuleIterator.infomapChildDegree: function (self)
-infomap.InfomapLeafModuleIterator.infomapTree: function (self, *args)
 infomap.InfomapLeafModuleIterator.init: function (self)
 infomap.InfomapLeafModuleIterator.initClean: function (self)
 infomap.InfomapLeafModuleIterator.isDangling: function (self)
@@ -532,7 +437,6 @@ infomap.InfomapLeafModuleIterator.next: attribute
 infomap.InfomapLeafModuleIterator.numLeafMembers: function (self)
 infomap.InfomapLeafModuleIterator.numPhysicalNodes: function (self)
 infomap.InfomapLeafModuleIterator.outDegree: function (self)
-infomap.InfomapLeafModuleIterator.outEdges: function (self)
 infomap.InfomapLeafModuleIterator.owner: attribute
 infomap.InfomapLeafModuleIterator.parent: attribute
 infomap.InfomapLeafModuleIterator.path: attribute

@@ -203,7 +203,7 @@ InfoEdge* VirtualLeafEdges::makeRoom(Scratch& scratch, std::size_t numEdges)
   return edges.data();
 }
 
-InfoNode::edge_iterator_wrapper VirtualLeafEdges::wrap(Scratch& scratch, InfoEdge* end, std::size_t numEdges)
+EdgeRange VirtualLeafEdges::wrap(Scratch& scratch, InfoEdge* end, std::size_t numEdges)
 {
   InfoEdge* first = scratch.edges.data();
   if (end != first + numEdges)
@@ -211,7 +211,7 @@ InfoNode::edge_iterator_wrapper VirtualLeafEdges::wrap(Scratch& scratch, InfoEdg
   return { first, end };
 }
 
-InfoNode::edge_iterator_wrapper VirtualLeafEdges::outEdges(const InfoNode& node, Scratch& scratch, Scope scope) const
+EdgeRange VirtualLeafEdges::outEdges(const InfoNode& node, Scratch& scratch, Scope scope) const
 {
   const unsigned int s = m_indexOfStateId[node.stateId];
   const unsigned int numEdges = scope == Scope::All ? m_outDegree[s] : m_layerOutDegree[s];
@@ -230,7 +230,7 @@ InfoNode::edge_iterator_wrapper VirtualLeafEdges::outEdges(const InfoNode& node,
   return wrap(scratch, edge, numEdges);
 }
 
-InfoNode::edge_iterator_wrapper VirtualLeafEdges::inEdges(const InfoNode& node, Scratch& scratch, Scope scope) const
+EdgeRange VirtualLeafEdges::inEdges(const InfoNode& node, Scratch& scratch, Scope scope) const
 {
   const unsigned int t = m_indexOfStateId[node.stateId];
   const unsigned int numEdges = scope == Scope::All ? m_inDegree[t] : m_layerInDegree[t];

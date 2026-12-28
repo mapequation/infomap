@@ -85,8 +85,8 @@ namespace {
   void addPhysicalNodesOfRoot(InfoNode& root)
   {
     std::unordered_map<unsigned int, double> flowByPhysicalId;
-    for (auto it(root.begin_leaf_nodes()); !it.isEnd(); ++it)
-      flowByPhysicalId[it->physicalId] += it->data.flow;
+    for (const InfoNode& node : root.leafNodes())
+      flowByPhysicalId[node.physicalId] += node.data.flow;
     unsigned int index = 0;
     for (const auto& physicalNode : flowByPhysicalId)
       root.physicalNodes.emplace_back(index++, physicalNode.second);
@@ -96,11 +96,11 @@ namespace {
   unsigned int addPhysicalNodesOfLeafNodes(InfoNode& root)
   {
     std::vector<unsigned int> physicalIds;
-    for (auto it(root.begin_leaf_nodes()); !it.isEnd(); ++it)
-      physicalIds.push_back(it->physicalId);
+    for (const InfoNode& node : root.leafNodes())
+      physicalIds.push_back(node.physicalId);
     const PhysicalNodeIndices indices(std::move(physicalIds));
-    for (auto it(root.begin_leaf_nodes()); !it.isEnd(); ++it)
-      it->physicalNodes.emplace_back(indices[it->physicalId], it->data.flow);
+    for (InfoNode& node : root.leafNodes())
+      node.physicalNodes.emplace_back(indices[node.physicalId], node.data.flow);
     return indices.size();
   }
 
@@ -127,8 +127,7 @@ namespace {
   // modules a leaf module, and the codelength of that one reads its physical nodes
   void addPhysicalNodesOfModules(InfoNode& root)
   {
-    for (auto it(root.begin_post_depth_first()); !it.isEnd(); ++it) {
-      InfoNode& module = *it;
+    for (InfoNode& module : root.postOrder()) {
       if (module.isLeaf() || &module == &root)
         continue;
       std::map<unsigned int, double> flowByIndex;
@@ -148,7 +147,7 @@ void MemMapEquation::initPhysicalNodes(InfoNode& root)
   if (root.physicalNodes.empty())
     addPhysicalNodesOfRoot(root);
 
-  const auto firstLeaf = root.begin_leaf_nodes();
+  const auto firstLeaf = root.leafNodes().begin();
   const bool haveModules = firstLeaf.depth() > 1;
   if (firstLeaf->physicalNodes.empty()) {
     Log(3) << "MemMapEquation::initPhysicalNodesOnOriginalNetwork()...\n";
@@ -277,10 +276,7 @@ void MemMapEquation::addMemoryContributions(InfoNode& current,
    * Moving to a module that not have that physical node: (old: p1, p2, new -, moving p2 -> old: p1, new: p2)
    * Then new.first = new.second = 0 -> delta = p(p1) - p(p1+p2) + p(p2).
    */
-  auto& physicalNodes = current.physicalNodes;
-  unsigned int numPhysicalNodes = physicalNodes.size();
-  for (unsigned int i = 0; i < numPhysicalNodes; ++i) {
-    PhysData& physData = physicalNodes[i];
+  for (const PhysData& physData : current.physicalNodes) {
     // The same for every module that holds this physical node
     const double physFlow = physData.sumFlowFromM2Node;
     const double plogpPhysFlow = infomath::plogp(physFlow);

@@ -498,54 +498,6 @@ class InfoNode(object):
     def numPhysicalNodes(self):
         return _infomap.InfoNode_numPhysicalNodes(self)
 
-    def begin(self, *args):
-        return _infomap.InfoNode_begin(self, *args)
-
-    def end(self, *args):
-        return _infomap.InfoNode_end(self, *args)
-
-    def begin_child(self, *args):
-        return _infomap.InfoNode_begin_child(self, *args)
-
-    def end_child(self, *args):
-        return _infomap.InfoNode_end_child(self, *args)
-
-    def children(self, *args):
-        return _infomap.InfoNode_children(self, *args)
-
-    def begin_post_depth_first(self):
-        return _infomap.InfoNode_begin_post_depth_first(self)
-
-    def begin_leaf_nodes(self):
-        return _infomap.InfoNode_begin_leaf_nodes(self)
-
-    def begin_tree(self, *args):
-        return _infomap.InfoNode_begin_tree(self, *args)
-
-    def end_tree(self, *args):
-        return _infomap.InfoNode_end_tree(self, *args)
-
-    def infomapTree(self, *args):
-        return _infomap.InfoNode_infomapTree(self, *args)
-
-    def begin_outEdge(self):
-        return _infomap.InfoNode_begin_outEdge(self)
-
-    def end_outEdge(self):
-        return _infomap.InfoNode_end_outEdge(self)
-
-    def begin_inEdge(self):
-        return _infomap.InfoNode_begin_inEdge(self)
-
-    def end_inEdge(self):
-        return _infomap.InfoNode_end_inEdge(self)
-
-    def outEdges(self):
-        return _infomap.InfoNode_outEdges(self)
-
-    def inEdges(self):
-        return _infomap.InfoNode_inEdges(self)
-
     def childDegree(self):
         return _infomap.InfoNode_childDegree(self)
 
@@ -885,11 +837,11 @@ class InfomapIterator(object):
     def current(self, *args):
         return _infomap.InfomapIterator_current(self, *args)
 
-    def __ref__(self, *args):
-        return _infomap.InfomapIterator___ref__(self, *args)
+    def __ref__(self):
+        return _infomap.InfomapIterator___ref__(self)
 
-    def __deref__(self, *args):
-        return _infomap.InfomapIterator___deref__(self, *args)
+    def __deref__(self):
+        return _infomap.InfomapIterator___deref__(self)
 
     def __eq__(self, other):
         return _infomap.InfomapIterator___eq__(self, other)
@@ -1016,54 +968,6 @@ class InfomapIterator(object):
 
     def numPhysicalNodes(self):
         return _infomap.InfomapIterator_numPhysicalNodes(self)
-
-    def begin(self, *args):
-        return _infomap.InfomapIterator_begin(self, *args)
-
-    def end(self, *args):
-        return _infomap.InfomapIterator_end(self, *args)
-
-    def begin_child(self, *args):
-        return _infomap.InfomapIterator_begin_child(self, *args)
-
-    def end_child(self, *args):
-        return _infomap.InfomapIterator_end_child(self, *args)
-
-    def children(self, *args):
-        return _infomap.InfomapIterator_children(self, *args)
-
-    def begin_post_depth_first(self):
-        return _infomap.InfomapIterator_begin_post_depth_first(self)
-
-    def begin_leaf_nodes(self):
-        return _infomap.InfomapIterator_begin_leaf_nodes(self)
-
-    def begin_tree(self, *args):
-        return _infomap.InfomapIterator_begin_tree(self, *args)
-
-    def end_tree(self, *args):
-        return _infomap.InfomapIterator_end_tree(self, *args)
-
-    def infomapTree(self, *args):
-        return _infomap.InfomapIterator_infomapTree(self, *args)
-
-    def begin_outEdge(self):
-        return _infomap.InfomapIterator_begin_outEdge(self)
-
-    def end_outEdge(self):
-        return _infomap.InfomapIterator_end_outEdge(self)
-
-    def begin_inEdge(self):
-        return _infomap.InfomapIterator_begin_inEdge(self)
-
-    def end_inEdge(self):
-        return _infomap.InfomapIterator_end_inEdge(self)
-
-    def outEdges(self):
-        return _infomap.InfomapIterator_outEdges(self)
-
-    def inEdges(self):
-        return _infomap.InfomapIterator_inEdges(self)
 
     def childDegree(self):
         return _infomap.InfomapIterator_childDegree(self)
@@ -1273,11 +1177,11 @@ class InfomapParentIterator(object):
     def current(self, *args):
         return _infomap.InfomapParentIterator_current(self, *args)
 
-    def __ref__(self, *args):
-        return _infomap.InfomapParentIterator___ref__(self, *args)
+    def __ref__(self):
+        return _infomap.InfomapParentIterator___ref__(self)
 
-    def __deref__(self, *args):
-        return _infomap.InfomapParentIterator___deref__(self, *args)
+    def __deref__(self):
+        return _infomap.InfomapParentIterator___deref__(self)
 
     def __eq__(self, other):
         return _infomap.InfomapParentIterator___eq__(self, other)
@@ -1305,54 +1209,6 @@ class InfomapParentIterator(object):
 
     def numPhysicalNodes(self):
         return _infomap.InfomapParentIterator_numPhysicalNodes(self)
-
-    def begin(self, *args):
-        return _infomap.InfomapParentIterator_begin(self, *args)
-
-    def end(self, *args):
-        return _infomap.InfomapParentIterator_end(self, *args)
-
-    def begin_child(self, *args):
-        return _infomap.InfomapParentIterator_begin_child(self, *args)
-
-    def end_child(self, *args):
-        return _infomap.InfomapParentIterator_end_child(self, *args)
-
-    def children(self, *args):
-        return _infomap.InfomapParentIterator_children(self, *args)
-
-    def begin_post_depth_first(self):
-        return _infomap.InfomapParentIterator_begin_post_depth_first(self)
-
-    def begin_leaf_nodes(self):
-        return _infomap.InfomapParentIterator_begin_leaf_nodes(self)
-
-    def begin_tree(self, *args):
-        return _infomap.InfomapParentIterator_begin_tree(self, *args)
-
-    def end_tree(self, *args):
-        return _infomap.InfomapParentIterator_end_tree(self, *args)
-
-    def infomapTree(self, *args):
-        return _infomap.InfomapParentIterator_infomapTree(self, *args)
-
-    def begin_outEdge(self):
-        return _infomap.InfomapParentIterator_begin_outEdge(self)
-
-    def end_outEdge(self):
-        return _infomap.InfomapParentIterator_end_outEdge(self)
-
-    def begin_inEdge(self):
-        return _infomap.InfomapParentIterator_begin_inEdge(self)
-
-    def end_inEdge(self):
-        return _infomap.InfomapParentIterator_end_inEdge(self)
-
-    def outEdges(self):
-        return _infomap.InfomapParentIterator_outEdges(self)
-
-    def inEdges(self):
-        return _infomap.InfomapParentIterator_inEdges(self)
 
     def childDegree(self):
         return _infomap.InfomapParentIterator_childDegree(self)

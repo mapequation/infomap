@@ -15,8 +15,8 @@
 #ifndef SWIG
 #include "ObjectPool.h"
 #endif
+#include "iterators/Range.h"
 #include "iterators/treeIterators.h"
-#include "iterators/IterWrapper.h"
 #include "MetaCollection.h"
 #include "../utils/SlimVector.h"
 
@@ -25,7 +25,6 @@
 #include <utility>
 #include <ostream>
 #include <vector>
-#include <limits>
 
 namespace infomap {
 
@@ -125,6 +124,8 @@ private:
   unsigned int m_numChildren;
 };
 
+using EdgeRange = Range<InfoEdge*>;
+
 /**
  * The out-edges and in-edges of a node in one block, the in-edges from the out-capacity on.
  *
@@ -149,10 +150,8 @@ public:
 
   void swap(NodeEdges& other) noexcept;
 
-  InfoEdge* beginOut() const noexcept { return m_block; }
-  InfoEdge* endOut() const noexcept { return m_block + m_outDegree; }
-  InfoEdge* beginIn() const noexcept { return m_block + m_outCapacity; }
-  InfoEdge* endIn() const noexcept { return m_block + m_outCapacity + m_inDegree; }
+  EdgeRange out() const noexcept { return { m_block, m_block + m_outDegree }; }
+  EdgeRange in() const noexcept { return { m_block + m_outCapacity, m_block + m_outCapacity + m_inDegree }; }
   unsigned int outDegree() const noexcept { return m_outDegree; }
   unsigned int inDegree() const noexcept { return m_inDegree; }
 
@@ -223,28 +222,11 @@ struct InfoNodeExtras {
  */
 class InfoNode {
 public:
+#ifndef SWIG
   using child_iterator = ChildIterator<InfoNode*>;
-  using const_child_iterator = ChildIterator<InfoNode const*>;
+  using const_child_iterator = ChildIterator<const InfoNode*>;
+#endif
 
-  using tree_iterator = TreeIterator<InfoNode*>;
-  using const_tree_iterator = TreeIterator<InfoNode const*>;
-
-  using leaf_node_iterator = LeafNodeIterator<InfoNode*>;
-
-  using post_depth_first_iterator = PostDepthFirstIterator<InfoNode*>;
-
-  using edge_iterator = InfoEdge*;
-  using const_edge_iterator = InfoEdge const*;
-
-  using edge_iterator_wrapper = IterWrapper<edge_iterator>;
-
-  using infomap_iterator_wrapper = IterWrapper<tree_iterator>;
-  using const_infomap_iterator_wrapper = IterWrapper<const_tree_iterator>;
-
-  using child_iterator_wrapper = IterWrapper<child_iterator>;
-  using const_child_iterator_wrapper = IterWrapper<const_child_iterator>;
-
-public:
   // The search reads the fields up to the edges at every visit
   FlowData data;
   unsigned int index = 0; // Temporary index used in finding best module
@@ -415,71 +397,29 @@ public:
 
   // Take new nodes below this one from the pool, and give this one back to it when it is removed
   void usePool(NodePool& pool) noexcept { m_pool = &pool; }
-#endif
 
-  // ---------------------------- Tree iterators ----------------------------
+  // ---------------------------- Ranges ----------------------------
+  // For range-based for loops and the standard algorithms
 
-  // Default iteration on children
+  // A node is the range of its children
   child_iterator begin() noexcept { return { this }; }
-
-  child_iterator end() noexcept { return { nullptr }; }
-
+  child_iterator end() noexcept { return {}; }
   const_child_iterator begin() const noexcept { return { this }; }
+  const_child_iterator end() const noexcept { return {}; }
 
-  const_child_iterator end() const noexcept { return { nullptr }; }
+  // This module and those below it, each before the modules within it
+  Range<ModuleIterator<InfoNode*>> modules() noexcept { return { { this }, {} }; }
+  Range<ModuleIterator<const InfoNode*>> modules() const noexcept { return { { this }, {} }; }
 
-  child_iterator begin_child() noexcept { return { this }; }
+  // The leaf nodes below this node, or the node itself if it is one
+  Range<LeafNodeIterator<InfoNode*>> leafNodes() noexcept { return { { this }, {} }; }
 
-  child_iterator end_child() noexcept { return { nullptr }; }
+  // All nodes from this one down, each after its children
+  Range<PostDepthFirstIterator<InfoNode*>> postOrder() noexcept { return { { this }, {} }; }
 
-  const_child_iterator begin_child() const noexcept { return { this }; }
+  EdgeRange outEdges() noexcept { return m_edges.out(); }
+  EdgeRange inEdges() noexcept { return m_edges.in(); }
 
-  const_child_iterator end_child() const noexcept { return { nullptr }; }
-
-  child_iterator_wrapper children() noexcept { return { { this }, { nullptr } }; }
-
-  const_child_iterator_wrapper children() const noexcept { return { { this }, { nullptr } }; }
-
-  post_depth_first_iterator begin_post_depth_first() noexcept { return { this }; }
-
-  leaf_node_iterator begin_leaf_nodes() noexcept { return { this }; }
-
-  tree_iterator begin_tree(unsigned int maxClusterLevel = std::numeric_limits<unsigned int>::max()) noexcept { return { this, static_cast<int>(maxClusterLevel) }; }
-
-  tree_iterator end_tree() noexcept { return { nullptr }; }
-
-  const_tree_iterator begin_tree(unsigned int maxClusterLevel = std::numeric_limits<unsigned int>::max()) const noexcept { return { this, static_cast<int>(maxClusterLevel) }; }
-
-  const_tree_iterator end_tree() const noexcept { return { nullptr }; }
-
-  infomap_iterator_wrapper infomapTree(unsigned int maxClusterLevel = std::numeric_limits<unsigned int>::max()) noexcept { return { { this, static_cast<int>(maxClusterLevel) }, { nullptr } }; }
-
-  const_infomap_iterator_wrapper infomapTree(unsigned int maxClusterLevel = std::numeric_limits<unsigned int>::max()) const noexcept { return { { this, static_cast<int>(maxClusterLevel) }, { nullptr } }; }
-
-#ifndef SWIG
-  // This module and those below it, without the leaf nodes
-  ModuleIterator<InfoNode*> begin_modules() noexcept { return { this }; }
-
-  ModuleIterator<InfoNode const*> begin_modules() const noexcept { return { this }; }
-
-  IterWrapper<ModuleIterator<InfoNode*>> modules() noexcept { return { { this }, { nullptr } }; }
-#endif
-
-  // ---------------------------- Graph iterators ----------------------------
-
-  edge_iterator begin_outEdge() noexcept { return m_edges.beginOut(); }
-
-  edge_iterator end_outEdge() noexcept { return m_edges.endOut(); }
-
-  edge_iterator begin_inEdge() noexcept { return m_edges.beginIn(); }
-
-  edge_iterator end_inEdge() noexcept { return m_edges.endIn(); }
-
-  edge_iterator_wrapper outEdges() noexcept { return { begin_outEdge(), end_outEdge() }; }
-
-  edge_iterator_wrapper inEdges() noexcept { return { begin_inEdge(), end_inEdge() }; }
-
-#ifndef SWIG
   // Ask for the parts of the node a visit in the search reads: the flow and the module index
   // at the start, and the place and number of the edges
   INFOMAP_ALWAYS_INLINE void prefetch() const noexcept
@@ -496,7 +436,7 @@ public:
     INFOMAP_PREFETCH(&m_next);
   }
 
-  INFOMAP_ALWAYS_INLINE void prefetchEdges() noexcept { INFOMAP_PREFETCH(begin_outEdge()); }
+  INFOMAP_ALWAYS_INLINE void prefetchEdges() noexcept { INFOMAP_PREFETCH(m_edges.out().begin()); }
 #endif
 
   // ---------------------------- Capacity ----------------------------

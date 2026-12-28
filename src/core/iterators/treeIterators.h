@@ -10,14 +10,16 @@
 #ifndef TREE_ITERATORS_H_
 #define TREE_ITERATORS_H_
 
-#include <cstddef>
 #include <iterator>
-#include <vector>
 
 namespace infomap {
 
 /**
  * The types and the access to the current node that every iterator over the tree has.
+ *
+ * They are forward iterators, so the standard algorithms take them. A default-constructed one is
+ * the end of any tree. The functions of InfoNode give them in pairs, as ranges.
+ *
  * The iterators presuppose that the next pointer of a node can't reach a node with a different parent.
  */
 template <typename NodePointerType> // pointer or const pointer
@@ -28,8 +30,6 @@ public:
   using reference = typename std::iterator_traits<NodePointerType>::reference;
   using pointer = typename std::iterator_traits<NodePointerType>::pointer;
 
-  pointer current() const { return m_current; }
-
   reference operator*() const { return *m_current; }
 
   pointer operator->() const { return m_current; }
@@ -37,8 +37,6 @@ public:
   bool operator==(const NodeIteratorBase& rhs) const { return m_current == rhs.m_current; }
 
   bool operator!=(const NodeIteratorBase& rhs) const { return m_current != rhs.m_current; }
-
-  bool isEnd() const { return m_current == nullptr; }
 
 protected:
   NodeIteratorBase() = default;
@@ -59,7 +57,7 @@ class ChildIterator : public NodeIteratorBase<NodePointerType> {
   using Base::m_root;
 
 public:
-  using iterator_category = std::bidirectional_iterator_tag;
+  using iterator_category = std::forward_iterator_tag;
 
   ChildIterator() = default;
 
@@ -67,7 +65,8 @@ public:
 
   ChildIterator& operator++()
   {
-    moveTo(m_current->next());
+    NodePointerType sibling = m_current->next();
+    m_current = sibling != nullptr && sibling->parent() == m_root ? sibling : nullptr;
     return *this;
   }
 
@@ -76,102 +75,6 @@ public:
     ChildIterator copy(*this);
     ++(*this);
     return copy;
-  }
-
-  ChildIterator& operator--()
-  {
-    moveTo(m_current->previous());
-    return *this;
-  }
-
-  ChildIterator operator--(int)
-  {
-    ChildIterator copy(*this);
-    --(*this);
-    return copy;
-  }
-
-private:
-  void moveTo(NodePointerType sibling)
-  {
-    m_current = sibling != nullptr && sibling->parent() == m_root ? sibling : nullptr;
-  }
-};
-
-/**
- * Pre processing depth first iterator
- */
-template <typename NodePointerType>
-class TreeIterator : public NodeIteratorBase<NodePointerType> {
-  using Base = NodeIteratorBase<NodePointerType>;
-  using Base::m_current;
-  using Base::m_root;
-
-  int m_moduleIndexLevel = -1;
-  unsigned int m_moduleIndex = 0;
-  std::vector<unsigned int> m_path; // The child index path to current node
-  unsigned int m_depth = 0;
-
-public:
-  using iterator_category = std::forward_iterator_tag;
-
-  TreeIterator() = default;
-
-  TreeIterator(NodePointerType root, int moduleIndexLevel = -1) : Base(root, root), m_moduleIndexLevel(moduleIndexLevel) {}
-
-  const std::vector<unsigned int>& path() const { return m_path; }
-
-  unsigned int moduleIndex() const { return m_moduleIndex; }
-
-  unsigned int depth() const { return m_depth; }
-
-  TreeIterator& operator++()
-  {
-    NodePointerType curr = m_current;
-    if (curr->firstChild() != nullptr) {
-      m_current = curr->firstChild();
-      ++m_depth;
-      m_path.push_back(0);
-      return *this;
-    }
-
-    // Current node is a leaf
-    if (curr == m_root) {
-      m_current = nullptr;
-      return *this;
-    }
-    while (curr->next() == nullptr) {
-      if (curr->parent() != nullptr) {
-        curr = curr->parent();
-        --m_depth;
-        m_path.pop_back();
-        if (curr != m_root && countsModule(*curr))
-          ++m_moduleIndex;
-      } else {
-        curr = curr->owner(); // null also if no children in first place
-      }
-      if (curr == m_root || curr == nullptr) {
-        m_current = nullptr;
-        return *this;
-      }
-    }
-    m_current = curr->next();
-    ++m_path.back();
-    return *this;
-  }
-
-  TreeIterator operator++(int)
-  {
-    TreeIterator copy(*this);
-    ++(*this);
-    return copy;
-  }
-
-private:
-  // Whether the module index counts the module that the iterator is leaving
-  bool countsModule(typename Base::reference module) const
-  {
-    return m_moduleIndexLevel < 0 ? module.isLeafModule() : static_cast<unsigned int>(m_moduleIndexLevel) == m_depth;
   }
 };
 
@@ -280,6 +183,7 @@ private:
 template <typename NodePointerType>
 class LeafNodeIterator : public PostDepthFirstIterator<NodePointerType> {
   using Base = PostDepthFirstIterator<NodePointerType>;
+  using NodeIteratorBase<NodePointerType>::m_current;
 
 public:
   LeafNodeIterator() = default;
@@ -290,7 +194,7 @@ public:
   {
     do {
       Base::operator++();
-    } while (!Base::isEnd() && Base::current()->firstChild() != nullptr);
+    } while (m_current != nullptr && !m_current->isLeaf());
     return *this;
   }
 

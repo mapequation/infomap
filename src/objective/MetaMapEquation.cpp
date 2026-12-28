@@ -12,6 +12,7 @@
 #include "../core/InfoNode.h"
 #include "../utils/Log.h"
 
+#include <iterator>
 #include <memory>
 #include <vector>
 #include <utility>
@@ -59,12 +60,9 @@ void MetaMapEquation::initNetwork(InfoNode& root)
   Base::initNetwork(root);
   // Unweighted meta data weighs each leaf 1/N. A tree read with cluster data leaves
   // the top modules as root's children, so count the leaves, not the children.
-  unsigned int numLeafNodes = 0;
-  if (root.firstChild() != nullptr) {
-    for (auto it(root.begin_leaf_nodes()); !it.isEnd(); ++it)
-      ++numLeafNodes;
-  }
-  m_unweightedNodeFlow = 1.0 / numLeafNodes;
+  const auto leafNodes = root.leafNodes();
+  const auto numLeafNodes = root.isLeaf() ? 0 : std::distance(leafNodes.begin(), leafNodes.end());
+  m_unweightedNodeFlow = 1.0 / static_cast<double>(numLeafNodes);
 }
 
 void MetaMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
@@ -97,9 +95,9 @@ void MetaMapEquation::initMetaNodes(InfoNode& root)
     return;
   Log(3) << "MetaMapEquation::initMetaNodes()...\n";
   // The children come before their parent
-  for (auto it = root.begin_post_depth_first(); !it.isEnd() && !it->isRoot(); ++it) {
-    if (it->isLeaf() || it->hasMetaCollection())
-      addMetaDataOf(*it, it->parent()->ensureMetaCollection());
+  for (InfoNode& node : root.postOrder()) {
+    if (!node.isRoot() && (node.isLeaf() || node.hasMetaCollection()))
+      addMetaDataOf(node, node.parent()->ensureMetaCollection());
   }
 }
 

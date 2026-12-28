@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <limits>
+#include <memory>
 #include <new>
 #include <stdexcept>
 #include <type_traits>
@@ -49,14 +50,17 @@ class SlimVector {
     const unsigned int numElements = size();
     new (block) Header { numElements, capacity };
     T* target = reinterpret_cast<T*>(reinterpret_cast<char*>(block) + offset);
-    for (unsigned int i = 0; i < numElements; ++i)
-      new (target + i) T(elements()[i]);
+    std::uninitialized_copy(begin(), end(), target);
     ::operator delete(m_block);
     m_block = block;
   }
 
 public:
   using value_type = T;
+  using size_type = unsigned int;
+  using difference_type = std::ptrdiff_t;
+  using reference = T&;
+  using const_reference = const T&;
   using iterator = T*;
   using const_iterator = const T*;
 
@@ -68,8 +72,8 @@ public:
     if (other.empty())
       return;
     reallocate(other.size());
-    for (const T& value : other)
-      new (elements() + m_block->size++) T(value);
+    std::uninitialized_copy(other.begin(), other.end(), elements());
+    m_block->size = other.size();
   }
   SlimVector(SlimVector&& other) noexcept { swap(other); }
   SlimVector& operator=(SlimVector other) noexcept

@@ -60,12 +60,12 @@ public:
     }
   }
 
-  bool isSet(unsigned int index)
+  bool isSet(unsigned int index) const
   {
     return m_redirect[index] >= m_offset;
   }
 
-  unsigned int size()
+  unsigned int size() const
   {
     return m_size;
   }
@@ -80,10 +80,10 @@ public:
     return m_values[m_redirect[index] - m_offset];
   }
 
-  T* values()
-  {
-    return m_values.get();
-  }
+  // The values in the order they were added. add() of an index that is set ends no iterator.
+  T* values() { return m_values.get(); }
+  T* begin() { return values(); }
+  T* end() { return values() + m_size; }
 
 private:
   struct Free {

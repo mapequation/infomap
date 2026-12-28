@@ -71,7 +71,8 @@ TEST_CASE("The modules of a tree come before those below them, without the leaf 
   ModuleTree tree;
   const auto depths = [](InfoNode& module) {
     std::vector<unsigned int> result;
-    for (auto it = module.begin_modules(); !it.isEnd(); ++it) {
+    const auto modules = module.modules();
+    for (auto it = modules.begin(); it != modules.end(); ++it) {
       CHECK_FALSE(it->isLeaf());
       result.push_back(it.depth());
     }

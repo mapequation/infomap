@@ -113,7 +113,7 @@ namespace {
   {
     // Every child counts, since the branches of the tree can differ in depth
     const auto isModuleOfLeafModules = [](const InfoNode& module) {
-      return std::all_of(module.begin_child(), module.end_child(), [](const InfoNode& child) { return child.isLeafModule(); });
+      return std::all_of(module.begin(), module.end(), [](const InfoNode& child) { return child.isLeafModule(); });
     };
 
     double codelengthBefore = 0.0;

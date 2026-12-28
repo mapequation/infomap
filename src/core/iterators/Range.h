@@ -7,23 +7,28 @@
  For more information, see <http://www.mapequation.org>
  ******************************************************************************/
 
-#ifndef ITER_WRAPPER_H_
-#define ITER_WRAPPER_H_
+#ifndef RANGE_H_
+#define RANGE_H_
 
 namespace infomap {
 
-template <typename Iter>
-class IterWrapper {
-  Iter m_begin, m_end;
-
+// Two iterators as one value, for a range-based for loop or a standard algorithm. It owns nothing.
+template <typename Iterator>
+class Range {
 public:
-  IterWrapper(const Iter& begin, const Iter& end) : m_begin(begin), m_end(end) {}
+  using iterator = Iterator;
+  using const_iterator = Iterator;
 
-  Iter begin() noexcept { return m_begin; }
+  Range(Iterator begin, Iterator end) : m_begin(begin), m_end(end) {}
 
-  Iter end() noexcept { return m_end; }
+  Iterator begin() const { return m_begin; }
+  Iterator end() const { return m_end; }
+
+private:
+  Iterator m_begin;
+  Iterator m_end;
 };
 
 } // namespace infomap
 
-#endif // ITER_WRAPPER_H_
+#endif // RANGE_H_

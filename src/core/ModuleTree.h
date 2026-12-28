@@ -111,7 +111,7 @@ public:
 
   // The edges from a node, stored or not. Those that are not are written to the scratch space, and
   // are valid until it is used again.
-  InfoNode::edge_iterator_wrapper outEdges(InfoNode& node, VirtualLeafEdges::Scratch& scratch) const
+  EdgeRange outEdges(InfoNode& node, VirtualLeafEdges::Scratch& scratch) const
   {
     return m_virtualLeafEdges != nullptr && m_virtualLeafEdges->owns(node) ? m_virtualLeafEdges->outEdges(node, scratch) : node.outEdges();
   }

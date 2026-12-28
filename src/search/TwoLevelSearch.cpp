@@ -151,8 +151,16 @@ void TwoLevelSearch::scoreTopModules()
     for (InfoNode& module : m_search.root())
       module.codelength = m_search.calcCodelength(module);
   } else {
-    for (auto it = m_search.root().begin_tree(); !it.isEnd(); ++it)
-      it->index = it.moduleIndex();
+    // Number the leaf modules, which can lie at different depths
+    unsigned int moduleIndex = 0;
+    for (InfoNode& module : m_search.root().modules()) {
+      module.index = moduleIndex;
+      if (!module.isLeafModule())
+        continue;
+      for (InfoNode& node : module)
+        node.index = moduleIndex;
+      ++moduleIndex;
+    }
     m_search.calcCodelengthOnTree(m_search.root(), false);
   }
   m_search.root().codelength = m_search.getIndexCodelength();
@@ -365,7 +373,7 @@ void TwoLevelSearch::leaveOutSettledLeafs(const std::vector<unsigned int>& modul
     return;
   const auto sameModules = m_fineTuned.modules.findSameModules(modules);
   const auto isChanged = [&](unsigned int module) { return sameModules[module] == ModuleSnapshot::none(); };
-  const auto isBesideChanged = [&](InfoNode::edge_iterator_wrapper edges) {
+  const auto isBesideChanged = [&](EdgeRange edges) {
     return std::any_of(edges.begin(), edges.end(), [&](const InfoEdge& e) { return isChanged(e.neighbour->index); });
   };
   PartitionSearch::EdgeScratch edgeScratch;

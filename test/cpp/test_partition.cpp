@@ -53,7 +53,7 @@ using EdgeKey = std::pair<unsigned int, unsigned int>;
 std::vector<unsigned int> childStateIds(const InfoNode& node)
 {
   std::vector<unsigned int> ids;
-  for (const auto& child : node.children()) {
+  for (const auto& child : node) {
     ids.push_back(child.stateId);
   }
   return ids;
@@ -81,7 +81,7 @@ std::map<EdgeKey, double> aggregatedInterModuleFlow(std::vector<InfoNode*>& node
 std::map<EdgeKey, double> aggregatedModuleFlow(InfoNode& root, bool undirected)
 {
   std::map<EdgeKey, double> flows;
-  for (auto& module : root.children()) {
+  for (auto& module : root) {
     for (const auto& edge : module.outEdges()) {
       auto module1 = module.index;
       auto module2 = edge.neighbour->index;
@@ -105,7 +105,7 @@ double sumModuleCodelengths(const InfoNode& node)
     return 0.0;
   }
   double sum = node.codelength;
-  for (const auto& child : node.children()) {
+  for (const auto& child : node) {
     sum += sumModuleCodelengths(child);
   }
   return sum;
@@ -117,7 +117,7 @@ unsigned int numScoredModules(const InfoNode& node)
     return 0;
   }
   unsigned int count = node.codelength > 0.0 ? 1 : 0;
-  for (const auto& child : node.children()) {
+  for (const auto& child : node) {
     count += numScoredModules(child);
   }
   return count;
@@ -1501,7 +1501,7 @@ TEST_CASE("A restored best-of-N winner keeps the tree order of its trial [fast][
         im.addLink(a, b);
     im.run();
     double lastFlow = 1.0;
-    for (const auto& module : im.root().children()) {
+    for (const auto& module : im.root()) {
       CHECK(module.data.flow <= lastFlow);
       lastFlow = module.data.flow;
     }
@@ -1841,7 +1841,7 @@ TEST_CASE("InfoNode replace mutations preserve flattened tree structure [fast][c
   CHECK(root.replaceChildrenWithGrandChildren() == 1);
   CHECK(root.childDegree() == 4);
   CHECK(childStateIds(root) == std::vector<unsigned int> { 1, 2, 3, 4 });
-  for (const auto& child : root.children()) {
+  for (const auto& child : root) {
     CHECK(child.parent() == &root);
     CHECK(child.isLeaf());
   }
@@ -2087,11 +2087,9 @@ TEST_CASE("Dissolving intermediate modules never mixes leaves with modules under
     InfomapWrapper im("--seed 123 --num-trials 2 --silent --no-file-output");
     im.readInputData(infomap::test::repoPath(network));
     im.run();
-    for (auto it = im.root().begin_tree(); !it.isEnd(); ++it) {
-      if (it->isLeaf())
-        continue;
-      const bool firstIsLeaf = it->firstChild()->isLeaf();
-      for (const auto& child : *it)
+    for (const InfoNode& module : im.root().modules()) {
+      const bool firstIsLeaf = module.firstChild()->isLeaf();
+      for (const InfoNode& child : module)
         CHECK(child.isLeaf() == firstIsLeaf);
     }
   }
@@ -2791,7 +2789,7 @@ TEST_CASE("The recursive search finds all levels of a large nested network [fast
   CHECK(im.maxTreeDepth() > 3);
   std::map<const InfoNode*, std::set<unsigned int>> cliquesOf;
   double sumCodelength = 0.0;
-  for (auto& node : im.root().infomapTree()) {
+  for (InfoNode& node : im.root().postOrder()) {
     if (node.isLeaf())
       cliquesOf[node.parent()].insert(node.stateId / cliqueSize);
     else
@@ -2861,10 +2859,8 @@ bool hardModuleKept(const std::map<unsigned int, unsigned int>& partition)
   infomap::test::setInitialPartition(im, partition);
   im.run();
   std::map<unsigned int, const InfoNode*> parentOf;
-  for (auto& node : im.root().infomapTree()) {
-    if (node.isLeaf())
-      parentOf[node.stateId] = node.parent();
-  }
+  for (const InfoNode& node : im.root().leafNodes())
+    parentOf[node.stateId] = node.parent();
   return parentOf.at(1) == parentOf.at(10);
 }
 
@@ -2906,11 +2902,9 @@ TEST_CASE("A search over hard cluster-data returns every node once (#1206) [fast
     im.run();
     std::map<unsigned int, const InfoNode*> parentOf;
     unsigned int numLeaves = 0;
-    for (auto& node : im.root().infomapTree()) {
-      if (node.isLeaf()) {
-        parentOf[node.stateId] = node.parent();
-        ++numLeaves;
-      }
+    for (const InfoNode& node : im.root().leafNodes()) {
+      parentOf[node.stateId] = node.parent();
+      ++numLeaves;
     }
     CHECK(numLeaves == 27);
     REQUIRE(parentOf.size() == 27);
@@ -3070,10 +3064,8 @@ std::pair<double, bool> runHardNineTriangles(const std::string& network, const s
   im.getConfig().clusterDataIsHard = true;
   im.run();
   std::map<unsigned int, const InfoNode*> parentOf;
-  for (auto& node : im.root().infomapTree()) {
-    if (node.isLeaf())
-      parentOf[node.stateId] = node.parent();
-  }
+  for (const InfoNode& node : im.root().leafNodes())
+    parentOf[node.stateId] = node.parent();
   return { im.codelength(), parentOf.at(1) == parentOf.at(10) };
 }
 
@@ -3260,8 +3252,8 @@ TEST_CASE("Fuzz finding: undirected --recorded-teleportation balances module flo
   }
   std::remove(tree.c_str());
   if (balanced) {
-    for (auto& node : im.root().infomapTree()) {
-      if (node.isLeaf() || node.isRoot())
+    for (const InfoNode& node : im.root().modules()) {
+      if (node.isRoot())
         continue;
       double sumEnter = 0.0;
       double sumExit = 0.0;
