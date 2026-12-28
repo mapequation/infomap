@@ -7,7 +7,6 @@
 #include "core/iterators/InfomapIterator.h"
 #include "network/IdMap.h"
 #include "utils/Range.h"
-#include "utils/SlimVector.h"
 #include "utils/VectorMap.h"
 
 #include <algorithm>
@@ -61,7 +60,6 @@ static_assert(IsForwardIterator<IteratorOf<infomap::EdgeRange>>::value, "edges")
 static_assert(IsInputIterator<infomap::IndexIterator>::value, "positions");
 static_assert(IsForwardIterator<IteratorOf<infomap::IdMap<int>>>::value, "IdMap");
 static_assert(IsForwardIterator<IteratorOf<const infomap::IdMap<int>>>::value, "const IdMap");
-static_assert(IsForwardIterator<IteratorOf<infomap::SlimVector<int>>>::value, "SlimVector");
 static_assert(IsForwardIterator<IteratorOf<infomap::VectorMap<int>>>::value, "VectorMap");
 
 static_assert(IsForwardIterator<infomap::InfomapIterator>::value, "InfomapIterator");
