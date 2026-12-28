@@ -13,7 +13,6 @@
 #include "../network/Network.h"
 #include "../utils/FaultInjection.h"
 #include "../utils/Log.h"
-#include "../utils/OpenMpScopes.h"
 #include "../utils/Stopwatch.h"
 #include "../utils/format.h"
 
@@ -123,31 +122,30 @@ private:
 RunResult RunSession::runParallelTrials()
 {
   const unsigned int numTrials = m_config.numTrials;
-  const unsigned int numWorkers = m_numTrialWorkers;
   BestOfParallelTrials best(numTrials);
   FirstError firstError;
   m_record.codelengths.clear();
 
+  // Every thread takes a trial at a time. One that finds none left stays in the team, and takes
+  // tasks from the searches of the trials that still run.
 #ifdef _OPENMP
-  ScopedOpenMpMaxActiveLevels scopedMaxActiveLevels(1);
-#pragma omp parallel for schedule(dynamic) num_threads(numWorkers)
+#pragma omp parallel
 #endif
-  for (int workerIndex = 0; workerIndex < static_cast<int>(numWorkers); ++workerIndex) {
+  {
 #ifdef _OPENMP
     m_control.recordTeamSize(static_cast<unsigned int>(omp_get_num_threads()));
 #endif
-    const auto firstTrial = static_cast<unsigned int>(workerIndex);
+    // Of this thread, made when it gets its first trial
     std::unique_ptr<PartitionSearch> worker;
-    try {
-      worker = makeTrialWorker();
-    } catch (...) {
-      firstError.record(firstTrial);
-      continue;
-    }
-
     bool haveLeafNetwork = false;
-    for (unsigned int trialIndex = firstTrial; trialIndex < numTrials; trialIndex += numWorkers) {
+#ifdef _OPENMP
+#pragma omp for schedule(dynamic, 1)
+#endif
+    for (int i = 0; i < static_cast<int>(numTrials); ++i) {
+      const auto trialIndex = static_cast<unsigned int>(i);
       try {
+        if (worker == nullptr)
+          worker = makeTrialWorker();
         runParallelTrial(*worker, haveLeafNetwork, trialIndex, best);
         haveLeafNetwork = true;
       } catch (...) {
@@ -179,7 +177,6 @@ std::unique_ptr<PartitionSearch> RunSession::makeTrialWorker() const
   config.innerParallelization = false;
 
   auto worker = std::make_unique<PartitionSearch>(config, m_control);
-  worker->leaveInterruptHandler();
   worker->setFlowSumsToOne(m_flowSumsToOne);
   return worker;
 }

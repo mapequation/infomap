@@ -97,6 +97,18 @@ namespace {
     return bottom;
   }
 
+  // The places of the modules with the largest first. The threads then do not wait for one of
+  // them at the end.
+  std::vector<std::size_t> orderLargestFirst(const std::vector<InfoNode*>& modules)
+  {
+    std::vector<std::size_t> order(modules.size());
+    std::iota(order.begin(), order.end(), std::size_t { 0 });
+    std::sort(order.begin(), order.end(), [&modules](std::size_t a, std::size_t b) {
+      return modules[a]->data.flow > modules[b]->data.flow;
+    });
+    return order;
+  }
+
   bool canHaveSubModules(const InfoNode& module)
   {
     if (module.childDegree() <= 2)
@@ -120,9 +132,9 @@ namespace {
     void search(const ModulesToSearch& start, std::vector<ModuleRecord>& records) const;
 
   private:
-    // Search within each module, each with its own record. Those with fewer children than
-    // minChildDegree get no task of their own.
-    void spawnPartitionTasks(const std::vector<InfoNode*>& modules, unsigned int level, std::vector<ModuleRecord>& records, unsigned int minChildDegree) const;
+    // Search within each module in the order given, each with its own record. Those with fewer
+    // children than minChildDegree get no task of their own.
+    void spawnPartitionTasks(const std::vector<InfoNode*>& modules, const std::vector<std::size_t>& order, unsigned int level, std::vector<ModuleRecord>& records, unsigned int minChildDegree) const noexcept;
 
     // The body of a task: partitionModule(), with any exception kept on the record
     void partitionModuleRecursively(InfoNode& module, unsigned int level, ModuleRecord& record) const noexcept;
@@ -150,16 +162,24 @@ namespace {
     if (shouldSilence)
       Log::setSilent(true);
 
+    // Sorted here, since it takes memory and no exception may leave a parallel region
+    const auto order = orderLargestFirst(start.modules);
 #ifdef _OPENMP
+    if (omp_in_parallel()) {
+      // A trial beside others. Its tasks go to the threads that have no trial left.
+#pragma omp taskgroup
+      spawnPartitionTasks(start.modules, order, start.level, records, 0);
+    } else {
 #pragma omp parallel if (m_search.isWorthThreads())
 #pragma omp single
-#endif
-    {
-#ifdef _OPENMP
-      m_search.recordTeamSize(static_cast<unsigned int>(omp_get_num_threads()));
-#endif
-      spawnPartitionTasks(start.modules, start.level, records, 0);
+      {
+        m_search.recordTeamSize(static_cast<unsigned int>(omp_get_num_threads()));
+        spawnPartitionTasks(start.modules, order, start.level, records, 0);
+      }
     }
+#else
+    spawnPartitionTasks(start.modules, order, start.level, records, 0);
+#endif
 
     restoreSilent.restore();
     rethrowFirstError(records);
@@ -167,16 +187,9 @@ namespace {
   }
 
   // Does nothing but spawn, as test/tsan.supp hides what ThreadSanitizer reports in here
-  void RecursiveSearch::spawnPartitionTasks(const std::vector<InfoNode*>& modules, unsigned int level, std::vector<ModuleRecord>& records, unsigned int minChildDegree) const
+  void RecursiveSearch::spawnPartitionTasks(const std::vector<InfoNode*>& modules, const std::vector<std::size_t>& order, unsigned int level, std::vector<ModuleRecord>& records, unsigned int minChildDegree) const noexcept
   {
-    // The largest first, so that the threads do not wait for one of them at the end
-    std::vector<std::size_t> spawnOrder(modules.size());
-    std::iota(spawnOrder.begin(), spawnOrder.end(), std::size_t { 0 });
-    std::sort(spawnOrder.begin(), spawnOrder.end(), [&modules](std::size_t a, std::size_t b) {
-      return modules[a]->data.flow > modules[b]->data.flow;
-    });
-
-    for (const auto i : spawnOrder) {
+    for (const auto i : order) {
       // No exception may leave the task region, so search() throws after it
       if (m_search.isInterruptRequested())
         break;
@@ -193,7 +206,7 @@ namespace {
       }
     }
     // Nothing to wait for: the tasks write only to their own modules and records, which outlive
-    // them, and they all end before the parallel region does
+    // them, and they all end before search() goes on
   }
 
   void RecursiveSearch::partitionModuleRecursively(InfoNode& module, unsigned int level, ModuleRecord& record) const noexcept
@@ -245,7 +258,7 @@ namespace {
     checkCodelength(m_search, record.moduleCodelength, codelengthHere, "keeping a sub-partition");
 #endif
 
-    spawnPartitionTasks(subModules, level + 1, record.subModules, minChildDegreeForTask);
+    spawnPartitionTasks(subModules, orderLargestFirst(subModules), level + 1, record.subModules, minChildDegreeForTask);
   }
 
   bool RecursiveSearch::isBetterWithSubModules(const InfoNode& module, const PartitionSearch& subSearch, unsigned int subModuleLevel) const
