@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--core-loop-codelength-threshold,error,"With a threshold of 0, a run on a network in several parts could go on forever. It ends.",,1753
