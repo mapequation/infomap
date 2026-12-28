@@ -10,7 +10,7 @@
 #ifndef COLUMNAR_SEARCH_H_
 #define COLUMNAR_SEARCH_H_
 
-#include "../columnar/ColumnarLevel.h"
+#include "../core/ColumnarLevel.h"
 #include "../network/ClusterMap.h"
 
 #include <memory>

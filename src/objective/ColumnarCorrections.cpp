@@ -13,7 +13,7 @@
 // objective shapes the leaf partition, the move-loop and merge hooks that make
 // the search itself correction-aware. No search machinery lives here.
 
-#include "ColumnarMapEquation.h"
+#include "ColumnarCorrections.h"
 #include "../utils/infomath.h"
 
 #include <algorithm>

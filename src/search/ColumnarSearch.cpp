@@ -8,12 +8,12 @@
  ******************************************************************************/
 
 #include "ColumnarSearch.h"
+#include "ColumnarHierarchy.h"
 #include "PartitionSearch.h"
 #include "SubPartition.h"
-#include "../columnar/ColumnarHierarchy.h"
-#include "../columnar/ColumnarMapEquation.h"
 #include "../config/Config.h"
 #include "../core/InfoNode.h"
+#include "../objective/ColumnarCorrections.h"
 #include "../utils/Console.h"
 #include "../utils/Log.h"
 #include "../utils/Random.h"

@@ -25,7 +25,6 @@ ORDER = (
     "flow",
     "core",
     "objective",
-    "columnar",
     "search",
     "output",
     "run",

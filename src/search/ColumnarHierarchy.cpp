@@ -9,10 +9,10 @@
 
 // The stacked-hierarchy search of the columnar engine: the operators that change
 // the stack and the drivers that sequence them. The move loop and the two-level
-// search they call live in ColumnarMapEquation.cpp.
+// search they call live in ColumnarTwoLevel.cpp.
 
 #include "ColumnarHierarchy.h"
-#include "ColumnarIds.h"
+#include "../core/ColumnarIds.h"
 #include "../core/InfoNode.h"
 #include "../utils/infomath.h"
 
@@ -23,10 +23,9 @@
 #include <functional>
 #include <limits>
 #include <numeric>
+#include <queue>
 #include <unordered_map>
 #include <utility>
-
-#include "ColumnarObjective.h"
 
 namespace infomap {
 
@@ -42,6 +41,61 @@ namespace {
 } // namespace
 
 using namespace columnar;
+
+namespace {
+
+  // Flat-first trials: the cheap flat probe (full aggregation, no leaf
+  // fine-tune) must land within this relative margin of the fine-blocks
+  // up-build's post-build codelength for the trial to complete the expensive
+  // leaf-level flat pipeline. Measured across the benchmark set, every network
+  // where the flat search truly wins probes at est/build <= 1.000 (air30k
+  // 0.84, malaria 0.88, jazz 0.996, lazega 0.995) and every true flat-loser
+  // probes at >= 1.008 (science2001 1.008, netsci 1.034, powergrid 1.10,
+  // web-NotreDame 1.18) — the post-build refinement gains more than the flat
+  // completion does, so a generous margin only buys false positives. 0.5%
+  // sits in the middle of the observed gap.
+  constexpr double kFlatProbeMargin = 0.005;
+
+  // Deep repair's fresh split discovery (splitTopModules). A module
+  // holding at least this share of the leaves, next to other modules, is not
+  // sub-clustered from singletons: the search converged to it, and that
+  // sub-problem is the whole-network search again. Measured: the regularized
+  // om5-om8 E100000 winners hold one module of 98.6-99.1% (each re-derivation
+  // 0.4 s for <= 0.02% in bits); the largest module on every other benchmark
+  // winner holds at most 31%. Decided on the repair's seed, so the one-level
+  // fallback (a single module, which no search produced) is repaired in full.
+  constexpr double kWholeNetworkModuleShare = 0.95;
+
+  // ...and a fresh derivation is repeated only while the last one bought at least
+  // this fraction of the codelength per whole network of leaves it re-clustered
+  // (the work a derivation pays, cache misses only). The productive rounds sit
+  // far above it (malaria 0.04-0.5%, om2 >= 0.019%, om4 4.6%); the om5 regularized
+  // re-draws of a barely changed module at 0.0003%. Near the threshold a round
+  // buys <= 0.01% either way, so its sensitivity is in seconds, not bits.
+  constexpr double kFreshYieldPerNetwork = 1e-4;
+
+  // The same bar when the repair's seed is one module (the one-level fallback), where
+  // the derivations stop at pass-1 blocks: each is cheap and the rounds after the
+  // first buy 0.005-0.03%, so 1e-4 lets them run 4-7 times.
+  constexpr double kFreshYieldOneModule = 5e-4;
+
+  // The share of a grandparent's units that a re-refine gets back as singletons
+  // (buildPartialSeed). 1 would search from singletons, and 0 would only reproduce the
+  // partition. The codelength is flat between 0.25 and 0.5 and gets worse above 0.6,
+  // where too little is locked.
+  constexpr double kPartialSeedRelease = 0.40;
+
+  // A round of the winner's repair (split, leaf re-tune, merge) that improves the
+  // codelength by less than this fraction is a stall: the repair's last round, or
+  // its last before the corrections' targets are offered (deepRepairTwoLevelStack).
+  // On the dense network of 400 journals the rounds after the last productive one
+  // gain 1e-7 to 4e-6 of the codelength each and are a third of the instructions
+  // of a `--regularized -N1` run (178.7G -> 122.2G, for +0.0003% in bits). At 1e-4
+  // the repair of om2_N256_E50k `-2d --regularized` and om8_N256_E100k `-2d` ends
+  // in another partition (-0.09% and +0.02% in bits).
+  constexpr double kRepairStallGain = 1e-5;
+
+} // namespace
 
 double ColumnarHierarchy::optimizeTwoLevelStack()
 {
@@ -1897,6 +1951,317 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
     bestL = flatL;
   }
   return bestL;
+}
+
+double ColumnarHierarchy::scoreStack(const ColumnarStack& stack, StackBreakdown* breakdown) const
+{
+  const StackTerms terms = buildStackTerms(stack, m_search.exitNetworkFlow());
+  if (breakdown != nullptr)
+    prepareBreakdown(terms, *breakdown);
+  const double base = m_nonRedundant ? scoreStackLhat(terms, breakdown) : scoreStackBase(terms, breakdown);
+  return base + objectiveCorrection(stack, breakdown);
+}
+
+double ColumnarHierarchy::dissolveUnprofitableLevels(bool gainOnly)
+{
+  using infomath::plogp;
+  clearDissolvedPaths();
+
+  const int top = m_stack.topLevel(); // number of module levels
+  if (top < 1)
+    return 0.0; // no module structure at all: nothing to score, nothing to dissolve
+  // The stack's own codelength and per-module decomposition on the active objective.
+  // The total is what the gains are taken off; the level-1 entries are the kept leaf
+  // modules' stamps, which the pass never changes.
+  StackBreakdown breakdown;
+  const double startL = gainOnly ? 0.0 : codelengthBreakdownFromStack(breakdown);
+  if (top < 2)
+    return startL; // no module-of-modules to dissolve (two-level or flat)
+
+  // The |K - K_pref| bias prices the number of top modules, which a local per-node
+  // gain cannot see; dissolving a lower module leaves that number alone, so the
+  // bias only keeps the top modules out of the pass. Every other correction
+  // adds only a per-internal-codebook gain (the entropy bias; zero for the rest),
+  // because dissolve moves module-of-modules terms only and each correction's own
+  // cost lives on the leaf modules it never touches.
+  bool keepTopModules = false;
+  double corrGainPerNode = 0.0;
+  for (const auto& c : corrections()) {
+    keepTopModules = keepTopModules || c->keepsTopModules();
+    corrGainPerNode += c->dissolveGainPerInternalNode();
+  }
+
+  const StackTerms t = buildStackTerms(m_stack, m_search.exitNetworkFlow());
+
+  // Module-tree over root (id 0) + every module (id offset[k] + m). A leaf module
+  // (k == 1) is a leaf of THIS tree; only modules-of-modules (k >= 2) and the root
+  // are parents, and only modules-of-modules are dissolve candidates. Lifting a
+  // module's children into its parent keeps every child a module, so it never
+  // makes a module mix leaf nodes with sub-modules — it only makes the tree
+  // ragged, which is the whole point.
+  //
+  // The OO pass has one more candidate, a leaf module that is its parent's only
+  // child (the parent then becomes the leaf module). It is not needed here: that
+  // parent p is a module-of-modules with the same node set as its child, so
+  // dissolving p into ITS parent produces the identical tree for the identical gain
+  // (p's own term; the grandparent's term is unchanged because the child's enter is
+  // p's), and p is already a candidate. The single-child parents a dissolved tree
+  // still holds (web-NotreDame: 1183 above a leaf module, 157 above a module) are
+  // zero-exit chains, whose term -- and so gain -- is 0.
+  IdVector<int> offset(top + 2, 0);
+  offset[1] = 1; // root is id 0
+  for (int k = 1; k <= top; ++k)
+    offset[k + 1] = offset[k] + t.level(k).n;
+  const int N = offset[top + 1];
+
+  IdVector<int> parent(N, -1);
+  IdVector<double> nodeEnter(N, 0.0), nodeExit(N, 0.0);
+  // A child that dissolves stays in its parent's list, marked as not alive: taking it out
+  // reads the whole list, which is quadratic for a root with very many children. The
+  // number of live children is kept beside the list.
+  IdVector<IdVector<int>> children(N);
+  IdVector<int> numChildren(N, 0);
+  IdVector<char> alive(N, 1);
+  // Per parent, running sums over its CURRENT children. The module-of-modules term
+  // is plogp(exit + sumEnter) - sumPlogpEnter - plogp(exit), so with these a term,
+  // a gain and an applied dissolve are all O(1). Re-deriving them from the child
+  // list made one gain O(degree) and one dissolve O(degree^2) -- the pass was 30% of
+  // an om4 -d -N1 run (302 of 999 samples) and 0.19 s of web-NotreDame -d -N1.
+  IdVector<double> sumEnter(N, 0.0), sumPlogpEnter(N, 0.0);
+
+  // The root's exit stays 0: the base index term never reads it (scoreStackBase),
+  // and this pass prices exactly the base module-of-modules terms.
+  for (int k = 1; k <= top; ++k) {
+    const int n = t.level(k).n;
+    for (int m = 0; m < n; ++m) {
+      const int id = offset[k] + m;
+      nodeEnter[id] = t.enter(k, m);
+      nodeExit[id] = t.exit(k, m);
+      const int par = (k == top) ? 0 : offset[k + 1] + m_stack.parent(k, m);
+      parent[id] = par;
+      children[par].push_back(id);
+      ++numChildren[par];
+      sumEnter[par] += nodeEnter[id];
+      sumPlogpEnter[par] += plogp(nodeEnter[id]);
+    }
+  }
+  // Only a module-of-modules can dissolve: its children are modules (k >= 2).
+  const int firstModuleOfModules = offset[2];
+  const int endCandidates = keepTopModules ? offset[top] : N;
+
+  // Base module-of-modules / root term of p over its current children.
+  auto term = [&](int p) {
+    const double ex = nodeExit[p];
+    return plogp(ex + sumEnter[p]) - sumPlogpEnter[p] - plogp(ex);
+  };
+  // Whether m owns an exit codeword. It does not when it is its parent's only child
+  // all the way up to the root, and the entropy bias then counts one free parameter
+  // less for it (BiasedEntropyCorrection::hierarchicalCorrection: "every level of
+  // size one"). Removing such an m saves nothing on that term -- its children keep
+  // exactly the exit codewords they had -- so a flat per-node gain over-predicted
+  // there. The one shape where it matters is a sole top module, whose base gain is 0
+  // as well: the pass proposed a dissolve the true objective then rejected, at the
+  // price of a materialization and a re-score.
+  auto hasExitCodeword = [&](int m) {
+    for (int u = m; u != 0; u = parent[u])
+      if (numChildren[parent[u]] > 1)
+        return true;
+    return false;
+  };
+  // Gain from dissolving m into its parent p: p keeps its exit and its other
+  // children but gains m's children in m's place, and m's own codebook is gone.
+  auto dissolveGain = [&](int m) {
+    const int p = parent[m];
+    const double ex = nodeExit[p];
+    const double after = plogp(ex + sumEnter[p] - nodeEnter[m] + sumEnter[m]) - (sumPlogpEnter[p] - plogp(nodeEnter[m]) + sumPlogpEnter[m]) - plogp(ex);
+    const double corr = corrGainPerNode != 0.0 && hasExitCodeword(m) ? corrGainPerNode : 0.0;
+    return term(p) + term(m) - after + corr;
+  };
+
+  const double kDissolveMinGain = 1e-10;
+  struct Cand {
+    double gain;
+    unsigned int version;
+    int node; // ties go to the lower id, so the result is deterministic
+    bool operator<(const Cand& o) const noexcept { return gain < o.gain || (gain == o.gain && node > o.node); }
+  };
+  std::priority_queue<Cand> heap;
+  IdVector<unsigned int> version(N, 0);
+  auto offer = [&](int m) {
+    ++version[m];
+    if (m < firstModuleOfModules || m >= endCandidates) // only a module-of-modules can dissolve
+      return;
+    const double g = dissolveGain(m);
+    if (g > kDissolveMinGain)
+      heap.push({ g, version[m], m });
+  };
+  for (int id = firstModuleOfModules; id < N; ++id)
+    offer(id);
+
+  // A dissolve moves the gains of all its siblings, and pricing them all each time is
+  // quadratic for a root with very many children. They only move down, though. Of the
+  // parent, a gain reads the codeword use u = exit + sumEnter alone, through
+  // plogp(u) - plogp(u + d), where d is what the module's children enter beyond what the
+  // module does. All flow into a module also enters one of its children, so d >= 0: the
+  // difference falls as u grows, and a dissolve makes u grow. A sibling's gain in the
+  // heap is therefore an upper bound, and it is enough to price it again when it comes
+  // first.
+  double totalGain = 0.0;
+  int numDissolved = 0;
+  while (!heap.empty()) {
+    pollInterrupt();
+    const Cand c = heap.top();
+    heap.pop();
+    if (c.version != version[c.node] || !alive[c.node])
+      continue;
+    const int m = c.node;
+    const Cand current { dissolveGain(m), c.version, m };
+    if (current.gain <= kDissolveMinGain)
+      continue;
+    if (!heap.empty() && current < heap.top()) {
+      heap.push(current);
+      continue;
+    }
+    const int p = parent[m];
+    // Apply: m's children become p's children; m dies. p's sums move with them.
+    alive[m] = 0;
+    sumEnter[p] += sumEnter[m] - nodeEnter[m];
+    sumPlogpEnter[p] += sumPlogpEnter[m] - plogp(nodeEnter[m]);
+    numChildren[p] += numChildren[m] - 1;
+    IdVector<int> lifted;
+    lifted.swap(children[m]);
+    lifted.erase(std::remove_if(lifted.begin(), lifted.end(), [&](int ch) { return !alive[ch]; }), lifted.end());
+    for (int ch : lifted)
+      parent[ch] = p;
+    children[p].insert(children[p].end(), lifted.begin(), lifted.end());
+    totalGain += current.gain;
+    ++numDissolved;
+    m_dissolveOrder.push_back(m);
+    // p has other children and the lifted modules another parent, so their gains can go up.
+    offer(p);
+    for (int ch : lifted)
+      offer(ch);
+  }
+
+  if (numDissolved == 0 || gainOnly) {
+    m_dissolveOrder.clear();
+    return startL - totalGain;
+  }
+
+  // The kept nodes' stamps on the dissolved tree, for ColumnarSearch::liftDissolvedModules
+  // to write onto the materialized tree without a re-score: leaf modules keep the
+  // breakdown's level-1 entries (the pass never touches them); a kept module-of-modules
+  // or the root gets the base term over its final child set plus each correction's
+  // per-node share, exactly as the breakdown would charge them (entropy: a parameter
+  // per child, one less without an exit codeword). Dissolved nodes are NaN.
+  m_dissolveOffset = offset;
+  m_dissolveTerm.assign(N, std::numeric_limits<double>::quiet_NaN());
+  for (int m = 0; m < t.level(1).n; ++m)
+    m_dissolveTerm[offset[1] + m] = breakdown.moduleTerm[1][m];
+  auto nodeCharge = [&](int p, bool hasExit) {
+    double charge = 0.0;
+    for (const auto& c : corrections())
+      charge += c->dissolveNodeCharge(numChildren[p], hasExit);
+    return charge;
+  };
+  for (int id = firstModuleOfModules; id < N; ++id)
+    if (alive[id])
+      m_dissolveTerm[id] = term(id) + nodeCharge(id, hasExitCodeword(id));
+  // A correction that keeps the top modules prices only what they decide, which the
+  // pass left alone, so its root share carries over unchanged (the |K - K_pref|
+  // penalty).
+  double keptRootCharge = 0.0;
+  if (keepTopModules) {
+    const ColumnarStackView view = stackView(m_stack);
+    for (const auto& c : corrections())
+      if (c->keepsTopModules()) {
+        StackBreakdown own;
+        prepareBreakdown(t, own);
+        c->hierarchicalCorrection(view, &own);
+        keptRootCharge += own.rootTerm;
+      }
+  }
+  m_dissolveTerm[0] = term(0) + nodeCharge(0, false) + keptRootCharge;
+
+  // Emit one ragged module-path per leaf: its level-1 module, then up the current
+  // parent chain to the root. Coarsest-first (root side first), root excluded. A
+  // leaf module is never dissolved, and a dissolved module's children were
+  // re-parented, so every chain runs through live nodes only.
+  const int nLeaves = t.leaves.n;
+  m_dissolvedPaths.assign(nLeaves, {});
+  IdVector<int> chain;
+  for (int i = 0; i < nLeaves; ++i) {
+    chain.clear();
+    for (int id = offset[1] + m_stack.leafModule(i); id != 0; id = parent[id])
+      chain.push_back(id);
+    m_dissolvedPaths[i].assign(chain.rbegin(), chain.rend());
+  }
+  // The dissolved tree's codelength, from this pass's own accounting. Exact for
+  // every objective but L*: a dissolve moves base module-of-modules terms and the
+  // entropy bias's free-parameter count, and nothing else -- every other correction
+  // is a function of the leaf modules, which the pass never touches. L*'s
+  // module-of-modules term is the non-redundant index codebook, which this pass does
+  // not price, so under L* the value is an estimate and the caller re-scores the
+  // materialized tree (ColumnarSearch::dissolve). The rectangular stack is
+  // left untouched either way; toNodePaths emits the ragged paths while they stand.
+  return startL - totalGain;
+}
+
+double ColumnarHierarchy::oneLevelCodelength() const
+{
+  // Score the all-in-one-module partition on THIS objective as a one-level stack
+  // of its own: the corrections price whatever stack they are shown, so the
+  // search's stack is never touched. The only real work is the single aggregate
+  // over the leaf network.
+  ColumnarStack oneModule;
+  oneModule.bind(leaf0(), m_search.flow());
+  oneModule.setFlat(IdVector<int>(nLeaves(), 0), 1);
+  return scoreStack(oneModule);
+}
+
+double ColumnarHierarchy::objectiveCorrection(const ColumnarStack& stack, StackBreakdown* breakdown) const
+{
+  if (corrections().empty() || stack.numLevels() == 0)
+    return 0.0;
+  const ColumnarStackView view = stackView(stack);
+  double sum = 0.0;
+  if (!m_scoreCache || stack.numLevels() < 2) {
+    for (const auto& correction : corrections())
+      sum += correction->hierarchicalCorrection(view, breakdown);
+    return sum;
+  }
+  // Inside refineHierarchy's sweeps: reuse what a leaf-partition-only correction
+  // scored for the same leaf partition (see m_correctionScores).
+  m_correctionScores.resize(corrections().size());
+  for (std::size_t i = 0; i < corrections().size(); ++i) {
+    const ColumnarCorrection& correction = *corrections()[i];
+    if (!correction.readsLeafPartitionOnly()) {
+      sum += correction.hierarchicalCorrection(view, breakdown);
+      continue;
+    }
+    CorrectionScore& score = m_correctionScores[i];
+    if (score.correction != &correction || score.leafVersion != stack.leafPartitionVersion() || (breakdown != nullptr && !score.charged)) {
+      score.correction = &correction;
+      score.leafVersion = stack.leafPartitionVersion();
+      score.charged = breakdown != nullptr;
+      if (score.charged) {
+        StackBreakdown own;
+        own.moduleTerm.resize(2);
+        own.moduleTerm[1].assign(stack.size(1), 0.0);
+        score.value = correction.hierarchicalCorrection(view, &own);
+        score.level1 = std::move(own.moduleTerm[1]);
+        score.root = own.rootTerm;
+      } else {
+        score.value = correction.hierarchicalCorrection(view, nullptr);
+      }
+    }
+    sum += score.value;
+    if (breakdown != nullptr) {
+      std::transform(score.level1.begin(), score.level1.end(), breakdown->moduleTerm[1].begin(), breakdown->moduleTerm[1].begin(), std::plus<double>());
+      breakdown->rootTerm += score.root;
+    }
+  }
+  return sum;
 }
 
 } // namespace infomap
