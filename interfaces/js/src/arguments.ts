@@ -77,6 +77,8 @@ export type Arguments = Partial<{
   intraRegularizationStrength: number;
   interRegularizationStrength: number;
   multilayerSkipAbsentNodes: boolean;
+  bipartiteMapEquation: boolean;
+  nodeTypeFlippingRate: number;
   entropyCorrected: boolean;
   entropyCorrectionStrength: number;
   markovTime: number;
@@ -158,6 +160,8 @@ const optionNames: readonly string[] = [
   "intraRegularizationStrength",
   "interRegularizationStrength",
   "multilayerSkipAbsentNodes",
+  "bipartiteMapEquation",
+  "nodeTypeFlippingRate",
   "entropyCorrected",
   "entropyCorrectionStrength",
   "markovTime",
@@ -350,6 +354,14 @@ export default function argumentsToString(args: Arguments) {
 
   if (flagValue(args.multilayerSkipAbsentNodes, "multilayerSkipAbsentNodes"))
     result += " --multilayer-skip-absent-nodes";
+
+  if (flagValue(args.bipartiteMapEquation, "bipartiteMapEquation"))
+    result += " --bipartite-map-equation";
+
+  if (args.nodeTypeFlippingRate != null)
+    result +=
+      " --node-type-flipping-rate " +
+      numberText(args.nodeTypeFlippingRate, "nodeTypeFlippingRate");
 
   if (flagValue(args.entropyCorrected, "entropyCorrected"))
     result += " --entropy-corrected";

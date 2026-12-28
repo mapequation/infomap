@@ -60,6 +60,11 @@ namespace {
       throw std::runtime_error("--multilayer-skip-absent-nodes requires --regularized");
     }
 
+    // Both sides of the network are coded
+    if (config.bipartiteMapEquation) {
+      config.skipAdjustBipartiteFlow = true;
+    }
+
     if (config.noInfomap) {
       config.numTrials = 1;
     }
@@ -123,6 +128,26 @@ namespace {
     }
   }
 
+  void validateBipartiteMapEquation(const Config& config)
+  {
+    if (!config.bipartiteMapEquation)
+      return;
+
+    if (config.directed || (config.flowModelIsSet && config.flowModel != FlowModel::undirected))
+      throw std::runtime_error("--bipartite-map-equation requires undirected flow");
+    if (config.haveMetaData())
+      throw std::runtime_error("--bipartite-map-equation does not support meta data");
+    if (config.recordedTeleportation || config.regularized)
+      throw std::runtime_error("--bipartite-map-equation does not support recorded teleportation or regularization");
+    // Which --non-redundant turns on too
+    if (config.columnarSearch)
+      throw std::runtime_error("--bipartite-map-equation cannot be combined with --columnar or --non-redundant: the columnar search does not have the bipartite map equation");
+#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
+    if (config.lossy)
+      throw std::runtime_error("--bipartite-map-equation cannot be combined with --lossy");
+#endif
+  }
+
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   void applyAndValidateLossyInteraction(Config& config)
   {
@@ -155,9 +180,10 @@ namespace {
     // Only the columnar engine has the non-redundant code
     config.columnarSearch = true;
 
-    // Every input and every objective but --lossy goes with it. The code restricts which steps of
-    // the walk are possible, not which codebook a step is coded in, so the corrections for memory,
-    // metadata, entropy bias and a preferred number of modules add up on top of it.
+    // Every input goes with it, and every objective but --lossy and --bipartite-map-equation. The
+    // code restricts which steps of the walk are possible, not which codebook a step is coded in,
+    // so the corrections for memory, metadata, entropy bias and a preferred number of modules add
+    // up on top of it.
   }
 
   void applyFingerprintOnlyOutputInteraction(Config& config)
@@ -268,6 +294,7 @@ void applyConfigRules(Config& config)
   applyAndValidateLossyInteraction(config);
 #endif
   applyNonRedundantInteraction(config);
+  validateBipartiteMapEquation(config);
   applyThreadBudgetInteraction(config);
   validateRunReportOutput(config);
   normalizeOutputDirectory(config);

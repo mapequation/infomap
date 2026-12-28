@@ -52,12 +52,39 @@ other type from those files (it does not filter the in-memory
 {class}`~infomap.Result`).
 ```
 
-Two engine options change this treatment. You pass them via
+Three engine options change this treatment. You pass them via
 {class}`~infomap.Options`, for example
 `run(net, options=Options(skip_adjust_bipartite_flow=True))`:
 `skip_adjust_bipartite_flow=True` keeps flow on the type-B nodes so Infomap
 codes both types. `bipartite_teleportation=True` makes a directed run teleport
 with bipartite-aware jumps instead of the default two-step unipartite scheme.
+`bipartite_map_equation=True` makes the code use the node types, as described next.
+
+## Remembering the node types
+
+On a bipartite network, the walker is on the two sides by turns. The standard map
+equation does not use that: it pays for codewords as if any node of the module
+could come next. The bipartite map equation {cite:p}`blocker2020bipartite` gives
+each module one codebook per node type, and uses them in turn. The codewords get
+shorter, so smaller modules pay off, and the search often finds more of them.
+Turn it on with `bipartite_map_equation=True`. Without it, bipartite networks are
+coded with the standard map equation.
+
+`node_type_flipping_rate` sets how reliable the memory is, as the rate at which
+the coder mistakes the node type:
+
+- `0`, the default, is full memory. In one module it saves exactly one bit per step.
+- Rates between `0` and `0.5` use some of the node types, for a resolution in
+  between.
+- `0.5` is no memory, which gives the standard map equation with flow on both sides.
+
+A rate `r` above `0.5` gives the same codelength as `1 - r`: always to be wrong
+tells as much as always to be right.
+
+The bipartite map equation needs an undirected first-order network without meta data,
+and does not work with the columnar search (`columnar=True`). Both types keep
+their flow, as with `skip_adjust_bipartite_flow`, so compare the codelengths with a run
+at the rate `0.5` and not with a default run.
 
 ## Users and items in shared clusters
 
@@ -150,6 +177,24 @@ users; the unipartite run codes every node. On this small network both find
 the same two clusters; on larger networks the declaration changes the flow
 each node carries and can move module boundaries.
 
+### With memory of the node types
+
+Compare the codelengths over the flipping rate, from no memory to full memory:
+
+```{code-cell} python
+from infomap import Options
+
+for rate in (0.5, 0.25, 0.0):
+    remembered = run(
+        net,
+        two_level=True,
+        num_trials=10,
+        seed=123,
+        options=Options(bipartite_map_equation=True, node_type_flipping_rate=rate),
+    )
+    print(f"flipping rate {rate:4.2f}: {remembered.num_top_modules} modules, L={remembered.codelength:.4f}")
+```
+
 ### Visualise
 
 Lay the two node types out as two columns, users on the left and items on the
@@ -202,8 +247,8 @@ To declare the split, set {attr}`~infomap.Network.bipartite_start_id` (or
 {attr}`~infomap.Infomap.bipartite_start_id`) before you run. Link opposite
 types with {meth}`~infomap.Network.add_link`; {meth}`~infomap.Result.modules`
 covers both types. The bipartite engine options (`hide_bipartite_nodes`,
-`skip_adjust_bipartite_flow`, `bipartite_teleportation`) are in the Options
-table below.
+`skip_adjust_bipartite_flow`, `bipartite_teleportation`,
+`bipartite_map_equation`, `node_type_flipping_rate`) are in the Options table below.
 
 ## Options
 
@@ -213,12 +258,14 @@ table below.
 | `hide_bipartite_nodes` | {class}`~infomap.Infomap` (file-writing runs) | Omit the type-B nodes from written output files (the in-memory result keeps both types) |
 | `skip_adjust_bipartite_flow` | {class}`~infomap.Options` → {func}`infomap.run` | Keep flow on the type-B nodes (by default Infomap folds it onto type-A) |
 | `bipartite_teleportation` | {class}`~infomap.Options` → {func}`infomap.run` | On directed runs, teleport with bipartite-aware jumps instead of the two-step unipartite scheme |
+| `bipartite_map_equation` | {class}`~infomap.Options` → {func}`infomap.run` | Use the bipartite map equation, which remembers the node types |
+| `node_type_flipping_rate` | {class}`~infomap.Options` → {func}`infomap.run` | How often the bipartite map equation mistakes the node type: `0` (default) is full memory, `0.5` is none |
 
 ## Going deeper
 
-- {cite:t}`blocker2020bipartite` analyse coding schemes that use the node-type
-  information explicitly, giving each module separate codebooks per type, and
-  quantify the compression gains across 21 real bipartite networks.
+- {cite:t}`blocker2020bipartite` derive the coding schemes behind
+  `bipartite_map_equation`, which give each module separate codebooks per node
+  type, and quantify the compression gains across 21 real bipartite networks.
 - The survey (§6.2) covers bipartite networks {cite:p}`smiljanic2026survey`; its
   companion notebook
   [6.2 Bipartite Networks.ipynb](https://github.com/mapequation/infomap/blob/master/examples/notebooks/6.2%20Bipartite%20Networks.ipynb)

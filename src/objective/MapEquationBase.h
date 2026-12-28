@@ -140,7 +140,7 @@ public:
   virtual void initNetwork(InfoNode& root);
 
   // The module's exit codeword in the index codebook of the sub-network
-  void initSubNetwork(InfoNode& root)
+  virtual void initSubNetwork(InfoNode& root)
   {
     exitNetworkFlow = root.data.exitFlow;
     exitNetworkFlow_log_exitNetworkFlow = infomath::plogp(exitNetworkFlow);
@@ -180,6 +180,11 @@ public:
     return parent.isLeafModule() ? calcCodelengthOnModuleOfLeafNodes(parent) : calcCodelengthOnModuleOfModules(parent);
   }
 
+  // The terms of an index codebook: that of the use of all its codewords, and that of the
+  // codeword for a module
+  virtual double plogpOfCodewordUse(double use) const { return infomath::plogp(use); }
+  virtual double plogpOfEnterFlow(const FlowData& module) const { return infomath::plogp(module.enterFlow); }
+
   // Hand over what the objective keeps per module to the new module nodes
   virtual void consolidateModules(std::vector<InfoNode*>& /*modules*/) {}
 
@@ -206,6 +211,23 @@ protected:
     indexCodelength = clampedIndexCodelength(enterFlow_log_enterFlow - enter_log_enter - exitNetworkFlow_log_exitNetworkFlow);
     moduleCodelength = -exit_log_exit + flow_log_flow - nodeFlow_log_nodeFlow;
     codelength = indexCodelength + moduleCodelength;
+  }
+
+  // Take two modules out of the terms before their flow changes, and put them back after it
+  void subtractTerms(const ModuleFlowData& module1, const ModuleFlowData& module2)
+  {
+    enterFlow -= module1.enterFlow + module2.enterFlow;
+    enter_log_enter -= module1.terms.enterLogEnter + module2.terms.enterLogEnter;
+    exit_log_exit -= module1.terms.exitLogExit + module2.terms.exitLogExit;
+    flow_log_flow -= module1.terms.flowLogFlow + module2.terms.flowLogFlow;
+  }
+
+  void addTerms(const ModuleFlowData& module1, const ModuleFlowData& module2)
+  {
+    enterFlow += module1.enterFlow + module2.enterFlow;
+    enter_log_enter += module1.terms.enterLogEnter + module2.terms.enterLogEnter;
+    exit_log_exit += module1.terms.exitLogExit + module2.terms.exitLogExit;
+    flow_log_flow += module1.terms.flowLogFlow + module2.terms.flowLogFlow;
   }
 
   // The index codelength is an entropy, sum_i q_i log(q / q_i), so it is never

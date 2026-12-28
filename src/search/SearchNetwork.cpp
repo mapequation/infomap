@@ -12,6 +12,7 @@
 #include "TreeFlow.h"
 #include "../network/LinkStatistics.h"
 #include "../network/Network.h"
+#include "../objective/BipartiteMapEquation.h"
 #include "../utils/Console.h"
 #include "../utils/infomath.h"
 
@@ -211,8 +212,11 @@ void PartitionSearch::initNetwork(InfoNode& parent, bool asSuperNetwork, bool on
 {
   generateSubNetwork(parent, onlyLinkedNodes);
 
-  if (asSuperNetwork)
+  if (asSuperNetwork) {
     useEnterFlowAsFlow(root());
+    if (m_config.usesBipartiteMapEquation())
+      BipartiteMapEquation::useEnterDifferencesAsFlowDifferences(root());
+  }
 
   // Before init() prices the one-level codelength with it.
   objective().setNumNodes(numLeafNodes());
@@ -267,6 +271,8 @@ void PartitionSearch::makeLeafNodes(const Network& network)
     node.data.teleportFlow = networkNode.teleportsWithinLayer ? 0.0 : networkNode.teleFlow;
     node.data.exitFlow = networkNode.exitFlow;
     node.data.enterFlow = networkNode.enterFlow;
+    if (m_config.usesBipartiteMapEquation())
+      BipartiteMapEquation::setDifferences(node.data, networkNode.physicalId < network.bipartiteStartId(), m_config.nodeTypeFlippingRate);
     // The tree has no self-links, so a node whose only out-link is one has no out-edges there,
     // but the flow calculation did not take it for dangling
     node.dangling = network.isDangling(network.indexOfId(networkNode.id));

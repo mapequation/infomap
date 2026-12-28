@@ -43,6 +43,7 @@ attribute or explicit directedness, build the network first with a
 | `(2, E)` edge index | `infomap.run(edge_index)` | `Network.from_edge_index(ei, …)` |
 | link rows (NumPy array / tuples) | `infomap.run(rows)` | `Network().add_links(rows)` |
 | pandas `DataFrame` of links | `infomap.run(df.to_numpy())` | `Network().add_links(df.to_numpy())` |
+| hyperedges | build with `Network` | `Network.from_hyperedges(hyperedges, weights=…)` |
 | network file | `infomap.run("graph.net")` | `Network.from_file(path)` |
 
 Keyword arguments to {func}`infomap.run` configure the *engine* (``seed``,
@@ -479,7 +480,8 @@ To draw the partition or write it to disk, see
 - {class}`infomap.Network` builds a network explicitly. Its constructors
   {meth}`~infomap.Network.from_networkx`, {meth}`~infomap.Network.from_igraph`,
   {meth}`~infomap.Network.from_scipy_sparse_matrix`,
-  {meth}`~infomap.Network.from_edge_index`, and
+  {meth}`~infomap.Network.from_edge_index`,
+  {meth}`~infomap.Network.from_hyperedges`, and
   {meth}`~infomap.Network.from_file` take the adapter options that
   {func}`infomap.run` does not.
 - {meth}`infomap.Network.add_node`, {meth}`infomap.Network.add_link`, and

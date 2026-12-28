@@ -8,6 +8,7 @@ Prefer this shape unless the user is maintaining older code:
 
 - `infomap.run(input, *, options=None, seed=..., num_trials=..., ...)` — the one-call front door. `input` can be a NetworkX/igraph graph, a SciPy sparse matrix, a `(2, E)` edge index, a file path, or an iterable of `(u, v[, w])` links. Returns an immutable `Result`.
 - `infomap.Network.from_networkx / from_igraph / from_scipy_sparse_matrix / from_edge_index / from_file` — build a network explicitly when the input needs non-default reading (a different weight attribute, explicit directedness, a state/multilayer layout), then `network.run(options=...)`.
+- `infomap.Network.from_hyperedges(hyperedges, weights=..., lazy=...)` — a hypergraph as a multilayer network with one layer per hyperedge.
 - `infomap.Options(...)` — a reusable dataclass-style configuration; the canonical carrier for engine options. Pass it as `infomap.run(input, options=Options(...))`.
 - `infomap.Result` — the immutable result. Read scalars as **properties** (`result.codelength`, `result.num_top_modules`) and collections as **methods** (`result.modules()`, `result.nodes()`, `result.tree()`, `result.to_dataframe()`). Exceptions worth memorizing: `result.names` / `result.state_names` / `result.codelengths` are collection-valued **properties** (no parentheses — calling `result.names()` raises a plain `TypeError`, `'dict' object is not callable`). Also, `result.effective_num_modules(level)` is a scalar read as a **method** because it takes a level (unlike the property-shaped `result.effective_num_top_modules`).
 

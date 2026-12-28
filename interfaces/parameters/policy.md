@@ -53,6 +53,8 @@ Actions: **keep** = First-class option on the surface in 3.0 (the default for ev
 | `--intra-regularization-strength` | Algorithm | keep | keep | keep | keep |
 | `--inter-regularization-strength` | Algorithm | keep | keep | keep | keep |
 | `--multilayer-skip-absent-nodes` | Algorithm | keep | keep | keep | keep |
+| `--bipartite-map-equation` | Algorithm | keep | keep | keep | keep |
+| `--node-type-flipping-rate` | Algorithm | keep | keep | keep | keep |
 | `--entropy-corrected` | Algorithm | keep | keep | keep | keep |
 | `--entropy-correction-strength` | Algorithm | keep | keep | keep | keep |
 | `--markov-time` | Algorithm | keep | keep (common tier) | keep | keep |

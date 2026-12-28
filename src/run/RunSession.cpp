@@ -291,8 +291,8 @@ void RunSession::calculateFlow()
     flow::calculateFlow(m_network, m_config);
   }
 
-  if (m_network.isBipartite())
-    m_config.bipartite = true;
+  // Not only set, as the last network read into the same instance can have been bipartite
+  m_config.bipartite = m_network.isBipartite();
 }
 
 void RunSession::initLeafNetwork()
