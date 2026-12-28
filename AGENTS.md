@@ -241,6 +241,10 @@ this repo's history:
 - Stale Python extension: after you change C++ extension sources, SWIG
   interfaces, or tracked wrapper outputs, rerun `make build-python` and
   `make dev-python-install` before Python tests.
+- SWIG surface: `interfaces/swig/*.i` declare what the Python and R packages
+  use of the engine, and nothing else is bound. A change to a function in
+  `src/` that is declared there needs the same change in the interface file,
+  and a new function is declared only when a package calls it.
 - SWIG drift: only refresh tracked Python or R wrapper outputs with SWIG
   4.5.1, then run the matching freshness check
   (`make test-python-swig-freshness` or `make test-r-swig-freshness`).

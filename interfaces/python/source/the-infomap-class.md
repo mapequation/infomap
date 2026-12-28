@@ -119,6 +119,10 @@ The redesign dropped a few camelCase passthroughs. Their replacements:
 | `im.setBipartiteStartId(n)` | `im.bipartite_start_id = n` (a property) |
 | `im.haveMetaData()` | declare with {meth}`~infomap.Infomap.set_meta_data`; read {attr}`~infomap.Result.meta_entropy` |
 | `im.numMetaDataDimensions` | Infomap supports one metadata dimension; there is no count accessor |
+| `node.physicalId`, `node.stateId`, `node.layerId` | `node.node_id`, `node.state_id`, `node.layer_id` |
+| `node.stateNodes` | `node.state_nodes` |
+| `node.data.enterFlow`, `node.data.exitFlow` | `node.data.enter_flow`, `node.data.exit_flow` |
+| `node.parent`, `node.firstChild`, `node.next` and the other links between nodes | `node.path`, the place of the node in the tree |
 
 ## See also
 

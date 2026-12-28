@@ -41,14 +41,12 @@ inline bool prefersNumberOfLevels(const Config& config)
 inline void copyModuleAggregates(InfoNode& module, const InfoNode& subModule)
 {
   module.physicalNodes = subModule.physicalNodes;
-#ifndef SWIG
   // These feature-only fields live out-of-line in InfoNodeExtras to keep InfoNode
   // small; allocate extras only when the source actually carries them.
   if (!subModule.layerTeleFlowData().empty())
     module.ensureExtras().layerTeleFlowData = subModule.layerTeleFlowData();
   if (subModule.hasMetaCollection())
     module.ensureMetaCollection() = subModule.metaCollection();
-#endif
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   module.lossyEntropy = subModule.lossyEntropy;
   module.lossyFlowLogFlow = subModule.lossyFlowLogFlow;

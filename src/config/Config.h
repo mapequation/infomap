@@ -137,9 +137,7 @@ struct Config {
   // bounds are flat rather than size-adaptive; tolerance was insensitive across
   // 1e-8..1e-4.
   bool convergeTrials = false;
-#ifndef SWIG
-  // Internal calibration constants — hidden from the SWIG-wrapped binding API
-  // (they are not user-tunable; --converge is the only knob).
+  // Internal calibration constants, not user-tunable: --converge is the only knob
   static constexpr double convergeTolerance = 1e-6; // relative best-codelength improvement that counts
   static constexpr unsigned int convergePatience = 5; // consecutive non-improving trials before stopping
   static constexpr unsigned int convergeMinTrials = 5; // floor before the plateau rule can fire
@@ -149,7 +147,6 @@ struct Config {
   // count 32 or more, which is undefined behaviour. Shared with StateNetwork, which
   // reports the same bound when it rejects the shift.
   static constexpr unsigned int maxMatchableMultilayerIds = 1u << 30;
-#endif
   double minimumCodelengthImprovement = 1e-10;
   double minimumSingleNodeCodelengthImprovement = 1e-16;
   bool randomizeCoreLoopLimit = false;
@@ -179,7 +176,6 @@ struct Config {
   bool printCsv = false;
   bool printClu = false;
   bool printAllTrials = false;
-#ifndef SWIG
   bool noOverwriteOutput = false;
   bool printConfigFingerprint = false;
   std::string timingJsonPath;
@@ -191,7 +187,6 @@ struct Config {
   unsigned int trialOffset = 0; // global index of this shard's first trial
   std::string trialResultsPath; // --trial-results <file.json>
   bool noFinalOutput = false; // suppress aggregate final write (per-trial still written)
-#endif
   int cluLevel = 1; // Write modules at specified depth from root. 1, 2, ... or -1 for bottom level
   bool printFlowNetwork = false;
   bool printPajekNetwork = false;
@@ -216,12 +211,10 @@ struct Config {
 
   explicit Config(const std::string& flags, bool isCLI = false);
 
-#ifndef SWIG
   // The settings for a search in a part of the tree. They are those of the whole search, also
   // the ones added in the future, except for what the two functions change.
   Config forSubInfomap() const; // for the nodes of one module
   Config forSuperInfomap() const; // for the top modules, to find modules above them
-#endif
 
   void adaptDefaults();
 
@@ -245,7 +238,6 @@ struct Config {
 
   bool isMultilayerNetwork() const { return multilayerInput || !additionalInput.empty(); }
   bool isBipartite() const { return bipartite; }
-#ifndef SWIG
   bool isRegularizedMultilayerFlow() const { return isMultilayerNetwork() && regularized; }
 
   // Whether the flow step adds the regularized prior. It is implemented for the directed and
@@ -258,14 +250,11 @@ struct Config {
   // regularized prior teleport; under the other flow models the link flow already sums to 1, and
   // the recorded-teleportation terms would add exit flow with no enter flow to match.
   bool recordsTeleportation() const { return recordedTeleportation && (flowModel == FlowModel::directed || usesRegularizedFlow()); }
-#endif
 
-#ifndef SWIG
   // Whether the caller passed the option among the flags, as opposed to it holding its default.
   // A library caller that sets the fields directly passes no flags, so nothing counts as given.
   // Throws if there is no option of that name.
   bool isOptionGiven(const std::string& longName) const;
-#endif
 
   bool haveMemory() const { return stateInput; }
   bool printStates() const { return stateOutput; }
@@ -274,9 +263,7 @@ struct Config {
 
   bool haveOutput() const { return !noFileOutput; }
 
-#ifndef SWIG
   bool overwriteOutput() const { return !noOverwriteOutput; }
-#endif
 
   bool haveModularResultOutput() const
   {

@@ -210,8 +210,8 @@ def reference(network: Path, flags: list[str], tree: str, max_links: int):
                 path=tuple(node.path),
                 flow=node.flow,
                 physical_id=node.node_id,
-                teleport_flow=node.data.teleportFlow,
-                teleport_weight=node.data.teleportWeight,
+                teleport_flow=node.data.teleport_flow,
+                teleport_weight=node.data.teleport_weight,
             )
             for node in result.tree(states=True)
             if node.is_leaf
