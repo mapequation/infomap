@@ -5,7 +5,6 @@
 #include <cmath>
 #include <cstddef>
 #include <random>
-#include <vector>
 
 // MemCorrection keeps the flow of each physical node per module in one of two
 // forms, chosen by the size of the module-id range: a dense array, or one small
@@ -24,7 +23,7 @@ namespace {
 
   // Sparse physical ids, distinct flows, and every 17th state without flow (the
   // standard flow model leaves such states in a memory network).
-  void makeStates(std::vector<int>& physical, std::vector<double>& flow)
+  void makeStates(IdVector<int>& physical, IdVector<double>& flow)
   {
     double sum = 0.0;
     for (int i = 0; i < kNumStates; ++i) {
@@ -57,9 +56,9 @@ namespace {
     return Form { stride, numModules * stride };
   }
 
-  std::vector<int> inForm(const std::vector<int>& module, const Form& form)
+  IdVector<int> inForm(const IdVector<int>& module, const Form& form)
   {
-    std::vector<int> out;
+    IdVector<int> out;
     for (int m : module)
       out.push_back(form.id(m));
     return out;
@@ -69,8 +68,8 @@ namespace {
 
 TEST_CASE("MemCorrection gives the same move and merge deltas in the dense and the per-physical lookup")
 {
-  std::vector<int> physical;
-  std::vector<double> flow;
+  IdVector<int> physical;
+  IdVector<double> flow;
   makeStates(physical, flow);
 
   // 60 modules for 1000 states: every module holds most physical nodes, and the
@@ -83,7 +82,7 @@ TEST_CASE("MemCorrection gives the same move and merge deltas in the dense and t
   REQUIRE(static_cast<double>(table.numModules) * kNumPhys > limit);
 
   std::mt19937 rng(1460);
-  std::vector<int> module;
+  IdVector<int> module;
   for (int i = 0; i < kNumStates; ++i)
     module.push_back(static_cast<int>(rng() % numModules));
 
@@ -135,21 +134,21 @@ TEST_CASE("MemCorrection gives the same move and merge deltas in the dense and t
 
 TEST_CASE("MemCorrection gives the same unit move deltas in the dense and the per-physical lookup")
 {
-  std::vector<int> physical;
-  std::vector<double> flow;
+  IdVector<int> physical;
+  IdVector<double> flow;
   makeStates(physical, flow);
 
   // 125 units of 8 states (each holding several physical nodes) in 20 modules.
   const int numUnits = kNumStates / 8;
   const int numModules = 20;
-  std::vector<int> leafToUnit;
+  IdVector<int> leafToUnit;
   for (int i = 0; i < kNumStates; ++i)
     leafToUnit.push_back((i * 13) % numUnits);
   const Form dense = denseForm(numModules);
   const Form table = tableForm(numModules);
 
   std::mt19937 rng(808);
-  std::vector<int> module;
+  IdVector<int> module;
   for (int u = 0; u < numUnits; ++u)
     module.push_back(static_cast<int>(rng() % numModules));
 
@@ -184,15 +183,15 @@ TEST_CASE("MemCorrection gives the same unit move deltas in the dense and the pe
 
 TEST_CASE("MemCorrection prices all candidates of a visit as it prices them one by one")
 {
-  std::vector<int> physical;
-  std::vector<double> flow;
+  IdVector<int> physical;
+  IdVector<double> flow;
   makeStates(physical, flow);
 
   const int numModules = 60;
   for (const bool useDense : { true, false }) {
     const Form form = useDense ? denseForm(numModules) : tableForm(numModules);
     std::mt19937 rng(1611);
-    std::vector<int> module;
+    IdVector<int> module;
     for (int i = 0; i < kNumStates; ++i)
       module.push_back(form.id(static_cast<int>(rng() % numModules)));
 
@@ -200,7 +199,7 @@ TEST_CASE("MemCorrection prices all candidates of a visit as it prices them one 
     mem.initMoveLoop(module, form.numModules);
     infomap::columnar::MoveCandidates candidates;
     candidates.fit(form.numModules);
-    std::vector<double> deltas(static_cast<std::size_t>(numModules) + 1);
+    IdVector<double> deltas(numModules + 1);
 
     for (int step = 0; step < 3000; ++step) {
       const int leaf = static_cast<int>(rng() % kNumStates);
@@ -230,12 +229,12 @@ TEST_CASE("MemCorrection prices all candidates of a visit as it prices them one 
 
 TEST_CASE("MemCorrection prices all candidates of a unit's visit as it prices them one by one")
 {
-  std::vector<int> physical;
-  std::vector<double> flow;
+  IdVector<int> physical;
+  IdVector<double> flow;
   makeStates(physical, flow);
 
   const int numUnits = kNumStates / 8;
-  std::vector<int> leafToUnit;
+  IdVector<int> leafToUnit;
   for (int i = 0; i < kNumStates; ++i)
     leafToUnit.push_back((i * 13) % numUnits);
 
@@ -243,7 +242,7 @@ TEST_CASE("MemCorrection prices all candidates of a unit's visit as it prices th
   for (const bool useDense : { true, false }) {
     const Form form = useDense ? denseForm(numModules) : tableForm(numModules);
     std::mt19937 rng(1611);
-    std::vector<int> module;
+    IdVector<int> module;
     for (int u = 0; u < numUnits; ++u)
       module.push_back(form.id(static_cast<int>(rng() % numModules)));
 
@@ -252,7 +251,7 @@ TEST_CASE("MemCorrection prices all candidates of a unit's visit as it prices th
     mem.initMoveLoop(module, form.numModules);
     infomap::columnar::MoveCandidates candidates;
     candidates.fit(form.numModules);
-    std::vector<double> deltas(static_cast<std::size_t>(numModules) + 1);
+    IdVector<double> deltas(numModules + 1);
 
     for (int step = 0; step < 3000; ++step) {
       const int unit = static_cast<int>(rng() % numUnits);
@@ -283,8 +282,8 @@ TEST_CASE("MemCorrection prices all candidates of a unit's visit as it prices th
 TEST_CASE("The lower bound of a metadata merge lies below the change")
 {
   std::mt19937 rng(808);
-  std::vector<int> category, module;
-  std::vector<double> weight;
+  IdVector<int> category, module;
+  IdVector<double> weight;
   for (int i = 0; i < 600; ++i) {
     category.push_back(static_cast<int>(rng() % 5));
     weight.push_back((1.0 + rng() % 7) / 2400.0);
@@ -355,13 +354,13 @@ TEST_CASE("The lower bound of a move's codelength change lies below the change")
 
 TEST_CASE("MemCorrection proposes the module that holds most of a state's physical node")
 {
-  std::vector<int> physical;
-  std::vector<double> flow;
+  IdVector<int> physical;
+  IdVector<double> flow;
   makeStates(physical, flow);
 
   // The flow of `p` in each module.
-  auto heldBy = [&](const std::vector<int>& module, int numModules, int p) {
-    std::vector<double> held(static_cast<std::size_t>(numModules), 0.0);
+  auto heldBy = [&](const IdVector<int>& module, int numModules, int p) {
+    IdVector<double> held(numModules, 0.0);
     for (int i = 0; i < kNumStates; ++i)
       if (physical[i] == p)
         held[static_cast<std::size_t>(module[i])] += flow[i];
@@ -372,12 +371,12 @@ TEST_CASE("MemCorrection proposes the module that holds most of a state's physic
     const int numModules = 30;
     const Form form = dense ? denseForm(numModules) : tableForm(numModules);
     std::mt19937 rng(7);
-    std::vector<int> module(kNumStates);
+    IdVector<int> module(kNumStates);
     for (int i = 0; i < kNumStates; ++i)
       module[i] = static_cast<int>(rng() % numModules);
 
     MemCorrection mem(physical, flow);
-    std::vector<int> inLoop = inForm(module, form);
+    IdVector<int> inLoop = inForm(module, form);
     mem.initMoveLoop(inLoop, form.numModules);
 
     // Every state is offered its physical node's main module, at the start and
@@ -385,13 +384,13 @@ TEST_CASE("MemCorrection proposes the module that holds most of a state's physic
     // Modules can hold the same flow of a node up to rounding (the correction adds
     // and subtracts as states move), so the test asks for a module that holds the
     // largest flow, not for a particular one of several.
-    std::vector<int> proposed;
+    IdVector<int> proposed;
     auto check = [&] {
       for (int i = 0; i < kNumStates; ++i) {
         proposed.clear();
         mem.prepareMoveTargets(i, inLoop);
         mem.proposeMoveTargets(i, proposed);
-        const std::vector<double> held = heldBy(module, numModules, physical[i]);
+        const IdVector<double> held = heldBy(module, numModules, physical[i]);
         const double largest = *std::max_element(held.begin(), held.end());
         if (largest == 0.0) {
           REQUIRE(proposed.empty());
@@ -406,7 +405,7 @@ TEST_CASE("MemCorrection proposes the module that holds most of a state's physic
     for (int step = 0; step < 4000; ++step) {
       const int i = static_cast<int>(rng() % kNumStates);
       // Two moves in three empty the physical node's main module state by state.
-      const std::vector<double> held = heldBy(module, numModules, physical[i]);
+      const IdVector<double> held = heldBy(module, numModules, physical[i]);
       const int main = static_cast<int>(std::max_element(held.begin(), held.end()) - held.begin());
       const int to = step % 3 != 0 && module[i] == main ? (main + 1) % numModules : static_cast<int>(rng() % numModules);
       if (to == module[i])

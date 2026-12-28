@@ -39,7 +39,7 @@ namespace {
       leaf.outStart[i + 1] += leaf.outStart[i];
     leaf.outTarget.assign(links.size(), 0);
     leaf.outFlow.assign(links.size(), 0.0);
-    std::vector<int> pos(leaf.outStart.begin(), leaf.outStart.end() - 1);
+    IdVector<int> pos(leaf.outStart.begin(), leaf.outStart.end() - 1);
     for (const auto& l : links) {
       const int at = pos[std::get<0>(l)]++;
       leaf.outTarget[at] = std::get<1>(l);
@@ -83,24 +83,24 @@ namespace {
 
 TEST_CASE("Renumbering gives the ids in use new ids in the order they first appear [fast][core][columnar-stack]")
 {
-  const std::vector<int> ids { 4, 1, 4, 0, 1 };
+  const IdVector<int> ids { 4, 1, 4, 0, 1 };
   const columnar::Renumbering newId(ids, 6);
   CHECK(newId.size() == 3);
-  CHECK(newId.of(ids) == std::vector<int> { 0, 1, 0, 2, 1 });
+  CHECK(newId.of(ids) == IdVector<int> { 0, 1, 0, 2, 1 });
   // Leaves in units 3, 0, 0 and 4
-  CHECK(newId.of(ids, { 3, 0, 0, 4 }) == std::vector<int> { 2, 0, 0, 1 });
+  CHECK(newId.of(ids, { 3, 0, 0, 4 }) == IdVector<int> { 2, 0, 0, 1 });
   CHECK(columnar::Renumbering({}, 0).size() == 0);
 }
 
 TEST_CASE("Groups list the units of each group in unit order [fast][core][columnar-stack]")
 {
   const columnar::Groups groups({ 2, 0, 2, 3, 0 }, 4);
-  const auto units = [&](int group) { return std::vector<int>(groups[group].begin(), groups[group].end()); };
+  const auto units = [&](int group) { return IdVector<int>(groups[group].begin(), groups[group].end()); };
   CHECK(groups.size() == 4);
-  CHECK(units(0) == std::vector<int> { 1, 4 });
+  CHECK(units(0) == IdVector<int> { 1, 4 });
   CHECK(units(1).empty());
-  CHECK(units(2) == std::vector<int> { 0, 2 });
-  CHECK(units(3) == std::vector<int> { 3 });
+  CHECK(units(2) == IdVector<int> { 0, 2 });
+  CHECK(units(3) == IdVector<int> { 3 });
   CHECK(groups.numUnits(2) == 2);
   CHECK(columnar::Groups().size() == 0);
 }
@@ -129,9 +129,9 @@ TEST_CASE("Aggregating a level sums the flow between its groups, in every flow m
 {
   // Leaves 0, 3 and 6 form group 1, the others groups 0 and 2, so groups mix the
   // two cycles and several links join the same two groups.
-  const std::vector<int> assign = { 1, 0, 2, 1, 0, 2, 1, 0 };
-  const std::vector<double> teleFlow = { 0.01, 0.02, 0.03, 0.01, 0.04, 0.02, 0.05, 0.02 };
-  const std::vector<double> teleWeight = { 0.1, 0.2, 0.05, 0.15, 0.1, 0.1, 0.2, 0.1 };
+  const IdVector<int> assign = { 1, 0, 2, 1, 0, 2, 1, 0 };
+  const IdVector<double> teleFlow = { 0.01, 0.02, 0.03, 0.01, 0.04, 0.02, 0.05, 0.02 };
+  const IdVector<double> teleWeight = { 0.1, 0.2, 0.05, 0.15, 0.1, 0.1, 0.2, 0.1 };
   enum Teleport { none,
                   global,
                   layered };
@@ -168,7 +168,7 @@ TEST_CASE("Aggregating a level sums the flow between its groups, in every flow m
 
       // The rates: the links' flow, half of it each way when undirected, and the
       // teleport steps between leaves of different groups, within a layer if layered.
-      std::vector<double> exit(3, 0.0), enter(3, 0.0);
+      IdVector<double> exit(3, 0.0), enter(3, 0.0);
       for (const auto& link : links) {
         const double back = undirected ? link.second / 2.0 : 0.0;
         exit[link.first.first] += link.second - back;

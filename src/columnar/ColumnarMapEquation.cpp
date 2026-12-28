@@ -45,8 +45,8 @@ void ColumnarTwoLevel::buildFromLeaves(const std::vector<InfoNode*>& leafNodes, 
 
   std::unordered_map<const InfoNode*, int> leafId;
   leafId.reserve(static_cast<std::size_t>(m_nLeaves) * 2);
-  for (int i = 0; i < m_nLeaves; ++i)
-    leafId[leafNodes[i]] = i;
+  for (const InfoNode* leaf : leafNodes)
+    leafId.emplace(leaf, static_cast<int>(leafId.size()));
 
   Level& L = m_leaf0Owned;
   m_leaf0Ptr = &m_leaf0Owned;
@@ -62,14 +62,15 @@ void ColumnarTwoLevel::buildFromLeaves(const std::vector<InfoNode*>& leafNodes, 
   m_leafTeleWeight.resize(m_nLeaves);
   m_leafNodeFlow_log_nodeFlow = 0.0;
   for (int i = 0; i < m_nLeaves; ++i) {
-    L.flow[i] = leafNodes[i]->data.flow;
-    L.enter[i] = leafNodes[i]->data.enterFlow; // total rates, teleport included
-    L.exit[i] = leafNodes[i]->data.exitFlow;
+    const FlowData& data = leafNodes[static_cast<std::size_t>(i)]->data;
+    L.flow[i] = data.flow;
+    L.enter[i] = data.enterFlow; // total rates, teleport included
+    L.exit[i] = data.exitFlow;
     m_leafFlow[i] = L.flow[i];
     // Recorded-teleportation bookkeeping (used only when setRecordedTeleportation
     // is on); harmless to populate otherwise.
-    L.teleFlow[i] = leafNodes[i]->data.teleportFlow;
-    L.teleWeight[i] = leafNodes[i]->data.teleportWeight;
+    L.teleFlow[i] = data.teleportFlow;
+    L.teleWeight[i] = data.teleportWeight;
     m_leafTeleFlow[i] = L.teleFlow[i];
     m_leafTeleWeight[i] = L.teleWeight[i];
     m_leafNodeFlow_log_nodeFlow += plogp(L.flow[i]);
@@ -87,7 +88,7 @@ void ColumnarTwoLevel::buildFromLeaves(const std::vector<InfoNode*>& leafNodes, 
       kv.second = numLayers++;
     L.layerStart.assign(m_nLeaves + 1, 0);
     for (int i = 0; i < m_nLeaves; ++i) {
-      for (const auto& d : leafNodes[i]->layerTeleFlowData()) {
+      for (const auto& d : leafNodes[static_cast<std::size_t>(i)]->layerTeleFlowData()) {
         L.layerId.push_back(compactLayer[d.layerId]);
         L.layerTeleFlow.push_back(d.teleportFlow);
         L.layerTeleWeight.push_back(d.teleportWeight);
@@ -109,7 +110,7 @@ void ColumnarTwoLevel::buildFromLeaves(const std::vector<InfoNode*>& leafNodes, 
   L.outTarget.reserve(numLinks);
   L.outFlow.reserve(numLinks);
   for (int i = 0; i < m_nLeaves; ++i) {
-    for (const InfoEdge& edge : leafNodes[i]->outEdges()) {
+    for (const InfoEdge& edge : leafNodes[static_cast<std::size_t>(i)]->outEdges()) {
       auto it = leafId.find(edge.neighbour);
       if (it == leafId.end())
         continue;
@@ -255,7 +256,7 @@ void ColumnarTwoLevel::rebuildRunningTerms()
       + (-m_exit_log_exit + m_flow_log_flow - m_nodeFlow_log_nodeFlow);
 }
 
-void ColumnarTwoLevel::seedAssignment(const std::vector<int>& assign)
+void ColumnarTwoLevel::seedAssignment(const IdVector<int>& assign)
 {
   // Start from singletons, then put each unit in its assigned module. No move
   // decisions are made, so only the module aggregates evolve and the running
@@ -272,7 +273,7 @@ void ColumnarTwoLevel::seedAssignment(const std::vector<int>& assign)
       m_emptyModules.push_back(m);
 }
 
-const std::vector<int>& ColumnarTwoLevel::moveUnits(Level&& level, const std::vector<int>& seed, const std::vector<int>* leafToUnit)
+const IdVector<int>& ColumnarTwoLevel::moveUnits(Level&& level, const IdVector<int>& seed, const IdVector<int>* leafToUnit)
 {
   const int nUnits = level.n;
   activateOwnedLevel(std::move(level));
@@ -293,7 +294,7 @@ const std::vector<int>& ColumnarTwoLevel::moveUnits(Level&& level, const std::ve
   return m_module;
 }
 
-const std::vector<int>& ColumnarTwoLevel::moveLeaves(const std::vector<int>& seed, bool proposeTargets)
+const IdVector<int>& ColumnarTwoLevel::moveLeaves(const IdVector<int>& seed, bool proposeTargets)
 {
   activateLeafLevel();
   m_leafMoveLoop = true;
@@ -342,9 +343,9 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
   const int n = lvl().n;
 
   std::mt19937_64 rng(m_seed + 0x9e3779b97f4a7c15ULL * static_cast<unsigned long long>(n));
-  std::vector<int> order(n);
+  IdVector<int> order(n);
   std::iota(order.begin(), order.end(), 0);
-  std::vector<char> dirty(n, 1);
+  IdVector<char> dirty(n, 1);
 
   // Objective corrections that shape the leaf partition participate in the move
   // loop. On a leaf-level loop (m_leafMoveLoop, unit id == leaf id) all of them
@@ -355,7 +356,7 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
   // codelength so move selection and convergence use the true augmented
   // objective. O(1) per candidate per correction on leaves; O(unit attributes)
   // for aggregated units.
-  std::vector<ColumnarCorrection*> corr;
+  IdVector<ColumnarCorrection*> corr;
   double correctionTotal = 0.0;
   for (auto& c : m_corrections)
     if (inMoveLoop(*c) && (m_leafMoveLoop || (m_moduleCorrActive && c->participatesInModuleMoves())))
@@ -465,10 +466,10 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
 
     // The link flow between u and module m, a candidate or its own.
     const auto linkFlow = [&](int m) {
-      const int place = candidates.slot[static_cast<std::size_t>(m)];
+      const int place = candidates.slot[m];
       if (place == 0)
         return 0.0;
-      const MoveCandidate& c = candidates.list[static_cast<std::size_t>(place - 1)];
+      const MoveCandidate& c = candidates.list[place - 1];
       return c.enter + c.exit;
     };
     int bestMod = cMod;
@@ -647,7 +648,7 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
   const int numThreads = 1;
 #endif
   if (m_scratch.size() < static_cast<std::size_t>(numThreads))
-    m_scratch.resize(static_cast<std::size_t>(numThreads));
+    m_scratch.resize(numThreads);
   m_scratch[0].fit(n);
 
   // How many units to price ahead of the sweep. Between a unit's pricing and its
@@ -668,16 +669,16 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
   };
   int roundSize = roundSizeAt(1.0);
   int visitedInWindow = 0, movedInWindow = 0;
-  std::vector<int> round; // positions in `order`
-  std::vector<Proposal> ahead;
+  IdVector<int> round; // positions in `order`
+  IdVector<Proposal> ahead;
 
   // The units are visited in random order, so on a network larger than the cache a visit
   // starts by waiting for the unit's links. Ask for them kPrefetchDistance visits ahead.
   const auto prefetchVisit = [&](int idx) {
     if (idx + kPrefetchDistance >= n)
       return;
-    const int u = order[static_cast<std::size_t>(idx + kPrefetchDistance)];
-    if (!dirty[static_cast<std::size_t>(u)])
+    const int u = order[idx + kPrefetchDistance];
+    if (!dirty[u])
       return;
     prefetchRange(level.outTarget.data() + level.outStart[u], level.outTarget.data() + level.outStart[u + 1]);
     prefetchRange(level.outFlow.data() + level.outStart[u], level.outFlow.data() + level.outStart[u + 1]);
@@ -737,7 +738,7 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
 #else
           const int thread = 0;
 #endif
-          MoveScratch& scratch = m_scratch[static_cast<std::size_t>(thread)];
+          MoveScratch& scratch = m_scratch[thread];
 #ifdef _OPENMP
 #pragma omp for schedule(dynamic, 16)
 #endif
@@ -745,7 +746,7 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
             try {
               faultinjection::inject(faultinjection::Site::InnerParallelMoveLoop);
               scratch.fit(n);
-              ahead[static_cast<std::size_t>(r)] = propose(round[static_cast<std::size_t>(r)], scratch);
+              ahead[r] = propose(round[r], scratch);
             } catch (...) {
 #ifdef _OPENMP
 #pragma omp critical(columnar_pricing_error)
@@ -763,11 +764,11 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
         // unit is visited anew. So every kept move is an exact improvement, whatever
         // the objective is made of.
         for (int r = 0; r < visited; ++r) {
-          const int idx = round[static_cast<std::size_t>(r)];
+          const int idx = round[r];
           const int u = order[idx];
           Outcome outcome = Outcome::stale;
           if (!dirty[u])
-            outcome = settle(u, ahead[static_cast<std::size_t>(r)], true, m_scratch[0]);
+            outcome = settle(u, ahead[r], true, m_scratch[0]);
           if (outcome == Outcome::stale)
             outcome = visit(idx);
           if (outcome == Outcome::moved)
@@ -820,7 +821,7 @@ int ColumnarTwoLevel::consolidateToNextLevel()
     next.teleFlow[m] = m_tele.flowOf(oldM);
     next.teleWeight[m] = m_tele.weightOf(oldM);
   }
-  const std::vector<int> assign = newId.of(m_module);
+  const IdVector<int> assign = newId.of(m_module);
   m_flow.aggregateLinksAndLayers(lvl(), assign, K, next);
 
   // Remap each leaf's top unit through the module compaction.
@@ -830,7 +831,7 @@ int ColumnarTwoLevel::consolidateToNextLevel()
   return K;
 }
 
-double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFineTune, const std::vector<int>* pass1Seed)
+double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFineTune, const IdVector<int>* pass1Seed)
 {
   // Start each optimize from the immutable leaf network. The first move loop
   // (and any fine-tune) operate on leaves; aggregation passes operate on
@@ -847,9 +848,9 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
   std::iota(m_leafTop.begin(), m_leafTop.end(), 0);
 
   double bestCodelength = std::numeric_limits<double>::infinity();
-  std::vector<int> bestTop = m_leafTop;
+  IdVector<int> bestTop = m_leafTop;
   unsigned int bestK = static_cast<unsigned int>(lvl().n);
-  std::vector<int> runnerUpTop; // see the collapsed-winner comparison after the fine-tune
+  IdVector<int> runnerUpTop; // see the collapsed-winner comparison after the fine-tune
   unsigned int runnerUpK = 0;
   double runnerUpL = std::numeric_limits<double>::infinity();
 
@@ -863,7 +864,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
   // (m_lastCorrection, exact for the composed leaf partition since the
   // per-module aggregates are identical either way); the rest are recomputed
   // from the composed leaf partition.
-  auto runPass = [&](std::vector<int>& newTop, int& c, const std::vector<int>* seed = nullptr) -> double {
+  auto runPass = [&](IdVector<int>& newTop, int& c, const IdVector<int>* seed = nullptr) -> double {
     if (seed != nullptr) {
       // Singletons, then deterministically place every unit into its seeded
       // module, then improve greedily from there (OO's fine-tune init).
@@ -888,7 +889,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
   unsigned int pass = 1;
   pollInterrupt();
   {
-    std::vector<int> newTop;
+    IdVector<int> newTop;
     int c = 0;
     if (m_adoptedPass1 && pass1Seed == nullptr) {
       // This exact sweep already ran (adoptPass1State): restore what it left -- the
@@ -943,7 +944,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
     // splitTopModules are for (base-only aggregation loses 1.2% on air30k and 7.8% on
     // regularized air30k, and is slower: the coarsening it skips falls on the
     // costlier merge scan + leaf re-tune).
-    std::vector<ColumnarCorrection*> unitCorr;
+    IdVector<ColumnarCorrection*> unitCorr;
     for (auto& cp : m_corrections)
       if (inMoveLoop(*cp) && cp->participatesInModuleMoves())
         unitCorr.push_back(cp.get());
@@ -959,8 +960,8 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
     // read back through trajLevel(), so the trajectory never holds a copy of the
     // leaf CSR. Which slot that is depends on when the module corrections became
     // active, so record it rather than assuming slot 0.
-    std::vector<Level> trajLevels;
-    std::vector<std::vector<int>> trajComp;
+    IdVector<Level> trajLevels;
+    IdVector<IdVector<int>> trajComp;
     int trajLeafSlot = -1;
     auto trajLevel = [&](int k) -> const Level& { return k == trajLeafSlot ? leaf0() : trajLevels[k]; };
 
@@ -978,7 +979,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
         }
         trajComp.push_back(m_leafTop);
       }
-      std::vector<int> newTop;
+      IdVector<int> newTop;
       int c = 0;
       const double L = runPass(newTop, c);
       if (L >= bestCodelength - kMinImprovement)
@@ -1018,9 +1019,9 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
     // units, so the nesting invariant survives down the ladder.
     for (int k = static_cast<int>(trajLevels.size()) - 2; k >= 0; --k) {
       pollInterrupt();
-      const std::vector<int>& comp = trajComp[k];
+      const IdVector<int>& comp = trajComp[k];
       const int nU = trajLevel(k).n;
-      std::vector<int> unitParent(nU, -1);
+      IdVector<int> unitParent(nU, -1);
       for (int i = 0; i < m_nLeaves; ++i)
         unitParent[comp[i]] = bestTop[i];
       activateLevelCopy(trajLevel(k));
@@ -1031,7 +1032,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
       moveLoop();
       const Renumbering newId(m_module, nU);
       const int c = newId.size();
-      std::vector<int> newTop = newId.of(m_module, comp);
+      IdVector<int> newTop = newId.of(m_module, comp);
       double corrSum = m_lastCorrection;
       for (auto& cp : m_corrections)
         if (inMoveLoop(*cp) && !(m_moduleCorrActive && cp->participatesInModuleMoves()))
@@ -1103,7 +1104,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
       double sweptBestL = std::numeric_limits<double>::infinity();
       double sweptBestOf = std::numeric_limits<double>::infinity();
       // Returns what its accepted rungs gained, each over what it had to beat.
-      auto runLadder = [&](const Level& baseLvl, const std::vector<int>& comp0) -> double {
+      auto runLadder = [&](const Level& baseLvl, const IdVector<int>& comp0) -> double {
         double gained = 0.0;
         const int nBase = baseLvl.n;
         // Every rung's candidate is polished at BASE granularity: the seeded
@@ -1115,7 +1116,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
         for (auto* cp : unitCorr)
           cp->setUnits(comp0, nBase);
         Level ladder; // rung >= 1 lives here; rung 0 reads the base level directly
-        std::vector<int> compBase(nBase); // base unit -> current rung unit
+        IdVector<int> compBase(nBase); // base unit -> current rung unit
         std::iota(compBase.begin(), compBase.end(), 0);
         // The rung polish — a seeded move loop over every base unit — is the
         // ladder's dominant cost, and the winning rung is empirically the
@@ -1142,7 +1143,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
           const int probeK = static_cast<int>(probe.numTopModules());
           if (probeK <= 1 || probeK >= nU)
             break;
-          const std::vector<int> group = probe.leafTopModule(); // rung unit -> group
+          const IdVector<int> group = probe.leafTopModule(); // rung unit -> group
           {
             m_seededPhase = true;
             m_noEmptyTargets = true;
@@ -1151,7 +1152,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
             m_noEmptyTargets = false;
             const Renumbering newId(m_module, nBase);
             int c = newId.size();
-            std::vector<int> newTop = newId.of(m_module, comp0);
+            IdVector<int> newTop = newId.of(m_module, comp0);
             double corrSum = m_lastCorrection;
             for (auto& cp : m_corrections)
               if (inMoveLoop(*cp) && !(m_moduleCorrActive && cp->participatesInModuleMoves()))
@@ -1257,7 +1258,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
         // shared RNG state, and everything downstream is re-derived from bestTop,
         // so a run whose detector stays quiet is one without it. A substantial
         // win is re-found — better — by the full ladder below.
-        const std::vector<int> savedTop = bestTop;
+        const IdVector<int> savedTop = bestTop;
         const unsigned int savedK = bestK;
         const double savedL = bestCodelength;
         Level convergedBase = m_flow.aggregate(leaf0(), bestTop, static_cast<int>(bestK));
@@ -1340,12 +1341,12 @@ double ColumnarTwoLevel::fineTuneLeafTop(double bestCodelength)
   return bestCodelength;
 }
 
-double ColumnarTwoLevel::largestModuleFlowShare(const std::vector<int>& leafModule, int numModules) const
+double ColumnarTwoLevel::largestModuleFlowShare(const IdVector<int>& leafModule, int numModules) const
 {
-  std::vector<double> flow(static_cast<std::size_t>(numModules), 0.0);
+  IdVector<double> flow(numModules, 0.0);
   double total = 0.0;
   for (int i = 0; i < m_nLeaves; ++i) {
-    flow[static_cast<std::size_t>(leafModule[i])] += leaf0().flow[i];
+    flow[leafModule[i]] += leaf0().flow[i];
     total += leaf0().flow[i];
   }
   return total > 0.0 ? *std::max_element(flow.begin(), flow.end()) / total : 0.0;

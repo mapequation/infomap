@@ -47,7 +47,7 @@ namespace columnar {
    */
   struct StackBreakdown {
     double rootTerm = 0.0;
-    std::vector<std::vector<double>> moduleTerm;
+    IdVector<IdVector<double>> moduleTerm;
 
     double total() const
     {
@@ -67,19 +67,19 @@ namespace columnar {
 
   // The candidates of one visit of the move loop.
   struct MoveCandidates {
-    std::vector<MoveCandidate> list;
-    std::vector<int> slot; // per module: 1 + its place in `list`, 0 for none
+    IdVector<MoveCandidate> list;
+    IdVector<int> slot; // per module: 1 + its place in `list`, 0 for none
 
     void fit(int numModules)
     {
       if (slot.size() < static_cast<std::size_t>(numModules))
-        slot.resize(static_cast<std::size_t>(numModules), 0);
+        slot.resize(numModules, 0);
     }
     // Forget the last visit's candidates and make room for one per link of the next.
     void start(std::size_t numLinks)
     {
       for (const MoveCandidate& c : list)
-        slot[static_cast<std::size_t>(c.module)] = 0;
+        slot[c.module] = 0;
       m_numLinked = 0;
       list.clear();
       if (m_linked.size() < numLinks + 1)
@@ -91,7 +91,7 @@ namespace columnar {
     INFOMAP_ALWAYS_INLINE MoveCandidate& linked(int module)
     {
       MoveCandidate* const all = m_linked.data();
-      int& place = slot[static_cast<std::size_t>(module)];
+      int& place = slot[module];
       all[m_numLinked] = { module, 0.0, 0.0 };
       m_numLinked += place == 0 ? 1 : 0;
       place = place == 0 ? m_numLinked : place;
@@ -102,7 +102,7 @@ namespace columnar {
     // Add a module without links to the unit, unless it is there.
     void add(int module)
     {
-      int& place = slot[static_cast<std::size_t>(module)];
+      int& place = slot[module];
       if (place != 0)
         return;
       list.push_back({ module, 0.0, 0.0 });
@@ -110,7 +110,7 @@ namespace columnar {
     }
 
   private:
-    std::vector<MoveCandidate> m_linked;
+    IdVector<MoveCandidate> m_linked;
     int m_numLinked = 0;
   };
 } // namespace columnar
@@ -198,7 +198,7 @@ public:
   bool inMoveLoop(bool topLevelSearch) const { return participatesInMoveLoop() && (topLevelSearch || !chargesTopLevelOnly()); }
   // (Re)build per-module correction state for the given leaf->module partition.
   // Returns this correction's contribution to the current codelength.
-  virtual double initMoveLoop(const std::vector<int>& /*leafModule*/, int /*numModules*/) { return 0.0; }
+  virtual double initMoveLoop(const IdVector<int>& /*leafModule*/, int /*numModules*/) { return 0.0; }
   // What moveDelta computes once for all candidates of one visit of a unit: the
   // old module's part and the unit's own plogp. The caller owns it and hands a
   // fresh one to each visit, so moveDelta writes nothing in the correction and
@@ -212,7 +212,7 @@ public:
   virtual double moveDelta(int /*leaf*/, int /*oldMod*/, int /*newMod*/, VisitCache& /*visit*/) const { return 0.0; }
   // moveDelta for every candidate of a visit, the unit's own module among them, in the
   // order of the candidates. `unitModule` is the loop's current assignment.
-  virtual void moveDeltas(int leaf, int oldMod, const columnar::MoveCandidates& candidates, const std::vector<int>& /*unitModule*/, VisitCache& visit, double* deltas) const
+  virtual void moveDeltas(int leaf, int oldMod, const columnar::MoveCandidates& candidates, const IdVector<int>& /*unitModule*/, VisitCache& visit, double* deltas) const
   {
     for (std::size_t i = 0; i < candidates.list.size(); ++i)
       deltas[i] = moveDelta(leaf, oldMod, candidates.list[i].module, visit);
@@ -232,8 +232,8 @@ public:
   // be included; the caller skips it. Default none. prepareMoveTargets(leaf) comes
   // first and brings what proposeMoveTargets reads up to date, so that proposing
   // only reads and can run on several leaves side by side.
-  virtual void prepareMoveTargets(int /*leaf*/, const std::vector<int>& /*leafModule*/) {}
-  virtual void proposeMoveTargets(int /*leaf*/, std::vector<int>& /*out*/) const {}
+  virtual void prepareMoveTargets(int /*leaf*/, const IdVector<int>& /*leafModule*/) {}
+  virtual void proposeMoveTargets(int /*leaf*/, IdVector<int>& /*out*/) const {}
   // Whether proposeMoveTargets ever appends a module.
   virtual bool proposesMoveTargets() const { return false; }
 
@@ -251,7 +251,7 @@ public:
   // construction state). A unit move delta costs O(distinct attributes in the
   // unit) rather than O(1).
   virtual bool participatesInModuleMoves() const { return false; }
-  virtual void setUnits(const std::vector<int>& /*leafToUnit*/, int /*numUnits*/) {}
+  virtual void setUnits(const IdVector<int>& /*leafToUnit*/, int /*numUnits*/) {}
   virtual void resetUnitsToLeaves() {}
   // The attribute whose per-module codebook this correction prices, per leaf (Mem:
   // the physical node, Meta: the category), or nullptr for a correction without
@@ -266,7 +266,7 @@ public:
   // aggregation and its descending trajectory repair, which pay for it. Of the
   // three, only the deep repair gains bits there, at 60-80x as much in
   // instructions; it stays off.
-  virtual const std::vector<int>* leafAttribute() const { return nullptr; }
+  virtual const IdVector<int>* leafAttribute() const { return nullptr; }
 
   // --- Level-dissolve hooks (terminal ragged pass, dissolveUnprofitableLevels) ---
   // The dissolve pass removes an intermediate module-of-modules whose index
@@ -308,7 +308,7 @@ public:
   // commit. Base objective / structural corrections leave these zero/no-op.
   // prepareMerges comes between initMoveLoop and the first merge, with the assignment as
   // it then is; no moves may follow it.
-  virtual void prepareMerges(const std::vector<int>& /*leafModule*/, int /*numModules*/) {}
+  virtual void prepareMerges(const IdVector<int>& /*leafModule*/, int /*numModules*/) {}
   virtual double mergeDelta(int /*moduleA*/, int /*moduleB*/) const { return 0.0; }
   virtual void applyMerge(int /*moduleA*/, int /*moduleB*/) {}
   // At most mergeDelta, and cheaper where that reads the modules' attributes. mergeDelta
@@ -324,7 +324,7 @@ public:
   // Because a bottom module lives entirely within one parent, per-parent slicing
   // is exact — a physical node's / category's per-module term never couples
   // across parents.
-  virtual std::unique_ptr<ColumnarCorrection> sliceForLeaves(const std::vector<int>& /*globalLeafIds*/) const { return nullptr; }
+  virtual std::unique_ptr<ColumnarCorrection> sliceForLeaves(const IdVector<int>& /*globalLeafIds*/) const { return nullptr; }
 };
 
 /**
@@ -405,7 +405,7 @@ public:
   // module) instead of from singletons, so the greedy move loop improves an
   // existing partition rather than re-deriving one. Used by the hierarchical
   // refinements' partial seeding (see buildPartialSeed).
-  double optimizeTwoLevel(unsigned int maxAggPasses = 0, bool doFineTune = true, const std::vector<int>* pass1Seed = nullptr);
+  double optimizeTwoLevel(unsigned int maxAggPasses = 0, bool doFineTune = true, const IdVector<int>* pass1Seed = nullptr);
   // optimizeTwoLevel's fine-tune: re-optimize the leaves of m_leafTop to
   // convergence (or for as many passes as setFineTunePassLimit allows), seeded at it;
   // returns the tuned codelength (bestCodelength if no sweep improved on it).
@@ -414,7 +414,7 @@ public:
   // The within-grandparent refine's re-sweeps run one pass.
   void setFineTunePassLimit(int passes) { m_fineTunePassLimit = passes; }
   // Share of the leaf flow in the largest module of a leaf -> module assignment.
-  double largestModuleFlowShare(const std::vector<int>& leafModule, int numModules) const;
+  double largestModuleFlowShare(const IdVector<int>& leafModule, int numModules) const;
 
   // Pass-1 reuse. The lone trial of a -N1 hierarchical run keeps what its
   // leaf pass left (setKeepPass1State); when that trial collapses to one module,
@@ -437,11 +437,11 @@ public:
   // (setUnits) and are reset to leaves afterwards. Without it, the corrections stay
   // out of the loop. Returns the unit -> module assignment the loop settled on;
   // module ids are not compacted.
-  const std::vector<int>& moveUnits(Level&& level, const std::vector<int>& seed, const std::vector<int>* leafToUnit);
+  const IdVector<int>& moveUnits(Level&& level, const IdVector<int>& seed, const IdVector<int>* leafToUnit);
   // The same on the leaf network itself, with every leaf-shaping correction in
   // the loop. With `proposeTargets`, each leaf is also offered the modules the
   // corrections propose for it (proposeMoveTargets).
-  const std::vector<int>& moveLeaves(const std::vector<int>& seed, bool proposeTargets);
+  const IdVector<int>& moveLeaves(const IdVector<int>& seed, bool proposeTargets);
   // The level the last move loop ran on.
   const Level& activeLevel() const { return lvl(); }
 
@@ -455,8 +455,8 @@ public:
   double exitNetworkFlow() const { return m_exitNetworkFlow; }
   // The objective corrections. Mutable because the merge pass and the move loop
   // keep their incremental state in them.
-  std::vector<std::unique_ptr<ColumnarCorrection>>& corrections() { return m_corrections; }
-  const std::vector<std::unique_ptr<ColumnarCorrection>>& corrections() const { return m_corrections; }
+  IdVector<std::unique_ptr<ColumnarCorrection>>& corrections() { return m_corrections; }
+  const IdVector<std::unique_ptr<ColumnarCorrection>>& corrections() const { return m_corrections; }
   void pollInterrupt() const
   {
     if (m_run.interrupt)
@@ -467,7 +467,7 @@ public:
   int rootLeaves() const { return m_rootLeaves; }
   void setRootLeaves(int n) { m_rootLeaves = n; }
   // The pass-1 building blocks of the last optimizeTwoLevel (leaf -> block).
-  const std::vector<int>& leafBlocks() const { return m_leafBlocks; }
+  const IdVector<int>& leafBlocks() const { return m_leafBlocks; }
 
   // Whether this optimizer's regroup arm escalated to the full finest-granularity
   // ladder — the search's own pathology signal (a correction-driven group basin
@@ -506,7 +506,7 @@ public:
 
   unsigned int numTopModules() const { return m_numTopModules; }
   // Final leaf -> top-module assignment (compacted ids), one entry per leaf.
-  const std::vector<int>& leafTopModule() const { return m_leafTop; }
+  const IdVector<int>& leafTopModule() const { return m_leafTop; }
 
   // Enable recorded-teleportation codebook terms (regularized flow). Must be set
   // before hierarchicalCodelengthFromStack; per-leaf teleport flow/weight come
@@ -518,7 +518,7 @@ private:
   void initPartition();
   // Seed the partition of `m_lvl` at a given unit->module assignment (the shared
   // primitive behind fine/coarse/interior tuning), maintaining exact aggregates.
-  void seedAssignment(const std::vector<int>& assign);
+  void seedAssignment(const IdVector<int>& assign);
   // Recompute the running plogp terms + codelength from the module aggregates
   // (one O(K) pass).
   void rebuildRunningTerms();
@@ -553,16 +553,16 @@ private:
   bool m_proposeTargets = false; // true in a leaf loop that also offers the corrections' targets (moveLeaves)
   bool m_topLevelSearch = true; // see setTopLevelSearch
   double m_lastCorrection = 0.0; // correction total of the last move loop's active corrections (0 if none)
-  std::vector<std::unique_ptr<ColumnarCorrection>> m_corrections; // objective add-ons
+  IdVector<std::unique_ptr<ColumnarCorrection>> m_corrections; // objective add-ons
   RunContext m_run;
 
   // What one thread writes while it prices a unit's moves (moveLoopWith).
   struct MoveScratch {
     columnar::MoveCandidates candidates;
-    std::vector<double> deltas; // per candidate: the change of the codelength, or its bound
-    std::vector<double> corrDeltas; // per correction and candidate: its moveDelta
-    std::vector<int> proposed; // modules a correction adds (proposeMoveTargets)
-    std::vector<ColumnarCorrection::VisitCache> visit; // per correction in the loop
+    IdVector<double> deltas; // per candidate: the change of the codelength, or its bound
+    IdVector<double> corrDeltas; // per correction and candidate: its moveDelta
+    IdVector<int> proposed; // modules a correction adds (proposeMoveTargets)
+    IdVector<ColumnarCorrection::VisitCache> visit; // per correction in the loop
     void fit(int numModules) { candidates.fit(numModules); }
     void startVisit(std::size_t numCorrections, std::size_t numLinks)
     {
@@ -575,7 +575,7 @@ private:
         visit.assign(numCorrections, {});
     }
   };
-  std::vector<MoveScratch> m_scratch; // one per thread, kept between move loops
+  IdVector<MoveScratch> m_scratch; // one per thread, kept between move loops
 
   // --- The leaf network and the active level ---
   // Both are read-only for the whole search: nothing writes into a level's
@@ -634,13 +634,13 @@ private:
       m_lvlPtr = &m_lvlOwned;
   }
 
-  std::vector<int> m_module; // unit -> module id
-  std::vector<columnar::ModuleFlow> m_moduleFlow; // enter and exit are TOTAL rates
+  IdVector<int> m_module; // unit -> module id
+  IdVector<columnar::ModuleFlow> m_moduleFlow; // enter and exit are TOTAL rates
   // Supplies the recorded-teleport flow between a unit and a module, which a move
   // subtracts alongside the link flow.
   ColumnarBoundaryFlow::TeleportSums m_tele;
-  std::vector<int> m_mMembers;
-  std::vector<int> m_emptyModules;
+  IdVector<int> m_mMembers;
+  IdVector<int> m_emptyModules;
 
   // Running base-map-equation terms for the current active level.
   double m_enterFlow = 0.0;
@@ -653,16 +653,16 @@ private:
 
   // Leaf-level bookkeeping across aggregation.
   int m_nLeaves = 0;
-  std::vector<double> m_leafFlow;
-  std::vector<int> m_leafTop; // leaf -> current top-unit id
-  std::vector<int> m_leafBlocks; // leaf -> pass-1 building block (see splitTopModules)
+  IdVector<double> m_leafFlow;
+  IdVector<int> m_leafTop; // leaf -> current top-unit id
+  IdVector<int> m_leafBlocks; // leaf -> pass-1 building block (see splitTopModules)
   // What the leaf pass of optimizeTwoLevel left, before any aggregation: enough to
   // consolidate the next level exactly as the pass itself would (see adoptPass1State).
   struct Pass1State {
-    std::vector<int> module;
-    std::vector<columnar::ModuleFlow> moduleFlow;
+    IdVector<int> module;
+    IdVector<columnar::ModuleFlow> moduleFlow;
     ColumnarBoundaryFlow::TeleportSums tele;
-    std::vector<int> mMembers;
+    IdVector<int> mMembers;
     double codelength = 0.0;
     bool topLevelSearch = true; // the sweep's m_topLevelSearch: it decides which corrections ran
   };
@@ -679,8 +679,8 @@ private:
   // scale-free rather than an absolute size cutoff.
   bool m_regroupEscalated = false;
   int m_rootLeaves = 0;
-  std::vector<double> m_leafTeleFlow;
-  std::vector<double> m_leafTeleWeight;
+  IdVector<double> m_leafTeleFlow;
+  IdVector<double> m_leafTeleWeight;
 };
 
 /**
@@ -765,19 +765,19 @@ public:
   // per-module member counts serve units as they serve leaves and setUnits has
   // nothing to rebuild. No unit attributes (leafAttribute).
   bool participatesInModuleMoves() const override { return true; }
-  double initMoveLoop(const std::vector<int>& leafModule, int numModules) override;
+  double initMoveLoop(const IdVector<int>& leafModule, int numModules) override;
   double moveDelta(int leaf, int oldMod, int newMod, VisitCache& visit) const override;
   void applyMove(int leaf, int oldMod, int newMod) override;
   double mergeDelta(int moduleA, int moduleB) const override;
   void applyMerge(int moduleA, int moduleB) override;
   // Top-level only (see class note): never slice into sub-networks.
-  std::unique_ptr<ColumnarCorrection> sliceForLeaves(const std::vector<int>&) const override { return nullptr; }
+  std::unique_ptr<ColumnarCorrection> sliceForLeaves(const IdVector<int>&) const override { return nullptr; }
 
 private:
   double cost(int numModules) const { return costOf(numModules, static_cast<unsigned int>(m_preferredNumModules)); }
 
   int m_preferredNumModules;
-  std::vector<int> m_moduleMembers; // per module: member count
+  IdVector<int> m_moduleMembers; // per module: member count
   int m_numNonEmpty = 0; // K = number of non-empty modules
 };
 
@@ -792,23 +792,23 @@ class MetaCorrection final : public ColumnarCorrection {
 public:
   // leafWeight[i] is the flow weight of leaf i (leaf flow when weighting by
   // flow, else a uniform weight); leafCategory[i] its metadata category.
-  MetaCorrection(std::vector<int> leafCategory, std::vector<double> leafWeight, double metaDataRate)
+  MetaCorrection(IdVector<int> leafCategory, IdVector<double> leafWeight, double metaDataRate)
       : m_leafCategory(std::move(leafCategory)), m_leafWeight(std::move(leafWeight)), m_metaDataRate(metaDataRate) {}
   double hierarchicalCorrection(const ColumnarStackView& core, columnar::StackBreakdown* breakdown = nullptr) const override;
   bool readsLeafPartitionOnly() const override { return true; }
 
   bool participatesInMoveLoop() const override { return true; }
-  double initMoveLoop(const std::vector<int>& leafModule, int numModules) override;
+  double initMoveLoop(const IdVector<int>& leafModule, int numModules) override;
   double moveDelta(int leaf, int oldMod, int newMod, VisitCache& visit) const override;
   void applyMove(int leaf, int oldMod, int newMod) override;
   double mergeDelta(int moduleA, int moduleB) const override;
   void applyMerge(int moduleA, int moduleB) override;
   double mergeDeltaLowerBound(int moduleA, int moduleB) const override;
-  std::unique_ptr<ColumnarCorrection> sliceForLeaves(const std::vector<int>& globalLeafIds) const override;
+  std::unique_ptr<ColumnarCorrection> sliceForLeaves(const IdVector<int>& globalLeafIds) const override;
 
   bool participatesInModuleMoves() const override { return true; }
-  const std::vector<int>* leafAttribute() const override { return &m_leafCategory; }
-  void setUnits(const std::vector<int>& leafToUnit, int numUnits) override;
+  const IdVector<int>* leafAttribute() const override { return &m_leafCategory; }
+  void setUnits(const IdVector<int>& leafToUnit, int numUnits) override;
   void resetUnitsToLeaves() override;
 
 private:
@@ -816,20 +816,20 @@ private:
   // metaTerm() applies the metaDataRate scale and sums over modules.
   double moduleCategoryFlow(int module, int category) const;
 
-  std::vector<int> m_leafCategory; // per leaf: metadata category id
-  std::vector<double> m_leafWeight; // per leaf: meta flow weight
+  IdVector<int> m_leafCategory; // per leaf: metadata category id
+  IdVector<double> m_leafWeight; // per leaf: meta flow weight
 
   double m_metaDataRate;
 
   // Move-loop state (per module): total weight F_m and category->weight map.
-  std::vector<double> m_moduleFlow; // F_m
-  std::vector<std::unordered_map<int, double>> m_moduleCatFlow; // f_{m,c}
+  IdVector<double> m_moduleFlow; // F_m
+  IdVector<std::unordered_map<int, double>> m_moduleCatFlow; // f_{m,c}
 
   // Aggregated-unit mode (module-level passes): per-unit category -> weight
   // aggregates + per-unit total weight. Empty = units are leaves (the leaf
   // arrays are used directly).
-  std::vector<std::vector<std::pair<int, double>>> m_unitCats;
-  std::vector<double> m_unitWeight;
+  IdVector<IdVector<std::pair<int, double>>> m_unitCats;
+  IdVector<double> m_unitWeight;
 };
 
 /**
@@ -862,28 +862,28 @@ private:
  */
 class MemCorrection final : public ColumnarCorrection {
 public:
-  MemCorrection(std::vector<int> leafPhysical, std::vector<double> leafFlow);
+  MemCorrection(IdVector<int> leafPhysical, IdVector<double> leafFlow);
   double hierarchicalCorrection(const ColumnarStackView& core, columnar::StackBreakdown* breakdown = nullptr) const override;
   bool readsLeafPartitionOnly() const override { return true; }
 
   bool participatesInMoveLoop() const override { return true; }
-  double initMoveLoop(const std::vector<int>& leafModule, int numModules) override;
+  double initMoveLoop(const IdVector<int>& leafModule, int numModules) override;
   double moveDelta(int leaf, int oldMod, int newMod, VisitCache& visit) const override;
-  void moveDeltas(int leaf, int oldMod, const columnar::MoveCandidates& candidates, const std::vector<int>& unitModule, VisitCache& visit, double* deltas) const override;
+  void moveDeltas(int leaf, int oldMod, const columnar::MoveCandidates& candidates, const IdVector<int>& unitModule, VisitCache& visit, double* deltas) const override;
   void prefetchMoveDeltas(int leaf) const override;
   void applyMove(int leaf, int oldMod, int newMod) override;
-  void prepareMoveTargets(int leaf, const std::vector<int>& leafModule) override;
-  void proposeMoveTargets(int leaf, std::vector<int>& out) const override;
+  void prepareMoveTargets(int leaf, const IdVector<int>& leafModule) override;
+  void proposeMoveTargets(int leaf, IdVector<int>& out) const override;
   bool proposesMoveTargets() const override { return true; }
-  void prepareMerges(const std::vector<int>& leafModule, int numModules) override;
+  void prepareMerges(const IdVector<int>& leafModule, int numModules) override;
   double mergeDelta(int moduleA, int moduleB) const override;
   void applyMerge(int moduleA, int moduleB) override;
   double mergeDeltaLowerBound(int moduleA, int moduleB) const override;
-  std::unique_ptr<ColumnarCorrection> sliceForLeaves(const std::vector<int>& globalLeafIds) const override;
+  std::unique_ptr<ColumnarCorrection> sliceForLeaves(const IdVector<int>& globalLeafIds) const override;
 
   bool participatesInModuleMoves() const override { return true; }
-  const std::vector<int>* leafAttribute() const override { return &m_leafPhysical; }
-  void setUnits(const std::vector<int>& leafToUnit, int numUnits) override;
+  const IdVector<int>* leafAttribute() const override { return &m_leafPhysical; }
+  void setUnits(const IdVector<int>& leafToUnit, int numUnits) override;
   void resetUnitsToLeaves() override;
 
   // Largest numModules * numPhys for which the move loop keeps the module x
@@ -893,15 +893,15 @@ public:
 private:
   double physFlow(int module, int physical) const;
 
-  std::vector<int> m_leafPhysical; // per leaf (state node): COMPACT physical id in [0, m_numPhys)
-  std::vector<double> m_leafFlow; // per leaf: state flow
+  IdVector<int> m_leafPhysical; // per leaf (state node): COMPACT physical id in [0, m_numPhys)
+  IdVector<double> m_leafFlow; // per leaf: state flow
   double m_cState; // constant sum_leaf plogp(stateFlow)
   // The leaves grouped by physical node (CSR over compact ids), so scoring a
   // stack sums each physical node's flow per module in a dense per-module
   // scratch instead of a hash map keyed by (module, physical).
   columnar::Groups m_physLeaves;
-  mutable std::vector<double> m_moduleScratch; // all zero between calls
-  mutable std::vector<int> m_touched;
+  mutable IdVector<double> m_moduleScratch; // all zero between calls
+  mutable IdVector<int> m_touched;
 
   // physFlow_{m,p} for the move loop's hot path, in one of two forms chosen in
   // initMoveLoop.
@@ -909,7 +909,7 @@ private:
   // Dense, in a leaf loop with numModules * numPhys <= kDenseLookupLimit: one array read.
   bool m_dense = false;
   int m_numPhys = 0;
-  std::vector<double> m_densePhysFlow;
+  IdVector<double> m_densePhysFlow;
 
   // Otherwise one open-addressing table (module -> flow) per physical node, all in
   // one arena. A leaf loop has as many module slots as leaves, so a large state
@@ -928,12 +928,12 @@ private:
     int units;
     double flow;
   };
-  std::vector<PhysSlot> m_physTable;
-  std::vector<std::size_t> m_physTableStart; // per physical node: first slot; the capacity is a power of two
-  std::vector<std::size_t> m_leafTableStart; // m_physTableStart of a leaf loop
-  std::vector<std::size_t> m_unitTableStart; // m_physTableStart with the units as they are set
+  IdVector<PhysSlot> m_physTable;
+  IdVector<std::size_t> m_physTableStart; // per physical node: first slot; the capacity is a power of two
+  IdVector<std::size_t> m_leafTableStart; // m_physTableStart of a leaf loop
+  IdVector<std::size_t> m_unitTableStart; // m_physTableStart with the units as they are set
   // The first slots of tables with room for `counts[p]` entries of each physical node.
-  static std::vector<std::size_t> tableStarts(const std::vector<int>& counts);
+  static IdVector<std::size_t> tableStarts(const IdVector<int>& counts);
   PhysSlot* physSlot(int module, int physical, bool insert);
   void physSlotErase(int physical, PhysSlot* slot);
 
@@ -944,13 +944,13 @@ private:
     int physical;
     double flow, flowLogFlow;
   };
-  std::vector<std::vector<UnitPhys>> m_unitPhys;
+  IdVector<IdVector<UnitPhys>> m_unitPhys;
 
   // For the merges, built by prepareMerges and empty in a move loop: physFlow_{m,p} once
   // more, per module and in ascending order of p, and each module's flow over all p with
   // its plogp.
-  std::vector<std::vector<std::pair<int, double>>> m_modulePhysFlow;
-  std::vector<double> m_mergeFlow, m_mergeFlowLogFlow;
+  IdVector<IdVector<std::pair<int, double>>> m_modulePhysFlow;
+  IdVector<double> m_mergeFlow, m_mergeFlowLogFlow;
 
   // Per physical node, its main module in a leaf loop: the module that holds most
   // of its flow, the smallest id on a tie; kNoMain when no module holds any. Empty
@@ -962,7 +962,7 @@ private:
   // visit's own pass over the state's links.
   enum : std::int8_t { kNoMain = -1,
                        kStaleMain = -2 };
-  std::vector<int> m_physMain;
+  IdVector<int> m_physMain;
   // `module`'s flow of `physical` has just grown to `flow`.
   void noteGrown(int module, int physical, double flow);
 };
@@ -988,31 +988,31 @@ class LossyCorrection final : public ColumnarCorrection {
 public:
   // leafFlow[i] = leaf flow f_i; leafEntropy[i] = its Markov entropy share
   // (f_i * h_i, matching InfoNode::lossyEntropy). lambda = distortion price.
-  LossyCorrection(std::vector<double> leafFlow, std::vector<double> leafEntropy, double lambda);
+  LossyCorrection(IdVector<double> leafFlow, IdVector<double> leafEntropy, double lambda);
   double hierarchicalCorrection(const ColumnarStackView& core, columnar::StackBreakdown* breakdown = nullptr) const override;
   bool readsLeafPartitionOnly() const override { return true; }
 
   bool participatesInMoveLoop() const override { return true; }
-  double initMoveLoop(const std::vector<int>& leafModule, int numModules) override;
+  double initMoveLoop(const IdVector<int>& leafModule, int numModules) override;
   double moveDelta(int leaf, int oldMod, int newMod, VisitCache& visit) const override;
   void applyMove(int leaf, int oldMod, int newMod) override;
   double mergeDelta(int moduleA, int moduleB) const override;
   void applyMerge(int moduleA, int moduleB) override;
-  std::unique_ptr<ColumnarCorrection> sliceForLeaves(const std::vector<int>& globalLeafIds) const override;
+  std::unique_ptr<ColumnarCorrection> sliceForLeaves(const IdVector<int>& globalLeafIds) const override;
 
 private:
   // Per-module noise cost c_m = max(0, plogp(F_m) - flf_m - lambda*H_m).
   double moduleCost(double flow, double flowLogFlow, double entropy) const;
 
-  std::vector<double> m_leafFlow; // f_i
-  std::vector<double> m_leafFlf; // plogp(f_i)
-  std::vector<double> m_leafEntropy; // f_i * h_i
+  IdVector<double> m_leafFlow; // f_i
+  IdVector<double> m_leafFlf; // plogp(f_i)
+  IdVector<double> m_leafEntropy; // f_i * h_i
   double m_lambda;
 
   // Move-loop state (per module): F_m, flf_m = sum plogp(f), H_m.
-  std::vector<double> m_moduleFlow;
-  std::vector<double> m_moduleFlf;
-  std::vector<double> m_moduleEntropy;
+  IdVector<double> m_moduleFlow;
+  IdVector<double> m_moduleFlf;
+  IdVector<double> m_moduleEntropy;
 };
 
 } // namespace infomap

@@ -64,7 +64,7 @@ void ColumnarStack::clear()
   resetSavedFlags();
 }
 
-void ColumnarStack::setFlat(std::vector<int> leafModule, int K)
+void ColumnarStack::setFlat(IdVector<int> leafModule, int K)
 {
   saveWhole();
   Level modules = m_flow->aggregate(*m_leaf, leafModule, K);
@@ -109,8 +109,8 @@ bool ColumnarStack::setFromLeafPaths(const std::vector<std::vector<int>>& leafPa
   // prefix per leaf per level, was about a third of the seed on web-NotreDame (325k
   // leaves x 6 levels), and the seed is paid by every -c warm start, every
   // ColumnarSearch::calcTreeCodelength and the terminal winner passes.
-  std::vector<std::vector<int>> levelId(depth + 2); // levelId[j][leaf], j = 1..depth
-  std::vector<int> levelK(depth + 2, 0);
+  IdVector<IdVector<int>> levelId(depth + 2); // levelId[j][leaf], j = 1..depth
+  IdVector<int> levelK(depth + 2, 0);
   levelId[depth + 1].assign(nLeaves, 0); // the root, above the top level
   std::unordered_map<unsigned long long, int> ids;
   ids.reserve(static_cast<std::size_t>(nLeaves));
@@ -120,7 +120,7 @@ bool ColumnarStack::setFromLeafPaths(const std::vector<std::vector<int>>& leafPa
     levelId[j].resize(nLeaves);
     for (int i = 0; i < nLeaves; ++i) {
       const unsigned long long key = (static_cast<unsigned long long>(static_cast<unsigned int>(levelId[j + 1][i])) << 32)
-          | static_cast<unsigned long long>(static_cast<unsigned int>(leafPaths[i][element]));
+          | static_cast<unsigned long long>(static_cast<unsigned int>(leafPaths[static_cast<std::size_t>(i)][static_cast<std::size_t>(element)]));
       const auto res = ids.emplace(key, static_cast<int>(ids.size()));
       levelId[j][i] = res.first->second;
     }
@@ -139,7 +139,7 @@ bool ColumnarStack::setFromLeafPaths(const std::vector<std::vector<int>>& leafPa
   m_levels.push_back(cur);
   for (int k = 1; k < depth; ++k) {
     // level-k module (columnar level k, my j=k) -> level-(k+1) module (j=k+1).
-    std::vector<int> assign(levelK[k], -1);
+    IdVector<int> assign(levelK[k], -1);
     for (int i = 0; i < nLeaves; ++i)
       assign[levelId[k][i]] = levelId[k + 1][i];
     m_assign.push_back(assign);
@@ -150,7 +150,7 @@ bool ColumnarStack::setFromLeafPaths(const std::vector<std::vector<int>>& leafPa
   return true;
 }
 
-void ColumnarStack::pushLevel(std::vector<int> topAssign, int K)
+void ColumnarStack::pushLevel(IdVector<int> topAssign, int K)
 {
   assert(hasModules());
   saveWhole();
@@ -160,13 +160,13 @@ void ColumnarStack::pushLevel(std::vector<int> topAssign, int K)
   resetSavedFlags();
 }
 
-void ColumnarStack::insertLevel(int k, std::vector<int> assign, int K, std::vector<int> parents)
+void ColumnarStack::insertLevel(int k, IdVector<int> assign, int K, IdVector<int> parents)
 {
   assert(k >= 0 && k < topLevel());
   assert(static_cast<int>(parents.size()) == K);
   saveWhole();
   Level mid = m_flow->aggregate(level(k), assign, K);
-  m_assign[static_cast<std::size_t>(k)] = std::move(assign);
+  m_assign[k] = std::move(assign);
   m_assign.insert(m_assign.begin() + (k + 1), std::move(parents));
   m_levels.insert(m_levels.begin() + (k + 1), std::move(mid));
   resetSavedFlags();
@@ -178,8 +178,8 @@ void ColumnarStack::removeLevel(int k)
   saveWhole();
   if (k < topLevel()) {
     // The children of a level-k module join its parent.
-    std::vector<int>& below = m_assign[static_cast<std::size_t>(k - 1)];
-    const std::vector<int>& through = m_assign[static_cast<std::size_t>(k)];
+    IdVector<int>& below = m_assign[k - 1];
+    const IdVector<int>& through = m_assign[k];
     below = columnar::valuesAt(through, below);
     m_assign.erase(m_assign.begin() + k);
   } else {
@@ -190,67 +190,66 @@ void ColumnarStack::removeLevel(int k)
   resetSavedFlags();
 }
 
-void ColumnarStack::setModules(int k, std::vector<int> assign, int K)
+void ColumnarStack::setModules(int k, IdVector<int> assign, int K)
 {
   assert(k >= 0 && k < topLevel());
   assert(k + 1 == topLevel() || K == size(k + 1));
   saveAssign(k);
-  m_assign[static_cast<std::size_t>(k)] = std::move(assign);
-  Level modules = m_flow->aggregate(level(k), m_assign[static_cast<std::size_t>(k)], K);
+  m_assign[k] = std::move(assign);
+  Level modules = m_flow->aggregate(level(k), m_assign[k], K);
   saveLevel(k + 1);
-  m_levels[static_cast<std::size_t>(k) + 1] = std::move(modules);
+  m_levels[k + 1] = std::move(modules);
 }
 
-void ColumnarStack::setModules(int k, std::vector<int> assign, int K, std::vector<int> parents)
+void ColumnarStack::setModules(int k, IdVector<int> assign, int K, IdVector<int> parents)
 {
   assert(k >= 0 && k + 1 < topLevel());
   assert(static_cast<int>(parents.size()) == K);
   saveAssign(k);
-  m_assign[static_cast<std::size_t>(k)] = std::move(assign);
-  Level modules = m_flow->aggregate(level(k), m_assign[static_cast<std::size_t>(k)], K);
+  m_assign[k] = std::move(assign);
+  Level modules = m_flow->aggregate(level(k), m_assign[k], K);
   saveLevel(k + 1);
-  m_levels[static_cast<std::size_t>(k) + 1] = std::move(modules);
+  m_levels[k + 1] = std::move(modules);
   saveAssign(k + 1);
-  m_assign[static_cast<std::size_t>(k) + 1] = std::move(parents);
+  m_assign[k + 1] = std::move(parents);
 }
 
-void ColumnarStack::setParents(int k, std::vector<int> parents)
+void ColumnarStack::setParents(int k, IdVector<int> parents)
 {
   assert(k >= 0 && k < topLevel());
   saveAssign(k);
-  m_assign[static_cast<std::size_t>(k)] = std::move(parents);
+  m_assign[k] = std::move(parents);
 }
 
 int ColumnarStack::reaggregateFrom(int k)
 {
   int dropped = 0;
   for (int j = k; j < topLevel(); ++j) {
-    const std::size_t J = static_cast<std::size_t>(j);
     // Renumber the level-(j+1) modules that still have children; dropping one can
     // empty its parent in turn, which the next j drops.
     const int K = size(j + 1);
-    std::vector<int> id(static_cast<std::size_t>(K), -1);
-    for (int m : m_assign[J])
-      id[static_cast<std::size_t>(m)] = 0;
+    IdVector<int> id(K, -1);
+    for (int m : m_assign[j])
+      id[m] = 0;
     int kept = 0;
     for (int& m : id)
       if (m == 0)
         m = kept++;
     if (kept < K) {
-      setParents(j, columnar::valuesAt(id, m_assign[J]));
+      setParents(j, columnar::valuesAt(id, m_assign[j]));
       if (j + 1 < topLevel()) {
-        std::vector<int> above;
-        above.reserve(static_cast<std::size_t>(kept));
+        IdVector<int> above;
+        above.reserve(kept);
         for (int m = 0; m < K; ++m)
-          if (id[static_cast<std::size_t>(m)] >= 0)
-            above.push_back(m_assign[J + 1][static_cast<std::size_t>(m)]);
+          if (id[m] >= 0)
+            above.push_back(m_assign[j + 1][m]);
         setParents(j + 1, std::move(above));
       }
       dropped += K - kept;
     }
-    Level modules = m_flow->aggregate(level(j), m_assign[J], kept);
+    Level modules = m_flow->aggregate(level(j), m_assign[j], kept);
     saveLevel(j + 1);
-    m_levels[J + 1] = std::move(modules);
+    m_levels[j + 1] = std::move(modules);
   }
   return dropped;
 }
@@ -290,10 +289,10 @@ void ColumnarStack::rollback(const Checkpoint& checkpoint)
     Entry& e = m_journal.entries.back();
     switch (e.kind) {
     case Entry::Kind::level:
-      m_levels[static_cast<std::size_t>(e.slot)] = std::move(e.level);
+      m_levels[e.slot] = std::move(e.level);
       break;
     case Entry::Kind::assign:
-      m_assign[static_cast<std::size_t>(e.slot)] = std::move(e.assign);
+      m_assign[e.slot] = std::move(e.assign);
       break;
     case Entry::Kind::whole:
       m_levels = std::move(e.levels);
@@ -320,15 +319,15 @@ void ColumnarStack::saveLevel(int k)
     return;
   auto& savedAt = m_journal.levelSavedAt;
   if (savedAt.size() <= static_cast<std::size_t>(k))
-    savedAt.resize(static_cast<std::size_t>(k) + 1, 0);
-  if (savedSince(savedAt[static_cast<std::size_t>(k)]))
+    savedAt.resize(k + 1, 0);
+  if (savedSince(savedAt[k]))
     return;
   Entry e;
   e.kind = Entry::Kind::level;
   e.slot = k;
-  e.level = std::move(m_levels[static_cast<std::size_t>(k)]);
+  e.level = std::move(m_levels[k]);
   m_journal.entries.push_back(std::move(e));
-  savedAt[static_cast<std::size_t>(k)] = m_journal.entries.size();
+  savedAt[k] = m_journal.entries.size();
 }
 
 void ColumnarStack::saveAssign(int k)
@@ -340,15 +339,15 @@ void ColumnarStack::saveAssign(int k)
     return;
   auto& savedAt = m_journal.assignSavedAt;
   if (savedAt.size() <= static_cast<std::size_t>(k))
-    savedAt.resize(static_cast<std::size_t>(k) + 1, 0);
-  if (savedSince(savedAt[static_cast<std::size_t>(k)]))
+    savedAt.resize(k + 1, 0);
+  if (savedSince(savedAt[k]))
     return;
   Entry e;
   e.kind = Entry::Kind::assign;
   e.slot = k;
-  e.assign = std::move(m_assign[static_cast<std::size_t>(k)]);
+  e.assign = std::move(m_assign[k]);
   m_journal.entries.push_back(std::move(e));
-  savedAt[static_cast<std::size_t>(k)] = m_journal.entries.size();
+  savedAt[k] = m_journal.entries.size();
 }
 
 void ColumnarStack::saveWhole()

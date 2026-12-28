@@ -10,6 +10,7 @@
 #ifndef COLUMNARSTACK_H_
 #define COLUMNARSTACK_H_
 
+#include "IdVector.h"
 #include "ColumnarLevel.h"
 #include "ColumnarBoundaryFlow.h"
 
@@ -78,19 +79,19 @@ public:
   int topLevel() const { return numLevels() - 1; }
   // Whether at least one module level exists.
   bool hasModules() const { return m_levels.size() >= 2; }
-  const Level& level(int k) const { return k == 0 ? *m_leaf : m_levels[static_cast<std::size_t>(k)]; }
+  const Level& level(int k) const { return k == 0 ? *m_leaf : m_levels[k]; }
   int size(int k) const { return level(k).n; }
   // Level-k unit -> level-(k+1) module, for k = 0 .. topLevel() - 1.
-  const std::vector<int>& assign(int k) const { return m_assign[static_cast<std::size_t>(k)]; }
-  int parent(int k, int unit) const { return m_assign[static_cast<std::size_t>(k)][static_cast<std::size_t>(unit)]; }
-  int leafModule(int leaf) const { return m_assign[0][static_cast<std::size_t>(leaf)]; }
+  const IdVector<int>& assign(int k) const { return m_assign[k]; }
+  int parent(int k, int unit) const { return m_assign[k][unit]; }
+  int leafModule(int leaf) const { return m_assign[0][leaf]; }
   int numTopModules() const { return hasModules() ? m_levels.back().n : 0; }
 
   // --- Building a stack (these change the number of levels) ------------------
   // No levels at all.
   void clear();
   // Leaves and one module level: leaf -> module, K modules.
-  void setFlat(std::vector<int> leafModule, int K);
+  void setFlat(IdVector<int> leafModule, int K);
   // The leaves and the lowest module level alone: what setFlat gives for assign(0),
   // without aggregating it again.
   void keepBottomLevel();
@@ -99,11 +100,11 @@ public:
   // false, leaving the stack untouched, for a ragged tree or a count mismatch.
   bool setFromLeafPaths(const std::vector<std::vector<int>>& leafPaths);
   // A new top level over the current top: top unit -> new module, K modules.
-  void pushLevel(std::vector<int> topAssign, int K);
+  void pushLevel(IdVector<int> topAssign, int K);
   // A new module level between level k and level k+1 (0 <= k < topLevel()):
   // assign is level k -> new module (K of them), parents is new module ->
   // level-(k+1) module. The levels above keep their aggregates.
-  void insertLevel(int k, std::vector<int> assign, int K, std::vector<int> parents);
+  void insertLevel(int k, IdVector<int> assign, int K, IdVector<int> parents);
   // Remove module level k (1 <= k <= topLevel(), with at least two module
   // levels): its children join its parent, or become top modules when k is the
   // top. The levels above keep their aggregates.
@@ -113,13 +114,13 @@ public:
   // Regroup level k into K modules at level k+1 (re-aggregated). When k+1 is
   // not the top, assign(k+1) must stay valid: K equals the old size, or the
   // caller passes the new modules' parents with the overload below.
-  void setModules(int k, std::vector<int> assign, int K);
+  void setModules(int k, IdVector<int> assign, int K);
   // Same, with parents: new level-(k+1) module -> level-(k+2) module. The levels
   // above keep their aggregates, so every new module must stay inside the
   // grandparent its units had; otherwise call reaggregateFrom(k + 1).
-  void setModules(int k, std::vector<int> assign, int K, std::vector<int> parents);
+  void setModules(int k, IdVector<int> assign, int K, IdVector<int> parents);
   // Replace assign(k) without re-aggregating anything; module counts unchanged.
-  void setParents(int k, std::vector<int> parents);
+  void setParents(int k, IdVector<int> parents);
   // Re-aggregate levels k+1 .. top from their assignments. A module left without
   // children is dropped and the rest keep their order, so a level's size stays its
   // module count. Returns the number of modules dropped.
@@ -154,18 +155,18 @@ private:
     Kind kind = Kind::level;
     int slot = 0;
     Level level;
-    std::vector<int> assign;
-    std::vector<Level> levels;
-    std::vector<std::vector<int>> assigns;
+    IdVector<int> assign;
+    IdVector<Level> levels;
+    IdVector<IdVector<int>> assigns;
   };
   // A copy or move of a stack starts with a closed journal: checkpoints belong
   // to the object they were opened on.
   struct Journal {
-    std::vector<Entry> entries;
-    std::vector<std::size_t> marks; // entries.size() at each open checkpoint
+    IdVector<Entry> entries;
+    IdVector<std::size_t> marks; // entries.size() at each open checkpoint
     // Index + 1 of the entry that last saved a slot (0 = none); a slot is saved
     // again once a checkpoint opens after that entry.
-    std::vector<std::size_t> levelSavedAt, assignSavedAt;
+    IdVector<std::size_t> levelSavedAt, assignSavedAt;
     std::size_t wholeSavedAt = 0;
   };
 
@@ -181,8 +182,8 @@ private:
   const Level* m_leaf = nullptr;
   const ColumnarBoundaryFlow* m_flow = nullptr;
   // m_levels[0] is an empty placeholder: level 0 is read from m_leaf.
-  std::vector<Level> m_levels;
-  std::vector<std::vector<int>> m_assign;
+  IdVector<Level> m_levels;
+  IdVector<IdVector<int>> m_assign;
   Journal m_journal;
   std::uint64_t m_version = 0;
   std::uint64_t m_leafVersion = 0;

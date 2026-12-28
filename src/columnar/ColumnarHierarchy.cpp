@@ -111,7 +111,7 @@ bool ColumnarHierarchy::removeUnprofitableLeafLevels(double& L, double bar)
   return false;
 }
 
-void ColumnarHierarchy::offerBuildAsFlatStart(double buildL, double& flatEst, std::vector<int>& flatTop, int& flatK)
+void ColumnarHierarchy::offerBuildAsFlatStart(double buildL, double& flatEst, IdVector<int>& flatTop, int& flatK)
 {
   const ColumnarStack::Checkpoint checkpoint = m_stack.checkpoint();
   double est = buildL;
@@ -134,7 +134,7 @@ void ColumnarHierarchy::removeUnprofitableLeafLevelsAndTune(double& L)
   regroupMergeAndRetune(L);
 }
 
-double ColumnarHierarchy::completeFlatFromAggregation(std::vector<int> aggTop, int aggK)
+double ColumnarHierarchy::completeFlatFromAggregation(IdVector<int> aggTop, int aggK)
 {
   // Complete the flat two-level pipeline from the probe's converged
   // aggregation partition (m_search.optimizeTwoLevel(0, false)): materialize the
@@ -173,7 +173,7 @@ double ColumnarHierarchy::deepRepairTwoLevelStack(bool externalSeed)
   // that leaves it (om3 E50000 `-d --regularized -N10`: 7.9697 -> 7.9312).
   {
     const int K = m_stack.size(1);
-    std::vector<int> size(K, 0);
+    IdVector<int> size(K, 0);
     for (const int module : m_stack.assign(0))
       ++size[module];
     const int largest = K > 0 ? *std::max_element(size.begin(), size.end()) : 0;
@@ -232,7 +232,7 @@ double ColumnarHierarchy::deepRepairTwoLevelStack(bool externalSeed)
   return L;
 }
 
-bool ColumnarHierarchy::recombinePieces(double& L, const std::vector<int>& leafToPiece, const std::vector<int>& pieceParent)
+bool ColumnarHierarchy::recombinePieces(double& L, const IdVector<int>& leafToPiece, const IdVector<int>& pieceParent)
 {
   // Recombination: a seeded module-level move loop over the pieces — the
   // module-scale analog of the leaf fine-tune. Corrections act on aggregated
@@ -242,7 +242,7 @@ bool ColumnarHierarchy::recombinePieces(double& L, const std::vector<int>& leafT
   const int nPieces = static_cast<int>(pieceParent.size());
   if (nPieces == m_stack.size(1))
     return false; // every module is a single piece: nothing to split
-  const std::vector<int>& module = m_search.moveUnits(m_search.flow().aggregate(leaf0(), leafToPiece, nPieces), pieceParent, &leafToPiece);
+  const IdVector<int>& module = m_search.moveUnits(m_search.flow().aggregate(leaf0(), leafToPiece, nPieces), pieceParent, &leafToPiece);
 
   // Fast reject: no piece ended up outside its seeded module — the stack is
   // untouched, so no rebuild or evaluation is needed. This is the common
@@ -272,7 +272,7 @@ bool ColumnarHierarchy::moveAttributeGroups(double& L)
   // Pieces for recombinePieces: every such group of two or more leaves, and the
   // rest of each module as one piece. A single leaf is no group: the leaf loop
   // has already priced its move.
-  std::vector<const std::vector<int>*> attributes;
+  IdVector<const IdVector<int>*> attributes;
   for (auto& cp : corrections())
     if (m_search.inMoveLoop(*cp) && cp->participatesInModuleMoves() && cp->leafAttribute() != nullptr)
       attributes.push_back(cp->leafAttribute());
@@ -285,14 +285,14 @@ bool ColumnarHierarchy::moveAttributeGroups(double& L)
 
   // Group id per leaf, or -1 for a leaf that links at least as much into its own
   // module as into any other. A group is (module, preferred module, attributes).
-  std::vector<std::unordered_map<std::uint64_t, int>> ids(attributes.size() + 1);
+  IdVector<std::unordered_map<std::uint64_t, int>> ids(attributes.size() + 1);
   auto idOf = [](std::unordered_map<std::uint64_t, int>& map, std::uint64_t key) {
     return map.emplace(key, static_cast<int>(map.size())).first->second;
   };
-  std::vector<int> leafGroup(n, -1);
-  std::vector<int> groupSize;
-  std::vector<double> linkFlow(K, 0.0);
-  std::vector<int> touched;
+  IdVector<int> leafGroup(n, -1);
+  IdVector<int> groupSize;
+  IdVector<double> linkFlow(K, 0.0);
+  IdVector<int> touched;
   for (int i = 0; i < n; ++i) {
     const int own = m_stack.leafModule(i);
     touched.clear();
@@ -328,10 +328,10 @@ bool ColumnarHierarchy::moveAttributeGroups(double& L)
     ++groupSize[g];
   }
 
-  std::vector<int> leafToPiece(n);
-  std::vector<int> pieceParent;
-  std::vector<int> restOf(K, -1); // module -> the piece of its leaves outside every group
-  std::vector<int> pieceOf(groupSize.size(), -1);
+  IdVector<int> leafToPiece(n);
+  IdVector<int> pieceParent;
+  IdVector<int> restOf(K, -1); // module -> the piece of its leaves outside every group
+  IdVector<int> pieceOf(groupSize.size(), -1);
   bool anyGroup = false;
   for (int i = 0; i < n; ++i) {
     const int own = m_stack.leafModule(i);
@@ -353,7 +353,7 @@ int ColumnarHierarchy::splitTopModules(double& L, bool allowSingletons, bool ext
   // the aggregation (the base merge is a no-op), and the recombination loop
   // needs their module-level deltas — skip entirely otherwise, keeping base
   // networks bit-exact at zero cost.
-  std::vector<ColumnarCorrection*> unitCorr;
+  IdVector<ColumnarCorrection*> unitCorr;
   for (auto& cp : corrections())
     if (m_search.inMoveLoop(*cp) && cp->participatesInModuleMoves())
       unitCorr.push_back(cp.get());
@@ -363,7 +363,7 @@ int ColumnarHierarchy::splitTopModules(double& L, bool allowSingletons, bool ext
     return 0;
 
   const int K = m_stack.size(1);
-  auto recombine = [&](const std::vector<int>& leafToPiece, const std::vector<int>& pieceParent) {
+  auto recombine = [&](const IdVector<int>& leafToPiece, const IdVector<int>& pieceParent) {
     return recombinePieces(L, leafToPiece, pieceParent);
   };
 
@@ -376,7 +376,7 @@ int ColumnarHierarchy::splitTopModules(double& L, bool allowSingletons, bool ext
   // Intersect a global fine labeling with the current modules: pieces =
   // (label ∩ module), well-defined even after leaf tuning moved individual
   // leaves across module boundaries.
-  auto intersectPieces = [&](const std::vector<int>& labels, std::vector<int>& leafToPiece, std::vector<int>& pieceParent) {
+  auto intersectPieces = [&](const IdVector<int>& labels, IdVector<int>& leafToPiece, IdVector<int>& pieceParent) {
     std::unordered_map<long long, int> pieceId;
     pieceId.reserve(static_cast<std::size_t>(K) * 2);
     leafToPiece.resize(nLeaves());
@@ -394,8 +394,8 @@ int ColumnarHierarchy::splitTopModules(double& L, bool allowSingletons, bool ext
   // Piece source 1 (cheap): the pass-1 building blocks — the finest quanta
   // the aggregation itself consumed. Re-sorting them undoes overshot merges
   // move by move where each step is downhill.
-  std::vector<int> leafToPieceScratch;
-  std::vector<int> pieceParentScratch;
+  IdVector<int> leafToPieceScratch;
+  IdVector<int> pieceParentScratch;
   if (!m_search.leafBlocks().empty()) {
     intersectPieces(m_search.leafBlocks(), leafToPieceScratch, pieceParentScratch);
     if (recombine(leafToPieceScratch, pieceParentScratch))
@@ -425,11 +425,11 @@ int ColumnarHierarchy::splitTopModules(double& L, bool allowSingletons, bool ext
   // pieces face the same uphill barrier as single leaves when a split's
   // intermediate states are worse).
   const Groups leavesPer(m_stack.assign(0), K);
-  std::vector<int> S; // the leaves of the module at hand
-  std::vector<int> leafToPiece(nLeaves(), -1);
-  std::vector<int> pieceParent;
-  std::vector<int> loc(nLeaves(), -1);
-  std::vector<int> localAssign;
+  IdVector<int> S; // the leaves of the module at hand
+  IdVector<int> leafToPiece(nLeaves(), -1);
+  IdVector<int> pieceParent;
+  IdVector<int> loc(nLeaves(), -1);
+  IdVector<int> localAssign;
   // A module holding (nearly) the whole network stays one piece when the search
   // converged to such a module (m_seedHasWholeNetworkModule): re-deriving it
   // repeats that whole-network search. On the regularized om5-om8 E100000 winners
@@ -542,14 +542,14 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L)
   // seeded at the current level-(k+1) modules. Pieces may move to any module,
   // including an empty one — group split and cross-parent relocation in one
   // operator. Gated on the true stack codelength (revert if not improving).
-  auto recombine = [&](const std::vector<int>& unitToPiece, const std::vector<int>& pieceParent) -> bool {
+  auto recombine = [&](const IdVector<int>& unitToPiece, const IdVector<int>& pieceParent) -> bool {
     const int nPieces = static_cast<int>(pieceParent.size());
     if (nPieces == K)
       return false; // every module is a single piece: nothing to split
     // The move level has one module slot per piece, seeded at level-(k+1) module
     // ids. The stack drops a module a split empties (reaggregateFrom), so every
     // module holds a piece and every id has a slot.
-    const std::vector<int>& seed = pieceParent;
+    const IdVector<int>& seed = pieceParent;
     assert(*std::max_element(seed.begin(), seed.end()) < nPieces);
     Level pieces = m_search.flow().aggregate(moveBase, unitToPiece, nPieces);
     // Module-move-capable corrections score the LEAF module partition, so they
@@ -558,7 +558,7 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L)
     // correction unchanged. (Unlike splitTopModules, the presence of such a
     // correction is NOT a precondition — the hierarchical over-merge comes from
     // the enter-flow up-build, which runs on base networks too.)
-    const std::vector<int>& module = m_search.moveUnits(std::move(pieces), seed, interior ? nullptr : &unitToPiece);
+    const IdVector<int>& module = m_search.moveUnits(std::move(pieces), seed, interior ? nullptr : &unitToPiece);
 
     // Fast reject: no piece ended up outside its seeded module — the stack is
     // untouched, so no rebuild or evaluation is needed.
@@ -571,17 +571,17 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L)
     const ColumnarStack::Checkpoint checkpoint = m_stack.checkpoint();
     const Renumbering newId(module, m_search.activeLevel().n);
     const int nk = newId.size();
-    std::vector<int> newAK = newId.of(module, unitToPiece);
+    IdVector<int> newAK = newId.of(module, unitToPiece);
 
     if (k + 1 < top) {
       // A new module inherits the grandparent of the module its pieces
       // predominantly came from (by piece flow) — a group split stays in its
       // old grandparent, a relocation follows the module it joined. Ties break
       // on the lower grandparent id, so the map is order-independent.
-      std::vector<std::unordered_map<int, double>> votes(nk);
+      IdVector<std::unordered_map<int, double>> votes(nk);
       for (int p = 0; p < nPieces; ++p)
         votes[newId[module[p]]][m_stack.parent(k + 1, pieceParent[p])] += m_search.activeLevel().flow[p];
-      std::vector<int> newAK1(nk, 0);
+      IdVector<int> newAK1(nk, 0);
       for (int m = 0; m < nk; ++m) {
         int bestG = -1;
         double bestW = -1.0;
@@ -614,7 +614,7 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L)
 
   // Intersect a finer labeling of the level-k units with the current modules:
   // pieces = (label ∩ module), well-defined even when the labeling has drifted.
-  auto intersectPieces = [&](const std::vector<int>& labels, std::vector<int>& unitToPiece, std::vector<int>& pieceParent) {
+  auto intersectPieces = [&](const IdVector<int>& labels, IdVector<int>& unitToPiece, IdVector<int>& pieceParent) {
     std::unordered_map<long long, int> pieceId;
     pieceId.reserve(static_cast<std::size_t>(K) * 2);
     unitToPiece.resize(nU);
@@ -629,8 +629,8 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L)
     }
   };
 
-  std::vector<int> scratchPieces;
-  std::vector<int> scratchParent;
+  IdVector<int> scratchPieces;
+  IdVector<int> scratchParent;
 
   // Piece source 1 (free, leaf level only): the pass-1 building blocks the
   // bottom aggregation consumed — the finest quanta already computed.
@@ -643,7 +643,7 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L)
   // Piece source 2 (free): the last derivation at this level, projected onto
   // the current partition. Structure shifts little between rounds, so stale
   // pieces usually still propose the right extractions.
-  const std::vector<int>& lastPieces = interior ? m_lastLevelPieces[k] : m_lastSinglesPieces;
+  const IdVector<int>& lastPieces = interior ? m_lastLevelPieces[k] : m_lastSinglesPieces;
   if (static_cast<int>(lastPieces.size()) == nU) {
     intersectPieces(lastPieces, scratchPieces, scratchParent);
     if (recombine(scratchPieces, scratchParent))
@@ -658,12 +658,12 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L)
   if (!m_freshDiscovery || (static_cast<int>(lastPieces.size()) == nU && !productive))
     return 0;
 
-  std::vector<int> unitToPiece(nU, -1);
-  std::vector<int> pieceParent;
+  IdVector<int> unitToPiece(nU, -1);
+  IdVector<int> pieceParent;
   const Groups childrenPer(m_stack.assign(k), K);
-  std::vector<int> S; // the children of the module at hand
-  std::vector<int> loc(nU, -1);
-  std::vector<int> localAssign;
+  IdVector<int> S; // the children of the module at hand
+  IdVector<int> loc(nU, -1);
+  IdVector<int> localAssign;
   for (int P = 0; P < K; ++P) {
     S.assign(childrenPer[P].begin(), childrenPer[P].end());
     if (S.empty())
@@ -710,7 +710,7 @@ bool ColumnarHierarchy::retuneLeavesWithinModules(double& L, bool proposeTargets
   // Seeded leaf fine-tune across the current module level: re-run the leaf
   // move loop (corrections active) from the current assignment, rebuild the
   // module level, and keep the result only if it lowers the true stack codelength.
-  const std::vector<int>& module = m_search.moveLeaves(m_stack.assign(0), proposeTargets);
+  const IdVector<int>& module = m_search.moveLeaves(m_stack.assign(0), proposeTargets);
 
   const Renumbering newId(module, m_search.activeLevel().n);
   return gatedStep(L, [&] {
@@ -794,7 +794,7 @@ double ColumnarHierarchy::optimizeFromSeed(bool flat, unsigned int sweepLimit)
     // re-derive each grandparent's leaf set from singletons: building blocks that
     // respect the seed but are finer than it, which is what the up-build consumes.
     const int K = m_stack.size(1);
-    std::vector<int> ident(K);
+    IdVector<int> ident(K);
     std::iota(ident.begin(), ident.end(), 0);
     m_stack.pushLevel(std::move(ident), K);
     if (!refineBottomWithinParents()) {
@@ -821,7 +821,7 @@ double ColumnarHierarchy::optimizeHierarchical(unsigned int bottomBlockLimit, un
   // Bottom: leaves -> building blocks. With bottomBlockLimit > 0 we stop the
   // aggregation early (finer bottom) and skip fine-tune to preserve fineness;
   // with 0 we take the full two-level optimum with fine-tune.
-  std::vector<int> bottom;
+  IdVector<int> bottom;
   const int bottomK = buildBottom(bottomBlockLimit, bottom);
   return buildHierarchyFromBottom(std::move(bottom), bottomK, superAggLimit);
 }
@@ -841,7 +841,7 @@ void ColumnarHierarchy::addTopLevelCorrections(ColumnarTwoLevel& opt) const
       opt.addCorrection(std::move(copy));
 }
 
-int ColumnarHierarchy::buildBottom(unsigned int bottomBlockLimit, std::vector<int>& bottom)
+int ColumnarHierarchy::buildBottom(unsigned int bottomBlockLimit, IdVector<int>& bottom)
 {
   // The bottom is not the top of the hierarchy grown over it, so a correction that
   // charges only the top modules would steer it to the wrong count; the up-build
@@ -857,7 +857,7 @@ int ColumnarHierarchy::buildBottom(unsigned int bottomBlockLimit, std::vector<in
   // Coarser than the target: no level grown over it gets closer, so the top is
   // the leaf partition itself. Search it with the bias, from the unbiased bottom
   // and from singletons, and keep the better.
-  const std::vector<int> unbiased = bottom;
+  const IdVector<int> unbiased = bottom;
   double bestL = m_search.optimizeTwoLevel(bottomBlockLimit, bottomBlockLimit == 0, &unbiased);
   bottom = m_search.leafTopModule();
   bottomK = static_cast<int>(m_search.numTopModules());
@@ -875,7 +875,7 @@ int ColumnarHierarchy::buildBottom(unsigned int bottomBlockLimit, std::vector<in
 // the bottom is identical across strategies (superAgg only shapes the up-build),
 // so recomputing it was waste. Repeated calls from the same bottom are
 // deterministic and produce the same result as a full rebuild.
-double ColumnarHierarchy::buildHierarchyFromBottom(std::vector<int> bottom, int bottomK, unsigned int superAggLimit, std::unique_ptr<ColumnarTwoLevel>* firstSuper)
+double ColumnarHierarchy::buildHierarchyFromBottom(IdVector<int> bottom, int bottomK, unsigned int superAggLimit, std::unique_ptr<ColumnarTwoLevel>* firstSuper)
 {
   using infomath::plogp;
 
@@ -908,7 +908,7 @@ double ColumnarHierarchy::buildHierarchyFromBottom(std::vector<int> bottom, int 
   // or above the target; the last unbiased super partition seeds the crossing
   // regroup below.
   const int target = targetTopModules();
-  std::vector<int> lastSuper;
+  IdVector<int> lastSuper;
   int lastSuperK = 0;
 
   // Grow up with the enter-flow super-search while it shortens the index code.
@@ -940,7 +940,7 @@ double ColumnarHierarchy::buildHierarchyFromBottom(std::vector<int> bottom, int 
       lastSuper = superOpt.leafTopModule();
       lastSuperK = static_cast<int>(superK);
     }
-    std::vector<int> superModule = superOpt.leafTopModule();
+    IdVector<int> superModule = superOpt.leafTopModule();
     if (sharesPass1)
       *firstSuper = std::move(superSearch);
 
@@ -967,7 +967,7 @@ double ColumnarHierarchy::buildHierarchyFromBottom(std::vector<int> bottom, int 
     superOpt.buildFromLevel(superNetwork(curIndexCodelength), m_search.flow(), m_search.seed(), 0.0);
     addTopLevelCorrections(superOpt);
     double bestL = superOpt.optimizeTwoLevel();
-    std::vector<int> best = superOpt.leafTopModule();
+    IdVector<int> best = superOpt.leafTopModule();
     int bestK = static_cast<int>(superOpt.numTopModules());
     if (lastSuperK > 1 && lastSuperK < T) {
       const double seededL = superOpt.optimizeTwoLevel(0, true, &lastSuper);
@@ -985,7 +985,7 @@ double ColumnarHierarchy::buildHierarchyFromBottom(std::vector<int> bottom, int 
   return hierarchicalCodelengthFromStack();
 }
 
-void ColumnarHierarchy::addSlicedLeafCorrections(ColumnarTwoLevel& subOpt, const std::vector<int>& globalLeafIds) const
+void ColumnarHierarchy::addSlicedLeafCorrections(ColumnarTwoLevel& subOpt, const IdVector<int>& globalLeafIds) const
 {
   for (const auto& c : corrections()) {
     if (!c->participatesInMoveLoop())
@@ -996,18 +996,18 @@ void ColumnarHierarchy::addSlicedLeafCorrections(ColumnarTwoLevel& subOpt, const
   }
 }
 
-bool ColumnarHierarchy::buildPartialSeed(const Level& sub, const std::vector<int>& S, const std::vector<int>& assign, std::vector<int>& seed) const
+bool ColumnarHierarchy::buildPartialSeed(const Level& sub, const IdVector<int>& S, const IdVector<int>& assign, IdVector<int>& seed) const
 {
   const int nP = sub.n;
   if (nP <= 1)
     return false; // a single unit has nothing to re-place
 
-  std::vector<char> released(nP, 0);
+  IdVector<char> released(nP, 0);
   // loose[j]: how weakly j's current module holds it, the share of its link flow
   // inside the grandparent that crosses the module's boundary. Units without such
   // flow count as fully loose, so they are the first to be released rather than
   // silently locked.
-  std::vector<double> loose(nP, 1.0);
+  IdVector<double> loose(nP, 1.0);
   for (int j = 0; j < nP; ++j) {
     const int mj = assign[S[j]];
     double tot = 0.0, out = 0.0;
@@ -1025,7 +1025,7 @@ bool ColumnarHierarchy::buildPartialSeed(const Level& sub, const std::vector<int
       loose[j] = out / tot;
   }
   const int numReleased = static_cast<int>(std::llround(kPartialSeedRelease * nP));
-  std::vector<int> order(nP);
+  IdVector<int> order(nP);
   std::iota(order.begin(), order.end(), 0);
   // Loosest first; the local index breaks ties, so the selection is deterministic.
   std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return loose[a] > loose[b]; });
@@ -1051,12 +1051,12 @@ bool ColumnarHierarchy::buildPartialSeed(const Level& sub, const std::vector<int
   return true;
 }
 
-int ColumnarHierarchy::subClusterLeaves(const std::vector<int>& S, double parentExit, std::vector<int>& loc, std::vector<int>& localAssign, bool fineTune, unsigned int maxAggPasses)
+int ColumnarHierarchy::subClusterLeaves(const IdVector<int>& S, double parentExit, IdVector<int>& loc, IdVector<int>& localAssign, bool fineTune, unsigned int maxAggPasses)
 {
   return subClusterUnits(leaf0(), false, true, S, parentExit, loc, localAssign, fineTune, maxAggPasses);
 }
 
-int ColumnarHierarchy::subClusterUnits(const Level& base, bool interior, bool sliceCorrections, const std::vector<int>& S, double parentExit, std::vector<int>& loc, std::vector<int>& localAssign, bool fineTune, unsigned int maxAggPasses)
+int ColumnarHierarchy::subClusterUnits(const Level& base, bool interior, bool sliceCorrections, const IdVector<int>& S, double parentExit, IdVector<int>& loc, IdVector<int>& localAssign, bool fineTune, unsigned int maxAggPasses)
 {
   // Build the parent's internal sub-network over its children (global flow --
   // or enter flow for interior units, whose codeword usage is the enter flow --
@@ -1084,20 +1084,20 @@ bool ColumnarHierarchy::refineBottomWithinParents()
   if (m_stack.numLevels() < 3)
     return false; // no super-structure to refine within
 
-  const std::vector<int>& a0 = m_stack.assign(0); // leaf -> L1
-  const std::vector<int>& a1 = m_stack.assign(1); // L1 -> L2
+  const IdVector<int>& a0 = m_stack.assign(0); // leaf -> L1
+  const IdVector<int>& a1 = m_stack.assign(1); // L1 -> L2
   const int numL2 = m_stack.size(2);
 
   // Group leaves by their level-2 module (the parent to refine within).
   const Groups leavesPer(valuesAt(a1, a0), numL2);
-  std::vector<int> S; // the leaves of the parent at hand
+  IdVector<int> S; // the leaves of the parent at hand
 
-  std::vector<int> newA0(nLeaves(), -1); // leaf -> new L1'
-  std::vector<int> newA1; // new L1' -> L2
+  IdVector<int> newA0(nLeaves(), -1); // leaf -> new L1'
+  IdVector<int> newA1; // new L1' -> L2
   int nextL1 = 0;
-  std::vector<int> loc(nLeaves(), -1); // global leaf -> local id (reused per P)
+  IdVector<int> loc(nLeaves(), -1); // global leaf -> local id (reused per P)
 
-  std::vector<int> subAssign;
+  IdVector<int> subAssign;
   for (int P = 0; P < numL2; ++P) {
     S.assign(leavesPer[P].begin(), leavesPer[P].end());
     const int nP = static_cast<int>(S.size());
@@ -1131,7 +1131,7 @@ void ColumnarHierarchy::coarsenModules(double& L, int maxSweeps, bool winnerSpli
   // repeat calls is free (identical trajectory) and it is most of the cost —
   // each attempt pays a piece aggregation over the whole level plus a settled
   // move loop, and the convergence tail is nothing but repeats.
-  std::vector<char> splitDirty(doSplit ? static_cast<std::size_t>(m_stack.numLevels()) : 0, 1);
+  IdVector<char> splitDirty(doSplit ? m_stack.numLevels() : 0, 1);
   for (int sweep = 0; sweep < maxSweeps; ++sweep) {
     pollInterrupt();
     const bool merged = gatedStep(L, [&] { return mergeLeafModulesWithinParents(externalSeed); });
@@ -1175,7 +1175,7 @@ double ColumnarHierarchy::optimizeFlexible(unsigned int bottomBlockLimit, unsign
     // flat stack as a gated candidate (below).
     double flatEst = m_search.optimizeTwoLevel(0, false);
     const bool probeEscalated = m_search.regroupEscalated(); // same verdict as in optimizeColumnar
-    std::vector<int> flatAggTop = m_search.leafTopModule();
+    IdVector<int> flatAggTop = m_search.leafTopModule();
     int flatAggK = static_cast<int>(m_search.numTopModules());
     int fineK = 0;
     for (int b : m_search.leafBlocks())
@@ -1251,13 +1251,13 @@ const ColumnarHierarchy::ScoredStack& ColumnarHierarchy::scoredStack() const
   return slot;
 }
 
-std::vector<std::uint64_t> ColumnarHierarchy::unitHashes(int k) const
+IdVector<std::uint64_t> ColumnarHierarchy::unitHashes(int k) const
 {
-  std::vector<std::uint64_t> hash(static_cast<std::size_t>(nLeaves()));
+  IdVector<std::uint64_t> hash(nLeaves());
   for (int i = 0; i < nLeaves(); ++i)
     hash[i] = mixHash(static_cast<std::uint64_t>(i) + 1);
   for (int level = 0; level < k; ++level) {
-    std::vector<std::uint64_t> up(static_cast<std::size_t>(m_stack.size(level + 1)), 0);
+    IdVector<std::uint64_t> up(m_stack.size(level + 1), 0);
     for (int u = 0; u < m_stack.size(level); ++u)
       up[m_stack.parent(level, u)] += hash[u];
     std::transform(up.begin(), up.end(), up.begin(), mixHash);
@@ -1273,20 +1273,20 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
     return false; // need a layer-(k+2) grandparent to refine within
 
   const Level& base = m_stack.level(k); // layer-k units to re-partition
-  const std::vector<int>& aC = m_stack.assign(k); // unit_k -> module_{k+1}
-  const std::vector<int>& aP = m_stack.assign(k + 1); // module_{k+1} -> module_{k+2}
+  const IdVector<int>& aC = m_stack.assign(k); // unit_k -> module_{k+1}
+  const IdVector<int>& aP = m_stack.assign(k + 1); // module_{k+1} -> module_{k+2}
   const Level& grand = m_stack.level(k + 2);
   const int numGP = grand.n;
   const int nU = base.n;
 
   // Group units by their grandparent (layer k+2), the boundary they may not cross.
   const Groups unitsPer(valuesAt(aP, aC), numGP);
-  std::vector<int> S; // the units of the grandparent at hand
+  IdVector<int> S; // the units of the grandparent at hand
 
-  std::vector<int> newAC(nU, -1); // unit_k -> new module_{k+1}
-  std::vector<int> newAP; // new module_{k+1} -> grandparent (module_{k+2})
+  IdVector<int> newAC(nU, -1); // unit_k -> new module_{k+1}
+  IdVector<int> newAP; // new module_{k+1} -> grandparent (module_{k+2})
   int nextMod = 0;
-  std::vector<int> loc(nU, -1); // global unit -> local id (reused per grandparent)
+  IdVector<int> loc(nU, -1); // global unit -> local id (reused per grandparent)
 
   // Layer-0 units are leaves (two-level leaf objective: node flow = leaf flow).
   // Interior units are modules coded by the module-of-modules term, whose
@@ -1306,9 +1306,9 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
   // first re-sweeps change anything, and leaf-layer sub-searches cost the most.
   const bool resweep = sweep > 0;
   const bool recordTried = resweep || k == 0;
-  std::vector<std::uint64_t> unitHash;
-  auto contentHashes = [&](const std::vector<int>& assignK, int numModules, const std::vector<int>& parentOf) {
-    std::vector<std::uint64_t> moduleSum(static_cast<std::size_t>(numModules), 0), content(numGP, 0);
+  IdVector<std::uint64_t> unitHash;
+  auto contentHashes = [&](const IdVector<int>& assignK, int numModules, const IdVector<int>& parentOf) {
+    IdVector<std::uint64_t> moduleSum(numModules, 0), content(numGP, 0);
     for (int u = 0; u < nU; ++u)
       moduleSum[assignK[u]] += unitHash[u];
     for (int m = 0; m < numModules; ++m)
@@ -1317,7 +1317,7 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
       hash = mixHash(hash + static_cast<std::uint64_t>(k));
     return content;
   };
-  std::vector<std::uint64_t> inContent;
+  IdVector<std::uint64_t> inContent;
   if (static_cast<int>(m_resweptContent.size()) <= k)
     m_resweptContent.resize(k + 1);
   if (recordTried) {
@@ -1353,8 +1353,8 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
     // Partial seeding: lock the cores of the layer-k partition inside G, release
     // its loose boundary as singletons for the sub-optimize to re-place. Read
     // `sub` here, before buildFromLevel takes ownership of its storage below.
-    std::vector<int> seed;
-    const std::vector<int>* seedPtr = nullptr;
+    IdVector<int> seed;
+    const IdVector<int>* seedPtr = nullptr;
     if (resweep && buildPartialSeed(sub, S, aC, seed))
       seedPtr = &seed;
 
@@ -1370,7 +1370,7 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
     if (resweep)
       subOpt.setFineTunePassLimit(1);
     subOpt.optimizeTwoLevel(0, true, seedPtr);
-    const std::vector<int>& subAssign = subOpt.leafTopModule();
+    const IdVector<int>& subAssign = subOpt.leafTopModule();
     const int Ksub = static_cast<int>(subOpt.numTopModules());
 
     for (int j = 0; j < nP; ++j)
@@ -1385,8 +1385,8 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
   // stack before and after the whole new layer give each grandparent's change.
   // Global terms (the preferred-modules penalty) are not split by grandparent;
   // the caller's gate prices the result as a whole.
-  const std::vector<int> oldAC = aC; // copies: setModules replaces both
-  const std::vector<int> oldAP = aP;
+  const IdVector<int> oldAC = aC; // copies: setModules replaces both
+  const IdVector<int> oldAP = aP;
   const int oldK = m_stack.size(k + 1);
   columnar::StackBreakdown before, after;
   if (m_scoreCache)
@@ -1399,7 +1399,7 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
   else
     scoreStack(m_stack, &after);
 
-  std::vector<double> delta(numGP);
+  IdVector<double> delta(numGP);
   std::transform(after.moduleTerm[k + 2].begin(), after.moduleTerm[k + 2].end(), before.moduleTerm[k + 2].begin(), delta.begin(), std::minus<double>());
   for (int m = 0; m < nextMod; ++m)
     delta[newAP[m]] += after.moduleTerm[k + 1][m];
@@ -1408,7 +1408,7 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
 
   // Undo only the grandparents that got worse; an unchanged one (delta ~ 0) keeps
   // the new layer's copy of its old partition.
-  std::vector<char> keep(numGP, 1);
+  IdVector<char> keep(numGP, 1);
   bool anyBetter = false;
   int numWorse = 0;
   for (int G = 0; G < numGP; ++G) {
@@ -1423,7 +1423,7 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
   std::unordered_set<std::uint64_t>& tried = m_resweptContent[k];
   tried.clear();
   if (recordTried) {
-    const std::vector<std::uint64_t> newContent = contentHashes(newAC, nextMod, newAP);
+    const IdVector<std::uint64_t> newContent = contentHashes(newAC, nextMod, newAP);
     for (int G = 0; G < numGP; ++G)
       tried.insert(anyBetter && keep[G] ? newContent[G] : inContent[G]);
   }
@@ -1434,9 +1434,9 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
 
   // Mixed: the improved grandparents take their new modules, the worse ones keep
   // their old ones.
-  std::vector<int> mixedAC(nU);
-  std::vector<int> mixedAP;
-  std::vector<int> oldId(oldK, -1), newId(nextMod, -1);
+  IdVector<int> mixedAC(nU);
+  IdVector<int> mixedAP;
+  IdVector<int> oldId(oldK, -1), newId(nextMod, -1);
   int K = 0;
   for (int u = 0; u < nU; ++u) {
     const int G = oldAP[oldAC[u]];
@@ -1463,9 +1463,9 @@ bool ColumnarHierarchy::refineTopLayer()
 
   // One root group over all layer-k units; enter-flow transform (grouping
   // modules, whose codeword usage is the index rate q), root exit = 0.
-  std::vector<int> all(nU);
+  IdVector<int> all(nU);
   std::iota(all.begin(), all.end(), 0);
-  std::vector<int> loc(nU, -1);
+  IdVector<int> loc(nU, -1);
   Level sub = m_search.flow().slice(base, all, loc, true);
 
   ColumnarTwoLevel subOpt;
@@ -1495,7 +1495,7 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
   // parent is the root, i.e. one group whose codebook uses the top enter flows.
   // Only there are the leaf modules the top ones (inMoveLoop).
   const bool hasGrandparent = m_stack.numLevels() >= 3;
-  std::vector<ColumnarCorrection*> corr;
+  IdVector<ColumnarCorrection*> corr;
   for (auto& c : corrections())
     if (c->inMoveLoop(!hasGrandparent))
       corr.push_back(c.get());
@@ -1518,10 +1518,10 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
   }
 
   // Mutable leaf-module aggregates + parent map + adjacency (crossing flow).
-  std::vector<double> flow = m_stack.level(1).flow;
-  std::vector<double> enter = m_stack.level(1).enter;
-  std::vector<double> exit = m_stack.level(1).exit;
-  std::vector<int> parent = hasGrandparent ? m_stack.assign(1) : std::vector<int>(K, 0);
+  IdVector<double> flow = m_stack.level(1).flow;
+  IdVector<double> enter = m_stack.level(1).enter;
+  IdVector<double> exit = m_stack.level(1).exit;
+  IdVector<int> parent = hasGrandparent ? m_stack.assign(1) : IdVector<int>(K, 0);
   // The modules a module can merge with, and the link flow between the two in both
   // directions. Only modules of one parent merge, and parents stay, so links between
   // parents are left out. An entry may name a module that has merged since, and a module
@@ -1530,7 +1530,7 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
     int module;
     double flow;
   };
-  std::vector<std::vector<Neighbour>> neighbours(static_cast<std::size_t>(K));
+  IdVector<IdVector<Neighbour>> neighbours(K);
   {
     const Level& L1 = m_stack.level(1);
     for (int a = 0; a < K; ++a)
@@ -1551,12 +1551,12 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
 
   // Parent module-of-modules "total use" = parent exit + sum of child enter.
   // The root's exit is 0 (whole-network codebook).
-  std::vector<double> totalUse = hasGrandparent ? m_stack.level(2).exit : std::vector<double>(1, 0.0);
+  IdVector<double> totalUse = hasGrandparent ? m_stack.level(2).exit : IdVector<double>(1, 0.0);
   for (int a = 0; a < K; ++a)
     totalUse[parent[a]] += enter[a];
 
-  std::vector<char> alive(K, 1);
-  std::vector<int> mergedInto(K);
+  IdVector<char> alive(K, 1);
+  IdVector<int> mergedInto(K);
   std::iota(mergedInto.begin(), mergedInto.end(), 0);
   // The module that x is part of now.
   const auto root = [&](int x) {
@@ -1567,22 +1567,22 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
     return x;
   };
 
-  std::vector<int> slot(static_cast<std::size_t>(K), 0); // 1 + place in the list at hand, else 0
-  const auto gatherNeighbours = [&](int a) -> std::vector<Neighbour>& {
-    std::vector<Neighbour>& list = neighbours[a];
+  IdVector<int> slot(K, 0); // 1 + place in the list at hand, else 0
+  const auto gatherNeighbours = [&](int a) -> IdVector<Neighbour>& {
+    IdVector<Neighbour>& list = neighbours[a];
     int count = 0;
     for (const Neighbour entry : list) {
       const int m = root(entry.module);
       if (m == a)
         continue;
       if (slot[m] == 0) {
-        list[static_cast<std::size_t>(count)] = { m, entry.flow };
+        list[count] = { m, entry.flow };
         slot[m] = ++count;
       } else {
-        list[static_cast<std::size_t>(slot[m] - 1)].flow += entry.flow;
+        list[slot[m] - 1].flow += entry.flow;
       }
     }
-    list.resize(static_cast<std::size_t>(count));
+    list.resize(count);
     for (const Neighbour& entry : list)
       slot[entry.module] = 0;
     return list;
@@ -1615,7 +1615,7 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
   // merge that pays. While neither has, it cannot find one: a merge elsewhere changes its
   // merges only through the parent's total use, which falls, and by the number of modules,
   // which a preferred number prices; both make a merge cost more the more have been done.
-  std::vector<char> dirty(static_cast<std::size_t>(K), 1);
+  IdVector<char> dirty(K, 1);
   int totalMerges = 0;
   bool anyPass = true;
   while (anyPass) {
@@ -1662,7 +1662,7 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
       alive[a] = 0;
       mergedInto[a] = b;
       neighbours[b].insert(neighbours[b].end(), neighbours[a].begin(), neighbours[a].end());
-      std::vector<Neighbour>().swap(neighbours[a]);
+      IdVector<Neighbour>().swap(neighbours[a]);
       dirty[b] = 1;
       for (const Neighbour& neighbour : gatherNeighbours(b))
         dirty[neighbour.module] = 1;
@@ -1675,19 +1675,19 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
     return false;
 
   // Rebuild the leaf-module level from the surviving modules.
-  std::vector<int> newId(K, -1);
+  IdVector<int> newId(K, -1);
   int Knew = 0;
   for (int a = 0; a < K; ++a)
     if (alive[a])
       newId[a] = Knew++;
-  std::vector<int> newA0(nLeaves());
+  IdVector<int> newA0(nLeaves());
   for (int i = 0; i < nLeaves(); ++i)
     newA0[i] = newId[root(m_stack.leafModule(i))];
 
   // In a 3+-level tree the merged leaf modules keep their (unchanged) parent; in
   // a two-level tree there is no parent-assignment level to rewrite.
   if (hasGrandparent) {
-    std::vector<int> newA1(Knew);
+    IdVector<int> newA1(Knew);
     for (int a = 0; a < K; ++a)
       if (alive[a])
         newA1[newId[a]] = parent[a];
@@ -1731,7 +1731,7 @@ double ColumnarHierarchy::refineHierarchy(double startL, unsigned int sweepLimit
   // skips the costly no-op passes (notably the k==0 all-leaves re-partition) once
   // the hierarchy settles. (refine(k) never changes the level count, so the
   // interior-layer index set is stable across sweeps.)
-  std::vector<char> dirty(static_cast<size_t>(numInterior), 1);
+  IdVector<char> dirty(static_cast<size_t>(numInterior), 1);
   // The leaf layer of a converged flat bottom is already at the two-level
   // fixpoint — re-deriving it from singletons within each grandparent only
   // re-finds it (see m_bottomConverged). Start it clean; an accepted refine of
@@ -1755,7 +1755,7 @@ double ColumnarHierarchy::refineHierarchy(double startL, unsigned int sweepLimit
       const double beforeSweep = L;
       bool improved = false;
       const int top = m_stack.topLevel();
-      std::vector<char> nextDirty(dirty.size(), 0);
+      IdVector<char> nextDirty(dirty.size(), 0);
       for (int k = 0; k + 2 <= top; ++k) {
         if (!dirty[k])
           continue;
@@ -1795,7 +1795,7 @@ ColumnarHierarchy::toNodePaths(const std::vector<InfoNode*>& leafNodes) const
   std::vector<std::pair<unsigned int, std::vector<unsigned int>>> paths;
   const int nLeaves = m_stack.numLevels() == 0 ? 0 : m_stack.size(0);
   const int top = m_stack.topLevel(); // number of module levels
-  paths.reserve(nLeaves);
+  paths.reserve(static_cast<std::size_t>(nLeaves));
 
   // A dissolved (ragged) result cannot be walked off the rectangular stack: emit
   // the per-leaf paths dissolveUnprofitableLevels produced (coarsest-first module
@@ -1806,7 +1806,7 @@ ColumnarHierarchy::toNodePaths(const std::vector<InfoNode*>& leafNodes) const
       path.reserve(m_dissolvedPaths[i].size() + 1);
       path.assign(m_dissolvedPaths[i].begin(), m_dissolvedPaths[i].end());
       path.push_back(1); // leaf-rank slot (unused by initTree)
-      paths.emplace_back(leafNodes[i]->stateId, std::move(path));
+      paths.emplace_back(leafNodes[static_cast<std::size_t>(i)]->stateId, std::move(path));
     }
     return paths;
   }
@@ -1824,7 +1824,7 @@ ColumnarHierarchy::toNodePaths(const std::vector<InfoNode*>& leafNodes) const
       u = m_stack.parent(k, u);
       path[static_cast<std::size_t>(top - 1 - k)] = static_cast<unsigned int>(u) + 1;
     }
-    paths.emplace_back(leafNodes[i]->stateId, std::move(path));
+    paths.emplace_back(leafNodes[static_cast<std::size_t>(i)]->stateId, std::move(path));
   }
   return paths;
 }
@@ -1849,7 +1849,7 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
 
   double flatEst = std::numeric_limits<double>::infinity();
   bool probeEscalated = false;
-  std::vector<int> flatAggTop;
+  IdVector<int> flatAggTop;
   int flatAggK = 0;
   if (m_flatFirstBottom) {
     // Flat-first trial (see setFlatFirstBottom): probe the flat basin with the
@@ -1865,9 +1865,9 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
   }
   // The bottom every strategy grows from: the fine blocks of the probe's pass 1
   // on a flat-first trial, else the two-level partition itself (buildBottom).
-  std::vector<int> builtBottom;
+  IdVector<int> builtBottom;
   int bottomK = m_flatFirstBottom ? 0 : buildBottom(bottomBlockLimit, builtBottom);
-  const std::vector<int>& bottom = m_flatFirstBottom ? m_search.leafBlocks() : builtBottom;
+  const IdVector<int>& bottom = m_flatFirstBottom ? m_search.leafBlocks() : builtBottom;
   if (m_flatFirstBottom) {
     bottomK = 0;
     for (int b : m_search.leafBlocks())
