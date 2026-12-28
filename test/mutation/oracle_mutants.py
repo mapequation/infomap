@@ -161,8 +161,8 @@ MUTANTS = [
     Mutant(
         "Meta2",
         META,
-        "collection.add(static_cast<unsigned int>(node.metaData()[0]), weightByFlow ? node.data.flow : m_unweightedNodeFlow);",
-        "collection.add(static_cast<unsigned int>(node.metaData()[0]), m_unweightedNodeFlow);",
+        "collection.add(static_cast<unsigned int>(node.metaData()[0]), weightByFlow ? node.data.flow : 1.0 / m_numNodesOfNetwork);",
+        "collection.add(static_cast<unsigned int>(node.metaData()[0]), 1.0 / m_numNodesOfNetwork);",
         "meta data of a node: always unweighted",
     ),
     Mutant(

@@ -2969,6 +2969,28 @@ TEST_CASE("A search over hard cluster-data with meta data ends no higher than it
   }
 }
 
+// The search of a module weighed its nodes' unweighted meta data by the number of nodes in the
+// module instead of the network, so it paid three times as much for the meta data in each of the
+// top modules below. Every trial ended at 5.188 bits, above the 4.971 bits of the tree given.
+TEST_CASE("Searching from a tree weighs unweighted meta data by the nodes of the whole network [fast][core][partition][meta]")
+{
+  const std::string treeFile = "unweighted_meta_start.tree";
+  {
+    std::ofstream out(treeFile);
+    for (unsigned int i = 0; i < 27; ++i)
+      out << i / 9 + 1 << ':' << i % 9 / 3 + 1 << ':' << i % 3 + 1 << " 0.1 \"" << i + 1 << "\" " << i + 1 << '\n';
+  }
+  const auto run = [&](const std::string& extraFlags) {
+    InfomapWrapper im("--silent --no-file-output --seed 1 --meta-data-unweighted --meta-data " + infomap::test::fixturePath("meta/ninetriangles_crossing.meta") + " --cluster-data " + treeFile + extraFlags);
+    im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
+    im.run();
+    return im.codelength();
+  };
+  const double givenCodelength = run(" --no-infomap");
+  CHECK(run(" --num-trials 10") <= givenCodelength + 1e-10);
+  std::remove(treeFile.c_str());
+}
+
 // Restoring the super-level tree re-initialises the objective's network-level terms for the
 // top modules. The next trial started from the leaves on those terms, so its search tracked
 // a codelength off by a constant: on this 60-node cycle with --seed 3 on libc++, trial 2

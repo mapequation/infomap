@@ -254,13 +254,14 @@ struct Config {
   bool isBipartite() const { return bipartite; }
   // The option is for bipartite input, which is known once the flow is calculated
   bool usesBipartiteMapEquation() const { return bipartite && bipartiteMapEquation; }
-  bool isRegularizedMultilayerFlow() const { return isMultilayerNetwork() && regularized; }
 
   // Whether the flow step adds the regularized prior. It is implemented for the directed and
   // undirected models; undirdir, outdirdir, rawdir and precomputed compute their flow as without
-  // it, so the option is ignored there. Multilayer input is left as it was: its flow
-  // model is settled only after the network has been generated for --regularized.
-  bool usesRegularizedFlow() const { return regularized && (flowModel == FlowModel::directed || flowModel == FlowModel::undirected || isMultilayerNetwork()); }
+  // it. On multilayer input the prior still sets the links between layers there. Ask only once the
+  // network is generated, as that settles the flow model of multilayer input.
+  bool usesRegularizedFlow() const { return regularized && (flowModel == FlowModel::directed || flowModel == FlowModel::undirected); }
+
+  bool isRegularizedMultilayerFlow() const { return isMultilayerNetwork() && usesRegularizedFlow(); }
 
   // Whether the coded walk has teleportation steps to record. Only the directed model and the
   // regularized prior teleport; under the other flow models the link flow already sums to 1, and
