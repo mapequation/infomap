@@ -10,6 +10,7 @@
 #ifndef COLUMNAR_MAP_EQUATION_H_
 #define COLUMNAR_MAP_EQUATION_H_
 
+#include "ColumnarIds.h"
 #include "ColumnarLevel.h"
 #include "ColumnarBoundaryFlow.h"
 #include "ColumnarObjective.h"
@@ -910,8 +911,7 @@ private:
   // The leaves grouped by physical node (CSR over compact ids), so scoring a
   // stack sums each physical node's flow per module in a dense per-module
   // scratch instead of a hash map keyed by (module, physical) (#1388).
-  std::vector<int> m_physStart;
-  std::vector<int> m_physLeaves;
+  columnar::Groups m_physLeaves;
   mutable std::vector<double> m_moduleScratch; // all zero between calls
   mutable std::vector<int> m_touched;
 

@@ -8,6 +8,7 @@
  ******************************************************************************/
 
 #include "ColumnarBoundaryFlow.h"
+#include "ColumnarIds.h"
 
 #include <algorithm>
 #include <numeric>
@@ -19,28 +20,9 @@ namespace {
   // beyond it the per-(module, layer) sums go to a hash.
   constexpr long long kDenseLayerCells = 1LL << 20;
 
-  // The units of each group, in unit order: group g has units[start[g] .. start[g + 1]).
-  struct Groups {
-    std::vector<int> start, units;
-
-    Groups(const std::vector<int>& assign, int n, int K)
-        : start(static_cast<std::size_t>(K) + 1, 0), units(static_cast<std::size_t>(n))
-    {
-      for (int i = 0; i < n; ++i)
-        ++start[assign[i] + 1];
-      for (int g = 0; g < K; ++g)
-        start[g + 1] += start[g];
-      std::vector<int> next(start.begin(), start.end() - 1);
-      for (int i = 0; i < n; ++i)
-        units[next[assign[i]]++] = i;
-    }
-
-    int size() const { return static_cast<int>(start.size()) - 1; }
-  };
-
   // The outgoing links between groups: group g's row sums its units' flow to each
   // other group, in the order these first appear.
-  void gatherLinks(const ColumnarLevel& base, const std::vector<int>& assign, const Groups& groups, ColumnarLevel& out)
+  void gatherLinks(const ColumnarLevel& base, const std::vector<int>& assign, const columnar::Groups& groups, ColumnarLevel& out)
   {
     const int K = groups.size();
     out.outStart.assign(static_cast<std::size_t>(K) + 1, 0);
@@ -48,8 +30,7 @@ namespace {
     out.outFlow.clear();
     std::vector<int> place(static_cast<std::size_t>(K), -1); // of each group in the current row
     for (int g = 0; g < K; ++g) {
-      for (int j = groups.start[g]; j < groups.start[g + 1]; ++j) {
-        const int i = groups.units[j];
+      for (const int i : groups[g]) {
         for (int k = base.outStart[i]; k < base.outStart[i + 1]; ++k) {
           const int other = assign[base.outTarget[k]];
           if (other == g)
@@ -70,7 +51,7 @@ namespace {
 
   // Each group's teleport layers with their summed flow and weight, in the order
   // these first appear.
-  void gatherLayers(const ColumnarLevel& base, const Groups& groups, int numLayers, ColumnarLevel& out)
+  void gatherLayers(const ColumnarLevel& base, const columnar::Groups& groups, int numLayers, ColumnarLevel& out)
   {
     const int K = groups.size();
     out.layerStart.clear();
@@ -86,8 +67,7 @@ namespace {
     out.layerTeleWeight.reserve(base.layerId.size());
     for (int g = 0; g < K; ++g) {
       const int first = static_cast<int>(out.layerId.size());
-      for (int m = groups.start[g]; m < groups.start[g + 1]; ++m) {
-        const int i = groups.units[m];
+      for (const int i : groups[g]) {
         for (int k = base.layerStart[i]; k < base.layerStart[i + 1]; ++k) {
           const int l = base.layerId[k];
           if (slot[l] < 0) {
@@ -197,7 +177,7 @@ void ColumnarBoundaryFlow::TeleportSums::merge(int a, int b)
 
 void ColumnarBoundaryFlow::aggregateLinksAndLayers(const Level& base, const std::vector<int>& assign, int K, Level& out) const
 {
-  const Groups groups(assign, base.n, K);
+  const columnar::Groups groups(assign, K);
   gatherLinks(base, assign, groups, out);
   out.fillIncomingLinks();
   gatherLayers(base, groups, numLayers(), out);

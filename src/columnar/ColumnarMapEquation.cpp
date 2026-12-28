@@ -8,6 +8,7 @@
  ******************************************************************************/
 
 #include "ColumnarMapEquation.h"
+#include "ColumnarIds.h"
 #include "../core/InfoNode.h"
 #include "../core/InfoEdge.h"
 #include "../utils/FaultInjection.h"
@@ -812,12 +813,8 @@ int ColumnarTwoLevel::consolidateToNextLevel()
 {
   // Compact module ids present in m_module -> [0, K).
   const int n = lvl().n;
-  std::vector<int> remap(n, -1);
-  int K = 0;
-  for (int i = 0; i < n; ++i) {
-    if (remap[m_module[i]] == -1)
-      remap[m_module[i]] = K++;
-  }
+  const Renumbering newId(m_module, n);
+  const int K = newId.size();
 
   Level next;
   next.n = K;
@@ -831,21 +828,18 @@ int ColumnarTwoLevel::consolidateToNextLevel()
   for (int oldM = 0; oldM < n; ++oldM) {
     if (m_mMembers[oldM] == 0)
       continue;
-    const int m = remap[oldM];
+    const int m = newId[oldM];
     next.flow[m] = m_moduleFlow[oldM].flow;
     next.enter[m] = m_moduleFlow[oldM].enter;
     next.exit[m] = m_moduleFlow[oldM].exit;
     next.teleFlow[m] = m_tele.flowOf(oldM);
     next.teleWeight[m] = m_tele.weightOf(oldM);
   }
-  std::vector<int> assign(n);
-  for (int i = 0; i < n; ++i)
-    assign[i] = remap[m_module[i]];
+  const std::vector<int> assign = newId.of(m_module);
   m_flow.aggregateLinksAndLayers(lvl(), assign, K, next);
 
   // Remap each leaf's top unit through the module compaction.
-  for (int i = 0; i < m_nLeaves; ++i)
-    m_leafTop[i] = assign[m_leafTop[i]];
+  m_leafTop = valuesAt(assign, m_leafTop);
 
   activateOwnedLevel(std::move(next));
   return K;
@@ -895,14 +889,9 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
       initPartition();
     }
     moveLoop();
-    std::vector<int> remap(lvl().n, -1);
-    c = 0;
-    for (int i = 0; i < lvl().n; ++i)
-      if (remap[m_module[i]] == -1)
-        remap[m_module[i]] = c++;
-    newTop.assign(m_nLeaves, 0);
-    for (int i = 0; i < m_nLeaves; ++i)
-      newTop[i] = remap[m_module[m_leafTop[i]]];
+    const Renumbering newId(m_module, lvl().n);
+    c = newId.size();
+    newTop = newId.of(m_module, m_leafTop);
     double corrSum = m_lastCorrection;
     if (!m_leafMoveLoop)
       for (auto& cp : m_corrections)
@@ -928,13 +917,9 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
       m_mMembers = std::move(kept.mMembers);
       bestCodelength = kept.codelength;
       m_adoptedPass1.reset();
-      std::vector<int> remap(lvl().n, -1);
-      for (int i = 0; i < lvl().n; ++i)
-        if (remap[m_module[i]] == -1)
-          remap[m_module[i]] = c++;
-      newTop.assign(m_nLeaves, 0);
-      for (int i = 0; i < m_nLeaves; ++i)
-        newTop[i] = remap[m_module[m_leafTop[i]]];
+      const Renumbering newId(m_module, lvl().n);
+      c = newId.size();
+      newTop = newId.of(m_module, m_leafTop);
     } else {
       bestCodelength = runPass(newTop, c, pass1Seed);
       if (m_keepPass1State && pass1Seed == nullptr && !m_pass1State) {
@@ -1062,14 +1047,9 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
       m_seededPhase = true;
       seedAssignment(unitParent);
       moveLoop();
-      std::vector<int> remap(nU, -1);
-      int c = 0;
-      for (int u = 0; u < nU; ++u)
-        if (remap[m_module[u]] == -1)
-          remap[m_module[u]] = c++;
-      std::vector<int> newTop(m_nLeaves);
-      for (int i = 0; i < m_nLeaves; ++i)
-        newTop[i] = remap[m_module[comp[i]]];
+      const Renumbering newId(m_module, nU);
+      const int c = newId.size();
+      std::vector<int> newTop = newId.of(m_module, comp);
       double corrSum = m_lastCorrection;
       for (auto& cp : m_corrections)
         if (inMoveLoop(*cp) && !(m_moduleCorrActive && cp->participatesInModuleMoves()))
@@ -1187,22 +1167,14 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
             break;
           const std::vector<int> group = probe.leafTopModule(); // rung unit -> group
           {
-            std::vector<int> gBase(nBase);
-            for (int b = 0; b < nBase; ++b)
-              gBase[b] = group[compBase[b]];
             m_seededPhase = true;
             m_noEmptyTargets = true;
-            seedAssignment(gBase);
+            seedAssignment(valuesAt(group, compBase));
             moveLoop();
             m_noEmptyTargets = false;
-            std::vector<int> remap(nBase, -1);
-            int c = 0;
-            for (int u = 0; u < nBase; ++u)
-              if (remap[m_module[u]] == -1)
-                remap[m_module[u]] = c++;
-            std::vector<int> newTop(m_nLeaves);
-            for (int i = 0; i < m_nLeaves; ++i)
-              newTop[i] = remap[m_module[comp0[i]]];
+            const Renumbering newId(m_module, nBase);
+            int c = newId.size();
+            std::vector<int> newTop = newId.of(m_module, comp0);
             double corrSum = m_lastCorrection;
             for (auto& cp : m_corrections)
               if (inMoveLoop(*cp) && !(m_moduleCorrActive && cp->participatesInModuleMoves()))
@@ -1250,16 +1222,9 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
               moveLoop(leafSweeps);
               const double leafL = m_codelength + m_lastCorrection;
               if (leafL < L) {
-                std::vector<int> remapLeaf(m_nLeaves, -1);
-                int cLeaf = 0;
-                std::vector<int> leafTop(m_nLeaves);
-                for (int i = 0; i < m_nLeaves; ++i) {
-                  if (remapLeaf[m_module[i]] == -1)
-                    remapLeaf[m_module[i]] = cLeaf++;
-                  leafTop[i] = remapLeaf[m_module[i]];
-                }
-                newTop = std::move(leafTop);
-                c = cLeaf;
+                const Renumbering newLeafId(m_module, m_nLeaves);
+                newTop = newLeafId.of(m_module);
+                c = newLeafId.size();
                 L = leafL;
                 tunedThisRung = true;
                 // The best partition so far is swept only when the candidate
@@ -1302,8 +1267,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
           // follows the base graph's community hierarchy regardless of which
           // rungs the true objective takes.
           Level next = m_flow.aggregate(rungLvl, group, probeK);
-          for (int b = 0; b < nBase; ++b)
-            compBase[b] = group[compBase[b]];
+          compBase = valuesAt(group, compBase);
           ladder = std::move(next);
         }
         return gained;
@@ -1411,14 +1375,9 @@ double ColumnarTwoLevel::fineTuneLeafTop(double bestCodelength)
     const double augL = m_codelength + m_lastCorrection;
     if (augL >= bestCodelength - kMinImprovement)
       break;
-    std::vector<int> remap(lvl().n, -1);
-    int c = 0;
-    for (int i = 0; i < lvl().n; ++i)
-      if (remap[m_module[i]] == -1)
-        remap[m_module[i]] = c++;
-    for (int i = 0; i < m_nLeaves; ++i)
-      m_leafTop[i] = remap[m_module[i]];
-    m_numTopModules = static_cast<unsigned int>(c);
+    const Renumbering newId(m_module, lvl().n);
+    m_leafTop = newId.of(m_module);
+    m_numTopModules = static_cast<unsigned int>(newId.size());
     bestCodelength = augL;
   }
   return bestCodelength;

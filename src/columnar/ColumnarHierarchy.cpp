@@ -12,6 +12,7 @@
 // search they call live in ColumnarMapEquation.cpp.
 
 #include "ColumnarHierarchy.h"
+#include "ColumnarIds.h"
 #include "../core/InfoNode.h"
 #include "../utils/infomath.h"
 
@@ -208,23 +209,12 @@ bool ColumnarHierarchy::recombinePieces(double& L, const std::vector<int>& leafT
   // untouched, so no rebuild or evaluation is needed. This is the common
   // case in the convergence tail, where each round pays only the piece
   // aggregation and one settled move-loop sweep.
-  bool anyMoved = false;
-  for (int p = 0; p < nPieces && !anyMoved; ++p)
-    anyMoved = module[p] != pieceParent[p];
-  if (!anyMoved)
+  if (module == pieceParent)
     return false;
 
-  std::vector<int> remap(m_search.activeLevel().n, -1);
-  int k = 0;
-  for (int p = 0; p < nPieces; ++p)
-    if (remap[module[p]] == -1)
-      remap[module[p]] = k++;
-  std::vector<int> newTop(nLeaves());
-  for (int i = 0; i < nLeaves(); ++i)
-    newTop[i] = remap[module[leafToPiece[i]]];
-
+  const Renumbering newId(module, m_search.activeLevel().n);
   return gatedStep(L, [&] {
-    m_stack.setModules(0, std::move(newTop), k);
+    m_stack.setModules(0, newId.of(module, leafToPiece), newId.size());
     return true;
   });
 }
@@ -395,9 +385,8 @@ int ColumnarHierarchy::splitTopModules(double& L, bool allowSingletons, bool ext
   // from an over-merged module is a single gated move (block-granularity
   // pieces face the same uphill barrier as single leaves when a split's
   // intermediate states are worse).
-  std::vector<std::vector<int>> leavesPer(K);
-  for (int i = 0; i < nLeaves(); ++i)
-    leavesPer[m_stack.leafModule(i)].push_back(i);
+  const Groups leavesPer(m_stack.assign(0), K);
+  std::vector<int> S; // the leaves of the module at hand
   std::vector<int> leafToPiece(nLeaves(), -1);
   std::vector<int> pieceParent;
   std::vector<int> loc(nLeaves(), -1);
@@ -410,7 +399,7 @@ int ColumnarHierarchy::splitTopModules(double& L, bool allowSingletons, bool ext
   const double wholeNetworkModule = m_seedHasWholeNetworkModule ? kWholeNetworkModuleShare * nLeaves() : std::numeric_limits<double>::infinity();
   std::size_t rederivedLeaves = 0;
   for (int P = 0; P < K; ++P) {
-    const std::vector<int>& S = leavesPer[P];
+    S.assign(leavesPer[P].begin(), leavesPer[P].end());
     if (S.empty())
       continue;
     if (S.size() == 1 || static_cast<double>(S.size()) >= wholeNetworkModule) {
@@ -447,8 +436,7 @@ int ColumnarHierarchy::splitTopModules(double& L, bool allowSingletons, bool ext
     const int base = static_cast<int>(pieceParent.size());
     for (std::size_t j = 0; j < S.size(); ++j)
       leafToPiece[S[j]] = base + localAssign[j];
-    for (int s = 0; s < Ksub; ++s)
-      pieceParent.push_back(P);
+    pieceParent.insert(pieceParent.end(), static_cast<std::size_t>(Ksub), P);
   }
   m_lastSinglesPieces = leafToPiece;
   const double beforeSingles = L;
@@ -566,10 +554,7 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L, bool allowSingletons)
 
     // Fast reject: no piece ended up outside its seeded module — the stack is
     // untouched, so no rebuild or evaluation is needed.
-    bool anyMoved = false;
-    for (int p = 0; p < nPieces && !anyMoved; ++p)
-      anyMoved = (*module)[p] != seed[p];
-    if (!anyMoved)
+    if (*module == seed)
       return false;
 
     // Tentative from here: the checkpoint saves only the slots the rebuild
@@ -578,14 +563,9 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L, bool allowSingletons)
     const ColumnarStack::Checkpoint checkpoint = m_stack.checkpoint();
     {
       PhaseTimer ptRebuild(3, phaseTiming);
-      std::vector<int> remap(m_search.activeLevel().n, -1);
-      int nk = 0;
-      for (int p = 0; p < nPieces; ++p)
-        if (remap[(*module)[p]] == -1)
-          remap[(*module)[p]] = nk++;
-      std::vector<int> newAK(nU);
-      for (int u = 0; u < nU; ++u)
-        newAK[u] = remap[(*module)[unitToPiece[u]]];
+      const Renumbering newId(*module, m_search.activeLevel().n);
+      const int nk = newId.size();
+      std::vector<int> newAK = newId.of(*module, unitToPiece);
 
       if (k + 1 < top) {
         // A new module inherits the grandparent of the module its pieces
@@ -594,7 +574,7 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L, bool allowSingletons)
         // on the lower grandparent id, so the map is order-independent.
         std::vector<std::unordered_map<int, double>> votes(nk);
         for (int p = 0; p < nPieces; ++p)
-          votes[remap[(*module)[p]]][m_stack.parent(k + 1, pieceParent[p])] += m_search.activeLevel().flow[p];
+          votes[newId[(*module)[p]]][m_stack.parent(k + 1, pieceParent[p])] += m_search.activeLevel().flow[p];
         std::vector<int> newAK1(nk, 0);
         for (int m = 0; m < nk; ++m) {
           int bestG = -1;
@@ -687,13 +667,12 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L, bool allowSingletons)
   std::vector<int> pieceParent;
   {
     PhaseTimer ptSub(6, phaseTiming);
-    std::vector<std::vector<int>> childrenPer(K);
-    for (int u = 0; u < nU; ++u)
-      childrenPer[m_stack.parent(k, u)].push_back(u);
+    const Groups childrenPer(m_stack.assign(k), K);
+    std::vector<int> S; // the children of the module at hand
     std::vector<int> loc(nU, -1);
     std::vector<int> localAssign;
     for (int P = 0; P < K; ++P) {
-      const std::vector<int>& S = childrenPer[P];
+      S.assign(childrenPer[P].begin(), childrenPer[P].end());
       if (S.empty())
         continue;
       if (S.size() == 1) {
@@ -720,8 +699,7 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L, bool allowSingletons)
       const int firstPiece = static_cast<int>(pieceParent.size());
       for (std::size_t j = 0; j < S.size(); ++j)
         unitToPiece[S[j]] = firstPiece + localAssign[j];
-      for (int s = 0; s < Ksub; ++s)
-        pieceParent.push_back(P);
+      pieceParent.insert(pieceParent.end(), static_cast<std::size_t>(Ksub), P);
     }
   }
   const bool freshImproved = recombine(unitToPiece, pieceParent);
@@ -742,17 +720,9 @@ bool ColumnarHierarchy::retuneLeavesWithinModules(double& L, bool proposeTargets
   // module level, and keep the result only if it lowers the true stack codelength.
   const std::vector<int>& module = m_search.moveLeaves(m_stack.assign(0), proposeTargets);
 
-  std::vector<int> remap(m_search.activeLevel().n, -1);
-  int k = 0;
-  for (int i = 0; i < m_search.activeLevel().n; ++i)
-    if (remap[module[i]] == -1)
-      remap[module[i]] = k++;
-  std::vector<int> newTop(nLeaves());
-  for (int i = 0; i < nLeaves(); ++i)
-    newTop[i] = remap[module[i]];
-
+  const Renumbering newId(module, m_search.activeLevel().n);
   return gatedStep(L, [&] {
-    m_stack.setModules(0, std::move(newTop), k);
+    m_stack.setModules(0, newId.of(module), newId.size());
     return true;
   });
 }
@@ -1170,9 +1140,8 @@ bool ColumnarHierarchy::refineBottomWithinParents()
   const int numL2 = m_stack.size(2);
 
   // Group leaves by their level-2 module (the parent to refine within).
-  std::vector<std::vector<int>> leavesPer(numL2);
-  for (int i = 0; i < nLeaves(); ++i)
-    leavesPer[a1[a0[i]]].push_back(i);
+  const Groups leavesPer(valuesAt(a1, a0), numL2);
+  std::vector<int> S; // the leaves of the parent at hand
 
   std::vector<int> newA0(nLeaves(), -1); // leaf -> new L1'
   std::vector<int> newA1; // new L1' -> L2
@@ -1181,7 +1150,7 @@ bool ColumnarHierarchy::refineBottomWithinParents()
 
   std::vector<int> subAssign;
   for (int P = 0; P < numL2; ++P) {
-    const std::vector<int>& S = leavesPer[P];
+    S.assign(leavesPer[P].begin(), leavesPer[P].end());
     const int nP = static_cast<int>(S.size());
     if (nP == 0)
       continue;
@@ -1196,8 +1165,7 @@ bool ColumnarHierarchy::refineBottomWithinParents()
 
     for (int j = 0; j < nP; ++j)
       newA0[S[j]] = nextL1 + subAssign[j];
-    for (int s = 0; s < Ksub; ++s)
-      newA1.push_back(P);
+    newA1.insert(newA1.end(), static_cast<std::size_t>(Ksub), P);
     nextL1 += Ksub;
   }
 
@@ -1383,9 +1351,8 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
   const int nU = base.n;
 
   // Group units by their grandparent (layer k+2), the boundary they may not cross.
-  std::vector<std::vector<int>> unitsPer(numGP);
-  for (int u = 0; u < nU; ++u)
-    unitsPer[aP[aC[u]]].push_back(u);
+  const Groups unitsPer(valuesAt(aP, aC), numGP);
+  std::vector<int> S; // the units of the grandparent at hand
 
   std::vector<int> newAC(nU, -1); // unit_k -> new module_{k+1}
   std::vector<int> newAP; // new module_{k+1} -> grandparent (module_{k+2})
@@ -1430,7 +1397,7 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
   }
 
   for (int G = 0; G < numGP; ++G) {
-    const std::vector<int>& S = unitsPer[G];
+    S.assign(unitsPer[G].begin(), unitsPer[G].end());
     const int nP = static_cast<int>(S.size());
     if (nP == 0)
       continue;
@@ -1479,8 +1446,7 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
 
     for (int j = 0; j < nP; ++j)
       newAC[S[j]] = nextMod + subAssign[j];
-    for (int s = 0; s < Ksub; ++s)
-      newAP.push_back(G);
+    newAP.insert(newAP.end(), static_cast<std::size_t>(Ksub), G);
     nextMod += Ksub;
   }
 

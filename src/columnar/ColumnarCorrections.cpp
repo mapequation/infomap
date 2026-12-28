@@ -381,18 +381,10 @@ MemCorrection::MemCorrection(std::vector<int> leafPhysical, std::vector<double> 
     p = r.first->second;
   }
   m_numPhys = static_cast<int>(compact.size());
-  m_physStart.assign(static_cast<std::size_t>(m_numPhys) + 1, 0);
-  for (int p : m_leafPhysical)
-    ++m_physStart[static_cast<std::size_t>(p) + 1];
-  for (int p = 0; p < m_numPhys; ++p)
-    m_physStart[p + 1] += m_physStart[p];
-  m_physLeaves.resize(m_leafPhysical.size());
-  std::vector<int> next(m_physStart.begin(), m_physStart.end() - 1);
-  for (std::size_t i = 0; i < m_leafPhysical.size(); ++i)
-    m_physLeaves[static_cast<std::size_t>(next[m_leafPhysical[i]]++)] = static_cast<int>(i);
+  m_physLeaves = Groups(m_leafPhysical, m_numPhys);
   std::vector<int> counts(static_cast<std::size_t>(m_numPhys));
   for (int p = 0; p < m_numPhys; ++p)
-    counts[p] = m_physStart[p + 1] - m_physStart[p];
+    counts[p] = m_physLeaves.numUnits(p);
   m_leafTableStart = tableStarts(counts);
 }
 
@@ -488,8 +480,7 @@ double MemCorrection::hierarchicalCorrection(const ColumnarStackView& core, Stac
     m_moduleScratch.resize(static_cast<std::size_t>(numModules), 0.0);
   double physSum = 0.0;
   for (int p = 0; p < m_numPhys; ++p) {
-    for (int j = m_physStart[p]; j < m_physStart[p + 1]; ++j) {
-      const int i = m_physLeaves[j];
+    for (const int i : m_physLeaves[p]) {
       double& f = m_moduleScratch[static_cast<std::size_t>(core.hierLeafModule(i))];
       if (f == 0.0)
         m_touched.push_back(core.hierLeafModule(i));
@@ -521,8 +512,7 @@ void MemCorrection::setUnits(const std::vector<int>& leafToUnit, int numUnits)
   m_unitPhys.assign(static_cast<std::size_t>(numUnits), {});
   std::vector<int> counts(static_cast<std::size_t>(m_numPhys), 0); // units that hold each node
   for (int p = 0; p < m_numPhys; ++p)
-    for (int j = m_physStart[p]; j < m_physStart[p + 1]; ++j) {
-      const int leaf = m_physLeaves[j];
+    for (const int leaf : m_physLeaves[p]) {
       auto& phys = m_unitPhys[static_cast<std::size_t>(leafToUnit[static_cast<std::size_t>(leaf)])];
       if (phys.empty() || phys.back().physical != p) {
         phys.push_back({ p, 0.0, 0.0 });
@@ -593,8 +583,7 @@ void MemCorrection::prepareMerges(const std::vector<int>& leafModule, int numMod
   m_modulePhysFlow.assign(static_cast<std::size_t>(numModules), {});
   m_mergeFlow.assign(static_cast<std::size_t>(numModules), 0.0);
   for (int p = 0; p < m_numPhys; ++p)
-    for (int j = m_physStart[p]; j < m_physStart[p + 1]; ++j) {
-      const int leaf = m_physLeaves[j];
+    for (const int leaf : m_physLeaves[p]) {
       const double f = m_leafFlow[leaf];
       if (f == 0.0)
         continue;
@@ -688,7 +677,7 @@ void MemCorrection::moveDeltas(int unit, int oldMod, const MoveCandidates& candi
   // Most candidates hold none of the leaf's physical node. When the node has fewer states
   // than there are candidates, find those that do from the states.
   const int p = m_leafPhysical[unit];
-  if (static_cast<std::size_t>(m_physStart[p + 1] - m_physStart[p]) > numCandidates) {
+  if (static_cast<std::size_t>(m_physLeaves.numUnits(p)) > numCandidates) {
     for (std::size_t i = 0; i < numCandidates; ++i)
       deltas[i] = moveDelta(unit, oldMod, candidates.list[i].module, visit);
     return;
@@ -699,8 +688,8 @@ void MemCorrection::moveDeltas(int unit, int oldMod, const MoveCandidates& candi
   visit.unitTerm = plogp(f);
   visit.filled = true;
   std::fill(deltas, deltas + numCandidates, visit.oldTerm + -visit.unitTerm);
-  for (int j = m_physStart[p]; j < m_physStart[p + 1]; ++j) {
-    const int m = unitModule[static_cast<std::size_t>(m_physLeaves[static_cast<std::size_t>(j)])];
+  for (const int leaf : m_physLeaves[p]) {
+    const int m = unitModule[static_cast<std::size_t>(leaf)];
     const int place = candidates.slot[static_cast<std::size_t>(m)];
     if (place == 0 || m == oldMod)
       continue;
@@ -781,8 +770,8 @@ void MemCorrection::prepareMoveTargets(int leaf, const std::vector<int>& leafMod
   if (main == kStaleMain) {
     main = kNoMain;
     double mainFlow = 0.0;
-    for (int j = m_physStart[p]; j < m_physStart[p + 1]; ++j) {
-      const int m = leafModule[static_cast<std::size_t>(m_physLeaves[static_cast<std::size_t>(j)])];
+    for (const int i : m_physLeaves[p]) {
+      const int m = leafModule[static_cast<std::size_t>(i)];
       const double flow = physFlow(m, p);
       if (flow > mainFlow || (flow == mainFlow && flow > 0.0 && m < main)) {
         mainFlow = flow;
