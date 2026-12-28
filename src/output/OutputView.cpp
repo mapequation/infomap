@@ -10,6 +10,7 @@
 #include "OutputView.h"
 #include "../core/InfoNode.h"
 #include "../core/iterators/InfomapIterator.h"
+#include "../core/iterators/leafModules.h"
 #include "../network/StateNetwork.h"
 #include "../utils/convert.h"
 
@@ -71,16 +72,12 @@ void OutputView::forEachLeaf(int moduleIndexLevel, OutputLeafPolicy filter, cons
 
 std::vector<unsigned int> OutputView::multilevelModules(unsigned int numModuleLevels, OutputLeafPolicy filter)
 {
-  std::vector<unsigned int> modules(static_cast<std::size_t>(numModuleLevels) * m_result.tree().numLeafNodes());
-  for (unsigned int level = 1; level <= numModuleLevels; ++level) {
-    std::size_t i = level - 1;
-    for (InfomapIterator it(&m_result.root(), static_cast<int>(level)); !it.isEnd(); ++it) {
-      if (it->isLeaf() && shouldIncludeLeaf(*it, filter)) {
-        modules[i] = it.moduleId();
-        i += numModuleLevels;
-      }
-    }
-  }
+  std::vector<unsigned int> modules;
+  modules.reserve(static_cast<std::size_t>(numModuleLevels) * m_result.tree().numLeafNodes());
+  forEachLeafWithModules(m_result.root(), numModuleLevels, [&](const InfoNode& leafNode, const std::vector<unsigned int>& moduleIds) {
+    if (shouldIncludeLeaf(leafNode, filter))
+      modules.insert(modules.end(), moduleIds.begin(), moduleIds.end());
+  });
   return modules;
 }
 
