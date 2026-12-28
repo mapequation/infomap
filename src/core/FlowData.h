@@ -117,7 +117,6 @@ struct PhysData {
       : physNodeIndex(physNodeIndex), sumFlowFromM2Node(sumFlowFromM2Node) {}
 };
 
-#ifndef SWIG
 struct LayerTeleFlowData {
   unsigned int layerId = 0;
   unsigned int numNodes = 0;
@@ -149,7 +148,6 @@ struct LayerTeleFlowData {
     return numNodes == 0;
   }
 };
-#endif
 
 } // namespace infomap
 

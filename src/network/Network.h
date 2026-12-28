@@ -11,11 +11,9 @@
 #define NETWORK_H_
 
 #include "../config/Config.h"
-#ifndef SWIG
 #include "InitialPartition.h"
 #include "InputFile.h"
 #include "MultilayerExpansion.h"
-#endif
 #include "StateNetwork.h"
 
 #include <limits>
@@ -33,9 +31,7 @@ private:
   Config m_config;
 
   // Multilayer
-#ifndef SWIG
   MultilayerInput m_multilayerInput; // until the state network is made from it
-#endif
   // { layer -> { physId -> stateId }}
   std::map<unsigned int, std::map<unsigned int, unsigned int>> m_layerNodeToStateId;
   // The same map flattened into a hash table, which addMultilayerNode looks up for
@@ -55,7 +51,6 @@ private:
   std::map<unsigned int, std::vector<int>> m_metaData;
   unsigned int m_numMetaDataColumns = 0;
 
-#ifndef SWIG
   // Embedded initial partition paths (from JSON nodes[].path / states[].path).
   // Hierarchical, reusing the same TreePaths model as a .tree cluster file.
   // Internal plumbing (JSON parser -> initTrialPartition); not a binding API.
@@ -66,7 +61,6 @@ private:
   // Whether the inter-layer links were simulated by relaxation, as they are for intra-layer
   // links given without inter-layer links. Only then are the relax rate and limits read.
   bool m_haveSimulatedInterLayerLinks = false;
-#endif
 
 public:
   Network() : Network(Config()) {}
@@ -80,9 +74,7 @@ public:
   Network& operator=(Network&&) = delete;
 
   void setConfig(const Config& config);
-#ifndef SWIG
   const Config& config() const { return m_config; }
-#endif
 
   void clear() override;
 
@@ -108,14 +100,12 @@ public:
   unsigned int numMetaDataColumns() const { return m_numMetaDataColumns; }
   const std::map<unsigned int, std::vector<int>>& metaData() const override { return m_metaData; }
 
-#ifndef SWIG
   void addInitialPartitionPath(unsigned int nodeId, const Path& path, TreeLeafIdType idType);
   const TreePaths& initialPartitionPaths() const { return m_initialPartitionPaths; }
   // The files the last readInputData() and readMetaData() read.
   const InputIdentity& inputIdentity() const { return m_inputIdentity; }
   const InputIdentity& metaDataIdentity() const { return m_metaDataIdentity; }
   bool haveSimulatedInterLayerLinks() const { return m_haveSimulatedInterLayerLinks; }
-#endif
 
   bool isMultilayerNetwork() const { return !m_layerNodeToStateId.empty(); }
   const std::map<unsigned int, std::map<unsigned int, unsigned int>>& layerNodeToStateId() const { return m_layerNodeToStateId; }
@@ -158,12 +148,10 @@ public:
   void addMetaData(unsigned int nodeId, const std::vector<int>& metaData);
 
 private:
-#ifndef SWIG
   // Let `read` add what is in a file, and return the identity of the file. What it adds does not
   // count as build calls to the source of the network, unless it fails.
   template <typename Read>
   InputIdentity readFile(Read read);
-#endif
 
   const unsigned int* findMultilayerNode(unsigned int layerId, unsigned int physicalId) const;
   unsigned int registerMultilayerNode(StateNode& stateNode, unsigned int layerId, unsigned int physicalId, double weight);

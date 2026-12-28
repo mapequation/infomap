@@ -12,9 +12,7 @@
 
 #include "FlowData.h"
 #include "InfoEdge.h"
-#ifndef SWIG
 #include "ObjectPool.h"
-#endif
 #include "iterators/treeIterators.h"
 #include "MetaCollection.h"
 #include "../utils/Range.h"
@@ -27,9 +25,7 @@
 
 namespace infomap {
 
-#ifndef SWIG
-// Internal allocation plumbing; kept out of the SWIG bindings so the pool type
-// does not leak into the generated wrappers.
+// Internal allocation plumbing
 class InfoNode;
 
 template <typename T>
@@ -206,7 +202,6 @@ struct InfoNodeExtras {
   InfoNodeExtras(const InfoNodeExtras& other);
   InfoNodeExtras& operator=(const InfoNodeExtras&) = delete;
 };
-#endif
 
 /**
  * A node of the module tree: the root, a module or a leaf.
@@ -221,10 +216,8 @@ struct InfoNodeExtras {
  */
 class InfoNode {
 public:
-#ifndef SWIG
   using child_iterator = ChildIterator<InfoNode*>;
   using const_child_iterator = ChildIterator<const InfoNode*>;
-#endif
 
   // The search reads the fields up to the edges at every visit
   FlowData data;
@@ -233,38 +226,30 @@ public:
   bool dangling = false; // Whether a leaf node has no out-link in the network
 
 private:
-#ifndef SWIG
   NodeEdges m_edges;
-#endif
 
 public:
   unsigned int stateId = 0; // Unique state node id for the leaf nodes
   unsigned int physicalId = 0; // Physical id equals stateId for first order networks, otherwise can be non-unique
   unsigned int layerId = 0; // Layer id for multilayer networks
 
-#ifndef SWIG
   static constexpr unsigned int noSubModule = 0xffffffffu;
   // The part of its module that the last coarse-tuning found a leaf node in, numbered over all
   // modules, for the recursive search
   unsigned int subModule = noSubModule;
-#endif
 
 private:
   InfoNode* m_parent = nullptr;
   InfoNode* m_previous = nullptr; // sibling
   InfoNode* m_next = nullptr; // sibling
-#ifndef SWIG
   ChildList m_children;
-#endif
 
 public:
   // What the module adds to the codelength of the tree, for its own codebook
   double codelength = 0.0;
 
-#ifndef SWIG
   // Empty except on networks with state nodes
   std::vector<PhysData> physicalNodes;
-#endif
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   // Lossy map equation leaf aggregates, additive over contained leaf nodes:
@@ -276,13 +261,11 @@ public:
 private:
   unsigned int m_numLeafMembers = 0;
 
-#ifndef SWIG
   // Where the node was allocated and new nodes below it are, or null for the heap
   NodePool* m_pool = nullptr;
   // Out-of-line feature-only fields (meta data / regularized multilayer);
   // nullptr for the common case (ordinary + higher-order networks).
   std::unique_ptr<InfoNodeExtras> m_extras;
-#endif
 
 public:
   InfoNode(const FlowData& flowData)
@@ -323,13 +306,10 @@ public:
 
   InfoNode& operator=(const InfoNode&) = delete;
 
-  ~InfoNode() = default; // Declared for the bindings, which destroy the nodes they create
-
   // ---------------------------- Getters ----------------------------
 
   unsigned int getMetaData(unsigned int dimension = 0) noexcept;
 
-#ifndef SWIG
   // ---------------------------- Out-of-line extras ----------------------------
   static const std::vector<int>& emptyMetaData() noexcept
   {
@@ -374,14 +354,12 @@ public:
       extras.metaCollection = std::make_unique<MetaCollection>();
     return *extras.metaCollection;
   }
-#endif
 
   /**
    * Number of physical nodes in memory nodes
    */
   unsigned int numPhysicalNodes() const noexcept { return static_cast<unsigned int>(physicalNodes.size()); }
 
-#ifndef SWIG
   // ---------------------------- Tree ----------------------------
 
   InfoNode* parent() const noexcept { return m_parent; }
@@ -436,7 +414,6 @@ public:
   }
 
   INFOMAP_ALWAYS_INLINE void prefetchEdges() noexcept { INFOMAP_PREFETCH(m_edges.out().begin()); }
-#endif
 
   // ---------------------------- Capacity ----------------------------
 
@@ -515,7 +492,6 @@ public:
 
   void setNumLeafNodes(unsigned int value) noexcept { m_numLeafMembers = value; }
 
-#ifndef SWIG
   // Take over a node, as the last child. Returns it.
   InfoNode& addChild(NodePtr child) noexcept;
 
@@ -539,7 +515,6 @@ public:
    * the root in the order of the list.
    */
   void removeModulesOf(const std::vector<InfoNode*>& leafNodes);
-#endif
 
   /**
    * If not already having a single child, replace children
@@ -553,8 +528,7 @@ public:
    */
   unsigned int replaceWithChildren() noexcept;
 
-#ifndef SWIG
-  // Tree surgery for the search, not binding API; kept out of the SWIG wrappers.
+  // Tree surgery for the search
   // Put the children of this module in its place in the parent. Not for a root or a leaf node.
   LiftedModule liftChildrenIntoParent() noexcept;
 
@@ -570,7 +544,6 @@ public:
 
   //! Make this module as a newly allocated one, except for its children and its place in the tree.
   void renew(const FlowData& flowData) noexcept;
-#endif
 
   /**
    * @return The number of children removed
@@ -587,12 +560,10 @@ public:
    */
   void reserveEdges(unsigned int numOutEdges, unsigned int numInEdges);
 
-#ifndef SWIG
   // The edges of a node that has none: as the front of a block that outlives the node, of which
   // the rest is returned, or as a block of its own for the caller to fill in
   InfoEdge* useEdgeBlock(InfoEdge* block, unsigned int numOutEdges, unsigned int numInEdges) noexcept { return m_edges.useBlock(block, numOutEdges, numInEdges); }
   void makeEdges(unsigned int numOutEdges, unsigned int numInEdges) { m_edges.make(numOutEdges, numInEdges); }
-#endif
 
   /**
    * List a link from this node to target at both ends.
@@ -604,13 +575,11 @@ public:
   }
 
 private:
-#ifndef SWIG
   friend struct NodeDeleter;
   friend class ChildList;
   friend class LiftedModule;
 
   void adoptChildren() noexcept;
-#endif
 };
 
 // Guards the InfoNode shrink (feature-only fields moved out-of-line into

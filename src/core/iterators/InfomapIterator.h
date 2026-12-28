@@ -45,13 +45,11 @@ protected:
   std::shared_ptr<void> m_positionStorage;
 
 public:
-#ifndef SWIG
   using iterator_category = std::forward_iterator_tag;
   using value_type = InfoNode;
   using difference_type = std::ptrdiff_t;
   using pointer = InfoNode*;
   using reference = InfoNode&;
-#endif
 
   InfomapIterator() = default;
 
@@ -193,11 +191,9 @@ public:
  * when leaving the module. The tree will not be modified.
  */
 struct InfomapIteratorPhysical : public InfomapIterator {
-#ifndef SWIG
   // Not a forward iterator: the physical nodes live no longer than the iterators that made them,
   // and two walks make nodes of their own
   using iterator_category = std::input_iterator_tag;
-#endif
 
 protected:
   using PhysNodes = std::map<unsigned int, InfoNode>;
@@ -302,13 +298,11 @@ protected:
   InfoNode* m_current = nullptr;
 
 public:
-#ifndef SWIG
   using iterator_category = std::forward_iterator_tag;
   using value_type = InfoNode;
   using difference_type = std::ptrdiff_t;
   using pointer = InfoNode*;
   using reference = InfoNode&;
-#endif
 
   InfomapParentIterator() = default;
 
