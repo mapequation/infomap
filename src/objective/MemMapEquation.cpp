@@ -27,6 +27,12 @@ namespace infomap {
 // Init
 // ===================================================
 
+void MemMapEquation::init(const Config& config)
+{
+  Base::init(config);
+  m_onlyLeafModulesHavePhysicalNodes = config.columnarSearch;
+}
+
 void MemMapEquation::initNetwork(InfoNode& root)
 {
   initPhysicalNodes(root);
@@ -125,11 +131,12 @@ namespace {
   }
 
   // Every module needs them, not only the leaf modules: removeSubModules() makes a module of
-  // modules a leaf module, and the codelength of that one reads its physical nodes
-  void addPhysicalNodesOfModules(InfoNode& root)
+  // modules a leaf module, and the codelength of that one reads its physical nodes. The columnar
+  // search does not, and it makes a tree in every trial.
+  void addPhysicalNodesOfModules(InfoNode& root, bool onlyLeafModules)
   {
     for (InfoNode& module : root.postOrder()) {
-      if (module.isLeaf() || &module == &root)
+      if (module.isLeaf() || &module == &root || (onlyLeafModules && !module.isLeafModule()))
         continue;
       std::map<unsigned int, double> flowByIndex;
       for (const InfoNode& node : module) {
@@ -158,7 +165,7 @@ void MemMapEquation::initPhysicalNodes(InfoNode& root)
     m_numPhysicalNodes = renumberPhysicalNodes(root);
   }
   if (haveModules)
-    addPhysicalNodesOfModules(root);
+    addPhysicalNodesOfModules(root, m_onlyLeafModulesHavePhysicalNodes);
 }
 
 void MemMapEquation::initPartitionOfPhysicalNodes(std::vector<InfoNode*>& nodes)

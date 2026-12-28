@@ -2280,6 +2280,22 @@ TEST_CASE("A search stores the edges of links in factored form where it cannot m
   }
 }
 
+// The columnar search builds its links from the network, which gives them in either form
+TEST_CASE("The columnar engine reads multilayer links in factored form as the listed links [fast][core][flow][multilayer]")
+{
+  const auto intraLinks = threeCommunityLayersIntraLinks();
+  for (const std::string flags : { "--columnar --two-level", "--columnar", "--columnar --directed --markov-time 1.5", "--columnar --non-redundant" }) {
+    CAPTURE(flags);
+    const auto factored = multilayerSearch(intraLinks, flags);
+    const auto expanded = multilayerSearch(intraLinks, flags + expandMultilayerFlags);
+    REQUIRE(factored.factored);
+    REQUIRE_FALSE(expanded.factored);
+    CHECK(factored.edgesOnDemand);
+    CHECK(factored.partition == expanded.partition);
+    infomap::test::checkApproxCodelength(factored.codelength, expanded.codelength, 1e-10);
+  }
+}
+
 const std::string layerwiseStartFlag = " --multilayer-layerwise-start";
 const std::string layerwiseStartTrace = "within the layers:";
 const std::string layerwiseStartWarning = "--multilayer-layerwise-start has no effect on this run";
@@ -2364,6 +2380,18 @@ TEST_CASE("A start within the layers needs links in factored form and no modules
     REQUIRE_FALSE(layerwise.edgesOnDemand);
     CHECK(layerwise.log.find(layerwiseStartTrace) == std::string::npos);
     CHECK(layerwise.log.find(layerwiseStartWarning) != std::string::npos);
+    CHECK(layerwise.partition == atOnce.partition);
+    CHECK(layerwise.codelength == atOnce.codelength);
+  }
+
+  SUBCASE("the columnar search")
+  {
+    const auto atOnce = multilayerSearch(intraLinks, "--columnar --two-level");
+    const auto layerwise = multilayerSearch(intraLinks, "--columnar --two-level" + layerwiseStartFlag);
+    REQUIRE(layerwise.edgesOnDemand);
+    CHECK(layerwise.log.find(layerwiseStartTrace) == std::string::npos);
+    CHECK(layerwise.log.find(layerwiseStartWarning) != std::string::npos);
+    CHECK(atOnce.log.find(layerwiseStartWarning) == std::string::npos);
     CHECK(layerwise.partition == atOnce.partition);
     CHECK(layerwise.codelength == atOnce.codelength);
   }

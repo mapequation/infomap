@@ -31,7 +31,7 @@
 
 namespace {
 
-using infomap::InfomapWrapper;
+using InfomapWrapper = infomap::test::InfomapWithTestEngine;
 
 using InternalEdge = std::tuple<unsigned int, unsigned int, double>;
 using NodeIdentity = std::tuple<unsigned int, unsigned int, std::vector<int>>;
@@ -450,6 +450,13 @@ TEST_CASE("A throw in the inner-parallel move loop reaches the caller [fast][cor
 {
   // The parallel sweep needs two threads and minNetworkSizeForInnerParallelization nodes.
   InfomapWrapper im("--silent --seed 1 --num-trials 1 --num-threads 2 --two-level --inner-parallelization --no-file-output");
+  buildClusteredNetwork(im, 2600);
+  checkFaultReachesCaller(im, infomap::faultinjection::Site::InnerParallelMoveLoop);
+}
+
+TEST_CASE("A throw while the columnar engine prices moves ahead reaches the caller [fast][core][lifecycle][crash]")
+{
+  InfomapWrapper im("--silent --seed 1 --num-trials 1 --num-threads 2 --two-level --columnar --inner-parallelization --no-file-output");
   buildClusteredNetwork(im, 2600);
   checkFaultReachesCaller(im, infomap::faultinjection::Site::InnerParallelMoveLoop);
 }

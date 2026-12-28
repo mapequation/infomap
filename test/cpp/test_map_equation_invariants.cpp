@@ -779,6 +779,18 @@ TEST_CASE("--recorded-teleportation has no effect under precomputed flow (#1188)
   checkOptionHasNoEffect("--recorded-teleportation", "--flow-model precomputed", [](InfomapWrapper& im) { im.readInputData(networkFixturePath("twotriangles_flow.net")); });
 }
 
+// The columnar engine has terms of its own for recorded teleportation. Whether the walk teleports at all
+// is for the flow calculator to tell, and not for the flag: every node has a teleport flow with all flow
+// models, so the engine would charge for steps that these walks do not take.
+TEST_CASE("--columnar: --recorded-teleportation and --regularized have no effect where the walk does not teleport (#1194, #1196) [fast][core][mapeq]")
+{
+  checkOptionHasNoEffect("--recorded-teleportation", "--columnar --flow-model undirected", [](InfomapWrapper& im) { im.readInputData(repoPath("examples/networks/modular_w.net")); });
+  for (const char* model : { "undirdir", "outdirdir", "rawdir" }) {
+    for (const char* option : { "--recorded-teleportation", "--regularized" })
+      checkOptionHasNoEffect(option, std::string("--columnar --flow-model ") + model, [](InfomapWrapper& im) { im.readInputData(repoPath("examples/networks/modular_wd.net")); });
+  }
+}
+
 TEST_CASE("--recorded-teleportation has no effect under undirected flow, over several trials (#1188) [fast][core][mapeq]")
 {
   checkOptionHasNoEffect("--recorded-teleportation", "--flow-model undirected", [](InfomapWrapper& im) { im.readInputData(repoPath("examples/networks/ninetriangles.net")); });

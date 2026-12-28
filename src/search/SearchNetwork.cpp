@@ -326,6 +326,7 @@ void PartitionSearch::generateSubNetwork(InfoNode& parent, bool onlyLinkedNodes)
 
 void PartitionSearch::init()
 {
+  useIndexCodelengthOfObjective();
   initObjectiveForNetwork();
 
   // The codelength of the partition with one module, and not of the root alone, since

@@ -89,9 +89,12 @@ namespace {
   }
 
   // The objective that the input selects, or that another option does, may not have the term
-  // that an option adjusts.
+  // that an option adjusts. The columnar search adds the terms to each other instead.
   void warnAboutObjectiveOptions(const Config& config, bool objectiveHasParameters)
   {
+    if (config.columnarSearch)
+      return;
+
     if (!objectiveHasParameters) {
       // Worded from the objective, not from the input: the condition is which objective
       // initOptimizer selected, and state, multilayer and meta-data input are the common way to
@@ -110,6 +113,21 @@ namespace {
       // makes this a memory network does not enter the objective at all.
       Console::warn(0, "--meta-data takes precedence over higher-order input: the run optimizes the meta-data objective over state nodes, without the physical-node codebook of the higher-order map equation. The higher-order structure affects the network, not the objective.");
     }
+  }
+
+  // Options that the columnar search does not have, or that a run with it does not reach
+  void warnAboutColumnarOptions(const Config& config, bool haveInitialPartition, bool objectiveHasParameters)
+  {
+    if (!config.columnarSearch)
+      return;
+    if (config.preferredNumberOfLevels != 0)
+      Console::warn(0, "--preferred-number-of-levels has no effect with --columnar (the columnar up-build has no depth-preference bias); ignoring it.");
+    for (const char* option : { "core-loop-limit", "core-level-limit", "core-loop-codelength-threshold" })
+      warnIfGiven(config, option, "the columnar search has limits of its own");
+    // The stack cannot hold a tree without modules, so that is scored by the objective, which has
+    // the term for the number of modules added to it, but not the entropy correction
+    if (config.noInfomap && !haveInitialPartition && config.entropyBiasCorrection && !objectiveHasParameters)
+      Console::warn(0, "--entropy-corrected has no effect on this run: without an input partition, --no-infomap scores the partition with no modules, which the columnar engine leaves to the object-oriented objective, and that objective implements the entropy bias correction for the ordinary map equation only. The run reports the uncorrected codelength.");
   }
 
   void warnAboutFlowOptions(const Config& config)
@@ -182,6 +200,7 @@ void warnAboutDuplicateIds(const DuplicateClusterIds& duplicates, const Config& 
 void warnAboutOptionsNotApplied(const Config& config, const Network& network, bool haveInitialPartition, bool objectiveHasParameters)
 {
   warnAboutObjectiveOptions(config, objectiveHasParameters);
+  warnAboutColumnarOptions(config, haveInitialPartition, objectiveHasParameters);
   warnAboutFlowOptions(config);
   warnAboutTeleportationOptions(config);
   warnAboutMultilayerOptions(config, network);
@@ -195,6 +214,10 @@ void warnAboutLayerwiseStartNotApplied(const Config& config, bool haveFactoredLi
 {
   if (!config.multilayerLayerwiseStart || config.noInfomap)
     return;
+  if (config.columnarSearch) {
+    Console::warn(0, "--multilayer-layerwise-start has no effect on this run: the columnar search starts on all links.");
+    return;
+  }
   if (!haveFactoredLinks) {
     Console::warn(0, "--multilayer-layerwise-start has no effect on this run: the start within the layers is implemented for multilayer input with intra-layer links only that relax by node strength to all layers, with the directed or undirected flow model. It is not implemented with a relax limit, --multilayer-relax-to-self, --multilayer-relax-by-jsd, --weight-threshold, --inner-parallelization, --variable-markov-time, --lossy or state ids with wide gaps. The search starts on all links.");
     return;

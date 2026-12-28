@@ -238,7 +238,7 @@ public:
 
   const std::vector<double>& codelengths() const { return m_run.codelengths; }
 
-  double getIndexCodelength() const { return m_search.getIndexCodelength(); }
+  double getIndexCodelength() const { return m_search.getIndexCodelengthOfTree(); }
 
   double getModuleCodelength() const { return codelength() - getIndexCodelength(); }
 

@@ -52,6 +52,7 @@ struct RunResult {
   std::string bestStatistics; // The codelength and the modules of each level, as text
   NodePaths bestTree;
   bool bestTreeNeedsRestore = false; // No trial ran on the main instance
+  bool searchHasBestTree = false; // It was improved after the trials, and left in the search
 
   unsigned int numTrials() const noexcept { return static_cast<unsigned int>(trials.size()); }
 };

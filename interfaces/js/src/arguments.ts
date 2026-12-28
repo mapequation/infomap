@@ -93,6 +93,7 @@ export type Arguments = Partial<{
   multilayerRelaxByJsd: boolean;
   multilayerRelaxToSelf: boolean;
   multilayerLayerwiseStart: boolean;
+  nonRedundant: boolean;
   // accuracy
   seed: number;
   numTrials: number;
@@ -102,6 +103,7 @@ export type Arguments = Partial<{
   coreLoopCodelengthThreshold: number;
   tuneIterationRelativeThreshold: number;
   fastHierarchicalSolution: 1 | 2 | 3;
+  columnar: boolean;
   converge: boolean;
   preferModularSolution: boolean;
   numRandomMoves: number;
@@ -172,6 +174,7 @@ const optionNames: readonly string[] = [
   "multilayerRelaxByJsd",
   "multilayerRelaxToSelf",
   "multilayerLayerwiseStart",
+  "nonRedundant",
   "seed",
   "numTrials",
   "coreLoopLimit",
@@ -180,6 +183,7 @@ const optionNames: readonly string[] = [
   "coreLoopCodelengthThreshold",
   "tuneIterationRelativeThreshold",
   "fastHierarchicalSolution",
+  "columnar",
   "converge",
   "preferModularSolution",
   "numRandomMoves",
@@ -418,6 +422,9 @@ export default function argumentsToString(args: Arguments) {
   if (flagValue(args.multilayerLayerwiseStart, "multilayerLayerwiseStart"))
     result += " --multilayer-layerwise-start";
 
+  if (flagValue(args.nonRedundant, "nonRedundant"))
+    result += " --non-redundant";
+
   if (args.seed != null) result += " --seed " + integerText(args.seed, "seed");
 
   if (args.numTrials != null)
@@ -459,6 +466,8 @@ export default function argumentsToString(args: Arguments) {
       args.fastHierarchicalSolution,
       "fastHierarchicalSolution",
     );
+
+  if (flagValue(args.columnar, "columnar")) result += " --columnar";
 
   if (flagValue(args.converge, "converge")) result += " --converge";
 

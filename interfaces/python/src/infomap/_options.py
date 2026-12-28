@@ -240,6 +240,7 @@ _OPTION_TABLE = {
     "multilayer_relax_by_jsd": _OptionSpec("--multilayer-relax-by-jsd", "flag", False),
     "multilayer_relax_to_self": _OptionSpec("--multilayer-relax-to-self", "flag", False),
     "multilayer_layerwise_start": _OptionSpec("--multilayer-layerwise-start", "flag", False),
+    "non_redundant": _OptionSpec("--non-redundant", "flag", False),
     "directed": _OptionSpec("--directed", "directed", None, common=True),
     # accuracy
     "seed": _OptionSpec("--seed", "value", 123, domain=(0, None), common=True),
@@ -249,6 +250,7 @@ _OPTION_TABLE = {
     "tune_iteration_limit": _OptionSpec("--tune-iteration-limit", "value", None, domain=(0, None)),
     "core_loop_codelength_threshold": _OptionSpec("--core-loop-codelength-threshold", "value", 1e-10, domain=(0.0, None)),
     "tune_iteration_relative_threshold": _OptionSpec("--tune-iteration-relative-threshold", "value", 1e-05, domain=(0.0, None)),
+    "columnar": _OptionSpec("--columnar", "flag", False),
     "inner_parallelization": _OptionSpec("--inner-parallelization", "flag", False),
     "parallel_trials": _OptionSpec("--parallel-trials", "flag", False),
     "converge": _OptionSpec("--converge", "flag", False),
@@ -828,6 +830,20 @@ class Options(metaclass=_OptionsMeta):
         with a low relax rate, but can find a worse partition when the layers are
         strongly coupled. For multilayer input with intra-layer links only, relaxed by
         node strength without a relax limit.
+    non_redundant : bool, optional
+        Use the non-redundant code: a module's exit codebook excludes the module just
+        left (no impossible immediate re-entry) and the first visit after entering uses
+        a separate enter codebook (no impossible immediate exit). Scored by what that
+        code costs on the walk, the generative map equation: the sum of its codebooks'
+        cross-entropies against the flow they carry, which is an exact codelength, an
+        exact negative log-likelihood, and a function of the flow model. Runs on the
+        non-recursive columnar engine (implies --columnar). Supports undirected and
+        directed flow, recorded teleportation, and the composable objectives (metadata,
+        memory/state, multilayer, entropy bias, preferred number of modules), since the
+        non-redundant code restricts which walk steps are possible, independently of
+        which codebook a step is coded in. Cannot be combined with the lossy
+        (rate-distortion) objective, whose noise credit is derived against the standard
+        map equation.
     seed : int, optional
         Set the random number generator seed for reproducible results. Valid range: >=
         0. Default: 123.
@@ -842,8 +858,10 @@ class Options(metaclass=_OptionsMeta):
         to find larger structures. 0 means no limit. Valid range: >= 0. Engine default:
         0.
     tune_iteration_limit : int, optional
-        Limit the main iterations in the two-level partition algorithm. 0 means no
-        limit. Valid range: >= 0. Engine default: 0.
+        Limit the main tuning iterations: fine/coarse-tune sweeps in the two-level
+        partition algorithm, or interior-layer refinement sweeps in the columnar engine
+        (--columnar). 0 means no limit (run until convergence). Valid range: >= 0.
+        Engine default: 0.
     core_loop_codelength_threshold : float, optional
         Require at least this codelength improvement to accept a new solution in a core
         loop. Valid range: >= 0.0. Default: 1e-10.
@@ -853,17 +871,25 @@ class Options(metaclass=_OptionsMeta):
     fast_hierarchical_solution : int, optional
         Find top modules fast. Use 2 to keep all fast levels and 3 to skip the recursive
         part.
+    columnar : bool, optional
+        Experimental: use the columnar search, which builds the hierarchy from fine
+        building blocks and up and then tunes all its levels, instead of dividing the
+        network recursively. Works with every objective and with --two-level, and writes
+        the same kinds of output files. The number of tuning sweeps follows
+        --tune-iteration-limit (0 = until convergence).
     inner_parallelization : bool, optional
-        Experimental: use batched parallel node moves for coarse optimization.
-        Performance gains are workload-dependent, often require a relaxed
-        core-loop-codelength-threshold and low tune-iteration-limit, and may produce a
-        different partition than serial optimization.
+        Experimental: use several threads for the node moves inside a trial. May produce
+        a different partition than serial optimization. With --columnar it applies to
+        every option and type of network, and the partition does not depend on the
+        number of threads. Without --columnar it only batches the moves of the coarse
+        optimization, and gains are workload-dependent and often require a relaxed
+        core-loop-codelength-threshold and low tune-iteration-limit.
     parallel_trials : bool, optional
         Run independent trials in parallel with OpenMP. --num-trials remains the total
         number of trials; the number of parallel workers follows the OpenMP thread count
         (e.g. OMP_NUM_THREADS), clamped to --num-trials. Peak memory scales with the
-        worker count. Nested OpenMP and --inner-parallelization are disabled inside
-        workers.
+        worker count. A worker runs its trial on one thread; --inner-parallelization
+        then keeps its search with --columnar and is ignored without it.
     converge : bool, optional
         Treat the trial count as a cap and stop early once the best codelength has
         plateaued (no meaningful improvement over several consecutive trials). Runs
@@ -963,6 +989,7 @@ class Options(metaclass=_OptionsMeta):
     multilayer_relax_by_jsd: bool = False
     multilayer_relax_to_self: bool = False
     multilayer_layerwise_start: bool = False
+    non_redundant: bool = False
     # accuracy
     seed: int = 123
     num_trials: int = 1
@@ -972,6 +999,7 @@ class Options(metaclass=_OptionsMeta):
     core_loop_codelength_threshold: float = 1e-10
     tune_iteration_relative_threshold: float = 1e-05
     fast_hierarchical_solution: int | None = None
+    columnar: bool = False
     inner_parallelization: bool = False
     parallel_trials: bool = False
     converge: bool = False

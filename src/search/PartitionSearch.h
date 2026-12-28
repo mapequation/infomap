@@ -236,6 +236,16 @@ public:
   // The codelength of the tree
   double getHierarchicalCodelength() const noexcept { return m_hierarchicalCodelength; }
 
+  // The part of it for the root. The objective has it, except for a tree that is scored without it,
+  // as the columnar search does with codes and corrections that the objective does not have.
+  double getIndexCodelengthOfTree() const { return m_haveIndexCodelengthOfTree ? m_indexCodelengthOfTree : getIndexCodelength(); }
+  void setIndexCodelengthOfTree(double codelength) noexcept
+  {
+    m_indexCodelengthOfTree = codelength;
+    m_haveIndexCodelengthOfTree = true;
+  }
+  void useIndexCodelengthOfObjective() noexcept { m_haveIndexCodelengthOfTree = false; }
+
   // The codelength with all nodes in one module
   double getOneLevelCodelength() const noexcept { return m_oneLevelCodelength; }
 
@@ -484,6 +494,8 @@ private:
   // --- The codelength ---
   double m_oneLevelCodelength = 0.0;
   double m_hierarchicalCodelength = 0.0;
+  double m_indexCodelengthOfTree = 0.0;
+  bool m_haveIndexCodelengthOfTree = false;
   bool m_objectiveTermsAreForLeafNetwork = false;
 
   // --- The state of the search ---

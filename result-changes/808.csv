@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,output,"The config fingerprint has another value for every run, as it includes --columnar and --non-redundant.",,808

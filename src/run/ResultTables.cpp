@@ -56,7 +56,7 @@ ResultSummary resultSummary(const PartitionResult& result)
   summary.directed = !result.config().isUndirectedClustering();
 
   summary.codelength = partition.getHierarchicalCodelength();
-  summary.index_codelength = partition.getIndexCodelength();
+  summary.index_codelength = partition.getIndexCodelengthOfTree();
   summary.module_codelength = summary.codelength - summary.index_codelength;
   summary.one_level_codelength = partition.getOneLevelCodelength();
   summary.relative_codelength_savings = partition.relativeCodelengthSavings();

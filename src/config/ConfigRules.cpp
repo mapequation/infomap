@@ -138,10 +138,27 @@ namespace {
       throw std::runtime_error("--lossy does not support recorded teleportation or regularization");
     if (config.variableMarkovTime || config.markovTime != 1.0)
       throw std::runtime_error("--lossy does not support Markov time scaling");
+    // The rate-distortion trade-off is derived for the codebooks of the standard map equation,
+    // and the rate, the distortion and the noise modules are reported for that one.
+    if (config.nonRedundant)
+      throw std::runtime_error("--lossy cannot be combined with --non-redundant: the rate-distortion trade-off has not been derived for the non-redundant map equation");
 
     config.twoLevel = true;
   }
 #endif
+
+  void applyNonRedundantInteraction(Config& config)
+  {
+    if (!config.nonRedundant)
+      return;
+
+    // Only the columnar engine has the non-redundant code
+    config.columnarSearch = true;
+
+    // Every input and every objective but --lossy goes with it. The code restricts which steps of
+    // the walk are possible, not which codebook a step is coded in, so the corrections for memory,
+    // metadata, entropy bias and a preferred number of modules add up on top of it.
+  }
 
   void applyFingerprintOnlyOutputInteraction(Config& config)
   {
@@ -250,6 +267,7 @@ void applyConfigRules(Config& config)
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   applyAndValidateLossyInteraction(config);
 #endif
+  applyNonRedundantInteraction(config);
   applyThreadBudgetInteraction(config);
   validateRunReportOutput(config);
   normalizeOutputDirectory(config);

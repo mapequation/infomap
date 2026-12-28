@@ -10,6 +10,7 @@
 #ifndef RUN_SESSION_H_
 #define RUN_SESSION_H_
 
+#include "ColumnarRun.h"
 #include "RunResult.h"
 #include "RunThreads.h"
 #include "../output/OutputArtifacts.h"
@@ -98,11 +99,12 @@ private:
   void seedTrial(PartitionSearch& search, unsigned int trialIndex) const;
 
   void initTrialPartition(PartitionSearch& search) const;
-  void searchPartition(PartitionSearch& search) const;
+  // With the columnar search if there is one
+  void searchPartition(PartitionSearch& search, ColumnarSearch* columnar, unsigned int trialIndex) const;
   void logTrialResult(unsigned int trialIndex, double seconds) const;
   void keepBestTrial(unsigned int trialIndex, RunResult& result);
 
-  // The search of a thread that runs trials
+  // The searches of a thread that runs trials
   struct TrialWorker;
 
   RunResult runParallelTrials();
@@ -118,6 +120,7 @@ private:
   RunRecord& m_record;
   RunThreads m_threads;
   TimingRegistry m_timing;
+  std::unique_ptr<ColumnarRun> m_columnar; // With --columnar
 
   // The seed that the run was asked for. The settings hold the seed of a trial while it runs.
   const unsigned long m_baseSeed = m_config.seedToRandomNumberGenerator;

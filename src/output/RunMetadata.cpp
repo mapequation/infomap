@@ -167,6 +167,11 @@ nlohmann::ordered_json configJson(const Config& config)
   json["randomize_core_loop_limit"] = config.randomizeCoreLoopLimit;
   json["minimum_single_node_codelength_improvement"] = config.minimumSingleNodeCodelengthImprovement;
 
+  // The columnar engine is a different search, and the non-redundant code a different objective,
+  // so runs that differ only in these must not share a fingerprint
+  json["columnar"] = config.columnarSearch;
+  json["non_redundant"] = config.nonRedundant;
+
   return json;
 }
 

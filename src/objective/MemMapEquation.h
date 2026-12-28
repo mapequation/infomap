@@ -28,6 +28,8 @@ class MemMapEquation : public MapEquation<MemDeltaFlow> {
 public:
   using DeltaFlowDataType = MemDeltaFlow;
 
+  void init(const Config& config) override;
+
   void initNetwork(InfoNode& root) override;
 
   void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
@@ -102,6 +104,7 @@ private:
 
   std::vector<ModuleToMemNodes> m_physToModuleToMemNodes; // vector[physicalNodeID] sorted vector of {moduleID, #memNodes, sumFlow}
   unsigned int m_numPhysicalNodes = 0;
+  bool m_onlyLeafModulesHavePhysicalNodes = false;
 };
 
 } // namespace infomap

@@ -38,6 +38,7 @@ struct RunSession::TrialWorker {
   TrialWorker(const Config& config, RunControl& control) : search(config, control) {}
 
   PartitionSearch search;
+  std::unique_ptr<ColumnarSearch> columnar;
   bool haveLeafNetwork = false;
 };
 
@@ -80,7 +81,7 @@ private:
 // with the same codelength wins, so it does not depend on which one is done first.
 class RunSession::BestOfParallelTrials {
 public:
-  explicit BestOfParallelTrials(unsigned int numTrials)
+  BestOfParallelTrials(unsigned int numTrials, ColumnarRun* columnar) : m_columnar(columnar)
   {
     m_result.trials.resize(numTrials);
     m_result.bestTreeNeedsRestore = true;
@@ -99,12 +100,14 @@ public:
   // Keep the trial if it is the best so far. The tree is empty if the trial could not win when
   // it was listed. A chain of ties can have raised the best codelength since, and then it is
   // listed here.
-  void offer(unsigned int trialIndex, std::string statistics, NodePaths tree, PartitionSearch& search)
+  void offer(unsigned int trialIndex, std::string statistics, NodePaths tree, PartitionSearch& search, const ColumnarTrial& columnarTrial)
   {
     const auto codelength = m_result.trials[trialIndex].codelength;
     std::lock_guard<std::mutex> lock(m_mutex);
     const bool isBetter = codelength < m_result.bestCodelength - tolerance;
     const bool isEarlierTie = std::abs(codelength - m_result.bestCodelength) < tolerance && trialIndex < m_result.bestTrialIndex;
+    if (m_columnar != nullptr)
+      m_columnar->addTrial(columnarTrial, isBetter || isEarlierTie, m_result, [&] { return tree.empty() ? leafPaths(search) : tree; });
     if (!isBetter && !isEarlierTie)
       return;
     m_result.bestStatistics = std::move(statistics);
@@ -122,6 +125,7 @@ private:
   static constexpr double tolerance = 1e-10;
 
   std::mutex m_mutex;
+  ColumnarRun* m_columnar; // Remembers trees besides the best one
   RunResult m_result;
   // The codelength of the best trial, to read without the lock
   std::atomic<double> m_bestCodelength { std::numeric_limits<double>::infinity() };
@@ -130,7 +134,7 @@ private:
 RunResult RunSession::runParallelTrials()
 {
   const unsigned int numTrials = m_config.numTrials;
-  BestOfParallelTrials best(numTrials);
+  BestOfParallelTrials best(numTrials, m_columnar.get());
   FirstError firstError;
   m_record.codelengths.clear();
 
@@ -180,10 +184,14 @@ std::unique_ptr<RunSession::TrialWorker> RunSession::makeTrialWorker() const
   // It keeps the number of trials, which is in the names of the files it writes
   auto config = m_config;
   config.parallelTrials = false;
-  config.innerParallelization = false;
+  // Of the columnar search it changes the result, and not only the number of threads. There is one
+  // thread for it here.
+  config.innerParallelization = m_config.innerParallelization && m_columnar;
 
   auto worker = std::make_unique<TrialWorker>(config, m_control);
   worker->search.setFlowSumsToOne(m_flowSumsToOne);
+  if (m_columnar)
+    worker->columnar = m_columnar->makeSearch(worker->search);
   return worker;
 }
 
@@ -205,7 +213,7 @@ void RunSession::runParallelTrial(TrialWorker& worker, unsigned int trialIndex, 
     worker.haveLeafNetwork = true;
   }
   initTrialPartition(search);
-  searchPartition(search);
+  searchPartition(search, worker.columnar.get(), trialIndex);
   search.root().sortChildrenOnFlow();
 
   std::ostringstream statistics;
@@ -213,13 +221,15 @@ void RunSession::runParallelTrial(TrialWorker& worker, unsigned int trialIndex, 
   printPerLevelCodelength(levels, statistics);
   const auto numLevels = static_cast<unsigned int>(levels.size());
   const auto codelength = search.getHierarchicalCodelength();
-  auto tree = best.canWin(codelength) ? leafPaths(search) : NodePaths();
+  const auto columnarTrial = m_columnar ? m_columnar->describe(trialIndex, codelength, numLevels, *worker.columnar) : ColumnarTrial();
+  const bool mayNeedTree = best.canWin(codelength) || (m_columnar && m_columnar->mayKeepTree(columnarTrial));
+  auto tree = mayNeedTree ? leafPaths(search) : NodePaths();
   best.setTrial(trialIndex, { trialSeed(trialIndex), codelength, search.numTopModules(), numLevels, threadNumber, timer.getElapsedTimeInSec() });
 
   if (m_config.printAllTrials)
     writeParallelTrial(search, trialIndex);
 
-  best.offer(trialIndex, statistics.str(), std::move(tree), search);
+  best.offer(trialIndex, statistics.str(), std::move(tree), search, columnarTrial);
 }
 
 void RunSession::writeParallelTrial(PartitionSearch& search, unsigned int trialIndex)

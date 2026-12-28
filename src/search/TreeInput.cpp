@@ -272,6 +272,7 @@ void PartitionSearch::initTreeInput(const TreePaths& paths, bool hard, const cha
 void PartitionSearch::initTree(const NodePaths& tree)
 {
   Log(4) << "Init tree... ";
+  useIndexCodelengthOfObjective();
   const auto maxDepth = maxDepthOf(tree);
   if (maxDepth == 2 || m_config.twoLevel) {
     initPartition(resolvePartition(*this, topModulesOf(tree)).modules);

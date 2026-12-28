@@ -44,7 +44,7 @@ void initPartitionFromFile(infomap::InfomapBase& im, const std::string& filename
   im.m_search.initPartition(clusterMap, modules, hard);
 }
 
-using infomap::InfomapWrapper;
+using InfomapWrapper = infomap::test::InfomapWithTestEngine;
 using infomap::InfoNode;
 using infomap::NodePtr;
 

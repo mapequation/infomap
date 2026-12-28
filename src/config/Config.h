@@ -156,6 +156,16 @@ struct Config {
   double minimumRelativeTuneIterationImprovement = 1e-5;
   bool onlySuperModules = false;
   unsigned int fastHierarchicalSolution = 0;
+  // Use the columnar engine (--columnar), which builds the hierarchy from fine building blocks and
+  // up, and tunes it as a whole, instead of dividing the network recursively
+  bool columnarSearch = false;
+  // The non-redundant code on the columnar engine: the exit codebook of a module
+  // excludes the module just left (no impossible immediate re-entry) and the first
+  // visit after entering uses a separate enter codebook (no impossible immediate
+  // exit). Only the columnar engine has it, so it implies --columnar. Composes with every objective
+  // correction and with higher-order input: the code restricts which walk steps are
+  // possible, not which codebook a step is coded in.
+  bool nonRedundant = false;
   bool preferModularSolution = false;
   bool innerParallelization = false;
   bool parallelTrials = false;
