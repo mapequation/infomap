@@ -901,8 +901,8 @@ TEST_CASE("Timing report counts the threads a run started [fast][core][lifecycle
   // threads_used is the largest OpenMP team the run started, not the number of
   // trial workers (#1145). A single trial still runs coarse-tune and its
   // recursive partition on the whole budget; a two-level run without tuning or
-  // --inner-parallelization starts no team; parallel trials start one worker per
-  // trial, up to the budget. A search on fewer than 300 nodes starts no team either.
+  // --inner-parallelization starts no team; parallel trials share a team of the whole
+  // budget, where a thread without a trial helps with the others. A search on fewer than 300 nodes starts no team either.
   const std::string path = "run_report_threads_used.json";
   const auto threadsUsed = [&path](const std::string& flags, unsigned int numTriangles = 100) {
     removeFiles({ path });
@@ -929,7 +929,7 @@ TEST_CASE("Timing report counts the threads a run started [fast][core][lifecycle
   CHECK(threadsUsed("--num-trials 1 --num-threads 3 --two-level") == 3);
   CHECK(threadsUsed("--num-trials 1 --num-threads 3 --two-level --tune-iteration-limit 1") == 1);
   CHECK(threadsUsed("--num-trials 1 --num-threads 3 --two-level --tune-iteration-limit 1 --inner-parallelization") == 1); // below the size threshold
-  CHECK(threadsUsed("--num-trials 2 --num-threads 3 --parallel-trials") == 2);
+  CHECK(threadsUsed("--num-trials 2 --num-threads 3 --parallel-trials") == 3);
   CHECK(threadsUsed("--num-trials 1 --num-threads 1") == 1);
 
   // The Runtime line printed the size of a default OpenMP team, which is not the
@@ -1018,7 +1018,7 @@ TEST_CASE("Parallel trials are invariant to worker count [fast][core][lifecycle]
 #endif
 }
 
-TEST_CASE("Parallel trial workers reset between strided trials [fast][core][lifecycle][openmp]")
+TEST_CASE("Parallel trial workers reset between trials [fast][core][lifecycle][openmp]")
 {
 #ifdef _OPENMP
   InfomapWrapper im("--silent --seed 7 --num-trials 8 --parallel-trials --two-level --no-file-output");
@@ -1035,11 +1035,11 @@ TEST_CASE("Parallel trial workers reset between strided trials [fast][core][life
 #endif
 }
 
-// A worker builds its leaf network once and resets it between strided trials (#996). Under a
+// A worker builds its leaf network once and resets it between trials (#996). Under a
 // hard partition each trial swaps the collapsed hard modules in as the leaf network and back
 // out at the end, so the reset must still hand every trial the original leaves: one worker
 // running all eight trials must match a fresh run of each trial's seed.
-TEST_CASE("Parallel trial workers reset between strided trials under a hard partition [fast][core][lifecycle][openmp]")
+TEST_CASE("Parallel trial workers reset between trials under a hard partition [fast][core][lifecycle][openmp]")
 {
 #ifdef _OPENMP
   const std::map<unsigned int, unsigned int> partition { { 1, 1 }, { 2, 1 }, { 3, 1 }, { 4, 2 }, { 5, 2 }, { 6, 2 }, { 7, 3 }, { 8, 3 }, { 9, 3 } };

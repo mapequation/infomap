@@ -135,13 +135,14 @@ void SubModuleSearch::searchInParallel(const std::vector<InfoNode*>& modules, co
   }
 }
 
-// The recursive search has a task for each module. If one of them holds much of the network, the
-// other threads run out of modules long before that task is done.
+// The recursive search has a task for each module, and with parallel trials each trial has a
+// thread. If one module holds much of the network, or the last trials are fewer than the threads,
+// the other threads run out of work long before that is done.
 bool SubModuleSearch::hasIdleThreads() const
 {
 #ifdef _OPENMP
   constexpr unsigned int minNodes = 1000;
-  return !m_search.isMainSearch() && m_search.numLeafNodes() >= minNodes && omp_get_num_threads() > 1;
+  return m_search.numLeafNodes() >= minNodes && omp_get_num_threads() > 1;
 #else
   return false;
 #endif

@@ -98,7 +98,8 @@ and fighting every other job on the node.
 
 `parallel_trials=True` runs independent trials concurrently using OpenMP.
 Infomap clamps the number of concurrent workers to `min(num_trials, OpenMP
-thread count)`, which `num_threads` sets. Peak memory scales with the worker
+thread count)`, which `num_threads` sets. Threads without a trial of their own help
+with the trials still running. Peak memory scales with the worker
 count, so check your memory allocation if you raise thread counts significantly. (The
 {doc}`benchmark-performance <../examples/benchmark-performance>`
 notebook has run-time and memory scaling curves to help plan allocations.)
