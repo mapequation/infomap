@@ -19,6 +19,7 @@
 #include "../flow/FlowCalculator.h"
 #include "../core/iterators/InfomapIterator.h"
 #include "../utils/InfomapError.h"
+#include "../output/OutputPlan.h"
 #include "../output/PerLevelCodelength.h"
 #include "../output/RunMetadata.h"
 #include "../network/Network.h"
@@ -160,7 +161,7 @@ RunResult RunSession::findBestPartition()
   }
   if (m_columnar && m_columnar->improveBest(result, trialSeed(0)) && !m_config.noFinalOutput) {
     auto timer = m_timing.scope("output_s");
-    writeResultArtifacts(partitionResult());
+    writeBestTrial();
   }
   result.network = m_networkSize;
   result.threads = m_threads.budget();
@@ -456,7 +457,7 @@ void RunSession::runTrial(RunResult& result)
   result.trials.push_back({ trialSeed(trialIndex), m_search.getHierarchicalCodelength(), m_search.numTopModules(), numLevels, 0, timer.getElapsedTimeInSec() });
   m_record.codelengths.push_back(m_search.getHierarchicalCodelength());
 
-  if (m_config.printAllTrials && m_config.numTrials > 1) {
+  if (writesAllTrials(m_config)) {
     auto outputTimer = m_timing.scope("output_s");
     writeResultArtifacts(partitionResult(), m_config.trialOffset + trialIndex + 1);
   }
@@ -534,7 +535,7 @@ void RunSession::keepBestTrial(unsigned int trialIndex, RunResult& result)
   m_search.root().sortChildrenOnFlow();
   auto outputTimer = m_timing.scope("output_s");
   if (!m_config.noFinalOutput)
-    writeResultArtifacts(partitionResult());
+    writeBestTrial();
   if (m_config.numTrials > 1)
     result.bestTree = leafPaths(m_search);
 }
@@ -558,8 +559,16 @@ void RunSession::restoreBestTrial(const RunResult& result)
   }
   if (!m_config.noFinalOutput) {
     auto outputTimer = m_timing.scope("output_s");
-    writeResultArtifacts(partitionResult()); // Again, for the total time in the header
+    writeBestTrial(); // Again, for the total time in the header
   }
+}
+
+void RunSession::writeBestTrial()
+{
+  auto best = partitionResult();
+  best.replacesOwnFiles = m_haveWrittenBestTrial;
+  m_haveWrittenBestTrial = true;
+  writeResultArtifacts(best);
 }
 
 } // namespace infomap

@@ -143,17 +143,15 @@ namespace {
   }
 
   // Write the best tree for infomap.merge to read, under a name with the number of the trial,
-  // also when --print-all-trials is off. With that option the file may be there already.
+  // also when --print-all-trials is off. With that option the run has written the file already.
   // Returns its path as the trial results give it.
-  std::string writeBestTree(const PartitionResult& best, const std::string& basename, bool states, TimingRegistry& timing)
+  std::string writeBestTree(PartitionResult best, const std::string& basename, bool states, TimingRegistry& timing)
   {
-    const auto& config = best.config();
     const auto path = outputFilename(basename, outputFormat(OutputKind::Tree).partitionFile(states));
-    if (config.overwriteOutput() || !pathExists(path)) {
-      auto outputTimer = timing.scope("output_s");
-      writeTree(best, path, states);
-    }
-    return relativeToResultsFile(path, config.trialResultsPath);
+    best.replacesOwnFiles = writesAllTrials(best.config());
+    auto outputTimer = timing.scope("output_s");
+    writeTree(best, path, states);
+    return relativeToResultsFile(path, best.config().trialResultsPath);
   }
 
   void writeTrialResults(const RunResult& result, const PartitionResult& best, TimingRegistry& timing)
