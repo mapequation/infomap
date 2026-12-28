@@ -14,7 +14,7 @@
 #include "../core/ColumnarIds.h"
 #include "../core/ColumnarLevel.h"
 #include "../core/ColumnarTeleportSums.h"
-#include "../objective/ColumnarCorrections.h"
+#include "../objective/ColumnarCorrection.h"
 #include "../objective/ColumnarMapEquation.h"
 
 #include <cstddef>
@@ -25,13 +25,9 @@
 
 namespace infomap {
 
-namespace columnar {
-
-  // The least gain that counts as an improvement. The default that Config has for the
-  // object-oriented engine, whose options do not apply here.
-  constexpr double kMinImprovement = 1e-10;
-
-} // namespace columnar
+// The least gain that counts as an improvement. The default that Config has for the
+// object-oriented engine, whose options do not apply here.
+constexpr double kMinImprovement = 1e-10;
 
 /**
  * The search of the columnar engine: the problem (leaf network, flow model,
@@ -253,7 +249,7 @@ private:
 
   // What one thread writes while it prices a unit's moves (moveLoopWith).
   struct MoveScratch {
-    columnar::MoveCandidates candidates;
+    MoveCandidates candidates;
     IdVector<double> deltas; // per candidate: the change of the codelength, or its bound
     IdVector<double> corrDeltas; // per correction and candidate: its moveDelta
     IdVector<int> proposed; // modules a correction adds (proposeMoveTargets)
@@ -330,7 +326,7 @@ private:
   }
 
   IdVector<int> m_module; // unit -> module id
-  IdVector<columnar::ModuleFlow> m_moduleFlow; // enter and exit are TOTAL rates
+  IdVector<ModuleFlow> m_moduleFlow; // enter and exit are TOTAL rates
   // Supplies the recorded-teleport flow between a unit and a module, which a move
   // subtracts alongside the link flow.
   TeleportSums m_tele;
@@ -338,11 +334,10 @@ private:
   IdVector<int> m_emptyModules;
 
   // Running base-map-equation terms for the current active level.
-  double m_enterFlow = 0.0;
+  IndexFlow m_index;
   double m_enter_log_enter = 0.0;
   double m_exit_log_exit = 0.0;
   double m_flow_log_flow = 0.0;
-  double m_enterFlow_log_enterFlow = 0.0;
   double m_nodeFlow_log_nodeFlow = 0.0; // over the current level's units
   double m_codelength = 0.0;
 
@@ -354,7 +349,7 @@ private:
   // consolidate the next level exactly as the pass itself would (see adoptPass1State).
   struct Pass1State {
     IdVector<int> module;
-    IdVector<columnar::ModuleFlow> moduleFlow;
+    IdVector<ModuleFlow> moduleFlow;
     TeleportSums tele;
     IdVector<int> mMembers;
     double codelength = 0.0;

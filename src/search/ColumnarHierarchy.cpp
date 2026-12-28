@@ -13,6 +13,9 @@
 
 #include "ColumnarHierarchy.h"
 #include "../core/ColumnarTeleportSums.h"
+#include "../objective/ColumnarMapEquation.h"
+#include "../objective/PreferredModulesCorrection.h"
+#include "../objective/StackCodelength.h"
 #include "../core/ColumnarIds.h"
 #include "../core/InfoNode.h"
 #include "../utils/infomath.h"
@@ -40,8 +43,6 @@ namespace {
     return x ^ (x >> 31);
   }
 } // namespace
-
-using namespace columnar;
 
 namespace {
 
@@ -1440,7 +1441,7 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
   const IdVector<int> oldAC = aC; // copies: setModules replaces both
   const IdVector<int> oldAP = aP;
   const int oldK = m_stack.size(k + 1);
-  columnar::StackBreakdown before, after;
+  StackBreakdown before, after;
   if (m_scoreCache)
     before = scoredStack().breakdown;
   else
@@ -1464,9 +1465,9 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
   bool anyBetter = false;
   int numWorse = 0;
   for (int G = 0; G < numGP; ++G) {
-    if (delta[G] < -columnar::kMinImprovement)
+    if (delta[G] < -kMinImprovement)
       anyBetter = true;
-    else if (delta[G] > columnar::kMinImprovement) {
+    else if (delta[G] > kMinImprovement) {
       keep[G] = 0;
       ++numWorse;
     }
@@ -2007,10 +2008,9 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
 
 double ColumnarHierarchy::scoreStack(const ColumnarStack& stack, StackBreakdown* breakdown) const
 {
-  const StackTerms terms = buildStackTerms(stack, m_search.exitNetworkFlow());
   if (breakdown != nullptr)
-    prepareBreakdown(terms, *breakdown);
-  const double base = m_nonRedundant ? scoreStackLhat(terms, breakdown) : scoreStackBase(terms, breakdown);
+    *breakdown = StackBreakdown(stack);
+  const double base = m_nonRedundant ? nonRedundantCodelengthOf(stack, m_search.exitNetworkFlow(), breakdown) : codelengthOf(stack, breakdown);
   return base + objectiveCorrection(stack, breakdown);
 }
 
@@ -2039,11 +2039,9 @@ double ColumnarHierarchy::dissolveUnprofitableLevels(bool gainOnly)
   bool keepTopModules = false;
   double corrGainPerNode = 0.0;
   for (const auto& c : corrections()) {
-    keepTopModules = keepTopModules || c->keepsTopModules();
+    keepTopModules = keepTopModules || c->chargesTopLevelOnly();
     corrGainPerNode += c->dissolveGainPerInternalNode();
   }
-
-  const StackTerms t = buildStackTerms(m_stack, m_search.exitNetworkFlow());
 
   // Module-tree over root (id 0) + every module (id offset[k] + m). A leaf module
   // (k == 1) is a leaf of THIS tree; only modules-of-modules (k >= 2) and the root
@@ -2063,7 +2061,7 @@ double ColumnarHierarchy::dissolveUnprofitableLevels(bool gainOnly)
   IdVector<int> offset(top + 2, 0);
   offset[1] = 1; // root is id 0
   for (int k = 1; k <= top; ++k)
-    offset[k + 1] = offset[k] + t.level(k).n;
+    offset[k + 1] = offset[k] + m_stack.level(k).n;
   const int N = offset[top + 1];
 
   IdVector<int> parent(N, -1);
@@ -2084,11 +2082,11 @@ double ColumnarHierarchy::dissolveUnprofitableLevels(bool gainOnly)
   // The root's exit stays 0: the base index term never reads it (scoreStackBase),
   // and this pass prices exactly the base module-of-modules terms.
   for (int k = 1; k <= top; ++k) {
-    const int n = t.level(k).n;
+    const int n = m_stack.level(k).n;
     for (int m = 0; m < n; ++m) {
       const int id = offset[k] + m;
-      nodeEnter[id] = t.enter(k, m);
-      nodeExit[id] = t.exit(k, m);
+      nodeEnter[id] = m_stack.level(k).enter[m];
+      nodeExit[id] = m_stack.level(k).exit[m];
       const int par = (k == top) ? 0 : offset[k + 1] + m_stack.parent(k, m);
       parent[id] = par;
       children[par].push_back(id);
@@ -2108,7 +2106,7 @@ double ColumnarHierarchy::dissolveUnprofitableLevels(bool gainOnly)
   };
   // Whether m owns an exit codeword. It does not when it is its parent's only child
   // all the way up to the root, and the entropy bias then counts one free parameter
-  // less for it (BiasedEntropyCorrection::hierarchicalCorrection: "every level of
+  // less for it (EntropyBiasCorrection::termOf: "every level of
   // size one"). Removing such an m saves nothing on that term -- its children keep
   // exactly the exit codewords they had -- so a flat per-node gain over-predicted
   // there. The one shape where it matters is a sole top module, whose base gain is 0
@@ -2208,7 +2206,7 @@ double ColumnarHierarchy::dissolveUnprofitableLevels(bool gainOnly)
   // per child, one less without an exit codeword). Dissolved nodes are NaN.
   m_dissolveOffset = offset;
   m_dissolveTerm.assign(N, std::numeric_limits<double>::quiet_NaN());
-  for (int m = 0; m < t.level(1).n; ++m)
+  for (int m = 0; m < m_stack.level(1).n; ++m)
     m_dissolveTerm[offset[1] + m] = breakdown.moduleTerm[1][m];
   auto nodeCharge = [&](int p, bool hasExit) {
     double charge = 0.0;
@@ -2224,12 +2222,10 @@ double ColumnarHierarchy::dissolveUnprofitableLevels(bool gainOnly)
   // penalty).
   double keptRootCharge = 0.0;
   if (keepTopModules) {
-    const ColumnarStackView view = stackView(m_stack);
     for (const auto& c : corrections())
-      if (c->keepsTopModules()) {
-        StackBreakdown own;
-        prepareBreakdown(t, own);
-        c->hierarchicalCorrection(view, &own);
+      if (c->chargesTopLevelOnly()) {
+        StackBreakdown own(m_stack);
+        c->termOf(m_stack, &own);
         keptRootCharge += own.rootTerm;
       }
   }
@@ -2239,7 +2235,7 @@ double ColumnarHierarchy::dissolveUnprofitableLevels(bool gainOnly)
   // parent chain to the root. Coarsest-first (root side first), root excluded. A
   // leaf module is never dissolved, and a dissolved module's children were
   // re-parented, so every chain runs through live nodes only.
-  const int nLeaves = t.leaves.n;
+  const int nLeaves = m_stack.size(0);
   m_dissolvedPaths.assign(nLeaves, {});
   IdVector<int> chain;
   for (int i = 0; i < nLeaves; ++i) {
@@ -2275,11 +2271,10 @@ double ColumnarHierarchy::objectiveCorrection(const ColumnarStack& stack, StackB
 {
   if (corrections().empty() || stack.numLevels() == 0)
     return 0.0;
-  const ColumnarStackView view = stackView(stack);
   double sum = 0.0;
   if (!m_scoreCache || stack.numLevels() < 2) {
     for (const auto& correction : corrections())
-      sum += correction->hierarchicalCorrection(view, breakdown);
+      sum += correction->termOf(stack, breakdown);
     return sum;
   }
   // Inside refineHierarchy's sweeps: reuse what a leaf-partition-only correction
@@ -2288,7 +2283,7 @@ double ColumnarHierarchy::objectiveCorrection(const ColumnarStack& stack, StackB
   for (std::size_t i = 0; i < corrections().size(); ++i) {
     const ColumnarCorrection& correction = *corrections()[i];
     if (!correction.readsLeafPartitionOnly()) {
-      sum += correction.hierarchicalCorrection(view, breakdown);
+      sum += correction.termOf(stack, breakdown);
       continue;
     }
     CorrectionScore& score = m_correctionScores[i];
@@ -2300,11 +2295,11 @@ double ColumnarHierarchy::objectiveCorrection(const ColumnarStack& stack, StackB
         StackBreakdown own;
         own.moduleTerm.resize(2);
         own.moduleTerm[1].assign(stack.size(1), 0.0);
-        score.value = correction.hierarchicalCorrection(view, &own);
+        score.value = correction.termOf(stack, &own);
         score.level1 = std::move(own.moduleTerm[1]);
         score.root = own.rootTerm;
       } else {
-        score.value = correction.hierarchicalCorrection(view, nullptr);
+        score.value = correction.termOf(stack, nullptr);
       }
     }
     sum += score.value;

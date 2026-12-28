@@ -22,7 +22,7 @@ namespace {
   double sum(Range<const double*> values) { return std::accumulate(values.begin(), values.end(), 0.0); }
 
   // The outgoing links of each group, in the order their targets first appear among its units
-  void gatherLinks(const ColumnarLevel& base, const IdVector<int>& group, const columnar::Groups& unitsOf, ColumnarLevel& groups)
+  void gatherLinks(const ColumnarLevel& base, const IdVector<int>& group, const Groups& unitsOf, ColumnarLevel& groups)
   {
     const int numGroups = unitsOf.size();
     groups.outStart.assign(numGroups + 1, 0);
@@ -50,7 +50,7 @@ namespace {
   }
 
   // The layers of each group with their teleportation, in the order they first appear
-  void gatherLayers(const ColumnarLevel& base, const columnar::Groups& unitsOf, int numLayers, ColumnarLevel& groups)
+  void gatherLayers(const ColumnarLevel& base, const Groups& unitsOf, int numLayers, ColumnarLevel& groups)
   {
     groups.layerStart.clear();
     groups.layerId.clear();
@@ -161,7 +161,7 @@ ColumnarLevel ColumnarBoundaryFlow::aggregate(const ColumnarLevel& base, const I
 void ColumnarBoundaryFlow::aggregateLinksAndLayers(const ColumnarLevel& base, const IdVector<int>& group, int numGroups, ColumnarLevel& groups) const
 {
   assert(static_cast<int>(group.size()) == base.n);
-  const columnar::Groups unitsOf(group, numGroups);
+  const Groups unitsOf(group, numGroups);
   gatherLinks(base, group, unitsOf, groups);
   groups.fillIncomingLinks();
   gatherLayers(base, unitsOf, numLayers(), groups);
@@ -206,7 +206,6 @@ void ColumnarBoundaryFlow::addTeleportRates(ColumnarLevel& groups) const
 
 ColumnarLevel ColumnarBoundaryFlow::slice(const ColumnarLevel& base, const IdVector<int>& units, UnitFlow unitFlow, IdVector<int>& localId)
 {
-  using columnar::valuesAt;
   ColumnarLevel part;
   part.n = static_cast<int>(units.size());
   part.flow = valuesAt(unitFlow == UnitFlow::enters ? base.enter : base.flow, units);

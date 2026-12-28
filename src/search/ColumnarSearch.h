@@ -22,9 +22,7 @@ struct Config;
 class ColumnarHierarchy;
 class PartitionSearch;
 
-namespace columnar {
-  struct StackBreakdown;
-} // namespace columnar
+struct StackBreakdown;
 
 // What the columnar searches of a run read of the network. It is made once, and all trials
 // borrow it, also those that run in parallel: the leaf level is the largest allocation of a run.
@@ -136,7 +134,7 @@ private:
   double calcTreeCodelength();
   double calcTreeCodelengthWithObjective();
   ModulePaths modulePaths() const;
-  bool writeNodeCodelengths(const ColumnarHierarchy& stack, const columnar::StackBreakdown& breakdown, const std::vector<int>& padDepth, double& padCharge);
+  bool writeNodeCodelengths(const ColumnarHierarchy& stack, const StackBreakdown& breakdown, const std::vector<int>& padDepth, double& padCharge);
 
   PartitionSearch& m_search;
   const Config& m_config;

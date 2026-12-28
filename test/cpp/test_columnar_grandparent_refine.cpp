@@ -93,7 +93,7 @@ namespace {
 
   // Codelength change of every layer-(k+2) module G between two stacks that
   // differ only inside the grandparents: G's own term plus its children's terms.
-  IdVector<double> perGrandparentDelta(int k, const ColumnarStack& before, const columnar::StackBreakdown& b0, const ColumnarStack& after, const columnar::StackBreakdown& b1)
+  IdVector<double> perGrandparentDelta(int k, const ColumnarStack& before, const StackBreakdown& b0, const ColumnarStack& after, const StackBreakdown& b1)
   {
     IdVector<double> delta(static_cast<std::size_t>(before.size(k + 2)), 0.0);
     for (int G = 0; G < before.size(k + 2); ++G)
@@ -117,7 +117,7 @@ TEST_CASE("Columnar refine within grandparents: per-grandparent changes add up t
 
   for (int k = 0; k <= 1; ++k) {
     ColumnarStack& stack = hier.stack();
-    columnar::StackBreakdown b0, b1;
+    StackBreakdown b0, b1;
     const double L0 = hier.scoreStack(stack, &b0);
     const ColumnarStack before = stack;
 
@@ -159,7 +159,7 @@ TEST_CASE("Columnar refine within grandparents: no grandparent ends worse [fast]
   hier.buildFromBorrowedLevel(leaf, flow, 123);
   setScrambledStack(hier.stack());
 
-  columnar::StackBreakdown b0, b1;
+  StackBreakdown b0, b1;
   double L = hier.scoreStack(hier.stack(), &b0);
   const double start = L;
   const ColumnarStack before = hier.stack();
@@ -167,7 +167,7 @@ TEST_CASE("Columnar refine within grandparents: no grandparent ends worse [fast]
   CHECK(L < start);
   hier.scoreStack(hier.stack(), &b1);
   for (double d : perGrandparentDelta(0, before, b0, hier.stack(), b1))
-    CHECK(d <= columnar::kMinImprovement);
+    CHECK(d <= kMinImprovement);
   // The scrambled groups are put back together: every clique is one module.
   for (int c = 0; c < 16; ++c)
     for (int j = 1; j < 4; ++j)

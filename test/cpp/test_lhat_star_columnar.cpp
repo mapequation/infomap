@@ -1,5 +1,5 @@
 #include "TestUtils.h"
-#include "objective/ColumnarMapEquation.h"
+#include "objective/NonRedundantTerms.h"
 #include "config/Config.h"
 
 #include <cmath>
@@ -220,7 +220,7 @@ TEST_CASE("Lhat*/columnar: the per-module decomposition is the reported total [f
 {
   // PR #1015 made the per-module codelengths in .json/.ftree L*-aware, so they sum to
   // the L* headline instead of to the base map equation's. The same has to hold for
-  // Lhat*: every `total +=` in scoreStackLhat is paired with a charge() on the same
+  // Lhat*: every `total +=` in nonRedundantCodelengthOf is paired with a charge() on the same
   // expression, including the leaf-module share of H(p) and the root's own two terms.
   // Checked in memory, not from the file, because -o json rounds the per-module numbers.
   for (const std::string& flags : { std::string("--non-redundant --num-trials 5"),
@@ -239,18 +239,16 @@ TEST_CASE("Lhat*/columnar: the per-module decomposition is the reported total [f
 
 TEST_CASE("Lhat*/columnar: the closed-form node terms are the arithmetic the scorer uses [fast][core][non-redundant]")
 {
-  using namespace columnar;
-
-  // A pass-through node costs exactly 0: one child, so E == qEnter(self) and
+    // A pass-through node costs exactly 0: one child, so E == qEnter(self) and
   // D - qEnter(child) == qExit(self). Pinned directly on the kernels, because the
   // padding in ColumnarSearch::calcTreeCodelength() depends on it.
   const double qEn = 0.17, qEx = 0.23;
   const double E = qEn, D = qEx + qEn;
-  CHECK(lhatChildTerm(qEn, qEx, D) + lhatNodeTerm(qEn, qEx, E) == doctest::Approx(0.0).epsilon(1e-15));
+  CHECK(nonRedundantChild(qEn, qEx, D) + nonRedundantModule(qEn, qEx, E) == doctest::Approx(0.0).epsilon(1e-15));
 
   // A leaf module with no boundary is its own closed network: the within book names a
   // node out of p_a alone, so the term is -F + p lg p, i.e. H(p) rescaled.
-  CHECK(lhatLeafModule(1.0, 0.0, 0.0, -0.5) == doctest::Approx(0.5).epsilon(1e-15));
+  CHECK(nonRedundantLeafModule(1.0, 0.0, 0.0, -0.5) == doctest::Approx(0.5).epsilon(1e-15));
 
   // Unit goldens with qEnter != qExit, which is the only regime where the within
   // book's weight is visible at all. The last two are one-sided (qExit == 0, then
@@ -258,16 +256,16 @@ TEST_CASE("Lhat*/columnar: the closed-form node terms are the arithmetic the sco
   // swapping the two arguments is unmistakable. Computed from the closed form in
   // output/primer/rungs_models.py (leaf_term), itself verified against that module's
   // explicit directed kernel.
-  CHECK(lhatLeafModule(0.50, 0.10, 0.12, 0.90) == doctest::Approx(-0.991555894595).epsilon(1e-11));
-  CHECK(lhatLeafModule(0.40, 0.17, 0.23, 0.75) == doctest::Approx(-0.793685184862).epsilon(1e-11));
-  CHECK(lhatLeafModule(0.25, 0.05, 0.00, 0.40) == doctest::Approx(-0.900000000000).epsilon(1e-11));
-  CHECK(lhatLeafModule(0.30, 0.00, 0.08, 0.55) == doctest::Approx(-0.788944401824).epsilon(1e-11));
+  CHECK(nonRedundantLeafModule(0.50, 0.10, 0.12, 0.90) == doctest::Approx(-0.991555894595).epsilon(1e-11));
+  CHECK(nonRedundantLeafModule(0.40, 0.17, 0.23, 0.75) == doctest::Approx(-0.793685184862).epsilon(1e-11));
+  CHECK(nonRedundantLeafModule(0.25, 0.05, 0.00, 0.40) == doctest::Approx(-0.900000000000).epsilon(1e-11));
+  CHECK(nonRedundantLeafModule(0.30, 0.00, 0.08, 0.55) == doctest::Approx(-0.788944401824).epsilon(1e-11));
 
   // Lhat* consumes F at the uniform rate 1 and nothing else reads it, so the leaf term
   // is affine in F with slope -1 exactly. That is what lets MemCorrection substitute
   // the physical-node F unweighted: MemCorrection needs no per-module rate at all.
-  const double a = lhatLeafModule(0.4, 0.1, 0.12, -0.9);
-  const double b = lhatLeafModule(0.4, 0.1, 0.12, -0.4);
+  const double a = nonRedundantLeafModule(0.4, 0.1, 0.12, -0.9);
+  const double b = nonRedundantLeafModule(0.4, 0.1, 0.12, -0.4);
   CHECK(a - b == doctest::Approx(0.5).epsilon(1e-15));
 }
 

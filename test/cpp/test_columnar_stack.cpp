@@ -84,17 +84,17 @@ namespace {
 TEST_CASE("Renumbering gives the ids in use new ids in the order they first appear [fast][core][columnar-stack]")
 {
   const IdVector<int> ids { 4, 1, 4, 0, 1 };
-  const columnar::Renumbering newId(ids, 6);
+  const Renumbering newId(ids, 6);
   CHECK(newId.size() == 3);
   CHECK(newId.of(ids) == IdVector<int> { 0, 1, 0, 2, 1 });
   // Leaves in units 3, 0, 0 and 4
   CHECK(newId.of(ids, { 3, 0, 0, 4 }) == IdVector<int> { 2, 0, 0, 1 });
-  CHECK(columnar::Renumbering({}, 0).size() == 0);
+  CHECK(Renumbering({}, 0).size() == 0);
 }
 
 TEST_CASE("Groups list the units of each group in unit order [fast][core][columnar-stack]")
 {
-  const columnar::Groups groups({ 2, 0, 2, 3, 0 }, 4);
+  const Groups groups({ 2, 0, 2, 3, 0 }, 4);
   const auto units = [&](int group) { return IdVector<int>(groups[group].begin(), groups[group].end()); };
   CHECK(groups.size() == 4);
   CHECK(units(0) == IdVector<int> { 1, 4 });
@@ -102,7 +102,7 @@ TEST_CASE("Groups list the units of each group in unit order [fast][core][column
   CHECK(units(2) == IdVector<int> { 0, 2 });
   CHECK(units(3) == IdVector<int> { 3 });
   CHECK(groups.numUnits(2) == 2);
-  CHECK(columnar::Groups().size() == 0);
+  CHECK(Groups().size() == 0);
 }
 
 TEST_CASE("ColumnarStack builds levels as aggregates of the level below")

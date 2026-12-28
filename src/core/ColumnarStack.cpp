@@ -167,7 +167,7 @@ void ColumnarStack::removeLevel(int k)
   assert(k >= 1 && k <= topLevel() && topLevel() >= 2);
   aboutToChangeLevels();
   if (k < topLevel())
-    m_content.assign[k - 1] = columnar::valuesAt(assign(k), assign(k - 1));
+    m_content.assign[k - 1] = valuesAt(assign(k), assign(k - 1));
   // At the top the units of level k - 1 have no parents any more
   m_content.assign.erase(m_content.assign.begin() + std::min(k, topLevel() - 1));
   m_content.levels.erase(m_content.levels.begin() + k);
@@ -220,9 +220,9 @@ int ColumnarStack::removeEmptyModules(int k)
   }
   const int numEmpty = numModules - static_cast<int>(kept.size());
   if (numEmpty > 0) {
-    replaceAssign(k, columnar::valuesAt(newId, assign(k)));
+    replaceAssign(k, valuesAt(newId, assign(k)));
     if (k + 1 < topLevel())
-      replaceAssign(k + 1, columnar::valuesAt(assign(k + 1), kept));
+      replaceAssign(k + 1, valuesAt(assign(k + 1), kept));
   }
   return numEmpty;
 }

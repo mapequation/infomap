@@ -1,5 +1,9 @@
 #include "TestUtils.h"
-#include "objective/ColumnarCorrections.h"
+#include "objective/ColumnarMapEquation.h"
+#include "objective/MemCorrection.h"
+#include "objective/MetaCorrection.h"
+#include "objective/MoveCandidates.h"
+#include "objective/PhysicalFlows.h"
 
 #include <algorithm>
 #include <cmath>
@@ -51,7 +55,7 @@ namespace {
 
   Form tableForm(int numModules)
   {
-    const double limit = MemCorrection::kDenseLookupLimit;
+    const double limit = PhysicalFlows::maxArraySize;
     const int stride = static_cast<int>(limit / kNumPhys / numModules) + 1;
     return Form { stride, numModules * stride };
   }
@@ -77,7 +81,7 @@ TEST_CASE("MemCorrection gives the same move and merge deltas in the dense and t
   const int numModules = 60;
   const Form dense = denseForm(numModules);
   const Form table = tableForm(numModules);
-  const double limit = MemCorrection::kDenseLookupLimit;
+  const double limit = PhysicalFlows::maxArraySize;
   REQUIRE(static_cast<double>(dense.numModules) * kNumPhys <= limit);
   REQUIRE(static_cast<double>(table.numModules) * kNumPhys > limit);
 
@@ -197,7 +201,7 @@ TEST_CASE("MemCorrection prices all candidates of a visit as it prices them one 
 
     MemCorrection mem(physical, flow);
     mem.initMoveLoop(module, form.numModules);
-    infomap::columnar::MoveCandidates candidates;
+    infomap::MoveCandidates candidates;
     candidates.fit(form.numModules);
     IdVector<double> deltas(numModules + 1);
 
@@ -214,13 +218,13 @@ TEST_CASE("MemCorrection prices all candidates of a visit as it prices them one 
 
       MemCorrection::VisitCache visit;
       mem.moveDeltas(leaf, from, candidates, module, visit, deltas.data());
-      for (std::size_t i = 0; i < candidates.list.size(); ++i) {
-        const int to = candidates.list[i].module;
+      for (std::size_t i = 0; i < candidates.list().size(); ++i) {
+        const int to = candidates.list()[i].module;
         MemCorrection::VisitCache single;
         if (to != from)
           REQUIRE(deltas[i] == mem.moveDelta(leaf, from, to, single));
       }
-      const int to = candidates.list.front().module;
+      const int to = candidates.list().front().module;
       mem.applyMove(leaf, from, to);
       module[static_cast<std::size_t>(leaf)] = to;
     }
@@ -249,7 +253,7 @@ TEST_CASE("MemCorrection prices all candidates of a unit's visit as it prices th
     MemCorrection mem(physical, flow);
     mem.setUnits(leafToUnit, numUnits);
     mem.initMoveLoop(module, form.numModules);
-    infomap::columnar::MoveCandidates candidates;
+    infomap::MoveCandidates candidates;
     candidates.fit(form.numModules);
     IdVector<double> deltas(numModules + 1);
 
@@ -266,13 +270,13 @@ TEST_CASE("MemCorrection prices all candidates of a unit's visit as it prices th
 
       MemCorrection::VisitCache visit;
       mem.moveDeltas(unit, from, candidates, module, visit, deltas.data());
-      for (std::size_t i = 0; i < candidates.list.size(); ++i) {
-        const int to = candidates.list[i].module;
+      for (std::size_t i = 0; i < candidates.list().size(); ++i) {
+        const int to = candidates.list()[i].module;
         MemCorrection::VisitCache single;
         if (to != from)
           REQUIRE(std::abs(deltas[i] - mem.moveDelta(unit, from, to, single)) < 1e-14);
       }
-      const int to = candidates.list.front().module;
+      const int to = candidates.list().front().module;
       mem.applyMove(unit, from, to);
       module[static_cast<std::size_t>(unit)] = to;
     }
@@ -300,7 +304,7 @@ TEST_CASE("The lower bound of a metadata merge lies below the change")
 
 TEST_CASE("MoveCandidates sums the links per module and forgets them at the next visit")
 {
-  infomap::columnar::MoveCandidates candidates;
+  infomap::MoveCandidates candidates;
   candidates.fit(10);
   for (int visit = 0; visit < 2; ++visit) {
     candidates.start(4);
@@ -311,42 +315,38 @@ TEST_CASE("MoveCandidates sums the links per module and forgets them at the next
     candidates.finishLinked();
     candidates.add(3); // there already
     candidates.add(5);
-    REQUIRE(candidates.list.size() == 3);
-    CHECK(candidates.list[0].module == 7);
-    CHECK(candidates.list[0].exit == 9.0);
-    CHECK(candidates.list[0].enter == 4.0);
-    CHECK(candidates.list[1].module == 3);
-    CHECK(candidates.list[1].exit == 2.0);
-    CHECK(candidates.list[2].module == 5);
-    CHECK(candidates.slot[5] == 3);
-    CHECK(candidates.slot[0] == 0);
+    REQUIRE(candidates.list().size() == 3);
+    CHECK(candidates.list()[0].module == 7);
+    CHECK(candidates.list()[0].exit == 9.0);
+    CHECK(candidates.list()[0].enter == 4.0);
+    CHECK(candidates.list()[1].module == 3);
+    CHECK(candidates.list()[1].exit == 2.0);
+    CHECK(candidates.list()[2].module == 5);
+    CHECK(candidates.find(5) == 2);
+    CHECK(candidates.find(0) == -1);
   }
 }
 
 TEST_CASE("The lower bound of a move's codelength change lies below the change")
 {
-  using namespace columnar;
   std::mt19937 rng(1619);
   std::uniform_real_distribution<double> uniform(0.0, 1.0);
   int close = 0;
   for (int i = 0; i < 100000; ++i) {
     // From units much smaller than the modules to units of their size
     const double scale = std::pow(10.0, -5.0 * uniform(rng));
-    const double curFlow = 0.01 * scale * uniform(rng);
-    const double curEnter = curFlow * uniform(rng), curExit = curFlow * uniform(rng);
-    const ModuleFlow old(curFlow + 0.01 * uniform(rng), curEnter + 0.005 * uniform(rng), curExit + 0.005 * uniform(rng));
-    const ModuleFlow target(0.01 * uniform(rng), 0.005 * uniform(rng), 0.005 * uniform(rng));
-    const double most = std::min(curEnter, curExit);
-    const double deltaOld = most * uniform(rng);
-    const double deltaNew = std::min({ most * uniform(rng), target.enter, target.exit });
-    const double enterFlow = old.enter + target.enter + uniform(rng);
-    const double enterFlow_log_enterFlow = infomap::infomath::plogp(enterFlow);
-    const OldSideTerms oldSide = hoistOldSide(curEnter, curExit, curFlow, old, deltaOld);
-    const double oldSideDelta = (old.enterLogEnter - oldSide.plogpOldEnterAfter) + (old.exitLogExit - oldSide.plogpOldExitAfter) - (old.flowLogFlow - oldSide.plogpOldEFAfter);
+    const double flow = 0.01 * scale * uniform(rng);
+    const FlowRates unit { flow, flow * uniform(rng), flow * uniform(rng) };
+    const ModuleFlow old({ unit.flow + 0.01 * uniform(rng), unit.enter + 0.005 * uniform(rng), unit.exit + 0.005 * uniform(rng) });
+    const ModuleFlow target({ 0.01 * uniform(rng), 0.005 * uniform(rng), 0.005 * uniform(rng) });
+    const double most = std::min(unit.enter, unit.exit);
+    const LeavingUnit leaving(unit, old, most * uniform(rng));
+    const double between = std::min({ most * uniform(rng), target.enter, target.exit });
+    const IndexFlow index(old.enter + target.enter + uniform(rng));
 
-    const double exact = deltaCodelengthMovingNode(enterFlow, enterFlow_log_enterFlow, curEnter, curExit, curFlow, old, oldSide, target, deltaOld, deltaNew);
-    const double bound = deltaCodelengthLowerBound(enterFlow, enterFlow_log_enterFlow, curEnter, curExit, curFlow, oldSideDelta, target, deltaOld, deltaNew);
-    REQUIRE(bound <= exact + 0.1 * kBoundRounding);
+    const double exact = changeIfMoved(index, leaving, target, between);
+    const double bound = lowerBoundIfMoved(index, leaving, leaving.moduleChange(), target, between);
+    REQUIRE(bound <= exact + 0.1 * boundRounding);
     close += exact - bound < 1e-3 * std::abs(exact) + 1e-12;
   }
   CHECK(close > 50000); // a bound that turns nothing down would pass the first check

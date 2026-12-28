@@ -12,8 +12,7 @@
 
 #include "ColumnarTwoLevel.h"
 #include "../core/ColumnarStack.h"
-#include "../objective/ColumnarCorrections.h"
-#include "../objective/ColumnarMapEquation.h"
+#include "../objective/StackCodelength.h"
 
 #include <cstdint>
 #include <limits>
@@ -219,7 +218,7 @@ public:
   // per-leaf paths (toNodePaths returns them, and hasDissolvedResult() flags that
   // the caller must score/stamp the materialized tree rather than the stack). No
   // change to leaf modules, so mem/meta/lossy/regularized are untouched; the top
-  // modules stay under the |K - K_pref| bias (see ColumnarCorrection::keepsTopModules).
+  // modules stay under the |K - K_pref| bias (see ColumnarCorrection::chargesTopLevelOnly).
   // Returns the (never-greater) codelength of the dissolved tree from the pass's own
   // accounting -- exact for every objective but L*, whose module-of-modules term this
   // pass does not price -- or the stack's own codelength when nothing dissolves.
@@ -354,13 +353,13 @@ public:
   // objective. Reporting only (the search never asks for the breakdown, so it
   // pays no allocation): the console per-level table and -o json
   // modules[].codelength are stamped from this.
-  double codelengthBreakdownFromStack(columnar::StackBreakdown& breakdown) const { return scoreStack(m_stack, &breakdown); }
+  double codelengthBreakdownFromStack(StackBreakdown& breakdown) const { return scoreStack(m_stack, &breakdown); }
 
   // Codelength of ANY stack bound to this optimizer's leaf network, under its
   // objective (base map equation + corrections), without installing it: a
   // candidate partition is priced before the search decides to keep it.
   // `breakdown`, when non-null, also receives the per-node decomposition.
-  double scoreStack(const ColumnarStack& stack, columnar::StackBreakdown* breakdown = nullptr) const;
+  double scoreStack(const ColumnarStack& stack, StackBreakdown* breakdown = nullptr) const;
 
   // Codelength of the all-in-one-module partition under the ACTIVE objective,
   // corrections included. Not the same thing as PartitionSearch::getOneLevelCodelength(),
@@ -384,7 +383,7 @@ public:
     if (!step())
       return false;
     const double after = hierarchicalCodelengthFromStack();
-    if (after >= L - columnar::kMinImprovement)
+    if (after >= L - kMinImprovement)
       return false;
     attempt.keep();
     L = after;
@@ -535,7 +534,7 @@ private:
   struct ScoredStack {
     std::uint64_t version = 0;
     double total = 0.0;
-    columnar::StackBreakdown breakdown;
+    StackBreakdown breakdown;
   };
   const ScoredStack& scoredStack() const;
   mutable ScoredStack m_scored[2];
@@ -604,11 +603,7 @@ private:
   // Sum of the composable corrections' contributions to the codelength of
   // `stack` (0 for the base objective, i.e. no corrections). `breakdown`, when
   // non-null, also collects each correction's per-node split.
-  double objectiveCorrection(const ColumnarStack& stack, columnar::StackBreakdown* breakdown = nullptr) const;
-
-  // The view a correction prices `stack` through, under this optimizer's base
-  // objective.
-  ColumnarStackView stackView(const ColumnarStack& stack) const { return ColumnarStackView { stack }; }
+  double objectiveCorrection(const ColumnarStack& stack, StackBreakdown* breakdown = nullptr) const;
 
   ColumnarTwoLevel m_search;
   bool m_flatFirstBottom = false; // build the bottom with the full two-level pipeline (see setFlatFirstBottom)

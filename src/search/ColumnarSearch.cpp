@@ -14,7 +14,11 @@
 #include "SubPartition.h"
 #include "../config/Config.h"
 #include "../core/InfoNode.h"
-#include "../objective/ColumnarCorrections.h"
+#include "../objective/EntropyBiasCorrection.h"
+#include "../objective/LossyCorrection.h"
+#include "../objective/MemCorrection.h"
+#include "../objective/MetaCorrection.h"
+#include "../objective/PreferredModulesCorrection.h"
 #include "../utils/Console.h"
 #include "../utils/Log.h"
 #include "../utils/Random.h"
@@ -167,14 +171,14 @@ void ColumnarSearch::addCorrections(ColumnarHierarchy& stack) const
   // Composable objective corrections (default none => base map equation).
   // Biased entropy-bias: same total-degree divisor as BiasedMapEquation.
   if (m_config.entropyBiasCorrection)
-    stack.search().addCorrection(std::make_unique<BiasedEntropyCorrection>(m_config.entropyBiasCorrectionMultiplier, m_input.totalDegree));
+    stack.search().addCorrection(std::make_unique<EntropyBiasCorrection>(m_config.entropyBiasCorrectionMultiplier, m_input.totalDegree));
   // Preferred number of modules: |K - K_pref| move-loop bias, the
   // columnar analogue of BiasedMapEquation. Objective-agnostic (composes with
   // any of the objectives below). Attached to the top-level optimizer only; its
   // sliceForLeaves is a no-op, so sub-network refines optimize without it —
   // matching OO, which does not propagate preferredNumberOfModules downward.
   if (m_config.preferredNumberOfModules != 0)
-    stack.search().addCorrection(std::make_unique<PreferredModulesCorrection>(m_config.preferredNumberOfModules));
+    stack.search().addCorrection(std::make_unique<PreferredModulesCorrection>(static_cast<int>(m_config.preferredNumberOfModules)));
   // Metadata: one category per leaf (first dimension), flow-weighted by default
   // (unweighted uses a uniform 1/numNodes, matching MetaMapEquation).
   if (m_config.haveMetaData()) {
@@ -416,7 +420,7 @@ void ColumnarSearch::makeTree(const ColumnarHierarchy& stack)
 
   // The per-level table and modules[].codelength of the JSON output read the codelength of the
   // nodes, and initTree() scores them with the objective, or not at all if the tree is flat.
-  columnar::StackBreakdown breakdown;
+  StackBreakdown breakdown;
   stack.codelengthBreakdownFromStack(breakdown);
   double padCharge = 0.0;
   if (!writeNodeCodelengths(stack, breakdown, {}, padCharge))
@@ -775,7 +779,7 @@ double ColumnarSearch::calcTreeCodelengthWithObjective()
     return L;
   // --preferred-number-of-modules: both engines count K as the TOP modules
   // (calcTreeCodelengthCost is handed the root's child degree, and
-  // PreferredModulesCorrection::hierarchicalCorrection charges the stack's top
+  // PreferredModulesCorrection::termOf charges the stack's top
   // level). But only the biased map equation carries the term: the
   // memory, meta-data and lossy objectives return 0 from calcTreeCodelengthCost,
   // while the columnar stack composes the bias with every objective. Swap the
@@ -784,7 +788,7 @@ double ColumnarSearch::calcTreeCodelengthWithObjective()
   // the root -- the convention PreferredModulesCorrection uses when it does have a
   // stack to charge.
   const unsigned int numTopModules = m_search.root().childDegree();
-  const double penalty = PreferredModulesCorrection::costOf(static_cast<int>(numTopModules), m_config.preferredNumberOfModules);
+  const double penalty = PreferredModulesCorrection::costOf(static_cast<int>(numTopModules), static_cast<int>(m_config.preferredNumberOfModules));
   m_search.root().codelength += penalty;
   return L - m_search.calcTreeCodelengthCost(numTopModules) + penalty;
 }
@@ -848,7 +852,7 @@ double ColumnarSearch::calcTreeCodelength()
     Console::detail(1, "columnar eval: no module structure to score on the stack, using object-oriented codelength");
     return calcTreeCodelengthWithObjective();
   }
-  columnar::StackBreakdown breakdown;
+  StackBreakdown breakdown;
   const double L = stack.codelengthBreakdownFromStack(breakdown);
   double padCharge = 0.0;
   if (!writeNodeCodelengths(stack, breakdown, padDepth, padCharge)) {
@@ -866,7 +870,7 @@ double ColumnarSearch::calcTreeCodelength()
 }
 
 bool ColumnarSearch::writeNodeCodelengths(const ColumnarHierarchy& stack,
-                                          const columnar::StackBreakdown& breakdown,
+                                          const StackBreakdown& breakdown,
                                           const std::vector<int>& padDepth,
                                           double& padCharge)
 {
