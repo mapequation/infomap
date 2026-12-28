@@ -351,6 +351,20 @@ TEST_CASE("Cancelling a --parallel-trials run never terminates and surfaces Inte
   CHECK(outcome.rfind("wrong-type:", 0) != 0);
 }
 
+// The host asks for a stop through the handler only (Ctrl-C), so the trials have to call it too.
+// The first call is before the network is read.
+TEST_CASE("The interrupt handler stops a --parallel-trials run [fast][core][lifecycle][crash]")
+{
+  for (const std::string numThreads : { "1", "4" }) {
+    CAPTURE(numThreads);
+    InfomapWrapper im("--silent --seed 1 --num-trials 200 --parallel-trials --no-file-output --num-threads " + numThreads);
+    buildClusteredNetwork(im, 800);
+    int polls = 1;
+    im.setInterruptHandler(&interruptAfter, &polls);
+    CHECK_THROWS_AS(im.run(), infomap::InterruptionError);
+  }
+}
+
 TEST_CASE("Cancelling a recursive run from another thread never terminates [fast][core][lifecycle][crash]")
 {
   InfomapWrapper im("--silent --seed 1 --num-trials 1 --no-file-output");

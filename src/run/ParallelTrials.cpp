@@ -179,7 +179,6 @@ std::unique_ptr<PartitionSearch> RunSession::makeTrialWorker() const
   config.innerParallelization = false;
 
   auto worker = std::make_unique<PartitionSearch>(config, m_control);
-  worker->leaveInterruptHandler();
   worker->setFlowSumsToOne(m_flowSumsToOne);
   return worker;
 }
