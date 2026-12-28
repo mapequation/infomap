@@ -409,10 +409,10 @@ jobs:
       - name: Build the CLI and the Python, R and JavaScript packages
         run: |
           set -euo pipefail
-          make -j build-native OPENMP=0
+          make build-native OPENMP=0
           UV_SYSTEM_PYTHON=1 make dev-python-install OPENMP=0 PIP="uv pip" PYTHON_DEV_EXTRAS=
           make dev-r-install
-          make -j build-js
+          make build-js
 
       - name: Compare on the corpus
         run: |

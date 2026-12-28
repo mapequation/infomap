@@ -47,7 +47,7 @@ jobs:
 
       - name: Build JavaScript worker
         if: ${{ !inputs.run-tests }}
-        run: make -j build-js
+        run: make build-js
 
       - name: Run JavaScript verification
         if: inputs.run-tests

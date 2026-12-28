@@ -94,13 +94,14 @@ infomap_json_array(INFOMAP_OPENMP_COMPILE_FLAGS cmake_openmp_compile_flags)
 infomap_json_array(INFOMAP_LINK_FLAGS link_flags)
 infomap_json_array(INFOMAP_ENABLED_FEATURE_DEFINES enabled_feature_defines)
 
-find_program(CCACHE ccache)
-if(CCACHE)
-    message("-- Found Ccache: TRUE")
-    set(CMAKE_CXX_COMPILER_LAUNCHER ccache)
-else()
-    message("-- Found Ccache: FALSE")
+# The make targets always define the launcher, empty with USE_CCACHE=0.
+if(NOT DEFINED CMAKE_CXX_COMPILER_LAUNCHER)
+    find_program(CCACHE ccache)
+    if(CCACHE)
+        set(CMAKE_CXX_COMPILER_LAUNCHER "${CCACHE}")
+    endif()
 endif()
+message(STATUS "C++ compiler launcher: ${CMAKE_CXX_COMPILER_LAUNCHER}")
 
 # GCC + LTO: plain `ar`/`ranlib` strip the LTO bitcode from object files,
 # leaving an empty/broken static archive. Prefer the LTO-aware wrappers
@@ -257,6 +258,7 @@ if(BUILD_TESTING)
         endif()
         target_link_libraries(${target_name} PRIVATE infomap_core)
         add_dependencies(infomap_cpp_tests ${target_name})
+        set_property(GLOBAL APPEND PROPERTY INFOMAP_CPP_TEST_FILES "${source_file}")
         add_test(NAME ${target_name} COMMAND ${target_name})
         set_tests_properties(${target_name} PROPERTIES LABELS "${labels}")
     endfunction()
@@ -285,97 +287,34 @@ if(BUILD_TESTING)
     add_infomap_cpp_test(infomap_cpp_map_equation_invariants_tests test/cpp/test_map_equation_invariants.cpp "fast;core;mapeq")
     add_infomap_cpp_test(infomap_cpp_infomath_tests test/cpp/test_infomath.cpp "fast;core;utils")
 
-    add_test(
-        NAME print_json_parameters
-        COMMAND
-            "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_print_json_parameters.py"
-            "$<TARGET_FILE:infomap_cli>"
-    )
-    set_tests_properties(print_json_parameters PROPERTIES LABELS "fast;core;parser;cli")
+    # A test file that is not registered above would never run, without a word.
+    file(GLOB infomap_cpp_test_files CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "test/cpp/test_*.cpp")
+    get_property(infomap_registered_test_files GLOBAL PROPERTY INFOMAP_CPP_TEST_FILES)
+    list(REMOVE_ITEM infomap_cpp_test_files ${infomap_registered_test_files})
+    if(infomap_cpp_test_files)
+        message(FATAL_ERROR "No add_infomap_cpp_test() for: ${infomap_cpp_test_files}")
+    endif()
 
-    add_test(
-        NAME binding_defaults
-        COMMAND
-            "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_binding_defaults.py"
-            "$<TARGET_FILE:infomap_cli>"
-    )
-    set_tests_properties(binding_defaults PROPERTIES LABELS "fast;core;parser;cli")
+    # A test that runs a script in test/scripts on the CLI. The script gets the path
+    # to the binary and any further arguments. Exit code 77 means skipped.
+    function(add_infomap_script_test name script labels)
+        add_test(
+            NAME ${name}
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/${script}" "$<TARGET_FILE:infomap_cli>" ${ARGN}
+        )
+        set_tests_properties(${name} PROPERTIES LABELS "${labels}" SKIP_RETURN_CODE 77)
+    endfunction()
 
-    add_test(
-        NAME shell_completion
-        COMMAND
-            "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_shell_completion.py"
-            "$<TARGET_FILE:infomap_cli>"
-    )
-    set_tests_properties(shell_completion PROPERTIES LABELS "fast;core;parser;cli")
-
-    add_test(
-        NAME interrupted_artifact
-        COMMAND
-            "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_interrupted_artifact.py"
-            "$<TARGET_FILE:infomap_cli>"
-    )
-    # 77 = skipped: the script needs POSIX signal delivery, which Windows does not have.
-    set_tests_properties(interrupted_artifact PROPERTIES LABELS "core;cli;crash" SKIP_RETURN_CODE 77)
-
-    add_test(
-        NAME shell_contract
-        COMMAND
-            "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_shell_contract.py"
-            "$<TARGET_FILE:infomap_cli>"
-    )
-    set_tests_properties(shell_contract PROPERTIES LABELS "core;cli")
-
-    add_test(
-        NAME help_contract
-        COMMAND
-            "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_help_contract.py"
-            "$<TARGET_FILE:infomap_cli>"
-    )
-    set_tests_properties(help_contract PROPERTIES LABELS "fast;core;parser;cli")
-
-    add_test(
-        NAME pretty_output
-        COMMAND
-            "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_pretty_output.py"
-            "$<TARGET_FILE:infomap_cli>"
-            "${CMAKE_CURRENT_SOURCE_DIR}"
-    )
-    set_tests_properties(pretty_output PROPERTIES LABELS "fast;core;output;cli")
-
-    add_test(
-        NAME run_metadata_cli
-        COMMAND
-            "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_run_metadata_cli.py"
-            "$<TARGET_FILE:infomap_cli>"
-    )
-    set_tests_properties(run_metadata_cli PROPERTIES LABELS "fast;core;output;cli")
-
-    add_test(
-        NAME run_reports_cli
-        COMMAND
-            "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_run_reports_cli.py"
-            "$<TARGET_FILE:infomap_cli>"
-    )
-    set_tests_properties(run_reports_cli PROPERTIES LABELS "fast;core;output;cli")
-
-    add_test(
-        NAME trial_results_cli
-        COMMAND
-            "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_trial_results_cli.py"
-            "$<TARGET_FILE:infomap_cli>"
-    )
-    set_tests_properties(trial_results_cli PROPERTIES LABELS "fast;core;merge;cli")
+    add_infomap_script_test(print_json_parameters check_print_json_parameters.py "fast;core;parser;cli")
+    add_infomap_script_test(binding_defaults check_binding_defaults.py "fast;core;parser;cli")
+    add_infomap_script_test(shell_completion check_shell_completion.py "fast;core;parser;cli")
+    add_infomap_script_test(interrupted_artifact check_interrupted_artifact.py "core;cli;crash")
+    add_infomap_script_test(shell_contract check_shell_contract.py "core;cli")
+    add_infomap_script_test(help_contract check_help_contract.py "fast;core;parser;cli")
+    add_infomap_script_test(pretty_output check_pretty_output.py "fast;core;output;cli" "${CMAKE_CURRENT_SOURCE_DIR}")
+    add_infomap_script_test(run_metadata_cli check_run_metadata_cli.py "fast;core;output;cli")
+    add_infomap_script_test(run_reports_cli check_run_reports_cli.py "fast;core;output;cli")
+    add_infomap_script_test(trial_results_cli check_trial_results_cli.py "fast;core;merge;cli")
 
     add_test(
         NAME js_output_format_manifest
@@ -391,14 +330,7 @@ if(BUILD_TESTING)
     # The OpenMP paths the unit tests barely reach (recursive partition tasks,
     # inner parallelization, parallel trials). Only meaningful under TSan.
     if(INFOMAP_ENABLE_TSAN)
-        add_test(
-            NAME tsan_cli
-            COMMAND
-                "${Python3_EXECUTABLE}"
-                "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_tsan_cli.py"
-                "$<TARGET_FILE:infomap_cli>"
-        )
-        set_tests_properties(tsan_cli PROPERTIES LABELS "core;cli;threads")
+        add_infomap_script_test(tsan_cli check_tsan_cli.py "core;cli;threads")
     endif()
 
     if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")

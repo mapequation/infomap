@@ -39557,40 +39557,40 @@ SWIGINTERN PyObject *_wrap_Network_addLinksFromNumpy2D(PyObject *self, PyObject 
   unsigned int val6 ;
   int ecode6 = 0 ;
   PyObject *swig_obj[6] ;
-
+  
   (void)self;
   if (!SWIG_Python_UnpackTuple(args, "Network_addLinksFromNumpy2D", 6, 6, swig_obj)) SWIG_fail;
   res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__Network, 0 |  0 );
   if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addLinksFromNumpy2D" "', argument " "1"" of type '" "infomap::Network *""'");
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addLinksFromNumpy2D" "', argument " "1"" of type '" "infomap::Network *""'"); 
   }
   arg1 = reinterpret_cast< infomap::Network * >(argp1);
   arg2 = swig_obj[1];
   ecode3 = SWIG_AsVal_size_t(swig_obj[2], &val3);
   if (!SWIG_IsOK(ecode3)) {
     SWIG_exception_fail(SWIG_ArgError(ecode3), "in method '" "Network_addLinksFromNumpy2D" "', argument " "3"" of type '" "std::size_t""'");
-  }
+  } 
   arg3 = static_cast< std::size_t >(val3);
   ecode4 = SWIG_AsVal_unsigned_SS_int(swig_obj[3], &val4);
   if (!SWIG_IsOK(ecode4)) {
     SWIG_exception_fail(SWIG_ArgError(ecode4), "in method '" "Network_addLinksFromNumpy2D" "', argument " "4"" of type '" "unsigned int""'");
-  }
+  } 
   arg4 = static_cast< unsigned int >(val4);
   {
     std::string *ptr = (std::string *)0;
     res5 = SWIG_AsPtr_std_string(swig_obj[4], &ptr);
     if (!SWIG_IsOK(res5)) {
-      SWIG_exception_fail(SWIG_ArgError(res5), "in method '" "Network_addLinksFromNumpy2D" "', argument " "5"" of type '" "std::string const &""'");
+      SWIG_exception_fail(SWIG_ArgError(res5), "in method '" "Network_addLinksFromNumpy2D" "', argument " "5"" of type '" "std::string const &""'"); 
     }
     if (!ptr) {
-      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "Network_addLinksFromNumpy2D" "', argument " "5"" of type '" "std::string const &""'");
+      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "Network_addLinksFromNumpy2D" "', argument " "5"" of type '" "std::string const &""'"); 
     }
     arg5 = ptr;
   }
   ecode6 = SWIG_AsVal_unsigned_SS_int(swig_obj[5], &val6);
   if (!SWIG_IsOK(ecode6)) {
     SWIG_exception_fail(SWIG_ArgError(ecode6), "in method '" "Network_addLinksFromNumpy2D" "', argument " "6"" of type '" "unsigned int""'");
-  }
+  } 
   arg6 = static_cast< unsigned int >(val6);
   {
     try {
@@ -39626,40 +39626,40 @@ SWIGINTERN PyObject *_wrap_Network_addMultilayerLinksFromNumpy2D(PyObject *self,
   unsigned int val6 ;
   int ecode6 = 0 ;
   PyObject *swig_obj[6] ;
-
+  
   (void)self;
   if (!SWIG_Python_UnpackTuple(args, "Network_addMultilayerLinksFromNumpy2D", 6, 6, swig_obj)) SWIG_fail;
   res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__Network, 0 |  0 );
   if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMultilayerLinksFromNumpy2D" "', argument " "1"" of type '" "infomap::Network *""'");
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMultilayerLinksFromNumpy2D" "', argument " "1"" of type '" "infomap::Network *""'"); 
   }
   arg1 = reinterpret_cast< infomap::Network * >(argp1);
   arg2 = swig_obj[1];
   ecode3 = SWIG_AsVal_size_t(swig_obj[2], &val3);
   if (!SWIG_IsOK(ecode3)) {
     SWIG_exception_fail(SWIG_ArgError(ecode3), "in method '" "Network_addMultilayerLinksFromNumpy2D" "', argument " "3"" of type '" "std::size_t""'");
-  }
+  } 
   arg3 = static_cast< std::size_t >(val3);
   ecode4 = SWIG_AsVal_unsigned_SS_int(swig_obj[3], &val4);
   if (!SWIG_IsOK(ecode4)) {
     SWIG_exception_fail(SWIG_ArgError(ecode4), "in method '" "Network_addMultilayerLinksFromNumpy2D" "', argument " "4"" of type '" "unsigned int""'");
-  }
+  } 
   arg4 = static_cast< unsigned int >(val4);
   {
     std::string *ptr = (std::string *)0;
     res5 = SWIG_AsPtr_std_string(swig_obj[4], &ptr);
     if (!SWIG_IsOK(res5)) {
-      SWIG_exception_fail(SWIG_ArgError(res5), "in method '" "Network_addMultilayerLinksFromNumpy2D" "', argument " "5"" of type '" "std::string const &""'");
+      SWIG_exception_fail(SWIG_ArgError(res5), "in method '" "Network_addMultilayerLinksFromNumpy2D" "', argument " "5"" of type '" "std::string const &""'"); 
     }
     if (!ptr) {
-      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "Network_addMultilayerLinksFromNumpy2D" "', argument " "5"" of type '" "std::string const &""'");
+      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "Network_addMultilayerLinksFromNumpy2D" "', argument " "5"" of type '" "std::string const &""'"); 
     }
     arg5 = ptr;
   }
   ecode6 = SWIG_AsVal_unsigned_SS_int(swig_obj[5], &val6);
   if (!SWIG_IsOK(ecode6)) {
     SWIG_exception_fail(SWIG_ArgError(ecode6), "in method '" "Network_addMultilayerLinksFromNumpy2D" "', argument " "6"" of type '" "unsigned int""'");
-  }
+  } 
   arg6 = static_cast< unsigned int >(val6);
   {
     try {
@@ -39695,40 +39695,40 @@ SWIGINTERN PyObject *_wrap_Network_addMultilayerIntraLinksFromNumpy2D(PyObject *
   unsigned int val6 ;
   int ecode6 = 0 ;
   PyObject *swig_obj[6] ;
-
+  
   (void)self;
   if (!SWIG_Python_UnpackTuple(args, "Network_addMultilayerIntraLinksFromNumpy2D", 6, 6, swig_obj)) SWIG_fail;
   res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__Network, 0 |  0 );
   if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMultilayerIntraLinksFromNumpy2D" "', argument " "1"" of type '" "infomap::Network *""'");
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMultilayerIntraLinksFromNumpy2D" "', argument " "1"" of type '" "infomap::Network *""'"); 
   }
   arg1 = reinterpret_cast< infomap::Network * >(argp1);
   arg2 = swig_obj[1];
   ecode3 = SWIG_AsVal_size_t(swig_obj[2], &val3);
   if (!SWIG_IsOK(ecode3)) {
     SWIG_exception_fail(SWIG_ArgError(ecode3), "in method '" "Network_addMultilayerIntraLinksFromNumpy2D" "', argument " "3"" of type '" "std::size_t""'");
-  }
+  } 
   arg3 = static_cast< std::size_t >(val3);
   ecode4 = SWIG_AsVal_unsigned_SS_int(swig_obj[3], &val4);
   if (!SWIG_IsOK(ecode4)) {
     SWIG_exception_fail(SWIG_ArgError(ecode4), "in method '" "Network_addMultilayerIntraLinksFromNumpy2D" "', argument " "4"" of type '" "unsigned int""'");
-  }
+  } 
   arg4 = static_cast< unsigned int >(val4);
   {
     std::string *ptr = (std::string *)0;
     res5 = SWIG_AsPtr_std_string(swig_obj[4], &ptr);
     if (!SWIG_IsOK(res5)) {
-      SWIG_exception_fail(SWIG_ArgError(res5), "in method '" "Network_addMultilayerIntraLinksFromNumpy2D" "', argument " "5"" of type '" "std::string const &""'");
+      SWIG_exception_fail(SWIG_ArgError(res5), "in method '" "Network_addMultilayerIntraLinksFromNumpy2D" "', argument " "5"" of type '" "std::string const &""'"); 
     }
     if (!ptr) {
-      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "Network_addMultilayerIntraLinksFromNumpy2D" "', argument " "5"" of type '" "std::string const &""'");
+      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "Network_addMultilayerIntraLinksFromNumpy2D" "', argument " "5"" of type '" "std::string const &""'"); 
     }
     arg5 = ptr;
   }
   ecode6 = SWIG_AsVal_unsigned_SS_int(swig_obj[5], &val6);
   if (!SWIG_IsOK(ecode6)) {
     SWIG_exception_fail(SWIG_ArgError(ecode6), "in method '" "Network_addMultilayerIntraLinksFromNumpy2D" "', argument " "6"" of type '" "unsigned int""'");
-  }
+  } 
   arg6 = static_cast< unsigned int >(val6);
   {
     try {
@@ -39764,40 +39764,40 @@ SWIGINTERN PyObject *_wrap_Network_addMultilayerInterLinksFromNumpy2D(PyObject *
   unsigned int val6 ;
   int ecode6 = 0 ;
   PyObject *swig_obj[6] ;
-
+  
   (void)self;
   if (!SWIG_Python_UnpackTuple(args, "Network_addMultilayerInterLinksFromNumpy2D", 6, 6, swig_obj)) SWIG_fail;
   res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__Network, 0 |  0 );
   if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMultilayerInterLinksFromNumpy2D" "', argument " "1"" of type '" "infomap::Network *""'");
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "Network_addMultilayerInterLinksFromNumpy2D" "', argument " "1"" of type '" "infomap::Network *""'"); 
   }
   arg1 = reinterpret_cast< infomap::Network * >(argp1);
   arg2 = swig_obj[1];
   ecode3 = SWIG_AsVal_size_t(swig_obj[2], &val3);
   if (!SWIG_IsOK(ecode3)) {
     SWIG_exception_fail(SWIG_ArgError(ecode3), "in method '" "Network_addMultilayerInterLinksFromNumpy2D" "', argument " "3"" of type '" "std::size_t""'");
-  }
+  } 
   arg3 = static_cast< std::size_t >(val3);
   ecode4 = SWIG_AsVal_unsigned_SS_int(swig_obj[3], &val4);
   if (!SWIG_IsOK(ecode4)) {
     SWIG_exception_fail(SWIG_ArgError(ecode4), "in method '" "Network_addMultilayerInterLinksFromNumpy2D" "', argument " "4"" of type '" "unsigned int""'");
-  }
+  } 
   arg4 = static_cast< unsigned int >(val4);
   {
     std::string *ptr = (std::string *)0;
     res5 = SWIG_AsPtr_std_string(swig_obj[4], &ptr);
     if (!SWIG_IsOK(res5)) {
-      SWIG_exception_fail(SWIG_ArgError(res5), "in method '" "Network_addMultilayerInterLinksFromNumpy2D" "', argument " "5"" of type '" "std::string const &""'");
+      SWIG_exception_fail(SWIG_ArgError(res5), "in method '" "Network_addMultilayerInterLinksFromNumpy2D" "', argument " "5"" of type '" "std::string const &""'"); 
     }
     if (!ptr) {
-      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "Network_addMultilayerInterLinksFromNumpy2D" "', argument " "5"" of type '" "std::string const &""'");
+      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "Network_addMultilayerInterLinksFromNumpy2D" "', argument " "5"" of type '" "std::string const &""'"); 
     }
     arg5 = ptr;
   }
   ecode6 = SWIG_AsVal_unsigned_SS_int(swig_obj[5], &val6);
   if (!SWIG_IsOK(ecode6)) {
     SWIG_exception_fail(SWIG_ArgError(ecode6), "in method '" "Network_addMultilayerInterLinksFromNumpy2D" "', argument " "6"" of type '" "unsigned int""'");
-  }
+  } 
   arg6 = static_cast< unsigned int >(val6);
   {
     try {
@@ -50202,7 +50202,7 @@ fail:
 SWIGINTERN PyObject *_wrap__enabled_features_string(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   std::string result;
-
+  
   (void)self;
   if (!SWIG_Python_UnpackTuple(args, "_enabled_features_string", 0, 0, 0)) SWIG_fail;
   {
@@ -50225,7 +50225,7 @@ SWIGINTERN PyObject *_wrap_run(PyObject *self, PyObject *args) {
   int res1 = SWIG_OLDOBJ ;
   PyObject *swig_obj[1] ;
   int result;
-
+  
   (void)self;
   if (!args) SWIG_fail;
   swig_obj[0] = args;
@@ -50233,10 +50233,10 @@ SWIGINTERN PyObject *_wrap_run(PyObject *self, PyObject *args) {
     std::string *ptr = (std::string *)0;
     res1 = SWIG_AsPtr_std_string(swig_obj[0], &ptr);
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "run" "', argument " "1"" of type '" "std::string const &""'");
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "run" "', argument " "1"" of type '" "std::string const &""'"); 
     }
     if (!ptr) {
-      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "run" "', argument " "1"" of type '" "std::string const &""'");
+      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "run" "', argument " "1"" of type '" "std::string const &""'"); 
     }
     arg1 = ptr;
   }
@@ -50862,7 +50862,7 @@ SWIGINTERN PyObject *NodeData_swiginit(PyObject *SWIGUNUSEDPARM(self), PyObject 
 SWIGINTERN PyObject *_wrap_new_InfomapWrapper__SWIG_0(PyObject *self, Py_ssize_t nobjs, PyObject **SWIGUNUSEDPARM(swig_obj)) {
   PyObject *resultobj = 0;
   infomap::InfomapWrapper *result = 0 ;
-
+  
   (void)self;
   if ((nobjs < 0) || (nobjs > 0)) SWIG_fail;
   {
@@ -50884,17 +50884,17 @@ SWIGINTERN PyObject *_wrap_new_InfomapWrapper__SWIG_1(PyObject *self, Py_ssize_t
   std::string *arg1 = 0 ;
   int res1 = SWIG_OLDOBJ ;
   infomap::InfomapWrapper *result = 0 ;
-
+  
   (void)self;
   if ((nobjs < 1) || (nobjs > 1)) SWIG_fail;
   {
     std::string *ptr = (std::string *)0;
     res1 = SWIG_AsPtr_std_string(swig_obj[0], &ptr);
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "new_InfomapWrapper" "', argument " "1"" of type '" "std::string const &""'");
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "new_InfomapWrapper" "', argument " "1"" of type '" "std::string const &""'"); 
     }
     if (!ptr) {
-      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "new_InfomapWrapper" "', argument " "1"" of type '" "std::string const &""'");
+      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "new_InfomapWrapper" "', argument " "1"" of type '" "std::string const &""'"); 
     }
     arg1 = ptr;
   }
@@ -50920,15 +50920,15 @@ SWIGINTERN PyObject *_wrap_new_InfomapWrapper__SWIG_2(PyObject *self, Py_ssize_t
   void *argp1 = 0 ;
   int res1 = 0 ;
   infomap::InfomapWrapper *result = 0 ;
-
+  
   (void)self;
   if ((nobjs < 1) || (nobjs > 1)) SWIG_fail;
   res1 = SWIG_ConvertPtr(swig_obj[0], &argp1, SWIGTYPE_p_infomap__Config,  0  | 0);
   if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "new_InfomapWrapper" "', argument " "1"" of type '" "infomap::Config const &""'");
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "new_InfomapWrapper" "', argument " "1"" of type '" "infomap::Config const &""'"); 
   }
   if (!argp1) {
-    SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "new_InfomapWrapper" "', argument " "1"" of type '" "infomap::Config const &""'");
+    SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "new_InfomapWrapper" "', argument " "1"" of type '" "infomap::Config const &""'"); 
   }
   arg1 = reinterpret_cast< infomap::Config * >(argp1);
   {
@@ -50953,26 +50953,26 @@ SWIGINTERN PyObject *_wrap_new_InfomapWrapper__SWIG_3(PyObject *self, Py_ssize_t
   void *argp2 = 0 ;
   int res2 = 0 ;
   infomap::InfomapWrapper *result = 0 ;
-
+  
   (void)self;
   if ((nobjs < 2) || (nobjs > 2)) SWIG_fail;
   {
     std::string *ptr = (std::string *)0;
     res1 = SWIG_AsPtr_std_string(swig_obj[0], &ptr);
     if (!SWIG_IsOK(res1)) {
-      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "new_InfomapWrapper" "', argument " "1"" of type '" "std::string const &""'");
+      SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "new_InfomapWrapper" "', argument " "1"" of type '" "std::string const &""'"); 
     }
     if (!ptr) {
-      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "new_InfomapWrapper" "', argument " "1"" of type '" "std::string const &""'");
+      SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "new_InfomapWrapper" "', argument " "1"" of type '" "std::string const &""'"); 
     }
     arg1 = ptr;
   }
   res2 = SWIG_ConvertPtr(swig_obj[1], &argp2, SWIGTYPE_p_infomap__Network,  0 );
   if (!SWIG_IsOK(res2)) {
-    SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "new_InfomapWrapper" "', argument " "2"" of type '" "infomap::Network &""'");
+    SWIG_exception_fail(SWIG_ArgError(res2), "in method '" "new_InfomapWrapper" "', argument " "2"" of type '" "infomap::Network &""'"); 
   }
   if (!argp2) {
-    SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "new_InfomapWrapper" "', argument " "2"" of type '" "infomap::Network &""'");
+    SWIG_exception_fail(SWIG_NullReferenceError, "invalid null reference " "in method '" "new_InfomapWrapper" "', argument " "2"" of type '" "infomap::Network &""'"); 
   }
   arg2 = reinterpret_cast< infomap::Network * >(argp2);
   {
@@ -50996,7 +50996,7 @@ SWIGINTERN PyObject *_wrap_new_InfomapWrapper(PyObject *self, PyObject *args) {
   PyObject *argv[3] = {
     0
   };
-
+  
   if (!(argc = SWIG_Python_UnpackTuple(args, "new_InfomapWrapper", 0, 2, argv))) SWIG_fail;
   --argc;
   if (argc == 0) {
@@ -51031,7 +51031,7 @@ SWIGINTERN PyObject *_wrap_new_InfomapWrapper(PyObject *self, PyObject *args) {
       }
     }
   }
-
+  
 fail:
   SWIG_Python_RaiseOrModifyTypeError("Wrong number or type of arguments for overloaded function 'new_InfomapWrapper'.\n"
     "  Possible C/C++ prototypes are:\n"
@@ -51049,13 +51049,13 @@ SWIGINTERN PyObject *_wrap_delete_InfomapWrapper(PyObject *self, PyObject *args)
   void *argp1 = 0 ;
   int res1 = 0 ;
   PyObject *swig_obj[1] ;
-
+  
   (void)self;
   if (!args) SWIG_fail;
   swig_obj[0] = args;
   res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapWrapper, SWIG_POINTER_DISOWN |  0 );
   if (!SWIG_IsOK(res1)) {
-    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "delete_InfomapWrapper" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'");
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "delete_InfomapWrapper" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
   }
   arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
   {

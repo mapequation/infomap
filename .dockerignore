@@ -4,6 +4,7 @@
 .ruff_cache
 .venv
 .codex-bin
+.claude
 __pycache__
 *.pyc
 .DS_Store

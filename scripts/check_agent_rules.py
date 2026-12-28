@@ -367,13 +367,23 @@ GENERATED = (
             "interfaces/python/generated/",
             "interfaces/python/src/infomap/_swig.py",
         ),
-        sources=("src/", "interfaces/swig/", "scripts/generate_python_swig.py"),
+        sources=(
+            "src/",
+            "interfaces/swig/",
+            "scripts/generate_python_swig.py",
+            "scripts/swig_outputs.py",
+        ),
         regenerate="edit the SWIG interface in interfaces/swig/ or the C++ header, then refresh "
         "with SWIG 4.5.1 and run `make test-python-swig-freshness`.",
     ),
     Generated(
         outputs=("interfaces/R/generated/",),
-        sources=("src/", "interfaces/swig/", "scripts/generate_r_swig.py"),
+        sources=(
+            "src/",
+            "interfaces/swig/",
+            "scripts/generate_r_swig.py",
+            "scripts/swig_outputs.py",
+        ),
         regenerate="edit the SWIG interface in interfaces/swig/ or the C++ header, then run "
         "`make build-r-swig` and `make test-r-swig-freshness`.",
     ),
