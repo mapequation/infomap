@@ -199,21 +199,6 @@ def perplexity(p):
     return 2 ** entropy(p)
 
 
-def _counts_as_module(module, level):
-    """Whether a tree node counts as a module at ``level`` for effective_num_modules.
-
-    ``level=-1`` counts the leaf modules. Otherwise count the modules at
-    ``level``, plus each leaf module that ends above it, which then stands for
-    itself on that level as in ``get_modules(level)``. Leaf nodes are never
-    modules.
-    """
-    if level == -1:
-        return module.is_leaf_module
-    if module.is_leaf:
-        return False
-    return module.depth == level or (module.is_leaf_module and module.depth < level)
-
-
 def _to_dataframe_sort_columns(sort, dataframe_columns):
     if sort is True:
         sort_columns = [
@@ -295,7 +280,7 @@ class _InfomapResultsMixin:
         # message and taxonomy type as Result.modules() (parity is a gate). The
         # C++ getModules would otherwise throw a terser, differently-worded
         # message here; raising the shared text keeps the two surfaces identical.
-        if self._core.haveMemory() and not states:
+        if self._core.getConfig().haveMemory() and not states:
             raise InfomapError(_HIGHER_ORDER_MODULES_MESSAGE)
         with _translate_engine_errors():
             return self._core.getModules(depth_level, states)
@@ -305,12 +290,12 @@ class _InfomapResultsMixin:
             return self._core.getMultilevelModules(states)
 
     def _get_tree_impl(self, depth_level=1, states=False):
-        if self._core.haveMemory() and not states:
+        if self._core.getConfig().haveMemory() and not states:
             return self._core.iterTreePhysical(depth_level)
         return self._core.iterTree(depth_level)
 
     def _get_nodes_impl(self, depth_level=1, states=False):
-        if self._core.haveMemory() and not states:
+        if self._core.getConfig().haveMemory() and not states:
             # iterLeafNodesPhysical is unreliable in python; filter the tree.
             return _LeafIterWrapper(self._core.iterTreePhysical(depth_level))
         return self._core.iterLeafNodes(depth_level)
@@ -342,13 +327,7 @@ class _InfomapResultsMixin:
         return self._core.maxTreeDepth()
 
     def _get_effective_num_modules_impl(self, depth_level=1):
-        return perplexity(
-            [
-                module.flow
-                for module in self._get_tree_impl(depth_level)
-                if _counts_as_module(module, depth_level)
-            ]
-        )
+        return self._core.getEffectiveNumModules(depth_level)
 
     def get_modules(self, depth_level=1, states=False):
         """Get a dict with node ids as keys and module ids as values for a given depth in the hierarchical tree.
@@ -1412,7 +1391,7 @@ class _InfomapResultsMixin:
         .. deprecated:: 2.15
             Use ``result = im.run(); result.have_memory``.
         """
-        return self._core.haveMemory()
+        return self._core.getConfig().haveMemory()
 
     @property
     def index_codelength(self):

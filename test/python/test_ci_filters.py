@@ -203,3 +203,26 @@ def test_the_generator_is_itself_covered(filters):
         "interfaces/parameters/overrides.json",
     ]
     assert not _uncovered(inputs, filters["javascript"])
+
+
+@pytest.mark.parametrize(
+    "lane",
+    [
+        "native",
+        "python-core",
+        "python-packaging",
+        "javascript",
+        "r",
+        "docs",
+        "docker",
+        "differential",
+    ],
+)
+def test_the_build_flags_trigger_every_lane_that_compiles_with_them(filters, lane):
+    """scripts/build_config.py decides the flags of every build of the core."""
+    assert not _uncovered(["scripts/build_config.py"], filters[lane])
+
+
+@pytest.mark.parametrize("lane", ["python-swig", "python-core", "r"])
+def test_the_shared_swig_script_triggers_the_lanes_that_run_it(filters, lane):
+    assert not _uncovered(["scripts/swig_outputs.py"], filters[lane])

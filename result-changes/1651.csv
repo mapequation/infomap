@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,error,"R interface: a method that takes one id, weight, level or TRUE/FALSE stops on an empty value, more than one value, or a value it cannot read as that. An empty value could end the R process, and the others were read as another value, such as the first element, the level code of a factor or level 1. An unknown option given together with opts is an error instead of being ignored.",,1651

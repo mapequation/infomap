@@ -1,6 +1,6 @@
 #include "TestUtils.h"
-#include "core/ColumnarObjective.h"
-#include "io/Config.h"
+#include "columnar/ColumnarObjective.h"
+#include "config/Config.h"
 
 #include <cmath>
 #include <cstdio>
@@ -35,7 +35,7 @@ Config nonRedundantConfig(const std::string& extraFlags)
 }
 
 // Score a fixed partition of a fixture network under a given objective (--no-infomap),
-// which routes through evaluateColumnarPartition -> hierarchicalCodelengthFromStack.
+// which routes through ColumnarSearch::calcTreeCodelength -> hierarchicalCodelengthFromStack.
 double scoreFixedPartition(const std::string& network, const std::string& cluster, const std::string& flags)
 {
   InfomapWrapper im(defaultFlags(flags + " --no-infomap --cluster-data " + clusterFixturePath(cluster)));
@@ -102,7 +102,7 @@ double scoreRingOfTriangles(unsigned int k, unsigned int copies, const std::stri
       }
     }
   }
-  im.setInitialPartition(partition);
+  infomap::test::setInitialPartition(im, partition);
   im.run();
   return im.codelength();
 }
@@ -114,10 +114,6 @@ TEST_CASE("NonRedundant/columnar: --non-redundant parses and implies --columnar 
   const auto conf = nonRedundantConfig("--non-redundant");
   CHECK(conf.nonRedundant);
   CHECK(conf.columnarSearch); // the non-redundant code runs on the columnar engine
-
-  const auto exactConf = nonRedundantConfig("--non-redundant --non-redundant-exact");
-  CHECK(exactConf.nonRedundant);
-  CHECK(exactConf.nonRedundantExact);
 
   const auto directedConf = nonRedundantConfig("--non-redundant --directed");
   CHECK(directedConf.nonRedundant);
@@ -361,7 +357,7 @@ TEST_CASE("NonRedundant/columnar: an all-top-level tree never becomes ragged in 
   //
   // Every path in this fixture is one level deep, so initTree's `maxDepth == 2 ||
   // twoLevel` shortcut fires, initPartition turns every top-level id into a real
-  // module, and padLeafPathsToUniformDepth is handed a rectangular two-level tree --
+  // module, and padToUniformDepth is handed a rectangular two-level tree --
   // no empty path, nothing to pad, no ragged bail. The empty path the synthetic module
   // id exists for needs a file that ALSO carries a path deeper than 2; that is the BARE
   // top-level leaf case above, which is the one that fails on the pre-change binary.

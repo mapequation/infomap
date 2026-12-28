@@ -1,6 +1,6 @@
 #include "TestUtils.h"
-#include "core/ColumnarObjective.h"
-#include "io/Config.h"
+#include "columnar/ColumnarObjective.h"
+#include "config/Config.h"
 
 #include <cmath>
 #include <cstdio>
@@ -41,7 +41,7 @@
 //    term vanishes there. That is flow-model-independent, so it checks the directed
 //    and rawdir paths without needing a second reference implementation.
 //  - a single-child (pass-through) level costs exactly 0, as it does under L*, so
-//    padLeafPathsToUniformDepth's padding is free under this score too.
+//    padToUniformDepth's padding is free under this score too.
 
 namespace infomap {
 namespace test {
@@ -126,7 +126,7 @@ TEST_CASE("Lhat*/columnar: a directed golden, from a flow this test knows by sym
   std::map<unsigned int, unsigned int> partition;
   for (unsigned int i = 1; i <= 6; ++i)
     partition[i] = i <= 3 ? 1 : 2;
-  im.setInitialPartition(partition);
+  infomap::test::setInitialPartition(im, partition);
   im.run();
   CHECK(im.codelength() == doctest::Approx(2.528320833574).epsilon(1e-9));
 }
@@ -164,7 +164,7 @@ TEST_CASE("Lhat*/columnar: rawdir, where qEnter and qExit genuinely differ [fast
   std::map<unsigned int, unsigned int> partition;
   for (unsigned int i = 1; i <= 6; ++i)
     partition[i] = i <= 3 ? 1 : 2;
-  im.setInitialPartition(partition);
+  infomap::test::setInitialPartition(im, partition);
   im.run();
   CHECK(im.codelength() == doctest::Approx(1.404184397997).epsilon(1e-9));
 }
@@ -230,10 +230,9 @@ TEST_CASE("Lhat*/columnar: the per-module decomposition is the reported total [f
     InfomapWrapper im(defaultFlags(flags));
     im.readInputData(repoPath("examples/networks/ninetriangles.net"));
     im.run();
-    double stamped = im.root().codelength;
-    for (auto it = im.root().begin_tree(); !it.isEnd(); ++it)
-      if (!it->isLeaf() && !it->isRoot())
-        stamped += it->codelength;
+    double stamped = 0.0;
+    for (const auto& module : im.root().modules())
+      stamped += module.codelength;
     CHECK(stamped == doctest::Approx(im.codelength()).epsilon(1e-9));
   }
 }
@@ -244,7 +243,7 @@ TEST_CASE("Lhat*/columnar: the closed-form node terms are the arithmetic the sco
 
   // A pass-through node costs exactly 0: one child, so E == qEnter(self) and
   // D - qEnter(child) == qExit(self). Pinned directly on the kernels, because the
-  // padding gate in padLeafPathsToUniformDepth depends on it.
+  // padding in ColumnarSearch::calcTreeCodelength() depends on it.
   const double qEn = 0.17, qEx = 0.23;
   const double E = qEn, D = qEx + qEn;
   CHECK(lhatChildTerm(qEn, qEx, D) + lhatNodeTerm(qEn, qEx, E) == doctest::Approx(0.0).epsilon(1e-15));

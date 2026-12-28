@@ -2,10 +2,9 @@
 
 %{
 /* Includes the header in the wrapper code */
-#include "src/core/InfomapBase.h"
+#include "src/run/InfomapBase.h"
 %}
 
-%include "InfomapConfig.i"
 %include "Config.i"
 %include "InfoNode.i"
 %include "InfomapIterator.i"
@@ -19,9 +18,6 @@ namespace std {
     %template(map_uint_uint) std::map<unsigned int, unsigned int>;
 #endif
     %template(vector_double) std::vector<double>;
-}
-namespace infomap {
-    %template(InfomapConfigInfomapBase) InfomapConfig<InfomapBase>;
 }
 
 /* Cooperative interruption (issue #412) is a native C++/embedder seam only;
@@ -37,4 +33,4 @@ namespace infomap {
 %ignore infomap::InfomapBase::interruptRequested;
 
 /* Parse the header file to generate wrappers */
-%include "src/core/InfomapBase.h"
+%include "src/run/InfomapBase.h"

@@ -34,13 +34,20 @@ not in this file.
 ## Source Of Truth
 
 - `src/` owns runtime behavior
+- each folder in `src/` is a layer, and a file may include only its own layer and those below it. From the
+  bottom up: `utils`, `config` (options and settings), `network` (input and links), `flow`, `core` (the module
+  tree), `objective` (the map equations), `search`, `output` and `run`. `scripts/check_layers.py` checks it
+- everything in `src/` is in the namespace `infomap`, and the folders are not namespaces. A part with one way in
+  has its own (`flow`, `input`), and so do helper functions with names that say little alone (`text`, `infomath`,
+  `columns`). `detail` is for what a header needs but does not offer, and what only one `.cpp` file uses is in an
+  unnamed namespace. No `using namespace` in `src/`
 - `README.rst` is the main repository and Python-docs landing-page source
 - `interfaces/js/README.md` is the source README for the public npm package
 - `interfaces/python/source/` owns the published Python docs source
 - `interfaces/python/generated/` and `interfaces/python/src/infomap/_swig.py` are tracked Python wrapper outputs
 - `scripts/generate_binding_options.py` (`make build-binding-options`) generates
   the option surface from the C++ parameter catalog
-  (`src/io/ParameterCatalog.cpp` + `interfaces/parameters/overrides.json`). The
+  (`src/config/ParameterCatalog.cpp` + `interfaces/parameters/overrides.json`). The
   option surface is the whole of `interfaces/python/src/infomap/_options.py`,
   the marked signature block in `interfaces/python/src/infomap/_facade.py`,
   `interfaces/parameters/policy.md`, and the R/TS option files. Edit the
@@ -122,9 +129,7 @@ Run the smallest sufficient verification for the changed surface:
 - R wrapper or packaging changes: `make test-r` (R CMD check) plus
   `make test-r-examples`. Refresh tracked SWIG outputs with
   `make build-r-swig` and verify with `make test-r-swig-freshness`.
-  Regenerate Rd/NAMESPACE with
-  `Rscript -e 'roxygen2::roxygenise("interfaces/R/infomap")'`
-  after you install the package with `R CMD INSTALL --with-keep.source`.
+  Regenerate the man pages and `NAMESPACE` with `make build-r-man`.
 - JavaScript worker or package changes: `npm ci` plus `make build-js` or `make test-js`
 - docs-only text changes: no code build needed; run `make build-docs` to verify the site still builds
 - workflow or release changes: run the smallest relevant local smoke check and say what remains unverified
@@ -160,7 +165,8 @@ Targeted checks:
 ## Formatting And Linting
 
 `make check` runs the lint and format gates (`ruff`, `clang-format`, `biome`,
-`air`, `actionlint`, the C++ stream policy) on the files your branch changes.
+`air`, `actionlint`, the C++ stream policy, the C++ layers) on the files your branch
+changes.
 The same gates can run as optional git hooks (`make hooks`); CI runs them
 either way.
 
@@ -229,10 +235,9 @@ this repo's history:
 
 ## Common Pitfalls
 
-- macOS OpenMP: sometimes the compiler does not find an installed Homebrew
-  `libomp`. Use `PATH="/opt/homebrew/bin:$PATH"` and the `CXXFLAGS`/`LDFLAGS`
-  recipe in `BUILD.md`, or disable OpenMP with `OPENMP=0` for local smoke
-  builds.
+- macOS OpenMP: the build finds Homebrew's `libomp` by asking `brew`, so `brew`
+  has to be on `PATH` (`PATH="/opt/homebrew/bin:$PATH"`). Without it, disable
+  OpenMP with `OPENMP=0` for local smoke builds.
 - Stale Python extension: after you change C++ extension sources, SWIG
   interfaces, or tracked wrapper outputs, rerun `make build-python` and
   `make dev-python-install` before Python tests.

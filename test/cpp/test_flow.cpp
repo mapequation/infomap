@@ -1,7 +1,8 @@
 #include "vendor/doctest.h"
 
 #include "Infomap.h"
-#include "io/InfomapError.h"
+#include "columnar/ColumnarLeafLevel.h"
+#include "utils/InfomapError.h"
 
 #include "TestUtils.h"
 
@@ -524,7 +525,7 @@ InnerParallelThresholdRun runInnerParallelThresholdNetwork(
 
   const auto report = nlohmann::json::parse(infomap::test::readTextFile(reportPath));
   std::remove(reportPath.c_str());
-  return { im.getModules(1, im.haveMemory()), im.codelength(), im.getIndexCodelength(), report.at("threads_used").get<unsigned long>() };
+  return { im.getModules(1, im.getConfig().haveMemory()), im.codelength(), im.getIndexCodelength(), report.at("threads_used").get<unsigned long>() };
 }
 
 TEST_CASE("Recorded teleportation stays stable across trial counts for the directed fixture [fast][core][flow][columnar-contract]")
@@ -754,6 +755,50 @@ std::map<unsigned int, double> leafFlows(InfomapWrapper& im)
 }
 } // namespace
 
+TEST_CASE("Directed flow is PageRank for targets with equal and unequal numbers of links [fast][core][flow]")
+{
+  // The step sums eight targets with the same number of links at a time. Of the 40 nodes,
+  // 0-18 have two in-links each (two groups and three left over), 19-28 one, 29 all the
+  // rest and 30-39 none. Node 29 has no out-links.
+  constexpr unsigned int numNodes = 40;
+  std::vector<std::tuple<unsigned int, unsigned int, double>> links;
+  for (unsigned int i = 0; i < 19; ++i) {
+    links.emplace_back(30 + i % 10, i, 1.0 + i);
+    links.emplace_back((i + 1) % 19, i, 2.0);
+  }
+  for (unsigned int i = 19; i < 29; ++i) {
+    links.emplace_back(i - 19, i, 0.5 * i);
+  }
+  for (unsigned int i = 0; i < numNodes; ++i) {
+    if (i != 29)
+      links.emplace_back(i, 29, 1.0);
+  }
+
+  InfomapWrapper im(infomap::test::defaultFlags("--directed --to-nodes --recorded-teleportation --teleportation-probability 0.2"));
+  std::vector<double> outWeight(numNodes, 0.0);
+  for (const auto& link : links) {
+    im.addLink(std::get<0>(link), std::get<1>(link), std::get<2>(link));
+    outWeight[std::get<0>(link)] += std::get<2>(link);
+  }
+  im.run();
+
+  std::vector<double> flow(numNodes, 1.0 / numNodes);
+  for (unsigned int iteration = 0; iteration < 200; ++iteration) {
+    std::vector<double> next(numNodes, (0.2 + 0.8 * flow[29]) / numNodes);
+    for (const auto& link : links) {
+      next[std::get<1>(link)] += 0.8 * flow[std::get<0>(link)] * std::get<2>(link) / outWeight[std::get<0>(link)];
+    }
+    flow = next;
+  }
+
+  const auto actual = leafFlows(im);
+  REQUIRE(actual.size() == numNodes);
+  for (unsigned int i = 0; i < numNodes; ++i) {
+    CAPTURE(i);
+    CHECK(actual.at(i) == doctest::Approx(flow[i]).epsilon(1e-10));
+  }
+}
+
 TEST_CASE("A link removed after a run is gone from the links the next run reads (#1570) [fast][core][flow]")
 {
   // A removal before the first run leaves the links in the nested map. The run builds its
@@ -897,7 +942,7 @@ TEST_CASE("A directed run after an undirected one gets uneven opposite weights b
   using Link = std::tuple<unsigned int, unsigned int, double>;
   const auto linksOf = [](InfomapWrapper& im) {
     std::vector<Link> links;
-    im.network().forEachLink([&](unsigned int s, unsigned int t, double weight, double&) { links.emplace_back(s, t, weight); });
+    im.network().forEachLink([&](unsigned int s, unsigned int t, double weight, double) { links.emplace_back(s, t, weight); });
     return links;
   };
 
@@ -919,6 +964,36 @@ TEST_CASE("A directed run after an undirected one gets uneven opposite weights b
   CHECK(linksOf(im) == linksOf(fresh));
   CHECK(im.codelength() == fresh.codelength());
   CHECK(im.getModules() == fresh.getModules());
+}
+
+TEST_CASE("The prior of a state network follows ln(N) / N^3 for any number of physical nodes [fast][core][flow]")
+{
+  // The cube was taken in 32 bits, which wrap at 1626 physical nodes. It came out as 0 at
+  // 2048, so the flow was NaN and the run stopped.
+  for (const unsigned int numPhysNodes : { 1000u, 1625u, 1626u, 2048u, 5000u }) {
+    for (const bool directed : { true, false }) {
+      CAPTURE(numPhysNodes);
+      CAPTURE(directed);
+      InfomapWrapper im(infomap::test::defaultFlags(std::string("--regularized --no-infomap") + (directed ? " --directed" : "")));
+      // A cycle over one state per physical node and a second state for the first one
+      const unsigned int numStates = numPhysNodes + 1;
+      for (unsigned int i = 0; i < numStates; ++i) {
+        im.addStateNode(i, i % numPhysNodes);
+      }
+      for (unsigned int i = 0; i < numStates; ++i) {
+        im.addLink(i, (i + 1) % numStates);
+      }
+      im.run();
+
+      // Every link has weight 1, so a state spreads the prior times the number of states
+      const double n = numPhysNodes;
+      const double priorWeight = std::log(n) / (n * n * n) * numStates;
+      const double linkWeight = directed ? 1 : 2;
+      for (const auto& node : im.network().nodes()) {
+        REQUIRE(node.second.teleFlow / node.second.flow == doctest::Approx(priorWeight / (linkWeight + priorWeight)).epsilon(1e-9));
+      }
+    }
+  }
 }
 
 TEST_CASE("Regularization strength 0 matches its small-strength limit with dangling nodes [fast][core][flow]")
@@ -1933,6 +2008,26 @@ TEST_CASE("Flow on multilayer relax links in factored form is the flow on the ex
   }
 }
 
+TEST_CASE("Multilayer state nodes entered before the links keep their ids in factored form [fast][core][flow][multilayer]")
+{
+  bool sharedId = false;
+  SUBCASE("each with an id of its own") {}
+  SUBCASE("two with the same id, which has no factored form") { sharedId = true; }
+
+  std::map<std::pair<unsigned int, unsigned int>, double> linkWeights[2];
+  for (const bool expand : { false, true }) {
+    InfomapWrapper im(infomap::test::defaultFlags("--no-infomap --two-level" + (expand ? expandMultilayerFlags : std::string())));
+    im.network().addMultilayerNode(100, 1, 2, 1.0);
+    im.network().addMultilayerNode(sharedId ? 100 : 101, 2, 3, 1.0);
+    addMultilayerIntraLinks(im, relaxLayersIntraLinks);
+    im.run();
+    CHECK(im.network().haveImplicitLinks() == (!expand && !sharedId));
+    CHECK(im.network().nodes().count(100) == 1);
+    linkWeights[expand ? 1 : 0] = im.getLinks(false);
+  }
+  CHECK(linkWeights[0] == linkWeights[1]);
+}
+
 TEST_CASE("A flow model without a factored form runs on the expanded multilayer links [fast][core][flow][multilayer]")
 {
   for (const std::string model : { "--flow-model rawdir", "--flow-model outdirdir" }) {
@@ -2120,7 +2215,7 @@ MultilayerSearchResult multilayerSearch(const std::vector<MultilayerIntraLink>& 
     result.partition = infomap::test::canonicalPartition(result.modules);
     result.codelength = im.codelength();
     result.factored = im.network().haveImplicitLinks();
-    result.edgesOnDemand = im.haveVirtualLeafEdges();
+    result.edgesOnDemand = im.search().haveVirtualLeafEdges();
   }
   result.log = captured.str();
   return result;
@@ -2162,7 +2257,7 @@ struct LeafEdge {
 void checkLeafEdgesAreThoseOfTheListedLinks(InfomapWrapper& im)
 {
   REQUIRE(im.network().haveImplicitLinks());
-  REQUIRE(im.haveVirtualLeafEdges());
+  REQUIRE(im.search().haveVirtualLeafEdges());
 
   const auto& leaves = im.leafNodes();
   std::vector<std::vector<LeafEdge>> outLinks(leaves.size());
@@ -2170,34 +2265,34 @@ void checkLeafEdgesAreThoseOfTheListedLinks(InfomapWrapper& im)
   im.network().forEachLink([&](unsigned int source, unsigned int target, double, double flow) {
     if (source == target)
       return;
-    outLinks[source].push_back({ leaves[target]->stateId, flow * im.markovTime });
-    inLinks[target].push_back({ leaves[source]->stateId, flow * im.markovTime });
+    outLinks[source].push_back({ leaves[target]->stateId, flow * im.getConfig().markovTime });
+    inLinks[target].push_back({ leaves[source]->stateId, flow * im.getConfig().markovTime });
   });
 
-  infomap::InfomapBase::EdgeScratch scratch;
+  infomap::PartitionSearch::EdgeScratch scratch;
   std::size_t numEdges = 0;
   for (std::size_t i = 0; i < leaves.size(); ++i) {
     CAPTURE(i);
     infomap::InfoNode& leaf = *leaves[i];
-    CHECK(im.hasVirtualEdges(leaf));
+    CHECK(im.search().hasVirtualEdges(leaf));
     CHECK(leaf.outDegree() == 0);
     CHECK(leaf.inDegree() == 0);
 
     std::vector<LeafEdge> outEdges;
-    for (const infomap::InfoEdge& edge : im.outEdges(leaf, scratch))
+    for (const infomap::InfoEdge& edge : im.search().outEdges(leaf, scratch))
       outEdges.push_back({ edge.neighbour->stateId, edge.flow });
     CHECK(outEdges == outLinks[i]);
-    CHECK(im.outDegree(leaf) == outLinks[i].size());
+    CHECK(im.search().outDegree(leaf) == outLinks[i].size());
 
     std::vector<LeafEdge> inEdges;
-    for (const infomap::InfoEdge& edge : im.inEdges(leaf, scratch))
+    for (const infomap::InfoEdge& edge : im.search().inEdges(leaf, scratch))
       inEdges.push_back({ edge.neighbour->stateId, edge.flow });
     CHECK(inEdges == inLinks[i]);
-    CHECK(im.inDegree(leaf) == inLinks[i].size());
+    CHECK(im.search().inDegree(leaf) == inLinks[i].size());
     numEdges += outEdges.size();
   }
   // The module nodes store edges, as do the leaf nodes of the expansion
-  CHECK_FALSE(im.hasVirtualEdges(im.root()));
+  CHECK_FALSE(im.search().hasVirtualEdges(im.root()));
   CHECK(numEdges > 0);
 }
 
@@ -2321,8 +2416,7 @@ TEST_CASE("A search stores the edges of links in factored form where it cannot m
   }
 }
 
-// The columnar search builds its links from the network, which gives them in either form. The
-// comparisons of --columnar-check and --columnar-two-level read the edges the leaf nodes store.
+// The columnar search builds its links from the network, which gives them in either form
 TEST_CASE("The columnar engine reads multilayer links in factored form as the listed links [fast][core][flow][multilayer][columnar-contract]")
 {
   const auto intraLinks = threeCommunityLayersIntraLinks();
@@ -2335,20 +2429,6 @@ TEST_CASE("The columnar engine reads multilayer links in factored form as the li
     CHECK(factored.edgesOnDemand);
     CHECK(factored.partition == expanded.partition);
     infomap::test::checkApproxCodelength(factored.codelength, expanded.codelength, 1e-10);
-  }
-
-  const auto columnarCodelength = [&](const std::string& flags, const std::string& label) {
-    const auto result = multilayerSearch(intraLinks, flags);
-    CHECK_FALSE(result.edgesOnDemand);
-    const auto position = result.log.find(label);
-    REQUIRE(position != std::string::npos);
-    return std::stod(result.log.substr(position + label.size()));
-  };
-  for (const auto& comparison : std::vector<std::pair<std::string, std::string>> { { "--two-level --columnar-check", "vs columnar " }, { "--two-level --columnar-two-level", "columnar 2-level " } }) {
-    CAPTURE(comparison.first);
-    const double factored = columnarCodelength(comparison.first, comparison.second);
-    CHECK(factored > 0);
-    infomap::test::checkApproxCodelength(factored, columnarCodelength(comparison.first + expandMultilayerFlags, comparison.second));
   }
 }
 
@@ -2563,7 +2643,7 @@ TEST_CASE("undirected flow on state input that is not multilayer warns about mem
       InfomapWrapper im("--seed 1 --num-trials 1 --no-file-output --flow-model " + model);
       addInput(im);
       im.run();
-      CHECK(std::string(flowModelToString(im.flowModel)) == model);
+      CHECK(std::string(flowModelToString(im.getConfig().flowModel)) == model);
     }
     return captured.str().find(warning) != std::string::npos;
   };
@@ -3109,9 +3189,9 @@ TEST_CASE("Columnar leaf: total enter and exit flow is the leaf's own link plus 
     InfomapWrapper im(infomap::test::defaultFlags("--columnar --num-trials 1 " + flags));
     im.readInputData(infomap::test::repoPath("examples/networks/" + network));
     im.run();
-    const auto& leaf = im.columnarLeafInput();
+    const auto leaf = infomap::makeColumnarLeafLevel(im.network(), im.getConfig());
     REQUIRE(leaf.n == static_cast<int>(im.numLeafNodes()));
-    const bool tele = im.recordsTeleportation();
+    const bool tele = im.getConfig().recordsTeleportation();
     double totalTele = 0.0;
     for (int i = 0; i < leaf.n; ++i)
       totalTele += leaf.teleFlow[i];
@@ -3153,7 +3233,7 @@ TEST_CASE("Columnar leaf: total enter and exit flow is the leaf's own link plus 
     InfomapWrapper im(infomap::test::defaultFlags("--columnar --num-trials 1 " + flags));
     im.readInputData(infomap::test::repoPath("examples/networks/" + network));
     im.run();
-    const auto& leaf = im.columnarLeafInput();
+    const auto leaf = infomap::makeColumnarLeafLevel(im.network(), im.getConfig());
     REQUIRE(leaf.n == static_cast<int>(im.numLeafNodes()));
     REQUIRE(leaf.layerStart.size() == static_cast<std::size_t>(leaf.n) + 1);
     std::map<int, double> layerFlow, layerWeight;
@@ -3217,7 +3297,7 @@ TEST_CASE("Columnar: Markov time scales the coded link flow and leaves the repor
   im.readInputData(infomap::test::repoPath("examples/networks/modular_wd.net"));
   im.run();
   const auto reported = im.getLinks(true);
-  const auto& leaf = im.columnarLeafInput();
+  const auto leaf = infomap::makeColumnarLeafLevel(im.network(), im.getConfig());
   for (int i = 0; i < leaf.n; ++i) {
     for (int e = leaf.outStart[i]; e < leaf.outStart[i + 1]; ++e) {
       const auto source = im.network().nodeId(static_cast<unsigned int>(i));
@@ -3249,6 +3329,126 @@ TEST_CASE("Variable Markov time scales each node's links by its own flow when a 
   for (const char* flags : { "", "--variable-markov-damping 0.5", "--to-nodes", "--recorded-teleportation" }) {
     CAPTURE(flags);
     CHECK(codelength(false, flags) == doctest::Approx(codelength(true, flags)).epsilon(1e-9));
+  }
+}
+
+// The flow calculation gives each node the flow that enters and exits it, and the search reads it
+// as it is. It is what the node's own links carry, scaled by the Markov time, and the
+// teleportation from and to other nodes.
+TEST_CASE("The enter and exit flow of the leaf nodes is that of their coded links and teleportation [fast][core][flow]")
+{
+  const auto check = [](const std::string& network, const std::string& flags) {
+    CAPTURE(network);
+    CAPTURE(flags);
+    InfomapWrapper im(infomap::test::defaultFlags("--no-infomap --two-level " + flags));
+    im.readInputData(infomap::test::repoPath("examples/networks/" + network));
+    im.run();
+    const auto& leafNodes = im.leafNodes();
+    const bool isUndirected = im.getConfig().isUndirectedClustering();
+    std::vector<double> enterFlow(leafNodes.size(), 0.0);
+    std::vector<double> exitFlow(leafNodes.size(), 0.0);
+    im.network().forEachCodedLink([&](unsigned int source, unsigned int target, double flow) {
+      if (source == target)
+        return;
+      exitFlow[source] += isUndirected ? flow / 2 : flow;
+      enterFlow[target] += isUndirected ? flow / 2 : flow;
+      if (isUndirected) {
+        exitFlow[target] += flow / 2;
+        enterFlow[source] += flow / 2;
+      }
+    });
+    if (im.getConfig().recordsTeleportation()) {
+      std::map<unsigned int, double> teleFlowOfLayer; // Of all nodes, unless they teleport within their layer
+      const auto layerOf = [](const infomap::StateNetwork::StateNode& node) { return node.teleportsWithinLayer ? node.layerId : 0; };
+      for (const auto& node : im.network().nodes())
+        teleFlowOfLayer[layerOf(node.second)] += node.second.teleFlow;
+      std::map<unsigned int, double> teleWeightOfLayer;
+      for (const auto& node : im.network().nodes())
+        teleWeightOfLayer[layerOf(node.second)] += node.second.teleportWeight;
+      std::size_t i = 0;
+      for (const auto& it : im.network().nodes()) {
+        const auto& node = it.second;
+        exitFlow[i] += node.teleFlow * (teleWeightOfLayer[layerOf(node)] - node.teleportWeight);
+        enterFlow[i] += (teleFlowOfLayer[layerOf(node)] - node.teleFlow) * node.teleportWeight;
+        ++i;
+      }
+    }
+    for (std::size_t i = 0; i < leafNodes.size(); ++i) {
+      CAPTURE(i);
+      CHECK(std::abs(leafNodes[i]->data.exitFlow - exitFlow[i]) < 1e-12);
+      CHECK(std::abs(leafNodes[i]->data.enterFlow - enterFlow[i]) < 1e-12);
+    }
+  };
+  for (const char* flags : { "-d", "-d --recorded-teleportation", "-d --markov-time 2", "-d --recorded-teleportation --markov-time 0.5", "-d --regularized", "-d --regularized --markov-time 2", "-d --regularized --variable-markov-time", "--flow-model undirdir --recorded-teleportation", "--flow-model outdirdir --regularized", "--flow-model rawdir --recorded-teleportation" })
+    check("modular_wd.net", flags);
+  for (const char* flags : { "", "--recorded-teleportation", "--regularized", "--regularized --markov-time 2", "--variable-markov-time" })
+    check("modular_w.net", flags);
+  for (const char* flags : { "", "-d", "-d --recorded-teleportation", "-d --markov-time 2", "--variable-markov-time" })
+    check("multilayer_intra.net", flags);
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+  check("multilayer_intra.net", "-d --regularized");
+  check("multilayer_intra_inter.net", "-d --regularized --markov-time 2");
+#endif
+}
+
+TEST_CASE("Markov time scales the coded link flow and not the reported one [fast][core][flow]")
+{
+  const auto run = [](InfomapWrapper& im, const std::string& network) {
+    im.readInputData(infomap::test::repoPath("examples/networks/" + network));
+    im.run();
+  };
+  for (const char* network : { "modular_wd.net", "modular_w.net" }) {
+    for (const std::string model : { "-d", "", "--flow-model undirdir", "-d --regularized" }) {
+      InfomapWrapper reference(infomap::test::defaultFlags("--no-infomap --two-level " + model));
+      run(reference, network);
+      for (const std::string markovTime : { "--markov-time 0.5", "--markov-time 2", "--markov-time 0", "--variable-markov-time" }) {
+        CAPTURE(network);
+        CAPTURE(model);
+        CAPTURE(markovTime);
+        InfomapWrapper im(infomap::test::defaultFlags("--no-infomap --two-level " + model + " " + markovTime));
+        run(im, network);
+        CHECK(im.getLinks(true) == reference.getLinks(true));
+        if (im.getConfig().variableMarkovTime)
+          continue;
+        im.network().forEachLink([&](unsigned int source, unsigned int target, double, double flow) {
+          CHECK(im.network().codedLinkFlow(source, target, flow) == im.getConfig().markovTime * flow);
+        });
+      }
+    }
+  }
+}
+
+TEST_CASE("Variable Markov time is long for nodes with few ways to go [fast][core][flow]")
+{
+  // Nodes 1 to 4 have 4, 2, 1 and 1 out-links of equal weight, so 2, 1, 0 and 0 bits per step
+  const std::vector<std::pair<unsigned int, unsigned int>> links { { 1, 2 }, { 1, 3 }, { 1, 4 }, { 1, 5 }, { 2, 1 }, { 2, 3 }, { 3, 1 }, { 4, 1 }, { 5, 1 } };
+  const auto markovTimeFrom = [&](const InfomapWrapper& im, unsigned int source) {
+    return im.network().codedLinkFlow(source, source == 0 ? 1 : 0, 1.0);
+  };
+
+  SUBCASE("by the entropy of the links with a negative damping")
+  {
+    InfomapWrapper im(infomap::test::defaultFlags("--directed --no-infomap --two-level --variable-markov-time --markov-time 3"));
+    im.getConfig().variableMarkovTimeDamping = -1;
+    im.getConfig().variableMarkovTimeMinLocalScale = 0.5;
+    for (const auto& link : links)
+      im.addLink(link.first, link.second);
+    im.run();
+    CHECK(markovTimeFrom(im, 0) == doctest::Approx(3.0));
+    CHECK(markovTimeFrom(im, 1) == doctest::Approx(3.0 * 2 / 1));
+    CHECK(markovTimeFrom(im, 2) == doctest::Approx(3.0 * 2 / 0.5));
+  }
+
+  SUBCASE("by the effective degree otherwise, and the smaller of the two ends if undirected")
+  {
+    InfomapWrapper im(infomap::test::defaultFlags("--no-infomap --two-level --variable-markov-time"));
+    // A star of four leaves with one link more between two of them: degrees 4, 2, 2, 1 and 1
+    for (const auto& link : std::vector<std::pair<unsigned int, unsigned int>> { { 1, 2 }, { 1, 3 }, { 1, 4 }, { 1, 5 }, { 2, 3 } })
+      im.addLink(link.first, link.second);
+    im.run();
+    CHECK(im.network().codedLinkFlow(0, 3, 1.0) == doctest::Approx(1.0)); // log2(4) / log2(4)
+    CHECK(im.network().codedLinkFlow(3, 0, 1.0) == doctest::Approx(1.0));
+    CHECK(im.network().codedLinkFlow(1, 2, 1.0) == doctest::Approx(2.0)); // log2(4) / log2(2)
   }
 }
 

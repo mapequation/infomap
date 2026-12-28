@@ -33,6 +33,7 @@ from ._bindings import InfomapWrapper  # the only engine import
 # (vector_*, Config, StateNetwork, FlowModel, FlowData, ...) are deliberately
 # NOT re-exported.
 from ._bindings import InfoNode as InfoNode
+from ._bindings import Network as _Network
 
 # Engine log-sink hooks, re-exported through this single boundary for
 # infomap._logging: install/remove the process-global line sink, and drain
@@ -45,6 +46,9 @@ from ._bindings import _set_log_callback as _set_log_callback
 from ._bindings import build_info as build_info  # module-level engine function
 from ._bindings import run as run  # module-level engine function (CLI driver)
 from .errors import _translate_engine_errors
+
+# The arguments of an engine that is only an in-memory builder
+SILENT_ARGS = "--silent --no-file-output"
 
 
 def _with_owner(proxy, owner):
@@ -76,12 +80,19 @@ _NODE_COLUMNS = {
 }
 
 
-class Core:
-    def __init__(self, args):
-        # Argument/config errors ("Unrecognized option: ...", option
-        # conflicts) are thrown while the wrapper parses ``args``.
-        with _translate_engine_errors():
-            self._im = InfomapWrapper(args)
+class NetworkInput:
+    """The engine's network, to add nodes and links to.
+
+    Every method of the C++ network is reached through this. It is a network of
+    its own, or the one of an engine.
+    """
+
+    def __init__(self, core: Core | None = None):
+        if core is None:
+            self.network = _Network(SILENT_ARGS)
+        else:
+            self.network = _with_owner(core.network(), core)
+        self._flow_model_is_set = core is not None and core.getConfig().flowModelIsSet
         # Flow model an input adapter resolved from the input itself (a
         # directed graph object, an explicit ``directed=`` on the matrix and
         # edge-index adapters). Recorded rather than set on the engine: see
@@ -98,13 +109,38 @@ class Core:
         is instead folded into the options that get rendered
         (``_with_inferred_flow_model``), so it is authoritative for every run.
 
-        Explicit configuration wins. Nothing is recorded when the engine was
-        constructed with a flow model, and the first inference wins over a later
-        one so a second adapter call cannot silently change the model.
+        Explicit configuration wins. Nothing is recorded for the network of an
+        engine that was constructed with a flow model, and the first inference
+        wins over a later one so a second adapter call cannot silently change
+        the model.
         """
-        if self.flowModelIsSet or self.inferred_flow_model is not None:
+        if self._flow_model_is_set or self.inferred_flow_model is not None:
             return
         self.inferred_flow_model = flow_model
+
+    def __getattr__(self, name: str) -> Any:
+        # As in Core
+        if name == "network":
+            raise AttributeError(name)
+        return getattr(self.network, name)
+
+
+class Core:
+    """An engine: the settings, the search and the result of the last run.
+
+    It has a network of its own, or runs on the one of a ``NetworkInput``.
+    """
+
+    def __init__(self, args, network_input: NetworkInput | None = None):
+        # Argument/config errors ("Unrecognized option: ...", option
+        # conflicts) are thrown while the wrapper parses ``args``.
+        with _translate_engine_errors():
+            if network_input is None:
+                self._im = InfomapWrapper(args)
+            else:
+                self._im = InfomapWrapper(args, network_input.network)
+        # The engine refers to the network without owning it
+        self._network_input = network_input
 
     def get_node_data(self, level=1, states=False):
         """Single-traversal bulk node data over the result tree.
@@ -144,18 +180,18 @@ class Core:
         return getattr(self._im, name)
 
 
-def _with_inferred_flow_model(core: Any, options):
+def _with_inferred_flow_model(network_input: Any, options):
     """Fold an adapter's inferred flow model into the options to be rendered.
 
     Shared by ``Infomap.run`` and ``Network.run`` so both entry points agree on
-    the precedence: an inference (recorded by ``Core.note_inferred_flow_model``)
-    applies only when this run's options carry neither ``flow_model`` nor
+    the precedence: an inference (recorded by
+    ``NetworkInput.note_inferred_flow_model``) applies only when this run's options carry neither ``flow_model`` nor
     ``directed``, so explicit configuration always wins -- whether it was given
     at construction, on the options carrier, or as a per-run keyword.
 
     Returns ``options`` unchanged when there is nothing to fold in.
     """
-    inferred = getattr(core, "inferred_flow_model", None)
+    inferred = network_input.inferred_flow_model
     if inferred is None:
         return options
     if options.flow_model is not None or options.directed is not None:

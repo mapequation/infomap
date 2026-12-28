@@ -75,7 +75,19 @@ def merge_bases(base: str) -> list[str]:
 
 
 def lines_added_since(base: str) -> dict[str, list[tuple[int, str]]]:
-    diff = git("diff", "-M", "-U0", "--no-color", "--no-ext-diff", base)
+    diff = git(
+        "diff",
+        "-M",
+        "-U0",
+        "--no-color",
+        "--no-ext-diff",
+        # The algorithm decides which lines around moved code count as added, so a
+        # setting in the user's git config must not decide it.
+        "--diff-algorithm=histogram",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        base,
+    )
     out: dict[str, list[tuple[int, str]]] = {}
     path: str | None = None
     line_no = 0
@@ -347,7 +359,7 @@ GENERATED = (
             "interfaces/parameters/policy.md",
         ),
         sources=("src/", "interfaces/parameters/overrides.json", "scripts/"),
-        regenerate="edit src/io/ParameterCatalog.cpp or interfaces/parameters/overrides.json, "
+        regenerate="edit src/config/ParameterCatalog.cpp or interfaces/parameters/overrides.json, "
         "then run `make build-binding-options` and `make test-binding-options-freshness`.",
     ),
     Generated(
@@ -355,13 +367,23 @@ GENERATED = (
             "interfaces/python/generated/",
             "interfaces/python/src/infomap/_swig.py",
         ),
-        sources=("src/", "interfaces/swig/", "scripts/generate_python_swig.py"),
+        sources=(
+            "src/",
+            "interfaces/swig/",
+            "scripts/generate_python_swig.py",
+            "scripts/swig_outputs.py",
+        ),
         regenerate="edit the SWIG interface in interfaces/swig/ or the C++ header, then refresh "
         "with SWIG 4.5.1 and run `make test-python-swig-freshness`.",
     ),
     Generated(
         outputs=("interfaces/R/generated/",),
-        sources=("src/", "interfaces/swig/", "scripts/generate_r_swig.py"),
+        sources=(
+            "src/",
+            "interfaces/swig/",
+            "scripts/generate_r_swig.py",
+            "scripts/swig_outputs.py",
+        ),
         regenerate="edit the SWIG interface in interfaces/swig/ or the C++ header, then run "
         "`make build-r-swig` and `make test-r-swig-freshness`.",
     ),

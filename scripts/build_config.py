@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -136,7 +137,7 @@ def _compiler_family_for_platform(compiler, platform_name):
 
 
 def _brew_prefix(package=None):
-    brew = shutil_which("brew")
+    brew = shutil.which("brew")
     if not brew:
         return ""
     command = [brew, "--prefix"]
@@ -147,14 +148,6 @@ def _brew_prefix(package=None):
     except (OSError, subprocess.CalledProcessError):
         return ""
     return completed.stdout.strip()
-
-
-def shutil_which(name):
-    for directory in os.environ.get("PATH", "").split(os.pathsep):
-        candidate = Path(directory) / name
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            return str(candidate)
-    return None
 
 
 def _base_compile_flags(compiler_family, gcc_major_version=None):

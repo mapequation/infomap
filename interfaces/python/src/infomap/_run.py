@@ -439,11 +439,11 @@ def _add_link_iterable(im: Any, links: Any) -> dict[int, Any]:
         length_description="2 or 3 values",
     )
     try:
-        im._core.addLinks(sources, targets, weights)
+        im._input.addLinks(sources, targets, weights)
         return {}
     except TypeError:
         id_to_name = _number_named_links(sources, targets, weights)
-    im._core.addLinks(sources, targets, weights)
+    im._input.addLinks(sources, targets, weights)
     im.set_names({node_id: str(name) for node_id, name in id_to_name.items()})
     return id_to_name
 
@@ -869,7 +869,7 @@ def run(
         # A flow model from options or raw args states the direction already;
         # without one the adapter warns that it reads the edges as directed.
         im._add_edge_index_impl(
-            input, directed=True if im._core.flowModelIsSet else None
+            input, directed=True if im._core.getConfig().flowModelIsSet else None
         )
         return im.run(
             initial_partition=_partition_to_internal_ids(

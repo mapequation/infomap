@@ -6,7 +6,7 @@
 %{
 /* Includes the header in the wrapper code */
 #include "src/Infomap.h"
-#include "src/io/Features.h"
+#include "src/utils/Features.h"
 #include "src/utils/Log.h"
 #ifdef SWIGPYTHON
 namespace infomap {
@@ -191,7 +191,7 @@ std::size_t expectedNumpy2DBytes(std::size_t numRows, unsigned int numColumns, u
   return expectedBytes;
 }
 
-void addLinksFromNumpy2D(InfomapWrapper& infomap, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
+void addLinksFromNumpy2D(Network& network, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
 {
   if (numColumns != 2 && numColumns != 3) {
     throw std::invalid_argument("NumPy link arrays must have 2 or 3 columns");
@@ -210,11 +210,11 @@ void addLinksFromNumpy2D(InfomapWrapper& infomap, PyObject* links, std::size_t n
     const auto source = readUnsignedId(row, dtypeKind, itemSize, "source id");
     const auto target = readUnsignedId(row + itemSize, dtypeKind, itemSize, "target id");
     const auto weight = numColumns == 3 ? readWeight(row + 2 * itemSize, dtypeKind, itemSize) : 1.0;
-    infomap.addLink(source, target, weight);
+    network.addLink(source, target, weight);
   }
 }
 
-void addMultilayerLinksFromNumpy2D(InfomapWrapper& infomap, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
+void addMultilayerLinksFromNumpy2D(Network& network, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
 {
   if (numColumns != 4 && numColumns != 5) {
     throw std::invalid_argument("NumPy multilayer link arrays must have 4 or 5 columns");
@@ -248,10 +248,10 @@ void addMultilayerLinksFromNumpy2D(InfomapWrapper& infomap, PyObject* links, std
     weights.push_back(numColumns == 5 ? readWeight(row + 4 * itemSize, dtypeKind, itemSize) : 1.0);
   }
 
-  infomap.addMultilayerLinks(sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights);
+  addMultilayerLinks(network, sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights);
 }
 
-void addMultilayerIntraLinksFromNumpy2D(InfomapWrapper& infomap, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
+void addMultilayerIntraLinksFromNumpy2D(Network& network, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
 {
   if (numColumns != 3 && numColumns != 4) {
     throw std::invalid_argument("NumPy multilayer intra-link arrays must have 3 or 4 columns");
@@ -282,10 +282,10 @@ void addMultilayerIntraLinksFromNumpy2D(InfomapWrapper& infomap, PyObject* links
     weights.push_back(numColumns == 4 ? readWeight(row + 3 * itemSize, dtypeKind, itemSize) : 1.0);
   }
 
-  infomap.addMultilayerIntraLinks(layerIds, sourceNodeIds, targetNodeIds, weights);
+  addMultilayerIntraLinks(network, layerIds, sourceNodeIds, targetNodeIds, weights);
 }
 
-void addMultilayerInterLinksFromNumpy2D(InfomapWrapper& infomap, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
+void addMultilayerInterLinksFromNumpy2D(Network& network, PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
 {
   if (numColumns != 3 && numColumns != 4) {
     throw std::invalid_argument("NumPy multilayer inter-link arrays must have 3 or 4 columns");
@@ -316,7 +316,7 @@ void addMultilayerInterLinksFromNumpy2D(InfomapWrapper& infomap, PyObject* links
     weights.push_back(numColumns == 4 ? readWeight(row + 3 * itemSize, dtypeKind, itemSize) : 1.0);
   }
 
-  infomap.addMultilayerInterLinks(sourceLayerIds, nodeIds, targetLayerIds, weights);
+  addMultilayerInterLinks(network, sourceLayerIds, nodeIds, targetLayerIds, weights);
 }
 
 // The values of a result column as bytes in the host's own format, which Python
@@ -373,7 +373,7 @@ PyObject* linkColumns(InfomapWrapper& infomap, bool flow)
   std::vector<unsigned int> targets;
   std::vector<double> values;
   bool ordered = true;
-  network.forEachLink([&](unsigned int s, unsigned int t, double weight, double& linkFlow) {
+  network.forEachLink([&](unsigned int s, unsigned int t, double weight, double linkFlow) {
     const auto source = network.nodeId(s);
     const auto target = network.nodeId(t);
     ordered = ordered && (sources.empty() || std::make_pair(sources.back(), targets.back()) < std::make_pair(source, target));
@@ -476,15 +476,13 @@ bool infomapHostInterruptPoll(void*) { return PyErr_CheckSignals() != 0; }
   %{ $result = infomapRNamedIntegerVectors($1); %}
 %typemap(out) std::map<unsigned int, std::string>
   %{ $result = infomapRNamedStrings($1); %}
-%typemap(out) const std::map<unsigned int, std::string>&
-  %{ $result = infomapRNamedStrings(*$1); %}
 
 %typemap(rtype) std::map<unsigned int, unsigned int> "integer";
 %typemap(rtype) std::map<unsigned int, std::vector<unsigned int>> "list";
-%typemap(rtype) std::map<unsigned int, std::string>, const std::map<unsigned int, std::string>& "character";
+%typemap(rtype) std::map<unsigned int, std::string> "character";
 %typemap(scoerceout) std::map<unsigned int, unsigned int>,
   std::map<unsigned int, std::vector<unsigned int>>,
-  std::map<unsigned int, std::string>, const std::map<unsigned int, std::string>& %{ %}
+  std::map<unsigned int, std::string> %{ %}
 #endif
 
 #ifdef SWIGPYTHON
@@ -496,9 +494,8 @@ bool infomapHostInterruptPoll(void*) { return PyErr_CheckSignals() != 0; }
   std::map<unsigned int, std::vector<unsigned int>> getMultilevelModules,
   std::map<std::pair<unsigned int, unsigned int>, double> getLinks
   %{ $result = swig::traits_from<$1_basetype>::asdict($1); %}
-%typemap(out) const std::map<unsigned int, std::string>& getNames
-  %{ $result = swig::traits_from<$*1_ltype>::asdict(*$1); %}
-%typemap(out) std::map<unsigned int, std::string> getStateNames
+%typemap(out) std::map<unsigned int, std::string> getNames,
+  std::map<unsigned int, std::string> getStateNames
   %{ $result = swig::traits_from<$1_basetype>::asdict($1); %}
 #endif
 
@@ -700,7 +697,7 @@ int run(const std::string& flags);
 // positional as the output directory (#1442). Errors reach R as errors, not
 // exit codes, and an interrupt is polled as in InfomapBase::run().
 %{
-#include "src/io/ProgramInterface.h" // CleanExit
+#include "src/config/ProgramInterface.h" // CleanExit
 %}
 %inline %{
 namespace infomap {
@@ -728,7 +725,7 @@ int runCli(const std::string& flags)
 }
 
 #ifdef SWIGPYTHON
-%extend infomap::InfomapWrapper
+%extend infomap::Network
 {
     void addLinksFromNumpy2D(PyObject* links, std::size_t numRows, unsigned int numColumns, const std::string& dtypeKind, unsigned int itemSize)
     {
@@ -749,7 +746,10 @@ int runCli(const std::string& flags)
     {
         infomap::addMultilayerInterLinksFromNumpy2D(*$self, links, numRows, numColumns, dtypeKind, itemSize);
     }
+}
 
+%extend infomap::InfomapWrapper
+{
     PyObject* nodeColumns(int level, bool states)
     {
         return infomap::nodeColumns(*$self, level, states);
@@ -962,5 +962,76 @@ SEXP infomapRNamedStrings(const std::map<unsigned int, std::string>& map)
 %typemap(scoerceout) infomap::NodeData, std::vector<infomap::LinkResult> %{ %}
 #endif
 
+// Python gets the numbers of a run as a dict. R reads them one by one.
+%ignore infomap::ResultSummary;
+#ifdef SWIGPYTHON
+%{
+namespace {
+
+// Puts `value` in `dict` and gives up the reference to it. False with a Python error set.
+bool addToDict(PyObject* dict, const char* name, PyObject* value)
+{
+  const bool added = value != nullptr && PyDict_SetItemString(dict, name, value) == 0;
+  Py_XDECREF(value);
+  return added;
+}
+
+PyObject* summaryDict(const infomap::ResultSummary& summary)
+{
+  PyObject* codelengths = PyTuple_New(static_cast<Py_ssize_t>(summary.codelengths.size()));
+  if (codelengths == nullptr)
+    return nullptr;
+  Py_ssize_t trial = 0;
+  for (const double codelength : summary.codelengths) {
+    PyObject* value = PyFloat_FromDouble(codelength);
+    if (value == nullptr) {
+      Py_DECREF(codelengths);
+      return nullptr;
+    }
+    PyTuple_SET_ITEM(codelengths, trial++, value);
+  }
+  PyObject* dict = PyDict_New();
+  if (dict == nullptr) {
+    Py_DECREF(codelengths);
+    return nullptr;
+  }
+  const bool complete = addToDict(dict, "codelengths", codelengths)
+      && addToDict(dict, "have_memory", PyBool_FromLong(summary.have_memory))
+      && addToDict(dict, "directed", PyBool_FromLong(summary.directed))
+      && addToDict(dict, "codelength", PyFloat_FromDouble(summary.codelength))
+      && addToDict(dict, "index_codelength", PyFloat_FromDouble(summary.index_codelength))
+      && addToDict(dict, "module_codelength", PyFloat_FromDouble(summary.module_codelength))
+      && addToDict(dict, "one_level_codelength", PyFloat_FromDouble(summary.one_level_codelength))
+      && addToDict(dict, "relative_codelength_savings", PyFloat_FromDouble(summary.relative_codelength_savings))
+      && addToDict(dict, "entropy_rate", PyFloat_FromDouble(summary.entropy_rate))
+      && addToDict(dict, "meta_codelength", PyFloat_FromDouble(summary.meta_codelength))
+      && addToDict(dict, "meta_entropy", PyFloat_FromDouble(summary.meta_entropy))
+      && addToDict(dict, "num_levels", PyLong_FromUnsignedLong(summary.num_levels))
+      && addToDict(dict, "num_top_modules", PyLong_FromUnsignedLong(summary.num_top_modules))
+      && addToDict(dict, "num_non_trivial_top_modules", PyLong_FromUnsignedLong(summary.num_non_trivial_top_modules))
+      && addToDict(dict, "num_leaf_modules", PyLong_FromUnsignedLong(summary.num_leaf_modules))
+      && addToDict(dict, "num_nodes", PyLong_FromUnsignedLong(summary.num_nodes))
+      && addToDict(dict, "num_physical_nodes", PyLong_FromUnsignedLong(summary.num_physical_nodes))
+      && addToDict(dict, "num_links", PyLong_FromUnsignedLong(summary.num_links))
+      && addToDict(dict, "flow_converged", PyBool_FromLong(summary.flow_converged))
+      && addToDict(dict, "flow_iterations", PyLong_FromUnsignedLong(summary.flow_iterations))
+      && addToDict(dict, "flow_error", PyFloat_FromDouble(summary.flow_error))
+      && addToDict(dict, "elapsed_time", PyFloat_FromDouble(summary.elapsed_time));
+  if (!complete) {
+    Py_DECREF(dict);
+    return nullptr;
+  }
+  return dict;
+}
+
+} // namespace
+%}
+%typemap(out) infomap::ResultSummary { $result = summaryDict($1); }
+#else
+%ignore infomap::InfomapWrapper::getSummary;
+%ignore infomap::InfomapWrapper::getEffectiveNumModules;
+#endif
+
 /* Parse the header file to generate wrappers */
+%include "src/run/ResultTables.h"
 %include "src/Infomap.h"

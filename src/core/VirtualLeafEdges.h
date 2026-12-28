@@ -12,7 +12,7 @@
 
 #include "InfoEdge.h"
 #include "InfoNode.h"
-#include "StateNetwork.h"
+#include "../network/StateNetwork.h"
 
 #include <cstdint>
 #include <memory>
@@ -78,16 +78,22 @@ public:
   }
 
   // The edges from the node by ascending target, and to it by ascending source
-  InfoNode::edge_iterator_wrapper outEdges(const InfoNode& node, Scratch& scratch, Scope scope = Scope::All) const;
-  InfoNode::edge_iterator_wrapper inEdges(const InfoNode& node, Scratch& scratch, Scope scope = Scope::All) const;
+  EdgeRange outEdges(const InfoNode& node, Scratch& scratch, Scope scope = Scope::All) const;
+  EdgeRange inEdges(const InfoNode& node, Scratch& scratch, Scope scope = Scope::All) const;
 
   // The number of edges, without self-links
   unsigned long long numEdges() const noexcept { return m_numEdges; }
 
 private:
+  // The parts of the constructor, in the order they need each other
+  void indexLeafNodes();
+  void listRelaxingNodes();
+  void countEdges();
+  void sortLinksBySource();
+
   // Room for the edges of a node, and the edges written there
   static InfoEdge* makeRoom(Scratch& scratch, std::size_t numEdges);
-  static InfoNode::edge_iterator_wrapper wrap(Scratch& scratch, InfoEdge* end, std::size_t numEdges);
+  static EdgeRange wrap(Scratch& scratch, InfoEdge* end, std::size_t numEdges);
 
   // Write the source and the flow of each link to the node, in the order of the
   // intra-layer links that carry them, and return their number. An intra-layer link

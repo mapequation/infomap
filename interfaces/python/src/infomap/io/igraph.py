@@ -238,7 +238,7 @@ def add_igraph_graph(
         )
 
     if g.is_directed():
-        infomap._core.note_inferred_flow_model("directed")
+        infomap._input.note_inferred_flow_model("directed")
 
     names = _vertex_names(g)
     weights = _edge_weights(g, edge_weights)
@@ -287,7 +287,7 @@ def add_igraph_graph(
         links = IntraInterLinks()
         for (source, target), weight in zip(edges, weights, strict=True):
             links.add(layer_nodes[source], layer_nodes[target], weight)
-        links.add_to(infomap._core)
+        links.add_to(infomap._input)
     elif is_multilayer_network:
         assert layers is not None  # implied by is_multilayer_network (see above)
         for (source, target), weight in zip(edges, weights, strict=True):
@@ -302,7 +302,7 @@ def add_igraph_graph(
             )
     else:
         add_link_columns(
-            infomap._core,
+            infomap._input,
             [source for source, _ in edges],
             [target for _, target in edges],
             weights,

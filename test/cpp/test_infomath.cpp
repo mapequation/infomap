@@ -1,6 +1,6 @@
 #include "vendor/doctest.h"
 
-#include "utils/MetaCollection.h"
+#include "core/MetaCollection.h"
 #include "utils/infomath.h"
 
 #include <cmath>
@@ -8,7 +8,10 @@
 #include <utility>
 #include <vector>
 
+using infomap::infomath::DoublePair;
 using infomap::infomath::linlog;
+using infomap::infomath::log2LowerBound;
+using infomap::infomath::log2UpperBound;
 using infomap::infomath::plogp;
 using infomap::infomath::plogpGrowthLowerBound;
 using infomap::infomath::plogpGrowthUpperBound;
@@ -102,6 +105,16 @@ std::vector<std::pair<unsigned int, double>> flows(const infomap::MetaCollection
 
 } // namespace
 
+TEST_CASE("MetaCollection codes metadata together no shorter than apart [fast][core][utils]")
+{
+  // The search turns down moves on this (OldSideTerms::leastOwnDelta), so it must hold for
+  // shared, new and mixed metadata.
+  const auto module = metaCollection({ { 1, 0.2 }, { 2, 0.05 }, { 7, 0.1 } });
+  for (const auto& joining : { metaCollection({ { 1, 0.1 } }), metaCollection({ { 3, 0.1 } }), metaCollection({ { 1, 1e-9 } }), metaCollection({ { 2, 0.3 }, { 5, 0.02 } }), metaCollection({ { 1, 0.4 }, { 2, 0.1 }, { 7, 0.2 } }) }) {
+    CHECK(module.calculateEntropyWith(joining, 1) >= module.calculateEntropy() + joining.calculateEntropy() - 1e-15);
+  }
+}
+
 TEST_CASE("MetaCollection scores an add or a remove without changing itself [fast][core][utils]")
 {
   // #1134: scoring a move by adding the node's metadata and removing it again left a
@@ -147,5 +160,31 @@ TEST_CASE("The bounds of the growth of plogp enclose it [fast][core][utils]")
         CHECK(plogpGrowthUpperBound(x, plogp(x), h) == doctest::Approx(growth).epsilon(1e-6));
       }
     }
+  }
+}
+
+TEST_CASE("The bounds of log2 from the bits of a number enclose it [fast][core][utils]")
+{
+  for (int exponent : { -300, -20, -1, 0, 1 }) {
+    for (int step = 0; step < 64; ++step) {
+      const double x = std::ldexp(1.0 + step / 64.0, exponent);
+      CAPTURE(x);
+      CHECK(log2LowerBound(x) <= std::log2(x));
+      CHECK(log2UpperBound(x) >= std::log2(x));
+      CHECK(log2UpperBound(x) - log2LowerBound(x) < 0.0861);
+    }
+  }
+}
+
+TEST_CASE("The bounds of two growths at once are those of each [fast][core][utils]")
+{
+  const DoublePair x { 0.2, 1e-3 };
+  const DoublePair plogpX { plogp(0.2), plogp(1e-3) };
+  const DoublePair h { -0.05, 0.03 };
+  const DoublePair lower = plogpGrowthLowerBound<DoublePair>(x, plogpX, h);
+  const DoublePair upper = plogpGrowthUpperBound<DoublePair>(x, plogpX, h);
+  for (int i = 0; i < 2; ++i) {
+    CHECK(lower[i] == doctest::Approx(plogpGrowthLowerBound<double>(x[i], plogpX[i], h[i])).epsilon(1e-12));
+    CHECK(upper[i] == doctest::Approx(plogpGrowthUpperBound<double>(x[i], plogpX[i], h[i])).epsilon(1e-12));
   }
 }

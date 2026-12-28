@@ -103,7 +103,7 @@ jobs:
 
       - name: Build native binary
         run: |
-          make -j build-native OPENMP=1
+          make build-native OPENMP=1
           if command -v ccache >/dev/null 2>&1; then ccache -s || true; fi
         shell: bash
         env:
@@ -132,6 +132,17 @@ jobs:
           CXXFLAGS: ${{ matrix.config.cxxflags }} ${{ env.CPPFLAGS }}
           LDFLAGS: ${{ matrix.config.ldflags }} ${{ env.LDFLAGS }}
 
+      # The library and the headers it is used through, as in
+      # examples/cpp/minimal.
+      - name: Run the C++ examples
+        if: matrix.config.name == 'ubuntu'
+        run: make test-cpp-examples
+        shell: bash
+        env:
+          CXX: ${{ matrix.config.compiler }}
+          CXXFLAGS: ${{ matrix.config.cxxflags }} ${{ env.CPPFLAGS }}
+          LDFLAGS: ${{ matrix.config.ldflags }} ${{ env.LDFLAGS }}
+
       # The current CLI against the last release on the corpus in
       # test/differential, with the same seed and options. Every difference must
       # be listed with the RESULT_CHANGES.csv rows that explain it. One platform
@@ -150,8 +161,8 @@ jobs:
           fi
           git fetch --no-tags --depth 1 origin "refs/tags/$reference:refs/tags/$reference"
           git worktree add --detach "$RUNNER_TEMP/reference" "$reference"
-          make -j build-native
-          make -C "$RUNNER_TEMP/reference" -j build-native
+          make build-native
+          make -C "$RUNNER_TEMP/reference" build-native
 
       - name: Compare on the corpus with the last release
         if: inputs.run-differential && matrix.config.name == 'ubuntu'
@@ -179,7 +190,7 @@ jobs:
         # does not hide a broken no-OpenMP build.
         if: ${{ !cancelled() }}
         run: |
-          make -j build-native OPENMP=0
+          make build-native OPENMP=0
           ./${{ matrix.config.binary }} --version
         shell: bash
         env:

@@ -246,12 +246,8 @@ setClass("infomap::Config",
         minimumRelativeTuneIterationImprovement = "numeric",
         onlySuperModules = "logical",
         fastHierarchicalSolution = "integer",
-        hierFromBlocks = "logical",
-        columnarCheck = "logical",
-        columnarTwoLevel = "logical",
         columnarSearch = "logical",
         nonRedundant = "logical",
-        nonRedundantExact = "logical",
         preferModularSolution = "logical",
         innerParallelization = "logical",
         parallelTrials = "logical",
@@ -409,33 +405,9 @@ setClass("infomap::InfomapParentIterator",
 
 setClass('_p_std__vectorT_double_t', contains = 'C++Reference')
 setClass('_p_infomap__StateNetwork', contains = 'C++Reference')
-setClass('_p_infomap__Network', contains = c('_p_infomap__StateNetwork'))
-setClass('_p_infomap__LayerNode', contains = 'C++Reference')
-setClass("infomap::LayerNode",
-    representation(
-        layer = "integer",
-        node = "integer"),
-        contains = "RSWIGStruct")
-
-
-# End class infomap::LayerNode
-
-setClass('_p_infomap__InfomapConfigT_infomap__InfomapBase_t', contains = c('_p_infomap__Config'))
-setClass('_p_infomap__InfomapBase', contains = c('_p_infomap__InfomapConfigT_infomap__InfomapBase_t'))
-setClass('_p_infomap__detail__PerLevelStat', contains = 'C++Reference')
-setClass("infomap::detail::PerLevelStat",
-    representation(
-        numModules = "integer",
-        numLeafNodes = "integer",
-        indexLength = "numeric",
-        leafLength = "numeric"),
-        contains = "RSWIGStruct")
-
-
-# End class infomap::detail::PerLevelStat
-
-setClass('_p_infomap__detail__PartitionQueue', contains = 'C++Reference')
 setClass('_p_std__vectorT_std__string_t', contains = 'C++Reference')
+setClass('_p_infomap__Network', contains = c('_p_infomap__StateNetwork'))
+setClass('_p_infomap__InfomapBase', contains = 'C++Reference')
 setClass('_p_std__pairT_unsigned_int_unsigned_int_t', contains = 'C++Reference')
 setClass("std::pair<(unsigned int,unsigned int)>",
     representation(
@@ -2623,87 +2595,6 @@ attr(`Config_fastHierarchicalSolution_get`, 'returnType') = 'integer'
 attr(`Config_fastHierarchicalSolution_get`, "inputTypes") = c('_p_infomap__Config')
 class(`Config_fastHierarchicalSolution_get`) = c("SWIGFunction", class('Config_fastHierarchicalSolution_get'))
 
-# Start of Config_hierFromBlocks_set
-
-`Config_hierFromBlocks_set` = function(self, s_hierFromBlocks)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  s_hierFromBlocks = as.logical(s_hierFromBlocks);
-  ;.Call('R_swig_Config_hierFromBlocks_set', self, s_hierFromBlocks, PACKAGE='infomap');
-  
-}
-
-attr(`Config_hierFromBlocks_set`, 'returnType') = 'void'
-attr(`Config_hierFromBlocks_set`, "inputTypes") = c('_p_infomap__Config', 'logical')
-class(`Config_hierFromBlocks_set`) = c("SWIGFunction", class('Config_hierFromBlocks_set'))
-
-# Start of Config_hierFromBlocks_get
-
-`Config_hierFromBlocks_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_Config_hierFromBlocks_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`Config_hierFromBlocks_get`, 'returnType') = 'logical'
-attr(`Config_hierFromBlocks_get`, "inputTypes") = c('_p_infomap__Config')
-class(`Config_hierFromBlocks_get`) = c("SWIGFunction", class('Config_hierFromBlocks_get'))
-
-# Start of Config_columnarCheck_set
-
-`Config_columnarCheck_set` = function(self, s_columnarCheck)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  s_columnarCheck = as.logical(s_columnarCheck);
-  ;.Call('R_swig_Config_columnarCheck_set', self, s_columnarCheck, PACKAGE='infomap');
-  
-}
-
-attr(`Config_columnarCheck_set`, 'returnType') = 'void'
-attr(`Config_columnarCheck_set`, "inputTypes") = c('_p_infomap__Config', 'logical')
-class(`Config_columnarCheck_set`) = c("SWIGFunction", class('Config_columnarCheck_set'))
-
-# Start of Config_columnarCheck_get
-
-`Config_columnarCheck_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_Config_columnarCheck_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`Config_columnarCheck_get`, 'returnType') = 'logical'
-attr(`Config_columnarCheck_get`, "inputTypes") = c('_p_infomap__Config')
-class(`Config_columnarCheck_get`) = c("SWIGFunction", class('Config_columnarCheck_get'))
-
-# Start of Config_columnarTwoLevel_set
-
-`Config_columnarTwoLevel_set` = function(self, s_columnarTwoLevel)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  s_columnarTwoLevel = as.logical(s_columnarTwoLevel);
-  ;.Call('R_swig_Config_columnarTwoLevel_set', self, s_columnarTwoLevel, PACKAGE='infomap');
-  
-}
-
-attr(`Config_columnarTwoLevel_set`, 'returnType') = 'void'
-attr(`Config_columnarTwoLevel_set`, "inputTypes") = c('_p_infomap__Config', 'logical')
-class(`Config_columnarTwoLevel_set`) = c("SWIGFunction", class('Config_columnarTwoLevel_set'))
-
-# Start of Config_columnarTwoLevel_get
-
-`Config_columnarTwoLevel_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_Config_columnarTwoLevel_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`Config_columnarTwoLevel_get`, 'returnType') = 'logical'
-attr(`Config_columnarTwoLevel_get`, "inputTypes") = c('_p_infomap__Config')
-class(`Config_columnarTwoLevel_get`) = c("SWIGFunction", class('Config_columnarTwoLevel_get'))
-
 # Start of Config_columnarSearch_set
 
 `Config_columnarSearch_set` = function(self, s_columnarSearch)
@@ -2757,33 +2648,6 @@ class(`Config_nonRedundant_set`) = c("SWIGFunction", class('Config_nonRedundant_
 attr(`Config_nonRedundant_get`, 'returnType') = 'logical'
 attr(`Config_nonRedundant_get`, "inputTypes") = c('_p_infomap__Config')
 class(`Config_nonRedundant_get`) = c("SWIGFunction", class('Config_nonRedundant_get'))
-
-# Start of Config_nonRedundantExact_set
-
-`Config_nonRedundantExact_set` = function(self, s_nonRedundantExact)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  s_nonRedundantExact = as.logical(s_nonRedundantExact);
-  ;.Call('R_swig_Config_nonRedundantExact_set', self, s_nonRedundantExact, PACKAGE='infomap');
-  
-}
-
-attr(`Config_nonRedundantExact_set`, 'returnType') = 'void'
-attr(`Config_nonRedundantExact_set`, "inputTypes") = c('_p_infomap__Config', 'logical')
-class(`Config_nonRedundantExact_set`) = c("SWIGFunction", class('Config_nonRedundantExact_set'))
-
-# Start of Config_nonRedundantExact_get
-
-`Config_nonRedundantExact_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_Config_nonRedundantExact_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`Config_nonRedundantExact_get`, 'returnType') = 'logical'
-attr(`Config_nonRedundantExact_get`, "inputTypes") = c('_p_infomap__Config')
-class(`Config_nonRedundantExact_get`) = c("SWIGFunction", class('Config_nonRedundantExact_get'))
 
 # Start of Config_preferModularSolution_set
 
@@ -3678,24 +3542,6 @@ class(`Config__SWIG_2`) = c("SWIGFunction", class('Config__SWIG_2'))
 }
 
 # Dispatch function
-# Start of Config_cloneAsNonMain
-
-`Config_cloneAsNonMain` = function(self, other, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(other, "ExternalReference")) other = slot(other,"ref"); 
-  ;ans = .Call('R_swig_Config_cloneAsNonMain', self, other, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__Config", ref=ans);
-  
-  ans
-  
-}
-
-attr(`Config_cloneAsNonMain`, 'returnType') = '_p_infomap__Config'
-attr(`Config_cloneAsNonMain`, "inputTypes") = c('_p_infomap__Config', '_p_infomap__Config')
-class(`Config_cloneAsNonMain`) = c("SWIGFunction", class('Config_cloneAsNonMain'))
-
 # Start of Config_adaptDefaults
 
 `Config_adaptDefaults` = function(self)
@@ -3909,8 +3755,8 @@ class(`delete_Config`) = c("SWIGFunction", class('delete_Config'))
 setMethod('$', '_p_infomap__Config', function(x, name)
 
 {
-  accessorFuns = list('isCLI' = Config_isCLI_get, 'networkFile' = Config_networkFile_get, 'additionalInput' = Config_additionalInput_get, 'stateInput' = Config_stateInput_get, 'stateOutput' = Config_stateOutput_get, 'multilayerInput' = Config_multilayerInput_get, 'weightThreshold' = Config_weightThreshold_get, 'bipartite' = Config_bipartite_get, 'skipAdjustBipartiteFlow' = Config_skipAdjustBipartiteFlow_get, 'bipartiteTeleportation' = Config_bipartiteTeleportation_get, 'noSelfLinks' = Config_noSelfLinks_get, 'nodeLimit' = Config_nodeLimit_get, 'matchableMultilayerIds' = Config_matchableMultilayerIds_get, 'clusterDataFile' = Config_clusterDataFile_get, 'metaDataFile' = Config_metaDataFile_get, 'metaDataRate' = Config_metaDataRate_get, 'unweightedMetaData' = Config_unweightedMetaData_get, 'numMetaDataDimensions' = Config_numMetaDataDimensions_get, 'clusterDataIsHard' = Config_clusterDataIsHard_get, 'assignToNeighbouringModule' = Config_assignToNeighbouringModule_get, 'noInfomap' = Config_noInfomap_get, 'flowModel' = Config_flowModel_get, 'flowModelIsSet' = Config_flowModelIsSet_get, 'directed' = Config_directed_get, 'useNodeWeightsAsFlow' = Config_useNodeWeightsAsFlow_get, 'teleportToNodes' = Config_teleportToNodes_get, 'markovTime' = Config_markovTime_get, 'variableMarkovTime' = Config_variableMarkovTime_get, 'variableMarkovTimeDamping' = Config_variableMarkovTimeDamping_get, 'variableMarkovTimeMinLocalScale' = Config_variableMarkovTimeMinLocalScale_get, 'markovTimeNoSelfLinks' = Config_markovTimeNoSelfLinks_get, 'multilayerRelaxRate' = Config_multilayerRelaxRate_get, 'multilayerRelaxLimit' = Config_multilayerRelaxLimit_get, 'multilayerRelaxLimitUp' = Config_multilayerRelaxLimitUp_get, 'multilayerRelaxLimitDown' = Config_multilayerRelaxLimitDown_get, 'multilayerJSRelaxRate' = Config_multilayerJSRelaxRate_get, 'multilayerRelaxByJensenShannonDivergence' = Config_multilayerRelaxByJensenShannonDivergence_get, 'multilayerJSRelaxLimit' = Config_multilayerJSRelaxLimit_get, 'multilayerRelaxToSelf' = Config_multilayerRelaxToSelf_get, 'multilayerLayerwiseStart' = Config_multilayerLayerwiseStart_get, 'maxFlowIterations' = Config_maxFlowIterations_get, 'minFlowIterations' = Config_minFlowIterations_get, 'flowTolerance' = Config_flowTolerance_get, 'twoLevel' = Config_twoLevel_get, 'noCoarseTune' = Config_noCoarseTune_get, 'recordedTeleportation' = Config_recordedTeleportation_get, 'regularized' = Config_regularized_get, 'regularizationStrength' = Config_regularizationStrength_get, 'multilayerSkipAbsentNodes' = Config_multilayerSkipAbsentNodes_get, 'intraRegularizationStrength' = Config_intraRegularizationStrength_get, 'interRegularizationStrength' = Config_interRegularizationStrength_get, 'teleportationProbability' = Config_teleportationProbability_get, 'preferredNumberOfModules' = Config_preferredNumberOfModules_get, 'preferredNumberOfLevels' = Config_preferredNumberOfLevels_get, 'preferredNumberOfLevelsStrength' = Config_preferredNumberOfLevelsStrength_get, 'entropyBiasCorrection' = Config_entropyBiasCorrection_get, 'entropyBiasCorrectionMultiplier' = Config_entropyBiasCorrectionMultiplier_get, 'seedToRandomNumberGenerator' = Config_seedToRandomNumberGenerator_get, 'numTrials' = Config_numTrials_get, 'convergeTrials' = Config_convergeTrials_get, 'minimumCodelengthImprovement' = Config_minimumCodelengthImprovement_get, 'minimumSingleNodeCodelengthImprovement' = Config_minimumSingleNodeCodelengthImprovement_get, 'randomizeCoreLoopLimit' = Config_randomizeCoreLoopLimit_get, 'coreLoopLimit' = Config_coreLoopLimit_get, 'levelAggregationLimit' = Config_levelAggregationLimit_get, 'tuneIterationLimit' = Config_tuneIterationLimit_get, 'minimumRelativeTuneIterationImprovement' = Config_minimumRelativeTuneIterationImprovement_get, 'onlySuperModules' = Config_onlySuperModules_get, 'fastHierarchicalSolution' = Config_fastHierarchicalSolution_get, 'hierFromBlocks' = Config_hierFromBlocks_get, 'columnarCheck' = Config_columnarCheck_get, 'columnarTwoLevel' = Config_columnarTwoLevel_get, 'columnarSearch' = Config_columnarSearch_get, 'nonRedundant' = Config_nonRedundant_get, 'nonRedundantExact' = Config_nonRedundantExact_get, 'preferModularSolution' = Config_preferModularSolution_get, 'innerParallelization' = Config_innerParallelization_get, 'parallelTrials' = Config_parallelTrials_get, 'numRandomMoves' = Config_numRandomMoves_get, 'maxDegreeForRandomMoves' = Config_maxDegreeForRandomMoves_get, 'outDirectory' = Config_outDirectory_get, 'outName' = Config_outName_get, 'outputFormats' = Config_outputFormats_get, 'printTree' = Config_printTree_get, 'printFlowTree' = Config_printFlowTree_get, 'printNewick' = Config_printNewick_get, 'printJson' = Config_printJson_get, 'printCsv' = Config_printCsv_get, 'printClu' = Config_printClu_get, 'printAllTrials' = Config_printAllTrials_get, 'cluLevel' = Config_cluLevel_get, 'printFlowNetwork' = Config_printFlowNetwork_get, 'printPajekNetwork' = Config_printPajekNetwork_get, 'printStateNetwork' = Config_printStateNetwork_get, 'noFileOutput' = Config_noFileOutput_get, 'verbosity' = Config_verbosity_get, 'verboseNumberPrecision' = Config_verboseNumberPrecision_get, 'silent' = Config_silent_get, 'prettyOutput' = Config_prettyOutput_get, 'hideBipartiteNodes' = Config_hideBipartiteNodes_get, 'startDate' = Config_startDate_get, 'version' = Config_version_get, 'parsedString' = Config_parsedString_get, 'parsedOptions' = Config_parsedOptions_get, 'cloneAsNonMain' = Config_cloneAsNonMain, 'adaptDefaults' = Config_adaptDefaults, 'setStateInput' = Config_setStateInput, 'setStateOutput' = Config_setStateOutput, 'setMultilayerInput' = Config_setMultilayerInput, 'setFlowModel' = Config_setFlowModel, 'isUndirectedClustering' = Config_isUndirectedClustering, 'isUndirectedFlow' = Config_isUndirectedFlow, 'printAsUndirected' = Config_printAsUndirected, 'isMultilayerNetwork' = Config_isMultilayerNetwork, 'isBipartite' = Config_isBipartite, 'haveMemory' = Config_haveMemory, 'printStates' = Config_printStates, 'haveMetaData' = Config_haveMetaData, 'haveOutput' = Config_haveOutput, 'haveModularResultOutput' = Config_haveModularResultOutput);
-  vaccessors = c('isCLI', 'networkFile', 'additionalInput', 'stateInput', 'stateOutput', 'multilayerInput', 'weightThreshold', 'bipartite', 'skipAdjustBipartiteFlow', 'bipartiteTeleportation', 'noSelfLinks', 'nodeLimit', 'matchableMultilayerIds', 'clusterDataFile', 'metaDataFile', 'metaDataRate', 'unweightedMetaData', 'numMetaDataDimensions', 'clusterDataIsHard', 'assignToNeighbouringModule', 'noInfomap', 'flowModel', 'flowModelIsSet', 'directed', 'useNodeWeightsAsFlow', 'teleportToNodes', 'markovTime', 'variableMarkovTime', 'variableMarkovTimeDamping', 'variableMarkovTimeMinLocalScale', 'markovTimeNoSelfLinks', 'multilayerRelaxRate', 'multilayerRelaxLimit', 'multilayerRelaxLimitUp', 'multilayerRelaxLimitDown', 'multilayerJSRelaxRate', 'multilayerRelaxByJensenShannonDivergence', 'multilayerJSRelaxLimit', 'multilayerRelaxToSelf', 'multilayerLayerwiseStart', 'maxFlowIterations', 'minFlowIterations', 'flowTolerance', 'twoLevel', 'noCoarseTune', 'recordedTeleportation', 'regularized', 'regularizationStrength', 'multilayerSkipAbsentNodes', 'intraRegularizationStrength', 'interRegularizationStrength', 'teleportationProbability', 'preferredNumberOfModules', 'preferredNumberOfLevels', 'preferredNumberOfLevelsStrength', 'entropyBiasCorrection', 'entropyBiasCorrectionMultiplier', 'seedToRandomNumberGenerator', 'numTrials', 'convergeTrials', 'minimumCodelengthImprovement', 'minimumSingleNodeCodelengthImprovement', 'randomizeCoreLoopLimit', 'coreLoopLimit', 'levelAggregationLimit', 'tuneIterationLimit', 'minimumRelativeTuneIterationImprovement', 'onlySuperModules', 'fastHierarchicalSolution', 'hierFromBlocks', 'columnarCheck', 'columnarTwoLevel', 'columnarSearch', 'nonRedundant', 'nonRedundantExact', 'preferModularSolution', 'innerParallelization', 'parallelTrials', 'numRandomMoves', 'maxDegreeForRandomMoves', 'outDirectory', 'outName', 'outputFormats', 'printTree', 'printFlowTree', 'printNewick', 'printJson', 'printCsv', 'printClu', 'printAllTrials', 'cluLevel', 'printFlowNetwork', 'printPajekNetwork', 'printStateNetwork', 'noFileOutput', 'verbosity', 'verboseNumberPrecision', 'silent', 'prettyOutput', 'hideBipartiteNodes', 'startDate', 'version', 'parsedString', 'parsedOptions');
+  accessorFuns = list('isCLI' = Config_isCLI_get, 'networkFile' = Config_networkFile_get, 'additionalInput' = Config_additionalInput_get, 'stateInput' = Config_stateInput_get, 'stateOutput' = Config_stateOutput_get, 'multilayerInput' = Config_multilayerInput_get, 'weightThreshold' = Config_weightThreshold_get, 'bipartite' = Config_bipartite_get, 'skipAdjustBipartiteFlow' = Config_skipAdjustBipartiteFlow_get, 'bipartiteTeleportation' = Config_bipartiteTeleportation_get, 'noSelfLinks' = Config_noSelfLinks_get, 'nodeLimit' = Config_nodeLimit_get, 'matchableMultilayerIds' = Config_matchableMultilayerIds_get, 'clusterDataFile' = Config_clusterDataFile_get, 'metaDataFile' = Config_metaDataFile_get, 'metaDataRate' = Config_metaDataRate_get, 'unweightedMetaData' = Config_unweightedMetaData_get, 'numMetaDataDimensions' = Config_numMetaDataDimensions_get, 'clusterDataIsHard' = Config_clusterDataIsHard_get, 'assignToNeighbouringModule' = Config_assignToNeighbouringModule_get, 'noInfomap' = Config_noInfomap_get, 'flowModel' = Config_flowModel_get, 'flowModelIsSet' = Config_flowModelIsSet_get, 'directed' = Config_directed_get, 'useNodeWeightsAsFlow' = Config_useNodeWeightsAsFlow_get, 'teleportToNodes' = Config_teleportToNodes_get, 'markovTime' = Config_markovTime_get, 'variableMarkovTime' = Config_variableMarkovTime_get, 'variableMarkovTimeDamping' = Config_variableMarkovTimeDamping_get, 'variableMarkovTimeMinLocalScale' = Config_variableMarkovTimeMinLocalScale_get, 'markovTimeNoSelfLinks' = Config_markovTimeNoSelfLinks_get, 'multilayerRelaxRate' = Config_multilayerRelaxRate_get, 'multilayerRelaxLimit' = Config_multilayerRelaxLimit_get, 'multilayerRelaxLimitUp' = Config_multilayerRelaxLimitUp_get, 'multilayerRelaxLimitDown' = Config_multilayerRelaxLimitDown_get, 'multilayerJSRelaxRate' = Config_multilayerJSRelaxRate_get, 'multilayerRelaxByJensenShannonDivergence' = Config_multilayerRelaxByJensenShannonDivergence_get, 'multilayerJSRelaxLimit' = Config_multilayerJSRelaxLimit_get, 'multilayerRelaxToSelf' = Config_multilayerRelaxToSelf_get, 'multilayerLayerwiseStart' = Config_multilayerLayerwiseStart_get, 'maxFlowIterations' = Config_maxFlowIterations_get, 'minFlowIterations' = Config_minFlowIterations_get, 'flowTolerance' = Config_flowTolerance_get, 'twoLevel' = Config_twoLevel_get, 'noCoarseTune' = Config_noCoarseTune_get, 'recordedTeleportation' = Config_recordedTeleportation_get, 'regularized' = Config_regularized_get, 'regularizationStrength' = Config_regularizationStrength_get, 'multilayerSkipAbsentNodes' = Config_multilayerSkipAbsentNodes_get, 'intraRegularizationStrength' = Config_intraRegularizationStrength_get, 'interRegularizationStrength' = Config_interRegularizationStrength_get, 'teleportationProbability' = Config_teleportationProbability_get, 'preferredNumberOfModules' = Config_preferredNumberOfModules_get, 'preferredNumberOfLevels' = Config_preferredNumberOfLevels_get, 'preferredNumberOfLevelsStrength' = Config_preferredNumberOfLevelsStrength_get, 'entropyBiasCorrection' = Config_entropyBiasCorrection_get, 'entropyBiasCorrectionMultiplier' = Config_entropyBiasCorrectionMultiplier_get, 'seedToRandomNumberGenerator' = Config_seedToRandomNumberGenerator_get, 'numTrials' = Config_numTrials_get, 'convergeTrials' = Config_convergeTrials_get, 'minimumCodelengthImprovement' = Config_minimumCodelengthImprovement_get, 'minimumSingleNodeCodelengthImprovement' = Config_minimumSingleNodeCodelengthImprovement_get, 'randomizeCoreLoopLimit' = Config_randomizeCoreLoopLimit_get, 'coreLoopLimit' = Config_coreLoopLimit_get, 'levelAggregationLimit' = Config_levelAggregationLimit_get, 'tuneIterationLimit' = Config_tuneIterationLimit_get, 'minimumRelativeTuneIterationImprovement' = Config_minimumRelativeTuneIterationImprovement_get, 'onlySuperModules' = Config_onlySuperModules_get, 'fastHierarchicalSolution' = Config_fastHierarchicalSolution_get, 'columnarSearch' = Config_columnarSearch_get, 'nonRedundant' = Config_nonRedundant_get, 'preferModularSolution' = Config_preferModularSolution_get, 'innerParallelization' = Config_innerParallelization_get, 'parallelTrials' = Config_parallelTrials_get, 'numRandomMoves' = Config_numRandomMoves_get, 'maxDegreeForRandomMoves' = Config_maxDegreeForRandomMoves_get, 'outDirectory' = Config_outDirectory_get, 'outName' = Config_outName_get, 'outputFormats' = Config_outputFormats_get, 'printTree' = Config_printTree_get, 'printFlowTree' = Config_printFlowTree_get, 'printNewick' = Config_printNewick_get, 'printJson' = Config_printJson_get, 'printCsv' = Config_printCsv_get, 'printClu' = Config_printClu_get, 'printAllTrials' = Config_printAllTrials_get, 'cluLevel' = Config_cluLevel_get, 'printFlowNetwork' = Config_printFlowNetwork_get, 'printPajekNetwork' = Config_printPajekNetwork_get, 'printStateNetwork' = Config_printStateNetwork_get, 'noFileOutput' = Config_noFileOutput_get, 'verbosity' = Config_verbosity_get, 'verboseNumberPrecision' = Config_verboseNumberPrecision_get, 'silent' = Config_silent_get, 'prettyOutput' = Config_prettyOutput_get, 'hideBipartiteNodes' = Config_hideBipartiteNodes_get, 'startDate' = Config_startDate_get, 'version' = Config_version_get, 'parsedString' = Config_parsedString_get, 'parsedOptions' = Config_parsedOptions_get, 'adaptDefaults' = Config_adaptDefaults, 'setStateInput' = Config_setStateInput, 'setStateOutput' = Config_setStateOutput, 'setMultilayerInput' = Config_setMultilayerInput, 'setFlowModel' = Config_setFlowModel, 'isUndirectedClustering' = Config_isUndirectedClustering, 'isUndirectedFlow' = Config_isUndirectedFlow, 'printAsUndirected' = Config_printAsUndirected, 'isMultilayerNetwork' = Config_isMultilayerNetwork, 'isBipartite' = Config_isBipartite, 'haveMemory' = Config_haveMemory, 'printStates' = Config_printStates, 'haveMetaData' = Config_haveMetaData, 'haveOutput' = Config_haveOutput, 'haveModularResultOutput' = Config_haveModularResultOutput);
+  vaccessors = c('isCLI', 'networkFile', 'additionalInput', 'stateInput', 'stateOutput', 'multilayerInput', 'weightThreshold', 'bipartite', 'skipAdjustBipartiteFlow', 'bipartiteTeleportation', 'noSelfLinks', 'nodeLimit', 'matchableMultilayerIds', 'clusterDataFile', 'metaDataFile', 'metaDataRate', 'unweightedMetaData', 'numMetaDataDimensions', 'clusterDataIsHard', 'assignToNeighbouringModule', 'noInfomap', 'flowModel', 'flowModelIsSet', 'directed', 'useNodeWeightsAsFlow', 'teleportToNodes', 'markovTime', 'variableMarkovTime', 'variableMarkovTimeDamping', 'variableMarkovTimeMinLocalScale', 'markovTimeNoSelfLinks', 'multilayerRelaxRate', 'multilayerRelaxLimit', 'multilayerRelaxLimitUp', 'multilayerRelaxLimitDown', 'multilayerJSRelaxRate', 'multilayerRelaxByJensenShannonDivergence', 'multilayerJSRelaxLimit', 'multilayerRelaxToSelf', 'multilayerLayerwiseStart', 'maxFlowIterations', 'minFlowIterations', 'flowTolerance', 'twoLevel', 'noCoarseTune', 'recordedTeleportation', 'regularized', 'regularizationStrength', 'multilayerSkipAbsentNodes', 'intraRegularizationStrength', 'interRegularizationStrength', 'teleportationProbability', 'preferredNumberOfModules', 'preferredNumberOfLevels', 'preferredNumberOfLevelsStrength', 'entropyBiasCorrection', 'entropyBiasCorrectionMultiplier', 'seedToRandomNumberGenerator', 'numTrials', 'convergeTrials', 'minimumCodelengthImprovement', 'minimumSingleNodeCodelengthImprovement', 'randomizeCoreLoopLimit', 'coreLoopLimit', 'levelAggregationLimit', 'tuneIterationLimit', 'minimumRelativeTuneIterationImprovement', 'onlySuperModules', 'fastHierarchicalSolution', 'columnarSearch', 'nonRedundant', 'preferModularSolution', 'innerParallelization', 'parallelTrials', 'numRandomMoves', 'maxDegreeForRandomMoves', 'outDirectory', 'outName', 'outputFormats', 'printTree', 'printFlowTree', 'printNewick', 'printJson', 'printCsv', 'printClu', 'printAllTrials', 'cluLevel', 'printFlowNetwork', 'printPajekNetwork', 'printStateNetwork', 'noFileOutput', 'verbosity', 'verboseNumberPrecision', 'silent', 'prettyOutput', 'hideBipartiteNodes', 'startDate', 'version', 'parsedString', 'parsedOptions');
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));
@@ -3927,7 +3773,7 @@ setMethod('$', '_p_infomap__Config', function(x, name)
 setMethod('$<-', '_p_infomap__Config', function(x, name, value)
 
 {
-  accessorFuns = list('isCLI' = Config_isCLI_set, 'networkFile' = Config_networkFile_set, 'additionalInput' = Config_additionalInput_set, 'stateInput' = Config_stateInput_set, 'stateOutput' = Config_stateOutput_set, 'multilayerInput' = Config_multilayerInput_set, 'weightThreshold' = Config_weightThreshold_set, 'bipartite' = Config_bipartite_set, 'skipAdjustBipartiteFlow' = Config_skipAdjustBipartiteFlow_set, 'bipartiteTeleportation' = Config_bipartiteTeleportation_set, 'noSelfLinks' = Config_noSelfLinks_set, 'nodeLimit' = Config_nodeLimit_set, 'matchableMultilayerIds' = Config_matchableMultilayerIds_set, 'clusterDataFile' = Config_clusterDataFile_set, 'metaDataFile' = Config_metaDataFile_set, 'metaDataRate' = Config_metaDataRate_set, 'unweightedMetaData' = Config_unweightedMetaData_set, 'numMetaDataDimensions' = Config_numMetaDataDimensions_set, 'clusterDataIsHard' = Config_clusterDataIsHard_set, 'assignToNeighbouringModule' = Config_assignToNeighbouringModule_set, 'noInfomap' = Config_noInfomap_set, 'flowModel' = Config_flowModel_set, 'flowModelIsSet' = Config_flowModelIsSet_set, 'directed' = Config_directed_set, 'useNodeWeightsAsFlow' = Config_useNodeWeightsAsFlow_set, 'teleportToNodes' = Config_teleportToNodes_set, 'markovTime' = Config_markovTime_set, 'variableMarkovTime' = Config_variableMarkovTime_set, 'variableMarkovTimeDamping' = Config_variableMarkovTimeDamping_set, 'variableMarkovTimeMinLocalScale' = Config_variableMarkovTimeMinLocalScale_set, 'markovTimeNoSelfLinks' = Config_markovTimeNoSelfLinks_set, 'multilayerRelaxRate' = Config_multilayerRelaxRate_set, 'multilayerRelaxLimit' = Config_multilayerRelaxLimit_set, 'multilayerRelaxLimitUp' = Config_multilayerRelaxLimitUp_set, 'multilayerRelaxLimitDown' = Config_multilayerRelaxLimitDown_set, 'multilayerJSRelaxRate' = Config_multilayerJSRelaxRate_set, 'multilayerRelaxByJensenShannonDivergence' = Config_multilayerRelaxByJensenShannonDivergence_set, 'multilayerJSRelaxLimit' = Config_multilayerJSRelaxLimit_set, 'multilayerRelaxToSelf' = Config_multilayerRelaxToSelf_set, 'multilayerLayerwiseStart' = Config_multilayerLayerwiseStart_set, 'maxFlowIterations' = Config_maxFlowIterations_set, 'minFlowIterations' = Config_minFlowIterations_set, 'flowTolerance' = Config_flowTolerance_set, 'twoLevel' = Config_twoLevel_set, 'noCoarseTune' = Config_noCoarseTune_set, 'recordedTeleportation' = Config_recordedTeleportation_set, 'regularized' = Config_regularized_set, 'regularizationStrength' = Config_regularizationStrength_set, 'multilayerSkipAbsentNodes' = Config_multilayerSkipAbsentNodes_set, 'intraRegularizationStrength' = Config_intraRegularizationStrength_set, 'interRegularizationStrength' = Config_interRegularizationStrength_set, 'teleportationProbability' = Config_teleportationProbability_set, 'preferredNumberOfModules' = Config_preferredNumberOfModules_set, 'preferredNumberOfLevels' = Config_preferredNumberOfLevels_set, 'preferredNumberOfLevelsStrength' = Config_preferredNumberOfLevelsStrength_set, 'entropyBiasCorrection' = Config_entropyBiasCorrection_set, 'entropyBiasCorrectionMultiplier' = Config_entropyBiasCorrectionMultiplier_set, 'seedToRandomNumberGenerator' = Config_seedToRandomNumberGenerator_set, 'numTrials' = Config_numTrials_set, 'convergeTrials' = Config_convergeTrials_set, 'minimumCodelengthImprovement' = Config_minimumCodelengthImprovement_set, 'minimumSingleNodeCodelengthImprovement' = Config_minimumSingleNodeCodelengthImprovement_set, 'randomizeCoreLoopLimit' = Config_randomizeCoreLoopLimit_set, 'coreLoopLimit' = Config_coreLoopLimit_set, 'levelAggregationLimit' = Config_levelAggregationLimit_set, 'tuneIterationLimit' = Config_tuneIterationLimit_set, 'minimumRelativeTuneIterationImprovement' = Config_minimumRelativeTuneIterationImprovement_set, 'onlySuperModules' = Config_onlySuperModules_set, 'fastHierarchicalSolution' = Config_fastHierarchicalSolution_set, 'hierFromBlocks' = Config_hierFromBlocks_set, 'columnarCheck' = Config_columnarCheck_set, 'columnarTwoLevel' = Config_columnarTwoLevel_set, 'columnarSearch' = Config_columnarSearch_set, 'nonRedundant' = Config_nonRedundant_set, 'nonRedundantExact' = Config_nonRedundantExact_set, 'preferModularSolution' = Config_preferModularSolution_set, 'innerParallelization' = Config_innerParallelization_set, 'parallelTrials' = Config_parallelTrials_set, 'numRandomMoves' = Config_numRandomMoves_set, 'maxDegreeForRandomMoves' = Config_maxDegreeForRandomMoves_set, 'outDirectory' = Config_outDirectory_set, 'outName' = Config_outName_set, 'outputFormats' = Config_outputFormats_set, 'printTree' = Config_printTree_set, 'printFlowTree' = Config_printFlowTree_set, 'printNewick' = Config_printNewick_set, 'printJson' = Config_printJson_set, 'printCsv' = Config_printCsv_set, 'printClu' = Config_printClu_set, 'printAllTrials' = Config_printAllTrials_set, 'cluLevel' = Config_cluLevel_set, 'printFlowNetwork' = Config_printFlowNetwork_set, 'printPajekNetwork' = Config_printPajekNetwork_set, 'printStateNetwork' = Config_printStateNetwork_set, 'noFileOutput' = Config_noFileOutput_set, 'verbosity' = Config_verbosity_set, 'verboseNumberPrecision' = Config_verboseNumberPrecision_set, 'silent' = Config_silent_set, 'prettyOutput' = Config_prettyOutput_set, 'hideBipartiteNodes' = Config_hideBipartiteNodes_set, 'startDate' = Config_startDate_set, 'version' = Config_version_set, 'parsedString' = Config_parsedString_set, 'parsedOptions' = Config_parsedOptions_set);
+  accessorFuns = list('isCLI' = Config_isCLI_set, 'networkFile' = Config_networkFile_set, 'additionalInput' = Config_additionalInput_set, 'stateInput' = Config_stateInput_set, 'stateOutput' = Config_stateOutput_set, 'multilayerInput' = Config_multilayerInput_set, 'weightThreshold' = Config_weightThreshold_set, 'bipartite' = Config_bipartite_set, 'skipAdjustBipartiteFlow' = Config_skipAdjustBipartiteFlow_set, 'bipartiteTeleportation' = Config_bipartiteTeleportation_set, 'noSelfLinks' = Config_noSelfLinks_set, 'nodeLimit' = Config_nodeLimit_set, 'matchableMultilayerIds' = Config_matchableMultilayerIds_set, 'clusterDataFile' = Config_clusterDataFile_set, 'metaDataFile' = Config_metaDataFile_set, 'metaDataRate' = Config_metaDataRate_set, 'unweightedMetaData' = Config_unweightedMetaData_set, 'numMetaDataDimensions' = Config_numMetaDataDimensions_set, 'clusterDataIsHard' = Config_clusterDataIsHard_set, 'assignToNeighbouringModule' = Config_assignToNeighbouringModule_set, 'noInfomap' = Config_noInfomap_set, 'flowModel' = Config_flowModel_set, 'flowModelIsSet' = Config_flowModelIsSet_set, 'directed' = Config_directed_set, 'useNodeWeightsAsFlow' = Config_useNodeWeightsAsFlow_set, 'teleportToNodes' = Config_teleportToNodes_set, 'markovTime' = Config_markovTime_set, 'variableMarkovTime' = Config_variableMarkovTime_set, 'variableMarkovTimeDamping' = Config_variableMarkovTimeDamping_set, 'variableMarkovTimeMinLocalScale' = Config_variableMarkovTimeMinLocalScale_set, 'markovTimeNoSelfLinks' = Config_markovTimeNoSelfLinks_set, 'multilayerRelaxRate' = Config_multilayerRelaxRate_set, 'multilayerRelaxLimit' = Config_multilayerRelaxLimit_set, 'multilayerRelaxLimitUp' = Config_multilayerRelaxLimitUp_set, 'multilayerRelaxLimitDown' = Config_multilayerRelaxLimitDown_set, 'multilayerJSRelaxRate' = Config_multilayerJSRelaxRate_set, 'multilayerRelaxByJensenShannonDivergence' = Config_multilayerRelaxByJensenShannonDivergence_set, 'multilayerJSRelaxLimit' = Config_multilayerJSRelaxLimit_set, 'multilayerRelaxToSelf' = Config_multilayerRelaxToSelf_set, 'multilayerLayerwiseStart' = Config_multilayerLayerwiseStart_set, 'maxFlowIterations' = Config_maxFlowIterations_set, 'minFlowIterations' = Config_minFlowIterations_set, 'flowTolerance' = Config_flowTolerance_set, 'twoLevel' = Config_twoLevel_set, 'noCoarseTune' = Config_noCoarseTune_set, 'recordedTeleportation' = Config_recordedTeleportation_set, 'regularized' = Config_regularized_set, 'regularizationStrength' = Config_regularizationStrength_set, 'multilayerSkipAbsentNodes' = Config_multilayerSkipAbsentNodes_set, 'intraRegularizationStrength' = Config_intraRegularizationStrength_set, 'interRegularizationStrength' = Config_interRegularizationStrength_set, 'teleportationProbability' = Config_teleportationProbability_set, 'preferredNumberOfModules' = Config_preferredNumberOfModules_set, 'preferredNumberOfLevels' = Config_preferredNumberOfLevels_set, 'preferredNumberOfLevelsStrength' = Config_preferredNumberOfLevelsStrength_set, 'entropyBiasCorrection' = Config_entropyBiasCorrection_set, 'entropyBiasCorrectionMultiplier' = Config_entropyBiasCorrectionMultiplier_set, 'seedToRandomNumberGenerator' = Config_seedToRandomNumberGenerator_set, 'numTrials' = Config_numTrials_set, 'convergeTrials' = Config_convergeTrials_set, 'minimumCodelengthImprovement' = Config_minimumCodelengthImprovement_set, 'minimumSingleNodeCodelengthImprovement' = Config_minimumSingleNodeCodelengthImprovement_set, 'randomizeCoreLoopLimit' = Config_randomizeCoreLoopLimit_set, 'coreLoopLimit' = Config_coreLoopLimit_set, 'levelAggregationLimit' = Config_levelAggregationLimit_set, 'tuneIterationLimit' = Config_tuneIterationLimit_set, 'minimumRelativeTuneIterationImprovement' = Config_minimumRelativeTuneIterationImprovement_set, 'onlySuperModules' = Config_onlySuperModules_set, 'fastHierarchicalSolution' = Config_fastHierarchicalSolution_set, 'columnarSearch' = Config_columnarSearch_set, 'nonRedundant' = Config_nonRedundant_set, 'preferModularSolution' = Config_preferModularSolution_set, 'innerParallelization' = Config_innerParallelization_set, 'parallelTrials' = Config_parallelTrials_set, 'numRandomMoves' = Config_numRandomMoves_set, 'maxDegreeForRandomMoves' = Config_maxDegreeForRandomMoves_set, 'outDirectory' = Config_outDirectory_set, 'outName' = Config_outName_set, 'outputFormats' = Config_outputFormats_set, 'printTree' = Config_printTree_set, 'printFlowTree' = Config_printFlowTree_set, 'printNewick' = Config_printNewick_set, 'printJson' = Config_printJson_set, 'printCsv' = Config_printCsv_set, 'printClu' = Config_printClu_set, 'printAllTrials' = Config_printAllTrials_set, 'cluLevel' = Config_cluLevel_set, 'printFlowNetwork' = Config_printFlowNetwork_set, 'printPajekNetwork' = Config_printPajekNetwork_set, 'printStateNetwork' = Config_printStateNetwork_set, 'noFileOutput' = Config_noFileOutput_set, 'verbosity' = Config_verbosity_set, 'verboseNumberPrecision' = Config_verboseNumberPrecision_set, 'silent' = Config_silent_set, 'prettyOutput' = Config_prettyOutput_set, 'hideBipartiteNodes' = Config_hideBipartiteNodes_set, 'startDate' = Config_startDate_set, 'version' = Config_version_set, 'parsedString' = Config_parsedString_set, 'parsedOptions' = Config_parsedOptions_set);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name, value));
@@ -3942,7 +3788,7 @@ setMethod('[[<-', c('_p_infomap__Config', 'character'),function(x, i, j, ..., va
 
 {
   name = i;
-  accessorFuns = list('isCLI' = Config_isCLI_set, 'networkFile' = Config_networkFile_set, 'additionalInput' = Config_additionalInput_set, 'stateInput' = Config_stateInput_set, 'stateOutput' = Config_stateOutput_set, 'multilayerInput' = Config_multilayerInput_set, 'weightThreshold' = Config_weightThreshold_set, 'bipartite' = Config_bipartite_set, 'skipAdjustBipartiteFlow' = Config_skipAdjustBipartiteFlow_set, 'bipartiteTeleportation' = Config_bipartiteTeleportation_set, 'noSelfLinks' = Config_noSelfLinks_set, 'nodeLimit' = Config_nodeLimit_set, 'matchableMultilayerIds' = Config_matchableMultilayerIds_set, 'clusterDataFile' = Config_clusterDataFile_set, 'metaDataFile' = Config_metaDataFile_set, 'metaDataRate' = Config_metaDataRate_set, 'unweightedMetaData' = Config_unweightedMetaData_set, 'numMetaDataDimensions' = Config_numMetaDataDimensions_set, 'clusterDataIsHard' = Config_clusterDataIsHard_set, 'assignToNeighbouringModule' = Config_assignToNeighbouringModule_set, 'noInfomap' = Config_noInfomap_set, 'flowModel' = Config_flowModel_set, 'flowModelIsSet' = Config_flowModelIsSet_set, 'directed' = Config_directed_set, 'useNodeWeightsAsFlow' = Config_useNodeWeightsAsFlow_set, 'teleportToNodes' = Config_teleportToNodes_set, 'markovTime' = Config_markovTime_set, 'variableMarkovTime' = Config_variableMarkovTime_set, 'variableMarkovTimeDamping' = Config_variableMarkovTimeDamping_set, 'variableMarkovTimeMinLocalScale' = Config_variableMarkovTimeMinLocalScale_set, 'markovTimeNoSelfLinks' = Config_markovTimeNoSelfLinks_set, 'multilayerRelaxRate' = Config_multilayerRelaxRate_set, 'multilayerRelaxLimit' = Config_multilayerRelaxLimit_set, 'multilayerRelaxLimitUp' = Config_multilayerRelaxLimitUp_set, 'multilayerRelaxLimitDown' = Config_multilayerRelaxLimitDown_set, 'multilayerJSRelaxRate' = Config_multilayerJSRelaxRate_set, 'multilayerRelaxByJensenShannonDivergence' = Config_multilayerRelaxByJensenShannonDivergence_set, 'multilayerJSRelaxLimit' = Config_multilayerJSRelaxLimit_set, 'multilayerRelaxToSelf' = Config_multilayerRelaxToSelf_set, 'multilayerLayerwiseStart' = Config_multilayerLayerwiseStart_set, 'maxFlowIterations' = Config_maxFlowIterations_set, 'minFlowIterations' = Config_minFlowIterations_set, 'flowTolerance' = Config_flowTolerance_set, 'twoLevel' = Config_twoLevel_set, 'noCoarseTune' = Config_noCoarseTune_set, 'recordedTeleportation' = Config_recordedTeleportation_set, 'regularized' = Config_regularized_set, 'regularizationStrength' = Config_regularizationStrength_set, 'multilayerSkipAbsentNodes' = Config_multilayerSkipAbsentNodes_set, 'intraRegularizationStrength' = Config_intraRegularizationStrength_set, 'interRegularizationStrength' = Config_interRegularizationStrength_set, 'teleportationProbability' = Config_teleportationProbability_set, 'preferredNumberOfModules' = Config_preferredNumberOfModules_set, 'preferredNumberOfLevels' = Config_preferredNumberOfLevels_set, 'preferredNumberOfLevelsStrength' = Config_preferredNumberOfLevelsStrength_set, 'entropyBiasCorrection' = Config_entropyBiasCorrection_set, 'entropyBiasCorrectionMultiplier' = Config_entropyBiasCorrectionMultiplier_set, 'seedToRandomNumberGenerator' = Config_seedToRandomNumberGenerator_set, 'numTrials' = Config_numTrials_set, 'convergeTrials' = Config_convergeTrials_set, 'minimumCodelengthImprovement' = Config_minimumCodelengthImprovement_set, 'minimumSingleNodeCodelengthImprovement' = Config_minimumSingleNodeCodelengthImprovement_set, 'randomizeCoreLoopLimit' = Config_randomizeCoreLoopLimit_set, 'coreLoopLimit' = Config_coreLoopLimit_set, 'levelAggregationLimit' = Config_levelAggregationLimit_set, 'tuneIterationLimit' = Config_tuneIterationLimit_set, 'minimumRelativeTuneIterationImprovement' = Config_minimumRelativeTuneIterationImprovement_set, 'onlySuperModules' = Config_onlySuperModules_set, 'fastHierarchicalSolution' = Config_fastHierarchicalSolution_set, 'hierFromBlocks' = Config_hierFromBlocks_set, 'columnarCheck' = Config_columnarCheck_set, 'columnarTwoLevel' = Config_columnarTwoLevel_set, 'columnarSearch' = Config_columnarSearch_set, 'nonRedundant' = Config_nonRedundant_set, 'nonRedundantExact' = Config_nonRedundantExact_set, 'preferModularSolution' = Config_preferModularSolution_set, 'innerParallelization' = Config_innerParallelization_set, 'parallelTrials' = Config_parallelTrials_set, 'numRandomMoves' = Config_numRandomMoves_set, 'maxDegreeForRandomMoves' = Config_maxDegreeForRandomMoves_set, 'outDirectory' = Config_outDirectory_set, 'outName' = Config_outName_set, 'outputFormats' = Config_outputFormats_set, 'printTree' = Config_printTree_set, 'printFlowTree' = Config_printFlowTree_set, 'printNewick' = Config_printNewick_set, 'printJson' = Config_printJson_set, 'printCsv' = Config_printCsv_set, 'printClu' = Config_printClu_set, 'printAllTrials' = Config_printAllTrials_set, 'cluLevel' = Config_cluLevel_set, 'printFlowNetwork' = Config_printFlowNetwork_set, 'printPajekNetwork' = Config_printPajekNetwork_set, 'printStateNetwork' = Config_printStateNetwork_set, 'noFileOutput' = Config_noFileOutput_set, 'verbosity' = Config_verbosity_set, 'verboseNumberPrecision' = Config_verboseNumberPrecision_set, 'silent' = Config_silent_set, 'prettyOutput' = Config_prettyOutput_set, 'hideBipartiteNodes' = Config_hideBipartiteNodes_set, 'startDate' = Config_startDate_set, 'version' = Config_version_set, 'parsedString' = Config_parsedString_set, 'parsedOptions' = Config_parsedOptions_set);
+  accessorFuns = list('isCLI' = Config_isCLI_set, 'networkFile' = Config_networkFile_set, 'additionalInput' = Config_additionalInput_set, 'stateInput' = Config_stateInput_set, 'stateOutput' = Config_stateOutput_set, 'multilayerInput' = Config_multilayerInput_set, 'weightThreshold' = Config_weightThreshold_set, 'bipartite' = Config_bipartite_set, 'skipAdjustBipartiteFlow' = Config_skipAdjustBipartiteFlow_set, 'bipartiteTeleportation' = Config_bipartiteTeleportation_set, 'noSelfLinks' = Config_noSelfLinks_set, 'nodeLimit' = Config_nodeLimit_set, 'matchableMultilayerIds' = Config_matchableMultilayerIds_set, 'clusterDataFile' = Config_clusterDataFile_set, 'metaDataFile' = Config_metaDataFile_set, 'metaDataRate' = Config_metaDataRate_set, 'unweightedMetaData' = Config_unweightedMetaData_set, 'numMetaDataDimensions' = Config_numMetaDataDimensions_set, 'clusterDataIsHard' = Config_clusterDataIsHard_set, 'assignToNeighbouringModule' = Config_assignToNeighbouringModule_set, 'noInfomap' = Config_noInfomap_set, 'flowModel' = Config_flowModel_set, 'flowModelIsSet' = Config_flowModelIsSet_set, 'directed' = Config_directed_set, 'useNodeWeightsAsFlow' = Config_useNodeWeightsAsFlow_set, 'teleportToNodes' = Config_teleportToNodes_set, 'markovTime' = Config_markovTime_set, 'variableMarkovTime' = Config_variableMarkovTime_set, 'variableMarkovTimeDamping' = Config_variableMarkovTimeDamping_set, 'variableMarkovTimeMinLocalScale' = Config_variableMarkovTimeMinLocalScale_set, 'markovTimeNoSelfLinks' = Config_markovTimeNoSelfLinks_set, 'multilayerRelaxRate' = Config_multilayerRelaxRate_set, 'multilayerRelaxLimit' = Config_multilayerRelaxLimit_set, 'multilayerRelaxLimitUp' = Config_multilayerRelaxLimitUp_set, 'multilayerRelaxLimitDown' = Config_multilayerRelaxLimitDown_set, 'multilayerJSRelaxRate' = Config_multilayerJSRelaxRate_set, 'multilayerRelaxByJensenShannonDivergence' = Config_multilayerRelaxByJensenShannonDivergence_set, 'multilayerJSRelaxLimit' = Config_multilayerJSRelaxLimit_set, 'multilayerRelaxToSelf' = Config_multilayerRelaxToSelf_set, 'multilayerLayerwiseStart' = Config_multilayerLayerwiseStart_set, 'maxFlowIterations' = Config_maxFlowIterations_set, 'minFlowIterations' = Config_minFlowIterations_set, 'flowTolerance' = Config_flowTolerance_set, 'twoLevel' = Config_twoLevel_set, 'noCoarseTune' = Config_noCoarseTune_set, 'recordedTeleportation' = Config_recordedTeleportation_set, 'regularized' = Config_regularized_set, 'regularizationStrength' = Config_regularizationStrength_set, 'multilayerSkipAbsentNodes' = Config_multilayerSkipAbsentNodes_set, 'intraRegularizationStrength' = Config_intraRegularizationStrength_set, 'interRegularizationStrength' = Config_interRegularizationStrength_set, 'teleportationProbability' = Config_teleportationProbability_set, 'preferredNumberOfModules' = Config_preferredNumberOfModules_set, 'preferredNumberOfLevels' = Config_preferredNumberOfLevels_set, 'preferredNumberOfLevelsStrength' = Config_preferredNumberOfLevelsStrength_set, 'entropyBiasCorrection' = Config_entropyBiasCorrection_set, 'entropyBiasCorrectionMultiplier' = Config_entropyBiasCorrectionMultiplier_set, 'seedToRandomNumberGenerator' = Config_seedToRandomNumberGenerator_set, 'numTrials' = Config_numTrials_set, 'convergeTrials' = Config_convergeTrials_set, 'minimumCodelengthImprovement' = Config_minimumCodelengthImprovement_set, 'minimumSingleNodeCodelengthImprovement' = Config_minimumSingleNodeCodelengthImprovement_set, 'randomizeCoreLoopLimit' = Config_randomizeCoreLoopLimit_set, 'coreLoopLimit' = Config_coreLoopLimit_set, 'levelAggregationLimit' = Config_levelAggregationLimit_set, 'tuneIterationLimit' = Config_tuneIterationLimit_set, 'minimumRelativeTuneIterationImprovement' = Config_minimumRelativeTuneIterationImprovement_set, 'onlySuperModules' = Config_onlySuperModules_set, 'fastHierarchicalSolution' = Config_fastHierarchicalSolution_set, 'columnarSearch' = Config_columnarSearch_set, 'nonRedundant' = Config_nonRedundant_set, 'preferModularSolution' = Config_preferModularSolution_set, 'innerParallelization' = Config_innerParallelization_set, 'parallelTrials' = Config_parallelTrials_set, 'numRandomMoves' = Config_numRandomMoves_set, 'maxDegreeForRandomMoves' = Config_maxDegreeForRandomMoves_set, 'outDirectory' = Config_outDirectory_set, 'outName' = Config_outName_set, 'outputFormats' = Config_outputFormats_set, 'printTree' = Config_printTree_set, 'printFlowTree' = Config_printFlowTree_set, 'printNewick' = Config_printNewick_set, 'printJson' = Config_printJson_set, 'printCsv' = Config_printCsv_set, 'printClu' = Config_printClu_set, 'printAllTrials' = Config_printAllTrials_set, 'cluLevel' = Config_cluLevel_set, 'printFlowNetwork' = Config_printFlowNetwork_set, 'printPajekNetwork' = Config_printPajekNetwork_set, 'printStateNetwork' = Config_printStateNetwork_set, 'noFileOutput' = Config_noFileOutput_set, 'verbosity' = Config_verbosity_set, 'verboseNumberPrecision' = Config_verboseNumberPrecision_set, 'silent' = Config_silent_set, 'prettyOutput' = Config_prettyOutput_set, 'hideBipartiteNodes' = Config_hideBipartiteNodes_set, 'startDate' = Config_startDate_set, 'version' = Config_version_set, 'parsedString' = Config_parsedString_set, 'parsedOptions' = Config_parsedOptions_set);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name, value));
@@ -4026,12 +3872,8 @@ CopyToR_infomap__Config = function(value, obj = new("infomap::Config"))
   obj@minimumRelativeTuneIterationImprovement = value$minimumRelativeTuneIterationImprovement;
   obj@onlySuperModules = value$onlySuperModules;
   obj@fastHierarchicalSolution = value$fastHierarchicalSolution;
-  obj@hierFromBlocks = value$hierFromBlocks;
-  obj@columnarCheck = value$columnarCheck;
-  obj@columnarTwoLevel = value$columnarTwoLevel;
   obj@columnarSearch = value$columnarSearch;
   obj@nonRedundant = value$nonRedundant;
-  obj@nonRedundantExact = value$nonRedundantExact;
   obj@preferModularSolution = value$preferModularSolution;
   obj@innerParallelization = value$innerParallelization;
   obj@parallelTrials = value$parallelTrials;
@@ -4134,12 +3976,8 @@ CopyToC_infomap__Config = function(value, obj)
   obj$minimumRelativeTuneIterationImprovement = value@minimumRelativeTuneIterationImprovement;
   obj$onlySuperModules = value@onlySuperModules;
   obj$fastHierarchicalSolution = value@fastHierarchicalSolution;
-  obj$hierFromBlocks = value@hierFromBlocks;
-  obj$columnarCheck = value@columnarCheck;
-  obj$columnarTwoLevel = value@columnarTwoLevel;
   obj$columnarSearch = value@columnarSearch;
   obj$nonRedundant = value@nonRedundant;
-  obj$nonRedundantExact = value@nonRedundantExact;
   obj$preferModularSolution = value@preferModularSolution;
   obj$innerParallelization = value@innerParallelization;
   obj$parallelTrials = value@parallelTrials;
@@ -4819,20 +4657,6 @@ attr(`DeltaFlow_reset`, 'returnType') = 'void'
 attr(`DeltaFlow_reset`, "inputTypes") = c('_p_infomap__DeltaFlow')
 class(`DeltaFlow_reset`) = c("SWIGFunction", class('DeltaFlow_reset'))
 
-# Start of swap
-
-`swap__SWIG_0` = function(first, second)
-{
-  if (inherits(first, "ExternalReference")) first = slot(first,"ref"); 
-  if (inherits(second, "ExternalReference")) second = slot(second,"ref"); 
-  ;.Call('R_swig_swap__SWIG_0', first, second, PACKAGE='infomap');
-  
-}
-
-attr(`swap__SWIG_0`, 'returnType') = 'void'
-attr(`swap__SWIG_0`, "inputTypes") = c('_p_infomap__DeltaFlow', '_p_infomap__DeltaFlow')
-class(`swap__SWIG_0`) = c("SWIGFunction", class('swap__SWIG_0'))
-
 # Start of accessor method for infomap::DeltaFlow
 setMethod('$', '_p_infomap__DeltaFlow', function(x, name)
 
@@ -5119,41 +4943,6 @@ attr(`MemDeltaFlow_reset`, 'returnType') = 'void'
 attr(`MemDeltaFlow_reset`, "inputTypes") = c('_p_infomap__MemDeltaFlow')
 class(`MemDeltaFlow_reset`) = c("SWIGFunction", class('MemDeltaFlow_reset'))
 
-# Start of swap
-
-`swap__SWIG_1` = function(first, second)
-{
-  if (inherits(first, "ExternalReference")) first = slot(first,"ref"); 
-  if (inherits(second, "ExternalReference")) second = slot(second,"ref"); 
-  ;.Call('R_swig_swap__SWIG_1', first, second, PACKAGE='infomap');
-  
-}
-
-attr(`swap__SWIG_1`, 'returnType') = 'void'
-attr(`swap__SWIG_1`, "inputTypes") = c('_p_infomap__MemDeltaFlow', '_p_infomap__MemDeltaFlow')
-class(`swap__SWIG_1`) = c("SWIGFunction", class('swap__SWIG_1'))
-
-`swap` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 2) {
-    if (( extends(argtypes[1], '_p_infomap__MemDeltaFlow') && length(argv[[1]]) == 1 ) && ( extends(argtypes[2], '_p_infomap__MemDeltaFlow') && length(argv[[2]]) == 1 )) {
-      f <- swap__SWIG_1; 
-    }
-    else if (( extends(argtypes[1], '_p_infomap__DeltaFlow') && length(argv[[1]]) == 1 ) && ( extends(argtypes[2], '_p_infomap__DeltaFlow') && length(argv[[2]]) == 1 )) {
-      f <- swap__SWIG_0; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for swap with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
 # Start of delete_MemDeltaFlow
 
 `delete_MemDeltaFlow` = function(self)
@@ -6223,6 +6012,60 @@ attr(`InfoNode_index_get`, 'returnType') = 'integer'
 attr(`InfoNode_index_get`, "inputTypes") = c('_p_infomap__InfoNode')
 class(`InfoNode_index_get`) = c("SWIGFunction", class('InfoNode_index_get'))
 
+# Start of InfoNode_dirty_set
+
+`InfoNode_dirty_set` = function(self, s_dirty)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  s_dirty = as.logical(s_dirty);
+  ;.Call('R_swig_InfoNode_dirty_set', self, s_dirty, PACKAGE='infomap');
+  
+}
+
+attr(`InfoNode_dirty_set`, 'returnType') = 'void'
+attr(`InfoNode_dirty_set`, "inputTypes") = c('_p_infomap__InfoNode', 'logical')
+class(`InfoNode_dirty_set`) = c("SWIGFunction", class('InfoNode_dirty_set'))
+
+# Start of InfoNode_dirty_get
+
+`InfoNode_dirty_get` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfoNode_dirty_get', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfoNode_dirty_get`, 'returnType') = 'logical'
+attr(`InfoNode_dirty_get`, "inputTypes") = c('_p_infomap__InfoNode')
+class(`InfoNode_dirty_get`) = c("SWIGFunction", class('InfoNode_dirty_get'))
+
+# Start of InfoNode_dangling_set
+
+`InfoNode_dangling_set` = function(self, s_dangling)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  s_dangling = as.logical(s_dangling);
+  ;.Call('R_swig_InfoNode_dangling_set', self, s_dangling, PACKAGE='infomap');
+  
+}
+
+attr(`InfoNode_dangling_set`, 'returnType') = 'void'
+attr(`InfoNode_dangling_set`, "inputTypes") = c('_p_infomap__InfoNode', 'logical')
+class(`InfoNode_dangling_set`) = c("SWIGFunction", class('InfoNode_dangling_set'))
+
+# Start of InfoNode_dangling_get
+
+`InfoNode_dangling_get` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfoNode_dangling_get', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfoNode_dangling_get`, 'returnType') = 'logical'
+attr(`InfoNode_dangling_get`, "inputTypes") = c('_p_infomap__InfoNode')
+class(`InfoNode_dangling_get`) = c("SWIGFunction", class('InfoNode_dangling_get'))
+
 # Start of InfoNode_stateId_set
 
 `InfoNode_stateId_set` = function(self, s_stateId)
@@ -6319,254 +6162,6 @@ attr(`InfoNode_layerId_get`, 'returnType') = 'integer'
 attr(`InfoNode_layerId_get`, "inputTypes") = c('_p_infomap__InfoNode')
 class(`InfoNode_layerId_get`) = c("SWIGFunction", class('InfoNode_layerId_get'))
 
-# Start of InfoNode_owner_set
-
-`InfoNode_owner_set` = function(self, s_owner)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_owner, "ExternalReference")) s_owner = slot(s_owner,"ref"); 
-  ;.Call('R_swig_InfoNode_owner_set', self, s_owner, PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode_owner_set`, 'returnType') = 'void'
-attr(`InfoNode_owner_set`, "inputTypes") = c('_p_infomap__InfoNode', '_p_infomap__InfoNode')
-class(`InfoNode_owner_set`) = c("SWIGFunction", class('InfoNode_owner_set'))
-
-# Start of InfoNode_owner_get
-
-`InfoNode_owner_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_owner_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_owner_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfoNode_owner_get`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_owner_get`) = c("SWIGFunction", class('InfoNode_owner_get'))
-
-# Start of InfoNode_parent_set
-
-`InfoNode_parent_set` = function(self, s_parent)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_parent, "ExternalReference")) s_parent = slot(s_parent,"ref"); 
-  ;.Call('R_swig_InfoNode_parent_set', self, s_parent, PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode_parent_set`, 'returnType') = 'void'
-attr(`InfoNode_parent_set`, "inputTypes") = c('_p_infomap__InfoNode', '_p_infomap__InfoNode')
-class(`InfoNode_parent_set`) = c("SWIGFunction", class('InfoNode_parent_set'))
-
-# Start of InfoNode_parent_get
-
-`InfoNode_parent_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_parent_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_parent_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfoNode_parent_get`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_parent_get`) = c("SWIGFunction", class('InfoNode_parent_get'))
-
-# Start of InfoNode_previous_set
-
-`InfoNode_previous_set` = function(self, s_previous)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_previous, "ExternalReference")) s_previous = slot(s_previous,"ref"); 
-  ;.Call('R_swig_InfoNode_previous_set', self, s_previous, PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode_previous_set`, 'returnType') = 'void'
-attr(`InfoNode_previous_set`, "inputTypes") = c('_p_infomap__InfoNode', '_p_infomap__InfoNode')
-class(`InfoNode_previous_set`) = c("SWIGFunction", class('InfoNode_previous_set'))
-
-# Start of InfoNode_previous_get
-
-`InfoNode_previous_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_previous_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_previous_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfoNode_previous_get`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_previous_get`) = c("SWIGFunction", class('InfoNode_previous_get'))
-
-# Start of InfoNode__next_set
-
-`InfoNode__next_set` = function(self, s_next)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_next, "ExternalReference")) s_next = slot(s_next,"ref"); 
-  ;.Call('R_swig_InfoNode__next_set', self, s_next, PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode__next_set`, 'returnType') = 'void'
-attr(`InfoNode__next_set`, "inputTypes") = c('_p_infomap__InfoNode', '_p_infomap__InfoNode')
-class(`InfoNode__next_set`) = c("SWIGFunction", class('InfoNode__next_set'))
-
-# Start of InfoNode__next_get
-
-`InfoNode__next_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode__next_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode__next_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfoNode__next_get`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode__next_get`) = c("SWIGFunction", class('InfoNode__next_get'))
-
-# Start of InfoNode_firstChild_set
-
-`InfoNode_firstChild_set` = function(self, s_firstChild)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_firstChild, "ExternalReference")) s_firstChild = slot(s_firstChild,"ref"); 
-  ;.Call('R_swig_InfoNode_firstChild_set', self, s_firstChild, PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode_firstChild_set`, 'returnType') = 'void'
-attr(`InfoNode_firstChild_set`, "inputTypes") = c('_p_infomap__InfoNode', '_p_infomap__InfoNode')
-class(`InfoNode_firstChild_set`) = c("SWIGFunction", class('InfoNode_firstChild_set'))
-
-# Start of InfoNode_firstChild_get
-
-`InfoNode_firstChild_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_firstChild_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_firstChild_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfoNode_firstChild_get`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_firstChild_get`) = c("SWIGFunction", class('InfoNode_firstChild_get'))
-
-# Start of InfoNode_lastChild_set
-
-`InfoNode_lastChild_set` = function(self, s_lastChild)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_lastChild, "ExternalReference")) s_lastChild = slot(s_lastChild,"ref"); 
-  ;.Call('R_swig_InfoNode_lastChild_set', self, s_lastChild, PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode_lastChild_set`, 'returnType') = 'void'
-attr(`InfoNode_lastChild_set`, "inputTypes") = c('_p_infomap__InfoNode', '_p_infomap__InfoNode')
-class(`InfoNode_lastChild_set`) = c("SWIGFunction", class('InfoNode_lastChild_set'))
-
-# Start of InfoNode_lastChild_get
-
-`InfoNode_lastChild_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_lastChild_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_lastChild_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfoNode_lastChild_get`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_lastChild_get`) = c("SWIGFunction", class('InfoNode_lastChild_get'))
-
-# Start of InfoNode_collapsedFirstChild_set
-
-`InfoNode_collapsedFirstChild_set` = function(self, s_collapsedFirstChild)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_collapsedFirstChild, "ExternalReference")) s_collapsedFirstChild = slot(s_collapsedFirstChild,"ref"); 
-  ;.Call('R_swig_InfoNode_collapsedFirstChild_set', self, s_collapsedFirstChild, PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode_collapsedFirstChild_set`, 'returnType') = 'void'
-attr(`InfoNode_collapsedFirstChild_set`, "inputTypes") = c('_p_infomap__InfoNode', '_p_infomap__InfoNode')
-class(`InfoNode_collapsedFirstChild_set`) = c("SWIGFunction", class('InfoNode_collapsedFirstChild_set'))
-
-# Start of InfoNode_collapsedFirstChild_get
-
-`InfoNode_collapsedFirstChild_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_collapsedFirstChild_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_collapsedFirstChild_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfoNode_collapsedFirstChild_get`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_collapsedFirstChild_get`) = c("SWIGFunction", class('InfoNode_collapsedFirstChild_get'))
-
-# Start of InfoNode_collapsedLastChild_set
-
-`InfoNode_collapsedLastChild_set` = function(self, s_collapsedLastChild)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_collapsedLastChild, "ExternalReference")) s_collapsedLastChild = slot(s_collapsedLastChild,"ref"); 
-  ;.Call('R_swig_InfoNode_collapsedLastChild_set', self, s_collapsedLastChild, PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode_collapsedLastChild_set`, 'returnType') = 'void'
-attr(`InfoNode_collapsedLastChild_set`, "inputTypes") = c('_p_infomap__InfoNode', '_p_infomap__InfoNode')
-class(`InfoNode_collapsedLastChild_set`) = c("SWIGFunction", class('InfoNode_collapsedLastChild_set'))
-
-# Start of InfoNode_collapsedLastChild_get
-
-`InfoNode_collapsedLastChild_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_collapsedLastChild_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_collapsedLastChild_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfoNode_collapsedLastChild_get`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_collapsedLastChild_get`) = c("SWIGFunction", class('InfoNode_collapsedLastChild_get'))
-
 # Start of InfoNode_codelength_set
 
 `InfoNode_codelength_set` = function(self, s_codelength)
@@ -6593,33 +6188,6 @@ class(`InfoNode_codelength_set`) = c("SWIGFunction", class('InfoNode_codelength_
 attr(`InfoNode_codelength_get`, 'returnType') = 'numeric'
 attr(`InfoNode_codelength_get`, "inputTypes") = c('_p_infomap__InfoNode')
 class(`InfoNode_codelength_get`) = c("SWIGFunction", class('InfoNode_codelength_get'))
-
-# Start of InfoNode_dirty_set
-
-`InfoNode_dirty_set` = function(self, s_dirty)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  s_dirty = as.logical(s_dirty);
-  ;.Call('R_swig_InfoNode_dirty_set', self, s_dirty, PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode_dirty_set`, 'returnType') = 'void'
-attr(`InfoNode_dirty_set`, "inputTypes") = c('_p_infomap__InfoNode', 'logical')
-class(`InfoNode_dirty_set`) = c("SWIGFunction", class('InfoNode_dirty_set'))
-
-# Start of InfoNode_dirty_get
-
-`InfoNode_dirty_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfoNode_dirty_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode_dirty_get`, 'returnType') = 'logical'
-attr(`InfoNode_dirty_get`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_dirty_get`) = c("SWIGFunction", class('InfoNode_dirty_get'))
 
 # Start of new_InfoNode
 
@@ -6811,24 +6379,6 @@ attr(`delete_InfoNode`, 'returnType') = 'void'
 attr(`delete_InfoNode`, "inputTypes") = c('_p_infomap__InfoNode')
 class(`delete_InfoNode`) = c("SWIGFunction", class('delete_InfoNode'))
 
-# Start of InfoNode_Equal
-
-`InfoNode_Equal` = function(self, other, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(other, "ExternalReference")) other = slot(other,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_Equal', self, other, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_Equal`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfoNode_Equal`, "inputTypes") = c('_p_infomap__InfoNode', '_p_infomap__InfoNode')
-class(`InfoNode_Equal`) = c("SWIGFunction", class('InfoNode_Equal'))
-
 # Start of InfoNode_getMetaData
 
 `InfoNode_getMetaData__SWIG_0` = function(self, dimension, .copy = FALSE)
@@ -6883,147 +6433,6 @@ class(`InfoNode_getMetaData__SWIG_1`) = c("SWIGFunction", class('InfoNode_getMet
 }
 
 # Dispatch function
-# Start of InfoNode_getInfomap
-
-`InfoNode_getInfomap__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_getInfomap__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapBase", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_getInfomap__SWIG_0`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfoNode_getInfomap__SWIG_0`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_getInfomap__SWIG_0`) = c("SWIGFunction", class('InfoNode_getInfomap__SWIG_0'))
-
-# Start of InfoNode_getInfomap
-
-`InfoNode_getInfomap__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_getInfomap__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapBase", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_getInfomap__SWIG_1`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfoNode_getInfomap__SWIG_1`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_getInfomap__SWIG_1`) = c("SWIGFunction", class('InfoNode_getInfomap__SWIG_1'))
-
-`InfoNode_getInfomap` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
-      f <- InfoNode_getInfomap__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
-      f <- InfoNode_getInfomap__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfoNode_getInfomap with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfoNode_setInfomap
-
-`InfoNode_setInfomap` = function(self, s_arg2, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_arg2, "ExternalReference")) s_arg2 = slot(s_arg2,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_setInfomap', self, s_arg2, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapBase", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_setInfomap`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfoNode_setInfomap`, "inputTypes") = c('_p_infomap__InfoNode', '_p_infomap__InfomapBase')
-class(`InfoNode_setInfomap`) = c("SWIGFunction", class('InfoNode_setInfomap'))
-
-# Start of InfoNode_getInfomapRoot
-
-`InfoNode_getInfomapRoot__SWIG_0` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_getInfomapRoot__SWIG_0', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_getInfomapRoot__SWIG_0`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfoNode_getInfomapRoot__SWIG_0`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_getInfomapRoot__SWIG_0`) = c("SWIGFunction", class('InfoNode_getInfomapRoot__SWIG_0'))
-
-# Start of InfoNode_getInfomapRoot
-
-`InfoNode_getInfomapRoot__SWIG_1` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_getInfomapRoot__SWIG_1', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_getInfomapRoot__SWIG_1`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfoNode_getInfomapRoot__SWIG_1`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_getInfomapRoot__SWIG_1`) = c("SWIGFunction", class('InfoNode_getInfomapRoot__SWIG_1'))
-
-`InfoNode_getInfomapRoot` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
-      f <- InfoNode_getInfomapRoot__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
-      f <- InfoNode_getInfomapRoot__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfoNode_getInfomapRoot with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfoNode_disposeInfomap
-
-`InfoNode_disposeInfomap` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfoNode_disposeInfomap', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode_disposeInfomap`, 'returnType') = 'logical'
-attr(`InfoNode_disposeInfomap`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_disposeInfomap`) = c("SWIGFunction", class('InfoNode_disposeInfomap'))
-
 # Start of InfoNode_numPhysicalNodes
 
 `InfoNode_numPhysicalNodes` = function(self, .copy = FALSE)
@@ -7036,760 +6445,6 @@ class(`InfoNode_disposeInfomap`) = c("SWIGFunction", class('InfoNode_disposeInfo
 attr(`InfoNode_numPhysicalNodes`, 'returnType') = 'integer'
 attr(`InfoNode_numPhysicalNodes`, "inputTypes") = c('_p_infomap__InfoNode')
 class(`InfoNode_numPhysicalNodes`) = c("SWIGFunction", class('InfoNode_numPhysicalNodes'))
-
-# Start of InfoNode_begin
-
-`InfoNode_begin__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_begin__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_begin__SWIG_0`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_p_t'
-attr(`InfoNode_begin__SWIG_0`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_begin__SWIG_0`) = c("SWIGFunction", class('InfoNode_begin__SWIG_0'))
-
-# Start of InfoNode_end
-
-`InfoNode_end__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_end__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_end__SWIG_0`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_p_t'
-attr(`InfoNode_end__SWIG_0`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_end__SWIG_0`) = c("SWIGFunction", class('InfoNode_end__SWIG_0'))
-
-# Start of InfoNode_begin
-
-`InfoNode_begin__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_begin__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_const_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_begin__SWIG_1`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_const_p_t'
-attr(`InfoNode_begin__SWIG_1`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_begin__SWIG_1`) = c("SWIGFunction", class('InfoNode_begin__SWIG_1'))
-
-`InfoNode_begin` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
-      f <- InfoNode_begin__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
-      f <- InfoNode_begin__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfoNode_begin with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfoNode_end
-
-`InfoNode_end__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_end__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_const_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_end__SWIG_1`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_const_p_t'
-attr(`InfoNode_end__SWIG_1`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_end__SWIG_1`) = c("SWIGFunction", class('InfoNode_end__SWIG_1'))
-
-`InfoNode_end` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
-      f <- InfoNode_end__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
-      f <- InfoNode_end__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfoNode_end with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfoNode_begin_child
-
-`InfoNode_begin_child__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_begin_child__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_begin_child__SWIG_0`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_p_t'
-attr(`InfoNode_begin_child__SWIG_0`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_begin_child__SWIG_0`) = c("SWIGFunction", class('InfoNode_begin_child__SWIG_0'))
-
-# Start of InfoNode_end_child
-
-`InfoNode_end_child__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_end_child__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_end_child__SWIG_0`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_p_t'
-attr(`InfoNode_end_child__SWIG_0`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_end_child__SWIG_0`) = c("SWIGFunction", class('InfoNode_end_child__SWIG_0'))
-
-# Start of InfoNode_begin_child
-
-`InfoNode_begin_child__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_begin_child__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_const_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_begin_child__SWIG_1`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_const_p_t'
-attr(`InfoNode_begin_child__SWIG_1`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_begin_child__SWIG_1`) = c("SWIGFunction", class('InfoNode_begin_child__SWIG_1'))
-
-`InfoNode_begin_child` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
-      f <- InfoNode_begin_child__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
-      f <- InfoNode_begin_child__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfoNode_begin_child with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfoNode_end_child
-
-`InfoNode_end_child__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_end_child__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_const_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_end_child__SWIG_1`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_const_p_t'
-attr(`InfoNode_end_child__SWIG_1`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_end_child__SWIG_1`) = c("SWIGFunction", class('InfoNode_end_child__SWIG_1'))
-
-`InfoNode_end_child` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
-      f <- InfoNode_end_child__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
-      f <- InfoNode_end_child__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfoNode_end_child with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfoNode_children
-
-`InfoNode_children__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_children__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_ChildIteratorT_infomap__InfoNode_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_children__SWIG_0`, 'returnType') = '_p_IterWrapperT_ChildIteratorT_infomap__InfoNode_p_t_t'
-attr(`InfoNode_children__SWIG_0`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_children__SWIG_0`) = c("SWIGFunction", class('InfoNode_children__SWIG_0'))
-
-# Start of InfoNode_children
-
-`InfoNode_children__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_children__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_ChildIteratorT_infomap__InfoNode_const_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_children__SWIG_1`, 'returnType') = '_p_IterWrapperT_ChildIteratorT_infomap__InfoNode_const_p_t_t'
-attr(`InfoNode_children__SWIG_1`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_children__SWIG_1`) = c("SWIGFunction", class('InfoNode_children__SWIG_1'))
-
-`InfoNode_children` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
-      f <- InfoNode_children__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
-      f <- InfoNode_children__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfoNode_children with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfoNode_infomap_children
-
-`InfoNode_infomap_children__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_infomap_children__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_InfomapChildIteratorT_infomap__InfoNode_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_infomap_children__SWIG_0`, 'returnType') = '_p_IterWrapperT_InfomapChildIteratorT_infomap__InfoNode_p_t_t'
-attr(`InfoNode_infomap_children__SWIG_0`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_infomap_children__SWIG_0`) = c("SWIGFunction", class('InfoNode_infomap_children__SWIG_0'))
-
-# Start of InfoNode_infomap_children
-
-`InfoNode_infomap_children__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_infomap_children__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_InfomapChildIteratorT_infomap__InfoNode_const_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_infomap_children__SWIG_1`, 'returnType') = '_p_IterWrapperT_InfomapChildIteratorT_infomap__InfoNode_const_p_t_t'
-attr(`InfoNode_infomap_children__SWIG_1`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_infomap_children__SWIG_1`) = c("SWIGFunction", class('InfoNode_infomap_children__SWIG_1'))
-
-`InfoNode_infomap_children` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
-      f <- InfoNode_infomap_children__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
-      f <- InfoNode_infomap_children__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfoNode_infomap_children with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfoNode_begin_post_depth_first
-
-`InfoNode_begin_post_depth_first` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_begin_post_depth_first', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_DepthFirstIteratorT_infomap__InfoNode_p_false_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_begin_post_depth_first`, 'returnType') = '_p_DepthFirstIteratorT_infomap__InfoNode_p_false_t'
-attr(`InfoNode_begin_post_depth_first`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_begin_post_depth_first`) = c("SWIGFunction", class('InfoNode_begin_post_depth_first'))
-
-# Start of InfoNode_begin_leaf_nodes
-
-`InfoNode_begin_leaf_nodes` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_begin_leaf_nodes', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_LeafNodeIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_begin_leaf_nodes`, 'returnType') = '_p_LeafNodeIteratorT_infomap__InfoNode_p_t'
-attr(`InfoNode_begin_leaf_nodes`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_begin_leaf_nodes`) = c("SWIGFunction", class('InfoNode_begin_leaf_nodes'))
-
-# Start of InfoNode_begin_leaf_modules
-
-`InfoNode_begin_leaf_modules` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_begin_leaf_modules', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_LeafModuleIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_begin_leaf_modules`, 'returnType') = '_p_LeafModuleIteratorT_infomap__InfoNode_p_t'
-attr(`InfoNode_begin_leaf_modules`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_begin_leaf_modules`) = c("SWIGFunction", class('InfoNode_begin_leaf_modules'))
-
-# Start of InfoNode_begin_tree
-
-`InfoNode_begin_tree__SWIG_0` = function(self, maxClusterLevel, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  maxClusterLevel = as.integer(maxClusterLevel);
-  
-  if(length(maxClusterLevel) > 1) {
-    warning("using only the first element of maxClusterLevel");
-  };
-  
-  ;ans = .Call('R_swig_InfoNode_begin_tree__SWIG_0', self, maxClusterLevel, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_TreeIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_begin_tree__SWIG_0`, 'returnType') = '_p_TreeIteratorT_infomap__InfoNode_p_t'
-attr(`InfoNode_begin_tree__SWIG_0`, "inputTypes") = c('_p_infomap__InfoNode', 'integer')
-class(`InfoNode_begin_tree__SWIG_0`) = c("SWIGFunction", class('InfoNode_begin_tree__SWIG_0'))
-
-# Start of InfoNode_begin_tree
-
-`InfoNode_begin_tree__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_begin_tree__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_TreeIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_begin_tree__SWIG_1`, 'returnType') = '_p_TreeIteratorT_infomap__InfoNode_p_t'
-attr(`InfoNode_begin_tree__SWIG_1`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_begin_tree__SWIG_1`) = c("SWIGFunction", class('InfoNode_begin_tree__SWIG_1'))
-
-# Start of InfoNode_end_tree
-
-`InfoNode_end_tree__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_end_tree__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_TreeIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_end_tree__SWIG_0`, 'returnType') = '_p_TreeIteratorT_infomap__InfoNode_p_t'
-attr(`InfoNode_end_tree__SWIG_0`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_end_tree__SWIG_0`) = c("SWIGFunction", class('InfoNode_end_tree__SWIG_0'))
-
-# Start of InfoNode_begin_tree
-
-`InfoNode_begin_tree__SWIG_2` = function(self, maxClusterLevel, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  maxClusterLevel = as.integer(maxClusterLevel);
-  
-  if(length(maxClusterLevel) > 1) {
-    warning("using only the first element of maxClusterLevel");
-  };
-  
-  ;ans = .Call('R_swig_InfoNode_begin_tree__SWIG_2', self, maxClusterLevel, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_TreeIteratorT_infomap__InfoNode_const_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_begin_tree__SWIG_2`, 'returnType') = '_p_TreeIteratorT_infomap__InfoNode_const_p_t'
-attr(`InfoNode_begin_tree__SWIG_2`, "inputTypes") = c('_p_infomap__InfoNode', 'integer')
-class(`InfoNode_begin_tree__SWIG_2`) = c("SWIGFunction", class('InfoNode_begin_tree__SWIG_2'))
-
-# Start of InfoNode_begin_tree
-
-`InfoNode_begin_tree__SWIG_3` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_begin_tree__SWIG_3', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_TreeIteratorT_infomap__InfoNode_const_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_begin_tree__SWIG_3`, 'returnType') = '_p_TreeIteratorT_infomap__InfoNode_const_p_t'
-attr(`InfoNode_begin_tree__SWIG_3`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_begin_tree__SWIG_3`) = c("SWIGFunction", class('InfoNode_begin_tree__SWIG_3'))
-
-`InfoNode_begin_tree` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 4
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
-      f <- InfoNode_begin_tree__SWIG_1; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
-      f <- InfoNode_begin_tree__SWIG_3; 
-    }
-  } else if (argc == 2) {
-    if (( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 )) {
-      f <- InfoNode_begin_tree__SWIG_0; 
-    }
-    else if (( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 )) {
-      f <- InfoNode_begin_tree__SWIG_2; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfoNode_begin_tree with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfoNode_end_tree
-
-`InfoNode_end_tree__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_end_tree__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_TreeIteratorT_infomap__InfoNode_const_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_end_tree__SWIG_1`, 'returnType') = '_p_TreeIteratorT_infomap__InfoNode_const_p_t'
-attr(`InfoNode_end_tree__SWIG_1`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_end_tree__SWIG_1`) = c("SWIGFunction", class('InfoNode_end_tree__SWIG_1'))
-
-`InfoNode_end_tree` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
-      f <- InfoNode_end_tree__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
-      f <- InfoNode_end_tree__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfoNode_end_tree with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfoNode_infomapTree
-
-`InfoNode_infomapTree__SWIG_0` = function(self, maxClusterLevel, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  maxClusterLevel = as.integer(maxClusterLevel);
-  
-  if(length(maxClusterLevel) > 1) {
-    warning("using only the first element of maxClusterLevel");
-  };
-  
-  ;ans = .Call('R_swig_InfoNode_infomapTree__SWIG_0', self, maxClusterLevel, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_infomapTree__SWIG_0`, 'returnType') = '_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_p_t_t'
-attr(`InfoNode_infomapTree__SWIG_0`, "inputTypes") = c('_p_infomap__InfoNode', 'integer')
-class(`InfoNode_infomapTree__SWIG_0`) = c("SWIGFunction", class('InfoNode_infomapTree__SWIG_0'))
-
-# Start of InfoNode_infomapTree
-
-`InfoNode_infomapTree__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_infomapTree__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_infomapTree__SWIG_1`, 'returnType') = '_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_p_t_t'
-attr(`InfoNode_infomapTree__SWIG_1`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_infomapTree__SWIG_1`) = c("SWIGFunction", class('InfoNode_infomapTree__SWIG_1'))
-
-# Start of InfoNode_infomapTree
-
-`InfoNode_infomapTree__SWIG_2` = function(self, maxClusterLevel, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  maxClusterLevel = as.integer(maxClusterLevel);
-  
-  if(length(maxClusterLevel) > 1) {
-    warning("using only the first element of maxClusterLevel");
-  };
-  
-  ;ans = .Call('R_swig_InfoNode_infomapTree__SWIG_2', self, maxClusterLevel, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_const_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_infomapTree__SWIG_2`, 'returnType') = '_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_const_p_t_t'
-attr(`InfoNode_infomapTree__SWIG_2`, "inputTypes") = c('_p_infomap__InfoNode', 'integer')
-class(`InfoNode_infomapTree__SWIG_2`) = c("SWIGFunction", class('InfoNode_infomapTree__SWIG_2'))
-
-# Start of InfoNode_infomapTree
-
-`InfoNode_infomapTree__SWIG_3` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_infomapTree__SWIG_3', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_const_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_infomapTree__SWIG_3`, 'returnType') = '_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_const_p_t_t'
-attr(`InfoNode_infomapTree__SWIG_3`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_infomapTree__SWIG_3`) = c("SWIGFunction", class('InfoNode_infomapTree__SWIG_3'))
-
-`InfoNode_infomapTree` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 4
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
-      f <- InfoNode_infomapTree__SWIG_1; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
-      f <- InfoNode_infomapTree__SWIG_3; 
-    }
-  } else if (argc == 2) {
-    if (( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 )) {
-      f <- InfoNode_infomapTree__SWIG_0; 
-    }
-    else if (( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 )) {
-      f <- InfoNode_infomapTree__SWIG_2; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfoNode_infomapTree with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfoNode_begin_outEdge
-
-`InfoNode_begin_outEdge` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_begin_outEdge', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoEdge", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_begin_outEdge`, 'returnType') = '_p_infomap__InfoEdge'
-attr(`InfoNode_begin_outEdge`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_begin_outEdge`) = c("SWIGFunction", class('InfoNode_begin_outEdge'))
-
-# Start of InfoNode_end_outEdge
-
-`InfoNode_end_outEdge` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_end_outEdge', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoEdge", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_end_outEdge`, 'returnType') = '_p_infomap__InfoEdge'
-attr(`InfoNode_end_outEdge`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_end_outEdge`) = c("SWIGFunction", class('InfoNode_end_outEdge'))
-
-# Start of InfoNode_begin_inEdge
-
-`InfoNode_begin_inEdge` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_begin_inEdge', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoEdge", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_begin_inEdge`, 'returnType') = '_p_infomap__InfoEdge'
-attr(`InfoNode_begin_inEdge`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_begin_inEdge`) = c("SWIGFunction", class('InfoNode_begin_inEdge'))
-
-# Start of InfoNode_end_inEdge
-
-`InfoNode_end_inEdge` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_end_inEdge', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoEdge", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_end_inEdge`, 'returnType') = '_p_infomap__InfoEdge'
-attr(`InfoNode_end_inEdge`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_end_inEdge`) = c("SWIGFunction", class('InfoNode_end_inEdge'))
-
-# Start of InfoNode_outEdges
-
-`InfoNode_outEdges` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_outEdges', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_infomap__InfoEdge_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_outEdges`, 'returnType') = '_p_IterWrapperT_infomap__InfoEdge_p_t'
-attr(`InfoNode_outEdges`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_outEdges`) = c("SWIGFunction", class('InfoNode_outEdges'))
-
-# Start of InfoNode_inEdges
-
-`InfoNode_inEdges` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfoNode_inEdges', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_infomap__InfoEdge_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfoNode_inEdges`, 'returnType') = '_p_IterWrapperT_infomap__InfoEdge_p_t'
-attr(`InfoNode_inEdges`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_inEdges`) = c("SWIGFunction", class('InfoNode_inEdges'))
 
 # Start of InfoNode_childDegree
 
@@ -7986,19 +6641,6 @@ attr(`InfoNode_calculatePath`, 'returnType') = 'integer'
 attr(`InfoNode_calculatePath`, "inputTypes") = c('_p_infomap__InfoNode')
 class(`InfoNode_calculatePath`) = c("SWIGFunction", class('InfoNode_calculatePath'))
 
-# Start of InfoNode_infomapChildDegree
-
-`InfoNode_infomapChildDegree` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfoNode_infomapChildDegree', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode_infomapChildDegree`, 'returnType') = 'integer'
-attr(`InfoNode_infomapChildDegree`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_infomapChildDegree`) = c("SWIGFunction", class('InfoNode_infomapChildDegree'))
-
 # Start of InfoNode_id
 
 `InfoNode_id` = function(self, .copy = FALSE)
@@ -8128,25 +6770,6 @@ attr(`InfoNode_expandChildren`, 'returnType') = 'integer'
 attr(`InfoNode_expandChildren`, "inputTypes") = c('_p_infomap__InfoNode')
 class(`InfoNode_expandChildren`) = c("SWIGFunction", class('InfoNode_expandChildren'))
 
-# Start of InfoNode_setChildDegree
-
-`InfoNode_setChildDegree` = function(self, value)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  value = as.integer(value);
-  
-  if(length(value) > 1) {
-    warning("using only the first element of value");
-  };
-  
-  ;.Call('R_swig_InfoNode_setChildDegree', self, value, PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode_setChildDegree`, 'returnType') = 'void'
-attr(`InfoNode_setChildDegree`, "inputTypes") = c('_p_infomap__InfoNode', 'integer')
-class(`InfoNode_setChildDegree`) = c("SWIGFunction", class('InfoNode_setChildDegree'))
-
 # Start of InfoNode_setNumLeafNodes
 
 `InfoNode_setNumLeafNodes` = function(self, value)
@@ -8165,33 +6788,6 @@ class(`InfoNode_setChildDegree`) = c("SWIGFunction", class('InfoNode_setChildDeg
 attr(`InfoNode_setNumLeafNodes`, 'returnType') = 'void'
 attr(`InfoNode_setNumLeafNodes`, "inputTypes") = c('_p_infomap__InfoNode', 'integer')
 class(`InfoNode_setNumLeafNodes`) = c("SWIGFunction", class('InfoNode_setNumLeafNodes'))
-
-# Start of InfoNode_addChild
-
-`InfoNode_addChild` = function(self, child)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(child, "ExternalReference")) child = slot(child,"ref"); 
-  ;.Call('R_swig_InfoNode_addChild', self, child, PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode_addChild`, 'returnType') = 'void'
-attr(`InfoNode_addChild`, "inputTypes") = c('_p_infomap__InfoNode', '_p_infomap__InfoNode')
-class(`InfoNode_addChild`) = c("SWIGFunction", class('InfoNode_addChild'))
-
-# Start of InfoNode_releaseChildren
-
-`InfoNode_releaseChildren` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfoNode_releaseChildren', self, PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode_releaseChildren`, 'returnType') = 'void'
-attr(`InfoNode_releaseChildren`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_releaseChildren`) = c("SWIGFunction", class('InfoNode_releaseChildren'))
 
 # Start of InfoNode_replaceChildrenWithOneNode
 
@@ -8223,19 +6819,6 @@ attr(`InfoNode_replaceWithChildren`, 'returnType') = 'integer'
 attr(`InfoNode_replaceWithChildren`, "inputTypes") = c('_p_infomap__InfoNode')
 class(`InfoNode_replaceWithChildren`) = c("SWIGFunction", class('InfoNode_replaceWithChildren'))
 
-# Start of InfoNode_replaceWithChildrenDebug
-
-`InfoNode_replaceWithChildrenDebug` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfoNode_replaceWithChildrenDebug', self, PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode_replaceWithChildrenDebug`, 'returnType') = 'void'
-attr(`InfoNode_replaceWithChildrenDebug`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_replaceWithChildrenDebug`) = c("SWIGFunction", class('InfoNode_replaceWithChildrenDebug'))
-
 # Start of InfoNode_replaceChildrenWithGrandChildren
 
 `InfoNode_replaceChildrenWithGrandChildren` = function(self, .copy = FALSE)
@@ -8248,33 +6831,6 @@ class(`InfoNode_replaceWithChildrenDebug`) = c("SWIGFunction", class('InfoNode_r
 attr(`InfoNode_replaceChildrenWithGrandChildren`, 'returnType') = 'integer'
 attr(`InfoNode_replaceChildrenWithGrandChildren`, "inputTypes") = c('_p_infomap__InfoNode')
 class(`InfoNode_replaceChildrenWithGrandChildren`) = c("SWIGFunction", class('InfoNode_replaceChildrenWithGrandChildren'))
-
-# Start of InfoNode_replaceChildrenWithGrandChildrenDebug
-
-`InfoNode_replaceChildrenWithGrandChildrenDebug` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfoNode_replaceChildrenWithGrandChildrenDebug', self, PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode_replaceChildrenWithGrandChildrenDebug`, 'returnType') = 'void'
-attr(`InfoNode_replaceChildrenWithGrandChildrenDebug`, "inputTypes") = c('_p_infomap__InfoNode')
-class(`InfoNode_replaceChildrenWithGrandChildrenDebug`) = c("SWIGFunction", class('InfoNode_replaceChildrenWithGrandChildrenDebug'))
-
-# Start of InfoNode_remove
-
-`InfoNode_remove` = function(self, removeChildren)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  removeChildren = as.logical(removeChildren);
-  ;.Call('R_swig_InfoNode_remove', self, removeChildren, PACKAGE='infomap');
-  
-}
-
-attr(`InfoNode_remove`, 'returnType') = 'void'
-attr(`InfoNode_remove`, "inputTypes") = c('_p_infomap__InfoNode', 'logical')
-class(`InfoNode_remove`) = c("SWIGFunction", class('InfoNode_remove'))
 
 # Start of InfoNode_deleteChildren
 
@@ -8329,12 +6885,263 @@ attr(`InfoNode_addOutEdge`, 'returnType') = 'void'
 attr(`InfoNode_addOutEdge`, "inputTypes") = c('_p_infomap__InfoNode', '_p_infomap__InfoNode', 'numeric')
 class(`InfoNode_addOutEdge`) = c("SWIGFunction", class('InfoNode_addOutEdge'))
 
+# Start of InfoNode_stateNodes_get
+
+`InfoNode_stateNodes_get` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfoNode_stateNodes_get', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfoNode_stateNodes_get`, 'returnType') = 'integer'
+attr(`InfoNode_stateNodes_get`, "inputTypes") = c('_p_infomap__InfoNode')
+class(`InfoNode_stateNodes_get`) = c("SWIGFunction", class('InfoNode_stateNodes_get'))
+
+# Start of InfoNode_owner_get
+
+`InfoNode_owner_get` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfoNode_owner_get', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfoNode_owner_get`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfoNode_owner_get`, "inputTypes") = c('_p_infomap__InfoNode')
+class(`InfoNode_owner_get`) = c("SWIGFunction", class('InfoNode_owner_get'))
+
+# Start of InfoNode_parent_get
+
+`InfoNode_parent_get` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfoNode_parent_get', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfoNode_parent_get`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfoNode_parent_get`, "inputTypes") = c('_p_infomap__InfoNode')
+class(`InfoNode_parent_get`) = c("SWIGFunction", class('InfoNode_parent_get'))
+
+# Start of InfoNode_previous_get
+
+`InfoNode_previous_get` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfoNode_previous_get', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfoNode_previous_get`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfoNode_previous_get`, "inputTypes") = c('_p_infomap__InfoNode')
+class(`InfoNode_previous_get`) = c("SWIGFunction", class('InfoNode_previous_get'))
+
+# Start of InfoNode__next_get
+
+`InfoNode__next_get` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfoNode__next_get', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfoNode__next_get`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfoNode__next_get`, "inputTypes") = c('_p_infomap__InfoNode')
+class(`InfoNode__next_get`) = c("SWIGFunction", class('InfoNode__next_get'))
+
+# Start of InfoNode_firstChild_get
+
+`InfoNode_firstChild_get` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfoNode_firstChild_get', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfoNode_firstChild_get`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfoNode_firstChild_get`, "inputTypes") = c('_p_infomap__InfoNode')
+class(`InfoNode_firstChild_get`) = c("SWIGFunction", class('InfoNode_firstChild_get'))
+
+# Start of InfoNode_lastChild_get
+
+`InfoNode_lastChild_get` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfoNode_lastChild_get', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfoNode_lastChild_get`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfoNode_lastChild_get`, "inputTypes") = c('_p_infomap__InfoNode')
+class(`InfoNode_lastChild_get`) = c("SWIGFunction", class('InfoNode_lastChild_get'))
+
+# Start of InfoNode_infomapChildDegree
+
+`InfoNode_infomapChildDegree` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfoNode_infomapChildDegree', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfoNode_infomapChildDegree`, 'returnType') = 'integer'
+attr(`InfoNode_infomapChildDegree`, "inputTypes") = c('_p_infomap__InfoNode')
+class(`InfoNode_infomapChildDegree`) = c("SWIGFunction", class('InfoNode_infomapChildDegree'))
+
+# Start of InfoNode_disposeInfomap
+
+`InfoNode_disposeInfomap` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfoNode_disposeInfomap', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfoNode_disposeInfomap`, 'returnType') = 'logical'
+attr(`InfoNode_disposeInfomap`, "inputTypes") = c('_p_infomap__InfoNode')
+class(`InfoNode_disposeInfomap`) = c("SWIGFunction", class('InfoNode_disposeInfomap'))
+
+# Start of InfoNode_getInfomapRoot
+
+`InfoNode_getInfomapRoot__SWIG_0` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfoNode_getInfomapRoot__SWIG_0', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfoNode_getInfomapRoot__SWIG_0`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfoNode_getInfomapRoot__SWIG_0`, "inputTypes") = c('_p_infomap__InfoNode')
+class(`InfoNode_getInfomapRoot__SWIG_0`) = c("SWIGFunction", class('InfoNode_getInfomapRoot__SWIG_0'))
+
+# Start of InfoNode_getInfomapRoot
+
+`InfoNode_getInfomapRoot__SWIG_1` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfoNode_getInfomapRoot__SWIG_1', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfoNode_getInfomapRoot__SWIG_1`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfoNode_getInfomapRoot__SWIG_1`, "inputTypes") = c('_p_infomap__InfoNode')
+class(`InfoNode_getInfomapRoot__SWIG_1`) = c("SWIGFunction", class('InfoNode_getInfomapRoot__SWIG_1'))
+
+`InfoNode_getInfomapRoot` <- function(...) {
+  argtypes <- mapply(class, list(...));
+  argv <- list(...);
+  argc <- length(argtypes);
+  f <- NULL;
+# dispatch functions 2
+  if (argc == 1) {
+    if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
+      f <- InfoNode_getInfomapRoot__SWIG_0; 
+    }
+    else if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
+      f <- InfoNode_getInfomapRoot__SWIG_1; 
+    }
+  };
+  if (is.null(f)) {
+    stop("cannot find overloaded function for InfoNode_getInfomapRoot with argtypes (",toString(argtypes),")");
+  };
+  f(...);
+}
+
+# Dispatch function
+# Start of InfoNode_getInfomap
+
+`InfoNode_getInfomap__SWIG_0` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfoNode_getInfomap__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfomapBase", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfoNode_getInfomap__SWIG_0`, 'returnType') = '_p_infomap__InfomapBase'
+attr(`InfoNode_getInfomap__SWIG_0`, "inputTypes") = c('_p_infomap__InfoNode')
+class(`InfoNode_getInfomap__SWIG_0`) = c("SWIGFunction", class('InfoNode_getInfomap__SWIG_0'))
+
+# Start of InfoNode_getInfomap
+
+`InfoNode_getInfomap__SWIG_1` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfoNode_getInfomap__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfomapBase", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfoNode_getInfomap__SWIG_1`, 'returnType') = '_p_infomap__InfomapBase'
+attr(`InfoNode_getInfomap__SWIG_1`, "inputTypes") = c('_p_infomap__InfoNode')
+class(`InfoNode_getInfomap__SWIG_1`) = c("SWIGFunction", class('InfoNode_getInfomap__SWIG_1'))
+
+`InfoNode_getInfomap` <- function(...) {
+  argtypes <- mapply(class, list(...));
+  argv <- list(...);
+  argc <- length(argtypes);
+  f <- NULL;
+# dispatch functions 2
+  if (argc == 1) {
+    if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
+      f <- InfoNode_getInfomap__SWIG_0; 
+    }
+    else if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
+      f <- InfoNode_getInfomap__SWIG_1; 
+    }
+  };
+  if (is.null(f)) {
+    stop("cannot find overloaded function for InfoNode_getInfomap with argtypes (",toString(argtypes),")");
+  };
+  f(...);
+}
+
+# Dispatch function
 # Start of accessor method for infomap::InfoNode
 setMethod('$', '_p_infomap__InfoNode', function(x, name)
 
 {
-  accessorFuns = list('data' = InfoNode_data_get, 'index' = InfoNode_index_get, 'stateId' = InfoNode_stateId_get, 'physicalId' = InfoNode_physicalId_get, 'layerId' = InfoNode_layerId_get, 'owner' = InfoNode_owner_get, 'parent' = InfoNode_parent_get, 'previous' = InfoNode_previous_get, '_next' = InfoNode__next_get, 'firstChild' = InfoNode_firstChild_get, 'lastChild' = InfoNode_lastChild_get, 'collapsedFirstChild' = InfoNode_collapsedFirstChild_get, 'collapsedLastChild' = InfoNode_collapsedLastChild_get, 'codelength' = InfoNode_codelength_get, 'dirty' = InfoNode_dirty_get, 'Equal' = InfoNode_Equal, 'getMetaData' = InfoNode_getMetaData, 'getInfomap' = InfoNode_getInfomap, 'setInfomap' = InfoNode_setInfomap, 'getInfomapRoot' = InfoNode_getInfomapRoot, 'disposeInfomap' = InfoNode_disposeInfomap, 'numPhysicalNodes' = InfoNode_numPhysicalNodes, 'begin' = InfoNode_begin, 'end' = InfoNode_end, 'begin_child' = InfoNode_begin_child, 'end_child' = InfoNode_end_child, 'children' = InfoNode_children, 'infomap_children' = InfoNode_infomap_children, 'begin_post_depth_first' = InfoNode_begin_post_depth_first, 'begin_leaf_nodes' = InfoNode_begin_leaf_nodes, 'begin_leaf_modules' = InfoNode_begin_leaf_modules, 'begin_tree' = InfoNode_begin_tree, 'end_tree' = InfoNode_end_tree, 'infomapTree' = InfoNode_infomapTree, 'begin_outEdge' = InfoNode_begin_outEdge, 'end_outEdge' = InfoNode_end_outEdge, 'begin_inEdge' = InfoNode_begin_inEdge, 'end_inEdge' = InfoNode_end_inEdge, 'outEdges' = InfoNode_outEdges, 'inEdges' = InfoNode_inEdges, 'childDegree' = InfoNode_childDegree, 'isLeaf' = InfoNode_isLeaf, 'isLeafModule' = InfoNode_isLeafModule, 'isRoot' = InfoNode_isRoot, 'depth' = InfoNode_depth, 'firstDepthBelow' = InfoNode_firstDepthBelow, 'numLeafMembers' = InfoNode_numLeafMembers, 'isDangling' = InfoNode_isDangling, 'outDegree' = InfoNode_outDegree, 'inDegree' = InfoNode_inDegree, 'degree' = InfoNode_degree, 'isFirst' = InfoNode_isFirst, 'isLast' = InfoNode_isLast, 'childIndex' = InfoNode_childIndex, 'calculatePath' = InfoNode_calculatePath, 'infomapChildDegree' = InfoNode_infomapChildDegree, 'id' = InfoNode_id, 'EqualEqual' = InfoNode_EqualEqual, 'NotEqual' = InfoNode_NotEqual, 'initClean' = InfoNode_initClean, 'sortChildrenOnFlow' = InfoNode_sortChildrenOnFlow, 'collapseChildren' = InfoNode_collapseChildren, 'expandChildren' = InfoNode_expandChildren, 'setChildDegree' = InfoNode_setChildDegree, 'setNumLeafNodes' = InfoNode_setNumLeafNodes, 'addChild' = InfoNode_addChild, 'releaseChildren' = InfoNode_releaseChildren, 'replaceChildrenWithOneNode' = InfoNode_replaceChildrenWithOneNode, 'replaceWithChildren' = InfoNode_replaceWithChildren, 'replaceWithChildrenDebug' = InfoNode_replaceWithChildrenDebug, 'replaceChildrenWithGrandChildren' = InfoNode_replaceChildrenWithGrandChildren, 'replaceChildrenWithGrandChildrenDebug' = InfoNode_replaceChildrenWithGrandChildrenDebug, 'remove' = InfoNode_remove, 'deleteChildren' = InfoNode_deleteChildren, 'reserveEdges' = InfoNode_reserveEdges, 'addOutEdge' = InfoNode_addOutEdge);
-  vaccessors = c('data', 'index', 'stateId', 'physicalId', 'layerId', 'owner', 'parent', 'previous', '_next', 'firstChild', 'lastChild', 'collapsedFirstChild', 'collapsedLastChild', 'codelength', 'dirty');
+  accessorFuns = list('data' = InfoNode_data_get, 'index' = InfoNode_index_get, 'dirty' = InfoNode_dirty_get, 'dangling' = InfoNode_dangling_get, 'stateId' = InfoNode_stateId_get, 'physicalId' = InfoNode_physicalId_get, 'layerId' = InfoNode_layerId_get, 'codelength' = InfoNode_codelength_get, 'getMetaData' = InfoNode_getMetaData, 'numPhysicalNodes' = InfoNode_numPhysicalNodes, 'childDegree' = InfoNode_childDegree, 'isLeaf' = InfoNode_isLeaf, 'isLeafModule' = InfoNode_isLeafModule, 'isRoot' = InfoNode_isRoot, 'depth' = InfoNode_depth, 'firstDepthBelow' = InfoNode_firstDepthBelow, 'numLeafMembers' = InfoNode_numLeafMembers, 'isDangling' = InfoNode_isDangling, 'outDegree' = InfoNode_outDegree, 'inDegree' = InfoNode_inDegree, 'degree' = InfoNode_degree, 'isFirst' = InfoNode_isFirst, 'isLast' = InfoNode_isLast, 'childIndex' = InfoNode_childIndex, 'calculatePath' = InfoNode_calculatePath, 'id' = InfoNode_id, 'EqualEqual' = InfoNode_EqualEqual, 'NotEqual' = InfoNode_NotEqual, 'initClean' = InfoNode_initClean, 'sortChildrenOnFlow' = InfoNode_sortChildrenOnFlow, 'collapseChildren' = InfoNode_collapseChildren, 'expandChildren' = InfoNode_expandChildren, 'setNumLeafNodes' = InfoNode_setNumLeafNodes, 'replaceChildrenWithOneNode' = InfoNode_replaceChildrenWithOneNode, 'replaceWithChildren' = InfoNode_replaceWithChildren, 'replaceChildrenWithGrandChildren' = InfoNode_replaceChildrenWithGrandChildren, 'deleteChildren' = InfoNode_deleteChildren, 'reserveEdges' = InfoNode_reserveEdges, 'addOutEdge' = InfoNode_addOutEdge, 'stateNodes' = InfoNode_stateNodes_get, 'owner' = InfoNode_owner_get, 'parent' = InfoNode_parent_get, 'previous' = InfoNode_previous_get, '_next' = InfoNode__next_get, 'firstChild' = InfoNode_firstChild_get, 'lastChild' = InfoNode_lastChild_get, 'infomapChildDegree' = InfoNode_infomapChildDegree, 'disposeInfomap' = InfoNode_disposeInfomap, 'getInfomapRoot' = InfoNode_getInfomapRoot, 'getInfomap' = InfoNode_getInfomap);
+  vaccessors = c('data', 'index', 'dirty', 'dangling', 'stateId', 'physicalId', 'layerId', 'codelength', 'stateNodes', 'owner', 'parent', 'previous', '_next', 'firstChild', 'lastChild');
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));
@@ -8351,7 +7158,7 @@ setMethod('$', '_p_infomap__InfoNode', function(x, name)
 setMethod('$<-', '_p_infomap__InfoNode', function(x, name, value)
 
 {
-  accessorFuns = list('data' = InfoNode_data_set, 'index' = InfoNode_index_set, 'stateId' = InfoNode_stateId_set, 'physicalId' = InfoNode_physicalId_set, 'layerId' = InfoNode_layerId_set, 'owner' = InfoNode_owner_set, 'parent' = InfoNode_parent_set, 'previous' = InfoNode_previous_set, '_next' = InfoNode__next_set, 'firstChild' = InfoNode_firstChild_set, 'lastChild' = InfoNode_lastChild_set, 'collapsedFirstChild' = InfoNode_collapsedFirstChild_set, 'collapsedLastChild' = InfoNode_collapsedLastChild_set, 'codelength' = InfoNode_codelength_set, 'dirty' = InfoNode_dirty_set);
+  accessorFuns = list('data' = InfoNode_data_set, 'index' = InfoNode_index_set, 'dirty' = InfoNode_dirty_set, 'dangling' = InfoNode_dangling_set, 'stateId' = InfoNode_stateId_set, 'physicalId' = InfoNode_physicalId_set, 'layerId' = InfoNode_layerId_set, 'codelength' = InfoNode_codelength_set);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name, value));
@@ -8366,7 +7173,7 @@ setMethod('[[<-', c('_p_infomap__InfoNode', 'character'),function(x, i, j, ..., 
 
 {
   name = i;
-  accessorFuns = list('data' = InfoNode_data_set, 'index' = InfoNode_index_set, 'stateId' = InfoNode_stateId_set, 'physicalId' = InfoNode_physicalId_set, 'layerId' = InfoNode_layerId_set, 'owner' = InfoNode_owner_set, 'parent' = InfoNode_parent_set, 'previous' = InfoNode_previous_set, '_next' = InfoNode__next_set, 'firstChild' = InfoNode_firstChild_set, 'lastChild' = InfoNode_lastChild_set, 'collapsedFirstChild' = InfoNode_collapsedFirstChild_set, 'collapsedLastChild' = InfoNode_collapsedLastChild_set, 'codelength' = InfoNode_codelength_set, 'dirty' = InfoNode_dirty_set);
+  accessorFuns = list('data' = InfoNode_data_set, 'index' = InfoNode_index_set, 'dirty' = InfoNode_dirty_set, 'dangling' = InfoNode_dangling_set, 'stateId' = InfoNode_stateId_set, 'physicalId' = InfoNode_physicalId_set, 'layerId' = InfoNode_layerId_set, 'codelength' = InfoNode_codelength_set);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name, value));
@@ -9000,10 +7807,10 @@ class(`InfomapIterator_current__SWIG_1`) = c("SWIGFunction", class('InfomapItera
 # Dispatch function
 # Start of InfomapIterator___ref__
 
-`InfomapIterator___ref____SWIG_0` = function(self, .copy = FALSE)
+`InfomapIterator___ref__` = function(self, .copy = FALSE)
 {
   if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator___ref____SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
+  ;ans = .Call('R_swig_InfomapIterator___ref__', self, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
   else new("_p_infomap__InfoNode", ref=ans);
   
@@ -9011,71 +7818,16 @@ class(`InfomapIterator_current__SWIG_1`) = c("SWIGFunction", class('InfomapItera
   
 }
 
-attr(`InfomapIterator___ref____SWIG_0`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapIterator___ref____SWIG_0`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator___ref____SWIG_0`) = c("SWIGFunction", class('InfomapIterator___ref____SWIG_0'))
-
-# Start of InfomapIterator___ref__
-
-`InfomapIterator___ref____SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator___ref____SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator___ref____SWIG_1`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapIterator___ref____SWIG_1`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator___ref____SWIG_1`) = c("SWIGFunction", class('InfomapIterator___ref____SWIG_1'))
-
-`InfomapIterator___ref__` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator___ref____SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator___ref____SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapIterator___ref__ with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapIterator___deref__
-
-`InfomapIterator___deref____SWIG_0` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator___deref____SWIG_0', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator___deref____SWIG_0`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapIterator___deref____SWIG_0`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator___deref____SWIG_0`) = c("SWIGFunction", class('InfomapIterator___deref____SWIG_0'))
+attr(`InfomapIterator___ref__`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfomapIterator___ref__`, "inputTypes") = c('_p_infomap__InfomapIterator')
+class(`InfomapIterator___ref__`) = c("SWIGFunction", class('InfomapIterator___ref__'))
 
 # Start of InfomapIterator___deref__
 
-`InfomapIterator___deref____SWIG_1` = function(self)
+`InfomapIterator___deref__` = function(self)
 {
   if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator___deref____SWIG_1', self, PACKAGE='infomap');
+  ;ans = .Call('R_swig_InfomapIterator___deref__', self, PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
   else new("_p_infomap__InfoNode", ref=ans);
   
@@ -9083,31 +7835,10 @@ class(`InfomapIterator___deref____SWIG_0`) = c("SWIGFunction", class('InfomapIte
   
 }
 
-attr(`InfomapIterator___deref____SWIG_1`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapIterator___deref____SWIG_1`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator___deref____SWIG_1`) = c("SWIGFunction", class('InfomapIterator___deref____SWIG_1'))
+attr(`InfomapIterator___deref__`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfomapIterator___deref__`, "inputTypes") = c('_p_infomap__InfomapIterator')
+class(`InfomapIterator___deref__`) = c("SWIGFunction", class('InfomapIterator___deref__'))
 
-`InfomapIterator___deref__` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator___deref____SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator___deref____SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapIterator___deref__ with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
 # Start of InfomapIterator_EqualEqual
 
 `InfomapIterator_EqualEqual` = function(self, other, .copy = FALSE)
@@ -9364,6 +8095,60 @@ attr(`InfomapIterator_index_get`, 'returnType') = 'integer'
 attr(`InfomapIterator_index_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
 class(`InfomapIterator_index_get`) = c("SWIGFunction", class('InfomapIterator_index_get'))
 
+# Start of InfomapIterator_dirty_set
+
+`InfomapIterator_dirty_set` = function(self, s_dirty)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  s_dirty = as.logical(s_dirty);
+  ;.Call('R_swig_InfomapIterator_dirty_set', self, s_dirty, PACKAGE='infomap');
+  
+}
+
+attr(`InfomapIterator_dirty_set`, 'returnType') = 'void'
+attr(`InfomapIterator_dirty_set`, "inputTypes") = c('_p_infomap__InfomapIterator', 'logical')
+class(`InfomapIterator_dirty_set`) = c("SWIGFunction", class('InfomapIterator_dirty_set'))
+
+# Start of InfomapIterator_dirty_get
+
+`InfomapIterator_dirty_get` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapIterator_dirty_get', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapIterator_dirty_get`, 'returnType') = 'logical'
+attr(`InfomapIterator_dirty_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
+class(`InfomapIterator_dirty_get`) = c("SWIGFunction", class('InfomapIterator_dirty_get'))
+
+# Start of InfomapIterator_dangling_set
+
+`InfomapIterator_dangling_set` = function(self, s_dangling)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  s_dangling = as.logical(s_dangling);
+  ;.Call('R_swig_InfomapIterator_dangling_set', self, s_dangling, PACKAGE='infomap');
+  
+}
+
+attr(`InfomapIterator_dangling_set`, 'returnType') = 'void'
+attr(`InfomapIterator_dangling_set`, "inputTypes") = c('_p_infomap__InfomapIterator', 'logical')
+class(`InfomapIterator_dangling_set`) = c("SWIGFunction", class('InfomapIterator_dangling_set'))
+
+# Start of InfomapIterator_dangling_get
+
+`InfomapIterator_dangling_get` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapIterator_dangling_get', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapIterator_dangling_get`, 'returnType') = 'logical'
+attr(`InfomapIterator_dangling_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
+class(`InfomapIterator_dangling_get`) = c("SWIGFunction", class('InfomapIterator_dangling_get'))
+
 # Start of InfomapIterator_stateId_set
 
 `InfomapIterator_stateId_set` = function(self, s_stateId)
@@ -9460,254 +8245,6 @@ attr(`InfomapIterator_layerId_get`, 'returnType') = 'integer'
 attr(`InfomapIterator_layerId_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
 class(`InfomapIterator_layerId_get`) = c("SWIGFunction", class('InfomapIterator_layerId_get'))
 
-# Start of InfomapIterator_owner_set
-
-`InfomapIterator_owner_set` = function(self, s_owner)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_owner, "ExternalReference")) s_owner = slot(s_owner,"ref"); 
-  ;.Call('R_swig_InfomapIterator_owner_set', self, s_owner, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator_owner_set`, 'returnType') = 'void'
-attr(`InfomapIterator_owner_set`, "inputTypes") = c('_p_infomap__InfomapIterator', '_p_infomap__InfoNode')
-class(`InfomapIterator_owner_set`) = c("SWIGFunction", class('InfomapIterator_owner_set'))
-
-# Start of InfomapIterator_owner_get
-
-`InfomapIterator_owner_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_owner_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_owner_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapIterator_owner_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_owner_get`) = c("SWIGFunction", class('InfomapIterator_owner_get'))
-
-# Start of InfomapIterator_parent_set
-
-`InfomapIterator_parent_set` = function(self, s_parent)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_parent, "ExternalReference")) s_parent = slot(s_parent,"ref"); 
-  ;.Call('R_swig_InfomapIterator_parent_set', self, s_parent, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator_parent_set`, 'returnType') = 'void'
-attr(`InfomapIterator_parent_set`, "inputTypes") = c('_p_infomap__InfomapIterator', '_p_infomap__InfoNode')
-class(`InfomapIterator_parent_set`) = c("SWIGFunction", class('InfomapIterator_parent_set'))
-
-# Start of InfomapIterator_parent_get
-
-`InfomapIterator_parent_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_parent_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_parent_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapIterator_parent_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_parent_get`) = c("SWIGFunction", class('InfomapIterator_parent_get'))
-
-# Start of InfomapIterator_previous_set
-
-`InfomapIterator_previous_set` = function(self, s_previous)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_previous, "ExternalReference")) s_previous = slot(s_previous,"ref"); 
-  ;.Call('R_swig_InfomapIterator_previous_set', self, s_previous, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator_previous_set`, 'returnType') = 'void'
-attr(`InfomapIterator_previous_set`, "inputTypes") = c('_p_infomap__InfomapIterator', '_p_infomap__InfoNode')
-class(`InfomapIterator_previous_set`) = c("SWIGFunction", class('InfomapIterator_previous_set'))
-
-# Start of InfomapIterator_previous_get
-
-`InfomapIterator_previous_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_previous_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_previous_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapIterator_previous_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_previous_get`) = c("SWIGFunction", class('InfomapIterator_previous_get'))
-
-# Start of InfomapIterator__next_set
-
-`InfomapIterator__next_set` = function(self, s_next)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_next, "ExternalReference")) s_next = slot(s_next,"ref"); 
-  ;.Call('R_swig_InfomapIterator__next_set', self, s_next, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator__next_set`, 'returnType') = 'void'
-attr(`InfomapIterator__next_set`, "inputTypes") = c('_p_infomap__InfomapIterator', '_p_infomap__InfoNode')
-class(`InfomapIterator__next_set`) = c("SWIGFunction", class('InfomapIterator__next_set'))
-
-# Start of InfomapIterator__next_get
-
-`InfomapIterator__next_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator__next_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator__next_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapIterator__next_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator__next_get`) = c("SWIGFunction", class('InfomapIterator__next_get'))
-
-# Start of InfomapIterator_firstChild_set
-
-`InfomapIterator_firstChild_set` = function(self, s_firstChild)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_firstChild, "ExternalReference")) s_firstChild = slot(s_firstChild,"ref"); 
-  ;.Call('R_swig_InfomapIterator_firstChild_set', self, s_firstChild, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator_firstChild_set`, 'returnType') = 'void'
-attr(`InfomapIterator_firstChild_set`, "inputTypes") = c('_p_infomap__InfomapIterator', '_p_infomap__InfoNode')
-class(`InfomapIterator_firstChild_set`) = c("SWIGFunction", class('InfomapIterator_firstChild_set'))
-
-# Start of InfomapIterator_firstChild_get
-
-`InfomapIterator_firstChild_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_firstChild_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_firstChild_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapIterator_firstChild_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_firstChild_get`) = c("SWIGFunction", class('InfomapIterator_firstChild_get'))
-
-# Start of InfomapIterator_lastChild_set
-
-`InfomapIterator_lastChild_set` = function(self, s_lastChild)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_lastChild, "ExternalReference")) s_lastChild = slot(s_lastChild,"ref"); 
-  ;.Call('R_swig_InfomapIterator_lastChild_set', self, s_lastChild, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator_lastChild_set`, 'returnType') = 'void'
-attr(`InfomapIterator_lastChild_set`, "inputTypes") = c('_p_infomap__InfomapIterator', '_p_infomap__InfoNode')
-class(`InfomapIterator_lastChild_set`) = c("SWIGFunction", class('InfomapIterator_lastChild_set'))
-
-# Start of InfomapIterator_lastChild_get
-
-`InfomapIterator_lastChild_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_lastChild_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_lastChild_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapIterator_lastChild_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_lastChild_get`) = c("SWIGFunction", class('InfomapIterator_lastChild_get'))
-
-# Start of InfomapIterator_collapsedFirstChild_set
-
-`InfomapIterator_collapsedFirstChild_set` = function(self, s_collapsedFirstChild)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_collapsedFirstChild, "ExternalReference")) s_collapsedFirstChild = slot(s_collapsedFirstChild,"ref"); 
-  ;.Call('R_swig_InfomapIterator_collapsedFirstChild_set', self, s_collapsedFirstChild, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator_collapsedFirstChild_set`, 'returnType') = 'void'
-attr(`InfomapIterator_collapsedFirstChild_set`, "inputTypes") = c('_p_infomap__InfomapIterator', '_p_infomap__InfoNode')
-class(`InfomapIterator_collapsedFirstChild_set`) = c("SWIGFunction", class('InfomapIterator_collapsedFirstChild_set'))
-
-# Start of InfomapIterator_collapsedFirstChild_get
-
-`InfomapIterator_collapsedFirstChild_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_collapsedFirstChild_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_collapsedFirstChild_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapIterator_collapsedFirstChild_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_collapsedFirstChild_get`) = c("SWIGFunction", class('InfomapIterator_collapsedFirstChild_get'))
-
-# Start of InfomapIterator_collapsedLastChild_set
-
-`InfomapIterator_collapsedLastChild_set` = function(self, s_collapsedLastChild)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_collapsedLastChild, "ExternalReference")) s_collapsedLastChild = slot(s_collapsedLastChild,"ref"); 
-  ;.Call('R_swig_InfomapIterator_collapsedLastChild_set', self, s_collapsedLastChild, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator_collapsedLastChild_set`, 'returnType') = 'void'
-attr(`InfomapIterator_collapsedLastChild_set`, "inputTypes") = c('_p_infomap__InfomapIterator', '_p_infomap__InfoNode')
-class(`InfomapIterator_collapsedLastChild_set`) = c("SWIGFunction", class('InfomapIterator_collapsedLastChild_set'))
-
-# Start of InfomapIterator_collapsedLastChild_get
-
-`InfomapIterator_collapsedLastChild_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_collapsedLastChild_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_collapsedLastChild_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapIterator_collapsedLastChild_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_collapsedLastChild_get`) = c("SWIGFunction", class('InfomapIterator_collapsedLastChild_get'))
-
 # Start of InfomapIterator_codelength_set
 
 `InfomapIterator_codelength_set` = function(self, s_codelength)
@@ -9734,33 +8271,6 @@ class(`InfomapIterator_codelength_set`) = c("SWIGFunction", class('InfomapIterat
 attr(`InfomapIterator_codelength_get`, 'returnType') = 'numeric'
 attr(`InfomapIterator_codelength_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
 class(`InfomapIterator_codelength_get`) = c("SWIGFunction", class('InfomapIterator_codelength_get'))
-
-# Start of InfomapIterator_dirty_set
-
-`InfomapIterator_dirty_set` = function(self, s_dirty)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  s_dirty = as.logical(s_dirty);
-  ;.Call('R_swig_InfomapIterator_dirty_set', self, s_dirty, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator_dirty_set`, 'returnType') = 'void'
-attr(`InfomapIterator_dirty_set`, "inputTypes") = c('_p_infomap__InfomapIterator', 'logical')
-class(`InfomapIterator_dirty_set`) = c("SWIGFunction", class('InfomapIterator_dirty_set'))
-
-# Start of InfomapIterator_dirty_get
-
-`InfomapIterator_dirty_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapIterator_dirty_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator_dirty_get`, 'returnType') = 'logical'
-attr(`InfomapIterator_dirty_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_dirty_get`) = c("SWIGFunction", class('InfomapIterator_dirty_get'))
 
 # Start of InfomapIterator_getMetaData
 
@@ -9816,147 +8326,6 @@ class(`InfomapIterator_getMetaData__SWIG_1`) = c("SWIGFunction", class('InfomapI
 }
 
 # Dispatch function
-# Start of InfomapIterator_getInfomap
-
-`InfomapIterator_getInfomap__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_getInfomap__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapBase", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_getInfomap__SWIG_0`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfomapIterator_getInfomap__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_getInfomap__SWIG_0`) = c("SWIGFunction", class('InfomapIterator_getInfomap__SWIG_0'))
-
-# Start of InfomapIterator_getInfomap
-
-`InfomapIterator_getInfomap__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_getInfomap__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapBase", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_getInfomap__SWIG_1`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfomapIterator_getInfomap__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_getInfomap__SWIG_1`) = c("SWIGFunction", class('InfomapIterator_getInfomap__SWIG_1'))
-
-`InfomapIterator_getInfomap` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator_getInfomap__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator_getInfomap__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapIterator_getInfomap with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapIterator_setInfomap
-
-`InfomapIterator_setInfomap` = function(self, s_arg2, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_arg2, "ExternalReference")) s_arg2 = slot(s_arg2,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_setInfomap', self, s_arg2, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapBase", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_setInfomap`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfomapIterator_setInfomap`, "inputTypes") = c('_p_infomap__InfomapIterator', '_p_infomap__InfomapBase')
-class(`InfomapIterator_setInfomap`) = c("SWIGFunction", class('InfomapIterator_setInfomap'))
-
-# Start of InfomapIterator_getInfomapRoot
-
-`InfomapIterator_getInfomapRoot__SWIG_0` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_getInfomapRoot__SWIG_0', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_getInfomapRoot__SWIG_0`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapIterator_getInfomapRoot__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_getInfomapRoot__SWIG_0`) = c("SWIGFunction", class('InfomapIterator_getInfomapRoot__SWIG_0'))
-
-# Start of InfomapIterator_getInfomapRoot
-
-`InfomapIterator_getInfomapRoot__SWIG_1` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_getInfomapRoot__SWIG_1', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_getInfomapRoot__SWIG_1`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapIterator_getInfomapRoot__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_getInfomapRoot__SWIG_1`) = c("SWIGFunction", class('InfomapIterator_getInfomapRoot__SWIG_1'))
-
-`InfomapIterator_getInfomapRoot` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator_getInfomapRoot__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator_getInfomapRoot__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapIterator_getInfomapRoot with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapIterator_disposeInfomap
-
-`InfomapIterator_disposeInfomap` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapIterator_disposeInfomap', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator_disposeInfomap`, 'returnType') = 'logical'
-attr(`InfomapIterator_disposeInfomap`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_disposeInfomap`) = c("SWIGFunction", class('InfomapIterator_disposeInfomap'))
-
 # Start of InfomapIterator_numPhysicalNodes
 
 `InfomapIterator_numPhysicalNodes` = function(self, .copy = FALSE)
@@ -9969,760 +8338,6 @@ class(`InfomapIterator_disposeInfomap`) = c("SWIGFunction", class('InfomapIterat
 attr(`InfomapIterator_numPhysicalNodes`, 'returnType') = 'integer'
 attr(`InfomapIterator_numPhysicalNodes`, "inputTypes") = c('_p_infomap__InfomapIterator')
 class(`InfomapIterator_numPhysicalNodes`) = c("SWIGFunction", class('InfomapIterator_numPhysicalNodes'))
-
-# Start of InfomapIterator_begin
-
-`InfomapIterator_begin__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_begin__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_begin__SWIG_0`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_p_t'
-attr(`InfomapIterator_begin__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_begin__SWIG_0`) = c("SWIGFunction", class('InfomapIterator_begin__SWIG_0'))
-
-# Start of InfomapIterator_begin
-
-`InfomapIterator_begin__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_begin__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_const_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_begin__SWIG_1`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_const_p_t'
-attr(`InfomapIterator_begin__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_begin__SWIG_1`) = c("SWIGFunction", class('InfomapIterator_begin__SWIG_1'))
-
-`InfomapIterator_begin` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator_begin__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator_begin__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapIterator_begin with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapIterator_end
-
-`InfomapIterator_end__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_end__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_end__SWIG_0`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_p_t'
-attr(`InfomapIterator_end__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_end__SWIG_0`) = c("SWIGFunction", class('InfomapIterator_end__SWIG_0'))
-
-# Start of InfomapIterator_end
-
-`InfomapIterator_end__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_end__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_const_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_end__SWIG_1`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_const_p_t'
-attr(`InfomapIterator_end__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_end__SWIG_1`) = c("SWIGFunction", class('InfomapIterator_end__SWIG_1'))
-
-`InfomapIterator_end` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator_end__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator_end__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapIterator_end with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapIterator_begin_child
-
-`InfomapIterator_begin_child__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_begin_child__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_begin_child__SWIG_0`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_p_t'
-attr(`InfomapIterator_begin_child__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_begin_child__SWIG_0`) = c("SWIGFunction", class('InfomapIterator_begin_child__SWIG_0'))
-
-# Start of InfomapIterator_begin_child
-
-`InfomapIterator_begin_child__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_begin_child__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_const_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_begin_child__SWIG_1`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_const_p_t'
-attr(`InfomapIterator_begin_child__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_begin_child__SWIG_1`) = c("SWIGFunction", class('InfomapIterator_begin_child__SWIG_1'))
-
-`InfomapIterator_begin_child` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator_begin_child__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator_begin_child__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapIterator_begin_child with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapIterator_end_child
-
-`InfomapIterator_end_child__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_end_child__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_end_child__SWIG_0`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_p_t'
-attr(`InfomapIterator_end_child__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_end_child__SWIG_0`) = c("SWIGFunction", class('InfomapIterator_end_child__SWIG_0'))
-
-# Start of InfomapIterator_end_child
-
-`InfomapIterator_end_child__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_end_child__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_const_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_end_child__SWIG_1`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_const_p_t'
-attr(`InfomapIterator_end_child__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_end_child__SWIG_1`) = c("SWIGFunction", class('InfomapIterator_end_child__SWIG_1'))
-
-`InfomapIterator_end_child` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator_end_child__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator_end_child__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapIterator_end_child with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapIterator_children
-
-`InfomapIterator_children__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_children__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_ChildIteratorT_infomap__InfoNode_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_children__SWIG_0`, 'returnType') = '_p_IterWrapperT_ChildIteratorT_infomap__InfoNode_p_t_t'
-attr(`InfomapIterator_children__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_children__SWIG_0`) = c("SWIGFunction", class('InfomapIterator_children__SWIG_0'))
-
-# Start of InfomapIterator_children
-
-`InfomapIterator_children__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_children__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_ChildIteratorT_infomap__InfoNode_const_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_children__SWIG_1`, 'returnType') = '_p_IterWrapperT_ChildIteratorT_infomap__InfoNode_const_p_t_t'
-attr(`InfomapIterator_children__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_children__SWIG_1`) = c("SWIGFunction", class('InfomapIterator_children__SWIG_1'))
-
-`InfomapIterator_children` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator_children__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator_children__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapIterator_children with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapIterator_infomap_children
-
-`InfomapIterator_infomap_children__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_infomap_children__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_InfomapChildIteratorT_infomap__InfoNode_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_infomap_children__SWIG_0`, 'returnType') = '_p_IterWrapperT_InfomapChildIteratorT_infomap__InfoNode_p_t_t'
-attr(`InfomapIterator_infomap_children__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_infomap_children__SWIG_0`) = c("SWIGFunction", class('InfomapIterator_infomap_children__SWIG_0'))
-
-# Start of InfomapIterator_infomap_children
-
-`InfomapIterator_infomap_children__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_infomap_children__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_InfomapChildIteratorT_infomap__InfoNode_const_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_infomap_children__SWIG_1`, 'returnType') = '_p_IterWrapperT_InfomapChildIteratorT_infomap__InfoNode_const_p_t_t'
-attr(`InfomapIterator_infomap_children__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_infomap_children__SWIG_1`) = c("SWIGFunction", class('InfomapIterator_infomap_children__SWIG_1'))
-
-`InfomapIterator_infomap_children` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator_infomap_children__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator_infomap_children__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapIterator_infomap_children with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapIterator_begin_post_depth_first
-
-`InfomapIterator_begin_post_depth_first` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_begin_post_depth_first', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_DepthFirstIteratorT_infomap__InfoNode_p_false_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_begin_post_depth_first`, 'returnType') = '_p_DepthFirstIteratorT_infomap__InfoNode_p_false_t'
-attr(`InfomapIterator_begin_post_depth_first`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_begin_post_depth_first`) = c("SWIGFunction", class('InfomapIterator_begin_post_depth_first'))
-
-# Start of InfomapIterator_begin_leaf_nodes
-
-`InfomapIterator_begin_leaf_nodes` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_begin_leaf_nodes', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_LeafNodeIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_begin_leaf_nodes`, 'returnType') = '_p_LeafNodeIteratorT_infomap__InfoNode_p_t'
-attr(`InfomapIterator_begin_leaf_nodes`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_begin_leaf_nodes`) = c("SWIGFunction", class('InfomapIterator_begin_leaf_nodes'))
-
-# Start of InfomapIterator_begin_leaf_modules
-
-`InfomapIterator_begin_leaf_modules` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_begin_leaf_modules', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_LeafModuleIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_begin_leaf_modules`, 'returnType') = '_p_LeafModuleIteratorT_infomap__InfoNode_p_t'
-attr(`InfomapIterator_begin_leaf_modules`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_begin_leaf_modules`) = c("SWIGFunction", class('InfomapIterator_begin_leaf_modules'))
-
-# Start of InfomapIterator_begin_tree
-
-`InfomapIterator_begin_tree__SWIG_0` = function(self, maxClusterLevel, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  maxClusterLevel = as.integer(maxClusterLevel);
-  
-  if(length(maxClusterLevel) > 1) {
-    warning("using only the first element of maxClusterLevel");
-  };
-  
-  ;ans = .Call('R_swig_InfomapIterator_begin_tree__SWIG_0', self, maxClusterLevel, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_TreeIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_begin_tree__SWIG_0`, 'returnType') = '_p_TreeIteratorT_infomap__InfoNode_p_t'
-attr(`InfomapIterator_begin_tree__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapIterator', 'integer')
-class(`InfomapIterator_begin_tree__SWIG_0`) = c("SWIGFunction", class('InfomapIterator_begin_tree__SWIG_0'))
-
-# Start of InfomapIterator_begin_tree
-
-`InfomapIterator_begin_tree__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_begin_tree__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_TreeIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_begin_tree__SWIG_1`, 'returnType') = '_p_TreeIteratorT_infomap__InfoNode_p_t'
-attr(`InfomapIterator_begin_tree__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_begin_tree__SWIG_1`) = c("SWIGFunction", class('InfomapIterator_begin_tree__SWIG_1'))
-
-# Start of InfomapIterator_begin_tree
-
-`InfomapIterator_begin_tree__SWIG_2` = function(self, maxClusterLevel, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  maxClusterLevel = as.integer(maxClusterLevel);
-  
-  if(length(maxClusterLevel) > 1) {
-    warning("using only the first element of maxClusterLevel");
-  };
-  
-  ;ans = .Call('R_swig_InfomapIterator_begin_tree__SWIG_2', self, maxClusterLevel, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_TreeIteratorT_infomap__InfoNode_const_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_begin_tree__SWIG_2`, 'returnType') = '_p_TreeIteratorT_infomap__InfoNode_const_p_t'
-attr(`InfomapIterator_begin_tree__SWIG_2`, "inputTypes") = c('_p_infomap__InfomapIterator', 'integer')
-class(`InfomapIterator_begin_tree__SWIG_2`) = c("SWIGFunction", class('InfomapIterator_begin_tree__SWIG_2'))
-
-# Start of InfomapIterator_begin_tree
-
-`InfomapIterator_begin_tree__SWIG_3` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_begin_tree__SWIG_3', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_TreeIteratorT_infomap__InfoNode_const_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_begin_tree__SWIG_3`, 'returnType') = '_p_TreeIteratorT_infomap__InfoNode_const_p_t'
-attr(`InfomapIterator_begin_tree__SWIG_3`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_begin_tree__SWIG_3`) = c("SWIGFunction", class('InfomapIterator_begin_tree__SWIG_3'))
-
-`InfomapIterator_begin_tree` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 4
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator_begin_tree__SWIG_1; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator_begin_tree__SWIG_3; 
-    }
-  } else if (argc == 2) {
-    if (( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 )) {
-      f <- InfomapIterator_begin_tree__SWIG_0; 
-    }
-    else if (( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 )) {
-      f <- InfomapIterator_begin_tree__SWIG_2; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapIterator_begin_tree with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapIterator_end_tree
-
-`InfomapIterator_end_tree__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_end_tree__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_TreeIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_end_tree__SWIG_0`, 'returnType') = '_p_TreeIteratorT_infomap__InfoNode_p_t'
-attr(`InfomapIterator_end_tree__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_end_tree__SWIG_0`) = c("SWIGFunction", class('InfomapIterator_end_tree__SWIG_0'))
-
-# Start of InfomapIterator_end_tree
-
-`InfomapIterator_end_tree__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_end_tree__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_TreeIteratorT_infomap__InfoNode_const_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_end_tree__SWIG_1`, 'returnType') = '_p_TreeIteratorT_infomap__InfoNode_const_p_t'
-attr(`InfomapIterator_end_tree__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_end_tree__SWIG_1`) = c("SWIGFunction", class('InfomapIterator_end_tree__SWIG_1'))
-
-`InfomapIterator_end_tree` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator_end_tree__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator_end_tree__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapIterator_end_tree with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapIterator_infomapTree
-
-`InfomapIterator_infomapTree__SWIG_0` = function(self, maxClusterLevel, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  maxClusterLevel = as.integer(maxClusterLevel);
-  
-  if(length(maxClusterLevel) > 1) {
-    warning("using only the first element of maxClusterLevel");
-  };
-  
-  ;ans = .Call('R_swig_InfomapIterator_infomapTree__SWIG_0', self, maxClusterLevel, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_infomapTree__SWIG_0`, 'returnType') = '_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_p_t_t'
-attr(`InfomapIterator_infomapTree__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapIterator', 'integer')
-class(`InfomapIterator_infomapTree__SWIG_0`) = c("SWIGFunction", class('InfomapIterator_infomapTree__SWIG_0'))
-
-# Start of InfomapIterator_infomapTree
-
-`InfomapIterator_infomapTree__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_infomapTree__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_infomapTree__SWIG_1`, 'returnType') = '_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_p_t_t'
-attr(`InfomapIterator_infomapTree__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_infomapTree__SWIG_1`) = c("SWIGFunction", class('InfomapIterator_infomapTree__SWIG_1'))
-
-# Start of InfomapIterator_infomapTree
-
-`InfomapIterator_infomapTree__SWIG_2` = function(self, maxClusterLevel, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  maxClusterLevel = as.integer(maxClusterLevel);
-  
-  if(length(maxClusterLevel) > 1) {
-    warning("using only the first element of maxClusterLevel");
-  };
-  
-  ;ans = .Call('R_swig_InfomapIterator_infomapTree__SWIG_2', self, maxClusterLevel, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_const_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_infomapTree__SWIG_2`, 'returnType') = '_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_const_p_t_t'
-attr(`InfomapIterator_infomapTree__SWIG_2`, "inputTypes") = c('_p_infomap__InfomapIterator', 'integer')
-class(`InfomapIterator_infomapTree__SWIG_2`) = c("SWIGFunction", class('InfomapIterator_infomapTree__SWIG_2'))
-
-# Start of InfomapIterator_infomapTree
-
-`InfomapIterator_infomapTree__SWIG_3` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_infomapTree__SWIG_3', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_const_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_infomapTree__SWIG_3`, 'returnType') = '_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_const_p_t_t'
-attr(`InfomapIterator_infomapTree__SWIG_3`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_infomapTree__SWIG_3`) = c("SWIGFunction", class('InfomapIterator_infomapTree__SWIG_3'))
-
-`InfomapIterator_infomapTree` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 4
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator_infomapTree__SWIG_1; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapIterator_infomapTree__SWIG_3; 
-    }
-  } else if (argc == 2) {
-    if (( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 )) {
-      f <- InfomapIterator_infomapTree__SWIG_0; 
-    }
-    else if (( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 )) {
-      f <- InfomapIterator_infomapTree__SWIG_2; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapIterator_infomapTree with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapIterator_begin_outEdge
-
-`InfomapIterator_begin_outEdge` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_begin_outEdge', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoEdge", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_begin_outEdge`, 'returnType') = '_p_infomap__InfoEdge'
-attr(`InfomapIterator_begin_outEdge`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_begin_outEdge`) = c("SWIGFunction", class('InfomapIterator_begin_outEdge'))
-
-# Start of InfomapIterator_end_outEdge
-
-`InfomapIterator_end_outEdge` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_end_outEdge', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoEdge", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_end_outEdge`, 'returnType') = '_p_infomap__InfoEdge'
-attr(`InfomapIterator_end_outEdge`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_end_outEdge`) = c("SWIGFunction", class('InfomapIterator_end_outEdge'))
-
-# Start of InfomapIterator_begin_inEdge
-
-`InfomapIterator_begin_inEdge` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_begin_inEdge', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoEdge", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_begin_inEdge`, 'returnType') = '_p_infomap__InfoEdge'
-attr(`InfomapIterator_begin_inEdge`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_begin_inEdge`) = c("SWIGFunction", class('InfomapIterator_begin_inEdge'))
-
-# Start of InfomapIterator_end_inEdge
-
-`InfomapIterator_end_inEdge` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_end_inEdge', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoEdge", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_end_inEdge`, 'returnType') = '_p_infomap__InfoEdge'
-attr(`InfomapIterator_end_inEdge`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_end_inEdge`) = c("SWIGFunction", class('InfomapIterator_end_inEdge'))
-
-# Start of InfomapIterator_outEdges
-
-`InfomapIterator_outEdges` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_outEdges', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_infomap__InfoEdge_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_outEdges`, 'returnType') = '_p_IterWrapperT_infomap__InfoEdge_p_t'
-attr(`InfomapIterator_outEdges`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_outEdges`) = c("SWIGFunction", class('InfomapIterator_outEdges'))
-
-# Start of InfomapIterator_inEdges
-
-`InfomapIterator_inEdges` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIterator_inEdges', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_infomap__InfoEdge_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIterator_inEdges`, 'returnType') = '_p_IterWrapperT_infomap__InfoEdge_p_t'
-attr(`InfomapIterator_inEdges`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_inEdges`) = c("SWIGFunction", class('InfomapIterator_inEdges'))
 
 # Start of InfomapIterator_childDegree
 
@@ -10893,19 +8508,6 @@ attr(`InfomapIterator_calculatePath`, 'returnType') = 'integer'
 attr(`InfomapIterator_calculatePath`, "inputTypes") = c('_p_infomap__InfomapIterator')
 class(`InfomapIterator_calculatePath`) = c("SWIGFunction", class('InfomapIterator_calculatePath'))
 
-# Start of InfomapIterator_infomapChildDegree
-
-`InfomapIterator_infomapChildDegree` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapIterator_infomapChildDegree', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator_infomapChildDegree`, 'returnType') = 'integer'
-attr(`InfomapIterator_infomapChildDegree`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_infomapChildDegree`) = c("SWIGFunction", class('InfomapIterator_infomapChildDegree'))
-
 # Start of InfomapIterator_id
 
 `InfomapIterator_id` = function(self, .copy = FALSE)
@@ -11007,25 +8609,6 @@ attr(`InfomapIterator_expandChildren`, 'returnType') = 'integer'
 attr(`InfomapIterator_expandChildren`, "inputTypes") = c('_p_infomap__InfomapIterator')
 class(`InfomapIterator_expandChildren`) = c("SWIGFunction", class('InfomapIterator_expandChildren'))
 
-# Start of InfomapIterator_setChildDegree
-
-`InfomapIterator_setChildDegree` = function(self, value)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  value = as.integer(value);
-  
-  if(length(value) > 1) {
-    warning("using only the first element of value");
-  };
-  
-  ;.Call('R_swig_InfomapIterator_setChildDegree', self, value, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator_setChildDegree`, 'returnType') = 'void'
-attr(`InfomapIterator_setChildDegree`, "inputTypes") = c('_p_infomap__InfomapIterator', 'integer')
-class(`InfomapIterator_setChildDegree`) = c("SWIGFunction", class('InfomapIterator_setChildDegree'))
-
 # Start of InfomapIterator_setNumLeafNodes
 
 `InfomapIterator_setNumLeafNodes` = function(self, value)
@@ -11044,33 +8627,6 @@ class(`InfomapIterator_setChildDegree`) = c("SWIGFunction", class('InfomapIterat
 attr(`InfomapIterator_setNumLeafNodes`, 'returnType') = 'void'
 attr(`InfomapIterator_setNumLeafNodes`, "inputTypes") = c('_p_infomap__InfomapIterator', 'integer')
 class(`InfomapIterator_setNumLeafNodes`) = c("SWIGFunction", class('InfomapIterator_setNumLeafNodes'))
-
-# Start of InfomapIterator_addChild
-
-`InfomapIterator_addChild` = function(self, child)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(child, "ExternalReference")) child = slot(child,"ref"); 
-  ;.Call('R_swig_InfomapIterator_addChild', self, child, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator_addChild`, 'returnType') = 'void'
-attr(`InfomapIterator_addChild`, "inputTypes") = c('_p_infomap__InfomapIterator', '_p_infomap__InfoNode')
-class(`InfomapIterator_addChild`) = c("SWIGFunction", class('InfomapIterator_addChild'))
-
-# Start of InfomapIterator_releaseChildren
-
-`InfomapIterator_releaseChildren` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapIterator_releaseChildren', self, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator_releaseChildren`, 'returnType') = 'void'
-attr(`InfomapIterator_releaseChildren`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_releaseChildren`) = c("SWIGFunction", class('InfomapIterator_releaseChildren'))
 
 # Start of InfomapIterator_replaceChildrenWithOneNode
 
@@ -11102,19 +8658,6 @@ attr(`InfomapIterator_replaceWithChildren`, 'returnType') = 'integer'
 attr(`InfomapIterator_replaceWithChildren`, "inputTypes") = c('_p_infomap__InfomapIterator')
 class(`InfomapIterator_replaceWithChildren`) = c("SWIGFunction", class('InfomapIterator_replaceWithChildren'))
 
-# Start of InfomapIterator_replaceWithChildrenDebug
-
-`InfomapIterator_replaceWithChildrenDebug` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapIterator_replaceWithChildrenDebug', self, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator_replaceWithChildrenDebug`, 'returnType') = 'void'
-attr(`InfomapIterator_replaceWithChildrenDebug`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_replaceWithChildrenDebug`) = c("SWIGFunction", class('InfomapIterator_replaceWithChildrenDebug'))
-
 # Start of InfomapIterator_replaceChildrenWithGrandChildren
 
 `InfomapIterator_replaceChildrenWithGrandChildren` = function(self, .copy = FALSE)
@@ -11127,33 +8670,6 @@ class(`InfomapIterator_replaceWithChildrenDebug`) = c("SWIGFunction", class('Inf
 attr(`InfomapIterator_replaceChildrenWithGrandChildren`, 'returnType') = 'integer'
 attr(`InfomapIterator_replaceChildrenWithGrandChildren`, "inputTypes") = c('_p_infomap__InfomapIterator')
 class(`InfomapIterator_replaceChildrenWithGrandChildren`) = c("SWIGFunction", class('InfomapIterator_replaceChildrenWithGrandChildren'))
-
-# Start of InfomapIterator_replaceChildrenWithGrandChildrenDebug
-
-`InfomapIterator_replaceChildrenWithGrandChildrenDebug` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapIterator_replaceChildrenWithGrandChildrenDebug', self, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator_replaceChildrenWithGrandChildrenDebug`, 'returnType') = 'void'
-attr(`InfomapIterator_replaceChildrenWithGrandChildrenDebug`, "inputTypes") = c('_p_infomap__InfomapIterator')
-class(`InfomapIterator_replaceChildrenWithGrandChildrenDebug`) = c("SWIGFunction", class('InfomapIterator_replaceChildrenWithGrandChildrenDebug'))
-
-# Start of InfomapIterator_remove
-
-`InfomapIterator_remove` = function(self, removeChildren)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  removeChildren = as.logical(removeChildren);
-  ;.Call('R_swig_InfomapIterator_remove', self, removeChildren, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIterator_remove`, 'returnType') = 'void'
-attr(`InfomapIterator_remove`, "inputTypes") = c('_p_infomap__InfomapIterator', 'logical')
-class(`InfomapIterator_remove`) = c("SWIGFunction", class('InfomapIterator_remove'))
 
 # Start of InfomapIterator_deleteChildren
 
@@ -11208,12 +8724,263 @@ attr(`InfomapIterator_addOutEdge`, 'returnType') = 'void'
 attr(`InfomapIterator_addOutEdge`, "inputTypes") = c('_p_infomap__InfomapIterator', '_p_infomap__InfoNode', 'numeric')
 class(`InfomapIterator_addOutEdge`) = c("SWIGFunction", class('InfomapIterator_addOutEdge'))
 
+# Start of InfomapIterator_stateNodes_get
+
+`InfomapIterator_stateNodes_get` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapIterator_stateNodes_get', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapIterator_stateNodes_get`, 'returnType') = 'integer'
+attr(`InfomapIterator_stateNodes_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
+class(`InfomapIterator_stateNodes_get`) = c("SWIGFunction", class('InfomapIterator_stateNodes_get'))
+
+# Start of InfomapIterator_owner_get
+
+`InfomapIterator_owner_get` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfomapIterator_owner_get', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapIterator_owner_get`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfomapIterator_owner_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
+class(`InfomapIterator_owner_get`) = c("SWIGFunction", class('InfomapIterator_owner_get'))
+
+# Start of InfomapIterator_parent_get
+
+`InfomapIterator_parent_get` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfomapIterator_parent_get', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapIterator_parent_get`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfomapIterator_parent_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
+class(`InfomapIterator_parent_get`) = c("SWIGFunction", class('InfomapIterator_parent_get'))
+
+# Start of InfomapIterator_previous_get
+
+`InfomapIterator_previous_get` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfomapIterator_previous_get', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapIterator_previous_get`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfomapIterator_previous_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
+class(`InfomapIterator_previous_get`) = c("SWIGFunction", class('InfomapIterator_previous_get'))
+
+# Start of InfomapIterator__next_get
+
+`InfomapIterator__next_get` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfomapIterator__next_get', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapIterator__next_get`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfomapIterator__next_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
+class(`InfomapIterator__next_get`) = c("SWIGFunction", class('InfomapIterator__next_get'))
+
+# Start of InfomapIterator_firstChild_get
+
+`InfomapIterator_firstChild_get` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfomapIterator_firstChild_get', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapIterator_firstChild_get`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfomapIterator_firstChild_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
+class(`InfomapIterator_firstChild_get`) = c("SWIGFunction", class('InfomapIterator_firstChild_get'))
+
+# Start of InfomapIterator_lastChild_get
+
+`InfomapIterator_lastChild_get` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfomapIterator_lastChild_get', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapIterator_lastChild_get`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfomapIterator_lastChild_get`, "inputTypes") = c('_p_infomap__InfomapIterator')
+class(`InfomapIterator_lastChild_get`) = c("SWIGFunction", class('InfomapIterator_lastChild_get'))
+
+# Start of InfomapIterator_infomapChildDegree
+
+`InfomapIterator_infomapChildDegree` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapIterator_infomapChildDegree', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapIterator_infomapChildDegree`, 'returnType') = 'integer'
+attr(`InfomapIterator_infomapChildDegree`, "inputTypes") = c('_p_infomap__InfomapIterator')
+class(`InfomapIterator_infomapChildDegree`) = c("SWIGFunction", class('InfomapIterator_infomapChildDegree'))
+
+# Start of InfomapIterator_disposeInfomap
+
+`InfomapIterator_disposeInfomap` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapIterator_disposeInfomap', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapIterator_disposeInfomap`, 'returnType') = 'logical'
+attr(`InfomapIterator_disposeInfomap`, "inputTypes") = c('_p_infomap__InfomapIterator')
+class(`InfomapIterator_disposeInfomap`) = c("SWIGFunction", class('InfomapIterator_disposeInfomap'))
+
+# Start of InfomapIterator_getInfomapRoot
+
+`InfomapIterator_getInfomapRoot__SWIG_0` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfomapIterator_getInfomapRoot__SWIG_0', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapIterator_getInfomapRoot__SWIG_0`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfomapIterator_getInfomapRoot__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapIterator')
+class(`InfomapIterator_getInfomapRoot__SWIG_0`) = c("SWIGFunction", class('InfomapIterator_getInfomapRoot__SWIG_0'))
+
+# Start of InfomapIterator_getInfomapRoot
+
+`InfomapIterator_getInfomapRoot__SWIG_1` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfomapIterator_getInfomapRoot__SWIG_1', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapIterator_getInfomapRoot__SWIG_1`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfomapIterator_getInfomapRoot__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapIterator')
+class(`InfomapIterator_getInfomapRoot__SWIG_1`) = c("SWIGFunction", class('InfomapIterator_getInfomapRoot__SWIG_1'))
+
+`InfomapIterator_getInfomapRoot` <- function(...) {
+  argtypes <- mapply(class, list(...));
+  argv <- list(...);
+  argc <- length(argtypes);
+  f <- NULL;
+# dispatch functions 2
+  if (argc == 1) {
+    if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
+      f <- InfomapIterator_getInfomapRoot__SWIG_0; 
+    }
+    else if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
+      f <- InfomapIterator_getInfomapRoot__SWIG_1; 
+    }
+  };
+  if (is.null(f)) {
+    stop("cannot find overloaded function for InfomapIterator_getInfomapRoot with argtypes (",toString(argtypes),")");
+  };
+  f(...);
+}
+
+# Dispatch function
+# Start of InfomapIterator_getInfomap
+
+`InfomapIterator_getInfomap__SWIG_0` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfomapIterator_getInfomap__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfomapBase", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapIterator_getInfomap__SWIG_0`, 'returnType') = '_p_infomap__InfomapBase'
+attr(`InfomapIterator_getInfomap__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapIterator')
+class(`InfomapIterator_getInfomap__SWIG_0`) = c("SWIGFunction", class('InfomapIterator_getInfomap__SWIG_0'))
+
+# Start of InfomapIterator_getInfomap
+
+`InfomapIterator_getInfomap__SWIG_1` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfomapIterator_getInfomap__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfomapBase", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapIterator_getInfomap__SWIG_1`, 'returnType') = '_p_infomap__InfomapBase'
+attr(`InfomapIterator_getInfomap__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapIterator')
+class(`InfomapIterator_getInfomap__SWIG_1`) = c("SWIGFunction", class('InfomapIterator_getInfomap__SWIG_1'))
+
+`InfomapIterator_getInfomap` <- function(...) {
+  argtypes <- mapply(class, list(...));
+  argv <- list(...);
+  argc <- length(argtypes);
+  f <- NULL;
+# dispatch functions 2
+  if (argc == 1) {
+    if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
+      f <- InfomapIterator_getInfomap__SWIG_0; 
+    }
+    else if ( extends(argtypes[1], '_p_infomap__InfomapIterator') || is.null(argv[[1]]) ) {
+      f <- InfomapIterator_getInfomap__SWIG_1; 
+    }
+  };
+  if (is.null(f)) {
+    stop("cannot find overloaded function for InfomapIterator_getInfomap with argtypes (",toString(argtypes),")");
+  };
+  f(...);
+}
+
+# Dispatch function
 # Start of accessor method for infomap::InfomapIterator
 setMethod('$', '_p_infomap__InfomapIterator', function(x, name)
 
 {
-  accessorFuns = list('Equal' = InfomapIterator_Equal, 'current' = InfomapIterator_current, '__ref__' = InfomapIterator___ref__, '__deref__' = InfomapIterator___deref__, 'EqualEqual' = InfomapIterator_EqualEqual, 'NotEqual' = InfomapIterator_NotEqual, 'PlusPlusPrefix' = InfomapIterator_PlusPlusPrefix, 'PlusPlusPostfix' = InfomapIterator_PlusPlusPostfix, 'stepForward' = InfomapIterator_stepForward, 'path' = InfomapIterator_path, 'moduleIndex' = InfomapIterator_moduleIndex, 'moduleId' = InfomapIterator_moduleId, 'childIndex' = InfomapIterator_childIndex, 'depth' = InfomapIterator_depth, 'modularCentrality' = InfomapIterator_modularCentrality, 'isEnd' = InfomapIterator_isEnd, 'copy' = InfomapIterator_copy, 'data' = InfomapIterator_data_get, 'index' = InfomapIterator_index_get, 'stateId' = InfomapIterator_stateId_get, 'physicalId' = InfomapIterator_physicalId_get, 'layerId' = InfomapIterator_layerId_get, 'owner' = InfomapIterator_owner_get, 'parent' = InfomapIterator_parent_get, 'previous' = InfomapIterator_previous_get, '_next' = InfomapIterator__next_get, 'firstChild' = InfomapIterator_firstChild_get, 'lastChild' = InfomapIterator_lastChild_get, 'collapsedFirstChild' = InfomapIterator_collapsedFirstChild_get, 'collapsedLastChild' = InfomapIterator_collapsedLastChild_get, 'codelength' = InfomapIterator_codelength_get, 'dirty' = InfomapIterator_dirty_get, 'getMetaData' = InfomapIterator_getMetaData, 'getInfomap' = InfomapIterator_getInfomap, 'setInfomap' = InfomapIterator_setInfomap, 'getInfomapRoot' = InfomapIterator_getInfomapRoot, 'disposeInfomap' = InfomapIterator_disposeInfomap, 'numPhysicalNodes' = InfomapIterator_numPhysicalNodes, 'begin' = InfomapIterator_begin, 'end' = InfomapIterator_end, 'begin_child' = InfomapIterator_begin_child, 'end_child' = InfomapIterator_end_child, 'children' = InfomapIterator_children, 'infomap_children' = InfomapIterator_infomap_children, 'begin_post_depth_first' = InfomapIterator_begin_post_depth_first, 'begin_leaf_nodes' = InfomapIterator_begin_leaf_nodes, 'begin_leaf_modules' = InfomapIterator_begin_leaf_modules, 'begin_tree' = InfomapIterator_begin_tree, 'end_tree' = InfomapIterator_end_tree, 'infomapTree' = InfomapIterator_infomapTree, 'begin_outEdge' = InfomapIterator_begin_outEdge, 'end_outEdge' = InfomapIterator_end_outEdge, 'begin_inEdge' = InfomapIterator_begin_inEdge, 'end_inEdge' = InfomapIterator_end_inEdge, 'outEdges' = InfomapIterator_outEdges, 'inEdges' = InfomapIterator_inEdges, 'childDegree' = InfomapIterator_childDegree, 'isLeaf' = InfomapIterator_isLeaf, 'isLeafModule' = InfomapIterator_isLeafModule, 'isRoot' = InfomapIterator_isRoot, 'firstDepthBelow' = InfomapIterator_firstDepthBelow, 'numLeafMembers' = InfomapIterator_numLeafMembers, 'isDangling' = InfomapIterator_isDangling, 'outDegree' = InfomapIterator_outDegree, 'inDegree' = InfomapIterator_inDegree, 'degree' = InfomapIterator_degree, 'isFirst' = InfomapIterator_isFirst, 'isLast' = InfomapIterator_isLast, 'calculatePath' = InfomapIterator_calculatePath, 'infomapChildDegree' = InfomapIterator_infomapChildDegree, 'id' = InfomapIterator_id, 'initClean' = InfomapIterator_initClean, 'sortChildrenOnFlow' = InfomapIterator_sortChildrenOnFlow, 'collapseChildren' = InfomapIterator_collapseChildren, 'expandChildren' = InfomapIterator_expandChildren, 'setChildDegree' = InfomapIterator_setChildDegree, 'setNumLeafNodes' = InfomapIterator_setNumLeafNodes, 'addChild' = InfomapIterator_addChild, 'releaseChildren' = InfomapIterator_releaseChildren, 'replaceChildrenWithOneNode' = InfomapIterator_replaceChildrenWithOneNode, 'replaceWithChildren' = InfomapIterator_replaceWithChildren, 'replaceWithChildrenDebug' = InfomapIterator_replaceWithChildrenDebug, 'replaceChildrenWithGrandChildren' = InfomapIterator_replaceChildrenWithGrandChildren, 'replaceChildrenWithGrandChildrenDebug' = InfomapIterator_replaceChildrenWithGrandChildrenDebug, 'remove' = InfomapIterator_remove, 'deleteChildren' = InfomapIterator_deleteChildren, 'reserveEdges' = InfomapIterator_reserveEdges, 'addOutEdge' = InfomapIterator_addOutEdge);
-  vaccessors = c('data', 'index', 'stateId', 'physicalId', 'layerId', 'owner', 'parent', 'previous', '_next', 'firstChild', 'lastChild', 'collapsedFirstChild', 'collapsedLastChild', 'codelength', 'dirty');
+  accessorFuns = list('Equal' = InfomapIterator_Equal, 'current' = InfomapIterator_current, '__ref__' = InfomapIterator___ref__, '__deref__' = InfomapIterator___deref__, 'EqualEqual' = InfomapIterator_EqualEqual, 'NotEqual' = InfomapIterator_NotEqual, 'PlusPlusPrefix' = InfomapIterator_PlusPlusPrefix, 'PlusPlusPostfix' = InfomapIterator_PlusPlusPostfix, 'stepForward' = InfomapIterator_stepForward, 'path' = InfomapIterator_path, 'moduleIndex' = InfomapIterator_moduleIndex, 'moduleId' = InfomapIterator_moduleId, 'childIndex' = InfomapIterator_childIndex, 'depth' = InfomapIterator_depth, 'modularCentrality' = InfomapIterator_modularCentrality, 'isEnd' = InfomapIterator_isEnd, 'copy' = InfomapIterator_copy, 'data' = InfomapIterator_data_get, 'index' = InfomapIterator_index_get, 'dirty' = InfomapIterator_dirty_get, 'dangling' = InfomapIterator_dangling_get, 'stateId' = InfomapIterator_stateId_get, 'physicalId' = InfomapIterator_physicalId_get, 'layerId' = InfomapIterator_layerId_get, 'codelength' = InfomapIterator_codelength_get, 'getMetaData' = InfomapIterator_getMetaData, 'numPhysicalNodes' = InfomapIterator_numPhysicalNodes, 'childDegree' = InfomapIterator_childDegree, 'isLeaf' = InfomapIterator_isLeaf, 'isLeafModule' = InfomapIterator_isLeafModule, 'isRoot' = InfomapIterator_isRoot, 'firstDepthBelow' = InfomapIterator_firstDepthBelow, 'numLeafMembers' = InfomapIterator_numLeafMembers, 'isDangling' = InfomapIterator_isDangling, 'outDegree' = InfomapIterator_outDegree, 'inDegree' = InfomapIterator_inDegree, 'degree' = InfomapIterator_degree, 'isFirst' = InfomapIterator_isFirst, 'isLast' = InfomapIterator_isLast, 'calculatePath' = InfomapIterator_calculatePath, 'id' = InfomapIterator_id, 'initClean' = InfomapIterator_initClean, 'sortChildrenOnFlow' = InfomapIterator_sortChildrenOnFlow, 'collapseChildren' = InfomapIterator_collapseChildren, 'expandChildren' = InfomapIterator_expandChildren, 'setNumLeafNodes' = InfomapIterator_setNumLeafNodes, 'replaceChildrenWithOneNode' = InfomapIterator_replaceChildrenWithOneNode, 'replaceWithChildren' = InfomapIterator_replaceWithChildren, 'replaceChildrenWithGrandChildren' = InfomapIterator_replaceChildrenWithGrandChildren, 'deleteChildren' = InfomapIterator_deleteChildren, 'reserveEdges' = InfomapIterator_reserveEdges, 'addOutEdge' = InfomapIterator_addOutEdge, 'stateNodes' = InfomapIterator_stateNodes_get, 'owner' = InfomapIterator_owner_get, 'parent' = InfomapIterator_parent_get, 'previous' = InfomapIterator_previous_get, '_next' = InfomapIterator__next_get, 'firstChild' = InfomapIterator_firstChild_get, 'lastChild' = InfomapIterator_lastChild_get, 'infomapChildDegree' = InfomapIterator_infomapChildDegree, 'disposeInfomap' = InfomapIterator_disposeInfomap, 'getInfomapRoot' = InfomapIterator_getInfomapRoot, 'getInfomap' = InfomapIterator_getInfomap);
+  vaccessors = c('data', 'index', 'dirty', 'dangling', 'stateId', 'physicalId', 'layerId', 'codelength', 'stateNodes', 'owner', 'parent', 'previous', '_next', 'firstChild', 'lastChild');
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));
@@ -11230,7 +8997,7 @@ setMethod('$', '_p_infomap__InfomapIterator', function(x, name)
 setMethod('$<-', '_p_infomap__InfomapIterator', function(x, name, value)
 
 {
-  accessorFuns = list('data' = InfomapIterator_data_set, 'index' = InfomapIterator_index_set, 'stateId' = InfomapIterator_stateId_set, 'physicalId' = InfomapIterator_physicalId_set, 'layerId' = InfomapIterator_layerId_set, 'owner' = InfomapIterator_owner_set, 'parent' = InfomapIterator_parent_set, 'previous' = InfomapIterator_previous_set, '_next' = InfomapIterator__next_set, 'firstChild' = InfomapIterator_firstChild_set, 'lastChild' = InfomapIterator_lastChild_set, 'collapsedFirstChild' = InfomapIterator_collapsedFirstChild_set, 'collapsedLastChild' = InfomapIterator_collapsedLastChild_set, 'codelength' = InfomapIterator_codelength_set, 'dirty' = InfomapIterator_dirty_set);
+  accessorFuns = list('data' = InfomapIterator_data_set, 'index' = InfomapIterator_index_set, 'dirty' = InfomapIterator_dirty_set, 'dangling' = InfomapIterator_dangling_set, 'stateId' = InfomapIterator_stateId_set, 'physicalId' = InfomapIterator_physicalId_set, 'layerId' = InfomapIterator_layerId_set, 'codelength' = InfomapIterator_codelength_set);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name, value));
@@ -11245,7 +9012,7 @@ setMethod('[[<-', c('_p_infomap__InfomapIterator', 'character'),function(x, i, j
 
 {
   name = i;
-  accessorFuns = list('data' = InfomapIterator_data_set, 'index' = InfomapIterator_index_set, 'stateId' = InfomapIterator_stateId_set, 'physicalId' = InfomapIterator_physicalId_set, 'layerId' = InfomapIterator_layerId_set, 'owner' = InfomapIterator_owner_set, 'parent' = InfomapIterator_parent_set, 'previous' = InfomapIterator_previous_set, '_next' = InfomapIterator__next_set, 'firstChild' = InfomapIterator_firstChild_set, 'lastChild' = InfomapIterator_lastChild_set, 'collapsedFirstChild' = InfomapIterator_collapsedFirstChild_set, 'collapsedLastChild' = InfomapIterator_collapsedLastChild_set, 'codelength' = InfomapIterator_codelength_set, 'dirty' = InfomapIterator_dirty_set);
+  accessorFuns = list('data' = InfomapIterator_data_set, 'index' = InfomapIterator_index_set, 'dirty' = InfomapIterator_dirty_set, 'dangling' = InfomapIterator_dangling_set, 'stateId' = InfomapIterator_stateId_set, 'physicalId' = InfomapIterator_physicalId_set, 'layerId' = InfomapIterator_layerId_set, 'codelength' = InfomapIterator_codelength_set);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name, value));
@@ -11345,90 +9112,17 @@ attr(`InfomapModuleIterator__SWIG_2`, 'returnType') = '_p_infomap__InfomapModule
 attr(`InfomapModuleIterator__SWIG_2`, "inputTypes") = c('_p_infomap__InfoNode')
 class(`InfomapModuleIterator__SWIG_2`) = c("SWIGFunction", class('InfomapModuleIterator__SWIG_2'))
 
-# Start of delete_InfomapModuleIterator
-
-`delete_InfomapModuleIterator` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_delete_InfomapModuleIterator', self, PACKAGE='infomap');
-  
-}
-
-attr(`delete_InfomapModuleIterator`, 'returnType') = 'void'
-attr(`delete_InfomapModuleIterator`, "inputTypes") = c('_p_infomap__InfomapModuleIterator')
-class(`delete_InfomapModuleIterator`) = c("SWIGFunction", class('delete_InfomapModuleIterator'))
-
-# Start of new_InfomapModuleIterator
-
-`InfomapModuleIterator__SWIG_3` = function(s_arg1)
-{
-  if (inherits(s_arg1, "ExternalReference")) s_arg1 = slot(s_arg1,"ref"); 
-  ;ans = .Call('R_swig_new_InfomapModuleIterator__SWIG_3', s_arg1, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapModuleIterator", ref=ans);
-  
-  reg.finalizer(ans@ref, delete_InfomapModuleIterator);
-  ans
-  
-}
-
-attr(`InfomapModuleIterator__SWIG_3`, 'returnType') = '_p_infomap__InfomapModuleIterator'
-attr(`InfomapModuleIterator__SWIG_3`, "inputTypes") = c('_p_infomap__InfomapModuleIterator')
-class(`InfomapModuleIterator__SWIG_3`) = c("SWIGFunction", class('InfomapModuleIterator__SWIG_3'))
-
-# Start of InfomapModuleIterator_Equal
-
-`InfomapModuleIterator_Equal__SWIG_0` = function(self, s_arg2, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_arg2, "ExternalReference")) s_arg2 = slot(s_arg2,"ref"); 
-  ;ans = .Call('R_swig_InfomapModuleIterator_Equal__SWIG_0', self, s_arg2, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapModuleIterator", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapModuleIterator_Equal__SWIG_0`, 'returnType') = '_p_infomap__InfomapModuleIterator'
-attr(`InfomapModuleIterator_Equal__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapModuleIterator', '_p_infomap__InfomapModuleIterator')
-class(`InfomapModuleIterator_Equal__SWIG_0`) = c("SWIGFunction", class('InfomapModuleIterator_Equal__SWIG_0'))
-
-# Start of new_InfomapModuleIterator
-
-`InfomapModuleIterator__SWIG_4` = function(s_arg1)
-{
-  if (inherits(s_arg1, "ExternalReference")) s_arg1 = slot(s_arg1,"ref"); 
-  ;ans = .Call('R_swig_new_InfomapModuleIterator__SWIG_4', s_arg1, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapModuleIterator", ref=ans);
-  
-  reg.finalizer(ans@ref, delete_InfomapModuleIterator);
-  ans
-  
-}
-
-attr(`InfomapModuleIterator__SWIG_4`, 'returnType') = '_p_infomap__InfomapModuleIterator'
-attr(`InfomapModuleIterator__SWIG_4`, "inputTypes") = c('_p_infomap__InfomapModuleIterator')
-class(`InfomapModuleIterator__SWIG_4`) = c("SWIGFunction", class('InfomapModuleIterator__SWIG_4'))
-
 `InfomapModuleIterator` <- function(...) {
   argtypes <- mapply(class, list(...));
   argv <- list(...);
   argc <- length(argtypes);
   f <- NULL;
-# dispatch functions 5
+# dispatch functions 3
   if (argc == 0) {
     f <- InfomapModuleIterator__SWIG_0; 
   } else if (argc == 1) {
     if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
       f <- InfomapModuleIterator__SWIG_2; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapModuleIterator') && length(argv[[1]]) == 1 ) {
-      f <- InfomapModuleIterator__SWIG_3; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapModuleIterator') && length(argv[[1]]) == 1 ) {
-      f <- InfomapModuleIterator__SWIG_4; 
     }
   } else if (argc == 2) {
     if (( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 )) {
@@ -11442,45 +9136,6 @@ class(`InfomapModuleIterator__SWIG_4`) = c("SWIGFunction", class('InfomapModuleI
 }
 
 # Dispatch function
-# Start of InfomapModuleIterator_Equal
-
-`InfomapModuleIterator_Equal__SWIG_1` = function(self, s_arg2, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_arg2, "ExternalReference")) s_arg2 = slot(s_arg2,"ref"); 
-  ;ans = .Call('R_swig_InfomapModuleIterator_Equal__SWIG_1', self, s_arg2, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapModuleIterator", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapModuleIterator_Equal__SWIG_1`, 'returnType') = '_p_infomap__InfomapModuleIterator'
-attr(`InfomapModuleIterator_Equal__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapModuleIterator', '_p_infomap__InfomapModuleIterator')
-class(`InfomapModuleIterator_Equal__SWIG_1`) = c("SWIGFunction", class('InfomapModuleIterator_Equal__SWIG_1'))
-
-`InfomapModuleIterator_Equal` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 2) {
-    if (( extends(argtypes[1], '_p_infomap__InfomapModuleIterator') || is.null(argv[[1]]) ) && ( extends(argtypes[2], '_p_infomap__InfomapModuleIterator') && length(argv[[2]]) == 1 )) {
-      f <- InfomapModuleIterator_Equal__SWIG_0; 
-    }
-    else if (( extends(argtypes[1], '_p_infomap__InfomapModuleIterator') || is.null(argv[[1]]) ) && ( extends(argtypes[2], '_p_infomap__InfomapModuleIterator') && length(argv[[2]]) == 1 )) {
-      f <- InfomapModuleIterator_Equal__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapModuleIterator_Equal with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
 # Start of InfomapModuleIterator_PlusPlusPrefix
 
 `InfomapModuleIterator_PlusPlusPrefix` = function(self, .copy = FALSE)
@@ -11488,13 +9143,13 @@ class(`InfomapModuleIterator_Equal__SWIG_1`) = c("SWIGFunction", class('InfomapM
   if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
   ;ans = .Call('R_swig_InfomapModuleIterator_PlusPlusPrefix', self, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapIterator", ref=ans);
+  else new("_p_infomap__InfomapModuleIterator", ref=ans);
   
   ans
   
 }
 
-attr(`InfomapModuleIterator_PlusPlusPrefix`, 'returnType') = '_p_infomap__InfomapIterator'
+attr(`InfomapModuleIterator_PlusPlusPrefix`, 'returnType') = '_p_infomap__InfomapModuleIterator'
 attr(`InfomapModuleIterator_PlusPlusPrefix`, "inputTypes") = c('_p_infomap__InfomapModuleIterator')
 class(`InfomapModuleIterator_PlusPlusPrefix`) = c("SWIGFunction", class('InfomapModuleIterator_PlusPlusPrefix'))
 
@@ -11511,13 +9166,13 @@ class(`InfomapModuleIterator_PlusPlusPrefix`) = c("SWIGFunction", class('Infomap
   
   ;ans = .Call('R_swig_InfomapModuleIterator_PlusPlusPostfix', self, s_arg2, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapIterator", ref=ans);
+  else new("_p_infomap__InfomapModuleIterator", ref=ans);
   
   ans
   
 }
 
-attr(`InfomapModuleIterator_PlusPlusPostfix`, 'returnType') = '_p_infomap__InfomapIterator'
+attr(`InfomapModuleIterator_PlusPlusPostfix`, 'returnType') = '_p_infomap__InfomapModuleIterator'
 attr(`InfomapModuleIterator_PlusPlusPostfix`, "inputTypes") = c('_p_infomap__InfomapModuleIterator', 'integer')
 class(`InfomapModuleIterator_PlusPlusPostfix`) = c("SWIGFunction", class('InfomapModuleIterator_PlusPlusPostfix'))
 
@@ -11538,118 +9193,24 @@ attr(`InfomapModuleIterator_copy`, 'returnType') = '_p_infomap__InfomapIterator'
 attr(`InfomapModuleIterator_copy`, "inputTypes") = c('_p_infomap__InfomapModuleIterator')
 class(`InfomapModuleIterator_copy`) = c("SWIGFunction", class('InfomapModuleIterator_copy'))
 
-# Start of InfomapModuleIterator_childIndex
+# Start of delete_InfomapModuleIterator
 
-`InfomapModuleIterator_childIndex` = function(self, .copy = FALSE)
+`delete_InfomapModuleIterator` = function(self)
 {
   if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapModuleIterator_childIndex', self, as.logical(.copy), PACKAGE='infomap');
+  ;.Call('R_swig_delete_InfomapModuleIterator', self, PACKAGE='infomap');
   
 }
 
-attr(`InfomapModuleIterator_childIndex`, 'returnType') = 'integer'
-attr(`InfomapModuleIterator_childIndex`, "inputTypes") = c('_p_infomap__InfomapModuleIterator')
-class(`InfomapModuleIterator_childIndex`) = c("SWIGFunction", class('InfomapModuleIterator_childIndex'))
-
-# Start of InfomapModuleIterator_current
-
-`InfomapModuleIterator_current__SWIG_0` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapModuleIterator_current__SWIG_0', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapModuleIterator_current__SWIG_0`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapModuleIterator_current__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapModuleIterator')
-class(`InfomapModuleIterator_current__SWIG_0`) = c("SWIGFunction", class('InfomapModuleIterator_current__SWIG_0'))
-
-# Start of InfomapModuleIterator_current
-
-`InfomapModuleIterator_current__SWIG_1` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapModuleIterator_current__SWIG_1', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapModuleIterator_current__SWIG_1`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapModuleIterator_current__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapModuleIterator')
-class(`InfomapModuleIterator_current__SWIG_1`) = c("SWIGFunction", class('InfomapModuleIterator_current__SWIG_1'))
-
-`InfomapModuleIterator_current` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapModuleIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapModuleIterator_current__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapModuleIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapModuleIterator_current__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapModuleIterator_current with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapModuleIterator_depth
-
-`InfomapModuleIterator_depth` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapModuleIterator_depth', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapModuleIterator_depth`, 'returnType') = 'integer'
-attr(`InfomapModuleIterator_depth`, "inputTypes") = c('_p_infomap__InfomapModuleIterator')
-class(`InfomapModuleIterator_depth`) = c("SWIGFunction", class('InfomapModuleIterator_depth'))
-
-# Start of InfomapModuleIterator_modularCentrality
-
-`InfomapModuleIterator_modularCentrality` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapModuleIterator_modularCentrality', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapModuleIterator_modularCentrality`, 'returnType') = 'numeric'
-attr(`InfomapModuleIterator_modularCentrality`, "inputTypes") = c('_p_infomap__InfomapModuleIterator')
-class(`InfomapModuleIterator_modularCentrality`) = c("SWIGFunction", class('InfomapModuleIterator_modularCentrality'))
-
-# Start of InfomapModuleIterator_path
-
-`InfomapModuleIterator_path` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapModuleIterator_path', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapModuleIterator_path`, 'returnType') = 'integer'
-attr(`InfomapModuleIterator_path`, "inputTypes") = c('_p_infomap__InfomapModuleIterator')
-class(`InfomapModuleIterator_path`) = c("SWIGFunction", class('InfomapModuleIterator_path'))
+attr(`delete_InfomapModuleIterator`, 'returnType') = 'void'
+attr(`delete_InfomapModuleIterator`, "inputTypes") = c('_p_infomap__InfomapModuleIterator')
+class(`delete_InfomapModuleIterator`) = c("SWIGFunction", class('delete_InfomapModuleIterator'))
 
 # Start of accessor method for infomap::InfomapModuleIterator
 setMethod('$', '_p_infomap__InfomapModuleIterator', function(x, name)
 
 {
-  accessorFuns = list('Equal' = InfomapModuleIterator_Equal, 'PlusPlusPrefix' = InfomapModuleIterator_PlusPlusPrefix, 'PlusPlusPostfix' = InfomapModuleIterator_PlusPlusPostfix, 'copy' = InfomapModuleIterator_copy, 'childIndex' = InfomapModuleIterator_childIndex, 'current' = InfomapModuleIterator_current, 'depth' = InfomapModuleIterator_depth, 'modularCentrality' = InfomapModuleIterator_modularCentrality, 'path' = InfomapModuleIterator_path);
+  accessorFuns = list('PlusPlusPrefix' = InfomapModuleIterator_PlusPlusPrefix, 'PlusPlusPostfix' = InfomapModuleIterator_PlusPlusPostfix, 'copy' = InfomapModuleIterator_copy);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));
@@ -11742,90 +9303,17 @@ attr(`InfomapLeafModuleIterator__SWIG_2`, 'returnType') = '_p_infomap__InfomapLe
 attr(`InfomapLeafModuleIterator__SWIG_2`, "inputTypes") = c('_p_infomap__InfoNode')
 class(`InfomapLeafModuleIterator__SWIG_2`) = c("SWIGFunction", class('InfomapLeafModuleIterator__SWIG_2'))
 
-# Start of delete_InfomapLeafModuleIterator
-
-`delete_InfomapLeafModuleIterator` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_delete_InfomapLeafModuleIterator', self, PACKAGE='infomap');
-  
-}
-
-attr(`delete_InfomapLeafModuleIterator`, 'returnType') = 'void'
-attr(`delete_InfomapLeafModuleIterator`, "inputTypes") = c('_p_infomap__InfomapLeafModuleIterator')
-class(`delete_InfomapLeafModuleIterator`) = c("SWIGFunction", class('delete_InfomapLeafModuleIterator'))
-
-# Start of new_InfomapLeafModuleIterator
-
-`InfomapLeafModuleIterator__SWIG_3` = function(other)
-{
-  if (inherits(other, "ExternalReference")) other = slot(other,"ref"); 
-  ;ans = .Call('R_swig_new_InfomapLeafModuleIterator__SWIG_3', other, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapLeafModuleIterator", ref=ans);
-  
-  reg.finalizer(ans@ref, delete_InfomapLeafModuleIterator);
-  ans
-  
-}
-
-attr(`InfomapLeafModuleIterator__SWIG_3`, 'returnType') = '_p_infomap__InfomapLeafModuleIterator'
-attr(`InfomapLeafModuleIterator__SWIG_3`, "inputTypes") = c('_p_infomap__InfomapLeafModuleIterator')
-class(`InfomapLeafModuleIterator__SWIG_3`) = c("SWIGFunction", class('InfomapLeafModuleIterator__SWIG_3'))
-
-# Start of InfomapLeafModuleIterator_Equal
-
-`InfomapLeafModuleIterator_Equal__SWIG_0` = function(self, s_arg2, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_arg2, "ExternalReference")) s_arg2 = slot(s_arg2,"ref"); 
-  ;ans = .Call('R_swig_InfomapLeafModuleIterator_Equal__SWIG_0', self, s_arg2, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapLeafModuleIterator", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapLeafModuleIterator_Equal__SWIG_0`, 'returnType') = '_p_infomap__InfomapLeafModuleIterator'
-attr(`InfomapLeafModuleIterator_Equal__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapLeafModuleIterator', '_p_infomap__InfomapLeafModuleIterator')
-class(`InfomapLeafModuleIterator_Equal__SWIG_0`) = c("SWIGFunction", class('InfomapLeafModuleIterator_Equal__SWIG_0'))
-
-# Start of new_InfomapLeafModuleIterator
-
-`InfomapLeafModuleIterator__SWIG_4` = function(s_arg1)
-{
-  if (inherits(s_arg1, "ExternalReference")) s_arg1 = slot(s_arg1,"ref"); 
-  ;ans = .Call('R_swig_new_InfomapLeafModuleIterator__SWIG_4', s_arg1, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapLeafModuleIterator", ref=ans);
-  
-  reg.finalizer(ans@ref, delete_InfomapLeafModuleIterator);
-  ans
-  
-}
-
-attr(`InfomapLeafModuleIterator__SWIG_4`, 'returnType') = '_p_infomap__InfomapLeafModuleIterator'
-attr(`InfomapLeafModuleIterator__SWIG_4`, "inputTypes") = c('_p_infomap__InfomapLeafModuleIterator')
-class(`InfomapLeafModuleIterator__SWIG_4`) = c("SWIGFunction", class('InfomapLeafModuleIterator__SWIG_4'))
-
 `InfomapLeafModuleIterator` <- function(...) {
   argtypes <- mapply(class, list(...));
   argv <- list(...);
   argc <- length(argtypes);
   f <- NULL;
-# dispatch functions 5
+# dispatch functions 3
   if (argc == 0) {
     f <- InfomapLeafModuleIterator__SWIG_0; 
   } else if (argc == 1) {
     if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
       f <- InfomapLeafModuleIterator__SWIG_2; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapLeafModuleIterator') && length(argv[[1]]) == 1 ) {
-      f <- InfomapLeafModuleIterator__SWIG_3; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapLeafModuleIterator') && length(argv[[1]]) == 1 ) {
-      f <- InfomapLeafModuleIterator__SWIG_4; 
     }
   } else if (argc == 2) {
     if (( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 )) {
@@ -11834,45 +9322,6 @@ class(`InfomapLeafModuleIterator__SWIG_4`) = c("SWIGFunction", class('InfomapLea
   };
   if (is.null(f)) {
     stop("cannot find overloaded function for InfomapLeafModuleIterator with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapLeafModuleIterator_Equal
-
-`InfomapLeafModuleIterator_Equal__SWIG_1` = function(self, s_arg2, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_arg2, "ExternalReference")) s_arg2 = slot(s_arg2,"ref"); 
-  ;ans = .Call('R_swig_InfomapLeafModuleIterator_Equal__SWIG_1', self, s_arg2, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapLeafModuleIterator", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapLeafModuleIterator_Equal__SWIG_1`, 'returnType') = '_p_infomap__InfomapLeafModuleIterator'
-attr(`InfomapLeafModuleIterator_Equal__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapLeafModuleIterator', '_p_infomap__InfomapLeafModuleIterator')
-class(`InfomapLeafModuleIterator_Equal__SWIG_1`) = c("SWIGFunction", class('InfomapLeafModuleIterator_Equal__SWIG_1'))
-
-`InfomapLeafModuleIterator_Equal` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 2) {
-    if (( extends(argtypes[1], '_p_infomap__InfomapLeafModuleIterator') || is.null(argv[[1]]) ) && ( extends(argtypes[2], '_p_infomap__InfomapLeafModuleIterator') && length(argv[[2]]) == 1 )) {
-      f <- InfomapLeafModuleIterator_Equal__SWIG_0; 
-    }
-    else if (( extends(argtypes[1], '_p_infomap__InfomapLeafModuleIterator') || is.null(argv[[1]]) ) && ( extends(argtypes[2], '_p_infomap__InfomapLeafModuleIterator') && length(argv[[2]]) == 1 )) {
-      f <- InfomapLeafModuleIterator_Equal__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapLeafModuleIterator_Equal with argtypes (",toString(argtypes),")");
   };
   f(...);
 }
@@ -11898,13 +9347,13 @@ class(`InfomapLeafModuleIterator_init`) = c("SWIGFunction", class('InfomapLeafMo
   if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
   ;ans = .Call('R_swig_InfomapLeafModuleIterator_PlusPlusPrefix', self, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapIterator", ref=ans);
+  else new("_p_infomap__InfomapLeafModuleIterator", ref=ans);
   
   ans
   
 }
 
-attr(`InfomapLeafModuleIterator_PlusPlusPrefix`, 'returnType') = '_p_infomap__InfomapIterator'
+attr(`InfomapLeafModuleIterator_PlusPlusPrefix`, 'returnType') = '_p_infomap__InfomapLeafModuleIterator'
 attr(`InfomapLeafModuleIterator_PlusPlusPrefix`, "inputTypes") = c('_p_infomap__InfomapLeafModuleIterator')
 class(`InfomapLeafModuleIterator_PlusPlusPrefix`) = c("SWIGFunction", class('InfomapLeafModuleIterator_PlusPlusPrefix'))
 
@@ -11921,13 +9370,13 @@ class(`InfomapLeafModuleIterator_PlusPlusPrefix`) = c("SWIGFunction", class('Inf
   
   ;ans = .Call('R_swig_InfomapLeafModuleIterator_PlusPlusPostfix', self, s_arg2, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapIterator", ref=ans);
+  else new("_p_infomap__InfomapLeafModuleIterator", ref=ans);
   
   ans
   
 }
 
-attr(`InfomapLeafModuleIterator_PlusPlusPostfix`, 'returnType') = '_p_infomap__InfomapIterator'
+attr(`InfomapLeafModuleIterator_PlusPlusPostfix`, 'returnType') = '_p_infomap__InfomapLeafModuleIterator'
 attr(`InfomapLeafModuleIterator_PlusPlusPostfix`, "inputTypes") = c('_p_infomap__InfomapLeafModuleIterator', 'integer')
 class(`InfomapLeafModuleIterator_PlusPlusPostfix`) = c("SWIGFunction", class('InfomapLeafModuleIterator_PlusPlusPostfix'))
 
@@ -11948,118 +9397,24 @@ attr(`InfomapLeafModuleIterator_copy`, 'returnType') = '_p_infomap__InfomapItera
 attr(`InfomapLeafModuleIterator_copy`, "inputTypes") = c('_p_infomap__InfomapLeafModuleIterator')
 class(`InfomapLeafModuleIterator_copy`) = c("SWIGFunction", class('InfomapLeafModuleIterator_copy'))
 
-# Start of InfomapLeafModuleIterator_childIndex
+# Start of delete_InfomapLeafModuleIterator
 
-`InfomapLeafModuleIterator_childIndex` = function(self, .copy = FALSE)
+`delete_InfomapLeafModuleIterator` = function(self)
 {
   if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapLeafModuleIterator_childIndex', self, as.logical(.copy), PACKAGE='infomap');
+  ;.Call('R_swig_delete_InfomapLeafModuleIterator', self, PACKAGE='infomap');
   
 }
 
-attr(`InfomapLeafModuleIterator_childIndex`, 'returnType') = 'integer'
-attr(`InfomapLeafModuleIterator_childIndex`, "inputTypes") = c('_p_infomap__InfomapLeafModuleIterator')
-class(`InfomapLeafModuleIterator_childIndex`) = c("SWIGFunction", class('InfomapLeafModuleIterator_childIndex'))
-
-# Start of InfomapLeafModuleIterator_current
-
-`InfomapLeafModuleIterator_current__SWIG_0` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapLeafModuleIterator_current__SWIG_0', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapLeafModuleIterator_current__SWIG_0`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapLeafModuleIterator_current__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapLeafModuleIterator')
-class(`InfomapLeafModuleIterator_current__SWIG_0`) = c("SWIGFunction", class('InfomapLeafModuleIterator_current__SWIG_0'))
-
-# Start of InfomapLeafModuleIterator_current
-
-`InfomapLeafModuleIterator_current__SWIG_1` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapLeafModuleIterator_current__SWIG_1', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapLeafModuleIterator_current__SWIG_1`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapLeafModuleIterator_current__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapLeafModuleIterator')
-class(`InfomapLeafModuleIterator_current__SWIG_1`) = c("SWIGFunction", class('InfomapLeafModuleIterator_current__SWIG_1'))
-
-`InfomapLeafModuleIterator_current` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapLeafModuleIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapLeafModuleIterator_current__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapLeafModuleIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapLeafModuleIterator_current__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapLeafModuleIterator_current with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapLeafModuleIterator_depth
-
-`InfomapLeafModuleIterator_depth` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapLeafModuleIterator_depth', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapLeafModuleIterator_depth`, 'returnType') = 'integer'
-attr(`InfomapLeafModuleIterator_depth`, "inputTypes") = c('_p_infomap__InfomapLeafModuleIterator')
-class(`InfomapLeafModuleIterator_depth`) = c("SWIGFunction", class('InfomapLeafModuleIterator_depth'))
-
-# Start of InfomapLeafModuleIterator_modularCentrality
-
-`InfomapLeafModuleIterator_modularCentrality` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapLeafModuleIterator_modularCentrality', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapLeafModuleIterator_modularCentrality`, 'returnType') = 'numeric'
-attr(`InfomapLeafModuleIterator_modularCentrality`, "inputTypes") = c('_p_infomap__InfomapLeafModuleIterator')
-class(`InfomapLeafModuleIterator_modularCentrality`) = c("SWIGFunction", class('InfomapLeafModuleIterator_modularCentrality'))
-
-# Start of InfomapLeafModuleIterator_path
-
-`InfomapLeafModuleIterator_path` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapLeafModuleIterator_path', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapLeafModuleIterator_path`, 'returnType') = 'integer'
-attr(`InfomapLeafModuleIterator_path`, "inputTypes") = c('_p_infomap__InfomapLeafModuleIterator')
-class(`InfomapLeafModuleIterator_path`) = c("SWIGFunction", class('InfomapLeafModuleIterator_path'))
+attr(`delete_InfomapLeafModuleIterator`, 'returnType') = 'void'
+attr(`delete_InfomapLeafModuleIterator`, "inputTypes") = c('_p_infomap__InfomapLeafModuleIterator')
+class(`delete_InfomapLeafModuleIterator`) = c("SWIGFunction", class('delete_InfomapLeafModuleIterator'))
 
 # Start of accessor method for infomap::InfomapLeafModuleIterator
 setMethod('$', '_p_infomap__InfomapLeafModuleIterator', function(x, name)
 
 {
-  accessorFuns = list('Equal' = InfomapLeafModuleIterator_Equal, 'init' = InfomapLeafModuleIterator_init, 'PlusPlusPrefix' = InfomapLeafModuleIterator_PlusPlusPrefix, 'PlusPlusPostfix' = InfomapLeafModuleIterator_PlusPlusPostfix, 'copy' = InfomapLeafModuleIterator_copy, 'childIndex' = InfomapLeafModuleIterator_childIndex, 'current' = InfomapLeafModuleIterator_current, 'depth' = InfomapLeafModuleIterator_depth, 'modularCentrality' = InfomapLeafModuleIterator_modularCentrality, 'path' = InfomapLeafModuleIterator_path);
+  accessorFuns = list('init' = InfomapLeafModuleIterator_init, 'PlusPlusPrefix' = InfomapLeafModuleIterator_PlusPlusPrefix, 'PlusPlusPostfix' = InfomapLeafModuleIterator_PlusPlusPostfix, 'copy' = InfomapLeafModuleIterator_copy);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));
@@ -12152,90 +9507,17 @@ attr(`InfomapLeafIterator__SWIG_2`, 'returnType') = '_p_infomap__InfomapLeafIter
 attr(`InfomapLeafIterator__SWIG_2`, "inputTypes") = c('_p_infomap__InfoNode')
 class(`InfomapLeafIterator__SWIG_2`) = c("SWIGFunction", class('InfomapLeafIterator__SWIG_2'))
 
-# Start of delete_InfomapLeafIterator
-
-`delete_InfomapLeafIterator` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_delete_InfomapLeafIterator', self, PACKAGE='infomap');
-  
-}
-
-attr(`delete_InfomapLeafIterator`, 'returnType') = 'void'
-attr(`delete_InfomapLeafIterator`, "inputTypes") = c('_p_infomap__InfomapLeafIterator')
-class(`delete_InfomapLeafIterator`) = c("SWIGFunction", class('delete_InfomapLeafIterator'))
-
-# Start of new_InfomapLeafIterator
-
-`InfomapLeafIterator__SWIG_3` = function(other)
-{
-  if (inherits(other, "ExternalReference")) other = slot(other,"ref"); 
-  ;ans = .Call('R_swig_new_InfomapLeafIterator__SWIG_3', other, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapLeafIterator", ref=ans);
-  
-  reg.finalizer(ans@ref, delete_InfomapLeafIterator);
-  ans
-  
-}
-
-attr(`InfomapLeafIterator__SWIG_3`, 'returnType') = '_p_infomap__InfomapLeafIterator'
-attr(`InfomapLeafIterator__SWIG_3`, "inputTypes") = c('_p_infomap__InfomapLeafIterator')
-class(`InfomapLeafIterator__SWIG_3`) = c("SWIGFunction", class('InfomapLeafIterator__SWIG_3'))
-
-# Start of InfomapLeafIterator_Equal
-
-`InfomapLeafIterator_Equal__SWIG_0` = function(self, s_arg2, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_arg2, "ExternalReference")) s_arg2 = slot(s_arg2,"ref"); 
-  ;ans = .Call('R_swig_InfomapLeafIterator_Equal__SWIG_0', self, s_arg2, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapLeafIterator", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapLeafIterator_Equal__SWIG_0`, 'returnType') = '_p_infomap__InfomapLeafIterator'
-attr(`InfomapLeafIterator_Equal__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapLeafIterator', '_p_infomap__InfomapLeafIterator')
-class(`InfomapLeafIterator_Equal__SWIG_0`) = c("SWIGFunction", class('InfomapLeafIterator_Equal__SWIG_0'))
-
-# Start of new_InfomapLeafIterator
-
-`InfomapLeafIterator__SWIG_4` = function(s_arg1)
-{
-  if (inherits(s_arg1, "ExternalReference")) s_arg1 = slot(s_arg1,"ref"); 
-  ;ans = .Call('R_swig_new_InfomapLeafIterator__SWIG_4', s_arg1, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapLeafIterator", ref=ans);
-  
-  reg.finalizer(ans@ref, delete_InfomapLeafIterator);
-  ans
-  
-}
-
-attr(`InfomapLeafIterator__SWIG_4`, 'returnType') = '_p_infomap__InfomapLeafIterator'
-attr(`InfomapLeafIterator__SWIG_4`, "inputTypes") = c('_p_infomap__InfomapLeafIterator')
-class(`InfomapLeafIterator__SWIG_4`) = c("SWIGFunction", class('InfomapLeafIterator__SWIG_4'))
-
 `InfomapLeafIterator` <- function(...) {
   argtypes <- mapply(class, list(...));
   argv <- list(...);
   argc <- length(argtypes);
   f <- NULL;
-# dispatch functions 5
+# dispatch functions 3
   if (argc == 0) {
     f <- InfomapLeafIterator__SWIG_0; 
   } else if (argc == 1) {
     if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
       f <- InfomapLeafIterator__SWIG_2; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapLeafIterator') && length(argv[[1]]) == 1 ) {
-      f <- InfomapLeafIterator__SWIG_3; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapLeafIterator') && length(argv[[1]]) == 1 ) {
-      f <- InfomapLeafIterator__SWIG_4; 
     }
   } else if (argc == 2) {
     if (( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 )) {
@@ -12244,45 +9526,6 @@ class(`InfomapLeafIterator__SWIG_4`) = c("SWIGFunction", class('InfomapLeafItera
   };
   if (is.null(f)) {
     stop("cannot find overloaded function for InfomapLeafIterator with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapLeafIterator_Equal
-
-`InfomapLeafIterator_Equal__SWIG_1` = function(self, s_arg2, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_arg2, "ExternalReference")) s_arg2 = slot(s_arg2,"ref"); 
-  ;ans = .Call('R_swig_InfomapLeafIterator_Equal__SWIG_1', self, s_arg2, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapLeafIterator", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapLeafIterator_Equal__SWIG_1`, 'returnType') = '_p_infomap__InfomapLeafIterator'
-attr(`InfomapLeafIterator_Equal__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapLeafIterator', '_p_infomap__InfomapLeafIterator')
-class(`InfomapLeafIterator_Equal__SWIG_1`) = c("SWIGFunction", class('InfomapLeafIterator_Equal__SWIG_1'))
-
-`InfomapLeafIterator_Equal` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 2) {
-    if (( extends(argtypes[1], '_p_infomap__InfomapLeafIterator') || is.null(argv[[1]]) ) && ( extends(argtypes[2], '_p_infomap__InfomapLeafIterator') && length(argv[[2]]) == 1 )) {
-      f <- InfomapLeafIterator_Equal__SWIG_0; 
-    }
-    else if (( extends(argtypes[1], '_p_infomap__InfomapLeafIterator') || is.null(argv[[1]]) ) && ( extends(argtypes[2], '_p_infomap__InfomapLeafIterator') && length(argv[[2]]) == 1 )) {
-      f <- InfomapLeafIterator_Equal__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapLeafIterator_Equal with argtypes (",toString(argtypes),")");
   };
   f(...);
 }
@@ -12308,13 +9551,13 @@ class(`InfomapLeafIterator_init`) = c("SWIGFunction", class('InfomapLeafIterator
   if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
   ;ans = .Call('R_swig_InfomapLeafIterator_PlusPlusPrefix', self, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapIterator", ref=ans);
+  else new("_p_infomap__InfomapLeafIterator", ref=ans);
   
   ans
   
 }
 
-attr(`InfomapLeafIterator_PlusPlusPrefix`, 'returnType') = '_p_infomap__InfomapIterator'
+attr(`InfomapLeafIterator_PlusPlusPrefix`, 'returnType') = '_p_infomap__InfomapLeafIterator'
 attr(`InfomapLeafIterator_PlusPlusPrefix`, "inputTypes") = c('_p_infomap__InfomapLeafIterator')
 class(`InfomapLeafIterator_PlusPlusPrefix`) = c("SWIGFunction", class('InfomapLeafIterator_PlusPlusPrefix'))
 
@@ -12331,13 +9574,13 @@ class(`InfomapLeafIterator_PlusPlusPrefix`) = c("SWIGFunction", class('InfomapLe
   
   ;ans = .Call('R_swig_InfomapLeafIterator_PlusPlusPostfix', self, s_arg2, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapIterator", ref=ans);
+  else new("_p_infomap__InfomapLeafIterator", ref=ans);
   
   ans
   
 }
 
-attr(`InfomapLeafIterator_PlusPlusPostfix`, 'returnType') = '_p_infomap__InfomapIterator'
+attr(`InfomapLeafIterator_PlusPlusPostfix`, 'returnType') = '_p_infomap__InfomapLeafIterator'
 attr(`InfomapLeafIterator_PlusPlusPostfix`, "inputTypes") = c('_p_infomap__InfomapLeafIterator', 'integer')
 class(`InfomapLeafIterator_PlusPlusPostfix`) = c("SWIGFunction", class('InfomapLeafIterator_PlusPlusPostfix'))
 
@@ -12358,118 +9601,24 @@ attr(`InfomapLeafIterator_copy`, 'returnType') = '_p_infomap__InfomapIterator'
 attr(`InfomapLeafIterator_copy`, "inputTypes") = c('_p_infomap__InfomapLeafIterator')
 class(`InfomapLeafIterator_copy`) = c("SWIGFunction", class('InfomapLeafIterator_copy'))
 
-# Start of InfomapLeafIterator_childIndex
+# Start of delete_InfomapLeafIterator
 
-`InfomapLeafIterator_childIndex` = function(self, .copy = FALSE)
+`delete_InfomapLeafIterator` = function(self)
 {
   if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapLeafIterator_childIndex', self, as.logical(.copy), PACKAGE='infomap');
+  ;.Call('R_swig_delete_InfomapLeafIterator', self, PACKAGE='infomap');
   
 }
 
-attr(`InfomapLeafIterator_childIndex`, 'returnType') = 'integer'
-attr(`InfomapLeafIterator_childIndex`, "inputTypes") = c('_p_infomap__InfomapLeafIterator')
-class(`InfomapLeafIterator_childIndex`) = c("SWIGFunction", class('InfomapLeafIterator_childIndex'))
-
-# Start of InfomapLeafIterator_current
-
-`InfomapLeafIterator_current__SWIG_0` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapLeafIterator_current__SWIG_0', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapLeafIterator_current__SWIG_0`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapLeafIterator_current__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapLeafIterator')
-class(`InfomapLeafIterator_current__SWIG_0`) = c("SWIGFunction", class('InfomapLeafIterator_current__SWIG_0'))
-
-# Start of InfomapLeafIterator_current
-
-`InfomapLeafIterator_current__SWIG_1` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapLeafIterator_current__SWIG_1', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapLeafIterator_current__SWIG_1`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapLeafIterator_current__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapLeafIterator')
-class(`InfomapLeafIterator_current__SWIG_1`) = c("SWIGFunction", class('InfomapLeafIterator_current__SWIG_1'))
-
-`InfomapLeafIterator_current` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapLeafIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapLeafIterator_current__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapLeafIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapLeafIterator_current__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapLeafIterator_current with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapLeafIterator_depth
-
-`InfomapLeafIterator_depth` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapLeafIterator_depth', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapLeafIterator_depth`, 'returnType') = 'integer'
-attr(`InfomapLeafIterator_depth`, "inputTypes") = c('_p_infomap__InfomapLeafIterator')
-class(`InfomapLeafIterator_depth`) = c("SWIGFunction", class('InfomapLeafIterator_depth'))
-
-# Start of InfomapLeafIterator_modularCentrality
-
-`InfomapLeafIterator_modularCentrality` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapLeafIterator_modularCentrality', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapLeafIterator_modularCentrality`, 'returnType') = 'numeric'
-attr(`InfomapLeafIterator_modularCentrality`, "inputTypes") = c('_p_infomap__InfomapLeafIterator')
-class(`InfomapLeafIterator_modularCentrality`) = c("SWIGFunction", class('InfomapLeafIterator_modularCentrality'))
-
-# Start of InfomapLeafIterator_path
-
-`InfomapLeafIterator_path` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapLeafIterator_path', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapLeafIterator_path`, 'returnType') = 'integer'
-attr(`InfomapLeafIterator_path`, "inputTypes") = c('_p_infomap__InfomapLeafIterator')
-class(`InfomapLeafIterator_path`) = c("SWIGFunction", class('InfomapLeafIterator_path'))
+attr(`delete_InfomapLeafIterator`, 'returnType') = 'void'
+attr(`delete_InfomapLeafIterator`, "inputTypes") = c('_p_infomap__InfomapLeafIterator')
+class(`delete_InfomapLeafIterator`) = c("SWIGFunction", class('delete_InfomapLeafIterator'))
 
 # Start of accessor method for infomap::InfomapLeafIterator
 setMethod('$', '_p_infomap__InfomapLeafIterator', function(x, name)
 
 {
-  accessorFuns = list('Equal' = InfomapLeafIterator_Equal, 'init' = InfomapLeafIterator_init, 'PlusPlusPrefix' = InfomapLeafIterator_PlusPlusPrefix, 'PlusPlusPostfix' = InfomapLeafIterator_PlusPlusPostfix, 'copy' = InfomapLeafIterator_copy, 'childIndex' = InfomapLeafIterator_childIndex, 'current' = InfomapLeafIterator_current, 'depth' = InfomapLeafIterator_depth, 'modularCentrality' = InfomapLeafIterator_modularCentrality, 'path' = InfomapLeafIterator_path);
+  accessorFuns = list('init' = InfomapLeafIterator_init, 'PlusPlusPrefix' = InfomapLeafIterator_PlusPlusPrefix, 'PlusPlusPostfix' = InfomapLeafIterator_PlusPlusPostfix, 'copy' = InfomapLeafIterator_copy);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));
@@ -12726,13 +9875,13 @@ class(`InfomapIteratorPhysical_Equal__SWIG_1`) = c("SWIGFunction", class('Infoma
   if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
   ;ans = .Call('R_swig_InfomapIteratorPhysical_PlusPlusPrefix', self, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapIterator", ref=ans);
+  else new("_p_infomap__InfomapIteratorPhysical", ref=ans);
   
   ans
   
 }
 
-attr(`InfomapIteratorPhysical_PlusPlusPrefix`, 'returnType') = '_p_infomap__InfomapIterator'
+attr(`InfomapIteratorPhysical_PlusPlusPrefix`, 'returnType') = '_p_infomap__InfomapIteratorPhysical'
 attr(`InfomapIteratorPhysical_PlusPlusPrefix`, "inputTypes") = c('_p_infomap__InfomapIteratorPhysical')
 class(`InfomapIteratorPhysical_PlusPlusPrefix`) = c("SWIGFunction", class('InfomapIteratorPhysical_PlusPlusPrefix'))
 
@@ -12749,13 +9898,13 @@ class(`InfomapIteratorPhysical_PlusPlusPrefix`) = c("SWIGFunction", class('Infom
   
   ;ans = .Call('R_swig_InfomapIteratorPhysical_PlusPlusPostfix', self, s_arg2, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapIterator", ref=ans);
+  else new("_p_infomap__InfomapIteratorPhysical", ref=ans);
   
   ans
   
 }
 
-attr(`InfomapIteratorPhysical_PlusPlusPostfix`, 'returnType') = '_p_infomap__InfomapIterator'
+attr(`InfomapIteratorPhysical_PlusPlusPostfix`, 'returnType') = '_p_infomap__InfomapIteratorPhysical'
 attr(`InfomapIteratorPhysical_PlusPlusPostfix`, "inputTypes") = c('_p_infomap__InfomapIteratorPhysical', 'integer')
 class(`InfomapIteratorPhysical_PlusPlusPostfix`) = c("SWIGFunction", class('InfomapIteratorPhysical_PlusPlusPostfix'))
 
@@ -12776,118 +9925,11 @@ attr(`InfomapIteratorPhysical_copy`, 'returnType') = '_p_infomap__InfomapIterato
 attr(`InfomapIteratorPhysical_copy`, "inputTypes") = c('_p_infomap__InfomapIteratorPhysical')
 class(`InfomapIteratorPhysical_copy`) = c("SWIGFunction", class('InfomapIteratorPhysical_copy'))
 
-# Start of InfomapIteratorPhysical_childIndex
-
-`InfomapIteratorPhysical_childIndex` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapIteratorPhysical_childIndex', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIteratorPhysical_childIndex`, 'returnType') = 'integer'
-attr(`InfomapIteratorPhysical_childIndex`, "inputTypes") = c('_p_infomap__InfomapIteratorPhysical')
-class(`InfomapIteratorPhysical_childIndex`) = c("SWIGFunction", class('InfomapIteratorPhysical_childIndex'))
-
-# Start of InfomapIteratorPhysical_current
-
-`InfomapIteratorPhysical_current__SWIG_0` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIteratorPhysical_current__SWIG_0', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIteratorPhysical_current__SWIG_0`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapIteratorPhysical_current__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapIteratorPhysical')
-class(`InfomapIteratorPhysical_current__SWIG_0`) = c("SWIGFunction", class('InfomapIteratorPhysical_current__SWIG_0'))
-
-# Start of InfomapIteratorPhysical_current
-
-`InfomapIteratorPhysical_current__SWIG_1` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapIteratorPhysical_current__SWIG_1', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapIteratorPhysical_current__SWIG_1`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapIteratorPhysical_current__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapIteratorPhysical')
-class(`InfomapIteratorPhysical_current__SWIG_1`) = c("SWIGFunction", class('InfomapIteratorPhysical_current__SWIG_1'))
-
-`InfomapIteratorPhysical_current` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapIteratorPhysical') || is.null(argv[[1]]) ) {
-      f <- InfomapIteratorPhysical_current__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapIteratorPhysical') || is.null(argv[[1]]) ) {
-      f <- InfomapIteratorPhysical_current__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapIteratorPhysical_current with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapIteratorPhysical_depth
-
-`InfomapIteratorPhysical_depth` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapIteratorPhysical_depth', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIteratorPhysical_depth`, 'returnType') = 'integer'
-attr(`InfomapIteratorPhysical_depth`, "inputTypes") = c('_p_infomap__InfomapIteratorPhysical')
-class(`InfomapIteratorPhysical_depth`) = c("SWIGFunction", class('InfomapIteratorPhysical_depth'))
-
-# Start of InfomapIteratorPhysical_modularCentrality
-
-`InfomapIteratorPhysical_modularCentrality` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapIteratorPhysical_modularCentrality', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIteratorPhysical_modularCentrality`, 'returnType') = 'numeric'
-attr(`InfomapIteratorPhysical_modularCentrality`, "inputTypes") = c('_p_infomap__InfomapIteratorPhysical')
-class(`InfomapIteratorPhysical_modularCentrality`) = c("SWIGFunction", class('InfomapIteratorPhysical_modularCentrality'))
-
-# Start of InfomapIteratorPhysical_path
-
-`InfomapIteratorPhysical_path` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapIteratorPhysical_path', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapIteratorPhysical_path`, 'returnType') = 'integer'
-attr(`InfomapIteratorPhysical_path`, "inputTypes") = c('_p_infomap__InfomapIteratorPhysical')
-class(`InfomapIteratorPhysical_path`) = c("SWIGFunction", class('InfomapIteratorPhysical_path'))
-
 # Start of accessor method for infomap::InfomapIteratorPhysical
 setMethod('$', '_p_infomap__InfomapIteratorPhysical', function(x, name)
 
 {
-  accessorFuns = list('Equal' = InfomapIteratorPhysical_Equal, 'PlusPlusPrefix' = InfomapIteratorPhysical_PlusPlusPrefix, 'PlusPlusPostfix' = InfomapIteratorPhysical_PlusPlusPostfix, 'copy' = InfomapIteratorPhysical_copy, 'childIndex' = InfomapIteratorPhysical_childIndex, 'current' = InfomapIteratorPhysical_current, 'depth' = InfomapIteratorPhysical_depth, 'modularCentrality' = InfomapIteratorPhysical_modularCentrality, 'path' = InfomapIteratorPhysical_path);
+  accessorFuns = list('Equal' = InfomapIteratorPhysical_Equal, 'PlusPlusPrefix' = InfomapIteratorPhysical_PlusPlusPrefix, 'PlusPlusPostfix' = InfomapIteratorPhysical_PlusPlusPostfix, 'copy' = InfomapIteratorPhysical_copy);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));
@@ -13097,13 +10139,13 @@ class(`InfomapLeafIteratorPhysical_init`) = c("SWIGFunction", class('InfomapLeaf
   if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
   ;ans = .Call('R_swig_InfomapLeafIteratorPhysical_PlusPlusPrefix', self, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapIterator", ref=ans);
+  else new("_p_infomap__InfomapLeafIteratorPhysical", ref=ans);
   
   ans
   
 }
 
-attr(`InfomapLeafIteratorPhysical_PlusPlusPrefix`, 'returnType') = '_p_infomap__InfomapIterator'
+attr(`InfomapLeafIteratorPhysical_PlusPlusPrefix`, 'returnType') = '_p_infomap__InfomapLeafIteratorPhysical'
 attr(`InfomapLeafIteratorPhysical_PlusPlusPrefix`, "inputTypes") = c('_p_infomap__InfomapLeafIteratorPhysical')
 class(`InfomapLeafIteratorPhysical_PlusPlusPrefix`) = c("SWIGFunction", class('InfomapLeafIteratorPhysical_PlusPlusPrefix'))
 
@@ -13120,13 +10162,13 @@ class(`InfomapLeafIteratorPhysical_PlusPlusPrefix`) = c("SWIGFunction", class('I
   
   ;ans = .Call('R_swig_InfomapLeafIteratorPhysical_PlusPlusPostfix', self, s_arg2, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapIterator", ref=ans);
+  else new("_p_infomap__InfomapLeafIteratorPhysical", ref=ans);
   
   ans
   
 }
 
-attr(`InfomapLeafIteratorPhysical_PlusPlusPostfix`, 'returnType') = '_p_infomap__InfomapIterator'
+attr(`InfomapLeafIteratorPhysical_PlusPlusPostfix`, 'returnType') = '_p_infomap__InfomapLeafIteratorPhysical'
 attr(`InfomapLeafIteratorPhysical_PlusPlusPostfix`, "inputTypes") = c('_p_infomap__InfomapLeafIteratorPhysical', 'integer')
 class(`InfomapLeafIteratorPhysical_PlusPlusPostfix`) = c("SWIGFunction", class('InfomapLeafIteratorPhysical_PlusPlusPostfix'))
 
@@ -13147,118 +10189,11 @@ attr(`InfomapLeafIteratorPhysical_copy`, 'returnType') = '_p_infomap__InfomapIte
 attr(`InfomapLeafIteratorPhysical_copy`, "inputTypes") = c('_p_infomap__InfomapLeafIteratorPhysical')
 class(`InfomapLeafIteratorPhysical_copy`) = c("SWIGFunction", class('InfomapLeafIteratorPhysical_copy'))
 
-# Start of InfomapLeafIteratorPhysical_childIndex
-
-`InfomapLeafIteratorPhysical_childIndex` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapLeafIteratorPhysical_childIndex', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapLeafIteratorPhysical_childIndex`, 'returnType') = 'integer'
-attr(`InfomapLeafIteratorPhysical_childIndex`, "inputTypes") = c('_p_infomap__InfomapLeafIteratorPhysical')
-class(`InfomapLeafIteratorPhysical_childIndex`) = c("SWIGFunction", class('InfomapLeafIteratorPhysical_childIndex'))
-
-# Start of InfomapLeafIteratorPhysical_current
-
-`InfomapLeafIteratorPhysical_current__SWIG_0` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapLeafIteratorPhysical_current__SWIG_0', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapLeafIteratorPhysical_current__SWIG_0`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapLeafIteratorPhysical_current__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapLeafIteratorPhysical')
-class(`InfomapLeafIteratorPhysical_current__SWIG_0`) = c("SWIGFunction", class('InfomapLeafIteratorPhysical_current__SWIG_0'))
-
-# Start of InfomapLeafIteratorPhysical_current
-
-`InfomapLeafIteratorPhysical_current__SWIG_1` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapLeafIteratorPhysical_current__SWIG_1', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapLeafIteratorPhysical_current__SWIG_1`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapLeafIteratorPhysical_current__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapLeafIteratorPhysical')
-class(`InfomapLeafIteratorPhysical_current__SWIG_1`) = c("SWIGFunction", class('InfomapLeafIteratorPhysical_current__SWIG_1'))
-
-`InfomapLeafIteratorPhysical_current` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapLeafIteratorPhysical') || is.null(argv[[1]]) ) {
-      f <- InfomapLeafIteratorPhysical_current__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapLeafIteratorPhysical') || is.null(argv[[1]]) ) {
-      f <- InfomapLeafIteratorPhysical_current__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapLeafIteratorPhysical_current with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapLeafIteratorPhysical_depth
-
-`InfomapLeafIteratorPhysical_depth` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapLeafIteratorPhysical_depth', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapLeafIteratorPhysical_depth`, 'returnType') = 'integer'
-attr(`InfomapLeafIteratorPhysical_depth`, "inputTypes") = c('_p_infomap__InfomapLeafIteratorPhysical')
-class(`InfomapLeafIteratorPhysical_depth`) = c("SWIGFunction", class('InfomapLeafIteratorPhysical_depth'))
-
-# Start of InfomapLeafIteratorPhysical_modularCentrality
-
-`InfomapLeafIteratorPhysical_modularCentrality` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapLeafIteratorPhysical_modularCentrality', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapLeafIteratorPhysical_modularCentrality`, 'returnType') = 'numeric'
-attr(`InfomapLeafIteratorPhysical_modularCentrality`, "inputTypes") = c('_p_infomap__InfomapLeafIteratorPhysical')
-class(`InfomapLeafIteratorPhysical_modularCentrality`) = c("SWIGFunction", class('InfomapLeafIteratorPhysical_modularCentrality'))
-
-# Start of InfomapLeafIteratorPhysical_path
-
-`InfomapLeafIteratorPhysical_path` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapLeafIteratorPhysical_path', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapLeafIteratorPhysical_path`, 'returnType') = 'integer'
-attr(`InfomapLeafIteratorPhysical_path`, "inputTypes") = c('_p_infomap__InfomapLeafIteratorPhysical')
-class(`InfomapLeafIteratorPhysical_path`) = c("SWIGFunction", class('InfomapLeafIteratorPhysical_path'))
-
 # Start of accessor method for infomap::InfomapLeafIteratorPhysical
 setMethod('$', '_p_infomap__InfomapLeafIteratorPhysical', function(x, name)
 
 {
-  accessorFuns = list('Equal' = InfomapLeafIteratorPhysical_Equal, 'init' = InfomapLeafIteratorPhysical_init, 'PlusPlusPrefix' = InfomapLeafIteratorPhysical_PlusPlusPrefix, 'PlusPlusPostfix' = InfomapLeafIteratorPhysical_PlusPlusPostfix, 'copy' = InfomapLeafIteratorPhysical_copy, 'childIndex' = InfomapLeafIteratorPhysical_childIndex, 'current' = InfomapLeafIteratorPhysical_current, 'depth' = InfomapLeafIteratorPhysical_depth, 'modularCentrality' = InfomapLeafIteratorPhysical_modularCentrality, 'path' = InfomapLeafIteratorPhysical_path);
+  accessorFuns = list('Equal' = InfomapLeafIteratorPhysical_Equal, 'init' = InfomapLeafIteratorPhysical_init, 'PlusPlusPrefix' = InfomapLeafIteratorPhysical_PlusPlusPrefix, 'PlusPlusPostfix' = InfomapLeafIteratorPhysical_PlusPlusPostfix, 'copy' = InfomapLeafIteratorPhysical_copy);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));
@@ -13327,133 +10262,21 @@ attr(`InfomapParentIterator__SWIG_1`, 'returnType') = '_p_infomap__InfomapParent
 attr(`InfomapParentIterator__SWIG_1`, "inputTypes") = c('_p_infomap__InfoNode')
 class(`InfomapParentIterator__SWIG_1`) = c("SWIGFunction", class('InfomapParentIterator__SWIG_1'))
 
-# Start of delete_InfomapParentIterator
-
-`delete_InfomapParentIterator` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_delete_InfomapParentIterator', self, PACKAGE='infomap');
-  
-}
-
-attr(`delete_InfomapParentIterator`, 'returnType') = 'void'
-attr(`delete_InfomapParentIterator`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`delete_InfomapParentIterator`) = c("SWIGFunction", class('delete_InfomapParentIterator'))
-
-# Start of new_InfomapParentIterator
-
-`InfomapParentIterator__SWIG_2` = function(s_arg1)
-{
-  if (inherits(s_arg1, "ExternalReference")) s_arg1 = slot(s_arg1,"ref"); 
-  ;ans = .Call('R_swig_new_InfomapParentIterator__SWIG_2', s_arg1, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapParentIterator", ref=ans);
-  
-  reg.finalizer(ans@ref, delete_InfomapParentIterator);
-  ans
-  
-}
-
-attr(`InfomapParentIterator__SWIG_2`, 'returnType') = '_p_infomap__InfomapParentIterator'
-attr(`InfomapParentIterator__SWIG_2`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator__SWIG_2`) = c("SWIGFunction", class('InfomapParentIterator__SWIG_2'))
-
-# Start of InfomapParentIterator_Equal
-
-`InfomapParentIterator_Equal__SWIG_0` = function(self, s_arg2, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_arg2, "ExternalReference")) s_arg2 = slot(s_arg2,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_Equal__SWIG_0', self, s_arg2, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapParentIterator", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_Equal__SWIG_0`, 'returnType') = '_p_infomap__InfomapParentIterator'
-attr(`InfomapParentIterator_Equal__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapParentIterator', '_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_Equal__SWIG_0`) = c("SWIGFunction", class('InfomapParentIterator_Equal__SWIG_0'))
-
-# Start of new_InfomapParentIterator
-
-`InfomapParentIterator__SWIG_3` = function(s_arg1)
-{
-  if (inherits(s_arg1, "ExternalReference")) s_arg1 = slot(s_arg1,"ref"); 
-  ;ans = .Call('R_swig_new_InfomapParentIterator__SWIG_3', s_arg1, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapParentIterator", ref=ans);
-  
-  reg.finalizer(ans@ref, delete_InfomapParentIterator);
-  ans
-  
-}
-
-attr(`InfomapParentIterator__SWIG_3`, 'returnType') = '_p_infomap__InfomapParentIterator'
-attr(`InfomapParentIterator__SWIG_3`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator__SWIG_3`) = c("SWIGFunction", class('InfomapParentIterator__SWIG_3'))
-
 `InfomapParentIterator` <- function(...) {
   argtypes <- mapply(class, list(...));
   argv <- list(...);
   argc <- length(argtypes);
   f <- NULL;
-# dispatch functions 4
+# dispatch functions 2
   if (argc == 0) {
     f <- InfomapParentIterator__SWIG_0; 
   } else if (argc == 1) {
     if ( extends(argtypes[1], '_p_infomap__InfoNode') || is.null(argv[[1]]) ) {
       f <- InfomapParentIterator__SWIG_1; 
     }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') && length(argv[[1]]) == 1 ) {
-      f <- InfomapParentIterator__SWIG_2; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') && length(argv[[1]]) == 1 ) {
-      f <- InfomapParentIterator__SWIG_3; 
-    }
   };
   if (is.null(f)) {
     stop("cannot find overloaded function for InfomapParentIterator with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapParentIterator_Equal
-
-`InfomapParentIterator_Equal__SWIG_1` = function(self, s_arg2, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_arg2, "ExternalReference")) s_arg2 = slot(s_arg2,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_Equal__SWIG_1', self, s_arg2, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapParentIterator", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_Equal__SWIG_1`, 'returnType') = '_p_infomap__InfomapParentIterator'
-attr(`InfomapParentIterator_Equal__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapParentIterator', '_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_Equal__SWIG_1`) = c("SWIGFunction", class('InfomapParentIterator_Equal__SWIG_1'))
-
-`InfomapParentIterator_Equal` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 2) {
-    if (( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) && ( extends(argtypes[2], '_p_infomap__InfomapParentIterator') && length(argv[[2]]) == 1 )) {
-      f <- InfomapParentIterator_Equal__SWIG_0; 
-    }
-    else if (( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) && ( extends(argtypes[2], '_p_infomap__InfomapParentIterator') && length(argv[[2]]) == 1 )) {
-      f <- InfomapParentIterator_Equal__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapParentIterator_Equal with argtypes (",toString(argtypes),")");
   };
   f(...);
 }
@@ -13516,10 +10339,10 @@ class(`InfomapParentIterator_current__SWIG_1`) = c("SWIGFunction", class('Infoma
 # Dispatch function
 # Start of InfomapParentIterator___ref__
 
-`InfomapParentIterator___ref____SWIG_0` = function(self, .copy = FALSE)
+`InfomapParentIterator___ref__` = function(self, .copy = FALSE)
 {
   if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator___ref____SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
+  ;ans = .Call('R_swig_InfomapParentIterator___ref__', self, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
   else new("_p_infomap__InfoNode", ref=ans);
   
@@ -13527,71 +10350,16 @@ class(`InfomapParentIterator_current__SWIG_1`) = c("SWIGFunction", class('Infoma
   
 }
 
-attr(`InfomapParentIterator___ref____SWIG_0`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapParentIterator___ref____SWIG_0`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator___ref____SWIG_0`) = c("SWIGFunction", class('InfomapParentIterator___ref____SWIG_0'))
-
-# Start of InfomapParentIterator___ref__
-
-`InfomapParentIterator___ref____SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator___ref____SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator___ref____SWIG_1`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapParentIterator___ref____SWIG_1`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator___ref____SWIG_1`) = c("SWIGFunction", class('InfomapParentIterator___ref____SWIG_1'))
-
-`InfomapParentIterator___ref__` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator___ref____SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator___ref____SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapParentIterator___ref__ with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapParentIterator___deref__
-
-`InfomapParentIterator___deref____SWIG_0` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator___deref____SWIG_0', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator___deref____SWIG_0`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapParentIterator___deref____SWIG_0`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator___deref____SWIG_0`) = c("SWIGFunction", class('InfomapParentIterator___deref____SWIG_0'))
+attr(`InfomapParentIterator___ref__`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfomapParentIterator___ref__`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
+class(`InfomapParentIterator___ref__`) = c("SWIGFunction", class('InfomapParentIterator___ref__'))
 
 # Start of InfomapParentIterator___deref__
 
-`InfomapParentIterator___deref____SWIG_1` = function(self)
+`InfomapParentIterator___deref__` = function(self)
 {
   if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator___deref____SWIG_1', self, PACKAGE='infomap');
+  ;ans = .Call('R_swig_InfomapParentIterator___deref__', self, PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
   else new("_p_infomap__InfoNode", ref=ans);
   
@@ -13599,31 +10367,10 @@ class(`InfomapParentIterator___deref____SWIG_0`) = c("SWIGFunction", class('Info
   
 }
 
-attr(`InfomapParentIterator___deref____SWIG_1`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapParentIterator___deref____SWIG_1`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator___deref____SWIG_1`) = c("SWIGFunction", class('InfomapParentIterator___deref____SWIG_1'))
+attr(`InfomapParentIterator___deref__`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfomapParentIterator___deref__`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
+class(`InfomapParentIterator___deref__`) = c("SWIGFunction", class('InfomapParentIterator___deref__'))
 
-`InfomapParentIterator___deref__` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator___deref____SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator___deref____SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapParentIterator___deref__ with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
 # Start of InfomapParentIterator_EqualEqual
 
 `InfomapParentIterator_EqualEqual` = function(self, other, .copy = FALSE)
@@ -13722,6 +10469,19 @@ attr(`InfomapParentIterator_isEnd`, 'returnType') = 'logical'
 attr(`InfomapParentIterator_isEnd`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
 class(`InfomapParentIterator_isEnd`) = c("SWIGFunction", class('InfomapParentIterator_isEnd'))
 
+# Start of delete_InfomapParentIterator
+
+`delete_InfomapParentIterator` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_delete_InfomapParentIterator', self, PACKAGE='infomap');
+  
+}
+
+attr(`delete_InfomapParentIterator`, 'returnType') = 'void'
+attr(`delete_InfomapParentIterator`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
+class(`delete_InfomapParentIterator`) = c("SWIGFunction", class('delete_InfomapParentIterator'))
+
 # Start of InfomapParentIterator_data_set
 
 `InfomapParentIterator_data_set` = function(self, s_data)
@@ -13784,6 +10544,60 @@ class(`InfomapParentIterator_index_set`) = c("SWIGFunction", class('InfomapParen
 attr(`InfomapParentIterator_index_get`, 'returnType') = 'integer'
 attr(`InfomapParentIterator_index_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
 class(`InfomapParentIterator_index_get`) = c("SWIGFunction", class('InfomapParentIterator_index_get'))
+
+# Start of InfomapParentIterator_dirty_set
+
+`InfomapParentIterator_dirty_set` = function(self, s_dirty)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  s_dirty = as.logical(s_dirty);
+  ;.Call('R_swig_InfomapParentIterator_dirty_set', self, s_dirty, PACKAGE='infomap');
+  
+}
+
+attr(`InfomapParentIterator_dirty_set`, 'returnType') = 'void'
+attr(`InfomapParentIterator_dirty_set`, "inputTypes") = c('_p_infomap__InfomapParentIterator', 'logical')
+class(`InfomapParentIterator_dirty_set`) = c("SWIGFunction", class('InfomapParentIterator_dirty_set'))
+
+# Start of InfomapParentIterator_dirty_get
+
+`InfomapParentIterator_dirty_get` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapParentIterator_dirty_get', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapParentIterator_dirty_get`, 'returnType') = 'logical'
+attr(`InfomapParentIterator_dirty_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
+class(`InfomapParentIterator_dirty_get`) = c("SWIGFunction", class('InfomapParentIterator_dirty_get'))
+
+# Start of InfomapParentIterator_dangling_set
+
+`InfomapParentIterator_dangling_set` = function(self, s_dangling)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  s_dangling = as.logical(s_dangling);
+  ;.Call('R_swig_InfomapParentIterator_dangling_set', self, s_dangling, PACKAGE='infomap');
+  
+}
+
+attr(`InfomapParentIterator_dangling_set`, 'returnType') = 'void'
+attr(`InfomapParentIterator_dangling_set`, "inputTypes") = c('_p_infomap__InfomapParentIterator', 'logical')
+class(`InfomapParentIterator_dangling_set`) = c("SWIGFunction", class('InfomapParentIterator_dangling_set'))
+
+# Start of InfomapParentIterator_dangling_get
+
+`InfomapParentIterator_dangling_get` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapParentIterator_dangling_get', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapParentIterator_dangling_get`, 'returnType') = 'logical'
+attr(`InfomapParentIterator_dangling_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
+class(`InfomapParentIterator_dangling_get`) = c("SWIGFunction", class('InfomapParentIterator_dangling_get'))
 
 # Start of InfomapParentIterator_stateId_set
 
@@ -13881,254 +10695,6 @@ attr(`InfomapParentIterator_layerId_get`, 'returnType') = 'integer'
 attr(`InfomapParentIterator_layerId_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
 class(`InfomapParentIterator_layerId_get`) = c("SWIGFunction", class('InfomapParentIterator_layerId_get'))
 
-# Start of InfomapParentIterator_owner_set
-
-`InfomapParentIterator_owner_set` = function(self, s_owner)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_owner, "ExternalReference")) s_owner = slot(s_owner,"ref"); 
-  ;.Call('R_swig_InfomapParentIterator_owner_set', self, s_owner, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator_owner_set`, 'returnType') = 'void'
-attr(`InfomapParentIterator_owner_set`, "inputTypes") = c('_p_infomap__InfomapParentIterator', '_p_infomap__InfoNode')
-class(`InfomapParentIterator_owner_set`) = c("SWIGFunction", class('InfomapParentIterator_owner_set'))
-
-# Start of InfomapParentIterator_owner_get
-
-`InfomapParentIterator_owner_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_owner_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_owner_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapParentIterator_owner_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_owner_get`) = c("SWIGFunction", class('InfomapParentIterator_owner_get'))
-
-# Start of InfomapParentIterator_parent_set
-
-`InfomapParentIterator_parent_set` = function(self, s_parent)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_parent, "ExternalReference")) s_parent = slot(s_parent,"ref"); 
-  ;.Call('R_swig_InfomapParentIterator_parent_set', self, s_parent, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator_parent_set`, 'returnType') = 'void'
-attr(`InfomapParentIterator_parent_set`, "inputTypes") = c('_p_infomap__InfomapParentIterator', '_p_infomap__InfoNode')
-class(`InfomapParentIterator_parent_set`) = c("SWIGFunction", class('InfomapParentIterator_parent_set'))
-
-# Start of InfomapParentIterator_parent_get
-
-`InfomapParentIterator_parent_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_parent_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_parent_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapParentIterator_parent_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_parent_get`) = c("SWIGFunction", class('InfomapParentIterator_parent_get'))
-
-# Start of InfomapParentIterator_previous_set
-
-`InfomapParentIterator_previous_set` = function(self, s_previous)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_previous, "ExternalReference")) s_previous = slot(s_previous,"ref"); 
-  ;.Call('R_swig_InfomapParentIterator_previous_set', self, s_previous, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator_previous_set`, 'returnType') = 'void'
-attr(`InfomapParentIterator_previous_set`, "inputTypes") = c('_p_infomap__InfomapParentIterator', '_p_infomap__InfoNode')
-class(`InfomapParentIterator_previous_set`) = c("SWIGFunction", class('InfomapParentIterator_previous_set'))
-
-# Start of InfomapParentIterator_previous_get
-
-`InfomapParentIterator_previous_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_previous_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_previous_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapParentIterator_previous_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_previous_get`) = c("SWIGFunction", class('InfomapParentIterator_previous_get'))
-
-# Start of InfomapParentIterator__next_set
-
-`InfomapParentIterator__next_set` = function(self, s_next)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_next, "ExternalReference")) s_next = slot(s_next,"ref"); 
-  ;.Call('R_swig_InfomapParentIterator__next_set', self, s_next, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator__next_set`, 'returnType') = 'void'
-attr(`InfomapParentIterator__next_set`, "inputTypes") = c('_p_infomap__InfomapParentIterator', '_p_infomap__InfoNode')
-class(`InfomapParentIterator__next_set`) = c("SWIGFunction", class('InfomapParentIterator__next_set'))
-
-# Start of InfomapParentIterator__next_get
-
-`InfomapParentIterator__next_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator__next_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator__next_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapParentIterator__next_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator__next_get`) = c("SWIGFunction", class('InfomapParentIterator__next_get'))
-
-# Start of InfomapParentIterator_firstChild_set
-
-`InfomapParentIterator_firstChild_set` = function(self, s_firstChild)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_firstChild, "ExternalReference")) s_firstChild = slot(s_firstChild,"ref"); 
-  ;.Call('R_swig_InfomapParentIterator_firstChild_set', self, s_firstChild, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator_firstChild_set`, 'returnType') = 'void'
-attr(`InfomapParentIterator_firstChild_set`, "inputTypes") = c('_p_infomap__InfomapParentIterator', '_p_infomap__InfoNode')
-class(`InfomapParentIterator_firstChild_set`) = c("SWIGFunction", class('InfomapParentIterator_firstChild_set'))
-
-# Start of InfomapParentIterator_firstChild_get
-
-`InfomapParentIterator_firstChild_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_firstChild_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_firstChild_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapParentIterator_firstChild_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_firstChild_get`) = c("SWIGFunction", class('InfomapParentIterator_firstChild_get'))
-
-# Start of InfomapParentIterator_lastChild_set
-
-`InfomapParentIterator_lastChild_set` = function(self, s_lastChild)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_lastChild, "ExternalReference")) s_lastChild = slot(s_lastChild,"ref"); 
-  ;.Call('R_swig_InfomapParentIterator_lastChild_set', self, s_lastChild, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator_lastChild_set`, 'returnType') = 'void'
-attr(`InfomapParentIterator_lastChild_set`, "inputTypes") = c('_p_infomap__InfomapParentIterator', '_p_infomap__InfoNode')
-class(`InfomapParentIterator_lastChild_set`) = c("SWIGFunction", class('InfomapParentIterator_lastChild_set'))
-
-# Start of InfomapParentIterator_lastChild_get
-
-`InfomapParentIterator_lastChild_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_lastChild_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_lastChild_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapParentIterator_lastChild_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_lastChild_get`) = c("SWIGFunction", class('InfomapParentIterator_lastChild_get'))
-
-# Start of InfomapParentIterator_collapsedFirstChild_set
-
-`InfomapParentIterator_collapsedFirstChild_set` = function(self, s_collapsedFirstChild)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_collapsedFirstChild, "ExternalReference")) s_collapsedFirstChild = slot(s_collapsedFirstChild,"ref"); 
-  ;.Call('R_swig_InfomapParentIterator_collapsedFirstChild_set', self, s_collapsedFirstChild, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator_collapsedFirstChild_set`, 'returnType') = 'void'
-attr(`InfomapParentIterator_collapsedFirstChild_set`, "inputTypes") = c('_p_infomap__InfomapParentIterator', '_p_infomap__InfoNode')
-class(`InfomapParentIterator_collapsedFirstChild_set`) = c("SWIGFunction", class('InfomapParentIterator_collapsedFirstChild_set'))
-
-# Start of InfomapParentIterator_collapsedFirstChild_get
-
-`InfomapParentIterator_collapsedFirstChild_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_collapsedFirstChild_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_collapsedFirstChild_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapParentIterator_collapsedFirstChild_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_collapsedFirstChild_get`) = c("SWIGFunction", class('InfomapParentIterator_collapsedFirstChild_get'))
-
-# Start of InfomapParentIterator_collapsedLastChild_set
-
-`InfomapParentIterator_collapsedLastChild_set` = function(self, s_collapsedLastChild)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_collapsedLastChild, "ExternalReference")) s_collapsedLastChild = slot(s_collapsedLastChild,"ref"); 
-  ;.Call('R_swig_InfomapParentIterator_collapsedLastChild_set', self, s_collapsedLastChild, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator_collapsedLastChild_set`, 'returnType') = 'void'
-attr(`InfomapParentIterator_collapsedLastChild_set`, "inputTypes") = c('_p_infomap__InfomapParentIterator', '_p_infomap__InfoNode')
-class(`InfomapParentIterator_collapsedLastChild_set`) = c("SWIGFunction", class('InfomapParentIterator_collapsedLastChild_set'))
-
-# Start of InfomapParentIterator_collapsedLastChild_get
-
-`InfomapParentIterator_collapsedLastChild_get` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_collapsedLastChild_get', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_collapsedLastChild_get`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapParentIterator_collapsedLastChild_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_collapsedLastChild_get`) = c("SWIGFunction", class('InfomapParentIterator_collapsedLastChild_get'))
-
 # Start of InfomapParentIterator_codelength_set
 
 `InfomapParentIterator_codelength_set` = function(self, s_codelength)
@@ -14155,33 +10721,6 @@ class(`InfomapParentIterator_codelength_set`) = c("SWIGFunction", class('Infomap
 attr(`InfomapParentIterator_codelength_get`, 'returnType') = 'numeric'
 attr(`InfomapParentIterator_codelength_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
 class(`InfomapParentIterator_codelength_get`) = c("SWIGFunction", class('InfomapParentIterator_codelength_get'))
-
-# Start of InfomapParentIterator_dirty_set
-
-`InfomapParentIterator_dirty_set` = function(self, s_dirty)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  s_dirty = as.logical(s_dirty);
-  ;.Call('R_swig_InfomapParentIterator_dirty_set', self, s_dirty, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator_dirty_set`, 'returnType') = 'void'
-attr(`InfomapParentIterator_dirty_set`, "inputTypes") = c('_p_infomap__InfomapParentIterator', 'logical')
-class(`InfomapParentIterator_dirty_set`) = c("SWIGFunction", class('InfomapParentIterator_dirty_set'))
-
-# Start of InfomapParentIterator_dirty_get
-
-`InfomapParentIterator_dirty_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapParentIterator_dirty_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator_dirty_get`, 'returnType') = 'logical'
-attr(`InfomapParentIterator_dirty_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_dirty_get`) = c("SWIGFunction", class('InfomapParentIterator_dirty_get'))
 
 # Start of InfomapParentIterator_getMetaData
 
@@ -14237,147 +10776,6 @@ class(`InfomapParentIterator_getMetaData__SWIG_1`) = c("SWIGFunction", class('In
 }
 
 # Dispatch function
-# Start of InfomapParentIterator_getInfomap
-
-`InfomapParentIterator_getInfomap__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_getInfomap__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapBase", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_getInfomap__SWIG_0`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfomapParentIterator_getInfomap__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_getInfomap__SWIG_0`) = c("SWIGFunction", class('InfomapParentIterator_getInfomap__SWIG_0'))
-
-# Start of InfomapParentIterator_getInfomap
-
-`InfomapParentIterator_getInfomap__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_getInfomap__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapBase", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_getInfomap__SWIG_1`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfomapParentIterator_getInfomap__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_getInfomap__SWIG_1`) = c("SWIGFunction", class('InfomapParentIterator_getInfomap__SWIG_1'))
-
-`InfomapParentIterator_getInfomap` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator_getInfomap__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator_getInfomap__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapParentIterator_getInfomap with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapParentIterator_setInfomap
-
-`InfomapParentIterator_setInfomap` = function(self, s_arg2, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_arg2, "ExternalReference")) s_arg2 = slot(s_arg2,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_setInfomap', self, s_arg2, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapBase", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_setInfomap`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfomapParentIterator_setInfomap`, "inputTypes") = c('_p_infomap__InfomapParentIterator', '_p_infomap__InfomapBase')
-class(`InfomapParentIterator_setInfomap`) = c("SWIGFunction", class('InfomapParentIterator_setInfomap'))
-
-# Start of InfomapParentIterator_getInfomapRoot
-
-`InfomapParentIterator_getInfomapRoot__SWIG_0` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_getInfomapRoot__SWIG_0', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_getInfomapRoot__SWIG_0`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapParentIterator_getInfomapRoot__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_getInfomapRoot__SWIG_0`) = c("SWIGFunction", class('InfomapParentIterator_getInfomapRoot__SWIG_0'))
-
-# Start of InfomapParentIterator_getInfomapRoot
-
-`InfomapParentIterator_getInfomapRoot__SWIG_1` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_getInfomapRoot__SWIG_1', self, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoNode", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_getInfomapRoot__SWIG_1`, 'returnType') = '_p_infomap__InfoNode'
-attr(`InfomapParentIterator_getInfomapRoot__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_getInfomapRoot__SWIG_1`) = c("SWIGFunction", class('InfomapParentIterator_getInfomapRoot__SWIG_1'))
-
-`InfomapParentIterator_getInfomapRoot` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator_getInfomapRoot__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator_getInfomapRoot__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapParentIterator_getInfomapRoot with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapParentIterator_disposeInfomap
-
-`InfomapParentIterator_disposeInfomap` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapParentIterator_disposeInfomap', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator_disposeInfomap`, 'returnType') = 'logical'
-attr(`InfomapParentIterator_disposeInfomap`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_disposeInfomap`) = c("SWIGFunction", class('InfomapParentIterator_disposeInfomap'))
-
 # Start of InfomapParentIterator_numPhysicalNodes
 
 `InfomapParentIterator_numPhysicalNodes` = function(self, .copy = FALSE)
@@ -14390,760 +10788,6 @@ class(`InfomapParentIterator_disposeInfomap`) = c("SWIGFunction", class('Infomap
 attr(`InfomapParentIterator_numPhysicalNodes`, 'returnType') = 'integer'
 attr(`InfomapParentIterator_numPhysicalNodes`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
 class(`InfomapParentIterator_numPhysicalNodes`) = c("SWIGFunction", class('InfomapParentIterator_numPhysicalNodes'))
-
-# Start of InfomapParentIterator_begin
-
-`InfomapParentIterator_begin__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_begin__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_begin__SWIG_0`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_p_t'
-attr(`InfomapParentIterator_begin__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_begin__SWIG_0`) = c("SWIGFunction", class('InfomapParentIterator_begin__SWIG_0'))
-
-# Start of InfomapParentIterator_begin
-
-`InfomapParentIterator_begin__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_begin__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_const_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_begin__SWIG_1`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_const_p_t'
-attr(`InfomapParentIterator_begin__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_begin__SWIG_1`) = c("SWIGFunction", class('InfomapParentIterator_begin__SWIG_1'))
-
-`InfomapParentIterator_begin` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator_begin__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator_begin__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapParentIterator_begin with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapParentIterator_end
-
-`InfomapParentIterator_end__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_end__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_end__SWIG_0`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_p_t'
-attr(`InfomapParentIterator_end__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_end__SWIG_0`) = c("SWIGFunction", class('InfomapParentIterator_end__SWIG_0'))
-
-# Start of InfomapParentIterator_end
-
-`InfomapParentIterator_end__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_end__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_const_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_end__SWIG_1`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_const_p_t'
-attr(`InfomapParentIterator_end__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_end__SWIG_1`) = c("SWIGFunction", class('InfomapParentIterator_end__SWIG_1'))
-
-`InfomapParentIterator_end` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator_end__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator_end__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapParentIterator_end with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapParentIterator_begin_child
-
-`InfomapParentIterator_begin_child__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_begin_child__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_begin_child__SWIG_0`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_p_t'
-attr(`InfomapParentIterator_begin_child__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_begin_child__SWIG_0`) = c("SWIGFunction", class('InfomapParentIterator_begin_child__SWIG_0'))
-
-# Start of InfomapParentIterator_begin_child
-
-`InfomapParentIterator_begin_child__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_begin_child__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_const_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_begin_child__SWIG_1`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_const_p_t'
-attr(`InfomapParentIterator_begin_child__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_begin_child__SWIG_1`) = c("SWIGFunction", class('InfomapParentIterator_begin_child__SWIG_1'))
-
-`InfomapParentIterator_begin_child` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator_begin_child__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator_begin_child__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapParentIterator_begin_child with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapParentIterator_end_child
-
-`InfomapParentIterator_end_child__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_end_child__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_end_child__SWIG_0`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_p_t'
-attr(`InfomapParentIterator_end_child__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_end_child__SWIG_0`) = c("SWIGFunction", class('InfomapParentIterator_end_child__SWIG_0'))
-
-# Start of InfomapParentIterator_end_child
-
-`InfomapParentIterator_end_child__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_end_child__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_ChildIteratorT_infomap__InfoNode_const_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_end_child__SWIG_1`, 'returnType') = '_p_ChildIteratorT_infomap__InfoNode_const_p_t'
-attr(`InfomapParentIterator_end_child__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_end_child__SWIG_1`) = c("SWIGFunction", class('InfomapParentIterator_end_child__SWIG_1'))
-
-`InfomapParentIterator_end_child` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator_end_child__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator_end_child__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapParentIterator_end_child with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapParentIterator_children
-
-`InfomapParentIterator_children__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_children__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_ChildIteratorT_infomap__InfoNode_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_children__SWIG_0`, 'returnType') = '_p_IterWrapperT_ChildIteratorT_infomap__InfoNode_p_t_t'
-attr(`InfomapParentIterator_children__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_children__SWIG_0`) = c("SWIGFunction", class('InfomapParentIterator_children__SWIG_0'))
-
-# Start of InfomapParentIterator_children
-
-`InfomapParentIterator_children__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_children__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_ChildIteratorT_infomap__InfoNode_const_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_children__SWIG_1`, 'returnType') = '_p_IterWrapperT_ChildIteratorT_infomap__InfoNode_const_p_t_t'
-attr(`InfomapParentIterator_children__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_children__SWIG_1`) = c("SWIGFunction", class('InfomapParentIterator_children__SWIG_1'))
-
-`InfomapParentIterator_children` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator_children__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator_children__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapParentIterator_children with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapParentIterator_infomap_children
-
-`InfomapParentIterator_infomap_children__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_infomap_children__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_InfomapChildIteratorT_infomap__InfoNode_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_infomap_children__SWIG_0`, 'returnType') = '_p_IterWrapperT_InfomapChildIteratorT_infomap__InfoNode_p_t_t'
-attr(`InfomapParentIterator_infomap_children__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_infomap_children__SWIG_0`) = c("SWIGFunction", class('InfomapParentIterator_infomap_children__SWIG_0'))
-
-# Start of InfomapParentIterator_infomap_children
-
-`InfomapParentIterator_infomap_children__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_infomap_children__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_InfomapChildIteratorT_infomap__InfoNode_const_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_infomap_children__SWIG_1`, 'returnType') = '_p_IterWrapperT_InfomapChildIteratorT_infomap__InfoNode_const_p_t_t'
-attr(`InfomapParentIterator_infomap_children__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_infomap_children__SWIG_1`) = c("SWIGFunction", class('InfomapParentIterator_infomap_children__SWIG_1'))
-
-`InfomapParentIterator_infomap_children` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator_infomap_children__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator_infomap_children__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapParentIterator_infomap_children with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapParentIterator_begin_post_depth_first
-
-`InfomapParentIterator_begin_post_depth_first` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_begin_post_depth_first', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_DepthFirstIteratorT_infomap__InfoNode_p_false_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_begin_post_depth_first`, 'returnType') = '_p_DepthFirstIteratorT_infomap__InfoNode_p_false_t'
-attr(`InfomapParentIterator_begin_post_depth_first`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_begin_post_depth_first`) = c("SWIGFunction", class('InfomapParentIterator_begin_post_depth_first'))
-
-# Start of InfomapParentIterator_begin_leaf_nodes
-
-`InfomapParentIterator_begin_leaf_nodes` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_begin_leaf_nodes', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_LeafNodeIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_begin_leaf_nodes`, 'returnType') = '_p_LeafNodeIteratorT_infomap__InfoNode_p_t'
-attr(`InfomapParentIterator_begin_leaf_nodes`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_begin_leaf_nodes`) = c("SWIGFunction", class('InfomapParentIterator_begin_leaf_nodes'))
-
-# Start of InfomapParentIterator_begin_leaf_modules
-
-`InfomapParentIterator_begin_leaf_modules` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_begin_leaf_modules', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_LeafModuleIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_begin_leaf_modules`, 'returnType') = '_p_LeafModuleIteratorT_infomap__InfoNode_p_t'
-attr(`InfomapParentIterator_begin_leaf_modules`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_begin_leaf_modules`) = c("SWIGFunction", class('InfomapParentIterator_begin_leaf_modules'))
-
-# Start of InfomapParentIterator_begin_tree
-
-`InfomapParentIterator_begin_tree__SWIG_0` = function(self, maxClusterLevel, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  maxClusterLevel = as.integer(maxClusterLevel);
-  
-  if(length(maxClusterLevel) > 1) {
-    warning("using only the first element of maxClusterLevel");
-  };
-  
-  ;ans = .Call('R_swig_InfomapParentIterator_begin_tree__SWIG_0', self, maxClusterLevel, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_TreeIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_begin_tree__SWIG_0`, 'returnType') = '_p_TreeIteratorT_infomap__InfoNode_p_t'
-attr(`InfomapParentIterator_begin_tree__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapParentIterator', 'integer')
-class(`InfomapParentIterator_begin_tree__SWIG_0`) = c("SWIGFunction", class('InfomapParentIterator_begin_tree__SWIG_0'))
-
-# Start of InfomapParentIterator_begin_tree
-
-`InfomapParentIterator_begin_tree__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_begin_tree__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_TreeIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_begin_tree__SWIG_1`, 'returnType') = '_p_TreeIteratorT_infomap__InfoNode_p_t'
-attr(`InfomapParentIterator_begin_tree__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_begin_tree__SWIG_1`) = c("SWIGFunction", class('InfomapParentIterator_begin_tree__SWIG_1'))
-
-# Start of InfomapParentIterator_begin_tree
-
-`InfomapParentIterator_begin_tree__SWIG_2` = function(self, maxClusterLevel, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  maxClusterLevel = as.integer(maxClusterLevel);
-  
-  if(length(maxClusterLevel) > 1) {
-    warning("using only the first element of maxClusterLevel");
-  };
-  
-  ;ans = .Call('R_swig_InfomapParentIterator_begin_tree__SWIG_2', self, maxClusterLevel, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_TreeIteratorT_infomap__InfoNode_const_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_begin_tree__SWIG_2`, 'returnType') = '_p_TreeIteratorT_infomap__InfoNode_const_p_t'
-attr(`InfomapParentIterator_begin_tree__SWIG_2`, "inputTypes") = c('_p_infomap__InfomapParentIterator', 'integer')
-class(`InfomapParentIterator_begin_tree__SWIG_2`) = c("SWIGFunction", class('InfomapParentIterator_begin_tree__SWIG_2'))
-
-# Start of InfomapParentIterator_begin_tree
-
-`InfomapParentIterator_begin_tree__SWIG_3` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_begin_tree__SWIG_3', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_TreeIteratorT_infomap__InfoNode_const_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_begin_tree__SWIG_3`, 'returnType') = '_p_TreeIteratorT_infomap__InfoNode_const_p_t'
-attr(`InfomapParentIterator_begin_tree__SWIG_3`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_begin_tree__SWIG_3`) = c("SWIGFunction", class('InfomapParentIterator_begin_tree__SWIG_3'))
-
-`InfomapParentIterator_begin_tree` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 4
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator_begin_tree__SWIG_1; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator_begin_tree__SWIG_3; 
-    }
-  } else if (argc == 2) {
-    if (( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 )) {
-      f <- InfomapParentIterator_begin_tree__SWIG_0; 
-    }
-    else if (( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 )) {
-      f <- InfomapParentIterator_begin_tree__SWIG_2; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapParentIterator_begin_tree with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapParentIterator_end_tree
-
-`InfomapParentIterator_end_tree__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_end_tree__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_TreeIteratorT_infomap__InfoNode_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_end_tree__SWIG_0`, 'returnType') = '_p_TreeIteratorT_infomap__InfoNode_p_t'
-attr(`InfomapParentIterator_end_tree__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_end_tree__SWIG_0`) = c("SWIGFunction", class('InfomapParentIterator_end_tree__SWIG_0'))
-
-# Start of InfomapParentIterator_end_tree
-
-`InfomapParentIterator_end_tree__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_end_tree__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_TreeIteratorT_infomap__InfoNode_const_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_end_tree__SWIG_1`, 'returnType') = '_p_TreeIteratorT_infomap__InfoNode_const_p_t'
-attr(`InfomapParentIterator_end_tree__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_end_tree__SWIG_1`) = c("SWIGFunction", class('InfomapParentIterator_end_tree__SWIG_1'))
-
-`InfomapParentIterator_end_tree` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator_end_tree__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator_end_tree__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapParentIterator_end_tree with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapParentIterator_infomapTree
-
-`InfomapParentIterator_infomapTree__SWIG_0` = function(self, maxClusterLevel, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  maxClusterLevel = as.integer(maxClusterLevel);
-  
-  if(length(maxClusterLevel) > 1) {
-    warning("using only the first element of maxClusterLevel");
-  };
-  
-  ;ans = .Call('R_swig_InfomapParentIterator_infomapTree__SWIG_0', self, maxClusterLevel, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_infomapTree__SWIG_0`, 'returnType') = '_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_p_t_t'
-attr(`InfomapParentIterator_infomapTree__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapParentIterator', 'integer')
-class(`InfomapParentIterator_infomapTree__SWIG_0`) = c("SWIGFunction", class('InfomapParentIterator_infomapTree__SWIG_0'))
-
-# Start of InfomapParentIterator_infomapTree
-
-`InfomapParentIterator_infomapTree__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_infomapTree__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_infomapTree__SWIG_1`, 'returnType') = '_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_p_t_t'
-attr(`InfomapParentIterator_infomapTree__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_infomapTree__SWIG_1`) = c("SWIGFunction", class('InfomapParentIterator_infomapTree__SWIG_1'))
-
-# Start of InfomapParentIterator_infomapTree
-
-`InfomapParentIterator_infomapTree__SWIG_2` = function(self, maxClusterLevel, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  maxClusterLevel = as.integer(maxClusterLevel);
-  
-  if(length(maxClusterLevel) > 1) {
-    warning("using only the first element of maxClusterLevel");
-  };
-  
-  ;ans = .Call('R_swig_InfomapParentIterator_infomapTree__SWIG_2', self, maxClusterLevel, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_const_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_infomapTree__SWIG_2`, 'returnType') = '_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_const_p_t_t'
-attr(`InfomapParentIterator_infomapTree__SWIG_2`, "inputTypes") = c('_p_infomap__InfomapParentIterator', 'integer')
-class(`InfomapParentIterator_infomapTree__SWIG_2`) = c("SWIGFunction", class('InfomapParentIterator_infomapTree__SWIG_2'))
-
-# Start of InfomapParentIterator_infomapTree
-
-`InfomapParentIterator_infomapTree__SWIG_3` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_infomapTree__SWIG_3', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_const_p_t_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_infomapTree__SWIG_3`, 'returnType') = '_p_IterWrapperT_TreeIteratorT_infomap__InfoNode_const_p_t_t'
-attr(`InfomapParentIterator_infomapTree__SWIG_3`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_infomapTree__SWIG_3`) = c("SWIGFunction", class('InfomapParentIterator_infomapTree__SWIG_3'))
-
-`InfomapParentIterator_infomapTree` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 4
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator_infomapTree__SWIG_1; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
-      f <- InfomapParentIterator_infomapTree__SWIG_3; 
-    }
-  } else if (argc == 2) {
-    if (( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 )) {
-      f <- InfomapParentIterator_infomapTree__SWIG_0; 
-    }
-    else if (( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 )) {
-      f <- InfomapParentIterator_infomapTree__SWIG_2; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapParentIterator_infomapTree with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapParentIterator_begin_outEdge
-
-`InfomapParentIterator_begin_outEdge` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_begin_outEdge', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoEdge", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_begin_outEdge`, 'returnType') = '_p_infomap__InfoEdge'
-attr(`InfomapParentIterator_begin_outEdge`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_begin_outEdge`) = c("SWIGFunction", class('InfomapParentIterator_begin_outEdge'))
-
-# Start of InfomapParentIterator_end_outEdge
-
-`InfomapParentIterator_end_outEdge` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_end_outEdge', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoEdge", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_end_outEdge`, 'returnType') = '_p_infomap__InfoEdge'
-attr(`InfomapParentIterator_end_outEdge`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_end_outEdge`) = c("SWIGFunction", class('InfomapParentIterator_end_outEdge'))
-
-# Start of InfomapParentIterator_begin_inEdge
-
-`InfomapParentIterator_begin_inEdge` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_begin_inEdge', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoEdge", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_begin_inEdge`, 'returnType') = '_p_infomap__InfoEdge'
-attr(`InfomapParentIterator_begin_inEdge`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_begin_inEdge`) = c("SWIGFunction", class('InfomapParentIterator_begin_inEdge'))
-
-# Start of InfomapParentIterator_end_inEdge
-
-`InfomapParentIterator_end_inEdge` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_end_inEdge', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfoEdge", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_end_inEdge`, 'returnType') = '_p_infomap__InfoEdge'
-attr(`InfomapParentIterator_end_inEdge`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_end_inEdge`) = c("SWIGFunction", class('InfomapParentIterator_end_inEdge'))
-
-# Start of InfomapParentIterator_outEdges
-
-`InfomapParentIterator_outEdges` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_outEdges', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_infomap__InfoEdge_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_outEdges`, 'returnType') = '_p_IterWrapperT_infomap__InfoEdge_p_t'
-attr(`InfomapParentIterator_outEdges`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_outEdges`) = c("SWIGFunction", class('InfomapParentIterator_outEdges'))
-
-# Start of InfomapParentIterator_inEdges
-
-`InfomapParentIterator_inEdges` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapParentIterator_inEdges', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_IterWrapperT_infomap__InfoEdge_p_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapParentIterator_inEdges`, 'returnType') = '_p_IterWrapperT_infomap__InfoEdge_p_t'
-attr(`InfomapParentIterator_inEdges`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_inEdges`) = c("SWIGFunction", class('InfomapParentIterator_inEdges'))
 
 # Start of InfomapParentIterator_childDegree
 
@@ -15340,19 +10984,6 @@ attr(`InfomapParentIterator_calculatePath`, 'returnType') = 'integer'
 attr(`InfomapParentIterator_calculatePath`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
 class(`InfomapParentIterator_calculatePath`) = c("SWIGFunction", class('InfomapParentIterator_calculatePath'))
 
-# Start of InfomapParentIterator_infomapChildDegree
-
-`InfomapParentIterator_infomapChildDegree` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapParentIterator_infomapChildDegree', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator_infomapChildDegree`, 'returnType') = 'integer'
-attr(`InfomapParentIterator_infomapChildDegree`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_infomapChildDegree`) = c("SWIGFunction", class('InfomapParentIterator_infomapChildDegree'))
-
 # Start of InfomapParentIterator_id
 
 `InfomapParentIterator_id` = function(self, .copy = FALSE)
@@ -15454,25 +11085,6 @@ attr(`InfomapParentIterator_expandChildren`, 'returnType') = 'integer'
 attr(`InfomapParentIterator_expandChildren`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
 class(`InfomapParentIterator_expandChildren`) = c("SWIGFunction", class('InfomapParentIterator_expandChildren'))
 
-# Start of InfomapParentIterator_setChildDegree
-
-`InfomapParentIterator_setChildDegree` = function(self, value)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  value = as.integer(value);
-  
-  if(length(value) > 1) {
-    warning("using only the first element of value");
-  };
-  
-  ;.Call('R_swig_InfomapParentIterator_setChildDegree', self, value, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator_setChildDegree`, 'returnType') = 'void'
-attr(`InfomapParentIterator_setChildDegree`, "inputTypes") = c('_p_infomap__InfomapParentIterator', 'integer')
-class(`InfomapParentIterator_setChildDegree`) = c("SWIGFunction", class('InfomapParentIterator_setChildDegree'))
-
 # Start of InfomapParentIterator_setNumLeafNodes
 
 `InfomapParentIterator_setNumLeafNodes` = function(self, value)
@@ -15491,33 +11103,6 @@ class(`InfomapParentIterator_setChildDegree`) = c("SWIGFunction", class('Infomap
 attr(`InfomapParentIterator_setNumLeafNodes`, 'returnType') = 'void'
 attr(`InfomapParentIterator_setNumLeafNodes`, "inputTypes") = c('_p_infomap__InfomapParentIterator', 'integer')
 class(`InfomapParentIterator_setNumLeafNodes`) = c("SWIGFunction", class('InfomapParentIterator_setNumLeafNodes'))
-
-# Start of InfomapParentIterator_addChild
-
-`InfomapParentIterator_addChild` = function(self, child)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(child, "ExternalReference")) child = slot(child,"ref"); 
-  ;.Call('R_swig_InfomapParentIterator_addChild', self, child, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator_addChild`, 'returnType') = 'void'
-attr(`InfomapParentIterator_addChild`, "inputTypes") = c('_p_infomap__InfomapParentIterator', '_p_infomap__InfoNode')
-class(`InfomapParentIterator_addChild`) = c("SWIGFunction", class('InfomapParentIterator_addChild'))
-
-# Start of InfomapParentIterator_releaseChildren
-
-`InfomapParentIterator_releaseChildren` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapParentIterator_releaseChildren', self, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator_releaseChildren`, 'returnType') = 'void'
-attr(`InfomapParentIterator_releaseChildren`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_releaseChildren`) = c("SWIGFunction", class('InfomapParentIterator_releaseChildren'))
 
 # Start of InfomapParentIterator_replaceChildrenWithOneNode
 
@@ -15549,19 +11134,6 @@ attr(`InfomapParentIterator_replaceWithChildren`, 'returnType') = 'integer'
 attr(`InfomapParentIterator_replaceWithChildren`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
 class(`InfomapParentIterator_replaceWithChildren`) = c("SWIGFunction", class('InfomapParentIterator_replaceWithChildren'))
 
-# Start of InfomapParentIterator_replaceWithChildrenDebug
-
-`InfomapParentIterator_replaceWithChildrenDebug` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapParentIterator_replaceWithChildrenDebug', self, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator_replaceWithChildrenDebug`, 'returnType') = 'void'
-attr(`InfomapParentIterator_replaceWithChildrenDebug`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_replaceWithChildrenDebug`) = c("SWIGFunction", class('InfomapParentIterator_replaceWithChildrenDebug'))
-
 # Start of InfomapParentIterator_replaceChildrenWithGrandChildren
 
 `InfomapParentIterator_replaceChildrenWithGrandChildren` = function(self, .copy = FALSE)
@@ -15574,33 +11146,6 @@ class(`InfomapParentIterator_replaceWithChildrenDebug`) = c("SWIGFunction", clas
 attr(`InfomapParentIterator_replaceChildrenWithGrandChildren`, 'returnType') = 'integer'
 attr(`InfomapParentIterator_replaceChildrenWithGrandChildren`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
 class(`InfomapParentIterator_replaceChildrenWithGrandChildren`) = c("SWIGFunction", class('InfomapParentIterator_replaceChildrenWithGrandChildren'))
-
-# Start of InfomapParentIterator_replaceChildrenWithGrandChildrenDebug
-
-`InfomapParentIterator_replaceChildrenWithGrandChildrenDebug` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapParentIterator_replaceChildrenWithGrandChildrenDebug', self, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator_replaceChildrenWithGrandChildrenDebug`, 'returnType') = 'void'
-attr(`InfomapParentIterator_replaceChildrenWithGrandChildrenDebug`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
-class(`InfomapParentIterator_replaceChildrenWithGrandChildrenDebug`) = c("SWIGFunction", class('InfomapParentIterator_replaceChildrenWithGrandChildrenDebug'))
-
-# Start of InfomapParentIterator_remove
-
-`InfomapParentIterator_remove` = function(self, removeChildren)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  removeChildren = as.logical(removeChildren);
-  ;.Call('R_swig_InfomapParentIterator_remove', self, removeChildren, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapParentIterator_remove`, 'returnType') = 'void'
-attr(`InfomapParentIterator_remove`, "inputTypes") = c('_p_infomap__InfomapParentIterator', 'logical')
-class(`InfomapParentIterator_remove`) = c("SWIGFunction", class('InfomapParentIterator_remove'))
 
 # Start of InfomapParentIterator_deleteChildren
 
@@ -15655,12 +11200,263 @@ attr(`InfomapParentIterator_addOutEdge`, 'returnType') = 'void'
 attr(`InfomapParentIterator_addOutEdge`, "inputTypes") = c('_p_infomap__InfomapParentIterator', '_p_infomap__InfoNode', 'numeric')
 class(`InfomapParentIterator_addOutEdge`) = c("SWIGFunction", class('InfomapParentIterator_addOutEdge'))
 
+# Start of InfomapParentIterator_stateNodes_get
+
+`InfomapParentIterator_stateNodes_get` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapParentIterator_stateNodes_get', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapParentIterator_stateNodes_get`, 'returnType') = 'integer'
+attr(`InfomapParentIterator_stateNodes_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
+class(`InfomapParentIterator_stateNodes_get`) = c("SWIGFunction", class('InfomapParentIterator_stateNodes_get'))
+
+# Start of InfomapParentIterator_owner_get
+
+`InfomapParentIterator_owner_get` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfomapParentIterator_owner_get', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapParentIterator_owner_get`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfomapParentIterator_owner_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
+class(`InfomapParentIterator_owner_get`) = c("SWIGFunction", class('InfomapParentIterator_owner_get'))
+
+# Start of InfomapParentIterator_parent_get
+
+`InfomapParentIterator_parent_get` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfomapParentIterator_parent_get', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapParentIterator_parent_get`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfomapParentIterator_parent_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
+class(`InfomapParentIterator_parent_get`) = c("SWIGFunction", class('InfomapParentIterator_parent_get'))
+
+# Start of InfomapParentIterator_previous_get
+
+`InfomapParentIterator_previous_get` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfomapParentIterator_previous_get', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapParentIterator_previous_get`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfomapParentIterator_previous_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
+class(`InfomapParentIterator_previous_get`) = c("SWIGFunction", class('InfomapParentIterator_previous_get'))
+
+# Start of InfomapParentIterator__next_get
+
+`InfomapParentIterator__next_get` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfomapParentIterator__next_get', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapParentIterator__next_get`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfomapParentIterator__next_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
+class(`InfomapParentIterator__next_get`) = c("SWIGFunction", class('InfomapParentIterator__next_get'))
+
+# Start of InfomapParentIterator_firstChild_get
+
+`InfomapParentIterator_firstChild_get` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfomapParentIterator_firstChild_get', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapParentIterator_firstChild_get`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfomapParentIterator_firstChild_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
+class(`InfomapParentIterator_firstChild_get`) = c("SWIGFunction", class('InfomapParentIterator_firstChild_get'))
+
+# Start of InfomapParentIterator_lastChild_get
+
+`InfomapParentIterator_lastChild_get` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfomapParentIterator_lastChild_get', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapParentIterator_lastChild_get`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfomapParentIterator_lastChild_get`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
+class(`InfomapParentIterator_lastChild_get`) = c("SWIGFunction", class('InfomapParentIterator_lastChild_get'))
+
+# Start of InfomapParentIterator_infomapChildDegree
+
+`InfomapParentIterator_infomapChildDegree` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapParentIterator_infomapChildDegree', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapParentIterator_infomapChildDegree`, 'returnType') = 'integer'
+attr(`InfomapParentIterator_infomapChildDegree`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
+class(`InfomapParentIterator_infomapChildDegree`) = c("SWIGFunction", class('InfomapParentIterator_infomapChildDegree'))
+
+# Start of InfomapParentIterator_disposeInfomap
+
+`InfomapParentIterator_disposeInfomap` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapParentIterator_disposeInfomap', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapParentIterator_disposeInfomap`, 'returnType') = 'logical'
+attr(`InfomapParentIterator_disposeInfomap`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
+class(`InfomapParentIterator_disposeInfomap`) = c("SWIGFunction", class('InfomapParentIterator_disposeInfomap'))
+
+# Start of InfomapParentIterator_getInfomapRoot
+
+`InfomapParentIterator_getInfomapRoot__SWIG_0` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfomapParentIterator_getInfomapRoot__SWIG_0', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapParentIterator_getInfomapRoot__SWIG_0`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfomapParentIterator_getInfomapRoot__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
+class(`InfomapParentIterator_getInfomapRoot__SWIG_0`) = c("SWIGFunction", class('InfomapParentIterator_getInfomapRoot__SWIG_0'))
+
+# Start of InfomapParentIterator_getInfomapRoot
+
+`InfomapParentIterator_getInfomapRoot__SWIG_1` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfomapParentIterator_getInfomapRoot__SWIG_1', self, PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfoNode", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapParentIterator_getInfomapRoot__SWIG_1`, 'returnType') = '_p_infomap__InfoNode'
+attr(`InfomapParentIterator_getInfomapRoot__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
+class(`InfomapParentIterator_getInfomapRoot__SWIG_1`) = c("SWIGFunction", class('InfomapParentIterator_getInfomapRoot__SWIG_1'))
+
+`InfomapParentIterator_getInfomapRoot` <- function(...) {
+  argtypes <- mapply(class, list(...));
+  argv <- list(...);
+  argc <- length(argtypes);
+  f <- NULL;
+# dispatch functions 2
+  if (argc == 1) {
+    if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
+      f <- InfomapParentIterator_getInfomapRoot__SWIG_0; 
+    }
+    else if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
+      f <- InfomapParentIterator_getInfomapRoot__SWIG_1; 
+    }
+  };
+  if (is.null(f)) {
+    stop("cannot find overloaded function for InfomapParentIterator_getInfomapRoot with argtypes (",toString(argtypes),")");
+  };
+  f(...);
+}
+
+# Dispatch function
+# Start of InfomapParentIterator_getInfomap
+
+`InfomapParentIterator_getInfomap__SWIG_0` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfomapParentIterator_getInfomap__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfomapBase", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapParentIterator_getInfomap__SWIG_0`, 'returnType') = '_p_infomap__InfomapBase'
+attr(`InfomapParentIterator_getInfomap__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
+class(`InfomapParentIterator_getInfomap__SWIG_0`) = c("SWIGFunction", class('InfomapParentIterator_getInfomap__SWIG_0'))
+
+# Start of InfomapParentIterator_getInfomap
+
+`InfomapParentIterator_getInfomap__SWIG_1` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfomapParentIterator_getInfomap__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfomapBase", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapParentIterator_getInfomap__SWIG_1`, 'returnType') = '_p_infomap__InfomapBase'
+attr(`InfomapParentIterator_getInfomap__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapParentIterator')
+class(`InfomapParentIterator_getInfomap__SWIG_1`) = c("SWIGFunction", class('InfomapParentIterator_getInfomap__SWIG_1'))
+
+`InfomapParentIterator_getInfomap` <- function(...) {
+  argtypes <- mapply(class, list(...));
+  argv <- list(...);
+  argc <- length(argtypes);
+  f <- NULL;
+# dispatch functions 2
+  if (argc == 1) {
+    if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
+      f <- InfomapParentIterator_getInfomap__SWIG_0; 
+    }
+    else if ( extends(argtypes[1], '_p_infomap__InfomapParentIterator') || is.null(argv[[1]]) ) {
+      f <- InfomapParentIterator_getInfomap__SWIG_1; 
+    }
+  };
+  if (is.null(f)) {
+    stop("cannot find overloaded function for InfomapParentIterator_getInfomap with argtypes (",toString(argtypes),")");
+  };
+  f(...);
+}
+
+# Dispatch function
 # Start of accessor method for infomap::InfomapParentIterator
 setMethod('$', '_p_infomap__InfomapParentIterator', function(x, name)
 
 {
-  accessorFuns = list('Equal' = InfomapParentIterator_Equal, 'current' = InfomapParentIterator_current, '__ref__' = InfomapParentIterator___ref__, '__deref__' = InfomapParentIterator___deref__, 'EqualEqual' = InfomapParentIterator_EqualEqual, 'NotEqual' = InfomapParentIterator_NotEqual, 'PlusPlusPrefix' = InfomapParentIterator_PlusPlusPrefix, 'PlusPlusPostfix' = InfomapParentIterator_PlusPlusPostfix, 'stepForward' = InfomapParentIterator_stepForward, 'isEnd' = InfomapParentIterator_isEnd, 'data' = InfomapParentIterator_data_get, 'index' = InfomapParentIterator_index_get, 'stateId' = InfomapParentIterator_stateId_get, 'physicalId' = InfomapParentIterator_physicalId_get, 'layerId' = InfomapParentIterator_layerId_get, 'owner' = InfomapParentIterator_owner_get, 'parent' = InfomapParentIterator_parent_get, 'previous' = InfomapParentIterator_previous_get, '_next' = InfomapParentIterator__next_get, 'firstChild' = InfomapParentIterator_firstChild_get, 'lastChild' = InfomapParentIterator_lastChild_get, 'collapsedFirstChild' = InfomapParentIterator_collapsedFirstChild_get, 'collapsedLastChild' = InfomapParentIterator_collapsedLastChild_get, 'codelength' = InfomapParentIterator_codelength_get, 'dirty' = InfomapParentIterator_dirty_get, 'getMetaData' = InfomapParentIterator_getMetaData, 'getInfomap' = InfomapParentIterator_getInfomap, 'setInfomap' = InfomapParentIterator_setInfomap, 'getInfomapRoot' = InfomapParentIterator_getInfomapRoot, 'disposeInfomap' = InfomapParentIterator_disposeInfomap, 'numPhysicalNodes' = InfomapParentIterator_numPhysicalNodes, 'begin' = InfomapParentIterator_begin, 'end' = InfomapParentIterator_end, 'begin_child' = InfomapParentIterator_begin_child, 'end_child' = InfomapParentIterator_end_child, 'children' = InfomapParentIterator_children, 'infomap_children' = InfomapParentIterator_infomap_children, 'begin_post_depth_first' = InfomapParentIterator_begin_post_depth_first, 'begin_leaf_nodes' = InfomapParentIterator_begin_leaf_nodes, 'begin_leaf_modules' = InfomapParentIterator_begin_leaf_modules, 'begin_tree' = InfomapParentIterator_begin_tree, 'end_tree' = InfomapParentIterator_end_tree, 'infomapTree' = InfomapParentIterator_infomapTree, 'begin_outEdge' = InfomapParentIterator_begin_outEdge, 'end_outEdge' = InfomapParentIterator_end_outEdge, 'begin_inEdge' = InfomapParentIterator_begin_inEdge, 'end_inEdge' = InfomapParentIterator_end_inEdge, 'outEdges' = InfomapParentIterator_outEdges, 'inEdges' = InfomapParentIterator_inEdges, 'childDegree' = InfomapParentIterator_childDegree, 'isLeaf' = InfomapParentIterator_isLeaf, 'isLeafModule' = InfomapParentIterator_isLeafModule, 'isRoot' = InfomapParentIterator_isRoot, 'depth' = InfomapParentIterator_depth, 'firstDepthBelow' = InfomapParentIterator_firstDepthBelow, 'numLeafMembers' = InfomapParentIterator_numLeafMembers, 'isDangling' = InfomapParentIterator_isDangling, 'outDegree' = InfomapParentIterator_outDegree, 'inDegree' = InfomapParentIterator_inDegree, 'degree' = InfomapParentIterator_degree, 'isFirst' = InfomapParentIterator_isFirst, 'isLast' = InfomapParentIterator_isLast, 'childIndex' = InfomapParentIterator_childIndex, 'calculatePath' = InfomapParentIterator_calculatePath, 'infomapChildDegree' = InfomapParentIterator_infomapChildDegree, 'id' = InfomapParentIterator_id, 'initClean' = InfomapParentIterator_initClean, 'sortChildrenOnFlow' = InfomapParentIterator_sortChildrenOnFlow, 'collapseChildren' = InfomapParentIterator_collapseChildren, 'expandChildren' = InfomapParentIterator_expandChildren, 'setChildDegree' = InfomapParentIterator_setChildDegree, 'setNumLeafNodes' = InfomapParentIterator_setNumLeafNodes, 'addChild' = InfomapParentIterator_addChild, 'releaseChildren' = InfomapParentIterator_releaseChildren, 'replaceChildrenWithOneNode' = InfomapParentIterator_replaceChildrenWithOneNode, 'replaceWithChildren' = InfomapParentIterator_replaceWithChildren, 'replaceWithChildrenDebug' = InfomapParentIterator_replaceWithChildrenDebug, 'replaceChildrenWithGrandChildren' = InfomapParentIterator_replaceChildrenWithGrandChildren, 'replaceChildrenWithGrandChildrenDebug' = InfomapParentIterator_replaceChildrenWithGrandChildrenDebug, 'remove' = InfomapParentIterator_remove, 'deleteChildren' = InfomapParentIterator_deleteChildren, 'reserveEdges' = InfomapParentIterator_reserveEdges, 'addOutEdge' = InfomapParentIterator_addOutEdge);
-  vaccessors = c('data', 'index', 'stateId', 'physicalId', 'layerId', 'owner', 'parent', 'previous', '_next', 'firstChild', 'lastChild', 'collapsedFirstChild', 'collapsedLastChild', 'codelength', 'dirty');
+  accessorFuns = list('current' = InfomapParentIterator_current, '__ref__' = InfomapParentIterator___ref__, '__deref__' = InfomapParentIterator___deref__, 'EqualEqual' = InfomapParentIterator_EqualEqual, 'NotEqual' = InfomapParentIterator_NotEqual, 'PlusPlusPrefix' = InfomapParentIterator_PlusPlusPrefix, 'PlusPlusPostfix' = InfomapParentIterator_PlusPlusPostfix, 'stepForward' = InfomapParentIterator_stepForward, 'isEnd' = InfomapParentIterator_isEnd, 'data' = InfomapParentIterator_data_get, 'index' = InfomapParentIterator_index_get, 'dirty' = InfomapParentIterator_dirty_get, 'dangling' = InfomapParentIterator_dangling_get, 'stateId' = InfomapParentIterator_stateId_get, 'physicalId' = InfomapParentIterator_physicalId_get, 'layerId' = InfomapParentIterator_layerId_get, 'codelength' = InfomapParentIterator_codelength_get, 'getMetaData' = InfomapParentIterator_getMetaData, 'numPhysicalNodes' = InfomapParentIterator_numPhysicalNodes, 'childDegree' = InfomapParentIterator_childDegree, 'isLeaf' = InfomapParentIterator_isLeaf, 'isLeafModule' = InfomapParentIterator_isLeafModule, 'isRoot' = InfomapParentIterator_isRoot, 'depth' = InfomapParentIterator_depth, 'firstDepthBelow' = InfomapParentIterator_firstDepthBelow, 'numLeafMembers' = InfomapParentIterator_numLeafMembers, 'isDangling' = InfomapParentIterator_isDangling, 'outDegree' = InfomapParentIterator_outDegree, 'inDegree' = InfomapParentIterator_inDegree, 'degree' = InfomapParentIterator_degree, 'isFirst' = InfomapParentIterator_isFirst, 'isLast' = InfomapParentIterator_isLast, 'childIndex' = InfomapParentIterator_childIndex, 'calculatePath' = InfomapParentIterator_calculatePath, 'id' = InfomapParentIterator_id, 'initClean' = InfomapParentIterator_initClean, 'sortChildrenOnFlow' = InfomapParentIterator_sortChildrenOnFlow, 'collapseChildren' = InfomapParentIterator_collapseChildren, 'expandChildren' = InfomapParentIterator_expandChildren, 'setNumLeafNodes' = InfomapParentIterator_setNumLeafNodes, 'replaceChildrenWithOneNode' = InfomapParentIterator_replaceChildrenWithOneNode, 'replaceWithChildren' = InfomapParentIterator_replaceWithChildren, 'replaceChildrenWithGrandChildren' = InfomapParentIterator_replaceChildrenWithGrandChildren, 'deleteChildren' = InfomapParentIterator_deleteChildren, 'reserveEdges' = InfomapParentIterator_reserveEdges, 'addOutEdge' = InfomapParentIterator_addOutEdge, 'stateNodes' = InfomapParentIterator_stateNodes_get, 'owner' = InfomapParentIterator_owner_get, 'parent' = InfomapParentIterator_parent_get, 'previous' = InfomapParentIterator_previous_get, '_next' = InfomapParentIterator__next_get, 'firstChild' = InfomapParentIterator_firstChild_get, 'lastChild' = InfomapParentIterator_lastChild_get, 'infomapChildDegree' = InfomapParentIterator_infomapChildDegree, 'disposeInfomap' = InfomapParentIterator_disposeInfomap, 'getInfomapRoot' = InfomapParentIterator_getInfomapRoot, 'getInfomap' = InfomapParentIterator_getInfomap);
+  vaccessors = c('data', 'index', 'dirty', 'dangling', 'stateId', 'physicalId', 'layerId', 'codelength', 'stateNodes', 'owner', 'parent', 'previous', '_next', 'firstChild', 'lastChild');
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));
@@ -15677,7 +11473,7 @@ setMethod('$', '_p_infomap__InfomapParentIterator', function(x, name)
 setMethod('$<-', '_p_infomap__InfomapParentIterator', function(x, name, value)
 
 {
-  accessorFuns = list('data' = InfomapParentIterator_data_set, 'index' = InfomapParentIterator_index_set, 'stateId' = InfomapParentIterator_stateId_set, 'physicalId' = InfomapParentIterator_physicalId_set, 'layerId' = InfomapParentIterator_layerId_set, 'owner' = InfomapParentIterator_owner_set, 'parent' = InfomapParentIterator_parent_set, 'previous' = InfomapParentIterator_previous_set, '_next' = InfomapParentIterator__next_set, 'firstChild' = InfomapParentIterator_firstChild_set, 'lastChild' = InfomapParentIterator_lastChild_set, 'collapsedFirstChild' = InfomapParentIterator_collapsedFirstChild_set, 'collapsedLastChild' = InfomapParentIterator_collapsedLastChild_set, 'codelength' = InfomapParentIterator_codelength_set, 'dirty' = InfomapParentIterator_dirty_set);
+  accessorFuns = list('data' = InfomapParentIterator_data_set, 'index' = InfomapParentIterator_index_set, 'dirty' = InfomapParentIterator_dirty_set, 'dangling' = InfomapParentIterator_dangling_set, 'stateId' = InfomapParentIterator_stateId_set, 'physicalId' = InfomapParentIterator_physicalId_set, 'layerId' = InfomapParentIterator_layerId_set, 'codelength' = InfomapParentIterator_codelength_set);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name, value));
@@ -15692,7 +11488,7 @@ setMethod('[[<-', c('_p_infomap__InfomapParentIterator', 'character'),function(x
 
 {
   name = i;
-  accessorFuns = list('data' = InfomapParentIterator_data_set, 'index' = InfomapParentIterator_index_set, 'stateId' = InfomapParentIterator_stateId_set, 'physicalId' = InfomapParentIterator_physicalId_set, 'layerId' = InfomapParentIterator_layerId_set, 'owner' = InfomapParentIterator_owner_set, 'parent' = InfomapParentIterator_parent_set, 'previous' = InfomapParentIterator_previous_set, '_next' = InfomapParentIterator__next_set, 'firstChild' = InfomapParentIterator_firstChild_set, 'lastChild' = InfomapParentIterator_lastChild_set, 'collapsedFirstChild' = InfomapParentIterator_collapsedFirstChild_set, 'collapsedLastChild' = InfomapParentIterator_collapsedLastChild_set, 'codelength' = InfomapParentIterator_codelength_set, 'dirty' = InfomapParentIterator_dirty_set);
+  accessorFuns = list('data' = InfomapParentIterator_data_set, 'index' = InfomapParentIterator_index_set, 'dirty' = InfomapParentIterator_dirty_set, 'dangling' = InfomapParentIterator_dangling_set, 'stateId' = InfomapParentIterator_stateId_set, 'physicalId' = InfomapParentIterator_physicalId_set, 'layerId' = InfomapParentIterator_layerId_set, 'codelength' = InfomapParentIterator_codelength_set);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name, value));
@@ -16281,20 +12077,6 @@ attr(`delete_StateNetwork`, 'returnType') = 'void'
 attr(`delete_StateNetwork`, "inputTypes") = c('_p_infomap__StateNetwork')
 class(`delete_StateNetwork`) = c("SWIGFunction", class('delete_StateNetwork'))
 
-# Start of StateNetwork_setConfig
-
-`StateNetwork_setConfig` = function(self, config)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(config, "ExternalReference")) config = slot(config,"ref"); 
-  ;.Call('R_swig_StateNetwork_setConfig', self, config, PACKAGE='infomap');
-  
-}
-
-attr(`StateNetwork_setConfig`, 'returnType') = 'void'
-attr(`StateNetwork_setConfig`, "inputTypes") = c('_p_infomap__StateNetwork', '_p_infomap__Config')
-class(`StateNetwork_setConfig`) = c("SWIGFunction", class('StateNetwork_setConfig'))
-
 # Start of StateNetwork_addStateNode
 
 `StateNetwork_addStateNode__SWIG_0` = function(self, node, .copy = FALSE)
@@ -16730,13 +12512,13 @@ class(`StateNetwork_addPhysicalNode__SWIG_3`) = c("SWIGFunction", class('StateNe
   s_arg3 = as(s_arg3, "character"); 
   ;ans = .Call('R_swig_StateNetwork_addName', self, id, s_arg3, as.logical(.copy), PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_std__pairT_std__mapT_unsigned_int_std__string_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__string_t_t_t__iterator_bool_t", ref=ans);
+  else new("_p_std__pairT_IdMapT_std__string_t__iterator_bool_t", ref=ans);
   
   ans
   
 }
 
-attr(`StateNetwork_addName`, 'returnType') = '_p_std__pairT_std__mapT_unsigned_int_std__string_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__string_t_t_t__iterator_bool_t'
+attr(`StateNetwork_addName`, 'returnType') = '_p_std__pairT_IdMapT_std__string_t__iterator_bool_t'
 attr(`StateNetwork_addName`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'character')
 class(`StateNetwork_addName`) = c("SWIGFunction", class('StateNetwork_addName'))
 
@@ -16847,219 +12629,6 @@ class(`StateNetwork_addLink__SWIG_2`) = c("SWIGFunction", class('StateNetwork_ad
 }
 
 # Dispatch function
-# Start of StateNetwork_addLinks
-
-`StateNetwork_addLinks` = function(self, sourceIds, targetIds, weights)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  sourceIds = as.integer(sourceIds);
-  targetIds = as.integer(targetIds);
-  weights = as.numeric(weights);
-  ;.Call('R_swig_StateNetwork_addLinks', self, sourceIds, targetIds, weights, PACKAGE='infomap');
-  
-}
-
-attr(`StateNetwork_addLinks`, 'returnType') = 'void'
-attr(`StateNetwork_addLinks`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'integer', '_p_std__vectorT_double_t')
-class(`StateNetwork_addLinks`) = c("SWIGFunction", class('StateNetwork_addLinks'))
-
-# Start of StateNetwork_addNodes
-
-`StateNetwork_addNodes__SWIG_0` = function(self, ids)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ids = as.integer(ids);
-  ;.Call('R_swig_StateNetwork_addNodes__SWIG_0', self, ids, PACKAGE='infomap');
-  
-}
-
-attr(`StateNetwork_addNodes__SWIG_0`, 'returnType') = 'void'
-attr(`StateNetwork_addNodes__SWIG_0`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer')
-class(`StateNetwork_addNodes__SWIG_0`) = c("SWIGFunction", class('StateNetwork_addNodes__SWIG_0'))
-
-# Start of StateNetwork_addNodes
-
-`StateNetwork_addNodes__SWIG_1` = function(self, ids, names)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ids = as.integer(ids);
-  names = as.character(names);
-  ;.Call('R_swig_StateNetwork_addNodes__SWIG_1', self, ids, names, PACKAGE='infomap');
-  
-}
-
-attr(`StateNetwork_addNodes__SWIG_1`, 'returnType') = 'void'
-attr(`StateNetwork_addNodes__SWIG_1`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'character')
-class(`StateNetwork_addNodes__SWIG_1`) = c("SWIGFunction", class('StateNetwork_addNodes__SWIG_1'))
-
-# Start of StateNetwork_addNodes
-
-`StateNetwork_addNodes__SWIG_2` = function(self, ids, weights)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ids = as.integer(ids);
-  weights = as.numeric(weights);
-  ;.Call('R_swig_StateNetwork_addNodes__SWIG_2', self, ids, weights, PACKAGE='infomap');
-  
-}
-
-attr(`StateNetwork_addNodes__SWIG_2`, 'returnType') = 'void'
-attr(`StateNetwork_addNodes__SWIG_2`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', '_p_std__vectorT_double_t')
-class(`StateNetwork_addNodes__SWIG_2`) = c("SWIGFunction", class('StateNetwork_addNodes__SWIG_2'))
-
-# Start of StateNetwork_addNodes
-
-`StateNetwork_addNodes__SWIG_3` = function(self, ids, names, weights)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ids = as.integer(ids);
-  names = as.character(names);
-  weights = as.numeric(weights);
-  ;.Call('R_swig_StateNetwork_addNodes__SWIG_3', self, ids, names, weights, PACKAGE='infomap');
-  
-}
-
-attr(`StateNetwork_addNodes__SWIG_3`, 'returnType') = 'void'
-attr(`StateNetwork_addNodes__SWIG_3`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'character', '_p_std__vectorT_double_t')
-class(`StateNetwork_addNodes__SWIG_3`) = c("SWIGFunction", class('StateNetwork_addNodes__SWIG_3'))
-
-`StateNetwork_addNodes` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 4
-  if (argc == 2) {
-    if (( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) )) {
-      f <- StateNetwork_addNodes__SWIG_0; 
-    }
-  } else if (argc == 3) {
-    if (( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) ) && ( is.character(argv[[3]]) )) {
-      f <- StateNetwork_addNodes__SWIG_1; 
-    }
-    else if (( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) ) && ( is.numeric(argv[[3]]) )) {
-      f <- StateNetwork_addNodes__SWIG_2; 
-    }
-  } else if (argc == 4) {
-    if (( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) ) && ( is.character(argv[[3]]) ) && ( is.numeric(argv[[4]]) )) {
-      f <- StateNetwork_addNodes__SWIG_3; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for StateNetwork_addNodes with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of StateNetwork_addStateNodes
-
-`StateNetwork_addStateNodes__SWIG_0` = function(self, ids, physIds)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ids = as.integer(ids);
-  physIds = as.integer(physIds);
-  ;.Call('R_swig_StateNetwork_addStateNodes__SWIG_0', self, ids, physIds, PACKAGE='infomap');
-  
-}
-
-attr(`StateNetwork_addStateNodes__SWIG_0`, 'returnType') = 'void'
-attr(`StateNetwork_addStateNodes__SWIG_0`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'integer')
-class(`StateNetwork_addStateNodes__SWIG_0`) = c("SWIGFunction", class('StateNetwork_addStateNodes__SWIG_0'))
-
-# Start of StateNetwork_addStateNodes
-
-`StateNetwork_addStateNodes__SWIG_1` = function(self, ids, physIds, names)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ids = as.integer(ids);
-  physIds = as.integer(physIds);
-  names = as.character(names);
-  ;.Call('R_swig_StateNetwork_addStateNodes__SWIG_1', self, ids, physIds, names, PACKAGE='infomap');
-  
-}
-
-attr(`StateNetwork_addStateNodes__SWIG_1`, 'returnType') = 'void'
-attr(`StateNetwork_addStateNodes__SWIG_1`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'integer', 'character')
-class(`StateNetwork_addStateNodes__SWIG_1`) = c("SWIGFunction", class('StateNetwork_addStateNodes__SWIG_1'))
-
-# Start of StateNetwork_addStateNodes
-
-`StateNetwork_addStateNodes__SWIG_2` = function(self, ids, physIds, weights)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ids = as.integer(ids);
-  physIds = as.integer(physIds);
-  weights = as.numeric(weights);
-  ;.Call('R_swig_StateNetwork_addStateNodes__SWIG_2', self, ids, physIds, weights, PACKAGE='infomap');
-  
-}
-
-attr(`StateNetwork_addStateNodes__SWIG_2`, 'returnType') = 'void'
-attr(`StateNetwork_addStateNodes__SWIG_2`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'integer', '_p_std__vectorT_double_t')
-class(`StateNetwork_addStateNodes__SWIG_2`) = c("SWIGFunction", class('StateNetwork_addStateNodes__SWIG_2'))
-
-# Start of StateNetwork_addStateNodes
-
-`StateNetwork_addStateNodes__SWIG_3` = function(self, ids, physIds, names, weights)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ids = as.integer(ids);
-  physIds = as.integer(physIds);
-  names = as.character(names);
-  weights = as.numeric(weights);
-  ;.Call('R_swig_StateNetwork_addStateNodes__SWIG_3', self, ids, physIds, names, weights, PACKAGE='infomap');
-  
-}
-
-attr(`StateNetwork_addStateNodes__SWIG_3`, 'returnType') = 'void'
-attr(`StateNetwork_addStateNodes__SWIG_3`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'integer', 'character', '_p_std__vectorT_double_t')
-class(`StateNetwork_addStateNodes__SWIG_3`) = c("SWIGFunction", class('StateNetwork_addStateNodes__SWIG_3'))
-
-`StateNetwork_addStateNodes` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 4
-  if (argc == 3) {
-    if (( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) ) && ( is.integer(argv[[3]]) || is.numeric(argv[[3]]) )) {
-      f <- StateNetwork_addStateNodes__SWIG_0; 
-    }
-  } else if (argc == 4) {
-    if (( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) ) && ( is.integer(argv[[3]]) || is.numeric(argv[[3]]) ) && ( is.character(argv[[4]]) )) {
-      f <- StateNetwork_addStateNodes__SWIG_1; 
-    }
-    else if (( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) ) && ( is.integer(argv[[3]]) || is.numeric(argv[[3]]) ) && ( is.numeric(argv[[4]]) )) {
-      f <- StateNetwork_addStateNodes__SWIG_2; 
-    }
-  } else if (argc == 5) {
-    if (( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) && ( is.integer(argv[[2]]) || is.numeric(argv[[2]]) ) && ( is.integer(argv[[3]]) || is.numeric(argv[[3]]) ) && ( is.character(argv[[4]]) ) && ( is.numeric(argv[[5]]) )) {
-      f <- StateNetwork_addStateNodes__SWIG_3; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for StateNetwork_addStateNodes with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of StateNetwork_addNames
-
-`StateNetwork_addNames` = function(self, ids, names)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ids = as.integer(ids);
-  names = as.character(names);
-  ;.Call('R_swig_StateNetwork_addNames', self, ids, names, PACKAGE='infomap');
-  
-}
-
-attr(`StateNetwork_addNames`, 'returnType') = 'void'
-attr(`StateNetwork_addNames`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'character')
-class(`StateNetwork_addNames`) = c("SWIGFunction", class('StateNetwork_addNames'))
-
 # Start of StateNetwork_removeLink
 
 `StateNetwork_removeLink` = function(self, sourceId, targetId, .copy = FALSE)
@@ -17084,19 +12653,6 @@ class(`StateNetwork_addNames`) = c("SWIGFunction", class('StateNetwork_addNames'
 attr(`StateNetwork_removeLink`, 'returnType') = 'logical'
 attr(`StateNetwork_removeLink`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer', 'integer')
 class(`StateNetwork_removeLink`) = c("SWIGFunction", class('StateNetwork_removeLink'))
-
-# Start of StateNetwork_undirectedToDirected
-
-`StateNetwork_undirectedToDirected` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_StateNetwork_undirectedToDirected', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`StateNetwork_undirectedToDirected`, 'returnType') = 'logical'
-attr(`StateNetwork_undirectedToDirected`, "inputTypes") = c('_p_infomap__StateNetwork')
-class(`StateNetwork_undirectedToDirected`) = c("SWIGFunction", class('StateNetwork_undirectedToDirected'))
 
 # Start of StateNetwork_clear
 
@@ -17123,6 +12679,19 @@ class(`StateNetwork_clear`) = c("SWIGFunction", class('StateNetwork_clear'))
 attr(`StateNetwork_clearLinks`, 'returnType') = 'void'
 attr(`StateNetwork_clearLinks`, "inputTypes") = c('_p_infomap__StateNetwork')
 class(`StateNetwork_clearLinks`) = c("SWIGFunction", class('StateNetwork_clearLinks'))
+
+# Start of StateNetwork_clearNodes
+
+`StateNetwork_clearNodes` = function(self)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_StateNetwork_clearNodes', self, PACKAGE='infomap');
+  
+}
+
+attr(`StateNetwork_clearNodes`, 'returnType') = 'void'
+attr(`StateNetwork_clearNodes`, "inputTypes") = c('_p_infomap__StateNetwork')
+class(`StateNetwork_clearNodes`) = c("SWIGFunction", class('StateNetwork_clearNodes'))
 
 # Start of StateNetwork_nodes
 
@@ -17193,19 +12762,6 @@ attr(`StateNetwork_numLinks`, 'returnType') = 'integer'
 attr(`StateNetwork_numLinks`, "inputTypes") = c('_p_infomap__StateNetwork')
 class(`StateNetwork_numLinks`) = c("SWIGFunction", class('StateNetwork_numLinks'))
 
-# Start of StateNetwork_sumLinkWeight
-
-`StateNetwork_sumLinkWeight` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_StateNetwork_sumLinkWeight', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`StateNetwork_sumLinkWeight`, 'returnType') = 'numeric'
-attr(`StateNetwork_sumLinkWeight`, "inputTypes") = c('_p_infomap__StateNetwork')
-class(`StateNetwork_sumLinkWeight`) = c("SWIGFunction", class('StateNetwork_sumLinkWeight'))
-
 # Start of StateNetwork_numSelfLinks
 
 `StateNetwork_numSelfLinks` = function(self, .copy = FALSE)
@@ -17218,6 +12774,19 @@ class(`StateNetwork_sumLinkWeight`) = c("SWIGFunction", class('StateNetwork_sumL
 attr(`StateNetwork_numSelfLinks`, 'returnType') = 'integer'
 attr(`StateNetwork_numSelfLinks`, "inputTypes") = c('_p_infomap__StateNetwork')
 class(`StateNetwork_numSelfLinks`) = c("SWIGFunction", class('StateNetwork_numSelfLinks'))
+
+# Start of StateNetwork_sumLinkWeight
+
+`StateNetwork_sumLinkWeight` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_StateNetwork_sumLinkWeight', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`StateNetwork_sumLinkWeight`, 'returnType') = 'numeric'
+attr(`StateNetwork_sumLinkWeight`, "inputTypes") = c('_p_infomap__StateNetwork')
+class(`StateNetwork_sumLinkWeight`) = c("SWIGFunction", class('StateNetwork_sumLinkWeight'))
 
 # Start of StateNetwork_sumSelfLinkWeight
 
@@ -17277,55 +12846,40 @@ class(`StateNetwork_outWeights`) = c("SWIGFunction", class('StateNetwork_outWeig
 
 # Start of StateNetwork_names
 
-`StateNetwork_names__SWIG_0` = function(self, .copy = FALSE)
+`StateNetwork_names` = function(self, .copy = FALSE)
 {
   if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_StateNetwork_names__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
+  ;.Call('R_swig_StateNetwork_names', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`StateNetwork_names`, 'returnType') = 'character'
+attr(`StateNetwork_names`, "inputTypes") = c('_p_infomap__StateNetwork')
+class(`StateNetwork_names`) = c("SWIGFunction", class('StateNetwork_names'))
+
+# Start of StateNetwork_findName
+
+`StateNetwork_findName` = function(self, physId)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  physId = as.integer(physId);
+  
+  if(length(physId) > 1) {
+    warning("using only the first element of physId");
+  };
+  
+  ;ans = .Call('R_swig_StateNetwork_findName', self, physId, PACKAGE='infomap');
   ans <- if (is.null(ans)) ans
-  else new("_p_std__mapT_unsigned_int_std__string_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__string_t_t_t", ref=ans);
+  else new("_p_std__string", ref=ans);
   
   ans
   
 }
 
-attr(`StateNetwork_names__SWIG_0`, 'returnType') = '_p_std__mapT_unsigned_int_std__string_std__lessT_unsigned_int_t_std__allocatorT_std__pairT_unsigned_int_const_std__string_t_t_t'
-attr(`StateNetwork_names__SWIG_0`, "inputTypes") = c('_p_infomap__StateNetwork')
-class(`StateNetwork_names__SWIG_0`) = c("SWIGFunction", class('StateNetwork_names__SWIG_0'))
+attr(`StateNetwork_findName`, 'returnType') = 'character'
+attr(`StateNetwork_findName`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer')
+class(`StateNetwork_findName`) = c("SWIGFunction", class('StateNetwork_findName'))
 
-# Start of StateNetwork_names
-
-`StateNetwork_names__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_StateNetwork_names__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`StateNetwork_names__SWIG_1`, 'returnType') = 'character'
-attr(`StateNetwork_names__SWIG_1`, "inputTypes") = c('_p_infomap__StateNetwork')
-class(`StateNetwork_names__SWIG_1`) = c("SWIGFunction", class('StateNetwork_names__SWIG_1'))
-
-`StateNetwork_names` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) {
-      f <- StateNetwork_names__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) {
-      f <- StateNetwork_names__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for StateNetwork_names with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
 # Start of StateNetwork_haveFlowConvergence
 
 `StateNetwork_haveFlowConvergence` = function(self, .copy = FALSE)
@@ -17557,76 +13111,11 @@ attr(`StateNetwork_setBipartiteStartId`, 'returnType') = 'void'
 attr(`StateNetwork_setBipartiteStartId`, "inputTypes") = c('_p_infomap__StateNetwork', 'integer')
 class(`StateNetwork_setBipartiteStartId`) = c("SWIGFunction", class('StateNetwork_setBipartiteStartId'))
 
-# Start of StateNetwork_writeStateNetwork
-
-`StateNetwork_writeStateNetwork` = function(self, filename)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  filename = as(filename, "character"); 
-  ;.Call('R_swig_StateNetwork_writeStateNetwork', self, filename, PACKAGE='infomap');
-  
-}
-
-attr(`StateNetwork_writeStateNetwork`, 'returnType') = 'void'
-attr(`StateNetwork_writeStateNetwork`, "inputTypes") = c('_p_infomap__StateNetwork', 'character')
-class(`StateNetwork_writeStateNetwork`) = c("SWIGFunction", class('StateNetwork_writeStateNetwork'))
-
-# Start of StateNetwork_writePajekNetwork
-
-`StateNetwork_writePajekNetwork__SWIG_0` = function(self, filename, printFlow)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  filename = as(filename, "character"); 
-  printFlow = as.logical(printFlow);
-  ;.Call('R_swig_StateNetwork_writePajekNetwork__SWIG_0', self, filename, printFlow, PACKAGE='infomap');
-  
-}
-
-attr(`StateNetwork_writePajekNetwork__SWIG_0`, 'returnType') = 'void'
-attr(`StateNetwork_writePajekNetwork__SWIG_0`, "inputTypes") = c('_p_infomap__StateNetwork', 'character', 'logical')
-class(`StateNetwork_writePajekNetwork__SWIG_0`) = c("SWIGFunction", class('StateNetwork_writePajekNetwork__SWIG_0'))
-
-# Start of StateNetwork_writePajekNetwork
-
-`StateNetwork_writePajekNetwork__SWIG_1` = function(self, filename)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  filename = as(filename, "character"); 
-  ;.Call('R_swig_StateNetwork_writePajekNetwork__SWIG_1', self, filename, PACKAGE='infomap');
-  
-}
-
-attr(`StateNetwork_writePajekNetwork__SWIG_1`, 'returnType') = 'void'
-attr(`StateNetwork_writePajekNetwork__SWIG_1`, "inputTypes") = c('_p_infomap__StateNetwork', 'character')
-class(`StateNetwork_writePajekNetwork__SWIG_1`) = c("SWIGFunction", class('StateNetwork_writePajekNetwork__SWIG_1'))
-
-`StateNetwork_writePajekNetwork` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 2) {
-    if (( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) && ( is.character(argv[[2]]) && length(argv[[2]]) == 1 )) {
-      f <- StateNetwork_writePajekNetwork__SWIG_1; 
-    }
-  } else if (argc == 3) {
-    if (( extends(argtypes[1], '_p_infomap__StateNetwork') || is.null(argv[[1]]) ) && ( is.character(argv[[2]]) && length(argv[[2]]) == 1 ) && ( is.logical(argv[[3]]) && length(argv[[3]]) == 1 )) {
-      f <- StateNetwork_writePajekNetwork__SWIG_0; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for StateNetwork_writePajekNetwork with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
 # Start of accessor method for infomap::StateNetwork
 setMethod('$', '_p_infomap__StateNetwork', function(x, name)
 
 {
-  accessorFuns = list('setConfig' = StateNetwork_setConfig, 'addStateNode' = StateNetwork_addStateNode, 'addNode' = StateNetwork_addNode, 'addPhysicalNode' = StateNetwork_addPhysicalNode, 'addName' = StateNetwork_addName, 'addLink' = StateNetwork_addLink, 'addLinks' = StateNetwork_addLinks, 'addNodes' = StateNetwork_addNodes, 'addStateNodes' = StateNetwork_addStateNodes, 'addNames' = StateNetwork_addNames, 'removeLink' = StateNetwork_removeLink, 'undirectedToDirected' = StateNetwork_undirectedToDirected, 'clear' = StateNetwork_clear, 'clearLinks' = StateNetwork_clearLinks, 'nodes' = StateNetwork_nodes, 'numNodes' = StateNetwork_numNodes, 'numPhysicalNodes' = StateNetwork_numPhysicalNodes, 'numAggregatedLinks' = StateNetwork_numAggregatedLinks, 'numLinks' = StateNetwork_numLinks, 'sumLinkWeight' = StateNetwork_sumLinkWeight, 'numSelfLinks' = StateNetwork_numSelfLinks, 'sumSelfLinkWeight' = StateNetwork_sumSelfLinkWeight, 'sumWeightedDegree' = StateNetwork_sumWeightedDegree, 'sumDegree' = StateNetwork_sumDegree, 'outWeights' = StateNetwork_outWeights, 'names' = StateNetwork_names, 'haveFlowConvergence' = StateNetwork_haveFlowConvergence, 'flowConverged' = StateNetwork_flowConverged, 'flowIterations' = StateNetwork_flowIterations, 'flowError' = StateNetwork_flowError, 'flowRate' = StateNetwork_flowRate, 'flowAccelerated' = StateNetwork_flowAccelerated, 'flowAcceleratedIterations' = StateNetwork_flowAcceleratedIterations, 'haveNodeWeights' = StateNetwork_haveNodeWeights, 'haveStateNodeWeights' = StateNetwork_haveStateNodeWeights, 'haveFileInput' = StateNetwork_haveFileInput, 'metaData' = StateNetwork_metaData, 'haveDirectedInput' = StateNetwork_haveDirectedInput, 'haveMemoryInput' = StateNetwork_haveMemoryInput, 'higherOrderInputMethodCalled' = StateNetwork_higherOrderInputMethodCalled, 'isBipartite' = StateNetwork_isBipartite, 'bipartiteStartId' = StateNetwork_bipartiteStartId, 'setBipartiteStartId' = StateNetwork_setBipartiteStartId, 'writeStateNetwork' = StateNetwork_writeStateNetwork, 'writePajekNetwork' = StateNetwork_writePajekNetwork);
+  accessorFuns = list('addStateNode' = StateNetwork_addStateNode, 'addNode' = StateNetwork_addNode, 'addPhysicalNode' = StateNetwork_addPhysicalNode, 'addName' = StateNetwork_addName, 'addLink' = StateNetwork_addLink, 'removeLink' = StateNetwork_removeLink, 'clear' = StateNetwork_clear, 'clearLinks' = StateNetwork_clearLinks, 'clearNodes' = StateNetwork_clearNodes, 'nodes' = StateNetwork_nodes, 'numNodes' = StateNetwork_numNodes, 'numPhysicalNodes' = StateNetwork_numPhysicalNodes, 'numAggregatedLinks' = StateNetwork_numAggregatedLinks, 'numLinks' = StateNetwork_numLinks, 'numSelfLinks' = StateNetwork_numSelfLinks, 'sumLinkWeight' = StateNetwork_sumLinkWeight, 'sumSelfLinkWeight' = StateNetwork_sumSelfLinkWeight, 'sumWeightedDegree' = StateNetwork_sumWeightedDegree, 'sumDegree' = StateNetwork_sumDegree, 'outWeights' = StateNetwork_outWeights, 'names' = StateNetwork_names, 'findName' = StateNetwork_findName, 'haveFlowConvergence' = StateNetwork_haveFlowConvergence, 'flowConverged' = StateNetwork_flowConverged, 'flowIterations' = StateNetwork_flowIterations, 'flowError' = StateNetwork_flowError, 'flowRate' = StateNetwork_flowRate, 'flowAccelerated' = StateNetwork_flowAccelerated, 'flowAcceleratedIterations' = StateNetwork_flowAcceleratedIterations, 'haveNodeWeights' = StateNetwork_haveNodeWeights, 'haveStateNodeWeights' = StateNetwork_haveStateNodeWeights, 'haveFileInput' = StateNetwork_haveFileInput, 'metaData' = StateNetwork_metaData, 'haveDirectedInput' = StateNetwork_haveDirectedInput, 'haveMemoryInput' = StateNetwork_haveMemoryInput, 'higherOrderInputMethodCalled' = StateNetwork_higherOrderInputMethodCalled, 'isBipartite' = StateNetwork_isBipartite, 'bipartiteStartId' = StateNetwork_bipartiteStartId, 'setBipartiteStartId' = StateNetwork_setBipartiteStartId);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));
@@ -17640,6 +13129,7 @@ setMethod('$', '_p_infomap__StateNetwork', function(x, name)
 );
 # end of accessor method for infomap::StateNetwork
 setMethod('delete', '_p_infomap__StateNetwork', function(obj) {delete_infomap__StateNetwork(obj)})
+setMethod('delete', '_p_std__vectorT_std__string_t', function(obj) {delete_std__vectorT_std__string_t(obj)})
 # Start of new_Network
 
 `Network__SWIG_0` = function()
@@ -17923,45 +13413,6 @@ attr(`Network_generateStateNetworkFromMultilayer`, 'returnType') = 'void'
 attr(`Network_generateStateNetworkFromMultilayer`, "inputTypes") = c('_p_infomap__Network')
 class(`Network_generateStateNetworkFromMultilayer`) = c("SWIGFunction", class('Network_generateStateNetworkFromMultilayer'))
 
-# Start of Network_generateStateNetworkFromMultilayerWithInterLinks
-
-`Network_generateStateNetworkFromMultilayerWithInterLinks` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_Network_generateStateNetworkFromMultilayerWithInterLinks', self, PACKAGE='infomap');
-  
-}
-
-attr(`Network_generateStateNetworkFromMultilayerWithInterLinks`, 'returnType') = 'void'
-attr(`Network_generateStateNetworkFromMultilayerWithInterLinks`, "inputTypes") = c('_p_infomap__Network')
-class(`Network_generateStateNetworkFromMultilayerWithInterLinks`) = c("SWIGFunction", class('Network_generateStateNetworkFromMultilayerWithInterLinks'))
-
-# Start of Network_generateStateNetworkFromMultilayerWithSimulatedInterLinks
-
-`Network_generateStateNetworkFromMultilayerWithSimulatedInterLinks` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_Network_generateStateNetworkFromMultilayerWithSimulatedInterLinks', self, PACKAGE='infomap');
-  
-}
-
-attr(`Network_generateStateNetworkFromMultilayerWithSimulatedInterLinks`, 'returnType') = 'void'
-attr(`Network_generateStateNetworkFromMultilayerWithSimulatedInterLinks`, "inputTypes") = c('_p_infomap__Network')
-class(`Network_generateStateNetworkFromMultilayerWithSimulatedInterLinks`) = c("SWIGFunction", class('Network_generateStateNetworkFromMultilayerWithSimulatedInterLinks'))
-
-# Start of Network_simulateInterLayerLinks
-
-`Network_simulateInterLayerLinks` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_Network_simulateInterLayerLinks', self, PACKAGE='infomap');
-  
-}
-
-attr(`Network_simulateInterLayerLinks`, 'returnType') = 'void'
-attr(`Network_simulateInterLayerLinks`, "inputTypes") = c('_p_infomap__Network')
-class(`Network_simulateInterLayerLinks`) = c("SWIGFunction", class('Network_simulateInterLayerLinks'))
-
 # Start of Network_addMultilayerNode
 
 `Network_addMultilayerNode__SWIG_0` = function(self, layerId, physicalId, weight, .copy = FALSE)
@@ -18218,24 +13669,6 @@ class(`Network_addMultilayerLink__SWIG_1`) = c("SWIGFunction", class('Network_ad
 }
 
 # Dispatch function
-# Start of Network_addMultilayerLinks
-
-`Network_addMultilayerLinks` = function(self, sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  sourceLayerIds = as.integer(sourceLayerIds);
-  sourceNodeIds = as.integer(sourceNodeIds);
-  targetLayerIds = as.integer(targetLayerIds);
-  targetNodeIds = as.integer(targetNodeIds);
-  weights = as.numeric(weights);
-  ;.Call('R_swig_Network_addMultilayerLinks', self, sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights, PACKAGE='infomap');
-  
-}
-
-attr(`Network_addMultilayerLinks`, 'returnType') = 'void'
-attr(`Network_addMultilayerLinks`, "inputTypes") = c('_p_infomap__Network', 'integer', 'integer', 'integer', 'integer', '_p_std__vectorT_double_t')
-class(`Network_addMultilayerLinks`) = c("SWIGFunction", class('Network_addMultilayerLinks'))
-
 # Start of Network_addMultilayerIntraLink
 
 `Network_addMultilayerIntraLink` = function(self, layer, n1, n2, weight)
@@ -18268,23 +13701,6 @@ attr(`Network_addMultilayerIntraLink`, 'returnType') = 'void'
 attr(`Network_addMultilayerIntraLink`, "inputTypes") = c('_p_infomap__Network', 'integer', 'integer', 'integer', 'numeric')
 class(`Network_addMultilayerIntraLink`) = c("SWIGFunction", class('Network_addMultilayerIntraLink'))
 
-# Start of Network_addMultilayerIntraLinks
-
-`Network_addMultilayerIntraLinks` = function(self, layerIds, sourceNodeIds, targetNodeIds, weights)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  layerIds = as.integer(layerIds);
-  sourceNodeIds = as.integer(sourceNodeIds);
-  targetNodeIds = as.integer(targetNodeIds);
-  weights = as.numeric(weights);
-  ;.Call('R_swig_Network_addMultilayerIntraLinks', self, layerIds, sourceNodeIds, targetNodeIds, weights, PACKAGE='infomap');
-  
-}
-
-attr(`Network_addMultilayerIntraLinks`, 'returnType') = 'void'
-attr(`Network_addMultilayerIntraLinks`, "inputTypes") = c('_p_infomap__Network', 'integer', 'integer', 'integer', '_p_std__vectorT_double_t')
-class(`Network_addMultilayerIntraLinks`) = c("SWIGFunction", class('Network_addMultilayerIntraLinks'))
-
 # Start of Network_addMultilayerInterLink
 
 `Network_addMultilayerInterLink` = function(self, layer1, n, layer2, interWeight)
@@ -18316,23 +13732,6 @@ class(`Network_addMultilayerIntraLinks`) = c("SWIGFunction", class('Network_addM
 attr(`Network_addMultilayerInterLink`, 'returnType') = 'void'
 attr(`Network_addMultilayerInterLink`, "inputTypes") = c('_p_infomap__Network', 'integer', 'integer', 'integer', 'numeric')
 class(`Network_addMultilayerInterLink`) = c("SWIGFunction", class('Network_addMultilayerInterLink'))
-
-# Start of Network_addMultilayerInterLinks
-
-`Network_addMultilayerInterLinks` = function(self, sourceLayerIds, nodeIds, targetLayerIds, weights)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  sourceLayerIds = as.integer(sourceLayerIds);
-  nodeIds = as.integer(nodeIds);
-  targetLayerIds = as.integer(targetLayerIds);
-  weights = as.numeric(weights);
-  ;.Call('R_swig_Network_addMultilayerInterLinks', self, sourceLayerIds, nodeIds, targetLayerIds, weights, PACKAGE='infomap');
-  
-}
-
-attr(`Network_addMultilayerInterLinks`, 'returnType') = 'void'
-attr(`Network_addMultilayerInterLinks`, "inputTypes") = c('_p_infomap__Network', 'integer', 'integer', 'integer', '_p_std__vectorT_double_t')
-class(`Network_addMultilayerInterLinks`) = c("SWIGFunction", class('Network_addMultilayerInterLinks'))
 
 # Start of Network_addMetaData
 
@@ -18400,11 +13799,144 @@ class(`Network_addMetaData__SWIG_1`) = c("SWIGFunction", class('Network_addMetaD
 }
 
 # Dispatch function
+# Start of Network_writeStateNetwork
+
+`Network_writeStateNetwork` = function(self, filename)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  filename = as(filename, "character"); 
+  ;.Call('R_swig_Network_writeStateNetwork', self, filename, PACKAGE='infomap');
+  
+}
+
+attr(`Network_writeStateNetwork`, 'returnType') = 'void'
+attr(`Network_writeStateNetwork`, "inputTypes") = c('_p_infomap__Network', 'character')
+class(`Network_writeStateNetwork`) = c("SWIGFunction", class('Network_writeStateNetwork'))
+
+# Start of Network_writePajekNetwork
+
+`Network_writePajekNetwork__SWIG_0` = function(self, filename, printFlow)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  filename = as(filename, "character"); 
+  printFlow = as.logical(printFlow);
+  ;.Call('R_swig_Network_writePajekNetwork__SWIG_0', self, filename, printFlow, PACKAGE='infomap');
+  
+}
+
+attr(`Network_writePajekNetwork__SWIG_0`, 'returnType') = 'void'
+attr(`Network_writePajekNetwork__SWIG_0`, "inputTypes") = c('_p_infomap__Network', 'character', 'logical')
+class(`Network_writePajekNetwork__SWIG_0`) = c("SWIGFunction", class('Network_writePajekNetwork__SWIG_0'))
+
+# Start of Network_writePajekNetwork
+
+`Network_writePajekNetwork__SWIG_1` = function(self, filename)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  filename = as(filename, "character"); 
+  ;.Call('R_swig_Network_writePajekNetwork__SWIG_1', self, filename, PACKAGE='infomap');
+  
+}
+
+attr(`Network_writePajekNetwork__SWIG_1`, 'returnType') = 'void'
+attr(`Network_writePajekNetwork__SWIG_1`, "inputTypes") = c('_p_infomap__Network', 'character')
+class(`Network_writePajekNetwork__SWIG_1`) = c("SWIGFunction", class('Network_writePajekNetwork__SWIG_1'))
+
+`Network_writePajekNetwork` <- function(...) {
+  argtypes <- mapply(class, list(...));
+  argv <- list(...);
+  argc <- length(argtypes);
+  f <- NULL;
+# dispatch functions 2
+  if (argc == 2) {
+    if (( extends(argtypes[1], '_p_infomap__Network') || is.null(argv[[1]]) ) && ( is.character(argv[[2]]) && length(argv[[2]]) == 1 )) {
+      f <- Network_writePajekNetwork__SWIG_1; 
+    }
+  } else if (argc == 3) {
+    if (( extends(argtypes[1], '_p_infomap__Network') || is.null(argv[[1]]) ) && ( is.character(argv[[2]]) && length(argv[[2]]) == 1 ) && ( is.logical(argv[[3]]) && length(argv[[3]]) == 1 )) {
+      f <- Network_writePajekNetwork__SWIG_0; 
+    }
+  };
+  if (is.null(f)) {
+    stop("cannot find overloaded function for Network_writePajekNetwork with argtypes (",toString(argtypes),")");
+  };
+  f(...);
+}
+
+# Dispatch function
+# Start of Network_addLinks
+
+`Network_addLinks` = function(self, sourceIds, targetIds, weights)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  sourceIds = as.integer(sourceIds);
+  targetIds = as.integer(targetIds);
+  weights = as.numeric(weights);
+  ;.Call('R_swig_Network_addLinks', self, sourceIds, targetIds, weights, PACKAGE='infomap');
+  
+}
+
+attr(`Network_addLinks`, 'returnType') = 'void'
+attr(`Network_addLinks`, "inputTypes") = c('_p_infomap__Network', 'integer', 'integer', '_p_std__vectorT_double_t')
+class(`Network_addLinks`) = c("SWIGFunction", class('Network_addLinks'))
+
+# Start of Network_addMultilayerLinks
+
+`Network_addMultilayerLinks` = function(self, sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  sourceLayerIds = as.integer(sourceLayerIds);
+  sourceNodeIds = as.integer(sourceNodeIds);
+  targetLayerIds = as.integer(targetLayerIds);
+  targetNodeIds = as.integer(targetNodeIds);
+  weights = as.numeric(weights);
+  ;.Call('R_swig_Network_addMultilayerLinks', self, sourceLayerIds, sourceNodeIds, targetLayerIds, targetNodeIds, weights, PACKAGE='infomap');
+  
+}
+
+attr(`Network_addMultilayerLinks`, 'returnType') = 'void'
+attr(`Network_addMultilayerLinks`, "inputTypes") = c('_p_infomap__Network', 'integer', 'integer', 'integer', 'integer', '_p_std__vectorT_double_t')
+class(`Network_addMultilayerLinks`) = c("SWIGFunction", class('Network_addMultilayerLinks'))
+
+# Start of Network_addMultilayerIntraLinks
+
+`Network_addMultilayerIntraLinks` = function(self, layerIds, sourceNodeIds, targetNodeIds, weights)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  layerIds = as.integer(layerIds);
+  sourceNodeIds = as.integer(sourceNodeIds);
+  targetNodeIds = as.integer(targetNodeIds);
+  weights = as.numeric(weights);
+  ;.Call('R_swig_Network_addMultilayerIntraLinks', self, layerIds, sourceNodeIds, targetNodeIds, weights, PACKAGE='infomap');
+  
+}
+
+attr(`Network_addMultilayerIntraLinks`, 'returnType') = 'void'
+attr(`Network_addMultilayerIntraLinks`, "inputTypes") = c('_p_infomap__Network', 'integer', 'integer', 'integer', '_p_std__vectorT_double_t')
+class(`Network_addMultilayerIntraLinks`) = c("SWIGFunction", class('Network_addMultilayerIntraLinks'))
+
+# Start of Network_addMultilayerInterLinks
+
+`Network_addMultilayerInterLinks` = function(self, sourceLayerIds, nodeIds, targetLayerIds, weights)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  sourceLayerIds = as.integer(sourceLayerIds);
+  nodeIds = as.integer(nodeIds);
+  targetLayerIds = as.integer(targetLayerIds);
+  weights = as.numeric(weights);
+  ;.Call('R_swig_Network_addMultilayerInterLinks', self, sourceLayerIds, nodeIds, targetLayerIds, weights, PACKAGE='infomap');
+  
+}
+
+attr(`Network_addMultilayerInterLinks`, 'returnType') = 'void'
+attr(`Network_addMultilayerInterLinks`, "inputTypes") = c('_p_infomap__Network', 'integer', 'integer', 'integer', '_p_std__vectorT_double_t')
+class(`Network_addMultilayerInterLinks`) = c("SWIGFunction", class('Network_addMultilayerInterLinks'))
+
 # Start of accessor method for infomap::Network
 setMethod('$', '_p_infomap__Network', function(x, name)
 
 {
-  accessorFuns = list('setConfig' = Network_setConfig, 'clear' = Network_clear, 'readInputData' = Network_readInputData, 'readMetaData' = Network_readMetaData, 'numMetaDataColumns' = Network_numMetaDataColumns, 'metaData' = Network_metaData, 'isMultilayerNetwork' = Network_isMultilayerNetwork, 'layerNodeToStateId' = Network_layerNodeToStateId, 'postProcessInputData' = Network_postProcessInputData, 'generateStateNetworkFromMultilayer' = Network_generateStateNetworkFromMultilayer, 'generateStateNetworkFromMultilayerWithInterLinks' = Network_generateStateNetworkFromMultilayerWithInterLinks, 'generateStateNetworkFromMultilayerWithSimulatedInterLinks' = Network_generateStateNetworkFromMultilayerWithSimulatedInterLinks, 'simulateInterLayerLinks' = Network_simulateInterLayerLinks, 'addMultilayerNode' = Network_addMultilayerNode, 'addMultilayerLink' = Network_addMultilayerLink, 'addMultilayerLinks' = Network_addMultilayerLinks, 'addMultilayerIntraLink' = Network_addMultilayerIntraLink, 'addMultilayerIntraLinks' = Network_addMultilayerIntraLinks, 'addMultilayerInterLink' = Network_addMultilayerInterLink, 'addMultilayerInterLinks' = Network_addMultilayerInterLinks, 'addMetaData' = Network_addMetaData);
+  accessorFuns = list('setConfig' = Network_setConfig, 'clear' = Network_clear, 'readInputData' = Network_readInputData, 'readMetaData' = Network_readMetaData, 'numMetaDataColumns' = Network_numMetaDataColumns, 'metaData' = Network_metaData, 'isMultilayerNetwork' = Network_isMultilayerNetwork, 'layerNodeToStateId' = Network_layerNodeToStateId, 'postProcessInputData' = Network_postProcessInputData, 'generateStateNetworkFromMultilayer' = Network_generateStateNetworkFromMultilayer, 'addMultilayerNode' = Network_addMultilayerNode, 'addMultilayerLink' = Network_addMultilayerLink, 'addMultilayerIntraLink' = Network_addMultilayerIntraLink, 'addMultilayerInterLink' = Network_addMultilayerInterLink, 'addMetaData' = Network_addMetaData, 'writeStateNetwork' = Network_writeStateNetwork, 'writePajekNetwork' = Network_writePajekNetwork, 'addLinks' = Network_addLinks, 'addMultilayerLinks' = Network_addMultilayerLinks, 'addMultilayerIntraLinks' = Network_addMultilayerIntraLinks, 'addMultilayerInterLinks' = Network_addMultilayerInterLinks);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));
@@ -18418,845 +13950,6 @@ setMethod('$', '_p_infomap__Network', function(x, name)
 );
 # end of accessor method for infomap::Network
 setMethod('delete', '_p_infomap__Network', function(obj) {delete_infomap__Network(obj)})
-# Start of LayerNode_layer_set
-
-`LayerNode_layer_set` = function(self, s_layer)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  s_layer = as.integer(s_layer);
-  
-  if(length(s_layer) > 1) {
-    warning("using only the first element of s_layer");
-  };
-  
-  ;.Call('R_swig_LayerNode_layer_set', self, s_layer, PACKAGE='infomap');
-  
-}
-
-attr(`LayerNode_layer_set`, 'returnType') = 'void'
-attr(`LayerNode_layer_set`, "inputTypes") = c('_p_infomap__LayerNode', 'integer')
-class(`LayerNode_layer_set`) = c("SWIGFunction", class('LayerNode_layer_set'))
-
-# Start of LayerNode_layer_get
-
-`LayerNode_layer_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_LayerNode_layer_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`LayerNode_layer_get`, 'returnType') = 'integer'
-attr(`LayerNode_layer_get`, "inputTypes") = c('_p_infomap__LayerNode')
-class(`LayerNode_layer_get`) = c("SWIGFunction", class('LayerNode_layer_get'))
-
-# Start of LayerNode_node_set
-
-`LayerNode_node_set` = function(self, s_node)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  s_node = as.integer(s_node);
-  
-  if(length(s_node) > 1) {
-    warning("using only the first element of s_node");
-  };
-  
-  ;.Call('R_swig_LayerNode_node_set', self, s_node, PACKAGE='infomap');
-  
-}
-
-attr(`LayerNode_node_set`, 'returnType') = 'void'
-attr(`LayerNode_node_set`, "inputTypes") = c('_p_infomap__LayerNode', 'integer')
-class(`LayerNode_node_set`) = c("SWIGFunction", class('LayerNode_node_set'))
-
-# Start of LayerNode_node_get
-
-`LayerNode_node_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_LayerNode_node_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`LayerNode_node_get`, 'returnType') = 'integer'
-attr(`LayerNode_node_get`, "inputTypes") = c('_p_infomap__LayerNode')
-class(`LayerNode_node_get`) = c("SWIGFunction", class('LayerNode_node_get'))
-
-# Start of new_LayerNode
-
-`LayerNode__SWIG_0` = function(layer, node)
-{
-  layer = as.integer(layer);
-  
-  if(length(layer) > 1) {
-    warning("using only the first element of layer");
-  };
-  
-  node = as.integer(node);
-  
-  if(length(node) > 1) {
-    warning("using only the first element of node");
-  };
-  
-  ;ans = .Call('R_swig_new_LayerNode__SWIG_0', layer, node, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__LayerNode", ref=ans);
-  
-  reg.finalizer(ans@ref, delete_LayerNode);
-  ans
-  
-}
-
-attr(`LayerNode__SWIG_0`, 'returnType') = '_p_infomap__LayerNode'
-attr(`LayerNode__SWIG_0`, "inputTypes") = c('integer', 'integer')
-class(`LayerNode__SWIG_0`) = c("SWIGFunction", class('LayerNode__SWIG_0'))
-
-# Start of new_LayerNode
-
-`LayerNode__SWIG_1` = function(layer)
-{
-  layer = as.integer(layer);
-  
-  if(length(layer) > 1) {
-    warning("using only the first element of layer");
-  };
-  
-  ;ans = .Call('R_swig_new_LayerNode__SWIG_1', layer, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__LayerNode", ref=ans);
-  
-  reg.finalizer(ans@ref, delete_LayerNode);
-  ans
-  
-}
-
-attr(`LayerNode__SWIG_1`, 'returnType') = '_p_infomap__LayerNode'
-attr(`LayerNode__SWIG_1`, "inputTypes") = c('integer')
-class(`LayerNode__SWIG_1`) = c("SWIGFunction", class('LayerNode__SWIG_1'))
-
-# Start of new_LayerNode
-
-`LayerNode__SWIG_2` = function()
-{
-  ;ans = .Call('R_swig_new_LayerNode__SWIG_2', PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__LayerNode", ref=ans);
-  
-  reg.finalizer(ans@ref, delete_LayerNode);
-  ans
-  
-}
-
-attr(`LayerNode__SWIG_2`, 'returnType') = '_p_infomap__LayerNode'
-class(`LayerNode__SWIG_2`) = c("SWIGFunction", class('LayerNode__SWIG_2'))
-
-`LayerNode` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 3
-  if (argc == 0) {
-    f <- LayerNode__SWIG_2; 
-  } else if (argc == 1) {
-    if ( (is.integer(argv[[1]]) || is.numeric(argv[[1]])) && length(argv[[1]]) == 1 ) {
-      f <- LayerNode__SWIG_1; 
-    }
-  } else if (argc == 2) {
-    if (( (is.integer(argv[[1]]) || is.numeric(argv[[1]])) && length(argv[[1]]) == 1 ) && ( (is.integer(argv[[2]]) || is.numeric(argv[[2]])) && length(argv[[2]]) == 1 )) {
-      f <- LayerNode__SWIG_0; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for LayerNode with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of LayerNode_LessThan
-
-`LayerNode_LessThan` = function(self, other, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(other, "ExternalReference")) other = slot(other,"ref"); 
-  ;.Call('R_swig_LayerNode_LessThan', self, other, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`LayerNode_LessThan`, 'returnType') = 'logical'
-attr(`LayerNode_LessThan`, "inputTypes") = c('_p_infomap__LayerNode', '_p_infomap__LayerNode')
-class(`LayerNode_LessThan`) = c("SWIGFunction", class('LayerNode_LessThan'))
-
-# Start of delete_LayerNode
-
-`delete_LayerNode` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_delete_LayerNode', self, PACKAGE='infomap');
-  
-}
-
-attr(`delete_LayerNode`, 'returnType') = 'void'
-attr(`delete_LayerNode`, "inputTypes") = c('_p_infomap__LayerNode')
-class(`delete_LayerNode`) = c("SWIGFunction", class('delete_LayerNode'))
-
-# Start of accessor method for infomap::LayerNode
-setMethod('$', '_p_infomap__LayerNode', function(x, name)
-
-{
-  accessorFuns = list('layer' = LayerNode_layer_get, 'node' = LayerNode_node_get, 'LessThan' = LayerNode_LessThan);
-  vaccessors = c('layer', 'node');
-  ;        idx = pmatch(name, names(accessorFuns));
-  if(is.na(idx)) 
-  return(callNextMethod(x, name));
-  f = accessorFuns[[idx]];
-  if (is.na(match(name, vaccessors))) function(...){
-    f(x, ...)
-  } else f(x);
-}
-
-
-);
-# end of accessor method for infomap::LayerNode
-# Start of accessor method for infomap::LayerNode
-setMethod('$<-', '_p_infomap__LayerNode', function(x, name, value)
-
-{
-  accessorFuns = list('layer' = LayerNode_layer_set, 'node' = LayerNode_node_set);
-  ;        idx = pmatch(name, names(accessorFuns));
-  if(is.na(idx)) 
-  return(callNextMethod(x, name, value));
-  f = accessorFuns[[idx]];
-  f(x, value);
-  x;
-}
-
-
-);
-setMethod('[[<-', c('_p_infomap__LayerNode', 'character'),function(x, i, j, ..., value)
-
-{
-  name = i;
-  accessorFuns = list('layer' = LayerNode_layer_set, 'node' = LayerNode_node_set);
-  ;        idx = pmatch(name, names(accessorFuns));
-  if(is.na(idx)) 
-  return(callNextMethod(x, name, value));
-  f = accessorFuns[[idx]];
-  f(x, value);
-  x;
-}
-
-
-);
-# end of accessor method for infomap::LayerNode
-setMethod('delete', '_p_infomap__LayerNode', function(obj) {delete_infomap__LayerNode(obj)})
-# Start definition of copy functions & methods for infomap::LayerNode
-CopyToR_infomap__LayerNode = function(value, obj = new("infomap::LayerNode"))
-{
-  obj@layer = value$layer;
-  obj@node = value$node;
-  obj;
-}
-
-
-
-CopyToC_infomap__LayerNode = function(value, obj)
-{
-  obj$layer = value@layer;
-  obj$node = value@node;
-  obj
-}
-
-
-
-# Start definition of copy methods for infomap::LayerNode
-setMethod('copyToR', '_p_infomap__LayerNode', CopyToR_infomap__LayerNode);
-setMethod('copyToC', 'infomap::LayerNode', CopyToC_infomap__LayerNode);
-
-# End definition of copy methods for infomap::LayerNode
-# End definition of copy functions & methods for infomap::LayerNode
-# Start of new_InfomapConfigInfomapBase
-
-`InfomapConfigInfomapBase__SWIG_0` = function()
-{
-  ;ans = .Call('R_swig_new_InfomapConfigInfomapBase__SWIG_0', PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapConfigT_infomap__InfomapBase_t", ref=ans);
-  
-  reg.finalizer(ans@ref, delete_InfomapConfigInfomapBase);
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase__SWIG_0`, 'returnType') = '_p_infomap__InfomapConfigT_infomap__InfomapBase_t'
-class(`InfomapConfigInfomapBase__SWIG_0`) = c("SWIGFunction", class('InfomapConfigInfomapBase__SWIG_0'))
-
-# Start of new_InfomapConfigInfomapBase
-
-`InfomapConfigInfomapBase__SWIG_1` = function(flags, isCli)
-{
-  flags = as(flags, "character"); 
-  isCli = as.logical(isCli);
-  ;ans = .Call('R_swig_new_InfomapConfigInfomapBase__SWIG_1', flags, isCli, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapConfigT_infomap__InfomapBase_t", ref=ans);
-  
-  reg.finalizer(ans@ref, delete_InfomapConfigInfomapBase);
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase__SWIG_1`, 'returnType') = '_p_infomap__InfomapConfigT_infomap__InfomapBase_t'
-attr(`InfomapConfigInfomapBase__SWIG_1`, "inputTypes") = c('character', 'logical')
-class(`InfomapConfigInfomapBase__SWIG_1`) = c("SWIGFunction", class('InfomapConfigInfomapBase__SWIG_1'))
-
-# Start of new_InfomapConfigInfomapBase
-
-`InfomapConfigInfomapBase__SWIG_2` = function(flags)
-{
-  flags = as(flags, "character"); 
-  ;ans = .Call('R_swig_new_InfomapConfigInfomapBase__SWIG_2', flags, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapConfigT_infomap__InfomapBase_t", ref=ans);
-  
-  reg.finalizer(ans@ref, delete_InfomapConfigInfomapBase);
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase__SWIG_2`, 'returnType') = '_p_infomap__InfomapConfigT_infomap__InfomapBase_t'
-attr(`InfomapConfigInfomapBase__SWIG_2`, "inputTypes") = c('character')
-class(`InfomapConfigInfomapBase__SWIG_2`) = c("SWIGFunction", class('InfomapConfigInfomapBase__SWIG_2'))
-
-# Start of new_InfomapConfigInfomapBase
-
-`InfomapConfigInfomapBase__SWIG_3` = function(conf)
-{
-  if (inherits(conf, "ExternalReference")) conf = slot(conf,"ref"); 
-  ;ans = .Call('R_swig_new_InfomapConfigInfomapBase__SWIG_3', conf, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapConfigT_infomap__InfomapBase_t", ref=ans);
-  
-  reg.finalizer(ans@ref, delete_InfomapConfigInfomapBase);
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase__SWIG_3`, 'returnType') = '_p_infomap__InfomapConfigT_infomap__InfomapBase_t'
-attr(`InfomapConfigInfomapBase__SWIG_3`, "inputTypes") = c('_p_infomap__Config')
-class(`InfomapConfigInfomapBase__SWIG_3`) = c("SWIGFunction", class('InfomapConfigInfomapBase__SWIG_3'))
-
-# Start of delete_InfomapConfigInfomapBase
-
-`delete_InfomapConfigInfomapBase` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_delete_InfomapConfigInfomapBase', self, PACKAGE='infomap');
-  
-}
-
-attr(`delete_InfomapConfigInfomapBase`, 'returnType') = 'void'
-attr(`delete_InfomapConfigInfomapBase`, "inputTypes") = c('_p_infomap__InfomapConfigT_infomap__InfomapBase_t')
-class(`delete_InfomapConfigInfomapBase`) = c("SWIGFunction", class('delete_InfomapConfigInfomapBase'))
-
-# Start of new_InfomapConfigInfomapBase
-
-`InfomapConfigInfomapBase__SWIG_4` = function(s_arg1)
-{
-  if (inherits(s_arg1, "ExternalReference")) s_arg1 = slot(s_arg1,"ref"); 
-  ;ans = .Call('R_swig_new_InfomapConfigInfomapBase__SWIG_4', s_arg1, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapConfigT_infomap__InfomapBase_t", ref=ans);
-  
-  reg.finalizer(ans@ref, delete_InfomapConfigInfomapBase);
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase__SWIG_4`, 'returnType') = '_p_infomap__InfomapConfigT_infomap__InfomapBase_t'
-attr(`InfomapConfigInfomapBase__SWIG_4`, "inputTypes") = c('_p_infomap__InfomapConfigT_infomap__InfomapBase_t')
-class(`InfomapConfigInfomapBase__SWIG_4`) = c("SWIGFunction", class('InfomapConfigInfomapBase__SWIG_4'))
-
-# Start of InfomapConfigInfomapBase_Equal
-
-`InfomapConfigInfomapBase_Equal__SWIG_0` = function(self, s_arg2, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_arg2, "ExternalReference")) s_arg2 = slot(s_arg2,"ref"); 
-  ;ans = .Call('R_swig_InfomapConfigInfomapBase_Equal__SWIG_0', self, s_arg2, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapConfigT_infomap__InfomapBase_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase_Equal__SWIG_0`, 'returnType') = '_p_infomap__InfomapConfigT_infomap__InfomapBase_t'
-attr(`InfomapConfigInfomapBase_Equal__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapConfigT_infomap__InfomapBase_t', '_p_infomap__InfomapConfigT_infomap__InfomapBase_t')
-class(`InfomapConfigInfomapBase_Equal__SWIG_0`) = c("SWIGFunction", class('InfomapConfigInfomapBase_Equal__SWIG_0'))
-
-# Start of new_InfomapConfigInfomapBase
-
-`InfomapConfigInfomapBase__SWIG_5` = function(s_arg1)
-{
-  if (inherits(s_arg1, "ExternalReference")) s_arg1 = slot(s_arg1,"ref"); 
-  ;ans = .Call('R_swig_new_InfomapConfigInfomapBase__SWIG_5', s_arg1, PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapConfigT_infomap__InfomapBase_t", ref=ans);
-  
-  reg.finalizer(ans@ref, delete_InfomapConfigInfomapBase);
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase__SWIG_5`, 'returnType') = '_p_infomap__InfomapConfigT_infomap__InfomapBase_t'
-attr(`InfomapConfigInfomapBase__SWIG_5`, "inputTypes") = c('_p_infomap__InfomapConfigT_infomap__InfomapBase_t')
-class(`InfomapConfigInfomapBase__SWIG_5`) = c("SWIGFunction", class('InfomapConfigInfomapBase__SWIG_5'))
-
-`InfomapConfigInfomapBase` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 6
-  if (argc == 0) {
-    f <- InfomapConfigInfomapBase__SWIG_0; 
-  } else if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapConfigT_infomap__InfomapBase_t') && length(argv[[1]]) == 1 ) {
-      f <- InfomapConfigInfomapBase__SWIG_4; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapConfigT_infomap__InfomapBase_t') && length(argv[[1]]) == 1 ) {
-      f <- InfomapConfigInfomapBase__SWIG_5; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__Config') && length(argv[[1]]) == 1 ) {
-      f <- InfomapConfigInfomapBase__SWIG_3; 
-    }
-    else if ( is.character(argv[[1]]) && length(argv[[1]]) == 1 ) {
-      f <- InfomapConfigInfomapBase__SWIG_2; 
-    }
-  } else if (argc == 2) {
-    if (( is.character(argv[[1]]) && length(argv[[1]]) == 1 ) && ( is.logical(argv[[2]]) && length(argv[[2]]) == 1 )) {
-      f <- InfomapConfigInfomapBase__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapConfigInfomapBase with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapConfigInfomapBase_Equal
-
-`InfomapConfigInfomapBase_Equal__SWIG_1` = function(self, s_arg2, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(s_arg2, "ExternalReference")) s_arg2 = slot(s_arg2,"ref"); 
-  ;ans = .Call('R_swig_InfomapConfigInfomapBase_Equal__SWIG_1', self, s_arg2, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapConfigT_infomap__InfomapBase_t", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase_Equal__SWIG_1`, 'returnType') = '_p_infomap__InfomapConfigT_infomap__InfomapBase_t'
-attr(`InfomapConfigInfomapBase_Equal__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapConfigT_infomap__InfomapBase_t', '_p_infomap__InfomapConfigT_infomap__InfomapBase_t')
-class(`InfomapConfigInfomapBase_Equal__SWIG_1`) = c("SWIGFunction", class('InfomapConfigInfomapBase_Equal__SWIG_1'))
-
-`InfomapConfigInfomapBase_Equal` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 2) {
-    if (( extends(argtypes[1], '_p_infomap__InfomapConfigT_infomap__InfomapBase_t') || is.null(argv[[1]]) ) && ( extends(argtypes[2], '_p_infomap__InfomapConfigT_infomap__InfomapBase_t') && length(argv[[2]]) == 1 )) {
-      f <- InfomapConfigInfomapBase_Equal__SWIG_0; 
-    }
-    else if (( extends(argtypes[1], '_p_infomap__InfomapConfigT_infomap__InfomapBase_t') || is.null(argv[[1]]) ) && ( extends(argtypes[2], '_p_infomap__InfomapConfigT_infomap__InfomapBase_t') && length(argv[[2]]) == 1 )) {
-      f <- InfomapConfigInfomapBase_Equal__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapConfigInfomapBase_Equal with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapConfigInfomapBase_getConfig
-
-`InfomapConfigInfomapBase_getConfig__SWIG_0` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapConfigInfomapBase_getConfig__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__Config", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase_getConfig__SWIG_0`, 'returnType') = '_p_infomap__Config'
-attr(`InfomapConfigInfomapBase_getConfig__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapConfigT_infomap__InfomapBase_t')
-class(`InfomapConfigInfomapBase_getConfig__SWIG_0`) = c("SWIGFunction", class('InfomapConfigInfomapBase_getConfig__SWIG_0'))
-
-# Start of InfomapConfigInfomapBase_getConfig
-
-`InfomapConfigInfomapBase_getConfig__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapConfigInfomapBase_getConfig__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__Config", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase_getConfig__SWIG_1`, 'returnType') = '_p_infomap__Config'
-attr(`InfomapConfigInfomapBase_getConfig__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapConfigT_infomap__InfomapBase_t')
-class(`InfomapConfigInfomapBase_getConfig__SWIG_1`) = c("SWIGFunction", class('InfomapConfigInfomapBase_getConfig__SWIG_1'))
-
-`InfomapConfigInfomapBase_getConfig` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapConfigT_infomap__InfomapBase_t') || is.null(argv[[1]]) ) {
-      f <- InfomapConfigInfomapBase_getConfig__SWIG_0; 
-    }
-    else if ( extends(argtypes[1], '_p_infomap__InfomapConfigT_infomap__InfomapBase_t') || is.null(argv[[1]]) ) {
-      f <- InfomapConfigInfomapBase_getConfig__SWIG_1; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapConfigInfomapBase_getConfig with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapConfigInfomapBase_setConfig
-
-`InfomapConfigInfomapBase_setConfig` = function(self, conf, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(conf, "ExternalReference")) conf = slot(conf,"ref"); 
-  ;ans = .Call('R_swig_InfomapConfigInfomapBase_setConfig', self, conf, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapBase", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase_setConfig`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfomapConfigInfomapBase_setConfig`, "inputTypes") = c('_p_infomap__InfomapConfigT_infomap__InfomapBase_t', '_p_infomap__Config')
-class(`InfomapConfigInfomapBase_setConfig`) = c("SWIGFunction", class('InfomapConfigInfomapBase_setConfig'))
-
-# Start of InfomapConfigInfomapBase_setNonMainConfig
-
-`InfomapConfigInfomapBase_setNonMainConfig` = function(self, conf, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(conf, "ExternalReference")) conf = slot(conf,"ref"); 
-  ;ans = .Call('R_swig_InfomapConfigInfomapBase_setNonMainConfig', self, conf, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapBase", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase_setNonMainConfig`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfomapConfigInfomapBase_setNonMainConfig`, "inputTypes") = c('_p_infomap__InfomapConfigT_infomap__InfomapBase_t', '_p_infomap__Config')
-class(`InfomapConfigInfomapBase_setNonMainConfig`) = c("SWIGFunction", class('InfomapConfigInfomapBase_setNonMainConfig'))
-
-# Start of InfomapConfigInfomapBase_setNumTrials
-
-`InfomapConfigInfomapBase_setNumTrials` = function(self, N, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  N = as.integer(N);
-  
-  if(length(N) > 1) {
-    warning("using only the first element of N");
-  };
-  
-  ;ans = .Call('R_swig_InfomapConfigInfomapBase_setNumTrials', self, N, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapBase", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase_setNumTrials`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfomapConfigInfomapBase_setNumTrials`, "inputTypes") = c('_p_infomap__InfomapConfigT_infomap__InfomapBase_t', 'integer')
-class(`InfomapConfigInfomapBase_setNumTrials`) = c("SWIGFunction", class('InfomapConfigInfomapBase_setNumTrials'))
-
-# Start of InfomapConfigInfomapBase_setVerbosity
-
-`InfomapConfigInfomapBase_setVerbosity` = function(self, level, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  level = as.integer(level);
-  
-  if(length(level) > 1) {
-    warning("using only the first element of level");
-  };
-  
-  ;ans = .Call('R_swig_InfomapConfigInfomapBase_setVerbosity', self, level, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapBase", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase_setVerbosity`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfomapConfigInfomapBase_setVerbosity`, "inputTypes") = c('_p_infomap__InfomapConfigT_infomap__InfomapBase_t', 'integer')
-class(`InfomapConfigInfomapBase_setVerbosity`) = c("SWIGFunction", class('InfomapConfigInfomapBase_setVerbosity'))
-
-# Start of InfomapConfigInfomapBase_setTwoLevel
-
-`InfomapConfigInfomapBase_setTwoLevel` = function(self, value, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  value = as.logical(value);
-  ;ans = .Call('R_swig_InfomapConfigInfomapBase_setTwoLevel', self, value, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapBase", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase_setTwoLevel`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfomapConfigInfomapBase_setTwoLevel`, "inputTypes") = c('_p_infomap__InfomapConfigT_infomap__InfomapBase_t', 'logical')
-class(`InfomapConfigInfomapBase_setTwoLevel`) = c("SWIGFunction", class('InfomapConfigInfomapBase_setTwoLevel'))
-
-# Start of InfomapConfigInfomapBase_setTuneIterationLimit
-
-`InfomapConfigInfomapBase_setTuneIterationLimit` = function(self, value, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  value = as.integer(value);
-  
-  if(length(value) > 1) {
-    warning("using only the first element of value");
-  };
-  
-  ;ans = .Call('R_swig_InfomapConfigInfomapBase_setTuneIterationLimit', self, value, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapBase", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase_setTuneIterationLimit`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfomapConfigInfomapBase_setTuneIterationLimit`, "inputTypes") = c('_p_infomap__InfomapConfigT_infomap__InfomapBase_t', 'integer')
-class(`InfomapConfigInfomapBase_setTuneIterationLimit`) = c("SWIGFunction", class('InfomapConfigInfomapBase_setTuneIterationLimit'))
-
-# Start of InfomapConfigInfomapBase_setFastHierarchicalSolution
-
-`InfomapConfigInfomapBase_setFastHierarchicalSolution` = function(self, level, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  level = as.integer(level);
-  
-  if(length(level) > 1) {
-    warning("using only the first element of level");
-  };
-  
-  ;ans = .Call('R_swig_InfomapConfigInfomapBase_setFastHierarchicalSolution', self, level, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapBase", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase_setFastHierarchicalSolution`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfomapConfigInfomapBase_setFastHierarchicalSolution`, "inputTypes") = c('_p_infomap__InfomapConfigT_infomap__InfomapBase_t', 'integer')
-class(`InfomapConfigInfomapBase_setFastHierarchicalSolution`) = c("SWIGFunction", class('InfomapConfigInfomapBase_setFastHierarchicalSolution'))
-
-# Start of InfomapConfigInfomapBase_setOnlySuperModules
-
-`InfomapConfigInfomapBase_setOnlySuperModules` = function(self, value, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  value = as.logical(value);
-  ;ans = .Call('R_swig_InfomapConfigInfomapBase_setOnlySuperModules', self, value, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapBase", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase_setOnlySuperModules`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfomapConfigInfomapBase_setOnlySuperModules`, "inputTypes") = c('_p_infomap__InfomapConfigT_infomap__InfomapBase_t', 'logical')
-class(`InfomapConfigInfomapBase_setOnlySuperModules`) = c("SWIGFunction", class('InfomapConfigInfomapBase_setOnlySuperModules'))
-
-# Start of InfomapConfigInfomapBase_setNoCoarseTune
-
-`InfomapConfigInfomapBase_setNoCoarseTune` = function(self, value, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  value = as.logical(value);
-  ;ans = .Call('R_swig_InfomapConfigInfomapBase_setNoCoarseTune', self, value, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapBase", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase_setNoCoarseTune`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfomapConfigInfomapBase_setNoCoarseTune`, "inputTypes") = c('_p_infomap__InfomapConfigT_infomap__InfomapBase_t', 'logical')
-class(`InfomapConfigInfomapBase_setNoCoarseTune`) = c("SWIGFunction", class('InfomapConfigInfomapBase_setNoCoarseTune'))
-
-# Start of InfomapConfigInfomapBase_setNoInfomap
-
-`InfomapConfigInfomapBase_setNoInfomap__SWIG_0` = function(self, value, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  value = as.logical(value);
-  ;ans = .Call('R_swig_InfomapConfigInfomapBase_setNoInfomap__SWIG_0', self, value, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapBase", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase_setNoInfomap__SWIG_0`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfomapConfigInfomapBase_setNoInfomap__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapConfigT_infomap__InfomapBase_t', 'logical')
-class(`InfomapConfigInfomapBase_setNoInfomap__SWIG_0`) = c("SWIGFunction", class('InfomapConfigInfomapBase_setNoInfomap__SWIG_0'))
-
-# Start of InfomapConfigInfomapBase_setNoInfomap
-
-`InfomapConfigInfomapBase_setNoInfomap__SWIG_1` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_InfomapConfigInfomapBase_setNoInfomap__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapBase", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase_setNoInfomap__SWIG_1`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfomapConfigInfomapBase_setNoInfomap__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapConfigT_infomap__InfomapBase_t')
-class(`InfomapConfigInfomapBase_setNoInfomap__SWIG_1`) = c("SWIGFunction", class('InfomapConfigInfomapBase_setNoInfomap__SWIG_1'))
-
-`InfomapConfigInfomapBase_setNoInfomap` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 1) {
-    if ( extends(argtypes[1], '_p_infomap__InfomapConfigT_infomap__InfomapBase_t') || is.null(argv[[1]]) ) {
-      f <- InfomapConfigInfomapBase_setNoInfomap__SWIG_1; 
-    }
-  } else if (argc == 2) {
-    if (( extends(argtypes[1], '_p_infomap__InfomapConfigT_infomap__InfomapBase_t') || is.null(argv[[1]]) ) && ( is.logical(argv[[2]]) && length(argv[[2]]) == 1 )) {
-      f <- InfomapConfigInfomapBase_setNoInfomap__SWIG_0; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for InfomapConfigInfomapBase_setNoInfomap with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of InfomapConfigInfomapBase_setMarkovTime
-
-`InfomapConfigInfomapBase_setMarkovTime` = function(self, codeRate, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  
-  ;ans = .Call('R_swig_InfomapConfigInfomapBase_setMarkovTime', self, codeRate, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapBase", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase_setMarkovTime`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfomapConfigInfomapBase_setMarkovTime`, "inputTypes") = c('_p_infomap__InfomapConfigT_infomap__InfomapBase_t', 'numeric')
-class(`InfomapConfigInfomapBase_setMarkovTime`) = c("SWIGFunction", class('InfomapConfigInfomapBase_setMarkovTime'))
-
-# Start of InfomapConfigInfomapBase_setDirected
-
-`InfomapConfigInfomapBase_setDirected` = function(self, value, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  value = as.logical(value);
-  ;ans = .Call('R_swig_InfomapConfigInfomapBase_setDirected', self, value, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapBase", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase_setDirected`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfomapConfigInfomapBase_setDirected`, "inputTypes") = c('_p_infomap__InfomapConfigT_infomap__InfomapBase_t', 'logical')
-class(`InfomapConfigInfomapBase_setDirected`) = c("SWIGFunction", class('InfomapConfigInfomapBase_setDirected'))
-
-# Start of InfomapConfigInfomapBase_reseed
-
-`InfomapConfigInfomapBase_reseed` = function(self, seed, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  seed = as.integer(seed);
-  
-  if(length(seed) > 1) {
-    warning("using only the first element of seed");
-  };
-  
-  ;ans = .Call('R_swig_InfomapConfigInfomapBase_reseed', self, seed, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__InfomapBase", ref=ans);
-  
-  ans
-  
-}
-
-attr(`InfomapConfigInfomapBase_reseed`, 'returnType') = '_p_infomap__InfomapBase'
-attr(`InfomapConfigInfomapBase_reseed`, "inputTypes") = c('_p_infomap__InfomapConfigT_infomap__InfomapBase_t', 'integer')
-class(`InfomapConfigInfomapBase_reseed`) = c("SWIGFunction", class('InfomapConfigInfomapBase_reseed'))
-
-# Start of accessor method for infomap::InfomapConfig< infomap::InfomapBase >
-setMethod('$', '_p_infomap__InfomapConfigT_infomap__InfomapBase_t', function(x, name)
-
-{
-  accessorFuns = list('Equal' = InfomapConfigInfomapBase_Equal, 'getConfig' = InfomapConfigInfomapBase_getConfig, 'setConfig' = InfomapConfigInfomapBase_setConfig, 'setNonMainConfig' = InfomapConfigInfomapBase_setNonMainConfig, 'setNumTrials' = InfomapConfigInfomapBase_setNumTrials, 'setVerbosity' = InfomapConfigInfomapBase_setVerbosity, 'setTwoLevel' = InfomapConfigInfomapBase_setTwoLevel, 'setTuneIterationLimit' = InfomapConfigInfomapBase_setTuneIterationLimit, 'setFastHierarchicalSolution' = InfomapConfigInfomapBase_setFastHierarchicalSolution, 'setOnlySuperModules' = InfomapConfigInfomapBase_setOnlySuperModules, 'setNoCoarseTune' = InfomapConfigInfomapBase_setNoCoarseTune, 'setNoInfomap' = InfomapConfigInfomapBase_setNoInfomap, 'setMarkovTime' = InfomapConfigInfomapBase_setMarkovTime, 'setDirected' = InfomapConfigInfomapBase_setDirected, 'reseed' = InfomapConfigInfomapBase_reseed);
-  ;        idx = pmatch(name, names(accessorFuns));
-  if(is.na(idx)) 
-  return(callNextMethod(x, name));
-  f = accessorFuns[[idx]];
-  function(...){
-    f(x, ...)
-  };
-}
-
-
-);
-# end of accessor method for infomap::InfomapConfig< infomap::InfomapBase >
-setMethod('delete', '_p_infomap__InfomapConfigT_infomap__InfomapBase_t', function(obj) {delete_infomap__InfomapConfigT_infomap__InfomapBase_t(obj)})
 # Start of new_InfomapBase
 
 `InfomapBase__SWIG_0` = function()
@@ -19367,6 +14060,341 @@ class(`InfomapBase__SWIG_3`) = c("SWIGFunction", class('InfomapBase__SWIG_3'))
 attr(`delete_InfomapBase`, 'returnType') = 'void'
 attr(`delete_InfomapBase`, "inputTypes") = c('_p_infomap__InfomapBase')
 class(`delete_InfomapBase`) = c("SWIGFunction", class('delete_InfomapBase'))
+
+# Start of InfomapBase_getConfig
+
+`InfomapBase_getConfig__SWIG_0` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfomapBase_getConfig__SWIG_0', self, as.logical(.copy), PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__Config", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapBase_getConfig__SWIG_0`, 'returnType') = '_p_infomap__Config'
+attr(`InfomapBase_getConfig__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapBase')
+class(`InfomapBase_getConfig__SWIG_0`) = c("SWIGFunction", class('InfomapBase_getConfig__SWIG_0'))
+
+# Start of InfomapBase_getConfig
+
+`InfomapBase_getConfig__SWIG_1` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfomapBase_getConfig__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__Config", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapBase_getConfig__SWIG_1`, 'returnType') = '_p_infomap__Config'
+attr(`InfomapBase_getConfig__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapBase')
+class(`InfomapBase_getConfig__SWIG_1`) = c("SWIGFunction", class('InfomapBase_getConfig__SWIG_1'))
+
+`InfomapBase_getConfig` <- function(...) {
+  argtypes <- mapply(class, list(...));
+  argv <- list(...);
+  argc <- length(argtypes);
+  f <- NULL;
+# dispatch functions 2
+  if (argc == 1) {
+    if ( extends(argtypes[1], '_p_infomap__InfomapBase') || is.null(argv[[1]]) ) {
+      f <- InfomapBase_getConfig__SWIG_0; 
+    }
+    else if ( extends(argtypes[1], '_p_infomap__InfomapBase') || is.null(argv[[1]]) ) {
+      f <- InfomapBase_getConfig__SWIG_1; 
+    }
+  };
+  if (is.null(f)) {
+    stop("cannot find overloaded function for InfomapBase_getConfig with argtypes (",toString(argtypes),")");
+  };
+  f(...);
+}
+
+# Dispatch function
+# Start of InfomapBase_setConfig
+
+`InfomapBase_setConfig` = function(self, conf, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  if (inherits(conf, "ExternalReference")) conf = slot(conf,"ref"); 
+  ;ans = .Call('R_swig_InfomapBase_setConfig', self, conf, as.logical(.copy), PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfomapBase", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapBase_setConfig`, 'returnType') = '_p_infomap__InfomapBase'
+attr(`InfomapBase_setConfig`, "inputTypes") = c('_p_infomap__InfomapBase', '_p_infomap__Config')
+class(`InfomapBase_setConfig`) = c("SWIGFunction", class('InfomapBase_setConfig'))
+
+# Start of InfomapBase_reseed
+
+`InfomapBase_reseed` = function(self, seed, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  seed = as.integer(seed);
+  
+  if(length(seed) > 1) {
+    warning("using only the first element of seed");
+  };
+  
+  ;ans = .Call('R_swig_InfomapBase_reseed', self, seed, as.logical(.copy), PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfomapBase", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapBase_reseed`, 'returnType') = '_p_infomap__InfomapBase'
+attr(`InfomapBase_reseed`, "inputTypes") = c('_p_infomap__InfomapBase', 'integer')
+class(`InfomapBase_reseed`) = c("SWIGFunction", class('InfomapBase_reseed'))
+
+# Start of InfomapBase_setNumTrials
+
+`InfomapBase_setNumTrials` = function(self, N, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  N = as.integer(N);
+  
+  if(length(N) > 1) {
+    warning("using only the first element of N");
+  };
+  
+  ;ans = .Call('R_swig_InfomapBase_setNumTrials', self, N, as.logical(.copy), PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfomapBase", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapBase_setNumTrials`, 'returnType') = '_p_infomap__InfomapBase'
+attr(`InfomapBase_setNumTrials`, "inputTypes") = c('_p_infomap__InfomapBase', 'integer')
+class(`InfomapBase_setNumTrials`) = c("SWIGFunction", class('InfomapBase_setNumTrials'))
+
+# Start of InfomapBase_setVerbosity
+
+`InfomapBase_setVerbosity` = function(self, level, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  level = as.integer(level);
+  
+  if(length(level) > 1) {
+    warning("using only the first element of level");
+  };
+  
+  ;ans = .Call('R_swig_InfomapBase_setVerbosity', self, level, as.logical(.copy), PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfomapBase", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapBase_setVerbosity`, 'returnType') = '_p_infomap__InfomapBase'
+attr(`InfomapBase_setVerbosity`, "inputTypes") = c('_p_infomap__InfomapBase', 'integer')
+class(`InfomapBase_setVerbosity`) = c("SWIGFunction", class('InfomapBase_setVerbosity'))
+
+# Start of InfomapBase_setTwoLevel
+
+`InfomapBase_setTwoLevel` = function(self, value, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  value = as.logical(value);
+  ;ans = .Call('R_swig_InfomapBase_setTwoLevel', self, value, as.logical(.copy), PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfomapBase", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapBase_setTwoLevel`, 'returnType') = '_p_infomap__InfomapBase'
+attr(`InfomapBase_setTwoLevel`, "inputTypes") = c('_p_infomap__InfomapBase', 'logical')
+class(`InfomapBase_setTwoLevel`) = c("SWIGFunction", class('InfomapBase_setTwoLevel'))
+
+# Start of InfomapBase_setTuneIterationLimit
+
+`InfomapBase_setTuneIterationLimit` = function(self, value, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  value = as.integer(value);
+  
+  if(length(value) > 1) {
+    warning("using only the first element of value");
+  };
+  
+  ;ans = .Call('R_swig_InfomapBase_setTuneIterationLimit', self, value, as.logical(.copy), PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfomapBase", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapBase_setTuneIterationLimit`, 'returnType') = '_p_infomap__InfomapBase'
+attr(`InfomapBase_setTuneIterationLimit`, "inputTypes") = c('_p_infomap__InfomapBase', 'integer')
+class(`InfomapBase_setTuneIterationLimit`) = c("SWIGFunction", class('InfomapBase_setTuneIterationLimit'))
+
+# Start of InfomapBase_setFastHierarchicalSolution
+
+`InfomapBase_setFastHierarchicalSolution` = function(self, level, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  level = as.integer(level);
+  
+  if(length(level) > 1) {
+    warning("using only the first element of level");
+  };
+  
+  ;ans = .Call('R_swig_InfomapBase_setFastHierarchicalSolution', self, level, as.logical(.copy), PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfomapBase", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapBase_setFastHierarchicalSolution`, 'returnType') = '_p_infomap__InfomapBase'
+attr(`InfomapBase_setFastHierarchicalSolution`, "inputTypes") = c('_p_infomap__InfomapBase', 'integer')
+class(`InfomapBase_setFastHierarchicalSolution`) = c("SWIGFunction", class('InfomapBase_setFastHierarchicalSolution'))
+
+# Start of InfomapBase_setOnlySuperModules
+
+`InfomapBase_setOnlySuperModules` = function(self, value, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  value = as.logical(value);
+  ;ans = .Call('R_swig_InfomapBase_setOnlySuperModules', self, value, as.logical(.copy), PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfomapBase", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapBase_setOnlySuperModules`, 'returnType') = '_p_infomap__InfomapBase'
+attr(`InfomapBase_setOnlySuperModules`, "inputTypes") = c('_p_infomap__InfomapBase', 'logical')
+class(`InfomapBase_setOnlySuperModules`) = c("SWIGFunction", class('InfomapBase_setOnlySuperModules'))
+
+# Start of InfomapBase_setNoCoarseTune
+
+`InfomapBase_setNoCoarseTune` = function(self, value, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  value = as.logical(value);
+  ;ans = .Call('R_swig_InfomapBase_setNoCoarseTune', self, value, as.logical(.copy), PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfomapBase", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapBase_setNoCoarseTune`, 'returnType') = '_p_infomap__InfomapBase'
+attr(`InfomapBase_setNoCoarseTune`, "inputTypes") = c('_p_infomap__InfomapBase', 'logical')
+class(`InfomapBase_setNoCoarseTune`) = c("SWIGFunction", class('InfomapBase_setNoCoarseTune'))
+
+# Start of InfomapBase_setNoInfomap
+
+`InfomapBase_setNoInfomap__SWIG_0` = function(self, value, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  value = as.logical(value);
+  ;ans = .Call('R_swig_InfomapBase_setNoInfomap__SWIG_0', self, value, as.logical(.copy), PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfomapBase", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapBase_setNoInfomap__SWIG_0`, 'returnType') = '_p_infomap__InfomapBase'
+attr(`InfomapBase_setNoInfomap__SWIG_0`, "inputTypes") = c('_p_infomap__InfomapBase', 'logical')
+class(`InfomapBase_setNoInfomap__SWIG_0`) = c("SWIGFunction", class('InfomapBase_setNoInfomap__SWIG_0'))
+
+# Start of InfomapBase_setNoInfomap
+
+`InfomapBase_setNoInfomap__SWIG_1` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;ans = .Call('R_swig_InfomapBase_setNoInfomap__SWIG_1', self, as.logical(.copy), PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfomapBase", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapBase_setNoInfomap__SWIG_1`, 'returnType') = '_p_infomap__InfomapBase'
+attr(`InfomapBase_setNoInfomap__SWIG_1`, "inputTypes") = c('_p_infomap__InfomapBase')
+class(`InfomapBase_setNoInfomap__SWIG_1`) = c("SWIGFunction", class('InfomapBase_setNoInfomap__SWIG_1'))
+
+`InfomapBase_setNoInfomap` <- function(...) {
+  argtypes <- mapply(class, list(...));
+  argv <- list(...);
+  argc <- length(argtypes);
+  f <- NULL;
+# dispatch functions 2
+  if (argc == 1) {
+    if ( extends(argtypes[1], '_p_infomap__InfomapBase') || is.null(argv[[1]]) ) {
+      f <- InfomapBase_setNoInfomap__SWIG_1; 
+    }
+  } else if (argc == 2) {
+    if (( extends(argtypes[1], '_p_infomap__InfomapBase') || is.null(argv[[1]]) ) && ( is.logical(argv[[2]]) && length(argv[[2]]) == 1 )) {
+      f <- InfomapBase_setNoInfomap__SWIG_0; 
+    }
+  };
+  if (is.null(f)) {
+    stop("cannot find overloaded function for InfomapBase_setNoInfomap with argtypes (",toString(argtypes),")");
+  };
+  f(...);
+}
+
+# Dispatch function
+# Start of InfomapBase_setMarkovTime
+
+`InfomapBase_setMarkovTime` = function(self, codeRate, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  
+  ;ans = .Call('R_swig_InfomapBase_setMarkovTime', self, codeRate, as.logical(.copy), PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfomapBase", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapBase_setMarkovTime`, 'returnType') = '_p_infomap__InfomapBase'
+attr(`InfomapBase_setMarkovTime`, "inputTypes") = c('_p_infomap__InfomapBase', 'numeric')
+class(`InfomapBase_setMarkovTime`) = c("SWIGFunction", class('InfomapBase_setMarkovTime'))
+
+# Start of InfomapBase_setDirected
+
+`InfomapBase_setDirected` = function(self, value, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  value = as.logical(value);
+  ;ans = .Call('R_swig_InfomapBase_setDirected', self, value, as.logical(.copy), PACKAGE='infomap');
+  ans <- if (is.null(ans)) ans
+  else new("_p_infomap__InfomapBase", ref=ans);
+  
+  ans
+  
+}
+
+attr(`InfomapBase_setDirected`, 'returnType') = '_p_infomap__InfomapBase'
+attr(`InfomapBase_setDirected`, "inputTypes") = c('_p_infomap__InfomapBase', 'logical')
+class(`InfomapBase_setDirected`) = c("SWIGFunction", class('InfomapBase_setDirected'))
 
 # Start of InfomapBase_iterTree
 
@@ -20974,7 +16002,7 @@ class(`InfomapBase_elapsedTime`) = c("SWIGFunction", class('InfomapBase_elapsedT
 setMethod('$', '_p_infomap__InfomapBase', function(x, name)
 
 {
-  accessorFuns = list('iterTree' = InfomapBase_iterTree, 'iterTreePhysical' = InfomapBase_iterTreePhysical, 'iterModules' = InfomapBase_iterModules, 'iterLeafModules' = InfomapBase_iterLeafModules, 'iterLeafNodes' = InfomapBase_iterLeafNodes, 'iterLeafNodesPhysical' = InfomapBase_iterLeafNodesPhysical, 'begin' = InfomapBase_begin, 'end' = InfomapBase_end, 'network' = InfomapBase_network, 'root' = InfomapBase_root, 'numLeafNodes' = InfomapBase_numLeafNodes, 'leafNodes' = InfomapBase_leafNodes, 'numTopModules' = InfomapBase_numTopModules, 'numActiveModules' = InfomapBase_numActiveModules, 'numNonTrivialTopModules' = InfomapBase_numNonTrivialTopModules, 'haveModules' = InfomapBase_haveModules, 'haveNonTrivialModules' = InfomapBase_haveNonTrivialModules, 'numLevels' = InfomapBase_numLevels, 'maxTreeDepth' = InfomapBase_maxTreeDepth, 'getCodelength' = InfomapBase_getCodelength, 'getMetaCodelength' = InfomapBase_getMetaCodelength, 'codelength' = InfomapBase_codelength, 'codelengths' = InfomapBase_codelengths, 'getIndexCodelength' = InfomapBase_getIndexCodelength, 'getModuleCodelength' = InfomapBase_getModuleCodelength, 'getHierarchicalCodelength' = InfomapBase_getHierarchicalCodelength, 'getOneLevelCodelength' = InfomapBase_getOneLevelCodelength, 'getRelativeCodelengthSavings' = InfomapBase_getRelativeCodelengthSavings, 'getEntropyRate' = InfomapBase_getEntropyRate, 'getMaxEntropy' = InfomapBase_getMaxEntropy, 'getMaxFlow' = InfomapBase_getMaxFlow, 'getStartDate' = InfomapBase_getStartDate, 'getElapsedTime' = InfomapBase_getElapsedTime, 'activeNetwork' = InfomapBase_activeNetwork, 'getMultilevelModules' = InfomapBase_getMultilevelModules, 'toString' = InfomapBase_toString, 'setInitialPartition' = InfomapBase_setInitialPartition, 'setMultilayerInitialPartition' = InfomapBase_setMultilayerInitialPartition, 'getInitialPartitionNodeIds' = InfomapBase_getInitialPartitionNodeIds, 'getInitialPartitionModuleIds' = InfomapBase_getInitialPartitionModuleIds, 'getInitialPartitionLayerIds' = InfomapBase_getInitialPartitionLayerIds, 'run' = InfomapBase_run, 'writeTree' = InfomapBase_writeTree, 'writeFlowTree' = InfomapBase_writeFlowTree, 'writeNewickTree' = InfomapBase_writeNewickTree, 'writeJsonTree' = InfomapBase_writeJsonTree, 'writeCsvTree' = InfomapBase_writeCsvTree, 'writeClu' = InfomapBase_writeClu, 'elapsedTime' = InfomapBase_elapsedTime);
+  accessorFuns = list('getConfig' = InfomapBase_getConfig, 'setConfig' = InfomapBase_setConfig, 'reseed' = InfomapBase_reseed, 'setNumTrials' = InfomapBase_setNumTrials, 'setVerbosity' = InfomapBase_setVerbosity, 'setTwoLevel' = InfomapBase_setTwoLevel, 'setTuneIterationLimit' = InfomapBase_setTuneIterationLimit, 'setFastHierarchicalSolution' = InfomapBase_setFastHierarchicalSolution, 'setOnlySuperModules' = InfomapBase_setOnlySuperModules, 'setNoCoarseTune' = InfomapBase_setNoCoarseTune, 'setNoInfomap' = InfomapBase_setNoInfomap, 'setMarkovTime' = InfomapBase_setMarkovTime, 'setDirected' = InfomapBase_setDirected, 'iterTree' = InfomapBase_iterTree, 'iterTreePhysical' = InfomapBase_iterTreePhysical, 'iterModules' = InfomapBase_iterModules, 'iterLeafModules' = InfomapBase_iterLeafModules, 'iterLeafNodes' = InfomapBase_iterLeafNodes, 'iterLeafNodesPhysical' = InfomapBase_iterLeafNodesPhysical, 'begin' = InfomapBase_begin, 'end' = InfomapBase_end, 'network' = InfomapBase_network, 'root' = InfomapBase_root, 'numLeafNodes' = InfomapBase_numLeafNodes, 'leafNodes' = InfomapBase_leafNodes, 'numTopModules' = InfomapBase_numTopModules, 'numActiveModules' = InfomapBase_numActiveModules, 'numNonTrivialTopModules' = InfomapBase_numNonTrivialTopModules, 'haveModules' = InfomapBase_haveModules, 'haveNonTrivialModules' = InfomapBase_haveNonTrivialModules, 'numLevels' = InfomapBase_numLevels, 'maxTreeDepth' = InfomapBase_maxTreeDepth, 'getCodelength' = InfomapBase_getCodelength, 'getMetaCodelength' = InfomapBase_getMetaCodelength, 'codelength' = InfomapBase_codelength, 'codelengths' = InfomapBase_codelengths, 'getIndexCodelength' = InfomapBase_getIndexCodelength, 'getModuleCodelength' = InfomapBase_getModuleCodelength, 'getHierarchicalCodelength' = InfomapBase_getHierarchicalCodelength, 'getOneLevelCodelength' = InfomapBase_getOneLevelCodelength, 'getRelativeCodelengthSavings' = InfomapBase_getRelativeCodelengthSavings, 'getEntropyRate' = InfomapBase_getEntropyRate, 'getMaxEntropy' = InfomapBase_getMaxEntropy, 'getMaxFlow' = InfomapBase_getMaxFlow, 'getStartDate' = InfomapBase_getStartDate, 'getElapsedTime' = InfomapBase_getElapsedTime, 'activeNetwork' = InfomapBase_activeNetwork, 'getMultilevelModules' = InfomapBase_getMultilevelModules, 'toString' = InfomapBase_toString, 'setInitialPartition' = InfomapBase_setInitialPartition, 'setMultilayerInitialPartition' = InfomapBase_setMultilayerInitialPartition, 'getInitialPartitionNodeIds' = InfomapBase_getInitialPartitionNodeIds, 'getInitialPartitionModuleIds' = InfomapBase_getInitialPartitionModuleIds, 'getInitialPartitionLayerIds' = InfomapBase_getInitialPartitionLayerIds, 'run' = InfomapBase_run, 'writeTree' = InfomapBase_writeTree, 'writeFlowTree' = InfomapBase_writeFlowTree, 'writeNewickTree' = InfomapBase_writeNewickTree, 'writeJsonTree' = InfomapBase_writeJsonTree, 'writeCsvTree' = InfomapBase_writeCsvTree, 'writeClu' = InfomapBase_writeClu, 'elapsedTime' = InfomapBase_elapsedTime);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));
@@ -20988,679 +16016,6 @@ setMethod('$', '_p_infomap__InfomapBase', function(x, name)
 );
 # end of accessor method for infomap::InfomapBase
 setMethod('delete', '_p_infomap__InfomapBase', function(obj) {delete_infomap__InfomapBase(obj)})
-# Start of printPerLevelCodelength
-
-`printPerLevelCodelength` = function(parent, out, .copy = FALSE)
-{
-  if (inherits(parent, "ExternalReference")) parent = slot(parent,"ref"); 
-  if (inherits(out, "ExternalReference")) out = slot(out,"ref"); 
-  ;.Call('R_swig_printPerLevelCodelength', parent, out, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`printPerLevelCodelength`, 'returnType') = 'integer'
-attr(`printPerLevelCodelength`, "inputTypes") = c('_p_infomap__InfoNode', '_p_std__ostream')
-class(`printPerLevelCodelength`) = c("SWIGFunction", class('printPerLevelCodelength'))
-
-# Start of aggregatePerLevelCodelength
-
-`aggregatePerLevelCodelength__SWIG_0` = function(parent, perLevelStat, level)
-{
-  if (inherits(parent, "ExternalReference")) parent = slot(parent,"ref"); 
-  if (inherits(perLevelStat, "ExternalReference")) perLevelStat = slot(perLevelStat,"ref"); 
-  level = as.integer(level);
-  
-  if(length(level) > 1) {
-    warning("using only the first element of level");
-  };
-  
-  ;.Call('R_swig_aggregatePerLevelCodelength__SWIG_0', parent, perLevelStat, level, PACKAGE='infomap');
-  
-}
-
-attr(`aggregatePerLevelCodelength__SWIG_0`, 'returnType') = 'void'
-attr(`aggregatePerLevelCodelength__SWIG_0`, "inputTypes") = c('_p_infomap__InfoNode', '_p_std__vectorT_infomap__detail__PerLevelStat_std__allocatorT_infomap__detail__PerLevelStat_t_t', 'integer')
-class(`aggregatePerLevelCodelength__SWIG_0`) = c("SWIGFunction", class('aggregatePerLevelCodelength__SWIG_0'))
-
-# Start of aggregatePerLevelCodelength
-
-`aggregatePerLevelCodelength__SWIG_1` = function(parent, perLevelStat)
-{
-  if (inherits(parent, "ExternalReference")) parent = slot(parent,"ref"); 
-  if (inherits(perLevelStat, "ExternalReference")) perLevelStat = slot(perLevelStat,"ref"); 
-  ;.Call('R_swig_aggregatePerLevelCodelength__SWIG_1', parent, perLevelStat, PACKAGE='infomap');
-  
-}
-
-attr(`aggregatePerLevelCodelength__SWIG_1`, 'returnType') = 'void'
-attr(`aggregatePerLevelCodelength__SWIG_1`, "inputTypes") = c('_p_infomap__InfoNode', '_p_std__vectorT_infomap__detail__PerLevelStat_std__allocatorT_infomap__detail__PerLevelStat_t_t')
-class(`aggregatePerLevelCodelength__SWIG_1`) = c("SWIGFunction", class('aggregatePerLevelCodelength__SWIG_1'))
-
-`aggregatePerLevelCodelength` <- function(...) {
-  argtypes <- mapply(class, list(...));
-  argv <- list(...);
-  argc <- length(argtypes);
-  f <- NULL;
-# dispatch functions 2
-  if (argc == 2) {
-    if (( extends(argtypes[1], '_p_infomap__InfoNode') && length(argv[[1]]) == 1 ) && ( extends(argtypes[2], '_p_std__vectorT_infomap__detail__PerLevelStat_std__allocatorT_infomap__detail__PerLevelStat_t_t') && length(argv[[2]]) == 1 )) {
-      f <- aggregatePerLevelCodelength__SWIG_1; 
-    }
-  } else if (argc == 3) {
-    if (( extends(argtypes[1], '_p_infomap__InfoNode') && length(argv[[1]]) == 1 ) && ( extends(argtypes[2], '_p_std__vectorT_infomap__detail__PerLevelStat_std__allocatorT_infomap__detail__PerLevelStat_t_t') && length(argv[[2]]) == 1 ) && ( (is.integer(argv[[3]]) || is.numeric(argv[[3]])) && length(argv[[3]]) == 1 )) {
-      f <- aggregatePerLevelCodelength__SWIG_0; 
-    }
-  };
-  if (is.null(f)) {
-    stop("cannot find overloaded function for aggregatePerLevelCodelength with argtypes (",toString(argtypes),")");
-  };
-  f(...);
-}
-
-# Dispatch function
-# Start of PerLevelStat_codelength
-
-`PerLevelStat_codelength` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_PerLevelStat_codelength', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`PerLevelStat_codelength`, 'returnType') = 'numeric'
-attr(`PerLevelStat_codelength`, "inputTypes") = c('_p_infomap__detail__PerLevelStat')
-class(`PerLevelStat_codelength`) = c("SWIGFunction", class('PerLevelStat_codelength'))
-
-# Start of PerLevelStat_numNodes
-
-`PerLevelStat_numNodes` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_PerLevelStat_numNodes', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`PerLevelStat_numNodes`, 'returnType') = 'integer'
-attr(`PerLevelStat_numNodes`, "inputTypes") = c('_p_infomap__detail__PerLevelStat')
-class(`PerLevelStat_numNodes`) = c("SWIGFunction", class('PerLevelStat_numNodes'))
-
-# Start of PerLevelStat_numModules_set
-
-`PerLevelStat_numModules_set` = function(self, s_numModules)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  s_numModules = as.integer(s_numModules);
-  
-  if(length(s_numModules) > 1) {
-    warning("using only the first element of s_numModules");
-  };
-  
-  ;.Call('R_swig_PerLevelStat_numModules_set', self, s_numModules, PACKAGE='infomap');
-  
-}
-
-attr(`PerLevelStat_numModules_set`, 'returnType') = 'void'
-attr(`PerLevelStat_numModules_set`, "inputTypes") = c('_p_infomap__detail__PerLevelStat', 'integer')
-class(`PerLevelStat_numModules_set`) = c("SWIGFunction", class('PerLevelStat_numModules_set'))
-
-# Start of PerLevelStat_numModules_get
-
-`PerLevelStat_numModules_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_PerLevelStat_numModules_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`PerLevelStat_numModules_get`, 'returnType') = 'integer'
-attr(`PerLevelStat_numModules_get`, "inputTypes") = c('_p_infomap__detail__PerLevelStat')
-class(`PerLevelStat_numModules_get`) = c("SWIGFunction", class('PerLevelStat_numModules_get'))
-
-# Start of PerLevelStat_numLeafNodes_set
-
-`PerLevelStat_numLeafNodes_set` = function(self, s_numLeafNodes)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  s_numLeafNodes = as.integer(s_numLeafNodes);
-  
-  if(length(s_numLeafNodes) > 1) {
-    warning("using only the first element of s_numLeafNodes");
-  };
-  
-  ;.Call('R_swig_PerLevelStat_numLeafNodes_set', self, s_numLeafNodes, PACKAGE='infomap');
-  
-}
-
-attr(`PerLevelStat_numLeafNodes_set`, 'returnType') = 'void'
-attr(`PerLevelStat_numLeafNodes_set`, "inputTypes") = c('_p_infomap__detail__PerLevelStat', 'integer')
-class(`PerLevelStat_numLeafNodes_set`) = c("SWIGFunction", class('PerLevelStat_numLeafNodes_set'))
-
-# Start of PerLevelStat_numLeafNodes_get
-
-`PerLevelStat_numLeafNodes_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_PerLevelStat_numLeafNodes_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`PerLevelStat_numLeafNodes_get`, 'returnType') = 'integer'
-attr(`PerLevelStat_numLeafNodes_get`, "inputTypes") = c('_p_infomap__detail__PerLevelStat')
-class(`PerLevelStat_numLeafNodes_get`) = c("SWIGFunction", class('PerLevelStat_numLeafNodes_get'))
-
-# Start of PerLevelStat_indexLength_set
-
-`PerLevelStat_indexLength_set` = function(self, s_indexLength)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  
-  ;.Call('R_swig_PerLevelStat_indexLength_set', self, s_indexLength, PACKAGE='infomap');
-  
-}
-
-attr(`PerLevelStat_indexLength_set`, 'returnType') = 'void'
-attr(`PerLevelStat_indexLength_set`, "inputTypes") = c('_p_infomap__detail__PerLevelStat', 'numeric')
-class(`PerLevelStat_indexLength_set`) = c("SWIGFunction", class('PerLevelStat_indexLength_set'))
-
-# Start of PerLevelStat_indexLength_get
-
-`PerLevelStat_indexLength_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_PerLevelStat_indexLength_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`PerLevelStat_indexLength_get`, 'returnType') = 'numeric'
-attr(`PerLevelStat_indexLength_get`, "inputTypes") = c('_p_infomap__detail__PerLevelStat')
-class(`PerLevelStat_indexLength_get`) = c("SWIGFunction", class('PerLevelStat_indexLength_get'))
-
-# Start of PerLevelStat_leafLength_set
-
-`PerLevelStat_leafLength_set` = function(self, s_leafLength)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  
-  ;.Call('R_swig_PerLevelStat_leafLength_set', self, s_leafLength, PACKAGE='infomap');
-  
-}
-
-attr(`PerLevelStat_leafLength_set`, 'returnType') = 'void'
-attr(`PerLevelStat_leafLength_set`, "inputTypes") = c('_p_infomap__detail__PerLevelStat', 'numeric')
-class(`PerLevelStat_leafLength_set`) = c("SWIGFunction", class('PerLevelStat_leafLength_set'))
-
-# Start of PerLevelStat_leafLength_get
-
-`PerLevelStat_leafLength_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_PerLevelStat_leafLength_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`PerLevelStat_leafLength_get`, 'returnType') = 'numeric'
-attr(`PerLevelStat_leafLength_get`, "inputTypes") = c('_p_infomap__detail__PerLevelStat')
-class(`PerLevelStat_leafLength_get`) = c("SWIGFunction", class('PerLevelStat_leafLength_get'))
-
-# Start of new_PerLevelStat
-
-`PerLevelStat` = function()
-{
-  ;ans = .Call('R_swig_new_PerLevelStat', PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__detail__PerLevelStat", ref=ans);
-  
-  reg.finalizer(ans@ref, delete_PerLevelStat);
-  ans
-  
-}
-
-attr(`PerLevelStat`, 'returnType') = '_p_infomap__detail__PerLevelStat'
-class(`PerLevelStat`) = c("SWIGFunction", class('PerLevelStat'))
-
-# Start of delete_PerLevelStat
-
-`delete_PerLevelStat` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_delete_PerLevelStat', self, PACKAGE='infomap');
-  
-}
-
-attr(`delete_PerLevelStat`, 'returnType') = 'void'
-attr(`delete_PerLevelStat`, "inputTypes") = c('_p_infomap__detail__PerLevelStat')
-class(`delete_PerLevelStat`) = c("SWIGFunction", class('delete_PerLevelStat'))
-
-# Start of accessor method for infomap::detail::PerLevelStat
-setMethod('$', '_p_infomap__detail__PerLevelStat', function(x, name)
-
-{
-  accessorFuns = list('codelength' = PerLevelStat_codelength, 'numNodes' = PerLevelStat_numNodes, 'numModules' = PerLevelStat_numModules_get, 'numLeafNodes' = PerLevelStat_numLeafNodes_get, 'indexLength' = PerLevelStat_indexLength_get, 'leafLength' = PerLevelStat_leafLength_get);
-  vaccessors = c('numModules', 'numLeafNodes', 'indexLength', 'leafLength');
-  ;        idx = pmatch(name, names(accessorFuns));
-  if(is.na(idx)) 
-  return(callNextMethod(x, name));
-  f = accessorFuns[[idx]];
-  if (is.na(match(name, vaccessors))) function(...){
-    f(x, ...)
-  } else f(x);
-}
-
-
-);
-# end of accessor method for infomap::detail::PerLevelStat
-# Start of accessor method for infomap::detail::PerLevelStat
-setMethod('$<-', '_p_infomap__detail__PerLevelStat', function(x, name, value)
-
-{
-  accessorFuns = list('numModules' = PerLevelStat_numModules_set, 'numLeafNodes' = PerLevelStat_numLeafNodes_set, 'indexLength' = PerLevelStat_indexLength_set, 'leafLength' = PerLevelStat_leafLength_set);
-  ;        idx = pmatch(name, names(accessorFuns));
-  if(is.na(idx)) 
-  return(callNextMethod(x, name, value));
-  f = accessorFuns[[idx]];
-  f(x, value);
-  x;
-}
-
-
-);
-setMethod('[[<-', c('_p_infomap__detail__PerLevelStat', 'character'),function(x, i, j, ..., value)
-
-{
-  name = i;
-  accessorFuns = list('numModules' = PerLevelStat_numModules_set, 'numLeafNodes' = PerLevelStat_numLeafNodes_set, 'indexLength' = PerLevelStat_indexLength_set, 'leafLength' = PerLevelStat_leafLength_set);
-  ;        idx = pmatch(name, names(accessorFuns));
-  if(is.na(idx)) 
-  return(callNextMethod(x, name, value));
-  f = accessorFuns[[idx]];
-  f(x, value);
-  x;
-}
-
-
-);
-# end of accessor method for infomap::detail::PerLevelStat
-setMethod('delete', '_p_infomap__detail__PerLevelStat', function(obj) {delete_infomap__detail__PerLevelStat(obj)})
-# Start definition of copy functions & methods for infomap::detail::PerLevelStat
-CopyToR_infomap__detail__PerLevelStat = function(value, obj = new("infomap::detail::PerLevelStat"))
-{
-  obj@numModules = value$numModules;
-  obj@numLeafNodes = value$numLeafNodes;
-  obj@indexLength = value$indexLength;
-  obj@leafLength = value$leafLength;
-  obj;
-}
-
-
-
-CopyToC_infomap__detail__PerLevelStat = function(value, obj)
-{
-  obj$numModules = value@numModules;
-  obj$numLeafNodes = value@numLeafNodes;
-  obj$indexLength = value@indexLength;
-  obj$leafLength = value@leafLength;
-  obj
-}
-
-
-
-# Start definition of copy methods for infomap::detail::PerLevelStat
-setMethod('copyToR', '_p_infomap__detail__PerLevelStat', CopyToR_infomap__detail__PerLevelStat);
-setMethod('copyToC', 'infomap::detail::PerLevelStat', CopyToC_infomap__detail__PerLevelStat);
-
-# End definition of copy methods for infomap::detail::PerLevelStat
-# End definition of copy functions & methods for infomap::detail::PerLevelStat
-# Start of PartitionQueue_level_set
-
-`PartitionQueue_level_set` = function(self, s_level)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  s_level = as.integer(s_level);
-  
-  if(length(s_level) > 1) {
-    warning("using only the first element of s_level");
-  };
-  
-  ;.Call('R_swig_PartitionQueue_level_set', self, s_level, PACKAGE='infomap');
-  
-}
-
-attr(`PartitionQueue_level_set`, 'returnType') = 'void'
-attr(`PartitionQueue_level_set`, "inputTypes") = c('_p_infomap__detail__PartitionQueue', 'integer')
-class(`PartitionQueue_level_set`) = c("SWIGFunction", class('PartitionQueue_level_set'))
-
-# Start of PartitionQueue_level_get
-
-`PartitionQueue_level_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_PartitionQueue_level_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`PartitionQueue_level_get`, 'returnType') = 'integer'
-attr(`PartitionQueue_level_get`, "inputTypes") = c('_p_infomap__detail__PartitionQueue')
-class(`PartitionQueue_level_get`) = c("SWIGFunction", class('PartitionQueue_level_get'))
-
-# Start of PartitionQueue_numNonTrivialModules_set
-
-`PartitionQueue_numNonTrivialModules_set` = function(self, s_numNonTrivialModules)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  s_numNonTrivialModules = as.integer(s_numNonTrivialModules);
-  
-  if(length(s_numNonTrivialModules) > 1) {
-    warning("using only the first element of s_numNonTrivialModules");
-  };
-  
-  ;.Call('R_swig_PartitionQueue_numNonTrivialModules_set', self, s_numNonTrivialModules, PACKAGE='infomap');
-  
-}
-
-attr(`PartitionQueue_numNonTrivialModules_set`, 'returnType') = 'void'
-attr(`PartitionQueue_numNonTrivialModules_set`, "inputTypes") = c('_p_infomap__detail__PartitionQueue', 'integer')
-class(`PartitionQueue_numNonTrivialModules_set`) = c("SWIGFunction", class('PartitionQueue_numNonTrivialModules_set'))
-
-# Start of PartitionQueue_numNonTrivialModules_get
-
-`PartitionQueue_numNonTrivialModules_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_PartitionQueue_numNonTrivialModules_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`PartitionQueue_numNonTrivialModules_get`, 'returnType') = 'integer'
-attr(`PartitionQueue_numNonTrivialModules_get`, "inputTypes") = c('_p_infomap__detail__PartitionQueue')
-class(`PartitionQueue_numNonTrivialModules_get`) = c("SWIGFunction", class('PartitionQueue_numNonTrivialModules_get'))
-
-# Start of PartitionQueue_flow_set
-
-`PartitionQueue_flow_set` = function(self, s_flow)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  
-  ;.Call('R_swig_PartitionQueue_flow_set', self, s_flow, PACKAGE='infomap');
-  
-}
-
-attr(`PartitionQueue_flow_set`, 'returnType') = 'void'
-attr(`PartitionQueue_flow_set`, "inputTypes") = c('_p_infomap__detail__PartitionQueue', 'numeric')
-class(`PartitionQueue_flow_set`) = c("SWIGFunction", class('PartitionQueue_flow_set'))
-
-# Start of PartitionQueue_flow_get
-
-`PartitionQueue_flow_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_PartitionQueue_flow_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`PartitionQueue_flow_get`, 'returnType') = 'numeric'
-attr(`PartitionQueue_flow_get`, "inputTypes") = c('_p_infomap__detail__PartitionQueue')
-class(`PartitionQueue_flow_get`) = c("SWIGFunction", class('PartitionQueue_flow_get'))
-
-# Start of PartitionQueue_nonTrivialFlow_set
-
-`PartitionQueue_nonTrivialFlow_set` = function(self, s_nonTrivialFlow)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  
-  ;.Call('R_swig_PartitionQueue_nonTrivialFlow_set', self, s_nonTrivialFlow, PACKAGE='infomap');
-  
-}
-
-attr(`PartitionQueue_nonTrivialFlow_set`, 'returnType') = 'void'
-attr(`PartitionQueue_nonTrivialFlow_set`, "inputTypes") = c('_p_infomap__detail__PartitionQueue', 'numeric')
-class(`PartitionQueue_nonTrivialFlow_set`) = c("SWIGFunction", class('PartitionQueue_nonTrivialFlow_set'))
-
-# Start of PartitionQueue_nonTrivialFlow_get
-
-`PartitionQueue_nonTrivialFlow_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_PartitionQueue_nonTrivialFlow_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`PartitionQueue_nonTrivialFlow_get`, 'returnType') = 'numeric'
-attr(`PartitionQueue_nonTrivialFlow_get`, "inputTypes") = c('_p_infomap__detail__PartitionQueue')
-class(`PartitionQueue_nonTrivialFlow_get`) = c("SWIGFunction", class('PartitionQueue_nonTrivialFlow_get'))
-
-# Start of PartitionQueue_skip_set
-
-`PartitionQueue_skip_set` = function(self, s_skip)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  s_skip = as.logical(s_skip);
-  ;.Call('R_swig_PartitionQueue_skip_set', self, s_skip, PACKAGE='infomap');
-  
-}
-
-attr(`PartitionQueue_skip_set`, 'returnType') = 'void'
-attr(`PartitionQueue_skip_set`, "inputTypes") = c('_p_infomap__detail__PartitionQueue', 'logical')
-class(`PartitionQueue_skip_set`) = c("SWIGFunction", class('PartitionQueue_skip_set'))
-
-# Start of PartitionQueue_skip_get
-
-`PartitionQueue_skip_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_PartitionQueue_skip_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`PartitionQueue_skip_get`, 'returnType') = 'logical'
-attr(`PartitionQueue_skip_get`, "inputTypes") = c('_p_infomap__detail__PartitionQueue')
-class(`PartitionQueue_skip_get`) = c("SWIGFunction", class('PartitionQueue_skip_get'))
-
-# Start of PartitionQueue_indexCodelength_set
-
-`PartitionQueue_indexCodelength_set` = function(self, s_indexCodelength)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  
-  ;.Call('R_swig_PartitionQueue_indexCodelength_set', self, s_indexCodelength, PACKAGE='infomap');
-  
-}
-
-attr(`PartitionQueue_indexCodelength_set`, 'returnType') = 'void'
-attr(`PartitionQueue_indexCodelength_set`, "inputTypes") = c('_p_infomap__detail__PartitionQueue', 'numeric')
-class(`PartitionQueue_indexCodelength_set`) = c("SWIGFunction", class('PartitionQueue_indexCodelength_set'))
-
-# Start of PartitionQueue_indexCodelength_get
-
-`PartitionQueue_indexCodelength_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_PartitionQueue_indexCodelength_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`PartitionQueue_indexCodelength_get`, 'returnType') = 'numeric'
-attr(`PartitionQueue_indexCodelength_get`, "inputTypes") = c('_p_infomap__detail__PartitionQueue')
-class(`PartitionQueue_indexCodelength_get`) = c("SWIGFunction", class('PartitionQueue_indexCodelength_get'))
-
-# Start of PartitionQueue_leafCodelength_set
-
-`PartitionQueue_leafCodelength_set` = function(self, s_leafCodelength)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  
-  ;.Call('R_swig_PartitionQueue_leafCodelength_set', self, s_leafCodelength, PACKAGE='infomap');
-  
-}
-
-attr(`PartitionQueue_leafCodelength_set`, 'returnType') = 'void'
-attr(`PartitionQueue_leafCodelength_set`, "inputTypes") = c('_p_infomap__detail__PartitionQueue', 'numeric')
-class(`PartitionQueue_leafCodelength_set`) = c("SWIGFunction", class('PartitionQueue_leafCodelength_set'))
-
-# Start of PartitionQueue_leafCodelength_get
-
-`PartitionQueue_leafCodelength_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_PartitionQueue_leafCodelength_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`PartitionQueue_leafCodelength_get`, 'returnType') = 'numeric'
-attr(`PartitionQueue_leafCodelength_get`, "inputTypes") = c('_p_infomap__detail__PartitionQueue')
-class(`PartitionQueue_leafCodelength_get`) = c("SWIGFunction", class('PartitionQueue_leafCodelength_get'))
-
-# Start of PartitionQueue_moduleCodelength_set
-
-`PartitionQueue_moduleCodelength_set` = function(self, s_moduleCodelength)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  
-  ;.Call('R_swig_PartitionQueue_moduleCodelength_set', self, s_moduleCodelength, PACKAGE='infomap');
-  
-}
-
-attr(`PartitionQueue_moduleCodelength_set`, 'returnType') = 'void'
-attr(`PartitionQueue_moduleCodelength_set`, "inputTypes") = c('_p_infomap__detail__PartitionQueue', 'numeric')
-class(`PartitionQueue_moduleCodelength_set`) = c("SWIGFunction", class('PartitionQueue_moduleCodelength_set'))
-
-# Start of PartitionQueue_moduleCodelength_get
-
-`PartitionQueue_moduleCodelength_get` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_PartitionQueue_moduleCodelength_get', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`PartitionQueue_moduleCodelength_get`, 'returnType') = 'numeric'
-attr(`PartitionQueue_moduleCodelength_get`, "inputTypes") = c('_p_infomap__detail__PartitionQueue')
-class(`PartitionQueue_moduleCodelength_get`) = c("SWIGFunction", class('PartitionQueue_moduleCodelength_get'))
-
-# Start of PartitionQueue_swap
-
-`PartitionQueue_swap` = function(self, other)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(other, "ExternalReference")) other = slot(other,"ref"); 
-  ;.Call('R_swig_PartitionQueue_swap', self, other, PACKAGE='infomap');
-  
-}
-
-attr(`PartitionQueue_swap`, 'returnType') = 'void'
-attr(`PartitionQueue_swap`, "inputTypes") = c('_p_infomap__detail__PartitionQueue', '_p_infomap__detail__PartitionQueue')
-class(`PartitionQueue_swap`) = c("SWIGFunction", class('PartitionQueue_swap'))
-
-# Start of PartitionQueue_size
-
-`PartitionQueue_size` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;ans = .Call('R_swig_PartitionQueue_size', self, as.logical(.copy), PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_std__dequeT_infomap__InfoNode_p_std__allocatorT_infomap__InfoNode_p_t_t__size_type", ref=ans);
-  
-  ans
-  
-}
-
-attr(`PartitionQueue_size`, 'returnType') = '_p_std__dequeT_infomap__InfoNode_p_std__allocatorT_infomap__InfoNode_p_t_t__size_type'
-attr(`PartitionQueue_size`, "inputTypes") = c('_p_infomap__detail__PartitionQueue')
-class(`PartitionQueue_size`) = c("SWIGFunction", class('PartitionQueue_size'))
-
-# Start of PartitionQueue_resize
-
-`PartitionQueue_resize` = function(self, size)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  if (inherits(size, "ExternalReference")) size = slot(size,"ref"); 
-  ;.Call('R_swig_PartitionQueue_resize', self, size, PACKAGE='infomap');
-  
-}
-
-attr(`PartitionQueue_resize`, 'returnType') = 'void'
-attr(`PartitionQueue_resize`, "inputTypes") = c('_p_infomap__detail__PartitionQueue', '_p_std__dequeT_infomap__InfoNode_p_std__allocatorT_infomap__InfoNode_p_t_t__size_type')
-class(`PartitionQueue_resize`) = c("SWIGFunction", class('PartitionQueue_resize'))
-
-# Start of new_PartitionQueue
-
-`PartitionQueue` = function()
-{
-  ;ans = .Call('R_swig_new_PartitionQueue', PACKAGE='infomap');
-  ans <- if (is.null(ans)) ans
-  else new("_p_infomap__detail__PartitionQueue", ref=ans);
-  
-  reg.finalizer(ans@ref, delete_PartitionQueue);
-  ans
-  
-}
-
-attr(`PartitionQueue`, 'returnType') = '_p_infomap__detail__PartitionQueue'
-class(`PartitionQueue`) = c("SWIGFunction", class('PartitionQueue'))
-
-# Start of delete_PartitionQueue
-
-`delete_PartitionQueue` = function(self)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_delete_PartitionQueue', self, PACKAGE='infomap');
-  
-}
-
-attr(`delete_PartitionQueue`, 'returnType') = 'void'
-attr(`delete_PartitionQueue`, "inputTypes") = c('_p_infomap__detail__PartitionQueue')
-class(`delete_PartitionQueue`) = c("SWIGFunction", class('delete_PartitionQueue'))
-
-# Start of accessor method for infomap::detail::PartitionQueue
-setMethod('$', '_p_infomap__detail__PartitionQueue', function(x, name)
-
-{
-  accessorFuns = list('level' = PartitionQueue_level_get, 'numNonTrivialModules' = PartitionQueue_numNonTrivialModules_get, 'flow' = PartitionQueue_flow_get, 'nonTrivialFlow' = PartitionQueue_nonTrivialFlow_get, 'skip' = PartitionQueue_skip_get, 'indexCodelength' = PartitionQueue_indexCodelength_get, 'leafCodelength' = PartitionQueue_leafCodelength_get, 'moduleCodelength' = PartitionQueue_moduleCodelength_get, 'swap' = PartitionQueue_swap, 'size' = PartitionQueue_size, 'resize' = PartitionQueue_resize);
-  vaccessors = c('level', 'numNonTrivialModules', 'flow', 'nonTrivialFlow', 'skip', 'indexCodelength', 'leafCodelength', 'moduleCodelength');
-  ;        idx = pmatch(name, names(accessorFuns));
-  if(is.na(idx)) 
-  return(callNextMethod(x, name));
-  f = accessorFuns[[idx]];
-  if (is.na(match(name, vaccessors))) function(...){
-    f(x, ...)
-  } else f(x);
-}
-
-
-);
-# end of accessor method for infomap::detail::PartitionQueue
-# Start of accessor method for infomap::detail::PartitionQueue
-setMethod('$<-', '_p_infomap__detail__PartitionQueue', function(x, name, value)
-
-{
-  accessorFuns = list('level' = PartitionQueue_level_set, 'numNonTrivialModules' = PartitionQueue_numNonTrivialModules_set, 'flow' = PartitionQueue_flow_set, 'nonTrivialFlow' = PartitionQueue_nonTrivialFlow_set, 'skip' = PartitionQueue_skip_set, 'indexCodelength' = PartitionQueue_indexCodelength_set, 'leafCodelength' = PartitionQueue_leafCodelength_set, 'moduleCodelength' = PartitionQueue_moduleCodelength_set);
-  ;        idx = pmatch(name, names(accessorFuns));
-  if(is.na(idx)) 
-  return(callNextMethod(x, name, value));
-  f = accessorFuns[[idx]];
-  f(x, value);
-  x;
-}
-
-
-);
-setMethod('[[<-', c('_p_infomap__detail__PartitionQueue', 'character'),function(x, i, j, ..., value)
-
-{
-  name = i;
-  accessorFuns = list('level' = PartitionQueue_level_set, 'numNonTrivialModules' = PartitionQueue_numNonTrivialModules_set, 'flow' = PartitionQueue_flow_set, 'nonTrivialFlow' = PartitionQueue_nonTrivialFlow_set, 'skip' = PartitionQueue_skip_set, 'indexCodelength' = PartitionQueue_indexCodelength_set, 'leafCodelength' = PartitionQueue_leafCodelength_set, 'moduleCodelength' = PartitionQueue_moduleCodelength_set);
-  ;        idx = pmatch(name, names(accessorFuns));
-  if(is.na(idx)) 
-  return(callNextMethod(x, name, value));
-  f = accessorFuns[[idx]];
-  f(x, value);
-  x;
-}
-
-
-);
-# end of accessor method for infomap::detail::PartitionQueue
-setMethod('delete', '_p_infomap__detail__PartitionQueue', function(obj) {delete_infomap__detail__PartitionQueue(obj)})
-setMethod('delete', '_p_std__vectorT_std__string_t', function(obj) {delete_std__vectorT_std__string_t(obj)})
 # Start of new_pair_uint_uint
 
 `pair_uint_uint__SWIG_0` = function()
@@ -22284,19 +16639,6 @@ class(`InfomapWrapper_readInputData__SWIG_2`) = c("SWIGFunction", class('Infomap
 }
 
 # Dispatch function
-# Start of InfomapWrapper_provenanceJson
-
-`InfomapWrapper_provenanceJson` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapWrapper_provenanceJson', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapWrapper_provenanceJson`, 'returnType') = 'character'
-attr(`InfomapWrapper_provenanceJson`, "inputTypes") = c('_p_infomap__InfomapWrapper')
-class(`InfomapWrapper_provenanceJson`) = c("SWIGFunction", class('InfomapWrapper_provenanceJson'))
-
 # Start of InfomapWrapper_removeLink
 
 `InfomapWrapper_removeLink` = function(self, sourceId, targetId, .copy = FALSE)
@@ -22579,51 +16921,6 @@ class(`InfomapWrapper_addName`) = c("SWIGFunction", class('InfomapWrapper_addNam
 attr(`InfomapWrapper_addNames`, 'returnType') = 'void'
 attr(`InfomapWrapper_addNames`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer', 'character')
 class(`InfomapWrapper_addNames`) = c("SWIGFunction", class('InfomapWrapper_addNames'))
-
-# Start of InfomapWrapper_getName
-
-`InfomapWrapper_getName` = function(self, id, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  id = as.integer(id);
-  
-  if(length(id) > 1) {
-    warning("using only the first element of id");
-  };
-  
-  ;.Call('R_swig_InfomapWrapper_getName', self, id, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapWrapper_getName`, 'returnType') = 'character'
-attr(`InfomapWrapper_getName`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer')
-class(`InfomapWrapper_getName`) = c("SWIGFunction", class('InfomapWrapper_getName'))
-
-# Start of InfomapWrapper_getNames
-
-`InfomapWrapper_getNames` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapWrapper_getNames', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapWrapper_getNames`, 'returnType') = 'character'
-attr(`InfomapWrapper_getNames`, "inputTypes") = c('_p_infomap__InfomapWrapper')
-class(`InfomapWrapper_getNames`) = c("SWIGFunction", class('InfomapWrapper_getNames'))
-
-# Start of InfomapWrapper_getStateNames
-
-`InfomapWrapper_getStateNames` = function(self, .copy = FALSE)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  ;.Call('R_swig_InfomapWrapper_getStateNames', self, as.logical(.copy), PACKAGE='infomap');
-  
-}
-
-attr(`InfomapWrapper_getStateNames`, 'returnType') = 'character'
-attr(`InfomapWrapper_getStateNames`, "inputTypes") = c('_p_infomap__InfomapWrapper')
-class(`InfomapWrapper_getStateNames`) = c("SWIGFunction", class('InfomapWrapper_getStateNames'))
 
 # Start of InfomapWrapper_addPhysicalNode
 
@@ -23248,6 +17545,83 @@ attr(`InfomapWrapper_addMultilayerInterLinks`, 'returnType') = 'void'
 attr(`InfomapWrapper_addMultilayerInterLinks`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer', 'integer', 'integer', '_p_std__vectorT_double_t')
 class(`InfomapWrapper_addMultilayerInterLinks`) = c("SWIGFunction", class('InfomapWrapper_addMultilayerInterLinks'))
 
+# Start of InfomapWrapper_setBipartiteStartId
+
+`InfomapWrapper_setBipartiteStartId` = function(self, startId)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  startId = as.integer(startId);
+  
+  if(length(startId) > 1) {
+    warning("using only the first element of startId");
+  };
+  
+  ;.Call('R_swig_InfomapWrapper_setBipartiteStartId', self, startId, PACKAGE='infomap');
+  
+}
+
+attr(`InfomapWrapper_setBipartiteStartId`, 'returnType') = 'void'
+attr(`InfomapWrapper_setBipartiteStartId`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer')
+class(`InfomapWrapper_setBipartiteStartId`) = c("SWIGFunction", class('InfomapWrapper_setBipartiteStartId'))
+
+# Start of InfomapWrapper_provenanceJson
+
+`InfomapWrapper_provenanceJson` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapWrapper_provenanceJson', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapWrapper_provenanceJson`, 'returnType') = 'character'
+attr(`InfomapWrapper_provenanceJson`, "inputTypes") = c('_p_infomap__InfomapWrapper')
+class(`InfomapWrapper_provenanceJson`) = c("SWIGFunction", class('InfomapWrapper_provenanceJson'))
+
+# Start of InfomapWrapper_getName
+
+`InfomapWrapper_getName` = function(self, id, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  id = as.integer(id);
+  
+  if(length(id) > 1) {
+    warning("using only the first element of id");
+  };
+  
+  ;.Call('R_swig_InfomapWrapper_getName', self, id, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapWrapper_getName`, 'returnType') = 'character'
+attr(`InfomapWrapper_getName`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer')
+class(`InfomapWrapper_getName`) = c("SWIGFunction", class('InfomapWrapper_getName'))
+
+# Start of InfomapWrapper_getNames
+
+`InfomapWrapper_getNames` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapWrapper_getNames', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapWrapper_getNames`, 'returnType') = 'character'
+attr(`InfomapWrapper_getNames`, "inputTypes") = c('_p_infomap__InfomapWrapper')
+class(`InfomapWrapper_getNames`) = c("SWIGFunction", class('InfomapWrapper_getNames'))
+
+# Start of InfomapWrapper_getStateNames
+
+`InfomapWrapper_getStateNames` = function(self, .copy = FALSE)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  ;.Call('R_swig_InfomapWrapper_getStateNames', self, as.logical(.copy), PACKAGE='infomap');
+  
+}
+
+attr(`InfomapWrapper_getStateNames`, 'returnType') = 'character'
+attr(`InfomapWrapper_getStateNames`, "inputTypes") = c('_p_infomap__InfomapWrapper')
+class(`InfomapWrapper_getStateNames`) = c("SWIGFunction", class('InfomapWrapper_getStateNames'))
+
 # Start of InfomapWrapper_getMultilayerStateId
 
 `InfomapWrapper_getMultilayerStateId` = function(self, layerId, nodeId, .copy = FALSE)
@@ -23272,25 +17646,6 @@ class(`InfomapWrapper_addMultilayerInterLinks`) = c("SWIGFunction", class('Infom
 attr(`InfomapWrapper_getMultilayerStateId`, 'returnType') = 'integer'
 attr(`InfomapWrapper_getMultilayerStateId`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer', 'integer')
 class(`InfomapWrapper_getMultilayerStateId`) = c("SWIGFunction", class('InfomapWrapper_getMultilayerStateId'))
-
-# Start of InfomapWrapper_setBipartiteStartId
-
-`InfomapWrapper_setBipartiteStartId` = function(self, startId)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  startId = as.integer(startId);
-  
-  if(length(startId) > 1) {
-    warning("using only the first element of startId");
-  };
-  
-  ;.Call('R_swig_InfomapWrapper_setBipartiteStartId', self, startId, PACKAGE='infomap');
-  
-}
-
-attr(`InfomapWrapper_setBipartiteStartId`, 'returnType') = 'void'
-attr(`InfomapWrapper_setBipartiteStartId`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'integer')
-class(`InfomapWrapper_setBipartiteStartId`) = c("SWIGFunction", class('InfomapWrapper_setBipartiteStartId'))
 
 # Start of InfomapWrapper_getLinks
 
@@ -23748,7 +18103,7 @@ class(`InfomapWrapper_run__SWIG_2`) = c("SWIGFunction", class('InfomapWrapper_ru
 setMethod('$', '_p_infomap__InfomapWrapper', function(x, name)
 
 {
-  accessorFuns = list('readInputData' = InfomapWrapper_readInputData, 'provenanceJson' = InfomapWrapper_provenanceJson, 'removeLink' = InfomapWrapper_removeLink, 'addMetaData' = InfomapWrapper_addMetaData, 'addNode' = InfomapWrapper_addNode, 'addNodes' = InfomapWrapper_addNodes, 'addName' = InfomapWrapper_addName, 'addNames' = InfomapWrapper_addNames, 'getName' = InfomapWrapper_getName, 'getNames' = InfomapWrapper_getNames, 'getStateNames' = InfomapWrapper_getStateNames, 'addPhysicalNode' = InfomapWrapper_addPhysicalNode, 'addStateNode' = InfomapWrapper_addStateNode, 'addStateNodes' = InfomapWrapper_addStateNodes, 'addLink' = InfomapWrapper_addLink, 'addLinks' = InfomapWrapper_addLinks, 'addMultilayerLink' = InfomapWrapper_addMultilayerLink, 'addMultilayerLinks' = InfomapWrapper_addMultilayerLinks, 'addMultilayerIntraLink' = InfomapWrapper_addMultilayerIntraLink, 'addMultilayerIntraLinks' = InfomapWrapper_addMultilayerIntraLinks, 'addMultilayerInterLink' = InfomapWrapper_addMultilayerInterLink, 'addMultilayerInterLinks' = InfomapWrapper_addMultilayerInterLinks, 'getMultilayerStateId' = InfomapWrapper_getMultilayerStateId, 'setBipartiteStartId' = InfomapWrapper_setBipartiteStartId, 'getLinks' = InfomapWrapper_getLinks, 'getLinkResults' = InfomapWrapper_getLinkResults, 'getModules' = InfomapWrapper_getModules, 'getNodeData' = InfomapWrapper_getNodeData, 'codelength' = InfomapWrapper_codelength, 'getEntropyRate' = InfomapWrapper_getEntropyRate, 'getMultilevelModules' = InfomapWrapper_getMultilevelModules, 'iterLeafNodes' = InfomapWrapper_iterLeafNodes, 'iterTree' = InfomapWrapper_iterTree, 'run' = InfomapWrapper_run);
+  accessorFuns = list('readInputData' = InfomapWrapper_readInputData, 'removeLink' = InfomapWrapper_removeLink, 'addMetaData' = InfomapWrapper_addMetaData, 'addNode' = InfomapWrapper_addNode, 'addNodes' = InfomapWrapper_addNodes, 'addName' = InfomapWrapper_addName, 'addNames' = InfomapWrapper_addNames, 'addPhysicalNode' = InfomapWrapper_addPhysicalNode, 'addStateNode' = InfomapWrapper_addStateNode, 'addStateNodes' = InfomapWrapper_addStateNodes, 'addLink' = InfomapWrapper_addLink, 'addLinks' = InfomapWrapper_addLinks, 'addMultilayerLink' = InfomapWrapper_addMultilayerLink, 'addMultilayerLinks' = InfomapWrapper_addMultilayerLinks, 'addMultilayerIntraLink' = InfomapWrapper_addMultilayerIntraLink, 'addMultilayerIntraLinks' = InfomapWrapper_addMultilayerIntraLinks, 'addMultilayerInterLink' = InfomapWrapper_addMultilayerInterLink, 'addMultilayerInterLinks' = InfomapWrapper_addMultilayerInterLinks, 'setBipartiteStartId' = InfomapWrapper_setBipartiteStartId, 'provenanceJson' = InfomapWrapper_provenanceJson, 'getName' = InfomapWrapper_getName, 'getNames' = InfomapWrapper_getNames, 'getStateNames' = InfomapWrapper_getStateNames, 'getMultilayerStateId' = InfomapWrapper_getMultilayerStateId, 'getLinks' = InfomapWrapper_getLinks, 'getLinkResults' = InfomapWrapper_getLinkResults, 'getModules' = InfomapWrapper_getModules, 'getNodeData' = InfomapWrapper_getNodeData, 'codelength' = InfomapWrapper_codelength, 'getEntropyRate' = InfomapWrapper_getEntropyRate, 'getMultilevelModules' = InfomapWrapper_getMultilevelModules, 'iterLeafNodes' = InfomapWrapper_iterLeafNodes, 'iterTree' = InfomapWrapper_iterTree, 'run' = InfomapWrapper_run);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));

@@ -1,3 +1,5 @@
+##@ R
+
 R_SKELETON_DIR := interfaces/R/infomap
 R_GENERATED_DIR := interfaces/R/generated
 R_GENERATED_R := $(R_GENERATED_DIR)/infomap.R
@@ -30,7 +32,6 @@ R_FORMAT_TARGETS := \
 #     run, so ccache's default directory hashing (on with -g) would miss every
 #     time. Dropping it lets tarball installs hit the cache too, and lets the
 #     stable staged-dir install (dev-r-install) share entries with them.
-CCACHE_LAUNCHER := $(if $(and $(filter 1,$(USE_CCACHE)),$(CCACHE_BIN)),$(CCACHE_BIN),)
 R_PARALLEL := MAKE="$(MAKE) -j$(JOBS)"
 # Only meaningful when ccache is active; empty otherwise so the no-ccache
 # environment is left byte-for-byte unchanged. Trailing space lets it abut the
@@ -61,8 +62,8 @@ endif
 # CRAN macOS toolchain assumption changes such that LLVM-built .so files
 # load cleanly under R.
 ifeq ($(UNAME_S),Darwin)
-_R_CC  := $(if $(CCACHE_LAUNCHER),$(CCACHE_LAUNCHER) ,)/usr/bin/clang
-_R_CXX := $(if $(CCACHE_LAUNCHER),$(CCACHE_LAUNCHER) ,)/usr/bin/clang++
+_R_CC  := $(LAUNCH_PREFIX)/usr/bin/clang
+_R_CXX := $(LAUNCH_PREFIX)/usr/bin/clang++
 R_CMD_ENV := R_MAKEVARS_USER=$(R_MAKEVARS_USER_PATH) $(R_PARALLEL) $(R_CCACHE_ENV)INFOMAP_R_CXX_LAUNCHER=$(CCACHE_LAUNCHER)
 _write_r_makevars = @mkdir -p $(R_BUILD_DIR) && \
 	printf 'CC = %s\nCXX = %s\nCXX17 = %s\n' '$(_R_CC)' '$(_R_CXX)' '$(_R_CXX)' \
@@ -98,10 +99,10 @@ endif
 	clean-r \
 	release-r-dist
 
-build-r-swig:
+build-r-swig: ## Regenerate the tracked SWIG wrapper outputs for R maintainers.
 	@SWIG="$(SWIG)" $(PYTHON) $(R_SWIG_SCRIPT) --r-out $(R_GENERATED_R) --cpp-out $(R_GENERATED_CPP)
 
-test-r-swig-freshness:
+test-r-swig-freshness: ## Verify tracked R SWIG outputs are up to date.
 	@SWIG="$(SWIG)" $(PYTHON) $(R_SWIG_SCRIPT) --check --r-out $(R_GENERATED_R) --cpp-out $(R_GENERATED_CPP)
 
 # The man pages are roxygen output, like the SWIG files above, but nothing checked
@@ -128,14 +129,14 @@ define require_roxygen_version
 	  v, '$(R_ROXYGEN_VERSION)'), call. = FALSE)"
 endef
 
-build-r-man: build-r-stage
+build-r-man: build-r-stage ## Regenerate the R man pages from the roxygen comments.
 	$(require_roxygen_version)
 	@$(RSCRIPT) -e "roxygen2::roxygenise('$(R_STAGED_DIR)', roclets = 'rd')" >/dev/null
 	@rm -f $(R_SKELETON_DIR)/man/*.Rd
 	@cp $(R_STAGED_DIR)/man/*.Rd $(R_SKELETON_DIR)/man/
 	@echo "Regenerated $(R_SKELETON_DIR)/man from the roxygen comments."
 
-test-r-man-freshness: build-r-stage
+test-r-man-freshness: build-r-stage ## Verify tracked R man pages are up to date.
 	$(require_roxygen_version)
 	@$(RSCRIPT) -e "roxygen2::roxygenise('$(R_STAGED_DIR)', roclets = 'rd')" >/dev/null
 	@status=0; \
@@ -149,51 +150,51 @@ test-r-man-freshness: build-r-stage
 	fi; \
 	exit $$status
 
-build-r-stage:
+build-r-stage: ## Stage the R package with the C++ sources into build/R/infomap.
 	@$(PYTHON) $(R_STAGE_SCRIPT) --out-dir $(R_STAGED_DIR)
 
-build-r: build-r-stage
+build-r: build-r-stage ## Build the infomap R source tarball into dist/R/.
 	@mkdir -p $(R_DIST_DIR)
 	@$(R) CMD build --no-manual $(R_STAGED_DIR)
 	@mv infomap_$(R_VERSION).tar.gz $(R_DIST_DIR)/
 	@echo "Built $(R_TARBALL)"
 
-build-r-binary: build-r
+build-r-binary: build-r ## Build a platform-native R binary into dist/R/.
 	$(MAKE) build-r-binary-from-tarball
 
-build-r-binary-from-tarball:
+build-r-binary-from-tarball: ## Build a platform-native R binary from the tarball in dist/R/.
 	$(_write_r_makevars)
 	@mkdir -p $(R_DIST_DIR)
 	@test -f $(R_TARBALL)
 	cd $(R_DIST_DIR) && $(R_CMD_ENV) $(R) CMD INSTALL --build $(CURDIR)/$(R_TARBALL)
 	@echo "Built R binary in $(R_DIST_DIR)/"
 
-test-r: build-r-stage
+test-r: build-r-stage ## Run R CMD check --as-cran on the staged infomap R package.
 	$(_write_r_makevars)
 	@mkdir -p $(R_BUILD_DIR)/check
 	$(R_CMD_ENV) _R_CHECK_FORCE_SUGGESTS_=false \
 		$(RSCRIPT) scripts/r_check.R $(R_STAGED_DIR) $(R_BUILD_DIR)/check \
 		--no-manual --no-vignettes --as-cran
 
-dev-r-install: build-r-stage
+dev-r-install: build-r-stage ## Install the staged R package into the user library.
 	$(_write_r_makevars)
 	$(R_CMD_ENV) $(R) CMD INSTALL $(R_STAGED_DIR)
 
-test-r-examples: dev-r-install
+test-r-examples: dev-r-install ## Run the R example smoke tests.
 	@for f in examples/R/*.R; do \
 		case "$$f" in *load-infomap.R) continue ;; esac; \
 		echo "Running $$f"; \
 		$(RSCRIPT) "$$f" > /dev/null || exit 1; \
 	done
 
-format-r:
+format-r: ## Rewrite R sources with Air.
 	$(AIR) format $(R_FORMAT_TARGETS)
 
-format-r-check:
+format-r-check: ## Verify R sources are Air-format clean.
 	$(AIR) format $(R_FORMAT_TARGETS) --check
 
-clean-r:
+clean-r: ## Remove R build outputs.
 	$(RM) -r $(R_BUILD_DIR) $(R_DIST_DIR)
 
-release-r-dist: clean-r build-r build-r-binary
+release-r-dist: clean-r build-r build-r-binary ## Build the R source tarball and platform binary into dist/R/.
 	@true

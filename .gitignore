@@ -52,10 +52,6 @@ examples/js/index.js
 examples/python/output/
 examples/cpp/minimal/example
 examples/cpp/minimal/*-example
-examples/cpp/igraph/example-igraph
-examples/cpp/Infomap-igraph-interface-library/build/
-examples/cpp/Infomap-igraph-interface-library/include/
-examples/cpp/Infomap-igraph-interface-library/lib/
 
 *.clu
 *.tree

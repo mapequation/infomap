@@ -90,6 +90,8 @@ describe("withInitialPartition", () => {
 
   test.each([
     [["--cluster-data", "x.clu"], {}, "give one"],
+    [["-cx.clu"], {}, "give one"],
+    [["-2c", "x.clu"], {}, "give one"],
     [["-c", "x.clu"], {}, "give one"],
     [[], { [INITIAL_PARTITION_FILENAME]: "" }, "is the name initialPartition"],
   ])("refuses a clash in %j %j", (argv, files, message) => {

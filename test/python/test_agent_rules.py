@@ -61,11 +61,13 @@ def test_history_rule_skips_tests_and_workflows():
 
 
 def test_issue_numbers_in_src_comments():
-    assert rules("src/io/Config.h", "  int x; // see #1353") == ["issue-number-comment"]
-    assert rules("src/io/Config.h", "  int x; // see issue 664") == [
+    assert rules("src/config/Config.h", "  int x; // see #1353") == [
         "issue-number-comment"
     ]
-    assert rules("src/io/Config.h", '  auto s = "#123";') == []
+    assert rules("src/config/Config.h", "  int x; // see issue 664") == [
+        "issue-number-comment"
+    ]
+    assert rules("src/config/Config.h", '  auto s = "#123";') == []
 
 
 @pytest.mark.parametrize(
@@ -156,7 +158,8 @@ def test_hand_edited_generated_files():
 def test_regenerated_files_pass_with_their_source():
     assert (
         generated_rules(
-            "interfaces/python/src/infomap/_options.py", "src/io/ParameterCatalog.cpp"
+            "interfaces/python/src/infomap/_options.py",
+            "src/config/ParameterCatalog.cpp",
         )
         == []
     )
@@ -233,3 +236,34 @@ def test_lines_and_commits_merged_in_from_master_are_not_the_branch_s_own(
     assert check_agent_rules.changed_paths(bases) == {"a.cpp"}
     messages = [body for _, body in check_agent_rules.commit_messages(bases)]
     assert [body.strip() for body in messages] == ["own", "merge master"]
+
+
+def test_added_lines_do_not_depend_on_the_git_config(tmp_path, monkeypatch):
+    def git(*args: str) -> str:
+        identity = ("-c", "user.name=t", "-c", "user.email=t@example.org")
+        return subprocess.run(
+            ["git", *identity, *args],
+            check=True,
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+        ).stdout
+
+    # Two ways to line these up: the algorithms keep different lines as unchanged.
+    old = ["one();", "two();", "two();"]
+    new = ["}", "two();", "one();"]
+    file = tmp_path / "a.cpp"
+    file.write_text("\n".join(old) + "\n", encoding="utf-8")
+    git("init", "-q", "-b", "master")
+    git("add", "a.cpp")
+    git("commit", "-q", "-m", "start")
+    file.write_text("\n".join(new) + "\n", encoding="utf-8")
+
+    monkeypatch.setattr(check_agent_rules, "REPO_ROOT", tmp_path)
+    plain, added = set(), []
+    for algorithm in ("myers", "histogram"):
+        git("config", "diff.algorithm", algorithm)
+        plain.add(git("diff", "-U0", "HEAD"))
+        added.append(check_agent_rules.added_lines(["HEAD"]))
+    assert len(plain) == 2, "the example no longer tells the algorithms apart"
+    assert added[0] == added[1]

@@ -19,6 +19,12 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
+
 namespace infomap {
 namespace test {
 
@@ -52,8 +58,14 @@ inline std::string fixturePath(const std::string& relativePath)
 }
 
 // A file in the system temporary directory, without <filesystem>: the tests build as C++14.
+// The process id is in the name, so that test runs at the same time do not share files.
 inline std::string tempFilePath(const std::string& filename)
 {
+#ifdef _WIN32
+  const auto uniqueName = std::to_string(_getpid()) + "_" + filename;
+#else
+  const auto uniqueName = std::to_string(getpid()) + "_" + filename;
+#endif
 #ifdef _WIN32
   std::string directory = ".";
 #else
@@ -67,7 +79,7 @@ inline std::string tempFilePath(const std::string& filename)
     }
   }
   const char last = directory.back();
-  return last == '/' || last == '\\' ? directory + filename : directory + "/" + filename;
+  return last == '/' || last == '\\' ? directory + uniqueName : directory + "/" + uniqueName;
 }
 
 inline std::string networkFixturePath(const std::string& filename)

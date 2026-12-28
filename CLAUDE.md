@@ -157,7 +157,7 @@ to keep the snapshot — say so in it rather than quietly reusing the numbers.
   `make build-r-man` needs roxygen2 **7.3.3** exactly and refuses to run with another version; install
   the pin into a temp lib and pass `R_LIBS_USER=<tmpdir>` rather than downgrading the user's library.
 - A new result-affecting CLI option must also be added to the config fingerprint in
-  `src/io/RunMetadata.cpp`, or the python coverage test fails.
+  `src/output/RunMetadata.cpp`, or the python coverage test fails.
 - `make format-native` before pushing; the pre-commit CI gate runs clang-format and will fail on
   hand-written blocks.
 - **Lint Python with the ruff version `.pre-commit-config.yaml` pins** (its `ruff-pre-commit` `rev`),

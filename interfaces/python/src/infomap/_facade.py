@@ -22,7 +22,6 @@ from ._core import (
     InfomapLeafModuleIterator,
     InfoNode,
     _with_inferred_flow_model,
-    _with_owner,
     apply_initial_partition,
 )
 from ._core import build_info as _engine_build_info
@@ -223,6 +222,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         # log it without a manifest-file round trip (#1026); see `options`.
         self._options = options
         self._network = Network(core=self._core)
+        self._input = self._network._input
         self.node_id_to_label = {}
         # Run-generation token: incremented on every run(). A Result stamps the
         # generation it was created in; a walk over the live engine from a
@@ -231,6 +231,9 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         self._generation = 0
         # The latest run's Result, held weakly (see `_result`).
         self._result_ref = None
+
+    def _writer_core(self) -> Core:
+        return self._core
 
     @property
     def _result(self):
@@ -321,7 +324,6 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         multilayer_relax_to_self: bool = False,
         multilayer_layerwise_start: bool = False,
         non_redundant: bool = False,
-        non_redundant_exact: bool = False,
         seed: int = _UNSET,
         num_trials: int = _UNSET,
         core_loop_limit: int = 10,
@@ -330,9 +332,6 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         core_loop_codelength_threshold: float = 1e-10,
         tune_iteration_relative_threshold: float = 1e-05,
         fast_hierarchical_solution: int | None = None,
-        hier_from_blocks: bool = False,
-        columnar_check: bool = False,
-        columnar_two_level: bool = False,
         columnar: bool = False,
         inner_parallelization: bool = False,
         parallel_trials: bool = False,
@@ -825,16 +824,6 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
 
             .. versionchanged:: 2.15
                 Pass it via ``Options``; moves off this signature in 3.0.
-        non_redundant_exact : bool, optional
-            Reserved, currently inert: with --non-redundant, drive the leaf move loop
-            with the exact O(m) leave-one-out exit sweep instead of the O(1) adaptive
-            power-series delta. The leaf move loop is not non-redundant-aware (it
-            optimizes the base map equation, and the generative map equation drives the
-            structural search), so neither variant exists and this option does not
-            change the result.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
         seed : int, optional
             Set the random number generator seed for reproducible results (default 123).
         num_trials : int, optional
@@ -872,30 +861,6 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         fast_hierarchical_solution : int, optional
             Find top modules fast. Use 2 to keep all fast levels and 3 to skip the
             recursive part.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        hier_from_blocks : bool, optional
-            Experimental (phase-1a measurement): stop aggregation at fine building
-            blocks and grow the hierarchy upward with the enter-flow super-search only,
-            skipping two-level tuning and recursive refinement. Block granularity
-            follows --level-aggregation-limit. For comparing an early-departure
-            hierarchical build against the full production result.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        columnar_check : bool, optional
-            Experimental (phase-1a measurement): after a normal run, rebuild the final
-            partition in the columnar core (base map equation) and log its hierarchical
-            codelength against the tree's, as a correctness gate for the new data
-            structure.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        columnar_two_level : bool, optional
-            Experimental (phase-1b measurement): run the columnar two-level optimizer on
-            the leaf network and log its codelength against the OO result. Combine with
-            --two-level for an apples-to-apples comparison.
 
             .. versionchanged:: 2.15
                 Pass it via ``Options``; moves off this signature in 3.0.
@@ -1049,7 +1014,6 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         multilayer_relax_to_self: bool = False,
         multilayer_layerwise_start: bool = False,
         non_redundant: bool = False,
-        non_redundant_exact: bool = False,
         seed: int = _UNSET,
         num_trials: int = _UNSET,
         core_loop_limit: int = 10,
@@ -1058,9 +1022,6 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         core_loop_codelength_threshold: float = 1e-10,
         tune_iteration_relative_threshold: float = 1e-05,
         fast_hierarchical_solution: int | None = None,
-        hier_from_blocks: bool = False,
-        columnar_check: bool = False,
-        columnar_two_level: bool = False,
         columnar: bool = False,
         inner_parallelization: bool = False,
         parallel_trials: bool = False,
@@ -1245,7 +1206,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             If the file cannot be opened or its content cannot be parsed.
         """
         with _engine_log_routing(), _translate_engine_errors(NetworkParseError):
-            self._core.readInputData(os.fsdecode(filename), accumulate)
+            self._input.readInputData(os.fsdecode(filename), accumulate)
 
     def add_node(
         self,
@@ -1269,7 +1230,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             ``use_node_weights_as_flow``. A weight read later from a file for
             the same node replaces it.
         """
-        _add_nodes(self._core, [(node_id, name, teleportation_weight)])
+        _add_nodes(self._input, [(node_id, name, teleportation_weight)])
 
     def add_nodes(self, nodes: Any) -> None:
         """Add nodes.
@@ -1348,7 +1309,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             Iterable of tuples on the form
             ``(node_id, [name], [teleportation_weight])``.
         """
-        _add_nodes(self._core, nodes)
+        _add_nodes(self._input, nodes)
 
     def add_state_node(
         self,
@@ -1375,7 +1336,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             State node weight, as the third field of a ``*States`` line: used
             by ``to_nodes`` teleportation and by ``use_node_weights_as_flow``.
         """
-        _add_state_nodes(self._core, [(state_id, node_id, name, teleportation_weight)])
+        _add_state_nodes(self._input, [(state_id, node_id, name, teleportation_weight)])
 
     def add_state_nodes(self, state_nodes: Any) -> None:
         """Add state nodes.
@@ -1418,7 +1379,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             ``(state_id, node_id, name, teleportation_weight)``, or dict of
             the form ``{state_id: node_id}``.
         """
-        _add_state_nodes(self._core, state_nodes)
+        _add_state_nodes(self._input, state_nodes)
 
     def set_name(self, node_id: int, name: str | None) -> None:
         """Set the name of a node.
@@ -1428,7 +1389,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         node_id : int
         name : str
         """
-        _set_names(self._core, [(node_id, name)])
+        _set_names(self._input, [(node_id, name)])
 
     def set_names(self, names: Any) -> None:
         """Set names to several nodes at once.
@@ -1471,7 +1432,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             Iterable of tuples on the form ``(node_id, name)``
             or dict of the form ``{node_id: name}``.
         """
-        _set_names(self._core, names)
+        _set_names(self._input, names)
 
     def add_link(self, source_id: int, target_id: int, weight: float = 1.0) -> None:
         """Add a link.
@@ -1491,7 +1452,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         weight : float, optional
         """
         try:
-            self._core.addLink(source_id, target_id, weight)
+            self._input.addLink(source_id, target_id, weight)
         except TypeError:
             explained = _link_type_error(
                 "link", ((source_id,), (target_id,)), (weight,)
@@ -1532,8 +1493,8 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         """
         _add_bulk_links(
             links,
-            numpy_method=self._core.addLinksFromNumpy2D,
-            list_method=self._core.addLinks,
+            numpy_method=self._input.addLinksFromNumpy2D,
+            list_method=self._input.addLinks,
             name="link",
             valid_columns=(2, 3),
             column_description="(source_id, target_id, [weight])",
@@ -1564,7 +1525,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         bool
             ``True`` if the link existed and was removed.
         """
-        return self._core.removeLink(source_id, target_id)
+        return self._input.removeLink(source_id, target_id)
 
     def remove_links(self, links: Any) -> None:
         """Remove several links.
@@ -1643,7 +1604,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         """
         source_layer_id, source_node_id = source_multilayer_node
         target_layer_id, target_node_id = target_multilayer_node
-        self._core.addMultilayerLink(
+        self._input.addMultilayerLink(
             source_layer_id, source_node_id, target_layer_id, target_node_id, weight
         )
 
@@ -1688,7 +1649,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
 
 
         """
-        self._core.addMultilayerIntraLink(
+        self._input.addMultilayerIntraLink(
             layer_id, source_node_id, target_node_id, weight
         )
 
@@ -1720,8 +1681,8 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         """
         _add_bulk_links(
             links,
-            numpy_method=self._core.addMultilayerIntraLinksFromNumpy2D,
-            list_method=self._core.addMultilayerIntraLinks,
+            numpy_method=self._input.addMultilayerIntraLinksFromNumpy2D,
+            list_method=self._input.addMultilayerIntraLinks,
             name="multilayer intra-link",
             valid_columns=(3, 4),
             column_description="(layer_id, source_node_id, target_node_id, [weight])",
@@ -1777,7 +1738,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         weight : float, optional
 
         """
-        self._core.addMultilayerInterLink(
+        self._input.addMultilayerInterLink(
             source_layer_id, node_id, target_layer_id, weight
         )
 
@@ -1809,8 +1770,8 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         """
         _add_bulk_links(
             links,
-            numpy_method=self._core.addMultilayerInterLinksFromNumpy2D,
-            list_method=self._core.addMultilayerInterLinks,
+            numpy_method=self._input.addMultilayerInterLinksFromNumpy2D,
+            list_method=self._input.addMultilayerInterLinks,
             name="multilayer inter-link",
             valid_columns=(3, 4),
             column_description="(source_layer_id, node_id, target_layer_id, [weight])",
@@ -1851,8 +1812,8 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         """
         _add_bulk_links(
             links,
-            numpy_method=self._core.addMultilayerLinksFromNumpy2D,
-            list_method=self._core.addMultilayerLinks,
+            numpy_method=self._input.addMultilayerLinksFromNumpy2D,
+            list_method=self._input.addMultilayerLinks,
             name="multilayer link",
             valid_columns=(4, 5),
             column_description=(
@@ -1912,9 +1873,9 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         """
         if meta_category is None and hasattr(node_id, "items"):
             for nid, category in node_id.items():
-                self._core.addMetaData(nid, category)
+                self._input.addMetaData(nid, category)
             return
-        self._core.addMetaData(node_id, meta_category)
+        self._input.addMetaData(node_id, meta_category)
 
     def add_networkx_graph(
         self,
@@ -2330,11 +2291,11 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         int
             The node id where the second node type starts.
         """
-        return self._core.network().bipartiteStartId()
+        return self._input.bipartiteStartId()
 
     @bipartite_start_id.setter
     def bipartite_start_id(self, start_id):
-        self._core.setBipartiteStartId(start_id)
+        self._input.setBipartiteStartId(start_id)
 
     @property
     def initial_partition(self):
@@ -2427,7 +2388,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
     def _run_from_options(self, args, initial_partition, options):
         # An input adapter may have resolved the flow model from the input
         # itself; render it so it survives this run's argument string.
-        options = _with_inferred_flow_model(self._core, options)
+        options = _with_inferred_flow_model(self._input, options)
         kwargs = options.to_kwargs()
         # engine_emits: whether this instance's engine emits at all. It was
         # baked --silent (or not) at construction and cannot be undone per run,
@@ -2523,7 +2484,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         describes the network (#1026). Build with the ``add_*`` and
         ``remove_*`` methods instead.
         """
-        return _with_owner(self._core.network(), self._core)
+        return self._input.network
 
     @property
     def codelength(self):

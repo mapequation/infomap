@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """An interrupted run must leave an artifact that cannot pass for a complete one.
 
-updateBestResult rewrites the tree after every improving trial, so a run killed partway
+keepBestTrial rewrites the tree after every improving trial, so a run killed partway
 leaves a complete, well-formed best-of-k file. Its header recorded the requested
 --num-trials and an elapsed time, but never how many trials had actually run, so a
 pipeline collecting *.tree could not tell a 500-trial search from an aborted one. SIGTERM

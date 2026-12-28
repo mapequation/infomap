@@ -163,3 +163,29 @@ def test_the_pr_tier_native_exclude_matches_the_macos_config():
         "the PR-tier exclude in _native-build.yml no longer equals the macOS "
         "config, so PRs would build macOS again"
     )
+
+
+def test_the_macos_deployment_targets_agree():
+    """The wheels and the make-based macOS builds target the same macOS."""
+    path = WORKFLOW_DIR / "_python-package.yml"
+    if not path.is_file():
+        pytest.skip("workflows not available in this layout")
+    makefile = (REPO_ROOT / "mk" / "ci.mk").read_text()
+    match = re.search(r"MACOSX_DEPLOYMENT_TARGET=([0-9.]+)", makefile)
+    assert match, "MACOSX_DEPLOYMENT_TARGET not found in mk/ci.mk"
+    wheels = yaml.safe_load(path.read_text())["env"]["MACOS_DEPLOYMENT_TARGET"]
+    assert match.group(1) == wheels
+
+
+def test_the_swig_pins_agree():
+    """CI has to install the SWIG version that the generators require."""
+    action = REPO_ROOT / ".github" / "actions" / "setup-swig" / "action.yml"
+    script = REPO_ROOT / "scripts" / "swig_outputs.py"
+    if not action.is_file() or not script.is_file():
+        pytest.skip("workflows not available in this layout")
+    match = re.search(
+        r'^REQUIRED_SWIG_VERSION = "([0-9.]+)"', script.read_text(), re.MULTILINE
+    )
+    assert match, "REQUIRED_SWIG_VERSION not found in scripts/swig_outputs.py"
+    installed = yaml.safe_load(action.read_text())["inputs"]["swig-version"]["default"]
+    assert installed == match.group(1)

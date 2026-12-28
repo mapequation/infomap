@@ -1,5 +1,5 @@
 #include "TestUtils.h"
-#include "core/ColumnarStack.h"
+#include "columnar/ColumnarStack.h"
 
 #include <cstdint>
 #include <map>

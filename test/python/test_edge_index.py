@@ -35,6 +35,10 @@ class Recorder:
     def _core(self):
         return self
 
+    @property
+    def _input(self):
+        return self
+
     def __init__(self):
         self.inferred_flow_model = None
         self.nodes = []

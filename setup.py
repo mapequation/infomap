@@ -34,6 +34,22 @@ def collect_cpp_sources():
     return sources
 
 
+def collect_dependencies():
+    """What the extension is compiled from besides its sources.
+
+    setuptools compares only sources and dependencies with the extension it has
+    built, and skips the build when none of them is newer.
+    """
+    headers = [
+        path
+        for directory in ("src", "vendor")
+        for suffix in ("*.h", "*.hpp")
+        for path in (REPO_ROOT / directory).rglob(suffix)
+    ]
+    build_files = [REPO_ROOT / "setup.py", REPO_ROOT / "scripts" / "build_config.py"]
+    return sorted(repo_rel(path) for path in [*headers, *build_files])
+
+
 def requires_python():
     with open(REPO_ROOT / "pyproject.toml", "rb") as pyproject:
         return tomllib.load(pyproject)["project"]["requires-python"]
@@ -254,13 +270,10 @@ setup(
         Extension(
             "infomap._infomap",
             sources=collect_cpp_sources(),
+            depends=collect_dependencies(),
             include_dirs=[
                 repo_rel(REPO_ROOT),
                 repo_rel(REPO_ROOT / "src"),
-                repo_rel(REPO_ROOT / "src" / "core"),
-                repo_rel(REPO_ROOT / "src" / "core" / "iterators"),
-                repo_rel(REPO_ROOT / "src" / "io"),
-                repo_rel(REPO_ROOT / "src" / "utils"),
                 repo_rel(REPO_ROOT / "vendor" / "nlohmann_json" / "include"),
                 repo_rel(REPO_ROOT / "vendor" / "fmt" / "include"),
             ],

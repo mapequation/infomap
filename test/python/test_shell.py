@@ -42,6 +42,9 @@ class FakeInfomap:
     def _result(self):
         return self
 
+    def getConfig(self):
+        return self
+
     def numTopModules(self):
         return self.num_top_modules
 

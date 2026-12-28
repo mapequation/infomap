@@ -1,18 +1,21 @@
 #include "vendor/doctest.h"
 
 #include "TestUtils.h"
-#include "io/Config.h"
-#include "io/InfomapError.h"
-#include "io/OutputFormats.h"
-#include "io/OutputPlan.h"
-#include "io/ParameterCatalog.h"
-#include "io/ProgramInterface.h"
-#include "io/RunMetadata.h"
-#include "io/SafeFile.h"
+#include "config/Config.h"
+#include "utils/InfomapError.h"
+#include "config/OutputFormats.h"
+#include "output/OutputPlan.h"
+#include "output/OutputPreflight.h"
+#include "config/ParameterCatalog.h"
+#include "config/ProgramInterface.h"
+#include "output/RunMetadata.h"
+#include "utils/FileSystem.h"
 
+#include <algorithm>
 #include <map>
 #include <set>
 #include <sstream>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -275,7 +278,7 @@ TEST_CASE("Config parses parallel trials flag [fast][core][config][cli]")
 
   const auto* parameter = findParameter("parallel-trials");
   REQUIRE(parameter != nullptr);
-  CHECK(parameter->group == "Accuracy");
+  CHECK(parameter->group == infomap::OptionGroup::Accuracy);
   CHECK(parameter->isAdvanced);
   CHECK_FALSE(parameter->requireArgument);
 }
@@ -288,7 +291,7 @@ TEST_CASE("Config parses converge flag and treats num-trials as a cap [fast][cor
 
   const auto* parameter = findParameter("converge");
   REQUIRE(parameter != nullptr);
-  CHECK(parameter->group == "Accuracy");
+  CHECK(parameter->group == infomap::OptionGroup::Accuracy);
   CHECK_FALSE(parameter->requireArgument);
 }
 
@@ -367,25 +370,25 @@ TEST_CASE("Config parses run report flags [fast][core][config][cli]")
 
   const auto* timingJson = findParameter("timing-json");
   REQUIRE(timingJson != nullptr);
-  CHECK(timingJson->group == "Output");
+  CHECK(timingJson->group == infomap::OptionGroup::Output);
   CHECK(timingJson->isAdvanced);
   CHECK(timingJson->requireArgument);
 
   const auto* summaryJson = findParameter("summary-json");
   REQUIRE(summaryJson != nullptr);
-  CHECK(summaryJson->group == "Output");
+  CHECK(summaryJson->group == infomap::OptionGroup::Output);
   CHECK(summaryJson->isAdvanced);
   CHECK(summaryJson->requireArgument);
 
   const auto* memoryReport = findParameter("memory-report");
   REQUIRE(memoryReport != nullptr);
-  CHECK(memoryReport->group == "Output");
+  CHECK(memoryReport->group == infomap::OptionGroup::Output);
   CHECK(memoryReport->isAdvanced);
   CHECK_FALSE(memoryReport->requireArgument);
 
   const auto* runManifest = findParameter("manifest-json");
   REQUIRE(runManifest != nullptr);
-  CHECK(runManifest->group == "Output");
+  CHECK(runManifest->group == infomap::OptionGroup::Output);
   CHECK(runManifest->isAdvanced);
   CHECK(runManifest->requireArgument);
 }
@@ -403,7 +406,7 @@ TEST_CASE("Config parses batch output safety flags [fast][core][config][cli]")
 
   const auto* noOverwrite = findParameter("no-overwrite");
   REQUIRE(noOverwrite != nullptr);
-  CHECK(noOverwrite->group == "Output");
+  CHECK(noOverwrite->group == infomap::OptionGroup::Output);
   CHECK(noOverwrite->isAdvanced);
   CHECK_FALSE(noOverwrite->requireArgument);
 
@@ -419,6 +422,59 @@ TEST_CASE("Config fingerprint ignores presentation output options [fast][core][c
   CHECK(infomap::configFingerprint(base) == infomap::configFingerprint(cosmetic));
   CHECK(infomap::configFingerprint(base) != infomap::configFingerprint(changed));
   CHECK(infomap::canonicalConfigJson(base).find("\"seed\":7") != std::string::npos);
+}
+
+TEST_CASE("An instance has its settings and is not one of them [fast][core][config]")
+{
+  static_assert(!std::is_base_of<Config, infomap::InfomapBase>::value, "the settings are reached through getConfig()");
+
+  infomap::InfomapWrapper im("--two-level --seed 7");
+  CHECK(im.getConfig().twoLevel);
+  im.setTwoLevel(false).setNumTrials(3);
+  im.getConfig().markovTime = 2;
+  const infomap::InfomapWrapper& constIm = im;
+  CHECK_FALSE(constIm.getConfig().twoLevel);
+  CHECK(constIm.getConfig().numTrials == 3);
+  CHECK(constIm.getConfig().markovTime == 2);
+
+  im.setConfig(Config("--directed"));
+  CHECK(im.getConfig().directed);
+  CHECK(im.getConfig().numTrials == 1);
+}
+
+TEST_CASE("A search in a part of the tree takes over every setting except those named here [fast][core][config]")
+{
+  // Every setting in the canonical JSON that can be given is given with another value than its
+  // default, so a setting that a sub-Infomap loses shows up as a change
+  Config config;
+  config.recordedTeleportation = config.teleportToNodes = config.noSelfLinks = true;
+  config.markovTime = 2;
+  config.minimumCodelengthImprovement = 1e-3;
+  config.minimumSingleNodeCodelengthImprovement = 1e-4;
+  config.minimumRelativeTuneIterationImprovement = 1e-2;
+  config.randomizeCoreLoopLimit = config.noCoarseTune = config.preferModularSolution = true;
+  config.numRandomMoves = config.maxDegreeForRandomMoves = 7;
+  config.variableMarkovTimeMinLocalScale = 3;
+  config.seedToRandomNumberGenerator = 7;
+  config.coreLoopLimit = config.levelAggregationLimit = config.tuneIterationLimit = 3;
+  config.onlySuperModules = true;
+  config.fastHierarchicalSolution = 2;
+  config.preferredNumberOfModules = 4;
+  config.preferredNumberOfLevels = 5;
+  config.preferredNumberOfLevelsStrength = 6;
+
+  Config expected = config;
+  expected.preferredNumberOfModules = 0;
+  CHECK(infomap::canonicalConfigJson(config.forSubInfomap()) == infomap::canonicalConfigJson(expected));
+
+  const Config defaults;
+  expected.coreLoopLimit = defaults.coreLoopLimit;
+  expected.levelAggregationLimit = expected.tuneIterationLimit = 0;
+  expected.onlySuperModules = false;
+  expected.fastHierarchicalSolution = 0;
+  expected.preferredNumberOfLevels = 0;
+  expected.preferredNumberOfLevelsStrength = defaults.preferredNumberOfLevelsStrength;
+  CHECK(infomap::canonicalConfigJson(config.forSuperInfomap()) == infomap::canonicalConfigJson(expected));
 }
 
 TEST_CASE("Config fingerprint ignores the input path [fast][core][config][cli]")
@@ -457,7 +513,7 @@ TEST_CASE("Config parses fingerprint-only CLI flag [fast][core][config][cli]")
 
   const auto* parameter = findParameter("print-config-fingerprint");
   REQUIRE(parameter != nullptr);
-  CHECK(parameter->group == "Output");
+  CHECK(parameter->group == infomap::OptionGroup::Output);
   CHECK(parameter->isAdvanced);
   CHECK_FALSE(parameter->requireArgument);
 }
@@ -595,7 +651,6 @@ TEST_CASE("Output plan expands first-order modular artifacts [fast][core][config
   CHECK(artifacts.front().resultKey == "tree");
   CHECK(artifacts.front().label == "tree");
   CHECK(artifacts.front().filename == "network.tree");
-  CHECK(artifacts.front().phase == infomap::OutputPhase::AfterPartition);
   CHECK(artifacts.front().kind == infomap::OutputKind::Tree);
   CHECK_FALSE(artifacts.front().states);
 }
@@ -636,8 +691,8 @@ TEST_CASE("Output plan assigns network artifacts to write phases [fast][core][co
 
   for (const auto phase : { infomap::OutputPhase::BeforeFlow, infomap::OutputPhase::AfterFlow, infomap::OutputPhase::AfterPartition }) {
     for (const auto& artifact : infomap::planOutputArtifacts(config, phase)) {
-      CHECK(artifact.phase == phase);
-      CHECK(infomap::findOutputFileFormat(artifact.resultKey) != nullptr);
+      const auto& files = infomap::outputFormat(artifact.kind).files;
+      CHECK(std::count_if(files.begin(), files.end(), [&](const infomap::OutputFileFormat& file) { return file.resultKey == artifact.resultKey; }) == 1);
     }
   }
 }
@@ -654,7 +709,7 @@ TEST_CASE("Output plan applies trial suffix before format suffix [fast][core][co
   const auto artifacts = infomap::planOutputArtifacts(config, infomap::OutputPhase::AfterPartition, 2);
 
   REQUIRE(artifacts.size() == 1);
-  CHECK(infomap::outputPlanBasename(config, 2) == "out/network_trial_2");
+  CHECK(infomap::outputBasename(config, 2) == "out/network_trial_2");
   CHECK(artifacts.front().filename == "out/network_trial_2.tree");
 }
 
@@ -900,7 +955,7 @@ TEST_CASE("Output preflight protects the input against the _states artifacts [fa
 
 TEST_CASE("Output preflight follows state output across the write phases [fast][core][config][output]")
 {
-  // Config::stateOutput is set by configureNetworkMode(), which now runs before
+  // Config::stateOutput is set by classifyNetwork(), which now runs before
   // every write phase, so one classification names every network artifact. It used
   // to run after the BeforeFlow write: the Pajek dump then kept the first-order
   // name on higher-order input, where it collided with an input the run had no
@@ -932,7 +987,7 @@ TEST_CASE("Output preflight follows state output across the write phases [fast][
 
   // A library caller can set stateOutput itself -- it is public, and the Python and
   // R bindings expose a setter. The classification only ever turns it on, never off,
-  // so the caller's value survives configureNetworkMode() and reaches the writer.
+  // so the caller's value survives classifyNetwork() and reaches the writer.
   // The plan has to carry it, not force the phase to first-order.
   const auto pajekWithStateOutput = [](Config& c) {
     c.printPajekNetwork = true;
@@ -1153,4 +1208,12 @@ TEST_CASE("Quoted text that looks like options stays one value")
 TEST_CASE("An unclosed quote is refused")
 {
   CHECK_THROWS_AS(Config("\"input.net --silent --no-file-output", true), std::runtime_error);
+}
+
+TEST_CASE("Asking for an option that does not exist is an error, not an option that is not given")
+{
+  const Config config("--silent --no-file-output --num-trials 2");
+  CHECK(config.isOptionGiven("num-trials"));
+  CHECK_FALSE(config.isOptionGiven("seed"));
+  CHECK_THROWS_AS(config.isOptionGiven("num-trial"), std::logic_error);
 }
