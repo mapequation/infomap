@@ -1898,6 +1898,10 @@ def _render_facade_signature(names, index, indent="        ", context="init"):
 # a ``.. deprecated::``. Bump alongside the next such pass, if any.
 _ADVANCED_TIER_CHANGED_IN = "2.15"
 
+# Options younger than that release: they never had an entry point that changed,
+# so their docstrings say when they came instead.
+_ADVANCED_TIER_ADDED_IN = {"columnar": "2.17", "non_redundant": "2.17"}
+
 # Parameters whose docstrings already carry their own deprecation text and
 # migration path; the generic advanced-tier directive would be noise on top.
 _SELF_DEPRECATED_PARAMS = {"include_self_links", "pretty"}
@@ -1964,8 +1968,11 @@ def _render_facade_docstring_params(names, index):
             lines.extend(wrap_doc(_INERT_WITHOUT_OUTDIR_NOTE, "            "))
         if info.get("tier") == "advanced" and name not in _SELF_DEPRECATED_PARAMS:
             directive, note = _advanced_tier_directive(info.get("policy"))
+            version = _ADVANCED_TIER_CHANGED_IN
+            if directive == "versionchanged" and name in _ADVANCED_TIER_ADDED_IN:
+                directive, version = "versionadded", _ADVANCED_TIER_ADDED_IN[name]
             lines.append("")
-            lines.append(f"            .. {directive}:: {_ADVANCED_TIER_CHANGED_IN}")
+            lines.append(f"            .. {directive}:: {version}")
             lines.extend(wrap_doc(note, "                "))
     return lines
 

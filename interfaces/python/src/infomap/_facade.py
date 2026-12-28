@@ -822,7 +822,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             Cannot be combined with the lossy (rate-distortion) objective, whose noise
             credit is derived against the standard map equation.
 
-            .. versionchanged:: 2.15
+            .. versionadded:: 2.17
                 Pass it via ``Options``; moves off this signature in 3.0.
         seed : int, optional
             Set the random number generator seed for reproducible results (default 123).
@@ -871,7 +871,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             and writes the same kinds of output files. The number of tuning sweeps
             follows --tune-iteration-limit (0 = until convergence).
 
-            .. versionchanged:: 2.15
+            .. versionadded:: 2.17
                 Pass it via ``Options``; moves off this signature in 3.0.
         inner_parallelization : bool, optional
             Experimental: use several threads for the node moves inside a trial. May
