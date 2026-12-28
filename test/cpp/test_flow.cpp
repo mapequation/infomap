@@ -3033,6 +3033,126 @@ TEST_CASE("Variable Markov time scales each node's links by its own flow when a 
   }
 }
 
+// The flow calculation gives each node the flow that enters and exits it, and the search reads it
+// as it is. It is what the node's own links carry, scaled by the Markov time, and the
+// teleportation from and to other nodes.
+TEST_CASE("The enter and exit flow of the leaf nodes is that of their coded links and teleportation [fast][core][flow]")
+{
+  const auto check = [](const std::string& network, const std::string& flags) {
+    CAPTURE(network);
+    CAPTURE(flags);
+    InfomapWrapper im(infomap::test::defaultFlags("--no-infomap --two-level " + flags));
+    im.readInputData(infomap::test::repoPath("examples/networks/" + network));
+    im.run();
+    const auto& leafNodes = im.leafNodes();
+    const bool isUndirected = im.getConfig().isUndirectedClustering();
+    std::vector<double> enterFlow(leafNodes.size(), 0.0);
+    std::vector<double> exitFlow(leafNodes.size(), 0.0);
+    im.network().forEachCodedLink([&](unsigned int source, unsigned int target, double flow) {
+      if (source == target)
+        return;
+      exitFlow[source] += isUndirected ? flow / 2 : flow;
+      enterFlow[target] += isUndirected ? flow / 2 : flow;
+      if (isUndirected) {
+        exitFlow[target] += flow / 2;
+        enterFlow[source] += flow / 2;
+      }
+    });
+    if (im.getConfig().recordsTeleportation()) {
+      std::map<unsigned int, double> teleFlowOfLayer; // Of all nodes, unless they teleport within their layer
+      const auto layerOf = [](const infomap::StateNetwork::StateNode& node) { return node.teleportsWithinLayer ? node.layerId : 0; };
+      for (const auto& node : im.network().nodes())
+        teleFlowOfLayer[layerOf(node.second)] += node.second.teleFlow;
+      std::map<unsigned int, double> teleWeightOfLayer;
+      for (const auto& node : im.network().nodes())
+        teleWeightOfLayer[layerOf(node.second)] += node.second.teleportWeight;
+      std::size_t i = 0;
+      for (const auto& it : im.network().nodes()) {
+        const auto& node = it.second;
+        exitFlow[i] += node.teleFlow * (teleWeightOfLayer[layerOf(node)] - node.teleportWeight);
+        enterFlow[i] += (teleFlowOfLayer[layerOf(node)] - node.teleFlow) * node.teleportWeight;
+        ++i;
+      }
+    }
+    for (std::size_t i = 0; i < leafNodes.size(); ++i) {
+      CAPTURE(i);
+      CHECK(std::abs(leafNodes[i]->data.exitFlow - exitFlow[i]) < 1e-12);
+      CHECK(std::abs(leafNodes[i]->data.enterFlow - enterFlow[i]) < 1e-12);
+    }
+  };
+  for (const char* flags : { "-d", "-d --recorded-teleportation", "-d --markov-time 2", "-d --recorded-teleportation --markov-time 0.5", "-d --regularized", "-d --regularized --markov-time 2", "-d --regularized --variable-markov-time", "--flow-model undirdir --recorded-teleportation", "--flow-model outdirdir --regularized", "--flow-model rawdir --recorded-teleportation" })
+    check("modular_wd.net", flags);
+  for (const char* flags : { "", "--recorded-teleportation", "--regularized", "--regularized --markov-time 2", "--variable-markov-time" })
+    check("modular_w.net", flags);
+  for (const char* flags : { "", "-d", "-d --recorded-teleportation", "-d --markov-time 2", "--variable-markov-time" })
+    check("multilayer_intra.net", flags);
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+  check("multilayer_intra.net", "-d --regularized");
+  check("multilayer_intra_inter.net", "-d --regularized --markov-time 2");
+#endif
+}
+
+TEST_CASE("Markov time scales the coded link flow and not the reported one [fast][core][flow]")
+{
+  const auto run = [](InfomapWrapper& im, const std::string& network) {
+    im.readInputData(infomap::test::repoPath("examples/networks/" + network));
+    im.run();
+  };
+  for (const char* network : { "modular_wd.net", "modular_w.net" }) {
+    for (const std::string model : { "-d", "", "--flow-model undirdir", "-d --regularized" }) {
+      InfomapWrapper reference(infomap::test::defaultFlags("--no-infomap --two-level " + model));
+      run(reference, network);
+      for (const std::string markovTime : { "--markov-time 0.5", "--markov-time 2", "--markov-time 0", "--variable-markov-time" }) {
+        CAPTURE(network);
+        CAPTURE(model);
+        CAPTURE(markovTime);
+        InfomapWrapper im(infomap::test::defaultFlags("--no-infomap --two-level " + model + " " + markovTime));
+        run(im, network);
+        CHECK(im.getLinks(true) == reference.getLinks(true));
+        if (im.getConfig().variableMarkovTime)
+          continue;
+        im.network().forEachLink([&](unsigned int source, unsigned int target, double, double flow) {
+          CHECK(im.network().codedLinkFlow(source, target, flow) == im.getConfig().markovTime * flow);
+        });
+      }
+    }
+  }
+}
+
+TEST_CASE("Variable Markov time is long for nodes with few ways to go [fast][core][flow]")
+{
+  // Nodes 1 to 4 have 4, 2, 1 and 1 out-links of equal weight, so 2, 1, 0 and 0 bits per step
+  const std::vector<std::pair<unsigned int, unsigned int>> links { { 1, 2 }, { 1, 3 }, { 1, 4 }, { 1, 5 }, { 2, 1 }, { 2, 3 }, { 3, 1 }, { 4, 1 }, { 5, 1 } };
+  const auto markovTimeFrom = [&](const InfomapWrapper& im, unsigned int source) {
+    return im.network().codedLinkFlow(source, source == 0 ? 1 : 0, 1.0);
+  };
+
+  SUBCASE("by the entropy of the links with a negative damping")
+  {
+    InfomapWrapper im(infomap::test::defaultFlags("--directed --no-infomap --two-level --variable-markov-time --markov-time 3"));
+    im.getConfig().variableMarkovTimeDamping = -1;
+    im.getConfig().variableMarkovTimeMinLocalScale = 0.5;
+    for (const auto& link : links)
+      im.addLink(link.first, link.second);
+    im.run();
+    CHECK(markovTimeFrom(im, 0) == doctest::Approx(3.0));
+    CHECK(markovTimeFrom(im, 1) == doctest::Approx(3.0 * 2 / 1));
+    CHECK(markovTimeFrom(im, 2) == doctest::Approx(3.0 * 2 / 0.5));
+  }
+
+  SUBCASE("by the effective degree otherwise, and the smaller of the two ends if undirected")
+  {
+    InfomapWrapper im(infomap::test::defaultFlags("--no-infomap --two-level --variable-markov-time"));
+    // A star of four leaves with one link more between two of them: degrees 4, 2, 2, 1 and 1
+    for (const auto& link : std::vector<std::pair<unsigned int, unsigned int>> { { 1, 2 }, { 1, 3 }, { 1, 4 }, { 1, 5 }, { 2, 3 } })
+      im.addLink(link.first, link.second);
+    im.run();
+    CHECK(im.network().codedLinkFlow(0, 3, 1.0) == doctest::Approx(1.0)); // log2(4) / log2(4)
+    CHECK(im.network().codedLinkFlow(3, 0, 1.0) == doctest::Approx(1.0));
+    CHECK(im.network().codedLinkFlow(1, 2, 1.0) == doctest::Approx(2.0)); // log2(4) / log2(2)
+  }
+}
+
 // A directed cycle of 20 states over 10 physical nodes, link i -> i+1 of weight i. Under
 // --regularized, the prior on a state network teleports with probability ~0.044 here, so
 // the power iteration shrinks its error by only ~0.95 per step.

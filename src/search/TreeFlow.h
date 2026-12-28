@@ -15,9 +15,6 @@ namespace infomap {
 class InfoNode;
 class PartitionSearch;
 
-// Set the enter and exit flow of the leaf nodes from their links and the teleportation
-void initEnterExitFlow(PartitionSearch& search);
-
 // Set all flow of the modules from the leaf nodes in them and their links
 void aggregateFlow(PartitionSearch& search);
 

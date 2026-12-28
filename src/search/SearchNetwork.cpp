@@ -10,6 +10,7 @@
 #include "PartitionSearch.h"
 #include "SearchLog.h"
 #include "TreeFlow.h"
+#include "../network/LinkStatistics.h"
 #include "../network/Network.h"
 #include "../utils/Console.h"
 #include "../utils/infomath.h"
@@ -77,36 +78,6 @@ namespace {
     std::vector<Slot> m_slots;
   };
 
-  // Of the links of each node, except the one to itself
-  struct LinkStatistics {
-    std::vector<unsigned int> outDegree;
-    std::vector<unsigned int> inDegree;
-    std::vector<double> entropy; // Of the weights
-  };
-
-  LinkStatistics calcLinkStatistics(const Network& network, bool isUndirected)
-  {
-    const auto numNodes = network.numNodes();
-    LinkStatistics links { std::vector<unsigned int>(numNodes, 0), std::vector<unsigned int>(numNodes, 0), std::vector<double>(numNodes, 0.0) };
-    std::vector<double> sumWeight(numNodes, 0.0);
-    network.forEachLink([&](unsigned int source, unsigned int target, double weight, double) {
-      if (source == target)
-        return;
-      ++links.outDegree[source];
-      ++links.inDegree[target];
-      const double weightEntropy = infomath::plogp(weight);
-      links.entropy[source] -= weightEntropy;
-      sumWeight[source] += weight;
-      if (isUndirected) {
-        links.entropy[target] -= weightEntropy;
-        sumWeight[target] += weight;
-      }
-    });
-    for (unsigned int i = 0; i < numNodes; ++i)
-      links.entropy[i] = sumWeight[i] > 1e-9 ? (links.entropy[i] + infomath::plogp(sumWeight[i])) / sumWeight[i] : 0;
-    return links;
-  }
-
   // Whether the per-layer teleportation has any flow. Without it the nodes need no data for the
   // layers, which takes memory for each and a lookup in every move. It is all or nothing: a node
   // that does not teleport itself still pays for the flow that its module teleports away.
@@ -116,49 +87,6 @@ namespace {
       return node.second.teleportsWithinLayer && node.second.teleFlow > 0;
     });
   }
-
-  /**
-   * The Markov time of each link with --variable-markov-time: long where the walk has few ways to
-   * go, and short where it has many. It is the largest local scale over the one of the link.
-   */
-  class VariableMarkovTime {
-  public:
-    VariableMarkovTime(const Config& config, const std::vector<InfoNode*>& leafNodes, const std::vector<double>& entropy, double sumDegree)
-        : m_isUndirected(config.isUndirectedFlow()), m_minScale(config.variableMarkovTimeMinLocalScale)
-    {
-      const double damping = config.variableMarkovTimeDamping;
-      double maxFlow = 0.0;
-      double maxEntropy = 0.0;
-      m_scale.reserve(leafNodes.size());
-      for (std::size_t i = 0; i < leafNodes.size(); ++i) {
-        const double flow = leafNodes[i]->data.flow;
-        maxFlow = std::max(maxFlow, flow);
-        maxEntropy = std::max(maxEntropy, entropy[i]);
-        m_scale.push_back(damping < 0 ? infomath::linlog(pow(2.0, entropy[i]), -damping) : infomath::linlog(std::max(m_minScale, flow * sumDegree), damping));
-      }
-      // maxFlow * sumDegree is the largest effective degree. With the walk's own flow it is at
-      // least 1, but node weights as flow or the teleportation flow under --regularized can put
-      // it below, and its log would scale the links by a negative Markov time.
-      m_maxScale = damping < 0 ? infomath::linlog(pow(2.0, maxEntropy), -damping) : infomath::linlog(std::max(1.0, maxFlow * sumDegree), damping);
-      // The local scales are at least m_minScale, so the largest one is too. Otherwise a largest
-      // effective degree below 2 would scale every link by less than 1, and by 0 at degree 1.
-      m_maxScale = std::max(m_minScale, m_maxScale);
-    }
-
-    double of(unsigned int source, unsigned int target) const
-    {
-      // Under undirected flow a link takes the larger scale of its two ends, so that it does not
-      // depend on the direction it is listed in
-      const double scale = m_isUndirected ? std::max(m_scale[source], m_scale[target]) : m_scale[source];
-      return m_maxScale / std::max(m_minScale, scale);
-    }
-
-  private:
-    bool m_isUndirected;
-    double m_minScale;
-    double m_maxScale = 0.0;
-    std::vector<double> m_scale; // Of each node
-  };
 
   // Whether the leaf nodes can get their edges when asked from the links of the network in
   // factored form, instead of storing one for every link that form stands for
@@ -173,26 +101,15 @@ namespace {
     return network.haveImplicitLinks() && !config.variableMarkovTime && !config.innerParallelization && VirtualLeafEdges::supports(network);
   }
 
-  void addLeafEdges(ModuleTree& tree, const Config& config, const Network& network, const LinkStatistics& links)
+  void addLeafEdges(ModuleTree& tree, const Network& network, const LinkStatistics& links)
   {
     tree.reserveLeafEdges(links.outDegree, links.inDegree);
 
-    std::unique_ptr<const VariableMarkovTime> markovTime;
-    // Without links, there is nothing to rescale
-    if (config.variableMarkovTime && network.sumDegree() > 0)
-      markovTime = std::make_unique<VariableMarkovTime>(config, tree.leafNodes(), links.entropy, network.sumDegree());
-
-    // Self-links are left out, as they don't change the enter and exit flow of any module. The
-    // scaled flow stays on the edges of the tree and is not written back to the network, which
-    // the workers of --parallel-trials share and getLinks(flow=True) reads.
+    // Self-links are left out, as they don't change the enter and exit flow of any module
     const auto& leafs = tree.leafNodes();
-    network.forEachLink([&](unsigned int source, unsigned int target, double, double flow) {
-      if (source == target)
-        return;
-      double linkFlow = flow * config.markovTime;
-      if (markovTime != nullptr)
-        linkFlow *= markovTime->of(source, target);
-      leafs[source]->addOutEdge(*leafs[target], linkFlow);
+    network.forEachCodedLink([&](unsigned int source, unsigned int target, double flow) {
+      if (source != target)
+        leafs[source]->addOutEdge(*leafs[target], flow);
     });
   }
 
@@ -287,7 +204,6 @@ void PartitionSearch::initNetwork(Network& network)
   if (m_config.entropyBiasCorrection)
     objective().setNetworkProperties(network);
 
-  initEnterExitFlow(*this);
   init();
 }
 
@@ -334,7 +250,7 @@ void PartitionSearch::generateSubNetwork(Network& network)
     return;
   }
 
-  addLeafEdges(m_tree, m_config, network, links);
+  addLeafEdges(m_tree, network, links);
 }
 
 void PartitionSearch::makeLeafNodes(const Network& network)

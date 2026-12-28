@@ -256,19 +256,17 @@ namespace flow {
     // and the flow that follows links is normalized
     const double unrecordedStepFlow = walk.unrecordedStepFlow(data.nodeFlow);
     const double stepFlow = unrecordedStepFlow > 0 ? unrecordedStepFlow : 1.0;
-    data.enterFlow.assign(data.numNodes, 0.0);
-    data.exitFlow.assign(data.numNodes, 0.0);
     for (std::size_t k = 0; k < data.flowLinks.size(); ++k) {
       auto& link = data.flowLinks[k];
       if (walk.isInterLayer(k))
         link.flow = walk.interRate(link.source) * data.nodeFlow[link.source] * link.flow;
       else
         link.flow = walk.linkRate(link.source) * link.flow * walk.flowWithinLayer(link.source, data.nodeFlow) / stepFlow;
-      data.exitFlow[link.source] += link.flow;
-      data.enterFlow[link.target] += link.flow;
     }
 
     data.nodeTeleportFlow.assign(data.numNodes, 0.0);
+    data.enterFlow.assign(data.numNodes, 0.0);
+    data.exitFlow.assign(data.numNodes, 0.0);
     if (unrecordedStepFlow > 0) {
       // Only the steps along links within the layers are recorded, so those are all the visits
       data.nodeFlow.assign(data.numNodes, 0.0);
@@ -280,8 +278,8 @@ namespace flow {
     }
     for (unsigned int i = 0; i < data.numNodes; ++i) {
       data.nodeTeleportFlow[i] = walk.alpha(i) * walk.flowWithinLayer(i, data.nodeFlow);
-      data.exitFlow[i] += data.nodeTeleportFlow[i] * (1 - data.nodeTeleportWeights[i]);
-      data.enterFlow[i] += (walk.teleportationInLayerOf(i) - data.nodeTeleportFlow[i]) * data.nodeTeleportWeights[i];
+      data.exitFlow[i] = data.nodeTeleportFlow[i] * (1 - data.nodeTeleportWeights[i]);
+      data.enterFlow[i] = (walk.teleportationInLayerOf(i) - data.nodeTeleportFlow[i]) * data.nodeTeleportWeights[i];
     }
   }
 #else
