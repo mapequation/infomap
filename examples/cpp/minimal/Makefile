@@ -22,4 +22,4 @@ test: all
 	@set -e; for example in $(EXAMPLES); do echo "Running $$example"; ./$$example > /dev/null; done
 
 clean:
-	$(RM) $(EXAMPLES) ninetriangles.tree
+	$(RM) $(EXAMPLES) *.tree
