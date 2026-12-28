@@ -1,5 +1,6 @@
 version,flags,changes,description,issue,pr
-unreleased,--multilayer-relax-by-jsd --multilayer-relax-rate 1,runs,"The combination works, also for Network.from_hyperedges(), which relaxes with rate 1. It ended with a link weight of inf.",,1743
+unreleased,--multilayer-relax-by-jsd --multilayer-relax-rate,runs,"A relax rate of 1 works, also for Network.from_hyperedges(), which relaxes with rate 1. It ended with a link weight of inf.",,1743
 unreleased,,output,"JSON output and reports write bytes of a node name or path that are not UTF-8 as the replacement character U+FFFD. The run ended with an error.",,1743
 unreleased,--regularized,error,"Experimental, with multilayer input: meta data, unless with --columnar, and the outdirdir, rawdir and precomputed flow models are refused. The codelength they gave did not fit the flow.",,1743
 unreleased,--lossy --bipartite-map-equation,error,"Input that the option does not support ends the run with exit code 1, not 7.",,1743
+unreleased,--regularized,codelength output,"Python, R and JS: state nodes added after a run no longer count their physical nodes twice. The next run gave the number of physical nodes too high, and with --regularized also a wrong codelength.",,1743

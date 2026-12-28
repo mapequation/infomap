@@ -1380,6 +1380,37 @@ TEST_CASE("File-backed multilayer input clusters as a higher-order network [fast
   CHECK(im.getModules(1, true).size() == im.numLeafNodes());
 }
 
+TEST_CASE("A state node added after a run does not count its physical node again [fast][core][lifecycle]")
+{
+  const auto runWithStateNode = [](bool runBefore) {
+    InfomapWrapper im("--silent --regularized");
+    im.addLink(5, 4);
+    im.addLink(3, 7);
+    if (runBefore) {
+      im.run();
+    }
+    im.addStateNode(8, 4);
+    im.addLink(8, 3);
+    im.run();
+    CHECK(im.network().numPhysicalNodes() == 4);
+    return im.codelength();
+  };
+
+  CHECK(runWithStateNode(true) == doctest::Approx(runWithStateNode(false)));
+}
+
+TEST_CASE("A node added after a run gets the weight it is given [fast][core][lifecycle]")
+{
+  InfomapWrapper im("--silent --use-node-weights-as-flow");
+  im.addLink(3, 8);
+  im.run();
+  im.addNode(2, 4.0);
+  im.run();
+  CHECK(im.network().nodes().at(2).weight == 4.0);
+  CHECK(im.network().nodes().at(3).weight == 1.0);
+  CHECK(im.network().nodes().at(8).weight == 1.0);
+}
+
 TEST_CASE("getMultilayerStateId resolves physical (layer, node) to the generated state id [fast][core][multilayer][parser]")
 {
   InfomapWrapper im(infomap::test::defaultFlags());

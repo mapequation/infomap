@@ -137,6 +137,7 @@ protected:
   // can be released once redundant (postProcessInputData, first-order input)
   // while numPhysicalNodes() stays correct.
   unsigned int m_numPhysicalNodesFound = 0;
+  bool m_physNodesAreReleased = false;
   // Bit i set => id i is already in m_nodes (m_physNodes). Lets addLink skip the
   // lookup for ids it has seen before. A clear bit says nothing: ids too large for the
   // bitmap are looked up in the map as before.
@@ -373,6 +374,10 @@ protected:
   const StateLinks::Totals& mergedTotals() const;
   std::vector<unsigned int> sortedNodeIds() const;
   void compactNodes();
+  // Free the map of physical nodes when the state nodes tell the same
+  void releasePhysicalNodes();
+  // Fill it again before a node is added, to know which physical nodes are new
+  void restorePhysicalNodes();
   void addNodeIfNew(unsigned int id);
   void addPhysicalNodeIfNew(unsigned int physId);
 };
