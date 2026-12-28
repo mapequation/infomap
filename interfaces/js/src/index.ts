@@ -222,6 +222,9 @@ class Infomap {
       ]),
     );
 
+    // A path such as "data/network.net" names the input by its last part, as the
+    // engine names the outputs, since its directory is not in the virtual filesystem.
+    filename = filename.slice(filename.lastIndexOf("/") + 1);
     const index = filename.lastIndexOf(".");
     const networkName = index > 0 ? filename.slice(0, index) : filename;
     // Split the way the engine does, so a quoted value with a blank stays one
