@@ -52,7 +52,6 @@ examples/js/index.js
 examples/python/output/
 examples/cpp/minimal/example
 examples/cpp/minimal/*-example
-examples/cpp/minimal/*.tree
 
 *.clu
 *.tree
