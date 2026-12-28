@@ -609,10 +609,10 @@ def _run(net: Net, opts: Mapping[str, object], *, hard: bool = False):
             # engine. The engine re-parses its options whenever a run passes any,
             # and Infomap.run() always passes some (-vv while the log is captured
             # at DEBUG), which would reset it. So the engine runs with none.
-            im._core._im.clusterDataIsHard = True
+            im._core._im.getConfig().clusterDataIsHard = True
             with engine_log_routing(), _translate_engine_errors(classify=True):
                 im._core.run("")
-            assert im._core._im.clusterDataIsHard, "the run reset the hard partition"
+            assert im._core._im.getConfig().clusterDataIsHard, "the run reset it"
             result = build_result(im)
     finally:
         logger.removeHandler(handler)

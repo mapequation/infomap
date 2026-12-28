@@ -129,9 +129,7 @@ Run the smallest sufficient verification for the changed surface:
 - R wrapper or packaging changes: `make test-r` (R CMD check) plus
   `make test-r-examples`. Refresh tracked SWIG outputs with
   `make build-r-swig` and verify with `make test-r-swig-freshness`.
-  Regenerate Rd/NAMESPACE with
-  `Rscript -e 'roxygen2::roxygenise("interfaces/R/infomap")'`
-  after you install the package with `R CMD INSTALL --with-keep.source`.
+  Regenerate the man pages and `NAMESPACE` with `make build-r-man`.
 - JavaScript worker or package changes: `npm ci` plus `make build-js` or `make test-js`
 - docs-only text changes: no code build needed; run `make build-docs` to verify the site still builds
 - workflow or release changes: run the smallest relevant local smoke check and say what remains unverified
@@ -237,10 +235,9 @@ this repo's history:
 
 ## Common Pitfalls
 
-- macOS OpenMP: sometimes the compiler does not find an installed Homebrew
-  `libomp`. Use `PATH="/opt/homebrew/bin:$PATH"` and the `CXXFLAGS`/`LDFLAGS`
-  recipe in `BUILD.md`, or disable OpenMP with `OPENMP=0` for local smoke
-  builds.
+- macOS OpenMP: the build finds Homebrew's `libomp` by asking `brew`, so `brew`
+  has to be on `PATH` (`PATH="/opt/homebrew/bin:$PATH"`). Without it, disable
+  OpenMP with `OPENMP=0` for local smoke builds.
 - Stale Python extension: after you change C++ extension sources, SWIG
   interfaces, or tracked wrapper outputs, rerun `make build-python` and
   `make dev-python-install` before Python tests.

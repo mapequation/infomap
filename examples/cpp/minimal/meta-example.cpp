@@ -39,9 +39,6 @@ void printClusters(infomap::InfomapWrapper& infomap)
 
 int main(int argc, char** argv)
 {
-  std::string inputFilename = "../../../ninetriangles.net";
-  std::cout << "Cluster '" << inputFilename << "' with meta data...\n";
-
   infomap::InfomapWrapper infomapWrapper("--two-level --meta-data-rate 0.3");
 
   auto& network = infomapWrapper.network();

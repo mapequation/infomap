@@ -17,9 +17,11 @@
 # that builds the core. vendor/ headers (fmt, nlohmann_json) are compiled into
 # every one of those builds (-Ivendor/... in mk/common.mk, CMakeLists.txt, and
 # setup.py), so a vendored bump must fire the same lanes as a src/ change.
+# scripts/build_config.py decides the compile and link flags of all of them.
 _build_core: &build_core
   - "Makefile"
   - "mk/**"
+  - "scripts/build_config.py"
   - "src/**"
   - "vendor/**"
 
@@ -49,6 +51,7 @@ native:
   - ".clang-format"
   - ".clang-tidy"
   - "CMakePresets.json"
+  - "examples/cpp/minimal/**"
   - "test/scripts/**"
   - "test/schemas/**"
   - ".github/workflows/ci.yml"
@@ -78,8 +81,8 @@ python-core:
   - "result-changes/**"
   - "test/scripts/**"
   - "test/schemas/**"
-  - "scripts/build_config.py"
   - "scripts/generate_python_swig.py"
+  - "scripts/swig_outputs.py"
   - "scripts/notebook_manifest.py"
   - ".github/actions/setup-python-build/action.yml"
   - ".github/actions/setup-ccache/action.yml"
@@ -109,6 +112,7 @@ python-swig:
   - "interfaces/python/generated/**"
   - "interfaces/python/src/infomap/_swig.py"
   - "scripts/generate_python_swig.py"
+  - "scripts/swig_outputs.py"
   # The wrapper is generated from these headers, so a change to any of them can
   # stale interfaces/python/generated/infomap_wrap.cpp and _swig.py. Without them
   # here this filter never fires on a header edit, ci.yml passes
@@ -174,6 +178,7 @@ r:
   - "interfaces/R/**"
   - "examples/R/**"
   - "scripts/generate_r_swig.py"
+  - "scripts/swig_outputs.py"
   - "scripts/stage_r_package.py"
   # The R CMD check driver mk/r.mk's test-r target executes: weakening it must
   # run the R lane it gates.
@@ -197,7 +202,6 @@ docs:
   - "pyproject.toml"
   - "setup.py"
   - "examples/notebooks/**"
-  - "scripts/build_config.py"
   - "scripts/notebook_manifest.py"
   - "interfaces/python/**"
   - ".github/actions/setup-python-build/action.yml"
@@ -213,7 +217,6 @@ docker:
   - "setup.py"
   - "examples/notebooks/**"
   - "interfaces/python/**"
-  - "scripts/build_config.py"
   - "README.rst"
   - ".github/filters.yml"
 
@@ -241,7 +244,6 @@ differential:
   - "result-changes/**"
   - "pyproject.toml"
   - "setup.py"
-  - "scripts/build_config.py"
   - "scripts/stage_r_package.py"
   - "scripts/prepare_npm_package.py"
   - "package.json"

@@ -1,8 +1,5 @@
-##################################################
-# Advanced / secondary targets
-##################################################
+##@ Docker
 
-TAG_NAME := mapequation/infomap
 DOCKER ?= docker
 DOCKER_COMPOSE ?= $(DOCKER) compose
 DOCKER_SUPPORTED_CLI_TAG ?= infomap:cli-local
@@ -39,8 +36,8 @@ docker-run-ubuntu-test-python:
 docker-build-python: docker/python.Dockerfile
 	$(DOCKER) build -f docker/python.Dockerfile -t infomap-python .
 
-test-docker-supported:
+test-docker-supported: ## Build and smoke-test the published Docker images.
 	$(DOCKER) build -f docker/infomap.Dockerfile -t $(DOCKER_SUPPORTED_CLI_TAG) .
-	$(DOCKER) run --rm $(DOCKER_SUPPORTED_CLI_TAG) --help > /dev/null
+	$(DOCKER) run --rm $(DOCKER_SUPPORTED_CLI_TAG) --version | grep 'compiled with OpenMP'
 	$(DOCKER) build -f docker/notebook.Dockerfile -t $(DOCKER_SUPPORTED_NOTEBOOK_TAG) .
 	$(DOCKER) run --rm $(DOCKER_SUPPORTED_NOTEBOOK_TAG) python -c "from infomap import Infomap; print(Infomap(silent=True).num_top_modules)" > /dev/null

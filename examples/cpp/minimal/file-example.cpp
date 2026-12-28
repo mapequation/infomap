@@ -39,7 +39,7 @@ void printClusters(infomap::InfomapWrapper& infomap)
 
 int main(int argc, char** argv)
 {
-  std::string inputFilename = "../../../ninetriangles.net";
+  std::string inputFilename = "../../networks/ninetriangles.net";
   std::cout << "Cluster '" << inputFilename << "'...\n";
 
   // Add output directory (current directory '.') to print .tree file
