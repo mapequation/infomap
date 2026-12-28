@@ -10,6 +10,7 @@
 #include "ColumnarSearch.h"
 #include "../core/ColumnarLeafLevel.h"
 #include "ColumnarHierarchy.h"
+#include "ColumnarProblem.h"
 #include "PartitionSearch.h"
 #include "SubPartition.h"
 #include "../config/Config.h"
@@ -36,8 +37,6 @@
 namespace infomap {
 
 namespace {
-
-  constexpr double minImprovement = 1e-10;
 
   // Give each leaf node directly under the root a module of its own, as it constitutes one.
   // Returns whether there was any.
@@ -136,19 +135,26 @@ ColumnarSearch::~ColumnarSearch() = default;
 
 void ColumnarSearch::releaseStack() { m_stack.reset(); }
 
-void ColumnarSearch::setUp(ColumnarHierarchy& stack, unsigned long seed)
+ColumnarProblem ColumnarSearch::makeProblem(unsigned long seed) const
 {
-  stack.search().setRun({ [this] { m_search.pollInterrupt(); }, m_config.innerParallelization, [this](unsigned int threads) { m_search.recordTeamSize(threads); } });
-  if (m_search.haveHardPartition()) {
-    // The leaf nodes are the modules that are kept together
-    ColumnarLevel leaves = makeColumnarLeafLevel(m_search.leafNodes());
-    const auto flow = ColumnarBoundaryFlow::forLeaves(leaves, m_config.isUndirectedClustering(), m_config.recordsTeleportation());
-    stack.buildFromLevel(std::move(leaves), flow, seed);
-  } else {
-    // Lent to the stack, not copied: this is the leaf CSR, 24 B per link, and it is the same for
-    // the whole run.
-    stack.buildFromBorrowedLevel(m_input.leaves, ColumnarBoundaryFlow::forLeaves(m_input.leaves, m_config.isUndirectedClustering(), m_config.recordsTeleportation()), seed);
-  }
+  const auto flowOf = [&](const ColumnarLevel& leaves) {
+    return ColumnarBoundaryFlow::forLeaves(leaves, m_config.isUndirectedClustering(), m_config.recordsTeleportation());
+  };
+  ColumnarRunContext run { [this] { m_search.pollInterrupt(); }, m_config.innerParallelization, [this](unsigned int threads) { m_search.recordTeamSize(threads); } };
+  if (!m_search.haveHardPartition())
+    return ColumnarProblem::withBorrowedLeaves(m_input.leaves, flowOf(m_input.leaves), seed, std::move(run));
+  // The leaf nodes are the modules that are kept together
+  ColumnarLevel leaves = makeColumnarLeafLevel(m_search.leafNodes());
+  const auto flow = flowOf(leaves);
+  return { std::move(leaves), flow, seed, std::move(run) };
+}
+
+std::unique_ptr<ColumnarHierarchy> ColumnarSearch::makeStack(unsigned long seed) const
+{
+  ColumnarProblem problem = makeProblem(seed);
+  addCorrections(problem);
+  auto hierarchy = std::make_unique<ColumnarHierarchy>(std::move(problem));
+  ColumnarHierarchy& stack = *hierarchy;
   stack.setNonRedundant(m_config.nonRedundant);
   // The columnar interior refinement stops at a diminishing-returns knee; its
   // default (5e-3, set in ColumnarHierarchy) drops the low-value tail sweeps
@@ -163,22 +169,22 @@ void ColumnarSearch::setUp(ColumnarHierarchy& stack, unsigned long seed)
   const bool relTuneSetExplicitly = m_config.isOptionGiven("tune-iteration-relative-threshold");
   if (relTuneSetExplicitly || m_config.minimumRelativeTuneIterationImprovement != kOoRelTuneDefault)
     stack.setMinRelativeTuneImprovement(m_config.minimumRelativeTuneIterationImprovement);
-  addCorrections(stack);
+  return hierarchy;
 }
 
-void ColumnarSearch::addCorrections(ColumnarHierarchy& stack) const
+void ColumnarSearch::addCorrections(ColumnarProblem& problem) const
 {
   // Composable objective corrections (default none => base map equation).
   // Biased entropy-bias: same total-degree divisor as BiasedMapEquation.
   if (m_config.entropyBiasCorrection)
-    stack.search().addCorrection(std::make_unique<EntropyBiasCorrection>(m_config.entropyBiasCorrectionMultiplier, m_input.totalDegree));
+    problem.addCorrection(std::make_unique<EntropyBiasCorrection>(m_config.entropyBiasCorrectionMultiplier, m_input.totalDegree));
   // Preferred number of modules: |K - K_pref| move-loop bias, the
   // columnar analogue of BiasedMapEquation. Objective-agnostic (composes with
   // any of the objectives below). Attached to the top-level optimizer only; its
   // sliceForLeaves is a no-op, so sub-network refines optimize without it —
   // matching OO, which does not propagate preferredNumberOfModules downward.
   if (m_config.preferredNumberOfModules != 0)
-    stack.search().addCorrection(std::make_unique<PreferredModulesCorrection>(static_cast<int>(m_config.preferredNumberOfModules)));
+    problem.addCorrection(std::make_unique<PreferredModulesCorrection>(static_cast<int>(m_config.preferredNumberOfModules)));
   // Metadata: one category per leaf (first dimension), flow-weighted by default
   // (unweighted uses a uniform 1/numNodes, matching MetaMapEquation).
   if (m_config.haveMetaData()) {
@@ -186,7 +192,7 @@ void ColumnarSearch::addCorrections(ColumnarHierarchy& stack) const
     const double unweightedFlow = m_search.leafNodes().empty() ? 1.0 : 1.0 / static_cast<double>(m_search.leafNodes().size());
     std::vector<int> leafCategory = valueOfEach(m_search.leafNodes(), [](const InfoNode& leaf) { return leaf.metaData().empty() ? 0 : static_cast<int>(leaf.metaData()[0]); });
     std::vector<double> leafWeight = valueOfEach(m_search.leafNodes(), [&](const InfoNode& leaf) { return weightByFlow ? leaf.data.flow : unweightedFlow; });
-    stack.search().addCorrection(std::make_unique<MetaCorrection>(std::move(leafCategory), std::move(leafWeight), m_config.metaDataRate));
+    problem.addCorrection(std::make_unique<MetaCorrection>(std::move(leafCategory), std::move(leafWeight), m_config.metaDataRate));
   }
   // Memory (state / higher-order): physical-node leaf-module codebook. The
   // regularized-multilayer teleport prior is not a correction: it is the flow
@@ -207,7 +213,7 @@ void ColumnarSearch::addCorrections(ColumnarHierarchy& stack) const
   if (m_config.haveMemory()) {
     std::vector<int> leafPhysical = valueOfEach(m_search.leafNodes(), [](const InfoNode& leaf) { return static_cast<int>(leaf.physicalId); });
     std::vector<double> leafFlow = valueOfEach(m_search.leafNodes(), [](const InfoNode& leaf) { return leaf.data.flow; });
-    stack.search().addCorrection(std::make_unique<MemCorrection>(std::move(leafPhysical), std::move(leafFlow)));
+    problem.addCorrection(std::make_unique<MemCorrection>(std::move(leafPhysical), std::move(leafFlow)));
   }
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   // Lossy (rate-distortion): additive noise-module correction. Being additive it
@@ -217,7 +223,7 @@ void ColumnarSearch::addCorrections(ColumnarHierarchy& stack) const
   if (m_config.lossy) {
     std::vector<double> lossyLeafFlow = valueOfEach(m_search.leafNodes(), [](const InfoNode& leaf) { return leaf.data.flow; });
     std::vector<double> lossyLeafEntropy = valueOfEach(m_search.leafNodes(), [](const InfoNode& leaf) { return leaf.lossyEntropy; });
-    stack.search().addCorrection(std::make_unique<LossyCorrection>(std::move(lossyLeafFlow), std::move(lossyLeafEntropy), m_config.lossyLambda));
+    problem.addCorrection(std::make_unique<LossyCorrection>(std::move(lossyLeafFlow), std::move(lossyLeafEntropy), m_config.lossyLambda));
   }
 #endif
 }
@@ -256,10 +262,10 @@ void ColumnarSearch::run(bool flatFirst)
   // Drawn from the generator that each trial seeds, so that trials explore different move
   // orders. The stack of the last trial is released here, so at most one is alive at a time.
   const unsigned long seed = m_search.random().randInt(0, std::numeric_limits<int>::max());
-  m_stack = std::make_unique<ColumnarHierarchy>();
+  m_stack = nullptr;
   m_stackHasTree = false;
+  m_stack = makeStack(seed);
   ColumnarHierarchy& stack = *m_stack;
-  setUp(stack, seed);
 
   // Soft --cluster-data warm start: a search from the leaf network can end far above the
   // partition the user gave (a state network with -2d: the seed is 6.930934993, a search
@@ -338,7 +344,8 @@ void ColumnarSearch::run(bool flatFirst)
   // The run-level rescue repeats this trial's two-level search on its seed when the
   // trial collapses; keep its pass 1 so the rescue does not sweep the leaves again
   //. One trial only: the rescue draws trial 0's seed.
-  stack.search().setKeepPass1State(fallbackApplies && m_config.numTrials == 1);
+  if (fallbackApplies && m_config.numTrials == 1)
+    stack.search().keepFirstPass();
 
   // With -2 (--two-level): the two-level search only, no hierarchy build.
   // With -F (--fast-hierarchical-solution, reused here as the columnar fast
@@ -364,7 +371,7 @@ void ColumnarSearch::run(bool flatFirst)
   // ragged input tree exactly as given, which the stack could not have represented.
   // Re-scoring it stamps this trial's InfoNode charges the same way a materialized
   // result gets them.
-  m_regroupEscalated = stack.search().regroupEscalated();
+  m_regroupEscalated = stack.search().foundRegrouping();
 
   const bool keepSeed = seeded && codelength >= seedOwnL - 1e-10;
   if (keepSeed) {
@@ -467,7 +474,7 @@ bool ColumnarSearch::initialPartition(ModulePaths& paths, bool& squared) const
   paths.clear();
   squared = false;
   // A hard --cluster-data partition is already collapsed into the leaf network the
-  // search optimizes (see setUp), so there is nothing to seed.
+  // search optimizes (see makeStack), so there is nothing to seed.
   if (m_search.leafNodes().empty() || m_search.haveHardPartition())
     return false;
 
@@ -540,18 +547,18 @@ bool ColumnarSearch::initialPartition(ModulePaths& paths, bool& squared) const
 
 double ColumnarSearch::searchTwoLevel(unsigned long trialSeed, double codelengthToBeat, NodePaths& tree)
 {
-  ColumnarHierarchy stack;
   // The seed drawn as run() draws it, for the result that --two-level gives with the same --seed
   Random random(static_cast<unsigned int>(trialSeed));
-  setUp(stack, random.randInt(0, std::numeric_limits<int>::max()));
+  const auto hierarchy = makeStack(random.randInt(0, std::numeric_limits<int>::max()));
+  ColumnarHierarchy& stack = *hierarchy;
   // With one trial, its pass 1 is the pass 1 of this search (same seed, same leaves), so start from
   // it rather than sweep again. A stack with another seed is ignored.
   if (m_stack)
-    stack.search().adoptPass1State(m_stack->search());
+    stack.search().startAfter(m_stack->search().firstPass());
   const double codelength = stack.optimizeTwoLevelStack();
   // Whether or not the result is kept: when it only ties with one module, the repair's extraction
   // from that module is what --two-level runs with the same seed.
-  m_regroupEscalated = m_regroupEscalated || stack.search().regroupEscalated();
+  m_regroupEscalated = m_regroupEscalated || stack.search().foundRegrouping();
   if (codelength < codelengthToBeat - minImprovement)
     tree = stack.toNodePaths(m_search.leafNodes());
   return codelength;
@@ -571,15 +578,15 @@ namespace {
 
 bool ColumnarSearch::repair(NodePaths& tree, double& codelength, bool freshDiscovery)
 {
-  ColumnarHierarchy stack;
-  setUp(stack, seedAfterTrials(m_config));
+  const auto hierarchy = makeStack(seedAfterTrials(m_config));
+  ColumnarHierarchy& stack = *hierarchy;
   // Base objective: the two-level split operator is a no-op, and the
   // hierarchical one is measurably not worth its scaffolding — on the base
   // networks the whole once-per-run pass buys −0.0005% (web-NotreDame) and
   // −0.0008% (science2001) while re-building a 325k-node optimizer, seeding a
   // 6-level stack and re-materializing the tree (+7.0% and +0.3% CPU). The
   // repairable hierarchical headroom lives on the memory/state objectives.
-  if (!stack.search().hasAttributeCorrections())
+  if (!stack.problem().hasAttributeCorrections())
     return false;
   // Single-trial runs pay the expensive fresh split discovery only when the
   // trial's own regroup detector escalated (the pathology signal): on a
@@ -615,8 +622,7 @@ bool ColumnarSearch::dissolve(NodePaths& tree, double& codelength, bool treeIsIn
   // With one trial nothing is built: the stack of the trial has the tree.
   std::unique_ptr<ColumnarHierarchy> seeded;
   if (!treeIsInMemory || !m_stack || !m_stackHasTree) {
-    seeded = std::make_unique<ColumnarHierarchy>();
-    setUp(*seeded, seedAfterTrials(m_config));
+    seeded = makeStack(seedAfterTrials(m_config));
     if (!seedFromTree(*seeded, tree))
       return false;
   }
@@ -796,11 +802,8 @@ double ColumnarSearch::calcTreeCodelengthWithObjective()
 double ColumnarSearch::calcTreeCodelength()
 {
   m_search.useIndexCodelengthOfObjective();
-  ColumnarHierarchy stack;
-  // Through setUp, not a bare buildFromLeaves: it borrows the leaf CSR that the run has
-  // built, instead of walking the leaves of the InfoNode tree again, which takes twice as
-  // long on a network of 325k nodes. rewriteNodeCodelengths calls this once per run.
-  setUp(stack, m_config.seedToRandomNumberGenerator);
+  const auto hierarchy = makeStack(m_config.seedToRandomNumberGenerator);
+  ColumnarHierarchy& stack = *hierarchy;
   auto paths = modulePaths();
   // A ragged tree does not fit the strict-level stack, and the object-oriented fallback
   // below cannot price the non-redundant code at all (no OO non-redundant objective

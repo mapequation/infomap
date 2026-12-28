@@ -101,11 +101,11 @@ namespace {
 
 double ColumnarHierarchy::optimizeTwoLevelStack()
 {
-  m_search.optimizeTwoLevel();
+  LeafPartition partition = m_search.optimize();
 
   // Materialize the partition as a two-level stack so the stack-based helpers
   // (codelength, coarsening, toNodePaths) apply.
-  m_stack.setFlat(m_search.leafTopModule(), static_cast<int>(m_search.numTopModules()));
+  m_stack.setFlat(std::move(partition.module), partition.numModules);
 
   double L = hierarchicalCodelengthFromStack();
   regroupMergeAndRetune(L);
@@ -138,11 +138,11 @@ void ColumnarHierarchy::regroupMergeAndRetune(double& L)
   // subdivision operator are NOT part of the per-trial pipeline — they are the
   // expensive discovery step, spent once on the winning trial
   // (deepRepairTwoLevelStack).
-  for (int round = 0; round < 100 && L < before - kMinImprovement; ++round) {
+  for (int round = 0; round < 100 && L < before - minImprovement; ++round) {
     const bool tuned = retuneLeavesWithinModules(L, false);
     before = L;
     coarsenModules(L, 1000);
-    if (!tuned && L >= before - kMinImprovement)
+    if (!tuned && L >= before - minImprovement)
       break;
   }
 }
@@ -158,7 +158,7 @@ bool ColumnarHierarchy::removeUnprofitableLeafLevels(double& L, double bar)
            return true;
          })) {
   }
-  if (after < L && after < bar - kMinImprovement) {
+  if (after < L && after < bar - minImprovement) {
     attempt.keep();
     L = after;
     return true;
@@ -250,8 +250,8 @@ double ColumnarHierarchy::deepRepairTwoLevelStack(bool externalSeed)
   // further round would only confirm it. Otherwise the rounds go on. Up to its
   // first stall the repair is the repair without them: the merge has had its
   // say on the partition before they take away what it works with.
-  const double stallGain = std::max(kMinImprovement, kRepairStallGain * L);
-  const bool targets = m_search.correctionsProposeTargets();
+  const double stallGain = std::max(minImprovement, kRepairStallGain * L);
+  const bool targets = m_problem.hasProposingCorrections();
   // A first split that stalls is followed by a merge, and the two count as a
   // round: a seed neither changes, as a two-level trial leaves its winner, gets
   // the targets in the first re-tune, not in a second after a round that
@@ -260,7 +260,7 @@ double ColumnarHierarchy::deepRepairTwoLevelStack(bool externalSeed)
   if (targets && seedL - L < stallGain) {
     before = L;
     coarsenModules(L, 1000, false, externalSeed);
-    if (L < before - kMinImprovement)
+    if (L < before - minImprovement)
       allowSingletons = true;
     stalled = seedL - L < stallGain;
   }
@@ -273,7 +273,7 @@ double ColumnarHierarchy::deepRepairTwoLevelStack(bool externalSeed)
     const double tunedL = L;
     before = L;
     coarsenModules(L, 1000, false, externalSeed);
-    if (tuned || L < before - kMinImprovement)
+    if (tuned || L < before - minImprovement)
       allowSingletons = true;
     split = splitTopModules(L, allowSingletons, externalSeed);
     allowSingletons = split != 0;
@@ -296,7 +296,10 @@ bool ColumnarHierarchy::recombinePieces(double& L, const IdVector<int>& leafToPi
   const int nPieces = static_cast<int>(pieceParent.size());
   if (nPieces == m_stack.size(1))
     return false; // every module is a single piece: nothing to split
-  const IdVector<int>& module = m_search.moveUnits(m_search.flow().aggregate(leaf0(), leafToPiece, nPieces), pieceParent, &leafToPiece);
+  const Level pieces = m_problem.flow().aggregate(leaf0(), leafToPiece, nPieces);
+  m_search.mover().useGroups(pieces, leafToPiece);
+  const IdVector<int>& module = m_search.mover().move(&pieceParent);
+  m_search.mover().useLeaves();
 
   // Fast reject: no piece ended up outside its seeded module — the stack is
   // untouched, so no rebuild or evaluation is needed. This is the common
@@ -305,7 +308,7 @@ bool ColumnarHierarchy::recombinePieces(double& L, const IdVector<int>& leafToPi
   if (module == pieceParent)
     return false;
 
-  const Renumbering newId(module, m_search.activeLevel().n);
+  const Renumbering newId(module, nPieces);
   return gatedStep(L, [&] {
     m_stack.setModules(0, newId.of(module, leafToPiece), newId.size());
     return true;
@@ -328,7 +331,7 @@ bool ColumnarHierarchy::moveAttributeGroups(double& L)
   // has already priced its move.
   IdVector<const IdVector<int>*> attributes;
   for (auto& cp : corrections())
-    if (m_search.inMoveLoop(*cp) && cp->participatesInModuleMoves() && cp->leafAttribute() != nullptr)
+    if (cp->participatesInMoveLoop() && cp->participatesInModuleMoves() && cp->leafAttribute() != nullptr)
       attributes.push_back(cp->leafAttribute());
   if (attributes.empty())
     return false;
@@ -409,7 +412,7 @@ int ColumnarHierarchy::splitTopModules(double& L, bool allowSingletons, bool ext
   // networks bit-exact at zero cost.
   IdVector<ColumnarCorrection*> unitCorr;
   for (auto& cp : corrections())
-    if (m_search.inMoveLoop(*cp) && cp->participatesInModuleMoves())
+    if (cp->participatesInMoveLoop() && cp->participatesInModuleMoves())
       unitCorr.push_back(cp.get());
   // ...except on an externally seeded partition, whose modules the engine did not
   // build and can need subdividing under any objective (externalSeed).
@@ -605,14 +608,19 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L)
     // module holds a piece and every id has a slot.
     const IdVector<int>& seed = pieceParent;
     assert(*std::max_element(seed.begin(), seed.end()) < nPieces);
-    Level pieces = m_search.flow().aggregate(moveBase, unitToPiece, nPieces);
+    const Level pieces = m_problem.flow().aggregate(moveBase, unitToPiece, nPieces);
     // Module-move-capable corrections score the LEAF module partition, so they
     // only participate when the level being re-sorted is the leaf level: a move
     // at an interior level leaves every leaf's module unchanged, hence the
     // correction unchanged. (Unlike splitTopModules, the presence of such a
     // correction is NOT a precondition — the hierarchical over-merge comes from
     // the enter-flow up-build, which runs on base networks too.)
-    const IdVector<int>& module = m_search.moveUnits(std::move(pieces), seed, interior ? nullptr : &unitToPiece);
+    if (interior)
+      m_search.mover().useModules(pieces);
+    else
+      m_search.mover().useGroups(pieces, unitToPiece);
+    const IdVector<int>& module = m_search.mover().move(&seed);
+    m_search.mover().useLeaves();
 
     // Fast reject: no piece ended up outside its seeded module — the stack is
     // untouched, so no rebuild or evaluation is needed.
@@ -623,7 +631,7 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L)
     // writes (the level-k assignment, the module->grandparent map and the levels
     // above k), by moving them aside rather than copying them.
     ColumnarStack::Attempt attempt(m_stack);
-    const Renumbering newId(module, m_search.activeLevel().n);
+    const Renumbering newId(module, nPieces);
     const int nk = newId.size();
     IdVector<int> newAK = newId.of(module, unitToPiece);
 
@@ -634,7 +642,7 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L)
       // on the lower grandparent id, so the map is order-independent.
       IdVector<std::unordered_map<int, double>> votes(nk);
       for (int p = 0; p < nPieces; ++p)
-        votes[newId[module[p]]][m_stack.parent(k + 1, pieceParent[p])] += m_search.activeLevel().flow[p];
+        votes[newId[module[p]]][m_stack.parent(k + 1, pieceParent[p])] += pieces.flow[p];
       IdVector<int> newAK1(nk, 0);
       for (int m = 0; m < nk; ++m) {
         int bestG = -1;
@@ -657,7 +665,7 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L)
     }
 
     const double splitL = hierarchicalCodelengthFromStack();
-    if (splitL < L - kMinImprovement) {
+    if (splitL < L - minImprovement) {
       attempt.keep();
       L = splitL;
       return true;
@@ -763,9 +771,12 @@ bool ColumnarHierarchy::retuneLeavesWithinModules(double& L, bool proposeTargets
   // Seeded leaf fine-tune across the current module level: re-run the leaf
   // move loop (corrections active) from the current assignment, rebuild the
   // module level, and keep the result only if it lowers the true stack codelength.
-  const IdVector<int>& module = m_search.moveLeaves(m_stack.assign(0), proposeTargets);
+  MoveLoopOptions options;
+  options.asksCorrections = proposeTargets;
+  m_search.mover().useLeaves();
+  const IdVector<int>& module = m_search.mover().move(&m_stack.assign(0), options);
 
-  const Renumbering newId(module, m_search.activeLevel().n);
+  const Renumbering newId(module, nLeaves());
   return gatedStep(L, [&] {
     m_stack.setModules(0, newId.of(module), newId.size());
     return true;
@@ -862,7 +873,7 @@ double ColumnarHierarchy::optimizeFromSeed(bool flat, unsigned int sweepLimit)
   // partition, so the leaf-layer refine below is not a re-solve (see m_bottomConverged).
   m_bottomConverged = false;
   const double rebuilt = refineHierarchy(buildHierarchyFromBottom(m_stack.assign(0), m_stack.size(1), 0), sweepLimit, std::numeric_limits<double>::infinity(), true);
-  if (rebuilt < bestL - kMinImprovement)
+  if (rebuilt < bestL - minImprovement)
     bestL = rebuilt;
   else
     m_stack = std::move(best);
@@ -879,46 +890,30 @@ double ColumnarHierarchy::optimizeHierarchical(unsigned int bottomBlockLimit, un
   return buildHierarchyFromBottom(std::move(bottom), bottomK, superAggLimit);
 }
 
-int ColumnarHierarchy::targetTopModules() const
-{
-  int target = 0;
-  for (const auto& c : corrections())
-    target = std::max(target, c->targetTopModules());
-  return target;
-}
-
-void ColumnarHierarchy::addTopLevelCorrections(ColumnarTwoLevel& opt) const
-{
-  for (const auto& c : corrections())
-    if (auto copy = c->topLevelCopy())
-      opt.addCorrection(std::move(copy));
-}
-
 int ColumnarHierarchy::buildBottom(unsigned int bottomBlockLimit, IdVector<int>& bottom)
 {
   // The bottom is not the top of the hierarchy grown over it, so a correction that
   // charges only the top modules would steer it to the wrong count; the up-build
   // regroups toward that count instead (buildHierarchyFromBottom).
-  m_search.setTopLevelSearch(false);
-  m_search.optimizeTwoLevel(bottomBlockLimit, bottomBlockLimit == 0);
-  m_search.setTopLevelSearch(true);
-  bottom = m_search.leafTopModule();
-  int bottomK = static_cast<int>(m_search.numTopModules());
-  const int target = targetTopModules();
-  if (bottomK >= target)
-    return bottomK;
-  // Coarser than the target: no level grown over it gets closer, so the top is
-  // the leaf partition itself. Search it with the bias, from the unbiased bottom
-  // and from singletons, and keep the better.
-  const IdVector<int> unbiased = bottom;
-  double bestL = m_search.optimizeTwoLevel(bottomBlockLimit, bottomBlockLimit == 0, &unbiased);
-  bottom = m_search.leafTopModule();
-  bottomK = static_cast<int>(m_search.numTopModules());
-  if (m_search.optimizeTwoLevel(bottomBlockLimit, bottomBlockLimit == 0) < bestL - kMinImprovement) {
-    bottom = m_search.leafTopModule();
-    bottomK = static_cast<int>(m_search.numTopModules());
+  TwoLevelOptions options;
+  options.maxPasses = bottomBlockLimit;
+  options.tunesLeaves = bottomBlockLimit == 0;
+  options.findsTopModules = false;
+  LeafPartition best = m_search.optimize(options);
+  if (best.numModules < m_problem.targetTopModules()) {
+    // Coarser than the target: no level grown over it gets closer, so the top is
+    // the leaf partition itself. Search it with the bias, from the unbiased bottom
+    // and from singletons, and keep the better.
+    options.findsTopModules = true;
+    options.start = &best.module;
+    LeafPartition fromUnbiased = m_search.optimize(options);
+    options.start = nullptr;
+    best = m_search.optimize(options);
+    if (!best.isBetterThan(fromUnbiased))
+      best = std::move(fromUnbiased);
   }
-  return bottomK;
+  bottom = std::move(best.module);
+  return best.numModules;
 }
 
 // Grow the multi-level hierarchy from an ALREADY-BUILT bottom two-level (a
@@ -928,7 +923,7 @@ int ColumnarHierarchy::buildBottom(unsigned int bottomBlockLimit, IdVector<int>&
 // the bottom is identical across strategies (superAgg only shapes the up-build),
 // so recomputing it was waste. Repeated calls from the same bottom are
 // deterministic and produce the same result as a full rebuild.
-double ColumnarHierarchy::buildHierarchyFromBottom(IdVector<int> bottom, int bottomK, unsigned int superAggLimit, std::unique_ptr<ColumnarTwoLevel>* firstSuper)
+double ColumnarHierarchy::buildHierarchyFromBottom(IdVector<int> bottom, int bottomK, unsigned int superAggLimit, std::shared_ptr<const ColumnarTwoLevel::FirstPass>* firstPass)
 {
   using infomath::plogp;
 
@@ -960,7 +955,7 @@ double ColumnarHierarchy::buildHierarchyFromBottom(IdVector<int> bottom, int bot
   // With a top-module target the levels grow without it while they stay at
   // or above the target; the last unbiased super partition seeds the crossing
   // regroup below.
-  const int target = targetTopModules();
+  const int target = m_problem.targetTopModules();
   IdVector<int> lastSuper;
   int lastSuperK = 0;
 
@@ -970,41 +965,36 @@ double ColumnarHierarchy::buildHierarchyFromBottom(IdVector<int> bottom, int bot
     double curIndexCodelength = 0.0;
     Level superNet = superNetwork(curIndexCodelength);
 
-    auto superSearch = std::make_unique<ColumnarTwoLevel>();
-    ColumnarTwoLevel& superOpt = *superSearch;
-    superOpt.setRun(m_search.run());
-    superOpt.buildFromLevel(std::move(superNet), m_search.flow(), m_search.seed(), 0.0);
-    const bool sharesPass1 = firstSuper != nullptr && m_stack.numLevels() == 2;
-    if (sharesPass1) {
-      if (*firstSuper != nullptr)
-        superOpt.adoptPass1State(**firstSuper);
-      else
-        superOpt.setKeepPass1State(true);
-      firstSuper->reset();
-    }
+    ColumnarProblem superProblem = m_problem.part(std::move(superNet), 0.0);
+    ColumnarTwoLevel superSearch(superProblem);
+    const bool sharesFirstPass = firstPass != nullptr && m_stack.numLevels() == 2;
+    if (sharesFirstPass && *firstPass != nullptr)
+      superSearch.startAfter(*firstPass);
+    else if (sharesFirstPass)
+      superSearch.keepFirstPass();
     // Conservative up-build (superAggLimit > 0): fewer aggregation passes per
     // super-level so we don't collapse the whole level in one greedy jump —
     // more, finer super-levels for the down-sweep to tune and (later) collapse.
-    const double superCodelength = superAggLimit > 0
-        ? superOpt.optimizeTwoLevel(superAggLimit, false)
-        : superOpt.optimizeTwoLevel();
-    const unsigned int superK = superOpt.numTopModules();
+    TwoLevelOptions options;
+    options.maxPasses = superAggLimit;
+    options.tunesLeaves = superAggLimit == 0;
+    LeafPartition super = superSearch.optimize(options);
+    if (sharesFirstPass && *firstPass == nullptr)
+      *firstPass = superSearch.firstPass();
+    const int superK = super.numModules;
     if (target > 0) {
-      lastSuper = superOpt.leafTopModule();
-      lastSuperK = static_cast<int>(superK);
+      lastSuper = super.module;
+      lastSuperK = superK;
     }
-    IdVector<int> superModule = superOpt.leafTopModule();
-    if (sharesPass1)
-      *firstSuper = std::move(superSearch);
 
-    const bool trivial = superK <= 1 || static_cast<int>(superK) == m_stack.numTopModules();
-    if (trivial || superCodelength >= curIndexCodelength - kMinImprovement)
+    const bool trivial = superK <= 1 || superK == m_stack.numTopModules();
+    if (trivial || super.codelength >= curIndexCodelength - minImprovement)
       break;
     // Below the target: the crossing lies between the current top and this level.
-    if (static_cast<int>(superK) < target)
+    if (superK < target)
       break;
 
-    m_stack.pushLevel(std::move(superModule), static_cast<int>(superK));
+    m_stack.pushLevel(std::move(super.module), superK);
   }
 
   // Crossing regroup: the top is still above the target, so group its modules
@@ -1015,38 +1005,23 @@ double ColumnarHierarchy::buildHierarchyFromBottom(IdVector<int> bottom, int bot
   if (target > 0 && T > target) {
     pollInterrupt();
     double curIndexCodelength = 0.0;
-    ColumnarTwoLevel superOpt;
-    superOpt.setRun(m_search.run());
-    superOpt.buildFromLevel(superNetwork(curIndexCodelength), m_search.flow(), m_search.seed(), 0.0);
-    addTopLevelCorrections(superOpt);
-    double bestL = superOpt.optimizeTwoLevel();
-    IdVector<int> best = superOpt.leafTopModule();
-    int bestK = static_cast<int>(superOpt.numTopModules());
+    ColumnarProblem superProblem = m_problem.part(superNetwork(curIndexCodelength), 0.0);
+    superProblem.addCorrectionsForTopModules(m_problem);
+    ColumnarTwoLevel superSearch(superProblem);
+    LeafPartition best = superSearch.optimize();
     if (lastSuperK > 1 && lastSuperK < T) {
-      const double seededL = superOpt.optimizeTwoLevel(0, true, &lastSuper);
-      if (seededL < bestL - kMinImprovement) {
-        bestL = seededL;
-        best = superOpt.leafTopModule();
-        bestK = static_cast<int>(superOpt.numTopModules());
-      }
+      TwoLevelOptions options;
+      options.start = &lastSuper;
+      LeafPartition seeded = superSearch.optimize(options);
+      if (seeded.isBetterThan(best))
+        best = std::move(seeded);
     }
-    if (bestK > 1 && bestK < T && std::abs(bestK - target) <= T - target
-        && bestL < curIndexCodelength + (T - target) - kMinImprovement)
-      m_stack.pushLevel(std::move(best), bestK);
+    if (best.numModules > 1 && best.numModules < T && std::abs(best.numModules - target) <= T - target
+        && best.codelength < curIndexCodelength + (T - target) - minImprovement)
+      m_stack.pushLevel(std::move(best.module), best.numModules);
   }
 
   return hierarchicalCodelengthFromStack();
-}
-
-void ColumnarHierarchy::addSlicedLeafCorrections(ColumnarTwoLevel& subOpt, const IdVector<int>& globalLeafIds) const
-{
-  for (const auto& c : corrections()) {
-    if (!c->participatesInMoveLoop())
-      continue; // structural (e.g. Bias): gating-only, not part of the refine
-    auto sliced = c->sliceForLeaves(globalLeafIds);
-    if (sliced)
-      subOpt.addCorrection(std::move(sliced));
-  }
 }
 
 bool ColumnarHierarchy::buildPartialSeed(const Level& sub, const IdVector<int>& S, const IdVector<int>& assign, IdVector<int>& seed) const
@@ -1120,16 +1095,15 @@ int ColumnarHierarchy::subClusterUnits(const Level& base, bool interior, bool sl
   // sub-network exit), objective-aware at leaf level: slice Meta/Mem to the
   // leaves so the re-partition optimizes base + correction, not just gates on
   // it. Interior levels stay first-order (as refineLayerWithinGrandparent).
-  ColumnarTwoLevel subOpt;
-  subOpt.setRun(m_search.run());
-  subOpt.buildFromLevel(std::move(sub), m_search.flow(), m_search.seed(), parentExit);
-  subOpt.setRootLeaves(m_search.rootLeaves());
+  ColumnarProblem problem = m_problem.part(std::move(sub), parentExit);
   if (sliceCorrections)
-    addSlicedLeafCorrections(subOpt, S);
-  subOpt.optimizeTwoLevel(maxAggPasses, fineTune);
-  localAssign.assign(subOpt.leafTopModule().begin(), subOpt.leafTopModule().end());
-  const int Ksub = static_cast<int>(subOpt.numTopModules());
-  return Ksub;
+    problem.addCorrectionsForLeaves(m_problem, S);
+  TwoLevelOptions options;
+  options.maxPasses = maxAggPasses;
+  options.tunesLeaves = fineTune;
+  LeafPartition partition = ColumnarTwoLevel(problem).optimize(options);
+  localAssign = std::move(partition.module);
+  return partition.numModules;
 }
 
 bool ColumnarHierarchy::refineBottomWithinParents()
@@ -1198,7 +1172,7 @@ void ColumnarHierarchy::coarsenModules(double& L, int maxSweeps, bool winnerSpli
       // networks it accepts nothing and is the most expensive level, because
       // refineLayerWithinGrandparent(0) has just re-derived that partition from
       // singletons.
-      for (int k = m_search.hasAttributeCorrections() ? 0 : 1; k + 1 <= top; ++k) {
+      for (int k = m_problem.hasAttributeCorrections() ? 0 : 1; k + 1 <= top; ++k) {
         if (splitDirty[k] == 0)
           continue;
         if (splitLevelModules(k, L) != 0) {
@@ -1226,10 +1200,13 @@ double ColumnarHierarchy::optimizeFlexible(unsigned int bottomBlockLimit, unsign
     // pass-1 as usual, and complete the expensive leaf-level flat pipeline
     // only when the probe is competitive — then keep the better build and the
     // flat stack as a gated candidate (below).
-    double flatEst = m_search.optimizeTwoLevel(0, false);
-    const bool probeEscalated = m_search.regroupEscalated(); // same verdict as in optimizeColumnar
-    IdVector<int> flatAggTop = m_search.leafTopModule();
-    int flatAggK = static_cast<int>(m_search.numTopModules());
+    TwoLevelOptions options;
+    options.tunesLeaves = false;
+    LeafPartition probe = m_search.optimize(options);
+    double flatEst = probe.codelength;
+    const bool probeEscalated = m_search.foundRegrouping(); // same verdict as in optimizeColumnar
+    IdVector<int> flatAggTop = std::move(probe.module);
+    int flatAggK = probe.numModules;
     int fineK = 0;
     for (int b : m_search.leafBlocks())
       if (b >= fineK)
@@ -1242,7 +1219,7 @@ double ColumnarHierarchy::optimizeFlexible(unsigned int bottomBlockLimit, unsign
       flatL = completeFlatFromAggregation(std::move(flatAggTop), flatAggK);
       flatStack = m_stack;
       const double buildFlat = buildHierarchyFromBottom(flatStack.assign(0), flatStack.size(1), 0);
-      if (buildFlat < L - kMinImprovement) {
+      if (buildFlat < L - minImprovement) {
         L = buildFlat;
       } else {
         m_stack = std::move(fine);
@@ -1282,7 +1259,7 @@ double ColumnarHierarchy::optimizeFlexible(unsigned int bottomBlockLimit, unsign
   coarsenModules(L, sweepLimit > 0 ? static_cast<int>(sweepLimit) : 1000);
   // Flat-first trial: the super-build may not pay for itself — keep the flat
   // two-level stack when it beats the refined hierarchy.
-  if (flatL < L - kMinImprovement) {
+  if (flatL < L - minImprovement) {
     m_stack = std::move(flatStack);
     L = flatL;
   }
@@ -1411,20 +1388,18 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
     if (resweep && buildPartialSeed(sub, S, aC, seed))
       seedPtr = &seed;
 
-    ColumnarTwoLevel subOpt;
-    subOpt.setRun(m_search.run());
-    subOpt.buildFromLevel(std::move(sub), m_search.flow(), m_search.seed(), grand.exit[G]);
-    subOpt.setRootLeaves(m_search.rootLeaves());
+    ColumnarProblem problem = m_problem.part(std::move(sub), grand.exit[G]);
     if (k == 0)
-      addSlicedLeafCorrections(subOpt, S);
+      problem.addCorrectionsForLeaves(m_problem, S);
     // A re-sweep starts from a partial seed of a refined partition, so one
     // fine-tune pass keeps nearly all of what tuning to convergence finds.
     // The first sweep starts from singletons and keeps the full fine-tune.
-    if (resweep)
-      subOpt.setFineTunePassLimit(1);
-    subOpt.optimizeTwoLevel(0, true, seedPtr);
-    const IdVector<int>& subAssign = subOpt.leafTopModule();
-    const int Ksub = static_cast<int>(subOpt.numTopModules());
+    TwoLevelOptions options;
+    options.start = seedPtr;
+    options.maxTunePasses = resweep ? 1 : 0;
+    const LeafPartition partition = ColumnarTwoLevel(problem).optimize(options);
+    const IdVector<int>& subAssign = partition.module;
+    const int Ksub = partition.numModules;
 
     for (int j = 0; j < nP; ++j)
       newAC[S[j]] = nextMod + subAssign[j];
@@ -1465,9 +1440,9 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
   bool anyBetter = false;
   int numWorse = 0;
   for (int G = 0; G < numGP; ++G) {
-    if (delta[G] < -kMinImprovement)
+    if (delta[G] < -minImprovement)
       anyBetter = true;
-    else if (delta[G] > kMinImprovement) {
+    else if (delta[G] > minImprovement) {
       keep[G] = 0;
       ++numWorse;
     }
@@ -1521,17 +1496,14 @@ bool ColumnarHierarchy::refineTopLayer()
   IdVector<int> loc(nU, -1);
   Level sub = ColumnarBoundaryFlow::slice(base, all, ColumnarBoundaryFlow::UnitFlow::enters, loc);
 
-  ColumnarTwoLevel subOpt;
-  subOpt.setRun(m_search.run());
-  subOpt.buildFromLevel(std::move(sub), m_search.flow(), m_search.seed(), 0.0);
+  ColumnarProblem problem = m_problem.part(std::move(sub), 0.0);
   // Its modules become the top ones: price them with the top-level bias.
-  addTopLevelCorrections(subOpt);
-  subOpt.optimizeTwoLevel();
-  const int Ksub = static_cast<int>(subOpt.numTopModules());
-  if (Ksub <= 1 || Ksub == nU)
+  problem.addCorrectionsForTopModules(m_problem);
+  LeafPartition partition = ColumnarTwoLevel(problem).optimize();
+  if (partition.numModules <= 1 || partition.numModules == nU)
     return false; // no useful regrouping (trivial partition)
 
-  m_stack.setModules(k, subOpt.leafTopModule(), Ksub);
+  m_stack.setModules(k, std::move(partition.module), partition.numModules);
   return true;
 }
 
@@ -1600,7 +1572,7 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
   // it the pass would price a merge of modules with little link flow between them as
   // pure cost and reject merges the exact score accepts.
   TeleportSums tele;
-  tele.reset(m_search.flow(), m_stack.level(1));
+  tele.reset(m_problem.flow(), m_stack.level(1));
 
   // Parent module-of-modules "total use" = parent exit + sum of child enter.
   // The root's exit is 0 (whole-network codebook).
@@ -1678,7 +1650,7 @@ bool ColumnarHierarchy::mergeLeafModulesWithinParents(bool externalSeed)
         continue;
       dirty[a] = 0;
       int bestB = -1;
-      double bestD = -kMinImprovement;
+      double bestD = -minImprovement;
       double bestW = 0.0;
       for (const Neighbour& neighbour : gatherNeighbours(a)) {
         const int b = neighbour.module;
@@ -1911,10 +1883,13 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
     // regular screen below — no second leaf sweep. The expensive leaf-level
     // flat pipeline runs after the screen, only when the probe is competitive
     // or the probe's own regroup ladder escalated (below).
-    flatEst = m_search.optimizeTwoLevel(0, false);
-    probeEscalated = m_search.regroupEscalated();
-    flatAggTop = m_search.leafTopModule();
-    flatAggK = static_cast<int>(m_search.numTopModules());
+    TwoLevelOptions options;
+    options.tunesLeaves = false;
+    LeafPartition probe = m_search.optimize(options);
+    flatEst = probe.codelength;
+    probeEscalated = m_search.foundRegrouping();
+    flatAggTop = std::move(probe.module);
+    flatAggK = probe.numModules;
   }
   // The bottom every strategy grows from: the fine blocks of the probe's pass 1
   // on a flat-first trial, else the two-level partition itself (buildBottom).
@@ -1932,18 +1907,18 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
   ColumnarStack best;
   bool bestBottomConverged = false;
 
-  std::unique_ptr<ColumnarTwoLevel> firstSuper;
+  std::shared_ptr<const ColumnarTwoLevel::FirstPass> firstPass;
   for (unsigned int superAgg : kSuperAggSettings) {
     pollInterrupt();
-    const double buildL = buildHierarchyFromBottom(bottom, bottomK, superAgg, &firstSuper);
-    if (buildL < bestBuildL - kMinImprovement) {
+    const double buildL = buildHierarchyFromBottom(bottom, bottomK, superAgg, &firstPass);
+    if (buildL < bestBuildL - minImprovement) {
       bestBuildL = buildL;
       best = m_stack;
       bestBottomConverged = false;
     }
   }
 
-  firstSuper.reset();
+  firstPass.reset();
 
   // Flat-first trial: complete the flat pipeline when the probe lands within
   // the margin, keep the flat stack as a candidate, and screen the up-builds
@@ -1970,8 +1945,8 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
       const int flatK = flatStack.size(1);
       for (unsigned int superAgg : kSuperAggSettings) {
         pollInterrupt();
-        const double buildL = buildHierarchyFromBottom(flatStack.assign(0), flatK, superAgg, &firstSuper);
-        if (buildL < bestBuildL - kMinImprovement) {
+        const double buildL = buildHierarchyFromBottom(flatStack.assign(0), flatK, superAgg, &firstPass);
+        if (buildL < bestBuildL - minImprovement) {
           bestBuildL = buildL;
           best = m_stack;
           bestBottomConverged = true;
@@ -1980,7 +1955,7 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
     }
   }
 
-  firstSuper.reset();
+  firstPass.reset();
 
   // Restore the winning build and refine only it.
   m_stack = std::move(best);
@@ -1999,7 +1974,7 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
     removeUnprofitableLeafLevelsAndTune(bestL);
   // Flat-first trial: the super-build may not pay for itself — keep the flat
   // two-level stack when it beats the refined hierarchy.
-  if (flatL < bestL - kMinImprovement) {
+  if (flatL < bestL - minImprovement) {
     m_stack = std::move(flatStack);
     bestL = flatL;
   }
@@ -2010,7 +1985,7 @@ double ColumnarHierarchy::scoreStack(const ColumnarStack& stack, StackBreakdown*
 {
   if (breakdown != nullptr)
     *breakdown = StackBreakdown(stack);
-  const double base = m_nonRedundant ? nonRedundantCodelengthOf(stack, m_search.exitNetworkFlow(), breakdown) : codelengthOf(stack, breakdown);
+  const double base = m_nonRedundant ? nonRedundantCodelengthOf(stack, m_problem.exitFlow(), breakdown) : codelengthOf(stack, breakdown);
   return base + objectiveCorrection(stack, breakdown);
 }
 
@@ -2262,7 +2237,7 @@ double ColumnarHierarchy::oneLevelCodelength() const
   // search's stack is never touched. The only real work is the single aggregate
   // over the leaf network.
   ColumnarStack oneModule;
-  oneModule.bind(leaf0(), m_search.flow());
+  oneModule.bind(leaf0(), m_problem.flow());
   oneModule.setFlat(IdVector<int>(nLeaves(), 0), 1);
   return scoreStack(oneModule);
 }

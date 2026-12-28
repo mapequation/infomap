@@ -20,6 +20,7 @@ namespace infomap {
 
 struct Config;
 class ColumnarHierarchy;
+class ColumnarProblem;
 class PartitionSearch;
 
 struct StackBreakdown;
@@ -108,8 +109,9 @@ public:
 private:
   using ModulePaths = std::vector<std::vector<int>>; // The modules of each leaf node, from the top
 
-  void setUp(ColumnarHierarchy& stack, unsigned long seed);
-  void addCorrections(ColumnarHierarchy& stack) const;
+  ColumnarProblem makeProblem(unsigned long seed) const;
+  std::unique_ptr<ColumnarHierarchy> makeStack(unsigned long seed) const;
+  void addCorrections(ColumnarProblem& problem) const;
   bool seedFromTree(ColumnarHierarchy& stack, const NodePaths& tree) const;
 
   // ===================================================

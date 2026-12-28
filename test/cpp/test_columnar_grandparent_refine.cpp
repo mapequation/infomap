@@ -111,8 +111,7 @@ TEST_CASE("Columnar refine within grandparents: per-grandparent changes add up t
 {
   const ColumnarLevel leaf = plantedLeaves();
   const ColumnarBoundaryFlow flow = ColumnarBoundaryFlow::forLeaves(leaf, false, false);
-  ColumnarHierarchy hier;
-  hier.buildFromBorrowedLevel(leaf, flow, 123);
+  ColumnarHierarchy hier(ColumnarProblem::withBorrowedLeaves(leaf, flow, 123));
   setScrambledStack(hier.stack());
 
   for (int k = 0; k <= 1; ++k) {
@@ -155,8 +154,7 @@ TEST_CASE("Columnar refine within grandparents: no grandparent ends worse [fast]
 {
   const ColumnarLevel leaf = plantedLeaves();
   const ColumnarBoundaryFlow flow = ColumnarBoundaryFlow::forLeaves(leaf, false, false);
-  ColumnarHierarchy hier;
-  hier.buildFromBorrowedLevel(leaf, flow, 123);
+  ColumnarHierarchy hier(ColumnarProblem::withBorrowedLeaves(leaf, flow, 123));
   setScrambledStack(hier.stack());
 
   StackBreakdown b0, b1;
@@ -167,7 +165,7 @@ TEST_CASE("Columnar refine within grandparents: no grandparent ends worse [fast]
   CHECK(L < start);
   hier.scoreStack(hier.stack(), &b1);
   for (double d : perGrandparentDelta(0, before, b0, hier.stack(), b1))
-    CHECK(d <= kMinImprovement);
+    CHECK(d <= minImprovement);
   // The scrambled groups are put back together: every clique is one module.
   for (int c = 0; c < 16; ++c)
     for (int j = 1; j < 4; ++j)

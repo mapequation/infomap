@@ -10,6 +10,7 @@
 #ifndef COLUMNARHIERARCHY_H_
 #define COLUMNARHIERARCHY_H_
 
+#include "ColumnarProblem.h"
 #include "ColumnarTwoLevel.h"
 #include "../core/ColumnarStack.h"
 #include "../objective/StackCodelength.h"
@@ -47,32 +48,14 @@ class ColumnarHierarchy {
 public:
   using Level = ColumnarLevel;
 
-  // The stack is bound to the root search's leaf network and flow model, which
-  // are members of this object: a copy or move would leave it pointing at the
-  // original's.
-  ColumnarHierarchy() = default;
+  explicit ColumnarHierarchy(ColumnarProblem problem) : m_problem(std::move(problem)), m_search(m_problem) { m_stack.bind(m_problem.leaves(), m_problem.flow()); }
+  // The search and the stack refer to the problem in this object
   ColumnarHierarchy(const ColumnarHierarchy&) = delete;
   ColumnarHierarchy& operator=(const ColumnarHierarchy&) = delete;
 
-  // --- The problem ------------------------------------------------------------
-  // The root search: configure it (corrections, interrupt callback, recorded
-  // teleportation, pass-1 reuse) through here.
+  const ColumnarProblem& problem() const { return m_problem; }
   ColumnarTwoLevel& search() { return m_search; }
   const ColumnarTwoLevel& search() const { return m_search; }
-  int numLeaves() const { return m_search.numLeaves(); }
-
-  // Build the leaf level through the root search (see ColumnarTwoLevel) and bind
-  // the stack to it.
-  void buildFromLevel(Level level, const ColumnarBoundaryFlow& flow, unsigned long seed, double exitNetworkFlow = 0.0)
-  {
-    m_search.buildFromLevel(std::move(level), flow, seed, exitNetworkFlow);
-    m_stack.bind(m_search.leafLevel(), m_search.flow());
-  }
-  void buildFromBorrowedLevel(const Level& level, const ColumnarBoundaryFlow& flow, unsigned long seed, double exitNetworkFlow = 0.0)
-  {
-    m_search.buildFromBorrowedLevel(level, flow, seed, exitNetworkFlow);
-    m_stack.bind(m_search.leafLevel(), m_search.flow());
-  }
 
   // The stacked hierarchy the search holds: the seeded or optimized partition.
   // Walking leafModule + parent gives a leaf's whole ancestor chain, which is how
@@ -180,9 +163,9 @@ public:
   // reuses it across up-merge strategies. Returns hierarchical codelength.
   //
   // Strategies grown from the same bottom begin alike: with the same bottom level, and
-  // with the same leaf pass of the first super-search. `firstSuper`, shared by the calls,
+  // with the same leaf pass of the first super-search. `firstPass`, shared by the calls,
   // hands that pass from one to the next.
-  double buildHierarchyFromBottom(IdVector<int> bottom, int bottomK, unsigned int superAggLimit = 0, std::unique_ptr<ColumnarTwoLevel>* firstSuper = nullptr);
+  double buildHierarchyFromBottom(IdVector<int> bottom, int bottomK, unsigned int superAggLimit = 0, std::shared_ptr<const ColumnarTwoLevel::FirstPass>* firstPass = nullptr);
 
   // M2: build the hierarchy, then refine to convergence. Returns hierarchical
   // codelength. Uses a fine bottom by default so the interior tune has room.
@@ -373,7 +356,7 @@ public:
 
   // --- Building blocks ----------------------------------------------------------
   // Run `step` (which returns whether it changed the stack) under a checkpoint
-  // and keep it only if it lowers the stack codelength below L - kMinImprovement,
+  // and keep it only if it lowers the stack codelength below L - minImprovement,
   // updating L; otherwise undo it. The accept/revert policy every gated operator
   // shares.
   template <class Step>
@@ -383,7 +366,7 @@ public:
     if (!step())
       return false;
     const double after = hierarchicalCodelengthFromStack();
-    if (after >= L - kMinImprovement)
+    if (after >= L - minImprovement)
       return false;
     attempt.keep();
     L = after;
@@ -560,11 +543,10 @@ private:
   // Per layer-k unit, a hash of its leaf set.
   IdVector<std::uint64_t> unitHashes(int k) const;
 
-  const Level& leaf0() const { return m_search.leafLevel(); }
-  int nLeaves() const { return m_search.numLeaves(); }
-  IdVector<std::unique_ptr<ColumnarCorrection>>& corrections() { return m_search.corrections(); }
-  const IdVector<std::unique_ptr<ColumnarCorrection>>& corrections() const { return m_search.corrections(); }
-  void pollInterrupt() const { m_search.pollInterrupt(); }
+  const Level& leaf0() const { return m_problem.leaves(); }
+  int nLeaves() const { return m_problem.numLeaves(); }
+  const IdVector<std::unique_ptr<ColumnarCorrection>>& corrections() const { return m_problem.corrections(); }
+  void pollInterrupt() const { m_problem.pollInterrupt(); }
 
   // Partial seed for one sub-optimize over the units S of a single parent /
   // grandparent (partial seeding). The sub-optimize's default is to
@@ -581,18 +563,6 @@ private:
   // greedy up-build made it. Returns false for a single unit.
   bool buildPartialSeed(const Level& sub, const IdVector<int>& S, const IdVector<int>& assign, IdVector<int>& seed) const;
 
-  // Add leaf-shaping corrections, sliced to the given subset of leaves, onto a
-  // sub-optimizer so an in-context bottom refine optimizes the augmented
-  // objective (base + Meta/Mem) rather than base alone. No-op for the base
-  // objective and for structural corrections. Only valid where the refined
-  // units are leaves (k == 0) — interior levels stay first-order (base).
-  void addSlicedLeafCorrections(ColumnarTwoLevel& subOpt, const IdVector<int>& globalLeafIds) const;
-
-  // Corrections that charge only the top modules: the top-module count
-  // they steer to (0: none), and their copies onto a search whose partition
-  // becomes the top level (ColumnarCorrection::topLevelCopy).
-  int targetTopModules() const;
-  void addTopLevelCorrections(ColumnarTwoLevel& opt) const;
   // The hierarchical search's bottom (leaf -> module, returns its module count):
   // the two-level search without the top-level-only corrections, unless that bottom
   // is already coarser than their target, when the top has to be found at the
@@ -605,6 +575,7 @@ private:
   // non-null, also collects each correction's per-node split.
   double objectiveCorrection(const ColumnarStack& stack, StackBreakdown* breakdown = nullptr) const;
 
+  ColumnarProblem m_problem;
   ColumnarTwoLevel m_search;
   bool m_flatFirstBottom = false; // build the bottom with the full two-level pipeline (see setFlatFirstBottom)
   bool m_abandonDoomedBuild = false; // skip refining a build already worse than one-level (see setAbandonDoomedBuild)
