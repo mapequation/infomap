@@ -14,6 +14,7 @@
 
 #include <iterator>
 #include <memory>
+#include <numeric>
 #include <vector>
 #include <utility>
 
@@ -70,11 +71,8 @@ void MetaMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<M
   initPartitionOfMetaNodes(nodes);
   Base::initPartition(nodes, moduleFlowData);
 
-  metaCodelength = 0.0;
-
   // Treat each node as a single module
-  for (const auto& moduleMeta : m_moduleMeta)
-    metaCodelength += moduleMeta.codelength;
+  metaCodelength = std::accumulate(m_moduleMeta.begin(), m_moduleMeta.end(), 0.0, [](double sum, const auto& moduleMeta) { return sum + moduleMeta.codelength; });
 }
 
 void MetaMapEquation::addMetaDataOf(const InfoNode& node, MetaCollection& collection) const

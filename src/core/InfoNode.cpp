@@ -387,10 +387,7 @@ void InfoNode::initClean() noexcept
 void InfoNode::sortChildrenOnFlow(bool recurse) noexcept
 {
   const auto hasMoreFlow = [](const InfoNode& a, const InfoNode& b) { return a.data.flow > b.data.flow; };
-  bool isSorted = true;
-  for (const InfoNode& child : *this)
-    isSorted = isSorted && (child.m_previous == nullptr || !hasMoreFlow(child, *child.m_previous));
-  if (!isSorted) {
+  if (!std::is_sorted(begin(), end(), hasMoreFlow)) {
     auto nodes = takeChildren();
     std::sort(nodes.begin(), nodes.end(), [&](const NodePtr& a, const NodePtr& b) { return hasMoreFlow(*a, *b); });
     for (NodePtr& node : nodes)

@@ -181,9 +181,7 @@ double PartitionSearch::calcCodelengthOnTree(InfoNode& root, bool includeRoot) c
 void PartitionSearch::setActiveNetworkFromChildrenOfRoot()
 {
   m_moduleNodes.resize(root().childDegree());
-  unsigned int i = 0;
-  for (auto& node : root())
-    m_moduleNodes[i++] = &node;
+  std::transform(root().begin(), root().end(), m_moduleNodes.begin(), [](InfoNode& node) { return &node; });
   m_activeNetwork = &m_moduleNodes;
 }
 

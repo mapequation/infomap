@@ -116,9 +116,7 @@ void ImplicitLinks::sumIntraWeights()
   for (unsigned int group = 0; group < numGroups; ++group) {
     for (unsigned int i = groupOffsets[group]; i < groupOffsets[group + 1]; ++i) {
       const unsigned int u = groupNodes[i];
-      for (unsigned int e = offsets[u]; e < offsets[u + 1]; ++e) {
-        intraWeight[u] += weights[e];
-      }
+      intraWeight[u] = std::accumulate(weights.begin() + offsets[u], weights.begin() + offsets[u + 1], 0.0);
       groupWeight[group] += intraWeight[u];
       groupIntraDegree[group] += intraDegree(u);
     }
@@ -165,9 +163,8 @@ void ImplicitLinks::sortLinksByTarget()
 {
   const unsigned int numNodes = this->numNodes();
   inOffsets.assign(numNodes + 1, 0);
-  for (std::size_t i = 0; i < targets.size(); ++i) {
-    ++inOffsets[targets[i] + 1];
-  }
+  for (const unsigned int target : targets)
+    ++inOffsets[target + 1];
   std::partial_sum(inOffsets.begin(), inOffsets.end(), inOffsets.begin());
   inSources.resize(targets.size());
   inWeights.resize(targets.size());

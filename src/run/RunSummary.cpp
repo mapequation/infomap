@@ -60,9 +60,7 @@ namespace {
   // top modules' flow distribution, as in the Python effective_num_top_modules.
   double effectiveNumTopModules(const InfoNode& root)
   {
-    double entropy = 0.0;
-    for (const auto& module : root)
-      entropy -= infomath::plogp(module.data.flow);
+    const double entropy = std::accumulate(root.begin(), root.end(), 0.0, [](double sum, const InfoNode& module) { return sum - infomath::plogp(module.data.flow); });
     return std::exp2(entropy);
   }
 

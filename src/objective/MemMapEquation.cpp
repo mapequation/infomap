@@ -18,6 +18,7 @@
 #include <limits>
 #include <utility>
 #include <algorithm>
+#include <numeric>
 #include <unordered_map>
 
 namespace infomap {
@@ -231,11 +232,8 @@ double MemMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent)
   if (totalParentFlow < 1e-16)
     return 0.0;
 
-  double indexLength = 0.0;
-
-  for (const PhysData& physData : parent.physicalNodes) {
-    indexLength -= infomath::plogp(physData.sumFlowFromM2Node / totalParentFlow);
-  }
+  const auto& nodes = parent.physicalNodes;
+  double indexLength = std::accumulate(nodes.begin(), nodes.end(), 0.0, [&](double sum, const PhysData& node) { return sum - infomath::plogp(node.sumFlowFromM2Node / totalParentFlow); });
   indexLength -= infomath::plogp(parentExit / totalParentFlow);
 
   indexLength *= totalParentFlow;

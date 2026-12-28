@@ -115,9 +115,7 @@ namespace flow {
     const auto iteration = [&](unsigned int iter, const double alpha, const double beta) {
       danglingRank = data.accumulateDanglingRank();
       const auto teleportationFlow = alpha + beta * danglingRank;
-      for (unsigned int i = 0; i < data.bipartiteStartIndex; ++i) {
-        nextFlow[i] = teleportationFlow * data.nodeTeleportWeights[i];
-      }
+      std::transform(data.nodeTeleportWeights.begin(), data.nodeTeleportWeights.begin() + data.bipartiteStartIndex, nextFlow.begin(), [&](double weight) { return teleportationFlow * weight; });
       std::fill(nextFlow.begin() + data.bipartiteStartIndex, nextFlow.end(), 0.0);
       addStepToFeatures(beta, data.nodeFlow);
 

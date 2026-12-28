@@ -13,7 +13,9 @@
 #include "LinkWeightPerNode.h"
 #include "../network/StateNetwork.h"
 #include "../config/Config.h"
+#include <algorithm>
 #include <cmath>
+#include <functional>
 #include <numeric>
 #include <utility>
 #include <vector>
@@ -131,10 +133,7 @@ namespace flow {
     const StepsByTarget steps(data.flowLinks, data.numNodes);
     std::vector<double> nextFlow(data.numNodes, 0.0);
     const auto iteration = [&](unsigned int iter) {
-      double sumTeleportation = 0.0;
-      for (unsigned int i = 0; i < data.numNodes; ++i) {
-        sumTeleportation += alpha[i] * data.nodeFlow[i];
-      }
+      const double sumTeleportation = std::inner_product(alpha.begin(), alpha.end(), data.nodeFlow.begin(), 0.0);
       for (unsigned int i = 0; i < data.numNodes; ++i) {
         nextFlow[i] = data.nodeTeleportWeights[i] * (config.noSelfLinks ? (sumTeleportation - alpha[i] * data.nodeFlow[i]) : sumTeleportation);
       }
@@ -149,10 +148,8 @@ namespace flow {
     for (auto& link : data.flowLinks) {
       link.flow *= linkRate[link.source] * data.nodeFlow[link.source];
     }
-    data.nodeTeleportFlow.assign(data.numNodes, 0.0);
-    for (unsigned int i = 0; i < data.numNodes; ++i) {
-      data.nodeTeleportFlow[i] = data.nodeFlow[i] * alpha[i];
-    }
+    data.nodeTeleportFlow.resize(data.numNodes);
+    std::transform(data.nodeFlow.begin(), data.nodeFlow.end(), alpha.begin(), data.nodeTeleportFlow.begin(), std::multiplies<double>());
   }
 
   void calcUndirectedRegularizedFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config) noexcept
