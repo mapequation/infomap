@@ -770,6 +770,21 @@ TEST_CASE("Columnar charges a module of modules that holds only feature nodes [f
   CHECK(columnar == doctest::Approx(ordinary).epsilon(1e-9));
 }
 
+TEST_CASE("Columnar refines the hierarchy also with a tune iteration limit above the largest int [fast][core][partition][columnar]")
+{
+  // The limit became negative, so the levels were not refined at all
+  const auto codelength = [](const std::string& flags) {
+    InfomapWrapper im("--seed 123 --num-trials 1 --silent --directed --columnar " + flags);
+    im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
+    im.run();
+    return im.codelength();
+  };
+
+  const double unlimited = codelength("");
+  CHECK(codelength("--tune-iteration-limit 2147483648") == unlimited);
+  CHECK(codelength("--tune-iteration-limit 4294967295") == unlimited);
+}
+
 TEST_CASE("Columnar does not charge the entropy correction in a network without links [fast][core][partition][columnar-differential]")
 {
   for (const std::string flags : { "", " --two-level", " --no-infomap" }) {
