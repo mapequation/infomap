@@ -11,6 +11,7 @@
 #include "SearchInvariants.h"
 #include "SearchLog.h"
 #include "SubPartition.h"
+#include "../objective/BipartiteMapEquation.h"
 #include "../utils/Console.h"
 #include "../utils/Log.h"
 #include "../utils/format.h"
@@ -39,6 +40,9 @@ void TwoLevelSearch::run()
   }
   if (m_config.multilayerLayerwiseStart && m_search.ownsVirtualLeafEdges() && !m_search.haveModules())
     findTopModulesWithinLayers();
+  auto* const bipartiteObjective = dynamic_cast<BipartiteMapEquation*>(&m_search.objective());
+  if (bipartiteObjective != nullptr && !m_search.haveModules())
+    findTopModulesWithoutNodeTypes(*bipartiteObjective);
   findTopModulesRepeatedly(m_config.levelAggregationLimit);
   progress.addStep(m_search.getOneLevelCodelength(), m_search.getCodelength());
   progress.update(FMT_STRING("codelength {} · {} modules"), logText(m_search.getCodelength()), m_search.numTopModules());
@@ -296,6 +300,25 @@ void TwoLevelSearch::findTopModulesWithinLayers()
   m_search.root().removeModulesOf(m_search.leafNodes());
   m_search.consolidateModules(false);
   checkInvariants(m_search, "the search within the layers");
+}
+
+// The first part of a search with the bipartite map equation: find modules as
+// findTopModulesRepeatedly() does, but with the standard map equation. If that finds one module
+// only, the search starts from the single nodes after all, as the memory calls for smaller ones.
+void TwoLevelSearch::findTopModulesWithoutNodeTypes(BipartiteMapEquation& objective)
+{
+  objective.forgetNodeTypes(m_search.root());
+  findTopModulesRepeatedly(m_config.levelAggregationLimit);
+  objective.recallNodeTypes();
+  Console::detail(1, 2, "without node types: {} modules", m_search.numTopModules());
+
+  const bool foundModules = m_search.numTopModules() > 1;
+  if (foundModules)
+    moveLeafNodesToTopModules();
+  m_search.root().removeModulesOf(m_search.leafNodes());
+  if (foundModules)
+    m_search.consolidateModules(false);
+  checkInvariants(m_search, "the search without node types");
 }
 
 void TwoLevelSearch::moveLeafNodesToTopModules()

@@ -50,6 +50,13 @@ public:
   // The same for the module nodes of a super network, where the flow of a node is its enter flow
   static void useEnterDifferencesAsFlowDifferences(InfoNode& root);
 
+  // With full memory, a module of one node has one codeword on each side, which costs nothing.
+  // Two nodes have more, and often it takes many nodes in a module to win that back, so a search
+  // from single nodes can end where it starts. It finds a better start without the memory.
+  // Forget the sides of the network until they are recalled. Its nodes are the children of the root.
+  void forgetNodeTypes(InfoNode& root);
+  void recallNodeTypes();
+
   // All that is kept per module is flow
   bool supportsParallelMoves() const override { return true; }
 
@@ -94,6 +101,11 @@ private:
 
   ModuleTerms calcTerms(double enterFlow, double enterDifference, double flow, double flowDifference) const;
   ModuleTerms calcTerms(const FlowData& module) const;
+
+  bool m_remembersNodeTypes = true;
+  // The terms of the network with memory, while it is without
+  double m_nodeTermWithMemory = 0.0;
+  double m_exitTermWithMemory = 0.0;
 };
 
 } // namespace infomap

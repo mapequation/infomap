@@ -28,6 +28,8 @@ namespace {
 
 inline double BipartiteMapEquation::plogpOfPair(double sum, double difference) const
 {
+  if (!m_remembersNodeTypes)
+    difference = 0.0;
   return infomath::plogp((sum + difference) / 2) + infomath::plogp((sum - difference) / 2);
 }
 
@@ -72,6 +74,21 @@ void BipartiteMapEquation::useEnterDifferencesAsFlowDifferences(InfoNode& root)
     sum += flowDifference(module.data);
   }
   flowDifference(root.data) = sum;
+}
+
+void BipartiteMapEquation::forgetNodeTypes(InfoNode& root)
+{
+  m_nodeTermWithMemory = nodeFlow_log_nodeFlow;
+  m_exitTermWithMemory = exitNetworkFlow_log_exitNetworkFlow;
+  m_remembersNodeTypes = false;
+  initNetwork(root);
+}
+
+void BipartiteMapEquation::recallNodeTypes()
+{
+  m_remembersNodeTypes = true;
+  nodeFlow_log_nodeFlow = m_nodeTermWithMemory;
+  exitNetworkFlow_log_exitNetworkFlow = m_exitTermWithMemory;
 }
 
 void BipartiteMapEquation::initNetwork(InfoNode& root)
