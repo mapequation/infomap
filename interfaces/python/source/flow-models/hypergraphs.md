@@ -118,7 +118,7 @@ depends on the hyperedge, those are the visit rates of the lazy walk, and
 teleportation leaves them unchanged.
 
 `from_hyperedges` therefore makes the network run with `directed`, `to_nodes` and
-a `multilayer_relax_rate` of 1. You can set the options yourself in the first run.
+a `multilayer_relax_rate` of 1. You can set the options yourself in each run.
 A value equal to the engine's default counts as not set. With a relax rate below
 1 the walker stays in the hyperedge it came through more often than the walk
 above does.
