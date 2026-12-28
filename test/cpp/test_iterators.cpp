@@ -6,6 +6,7 @@
 #include "core/ModuleTree.h"
 #include "core/iterators/InfomapIterator.h"
 #include "network/IdMap.h"
+#include "utils/LinkQueue.h"
 #include "utils/Range.h"
 #include "utils/VectorMap.h"
 
@@ -213,6 +214,18 @@ TEST_CASE("A VectorMap gives its values in the order they were added [fast][core
   CHECK(std::vector<double>(map.begin(), map.end()) == std::vector<double> { 4.0, 2.0 });
   map.startRound();
   CHECK(map.begin() == map.end());
+}
+
+TEST_CASE("A LinkQueue gives its links in the order they were added, also across blocks [fast][core]")
+{
+  infomap::LinkQueue<unsigned int> queue;
+  const unsigned int numLinks = 150000; // Three blocks
+  for (unsigned int i = 0; i < numLinks; ++i)
+    queue.push(i);
+  unsigned int numInOrder = 0;
+  for (unsigned int i = 0; i < numLinks; ++i)
+    numInOrder += queue.pop() == i;
+  CHECK(numInOrder == numLinks);
 }
 
 TEST_CASE("A row gives its positions and its values [fast][core][iterators]")

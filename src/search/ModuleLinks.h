@@ -11,6 +11,7 @@
 #define MODULE_LINKS_H_
 
 #include "DenseNodes.h"
+#include "../utils/LinkQueue.h"
 
 #include <vector>
 
@@ -58,11 +59,12 @@ private:
   };
 
   unsigned int m_numModules;
-  // The links from module m are those from m_start[m] up to m_start[m + 1] in m_links, or all in
-  // m_linksOnDemand[m] if made on demand
+  // The links from module m are those from m_start[m] up to m_start[m + 1] in m_links or, if
+  // made on demand, in m_queue
   std::vector<unsigned int> m_start;
   std::vector<Link> m_links;
-  std::vector<std::vector<Link>> m_linksOnDemand;
+  LinkQueue<Link> m_queue;
+  bool m_isQueued = false;
   std::vector<unsigned int> m_inDegree;
 };
 
