@@ -44,6 +44,10 @@ FLAGS = [
 
 FEATURES = ["LOSSY_MAP_EQUATION", "REGULARIZED_MULTILAYER"]
 
+# The columnar engine numbers its units and modules with int, where -1 is none, and indexes
+# vectors with them. Every other warning applies there too.
+INT_INDEXED = "src/columnar/"
+
 WARNING = re.compile(
     r"^(?P<path>[^:\n]+):(?P<line>\d+):\d+: (?P<kind>warning|(?:fatal )?error): (?P<text>.*)$"
 )
@@ -90,6 +94,8 @@ def main() -> int:
             if not match:
                 continue
             path = os.path.normpath(match["path"])
+            if path.startswith(INT_INDEXED) and "[-Wsign-conversion]" in match["text"]:
+                continue
             errors = errors or match["kind"] != "warning"
             found.add((path, int(match["line"]), match["text"]))
         if returncode != 0 and not errors:
