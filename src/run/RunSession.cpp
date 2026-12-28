@@ -19,7 +19,6 @@
 #include "../flow/FlowCalculator.h"
 #include "../core/iterators/InfomapIterator.h"
 #include "../utils/InfomapError.h"
-#include "../output/OutputPlan.h"
 #include "../output/PerLevelCodelength.h"
 #include "../output/RunMetadata.h"
 #include "../network/Network.h"
@@ -457,7 +456,7 @@ void RunSession::runTrial(RunResult& result)
   result.trials.push_back({ trialSeed(trialIndex), m_search.getHierarchicalCodelength(), m_search.numTopModules(), numLevels, 0, timer.getElapsedTimeInSec() });
   m_record.codelengths.push_back(m_search.getHierarchicalCodelength());
 
-  if (writesAllTrials(m_config)) {
+  if (m_config.printAllTrials && m_config.numTrials > 1) {
     auto outputTimer = m_timing.scope("output_s");
     writeResultArtifacts(partitionResult(), m_config.trialOffset + trialIndex + 1);
   }
