@@ -111,7 +111,7 @@ public:
    * @param hard keep the nodes of a module together: search with the modules as leaf nodes,
    * which restoreHardPartition() replaces by the original nodes
    */
-  void initPartition(const ClusterMap& clusterData, const std::vector<unsigned int>& resolvedModules, bool hard = false);
+  void initPartition(const ClusterMap& clusterMap, const std::vector<unsigned int>& resolvedModules, bool hard = false);
 
   // Start from a module index for each leaf node
   void initPartition(const std::vector<unsigned int>& modules, bool hard = false);
@@ -119,7 +119,7 @@ public:
   // Start from a tree that was read from input. Refuses one with a module of both nodes and
   // modules, and for a hard partition one of more than one level. nodesName says what the nodes
   // are, in the note about those that the network does not have.
-  void initTreeInput(const TreePaths& tree, bool hard, const char* nodesName);
+  void initTreeInput(const TreePaths& paths, bool hard, const char* nodesName);
 
   // Start from, or go back to, a tree given as a path for each node
   void initTree(const NodePaths& tree);

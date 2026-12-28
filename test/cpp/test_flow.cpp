@@ -1536,7 +1536,7 @@ TEST_CASE("Inner parallelization above the size threshold reports the codelength
 TEST_CASE("Inner parallelization stays serial above the size threshold for meta data and memory input [fast][core][flow][openmp]")
 {
   // The meta and memory objectives opt out of the parallel sweep in
-  // shouldUseInnerParallelization(), as their move deltas are not thread-safe.
+  // supportsParallelMoves(), as their move deltas are not thread-safe.
   // The two fallback tests below run far below minNetworkSizeForInnerParallelization,
   // where every objective takes the serial path, so they pass without the opt-out.
   // On this network the plain map equation uses more than one thread (test above).

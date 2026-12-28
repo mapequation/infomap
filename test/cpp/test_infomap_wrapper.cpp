@@ -253,7 +253,7 @@ TEST_CASE("requestInterrupt() aborts the run even when the handler returns false
 
 TEST_CASE("A handler that fires only inside the nested super-module run stops the run and unmutes logging [fast][core][lifecycle][crash]")
 {
-  // Not --silent: findHierarchicalSuperModules sets Log silent only while the super
+  // Not --silent: searchSuperModules() sets Log silent only while the super
   // Infomap runs, so this handler can return true only when a nested instance polls
   // it. The main instance never polls during that run, so before #1134 the signal
   // went unseen and the run completed.
@@ -1117,7 +1117,7 @@ TEST_CASE("Serial entropy correction is deterministic across fresh instances [fa
 {
   // Hierarchical search spawns sub-Infomap instances; entropy bias correction must keep using
   // the full network's total degree / node count (formerly a shared static, now propagated to
-  // sub instances via inheritNetworkPropertiesFrom). We assert seed determinism rather than an
+  // sub instances via makeSubSearch()). We assert seed determinism rather than an
   // absolute codelength: the exact value is a platform-dependent local optimum (greedy
   // tie-breaking differs across libm/FP), so a golden number is not portable. Propagation
   // correctness (serial results unchanged vs the pre-fix build) is verified out of band.
