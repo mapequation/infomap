@@ -134,7 +134,7 @@ def changed_paths(bases: list[str]) -> set[str]:
 
 
 def commit_messages(bases: list[str]) -> list[tuple[str, str]]:
-    log = git("log", "--format=%h%x00%B%x1e", "HEAD", "--not", *bases)
+    log = git("log", "--format=%H%x00%B%x1e", "HEAD", "--not", *bases)
     out = []
     for entry in log.split("\x1e"):
         entry = entry.strip("\n")
@@ -435,6 +435,35 @@ AGENT_SIGNATURE = re.compile(
 )
 
 
+# Commits with agent attribution on the columnar branch, from before this check. Others have
+# built on them, so they are not rewritten. The branch is squashed when it lands on master.
+# Do not add to the list: amend a new commit instead.
+EXEMPT_COMMITS = frozenset(
+    (
+        "00c9c1b7b6667dea10e0f3c442b1c4652b47e44f",
+        "04da1eab181d01d9efd54ce9c9a257cf017872f4",
+        "090d9ab963b24e0e7d0cc2a17e7500f9f493371b",
+        "0de361f81d0991f40c4b3b50595a2284f58bd5af",
+        "190b452f790b2dd52450f0293130ec0cc542b336",
+        "1fa9745258206a8c9f659adbcf30da0d572265eb",
+        "2b17dddbd9126a3d3097ffdac11badb10809da55",
+        "2d02487b946c0e34a31e1db2f48780fa3d8fa5ed",
+        "3a72cbad9e8a6355e6d034fe18f0d810207f848d",
+        "3f8820ed062427bb2a9c4c74a808724d85eac5ac",
+        "419cf80550b1c28eb0b9211e1b4a68055cd26ca4",
+        "4405327b633e5d8987fa51d388137fb2c5118c87",
+        "54e41701c418a7d483f68a82861a4604435300bb",
+        "583bc3307595d137baafb0f00ec64accc5ce0c66",
+        "5945b455b7edf1e4783e8a59e4eab1ee973fca8a",
+        "8b362920af7ce10a5bb4c749c39ad4e90bee1c4b",
+        "a996ac02d45079b2a391fade69113c80cecefff1",
+        "b28de77f52b67d20c341ee8fa252fbe30073fc77",
+        "b635649835553fc497219bd112a72c64c0b499f4",
+        "fd8912ad73bcd2d5ba3978185ee5851dfda615dc",
+    )
+)
+
+
 def text_findings(where: str, text: str) -> Iterator[Finding]:
     for match in AGENT_SIGNATURE.finditer(text):
         yield Finding(
@@ -555,7 +584,8 @@ def main(argv: list[str] | None = None) -> int:
     findings = list(line_findings(added_lines(bases)))
     findings += file_findings(changed_paths(bases))
     for sha, message in commit_messages(bases):
-        findings += text_findings(f"commit {sha}", message)
+        if sha not in EXEMPT_COMMITS:
+            findings += text_findings(f"commit {sha[:8]}", message)
     findings += pin_findings()
     return report(findings)
 

@@ -201,6 +201,22 @@ def test_human_coauthors_and_mentions_pass(text):
     assert list(text_findings("x", text)) == []
 
 
+def test_only_the_listed_commits_may_have_agent_attribution(monkeypatch, capsys):
+    listed = min(check_agent_rules.EXEMPT_COMMITS)
+    message = "fix: x\n\nCo-Authored-By: Claude <noreply@anthropic.com>"
+    monkeypatch.setattr(
+        check_agent_rules,
+        "commit_messages",
+        lambda bases: [(listed, message), ("f" * 40, message)],
+    )
+
+    check_agent_rules.main(["HEAD"])
+
+    out = capsys.readouterr().out
+    assert "commit ffffffff: [agent-signature]" in out
+    assert listed[:8] not in out
+
+
 def test_docs_quote_the_ci_pins():
     assert [finding.render() for finding in pin_findings()] == []
 
