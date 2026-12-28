@@ -967,6 +967,33 @@ TEST_CASE("--multilayer-relax-to-self has no effect on state networks (#1191) [f
   }
 }
 
+// The option sets how the expansion links the layers. *Multilayer input is not expanded: its links
+// between the layers were followed onward in the same step, and the flow was lost at a node with no
+// out-links within its layer, so that the node flow summed to 0.91 here.
+TEST_CASE("--multilayer-relax-to-self has no effect on links that are given between the layers [fast][core][mapeq]")
+{
+  const auto addInput = [](InfomapWrapper& im) {
+    im.addMultilayerLink(1, 1, 1, 2);
+    im.addMultilayerLink(1, 2, 1, 3);
+    im.addMultilayerLink(1, 3, 1, 1);
+    im.addMultilayerLink(1, 3, 2, 3);
+    im.addMultilayerLink(2, 4, 2, 5);
+    im.addMultilayerLink(2, 5, 2, 4);
+    im.addMultilayerLink(1, 1, 2, 4);
+  };
+  for (const char* flags : { "", "--directed", "--directed --recorded-teleportation" }) {
+    INFO(flags);
+    InfomapWrapper relaxed(defaultFlags(std::string(flags) + " --multilayer-relax-to-self"));
+    addInput(relaxed);
+    relaxed.run();
+    InfomapWrapper plain(defaultFlags(flags));
+    addInput(plain);
+    plain.run();
+    CHECK(relaxed.codelength() == plain.codelength());
+    CHECK(relaxed.root().data.flow == doctest::Approx(1.0));
+  }
+}
+
 // Only the *Bipartite section was checked for links that cross the start id, so a
 // *Links section or the API could still link feature nodes to each other. Directed
 // PageRank with --bipartite-teleportation then diverged to a total node flow of 1.7e27,

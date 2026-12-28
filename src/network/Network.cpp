@@ -147,6 +147,7 @@ void Network::generateStateNetworkFromMultilayer()
     // directed one. The others keep the links within the layers as given.
     m_input.isDirected = true;
   }
+  m_input.isExpanded = true;
   m_isExpanding = true;
   const auto endExpansion = [&] {
     m_isExpanding = false;

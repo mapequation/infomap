@@ -23,11 +23,17 @@ namespace flow {
 
   namespace {
 
+    // The option sets how the expansion links the layers. Links between layers that the input gives
+    // are steps like any other.
+    bool relaxesToSelf(const StateNetwork& network, const Config& config)
+    {
+      return config.multilayerRelaxToSelf && config.isMultilayerNetwork() && network.isExpandedFromLayers();
+    }
+
     // Only the directed model's flow is worked out on links in factored form
     bool followsImplicitLinks(const StateNetwork& network, const Config& config)
     {
-      const bool relaxToSelf = config.isMultilayerNetwork() && config.multilayerRelaxToSelf;
-      return config.flowModel == FlowModel::directed && !config.regularized && !network.isBipartite() && !relaxToSelf;
+      return config.flowModel == FlowModel::directed && !config.regularized && !network.isBipartite() && !relaxesToSelf(network, config);
     }
 
     void calcFlowOfUndirectedModel(FlowWorkspace& data, const StateNetwork& network, const Config& config)
@@ -48,7 +54,7 @@ namespace flow {
         calcDirectedRegularizedMultilayerFlow(data, network, config);
       else if (config.regularized)
         calcDirectedRegularizedFlow(data, network, config);
-      else if (config.isMultilayerNetwork() && config.multilayerRelaxToSelf)
+      else if (relaxesToSelf(network, config))
         calcDirectedRelaxToSelfFlow(data, network, config);
       else
         calcDirectedFlow(data, network, config);
@@ -86,7 +92,7 @@ namespace flow {
       if (network.isBipartite() && adjustBipartiteFlow(data, config))
         normalizeNodeFlow = true;
 
-      if (config.multilayerRelaxToSelf && config.isMultilayerNetwork() && !network.isBipartite())
+      if (relaxesToSelf(network, config) && !network.isBipartite())
         relayInterLayerFlow(data, network);
 
       if (config.useNodeWeightsAsFlow) {

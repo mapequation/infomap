@@ -122,6 +122,7 @@ protected:
     bool haveNodeWeights = false;
     bool haveStateNodeWeights = false;
     bool haveStateLinks = false; // Links added or removed between state nodes, not within layers
+    bool isExpanded = false; // State nodes and links made from links within layers
   };
   InputTraits m_input;
   NodeMap m_nodes; // Nodes indexed by state id (equal physical id for first-order networks)
@@ -355,6 +356,8 @@ public:
   virtual const std::map<unsigned int, std::vector<int>>& metaData() const = 0;
 
   bool haveDirectedInput() const { return m_input.isDirected; }
+  // Otherwise the links of a multilayer network are those of the input, also between the layers
+  bool isExpandedFromLayers() const { return m_input.isExpanded; }
   bool haveMemoryInput() const { return m_input.haveMemory; }
   bool higherOrderInputMethodCalled() const { return m_input.askedForHigherOrder; }
   // Bipartite
