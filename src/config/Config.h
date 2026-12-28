@@ -64,6 +64,10 @@ struct Config {
   bool bipartite = false;
   bool skipAdjustBipartiteFlow = false;
   bool bipartiteTeleportation = false;
+  bool bipartiteMapEquation = false;
+  // How often the bipartite map equation mistakes the side of a node. At 0.5 it knows nothing of
+  // the sides, as the standard map equation.
+  double nodeTypeFlippingRate = 0.0;
   bool noSelfLinks = false; // Replaces includeSelfLinks
   unsigned int nodeLimit = 0;
   unsigned int matchableMultilayerIds = 0;
@@ -248,6 +252,8 @@ struct Config {
 
   bool isMultilayerNetwork() const { return multilayerInput || !additionalInput.empty(); }
   bool isBipartite() const { return bipartite; }
+  // The option is for bipartite input, which is known once the flow is calculated
+  bool usesBipartiteMapEquation() const { return bipartite && bipartiteMapEquation; }
   bool isRegularizedMultilayerFlow() const { return isMultilayerNetwork() && regularized; }
 
   // Whether the flow step adds the regularized prior. It is implemented for the directed and

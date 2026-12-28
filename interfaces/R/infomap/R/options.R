@@ -56,6 +56,8 @@ ALGORITHM_OPTIONS <- list(
   list(type = "value", name = "intra_regularization_strength", flag = "--intra-regularization-strength", default = 1.0, include = .skip_when_not_equal(1.0)),
   list(type = "value", name = "inter_regularization_strength", flag = "--inter-regularization-strength", default = 1.0, include = .skip_when_not_equal(1.0)),
   list(type = "flag", name = "multilayer_skip_absent_nodes", flag = "--multilayer-skip-absent-nodes", default = FALSE),
+  list(type = "flag", name = "bipartite_map_equation", flag = "--bipartite-map-equation", default = FALSE),
+  list(type = "value", name = "node_type_flipping_rate", flag = "--node-type-flipping-rate", default = 0.0, include = .skip_when_not_equal(0.0)),
   list(type = "flag", name = "entropy_corrected", flag = "--entropy-corrected", default = FALSE),
   list(type = "value", name = "entropy_correction_strength", flag = "--entropy-correction-strength", default = 1.0, include = .skip_when_not_equal(1.0)),
   list(type = "value", name = "markov_time", flag = "--markov-time", default = 1.0, include = .skip_when_not_equal(1.0)),
@@ -107,15 +109,15 @@ OPTION_FIELD_NAMES <- c(
   "recorded_teleportation", "use_node_weights_as_flow", "to_nodes", "teleportation_probability",
   "max_flow_iterations", "min_flow_iterations", "flow_tolerance", "regularized",
   "regularization_strength", "intra_regularization_strength", "inter_regularization_strength", "multilayer_skip_absent_nodes",
-  "entropy_corrected", "entropy_correction_strength", "markov_time", "variable_markov_time",
-  "variable_markov_damping", "variable_markov_min_scale", "preferred_number_of_modules", "preferred_number_of_levels",
-  "preferred_number_of_levels_strength", "multilayer_relax_rate", "multilayer_relax_limit", "multilayer_relax_limit_up",
-  "multilayer_relax_limit_down", "multilayer_relax_by_jsd", "multilayer_relax_to_self", "multilayer_layerwise_start",
-  "non_redundant", "seed", "num_trials", "core_loop_limit",
-  "core_level_limit", "tune_iteration_limit", "core_loop_codelength_threshold", "tune_iteration_relative_threshold",
-  "fast_hierarchical_solution", "columnar", "inner_parallelization", "parallel_trials",
-  "converge", "num_threads", "threads", "prefer_modular_solution",
-  "num_random_moves", "max_degree_for_random_moves"
+  "bipartite_map_equation", "node_type_flipping_rate", "entropy_corrected", "entropy_correction_strength",
+  "markov_time", "variable_markov_time", "variable_markov_damping", "variable_markov_min_scale",
+  "preferred_number_of_modules", "preferred_number_of_levels", "preferred_number_of_levels_strength", "multilayer_relax_rate",
+  "multilayer_relax_limit", "multilayer_relax_limit_up", "multilayer_relax_limit_down", "multilayer_relax_by_jsd",
+  "multilayer_relax_to_self", "multilayer_layerwise_start", "non_redundant", "seed",
+  "num_trials", "core_loop_limit", "core_level_limit", "tune_iteration_limit",
+  "core_loop_codelength_threshold", "tune_iteration_relative_threshold", "fast_hierarchical_solution", "columnar",
+  "inner_parallelization", "parallel_trials", "converge", "num_threads",
+  "threads", "prefer_modular_solution", "num_random_moves", "max_degree_for_random_moves"
 )
 
 OPTION_DEFAULTS <- list(
@@ -167,6 +169,8 @@ OPTION_DEFAULTS <- list(
   intra_regularization_strength = 1.0,
   inter_regularization_strength = 1.0,
   multilayer_skip_absent_nodes = FALSE,
+  bipartite_map_equation = FALSE,
+  node_type_flipping_rate = 0.0,
   entropy_corrected = FALSE,
   entropy_correction_strength = 1.0,
   markov_time = 1.0,
@@ -284,6 +288,8 @@ REMOVED_OPTIONS <- list(
 #'   \item{`intra_regularization_strength`}{Scale the intra-layer part of the multilayer prior used by --regularized, relative to --regularization-strength. Set to 0 to regularize only between layers.}
 #'   \item{`inter_regularization_strength`}{Scale the inter-layer part of the multilayer prior used by --regularized, relative to --regularization-strength. Set to 0 to leave the layers uncoupled.}
 #'   \item{`multilayer_skip_absent_nodes`}{Treat a physical node's absence from a layer as real rather than unobserved, so the prior network of --regularized spans only the nodes each layer holds.}
+#'   \item{`bipartite_map_equation`}{Use the bipartite map equation on bipartite input. It remembers which side of the network the walker is on, and has a codebook for each side of a module. Needs undirected flow, and keeps the flow on both sides as --skip-adjust-bipartite-flow does.}
+#'   \item{`node_type_flipping_rate`}{Set how often --bipartite-map-equation mistakes the side of the network. 0 is full memory of the node types and 0.5 is none, as in the standard map equation.}
 #'   \item{`entropy_corrected`}{Correct for negative entropy bias in small samples, especially solutions with many modules.}
 #'   \item{`entropy_correction_strength`}{Scale the default correction used by --entropy-corrected.}
 #'   \item{`markov_time`}{Scale link flow to change the cost of moving between modules. Higher values result in fewer modules.}
@@ -313,7 +319,7 @@ REMOVED_OPTIONS <- list(
 #'   \item{`core_loop_codelength_threshold`}{Require at least this codelength improvement to accept a new solution in a core loop.}
 #'   \item{`tune_iteration_relative_threshold`}{Require each tune iteration to improve codelength by this fraction of the initial two-level codelength.}
 #'   \item{`fast_hierarchical_solution`}{Find top modules quickly. Use -FF to keep all fast levels. Use -FFF to skip recursive refinement.}
-#'   \item{`columnar`}{Experimental: use the columnar search, which builds the hierarchy from fine building blocks and up and then tunes all its levels, instead of dividing the network recursively. Works with every objective and with --two-level, and writes the same kinds of output files. The number of tuning sweeps follows --tune-iteration-limit (0 = until convergence).}
+#'   \item{`columnar`}{Experimental: use the columnar search, which builds the hierarchy from fine building blocks and up and then tunes all its levels, instead of dividing the network recursively. Works with every objective except --bipartite-map-equation, and with --two-level, and writes the same kinds of output files. The number of tuning sweeps follows --tune-iteration-limit (0 = until convergence).}
 #'   \item{`inner_parallelization`}{Experimental: use several threads for the node moves inside a trial. May produce a different partition than serial optimization. With --columnar it applies to every option and type of network, and the partition does not depend on the number of threads. Without --columnar it only batches the moves of the coarse optimization, and gains are workload-dependent and often require a relaxed core-loop-codelength-threshold and low tune-iteration-limit.}
 #'   \item{`parallel_trials`}{Run independent trials in parallel with OpenMP. --num-trials remains the total number of trials; the number of parallel workers follows the OpenMP thread count (e.g. OMP_NUM_THREADS), clamped to --num-trials. Peak memory scales with the worker count. A worker runs its trial on one thread; --inner-parallelization then keeps its search with --columnar and is ignored without it.}
 #'   \item{`converge`}{Treat the trial count as a cap and stop early once the best codelength has plateaued (no meaningful improvement over several consecutive trials). Runs trials serially; cannot be combined with parallel trials or distributed sharding. With no explicit trial count, a default cap is used.}

@@ -224,6 +224,8 @@ _OPTION_TABLE = {
     "intra_regularization_strength": _OptionSpec("--intra-regularization-strength", "value", 1.0, domain=(0.0, None)),
     "inter_regularization_strength": _OptionSpec("--inter-regularization-strength", "value", 1.0, domain=(0.0, None)),
     "multilayer_skip_absent_nodes": _OptionSpec("--multilayer-skip-absent-nodes", "flag", False),
+    "bipartite_map_equation": _OptionSpec("--bipartite-map-equation", "flag", False),
+    "node_type_flipping_rate": _OptionSpec("--node-type-flipping-rate", "value", 0.0, domain=(0.0, 1.0)),
     "entropy_corrected": _OptionSpec("--entropy-corrected", "flag", False),
     "entropy_correction_strength": _OptionSpec("--entropy-correction-strength", "value", 1.0, domain=(0.0, None)),
     "markov_time": _OptionSpec("--markov-time", "value", 1.0, domain=(0.0, None), common=True),
@@ -775,6 +777,15 @@ class Options(metaclass=_OptionsMeta):
     multilayer_skip_absent_nodes : bool, optional
         Treat a physical node's absence from a layer as real rather than unobserved, so
         the prior network of --regularized spans only the nodes each layer holds.
+    bipartite_map_equation : bool, optional
+        Use the bipartite map equation on bipartite input. It remembers which side of
+        the network the walker is on, and has a codebook for each side of a module.
+        Needs undirected flow, and keeps the flow on both sides as
+        --skip-adjust-bipartite-flow does.
+    node_type_flipping_rate : float, optional
+        Set how often --bipartite-map-equation mistakes the side of the network. 0 is
+        full memory of the node types and 0.5 is none, as in the standard map equation.
+        Valid range: between 0.0 and 1.0 (inclusive). Default: 0.0.
     entropy_corrected : bool, optional
         Correct for negative entropy bias in small samples, especially solutions with
         many modules.
@@ -874,9 +885,9 @@ class Options(metaclass=_OptionsMeta):
     columnar : bool, optional
         Experimental: use the columnar search, which builds the hierarchy from fine
         building blocks and up and then tunes all its levels, instead of dividing the
-        network recursively. Works with every objective and with --two-level, and writes
-        the same kinds of output files. The number of tuning sweeps follows
-        --tune-iteration-limit (0 = until convergence).
+        network recursively. Works with every objective except --bipartite-map-equation,
+        and with --two-level, and writes the same kinds of output files. The number of
+        tuning sweeps follows --tune-iteration-limit (0 = until convergence).
     inner_parallelization : bool, optional
         Experimental: use several threads for the node moves inside a trial. May produce
         a different partition than serial optimization. With --columnar it applies to
@@ -973,6 +984,8 @@ class Options(metaclass=_OptionsMeta):
     intra_regularization_strength: float = 1.0
     inter_regularization_strength: float = 1.0
     multilayer_skip_absent_nodes: bool = False
+    bipartite_map_equation: bool = False
+    node_type_flipping_rate: float = 0.0
     entropy_corrected: bool = False
     entropy_correction_strength: float = 1.0
     markov_time: float = 1.0

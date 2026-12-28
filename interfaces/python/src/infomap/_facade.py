@@ -307,6 +307,8 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         intra_regularization_strength: float = 1.0,
         inter_regularization_strength: float = 1.0,
         multilayer_skip_absent_nodes: bool = False,
+        bipartite_map_equation: bool = False,
+        node_type_flipping_rate: float = 0.0,
         entropy_corrected: bool = False,
         entropy_correction_strength: float = 1.0,
         markov_time: float = _UNSET,
@@ -709,6 +711,21 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
 
             .. versionchanged:: 2.15
                 Pass it via ``Options``; moves off this signature in 3.0.
+        bipartite_map_equation : bool, optional
+            Use the bipartite map equation on bipartite input. It remembers which side
+            of the network the walker is on, and has a codebook for each side of a
+            module. Needs undirected flow, and keeps the flow on both sides as
+            --skip-adjust-bipartite-flow does.
+
+            .. versionchanged:: 2.15
+                Pass it via ``Options``; moves off this signature in 3.0.
+        node_type_flipping_rate : float, optional
+            Set how often --bipartite-map-equation mistakes the side of the network. 0
+            is full memory of the node types and 0.5 is none, as in the standard map
+            equation.
+
+            .. versionchanged:: 2.15
+                Pass it via ``Options``; moves off this signature in 3.0.
         entropy_corrected : bool, optional
             Correct for negative entropy bias in small samples, especially solutions
             with many modules.
@@ -867,9 +884,10 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         columnar : bool, optional
             Experimental: use the columnar search, which builds the hierarchy from fine
             building blocks and up and then tunes all its levels, instead of dividing
-            the network recursively. Works with every objective and with --two-level,
-            and writes the same kinds of output files. The number of tuning sweeps
-            follows --tune-iteration-limit (0 = until convergence).
+            the network recursively. Works with every objective except
+            --bipartite-map-equation, and with --two-level, and writes the same kinds of
+            output files. The number of tuning sweeps follows --tune-iteration-limit (0
+            = until convergence).
 
             .. versionadded:: 2.17
                 Pass it via ``Options``; moves off this signature in 3.0.
@@ -996,6 +1014,8 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         intra_regularization_strength: float = 1.0,
         inter_regularization_strength: float = 1.0,
         multilayer_skip_absent_nodes: bool = False,
+        bipartite_map_equation: bool = False,
+        node_type_flipping_rate: float = 0.0,
         entropy_corrected: bool = False,
         entropy_correction_strength: float = 1.0,
         markov_time: float = _UNSET,

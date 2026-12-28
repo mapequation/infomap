@@ -79,6 +79,8 @@ namespace {
     needs(haveInitialPartition, "assign-to-neighbouring-module", "an initial partition, as from --cluster-data");
     needs(config.haveMetaData(), "meta-data-rate", "--meta-data");
     needs(config.haveMetaData(), "meta-data-unweighted", "--meta-data");
+    needs(config.isBipartite(), "bipartite-map-equation", "bipartite input");
+    needs(config.bipartiteMapEquation, "node-type-flipping-rate", "--bipartite-map-equation");
     needs(config.entropyBiasCorrection, "entropy-correction-strength", "--entropy-corrected");
     needs(config.regularized, "regularization-strength", "--regularized");
     needs(config.regularized && config.isMultilayerNetwork(), "intra-regularization-strength", "--regularized and multilayer input");

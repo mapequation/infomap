@@ -21,6 +21,7 @@
 
 namespace infomap {
 
+class BipartiteMapEquation;
 class SearchProgress;
 
 /**
@@ -50,6 +51,7 @@ private:
 
   void findTopModulesRepeatedly(unsigned int maxLevels);
   void findTopModulesWithinLayers();
+  void findTopModulesWithoutNodeTypes(BipartiteMapEquation& objective);
 
   // --- Tune ---
 

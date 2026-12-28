@@ -71,7 +71,11 @@ std::unique_ptr<PartitionSearch> PartitionSearch::makeSuperSearch() const
   // The search moves whole modules, so it needs no objective for memory or meta data, and it
   // counts no teleportation. It minimises the index codelength of this search, which its
   // codelength is compared with, so the rest of the objective is set up alike.
-  search->m_optimizer = makeOptimizer(*search, Config());
+  Config objectiveConfig;
+  objectiveConfig.bipartite = m_config.bipartite;
+  objectiveConfig.bipartiteMapEquation = m_config.bipartiteMapEquation;
+  objectiveConfig.nodeTypeFlippingRate = m_config.nodeTypeFlippingRate;
+  search->m_optimizer = makeOptimizer(*search, objectiveConfig);
   search->objective().setSampleSize(objective().sampleSize());
   search->objective().setParameters(objective().parameters());
   return search;
@@ -113,6 +117,11 @@ void PartitionSearch::initOptimizer()
       throw std::runtime_error("--lossy requires undirected flow");
   }
 #endif
+  // The input can have or ask for what the check of the flags does not see
+  if (m_config.usesBipartiteMapEquation() && (m_config.haveMetaData() || m_config.haveMemory() || m_config.isMultilayerNetwork() || !m_config.isUndirectedClustering()))
+    throw std::runtime_error("--bipartite-map-equation requires undirected flow on a first-order network without meta data");
+  if (m_config.usesBipartiteMapEquation() && m_config.columnarSearch)
+    throw std::runtime_error("--bipartite-map-equation cannot be combined with the columnar search");
   m_optimizer = makeOptimizer(*this, m_config);
 }
 

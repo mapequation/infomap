@@ -131,6 +131,20 @@ public:
 
   // How well a node suits a noise module, the higher the better, or infinite if not at all
   virtual double noiseRank(const InfoNode& /*node*/) const { return -std::numeric_limits<double>::infinity(); }
+
+protected:
+  // Move the flow of the node from the old module to the new one. Their terms are left as they were.
+  static void moveFlow(const InfoNode& current, const DeltaFlowDataType& oldModuleDelta, const DeltaFlowDataType& newModuleDelta, ModuleFlowData& oldModule, ModuleFlowData& newModule)
+  {
+    const double deltaEnterExitOldModule = oldModuleDelta.deltaEnter + oldModuleDelta.deltaExit;
+    const double deltaEnterExitNewModule = newModuleDelta.deltaEnter + newModuleDelta.deltaExit;
+    oldModule -= current.data;
+    newModule += current.data;
+    oldModule.enterFlow += deltaEnterExitOldModule;
+    oldModule.exitFlow += deltaEnterExitOldModule;
+    newModule.enterFlow -= deltaEnterExitNewModule;
+    newModule.exitFlow -= deltaEnterExitNewModule;
+  }
 };
 
 /**
@@ -304,37 +318,17 @@ inline double MapEquation<DeltaFlowDataType>::lowerBoundOfMoveToNoFlow(const Old
 template <typename DeltaFlowDataType>
 void MapEquation<DeltaFlowDataType>::updateCodelengthOnMovingNode(InfoNode& current, DeltaFlowDataType& oldModuleDelta, DeltaFlowDataType& newModuleDelta, std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>&)
 {
-  using infomath::plogp;
-  const double deltaEnterExitOldModule = oldModuleDelta.deltaEnter + oldModuleDelta.deltaExit;
-  const double deltaEnterExitNewModule = newModuleDelta.deltaEnter + newModuleDelta.deltaExit;
   ModuleFlowData& oldModule = moduleFlowData[oldModuleDelta.module];
   ModuleFlowData& newModule = moduleFlowData[newModuleDelta.module];
 
-  enterFlow -= oldModule.enterFlow + newModule.enterFlow;
-  enter_log_enter -= oldModule.terms.enterLogEnter + newModule.terms.enterLogEnter;
-  exit_log_exit -= oldModule.terms.exitLogExit + newModule.terms.exitLogExit;
-  flow_log_flow -= oldModule.terms.flowLogFlow + newModule.terms.flowLogFlow;
-
-  oldModule -= current.data;
-  newModule += current.data;
-
-  oldModule.enterFlow += deltaEnterExitOldModule;
-  oldModule.exitFlow += deltaEnterExitOldModule;
-  newModule.enterFlow -= deltaEnterExitNewModule;
-  newModule.exitFlow -= deltaEnterExitNewModule;
+  subtractTerms(oldModule, newModule);
+  moveFlow(current, oldModuleDelta, newModuleDelta, oldModule, newModule);
   oldModule.updateTerms();
   newModule.updateTerms();
+  addTerms(oldModule, newModule);
 
-  enterFlow += oldModule.enterFlow + newModule.enterFlow;
-  enter_log_enter += oldModule.terms.enterLogEnter + newModule.terms.enterLogEnter;
-  exit_log_exit += oldModule.terms.exitLogExit + newModule.terms.exitLogExit;
-  flow_log_flow += oldModule.terms.flowLogFlow + newModule.terms.flowLogFlow;
-
-  enterFlow_log_enterFlow = plogp(enterFlow);
-
-  indexCodelength = clampedIndexCodelength(enterFlow_log_enterFlow - enter_log_enter - exitNetworkFlow_log_exitNetworkFlow);
-  moduleCodelength = -exit_log_exit + flow_log_flow - nodeFlow_log_nodeFlow;
-  codelength = indexCodelength + moduleCodelength;
+  enterFlow_log_enterFlow = infomath::plogp(enterFlow);
+  calculateCodelengthFromCodelengthTerms();
 }
 
 } // namespace infomap

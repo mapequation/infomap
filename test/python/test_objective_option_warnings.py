@@ -164,6 +164,8 @@ def _no_effect(messages: list[str]) -> set[str]:
         ({"multilayer_relax_by_jsd": True}, {"multilayer-relax-by-jsd"}),
         ({"multilayer_relax_to_self": True}, {"multilayer-relax-to-self"}),
         ({"assign_to_neighbouring_module": True}, {"assign-to-neighbouring-module"}),
+        ({"bipartite_map_equation": True}, {"bipartite-map-equation"}),
+        ({"node_type_flipping_rate": 0.1}, {"node-type-flipping-rate"}),
         ({"meta_data_rate": 2.0}, {"meta-data-rate"}),
         ({"meta_data_unweighted": True}, {"meta-data-unweighted"}),
         ({"entropy_correction_strength": 2.0}, {"entropy-correction-strength"}),
