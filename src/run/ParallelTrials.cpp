@@ -100,7 +100,7 @@ public:
   // Keep the trial if it is the best so far. The tree is empty if the trial could not win when
   // it was listed. A chain of ties can have raised the best codelength since, and then it is
   // listed here.
-  void offer(unsigned int trialIndex, std::string statistics, NodePaths tree, PartitionSearch& search, const ColumnarRun::Trial& columnarTrial)
+  void offer(unsigned int trialIndex, std::string statistics, NodePaths tree, PartitionSearch& search, const ColumnarTrial& columnarTrial)
   {
     const auto codelength = m_result.trials[trialIndex].codelength;
     std::lock_guard<std::mutex> lock(m_mutex);
@@ -221,7 +221,7 @@ void RunSession::runParallelTrial(TrialWorker& worker, unsigned int trialIndex, 
   printPerLevelCodelength(levels, statistics);
   const auto numLevels = static_cast<unsigned int>(levels.size());
   const auto codelength = search.getHierarchicalCodelength();
-  const auto columnarTrial = m_columnar ? m_columnar->describe(trialIndex, codelength, numLevels, *worker.columnar) : ColumnarRun::Trial();
+  const auto columnarTrial = m_columnar ? m_columnar->describe(trialIndex, codelength, numLevels, *worker.columnar) : ColumnarTrial();
   const bool mayNeedTree = best.canWin(codelength) || (m_columnar && m_columnar->mayKeepTree(columnarTrial));
   auto tree = mayNeedTree ? leafPaths(search) : NodePaths();
   best.setTrial(trialIndex, { trialSeed(trialIndex), codelength, search.numTopModules(), numLevels, threadNumber, timer.getElapsedTimeInSec() });
