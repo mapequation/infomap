@@ -743,4 +743,43 @@ TEST_CASE("Columnar --preferred-number-of-modules steers the two-level module co
   CHECK(topModules("--preferred-number-of-modules 6") == 6); // split the cliques
 }
 
+// A feature node is not coded, so a module of modules with features only has no flow. The walker
+// still enters its modules, and both engines have to charge for that.
+TEST_CASE("Columnar charges a module of modules that holds only feature nodes [fast][core][partition][columnar-differential][bipartite]")
+{
+  const std::string treePath = "columnar_feature_modules.tree";
+  std::ofstream(treePath) << "1:1:1 0 \"1\" 1\n1:1:2 0 \"2\" 2\n1:2:1 0 \"3\" 3\n1:2:2 0 \"4\" 4\n"
+                          << "2:1:1 0 \"5\" 5\n2:1:2 0 \"6\" 6\n2:2:1 0 \"7\" 7\n2:2:2 0 \"8\" 8\n";
+  auto codelength = [&](const std::string& engine) {
+    InfomapWrapper im("--silent --no-infomap --cluster-data " + treePath + engine);
+    im.setBipartiteStartId(5);
+    for (const unsigned int node : { 1, 2 })
+      for (const unsigned int feature : { 5, 6 })
+        im.addLink(node, feature);
+    for (const unsigned int node : { 3, 4 })
+      for (const unsigned int feature : { 7, 8 })
+        im.addLink(node, feature);
+    im.addLink(1, 7, 0.5);
+    im.run();
+    REQUIRE(im.numLevels() == 3);
+    return im.codelength();
+  };
+  const double ordinary = codelength("");
+  const double columnar = codelength(" --columnar");
+  std::remove(treePath.c_str());
+  CHECK(columnar == doctest::Approx(ordinary).epsilon(1e-9));
+}
+
+TEST_CASE("Columnar does not charge the entropy correction in a network without links [fast][core][partition][columnar-differential]")
+{
+  for (const std::string flags : { "", " --two-level", " --no-infomap" }) {
+    CAPTURE(flags);
+    InfomapWrapper im("--silent --entropy-corrected --columnar" + flags);
+    for (unsigned int node = 1; node <= 4; ++node)
+      im.addNode(node);
+    im.run();
+    CHECK(im.codelength() == 0.0);
+  }
+}
+
 } // namespace
