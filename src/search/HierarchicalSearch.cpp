@@ -141,7 +141,7 @@ namespace {
 
     if (config.fastHierarchicalSolution == 0) {
       Console::detail(1, "removing sub modules");
-      search.removeSubModules(true);
+      search.removeSubModules();
       search.scoreTree();
     } else if (config.fastHierarchicalSolution == 1) {
       fineTuneBottomModules(search);
@@ -236,7 +236,7 @@ void hierarchicalPartition(PartitionSearch& search)
   if (search.numTopModules() > config.preferredNumberOfModules)
     addSuperLevels(search, twoLevelSearch.takeSuperModules());
   if (config.onlySuperModules) {
-    search.removeSubModules(true);
+    search.removeSubModules();
     search.scoreTree();
     return;
   }
@@ -251,7 +251,7 @@ void hierarchicalPartition(PartitionSearch& search)
     superLevelTree.reserve(search.numLeafNodes());
     for (InfomapLeafIterator it(&search.root(), 1); !it.isEnd(); ++it)
       superLevelTree.add(*it, it.path());
-    search.removeSubModules(true);
+    search.removeSubModules();
     search.scoreTree();
   }
 

@@ -18,6 +18,7 @@
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace infomap {
@@ -28,15 +29,15 @@ PartitionSearch::PartitionSearch(const Config& config, RunControl& control)
   initOptimizer();
 }
 
-PartitionSearch::PartitionSearch(const PartitionSearch& parent, const Config& config)
-    : m_config(config), m_control(parent.m_control), m_rand(parent.m_rand), m_isMain(false), m_asksInterruptHandler(parent.m_asksInterruptHandler)
+PartitionSearch::PartitionSearch(const PartitionSearch& parent, Config config)
+    : m_config(std::move(config)), m_control(parent.m_control), m_rand(parent.m_rand), m_isMain(false), m_asksInterruptHandler(parent.m_asksInterruptHandler)
 {
-  m_rand.seed(engineSeed(config));
+  m_rand.seed(engineSeed(m_config));
 }
 
-std::unique_ptr<PartitionSearch> PartitionSearch::makeSubSearch(const Config& config) const
+std::unique_ptr<PartitionSearch> PartitionSearch::makeSubSearch(Config config) const
 {
-  std::unique_ptr<PartitionSearch> search(new PartitionSearch(*this, config));
+  std::unique_ptr<PartitionSearch> search(new PartitionSearch(*this, std::move(config)));
   search->initOptimizer();
   // The entropy bias correction is based on the size of the whole network
   search->objective().setSampleSize(objective().sampleSize());
@@ -59,14 +60,14 @@ std::unique_ptr<PartitionSearch> PartitionSearch::makeCoarseTuneSearch(const Inf
 #endif
   config.twoLevel = true;
   config.tuneIterationLimit = 1;
-  return makeSubSearch(config);
+  return makeSubSearch(std::move(config));
 }
 
 std::unique_ptr<PartitionSearch> PartitionSearch::makeSuperSearch() const
 {
   Config config = m_config.forSuperInfomap();
   config.twoLevel = true;
-  std::unique_ptr<PartitionSearch> search(new PartitionSearch(*this, config));
+  std::unique_ptr<PartitionSearch> search(new PartitionSearch(*this, std::move(config)));
   // The search moves whole modules, so it needs no objective for memory or meta data, and it
   // counts no teleportation. It minimises the index codelength of this search, which its
   // codelength is compared with, so the rest of the objective is set up alike.
@@ -206,14 +207,11 @@ unsigned int PartitionSearch::removeModules()
   return numLevels;
 }
 
-unsigned int PartitionSearch::removeSubModules(bool recalculateCodelengthOnTree)
+unsigned int PartitionSearch::removeSubModules()
 {
   const unsigned int numLevels = m_tree.removeSubModules();
-  if (numLevels > 0) {
+  if (numLevels > 0)
     Console::detail(2, "removed {} levels of sub-modules", numLevels);
-    if (recalculateCodelengthOnTree)
-      calcCodelengthOnTree(root(), false);
-  }
   return numLevels;
 }
 
