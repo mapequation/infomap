@@ -1,6 +1,6 @@
 # libFuzzer dictionary for the network intake (Pajek-style + JSON).
 # Pajek-style section headings dispatched by parseNetwork -- keep in sync with
-# generalValidHeadings() in src/io/NetworkInputParser.h (matched
+# parseNetworkInput() in src/network/NetworkInputParser.cpp (matched
 # case-insensitively; spelled here as they appear in the docs/fixtures).
 "*Vertices"
 "*States"
@@ -15,7 +15,7 @@
 "*Paths"
 "*Contexts"
 # JSON network keys -- keep in sync with the key dispatch in
-# src/io/JsonNetworkInputParser.h (which is what the schema in
+# src/network/JsonNetworkInputParser.cpp (which is what the schema in
 # test/schemas/json/infomap-network.schema.json describes).
 "format"
 "version"

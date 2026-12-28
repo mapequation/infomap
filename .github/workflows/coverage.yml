@@ -1,0 +1,138 @@
+name: Coverage
+
+# Non-blocking: the coverage map of src/ (make coverage) once a week, from the
+# C++ tests, a minute of each fuzz target and the Python tests against an
+# instrumented extension. The report is uploaded and the totals go in the job
+# summary. The run goes RED when the share of lines run falls below the floor
+# below, so code that no test reaches does not pile up unseen. A separate
+# workflow so it never gates PRs. Same pattern as slow.yml -- do NOT add
+# continue-on-error, that would mask the alert. PRs run it only when they touch
+# this setup.
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/coverage.yml"
+  schedule:
+    - cron: "0 7 * * 0" # Sundays 07:00 UTC (after the Sunday 05:00 cron)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: coverage-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Percent of the lines in src/ that the run must reach. Raise it when the
+  # measured share has risen and stayed there; it sits a point under the
+  # measured share so that fuzz inputs that differ from week to week do not
+  # trip it.
+  LINE_FLOOR: "83"
+
+jobs:
+  coverage:
+    name: Coverage of src/
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install clang
+        # libclang-rt-dev ships the profile, libFuzzer and sanitizer runtime
+        # archives the instrumented build links. It is only a Recommends of
+        # clang, so name it explicitly.
+        uses: ./.github/actions/apt-install
+        with:
+          packages: |
+            clang
+            libclang-rt-dev
+            llvm
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Install the test dependencies
+        # make coverage builds its own instrumented extension and puts it first
+        # on the path; the install is for the test extras and setuptools.
+        run: |
+          make dev-python-install PIP="uv pip" PYTHON_DEV_EXTRAS=test OPENMP=0
+          uv pip install setuptools
+        env:
+          UV_SYSTEM_PYTHON: "1"
+        shell: bash
+
+      - name: Measure coverage
+        run: make coverage COVERAGE_PYTHON=1 COVERAGE_FUZZ_SECONDS=60
+        shell: bash
+
+      - name: Summarize
+        if: ${{ !cancelled() }}
+        run: |
+          {
+            echo "### Coverage of src/"
+            echo
+            echo '```'
+            head -n 2 build/coverage/summary.txt
+            tail -n 1 build/coverage/summary.txt
+            echo '```'
+            echo
+            echo "The files with the most lines not run:"
+            echo
+            echo '```'
+            awk 'NR > 2 && $1 != "TOTAL" && NF >= 13 { printf "%6d of %6d lines not run  %s\n", $9, $8, $1 }' \
+              build/coverage/summary.txt | sort -rn | head -n 15
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+        shell: bash
+
+      - name: Upload the report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: coverage-report
+          path: |
+            build/coverage/report/
+            build/coverage/summary.txt
+          if-no-files-found: ignore
+          retention-days: 30
+
+      - name: Check the floor
+        run: |
+          lines=$(awk '$1 == "TOTAL" { gsub("%", "", $10); print $10 }' build/coverage/summary.txt)
+          echo "Lines run: ${lines}% (floor ${LINE_FLOOR}%)"
+          if awk -v lines="$lines" -v floor="$LINE_FLOOR" 'BEGIN { exit !(lines + 0 < floor + 0) }'; then
+            echo "::error::Line coverage of src/ is ${lines}%, below the floor of ${LINE_FLOOR}%. See the job summary for the files with the most lines not run."
+            exit 1
+          fi
+        shell: bash
+
+  # Surface a scheduled failure as a tracking issue so it is not lost in the
+  # Actions tab. Only fires for cron runs.
+  report-failure:
+    name: Report scheduled failure
+    needs: [coverage]
+    if: failure() && github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Open or update the tracking issue
+        uses: ./.github/actions/report-cron-failure
+        with:
+          workflow-name: ${{ github.workflow }}
+          run-url: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          token: ${{ github.token }}

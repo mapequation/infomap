@@ -1,5 +1,5 @@
 #include "TestUtils.h"
-#include "core/ColumnarHierarchy.h"
+#include "columnar/ColumnarHierarchy.h"
 
 #include <cmath>
 #include <tuple>

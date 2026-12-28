@@ -272,7 +272,7 @@ jobs:
             release-assets/r/infomap_*-r*-*.zip
 
       - name: Attach assets to GitHub release
-        uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
+        uses: softprops/action-gh-release@b8fc24e13ab96efed5a0dd7ec0e96411a26065e3 # v3.1.0
         with:
           tag_name: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
           files: |
@@ -389,7 +389,7 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GHCR
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -431,7 +431,7 @@ jobs:
             docker run --rm "$repo@$DIGEST" \
               python -c "from infomap import Infomap; print(Infomap(silent=True).num_top_modules)" > /dev/null
           else
-            docker run --rm "$repo@$DIGEST" --help > /dev/null
+            docker run --rm "$repo@$DIGEST" --version | grep 'compiled with OpenMP'
           fi
 
       - name: Export digest
@@ -481,7 +481,7 @@ jobs:
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Log in to GHCR
-        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -506,7 +506,7 @@ jobs:
               python -c "from infomap import Infomap; print(Infomap(silent=True).num_top_modules)" > /dev/null
             tags=("$repo:notebook-$VERSION" "$repo:notebook")
           else
-            docker run --rm "$repo@sha256:$amd64_digest" --help > /dev/null
+            docker run --rm "$repo@sha256:$amd64_digest" --version | grep 'compiled with OpenMP'
             tags=("$repo:$VERSION" "$repo:latest")
           fi
 
@@ -548,7 +548,7 @@ jobs:
 
     steps:
       - name: Set up Node.js
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org

@@ -4,10 +4,8 @@ The file-reading entry points accept ``str | os.PathLike`` and decode with
 ``os.fsdecode`` (#809). The path-typed *options* (``cluster_data``,
 ``meta_data``, the report JSON paths, ``trial_results``) travel to the engine
 through the rendered argument string instead, so they need the same
-acceptance plus one extra guard: the argument string is split on whitespace
-with no quoting support, so a path containing whitespace can never arrive
-intact and must be rejected up front with the reason -- not silently
-truncated into a confusing engine error.
+acceptance, and a value with a blank in it is quoted when it is rendered so
+that the engine reads it back whole.
 """
 
 from __future__ import annotations
@@ -103,24 +101,56 @@ def test_non_path_option_value_rejected_with_option_name():
         Options(cluster_data=123)
 
 
-def test_whitespace_path_rejected_at_construction(tmp_path):
+def test_a_path_with_a_blank_is_quoted_when_rendered(tmp_path):
     clu = tmp_path / "my partition.clu"
-    clu.write_text("1 1\n")
 
-    with pytest.raises(ValueError, match="whitespace"):
-        Options(cluster_data=str(clu))
+    assert f'--cluster-data "{clu}"' in Options(cluster_data=str(clu)).to_args()
 
 
-def test_whitespace_out_name_rejected(tmp_path):
-    # out_name is string-typed rather than path-typed, but it is rendered
-    # into the same whitespace-split argument string.
-    with pytest.raises(ValueError, match="whitespace"):
-        Options(out_name="my results")
+def test_an_out_name_with_a_blank_is_quoted_when_rendered():
+    assert '--out-name "my results"' in Options(out_name="my results").to_args()
 
 
-def test_whitespace_path_rejected_at_run(tmp_path):
-    clu = tmp_path / "my partition.clu"
-    clu.write_text("1 1\n")
+def test_a_quote_in_a_value_is_doubled_when_rendered():
+    assert '--out-name "say ""hi"""' in Options(out_name='say "hi"').to_args()
 
-    with pytest.raises(ValueError, match="whitespace"):
-        infomap.run(_LINKS, cluster_data=str(clu), no_infomap=True)
+
+def test_a_value_without_blanks_is_rendered_as_it_is():
+    assert "--out-name results" in Options(out_name="results").to_args()
+
+
+def test_a_path_with_a_blank_is_read_at_run(tmp_path, clu_file):
+    spaced = tmp_path / "my partition.clu"
+    spaced.write_text(clu_file.read_text())
+
+    result = infomap.run(_LINKS, cluster_data=str(spaced), no_infomap=True)
+    expected = infomap.run(_LINKS, cluster_data=str(clu_file), no_infomap=True)
+    assert result.modules() == expected.modules()
+    assert result.num_top_modules == 2
+
+
+def test_a_value_that_looks_like_options_is_not_read_as_options(tmp_path, clu_file):
+    # The whole text is the file name, so the run fails on a missing file
+    # and "--two-level" is not taken as an option.
+    with pytest.raises(Exception, match="--two-level"):
+        infomap.run(_LINKS, cluster_data=f"{clu_file} --two-level", no_infomap=True)
+
+
+def test_the_command_line_entry_takes_paths_with_blanks(tmp_path):
+    import subprocess
+    import sys
+
+    network = tmp_path / "my net.net"
+    network.write_text("".join(f"{a} {b}\n" for a, b in _LINKS))
+    out = tmp_path / "out dir"
+    out.mkdir()
+
+    done = subprocess.run(
+        [sys.executable, "-m", "infomap", str(network), str(out), "--silent", "--clu"],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+    assert done.returncode == 0, done.stderr
+    assert [path.name for path in out.iterdir()] == ["my net.clu"]

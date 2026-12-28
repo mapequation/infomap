@@ -10,6 +10,9 @@
 #ifndef CONVERT_H_
 #define CONVERT_H_
 
+#include <algorithm>
+#include <cstddef>
+#include <iterator>
 #include <stdexcept>
 #include <sstream>
 #include <string>
@@ -19,34 +22,23 @@
 
 namespace infomap {
 
-template <typename T>
-struct TypeInfo {
-  static bool isNumeric() { return false; }
-};
-template <>
-struct TypeInfo<bool> {
-  static bool isNumeric() { return false; }
-};
-template <>
-struct TypeInfo<int> {
-  static bool isNumeric() { return true; }
-};
-template <>
-struct TypeInfo<unsigned int> {
-  static bool isNumeric() { return true; }
-};
-template <>
-struct TypeInfo<double> {
-  static bool isNumeric() { return true; }
-};
+namespace text {
 
-namespace io {
+  // Not std::isspace and std::isdigit, which follow the locale of the process
+  inline bool isBlank(char c)
+  {
+    return c == ' ' || c == '\t' || c == '\r' || c == '\n' || c == '\f' || c == '\v';
+  }
+
+  inline bool isDigit(char c)
+  {
+    return c >= '0' && c <= '9';
+  }
 
   inline std::string tolower(std::string str)
   {
-    std::locale loc;
-    for (char& c : str)
-      c = std::tolower(c, loc);
+    const std::locale loc;
+    std::transform(str.begin(), str.end(), str.begin(), [&loc](char c) { return std::tolower(c, loc); });
     return str;
   }
 
@@ -55,7 +47,7 @@ namespace io {
   {
     std::ostringstream o;
     if (!(o << x))
-      throw std::runtime_error((o << "stringify(" << x << ")", o.str()));
+      throw std::runtime_error("Can't write a value as text");
     return o.str();
   }
 
@@ -68,41 +60,19 @@ namespace io {
   template <typename Container>
   inline std::string stringify(const Container& cont, const std::string& delimiter)
   {
-    std::ostringstream o;
     if (cont.empty())
       return "";
-    unsigned int maxIndex = cont.size() - 1;
-    for (unsigned int i = 0; i < maxIndex; ++i) {
-      if (!(o << cont[i]))
-        throw std::runtime_error((o << "stringify(container[" << i << "])", o.str()));
-      o << delimiter;
-    }
-    if (!(o << cont[maxIndex]))
-      throw std::runtime_error((o << "stringify(container[" << maxIndex << "])", o.str()));
+    std::ostringstream o;
+    std::copy(cont.begin(), std::prev(cont.end()), std::ostream_iterator<typename Container::value_type>(o, delimiter.c_str()));
+    if (!(o << cont.back()))
+      throw std::runtime_error("Can't write a list as text");
     return o.str();
   }
 
-  struct InsensitiveCompare {
-    bool operator()(const std::string& a, const std::string& b) const
-    {
-      auto lhs = a.begin();
-      auto rhs = b.begin();
-
-      std::locale loc;
-      for (; lhs != a.end() && rhs != b.end(); ++lhs, ++rhs) {
-        auto lhs_val = std::tolower(*lhs, loc);
-        auto rhs_val = std::tolower(*rhs, loc);
-
-        if (lhs_val != rhs_val)
-          return lhs_val < rhs_val;
-      }
-
-      return (rhs != b.end());
-    }
-  };
-
-  inline std::vector<std::string>& split(const std::string& s, char delim, std::vector<std::string>& items)
+  // The parts between the delimiters, without the empty ones
+  inline std::vector<std::string> split(const std::string& s, char delim)
   {
+    std::vector<std::string> items;
     std::stringstream ss(s);
     std::string item;
     while (std::getline(ss, item, delim)) {
@@ -113,18 +83,37 @@ namespace io {
     return items;
   }
 
-  inline std::vector<std::string> split(const std::string& s, char delim)
-  {
-    std::vector<std::string> items;
-    split(s, delim, items);
-    return items;
-  }
-
+  // Reads a signed integer or a decimal number that is the whole of `str`, blanks
+  // around it aside. A stream stops where the number ends, so without the check of
+  // the rest "1,5" and "1abc" were taken as 1, and 1.5 as 1 for an integer.
+  //
+  // The accepted characters are checked first because standard libraries differ in
+  // what else they read as a number (hexadecimal digits, "inf", "nan").
   template <typename T>
   inline bool stringToValue(std::string const& str, T& value)
   {
+    if (str.find_first_not_of("0123456789+-.eE \t\r\n\f\v") != std::string::npos)
+      return false;
+
     std::istringstream istream(str);
-    return !!(istream >> value);
+    istream.imbue(std::locale::classic());
+    T parsed {};
+    if (!(istream >> parsed))
+      return false;
+
+    istream >> std::ws;
+    if (!istream.eof())
+      return false;
+
+    value = parsed;
+    return true;
+  }
+
+  // A string value is taken whole. The stream form would stop at the first blank.
+  inline bool stringToValue(std::string const& str, std::string& value)
+  {
+    value = str;
+    return !str.empty();
   }
 
   template <typename T>
@@ -159,71 +148,67 @@ namespace io {
     return stringToUnsignedValue(str, value);
   }
 
+  // Reads the word at or after `position`, and moves `position` past it. False if the rest of the
+  // line is blank.
+  inline bool readWord(const std::string& line, std::size_t& position, std::string& word)
+  {
+    while (position < line.size() && isBlank(line[position]))
+      ++position;
+    const std::size_t start = position;
+    while (position < line.size() && !isBlank(line[position]))
+      ++position;
+    word.assign(line, start, position - start);
+    return !word.empty();
+  }
+
   inline std::string firstWord(const std::string& line)
   {
-    std::istringstream ss;
-    std::string buf;
-    ss.str(line);
-    ss >> buf;
-    return buf;
+    std::size_t position = 0;
+    std::string word;
+    readWord(line, position, word);
+    return word;
   }
 
-  template <typename T>
-  inline std::string padValue(T value, const std::string::size_type size, bool rightAligned = true, const char paddingChar = ' ')
+  // Reads the digits at `p` as a number and moves `p` past them. False if there is none, or if the
+  // number does not fit. `std::istream >> unsigned` takes "-2" for 4294967294.
+  //
+  // The bound is checked after every digit, so a long string of digits can not overflow.
+  inline bool parseDigits(const char*& p, unsigned int& value)
   {
-    std::string valStr = stringify(value);
-    if (size == valStr.size())
-      return valStr;
-    if (size < valStr.size())
-      return valStr.substr(0, size);
-
-    if (!rightAligned)
-      return valStr.append(size - valStr.size(), paddingChar);
-
-    return std::string(size - valStr.size(), paddingChar).append(valStr);
-  }
-
-  // Whether `token` is exactly a non-negative decimal integer that fits an
-  // unsigned int, storing it in `value` when it is.
-  //
-  // `std::istream >> unsigned` accepts a leading '-' and stores the value modulo
-  // 2^32, so reading an id that way turned "-2" into 4294967294 instead of
-  // failing: a phantom node in its own module, and the real node silently losing
-  // its name. The link and *States rows never had that problem because they parse
-  // ids by hand; this is the same rule, in a place every id reader can reach.
-  //
-  // An optional leading '+' is accepted because detail::parseUnsigned, which the link
-  // rows use, accepts it -- the point of this function is to give every id reader the
-  // same rule, so it has to match the reader that was already right. A '-' is refused,
-  // and so is anything after the digits: the link rows refuse "1x" and "1.5" too, so
-  // the *Vertices and .clu readers refusing them is the same convention rather than a
-  // new one.
-  //
-  // The bound is checked after every digit, not once at the end, so `result` is at
-  // most 4294967295 entering an iteration and the next step reaches at most
-  // 42949672959 -- nowhere near the 64-bit ceiling. That is what keeps an arbitrarily
-  // long digit string safe: it is rejected by the eleventh digit at the latest. Move
-  // the check out of the loop and that stops being true.
-  inline bool parseNonNegativeInteger(const std::string& token, unsigned int& value)
-  {
-    std::size_t index = 0;
-    if (index < token.size() && token[index] == '+')
-      ++index;
-    if (index >= token.size())
+    if (!isDigit(*p))
       return false;
-
     unsigned long long result = 0;
-    for (; index < token.size(); ++index) {
-      const char c = token[index];
-      if (c < '0' || c > '9')
-        return false;
-      result = result * 10 + static_cast<unsigned long long>(c - '0');
+    do {
+      result = result * 10 + static_cast<unsigned long long>(*p - '0');
       if (result > std::numeric_limits<unsigned int>::max())
         return false;
-    }
-
+      ++p;
+    } while (isDigit(*p));
     value = static_cast<unsigned int>(result);
     return true;
+  }
+
+  // Whether `token` is a non-negative decimal integer that fits an unsigned int, which is then
+  // stored in `value`. A '+' may come first. All ids are read by this rule, or by the same one in
+  // input::parseUnsigned for the rows of links.
+  inline bool parseNonNegativeInteger(const std::string& token, unsigned int& value)
+  {
+    const char* p = token.c_str();
+    if (*p == '+')
+      ++p;
+    unsigned int number = 0;
+    if (!parseDigits(p, number) || p != token.c_str() + token.size())
+      return false;
+    value = number;
+    return true;
+  }
+
+  // Whether a line holds nothing but whitespace, so the input readers skip it like an
+  // empty line. A blank line in a file with Windows (CRLF) line endings reaches them as
+  // "\r", and a line of spaces is just as empty.
+  inline bool isBlank(const std::string& line)
+  {
+    return line.find_first_not_of(" \t\r\n\f\v") == std::string::npos;
   }
 
   // Defined in convert.cpp with fmt, to keep the heavy fmt header out of this
@@ -234,7 +219,8 @@ namespace io {
 
   //! Render a value as an RFC 4180 quoted CSV field: wrapped in quotes, with any quote in
   //! it written twice. Without the doubling a name containing a quote closes the field
-  //! early and the row gains a column, which every CSV reader then mis-parses (#908).
+  //! early and the row gains a column, which every CSV reader then mis-parses.
+  //! As std::quoted(value, '"', '"') writes it, without a stream for each row.
   inline std::string csvQuoted(const std::string& value)
   {
     std::string quoted;
@@ -249,7 +235,7 @@ namespace io {
     return quoted;
   }
 
-} // namespace io
+} // namespace text
 
 } // namespace infomap
 

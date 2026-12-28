@@ -25,28 +25,24 @@
 **********************************************************************************/
 
 #include <iostream>
-#include <sstream>
-#include <string>
-
 #include <Infomap.h>
 
-void printClusters(infomap::MemInfomap& infomap)
+void printClusters(infomap::InfomapWrapper& infomap)
 {
-  std::cout << "\nClusters:\n#originalIndex clusterIndex:\n";
+  std::cout << "\nClusters:\n#stateId physicalId clusterIndex:\n";
 
-  for (auto it = infomap.tree(); !it.isEnd(); ++it) {
+  for (auto it = infomap.iterTree(); !it.isEnd(); ++it) {
     if (it->isLeaf())
-      std::cout << it->physicalId << " " << it.moduleIndex() << '\n';
+      std::cout << it->stateId << " " << it->physicalId << " " << it.moduleIndex() << '\n';
   }
 }
 
 int main(int argc, char** argv)
 {
-  // TODO: Config not aware of MemInfomap
-  //  -> infer from less physical nodes than state nodes
-  infomap::MemInfomap infomapWrapper("--two-level -v -i states");
+  infomap::InfomapWrapper infomapWrapper("--two-level -N2");
 
   auto& network = infomapWrapper.network();
+  // state id, physical id
   network.addStateNode(0, 0);
   network.addStateNode(1, 0);
   network.addStateNode(2, 0);

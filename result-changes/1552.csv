@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,codelength partition,"The main search no longer accepts a merge level that puts every module in one module: it keeps the modules and tunes on, and still returns one module when that is shorter. On networks with a few large groups and heavy mixing, runs that ended in one module now reach the groups, for example 10.1477 bits with 4 modules instead of 10.1687 with one on the network in #1550. With --prefer-modular-solution, a run that ended in one module now returns modules.",1550,1552

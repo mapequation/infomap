@@ -16,7 +16,7 @@
 //
 // fmt's own ostream bridge (fmt/ostream.h) is banned by the stream policy
 // because it pulls <ostream>/FILE* into shared runtime code. Instead we reuse
-// io::stringify (already iostream-based, confined to convert.*) once, behind a
+// text::stringify (already iostream-based, confined to convert.*) once, behind a
 // single OstreamFormatter adapter, so each type below is a one-line opt-in.
 
 #include "format.h"
@@ -24,7 +24,6 @@
 
 #include "Date.h"
 #include "Stopwatch.h"
-#include "../io/Config.h" // FlowModel
 
 namespace infomap {
 
@@ -33,7 +32,7 @@ struct OstreamFormatter : fmt::formatter<std::string> {
   template <typename FormatContext>
   auto format(const T& value, FormatContext& ctx) const -> decltype(ctx.out())
   {
-    return fmt::formatter<std::string>::format(io::stringify(value), ctx);
+    return fmt::formatter<std::string>::format(text::stringify(value), ctx);
   }
 };
 
@@ -42,10 +41,6 @@ struct OstreamFormatter : fmt::formatter<std::string> {
 template <>
 struct fmt::formatter<infomap::Date> : infomap::OstreamFormatter<infomap::Date> {};
 template <>
-struct fmt::formatter<infomap::ElapsedTime> : infomap::OstreamFormatter<infomap::ElapsedTime> {};
-template <>
 struct fmt::formatter<infomap::Stopwatch> : infomap::OstreamFormatter<infomap::Stopwatch> {};
-template <>
-struct fmt::formatter<infomap::FlowModel> : infomap::OstreamFormatter<infomap::FlowModel> {};
 
 #endif // INFOMAP_FORMATTERS_H_

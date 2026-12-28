@@ -122,13 +122,16 @@ _DEFAULT_TO_DATAFRAME_COLUMNS = ("node_id", "module_id", "flow", "path", "name")
 _DATAFRAME_COLUMN_ALIASES = {"community": "module_id"}
 
 
-def _unknown_dataframe_column_error(requested) -> ValueError:
+def _unknown_dataframe_column_error(requested, extra=()) -> ValueError:
     # Shared by the legacy accessors and Result._column so both surfaces
-    # report the same message and column inventory.
+    # report the same message and column inventory. ``extra`` names the
+    # columns only the caller's surface has: ``Result`` adds ``label``, which
+    # the deprecated accessors on the instance never got.
     available = ", ".join(
         sorted(
             {
                 *_DEFAULT_TO_DATAFRAME_COLUMNS,
+                *extra,
                 "child_index",
                 "community",
                 "depth",
@@ -248,7 +251,7 @@ class _LeafIterWrapper:
 
     def __next__(self):
         self.it.stepForward()
-        while not self.it.isEnd() and not self.it.isLeaf():
+        while not self.it.isEnd() and not self.it.is_leaf:
             self.it.stepForward()
         if not self.it.isEnd():
             # A position, not the live cursor: returning self.it made every element of
@@ -300,10 +303,7 @@ class _InfomapResultsMixin:
     def _get_links_impl(self, data="weight"):
         if data not in ("weight", "flow"):
             raise ValueError('data must be one of "weight" or "flow"')
-        return (
-            (source, target, value)
-            for (source, target), value in self._core.getLinks(data != "weight").items()
-        )
+        return zip(*self._core.get_link_columns(data != "weight"), strict=True)
 
     def _get_name_impl(self, node_id, default=None):
         name = self._core.getName(node_id)
@@ -327,15 +327,7 @@ class _InfomapResultsMixin:
         return self._core.maxTreeDepth()
 
     def _get_effective_num_modules_impl(self, depth_level=1):
-        return perplexity(
-            [
-                module.flow
-                for module in self._get_tree_impl(depth_level)
-                if depth_level == -1
-                and module.is_leaf_module
-                or module.depth == depth_level
-            ]
-        )
+        return self._core.getEffectiveNumModules(depth_level)
 
     def get_modules(self, depth_level=1, states=False):
         """Get a dict with node ids as keys and module ids as values for a given depth in the hierarchical tree.

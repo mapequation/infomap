@@ -366,18 +366,20 @@ def test_network_result_generation_guard_after_rerun():
     net.add_links(_LINKS)
     result = net.run(options=_SETTINGS)
 
-    # Eager scalars stay valid; node-level access is fine before the re-run.
     assert result.codelength > 0
-    assert len(list(result.nodes())) > 0
+    nodes_before = list(result.nodes())
+    assert len(nodes_before) > 0
 
     codelength_before = result.codelength
     net.run(options={"silent": True, "seed": 1})
 
-    # Eager scalars captured at run() time remain valid on the stale Result.
+    # Eager scalars captured at run() time remain valid on the stale Result,
+    # and so does its partition.
     assert result.codelength == codelength_before
-    # Node-level access on the stale Result now raises.
+    assert list(result.nodes()) == nodes_before
+    # A walk over the engine from the stale Result now raises.
     with pytest.raises(_StaleResultError):
-        list(result.nodes())
+        list(result.tree())
 
 
 def test_run_edge_index_matches_oo():

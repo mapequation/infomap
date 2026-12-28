@@ -14,6 +14,8 @@ see {doc}`/quickstart`.
   hierarchical tree, and a pandas DataFrame of assignments.
 - {doc}`Visualising and exporting <visualizing-and-exporting>`: draw the partition
   and write `.tree`, `.clu`, GraphML, or GEXF for Gephi and other tools.
+- {doc}`Coming from Louvain or Leiden <coming-from-louvain-and-leiden>`: the
+  Infomap call that replaces yours, and what each argument becomes.
 
 ```{toctree}
 :hidden:
@@ -23,4 +25,5 @@ inputs
 running-and-options
 results-and-iteration
 visualizing-and-exporting
+coming-from-louvain-and-leiden
 ```

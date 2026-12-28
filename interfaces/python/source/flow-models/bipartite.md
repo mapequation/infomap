@@ -220,5 +220,7 @@ table below.
   information explicitly, giving each module separate codebooks per type, and
   quantify the compression gains across 21 real bipartite networks.
 - The survey (§6.2) covers bipartite networks {cite:p}`smiljanic2026survey`; its
-  companion notebook `examples/notebooks/6.2 Bipartite Networks.ipynb` applies
+  companion notebook
+  [6.2 Bipartite Networks.ipynb](https://github.com/mapequation/infomap/blob/master/examples/notebooks/6.2%20Bipartite%20Networks.ipynb)
+  applies
   both coding schemes to a real weighted plant–ant web (Fonseca & Ganade 1996).

@@ -8,6 +8,7 @@ on:
       - ".github/workflows/ci.yml"
       - ".github/workflows/_native-build.yml"
       - ".github/actions/setup-ccache/action.yml"
+      - ".github/actions/apt-install/**"
       - ".github/actions/setup-python-build/action.yml"
       - "CMakeLists.txt"
       - "examples/networks/**"
@@ -150,11 +151,11 @@ jobs:
             --fail-on-regression \
             --fail-on-output-change || comparison_status=$?
           cat "$GITHUB_WORKSPACE/artifacts/perf-summary.md" >> "$GITHUB_STEP_SUMMARY"
-          # An intended output change also gets a row in RESULT_CHANGES.csv (#1260).
+          # An intended output change also gets a row in result-changes/ (#1260, #1515).
           # A reminder, not a gate: the row may cover a change this gate cannot see.
           if grep -qiE '^[[:blank:]]*Output-change:[[:blank:]]*[^[:space:]]' "$pr_description" \
-            && git -C "$GITHUB_WORKSPACE/head" diff --quiet HEAD^1 HEAD -- RESULT_CHANGES.csv; then
-            echo "::warning::The description has an Output-change line, but RESULT_CHANGES.csv has no new row for it."
+            && git -C "$GITHUB_WORKSPACE/head" diff --quiet HEAD^1 HEAD -- RESULT_CHANGES.csv result-changes; then
+            echo "::warning::The description has an Output-change line, but result-changes/ has no new row for it."
           fi
           exit "$comparison_status"
 
@@ -173,12 +174,10 @@ jobs:
       - name: Install Valgrind
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         continue-on-error: true
-        shell: bash
-        run: |
-          set -euo pipefail
-          sudo apt-get update -q
-          sudo apt-get install -y -q --no-install-recommends valgrind
-          valgrind --version
+        uses: ./head/.github/actions/apt-install
+        with:
+          packages: valgrind
+          install-recommends: "false"
 
       # One run per binary and case. Valgrind serializes a program onto one core,
       # so the runs go in parallel, one per core, for about 2 minutes in all.

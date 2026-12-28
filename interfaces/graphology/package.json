@@ -1,0 +1,81 @@
+{
+  "name": "graphology-communities-infomap",
+  "version": "0.1.0",
+  "description": "Infomap community detection for graphology.",
+  "type": "module",
+  "main": "./dist/node.js",
+  "module": "./dist/browser.js",
+  "types": "./dist/node.d.ts",
+  "exports": {
+    ".": {
+      "node": {
+        "types": "./dist/node.d.ts",
+        "default": "./dist/node.js"
+      },
+      "default": {
+        "types": "./dist/browser.d.ts",
+        "default": "./dist/browser.js"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "LICENSE_GPLv3.txt"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "prepack": "npm run build && cp ../../LICENSE_GPLv3.txt ."
+  },
+  "keywords": [
+    "community",
+    "detection",
+    "graph",
+    "graphology",
+    "infomap",
+    "map equation"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mapequation/infomap.git",
+    "directory": "interfaces/graphology"
+  },
+  "author": {
+    "name": "mapequation",
+    "url": "https://www.mapequation.org/about.html"
+  },
+  "maintainers": [
+    {
+      "name": "Daniel Edler"
+    },
+    {
+      "name": "Anton Holmgren"
+    },
+    {
+      "name": "Martin Rosvall"
+    }
+  ],
+  "license": "GPL-3.0-or-later",
+  "bugs": {
+    "url": "https://github.com/mapequation/infomap/issues"
+  },
+  "homepage": "https://www.mapequation.org/infomap/",
+  "engines": {
+    "node": ">=20.19"
+  },
+  "dependencies": {
+    "@mapequation/infomap": "^2.16.1"
+  },
+  "peerDependencies": {
+    "graphology-types": ">=0.24.0"
+  },
+  "devDependencies": {
+    "graphology": "^0.26.0",
+    "graphology-types": "^0.24.8",
+    "typescript": "^7.0.2",
+    "vitest": "^5.0.0"
+  }
+}

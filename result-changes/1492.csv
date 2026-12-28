@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,partition,"JSON input: numbers and names inside a nested object or array on a node, edge or state (for example {""attrs"":{""weight"":50}}) are ignored, as the Ignoring unrecognized JSON field note says. They were applied to the element, which could change its weight, re-target its id or replace its name.",1451,1492

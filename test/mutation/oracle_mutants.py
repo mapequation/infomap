@@ -2,7 +2,7 @@
 """Count how many hand-made faults in the map equation and flow code the oracle tests kill.
 
 A one-off measure of oracle strength (#1261). Each mutant is a small textual
-change to MapEquation, MemMapEquation, MetaMapEquation or FlowCalculator: a sign
+change to MapEquation, MemMapEquation, MetaMapEquation or the flow models: a sign
 flip, an off-by-one, a dropped term or a wrong log base. For each one the script
 applies it, rebuilds the Python extension in place with the flow invariants on
 (INFOMAP_CHECK_INVARIANTS, as in debug builds), runs the oracle tests, and
@@ -62,68 +62,71 @@ class Mutant:
     what: str
 
 
-MAPEQ = "src/core/MapEquation.h"
-MEM = "src/core/MemMapEquation.cpp"
-META = "src/core/MetaMapEquation.cpp"
-FLOW = "src/utils/FlowCalculator.cpp"
+MAPEQ = "src/objective/MapEquation.h"
+MAPEQ_BASE = "src/objective/MapEquationBase.cpp"
+MEM = "src/objective/MemMapEquation.cpp"
+META = "src/objective/MetaMapEquation.cpp"
+FLOW = "src/flow/LinkFlow.cpp"
+FLOW_DIRECTED = "src/flow/DirectedFlow.cpp"
+FLOW_OUTPUT = "src/flow/FlowOutput.cpp"
 
 MUTANTS = [
     # MapEquation
     Mutant(
         "M1",
-        MAPEQ,
-        "  }\n  indexLength -= infomath::plogp(parentExit / totalParentFlow);\n",
-        "  }\n",
+        MAPEQ_BASE,
+        "(node.data.flow / totalParentFlow); });\n  indexLength -= infomath::plogp(parentExit / totalParentFlow);\n",
+        "(node.data.flow / totalParentFlow); });\n",
         "leaf module codebook: drop the exit codeword",
     ),
     Mutant(
         "M2",
-        MAPEQ,
+        MAPEQ_BASE,
         "return infomath::plogp(totalCodewordUse) - sumEnterLogEnter - infomath::plogp(parentExit);",
         "return infomath::plogp(totalCodewordUse) - sumEnterLogEnter + infomath::plogp(parentExit);",
         "module of modules codebook: flip the sign of the exit term",
     ),
     Mutant(
         "M3",
-        MAPEQ,
+        MAPEQ_BASE,
         "  enterFlow += exitNetworkFlow;\n",
         "",
         "index codebook: drop the network exit flow from its use rate",
     ),
     Mutant(
         "M4",
-        MAPEQ,
-        "  enterFlow_log_enterFlow = infomath::plogp(enterFlow);\n}",
-        "  enterFlow_log_enterFlow = enterFlow * std::log(enterFlow);\n}",
+        MAPEQ_BASE,
+        "  enterFlow += exitNetworkFlow;\n  enterFlow_log_enterFlow = infomath::plogp(enterFlow);\n}",
+        "  enterFlow += exitNetworkFlow;\n  enterFlow_log_enterFlow = enterFlow * std::log(enterFlow);\n}",
         "index codebook use rate: natural log instead of log2",
     ),
     Mutant(
         "M5",
         MAPEQ,
-        "double deltaL = delta_enter - delta_enter_log_enter - delta_exit_log_exit + delta_flow_log_flow;",
-        "double deltaL = delta_enter - delta_enter_log_enter + delta_exit_log_exit + delta_flow_log_flow;",
+        "return deltaEnter - deltaEnterLogEnter - deltaExitLogExit + deltaFlowLogFlow;",
+        "return deltaEnter - deltaEnterLogEnter + deltaExitLogExit + deltaFlowLogFlow;",
         "move delta: flip the sign of the exit term",
     ),
     Mutant(
         "M6",
-        MAPEQ,
-        "      nodeFlow_log_nodeFlow += infomath::plogp(node.data.flow);\n",
-        "      nodeFlow_log_nodeFlow += infomath::plogp(node.data.enterFlow);\n",
+        MAPEQ_BASE,
+        "return sum + infomath::plogp(node.data.flow); }",
+        "return sum + infomath::plogp(node.data.enterFlow); }",
         "leaf entropy term: enter flow instead of node flow",
     ),
     Mutant(
         "M7",
         MAPEQ,
-        "  moduleFlowData[newModule].exitFlow -= deltaEnterExitNewModule;\n",
-        "  moduleFlowData[newModule].exitFlow += deltaEnterExitNewModule;\n",
+        "  newModule.exitFlow -= deltaEnterExitNewModule;\n",
+        "  newModule.exitFlow += deltaEnterExitNewModule;\n",
         "move update: flip the sign of the new module's exit flow change",
     ),
     # MemMapEquation
     Mutant(
         "Mem1",
         MEM,
-        "  }\n  indexLength -= infomath::plogp(parentExit / totalParentFlow);\n",
-        "  }\n",
+        "(node.sumFlowFromM2Node / totalParentFlow); });\n  indexLength -= infomath::plogp(parentExit / totalParentFlow);\n",
+        "(node.sumFlowFromM2Node / totalParentFlow); });\n",
         "leaf module codebook: drop the exit codeword",
     ),
     Mutant(
@@ -158,73 +161,73 @@ MUTANTS = [
     Mutant(
         "Meta2",
         META,
-        "metaCollection.add(node.metaData()[0], weightByFlow ? node.data.flow : m_unweightedNodeFlow);",
-        "metaCollection.add(node.metaData()[0], m_unweightedNodeFlow);",
-        "leaf module meta entropy: always unweighted",
+        "collection.add(static_cast<unsigned int>(node.metaData()[0]), weightByFlow ? node.data.flow : m_unweightedNodeFlow);",
+        "collection.add(static_cast<unsigned int>(node.metaData()[0]), m_unweightedNodeFlow);",
+        "meta data of a node: always unweighted",
     ),
     Mutant(
         "Meta3",
         META,
-        "  deltaMetaL += getCurrentModuleMetaCodelength(newModuleIndex, current, 1);\n",
-        "  deltaMetaL += getCurrentModuleMetaCodelength(newModuleIndex, current, 0);\n",
+        "return oldModuleCodelengthWithoutNode + calcModuleCodelengthWith(newModule, current, 1)\n",
+        "return oldModuleCodelengthWithoutNode + m_moduleMeta[newModule].codelength\n",
         "move delta: new module's meta entropy without the moved node",
     ),
-    # FlowCalculator
+    # Flow models
     Mutant(
         "F1",
         FLOW,
-        "    if (link.source != link.target) {\n      link.flow *= 2;\n",
-        "    if (link.source != link.target) {\n      link.flow *= 1;\n",
+        "      if (link.source != link.target) {\n        link.flow *= 2;\n",
+        "      if (link.source != link.target) {\n        link.flow *= 1;\n",
         "undirected link flow: count one direction only",
     ),
     Mutant(
         "F2",
-        FLOW,
-        "auto toNode = config.recordedTeleportation ? link.target : link.source;\n      nodeTeleportWeights[toNode] += link.flow / sumLinkWeight;\n    }\n  }\n\n  // Normalize link weights with respect to its source nodes total out-link weight;\n  for (auto& link : flowLinks) {\n    if (sumLinkOutWeight[link.source] > 0) {\n      link.flow /= sumLinkOutWeight[link.source];\n    }\n  }\n\n  std::vector<double> nodeFlowTmp(numNodes, 0.0);\n  double danglingRank;\n\n  // Calculate PageRank",
-        "auto toNode = config.recordedTeleportation ? link.source : link.target;\n      nodeTeleportWeights[toNode] += link.flow / sumLinkWeight;\n    }\n  }\n\n  // Normalize link weights with respect to its source nodes total out-link weight;\n  for (auto& link : flowLinks) {\n    if (sumLinkOutWeight[link.source] > 0) {\n      link.flow /= sumLinkOutWeight[link.source];\n    }\n  }\n\n  std::vector<double> nodeFlowTmp(numNodes, 0.0);\n  double danglingRank;\n\n  // Calculate PageRank",
+        FLOW_DIRECTED,
+        "links.addValues(data.nodeTeleportWeights, config.recordedTeleportation);",
+        "links.addValues(data.nodeTeleportWeights, !config.recordedTeleportation);",
         "directed teleportation to links: swap link source and target",
     ),
     Mutant(
         "F3",
-        FLOW,
-        "    const auto teleportationFlow = alpha + beta * danglingRank;\n    for (unsigned int i = 0; i < numNodes; ++i) {",
-        "    const auto teleportationFlow = alpha + danglingRank;\n    for (unsigned int i = 0; i < numNodes; ++i) {",
+        FLOW_DIRECTED,
+        "        const auto teleportationFlow = alpha + beta * danglingRank;\n",
+        "        const auto teleportationFlow = alpha + danglingRank;\n",
         "directed PageRank: dangling flow teleports without beta",
     ),
     Mutant(
         "F4",
-        FLOW,
-        "    sumNodeRank = 1.0 - danglingRank;\n    nodeFlow.assign(numNodes, 0.0);",
-        "    sumNodeRank = 1.0;\n    nodeFlow.assign(numNodes, 0.0);",
+        FLOW_DIRECTED,
+        "        sumNodeRank = 1.0 - danglingRank;\n        data.nodeFlow.assign(data.numNodes, 0.0);",
+        "        sumNodeRank = 1.0;\n        data.nodeFlow.assign(data.numNodes, 0.0);",
         "unrecorded teleportation: do not renormalize the last step",
     ),
     Mutant(
         "F5",
         FLOW,
-        "link.flow *= nodeFlowSteadyState[link.source] / sumLinkOutWeight[link.source] / sumNodeFlow;",
-        "link.flow *= nodeFlowSteadyState[link.source] / sumLinkOutWeight[link.source];",
+        "link.flow *= nodeFlowSteadyState[link.source] / data.sumLinkOutWeight[link.source] / sumNodeFlow;",
+        "link.flow *= nodeFlowSteadyState[link.source] / data.sumLinkOutWeight[link.source];",
         "undirdir/outdirdir link flow: drop the normalization",
     ),
     Mutant(
         "F6",
-        FLOW,
-        "exitFlow[sourceIndex] += alpha * node.flow * (1.0 - node.weight);",
-        "exitFlow[sourceIndex] += alpha * node.flow;",
+        FLOW_OUTPUT,
+        "data.exitFlow[nodeIndex] = node.teleFlow * (1.0 - node.teleportWeight);",
+        "data.exitFlow[nodeIndex] = node.teleFlow;",
         "recorded teleportation: count self-teleportation as exit flow",
     ),
     Mutant(
         "F7",
-        FLOW,
-        "unsigned int norm = config.isUndirectedFlow() ? 2 : 1;",
-        "unsigned int norm = 1;",
-        "leaf enter/exit flow: remove an undirected self-link twice",
+        FLOW_OUTPUT,
+        "if (srcIdx == targetIdx)",
+        "if (false)",
+        "leaf enter/exit flow: count a self-link",
     ),
     Mutant(
         "F8",
-        FLOW,
-        "enterFlow[sourceIndex] += (sumTeleFlow - node.teleFlow) * node.weight;",
-        "enterFlow[sourceIndex] += sumTeleFlow * node.weight;",
-        "regularized leaf enter flow: count self-teleportation",
+        FLOW_OUTPUT,
+        "data.enterFlow[nodeIndex] = (sumTeleFlow - node.teleFlow) * node.teleportWeight;",
+        "data.enterFlow[nodeIndex] = sumTeleFlow * node.teleportWeight;",
+        "recorded teleportation: count self-teleportation as enter flow",
     ),
 ]
 

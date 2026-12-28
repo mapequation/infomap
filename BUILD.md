@@ -39,16 +39,15 @@ Build the C++ binary from the repository root:
 make build-native
 ```
 
-On macOS with Homebrew `libomp`, use:
+The build writes the compiled binary to `./Infomap`. It needs Python 3 for
+`scripts/build_config.py`, which decides the compile and link flags.
 
-```bash
-PATH="/opt/homebrew/bin:$PATH" \
-CXXFLAGS="-I/opt/homebrew/opt/libomp/include" \
-LDFLAGS="-L/opt/homebrew/opt/libomp/lib" \
-make build-native
-```
+On macOS, OpenMP comes from Homebrew (`brew install libomp`). The build asks
+`brew` where it is, so `brew` has to be on `PATH`.
 
-The build writes the compiled binary to `./Infomap`.
+`make build-lib` builds the static library `lib/libInfomap.a` and copies the
+public headers to `include/`. `make test-cpp-examples` compiles the programs in
+`examples/cpp/minimal/` against these and runs them.
 
 ## C++ development
 
@@ -129,13 +128,7 @@ FEATURES=regularized-multilayer make build-python
 FEATURES=regularized-multilayer make dev-python-install
 ```
 
-`scripts/build_config.py` defines the feature names. Enable the existing SIMD
-log optimization with the feature `simd-log`:
-
-```bash
-make build-native NATIVE_ARCH=1 FEATURES=simd-log
-cmake -S . -B build/cmake-simd -DINFOMAP_NATIVE_ARCH=ON -DINFOMAP_FEATURES=simd-log
-```
+`scripts/build_config.py` defines the feature names.
 
 For the maintained CMake-based native test target, pass feature names through
 `TEST_CMAKE_ARGS`:
@@ -162,33 +155,25 @@ feature names, compile definitions, dependencies, and conflicts.
 `make build-native`. Native and Python builds stay aligned unless you pass
 extra flags explicitly with `CPPFLAGS`, `CXXFLAGS`, or `LDFLAGS`.
 
-Building the Python package requires Python packaging tooling. The normal
-build uses the tracked SWIG artifacts committed under `interfaces/python/`;
-you need SWIG 4.4.1 only when you refresh those tracked wrapper outputs.
-Docs builds and doctest verification need Sphinx.
-
-On macOS with Homebrew:
+The build uses the SWIG wrapper files tracked in the repository. You need SWIG
+4.5.1 (`brew install swig` on macOS) only to refresh them after a change to
+`interfaces/swig/`. SWIG does not read the headers in `src/`: a C++ function
+reaches the packages only when an interface file declares it.
 
 ```bash
-brew install sphinx-doc libomp
-# Optional, only if regenerating SWIG outputs:
-brew install swig
+make build-python-swig
+make test-python-swig-freshness
 ```
 
-Install development dependencies, build the extension, then run the full Python
-verification path:
+In a virtual environment, install the package with its development dependencies
+and run the full Python verification path:
 
 ```bash
-python -m pip install -e '.[test,docs,examples,release]'
-
-PATH="/opt/homebrew/bin:$PATH" \
-CXXFLAGS="-I/opt/homebrew/opt/libomp/include" \
-LDFLAGS="-L/opt/homebrew/opt/libomp/lib" \
-make build-python
-
 make dev-python-install
 make test-python
 ```
+
+`make build-python` builds a wheel.
 
 Run `make dev-python-install` again after you change C++ extension sources,
 SWIG interfaces, or tracked SWIG outputs. Local tests import the installed
@@ -207,6 +192,16 @@ the broader Python version matrix, doctests, examples, and release smoke checks
 for `master`, release, prerelease, and manual workflow runs. Release and
 prerelease workflows still build the Python sdist and platform wheels.
 
+The extension builds against the limited API of the lowest supported Python,
+the floor in `requires-python`, so it is an abi3 extension: one wheel per
+platform serves every supported Python version. The file is named
+`_infomap.abi3.so` (`_infomap.pyd` on Windows) whichever Python builds it,
+because that is the name all of them import. An interpreter prefers an
+extension tagged for its own version, so the build removes such a
+version-tagged `_infomap` beside the abi3 one it produces. Free-threaded
+CPython cannot load abi3 extensions and gets an extension built for its own
+version.
+
 To build the Python extension in debug mode, pass the same mode override:
 
 ```bash
@@ -219,6 +214,10 @@ Build source and wheel distributions locally when needed:
 make release-python-dist
 ```
 
+The macOS wheels that CI builds use `MACOSX_DEPLOYMENT_TARGET=15.0`. If you need
+broader compatibility than the published wheel provides, verify that policy
+before you change the release pipeline.
+
 ## R package
 
 `make build-r` builds an R source tarball of the `infomap` R package
@@ -226,7 +225,7 @@ under `interfaces/R/infomap/`. The package wraps the same C++ core via
 SWIG-generated R bindings tracked in `interfaces/R/generated/`.
 
 Building the R package requires R, Python 3 (for the staging script),
-and a C++ toolchain. You need SWIG 4.4.1 only when you refresh the
+and a C++ toolchain. You need SWIG 4.5.1 only when you refresh the
 tracked SWIG outputs.
 
 On macOS with Homebrew:
@@ -260,13 +259,16 @@ make build-r-swig
 make test-r-swig-freshness
 ```
 
-Regenerate the package's roxygen-managed Rd and NAMESPACE after
-changing `R/Infomap.R`:
+Regenerate the man pages and `NAMESPACE` after changing a roxygen comment
+under `interfaces/R/infomap/R/`:
 
 ```bash
-R CMD INSTALL --with-keep.source build/R/infomap
-Rscript -e 'roxygen2::roxygenise("interfaces/R/infomap")'
+make build-r-man
+make test-r-man-freshness
 ```
+
+The core sources are C++14 (`CXX_STANDARD` in `scripts/build_config.py`),
+because igraph vendors `src/` and compiles it as C++14.
 
 The R skeleton declares C++17 (`SystemRequirements: C++17`,
 `CXX_STD = CXX17`). This lets R's build system provide the standard flag
@@ -317,33 +319,19 @@ The main package exports `@mapequation/infomap/react`.
 
 ## Documentation
 
-Building the Python package requires Python packaging tooling and Sphinx.
-Only SWIG maintainer tasks such as regenerating tracked wrapper outputs require
-SWIG itself.
-
 The Python docs source lives under `interfaces/python/source/`.
 `README.rst` provides the landing-page content reused in the generated docs.
 
-On macOS with Homebrew:
+After the Python setup above, which installs Sphinx, build the site with:
 
 ```bash
-brew install sphinx-doc libomp
+make build-docs
 ```
 
-`make build-python` builds a wheel from the repo root using the tracked SWIG
-artifacts under `interfaces/python/generated/` and
-`interfaces/python/src/infomap/_swig.py`. If you need to refresh those
-tracked files, use SWIG 4.4.1 and run:
-
-```bash
-make build-python-swig
-make test-python-swig-freshness
-```
-
-The current automated macOS wheel build in CI/release uses
-`MACOSX_DEPLOYMENT_TARGET=15.0`. If you need broader compatibility than the
-published wheel currently provides, verify that policy before you change the
-release pipeline.
+The build writes the output to `docs/` as untracked build artefacts; do not
+commit them. CI runs `make build-docs` on PRs that touch docs-relevant
+files (see the `docs` job in `.github/workflows/ci.yml`), and the release
+workflow builds and deploys the site to GitHub Pages.
 
 ## Native tests and benchmarks
 
@@ -402,8 +390,8 @@ its corpus is `build/fuzz/corpus-cluster`. Its open bugs are listed in its own
 `isKnownFinding()` and pinned as `should_fail` cases in
 `test/cpp/test_partition.cpp`.
 
-A weekly non-blocking `.github/workflows/fuzz.yml` runs all three targets on
-Linux, and `.github/workflows/fuzz-pr.yml` runs each target for 60 s on PRs
+A nightly non-blocking `.github/workflows/fuzz.yml` runs all three targets on
+Linux for 30 minutes each, and `.github/workflows/fuzz-pr.yml` runs each target for 60 s on PRs
 that touch the code it covers, also non-blocking. The fuzzer writes findings under `build/fuzz/` as `crash-*` /
 `timeout-*` / `leak-*` (`run-crash-*` and `cluster-crash-*` and so on for the
 other targets); reproduce one with:
@@ -435,29 +423,16 @@ stop the report. `llvm-cov` warns about functions with mismatched data; those
 are header functions that the Python extension compiles with other defines.
 `COVERAGE_OPENMP=1` (with `COVERAGE_FUZZ_SECONDS=0`) covers the OpenMP paths.
 
+A weekly non-blocking `.github/workflows/coverage.yml` runs it with
+`COVERAGE_PYTHON=1`, uploads the report as the `coverage-report` artifact, lists
+the files with the most lines not run in the job summary, and fails when the
+share of lines run falls below `LINE_FLOOR` in that file.
+
 ```bash
 make coverage COVERAGE_CXX=/opt/homebrew/opt/llvm/bin/clang++ COVERAGE_CC=/opt/homebrew/opt/llvm/bin/clang
 make coverage COVERAGE_FUZZ_SECONDS=0     # Apple Clang: no libFuzzer
 make coverage COVERAGE_PYTHON=1           # needs setuptools and the test extras
 ```
-
-Build source and wheel distributions locally when needed:
-
-```bash
-make release-python-dist
-```
-
-After the normal Python setup from the section above, build the Sphinx
-site with:
-
-```bash
-make build-docs
-```
-
-The build writes the output to `docs/` as untracked build artefacts; do not
-commit them. CI runs `make build-docs` on PRs that touch docs-relevant
-files (see the `docs` job in `.github/workflows/ci.yml`), and the release
-workflow builds and deploys the site to GitHub Pages.
 
 ## Docker
 

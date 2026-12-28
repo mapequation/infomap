@@ -11,8 +11,8 @@
 #define RANDOM_H_
 
 #include "infomath.h"
+#include "SharedSeedTwister.h"
 
-#include <cstdint>
 #include <memory>
 #include <numeric>
 #include <random>
@@ -21,35 +21,7 @@
 #include <vector>
 
 namespace infomap {
-using RandGen = std::mt19937;
-using StdUniformUIntDistribution = std::uniform_int_distribution<unsigned int>;
-
-class PortableUniformUIntDistribution {
-public:
-  struct param_type {
-    param_type(unsigned int minValue, unsigned int maxValue) : min(minValue), max(maxValue) {}
-
-    unsigned int min;
-    unsigned int max;
-  };
-
-  // Portable unbiased bounded integer mapping, independent of std::uniform_int_distribution internals.
-  unsigned int operator()(RandGen& randGen, const param_type& params)
-  {
-    const auto min = params.min;
-    const auto max = params.max;
-    const std::uint64_t range = static_cast<std::uint64_t>(max) - min + 1u;
-    const std::uint64_t generatorRange = static_cast<std::uint64_t>(RandGen::max()) - RandGen::min() + 1u;
-    const std::uint64_t limit = generatorRange - (generatorRange % range);
-
-    std::uint64_t value = 0;
-    do {
-      value = static_cast<std::uint64_t>(randGen()) - RandGen::min();
-    } while (value >= limit);
-
-    return min + static_cast<unsigned int>(value % range);
-  }
-};
+using RandGen = SharedSeedTwister;
 
 namespace detail {
   // Detects Engine::randInt(min, max) — an engine wrapping a host RNG with its
@@ -70,18 +42,18 @@ namespace detail {
   struct IsUniformBitGenerator<Engine, decltype(void(std::declval<Engine&>()()))> : std::true_type {};
 } // namespace detail
 
-template <typename UniformUIntDistribution>
-class BasicRandom {
-  // Default fast path: the built-in mt19937 + the templated distribution.
-  RandGen m_randGen;
-  UniformUIntDistribution m_uniform;
+class Random {
+  using Distribution = std::uniform_int_distribution<unsigned int>;
 
-  // Optional injected engine for native embedders (e.g. igraph), issue #411.
+  // Default fast path: the built-in mt19937 + the standard distribution.
+  RandGen m_randGen;
+  Distribution m_uniform;
+
+  // Optional injected engine for native embedders (e.g. igraph).
   // Null keeps the default fast path, so default behaviour and results are
   // unchanged. An engine with its own bounded draw (randInt) is used as-is; a
   // plain bit generator is mapped with the standard distribution. Either way
-  // the model is independent of the template distribution and is only
-  // instantiated when setEngine() is actually used.
+  // the model is only instantiated when setEngine() is actually used.
   struct EngineConcept {
     virtual ~EngineConcept() = default;
     virtual std::unique_ptr<EngineConcept> clone() const = 0;
@@ -92,13 +64,13 @@ class BasicRandom {
   template <typename Engine>
   struct EngineModel : EngineConcept {
     Engine engine;
-    StdUniformUIntDistribution uniform;
+    Distribution uniform;
 
     explicit EngineModel(Engine engineValue) : engine(std::move(engineValue)) {}
 
     std::unique_ptr<EngineConcept> clone() const override
     {
-      return std::unique_ptr<EngineConcept>(new EngineModel(*this));
+      return std::make_unique<EngineModel>(*this);
     }
 
     void seed(unsigned int seedValue) override { engine.seed(seedValue); }
@@ -118,25 +90,24 @@ class BasicRandom {
 
     unsigned int randIntImpl(unsigned int min, unsigned int max, std::false_type)
     {
-      return uniform(engine, StdUniformUIntDistribution::param_type(min, max));
+      return uniform(engine, Distribution::param_type(min, max));
     }
   };
 
   std::unique_ptr<EngineConcept> m_customEngine;
 
 public:
-  BasicRandom(unsigned int seed = 123) : m_randGen(seed) {}
+  Random(unsigned int seed = 123) : m_randGen(seed) {}
 
-  // Copyable so InfomapConfig (which holds a Random by value) stays copyable and
-  // the engine propagates to sub-Infomaps; clone the type-erased engine.
-  BasicRandom(const BasicRandom& other)
+  // Copyable so that the engine propagates to sub-searches; clone the type-erased engine.
+  Random(const Random& other)
       : m_randGen(other.m_randGen),
         m_uniform(other.m_uniform),
         m_customEngine(other.m_customEngine ? other.m_customEngine->clone() : nullptr)
   {
   }
 
-  BasicRandom& operator=(const BasicRandom& other)
+  Random& operator=(const Random& other)
   {
     if (this != &other) {
       m_randGen = other.m_randGen;
@@ -146,8 +117,8 @@ public:
     return *this;
   }
 
-  BasicRandom(BasicRandom&&) noexcept = default;
-  BasicRandom& operator=(BasicRandom&&) noexcept = default;
+  Random(Random&&) noexcept = default;
+  Random& operator=(Random&&) noexcept = default;
 
   // Install a seedable RNG engine. Two shapes are accepted: an engine with its
   // own bounded draw (unsigned int randInt(min, max), used as-is so a host
@@ -156,8 +127,8 @@ public:
   // std::uniform_int_distribution (implementation-defined sequence). randInt()
   // wins when both are present. seed(unsigned int) is required either way and
   // may be a no-op when the host owns seeding. Must be copy-constructible
-  // because Random is copied to sub-Infomaps. Native-only; the language
-  // bindings do not expose it (#411).
+  // because Random is copied to sub-searches. Native-only; the language
+  // bindings do not expose it.
   template <typename Engine>
   void setEngine(Engine engine)
   {
@@ -167,8 +138,11 @@ public:
     static_assert(detail::HasBoundedDraw<EngineType>::value || detail::IsUniformBitGenerator<EngineType>::value,
                   "Random::setEngine() requires an engine with either randInt(min, max) "
                   "or a UniformRandomBitGenerator operator()().");
-    m_customEngine.reset(new EngineModel<EngineType>(std::move(engine)));
+    m_customEngine = std::make_unique<EngineModel<EngineType>>(std::move(engine));
   }
+
+  // Whether setEngine() is in effect: such an engine may ignore seed()
+  bool hasCustomEngine() const noexcept { return m_customEngine != nullptr; }
 
   void seed(unsigned int seedValue)
   {
@@ -185,7 +159,7 @@ public:
     // is the common case, and randInt() runs once per optimizer draw.
     if (INFOMAP_UNLIKELY(m_customEngine != nullptr))
       return m_customEngine->randInt(min, max);
-    return m_uniform(m_randGen, typename UniformUIntDistribution::param_type(min, max));
+    return m_uniform(m_randGen, Distribution::param_type(min, max));
   }
 
   /**
@@ -193,16 +167,17 @@ public:
    */
   void getRandomizedIndexVector(std::vector<unsigned int>& randomOrder)
   {
-    unsigned int size = randomOrder.size();
     std::iota(randomOrder.begin(), randomOrder.end(), 0u);
+    shuffle(randomOrder);
+  }
+
+  void shuffle(std::vector<unsigned int>& values)
+  {
+    const auto size = static_cast<unsigned int>(values.size());
     for (unsigned int i = 0; i < size; ++i)
-      std::swap(randomOrder[i], randomOrder[i + randInt(0, size - i - 1)]);
+      std::swap(values[i], values[i + randInt(0, size - i - 1)]);
   }
 };
-
-using StdRandom = BasicRandom<StdUniformUIntDistribution>;
-using PortableRandom = BasicRandom<PortableUniformUIntDistribution>;
-using Random = StdRandom;
 } // namespace infomap
 
 #endif // RANDOM_H_

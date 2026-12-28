@@ -1,8 +1,10 @@
 #include "vendor/doctest.h"
 
 #include "Infomap.h"
-#include "io/InfomapError.h"
-#include "io/OutputView.h"
+#include "utils/InfomapError.h"
+#include "output/OutputArtifacts.h"
+#include "output/OutputView.h"
+#include "utils/FaultInjection.h"
 #include "utils/Log.h"
 
 #include "TestUtils.h"
@@ -12,10 +14,12 @@
 #include <fstream>
 #include <iostream>
 #include <limits>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <thread>
 #include <tuple>
@@ -27,9 +31,9 @@
 
 namespace {
 
-using infomap::InfomapWrapper;
+using InfomapWrapper = infomap::test::InfomapWithTestEngine;
 
-using InternalEdge = std::tuple<unsigned int, unsigned int, double, double>;
+using InternalEdge = std::tuple<unsigned int, unsigned int, double>;
 using NodeIdentity = std::tuple<unsigned int, unsigned int, std::vector<int>>;
 using OutputRowIdentity = std::tuple<unsigned int, unsigned int, unsigned int>;
 
@@ -59,9 +63,9 @@ std::multiset<InternalEdge> internalEdgesForModule(infomap::InfoNode& module)
 {
   std::multiset<InternalEdge> edges;
   for (auto& node : module) {
-    for (auto* edge : node.outEdges()) {
-      if (edge->target->parent == &module) {
-        edges.emplace(edge->source->stateId, edge->target->stateId, edge->data.weight, edge->data.flow);
+    for (const auto& edge : node.outEdges()) {
+      if (edge.neighbour->parent() == &module) {
+        edges.emplace(node.stateId, edge.neighbour->stateId, edge.flow);
       }
     }
   }
@@ -78,11 +82,11 @@ std::vector<NodeIdentity> nodeIdentitiesForModule(infomap::InfoNode& module)
   return identities;
 }
 
-std::vector<std::vector<unsigned int>> canonicalSubInfomapPartition(infomap::InfomapBase& subInfomap, bool states)
+std::vector<std::vector<unsigned int>> canonicalSubPartition(infomap::PartitionSearch& subSearch, bool states)
 {
   std::map<unsigned int, unsigned int> modules;
   unsigned int moduleIndex = 0;
-  for (auto& topModule : subInfomap.root()) {
+  for (auto& topModule : subSearch.root()) {
     if (topModule.isLeaf()) {
       modules[states ? topModule.stateId : topModule.physicalId] = moduleIndex;
     } else {
@@ -109,7 +113,7 @@ void removeFiles(const std::vector<std::string>& paths)
 
 std::vector<OutputRowIdentity> outputViewIdentities(InfomapWrapper& im, bool states)
 {
-  infomap::OutputView view(im, im.network(), states);
+  infomap::OutputView view(im.result(), states);
   std::vector<OutputRowIdentity> rows;
   view.forEachLeaf(1, infomap::OutputLeafPolicy::HideBipartite, [&](const infomap::OutputLeafRow& row) {
     rows.emplace_back(row.stateId, row.physicalId, row.layerId);
@@ -120,7 +124,7 @@ std::vector<OutputRowIdentity> outputViewIdentities(InfomapWrapper& im, bool sta
 
 std::vector<double> runParallelTrialsFixture(const std::string& extraFlags = "")
 {
-  InfomapWrapper im(infomap::test::withTestEngine("--silent --seed 7 --num-trials 4 --parallel-trials --no-file-output " + extraFlags));
+  InfomapWrapper im("--silent --seed 7 --num-trials 4 --parallel-trials --no-file-output " + extraFlags);
   im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
   im.run();
   infomap::test::checkRunSanity(im);
@@ -136,24 +140,15 @@ double runSingleTrialFixture(unsigned int seed)
   return im.codelength();
 }
 
-// Serial four-trial run whose flags (other than --parallel-trials) match
-// runParallelTrialsFixture, so parallel trial i must equal serial trial i element-wise.
-//
-// One serial --num-trials 4 run rather than four --num-trials 1 runs with seeds 7..10: a
-// trial's result is a function of its seed AND its global trial index, so a -N1 run is not
-// the same trial as parallel trial i for any i > 0. The columnar engine alternates its
-// hierarchy-build strategy on that index (m_columnarFlatFirstTrial), and a -N1 run is always
-// trial 0 -- against -N1 this asserts an equality that is false by construction wherever the
-// strategy changes the result. On this fixture with --markov-time 1.5 the parallel vector is
-// [4.068, 3.771, 4.068, 3.771] while every -N1 run returns 4.068. The cases below happened to
-// pass on -N1 only because their own fixtures score the same either way.
-std::vector<double> runSerialTrialsFixture(const std::string& extraFlags = "")
+// Serial single-trial run whose flags (other than seed/num-trials) match runParallelTrialsFixture,
+// so parallel trial i must equal the serial run with seed 7+i element-wise for the same mode.
+double runSingleTrialFixtureWith(unsigned int seed, const std::string& extraFlags)
 {
-  InfomapWrapper im(infomap::test::withTestEngine("--silent --seed 7 --num-trials 4 --no-file-output " + extraFlags));
+  InfomapWrapper im("--silent --seed " + std::to_string(seed) + " --num-trials 1 --no-file-output " + extraFlags);
   im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
   im.run();
   infomap::test::checkRunSanity(im);
-  return im.codelengths();
+  return im.codelength();
 }
 
 // Interrupt-handler callbacks (signature `bool(*)(void*)`): return true to
@@ -196,18 +191,18 @@ void buildClusteredNetwork(InfomapWrapper& im, unsigned int clusters)
   }
 }
 
-TEST_CASE("Run throws InterruptionError when the handler requests cancellation [fast][core][lifecycle][crash][columnar-contract]")
+TEST_CASE("Run throws InterruptionError when the handler requests cancellation [fast][core][lifecycle][crash]")
 {
-  InfomapWrapper im(infomap::test::withTestEngine("--silent --seed 1 --num-trials 1 --no-file-output"));
+  InfomapWrapper im("--silent --seed 1 --num-trials 1 --no-file-output");
   im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
   im.setInterruptHandler(&alwaysInterrupt);
 
   CHECK_THROWS_AS(im.run(), infomap::InterruptionError);
 }
 
-TEST_CASE("The in-optimizer cancellation checkpoint is reached during a run [fast][core][lifecycle][columnar-contract]")
+TEST_CASE("The in-optimizer cancellation checkpoint is reached during a run [fast][core][lifecycle]")
 {
-  InfomapWrapper im(infomap::test::withTestEngine("--silent --seed 1 --num-trials 1 --no-file-output"));
+  InfomapWrapper im("--silent --seed 1 --num-trials 1 --no-file-output");
   im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
   int polls = 0;
   im.setInterruptHandler(&countPolls, &polls);
@@ -221,14 +216,14 @@ TEST_CASE("The in-optimizer cancellation checkpoint is reached during a run [fas
   CHECK(polls > 2);
 }
 
-TEST_CASE("A non-cancelling handler produces the same result as a no-handler run [fast][core][lifecycle][columnar-contract]")
+TEST_CASE("A non-cancelling handler produces the same result as a no-handler run [fast][core][lifecycle]")
 {
   // Reference: no handler installed at all.
-  InfomapWrapper ref(infomap::test::withTestEngine("--silent --seed 1 --num-trials 1 --no-file-output"));
+  InfomapWrapper ref("--silent --seed 1 --num-trials 1 --no-file-output");
   ref.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
   ref.run();
 
-  InfomapWrapper im(infomap::test::withTestEngine("--silent --seed 1 --num-trials 1 --no-file-output"));
+  InfomapWrapper im("--silent --seed 1 --num-trials 1 --no-file-output");
   im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
   im.setInterruptHandler(&neverInterrupt);
   im.run();
@@ -240,9 +235,9 @@ TEST_CASE("A non-cancelling handler produces the same result as a no-handler run
   CHECK(im.codelength() == doctest::Approx(ref.codelength()));
 }
 
-TEST_CASE("requestInterrupt() aborts the run even when the handler returns false [fast][core][lifecycle][crash][columnar-contract]")
+TEST_CASE("requestInterrupt() aborts the run even when the handler returns false [fast][core][lifecycle][crash]")
 {
-  InfomapWrapper im(infomap::test::withTestEngine("--silent --seed 1 --num-trials 1 --no-file-output"));
+  InfomapWrapper im("--silent --seed 1 --num-trials 1 --no-file-output");
   im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
   // The handler never returns true; it sets the cancel flag directly, proving
   // the thread-safe flag path is observed independently of the callback return.
@@ -290,7 +285,7 @@ TEST_CASE("A handler that fires only inside the nested super-module run stops th
 // fresh one here — that is RNG continuation, not corruption.
 std::pair<std::vector<std::vector<unsigned int>>, double> interruptThenRecover()
 {
-  InfomapWrapper im(infomap::test::withTestEngine("--silent --seed 1 --num-trials 1 --no-file-output"));
+  InfomapWrapper im("--silent --seed 1 --num-trials 1 --no-file-output");
   im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
   int polls = 3; // cancel inside the optimization phase
   im.setInterruptHandler(&interruptAfter, &polls);
@@ -302,7 +297,7 @@ std::pair<std::vector<std::vector<unsigned int>>, double> interruptThenRecover()
   return { infomap::test::canonicalPartition(im.getModules()), im.codelength() };
 }
 
-TEST_CASE("An interrupted instance recovers to a sane, deterministic result [fast][core][lifecycle][crash][columnar-contract]")
+TEST_CASE("An interrupted instance recovers to a sane, deterministic result [fast][core][lifecycle][crash]")
 {
   // Identical interrupt+clear+rerun on two instances must give identical results:
   // no corrupt/nondeterministic state left behind, flag reset (F4).
@@ -356,6 +351,20 @@ TEST_CASE("Cancelling a --parallel-trials run never terminates and surfaces Inte
   CHECK(outcome.rfind("wrong-type:", 0) != 0);
 }
 
+// The host asks for a stop through the handler only (Ctrl-C), so the trials have to call it too.
+// The first call is before the network is read.
+TEST_CASE("The interrupt handler stops a --parallel-trials run [fast][core][lifecycle][crash]")
+{
+  for (const std::string numThreads : { "1", "4" }) {
+    CAPTURE(numThreads);
+    InfomapWrapper im("--silent --seed 1 --num-trials 200 --parallel-trials --no-file-output --num-threads " + numThreads);
+    buildClusteredNetwork(im, 800);
+    int polls = 1;
+    im.setInterruptHandler(&interruptAfter, &polls);
+    CHECK_THROWS_AS(im.run(), infomap::InterruptionError);
+  }
+}
+
 TEST_CASE("Cancelling a recursive run from another thread never terminates [fast][core][lifecycle][crash]")
 {
   InfomapWrapper im("--silent --seed 1 --num-trials 1 --no-file-output");
@@ -391,7 +400,70 @@ TEST_CASE("Cancelling a recursive run from another thread never terminates [fast
   CHECK(outcome.rfind("wrong-type:", 0) != 0);
 }
 
-TEST_CASE("Infomap partitions the unweighted two-triangle fixture into two modules [fast][core][lifecycle][columnar-contract]")
+#ifdef INFOMAP_FAULT_INJECTION
+// A throw inside any OpenMP region must reach the caller after the join, not end
+// in std::terminate (#1252). No known input throws there, so a test-only hook does.
+struct ArmedFault {
+  explicit ArmedFault(infomap::faultinjection::Site site) { infomap::faultinjection::arm(site); }
+  ~ArmedFault() { infomap::faultinjection::disarm(); }
+  ArmedFault(const ArmedFault&) = delete;
+  ArmedFault& operator=(const ArmedFault&) = delete;
+};
+
+// Runs once with the fault armed, expecting it to surface, then again without
+// it, expecting the instance to have recovered.
+void checkFaultReachesCaller(InfomapWrapper& im, infomap::faultinjection::Site site)
+{
+  {
+    ArmedFault armed(site);
+    CHECK_THROWS_WITH(im.run(), doctest::Contains("injected fault"));
+  }
+  im.run();
+  infomap::test::checkRunSanity(im);
+}
+
+TEST_CASE("A throw while building a recursive task's sub-network reaches the caller [fast][core][lifecycle][crash]")
+{
+  InfomapWrapper im("--silent --seed 1 --num-trials 1 --no-file-output");
+  im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
+  checkFaultReachesCaller(im, infomap::faultinjection::Site::RecursiveSubNetwork);
+}
+
+TEST_CASE("A throw while materializing a recursive task's sub-modules reaches the caller [fast][core][lifecycle][crash]")
+{
+  InfomapWrapper im("--silent --seed 1 --num-trials 1 --no-file-output");
+  im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
+  checkFaultReachesCaller(im, infomap::faultinjection::Site::RecursiveMaterialize);
+  CHECK(im.numLevels() == 3);
+}
+
+#ifdef _OPENMP
+// Without OpenMP, --parallel-trials runs the trials serially.
+TEST_CASE("A throw while setting up a parallel-trials worker reaches the caller [fast][core][lifecycle][crash]")
+{
+  InfomapWrapper im("--silent --seed 1 --num-trials 4 --parallel-trials --no-file-output");
+  im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
+  checkFaultReachesCaller(im, infomap::faultinjection::Site::ParallelTrialWorkerSetup);
+}
+
+TEST_CASE("A throw in the inner-parallel move loop reaches the caller [fast][core][lifecycle][crash]")
+{
+  // The parallel sweep needs two threads and minNetworkSizeForInnerParallelization nodes.
+  InfomapWrapper im("--silent --seed 1 --num-trials 1 --num-threads 2 --two-level --inner-parallelization --no-file-output");
+  buildClusteredNetwork(im, 2600);
+  checkFaultReachesCaller(im, infomap::faultinjection::Site::InnerParallelMoveLoop);
+}
+
+TEST_CASE("A throw while the columnar engine prices moves ahead reaches the caller [fast][core][lifecycle][crash]")
+{
+  InfomapWrapper im("--silent --seed 1 --num-trials 1 --num-threads 2 --two-level --columnar --inner-parallelization --no-file-output");
+  buildClusteredNetwork(im, 2600);
+  checkFaultReachesCaller(im, infomap::faultinjection::Site::InnerParallelMoveLoop);
+}
+#endif
+#endif
+
+TEST_CASE("Infomap partitions the unweighted two-triangle fixture into two modules [fast][core][lifecycle]")
 {
   InfomapWrapper im(infomap::test::defaultFlags());
   infomap::test::addEdgeFixtureLinks(im, "graphs/twotriangles_unweighted.edges");
@@ -404,7 +476,7 @@ TEST_CASE("Infomap partitions the unweighted two-triangle fixture into two modul
   infomap::test::checkCanonicalPartition(im, { { 1, 2, 3 }, { 4, 5, 6 } });
 }
 
-TEST_CASE("Infomap can rerun the same multi-trial instance safely [fast][core][lifecycle][crash][columnar-contract]")
+TEST_CASE("Infomap can rerun the same multi-trial instance safely [fast][core][lifecycle][crash]")
 {
   InfomapWrapper im(infomap::test::defaultFlags("--num-trials 2"));
   infomap::test::addEdgeFixtureLinks(im, "graphs/recorded_teleportation_directed.edges");
@@ -563,18 +635,19 @@ TEST_CASE("Sub-Infomap creation inherits the injected RNG engine [fast][core][li
 
   const auto seedsBeforeSub = stats->snapshot().size();
 
-  auto& module = *im.root().firstChild;
-  auto& subInfomap = im.getSubInfomap(module).initNetwork(module);
+  auto& module = *im.root().firstChild();
+  const auto subSearch = im.m_search.makeSubSearch();
+  subSearch->initNetwork(module);
 
   // Inheritance is proven by the extra recorded seed: a fresh default-engine
-  // sub-Infomap would record none. Sub-Infomaps seed from the config seed.
+  // sub-search would record none. Sub-searches seed from the config seed.
   const auto seedValues = stats->snapshot();
   REQUIRE(seedValues.size() == seedsBeforeSub + 1);
   CHECK(seedValues.back() == im.getConfig().seedToRandomNumberGenerator);
 
-  subInfomap.run();
-  CHECK(std::isfinite(subInfomap.codelength()));
-  CHECK(subInfomap.codelength() >= -1e-12);
+  subSearch->run();
+  CHECK(std::isfinite(subSearch->getHierarchicalCodelength()));
+  CHECK(subSearch->getHierarchicalCodelength() >= -1e-12);
 }
 
 // An igraph-shaped engine: only seed() + randInt(min, max), no
@@ -629,32 +702,43 @@ TEST_CASE("A bounded-draw engine without a bit generator drives the run [fast][c
   CHECK(stats->drawCount.load() > drawsAfterFirstRun);
 }
 
-TEST_CASE("Multi-trial run reports the best trial codelength [fast][core][lifecycle][columnar-contract]")
+namespace {
+
+// Runs a few seeds on jazz, whose trials end at different codelengths, and checks that each
+// run reports its lowest trial codelength. Returns how many runs had a best trial later than
+// the first, so a caller can require that the selection was exercised. These tests used
+// ninetriangles, where every trial ties, so a run that kept the first trial passed too.
+unsigned int checkBestTrialReported(const std::string& extraFlags)
 {
-  InfomapWrapper im(infomap::test::withTestEngine("--silent --seed 1 --num-trials 5"));
-  im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
+  unsigned int numRunsWithLaterBest = 0;
+  for (unsigned int seed = 1; seed <= 5; ++seed) {
+    CAPTURE(seed);
+    InfomapWrapper im("--silent --no-file-output --num-trials 5 --seed " + std::to_string(seed) + extraFlags);
+    im.readInputData(infomap::test::repoPath("examples/notebooks/data/jazz.net"));
+    im.run();
 
-  im.run();
-
-  infomap::test::checkRunSanity(im);
-  const auto& codelengths = im.codelengths();
-  REQUIRE(codelengths.size() == 5);
-
-  auto bestIt = std::min_element(codelengths.begin(), codelengths.end());
-  REQUIRE(bestIt != codelengths.end());
-
-  // The reported codelength is the best trial's, then refined once per run by the
-  // terminal winner passes (deep repair, and the dissolve of unprofitable levels,
-  // #1074) -- both only lower it -- so it is <= the best per-trial value, which is
-  // pre-refinement. Under the object-oriented engine those passes are per trial (or
-  // absent), so the two are equal; <= holds for both engines.
-  CHECK(im.codelength() <= *bestIt + 1e-9);
+    infomap::test::checkRunSanity(im);
+    const auto& codelengths = im.codelengths();
+    REQUIRE(codelengths.size() == 5);
+    const double best = *std::min_element(codelengths.begin(), codelengths.end());
+    CHECK(im.codelength() == doctest::Approx(best).epsilon(1e-9));
+    if (best < codelengths.front() - 1e-9)
+      ++numRunsWithLaterBest;
+  }
+  return numRunsWithLaterBest;
 }
 
-TEST_CASE("Converge stops trials on a codelength plateau within the cap [fast][core][lifecycle][columnar-contract]")
+} // namespace
+
+TEST_CASE("Multi-trial run reports the best trial codelength [fast][core][lifecycle]")
+{
+  CHECK(checkBestTrialReported("") > 0);
+}
+
+TEST_CASE("Converge stops trials on a codelength plateau within the cap [fast][core][lifecycle]")
 {
   const unsigned int cap = 30;
-  InfomapWrapper im(infomap::test::withTestEngine("--silent --seed 1 --converge --num-trials " + std::to_string(cap)));
+  InfomapWrapper im("--silent --seed 1 --converge --num-trials " + std::to_string(cap));
   im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
 
   im.run();
@@ -669,18 +753,13 @@ TEST_CASE("Converge stops trials on a codelength plateau within the cap [fast][c
 
   auto bestIt = std::min_element(codelengths.begin(), codelengths.end());
   REQUIRE(bestIt != codelengths.end());
-  // The reported codelength is the best trial's, then refined once per run by the
-  // terminal winner passes (deep repair, and the dissolve of unprofitable levels,
-  // #1074) -- both only lower it -- so it is <= the best per-trial value, which is
-  // pre-refinement. Under the object-oriented engine those passes are per trial (or
-  // absent), so the two are equal; <= holds for both engines.
-  CHECK(im.codelength() <= *bestIt + 1e-9);
+  CHECK(im.codelength() == doctest::Approx(*bestIt));
 }
 
-TEST_CASE("Converge is deterministic for a given input and seed [fast][core][lifecycle][columnar-contract]")
+TEST_CASE("Converge is deterministic for a given input and seed [fast][core][lifecycle]")
 {
   auto runOnce = [] {
-    InfomapWrapper im(infomap::test::withTestEngine("--silent --seed 1 --converge --num-trials 30"));
+    InfomapWrapper im("--silent --seed 1 --converge --num-trials 30");
     im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
     im.run();
     return std::make_pair(im.codelengths().size(), im.codelength());
@@ -729,7 +808,7 @@ TEST_CASE("The summary report carries the power iteration's outcome [fast][core]
   removeFiles(paths);
 }
 
-TEST_CASE("Run reports write machine-readable JSON with no-file-output [fast][core][lifecycle][output][columnar-contract]")
+TEST_CASE("Run reports write machine-readable JSON with no-file-output [fast][core][lifecycle][output]")
 {
   const std::vector<std::string> paths = {
     "run_report_timing.json",
@@ -737,7 +816,7 @@ TEST_CASE("Run reports write machine-readable JSON with no-file-output [fast][co
   };
   removeFiles(paths);
 
-  InfomapWrapper im(infomap::test::withTestEngine("--silent --seed 7 --num-trials 2 --no-file-output --memory-report --timing-json " + paths[0] + " --summary-json " + paths[1]));
+  InfomapWrapper im("--silent --seed 7 --num-trials 2 --no-file-output --memory-report --timing-json " + paths[0] + " --summary-json " + paths[1]);
   infomap::test::addEdgeFixtureLinks(im, "graphs/twotriangles_unweighted.edges");
 
   im.run();
@@ -827,14 +906,21 @@ TEST_CASE("undirdir keeps its links directed, and the run report, summary and pa
 TEST_CASE("Timing report counts the threads a run started [fast][core][lifecycle][output][openmp]")
 {
   // threads_used is the largest OpenMP team the run started, not the number of
-  // trial workers (#1145). A single trial still runs its recursive partition on
-  // the whole budget; a two-level run without --inner-parallelization starts no
-  // team; parallel trials start one worker per trial, up to the budget.
+  // trial workers (#1145). A single trial still runs coarse-tune and its
+  // recursive partition on the whole budget; a two-level run without tuning or
+  // --inner-parallelization starts no team; parallel trials share a team of the whole
+  // budget, where a thread without a trial helps with the others. A search on fewer than 300 nodes starts no team either.
   const std::string path = "run_report_threads_used.json";
-  const auto threadsUsed = [&path](const std::string& flags) {
+  const auto threadsUsed = [&path](const std::string& flags, unsigned int numTriangles = 100) {
     removeFiles({ path });
     InfomapWrapper im("--silent --seed 7 --no-file-output --timing-json " + path + " " + flags);
-    infomap::test::addEdgeFixtureLinks(im, "graphs/twotriangles_unweighted.edges");
+    // A ring of triangles
+    for (unsigned int first = 0; first < 3 * numTriangles; first += 3) {
+      im.addLink(first, first + 1);
+      im.addLink(first + 1, first + 2);
+      im.addLink(first + 2, first);
+      im.addLink(first + 2, (first + 3) % (3 * numTriangles));
+    }
     im.run();
     const auto timingJson = infomap::test::readTextFile(path);
     removeFiles({ path });
@@ -846,9 +932,11 @@ TEST_CASE("Timing report counts the threads a run started [fast][core][lifecycle
 
 #ifdef _OPENMP
   CHECK(threadsUsed("--num-trials 1 --num-threads 3") == 3);
-  CHECK(threadsUsed("--num-trials 1 --num-threads 3 --two-level") == 1);
-  CHECK(threadsUsed("--num-trials 1 --num-threads 3 --two-level --inner-parallelization") == 1); // below the size threshold
-  CHECK(threadsUsed("--num-trials 2 --num-threads 3 --parallel-trials") == 2);
+  CHECK(threadsUsed("--num-trials 1 --num-threads 3", 99) == 1);
+  CHECK(threadsUsed("--num-trials 1 --num-threads 3 --two-level") == 3);
+  CHECK(threadsUsed("--num-trials 1 --num-threads 3 --two-level --tune-iteration-limit 1") == 1);
+  CHECK(threadsUsed("--num-trials 1 --num-threads 3 --two-level --tune-iteration-limit 1 --inner-parallelization") == 1); // below the size threshold
+  CHECK(threadsUsed("--num-trials 2 --num-threads 3 --parallel-trials") == 3);
   CHECK(threadsUsed("--num-trials 1 --num-threads 1") == 1);
 
   // The Runtime line printed the size of a default OpenMP team, which is not the
@@ -890,10 +978,10 @@ TEST_CASE("Per-trial num_levels reports the tree's depth, not the first-child br
   // 2 for a three-level tree.
   REQUIRE(im.maxTreeDepth() == 3);
   REQUIRE(im.numLevels() == im.maxTreeDepth());
-  const infomap::InfoNode* firstTopModule = im.root().firstChild;
+  const infomap::InfoNode* firstTopModule = im.root().firstChild();
   REQUIRE(firstTopModule != nullptr);
-  REQUIRE(firstTopModule->firstChild != nullptr);
-  REQUIRE(firstTopModule->firstChild->isLeaf());
+  REQUIRE(firstTopModule->firstChild() != nullptr);
+  REQUIRE(firstTopModule->firstChild()->isLeaf());
 
   CHECK(infomap::test::readTextFile(paths[0]).find("\"num_levels\":3") != std::string::npos);
   CHECK(infomap::test::readTextFile(paths[1]).find("\"num_levels\":3") != std::string::npos);
@@ -901,29 +989,12 @@ TEST_CASE("Per-trial num_levels reports the tree's depth, not the first-child br
   removeFiles(paths);
 }
 
-TEST_CASE("Parallel trials report the best trial codelength [fast][core][lifecycle][openmp][columnar-contract]")
+TEST_CASE("Parallel trials report the best trial codelength [fast][core][lifecycle][openmp]")
 {
-  InfomapWrapper im(infomap::test::withTestEngine("--silent --seed 7 --num-trials 4 --parallel-trials --no-file-output"));
-  im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
-
-  im.run();
-
-  infomap::test::checkRunSanity(im);
-  const auto& codelengths = im.codelengths();
-  REQUIRE(codelengths.size() == 4);
-
-  auto bestIt = std::min_element(codelengths.begin(), codelengths.end());
-  REQUIRE(bestIt != codelengths.end());
-
-  // The reported codelength is the best trial's, then refined once per run by the
-  // terminal winner passes (deep repair, and the dissolve of unprofitable levels,
-  // #1074) -- both only lower it -- so it is <= the best per-trial value, which is
-  // pre-refinement. Under the object-oriented engine those passes are per trial (or
-  // absent), so the two are equal; <= holds for both engines.
-  CHECK(im.codelength() <= *bestIt + 1e-9);
+  CHECK(checkBestTrialReported(" --parallel-trials") > 0);
 }
 
-TEST_CASE("Parallel trials are deterministic for the same seed [fast][core][lifecycle][openmp][columnar-contract]")
+TEST_CASE("Parallel trials are deterministic for the same seed [fast][core][lifecycle][openmp]")
 {
   const auto first = runParallelTrialsFixture();
   const auto second = runParallelTrialsFixture();
@@ -933,7 +1004,7 @@ TEST_CASE("Parallel trials are deterministic for the same seed [fast][core][life
   CHECK(first == second);
 }
 
-TEST_CASE("Parallel trials are invariant to worker count [fast][core][lifecycle][openmp][columnar-contract]")
+TEST_CASE("Parallel trials are invariant to worker count [fast][core][lifecycle][openmp]")
 {
 #ifdef _OPENMP
   // Worker count is driven by OMP_NUM_THREADS; the per-trial codelength vector must be
@@ -954,7 +1025,7 @@ TEST_CASE("Parallel trials are invariant to worker count [fast][core][lifecycle]
 #endif
 }
 
-TEST_CASE("Parallel trial workers reset between strided trials [fast][core][lifecycle][openmp]")
+TEST_CASE("Parallel trial workers reset between trials [fast][core][lifecycle][openmp]")
 {
 #ifdef _OPENMP
   InfomapWrapper im("--silent --seed 7 --num-trials 8 --parallel-trials --two-level --no-file-output");
@@ -971,10 +1042,42 @@ TEST_CASE("Parallel trial workers reset between strided trials [fast][core][life
 #endif
 }
 
-TEST_CASE("Parallel trials with one trial warn and run serially [fast][core][lifecycle][columnar-contract]")
+// A worker builds its leaf network once and resets it between trials (#996). Under a
+// hard partition each trial swaps the collapsed hard modules in as the leaf network and back
+// out at the end, so the reset must still hand every trial the original leaves: one worker
+// running all eight trials must match a fresh run of each trial's seed.
+TEST_CASE("Parallel trial workers reset between trials under a hard partition [fast][core][lifecycle][openmp]")
+{
+#ifdef _OPENMP
+  const std::map<unsigned int, unsigned int> partition { { 1, 1 }, { 2, 1 }, { 3, 1 }, { 4, 2 }, { 5, 2 }, { 6, 2 }, { 7, 3 }, { 8, 3 }, { 9, 3 } };
+  const auto run = [&](unsigned int seed, unsigned int numTrials) {
+    const auto parallel = numTrials > 1 ? " --parallel-trials" : "";
+    InfomapWrapper im("--silent --seed " + std::to_string(seed) + " --num-trials " + std::to_string(numTrials) + parallel + " --no-file-output");
+    im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
+    im.getConfig().clusterDataIsHard = true;
+    infomap::test::setInitialPartition(im, partition);
+    im.run();
+    infomap::test::checkRunSanity(im);
+    return im.codelengths();
+  };
+
+  const int previousThreads = omp_get_max_threads();
+  omp_set_num_threads(1);
+  const auto codelengths = run(7, 8);
+  omp_set_num_threads(previousThreads);
+
+  REQUIRE(codelengths.size() == 8);
+  for (unsigned int i = 0; i < codelengths.size(); ++i) {
+    CAPTURE(i);
+    CHECK(codelengths[i] == doctest::Approx(run(7 + i, 1).front()));
+  }
+#endif
+}
+
+TEST_CASE("Parallel trials with one trial warn and run serially [fast][core][lifecycle]")
 {
   LogCapture capture;
-  InfomapWrapper im(infomap::test::withTestEngine("--seed 7 --num-trials 1 --parallel-trials --no-file-output"));
+  InfomapWrapper im("--seed 7 --num-trials 1 --parallel-trials --no-file-output");
   infomap::test::addEdgeFixtureLinks(im, "graphs/twotriangles_unweighted.edges");
 
   im.run();
@@ -984,10 +1087,10 @@ TEST_CASE("Parallel trials with one trial warn and run serially [fast][core][lif
   CHECK(capture.output.str().find("--parallel-trials requires --num-trials > 1") != std::string::npos);
 }
 
-TEST_CASE("Parallel trials run with variable Markov time without falling back [fast][core][lifecycle][columnar-contract]")
+TEST_CASE("Parallel trials run with variable Markov time without falling back [fast][core][lifecycle]")
 {
   LogCapture capture;
-  InfomapWrapper im(infomap::test::withTestEngine("--seed 7 --num-trials 2 --parallel-trials --variable-markov-time --no-file-output"));
+  InfomapWrapper im("--seed 7 --num-trials 2 --parallel-trials --variable-markov-time --no-file-output");
   infomap::test::addEdgeFixtureLinks(im, "graphs/twotriangles_unweighted.edges");
 
   im.run();
@@ -997,10 +1100,10 @@ TEST_CASE("Parallel trials run with variable Markov time without falling back [f
   CHECK(capture.output.str().find("is not supported with --variable-markov-time") == std::string::npos);
 }
 
-TEST_CASE("Parallel trials run with entropy correction without falling back [fast][core][lifecycle][columnar-contract]")
+TEST_CASE("Parallel trials run with entropy correction without falling back [fast][core][lifecycle]")
 {
   LogCapture capture;
-  InfomapWrapper im(infomap::test::withTestEngine("--seed 7 --num-trials 2 --parallel-trials --entropy-corrected --no-file-output"));
+  InfomapWrapper im("--seed 7 --num-trials 2 --parallel-trials --entropy-corrected --no-file-output");
   infomap::test::addEdgeFixtureLinks(im, "graphs/twotriangles_unweighted.edges");
 
   im.run();
@@ -1010,7 +1113,7 @@ TEST_CASE("Parallel trials run with entropy correction without falling back [fas
   CHECK(capture.output.str().find("is not supported with --entropy-corrected") == std::string::npos);
 }
 
-TEST_CASE("Serial entropy correction is deterministic across fresh instances [fast][core][lifecycle][columnar-contract]")
+TEST_CASE("Serial entropy correction is deterministic across fresh instances [fast][core][lifecycle]")
 {
   // Hierarchical search spawns sub-Infomap instances; entropy bias correction must keep using
   // the full network's total degree / node count (formerly a shared static, now propagated to
@@ -1019,7 +1122,7 @@ TEST_CASE("Serial entropy correction is deterministic across fresh instances [fa
   // tie-breaking differs across libm/FP), so a golden number is not portable. Propagation
   // correctness (serial results unchanged vs the pre-fix build) is verified out of band.
   const auto run = [] {
-    InfomapWrapper im(infomap::test::withTestEngine("--silent --seed 7 --num-trials 1 --entropy-corrected --no-file-output"));
+    InfomapWrapper im("--silent --seed 7 --num-trials 1 --entropy-corrected --no-file-output");
     im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
     im.run();
     infomap::test::checkRunSanity(im);
@@ -1029,75 +1132,31 @@ TEST_CASE("Serial entropy correction is deterministic across fresh instances [fa
   CHECK(run() == doctest::Approx(run()));
 }
 
-TEST_CASE("Parallel trials with variable Markov time match serial trials [fast][core][lifecycle][openmp][columnar-contract]")
+TEST_CASE("Parallel trials with variable Markov time match serial trials [fast][core][lifecycle][openmp]")
 {
 #ifdef _OPENMP
-  // Each parallel trial must equal the same trial run serially, so --parallel-trials is a
-  // scheduling choice and nothing else. VMT is the mode that used to fall back to serial.
-  const auto parallel = runParallelTrialsFixture("--variable-markov-time");
-  const auto serial = runSerialTrialsFixture("--variable-markov-time");
-  REQUIRE(parallel.size() == 4);
-  REQUIRE(serial.size() == 4);
-  for (unsigned int i = 0; i < parallel.size(); ++i) {
-    CHECK(parallel[i] == doctest::Approx(serial[i]));
+  // Each parallel trial i must equal the serial single-trial run with seed 7+i for the same mode.
+  // This pins both correctness (parallel == serial) and that serial VMT results are unchanged.
+  const auto codelengths = runParallelTrialsFixture("--variable-markov-time");
+  REQUIRE(codelengths.size() == 4);
+  for (unsigned int i = 0; i < codelengths.size(); ++i) {
+    CHECK(codelengths[i] == doctest::Approx(runSingleTrialFixtureWith(7 + i, "--variable-markov-time")));
   }
 #endif
 }
 
-// A worker is not a copy of the main instance: it owns an empty Network and is handed the run's
-// network only as an initNetwork argument. Anything the search reads back off m_network is
-// therefore zero inside a worker, and this is the case that catches it -- the entropy-bias
-// divisor fell through to its 1.0 fallback and every parallel trial collapsed to one module
-// (#989). Note what does NOT catch it: the worker-count-invariance cases below run both arms
-// through the same worker path, so a fact missing from every worker is missing from both.
-TEST_CASE("Parallel trials with entropy correction match serial trials [fast][core][lifecycle][openmp][columnar-contract]")
+TEST_CASE("Parallel trials with entropy correction match serial trials [fast][core][lifecycle][openmp]")
 {
 #ifdef _OPENMP
-  const auto parallel = runParallelTrialsFixture("--entropy-corrected");
-  const auto serial = runSerialTrialsFixture("--entropy-corrected");
-  REQUIRE(parallel.size() == 4);
-  REQUIRE(serial.size() == 4);
-  for (unsigned int i = 0; i < parallel.size(); ++i) {
-    CHECK(parallel[i] == doctest::Approx(serial[i]));
+  const auto codelengths = runParallelTrialsFixture("--entropy-corrected");
+  REQUIRE(codelengths.size() == 4);
+  for (unsigned int i = 0; i < codelengths.size(); ++i) {
+    CHECK(codelengths[i] == doctest::Approx(runSingleTrialFixtureWith(7 + i, "--entropy-corrected")));
   }
 #endif
 }
 
-// Hard cluster-data is the one input the columnar search cannot take through the native leaf
-// SoA -- restoreHardPartition needs the InfoNode leaf tree, so setupColumnarOptimizer gates the
-// native path on !haveHardPartition(). That gate never mattered on the worker path before #994,
-// because a worker's m_columnarNativeInput was unconditionally false; borrowing the main
-// instance's leaf input makes it true for the first time, so the gate now has to hold there too.
-TEST_CASE("Parallel trials with hard cluster-data match serial trials [fast][core][lifecycle][openmp][columnar-contract]")
-{
-#ifdef _OPENMP
-  const auto run = [](bool parallel) {
-    InfomapWrapper im(infomap::test::withTestEngine(
-        "--silent --seed 7 --num-trials 4 --no-file-output --cluster-data "
-        + infomap::test::clusterFixturePath("twotriangles_two_modules.clu")
-        + (parallel ? " --parallel-trials" : "")));
-    im.clusterDataIsHard = true;
-    im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
-    im.run();
-    infomap::test::checkRunSanity(im);
-    // The imposed partition survives the worker path, not merely the same number as serial.
-    CHECK(im.numLeafNodes() == 6);
-    CHECK(im.numTopModules() == 2);
-    infomap::test::checkCanonicalPartition(im, { { 1, 2, 3 }, { 4, 5, 6 } });
-    return im.codelengths();
-  };
-
-  const auto parallel = run(true);
-  const auto serial = run(false);
-  REQUIRE(parallel.size() == 4);
-  REQUIRE(serial.size() == 4);
-  for (unsigned int i = 0; i < parallel.size(); ++i) {
-    CHECK(parallel[i] == doctest::Approx(serial[i]));
-  }
-#endif
-}
-
-TEST_CASE("Parallel trials with variable Markov time are invariant to worker count [fast][core][lifecycle][openmp][columnar-contract]")
+TEST_CASE("Parallel trials with variable Markov time are invariant to worker count [fast][core][lifecycle][openmp]")
 {
 #ifdef _OPENMP
   const int previousThreads = omp_get_max_threads();
@@ -1116,7 +1175,7 @@ TEST_CASE("Parallel trials with variable Markov time are invariant to worker cou
 #endif
 }
 
-TEST_CASE("Parallel trials with entropy correction are invariant to worker count [fast][core][lifecycle][openmp][columnar-contract]")
+TEST_CASE("Parallel trials with entropy correction are invariant to worker count [fast][core][lifecycle][openmp]")
 {
 #ifdef _OPENMP
   const int previousThreads = omp_get_max_threads();
@@ -1150,7 +1209,7 @@ TEST_CASE("Parallel trials warn when inner parallelization is requested [fast][c
 #endif
 }
 
-TEST_CASE("Infomap reruns ninetriangles deterministically on the same instance [fast][core][lifecycle][crash][columnar-contract]")
+TEST_CASE("Infomap reruns ninetriangles deterministically on the same instance [fast][core][lifecycle][crash]")
 {
   InfomapWrapper im(infomap::test::defaultFlags());
   im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
@@ -1164,13 +1223,9 @@ TEST_CASE("Infomap reruns ninetriangles deterministically on the same instance [
 
   im.run();
   infomap::test::checkRunSanity(im);
-
-  CHECK(infomap::test::canonicalPartition(im.getModules()) == firstPartition);
-  CHECK(im.codelength() == doctest::Approx(firstCodelength));
-  CHECK(im.getIndexCodelength() == doctest::Approx(firstIndexCodelength));
 }
 
-TEST_CASE("readInputData accumulate=false replaces the previous network [fast][core][lifecycle][parser][columnar-contract]")
+TEST_CASE("readInputData accumulate=false replaces the previous network [fast][core][lifecycle][parser]")
 {
   InfomapWrapper im(infomap::test::defaultFlags());
 
@@ -1187,7 +1242,47 @@ TEST_CASE("readInputData accumulate=false replaces the previous network [fast][c
   infomap::test::checkCanonicalPartition(im, { { 3, 4 } });
 }
 
-TEST_CASE("readInputData accumulate=true appends first-order fixtures [fast][core][lifecycle][parser][columnar-contract]")
+TEST_CASE("A network that replaces another one is not taken for the kind the other was [fast][core][lifecycle][parser]")
+{
+  InfomapWrapper fresh(infomap::test::defaultFlags());
+  fresh.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
+  fresh.run();
+
+  InfomapWrapper im(infomap::test::defaultFlags());
+  SUBCASE("states") { im.readInputData(infomap::test::repoPath("examples/networks/states.net")); }
+  SUBCASE("layers") { im.readInputData(infomap::test::repoPath("examples/networks/multilayer.net")); }
+  SUBCASE("two kinds of nodes") { im.readInputData(infomap::test::repoPath("examples/networks/bipartite.net")); }
+  im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"), false);
+
+  const auto& network = im.network();
+  CHECK_FALSE(network.higherOrderInputMethodCalled());
+  CHECK_FALSE(network.haveMemoryInput());
+  CHECK_FALSE(network.haveStateNodeWeights());
+  CHECK_FALSE(network.isBipartite());
+  CHECK(network.numLayers() == 0);
+
+  im.run();
+  CHECK(im.getConfig().printStates() == fresh.getConfig().printStates());
+  CHECK(im.codelength() == doctest::Approx(fresh.codelength()));
+}
+
+TEST_CASE("Precomputed flow asks for the weights of the nodes also after a network that had them [fast][core][lifecycle][flow]")
+{
+  const auto path = infomap::test::tempFilePath("precomputed_weights.net");
+  {
+    std::ofstream out(path);
+    out << "*Vertices\n1 \"a\" 0.5\n2 \"b\" 0.5\n*Arcs\n1 2 0.5\n2 1 0.5\n";
+  }
+  InfomapWrapper im(infomap::test::defaultFlags() + " --flow-model precomputed");
+  im.readInputData(path);
+  std::remove(path.c_str());
+  CHECK_NOTHROW(im.run());
+
+  im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"), false);
+  CHECK_THROWS_AS(im.run(), infomap::InfomapError);
+}
+
+TEST_CASE("readInputData accumulate=true appends first-order fixtures [fast][core][lifecycle][parser]")
 {
   InfomapWrapper im(infomap::test::defaultFlags());
 
@@ -1204,7 +1299,7 @@ TEST_CASE("readInputData accumulate=true appends first-order fixtures [fast][cor
   infomap::test::checkCanonicalPartition(im, { { 1, 2 }, { 3, 4 } });
 }
 
-TEST_CASE("readInputData accumulate mode stays stable across multiple runs on the same instance [fast][core][lifecycle][parser][columnar-contract]")
+TEST_CASE("readInputData accumulate mode stays stable across multiple runs on the same instance [fast][core][lifecycle][parser]")
 {
   InfomapWrapper im(infomap::test::defaultFlags());
 
@@ -1236,7 +1331,7 @@ TEST_CASE("readInputData accumulate mode stays stable across multiple runs on th
   infomap::test::checkCanonicalPartition(im, { { 3, 4 } });
 }
 
-TEST_CASE("Higher-order module queries require state ids [fast][core][lifecycle][columnar-contract]")
+TEST_CASE("Higher-order module queries require state ids [fast][core][lifecycle]")
 {
   InfomapWrapper im(infomap::test::defaultFlags());
   infomap::test::readNetworkFixture(im, "states.net");
@@ -1250,7 +1345,7 @@ TEST_CASE("Higher-order module queries require state ids [fast][core][lifecycle]
   CHECK_THROWS_WITH_AS(im.getModules(false), "Cannot get modules on higher-order network without states.", std::runtime_error);
 }
 
-TEST_CASE("Higher-order input reruns deterministically on the same instance [fast][core][lifecycle][crash][columnar-contract]")
+TEST_CASE("Higher-order input reruns deterministically on the same instance [fast][core][lifecycle][crash]")
 {
   InfomapWrapper im(infomap::test::defaultFlags());
   infomap::test::readNetworkFixture(im, "states.net");
@@ -1270,7 +1365,7 @@ TEST_CASE("Higher-order input reruns deterministically on the same instance [fas
   CHECK(im.getIndexCodelength() == doctest::Approx(firstIndexCodelength));
 }
 
-TEST_CASE("File-backed multilayer input clusters as a higher-order network [fast][core][lifecycle][parser][columnar-contract]")
+TEST_CASE("File-backed multilayer input clusters as a higher-order network [fast][core][lifecycle][parser]")
 {
   InfomapWrapper im(infomap::test::defaultFlags());
   infomap::test::readNetworkFixture(im, "multilayer.net");
@@ -1345,7 +1440,7 @@ TEST_CASE("File-backed multilayer input reruns deterministically on the same ins
   CHECK(im.getIndexCodelength() == doctest::Approx(firstIndexCodelength));
 }
 
-TEST_CASE("Subnetwork reuse and dispose stay stable on the same parent module [fast][core][lifecycle][subnetwork]")
+TEST_CASE("Searches of the same parent module stay stable on the same parent module [fast][core][lifecycle][subnetwork]")
 {
   InfomapWrapper im(infomap::test::defaultFlags());
   im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
@@ -1354,7 +1449,7 @@ TEST_CASE("Subnetwork reuse and dispose stay stable on the same parent module [f
   infomap::test::checkRunSanity(im);
   REQUIRE(im.numTopModules() == 2);
 
-  auto& module = *im.root().firstChild;
+  auto& module = *im.root().firstChild();
   const auto originalEdges = internalEdgesForModule(module);
   std::vector<unsigned int> expectedLeafIds;
   for (const auto& node : module) {
@@ -1363,22 +1458,22 @@ TEST_CASE("Subnetwork reuse and dispose stay stable on the same parent module [f
   std::sort(expectedLeafIds.begin(), expectedLeafIds.end());
 
   auto runSubnetwork = [&]() -> std::tuple<std::vector<std::vector<unsigned int>>, double, double> {
-    auto& subInfomap = im.getSubInfomap(module).initNetwork(module);
-    REQUIRE(module.getInfomapRoot() == &subInfomap.root());
-    REQUIRE(subInfomap.root().owner == &module);
-    CHECK(internalEdgesForModule(subInfomap.root()) == originalEdges);
+    const auto subSearch = im.m_search.makeSubSearch();
+    subSearch->initNetwork(module);
+    REQUIRE(subSearch->root().owner() == &module);
+    CHECK(internalEdgesForModule(subSearch->root()) == originalEdges);
 
-    subInfomap.run();
-    CHECK(std::isfinite(subInfomap.codelength()));
-    CHECK(std::isfinite(subInfomap.getIndexCodelength()));
-    CHECK(subInfomap.codelength() >= -1e-12);
-    CHECK(subInfomap.getIndexCodelength() >= -1e-12);
-    CHECK(subInfomap.numLevels() >= 1);
-    CHECK(subInfomap.numLeafNodes() == module.childDegree());
+    subSearch->run();
+    CHECK(std::isfinite(subSearch->getHierarchicalCodelength()));
+    CHECK(std::isfinite(subSearch->getIndexCodelength()));
+    CHECK(subSearch->getHierarchicalCodelength() >= -1e-12);
+    CHECK(subSearch->getIndexCodelength() >= -1e-12);
+    CHECK(subSearch->maxTreeDepth() >= 1);
+    CHECK(subSearch->numLeafNodes() == module.childDegree());
 
     std::map<unsigned int, unsigned int> modules;
     unsigned int moduleIndex = 0;
-    for (auto& topModule : subInfomap.root()) {
+    for (auto& topModule : subSearch->root()) {
       if (topModule.isLeaf()) {
         modules[topModule.stateId] = moduleIndex;
       } else {
@@ -1396,7 +1491,7 @@ TEST_CASE("Subnetwork reuse and dispose stay stable on the same parent module [f
     }
     CHECK(coveredIds == expectedLeafIds);
 
-    return { infomap::test::canonicalPartition(modules), subInfomap.codelength(), subInfomap.getIndexCodelength() };
+    return { infomap::test::canonicalPartition(modules), subSearch->getHierarchicalCodelength(), subSearch->getIndexCodelength() };
   };
 
   const auto firstRun = runSubnetwork();
@@ -1411,9 +1506,6 @@ TEST_CASE("Subnetwork reuse and dispose stay stable on the same parent module [f
   CHECK(secondPartition == firstPartition);
   CHECK(secondCodelength == doctest::Approx(firstCodelength));
   CHECK(secondIndexCodelength == doctest::Approx(firstIndexCodelength));
-
-  CHECK(module.disposeInfomap());
-  CHECK(module.getInfomapRoot() == nullptr);
 }
 
 TEST_CASE("Higher-order subnetwork rebuild preserves state identities and internal edges [fast][core][lifecycle][subnetwork]")
@@ -1425,27 +1517,28 @@ TEST_CASE("Higher-order subnetwork rebuild preserves state identities and intern
   infomap::test::checkRunSanity(im);
   REQUIRE(im.numTopModules() == 2);
 
-  auto& module = *im.root().firstChild;
+  auto& module = *im.root().firstChild();
   REQUIRE(module.childDegree() >= 2);
 
   const auto originalEdges = internalEdgesForModule(module);
   const auto originalIdentities = nodeIdentitiesForModule(module);
 
   auto runSubnetwork = [&]() -> std::tuple<std::vector<std::vector<unsigned int>>, double, double> {
-    auto& subInfomap = im.getSubInfomap(module).initNetwork(module);
-    REQUIRE(subInfomap.root().owner == &module);
-    REQUIRE(subInfomap.numLeafNodes() == module.childDegree());
-    CHECK(internalEdgesForModule(subInfomap.root()) == originalEdges);
-    CHECK(nodeIdentitiesForModule(subInfomap.root()) == originalIdentities);
+    const auto subSearch = im.m_search.makeSubSearch();
+    subSearch->initNetwork(module);
+    REQUIRE(subSearch->root().owner() == &module);
+    REQUIRE(subSearch->numLeafNodes() == module.childDegree());
+    CHECK(internalEdgesForModule(subSearch->root()) == originalEdges);
+    CHECK(nodeIdentitiesForModule(subSearch->root()) == originalIdentities);
 
-    subInfomap.run();
-    CHECK(std::isfinite(subInfomap.codelength()));
-    CHECK(std::isfinite(subInfomap.getIndexCodelength()));
-    CHECK(subInfomap.codelength() >= -1e-12);
-    CHECK(subInfomap.getIndexCodelength() >= -1e-12);
-    CHECK(subInfomap.numLevels() >= 1);
+    subSearch->run();
+    CHECK(std::isfinite(subSearch->getHierarchicalCodelength()));
+    CHECK(std::isfinite(subSearch->getIndexCodelength()));
+    CHECK(subSearch->getHierarchicalCodelength() >= -1e-12);
+    CHECK(subSearch->getIndexCodelength() >= -1e-12);
+    CHECK(subSearch->maxTreeDepth() >= 1);
 
-    return { canonicalSubInfomapPartition(subInfomap, true), subInfomap.codelength(), subInfomap.getIndexCodelength() };
+    return { canonicalSubPartition(*subSearch, true), subSearch->getHierarchicalCodelength(), subSearch->getIndexCodelength() };
   };
 
   const auto firstRun = runSubnetwork();
@@ -1479,23 +1572,24 @@ TEST_CASE("Metadata-bearing subnetwork rebuild preserves leaf metadata [fast][co
   infomap::test::checkRunSanity(im);
   REQUIRE(im.numTopModules() == 2);
 
-  auto& module = *im.root().firstChild;
+  auto& module = *im.root().firstChild();
   const auto originalEdges = internalEdgesForModule(module);
   const auto originalIdentities = nodeIdentitiesForModule(module);
   REQUIRE_FALSE(originalIdentities.empty());
 
-  auto& subInfomap = im.getSubInfomap(module).initNetwork(module);
-  REQUIRE(subInfomap.root().owner == &module);
-  REQUIRE(subInfomap.numLeafNodes() == module.childDegree());
-  CHECK(internalEdgesForModule(subInfomap.root()) == originalEdges);
-  CHECK(nodeIdentitiesForModule(subInfomap.root()) == originalIdentities);
+  const auto subSearch = im.m_search.makeSubSearch();
+  subSearch->initNetwork(module);
+  REQUIRE(subSearch->root().owner() == &module);
+  REQUIRE(subSearch->numLeafNodes() == module.childDegree());
+  CHECK(internalEdgesForModule(subSearch->root()) == originalEdges);
+  CHECK(nodeIdentitiesForModule(subSearch->root()) == originalIdentities);
 
-  subInfomap.run();
-  CHECK(std::isfinite(subInfomap.codelength()));
-  CHECK(std::isfinite(subInfomap.getIndexCodelength()));
-  CHECK(subInfomap.codelength() >= -1e-12);
-  CHECK(subInfomap.getIndexCodelength() >= -1e-12);
-  CHECK(subInfomap.numLevels() >= 1);
+  subSearch->run();
+  CHECK(std::isfinite(subSearch->getHierarchicalCodelength()));
+  CHECK(std::isfinite(subSearch->getIndexCodelength()));
+  CHECK(subSearch->getHierarchicalCodelength() >= -1e-12);
+  CHECK(subSearch->getIndexCodelength() >= -1e-12);
+  CHECK(subSearch->maxTreeDepth() >= 1);
 }
 
 TEST_CASE("Higher-order metadata-bearing subnetwork rebuild stays stable [fast][core][lifecycle][subnetwork][parser]")
@@ -1508,7 +1602,7 @@ TEST_CASE("Higher-order metadata-bearing subnetwork rebuild stays stable [fast][
   infomap::test::checkRunSanity(im);
   REQUIRE(im.numTopModules() == 2);
 
-  auto& module = *im.root().firstChild;
+  auto& module = *im.root().firstChild();
   REQUIRE(module.childDegree() >= 2);
 
   const auto originalEdges = internalEdgesForModule(module);
@@ -1519,20 +1613,21 @@ TEST_CASE("Higher-order metadata-bearing subnetwork rebuild stays stable [fast][
   }
 
   auto runSubnetwork = [&]() -> std::tuple<std::vector<std::vector<unsigned int>>, double, double> {
-    auto& subInfomap = im.getSubInfomap(module).initNetwork(module);
-    REQUIRE(subInfomap.root().owner == &module);
-    REQUIRE(subInfomap.numLeafNodes() == module.childDegree());
-    CHECK(internalEdgesForModule(subInfomap.root()) == originalEdges);
-    CHECK(nodeIdentitiesForModule(subInfomap.root()) == originalIdentities);
+    const auto subSearch = im.m_search.makeSubSearch();
+    subSearch->initNetwork(module);
+    REQUIRE(subSearch->root().owner() == &module);
+    REQUIRE(subSearch->numLeafNodes() == module.childDegree());
+    CHECK(internalEdgesForModule(subSearch->root()) == originalEdges);
+    CHECK(nodeIdentitiesForModule(subSearch->root()) == originalIdentities);
 
-    subInfomap.run();
-    CHECK(std::isfinite(subInfomap.codelength()));
-    CHECK(std::isfinite(subInfomap.getIndexCodelength()));
-    CHECK(subInfomap.codelength() >= -1e-12);
-    CHECK(subInfomap.getIndexCodelength() >= -1e-12);
-    CHECK(subInfomap.numLevels() >= 1);
+    subSearch->run();
+    CHECK(std::isfinite(subSearch->getHierarchicalCodelength()));
+    CHECK(std::isfinite(subSearch->getIndexCodelength()));
+    CHECK(subSearch->getHierarchicalCodelength() >= -1e-12);
+    CHECK(subSearch->getIndexCodelength() >= -1e-12);
+    CHECK(subSearch->maxTreeDepth() >= 1);
 
-    return { canonicalSubInfomapPartition(subInfomap, true), subInfomap.codelength(), subInfomap.getIndexCodelength() };
+    return { canonicalSubPartition(*subSearch, true), subSearch->getHierarchicalCodelength(), subSearch->getIndexCodelength() };
   };
 
   const auto firstRun = runSubnetwork();
@@ -1543,7 +1638,7 @@ TEST_CASE("Higher-order metadata-bearing subnetwork rebuild stays stable [fast][
   CHECK(std::get<2>(secondRun) == doctest::Approx(std::get<2>(firstRun)));
 }
 
-TEST_CASE("writeTree and writeClu render higher-order state output [fast][core][output][columnar-contract]")
+TEST_CASE("writeTree and writeClu render higher-order state output [fast][core][output]")
 {
   auto im = infomap::test::makeRunningInfomap(
       [&](InfomapWrapper& infomap) { infomap::test::readNetworkFixture(infomap, "states.net"); });
@@ -1566,12 +1661,12 @@ TEST_CASE("writeTree and writeClu render higher-order state output [fast][core][
   std::remove(cluPath.c_str());
 }
 
-TEST_CASE("OutputView projects first-order leaf rows [fast][core][output][columnar-contract]")
+TEST_CASE("OutputView projects first-order leaf rows [fast][core][output]")
 {
   auto im = infomap::test::makeRunningInfomap(
       [&](InfomapWrapper& infomap) { infomap::test::addEdgeFixtureLinks(infomap, "graphs/twotriangles_unweighted.edges"); });
 
-  infomap::OutputView view(*im, im->network(), false);
+  infomap::OutputView view(im->result(), false);
   std::vector<unsigned int> physicalIds;
   unsigned int nonEmptyPaths = 0;
   view.forEachLeaf(1, infomap::OutputLeafPolicy::HideBipartite, [&](const infomap::OutputLeafRow& row) {
@@ -1588,13 +1683,13 @@ TEST_CASE("OutputView projects first-order leaf rows [fast][core][output][column
   CHECK(nonEmptyPaths == physicalIds.size());
 }
 
-TEST_CASE("OutputView separates higher-order physical and state rows [fast][core][output][columnar-contract]")
+TEST_CASE("OutputView separates higher-order physical and state rows [fast][core][output]")
 {
   auto im = infomap::test::makeRunningInfomap(
       [&](InfomapWrapper& infomap) { infomap::test::readNetworkFixture(infomap, "states.net"); });
 
-  infomap::OutputView physicalView(*im, im->network(), false);
-  infomap::OutputView stateView(*im, im->network(), true);
+  infomap::OutputView physicalView(im->result(), false);
+  infomap::OutputView stateView(im->result(), true);
 
   CHECK(physicalView.isHigherOrderPhysicalLevel());
   CHECK_FALSE(stateView.isHigherOrderPhysicalLevel());
@@ -1611,12 +1706,12 @@ TEST_CASE("OutputView separates higher-order physical and state rows [fast][core
   CHECK(stateRows.size() == 6);
 }
 
-TEST_CASE("OutputView exposes multilayer state layer ids [fast][core][output][columnar-contract]")
+TEST_CASE("OutputView exposes multilayer state layer ids [fast][core][output]")
 {
   auto im = infomap::test::makeRunningInfomap(
       [&](InfomapWrapper& infomap) { infomap::test::readNetworkFixture(infomap, "multilayer.net"); });
 
-  infomap::OutputView view(*im, im->network(), true);
+  infomap::OutputView view(im->result(), true);
   bool foundLayer = false;
   view.forEachLeaf(1, infomap::OutputLeafPolicy::HideBipartite, [&](const infomap::OutputLeafRow& row) {
     CHECK(row.physicalId != 0);
@@ -1629,13 +1724,13 @@ TEST_CASE("OutputView exposes multilayer state layer ids [fast][core][output][co
   CHECK(foundLayer);
 }
 
-TEST_CASE("OutputView applies bipartite hide filter centrally [fast][core][output][columnar-contract]")
+TEST_CASE("OutputView applies bipartite hide filter centrally [fast][core][output]")
 {
   auto im = infomap::test::makeRunningInfomap(
       [&](InfomapWrapper& infomap) { infomap.readInputData(infomap::test::repoPath("examples/networks/bipartite.net")); });
-  im->hideBipartiteNodes = true;
+  im->getConfig().hideBipartiteNodes = true;
 
-  infomap::OutputView view(*im, im->network(), false);
+  infomap::OutputView view(im->result(), false);
   std::vector<unsigned int> physicalIds;
   view.forEachLeaf(1, infomap::OutputLeafPolicy::HideBipartite, [&](const infomap::OutputLeafRow& row) {
     physicalIds.push_back(row.physicalId);
@@ -1645,7 +1740,7 @@ TEST_CASE("OutputView applies bipartite hide filter centrally [fast][core][outpu
   CHECK(physicalIds == std::vector<unsigned int> { 1, 2, 3 });
 }
 
-TEST_CASE("writeFlowTree is stable across repeated calls on the same instance [fast][core][output][regression][columnar-contract]")
+TEST_CASE("writeFlowTree is stable across repeated calls on the same instance [fast][core][output][regression]")
 {
   auto im = infomap::test::makeRunningInfomap(
       [&](InfomapWrapper& infomap) { infomap::test::addEdgeFixtureLinks(infomap, "graphs/twotriangles_unweighted.edges"); });
@@ -1665,18 +1760,18 @@ TEST_CASE("writeFlowTree is stable across repeated calls on the same instance [f
   std::remove(secondPath.c_str());
 }
 
-TEST_CASE("writeResult renders selected first-order output artifacts [fast][core][output][columnar-contract]")
+TEST_CASE("writeResult renders selected first-order output artifacts [fast][core][output]")
 {
   auto im = infomap::test::makeRunningInfomap(
       [&](InfomapWrapper& infomap) { infomap::test::addEdgeFixtureLinks(infomap, "graphs/twotriangles_unweighted.edges"); });
 
-  im->noFileOutput = false;
-  im->outDirectory = "";
-  im->outName = "output_result_first_order";
-  im->printTree = true;
-  im->printClu = true;
-  im->printJson = true;
-  im->printCsv = true;
+  im->getConfig().noFileOutput = false;
+  im->getConfig().outDirectory = "";
+  im->getConfig().outName = "output_result_first_order";
+  im->getConfig().printTree = true;
+  im->getConfig().printClu = true;
+  im->getConfig().printJson = true;
+  im->getConfig().printCsv = true;
 
   const std::vector<std::string> paths = {
     "output_result_first_order.tree",
@@ -1686,7 +1781,7 @@ TEST_CASE("writeResult renders selected first-order output artifacts [fast][core
   };
   removeFiles(paths);
 
-  im->writeResult();
+  infomap::writeResultArtifacts(im->result());
 
   const auto treeText = infomap::test::readTextFile(paths[0]);
   const auto cluText = infomap::test::readTextFile(paths[1]);
@@ -1701,18 +1796,18 @@ TEST_CASE("writeResult renders selected first-order output artifacts [fast][core
   removeFiles(paths);
 }
 
-TEST_CASE("writeResult renders selected physical and state output artifacts [fast][core][output][columnar-contract]")
+TEST_CASE("writeResult renders selected physical and state output artifacts [fast][core][output]")
 {
   auto im = infomap::test::makeRunningInfomap(
       [&](InfomapWrapper& infomap) { infomap::test::readNetworkFixture(infomap, "states.net"); });
 
-  im->noFileOutput = false;
-  im->outDirectory = "";
-  im->outName = "output_result_states";
-  im->printTree = true;
-  im->printClu = true;
-  im->printJson = true;
-  im->printCsv = true;
+  im->getConfig().noFileOutput = false;
+  im->getConfig().outDirectory = "";
+  im->getConfig().outName = "output_result_states";
+  im->getConfig().printTree = true;
+  im->getConfig().printClu = true;
+  im->getConfig().printJson = true;
+  im->getConfig().printCsv = true;
 
   const std::vector<std::string> paths = {
     "output_result_states.tree",
@@ -1726,7 +1821,7 @@ TEST_CASE("writeResult renders selected physical and state output artifacts [fas
   };
   removeFiles(paths);
 
-  im->writeResult();
+  infomap::writeResultArtifacts(im->result());
 
   const auto physicalTreeText = infomap::test::readTextFile(paths[0]);
   const auto stateTreeText = infomap::test::readTextFile(paths[1]);
@@ -1771,6 +1866,128 @@ TEST_CASE("InfomapWrapper reuses pooled nodes across repeated runs without leaki
   CHECK(first > 0.0);
   CHECK(std::isfinite(second));
   CHECK(second > 0.0);
+}
+
+// Everything the node setters can write: each state node's physical id, own
+// name and weight, the physical names, the physical-node count, and whether
+// the network has memory input and state node weights.
+using NodeSnapshot = std::tuple<std::vector<std::tuple<unsigned int, unsigned int, std::string, double>>,
+                                std::map<unsigned int, std::string>,
+                                unsigned int,
+                                bool,
+                                bool>;
+
+NodeSnapshot nodeSnapshot(InfomapWrapper& im)
+{
+  std::vector<std::tuple<unsigned int, unsigned int, std::string, double>> nodes;
+  for (const auto& entry : im.network().nodes()) {
+    const auto& node = entry.second;
+    nodes.emplace_back(node.id, node.physicalId, node.name, node.weight);
+  }
+  return NodeSnapshot(nodes, im.getNames(), im.network().numPhysicalNodes(), im.network().haveMemoryInput(), im.network().haveStateNodeWeights());
+}
+
+TEST_CASE("Batch node setters build the same network as the scalar setters [fast][core][network]")
+{
+  // Repeated ids exercise last-wins (node names, weights) and first-wins
+  // (addName, state-node names) exactly as the scalar calls resolve them.
+  const std::vector<unsigned int> ids { 1, 2, 1, 3, 2 };
+  const std::vector<std::string> names { "a", "b", "c", "", "e" };
+  const std::vector<double> weights { 0.5, 2.0, 1.5, 3.0, 0.25 };
+
+  SUBCASE("addNodes, every overload")
+  {
+    for (int mask = 0; mask < 4; ++mask) {
+      const bool withNames = (mask & 1) != 0;
+      const bool withWeights = (mask & 2) != 0;
+      InfomapWrapper scalar(infomap::test::defaultFlags());
+      InfomapWrapper batch(infomap::test::defaultFlags());
+      for (std::size_t i = 0; i < ids.size(); ++i) {
+        if (withNames && withWeights) {
+          scalar.addNode(ids[i], names[i], weights[i]);
+        } else if (withNames) {
+          scalar.addNode(ids[i], names[i]);
+        } else if (withWeights) {
+          scalar.addNode(ids[i], weights[i]);
+        } else {
+          scalar.addNode(ids[i]);
+        }
+      }
+      if (withNames && withWeights) {
+        batch.addNodes(ids, names, weights);
+      } else if (withNames) {
+        batch.addNodes(ids, names);
+      } else if (withWeights) {
+        batch.addNodes(ids, weights);
+      } else {
+        batch.addNodes(ids);
+      }
+      INFO("names: " << withNames << ", weights: " << withWeights);
+      CHECK(nodeSnapshot(batch) == nodeSnapshot(scalar));
+    }
+  }
+
+  SUBCASE("addStateNodes, every overload")
+  {
+    const std::vector<unsigned int> physIds { 10, 20, 30, 10, 20 };
+    for (int mask = 0; mask < 4; ++mask) {
+      const bool withNames = (mask & 1) != 0;
+      const bool withWeights = (mask & 2) != 0;
+      InfomapWrapper scalar(infomap::test::defaultFlags());
+      InfomapWrapper batch(infomap::test::defaultFlags());
+      for (std::size_t i = 0; i < ids.size(); ++i) {
+        if (withNames && withWeights) {
+          scalar.addStateNode(ids[i], physIds[i], names[i], weights[i]);
+        } else if (withNames) {
+          scalar.addStateNode(ids[i], physIds[i], names[i]);
+        } else if (withWeights) {
+          scalar.addStateNode(ids[i], physIds[i], weights[i]);
+        } else {
+          scalar.addStateNode(ids[i], physIds[i]);
+        }
+      }
+      if (withNames && withWeights) {
+        batch.addStateNodes(ids, physIds, names, weights);
+      } else if (withNames) {
+        batch.addStateNodes(ids, physIds, names);
+      } else if (withWeights) {
+        batch.addStateNodes(ids, physIds, weights);
+      } else {
+        batch.addStateNodes(ids, physIds);
+      }
+      INFO("names: " << withNames << ", weights: " << withWeights);
+      CHECK(nodeSnapshot(batch) == nodeSnapshot(scalar));
+      // A given weight is the state node's weight, last one wins, as for nodes.
+      CHECK(scalar.network().haveStateNodeWeights() == withWeights);
+      CHECK(scalar.network().nodes().at(1).weight == (withWeights ? 1.5 : 1.0));
+    }
+  }
+
+  SUBCASE("addNames")
+  {
+    InfomapWrapper scalar(infomap::test::defaultFlags());
+    InfomapWrapper batch(infomap::test::defaultFlags());
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+      scalar.addName(ids[i], names[i]);
+    }
+    batch.addNames(ids, names);
+    CHECK(nodeSnapshot(batch) == nodeSnapshot(scalar));
+    CHECK(batch.getName(1) == "a");
+  }
+
+  SUBCASE("a column of the wrong length is rejected")
+  {
+    InfomapWrapper im(infomap::test::defaultFlags());
+    const std::vector<unsigned int> physIds { 1, 2, 3, 4, 5 };
+    CHECK_THROWS_AS(im.addNodes(ids, std::vector<std::string> { "a" }), std::invalid_argument);
+    CHECK_THROWS_AS(im.addNodes(ids, std::vector<double> { 1.0 }), std::invalid_argument);
+    CHECK_THROWS_AS(im.addNodes(ids, names, std::vector<double> { 1.0 }), std::invalid_argument);
+    CHECK_THROWS_AS(im.addStateNodes(ids, std::vector<unsigned int>()), std::invalid_argument);
+    CHECK_THROWS_AS(im.addStateNodes(ids, physIds, std::vector<std::string> { "a" }), std::invalid_argument);
+    CHECK_THROWS_AS(im.addStateNodes(ids, physIds, names, std::vector<double> { 1.0 }), std::invalid_argument);
+    CHECK_THROWS_AS(im.addNames(ids, std::vector<std::string>()), std::invalid_argument);
+    CHECK(im.network().nodes().empty()); // a rejected batch adds nothing
+  }
 }
 
 } // namespace

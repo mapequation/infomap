@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,error,"R infomap_options(), Infomap() and cluster_infomap(): a logical option (directed, two_level, no_self_links and the other flags) that is not a single TRUE or FALSE is an error naming the option. Any other value counted as FALSE, so directed = 1 ran undirected.",1454,1505

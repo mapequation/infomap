@@ -196,32 +196,106 @@ def test_tl_infomap_rejects_non_int_castable_module_labels(monkeypatch):
     monkeypatch.setattr(
         tl,
         "_module_labels",
-        lambda im, mapping, obs_names: ["1", "not-an-int", "2", "1"],
+        lambda im, n_obs: ["1", "not-an-int", "2", "1"],
     )
 
     with pytest.raises(ValueError, match="integer-castable"):
         infomap.tl.infomap(data, seed=123, num_trials=1)
 
 
-def test_tl_infomap_preserves_obs_name_order_for_string_node_ids(monkeypatch):
-    data = _adata()
-    seen_node_ids = []
-
-    # tl.infomap loads the matrix via the internal impl (not the deprecated
-    # public add_scipy_sparse_matrix accessor), so patch what it actually calls.
-    original_add_scipy_sparse_matrix = infomap.Infomap._add_scipy_sparse_matrix_impl
-
-    def recording_add_scipy_sparse_matrix(self, matrix, **kwargs):
-        seen_node_ids.extend(kwargs["node_ids"])
-        return original_add_scipy_sparse_matrix(self, matrix, **kwargs)
-
-    monkeypatch.setattr(
-        infomap.Infomap,
-        "_add_scipy_sparse_matrix_impl",
-        recording_add_scipy_sparse_matrix,
+def test_tl_infomap_keeps_obs_order():
+    data = _adata(
+        matrix=sp.csr_matrix(
+            [
+                [0, 0, 1, 0],
+                [0, 0, 0, 1],
+                [1, 0, 0, 0],
+                [0, 1, 0, 0],
+            ]
+        )
     )
 
     infomap.tl.infomap(data, seed=123, num_trials=1)
 
-    assert seen_node_ids == ["cell-a", "cell-b", "cell-c", "cell-d"]
+    labels = list(data.obs["infomap"].astype(str))
+    assert labels[0] == labels[2]
+    assert labels[1] == labels[3]
+    assert labels[0] != labels[1]
     assert list(data.obs.index) == ["cell-a", "cell-b", "cell-c", "cell-d"]
+
+
+@pytest.mark.filterwarnings("ignore:.*not unique")
+def test_tl_infomap_accepts_duplicate_obs_names():
+    data = _adata()
+    data.obs_names = ["cell", "cell", "other", "other"]
+
+    infomap.tl.infomap(data, seed=123, num_trials=1)
+
+    labels = list(data.obs["infomap"].astype(str))
+    assert labels[0] == labels[1]
+    assert labels[2] == labels[3]
+    assert labels[0] != labels[2]
+
+
+def test_tl_infomap_labels_isolated_cells():
+    matrix = sp.csr_matrix(
+        [
+            [0, 1, 0],
+            [1, 0, 0],
+            [0, 0, 0],
+        ]
+    )
+    data = ad.AnnData(obs=pd.DataFrame(index=["cell-a", "cell-b", "lonely"]))
+    data.obsp["connectivities"] = matrix
+
+    infomap.tl.infomap(data, seed=123, num_trials=1)
+
+    assert data.obs["infomap"].notna().all()
+    assert data.obs["infomap"].nunique() == 2
+
+
+def test_tl_infomap_random_state_is_the_seed():
+    data = _adata()
+
+    infomap.tl.infomap(data, random_state=7, num_trials=1)
+
+    assert data.uns["infomap"]["params"]["seed"] == 7
+    with pytest.raises(ValueError, match="only one of `random_state` and `seed`"):
+        infomap.tl.infomap(data, random_state=7, seed=8)
+
+
+def test_tl_infomap_accepts_scanpy_default_random_state():
+    data = _adata()
+
+    infomap.tl.infomap(data, random_state=0, num_trials=1)
+
+    assert data.uns["infomap"]["params"]["seed"] == 0
+    assert data.obs["infomap"].nunique() == 2
+
+
+def test_tl_infomap_result_round_trips_through_h5ad(tmp_path):
+    pytest.importorskip("h5py")
+    data = _adata()
+    infomap.tl.infomap(data, seed=123, num_trials=1)
+
+    path = tmp_path / "cells.h5ad"
+    data.write_h5ad(path)
+    read_back = ad.read_h5ad(path)
+
+    assert list(read_back.obs["infomap"]) == list(data.obs["infomap"])
+    assert read_back.uns["infomap"]["n_modules"] == 2
+
+
+def test_tl_infomap_on_a_scanpy_neighbour_graph():
+    sc = pytest.importorskip("scanpy")
+    data = sc.datasets.pbmc68k_reduced()
+
+    infomap.tl.infomap(data, random_state=123, num_trials=2)
+
+    connectivities = data.obsp["connectivities"]
+    result = infomap.run(connectivities, seed=123, num_trials=2)
+    modules = result.modules()
+    expected = [str(modules[index]) for index in range(data.n_obs)]
+    assert list(data.obs["infomap"].astype(str)) == expected
+    assert data.uns["infomap"]["n_modules"] == result.num_top_modules
+    assert data.uns["infomap"]["codelength"] == result.codelength

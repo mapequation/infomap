@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--parallel-trials --print-all-trials,output,"The header of the file of each trial has the time the run started and how long it has run, as without --parallel-trials. It had the time the worker of the trial was made, and 0 s.",,1679

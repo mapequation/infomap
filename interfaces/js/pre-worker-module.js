@@ -33,6 +33,14 @@ let readyForFiles = false;
 // output (#903).
 const INPUT_DIR = "infomap-input";
 
+const encoder = new TextEncoder();
+
+// The filesystem turns a string into an array of numbers, one per byte, before it
+// stores it: many times the memory of the network. Encoded text it stores as it is.
+function writeText(path, text) {
+  FS.writeFile(path, encoder.encode(text), { canOwn: true });
+}
+
 function prepareFiles(message) {
   const data = message.data;
   outName = data.outName;
@@ -44,9 +52,9 @@ function prepareFiles(message) {
   }
   const inputPath = `${INPUT_DIR}/${data.filename}`;
   Module.arguments.push(...[inputPath, ".", ...data.arguments]);
-  FS.writeFile(inputPath, data.network);
+  writeText(inputPath, data.network);
   for (let filename of Object.keys(data.files)) {
-    FS.writeFile(filename, data.files[filename]);
+    writeText(filename, data.files[filename]);
   }
   removeRunDependency("filesReady");
 }

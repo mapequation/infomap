@@ -3,25 +3,19 @@ constructors, never degrade into per-element Python loops. Protects the
 performance invariant through the facade decomposition.
 """
 
+from collections import Counter
+from functools import partial
+
 import numpy as np
 import pytest
-from infomap import Infomap
-from infomap._bindings import InfomapWrapper
-
-
-def _owner(method_name):
-    """The SWIG class that actually defines the bulk constructor; patching it
-    intercepts the call regardless of the Core forwarding in between."""
-    if method_name in InfomapWrapper.__dict__ or hasattr(InfomapWrapper, method_name):
-        return InfomapWrapper
-    raise AssertionError(f"{method_name} not found on InfomapWrapper")
+from infomap import Infomap, Network, run
+from infomap._bindings import Network as EngineNetwork
 
 
 @pytest.fixture
 def spy(monkeypatch):
     calls = {"addLinks": 0, "addLinksFromNumpy2D": 0}
     for name in calls:
-        owner = _owner(name)
 
         def make(counter_name):
             def stub(self, *args, **kwargs):
@@ -29,7 +23,7 @@ def spy(monkeypatch):
 
             return stub
 
-        monkeypatch.setattr(owner, name, make(name), raising=True)
+        monkeypatch.setattr(EngineNetwork, name, make(name), raising=True)
     return calls
 
 
@@ -85,7 +79,6 @@ def test_multilayer_bulk_routing(
 ):
     calls = {bulk: 0, bulk_numpy: 0, singular: 0}
     for name in calls:
-        owner = _owner(name)
 
         def make(counter_name):
             def stub(self, *args, **kwargs):
@@ -93,7 +86,7 @@ def test_multilayer_bulk_routing(
 
             return stub
 
-        monkeypatch.setattr(owner, name, make(name), raising=True)
+        monkeypatch.setattr(EngineNetwork, name, make(name), raising=True)
 
     getattr(Infomap(silent=True), method)(list_in)
     assert calls[bulk] == 1, "list input must route to the bulk C++ constructor"
@@ -104,3 +97,78 @@ def test_multilayer_bulk_routing(
         "numpy input must route to the FromNumpy2D constructor"
     )
     assert calls[singular] == 0
+
+
+def _networkx_graph():
+    nx = pytest.importorskip("networkx")
+    return Network.from_networkx, nx.path_graph(5)
+
+
+def _igraph_graph():
+    ig = pytest.importorskip("igraph")
+    return Network.from_igraph, ig.Graph.Ring(5)
+
+
+def _edge_index():
+    links = np.array([[0, 1, 2, 3], [1, 2, 3, 4]])
+    return partial(Network.from_edge_index, directed=False), links
+
+
+def _sparse_matrix():
+    sparse = pytest.importorskip("scipy.sparse")
+    return Network.from_scipy_sparse_matrix, sparse.eye(5, k=1, format="csr")
+
+
+@pytest.mark.fast
+@pytest.mark.parametrize(
+    "graph_input", [_networkx_graph, _igraph_graph, _edge_index, _sparse_matrix]
+)
+def test_graph_adapters_hand_over_nodes_and_links_in_one_call_each(
+    monkeypatch, graph_input
+):
+    constructor, graph = graph_input()
+    calls = Counter()
+
+    def counted(name, call):
+        def spy(self, *args):
+            calls[name] += 1
+            return call(self, *args)
+
+        return spy
+
+    for name in ("addNodes", "addLink", "addLinks", "addLinksFromNumpy2D"):
+        call = getattr(EngineNetwork, name)
+        monkeypatch.setattr(EngineNetwork, name, counted(name, call))
+
+    network = constructor(graph)
+
+    assert network.num_nodes == 5
+    assert calls["addNodes"] == 1
+    assert calls["addLinks"] + calls["addLinksFromNumpy2D"] == 1
+    assert sum(calls.values()) == 2
+
+
+@pytest.mark.parametrize(
+    "rows",
+    [
+        [(1, 2), (2, 3)],
+        [(1, 2, 0.5), [2, 3, 2]],
+        [(1, 2), (2, 3, 0.5)],
+        [("a", "b", 1), ("b", 7, 2.0)],
+        [(1, 2), (2,)],
+        [(1, 2, 3, 4)],
+        [(1, 2), 3],
+        ["ab", (1, 2)],
+        [],
+    ],
+)
+def test_links_in_a_list_read_as_the_same_links_one_at_a_time(rows):
+    # A list of equal rows is read by column, an iterator by row.
+    def outcome(links):
+        try:
+            result = run(links, seed=1)
+        except (TypeError, ValueError, RuntimeError) as error:
+            return type(error), str(error)
+        return list(result.links()), result.names
+
+    assert outcome(rows) == outcome(iter(rows))

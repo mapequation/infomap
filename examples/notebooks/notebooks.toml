@@ -99,6 +99,11 @@ tier = "smoke"
 description = "NetworkX comparison of Infomap and Louvain."
 
 [[notebooks]]
+path = "teach-infomap-with-networkx.ipynb"
+tier = "manual"
+description = "Course lab on flow-based community detection with nx.community.infomap_communities. Requires a NetworkX release after 3.7; move to smoke once CI installs one."
+
+[[notebooks]]
 path = "compare-infomap-louvain-leiden-igraph.ipynb"
 tier = "full"
 description = "python-igraph comparison of Infomap, Louvain, and Leiden."

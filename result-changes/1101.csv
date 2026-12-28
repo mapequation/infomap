@@ -1,0 +1,3 @@
+version,flags,changes,description,issue,pr
+unreleased,--regularized,codelength partition,"Multilayer input whose layers hold different nodes, FEATURES=regularized-multilayer build only: the prior and the teleportation span the nodes each layer holds, so node flow sums to 1. examples/networks/multilayer_intra_inter.net runs instead of stopping with exit 7, and examples/networks/multilayer_intra.net ends at one module instead of two.",1019,1101
+unreleased,--regularized,codelength partition,"Weighted multilayer input, FEATURES=regularized-multilayer build only: the intra-layer prior follows the continuous configuration model, as single-layer --regularized does. It weighted every target node equally.",,1101

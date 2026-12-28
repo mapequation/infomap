@@ -12,7 +12,7 @@ COPY . /infomap/
 
 WORKDIR /infomap
 
-RUN make -j build-native \
+RUN make build-native \
   && python3 -m pip install --break-system-packages --no-build-isolation .
 
 RUN python3 -c "import infomap; print(infomap.__version__)"

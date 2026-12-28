@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,codelength partition,"Coarse-tune puts the modules back when moving sub-modules lengthens the code, instead of keeping the longer partition. In two-level, 86 of 2,523 runs on 579 real networks end shorter and none longer. A multilevel run starts from another two-level partition in such cases, so it can end shorter or longer; the mean is unchanged.",,1569

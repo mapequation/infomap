@@ -17,12 +17,17 @@ reuse, index, or count the result:
   ``len()`` and cannot be iterated twice or indexed -- wrap it in ``list(...)``
   first if you need a reusable sequence.
 
-Both shapes are guarded by a run-generation token: the C++ result tree is
-destroyed and rebuilt on every ``run()``, so reading node-level data from a
-``Result`` whose bound engine has re-run since raises :class:`StaleResultError`
-instead of touching freed memory. That engine is whichever object the run went
-through -- an ``Infomap`` or a ``Network`` -- and only a re-run of *that* one
-invalidates the ``Result``.
+The C++ result tree is destroyed and rebuilt on every ``run()``, so the two
+shapes part ways when the engine a ``Result`` came from -- an ``Infomap`` or a
+``Network`` -- runs again. Right before it does, the ``Result`` copies the
+engine's node tables (``_keep``), compactly and without decoding them, so the
+containers and ``nodes()`` keep answering from the copy. The walks over the live
+engine (``tree()`` / ``leaf_modules()`` / ``links()``, the file writers, the
+graph exports) have nothing to walk any more: a run-generation token guards
+them, and they raise :class:`StaleResultError` instead of touching freed memory.
+The token moves when the run starts, not when it succeeds, because a run that
+fails may already have reset the tree. The same holds for a ``Result`` that was
+pickled or copied, which carries the node tables but no engine.
 
 Surface conventions: read the run's intrinsic results as **properties** -- the
 scalar metrics (``result.codelength``) and the fixed label / per-trial tables
@@ -33,7 +38,8 @@ scalar metrics (``result.codelength``) and the fixed label / per-trial tables
 (``result.summary()``, ``result.to_dataframe()``). The two canonical levels of
 ``effective_num_modules`` are also exposed as the ``effective_num_top_modules``
 / ``effective_num_leaf_modules`` properties. Output is byte-identical to the
-legacy ``Infomap`` accessors (parity is a gate).
+legacy ``Infomap`` accessors (parity is a gate), with one exception: the default
+columns of a higher-order state table (see :meth:`Result.to_dataframe`).
 """
 
 from __future__ import annotations
@@ -41,9 +47,13 @@ from __future__ import annotations
 import copy
 import json
 import warnings
+import weakref
+from array import array
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Any
+from itertools import islice
+from numbers import Integral
+from typing import TYPE_CHECKING, Any, Literal, overload
 
 from ._level import resolve_level
 from ._optional import require_pandas
@@ -54,7 +64,6 @@ from ._results import (
     _HIGHER_ORDER_MODULES_MESSAGE,
     _to_dataframe_sort_columns,
     _unknown_dataframe_column_error,
-    perplexity,
 )
 from ._summary import repr_html as _summary_repr_html
 from .errors import InfomapError, StaleResultError, _translate_engine_errors
@@ -131,20 +140,71 @@ _SNAPSHOT_COLUMNS = (
 # taxonomy (infomap.errors) under this private name.
 _StaleResultError = StaleResultError
 
+# The engine's own refusal in getMultilevelModules (src/run/InfomapBase.cpp),
+# repeated by a Result that answers from its kept node tables.
+_HIGHER_ORDER_MULTILEVEL_MODULES_MESSAGE = (
+    "Cannot get multilevel modules on higher-order network without states."
+)
+
+
+def _captured_labels(engine: Any) -> dict[int, Any]:
+    """Copy the labels an input adapter recorded on ``engine``.
+
+    The adapters record ``{id: label}`` for every node of the input graph, on
+    ``node_id_to_label``. When each label is its own id there is nothing to map
+    back, and the common case of an integer-labelled graph should not cost a
+    dict the size of the network on every ``Result``, so that case is ``{}``.
+    """
+    mapping = getattr(engine, "node_id_to_label", None)
+    if not mapping:
+        return {}
+    for node_id, label in mapping.items():
+        if (
+            isinstance(label, bool)
+            or not isinstance(label, Integral)
+            or label != node_id
+        ):
+            return dict(mapping)
+    return {}
+
 
 def build_result(engine: Any) -> Result:
     """Bump the engine's run-generation token and return a fresh ``Result``.
 
-    The single place that stamps a ``Result`` with the new generation, shared by
-    :meth:`Infomap._run_from_options` and :meth:`Network.run`. The C++ result
-    tree is rebuilt on every ``run()``, so any previously returned ``Result``
-    becomes stale for node-level access (its eager scalars stay valid).
+    The single place that stamps a ``Result`` with a generation of its own,
+    shared by :meth:`Infomap._run_from_options` and :meth:`Network.run`. The
+    ``Result`` of the previous run lost the live engine when this run started
+    (see :func:`retire_previous_result`).
 
     The engine only needs the minimal contract a ``Result`` reads: a mutable
-    ``_generation`` integer and a ``_core`` handle.
+    ``_generation`` integer, a ``_core`` handle, and a ``_result_ref`` slot for
+    the weak reference to its latest ``Result``.
     """
     engine._generation += 1
-    return Result(engine, generation=engine._generation)
+    result = Result(engine, generation=engine._generation)
+    engine._result_ref = weakref.ref(result)
+    return result
+
+
+def retire_previous_result(engine: Any) -> None:
+    """Take the ``Result`` of ``engine``'s latest run off the engine.
+
+    Called by the engine right before it runs again. The run rebuilds the C++
+    result tree, so this is the last moment the previous ``Result`` can read its
+    node tables; it copies them here (:meth:`Result._keep`). The reference is
+    weak, so a ``Result`` nobody holds any more costs nothing.
+
+    Then the generation moves on, which makes that ``Result`` stale before the
+    run has done anything. A run can fail, or be interrupted, after it has reset
+    the tree, and Python cannot tell whether it had. Waiting for the run to
+    succeed would leave the ``Result`` walking whatever tree the failure left
+    behind, so it stops walking the engine as soon as a run is under way.
+    """
+    ref = engine._result_ref
+    previous = ref() if ref is not None else None
+    if previous is not None:
+        previous._keep()
+    engine._generation += 1
 
 
 @dataclass(frozen=True, slots=True, kw_only=True, repr=False)
@@ -182,6 +242,10 @@ class TreeNode:
     state_name : str or int
         The state-node name for higher-order networks, falling back to
         ``name`` when no state name is set.
+    label : object
+        The node's label in the input graph, whatever its type (see
+        :attr:`Result.labels`), or the node's id when the input has no labels
+        of its own.
     """
 
     node_id: int
@@ -195,6 +259,7 @@ class TreeNode:
     path: tuple[int, ...]
     name: str | int
     state_name: str | int
+    label: Any
 
     def __repr__(self) -> str:
         return (
@@ -203,10 +268,34 @@ class TreeNode:
         )
 
 
+# The metrics of ``Result.summary()``, in the order they are listed.
+_SUMMARY_METRICS = (
+    "codelength",
+    "num_top_modules",
+    "num_non_trivial_top_modules",
+    "num_leaf_modules",
+    "num_levels",
+    "relative_codelength_savings",
+    "index_codelength",
+    "module_codelength",
+    "one_level_codelength",
+    "entropy_rate",
+    "num_nodes",
+    "num_links",
+    "elapsed_time",
+)
+
+
 class _Snapshot:
-    """Per-(level, states) materialized columns from a single C++ traversal."""
+    """Per-(level, states) columns of one of the engine's node tables.
+
+    The columns stay in the table's compact arrays, which read as sequences of
+    Python numbers. The paths, one tuple per node, are built when first read.
+    """
 
     __slots__ = (
+        "_path",
+        "_table",
         "child_index",
         "depth",
         "flow",
@@ -214,28 +303,40 @@ class _Snapshot:
         "modular_centrality",
         "module_id",
         "node_id",
-        "path",
         "state_id",
     )
 
-    def __init__(self, node_data) -> None:
-        self.node_id = list(node_data.node_id)
-        self.state_id = list(node_data.state_id)
-        self.module_id = list(node_data.module_id)
-        self.flow = list(node_data.flow)
-        self.depth = list(node_data.depth)
-        self.layer_id = list(node_data.layer_id)
-        self.child_index = list(node_data.child_index)
-        self.modular_centrality = list(node_data.modular_centrality)
-        # Rebuild ragged path tuples from CSR (flat values + per-node lengths).
-        path_flat = list(node_data.path_flat)
-        path_len = list(node_data.path_len)
-        paths = []
-        offset = 0
-        for length in path_len:
-            paths.append(tuple(path_flat[offset : offset + length]))
-            offset += length
-        self.path = paths
+    def __init__(self, table) -> None:
+        self._table = table
+        self._path: list[tuple[int, ...]] | None = None
+        self.node_id = table.node_id
+        self.state_id = table.state_id
+        self.module_id = table.module_id
+        self.flow = table.flow
+        self.depth = table.depth
+        self.layer_id = table.layer_id
+        self.child_index = table.child_index
+        self.modular_centrality = table.modular_centrality
+
+    @property
+    def path(self) -> list[tuple[int, ...]]:
+        if self._path is None:
+            # Rebuild ragged path tuples from CSR (flat values + per-node lengths).
+            flat = iter(self._table.path_flat)
+            self._path = [
+                tuple(islice(flat, length)) for length in self._table.path_len
+            ]
+        return self._path
+
+    def at_level(self, module_id) -> _Snapshot:
+        """The same nodes with the module ids of another level.
+
+        The level only selects which modules the engine numbers, so every other
+        column is the same at every level and is shared, not copied.
+        """
+        snapshot = _Snapshot(self._table)
+        snapshot.module_id = module_id
+        return snapshot
 
     def __len__(self) -> int:
         return len(self.node_id)
@@ -247,14 +348,12 @@ class Result(_ResultWritersMixin):
     Returned by :meth:`Infomap.run` (and the functional :func:`infomap.run`) and
     used to back the legacy on-instance accessors. Holds eager O(1) scalars;
     tree-derived metrics (the ``effective_num_*`` modules) and
-    node/tree/dataframe data are materialized lazily and guarded against the
-    engine being re-run.
+    node/dataframe data are materialized lazily.
 
     Carries the result-artifact file writers (``write_tree``, ``write_clu``,
     ``write_flow_tree``, ...): write the mapequation.org tool files straight
-    off the result, whatever built it. Like all node-level access, writing is
-    generation-guarded — a stale ``Result`` raises instead of writing the
-    rebuilt tree.
+    off the result, whatever built it. The writers read the live engine, so
+    they need the ``Result`` of its latest run (see below).
 
     Read scalars as **properties** and collections as **methods** (with
     defaults):
@@ -290,48 +389,56 @@ class Result(_ResultWritersMixin):
     5 2 0.1429
     6 2 0.1429
 
-    A ``Result`` is a snapshot, not a live handle: re-running the same
-    ``Infomap`` rebuilds the C++ result tree, so node-level access on the old
-    ``Result`` raises. Eager scalars (``codelength``, ``num_top_modules``, ...)
-    stay valid.
+    A ``Result`` is a snapshot, not a live handle. Re-running the same
+    ``Infomap`` or ``Network`` rebuilds the C++ result tree, and the partition
+    of the earlier run stays readable on its ``Result``: the scalars, and
+    everything :meth:`modules`, :meth:`multilevel_modules`, :meth:`nodes`,
+    :meth:`to_dataframe` and :meth:`effective_num_modules` return. So a sweep
+    over one network can collect its results and compare them afterwards:
+
+    >>> first = im.run(seed=1)
+    >>> second = im.run(seed=2)
+    >>> first.modules() == second.modules()
+    True
+
+    What walks the live engine does not survive the re-run: :meth:`tree`,
+    :meth:`leaf_modules`, :meth:`links`, the file writers, and the graph
+    exports raise :class:`~infomap.StaleResultError` on the earlier ``Result``.
+    Call them before the engine runs again.
+
+    A ``Result`` can be pickled and copied, so a worker process can return one.
+    The copy carries the partition without the engine, and behaves like the
+    ``Result`` of an earlier run:
+
+    >>> import pickle
+    >>> restored = pickle.loads(pickle.dumps(second))
+    >>> restored.modules() == second.modules()
+    True
+    >>> restored.codelength == second.codelength
+    True
 
     For a sweep, :meth:`summary` returns the scalar metrics as a dict (one row
     per run, so ``pandas.DataFrame(r.summary() for r in results)`` builds a
-    table) and :meth:`to_series` gives the pandas-native row; both read only the
-    eager scalars and stay valid after a re-run.
+    table) and :meth:`to_series` gives the pandas-native row.
+
+    .. versionchanged:: 2.17
+       The partition stays readable after the engine re-runs; reading it used
+       to raise :class:`~infomap.StaleResultError`. A ``Result`` can be pickled
+       and copied.
     """
 
     __slots__ = (
         "__weakref__",
-        "_codelength",
-        "_codelengths",
-        "_directed",
-        "_effective_cache",
-        "_elapsed_time",
+        "_effective_num_modules",
         "_engine",
-        "_entropy_rate",
-        "_flow_converged",
-        "_flow_error",
-        "_flow_iterations",
         "_generation",
-        "_have_memory",
-        "_index_codelength",
-        "_meta_codelength",
-        "_meta_entropy",
-        "_module_codelength",
+        "_kept",
+        "_labels",
         "_names",
-        "_num_leaf_modules",
-        "_num_levels",
-        "_num_links",
-        "_num_nodes",
-        "_num_non_trivial_top_modules",
-        "_num_physical_nodes",
-        "_num_top_modules",
-        "_one_level_codelength",
         "_provenance",
-        "_relative_codelength_savings",
         "_snapshots",
         "_state_names",
+        "_summary",
     )
 
     def __init__(self, engine: Infomap, *, generation: int) -> None:
@@ -339,69 +446,33 @@ class Result(_ResultWritersMixin):
         object.__setattr__(self, "_engine", engine)
         object.__setattr__(self, "_generation", generation)
         # Names are needed for the "name" column; capture eagerly (cheap dict).
-        object.__setattr__(self, "_names", dict(core.getNames()))
+        object.__setattr__(self, "_names", core.getNames())
         # State-node names ({state_id: name}) for the optional "state_name"
         # column; empty for first-order networks. Captured eagerly alongside the
         # physical names so a Result stays a self-contained snapshot.
-        object.__setattr__(self, "_state_names", dict(core.getStateNames()))
-        object.__setattr__(self, "_have_memory", core.haveMemory())
-        # Captured eagerly so a Result is a stable artifact: exporters read the
-        # directedness off the snapshot, not the live engine. Derived from the
-        # effective flow model, not the --directed CLI bool, so
-        # ``flow_model="directed"`` (and the datasets loaders that bake it)
-        # export directed graphs just like ``directed=True`` does. It follows
-        # the clustering, like the .ftree and JSON headers: ``undirdir`` has
-        # undirected flow but is clustered as directed, so it exports directed.
-        object.__setattr__(self, "_directed", not core.isUndirectedClustering())
-        # Eager scalar metrics (O(1), no tree traversal).
-        object.__setattr__(self, "_codelength", core.codelength())
-        object.__setattr__(self, "_num_top_modules", core.numTopModules())
-        object.__setattr__(
-            self, "_num_non_trivial_top_modules", core.numNonTrivialTopModules()
-        )
-        object.__setattr__(self, "_num_levels", core.numLevels())
-        # Captured eagerly, like the other scalars: the engine's own record of
-        # the run -- version, seed, trials, canonical config and fingerprint,
-        # input identities -- so the Result stays a self-contained artifact
-        # after the engine re-runs (#1026).
+        object.__setattr__(self, "_state_names", core.getStateNames())
+        # The input graph's own node labels, of any type. Captured like the
+        # names: the engine's mapping is replaced when another graph is added.
+        object.__setattr__(self, "_labels", _captured_labels(engine))
+        # Every number of the run, in one read while the C++ result tree is fresh.
+        # ``directed`` follows the flow model the run used, not the --directed
+        # option, so ``flow_model="directed"`` exports directed graphs just as
+        # ``directed=True`` does. ``undirdir`` has undirected flow but is
+        # clustered as directed, so it exports directed, as in the .ftree and
+        # JSON headers.
+        object.__setattr__(self, "_summary", core.getSummary())
+        # Captured eagerly, like the numbers: the engine's own record of the run
+        # -- version, seed, trials, canonical config and fingerprint, input
+        # identities -- so the Result stays a self-contained artifact after the
+        # engine re-runs (#1026).
         object.__setattr__(self, "_provenance", json.loads(core.provenanceJson()))
-        object.__setattr__(self, "_num_nodes", core.network().numNodes())
-        object.__setattr__(
-            self, "_num_physical_nodes", core.network().numPhysicalNodes()
-        )
-        object.__setattr__(self, "_num_links", core.network().numLinks())
-        # Power-iteration outcome. Flow models that need no power iteration leave
-        # these at "converged, zero iterations", so `not result.flow_converged` means
-        # a failure in every case rather than "no iteration ran".
-        object.__setattr__(self, "_flow_converged", core.network().flowConverged())
-        object.__setattr__(self, "_flow_iterations", core.network().flowIterations())
-        object.__setattr__(self, "_flow_error", core.network().flowError())
-        object.__setattr__(self, "_index_codelength", core.getIndexCodelength())
-        object.__setattr__(self, "_module_codelength", core.getModuleCodelength())
-        object.__setattr__(self, "_one_level_codelength", core.getOneLevelCodelength())
-        object.__setattr__(
-            self,
-            "_relative_codelength_savings",
-            core.getRelativeCodelengthSavings(),
-        )
-        object.__setattr__(self, "_entropy_rate", core.getEntropyRate())
-        object.__setattr__(self, "_meta_codelength", core.getMetaCodelength())
-        object.__setattr__(self, "_meta_entropy", core.getMetaCodelength(True))
-        object.__setattr__(self, "_codelengths", tuple(core.codelengths()))
-        object.__setattr__(self, "_elapsed_time", core.elapsedTime())
-        # Tree-derived scalars are captured eagerly while the C++ result tree is
-        # fresh (mirroring the legacy Infomap accessors over self._core).
-        object.__setattr__(
-            self, "_num_leaf_modules", sum(1 for _ in core.iterLeafModules())
-        )
-        # The effective-number-of-modules metrics each require a full Python-side
-        # tree traversal, so they are computed lazily on first access and cached,
-        # keyed by depth (see ``_effective_num_modules_cached``). Computing them
-        # eagerly here roughly doubled run() wall-clock for callers that never
-        # read them.
-        object.__setattr__(self, "_effective_cache", {})
-        # Lazy node-data cache, keyed by (level, states).
+        # Each level is a walk over the modules, so it waits for the first read.
+        object.__setattr__(self, "_effective_num_modules", {})
+        # Lazy node-data cache, keyed as ``_snapshot_key`` says.
         object.__setattr__(self, "_snapshots", {})
+        # What ``_keep`` copies out of the engine before it runs again: the
+        # node tables, under the same keys.
+        object.__setattr__(self, "_kept", {})
 
     @staticmethod
     def _tree_iterator(core, level: int, states: bool):
@@ -411,32 +482,17 @@ class Result(_ResultWritersMixin):
             return core.iterTreePhysical(level)
         return core.iterTree(level)
 
-    def _effective_num_modules_cached(self, level: int) -> float:
-        """Lazily compute and cache the effective number of modules at ``level``.
-
-        Each computation walks the result tree, so it is deferred until first
-        access and memoized. The generation guard fires only if the bound engine
-        was re-run *before* the first read at this level; a value read while the
-        Result was fresh stays valid afterwards (snapshot semantics).
-        """
-        cache = self._effective_cache
+    def _effective_num_modules_at(self, level: int) -> float:
+        """The effective number of modules at ``level``, read once per level."""
+        if level >= self.num_levels - 1:
+            level = -1  # no modules are deeper than the leaf modules
+        elif level < -1:
+            level = 0  # neither has any modules to count
+        cache = self._effective_num_modules
         if level not in cache:
             self._check_generation()
-            cache[level] = self._compute_effective_num_modules(
-                self._engine._core, level
-            )
+            cache[level] = self._engine._core.getEffectiveNumModules(level)
         return cache[level]
-
-    @classmethod
-    def _compute_effective_num_modules(cls, core, level: int) -> float:
-        """Mirror legacy ``Infomap.get_effective_num_modules`` over ``core``."""
-        return perplexity(
-            [
-                module.flow
-                for module in cls._tree_iterator(core, level, False)
-                if (level == -1 and module.is_leaf_module) or module.depth == level
-            ]
-        )
 
     def __setattr__(self, name: str, value: Any) -> None:
         raise AttributeError("Result is immutable")
@@ -462,10 +518,15 @@ class Result(_ResultWritersMixin):
         )
 
     def __repr__(self) -> str:
+        # The outcome, then what the run assumed: a link list or a file runs
+        # undirected with one trial unless told otherwise, and printing the
+        # result is where a reader would otherwise never learn that.
         return (
-            f"Result(codelength={self._codelength!r}, "
-            f"num_top_modules={self._num_top_modules!r}, "
-            f"num_levels={self._num_levels!r})"
+            f"Result(codelength={self.codelength!r}, "
+            f"num_top_modules={self.num_top_modules!r}, "
+            f"num_levels={self.num_levels!r}, "
+            f"flow_model={self.flow_model!r}, "
+            f"num_trials={self.num_trials!r}, seed={self.seed!r})"
         )
 
     def _repr_html_(self) -> str | None:
@@ -473,12 +534,12 @@ class Result(_ResultWritersMixin):
 
         Rendered from the bound engine while this Result is still the engine's
         current one (``im._result is self``), so the card shows exactly this
-        snapshot. Once the engine has been re-run this Result is stale: the live
-        result tree the top-module flow strip reads has been rebuilt, so we
-        decline HTML (return ``None``) and let the notebook fall back to the
+        snapshot. Once the engine has been re-run, or for a pickled copy, the
+        live result tree the top-module flow strip reads is not this run's, so
+        we decline HTML (return ``None``) and let the notebook fall back to the
         concise text ``__repr__``. The eager scalars stay available there.
         """
-        if self._engine._generation != self._generation:
+        if not self._is_live():
             return None
         # The rich card is rendered from the engine's state-card summary, which
         # only the stateful Infomap engine provides. A Network-backed Result
@@ -493,27 +554,45 @@ class Result(_ResultWritersMixin):
 
     def _writer_core(self):
         # The writer mixin's core hook: file writers read the live C++ result
-        # tree, so they are generation-guarded like every node-level access.
+        # tree, so they are generation-guarded like every walk over the engine.
         self._check_generation()
         return self._engine._core
 
+    def _is_live(self) -> bool:
+        """Whether the engine still holds the result tree of this run."""
+        engine = self._engine
+        return engine is not None and engine._generation == self._generation
+
     def _check_generation(self) -> None:
         """Guard live C++ tree access against a re-run of the bound engine."""
-        if self._engine._generation != self._generation:
-            # Name the engine that actually went stale: a Result can be bound to a
-            # Network as well as to an Infomap, and naming the wrong one sends the
-            # reader looking for a re-run that never happened. The advice cannot be
-            # "use infomap.run()" either -- run(network) re-runs that same network
-            # in place and bumps this generation, so it reproduces this error.
-            engine = type(self._engine).__name__
+        if self._is_live():
+            return
+        kept = (
+            "The partition was kept: the scalars, modules(), "
+            "multilevel_modules(), nodes(), to_dataframe() and "
+            "effective_num_modules() still answer. tree(), leaf_modules(), "
+            "links(), the file writers and the graph exports walk the live "
+            "engine."
+        )
+        if self._engine is None:
             raise StaleResultError(
-                f"stale Result: this {engine} was re-run, so the C++ result tree "
-                "this Result read is gone. Eager scalars (codelength, module "
-                "counts, summary()) stay valid; to keep node-level data across a "
-                "re-run, materialize it first -- dict(result.modules()) / "
-                "result.to_dataframe() -- or give each run its own engine, since a "
-                "Result only goes stale when the engine it came from is re-run."
+                "Result without an engine: this Result was pickled or copied, "
+                f"which leaves the engine behind. {kept} Call those on the "
+                "Result the run returned."
             )
+        # Name the engine that actually went stale: a Result can be bound to a
+        # Network as well as to an Infomap, and naming the wrong one sends the
+        # reader looking for a re-run that never happened. The advice cannot be
+        # "use infomap.run()" either -- run(network) re-runs that same network
+        # in place and bumps this generation, so it reproduces this error.
+        engine = type(self._engine).__name__
+        raise StaleResultError(
+            f"stale Result: this {engine} was re-run, so the C++ result tree "
+            f"this Result read is gone. {kept} Call those before the re-run, or "
+            "give each run its own engine, since a Result only goes stale when "
+            "the engine it came from is re-run. A re-run that failed counts: "
+            "it may have reset the tree before it stopped."
+        )
 
     def _guard_iteration(self, iterator):
         """Wrap a live SWIG iterator so the run generation is re-checked before
@@ -524,41 +603,111 @@ class Result(_ResultWritersMixin):
         re-running the engine before consuming it would walk a rebuilt C++ tree;
         instead the first step raises :class:`~infomap.StaleResultError`.
         """
-        iterator = iter(iterator)
-        while True:
-            self._check_generation()
-            try:
-                item = next(iterator)
-            except StopIteration:
-                return
+        self._check_generation()
+        engine, generation = self._engine, self._generation
+        for item in iterator:
             yield item
+            # The check is spelled out because this runs once per item, and the
+            # call would cost as much as the item.
+            if engine._generation != generation:
+                self._check_generation()
+
+    def _snapshot_key(self, level: int, states: bool) -> tuple[int, bool]:
+        """The node table that answers ``(level, states)``.
+
+        The engine numbers the modules down to ``level``. A level at or below
+        the deepest modules numbers them all, and so does a negative one: both
+        are the bottom level, ``-1``. A first-order network has one kind of
+        node, so ``states`` selects nothing there.
+        """
+        if level < 0 or level >= self.num_levels - 1:
+            level = -1
+        return level, bool(states) and self.have_memory
 
     def _snapshot(self, level: int, states: bool) -> _Snapshot:
-        self._check_generation()
-        key = (level, states)
+        key = self._snapshot_key(level, states)
         snapshot = self._snapshots.get(key)
         if snapshot is None:
-            node_data = self._engine._core.get_node_data(level, states)
-            snapshot = _Snapshot(node_data)
-            self._snapshots[key] = snapshot
+            snapshot = self._snapshots[key] = self._read_snapshot(*key)
         return snapshot
+
+    def _read_snapshot(self, level: int, states: bool) -> _Snapshot:
+        """Decode the node table for a ``_snapshot_key``: the copy ``_keep``
+        made of it, else the live engine's."""
+        kept = self._kept.get((level, states))
+        if level == -1:
+            if kept is None:
+                kept = self._live_node_data(level, states)
+            return _Snapshot(kept)
+        bottom = self._snapshot(-1, states)
+        if level == 0:
+            # Above the top modules the engine numbers nothing: every node is
+            # in module 1, the root.
+            return bottom.at_level(array("I", [1]) * len(bottom))
+        if kept is None:
+            kept = self._live_node_data(level, states).module_id
+        return bottom.at_level(kept)
+
+    def _live_node_data(self, level: int, states: bool):
+        self._check_generation()
+        return self._engine._core.get_node_data(level, states)
+
+    def _keep(self) -> None:
+        """Copy the engine's node tables, so this Result outlives its run.
+
+        Runs right before every re-run of an engine whose ``Result`` is still
+        held, so it has to be cheap: one C++ traversal per table, kept in the
+        engine's own number types, and a walk over the modules per level.
+        Decoding into Python objects waits until something reads the data.
+
+        Only the module ids differ between the levels, so the bottom level is
+        kept as a whole table and each level above it as a column of ids.
+        """
+        if self._kept or not self._is_live():
+            return
+        core = self._engine._core
+        kept = self._kept
+        for states in (False, True) if self.have_memory else (False,):
+            kept[-1, states] = core.get_node_data(-1, states)
+            for level in range(1, self.num_levels - 1):
+                kept[level, states] = core.get_node_data(level, states).module_id
+        for level in range(-1, self.num_levels - 1):
+            self._effective_num_modules_at(level)
+
+    def __getstate__(self) -> dict[str, Any]:
+        # A pickle (and a copy, which goes through the same protocol) takes
+        # the partition and leaves the engine: a SWIG object cannot travel, and
+        # a compact table is what a worker process should send back.
+        self._keep()
+        state = {
+            name: getattr(self, name)
+            for name in self.__slots__
+            if name != "__weakref__"
+        }
+        state["_engine"] = None
+        state["_snapshots"] = {}
+        return state
+
+    def __setstate__(self, state: dict[str, Any]) -> None:
+        for name, value in state.items():
+            object.__setattr__(self, name, value)
 
     # -- scalar properties (§9) ---------------------------------------------
 
     @property
     def codelength(self) -> float:
         """The total (hierarchical) codelength."""
-        return self._codelength
+        return self._summary["codelength"]
 
     @property
     def num_top_modules(self) -> int:
         """The number of top modules in the tree."""
-        return self._num_top_modules
+        return self._summary["num_top_modules"]
 
     @property
     def num_non_trivial_top_modules(self) -> int:
         """The number of non-trivial top modules (size not 1 or all)."""
-        return self._num_non_trivial_top_modules
+        return self._summary["num_non_trivial_top_modules"]
 
     @property
     def num_levels(self) -> int:
@@ -577,7 +726,7 @@ class Result(_ResultWritersMixin):
             so a ragged tree could report fewer levels here than in the
             engine's own output.
         """
-        return self._num_levels
+        return self._summary["num_levels"]
 
     @property
     def max_depth(self) -> int:
@@ -594,12 +743,12 @@ class Result(_ResultWritersMixin):
             LEGACY_SURFACE_WARNING,
             stacklevel=_external_stacklevel(),
         )
-        return self._num_levels
+        return self._summary["num_levels"]
 
     @property
     def num_nodes(self) -> int:
         """The number of (state) nodes."""
-        return self._num_nodes
+        return self._summary["num_nodes"]
 
     @property
     def num_physical_nodes(self) -> int:
@@ -609,12 +758,53 @@ class Result(_ResultWritersMixin):
         (multilayer/memory) network it counts the distinct physical nodes behind
         the state nodes. Captured eagerly, so it stays valid after a re-run.
         """
-        return self._num_physical_nodes
+        return self._summary["num_physical_nodes"]
 
     @property
     def num_links(self) -> int:
         """The number of links."""
-        return self._num_links
+        return self._summary["num_links"]
+
+    @property
+    def flow_model(self) -> str:
+        """The flow model the run used, e.g. ``"undirected"`` or ``"directed"``.
+
+        The effective model, however it was chosen: by ``flow_model``, by the
+        ``directed`` shorthand, or by a graph adapter that read it off the
+        graph's type (a ``networkx.DiGraph`` runs ``"directed"``). A link list
+        or a network file does not choose it: those run ``"undirected"`` unless
+        you pass ``directed=True`` or a ``flow_model``, so this is the value to
+        check after loading one.
+
+        One input reads ``"directed"`` without being asked to: a multilayer
+        network with intra-layer links. The engine expands each of its links to
+        both directions and runs the directed model on them, which is the
+        undirected multilayer flow. Whether direction was requested shows in
+        ``provenance()["args"]``.
+
+        .. versionadded:: 2.17
+        """
+        return self._provenance["config"]["flow_model"]
+
+    @property
+    def num_trials(self) -> int:
+        """The number of trials the run made; this result is the best of them.
+
+        ``1`` unless ``num_trials`` was passed. One trial is enough to check
+        that a run works, not to trust the partition it found: Infomap is a
+        stochastic search. :attr:`codelengths` holds each trial's codelength.
+
+        .. versionadded:: 2.17
+        """
+        return self._provenance["trials"]
+
+    @property
+    def seed(self) -> int:
+        """The random seed the run used (``123`` when none was passed).
+
+        .. versionadded:: 2.17
+        """
+        return self._provenance["seed"]
 
     @property
     def flow_converged(self) -> bool:
@@ -643,12 +833,12 @@ class Result(_ResultWritersMixin):
         >>> result.flow_iterations
         2
         """
-        return self._flow_converged
+        return self._summary["flow_converged"]
 
     @property
     def flow_iterations(self) -> int:
         """Power iterations the flow calculation used, or 0 if it ran none."""
-        return self._flow_iterations
+        return self._summary["flow_iterations"]
 
     @property
     def flow_error(self) -> float:
@@ -657,57 +847,57 @@ class Result(_ResultWritersMixin):
         Compare against the ``flow_tolerance`` option: an error above it with
         :attr:`flow_converged` false says how far the flow is from stationary.
         """
-        return self._flow_error
+        return self._summary["flow_error"]
 
     @property
     def index_codelength(self) -> float:
         """The two-level index codelength."""
-        return self._index_codelength
+        return self._summary["index_codelength"]
 
     @property
     def module_codelength(self) -> float:
         """The total codelength of the modules."""
-        return self._module_codelength
+        return self._summary["module_codelength"]
 
     @property
     def one_level_codelength(self) -> float:
         """The one-level codelength."""
-        return self._one_level_codelength
+        return self._summary["one_level_codelength"]
 
     @property
     def relative_codelength_savings(self) -> float:
         """The relative codelength savings ``1 - L / L_1``."""
-        return self._relative_codelength_savings
+        return self._summary["relative_codelength_savings"]
 
     @property
     def entropy_rate(self) -> float:
         """The entropy rate of the network."""
-        return self._entropy_rate
+        return self._summary["entropy_rate"]
 
     @property
     def meta_codelength(self) -> float:
         """The meta codelength (meta entropy times metadata rate)."""
-        return self._meta_codelength
+        return self._summary["meta_codelength"]
 
     @property
     def meta_entropy(self) -> float:
         """The meta entropy (unweighted by the metadata rate)."""
-        return self._meta_entropy
+        return self._summary["meta_entropy"]
 
     @property
     def codelengths(self) -> tuple:
         """The total (hierarchical) codelength for each trial."""
-        return self._codelengths
+        return self._summary["codelengths"]
 
     @property
     def elapsed_time(self) -> float:
         """The elapsed run time in seconds."""
-        return self._elapsed_time
+        return self._summary["elapsed_time"]
 
     @property
     def num_leaf_modules(self) -> int:
         """The number of leaf modules (bottom modules containing leaf nodes)."""
-        return self._num_leaf_modules
+        return self._summary["num_leaf_modules"]
 
     @property
     def effective_num_top_modules(self) -> float:
@@ -715,10 +905,9 @@ class Result(_ResultWritersMixin):
 
         Measured as the perplexity of the top-module flow distribution.
         Unlike the eager scalar properties, this is computed lazily on first
-        access (see :meth:`effective_num_modules`), so it can raise
-        :class:`StaleResultError` if the bound engine has re-run since.
+        access (see :meth:`effective_num_modules`).
         """
-        return self._effective_num_modules_cached(1)
+        return self._effective_num_modules_at(1)
 
     @property
     def effective_num_leaf_modules(self) -> float:
@@ -726,29 +915,70 @@ class Result(_ResultWritersMixin):
 
         Measured as the perplexity of the leaf-module flow distribution.
         Unlike the eager scalar properties, this is computed lazily on first
-        access (see :meth:`effective_num_modules`), so it can raise
-        :class:`StaleResultError` if the bound engine has re-run since.
+        access (see :meth:`effective_num_modules`).
         """
-        return self._effective_num_modules_cached(-1)
+        return self._effective_num_modules_at(-1)
 
     @property
     def have_memory(self) -> bool:
         """True for multilayer and memory networks."""
-        return self._have_memory
+        return self._summary["have_memory"]
 
     @property
     def names(self) -> dict[int, str]:
         """All node names, as ``{node_id: name}``.
 
-        Maps each internal ``node_id`` to the label of the input node. It is
-        populated only when the input labels are not already the integer ids --
-        for a graph whose nodes are integers (contiguous or not) the ids *are*
-        the labels, so this is **empty** and ``modules()`` is keyed by those
-        integers directly. The ``result.names.get(nid, nid)`` idiom therefore
-        recovers labels for both cases. Returns a copy; mutating it does not
-        affect the :class:`Result`.
+        A name is a string: a ``*Vertices`` name from a network file, a name
+        given to ``add_node``, the ``"name"`` attribute of a graph node, or the
+        node's label when a graph labels its nodes with strings. A node without
+        one has no entry, so this is empty for a graph labelled with integers.
+
+        Names do not identify the input's nodes in general: a graph labelled
+        with tuples, floats or negative integers has no names, and its nodes
+        get new integer ids. To read a result in the input's own labels, use
+        :attr:`labels` or ``modules(labels=True)``.
+
+        Returns a copy; mutating it does not affect the :class:`Result`.
         """
         return dict(self._names)
+
+    @property
+    def labels(self) -> dict[int, Any]:
+        """The input graph's own node labels, as ``{node_id: label}``.
+
+        A graph can label its nodes with any hashable object -- strings,
+        tuples, floats, negative integers -- and the engine gives each node an
+        integer id. This maps every such id back to the label object itself,
+        whatever its type; :attr:`names` holds strings only.
+
+        Empty when the ids are the labels: a graph labelled with integer ids,
+        a network file, link tuples, or a :class:`Network` built with the
+        ``add_*`` verbs. ``result.labels.get(node_id, node_id)`` therefore
+        gives the label in every case, and the label-keyed readers apply it
+        for you: ``modules(labels=True)``, ``multilevel_modules(labels=True)``,
+        the ``"label"`` column of :meth:`to_dataframe`, and
+        :attr:`TreeNode.label`.
+
+        The nodes of a state or multilayer graph are its state nodes. For such
+        an input the keys are state ids, and the labels apply to the
+        ``states=True`` readers.
+
+        Returns a copy; mutating it does not affect the :class:`Result`.
+
+        .. versionadded:: 2.17
+
+        Examples
+        --------
+        >>> import infomap
+        >>> import networkx as nx
+        >>> graph = nx.Graph([((0, 0), (0, 1)), ((0, 1), (1, 1)), ((1, 1), (0, 0))])
+        >>> result = infomap.run(graph, seed=123)
+        >>> result.labels
+        {0: (0, 0), 1: (0, 1), 2: (1, 1)}
+        >>> sorted(result.modules(labels=True).items())
+        [((0, 0), 1), ((0, 1), 1), ((1, 1), 1)]
+        """
+        return dict(self._labels)
 
     @property
     def state_names(self) -> dict[int, str]:
@@ -764,14 +994,52 @@ class Result(_ResultWritersMixin):
 
     # -- collection accessors (§9: methods with defaults) -------------------
 
+    @overload
     def modules(
         self,
         level: int | None = None,
         *,
         states: bool = False,
+        names: Literal[False] = False,
+        labels: Literal[False] = False,
         depth: int | None = None,
         depth_level: int | None = None,
-    ) -> dict[int, int]:
+    ) -> dict[int, int]: ...
+
+    @overload
+    def modules(
+        self,
+        level: int | None = None,
+        *,
+        states: bool = False,
+        names: Literal[True],
+        labels: Literal[False] = False,
+        depth: int | None = None,
+        depth_level: int | None = None,
+    ) -> dict[str | int, int]: ...
+
+    @overload
+    def modules(
+        self,
+        level: int | None = None,
+        *,
+        states: bool = False,
+        names: Literal[False] = False,
+        labels: bool,
+        depth: int | None = None,
+        depth_level: int | None = None,
+    ) -> dict[Any, int]: ...
+
+    def modules(
+        self,
+        level: int | None = None,
+        *,
+        states: bool = False,
+        names: bool = False,
+        labels: bool = False,
+        depth: int | None = None,
+        depth_level: int | None = None,
+    ) -> dict[Any, int]:
         """Map ``node_id`` (or ``state_id`` when ``states``) to ``module_id``.
 
         Equivalent to the legacy ``Infomap.get_modules(depth_level, states)``:
@@ -788,6 +1056,20 @@ class Result(_ResultWritersMixin):
         states : bool, optional
             Key the mapping by ``state_id`` when ``True``, by ``node_id``
             when ``False`` (the default).
+        names : bool, optional
+            Key the mapping by node name instead of ``node_id``: the labels of
+            a graph with string labels, or the names of named links. A node
+            without a name keeps its ``node_id`` as key, as in :attr:`names`
+            and the ``name`` column of :meth:`to_dataframe`. Default ``False``.
+
+            .. versionadded:: 2.17
+        labels : bool, optional
+            Key the mapping by the input graph's own node labels instead of
+            the ids (see :attr:`labels`). A node without a label of its own
+            keeps its id, so this is always safe to pass. Not together with
+            ``names``. Default ``False``.
+
+            .. versionadded:: 2.17
         depth : int, optional
             .. deprecated:: 2.16
                 Alias of ``level``; leaves in 3.0. (:attr:`TreeNode.depth` is
@@ -799,12 +1081,33 @@ class Result(_ResultWritersMixin):
         Returns
         -------
         dict of int to int
-            ``{node_or_state_id: module_id}`` for every leaf node.
+            ``{node_or_state_id: module_id}`` for every leaf node, or
+            ``{name: module_id}`` with ``names=True``, or
+            ``{label: module_id}`` with ``labels=True``.
 
         Raises
         ------
         InfomapError
-            For a higher-order network when ``states`` is ``False``.
+            For a higher-order network when ``states`` is ``False``, or when
+            ``labels`` is ``True`` and two nodes would share a key.
+        ValueError
+            For ``names=True`` together with ``states=True``, or on a
+            higher-order network: a name belongs to a physical node, which
+            several state nodes share. Read :meth:`to_dataframe` with
+            ``states=True`` for the state-level table, names included. Also
+            for ``names=True`` together with ``labels=True``.
+
+        Examples
+        --------
+        The ids of named nodes are internal; ``names=True`` keys the mapping
+        by the names the input carried:
+
+        >>> import infomap
+        >>> result = infomap.run([("a", "b"), ("b", "c"), ("c", "a")])
+        >>> sorted(result.modules().items())
+        [(0, 1), (1, 1), (2, 1)]
+        >>> sorted(result.modules(names=True).items())
+        [('a', 1), ('b', 1), ('c', 1)]
 
         See Also
         --------
@@ -814,14 +1117,79 @@ class Result(_ResultWritersMixin):
         # Resolve the selector first, so a conflicting pair of spellings is the
         # documented ValueError on every reader, higher-order input included.
         resolved = resolve_level("modules", level, depth, depth_level)
-        if self._have_memory and not states:
+        if names and labels:
+            raise ValueError(
+                "modules() takes names=True or labels=True, not both: names are "
+                "the string names of the nodes, labels the input graph's own "
+                "node labels."
+            )
+        if names and states:
+            raise ValueError(
+                "modules(names=True) keys by physical node name, which several "
+                "state nodes share; it cannot be combined with states=True. "
+                "Use result.to_dataframe(states=True) for the state-level "
+                "table with names."
+            )
+        if names and self.have_memory:
+            # Ahead of the states message below: that one sends the reader to
+            # states=True, which names=True then refuses.
+            raise ValueError(
+                "modules(names=True) keys by physical node name, but in a "
+                "higher-order (multilayer or memory) result one physical node "
+                "can be in several modules. Use "
+                "result.to_dataframe(states=True) for the state-level table, "
+                "which carries each row's name."
+            )
+        if self.have_memory and not states:
             # InfomapError (not ValueError) on purpose, and the exact message is
             # shared with the legacy Infomap.get_modules path (_results.py) so
             # both surfaces are byte-identical -- parity tests pin type and text.
             raise InfomapError(_HIGHER_ORDER_MODULES_MESSAGE)
         snapshot = self._snapshot(resolved, states)
+        if labels:
+            return self._keyed_by_label(
+                self._row_labels(snapshot, states), snapshot.module_id
+            )
         ids = snapshot.state_id if states else snapshot.node_id
+        if names:
+            node_names = self._names
+            return {
+                node_names.get(node_id, node_id): module_id
+                for node_id, module_id in zip(ids, snapshot.module_id, strict=True)
+            }
         return dict(zip(ids, snapshot.module_id, strict=True))
+
+    def _row_labels(self, snapshot: _Snapshot, states: bool) -> list[Any]:
+        """The input graph's label for each row, or the row's id where the
+        node has none.
+
+        The labels belong to the nodes of the input graph, which the adapters
+        key by the id the engine reads them under: the node id of an ordinary
+        network, the state id of a state or multilayer graph. The physical
+        nodes of a higher-order network are not nodes of the graph, so they
+        keep their ids.
+        """
+        ids = snapshot.state_id if states else snapshot.node_id
+        labels = self._labels
+        if not labels or (self.have_memory and not states):
+            return list(ids)
+        return [labels.get(node_id, node_id) for node_id in ids]
+
+    @staticmethod
+    def _keyed_by_label(keys: Sequence[Any], values: Sequence[Any]) -> dict[Any, Any]:
+        keyed = dict(zip(keys, values, strict=True))
+        if len(keyed) != len(keys):
+            # A node without a label keeps its id, which can equal another
+            # node's label: a multilayer run can add state nodes the graph
+            # never had. Dropping one of the two silently is the failure this
+            # reader exists to prevent.
+            raise InfomapError(
+                f"Cannot key the result by label: {len(keys) - len(keyed)} of "
+                f"{len(keys)} nodes share a key with another node, because a "
+                "node without a label of its own keeps its id. Read the ids "
+                "instead and map them yourself with result.labels."
+            )
+        return keyed
 
     def nodes(
         self,
@@ -870,6 +1238,7 @@ class Result(_ResultWritersMixin):
         snapshot = self._snapshot(level, states)
         names = self._names
         state_names = self._state_names
+        labels = self._row_labels(snapshot, states)
         for i in range(len(snapshot)):
             node_id = snapshot.node_id[i]
             name = names.get(node_id, node_id)
@@ -885,6 +1254,7 @@ class Result(_ResultWritersMixin):
                 path=snapshot.path[i],
                 name=name,
                 state_name=state_names.get(snapshot.state_id[i]) or name,
+                label=labels[i],
             )
 
     def tree(
@@ -931,7 +1301,19 @@ class Result(_ResultWritersMixin):
             self._tree_iterator(self._engine._core, resolved, states)
         )
 
-    def multilevel_modules(self, *, states: bool = False) -> dict[int, tuple[int, ...]]:
+    @overload
+    def multilevel_modules(
+        self, *, states: bool = False, labels: Literal[False] = False
+    ) -> dict[int, tuple[int, ...]]: ...
+
+    @overload
+    def multilevel_modules(
+        self, *, states: bool = False, labels: bool
+    ) -> dict[Any, tuple[int, ...]]: ...
+
+    def multilevel_modules(
+        self, *, states: bool = False, labels: bool = False
+    ) -> dict[Any, tuple[int, ...]]:
         """Map each node to its module on every level, from the top down.
 
         Read the tuples column by column: the first entries give the partition
@@ -968,21 +1350,54 @@ class Result(_ResultWritersMixin):
         states : bool, optional
             Key the mapping by ``state_id`` when ``True``, by ``node_id``
             when ``False`` (the default).
+        labels : bool, optional
+            Key the mapping by the input graph's own node labels instead of
+            the ids, as in :meth:`modules`. Default ``False``.
+
+            .. versionadded:: 2.17
 
         Returns
         -------
         dict of int to tuple of int
             One tuple per node, all of the same length: one module id per
-            level, top level first.
+            level, top level first. Keyed by label when ``labels`` is
+            ``True``.
 
         See Also
         --------
         modules : The partition at a single level.
         nodes : Leaf nodes with their tree ``path``.
         """
-        self._check_generation()
-        with _translate_engine_errors():
-            return self._engine._core.getMultilevelModules(states)
+        if not self._kept:
+            self._check_generation()
+            with _translate_engine_errors():
+                modules = self._engine._core.getMultilevelModules(states)
+        else:
+            modules = self._kept_multilevel_modules(states)
+        if not labels:
+            return modules
+        # The engine refuses the physical view of a higher-order network above,
+        # so the keys here are the ids the labels are recorded under.
+        graph_labels = self._labels
+        return self._keyed_by_label(
+            [graph_labels.get(node_id, node_id) for node_id in modules],
+            list(modules.values()),
+        )
+
+    def _kept_multilevel_modules(self, states: bool) -> dict[int, tuple[int, ...]]:
+        """The engine's ``getMultilevelModules`` over the kept node tables:
+        each node's module id on every module level, top level first, with the
+        nodes in id order."""
+        if self.have_memory and not states:
+            raise InfomapError(_HIGHER_ORDER_MULTILEVEL_MODULES_MESSAGE)
+        levels = [
+            self._snapshot(level, True).module_id for level in range(1, self.num_levels)
+        ]
+        if not levels:
+            return {}
+        nodes = self._snapshot(-1, True)
+        ids = nodes.state_id if states else nodes.node_id
+        return dict(sorted(zip(ids, zip(*levels, strict=True), strict=True)))
 
     def leaf_modules(self) -> Iterator[InfomapLeafModuleIterator]:
         """Iterate the leaf modules (bottom modules containing leaf nodes),
@@ -1025,8 +1440,7 @@ class Result(_ResultWritersMixin):
         flow = data != "weight"
 
         def _link_items():
-            for (source, target), value in self._engine._core.getLinks(flow).items():
-                yield (source, target, value)
+            yield from zip(*self._engine._core.get_link_columns(flow), strict=True)
 
         return self._guard_iteration(_link_items())
 
@@ -1039,8 +1453,11 @@ class Result(_ResultWritersMixin):
     ) -> float:
         """Return the flow-weighted effective number of modules at ``level``.
 
-        Measured as the perplexity of the module flow distribution. Equivalent
-        to the legacy ``Infomap.get_effective_num_modules(depth_level)``.
+        Measured as the perplexity of the module flow distribution. The modules
+        are those of :meth:`modules` at ``level``: on a tree whose branches end
+        at different depths, a leaf module that ends above ``level`` counts as
+        itself. Equivalent to the legacy
+        ``Infomap.get_effective_num_modules(depth_level)``.
 
         Parameters
         ----------
@@ -1054,7 +1471,7 @@ class Result(_ResultWritersMixin):
             .. deprecated:: 2.16
                 Alias of ``level`` (the pre-redesign spelling); leaves in 3.0.
         """
-        return self._effective_num_modules_cached(
+        return self._effective_num_modules_at(
             resolve_level("effective_num_modules", level, depth, depth_level)
         )
 
@@ -1074,7 +1491,12 @@ class Result(_ResultWritersMixin):
           ``trialOffset``, and ``trials`` of ``numTrials``.
         - ``config``: the canonical configuration the run used, one entry per
           algorithm-affecting option, and ``configFingerprint``, its hash --
-          the same fingerprint ``--print-config-fingerprint`` prints.
+          the same fingerprint ``--print-config-fingerprint`` prints. Its
+          ``flow_model`` is the effective flow model (also :attr:`flow_model`).
+          Its ``directed`` records only whether the ``directed`` shorthand was
+          passed, so it is ``False`` next to ``flow_model: "directed"`` when the
+          model was chosen any other way -- read the direction off
+          ``flow_model``.
         - ``input``, ``clusterData``, ``metaData``: ``{path, size, mtime,
           hash}`` for each file the run read, where ``hash`` covers the whole
           content, or ``None`` when no file is known -- a network built in
@@ -1155,21 +1577,7 @@ class Result(_ResultWritersMixin):
         >>> "num_levels" in summary
         True
         """
-        return {
-            "codelength": self._codelength,
-            "num_top_modules": self._num_top_modules,
-            "num_non_trivial_top_modules": self._num_non_trivial_top_modules,
-            "num_leaf_modules": self._num_leaf_modules,
-            "num_levels": self._num_levels,
-            "relative_codelength_savings": self._relative_codelength_savings,
-            "index_codelength": self._index_codelength,
-            "module_codelength": self._module_codelength,
-            "one_level_codelength": self._one_level_codelength,
-            "entropy_rate": self._entropy_rate,
-            "num_nodes": self._num_nodes,
-            "num_links": self._num_links,
-            "elapsed_time": self._elapsed_time,
-        }
+        return {name: self._summary[name] for name in _SUMMARY_METRICS}
 
     def to_series(self) -> pandas.Series:
         """Return the result's scalar metrics as a :class:`pandas.Series`.
@@ -1216,8 +1624,6 @@ class Result(_ResultWritersMixin):
     ) -> pandas.DataFrame:
         """Return a pandas DataFrame of the leaf nodes.
 
-        Byte-identical to the legacy ``Infomap.to_dataframe``.
-
         Parameters
         ----------
         columns : sequence of str, optional
@@ -1226,11 +1632,24 @@ class Result(_ResultWritersMixin):
             (falling back to the integer ``node_id``); the opt-in
             ``"state_name"`` resolves the per-state-node name for a
             higher-order network (falling back to the physical name, then
-            ``node_id``); see :attr:`state_names`. Default
-            ``["node_id", "module_id", "flow", "path", "name"]``.
+            ``node_id``); see :attr:`state_names`. The opt-in ``"label"``
+            holds the node's label in the input graph, whatever its type
+            (falling back to the id); see :attr:`labels`. Default
+            ``["node_id", "module_id", "flow", "path", "name"]``. The state
+            table of a higher-order network (``states=True``) adds
+            ``"state_id"`` to the default, and ``"layer_id"`` for a multilayer
+            network: several of its rows share one ``node_id``, and these
+            columns tell them apart.
+
+            .. versionchanged:: 2.17
+                The default state table of a higher-order network names its
+                rows with ``"state_id"`` (and ``"layer_id"``). It used to
+                return the five first-order columns, in which the states of
+                one physical node were indistinguishable.
         states : bool, optional
             Use state nodes when ``True`` and physical nodes when ``False``
-            (the default).
+            (the default). The two differ for a higher-order (multilayer or
+            memory) network only.
         level : int, optional
             The module level reported by ``module_id``, as in
             :meth:`modules`. ``1`` (default) is the top (coarsest) level;
@@ -1268,8 +1687,18 @@ class Result(_ResultWritersMixin):
         resolved_level = resolve_level("to_dataframe", level, depth, depth_level)
         pandas = require_pandas("the DataFrame accessors")
 
+        snapshot = self._snapshot(resolved_level, states)
+        names = self._names
+
         if columns is None:
             columns = _DEFAULT_TO_DATAFRAME_COLUMNS
+            if states and self.have_memory:
+                # A row is a state node here, and several share one node_id;
+                # without its own id (and layer) a row cannot be told from its
+                # siblings. A memory network keeps every state in layer 0.
+                columns = (*columns, "state_id")
+                if any(snapshot.layer_id):
+                    columns = (*columns, "layer_id")
 
         requested_columns = list(columns)
         resolved_columns = [
@@ -1277,14 +1706,11 @@ class Result(_ResultWritersMixin):
             for column in requested_columns
         ]
 
-        snapshot = self._snapshot(resolved_level, states)
-        names = self._names
-
         data = {}
         for requested, resolved in zip(
             requested_columns, resolved_columns, strict=True
         ):
-            data[requested] = self._column(resolved, requested, snapshot, names)
+            data[requested] = self._column(resolved, requested, snapshot, names, states)
 
         dataframe = pandas.DataFrame(data, columns=requested_columns)
 
@@ -1361,10 +1787,17 @@ class Result(_ResultWritersMixin):
         )
 
     def _column(
-        self, resolved: str, requested: str, snapshot: _Snapshot, names: dict
-    ) -> list:
+        self,
+        resolved: str,
+        requested: str,
+        snapshot: _Snapshot,
+        names: dict,
+        states: bool,
+    ) -> Any:
         if resolved == "name":
             return [names.get(nid, nid) for nid in snapshot.node_id]
+        if resolved == "label":
+            return self._row_labels(snapshot, states)
         if resolved == "state_name":
             state_names = self._state_names
             return [
@@ -1372,5 +1805,12 @@ class Result(_ResultWritersMixin):
                 for sid, nid in zip(snapshot.state_id, snapshot.node_id, strict=True)
             ]
         if resolved in _SNAPSHOT_COLUMNS:
-            return list(getattr(snapshot, resolved))
-        raise _unknown_dataframe_column_error(requested)
+            values = getattr(snapshot, resolved)
+            if not isinstance(values, array):
+                return values
+            import numpy as np
+
+            # The column dtypes pandas gives lists of ints and floats, whatever
+            # the engine's own types are.
+            return np.array(values, dtype=np.int64 if values.typecode == "I" else None)
+        raise _unknown_dataframe_column_error(requested, extra=("label",))

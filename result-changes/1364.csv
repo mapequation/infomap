@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--regularized --no-self-links,codelength partition runs,"Multilayer input, FEATURES=regularized-multilayer build only: the flow follows the walk that teleports to the other nodes in its layer. The power iteration lost flow wherever the inter-layer step moved it, so runs such as examples/networks/multilayer_intra.net stopped with exit 7, and intra-layer link flows came out short, so a state's enter and exit flow did not balance. examples/networks/multilayer_intra_inter.net goes from 1.943 to 1.957 bits.",1363,1364

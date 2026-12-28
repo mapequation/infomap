@@ -6,8 +6,8 @@
 #include "utils/Log.h"
 
 #include <algorithm>
-#include <cstdlib>
 #include <cstdio>
+#include <cstdlib>
 #include <cmath>
 #include <fstream>
 #include <map>
@@ -18,6 +18,12 @@
 #include <string>
 #include <vector>
 
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
+
 namespace infomap {
 namespace test {
 
@@ -27,6 +33,19 @@ struct EdgeFixtureLink {
   double weight = 1.0;
 };
 
+// Most tests write a partition as a nodeId -> moduleId map; pass it as the
+// parallel arrays InfomapBase::setInitialPartition takes.
+inline void setInitialPartition(infomap::InfomapBase& im, const std::map<unsigned int, unsigned int>& moduleIds)
+{
+  std::vector<unsigned int> nodeIds;
+  std::vector<unsigned int> modules;
+  for (const auto& nodeModule : moduleIds) {
+    nodeIds.push_back(nodeModule.first);
+    modules.push_back(nodeModule.second);
+  }
+  im.setInitialPartition(nodeIds, modules);
+}
+
 inline std::string repoPath(const std::string& relativePath)
 {
   return std::string(INFOMAP_TEST_ROOT) + "/" + relativePath;
@@ -35,6 +54,31 @@ inline std::string repoPath(const std::string& relativePath)
 inline std::string fixturePath(const std::string& relativePath)
 {
   return repoPath("test/fixtures/" + relativePath);
+}
+
+// A file in the system temporary directory, without <filesystem>: the tests build as C++14.
+// The process id is in the name, so that test runs at the same time do not share files.
+inline std::string tempFilePath(const std::string& filename)
+{
+#ifdef _WIN32
+  const auto uniqueName = std::to_string(_getpid()) + "_" + filename;
+#else
+  const auto uniqueName = std::to_string(getpid()) + "_" + filename;
+#endif
+#ifdef _WIN32
+  std::string directory = ".";
+#else
+  std::string directory = "/tmp";
+#endif
+  for (const auto* name : { "TMPDIR", "TEMP", "TMP" }) {
+    const auto* value = std::getenv(name);
+    if (value != nullptr && value[0] != '\0') {
+      directory = value;
+      break;
+    }
+  }
+  const char last = directory.back();
+  return last == '/' || last == '\\' ? directory + uniqueName : directory + "/" + uniqueName;
 }
 
 inline std::string networkFixturePath(const std::string& filename)
@@ -65,34 +109,23 @@ inline std::vector<std::vector<unsigned int>> canonicalPartition(const std::map<
   return partition;
 }
 
-inline std::string testEngineFlags()
+// The columnar contract (columnar_contract.cmake) reruns tests of the default search with --columnar
+inline std::string withTestEngine(const std::string& flags)
 {
   const char* engine = std::getenv("INFOMAP_TEST_ENGINE");
-  if (engine == nullptr || *engine == '\0' || std::string(engine) == "oo") {
-    return "";
-  }
-  if (std::string(engine) == "columnar") {
-    return "--columnar";
-  }
-  throw std::invalid_argument("Unknown INFOMAP_TEST_ENGINE: " + std::string(engine));
+  return engine == nullptr || flags.find("--columnar") != std::string::npos ? flags : flags + " --" + engine;
 }
 
-inline std::string withTestEngine(std::string flags)
-{
-  const auto engineFlags = testEngineFlags();
-  if (!engineFlags.empty()) {
-    flags += " " + engineFlags;
-  }
-  return flags;
-}
+// For the test files that write their flags out, and not with defaultFlags()
+struct InfomapWithTestEngine : infomap::InfomapWrapper {
+  using infomap::InfomapWrapper::InfomapWrapper;
+  InfomapWithTestEngine() = default;
+  explicit InfomapWithTestEngine(const std::string& flags) : infomap::InfomapWrapper(withTestEngine(flags)) {}
+};
 
 inline std::string defaultFlags(const std::string& extraFlags = "")
 {
-  std::string flags = "--seed 123 --num-trials 1 --silent";
-  if (!extraFlags.empty()) {
-    flags += " " + extraFlags;
-  }
-  return withTestEngine(flags);
+  return withTestEngine(extraFlags.empty() ? "--seed 123 --num-trials 1 --silent" : "--seed 123 --num-trials 1 --silent " + extraFlags);
 }
 
 inline std::vector<EdgeFixtureLink> readEdgeFixture(const std::string& relativePath)
@@ -136,9 +169,9 @@ inline void addEdgeFixtureLinks(InfomapWrapper& im, const std::string& relativeP
 }
 
 template <typename SetupFn>
-inline std::unique_ptr<InfomapWrapper> makeRunningInfomap(SetupFn&& setup, const std::string& extraFlags = "")
+inline std::unique_ptr<InfomapWithTestEngine> makeRunningInfomap(SetupFn&& setup, const std::string& extraFlags = "")
 {
-  std::unique_ptr<InfomapWrapper> im(new InfomapWrapper(defaultFlags(extraFlags)));
+  auto im = std::make_unique<InfomapWithTestEngine>(defaultFlags(extraFlags));
   setup(*im);
   im->run();
   return im;

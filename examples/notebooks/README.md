@@ -8,6 +8,10 @@ analysis.
 Then read [`options-guide.ipynb`](options-guide.ipynb) for what every Infomap
 option is for, with runnable examples and a complete reference table.
 
+For a course, [`teach-infomap-with-networkx.ipynb`](teach-infomap-with-networkx.ipynb)
+is a self-contained lab that uses only NetworkX's own Infomap functions, so
+students need nothing beyond NetworkX, Matplotlib, and SciPy.
+
 Most numbered notebooks accompany [Community Detection with the Map Equation
 and Infomap: Theory and Applications](https://doi.org/10.1145/3779648).
 Descriptive, unnumbered notebooks cover practical Python workflows that are

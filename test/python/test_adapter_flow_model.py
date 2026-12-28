@@ -179,7 +179,7 @@ def test_edge_index_adapter_inference_survives_a_keyword(directed_codelength):
         [[source - 1 for source, _ in _EDGES], [target - 1 for _, target in _EDGES]]
     )
 
-    network = infomap.Network.from_edge_index(edge_index, num_nodes=6)
+    network = infomap.Network.from_edge_index(edge_index, num_nodes=6, directed=True)
 
     assert network.run(seed=42, num_trials=1).codelength == pytest.approx(
         directed_codelength

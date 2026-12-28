@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--cluster-data,error,"A .tree, .ftree or .clu row whose flow, node id or layer id cannot be read in full is refused. A node id 2.5 was read as 2 and -1 as 4294967295, text in the node id column of a .tree was taken as no such column, 0.5x and 0,5 in the flow column as 0.5 and 0, and text in the flow column of a .clu was ignored. A comment after the columns is still allowed.",,1583

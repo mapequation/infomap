@@ -1,6 +1,8 @@
 import os
+import signal
 import sys
 import warnings
+import weakref
 from collections import namedtuple
 from collections.abc import Mapping
 from contextlib import contextmanager
@@ -20,7 +22,6 @@ from ._core import (
     InfomapLeafModuleIterator,
     InfoNode,
     _with_inferred_flow_model,
-    _with_owner,
     apply_initial_partition,
 )
 from ._core import build_info as _engine_build_info
@@ -30,9 +31,13 @@ from ._logging import disable_log, enable_log
 from ._logging import engine_log_routing as _engine_log_routing
 from ._logging import is_routed as _is_log_routed
 from ._network_input import add_bulk_links as _add_bulk_links
+from ._network_input import add_nodes as _add_nodes
+from ._network_input import add_state_nodes as _add_state_nodes
 from ._network_input import first_order_unpacker as _first_order_unpacker
 from ._network_input import flat_multilayer_unpacker as _flat_multilayer_unpacker
+from ._network_input import link_type_error as _link_type_error
 from ._network_input import paired_multilayer_unpacker as _paired_multilayer_unpacker
+from ._network_input import set_names as _set_names
 from ._options import (
     _UNSET,
     TYPED_PARAMETER_WARNING,
@@ -46,6 +51,7 @@ from ._options import (
     _explicit_options,
     _external_stacklevel,
     _merge_options,
+    _quote_arg,
     _warn_advanced_tier_kwargs,
 )
 from ._results import (
@@ -76,7 +82,7 @@ from .io.networkx import find_communities
 from .io.scipy import add_scipy_sparse_matrix as _add_scipy_sparse_matrix
 from .io.writers import _InfomapWritersMixin
 from .network import Network
-from .result import Result, TreeNode, build_result
+from .result import Result, TreeNode, build_result, retire_previous_result
 
 
 def _package_construct_args():
@@ -216,13 +222,37 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         # log it without a manifest-file round trip (#1026); see `options`.
         self._options = options
         self._network = Network(core=self._core)
+        self._input = self._network._input
         self.node_id_to_label = {}
         # Run-generation token: incremented on every run(). A Result stamps the
-        # generation it was created in; node-level access on a stale Result
-        # (engine re-ran since) raises instead of reading freed memory. The C++
-        # result tree is rebuilt on every run() (design §7).
+        # generation it was created in; a walk over the live engine from a
+        # stale Result (engine re-ran since) raises instead of reading freed
+        # memory. The C++ result tree is rebuilt on every run() (design §7).
         self._generation = 0
-        self._result = None
+        # The latest run's Result, held weakly (see `_result`).
+        self._result_ref = None
+
+    def _writer_core(self) -> Core:
+        return self._core
+
+    @property
+    def _result(self):
+        """The Result of the latest run(), or None before the first run.
+
+        A Result owns its engine: it reads the engine's C++ result tree on
+        demand. The engine therefore refers back to it only weakly. A strong
+        reference both ways is a cycle that reference counting cannot free, so
+        every finished engine, with its network and result tree, would stay in
+        memory until a full cyclic collection; a worker running many short runs
+        then grows by the size of a network per run (#1465). When the caller has
+        already dropped the Result, a new one is built for the same generation:
+        the C++ result tree it reads is unchanged until the next run().
+        """
+        result = None if self._result_ref is None else self._result_ref()
+        if result is None and self._generation:
+            result = Result(self, generation=self._generation)
+            self._result_ref = weakref.ref(result)
+        return result
 
     # === BEGIN generated: Infomap option signatures (scripts/generate_binding_options.py) ===
     def __init__(
@@ -292,8 +322,8 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         multilayer_relax_limit_down: int = -1,
         multilayer_relax_by_jsd: bool = False,
         multilayer_relax_to_self: bool = False,
+        multilayer_layerwise_start: bool = False,
         non_redundant: bool = False,
-        non_redundant_exact: bool = False,
         seed: int = _UNSET,
         num_trials: int = _UNSET,
         core_loop_limit: int = 10,
@@ -302,9 +332,6 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         core_loop_codelength_threshold: float = 1e-10,
         tune_iteration_relative_threshold: float = 1e-05,
         fast_hierarchical_solution: int | None = None,
-        hier_from_blocks: bool = False,
-        columnar_check: bool = False,
-        columnar_two_level: bool = False,
         columnar: bool = False,
         inner_parallelization: bool = False,
         parallel_trials: bool = False,
@@ -593,8 +620,10 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             Deprecated. Accepted for backward compatibility; has no effect. Passing it
             explicitly emits a FutureWarning.
         two_level : bool, optional
-            Optimize a two-level partition instead of the default multi-level hierarchy
-            (default False).
+            Optimize a two-level partition instead of the default multi-level hierarchy.
+            Not needed to get a flat partition: result.modules() gives each node its top
+            module on any result. Pass it when the two-level solution itself is what you
+            want (default False).
         flow_model : str, optional
             Choose how Infomap derives flow from the input links. Options: undirected,
             directed, undirdir, outdirdir, rawdir, precomputed.
@@ -713,7 +742,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             .. versionchanged:: 2.15
                 Pass it via ``Options``; moves off this signature in 3.0.
         preferred_number_of_modules : int, optional
-            Penalize solutions by how far their number of top modules differs from this
+            Penalize solutions by how far their number of modules differs from this
             value.
 
             .. versionchanged:: 2.15
@@ -769,6 +798,15 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
 
             .. versionchanged:: 2.15
                 Pass it via ``Options``; moves off this signature in 3.0.
+        multilayer_layerwise_start : bool, optional
+            Start the search within each layer: state nodes first join modules of their
+            own layer only, and the search then goes on across the layers. Faster on
+            many layers with a low relax rate, but can find a worse partition when the
+            layers are strongly coupled. For multilayer input with intra-layer links
+            only, relaxed by node strength without a relax limit.
+
+            .. versionchanged:: 2.15
+                Pass it via ``Options``; moves off this signature in 3.0.
         non_redundant : bool, optional
             Use the non-redundant code: a module's exit codebook excludes the module
             just left (no impossible immediate re-entry) and the first visit after
@@ -783,16 +821,6 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             walk steps are possible, independently of which codebook a step is coded in.
             Cannot be combined with the lossy (rate-distortion) objective, whose noise
             credit is derived against the standard map equation.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        non_redundant_exact : bool, optional
-            Reserved, currently inert: with --non-redundant, drive the leaf move loop
-            with the exact O(m) leave-one-out exit sweep instead of the O(1) adaptive
-            power-series delta. The leaf move loop is not non-redundant-aware (it
-            optimizes the base map equation, and the generative map equation drives the
-            structural search), so neither variant exists and this option does not
-            change the result.
 
             .. versionchanged:: 2.15
                 Pass it via ``Options``; moves off this signature in 3.0.
@@ -836,45 +864,23 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
 
             .. versionchanged:: 2.15
                 Pass it via ``Options``; moves off this signature in 3.0.
-        hier_from_blocks : bool, optional
-            Experimental (phase-1a measurement): stop aggregation at fine building
-            blocks and grow the hierarchy upward with the enter-flow super-search only,
-            skipping two-level tuning and recursive refinement. Block granularity
-            follows --level-aggregation-limit. For comparing an early-departure
-            hierarchical build against the full production result.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        columnar_check : bool, optional
-            Experimental (phase-1a measurement): after a normal run, rebuild the final
-            partition in the columnar core (base map equation) and log its hierarchical
-            codelength against the tree's, as a correctness gate for the new data
-            structure.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
-        columnar_two_level : bool, optional
-            Experimental (phase-1b measurement): run the columnar two-level optimizer on
-            the leaf network and log its codelength against the OO result. Combine with
-            --two-level for an apples-to-apples comparison.
-
-            .. versionchanged:: 2.15
-                Pass it via ``Options``; moves off this signature in 3.0.
         columnar : bool, optional
-            Experimental engine (columnar-hierarchical-core): use the non-recursive
-            columnar search (fine building blocks, enter-flow up-build, and the up/down
-            convergence sweep) instead of the recursive two-level-then-refine algorithm.
-            The number of tuning sweeps follows --tune-iteration-limit (0 = until
-            convergence). Supports the composable objectives (metadata, memory/state,
-            multilayer, lossy) and --two-level. Produces the normal output tree.
+            Experimental: use the columnar search, which builds the hierarchy from fine
+            building blocks and up and then tunes all its levels, instead of dividing
+            the network recursively. Works with every objective and with --two-level,
+            and writes the same kinds of output files. The number of tuning sweeps
+            follows --tune-iteration-limit (0 = until convergence).
 
             .. versionchanged:: 2.15
                 Pass it via ``Options``; moves off this signature in 3.0.
         inner_parallelization : bool, optional
-            Experimental: use batched parallel node moves for coarse optimization.
-            Performance gains are workload-dependent, often require a relaxed
-            core-loop-codelength-threshold and low tune-iteration-limit, and may produce
-            a different partition than serial optimization.
+            Experimental: use several threads for the node moves inside a trial. May
+            produce a different partition than serial optimization. With --columnar it
+            applies to every option and type of network, and the partition does not
+            depend on the number of threads. Without --columnar it only batches the
+            moves of the coarse optimization, and gains are workload-dependent and often
+            require a relaxed core-loop-codelength-threshold and low
+            tune-iteration-limit.
 
             .. versionchanged:: 2.15
                 Pass it via ``Options``; moves off this signature in 3.0.
@@ -882,8 +888,9 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             Run independent trials in parallel with OpenMP. --num-trials remains the
             total number of trials; the number of parallel workers follows the OpenMP
             thread count (e.g. OMP_NUM_THREADS), clamped to --num-trials. Peak memory
-            scales with the worker count. Nested OpenMP and --inner-parallelization are
-            disabled inside workers.
+            scales with the worker count. A worker runs its trial on one thread;
+            --inner-parallelization then keeps its search with --columnar and is ignored
+            without it.
 
             .. versionchanged:: 2.15
                 Pass it via ``Options``; moves off this signature in 3.0.
@@ -1004,8 +1011,8 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         multilayer_relax_limit_down: int = -1,
         multilayer_relax_by_jsd: bool = False,
         multilayer_relax_to_self: bool = False,
+        multilayer_layerwise_start: bool = False,
         non_redundant: bool = False,
-        non_redundant_exact: bool = False,
         seed: int = _UNSET,
         num_trials: int = _UNSET,
         core_loop_limit: int = 10,
@@ -1014,9 +1021,6 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         core_loop_codelength_threshold: float = 1e-10,
         tune_iteration_relative_threshold: float = 1e-05,
         fast_hierarchical_solution: int | None = None,
-        hier_from_blocks: bool = False,
-        columnar_check: bool = False,
-        columnar_two_level: bool = False,
         columnar: bool = False,
         inner_parallelization: bool = False,
         parallel_trials: bool = False,
@@ -1201,7 +1205,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             If the file cannot be opened or its content cannot be parsed.
         """
         with _engine_log_routing(), _translate_engine_errors(NetworkParseError):
-            self._core.readInputData(os.fsdecode(filename), accumulate)
+            self._input.readInputData(os.fsdecode(filename), accumulate)
 
     def add_node(
         self,
@@ -1225,17 +1229,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             ``use_node_weights_as_flow``. A weight read later from a file for
             the same node replaces it.
         """
-        if name is None:
-            name = ""
-
-        if len(name) and teleportation_weight is not None:
-            self._core.addNode(node_id, name, teleportation_weight)
-        elif len(name) and teleportation_weight is None:
-            self._core.addNode(node_id, name)
-        elif not len(name) and teleportation_weight is not None:
-            self._core.addNode(node_id, teleportation_weight)
-        else:
-            self._core.addNode(node_id)
+        _add_nodes(self._input, [(node_id, name, teleportation_weight)])
 
     def add_nodes(self, nodes: Any) -> None:
         """Add nodes.
@@ -1314,24 +1308,14 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             Iterable of tuples on the form
             ``(node_id, [name], [teleportation_weight])``.
         """
-        # Gate on the mapping protocol instead of catching AttributeError
-        # around the loop: an AttributeError raised mid-iteration inside the
-        # body would otherwise fall through and re-process earlier items.
-        if hasattr(nodes, "items"):
-            for node, attr in nodes.items():
-                if isinstance(attr, str):
-                    self.add_node(node, attr)
-                else:
-                    self.add_node(node, *attr)
-        else:
-            for node in nodes:
-                if isinstance(node, int):
-                    self.add_node(node)
-                else:
-                    self.add_node(*node)
+        _add_nodes(self._input, nodes)
 
     def add_state_node(
-        self, state_id: int, node_id: int, name: str | None = None
+        self,
+        state_id: int,
+        node_id: int,
+        name: str | None = None,
+        teleportation_weight: float | None = None,
     ) -> None:
         """Add a state node.
 
@@ -1347,11 +1331,11 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             Id of the physical node the state node should be added to.
         name : str, optional
             Name of the state node itself, as opposed to the physical node.
+        teleportation_weight : float, optional
+            State node weight, as the third field of a ``*States`` line: used
+            by ``to_nodes`` teleportation and by ``use_node_weights_as_flow``.
         """
-        if name:
-            self._core.addStateNode(state_id, node_id, name)
-        else:
-            self._core.addStateNode(state_id, node_id)
+        _add_state_nodes(self._input, [(state_id, node_id, name, teleportation_weight)])
 
     def add_state_nodes(self, state_nodes: Any) -> None:
         """Add state nodes.
@@ -1389,19 +1373,12 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         Parameters
         ----------
         state_nodes : iterable of tuples or dict of int: int
-            Iterable of tuples of the form ``(state_id, node_id)`` or
-            ``(state_id, node_id, name)``, or dict of the form
-            ``{state_id: node_id}``.
+            Iterable of tuples of the form ``(state_id, node_id)``,
+            ``(state_id, node_id, name)`` or
+            ``(state_id, node_id, name, teleportation_weight)``, or dict of
+            the form ``{state_id: node_id}``.
         """
-        # Gate on the mapping protocol instead of catching AttributeError
-        # around the loop: an AttributeError raised mid-iteration inside the
-        # body would otherwise fall through and re-process earlier items.
-        if hasattr(state_nodes, "items"):
-            for node in state_nodes.items():
-                self.add_state_node(*node)
-        else:
-            for node in state_nodes:
-                self.add_state_node(*node)
+        _add_state_nodes(self._input, state_nodes)
 
     def set_name(self, node_id: int, name: str | None) -> None:
         """Set the name of a node.
@@ -1411,9 +1388,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         node_id : int
         name : str
         """
-        if name is None:
-            name = ""
-        self._core.addName(node_id, name)
+        _set_names(self._input, [(node_id, name)])
 
     def set_names(self, names: Any) -> None:
         """Set names to several nodes at once.
@@ -1456,15 +1431,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             Iterable of tuples on the form ``(node_id, name)``
             or dict of the form ``{node_id: name}``.
         """
-        # Gate on the mapping protocol instead of catching AttributeError
-        # around the loop: an AttributeError raised mid-iteration inside the
-        # body would otherwise fall through and re-process earlier items.
-        if hasattr(names, "items"):
-            for name in names.items():
-                self.set_name(*name)
-        else:
-            for name in names:
-                self.set_name(*name)
+        _set_names(self._input, names)
 
     def add_link(self, source_id: int, target_id: int, weight: float = 1.0) -> None:
         """Add a link.
@@ -1483,7 +1450,15 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         target_id : int
         weight : float, optional
         """
-        self._core.addLink(source_id, target_id, weight)
+        try:
+            self._input.addLink(source_id, target_id, weight)
+        except (TypeError, OverflowError):
+            explained = _link_type_error(
+                "link", ((source_id,), (target_id,)), (weight,)
+            )
+            if explained is None:
+                raise
+            raise explained from None
 
     def add_links(self, links: Any) -> None:
         """Add several links.
@@ -1517,8 +1492,8 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         """
         _add_bulk_links(
             links,
-            numpy_method=self._core.addLinksFromNumpy2D,
-            list_method=self._core.addLinks,
+            numpy_method=self._input.addLinksFromNumpy2D,
+            list_method=self._input.addLinks,
             name="link",
             valid_columns=(2, 3),
             column_description="(source_id, target_id, [weight])",
@@ -1549,7 +1524,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         bool
             ``True`` if the link existed and was removed.
         """
-        return self._core.removeLink(source_id, target_id)
+        return self._input.removeLink(source_id, target_id)
 
     def remove_links(self, links: Any) -> None:
         """Remove several links.
@@ -1628,7 +1603,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         """
         source_layer_id, source_node_id = source_multilayer_node
         target_layer_id, target_node_id = target_multilayer_node
-        self._core.addMultilayerLink(
+        self._input.addMultilayerLink(
             source_layer_id, source_node_id, target_layer_id, target_node_id, weight
         )
 
@@ -1673,7 +1648,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
 
 
         """
-        self._core.addMultilayerIntraLink(
+        self._input.addMultilayerIntraLink(
             layer_id, source_node_id, target_node_id, weight
         )
 
@@ -1705,8 +1680,8 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         """
         _add_bulk_links(
             links,
-            numpy_method=self._core.addMultilayerIntraLinksFromNumpy2D,
-            list_method=self._core.addMultilayerIntraLinks,
+            numpy_method=self._input.addMultilayerIntraLinksFromNumpy2D,
+            list_method=self._input.addMultilayerIntraLinks,
             name="multilayer intra-link",
             valid_columns=(3, 4),
             column_description="(layer_id, source_node_id, target_node_id, [weight])",
@@ -1762,7 +1737,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         weight : float, optional
 
         """
-        self._core.addMultilayerInterLink(
+        self._input.addMultilayerInterLink(
             source_layer_id, node_id, target_layer_id, weight
         )
 
@@ -1794,8 +1769,8 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         """
         _add_bulk_links(
             links,
-            numpy_method=self._core.addMultilayerInterLinksFromNumpy2D,
-            list_method=self._core.addMultilayerInterLinks,
+            numpy_method=self._input.addMultilayerInterLinksFromNumpy2D,
+            list_method=self._input.addMultilayerInterLinks,
             name="multilayer inter-link",
             valid_columns=(3, 4),
             column_description="(source_layer_id, node_id, target_layer_id, [weight])",
@@ -1836,8 +1811,8 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         """
         _add_bulk_links(
             links,
-            numpy_method=self._core.addMultilayerLinksFromNumpy2D,
-            list_method=self._core.addMultilayerLinks,
+            numpy_method=self._input.addMultilayerLinksFromNumpy2D,
+            list_method=self._input.addMultilayerLinks,
             name="multilayer link",
             valid_columns=(4, 5),
             column_description=(
@@ -1897,9 +1872,9 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         """
         if meta_category is None and hasattr(node_id, "items"):
             for nid, category in node_id.items():
-                self._core.addMetaData(nid, category)
+                self._input.addMetaData(nid, category)
             return
-        self._core.addMetaData(node_id, meta_category)
+        self._input.addMetaData(node_id, meta_category)
 
     def add_networkx_graph(
         self,
@@ -2174,7 +2149,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         edge_index,
         edge_weight=None,
         num_nodes=None,
-        directed=True,
+        directed: bool | None = True,
         node_ids=None,
     ):
         mapping = _add_edge_index(
@@ -2315,11 +2290,11 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         int
             The node id where the second node type starts.
         """
-        return self._core.network().bipartiteStartId()
+        return self._input.bipartiteStartId()
 
     @bipartite_start_id.setter
     def bipartite_start_id(self, start_id):
-        self._core.setBipartiteStartId(start_id)
+        self._input.setBipartiteStartId(start_id)
 
     @property
     def initial_partition(self):
@@ -2381,18 +2356,21 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         dict
             The initial partition as last set.
         """
-        physical = getattr(self, "_physical_initial_partition", None)
-        if physical is not None:
-            return physical
-        return self._core.getInitialPartition()
+        node_ids = self._core.getInitialPartitionNodeIds()
+        module_ids = self._core.getInitialPartitionModuleIds()
+        layer_ids = self._core.getInitialPartitionLayerIds()
+        if layer_ids:
+            return {
+                (layer_id, node_id): module_id
+                for layer_id, node_id, module_id in zip(
+                    layer_ids, node_ids, module_ids, strict=True
+                )
+            }
+        return dict(zip(node_ids, module_ids, strict=True))
 
     @initial_partition.setter
     def initial_partition(self, module_ids):
-        if apply_initial_partition(self._core, module_ids):
-            # Cache the tuple-keyed form so the getter can round-trip it.
-            self._physical_initial_partition = dict(module_ids)
-        else:
-            self._physical_initial_partition = None
+        apply_initial_partition(self._core, module_ids)
 
     @contextmanager
     def _initial_partition(self, partition):
@@ -2409,7 +2387,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
     def _run_from_options(self, args, initial_partition, options):
         # An input adapter may have resolved the flow model from the input
         # itself; render it so it survives this run's argument string.
-        options = _with_inferred_flow_model(self._core, options)
+        options = _with_inferred_flow_model(self._input, options)
         kwargs = options.to_kwargs()
         # engine_emits: whether this instance's engine emits at all. It was
         # baked --silent (or not) at construction and cannot be undone per run,
@@ -2435,6 +2413,11 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             kwargs = _apply_engine_log_overrides(kwargs)
         args = _package_construct_args()(args, **kwargs)
 
+        # The run rebuilds the C++ result tree, so the Result of the previous
+        # run copies its node tables first and stops walking the engine. It
+        # stays this instance's latest Result until the run succeeds.
+        retire_previous_result(self)
+
         # classify=True: the engine reads auxiliary input (cluster_data,
         # meta_data) at run time, so input failures surfacing here become
         # NetworkParseError; everything else is InfomapError.
@@ -2449,12 +2432,12 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             with _engine_log_routing(), _translate_engine_errors(classify=True):
                 self._core.run(args)
 
-        # Stamp a fresh Result with the new generation (shared helper). The C++
-        # result tree is rebuilt on every run(), so any previously returned
-        # Result becomes stale for node-level access (its eager scalars stay
-        # valid).
-        self._result = build_result(self)
-        return self._result
+        # Stamp a fresh Result with a generation of its own (shared helper),
+        # held weakly (see `_result`). The C++ result tree is rebuilt on every
+        # run(), so any previously returned Result has been stale since this
+        # run started: it answers from the node tables it kept, and no longer
+        # walks the engine.
+        return build_result(self)
 
     def run_with_options(self, options, *, args=None, initial_partition=None):
         """Run Infomap using a reusable :class:`Options` instance.
@@ -2500,7 +2483,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         describes the network (#1026). Build with the ``add_*`` and
         ``remove_*`` methods instead.
         """
-        return _with_owner(self._core.network(), self._core)
+        return self._input.network
 
     @property
     def codelength(self):
@@ -2586,21 +2569,86 @@ def build_info():
     return _engine_build_info()
 
 
+def _end_by_signal(signum):
+    """End this process by ``signum``, as if nothing had handled the signal.
+
+    Called once an interrupted run has shut down. Exiting with 130 instead
+    gives a shell the same ``$?`` but not the same wait status, and a shell
+    stops a script or a loop on Ctrl-C only when the child it waited for was
+    itself killed by SIGINT: a child that exits normally is taken to have
+    handled the key press, so a loop cancelled one run and started the next.
+    The interpreter ends the same way when a ``KeyboardInterrupt`` goes
+    uncaught.
+
+    Nothing after the signal runs, so what Python still holds is flushed here.
+    """
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.flush()
+        except (OSError, ValueError):
+            # A closed stream, or one whose reader is gone: nothing more can
+            # be delivered there, and the process still has to end by the
+            # signal rather than by a traceback about the flush.
+            pass
+    signal.signal(signum, signal.SIG_DFL)
+    signal.raise_signal(signum)
+
+
 def main():
     """Run the ``infomap`` command-line interface.
 
     This is the console-script entry point behind the ``infomap`` command
     (and ``python -m infomap``): it joins ``sys.argv[1:]`` into a native CLI
     invocation and returns the process exit code, suitable for
-    ``sys.exit``. A keyboard interrupt exits cleanly with code 130.
+    ``sys.exit``.
+
+    A keyboard interrupt cancels the run cooperatively and prints
+    ``Interrupted.``, with no traceback. So does SIGTERM, unless the caller
+    has already decided what SIGTERM does. On POSIX the process then ends by
+    the signal that stopped it, like the native command line; on Windows,
+    which has no signal death to report, ``main`` returns 130.
     """
-    args = " ".join(sys.argv[1:])
+    args = " ".join(_quote_arg(arg) for arg in sys.argv[1:])
+    stopped_by = signal.SIGINT
+    handles_sigterm = False
+
+    def stop_on_sigterm(signum, _frame):
+        # Raised where the engine polls for a pending interrupt, so SIGTERM
+        # takes the path Ctrl-C already has. Once only: one request can arrive
+        # as two signals (GNU timeout signals its child and then the child's
+        # process group), and a second raise would land in the shutdown.
+        nonlocal stopped_by
+        if stopped_by != signum:
+            stopped_by = signum
+            raise KeyboardInterrupt
+
     try:
-        return _cli_run(args)
+        try:
+            # SLURM time limits, `timeout` and preemption send SIGTERM. Left at
+            # its default it killed the run where it stood: without a word,
+            # and with the temporary file behind it when that was in the
+            # middle of writing a result. A disposition someone else chose
+            # (ignored, or a handler of the host application's) is theirs to
+            # keep.
+            if (
+                sys.platform != "win32"
+                and signal.getsignal(signal.SIGTERM) == signal.SIG_DFL
+            ):
+                try:
+                    signal.signal(signal.SIGTERM, stop_on_sigterm)
+                    handles_sigterm = True
+                except ValueError:
+                    pass  # not the main thread, which is where signals arrive
+            return _cli_run(args)
+        finally:
+            if handles_sigterm:
+                signal.signal(signal.SIGTERM, signal.SIG_DFL)
     except KeyboardInterrupt:
-        # Ctrl-C during the run: cancelled cooperatively. Exit like
-        # the native CLI — a clean message and 130 (128 + SIGINT), no traceback.
+        # Cancelled cooperatively, so the engine has already shut down. Leave
+        # like the native CLI — a clean message, then the signal itself.
         print("Interrupted.", file=sys.stderr)
+        if sys.platform != "win32":
+            _end_by_signal(stopped_by)
         return 130
 
 

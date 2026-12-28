@@ -210,4 +210,4 @@ with `preferred_number_of_modules` (carried via {class}`~infomap.Options`).
   fast stochastic search algorithm {cite:p}`rosvall2009map`.
 - The survey (§3) derives the map equation and compares it with modularity in
   depth {cite:p}`smiljanic2026survey`; its companion notebook is
-  `examples/notebooks/3.1 The two-level map equation.ipynb`.
+  [3.1 The two-level map equation.ipynb](https://github.com/mapequation/infomap/blob/master/examples/notebooks/3.1%20The%20two-level%20map%20equation.ipynb).

@@ -17,9 +17,11 @@
 # that builds the core. vendor/ headers (fmt, nlohmann_json) are compiled into
 # every one of those builds (-Ivendor/... in mk/common.mk, CMakeLists.txt, and
 # setup.py), so a vendored bump must fire the same lanes as a src/ change.
+# scripts/build_config.py decides the compile and link flags of all of them.
 _build_core: &build_core
   - "Makefile"
   - "mk/**"
+  - "scripts/build_config.py"
   - "src/**"
   - "vendor/**"
 
@@ -36,7 +38,10 @@ policy:
   - "interfaces/swig/**"
   - "interfaces/R/generated/**"
   - "scripts/check_cpp_stream_policy.py"
+  - "scripts/check_layers.py"
+  - "scripts/check_strict_warnings.py"
   - "scripts/check_reference_edits.py"
+  - "scripts/check_agent_rules.py"
   - ".github/workflows/ci.yml"
   - ".github/filters.yml"
 
@@ -46,11 +51,13 @@ native:
   - ".clang-format"
   - ".clang-tidy"
   - "CMakePresets.json"
+  - "examples/cpp/minimal/**"
   - "test/scripts/**"
   - "test/schemas/**"
   - ".github/workflows/ci.yml"
   - ".github/filters.yml"
   - ".github/actions/setup-ccache/action.yml"
+  - ".github/actions/apt-install/**"
 
 # The TSan job (ci.yml `tsan`) also runs on every `native` change; this adds
 # the inputs only it reads.
@@ -71,13 +78,15 @@ python-core:
   - "examples/networks/**"
   - "test/python/**"
   - "RESULT_CHANGES.csv"
+  - "result-changes/**"
   - "test/scripts/**"
   - "test/schemas/**"
-  - "scripts/build_config.py"
   - "scripts/generate_python_swig.py"
+  - "scripts/swig_outputs.py"
   - "scripts/notebook_manifest.py"
   - ".github/actions/setup-python-build/action.yml"
   - ".github/actions/setup-ccache/action.yml"
+  - ".github/actions/apt-install/**"
   - ".github/workflows/ci.yml"
   - ".github/workflows/_python-package.yml"
   - ".github/filters.yml"
@@ -94,6 +103,7 @@ python-packaging:
   - "scripts/build_config.py"
   - ".github/actions/setup-python-build/action.yml"
   - ".github/actions/setup-ccache/action.yml"
+  - ".github/actions/apt-install/**"
   - ".github/workflows/_python-package.yml"
   - ".github/filters.yml"
 
@@ -102,33 +112,9 @@ python-swig:
   - "interfaces/python/generated/**"
   - "interfaces/python/src/infomap/_swig.py"
   - "scripts/generate_python_swig.py"
-  # The wrapper is generated from these headers, so a change to any of them can
-  # stale interfaces/python/generated/infomap_wrap.cpp and _swig.py. Without them
-  # here this filter never fires on a header edit, ci.yml passes
-  # run-swig-freshness: false, and the gate is skipped on every such PR. Listed
-  # explicitly rather than as src/** so an ordinary C++ change does not pay for
-  # a SWIG regeneration; derived from the %include lines in interfaces/swig/*.i
-  # and kept in sync by test/python/test_ci_filters.py.
-  - "src/Infomap.h"
-  - "src/core/FlowData.h"
-  - "src/core/InfoEdge.h"
-  - "src/core/InfoNode.h"
-  - "src/core/InfomapBase.h"
-  - "src/core/InfomapConfig.h"
-  - "src/core/InfomapOptimizer.h"
-  - "src/core/InfomapTypes.h"
-  - "src/core/MapEquation.h"
-  - "src/core/MemMapEquation.h"
-  - "src/core/MetaMapEquation.h"
-  - "src/core/StateNetwork.h"
-  - "src/core/iterators/InfomapIterator.h"
-  - "src/core/iterators/IterWrapper.h"
-  - "src/core/iterators/infomapIterators.h"
-  - "src/core/iterators/treeIterators.h"
-  - "src/io/Config.h"
-  - "src/io/Network.h"
-  - "src/utils/Date.h"
-  - "src/utils/MetaCollection.h"
+  - "scripts/swig_outputs.py"
+  # The interface files declare what is wrapped, and SWIG reads no header in src/
+  # (test/python/test_ci_filters.py), so a change there cannot stale the wrapper.
   - ".github/actions/setup-swig/action.yml"
   - ".github/workflows/_python-package.yml"
   - ".github/filters.yml"
@@ -163,19 +149,30 @@ javascript:
   - ".github/workflows/_js-package.yml"
   - ".github/filters.yml"
 
+# The graphology adapter installs @mapequation/infomap from npm, so the C++
+# core and the worker build do not feed it.
+graphology:
+  - "interfaces/graphology/**"
+  - "biome.json"
+  - ".github/workflows/ci.yml"
+  - ".github/filters.yml"
+
 r:
   - *build_core
   - "interfaces/swig/**"
   - "interfaces/R/**"
   - "examples/R/**"
   - "scripts/generate_r_swig.py"
+  - "scripts/swig_outputs.py"
   - "scripts/stage_r_package.py"
   # The R CMD check driver mk/r.mk's test-r target executes: weakening it must
   # run the R lane it gates.
   - "scripts/r_check.R"
   - ".github/actions/setup-swig/action.yml"
   - ".github/actions/setup-ccache/action.yml"
+  - ".github/actions/apt-install/**"
   - ".github/actions/setup-python-build/action.yml"
+  - ".github/actions/use-fast-apt-mirror/action.yml"
   - ".github/workflows/ci.yml"
   - ".github/workflows/_r-package.yml"
   - ".github/filters.yml"
@@ -186,10 +183,10 @@ docs:
   - "README.rst"
   - "BUILD.md"
   - "RESULT_CHANGES.csv"
+  - "result-changes/**"
   - "pyproject.toml"
   - "setup.py"
   - "examples/notebooks/**"
-  - "scripts/build_config.py"
   - "scripts/notebook_manifest.py"
   - "interfaces/python/**"
   - ".github/actions/setup-python-build/action.yml"
@@ -205,7 +202,6 @@ docker:
   - "setup.py"
   - "examples/notebooks/**"
   - "interfaces/python/**"
-  - "scripts/build_config.py"
   - "README.rst"
   - ".github/filters.yml"
 
@@ -213,6 +209,7 @@ notebooks:
   - "interfaces/python/**"
   - "test/python/**"
   - "RESULT_CHANGES.csv"
+  - "result-changes/**"
   - "examples/notebooks/**"
   - "scripts/notebook_manifest.py"
   - ".github/actions/setup-python-build/action.yml"
@@ -229,9 +226,9 @@ differential:
   - "test/fixtures/**"
   - "examples/networks/**"
   - "RESULT_CHANGES.csv"
+  - "result-changes/**"
   - "pyproject.toml"
   - "setup.py"
-  - "scripts/build_config.py"
   - "scripts/stage_r_package.py"
   - "scripts/prepare_npm_package.py"
   - "package.json"
@@ -243,6 +240,7 @@ differential:
   - ".github/actions/setup-python-build/action.yml"
   - ".github/actions/setup-js-build/action.yml"
   - ".github/actions/setup-ccache/action.yml"
+  - ".github/actions/apt-install/**"
   - ".github/workflows/ci.yml"
   - ".github/filters.yml"
 

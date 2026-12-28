@@ -28,43 +28,18 @@ edge list, `infomap.run(g, directed=True)` works directly. See
 
 ## Using the Python API
 
-### Why is a path with a space in it rejected?
+### Can a path or a name hold a space?
 
-Because the engine cannot receive it. Everything a binding configures reaches the
-engine as one **whitespace-separated argument string**, which has no quoting and
-no escaping: the C++ side splits it with `istringstream >> arg`. A value with a
-space in it therefore becomes two tokens. Neither quotes nor backslashes help —
-the engine does not strip them, so `--out-name "my run"` sets the name to the
-literal `"my`.
+Yes. Everything a binding configures reaches the engine as one argument string,
+which the engine splits at blanks outside double quotes. The bindings quote a
+value that needs it, so `Options(cluster_data="my file.clu")` and
+`infomap_options(out_name = "my run")` arrive whole, and so does
+`argumentsToString({ outName: "my run" })` in JavaScript. On the command line
+the shell's own quoting is enough: `Infomap "my net.net" "out dir"`.
 
-Rather than truncate the value silently, every binding refuses it and names the
-option:
-
-```python
->>> Options(cluster_data="my file.clu")
-ValueError: cluster_data='my file.clu' contains whitespace, which the engine
-argument string cannot carry (arguments are split on whitespace, with no
-quoting). Use a whitespace-free value.
-```
-
-The check runs when you build the {class}`~infomap.Options`, so it fires before
-a run starts rather than partway through one.
-
-The same holds in the other bindings, though they check at different moments.
-The R binding raises when it *renders* the options:
-`infomap_options(out_name = "my run")` returns a list, and `construct_args()`
-(or `Infomap()`/`$run()`, which render internally) is what fails. JavaScript
-throws from `argumentsToString({ outName: "my run" })`. On the command line
-nothing raises at all — `Infomap net.edges "out dir"` exits 0 and writes into
-`out/`. The check applies to every path and free-string option — `out_name`,
-`cluster_data`, `meta_data`, `summary_json`, `timing_json`, `manifest_json`,
-`trial_results`. The limitation also applies to the `args=` escape hatch,
-which the binding passes through unvalidated by design.
-
-To work around it, rename the file, or run from a directory whose path contains
-no spaces. Lifting the limitation means replacing the argument string
-with an argument vector across the whole binding boundary. It is a known
-constraint rather than a bug awaiting a fix.
+The `args=` escape hatch is passed on as written, so quote there yourself:
+`args='--out-name "my run"'`. Inside quotes, write a double quote as `""`. A
+backslash has no special meaning, so a Windows path needs no escaping.
 
 ### Why does `result.codelength()` raise `TypeError: 'float' object is not callable`?
 
@@ -113,6 +88,31 @@ a {class}`~infomap.Result` with the codelength, hierarchy, dataframe, and
 exporters. All three default to `num_trials=1`, so raise it -- `num_trials=` (or
 the `trials=` alias on the finders) -- for research runs. See
 {doc}`Reading the Result <working-with-infomap/results-and-iteration>`.
+
+### Can I return a `Result` from a worker process, or keep it across runs?
+
+Yes to both. A `Result` can be pickled, so `multiprocessing`, `joblib`, and
+`concurrent.futures.ProcessPoolExecutor` can send one back from a worker:
+
+```python
+from concurrent.futures import ProcessPoolExecutor
+
+def cluster(seed):
+    return infomap.run("network.net", seed=seed)
+
+with ProcessPoolExecutor() as pool:
+    results = list(pool.map(cluster, range(1, 9)))
+```
+
+A `Result` also keeps its partition when the network it came from runs again, so
+a sweep can reuse one `Network` and compare the results afterwards.
+
+In both cases the partition is all there: the scalars, `modules()`,
+`multilevel_modules()`, `nodes()`, and `to_dataframe()`. The engine is not, so
+`tree()`, `links()`, the file writers, and the graph exports raise
+`StaleResultError`. Call those on the `Result` of the latest run, in the process
+that ran it. Processes are the way to run in parallel: threads take turns,
+because a run holds the interpreter lock.
 
 ## Results and determinism
 
@@ -196,19 +196,27 @@ filtering, grouping, and export. See {doc}`Reading the Result <working-with-info
 
 ### Why are `result.modules()` keys integers instead of my node labels?
 
-`infomap.run(graph)` maps non-integer node labels to internal integer ids, so
-`result.modules()` and `node.node_id` use those ids as keys. The mapping lives
-on `result.names` (`{internal_id: label}`). Note it is **empty when your labels
-are already integers** (contiguous or not) -- then the ids *are* your labels, so
-there is nothing to map. The `result.names.get(n, n)` idiom below therefore works
-either way (it falls back to the id when `names` has no entry):
+The engine works in integer node ids. `infomap.run(graph)` gives every node
+whose label is not already an id (a string, a tuple, a float) an integer id, and
+`result.modules()` and `node.node_id` use those ids as keys. Ask for your own
+labels instead:
 
 ```python
-named = {result.names.get(n, n): m for n, m in result.modules().items()}
+result.modules(labels=True)        # {label: module_id}
 ```
 
-`result.to_dataframe()` already includes a `name` column, and
-`infomap.find_communities(graph)` returns a `list[set]` in your original labels.
+The mapping is `result.labels` (`{id: label}`), and it holds the label objects
+as you wrote them. It is **empty when your labels are already integers**
+(contiguous or not): then the ids *are* your labels, so there is nothing to map,
+and `labels=True` returns the same dict as before. Use
+`result.labels.get(node_id, node_id)` when you map ids yourself.
+
+`result.names` is a different thing: the *names* of the nodes, always strings.
+It matches the labels only when the labels are strings.
+
+`result.to_dataframe()` takes a `"label"` column, each `node` from
+`result.nodes()` has a `label`, and `infomap.find_communities(graph)` returns a
+`list[set]` in your original labels.
 See {doc}`Building a network <working-with-infomap/inputs>`.
 
 ### How do I export results to Gephi or to `.tree` / `.clu` files?
@@ -279,6 +287,15 @@ for a Bayesian prior that yields fewer, more reliable modules. See {doc}`Incompl
 
 ## Workflows and integrations
 
+### How do I switch from Louvain or Leiden to Infomap?
+
+Replace `louvain_communities(G)` with `infomap.find_communities(G,
+two_level=True)`, or `g.community_leiden(...)` with
+`infomap.find_igraph_communities(g, two_level=True)`. The resolution parameter
+becomes `markov_time`, which turns the other way: a longer Markov time gives
+fewer, larger modules. See
+{doc}`Coming from Louvain or Leiden <working-with-infomap/coming-from-louvain-and-leiden>`.
+
 ### How does Infomap relate to Louvain and Leiden?
 
 All three partition a network, but Infomap optimises the compression of flow while
@@ -308,6 +325,25 @@ Yes: the `infomap.tl.graphrag` adapter reads entity/relationship tables (columns
 `title`, `source`, `target`, `weight`) and returns a community hierarchy. Use
 `run_graphrag_communities(...)` (omit `output_dir` to stay in memory). See
 {doc}`GraphRAG tables <workflows/graphrag>`.
+
+### Can I use Infomap from NetworkX's own API?
+
+Yes. With a NetworkX release after 3.7, `nx.community.infomap_communities(G,
+backend="infomap")` runs NetworkX's function on this package's engine, and any
+Infomap option passes through as an extra keyword. On any NetworkX version,
+`infomap.find_communities(G)` returns the same list of sets. See
+{doc}`NetworkX <workflows/networkx>`.
+
+### How large a network can Infomap handle, and how long does a run take?
+
+Memory and time grow with the number of links. On the reference machine in
+{doc}`Performance and run planning <examples/benchmark-performance>` (a laptop
+with 16 GB of memory, Infomap 2.12), one trial on an ordinary network uses about
+250 bytes per link and processes about 0.35 million links per second. A network
+with 10 million links therefore needs about 2.5 GB and half a minute, and memory
+becomes the limit near 60 million links. State and multilayer networks cost more
+per link. The page has the scaling curves and a recipe for estimating your own
+run; for larger jobs see {doc}`Running at scale (HPC) <workflows/hpc>`.
 
 ### How do I make Infomap use only the cores my scheduler allocated?
 

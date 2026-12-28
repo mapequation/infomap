@@ -66,8 +66,10 @@ def _has_openmp() -> bool:
     import tempfile
 
     with tempfile.TemporaryDirectory() as tmp:
-        # Two triangles: the recursion opens a team even for a tiny network.
-        links = [(1, 2), (2, 3), (3, 1), (3, 4), (4, 5), (5, 6), (6, 4)]
+        # A ring of triangles: the recursion opens a team from 300 nodes on.
+        n = 300
+        links = [(i, i + 1 if i % 3 < 2 else i - 2) for i in range(n)]
+        links += [(i, (i + 1) % n) for i in range(2, n, 3)]
         return _threads_used(links, Path(tmp), num_threads=2, num_trials=1)[1] > 1
 
 
@@ -166,8 +168,13 @@ def _modules(result) -> set[frozenset]:
 # --- the recursive search and parallel trials --------------------------------------
 
 # 8 x 8 groups of 30, and 4 x 5 x 4 groups of 20: every sub-module has more than
-# 16 children, so the recursion spawns tasks below the top level too.
-SHAPES = {"8x8x30": ((8, 8), 30), "4x5x4x20": ((4, 5, 4), 20)}
+# 16 children, so the recursion spawns tasks below the top level too. In 2 x 6 x 10 groups
+# of 20, a search within a top module of 1,200 nodes spawns tasks to find what to coarse-tune.
+SHAPES = {
+    "8x8x30": ((8, 8), 30),
+    "4x5x4x20": ((4, 5, 4), 20),
+    "2x6x10x20": ((2, 6, 10), 20),
+}
 
 VARIANTS = {
     "undirected": {},

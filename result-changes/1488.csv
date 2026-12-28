@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--regularized,output,"Undirected --regularized: a self-link gets the flow of one direction, as without --regularized. Its flow was doubled like a link between two nodes, so -o flow and the console link flow sum showed twice the walk's flow on self-links. Codelengths and partitions are unchanged.",1452,1488

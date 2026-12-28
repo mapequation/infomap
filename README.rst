@@ -3,15 +3,20 @@
 Infomap
 =======
 
-Infomap is a network clustering algorithm based on the `Map equation`_.
+Infomap is a network community-detection method that finds the groups where
+flow stays, by optimising the `Map equation`_. Louvain and Leiden find densely
+connected groups. Choose Infomap when your links have a direction or carry
+flow, when you want the hierarchy without choosing a resolution, or when your
+data has memory, layers, or time.
+
+Start with the `Infomap Python documentation`_ for the guide, the workflows
+with NetworkX, igraph, and Scanpy, and the API reference. Use
+`mapequation.org/infomap/`_ to run Infomap in the browser and to find the other
+interfaces, and `CHANGELOG.md`_ for release notes.
+
 This repository contains the native CLI, the Python package, the R package,
 the JavaScript browser worker and Node.js package, the Docker images, the
 tutorial notebooks, and the source for the published Python documentation.
-
-Start with `mapequation.org/infomap/`_ for the user guide, the
-`Infomap Python API`_ for Python examples and tutorial notebooks, and
-`CHANGELOG.md`_ for release notes.
-
 For contributing, security reporting, and maintainer workflows, see
 `CONTRIBUTING.md`_, `SECURITY.md`_, `BUILD.md`_, `ARCHITECTURE.md`_, and
 `AGENTS.md`_.
@@ -20,8 +25,8 @@ For contributing, security reporting, and maintainer workflows, see
    :target: https://github.com/mapequation/infomap/actions/workflows/ci.yml
    :alt: CI
 
-.. _Map equation: https://www.mapequation.org/publications.html?utm_source=infomap&utm_medium=readme&utm_campaign=infomap#Rosvall-Axelsson-Bergstrom-2009-Map-equation
-.. _`mapequation.org/infomap/`: https://www.mapequation.org/infomap/?utm_source=infomap&utm_medium=readme&utm_campaign=infomap
+.. _Map equation: https://mapequation.org/publications/?utm_source=infomap&utm_medium=readme&utm_campaign=infomap
+.. _`mapequation.org/infomap/`: https://mapequation.org/infomap/?utm_source=infomap&utm_medium=readme&utm_campaign=infomap
 .. _`CHANGELOG.md`: https://github.com/mapequation/infomap/blob/master/CHANGELOG.md
 .. _`CONTRIBUTING.md`: https://github.com/mapequation/infomap/blob/master/CONTRIBUTING.md
 .. _`SECURITY.md`: https://github.com/mapequation/infomap/blob/master/SECURITY.md
@@ -56,7 +61,7 @@ Upgrades use the usual ``pip`` flow:
     pip install --upgrade infomap
 
 The package also installs the ``infomap`` CLI entry point.
-The Python API reference lives at `Infomap Python API`_.
+The guide and the API reference live in the `Infomap Python documentation`_.
 
 Quick start with Python:
 
@@ -105,7 +110,7 @@ It shows the Infomap result summary, dataframe inspection, a copyable static
 network partition helper, and export paths for further analysis.
 
 .. _PyPI: https://pypi.org/project/infomap/
-.. _`Infomap Python API`: https://mapequation.org/infomap-python-docs/
+.. _`Infomap Python documentation`: https://mapequation.org/infomap-python-docs/
 
 R package
 ^^^^^^^^^
@@ -309,7 +314,24 @@ Agent skill
 -----------
 
 This repository includes an Infomap agent skill in ``skills/infomap/`` for
-reproducible CLI, Python, R, and notebook research workflows.
+reproducible CLI, Python, R, and notebook research workflows. It tells a
+coding agent which interface and entry point to use, how to read a result, and
+what to check before trusting a run: the weights, the direction, and the
+number of trials.
+
+The skill is plain Markdown and is not tied to a particular agent or harness.
+``SKILL.md`` is the entry point, and it names the files under ``references/``
+to read for each kind of task. The skill is not installed with the Python, R,
+or npm package; copy the folder from this repository:
+
+.. code-block:: bash
+
+    git clone --depth 1 https://github.com/mapequation/infomap.git
+    cp -r infomap/skills/infomap <skills-directory>/infomap
+
+``<skills-directory>`` is the directory your agent or harness loads skills
+from; its documentation names the location. An agent without one can be
+pointed at ``SKILL.md`` directly and will find the references from there.
 
 Feedback
 --------

@@ -8,9 +8,9 @@
  ******************************************************************************/
 
 #include "Infomap.h"
-#include "io/InfomapError.h"
-#include "io/ProgramInterface.h"
-#include "io/RunMetadata.h"
+#include "utils/InfomapError.h"
+#include "config/ProgramInterface.h"
+#include "output/RunMetadata.h"
 #include <iostream>
 #include <stdexcept>
 
@@ -18,11 +18,50 @@
 #include <omp.h>
 #endif
 
+#include <cstdio>
+#include <cstdlib>
+
+// How the command line behaves as a process -- which status it leaves behind when a
+// signal stops it or its stdout fails, how that stdout is buffered -- is POSIX
+// behaviour. Windows has no signal death to report and no line buffering, and the
+// Emscripten worker calls main() without being a process of its own.
+#if !defined(_WIN32) && !defined(__EMSCRIPTEN__)
+#define INFOMAP_POSIX_PROCESS 1
+#endif
+
 #ifndef AS_LIB
 #include <csignal>
+#ifdef INFOMAP_POSIX_PROCESS
+#include <time.h>
+#endif
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 #endif
 
 namespace infomap {
+
+#ifdef INFOMAP_POSIX_PROCESS
+namespace {
+  // stdout carries the run log, and stdio buffers it by the block whenever it is not
+  // a terminal. Through `| tee`, nohup or a batch system's log file a run would then
+  // show nothing until it ends, and a job killed outright (SIGKILL, the OOM killer)
+  // would lose its log, the part that says how far it got. Line buffering is what a
+  // terminal already gets. It has to be set before the first write.
+  //
+  // It also means a reader that stops reading ends the run at the next log line, by
+  // SIGPIPE, as for any process in a pipeline: `Infomap net out | head -3` stops
+  // before the result is written.
+  //
+  // run() does this rather than main(), so that the Python console script, which
+  // enters at run(), logs the same way. Once per process is enough.
+  void lineBufferStdout()
+  {
+    static const int once = std::setvbuf(stdout, nullptr, _IOLBF, 0);
+    static_cast<void>(once);
+  }
+} // namespace
+#endif
 
 // Poll that run() installs on its InfomapWrapper, so the single-call entry (the
 // pip `infomap` console script, via this AS_LIB free function) is interruptible.
@@ -32,54 +71,164 @@ InterruptCallback g_runInterruptCallback = nullptr;
 
 #ifndef AS_LIB
 namespace {
-  // Native CLI Ctrl-C (#412). The handler only assigns a volatile sig_atomic_t —
-  // the one async-signal-safe operation under the C++14 core build (not a
-  // std::atomic, which is signal-safe only from C++17). The owner-thread poll
+  // Ctrl-C on the command line. The handler talks to the run through a volatile
+  // sig_atomic_t — the one object a handler may assign under the C++14 core build
+  // (not a std::atomic, which is signal-safe only from C++17). The owner-thread poll
   // reads it and flips the run's lock-free atomic cancel flag that workers see.
-  volatile std::sig_atomic_t g_cliInterruptRequested = 0;
-  extern "C" void cliHandleInterrupt(int) { g_cliInterruptRequested = 1; }
-  bool cliInterruptPoll(void*) { return g_cliInterruptRequested != 0; }
+  // It holds the number of the signal that asked, zero for none, so the process
+  // can end by that same signal once the run has shut down.
+  volatile std::sig_atomic_t g_cliInterruptSignal = 0;
+
+#ifdef INFOMAP_POSIX_PROCESS
+  // When the first request arrived: milliseconds on the monotonic clock, wrapped to
+  // 30 bits so the value fits a sig_atomic_t. Only differences are read.
+  const long kMillisMask = 0x3fffffffL;
+  volatile std::sig_atomic_t g_cliInterruptMillis = 0;
+
+  // How long after the first request a further signal stops being a duplicate of it
+  // and becomes a demand to stop now.
+  const long kForceQuitAfterMillis = 1000;
+
+  long cliMonotonicMillis()
+  {
+    struct timespec now;
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+      return 0;
+    return static_cast<long>((static_cast<long long>(now.tv_sec) * 1000 + now.tv_nsec / 1000000) & kMillisMask);
+  }
+#endif
+
+  // The first signal asks the run to stop at its next checkpoint. The cancellation is
+  // cooperative, and some phases have no checkpoint, as reading the network, which can
+  // take several seconds. So a signal that arrives at least a second after
+  // the first one is taken at its word and kills the process the default way,
+  // without the shutdown.
+  //
+  // The wait is there because one request can arrive as two signals: GNU timeout
+  // signals its child and then the child's process group, microseconds apart. The
+  // kernel usually merges the pair into one delivery, but nothing promises that, and
+  // when it does not, treating the duplicate as "stop now" would take the clean
+  // shutdown away from exactly the callers it is there for.
+  //
+  // Everything called here is async-signal-safe under POSIX: clock_gettime, signal
+  // and raise. raise() is delivered when the handler returns, since the signal is
+  // blocked while its handler runs.
+  extern "C" void cliHandleInterrupt(int sig)
+  {
+#ifdef INFOMAP_POSIX_PROCESS
+    const long now = cliMonotonicMillis();
+    if (g_cliInterruptSignal != 0) {
+      if (((now - g_cliInterruptMillis) & kMillisMask) >= kForceQuitAfterMillis) {
+        std::signal(sig, SIG_DFL);
+        std::raise(sig);
+      }
+      return;
+    }
+    // Before the flag, so a handler that sees the flag also sees its timestamp.
+    g_cliInterruptMillis = static_cast<std::sig_atomic_t>(now);
+#endif
+    g_cliInterruptSignal = sig;
+  }
+
+  bool cliInterruptPoll(void*) { return g_cliInterruptSignal != 0; }
+
+#ifdef INFOMAP_POSIX_PROCESS
+  // Whether anything written to stdout failed to get there. A stream remembers a
+  // failed write, and the flush surfaces one still sitting in the buffer, so asking
+  // once at the end covers the whole run.
+  bool stdoutWriteFailed()
+  {
+    std::cout.flush();
+    return std::cout.fail() || std::fflush(stdout) != 0 || std::ferror(stdout) != 0;
+  }
+
+  // Ends the process by the signal that interrupted the run. main() calls this once
+  // run() has unwound, so the shutdown the cancellation seam exists for -- temporary
+  // files removed, the artifact's header corrected -- has already happened.
+  //
+  // Returning 130 instead looks the same to `$?` but not to the parent's wait():
+  // a shell stops a script or a loop on Ctrl-C only when the child it waited for was
+  // itself killed by SIGINT. A child that exits normally is taken to have handled
+  // the key press, so `for f in *.net; do Infomap "$f" out; done` would cancel one
+  // run and start the next. Dying by the signal also gives SIGTERM its own status, 143.
+  //
+  // Nothing after raise() runs, so the streams are flushed here.
+  void dieByInterruptSignal()
+  {
+    const int sig = g_cliInterruptSignal;
+    if (sig == 0)
+      return;
+    std::cout.flush();
+    std::fflush(nullptr);
+    std::signal(sig, SIG_DFL);
+    std::raise(sig);
+  }
+#endif
 } // namespace
 #endif
 
-int run(const std::string& flags)
-{
-  try {
-    Config config;
+namespace {
+  // Report every reason to reject the flags as invalid arguments. CleanExit, for help and the
+  // like, is not an std::exception and passes through.
+  Config parseFlags(const std::string& flags)
+  {
     try {
-      config = Config(flags, true);
+      return Config(flags, true);
     } catch (const InfomapError&) {
-      // Preserve the typed exit code (e.g. output errors during validation).
-      throw;
+      throw; // It has an exit code already, as for an output directory that cannot be written to
+    } catch (const UsageError& e) {
+#ifdef __EMSCRIPTEN__
+      // The JavaScript worker posts each line on stderr as an error of its own and stops the
+      // run at the first, so there the hint would hide the reason
+      std::cout << e.usage();
+#else
+      std::cerr << e.usage();
+#endif
+      throw InfomapError(ExitCode::InvalidArguments, e.what());
     } catch (const std::exception& e) {
-      // Argument parsing failures surface as std::runtime_error.
       throw InfomapError(ExitCode::InvalidArguments, e.what());
     }
-    // CleanExit (help/version/json-parameters) is not a std::exception, so it
-    // bypasses the remapping above and is handled by the outer catch.
+  }
 
-    if (config.printConfigFingerprint) {
-      std::cout << configFingerprint(config) << '\n';
-      return 0;
-    }
-    InfomapWrapper im(config);
+  void letSignalsInterrupt(InfomapWrapper& im)
+  {
 #ifndef AS_LIB
-    // Clear the flag first: a Ctrl-C from an earlier run() in this process must
-    // not abort the next one at its first checkpoint.
-    g_cliInterruptRequested = 0;
+    // An earlier run() in this process may have been interrupted
+    g_cliInterruptSignal = 0;
     std::signal(SIGINT, cliHandleInterrupt);
-    // SIGTERM too: SLURM time limits, `timeout`, preemption and the OOM killer all send
-    // it, and it was unhandled, so the process died at whatever point it had reached and
-    // left an artifact nothing had a chance to describe (#906).
+    // SLURM time limits, `timeout` and preemption send this one
     std::signal(SIGTERM, cliHandleInterrupt);
     im.setInterruptHandler(&cliInterruptPoll);
 #else
     if (g_runInterruptCallback != nullptr)
       im.setInterruptHandler(g_runInterruptCallback);
 #endif
+  }
+
+  int reportError(const char* message, ExitCode code)
+  {
+    std::cerr << "Error: " << message << '\n';
+    return exitCodeValue(code);
+  }
+} // namespace
+
+int run(const std::string& flags)
+{
+#ifdef INFOMAP_POSIX_PROCESS
+  lineBufferStdout();
+#endif
+
+  try {
+    const Config config = parseFlags(flags);
+    if (config.printConfigFingerprint) {
+      std::cout << configFingerprint(config) << '\n';
+      return 0;
+    }
+    InfomapWrapper im(config);
+    letSignalsInterrupt(im);
     im.run();
+    return 0;
   } catch (const CleanExit&) {
-    // Help / version / json-parameters CLI flags requested a clean exit.
     return 0;
   } catch (const InterruptionError&) {
 #ifdef AS_LIB
@@ -89,20 +238,12 @@ int run(const std::string& flags)
     return exitCodeValue(ExitCode::Interrupted);
 #endif
   } catch (const InfomapError& e) {
-    std::cerr << "Error: " << e.what() << '\n';
-    return exitCodeValue(e.code());
-  } catch (const std::logic_error& e) {
-    std::cerr << "Error: " << e.what() << '\n';
-    return exitCodeValue(ExitCode::InternalError);
-  } catch (std::exception& e) {
-    std::cerr << "Error: " << e.what() << '\n';
-    return exitCodeValue(ExitCode::InternalError);
+    return reportError(e.what(), e.code());
+  } catch (const std::exception& e) {
+    return reportError(e.what(), ExitCode::InternalError);
   } catch (char const* e) {
-    std::cerr << "Error: " << e << '\n';
-    return exitCodeValue(ExitCode::InternalError);
+    return reportError(e, ExitCode::InternalError);
   }
-
-  return 0;
 }
 
 } // namespace infomap
@@ -110,12 +251,37 @@ int run(const std::string& flags)
 #ifndef AS_LIB
 int main(int argc, char* argv[])
 {
+#ifdef __GLIBC__
+  // glibc maps a large block on its own and returns it to the system when it is freed, but
+  // raises the size that counts as large, up to 32 MB, as such blocks are freed. The buffers
+  // of the search then come from the heaps, one per thread, and what is freed there stays
+  // with the process. Setting the trim threshold keeps the size at its start value.
+  if (std::getenv("MALLOC_TRIM_THRESHOLD_") == nullptr && std::getenv("MALLOC_MMAP_THRESHOLD_") == nullptr)
+    mallopt(M_TRIM_THRESHOLD, 16 * 1024 * 1024);
+#endif
+
   std::ostringstream args("");
 
   for (int i = 1; i < argc; ++i) {
-    args << argv[i] << (i + 1 == argc ? "" : " ");
+    args << infomap::quoteArgument(argv[i]) << (i + 1 == argc ? "" : " ");
   }
 
-  return infomap::run(args.str());
+  int status = infomap::run(args.str());
+
+#ifdef INFOMAP_POSIX_PROCESS
+  // A run that could not write its stdout has not delivered what it was asked for:
+  // the report behind `--summary-json -`, the help text, or the log. The disk is full,
+  // or nobody reads the pipe. Only a success is turned into a failure, so an error that
+  // came first keeps its code.
+  if (status == 0 && infomap::stdoutWriteFailed()) {
+    std::cerr << "Error: Cannot write to standard output.\n";
+    status = infomap::exitCodeValue(infomap::ExitCode::OutputError);
+  }
+
+  if (status == infomap::exitCodeValue(infomap::ExitCode::Interrupted))
+    infomap::dieByInterruptSignal();
+#endif
+
+  return status;
 }
 #endif

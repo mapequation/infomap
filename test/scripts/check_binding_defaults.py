@@ -88,10 +88,13 @@ DOCS_OVERRIDE_CPP_BASELINES = {
         "Increase console verbosity. Add more v flags to increase verbosity up to -vvv."
     ),
     "--silent": "Suppress console output.",
+    "--two-level": (
+        "Optimize a two-level partition instead of the default multi-level hierarchy."
+    ),
 }
 
 # Parameters that exist only in feature-enabled builds (guarded by
-# ``#if INFOMAP_FEATURE_*`` in src/io/ParameterCatalog.cpp). The bindings are
+# ``#if INFOMAP_FEATURE_*`` in src/config/ParameterCatalog.cpp). The bindings are
 # generated from a standard build that omits them, so they are deliberately
 # outside the binding surface and carry no overrides entries -- but the CI
 # 'native' binary may enable the feature, so ``--print-json-parameters`` lists

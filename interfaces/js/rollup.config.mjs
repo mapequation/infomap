@@ -9,6 +9,19 @@ const sourceRoot = path.resolve("interfaces/js/src");
 const workerPath = path.resolve("build/js/infomap.worker.js");
 const outputDir = path.resolve("dist/npm/package");
 
+// The worker holds its WebAssembly as text, one character per byte. JSON.stringify
+// writes six characters for each control character, which makes the bundles several
+// times the size of the worker. A string literal can hold most of them as they are.
+function stringLiteral(text) {
+  const escaped = text
+    .replace(/["\\]/g, "\\$&")
+    .replace(/\n/g, "\\n")
+    .replace(/\r/g, "\\r")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+  return `"${escaped}"`;
+}
+
 function workerSourcePlugin() {
   const workerModuleId = "\0infomap-worker-source";
 
@@ -32,7 +45,7 @@ function workerSourcePlugin() {
       }
 
       const source = fs.readFileSync(workerPath, "utf8");
-      return `export default ${JSON.stringify(source)};`;
+      return `export default ${stringLiteral(source)};`;
     },
   };
 }

@@ -420,9 +420,12 @@ def test_write_graphrag_communities_exports_hierarchy(tmp_path, example_network_
 
     im = Infomap(silent=True, seed=123, num_trials=5)
     _add_graphrag_links(im, graph)
-    im.run()
+    result = im.run()
 
     assert im.max_depth > 2
+    # Leaf modules end at different depths, so the tree is ragged.
+    depths = {node.node_id: node.depth for node in result.nodes()}
+    assert len(set(depths.values())) > 1
 
     output_dir = tmp_path / "infomap"
     write_graphrag_communities(im, graph=graph, output=output_dir)
@@ -430,9 +433,11 @@ def test_write_graphrag_communities_exports_hierarchy(tmp_path, example_network_
     nodes = pd.read_parquet(output_dir / "infomap_nodes.parquet")
 
     assert communities["level"].max() > 0
+    # Each entity's path stops at its own leaf module, not at the deepest
+    # level of the tree.
     expected_paths = {
-        node_id: [int(module_id) for module_id in module_path]
-        for node_id, module_path in im.get_multilevel_modules().items()
+        node_id: [int(module_id) for module_id in module_path[: depths[node_id] - 1]]
+        for node_id, module_path in result.multilevel_modules().items()
     }
     exported_paths = {
         node_id: list(module_path)
@@ -458,19 +463,27 @@ def test_write_graphrag_communities_exports_hierarchy(tmp_path, example_network_
         )
         assert child_ids == actual_children
 
-    leaf_paths = {tuple(path) for path in im.get_multilevel_modules().values()}
-    expected_prefix_count = len(
-        {path[:level] for path in leaf_paths for level in range(1, len(path) + 1)}
-    )
-    assert len(communities) == expected_prefix_count
+    assert nodes["level"].tolist() == [
+        depths[node_id] - 1 for node_id in nodes["node_id"]
+    ]
 
-    deepest_relationships = {
+    # One community per module in the tree: a shallow leaf module is not
+    # repeated as an only child with the same entities on lower levels.
+    num_modules = sum(
+        1 for node in result.tree() if node.depth > 0 and not node.is_leaf
+    )
+    assert len(communities) == num_modules
+    for _, row in communities.iterrows():
+        if row["parent"] != -1:
+            parent_entities = sorted(by_community[int(row["parent"])]["entity_ids"])
+            assert sorted(row["entity_ids"]) != parent_entities
+
+    leaf_community_relationships = {
         tuple(sorted(row["entity_ids"])): sorted(row["relationship_ids"])
-        for _, row in communities[
-            communities["level"] == communities["level"].max()
-        ].iterrows()
+        for _, row in communities.iterrows()
+        if len(row["children"]) == 0
     }
-    assert deepest_relationships[("1", "2", "3")] == ["r0", "r1", "r2"]
+    assert leaf_community_relationships[("1", "2", "3")] == ["r0", "r1", "r2"]
 
 
 def test_write_graphrag_communities_exports_text_unit_ids(tmp_path):

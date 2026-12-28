@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--preferred-number-of-modules,codelength,"The index codelength reads 0 instead of about -1.5e-15 bits when no flow crosses the top modules, as for disjoint components merged under --preferred-number-of-modules. The codelength moves by the same amount.",1416,1518

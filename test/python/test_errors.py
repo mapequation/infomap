@@ -118,6 +118,24 @@ def test_network_from_file_raises_the_same_type_as_infomap_read_file(
         Network.from_file(unparsable_network_file)
 
 
+@pytest.mark.parametrize(
+    "line", ["source,target,weight", "1,2,0.5", "OSL ARN 12"], ids=str
+)
+def test_link_parse_error_says_what_a_link_line_looks_like(tmp_path, line):
+    # A CSV export is the usual way to get here: a header row, commas, or node
+    # names. The error quotes the line and names the format it expected.
+    path = tmp_path / "links.csv"
+    path.write_text(f"{line}\n")
+
+    with pytest.raises(NetworkParseError) as raised:
+        Network.from_file(str(path))
+
+    message = str(raised.value)
+    assert message.startswith(f"Can't parse link data from line '{line}': ")
+    assert "'source target [weight]'" in message
+    assert "integer node ids separated by whitespace" in message
+
+
 def test_run_time_input_failure_raises_network_parse_error(make_infomap):
     im = make_infomap(cluster_data="/nonexistent/partition.clu")
     im.add_link(1, 2)
@@ -190,7 +208,7 @@ def test_stale_result_raises_stale_result_error(make_infomap):
     im.run()
 
     with pytest.raises(StaleResultError, match="stale Result"):
-        stale.modules()
+        list(stale.tree())
 
 
 def test_stale_result_message_names_the_engine_that_was_re_run():
@@ -207,9 +225,9 @@ def test_stale_result_message_names_the_engine_that_was_re_run():
     run(network, silent=True, seed=2)
 
     with pytest.raises(StaleResultError, match="this Network was re-run"):
-        stale.modules()
+        list(stale.tree())
     with pytest.raises(StaleResultError) as excinfo:
-        stale.modules()
+        list(stale.tree())
     assert "infomap.run()" not in str(excinfo.value)
 
     im = Infomap(silent=True, seed=1)
@@ -217,7 +235,7 @@ def test_stale_result_message_names_the_engine_that_was_re_run():
     stale_engine_result = im.run()
     im.run()
     with pytest.raises(StaleResultError, match="this Infomap was re-run"):
-        stale_engine_result.modules()
+        list(stale_engine_result.tree())
 
 
 def test_export_before_run_raises_not_run_error(make_infomap):

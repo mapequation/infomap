@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,output error,"A carriage return alone now ends a line in network, cluster and metadata files, as in old Mac files. Such a file was one long line: a list of links gave a single link with the next id as its weight, and a file with headings was refused as empty.",,1585

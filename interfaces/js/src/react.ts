@@ -16,6 +16,22 @@ export type UseInfomapOptions = {
   events?: EventCallbacks;
 };
 
+// Tells the hook about runs stopped with infomap.terminate() or
+// terminateAll(), which fire neither finished nor error, so `running` follows
+// the runs that are still alive.
+class HookInfomap extends Infomap {
+  private readonly onTerminated: (id: number) => void;
+
+  constructor(onTerminated: (id: number) => void) {
+    super();
+    this.onTerminated = onTerminated;
+  }
+
+  protected override terminated(id: number) {
+    this.onTerminated(id);
+  }
+}
+
 function requestOutputFrame(callback: () => void) {
   if (typeof window !== "undefined" && window.requestAnimationFrame) {
     return window.requestAnimationFrame(callback);
@@ -122,8 +138,11 @@ export function useInfomap(args?: Arguments, options: UseInfomapOptions = {}) {
     setRunning(activeRunsRef.current > 0);
   }, []);
 
-  const [infomap] = useState(() =>
-    new Infomap()
+  const [infomap] = useState<Infomap>(() =>
+    new HookInfomap(() => {
+      flushPendingOutput();
+      finishRun();
+    })
       .on("data", (output, id) => {
         queueOutput(output);
         emitCallback("data", output, id);

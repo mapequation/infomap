@@ -318,5 +318,6 @@ The `states=True`/`states=False` shape is in the Options table above; see
   implementation of higher-order flows {cite:p}`edler2017higher`.
 - The survey (§5.1) covers higher-order and memory flows
   {cite:p}`smiljanic2026survey`. Its companion notebook,
-  `examples/notebooks/5.1 Memory Networks.ipynb`, works the `*States` file
+  [5.1 Memory Networks.ipynb](https://github.com/mapequation/infomap/blob/master/examples/notebooks/5.1%20Memory%20Networks.ipynb),
+  works the `*States` file
   format and the `add_state_node` API on a small journal-citation example.

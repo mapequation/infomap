@@ -19,7 +19,7 @@ def read_cpp_manifest(source: Path) -> dict[str, object]:
         helper = temp_dir / "emit_output_formats.cpp"
         binary = temp_dir / "emit_output_formats"
         helper.write_text(
-            '#include "io/OutputFormats.h"\n'
+            '#include "config/OutputFormats.h"\n'
             "#include <iostream>\n"
             "int main()\n"
             "{\n"
@@ -32,7 +32,7 @@ def read_cpp_manifest(source: Path) -> dict[str, object]:
         subprocess.run(
             [
                 compiler,
-                "-std=c++17",
+                "-std=c++14",
                 "-I",
                 str(repo_root / "src"),
                 "-I",
@@ -60,7 +60,9 @@ def main() -> int:
     validate_json_schema(js_manifest, "output-formats-manifest.schema.json")
 
     if js_manifest != cpp_manifest:
-        print("JavaScript output format metadata differs from src/io/OutputFormats.cpp")
+        print(
+            "JavaScript output format metadata differs from src/config/OutputFormats.cpp"
+        )
         return 1
 
     return 0

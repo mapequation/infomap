@@ -10,15 +10,17 @@ main(args = NULL)
 \item{args}{Character vector of CLI arguments (default: from \code{commandArgs()}).}
 }
 \value{
-Invisibly returns the resulting \code{Infomap} instance.
+Invisibly returns \code{0L}. An invalid argument or a failed run is
+an R error.
 }
 \description{
-Parses arguments from \code{commandArgs()} (or the \code{args} parameter), runs
-Infomap, and exits. Useful for invoking the optimizer from \code{Rscript}:
+Runs Infomap on command-line flags from \code{commandArgs()} (or the \code{args}
+parameter), as the native \code{Infomap} program does: the first positional
+argument is the network file and the second the output directory.
+Useful for invoking the optimizer from \code{Rscript}:
 \verb{Rscript -e 'infomap::main()' --args <flags...>}.
 }
 \details{
-Each element of \code{args} is treated as a single token; spaces inside a
-token (e.g. in filenames) survive via \code{shQuote}. Pass tokens, not a
-single pre-joined string.
+Each element of \code{args} is one argument and may hold blanks, such as a
+file name with a space.
 }

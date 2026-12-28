@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--cluster-data,codelength partition,"A run that starts from a cluster file or an initial partition moves the start modules as a merge level: start modules that another one joins are no longer frozen in the first pass, and the pass limit is 20. On the planted network in #1527, a start from the default search's first-pass pairs ends at 15.55-15.59 bits instead of 15.82. Start modules that are all single nodes, hard partitions and runs without a start partition are unchanged.",1527,1549

@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,error,"*Vertices and *States node weights that are nan, inf or negative: an input error naming the node and line (exit 2), as for link weights. A nan *Vertices weight was skipped and the node kept weight 1, and nan or inf *States weights failed later with a degenerate-flow error.",1437,1490

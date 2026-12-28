@@ -10,46 +10,18 @@
 #ifndef INFOEDGE_H_
 #define INFOEDGE_H_
 
-#include <iosfwd>
-
 namespace infomap {
-
-struct EdgeData {
-public:
-  EdgeData() = default;
-
-  EdgeData(double weight, double flow) : weight(weight), flow(flow) {}
-
-  double weight;
-  double flow;
-};
 
 class InfoNode;
 
-#ifndef SWIG
-// Internal allocation plumbing; kept out of the SWIG bindings so the pool type
-// does not leak into the generated wrappers.
-class InfoEdge;
-
-template <typename T>
-class ObjectPool;
-using EdgePool = ObjectPool<InfoEdge>;
-#endif
-
-class InfoEdge {
-public:
-  InfoEdge(InfoNode& source, InfoNode& target, double weight, double flow)
-      : data(weight, flow),
-        source(&source),
-        target(&target) {}
-
-  InfoNode& other(InfoNode& node) const;
-
-  friend std::ostream& operator<<(std::ostream& out, const InfoEdge& edge);
-
-  EdgeData data;
-  InfoNode* source;
-  InfoNode* target;
+/**
+ * One entry in a node's list of out-edges or in-edges: the node at the other end
+ * and the flow on the link. Each link is listed once at both of its ends, so the
+ * search walks a node's links through one block of memory.
+ */
+struct InfoEdge {
+  InfoNode* neighbour;
+  double flow;
 };
 
 } // namespace infomap

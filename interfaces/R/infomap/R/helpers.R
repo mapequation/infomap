@@ -8,13 +8,14 @@
 # package never warns about itself.
 #' @noRd
 .resolve_level <- function(level, depth_level, method) {
+  level <- .as_level(level, "level")
   if (is.null(depth_level)) {
-    return(as.integer(level))
+    return(level)
   }
   # Every caller defaults `level` to 1, so a level away from the default means
   # the user typed both spellings. Picking one silently would hide a migration
   # mistake, so refuse.
-  if (!identical(as.integer(level), 1L)) {
+  if (!identical(level, 1L)) {
     stop(
       "Both `level` and `depth_level` were passed to ",
       method,
@@ -34,7 +35,28 @@
       " instead."
     )
   )
-  as.integer(depth_level)
+  .as_level(depth_level, "depth_level")
+}
+
+# The options of one call: `opts`, or the defaults, with the named arguments in
+# `overrides` on top.
+.resolve_options <- function(opts, overrides) {
+  if (is.null(opts)) {
+    return(do.call(infomap_options, overrides))
+  }
+  # Refuses a name that is not an option, as without `opts`.
+  do.call(infomap_options, overrides)
+  for (name in names(overrides)) {
+    opts[[name]] <- overrides[[name]]
+  }
+  opts
+}
+
+# The value `by_id` (a vector named by id) holds for each of `ids`, NA where it
+# holds none. The SWIG getters return such vectors, one per C++ call.
+#' @noRd
+.lookup_by_id <- function(by_id, ids) {
+  unname(by_id)[match(as.character(ids), names(by_id))]
 }
 
 #' @noRd
@@ -70,7 +92,7 @@ perplexity <- function(p) {
 #' tgt <- multilayer_node(1L, 3L)
 #' @export
 multilayer_node <- function(layer_id, node_id) {
-  out <- c(as.integer(layer_id), as.integer(node_id))
+  out <- c(.as_id(layer_id, "layer id"), .as_id(node_id, "node id"))
   names(out) <- c("layer_id", "node_id")
   class(out) <- c("multilayer_node", class(out))
   out
@@ -78,24 +100,27 @@ multilayer_node <- function(layer_id, node_id) {
 
 #' Run Infomap from the command line
 #'
-#' Parses arguments from `commandArgs()` (or the `args` parameter), runs
-#' Infomap, and exits. Useful for invoking the optimizer from `Rscript`:
+#' Runs Infomap on command-line flags from `commandArgs()` (or the `args`
+#' parameter), as the native `Infomap` program does: the first positional
+#' argument is the network file and the second the output directory.
+#' Useful for invoking the optimizer from `Rscript`:
 #' `Rscript -e 'infomap::main()' --args <flags...>`.
 #'
-#' Each element of `args` is treated as a single token; spaces inside a
-#' token (e.g. in filenames) survive via `shQuote`. Pass tokens, not a
-#' single pre-joined string.
+#' Each element of `args` is one argument and may hold blanks, such as a
+#' file name with a space.
 #'
 #' @param args Character vector of CLI arguments (default: from `commandArgs()`).
-#' @return Invisibly returns the resulting `Infomap` instance.
+#' @return Invisibly returns `0L`. An invalid argument or a failed run is
+#'   an R error.
 #' @export
 main <- function(args = NULL) {
   if (is.null(args)) {
     args <- commandArgs(trailingOnly = TRUE)
   }
   args <- as.character(args)
-  cli <- paste(shQuote(args), collapse = " ")
-  im <- Infomap(args = cli)
-  im$run()
-  invisible(im)
+  if (anyNA(args)) {
+    stop("`args` cannot contain missing values.", call. = FALSE)
+  }
+  quoted <- vapply(args, .quote_arg, character(1L), USE.NAMES = FALSE)
+  invisible(runCli(paste(quoted, collapse = " ")))
 }

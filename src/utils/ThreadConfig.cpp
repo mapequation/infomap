@@ -21,6 +21,12 @@
 #include <sched.h>
 #endif
 
+// LLVM's OpenMP starts a new pool in a forked process by itself.
+#if defined(_OPENMP) && defined(__GNUC__) && !defined(__clang__) && !defined(_WIN32)
+#define INFOMAP_POOL_LOST_IN_FORK 1
+#include <pthread.h>
+#endif
+
 namespace infomap {
 
 ThreadBudget resolveThreadBudget(const ThreadSources& s)
@@ -35,6 +41,10 @@ ThreadBudget resolveThreadBudget(const ThreadSources& s)
   };
 
   ThreadBudget budget;
+  if (s.poolLostInFork) {
+    budget.source = ThreadSource::ForkedProcess;
+    return budget;
+  }
   if (pick(s.explicitThreads, ThreadSource::Explicit, budget)
       || pick(s.infomapEnv, ThreadSource::InfomapEnv, budget)
       || pick(s.slurmCpusPerTask, ThreadSource::Slurm, budget)
@@ -62,6 +72,8 @@ const char* threadSourceName(ThreadSource source)
     return "cpuset";
   case ThreadSource::Hardware:
     return "hardware_concurrency";
+  case ThreadSource::ForkedProcess:
+    return "forked process";
   }
   // unreachable — all enumerators handled above
   return "unknown";
@@ -88,9 +100,11 @@ namespace {
       return 0;
     }
     try {
+      // long long, not long: long is 32 bits on Windows, where UINT_MAX cast to it is
+      // -1, so no count passed the upper bound and every variable read as unset.
       std::size_t consumed = 0;
-      const long value = std::stol(text, &consumed);
-      if (consumed == text.size() && value > 0 && value <= static_cast<long>(std::numeric_limits<unsigned int>::max())) {
+      const long long value = std::stoll(text, &consumed);
+      if (consumed == text.size() && value > 0 && value <= static_cast<long long>(std::numeric_limits<unsigned int>::max())) {
         return static_cast<unsigned int>(value);
       }
       return 0;
@@ -189,7 +203,33 @@ ThreadSources readThreadSourcesFromEnv()
   s.ompEnv = parseOmpEnvCount("OMP_NUM_THREADS");
   s.cpusetCount = readCpusetCount();
   s.hardwareConcurrency = std::max(1u, std::thread::hardware_concurrency());
+  s.poolLostInFork = threadPoolLostInFork();
   return s;
 }
+
+#ifdef INFOMAP_POOL_LOST_IN_FORK
+namespace {
+  // Written by the one thread that a forked process starts with.
+  bool poolLostInFork = false;
+} // namespace
+
+void noteThreadPoolStarted()
+{
+  static const int registered = pthread_atfork(nullptr, nullptr, [] { poolLostInFork = true; });
+  (void)registered;
+}
+
+bool threadPoolLostInFork()
+{
+  return poolLostInFork;
+}
+#else
+void noteThreadPoolStarted() {}
+
+bool threadPoolLostInFork()
+{
+  return false;
+}
+#endif
 
 } // namespace infomap

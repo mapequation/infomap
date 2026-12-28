@@ -1,3 +1,5 @@
+import { idText, nameText, weightText } from "./input-values";
+
 export type NodeBase = {
   id: number;
   flow?: number;
@@ -54,17 +56,41 @@ export default function fileToString(file: FileTypes): string {
     return treeToString(file);
   }
 
-  return "" as never;
+  throw new TypeError(
+    "A file must be a string or an array of rows with moduleId, meta or path",
+  );
 }
 
 function cluToString(clu: Clu | MetaClu): string {
+  const isMeta = !("moduleId" in clu[0]);
   let result = "";
 
-  for (const node of clu) {
-    result += node.id;
-    if ("moduleId" in node) result += ` ${node.moduleId}`;
-    else if ("meta" in node) result += ` ${node.meta}`;
-    if (node.flow != null) result += ` ${node.flow}`;
+  for (const [i, row] of clu.entries()) {
+    const node = row as Partial<CluStateNode & CluNode<"meta">>;
+    const at = `clu row ${i}:`;
+    if (isMeta) {
+      // A meta file has no flow column: one would be read as more metadata.
+      result += `${idText(node.id, `${at} id`)} ${idText(node.meta, `${at} meta`)}\n`;
+      continue;
+    }
+    const id = idText(node.id, `${at} id`);
+    const moduleId = idText(node.moduleId, `${at} moduleId`);
+    const flow =
+      node.flow != null ? weightText(node.flow, `${at} flow`) : undefined;
+    if (node.stateId != null) {
+      // The first column of a state network's clu is the state id, and the
+      // physical node and its layer follow the flow.
+      result += `${idText(node.stateId, `${at} stateId`)} ${moduleId} ${flow ?? 0} ${id}`;
+      if (node.layerId != null) {
+        result += ` ${idText(node.layerId, `${at} layerId`)}`;
+      }
+    } else {
+      if (node.layerId != null) {
+        throw new TypeError(`${at} give stateId with layerId`);
+      }
+      result += `${id} ${moduleId}`;
+      if (flow != null) result += ` ${flow}`;
+    }
     result += "\n";
   }
 
@@ -74,14 +100,30 @@ function cluToString(clu: Clu | MetaClu): string {
 function treeToString(tree: Tree | StateTree): string {
   let result = "";
 
-  for (const node of tree) {
-    const flow = node.flow ?? 0;
-    const name = node.name ?? node.id;
+  for (const [i, row] of tree.entries()) {
+    const node = row as TreeNode & Partial<StateNodeBase>;
+    const at = `tree row ${i}:`;
+    if (!Array.isArray(node.path) || node.path.length === 0) {
+      throw new TypeError(`${at} path must be an array of integers`);
+    }
+    const path = Array.from(node.path, (step) => idText(step, `${at} path`));
+    const flow = weightText(node.flow ?? 0, `${at} flow`);
+    const id = idText(node.id, `${at} id`);
+    const name = nameText(node.name ?? id, `${at} name`);
 
-    result += `${node.path.join(":")} ${flow} "${name}"`;
-    if ("stateId" in node) result += ` ${node.stateId}`;
-    result += ` ${node.id}`;
-    if ("layerId" in node) result += ` ${node.layerId}`;
+    result += `${path.join(":")} ${flow} ${name}`;
+    if (node.stateId != null) {
+      result += ` ${idText(node.stateId, `${at} stateId`)}`;
+    }
+    result += ` ${id}`;
+    if (node.layerId != null) {
+      // Without the state id, the reader would take the node for the state and
+      // the layer for the node.
+      if (node.stateId == null) {
+        throw new TypeError(`${at} give stateId with layerId`);
+      }
+      result += ` ${idText(node.layerId, `${at} layerId`)}`;
+    }
     result += "\n";
   }
 

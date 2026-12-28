@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,output,"R Infomap()$get_state_name() with a double id that as.character() writes in scientific notation (100000, 1e6): returns the state name. It returned default. A missing or out-of-range id is now an error, as for the other id inputs.",1482,1502

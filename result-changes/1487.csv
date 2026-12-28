@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,partition,"Bipartite input whose start id is no node's id (for example *Bipartite 5 with primary nodes 1-4 and features from 6): the nodes below the start id are the primary side, as for any start id. Every node was taken as a feature node, so the features were coded and the primary nodes got zero flow.",1438,1487

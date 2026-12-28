@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,error,"Library API: a run in a process forked from one that had already run on several threads now returns, on one thread. With GNU's OpenMP it waited forever, for example under Python's multiprocessing on Linux.",,1593

@@ -2,7 +2,7 @@
 #
 # These are committed (not .gitignored) on purpose: downstream builds consume
 # them without the generator toolchain. The SWIG wrappers let the PyPI sdist,
-# r-universe, CRAN, and `remotes::install_github` build without SWIG 4.4.1; the
+# r-universe, CRAN, and `remotes::install_github` build without SWIG 4.5.1; the
 # option/metadata files and roxygen docs ship in the published packages.
 #
 # `linguist-generated=true` collapses them in GitHub pull-request diffs and

@@ -122,13 +122,15 @@ def test_matrix_constructors_take_node_labels_and_announce_node_ids():
     with warnings.catch_warnings():
         warnings.simplefilter("error", DeprecationWarning)
         canonical_ei = infomap.Network.from_edge_index(
-            [[0, 1], [1, 2]], node_labels=labels
+            [[0, 1], [1, 2]], node_labels=labels, directed=True
         )
     with pytest.warns(
         LEGACY_SURFACE_WARNING,
         match="'node_ids' is deprecated on Network.from_edge_index",
     ):
-        legacy_ei = infomap.Network.from_edge_index([[0, 1], [1, 2]], node_ids=labels)
+        legacy_ei = infomap.Network.from_edge_index(
+            [[0, 1], [1, 2]], node_ids=labels, directed=True
+        )
     assert (
         legacy_ei.node_id_to_label
         == canonical_ei.node_id_to_label

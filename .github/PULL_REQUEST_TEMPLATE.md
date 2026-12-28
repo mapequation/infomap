@@ -5,7 +5,8 @@
 ## Result changes
 
 <!-- Does this change a codelength, partition, module ids, warning or error on
-purpose? Then add a row to RESULT_CHANGES.csv with version `unreleased`, and an
+purpose? Then add a file of its own to result-changes/, with the header of
+RESULT_CHANGES.csv and a row with version `unreleased`, and an
 `Output-change: <reason>` line here if the perf gate flags it. Otherwise write
 "None". -->
 

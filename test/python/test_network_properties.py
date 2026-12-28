@@ -80,10 +80,7 @@ def check_properties(net: GeneratedNetwork, search: dict) -> None:
 
         assert math.isfinite(result.codelength)
         assert math.isfinite(result.one_level_codelength)
-        # With meta data, a search that ends in singleton modules can stay
-        # above the one-level codelength (#1320).
-        if net.meta is None or result.num_non_trivial_top_modules > 0:
-            assert result.codelength <= result.one_level_codelength + TOLERANCE
+        assert result.codelength <= result.one_level_codelength + TOLERANCE
 
         leaves = [node for node in result.tree() if node.is_leaf]
         assert {node.node_id for node in leaves} == net.nodes
@@ -105,10 +102,7 @@ def check_properties(net: GeneratedNetwork, search: dict) -> None:
         assert scored.codelength == pytest.approx(
             result.codelength, rel=TOLERANCE, abs=TOLERANCE
         )
-        # A lone leaf is written at the root and read back into a module (#1316).
-        written = [n for n in result.tree(states=net.has_states) if n.is_leaf]
-        if len(written) > 1:
-            assert _modules(scored, net.has_states) == _modules(result, net.has_states)
+        assert _modules(scored, net.has_states) == _modules(result, net.has_states)
 
 
 @pytest.mark.fast
@@ -149,8 +143,8 @@ META_SINGLETONS = GeneratedNetwork(
 )
 
 
+# A lone leaf used to be written at the root and read back into a module (#1316).
 @pytest.mark.fast
-@pytest.mark.xfail(reason="#1316", strict=True)
 def test_one_node_tree_reads_back_with_the_same_modules(tmp_path):
     path, _ = ONE_NODE.write(tmp_path)
     result = run(str(path), silent=True, **THREADS)
@@ -163,7 +157,6 @@ def test_one_node_tree_reads_back_with_the_same_modules(tmp_path):
 
 
 @pytest.mark.fast
-@pytest.mark.xfail(reason="#1320", strict=True)
 def test_meta_singletons_code_no_worse_than_one_level(tmp_path):
     path, options = META_SINGLETONS.write(tmp_path)
     result = run(str(path), silent=True, seed=1, **options, **THREADS)

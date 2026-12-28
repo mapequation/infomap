@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,codelength partition,"R Infomap()$add_link(): a fractional weight is kept (2.5 stayed 2, 0.5 dropped the link), and a negative, infinite or NA weight is an error (Link weight must be finite and non-negative). The SWIG dispatcher sent every weight to the integer overload. add_links(), cluster_infomap() and add_igraph() were not affected.",1441,1512

@@ -21,37 +21,45 @@ test_that("directed and undirected runs produce different codelengths", {
   expect_false(isTRUE(all.equal(build(TRUE), build(FALSE))))
 })
 
-test_that("add_igraph propagates directed graphs to run() by default", {
-  skip_if_not_installed("igraph")
+# Directed and undirected flow give clearly different codelengths on this
+# graph (1.77 vs 2.32 bits), so comparing against explicit runs shows which
+# flow model each path actually used. Asserting only num_top_modules > 0
+# passed whether or not the directed flag reached the engine.
+directed_igraph_codelength <- function(args = NULL, ...) {
   g <- igraph::make_graph(
     c(1, 2, 2, 3, 3, 1, 3, 4, 4, 5, 5, 6, 6, 4),
     directed = TRUE
   )
-
-  im <- Infomap(silent = TRUE, num_trials = 3)
+  im <- Infomap(args = args, silent = TRUE, ...)
   im$add_igraph(g)
   im$run()
-  expect_gt(im$num_top_modules, 0L)
+  im$codelength
+}
+
+test_that("add_igraph propagates directed graphs to run() by default", {
+  skip_if_not_installed("igraph")
+  directed <- directed_igraph_codelength(directed = TRUE)
+  undirected <- directed_igraph_codelength(directed = FALSE)
+  # Precondition: the two flow models are distinguishable here.
+  expect_gt(abs(directed - undirected), 0.1)
+
+  expect_equal(directed_igraph_codelength(), directed)
 })
 
 test_that("add_igraph does NOT override an opts-supplied flow_model", {
   skip_if_not_installed("igraph")
-  g <- igraph::make_graph(c(1, 2, 2, 3, 3, 1), directed = TRUE)
-
   # Construction-time flow_model takes precedence; directed propagation
   # from add_igraph() must not kick in.
-  im <- Infomap(silent = TRUE, flow_model = "undirected")
-  im$add_igraph(g)
-  im$run()
-  expect_gt(im$num_top_modules, 0L)
+  expect_equal(
+    directed_igraph_codelength(flow_model = "undirected"),
+    directed_igraph_codelength(directed = FALSE)
+  )
 })
 
 test_that("add_igraph does NOT override raw args specifying a flow model", {
   skip_if_not_installed("igraph")
-  g <- igraph::make_graph(c(1, 2, 2, 3, 3, 1), directed = TRUE)
-
-  im <- Infomap(args = "--flow-model undirected --silent")
-  im$add_igraph(g)
-  im$run()
-  expect_gt(im$num_top_modules, 0L)
+  expect_equal(
+    directed_igraph_codelength(args = "--flow-model undirected"),
+    directed_igraph_codelength(directed = FALSE)
+  )
 })

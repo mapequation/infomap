@@ -41,6 +41,8 @@ CASES = HERE / "cases.tsv"
 RELEASE_DIFFERENCES = HERE / "release_differences.tsv"
 FRONTEND_DIFFERENCES = HERE / "frontend_differences.tsv"
 RESULT_CHANGES = REPO_ROOT / "RESULT_CHANGES.csv"
+# Rows waiting for the next release, one file per pull request (#1515).
+UNRELEASED_RESULT_CHANGES = REPO_ROOT / "result-changes"
 
 DEFAULT_SEED = "123"
 # Far above rounding differences between compilers, far below a real change.
@@ -374,18 +376,19 @@ def compare(
 
 
 def _unreleased_change_refs(reference: str) -> set[str]:
-    """#issue and #pr numbers of the RESULT_CHANGES.csv rows newer than ``reference``."""
+    """#issue and #pr numbers of the result-change rows newer than ``reference``."""
     released = tuple(int(part) for part in reference.lstrip("v").split("."))
     refs = set()
-    with RESULT_CHANGES.open(newline="") as handle:
-        for row in csv.DictReader(handle):
-            # A row waiting for the next release is newer than every release.
-            if row["version"] == "unreleased" or (
-                tuple(int(part) for part in row["version"].split(".")) > released
-            ):
-                refs.update(
-                    f"#{number}" for number in (row["issue"], row["pr"]) if number
-                )
+    tables = [RESULT_CHANGES, *sorted(UNRELEASED_RESULT_CHANGES.glob("*.csv"))]
+    for table in tables:
+        with table.open(newline="") as handle:
+            for row in csv.DictReader(handle):
+                # A row waiting for the next release is newer than every release.
+                if row["version"] == "unreleased" or (
+                    tuple(int(part) for part in row["version"].split(".")) > released
+                ):
+                    for numbers in (row["issue"], row["pr"]):
+                        refs.update(f"#{number}" for number in numbers.split())
     return refs
 
 
@@ -433,7 +436,7 @@ def compare_release(
         unknown = [ref for ref in entry.explained_by if ref not in known_refs]
         if unknown or not entry.explained_by:
             problems.append(
-                f"{case_id}: explained_by needs the issue or PR of a RESULT_CHANGES.csv row "
+                f"{case_id}: explained_by needs the issue or PR of a result-change row "
                 f"after {reference}; {' '.join(unknown) or 'none'} given"
             )
     print(f"\n{len(cases)} cases, {listed} listed differences from {reference}")

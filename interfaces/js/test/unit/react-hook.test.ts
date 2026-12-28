@@ -223,6 +223,56 @@ describe("useInfomap", () => {
     expect(hook.current.running).toBe(false);
   });
 
+  test("clears running when a run is terminated", async () => {
+    const hook = renderUseInfomap();
+    let first = -1;
+
+    void act(() => {
+      first = hook.current.run({ network: "1 2\n" });
+    });
+    expect(hook.current.running).toBe(true);
+
+    await act(async () => {
+      await hook.current.infomap.terminate(first, 0);
+    });
+    expect(hook.current.running).toBe(false);
+
+    // A later run still drives running back to false when it finishes.
+    void act(() => {
+      hook.current.run({ network: "1 2\n" });
+    });
+    expect(hook.current.running).toBe(true);
+
+    void act(() => {
+      createdWorkers[createdWorkers.length - 1]?.onmessage?.({
+        data: { type: "finished", content: {} },
+      } as MessageEvent);
+    });
+    expect(hook.current.running).toBe(false);
+
+    hook.unmount();
+  });
+
+  test("clears running when terminateAll stops runAsync runs", async () => {
+    const hook = renderUseInfomap();
+    let rejected: Promise<void> = Promise.resolve();
+
+    void act(() => {
+      rejected = expect(
+        hook.current.runAsync({ network: "1 2\n" }),
+      ).rejects.toThrow("Infomap run terminated");
+    });
+    expect(hook.current.running).toBe(true);
+
+    await act(async () => {
+      await hook.current.infomap.terminateAll(0);
+    });
+    await rejected;
+    expect(hook.current.running).toBe(false);
+
+    hook.unmount();
+  });
+
   test("terminates active workers on unmount", () => {
     const hook = renderUseInfomap();
 

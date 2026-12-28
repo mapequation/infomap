@@ -171,9 +171,9 @@ For igraph users, {func}`infomap.to_igraph` returns the same annotation on an
 
 The {class}`~infomap.Result` carries the engine's native text writers, so the
 `result` from the run above writes the files directly — whatever built the
-network. These formats feed the mapequation.org tools: `.ftree` opens in the Network
-Navigator, and `.tree`/`.clu` load in the alluvial diagram generator and other
-scripts.
+network. These formats feed the mapequation.org tools: `.ftree` opens in the
+[Network Navigator](https://mapequation.org/navigator), and `.tree`/`.clu` load
+in the [Alluvial Generator](https://mapequation.org/alluvial) and other scripts.
 
 ```{code-cell} python
 tree_path = os.path.join(tmp, "karate.tree")   # full hierarchy with flow
@@ -246,9 +246,14 @@ print("Temp directory removed.")
 
 ## Pitfalls
 
-- **Alluvial diagrams live on mapequation.org, not in this package.** Write a
-  `.ftree` and open it in the Network Navigator; the docs helper draws static
-  module-coloured layouts only.
+- **Interactive views live on mapequation.org, not in this package.** The
+  docs helper draws static module-coloured layouts only. To browse one result
+  and zoom through its hierarchy, write a `.ftree` and open it in the
+  [Network Navigator](https://mapequation.org/navigator). To compare several
+  results in an alluvial diagram, load their files in the
+  [Alluvial Generator](https://mapequation.org/alluvial), or draw the diagram
+  in Python with the separate
+  [alluvial](https://pypi.org/project/alluvial/) package.
 - **`.clu` records the top level.** Pass `level` to `write_clu` for a
   deeper level; `.tree` / `.ftree` carry the full hierarchy.
 - **`to_networkx` builds a new graph, not a copy of yours.** Its nodes are the
@@ -308,4 +313,4 @@ print("Temp directory removed.")
 - The survey (§4) sets flow-based community detection against modularity-based
   methods {cite:p}`smiljanic2026survey`.
 - The `.ftree` format adds intra-module link flows and is the basis for alluvial
-  diagrams on mapequation.org.
+  diagrams in the [Alluvial Generator](https://mapequation.org/alluvial).

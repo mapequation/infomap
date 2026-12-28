@@ -241,5 +241,5 @@ close to the planted five.
   by sampling noise {cite:p}`neuman2025reliable`.
 - The survey (§7) sets incomplete data, overfitting, and the regularized map
   equation in context {cite:p}`smiljanic2026survey`; its companion notebook
-  `examples/notebooks/7 Networks with incomplete data.ipynb` runs link-removal
-  experiments with cross-validation.
+  [7 Networks with incomplete data.ipynb](https://github.com/mapequation/infomap/blob/master/examples/notebooks/7%20Networks%20with%20incomplete%20data.ipynb)
+  runs link-removal experiments with cross-validation.

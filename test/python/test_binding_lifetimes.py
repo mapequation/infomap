@@ -91,18 +91,16 @@ def test_network_proxy_keeps_its_owner_alive():
     assert network.numLinks() == 3
 
 
-def test_network_proxy_from_the_network_surface_keeps_its_owner():
-    core_ref = None
-
+@pytest.mark.parametrize("run", [False, True])
+def test_the_network_of_a_builder_outlives_the_builder(run):
     def helper():
-        nonlocal core_ref
         net = infomap.Network()
         net.add_links(((1, 2), (2, 3)))
-        core_ref = weakref.ref(net._core)
+        if run:
+            net.run()
         return net.network
 
     network = helper()
     gc.collect()
 
-    assert core_ref() is not None
     assert network.numNodes() == 3

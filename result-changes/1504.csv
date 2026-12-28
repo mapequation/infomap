@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,error,"R Infomap()$add_igraph(g, weight = ) and cluster_infomap(g, weight = / e.weights = ) on an igraph graph: an edge attribute name the graph lacks is an error, as in Python. It was ignored and every link got weight 1. The default (weight = NULL) still falls back to unit weights.",1474,1504

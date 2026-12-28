@@ -68,6 +68,33 @@ def test_malformed_cluster_data_returns_input_exit_code(infomap_bin, work):
         assert message in result.stderr
 
 
+def test_empty_network_returns_input_exit_code(infomap_bin, work):
+    make_workdir(work)
+
+    for name, text, flags in (
+        ("nothing.net", "", ()),
+        ("comment.net", "# source target\n", ()),
+        ("headings.net", "*Vertices 0\n*Edges\n", ()),
+        ("zero_weights.net", "1 2 0\n2 3 0\n", ()),
+        ("self_link.net", "1 1\n", ("--no-self-links",)),
+        ("below_threshold.net", "1 2 0.5\n", ("--weight-threshold", "1")),
+    ):
+        (work / name).write_text(text, encoding="utf-8")
+        result = run(infomap_bin, name, "out", "--silent", *flags, cwd=work)
+        assert result.returncode == 2, (name, result.returncode, result.stderr)
+        assert "Network is empty" in result.stderr, (name, result.stderr)
+
+
+def test_summary_of_zero_weight_links_shows_no_share(infomap_bin, work):
+    make_workdir(work)
+    (work / "zero_weights.net").write_text("1 2 0\n2 3 0\n", encoding="utf-8")
+
+    result = run(infomap_bin, "zero_weights.net", "out", cwd=work)
+
+    assert "2 links, weight 0\n" in result.stdout, result.stdout
+    assert "nan" not in result.stdout, result.stdout
+
+
 def test_missing_precomputed_flow_returns_input_exit_code(infomap_bin, work):
     make_workdir(work)
 
@@ -285,7 +312,7 @@ def make_multilayer_workdir(path: Path) -> Path:
 def test_pajek_dump_of_a_higher_order_network_is_named_and_labelled_for_it(
     infomap_bin, work
 ):
-    # The BeforeFlow artifacts used to be written before configureNetworkMode(),
+    # The BeforeFlow artifacts used to be written before classifyNetwork(),
     # so the Pajek dump of a higher-order network was named `<out-name>.net` --
     # the `_states_as_physical` variant was unreachable from a run -- and declared
     # `*Edges` while the run had already expanded the links to directed. Both came
@@ -405,10 +432,10 @@ def test_headers_record_the_trial_offset_of_a_shard(infomap_bin, work):
 
 def test_every_artifact_records_the_same_base_seed(infomap_bin, work):
     # The serial loop moves Config::seedToRandomNumberGenerator to the current trial's
-    # seed and only gives it back when the loop ends, while updateBestResult writes the
+    # seed and only gives it back when the loop ends, while keepBestTrial writes the
     # aggregate artifact from inside the loop. A header reading the live field recorded
     # 42, 43, 44 across the per-trial files, and the aggregate kept the last trial's
-    # seed whenever the best trial was the last -- restoreBestResult then rewrites
+    # seed whenever the best trial was the last -- restoreBestTrial then rewrites
     # nothing. One stable meaning instead: every artifact carries the run's base seed,
     # and a trial's own seed is base + offset + (trial - 1), with the trial in the
     # filename.
@@ -644,6 +671,45 @@ def test_parallel_trial_artifacts_carry_the_runs_provenance(infomap_bin, work):
         assert f"# config fingerprint {data['config_fingerprint']}" in text, tree.name
 
 
+def test_parallel_trial_artifacts_name_the_nodes(infomap_bin, work):
+    # A parallel-trial worker has no network of its own, so its files take the names and
+    # the bipartite start id from the network of the run.
+    make_workdir(work)
+    (work / "bipartite.net").write_text(
+        '*Vertices 5\n1 "a"\n2 "b"\n3 "c"\n4 "x"\n5 "y"\n'
+        "*Bipartite 4\n1 4\n2 4\n2 5\n3 5\n",
+        encoding="utf-8",
+    )
+
+    def tree_rows(directory: str, *flags: str) -> list[str]:
+        result = run(
+            infomap_bin,
+            "bipartite.net",
+            directory,
+            "--silent",
+            "-N2",
+            "--print-all-trials",
+            "--hide-bipartite-nodes",
+            "-o",
+            "tree",
+            *flags,
+            cwd=work,
+        )
+        assert result.returncode == 0, result.stderr
+        text = (work / directory / "bipartite_trial_2.tree").read_text(encoding="utf-8")
+        assert "# bipartite start id 4" in text, text
+        # The flow, name and id of each node. Only the parallel trials sort them on flow
+        # before they write the file, so the order and the paths can differ.
+        rows = [line for line in text.splitlines() if not line.startswith("#")]
+        return sorted(row.split(" ", 1)[1] for row in rows)
+
+    (work / "serial").mkdir()
+    (work / "parallel").mkdir()
+    rows = tree_rows("parallel", "--parallel-trials")
+    assert rows == tree_rows("serial")
+    assert rows == ['0.25 "a" 1', '0.25 "c" 3', '0.5 "b" 2']
+
+
 def test_config_fingerprint_hashes_the_config_published_beside_it(infomap_bin, work):
     # The fingerprint used to be taken before the flow model and the bipartite
     # flag were settled, so a directed run published a hash of a config that was
@@ -698,6 +764,8 @@ def main(argv):
             test_print_config_fingerprint_exits_without_output_directory,
             test_missing_input_returns_input_exit_code,
             test_malformed_cluster_data_returns_input_exit_code,
+            test_empty_network_returns_input_exit_code,
+            test_summary_of_zero_weight_links_shows_no_share,
             test_missing_precomputed_flow_returns_input_exit_code,
             test_no_overwrite_returns_output_exit_code,
             test_no_overwrite_preflight_writes_no_files_when_one_target_exists,
@@ -716,6 +784,7 @@ def main(argv):
             test_artifact_headers_carry_the_manifest_input_identity,
             test_input_fingerprint_sees_an_interior_edit,
             test_parallel_trial_artifacts_carry_the_runs_provenance,
+            test_parallel_trial_artifacts_name_the_nodes,
             test_config_fingerprint_hashes_the_config_published_beside_it,
         ]:
             try:

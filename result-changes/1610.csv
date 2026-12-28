@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,error,"Python: import infomap raises the ImportError of a compiled extension that is there but cannot load, for example a wheel for another platform. The package imported without Infomap or run, so the error was a missing attribute later.",,1610

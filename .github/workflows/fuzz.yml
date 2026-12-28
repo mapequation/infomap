@@ -8,9 +8,12 @@ name: Fuzz
 # python-prerelease-check.yml -- do NOT add continue-on-error, that would mask
 # the alert. fuzz-pr.yml runs the same targets for 60 s on PRs that touch them,
 # from the corpus this workflow saves.
+#
+# Nightly, 30 minutes per target. A fuzzer finds by time spent, and the job is
+# one runner for an hour and a half at an hour when no PR waits for one.
 on:
   schedule:
-    - cron: "0 5 * * 2" # Tuesdays 05:00 UTC (clear of the Monday crons)
+    - cron: "0 1 * * *" # every night 01:00 UTC (done before the 03:17 and 05:00 crons)
   workflow_dispatch:
 
 permissions:
@@ -24,7 +27,7 @@ jobs:
   fuzz-intake:
     name: Fuzz network intake, runs and cluster data
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 120
     permissions:
       contents: read
       actions: read # find the previous corpus artifact
@@ -38,14 +41,13 @@ jobs:
         # target links. It is only a Recommends of clang: runners install
         # Recommends today, but that is not a contract, so name it explicitly.
         # The unversioned metapackage tracks the image's default clang.
-        run: |
-          # A third-party repo in the runner image (azure-cli, chrome, ...) can
-          # 403, which fails `apt-get update` even when the Ubuntu archive we
-          # install from downloaded fine. The install is the real gate.
-          sudo apt-get update || echo "::warning::apt-get update reported errors; continuing to the install"
-          sudo apt-get install -y clang libclang-rt-dev
+        uses: ./.github/actions/apt-install
+        with:
+          packages: |
+            clang
+            libclang-rt-dev
 
-      # The evolved corpus compounds across the weekly runs instead of
+      # The evolved corpus compounds across the nightly runs instead of
       # restarting from the fixture seeds every time: restore the newest
       # corpus artifact of a default-branch run, upload this run's at the end.
       - name: Restore fuzz corpus
@@ -54,7 +56,7 @@ jobs:
           token: ${{ github.token }}
 
       - name: Build and run the intake fuzzer
-        run: make fuzz FUZZ_SECONDS=300
+        run: make fuzz FUZZ_SECONDS=1800
 
       # The full-run target: fuzzer-chosen options on a small network, with
       # the flow invariants on. Its own corpus directory. Runs even
@@ -62,7 +64,7 @@ jobs:
       # the other.
       - name: Build and run the full-run fuzzer
         if: ${{ !cancelled() }}
-        run: make fuzz FUZZ_TARGET=run FUZZ_SECONDS=300
+        run: make fuzz FUZZ_TARGET=run FUZZ_SECONDS=1800
 
       # The cluster data target: .clu, .tree and .ftree input (--cluster-data)
       # on small fixed networks, with the flow invariants and codelength checks
@@ -70,13 +72,13 @@ jobs:
       # above found.
       - name: Build and run the cluster data fuzzer
         if: ${{ !cancelled() }}
-        run: make fuzz FUZZ_TARGET=cluster FUZZ_SECONDS=300
+        run: make fuzz FUZZ_TARGET=cluster FUZZ_SECONDS=1800
 
       # always(): a red run means the fuzzer found something -- exactly the
       # corpus worth keeping. Nothing is uploaded when the job failed before
       # any corpus existed (e.g. a build failure). Artifacts do not count
       # toward the 10 GB Actions cache, so the corpus is not evicted between
-      # the weekly runs; 90 days covers a long gap.
+      # the nightly runs; 90 days covers a long gap.
       - name: Save fuzz corpus
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

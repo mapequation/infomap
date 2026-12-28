@@ -165,10 +165,11 @@ A few conventions that trip people up; the :doc:`FAQ <faq>` expands on each:
   raises; build it with ``Network.from_scipy_sparse_matrix(A, directed=True)``.
   (A *dense* adjacency matrix is not a supported input either -- convert it with
   ``scipy.sparse.csr_matrix(A)``.)
-- **Result keys are internal ids, not graph labels.** For a graph with
-  non-integer labels, ``result.modules()`` keys are Infomap's internal ids;
-  recover labels with ``result.names.get(nid, nid)``, the ``name`` column of
-  ``to_dataframe()``, or ``infomap.find_communities`` (keyed by labels).
+- **Result keys are node ids, not graph labels.** For a graph whose labels are
+  not node ids (strings, tuples, floats), ``result.modules()`` keys are the ids
+  Infomap assigned. Ask for your own labels with
+  ``result.modules(labels=True)``, read the mapping from ``result.labels``, or
+  use ``infomap.find_communities`` (keyed by labels).
 
 Next steps
 ----------

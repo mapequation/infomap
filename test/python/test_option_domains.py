@@ -1,7 +1,7 @@
 """Out-of-range numeric options raise a clear ValueError, not the engine's
 misleading ``NetworkParseError: Cannot parse '<value>' ...``.
 
-The engine's argument parser rejects an out-of-domain value (seed < 1, a
+The engine's argument parser rejects an out-of-domain value (num_trials < 1, a
 probability outside [0, 1], a negative markov time) with the same "Cannot
 parse" message it uses for genuinely unparseable text -- even though the value
 is a valid number that only violates the option's range, and the error surfaces
@@ -34,8 +34,7 @@ def _net():
 @pytest.mark.parametrize(
     "kwargs, needle",
     [
-        ({"seed": 0}, "seed must be >= 1"),
-        ({"seed": -1}, "seed must be >= 1"),
+        ({"seed": -1}, "seed must be >= 0"),
         ({"num_trials": 0}, "num_trials must be >= 1"),
         ({"num_trials": -3}, "num_trials must be >= 1"),
         ({"markov_time": -1.0}, "markov_time must be >= 0"),
@@ -44,6 +43,14 @@ def _net():
 def test_run_common_tier_out_of_range_raises_valueerror(kwargs, needle):
     with pytest.raises(ValueError, match=needle):
         run(LINKS, **kwargs)
+
+
+def test_seed_zero_is_a_valid_seed():
+    # Scanpy and NumPy default to random_state=0, so 0 has to be a seed.
+    first = run(LINKS, seed=0)
+    second = run(LINKS, seed=0)
+    assert first.codelength == second.codelength
+    assert first.modules() == second.modules()
 
 
 def test_probability_out_of_range_reports_both_bounds():
@@ -57,7 +64,7 @@ def test_out_of_range_is_not_networkparseerror():
     from infomap import NetworkParseError
 
     with pytest.raises(ValueError) as excinfo:
-        run(LINKS, seed=0)
+        run(LINKS, seed=-1)
     assert not isinstance(excinfo.value, NetworkParseError)
     assert "Cannot parse" not in str(excinfo.value)
 
@@ -65,14 +72,14 @@ def test_out_of_range_is_not_networkparseerror():
 @pytest.mark.parametrize(
     "factory",
     [
-        pytest.param(lambda: Options(seed=0).to_args(), id="options-to-args"),
-        pytest.param(lambda: Infomap(seed=0), id="infomap-init"),
-        pytest.param(lambda: _net().run(options=Options(seed=0)), id="network-run"),
-        pytest.param(lambda: run(LINKS, options=Options(seed=0)), id="run-options"),
+        pytest.param(lambda: Options(seed=-1).to_args(), id="options-to-args"),
+        pytest.param(lambda: Infomap(seed=-1), id="infomap-init"),
+        pytest.param(lambda: _net().run(options=Options(seed=-1)), id="network-run"),
+        pytest.param(lambda: run(LINKS, options=Options(seed=-1)), id="run-options"),
     ],
 )
 def test_every_entry_point_validates(factory):
-    with pytest.raises(ValueError, match="seed must be >= 1"):
+    with pytest.raises(ValueError, match="seed must be >= 0"):
         factory()
 
 

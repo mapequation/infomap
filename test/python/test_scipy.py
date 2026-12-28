@@ -198,3 +198,14 @@ def test_from_scipy_sparse_matrix_weighted_graph_returns_all_nodes():
     im.run()
 
     assert set(im.get_modules()) == {0, 1, 2, 3}
+
+
+def test_add_scipy_sparse_matrix_unweighted_skips_stored_zeros(make_infomap):
+    A = sp.csr_matrix(([1.0, 0.5], ([0, 1], [1, 2])), shape=(3, 3))
+    A.data[A.data < 0.8] = 0  # in-place threshold leaves a stored zero at (1, 2)
+    assert A.nnz == 2
+
+    for weighted in (True, False):
+        im = make_infomap(no_infomap=True)
+        im.add_scipy_sparse_matrix(A, directed=True, weighted=weighted)
+        assert {(s, t) for s, t, _ in im.get_links()} == {(0, 1)}

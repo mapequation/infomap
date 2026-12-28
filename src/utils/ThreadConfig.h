@@ -22,6 +22,7 @@ struct ThreadSources {
   unsigned int ompEnv = 0; // OMP_NUM_THREADS
   unsigned int cpusetCount = 0; // sched_getaffinity
   unsigned int hardwareConcurrency = 1; // always >= 1, final fallback
+  bool poolLostInFork = false; // see threadPoolLostInFork()
 };
 
 enum class ThreadSource : std::uint8_t { Explicit,
@@ -29,14 +30,16 @@ enum class ThreadSource : std::uint8_t { Explicit,
                                          Slurm,
                                          Omp,
                                          Cpuset,
-                                         Hardware };
+                                         Hardware,
+                                         ForkedProcess };
 
 struct ThreadBudget {
   unsigned int threads = 1;
   ThreadSource source = ThreadSource::Hardware;
 };
 
-// Pure: first non-zero source in precedence order wins, clamped to >= 1.
+// Pure: first non-zero source in precedence order wins, clamped to >= 1. A
+// process that lost its thread pool gets one thread, whatever it asked for.
 ThreadBudget resolveThreadBudget(const ThreadSources& sources);
 
 // Human-readable source label for logs / JSON (e.g. "SLURM_CPUS_PER_TASK").
@@ -44,6 +47,14 @@ const char* threadSourceName(ThreadSource source);
 
 // Production wiring: reads env vars + sched_getaffinity + hardware_concurrency.
 ThreadSources readThreadSourcesFromEnv();
+
+// Call before a run on more than one thread, which starts the OpenMP pool.
+void noteThreadPoolStarted();
+
+// Whether this process was forked from one that had started the pool. A fork
+// copies the pool's bookkeeping but not its threads, and GNU's OpenMP then waits
+// for them forever: Python's multiprocessing and R's mclapply() both fork.
+bool threadPoolLostInFork();
 
 } // namespace infomap
 

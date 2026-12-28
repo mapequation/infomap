@@ -15,7 +15,8 @@ Practical checks:
 - For scale sensitivity, explore lower Markov-time settings to look for smaller modules, but treat this as a modeling choice.
 - To bias the search toward a target granularity, consider the installed preferred-module-count option if available, but treat it as a modeling choice and report it.
 - If you can stratify the data by context, model layers/state nodes; do not flatten.
-- To evaluate an expected partition, look for the installed cluster-data / no-optimization options or initial-partition API. Use them to calculate codelength without optimization when the installed interface supports it.
+- To evaluate an expected partition, look for the installed cluster-data / no-optimization options or initial-partition API. Use them to calculate codelength without optimization when the installed interface supports it. For Python, see *Scoring a partition you already have* in `references/python.md`.
+- Confirm that the weights were read at all. The Python graph adapters read only the edge attribute named `weight`; see *Before you trust a run* in `references/python.md`.
 
 Source discussions: [#241](https://github.com/mapequation/infomap/discussions/241), [#340](https://github.com/mapequation/infomap/discussions/340).
 
@@ -43,7 +44,7 @@ Source discussions: [#61](https://github.com/mapequation/infomap/discussions/61)
 
 ## Multilayer output looks duplicated or confusing
 
-In multilayer/state networks, one physical node can appear as multiple state nodes. A physical node can therefore appear in multiple modules across layers or contexts. For Python, run Infomap and iterate `result.nodes(states=True)`, inspecting `node.node_id`, `node.layer_id`, `node.state_id`, and `node.module_id` on each node (or use `result.to_dataframe(states=True)` for a table). For R, use `as.data.frame(im, states = TRUE)` or result node tables when available.
+In multilayer/state networks, one physical node can appear as multiple state nodes. A physical node can therefore appear in multiple modules across layers or contexts. For Python, run Infomap and iterate `result.nodes(states=True)`, inspecting `node.node_id`, `node.layer_id`, `node.state_id`, and `node.module_id` on each node. For a table, name the identifying columns: `result.to_dataframe(["layer_id", "node_id", "state_id", "module_id", "flow"], states=True)`. Before 2.17 the default columns of `result.to_dataframe(states=True)` leave out `state_id` and `layer_id`, so rows of one physical node look like duplicates. See the multilayer example in `references/python.md`. For R, use `as.data.frame(im, states = TRUE)` or result node tables when available.
 
 If the output must distinguish layers, request state-level output. If the output must merge physical nodes, say so explicitly and explain how merging affects interpretation.
 

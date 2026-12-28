@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--preferred-number-of-modules,codelength partition,"Only on a run that warns that the option has no effect: meta data, state or multilayer input, or --lossy. The search finds the same partition as without the option. It could find one with a longer codelength.",1723,1724

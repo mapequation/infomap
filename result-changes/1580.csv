@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,output error,"A network without nodes exits with code 2 (input error), not 7 (internal error). That holds for an empty file and for one where every link is left out, by zero weights, --no-self-links or --weight-threshold. The message is unchanged. The summary line of links ignored by threshold no longer shows a share of nan% when all their weights are zero.",,1580

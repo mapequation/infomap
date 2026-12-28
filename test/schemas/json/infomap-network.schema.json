@@ -172,19 +172,27 @@
   "$defs": {
     "id": {
       "type": "integer",
-      "minimum": 0
+      "minimum": 0,
+      "maximum": 4294967295
     },
     "positiveId": {
       "type": "integer",
-      "minimum": 1
+      "minimum": 1,
+      "maximum": 4294967295
+    },
+    "metaCategory": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
     },
     "weight": {
       "type": "number",
       "minimum": 0
     },
     "edgeWeight": {
-      "description": "Edge weights are not bounded: values <= 0 (or below --weight-threshold) are ignored by the core network builder, not rejected (StateNetwork::addLink). Only node/state weights must be non-negative.",
-      "type": "number"
+      "description": "An edge of weight 0 (or below --weight-threshold) is left out by the core network builder (StateNetwork::addLink). A negative weight is an error.",
+      "type": "number",
+      "minimum": 0
     },
     "path": {
       "type": "array",
@@ -198,7 +206,7 @@
         "id": { "$ref": "#/$defs/id" },
         "name": { "type": "string" },
         "weight": { "$ref": "#/$defs/weight" },
-        "meta": { "$ref": "#/$defs/id" },
+        "meta": { "$ref": "#/$defs/metaCategory" },
         "path": { "$ref": "#/$defs/path" },
         "label": false
       }

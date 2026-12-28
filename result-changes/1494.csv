@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,codelength partition output,"Python API, NetworkX graph whose node labels are NumPy integers, as when the edges come from an array: each node keeps its label as its node id, as a plain int label does. The nodes were renumbered 0, 1, 2, ... in first-seen order, so the ids in modules(), the dataframe and the written files were not the graph's labels. The run is now the one the same graph with int labels gets: the search reads the nodes in another order and can end in another partition.",,1494

@@ -104,7 +104,7 @@ Console::Progress::~Progress()
 void Console::Progress::update(const std::string& value)
 {
   // In-place redraw: carriage return, the line body, then clear-to-end-of-line
-  // (\033[K) to wipe any leftover from a previously longer value. Gated on a
+  // (\033[K) to wipe any leftover from a longer value. Gated on a
   // TTY (escapes would corrupt a file) and on Log(0, 0), which is visible only
   // at verbosity 0 and is muted in silent / parallel-trial workers — so verbose
   // mode keeps its detailed per-step lines instead of a clobbered live line.
@@ -186,7 +186,7 @@ std::string Console::percent(double value)
 {
   if (std::abs(value) < 1e-9)
     return "0%";
-  return fmt::format(FMT_STRING("{}%"), io::toPrecision(value, 2, true));
+  return fmt::format(FMT_STRING("{}%"), text::toPrecision(value, 2, true));
 }
 
 std::string Console::fixed(double value, unsigned int precision)

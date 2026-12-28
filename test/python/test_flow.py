@@ -86,7 +86,7 @@ def test_bipartite_flow_adjustment_leaves_no_negative_enter_flow(example_network
     result = net.run(regularized=True, two_level=True, seed=7, num_trials=1)
 
     leaves = [node for node in result.tree() if node.is_leaf]
-    assert all(node.data.enterFlow > 0 and node.data.exitFlow > 0 for node in leaves)
+    assert all(node.data.enter_flow > 0 and node.data.exit_flow > 0 for node in leaves)
     assert result.codelength == pytest.approx(1.584861701)
 
 
@@ -131,8 +131,8 @@ def test_bipartite_uneven_regularized_yields_a_codelength(network_fixture_path, 
     assert result.codelength > 0.0
     assert result.codelength <= result.one_level_codelength + 1e-12
     for node in result.tree():
-        assert node.data.enterFlow > -1e-12
-        assert node.data.exitFlow > -1e-12
+        assert node.data.enter_flow > -1e-12
+        assert node.data.exit_flow > -1e-12
 
 
 def test_flow_convergence_is_visible_on_the_result():

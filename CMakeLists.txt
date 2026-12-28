@@ -1,13 +1,27 @@
 cmake_minimum_required(VERSION 3.21)
 project(infomap LANGUAGES CXX)
 
+# Every target but one test builds as C++14 (see CXX_STANDARD in scripts/build_config.py).
+# Without this, a target whose compiler defaults to a newer standard gets no -std flag.
+set(CMAKE_CXX_STANDARD 14)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+# Clang and GCC accept some C++17 syntax in C++14 mode with only a warning. infomap_core
+# gets the error from the build policy; this gives it to the CLI, tests and benchmark too.
+# GCC only has the flag from 12 on, and clang-cl takes MSVC-style options instead.
+if((CMAKE_CXX_COMPILER_ID MATCHES "Clang" AND NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+   OR (CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 12))
+    add_compile_options(-Werror=c++17-extensions)
+endif()
+
 option(INFOMAP_USE_OPENMP "Enable OpenMP support when available." ON)
 option(INFOMAP_ENABLE_SANITIZERS "Enable address and undefined behavior sanitizers." OFF)
 option(INFOMAP_ENABLE_TSAN "Enable the thread sanitizer (Clang only; excludes INFOMAP_ENABLE_SANITIZERS)." OFF)
 option(INFOMAP_FP_TRAPS "Trap invalid operations and division by zero in the C++ test runner." OFF)
 option(INFOMAP_BUILD_FUZZERS "Build libFuzzer harnesses for the network intake and full runs (Clang only)." OFF)
 option(INFOMAP_ENABLE_COVERAGE "Instrument for Clang source-based coverage (llvm-cov). Run via make coverage." OFF)
-option(INFOMAP_CHECK_INVARIANTS "Compile in the flow invariant checks (InfomapBase::checkInvariants). Always on with sanitizers, fuzzers or INFOMAP_MODE=debug." OFF)
+option(INFOMAP_CHECK_INVARIANTS "Compile in the flow invariant checks (PartitionSearch::checkInvariants). Always on with sanitizers, fuzzers or INFOMAP_MODE=debug." OFF)
+option(INFOMAP_FAULT_INJECTION "Compile in the test-only fault injection hooks (utils/FaultInjection.h). Always on with sanitizers, TSan or INFOMAP_MODE=debug." OFF)
 option(INFOMAP_NATIVE_ARCH "Enable -march=native, LTO, and loop unrolling for the host CPU. Produces non-portable binaries; opt-in for local builds only." OFF)
 set(INFOMAP_MODE "release" CACHE STRING "Build mode shared with the Make-based native build policy.")
 set_property(CACHE INFOMAP_MODE PROPERTY STRINGS release debug)
@@ -80,13 +94,14 @@ infomap_json_array(INFOMAP_OPENMP_COMPILE_FLAGS cmake_openmp_compile_flags)
 infomap_json_array(INFOMAP_LINK_FLAGS link_flags)
 infomap_json_array(INFOMAP_ENABLED_FEATURE_DEFINES enabled_feature_defines)
 
-find_program(CCACHE ccache)
-if(CCACHE)
-    message("-- Found Ccache: TRUE")
-    set(CMAKE_CXX_COMPILER_LAUNCHER ccache)
-else()
-    message("-- Found Ccache: FALSE")
+# The make targets always define the launcher, empty with USE_CCACHE=0.
+if(NOT DEFINED CMAKE_CXX_COMPILER_LAUNCHER)
+    find_program(CCACHE ccache)
+    if(CCACHE)
+        set(CMAKE_CXX_COMPILER_LAUNCHER "${CCACHE}")
+    endif()
 endif()
+message(STATUS "C++ compiler launcher: ${CMAKE_CXX_COMPILER_LAUNCHER}")
 
 # GCC + LTO: plain `ar`/`ranlib` strip the LTO bitcode from object files,
 # leaving an empty/broken static archive. Prefer the LTO-aware wrappers
@@ -116,7 +131,7 @@ target_include_directories(infomap_core PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ven
 # fmt is included from headers under src/ (utils/format.h), so it must be PUBLIC
 # to propagate to the CLI, benchmark, and cpp-test targets that consume src/.
 target_include_directories(infomap_core PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/vendor/fmt/include")
-target_compile_features(infomap_core PUBLIC cxx_std_17)
+target_compile_features(infomap_core PUBLIC cxx_std_14)
 set_target_properties(infomap_core PROPERTIES CXX_EXTENSIONS OFF)
 target_compile_options(infomap_core PRIVATE ${INFOMAP_COMPILE_FLAGS})
 # OpenMP is PUBLIC while the rest of the policy stays PRIVATE, because it changes what
@@ -136,6 +151,11 @@ target_compile_definitions(infomap_core PUBLIC ${INFOMAP_ENABLED_FEATURE_DEFINES
 # consumer of the headers has to see the same value. Never set for release builds.
 if(INFOMAP_CHECK_INVARIANTS OR INFOMAP_ENABLE_SANITIZERS OR INFOMAP_BUILD_FUZZERS OR INFOMAP_MODE STREQUAL "debug")
     target_compile_definitions(infomap_core PUBLIC INFOMAP_CHECK_INVARIANTS=1)
+endif()
+# PUBLIC so the tests that arm the hooks see the same value as the core. Never set for
+# release builds or the benchmarks.
+if(INFOMAP_FAULT_INJECTION OR INFOMAP_ENABLE_SANITIZERS OR INFOMAP_ENABLE_TSAN OR INFOMAP_MODE STREQUAL "debug")
+    target_compile_definitions(infomap_core PUBLIC INFOMAP_FAULT_INJECTION=1)
 endif()
 target_link_options(infomap_core PUBLIC ${INFOMAP_LINK_FLAGS})
 
@@ -190,6 +210,8 @@ endif()
 
 add_executable(infomap_cli "${infomap_main_source}")
 target_link_libraries(infomap_cli PRIVATE infomap_core)
+# Without these, the linker can keep a copy of an inline function that is not optimized.
+target_compile_options(infomap_cli PRIVATE ${INFOMAP_COMPILE_FLAGS})
 set_target_properties(infomap_cli PROPERTIES OUTPUT_NAME "Infomap")
 
 if(BUILD_TESTING)
@@ -205,6 +227,10 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/vendor/nlohmann_json/include"
     )
     target_link_libraries(infomap_native_benchmark PRIVATE infomap_core)
+    target_compile_options(infomap_native_benchmark PRIVATE ${INFOMAP_COMPILE_FLAGS})
+
+    # All that ctest runs. add_infomap_cpp_test() adds each test to it.
+    add_custom_target(infomap_cpp_tests DEPENDS infomap_cli)
 
     function(add_infomap_cpp_test target_name source_file labels)
         add_executable(
@@ -234,26 +260,16 @@ if(BUILD_TESTING)
             target_compile_definitions(${target_name} PRIVATE INFOMAP_TEST_FP_TRAPS=1)
         endif()
         target_link_libraries(${target_name} PRIVATE infomap_core)
+        add_dependencies(infomap_cpp_tests ${target_name})
+        set_property(GLOBAL APPEND PROPERTY INFOMAP_CPP_TEST_FILES "${source_file}")
         add_test(NAME ${target_name} COMMAND ${target_name})
         set_tests_properties(${target_name} PROPERTIES LABELS "${labels}")
-    endfunction()
-
-    function(add_infomap_columnar_contract_test target_name)
-        add_test(
-            NAME ${target_name}_columnar
-            COMMAND ${target_name} "--test-case=*columnar-contract*"
-        )
-        set_tests_properties(
-            ${target_name}_columnar
-            PROPERTIES
-                ENVIRONMENT "INFOMAP_TEST_ENGINE=columnar"
-                LABELS "fast;core;columnar"
-        )
     endfunction()
 
     add_infomap_cpp_test(infomap_cpp_network_tests test/cpp/test_network.cpp "fast;core;network;parser")
     add_infomap_cpp_test(infomap_cpp_lifecycle_tests test/cpp/test_infomap_wrapper.cpp "fast;core;lifecycle;crash")
     add_infomap_cpp_test(infomap_cpp_partition_tests test/cpp/test_partition.cpp "fast;core;partition;parser")
+    add_infomap_cpp_test(infomap_cpp_super_module_merge_tests test/cpp/test_super_module_merge.cpp "fast;core;partition")
     add_infomap_cpp_test(infomap_cpp_flow_tests test/cpp/test_flow.cpp "fast;core;flow")
     add_infomap_cpp_test(infomap_cpp_utils_io_tests test/cpp/test_utils_io.cpp "fast;core;utils;io")
     add_infomap_cpp_test(infomap_cpp_program_interface_tests test/cpp/test_program_interface.cpp "fast;core;parser;cli")
@@ -263,6 +279,15 @@ if(BUILD_TESTING)
     add_infomap_cpp_test(infomap_cpp_trial_results_tests test/cpp/test_trial_results.cpp "fast;core;merge")
     add_infomap_cpp_test(infomap_cpp_output_view_tests test/cpp/test_output_view.cpp "fast;core;output")
     add_infomap_cpp_test(infomap_cpp_object_pool_tests test/cpp/test_object_pool.cpp "fast;core;memory")
+    add_infomap_cpp_test(infomap_cpp_module_tree_tests test/cpp/test_module_tree.cpp "fast;core;memory")
+    add_infomap_cpp_test(infomap_cpp_iterators_tests test/cpp/test_iterators.cpp "fast;core;memory")
+    # Everything else builds as C++14. This holds our iterators to the concepts of C++20.
+    if("cxx_std_20" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
+        add_infomap_cpp_test(infomap_cpp_iterators_cpp20_tests test/cpp/test_iterators_cpp20.cpp "fast;core;memory")
+        set_target_properties(infomap_cpp_iterators_cpp20_tests PROPERTIES CXX_STANDARD 20)
+    endif()
+    add_infomap_cpp_test(infomap_cpp_csr_links_tests test/cpp/test_csr_links.cpp "fast;core;memory")
+    add_infomap_cpp_test(infomap_cpp_layer_links_tests test/cpp/test_layer_links.cpp "fast;core;multilayer")
     add_infomap_cpp_test(infomap_cpp_lossy_tests test/cpp/test_lossy.cpp "fast;core;lossy")
     add_infomap_cpp_test(infomap_cpp_preferred_levels_tests test/cpp/test_preferred_levels.cpp "fast;core;preferred-levels")
     add_infomap_cpp_test(infomap_cpp_random_tests test/cpp/test_random.cpp "fast;core;rng")
@@ -273,94 +298,40 @@ if(BUILD_TESTING)
     add_infomap_cpp_test(infomap_cpp_columnar_stack_tests test/cpp/test_columnar_stack.cpp "fast;core;columnar-stack")
     add_infomap_cpp_test(infomap_cpp_columnar_mem_correction_tests test/cpp/test_columnar_mem_correction.cpp "fast;core;columnar-stack")
     add_infomap_cpp_test(infomap_cpp_columnar_grandparent_refine_tests test/cpp/test_columnar_grandparent_refine.cpp "fast;core;columnar-stack")
+    add_infomap_cpp_test(infomap_cpp_columnar_partition_tests test/cpp/test_columnar_partition.cpp "fast;core;columnar")
+    add_infomap_cpp_test(infomap_cpp_columnar_flow_tests test/cpp/test_columnar_flow.cpp "fast;core;columnar")
+    add_infomap_cpp_test(infomap_cpp_columnar_lifecycle_tests test/cpp/test_columnar_lifecycle.cpp "fast;core;columnar")
+    add_infomap_cpp_test(infomap_cpp_columnar_reporting_tests test/cpp/test_columnar_reporting.cpp "fast;core;columnar")
+    include(test/cpp/columnar_contract.cmake)
 
-    add_infomap_columnar_contract_test(infomap_cpp_lifecycle_tests)
-    add_infomap_columnar_contract_test(infomap_cpp_partition_tests)
-    add_infomap_columnar_contract_test(infomap_cpp_flow_tests)
-    add_infomap_columnar_contract_test(infomap_cpp_lossy_tests)
+    # A test file that is not registered above would never run, without a word.
+    file(GLOB infomap_cpp_test_files CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "test/cpp/test_*.cpp")
+    get_property(infomap_registered_test_files GLOBAL PROPERTY INFOMAP_CPP_TEST_FILES)
+    list(REMOVE_ITEM infomap_cpp_test_files ${infomap_registered_test_files})
+    if(infomap_cpp_test_files)
+        message(FATAL_ERROR "No add_infomap_cpp_test() for: ${infomap_cpp_test_files}")
+    endif()
 
-    add_test(
-        NAME print_json_parameters
-        COMMAND
-            "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_print_json_parameters.py"
-            "$<TARGET_FILE:infomap_cli>"
-    )
-    set_tests_properties(print_json_parameters PROPERTIES LABELS "fast;core;parser;cli")
+    # A test that runs a script in test/scripts on the CLI. The script gets the path
+    # to the binary and any further arguments. Exit code 77 means skipped.
+    function(add_infomap_script_test name script labels)
+        add_test(
+            NAME ${name}
+            COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/${script}" "$<TARGET_FILE:infomap_cli>" ${ARGN}
+        )
+        set_tests_properties(${name} PROPERTIES LABELS "${labels}" SKIP_RETURN_CODE 77)
+    endfunction()
 
-    add_test(
-        NAME binding_defaults
-        COMMAND
-            "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_binding_defaults.py"
-            "$<TARGET_FILE:infomap_cli>"
-    )
-    set_tests_properties(binding_defaults PROPERTIES LABELS "fast;core;parser;cli")
-
-    add_test(
-        NAME shell_completion
-        COMMAND
-            "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_shell_completion.py"
-            "$<TARGET_FILE:infomap_cli>"
-    )
-    set_tests_properties(shell_completion PROPERTIES LABELS "fast;core;parser;cli")
-
-    add_test(
-        NAME interrupted_artifact
-        COMMAND
-            "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_interrupted_artifact.py"
-            "$<TARGET_FILE:infomap_cli>"
-    )
-    # 77 = skipped: the script needs POSIX signal delivery, which Windows does not have.
-    set_tests_properties(interrupted_artifact PROPERTIES LABELS "core;cli;crash" SKIP_RETURN_CODE 77)
-
-    add_test(
-        NAME help_contract
-        COMMAND
-            "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_help_contract.py"
-            "$<TARGET_FILE:infomap_cli>"
-    )
-    set_tests_properties(help_contract PROPERTIES LABELS "fast;core;parser;cli")
-
-    add_test(
-        NAME pretty_output
-        COMMAND
-            "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_pretty_output.py"
-            "$<TARGET_FILE:infomap_cli>"
-            "${CMAKE_CURRENT_SOURCE_DIR}"
-    )
-    set_tests_properties(pretty_output PROPERTIES LABELS "fast;core;output;cli")
-
-    add_test(
-        NAME run_metadata_cli
-        COMMAND
-            "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_run_metadata_cli.py"
-            "$<TARGET_FILE:infomap_cli>"
-    )
-    set_tests_properties(run_metadata_cli PROPERTIES LABELS "fast;core;output;cli")
-
-    add_test(
-        NAME run_reports_cli
-        COMMAND
-            "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_run_reports_cli.py"
-            "$<TARGET_FILE:infomap_cli>"
-    )
-    set_tests_properties(run_reports_cli PROPERTIES LABELS "fast;core;output;cli")
-
-    add_test(
-        NAME trial_results_cli
-        COMMAND
-            "${Python3_EXECUTABLE}"
-            "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_trial_results_cli.py"
-            "$<TARGET_FILE:infomap_cli>"
-    )
-    set_tests_properties(trial_results_cli PROPERTIES LABELS "fast;core;merge;cli")
+    add_infomap_script_test(print_json_parameters check_print_json_parameters.py "fast;core;parser;cli")
+    add_infomap_script_test(binding_defaults check_binding_defaults.py "fast;core;parser;cli")
+    add_infomap_script_test(shell_completion check_shell_completion.py "fast;core;parser;cli")
+    add_infomap_script_test(interrupted_artifact check_interrupted_artifact.py "core;cli;crash")
+    add_infomap_script_test(shell_contract check_shell_contract.py "core;cli")
+    add_infomap_script_test(help_contract check_help_contract.py "fast;core;parser;cli")
+    add_infomap_script_test(pretty_output check_pretty_output.py "fast;core;output;cli" "${CMAKE_CURRENT_SOURCE_DIR}")
+    add_infomap_script_test(run_metadata_cli check_run_metadata_cli.py "fast;core;output;cli")
+    add_infomap_script_test(run_reports_cli check_run_reports_cli.py "fast;core;output;cli")
+    add_infomap_script_test(trial_results_cli check_trial_results_cli.py "fast;core;merge;cli")
 
     add_test(
         NAME js_output_format_manifest
@@ -368,7 +339,7 @@ if(BUILD_TESTING)
             "${CMAKE_COMMAND}" -E env "CXX=${CMAKE_CXX_COMPILER}"
             "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_js_output_formats.py"
-            "${CMAKE_CURRENT_SOURCE_DIR}/src/io/OutputFormats.cpp"
+            "${CMAKE_CURRENT_SOURCE_DIR}/src/config/OutputFormats.cpp"
             "${CMAKE_CURRENT_SOURCE_DIR}/interfaces/js/generated/output-formats.json"
     )
     set_tests_properties(js_output_format_manifest PROPERTIES LABELS "fast;core;output;js")
@@ -376,51 +347,16 @@ if(BUILD_TESTING)
     # The OpenMP paths the unit tests barely reach (recursive partition tasks,
     # inner parallelization, parallel trials). Only meaningful under TSan.
     if(INFOMAP_ENABLE_TSAN)
-        add_test(
-            NAME tsan_cli
-            COMMAND
-                "${Python3_EXECUTABLE}"
-                "${CMAKE_CURRENT_SOURCE_DIR}/test/scripts/check_tsan_cli.py"
-                "$<TARGET_FILE:infomap_cli>"
-        )
-        set_tests_properties(tsan_cli PROPERTIES LABELS "core;cli;threads")
+        add_infomap_script_test(tsan_cli check_tsan_cli.py "core;cli;threads")
     endif()
 
     if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
         target_compile_options(infomap_cpp_lifecycle_tests PRIVATE -fno-access-control)
         target_compile_options(infomap_cpp_partition_tests PRIVATE -fno-access-control)
-        # Reaches InfomapBase::calcCodelengthOnTree (private) to recompute a
+        # Reaches PartitionSearch::calcCodelengthOnTree (private) to recompute a
         # partition from scratch and compare against the tracked codelength.
         target_compile_options(infomap_cpp_map_equation_invariants_tests PRIVATE -fno-access-control)
     endif()
-
-    add_custom_target(
-        infomap_cpp_tests
-        DEPENDS
-            infomap_cpp_network_tests
-            infomap_cpp_lifecycle_tests
-            infomap_cpp_partition_tests
-            infomap_cpp_flow_tests
-            infomap_cpp_utils_io_tests
-            infomap_cpp_program_interface_tests
-            infomap_cpp_config_tests
-            infomap_cpp_thread_config_tests
-            infomap_cpp_no_output_tests
-            infomap_cpp_output_view_tests
-            infomap_cpp_trial_results_tests
-            infomap_cpp_object_pool_tests
-            infomap_cpp_lossy_tests
-            infomap_cpp_preferred_levels_tests
-            infomap_cpp_random_tests
-            infomap_cpp_map_equation_invariants_tests
-            infomap_cpp_infomath_tests
-            infomap_cpp_non_redundant_tests
-            infomap_cpp_lhat_star_tests
-            infomap_cpp_columnar_stack_tests
-            infomap_cpp_columnar_mem_correction_tests
-            infomap_cpp_columnar_grandparent_refine_tests
-            infomap_cli
-    )
 endif()
 
 # libFuzzer harnesses for the network intake and full runs. Opt-in and

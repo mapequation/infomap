@@ -1,3 +1,5 @@
+##@ Checks, tests and benchmarks
+
 CMAKE_TEST_BUILD_DIR ?= build/cmake
 CMAKE_DEV_BUILD_DIR ?= build/cmake-dev
 CMAKE_DEV_GENERATOR ?= Ninja
@@ -87,6 +89,28 @@ NATIVE_BENCHMARK_GENERATED_DIR ?=
 BENCH_CORRECTNESS_BINARY ?= build/bench-correctness/Infomap
 BENCH_CORRECTNESS_ARGS ?=
 
+# Configure a CMake build: $(call cmake_configure,<build dir>,<generator>,<compiler>,<arguments>).
+# An empty generator or compiler leaves the choice to CMake.
+cmake_configure = "$(CMAKE)" -S . -B $(1) $(if $(2),-G $(2)) \
+	$(if $(3),-DCMAKE_CXX_COMPILER=$(3)) \
+	-DCMAKE_CXX_COMPILER_LAUNCHER=$(CCACHE_LAUNCHER) \
+	-DINFOMAP_FEATURES="$(FEATURES)" \
+	-DINFOMAP_EXTRA_CPPFLAGS="$(CPPFLAGS)" \
+	-DINFOMAP_EXTRA_LINK_FLAGS="$(LDFLAGS)" \
+	$(4)
+cmake_bool = $(if $(filter 1,$(1)),ON,OFF)
+
+# The build that MODE, OPENMP and NATIVE_ARCH describe, for the tests and the benchmark.
+define configure_native_cmake
+	@$(call cmake_configure,$(CMAKE_TEST_BUILD_DIR),$(CMAKE_GENERATOR),$(CMAKE_CXX_COMPILER), \
+		-DCMAKE_BUILD_TYPE=$(CMAKE_BUILD_TYPE) \
+		-DINFOMAP_MODE=$(MODE) \
+		-DINFOMAP_USE_OPENMP=$(call cmake_bool,$(OPENMP)) \
+		-DINFOMAP_NATIVE_ARCH=$(call cmake_bool,$(NATIVE_ARCH)) \
+		-DINFOMAP_EXTRA_CXX_FLAGS="$(CXXFLAGS)" \
+		$(TEST_CMAKE_ARGS))
+endef
+
 define warn_cmake_build_type_mismatch
 	@if [ "$(MODE)" = "debug" ] && [ "$(CMAKE_BUILD_TYPE)" != "Debug" ]; then \
 		printf "%s\n" "Warning: MODE=debug controls Infomap compile flags; CMAKE_BUILD_TYPE=$(CMAKE_BUILD_TYPE) only affects generator metadata and output layout."; \
@@ -96,75 +120,75 @@ define warn_cmake_build_type_mismatch
 	fi
 endef
 
-.PHONY: configure-cpp-dev tidy-native dev-cpp-check test-cpp-stream-policy test-native test-binding-options-freshness test-fast test-sanitizers test-tsan test-python-asan test-python-threads test-python-slow test-r-asan test-r-valgrind fuzz coverage bench-python bench-native bench-correctness
+.PHONY: check configure-cpp-dev tidy-native test-cpp-strict-warnings dev-cpp-check test-cpp-stream-policy test-native test-binding-options-freshness test-fast test-sanitizers test-tsan test-python-asan test-python-threads test-python-slow test-r-asan test-r-valgrind fuzz coverage bench-python bench-native bench-correctness
 
-configure-cpp-dev:
-	@generator_args=""; \
-	if [ -n "$(CMAKE_DEV_GENERATOR)" ]; then generator_args="-G $(CMAKE_DEV_GENERATOR)"; fi; \
-	"$(CMAKE)" -S . -B $(CMAKE_DEV_BUILD_DIR) $$generator_args \
+configure-cpp-dev: ## Configure a clangd-friendly CMake dev build.
+	@$(call cmake_configure,$(CMAKE_DEV_BUILD_DIR),$(CMAKE_DEV_GENERATOR),$(CMAKE_DEV_CXX_COMPILER), \
+		$(if $(CMAKE_DEV_OSX_SYSROOT),-DCMAKE_OSX_SYSROOT=$(CMAKE_DEV_OSX_SYSROOT)) \
 		-DCMAKE_BUILD_TYPE=Debug \
-		$(if $(CMAKE_DEV_CXX_COMPILER),-DCMAKE_CXX_COMPILER=$(CMAKE_DEV_CXX_COMPILER),) \
-		$(if $(CMAKE_DEV_OSX_SYSROOT),-DCMAKE_OSX_SYSROOT=$(CMAKE_DEV_OSX_SYSROOT),) \
 		-DINFOMAP_MODE=debug \
-		-DINFOMAP_USE_OPENMP=$(if $(filter 1,$(CMAKE_DEV_OPENMP)),ON,OFF) \
-		-DINFOMAP_NATIVE_ARCH=$(if $(filter 1,$(NATIVE_ARCH)),ON,OFF) \
-		-DINFOMAP_FEATURES="$(FEATURES)" \
-		-DINFOMAP_EXTRA_CPPFLAGS="$(CPPFLAGS)" \
+		-DINFOMAP_USE_OPENMP=$(call cmake_bool,$(CMAKE_DEV_OPENMP)) \
+		-DINFOMAP_NATIVE_ARCH=$(call cmake_bool,$(NATIVE_ARCH)) \
 		-DINFOMAP_EXTRA_CXX_FLAGS="$(CXXFLAGS)" \
-		-DINFOMAP_EXTRA_LINK_FLAGS="$(LDFLAGS)" \
-		-DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+		-DCMAKE_EXPORT_COMPILE_COMMANDS=ON)
 	@ln -sfn $(CMAKE_DEV_BUILD_DIR)/compile_commands.json compile_commands.json
 
-tidy-native: configure-cpp-dev
+# Clang only: GCC names and scopes several of the warnings differently.
+STRICT_WARNINGS_CXX ?= clang++
+
+tidy-native: configure-cpp-dev ## Run clang-tidy over C++ source files.
 	$(CLANG_TIDY) --quiet $(if $(CLANG_TIDY_WARNINGS_AS_ERRORS),--warnings-as-errors=$(CLANG_TIDY_WARNINGS_AS_ERRORS),) -p $(CMAKE_DEV_BUILD_DIR) $(SOURCES)
 
-dev-cpp-check: format-native-check test-cpp-stream-policy
+test-cpp-strict-warnings: ## Fail on strict compiler warnings in the C++ sources.
+	@$(PYTHON) scripts/check_strict_warnings.py --cxx "$(STRICT_WARNINGS_CXX)"
+
+dev-cpp-check: format-native-check test-cpp-stream-policy ## Run the fast C++ developer feedback suite.
 	@$(MAKE) test-native MODE=debug OPENMP=0 CMAKE_GENERATOR="$(CMAKE_DEV_GENERATOR)" CMAKE_TEST_BUILD_DIR=$(CMAKE_DEV_BUILD_DIR) CMAKE_BUILD_TYPE=Debug
 
-test-cpp-stream-policy:
+test-cpp-stream-policy: ## Verify runtime C++ does not use direct global std streams outside approved files.
 	@$(PYTHON) scripts/check_cpp_stream_policy.py
 
-test-binding-options-freshness: build-native
+# The repo rules and lint gates CI runs, on this branch's changes, without a
+# build: what to run before a push. Needs no git hooks. Covers uncommitted and
+# untracked files too, so it works before the first commit as well.
+CHECK_BASE ?= origin/master
+
+check: ## Run the repo rules and lint gates on this branch's changes, no build.
+	@$(PYTHON) scripts/check_agent_rules.py $(CHECK_BASE)
+	@$(PYTHON) scripts/check_reference_edits.py $(CHECK_BASE)
+	@$(PYTHON) scripts/check_cpp_stream_policy.py >/dev/null
+	@$(PYTHON) scripts/check_layers.py >/dev/null
+	@if ! $(PRECOMMIT) --version >/dev/null 2>&1; then \
+		printf "make check: pre-commit is not installed.\n    Fix: run 'make dev-bootstrap', or 'pip install pre-commit'.\n"; \
+		exit 1; \
+	fi; \
+	base="$$(git merge-base $(CHECK_BASE) HEAD)"; \
+	files="$$( { git diff --name-only --diff-filter=d "$$base"; git ls-files --others --exclude-standard; } | sort -u)"; \
+	if [ -n "$$files" ]; then \
+		SKIP="$${SKIP:-pyright-core}" $(PRECOMMIT) run --hook-stage pre-commit --files $$files; \
+	fi
+
+test-binding-options-freshness: build-native ## Verify tracked binding option APIs are current.
 	@$(PYTHON_FOR_BUILD_CONFIG) $(BINDING_OPTIONS_SCRIPT) --check --infomap-bin ./Infomap --output-root .
 
-test-native:
+test-native: ## Configure, build, and run the C++ doctest suite via CMake/CTest.
 	$(warn_cmake_build_type_mismatch)
-	@generator_args=""; \
-	if [ -n "$(CMAKE_GENERATOR)" ]; then generator_args="-G $(CMAKE_GENERATOR)"; fi; \
-	"$(CMAKE)" -S . -B $(CMAKE_TEST_BUILD_DIR) $$generator_args \
-		-DCMAKE_BUILD_TYPE=$(CMAKE_BUILD_TYPE) \
-		$(if $(CMAKE_CXX_COMPILER),-DCMAKE_CXX_COMPILER=$(CMAKE_CXX_COMPILER),) \
-		$(if $(and $(filter 1,$(USE_CCACHE)),$(CCACHE_BIN)),-DCMAKE_CXX_COMPILER_LAUNCHER=$(CCACHE_BIN),) \
-		-DINFOMAP_MODE=$(MODE) \
-		-DINFOMAP_USE_OPENMP=$(if $(filter 1,$(OPENMP)),ON,OFF) \
-		-DINFOMAP_NATIVE_ARCH=$(if $(filter 1,$(NATIVE_ARCH)),ON,OFF) \
-		-DINFOMAP_FEATURES="$(FEATURES)" \
-		-DINFOMAP_EXTRA_CPPFLAGS="$(CPPFLAGS)" \
-		-DINFOMAP_EXTRA_CXX_FLAGS="$(CXXFLAGS)" \
-		-DINFOMAP_EXTRA_LINK_FLAGS="$(LDFLAGS)" \
-		$(TEST_CMAKE_ARGS)
+	$(configure_native_cmake)
 	@"$(CMAKE)" --build $(CMAKE_TEST_BUILD_DIR) --target $(CMAKE_TEST_TARGET) --parallel $(JOBS)
 	@"$(CTEST)" --test-dir $(CMAKE_TEST_BUILD_DIR) --output-on-failure $(CTEST_ARGS)
 
-test-fast: test-cpp-stream-policy test-native test-python-unit
+test-fast: test-cpp-stream-policy test-native test-python-unit ## Run the fast native + Python feedback suite.
 	@true
 
-test-sanitizers:
-	@generator_args=""; \
-	if [ -n "$(CMAKE_GENERATOR)" ]; then generator_args="-G $(CMAKE_GENERATOR)"; fi; \
-	"$(CMAKE)" -S . -B $(SANITIZER_BUILD_DIR) $$generator_args \
+test-sanitizers: ## Run the C++ test suite under ASan/UBSan.
+	@$(call cmake_configure,$(SANITIZER_BUILD_DIR),$(CMAKE_GENERATOR),$(SANITIZER_CXX), \
 		-DCMAKE_BUILD_TYPE=Debug \
-		$(if $(SANITIZER_CXX),-DCMAKE_CXX_COMPILER=$(SANITIZER_CXX),) \
-		$(if $(and $(filter 1,$(USE_CCACHE)),$(CCACHE_BIN)),-DCMAKE_CXX_COMPILER_LAUNCHER=$(CCACHE_BIN),) \
 		-DINFOMAP_MODE=debug \
 		-DINFOMAP_USE_OPENMP=OFF \
 		-DINFOMAP_ENABLE_SANITIZERS=ON \
 		-DINFOMAP_FP_TRAPS=ON \
-		-DINFOMAP_FEATURES="$(FEATURES)" \
-		-DINFOMAP_EXTRA_CPPFLAGS="$(CPPFLAGS)" \
 		-DINFOMAP_EXTRA_CXX_FLAGS="$(CXXFLAGS)" \
-		-DINFOMAP_EXTRA_LINK_FLAGS="$(LDFLAGS)" \
-		$(SANITIZER_CMAKE_ARGS)
+		$(SANITIZER_CMAKE_ARGS))
 	@"$(CMAKE)" --build $(SANITIZER_BUILD_DIR) --target $(CMAKE_TEST_TARGET) --parallel $(JOBS)
 	@ASAN_OPTS="strict_string_checks=1"; \
 	if [ "$$(uname -s)" = "Darwin" ]; then \
@@ -188,25 +212,18 @@ test-sanitizers:
 #   clang++ -std=c++17 -O2 -shared -fPIC -undefined dynamic_lookup \
 #     -I$$(brew --prefix libomp)/include ompt-tsan.cpp -o libarcher.dylib
 #   make test-tsan TSAN_ARCHER_LIB=$$PWD/libarcher.dylib
-test-tsan:
+test-tsan: ## Run the C++ tests and threaded CLI runs under TSan with OpenMP.
 	@if [ -z "$(TSAN_ARCHER_LIB)" ] || [ ! -f "$(TSAN_ARCHER_LIB)" ]; then \
 		printf "%s\n" "test-tsan: Archer not found; set TSAN_ARCHER_LIB (see mk/test.mk)." >&2; \
 		exit 1; \
 	fi
-	@generator_args=""; \
-	if [ -n "$(CMAKE_GENERATOR)" ]; then generator_args="-G $(CMAKE_GENERATOR)"; fi; \
-	"$(CMAKE)" -S . -B $(TSAN_BUILD_DIR) $$generator_args \
+	@$(call cmake_configure,$(TSAN_BUILD_DIR),$(CMAKE_GENERATOR),$(TSAN_CXX), \
 		-DCMAKE_BUILD_TYPE=RelWithDebInfo \
-		$(if $(TSAN_CXX),-DCMAKE_CXX_COMPILER=$(TSAN_CXX),) \
-		$(if $(and $(filter 1,$(USE_CCACHE)),$(CCACHE_BIN)),-DCMAKE_CXX_COMPILER_LAUNCHER=$(CCACHE_BIN),) \
 		-DINFOMAP_MODE=release \
 		-DINFOMAP_USE_OPENMP=ON \
 		-DINFOMAP_ENABLE_TSAN=ON \
-		-DINFOMAP_FEATURES="$(FEATURES)" \
-		-DINFOMAP_EXTRA_CPPFLAGS="$(CPPFLAGS)" \
 		-DINFOMAP_EXTRA_CXX_FLAGS="-O1 -g $(CXXFLAGS)" \
-		-DINFOMAP_EXTRA_LINK_FLAGS="$(LDFLAGS)" \
-		$(TSAN_CMAKE_ARGS)
+		$(TSAN_CMAKE_ARGS))
 	@"$(CMAKE)" --build $(TSAN_BUILD_DIR) --target $(CMAKE_TEST_TARGET) --parallel $(JOBS)
 	@OMP_TOOL_LIBRARIES="$(abspath $(TSAN_ARCHER_LIB))" OMP_NUM_THREADS=$(TSAN_OMP_NUM_THREADS) \
 		TSAN_OPTIONS="ignore_noninstrumented_modules=1 abort_on_error=0 second_deadlock_stack=1 suppressions=$(TSAN_SUPPRESSIONS)" \
@@ -222,7 +239,7 @@ test-tsan:
 # on macOS does not ("Interceptors are not working"); a uv-managed Python does:
 #   uv venv --python 3.12 && make test-python-asan PYTHON=.venv/bin/python
 # On Linux with GCC, pass PYTHON_ASAN_CXX=g++.
-test-python-asan:
+test-python-asan: ## Run the Python tests against an ASan/UBSan build of the extension.
 	@$(PYTHON) test/scripts/run_python_asan.py --cxx "$(PYTHON_ASAN_CXX)" \
 		--build-dir "$(PYTHON_ASAN_BUILD_DIR)" --jobs $(JOBS) -- $(PYTHON_ASAN_PYTEST_ARGS)
 
@@ -232,14 +249,14 @@ test-python-asan:
 # PYTHON_THREADS_NUM_THREADS threads, against the installed extension. Fails
 # if that extension has no OpenMP. SLURM_CPUS_PER_TASK would outrank the
 # budget, so it is unset.
-test-python-threads:
+test-python-threads: ## Run the oracle-backed Python tests and the thread comparison with 4 threads.
 	@env -u SLURM_CPUS_PER_TASK INFOMAP_NUM_THREADS=$(PYTHON_THREADS_NUM_THREADS) \
 		INFOMAP_TEST_REQUIRE_OPENMP=1 \
 		$(PYTEST) --run-slow $(PYTEST_ARGS) $(PYTHON_THREADS_TESTS)
 
 # Every Python test marked slow, wherever it lives, and nothing else (#1252).
 # Single-threaded: test-python-threads runs the same sweeps with 4 threads.
-test-python-slow:
+test-python-slow: ## Run every Python test marked slow, single-threaded.
 	@env -u SLURM_CPUS_PER_TASK INFOMAP_NUM_THREADS=1 \
 		$(PYTEST) --run-slow -m slow $(PYTEST_ARGS) $(PYTHON_TEST_DIR)
 
@@ -248,11 +265,11 @@ test-python-slow:
 # instrumented, the runtime preloaded into R), or under valgrind (Linux only).
 # Both install into build/R-<mode>/lib, not the user library.
 # On Linux, R_SANITIZER_CXX=g++ matches R's own compiler and CRAN's gcc-ASAN.
-test-r-asan:
+test-r-asan: ## Run the R tests and examples against an ASan/UBSan build.
 	@$(PYTHON) test/scripts/run_r_sanitizers.py --mode asan --cxx "$(R_SANITIZER_CXX)" \
 		--r "$(R)" --jobs $(JOBS)
 
-test-r-valgrind:
+test-r-valgrind: ## Run the R tests and examples under valgrind (Linux).
 	@$(PYTHON) test/scripts/run_r_sanitizers.py --mode valgrind --r "$(R)" --jobs $(JOBS)
 
 # Build and briefly run a libFuzzer harness (Clang only; opt-in via
@@ -270,16 +287,13 @@ test-r-valgrind:
 # FUZZ_BUILD_DIR. Tune the run length with FUZZ_SECONDS (CI uses a larger budget
 # than the default smoke) and pass extra libFuzzer flags in FUZZ_ARGS, e.g.
 # FUZZ_ARGS=-fork=4.
-fuzz:
-	@generator_args=""; \
-	if [ -n "$(CMAKE_GENERATOR)" ]; then generator_args="-G $(CMAKE_GENERATOR)"; fi; \
-	"$(CMAKE)" -S . -B $(FUZZ_BUILD_DIR) $$generator_args \
-		-DINFOMAP_BUILD_FUZZERS=ON \
-		-DINFOMAP_USE_OPENMP=OFF \
+fuzz: ## Build and run a libFuzzer harness (FUZZ_TARGET=intake|run|cluster, Clang only).
+	@$(call cmake_configure,$(FUZZ_BUILD_DIR),$(CMAKE_GENERATOR),$(FUZZ_CXX), \
 		-DBUILD_TESTING=OFF \
 		-DINFOMAP_MODE=debug \
-		-DCMAKE_CXX_COMPILER=$(FUZZ_CXX) \
-		-DCMAKE_C_COMPILER=$(FUZZ_CC)
+		-DINFOMAP_USE_OPENMP=OFF \
+		-DINFOMAP_BUILD_FUZZERS=ON \
+		-DINFOMAP_EXTRA_CXX_FLAGS="$(CXXFLAGS)")
 	@"$(CMAKE)" --build $(FUZZ_BUILD_DIR) --target fuzz_$(FUZZ_TARGET) --parallel $(JOBS)
 	@mkdir -p $(FUZZ_CORPUS_DIR)
 ifeq ($(FUZZ_TARGET),run)
@@ -303,18 +317,15 @@ endif
 # the build carries their ASan/UBSan too, so the tests run under the
 # sanitizers. Failing tests do not stop the report. Writes
 # $(COVERAGE_BUILD_DIR)/report/index.html and summary.txt (per file in src/).
-coverage:
-	@generator_args=""; \
-	if [ -n "$(CMAKE_GENERATOR)" ]; then generator_args="-G $(CMAKE_GENERATOR)"; fi; \
-	"$(CMAKE)" -S . -B $(COVERAGE_BUILD_DIR) $$generator_args \
+coverage: ## Build a one-off llvm-cov coverage map of src/ (tests, CLI, fuzz).
+	@$(call cmake_configure,$(COVERAGE_BUILD_DIR),$(CMAKE_GENERATOR),$(COVERAGE_CXX), \
 		-DCMAKE_BUILD_TYPE=Debug \
-		-DCMAKE_CXX_COMPILER=$(COVERAGE_CXX) \
-		-DCMAKE_C_COMPILER=$(COVERAGE_CC) \
 		-DINFOMAP_MODE=debug \
-		-DINFOMAP_USE_OPENMP=$(if $(filter 1,$(COVERAGE_OPENMP)),ON,OFF) \
+		-DINFOMAP_USE_OPENMP=$(call cmake_bool,$(COVERAGE_OPENMP)) \
 		-DINFOMAP_ENABLE_COVERAGE=ON \
 		-DINFOMAP_BUILD_FUZZERS=$(if $(filter-out 0,$(COVERAGE_FUZZ_SECONDS)),ON,OFF) \
-		$(TEST_CMAKE_ARGS)
+		-DINFOMAP_EXTRA_CXX_FLAGS="$(CXXFLAGS)" \
+		$(TEST_CMAKE_ARGS))
 	@"$(CMAKE)" --build $(COVERAGE_BUILD_DIR) --target $(CMAKE_TEST_TARGET) \
 		$(if $(filter-out 0,$(COVERAGE_FUZZ_SECONDS)),fuzz_intake fuzz_run fuzz_cluster,) --parallel $(JOBS)
 	@rm -rf $(COVERAGE_BUILD_DIR)/profiles $(COVERAGE_BUILD_DIR)/report
@@ -366,31 +377,18 @@ endif
 	tail -n 1 $(COVERAGE_BUILD_DIR)/summary.txt && \
 	printf "%s\n" "coverage: $(COVERAGE_BUILD_DIR)/report/index.html and $(COVERAGE_BUILD_DIR)/summary.txt"
 
-bench-correctness:
+bench-correctness: ## Run a debug build over the benchmark networks and re-score every tree.
 	@mkdir -p $(dir $(BENCH_CORRECTNESS_BINARY))
 	@$(MAKE) build-native MODE=debug OPENMP=0 NATIVE_BINARY=$(BENCH_CORRECTNESS_BINARY)
 	@$(PYTHON) scripts/benchmarks/run_correctness_sweep.py --binary $(BENCH_CORRECTNESS_BINARY) $(BENCH_CORRECTNESS_ARGS)
 
-bench-python:
+bench-python: ## Run the nightly-style Python benchmark harness.
 	@mkdir -p $(dir $(BENCHMARK_OUTPUT))
 	@$(PYTHON) scripts/benchmarks/run_python_benchmarks.py --output $(BENCHMARK_OUTPUT) $(if $(BENCHMARK_SUMMARY),--summary $(BENCHMARK_SUMMARY),)
 
-bench-native:
+bench-native: ## Run the native benchmark and memory baseline harness.
 	$(warn_cmake_build_type_mismatch)
-	@generator_args=""; \
-	if [ -n "$(CMAKE_GENERATOR)" ]; then generator_args="-G $(CMAKE_GENERATOR)"; fi; \
-	"$(CMAKE)" -S . -B $(CMAKE_TEST_BUILD_DIR) $$generator_args \
-		-DCMAKE_BUILD_TYPE=$(CMAKE_BUILD_TYPE) \
-		$(if $(CMAKE_CXX_COMPILER),-DCMAKE_CXX_COMPILER=$(CMAKE_CXX_COMPILER),) \
-		$(if $(and $(filter 1,$(USE_CCACHE)),$(CCACHE_BIN)),-DCMAKE_CXX_COMPILER_LAUNCHER=$(CCACHE_BIN),) \
-		-DINFOMAP_MODE=$(MODE) \
-		-DINFOMAP_USE_OPENMP=$(if $(filter 1,$(OPENMP)),ON,OFF) \
-		-DINFOMAP_NATIVE_ARCH=$(if $(filter 1,$(NATIVE_ARCH)),ON,OFF) \
-		-DINFOMAP_FEATURES="$(FEATURES)" \
-		-DINFOMAP_EXTRA_CPPFLAGS="$(CPPFLAGS)" \
-		-DINFOMAP_EXTRA_CXX_FLAGS="$(CXXFLAGS)" \
-		-DINFOMAP_EXTRA_LINK_FLAGS="$(LDFLAGS)" \
-		$(TEST_CMAKE_ARGS)
+	$(configure_native_cmake)
 	@"$(CMAKE)" --build $(CMAKE_TEST_BUILD_DIR) --target $(NATIVE_BENCHMARK_TARGET) --parallel $(JOBS)
 	@mkdir -p $(dir $(NATIVE_BENCHMARK_OUTPUT))
 	@$(PYTHON) scripts/benchmarks/run_native_benchmarks.py \

@@ -36,7 +36,7 @@
 #include <unistd.h>
 
 #include "Infomap.h"
-#include "io/InfomapError.h"
+#include "utils/InfomapError.h"
 
 namespace {
 
@@ -115,6 +115,8 @@ std::string optionsFromHeader(const uint8_t* h)
     flags += " --multilayer-relax-to-self";
   if ((h[3] & 0x40) != 0)
     flags += " --matchable-multilayer-ids 4";
+  if ((h[3] & 0x80) != 0)
+    flags += " --multilayer-layerwise-start";
 
   // Byte 4: bipartite handling and link filtering.
   if ((h[4] & 0x01) != 0)

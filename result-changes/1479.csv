@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--regularized --teleportation-probability,codelength partition,"A flow slow enough to be accelerated (its change shrinks by less than 5% per step, as under --regularized on some state networks or at a low --teleportation-probability) is computed in other steps and differs in its last digits, so a search on it can end elsewhere. On five benchmark runs the codelength moved by at most 2e-11 bits; on web-NotreDame at -p 0.01 the search ended at 5.351104 bits instead of 5.351617.",1478,1479

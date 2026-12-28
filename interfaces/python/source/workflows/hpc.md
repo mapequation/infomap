@@ -98,7 +98,8 @@ and fighting every other job on the node.
 
 `parallel_trials=True` runs independent trials concurrently using OpenMP.
 Infomap clamps the number of concurrent workers to `min(num_trials, OpenMP
-thread count)`, which `num_threads` sets. Peak memory scales with the worker
+thread count)`, which `num_threads` sets. Threads without a trial of their own help
+with the trials still running. Peak memory scales with the worker
 count, so check your memory allocation if you raise thread counts significantly. (The
 {doc}`benchmark-performance <../examples/benchmark-performance>`
 notebook has run-time and memory scaling curves to help plan allocations.)
@@ -106,8 +107,10 @@ notebook has run-time and memory scaling curves to help plan allocations.)
 `inner_parallelization=True` is an experimental alternative that
 parallelises the node-move loop inside a single trial. It can improve
 wall-clock time on very large networks but can produce a slightly different
-partition. If you set both, `parallel_trials` takes precedence and Infomap
-disables inner parallelisation inside the trial workers.
+partition. If you set both, `parallel_trials` takes precedence: each trial runs
+on one thread. With `columnar=True` the partition does not depend on the number
+of threads, so the trials are the same as when they run one by one; without it,
+Infomap disables inner parallelisation inside the trial workers.
 
 ## Sharding trials across jobs
 
@@ -330,10 +333,11 @@ options are in {doc}`/working-with-infomap/running-and-options` and the
 
 ## Going deeper
 
-- **Companion notebook** `examples/notebooks/run-infomap-on-hpc.ipynb` is a
-  complete end-to-end HPC walkthrough using the native binary, with distributed
-  trial verification and SLURM monitoring commands.
-- **Performance planning**: `examples/notebooks/benchmark-performance.ipynb` has
+- **Companion notebook**
+  [run-infomap-on-hpc.ipynb](https://github.com/mapequation/infomap/blob/master/examples/notebooks/run-infomap-on-hpc.ipynb)
+  is a complete end-to-end HPC walkthrough using the native binary, with
+  distributed trial verification and SLURM monitoring commands.
+- **Performance planning**: {doc}`/examples/benchmark-performance` has
   empirical run-time and memory scaling curves to help you choose trial counts,
   thread budgets, and memory allocations before you submit large jobs.
 - {doc}`/working-with-infomap/running-and-options` is the options guide for the

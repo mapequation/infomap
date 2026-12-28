@@ -102,7 +102,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 from flattening import flattenings
-from infomap import Infomap
+from infomap import Infomap, Options
 from infomap._logging import engine_log_routing
 from infomap.errors import InfomapError, _translate_engine_errors
 from infomap.result import build_result
@@ -466,6 +466,8 @@ WARN_REGULARIZED = "--regularized has no effect"
 WARN_RECORDED = "--recorded-teleportation has no effect"
 WARN_ENTROPY = "--entropy-corrected has no effect"
 WARN_PREFERRED = "--preferred-number-of-modules has no effect"
+WARN_ALPHA = "--teleportation-probability has no effect"
+WARN_TO_NODES = "--to-nodes has no effect"
 WARN_NORMALISED = "Node flow sums to"
 WARN_UNDIRDIR = "The undirdir flow model has no effect on multilayer input"
 WARN_STATE_UNDIRECTED = "flow model walks every state link in both directions"
@@ -511,8 +513,15 @@ def expected(row: Mapping[str, object], net: Net) -> Expected:
     exp.recorded = asked_recorded and (model == "directed" or exp.regularized)
     if row["regularized"] and not exp.regularized:
         exp.warnings.add(WARN_REGULARIZED)
-    elif asked_recorded and not exp.recorded and model != "undirected":
+    elif asked_recorded and not exp.recorded:
         exp.warnings.add(WARN_RECORDED)
+    if model != "directed" or exp.regularized:
+        # Nothing teleports, or the prior of --regularized decides how and where. The
+        # default probability is not rendered as an option, so it does not count as given.
+        if row["alpha"] != Options().teleportation_probability:
+            exp.warnings.add(WARN_ALPHA)
+        if row["teleport_to"] == "nodes":
+            exp.warnings.add(WARN_TO_NODES)
     if replaced_undirdir:
         exp.warnings.add(WARN_UNDIRDIR)
     if net.kind == "state" and model in ("undirected", "undirdir"):
@@ -600,11 +609,12 @@ def _run(net: Net, opts: Mapping[str, object], *, hard: bool = False):
             # engine. The engine re-parses its options whenever a run passes any,
             # and Infomap.run() always passes some (-vv while the log is captured
             # at DEBUG), which would reset it. So the engine runs with none.
-            im._core._im.clusterDataIsHard = True
+            im._core._setClusterDataIsHard(True)
             with engine_log_routing(), _translate_engine_errors(classify=True):
                 im._core.run("")
-            assert im._core._im.clusterDataIsHard, "the run reset the hard partition"
             result = build_result(im)
+            config = result.provenance()["config"]
+            assert config["cluster_data_is_hard"], "the run reset it"
     finally:
         logger.removeHandler(handler)
         logger.setLevel(old_level)
@@ -677,8 +687,8 @@ def _partition(result, case: Case, exp: Expected) -> Partition:
             flow=node.flow,
             physical_id=node.node_id,
             meta=meta.get(node.node_id, -1),
-            teleport_flow=node.data.teleportFlow if exp.recorded else 0.0,
-            teleport_weight=node.data.teleportWeight if exp.recorded else 0.0,
+            teleport_flow=node.data.teleport_flow if exp.recorded else 0.0,
+            teleport_weight=node.data.teleport_weight if exp.recorded else 0.0,
         )
     undirected = exp.flow_model == "undirected"
     markov = row["markov_time"]

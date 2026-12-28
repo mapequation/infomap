@@ -40,6 +40,30 @@ def test_iter_physical_reliability(make_infomap, example_network_path):
         assert modules == [(1, 1), (2, 1), (3, 1), (1, 2), (4, 2), (5, 2)]
 
 
+def test_state_nodes_of_physical_nodes(make_infomap):
+    im = make_infomap(no_infomap=True)
+    im.add_state_nodes([(1, 1), (2, 1), (3, 2)])
+    im.add_links([(1, 2), (2, 3), (3, 1)])
+    im.run()
+
+    nodes = [(node.node_id, tuple(node.state_nodes)) for node in im.physical_nodes]
+    assert sorted(nodes) == [(1, (1, 2)), (2, (3,))]
+    current = [tuple(node.current().state_nodes) for node in im.physical_nodes]
+    assert sorted(current) == [(1, 2), (3,)]
+    assert all(len(node.state_nodes) == 0 for node in im.nodes)
+
+
+def test_the_attributes_of_a_node_are_read_only(make_infomap):
+    im = make_infomap(no_infomap=True)
+    im.add_multilayer_intra_links([(1, 1, 2), (2, 1, 2)])
+    im.run()
+
+    node = next(iter(im.nodes)).current()
+    for name in ("node_id", "state_id", "layer_id", "state_nodes"):
+        with pytest.raises(AttributeError):
+            setattr(node, name, 3)
+
+
 def test_multilevel_modules_on_states(make_infomap, example_network_path):
     im = make_infomap()
     im.read_file(str(example_network_path("states.net")))
@@ -69,7 +93,7 @@ def test_iter_nodes_with_no_infomap_on_networkx_graph(make_infomap):
 
     nodes = [(node.node_id, node.data.flow) for node in im.nodes]
     assert nodes == [
-        (3, 0.30000000000000004),
+        (3, 0.3),
         (1, 0.2),
         (2, 0.2),
         (4, 0.2),

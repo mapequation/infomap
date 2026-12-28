@@ -1,8 +1,11 @@
 #include "TestUtils.h"
-#include "core/ColumnarStack.h"
+#include "columnar/ColumnarIds.h"
+#include "columnar/ColumnarStack.h"
 
 #include <cstdint>
+#include <map>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 // ColumnarStack, the columnar search's stacked hierarchy, as a building block of
@@ -78,6 +81,30 @@ namespace {
 
 } // namespace
 
+TEST_CASE("Renumbering gives the ids in use new ids in the order they first appear [fast][core][columnar-stack]")
+{
+  const std::vector<int> ids { 4, 1, 4, 0, 1 };
+  const columnar::Renumbering newId(ids, 6);
+  CHECK(newId.size() == 3);
+  CHECK(newId.of(ids) == std::vector<int> { 0, 1, 0, 2, 1 });
+  // Leaves in units 3, 0, 0 and 4
+  CHECK(newId.of(ids, { 3, 0, 0, 4 }) == std::vector<int> { 2, 0, 0, 1 });
+  CHECK(columnar::Renumbering({}, 0).size() == 0);
+}
+
+TEST_CASE("Groups list the units of each group in unit order [fast][core][columnar-stack]")
+{
+  const columnar::Groups groups({ 2, 0, 2, 3, 0 }, 4);
+  const auto units = [&](int group) { return std::vector<int>(groups[group].begin(), groups[group].end()); };
+  CHECK(groups.size() == 4);
+  CHECK(units(0) == std::vector<int> { 1, 4 });
+  CHECK(units(1).empty());
+  CHECK(units(2) == std::vector<int> { 0, 2 });
+  CHECK(units(3) == std::vector<int> { 3 });
+  CHECK(groups.numUnits(2) == 2);
+  CHECK(columnar::Groups().size() == 0);
+}
+
 TEST_CASE("ColumnarStack builds levels as aggregates of the level below")
 {
   const ColumnarLevel leaf = twoGroupLeaves();
@@ -96,6 +123,71 @@ TEST_CASE("ColumnarStack builds levels as aggregates of the level below")
     CHECK(sameLevel(stack.level(k + 1), flow.aggregate(stack.level(k), stack.assign(k), stack.size(k + 1))));
   // The two groups exchange exactly the two joining links.
   CHECK(stack.level(2).exit[0] == doctest::Approx(0.01));
+}
+
+TEST_CASE("Aggregating a level sums the flow between its groups, in every flow model")
+{
+  // Leaves 0, 3 and 6 form group 1, the others groups 0 and 2, so groups mix the
+  // two cycles and several links join the same two groups.
+  const std::vector<int> assign = { 1, 0, 2, 1, 0, 2, 1, 0 };
+  const std::vector<double> teleFlow = { 0.01, 0.02, 0.03, 0.01, 0.04, 0.02, 0.05, 0.02 };
+  const std::vector<double> teleWeight = { 0.1, 0.2, 0.05, 0.15, 0.1, 0.1, 0.2, 0.1 };
+  enum Teleport { none,
+                  global,
+                  layered };
+  for (const bool undirected : { false, true })
+    for (const Teleport teleport : { none, global, layered }) {
+      CAPTURE(undirected);
+      CAPTURE(static_cast<int>(teleport));
+      ColumnarLevel leaf = twoGroupLeaves();
+      if (teleport == global) {
+        leaf.teleFlow = teleFlow;
+        leaf.teleWeight = teleWeight;
+      }
+      if (teleport == layered) {
+        leaf.layerStart = { 0, 1, 2, 3, 4, 5, 6, 7, 8 };
+        leaf.layerId = { 0, 0, 0, 0, 1, 1, 1, 1 };
+        leaf.layerTeleFlow = teleFlow;
+        leaf.layerTeleWeight = teleWeight;
+      }
+      const ColumnarLevel level = ColumnarBoundaryFlow::forLeaves(leaf, undirected, teleport != none).aggregate(leaf, assign, 3);
+
+      std::map<std::pair<int, int>, double> links;
+      for (int i = 0; i < leaf.n; ++i)
+        for (int k = leaf.outStart[i]; k < leaf.outStart[i + 1]; ++k)
+          if (assign[i] != assign[leaf.outTarget[k]])
+            links[{ assign[i], assign[leaf.outTarget[k]] }] += leaf.outFlow[k];
+      REQUIRE(level.outTarget.size() == links.size());
+      REQUIRE(level.inTarget.size() == links.size());
+      for (int g = 0; g < 3; ++g) {
+        for (int k = level.outStart[g]; k < level.outStart[g + 1]; ++k)
+          CHECK(level.outFlow[k] == doctest::Approx(links.at({ g, level.outTarget[k] })));
+        for (int k = level.inStart[g]; k < level.inStart[g + 1]; ++k)
+          CHECK(level.inFlow[k] == doctest::Approx(links.at({ level.inTarget[k], g })));
+      }
+
+      // The rates: the links' flow, half of it each way when undirected, and the
+      // teleport steps between leaves of different groups, within a layer if layered.
+      std::vector<double> exit(3, 0.0), enter(3, 0.0);
+      for (const auto& link : links) {
+        const double back = undirected ? link.second / 2.0 : 0.0;
+        exit[link.first.first] += link.second - back;
+        enter[link.first.second] += link.second - back;
+        exit[link.first.second] += back;
+        enter[link.first.first] += back;
+      }
+      for (int i = 0; i < leaf.n; ++i)
+        for (int j = 0; j < leaf.n; ++j)
+          if (teleport != none && assign[i] != assign[j] && (teleport == global || leaf.layerId[i] == leaf.layerId[j])) {
+            exit[assign[i]] += teleFlow[i] * teleWeight[j];
+            enter[assign[j]] += teleFlow[i] * teleWeight[j];
+          }
+      for (int g = 0; g < 3; ++g) {
+        CAPTURE(g);
+        CHECK(level.exit[g] == doctest::Approx(exit[g]));
+        CHECK(level.enter[g] == doctest::Approx(enter[g]));
+      }
+    }
 }
 
 TEST_CASE("ColumnarStack reads a rectangular tree from leaf paths and refuses a ragged one")
@@ -145,6 +237,27 @@ TEST_CASE("ColumnarStack checkpoints undo slot edits exactly and keep committed 
   stack.commit(checkpoint);
   CHECK(stack.parent(1, 1) == 1);
   CHECK_FALSE(sameStack(stack, original));
+}
+
+TEST_CASE("ColumnarStack drops a module left without children")
+{
+  const ColumnarLevel leaf = twoGroupLeaves();
+  const ColumnarBoundaryFlow flow = ColumnarBoundaryFlow::forLeaves(leaf, false, false);
+  ColumnarStack stack = threeLevelStack(leaf, flow);
+  REQUIRE(stack.topLevel() == 3);
+  REQUIRE(stack.size(1) == 4);
+  REQUIRE(stack.size(2) == 2);
+  CHECK(stack.reaggregateFrom(0) == 0);
+
+  // No leaf is left in the first two modules, and so none in their parent
+  stack.setParents(0, { 2, 2, 2, 2, 2, 2, 3, 3 });
+  CHECK(stack.reaggregateFrom(0) == 3);
+  CHECK(stack.size(1) == 2);
+  CHECK(stack.size(2) == 1);
+  CHECK(stack.leafModule(0) == 0);
+  CHECK(stack.leafModule(7) == 1);
+  CHECK(sameLevel(stack.level(1), flow.aggregate(leaf, stack.assign(0), 2)));
+  CHECK(sameLevel(stack.level(2), flow.aggregate(stack.level(1), stack.assign(1), 1)));
 }
 
 TEST_CASE("ColumnarStack checkpoints nest")
@@ -256,7 +369,7 @@ TEST_CASE("ColumnarStack versions name its content: equal ids mean equal stacks"
   const std::uint64_t edited = stack.version();
   CHECK(edited != built);
   const ColumnarStack::Checkpoint inner = stack.checkpoint();
-  stack.pushLevel({ 0, 0 }, 1);
+  stack.pushLevel({ 0 }, 1);
   CHECK(stack.version() != edited);
   stack.rollback(inner);
   CHECK(stack.version() == edited);

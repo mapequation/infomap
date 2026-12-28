@@ -1,6 +1,8 @@
 #include "vendor/doctest.h"
 
-#include "io/SafeFile.h"
+#include "utils/RowBuffer.h"
+#include "utils/FileSystem.h"
+#include "utils/SafeFile.h"
 #include "utils/FileURI.h"
 #include "utils/Log.h"
 #include "utils/Console.h"
@@ -8,15 +10,18 @@
 #include "utils/convert.h"
 
 #include <cerrno>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <iomanip>
 #include <iostream>
 #include <limits>
+#include <random>
 #include <sstream>
 #include <string>
 #include <sys/stat.h>
+#include <utility>
 #include <vector>
 
 #ifdef _WIN32
@@ -84,8 +89,8 @@ public:
 
     for (unsigned int attempt = 0; attempt < 128; ++attempt) {
       const auto candidate = joinPath(root,
-          "infomap-tests-" + infomap::io::stringify(timestamp) + "-" +
-              infomap::io::stringify(clockTicks) + "-" + infomap::io::stringify(attempt));
+          "infomap-tests-" + infomap::text::stringify(timestamp) + "-" +
+              infomap::text::stringify(clockTicks) + "-" + infomap::text::stringify(attempt));
       errno = 0;
       if (createDirectory(candidate.c_str()) == 0) {
         m_path = candidate;
@@ -113,37 +118,65 @@ private:
 TEST_CASE("convert parses unsigned integer values strictly [fast][core][utils][io]")
 {
   unsigned int value = 0;
-  CHECK(infomap::io::stringToValue("42", value));
+  CHECK(infomap::text::stringToValue("42", value));
   CHECK(value == 42u);
 
-  CHECK_FALSE(infomap::io::stringToValue("", value));
-  CHECK_FALSE(infomap::io::stringToValue("-1", value));
-  CHECK_FALSE(infomap::io::stringToValue("12abc", value));
-  CHECK_FALSE(infomap::io::stringToValue("4294967296", value));
+  CHECK_FALSE(infomap::text::stringToValue("", value));
+  CHECK_FALSE(infomap::text::stringToValue("-1", value));
+  CHECK_FALSE(infomap::text::stringToValue("12abc", value));
+  CHECK_FALSE(infomap::text::stringToValue("4294967296", value));
 }
 
 TEST_CASE("convert parses unsigned long values strictly [fast][core][utils][io]")
 {
   unsigned long value = 0;
-  CHECK(infomap::io::stringToValue("42", value));
+  CHECK(infomap::text::stringToValue("42", value));
   CHECK(value == 42ul);
 
-  CHECK_FALSE(infomap::io::stringToValue("", value));
-  CHECK_FALSE(infomap::io::stringToValue("-1", value));
-  CHECK_FALSE(infomap::io::stringToValue("12abc", value));
+  CHECK_FALSE(infomap::text::stringToValue("", value));
+  CHECK_FALSE(infomap::text::stringToValue("-1", value));
+  CHECK_FALSE(infomap::text::stringToValue("12abc", value));
 
-  const auto overflow = infomap::io::stringify(std::numeric_limits<unsigned long long>::max()) + "0";
-  CHECK_FALSE(infomap::io::stringToValue(overflow, value));
+  const auto overflow = infomap::text::stringify(std::numeric_limits<unsigned long long>::max()) + "0";
+  CHECK_FALSE(infomap::text::stringToValue(overflow, value));
+}
+
+TEST_CASE("convert parses decimal numbers strictly [fast][core][utils][io]")
+{
+  const std::vector<std::pair<const char*, double>> accepted = { { "1", 1.0 }, { "-1.5", -1.5 }, { "+.5", 0.5 }, { "2.", 2.0 }, { "1e-7", 1e-7 }, { "2.5E3", 2500.0 }, { " 1.5 ", 1.5 } };
+  for (const auto& number : accepted) {
+    CAPTURE(number.first);
+    double value = 0.0;
+    CHECK(infomap::text::stringToValue(number.first, value));
+    CHECK(value == number.second);
+  }
+  for (const char* text : { "", " ", "1,5", "1abc", "1 2", "1.5.5", "1e", "0x2", "nan", "inf", "true" }) {
+    CAPTURE(text);
+    double value = 7.0;
+    CHECK_FALSE(infomap::text::stringToValue(text, value));
+    CHECK(value == 7.0);
+  }
+}
+
+TEST_CASE("convert parses signed integers strictly [fast][core][utils][io]")
+{
+  int value = 0;
+  CHECK(infomap::text::stringToValue("-1", value));
+  CHECK(value == -1);
+  for (const char* text : { "", "1.5", "1,5", "1e3", "2abc", "0x2", "2147483648" }) {
+    CAPTURE(text);
+    CHECK_FALSE(infomap::text::stringToValue(text, value));
+    CHECK(value == -1);
+  }
 }
 
 TEST_CASE("convert helpers preserve current tokenization behavior [fast][core][utils][io]")
 {
-  const auto parts = infomap::io::split("alpha,,beta,gamma", ',');
+  const auto parts = infomap::text::split("alpha,,beta,gamma", ',');
   CHECK(parts == std::vector<std::string> { "alpha", "beta", "gamma" });
-  CHECK(infomap::io::firstWord("  one two three") == "one");
-  CHECK(infomap::io::stringify(parts, "|") == "alpha|beta|gamma");
-  CHECK(infomap::io::tolower("MiXeD") == "mixed");
-  CHECK(infomap::io::InsensitiveCompare {}("abc", "ABD"));
+  CHECK(infomap::text::firstWord("  one two three") == "one");
+  CHECK(infomap::text::stringify(parts, "|") == "alpha|beta|gamma");
+  CHECK(infomap::text::tolower("MiXeD") == "mixed");
 }
 
 TEST_CASE("Console formats plain output without ANSI and clamps tiny percentages [fast][core][utils][io]")
@@ -206,28 +239,6 @@ TEST_CASE("Log output is level-gated and respects verbosity and silent [fast][co
   infomap::Log::init(0, false, 9);
 }
 
-TEST_CASE("PortableRandom maps integers portably [fast][core][utils]")
-{
-  infomap::PortableRandom random(2501);
-  CHECK(random.randInt(0, 10) == 9u);
-  CHECK(random.randInt(1, 3) == 3u);
-  CHECK(random.randInt(7, 19) == 14u);
-  CHECK(random.randInt(0, 1) == 1u);
-  CHECK(random.randInt(42, 42) == 42u);
-  CHECK(random.randInt(0, 999) == 695u);
-  CHECK(random.randInt(0, std::numeric_limits<unsigned int>::max()) == 3859750371u);
-  CHECK(random.randInt(100, 100000) == 3169u);
-}
-
-TEST_CASE("PortableRandom index vectors are portable [fast][core][utils]")
-{
-  infomap::PortableRandom random(2501);
-  std::vector<unsigned int> order(16);
-  random.getRandomizedIndexVector(order);
-
-  CHECK(order == std::vector<unsigned int> { 9, 0, 5, 14, 7, 15, 4, 12, 3, 8, 10, 11, 13, 2, 1, 6 });
-}
-
 TEST_CASE("Random keeps the standard library distribution by default [fast][core][utils]")
 {
   infomap::Random random(2501);
@@ -243,7 +254,6 @@ TEST_CASE("Random keeps the standard library distribution by default [fast][core
 TEST_CASE("FileURI splits valid paths and rejects invalid ones [fast][core][utils][io]")
 {
   const FileURI nested("dir/subdir/file.net");
-  CHECK(nested.getFilename() == "dir/subdir/file.net");
   CHECK(nested.getName() == "file");
   CHECK(nested.getExtension() == "net");
 
@@ -252,7 +262,7 @@ TEST_CASE("FileURI splits valid paths and rejects invalid ones [fast][core][util
   CHECK(noExt.getExtension().empty());
 
   CHECK_THROWS_AS(FileURI("dir/"), std::invalid_argument);
-  CHECK_THROWS_AS(FileURI("file.", true), std::invalid_argument);
+  CHECK_THROWS_AS(FileURI("file."), std::invalid_argument);
 }
 
 TEST_CASE("SafeFile detects writable and missing directories [fast][core][utils][io]")
@@ -335,7 +345,7 @@ TEST_CASE("ensureDirectoryExists creates a deep directory chain [fast][core][uti
 }
 
 // Characterization test locking the byte-for-byte equivalence claim in
-// convert.cpp: io::toPrecision now formats with {fmt} ({:.{}g} / {:.{}f})
+// convert.cpp: text::toPrecision now formats with {fmt} ({:.{}g} / {:.{}f})
 // instead of std::ostringstream. This reference reproduces the *previous*
 // iostream implementation verbatim; the matrix below asserts fmt reproduces it
 // exactly so a future fmt bump or refactor can't silently shift Infomap's
@@ -385,7 +395,7 @@ TEST_CASE("toPrecision reproduces the legacy iostream output byte-for-byte [fast
     for (const unsigned int precision : precisions) {
       for (const bool fixed : { false, true }) {
         const std::string expected = toPrecisionLegacy(value, precision, fixed);
-        const std::string actual = infomap::io::toPrecision(value, precision, fixed);
+        const std::string actual = infomap::text::toPrecision(value, precision, fixed);
         INFO("value=" << value << " precision=" << precision << " fixed=" << fixed);
         CHECK(actual == expected);
       }
@@ -400,8 +410,32 @@ TEST_CASE("csvQuoted doubles a quote inside the field [fast][core][utils][io]")
   // RFC 4180. Without the doubling a node name containing a quote closed the field
   // early, so the row came out with one more column than the header and every CSV
   // reader mis-parsed it (#908).
-  CHECK(infomap::io::csvQuoted("plain") == "\"plain\"");
-  CHECK(infomap::io::csvQuoted("gene \"X\", alias") == "\"gene \"\"X\"\", alias\"");
-  CHECK(infomap::io::csvQuoted("") == "\"\"");
-  CHECK(infomap::io::csvQuoted("\"") == "\"\"\"\"");
+  CHECK(infomap::text::csvQuoted("plain") == "\"plain\"");
+  CHECK(infomap::text::csvQuoted("gene \"X\", alias") == "\"gene \"\"X\"\", alias\"");
+  CHECK(infomap::text::csvQuoted("") == "\"\"");
+  CHECK(infomap::text::csvQuoted("\"") == "\"\"\"\"");
+}
+
+TEST_CASE("RowBuffer writes numbers, names and paths as the stream does [fast][io]")
+{
+  std::ostringstream direct;
+  std::ostringstream buffered;
+  infomap::RowBuffer rows(buffered);
+  const auto write = [&](double value) {
+    direct << value << '\n';
+    rows << value << '\n';
+  };
+  for (const double value : { 0.0, -0.0, 1.0, 0.1, 1e5, 1e6, 999999.5, 123456789.0, 1e-4, 1e-5, 0.00012345678, 1e300, 5e-324, std::numeric_limits<double>::max(), std::numeric_limits<double>::infinity() })
+    write(value);
+  // Enough rows to fill the buffer several times
+  std::mt19937 random(1);
+  std::uniform_real_distribution<double> mantissa(1.0, 10.0);
+  std::uniform_int_distribution<int> exponent(-20, 20);
+  for (unsigned int i = 0; i < 50000; ++i)
+    write(mantissa(random) * std::pow(10.0, exponent(random)));
+
+  direct << "a \"name\" " << 0u << ' ' << 4294967295u << " 1:20:300\n";
+  rows << std::string("a \"name\" ") << 0u << ' ' << 4294967295u << " " << std::vector<unsigned int> { 1, 20, 300 } << "\n";
+  rows.flush();
+  CHECK(buffered.str() == direct.str());
 }

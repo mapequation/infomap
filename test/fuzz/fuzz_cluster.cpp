@@ -28,7 +28,7 @@
 // A known open bug is recognised and swallowed rather than reported again: see
 // isKnownFinding().
 //
-// calcCodelengthOnTree and normalizeTreePaths are private on InfomapBase; this
+// The search is private on InfomapBase; this
 // target is compiled with -fno-access-control (see CMakeLists.txt) to reach
 // them, as the invariant tests are.
 
@@ -53,8 +53,9 @@
 #include <unistd.h>
 
 #include "Infomap.h"
-#include "io/ClusterMap.h"
-#include "io/InfomapError.h"
+#include "network/ClusterMap.h"
+#include "search/PartitionInput.h"
+#include "utils/InfomapError.h"
 
 namespace {
 
@@ -296,18 +297,19 @@ void checkKeepsPartition(infomap::InfomapWrapper& im, const Options& options, co
   infomap::ClusterMap clusterMap;
   const auto& network = im.network();
   if (network.isMultilayerNetwork())
-    clusterMap.readClusterData(clusterPath, false, &network.layerNodeToStateId());
+    clusterMap.readClusterData(clusterPath, &network.layerNodeToStateId());
   else
     clusterMap.readClusterData(clusterPath);
 
   std::map<unsigned int, Path> given;
   std::map<unsigned int, unsigned int> rows;
-  if (clusterMap.extension() == "clu") {
-    for (const auto& entry : clusterMap.clusterIds())
-      given[entry.first] = { entry.second, 1 };
+  if (clusterMap.format() == infomap::ClusterMap::Format::Clu) {
+    const auto& partition = clusterMap.partition();
+    for (size_t i = 0; i < partition.size(); ++i)
+      given[partition.nodeIds[i]] = { partition.moduleIds[i], 1 };
   } else {
     unsigned int numNotInNetwork = 0;
-    for (const auto& nodePath : im.normalizeTreePaths(clusterMap.treePaths(), numNotInNetwork)) {
+    for (const auto& nodePath : infomap::normalizeTreePaths(im.leafNodes(), clusterMap.treePaths(), numNotInNetwork)) {
       given[nodePath.first] = nodePath.second;
       ++rows[nodePath.first];
     }
@@ -320,7 +322,7 @@ void checkKeepsPartition(infomap::InfomapWrapper& im, const Options& options, co
       compared.emplace_back(&it->second, &leaf.path);
   }
 
-  const size_t maxDepth = im.twoLevel ? 1 : static_cast<size_t>(-1);
+  const size_t maxDepth = im.getConfig().twoLevel ? 1 : static_cast<size_t>(-1);
   for (size_t i = 0; i < compared.size(); ++i) {
     for (size_t j = i + 1; j < compared.size(); ++j) {
       const auto givenDepth = std::min(maxDepth, sharedDepth(*compared[i].first, *compared[j].first));
@@ -338,10 +340,14 @@ void checkKeepsHardModules(infomap::InfomapWrapper& im, const std::string& clust
   infomap::ClusterMap clusterMap;
   const auto& network = im.network();
   if (network.isMultilayerNetwork())
-    clusterMap.readClusterData(clusterPath, false, &network.layerNodeToStateId());
+    clusterMap.readClusterData(clusterPath, &network.layerNodeToStateId());
   else
     clusterMap.readClusterData(clusterPath);
-  const auto& clusterIds = clusterMap.clusterIds();
+  // The last row of a node gives its module, as in the run.
+  std::map<unsigned int, unsigned int> clusterIds;
+  const auto& partition = clusterMap.partition();
+  for (size_t i = 0; i < partition.size(); ++i)
+    clusterIds[partition.nodeIds[i]] = partition.moduleIds[i];
 
   std::map<unsigned int, const infomap::InfoNode*> parentOfModule;
   unsigned int numMissing = 0;
@@ -392,8 +398,8 @@ std::vector<Leaf> flattened(const std::vector<Leaf>& leaves, bool toTopModules)
   for (const auto& leaf : leaves) {
     const infomap::InfoNode* module = leaf.parent;
     if (toTopModules) {
-      while (module->parent != nullptr && module->parent->parent != nullptr)
-        module = module->parent;
+      while (module->parent() != nullptr && module->parent()->parent() != nullptr)
+        module = module->parent();
     }
     const auto index = moduleIndex.insert({ module, static_cast<unsigned int>(moduleIndex.size() + 1) }).first->second;
     flat.push_back({ leaf.node, module, { index, ++moduleSize[index] } });
@@ -407,7 +413,7 @@ std::vector<Leaf> flattened(const std::vector<Leaf>& leaves, bool toTopModules)
 // more, which keeps a super level without comparing it with its top modules flat.
 void checkFlattenings(const Options& options, const std::string& networkPath, const std::vector<Leaf>& leaves, const infomap::InfomapWrapper& im)
 {
-  if (options.noInfomap || options.hard || im.twoLevel || options.fastLevels >= 2)
+  if (options.noInfomap || options.hard || im.getConfig().twoLevel || options.fastLevels >= 2)
     return;
   const double hierarchy = im.codelength();
   const double slack = 1e-9 * std::max(1.0, std::abs(hierarchy));
@@ -450,7 +456,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
   std::unique_ptr<infomap::InfomapWrapper> owner;
   try {
     owner = std::make_unique<infomap::InfomapWrapper>(options.flags + " -c " + clusterFile.path);
-    owner->clusterDataIsHard = options.hard;
+    owner->getConfig().clusterDataIsHard = options.hard;
     owner->readInputData(networkFile.path);
   } catch (const std::exception&) { // NOLINT(bugprone-empty-catch)
     // A rejected option combination for this network: not what this target is for.
@@ -482,7 +488,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     const bool leafUnderRoot = std::any_of(leaves.begin(), leaves.end(), [](const Leaf& leaf) { return leaf.path.size() == 1; });
     const char* shape = leafUnderRoot ? " (a leaf sits directly under the root)" : "";
     const double reported = im.codelength();
-    const double recomputed = im.calcCodelengthOnTree(im.root(), true);
+    const double recomputed = im.m_search.calcCodelengthOnTree(im.root(), true);
     if (!sameCodelength(reported, recomputed))
       throw Finding("reported codelength " + formatCodelength(reported) + " but the finished tree scores " + formatCodelength(recomputed) + shape);
 

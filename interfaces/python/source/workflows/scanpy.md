@@ -211,6 +211,10 @@ sc.pl.umap(
   `pip install "infomap[anndata]"`, and install Scanpy itself separately.
 - **Results follow the neighbour graph.** They depend on your `sc.pp.neighbors`
   settings (`n_neighbors`, the representation), so build that graph deliberately.
+- **Labels start at 1.** Infomap numbers modules from 1, largest flow first,
+  while Scanpy's Leiden labels start at 0.
+- **Duplicate cell names are fine.** Cells are matched by position, so an
+  AnnData with non-unique `obs_names` (for example after concatenation) works.
 - **Compare with another method.** Cross-tabulate against Leiden; the cells that
   switch labels between the two are where the objectives disagree.
 
@@ -232,12 +236,12 @@ Key `infomap.tl.infomap` keyword arguments:
 | `adjacency` | `None` | Pass a sparse matrix directly |
 | `directed` | `False` | Treat graph as directed |
 | `use_weights` | `True` | Use edge weights; `False` for unweighted |
-| `seed` | Infomap's `123` | Random seed forwarded to Infomap |
+| `random_state` | `None` (Infomap's seed `123`) | Scanpy's name for the seed; or pass `seed` |
 | `num_trials` | Infomap's `1` | Independent restarts; more trials give a more stable partition |
 
 ## Going deeper
 
-- Companion notebook: `examples/notebooks/compare-infomap-scanpy-workflow.ipynb`
+- Companion notebook: [compare-infomap-scanpy-workflow.ipynb](https://github.com/mapequation/infomap/blob/master/examples/notebooks/compare-infomap-scanpy-workflow.ipynb)
   gives a fuller comparison with AMI/NMI scoring and graph-selection notes.
 - {doc}`/working-with-infomap/inputs` shows how `Network.from_scipy_sparse_matrix`
   handles directed, undirected, and weighted graphs.

@@ -82,13 +82,11 @@ def test_directed_loaders_bake_directed_flow():
     # states.net has equal out-strength everywhere, so directed and undirected
     # flow coincide numerically; assert the effective engine config instead.
     for loader in (datasets.states, datasets.modular_wd):
-        net = loader()
-        net.run(options={"seed": 123})
-        assert not net._core.isUndirectedFlow()
+        result = loader().run(options={"seed": 123})
+        assert result.provenance()["config"]["flow_model"] == "directed"
 
-    plain = datasets.two_triangles()
-    plain.run(options={"seed": 123})
-    assert plain._core.isUndirectedFlow()
+    result = datasets.two_triangles().run(options={"seed": 123})
+    assert result.provenance()["config"]["flow_model"] == "undirected"
 
 
 def test_directed_loader_exports_directed_graph():

@@ -14,10 +14,16 @@ kernelspec:
 
 ```{admonition} At a glance
 :class: tip
-If you already use Louvain or Leiden, you can read Infomap through the same lens.
-All three partition a network, but Infomap optimises the compression of flow
-where Louvain and Leiden optimise modularity.
+Louvain and Leiden find densely connected groups. Infomap finds the groups
+where flow stays. Choose Infomap when your links have a direction or carry
+flow, when you want the hierarchy without choosing a resolution, or when your
+data has memory, layers, or time.
 ```
+
+If you already use Louvain or Leiden, you can read Infomap through the same
+lens. All three partition a network, but Infomap optimises the compression of
+flow where Louvain and Leiden optimise modularity. To translate an existing
+call line by line, see {doc}`/working-with-infomap/coming-from-louvain-and-leiden`.
 
 ## Same job, a different objective
 
@@ -170,6 +176,83 @@ Infomap's answer differs from a modularity partition in two situations:
 These are the two places where "community by flow" and "community by density"
 genuinely mean different things; knowing your network tells you which to trust.
 
+## When direction decides the groups
+
+A small citation network shows the first case. Four fields of four papers each
+cite within their own field. Six review papers each cite every paper in two
+fields, and each review is cited once.
+
+```{code-cell} python
+import itertools
+
+fields = [range(0, 4), range(4, 8), range(8, 12), range(12, 16)]
+reviews = {(0, 1): [16, 17, 18], (2, 3): [19, 20, 21]}
+
+citations = nx.DiGraph()
+for field in fields:
+    citations.add_edges_from(itertools.permutations(field, 2))
+# One citation from each field to the next keeps the network connected.
+for a, b in [(0, 1), (1, 2), (2, 3), (3, 0)]:
+    citations.add_edge(fields[a][0], fields[b][1])
+# Each review cites every paper in two fields and is cited by one paper.
+for (a, b), papers in reviews.items():
+    for k, review in enumerate(papers):
+        citations.add_edges_from((review, paper) for paper in [*fields[a], *fields[b]])
+        citations.add_edge(fields[a][k], review)
+
+# Infomap follows the direction of a DiGraph
+flow_result = infomap.run(citations, two_level=True, seed=123, num_trials=10)
+flow_mods = flow_result.modules()
+
+# The same links with the direction removed
+links = citations.to_undirected()
+no_direction = infomap.run(links, two_level=True, seed=123, num_trials=10)
+
+density = nx.community.louvain_communities(links, seed=123)
+density_mods = {n: c for c, comm in enumerate(density) for n in comm}
+
+ig_links = ig.Graph(edges=list(links.edges()), n=links.number_of_nodes(), directed=False)
+random.seed(123)
+leiden_links = ig_links.community_leiden(objective_function="modularity", n_iterations=10)
+
+print(f"Infomap, directed:      {flow_result.num_top_modules} groups")
+print(f"Infomap, no direction:  {no_direction.num_top_modules} groups")
+print(f"Louvain (modularity):   {len(density)} groups")
+print(f"Leiden  (modularity):   {len(leiden_links)} groups")
+
+review_flow = sum(n.flow for n in flow_result.nodes() if n.node_id >= 16)
+print(f"Share of the flow that visits the six reviews: {review_flow:.0%}")
+
+assert flow_result.num_top_modules == 4
+assert no_direction.num_top_modules == len(density) == len(leiden_links) == 2
+```
+
+```{code-cell} python
+flow = {n.node_id: n.flow for n in flow_result.nodes()}
+pos = nx.spring_layout(links, seed=123)
+
+fig, axes = plt.subplots(1, 2, figsize=(8, 3.8), layout="constrained")
+draw_partition(citations, flow_mods, ax=axes[0], flow=flow, pos=pos)
+axes[0].set_title("Infomap, following direction", fontsize=11)
+draw_partition(links, density_mods, ax=axes[1], pos=pos)
+axes[1].set_title("Louvain, counting links", fontsize=11)
+glue("fig-choosing-a-method-directed", fig, display=False)
+plt.close(fig)
+```
+
+```{glue:figure} fig-choosing-a-method-directed
+The citation network under each objective. In the left panel a node's area
+shows its flow: the reviews are the small nodes.
+```
+
+Counted as links, each pair of fields and its reviews is one dense block, so
+Louvain and Leiden return two groups. Followed as flow, the reviews matter
+little: almost nothing cites them, so a random walker rarely reaches them and
+their many citations carry little flow from one field to the other. Flow stays
+within each field, and Infomap returns the four fields, with each review in the
+field that cites it. Remove the direction and Infomap also returns two groups,
+so the difference comes from what the links mean, not from the search.
+
 ## API pointers
 
 {func}`infomap.run` returns an immutable {class}`~infomap.Result` (pass
@@ -182,9 +265,11 @@ into those libraries' own tooling alongside Louvain and Leiden.
 
 - {doc}`/concepts/the-map-equation` derives why Infomap minimises description
   length rather than maximising modularity.
-- Companion notebooks: `examples/notebooks/compare-infomap-louvain-networkx.ipynb`
-  and `examples/notebooks/compare-infomap-louvain-leiden-igraph.ipynb` show the
-  side-by-side workflow with NetworkX and igraph.
+- Companion notebooks:
+  [compare-infomap-louvain-networkx.ipynb](https://github.com/mapequation/infomap/blob/master/examples/notebooks/compare-infomap-louvain-networkx.ipynb)
+  and
+  [compare-infomap-louvain-leiden-igraph.ipynb](https://github.com/mapequation/infomap/blob/master/examples/notebooks/compare-infomap-louvain-leiden-igraph.ipynb)
+  show the side-by-side workflow with NetworkX and igraph.
 - {cite:t}`traag2019leiden` introduces Leiden and shows Louvain can return
   internally disconnected communities.
 - {cite:t}`fortunato2007resolution` is the original proof of modularity's

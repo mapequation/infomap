@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--lossy,codelength partition,"FEATURES=lossy-map-equation build only: the search offers the current noise modules to every node, linked or not, and fine-tuning seeds a noise module from the nodes that gain most from it. Noise nodes that share no links can now end up in one noise module: test/fixtures/networks/lossy_two_cliques_background.net at --lambda 2 goes from 4.5979 to 4.4113 bits. Other lossy runs can end in another partition; most changed runs end lower, a few higher. Runs without --lossy are unchanged.",,1428

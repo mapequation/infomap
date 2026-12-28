@@ -34,6 +34,17 @@ for (const file of [
   );
 }
 
+// The worker is most of a browser bundle, and takes about as much room in it as it
+// does on its own.
+const workerSize = fs.statSync("build/js/infomap.worker.js").size;
+for (const file of ["index.js", "index.cjs", "index.umd.js"]) {
+  const { size } = fs.statSync(path.join(unpackedDir, file));
+  assert.ok(
+    size < 1.2 * workerSize,
+    `${file} is ${size} bytes, for a worker of ${workerSize}`,
+  );
+}
+
 execFileSync(
   process.execPath,
   ["interfaces/js/test/package/runtime-check.mjs"],

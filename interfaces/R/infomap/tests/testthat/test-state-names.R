@@ -97,3 +97,16 @@ test_that("add_state_node accepts an optional per-state name", {
   expect_equal(im$get_state_name(1L), "a")
   expect_null(im$get_state_name(2L))
 })
+
+test_that("get_state_name() finds ids that as.character() writes in scientific notation", {
+  im <- Infomap(silent = TRUE)
+  im$add_state_node(100000, 1, name = "s-a")
+  im$add_state_node(123456, 2, name = "s-b")
+
+  expect_identical(im$get_state_name(100000), "s-a")
+  expect_identical(im$get_state_name(1e5), "s-a")
+  expect_identical(im$get_state_name(100000L), "s-a")
+  expect_identical(im$get_state_name(123456), "s-b")
+  expect_identical(im$get_state_name(200000, default = "none"), "none")
+  expect_error(im$get_state_name(NA), "state id")
+})

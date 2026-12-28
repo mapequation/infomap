@@ -11,16 +11,22 @@
 #' `weight = NULL`, a third edge-list column is used as weight when present;
 #' otherwise all links get weight `1`.
 #'
-#' For `igraph` inputs, this function delegates to `Infomap$add_igraph()`.
-#' Infomap results use R igraph's 1-indexed vertex ids; the `mapping` field
-#' maps those ids back to vertex names when the graph has names.
+#' For `igraph` inputs, this function delegates to `Infomap$add_igraph()`,
+#' which makes each vertex a state node: `nodes$state_id` holds R igraph's
+#' 1-indexed vertex ids, and the `mapping` field maps them to vertex names.
+#' `modules` has one top module per vertex and, like `initial_partition`,
+#' keys vertices as `igraph::membership()` does: by vertex name when the
+#' graph has names, else by vertex id. This holds for state networks, with
+#' `phys_id` and `layer_id` vertex attributes, too; their physical nodes are
+#' in `nodes$node_id`.
 #'
 #' @param edges A data frame, matrix, or igraph graph.
 #' @param weight Edge weight column. For data frames, use a column name or
 #'   numeric column index. For matrices, use a numeric column index. Set
 #'   `FALSE` to ignore weights. For igraph graphs, use the edge attribute
 #'   name, `NULL` to use `"weight"` when present, or `FALSE` to ignore
-#'   igraph edge weights.
+#'   igraph edge weights. A named attribute that the graph lacks is an
+#'   error.
 #' @param e.weights Alias for `weight`, provided for familiarity with
 #'   `igraph::cluster_infomap()`. For igraph inputs, this can be an edge
 #'   attribute name or a numeric vector with one value per edge. Do not
@@ -34,11 +40,23 @@
 #' @param opts Optional options list from [infomap_options()].
 #' @param tibble If `TRUE`, return `nodes` as a tibble (requires the
 #'   `tibble` package). Default `FALSE` returns a plain data frame.
+#' @param initial_partition Optional partition: where the optimizer starts,
+#'   or, with `no_infomap = TRUE`, the partition whose codelength is
+#'   calculated. Give a vector of module ids keyed like `modules` in the
+#'   result: by node id for an edge list; for an igraph graph by vertex name,
+#'   or by vertex id when it has no names, as `igraph::membership()` returns
+#'   it. An unnamed vector gives one module per vertex, in vertex order. A
+#'   data frame or matrix with columns `node_id` and `module_id` is keyed by
+#'   node id, or by state id when it has a `state_id` column, as `nodes`
+#'   has. A node listed more than once gets the module of its last entry,
+#'   with a warning.
 #' @param ... Named option overrides forwarded to [Infomap()].
 #'
 #' @return An object of class `"infomap_result"` with fields `nodes`,
 #'   `modules`, `codelength`, `num_top_modules`, `model`, and related
-#'   summary fields.
+#'   summary fields. `modules` has one top module id per node, or per vertex
+#'   for an igraph graph, keyed like `initial_partition`, so it can be passed
+#'   back as one.
 #'
 #' @examples
 #' edges <- data.frame(
@@ -49,6 +67,16 @@
 #' result$codelength
 #' result$modules
 #' as.data.frame(result)
+#'
+#' # Score a given partition instead of searching for one.
+#' merged <- c(`1` = 1, `2` = 1, `3` = 1, `4` = 1, `5` = 1, `6` = 1)
+#' scored <- cluster_infomap(
+#'   edges,
+#'   initial_partition = merged,
+#'   no_infomap = TRUE,
+#'   silent = TRUE
+#' )
+#' scored$codelength
 #' @export
 cluster_infomap <- function(
   edges,
@@ -59,6 +87,7 @@ cluster_infomap <- function(
   args = NULL,
   opts = NULL,
   tibble = FALSE,
+  initial_partition = NULL,
   ...
 ) {
   call_options <- list(...)
@@ -84,12 +113,24 @@ cluster_infomap <- function(
 
   im <- do.call(Infomap, c(list(args = args, opts = opts), call_options))
   mapping <- .add_cluster_input(im, edges, weight)
-  im$run()
+  im$run(
+    initial_partition = .partition_by_state_id(initial_partition, mapping)
+  )
+  .infomap_result(im, tibble, mapping)
+}
 
-  nodes <- as.data.frame(im, tibble = tibble)
+# The result of cluster_infomap() and cluster_infomap_multilayer(). An igraph
+# graph's modules are keyed by vertex (.vertex_modules()); other input's by
+# node id, or by state id on a higher-order network, so that `modules` is a
+# partition Infomap$run(initial_partition =) takes back.
+.infomap_result <- function(im, tibble, mapping) {
   out <- list(
-    nodes = nodes,
-    modules = im$modules,
+    nodes = as.data.frame(im, tibble = tibble),
+    modules = if (is.null(mapping)) {
+      im$get_modules(states = im$have_memory)
+    } else {
+      .vertex_modules(im, mapping)
+    },
     codelength = im$codelength,
     index_codelength = im$index_codelength,
     module_codelength = im$module_codelength,
@@ -195,10 +236,20 @@ as.data.frame.infomap_result <- function(
 #' @param opts Optional options list from [infomap_options()].
 #' @param tibble If `TRUE`, return `nodes` as a tibble (requires the
 #'   `tibble` package). Default `FALSE` returns a plain data frame.
+#' @param initial_partition Optional partition: where the optimizer starts,
+#'   or, with `no_infomap = TRUE`, the partition whose codelength is
+#'   calculated. Give the forms `Infomap$run()` takes: a vector of module
+#'   ids keyed by state id, such as `modules` of an earlier result, or a
+#'   data frame or matrix with columns `layer_id`, `node_id` and
+#'   `module_id`, or `state_id` and `module_id`, such as `nodes` of an
+#'   earlier result.
 #' @param ... Named option overrides forwarded to [Infomap()].
 #'
 #' @return An object of class `"infomap_result"`. The `nodes` field
-#'   includes a `layer_id` column.
+#'   includes a `layer_id` column. `modules` has one top module id per state
+#'   node, keyed by state id, so it can be passed back as
+#'   `initial_partition`; `nodes` maps each state id to its layer and
+#'   physical node.
 #'
 #' @examples
 #' # Intra-layer only: two triangles, one per layer.
@@ -228,31 +279,14 @@ cluster_infomap_multilayer <- function(
   args = NULL,
   opts = NULL,
   tibble = FALSE,
+  initial_partition = NULL,
   ...
 ) {
   call_options <- list(...)
   im <- do.call(Infomap, c(list(args = args, opts = opts), call_options))
   .add_multilayer_input(im, multilayer_edges, weight)
-  im$run()
-
-  nodes <- as.data.frame(im, tibble = tibble)
-  out <- list(
-    nodes = nodes,
-    modules = im$modules,
-    codelength = im$codelength,
-    index_codelength = im$index_codelength,
-    module_codelength = im$module_codelength,
-    one_level_codelength = im$one_level_codelength,
-    relative_codelength_savings = im$relative_codelength_savings,
-    num_top_modules = im$num_top_modules,
-    num_nodes = im$num_nodes,
-    num_links = im$num_links,
-    num_levels = im$num_levels,
-    mapping = NULL,
-    model = im
-  )
-  class(out) <- "infomap_result"
-  out
+  im$run(initial_partition = initial_partition)
+  .infomap_result(im, tibble, mapping = NULL)
 }
 
 #' Convert an Infomap result to igraph communities
@@ -295,8 +329,63 @@ as_communities.infomap_result <- function(x, graph, ...) {
   NULL
 }
 
+# cluster_infomap() keys an igraph graph's vertices as igraph::membership()
+# does: by vertex name, or by vertex id when the graph has no names. That is
+# the `mapping` add_igraph() returns, in vertex order. add_igraph() makes
+# vertex i state i, also on state networks, so a vertex's module is its
+# state's, and a position in `mapping` is a state id.
+
+# Top modules, one per vertex, keyed by vertex.
+.vertex_modules <- function(im, mapping) {
+  modules <- im$get_modules(states = TRUE)
+  names(modules) <- unname(mapping)[as.integer(names(modules))]
+  modules
+}
+
+# An initial_partition keyed by vertex as the state id table Infomap$run()
+# takes. An unnamed vector is in vertex order. Tables, and the partition of
+# an edge list (no mapping), pass through.
+.partition_by_state_id <- function(partition, mapping) {
+  if (
+    is.null(mapping) ||
+      is.null(partition) ||
+      !is.atomic(partition) ||
+      is.matrix(partition)
+  ) {
+    return(partition)
+  }
+  if (is.null(names(partition))) {
+    if (length(partition) != length(mapping)) {
+      stop(
+        "An unnamed initial_partition gives one module per vertex, in ",
+        "vertex order: the graph has ",
+        length(mapping),
+        " vertices, but it has ",
+        length(partition),
+        " values.",
+        call. = FALSE
+      )
+    }
+    state_id <- seq_along(partition)
+  } else {
+    state_id <- match(names(partition), mapping)
+    unknown <- unique(names(partition)[is.na(state_id)])
+    if (length(unknown) > 0L) {
+      shown <- unknown[seq_len(min(3L, length(unknown)))]
+      stop(
+        "initial_partition names vertices the graph does not have: ",
+        paste(shown, collapse = ", "),
+        if (length(unknown) > length(shown)) ", ...",
+        ". Key vertices by name, or by vertex id when the graph has no names.",
+        call. = FALSE
+      )
+    }
+  }
+  data.frame(state_id = state_id, module_id = as.vector(partition))
+}
+
 .import_igraph_input <- function(im, graph, weight) {
-  igraph_weight <- if (is.null(weight)) "weight" else weight
+  igraph_weight <- weight
   if (is.numeric(igraph_weight) && length(igraph_weight) > 1L) {
     if (!requireNamespace("igraph", quietly = TRUE)) {
       stop(

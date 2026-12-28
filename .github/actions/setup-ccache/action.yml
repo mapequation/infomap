@@ -23,22 +23,25 @@ runs:
       shell: bash
       run: echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
 
-    - name: Install ccache
+    # Through the script, not `uses:`: a composite action resolves a local
+    # `uses:` path against the workspace, and perf-pr checks out under head/.
+    - name: Install ccache (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      env:
+        PACKAGES: ccache
+        INSTALL_RECOMMENDS: "true"
+      run: bash "$GITHUB_ACTION_PATH/../apt-install/apt-install.sh"
+
+    - name: Install ccache (macOS)
+      if: runner.os == 'macOS'
+      shell: bash
+      run: command -v ccache >/dev/null 2>&1 || brew install ccache
+
+    - name: Show ccache version
       if: runner.os != 'Windows'
       shell: bash
-      run: |
-        if ! command -v ccache >/dev/null 2>&1; then
-          if [ "$RUNNER_OS" = "macOS" ]; then
-            brew install ccache
-          else
-            # A third-party repo in the runner image (azure-cli, chrome, ...) can
-            # 403, which fails `apt-get update` even when the Ubuntu archive we
-            # install from downloaded fine. The install is the real gate.
-            sudo apt-get update || echo "::warning::apt-get update reported errors; continuing to the install"
-            sudo apt-get install -y ccache
-          fi
-        fi
-        ccache --version
+      run: ccache --version
 
     # The key is per sha, so every save is a new entry of up to ~800 MB. A PR's
     # entries are visible only to that PR, and saving them pushed the Actions

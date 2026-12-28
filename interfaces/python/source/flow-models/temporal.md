@@ -222,7 +222,7 @@ both directions), which suits ordered data such as geologic time series.
 The side-by-side panels above suit small networks. For larger datasets with many
 modules and time steps, the standard MapEquation visualisation is an **alluvial
 diagram**, which tracks how modules merge and split across steps. The generator
-at <https://www.mapequation.org/alluvial> accepts Infomap output directly and
+at <https://mapequation.org/alluvial> accepts Infomap output directly and
 generalises to higher-order and temporal networks {cite:p}`holmgren2023change`.
 
 ## API pointers
@@ -255,8 +255,8 @@ The multilayer engine options set the temporal coupling; pass them via
 - {cite:t}`aslak2018temporal` introduce neighbourhood flow coupling and
   validate it on face-to-face contact networks.
 - Alluvial diagrams for higher-order networks, with an interactive generator at
-  <https://www.mapequation.org/alluvial> {cite:p}`holmgren2023change`.
+  <https://mapequation.org/alluvial> {cite:p}`holmgren2023change`.
 - The survey (§5.3) covers temporal networks and the multilayer representation
   {cite:p}`smiljanic2026survey`; its companion notebook
-  `examples/notebooks/5.3 Modeling Temporal Data.ipynb` discusses the Pajek
-  format and the `multilayer_relax_by_jsd` option.
+  [5.3 Modeling Temporal Data.ipynb](https://github.com/mapequation/infomap/blob/master/examples/notebooks/5.3%20Modeling%20Temporal%20Data.ipynb)
+  discusses the Pajek format and the `multilayer_relax_by_jsd` option.

@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,codelength partition,"Library API: a node added after the links are built, as after a run or after reading the number of links, no longer moves the links to other nodes. The next run read each link behind the new node's id as a link between the nodes one step on, so it gave the partition and codelength of another network. A node with an id above all others left the links in place but was read past the end of the link table.",,1564

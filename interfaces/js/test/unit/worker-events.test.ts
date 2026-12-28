@@ -80,6 +80,29 @@ describe("Infomap", () => {
     );
   });
 
+  test("reads a quoted out name with a blank as one argument", () => {
+    const infomap = new Infomap();
+    const fromString = infomap.run({
+      network: "1 2\n",
+      args: '--out-name "my run" -o tree',
+    });
+    const fromObject = infomap.run({
+      network: "1 2\n",
+      args: { outName: "my run", output: "tree" },
+    });
+
+    for (const id of [fromString, fromObject]) {
+      expect(getWorker(infomap, id).postMessage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          outName: "my run",
+          arguments: ["--out-name", "my run", "--output", "tree"].map((arg) =>
+            arg === "--output" && id === fromString ? "-o" : arg,
+          ),
+        }),
+      );
+    }
+  });
+
   test("passes argv without empty entries", () => {
     // A shell never hands a program an empty argument. The rendered form of an
     // Arguments object starts with a space and the out name may be followed by a run
@@ -119,6 +142,13 @@ describe("Infomap", () => {
     expect(getWorker(infomap, withoutFiles).postMessage).toHaveBeenCalledWith(
       expect.objectContaining({ expectsOutputFiles: false }),
     );
+
+    // -0 is the short form. postMessage is shared by every mock worker, so read
+    // the last call rather than any call.
+    infomap.run({ network: "1 2\n", args: "-2 -0" });
+    expect(postMessage.mock.lastCall?.[0]).toMatchObject({
+      expectsOutputFiles: false,
+    });
   });
 
   test("converts pretty summary output to complete progress", () => {
@@ -199,5 +229,61 @@ describe("Infomap", () => {
 
     await expect(infomap.terminateAll(0)).resolves.toBe(2);
     expect(terminate).toHaveBeenCalledTimes(2);
+  });
+
+  test("terminate rejects a pending runAsync promise", async () => {
+    const error = vi.fn();
+    const infomap = new Infomap().on("error", error);
+    const rejected = expect(
+      infomap.runAsync({ network: "1 2\n" }),
+    ).rejects.toThrow("Infomap run terminated");
+
+    await expect(infomap.terminate(0, 0)).resolves.toBe(true);
+    await rejected;
+    // Global callbacks do not fire for a run stopped on purpose.
+    expect(error).not.toHaveBeenCalled();
+  });
+
+  test("terminateAll rejects every pending runAsync promise", async () => {
+    const infomap = new Infomap();
+    const rejected = [
+      infomap.runAsync({ network: "1 2\n" }),
+      infomap.runAsync({ network: "2 3\n" }),
+    ].map((pending) =>
+      expect(pending).rejects.toThrow("Infomap run terminated"),
+    );
+
+    await expect(infomap.terminateAll(0)).resolves.toBe(2);
+    await Promise.all(rejected);
+  });
+
+  test("terminate drops the handlers of a run that is still shutting down", async () => {
+    const finished = vi.fn();
+    const infomap = new Infomap().on("finished", finished);
+    const id = infomap.run({ network: "1 2\n" });
+    const worker = getWorker(infomap, id);
+
+    const terminated = infomap.terminate(id);
+    // The worker may still post within the termination timeout.
+    worker.onmessage?.({
+      data: { type: "finished", content: {} },
+    } as MessageEvent);
+    vi.runOnlyPendingTimers();
+
+    await expect(terminated).resolves.toBe(true);
+    expect(finished).not.toHaveBeenCalled();
+  });
+
+  test("terminate after a run finished settles nothing again", async () => {
+    const infomap = new Infomap();
+    const pending = infomap.runAsync({ network: "1 2\n" });
+    const worker = getWorker(infomap, 0);
+
+    worker.onmessage?.({
+      data: { type: "finished", content: { clu: "1 1\n" } },
+    } as MessageEvent);
+
+    await expect(pending).resolves.toEqual({ clu: "1 1\n" });
+    await expect(infomap.terminate(0, 0)).resolves.toBe(false);
   });
 });
