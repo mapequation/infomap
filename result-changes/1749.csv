@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--trial-offset --trial-results,partition,"python -m infomap.merge takes codelengths within 1e-10 bits as a tie and keeps the first trial, as a single run does. The last bits could decide, so that the merged result was another partition with the same codelength.",,1749
