@@ -89,11 +89,17 @@ namespace {
     return topModules;
   }
 
-  std::size_t maxDepthOf(const NodePaths& tree)
+  using LeafIndex = std::unordered_map<unsigned int, unsigned int>; // By state id
+
+  // The depth of the tree that the nodes of the network make. A row for another node places
+  // nothing, so a tree that is only deeper there is one of two levels.
+  std::size_t maxDepthOf(const NodePaths& tree, const LeafIndex& leafIndex)
   {
     std::size_t maxDepth = 2;
-    for (const auto& nodePath : tree)
-      maxDepth = std::max(maxDepth, nodePath.second.size());
+    for (const auto& nodePath : tree) {
+      if (nodePath.second.size() > maxDepth && leafIndex.count(nodePath.first) != 0)
+        maxDepth = nodePath.second.size();
+    }
     return maxDepth;
   }
 
@@ -113,9 +119,8 @@ namespace {
     return nodes;
   }
 
-  void placeLeafNodesByPath(PartitionSearch& search, std::vector<NodePtr>& leafNodes, const NodePaths& tree)
+  void placeLeafNodesByPath(PartitionSearch& search, std::vector<NodePtr>& leafNodes, const NodePaths& tree, const LeafIndex& leafIndex)
   {
-    const auto leafIndex = leafIndexByStateId(search);
     std::map<Path, InfoNode*> modules; // By their path
     const Path* previousPath = nullptr;
     InfoNode* parent = nullptr;
@@ -273,7 +278,8 @@ void PartitionSearch::initTree(const NodePaths& tree)
 {
   Log(4) << "Init tree... ";
   useIndexCodelengthOfObjective();
-  const auto maxDepth = maxDepthOf(tree);
+  const auto leafIndex = leafIndexByStateId(*this);
+  const auto maxDepth = maxDepthOf(tree, leafIndex);
   if (maxDepth == 2 || m_config.twoLevel) {
     initPartition(resolvePartition(*this, topModulesOf(tree)).modules);
     // For the codelength of each module. That of the tree is the one from initPartition().
@@ -283,7 +289,7 @@ void PartitionSearch::initTree(const NodePaths& tree)
 
   auto nodes = takeLeafNodes(leafNodes());
   root().deleteChildren();
-  placeLeafNodesByPath(*this, nodes, tree);
+  placeLeafNodesByPath(*this, nodes, tree, leafIndex);
   placeLeafNodesWithoutPath(*this, nodes);
 
   aggregateFlow(*this);
