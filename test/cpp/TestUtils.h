@@ -6,7 +6,6 @@
 #include "utils/Log.h"
 
 #include <algorithm>
-#include <cstdlib>
 #include <cstdio>
 #include <cstdlib>
 #include <cmath>
@@ -110,34 +109,23 @@ inline std::vector<std::vector<unsigned int>> canonicalPartition(const std::map<
   return partition;
 }
 
-inline std::string testEngineFlags()
+// The columnar contract (columnar_contract.cmake) reruns tests of the default search with --columnar
+inline std::string withTestEngine(const std::string& flags)
 {
   const char* engine = std::getenv("INFOMAP_TEST_ENGINE");
-  if (engine == nullptr || *engine == '\0' || std::string(engine) == "oo") {
-    return "";
-  }
-  if (std::string(engine) == "columnar") {
-    return "--columnar";
-  }
-  throw std::invalid_argument("Unknown INFOMAP_TEST_ENGINE: " + std::string(engine));
+  return engine == nullptr || flags.find("--columnar") != std::string::npos ? flags : flags + " --" + engine;
 }
 
-inline std::string withTestEngine(std::string flags)
-{
-  const auto engineFlags = testEngineFlags();
-  if (!engineFlags.empty()) {
-    flags += " " + engineFlags;
-  }
-  return flags;
-}
+// For the test files that write their flags out, and not with defaultFlags()
+struct InfomapWithTestEngine : infomap::InfomapWrapper {
+  using infomap::InfomapWrapper::InfomapWrapper;
+  InfomapWithTestEngine() = default;
+  explicit InfomapWithTestEngine(const std::string& flags) : infomap::InfomapWrapper(withTestEngine(flags)) {}
+};
 
 inline std::string defaultFlags(const std::string& extraFlags = "")
 {
-  std::string flags = "--seed 123 --num-trials 1 --silent";
-  if (!extraFlags.empty()) {
-    flags += " " + extraFlags;
-  }
-  return withTestEngine(flags);
+  return withTestEngine(extraFlags.empty() ? "--seed 123 --num-trials 1 --silent" : "--seed 123 --num-trials 1 --silent " + extraFlags);
 }
 
 inline std::vector<EdgeFixtureLink> readEdgeFixture(const std::string& relativePath)
@@ -181,9 +169,9 @@ inline void addEdgeFixtureLinks(InfomapWrapper& im, const std::string& relativeP
 }
 
 template <typename SetupFn>
-inline std::unique_ptr<InfomapWrapper> makeRunningInfomap(SetupFn&& setup, const std::string& extraFlags = "")
+inline std::unique_ptr<InfomapWithTestEngine> makeRunningInfomap(SetupFn&& setup, const std::string& extraFlags = "")
 {
-  std::unique_ptr<InfomapWrapper> im(new InfomapWrapper(defaultFlags(extraFlags)));
+  auto im = std::make_unique<InfomapWithTestEngine>(defaultFlags(extraFlags));
   setup(*im);
   im->run();
   return im;

@@ -1,7 +1,6 @@
 #include "vendor/doctest.h"
 
 #include "Infomap.h"
-#include "columnar/ColumnarLeafLevel.h"
 #include "utils/InfomapError.h"
 
 #include "TestUtils.h"
@@ -528,7 +527,7 @@ InnerParallelThresholdRun runInnerParallelThresholdNetwork(
   return { im.getModules(1, im.getConfig().haveMemory()), im.codelength(), im.getIndexCodelength(), report.at("threads_used").get<unsigned long>() };
 }
 
-TEST_CASE("Recorded teleportation stays stable across trial counts for the directed fixture [fast][core][flow][columnar-contract]")
+TEST_CASE("Recorded teleportation stays stable across trial counts for the directed fixture [fast][core][flow]")
 {
   const auto oneTrial = runDirectedFixture("--recorded-teleportation --num-trials 1");
   const auto twoTrials = runDirectedFixture("--recorded-teleportation --num-trials 2");
@@ -539,7 +538,7 @@ TEST_CASE("Recorded teleportation stays stable across trial counts for the direc
   CHECK(oneTrial.indexCodelength == doctest::Approx(twoTrials.indexCodelength));
 }
 
-TEST_CASE("Directed to-nodes teleportation keeps the expected coarse partition [fast][core][flow][columnar-contract]")
+TEST_CASE("Directed to-nodes teleportation keeps the expected coarse partition [fast][core][flow]")
 {
   const auto result = runDirectedFixture("--to-nodes");
 
@@ -1101,7 +1100,7 @@ TEST_CASE("Regularized multilayer flow without self-links sums to 1 and balances
   }
 }
 
-TEST_CASE("Regularized multilayer flow supports non-dense matchable state ids [fast][core][flow][columnar-contract]")
+TEST_CASE("Regularized multilayer flow supports non-dense matchable state ids [fast][core][flow]")
 {
   InfomapWrapper im(infomap::test::defaultFlags(
       "--directed --regularized --matchable-multilayer-ids 2 --no-infomap --two-level"));
@@ -1114,7 +1113,7 @@ TEST_CASE("Regularized multilayer flow supports non-dense matchable state ids [f
   infomap::test::checkRunSanity(im);
 }
 
-TEST_CASE("Regularized multilayer ego flow matches analytic prior-strength sample [fast][core][flow][columnar-contract]")
+TEST_CASE("Regularized multilayer ego flow matches analytic prior-strength sample [fast][core][flow]")
 {
   InfomapWrapper im(infomap::test::defaultFlags("--directed --regularized --no-infomap --two-level"));
 
@@ -1149,7 +1148,7 @@ TEST_CASE("Regularized multilayer ego flow matches analytic prior-strength sampl
   }
 }
 
-TEST_CASE("Regularized multilayer asymmetric flow matches analytic prior-strength sample [fast][core][flow][columnar-contract]")
+TEST_CASE("Regularized multilayer asymmetric flow matches analytic prior-strength sample [fast][core][flow]")
 {
   const std::vector<MultilayerIntraLink> intraLinks = {
       { 1, 1, 2, 2.0 },
@@ -1169,7 +1168,7 @@ TEST_CASE("Regularized multilayer asymmetric flow matches analytic prior-strengt
   checkRegularizedMultilayerFlow(im, analyticRegularizedMultilayerFlow(intraLinks));
 }
 
-TEST_CASE("Regularized multilayer matchable state-id flow matches analytic prior-strength sample [fast][core][flow][columnar-contract]")
+TEST_CASE("Regularized multilayer matchable state-id flow matches analytic prior-strength sample [fast][core][flow]")
 {
   const std::vector<MultilayerIntraLink> intraLinks = {
       { 1, 10, 20, 1.0 },
@@ -1438,7 +1437,7 @@ TEST_CASE("Regularized multilayer flow requires compile-time feature [fast][core
 }
 #endif
 
-TEST_CASE("Directed regularized codelength matches analytic multi-level tree [fast][core][flow][columnar-contract]")
+TEST_CASE("Directed regularized codelength matches analytic multi-level tree [fast][core][flow]")
 {
   InfomapWrapper im(infomap::test::defaultFlags(
       "--directed --regularized --no-infomap --cluster-data "
@@ -1564,141 +1563,6 @@ TEST_CASE("Inner parallelization stays serial above the size threshold for meta 
   }
 }
 
-enum class ThresholdInput { links,
-                            states,
-                            metaData,
-                            multilayer };
-
-// The threshold network's links read as each kind of input the columnar engine takes.
-void addThresholdInput(InfomapWrapper& im, ThresholdInput input)
-{
-  const unsigned int numNodes = 10000;
-  if (input == ThresholdInput::multilayer) {
-    // Five layers over 2,000 physical nodes: the groups of 40 lie within a layer.
-    std::mt19937 rng(17);
-    for (unsigned int source = 0; source < numNodes; ++source) {
-      const unsigned int groupStart = source - source % 40;
-      for (unsigned int k = 0; k < 5; ++k) {
-        const unsigned int target = k < 4 ? groupStart + rng() % 40 : rng() % numNodes;
-        if (target != source)
-          im.addMultilayerLink(source / 2000 + 1, source % 2000, target / 2000 + 1, target % 2000);
-      }
-    }
-    return;
-  }
-  if (input == ThresholdInput::states) {
-    for (unsigned int state = 0; state < numNodes; ++state)
-      im.addStateNode(state, state % 2500);
-  }
-  addInnerParallelThresholdNetwork(im);
-  if (input == ThresholdInput::metaData) {
-    for (unsigned int node = 0; node < numNodes; ++node)
-      im.addMetaData(node, static_cast<int>(node / 200 % 7));
-  }
-}
-
-struct ColumnarInnerParallelRun {
-  std::map<unsigned int, std::vector<unsigned int>> modules;
-  std::vector<double> codelengths;
-  unsigned long threadsUsed = 0;
-};
-
-ColumnarInnerParallelRun runColumnarInnerParallel(ThresholdInput input, const std::string& flags)
-{
-  const std::string reportPath = "columnar_inner_parallel_report.json";
-  std::remove(reportPath.c_str());
-  InfomapWrapper im(infomap::test::defaultFlags("--directed --columnar --inner-parallelization --no-file-output --timing-json " + reportPath + " " + flags));
-  addThresholdInput(im, input);
-  im.run();
-  infomap::test::checkRunSanity(im);
-  if (input == ThresholdInput::metaData)
-    CHECK(im.getMetaCodelength() > 0.0);
-
-  const auto report = nlohmann::json::parse(infomap::test::readTextFile(reportPath));
-  std::remove(reportPath.c_str());
-  return { im.getMultilevelModules(true), im.codelengths(), report.at("threads_used").get<unsigned long>() };
-}
-
-TEST_CASE("Columnar inner parallelization returns the same partition at any thread count, whatever the options and the input [fast][core][flow][openmp][columnar-contract]")
-{
-  // Moves are priced ahead of the sweep, side by side, and settled in sweep order
-  // (ColumnarTwoLevel::moveLoopWith). That one loop serves every level, flow model
-  // and objective correction, so none of these may fall back to one thread or
-  // depend on how many there are.
-  struct Case {
-    ThresholdInput input;
-    std::string flags;
-  };
-  for (const Case& c : {
-           Case { ThresholdInput::links, "" },
-           Case { ThresholdInput::links, "--two-level" },
-           Case { ThresholdInput::links, "--flow-model undirected" },
-           Case { ThresholdInput::links, "--two-level --recorded-teleportation" },
-           Case { ThresholdInput::links, "--two-level --preferred-number-of-modules 200" },
-           Case { ThresholdInput::links, "--regularized" },
-           Case { ThresholdInput::links, "--entropy-corrected" },
-           Case { ThresholdInput::links, "--non-redundant" },
-           Case { ThresholdInput::states, "" },
-           Case { ThresholdInput::states, "--two-level" },
-           Case { ThresholdInput::states, "--regularized" },
-           Case { ThresholdInput::metaData, "" },
-           Case { ThresholdInput::multilayer, "" },
-       }) {
-    CAPTURE(static_cast<int>(c.input));
-    CAPTURE(c.flags);
-    const auto oneThread = runColumnarInnerParallel(c.input, "--num-threads 1 " + c.flags);
-    const auto fourThreads = runColumnarInnerParallel(c.input, "--num-threads 4 " + c.flags);
-
-    CHECK(oneThread.modules == fourThreads.modules);
-    CHECK(oneThread.codelengths == fourThreads.codelengths);
-    CHECK(oneThread.threadsUsed == 1);
-#ifdef _OPENMP
-    CHECK(fourThreads.threadsUsed > 1); // moves were priced ahead, by a team
-#else
-    CHECK(fourThreads.threadsUsed == 1);
-#endif
-  }
-}
-
-TEST_CASE("Columnar inner parallelization finds the same trials with and without parallel trials [fast][core][flow][openmp][columnar-contract]")
-{
-  // The switch selects the search, so a trial worker has to keep it.
-  for (const auto input : { ThresholdInput::links, ThresholdInput::states }) {
-    CAPTURE(static_cast<int>(input));
-    const auto oneByOne = runColumnarInnerParallel(input, "--num-threads 4 --num-trials 3");
-    const auto together = runColumnarInnerParallel(input, "--num-threads 4 --num-trials 3 --parallel-trials");
-
-    REQUIRE(oneByOne.codelengths.size() == 3);
-    CHECK(oneByOne.codelengths == together.codelengths);
-    CHECK(oneByOne.modules == together.modules);
-  }
-}
-
-TEST_CASE("Columnar inner parallelization reports the codelength of its partition [fast][core][flow][openmp][columnar-contract]")
-{
-  // A move priced ahead is checked against the moves settled before it, so no stale
-  // price enters the reported codelength: it is the partition's own, as the
-  // object-oriented core computes it.
-  for (const std::string flags : {
-           "",
-           "--recorded-teleportation",
-           "--entropy-corrected",
-           "--preferred-number-of-modules 200",
-       }) {
-    CAPTURE(flags);
-    const auto result = runInnerParallelThresholdNetwork("--columnar --inner-parallelization --num-threads 4 " + flags);
-
-    InfomapWrapper check(infomap::test::defaultFlags("--directed --two-level --no-infomap " + flags));
-    addInnerParallelThresholdNetwork(check);
-    infomap::test::setInitialPartition(check, result.modules);
-    check.run();
-
-    CHECK(check.getModules() == result.modules);
-    infomap::test::checkApproxCodelength(check.codelength(), result.codelength, 1e-9);
-    infomap::test::checkApproxCodelength(check.getIndexCodelength(), result.indexCodelength, 1e-9);
-  }
-}
-
 TEST_CASE("Inner parallelization with meta data falls back to stable serial optimization [fast][core][flow][openmp]")
 {
 #ifdef _OPENMP
@@ -1761,7 +1625,7 @@ TEST_CASE("Precomputed flow rejects higher-order input without state flows [fast
       infomap::InfomapError);
 }
 
-TEST_CASE("Precomputed flow fixture remains runnable in C++ tests [fast][core][flow][columnar-contract]")
+TEST_CASE("Precomputed flow fixture remains runnable in C++ tests [fast][core][flow]")
 {
   InfomapWrapper im(infomap::test::defaultFlags("--flow-model precomputed"));
   infomap::test::readNetworkFixture(im, "twotriangles_flow.net");
@@ -1775,7 +1639,7 @@ TEST_CASE("Precomputed flow fixture remains runnable in C++ tests [fast][core][f
   infomap::test::checkCanonicalPartition(im, {{1, 2, 3}, {4, 5, 6}});
 }
 
-TEST_CASE("multilayer-relax-to-self reproduces spread's codelength bit-exactly [fast][core][flow][multilayer][columnar-contract]")
+TEST_CASE("multilayer-relax-to-self reproduces spread's codelength bit-exactly [fast][core][flow][multilayer]")
 {
   // Two communities (1,2,3) and (4,5,6) present in two layers, weakly bridged.
   std::vector<MultilayerIntraLink> intraLinks;
@@ -1810,7 +1674,7 @@ TEST_CASE("multilayer-relax-to-self reproduces spread's codelength bit-exactly [
   infomap::test::checkApproxCodelength(toself.second, spread.second, 1e-9);
 }
 
-TEST_CASE("multilayer-relax-to-self matches spread on a single-node overlap [fast][core][flow][multilayer][columnar-contract]")
+TEST_CASE("multilayer-relax-to-self matches spread on a single-node overlap [fast][core][flow][multilayer]")
 {
   // Two triangles sharing only the central ego node (1): layer 1 = {1,2,3},
   // layer 2 = {1,4,5}. The optimum splits the ego's two copies into the two
@@ -1935,7 +1799,7 @@ MultilayerFlowResult multilayerFlow(const std::string& flags, const std::vector<
   MultilayerFlowResult result;
   for (auto it = im.iterLeafNodes(); !it.isEnd(); ++it) {
     result.stateFlows[{ it->layerId, it->physicalId }] = it->data;
-    result.dangling[{ it->layerId, it->physicalId }] = im.network().isDangling(im.network().indexOfId(it->stateId));
+    result.dangling[{ it->layerId, it->physicalId }] = it->dangling;
   }
   for (const auto& node : im.network().nodes()) {
     result.networkFlows[node.first] = { { node.second.flow, node.second.enterFlow, node.second.exitFlow } };
@@ -2417,7 +2281,7 @@ TEST_CASE("A search stores the edges of links in factored form where it cannot m
 }
 
 // The columnar search builds its links from the network, which gives them in either form
-TEST_CASE("The columnar engine reads multilayer links in factored form as the listed links [fast][core][flow][multilayer][columnar-contract]")
+TEST_CASE("The columnar engine reads multilayer links in factored form as the listed links [fast][core][flow][multilayer]")
 {
   const auto intraLinks = threeCommunityLayersIntraLinks();
   for (const std::string flags : { "--columnar --two-level", "--columnar", "--columnar --directed --markov-time 1.5", "--columnar --non-redundant" }) {
@@ -2953,7 +2817,7 @@ TEST_CASE("Node weights as flow do not hide a walk without flow on a link-free n
   }
 }
 
-TEST_CASE("A link-free network keeps its trivial answer when the walk does not need to move [fast][core][flow][columnar-contract]")
+TEST_CASE("A link-free network keeps its trivial answer when the walk does not need to move [fast][core][flow]")
 {
   // The #1253 check applies only when node weights give the nodes flow and teleportation is
   // recorded. Without either, the link-free network still reports its trivial zero-bit answer.
@@ -3172,145 +3036,10 @@ TEST_CASE("Ordinary bipartite runs are unaffected by the flow post-condition [fa
   infomap::test::checkApproxCodelength(directed.codelength(), 1.2649313331);
 }
 
-// The columnar leaf takes each node's enter and exit flow from the flow calculator as stored:
-// TOTAL boundary rates, the node's own link flow plus, under recorded teleportation, its
-// teleport exit t(1 - w) and enter (T - t)w. The two sides have to agree on when that part is
-// stored, and the stored value has to come from the links as scaled. Until the columnar levels
-// switched to total rates the leaf stripped the teleport part instead, and this test pinned the
-// link-only remainder: under rawdir with --recorded-teleportation the strip removed teleportation
-// that was never added (exit 0.013 short on modular_wd.net), and under --regularized with
-// --markov-time 2 a shortcut through node flow missed the scaled links by up to 0.036. Whatever
-// the flow options, the leaf's enter and exit flow is its own link flow plus, exactly when the
-// run records teleportation, its own teleport flow.
-TEST_CASE("Columnar leaf: total enter and exit flow is the leaf's own link plus teleport flow under every flow option (#1194, #1189) [fast][core][flow][columnar-contract]")
-{
-  const auto check = [](const std::string& network, const std::string& flags, bool undirectedClustering) {
-    INFO(network << " " << flags);
-    InfomapWrapper im(infomap::test::defaultFlags("--columnar --num-trials 1 " + flags));
-    im.readInputData(infomap::test::repoPath("examples/networks/" + network));
-    im.run();
-    const auto leaf = infomap::makeColumnarLeafLevel(im.network(), im.getConfig());
-    REQUIRE(leaf.n == static_cast<int>(im.numLeafNodes()));
-    const bool tele = im.getConfig().recordsTeleportation();
-    double totalTele = 0.0;
-    for (int i = 0; i < leaf.n; ++i)
-      totalTele += leaf.teleFlow[i];
-    for (int i = 0; i < leaf.n; ++i) {
-      double outFlow = 0.0;
-      double inFlow = 0.0;
-      for (int e = leaf.outStart[i]; e < leaf.outStart[i + 1]; ++e)
-        outFlow += leaf.outFlow[e];
-      for (int e = leaf.inStart[i]; e < leaf.inStart[i + 1]; ++e)
-        inFlow += leaf.inFlow[e];
-      // An undirected link crosses either way with half its flow.
-      double exitFlow = undirectedClustering ? (outFlow + inFlow) / 2 : outFlow;
-      double enterFlow = undirectedClustering ? (outFlow + inFlow) / 2 : inFlow;
-      if (tele) {
-        exitFlow += leaf.teleFlow[i] * (1.0 - leaf.teleWeight[i]);
-        enterFlow += (totalTele - leaf.teleFlow[i]) * leaf.teleWeight[i];
-      }
-      CHECK(std::abs(leaf.exit[i] - exitFlow) < 1e-12);
-      CHECK(std::abs(leaf.enter[i] - enterFlow) < 1e-12);
-    }
-  };
-  for (const char* flags : { "-d", "-d --recorded-teleportation", "-d --markov-time 2", "-d --regularized",
-                             "-d --regularized --markov-time 2", "-d --regularized --markov-time 0.5",
-                             "-d --regularized --variable-markov-time", "--flow-model undirdir --recorded-teleportation",
-                             "--flow-model outdirdir --recorded-teleportation", "--flow-model rawdir --recorded-teleportation",
-                             "--flow-model outdirdir --regularized", "--flow-model rawdir --regularized" })
-    check("modular_wd.net", flags, false);
-  for (const char* flags : { "", "--recorded-teleportation", "--regularized", "--regularized --markov-time 2", "--variable-markov-time" })
-    check("modular_w.net", flags, true);
-
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
-  // Regularized multilayer flow teleports within the walker's layer (#828): no global teleport
-  // flow, and each leaf carries one per-layer entry whose own teleport part is exit t(W_l - w)
-  // and enter (T_l - t)w against its layer's totals. The link part is the leaf's out and in
-  // flow even when clustering undirected: the regularized multilayer walk is computed on the
-  // directed state network, so a link's flow differs between its two directions.
-  const auto checkLayered = [](const std::string& network, const std::string& flags) {
-    INFO(network << " " << flags);
-    InfomapWrapper im(infomap::test::defaultFlags("--columnar --num-trials 1 " + flags));
-    im.readInputData(infomap::test::repoPath("examples/networks/" + network));
-    im.run();
-    const auto leaf = infomap::makeColumnarLeafLevel(im.network(), im.getConfig());
-    REQUIRE(leaf.n == static_cast<int>(im.numLeafNodes()));
-    REQUIRE(leaf.layerStart.size() == static_cast<std::size_t>(leaf.n) + 1);
-    std::map<int, double> layerFlow, layerWeight;
-    for (std::size_t k = 0; k < leaf.layerId.size(); ++k) {
-      layerFlow[leaf.layerId[k]] += leaf.layerTeleFlow[k];
-      layerWeight[leaf.layerId[k]] += leaf.layerTeleWeight[k];
-    }
-    CHECK(layerFlow.size() > 1);
-    for (int i = 0; i < leaf.n; ++i) {
-      CHECK(leaf.teleFlow[i] == 0.0);
-      REQUIRE(leaf.layerStart[i + 1] - leaf.layerStart[i] == 1);
-      const int k = leaf.layerStart[i];
-      const int l = leaf.layerId[k];
-      double outFlow = 0.0;
-      double inFlow = 0.0;
-      for (int e = leaf.outStart[i]; e < leaf.outStart[i + 1]; ++e)
-        outFlow += leaf.outFlow[e];
-      for (int e = leaf.inStart[i]; e < leaf.inStart[i + 1]; ++e)
-        inFlow += leaf.inFlow[e];
-      double exitFlow = outFlow;
-      double enterFlow = inFlow;
-      exitFlow += leaf.layerTeleFlow[k] * (layerWeight[l] - leaf.layerTeleWeight[k]);
-      enterFlow += (layerFlow[l] - leaf.layerTeleFlow[k]) * leaf.layerTeleWeight[k];
-      CHECK(std::abs(leaf.exit[i] - exitFlow) < 1e-12);
-      CHECK(std::abs(leaf.enter[i] - enterFlow) < 1e-12);
-    }
-  };
-  for (const char* network : { "multilayer_intra.net", "multilayer_intra_inter.net" }) {
-    checkLayered(network, "--regularized");
-    checkLayered(network, "--regularized --directed");
-  }
-#endif
-}
-
-// Markov time scales the link flow the map equation codes, not the flow of the network: the
-// reported link flow is that of Markov time 1 (test/python/reference_flow.py). The branch
-// stored the scaled flow in the network, so the output reported it, and --markov-time 0 left
-// no link flow and failed as degenerate. The columnar leaf codes the scaled flow.
-TEST_CASE("Columnar: Markov time scales the coded link flow and leaves the reported link flow at Markov time 1 [fast][core][flow][columnar-contract]")
-{
-  const auto links = [](const std::string& network, const std::string& flags) {
-    InfomapWrapper im(infomap::test::defaultFlags("--columnar --num-trials 1 " + flags));
-    im.readInputData(infomap::test::repoPath("examples/networks/" + network));
-    im.run();
-    return im.getLinks(true);
-  };
-  for (const char* network : { "modular_wd.net", "modular_w.net" }) {
-    for (const char* model : { "-d", "", "--flow-model undirdir", "-d --regularized" }) {
-      const auto reference = links(network, model);
-      for (const char* markov : { "--markov-time 0.5", "--markov-time 2", "--markov-time 0", "--variable-markov-time" }) {
-        INFO(network << " " << model << " " << markov);
-        const auto scaled = links(network, std::string(model) + " " + markov);
-        REQUIRE(scaled.size() == reference.size());
-        for (const auto& link : reference)
-          CHECK(std::abs(scaled.at(link.first) - link.second) < 1e-12);
-      }
-    }
-  }
-
-  InfomapWrapper im(infomap::test::defaultFlags("--columnar --num-trials 1 -d --markov-time 2"));
-  im.readInputData(infomap::test::repoPath("examples/networks/modular_wd.net"));
-  im.run();
-  const auto reported = im.getLinks(true);
-  const auto leaf = infomap::makeColumnarLeafLevel(im.network(), im.getConfig());
-  for (int i = 0; i < leaf.n; ++i) {
-    for (int e = leaf.outStart[i]; e < leaf.outStart[i + 1]; ++e) {
-      const auto source = im.network().nodeId(static_cast<unsigned int>(i));
-      const auto target = im.network().nodeId(static_cast<unsigned int>(leaf.outTarget[e]));
-      CHECK(std::abs(leaf.outFlow[e] - 2 * reported.at({ source, target })) < 1e-12);
-    }
-  }
-}
-
 // The directed flow is worked out with the dangling nodes first, so a node's place in it is
 // not its place in the network. A partition's codelength cannot depend on the node ids, which
 // put the dangling node last here and first when reversed.
-TEST_CASE("Variable Markov time scales each node's links by its own flow when a node has no out-links [fast][core][flow][columnar-contract]")
+TEST_CASE("Variable Markov time scales each node's links by its own flow when a node has no out-links [fast][core][flow]")
 {
   const auto codelength = [](bool reversed, const std::string& flags) {
     const auto id = [&](unsigned int node) { return reversed ? 8 - node : node; };

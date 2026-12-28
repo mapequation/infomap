@@ -266,22 +266,6 @@ if(BUILD_TESTING)
         set_tests_properties(${target_name} PROPERTIES LABELS "${labels}")
     endfunction()
 
-    # In a folder of its own, as the test without _columnar writes files with the same names
-    file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/columnar-contract")
-    function(add_infomap_columnar_contract_test target_name)
-        add_test(
-            NAME ${target_name}_columnar
-            COMMAND ${target_name} "--test-case=*columnar-contract*"
-            WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/columnar-contract"
-        )
-        set_tests_properties(
-            ${target_name}_columnar
-            PROPERTIES
-                ENVIRONMENT "INFOMAP_TEST_ENGINE=columnar"
-                LABELS "fast;core;columnar"
-        )
-    endfunction()
-
     add_infomap_cpp_test(infomap_cpp_network_tests test/cpp/test_network.cpp "fast;core;network;parser")
     add_infomap_cpp_test(infomap_cpp_lifecycle_tests test/cpp/test_infomap_wrapper.cpp "fast;core;lifecycle;crash")
     add_infomap_cpp_test(infomap_cpp_partition_tests test/cpp/test_partition.cpp "fast;core;partition;parser")
@@ -314,11 +298,11 @@ if(BUILD_TESTING)
     add_infomap_cpp_test(infomap_cpp_columnar_stack_tests test/cpp/test_columnar_stack.cpp "fast;core;columnar-stack")
     add_infomap_cpp_test(infomap_cpp_columnar_mem_correction_tests test/cpp/test_columnar_mem_correction.cpp "fast;core;columnar-stack")
     add_infomap_cpp_test(infomap_cpp_columnar_grandparent_refine_tests test/cpp/test_columnar_grandparent_refine.cpp "fast;core;columnar-stack")
-
-    add_infomap_columnar_contract_test(infomap_cpp_lifecycle_tests)
-    add_infomap_columnar_contract_test(infomap_cpp_partition_tests)
-    add_infomap_columnar_contract_test(infomap_cpp_flow_tests)
-    add_infomap_columnar_contract_test(infomap_cpp_lossy_tests)
+    add_infomap_cpp_test(infomap_cpp_columnar_partition_tests test/cpp/test_columnar_partition.cpp "fast;core;columnar")
+    add_infomap_cpp_test(infomap_cpp_columnar_flow_tests test/cpp/test_columnar_flow.cpp "fast;core;columnar")
+    add_infomap_cpp_test(infomap_cpp_columnar_lifecycle_tests test/cpp/test_columnar_lifecycle.cpp "fast;core;columnar")
+    add_infomap_cpp_test(infomap_cpp_columnar_reporting_tests test/cpp/test_columnar_reporting.cpp "fast;core;columnar")
+    include(test/cpp/columnar_contract.cmake)
 
     # A test file that is not registered above would never run, without a word.
     file(GLOB infomap_cpp_test_files CONFIGURE_DEPENDS RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}" "test/cpp/test_*.cpp")

@@ -89,11 +89,13 @@ namespace {
   }
 
   // The objective that the input selects, or that another option does, may not have the term
-  // that an option adjusts.
-  // Not with --columnar: that search adds the term to whatever else the input asks for.
+  // that an option adjusts. The columnar search adds the terms to each other instead.
   void warnAboutObjectiveOptions(const Config& config, bool objectiveHasParameters)
   {
-    if (!objectiveHasParameters && !config.columnarSearch) {
+    if (config.columnarSearch)
+      return;
+
+    if (!objectiveHasParameters) {
       // Worded from the objective, not from the input: the condition is which objective
       // initOptimizer selected, and state, multilayer and meta-data input are the common way to
       // select another one but not the only way -- --lossy does it on an ordinary network too, and
@@ -106,10 +108,10 @@ namespace {
     }
 
     if (config.haveMetaData() && (config.haveMemory() || config.isMultilayerNetwork())) {
-      // initOptimizer tests haveMetaData() before haveMemory(), so meta-data wins, and that
-      // objective has no physical-node codebook. The columnar search adds both. Worded from the
-      // objective, which reports the index and meta-data codelengths with that search too.
-      Console::warn(0, "--meta-data on higher-order input asks for two independent codebooks: the metadata categories, and the physical-node codebook of the higher-order map equation. The meta-data objective scores state nodes only, without the physical-node codebook -- under it the higher-order structure shapes the network, not the objective.");
+      // initOptimizer tests haveMetaData() before haveMemory(), so meta-data wins and the run is
+      // scored by a first-order objective with no physical-node codebook -- the aggregation that
+      // makes this a memory network does not enter the objective at all.
+      Console::warn(0, "--meta-data takes precedence over higher-order input: the run optimizes the meta-data objective over state nodes, without the physical-node codebook of the higher-order map equation. The higher-order structure affects the network, not the objective.");
     }
   }
 
