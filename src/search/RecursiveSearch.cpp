@@ -151,7 +151,7 @@ namespace {
       Log::setSilent(true);
 
 #ifdef _OPENMP
-#pragma omp parallel
+#pragma omp parallel if (m_search.isWorthThreads())
 #pragma omp single
 #endif
     {

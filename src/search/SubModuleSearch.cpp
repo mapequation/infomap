@@ -120,7 +120,7 @@ void SubModuleSearch::searchInParallel(const std::vector<InfoNode*>& modules, co
   } else {
     const int numSearches = static_cast<int>(toSearch.size());
 #ifdef _OPENMP
-#pragma omp parallel for schedule(dynamic, 1) if (m_search.isMainSearch() && !omp_in_parallel())
+#pragma omp parallel for schedule(dynamic, 1) if (m_search.isMainSearch() && m_search.isWorthThreads() && !omp_in_parallel())
 #endif
     for (int i = 0; i < numSearches; ++i) {
       const auto moduleIndex = toSearch[static_cast<std::size_t>(i)];

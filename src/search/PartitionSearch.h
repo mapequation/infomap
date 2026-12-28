@@ -313,6 +313,13 @@ public:
 
   void recordTeamSize(unsigned int threads) const noexcept { m_control.recordTeamSize(threads); }
 
+  // Whether the network is so large that searching it takes longer than to wake a team of threads
+  bool isWorthThreads() const noexcept
+  {
+    constexpr unsigned int minNodes = 300;
+    return numLeafNodes() >= minNodes;
+  }
+
   /**
    * The depth of the leftmost branch. It takes a step for each level where maxTreeDepth() takes
    * one for each node, which is why the search uses it: consolidateModules() alone calls it

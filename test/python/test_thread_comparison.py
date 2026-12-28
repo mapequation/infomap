@@ -66,8 +66,10 @@ def _has_openmp() -> bool:
     import tempfile
 
     with tempfile.TemporaryDirectory() as tmp:
-        # Two triangles: the recursion opens a team even for a tiny network.
-        links = [(1, 2), (2, 3), (3, 1), (3, 4), (4, 5), (5, 6), (6, 4)]
+        # A ring of triangles: the recursion opens a team from 300 nodes on.
+        n = 300
+        links = [(i, i + 1 if i % 3 < 2 else i - 2) for i in range(n)]
+        links += [(i, (i + 1) % n) for i in range(2, n, 3)]
         return _threads_used(links, Path(tmp), num_threads=2, num_trials=1)[1] > 1
 
 
