@@ -105,6 +105,15 @@ def test_docstring_deprecation_follows_the_signature_tier():
     segment = doc[start : doc.index("regularization_strength : ", start)]
     assert ".. versionchanged:: 2.15" in segment
     assert ".. deprecated::" not in segment
+    # An option that is younger than the migration says when it was added.
+    for added, following in [
+        ("non_redundant : ", "seed : "),
+        ("columnar : ", "inner_parallelization : "),
+    ]:
+        start = doc.index(added)
+        segment = doc[start : doc.index(following, start)]
+        assert ".. versionadded:: 2.17" in segment, added
+        assert ".. versionchanged::" not in segment, added
     # A removed keyword truly leaves the API: deprecated.
     start = doc.index("silent : ")
     assert ".. deprecated:: 2.15" in doc[start : doc.index("pretty : ", start)]
