@@ -3229,6 +3229,33 @@ TEST_CASE("A regularized multilayer search from a deep tree seed reports the cod
 }
 #endif
 
+// A row for a node that is not in the network places nothing, so a tree that is deeper only there is a
+// tree of two levels. Read as a deeper one, it left the search with the terms of the index codebook
+// alone, and the codelength was reported as 0 or below.
+TEST_CASE("Fuzz finding: tree rows for nodes outside the network do not count for its depth [fast][core][partition]")
+{
+  const auto codelength = [](const std::string& rows, const std::string& flags) {
+    CAPTURE(rows);
+    CAPTURE(flags);
+    const std::string tree = "fuzz_deep_unknown_node.tree";
+    std::ofstream(tree) << rows;
+    InfomapWrapper im(infomap::test::defaultFlags("--seed 1 -N 1 --cluster-data " + tree + flags));
+    im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
+    im.run();
+    std::remove(tree.c_str());
+    infomap::test::checkRunSanity(im);
+    return im.codelength();
+  };
+  const std::string unknown = "3:1:1 0 \"x\" 99 99\n";
+  const std::string known = "1:1 0 \"A\" 1 1\n1:2 0 \"D\" 4 4\n2:1 0 \"C\" 3 3\n2:2 0 \"B\" 2 2\n";
+  for (const std::string flags : { "", " --assign-to-neighbouring-module", " --no-infomap", " --no-infomap --assign-to-neighbouring-module", " --columnar" })
+    CHECK(codelength(known + unknown, flags) == doctest::Approx(codelength(known, flags)));
+
+  // No node of the network has a row
+  CHECK(codelength(unknown, "") == doctest::Approx(2.320730357));
+  CHECK(codelength(unknown, " --assign-to-neighbouring-module") == doctest::Approx(2.556656707));
+}
+
 // Under undirected flow, --recorded-teleportation does not change what the search charges:
 // ninetriangles reports 3.371875026 with or without it. A tree of three or more levels
 // built by initTree -- a .tree read as cluster data, or the deep seed of a search -- used to
