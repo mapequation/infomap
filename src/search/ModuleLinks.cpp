@@ -10,51 +10,15 @@
 #include "ModuleLinks.h"
 #include "PartitionSearch.h"
 #include "../utils/Range.h"
+#include "../utils/VectorMap.h"
 
 #include <algorithm>
-#include <limits>
 #include <numeric>
+#include <utility>
 
 namespace infomap {
 
 namespace {
-  constexpr unsigned int none = std::numeric_limits<unsigned int>::max();
-
-  // Adds up the flow to each target module of one source module at a time. A std::map does
-  // it in fewer lines, but then a whole run takes 10 to 25 % more instructions.
-  class FlowByTarget {
-  public:
-    using Link = std::pair<unsigned int, double>;
-
-    explicit FlowByTarget(unsigned int numModules) : m_slot(numModules, none) {}
-
-    void add(unsigned int target, double flow)
-    {
-      if (m_slot[target] == none) {
-        m_slot[target] = static_cast<unsigned int>(m_links.size());
-        m_links.emplace_back(target, flow);
-      } else {
-        m_links[m_slot[target]].second += flow;
-      }
-    }
-
-    // Call `use` with each summed link in the order of the targets, and start over
-    template <typename Use>
-    void take(Use use)
-    {
-      std::sort(m_links.begin(), m_links.end(), [](const Link& a, const Link& b) { return a.first < b.first; });
-      for (const Link& link : m_links) {
-        m_slot[link.first] = none;
-        use(link);
-      }
-      m_links.clear();
-    }
-
-  private:
-    std::vector<unsigned int> m_slot; // The place in m_links of each target
-    std::vector<Link> m_links;
-  };
-
   // Turn the number of items of each bucket, in the element after its own, into where it starts
   void countsToStarts(std::vector<unsigned int>& start)
   {
@@ -89,19 +53,21 @@ void ModuleLinks::read(const std::vector<InfoNode*>& nodes, const DenseNodes& de
 
 void ModuleLinks::sum()
 {
-  FlowByTarget flowByTarget(m_numModules);
+  VectorMap<Link> links(m_numModules);
   m_inDegree.assign(m_numModules, 0);
   unsigned int numLinks = 0;
   for (unsigned int source = 0; source < m_numModules; ++source) {
+    links.startRound();
     for (const Link& link : rowOf(m_links, m_start, source))
-      flowByTarget.add(link.first, link.second);
+      links.add(link.target, link);
     // The summed links are at most as many as the links read so far, so they can take over the
     // front of the list
     m_start[source] = numLinks;
-    flowByTarget.take([&](const Link& link) {
-      ++m_inDegree[link.first];
+    std::sort(links.begin(), links.end());
+    for (const Link& link : links) {
+      ++m_inDegree[link.target];
       m_links[numLinks++] = link;
-    });
+    }
   }
   m_start[m_numModules] = numLinks;
 }
@@ -120,27 +86,25 @@ void ModuleLinks::sumLinksOnDemand(const std::vector<InfoNode*>& nodes, const Pa
       nodesByModule[next[node->index]++] = node;
   }
 
-  FlowByTarget flowByTarget(m_numModules);
+  VectorMap<Link> links(m_numModules);
   PartitionSearch::EdgeScratch edgeScratch;
   m_start.assign(m_numModules + 1, 0);
   m_inDegree.assign(m_numModules, 0);
-  m_isQueued = true;
-  unsigned int numLinks = 0;
+  m_linksOnDemand.resize(m_numModules);
   for (unsigned int source = 0; source < m_numModules; ++source) {
+    links.startRound();
     for (InfoNode* node : rowOf(nodesByModule, nodeStart, source)) {
       for (const auto& e : search.outEdges(*node, edgeScratch)) {
         if (e.neighbour->index != source)
-          flowByTarget.add(e.neighbour->index, e.flow);
+          links.add(e.neighbour->index, { e.neighbour->index, e.flow });
       }
     }
-    m_start[source] = numLinks;
-    flowByTarget.take([&](const Link& link) {
-      ++m_inDegree[link.first];
-      m_queue.push(link);
-      ++numLinks;
-    });
+    std::sort(links.begin(), links.end());
+    for (const Link& link : links)
+      ++m_inDegree[link.target];
+    m_start[source + 1] = m_start[source] + links.size();
+    m_linksOnDemand[source].assign(links.begin(), links.end());
   }
-  m_start[m_numModules] = numLinks;
 }
 
 void ModuleLinks::addTo(const std::vector<InfoNode*>& modules)
@@ -157,11 +121,16 @@ void ModuleLinks::addTo(const std::vector<InfoNode*>& modules)
     if (m_start[m] == m_start[m + 1])
       continue;
     InfoEdge* outEdge = modules[m]->outEdges().begin();
-    for (const auto k : rowPositions(m_start, m)) {
-      const Link link = m_isQueued ? m_queue.pop() : m_links[k];
-      *outEdge++ = { modules[link.first], link.second };
-      *nextInEdge[link.first]++ = { modules[m], link.second };
-    }
+    const auto addEdges = [&](const auto& links) {
+      for (const Link& link : links) {
+        *outEdge++ = { modules[link.target], link.flow };
+        *nextInEdge[link.target]++ = { modules[m], link.flow };
+      }
+    };
+    if (m_linksOnDemand.empty())
+      addEdges(rowOf(m_links, m_start, m));
+    else
+      addEdges(std::vector<Link>(std::move(m_linksOnDemand[m]))); // Freed here, as the edges take the memory
   }
 }
 

@@ -18,7 +18,6 @@
 #include "iterators/treeIterators.h"
 #include "MetaCollection.h"
 #include "../utils/Range.h"
-#include "../utils/SlimVector.h"
 
 #include <stdexcept>
 #include <memory>
@@ -198,7 +197,7 @@ struct InfoNodeExtras {
   std::vector<int> metaData; // Categorical value for each meta data dimension
   std::vector<LayerTeleFlowData> layerTeleFlowData; // For regularized multilayer flow
   std::unique_ptr<MetaCollection> metaCollection; // For modules; meta data only
-  SlimVector<unsigned int> stateNodes; // For physically aggregated nodes
+  std::vector<unsigned int> stateNodes; // For physically aggregated nodes
   ChildList collapsedChildren;
   InfoNode* owner = nullptr; // For the root of a sub-network, the module that it is a copy of
 
@@ -264,7 +263,7 @@ public:
 
 #ifndef SWIG
   // Empty except on networks with state nodes
-  SlimVector<PhysData> physicalNodes;
+  std::vector<PhysData> physicalNodes;
 #endif
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
@@ -346,9 +345,9 @@ public:
   const std::vector<int>& metaData() const noexcept { return m_extras ? m_extras->metaData : emptyMetaData(); }
   const std::vector<LayerTeleFlowData>& layerTeleFlowData() const noexcept { return m_extras ? m_extras->layerTeleFlowData : emptyLayerTeleFlowData(); }
 
-  const SlimVector<unsigned int>& stateNodes() const noexcept
+  const std::vector<unsigned int>& stateNodes() const noexcept
   {
-    static const SlimVector<unsigned int> empty;
+    static const std::vector<unsigned int> empty;
     return m_extras ? m_extras->stateNodes : empty;
   }
   InfoNode* collapsedFirstChild() const noexcept { return m_extras ? m_extras->collapsedChildren.first() : nullptr; }
@@ -380,7 +379,7 @@ public:
   /**
    * Number of physical nodes in memory nodes
    */
-  unsigned int numPhysicalNodes() const noexcept { return physicalNodes.size(); }
+  unsigned int numPhysicalNodes() const noexcept { return static_cast<unsigned int>(physicalNodes.size()); }
 
 #ifndef SWIG
   // ---------------------------- Tree ----------------------------
@@ -617,7 +616,7 @@ private:
 // Guards the InfoNode shrink (feature-only fields moved out-of-line into
 // InfoNodeExtras). The common case (ordinary + higher-order) pays only the
 // extras pointer. The lossy feature adds two doubles inline.
-// The default build has 176 B on 64-bit Linux and the lossy feature adds two doubles.
+// The default build has 192 B on 64-bit Linux and the lossy feature adds two doubles.
 // The bounds carry a small margin so struct layout differences across platforms don't
 // trip the guard, while still catching a field that belongs out-of-line.
 //
@@ -630,9 +629,9 @@ private:
     && !defined(_LIBCPP_DEBUG) && !(defined(_LIBCPP_DEBUG_LEVEL) && _LIBCPP_DEBUG_LEVEL > 0) \
     && !(defined(_ITERATOR_DEBUG_LEVEL) && _ITERATOR_DEBUG_LEVEL > 0)
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-static_assert(sizeof(InfoNode) <= 200, "InfoNode grew beyond the shrink target (lossy build)");
+static_assert(sizeof(InfoNode) <= 216, "InfoNode grew beyond the shrink target (lossy build)");
 #else
-static_assert(sizeof(InfoNode) <= 184, "InfoNode grew beyond the shrink target");
+static_assert(sizeof(InfoNode) <= 200, "InfoNode grew beyond the shrink target");
 #endif
 #endif
 

@@ -99,7 +99,7 @@ namespace {
 
   // The state nodes of a physical node, and the rows of a tree that are for it
   struct PhysicalNode {
-    SlimVector<unsigned int> stateIds;
+    std::vector<unsigned int> stateIds;
     unsigned int numRows = 0;
     unsigned int numRowsRead = 0;
     unsigned int numStatesPlaced = 0;

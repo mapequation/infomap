@@ -262,7 +262,7 @@ public:
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   double getLossyRate() const { return m_search.objective().getLossyRate(); }
   double getLossyDistortion() const { return m_search.objective().getLossyDistortion(); }
-  double getLossyOneLevelLossless() const { return m_search.objective().getOneLevelLossless(); }
+
   // 1-based indices of the top modules that are noise modules (l_i > lambda * H_i).
   std::vector<unsigned int> noiseTopModules() const { return m_search.noiseTopModules(); }
 #endif

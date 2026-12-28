@@ -128,13 +128,7 @@ FEATURES=regularized-multilayer make build-python
 FEATURES=regularized-multilayer make dev-python-install
 ```
 
-`scripts/build_config.py` defines the feature names. Enable the existing SIMD
-log optimization with the feature `simd-log`:
-
-```bash
-make build-native NATIVE_ARCH=1 FEATURES=simd-log
-cmake -S . -B build/cmake-simd -DINFOMAP_NATIVE_ARCH=ON -DINFOMAP_FEATURES=simd-log
-```
+`scripts/build_config.py` defines the feature names.
 
 For the maintained CMake-based native test target, pass feature names through
 `TEST_CMAKE_ARGS`:

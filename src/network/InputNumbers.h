@@ -40,22 +40,7 @@ namespace input {
     if (*p == '+') {
       ++p;
     }
-    if (!text::isDigit(*p)) {
-      return false;
-    }
-
-    unsigned long long result = 0;
-    const unsigned long long maxValue = std::numeric_limits<unsigned int>::max();
-    do {
-      result = result * 10 + static_cast<unsigned long long>(*p - '0');
-      if (result > maxValue) {
-        return false;
-      }
-      ++p;
-    } while (text::isDigit(*p));
-
-    value = static_cast<unsigned int>(result);
-    return true;
+    return text::parseDigits(p, value);
   }
 
   // True if the text at `p` is `word`, in any case; `p` is then moved past it.

@@ -10,7 +10,6 @@
 #ifndef FILEURI_H_
 #define FILEURI_H_
 
-#include <ostream>
 #include <string>
 
 namespace infomap {
@@ -18,30 +17,19 @@ namespace infomap {
 /**
  * Filename class to simplify handling of parts of a filename.
  * If a path is path/to/file.ext, the member methods of this class give these parts:
- * getFilename -> "path/to/file.ext"
  * getName -> "file"
  * getExtension -> "ext"
  * Can throw std::invalid_argument on creation.
  */
 class FileURI {
 public:
-  FileURI() = default;
-
-  explicit FileURI(std::string filename);
-
-  const std::string& getFilename() const { return m_filename; }
+  explicit FileURI(const std::string& filename);
 
   const std::string& getName() const { return m_name; }
 
   const std::string& getExtension() const { return m_extension; }
 
-  friend std::ostream& operator<<(std::ostream& out, const FileURI& file)
-  {
-    return out << file.getFilename();
-  }
-
 private:
-  std::string m_filename;
   std::string m_name;
   std::string m_extension;
 };

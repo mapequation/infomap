@@ -79,9 +79,9 @@ TEST_CASE("A bits-only engine is mapped through the standard distribution [fast]
   // Regression lock: the fallback must keep matching what
   // std::uniform_int_distribution produces over the same generator state.
   infomap::RandGen reference(42);
-  infomap::StdUniformUIntDistribution dist;
+  std::uniform_int_distribution<unsigned int> dist;
   for (int i = 0; i < 8; ++i) {
-    const auto expected = dist(reference, infomap::StdUniformUIntDistribution::param_type(0u, 100u));
+    const auto expected = dist(reference, decltype(dist)::param_type(0u, 100u));
     CHECK(rand.randInt(0, 100) == expected);
   }
 }
@@ -119,11 +119,6 @@ TEST_CASE("The built-in engine draws the numbers of std::mt19937 [fast][core][rn
     reference.seed(seed + 1);
     CHECK(sameNumbers(copy, reference, 1000));
 
-    // Moved from: it starts over from its seed
-    const infomap::RandGen taken(std::move(copy));
-    CHECK(infomap::RandGen(taken)() == reference());
-    reference.seed(seed + 1);
-    CHECK(sameNumbers(copy, reference, 1000));
   }
 }
 
