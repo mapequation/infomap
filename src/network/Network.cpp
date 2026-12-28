@@ -50,6 +50,7 @@ void Network::clear()
   // Meta data
   m_metaData.clear();
   m_numMetaDataColumns = 0;
+  m_metaDataOfRun = nullptr;
 
   // Embedded initial partition
   m_initialPartitionPaths.clear();
@@ -192,6 +193,26 @@ void Network::readMetaData(const std::string& filename)
   }
   m_metaDataIdentity = readFile([&] { return buildMetaDataFromInput(*this, filename); });
 }
+
+void Network::readMetaDataOfRun(const std::string& filename)
+{
+  // The file adds to what the network has, so it is read into that
+  MetaData ofNetwork { m_metaData, m_numMetaDataColumns };
+  const auto restore = [&] {
+    std::swap(m_metaData, ofNetwork.records);
+    std::swap(m_numMetaDataColumns, ofNetwork.numColumns);
+  };
+  try {
+    readMetaData(filename);
+  } catch (...) {
+    restore();
+    throw;
+  }
+  restore();
+  m_metaDataOfRun = std::make_unique<MetaData>(std::move(ofNetwork));
+}
+
+void Network::forgetMetaDataOfRun() { m_metaDataOfRun = nullptr; }
 
 void Network::printSummary()
 {

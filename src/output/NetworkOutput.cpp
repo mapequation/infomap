@@ -90,7 +90,9 @@ void writePajekNetwork(const Network& network, const std::string& filename, bool
     rows << "\" " << (printFlow ? node.flow : node.weight) << "\n";
   }
 
-  rows << (network.config().printAsUndirected() ? "*Edges" : "*Arcs") << "\n";
+  // Links that the expansion of layers lists in both directions are not undirected
+  const bool isUndirected = network.config().printAsUndirected() && !network.haveDirectedInput();
+  rows << (isUndirected ? "*Edges" : "*Arcs") << "\n";
   rows << "#source target " << (printFlow ? "flow" : "weight") << "\n";
   network.forEachLink([&](unsigned int s, unsigned int t, double weight, double flow) {
     rows << network.nodeId(s) << " " << network.nodeId(t) << " " << (printFlow ? flow : weight) << "\n";

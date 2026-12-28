@@ -162,6 +162,7 @@ public:
   InfomapBase& setDirected(bool value)
   {
     auto& config = getConfig();
+    m_run.restoreFlowModel(config); // The next run would do that and lose what is set here
     config.directed = value;
     if (config.directed && config.isUndirectedFlow()) {
       config.flowModel = FlowModel::directed;

@@ -245,6 +245,10 @@ void RunSession::classifyNetwork()
   // Read before setStateInput() below, which would otherwise make haveMemory()
   // true and change the predicate's answer mid-function.
   const bool useStateOutput = higherOrderInput() == HigherOrderInput::Yes;
+  m_record.givenInputSettings = { m_config.stateInput, m_config.stateOutput, m_config.multilayerInput };
+  m_record.areInputSettingsReplaced = true;
+  // Before the run changes them after this network, as the next one is read with them
+  m_network.setConfig(m_config);
 
   if (m_network.haveMemoryInput()) {
     Console::detail(1, "found higher-order network input, using the Map Equation for higher-order flows");
@@ -279,7 +283,6 @@ void RunSession::classifyNetwork()
   // its states are layers, and *Intra/*Inter input was made directed above.
   if (m_network.haveMemoryInput() && !m_network.isMultilayerNetwork() && m_config.isUndirectedFlow())
     Console::warn(0, "The {} flow model walks every state link in both directions. That suits states that say only where the walker is, but not a memory network, where a state also says where the walker came from and a backward step lands in a state with the wrong memory. Use --directed for a memory network.", text::stringify(m_config.flowModel));
-  m_network.setConfig(m_config);
 }
 
 void RunSession::calculateFlow()

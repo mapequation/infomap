@@ -2,6 +2,7 @@
 
 #include "Infomap.h"
 #include "utils/InfomapError.h"
+#include "output/NetworkOutput.h"
 #include "output/OutputArtifacts.h"
 #include "output/OutputView.h"
 #include "utils/FaultInjection.h"
@@ -1264,6 +1265,116 @@ TEST_CASE("A network that replaces another one is not taken for the kind the oth
   im.run();
   CHECK(im.getConfig().printStates() == fresh.getConfig().printStates());
   CHECK(im.codelength() == doctest::Approx(fresh.codelength()));
+}
+
+namespace {
+  // Layers whose links give another result in one direction than in both
+  std::string writeOneWayLayers()
+  {
+    const std::string filename = infomap::test::tempFilePath("one_way_layers.net");
+    std::ofstream(filename) << "*Intra\n1 1 2\n1 2 3\n1 3 1\n1 3 4\n1 4 5\n1 5 6\n1 6 4\n2 1 2\n2 2 3\n2 4 5\n2 5 6\n";
+    return filename;
+  }
+} // namespace
+
+TEST_CASE("A run does not leave the kind of its network in the settings [fast][core][lifecycle][parser]")
+{
+  // The settings are made again only when the flags change, so they said that the next network had
+  // states or layers too, and its result was that of another map equation
+  // The layers of the last are expanded with the directed model also in an undirected run
+  const std::vector<std::string> files {
+    infomap::test::repoPath("examples/networks/ninetriangles.net"),
+    infomap::test::repoPath("examples/networks/states.net"),
+    infomap::test::repoPath("examples/networks/multilayer.net"),
+    writeOneWayLayers(),
+  };
+  std::string flags;
+  SUBCASE("undirected") {}
+  SUBCASE("directed") { flags = "--directed"; }
+  for (const auto& first : files) {
+    for (const auto& second : files) {
+      CAPTURE(first);
+      CAPTURE(second);
+      InfomapWrapper im(infomap::test::defaultFlags(flags));
+      im.readInputData(first);
+      im.run();
+      im.readInputData(second, false);
+      im.run();
+
+      InfomapWrapper fresh(infomap::test::defaultFlags(flags));
+      fresh.readInputData(second);
+      fresh.run();
+
+      CHECK(im.codelength() == fresh.codelength());
+      CHECK(im.getConfig().haveMemory() == fresh.getConfig().haveMemory());
+      CHECK(im.getConfig().printStates() == fresh.getConfig().printStates());
+      CHECK(im.getConfig().isMultilayerNetwork() == fresh.getConfig().isMultilayerNetwork());
+      CHECK(im.getModules(1, true) == fresh.getModules(1, true));
+    }
+  }
+  std::remove(files.back().c_str());
+}
+
+TEST_CASE("Expanded layers are written with directed links also after an undirected run [fast][core][output]")
+{
+  const std::string layers = writeOneWayLayers();
+  const std::string written = infomap::test::tempFilePath("one_way_layers_written.net");
+  InfomapWrapper im(infomap::test::defaultFlags());
+  im.readInputData(layers);
+  im.run();
+  writePajekNetwork(im.network(), written);
+  std::ostringstream content;
+  content << std::ifstream(written).rdbuf();
+  CHECK(content.str().find("*Arcs") != std::string::npos);
+  CHECK(content.str().find("*Edges") == std::string::npos);
+  std::remove(layers.c_str());
+  std::remove(written.c_str());
+}
+
+TEST_CASE("The flow model that is set after a run is used by the next run [fast][core][lifecycle]")
+{
+  // The run took the directed model for the layers, and the next one starts with the model asked for
+  const std::string file = writeOneWayLayers();
+  InfomapWrapper im(infomap::test::defaultFlags());
+  im.readInputData(file);
+  im.run();
+  const double undirected = im.codelength();
+  im.setDirected(true);
+  im.run();
+
+  InfomapWrapper fresh(infomap::test::defaultFlags("--directed"));
+  fresh.readInputData(file);
+  fresh.run();
+  CHECK(im.codelength() == doctest::Approx(fresh.codelength()));
+  CHECK(im.codelength() != doctest::Approx(undirected));
+  std::remove(file.c_str());
+}
+
+TEST_CASE("The meta data file of a run is not used by the next run [fast][core][lifecycle][parser]")
+{
+  const std::string withFile = "--meta-data " + infomap::test::fixturePath("meta/twotriangles.meta");
+  const auto readNetwork = [](InfomapWrapper& im) { im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net")); };
+
+  InfomapWrapper im(infomap::test::defaultFlags());
+  readNetwork(im);
+  im.run();
+  const double without = im.codelength();
+  im.run(withFile);
+  const double with = im.codelength();
+  CHECK(with > without + 0.1);
+  im.run();
+  CHECK(im.codelength() == without);
+  CHECK(im.network().metaData().empty());
+
+  // What the network has of its own is there again after the run
+  im.addMetaData(1, 1);
+  im.run();
+  const double withOwn = im.codelength();
+  im.run(withFile);
+  CHECK(im.codelength() == with);
+  im.run();
+  CHECK(im.codelength() == withOwn);
+  CHECK(im.network().metaData().size() == 1);
 }
 
 TEST_CASE("Precomputed flow asks for the weights of the nodes also after a network that had them [fast][core][lifecycle][flow]")

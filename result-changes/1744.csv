@@ -1,0 +1,3 @@
+version,flags,changes,description,issue,pr
+unreleased,,codelength partition output,"An Infomap instance that has run a state or multilayer network and then reads another network gives the result of a new instance with that network. It took the next network to be of the same kind, also an ordinary one, and wrote its files with a state column.",,1744
+unreleased,--meta-data,codelength partition,"The meta data file that is given to one run is used by that run only. The later runs of the same instance used it as well.",,1744

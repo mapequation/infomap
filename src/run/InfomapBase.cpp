@@ -40,17 +40,16 @@ void InfomapBase::run(const std::string& parameters)
   m_run.startDate = Date();
 
   std::string currentParameters = fmt::format(FMT_STRING("{}{}{}"), m_initialParameters, parameters.empty() ? "" : " ", parameters);
+  // The settings are those that the last run ended with. The network expands its layers by the flow
+  // model that was asked for, as undirected links are listed in both directions.
+  m_run.restoreSettings(config);
   if (currentParameters != m_currentParameters) {
     m_currentParameters = currentParameters;
     setConfig(Config(m_currentParameters, config.isCLI));
-    m_network.setConfig(config);
-  } else if (m_run.isFlowModelReplaced) {
-    // The settings are those that the last run ended with. The network expands its layers by
-    // the flow model that was asked for, as undirected links are listed in both directions.
-    config.flowModel = m_run.replacedFlowModel;
-    m_network.setConfig(config);
   }
-  m_run.isFlowModelReplaced = false;
+  m_network.setConfig(config);
+
+  m_network.forgetMetaDataOfRun();
 
   Log::init(config.verbosity, config.silent, config.verboseNumberPrecision);
 
@@ -60,7 +59,7 @@ void InfomapBase::run(const std::string& parameters)
     m_network.readInputData(config.networkFile);
 
   if (!config.metaDataFile.empty())
-    initMetaData(config.metaDataFile);
+    m_network.readMetaDataOfRun(config.metaDataFile);
 
   run(m_network);
 
@@ -69,6 +68,7 @@ void InfomapBase::run(const std::string& parameters)
 
 void InfomapBase::run(Network& network)
 {
+  m_run.restoreSettings(getConfig());
   Log::precision(getConfig().verboseNumberPrecision);
 
   m_runControl.start();

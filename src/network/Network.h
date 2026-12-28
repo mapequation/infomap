@@ -61,6 +61,11 @@ private:
   // Meta data
   std::map<unsigned int, std::vector<int>> m_metaData;
   unsigned int m_numMetaDataColumns = 0;
+  struct MetaData {
+    std::map<unsigned int, std::vector<int>> records;
+    unsigned int numColumns;
+  };
+  std::unique_ptr<MetaData> m_metaDataOfRun; // Null if the run has no file of its own
 
   // Embedded initial partition paths (from JSON nodes[].path / states[].path).
   // Hierarchical, reusing the same TreePaths model as a .tree cluster file.
@@ -108,8 +113,12 @@ public:
    */
   virtual void readMetaData(const std::string& filename);
 
-  unsigned int numMetaDataColumns() const { return m_numMetaDataColumns; }
-  const std::map<unsigned int, std::vector<int>>& metaData() const override { return m_metaData; }
+  // The same for one run only. The meta data that the network has is there again when it is forgotten.
+  void readMetaDataOfRun(const std::string& filename);
+  void forgetMetaDataOfRun();
+
+  unsigned int numMetaDataColumns() const { return m_metaDataOfRun != nullptr ? m_metaDataOfRun->numColumns : m_numMetaDataColumns; }
+  const std::map<unsigned int, std::vector<int>>& metaData() const override { return m_metaDataOfRun != nullptr ? m_metaDataOfRun->records : m_metaData; }
 
   void addInitialPartitionPath(unsigned int nodeId, const Path& path, TreeLeafIdType idType);
   const TreePaths& initialPartitionPaths() const { return m_initialPartitionPaths; }
