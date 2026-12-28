@@ -69,12 +69,11 @@ bool ColumnarPostProcessing::run(double oneLevelCodelength, unsigned long firstT
 
 // Every trial can end in modules that are worse than one module. On networks of overlapping
 // states a hierarchy grows from the wrong small modules, where the two-level search finds good ones.
-// Not from a given partition, which is given back when nothing is better.
 bool ColumnarPostProcessing::searchTwoLevelIfOneModule(double oneLevelCodelength, unsigned long firstTrialSeed)
 {
   const double previous = m_result.bestCodelength;
   const bool isOneModule = oneLevelCodelength >= 0.0 && previous >= oneLevelCodelength - minImprovement;
-  if (!isOneModule || m_config.twoLevel || !m_config.clusterDataFile.empty())
+  if (!isOneModule || m_config.twoLevel)
     return false;
   auto timer = m_timing.scope("flat_rescue_s");
   const double codelength = m_columnar.searchTwoLevel(firstTrialSeed, previous, m_result.bestTree);

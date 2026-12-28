@@ -5,7 +5,11 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdio>
+#include <fstream>
+#include <map>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -100,6 +104,56 @@ TEST_CASE("Columnar: parallel trials with hard cluster-data match serial trials 
     return im.codelengths();
   };
   checkSameTrials(run(" --parallel-trials"), run(""));
+}
+
+// The two-level search that a run makes when its trials end in one module was left out if the
+// partition came from a file. Which seeds end there differs between standard libraries.
+TEST_CASE("Columnar: a start partition from a file or from the caller gives the same result [fast][core][lifecycle][columnar]")
+{
+  const std::map<unsigned int, unsigned int> partition { { 0, 2 }, { 1, 1 }, { 2, 2 }, { 3, 2 }, { 4, 1 }, { 5, 1 }, { 6, 1 }, { 7, 2 }, { 8, 2 } };
+  const std::string file = "columnar_start_partition.clu";
+  {
+    std::ofstream out(file);
+    for (const auto& node : partition)
+      out << node.first << ' ' << node.second << '\n';
+  }
+  const auto run = [&partition](const std::string& flags, bool isGivenByCaller) {
+    InfomapWrapper im("--silent --no-file-output --columnar --directed " + flags);
+    im.addNode(4);
+    for (const auto& link : std::vector<std::tuple<unsigned int, unsigned int, double>> { std::make_tuple(1, 8, 1.0), std::make_tuple(3, 6, 1.0), std::make_tuple(0, 6, 1.0), std::make_tuple(5, 2, 1.0), std::make_tuple(5, 7, 0.5), std::make_tuple(1, 5, 0.5), std::make_tuple(7, 0, 1.0), std::make_tuple(8, 1, 0.5), std::make_tuple(6, 8, 1.0) })
+      im.addLink(std::get<0>(link), std::get<1>(link), std::get<2>(link));
+    if (isGivenByCaller)
+      infomap::test::setInitialPartition(im, partition);
+    im.run();
+    return im.codelength();
+  };
+  for (unsigned int seed = 1; seed <= 100; ++seed) {
+    CAPTURE(seed);
+    const std::string flags = "--seed " + std::to_string(seed);
+    CHECK(run(flags + " --cluster-data " + file, false) == doctest::Approx(run(flags, true)));
+  }
+  std::remove(file.c_str());
+}
+
+// The given tree is kept, as the search finds nothing better, and is worse than one module. Its
+// leaf nodes lie at different depths, and only the first one was lifted all the way, so the modules
+// around the others stayed. The next trial never ended.
+TEST_CASE("Columnar: a given tree of mixed depth that is worse than one module is replaced by one module [fast][core][lifecycle][columnar]")
+{
+  const std::string file = "columnar_mixed_depth.tree";
+  {
+    std::ofstream out(file);
+    out << "1:1 0.1 \"3\" 3\n2:1:1 0.1 \"2\" 2\n2:2:1:1:1 0.1 \"0\" 0\n2:2:1:1:2 0.1 \"1\" 1\n";
+  }
+  InfomapWrapper im("--silent --no-file-output --columnar --non-redundant --num-trials 3 --flow-model rawdir --cluster-data " + file);
+  im.addNode(0);
+  im.addLink(2, 1, 3.0);
+  im.addLink(3, 2, 1.0);
+  im.run();
+  CHECK(im.numTopModules() == 1);
+  CHECK(im.maxTreeDepth() == 2);
+  CHECK(im.root().firstChild()->childDegree() == 4);
+  std::remove(file.c_str());
 }
 
 TEST_CASE("Columnar: a second run on the same instance gives the same result [fast][core][lifecycle][columnar]")
