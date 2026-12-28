@@ -15,6 +15,7 @@
 #include "../objective/ColumnarCorrections.h"
 #include "../objective/ColumnarMapEquation.h"
 
+#include <cstdint>
 #include <limits>
 #include <map>
 #include <memory>

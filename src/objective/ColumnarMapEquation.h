@@ -23,6 +23,8 @@
 #include "../core/ColumnarStack.h"
 #include "../utils/infomath.h"
 
+#include <limits>
+
 namespace infomap {
 namespace columnar {
 
