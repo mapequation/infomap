@@ -13,6 +13,8 @@
 #include "ColumnarProblem.h"
 #include "../core/ColumnarLevel.h"
 
+#include <memory>
+
 namespace infomap {
 
 class PartitionSearch;
@@ -20,7 +22,7 @@ class PartitionSearch;
 // What the columnar searches of a run read of the network. It is made once, and all trials
 // borrow it, also those that run in parallel: the leaf level is the largest allocation of a run.
 struct ColumnarInput {
-  ColumnarLevel leaves;
+  std::shared_ptr<const ColumnarLevel> leaves; // The tree of each search reads its edges from it too
   double totalDegree = 0.0; // The divisor of the entropy bias correction
 };
 

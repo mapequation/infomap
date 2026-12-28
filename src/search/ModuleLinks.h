@@ -31,9 +31,9 @@ class ModuleLinks {
 public:
   explicit ModuleLinks(unsigned int numModules) : m_numModules(numModules) {}
 
-  // Read the links of nodes that store theirs. The nodes are not needed after this. An undirected
+  // Read the links of the nodes. The nodes are not needed after this. An undirected
   // link counts as one from the module with the lower index.
-  void read(const std::vector<InfoNode*>& nodes, const DenseNodes& dense, bool undirected);
+  void read(const std::vector<InfoNode*>& nodes, const PartitionSearch& search, const DenseNodes& dense, bool undirected);
 
   // Then add them up
   void sum();

@@ -33,6 +33,7 @@
 namespace infomap {
 
 class Network;
+struct ColumnarLevel;
 
 /**
  * The search for the partition of a network with the shortest codelength.
@@ -92,8 +93,9 @@ public:
   // Start
   // ===================================================
 
-  // Make the leaf nodes from a network with flow
-  void initNetwork(Network& network);
+  // Make the leaf nodes from a network with flow. With the leaf level of a columnar search of the
+  // same network they read their edges from it, where that is possible, and store none.
+  void initNetwork(Network& network, std::shared_ptr<const ColumnarLevel> leafLevel = nullptr);
 
   // Make them from the children of a node in the tree of another search, in the order they have
   // there. As a super network, the nodes are modules, and their flow is the flow that enters them.
@@ -177,22 +179,28 @@ public:
   // ===================================================
 
   // The edges of a node. The leaf nodes of a network with its links in factored form have
-  // none of their own (see VirtualLeafEdges): theirs are written to the scratch space and
-  // are valid until it is used again. Every other node returns the edges it stores.
+  // none of their own (see VirtualLeafEdges), and neither have those of a columnar search (see
+  // LeafLevelEdges): theirs are written to the scratch space and are valid until it is used
+  // again. Every other node returns the edges it stores.
   //
   // While the search stays within the layers (--multilayer-layerwise-start), those leaf
   // nodes have the edges of their own layer only, and so have the modules built from them.
   using EdgeScratch = VirtualLeafEdges::Scratch;
   bool haveVirtualLeafEdges() const noexcept { return m_virtualLeafEdges != nullptr; }
   bool hasVirtualEdges(const InfoNode& node) const noexcept { return m_virtualLeafEdges != nullptr && m_virtualLeafEdges->owns(node); }
+  bool hasLeafLevelEdges(const InfoNode& node) const noexcept { return m_tree.leafLevelEdges() != nullptr && m_tree.leafLevelEdges()->owns(node); }
   bool searchesWithinLayers() const noexcept { return m_searchesWithinLayers; }
   EdgeRange outEdges(InfoNode& node, EdgeScratch& scratch) const
   {
-    return hasVirtualEdges(node) ? m_virtualLeafEdges->outEdges(node, scratch, leafEdgeScope()) : node.outEdges();
+    if (hasVirtualEdges(node))
+      return m_virtualLeafEdges->outEdges(node, scratch, leafEdgeScope());
+    return hasLeafLevelEdges(node) ? m_tree.leafLevelEdges()->outEdges(node, scratch) : node.outEdges();
   }
   EdgeRange inEdges(InfoNode& node, EdgeScratch& scratch) const
   {
-    return hasVirtualEdges(node) ? m_virtualLeafEdges->inEdges(node, scratch, leafEdgeScope()) : node.inEdges();
+    if (hasVirtualEdges(node))
+      return m_virtualLeafEdges->inEdges(node, scratch, leafEdgeScope());
+    return hasLeafLevelEdges(node) ? m_tree.leafLevelEdges()->inEdges(node, scratch) : node.inEdges();
   }
 
   // The first node that is accepted among those the node links to, or else those that link to it.
@@ -213,11 +221,15 @@ public:
   }
   unsigned int outDegree(const InfoNode& node) const noexcept
   {
-    return hasVirtualEdges(node) ? m_virtualLeafEdges->outDegree(node, leafEdgeScope()) : node.outDegree();
+    if (hasVirtualEdges(node))
+      return m_virtualLeafEdges->outDegree(node, leafEdgeScope());
+    return hasLeafLevelEdges(node) ? m_tree.leafLevelEdges()->outDegree(node) : node.outDegree();
   }
   unsigned int inDegree(const InfoNode& node) const noexcept
   {
-    return hasVirtualEdges(node) ? m_virtualLeafEdges->inDegree(node, leafEdgeScope()) : node.inDegree();
+    if (hasVirtualEdges(node))
+      return m_virtualLeafEdges->inDegree(node, leafEdgeScope());
+    return hasLeafLevelEdges(node) ? m_tree.leafLevelEdges()->inDegree(node) : node.inDegree();
   }
   unsigned int degree(const InfoNode& node) const noexcept { return outDegree(node) + inDegree(node); }
 
@@ -421,7 +433,7 @@ private:
   // The network
   // ===================================================
 
-  void generateSubNetwork(Network& network);
+  void generateSubNetwork(Network& network, std::shared_ptr<const ColumnarLevel> leafLevel);
   void makeLeafNodes(const Network& network);
   void generateSubNetwork(InfoNode& parent, bool onlyLinkedNodes);
 

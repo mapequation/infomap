@@ -49,7 +49,7 @@ void OptimizerFor<Objective>::consolidateModules(bool replaceExistingModules)
   if (nodesAreTopModules) {
     const auto largestNodes = findLargestNodes();
     modules = mergeIntoLargestNodes(nodes, largestNodes);
-    links.read(network, m_dense, config().isUndirectedClustering());
+    links.read(network, m_search, m_dense, config().isUndirectedClustering());
     // The links are read, so the modules that were merged into others can go
     renewLargestNodes(largestNodes);
     nodes.clear();
@@ -59,7 +59,7 @@ void OptimizerFor<Objective>::consolidateModules(bool replaceExistingModules)
     if (!config().isUndirectedClustering() && m_search.hasVirtualEdges(*network[0])) {
       links.sumLinksOnDemand(network, m_search);
     } else {
-      links.read(network, m_dense, config().isUndirectedClustering());
+      links.read(network, m_search, m_dense, config().isUndirectedClustering());
       links.sum();
     }
   }

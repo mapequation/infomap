@@ -14,6 +14,7 @@
 #include "RunWarnings.h"
 #include "../search/PartitionInput.h"
 #include "../search/SearchInvariants.h"
+#include "../core/ColumnarLeafLevel.h"
 #include "../core/InfoNode.h"
 #include "../flow/FlowCalculator.h"
 #include "../core/iterators/InfomapIterator.h"
@@ -31,6 +32,7 @@
 #include "../utils/formatters.h"
 
 #include <algorithm>
+#include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -179,9 +181,12 @@ void RunSession::prepareNetwork()
   classifyNetwork();
   writeNetwork(OutputPhase::BeforeFlow, "pre_run_output_s");
   calculateFlow();
-  initLeafNetwork();
+  std::shared_ptr<const ColumnarLevel> leafLevel;
   if (m_config.columnarSearch)
-    m_columnar = std::make_unique<ColumnarRun>(m_search, m_network, haveInitialPartition(), m_timing);
+    leafLevel = std::make_shared<const ColumnarLevel>(makeColumnarLeafLevel(m_network, m_config));
+  initLeafNetwork(leafLevel);
+  if (m_config.columnarSearch)
+    m_columnar = std::make_unique<ColumnarRun>(m_search, std::move(leafLevel), m_network, haveInitialPartition(), m_timing);
   warnAboutOptionsNotApplied(m_config, m_network, haveInitialPartition(), m_search.objective().hasParameters());
   // The classification and the flow calculation have settled the settings that it hashes
   m_record.identities.configFingerprint = configFingerprint(m_config);
@@ -295,11 +300,11 @@ void RunSession::calculateFlow()
   m_config.bipartite = m_network.isBipartite();
 }
 
-void RunSession::initLeafNetwork()
+void RunSession::initLeafNetwork(std::shared_ptr<const ColumnarLevel> leafLevel)
 {
   {
     auto timer = m_timing.scope("init_network_s");
-    m_search.initNetwork(m_network);
+    m_search.initNetwork(m_network, std::move(leafLevel));
   }
   if (m_search.numLeafNodes() == 0)
     throw std::domain_error("No nodes to partition");

@@ -75,7 +75,7 @@ ColumnarProblem makeColumnarProblem(PartitionSearch& search, const ColumnarInput
   };
   const auto makeProblem = [&](ColumnarRunContext run) {
     if (!search.haveHardPartition())
-      return ColumnarProblem::withBorrowedLeaves(input.leaves, flowModelOf(input.leaves), seed, std::move(run));
+      return ColumnarProblem::withBorrowedLeaves(*input.leaves, flowModelOf(*input.leaves), seed, std::move(run));
     // The leaf nodes are the modules that are kept together
     ColumnarLevel leaves = makeColumnarLeafLevel(search.leafNodes());
     const ColumnarBoundaryFlow flow = flowModelOf(leaves);

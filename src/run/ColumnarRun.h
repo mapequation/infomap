@@ -31,12 +31,14 @@ class TimingRegistry;
  */
 class ColumnarRun {
 public:
-  // Reads the leaf level from the network, which the run can release after this
-  ColumnarRun(PartitionSearch& search, const Network& network, bool haveInitialPartition, TimingRegistry& timing);
+  // The leaf level is that of the network, which the run can release after this
+  ColumnarRun(PartitionSearch& search, std::shared_ptr<const ColumnarLevel> leafLevel, const Network& network, bool haveInitialPartition, TimingRegistry& timing);
 
   // The one for the main search of the run. Each worker of parallel trials makes its own.
   ColumnarSearch& mainSearch() noexcept { return m_mainSearch; }
   std::unique_ptr<ColumnarSearch> makeSearch(PartitionSearch& search) const { return std::make_unique<ColumnarSearch>(search, m_input); }
+
+  const std::shared_ptr<const ColumnarLevel>& leafLevel() const noexcept { return m_input.leaves; }
 
   // Every other trial, by the index in the whole run, so that it is the same ones when a run is split up
   bool isFlatFirst(unsigned int trialIndex) const;
