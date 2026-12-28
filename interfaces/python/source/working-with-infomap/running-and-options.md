@@ -93,7 +93,9 @@ print(f"Weak structure:  {G_noisy.number_of_nodes()} nodes, {G_noisy.number_of_e
 ### `seed` and reproducibility
 
 `seed` fixes the internal random number generator. With the same seed you get
-the same partition on every run, which makes results shareable and publishable.
+the same partition on every run of the same build, which makes results shareable
+and publishable. On another platform or with another version, a run can end in a
+different partition from the same seed, so report the version with the seed.
 The default `seed=123` is reproducible too, but setting the seed yourself ties
 each result to the code that produced it.
 
