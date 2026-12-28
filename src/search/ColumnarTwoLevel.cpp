@@ -92,10 +92,10 @@ LeafPartition ColumnarTwoLevel::moveLeaves(const TwoLevelOptions& options, Colum
 
   m_problem.pollInterrupt();
   LeafPartition blocks = m_mover.improve(options.start);
-  if (m_keepsFirstPass && m_firstPass == nullptr && options.start == nullptr)
-    m_firstPass = std::make_shared<const FirstPass>(FirstPass { blocks, m_mover.partition(), m_problem.seed(), options.findsTopModules });
   if (hasNextPass(blocks))
     modules = m_mover.aggregate();
+  if (m_keepsFirstPass && m_firstPass == nullptr && options.start == nullptr)
+    m_firstPass = std::make_shared<const FirstPass>(FirstPass { blocks, m_mover.takePartition(), m_problem.seed(), options.findsTopModules });
   return blocks;
 }
 

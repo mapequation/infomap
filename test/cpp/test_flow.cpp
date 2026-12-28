@@ -2079,7 +2079,7 @@ MultilayerSearchResult multilayerSearch(const std::vector<MultilayerIntraLink>& 
     result.partition = infomap::test::canonicalPartition(result.modules);
     result.codelength = im.codelength();
     result.factored = im.network().haveImplicitLinks();
-    result.edgesOnDemand = im.search().haveVirtualLeafEdges();
+    result.edgesOnDemand = im.search().haveVirtualLeafEdges() || im.search().hasLeafLevelEdges(*im.leafNodes().front());
   }
   result.log = captured.str();
   return result;

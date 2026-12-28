@@ -58,7 +58,7 @@ private:
   void classifyNetwork();
   void useDirectedFlow();
   void calculateFlow();
-  void initLeafNetwork();
+  void initLeafNetwork(std::shared_ptr<const ColumnarLevel> leafLevel);
   void writeNetwork(OutputPhase phase, const char* timerName);
 
   // The trials read the nodes and links from the instance, and the output reads the names only

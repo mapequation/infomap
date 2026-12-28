@@ -69,6 +69,7 @@ void ModuleTree::clear() noexcept
   m_collapsedLeafNodes.clear();
   m_leafEdges.reset();
   m_virtualLeafEdges.reset();
+  m_leafLevelEdges.reset();
 }
 
 bool ModuleTree::gatherTopModules()
@@ -105,6 +106,9 @@ bool ModuleTree::gatherTopModules()
 
 void ModuleTree::reserveLeafNodes(std::size_t numNodes)
 {
+  // The freed slots of an earlier tree would spread the nodes over its memory
+  if (m_nodePool.freeCount() != 0)
+    m_nodePool.releaseEmptyChunks();
   // To the exact number, as a recursive search keeps many small trees at once
   m_nodePool.reserve(numNodes);
   m_leafNodes.reserve(numNodes);
@@ -156,6 +160,11 @@ void ModuleTree::reserveLeafEdges(const std::vector<unsigned int>& outDegree, co
 void ModuleTree::useVirtualLeafEdges(std::shared_ptr<const VirtualLeafEdges::ImplicitLinks> links, double flowScale)
 {
   m_virtualLeafEdges = std::make_unique<const VirtualLeafEdges>(std::move(links), m_leafNodes, flowScale);
+}
+
+void ModuleTree::useLeafLevelEdges(std::shared_ptr<const ColumnarLevel> level)
+{
+  m_leafLevelEdges = std::make_unique<const LeafLevelEdges>(std::move(level), m_leafNodes);
 }
 
 } // namespace infomap

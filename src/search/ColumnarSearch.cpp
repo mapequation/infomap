@@ -98,6 +98,7 @@ void ColumnarSearch::run(bool flatFirst)
     m_hierarchy->improveGiven(m_config.twoLevel);
   else
     optimize(flatFirst);
+  m_hierarchy->twoLevel().mover().releaseBuffers();
   m_regroupEscalated = m_hierarchy->twoLevel().foundRegrouping();
 
   // The search can end in something worse than the given partition when it had to change that one to
@@ -305,9 +306,8 @@ bool ColumnarSearch::dissolve(NodePaths& tree, double& codelength, bool treeIsIn
   const double gain = dissolution.run();
   if (!dissolution.isAnyDissolved())
     return false;
-  NodePaths dissolvedTree = nodePathsOf(stack, dissolution, m_search.leafNodes());
   if (m_config.nonRedundant)
-    return dissolveNonRedundant(std::move(dissolvedTree), tree, codelength);
+    return dissolveNonRedundant(nodePathsOf(stack, dissolution, m_search.leafNodes()), tree, codelength);
 
   StackBreakdown before;
   const double dissolved = hierarchy.scorer().score(stack, &before) - gain;
@@ -318,12 +318,14 @@ bool ColumnarSearch::dissolve(NodePaths& tree, double& codelength, bool treeIsIn
     Log::ScopedMute mute;
     if (!treeIsInMemory)
       m_search.initTree(tree);
+    // One list of paths at a time, as they take more memory than the stack
+    tree = NodePaths();
+    tree = nodePathsOf(stack, dissolution, m_search.leafNodes());
     if (!liftDissolvedModules(stack, dissolution, before)) {
-      m_search.initTree(dissolvedTree);
+      m_search.initTree(tree);
       scoreNodes();
     }
   }
-  tree = std::move(dissolvedTree);
   codelength = dissolved;
   m_search.setHierarchicalCodelength(dissolved);
   return true;

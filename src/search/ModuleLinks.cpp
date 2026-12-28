@@ -26,11 +26,12 @@ namespace {
   }
 } // namespace
 
-void ModuleLinks::read(const std::vector<InfoNode*>& nodes, const DenseNodes& dense, bool undirected)
+void ModuleLinks::read(const std::vector<InfoNode*>& nodes, const PartitionSearch& search, const DenseNodes& dense, bool undirected)
 {
+  PartitionSearch::EdgeScratch edgeScratch;
   const auto forEachLink = [&](auto use) {
     for (InfoNode* node : nodes) {
-      for (const auto& e : node->outEdges()) {
+      for (const auto& e : search.outEdges(*node, edgeScratch)) {
         unsigned int source = node->index;
         unsigned int target = dense.moduleOf(*e.neighbour);
         if (source == target)

@@ -180,9 +180,10 @@ std::vector<FlowData> OptimizerFor<Objective>::sumModuleFlow()
   // goes on within the modules instead of adding up what goes between them. An undirected
   // link has half its flow in each direction at both ends.
   const bool countsTeleportation = m_objective.countsTeleportation();
+  PartitionSearch::EdgeScratch edgeScratch;
   for (auto* node : network) {
     double flowWithin = 0.0;
-    for (const auto& e : node->outEdges()) {
+    for (const auto& e : m_search.outEdges(*node, edgeScratch)) {
       if (m_dense.moduleOf(*e.neighbour) == node->index)
         flowWithin += e.flow;
     }

@@ -12,6 +12,7 @@
 
 #include "InfoEdge.h"
 #include "InfoNode.h"
+#include "LeafLevelEdges.h"
 #include "ObjectPool.h"
 #include "VirtualLeafEdges.h"
 
@@ -106,14 +107,22 @@ public:
   // Make them when asked for, from links in factored form. flowScale multiplies the flow of each.
   void useVirtualLeafEdges(std::shared_ptr<const VirtualLeafEdges::ImplicitLinks> links, double flowScale);
 
-  // Null if the leaf nodes store their edges
+  // Read them from the leaf level of the columnar search
+  void useLeafLevelEdges(std::shared_ptr<const ColumnarLevel> level);
+
+  // Null if the leaf nodes store their edges, or have them from the other source
   const VirtualLeafEdges* virtualLeafEdges() const noexcept { return m_virtualLeafEdges.get(); }
+  const LeafLevelEdges* leafLevelEdges() const noexcept { return m_leafLevelEdges.get(); }
 
   // The edges from a node, stored or not. Those that are not are written to the scratch space, and
   // are valid until it is used again.
   EdgeRange outEdges(InfoNode& node, VirtualLeafEdges::Scratch& scratch) const
   {
-    return m_virtualLeafEdges != nullptr && m_virtualLeafEdges->owns(node) ? m_virtualLeafEdges->outEdges(node, scratch) : node.outEdges();
+    if (m_virtualLeafEdges != nullptr && m_virtualLeafEdges->owns(node))
+      return m_virtualLeafEdges->outEdges(node, scratch);
+    if (m_leafLevelEdges != nullptr && m_leafLevelEdges->owns(node))
+      return m_leafLevelEdges->outEdges(node, scratch);
+    return node.outEdges();
   }
 
 private:
@@ -128,6 +137,7 @@ private:
   NodePool m_nodePool;
   std::unique_ptr<InfoEdge[]> m_leafEdges; // In one block instead of one for each node
   std::unique_ptr<const VirtualLeafEdges> m_virtualLeafEdges;
+  std::unique_ptr<const LeafLevelEdges> m_leafLevelEdges;
   InfoNode m_root;
   std::vector<InfoNode*> m_leafNodes;
   std::vector<InfoNode*> m_collapsedLeafNodes; // While the top modules are the leaf nodes

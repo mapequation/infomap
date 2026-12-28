@@ -69,6 +69,7 @@ public:
     bool findsTopModules;
   };
   void keepFirstPass() { m_keepsFirstPass = true; }
+  void dropFirstPass() { m_firstPass = nullptr; }
   std::shared_ptr<const FirstPass> firstPass() const { return m_firstPass; } // Null if not kept
   // Use it in the next search. Ignored if it is null or of another problem.
   void startAfter(std::shared_ptr<const FirstPass> firstPass);

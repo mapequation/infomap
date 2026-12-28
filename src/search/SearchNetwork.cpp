@@ -102,6 +102,18 @@ namespace {
     return network.haveImplicitLinks() && !config.variableMarkovTime && !config.innerParallelization && VirtualLeafEdges::supports(network);
   }
 
+  bool canUseLeafLevelEdges(const Config& config, const std::vector<InfoNode*>& leafNodes)
+  {
+#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
+    // The lossy map equation reads the stored edges of the leaf nodes
+    if (config.lossy)
+      return false;
+#else
+    static_cast<void>(config);
+#endif
+    return LeafLevelEdges::supports(leafNodes);
+  }
+
   void addLeafEdges(ModuleTree& tree, const Network& network, const LinkStatistics& links)
   {
     tree.reserveLeafEdges(links.outDegree, links.inDegree);
@@ -192,12 +204,12 @@ namespace {
   }
 } // namespace
 
-void PartitionSearch::initNetwork(Network& network)
+void PartitionSearch::initNetwork(Network& network, std::shared_ptr<const ColumnarLevel> leafLevel)
 {
   if (network.numNodes() == 0)
     throw std::domain_error("No nodes in network");
   m_tree.clear();
-  generateSubNetwork(network);
+  generateSubNetwork(network, std::move(leafLevel));
 
   initOptimizer();
 
@@ -224,7 +236,7 @@ void PartitionSearch::initNetwork(InfoNode& parent, bool asSuperNetwork, bool on
   init();
 }
 
-void PartitionSearch::generateSubNetwork(Network& network)
+void PartitionSearch::generateSubNetwork(Network& network, std::shared_ptr<const ColumnarLevel> leafLevel)
 {
   m_config.numMetaDataDimensions = network.numMetaDataColumns();
   Console::detail(1, "build internal network with {} nodes and {} links", network.numNodes(), network.numLinks());
@@ -247,6 +259,10 @@ void PartitionSearch::generateSubNetwork(Network& network)
 
   m_networkHasLinks = network.numLinks() != 0;
   m_virtualLeafEdges = nullptr;
+  if (leafLevel != nullptr && canUseLeafLevelEdges(m_config, leafNodes())) {
+    m_tree.useLeafLevelEdges(std::move(leafLevel));
+    return;
+  }
   if (canUseVirtualLeafEdges(m_config, network)) {
     Console::detail(1, "reading the links between state nodes from their factored form");
     m_tree.useVirtualLeafEdges(network.sharedImplicitLinks(), m_config.markovTime);

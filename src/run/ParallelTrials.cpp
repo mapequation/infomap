@@ -209,7 +209,7 @@ void RunSession::runParallelTrial(TrialWorker& worker, unsigned int trialIndex, 
   if (worker.haveLeafNetwork) {
     search.reset();
   } else {
-    search.initNetwork(m_network);
+    search.initNetwork(m_network, m_columnar ? m_columnar->leafLevel() : nullptr);
     worker.haveLeafNetwork = true;
   }
   initTrialPartition(search);

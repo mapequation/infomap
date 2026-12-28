@@ -4,6 +4,7 @@
 #include "TestUtils.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -116,4 +117,49 @@ TEST_CASE("Columnar: a second run on the same instance gives the same result [fa
   CHECK(infomap::test::canonicalPartition(im.getModules()) == partition);
   CHECK(im.codelength() == doctest::Approx(codelength));
   CHECK(im.getIndexCodelength() == doctest::Approx(indexCodelength));
+}
+
+TEST_CASE("Columnar: the leaf nodes have the same edges as in the other engine, without storing them [fast][core][lifecycle][columnar][tree]")
+{
+  using infomap::InfoNode;
+  struct Edge {
+    unsigned int node, neighbour;
+    double flow;
+    bool operator==(const Edge& other) const { return node == other.node && neighbour == other.neighbour && flow == other.flow; }
+  };
+  const auto edgesOf = [](InfomapWrapper& im, bool out) {
+    std::vector<Edge> edges;
+    infomap::PartitionSearch::EdgeScratch scratch;
+    for (InfoNode* leaf : im.leafNodes()) {
+      const std::size_t before = edges.size();
+      for (const auto& edge : out ? im.search().outEdges(*leaf, scratch) : im.search().inEdges(*leaf, scratch))
+        edges.push_back({ leaf->stateId, edge.neighbour->stateId, edge.flow });
+      CHECK((out ? im.search().outDegree(*leaf) : im.search().inDegree(*leaf)) == edges.size() - before);
+    }
+    return edges;
+  };
+
+  for (const std::string network : { "examples/networks/ninetriangles.net", "examples/networks/states.net", "examples/networks/multilayer.net" }) {
+    for (const std::string flags : { "", " --two-level", " --directed", " --markov-time 1.5" }) {
+      CAPTURE(network);
+      CAPTURE(flags);
+      InfomapWrapper stored("--silent --no-file-output --seed 3" + flags);
+      stored.readInputData(infomap::test::repoPath(network));
+      stored.run();
+      InfomapWrapper im("--silent --no-file-output --seed 3 --columnar" + flags);
+      im.readInputData(infomap::test::repoPath(network));
+      // The second run makes the leaf nodes again
+      for (int run = 0; run < 2; ++run) {
+        im.run();
+        infomap::test::checkRunSanity(im);
+        for (const InfoNode* leaf : im.leafNodes()) {
+          CHECK(im.search().hasLeafLevelEdges(*leaf));
+          CHECK(leaf->outDegree() + leaf->inDegree() == 0);
+        }
+        CHECK_FALSE(im.search().hasLeafLevelEdges(im.search().root()));
+        for (const bool out : { true, false })
+          CHECK(edgesOf(im, out) == edgesOf(stored, out));
+      }
+    }
+  }
 }
