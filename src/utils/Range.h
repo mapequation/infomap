@@ -70,13 +70,14 @@ using IndexRange = Range<IndexIterator>;
 
 // In a list of rows one after the other, row i lies from offsets[i] up to offsets[i + 1]. These
 // give the positions of a row, for lists that share their offsets, and the values of a row.
-inline IndexRange rowPositions(const std::vector<unsigned int>& offsets, std::size_t row)
+template <typename Offset>
+IndexRange rowPositions(const std::vector<Offset>& offsets, std::size_t row)
 {
-  return { IndexIterator(offsets[row]), IndexIterator(offsets[row + 1]) };
+  return { IndexIterator(static_cast<unsigned int>(offsets[row])), IndexIterator(static_cast<unsigned int>(offsets[row + 1])) };
 }
 
-template <typename T>
-Range<const T*> rowOf(const std::vector<T>& values, const std::vector<unsigned int>& offsets, std::size_t row)
+template <typename T, typename Offset>
+Range<const T*> rowOf(const std::vector<T>& values, const std::vector<Offset>& offsets, std::size_t row)
 {
   return { values.data() + offsets[row], values.data() + offsets[row + 1] };
 }

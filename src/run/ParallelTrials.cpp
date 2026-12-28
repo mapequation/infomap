@@ -33,6 +33,14 @@
 
 namespace infomap {
 
+// It is made when the thread gets its first trial, and has the leaf nodes from then on
+struct RunSession::TrialWorker {
+  TrialWorker(const Config& config, RunControl& control) : search(config, control) {}
+
+  PartitionSearch search;
+  bool haveLeafNetwork = false;
+};
+
 // The error of the first trial that failed. No exception may leave a parallel region, so it is
 // kept here and thrown when the workers are done.
 class RunSession::FirstError {
@@ -135,9 +143,7 @@ RunResult RunSession::runParallelTrials()
 #ifdef _OPENMP
     m_control.recordTeamSize(static_cast<unsigned int>(omp_get_num_threads()));
 #endif
-    // Of this thread, made when it gets its first trial
-    std::unique_ptr<PartitionSearch> worker;
-    bool haveLeafNetwork = false;
+    std::unique_ptr<TrialWorker> worker;
 #ifdef _OPENMP
 #pragma omp for schedule(dynamic, 1)
 #endif
@@ -146,11 +152,11 @@ RunResult RunSession::runParallelTrials()
       try {
         if (worker == nullptr)
           worker = makeTrialWorker();
-        runParallelTrial(*worker, haveLeafNetwork, trialIndex, best);
-        haveLeafNetwork = true;
+        runParallelTrial(*worker, trialIndex, best);
       } catch (...) {
         // The trial may have left the tree half made, so the next one makes the network again
-        haveLeafNetwork = false;
+        if (worker != nullptr)
+          worker->haveLeafNetwork = false;
         firstError.record(trialIndex);
       }
     }
@@ -167,7 +173,7 @@ RunResult RunSession::runParallelTrials()
   return result;
 }
 
-std::unique_ptr<PartitionSearch> RunSession::makeTrialWorker() const
+std::unique_ptr<RunSession::TrialWorker> RunSession::makeTrialWorker() const
 {
   faultinjection::inject(faultinjection::Site::ParallelTrialWorkerSetup);
 
@@ -176,13 +182,14 @@ std::unique_ptr<PartitionSearch> RunSession::makeTrialWorker() const
   config.parallelTrials = false;
   config.innerParallelization = false;
 
-  auto worker = std::make_unique<PartitionSearch>(config, m_control);
-  worker->setFlowSumsToOne(m_flowSumsToOne);
+  auto worker = std::make_unique<TrialWorker>(config, m_control);
+  worker->search.setFlowSumsToOne(m_flowSumsToOne);
   return worker;
 }
 
-void RunSession::runParallelTrial(PartitionSearch& search, bool haveLeafNetwork, unsigned int trialIndex, BestOfParallelTrials& best)
+void RunSession::runParallelTrial(TrialWorker& worker, unsigned int trialIndex, BestOfParallelTrials& best)
 {
+  PartitionSearch& search = worker.search;
   Log::ScopedMute muteWorkerLogs;
   seedTrial(search, trialIndex);
   int threadNumber = 0;
@@ -191,10 +198,11 @@ void RunSession::runParallelTrial(PartitionSearch& search, bool haveLeafNetwork,
 #endif
   Stopwatch timer(true);
 
-  if (haveLeafNetwork) {
+  if (worker.haveLeafNetwork) {
     search.reset();
   } else {
     search.initNetwork(m_network);
+    worker.haveLeafNetwork = true;
   }
   initTrialPartition(search);
   searchPartition(search);

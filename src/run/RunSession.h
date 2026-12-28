@@ -102,9 +102,12 @@ private:
   void logTrialResult(unsigned int trialIndex, double seconds) const;
   void keepBestTrial(unsigned int trialIndex, RunResult& result);
 
+  // The search of a thread that runs trials
+  struct TrialWorker;
+
   RunResult runParallelTrials();
-  std::unique_ptr<PartitionSearch> makeTrialWorker() const;
-  void runParallelTrial(PartitionSearch& search, bool haveLeafNetwork, unsigned int trialIndex, BestOfParallelTrials& best);
+  std::unique_ptr<TrialWorker> makeTrialWorker() const;
+  void runParallelTrial(TrialWorker& worker, unsigned int trialIndex, BestOfParallelTrials& best);
   void writeParallelTrial(PartitionSearch& search, unsigned int trialIndex);
 
   PartitionSearch& m_search;
