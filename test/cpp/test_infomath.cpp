@@ -10,6 +10,8 @@
 
 using infomap::infomath::DoublePair;
 using infomap::infomath::linlog;
+using infomap::infomath::log2LowerBound;
+using infomap::infomath::log2UpperBound;
 using infomap::infomath::plogp;
 using infomap::infomath::plogpGrowthLowerBound;
 using infomap::infomath::plogpGrowthUpperBound;
@@ -157,6 +159,19 @@ TEST_CASE("The bounds of the growth of plogp enclose it [fast][core][utils]")
         CHECK(plogpGrowthLowerBound(x, plogp(x), h) == doctest::Approx(growth).epsilon(1e-6));
         CHECK(plogpGrowthUpperBound(x, plogp(x), h) == doctest::Approx(growth).epsilon(1e-6));
       }
+    }
+  }
+}
+
+TEST_CASE("The bounds of log2 from the bits of a number enclose it [fast][core][utils]")
+{
+  for (int exponent : { -300, -20, -1, 0, 1 }) {
+    for (int step = 0; step < 64; ++step) {
+      const double x = std::ldexp(1.0 + step / 64.0, exponent);
+      CAPTURE(x);
+      CHECK(log2LowerBound(x) <= std::log2(x));
+      CHECK(log2UpperBound(x) >= std::log2(x));
+      CHECK(log2UpperBound(x) - log2LowerBound(x) < 0.0861);
     }
   }
 }

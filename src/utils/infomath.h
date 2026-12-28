@@ -11,7 +11,9 @@
 #define INFOMATH_H_
 
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
+#include <cstring>
 
 #if defined(__GNUC__) || defined(__clang__)
 #define INFOMAP_HOT __attribute__((hot))
@@ -101,6 +103,19 @@ namespace infomath {
     const T divisor = 6.0 * x + 2.0 * h;
     return h * (plogpX * divisor + log2e * x * (6.0 * x + 5.0 * h)) / nonZeroDivisor(x * divisor);
   }
+
+  // Bounds of log2(x) for x > 0 that only read its bits. With x = 2^e m and 1 <= m < 2, log2(m)
+  // lies between m - 1 and m - 1 + 0.08608, and the bits of x, as an integer, are
+  // e + 1023 + m - 1 in units of 2^-52.
+  INFOMAP_ALWAYS_INLINE inline double log2LowerBound(double x)
+  {
+    constexpr double unit = 1.0 / 4503599627370496.0; // 2^-52
+    std::int64_t bits = 0;
+    std::memcpy(&bits, &x, sizeof(bits));
+    return static_cast<double>(bits) * unit - 1023.0;
+  }
+
+  INFOMAP_ALWAYS_INLINE inline double log2UpperBound(double x) { return log2LowerBound(x) + 0.08608; }
 
 #if defined(INFOMAP_AVX2_LOG)
   // Inlined SIMD log2 for four doubles via AVX2 + FMA. Same atanh-style series and
