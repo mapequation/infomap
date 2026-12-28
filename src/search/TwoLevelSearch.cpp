@@ -151,8 +151,16 @@ void TwoLevelSearch::scoreTopModules()
     for (InfoNode& module : m_search.root())
       module.codelength = m_search.calcCodelength(module);
   } else {
-    for (auto it = m_search.root().begin_tree(); !it.isEnd(); ++it)
-      it->index = it.moduleIndex();
+    // Number the leaf modules, which can lie at different depths
+    unsigned int moduleIndex = 0;
+    for (InfoNode& module : m_search.root().modules()) {
+      module.index = moduleIndex;
+      if (!module.isLeafModule())
+        continue;
+      for (InfoNode& node : module)
+        node.index = moduleIndex;
+      ++moduleIndex;
+    }
     m_search.calcCodelengthOnTree(m_search.root(), false);
   }
   m_search.root().codelength = m_search.getIndexCodelength();
@@ -303,10 +311,9 @@ void TwoLevelSearch::moveLeafNodesToTopModules()
   }
 
   // Put leaf modules in existing modules
-  std::vector<unsigned int> modules(m_search.numLeafNodes());
-  for (unsigned int i = 0; i < m_search.numLeafNodes(); ++i) {
-    modules[i] = m_search.leafNodes()[i]->parent()->index;
-  }
+  const auto& leafNodes = m_search.leafNodes();
+  std::vector<unsigned int> modules(leafNodes.size());
+  std::transform(leafNodes.begin(), leafNodes.end(), modules.begin(), [](const InfoNode* leaf) { return leaf->parent()->index; });
   m_search.initPartitionFrom(modules, moduleFlow);
 }
 
@@ -336,8 +343,7 @@ unsigned int TwoLevelSearch::fineTune()
   // Continue to optimize from there to tune leaf nodes
   std::vector<unsigned int> modules(m_search.numLeafNodes());
   const auto readModules = [&]() {
-    for (unsigned int i = 0; i < m_search.numLeafNodes(); ++i)
-      modules[i] = m_search.leafNodes()[i]->index;
+    std::transform(m_search.leafNodes().begin(), m_search.leafNodes().end(), modules.begin(), [](const InfoNode* leaf) { return leaf->index; });
   };
   readModules();
   leaveOutSettledLeafs(modules);
@@ -365,7 +371,7 @@ void TwoLevelSearch::leaveOutSettledLeafs(const std::vector<unsigned int>& modul
     return;
   const auto sameModules = m_fineTuned.modules.findSameModules(modules);
   const auto isChanged = [&](unsigned int module) { return sameModules[module] == ModuleSnapshot::none(); };
-  const auto isBesideChanged = [&](InfoNode::edge_iterator_wrapper edges) {
+  const auto isBesideChanged = [&](EdgeRange edges) {
     return std::any_of(edges.begin(), edges.end(), [&](const InfoEdge& e) { return isChanged(e.neighbour->index); });
   };
   PartitionSearch::EdgeScratch edgeScratch;
@@ -478,9 +484,9 @@ unsigned int TwoLevelSearch::mergeSuperModules()
 
   // Apply the kept merges to a fresh partition, so that the codelength terms carry no
   // rounding from the merges that were tried and undone.
+  const auto& network = m_search.activeNetwork();
   std::vector<unsigned int> modules(numModules);
-  for (unsigned int i = 0; i < numModules; ++i)
-    modules[i] = m_search.activeNetwork()[i]->index;
+  std::transform(network.begin(), network.end(), modules.begin(), [](const InfoNode* module) { return module->index; });
   m_search.initPartitionFrom(modules);
   m_search.consolidateModules(true);
   checkInvariants(m_search, "merging super modules");

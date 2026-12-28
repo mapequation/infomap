@@ -16,6 +16,7 @@
 #include "../utils/format.h"
 
 #include <cmath>
+#include <numeric>
 
 namespace infomap {
 
@@ -60,9 +61,8 @@ namespace {
   // its own: it has to take steps along links or teleport into some node.
   void checkWalk(const Network& network)
   {
-    double sumTeleportWeight = 0.0;
-    for (const auto& nodeIt : network.nodes())
-      sumTeleportWeight += nodeIt.second.teleportWeight;
+    const auto& nodes = network.nodes();
+    const double sumTeleportWeight = std::accumulate(nodes.begin(), nodes.end(), 0.0, [](double sum, const auto& node) { return sum + node.second.teleportWeight; });
     const bool takesSteps = !(network.sumLinkFlow() <= 0 && sumTeleportWeight <= 0);
     if (takesSteps)
       return;
@@ -135,7 +135,8 @@ void checkFlow(double sumNodeFlow, const std::vector<InfoNode*>& leafNodes, cons
 // much even when the flow of every leaf is sound.
 void checkNoNegativeModuleFlow(InfoNode& root, double rateScale)
 {
-  for (auto it = root.begin_modules(); !it.isEnd(); ++it) {
+  const auto modules = root.modules();
+  for (auto it = modules.begin(); it != modules.end(); ++it) {
     const InfoNode& module = *it;
     const char* quantity = negativeFlowQuantity(module.data, rateScale);
     if (quantity == nullptr)

@@ -41,7 +41,7 @@ template <typename Objective>
 class OptimizerFor final : public Optimizer {
   // The flow between a node and a module, with what else the objective needs to price a move
   using Delta = typename Objective::DeltaFlowDataType;
-  using Edges = InfoNode::edge_iterator_wrapper;
+  using Edges = EdgeRange;
 
 public:
   OptimizerFor(PartitionSearch& search, const Config& objectiveConfig) : m_search(search) { m_objective.init(objectiveConfig); }

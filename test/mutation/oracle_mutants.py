@@ -75,8 +75,8 @@ MUTANTS = [
     Mutant(
         "M1",
         MAPEQ_BASE,
-        "  }\n  indexLength -= infomath::plogp(parentExit / totalParentFlow);\n",
-        "  }\n",
+        "(node.data.flow / totalParentFlow); });\n  indexLength -= infomath::plogp(parentExit / totalParentFlow);\n",
+        "(node.data.flow / totalParentFlow); });\n",
         "leaf module codebook: drop the exit codeword",
     ),
     Mutant(
@@ -110,8 +110,8 @@ MUTANTS = [
     Mutant(
         "M6",
         MAPEQ_BASE,
-        "    nodeFlow_log_nodeFlow += infomath::plogp(node.data.flow);\n",
-        "    nodeFlow_log_nodeFlow += infomath::plogp(node.data.enterFlow);\n",
+        "return sum + infomath::plogp(node.data.flow); }",
+        "return sum + infomath::plogp(node.data.enterFlow); }",
         "leaf entropy term: enter flow instead of node flow",
     ),
     Mutant(
@@ -125,8 +125,8 @@ MUTANTS = [
     Mutant(
         "Mem1",
         MEM,
-        "  }\n  indexLength -= infomath::plogp(parentExit / totalParentFlow);\n",
-        "  }\n",
+        "(node.sumFlowFromM2Node / totalParentFlow); });\n  indexLength -= infomath::plogp(parentExit / totalParentFlow);\n",
+        "(node.sumFlowFromM2Node / totalParentFlow); });\n",
         "leaf module codebook: drop the exit codeword",
     ),
     Mutant(
@@ -190,8 +190,8 @@ MUTANTS = [
     Mutant(
         "F3",
         FLOW_DIRECTED,
-        "        const auto teleportationFlow = alpha + beta * danglingRank;\n        for (unsigned int i = 0; i < data.numNodes; ++i) {",
-        "        const auto teleportationFlow = alpha + danglingRank;\n        for (unsigned int i = 0; i < data.numNodes; ++i) {",
+        "        const auto teleportationFlow = alpha + beta * danglingRank;\n",
+        "        const auto teleportationFlow = alpha + danglingRank;\n",
         "directed PageRank: dangling flow teleports without beta",
     ),
     Mutant(

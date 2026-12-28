@@ -12,6 +12,7 @@
 #include "FlowLinks.h"
 #include "../network/StateNetwork.h"
 #include "../config/Config.h"
+#include <algorithm>
 #include <numeric>
 
 namespace infomap {
@@ -53,9 +54,7 @@ namespace flow {
 
         // Flow from teleportation
         const auto teleportationFlow = alpha + beta * danglingRank;
-        for (unsigned int i = 0; i < data.numNodes; ++i) {
-          nodeFlowTmp[i] = teleportationFlow * data.nodeTeleportWeights[i];
-        }
+        std::transform(data.nodeTeleportWeights.begin(), data.nodeTeleportWeights.end(), nodeFlowTmp.begin(), [&](double weight) { return teleportationFlow * weight; });
 
         // Flow from links
         addStep(data.nodeFlow, beta, nodeFlowTmp);

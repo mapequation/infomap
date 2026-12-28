@@ -148,7 +148,7 @@ RunResult RunSession::findBestPartition()
   warnAboutLayerwiseStartNotApplied(m_config, m_search.haveVirtualLeafEdges(), haveInitialPartition());
   m_record.identities.clusterData = m_clusterData.identity();
 
-  Console::detail(2, m_config.haveMemory() ? "run Infomap with memory" : "run Infomap");
+  Console::detail(2, "run Infomap{}", m_config.haveMemory() ? " with memory" : "");
   m_threads.print(m_config, m_numTrialWorkers);
 
   RunResult result;

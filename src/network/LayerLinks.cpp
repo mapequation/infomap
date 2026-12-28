@@ -68,7 +68,7 @@ bool LayerLinks::add(unsigned int sourceId, unsigned int targetId, double weight
 void LayerLinks::reopen()
 {
   for (unsigned int s = 0; s < numNodes(); ++s) {
-    for (unsigned int e = m_rows.rowBegin(s); e < m_rows.rowEnd(s); ++e)
+    for (const auto e : m_rows.row(s))
       m_added.push_back({ m_nodeIds[s], m_nodeIds[m_rows.target(e)], m_rows.weight(e) });
   }
   m_rows.clear();
@@ -109,7 +109,7 @@ LayerLinks LayerLinks::withOppositeLinks() const
   std::vector<InLink> inLinks(m_rows.numLinks());
   std::vector<unsigned int> next(inOffsets.begin(), inOffsets.end() - 1);
   for (unsigned int s = 0; s < numNodes(); ++s) {
-    for (unsigned int e = m_rows.rowBegin(s); e < m_rows.rowEnd(s); ++e) {
+    for (const auto e : m_rows.row(s)) {
       const unsigned int t = m_rows.target(e);
       inLinks[next[t]++] = { s, m_rows.weight(e) };
       if (t != s)
@@ -120,20 +120,24 @@ LayerLinks LayerLinks::withOppositeLinks() const
   // Merge the two sorted rows of each node
   result.m_rows.start(numNodes(), 2 * static_cast<std::size_t>(m_rows.numLinks()));
   for (unsigned int s = 0; s < numNodes(); ++s) {
-    unsigned int out = m_rows.rowBegin(s);
-    unsigned int in = inOffsets[s];
-    const unsigned int outEnd = m_rows.rowEnd(s);
-    const unsigned int inEnd = inOffsets[s + 1];
-    while (out < outEnd || in < inEnd) {
-      const bool takeOut = out < outEnd && (in == inEnd || m_rows.target(out) <= inLinks[in].source);
-      const bool takeIn = in < inEnd && (out == outEnd || inLinks[in].source <= m_rows.target(out));
-      const unsigned int target = takeOut ? m_rows.target(out) : inLinks[in].source;
-      double weight = takeOut ? m_rows.weight(out) : inLinks[in].weight;
+    const auto outLinks = m_rows.row(s);
+    const auto oppositeLinks = rowOf(inLinks, inOffsets, s);
+    auto out = outLinks.begin();
+    auto in = oppositeLinks.begin();
+    const auto outEnd = outLinks.end();
+    const auto inEnd = oppositeLinks.end();
+    while (out != outEnd || in != inEnd) {
+      const bool takeOut = out != outEnd && (in == inEnd || m_rows.target(*out) <= in->source);
+      const bool takeIn = in != inEnd && (out == outEnd || in->source <= m_rows.target(*out));
+      const unsigned int target = takeOut ? m_rows.target(*out) : in->source;
+      double weight = takeOut ? m_rows.weight(*out) : in->weight;
       if (takeOut && takeIn && target != s)
-        weight += inLinks[in].weight;
+        weight += in->weight;
       result.m_rows.add(s, target, weight);
-      out += takeOut ? 1 : 0;
-      in += takeIn ? 1 : 0;
+      if (takeOut)
+        ++out;
+      if (takeIn)
+        ++in;
     }
   }
   result.m_rows.endRows();
@@ -148,8 +152,8 @@ unsigned int LayerLinks::find(unsigned int physicalId) const
 
 bool LayerLinks::hasLink(unsigned int source, unsigned int target) const
 {
-  const auto targets = m_rows.targets().begin();
-  return std::binary_search(targets + m_rows.rowBegin(source), targets + m_rows.rowEnd(source), target);
+  const auto targets = m_rows.targetsOf(source);
+  return std::binary_search(targets.begin(), targets.end(), target);
 }
 
 } // namespace infomap

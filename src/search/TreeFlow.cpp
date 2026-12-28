@@ -68,7 +68,8 @@ namespace {
   {
     for (InfoNode& module : search.root().modules())
       module.data = {};
-    for (auto it = search.root().begin_post_depth_first(); !it.isEnd(); ++it) {
+    const auto nodes = search.root().postOrder();
+    for (auto it = nodes.begin(); it != nodes.end(); ++it) {
       InfoNode& node = *it;
       if (!node.isRoot()) {
         node.parent()->data.flow += node.data.flow;

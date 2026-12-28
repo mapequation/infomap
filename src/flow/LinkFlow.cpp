@@ -109,9 +109,8 @@ namespace flow {
         Log() << "\n";
         Console::warn(0, "Node flow sums to {:g}, normalizing.", sumFlow);
       }
-      for (unsigned int i = 0; i < data.numNodes; ++i) {
-        data.nodeFlow[i] /= sumFlow;
-      }
+      for (double& flow : data.nodeFlow)
+        flow /= sumFlow;
     }
   }
 

@@ -85,10 +85,9 @@ namespace {
 
   void refuseToOverwriteOutput(const std::vector<PlannedFile>& files)
   {
-    for (const auto& file : files) {
-      if (pathExists(file.path))
-        throw InfomapError(ExitCode::OutputError, fmt::format(FMT_STRING("Output file already exists: '{}'"), file.path));
-    }
+    const auto existing = std::find_if(files.begin(), files.end(), [](const PlannedFile& file) { return pathExists(file.path); });
+    if (existing != files.end())
+      throw InfomapError(ExitCode::OutputError, fmt::format(FMT_STRING("Output file already exists: '{}'"), existing->path));
   }
 
 } // namespace

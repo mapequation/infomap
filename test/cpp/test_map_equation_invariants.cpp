@@ -363,10 +363,8 @@ TEST_CASE("Entropy correction charges every codebook of a deep tree (repro #1176
 
       // The per-level table reads the node terms; the module-count term belongs to no node.
       double sumOfNodeTerms = im.m_search.calcTreeCodelengthCost(im.numTopModules());
-      for (const auto& node : im.root().infomapTree()) {
-        if (!node.isLeaf())
-          sumOfNodeTerms += node.codelength;
-      }
+      for (const InfoNode& module : im.root().modules())
+        sumOfNodeTerms += module.codelength;
       const double reported = im.codelength();
       const double recomputed = im.m_search.calcCodelengthOnTree(im.root(), true);
       INFO(input.first << " " << input.second << " seed " << seed << ": " << im.numLevels() << " levels, " << im.numTopModules() << " top modules");
@@ -758,9 +756,9 @@ void checkOptionHasNoEffect(const std::string& option, const std::string& flags,
     CHECK(recorded.getOneLevelCodelength() == unrecorded.getOneLevelCodelength());
     std::vector<std::pair<double, double>> recordedModules;
     std::vector<std::pair<double, double>> unrecordedModules;
-    for (auto& node : recorded.root().infomapTree())
+    for (const InfoNode& node : recorded.root().postOrder())
       recordedModules.emplace_back(node.data.enterFlow, node.data.exitFlow);
-    for (auto& node : unrecorded.root().infomapTree())
+    for (const InfoNode& node : unrecorded.root().postOrder())
       unrecordedModules.emplace_back(node.data.enterFlow, node.data.exitFlow);
     CHECK(recordedModules == unrecordedModules);
   }
@@ -841,8 +839,8 @@ TEST_CASE("--regularized under outdirdir balances module flow in the finished tr
     } catch (const InfomapError&) {
       return false; // the invariants, in builds that have them
     }
-    for (auto& node : im.root().infomapTree()) {
-      if (node.isLeaf() || node.isRoot())
+    for (const InfoNode& node : im.root().modules()) {
+      if (node.isRoot())
         continue;
       double sumEnter = 0.0;
       double sumExit = 0.0;
@@ -949,9 +947,9 @@ TEST_CASE("--multilayer-relax-to-self has no effect on state networks (#1191) [f
     CHECK(relaxed.codelength() == plain.codelength());
     std::vector<std::pair<double, double>> relaxedModules;
     std::vector<std::pair<double, double>> plainModules;
-    for (auto& node : relaxed.root().infomapTree())
+    for (const InfoNode& node : relaxed.root().postOrder())
       relaxedModules.emplace_back(node.data.enterFlow, node.data.exitFlow);
-    for (auto& node : plain.root().infomapTree())
+    for (const InfoNode& node : plain.root().postOrder())
       plainModules.emplace_back(node.data.enterFlow, node.data.exitFlow);
     CHECK(relaxedModules == plainModules);
   }

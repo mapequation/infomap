@@ -254,7 +254,7 @@ void StateLinks::makeEditable()
       continue;
     auto& outLinks = m_editable.emplace_hint(m_editable.end(), m_nodeIds[s], OutLinks())->second;
     double outWeight = 0.0;
-    for (unsigned int e = m_rows.rowBegin(s); e < m_rows.rowEnd(s); ++e) {
+    for (const auto e : m_rows.row(s)) {
       outLinks.insert(outLinks.end(), { m_nodeIds[m_rows.target(e)], { m_rows.weight(e), m_rows.flow(e) } });
       outWeight += m_rows.weight(e);
     }

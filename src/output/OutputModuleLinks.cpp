@@ -33,30 +33,27 @@ namespace {
 
   class ModulePositions {
   public:
-    const ModulePosition& at(InfoNode* module)
+    const ModulePosition& at(const InfoNode* module)
     {
       const auto known = m_positions.find(module);
       if (known != m_positions.end())
         return known->second;
 
-      auto parentIt = InfomapParentIterator(module);
-      ++parentIt;
-      if (parentIt.isEnd()) {
+      if (module->isRoot()) {
         auto& root = m_positions[module];
         root.module = module;
         return root;
       }
 
       // Number all the siblings in one walk.
-      const auto& parent = at(parentIt.current());
-      const InfoNode* sibling = module;
-      while (sibling->previous() != nullptr)
-        sibling = sibling->previous();
-      for (unsigned int index = 0; sibling != nullptr; sibling = sibling->next(), ++index) {
-        auto& position = m_positions[sibling];
+      const InfoNode& parentModule = *module->parent();
+      const auto& parent = at(&parentModule);
+      unsigned int index = 0;
+      for (const InfoNode& sibling : parentModule) {
+        auto& position = m_positions[&sibling];
         position.parent = &parent;
-        position.module = sibling;
-        position.childIndex = index;
+        position.module = &sibling;
+        position.childIndex = index++;
         position.depth = parent.depth + 1;
       }
       return m_positions.at(module);

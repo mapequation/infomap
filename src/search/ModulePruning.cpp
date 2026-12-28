@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <numeric>
 #include <queue>
 #include <stdexcept>
 #include <unordered_map>
@@ -144,10 +145,7 @@ namespace {
     // Of the index codebook of a module
     static double calcCodewordUse(const InfoNode& module)
     {
-      double use = module.data.exitFlow;
-      for (const InfoNode& child : module)
-        use += child.data.enterFlow;
-      return use;
+      return std::accumulate(module.begin(), module.end(), module.data.exitFlow, [](double use, const InfoNode& child) { return use + child.data.enterFlow; });
     }
 
     // Has to be smaller than minimumCodelengthImprovement (1e-10 by default). Many modules

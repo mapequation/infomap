@@ -39,7 +39,7 @@ namespace flow {
       for (unsigned int srcIdx = 0; srcIdx < network.numNodes(); ++srcIdx) {
         const bool isFeatureNode = network.isBipartite() && network.nodeId(srcIdx) >= network.bipartiteStartId();
         auto& flowIndex = isFeatureNode ? featureLinkIndex : linkIndex;
-        for (unsigned int e = links.rowBegin(srcIdx); e < links.rowEnd(srcIdx); ++e) {
+        for (const auto e : links.row(srcIdx)) {
           const double flow = data.flowLinks[flowIndex++].flow;
           network.setLinkFlow(e, flow);
           sumLinkFlow += flow;
@@ -73,7 +73,7 @@ namespace flow {
 
           // Remove self-link flow
           unsigned int norm = config.isUndirectedFlow() ? 2 : 1;
-          for (unsigned int e = links.rowBegin(srcIdx); e < links.rowEnd(srcIdx); ++e) {
+          for (const auto e : links.row(srcIdx)) {
             if (links.target(e) == srcIdx) { // self-link: target index == source index
               node.enterFlow -= links.flow(e) / norm;
               node.exitFlow -= links.flow(e) / norm;
@@ -110,7 +110,7 @@ namespace flow {
           data.exitFlow[sourceIndex] += alpha * node.flow * (1.0 - node.teleportWeight);
           data.enterFlow[sourceIndex] += (alpha * (1.0 - node.flow) + (1 - alpha) * (sumDanglingFlow - danglingFlow)) * node.teleportWeight;
         }
-        for (unsigned int e = links.rowBegin(srcIdx); e < links.rowEnd(srcIdx); ++e) {
+        for (const auto e : links.row(srcIdx)) {
           const auto targetIndex = data.nodeIndices[links.target(e)];
           data.exitFlow[sourceIndex] += links.flow(e);
           data.enterFlow[targetIndex] += links.flow(e);
@@ -138,7 +138,7 @@ namespace flow {
         const auto sourceIndex = data.nodeIndices[srcIdx];
         data.exitFlow[sourceIndex] += node.teleFlow * (1.0 - node.teleportWeight);
         data.enterFlow[sourceIndex] += (sumTeleFlow - node.teleFlow) * node.teleportWeight;
-        for (unsigned int e = links.rowBegin(srcIdx); e < links.rowEnd(srcIdx); ++e) {
+        for (const auto e : links.row(srcIdx)) {
           if (links.target(e) == srcIdx)
             continue;
           const auto targetIndex = data.nodeIndices[links.target(e)];

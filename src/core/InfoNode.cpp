@@ -139,8 +139,8 @@ void NodeEdges::reserve(unsigned int numOutEdges, unsigned int numInEdges)
   larger.m_inCapacity = std::max<unsigned int>(numInEdges, m_inCapacity);
   larger.m_block = new InfoEdge[static_cast<std::size_t>(larger.m_outCapacity) + larger.m_inCapacity];
   larger.m_ownsBlock = 1;
-  std::copy(beginOut(), endOut(), larger.beginOut());
-  std::copy(beginIn(), endIn(), larger.beginIn());
+  std::copy(out().begin(), out().end(), larger.out().begin());
+  std::copy(in().begin(), in().end(), larger.in().begin());
   larger.m_outDegree = m_outDegree;
   larger.m_inDegree = m_inDegree;
   swap(larger);
@@ -254,7 +254,7 @@ std::vector<NodePtr> InfoNode::takeChildren()
 {
   std::vector<NodePtr> nodes;
   nodes.reserve(childDegree());
-  for (InfoNode& child : children())
+  for (InfoNode& child : *this)
     nodes.emplace_back(&child);
   m_children.release();
   return nodes;
@@ -329,7 +329,7 @@ void InfoNode::removeModulesOf(const std::vector<InfoNode*>& leafNodes)
 
 LiftedModule InfoNode::liftChildrenIntoParent() noexcept
 {
-  for (InfoNode& child : children())
+  for (InfoNode& child : *this)
     child.m_parent = m_parent;
   InfoNode* first = firstChild();
   InfoNode* last = lastChild();
@@ -387,17 +387,14 @@ void InfoNode::initClean() noexcept
 void InfoNode::sortChildrenOnFlow(bool recurse) noexcept
 {
   const auto hasMoreFlow = [](const InfoNode& a, const InfoNode& b) { return a.data.flow > b.data.flow; };
-  bool isSorted = true;
-  for (const InfoNode& child : children())
-    isSorted = isSorted && (child.m_previous == nullptr || !hasMoreFlow(child, *child.m_previous));
-  if (!isSorted) {
+  if (!std::is_sorted(begin(), end(), hasMoreFlow)) {
     auto nodes = takeChildren();
     std::sort(nodes.begin(), nodes.end(), [&](const NodePtr& a, const NodePtr& b) { return hasMoreFlow(*a, *b); });
     for (NodePtr& node : nodes)
       addChild(std::move(node));
   }
   if (recurse) {
-    for (InfoNode& child : children())
+    for (InfoNode& child : *this)
       child.sortChildrenOnFlow(recurse);
   }
 }

@@ -122,9 +122,8 @@ void CsrLinks::release()
 
 std::size_t CsrLinks::find(unsigned int source, unsigned int target) const
 {
-  const auto first = m_targets.begin() + rowBegin(source);
-  const auto last = m_targets.begin() + rowEnd(source);
-  return static_cast<std::size_t>(std::lower_bound(first, last, target) - m_targets.begin());
+  const auto targets = targetsOf(source);
+  return static_cast<std::size_t>(std::lower_bound(targets.begin(), targets.end(), target) - m_targets.data());
 }
 
 void CsrLinks::sumOppositeLinks()
@@ -189,7 +188,7 @@ void CsrLinks::restoreOppositeLinks()
   auto summed = m_summedLinks.cbegin();
   const auto summedEnd = m_summedLinks.cend();
   for (unsigned int s = 0; s < numNodes; ++s) {
-    for (unsigned int e = rowBegin(s); e < rowEnd(s); ++e) {
+    for (const auto e : row(s)) {
       for (; summed != summedEnd && summed->source == s && summed->target < m_targets[e]; ++summed)
         entered.add(s, summed->target, summed->weight);
       entered.add(s, m_targets[e], m_weights[e]);

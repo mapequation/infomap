@@ -12,6 +12,7 @@
 
 #include "LayerLinks.h"
 #include "RelaxLimits.h"
+#include "../utils/Range.h"
 
 #include <map>
 #include <vector>
@@ -77,13 +78,12 @@ private:
     const LayerLinks* links;
   };
 
-  // The links from a node, as a range of positions in the rows of its layer
+  // The links from a node
   struct OutLinks {
     const LayerLinks* layer = nullptr;
-    unsigned int begin = 0;
-    unsigned int end = 0;
+    IndexRange positions = { IndexIterator(), IndexIterator() }; // In the rows of the layer
 
-    bool empty() const { return begin == end; }
+    bool empty() const { return positions.empty(); }
     unsigned int targetId(unsigned int link) const { return layer->nodeId(layer->rows().target(link)); }
     double weight(unsigned int link) const { return layer->rows().weight(link); }
   };

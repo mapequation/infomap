@@ -70,10 +70,10 @@ public:
   {
     std::size_t pos = 0;
     do {
-      for (; pos < m_data.size(); ++pos) {
-        if (!text::isBlank(m_data[pos]))
-          return m_data[pos];
-      }
+      const auto next = std::find_if_not(m_data.begin() + static_cast<std::ptrdiff_t>(pos), m_data.end(), [](char c) { return text::isBlank(c); });
+      if (next != m_data.end())
+        return *next;
+      pos = m_data.size();
     } while (load(true));
     return 0;
   }

@@ -18,8 +18,8 @@ std::map<std::pair<unsigned int, unsigned int>, double> asMap(const LayerLinks& 
   std::map<std::pair<unsigned int, unsigned int>, double> map;
   for (unsigned int s = 0; s < links.numNodes(); ++s) {
     double outWeight = 0.0;
-    for (unsigned int e = links.rows().rowBegin(s); e < links.rows().rowEnd(s); ++e) {
-      if (e > links.rows().rowBegin(s))
+    for (const auto e : links.rows().row(s)) {
+      if (e != *links.rows().row(s).begin())
         CHECK(links.rows().target(e - 1) < links.rows().target(e));
       map[{ links.nodeId(s), links.nodeId(links.rows().target(e)) }] = links.rows().weight(e);
       outWeight += links.rows().weight(e);

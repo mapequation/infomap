@@ -86,10 +86,11 @@ namespace {
   {
     ModulesToSearch bottom;
     bottom.level = 0;
-    for (auto it = root.begin_modules(); !it.isEnd(); ++it) {
+    const auto modules = root.modules();
+    for (auto it = modules.begin(); it != modules.end(); ++it) {
       if (!it->isLeafModule())
         continue;
-      bottom.modules.push_back(it.current());
+      bottom.modules.push_back(&*it);
       bottom.flow += it->data.flow;
       bottom.codelength += it->codelength;
       bottom.level = std::max(bottom.level, it.depth());
@@ -116,7 +117,7 @@ namespace {
     // The last coarse-tuning searched the module too. If it kept the nodes together, so would this.
     const unsigned int subModule = module.firstChild()->subModule;
     return subModule == InfoNode::noSubModule
-        || std::any_of(module.begin_child(), module.end_child(), [subModule](const InfoNode& child) { return child.subModule != subModule; });
+        || std::any_of(module.begin(), module.end(), [subModule](const InfoNode& child) { return child.subModule != subModule; });
   }
 
   /**

@@ -10,17 +10,22 @@
 #ifndef INFOMAP_ITERATOR_H_
 #define INFOMAP_ITERATOR_H_
 
-#include <vector>
+#include <cstddef>
+#include <iterator>
 #include <map>
 #include <memory>
-#include <cmath>
+#include <vector>
 
 namespace infomap {
 
 class InfoNode;
 
 /**
- * Pre processing depth first iterator
+ * Pre processing depth first iterator, which knows the path to its node and the number of its module
+ *
+ * A default-constructed iterator is the end of any tree, so a standard algorithm takes
+ * im.iterLeafNodes() and InfomapLeafIterator(). A loop can ask for isEnd() instead.
+ *
  * Note:
  * This iterator presupposes that the next pointer of a node can't reach a node with a different parent.
  */
@@ -33,12 +38,21 @@ protected:
   std::vector<unsigned int> m_path; // The tree path to current node (indexing starting from one!)
   unsigned int m_depth = 0;
   // Keeps storage that m_current may point into alive for as long as this position
-  // exists. copy() and operator++(int) return the *base* class by value, so a derived
-  // iterator holding its own nodes is sliced, and the m_current of the slice points into
-  // the storage of the temporary. Anchoring it here means the slice keeps it. Empty for iterators that only point into the engine's own tree.
+  // exists. copy() returns the *base* class by value, so a derived iterator holding its own
+  // nodes is sliced, and the m_current of the slice points into the storage of the temporary.
+  // Anchoring it here means the slice keeps it. Empty for iterators that only point into the
+  // engine's own tree.
   std::shared_ptr<void> m_positionStorage;
 
 public:
+#ifndef SWIG
+  using iterator_category = std::forward_iterator_tag;
+  using value_type = InfoNode;
+  using difference_type = std::ptrdiff_t;
+  using pointer = InfoNode*;
+  using reference = InfoNode&;
+#endif
+
   InfomapIterator() = default;
 
   InfomapIterator(InfoNode* nodePointer, int moduleIndexLevel = -1)
@@ -54,13 +68,10 @@ public:
 
   const InfoNode* current() const noexcept { return m_current; }
 
-  InfoNode& operator*() noexcept { return *m_current; }
+  // As with a pointer, a const iterator can still change its node
+  InfoNode& operator*() const noexcept { return *m_current; }
 
-  const InfoNode& operator*() const noexcept { return *m_current; }
-
-  InfoNode* operator->() noexcept { return m_current; }
-
-  const InfoNode* operator->() const noexcept { return m_current; }
+  InfoNode* operator->() const noexcept { return m_current; }
 
   bool operator==(const InfomapIterator& other) const noexcept { return m_current == other.m_current; }
 
@@ -68,7 +79,7 @@ public:
 
   virtual InfomapIterator& operator++() noexcept;
 
-  virtual InfomapIterator operator++(int) noexcept
+  InfomapIterator operator++(int) noexcept
   {
     InfomapIterator copy(*this);
     ++(*this);
@@ -107,9 +118,9 @@ public:
 
   InfomapModuleIterator(InfoNode* nodePointer, int moduleIndexLevel = -1) : InfomapIterator(nodePointer, moduleIndexLevel) {}
 
-  InfomapIterator& operator++() noexcept override;
+  InfomapModuleIterator& operator++() noexcept override;
 
-  InfomapIterator operator++(int) noexcept override
+  InfomapModuleIterator operator++(int) noexcept
   {
     InfomapModuleIterator copy(*this);
     ++(*this);
@@ -134,9 +145,9 @@ public:
    */
   void init() noexcept;
 
-  InfomapIterator& operator++() noexcept override;
+  InfomapLeafModuleIterator& operator++() noexcept override;
 
-  InfomapIterator operator++(int) noexcept override
+  InfomapLeafModuleIterator operator++(int) noexcept
   {
     InfomapLeafModuleIterator copy(*this);
     ++(*this);
@@ -161,9 +172,9 @@ public:
    */
   void init() noexcept;
 
-  InfomapIterator& operator++() noexcept override;
+  InfomapLeafIterator& operator++() noexcept override;
 
-  InfomapIterator operator++(int) noexcept override
+  InfomapLeafIterator operator++(int) noexcept
   {
     InfomapLeafIterator copy(*this);
     ++(*this);
@@ -182,6 +193,12 @@ public:
  * when leaving the module. The tree will not be modified.
  */
 struct InfomapIteratorPhysical : public InfomapIterator {
+#ifndef SWIG
+  // Not a forward iterator: the physical nodes live no longer than the iterators that made them,
+  // and two walks make nodes of their own
+  using iterator_category = std::input_iterator_tag;
+#endif
+
 protected:
   using PhysNodes = std::map<unsigned int, InfoNode>;
   // Shared, so a copied or sliced position keeps the very nodes it points at and
@@ -212,10 +229,8 @@ public:
   InfomapIteratorPhysical(const InfomapIterator& other) : InfomapIterator(other) {}
 
   InfomapIteratorPhysical(InfomapIteratorPhysical&&) = default;
+  // Also for a move, as operator++ goes back to an iterator that it has kept
   InfomapIteratorPhysical& operator=(const InfomapIteratorPhysical&) = default;
-
-  // Don't allow moving from this iterator as we use the old iterator in operator++
-  InfomapIteratorPhysical& operator=(InfomapIteratorPhysical&&) = delete;
 
   InfomapIteratorPhysical& operator=(const InfomapIterator& other)
   {
@@ -223,9 +238,9 @@ public:
     return *this;
   }
 
-  InfomapIterator& operator++() noexcept override;
+  InfomapIteratorPhysical& operator++() noexcept override;
 
-  InfomapIterator operator++(int) noexcept override
+  InfomapIteratorPhysical operator++(int) noexcept
   {
     InfomapIteratorPhysical copy(*this);
     ++(*this);
@@ -259,17 +274,14 @@ public:
   InfomapLeafIteratorPhysical(InfomapLeafIteratorPhysical&&) = default;
   InfomapLeafIteratorPhysical& operator=(const InfomapLeafIteratorPhysical&) = default;
 
-  // Don't allow moving from this iterator as we use the old iterator in operator++
-  InfomapLeafIteratorPhysical& operator=(InfomapLeafIteratorPhysical&&) = delete;
-
   /**
    * Iterate to first leaf node
    */
   void init() noexcept;
 
-  InfomapIterator& operator++() noexcept override;
+  InfomapLeafIteratorPhysical& operator++() noexcept override;
 
-  InfomapIterator operator++(int) noexcept override
+  InfomapLeafIteratorPhysical operator++(int) noexcept
   {
     InfomapLeafIteratorPhysical copy(*this);
     ++(*this);
@@ -290,6 +302,14 @@ protected:
   InfoNode* m_current = nullptr;
 
 public:
+#ifndef SWIG
+  using iterator_category = std::forward_iterator_tag;
+  using value_type = InfoNode;
+  using difference_type = std::ptrdiff_t;
+  using pointer = InfoNode*;
+  using reference = InfoNode&;
+#endif
+
   InfomapParentIterator() = default;
 
   InfomapParentIterator(InfoNode* nodePointer) : m_current(nodePointer) {}
@@ -298,13 +318,10 @@ public:
 
   const InfoNode* current() const noexcept { return m_current; }
 
-  InfoNode& operator*() noexcept { return *m_current; }
+  // As with a pointer, a const iterator can still change its node
+  InfoNode& operator*() const noexcept { return *m_current; }
 
-  const InfoNode& operator*() const noexcept { return *m_current; }
-
-  InfoNode* operator->() noexcept { return m_current; }
-
-  const InfoNode* operator->() const noexcept { return m_current; }
+  InfoNode* operator->() const noexcept { return m_current; }
 
   bool operator==(const InfomapParentIterator& other) const noexcept { return m_current == other.m_current; }
 

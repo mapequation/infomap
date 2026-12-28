@@ -13,6 +13,7 @@
 #include "../utils/convert.h"
 #include "../utils/format.h"
 
+#include <algorithm>
 #include <iomanip>
 #include <ostream>
 #include <string>
@@ -32,14 +33,8 @@ namespace {
     // which came first: a leaf after a sub-module was recursed into, dereferencing
     // its null firstChild, while a leaf *before* one returned early and dropped every
     // remaining sub-module subtree from the report.
-    unsigned int numLeafChildren = 0;
-    unsigned int numModuleChildren = 0;
-    for (const auto& child : parent) {
-      if (child.isLeaf())
-        ++numLeafChildren;
-      else
-        ++numModuleChildren;
-    }
+    const auto numLeafChildren = static_cast<unsigned int>(std::count_if(parent.begin(), parent.end(), [](const InfoNode& child) { return child.isLeaf(); }));
+    const unsigned int numModuleChildren = parent.childDegree() - numLeafChildren;
 
     if (numLeafChildren > 0) {
       levels[level].numLeafNodes += numLeafChildren;

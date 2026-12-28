@@ -186,11 +186,11 @@ public:
   bool haveVirtualLeafEdges() const noexcept { return m_virtualLeafEdges != nullptr; }
   bool hasVirtualEdges(const InfoNode& node) const noexcept { return m_virtualLeafEdges != nullptr && m_virtualLeafEdges->owns(node); }
   bool searchesWithinLayers() const noexcept { return m_searchesWithinLayers; }
-  InfoNode::edge_iterator_wrapper outEdges(InfoNode& node, EdgeScratch& scratch) const
+  EdgeRange outEdges(InfoNode& node, EdgeScratch& scratch) const
   {
     return hasVirtualEdges(node) ? m_virtualLeafEdges->outEdges(node, scratch, leafEdgeScope()) : node.outEdges();
   }
-  InfoNode::edge_iterator_wrapper inEdges(InfoNode& node, EdgeScratch& scratch) const
+  EdgeRange inEdges(InfoNode& node, EdgeScratch& scratch) const
   {
     return hasVirtualEdges(node) ? m_virtualLeafEdges->inEdges(node, scratch, leafEdgeScope()) : node.inEdges();
   }

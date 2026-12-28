@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 project(infomap LANGUAGES CXX)
 
-# Every target builds as C++14, tests included (see CXX_STANDARD in scripts/build_config.py).
+# Every target but one test builds as C++14 (see CXX_STANDARD in scripts/build_config.py).
 # Without this, a target whose compiler defaults to a newer standard gets no -std flag.
 set(CMAKE_CXX_STANDARD 14)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -277,6 +277,12 @@ if(BUILD_TESTING)
     add_infomap_cpp_test(infomap_cpp_output_view_tests test/cpp/test_output_view.cpp "fast;core;output")
     add_infomap_cpp_test(infomap_cpp_object_pool_tests test/cpp/test_object_pool.cpp "fast;core;memory")
     add_infomap_cpp_test(infomap_cpp_module_tree_tests test/cpp/test_module_tree.cpp "fast;core;memory")
+    add_infomap_cpp_test(infomap_cpp_iterators_tests test/cpp/test_iterators.cpp "fast;core;memory")
+    # Everything else builds as C++14. This holds our iterators to the concepts of C++20.
+    if("cxx_std_20" IN_LIST CMAKE_CXX_COMPILE_FEATURES)
+        add_infomap_cpp_test(infomap_cpp_iterators_cpp20_tests test/cpp/test_iterators_cpp20.cpp "fast;core;memory")
+        set_target_properties(infomap_cpp_iterators_cpp20_tests PROPERTIES CXX_STANDARD 20)
+    endif()
     add_infomap_cpp_test(infomap_cpp_link_queue_tests test/cpp/test_link_queue.cpp "fast;core;memory")
     add_infomap_cpp_test(infomap_cpp_csr_links_tests test/cpp/test_csr_links.cpp "fast;core;memory")
     add_infomap_cpp_test(infomap_cpp_layer_links_tests test/cpp/test_layer_links.cpp "fast;core;multilayer")

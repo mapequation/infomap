@@ -99,7 +99,7 @@ MultilayerExpansion::OutLinks MultilayerExpansion::outLinksOf(const LayerLinks& 
   const unsigned int node = links.find(physId);
   if (node == LayerLinks::noNode)
     return {};
-  return { &links, links.rows().rowBegin(node), links.rows().rowEnd(node) };
+  return { &links, links.rows().row(node) };
 }
 
 double MultilayerExpansion::outWeightOf(const LayerLinks& links, unsigned int physId)
@@ -137,7 +137,7 @@ void MultilayerExpansion::addIntraLayerLinks()
   for (const auto& layer : m_layers) {
     const auto& rows = layer.links->rows();
     for (unsigned int s = 0; s < layer.links->numNodes(); ++s) {
-      for (unsigned int e = rows.rowBegin(s); e < rows.rowEnd(s); ++e)
+      for (const auto e : rows.row(s))
         m_network.addMultilayerLink(layer.id, layer.links->nodeId(s), layer.id, layer.links->nodeId(rows.target(e)), rows.weight(e));
     }
   }
@@ -158,7 +158,7 @@ void MultilayerExpansion::addInterLayerLink(unsigned int sourceLayer, unsigned i
     return;
   }
   const double sumOutWeight = outWeightOf(*target->links, physId);
-  for (unsigned int e = outLinks.begin; e < outLinks.end; ++e) {
+  for (const auto e : outLinks.positions) {
     const unsigned int targetState = m_network.addMultilayerNode(targetLayer, outLinks.targetId(e));
     addLink(sourceState, targetState, sumOutWeight == 0.0 ? 0.0 : weight * outLinks.weight(e) / sumOutWeight);
   }
@@ -216,7 +216,7 @@ void MultilayerExpansion::relaxStateNode(const Layer& layer, unsigned int node)
     double scale = relaxRate / sumOutWeight;
     if (isOwnLayer)
       scale += (1.0 - relaxRate) / layer.links->outWeight(node); // not zero, as there are out-links
-    for (unsigned int e = outLinks.begin; e < outLinks.end; ++e) {
+    for (const auto e : outLinks.positions) {
       const unsigned int targetState = m_network.addMultilayerNode(target.id, outLinks.targetId(e));
       const double weight = scale * outLinks.weight(e);
       if (weight >= minExpandedWeight)
@@ -260,7 +260,7 @@ void MultilayerExpansion::relaxToSimilarLayers(unsigned int physId)
       const Layer& target = *targetIt.first;
       const double scale = &target == &layer ? 1 : targetIt.second * relaxRate / (1.0 - relaxRate) * outWeight / similar.sum;
       const OutLinks outLinks = outLinksOf(*target.links, physId);
-      for (unsigned int e = outLinks.begin; e < outLinks.end; ++e) {
+      for (const auto e : outLinks.positions) {
         // The state node takes its weight, which is where teleportation lands, from the
         // link it is created for. A state node that is only linked to has none.
         const double weight = outLinks.weight(e);
@@ -316,22 +316,24 @@ double MultilayerExpansion::divergence(const OutLinks& links1, double outWeight1
   double entropyOfBoth = 0.0;
 
   // Step through the targets in either row, which are both sorted
-  unsigned int e1 = links1.begin;
-  unsigned int e2 = links2.begin;
-  while (e1 < links1.end || e2 < links2.end) {
-    const bool in1 = e1 < links1.end && (e2 == links2.end || links1.targetId(e1) <= links2.targetId(e2));
-    const bool in2 = e2 < links2.end && (e1 == links1.end || links2.targetId(e2) <= links1.targetId(e1));
+  auto e1 = links1.positions.begin();
+  auto e2 = links2.positions.begin();
+  const auto end1 = links1.positions.end();
+  const auto end2 = links2.positions.end();
+  while (e1 != end1 || e2 != end2) {
+    const bool in1 = e1 != end1 && (e2 == end2 || links1.targetId(*e1) <= links2.targetId(*e2));
+    const bool in2 = e2 != end2 && (e1 == end1 || links2.targetId(*e2) <= links1.targetId(*e1));
     double p = 0.0;
     if (in1) {
-      const double p1 = links1.weight(e1) / outWeight1;
+      const double p1 = links1.weight(*e1) / outWeight1;
       entropy1 -= p1 * std::log2(p1);
-      p += share1 * links1.weight(e1) / outWeight1;
+      p += share1 * links1.weight(*e1) / outWeight1;
       ++e1;
     }
     if (in2) {
-      const double p2 = links2.weight(e2) / outWeight2;
+      const double p2 = links2.weight(*e2) / outWeight2;
       entropy2 -= p2 * std::log2(p2);
-      p += share2 * links2.weight(e2) / outWeight2;
+      p += share2 * links2.weight(*e2) / outWeight2;
       ++e2;
     }
     entropyOfBoth -= p * std::log2(p);
@@ -384,7 +386,7 @@ void MultilayerExpansion::addRegularizedLinks(const Layer& layer, unsigned int p
 {
   const unsigned int sourceState = m_network.addMultilayerNode(layer.id, physId);
   const OutLinks outLinks = outLinksOf(*layer.links, physId);
-  for (unsigned int e = outLinks.begin; e < outLinks.end; ++e) {
+  for (const auto e : outLinks.positions) {
     const unsigned int targetState = m_network.addMultilayerNode(layer.id, outLinks.targetId(e));
     if (outLinks.weight(e) < minExpandedWeight)
       continue;

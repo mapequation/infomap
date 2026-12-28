@@ -14,6 +14,7 @@
 #include "../utils/FaultInjection.h"
 #include "../utils/Log.h"
 #include "../utils/Random.h"
+#include "../utils/Range.h"
 #include "../utils/infomath.h"
 
 #include <algorithm>
@@ -179,8 +180,8 @@ INFOMAP_ALWAYS_INLINE inline void OptimizerFor<Objective>::proposeMove(unsigned 
     const unsigned int module = e.neighbour->index;
     deltaFlow.add(module, Delta(module, 0.0, e.flow));
   }
-  for (unsigned int t = m_randomMoveTargetOffsets[visit]; t < m_randomMoveTargetOffsets[visit + 1]; ++t) {
-    const unsigned int module = network[m_randomMoveTargets[t]]->index;
+  for (const auto target : rowOf(m_randomMoveTargets, m_randomMoveTargetOffsets, visit)) {
+    const unsigned int module = network[target]->index;
     deltaFlow.add(module, Delta(module, 0.0, 0.0));
   }
   Delta& oldModuleDelta = addUnlinkedModules(current, deltaFlow);

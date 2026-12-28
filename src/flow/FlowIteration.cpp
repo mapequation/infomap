@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <array>
 #include <cstddef>
+#include <functional>
 
 namespace infomap {
 namespace flow {
@@ -65,11 +66,8 @@ namespace flow {
       {
         const std::size_t n = g.size();
         m_fPrev.resize(n);
-        m_gPrev.resize(n);
-        for (std::size_t i = 0; i < n; ++i) {
-          m_fPrev[i] = g[i] - x[i];
-          m_gPrev[i] = g[i];
-        }
+        std::transform(g.begin(), g.end(), x.begin(), m_fPrev.begin(), std::minus<double>());
+        m_gPrev = g;
         m_dF.assign(n * kMemory, 0.0);
         m_dG.assign(n * kMemory, 0.0);
         m_haveLast = true;
@@ -157,8 +155,8 @@ namespace flow {
           return false;
         }
         const double scale = totalFlow / sum;
-        for (std::size_t i = 0; i < n; ++i)
-          gs[i] *= scale;
+        for (double& flow : g)
+          flow *= scale;
         return true;
       }
 

@@ -17,7 +17,8 @@ namespace infomap {
 unsigned int ModuleTree::maxDepth() const
 {
   unsigned int maxDepth = 0;
-  for (auto it = m_root.begin_modules(); !it.isEnd(); ++it)
+  const auto modules = m_root.modules();
+  for (auto it = modules.begin(); it != modules.end(); ++it)
     maxDepth = std::max(maxDepth, it.depth() + 1); // The children of a leaf module are one below it
   return maxDepth;
 }

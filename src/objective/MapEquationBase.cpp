@@ -9,16 +9,14 @@
 
 #include "MapEquationBase.h"
 
+#include <numeric>
 #include <vector>
 
 namespace infomap {
 
 void MapEquationBase::initNetwork(InfoNode& root)
 {
-  nodeFlow_log_nodeFlow = 0.0;
-  for (InfoNode& node : root) {
-    nodeFlow_log_nodeFlow += infomath::plogp(node.data.flow);
-  }
+  nodeFlow_log_nodeFlow = std::accumulate(root.begin(), root.end(), 0.0, [](double sum, const InfoNode& node) { return sum + infomath::plogp(node.data.flow); });
   initSubNetwork(root);
 }
 
@@ -68,10 +66,7 @@ double MapEquationBase::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent
   if (totalParentFlow < 1e-16)
     return 0.0;
 
-  double indexLength = 0.0;
-  for (const auto& node : parent) {
-    indexLength -= infomath::plogp(node.data.flow / totalParentFlow);
-  }
+  double indexLength = std::accumulate(parent.begin(), parent.end(), 0.0, [&](double sum, const InfoNode& node) { return sum - infomath::plogp(node.data.flow / totalParentFlow); });
   indexLength -= infomath::plogp(parentExit / totalParentFlow);
 
   indexLength *= totalParentFlow;

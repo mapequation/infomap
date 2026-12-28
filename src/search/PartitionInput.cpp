@@ -17,6 +17,7 @@
 
 #include <algorithm>
 #include <limits>
+#include <numeric>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -207,9 +208,7 @@ void PartitionSearch::initPartition(const std::vector<unsigned int>& modules, bo
 void PartitionSearch::useModulesAsLeafNodes()
 {
   m_tree.collapseTopModules();
-  unsigned int numLinks = 0;
-  for (const InfoNode* module : leafNodes())
-    numLinks += module->outDegree();
+  const unsigned int numLinks = std::accumulate(leafNodes().begin(), leafNodes().end(), 0U, [](unsigned int sum, const InfoNode* module) { return sum + module->outDegree(); });
   Console::detail(1, "hard-partitioned the network to {} nodes and {} links with codelength {}", numLeafNodes(), numLinks, text::stringify(objective()));
 }
 

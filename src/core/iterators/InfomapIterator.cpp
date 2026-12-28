@@ -9,6 +9,7 @@
 
 #include "InfomapIterator.h"
 #include "../InfoNode.h"
+#include <cmath>
 #include <utility> // std::pair
 
 namespace infomap {
@@ -73,7 +74,7 @@ double InfomapIterator::modularCentrality() const noexcept
 // InfomapModuleIterator
 // -------------------------------------
 
-InfomapIterator& InfomapModuleIterator::operator++() noexcept
+InfomapModuleIterator& InfomapModuleIterator::operator++() noexcept
 {
   InfomapIterator::operator++();
   while (!isEnd() && m_current->isLeaf()) {
@@ -93,12 +94,10 @@ void InfomapLeafModuleIterator::init() noexcept
   }
 }
 
-InfomapIterator& InfomapLeafModuleIterator::operator++() noexcept
+InfomapLeafModuleIterator& InfomapLeafModuleIterator::operator++() noexcept
 {
   InfomapIterator::operator++();
-  while (!isEnd() && !m_current->isLeafModule()) {
-    InfomapIterator::operator++();
-  }
+  init();
   return *this;
 }
 
@@ -113,12 +112,10 @@ void InfomapLeafIterator::init() noexcept
   }
 }
 
-InfomapIterator& InfomapLeafIterator::operator++() noexcept
+InfomapLeafIterator& InfomapLeafIterator::operator++() noexcept
 {
   InfomapIterator::operator++();
-  while (!isEnd() && !m_current->isLeaf()) {
-    InfomapIterator::operator++();
-  }
+  init();
   return *this;
 }
 
@@ -126,7 +123,7 @@ InfomapIterator& InfomapLeafIterator::operator++() noexcept
 // InfomapIteratorPhysical
 // -------------------------------------
 
-InfomapIterator& InfomapIteratorPhysical::operator++() noexcept
+InfomapIteratorPhysical& InfomapIteratorPhysical::operator++() noexcept
 {
   if (!m_physNodes || m_physNodes->empty()) {
     // Iterate modules
@@ -194,12 +191,10 @@ void InfomapLeafIteratorPhysical::init() noexcept
   }
 }
 
-InfomapIterator& InfomapLeafIteratorPhysical::operator++() noexcept
+InfomapLeafIteratorPhysical& InfomapLeafIteratorPhysical::operator++() noexcept
 {
   InfomapIteratorPhysical::operator++();
-  while (!isEnd() && !m_current->isLeaf()) {
-    InfomapIteratorPhysical::operator++();
-  }
+  init();
   return *this;
 }
 

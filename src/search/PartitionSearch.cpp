@@ -131,18 +131,12 @@ std::string PartitionSearch::codelengthText() const
 
 unsigned int PartitionSearch::depthOfFirstLeaf() const noexcept
 {
-  unsigned int depth = 0;
-  InfoNode* n = root().firstChild();
-  while (n != nullptr) {
-    ++depth;
-    n = n->firstChild();
-  }
-  return depth;
+  return root().firstDepthBelow();
 }
 
 unsigned int PartitionSearch::countTopModulesOfManyNodes() const
 {
-  return static_cast<unsigned int>(std::count_if(root().begin_child(), root().end_child(), [](const InfoNode& module) { return module.childDegree() > 1; }));
+  return static_cast<unsigned int>(std::count_if(root().begin(), root().end(), [](const InfoNode& module) { return module.childDegree() > 1; }));
 }
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
@@ -187,9 +181,7 @@ double PartitionSearch::calcCodelengthOnTree(InfoNode& root, bool includeRoot) c
 void PartitionSearch::setActiveNetworkFromChildrenOfRoot()
 {
   m_moduleNodes.resize(root().childDegree());
-  unsigned int i = 0;
-  for (auto& node : root())
-    m_moduleNodes[i++] = &node;
+  std::transform(root().begin(), root().end(), m_moduleNodes.begin(), [](InfoNode& node) { return &node; });
   m_activeNetwork = &m_moduleNodes;
 }
 

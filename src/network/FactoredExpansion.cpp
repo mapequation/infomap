@@ -105,7 +105,7 @@ void FactoredExpansion::gatherPhysicalNodes()
       physNode.sumOutWeight += links.outWeight(node);
       physNode.outDegree += rows.outDegree(node);
       physNode.rows.emplace_back(l, node);
-      for (unsigned int e = rows.rowBegin(node); e < rows.rowEnd(node); ++e)
+      for (const auto e : rows.row(node))
         physNode.minWeight = std::min(physNode.minWeight, rows.weight(e));
     }
   }
@@ -126,7 +126,7 @@ bool FactoredExpansion::dropsLightLinks() const
       if (relaxRate > 0.0)
         return true;
       // Without relaxation a state node has the links of its own layer only
-      for (unsigned int e = rows.rowBegin(node); e < rows.rowEnd(node); ++e) {
+      for (const auto e : rows.row(node)) {
         if ((relaxScale + (1.0 - relaxRate) / layer.links->outWeight(node)) * rows.weight(e) < minExpandedWeight)
           return true;
       }
@@ -167,7 +167,7 @@ void FactoredExpansion::addTargetsOf(PhysicalNode& physNode)
   for (const auto& row : physNode.rows) {
     auto& layer = m_layers[row.first];
     const auto& rows = layer.links->rows();
-    for (unsigned int e = rows.rowBegin(row.second); e < rows.rowEnd(row.second); ++e)
+    for (const auto e : rows.row(row.second))
       stateIdOf(layer, rows.target(e));
   }
 }
@@ -216,7 +216,7 @@ void FactoredExpansion::moveLinks()
   for (auto& layer : m_layers) {
     const auto& rows = layer.links->rows();
     for (unsigned int node = 0; node < layer.links->numNodes(); ++node) {
-      for (unsigned int e = rows.rowBegin(node); e < rows.rowEnd(node); ++e)
+      for (const auto e : rows.row(node))
         m_build->intraLinks.push_back({ layer.stateIds[node], layer.stateIds[rows.target(e)], rows.weight(e) });
     }
     *layer.links = LayerLinks();
