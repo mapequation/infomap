@@ -120,9 +120,10 @@ because a run holds the interpreter lock.
 
 Infomap's search is stochastic: each trial starts from a different random node
 order and can settle in a different local optimum. Changing `seed=` can
-therefore change the partition. Repeated runs with the same seed are identical (the
-default is `seed=123`). Run several trials with `num_trials=` and Infomap
-keeps the lowest-codelength result. See {doc}`The map equation <concepts/the-map-equation>`.
+therefore change the partition. Repeated runs with the same seed are identical on the
+same build (the default is `seed=123`), but another platform or version can reach
+a different partition. Run several trials with `num_trials=` and Infomap keeps
+the lowest-codelength result. See {doc}`The map equation <concepts/the-map-equation>`.
 
 ### How many trials should I use, and how do I know the result is reliable?
 
