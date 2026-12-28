@@ -15,7 +15,6 @@
 #include <cstddef>
 #include <map>
 #include <numeric>
-#include <vector>
 
 namespace infomap {
 

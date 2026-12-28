@@ -17,12 +17,10 @@
 #include "../utils/infomath.h"
 
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include <memory>
 #include <unordered_map>
 #include <utility>
-#include <vector>
 
 namespace infomap {
 

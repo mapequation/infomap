@@ -16,13 +16,11 @@
 #include "../objective/ColumnarCorrections.h"
 #include "../objective/ColumnarMapEquation.h"
 
-#include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <cstdlib>
 #include <functional>
 #include <memory>
-#include <unordered_map>
+#include <utility>
 #include <vector>
 
 namespace infomap {

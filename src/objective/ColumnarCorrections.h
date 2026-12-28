@@ -15,11 +15,12 @@
 #include "../core/ColumnarStack.h"
 #include "../utils/infomath.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <unordered_map>
-#include <vector>
+#include <utility>
 
 namespace infomap {
 
