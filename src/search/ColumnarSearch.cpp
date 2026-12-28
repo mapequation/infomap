@@ -608,7 +608,7 @@ bool ColumnarSearch::repair(NodePaths& tree, double& codelength, bool freshDisco
 
   if (!seedFromTree(stack, tree))
     return false;
-  // A tree of several levels is repaired by the hierarchical split operator (COL_HSPLIT_WINNER),
+  // A tree of several levels is repaired by the hierarchical split operator,
   // and a flat one by the two-level interleave
   const double repaired = isTwoLevel(tree) ? stack.deepRepairTwoLevelStack() : stack.deepRepairHierarchicalStack();
   if (repaired >= codelength - minImprovement)

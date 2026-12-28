@@ -17,12 +17,9 @@
 #include "../utils/infomath.h"
 
 #include <algorithm>
-#include <atomic>
 #include <cassert>
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
-#include <ctime>
 #include <functional>
 #include <limits>
 #include <numeric>
@@ -30,7 +27,6 @@
 #include <utility>
 
 #include "ColumnarObjective.h"
-#include "ColumnarTuning.h"
 
 namespace infomap {
 
@@ -429,7 +425,7 @@ int ColumnarHierarchy::splitTopModules(double& L, bool allowSingletons, bool ext
       // aggregation passes are about two thirds of a derivation's cost. The
       // aggregated pieces exposed a few such groups per derivation, by chance, so
       // the repair re-aggregated the whole remainder round after round (F59).
-      Ksub = subClusterLeaves(S, m_stack.level(1).exit[P], loc, localAssign, false, nullptr, m_seedIsOneModule ? 1u : 0u);
+      Ksub = subClusterLeaves(S, m_stack.level(1).exit[P], loc, localAssign, false, m_seedIsOneModule ? 1u : 0u);
       m_subClusterCache.emplace(S, std::make_pair(Ksub, localAssign));
       rederivedLeaves += S.size();
     }
@@ -457,22 +453,14 @@ int ColumnarHierarchy::splitTopModules(double& L, bool allowSingletons, bool ext
   return singlesImproved ? 2 : 0;
 }
 
-bool ColumnarHierarchy::hierarchicalWinnerRepairEnabled()
-{
-  return hSplitWinnerMode() != kHSplitOff;
-}
-
 double ColumnarHierarchy::deepRepairHierarchicalStack()
 {
-  // Once-per-run repair of a DEEP winner (COL_HSPLIT_WINNER): the hierarchical
-  // split operator interleaved with the module coarsening on the best-of-N
+  // Once-per-run repair of a DEEP winner: the hierarchical split operator interleaved with the module coarsening on the best-of-N
   // hierarchy, mirroring deepRepairTwoLevelStack's role for flat winners.
   // Every step is gated on the true stack codelength, so the result is never
   // worse than the seed.
-  // One pass is convergence in practice: re-running the interleave with the
-  // piece-source state re-armed was measured to change nothing on malaria,
-  // web-NotreDame or air30k (identical codelengths, ~10-40% more attempts), so
-  // the round loop was dropped rather than shipped as a dead dial.
+  // One pass is enough: running the interleave again with the piece sources
+  // re-armed changes no codelength on the benchmark networks.
   m_subClusterCache.clear();
   m_lastSinglesPieces.clear();
   m_lastLevelPieces.clear();
@@ -483,7 +471,7 @@ double ColumnarHierarchy::deepRepairHierarchicalStack()
   return L;
 }
 
-int ColumnarHierarchy::splitLevelModules(int k, double& L, bool allowSingletons)
+int ColumnarHierarchy::splitLevelModules(int k, double& L)
 {
   const int top = m_stack.topLevel();
   if (k < 0 || k + 1 > top)
@@ -493,28 +481,15 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L, bool allowSingletons)
   if (nU <= 1 || K >= nU)
     return 0; // every module already holds a single child: nothing to subdivide
 
-  const std::clock_t tStart = std::clock();
-  struct ClockGuard {
-    std::clock_t t0;
-    int level;
-    ~ClockGuard() { g_hSplitClocks[level].fetch_add(static_cast<long long>(std::clock() - t0), std::memory_order_relaxed); }
-  } clockGuard { tStart, std::min(k, kHSplitMaxLevels - 1) };
-
   const bool interior = k > 0;
 
   // The level-k network in the space the level-(k+1) codebook actually uses:
   // leaves are coded by their flow, interior modules by their index rate q
   // (setIndexRateAsFlow, the up-build's transform). Only the move loop sees the
   // transform; the stack levels keep the true flows.
-  const bool phaseTiming = hSplitPhaseTiming();
-  Level moveBaseCopy;
-  {
-    PhaseTimer pt(0, phaseTiming);
-    moveBaseCopy = m_stack.level(k);
-    if (interior)
-      m_search.flow().setIndexRateAsFlow(moveBaseCopy);
-  }
-  const Level& moveBase = moveBaseCopy;
+  Level moveBase = m_stack.level(k);
+  if (interior)
+    m_search.flow().setIndexRateAsFlow(moveBase);
 
   if (static_cast<int>(m_lastLevelPieces.size()) <= k) {
     m_lastLevelPieces.resize(k + 1);
@@ -529,91 +504,69 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L, bool allowSingletons)
     const int nPieces = static_cast<int>(pieceParent.size());
     if (nPieces == K)
       return false; // every module is a single piece: nothing to split
-    g_hSplitAttempts[std::min(k, kHSplitMaxLevels - 1)].fetch_add(1, std::memory_order_relaxed);
     // The move level has one module slot per piece, seeded at level-(k+1) module
     // ids. The stack drops a module a split empties (reaggregateFrom), so every
-    // module holds a piece and every id has a slot (#1375).
+    // module holds a piece and every id has a slot.
     const std::vector<int>& seed = pieceParent;
     assert(*std::max_element(seed.begin(), seed.end()) < nPieces);
-    Level pieces;
-    {
-      PhaseTimer pt(1, phaseTiming);
-      pieces = m_search.flow().aggregate(moveBase, unitToPiece, nPieces);
-    }
+    Level pieces = m_search.flow().aggregate(moveBase, unitToPiece, nPieces);
     // Module-move-capable corrections score the LEAF module partition, so they
     // only participate when the level being re-sorted is the leaf level: a move
     // at an interior level leaves every leaf's module unchanged, hence the
     // correction unchanged. (Unlike splitTopModules, the presence of such a
     // correction is NOT a precondition — the hierarchical over-merge comes from
     // the enter-flow up-build, which runs on base networks too.)
-    const std::vector<int>* module = nullptr;
-    {
-      PhaseTimer pt(2, phaseTiming);
-      module = &m_search.moveUnits(std::move(pieces), seed, interior ? nullptr : &unitToPiece);
-    }
+    const std::vector<int>& module = m_search.moveUnits(std::move(pieces), seed, interior ? nullptr : &unitToPiece);
 
     // Fast reject: no piece ended up outside its seeded module — the stack is
     // untouched, so no rebuild or evaluation is needed.
-    if (*module == seed)
+    if (module == seed)
       return false;
 
     // Tentative from here: the checkpoint saves only the slots the rebuild
     // writes (the level-k assignment, the module->grandparent map and the levels
     // above k), by moving them aside rather than copying them.
     const ColumnarStack::Checkpoint checkpoint = m_stack.checkpoint();
-    {
-      PhaseTimer ptRebuild(3, phaseTiming);
-      const Renumbering newId(*module, m_search.activeLevel().n);
-      const int nk = newId.size();
-      std::vector<int> newAK = newId.of(*module, unitToPiece);
+    const Renumbering newId(module, m_search.activeLevel().n);
+    const int nk = newId.size();
+    std::vector<int> newAK = newId.of(module, unitToPiece);
 
-      if (k + 1 < top) {
-        // A new module inherits the grandparent of the module its pieces
-        // predominantly came from (by piece flow) — a group split stays in its
-        // old grandparent, a relocation follows the module it joined. Ties break
-        // on the lower grandparent id, so the map is order-independent.
-        std::vector<std::unordered_map<int, double>> votes(nk);
-        for (int p = 0; p < nPieces; ++p)
-          votes[newId[(*module)[p]]][m_stack.parent(k + 1, pieceParent[p])] += m_search.activeLevel().flow[p];
-        std::vector<int> newAK1(nk, 0);
-        for (int m = 0; m < nk; ++m) {
-          int bestG = -1;
-          double bestW = -1.0;
-          for (const auto& kv : votes[m])
-            if (kv.second > bestW || (kv.second == bestW && kv.first < bestG)) {
-              bestW = kv.second;
-              bestG = kv.first;
-            }
-          newAK1[m] = bestG < 0 ? 0 : bestG;
-        }
-        m_stack.setModules(k, std::move(newAK), nk, std::move(newAK1));
-        // Re-aggregate every level above: a cross-grandparent relocation changes
-        // their aggregates, and can leave a grandparent without children, which the
-        // stack drops. An empty module costs nothing in the map equation, but a
-        // module count such as the preferred-modules penalty would still see it.
-        g_hSplitDroppedModules.fetch_add(m_stack.reaggregateFrom(k + 1), std::memory_order_relaxed);
-      } else {
-        m_stack.setModules(k, std::move(newAK), nk);
+    if (k + 1 < top) {
+      // A new module inherits the grandparent of the module its pieces
+      // predominantly came from (by piece flow) — a group split stays in its
+      // old grandparent, a relocation follows the module it joined. Ties break
+      // on the lower grandparent id, so the map is order-independent.
+      std::vector<std::unordered_map<int, double>> votes(nk);
+      for (int p = 0; p < nPieces; ++p)
+        votes[newId[module[p]]][m_stack.parent(k + 1, pieceParent[p])] += m_search.activeLevel().flow[p];
+      std::vector<int> newAK1(nk, 0);
+      for (int m = 0; m < nk; ++m) {
+        int bestG = -1;
+        double bestW = -1.0;
+        for (const auto& kv : votes[m])
+          if (kv.second > bestW || (kv.second == bestW && kv.first < bestG)) {
+            bestW = kv.second;
+            bestG = kv.first;
+          }
+        newAK1[m] = bestG < 0 ? 0 : bestG;
       }
+      m_stack.setModules(k, std::move(newAK), nk, std::move(newAK1));
+      // Re-aggregate every level above: a cross-grandparent relocation changes
+      // their aggregates, and can leave a grandparent without children, which the
+      // stack drops. An empty module costs nothing in the map equation, but a
+      // module count such as the preferred-modules penalty would still see it.
+      m_stack.reaggregateFrom(k + 1);
+    } else {
+      m_stack.setModules(k, std::move(newAK), nk);
     }
 
-    double splitL;
-    {
-      PhaseTimer pt(4, phaseTiming);
-      splitL = hierarchicalCodelengthFromStack();
-    }
+    const double splitL = hierarchicalCodelengthFromStack();
     if (splitL < L - kMinImprovement) {
       m_stack.commit(checkpoint);
-      const double relGain = L > 0.0 ? (L - splitL) / L : 0.0;
-      g_hSplitGainNano[std::min(k, kHSplitMaxLevels - 1)].fetch_add(static_cast<long long>(relGain * 1e9), std::memory_order_relaxed);
       L = splitL;
-      g_hSplitAccepts[std::min(k, kHSplitMaxLevels - 1)].fetch_add(1, std::memory_order_relaxed);
       return true;
     }
-    {
-      PhaseTimer pt(5, phaseTiming);
-      m_stack.rollback(checkpoint);
-    }
+    m_stack.rollback(checkpoint);
     return false;
   };
 
@@ -660,47 +613,44 @@ int ColumnarHierarchy::splitLevelModules(int k, double& L, bool allowSingletons)
   // children — community granularity, so extracting a whole community from an
   // over-merged module is a single gated move.
   const bool productive = interior ? m_levelFreshProductive[k] != 0 : m_freshSinglesProductive;
-  if (!m_freshDiscovery || !allowSingletons || (static_cast<int>(lastPieces.size()) == nU && !productive))
+  if (!m_freshDiscovery || (static_cast<int>(lastPieces.size()) == nU && !productive))
     return 0;
 
   std::vector<int> unitToPiece(nU, -1);
   std::vector<int> pieceParent;
-  {
-    PhaseTimer ptSub(6, phaseTiming);
-    const Groups childrenPer(m_stack.assign(k), K);
-    std::vector<int> S; // the children of the module at hand
-    std::vector<int> loc(nU, -1);
-    std::vector<int> localAssign;
-    for (int P = 0; P < K; ++P) {
-      S.assign(childrenPer[P].begin(), childrenPer[P].end());
-      if (S.empty())
-        continue;
-      if (S.size() == 1) {
-        unitToPiece[S[0]] = static_cast<int>(pieceParent.size());
-        pieceParent.push_back(P);
-        continue;
-      }
-      int Ksub = 0;
-      if (interior) {
-        Ksub = subClusterUnits(m_stack.level(k), true, false, S, m_stack.level(k + 1).exit[P], loc, localAssign, false, nullptr);
-      } else {
-        // A module's sub-clustering depends only on its own leaf set, so
-        // unchanged modules reuse earlier rounds' result (memo shared with
-        // splitTopModules; only the touched modules are re-clustered).
-        auto it = m_subClusterCache.find(S);
-        if (it != m_subClusterCache.end()) {
-          Ksub = it->second.first;
-          localAssign = it->second.second;
-        } else {
-          Ksub = subClusterLeaves(S, m_stack.level(1).exit[P], loc, localAssign, false);
-          m_subClusterCache.emplace(S, std::make_pair(Ksub, localAssign));
-        }
-      }
-      const int firstPiece = static_cast<int>(pieceParent.size());
-      for (std::size_t j = 0; j < S.size(); ++j)
-        unitToPiece[S[j]] = firstPiece + localAssign[j];
-      pieceParent.insert(pieceParent.end(), static_cast<std::size_t>(Ksub), P);
+  const Groups childrenPer(m_stack.assign(k), K);
+  std::vector<int> S; // the children of the module at hand
+  std::vector<int> loc(nU, -1);
+  std::vector<int> localAssign;
+  for (int P = 0; P < K; ++P) {
+    S.assign(childrenPer[P].begin(), childrenPer[P].end());
+    if (S.empty())
+      continue;
+    if (S.size() == 1) {
+      unitToPiece[S[0]] = static_cast<int>(pieceParent.size());
+      pieceParent.push_back(P);
+      continue;
     }
+    int Ksub = 0;
+    if (interior) {
+      Ksub = subClusterUnits(m_stack.level(k), true, false, S, m_stack.level(k + 1).exit[P], loc, localAssign, false);
+    } else {
+      // A module's sub-clustering depends only on its own leaf set, so
+      // unchanged modules reuse earlier rounds' result (memo shared with
+      // splitTopModules; only the touched modules are re-clustered).
+      auto it = m_subClusterCache.find(S);
+      if (it != m_subClusterCache.end()) {
+        Ksub = it->second.first;
+        localAssign = it->second.second;
+      } else {
+        Ksub = subClusterLeaves(S, m_stack.level(1).exit[P], loc, localAssign, false);
+        m_subClusterCache.emplace(S, std::make_pair(Ksub, localAssign));
+      }
+    }
+    const int firstPiece = static_cast<int>(pieceParent.size());
+    for (std::size_t j = 0; j < S.size(); ++j)
+      unitToPiece[S[j]] = firstPiece + localAssign[j];
+    pieceParent.insert(pieceParent.end(), static_cast<std::size_t>(Ksub), P);
   }
   const bool freshImproved = recombine(unitToPiece, pieceParent);
   if (interior) {
@@ -1004,67 +954,41 @@ void ColumnarHierarchy::addSlicedLeafCorrections(ColumnarTwoLevel& subOpt, const
   }
 }
 
-bool ColumnarHierarchy::buildPartialSeed(const Level& sub, const std::vector<int>& S, const std::vector<int>& assign, int layer, int sweep, std::vector<int>& seed) const
+bool ColumnarHierarchy::buildPartialSeed(const Level& sub, const std::vector<int>& S, const std::vector<int>& assign, std::vector<int>& seed) const
 {
   const int nP = sub.n;
-  if (!partSeedActive(layer) || (partSeedResweepOnly() && sweep == 0))
-    return false; // from singletons, the default
   if (nP <= 1)
     return false; // a single unit has nothing to re-place
-  const double q = partSeedRelease();
-  const PartSeedMetric metric = partSeedMetric();
 
   std::vector<char> released(nP, 0);
-  if (metric == PartSeedMetric::Random) {
-    for (int j = 0; j < nP; ++j) {
-      const unsigned long long h = partSeedMix(static_cast<unsigned long long>(m_search.seed())
-                                               ^ (0x9e3779b97f4a7c15ULL * static_cast<unsigned long long>(layer + 1))
-                                               ^ (0xff51afd7ed558ccdULL * static_cast<unsigned long long>(S[j] + 1)));
-      const double u = static_cast<double>(h >> 11) * (1.0 / 9007199254740992.0);
-      released[j] = u < q ? 1 : 0;
+  // loose[j]: how weakly j's current module holds it, the share of its link flow
+  // inside the grandparent that crosses the module's boundary. Units without such
+  // flow count as fully loose, so they are the first to be released rather than
+  // silently locked.
+  std::vector<double> loose(nP, 1.0);
+  for (int j = 0; j < nP; ++j) {
+    const int mj = assign[S[j]];
+    double tot = 0.0, out = 0.0;
+    for (const auto e : rowPositions(sub.outStart, j)) {
+      tot += sub.outFlow[e];
+      if (assign[S[sub.outTarget[e]]] != mj)
+        out += sub.outFlow[e];
     }
-  } else {
-    // loose[j]: how weakly j's current module holds it. Units with no signal at
-    // all (no internal link / no flow) count as fully loose, so they are the
-    // first to be released rather than silently locked.
-    const bool byExit = metric == PartSeedMetric::Exit || metric == PartSeedMetric::InvExit;
-    std::vector<double> loose(nP, 1.0);
-    for (int j = 0; j < nP; ++j) {
-      if (byExit) {
-        const double tot = sub.flow[j] + sub.exit[j];
-        if (tot > 0.0)
-          loose[j] = sub.exit[j] / tot;
-      } else {
-        const int mj = assign[S[j]];
-        double tot = 0.0, out = 0.0;
-        for (const auto e : rowPositions(sub.outStart, j)) {
-          tot += sub.outFlow[e];
-          if (assign[S[sub.outTarget[e]]] != mj)
-            out += sub.outFlow[e];
-        }
-        for (const auto e : rowPositions(sub.inStart, j)) {
-          tot += sub.inFlow[e];
-          if (assign[S[sub.inTarget[e]]] != mj)
-            out += sub.inFlow[e];
-        }
-        if (tot > 0.0)
-          loose[j] = out / tot;
-      }
+    for (const auto e : rowPositions(sub.inStart, j)) {
+      tot += sub.inFlow[e];
+      if (assign[S[sub.inTarget[e]]] != mj)
+        out += sub.inFlow[e];
     }
-    int R = static_cast<int>(std::llround(q * nP));
-    R = std::max(0, std::min(nP, R));
-    std::vector<int> order(nP);
-    std::iota(order.begin(), order.end(), 0);
-    // Loosest first (tightest first for the inv/iex controls); the local index
-    // breaks ties, so the selection is deterministic.
-    const bool inverse = metric == PartSeedMetric::InvBoundary || metric == PartSeedMetric::InvExit;
-    if (inverse)
-      std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return loose[a] < loose[b]; });
-    else
-      std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return loose[a] > loose[b]; });
-    for (int r = 0; r < R; ++r)
-      released[order[r]] = 1;
+    if (tot > 0.0)
+      loose[j] = out / tot;
   }
+  const int numReleased = static_cast<int>(std::llround(kPartialSeedRelease * nP));
+  std::vector<int> order(nP);
+  std::iota(order.begin(), order.end(), 0);
+  // Loosest first; the local index breaks ties, so the selection is deterministic.
+  std::stable_sort(order.begin(), order.end(), [&](int a, int b) { return loose[a] > loose[b]; });
+  for (int r = 0; r < numReleased; ++r)
+    released[order[r]] = 1;
 
   // Compact the LOCKED units' modules to 0..K-1, then hand each released unit a
   // fresh id K, K+1, ... . locked + released <= nP, so every id stays inside the
@@ -1085,12 +1009,12 @@ bool ColumnarHierarchy::buildPartialSeed(const Level& sub, const std::vector<int
   return true;
 }
 
-int ColumnarHierarchy::subClusterLeaves(const std::vector<int>& S, double parentExit, std::vector<int>& loc, std::vector<int>& localAssign, bool fineTune, const std::vector<int>* leafModule, unsigned int maxAggPasses)
+int ColumnarHierarchy::subClusterLeaves(const std::vector<int>& S, double parentExit, std::vector<int>& loc, std::vector<int>& localAssign, bool fineTune, unsigned int maxAggPasses)
 {
-  return subClusterUnits(leaf0(), false, true, S, parentExit, loc, localAssign, fineTune, leafModule, maxAggPasses);
+  return subClusterUnits(leaf0(), false, true, S, parentExit, loc, localAssign, fineTune, maxAggPasses);
 }
 
-int ColumnarHierarchy::subClusterUnits(const Level& base, bool interior, bool sliceCorrections, const std::vector<int>& S, double parentExit, std::vector<int>& loc, std::vector<int>& localAssign, bool fineTune, const std::vector<int>* unitModule, unsigned int maxAggPasses)
+int ColumnarHierarchy::subClusterUnits(const Level& base, bool interior, bool sliceCorrections, const std::vector<int>& S, double parentExit, std::vector<int>& loc, std::vector<int>& localAssign, bool fineTune, unsigned int maxAggPasses)
 {
   // Build the parent's internal sub-network over its children (global flow --
   // or enter flow for interior units, whose codeword usage is the enter flow --
@@ -1103,20 +1027,11 @@ int ColumnarHierarchy::subClusterUnits(const Level& base, bool interior, bool sl
   // it. Interior levels stay first-order (as refineLayerWithinGrandparent).
   ColumnarTwoLevel subOpt;
   subOpt.setRun(m_search.run());
-  // Partial seeding: keep the cores of the partition we were handed, release its
-  // loose boundary as singletons (leaf layer, so layer == 0). Interior callers
-  // pass no partition, which is the from-singletons default. Read `sub` here,
-  // before buildFromLevel takes ownership of its storage below.
-  std::vector<int> seed;
-  const std::vector<int>* seedPtr = nullptr;
-  if (unitModule != nullptr && buildPartialSeed(sub, S, *unitModule, 0, 0, seed))
-    seedPtr = &seed;
-
   subOpt.buildFromLevel(std::move(sub), m_search.flow(), m_search.seed(), parentExit);
   subOpt.setRootLeaves(m_search.rootLeaves());
   if (sliceCorrections)
     addSlicedLeafCorrections(subOpt, S);
-  subOpt.optimizeTwoLevel(maxAggPasses, fineTune, seedPtr);
+  subOpt.optimizeTwoLevel(maxAggPasses, fineTune);
   localAssign.assign(subOpt.leafTopModule().begin(), subOpt.leafTopModule().end());
   const int Ksub = static_cast<int>(subOpt.numTopModules());
   return Ksub;
@@ -1146,14 +1061,7 @@ bool ColumnarHierarchy::refineBottomWithinParents()
     const int nP = static_cast<int>(S.size());
     if (nP == 0)
       continue;
-    // The leaf layer's within-parent re-derivation: the `-F` counterpart of
-    // refineLayerWithinGrandparent(0), so it is offered the same partial seed.
-    // Inert under the shipped policy — `-F` runs this pass exactly once, and a
-    // first refine is never partial-seeded (see partSeedResweepOnly). It is
-    // reachable via COL_PARTSEED_ALWAYS, which is how the `-F` half was
-    // measured: partial-seeding this single pass costs web-NotreDame +0.08% on
-    // 3/3 seeds, because here it replaces the only discovery the search has.
-    const int Ksub = subClusterLeaves(S, m_stack.level(2).exit[P], loc, subAssign, true, &a0);
+    const int Ksub = subClusterLeaves(S, m_stack.level(2).exit[P], loc, subAssign, true);
 
     for (int j = 0; j < nP; ++j)
       newA0[S[j]] = nextL1 + subAssign[j];
@@ -1171,11 +1079,10 @@ void ColumnarHierarchy::coarsenModules(double& L, int maxSweeps, bool winnerSpli
   // Each step is gated (gatedStep): kept only if it lowers the true
   // hierarchical codelength, else reverted. The checkpoint saves just the slots
   // a step writes, so a step that changes nothing costs nothing to gate.
-  // Hierarchical split operator (COL_HSPLIT, default off): the merge's dual.
-  // Only on stacks with a real hierarchy — a two-level stack is the two-level
-  // search's own territory (splitTopModules), which must stay untouched.
-  const int splitMode = winnerSplit ? hSplitWinnerMode() : hSplitMode();
-  const bool doSplit = splitMode != kHSplitOff && m_stack.numLevels() >= 3;
+  // The hierarchical split operator is the merge's dual. Only on stacks with a
+  // real hierarchy — a two-level stack is the two-level search's own territory
+  // (splitTopModules), which must stay untouched.
+  const bool doSplit = winnerSplit && m_stack.numLevels() >= 3;
   // Per-level dirty flag: splitLevelModules(k) is deterministic given the
   // stack, so once it has rejected every source at level k it will keep
   // rejecting until some other operator changes the partition. Skipping the
@@ -1192,22 +1099,14 @@ void ColumnarHierarchy::coarsenModules(double& L, int maxSweeps, bool winnerSpli
       const int top = m_stack.topLevel();
       if (merged || regrouped)
         std::fill(splitDirty.begin(), splitDirty.end(), 1);
-      // auto/winner: the leaf level only where an attribute correction
-      // makes it pay (measured — on base networks k = 0 accepts nothing and is
-      // the most expensive level, because refineLayerWithinGrandparent(0) has
-      // just re-derived that partition from singletons).
-      const bool leafNeedsCorrection = splitMode == kHSplitAuto || splitMode == kHSplitWinner;
-      const bool leafAllowed = !leafNeedsCorrection || m_search.hasAttributeCorrections();
-      for (int k = 0; k + 1 <= top; ++k) {
-        if (!hSplitLevelEnabled(splitMode, k) || splitDirty[k] == 0)
+      // The leaf level only where an attribute correction makes it pay: on base
+      // networks it accepts nothing and is the most expensive level, because
+      // refineLayerWithinGrandparent(0) has just re-derived that partition from
+      // singletons.
+      for (int k = m_search.hasAttributeCorrections() ? 0 : 1; k + 1 <= top; ++k) {
+        if (splitDirty[k] == 0)
           continue;
-        if (k == 0 && !leafAllowed)
-          continue;
-        // cheap/auto ration the leaf level down to the free piece sources; the
-        // once-per-run `winner` pass keeps the expensive from-singletons source,
-        // which is the discovery it exists to pay for (F20).
-        const bool fresh = !((splitMode == kHSplitCheap || splitMode == kHSplitAuto) && k == 0);
-        if (splitLevelModules(k, L, fresh) != 0) {
+        if (splitLevelModules(k, L) != 0) {
           split = true;
           std::fill(splitDirty.begin(), splitDirty.end(), 1);
         } else {
@@ -1242,9 +1141,6 @@ double ColumnarHierarchy::optimizeFlexible(unsigned int bottomBlockLimit, unsign
         fineK = b + 1;
     L = buildHierarchyFromBottom(m_search.leafBlocks(), fineK, 0);
     const bool complete = probeEscalated || flatEst < L * (1.0 + kFlatProbeMargin);
-#ifdef COLUMNAR_DEBUG
-    std::fprintf(stderr, "[flat-first -F] est=%.6f build=%.6f ratio=%.4f %s\n", flatEst, L, flatEst / L, complete ? "complete" : "skip");
-#endif
     if (complete) {
       ColumnarStack fine = m_stack;
       flatL = completeFlatFromAggregation(std::move(flatAggTop), flatAggK);
@@ -1276,9 +1172,8 @@ double ColumnarHierarchy::optimizeFlexible(unsigned int bottomBlockLimit, unsign
   // the deep/memory nets).
   // Skipped on a converged flat bottom: refineBottomWithinParents IS the
   // leaf-layer re-derivation the flat pipeline already converged (see
-  // m_bottomConverged) — unless partial seeding is asked to run there anyway
-  // (COL_PARTSEED_FLAT), which is a different pass than the one that converged.
-  if ((!m_bottomConverged || (partSeedFlatBottom() && partSeedActive(0))) && refineBottomWithinParents())
+  // m_bottomConverged).
+  if (!m_bottomConverged && refineBottomWithinParents())
     L = std::min(L, hierarchicalCodelengthFromStack());
   if (m_abandonUnrecoveredBuild && !(flatL < L) && L > oneLevelCodelength())
     return L;
@@ -1417,7 +1312,7 @@ bool ColumnarHierarchy::refineLayerWithinGrandparent(int k, int sweep)
     // `sub` here, before buildFromLevel takes ownership of its storage below.
     std::vector<int> seed;
     const std::vector<int>* seedPtr = nullptr;
-    if (buildPartialSeed(sub, S, aC, k, sweep, seed))
+    if (resweep && buildPartialSeed(sub, S, aC, seed))
       seedPtr = &seed;
 
     ColumnarTwoLevel subOpt;
@@ -1773,12 +1668,6 @@ double ColumnarHierarchy::refineHierarchy(double startL, unsigned int sweepLimit
   // accepting a refine only if it lowers the true hierarchical codelength (the
   // interior refine optimizes a units-as-leaves proxy, so we gate on the real
   // objective and revert otherwise). Iterate whole sweeps until none improves.
-#ifdef COLUMNAR_DEBUG
-  std::fprintf(stderr, "[refine] start L=%.9f levels=%d\n", L, m_stack.numLevels());
-#endif
-#ifdef COLUMNAR_DEBUG
-  const std::clock_t t_p1 = std::clock();
-#endif
   // Interior-layer refinement (up/down sweep): re-partition each interior layer
   // within its grandparent, to convergence. This is the expensive pass (the
   // k==0 refine re-partitions every leaf), so it runs ONCE here as a build
@@ -1804,9 +1693,8 @@ double ColumnarHierarchy::refineHierarchy(double startL, unsigned int sweepLimit
   // The leaf layer of a converged flat bottom is already at the two-level
   // fixpoint — re-deriving it from singletons within each grandparent only
   // re-finds it (see m_bottomConverged). Start it clean; an accepted refine of
-  // the layer above marks it dirty again. A partially seeded refine is NOT that
-  // same pass, so COL_PARTSEED_FLAT keeps the layer dirty and lets it run.
-  if (m_bottomConverged && numInterior > 0 && !(partSeedFlatBottom() && partSeedActive(0)))
+  // the layer above marks it dirty again.
+  if (m_bottomConverged && numInterior > 0)
     dirty[0] = 0;
   {
     // Score each stack version once while the sweeps run (see scoredStack).
@@ -1829,13 +1717,7 @@ double ColumnarHierarchy::refineHierarchy(double startL, unsigned int sweepLimit
       for (int k = 0; k + 2 <= top; ++k) {
         if (!dirty[k])
           continue;
-#ifdef COLUMNAR_DEBUG
-        const double beforeRefine = L;
-#endif
         if (gatedStep(L, [&] { return refineLayerWithinGrandparent(k, sweep); })) {
-#ifdef COLUMNAR_DEBUG
-          std::fprintf(stderr, "[refine] REFINE %.9f -> %.9f (levels %d, top %d)\n", beforeRefine, L, m_stack.numLevels(), m_stack.numTopModules());
-#endif
           improved = true;
           if (k - 1 >= 0)
             nextDirty[k - 1] = 1;
@@ -1861,14 +1743,7 @@ double ColumnarHierarchy::refineHierarchy(double startL, unsigned int sweepLimit
   // operate on the few modules (not the leaves), so this loop is cheap; iterating
   // lets a merge cross parents that a prior top-refine has regrouped. No-op for
   // the base objective (merge needs a correction; top-refine is gated).
-#ifdef COLUMNAR_DEBUG
-  const std::clock_t t_p2 = std::clock();
-#endif
   coarsenModules(L, maxSweeps, false, externalSeed);
-#ifdef COLUMNAR_DEBUG
-  const std::clock_t t_end = std::clock();
-  std::fprintf(stderr, "[refine] interior=%.3fs coarsen=%.3fs\n", double(t_p2 - t_p1) / CLOCKS_PER_SEC, double(t_end - t_p2) / CLOCKS_PER_SEC);
-#endif
   return L;
 }
 
@@ -1963,21 +1838,15 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
 
   double bestBuildL = std::numeric_limits<double>::infinity();
   ColumnarStack best;
-  unsigned int bestSuperAgg = 0; // reported under COLUMNAR_DEBUG
-  (void)bestSuperAgg;
   bool bestBottomConverged = false;
 
   std::unique_ptr<ColumnarTwoLevel> firstSuper;
   for (unsigned int superAgg : kSuperAggSettings) {
     pollInterrupt();
     const double buildL = buildHierarchyFromBottom(bottom, bottomK, superAgg, &firstSuper);
-#ifdef COLUMNAR_DEBUG
-    std::fprintf(stderr, "[screen] superAgg=%u buildL=%.6f top=%d\n", superAgg, buildL, m_stack.numTopModules());
-#endif
     if (buildL < bestBuildL - kMinImprovement) {
       bestBuildL = buildL;
       best = m_stack;
-      bestSuperAgg = superAgg;
       bestBottomConverged = false;
     }
   }
@@ -2001,9 +1870,6 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
     // complete regardless of the margin. With a quiet detector the margin
     // decides as before, so healthy rows are bit-identical (#1041, F56).
     const bool complete = probeEscalated || flatEst < bestBuildL * (1.0 + kFlatProbeMargin);
-#ifdef COLUMNAR_DEBUG
-    std::fprintf(stderr, "[flat-first] est=%.6f build=%.6f ratio=%.4f %s\n", flatEst, bestBuildL, flatEst / bestBuildL, complete ? "complete" : "skip");
-#endif
     if (complete) {
       flatL = completeFlatFromAggregation(std::move(flatAggTop), flatAggK);
       flatStack = m_stack;
@@ -2014,7 +1880,6 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
         if (buildL < bestBuildL - kMinImprovement) {
           bestBuildL = buildL;
           best = m_stack;
-          bestSuperAgg = superAgg;
           bestBottomConverged = true;
         }
       }
@@ -2030,9 +1895,6 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
   // setAbandonDoomedBuild. A completed flat candidate (flatL finite) beats it
   // below anyway, so the abandoned build never reaches the caller in that case.
   const bool doomed = m_abandonDoomedBuild && bestBuildL > oneLevelCodelength();
-#ifdef COLUMNAR_DEBUG
-  std::fprintf(stderr, "[build] best=%.6f one-level=%.6f ratio=%.4f %s\n", bestBuildL, oneLevelCodelength(), bestBuildL / oneLevelCodelength(), doomed ? "abandoned" : "refine");
-#endif
   const double abandonAboveL = m_abandonUnrecoveredBuild ? oneLevelCodelength() : std::numeric_limits<double>::infinity();
   double bestL = doomed ? bestBuildL : refineHierarchy(bestBuildL, sweepLimit, abandonAboveL);
   // Flat-first trial: the super-build may not pay for itself — keep the flat
@@ -2041,12 +1903,6 @@ double ColumnarHierarchy::optimizeColumnar(unsigned int bottomBlockLimit, unsign
     m_stack = std::move(flatStack);
     bestL = flatL;
   }
-#ifdef COLUMNAR_DEBUG
-  {
-    const double corr = objectiveCorrection(m_stack);
-    std::fprintf(stderr, "[optColumnar] winner superAgg=%u total=%.6f base=%.6f corr=%.6f top=%d\n", bestSuperAgg, bestL, bestL - corr, corr, m_stack.numTopModules());
-  }
-#endif
   return bestL;
 }
 

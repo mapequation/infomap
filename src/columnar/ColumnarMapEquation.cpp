@@ -27,7 +27,6 @@
 #include <utility>
 
 #include "ColumnarObjective.h"
-#include "ColumnarTuning.h"
 
 #ifdef _OPENMP
 #include <omp.h>
@@ -1049,7 +1048,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
     }
     m_seededPhase = false;
 
-    // Flow-community regroup probe (see columnar::regroupProbeEnabled): the
+    // Flow-community regroup probe (the regroup ladder): the
     // repair above can only regroup within the trajectory's own module ids,
     // so it cannot cross the group hysteresis of an attribute correction —
     // the correction's reward is superadditive in module size, so the true
@@ -1088,7 +1087,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
     // The ladder's best non-collapsed candidate, kept for the collapsed-winner
     // comparison after the fine-tune (below).
     const bool trackRunnerUp = doFineTune;
-    if (regroupProbeEnabled() && maxAggPasses == 0 && m_nLeaves * 10 >= m_rootLeaves && !trajComp.empty() && hasAttributeCorrections()) {
+    if (maxAggPasses == 0 && m_nLeaves * 10 >= m_rootLeaves && !trajComp.empty() && hasAttributeCorrections()) {
       // The ladder is multi-scale on purpose: one probe pass finds the base
       // objective's OWN resolution on the base graph, which on a large sparse
       // one is an intermediate scale (om5: 11049 pass-1 blocks probe to 4412
@@ -1097,10 +1096,6 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
       // the base graph rung by rung; every rung's grouping is offered to the
       // true objective independently, keep-best. Rung cost shrinks with the
       // unit count, so the first probe dominates.
-      // Did the detector's accepted rung come FROM the leaf-granularity test?
-      // That is the signal that this trial is in the basin the test exists for,
-      // and it is what decides whether the escalated ladder pays for the test too.
-      bool tuneWonInDetector = false;
       // The best partition so far is the one this trial holds (bestTop, with
       // codelength bestCodelength): what a candidate has to beat. sweptBestL is its
       // codelength after the same leaf sweeps the leaf-granularity test gives a
@@ -1111,7 +1106,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
       double sweptBestL = std::numeric_limits<double>::infinity();
       double sweptBestOf = std::numeric_limits<double>::infinity();
       // Returns what its accepted rungs gained, each over what it had to beat.
-      auto runLadder = [&](const Level& baseLvl, const std::vector<int>& comp0, bool allowLeafTune, bool isDetector) -> double {
+      auto runLadder = [&](const Level& baseLvl, const std::vector<int>& comp0) -> double {
         double gained = 0.0;
         const int nBase = baseLvl.n;
         // Every rung's candidate is polished at BASE granularity: the seeded
@@ -1195,29 +1190,26 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
             // is the one candidate built from the same units the best partition
             // so far is made of; later rungs are strictly coarser re-offerings, and on
             // every row this fix improves, the rescue happens at rung 0.
-            const unsigned int leafSweeps = regroupLeafTuneSweeps();
-            bool tunedThisRung = false;
             double toBeat = bestCodelength; // the codelength the candidate has to beat
-            if (leafSweeps != 0 && allowLeafTune && rung == 0 && L >= bestCodelength - kMinImprovement) {
+            if (rung == 0 && L >= bestCodelength - kMinImprovement) {
               for (auto* cp : unitCorr)
                 cp->resetUnitsToLeaves();
               activateLeafLevel();
               m_leafMoveLoop = true;
               seedAssignment(newTop);
-              moveLoop(leafSweeps);
+              moveLoop(kRegroupLeafTuneSweeps);
               const double leafL = m_codelength + m_lastCorrection;
               if (leafL < L) {
                 const Renumbering newLeafId(m_module, m_nLeaves);
                 newTop = newLeafId.of(m_module);
                 c = newLeafId.size();
                 L = leafL;
-                tunedThisRung = true;
                 // The best partition so far is swept only when the candidate
                 // beats it as it stands: otherwise the candidate has lost already.
                 if (L < bestCodelength - kMinImprovement) {
                   if (sweptBestOf != bestCodelength) {
                     seedAssignment(bestTop);
-                    moveLoop(leafSweeps);
+                    moveLoop(kRegroupLeafTuneSweeps);
                     sweptBestL = std::min(bestCodelength, m_codelength + m_lastCorrection);
                     sweptBestOf = bestCodelength;
                   }
@@ -1240,8 +1232,6 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
               bestCodelength = L;
               bestK = static_cast<unsigned int>(c);
               rejected = 0;
-              if (tunedThisRung && isDetector)
-                tuneWonInDetector = true;
             } else {
               ++rejected;
             }
@@ -1282,21 +1272,14 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
         const unsigned int savedK = bestK;
         const double savedL = bestCodelength;
         Level convergedBase = m_flow.aggregate(leaf0(), bestTop, static_cast<int>(bestK));
-        escalate = runLadder(convergedBase, savedTop, true, true) > 1e-3 * savedL;
+        escalate = runLadder(convergedBase, savedTop) > 1e-3 * savedL;
         bestTop = savedTop;
         bestK = savedK;
         bestCodelength = savedL;
       }
       m_regroupEscalated = m_regroupEscalated || escalate;
       if (escalate)
-        // The escalated ladder gets the leaf-granularity test unconditionally.
-        // #1037 scoped it to trials whose detector rung came FROM that test
-        // (tuneWonInDetector), which saved ~4% of instructions on a handful of
-        // rows and cost -4.92% / -5.23% in bits on om2 / om4 `-2d --regularized`:
-        // there the detector accepts a rung on its block score and only the
-        // escalated ladder's leaf test can see the 4.9% partition underneath.
-        // See regroupLeafTuneDetectorOnly for the A/B handle and the numbers.
-        runLadder(trajLevel(0), trajComp[0], regroupLeafTuneDetectorOnly() ? tuneWonInDetector : true, false);
+        runLadder(trajLevel(0), trajComp[0]);
     }
 
     m_moduleCorrActive = false;

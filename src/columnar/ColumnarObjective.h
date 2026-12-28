@@ -105,6 +105,16 @@ namespace columnar {
   // `-2d --regularized`). Over the 148 benchmark searches without recorded
   // teleportation it changed one codelength, by -0.003% (#1042).
   constexpr double kAggregationStallGain = 1e-4;
+  // Leaf sweeps that a rejected first candidate of the regroup ladder gets before it
+  // is scored again (optimizeTwoLevel). They only have to show that it beats the best
+  // partition so far; the fine-tune converges an accepted one. One sweep gives the
+  // outcome of an unlimited number on the benchmark networks, at a fraction of the cost.
+  constexpr unsigned int kRegroupLeafTuneSweeps = 1;
+  // The share of a grandparent's units that a re-refine gets back as singletons
+  // (buildPartialSeed). 1 would search from singletons, and 0 would only reproduce the
+  // partition. The codelength is flat between 0.25 and 0.5 and gets worse above 0.6,
+  // where too little is locked.
+  constexpr double kPartialSeedRelease = 0.40;
   // A round of the winner's repair (split, leaf re-tune, merge) that improves the
   // codelength by less than this fraction is a stall: the repair's last round, or
   // its last before the corrections' targets are offered (deepRepairTwoLevelStack).

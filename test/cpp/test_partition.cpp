@@ -1,7 +1,6 @@
 #include "vendor/doctest.h"
 
 #include "Infomap.h"
-#include "columnar/ColumnarTuning.h"
 #include "network/ClusterMap.h"
 #include "search/PartitionInput.h"
 #include "utils/InfomapError.h"
@@ -659,15 +658,11 @@ TEST_CASE("Columnar level split seeds its piece move loop with ids it has slots 
         << "5 52 48 1\n4 52 58 1\n5 52 58 1\n1 61 15 1\n5 61 15 1\n4 61 16 1\n"
         << "5 61 16 1\n3 61 24 1\n4 61 24 1\n1 61 38 1\n";
   }
-  const long long before = infomap::columnar::g_hSplitDroppedModules.load();
   InfomapWrapper im(infomap::test::defaultFlags("--columnar --num-trials 10 --seed 1"));
   im.readInputData(network);
   im.run();
   std::remove(network.c_str());
   infomap::test::checkRunSanity(im);
-  // Without an emptied module the test no longer covers #1375: a search change that moves
-  // this input off the path needs a new input, not a pass.
-  CHECK(infomap::columnar::g_hSplitDroppedModules.load() > before);
 }
 
 TEST_CASE("Cluster-data clu fixture initializes a two-level partition [fast][core][partition][columnar-contract]")

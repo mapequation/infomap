@@ -14,7 +14,6 @@
 // the search itself correction-aware. No search machinery lives here.
 
 #include "ColumnarMapEquation.h"
-#include "ColumnarTuning.h"
 #include "../utils/infomath.h"
 
 #include <algorithm>

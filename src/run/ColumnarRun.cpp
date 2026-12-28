@@ -97,7 +97,7 @@ ColumnarRun::ColumnarRun(PartitionSearch& search, const Network& network, bool h
       // Scoring the given partition, or searching with its modules as they are. The stack of the
       // latter has other leaf nodes than the tree of the run.
       m_keepsGivenTree(m_config.noInfomap || (m_config.clusterDataIsHard && haveInitialPartition)),
-      m_tracksDeepTree(!m_keepsGivenTree && !m_config.twoLevel && m_config.numTrials > 1 && ColumnarHierarchy::hierarchicalWinnerRepairEnabled()),
+      m_tracksDeepTree(!m_keepsGivenTree && !m_config.twoLevel && m_config.numTrials > 1),
       // Not with the non-redundant code: the gain of dissolving is one of the base map equation
       // there, and to score it is to make the tree
       m_tracksRunnerUp(!m_keepsGivenTree && !m_config.twoLevel && m_config.numTrials > 1 && !m_config.nonRedundant)
@@ -262,8 +262,6 @@ bool ColumnarRun::rescueFlat(RunResult& result, unsigned long firstTrialSeed)
 bool ColumnarRun::repairBest(RunResult& result)
 {
   const bool isDeep = !m_config.twoLevel && !isTwoLevel(result.bestTree);
-  if (isDeep && !ColumnarHierarchy::hierarchicalWinnerRepairEnabled())
-    return false;
   auto timer = m_timing.scope("deep_repair_s");
   // The fresh discovery is where the time goes. One trial pays for it only if its search showed
   // the sign of a network that needs it (malaria -C -N1: 0.36 -> 0.96 s).

@@ -130,13 +130,9 @@ public:
 
   // Once-per-run repair of a DEEP (multi-level) winner, the hierarchical
   // analog of deepRepairTwoLevelStack: the hierarchical split operator
-  // (splitLevelModules) interleaved with the module coarsening, forced on
-  // regardless of COL_HSPLIT and shaped by COL_HSPLIT_WINNER. Returns the
+  // (splitLevelModules) interleaved with the module coarsening. Returns the
   // repaired hierarchical codelength (never worse than the seed).
   double deepRepairHierarchicalStack();
-
-  // Whether the once-per-run hierarchical repair is enabled (COL_HSPLIT_WINNER).
-  static bool hierarchicalWinnerRepairEnabled();
 
   // Allow the split operators' expensive fresh from-singletons sub-clustering
   // (piece source 3). Default on; the winner repair turns it off for a
@@ -387,7 +383,7 @@ public:
   // of that partition instead of from singletons (see buildPartialSeed).
   // maxAggPasses: the sub-optimize's aggregation depth (0 = to convergence; 1 =
   // its pass-1 building blocks, splitTopModules on a one-module seed).
-  int subClusterLeaves(const std::vector<int>& S, double parentExit, std::vector<int>& loc, std::vector<int>& localAssign, bool fineTune = true, const std::vector<int>* leafModule = nullptr, unsigned int maxAggPasses = 0);
+  int subClusterLeaves(const std::vector<int>& S, double parentExit, std::vector<int>& loc, std::vector<int>& localAssign, bool fineTune = true, unsigned int maxAggPasses = 0);
 
   // Generalized in-context two-level of one parent's children S at an arbitrary
   // stack level (subClusterLeaves is the level-0 case). `base` is the level the
@@ -399,7 +395,7 @@ public:
   // over base units, restored before returning. `unitModule` is the partial-seed
   // source (see subClusterLeaves' leafModule); interior callers pass nullptr,
   // which is the from-singletons default.
-  int subClusterUnits(const Level& base, bool interior, bool sliceCorrections, const std::vector<int>& S, double parentExit, std::vector<int>& loc, std::vector<int>& localAssign, bool fineTune, const std::vector<int>* unitModule, unsigned int maxAggPasses = 0);
+  int subClusterUnits(const Level& base, bool interior, bool sliceCorrections, const std::vector<int>& S, double parentExit, std::vector<int>& loc, std::vector<int>& localAssign, bool fineTune, unsigned int maxAggPasses = 0);
 
   // Re-sort pieces of the top modules of a two-level stack with a seeded
   // module-level move loop (module corrections active): leafToPiece names each
@@ -442,7 +438,7 @@ public:
   // pays on an engine-built partition, which is what the gates keep free.
   int splitTopModules(double& L, bool allowSingletons, bool externalSeed = false);
 
-  // Hierarchical split operator (experimental, env COL_HSPLIT): the analog of
+  // Hierarchical split operator: the analog of
   // splitTopModules for a stacked hierarchy. Splits the level-(k+1) modules by
   // partitioning their level-k children into pieces and re-sorting the pieces
   // with a seeded move loop over the piece-aggregated level-k network (the
@@ -455,7 +451,7 @@ public:
   // pass-1 leaf blocks and the last derivation intersected with the current
   // modules, then a fresh from-singletons sub-clustering of each module's
   // children. Returns 0 = no improvement, else the source index (updates L).
-  int splitLevelModules(int k, double& L, bool allowSingletons);
+  int splitLevelModules(int k, double& L);
 
   // Generalized within-grandparent refine (M3): re-partition layer-k units into
   // new layer-(k+1) modules, each constrained to stay within its layer-(k+2)
@@ -492,9 +488,8 @@ public:
   // caps the interleave. Shared by the converge refinement (refineHierarchy) and
   // the fast (-F) search so both coarsen the memory/metadata/lossy objectives the
   // same way (without it -F skips the coarsening those objectives require).
-  // winnerSplit: the once-per-run hierarchical repair, which reads COL_HSPLIT_WINNER
-  // instead of COL_HSPLIT for the split interleave. externalSeed as in
-  // splitTopModules, for the merge.
+  // winnerSplit: interleave the hierarchical split operator (splitLevelModules) too,
+  // for the once-per-run repair. externalSeed as in splitTopModules, for the merge.
   void coarsenModules(double& L, int maxSweeps, bool winnerSplit = false, bool externalSeed = false);
 
   // Mem-aware leaf-module coarsening: merge leaf modules (level-0 -> 1) within
@@ -559,10 +554,10 @@ private:
   // loop must re-place. Locked modules are compacted to 0..K-1 and each
   // released unit gets a fresh id K, K+1, ... (compacting over the locked units
   // only is required — compacting all modules first overflows the sub-network's
-  // module id space at high release fractions). `layer` only keys the random
-  // control; `sweep` is the refine sweep asking (see refineLayerWithinGrandparent).
-  // Returns false when partial seeding does not apply.
-  bool buildPartialSeed(const Level& sub, const std::vector<int>& S, const std::vector<int>& assign, int layer, int sweep, std::vector<int>& seed) const;
+  // module id space at high release fractions). Only for a re-refine of a layer:
+  // before the first one the layer holds no partition worth locking, since the
+  // greedy up-build made it. Returns false for a single unit.
+  bool buildPartialSeed(const Level& sub, const std::vector<int>& S, const std::vector<int>& assign, std::vector<int>& seed) const;
 
   // Add leaf-shaping corrections, sliced to the given subset of leaves, onto a
   // sub-optimizer so an in-context bottom refine optimizes the augmented
@@ -620,7 +615,7 @@ private:
   // set -> (K, per-leaf local assignment). A module's sub-clustering depends
   // only on its own leaf set, so results survive across interleave rounds.
   std::map<std::vector<int>, std::pair<int, std::vector<int>>> m_subClusterCache;
-  // splitLevelModules (COL_HSPLIT) per-stack-level state: the last piece
+  // splitLevelModules per-stack-level state: the last piece
   // derivation at level k (unit -> piece, reusable as a cheap source while the
   // level's unit count is unchanged) and whether it improved (gates the fresh
   // derivation, as m_freshSinglesProductive does at leaf level).

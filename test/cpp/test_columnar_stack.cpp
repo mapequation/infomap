@@ -239,6 +239,27 @@ TEST_CASE("ColumnarStack checkpoints undo slot edits exactly and keep committed 
   CHECK_FALSE(sameStack(stack, original));
 }
 
+TEST_CASE("ColumnarStack drops a module left without children")
+{
+  const ColumnarLevel leaf = twoGroupLeaves();
+  const ColumnarBoundaryFlow flow = ColumnarBoundaryFlow::forLeaves(leaf, false, false);
+  ColumnarStack stack = threeLevelStack(leaf, flow);
+  REQUIRE(stack.topLevel() == 3);
+  REQUIRE(stack.size(1) == 4);
+  REQUIRE(stack.size(2) == 2);
+  CHECK(stack.reaggregateFrom(0) == 0);
+
+  // No leaf is left in the first two modules, and so none in their parent
+  stack.setParents(0, { 2, 2, 2, 2, 2, 2, 3, 3 });
+  CHECK(stack.reaggregateFrom(0) == 3);
+  CHECK(stack.size(1) == 2);
+  CHECK(stack.size(2) == 1);
+  CHECK(stack.leafModule(0) == 0);
+  CHECK(stack.leafModule(7) == 1);
+  CHECK(sameLevel(stack.level(1), flow.aggregate(leaf, stack.assign(0), 2)));
+  CHECK(sameLevel(stack.level(2), flow.aggregate(stack.level(1), stack.assign(1), 1)));
+}
+
 TEST_CASE("ColumnarStack checkpoints nest")
 {
   const ColumnarLevel leaf = twoGroupLeaves();
