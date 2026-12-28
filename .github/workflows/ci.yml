@@ -218,10 +218,11 @@ jobs:
         run: make test-cpp-strict-warnings
         shell: bash
 
-      # Also after a clang-tidy failure, so that one does not hide the other.
+      # Also after a clang-tidy failure, so that one does not hide the other. The experimental
+      # features are built in, as no other job runs their tests with the invariant checks.
       - name: Build and test under ASan/UBSan
         if: ${{ !cancelled() }}
-        run: make test-sanitizers CMAKE_GENERATOR=Ninja SANITIZER_CXX=clang++ SANITIZER_CMAKE_ARGS="-DPython3_EXECUTABLE=$(python -c 'from pathlib import Path; import sys; print(Path(sys.executable).as_posix())')"
+        run: make test-sanitizers FEATURES="lossy-map-equation regularized-multilayer" CMAKE_GENERATOR=Ninja SANITIZER_CXX=clang++ SANITIZER_CMAKE_ARGS="-DPython3_EXECUTABLE=$(python -c 'from pathlib import Path; import sys; print(Path(sys.executable).as_posix())')"
         shell: bash
         env:
           ASAN_OPTIONS: detect_leaks=1:strict_string_checks=1
