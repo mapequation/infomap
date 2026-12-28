@@ -145,6 +145,9 @@ class Network(_NetworkWritersMixin):
         # enable_log() -- would otherwise repeat the advisory on every call and
         # train the user to ignore it, matching the Infomap path's guard.
         self._warned_silent_advisory = False
+        # Option values that the constructed input stands for, used where a run
+        # leaves the option at the engine's default.
+        self._run_defaults: dict[str, Any] = {}
 
     @property
     def _core(self) -> Core:
@@ -456,6 +459,82 @@ class Network(_NetworkWritersMixin):
         )
         return net
 
+    @classmethod
+    def from_hyperedges(
+        cls,
+        hyperedges: Any,
+        *,
+        weights: Any = None,
+        lazy: bool = True,
+    ) -> Network:
+        """Build a :class:`Network` from the hyperedges of a hypergraph.
+
+        A hyperedge connects any number of nodes. The hypergraph becomes a
+        multilayer network with one layer per hyperedge, so a node gets one
+        state node per hyperedge it belongs to and can be in several modules.
+        The random walker picks one of its node's hyperedges in proportion to
+        the hyperedge weights, and then a node of that hyperedge in proportion
+        to the node weights.
+
+        Parameters
+        ----------
+        hyperedges : iterable or mapping
+            One collection of nodes per hyperedge, or a mapping from hyperedge
+            to such a collection. Nodes can be integers, strings or other
+            hashable labels. A mapping ``{node: weight}`` in place of a
+            collection gives the nodes weights in that hyperedge; without it
+            they weigh 1.
+        weights : iterable or mapping, optional
+            Hyperedge weights, one per hyperedge in the same order, or a mapping
+            from hyperedge to weight when ``hyperedges`` is a mapping. Default
+            is 1 for all.
+        lazy : bool, optional
+            Whether the walker can pick the node it is at. With ``False`` it
+            never visits the same node twice in a row. Default ``True``.
+
+        Returns
+        -------
+        Network
+            A multilayer network. :attr:`node_id_to_label` holds the
+            ``{internal_id: label}`` mapping, and layer ``i`` is hyperedge
+            number ``i``, counted from 0 in the order given.
+
+        Notes
+        -----
+        The network runs with the options ``directed``, ``to_nodes`` and a
+        ``multilayer_relax_rate`` of 1, which together give this walk. A run can
+        set them to something else, where a value equal to the engine's default
+        counts as not set.
+
+        The links stored are those within the hyperedges, as many as the sum of
+        the squared hyperedge sizes.
+
+        Requires NumPy.
+
+        Examples
+        --------
+        Four papers and their authors. Cai wrote with both groups and is in
+        the module of each:
+
+        >>> import infomap
+        >>> network = infomap.Network.from_hyperedges(
+        ...     [["Ada", "Bo"], ["Ada", "Bo", "Cai"], ["Cai", "Dag", "Eli"], ["Dag", "Eli"]],
+        ...     lazy=False,
+        ... )
+        >>> result = network.run(seed=123, num_trials=5)
+        >>> cai = [node for node in result.nodes(states=True) if node.name == "Cai"]
+        >>> [node.layer_id for node in cai], len({node.module_id for node in cai})
+        ([1, 2], 2)
+        """
+        from .io.hyperedges import add_hyperedges as _add_hyperedges
+
+        net = cls()
+        net.node_id_to_label = _add_hyperedges(
+            net, hyperedges, weights=weights, lazy=lazy
+        )
+        net._run_defaults = {"multilayer_relax_rate": 1.0, "to_nodes": True}
+        return net
+
     # ----------------------------------------
     # Run
     # ----------------------------------------
@@ -513,6 +592,7 @@ class Network(_NetworkWritersMixin):
         ``silent=False``) or pass the input directly to :func:`infomap.run`.
         """
         from ._options import (
+            _OPTION_DEFAULTS,
             Options,
             _construct_args,
             _internal_construction,
@@ -592,6 +672,14 @@ class Network(_NetworkWritersMixin):
         # An input adapter may have resolved the flow model from the input
         # itself; render it so it survives this run's argument string.
         resolved = _with_inferred_flow_model(self._input, resolved)
+        unset = {
+            name: value
+            for name, value in self._run_defaults.items()
+            if getattr(resolved, name) == getattr(_OPTION_DEFAULTS, name)
+        }
+        if unset:
+            with _internal_construction():
+                resolved = resolved.replace(**unset)
 
         # engine_emits stays False: a Network's engine is --silent for its
         # whole lifetime (see the advisory above), so verbosity_level can never

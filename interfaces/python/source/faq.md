@@ -272,10 +272,10 @@ See {doc}`Bipartite networks <flow-models/bipartite>`.
 
 ### Can I run Infomap directly on a hypergraph?
 
-Not directly: encode the hypergraph as a network first (for example, a
-bipartite incidence network with `bipartite_start_id` set). The representation
-you choose changes the communities found.
-See {doc}`Bipartite networks <flow-models/bipartite>`.
+Yes: `infomap.Network.from_hyperedges(hyperedges).run()` runs it as a multilayer
+network with one layer per hyperedge. You can also encode it as a bipartite
+network yourself. The representation you choose changes the communities found.
+See {doc}`Hypergraphs <flow-models/hypergraphs>`.
 
 ## Robustness and reliability
 
