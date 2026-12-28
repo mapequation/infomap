@@ -45,7 +45,7 @@ namespace input {
     {
       unsigned int value = 0;
       if (!number.integral || !coerceUnsigned(number.value, value) || value < min || value > max)
-        throw std::runtime_error(fmt::format(FMT_STRING("Invalid {} '{:g}' (must be {})"), what, number.value, requirement));
+        throw std::runtime_error(fmt::format(FMT_STRING("Invalid {} '{}' (must be {})"), what, number.value, requirement));
       return value;
     }
 
@@ -57,7 +57,7 @@ namespace input {
     double toNodeWeight(const Number& number, const char* what)
     {
       if (!(number.value >= 0) || !std::isfinite(number.value))
-        throw std::runtime_error(fmt::format(FMT_STRING("Invalid {} '{:g}' (must be a finite non-negative number)"), what, number.value));
+        throw std::runtime_error(fmt::format(FMT_STRING("Invalid {} '{}' (must be a finite non-negative number)"), what, number.value));
       return number.value;
     }
 
