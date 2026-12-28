@@ -295,7 +295,7 @@ void PartitionSearch::initTree(const NodePaths& tree)
   aggregateFlow(*this);
   objective().initTree(root());
   initObjectiveForNetwork();
-  m_numNonTrivialTopModules = calculateNumNonTrivialTopModules();
+  m_numNonTrivialTopModules = countNonTrivialTopModules();
   // For the index and module codelength of the top modules
   if (haveModules())
     setActiveNetworkFromChildrenOfRoot();

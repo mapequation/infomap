@@ -215,11 +215,11 @@ public:
 
   unsigned int numActiveModules() const { return m_search.numActiveModules(); }
 
-  unsigned int numNonTrivialTopModules() const { return m_search.numNonTrivialTopModules(); }
+  unsigned int numNonTrivialTopModules() const { return m_search.countNonTrivialTopModules(); }
 
   bool haveModules() const { return m_search.haveModules(); }
 
-  bool haveNonTrivialModules() const { return m_search.haveNonTrivialModules(); }
+  bool haveNonTrivialModules() const { return numNonTrivialTopModules() > 0; }
 
   /**
    * Number of node levels below the root, counted over every branch, 1 if no modules.
