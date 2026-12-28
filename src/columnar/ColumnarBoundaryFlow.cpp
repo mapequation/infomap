@@ -11,6 +11,7 @@
 #include "ColumnarIds.h"
 
 #include <algorithm>
+#include <cassert>
 #include <numeric>
 
 namespace infomap {
@@ -172,6 +173,7 @@ void ColumnarBoundaryFlow::TeleportSums::merge(int a, int b)
 
 void ColumnarBoundaryFlow::aggregateLinksAndLayers(const Level& base, const std::vector<int>& assign, int K, Level& out) const
 {
+  assert(static_cast<int>(assign.size()) == base.n);
   const columnar::Groups groups(assign, K);
   gatherLinks(base, assign, groups, out);
   out.fillIncomingLinks();

@@ -348,7 +348,7 @@ TEST_CASE("ColumnarStack versions name its content: equal ids mean equal stacks"
   const std::uint64_t edited = stack.version();
   CHECK(edited != built);
   const ColumnarStack::Checkpoint inner = stack.checkpoint();
-  stack.pushLevel({ 0, 0 }, 1);
+  stack.pushLevel({ 0 }, 1);
   CHECK(stack.version() != edited);
   stack.rollback(inner);
   CHECK(stack.version() == edited);
