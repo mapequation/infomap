@@ -463,6 +463,38 @@ TEST_CASE("Columnar dissolve reports the codelength a re-score of its own tree g
   }
 }
 
+TEST_CASE("The columnar -F search reports the codelength of the tree it writes [fast][core][partition][columnar]")
+{
+  // It searches once inside the modules of the hierarchy it has grown. What that finds can be longer
+  // than what was there, and is then not to be taken.
+  struct TestCase {
+    const char* network;
+    const char* flags;
+  };
+  const TestCase cases[] = {
+    { "clique_ring.net", "--seed 3" },
+    { "unbalanced_hierarchy.net", "--seed 1" },
+    { "unbalanced_hierarchy.net", "--seed 2" },
+  };
+  const std::string treePath = "columnar_fast_roundtrip.tree";
+  for (const auto& testCase : cases) {
+    CAPTURE(testCase.network);
+    CAPTURE(testCase.flags);
+    const std::string flags = std::string("--columnar -F -d --num-trials 1 --silent ") + testCase.flags;
+    InfomapWrapper im(flags);
+    im.readInputData(infomap::test::networkFixturePath(testCase.network));
+    im.run();
+    infomap::test::checkRunSanity(im);
+
+    im.writeTree(treePath);
+    InfomapWrapper scored(flags + " --no-infomap --cluster-data " + treePath);
+    scored.readInputData(infomap::test::networkFixturePath(testCase.network));
+    scored.run();
+    std::remove(treePath.c_str());
+    CHECK(scored.codelength() == doctest::Approx(im.codelength()).epsilon(1e-9));
+  }
+}
+
 TEST_CASE("Columnar dissolve keeps the top modules and their charge under --preferred-number-of-modules (#1068) [fast][core][partition][columnar]")
 {
   // The |K - K_pref| penalty prices the number of top modules, so the dissolve spares

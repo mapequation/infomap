@@ -72,10 +72,8 @@ void ColumnarHierarchy::optimizeFast(const TrialOptions& options)
   };
   if (givesUpIf(WorseThanOneModule::giveUp))
     return;
-  if (!m_partition.leavesAreTuned && m_partition.stack.numLevels() > 2) {
-    LayerRefinement(m_scorer).rebuildLeafModules(m_partition.stack);
-    m_partition.codelength = std::min(m_partition.codelength, m_scorer.score(m_partition.stack));
-  }
+  if (!m_partition.leavesAreTuned && m_partition.stack.numLevels() > 2)
+    LayerRefinement(m_scorer).refineLevelAbove(m_partition, 0);
   m_tuner.removeLowestModulesAndTune(m_partition);
   if (givesUpIf(WorseThanOneModule::giveUpAfterSweeps))
     return;
