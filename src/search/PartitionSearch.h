@@ -261,6 +261,10 @@ public:
 
   double calcTreeCodelengthCost(unsigned int numTopModules) const { return objective().calcTreeCodelengthCost(numTopModules); }
 
+  // The setting, but 0 when the objective has no term for the number of modules. The search must
+  // not hold back for a preference that the codelength does not have.
+  unsigned int preferredNumberOfModules() const { return objective().hasParameters() ? m_config.preferredNumberOfModules : 0; }
+
   /**
    * Calculate and store the codelength of every module in the tree
    * @param includeRoot also calculate the codelength of the root

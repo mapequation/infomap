@@ -233,7 +233,7 @@ void hierarchicalPartition(PartitionSearch& search)
     Console::detail(1, "trivial partition, skipping hierarchical search");
     return;
   }
-  if (search.numTopModules() > config.preferredNumberOfModules)
+  if (search.numTopModules() > search.preferredNumberOfModules())
     addSuperLevels(search, twoLevelSearch.takeSuperModules());
   if (config.onlySuperModules) {
     search.removeSubModules();
