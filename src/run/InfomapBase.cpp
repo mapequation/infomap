@@ -11,6 +11,7 @@
 #include "ResultTables.h"
 #include "RunSession.h"
 #include "RunSummary.h"
+#include "RunWarnings.h"
 #include "../utils/format.h"
 
 #include <map>
@@ -58,6 +59,8 @@ void InfomapBase::run(const std::string& parameters)
   m_network.postProcessInputData();
   if (m_network.numNodes() == 0)
     m_network.readInputData(config.networkFile);
+  else
+    warnAboutLinksNotLeftOut(config, m_network);
 
   if (!config.metaDataFile.empty())
     initMetaData(config.metaDataFile);

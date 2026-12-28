@@ -118,6 +118,10 @@ public:
   const InputIdentity& metaDataIdentity() const { return m_metaDataIdentity; }
   bool haveSimulatedInterLayerLinks() const { return m_haveSimulatedInterLayerLinks; }
 
+  // Whether the network has links that the options would have left out, had they been set when the
+  // links were added. Links within the layers are not: each run adds them with its own options.
+  bool haveLinksThatAreLeftOutBy(double weightThreshold, bool noSelfLinks) const;
+
   bool isMultilayerNetwork() const { return !m_layerNodeToStateId.empty(); }
   const std::map<unsigned int, std::map<unsigned int, unsigned int>>& layerNodeToStateId() const { return m_layerNodeToStateId; }
 

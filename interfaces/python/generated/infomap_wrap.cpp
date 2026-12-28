@@ -5895,6 +5895,7 @@ SWIGINTERN bool infomap_InfomapWrapper_haveStateInput(infomap::InfomapWrapper *s
 SWIGINTERN bool infomap_InfomapWrapper_haveMultilayerInput(infomap::InfomapWrapper *self){ return self->getConfig().multilayerInput; }
 SWIGINTERN bool infomap_InfomapWrapper_isMultilayerNetwork(infomap::InfomapWrapper *self){ return self->getConfig().isMultilayerNetwork(); }
 SWIGINTERN bool infomap_InfomapWrapper_flowModelIsSet(infomap::InfomapWrapper *self){ return self->getConfig().flowModelIsSet; }
+SWIGINTERN bool infomap_InfomapWrapper_haveLinksThatAreLeftOutBy(infomap::InfomapWrapper *self,double weightThreshold,bool noSelfLinks){ return self->network().haveLinksThatAreLeftOutBy(weightThreshold, noSelfLinks); }
 SWIGINTERN void infomap_InfomapWrapper__setClusterDataIsHard(infomap::InfomapWrapper *self,bool value){ self->getConfig().clusterDataIsHard = value; }
 SWIGINTERN PyObject *infomap_InfomapWrapper_nodeColumns(infomap::InfomapWrapper *self,int level,bool states){ return infomap::nodeColumns(*self, level, states); }
 SWIGINTERN PyObject *infomap_InfomapWrapper_linkColumns(infomap::InfomapWrapper *self,bool flow){ return infomap::linkColumns(*self, flow); }
@@ -11482,6 +11483,51 @@ fail:
 }
 
 
+SWIGINTERN PyObject *_wrap_InfomapWrapper_haveLinksThatAreLeftOutBy(PyObject *self, PyObject *args) {
+  PyObject *resultobj = 0;
+  infomap::InfomapWrapper *arg1 = 0 ;
+  double arg2 ;
+  bool arg3 ;
+  void *argp1 = 0 ;
+  int res1 = 0 ;
+  double val2 ;
+  int ecode2 = 0 ;
+  bool val3 ;
+  int ecode3 = 0 ;
+  PyObject *swig_obj[3] ;
+  bool result;
+  
+  (void)self;
+  if (!SWIG_Python_UnpackTuple(args, "InfomapWrapper_haveLinksThatAreLeftOutBy", 3, 3, swig_obj)) SWIG_fail;
+  res1 = SWIG_ConvertPtr(swig_obj[0], &argp1,SWIGTYPE_p_infomap__InfomapWrapper, 0 |  0 );
+  if (!SWIG_IsOK(res1)) {
+    SWIG_exception_fail(SWIG_ArgError(res1), "in method '" "InfomapWrapper_haveLinksThatAreLeftOutBy" "', argument " "1"" of type '" "infomap::InfomapWrapper *""'"); 
+  }
+  arg1 = reinterpret_cast< infomap::InfomapWrapper * >(argp1);
+  ecode2 = SWIG_AsVal_double(swig_obj[1], &val2);
+  if (!SWIG_IsOK(ecode2)) {
+    SWIG_exception_fail(SWIG_ArgError(ecode2), "in method '" "InfomapWrapper_haveLinksThatAreLeftOutBy" "', argument " "2"" of type '" "double""'");
+  } 
+  arg2 = static_cast< double >(val2);
+  ecode3 = SWIG_AsVal_bool(swig_obj[2], &val3);
+  if (!SWIG_IsOK(ecode3)) {
+    SWIG_exception_fail(SWIG_ArgError(ecode3), "in method '" "InfomapWrapper_haveLinksThatAreLeftOutBy" "', argument " "3"" of type '" "bool""'");
+  } 
+  arg3 = static_cast< bool >(val3);
+  {
+    try {
+      result = (bool)infomap_InfomapWrapper_haveLinksThatAreLeftOutBy(arg1,arg2,arg3);
+    } catch (const std::exception& e) {
+      SWIG_exception(SWIG_RuntimeError, e.what());
+    }
+  }
+  resultobj = SWIG_From_bool(static_cast< bool >(result));
+  return resultobj;
+fail:
+  return NULL;
+}
+
+
 SWIGINTERN PyObject *_wrap_InfomapWrapper__setClusterDataIsHard(PyObject *self, PyObject *args) {
   PyObject *resultobj = 0;
   infomap::InfomapWrapper *arg1 = 0 ;
@@ -11779,6 +11825,7 @@ static PyMethodDef SwigMethods[] = {
 	 { "InfomapWrapper_haveMultilayerInput", _wrap_InfomapWrapper_haveMultilayerInput, METH_O, NULL},
 	 { "InfomapWrapper_isMultilayerNetwork", _wrap_InfomapWrapper_isMultilayerNetwork, METH_O, NULL},
 	 { "InfomapWrapper_flowModelIsSet", _wrap_InfomapWrapper_flowModelIsSet, METH_O, NULL},
+	 { "InfomapWrapper_haveLinksThatAreLeftOutBy", _wrap_InfomapWrapper_haveLinksThatAreLeftOutBy, METH_VARARGS, NULL},
 	 { "InfomapWrapper__setClusterDataIsHard", _wrap_InfomapWrapper__setClusterDataIsHard, METH_VARARGS, NULL},
 	 { "InfomapWrapper_nodeColumns", _wrap_InfomapWrapper_nodeColumns, METH_VARARGS, NULL},
 	 { "InfomapWrapper_linkColumns", _wrap_InfomapWrapper_linkColumns, METH_VARARGS, NULL},

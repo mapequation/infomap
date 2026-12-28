@@ -480,6 +480,9 @@ class InfomapWrapper(object):
     def flowModelIsSet(self):
         return _infomap.InfomapWrapper_flowModelIsSet(self)
 
+    def haveLinksThatAreLeftOutBy(self, weightThreshold, noSelfLinks):
+        return _infomap.InfomapWrapper_haveLinksThatAreLeftOutBy(self, weightThreshold, noSelfLinks)
+
     def _setClusterDataIsHard(self, value):
         return _infomap.InfomapWrapper__setClusterDataIsHard(self, value)
 

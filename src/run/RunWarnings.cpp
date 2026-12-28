@@ -201,12 +201,24 @@ void warnAboutDuplicateIds(const DuplicateClusterIds& duplicates, const Config& 
 
 void warnAboutOptionsNotApplied(const Config& config, const Network& network, bool haveInitialPartition, bool objectiveHasParameters)
 {
+  // Nothing has read the setting since version 1.0
+  warnIfGiven(config, "node-limit", "Infomap reads all nodes");
   warnAboutObjectiveOptions(config, objectiveHasParameters);
   warnAboutColumnarOptions(config, haveInitialPartition, objectiveHasParameters);
   warnAboutFlowOptions(config);
   warnAboutTeleportationOptions(config);
   warnAboutMultilayerOptions(config, network);
   warnAboutOptionsWithoutTheirCompanion(config, haveInitialPartition);
+}
+
+void warnAboutLinksNotLeftOut(const Config& config, const Network& network)
+{
+  const auto warnIfAny = [&network](const char* option, double weightThreshold, bool noSelfLinks) {
+    if (network.haveLinksThatAreLeftOutBy(weightThreshold, noSelfLinks))
+      Console::warn(0, "--{} has no effect on the links that the network already has. It leaves links out as they are added, so set it before that.", option);
+  };
+  warnIfAny("weight-threshold", config.weightThreshold, false);
+  warnIfAny("no-self-links", 0.0, config.noSelfLinks);
 }
 
 // The start within the layers reads the layers from links that the search makes on demand
