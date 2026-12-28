@@ -8,13 +8,12 @@
 #include <string>
 #include <vector>
 
-// The generative map equation Lhat* on the columnar (non-recursive) engine, which is
-// what --non-redundant computes: the ARITHMETIC and its goldens. The structural
-// contracts of the flag -- parsing, composition, ragged and state trees -- are in
+// The non-redundant map equation Lhat* of --non-redundant: the arithmetic and its values. What the flag
+// can be combined with, and ragged trees and trees of state nodes, is in
 // test_non_redundant_columnar.cpp.
 //
-// Closed form, with Z_a = p_a + q_a^ex, E_v = sum_{c in ch(v)} q_c^en and
-// D_v = q_v^ex + E_v (q_root = 0 for a closed network), H(p) over the IN-flow:
+// The closed form, with Z_a = p_a + q_a^ex, E_v = sum_{c in ch(v)} q_c^en and D_v = q_v^ex + E_v
+// (q_root = 0 as the network is closed), and H(p) over the in-flow:
 //
 //   Lhat* = H(p)
 //         + sum_{leaf a}     [ (p_a - q_a^en + q_a^ex) lg Z_a - q_a^ex lg q_a^ex
@@ -23,25 +22,20 @@
 //                                                 - q_c^en lg q_c^en )
 //                              - q_v^ex lg q_v^ex + q_v^en lg E_v ]
 //
-// The enter and exit rates agree exactly when the boundary rates account for every
-// step the visit rate counts -- undirected flow, and directed flow with recorded
-// teleportation -- and the leaf term then collapses to p_a lg Z_a + q_a lg(p_a/q_a).
-// They come apart under unrecorded teleportation (-d, outdirdir, undirdir), where the
-// teleport steps are in the node flow and not in the link flow, and under rawdir, which
-// never balanced. Stationarity is not the condition: the PageRank walk is stationary.
+// The enter and exit flow of a module are equal when every step that the visit rates count is in one of
+// them: with undirected flow, and with directed flow and recorded teleportation. The leaf term is
+// then p_a lg Z_a + q_a lg(p_a/q_a). They differ with unrecorded teleportation (-d, outdirdir,
+// undirdir), where the teleport steps are in the flow of the nodes but not in that of the links, and
+// with rawdir, where the flow of a node is not balanced.
 //
-// Every golden below is computed independently in Python, from the closed form in
-// output/primer/rungs_models.py (Lhat_hier_plogp), which is itself verified against
-// the explicit hierarchical kernel T_hier to 9e-16. The engine agrees with it to
-// 2.7e-15 over the fixtures here and over a 3-level 12-node network, a ragged tree
-// and weighted karate.
+// The values are calculated in Python from the closed form, which has been checked against the
+// transition matrix of the hierarchical model.
 //
-// Two structural properties the tests pin rather than the arithmetic:
-//  - one module gives exactly H(p), under every flow model, because every module
-//    term vanishes there. That is flow-model-independent, so it checks the directed
-//    and rawdir paths without needing a second reference implementation.
-//  - a single-child (pass-through) level costs exactly 0, as it does under L*, so
-//    padToUniformDepth's padding is free under this score too.
+// Two properties are tested besides the arithmetic:
+//  - One module gives H(p) with all flow models, as the terms of the module are zero. So this tests
+//    directed flow and rawdir without another implementation to compare with.
+//  - A level where each module has one child costs nothing. So the modules that are added to fit a
+//    ragged tree to a stack cost nothing either.
 
 namespace infomap {
 namespace test {
@@ -94,9 +88,8 @@ TEST_CASE("Lhat*/columnar: singletons, where the enter and index books carry eve
 
 TEST_CASE("Lhat*/columnar: one module is exactly the node entropy, under every flow model [fast][core][non-redundant]")
 {
-  // With one module q = 0, so every module term vanishes and Lhat* collapses to H(p)
-  // -- which is also L and L*. Flow-model-independent, so this is the directed and
-  // rawdir check as well: it needs no second reference implementation to be exact.
+  // With one module q = 0, so the terms of the module are zero and Lhat* is H(p), as the standard map
+  // equation is. That holds for all flow models, so this tests directed flow and rawdir too.
   for (const std::string& flow : { std::string(""), std::string(" --directed"), std::string(" --flow-model rawdir") }) {
     CAPTURE(flow);
     const double Lhat = scoreFixedPartition("twotriangles_flow.net", "twotriangles_single_module.clu", "--non-redundant --two-level" + flow);
@@ -109,17 +102,14 @@ TEST_CASE("Lhat*/columnar: one module is exactly the node entropy, under every f
 
 TEST_CASE("Lhat*/columnar: a directed golden, from a flow this test knows by symmetry [fast][core][non-redundant]")
 {
-  // A directed 6-cycle split in half. Every node has one in- and one out-arc, so the
-  // PageRank is uniform and every arc carries 1/6 of the flow whatever the teleportation
-  // does -- which is what makes an INDEPENDENT directed golden possible here, where
-  // reproducing Infomap's directed flow model in Python otherwise would be the test.
+  // A directed cycle of six nodes in two halves. Every node has one link in and one out, so all have the
+  // same PageRank and each link has 1/6 of the flow, whatever the teleportation is. So the value can be
+  // calculated by hand for a directed network:
   //
   // p_i = 1/6, p_a = 1/2, q^en_a = q^ex_a = 1/6, Q = 1/3, so
   //   Lhat* = lg 6 + 2*[ (1/2) lg(1/2 + 1/6) - (1/6) lg(1/6) + (1/6) lg(1/2) ]
   //              + 2*[ (1/6) lg(1/3 - 1/6) - (1/6) lg(1/6) ]
   //         = 2.528320833574
-  // This exercises the enter/exit-split terms on the directed path; the one-module case
-  // below pins the degenerate end of the same path exactly.
   InfomapWrapper im(defaultFlags("--non-redundant --two-level --directed --no-infomap"));
   for (unsigned int i = 1; i <= 6; ++i)
     im.addLink(i, i % 6 + 1, 1.0);
@@ -133,26 +123,18 @@ TEST_CASE("Lhat*/columnar: a directed golden, from a flow this test knows by sym
 
 TEST_CASE("Lhat*/columnar: rawdir, where qEnter and qExit genuinely differ [fast][core][non-redundant]")
 {
-  // The case every other golden here misses. qEnter == qExit exactly when the boundary
-  // rates account for every step the visit rate counts: counting a module's internal
-  // steps from the inside gives moduleFlow - qExit and from the outside moduleFlow -
-  // qEnter. Undirected flow satisfies that, and recorded teleportation restores it by
-  // folding the teleport flow into enter/exit, so neither can tell the two rates apart.
-  // rawdir can, and so can every unrecorded-teleportation model (-d, outdirdir,
-  // undirdir), where the teleport steps sit in the node flow and not in the link flow.
+  // The enter and exit flow of a module differ only when the visit rates count steps that are in neither
+  // of them. The flow inside a module is moduleFlow - qExit seen from the inside, and moduleFlow - qEnter
+  // from the outside. So undirected flow and recorded teleportation cannot tell the two rates apart, but
+  // rawdir can, and so can unrecorded teleportation.
   //
-  // That made the within codebook's weight invisible. It is how often the book is
-  // OPENED, (moduleFlow - qEnter) + qExit, not moduleFlow; the two agree exactly when
-  // qEnter == qExit. Writing moduleFlow cost 0.103 bits on -d and 0.081 on rawdir, and
-  // every assertion in this file passed either way.
+  // That matters for how often the codebook of a module is used, which is (moduleFlow - qEnter) + qExit,
+  // and not moduleFlow. The two are the same when qEnter == qExit.
   //
-  // The golden comes from the EXPLICIT kernel, not from the closed form the engine
-  // implements: with pi_ij = w_ij / sum(w) and p = the in-flow, T is built entry by
-  // entry from the model's definition (within p_j/Z_a; crossing
-  // (qExit_a/Z_a)(qEnter_b/(Qen - qEnter_a))(p_j/p_b)), its rows checked to sum to 1,
-  // and the value is -sum_ij pi_ij lg T_ij = 1.404184397997. So it would also catch a
-  // closed form that failed to cancel a pairwise crossing rate, which no golden derived
-  // from module-level statistics can.
+  // The value is calculated from the transition matrix, and not from the closed form of the engine. With
+  // pi_ij = w_ij / sum(w) and p = the in-flow, T is p_j/Z_a within a module and
+  // (qExit_a/Z_a)(qEnter_b/(Qen - qEnter_a))(p_j/p_b) between two, with rows that sum to 1, and the
+  // value is -sum_ij pi_ij lg T_ij. So it finds an error in the closed form too.
   InfomapWrapper im(defaultFlags("--non-redundant --two-level --flow-model rawdir --no-infomap"));
   im.addLink(1, 2, 0.1);
   im.addLink(1, 3, 0.2);
@@ -171,9 +153,9 @@ TEST_CASE("Lhat*/columnar: rawdir, where qEnter and qExit genuinely differ [fast
 
 TEST_CASE("Lhat*/columnar: hierarchical Lhat* on a multilevel fixed partition [fast][core][non-redundant]")
 {
-  // twotriangles_three_level.tree is the two-module partition with a single-child level
-  // inserted under each module, so Lhat* must report the two-module value unchanged:
-  // a pass-through node has D_v - q_c == q_v and E_v == q_v, and both its terms cancel.
+  // twotriangles_three_level.tree is the partition with two modules, with a level between where each module
+  // has one child. It must have the same value: such a node has D_v - q_c == q_v and E_v == q_v, and its
+  // two terms cancel.
   const double Lhat3 = scoreFixedPartition("twotriangles_flow.net", "twotriangles_three_level.tree", "--non-redundant");
   CHECK(Lhat3 == doctest::Approx(1.999192930915).epsilon(1e-9));
 }
@@ -185,8 +167,7 @@ TEST_CASE("Lhat*/columnar: a ragged tree is scored under Lhat*, and the padding 
   CHECK(ragged == doctest::Approx(2.085466428681).epsilon(1e-9));
   CHECK(padded == doctest::Approx(ragged).epsilon(1e-12));
 
-  // Not the base map equation's value for the same tree: #1012's failure mode was a
-  // silent fallback to it.
+  // Not the value of the standard map equation for the same tree, which a fallback would give
   const double raggedL = scoreFixedPartition("twotriangles_flow.net", "twotriangles_ragged_branches.tree", "--columnar");
   CHECK(ragged != doctest::Approx(raggedL).epsilon(1e-9));
 }
@@ -218,11 +199,8 @@ TEST_CASE("Lhat*/columnar: hierarchical search produces a sound, self-consistent
 
 TEST_CASE("Lhat*/columnar: the per-module decomposition is the reported total [fast][core][non-redundant]")
 {
-  // PR #1015 made the per-module codelengths in .json/.ftree L*-aware, so they sum to
-  // the L* headline instead of to the base map equation's. The same has to hold for
-  // Lhat*: every `total +=` in nonRedundantCodelengthOf is paired with a charge() on the same
-  // expression, including the leaf-module share of H(p) and the root's own two terms.
-  // Checked in memory, not from the file, because -o json rounds the per-module numbers.
+  // The codelengths of the modules in .json and .ftree sum to that of the run, also with this objective
+  // (#1015). Checked in memory, as the file has rounded numbers.
   for (const std::string& flags : { std::string("--non-redundant --num-trials 5"),
                                     std::string("--non-redundant --two-level --num-trials 5"),
                                     std::string("--non-redundant -d --num-trials 5") }) {
@@ -250,20 +228,16 @@ TEST_CASE("Lhat*/columnar: the closed-form node terms are the arithmetic the sco
   // node out of p_a alone, so the term is -F + p lg p, i.e. H(p) rescaled.
   CHECK(nonRedundantLeafModule(1.0, 0.0, 0.0, -0.5) == doctest::Approx(0.5).epsilon(1e-15));
 
-  // Unit goldens with qEnter != qExit, which is the only regime where the within
-  // book's weight is visible at all. The last two are one-sided (qExit == 0, then
-  // qEnter == 0): there the gap against a moduleFlow-weighted term is largest, and
-  // swapping the two arguments is unmistakable. Computed from the closed form in
-  // output/primer/rungs_models.py (leaf_term), itself verified against that module's
-  // explicit directed kernel.
+  // The terms with qEnter != qExit, which is the only case where the weight of the codebook of a module
+  // shows. In the last two one of the rates is zero: there it matters the most, and it shows if the two
+  // arguments are swapped. Calculated from the closed form.
   CHECK(nonRedundantLeafModule(0.50, 0.10, 0.12, 0.90) == doctest::Approx(-0.991555894595).epsilon(1e-11));
   CHECK(nonRedundantLeafModule(0.40, 0.17, 0.23, 0.75) == doctest::Approx(-0.793685184862).epsilon(1e-11));
   CHECK(nonRedundantLeafModule(0.25, 0.05, 0.00, 0.40) == doctest::Approx(-0.900000000000).epsilon(1e-11));
   CHECK(nonRedundantLeafModule(0.30, 0.00, 0.08, 0.55) == doctest::Approx(-0.788944401824).epsilon(1e-11));
 
-  // Lhat* consumes F at the uniform rate 1 and nothing else reads it, so the leaf term
-  // is affine in F with slope -1 exactly. That is what lets MemCorrection substitute
-  // the physical-node F unweighted: MemCorrection needs no per-module rate at all.
+  // The leaf term has the sum F with the factor -1, and nothing else has it. So MemCorrection can replace
+  // the F of the state nodes with that of the physical nodes, and needs no rate for each module.
   const double a = nonRedundantLeafModule(0.4, 0.1, 0.12, -0.9);
   const double b = nonRedundantLeafModule(0.4, 0.1, 0.12, -0.4);
   CHECK(a - b == doctest::Approx(0.5).epsilon(1e-15));

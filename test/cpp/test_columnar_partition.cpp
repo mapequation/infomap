@@ -98,16 +98,8 @@ double evaluateColocatedStatePartition(const char* network, bool columnar, bool 
 
 TEST_CASE("Columnar composes the metadata and physical-node codebooks [fast][core][partition][columnar][meta]")
 {
-  // The two codebooks are independent, so each one's contribution must be the
-  // same whether or not the other is present. Asserted as two differences rather
-  // than as pinned totals: a difference stays valid if the metadata term is ever
-  // rescaled, and it states the property the fix is about instead of a number
-  // that happens to fall out of it.
-  //
-  // Before #1012 addColumnarCorrections attached MemCorrection in an `else`
-  // branch of the metadata one, so --meta-data on higher-order input dropped the
-  // physical-node codebook: the first difference below was 0 instead of
-  // -0.330578512396694.
+  // The two codebooks are independent, so what each of them adds is the same with and without the other
+  // one (#1012). That is tested as two differences, as it holds however the terms are scaled.
   const double sharedMeta = evaluateColocatedStatePartition("states_shared_physical.net", true, true);
   const double distinctMeta = evaluateColocatedStatePartition("states_distinct_physical.net", true, true);
   const double sharedPlain = evaluateColocatedStatePartition("states_shared_physical.net", true, false);
@@ -124,13 +116,8 @@ TEST_CASE("Columnar composes the metadata and physical-node codebooks [fast][cor
 
 TEST_CASE("Columnar reports its own composed codelength across trials [fast][core][partition][columnar][meta]")
 {
-  // restoreBestResult re-materializes the winning trial's tree through the OO
-  // objective, which under --meta-data is metadata-only and therefore disagrees
-  // with the composed value the columnar core actually optimized. The block is
-  // guarded by m_trialsRun > 1, so the disagreement is invisible at one trial:
-  // before #1012 broadened that guard from nonRedundant to columnarSearch, a
-  // 2-trial run printed 2.247219447 to the console and wrote 2.577797959367095 to
-  // the .tree/.json files. codelength() reads the same value the files do.
+  // With more than one trial the tree of the best one is made again, and the objective of the other
+  // engine would score that one with the meta data alone (#1012).
   auto search = [](unsigned int numTrials) {
     InfomapWrapper im("--seed 123 --num-trials " + std::to_string(numTrials) + " --silent --two-level --columnar --meta-data " + infomap::test::fixturePath("meta/states_crossing.meta"));
     infomap::test::readNetworkFixture(im, "states_shared_physical.net");
@@ -149,20 +136,14 @@ TEST_CASE("Columnar reports its own composed codelength across trials [fast][cor
 
 TEST_CASE("Meta-data on higher-order input diverges between OO and columnar by design [fast][core][partition][columnar-differential][meta]")
 {
-  // The documented exception to the rule the rest of this family enforces.
+  // The exception from the tests below, where the two engines agree.
   //
-  // Metadata and the physical-node codebook are independent codebooks over the
-  // same leaves, and the columnar core scores both because corrections are
-  // summed. The OO engine cannot: MetaMapEquation and MemMapEquation are sibling
-  // `final` classes with different DeltaFlowDataTypes, so
-  // InfomapOptimizer<Objective> holds exactly one, and initOptimizer picks
-  // metadata. Composing them there means a new objective class, which is a
-  // separate feature (#1012).
+  // Metadata and physical nodes have codebooks of their own over the same leaf nodes. The columnar
+  // engine has a correction for each, and the corrections are added. The other engine has one class for
+  // each objective, and picks the one for metadata (#1012).
   //
-  // So this is a deliberate divergence, not a tolerance to be loosened: -C
-  // returns a lower codelength here because it is scoring a strictly richer
-  // objective on the same partition. Both values are pinned so that a change to
-  // either engine has to come here and say which one moved.
+  // So a lower codelength with --columnar is no error: it is another objective for the same partition.
+  // Both values are here so that a change in either engine shows.
   const double oo = evaluateColocatedStatePartition("states_shared_physical.net", false, true);
   const double columnar = evaluateColocatedStatePartition("states_shared_physical.net", true, true);
 
@@ -184,11 +165,8 @@ TEST_CASE("Meta-data on higher-order input diverges between OO and columnar by d
 
 TEST_CASE("Fixed partitions have identical OO and columnar codelengths [fast][core][partition][columnar-differential]")
 {
-  // Exception: --meta-data on higher-order input. See the divergence test above
-  // -- the columnar core composes the metadata and physical-node codebooks and
-  // the OO objective dispatch selects one of them. The `--meta-data-rate 2` case
-  // below is on a first-order network, where there is no second codebook, so it
-  // still belongs to this family.
+  // Not --meta-data on a network with state nodes, see the test above. `--meta-data-rate 2` is on a
+  // first-order network here, where there is no second codebook.
   struct TestCase {
     const char* flags;
     bool selfLink;
@@ -243,12 +221,9 @@ TEST_CASE("Two-level search finds the same optimum on OO and columnar engines [f
 
 TEST_CASE("Columnar search under recorded teleportation is not worse than OO [fast][core][partition][columnar-differential]")
 {
-  // The network stores each node's enter/exit with its own teleport rates folded
-  // in; the columnar move loop adds the teleport term per module itself, so
-  // reading the stored rates as link flow counted teleportation twice and the
-  // search optimized a biased objective (#1042). Reported codelengths stayed
-  // right, the search did not: before the fix both rows ended above OO (6.4268
-  // against 6.4183, 3.7808 against 3.7704 bits), with it below (6.4005, 3.7530).
+  // The stored enter and exit flow of a node has its teleport flow in it. A move loop that adds the
+  // teleport flow of a module on top of that counts it twice (#1042). The codelength in the end is right
+  // also then, but the search has looked for something else and ends above the other engine.
   for (const char* network : { "clique_ring.net", "unbalanced_hierarchy.net" }) {
     CAPTURE(network);
     auto search = [network](bool columnar) {
@@ -263,11 +238,9 @@ TEST_CASE("Columnar search under recorded teleportation is not worse than OO [fa
 
 TEST_CASE("Columnar module merge prices recorded teleportation [fast][core][partition][columnar-differential][meta]")
 {
-  // The merge pass behind module coarsening priced each merge from link flow
-  // only, without the module teleport enter/exit terms the exact score charges,
-  // so it rejected merges the objective rewards (#1357). Here the metadata
-  // correction turns the merge pass on: before the fix columnar ended at
-  // 5.317367595 bits against OO's 5.265907296; with it, at OO's partition.
+  // A merge of two modules has to be priced with their teleport flow too, as the score is, or merges that
+  // the objective rewards are rejected (#1357). The metadata correction is there since modules are only
+  // merged with a correction for an attribute.
   auto search = [](bool columnar) {
     InfomapWrapper im(std::string("--silent --directed --recorded-teleportation --seed 1 --num-trials 1 --meta-data ")
                       + infomap::test::fixturePath("meta/ninetriangles_crossing.meta") + (columnar ? " --columnar" : ""));
@@ -280,11 +253,10 @@ TEST_CASE("Columnar module merge prices recorded teleportation [fast][core][part
 
 TEST_CASE("Columnar dissolve turns the symmetric nine-triangles optimum ragged [fast][core][partition][columnar]")
 {
-  // The columnar search builds an equal-depth stack; the terminal dissolve pass then
-  // removes an intermediate module whose index codebook no longer pays for itself,
-  // making the tree ragged. Nine triangles in three super-groups: two super-groups
-  // stay nested (their triangles at depth 3) and the third dissolves (its triangles
-  // top-level at depth 2), the same ragged optimum the OO dissolve reaches (#1074).
+  // The columnar search has all leaf nodes at the same depth. After it the modules that do not pay for
+  // their index codebook are dissolved, which makes the tree ragged. These are nine triangles in three
+  // modules: two of them stay, with their triangles at depth 3, and the third is dissolved, with its
+  // triangles at depth 2. That is the partition of the other engine too (#1074).
   InfomapWrapper im(columnarFlags());
   im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
   im.run();
@@ -304,8 +276,8 @@ TEST_CASE("Columnar dissolve turns the symmetric nine-triangles optimum ragged [
   }
   CHECK(leafModuleTops == 3);
   CHECK(nestedTops == 2);
-  // No module ever mixes a leaf node with a sub-module (#990) — the dissolve moves
-  // only modules, so every internal node's children are all leaves or all modules.
+  // No module has both leaf nodes and modules in it (#990). Only modules are lifted, so all children of a
+  // module are leaf nodes or all are modules.
   for (const InfoNode& module : im.root().modules()) {
     if (module.isLeafModule())
       continue;
@@ -327,12 +299,10 @@ TEST_CASE("Columnar dissolve is never worse than the equal-depth stack it starts
     infomap::test::checkRunSanity(im);
     return im.codelength();
   };
-  // Base: dissolve helps (a strict improvement over the equal-depth 3.38583082).
+  // A clear improvement with the standard map equation
   CHECK(codelength("") < 3.38583082 - 1e-6);
-  // --non-redundant: never worse — the base-estimated proposal is not a gain there, so
-  // the guard reverts to the equal-depth stack's own codelength rather than committing a
-  // worse tree. The golden is that stack's value, computed independently in Python from
-  // the closed form (output/primer/rungs_models.py).
+  // Not worse with --non-redundant. The gain is calculated with the standard map equation, and is no gain
+  // here, so the tree is to be kept as it is. The value is calculated in Python from the closed form.
   CHECK(codelength("--non-redundant") == doctest::Approx(3.077553137896).epsilon(1e-7));
 }
 
@@ -422,16 +392,14 @@ TEST_CASE("Columnar dissolve leaves no module that pays to dissolve [fast][core]
 
 TEST_CASE("Columnar dissolve reports the codelength a re-score of its own tree gives [fast][core][partition][columnar]")
 {
-  // Under every objective but L* the pass decides and reports from its own
-  // accounting -- base module-of-modules terms plus the entropy bias's free-parameter
-  // count -- without re-scoring the ragged tree (#1074). That is exact only if no other
-  // term moves, so check it end to end: the reported codelength must equal what
-  // --no-infomap -c gives for the written tree, which scores it on the full stack.
-  // Each configuration is one where the pass fires on ninetriangles (-d alone does not).
+  // The codelength after the dissolution is what the search had minus the gain that the dissolution has
+  // calculated, without scoring the ragged tree again (#1074). That is right only if no other term
+  // changes. So it must be what --no-infomap -c gives for the written tree, which scores all of it.
+  // Modules are dissolved with all of these flags, but not with -d alone. With --non-redundant the tree
+  // is scored again anyway.
   const std::string treePath = "columnar_dissolve_roundtrip.tree";
-  // The last entry runs five trials: the winner is then usually not the last trial, so
-  // the pass seeds a stack from the best tree and materializes it before splicing,
-  // rather than working on the last trial's own stack as the single-trial runs do.
+  // With five trials the best one is seldom the last. Then a stack and a tree are made from its paths
+  // first, where a run with one trial has both already.
   for (const std::string flags : { columnarFlags(""), columnarFlags("--entropy-corrected"), columnarFlags("-d --entropy-corrected"), columnarFlags("--markov-time 0.8"), std::string("--columnar --seed 123 --num-trials 5 --silent") }) {
     CAPTURE(flags);
     InfomapWrapper im(flags);
@@ -443,11 +411,9 @@ TEST_CASE("Columnar dissolve reports the codelength a re-score of its own tree g
     for (const InfoNode& module : im.root().modules())
       stamped += module.codelength;
     CHECK(stamped == doctest::Approx(im.codelength()).epsilon(1e-9));
-    // The pass fired: at least one triangle was lifted to a top-level leaf module,
-    // which the equal-depth three-level search never produces. Whether any super-module
-    // survives beside it is platform-dependent (-d --entropy-corrected dissolves all
-    // three on Linux and Windows and keeps two on macOS -- a libm tie), so only the
-    // lifting is required here.
+    // At least one triangle is a top module, which the search itself never gives as all leaf nodes are at
+    // the same depth. How many of the modules above them that are left differs between platforms, as
+    // there are ties, so that is not tested.
     unsigned int leafModuleTops = 0;
     for (const auto& top : im.root())
       if (top.isLeafModule())
@@ -536,15 +502,13 @@ TEST_CASE("Columnar dissolve keeps the top modules and their charge under --pref
 
 TEST_CASE("Columnar --preferred-number-of-modules merges modules across connected components (#1407) [fast][core][partition][columnar]")
 {
-  // Six disjoint triangles: no link joins two of them, so a move loop that offers only
-  // the modules of a unit's neighbours keeps every module inside one triangle, and the
-  // search stopped at six top modules, a bit above K_pref for each. A unit without
-  // links is now offered the modules of the next units in the sweep, so the bias can
-  // merge components, as OO's random moves let it. Both engines then give the same
-  // codelengths. Not checkRunSanity: with no flow between the top modules the index
-  // codelength rounds to -1.5e-15 on both engines (#1416).
-  // Not a structured binding: CAPTURE takes it into a lambda, which clang rejects under
-  // OpenMP (the TSan job), and master builds as C++14 (#1404).
+  // No link joins two of the six triangles, so a move loop that only looks at the modules of neighbours
+  // never gets below six modules. A unit without links is therefore offered the modules of the next
+  // units in the sweep, so that the preferred number of modules can merge components. The other engine
+  // does that with random moves, and gives the same codelengths.
+  //
+  // checkRunSanity() is not used, as the index codelength is rounded to just below zero when there is no
+  // flow between the top modules (#1416). Nor is a structured binding, as this is C++14.
   for (const auto& run : { std::pair<std::string, double> { "--two-level", 3.169925001442311 }, { "", 1.5849625007211543 } }) {
     const std::string& search = run.first;
     const double expected = run.second;
@@ -587,15 +551,12 @@ std::set<std::pair<unsigned int, unsigned int>> plantedGroupLinks(unsigned int n
 
 TEST_CASE("Columnar removes a lowest module level that does not pay for itself (#1539) [fast][core][partition][columnar]")
 {
-  // The hierarchical build finds the planted groups as its top level, over small modules
-  // that no merge of two shortens. The search compares that three-level tree with the same
-  // tree without its lowest module level, and moves single nodes from there. The bound is
-  // just above the planted partition's codelength (12.0491). `without` is what the search
-  // returns when it does not make the comparison.
+  // The search finds the planted groups as the top modules, with small modules in them. No merge of two of
+  // those makes the codelength shorter, but it gets shorter without them all. The bound is just above the
+  // codelength of the planted partition. `without` is what the search gives if it does not try that.
   //
-  // 9,000 nodes in six groups of 1,500: every seed from 1 to 12 ends at 12.0488 with
-  // libc++ and with libstdc++, whose shuffles differ. Smaller networks do not pin this:
-  // groups of 200 to 1,000 nodes reach the planted partition on 4 to 11 seeds of 12.
+  // There are 9,000 nodes in six groups since every seed then ends in the same place, with libc++ as with
+  // libstdc++, which shuffle differently. With small groups some seeds find the planted partition anyway.
   struct Run {
     std::string flags;
     double without;
@@ -621,12 +582,10 @@ TEST_CASE("Columnar removes a lowest module level that does not pay for itself (
 
 TEST_CASE("Columnar level split seeds its piece move loop with ids it has slots for (#1375) [fast][core][partition][columnar]")
 {
-  // splitLevelModules recombines a level's pieces in a move loop with one module slot per
-  // piece, seeded at each piece's level-(k+1) module. A module emptied by an earlier split
-  // used to keep its id there, so a seed id could reach the piece count, and moveUnit wrote
-  // past every per-module array: aucs.net under -C -N10 corrupted the heap. The stack now
-  // drops an emptied module. These 11 of its links empty one; the sanitizer job reports
-  // the overrun if the drop goes.
+  // A split of modules puts the pieces together again in a move loop that has room for as many modules as
+  // there are pieces, and starts with the ids of the modules that the pieces are in. An empty module that
+  // kept its id would make an id too large for that. These links of aucs.net empty a module. The
+  // sanitizer job finds the write past the end if the stack does not remove it.
   const std::string network = "columnar_split_seed_1375.net";
   {
     std::ofstream out(network);
@@ -644,10 +603,8 @@ TEST_CASE("Columnar level split seeds its piece move loop with ids it has slots 
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
 TEST_CASE("Columnar regularized multilayer codes the per-layer teleport prior as OO does (#828) [fast][core][partition][regularized]")
 {
-  // Regularized multilayer flow teleports within the walker's layer, so a module's teleport
-  // enter/exit is a sum over layers against each layer's totals. The columnar core left it
-  // out and scored the fixed partition below at 3.166264539 bits against OO's 3.654809409 (on
-  // airline_europe.net its search reported 4.80 bits for a partition OO scores at 11.37).
+  // Regularized multilayer flow teleports within the layer of the walker, so the teleport flow of a module
+  // is a sum over layers, with the totals of each. The two engines have to agree on it.
   const std::string network = infomap::test::repoPath("examples/networks/multilayer_intra.net");
   const std::string treePath = "columnar_regularized_multilayer_result_states.tree";
   const std::string fixedPath = "columnar_regularized_multilayer_fixed_states.tree";
@@ -694,19 +651,13 @@ TEST_CASE("Columnar regularized multilayer codes the per-layer teleport prior as
 
 TEST_CASE("Soft cluster-data seeds the columnar search [fast][core][partition][columnar][cluster-data]")
 {
-  // #824: the search built its optimizer from the leaf network and never
-  // looked at the InfoNode tree, so a soft --cluster-data partition was read, echoed
-  // in the options banner and then discarded. `-C -c` came out bit-identical to `-C`.
+  // The search has to start from the partition in --cluster-data (#824).
   //
-  // The clique ring is the smallest input where that is visible: 32 triangles in a
-  // ring, seeded with the planted one-module-per-triangle partition. The planted
-  // partition is OVER-FINE for the map equation (adjacent triangles want merging), so
-  // it is worse on its own than what the search finds from scratch -- yet continuing
-  // from it lands in a better basin than either. It therefore pins both halves of the
-  // fix: that the seed is consumed at all, and that the merge operator runs on an
-  // externally supplied partition (it is skipped for the base objective on a partition
-  // the engine's own aggregation produced, which has already settled every merge --
-  // with it skipped this returned the planted partition unchanged, at 3.652410119).
+  // The network is 32 triangles in a ring, and the partition has one module for each. That is too many
+  // for the map equation, so it is worse than what the search finds from scratch. But the search ends in
+  // something better than both when it starts there. That takes a merge of modules, which is not even
+  // tried without a correction for an attribute when the partition is the result of a search, but must
+  // be when it is given.
   auto twoLevel = [](const std::string& extraFlags) {
     InfomapWrapper im("--seed 123 --num-trials 1 --silent --two-level --columnar" + extraFlags);
     infomap::test::readNetworkFixture(im, "clique_ring.net");
@@ -725,25 +676,17 @@ TEST_CASE("Soft cluster-data seeds the columnar search [fast][core][partition][c
   // partition supplied and the from-scratch search.
   CHECK(fromSeed < fromScratch - 1e-9);
   CHECK(fromSeed < inputPartition - 1e-9);
-  // fromScratch is deliberately NOT pinned. A ring of identical triangles is maximally
-  // tied, so which pair of triangles the from-scratch aggregation merges first is decided
-  // by floating-point ordering rather than by the objective, and that is a property of
-  // the toolchain: 3.5695918914487512 on macOS clang and on every non-OpenMP build,
-  // 3.5675... on gcc and MSVC with -fopenmp (the columnar core contains no OpenMP at all
-  // -- enabling it only changes codegen). The seeded arm has no such freedom, since it
-  // starts from the planted partition, and 3.5661656266226012 held on all five CI
-  // toolchains.
+  // There is no fixed value for `fromScratch`. All triangles are alike, so which two are merged first is
+  // decided by rounding, and that differs between compilers. The search from the partition has no such
+  // ties.
 }
 
 TEST_CASE("Columnar never returns worse than the soft cluster-data partition [fast][core][partition][columnar][cluster-data]")
 {
-  // The other half of #824's impact: `-C -c` must not hand back something worse than
-  // what the user supplied. The seeded search is gated on the true stack codelength, so
-  // it cannot come out above the SEEDED STACK -- but a ragged input tree has to be
-  // squared up to fit the strict-level stack, and the squared partition is not the
-  // input. So the run also compares against the input tree's own codelength and keeps
-  // the input when nothing beat it, which is the only way a ragged tree can be returned
-  // exactly as given.
+  // A search from --cluster-data must not end in something worse than that (#824). The search itself cannot
+  // get worse than the stack it starts from, but a ragged tree is changed to fit a stack. So the result
+  // is compared with the codelength of the tree too, and the tree is given back exactly as it was if
+  // nothing is better.
   auto run = [](const std::string& clusterFile, const std::string& extraFlags) {
     InfomapWrapper im("--seed 123 --num-trials 1 --silent --columnar --cluster-data " + infomap::test::clusterFixturePath(clusterFile) + extraFlags);
     infomap::test::readNetworkFixture(im, "clique_ring.net");
@@ -769,11 +712,9 @@ TEST_CASE("Columnar: hard cluster-data loaded during run preserves the imposed p
   infomap::test::checkCanonicalPartition(im, { { 1, 2, 3 }, { 4, 5, 6 } });
 }
 
-// #827: --preferred-number-of-modules is wired into the columnar engine as the
-// |K - K_pref| move-loop bias (PreferredModulesCorrection), the columnar
-// analogue of BiasedMapEquation. On the OO path this flag was dead under
-// --columnar. Here we verify the columnar two-level search is steered to the
-// requested module count, and that the flag-off run is unaffected.
+// --preferred-number-of-modules adds a term |K - K_pref| to the objective of the columnar search
+// (PreferredModulesCorrection), as BiasedMapEquation does in the other engine (#827). Here the
+// two-level search gets to the number that is asked for, and a run without the flag is not affected.
 TEST_CASE("Columnar --preferred-number-of-modules steers the two-level module count [fast][core][partition][columnar]")
 {
   // Four 5-cliques in a ring joined by single bridge edges: the unbiased

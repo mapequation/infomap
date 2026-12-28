@@ -26,7 +26,7 @@ struct HierarchyOptions {
   bool isNonRedundant = false; // Whether the objective is the non-redundant map equation
   int maxSweeps = HierarchyTuner::noLimit; // In the refinement, and rounds in the tuning after it
   // The share of the codelength that a sweep of the refinement has to gain for there to be another
-  // one. With 1e-3 the codelength gets less than 0.1 % shorter, for 20 % more time.
+  // one. A much smaller one takes longer, and gains next to nothing.
   double minSweepGain = 5e-3;
 };
 

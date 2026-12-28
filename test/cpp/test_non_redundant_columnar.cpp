@@ -8,21 +8,12 @@
 #include <string>
 #include <vector>
 
-// --non-redundant on the columnar (non-recursive) engine: the STRUCTURAL contracts of
-// the flag -- what it parses to, what it composes with, and that a ragged, padded,
-// bare-top-level or state-network tree is scored on the selected objective rather than
-// silently falling back to the base map equation. The arithmetic it is scored WITH, and
-// the goldens for it, live in test_lhat_star_columnar.cpp.
+// What --non-redundant can be combined with, and that a ragged tree, a tree with leaf nodes at the top and
+// a tree of state nodes are scored with this objective, and not with the standard map equation instead.
+// The arithmetic and its values are in test_lhat_star_columnar.cpp.
 //
-// The objective is a base-objective variant of the columnar core (not a composable
-// correction): it restructures the enter/within/exit codebooks at every level, the exit
-// codebook using a leave-one-out normalizer over sibling modules. --non-redundant
-// implies --columnar, the only implementation on this branch.
-//
-// The fixed-partition goldens below are computed independently from the three-codebook
-// definition of L* (see "Non-redundant map equation - expanded form.ipynb") and match
-// the object-oriented non-redundant implementation to full print precision, so they
-// check the columnar hierarchicalCodelengthFromStack against the maths.
+// The objective is not a correction that is added to the standard one: it has other enter, module and
+// exit codebooks at every level. Only the columnar engine has it, so the flag implies --columnar.
 
 namespace infomap {
 namespace test {
@@ -34,8 +25,7 @@ Config nonRedundantConfig(const std::string& extraFlags)
   return Config("input.net --silent --no-file-output " + extraFlags, true);
 }
 
-// Score a fixed partition of a fixture network under a given objective (--no-infomap),
-// which routes through ColumnarSearch::calcTreeCodelength -> hierarchicalCodelengthFromStack.
+// The codelength of a partition of a network, both from fixtures, with the objective of the flags
 double scoreFixedPartition(const std::string& network, const std::string& cluster, const std::string& flags)
 {
   InfomapWrapper im(defaultFlags(flags + " --no-infomap --cluster-data " + clusterFixturePath(cluster)));
@@ -66,16 +56,13 @@ std::vector<RingLink> ringOfTriangles(unsigned int k)
   return links;
 }
 
-// Score the one-triangle-per-module partition of ringOfTriangles(k), either on the
-// physical network (copies == 1) or on an exactly lumpable STATE duplication of it:
-// every physical node becomes `copies` state nodes and every link's weight is spread
-// evenly over the copies x copies state pairs.
+// Score the partition of ringOfTriangles(k) with one module for each triangle, on the physical network
+// (copies == 1) or on one with state nodes that is the same network: every physical node has `copies`
+// state nodes, and the weight of every link is spread evenly over the copies x copies pairs of them.
 //
-// That construction leaves the dynamics alone. Each state of u carries 1/copies of
-// u's flow and u's conditional next-step law, so the state walk projects exactly
-// onto the walk on the physical network, and the lifted partition keeps every
-// physical node's states together in one module. Nothing describable has changed, so
-// the codelength must not change either -- under L* exactly as under L.
+// Each state node of u has 1/copies of the flow of u, and the same next step as u. So the walk on the
+// state nodes is the walk on the physical network, and the partition keeps the state nodes of a
+// physical node in one module. The codelength must then be the same with both objectives.
 double scoreRingOfTriangles(unsigned int k, unsigned int copies, const std::string& flags)
 {
   const unsigned int n = 3 * k;
@@ -121,10 +108,8 @@ TEST_CASE("NonRedundant/columnar: --non-redundant parses and implies --columnar 
 
 TEST_CASE("NonRedundant/columnar: no input is excluded and every objective but lossy composes [fast][core][non-redundant]")
 {
-  // L* constrains which walk *steps* are possible — no immediate re-entry into the
-  // module just left, no immediate exit from the one just entered — which says nothing
-  // about which codebook a step is coded in. Higher-order dynamics and the composable
-  // corrections therefore stay available.
+  // The objective is about which codebooks a step uses, and not about the steps. So it can be combined with
+  // higher-order dynamics and with the corrections.
   auto accepts = [](const std::string& flags) {
     const auto conf = nonRedundantConfig(flags);
     CHECK(conf.nonRedundant);
@@ -136,10 +121,8 @@ TEST_CASE("NonRedundant/columnar: no input is excluded and every objective but l
   accepts("--non-redundant --directed --regularized");
   accepts("--non-redundant --multilayer-relax-rate 0.15");
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-  // The exception, and the reason this case is not called "no objective is excluded"
-  // any more: the lossy noise credit hands back sum_leaf plogp(f) at coefficient 1,
-  // which is the base objective's rate for it, not L*'s (#1011). Both flag
-  // orders, so the check cannot become order-dependent.
+  // The exception is the lossy map equation: it takes off sum_leaf plogp(f) with the factor 1, which is what
+  // the standard map equation charges for it, but not this one (#1011). In both orders of the flags.
   CHECK_THROWS_AS(nonRedundantConfig("--non-redundant --lossy"), std::runtime_error);
   CHECK_THROWS_AS(nonRedundantConfig("--lossy --non-redundant"), std::runtime_error);
 #endif
@@ -147,10 +130,8 @@ TEST_CASE("NonRedundant/columnar: no input is excluded and every objective but l
 
 TEST_CASE("NonRedundant/columnar: higher-order input runs under --non-redundant [fast][core][non-redundant]")
 {
-  // Config-level checks cannot cover this one: stateInput/multilayerInput are set by
-  // configureNetworkMode() when the network is READ, never by an option, so the only way
-  // to know higher-order input is accepted is to run it. Both of these carry the physical
-  // codebook (MemCorrection) on top of the non-redundant base.
+  // That a network has state nodes is known when it has been read, and not from the flags, so this has to
+  // run. Both of these have the codebook of physical nodes (MemCorrection).
   for (const char* net : { "states_flow.net", "multilayer.net" }) {
     InfomapWrapper im(defaultFlags("--non-redundant --num-trials 1"));
     im.readInputData(networkFixturePath(net));
@@ -162,22 +143,14 @@ TEST_CASE("NonRedundant/columnar: higher-order input runs under --non-redundant 
 
 TEST_CASE("NonRedundant/columnar: an ADDITIVE correction adds the same term under --non-redundant as under L [fast][core][non-redundant]")
 {
-  // What "--non-redundant supports every correction" asserts for the corrections that
-  // ADD a term carrying their own rate. Metadata is one: its term is metaDataRate *
-  // sum_m F_m*H_m, a separate codebook consulted once per unit of node-visit flow in the
-  // module, and the non-redundant code changes which codebook names a node, not how
-  // often a node is visited. So on a FIXED partition the metadata term is identical
-  // under both bases. Same for the entropy bias (a node count) and the preferred module
-  // count.
+  // A correction that adds a term of its own adds the same with both objectives. The metadata term is
+  // metaDataRate * sum_m F_m*H_m: a codebook that is used each time a node is visited, however the node
+  // itself is coded. The entropy bias and the preferred number of modules only count, so they are the
+  // same too.
   //
-  // It does NOT generalize to every correction, and reading it as if it did is what let
-  // #1009 through: MemCorrection SUBSTITUTES the physical-node sum plogp(flow) for the
-  // state-node one inside the base objective's own leaf-module term, so it inherits that
-  // term's coefficient. Both surviving objectives happen to charge it at 1; L* did not,
-  // and that is what broke. The invariance test below is the one that pins it down.
-  //
-  // Both arms run on the columnar engine so the comparison isolates the base objective
-  // and nothing else.
+  // MemCorrection is not like that. It replaces the sum plogp(flow) over state nodes with one over
+  // physical nodes in the term of the objective itself, so it depends on the factor there (#1009). The
+  // test below is about that one.
   const std::string net = "twotriangles_flow.net";
   const std::string clu = "twotriangles_two_modules.clu";
   const std::string meta = " --meta-data " + fixturePath("meta/twotriangles.meta");
@@ -195,27 +168,17 @@ TEST_CASE("NonRedundant/columnar: an ADDITIVE correction adds the same term unde
 
 TEST_CASE("NonRedundant/columnar: Lhat* is invariant under exactly lumpable state duplication [fast][core][non-redundant]")
 {
-  // The regression test for #1009, kept because the invariance is the property, not the
-  // fix. Splitting a physical node into states that are indistinguishable to the walker,
-  // with the partition lifted so no physical node is split across modules, describes the
-  // same process with the same modules — so every objective must report the same
-  // codelength. L always did; L* did not, because MemCorrection substituted the
-  // physical-node sum plogp(flow) for the state-node one at coefficient 1 (right for the
-  // base map equation) while L*'s leaf-module term consumed it at a per-module rate >= 1.
+  // State nodes that the walker cannot tell apart, all in the same module, describe the same process as
+  // their physical node. So the codelength must be the same (#1009). MemCorrection replaces the sum
+  // plogp(flow) over state nodes with one over physical nodes, with the factor 1, and this holds only if
+  // the objective has that sum with the factor 1 too. Lhat* has: the sum is only in H(p).
   //
-  // Lhat* consumes it at exactly 1 — its only F-carrying term is the
-  // partition-independent H(p) — so the substitution is unweighted here as it is for the
-  // base objective, and #1009's hazard is absent rather than re-solved. That is a claim
-  // about the rate, and this is what tests it.
-  //
-  // Undirected, PageRank-directed and rawdir all run, so the case is not one where
-  // qEnter == qExit everywhere.
+  // rawdir is there since the enter and exit flow of a module are equal in the other two.
   for (const std::string& flow : { std::string(""), std::string(" --directed"), std::string(" --flow-model rawdir") }) {
     for (unsigned int k : { 2u, 5u }) { // two modules, then multi-module
       CAPTURE(flow);
       CAPTURE(k);
-      // Control: the base objective was already invariant, so a failure here means the
-      // duplication was built wrong, not that the objective is wrong.
+      // If this fails it is the state network that is wrong, and not the objective
       const double L = scoreRingOfTriangles(k, 1, "--columnar" + flow);
       const double Ldup = scoreRingOfTriangles(k, 2, "--columnar" + flow);
       CHECK(Ldup == doctest::Approx(L).epsilon(1e-12));
@@ -235,12 +198,10 @@ TEST_CASE("NonRedundant/columnar: Lhat* is invariant under exactly lumpable stat
 
 TEST_CASE("NonRedundant/columnar: a ragged tree is scored under Lhat*, not the base map equation [fast][core][non-redundant]")
 {
-  // A tree whose branches end at different depths does not fit the strict-level stack,
-  // and the object-oriented fallback it used to take implements the base map equation
-  // only -- so --non-redundant silently reported the BASE codelength, identical to the
-  // run without the flag. Padding the short paths with a pass-through level makes the
-  // tree rectangular at zero cost, so the two now agree with the hand-padded fixture
-  // instead. The golden is Python's, from the closed form.
+  // A tree with leaf nodes at different depths does not fit a stack. It is made to fit by adding modules
+  // with one child, which cost nothing here. So the value is that of the fixture where they are written
+  // out, and not that of the standard map equation. The value is calculated in Python from the closed
+  // form.
   const double ragged = scoreFixedPartition("twotriangles_flow.net", "twotriangles_ragged_branches.tree", "--non-redundant");
   const double padded = scoreFixedPartition("twotriangles_flow.net", "twotriangles_ragged_branches_padded.tree", "--non-redundant");
   const double raggedL = scoreFixedPartition("twotriangles_flow.net", "twotriangles_ragged_branches.tree", "");
@@ -253,17 +214,11 @@ TEST_CASE("NonRedundant/columnar: a ragged tree is scored under Lhat*, not the b
 
 TEST_CASE("NonRedundant/columnar: a ragged STATE tree is scored under Lhat* [fast][core][non-redundant]")
 {
-  // Same, with MemCorrection in play: the physical-node codebook substitution lands on
-  // the leaf-module term, so this is the ragged case furthest from "just reuse the
-  // object-oriented value".
+  // The same with state nodes, where MemCorrection changes the term of the lowest modules.
   //
-  // STRUCTURE ONLY, deliberately: an independent golden would need this fixture's
-  // state-network flow model reproduced in Python, which three attempts did not
-  // reproduce to better than 0.17 bits, and a golden read back out of the engine would
-  // pin nothing. What is pinned is the padding invariance, that the objective is not the
-  // base map equation's, and the base value, which must not move. The arithmetic of the
-  // physical-node substitution is pinned instead by the exactly lumpable state
-  // duplication above, whose goldens ARE Python's.
+  // There is no value from the closed form, as that would take the flow model of state networks in Python
+  // too. So this tests that the two trees have the same value, that it is not the one of the standard map
+  // equation, and that the latter is as it was. The arithmetic with physical nodes is tested above.
   const double ragged = scoreFixedPartition("states.net", "states_ragged_branches.tree", "--non-redundant");
   const double padded = scoreFixedPartition("states.net", "states_ragged_branches_padded.tree", "--non-redundant");
   const double raggedL = scoreFixedPartition("states.net", "states_ragged_branches.tree", "");
@@ -275,11 +230,9 @@ TEST_CASE("NonRedundant/columnar: a ragged STATE tree is scored under Lhat* [fas
 
 TEST_CASE("NonRedundant/columnar: Lhat* is invariant under a pass-through level, the base map equation is not [fast][core][non-redundant]")
 {
-  // The theorem the padding rests on, pinned from both sides so that "simplifying" the
-  // gate away would fail: inserting a single-child level costs exactly 0 under Lhat* (at
-  // such a node D_v - qEnter_child == qExit_self and E_v == qEnter_self, so its two terms
-  // cancel) and costs real bits under the base map equation. The kernels themselves are
-  // pinned directly in test_lhat_star_columnar.cpp.
+  // A level where each module has one child costs nothing with Lhat* (for such a node
+  // D_v - qEnter_child == qExit_self and E_v == qEnter_self, so its two terms cancel), but it does with the
+  // standard map equation. So what the added modules cost has to be taken off there.
   const double raggedL = scoreFixedPartition("twotriangles_flow.net", "twotriangles_ragged_branches.tree", "");
   const double paddedL = scoreFixedPartition("twotriangles_flow.net", "twotriangles_ragged_branches_padded.tree", "");
   CHECK(paddedL > raggedL + 1e-6);
@@ -313,15 +266,12 @@ TEST_CASE("NonRedundant/columnar: the ragged padding does not leak into the entr
 
 TEST_CASE("NonRedundant/columnar: a BARE top-level leaf is scored under Lhat* too [fast][core][non-redundant]")
 {
-  // A bare top-level row (`2 0.15 "A" 1`) next to deeper paths. The reader completes it
-  // to `2:1` (#1067), so node A is alone in top module 2 and the tree is ragged: A's
-  // branch is one level shallower than the others. Before that completion the row reached
-  // the padding as an EMPTY path, and bailing there left --non-redundant reporting the
-  // base L, bit-identical to the run without the flag (2.714170945).
+  // A leaf node directly under the root (`2 0.15 "A" 1`) next to deeper paths. It is read as `2:1` (#1067), so
+  // node A is alone in top module 2, one level above the others.
   //
-  // The three fixtures are three spellings of ONE partition -- bare, explicit module,
-  // explicit module plus a pass-through -- so the objective must give all three the same
-  // value. The golden is Python's, from the closed form.
+  // The three fixtures are three ways to write the same partition: with the leaf node under the root, with
+  // its module written out, and with one more module with one child. So they have the same value. It is
+  // calculated in Python from the closed form.
   const double bare = scoreFixedPartition("twotriangles_flow.net", "twotriangles_top_level_leaf.tree", "--non-redundant");
   const double module_ = scoreFixedPartition("twotriangles_flow.net", "twotriangles_top_level_leaf_module.tree", "--non-redundant");
   const double rect = scoreFixedPartition("twotriangles_flow.net", "twotriangles_top_level_leaf_rect.tree", "--non-redundant");
@@ -330,10 +280,8 @@ TEST_CASE("NonRedundant/columnar: a BARE top-level leaf is scored under Lhat* to
   CHECK(bare == doctest::Approx(rect).epsilon(1e-12));
   CHECK(bare == doctest::Approx(2.146110286012).epsilon(1e-9));
 
-  // The base map equation is NOT invariant under every spelling: it charges each extra
-  // level a real codebook. The bare row and the explicit module are the same tree once the
-  // reader completes the row, so they agree with each other and with the object-oriented
-  // scorer (test_partition.cpp pins 3.014170945 for both).
+  // The standard map equation charges for each level. The first two are the same tree when it has been
+  // read, so they have the same value, which is also that of the other engine (see test_partition.cpp).
   const double bareL = scoreFixedPartition("twotriangles_flow.net", "twotriangles_top_level_leaf.tree", "");
   const double moduleL = scoreFixedPartition("twotriangles_flow.net", "twotriangles_top_level_leaf_module.tree", "");
   CHECK(moduleL == doctest::Approx(3.014170945).epsilon(1e-9));
@@ -351,20 +299,10 @@ TEST_CASE("NonRedundant/columnar: a BARE top-level leaf is scored under Lhat* to
 
 TEST_CASE("NonRedundant/columnar: an all-top-level tree never becomes ragged in the first place [fast][core][non-redundant]")
 {
-  // REGRESSION GUARD, not evidence for the padding: this case passed unchanged on the
-  // binary that predates the padding, no fallback line. It is here to pin that the
-  // padding did not disturb the shape it does NOT handle.
-  //
-  // Every path in this fixture is one level deep, so initTree's `maxDepth == 2 ||
-  // twoLevel` shortcut fires, initPartition turns every top-level id into a real
-  // module, and padToUniformDepth is handed a rectangular two-level tree --
-  // no empty path, nothing to pad, no ragged bail. The empty path the synthetic module
-  // id exists for needs a file that ALSO carries a path deeper than 2; that is the BARE
-  // top-level leaf case above, which is the one that fails on the pre-change binary.
-  //
-  // What this still checks: one partition (one module per node) written two ways, as a
-  // depth-1 .tree and as a .clu, must score the same, and must undercut base L. The
-  // golden is Python's, from the closed form.
+  // Every leaf node is directly under the root here. That is read as a partition with one module for each
+  // node, so the tree has two levels and fits a stack as it is. So it has the same value as that partition
+  // in a .clu file, and one below that of the standard map equation. It is calculated in Python from the
+  // closed form.
   const double flatTree = scoreFixedPartition("twotriangles_flow.net", "twotriangles_all_top_level.tree", "--non-redundant");
   const double clu = scoreFixedPartition("twotriangles_flow.net", "twotriangles_singletons.clu", "--non-redundant");
   CHECK(flatTree == doctest::Approx(clu).epsilon(1e-12));
@@ -376,12 +314,9 @@ TEST_CASE("NonRedundant/columnar: an all-top-level tree never becomes ragged in 
 
 TEST_CASE("Columnar: the preferred-modules penalty survives the object-oriented fallback [fast][core][non-redundant]")
 {
-  // The base objective does not pad (padding is not free for it), so the ragged tree
-  // still takes the object-oriented fallback, which used to lose the whole |K - K_pref|
-  // penalty without a word. Both engines count K as the TOP modules (#1068), so the
-  // fallback must charge the ragged fixture's two top modules, not its three leaf ones.
-  // --columnar explicitly: this is a columnar-engine contract, and the object-oriented
-  // engine has no such penalty to check for.
+  // A ragged tree with the standard map equation still has to pay for the preferred number of modules. That
+  // counts the top modules in both engines (#1068), so it is two for this fixture, and not its three
+  // lowest modules. With --columnar, as this is about that engine.
   const double ragged = scoreFixedPartition("twotriangles_flow.net", "twotriangles_ragged_branches.tree", "--columnar");
   // The ragged fixture has two top modules, 1 and 2 (and three leaf modules: 1, 2:1
   // and 2:2).

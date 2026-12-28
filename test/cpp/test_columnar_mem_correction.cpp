@@ -10,11 +10,10 @@
 #include <cstddef>
 #include <random>
 
-// MemCorrection keeps the flow of each physical node per module in one of two
-// forms, chosen by the size of the module-id range: a dense array, or one small
-// table per physical node when the array would not fit (#1460). The two must be
-// the same function: the same states and the same moves give the same deltas in
-// both, and the deltas add up to the term computed from scratch.
+// MemCorrection keeps the flow of each physical node per module in one of two forms: a dense array, or a
+// small table for each physical node when the array would be too large (#1460). The two must be the
+// same function: the same states and the same moves give the same deltas in both, and the deltas add
+// up to the term calculated from scratch.
 
 namespace infomap {
 namespace test {

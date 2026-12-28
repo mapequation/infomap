@@ -96,10 +96,9 @@ ColumnarInnerParallelRun runColumnarInnerParallel(ThresholdInput input, const st
 
 TEST_CASE("Columnar inner parallelization returns the same partition at any thread count, whatever the options and the input [fast][core][flow][openmp]")
 {
-  // Moves are priced ahead of the sweep, side by side, and settled in sweep order
-  // (ColumnarTwoLevel::moveLoopWith). That one loop serves every level, flow model
-  // and objective correction, so none of these may fall back to one thread or
-  // depend on how many there are.
+  // Moves are priced ahead of the sweep, side by side, and settled in the order of the sweep. That is
+  // one loop for all levels, flow models and corrections, so none of these may fall back to one thread
+  // or depend on how many there are.
   struct Case {
     ThresholdInput input;
     std::string flags;
@@ -178,16 +177,11 @@ TEST_CASE("Columnar inner parallelization reports the codelength of its partitio
   }
 }
 
-// The columnar leaf takes each node's enter and exit flow from the flow calculator as stored:
-// TOTAL boundary rates, the node's own link flow plus, under recorded teleportation, its
-// teleport exit t(1 - w) and enter (T - t)w. The two sides have to agree on when that part is
-// stored, and the stored value has to come from the links as scaled. Until the columnar levels
-// switched to total rates the leaf stripped the teleport part instead, and this test pinned the
-// link-only remainder: under rawdir with --recorded-teleportation the strip removed teleportation
-// that was never added (exit 0.013 short on modular_wd.net), and under --regularized with
-// --markov-time 2 a shortcut through node flow missed the scaled links by up to 0.036. Whatever
-// the flow options, the leaf's enter and exit flow is its own link flow plus, exactly when the
-// run records teleportation, its own teleport flow.
+// The columnar leaf level has the enter and exit flow of each node as the flow calculator stores it:
+// that of its links and, when the run records teleportation, its teleport exit t(1 - w) and enter
+// (T - t)w. The two have to agree on when that part is stored, and the stored flow has to come from the
+// links as they are scaled. rawdir with --recorded-teleportation, which has no teleportation, and
+// --regularized with --markov-time are where that is easy to get wrong.
 TEST_CASE("Columnar leaf: total enter and exit flow is the leaf's own link plus teleport flow under every flow option (#1194, #1189) [fast][core][flow]")
 {
   const auto check = [](const std::string& network, const std::string& flags, bool undirectedClustering) {
@@ -225,11 +219,11 @@ TEST_CASE("Columnar leaf: total enter and exit flow is the leaf's own link plus 
     check("modular_w.net", flags, true);
 
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
-  // Regularized multilayer flow teleports within the walker's layer (#828): no global teleport
-  // flow, and each leaf carries one per-layer entry whose own teleport part is exit t(W_l - w)
-  // and enter (T_l - t)w against its layer's totals. The link part is the leaf's out and in
-  // flow even when clustering undirected: the regularized multilayer walk is computed on the
-  // directed state network, so a link's flow differs between its two directions.
+  // Regularized multilayer flow teleports within the layer of the walker (#828). So there is no global
+  // teleport flow, and each leaf has one entry for its layer: exit t(W_l - w) and enter (T_l - t)w with
+  // the totals of the layer. The link part is the out and in flow of the leaf also when the clustering is
+  // undirected: the walk is calculated on the directed state network, so the two directions of a link
+  // have different flow.
   const auto checkLayered = [](const std::string& network, const std::string& flags) {
     INFO(network << " " << flags);
     InfomapWrapper im(infomap::test::defaultFlags("--columnar --num-trials 1 " + flags));
