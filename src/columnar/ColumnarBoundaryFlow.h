@@ -112,7 +112,7 @@ public:
         return units.teleFlow[u] * m_weight[M] + m_flow[M] * units.teleWeight[u];
       } else {
         double sum = 0.0;
-        for (int k = units.layerStart[u]; k < units.layerStart[u + 1]; ++k) {
+        for (const auto k : rowPositions(units.layerStart, u)) {
           const Cell c = cell(M, units.layerId[k]);
           sum += units.layerTeleFlow[k] * c.w + c.t * units.layerTeleWeight[k];
         }
@@ -129,7 +129,7 @@ public:
         return tu * (m_weight[A] - wu) + (m_flow[A] - tu) * wu;
       } else {
         double sum = 0.0;
-        for (int k = units.layerStart[u]; k < units.layerStart[u + 1]; ++k) {
+        for (const auto k : rowPositions(units.layerStart, u)) {
           const Cell c = cell(A, units.layerId[k]);
           const double tu = units.layerTeleFlow[k], wu = units.layerTeleWeight[k];
           sum += tu * (c.w - wu) + (c.t - tu) * wu;
@@ -147,7 +147,7 @@ public:
         m_flow[to] += units.teleFlow[u];
         m_weight[to] += units.teleWeight[u];
       } else {
-        for (int k = units.layerStart[u]; k < units.layerStart[u + 1]; ++k) {
+        for (const auto k : rowPositions(units.layerStart, u)) {
           const int l = units.layerId[k];
           add(from, l, -units.layerTeleFlow[k], -units.layerTeleWeight[k]);
           add(to, l, units.layerTeleFlow[k], units.layerTeleWeight[k]);

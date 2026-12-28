@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <map>
+#include <numeric>
 #include <vector>
 
 namespace infomap {
@@ -72,8 +73,7 @@ namespace {
       if (source != target)
         ++leaves.outStart[source + 1];
     });
-    for (std::size_t i = 0; i < numNodes; ++i)
-      leaves.outStart[i + 1] += leaves.outStart[i];
+    std::partial_sum(leaves.outStart.begin(), leaves.outStart.end(), leaves.outStart.begin());
 
     leaves.outTarget.resize(leaves.outStart[numNodes]);
     leaves.outFlow.resize(leaves.outStart[numNodes]);

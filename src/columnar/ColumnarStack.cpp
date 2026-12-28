@@ -8,7 +8,9 @@
  ******************************************************************************/
 
 #include "ColumnarStack.h"
+#include "ColumnarIds.h"
 
+#include <algorithm>
 #include <atomic>
 #include <cassert>
 #include <unordered_map>
@@ -93,16 +95,9 @@ bool ColumnarStack::setFromLeafPaths(const std::vector<std::vector<int>>& leafPa
 
   // Require a rectangular tree (every leaf the same number of module levels).
   // Ragged trees don't map onto the strict-level stack; the caller falls back.
-  int depth = -1;
-  for (const auto& p : leafPaths) {
-    const int d = static_cast<int>(p.size());
-    if (d < 1)
-      return false;
-    if (depth == -1)
-      depth = d;
-    else if (d != depth)
-      return false;
-  }
+  const int depth = leafPaths.empty() ? -1 : static_cast<int>(leafPaths.front().size());
+  if (depth == 0 || std::any_of(leafPaths.begin(), leafPaths.end(), [&](const auto& path) { return static_cast<int>(path.size()) != depth; }))
+    return false;
 
   // Compact a module id per leaf at each stack level. Stack level j (1 = finest
   // .. depth = top) groups leaves that share the path prefix path[0 .. depth-j]:
@@ -185,8 +180,7 @@ void ColumnarStack::removeLevel(int k)
     // The children of a level-k module join its parent.
     std::vector<int>& below = m_assign[static_cast<std::size_t>(k - 1)];
     const std::vector<int>& through = m_assign[static_cast<std::size_t>(k)];
-    for (int& m : below)
-      m = through[static_cast<std::size_t>(m)];
+    below = columnar::valuesAt(through, below);
     m_assign.erase(m_assign.begin() + k);
   } else {
     // The top goes, and with it the assignment into it.
@@ -243,10 +237,7 @@ int ColumnarStack::reaggregateFrom(int k)
       if (m == 0)
         m = kept++;
     if (kept < K) {
-      std::vector<int> below = m_assign[J];
-      for (int& m : below)
-        m = id[static_cast<std::size_t>(m)];
-      setParents(j, std::move(below));
+      setParents(j, columnar::valuesAt(id, m_assign[J]));
       if (j + 1 < topLevel()) {
         std::vector<int> above;
         above.reserve(static_cast<std::size_t>(kept));

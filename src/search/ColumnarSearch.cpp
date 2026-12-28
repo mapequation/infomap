@@ -95,11 +95,9 @@ namespace {
     // for a short non-empty path.
     addModulesOfTopLeafNodes(paths);
 
-    std::size_t maxDepth = 0;
-    for (const auto& path : paths)
-      maxDepth = std::max(maxDepth, path.size());
-    if (maxDepth == 0)
+    if (paths.empty())
       return padDepth; // no leaves at all; the caller falls back
+    const std::size_t maxDepth = std::max_element(paths.begin(), paths.end(), [](const auto& a, const auto& b) { return a.size() < b.size(); })->size();
 
     // Repeat each short path's own FINEST id: paths are coarsest-first and
     // seedHierarchyFromLeafPaths maps stack level j to prefix length depth-j+1, so
@@ -124,6 +122,14 @@ namespace {
       paths[i].resize(maxDepth, finest);
     }
     return padDepth;
+  }
+
+  template <typename Function>
+  auto valueOfEach(const std::vector<InfoNode*>& nodes, Function function) -> std::vector<decltype(function(*nodes.front()))>
+  {
+    std::vector<decltype(function(*nodes.front()))> values(nodes.size());
+    std::transform(nodes.begin(), nodes.end(), values.begin(), [&](const InfoNode* node) { return function(*node); });
+    return values;
   }
 
 } // namespace
@@ -184,13 +190,8 @@ void ColumnarSearch::addCorrections(ColumnarHierarchy& stack) const
   if (m_config.haveMetaData()) {
     const bool weightByFlow = !m_config.unweightedMetaData;
     const double unweightedFlow = m_search.leafNodes().empty() ? 1.0 : 1.0 / static_cast<double>(m_search.leafNodes().size());
-    std::vector<int> leafCategory(m_search.leafNodes().size(), 0);
-    std::vector<double> leafWeight(m_search.leafNodes().size(), 0.0);
-    for (std::size_t i = 0; i < m_search.leafNodes().size(); ++i) {
-      const auto& md = m_search.leafNodes()[i]->metaData();
-      leafCategory[i] = md.empty() ? 0 : md[0];
-      leafWeight[i] = weightByFlow ? m_search.leafNodes()[i]->data.flow : unweightedFlow;
-    }
+    std::vector<int> leafCategory = valueOfEach(m_search.leafNodes(), [](const InfoNode& leaf) { return leaf.metaData().empty() ? 0 : static_cast<int>(leaf.metaData()[0]); });
+    std::vector<double> leafWeight = valueOfEach(m_search.leafNodes(), [&](const InfoNode& leaf) { return weightByFlow ? leaf.data.flow : unweightedFlow; });
     stack.search().addCorrection(std::make_unique<MetaCorrection>(std::move(leafCategory), std::move(leafWeight), m_config.metaDataRate));
   }
   // Memory (state / higher-order): physical-node leaf-module codebook. The
@@ -222,12 +223,8 @@ void ColumnarSearch::addCorrections(ColumnarHierarchy& stack) const
   // meta term. This is the one input class where -C deliberately disagrees with
   // the default engine; a composed OO objective is a separate feature.
   if (m_config.haveMemory()) {
-    std::vector<int> leafPhysical(m_search.leafNodes().size(), 0);
-    std::vector<double> leafFlow(m_search.leafNodes().size(), 0.0);
-    for (std::size_t i = 0; i < m_search.leafNodes().size(); ++i) {
-      leafPhysical[i] = static_cast<int>(m_search.leafNodes()[i]->physicalId);
-      leafFlow[i] = m_search.leafNodes()[i]->data.flow;
-    }
+    std::vector<int> leafPhysical = valueOfEach(m_search.leafNodes(), [](const InfoNode& leaf) { return static_cast<int>(leaf.physicalId); });
+    std::vector<double> leafFlow = valueOfEach(m_search.leafNodes(), [](const InfoNode& leaf) { return leaf.data.flow; });
     stack.search().addCorrection(std::make_unique<MemCorrection>(std::move(leafPhysical), std::move(leafFlow)));
   }
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
@@ -236,12 +233,8 @@ void ColumnarSearch::addCorrections(ColumnarHierarchy& stack) const
   // the per-leaf Markov entropy share the OO Lossy init already computed from
   // edge weights (native computation is part of the later input migration).
   if (m_config.lossy) {
-    std::vector<double> lossyLeafFlow(m_search.leafNodes().size(), 0.0);
-    std::vector<double> lossyLeafEntropy(m_search.leafNodes().size(), 0.0);
-    for (std::size_t i = 0; i < m_search.leafNodes().size(); ++i) {
-      lossyLeafFlow[i] = m_search.leafNodes()[i]->data.flow;
-      lossyLeafEntropy[i] = m_search.leafNodes()[i]->lossyEntropy;
-    }
+    std::vector<double> lossyLeafFlow = valueOfEach(m_search.leafNodes(), [](const InfoNode& leaf) { return leaf.data.flow; });
+    std::vector<double> lossyLeafEntropy = valueOfEach(m_search.leafNodes(), [](const InfoNode& leaf) { return leaf.lossyEntropy; });
     stack.search().addCorrection(std::make_unique<LossyCorrection>(std::move(lossyLeafFlow), std::move(lossyLeafEntropy), m_config.lossyLambda));
   }
 #endif

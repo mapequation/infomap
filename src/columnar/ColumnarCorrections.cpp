@@ -172,8 +172,8 @@ double MetaCorrection::hierarchicalCorrection(const ColumnarStackView& core, Sta
   }
 
   double total = 0.0;
-  for (int m = 0; m < numModules; ++m)
-    total += plogp(moduleFlow[m]);
+  for (const double flow : moduleFlow)
+    total += plogp(flow);
   for (const auto& kv : catFlow)
     total -= plogp(kv.second);
   // Per-node split: the meta term is a sum over leaf modules, so it charges the
@@ -242,8 +242,8 @@ double MetaCorrection::initMoveLoop(const std::vector<int>& unitModule, int numM
     }
   }
   double total = 0.0;
-  for (int m = 0; m < numModules; ++m)
-    total += plogp(m_moduleFlow[m]);
+  for (const double flow : m_moduleFlow)
+    total += plogp(flow);
   for (const auto& cats : m_moduleCatFlow)
     for (const auto& kv : cats)
       total -= plogp(kv.second);
@@ -350,15 +350,7 @@ void MetaCorrection::applyMerge(int a, int b)
 
 std::unique_ptr<ColumnarCorrection> MetaCorrection::sliceForLeaves(const std::vector<int>& globalLeafIds) const
 {
-  const int n = static_cast<int>(globalLeafIds.size());
-  std::vector<int> category(n);
-  std::vector<double> weight(n);
-  for (int j = 0; j < n; ++j) {
-    const int g = globalLeafIds[j];
-    category[j] = m_leafCategory[g];
-    weight[j] = m_leafWeight[g];
-  }
-  return std::make_unique<MetaCorrection>(std::move(category), std::move(weight), m_metaDataRate);
+  return std::make_unique<MetaCorrection>(valuesAt(m_leafCategory, globalLeafIds), valuesAt(m_leafWeight, globalLeafIds), m_metaDataRate);
 }
 
 // ===================================================
@@ -595,8 +587,7 @@ void MemCorrection::prepareMerges(const std::vector<int>& leafModule, int numMod
       m_mergeFlow[m] += f;
     }
   m_mergeFlowLogFlow.resize(m_mergeFlow.size());
-  for (std::size_t m = 0; m < m_mergeFlow.size(); ++m)
-    m_mergeFlowLogFlow[m] = infomath::plogp(m_mergeFlow[m]);
+  std::transform(m_mergeFlow.begin(), m_mergeFlow.end(), m_mergeFlowLogFlow.begin(), infomath::plogp);
 }
 
 double MemCorrection::moveDelta(int unit, int oldMod, int newMod, VisitCache& visit) const
@@ -859,15 +850,7 @@ void MemCorrection::applyMerge(int a, int b)
 
 std::unique_ptr<ColumnarCorrection> MemCorrection::sliceForLeaves(const std::vector<int>& globalLeafIds) const
 {
-  const int n = static_cast<int>(globalLeafIds.size());
-  std::vector<int> physical(n);
-  std::vector<double> flow(n);
-  for (int j = 0; j < n; ++j) {
-    const int g = globalLeafIds[j];
-    physical[j] = m_leafPhysical[g];
-    flow[j] = m_leafFlow[g];
-  }
-  return std::make_unique<MemCorrection>(std::move(physical), std::move(flow));
+  return std::make_unique<MemCorrection>(valuesAt(m_leafPhysical, globalLeafIds), valuesAt(m_leafFlow, globalLeafIds));
 }
 
 // ===================================================
@@ -879,8 +862,7 @@ LossyCorrection::LossyCorrection(std::vector<double> leafFlow, std::vector<doubl
 {
   using infomath::plogp;
   m_leafFlf.resize(m_leafFlow.size());
-  for (std::size_t i = 0; i < m_leafFlow.size(); ++i)
-    m_leafFlf[i] = plogp(m_leafFlow[i]);
+  std::transform(m_leafFlow.begin(), m_leafFlow.end(), m_leafFlf.begin(), plogp);
 }
 
 double LossyCorrection::moduleCost(double flow, double flowLogFlow, double entropy) const
@@ -978,14 +960,7 @@ void LossyCorrection::applyMerge(int a, int b)
 
 std::unique_ptr<ColumnarCorrection> LossyCorrection::sliceForLeaves(const std::vector<int>& globalLeafIds) const
 {
-  const int n = static_cast<int>(globalLeafIds.size());
-  std::vector<double> flow(n), entropy(n);
-  for (int j = 0; j < n; ++j) {
-    const int g = globalLeafIds[j];
-    flow[j] = m_leafFlow[g];
-    entropy[j] = m_leafEntropy[g];
-  }
-  return std::make_unique<LossyCorrection>(std::move(flow), std::move(entropy), m_lambda);
+  return std::make_unique<LossyCorrection>(valuesAt(m_leafFlow, globalLeafIds), valuesAt(m_leafEntropy, globalLeafIds), m_lambda);
 }
 
 } // namespace infomap

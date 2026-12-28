@@ -10,7 +10,10 @@
 #ifndef COLUMNARLEVEL_H_
 #define COLUMNARLEVEL_H_
 
+#include "../utils/Range.h"
+
 #include <cstddef>
+#include <numeric>
 #include <vector>
 
 namespace infomap {
@@ -65,13 +68,12 @@ struct ColumnarLevel {
     inStart.assign(numUnits + 1, 0);
     for (const int v : outTarget)
       ++inStart[static_cast<std::size_t>(v) + 1];
-    for (std::size_t v = 0; v < numUnits; ++v)
-      inStart[v + 1] += inStart[v];
+    std::partial_sum(inStart.begin(), inStart.end(), inStart.begin());
     inTarget.assign(outTarget.size(), 0);
     inFlow.assign(outTarget.size(), 0.0);
     std::vector<int> next(inStart.begin(), inStart.end() - 1);
     for (std::size_t u = 0; u < numUnits; ++u)
-      for (int k = outStart[u]; k < outStart[u + 1]; ++k) {
+      for (const auto k : rowPositions(outStart, u)) {
         const int at = next[outTarget[k]]++;
         inTarget[at] = static_cast<int>(u);
         inFlow[at] = outFlow[k];

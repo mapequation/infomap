@@ -88,10 +88,7 @@ void ColumnarTwoLevel::buildFromLeaves(const std::vector<InfoNode*>& leafNodes, 
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
   // Per-layer teleport data (regularized multilayer prior), present on every leaf
   // or none (InfomapBase::initNetwork): one entry per leaf, compact layer ids.
-  bool layered = false;
-  for (const InfoNode* leaf : leafNodes)
-    layered = layered || !leaf->layerTeleFlowData().empty();
-  if (layered) {
+  if (std::any_of(leafNodes.begin(), leafNodes.end(), [](const InfoNode* leaf) { return !leaf->layerTeleFlowData().empty(); })) {
     std::map<unsigned int, int> compactLayer;
     for (const InfoNode* leaf : leafNodes)
       for (const auto& d : leaf->layerTeleFlowData())
@@ -209,14 +206,14 @@ void ColumnarTwoLevel::placeUnit(int u, int newMod)
     return;
 
   double dEnterOld = 0.0, dExitOld = 0.0, dEnterNew = 0.0, dExitNew = 0.0;
-  for (int k = lvl().outStart[u]; k < lvl().outStart[u + 1]; ++k) {
+  for (const auto k : rowPositions(lvl().outStart, u)) {
     const int m = m_module[lvl().outTarget[k]];
     if (m == cMod)
       dExitOld += lvl().outFlow[k];
     else if (m == newMod)
       dExitNew += lvl().outFlow[k];
   }
-  for (int k = lvl().inStart[u]; k < lvl().inStart[u + 1]; ++k) {
+  for (const auto k : rowPositions(lvl().inStart, u)) {
     const int m = m_module[lvl().inTarget[k]];
     if (m == cMod)
       dEnterOld += lvl().inFlow[k];
@@ -427,13 +424,13 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
     {
       const int* const target = level.outTarget.data();
       const double* const flow = level.outFlow.data();
-      for (int k = level.outStart[u], end = level.outStart[u + 1]; k < end; ++k)
+      for (const auto k : rowPositions(level.outStart, u))
         candidates.linked(module[target[k]]).exit += flow[k];
     }
     {
       const int* const target = level.inTarget.data();
       const double* const flow = level.inFlow.data();
-      for (int k = level.inStart[u], end = level.inStart[u + 1]; k < end; ++k)
+      for (const auto k : rowPositions(level.inStart, u))
         candidates.linked(module[target[k]]).enter += flow[k];
     }
     candidates.finishLinked();
@@ -648,10 +645,10 @@ unsigned int ColumnarTwoLevel::moveLoopWith(unsigned int sweepCap)
 
     // The unit and its neighbours are looked at again.
     dirty[u] = 1;
-    for (int k = level.outStart[u]; k < level.outStart[u + 1]; ++k)
-      dirty[level.outTarget[k]] = 1;
-    for (int k = level.inStart[u]; k < level.inStart[u + 1]; ++k)
-      dirty[level.inTarget[k]] = 1;
+    for (const int neighbour : rowOf(level.outTarget, level.outStart, u))
+      dirty[neighbour] = 1;
+    for (const int neighbour : rowOf(level.inTarget, level.inStart, u))
+      dirty[neighbour] = 1;
     return Outcome::moved;
   };
 
@@ -859,8 +856,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
   for (auto& cp : m_corrections)
     cp->resetUnitsToLeaves();
   m_leafTop.resize(m_nLeaves);
-  for (int i = 0; i < m_nLeaves; ++i)
-    m_leafTop[i] = i;
+  std::iota(m_leafTop.begin(), m_leafTop.end(), 0);
 
   double bestCodelength = std::numeric_limits<double>::infinity();
   std::vector<int> bestTop = m_leafTop;
@@ -1138,8 +1134,7 @@ double ColumnarTwoLevel::optimizeTwoLevel(unsigned int maxAggPasses, bool doFine
           cp->setUnits(comp0, nBase);
         Level ladder; // rung >= 1 lives here; rung 0 reads the base level directly
         std::vector<int> compBase(nBase); // base unit -> current rung unit
-        for (int b = 0; b < nBase; ++b)
-          compBase[b] = b;
+        std::iota(compBase.begin(), compBase.end(), 0);
         // The rung polish — a seeded move loop over every base unit — is the
         // ladder's dominant cost, and the winning rung is empirically the
         // first or second (later, coarser rungs re-offer roughly the same
@@ -1391,10 +1386,7 @@ double ColumnarTwoLevel::largestModuleFlowShare(const std::vector<int>& leafModu
     flow[static_cast<std::size_t>(leafModule[i])] += leaf0().flow[i];
     total += leaf0().flow[i];
   }
-  double largest = 0.0;
-  for (double f : flow)
-    largest = std::max(largest, f);
-  return total > 0.0 ? largest / total : 0.0;
+  return total > 0.0 ? *std::max_element(flow.begin(), flow.end()) / total : 0.0;
 }
 
 bool ColumnarTwoLevel::adoptPass1State(ColumnarTwoLevel& from)
@@ -1403,10 +1395,9 @@ bool ColumnarTwoLevel::adoptPass1State(ColumnarTwoLevel& from)
     return false;
   // A sweep with the top-level-only corrections left out (a hierarchical bottom) is
   // not the sweep a top-level search runs.
-  if (from.m_pass1State->topLevelSearch != m_topLevelSearch)
-    for (const auto& c : m_corrections)
-      if (c->participatesInMoveLoop() && c->chargesTopLevelOnly())
-        return false;
+  if (from.m_pass1State->topLevelSearch != m_topLevelSearch
+      && std::any_of(m_corrections.begin(), m_corrections.end(), [](const auto& c) { return c->participatesInMoveLoop() && c->chargesTopLevelOnly(); }))
+    return false;
   m_adoptedPass1 = std::move(from.m_pass1State);
   return true;
 }

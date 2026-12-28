@@ -23,7 +23,9 @@
 #include "../utils/infomath.h"
 
 #include <algorithm>
+#include <functional>
 #include <limits>
+#include <numeric>
 #include <queue>
 #include <vector>
 
@@ -108,8 +110,7 @@ namespace {
       const ColumnarLevel& L1 = t.level(1);
       const std::vector<int>& leafToL1 = t.assign(0);
       std::vector<double> T(L1.n);
-      for (int m = 0; m < L1.n; ++m)
-        T[m] = L1.flow[m] + t.exit(1, m);
+      std::transform(L1.flow.begin(), L1.flow.end(), L1.exit.begin(), T.begin(), std::plus<double>());
       std::vector<double> acc(L1.n, 0.0);
       for (int i = 0; i < t.leaves.n; ++i) {
         const int m = leafToL1[i];
@@ -151,10 +152,8 @@ namespace {
 
     // Root codes the topmost modules (exit of the whole network is 0).
     {
-      const ColumnarLevel& Ltop = t.level(t.topLevel);
       double sumEnter = 0.0, sumPlogpEnter = 0.0;
-      for (int m = 0; m < Ltop.n; ++m) {
-        const double e = t.enter(t.topLevel, m);
+      for (const double e : t.level(t.topLevel).enter) {
         sumEnter += e;
         sumPlogpEnter += plogp(e);
       }
@@ -233,9 +232,7 @@ namespace {
     // exitNetworkFlow, so its own two terms vanish for the closed network.
     {
       const ColumnarLevel& Ltop = t.level(t.topLevel);
-      double E = 0.0;
-      for (int m = 0; m < Ltop.n; ++m)
-        E += t.enter(t.topLevel, m);
+      const double E = std::accumulate(Ltop.enter.begin(), Ltop.enter.end(), 0.0);
       const double e = t.exitNetworkFlow; // 0 for the whole closed network
       for (int m = 0; m < Ltop.n; ++m) {
         const double term = lhatChildTerm(t.enter(t.topLevel, m), t.exit(t.topLevel, m), e + E);
@@ -572,8 +569,7 @@ double ColumnarHierarchy::objectiveCorrection(const ColumnarStack& stack, StackB
     }
     sum += score.value;
     if (breakdown != nullptr) {
-      for (std::size_t m = 0; m < score.level1.size(); ++m)
-        breakdown->moduleTerm[1][m] += score.level1[m];
+      std::transform(score.level1.begin(), score.level1.end(), breakdown->moduleTerm[1].begin(), breakdown->moduleTerm[1].begin(), std::plus<double>());
       breakdown->rootTerm += score.root;
     }
   }
