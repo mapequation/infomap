@@ -209,13 +209,13 @@ def test_no_overwrite_lets_a_better_trial_replace_an_earlier_one(infomap_bin, wo
     links = "".join(f"{i} {(i + 1) % 60}\n" for i in range(60))
     (work / "cycle.net").write_text(links, encoding="utf-8")
 
-    def codelengths(name, *options):
+    def codelengths(name, seed, *options):
         out_dir = work / name
         out_dir.mkdir()
         result = run(
             infomap_bin,
-            *("../cycle.net", ".", "--silent", "--seed", "5", "-N8", "-o", "tree"),
-            *("--trial-results", "trials.json", *options),
+            *("../cycle.net", ".", "--silent", "--seed", str(seed), "-N8"),
+            *("-o", "tree", "--trial-results", "trials.json", *options),
             cwd=out_dir,
         )
         assert result.returncode == 0, result.stderr
@@ -225,10 +225,17 @@ def test_no_overwrite_lets_a_better_trial_replace_an_earlier_one(infomap_bin, wo
         assert rows[-60:] == best.splitlines()[-60:]
         return [trial["codelength"] for trial in trials["trials"]], rows[-60:]
 
-    expected = codelengths("plain")
-    assert min(expected[0]) < expected[0][0] - 1e-6, "the first trial is the best"
-    assert codelengths("strict", "--no-overwrite") == expected
-    assert codelengths("all", "--no-overwrite", "--print-all-trials") == expected
+    # Which trial is the best differs between the platforms
+    for seed in range(1, 20):
+        expected = codelengths(f"plain{seed}", seed)
+        if min(expected[0]) < expected[0][0] - 1e-6:
+            break
+    else:
+        raise AssertionError("the first trial is the best for all seeds")
+
+    assert codelengths("strict", seed, "--no-overwrite") == expected
+    options = ("--no-overwrite", "--print-all-trials")
+    assert codelengths("all", seed, *options) == expected
 
 
 def test_no_overwrite_refuses_an_old_best_tree_of_a_shard(infomap_bin, work):
