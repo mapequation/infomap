@@ -84,7 +84,9 @@ void TwoLevelSearch::tuneTopModules(SearchProgress& progress)
     }
 
     const double codelengthBefore = codelength;
-    const bool isImprovement = m_search.getCodelength() <= codelength - m_config.minimumCodelengthImprovement
+    // Shorter, not equal: with a threshold of 0 the search would otherwise go on forever where the
+    // one-level codelength is 0 to rounding, as it can be in a search for super modules
+    const bool isImprovement = m_search.getCodelength() < codelength - m_config.minimumCodelengthImprovement
         && m_search.getCodelength() < codelength - m_search.getOneLevelCodelength() * m_config.minimumRelativeTuneIterationImprovement;
     if (isImprovement) {
       codelength = m_search.getCodelength();
