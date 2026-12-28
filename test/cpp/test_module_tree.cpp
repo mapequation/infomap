@@ -118,6 +118,26 @@ TEST_CASE("A ModuleTree removes modules in branches of different depth [fast][co
   CHECK(tree.removeModules() == 0);
 }
 
+TEST_CASE("A ModuleTree removes all levels of modules at once [fast][core][tree]")
+{
+  ModuleTree tree;
+  addRing(tree);
+  addModules(tree);
+  // A module more around the last two nodes
+  InfoNode& deep = *tree.root().lastChild();
+  auto nodes = deep.takeChildren();
+  InfoNode& inner = deep.addChild(tree.makeNode());
+  for (NodePtr& node : nodes)
+    inner.addChild(std::move(node));
+
+  CHECK(tree.removeModules() == 2);
+  CHECK(tree.maxDepth() == 1);
+  CHECK(tree.numTopModules() == 4);
+  auto leafNode = tree.leafNodes().begin();
+  for (InfoNode& child : tree.root())
+    CHECK(&child == *leafNode++);
+}
+
 TEST_CASE("A ModuleTree takes its modules as leaf nodes and gets the nodes back [fast][core][tree]")
 {
   ModuleTree tree;

@@ -31,15 +31,20 @@ namespace {
 
 } // namespace
 
-unsigned int ModuleTree::removeModules() noexcept
+unsigned int ModuleTree::removeModules()
 {
-  // Flatten until every child of root is a leaf, and not by the depth of the first leaf:
-  // the branches of the tree can differ in depth.
-  unsigned int numLevels = 0;
-  while (hasModuleChild(m_root)) {
-    m_root.replaceChildrenWithGrandChildren();
-    ++numLevels;
+  const unsigned int numLevels = maxDepth() - 1;
+  if (numLevels == 0)
+    return 0;
+  // In the order of the tree, as sums over the nodes round differently in another
+  std::vector<InfoNode*> nodes;
+  nodes.reserve(m_leafNodes.size());
+  for (InfoNode& module : m_root.modules()) {
+    if (module.isLeafModule())
+      for (InfoNode& node : module)
+        nodes.push_back(&node);
   }
+  m_root.removeModulesOf(nodes);
   return numLevels;
 }
 
