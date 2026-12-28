@@ -82,10 +82,6 @@ namespace flow {
     //! identified by an index range, so the dangling-first ordering is unavailable.
     std::vector<unsigned int> danglingIndices;
     std::vector<FlowLink> flowLinks;
-    //! The flow each node sends and receives along links in factored form, which have
-    //! no entry in flowLinks. Empty for links stored one by one.
-    std::vector<double> implicitLinkExitFlow;
-    std::vector<double> implicitLinkEnterFlow;
 
     // For the summary
     std::string method;

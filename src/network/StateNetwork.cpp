@@ -205,6 +205,7 @@ bool StateNetwork::removeLink(unsigned int sourceId, unsigned int targetId)
 void StateNetwork::clearLinks()
 {
   m_links.release();
+  m_nodeMarkovTimes.clear();
 }
 
 void StateNetwork::clearNodes()
@@ -227,6 +228,7 @@ void StateNetwork::clear()
 
   m_input = InputTraits();
   m_flowConvergence = FlowConvergence();
+  m_nodeMarkovTimes.clear();
   m_numPhysicalNodesFound = 0;
   m_bipartiteStartId = 0;
   m_layers.clear();
@@ -281,6 +283,13 @@ void StateNetwork::finalizeLinks()
     return;
   m_links.build(sortedNodeIds());
   compactNodes();
+  m_nodeMarkovTimes.clear(); // They are of the nodes there were
+}
+
+void StateNetwork::setNodeMarkovTimes(std::vector<double> markovTimes, bool isUndirected)
+{
+  m_nodeMarkovTimes = std::move(markovTimes);
+  m_linksTakeSmallerMarkovTime = isUndirected;
 }
 
 void StateNetwork::setImplicitLinks(std::unique_ptr<ImplicitLinks::Build> build, unsigned long long numLinks, unsigned int numSelfLinks)

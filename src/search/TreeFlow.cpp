@@ -18,52 +18,6 @@
 namespace infomap {
 
 namespace {
-  void addFlowOfOutEdges(PartitionSearch& search, InfoNode& node, PartitionSearch::EdgeScratch& edgeScratch)
-  {
-    if (search.getConfig().isUndirectedClustering()) {
-      // Half of the flow goes in each direction
-      for (const InfoEdge& edge : search.outEdges(node, edgeScratch)) {
-        const double halfFlow = edge.flow / 2;
-        node.data.exitFlow += halfFlow;
-        edge.neighbour->data.exitFlow += halfFlow;
-        node.data.enterFlow += halfFlow;
-        edge.neighbour->data.enterFlow += halfFlow;
-      }
-    } else {
-      for (const InfoEdge& edge : search.outEdges(node, edgeScratch)) {
-        node.data.exitFlow += edge.flow;
-        edge.neighbour->data.enterFlow += edge.flow;
-      }
-    }
-  }
-
-  // The enter and exit flow are the flow on the links plus the teleportation to and from other
-  // nodes, as aggregateFlow() and the optimizer price them. The node flow less the teleportation
-  // to the node itself is the same only when the node flow is the walk's own, and not with node
-  // weights as flow or with another Markov time than 1.
-  void initRegularizedEnterExitFlow(PartitionSearch& search)
-  {
-    // Regularized multilayer flow teleports within a layer, so the flow that enters a node by
-    // teleportation comes from the other nodes in its layer
-    std::map<unsigned int, double> layerTeleportFlow;
-    for (const InfoNode* node : search.leafNodes()) {
-      for (const auto& layerData : node->layerTeleFlowData())
-        layerTeleportFlow[layerData.layerId] += layerData.teleportFlow;
-    }
-    const double sumTeleportFlow = search.root().data.teleportFlow;
-    PartitionSearch::EdgeScratch edgeScratch;
-    for (InfoNode* n : search.leafNodes()) {
-      InfoNode& node = *n;
-      addFlowOfOutEdges(search, node, edgeScratch);
-      node.data.exitFlow += node.data.teleportFlow * (1.0 - node.data.teleportWeight);
-      node.data.enterFlow += (sumTeleportFlow - node.data.teleportFlow) * node.data.teleportWeight;
-      for (const auto& layerData : node.layerTeleFlowData()) {
-        node.data.exitFlow += layerData.teleportFlow * (1.0 - layerData.teleportWeight);
-        node.data.enterFlow += (layerTeleportFlow[layerData.layerId] - layerData.teleportFlow) * layerData.teleportWeight;
-      }
-    }
-  }
-
   void aggregateNodeFlow(PartitionSearch& search)
   {
     for (InfoNode& module : search.root().modules())
@@ -150,41 +104,6 @@ namespace {
   }
 #endif
 } // namespace
-
-void initEnterExitFlow(PartitionSearch& search)
-{
-  const Config& config = search.getConfig();
-  for (InfoNode* node : search.leafNodes())
-    node->data.enterFlow = node->data.exitFlow = 0.0;
-
-  if (config.usesRegularizedFlow()) {
-    initRegularizedEnterExitFlow(search);
-    return;
-  }
-
-  // The flow calculation gives the teleportation of the nodes only under --regularized
-  const double alpha = config.teleportationProbability;
-  double sumDanglingFlow = 0.0;
-  for (InfoNode* node : search.leafNodes()) {
-    node->data.teleportFlow = node->dangling ? node->data.flow : alpha * node->data.flow;
-    if (node->dangling)
-      sumDanglingFlow += node->data.flow;
-  }
-
-  const double beta = 1.0 - alpha;
-  const bool addTeleportation = !config.isUndirectedClustering() && config.recordsTeleportation();
-  PartitionSearch::EdgeScratch edgeScratch;
-  for (InfoNode* n : search.leafNodes()) {
-    InfoNode& node = *n;
-    addFlowOfOutEdges(search, node, edgeScratch);
-    if (addTeleportation) {
-      // Without the teleportation to the node itself
-      const double danglingFlow = node.dangling ? node.data.flow : 0.0;
-      node.data.exitFlow += (alpha * node.data.flow + beta * danglingFlow) * (1.0 - node.data.teleportWeight);
-      node.data.enterFlow += (alpha * (1.0 - node.data.flow) + beta * (sumDanglingFlow - danglingFlow)) * node.data.teleportWeight;
-    }
-  }
-}
 
 void aggregateFlow(PartitionSearch& search)
 {

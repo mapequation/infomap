@@ -211,23 +211,23 @@ MUTANTS = [
     Mutant(
         "F6",
         FLOW_OUTPUT,
-        "data.exitFlow[sourceIndex] += alpha * node.flow * (1.0 - node.teleportWeight);",
-        "data.exitFlow[sourceIndex] += alpha * node.flow;",
+        "data.exitFlow[nodeIndex] = node.teleFlow * (1.0 - node.teleportWeight);",
+        "data.exitFlow[nodeIndex] = node.teleFlow;",
         "recorded teleportation: count self-teleportation as exit flow",
     ),
     Mutant(
         "F7",
         FLOW_OUTPUT,
-        "unsigned int norm = config.isUndirectedFlow() ? 2 : 1;",
-        "unsigned int norm = 1;",
-        "leaf enter/exit flow: remove an undirected self-link twice",
+        "if (srcIdx == targetIdx)",
+        "if (false)",
+        "leaf enter/exit flow: count a self-link",
     ),
     Mutant(
         "F8",
         FLOW_OUTPUT,
-        "data.enterFlow[sourceIndex] += (sumTeleFlow - node.teleFlow) * node.teleportWeight;",
-        "data.enterFlow[sourceIndex] += sumTeleFlow * node.teleportWeight;",
-        "regularized leaf enter flow: count self-teleportation",
+        "data.enterFlow[nodeIndex] = (sumTeleFlow - node.teleFlow) * node.teleportWeight;",
+        "data.enterFlow[nodeIndex] = sumTeleFlow * node.teleportWeight;",
+        "recorded teleportation: count self-teleportation as enter flow",
     ),
 ]
 
