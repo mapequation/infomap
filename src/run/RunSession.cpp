@@ -8,6 +8,7 @@
  ******************************************************************************/
 
 #include "RunSession.h"
+#include "BestOfTrials.h"
 #include "FlowChecks.h"
 #include "RunReports.h"
 #include "RunSummary.h"
@@ -17,7 +18,6 @@
 #include "../core/ColumnarLeafLevel.h"
 #include "../core/InfoNode.h"
 #include "../flow/FlowCalculator.h"
-#include "../core/iterators/InfomapIterator.h"
 #include "../utils/InfomapError.h"
 #include "../output/PerLevelCodelength.h"
 #include "../output/RunMetadata.h"
@@ -33,7 +33,6 @@
 
 #include <algorithm>
 #include <memory>
-#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <unordered_map>
@@ -106,15 +105,6 @@ namespace {
     orderChildrenAsRows(root, rowOfState);
   }
 } // namespace
-
-NodePaths leafPaths(PartitionSearch& search)
-{
-  NodePaths paths;
-  paths.reserve(search.numLeafNodes());
-  for (InfomapLeafIterator it(&search.root(), 1); !it.isEnd(); ++it)
-    paths.emplace_back(it->stateId, it.path());
-  return paths;
-}
 
 void RunSession::run()
 {
@@ -383,6 +373,7 @@ unsigned int RunSession::planTrialWorkers() const
 RunResult RunSession::runTrials()
 {
   RunResult result;
+  BestOfTrials best(result, m_columnar.get(), m_config.numTrials > 1);
   m_record.codelengths.clear();
 
   const ScopedConfigSeed scopedSeed(m_config);
@@ -392,7 +383,7 @@ RunResult RunSession::runTrials()
     m_control.askInterruptHandler();
     m_control.throwIfInterrupted();
     const double previousBest = result.bestCodelength;
-    runTrial(result);
+    runTrial(result, best);
 
     const bool improved = result.bestCodelength < previousBest * (1.0 - Config::convergeTolerance);
     numTrialsSinceImprovement = improved ? 0 : numTrialsSinceImprovement + 1;
@@ -401,6 +392,7 @@ RunResult RunSession::runTrials()
       break;
     }
   }
+  result.searchHasBestTree = result.bestTrialIndex + 1 == result.numTrials();
   return result;
 }
 
@@ -423,7 +415,7 @@ void RunSession::seedTrial(PartitionSearch& search, unsigned int trialIndex) con
   search.reseed(static_cast<unsigned int>(seed));
 }
 
-void RunSession::runTrial(RunResult& result)
+void RunSession::runTrial(RunResult& result, BestOfTrials& best)
 {
   const auto trialIndex = result.numTrials();
   seedTrial(m_search, trialIndex);
@@ -440,32 +432,31 @@ void RunSession::runTrial(RunResult& result)
   searchPartition(m_search, m_columnar ? &m_columnar->mainSearch() : nullptr, trialIndex);
 
   logTrialResult(trialIndex, timer.getElapsedTimeInSec());
-  const auto levels = perLevelCodelength(m_search.root());
-  const auto numLevels = static_cast<unsigned int>(levels.size());
-  result.trials.push_back({ trialSeed(trialIndex), m_search.getHierarchicalCodelength(), m_search.numTopModules(), numLevels, 0, timer.getElapsedTimeInSec() });
-  m_record.codelengths.push_back(m_search.getHierarchicalCodelength());
+  const auto trial = finishTrial(m_search, m_columnar ? &m_columnar->mainSearch() : nullptr, trialIndex);
+  result.trials.push_back({ trialSeed(trialIndex), trial.codelength, m_search.numTopModules(), static_cast<unsigned int>(trial.levels.size()), 0, timer.getElapsedTimeInSec() });
+  m_record.codelengths.push_back(trial.codelength);
 
   if (m_config.printAllTrials && m_config.numTrials > 1) {
-    m_search.root().sortChildrenOnFlow();
     auto outputTimer = m_timing.scope("output_s");
     writeResultArtifacts(partitionResult(), m_config.trialOffset + trialIndex + 1);
   }
 
-  const bool isBest = m_search.getHierarchicalCodelength() < result.bestCodelength - 1e-10;
-  if (m_columnar) {
-    const auto trial = m_columnar->describe(trialIndex, m_search.getHierarchicalCodelength(), numLevels, m_columnar->mainSearch());
-    m_columnar->addTrial(trial, isBest, result, [this] {
-      m_search.root().sortChildrenOnFlow();
-      return leafPaths(m_search);
-    });
+  if (best.add(trial, m_search) && !m_config.noFinalOutput) {
+    auto outputTimer = m_timing.scope("output_s");
+    writeBestTrial();
   }
-  if (isBest) {
-    std::ostringstream statistics;
-    printPerLevelCodelength(levels, statistics);
-    result.bestNumLevels = numLevels;
-    result.bestStatistics = statistics.str();
-    keepBestTrial(trialIndex, result);
-  }
+}
+
+FinishedTrial RunSession::finishTrial(PartitionSearch& search, const ColumnarSearch* columnar, unsigned int trialIndex) const
+{
+  search.root().sortChildrenOnFlow();
+  FinishedTrial trial;
+  trial.index = trialIndex;
+  trial.codelength = search.getHierarchicalCodelength();
+  trial.levels = perLevelCodelength(search.root());
+  if (columnar != nullptr)
+    trial.columnar = m_columnar->describe(trialIndex, trial.codelength, static_cast<unsigned int>(trial.levels.size()), *columnar);
+  return trial;
 }
 
 void RunSession::initTrialPartition(PartitionSearch& search) const
@@ -517,22 +508,9 @@ void RunSession::logTrialResult(unsigned int trialIndex, double seconds) const
         << " | codelength " << text::toPrecision(m_search.getHierarchicalCodelength()) << "\n";
 }
 
-void RunSession::keepBestTrial(unsigned int trialIndex, RunResult& result)
-{
-  result.bestCodelength = m_search.getHierarchicalCodelength();
-  result.bestTrialIndex = trialIndex;
-  m_search.root().sortChildrenOnFlow();
-  auto outputTimer = m_timing.scope("output_s");
-  if (!m_config.noFinalOutput)
-    writeBestTrial();
-  if (m_config.numTrials > 1)
-    result.bestTree = leafPaths(m_search);
-}
-
 void RunSession::restoreBestTrial(const RunResult& result)
 {
-  const bool haveBestTree = !result.bestTreeNeedsRestore && result.bestTrialIndex + 1 == result.numTrials();
-  if (result.numTrials() < 2 || haveBestTree || result.searchHasBestTree)
+  if (result.searchHasBestTree)
     return;
 
   // The log told about the output when the best trial ran

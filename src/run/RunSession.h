@@ -28,6 +28,9 @@
 
 namespace infomap {
 
+class BestOfTrials;
+struct FinishedTrial;
+
 // One run: it prepares the network and its flow, runs the trials, leaves the search with the best
 // solution and tells about it.
 class RunSession {
@@ -39,7 +42,6 @@ public:
 
 private:
   class FirstError;
-  class BestOfParallelTrials;
 
   // ===================================================
   // The steps of a run
@@ -88,7 +90,7 @@ private:
   // ===================================================
 
   RunResult runTrials();
-  void runTrial(RunResult& result);
+  void runTrial(RunResult& result, BestOfTrials& best);
 
   // --converge stops when this many trials in a row have not improved the best codelength. It
   // depends on the codelengths only, so the same input and seed give the same number of trials.
@@ -104,15 +106,16 @@ private:
   void initTrialPartition(PartitionSearch& search) const;
   // With the columnar search if there is one
   void searchPartition(PartitionSearch& search, ColumnarSearch* columnar, unsigned int trialIndex) const;
+  // Put the tree in flow order and tell what the search has found
+  FinishedTrial finishTrial(PartitionSearch& search, const ColumnarSearch* columnar, unsigned int trialIndex) const;
   void logTrialResult(unsigned int trialIndex, double seconds) const;
-  void keepBestTrial(unsigned int trialIndex, RunResult& result);
 
   // The searches of a thread that runs trials
   struct TrialWorker;
 
   RunResult runParallelTrials();
   std::unique_ptr<TrialWorker> makeTrialWorker() const;
-  void runParallelTrial(TrialWorker& worker, unsigned int trialIndex, BestOfParallelTrials& best);
+  void runParallelTrial(TrialWorker& worker, unsigned int trialIndex, RunResult& result, BestOfTrials& best);
   void writeParallelTrial(PartitionSearch& search, unsigned int trialIndex);
 
   PartitionSearch& m_search;
@@ -139,9 +142,6 @@ private:
   bool m_haveInitialModules = false;
   bool m_haveWrittenBestTrial = false;
 };
-
-// The path to each leaf node of the tree, by state id and in the order of the tree
-NodePaths leafPaths(PartitionSearch& search);
 
 } // namespace infomap
 

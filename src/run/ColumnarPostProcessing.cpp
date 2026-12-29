@@ -13,7 +13,6 @@
 #include "../config/Config.h"
 #include "../output/PerLevelCodelength.h"
 #include "../search/ColumnarSearch.h"
-#include "../search/LeafPartition.h"
 #include "../search/PartitionSearch.h"
 #include "../utils/Log.h"
 #include "../utils/TimingRegistry.h"
@@ -41,7 +40,6 @@ ColumnarPostProcessing::ColumnarPostProcessing(PartitionSearch& search, Columnar
 
 bool ColumnarPostProcessing::run(double oneLevelCodelength, unsigned long firstTrialSeed)
 {
-  const bool searchHasBestTrial = !m_result.bestTreeNeedsRestore && m_result.bestTrialIndex + 1 == m_result.numTrials();
   const bool isRescued = searchTwoLevelIfOneModule(oneLevelCodelength, firstTrialSeed);
   const bool isRepaired = repair();
   const bool isAsInTrials = !isRescued && !isRepaired;
@@ -50,10 +48,10 @@ bool ColumnarPostProcessing::run(double oneLevelCodelength, unsigned long firstT
   // change which trial is the best one. If it does, only the runner-up is dissolved.
   bool isDissolved = isAsInTrials && m_trees.runnerUpPassesBest() && dissolveRunnerUp();
   if (!isDissolved)
-    isDissolved = dissolveBest(isAsInTrials && searchHasBestTrial);
+    isDissolved = dissolveBest(isAsInTrials && m_result.searchHasBestTree);
   // The runner-up can still be better, if the best tree was repaired or its codelength was not known
   const auto& runnerUp = m_trees.runnerUp();
-  if (runnerUp.trialIndex != m_result.bestTrialIndex && runnerUp.codelength < m_result.bestCodelength - minImprovement)
+  if (runnerUp.trialIndex != m_result.bestTrialIndex && runnerUp.codelength < m_result.bestCodelength - codelengthTolerance)
     isDissolved = dissolveRunnerUp() || isDissolved;
 
   m_trees.runnerUp().tree = NodePaths();
@@ -72,12 +70,12 @@ bool ColumnarPostProcessing::run(double oneLevelCodelength, unsigned long firstT
 bool ColumnarPostProcessing::searchTwoLevelIfOneModule(double oneLevelCodelength, unsigned long firstTrialSeed)
 {
   const double previous = m_result.bestCodelength;
-  const bool isOneModule = oneLevelCodelength >= 0.0 && previous >= oneLevelCodelength - minImprovement;
+  const bool isOneModule = oneLevelCodelength >= 0.0 && previous >= oneLevelCodelength - codelengthTolerance;
   if (!isOneModule || m_config.twoLevel)
     return false;
   auto timer = m_timing.scope("flat_rescue_s");
   const double codelength = m_columnar.searchTwoLevel(firstTrialSeed, previous, m_result.bestTree);
-  if (codelength >= previous - minImprovement)
+  if (codelength >= previous - codelengthTolerance)
     return false;
   m_result.bestCodelength = codelength;
   m_log.step("Flat rescue", fmt::format(FMT_STRING("every trial collapsed to one module; two-level search {} -> {}"), text::toPrecision(previous), text::toPrecision(codelength)));
@@ -107,7 +105,7 @@ bool ColumnarPostProcessing::repairTrees()
   if (!triesDeepTree || deep.tree.empty())
     return isRepaired;
   double codelength = deep.codelength;
-  if (!m_columnar.repair(deep.tree, codelength, searchesInModules) || codelength >= m_result.bestCodelength - minImprovement)
+  if (!m_columnar.repair(deep.tree, codelength, searchesInModules) || codelength >= m_result.bestCodelength - codelengthTolerance)
     return isRepaired;
   m_result.bestTree = std::move(deep.tree);
   m_result.bestCodelength = codelength;

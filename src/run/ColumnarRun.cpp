@@ -8,9 +8,9 @@
  ******************************************************************************/
 
 #include "ColumnarRun.h"
+#include "BestOfTrials.h"
 #include "ColumnarPostProcessing.h"
 #include "RunResult.h"
-#include "RunSession.h"
 #include "../config/Config.h"
 #include "../network/Network.h"
 #include "../objective/BiasedMapEquation.h"

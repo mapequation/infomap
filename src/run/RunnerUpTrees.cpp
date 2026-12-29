@@ -9,27 +9,14 @@
 
 #include "RunnerUpTrees.h"
 #include "RunResult.h"
-#include "../search/LeafPartition.h"
 
-#include <cmath>
 #include <utility>
 
 namespace infomap {
 
-namespace {
-
-  // The first trial wins a tie
-  bool isBetter(double codelength, unsigned int trialIndex, const RunnerUpTrees::Candidate& than)
-  {
-    return codelength < than.codelength - minImprovement
-        || (std::abs(codelength - than.codelength) < minImprovement && trialIndex < than.trialIndex);
-  }
-
-} // namespace
-
 void RunnerUpTrees::add(const ColumnarTrial& trial, bool isBest, RunResult& result, const std::function<NodePaths()>& tree)
 {
-  if (trial.isDeep && isBetter(trial.codelength, trial.index, m_deepTree))
+  if (trial.isDeep && isBetterTrial(trial.codelength, trial.index, m_deepTree.codelength, m_deepTree.trialIndex))
     m_deepTree = { tree(), trial.codelength, trial.index };
 
   if (!m_keepsRunnerUp)
@@ -49,17 +36,17 @@ void RunnerUpTrees::add(const ColumnarTrial& trial, bool isBest, RunResult& resu
 // not if it cannot get shorter than the best one, whose codelength only falls.
 bool RunnerUpTrees::claimRunnerUp(unsigned int trialIndex, double codelengthIfDissolved, double bestCodelength)
 {
-  if (!isBetter(codelengthIfDissolved, trialIndex, m_runnerUp))
+  if (!isBetterTrial(codelengthIfDissolved, trialIndex, m_runnerUp.codelength, m_runnerUp.trialIndex))
     return false;
   m_runnerUp = { NodePaths(), codelengthIfDissolved, trialIndex };
-  return codelengthIfDissolved < bestCodelength - minImprovement;
+  return codelengthIfDissolved < bestCodelength - codelengthTolerance;
 }
 
 bool RunnerUpTrees::runnerUpPassesBest() const
 {
   // What ColumnarSearch::codelengthIfDissolved() gives when it does not know
   constexpr double unknown = std::numeric_limits<double>::lowest();
-  return m_bestIfDissolved > unknown && m_runnerUp.codelength > unknown && m_runnerUp.codelength < m_bestIfDissolved - minImprovement;
+  return m_bestIfDissolved > unknown && m_runnerUp.codelength > unknown && m_runnerUp.codelength < m_bestIfDissolved - codelengthTolerance;
 }
 
 } // namespace infomap

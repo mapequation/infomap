@@ -39,7 +39,7 @@ namespace {
     bool markedBest = false;
     Log().print("  {}Trial  Codelength     Top modules  Best{}\n", console.dim(), console.reset());
     for (unsigned int i = 0; i < trials.size(); ++i) {
-      const bool isMin = std::abs(trials[i].codelength - best->codelength) < 1e-10;
+      const bool isMin = std::abs(trials[i].codelength - best->codelength) < codelengthTolerance;
       const bool isBest = isMin && !markedBest;
       const bool isTie = isMin && markedBest;
       if (isBest)
