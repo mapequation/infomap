@@ -42,6 +42,8 @@ public:
   // Whether the node is one of the leaf nodes, and not a module
   bool owns(const InfoNode& node) const noexcept;
 
+  const std::shared_ptr<const ColumnarLevel>& level() const noexcept { return m_level; }
+
   unsigned int outDegree(const InfoNode& node) const noexcept;
   unsigned int inDegree(const InfoNode& node) const noexcept;
 

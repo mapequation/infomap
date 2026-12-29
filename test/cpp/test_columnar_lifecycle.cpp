@@ -1,6 +1,7 @@
 #include "vendor/doctest.h"
 
 #include "Infomap.h"
+#include "core/ReleasedLeafNodes.h"
 #include "TestUtils.h"
 
 #include <algorithm>
@@ -11,6 +12,7 @@
 #include <memory>
 #include <string>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -172,6 +174,55 @@ TEST_CASE("Columnar: a second run on the same instance gives the same result [fa
   CHECK(infomap::test::canonicalPartition(im.getModules()) == partition);
   CHECK(im.codelength() == doctest::Approx(codelength));
   CHECK(im.getIndexCodelength() == doctest::Approx(indexCodelength));
+}
+
+// The search releases the leaf nodes while it works on the stack. An objective has data in the nodes
+// of a network with state nodes, and some flow models have teleportation there.
+TEST_CASE("Columnar: released leaf nodes come back as they were [fast][core][lifecycle][columnar]")
+{
+  using infomap::InfoNode;
+  using infomap::ReleasedLeafNodes;
+  struct OpenInfomap : InfomapWrapper {
+    using InfomapWrapper::InfomapWrapper;
+    using InfomapWrapper::m_search;
+  };
+  using Fields = std::tuple<unsigned int, unsigned int, unsigned int, bool, double, double, double, double, double, std::size_t>;
+  using Edges = std::vector<std::pair<unsigned int, double>>;
+  const auto contentOf = [](InfomapWrapper& im) {
+    std::vector<std::pair<Fields, Edges>> content;
+    infomap::PartitionTree::EdgeScratch scratch;
+    for (InfoNode* leaf : im.leafNodes()) {
+      const auto& data = leaf->data;
+      Edges edges;
+      for (const auto& edge : im.search().tree().outEdges(*leaf, scratch))
+        edges.emplace_back(edge.neighbour->stateId, edge.flow);
+      content.emplace_back(Fields(leaf->stateId, leaf->physicalId, leaf->layerId, leaf->dangling, data.flow, data.enterFlow, data.exitFlow, data.teleportFlow, data.teleportWeight, leaf->objectiveData.physicalNodes.size()), std::move(edges));
+      CHECK(leaf->parent() == &im.root());
+    }
+    return content;
+  };
+
+  for (const std::string network : { "examples/networks/ninetriangles.net", "examples/networks/states.net", "examples/networks/multilayer.net" }) {
+    for (const std::string flags : { "", " --directed", " --directed --recorded-teleportation" }) {
+      CAPTURE(network);
+      CAPTURE(flags);
+      OpenInfomap im("--silent --no-file-output --columnar --no-infomap" + flags);
+      im.readInputData(infomap::test::repoPath(network));
+      im.run();
+      auto& tree = im.m_search.tree().moduleTree();
+      tree.removeModules();
+      const auto before = contentOf(im);
+      REQUIRE_FALSE(before.empty());
+      REQUIRE(ReleasedLeafNodes::supports(tree));
+      {
+        const ReleasedLeafNodes released(tree);
+        CHECK(tree.numLeafNodes() == 0);
+        CHECK(im.root().childDegree() == 0);
+      }
+      CHECK(im.root().childDegree() == before.size());
+      CHECK(contentOf(im) == before);
+    }
+  }
 }
 
 TEST_CASE("Columnar: the leaf nodes have the same edges as in the tree engine, without storing them [fast][core][lifecycle][columnar][tree]")

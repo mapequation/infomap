@@ -199,6 +199,15 @@ struct ObjectiveData {
   double lossyFlowLogFlow = 0.0;
 #endif
 
+  bool empty() const noexcept
+  {
+#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
+    if (lossyEntropy != 0.0 || lossyFlowLogFlow != 0.0)
+      return false;
+#endif
+    return physicalNodes.empty();
+  }
+
   // Back to that of a new node, with the memory of the list kept for the next use
   void clear() noexcept
   {
@@ -346,6 +355,7 @@ public:
     return empty;
   }
 
+  bool haveExtras() const noexcept { return m_extras != nullptr; }
   const std::vector<int>& metaData() const noexcept { return m_extras ? m_extras->metaData : emptyMetaData(); }
   const std::vector<LayerTeleFlowData>& layerTeleFlowData() const noexcept { return m_extras ? m_extras->layerTeleFlowData : emptyLayerTeleFlowData(); }
 

@@ -87,6 +87,9 @@ public:
 
   void reserveLeafNodes(std::size_t numNodes);
 
+  // Remove them, and give back their memory. The tree has no modules. See ReleasedLeafNodes.
+  void releaseLeafNodes();
+
   // Add a leaf node below the root
   InfoNode& addLeafNode(NodePtr node);
 
