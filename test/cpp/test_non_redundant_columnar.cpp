@@ -281,7 +281,7 @@ TEST_CASE("NonRedundant/columnar: a BARE top-level leaf is scored under Lhat* to
   CHECK(bare == doctest::Approx(2.146110286012).epsilon(1e-9));
 
   // The standard map equation charges for each level. The first two are the same tree when it has been
-  // read, so they have the same value, which is also that of the other engine (see test_partition.cpp).
+  // read, so they have the same value, which is also that of the tree engine (see test_partition.cpp).
   const double bareL = scoreFixedPartition("twotriangles_flow.net", "twotriangles_top_level_leaf.tree", "");
   const double moduleL = scoreFixedPartition("twotriangles_flow.net", "twotriangles_top_level_leaf_module.tree", "");
   CHECK(moduleL == doctest::Approx(3.014170945).epsilon(1e-9));
@@ -312,7 +312,7 @@ TEST_CASE("NonRedundant/columnar: an all-top-level tree never becomes ragged in 
   CHECK(flatTree < flatTreeL - 1e-6);
 }
 
-TEST_CASE("Columnar: the preferred-modules penalty survives the object-oriented fallback [fast][core][non-redundant]")
+TEST_CASE("Columnar: the preferred-modules penalty survives the fallback to the tree engine [fast][core][non-redundant]")
 {
   // A ragged tree with the standard map equation still has to pay for the preferred number of modules. That
   // counts the top modules in both engines (#1068), so it is two for this fixture, and not its three

@@ -35,9 +35,10 @@ namespace {
     return values;
   }
 
-  // Any number of corrections can be combined, as each of them adds a term of its own. The other
-  // engine has a class for each objective, and uses the meta data alone when the network has state
-  // nodes too. That is the one input where the two engines score a partition differently.
+  // Any number of corrections can be combined, as each of them adds a term of its own. The tree
+  // engine has a class for each objective, with only the terms of that class. It uses the meta data
+  // alone when the network has state nodes too, for example. So the two engines score a partition
+  // differently with some combinations of options.
   void addCorrections(ColumnarProblem& problem, const Config& config, const std::vector<InfoNode*>& leafNodes, double totalDegree)
   {
     const auto flowOf = [](const InfoNode& leaf) { return leaf.data.flow; };

@@ -46,7 +46,7 @@ namespace {
     options.isNonRedundant = config.nonRedundant;
     if (config.tuneIterationLimit > 0)
       options.maxSweeps = static_cast<int>(std::min<unsigned int>(config.tuneIterationLimit, HierarchyTuner::noLimit));
-    // The default of the flag is for the other engine, and is too small to stop these sweeps. So it
+    // The default of the flag is for the tree engine, and is too small to stop these sweeps. So it
     // counts only if it is given, on the command line or as another value through the library.
     static const double flagDefault = Config().minimumRelativeTuneIterationImprovement;
     if (config.isOptionGiven("tune-iteration-relative-threshold") || config.minimumRelativeTuneIterationImprovement != flagDefault)
@@ -120,7 +120,7 @@ void ColumnarSearch::run(bool flatFirst)
 
   progress.finish(fmt::format(FMT_STRING("codelength {}, {} top modules, {} levels"), text::toPrecision(codelength), m_search.numTopModules(), m_search.maxTreeDepth()));
   if (text::toPrecision(codelengthWithObjective) != text::toPrecision(codelength))
-    Console::detail(1, "columnar: the output tree rescores to {} on the object-oriented objective", text::toPrecision(codelengthWithObjective));
+    Console::detail(1, "columnar: the output tree rescores to {} on the objective of the tree engine", text::toPrecision(codelengthWithObjective));
 
   if (replacesWorseThanOneModule())
     compareWithOneModule(codelength);
@@ -200,7 +200,7 @@ void ColumnarSearch::makeTree()
   writeIndexCodelength(breakdown.rootTerm);
 }
 
-// Whether all nodes are put in one module when that is better, as in the other engine
+// Whether all nodes are put in one module when that is better, as in the tree engine
 bool ColumnarSearch::replacesWorseThanOneModule() const
 {
   return !m_config.preferModularSolution && m_config.preferredNumberOfModules == 0;
@@ -394,7 +394,7 @@ double ColumnarSearch::calcTreeCodelength()
   m_search.useIndexCodelengthOfObjective();
   ModulePaths paths = modulePathsOf(m_search.leafNodes());
   if (!haveAnyModule(paths)) {
-    Console::detail(1, "columnar eval: no module structure to score on the stack, using object-oriented codelength");
+    Console::detail(1, "columnar eval: no module structure to score on the stack, using the objective of the tree engine");
     return calcTreeCodelengthWithObjective();
   }
   const std::vector<int> numAdded = padToLongest(paths);
@@ -404,7 +404,7 @@ double ColumnarSearch::calcTreeCodelength()
   stack.setFromLeafPaths(paths);
   const auto nodes = nodesOfStack(stack, m_search.leafNodes(), numAdded);
   if (nodes.empty()) {
-    Console::detail(1, "columnar eval: stack and materialized tree disagree on depth; using object-oriented codelength");
+    Console::detail(1, "columnar eval: stack and materialized tree disagree on depth; using the objective of the tree engine");
     return calcTreeCodelengthWithObjective();
   }
 
@@ -443,7 +443,7 @@ void ColumnarSearch::writeIndexCodelength(double codelength)
     m_search.setIndexCodelengthOfTree(codelength);
 }
 
-// With the objective of the other engine, which is the same but for the preferred number of modules:
+// With the objective of the tree engine, which is the same but for the preferred number of modules:
 // there not every objective has a term for it
 double ColumnarSearch::calcTreeCodelengthWithObjective()
 {

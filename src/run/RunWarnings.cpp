@@ -128,7 +128,7 @@ namespace {
     // The stack cannot hold a tree without modules, so that is scored by the objective, which has
     // the term for the number of modules added to it, but not the entropy correction
     if (config.noInfomap && !haveInitialPartition && config.entropyBiasCorrection && !objectiveHasParameters)
-      Console::warn(0, "--entropy-corrected has no effect on this run: without an input partition, --no-infomap scores the partition with no modules, which the columnar engine leaves to the object-oriented objective, and that objective implements the entropy bias correction for the ordinary map equation only. The run reports the uncorrected codelength.");
+      Console::warn(0, "--entropy-corrected has no effect on this run: without an input partition, --no-infomap scores the partition with no modules, which the columnar engine leaves to the objective of the tree engine, and that objective implements the entropy bias correction for the ordinary map equation only. The run reports the uncorrected codelength.");
   }
 
   void warnAboutFlowOptions(const Config& config)

@@ -173,7 +173,7 @@ TEST_CASE("Columnar: a second run on the same instance gives the same result [fa
   CHECK(im.getIndexCodelength() == doctest::Approx(indexCodelength));
 }
 
-TEST_CASE("Columnar: the leaf nodes have the same edges as in the other engine, without storing them [fast][core][lifecycle][columnar][tree]")
+TEST_CASE("Columnar: the leaf nodes have the same edges as in the tree engine, without storing them [fast][core][lifecycle][columnar][tree]")
 {
   using infomap::InfoNode;
   struct Edge {
