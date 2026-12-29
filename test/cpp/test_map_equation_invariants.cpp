@@ -25,7 +25,7 @@
 // *fresh recompute* of the resulting partition (calcCodelengthOnTree, which
 // recomputes every module from its children rather than returning any running
 // value). The search loop relies on this equality; when it drifts, the reported
-// codelength is wrong even if the partition is fine -- the class of OO-engine
+// codelength is wrong even if the partition is fine -- the class of tree-engine
 // codelength-consistency bugs (#830/#831/#837).
 //
 // The objective is chosen from the input/flags (see PartitionSearch::initOptimizer):

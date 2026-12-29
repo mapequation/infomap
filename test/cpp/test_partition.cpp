@@ -786,7 +786,7 @@ TEST_CASE("A bare top-level tree row is a module of one node [fast][core][partit
   // with the child index left off. The reader completes it to `2:1`, so every spelling of
   // the partition scores alike and row order cannot matter (#1067).
   //
-  // Both numbers are the object-oriented scorer's, and their difference is one codebook:
+  // Both numbers are the tree engine's, and their difference is one codebook:
   // A's flow is 0.15 and all of it crosses the module boundary, so the module of one node
   // costs (0.15 + 0.15) * H(1/2, 1/2) = 0.3 bits. The root's own codebook is 0.3 bits
   // either way -- it codes A's slot at rate 0.15 whether that slot is a node visit or a

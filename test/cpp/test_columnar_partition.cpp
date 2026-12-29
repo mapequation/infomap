@@ -134,22 +134,22 @@ TEST_CASE("Columnar reports its own composed codelength across trials [fast][cor
   infomap::test::checkApproxCodelength(search(10), oneTrial);
 }
 
-TEST_CASE("Meta-data on higher-order input diverges between OO and columnar by design [fast][core][partition][columnar-differential][meta]")
+TEST_CASE("Meta-data on higher-order input diverges between the engines by design [fast][core][partition][columnar-differential][meta]")
 {
   // The exception from the tests below, where the two engines agree.
   //
   // Metadata and physical nodes have codebooks of their own over the same leaf nodes. The columnar
-  // engine has a correction for each, and the corrections are added. The other engine has one class for
+  // engine has a correction for each, and the corrections are added. The tree engine has one class for
   // each objective, and picks the one for metadata (#1012).
   //
   // So a lower codelength with --columnar is no error: it is another objective for the same partition.
   // Both values are here so that a change in either engine shows.
-  const double oo = evaluateColocatedStatePartition("states_shared_physical.net", false, true);
+  const double tree = evaluateColocatedStatePartition("states_shared_physical.net", false, true);
   const double columnar = evaluateColocatedStatePartition("states_shared_physical.net", true, true);
 
-  infomap::test::checkApproxCodelength(oo, 2.577797959367095);
+  infomap::test::checkApproxCodelength(tree, 2.577797959367095);
   infomap::test::checkApproxCodelength(columnar, 2.247219446970401);
-  CHECK(columnar < oo);
+  CHECK(columnar < tree);
 
   // The divergence needs BOTH conditions. Without metadata the two engines score
   // the same objective, and with metadata but no co-located states (states.net
@@ -158,12 +158,12 @@ TEST_CASE("Meta-data on higher-order input diverges between OO and columnar by d
   // meta+state coverage never saw this.
   infomap::test::checkApproxCodelength(evaluateColocatedStatePartition("states_shared_physical.net", true, false),
                                        evaluateColocatedStatePartition("states_shared_physical.net", false, false));
-  const auto ooSplit = evaluateFixedStatePartition(false);
+  const auto treeSplit = evaluateFixedStatePartition(false);
   const auto columnarSplit = evaluateFixedStatePartition(true);
-  infomap::test::checkApproxCodelength(columnarSplit.codelength, ooSplit.codelength);
+  infomap::test::checkApproxCodelength(columnarSplit.codelength, treeSplit.codelength);
 }
 
-TEST_CASE("Fixed partitions have identical OO and columnar codelengths [fast][core][partition][columnar-differential]")
+TEST_CASE("Fixed partitions have the same codelength in both engines [fast][core][partition][columnar-differential]")
 {
   // Not --meta-data on a network with state nodes, see the test above. `--meta-data-rate 2` is on a
   // first-order network here, where there is no second codebook.
@@ -188,19 +188,19 @@ TEST_CASE("Fixed partitions have identical OO and columnar codelengths [fast][co
     INFO("flags: " << testCase.flags);
     CAPTURE(testCase.selfLink);
     CAPTURE(testCase.metadata);
-    const auto oo = evaluateFixedPartition(testCase.flags, false, testCase.selfLink, testCase.metadata);
+    const auto tree = evaluateFixedPartition(testCase.flags, false, testCase.selfLink, testCase.metadata);
     const auto columnar = evaluateFixedPartition(testCase.flags, true, testCase.selfLink, testCase.metadata);
-    infomap::test::checkApproxCodelength(columnar.codelength, oo.codelength);
-    infomap::test::checkApproxCodelength(columnar.indexCodelength, oo.indexCodelength);
+    infomap::test::checkApproxCodelength(columnar.codelength, tree.codelength);
+    infomap::test::checkApproxCodelength(columnar.indexCodelength, tree.indexCodelength);
   }
 
-  const auto ooState = evaluateFixedStatePartition(false);
+  const auto treeState = evaluateFixedStatePartition(false);
   const auto columnarState = evaluateFixedStatePartition(true);
-  infomap::test::checkApproxCodelength(columnarState.codelength, ooState.codelength);
-  infomap::test::checkApproxCodelength(columnarState.indexCodelength, ooState.indexCodelength);
+  infomap::test::checkApproxCodelength(columnarState.codelength, treeState.codelength);
+  infomap::test::checkApproxCodelength(columnarState.indexCodelength, treeState.indexCodelength);
 }
 
-TEST_CASE("Two-level search finds the same optimum on OO and columnar engines [fast][core][partition][columnar-differential]")
+TEST_CASE("Two-level search finds the same optimum in both engines [fast][core][partition][columnar-differential]")
 {
   auto runTwoLevel = [](bool columnar) {
     std::string flags = "--seed 123 --num-trials 5 --silent --two-level";
@@ -214,16 +214,16 @@ TEST_CASE("Two-level search finds the same optimum on OO and columnar engines [f
     return im.codelength();
   };
 
-  const double oo = runTwoLevel(false);
+  const double tree = runTwoLevel(false);
   const double columnar = runTwoLevel(true);
-  infomap::test::checkApproxCodelength(columnar, oo);
+  infomap::test::checkApproxCodelength(columnar, tree);
 }
 
-TEST_CASE("Columnar search under recorded teleportation is not worse than OO [fast][core][partition][columnar-differential]")
+TEST_CASE("Columnar search under recorded teleportation is not worse than the tree engine [fast][core][partition][columnar-differential]")
 {
   // The stored enter and exit flow of a node has its teleport flow in it. A move loop that adds the
   // teleport flow of a module on top of that counts it twice (#1042). The codelength in the end is right
-  // also then, but the search has looked for something else and ends above the other engine.
+  // also then, but the search has looked for something else and ends above the tree engine.
   for (const char* network : { "clique_ring.net", "unbalanced_hierarchy.net" }) {
     CAPTURE(network);
     auto search = [network](bool columnar) {
@@ -256,7 +256,7 @@ TEST_CASE("Columnar dissolve turns the symmetric nine-triangles optimum ragged [
   // The columnar search has all leaf nodes at the same depth. After it the modules that do not pay for
   // their index codebook are dissolved, which makes the tree ragged. These are nine triangles in three
   // modules: two of them stay, with their triangles at depth 3, and the third is dissolved, with its
-  // triangles at depth 2. That is the partition of the other engine too (#1074).
+  // triangles at depth 2. That is the partition of the tree engine too (#1074).
   InfomapWrapper im(columnarFlags());
   im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
   im.run();
@@ -504,7 +504,7 @@ TEST_CASE("Columnar --preferred-number-of-modules merges modules across connecte
 {
   // No link joins two of the six triangles, so a move loop that only looks at the modules of neighbours
   // never gets below six modules. A unit without links is therefore offered the modules of the next
-  // units in the sweep, so that the preferred number of modules can merge components. The other engine
+  // units in the sweep, so that the preferred number of modules can merge components. The tree engine
   // does that with random moves, and gives the same codelengths.
   //
   // checkRunSanity() is not used, as the index codelength is rounded to just below zero when there is no
@@ -601,7 +601,7 @@ TEST_CASE("Columnar level split seeds its piece move loop with ids it has slots 
 }
 
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
-TEST_CASE("Columnar regularized multilayer codes the per-layer teleport prior as OO does (#828) [fast][core][partition][regularized]")
+TEST_CASE("Columnar regularized multilayer codes the per-layer teleport prior as the tree engine does (#828) [fast][core][partition][regularized]")
 {
   // Regularized multilayer flow teleports within the layer of the walker, so the teleport flow of a module
   // is a sum over layers, with the totals of each. The two engines have to agree on it.
@@ -626,12 +626,12 @@ TEST_CASE("Columnar regularized multilayer codes the per-layer teleport prior as
     CAPTURE(flags);
     infomap::test::checkApproxCodelength(score("--columnar " + flags, fixedPath), score(flags, fixedPath), 1e-9);
 
-    double ooSearch = 0.0;
+    double treeSearch = 0.0;
     {
-      InfomapWrapper oo(infomap::test::defaultFlags(flags));
-      oo.readInputData(network);
-      oo.run();
-      ooSearch = oo.codelength();
+      InfomapWrapper tree(infomap::test::defaultFlags(flags));
+      tree.readInputData(network);
+      tree.run();
+      treeSearch = tree.codelength();
     }
     double columnarSearch = 0.0;
     {
@@ -642,7 +642,7 @@ TEST_CASE("Columnar regularized multilayer codes the per-layer teleport prior as
       infomap::writeTree(columnar.result(), treePath, true);
     }
     infomap::test::checkApproxCodelength(score(flags, treePath), columnarSearch, 1e-9);
-    CHECK(columnarSearch <= ooSearch + 1e-9);
+    CHECK(columnarSearch <= treeSearch + 1e-9);
   }
   std::remove(treePath.c_str());
   std::remove(fixedPath.c_str());
@@ -713,7 +713,7 @@ TEST_CASE("Columnar: hard cluster-data loaded during run preserves the imposed p
 }
 
 // --preferred-number-of-modules adds a term |K - K_pref| to the objective of the columnar search
-// (PreferredModulesCorrection), as BiasedMapEquation does in the other engine (#827). Here the
+// (PreferredModulesCorrection), as BiasedMapEquation does in the tree engine (#827). Here the
 // two-level search gets to the number that is asked for, and a run without the flag is not affected.
 TEST_CASE("Columnar --preferred-number-of-modules steers the two-level module count [fast][core][partition][columnar]")
 {
