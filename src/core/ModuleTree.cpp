@@ -114,6 +114,14 @@ void ModuleTree::reserveLeafNodes(std::size_t numNodes)
   m_leafNodes.reserve(numNodes);
 }
 
+void ModuleTree::releaseLeafNodes()
+{
+  m_root.deleteChildren();
+  m_leafNodes = {};
+  m_leafLevelEdges.reset();
+  m_nodePool.releaseEmptyChunks();
+}
+
 InfoNode& ModuleTree::addLeafNode(NodePtr node)
 {
   m_leafNodes.push_back(node.get());

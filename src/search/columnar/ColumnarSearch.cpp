@@ -16,6 +16,7 @@
 #include "../PartitionSearch.h"
 #include "../../config/Config.h"
 #include "../../core/InfoNode.h"
+#include "../../core/ReleasedLeafNodes.h"
 #include "../../objective/OptionalTerms.h"
 #include "../../utils/Console.h"
 #include "../../utils/Log.h"
@@ -27,6 +28,7 @@
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -94,10 +96,16 @@ void ColumnarSearch::run(bool flatFirst)
   const bool isGiven = given < std::numeric_limits<double>::max();
   auto progress = Console().progress("Columnar");
   progress.update("working…");
-  if (isGiven)
-    m_hierarchy->improveGiven(m_config.twoLevel);
-  else
-    optimize(flatFirst);
+  {
+    // The stack has all that the search needs. The nodes are back for the tree that is made of it.
+    std::unique_ptr<ReleasedLeafNodes> released;
+    if (!isGiven && !m_tree.haveHardPartition() && ReleasedLeafNodes::supports(m_tree.moduleTree()))
+      released = std::make_unique<ReleasedLeafNodes>(m_tree.moduleTree());
+    if (isGiven)
+      m_hierarchy->improveGiven(m_config.twoLevel);
+    else
+      optimize(flatFirst);
+  }
   m_hierarchy->twoLevel().mover().releaseBuffers();
   m_regroupEscalated = m_hierarchy->twoLevel().foundRegrouping();
 
