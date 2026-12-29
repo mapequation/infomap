@@ -1,7 +1,7 @@
 #include "TestUtils.h"
-#include "search/ColumnarProblem.h"
-#include "search/LayerRefinement.h"
-#include "search/StackScorer.h"
+#include "search/columnar/ColumnarProblem.h"
+#include "search/columnar/LayerRefinement.h"
+#include "search/columnar/StackScorer.h"
 
 #include <cmath>
 #include <tuple>

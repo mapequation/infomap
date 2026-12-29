@@ -8,10 +8,10 @@
  ******************************************************************************/
 
 #include "PartitionSearch.h"
-#include "HierarchicalSearch.h"
+#include "tree/HierarchicalSearch.h"
 #include "SearchLog.h"
 #include "TreeFlow.h"
-#include "TwoLevelSearch.h"
+#include "tree/TwoLevelSearch.h"
 #include "../network/Network.h"
 #include "../objective/BipartiteMapEquation.h"
 #include "../utils/Console.h"

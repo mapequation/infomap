@@ -2,7 +2,7 @@
 #include "config/Config.h"
 #include "objective/BiasedMapEquation.h"
 #include "objective/BipartiteMapEquation.h"
-#include "search/OptimizerFor.h"
+#include "search/tree/OptimizerFor.h"
 
 #include <array>
 #include <cmath>
