@@ -11,6 +11,7 @@
 #include "HierarchyGrowth.h"
 #include "HierarchyRepair.h"
 #include "LayerRefinement.h"
+#include "StackTuner.h"
 
 #include <algorithm>
 #include <numeric>
@@ -172,6 +173,18 @@ HierarchyPartition ColumnarHierarchy::withStack(LeafPartition partition) const
 // ===================================================
 // From a partition
 // ===================================================
+
+void ColumnarHierarchy::tuneBranches()
+{
+  // With two levels there is one branch, and the leaf nodes are tuned already
+  if (m_partition.stack.numLevels() <= 2 || m_options.isNonRedundant || !canTuneBranches(m_problem))
+    return;
+  // The share of the codelength that a sweep has to gain for there to be another one
+  constexpr double minSweepGain = 1e-5;
+  const bool isShorter = editIfShorter(m_partition, m_scorer, [&](ColumnarStack& stack) { return infomap::tuneBranches(stack, m_problem, m_scorer.oneLevelCodelength() * minSweepGain); });
+  if (isShorter)
+    m_partition.leavesAreTuned = false;
+}
 
 void ColumnarHierarchy::improveGiven(bool isTwoLevel)
 {

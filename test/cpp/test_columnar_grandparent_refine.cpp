@@ -2,9 +2,11 @@
 #include "search/columnar/ColumnarProblem.h"
 #include "search/columnar/LayerRefinement.h"
 #include "search/columnar/StackScorer.h"
+#include "search/columnar/StackTuner.h"
 
 #include <cmath>
 #include <tuple>
+#include <utility>
 #include <vector>
 
 // LayerRefinement keeps or undoes the new modules of each grandparent on its own. That rests on one
@@ -93,6 +95,16 @@ namespace {
     stack.pushLevel({ 0, 0, 1, 1 }, 2);
   }
 
+  void setPlantedStack(ColumnarStack& stack)
+  {
+    IdVector<int> leafModule(64);
+    for (int i = 0; i < 64; ++i)
+      leafModule[i] = i / 4;
+    stack.setFlat(leafModule, 16);
+    stack.pushLevel({ 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3 }, 4);
+    stack.pushLevel({ 0, 0, 1, 1 }, 2);
+  }
+
   // Codelength change of every layer-(k+2) module G between two stacks that
   // differ only inside the grandparents: G's own term plus its children's terms.
   IdVector<double> perGrandparentDelta(int k, const ColumnarStack& before, const StackBreakdown& b0, const ColumnarStack& after, const StackBreakdown& b1)
@@ -176,6 +188,34 @@ TEST_CASE("Columnar refine within grandparents: no grandparent ends worse [fast]
   for (int c = 0; c < 16; ++c)
     for (int j = 1; j < 4; ++j)
       CHECK(partition.stack.assign(0)[c * 4 + j] == partition.stack.assign(0)[c * 4]);
+}
+
+// The refinement keeps a unit inside its grandparent, so it cannot make these moves
+TEST_CASE("Leaf nodes and modules in the wrong branch of a stack move to their own [fast][core][columnar-stack]")
+{
+  const ColumnarLevel leaf = plantedLeaves();
+  const ColumnarBoundaryFlow flow = ColumnarBoundaryFlow::forLeaves(leaf, false, false);
+  const ColumnarProblem problem = ColumnarProblem::withBorrowedLeaves(leaf, flow, 123);
+  const StackScorer scorer(problem, false);
+  ColumnarStack planted;
+  planted.bind(leaf, flow);
+  setPlantedStack(planted);
+  REQUIRE(canTuneBranches(problem));
+
+  const auto checkIsMovedBack = [&](int k, int unit, int wrongParent) {
+    ColumnarStack stack = planted;
+    IdVector<int> parents = stack.assign(k);
+    parents[unit] = wrongParent;
+    stack.setParents(k, std::move(parents));
+    stack.reaggregateFrom(k);
+    CHECK(scorer.score(stack) > scorer.score(planted) + 1e-3);
+
+    CHECK(tuneBranches(stack, problem, 0.0));
+    CHECK(stack.numLevels() == planted.numLevels());
+    CHECK(scorer.score(stack) <= doctest::Approx(scorer.score(planted)).epsilon(1e-12));
+  };
+  SUBCASE("a leaf node") { checkIsMovedBack(0, 0, 12); }
+  SUBCASE("a module") { checkIsMovedBack(1, 0, 3); }
 }
 
 } // namespace test

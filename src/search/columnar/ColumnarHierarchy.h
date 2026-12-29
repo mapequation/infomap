@@ -78,6 +78,10 @@ public:
 
   // Go on from the partition there is
 
+  // Move nodes and modules between the branches of a hierarchy of more than two levels, where the
+  // objective allows it
+  void tuneBranches();
+
   // One that comes from outside the search. It decides where the search starts and how large the
   // modules are, but not how many levels there are, unless two are asked for.
   void improveGiven(bool isTwoLevel);

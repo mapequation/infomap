@@ -99,6 +99,8 @@ void ColumnarSearch::run(bool flatFirst)
   else
     optimize(flatFirst);
   m_hierarchy->twoLevel().mover().releaseBuffers();
+  if (!m_config.twoLevel)
+    m_hierarchy->tuneBranches();
   m_regroupEscalated = m_hierarchy->twoLevel().foundRegrouping();
 
   // The search can end in something worse than the given partition when it had to change that one to

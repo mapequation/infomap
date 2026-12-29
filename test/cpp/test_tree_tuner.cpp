@@ -2,6 +2,7 @@
 
 #include "TestUtils.h"
 
+#include <cstddef>
 #include <cstdio>
 #include <fstream>
 #include <map>
@@ -83,11 +84,14 @@ TEST_CASE("Tuning a tree gives the codelength that the tree has with any objecti
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   flags.emplace_back("--lossy");
 #endif
+  const std::size_t numFlags = flags.size();
+  for (std::size_t i = 0; i < numFlags; ++i)
+    flags.push_back(flags[i] + " --columnar");
   for (const std::string network : { "unbalanced_hierarchy.net", "" }) {
     for (const std::string& flag : flags) {
       CAPTURE(network);
       CAPTURE(flag);
-      if (network.empty() && flag == "--lossy") // Does not support state nodes
+      if (network.empty() && flag.find("--lossy") == 0) // Does not support state nodes
         continue;
       const auto read = [&](InfomapWrapper& im) {
         if (network.empty())
