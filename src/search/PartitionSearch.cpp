@@ -10,6 +10,7 @@
 #include "PartitionSearch.h"
 #include "HierarchicalSearch.h"
 #include "SearchLog.h"
+#include "SubPartition.h"
 #include "TwoLevelSearch.h"
 #include "../utils/Console.h"
 #include "../utils/InfomapError.h"
@@ -217,6 +218,24 @@ unsigned int PartitionSearch::removeSubModules()
   if (numLevels > 0)
     Console::detail(2, "removed {} levels of sub-modules", numLevels);
   return numLevels;
+}
+
+void PartitionSearch::putAllNodesInOneModule(double codelength)
+{
+  InfoNode& module = root().replaceChildrenWithOneNode();
+  // That removes one level. The leaf nodes can be further down, and at different depths.
+  while (std::any_of(module.begin(), module.end(), [](const InfoNode& node) { return !node.isLeaf(); }))
+    module.replaceChildrenWithGrandChildren();
+  module.data = root().data;
+  copyModuleAggregates(module, root());
+  module.index = 0;
+  for (InfoNode& node : module)
+    node.index = 0;
+  // With one module there is no index codebook to pay for
+  module.codelength = codelength;
+  root().codelength = 0.0;
+  setHierarchicalCodelength(codelength);
+  updateNumNonTrivialTopModules();
 }
 
 } // namespace infomap

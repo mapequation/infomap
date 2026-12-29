@@ -397,6 +397,10 @@ public:
   unsigned int removeModules();
   unsigned int removeSubModules();
 
+  // Replace the modules, on any number of levels, by one that has the whole codelength given. The
+  // objective is left as it was.
+  void putAllNodesInOneModule(double codelength);
+
   // Move the top modules together in memory, if they are few of those that were made
   void gatherTopModules();
 
