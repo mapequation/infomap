@@ -253,6 +253,7 @@ _OPTION_TABLE = {
     "core_loop_codelength_threshold": _OptionSpec("--core-loop-codelength-threshold", "value", 1e-10, domain=(0.0, None)),
     "tune_iteration_relative_threshold": _OptionSpec("--tune-iteration-relative-threshold", "value", 1e-05, domain=(0.0, None)),
     "columnar": _OptionSpec("--columnar", "flag", False),
+    "columnar_classic": _OptionSpec("--columnar-classic", "flag", False),
     "inner_parallelization": _OptionSpec("--inner-parallelization", "flag", False),
     "parallel_trials": _OptionSpec("--parallel-trials", "flag", False),
     "converge": _OptionSpec("--converge", "flag", False),
@@ -870,9 +871,9 @@ class Options(metaclass=_OptionsMeta):
         0.
     tune_iteration_limit : int, optional
         Limit the main tuning iterations: fine/coarse-tune sweeps in the two-level
-        partition algorithm, or interior-layer refinement sweeps in the columnar engine
-        (--columnar). 0 means no limit (run until convergence). Valid range: >= 0.
-        Engine default: 0.
+        partition algorithm, or interior-layer refinement sweeps in the classic columnar
+        search (--columnar-classic). 0 means no limit (run until convergence). Valid
+        range: >= 0. Engine default: 0.
     core_loop_codelength_threshold : float, optional
         Require at least this codelength improvement to accept a new solution in a core
         loop. Valid range: >= 0.0. Default: 1e-10.
@@ -883,11 +884,21 @@ class Options(metaclass=_OptionsMeta):
         Find top modules fast. Use 2 to keep all fast levels and 3 to skip the recursive
         part.
     columnar : bool, optional
-        Experimental: use the columnar search, which builds the hierarchy from fine
-        building blocks and up and then tunes all its levels, instead of dividing the
+        Experimental: use the columnar search, which builds the hierarchy from small
+        groups of nodes and up and then tunes all its levels, instead of dividing the
         network recursively. Works with every objective except --bipartite-map-equation,
-        and with --two-level, and writes the same kinds of output files. The number of
-        tuning sweeps follows --tune-iteration-limit (0 = until convergence).
+        and with --two-level, and writes the same kinds of output files. It has two
+        searches: a fast one for the standard map equation, and the classic one for
+        everything else, see --columnar-classic.
+    columnar_classic : bool, optional
+        Use the classic one of the two columnar searches also where the fast one could
+        be used. It takes more time and memory on most large networks, and the
+        codelength can be longer or shorter. A columnar run always uses it with an
+        initial partition and with --non-redundant, --meta-data, --entropy-corrected,
+        --preferred-number-of-modules, --recorded-teleportation, --regularized,
+        --inner-parallelization, --prefer-modular-solution,
+        --fast-hierarchical-solution, --tune-iteration-limit (0 = until convergence) and
+        --tune-iteration-relative-threshold. Implies --columnar.
     inner_parallelization : bool, optional
         Experimental: use several threads for the node moves inside a trial. May produce
         a different partition than serial optimization. With --columnar it applies to
@@ -1013,6 +1024,7 @@ class Options(metaclass=_OptionsMeta):
     tune_iteration_relative_threshold: float = 1e-05
     fast_hierarchical_solution: int | None = None
     columnar: bool = False
+    columnar_classic: bool = False
     inner_parallelization: bool = False
     parallel_trials: bool = False
     converge: bool = False

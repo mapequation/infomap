@@ -30,6 +30,12 @@ namespace {
     return { edges.data(), edges.data() + edges.size() };
   }
 
+  void requireIncomingLinks(const ColumnarLevel& level)
+  {
+    if (level.inStart.empty())
+      throw std::logic_error("The incoming links of the leaf nodes were not made");
+  }
+
 } // namespace
 
 LeafLevelEdges::LeafLevelEdges(std::shared_ptr<const ColumnarLevel> level, const std::vector<InfoNode*>& leafNodes)
@@ -56,7 +62,11 @@ bool LeafLevelEdges::owns(const InfoNode& node) const noexcept
 
 unsigned int LeafLevelEdges::outDegree(const InfoNode& node) const noexcept { return numLinks(m_level->outStart, &node - m_first); }
 
-unsigned int LeafLevelEdges::inDegree(const InfoNode& node) const noexcept { return numLinks(m_level->inStart, &node - m_first); }
+unsigned int LeafLevelEdges::inDegree(const InfoNode& node) const
+{
+  requireIncomingLinks(*m_level);
+  return numLinks(m_level->inStart, &node - m_first);
+}
 
 EdgeRange LeafLevelEdges::outEdges(const InfoNode& node, Scratch& scratch) const
 {
@@ -65,6 +75,7 @@ EdgeRange LeafLevelEdges::outEdges(const InfoNode& node, Scratch& scratch) const
 
 EdgeRange LeafLevelEdges::inEdges(const InfoNode& node, Scratch& scratch) const
 {
+  requireIncomingLinks(*m_level);
   return edgesOfRow(m_level->inStart, m_level->inTarget, m_level->inFlow, m_first, &node - m_first, scratch.edges);
 }
 

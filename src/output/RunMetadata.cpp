@@ -166,6 +166,7 @@ nlohmann::ordered_json configJson(const Config& config)
   // The columnar engine is a different search, and the non-redundant code a different objective,
   // so runs that differ only in these must not share a fingerprint
   json["columnar"] = config.columnarSearch;
+  json["columnar_classic"] = config.columnarClassic;
   json["non_redundant"] = config.nonRedundant;
 
   return json;

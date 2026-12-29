@@ -86,6 +86,7 @@ ACCURACY_OPTIONS <- list(
   list(type = "value", name = "core_loop_codelength_threshold", flag = "--core-loop-codelength-threshold", default = 1e-10, include = .skip_when_not_equal(1e-10)),
   list(type = "value", name = "tune_iteration_relative_threshold", flag = "--tune-iteration-relative-threshold", default = 1e-05, include = .skip_when_not_equal(1e-05)),
   list(type = "flag", name = "columnar", flag = "--columnar", default = FALSE),
+  list(type = "flag", name = "columnar_classic", flag = "--columnar-classic", default = FALSE),
   list(type = "flag", name = "inner_parallelization", flag = "--inner-parallelization", default = FALSE),
   list(type = "flag", name = "parallel_trials", flag = "--parallel-trials", default = FALSE),
   list(type = "flag", name = "converge", flag = "--converge", default = FALSE),
@@ -116,8 +117,9 @@ OPTION_FIELD_NAMES <- c(
   "multilayer_relax_to_self", "multilayer_layerwise_start", "non_redundant", "seed",
   "num_trials", "core_loop_limit", "core_level_limit", "tune_iteration_limit",
   "core_loop_codelength_threshold", "tune_iteration_relative_threshold", "fast_hierarchical_solution", "columnar",
-  "inner_parallelization", "parallel_trials", "converge", "num_threads",
-  "threads", "prefer_modular_solution", "num_random_moves", "max_degree_for_random_moves"
+  "columnar_classic", "inner_parallelization", "parallel_trials", "converge",
+  "num_threads", "threads", "prefer_modular_solution", "num_random_moves",
+  "max_degree_for_random_moves"
 )
 
 OPTION_DEFAULTS <- list(
@@ -197,6 +199,7 @@ OPTION_DEFAULTS <- list(
   tune_iteration_relative_threshold = 1e-05,
   fast_hierarchical_solution = NULL,
   columnar = FALSE,
+  columnar_classic = FALSE,
   inner_parallelization = FALSE,
   parallel_trials = FALSE,
   converge = FALSE,
@@ -315,11 +318,12 @@ REMOVED_OPTIONS <- list(
 #'   \item{`num_trials`}{Run this many independent trials and keep the best solution.}
 #'   \item{`core_loop_limit`}{Limit how many core loops try to move each node to the best module.}
 #'   \item{`core_level_limit`}{Limit how many times core loops are reapplied to the aggregated modular network to find larger structures. 0 means no limit.}
-#'   \item{`tune_iteration_limit`}{Limit the main tuning iterations: fine/coarse-tune sweeps in the two-level partition algorithm, or interior-layer refinement sweeps in the columnar engine (--columnar). 0 means no limit (run until convergence).}
+#'   \item{`tune_iteration_limit`}{Limit the main tuning iterations: fine/coarse-tune sweeps in the two-level partition algorithm, or interior-layer refinement sweeps in the classic columnar search (--columnar-classic). 0 means no limit (run until convergence).}
 #'   \item{`core_loop_codelength_threshold`}{Require at least this codelength improvement to accept a new solution in a core loop.}
 #'   \item{`tune_iteration_relative_threshold`}{Require each tune iteration to improve codelength by this fraction of the initial two-level codelength.}
 #'   \item{`fast_hierarchical_solution`}{Find top modules quickly. Use -FF to keep all fast levels. Use -FFF to skip recursive refinement.}
-#'   \item{`columnar`}{Experimental: use the columnar search, which builds the hierarchy from fine building blocks and up and then tunes all its levels, instead of dividing the network recursively. Works with every objective except --bipartite-map-equation, and with --two-level, and writes the same kinds of output files. The number of tuning sweeps follows --tune-iteration-limit (0 = until convergence).}
+#'   \item{`columnar`}{Experimental: use the columnar search, which builds the hierarchy from small groups of nodes and up and then tunes all its levels, instead of dividing the network recursively. Works with every objective except --bipartite-map-equation, and with --two-level, and writes the same kinds of output files. It has two searches: a fast one for the standard map equation, and the classic one for everything else, see --columnar-classic.}
+#'   \item{`columnar_classic`}{Use the classic one of the two columnar searches also where the fast one could be used. It takes more time and memory on most large networks, and the codelength can be longer or shorter. A columnar run always uses it with an initial partition and with --non-redundant, --meta-data, --entropy-corrected, --preferred-number-of-modules, --recorded-teleportation, --regularized, --inner-parallelization, --prefer-modular-solution, --fast-hierarchical-solution, --tune-iteration-limit (0 = until convergence) and --tune-iteration-relative-threshold. Implies --columnar.}
 #'   \item{`inner_parallelization`}{Experimental: use several threads for the node moves inside a trial. May produce a different partition than serial optimization. With --columnar it applies to every option and type of network, and the partition does not depend on the number of threads. Without --columnar it only batches the moves of the coarse optimization, and gains are workload-dependent and often require a relaxed core-loop-codelength-threshold and low tune-iteration-limit.}
 #'   \item{`parallel_trials`}{Run independent trials in parallel with OpenMP. --num-trials remains the total number of trials; the number of parallel workers follows the OpenMP thread count (e.g. OMP_NUM_THREADS), clamped to --num-trials. Peak memory scales with the worker count. A worker runs its trial on one thread; --inner-parallelization then keeps its search with --columnar and is ignored without it.}
 #'   \item{`converge`}{Treat the trial count as a cap and stop early once the best codelength has plateaued (no meaningful improvement over several consecutive trials). Runs trials serially; cannot be combined with parallel trials or distributed sharding. With no explicit trial count, a default cap is used.}

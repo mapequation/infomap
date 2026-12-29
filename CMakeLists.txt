@@ -305,6 +305,7 @@ if(BUILD_TESTING)
     add_infomap_cpp_test(infomap_cpp_columnar_flow_tests test/cpp/test_columnar_flow.cpp "fast;core;columnar")
     add_infomap_cpp_test(infomap_cpp_columnar_lifecycle_tests test/cpp/test_columnar_lifecycle.cpp "fast;core;columnar")
     add_infomap_cpp_test(infomap_cpp_columnar_reporting_tests test/cpp/test_columnar_reporting.cpp "fast;core;columnar")
+    add_infomap_cpp_test(infomap_cpp_group_search_tests test/cpp/test_group_search.cpp "fast;core;columnar")
     include(test/cpp/columnar_contract.cmake)
 
     # A test file that is not registered above would never run, without a word.

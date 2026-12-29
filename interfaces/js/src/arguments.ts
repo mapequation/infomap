@@ -106,6 +106,7 @@ export type Arguments = Partial<{
   tuneIterationRelativeThreshold: number;
   fastHierarchicalSolution: 1 | 2 | 3;
   columnar: boolean;
+  columnarClassic: boolean;
   converge: boolean;
   preferModularSolution: boolean;
   numRandomMoves: number;
@@ -188,6 +189,7 @@ const optionNames: readonly string[] = [
   "tuneIterationRelativeThreshold",
   "fastHierarchicalSolution",
   "columnar",
+  "columnarClassic",
   "converge",
   "preferModularSolution",
   "numRandomMoves",
@@ -480,6 +482,9 @@ export default function argumentsToString(args: Arguments) {
     );
 
   if (flagValue(args.columnar, "columnar")) result += " --columnar";
+
+  if (flagValue(args.columnarClassic, "columnarClassic"))
+    result += " --columnar-classic";
 
   if (flagValue(args.converge, "converge")) result += " --converge";
 

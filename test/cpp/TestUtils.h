@@ -109,11 +109,20 @@ inline std::vector<std::vector<unsigned int>> canonicalPartition(const std::map<
   return partition;
 }
 
-// The columnar contract (columnar_contract.cmake) reruns tests of the default search with --columnar
-inline std::string withTestEngine(const std::string& flags)
+// The columnar contract (columnar_contract.cmake) reruns tests of the default search with --columnar and
+// with --columnar-classic, and tests of the first of those with the second
+inline std::string withTestEngine(std::string flags)
 {
-  const char* engine = std::getenv("INFOMAP_TEST_ENGINE");
-  return engine == nullptr || flags.find("--columnar") != std::string::npos ? flags : flags + " --" + engine;
+  const std::string columnar = "--columnar";
+  const auto place = flags.find(columnar);
+  if (place == std::string::npos) {
+    const char* engine = std::getenv("INFOMAP_TEST_ENGINE");
+    return engine == nullptr ? flags : flags + " --" + engine;
+  }
+  const bool isClassic = flags.compare(place, columnar.size() + 1, columnar + "-") == 0;
+  if (std::getenv("INFOMAP_TEST_CLASSIC_COLUMNAR") != nullptr && !isClassic)
+    flags.insert(place + columnar.size(), "-classic");
+  return flags;
 }
 
 // For the test files that write their flags out, and not with defaultFlags()

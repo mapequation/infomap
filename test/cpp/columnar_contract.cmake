@@ -1,5 +1,6 @@
-# Tests of the default search that hold for --columnar too. They run a second time with it, as
-# <target>_columnar: INFOMAP_TEST_ENGINE makes the test files add the flag (TestUtils.h).
+# Tests of the default search that hold for --columnar too. They run again with it and with
+# --columnar-classic, as <target>_columnar and <target>_columnar-classic: INFOMAP_TEST_ENGINE makes the
+# test files add the flag (TestUtils.h).
 function(add_infomap_columnar_contract_test target_name source_file)
     file(READ "${CMAKE_CURRENT_SOURCE_DIR}/${source_file}" source)
     set(filters "")
@@ -15,20 +16,22 @@ function(add_infomap_columnar_contract_test target_name source_file)
     endforeach()
     list(JOIN filters "," filters)
 
-    # In a folder of its own, as the test without _columnar writes files with the same names
-    set(folder "${CMAKE_CURRENT_BINARY_DIR}/columnar-contract")
-    file(MAKE_DIRECTORY "${folder}")
-    add_test(
-        NAME ${target_name}_columnar
-        COMMAND ${target_name} "--test-case=${filters}"
-        WORKING_DIRECTORY "${folder}"
-    )
-    set_tests_properties(
-        ${target_name}_columnar
-        PROPERTIES
-            ENVIRONMENT "INFOMAP_TEST_ENGINE=columnar"
-            LABELS "fast;core;columnar"
-    )
+    foreach(engine IN ITEMS columnar columnar-classic)
+        # In a folder of its own, as the test without the engine writes files with the same names
+        set(folder "${CMAKE_CURRENT_BINARY_DIR}/${engine}-contract")
+        file(MAKE_DIRECTORY "${folder}")
+        add_test(
+            NAME ${target_name}_${engine}
+            COMMAND ${target_name} "--test-case=${filters}"
+            WORKING_DIRECTORY "${folder}"
+        )
+        set_tests_properties(
+            ${target_name}_${engine}
+            PROPERTIES
+                ENVIRONMENT "INFOMAP_TEST_ENGINE=${engine}"
+                LABELS "fast;core;columnar"
+        )
+    endforeach()
 endfunction()
 
 add_infomap_columnar_contract_test(infomap_cpp_lifecycle_tests test/cpp/test_infomap_wrapper.cpp
@@ -111,3 +114,15 @@ add_infomap_columnar_contract_test(infomap_cpp_lossy_tests test/cpp/test_lossy.c
     "Lossy: reported one-level reference is the lambda-independent lossless L1"
     "Lossy: noiseTopModules reports which top modules are noise"
 )
+
+# Tests of --columnar that hold for --columnar-classic too
+foreach(target_name IN ITEMS infomap_cpp_columnar_partition_tests infomap_cpp_columnar_flow_tests infomap_cpp_columnar_lifecycle_tests)
+    set(folder "${CMAKE_CURRENT_BINARY_DIR}/columnar-classic-contract")
+    add_test(NAME ${target_name}_classic COMMAND ${target_name} WORKING_DIRECTORY "${folder}")
+    set_tests_properties(
+        ${target_name}_classic
+        PROPERTIES
+            ENVIRONMENT "INFOMAP_TEST_CLASSIC_COLUMNAR=1"
+            LABELS "fast;core;columnar"
+    )
+endforeach()

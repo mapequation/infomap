@@ -20,7 +20,7 @@
 
 namespace {
 
-using infomap::InfomapWrapper;
+using InfomapWrapper = infomap::test::InfomapWithTestEngine;
 using infomap::InfoNode;
 
 std::string columnarFlags(const std::string& extraFlags = "")
@@ -772,9 +772,10 @@ TEST_CASE("Columnar charges a module of modules that holds only feature nodes [f
 
 TEST_CASE("Columnar refines the hierarchy also with a tune iteration limit above the largest int [fast][core][partition][columnar]")
 {
-  // The limit became negative, so the levels were not refined at all
+  // The limit became negative, so the levels were not refined at all. A run with a limit uses the classic
+  // search.
   const auto codelength = [](const std::string& flags) {
-    InfomapWrapper im("--seed 123 --num-trials 1 --silent --directed --columnar " + flags);
+    InfomapWrapper im("--seed 123 --num-trials 1 --silent --directed --columnar-classic " + flags);
     im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
     im.run();
     return im.codelength();

@@ -1900,7 +1900,11 @@ _ADVANCED_TIER_CHANGED_IN = "2.15"
 
 # Options younger than that release: they never had an entry point that changed,
 # so their docstrings say when they came instead.
-_ADVANCED_TIER_ADDED_IN = {"columnar": "2.17", "non_redundant": "2.17"}
+_ADVANCED_TIER_ADDED_IN = {
+    "columnar": "2.17",
+    "columnar_classic": "2.17",
+    "non_redundant": "2.17",
+}
 
 # Parameters whose docstrings already carry their own deprecation text and
 # migration path; the generic advanced-tier directive would be noise on top.

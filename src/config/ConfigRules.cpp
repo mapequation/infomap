@@ -173,6 +173,12 @@ namespace {
   }
 #endif
 
+  void applyColumnarClassicInteraction(Config& config)
+  {
+    if (config.columnarClassic)
+      config.columnarSearch = true;
+  }
+
   void applyNonRedundantInteraction(Config& config)
   {
     if (!config.nonRedundant)
@@ -328,6 +334,7 @@ void applyConfigRules(Config& config)
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   applyAndValidateLossyInteraction(config);
 #endif
+  applyColumnarClassicInteraction(config);
   applyNonRedundantInteraction(config);
   validateBipartiteMapEquation(config);
 #if INFOMAP_FEATURE_METADATA_ENCODING

@@ -43,6 +43,7 @@ struct ColumnarLevel {
   IdVector<double> layerTeleFlow, layerTeleWeight;
   IdVector<int> outStart, outTarget;
   IdVector<double> outFlow;
+  // Empty if nobody asks for them, see makeColumnarLeafLevel()
   IdVector<int> inStart, inTarget;
   IdVector<double> inFlow;
 

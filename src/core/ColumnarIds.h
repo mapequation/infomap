@@ -78,6 +78,9 @@ public:
   Range<const int*> operator[](int group) const { return rowOf(m_units, m_start, group); }
   int numUnits(int group) const { return m_start[group + 1] - m_start[group]; }
 
+  // All units, group by group
+  const IdVector<int>& units() const noexcept { return m_units; }
+
 private:
   IdVector<int> m_start { 0 }; // Group g has m_units[m_start[g]] up to m_units[m_start[g + 1]]
   IdVector<int> m_units;

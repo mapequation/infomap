@@ -17,7 +17,7 @@
 
 namespace {
 
-using infomap::InfomapWrapper;
+using InfomapWrapper = infomap::test::InfomapWithTestEngine;
 
 // --inner-parallelization only engages on an active network of at least
 // minNetworkSizeForInnerParallelization (10,000) nodes. This directed planted

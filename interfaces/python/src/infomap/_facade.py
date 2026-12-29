@@ -335,6 +335,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         tune_iteration_relative_threshold: float = 1e-05,
         fast_hierarchical_solution: int | None = None,
         columnar: bool = False,
+        columnar_classic: bool = False,
         inner_parallelization: bool = False,
         parallel_trials: bool = False,
         converge: bool = False,
@@ -858,8 +859,9 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
                 Pass it via ``Options``; moves off this signature in 3.0.
         tune_iteration_limit : int, optional
             Limit the main tuning iterations: fine/coarse-tune sweeps in the two-level
-            partition algorithm, or interior-layer refinement sweeps in the columnar
-            engine (--columnar). 0 means no limit (run until convergence).
+            partition algorithm, or interior-layer refinement sweeps in the classic
+            columnar search (--columnar-classic). 0 means no limit (run until
+            convergence).
 
             .. versionchanged:: 2.15
                 Pass it via ``Options``; moves off this signature in 3.0.
@@ -882,12 +884,25 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
             .. versionchanged:: 2.15
                 Pass it via ``Options``; moves off this signature in 3.0.
         columnar : bool, optional
-            Experimental: use the columnar search, which builds the hierarchy from fine
-            building blocks and up and then tunes all its levels, instead of dividing
+            Experimental: use the columnar search, which builds the hierarchy from small
+            groups of nodes and up and then tunes all its levels, instead of dividing
             the network recursively. Works with every objective except
             --bipartite-map-equation, and with --two-level, and writes the same kinds of
-            output files. The number of tuning sweeps follows --tune-iteration-limit (0
-            = until convergence).
+            output files. It has two searches: a fast one for the standard map equation,
+            and the classic one for everything else, see --columnar-classic.
+
+            .. versionadded:: 2.17
+                Pass it via ``Options``; moves off this signature in 3.0.
+        columnar_classic : bool, optional
+            Use the classic one of the two columnar searches also where the fast one
+            could be used. It takes more time and memory on most large networks, and the
+            codelength can be longer or shorter. A columnar run always uses it with an
+            initial partition and with --non-redundant, --meta-data,
+            --entropy-corrected, --preferred-number-of-modules,
+            --recorded-teleportation, --regularized, --inner-parallelization,
+            --prefer-modular-solution, --fast-hierarchical-solution,
+            --tune-iteration-limit (0 = until convergence) and
+            --tune-iteration-relative-threshold. Implies --columnar.
 
             .. versionadded:: 2.17
                 Pass it via ``Options``; moves off this signature in 3.0.
@@ -1042,6 +1057,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         tune_iteration_relative_threshold: float = 1e-05,
         fast_hierarchical_solution: int | None = None,
         columnar: bool = False,
+        columnar_classic: bool = False,
         inner_parallelization: bool = False,
         parallel_trials: bool = False,
         converge: bool = False,

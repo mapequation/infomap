@@ -61,7 +61,23 @@ file of the other. What both use, or what starts them, is in `src/search` itself
 | Between branches | `TreeTuner`, `BranchTuner`                    | `StackTuner`, `BranchTuner`                  |
 | After the trials | -                                             | `ColumnarPostProcessing`                     |
 
-They meet in two places:
+The columnar engine has two searches. The table has the **classic search**, which came
+first and works with every objective of the engine. The **group search** has only the
+standard map equation, also for networks with state nodes, and is faster and takes less
+memory on most networks. `GroupSearchRun::supports()` tells which runs get it, and
+`--columnar-classic` turns it off. A few sweeps over the nodes give small groups of them,
+and it does most of its work on those:
+
+- `FlowGraph` has the units of a level and the links between them, each link once at each
+  of its ends. `GroupHierarchy` has one for each level, and takes out modules that do not
+  pay for themselves.
+- `GroupMover` moves units between modules, and `PhysicalNodeTable` has the codewords that
+  state nodes share.
+- `GroupTuning` moves the units of all levels between branches with `BranchTuner`.
+- `ModuleRenewal` searches for new modules in each module two levels up.
+- `GroupSearch` puts them together: which modules to start from, and in what order.
+
+The engines meet in two places:
 
 - `PartitionTree` is the partition of a trial with either engine: the leaf nodes,
   the modules, the objective and the codelength. `PartitionSearch` has one and
@@ -69,7 +85,7 @@ They meet in two places:
   after the search reads the tree only, so it is the same for both.
 - `RunSession` runs the trials with a `SearchEngine`, and does not know which one it
   has. `makeSearchEngine()` picks it. What the columnar engine keeps between the trials
-  is in `ColumnarRun`. A run with `--meta-data-encoding` searches another flow than that of
+  is in `ColumnarRun`, and in `GroupSearchRun` for the group search. A run with `--meta-data-encoding` searches another flow than that of
   the network: `MetaDataEncodingRun` makes the coded flow a leaf level of its own and
   searches it with the two-level search of the columnar engine.
 
@@ -83,7 +99,8 @@ The engines search in different ways and can find different partitions, but with
 the same objective they have to give the same partition the same codelength. A
 change of a term in the objective is therefore a change in both.
 `test/cpp/test_columnar_partition.cpp` compares them, and
-`test/cpp/columnar_contract.cmake` runs many of the C++ tests with both.
+`test/cpp/columnar_contract.cmake` runs many of the C++ tests with both, and with the
+classic search.
 
 The objective is not the same in two cases:
 

@@ -171,6 +171,9 @@ struct Config {
   // Use the columnar engine (--columnar), which builds the hierarchy from fine building blocks and
   // up, and tunes it as a whole, instead of dividing the network recursively
   bool columnarSearch = false;
+  // Use the classic one of the two searches of the columnar engine also where the group search has all
+  // that the run asks for, see GroupSearchRun. It implies --columnar.
+  bool columnarClassic = false;
   // The non-redundant code on the columnar engine: the exit codebook of a module
   // excludes the module just left (no impossible immediate re-entry) and the first
   // visit after entering uses a separate enter codebook (no impossible immediate

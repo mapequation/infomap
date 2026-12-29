@@ -20,7 +20,7 @@
 
 namespace {
 
-using infomap::InfomapWrapper;
+using InfomapWrapper = infomap::test::InfomapWithTestEngine;
 
 std::vector<double> trialCodelengths(const std::string& extraFlags)
 {
@@ -166,8 +166,8 @@ TEST_CASE("Columnar: a given tree of mixed depth that is worse than one module i
 TEST_CASE("Columnar: a tree made from the levels of a search is the one made from paths [fast][core][lifecycle][columnar][tree]")
 {
   using infomap::IdVector;
-  struct OpenInfomap : InfomapWrapper {
-    using InfomapWrapper::InfomapWrapper;
+  struct OpenInfomap : infomap::test::InfomapWithTestEngine {
+    using InfomapWithTestEngine::InfomapWithTestEngine;
     using InfomapWrapper::m_search;
   };
   using Node = std::tuple<std::vector<unsigned int>, unsigned int, double, double, double, double>;
@@ -237,8 +237,8 @@ TEST_CASE("Columnar: released leaf nodes come back as they were [fast][core][lif
 {
   using infomap::InfoNode;
   using infomap::ReleasedLeafNodes;
-  struct OpenInfomap : InfomapWrapper {
-    using InfomapWrapper::InfomapWrapper;
+  struct OpenInfomap : infomap::test::InfomapWithTestEngine {
+    using InfomapWithTestEngine::InfomapWithTestEngine;
     using InfomapWrapper::m_search;
   };
   using Fields = std::tuple<unsigned int, unsigned int, unsigned int, bool, double, double, double, double, double, std::size_t>;
@@ -318,8 +318,11 @@ TEST_CASE("Columnar: the leaf nodes have the same edges as in the tree engine, w
           CHECK(leaf->outDegree() + leaf->inDegree() == 0);
         }
         CHECK_FALSE(im.search().tree().hasLeafLevelEdges(im.search().tree().root()));
-        for (const bool out : { true, false })
-          CHECK(edgesOf(im, out) == edgesOf(stored, out));
+        CHECK(edgesOf(im, true) == edgesOf(stored, true));
+        if (im.getConfig().columnarClassic)
+          CHECK(edgesOf(im, false) == edgesOf(stored, false));
+        else // Nobody needs the incoming edges, so the search does not make them
+          CHECK_THROWS_AS(edgesOf(im, false), std::logic_error);
       }
     }
   }

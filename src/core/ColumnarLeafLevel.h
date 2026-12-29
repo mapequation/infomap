@@ -21,8 +21,9 @@ class InfoNode;
 class StateNetwork;
 
 // The leaf level of the columnar search, with the links that the map equation codes and without
-// self-links. From a network with flow, in the order of its nodes.
-ColumnarLevel makeColumnarLeafLevel(const StateNetwork& network, const Config& config);
+// self-links. From a network with flow, in the order of its nodes. The incoming links are the
+// outgoing ones by their other end, and take as much memory, so they can be left out.
+ColumnarLevel makeColumnarLeafLevel(const StateNetwork& network, const Config& config, bool withIncomingLinks = true);
 // From the leaf nodes of a tree, where links to other nodes than these are left out
 ColumnarLevel makeColumnarLeafLevel(const std::vector<InfoNode*>& leafNodes);
 

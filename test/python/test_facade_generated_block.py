@@ -108,7 +108,8 @@ def test_docstring_deprecation_follows_the_signature_tier():
     # An option that is younger than the migration says when it was added.
     for added, following in [
         ("non_redundant : ", "seed : "),
-        ("columnar : ", "inner_parallelization : "),
+        ("columnar : ", "columnar_classic : "),
+        ("columnar_classic : ", "inner_parallelization : "),
     ]:
         start = doc.index(added)
         segment = doc[start : doc.index(following, start)]

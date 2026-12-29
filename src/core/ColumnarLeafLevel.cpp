@@ -88,7 +88,7 @@ namespace {
     }
   }
 
-  void addLinks(ColumnarLevel& leaves, const StateNetwork& network)
+  void addLinks(ColumnarLevel& leaves, const StateNetwork& network, bool withIncomingLinks)
   {
     const std::size_t numNodes = network.numNodes();
     leaves.outStart.assign(numNodes + 1, 0);
@@ -108,7 +108,8 @@ namespace {
       leaves.outTarget[link] = static_cast<int>(target);
       leaves.outFlow[link] = flow;
     });
-    leaves.fillIncomingLinks();
+    if (withIncomingLinks)
+      leaves.fillIncomingLinks();
   }
 
   void addNodes(ColumnarLevel& leaves, const std::vector<InfoNode*>& leafNodes)
@@ -166,14 +167,14 @@ namespace {
 
 } // namespace
 
-ColumnarLevel makeColumnarLeafLevel(const StateNetwork& network, const Config& config)
+ColumnarLevel makeColumnarLeafLevel(const StateNetwork& network, const Config& config, bool withIncomingLinks)
 {
   ColumnarLevel leaves;
   leaves.n = static_cast<int>(network.numNodes());
   addNodes(leaves, network, config.recordsTeleportation());
   if (config.isRegularizedMultilayerFlow())
     addLayerTeleportation(leaves, network);
-  addLinks(leaves, network);
+  addLinks(leaves, network, withIncomingLinks);
   return leaves;
 }
 

@@ -45,7 +45,7 @@ public:
   const std::shared_ptr<const ColumnarLevel>& level() const noexcept { return m_level; }
 
   unsigned int outDegree(const InfoNode& node) const noexcept;
-  unsigned int inDegree(const InfoNode& node) const noexcept;
+  unsigned int inDegree(const InfoNode& node) const;
 
   // Valid until the scratch space is used again
   EdgeRange outEdges(const InfoNode& node, Scratch& scratch) const;

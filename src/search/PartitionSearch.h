@@ -29,6 +29,8 @@ namespace infomap {
 class Network;
 struct ColumnarLevel;
 class ColumnarStack;
+template <typename T>
+class IdVector;
 
 /**
  * The search for the partition of a network with the shortest codelength.
@@ -119,6 +121,10 @@ public:
 
   // The same from the levels of a columnar search, where each unit of the leaf level is a leaf node
   void initTree(const ColumnarStack& stack);
+
+  // The same from the module of each unit of each level, from the leaf nodes and up. A module with a
+  // single module in it is left out.
+  void initTree(const std::vector<IdVector<int>>& moduleOf);
 
   // ===================================================
   // Search

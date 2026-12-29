@@ -170,31 +170,58 @@ namespace {
       Console::note(1, "{}/{} nodes in tree not found in network.", numNotInNetwork, numNodes);
   }
 
-  void placeLeafNodesByStack(PartitionTree& tree, std::vector<NodePtr>& leafNodes, const ColumnarStack& stack)
+  /**
+   * Place the leaf nodes in the modules of all levels, from the lowest.
+   * @param numModules on each level
+   * @param moduleOf (level, unit) the module that a unit of the level below is in
+   * @param isLeftOut (level, module) whether the module above has what this one has in its place
+   */
+  template <typename ModuleOf, typename IsLeftOut>
+  void placeLeafNodesByLevel(PartitionTree& tree, std::vector<NodePtr>& leafNodes, const std::vector<std::size_t>& numModules, ModuleOf moduleOf, IsLeftOut isLeftOut)
   {
-    // By level, from the lowest: the node of each module, and the module of one leaf node
-    const auto numLevels = static_cast<std::size_t>(stack.topLevel());
+    const std::size_t numLevels = numModules.size();
     std::vector<IdVector<InfoNode*>> nodes(numLevels);
     for (std::size_t level = 0; level < numLevels; ++level)
-      nodes[level].assign(static_cast<std::size_t>(stack.size(static_cast<int>(level) + 1)), nullptr);
+      nodes[level].assign(numModules[level], nullptr);
     std::vector<int> modules(numLevels);
 
     for (std::size_t leaf = 0; leaf < leafNodes.size(); ++leaf) {
-      InfoNode*& lowest = nodes[0][stack.leafModule(static_cast<int>(leaf))];
+      InfoNode*& lowest = nodes[0][moduleOf(0, static_cast<int>(leaf))];
       if (lowest == nullptr) {
         int unit = static_cast<int>(leaf);
         for (std::size_t level = 0; level < numLevels; ++level)
-          modules[level] = unit = stack.parent(static_cast<int>(level), unit);
+          modules[level] = unit = moduleOf(level, unit);
         InfoNode* parent = &tree.root();
         for (std::size_t level = numLevels; level-- > 0;) {
           InfoNode*& module = nodes[level][modules[level]];
           if (module == nullptr)
-            module = &parent->addChild(tree.moduleTree().makeNode());
+            module = isLeftOut(level, modules[level]) ? parent : &parent->addChild(tree.moduleTree().makeNode());
           parent = module;
         }
       }
       lowest->addChild(std::move(leafNodes[leaf]));
     }
+  }
+
+  void placeLeafNodesByStack(PartitionTree& tree, std::vector<NodePtr>& leafNodes, const ColumnarStack& stack)
+  {
+    std::vector<std::size_t> numModules;
+    for (int level = 1; level <= stack.topLevel(); ++level)
+      numModules.push_back(static_cast<std::size_t>(stack.size(level)));
+    placeLeafNodesByLevel(tree, leafNodes, numModules, [&](std::size_t level, int unit) { return stack.parent(static_cast<int>(level), unit); }, [](std::size_t, int) { return false; });
+  }
+
+  void placeLeafNodesByModules(PartitionTree& tree, std::vector<NodePtr>& leafNodes, const std::vector<IdVector<int>>& moduleOf)
+  {
+    std::vector<std::size_t> numModules;
+    std::vector<IdVector<int>> numUnits; // In each module
+    for (std::size_t level = 0; level < moduleOf.size(); ++level) {
+      numModules.push_back(level + 1 < moduleOf.size() ? moduleOf[level + 1].size() : static_cast<std::size_t>(*std::max_element(moduleOf[level].begin(), moduleOf[level].end())) + 1);
+      numUnits.emplace_back(numModules.back(), 0);
+      for (const int module : moduleOf[level])
+        ++numUnits.back()[module];
+    }
+    placeLeafNodesByLevel(tree, leafNodes, numModules, [&](std::size_t level, int unit) { return moduleOf[level][unit]; }, [&](std::size_t level, int module) { return level > 0 && numUnits[level][module] == 1; });
   }
 
   void placeLeafNodesWithoutPath(PartitionTree& tree, std::vector<NodePtr>& leafNodes)
@@ -361,6 +388,22 @@ void PartitionSearch::initTree(const ColumnarStack& stack)
     placeLeafNodesByStack(m_tree, nodes, stack);
   }
   scorePlacedTree(static_cast<std::size_t>(stack.topLevel()) + 1);
+}
+
+void PartitionSearch::initTree(const std::vector<IdVector<int>>& moduleOf)
+{
+  m_tree.useIndexCodelengthOfObjective();
+  if (moduleOf.size() == 1) {
+    initTreeOfTopModules(std::vector<unsigned int>(moduleOf.front().begin(), moduleOf.front().end()));
+    return;
+  }
+
+  {
+    auto nodes = takeLeafNodes(m_tree.leafNodes());
+    m_tree.root().deleteChildren();
+    placeLeafNodesByModules(m_tree, nodes, moduleOf);
+  }
+  scorePlacedTree(moduleOf.size() + 1);
 }
 
 void PartitionSearch::initTreeOfTopModules(const std::vector<unsigned int>& modules)
