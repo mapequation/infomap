@@ -103,8 +103,8 @@ void PartitionSearch::initOptimizer()
   // which happens solely in multilayer expansion; that normally throws on the clause
   // above instead, because expansion assigns state ids that differ from the physical
   // ids, and gets past it only when the expanded map is identity, leaving
-  // haveMemoryInput() false so that neither setStateInput() nor setMultilayerInput()
-  // runs (fixture intra_identity_states.net). The setters reach this guard because
+  // haveMemoryInput() false so that the settings say neither state nor multilayer input
+  // (fixture intra_identity_states.net). The setters reach this guard because
   // adaptDefaults() runs while a Config is built from flags and never again: on a
   // constructed instance nothing re-validates, so setDirected(true) and
   // setFlowModel(directed) land here rather than at parse time. So does an embedder

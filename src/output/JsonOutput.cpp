@@ -100,11 +100,11 @@ namespace {
   }
 
   // The meta data of a node by its dimension, or null if it has none
-  Json nodeMetaDataJson(const StateNetwork& network, unsigned int nodeId)
+  Json nodeMetaDataJson(const RunRecord& run, unsigned int nodeId)
   {
     Json json;
-    const auto metaData = network.metaData().find(nodeId);
-    if (metaData == network.metaData().end())
+    const auto metaData = run.metaData.find(nodeId);
+    if (metaData == run.metaData.end())
       return json;
     for (std::size_t i = 0; i < metaData->second.size(); ++i)
       json[std::to_string(i)] = std::to_string(metaData->second[i]);
@@ -146,7 +146,7 @@ namespace {
       node.field("flow", sixDigits(row.flow));
       node.field("mec", sixDigits(row.modularCentrality));
       if (view.hasMetaData() && !states) {
-        const auto metaData = nodeMetaDataJson(result.network, row.physicalId);
+        const auto metaData = nodeMetaDataJson(result.run, row.physicalId);
         if (!metaData.empty())
           node.field("metadata", metaData);
       }

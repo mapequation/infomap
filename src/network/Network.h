@@ -162,6 +162,9 @@ public:
 
   void addMetaData(unsigned int nodeId, const std::vector<int>& metaData);
 
+  // Replaces all of it
+  void setMetaData(std::map<unsigned int, std::vector<int>> metaData);
+
 private:
   // Let `read` add what is in a file, and return the identity of the file. What it adds does not
   // count as build calls to the source of the network, unless it fails.
