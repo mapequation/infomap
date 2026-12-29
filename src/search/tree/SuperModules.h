@@ -28,7 +28,8 @@ struct SuperModules {
 // With onlyLinkedModules the search leaves out the modules without links to other
 // modules, which end alone in it either way. Its codelengths then cover the searched
 // modules only, so the result serves as merge candidates and not as a level of the tree.
-SuperModules searchSuperModules(PartitionSearch& search, bool onlyLinkedModules = false);
+// A tuneIterationLimit above 0 ends the search after one tune iteration less than that.
+SuperModules searchSuperModules(PartitionSearch& search, bool onlyLinkedModules = false, unsigned int tuneIterationLimit = 0);
 
 } // namespace infomap
 

@@ -15,17 +15,18 @@ namespace {
 
 using Links = std::vector<std::pair<unsigned int, unsigned int>>;
 
-// Six planted groups of 800 nodes, with one link in ten between groups. The groups are clear,
-// but sparse: with ten links per node the search builds each of them from many small pieces,
-// and stops with some groups still in pieces, since no piece gains by joining one other piece.
+// Six planted groups of 800 nodes. The groups are sparse: with ten links per node the search
+// builds each of them from many small pieces, and stops with some groups still in pieces,
+// since no piece gains by joining one other piece.
 const unsigned int numGroups = 6;
 const unsigned int groupSize = 800;
 const unsigned int numNodes = numGroups * groupSize;
 
-// `linksPerNode` links for every node. Undirected links are stored once, directed links as
-// drawn. Drawn from the raw output of std::mt19937, which is the same on every platform, so
-// the test runs on the same network everywhere.
-Links plantedGroupLinks(double linksPerNode, bool directed = false)
+// `linksPerNode` links for every node, `betweenInTen` in ten of them between groups.
+// Undirected links are stored once, directed links as drawn. Drawn from the raw output of
+// std::mt19937, which is the same on every platform, so the test runs on the same network
+// everywhere.
+Links plantedGroupLinks(double linksPerNode, bool directed = false, unsigned int betweenInTen = 1)
 {
   const auto numLinks = static_cast<std::size_t>(numNodes * linksPerNode);
   std::mt19937 rng(1);
@@ -33,7 +34,7 @@ Links plantedGroupLinks(double linksPerNode, bool directed = false)
   while (links.size() < numLinks) {
     unsigned int source = rng() % numNodes;
     unsigned int target = 0;
-    if (rng() % 10 < 1) {
+    if (rng() % 10 < betweenInTen) {
       target = rng() % numNodes;
       if (target / groupSize == source / groupSize)
         continue;
@@ -49,10 +50,31 @@ Links plantedGroupLinks(double linksPerNode, bool directed = false)
   return { links.begin(), links.end() };
 }
 
-// Mean degree 10
+// A link of weight 2 between every node and a partner in its group, on top of `links`. The
+// first pass of the search joins the partners, and the pairs code shorter than one module,
+// as the first modules do in a network with local structure. The search then builds on
+// them, without a search above them.
+Links withPartners(Links links)
+{
+  for (unsigned int weight = 0; weight < 2; ++weight) {
+    for (unsigned int node = 0; node < numNodes; node += 2)
+      links.emplace_back(node, node + 1);
+  }
+  return links;
+}
+
+// Mean degree 10 with one link in ten between groups, and the partner links
 Links undirectedLinks()
 {
-  return plantedGroupLinks(5);
+  return withPartners(plantedGroupLinks(5));
+}
+
+// Mean degree 10 with two links in ten between groups, and no partner links. The pairs of
+// the first pass code longer than one module here. The merge levels leave some groups in
+// pieces that are too mixed for the merge at the end to put together.
+Links mixedGroupLinks()
+{
+  return plantedGroupLinks(5, false, 2);
 }
 
 // Mean out-degree 6
@@ -130,9 +152,51 @@ double plantedCodelength(const Links& links, const std::string& flags, Input inp
 }
 
 // The search ends within this many bits of the planted groups. It can end below them, since
-// a few nodes with one or two links code shorter outside their group. Without the merge it
-// ends 0.07 bits or more above them on these networks.
+// a few nodes with one or two links code shorter outside their group. Without the step that
+// the test is for it ends 0.07 bits or more above them on these networks.
 const double plantedMargin = 0.01;
+
+// The planted groups of `groupLinks` among 400 pairs of nodes linked only to each other,
+// with node ids spread among the ids of the groups: node n of the groups has id 2n, and
+// the pairs have odd ids. The search ends at the groups, with every pair a module of its own.
+void checkGroupsAmongLonePairs(const Links& groupLinks)
+{
+  const unsigned int numPairs = 400;
+  const auto pairNodes = [](unsigned int pair) {
+    return std::make_pair(16 * pair + 1, 16 * pair + 9);
+  };
+  Links links;
+  for (const auto& link : groupLinks)
+    links.emplace_back(2 * link.first, 2 * link.second);
+  std::map<unsigned int, unsigned int> planted;
+  for (unsigned int node = 0; node < numNodes; ++node)
+    planted[2 * node] = node / groupSize + 1;
+  for (unsigned int pair = 0; pair < numPairs; ++pair) {
+    links.push_back(pairNodes(pair));
+    planted[pairNodes(pair).first] = numGroups + 1 + pair;
+    planted[pairNodes(pair).second] = numGroups + 1 + pair;
+  }
+  const double plantedWithPairs = runOnLinks(links, "--two-level --no-infomap", Input::Nodes, &planted).codelength;
+
+  const auto outcome = runOnLinks(links, "--two-level");
+
+  std::map<unsigned int, unsigned int> groupModules;
+  std::map<unsigned int, unsigned int> moduleSizes;
+  for (const auto& nodeModule : outcome.modules) {
+    ++moduleSizes[nodeModule.second];
+    if (nodeModule.first % 2 == 0)
+      groupModules[nodeModule.first / 2] = nodeModule.second;
+  }
+  unsigned int numPairsAlone = 0;
+  for (unsigned int pair = 0; pair < numPairs; ++pair) {
+    const unsigned int module = outcome.modules.at(pairNodes(pair).first);
+    if (outcome.modules.at(pairNodes(pair).second) == module && moduleSizes[module] == 2)
+      ++numPairsAlone;
+  }
+  CHECK(numAssembledGroups(groupModules) == numGroups);
+  CHECK(numPairsAlone == numPairs);
+  CHECK(outcome.codelength < plantedWithPairs + plantedMargin);
+}
 
 } // namespace
 
@@ -147,12 +211,37 @@ TEST_CASE("Super-module merge: the two-level search puts the pieces of sparse gr
   CHECK(outcome.codelength < planted + plantedMargin);
 }
 
-TEST_CASE("Super-module merge: the multilevel search starts from the merged modules [fast][core][partition]")
+TEST_CASE("Search above the first pass: finds sparse groups where the first pass finds no structure [fast][core][partition]")
 {
-  const auto links = undirectedLinks();
+  // The merge levels alone end with tens of modules on this network and groups in pieces,
+  // 0.1 to 0.2 bits above the groups. The search above the pairs of the first pass finds the
+  // six groups, and the tuning of the nodes that follows ends at them.
+  const auto links = mixedGroupLinks();
+  const double planted = plantedCodelength(links, "--two-level");
+
+  const auto outcome = runOnLinks(links, "--two-level");
+
+  CHECK(numAssembledGroups(outcome.modules) == numGroups);
+  CHECK(outcome.codelength < planted + plantedMargin);
+}
+
+TEST_CASE("Search above the first pass: the multilevel search starts from the modules above [fast][core][partition]")
+{
+  const auto links = mixedGroupLinks();
   const double planted = plantedCodelength(links, "--two-level");
 
   const auto outcome = runOnLinks(links, "");
+
+  CHECK(numAssembledGroups(outcome.modules) == numGroups);
+  CHECK(outcome.codelength < planted + plantedMargin);
+}
+
+TEST_CASE("Search above the first pass: finds sparse groups in a state network [fast][core][partition]")
+{
+  const auto links = mixedGroupLinks();
+  const double planted = plantedCodelength(links, "--two-level", Input::States);
+
+  const auto outcome = runOnLinks(links, "--two-level", Input::States);
 
   CHECK(numAssembledGroups(outcome.modules) == numGroups);
   CHECK(outcome.codelength < planted + plantedMargin);
@@ -196,11 +285,26 @@ TEST_CASE("Super-module merge: the search reports the codelength of the modules 
   }
 }
 
+TEST_CASE("Search above the first pass: the search reports the codelength of the modules it returns [fast][core][partition]")
+{
+  const auto links = mixedGroupLinks();
+
+  for (const std::string flags : { "--two-level", "" }) {
+    CAPTURE(flags);
+    const auto outcome = runOnLinks(links, flags);
+    const auto rescored = runOnLinks(links, flags + " --no-infomap", Input::Nodes, &outcome.modules);
+
+    CHECK(rescored.numTopModules == outcome.numTopModules);
+    CHECK(rescored.codelength == doctest::Approx(outcome.codelength).epsilon(1e-9));
+  }
+}
+
 TEST_CASE("Super-module merge: a merge must gain what a tune iteration must gain [fast][core][partition]")
 {
-  // The merge shortens the code by 0.7 percent of the one-module codelength. With the
-  // threshold for a tune iteration above that, some searches end with groups in pieces. Others
-  // build the groups without the merge, and which ones depends on the standard library (#342).
+  // The merge shortens the code by 5 to 7 percent of the one-module codelength. With the
+  // threshold for a tune iteration above that, the searches end with groups in pieces. A
+  // search that builds the groups without the merge is left out: which ones do can depend
+  // on the standard library (#342).
   const auto links = undirectedLinks();
   const double planted = plantedCodelength(links, "--two-level");
 
@@ -208,7 +312,7 @@ TEST_CASE("Super-module merge: a merge must gain what a tune iteration must gain
   for (unsigned int seed = 1; seed <= 6; ++seed) {
     CAPTURE(seed);
     const auto flags = "--two-level --seed " + std::to_string(seed) + " --tune-iteration-relative-threshold ";
-    const auto pieces = runOnLinks(links, flags + "0.02");
+    const auto pieces = runOnLinks(links, flags + "0.1");
     if (numAssembledGroups(pieces.modules) == numGroups)
       continue;
     ++numInPieces;
@@ -224,56 +328,28 @@ TEST_CASE("Super-module merge: a merge must gain what a tune iteration must gain
 TEST_CASE("Super-module merge: puts the pieces together among modules without links to other modules [fast][core][partition]")
 {
   // A two-level search leaves the modules without links to other modules out of its search
-  // for super modules. Here they are pairs of nodes linked only to each other, with node
-  // ids spread among the ids of the planted groups: node n of the groups has id 2n, and
-  // the pairs have odd ids. Without the merge the search ends with one group in pieces
-  // on this network too.
-  const unsigned int numPairs = 400;
-  const auto pairNodes = [](unsigned int pair) {
-    return std::make_pair(16 * pair + 1, 16 * pair + 9);
-  };
-  Links links;
-  for (const auto& link : undirectedLinks())
-    links.emplace_back(2 * link.first, 2 * link.second);
-  std::map<unsigned int, unsigned int> planted;
-  for (unsigned int node = 0; node < numNodes; ++node)
-    planted[2 * node] = node / groupSize + 1;
-  for (unsigned int pair = 0; pair < numPairs; ++pair) {
-    links.push_back(pairNodes(pair));
-    planted[pairNodes(pair).first] = numGroups + 1 + pair;
-    planted[pairNodes(pair).second] = numGroups + 1 + pair;
-  }
-  const double plantedWithPairs = runOnLinks(links, "--two-level --no-infomap", Input::Nodes, &planted).codelength;
-
-  const auto outcome = runOnLinks(links, "--two-level");
-
-  std::map<unsigned int, unsigned int> groupModules;
-  std::map<unsigned int, unsigned int> moduleSizes;
-  for (const auto& nodeModule : outcome.modules) {
-    ++moduleSizes[nodeModule.second];
-    if (nodeModule.first % 2 == 0)
-      groupModules[nodeModule.first / 2] = nodeModule.second;
-  }
-  unsigned int numPairsAlone = 0;
-  for (unsigned int pair = 0; pair < numPairs; ++pair) {
-    const unsigned int module = outcome.modules.at(pairNodes(pair).first);
-    if (outcome.modules.at(pairNodes(pair).second) == module && moduleSizes[module] == 2)
-      ++numPairsAlone;
-  }
-  CHECK(numAssembledGroups(groupModules) == numGroups);
-  CHECK(numPairsAlone == numPairs);
-  CHECK(outcome.codelength < plantedWithPairs + plantedMargin);
+  // for super modules. Without the merge the search ends with groups in pieces on this
+  // network too.
+  checkGroupsAmongLonePairs(undirectedLinks());
 }
 
-TEST_CASE("Super-module merge: puts the pieces together in a multilayer network with its links in factored form [fast][core][partition]")
+TEST_CASE("Search above the first pass: finds sparse groups among modules without links to other modules [fast][core][partition]")
+{
+  // The search above the first pass leaves the modules without links to other modules out
+  // as well
+  checkGroupsAmongLonePairs(mixedGroupLinks());
+}
+
+TEST_CASE("Search above the first pass: finds sparse groups in a multilayer network with its links in factored form [fast][core][partition]")
 {
   // The planted groups in two layers, each with every other link of a network of mean
-  // degree 14, joined by relaxing to the other layer of the node. The leaf nodes store no
-  // edges here, and the modules that the merge searches have the edges that the leaf
-  // nodes give when asked. Without the merge the search ends with hundreds of modules.
+  // degree 14 with two links in ten between groups, joined by relaxing to the other layer
+  // of the node. The leaf nodes store no edges here, and the modules that the search above
+  // the first pass moves have the edges that the leaf nodes give when asked. Without that
+  // search the two-level search ends with about a hundred modules and a group in pieces.
   InfomapWrapper im(defaultFlags("--two-level"));
   unsigned int layer = 1;
-  for (const auto& link : plantedGroupLinks(7)) {
+  for (const auto& link : plantedGroupLinks(7, false, 2)) {
     im.addMultilayerIntraLink(layer, link.first, link.second, 1.0);
     layer = 3 - layer;
   }

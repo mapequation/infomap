@@ -195,8 +195,9 @@ public:
   // The sub-modules are only proposals: the moves that follow are scored with the lossy objective.
   std::unique_ptr<PartitionSearch> makeCoarseTuneSearch(const InfoNode& module) const;
 
-  // A search for modules of the top modules
-  std::unique_ptr<PartitionSearch> makeSuperSearch() const;
+  // A search for modules of the top modules, with at most `tuneIterationLimit` - 1 tune
+  // iterations after it has built them, or as many as shorten the code if 0
+  std::unique_ptr<PartitionSearch> makeSuperSearch(unsigned int tuneIterationLimit = 0) const;
 
   // ===================================================
   // For the parts of the search
