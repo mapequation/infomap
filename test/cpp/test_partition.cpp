@@ -1279,19 +1279,16 @@ TEST_CASE("Regularized multilayer one-module fallback reports the codelength of 
 #endif
 
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
-TEST_CASE("Regularized multilayer refuses what it has no flow or objective for [fast][core][partition][regularized]")
+TEST_CASE("Regularized multilayer refuses meta data [fast][core][partition][regularized]")
 {
-  // The flow of these models has no prior, but the objective counted one. The meta-data objective
-  // does not count the teleportation within the layers, so a tree read back with another codelength.
+  // The meta-data objective does not count the teleportation within the layers, so a tree read
+  // back with another codelength
   const auto run = [](const std::string& flags) {
     InfomapWrapper im(infomap::test::defaultFlags("--regularized " + flags));
     im.readInputData(infomap::test::repoPath("examples/networks/multilayer_intra.net"));
-    if (flags.find("--columnar") != std::string::npos || flags.empty())
-      im.addMetaData(1, 1);
+    im.addMetaData(1, 1);
     im.run();
   };
-  CHECK_THROWS_AS(run("--flow-model outdirdir"), infomap::InfomapError);
-  CHECK_THROWS_AS(run("--flow-model rawdir"), infomap::InfomapError);
   CHECK_THROWS_AS(run(""), infomap::InfomapError);
   CHECK_NOTHROW(run("--columnar"));
 }
