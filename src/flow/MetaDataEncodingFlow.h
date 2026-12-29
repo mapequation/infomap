@@ -22,7 +22,7 @@ struct Config;
 
 /**
  * The coded flow of the metadata-dependent encoding of random walks (Bassolas, Holmgren,
- * Marot, Rosvall and Nicosia, Sci. Adv. 8, eabn7558, 2022), in the form the objective reads.
+ * Marot, Rosvall and Nicosia, Sci. Adv. 8, eabn7558, 2022), in the form a search reads.
  *
  * A walker restarts at node i at the node's visit rate and steps along the links. Each
  * arrival at a node j other than i is coded with a probability set by the classes of i and
@@ -48,7 +48,7 @@ struct Config;
  * A link can thus carry negative flow, where a node receives less than its share.
  *
  * This is the form of teleportation to a layer under regularized multilayer flow, with a
- * group in the place of a layer.
+ * group in the place of a layer, so a leaf level of the columnar search holds it as it is.
  */
 struct MetaDataEncodingFlow {
   // What a node sends into a group, and the share of the flow into the group that it receives.

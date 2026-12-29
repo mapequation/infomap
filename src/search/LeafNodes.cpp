@@ -10,7 +10,6 @@
 #include "PartitionTree.h"
 #include "SearchLog.h"
 #include "TreeFlow.h"
-#include "../flow/MetaDataEncodingFlow.h"
 #include "../network/LinkStatistics.h"
 #include "../network/Network.h"
 #include "../utils/Console.h"
@@ -109,40 +108,6 @@ namespace {
     });
   }
 
-#if INFOMAP_FEATURE_METADATA_ENCODING
-  // The coded flow differs in the two directions of a link and reaches nodes that are not
-  // linked, so its links are the edges, one for each direction
-  void addCodedLeafEdges(ModuleTree& tree, const MetaDataEncodingFlow& flow)
-  {
-    std::vector<unsigned int> outDegree(flow.numNodes, 0);
-    std::vector<unsigned int> inDegree(flow.numNodes, 0);
-    const auto forEachLink = [&](auto use) {
-      for (unsigned int source = 0; source < flow.numNodes; ++source) {
-        for (unsigned int e = flow.linkOffsets[source]; e < flow.linkOffsets[source + 1]; ++e) {
-          if (flow.linkTargets[e] != source)
-            use(source, flow.linkTargets[e], flow.linkFlows[e]);
-        }
-      }
-    };
-    forEachLink([&](unsigned int source, unsigned int target, double) {
-      ++outDegree[source];
-      ++inDegree[target];
-    });
-    tree.reserveLeafEdges(outDegree, inDegree);
-
-    const auto& leafs = tree.leafNodes();
-    forEachLink([&](unsigned int source, unsigned int target, double linkFlow) { leafs[source]->addOutEdge(*leafs[target], linkFlow); });
-  }
-
-  // The node has the flow of the steps that are coded there, in place of its visit rate
-  void setCodedFlow(InfoNode& node, const MetaDataEncodingFlow& flow, unsigned int nodeIndex)
-  {
-    node.data.flow = flow.codedFlow[nodeIndex];
-    node.data.enterFlow = flow.enterFlow[nodeIndex];
-    node.data.exitFlow = flow.exitFlow[nodeIndex];
-  }
-#endif
-
   void describeMarkovTime(const Config& config)
   {
     if (std::abs(config.markovTime - 1) > 1e-3)
@@ -228,10 +193,6 @@ void PartitionTree::makeLeafNodes(const Network& network, std::shared_ptr<const 
   if (!network.metaData().empty())
     Console::detail(1, "with {} meta-data records in {} dimensions", network.metaData().size(), m_config.numMetaDataDimensions);
 
-#if INFOMAP_FEATURE_METADATA_ENCODING
-  if (m_config.metaDataEncoding && (m_metaDataEncodingFlow == nullptr || m_metaDataEncodingFlow->numNodes != network.numNodes()))
-    throw std::logic_error("--meta-data-encoding needs the coded flow of the network before the leaf nodes are made");
-#endif
   addNodes(network);
 
   describeMarkovTime(m_config);
@@ -248,12 +209,6 @@ void PartitionTree::makeLeafNodes(const Network& network, std::shared_ptr<const 
 
   m_networkHasLinks = network.numLinks() != 0;
   m_virtualLeafEdges = nullptr;
-#if INFOMAP_FEATURE_METADATA_ENCODING
-  if (m_config.metaDataEncoding) {
-    addCodedLeafEdges(m_tree, *m_metaDataEncodingFlow);
-    return;
-  }
-#endif
   if (leafLevel != nullptr && !objective().readsLeafEdges() && LeafLevelEdges::supports(leafNodes())) {
     m_tree.useLeafLevelEdges(std::move(leafLevel));
     return;
@@ -287,10 +242,6 @@ void PartitionTree::addNodes(const Network& network)
     node.dangling = network.isDangling(network.indexOfId(networkNode.id));
     if (haveLayerTeleportFlow)
       node.ensureExtras().layerTeleFlowData.emplace_back(networkNode.layerId, networkNode.teleFlow, networkNode.teleportWeight);
-#if INFOMAP_FEATURE_METADATA_ENCODING
-    if (m_config.metaDataEncoding)
-      setCodedFlow(node, *m_metaDataEncodingFlow, m_tree.numLeafNodes() - 1);
-#endif
     sumNodeFlow += node.data.flow;
     sumTeleFlow += node.data.teleportFlow;
   }

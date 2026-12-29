@@ -33,7 +33,7 @@ FEATURE_REGISTRY = {
     },
     "metadata-encoding": {
         "define": "INFOMAP_FEATURE_METADATA_ENCODING",
-        "description": "Enable the experimental metadata-dependent encoding of random walks as an objective.",
+        "description": "Enable the experimental metadata-dependent encoding of random walks.",
         "requires": [],
         "conflicts": [],
     },

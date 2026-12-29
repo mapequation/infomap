@@ -17,7 +17,6 @@
 #include "../../objective/BipartiteMapEquation.h"
 #include "../../objective/LossyMapEquation.h"
 #include "../../objective/MemMapEquation.h"
-#include "../../objective/MetaDataEncodingMapEquation.h"
 #include "../../objective/MetaMapEquation.h"
 #include "../../objective/RegularizedMultilayerMapEquation.h"
 
@@ -50,11 +49,9 @@ std::unique_ptr<Optimizer> makeOptimizer(PartitionSearch& search, const Config& 
   if (objectiveConfig.usesBipartiteMapEquation())
     return makeOptimizerFor<BipartiteMapEquation>(search, objectiveConfig);
 #if INFOMAP_FEATURE_METADATA_ENCODING
-  if (objectiveConfig.metaDataEncoding) {
-    auto optimizer = makeOptimizerFor<MetaDataEncodingMapEquation>(search, objectiveConfig);
-    static_cast<MetaDataEncodingMapEquation&>(search.tree().objective()).setFlow(search.tree().metaDataEncodingFlow());
-    return optimizer;
-  }
+  // The meta data is in the coded flow, which the run searches, and not in a term of the objective
+  if (objectiveConfig.metaDataEncoding)
+    return makeOptimizerFor<BiasedMapEquation>(search, objectiveConfig);
 #endif
   if (objectiveConfig.haveMetaData())
     return makeOptimizerFor<MetaMapEquation>(search, objectiveConfig);

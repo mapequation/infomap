@@ -108,7 +108,7 @@ FEATURE_GATED_PARAMS = {
     "--meta-data-encoding-ratio",
     "--meta-data-encoding-tolerance",
     "--meta-data-encoding-exact-limit",
-    "--meta-data-encoding-no-class-moves",
+    "--meta-data-encoding-single-start",
     "--test-feature",
 }
 

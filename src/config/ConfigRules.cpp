@@ -208,9 +208,10 @@ namespace {
 #endif
     if (config.bipartiteMapEquation)
       throw std::runtime_error("--meta-data-encoding cannot be combined with --bipartite-map-equation");
-    // Which --non-redundant turns on too
+    // Which --non-redundant turns on too. The encoding has a run of its own, which searches the
+    // coded flow in place of the flow that --columnar searches.
     if (config.columnarSearch)
-      throw std::runtime_error("--meta-data-encoding cannot be combined with --columnar or --non-redundant: the columnar search does not have the metadata-dependent encoding");
+      throw std::runtime_error("--meta-data-encoding cannot be combined with --columnar or --non-redundant: it searches the coded flow for a two-level partition with the standard map equation");
     if (!(config.metaDataEncodingProb > 0.0 && config.metaDataEncodingProb <= 1.0))
       throw std::runtime_error("--meta-data-encoding-prob must be above 0 and at most 1");
     if (!(config.metaDataEncodingRatio >= 1.0) || !std::isfinite(config.metaDataEncodingRatio))

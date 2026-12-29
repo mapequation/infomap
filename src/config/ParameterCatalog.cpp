@@ -681,7 +681,7 @@ const std::vector<ParameterSpec>& parameterCatalog()
 #if INFOMAP_FEATURE_METADATA_ENCODING
     param()
         .longName("meta-data-encoding")
-        .description("With --meta-data, code each step of the random walk with a probability set by the metadata classes of the node where the walker last restarted and the node it arrives at, instead of encoding the metadata. Implies --two-level. Requires undirected flow.")
+        .description("With --meta-data, code each step of the random walk with a probability set by the metadata classes of the node where the walker last restarted and the node it arrives at, instead of encoding the metadata. Implies --two-level. Requires undirected flow. Searched with the two-level search of the columnar engine.")
         .group(OptionGroup::Algorithm)
         .advanced()
         .configTarget(&Config::metaDataEncoding),
@@ -722,11 +722,11 @@ const std::vector<ParameterSpec>& parameterCatalog()
         .min("0")
         .configTarget(&Config::metaDataEncodingExactLimit),
     param()
-        .longName("meta-data-encoding-no-class-moves")
-        .description("With --meta-data-encoding, search from single nodes with node and module moves only. The default also tries to gather each class in one module and starts from two partitions built from the metadata.")
+        .longName("meta-data-encoding-single-start")
+        .description("With --meta-data-encoding, search from single nodes only. The default also starts the first trial from two partitions built from the metadata: each class within each module of the network as it is without the metadata, and those modules.")
         .group(OptionGroup::Algorithm)
         .advanced()
-        .configTarget(&Config::metaDataEncodingNoClassMoves),
+        .configTarget(&Config::metaDataEncodingSingleStart),
 #endif
 #if INFOMAP_FEATURE_TEST_FEATURE
     param()

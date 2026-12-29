@@ -26,7 +26,6 @@ namespace infomap {
 
 class Network;
 struct ColumnarLevel;
-struct MetaDataEncodingFlow;
 
 /**
  * The partition of a network as a tree, with its codelength.
@@ -66,13 +65,6 @@ public:
 
   // Read the edges of the nodes in another tree as that one does, to make leaf nodes from them
   void readEdgesOf(const PartitionTree& other) noexcept { m_virtualLeafEdges = other.m_virtualLeafEdges; }
-
-#if INFOMAP_FEATURE_METADATA_ENCODING
-  // With --meta-data-encoding the leaf nodes get their flow and their edges from the coded flow,
-  // and not from the walk on the network. Set it before the leaf nodes are made.
-  void setMetaDataEncodingFlow(std::shared_ptr<const MetaDataEncodingFlow> flow) noexcept { m_metaDataEncodingFlow = std::move(flow); }
-  const std::shared_ptr<const MetaDataEncodingFlow>& metaDataEncodingFlow() const noexcept { return m_metaDataEncodingFlow; }
-#endif
 
   void setObjective(std::unique_ptr<MapEquationBase> objective) noexcept { m_objective = std::move(objective); }
 
@@ -318,9 +310,6 @@ private:
   const VirtualLeafEdges* m_virtualLeafEdges = nullptr;
   // See WithinLayers
   bool m_isWithinLayers = false;
-#if INFOMAP_FEATURE_METADATA_ENCODING
-  std::shared_ptr<const MetaDataEncodingFlow> m_metaDataEncodingFlow;
-#endif
 
   // --- The network ---
   bool m_networkHasLinks = false;

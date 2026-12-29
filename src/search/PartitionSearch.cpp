@@ -34,10 +34,6 @@ PartitionSearch::PartitionSearch(const PartitionSearch& parent, Config config)
     : m_config(std::move(config)), m_control(parent.m_control), m_rand(parent.m_rand), m_tree(m_config, false)
 {
   m_rand.seed(engineSeed(m_config));
-#if INFOMAP_FEATURE_METADATA_ENCODING
-  // Its objective reads how the groups of the coded flow lie in each other
-  m_tree.setMetaDataEncodingFlow(parent.m_tree.metaDataEncodingFlow());
-#endif
 }
 
 std::unique_ptr<PartitionSearch> PartitionSearch::makeSubSearch(Config config) const
@@ -87,27 +83,9 @@ void PartitionSearch::initOptimizer() { m_optimizer = makeOptimizer(*this, m_con
 
 void PartitionSearch::initNetwork(Network& network, std::shared_ptr<const ColumnarLevel> leafLevel)
 {
-  initNetwork(network, std::move(leafLevel), network.numMetaDataColumns());
-}
-
-#if INFOMAP_FEATURE_METADATA_ENCODING
-std::unique_ptr<PartitionSearch> PartitionSearch::makeSearchWithoutMetaData(const Network& network) const
-{
-  Config config = m_config;
-  config.metaDataEncoding = false;
-  config.metaDataFile.clear();
-  config.twoLevel = true;
-  auto search = std::make_unique<PartitionSearch>(config, m_control);
-  search->initNetwork(network, nullptr, 0);
-  return search;
-}
-#endif
-
-void PartitionSearch::initNetwork(const Network& network, std::shared_ptr<const ColumnarLevel> leafLevel, unsigned int numMetaDataDimensions)
-{
   if (network.numNodes() == 0)
     throw std::domain_error("No nodes in network");
-  m_config.numMetaDataDimensions = numMetaDataDimensions;
+  m_config.numMetaDataDimensions = network.numMetaDataColumns();
   initOptimizer();
   m_tree.makeLeafNodes(network, std::move(leafLevel));
   m_tree.objective().initLeafNodes(m_tree.root(), network);

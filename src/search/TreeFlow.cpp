@@ -37,7 +37,7 @@ namespace {
 
   void aggregateLinkFlow(PartitionTree& tree)
   {
-    const bool isUndirected = tree.config().hasSymmetricLinkFlow();
+    const bool isUndirected = tree.config().isUndirectedClustering();
     PartitionTree::EdgeScratch edgeScratch;
     for (InfoNode* leafNode : tree.leafNodes()) {
       for (const InfoEdge& edge : tree.outEdges(*leafNode, edgeScratch)) {
@@ -69,13 +69,12 @@ namespace {
     }
   }
 
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER || INFOMAP_FEATURE_METADATA_ENCODING
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
   // Regularized multilayer flow teleports within each layer, and the leaf nodes have that
-  // teleportation per layer and not in teleportFlow. The metadata-dependent encoding keeps the
-  // steps that are coded late in the same records, with a group of nodes for a layer. A module M
-  // sends T_{M,l} (W_l - W_{M,l}) out of layer l and receives (T_l - T_{M,l}) W_{M,l} there, as
-  // the optimizer prices it. The module keeps its sums for each layer, as consolidateModules()
-  // leaves them, for an optimizer that continues from this tree.
+  // teleportation per layer and not in teleportFlow. A module M sends T_{M,l} (W_l - W_{M,l}) out
+  // of layer l and receives (T_l - T_{M,l}) W_{M,l} there, as the optimizer prices it. The module
+  // keeps its sums for each layer, as consolidateModules() leaves them, for an optimizer that
+  // continues from this tree.
   void aggregateLayerTeleportation(PartitionTree& tree)
   {
     std::unordered_map<InfoNode*, std::map<unsigned int, LayerTeleFlowData>> layersOfModule;
@@ -122,7 +121,7 @@ void aggregateFlow(PartitionTree& tree)
       module.data.exitFlow += module.data.teleportFlow * (1.0 - module.data.teleportWeight);
     }
   }
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER || INFOMAP_FEATURE_METADATA_ENCODING
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
   aggregateLayerTeleportation(tree);
 #endif
 }

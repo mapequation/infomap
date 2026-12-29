@@ -130,10 +130,6 @@ public:
   // keeps nothing per module but its flow
   virtual bool supportsParallelMoves() const { return false; }
 
-  // Whether a node that is left alone in its module, with one link into it, is moved along with
-  // the node at the other end of that link
-  virtual bool lastNodeFollowsItsLink() const { return true; }
-
   // ===================================================
   // Init
   // ===================================================

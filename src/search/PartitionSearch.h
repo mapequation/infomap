@@ -92,12 +92,6 @@ public:
   // same network they read their edges from it, where that is possible, and store none.
   void initNetwork(Network& network, std::shared_ptr<const ColumnarLevel> leafLevel = nullptr);
 
-#if INFOMAP_FEATURE_METADATA_ENCODING
-  // A two-level search of the network by its links alone, whatever meta data it has. It shares
-  // the RunControl of this search and has its leaf nodes.
-  std::unique_ptr<PartitionSearch> makeSearchWithoutMetaData(const Network& network) const;
-#endif
-
   // Make them from the children of a node in the tree of another search, in the order they have
   // there. As a super network, the nodes are modules, and their flow is the flow that enters them.
   void initNetwork(InfoNode& parent, bool asSuperNetwork = false, bool onlyLinkedNodes = false);
@@ -232,9 +226,6 @@ private:
   static unsigned int engineSeed(const Config& config) { return static_cast<unsigned int>(config.seedToRandomNumberGenerator); }
 
   void initOptimizer();
-
-  // With the number of meta data columns that the search is to code
-  void initNetwork(const Network& network, std::shared_ptr<const ColumnarLevel> leafLevel, unsigned int numMetaDataDimensions);
 
   Config m_config;
   RunControl& m_control;

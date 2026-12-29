@@ -68,8 +68,9 @@ They meet in two places:
   after the search reads the tree only, so it is the same for both.
 - `RunSession` runs the trials with a `SearchEngine`, and does not know which one it
   has. `makeSearchEngine()` picks it. What the columnar engine keeps between the trials
-  is in `ColumnarRun`. A run with `--meta-data-encoding` uses the tree engine on a flow
-  that its trials share, which is in `MetaDataEncodingRun`.
+  is in `ColumnarRun`. A run with `--meta-data-encoding` searches another flow than that of
+  the network: `MetaDataEncodingRun` makes the coded flow a leaf level of its own and
+  searches it with the two-level search of the columnar engine.
 
 An objective of the tree engine says itself what it needs from the search, in functions
 of `MapEquationBase`: which settings and input it supports, what the leaf nodes have to
