@@ -192,10 +192,7 @@ void FactoredExpansion::addScales(const Layer& layer, unsigned int node, const P
 void FactoredExpansion::addNodeGroups()
 {
   m_build->nodeGroups.reserve(m_network.numNodes());
-  for (const auto& layer : m_network.layerNodeToStateId()) {
-    for (const auto& physAndStateId : layer.second)
-      m_build->nodeGroups.push_back({ physAndStateId.first, physAndStateId.second });
-  }
+  m_network.layerNodes().forEach([&](unsigned int, unsigned int nodeId, unsigned int stateId) { m_build->nodeGroups.push_back({ nodeId, stateId }); });
 }
 
 bool FactoredExpansion::haveSharedStateNodes() const
