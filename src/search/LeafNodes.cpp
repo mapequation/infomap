@@ -255,10 +255,6 @@ void PartitionTree::makeLeafNodes(InfoNode& parent, bool onlyLinkedNodes)
 {
   root().setOwner(parent);
   root().data = parent.data;
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-  root().lossyEntropy = parent.lossyEntropy;
-  root().lossyFlowLogFlow = parent.lossyFlowLogFlow;
-#endif
 
   const CloneIndices cloneIndices(parent, onlyLinkedNodes ? listLinkedChildren(*this, parent) : std::vector<bool>());
   const InnerLinks links = findInnerLinks(*this, parent, cloneIndices);

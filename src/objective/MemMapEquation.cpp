@@ -95,7 +95,7 @@ namespace {
       flowByPhysicalId[node.physicalId] += node.data.flow;
     unsigned int index = 0;
     for (const auto& physicalNode : flowByPhysicalId)
-      root.physicalNodes.emplace_back(index++, physicalNode.second);
+      root.objectiveData.physicalNodes.emplace_back(index++, physicalNode.second);
   }
 
   // Each leaf node is a state of one physical node. Returns the number of physical nodes.
@@ -106,7 +106,7 @@ namespace {
       physicalIds.push_back(node.physicalId);
     const PhysicalNodeIndices indices(std::move(physicalIds));
     for (InfoNode& node : root.leafNodes())
-      node.physicalNodes.emplace_back(indices[node.physicalId], node.data.flow);
+      node.objectiveData.physicalNodes.emplace_back(indices[node.physicalId], node.data.flow);
     return indices.size();
   }
 
@@ -116,13 +116,13 @@ namespace {
   {
     std::vector<unsigned int> oldIndices;
     for (InfoNode& node : root) {
-      for (const PhysData& physData : node.physicalNodes)
+      for (const PhysData& physData : node.objectiveData.physicalNodes)
         oldIndices.push_back(physData.physNodeIndex);
     }
     const PhysicalNodeIndices indices(std::move(oldIndices));
     if (!indices.areTheIds()) {
       for (InfoNode& node : root) {
-        for (PhysData& physData : node.physicalNodes)
+        for (PhysData& physData : node.objectiveData.physicalNodes)
           physData.physNodeIndex = indices[physData.physNodeIndex];
       }
     }
@@ -139,11 +139,11 @@ namespace {
         continue;
       std::map<unsigned int, double> flowByIndex;
       for (const InfoNode& node : module) {
-        for (const PhysData& physData : node.physicalNodes)
+        for (const PhysData& physData : node.objectiveData.physicalNodes)
           flowByIndex[physData.physNodeIndex] += physData.sumFlowFromM2Node;
       }
       for (const auto& physicalNode : flowByIndex)
-        module.physicalNodes.emplace_back(physicalNode.first, physicalNode.second);
+        module.objectiveData.physicalNodes.emplace_back(physicalNode.first, physicalNode.second);
     }
   }
 
@@ -151,12 +151,12 @@ namespace {
 
 void MemMapEquation::initPhysicalNodes(InfoNode& root)
 {
-  if (root.physicalNodes.empty())
+  if (root.objectiveData.physicalNodes.empty())
     addPhysicalNodesOfRoot(root);
 
   const auto firstLeaf = root.leafNodes().begin();
   const bool haveModules = firstLeaf.depth() > 1;
-  if (firstLeaf->physicalNodes.empty()) {
+  if (firstLeaf->objectiveData.physicalNodes.empty()) {
     Log(3) << "MemMapEquation::initPhysicalNodesOnOriginalNetwork()...\n";
     m_numPhysicalNodes = addPhysicalNodesOfLeafNodes(root);
   } else if (!haveModules) {
@@ -179,7 +179,7 @@ void MemMapEquation::initPartitionOfPhysicalNodes(std::vector<InfoNode*>& nodes)
     InfoNode& node = *n;
     unsigned int moduleIndex = node.index;
 
-    for (PhysData& physData : node.physicalNodes) {
+    for (PhysData& physData : node.objectiveData.physicalNodes) {
       m_physToModuleToMemNodes[physData.physNodeIndex].emplace_back(moduleIndex, 1, physData.sumFlowFromM2Node);
     }
   }
@@ -238,7 +238,7 @@ double MemMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent)
   if (totalParentFlow < 1e-16)
     return 0.0;
 
-  const auto& nodes = parent.physicalNodes;
+  const auto& nodes = parent.objectiveData.physicalNodes;
   double indexLength = std::accumulate(nodes.begin(), nodes.end(), 0.0, [&](double sum, const PhysData& node) { return sum - infomath::plogp(node.sumFlowFromM2Node / totalParentFlow); });
   indexLength -= infomath::plogp(parentExit / totalParentFlow);
 
@@ -251,7 +251,7 @@ void MemMapEquation::addMemoryContributions(InfoNode& current,
                                             MemDeltaFlow& oldModuleDelta,
                                             MemDeltaFlow& newModuleDelta)
 {
-  for (const auto& physData : current.physicalNodes) {
+  for (const auto& physData : current.objectiveData.physicalNodes) {
     const double physFlow = physData.sumFlowFromM2Node;
     const double plogpPhysFlow = infomath::plogp(physFlow);
     ModuleToMemNodes& moduleToMemNodes = m_physToModuleToMemNodes[physData.physNodeIndex];
@@ -280,7 +280,7 @@ void MemMapEquation::addMemoryContributions(InfoNode& current,
    * Moving to a module that not have that physical node: (old: p1, p2, new -, moving p2 -> old: p1, new: p2)
    * Then new.first = new.second = 0 -> delta = p(p1) - p(p1+p2) + p(p2).
    */
-  for (const PhysData& physData : current.physicalNodes) {
+  for (const PhysData& physData : current.objectiveData.physicalNodes) {
     // The same for every module that holds this physical node
     const double physFlow = physData.sumFlowFromM2Node;
     const double plogpPhysFlow = infomath::plogp(physFlow);
@@ -339,7 +339,7 @@ void MemMapEquation::updateCodelengthOnMovingNode(InfoNode& current,
 void MemMapEquation::updatePhysicalNodes(InfoNode& current, unsigned int oldModuleIndex, unsigned int bestModuleIndex)
 {
   // For all multiple assigned nodes
-  for (const auto& physData : current.physicalNodes) {
+  for (const auto& physData : current.objectiveData.physicalNodes) {
     ModuleToMemNodes& moduleToMemNodes = m_physToModuleToMemNodes[physData.physNodeIndex];
 
     // Remove contribution to old module
@@ -369,7 +369,7 @@ void MemMapEquation::consolidateModules(std::vector<InfoNode*>& modules)
       if (j > 0 && modToMemNodes[j].module <= modToMemNodes[j - 1].module)
         throw std::domain_error("MemMapEquation::consolidateModules(): a physical node is in a module more than once");
 
-      modules[modToMemNodes[j].module]->physicalNodes.emplace_back(i, modToMemNodes[j].sumFlow);
+      modules[modToMemNodes[j].module]->objectiveData.physicalNodes.emplace_back(i, modToMemNodes[j].sumFlow);
     }
   }
 }

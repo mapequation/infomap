@@ -9,7 +9,6 @@
 
 #include "PartitionTree.h"
 #include "SearchLog.h"
-#include "SubPartition.h"
 #include "../utils/Console.h"
 #include "../utils/convert.h"
 #include "../utils/infomath.h"
@@ -101,7 +100,7 @@ void PartitionTree::putAllNodesInOneModule(double codelength)
   while (std::any_of(module.begin(), module.end(), [](const InfoNode& node) { return !node.isLeaf(); }))
     module.replaceChildrenWithGrandChildren();
   module.data = root().data;
-  copyModuleAggregates(module, root());
+  module.copyObjectiveData(root());
   module.index = 0;
   for (InfoNode& node : module)
     node.index = 0;

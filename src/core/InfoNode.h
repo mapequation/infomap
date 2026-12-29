@@ -186,20 +186,56 @@ private:
   unsigned int m_inDegree = 0;
 };
 
-// Feature-only InfoNode fields, allocated out-of-line only when meta-data or
-// regularized-multilayer flow is active. Ordinary and higher-order (state)
-// networks never allocate this, so a node pays only the owning pointer.
-struct InfoNodeExtras {
+// What an objective keeps of a node besides its flow. The tree copies, moves and clears all of it
+// alike, so a new field is only added here. One that few objectives have goes in ObjectiveExtras.
+struct ObjectiveData {
+  // Empty except on networks with state nodes
+  std::vector<PhysData> physicalNodes;
+
+#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
+  // Lossy map equation leaf aggregates, additive over contained leaf nodes:
+  // sum of p_alpha * h_alpha (share of the Markov entropy rate) and sum of plogp(p_alpha).
+  double lossyEntropy = 0.0;
+  double lossyFlowLogFlow = 0.0;
+#endif
+
+  // Back to that of a new node, with the memory of the list kept for the next use
+  void clear() noexcept
+  {
+    auto list = std::move(physicalNodes);
+    list.clear();
+    *this = {};
+    physicalNodes = std::move(list);
+  }
+};
+
+// The part of it that is allocated out-of-line, only when meta-data or regularized-multilayer flow
+// is active. Ordinary and higher-order (state) networks never allocate this, so a node pays only
+// the owning pointer.
+struct ObjectiveExtras {
   std::vector<int> metaData; // Categorical value for each meta data dimension
   std::vector<LayerTeleFlowData> layerTeleFlowData; // For regularized multilayer flow
   std::unique_ptr<MetaCollection> metaCollection; // For modules; meta data only
+
+  ObjectiveExtras() = default;
+  ObjectiveExtras(const ObjectiveExtras& other);
+  ObjectiveExtras& operator=(const ObjectiveExtras& other) { return *this = ObjectiveExtras(other); }
+  ObjectiveExtras(ObjectiveExtras&&) noexcept = default;
+  ObjectiveExtras& operator=(ObjectiveExtras&&) noexcept = default;
+  ~ObjectiveExtras() = default;
+
+  bool empty() const noexcept { return metaData.empty() && layerTeleFlowData.empty() && metaCollection == nullptr; }
+};
+
+// All that a node has out-of-line
+struct InfoNodeExtras : ObjectiveExtras {
   std::vector<unsigned int> stateNodes; // For physically aggregated nodes
   ChildList collapsedChildren;
   InfoNode* owner = nullptr; // For the root of a sub-network, the module that it is a copy of
 
   InfoNodeExtras() = default;
   // A copy has neither the state nodes, the collapsed children nor the owner
-  InfoNodeExtras(const InfoNodeExtras& other);
+  InfoNodeExtras(const InfoNodeExtras& other) : ObjectiveExtras(other) {}
   InfoNodeExtras& operator=(const InfoNodeExtras&) = delete;
 };
 
@@ -248,15 +284,7 @@ public:
   // What the module adds to the codelength of the tree, for its own codebook
   double codelength = 0.0;
 
-  // Empty except on networks with state nodes
-  std::vector<PhysData> physicalNodes;
-
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-  // Lossy map equation leaf aggregates, additive over contained leaf nodes:
-  // sum of p_alpha * h_alpha (share of the Markov entropy rate) and sum of plogp(p_alpha).
-  double lossyEntropy = 0.0;
-  double lossyFlowLogFlow = 0.0;
-#endif
+  ObjectiveData objectiveData;
 
 private:
   unsigned int m_numLeafMembers = 0;
@@ -294,11 +322,7 @@ public:
         subModule(other.subModule),
         m_parent(other.m_parent),
         codelength(other.codelength),
-        physicalNodes(other.physicalNodes),
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-        lossyEntropy(other.lossyEntropy),
-        lossyFlowLogFlow(other.lossyFlowLogFlow),
-#endif
+        objectiveData(other.objectiveData),
         m_numLeafMembers(other.m_numLeafMembers),
         m_extras(other.m_extras ? std::make_unique<InfoNodeExtras>(*other.m_extras) : nullptr)
   {
@@ -340,6 +364,10 @@ public:
     return *m_extras;
   }
 
+  // Take what the objective keeps of another node. A module of a sub-search gives it to the node
+  // that is made from it in the main tree, where the objective reads it to price the module.
+  void copyObjectiveData(const InfoNode& other);
+
   // ---------------------------- Meta collection ----------------------------
   // Allocated only for nodes that carry meta data, via the extras struct.
   bool hasMetaCollection() const noexcept { return m_extras && m_extras->metaCollection != nullptr; }
@@ -358,7 +386,7 @@ public:
   /**
    * Number of physical nodes in memory nodes
    */
-  unsigned int numPhysicalNodes() const noexcept { return static_cast<unsigned int>(physicalNodes.size()); }
+  unsigned int numPhysicalNodes() const noexcept { return static_cast<unsigned int>(objectiveData.physicalNodes.size()); }
 
   // ---------------------------- Tree ----------------------------
 
@@ -403,7 +431,7 @@ public:
   {
     INFOMAP_PREFETCH(this);
     INFOMAP_PREFETCH(&m_edges);
-    INFOMAP_PREFETCH(&physicalNodes);
+    INFOMAP_PREFETCH(&objectiveData);
   }
 
   // Ask for the links to the rest of the tree too
