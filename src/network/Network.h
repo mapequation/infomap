@@ -92,16 +92,18 @@ public:
   void setConfig(const Config& config);
   const Config& config() const { return m_config; }
 
-  // Which links are left out as they are added
-  struct LinkFilter {
+  // Which links are left out as they are added, and whether explicit multilayer links are refused
+  struct InputSettings {
     double weightThreshold;
     bool noSelfLinks;
+    bool regularized;
   };
-  LinkFilter linkFilter() const { return { m_weightThreshold, m_skipSelfLinks }; }
-  void setLinkFilter(const LinkFilter& filter)
+  InputSettings inputSettings() const { return { m_weightThreshold, m_skipSelfLinks, m_config.regularized }; }
+  void setInputSettings(const InputSettings& settings)
   {
-    m_weightThreshold = filter.weightThreshold;
-    m_skipSelfLinks = filter.noSelfLinks;
+    m_weightThreshold = settings.weightThreshold;
+    m_skipSelfLinks = settings.noSelfLinks;
+    m_config.regularized = settings.regularized;
   }
 
   void clear() override;

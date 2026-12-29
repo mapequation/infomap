@@ -24,20 +24,20 @@ namespace infomap {
 
 namespace {
 
-  // Gives a network its own link filter back after a run that had another
-  class LinkFilterScope {
+  // Gives a network its own settings for what is added to it back after a run that had others
+  class InputSettingsScope {
   public:
-    explicit LinkFilterScope(Network& network) : m_network(network), m_filter(network.linkFilter()) {}
-    ~LinkFilterScope() { m_network.setLinkFilter(m_filter); }
+    explicit InputSettingsScope(Network& network) : m_network(network), m_settings(network.inputSettings()) {}
+    ~InputSettingsScope() { m_network.setInputSettings(m_settings); }
 
-    LinkFilterScope(const LinkFilterScope&) = delete;
-    LinkFilterScope& operator=(const LinkFilterScope&) = delete;
-    LinkFilterScope(LinkFilterScope&&) = delete;
-    LinkFilterScope& operator=(LinkFilterScope&&) = delete;
+    InputSettingsScope(const InputSettingsScope&) = delete;
+    InputSettingsScope& operator=(const InputSettingsScope&) = delete;
+    InputSettingsScope(InputSettingsScope&&) = delete;
+    InputSettingsScope& operator=(InputSettingsScope&&) = delete;
 
   private:
     Network& m_network;
-    Network::LinkFilter m_filter;
+    Network::InputSettings m_settings;
   };
 
 } // namespace
@@ -68,10 +68,10 @@ void InfomapBase::run(const std::string& parameters)
     m_currentParameters = currentParameters;
     setConfig(Config(m_currentParameters, config.isCLI));
   }
-  // Links that are added after this run are not left out by options that only this run was given.
-  // Without such options, the settings are those of the instance.
-  const bool isFilterOfInstance = m_ownNetwork != nullptr && parameters.empty();
-  const auto linkFilterScope = isFilterOfInstance ? nullptr : std::make_unique<LinkFilterScope>(m_network);
+  // What is added to the network after this run is not left out or refused by options that only
+  // this run was given. Without such options, the settings are those of the instance.
+  const bool areSettingsOfInstance = m_ownNetwork != nullptr && parameters.empty();
+  const auto inputSettingsScope = areSettingsOfInstance ? nullptr : std::make_unique<InputSettingsScope>(m_network);
   m_network.setConfig(config);
 
   m_network.forgetMetaDataOfRun();

@@ -1377,7 +1377,7 @@ TEST_CASE("The meta data file of a run is not used by the next run [fast][core][
   CHECK(im.network().metaData().size() == 1);
 }
 
-TEST_CASE("The options of one run do not leave out links that are added after it [fast][core][lifecycle]")
+TEST_CASE("The options of one run are not for what is added after it [fast][core][lifecycle]")
 {
   const auto addTriangle = [](infomap::Network& network) {
     network.addLink(1, 2);
@@ -1402,6 +1402,10 @@ TEST_CASE("The options of one run do not leave out links that are added after it
   InfomapWrapper(infomap::test::defaultFlags(), network).run(leaveOut);
   addLeftOutLinks(network);
   CHECK(network.numLinks() == 5);
+
+  // Nor refuse what is read
+  im.run("--regularized");
+  CHECK_NOTHROW(im.readInputData(infomap::test::repoPath("examples/networks/multilayer.net"), false));
 
   // And after a run that fails
   InfomapWrapper failing(infomap::test::defaultFlags());

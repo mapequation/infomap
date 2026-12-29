@@ -26,7 +26,7 @@ namespace infomap {
 void Network::setConfig(const Config& config)
 {
   m_config = config;
-  setLinkFilter({ config.weightThreshold, config.noSelfLinks });
+  setInputSettings({ config.weightThreshold, config.noSelfLinks, config.regularized });
   m_multilayerStateIdBitShift = m_config.matchableMultilayerIds == 0
       ? 0
       : static_cast<unsigned int>(std::ceil(std::log2(m_config.matchableMultilayerIds)));
