@@ -152,7 +152,7 @@ TEST_CASE("Columnar inner parallelization reports the codelength of its partitio
 {
   // A move priced ahead is checked against the moves settled before it, so no stale
   // price enters the reported codelength: it is the partition's own, as the
-  // object-oriented core computes it.
+  // tree engine computes it.
   for (const std::string flags : {
            "",
            "--recorded-teleportation",

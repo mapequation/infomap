@@ -37,6 +37,8 @@ not in this file.
 - each folder in `src/` is a layer, and a file may include only its own layer and those below it. From the
   bottom up: `utils`, `config` (options and settings), `network` (input and links), `flow`, `core` (the module
   tree), `objective` (the map equations), `search`, `output` and `run`. `scripts/check_layers.py` checks it
+- there are two search engines: the tree engine, which is the default, and the columnar engine (`--columnar`).
+  `ARCHITECTURE.md` says which parts belong to which, and what they must agree on
 - everything in `src/` is in the namespace `infomap`, and the folders are not namespaces. A part with one way in
   has its own (`flow`, `input`), and so do helper functions with names that say little alone (`text`, `infomath`,
   `columns`). `detail` is for what a header needs but does not offer, and what only one `.cpp` file uses is in an
