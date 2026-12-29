@@ -72,9 +72,11 @@ They meet in two places:
 
 An objective of the tree engine says itself what it needs from the search, in functions
 of `MapEquationBase`: which settings and input it supports, what the leaf nodes have to
-hold besides their flow, and whether to start from modules for a simpler objective. The
-search asks, and does not know which objective it has. Only `makeOptimizer()` does, which
-picks it.
+hold besides their flow, and whether to start from modules for a simpler objective. An
+objective that prices another flow than that of the network says that there too: it gives
+the leaf nodes their flow and their edges, and takes what the run has calculated for it
+(`ObjectiveInput`). The search asks, and does not know which objective it has. Only
+`makeOptimizer()` does, which picks it.
 
 The engines search in different ways and can find different partitions, but with
 the same objective they have to give the same partition the same codelength. A
