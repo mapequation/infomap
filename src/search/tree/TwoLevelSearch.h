@@ -16,6 +16,7 @@
 #include "SuperModules.h"
 #include "../PartitionSearch.h"
 
+#include <limits>
 #include <utility>
 #include <vector>
 
@@ -27,6 +28,8 @@ class SearchProgress;
  * Finds the modules of a two-level tree.
  *
  * It moves the nodes between modules, then the modules, and so on, as long as the code gets
+ * shorter. Where the first of those passes leaves a longer code than one module, it also
+ * searches for modules above the ones that pass built, and goes on from them if they code
  * shorter. Then it tunes the result in turns: fine-tuning moves single nodes again, and
  * coarse-tuning moves parts of modules. At last it tries to merge modules that belong together.
  */
@@ -49,6 +52,19 @@ private:
   // --- Find ---
 
   void findTopModulesRepeatedly(unsigned int maxLevels);
+
+  // The modules that a search above the top modules finds, as the module of each leaf node,
+  // and the codelength of this search with them as its modules. Without modules if the
+  // search finds none above the top modules.
+  struct ModulesAbove {
+    std::vector<unsigned int> modules;
+    unsigned int numModules = 0;
+    double codelength = std::numeric_limits<double>::infinity();
+  };
+  ModulesAbove searchAboveTopModules();
+
+  // Replace the top modules with the given module of each leaf node
+  void moveLeafNodesTo(const std::vector<unsigned int>& modules);
   void findTopModulesWithinLayers();
   void findTopModulesSimplified();
 
