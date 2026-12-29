@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,codelength partition,"A multilevel search ends with a tuning of the whole tree, where each node and module can move to a module in any branch. On 18 real networks the codelength is 0.5 % shorter on average, for 9 % more time, and longer on none. Two-level searches, --columnar and -FF are not changed, nor are searches with metadata, recorded teleportation, a preferred number of modules or levels, or --entropy-corrected without state nodes.",,1772
