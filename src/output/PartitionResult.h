@@ -19,7 +19,7 @@ class StateNetwork;
 
 /**
  * What a run ended with, which is all that the output reads: the tree of the partition, the
- * network with the names and the metadata of the nodes, and the record of the run.
+ * network with the names of the nodes, and the record of the run with their metadata.
  *
  * It owns nothing. Make a new one when the tree has changed, since it keeps the number of levels.
  */

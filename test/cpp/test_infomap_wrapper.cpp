@@ -1453,6 +1453,42 @@ TEST_CASE("A network is written with the settings of the run [fast][core][lifecy
   std::remove(written.c_str());
 }
 
+TEST_CASE("The meta data file of a run is not used by the next run [fast][core][lifecycle][parser][output]")
+{
+  const std::string withFile = "--meta-data " + infomap::test::fixturePath("meta/twotriangles.meta");
+  const auto written = infomap::test::tempFilePath("meta_data_of_run.json");
+  const auto writesMetaData = [&](InfomapWrapper& im) {
+    im.writeJsonTree(written);
+    std::ostringstream content;
+    content << std::ifstream(written).rdbuf();
+    return content.str().find("\"metadata\"") != std::string::npos;
+  };
+
+  InfomapWrapper im(infomap::test::defaultFlags());
+  im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
+  im.run();
+  const double without = im.codelength();
+  im.run(withFile);
+  const double with = im.codelength();
+  CHECK(with > without + 0.1);
+  CHECK(writesMetaData(im));
+  im.run();
+  CHECK(im.codelength() == without);
+  CHECK_FALSE(writesMetaData(im));
+
+  // What the network has of its own is there again after the run, also when that fails
+  im.addMetaData(1, 1);
+  im.run();
+  const double withOwn = im.codelength();
+  im.run(withFile);
+  CHECK(im.codelength() == with);
+  CHECK_THROWS(im.run(withFile + " --cluster-data no-such-file"));
+  im.run();
+  CHECK(im.codelength() == withOwn);
+  CHECK(im.network().metaData().size() == 1);
+  std::remove(written.c_str());
+}
+
 TEST_CASE("readInputData accumulate=true appends first-order fixtures [fast][core][lifecycle][parser]")
 {
   InfomapWrapper im(infomap::test::defaultFlags());

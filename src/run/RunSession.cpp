@@ -215,6 +215,7 @@ void RunSession::recordIdentities()
       ? identityFromRead(m_network.inputIdentity(), m_config.networkFile)
       : m_network.source().identity();
   m_record.identities.metaData = identityFromRead(m_network.metaDataIdentity(), m_config.metaDataFile);
+  m_record.metaData = m_network.metaData();
 }
 
 HigherOrderInput RunSession::higherOrderInput() const
