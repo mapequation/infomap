@@ -8,11 +8,11 @@
  ******************************************************************************/
 
 #include "LossyCorrection.h"
+#include "OptionalTerms.h"
 #include "StackCodelength.h"
 #include "../core/ColumnarStack.h"
 #include "../utils/infomath.h"
 
-#include <algorithm>
 #include <cassert>
 #include <cstddef>
 
@@ -28,7 +28,7 @@ LossyCorrection::LossyCorrection(IdVector<double> leafFlow, IdVector<double> lea
 
 double LossyCorrection::gain(const Naming& module) const
 {
-  return std::max(0.0, (infomath::plogp(module.flow) - module.flowLogFlow) - m_lambda * module.entropy);
+  return noiseModuleGain(infomath::plogp(module.flow), module.flowLogFlow, module.entropy, m_lambda);
 }
 
 IdVector<LossyCorrection::Naming> LossyCorrection::modulesOf(const IdVector<int>& leafModule, int numModules) const

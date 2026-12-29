@@ -10,6 +10,7 @@
 #include "PartitionSearch.h"
 #include "HierarchicalSearch.h"
 #include "SearchLog.h"
+#include "SubPartition.h"
 #include "TwoLevelSearch.h"
 #include "../utils/Console.h"
 #include "../utils/InfomapError.h"
@@ -101,8 +102,8 @@ void PartitionSearch::initOptimizer()
   // which happens solely in multilayer expansion; that normally throws on the clause
   // above instead, because expansion assigns state ids that differ from the physical
   // ids, and gets past it only when the expanded map is identity, leaving
-  // haveMemoryInput() false so that neither setStateInput() nor setMultilayerInput()
-  // runs (fixture intra_identity_states.net). The setters reach this guard because
+  // haveMemoryInput() false so that the settings say neither state nor multilayer input
+  // (fixture intra_identity_states.net). The setters reach this guard because
   // adaptDefaults() runs while a Config is built from flags and never again: on a
   // constructed instance nothing re-validates, so setDirected(true) and
   // setFlowModel(directed) land here rather than at parse time. So does an embedder
@@ -217,6 +218,24 @@ unsigned int PartitionSearch::removeSubModules()
   if (numLevels > 0)
     Console::detail(2, "removed {} levels of sub-modules", numLevels);
   return numLevels;
+}
+
+void PartitionSearch::putAllNodesInOneModule(double codelength)
+{
+  InfoNode& module = root().replaceChildrenWithOneNode();
+  // That removes one level. The leaf nodes can be further down, and at different depths.
+  while (std::any_of(module.begin(), module.end(), [](const InfoNode& node) { return !node.isLeaf(); }))
+    module.replaceChildrenWithGrandChildren();
+  module.data = root().data;
+  copyModuleAggregates(module, root());
+  module.index = 0;
+  for (InfoNode& node : module)
+    node.index = 0;
+  // With one module there is no index codebook to pay for
+  module.codelength = codelength;
+  root().codelength = 0.0;
+  setHierarchicalCodelength(codelength);
+  updateNumNonTrivialTopModules();
 }
 
 } // namespace infomap

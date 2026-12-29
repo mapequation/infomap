@@ -8,12 +8,12 @@
  ******************************************************************************/
 
 #include "ColumnarRun.h"
+#include "BestOfTrials.h"
 #include "ColumnarPostProcessing.h"
 #include "RunResult.h"
-#include "RunSession.h"
 #include "../config/Config.h"
 #include "../network/Network.h"
-#include "../objective/BiasedMapEquation.h"
+#include "../objective/OptionalTerms.h"
 #include "../search/PartitionSearch.h"
 #include "../utils/Console.h"
 
@@ -38,7 +38,7 @@ ColumnarRun::ColumnarRun(PartitionSearch& search, std::shared_ptr<const Columnar
     : m_search(search),
       m_config(search.getConfig()),
       m_timing(timing),
-      m_input { std::move(leafLevel), BiasedMapEquation::entropyBiasTotalDegree(network) },
+      m_input { std::move(leafLevel), entropyBiasSampleSize(network) },
       m_mainSearch(search, m_input),
       // The run scores the given partition, or searches with its modules as they are. The stack of the
       // latter has other leaf nodes than the tree of the run.

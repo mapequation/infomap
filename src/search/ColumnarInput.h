@@ -23,7 +23,7 @@ class PartitionSearch;
 // borrow it, also those that run in parallel: the leaf level is the largest allocation of a run.
 struct ColumnarInput {
   std::shared_ptr<const ColumnarLevel> leaves; // The tree of each search reads its edges from it too
-  double totalDegree = 0.0; // The divisor of the entropy bias correction
+  double entropyBiasSampleSize = 0.0; // See OptionalTerms.h
 };
 
 /**

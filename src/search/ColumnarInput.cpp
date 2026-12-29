@@ -39,11 +39,11 @@ namespace {
   // engine has a class for each objective, with only the terms of that class. It uses the meta data
   // alone when the network has state nodes too, for example. So the two engines score a partition
   // differently with some combinations of options.
-  void addCorrections(ColumnarProblem& problem, const Config& config, const std::vector<InfoNode*>& leafNodes, double totalDegree)
+  void addCorrections(ColumnarProblem& problem, const Config& config, const std::vector<InfoNode*>& leafNodes, double entropyBiasSampleSize)
   {
     const auto flowOf = [](const InfoNode& leaf) { return leaf.data.flow; };
     if (config.entropyBiasCorrection)
-      problem.addCorrection(std::make_unique<EntropyBiasCorrection>(config.entropyBiasCorrectionMultiplier, totalDegree));
+      problem.addCorrection(std::make_unique<EntropyBiasCorrection>(config.entropyBiasCorrectionMultiplier, entropyBiasSampleSize));
     if (config.preferredNumberOfModules != 0)
       problem.addCorrection(std::make_unique<PreferredModulesCorrection>(static_cast<int>(config.preferredNumberOfModules)));
     if (config.haveMetaData()) {
@@ -83,7 +83,7 @@ ColumnarProblem makeColumnarProblem(PartitionSearch& search, const ColumnarInput
     return ColumnarProblem(std::move(leaves), flow, seed, std::move(run));
   };
   ColumnarProblem problem = makeProblem({ [&search] { search.pollInterrupt(); }, config.innerParallelization, [&search](unsigned int threads) { search.recordTeamSize(threads); } });
-  addCorrections(problem, config, search.leafNodes(), input.totalDegree);
+  addCorrections(problem, config, search.leafNodes(), input.entropyBiasSampleSize);
   return problem;
 }
 

@@ -13,6 +13,7 @@
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
 
 #include "MapEquation.h"
+#include "OptionalTerms.h"
 #include "../core/FlowData.h"
 #include <algorithm>
 #include <limits>
@@ -118,7 +119,7 @@ private:
   // l_i = -sum_{alpha in i} p_alpha log2(p_alpha / P_i) = plogp(P_i) - F_i.
   double calcCorrection(double plogpFlow, double flowLogFlow, double entropy) const
   {
-    return std::max(0.0, plogpFlow - flowLogFlow - m_lambda * entropy);
+    return noiseModuleGain(plogpFlow, flowLogFlow, entropy, m_lambda);
   }
 
   // Add a module to the totals, or take it away with sign -1
