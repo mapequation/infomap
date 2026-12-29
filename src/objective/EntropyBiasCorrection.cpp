@@ -8,17 +8,16 @@
  ******************************************************************************/
 
 #include "EntropyBiasCorrection.h"
+#include "OptionalTerms.h"
 #include "StackCodelength.h"
 #include "../core/ColumnarStack.h"
 
 #include <algorithm>
-#include <cmath>
 
 namespace infomap {
 
-EntropyBiasCorrection::EntropyBiasCorrection(double multiplier, double totalDegree)
-    // Without links there is no sample to correct for
-    : m_costPerParameter(totalDegree > 0.0 ? multiplier / (2.0 * totalDegree * std::log(2.0)) : 0.0)
+EntropyBiasCorrection::EntropyBiasCorrection(double multiplier, double sampleSize)
+    : m_costPerParameter(entropyBiasPerParameter(multiplier, sampleSize))
 {
 }
 
