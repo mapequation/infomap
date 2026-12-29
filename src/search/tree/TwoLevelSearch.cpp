@@ -409,7 +409,9 @@ unsigned int TwoLevelSearch::coarseTune()
 
   // Replace the modules by their sub-modules, which keep the index of the module they were in
   m_search.setActiveNetworkFromLeafs();
-  m_search.initPartitionFrom(m_subModules.subModuleOfEachLeaf());
+  std::vector<unsigned int> subModules = m_subModules.subModuleOfEachLeaf();
+  m_tree.objective().splitSubModules(m_tree.leafNodes(), subModules);
+  m_search.initPartitionFrom(subModules);
   m_search.consolidateModules(true);
   Log(4).print("Consolidated {} sub-modules to codelength {}\n", m_tree.numTopModules(), m_search.codelengthText());
 

@@ -32,6 +32,7 @@ namespace {
     auto objective = std::make_unique<Objective>();
     objective->checkSupported(objectiveConfig);
     objective->init(objectiveConfig);
+    objective->setInput(search.tree().objectiveInput());
     auto optimizer = std::make_unique<OptimizerFor<Objective>>(search, *objective);
     search.tree().setObjective(std::move(objective));
     return optimizer;

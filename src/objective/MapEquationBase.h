@@ -16,11 +16,13 @@
 #include "../core/FlowData.h"
 #include "../core/InfoNode.h"
 #include <algorithm>
+#include <memory>
 #include <ostream>
 #include <vector>
 
 namespace infomap {
 
+class ModuleTree;
 class StateNetwork;
 
 // The terms of the map equation that belong to one module: plogp of its enter flow, of its
@@ -47,6 +49,12 @@ struct ModuleFlowData : FlowData {
   explicit ModuleFlowData(const FlowData& data) : FlowData(data) { updateTerms(); }
 
   void updateTerms() { terms = ModuleTerms(enterFlow, exitFlow, exitFlow + flow); }
+};
+
+// What an objective is made from besides the settings and the network: something that the run
+// calculates once and all its searches share. An objective that needs it derives its own.
+struct ObjectiveInput {
+  virtual ~ObjectiveInput() = default;
 };
 
 // What an objective minimizes besides the codelength. Only BiasedMapEquation has this.
@@ -139,11 +147,30 @@ public:
 
   virtual void init(const Config& config) { recordedTeleportation = config.recordedTeleportation; }
 
+  // Take what the run has calculated for the objective, which is null if it has nothing
+  virtual void setInput(const std::shared_ptr<const ObjectiveInput>& /*input*/) {}
+
   // Whether the objective reads the links of the leaf nodes, which they then have to store
   virtual bool readsLeafEdges() const { return false; }
 
-  // Give the leaf nodes under the root what the objective needs of them besides their flow
+  // Give the leaf nodes under the root what the objective needs of them. They have the flow of
+  // the network, which an objective that prices another flow replaces.
   virtual void initLeafNodes(InfoNode& /*root*/, const StateNetwork& /*network*/) {}
+
+  // Make the edges of the leaf nodes, if the flow that the objective prices is not on the links
+  // of the network. Returns whether it did.
+  virtual bool makeLeafEdges(ModuleTree& /*tree*/) const { return false; }
+
+  // Whether an edge between two leaf nodes has its flow in both directions, half in each
+  virtual bool hasSymmetricLinkFlow(const Config& config) const { return config.isUndirectedClustering(); }
+
+  // Whether a node that is left alone in its module, with one link into it, is moved along with
+  // the node at the other end of that link
+  virtual bool lastNodeFollowsItsLink() const { return true; }
+
+  // Coarse-tuning moves the sub-modules that the links give within each module. Split them
+  // further if parts of a sub-module can gain from moving apart.
+  virtual void splitSubModules(const std::vector<InfoNode*>& /*leafNodes*/, std::vector<unsigned int>& /*subModuleOfEachLeaf*/) const {}
 
   // The nodes under the root are modules, which a search for super modules prices by their enter flow
   virtual void useModulesAsNodes(InfoNode& root) const;

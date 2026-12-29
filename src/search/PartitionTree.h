@@ -68,6 +68,11 @@ public:
 
   void setObjective(std::unique_ptr<MapEquationBase> objective) noexcept { m_objective = std::move(objective); }
 
+  // What the run has calculated for the objective. Every objective that is made for this tree
+  // gets it, and so do those of the searches within the tree. Set it before the leaf nodes are made.
+  void setObjectiveInput(std::shared_ptr<const ObjectiveInput> input) noexcept { m_objectiveInput = std::move(input); }
+  const std::shared_ptr<const ObjectiveInput>& objectiveInput() const noexcept { return m_objectiveInput; }
+
   // Give the objective the terms of the leaf nodes, and calculate the codelength with all of them
   // in one module
   void scoreLeafNodes();
@@ -320,6 +325,7 @@ private:
 
   // --- The codelength ---
   std::unique_ptr<MapEquationBase> m_objective;
+  std::shared_ptr<const ObjectiveInput> m_objectiveInput;
   bool m_objectiveTermsAreForLeafNetwork = false;
   double m_oneLevelCodelength = 0.0;
   double m_hierarchicalCodelength = 0.0;

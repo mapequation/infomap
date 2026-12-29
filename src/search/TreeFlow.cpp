@@ -37,7 +37,7 @@ namespace {
 
   void aggregateLinkFlow(PartitionTree& tree)
   {
-    const bool isUndirected = tree.config().isUndirectedClustering();
+    const bool isUndirected = tree.objective().hasSymmetricLinkFlow(tree.config());
     PartitionTree::EdgeScratch edgeScratch;
     for (InfoNode* leafNode : tree.leafNodes()) {
       for (const InfoEdge& edge : tree.outEdges(*leafNode, edgeScratch)) {

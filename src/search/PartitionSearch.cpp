@@ -34,6 +34,7 @@ PartitionSearch::PartitionSearch(const PartitionSearch& parent, Config config)
     : m_config(std::move(config)), m_control(parent.m_control), m_rand(parent.m_rand), m_tree(m_config, false)
 {
   m_rand.seed(engineSeed(m_config));
+  m_tree.setObjectiveInput(parent.m_tree.objectiveInput());
 }
 
 std::unique_ptr<PartitionSearch> PartitionSearch::makeSubSearch(Config config) const
@@ -87,7 +88,6 @@ void PartitionSearch::initNetwork(Network& network, std::shared_ptr<const Column
   m_config.numMetaDataDimensions = network.numMetaDataColumns();
   initOptimizer();
   m_tree.makeLeafNodes(network, std::move(leafLevel));
-  m_tree.objective().initLeafNodes(m_tree.root(), network);
 
   // Before scoreLeafNodes() prices the network with it
   if (m_config.entropyBiasCorrection)

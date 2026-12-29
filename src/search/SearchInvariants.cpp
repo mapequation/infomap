@@ -41,7 +41,7 @@ namespace {
         : m_tree(tree),
           m_phase(phase),
           m_rateScale(tree.rateScale()),
-          m_undirectedBalance(tree.config().isUndirectedClustering() && !tree.config().recordsTeleportation())
+          m_undirectedBalance(tree.objective().hasSymmetricLinkFlow(tree.config()) && !tree.config().recordsTeleportation())
     {
     }
 

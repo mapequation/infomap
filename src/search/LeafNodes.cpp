@@ -209,6 +209,8 @@ void PartitionTree::makeLeafNodes(const Network& network, std::shared_ptr<const 
 
   m_networkHasLinks = network.numLinks() != 0;
   m_virtualLeafEdges = nullptr;
+  if (objective().makeLeafEdges(m_tree))
+    return;
   if (leafLevel != nullptr && !objective().readsLeafEdges() && LeafLevelEdges::supports(leafNodes())) {
     m_tree.useLeafLevelEdges(std::move(leafLevel));
     return;
@@ -227,9 +229,6 @@ void PartitionTree::addNodes(const Network& network)
 {
   m_tree.reserveLeafNodes(network.numNodes());
   const bool haveLayerTeleportFlow = m_config.isRegularizedMultilayerFlow() && teleportsWithinLayers(network);
-  double sumNodeFlow = 0.0;
-  double sumTeleFlow = 0.0;
-
   for (const auto& nodeIt : network.nodes()) {
     const auto& networkNode = nodeIt.second;
     InfoNode& node = m_tree.addLeafNode(m_tree.makeNode(networkNode.flow, networkNode.id, networkNode.physicalId, networkNode.layerId));
@@ -242,8 +241,15 @@ void PartitionTree::addNodes(const Network& network)
     node.dangling = network.isDangling(network.indexOfId(networkNode.id));
     if (haveLayerTeleportFlow)
       node.ensureExtras().layerTeleFlowData.emplace_back(networkNode.layerId, networkNode.teleFlow, networkNode.teleportWeight);
-    sumNodeFlow += node.data.flow;
-    sumTeleFlow += node.data.teleportFlow;
+  }
+  // Before the flow is summed, as the objective can price another flow than that of the network
+  objective().initLeafNodes(root(), network);
+
+  double sumNodeFlow = 0.0;
+  double sumTeleFlow = 0.0;
+  for (const InfoNode* node : leafNodes()) {
+    sumNodeFlow += node->data.flow;
+    sumTeleFlow += node->data.teleportFlow;
   }
   root().data.flow = sumNodeFlow;
   root().data.teleportFlow = sumTeleFlow;

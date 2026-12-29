@@ -245,7 +245,7 @@ INFOMAP_ALWAYS_INLINE inline unsigned int OptimizerFor<Objective>::updateNeighbo
   };
   visitAgain(outEdges);
   visitAgain(inEdges);
-  if (numLinksToOldModule != 1 || m_moduleMembers[oldModule] != 1)
+  if (numLinksToOldModule != 1 || m_moduleMembers[oldModule] != 1 || !m_objective.lastNodeFollowsItsLink())
     return 0;
 
   InfoNode& last = *nodeInOldModule;
