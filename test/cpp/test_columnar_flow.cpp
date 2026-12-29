@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdio>
 #include <map>
+#include <numeric>
 #include <random>
 #include <string>
 #include <vector>
@@ -192,9 +193,10 @@ TEST_CASE("Columnar leaf: total enter and exit flow is the leaf's own link plus 
     const auto leaf = infomap::makeColumnarLeafLevel(im.network(), im.getConfig());
     REQUIRE(leaf.n == static_cast<int>(im.numLeafNodes()));
     const bool tele = im.getConfig().recordsTeleportation();
-    double totalTele = 0.0;
-    for (int i = 0; i < leaf.n; ++i)
-      totalTele += leaf.teleFlow[i];
+    // The two columns take 16 bytes for each node, so they are only there if they are used
+    REQUIRE(leaf.teleFlow.size() == (tele ? im.numLeafNodes() : 0));
+    REQUIRE(leaf.teleWeight.size() == leaf.teleFlow.size());
+    const double totalTele = std::accumulate(leaf.teleFlow.begin(), leaf.teleFlow.end(), 0.0);
     for (int i = 0; i < leaf.n; ++i) {
       double outFlow = 0.0;
       double inFlow = 0.0;

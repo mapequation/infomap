@@ -59,11 +59,11 @@ namespace {
   // The node flow can come from somewhere else than the walk: --use-node-weights-as-flow
   // replaces it with the node weights after the flow model has run. So the walk is checked on
   // its own: it has to take steps along links or recorded ones that teleport into some node.
-  void checkWalk(const Config& config, const Network& network)
+  void checkWalk(double sumLinkFlow, const Config& config, const Network& network)
   {
     const auto& nodes = network.nodes();
     const double sumTeleportWeight = std::accumulate(nodes.begin(), nodes.end(), 0.0, [](double sum, const auto& node) { return sum + node.second.teleportWeight; });
-    const bool takesSteps = network.sumLinkFlow() > 0 || (config.recordsTeleportation() && sumTeleportWeight > 0);
+    const bool takesSteps = sumLinkFlow > 0 || (config.recordsTeleportation() && sumTeleportWeight > 0);
     if (takesSteps)
       return;
     throw InfomapError(ExitCode::InputError,
@@ -109,7 +109,7 @@ bool isFlowNormalized(const Config& config, const Network& network)
   return network.numLinks() != 0 && !config.skipAdjustBipartiteFlow && !unconverged;
 }
 
-void checkFlow(double sumNodeFlow, const std::vector<InfoNode*>& leafNodes, const Config& config, const Network& network)
+void checkFlow(double sumNodeFlow, double sumLinkFlow, const std::vector<InfoNode*>& leafNodes, const Config& config, const Network& network)
 {
   checkTotalNodeFlow(sumNodeFlow, network);
 
@@ -117,7 +117,7 @@ void checkFlow(double sumNodeFlow, const std::vector<InfoNode*>& leafNodes, cons
   // not, nothing is coded.
   const bool haveLinks = network.numLinks() != 0;
   if (haveLinks || (sumNodeFlow > 0 && config.recordsTeleportation()))
-    checkWalk(config, network);
+    checkWalk(sumLinkFlow, config, network);
 
   if (!haveLinks)
     return;

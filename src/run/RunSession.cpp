@@ -276,16 +276,17 @@ void RunSession::calculateFlow()
 
 void RunSession::initLeafNetwork()
 {
+  const double sumLinkFlow = m_network.sumLinkFlow();
   {
     auto timer = m_timing.scope("init_network_s");
-    m_search.initNetwork(m_network, m_engine->leafLevel());
+    m_search.initNetwork(m_network, m_engine->leafLevel(), mayReleaseLinksEarly());
   }
   if (m_search.tree().numLeafNodes() == 0)
     throw std::domain_error("No nodes to partition");
 
   m_flowSumsToOne = isFlowNormalized(m_config, m_network);
   m_search.tree().setFlowSumsToOne(m_flowSumsToOne);
-  checkFlow(m_search.tree().root().data.flow, m_search.tree().leafNodes(), m_config, m_network);
+  checkFlow(m_search.tree().root().data.flow, sumLinkFlow, m_search.tree().leafNodes(), m_config, m_network);
   if (m_network.numLinks() != 0)
     checkInvariants(m_search.tree(), "the flow calculation");
 }
@@ -294,6 +295,13 @@ void RunSession::writeNetwork(OutputPhase phase, const char* timerName)
 {
   auto timer = m_timing.scope(timerName);
   writeNetworkArtifacts(m_network, m_config, phase);
+}
+
+// Whether nobody reads the links of the network once the engine and the leaf nodes have what they need
+// of them. The rest of the network goes with releaseNetwork().
+bool RunSession::mayReleaseLinksEarly() const
+{
+  return m_config.isCLI && !m_config.parallelTrials && planOutputArtifacts(m_config, OutputPhase::AfterFlow).empty();
 }
 
 void RunSession::releaseNetwork()

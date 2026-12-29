@@ -186,17 +186,16 @@ namespace {
   }
 } // namespace
 
-void PartitionTree::makeLeafNodes(const Network& network, std::shared_ptr<const ColumnarLevel> leafLevel)
+void PartitionTree::makeLeafNodes(const Network& network, const LinkStatistics& links, std::shared_ptr<const ColumnarLevel> leafLevel)
 {
   m_tree.clear();
   Console::detail(1, "build internal network with {} nodes and {} links", network.numNodes(), network.numLinks());
   if (!network.metaData().empty())
     Console::detail(1, "with {} meta-data records in {} dimensions", network.metaData().size(), m_config.numMetaDataDimensions);
 
-  addNodes(network);
+  addNodes(network, links);
 
   describeMarkovTime(m_config);
-  const auto links = calcLinkStatistics(network, m_config.isUndirectedFlow());
   m_entropyRate = 0.0;
   m_maxEntropy = 0.0;
   m_maxFlow = 0.0;
@@ -220,15 +219,18 @@ void PartitionTree::makeLeafNodes(const Network& network, std::shared_ptr<const 
     return;
   }
 
+  if (m_networkHasLinks && !network.haveStoredLinks())
+    throw std::logic_error("The links of the network were released before the leaf nodes had them");
   addLeafEdges(m_tree, network, links);
 }
 
-void PartitionTree::addNodes(const Network& network)
+void PartitionTree::addNodes(const Network& network, const LinkStatistics& links)
 {
   m_tree.reserveLeafNodes(network.numNodes());
   const bool haveLayerTeleportFlow = m_config.isRegularizedMultilayerFlow() && teleportsWithinLayers(network);
   double sumNodeFlow = 0.0;
   double sumTeleFlow = 0.0;
+  unsigned int index = 0;
 
   for (const auto& nodeIt : network.nodes()) {
     const auto& networkNode = nodeIt.second;
@@ -239,7 +241,7 @@ void PartitionTree::addNodes(const Network& network)
     node.data.enterFlow = networkNode.enterFlow;
     // The tree has no self-links, so a node whose only out-link is one has no out-edges there,
     // but the flow calculation did not take it for dangling
-    node.dangling = network.isDangling(network.indexOfId(networkNode.id));
+    node.dangling = links.isDangling[index++];
     if (haveLayerTeleportFlow)
       node.ensureExtras().layerTeleFlowData.emplace_back(networkNode.layerId, networkNode.teleFlow, networkNode.teleportWeight);
     sumNodeFlow += node.data.flow;

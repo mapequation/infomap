@@ -29,7 +29,8 @@ namespace infomap {
  * Teleportation is described by the flow that teleports from each unit and the share of all
  * teleportation that lands on it, which do add up. Where a walker teleports within its own layer
  * they are kept per layer, row by row in layerId, layerTeleFlow and layerTeleWeight, and teleFlow is
- * zero. The four arrays of the layers are empty otherwise.
+ * zero. The four arrays of the layers are empty otherwise. If teleportation is not recorded, teleFlow
+ * and teleWeight are empty or zero.
  *
  * The leaf level is the largest object of a run, with 24 bytes for each link, so it is made once and
  * lent to the searches.

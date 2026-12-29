@@ -30,9 +30,10 @@ bool isFlowNormalized(const Config& config, const Network& network);
 
 /**
  * Check that the flow defines a codelength, and warn if it does not sum to 1.
+ * @param sumLinkFlow of the network, which can have released its links since
  * @throws InfomapError if the flow is degenerate or negative
  */
-void checkFlow(double sumNodeFlow, const std::vector<InfoNode*>& leafNodes, const Config& config, const Network& network);
+void checkFlow(double sumNodeFlow, double sumLinkFlow, const std::vector<InfoNode*>& leafNodes, const Config& config, const Network& network);
 
 /**
  * Check that no module has negative flow.

@@ -21,6 +21,7 @@ struct LinkStatistics {
   std::vector<unsigned int> outDegree;
   std::vector<unsigned int> inDegree;
   std::vector<double> entropy; // Of the weights, of the links in both directions if undirected
+  std::vector<bool> isDangling; // Without any link out, also to itself
 };
 
 LinkStatistics calcLinkStatistics(const StateNetwork& network, bool isUndirected);

@@ -129,8 +129,13 @@ ColumnarLevel ModulePartition::aggregate(const ColumnarLevel& units, const Colum
   const Renumbering newId(m_module, units.n);
   ColumnarLevel modules;
   modules.n = newId.size();
-  for (auto* column : { &modules.flow, &modules.enter, &modules.exit, &modules.teleFlow, &modules.teleWeight })
+  for (auto* column : { &modules.flow, &modules.enter, &modules.exit })
     column->resize(modules.n);
+  const bool teleports = !units.teleFlow.empty();
+  if (teleports) {
+    modules.teleFlow.resize(modules.n);
+    modules.teleWeight.resize(modules.n);
+  }
   for (int old = 0; old < units.n; ++old) {
     const int module = newId[old];
     if (module < 0)
@@ -138,6 +143,8 @@ ColumnarLevel ModulePartition::aggregate(const ColumnarLevel& units, const Colum
     modules.flow[module] = m_flow[old].flow;
     modules.enter[module] = m_flow[old].enter;
     modules.exit[module] = m_flow[old].exit;
+    if (!teleports)
+      continue;
     modules.teleFlow[module] = m_teleport.flowOf(old);
     modules.teleWeight[module] = m_teleport.weightOf(old);
   }
