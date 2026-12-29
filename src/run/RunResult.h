@@ -13,11 +13,23 @@
 #include "../network/ClusterMap.h"
 #include "../utils/ThreadConfig.h"
 
+#include <cmath>
 #include <limits>
 #include <string>
 #include <vector>
 
 namespace infomap {
+
+// In bits. Codelengths that are closer than this are the same but for rounding.
+constexpr double codelengthTolerance = 1e-10;
+
+// Whether a trial is better than another one. The first of two with the same codelength wins, so
+// which trial is the best does not depend on which one is done first.
+inline bool isBetterTrial(double codelength, unsigned int trialIndex, double otherCodelength, unsigned int otherTrialIndex)
+{
+  return codelength < otherCodelength - codelengthTolerance
+      || (std::abs(codelength - otherCodelength) < codelengthTolerance && trialIndex < otherTrialIndex);
+}
 
 // The size of the network as it ran
 struct NetworkSize {
@@ -51,8 +63,7 @@ struct RunResult {
   unsigned int bestNumLevels = 0;
   std::string bestStatistics; // The codelength and the modules of each level, as text
   NodePaths bestTree;
-  bool bestTreeNeedsRestore = false; // No trial ran on the main instance
-  bool searchHasBestTree = false; // It was improved after the trials, and left in the search
+  bool searchHasBestTree = false; // The search of the run, and not only the list above
 
   unsigned int numTrials() const noexcept { return static_cast<unsigned int>(trials.size()); }
 };
