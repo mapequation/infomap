@@ -12,6 +12,7 @@
 #include "ColumnarPostProcessing.h"
 #include "RunResult.h"
 #include "../config/Config.h"
+#include "../core/ColumnarLeafLevel.h"
 #include "../network/Network.h"
 #include "../objective/OptionalTerms.h"
 #include "../search/PartitionSearch.h"
@@ -34,37 +35,18 @@ namespace {
 
 } // namespace
 
-ColumnarRun::ColumnarRun(PartitionSearch& search, std::shared_ptr<const ColumnarLevel> leafLevel, const Network& network, bool haveInitialPartition, TimingRegistry& timing)
+ColumnarRun::ColumnarRun(PartitionSearch& search, const Network& network, bool haveInitialPartition, TimingRegistry& timing)
     : m_search(search),
       m_config(search.getConfig()),
       m_timing(timing),
-      m_input { std::move(leafLevel), entropyBiasSampleSize(network) },
-      m_mainSearch(search, m_input),
+      m_input { std::make_shared<const ColumnarLevel>(makeColumnarLeafLevel(network, m_config)), entropyBiasSampleSize(network) },
+      m_mainSearch(*this, search),
       // The run scores the given partition, or searches with its modules as they are. The stack of the
       // latter has other leaf nodes than the tree of the run.
       m_keepsGivenTree(m_config.noInfomap || (m_config.clusterDataIsHard && haveInitialPartition)),
       m_trees(treesToRemember(m_config, m_keepsGivenTree))
 {
   Console::detail(1, "columnar leaf level built from network ({} nodes)", network.numNodes());
-}
-
-bool ColumnarRun::isFlatFirst(unsigned int trialIndex) const { return (m_config.trialOffset + trialIndex) % 2 == 1; }
-
-ColumnarTrial ColumnarRun::describe(unsigned int trialIndex, double codelength, unsigned int numLevels, const ColumnarSearch& search) const
-{
-  ColumnarTrial trial;
-  trial.index = trialIndex;
-  trial.codelength = codelength;
-  trial.codelengthIfDissolved = m_trees.keepsRunnerUp() ? search.codelengthIfDissolved() : 0.0;
-  trial.oneLevelCodelength = search.oneLevelCodelength();
-  trial.isDeep = m_trees.keepsDeepTree() && numLevels >= 3;
-  return trial;
-}
-
-void ColumnarRun::addTrial(const ColumnarTrial& trial, bool isBest, RunResult& result, const std::function<NodePaths()>& tree)
-{
-  m_oneLevelCodelength = std::max(m_oneLevelCodelength, trial.oneLevelCodelength);
-  m_trees.add(trial, isBest, result, tree);
 }
 
 bool ColumnarRun::improveBest(RunResult& result, unsigned long firstTrialSeed)
@@ -76,7 +58,42 @@ bool ColumnarRun::improveBest(RunResult& result, unsigned long firstTrialSeed)
     result.bestTree = leafPaths(m_search.tree());
   if (result.bestTree.empty())
     return false;
-  return ColumnarPostProcessing(m_search, m_mainSearch, m_trees, result, m_timing).run(m_oneLevelCodelength, firstTrialSeed);
+  return ColumnarPostProcessing(m_search, m_mainSearch.columnar(), m_trees, result, m_timing).run(m_oneLevelCodelength, firstTrialSeed);
+}
+
+// ===================================================
+// The trials
+// ===================================================
+
+ColumnarRun::ColumnarTrialSearch::ColumnarTrialSearch(ColumnarRun& run, PartitionSearch& search)
+    : m_run(run), m_search(search), m_columnar(search, run.m_input) {}
+
+void ColumnarRun::ColumnarTrialSearch::run(unsigned int trialIndex)
+{
+  // Every other trial, by the index in the whole run, so that it is the same ones when a run is split up
+  const bool isFlatFirst = (m_run.m_config.trialOffset + trialIndex) % 2 == 1;
+  m_columnar.run(isFlatFirst);
+}
+
+void ColumnarRun::ColumnarTrialSearch::scoreRestoredTree(double codelength)
+{
+  m_columnar.scoreNodes();
+  m_search.tree().setHierarchicalCodelength(codelength);
+}
+
+void ColumnarRun::ColumnarTrialSearch::describeTrial(const FinishedTrial& trial)
+{
+  m_trial.index = trial.index;
+  m_trial.codelength = trial.codelength;
+  m_trial.codelengthIfDissolved = m_run.m_trees.keepsRunnerUp() ? m_columnar.codelengthIfDissolved() : 0.0;
+  m_trial.oneLevelCodelength = m_columnar.oneLevelCodelength();
+  m_trial.isDeep = m_run.m_trees.keepsDeepTree() && trial.levels.size() >= 3;
+}
+
+void ColumnarRun::ColumnarTrialSearch::rememberTrial(bool isBest, RunResult& result, const std::function<NodePaths()>& tree)
+{
+  m_run.m_oneLevelCodelength = std::max(m_run.m_oneLevelCodelength, m_trial.oneLevelCodelength);
+  m_run.m_trees.add(m_trial, isBest, result, tree);
 }
 
 } // namespace infomap

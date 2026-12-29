@@ -66,8 +66,9 @@ They meet in two places:
   the modules, the objective and the codelength. `PartitionSearch` has one and
   moves its nodes. `ColumnarSearch` makes its result into such a tree. What comes
   after the search reads the tree only, so it is the same for both.
-- `RunSession` runs the trials. What the columnar engine keeps between them is in
-  `ColumnarRun`.
+- `RunSession` runs the trials with a `SearchEngine`, and does not know which one it
+  has. `makeSearchEngine()` picks it. What the columnar engine keeps between the trials
+  is in `ColumnarRun`.
 
 An objective of the tree engine says itself what it needs from the search, in functions
 of `MapEquationBase`: which settings and input it supports, what the leaf nodes have to

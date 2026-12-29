@@ -15,7 +15,6 @@
 #include "RunWarnings.h"
 #include "../search/PartitionInput.h"
 #include "../search/SearchInvariants.h"
-#include "../core/ColumnarLeafLevel.h"
 #include "../core/InfoNode.h"
 #include "../flow/FlowCalculator.h"
 #include "../utils/InfomapError.h"
@@ -148,7 +147,7 @@ RunResult RunSession::findBestPartition()
     auto timer = m_timing.scope("trial_optimize_s");
     result = m_numTrialWorkers > 0 ? runParallelTrials() : runTrials();
   }
-  if (m_columnar && m_columnar->improveBest(result, trialSeed(0)) && !m_config.noFinalOutput) {
+  if (m_engine->improveBest(result, trialSeed(0)) && !m_config.noFinalOutput) {
     auto timer = m_timing.scope("output_s");
     writeBestTrial();
   }
@@ -171,12 +170,8 @@ void RunSession::prepareNetwork()
   classifyNetwork();
   writeNetwork(OutputPhase::BeforeFlow, "pre_run_output_s");
   calculateFlow();
-  std::shared_ptr<const ColumnarLevel> leafLevel;
-  if (m_config.columnarSearch)
-    leafLevel = std::make_shared<const ColumnarLevel>(makeColumnarLeafLevel(m_network, m_config));
-  initLeafNetwork(leafLevel);
-  if (m_config.columnarSearch)
-    m_columnar = std::make_unique<ColumnarRun>(m_search, std::move(leafLevel), m_network, haveInitialPartition(), m_timing);
+  m_engine = makeSearchEngine(m_search, m_network, haveInitialPartition(), m_timing);
+  initLeafNetwork();
   warnAboutOptionsNotApplied(m_config, m_network, haveInitialPartition(), m_search.tree().objective().hasParameters());
   // The classification and the flow calculation have settled the settings that it hashes
   m_record.identities.configFingerprint = configFingerprint(m_config);
@@ -279,11 +274,11 @@ void RunSession::calculateFlow()
   m_config.bipartite = m_network.isBipartite();
 }
 
-void RunSession::initLeafNetwork(std::shared_ptr<const ColumnarLevel> leafLevel)
+void RunSession::initLeafNetwork()
 {
   {
     auto timer = m_timing.scope("init_network_s");
-    m_search.initNetwork(m_network, std::move(leafLevel));
+    m_search.initNetwork(m_network, m_engine->leafLevel());
   }
   if (m_search.tree().numLeafNodes() == 0)
     throw std::domain_error("No nodes to partition");
@@ -351,7 +346,7 @@ unsigned int RunSession::planTrialWorkers() const
   Console::warn(0, "--parallel-trials requires an OpenMP build; running trials serially.");
   return 0;
 #else
-  if (m_config.innerParallelization && !m_config.columnarSearch)
+  if (m_config.innerParallelization && !m_engine->innerParallelizationChangesSearch())
     Console::warn(0, "--parallel-trials ignores --inner-parallelization inside trial workers.");
   // Each worker holds its own leaf network, so the memory grows with them. The user sets their
   // number with the number of threads.
@@ -373,7 +368,7 @@ unsigned int RunSession::planTrialWorkers() const
 RunResult RunSession::runTrials()
 {
   RunResult result;
-  BestOfTrials best(result, m_columnar.get(), m_config.numTrials > 1);
+  BestOfTrials best(result, m_config.numTrials > 1);
   m_record.codelengths.clear();
 
   const ScopedConfigSeed scopedSeed(m_config);
@@ -429,10 +424,11 @@ void RunSession::runTrial(RunResult& result, BestOfTrials& best)
         << console.dim() << " started " << startDate << console.reset() << "\n";
 
   initTrialPartition(m_search);
-  searchPartition(m_search, m_columnar ? &m_columnar->mainSearch() : nullptr, trialIndex);
+  TrialSearch& trialSearch = m_engine->mainSearch();
+  searchPartition(m_search, trialSearch, trialIndex);
 
   logTrialResult(trialIndex, timer.getElapsedTimeInSec());
-  const auto trial = finishTrial(m_search, m_columnar ? &m_columnar->mainSearch() : nullptr, trialIndex);
+  const auto trial = finishTrial(m_search, trialSearch, trialIndex);
   result.trials.push_back({ trialSeed(trialIndex), trial.codelength, m_search.tree().numTopModules(), static_cast<unsigned int>(trial.levels.size()), 0, timer.getElapsedTimeInSec() });
   m_record.codelengths.push_back(trial.codelength);
 
@@ -441,21 +437,20 @@ void RunSession::runTrial(RunResult& result, BestOfTrials& best)
     writeResultArtifacts(partitionResult(), m_config.trialOffset + trialIndex + 1);
   }
 
-  if (best.add(trial, m_search.tree()) && !m_config.noFinalOutput) {
+  if (best.add(trial, trialSearch, m_search.tree()) && !m_config.noFinalOutput) {
     auto outputTimer = m_timing.scope("output_s");
     writeBestTrial();
   }
 }
 
-FinishedTrial RunSession::finishTrial(PartitionSearch& search, const ColumnarSearch* columnar, unsigned int trialIndex) const
+FinishedTrial RunSession::finishTrial(PartitionSearch& search, TrialSearch& trialSearch, unsigned int trialIndex) const
 {
   search.tree().root().sortChildrenOnFlow();
   FinishedTrial trial;
   trial.index = trialIndex;
   trial.codelength = search.tree().getHierarchicalCodelength();
   trial.levels = perLevelCodelength(search.tree().root());
-  if (columnar != nullptr)
-    trial.columnar = m_columnar->describe(trialIndex, trial.codelength, static_cast<unsigned int>(trial.levels.size()), *columnar);
+  trialSearch.describeTrial(trial);
   return trial;
 }
 
@@ -476,16 +471,12 @@ void RunSession::initTrialPartition(PartitionSearch& search) const
   }
 }
 
-void RunSession::searchPartition(PartitionSearch& search, ColumnarSearch* columnar, unsigned int trialIndex) const
+void RunSession::searchPartition(PartitionSearch& search, TrialSearch& trialSearch, unsigned int trialIndex) const
 {
-  if (columnar != nullptr && !m_config.noInfomap)
-    columnar->run(m_columnar->isFlatFirst(trialIndex));
-  else if (columnar != nullptr)
-    columnar->scoreTree();
-  else if (!m_config.noInfomap)
-    search.run();
+  if (m_config.noInfomap)
+    trialSearch.scoreTree();
   else
-    search.tree().scoreTree();
+    trialSearch.run(trialIndex);
 
   PartitionTree& tree = search.tree();
   if (tree.haveHardPartition()) {
@@ -520,10 +511,7 @@ void RunSession::restoreBestTrial(const RunResult& result)
     auto timer = m_timing.scope("best_restore_s");
     m_search.initTree(result.bestTree);
     orderTreeAsRows(m_search.tree().root(), result.bestTree);
-    if (m_columnar) {
-      m_columnar->mainSearch().scoreNodes();
-      m_search.tree().setHierarchicalCodelength(result.bestCodelength);
-    }
+    m_engine->mainSearch().scoreRestoredTree(result.bestCodelength);
   }
   if (!m_config.noFinalOutput) {
     auto outputTimer = m_timing.scope("output_s");
