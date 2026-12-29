@@ -61,11 +61,6 @@ private:
   // Meta data
   std::map<unsigned int, std::vector<int>> m_metaData;
   unsigned int m_numMetaDataColumns = 0;
-  struct MetaData {
-    std::map<unsigned int, std::vector<int>> records;
-    unsigned int numColumns;
-  };
-  std::unique_ptr<MetaData> m_metaDataOfRun; // Null if the run has no file of its own
 
   // Embedded initial partition paths (from JSON nodes[].path / states[].path).
   // Hierarchical, reusing the same TreePaths model as a .tree cluster file.
@@ -92,20 +87,6 @@ public:
   void setConfig(const Config& config);
   const Config& config() const { return m_config; }
 
-  // Which links are left out as they are added, and whether explicit multilayer links are refused
-  struct InputSettings {
-    double weightThreshold;
-    bool noSelfLinks;
-    bool regularized;
-  };
-  InputSettings inputSettings() const { return { m_weightThreshold, m_skipSelfLinks, m_config.regularized }; }
-  void setInputSettings(const InputSettings& settings)
-  {
-    m_weightThreshold = settings.weightThreshold;
-    m_skipSelfLinks = settings.noSelfLinks;
-    m_config.regularized = settings.regularized;
-  }
-
   void clear() override;
 
   /**
@@ -127,12 +108,8 @@ public:
    */
   virtual void readMetaData(const std::string& filename);
 
-  // The same for one run only. The meta data that the network has is there again when it is forgotten.
-  void readMetaDataOfRun(const std::string& filename);
-  void forgetMetaDataOfRun();
-
-  unsigned int numMetaDataColumns() const { return m_metaDataOfRun != nullptr ? m_metaDataOfRun->numColumns : m_numMetaDataColumns; }
-  const std::map<unsigned int, std::vector<int>>& metaData() const override { return m_metaDataOfRun != nullptr ? m_metaDataOfRun->records : m_metaData; }
+  unsigned int numMetaDataColumns() const { return m_numMetaDataColumns; }
+  const std::map<unsigned int, std::vector<int>>& metaData() const override { return m_metaData; }
 
   void addInitialPartitionPath(unsigned int nodeId, const Path& path, TreeLeafIdType idType);
   const TreePaths& initialPartitionPaths() const { return m_initialPartitionPaths; }
@@ -140,6 +117,10 @@ public:
   const InputIdentity& inputIdentity() const { return m_inputIdentity; }
   const InputIdentity& metaDataIdentity() const { return m_metaDataIdentity; }
   bool haveSimulatedInterLayerLinks() const { return m_haveSimulatedInterLayerLinks; }
+
+  // Whether the network has links that the options would have left out, had they been set when the
+  // links were added. Links within the layers are not: each run adds them with its own options.
+  bool haveLinksThatAreLeftOutBy(double weightThreshold, bool noSelfLinks) const;
 
   bool isMultilayerNetwork() const { return !m_layerNodeToStateId.empty(); }
   const std::map<unsigned int, std::map<unsigned int, unsigned int>>& layerNodeToStateId() const { return m_layerNodeToStateId; }

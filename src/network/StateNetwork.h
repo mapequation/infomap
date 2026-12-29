@@ -122,6 +122,7 @@ protected:
     bool haveNodeWeights = false;
     bool haveStateNodeWeights = false;
     bool haveStateLinks = false; // Links added or removed between state nodes, not within layers
+    bool isExpanded = false; // State nodes and links made from links within layers
   };
   InputTraits m_input;
   NodeMap m_nodes; // Nodes indexed by state id (equal physical id for first-order networks)
@@ -137,6 +138,7 @@ protected:
   // can be released once redundant (postProcessInputData, first-order input)
   // while numPhysicalNodes() stays correct.
   unsigned int m_numPhysicalNodesFound = 0;
+  bool m_physNodesAreReleased = false;
   // Bit i set => id i is already in m_nodes (m_physNodes). Lets addLink skip the
   // lookup for ids it has seen before. A clear bit says nothing: ids too large for the
   // bitmap are looked up in the map as before.
@@ -354,6 +356,8 @@ public:
   virtual const std::map<unsigned int, std::vector<int>>& metaData() const = 0;
 
   bool haveDirectedInput() const { return m_input.isDirected; }
+  // Otherwise the links of a multilayer network are those of the input, also between the layers
+  bool isExpandedFromLayers() const { return m_input.isExpanded; }
   bool haveMemoryInput() const { return m_input.haveMemory; }
   bool higherOrderInputMethodCalled() const { return m_input.askedForHigherOrder; }
   // Bipartite
@@ -373,6 +377,10 @@ protected:
   const StateLinks::Totals& mergedTotals() const;
   std::vector<unsigned int> sortedNodeIds() const;
   void compactNodes();
+  // Free the map of physical nodes when the state nodes tell the same
+  void releasePhysicalNodes();
+  // Fill it again before a node is added, to know which physical nodes are new
+  void restorePhysicalNodes();
   void addNodeIfNew(unsigned int id);
   void addPhysicalNodeIfNew(unsigned int physId);
 };

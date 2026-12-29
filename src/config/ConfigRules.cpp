@@ -253,7 +253,7 @@ namespace {
       config.numThreads = 0;
       return;
     }
-    const auto invalid = []() {
+    const auto invalid = [] {
       throw std::runtime_error("--num-threads must be 'auto' or a positive integer");
     };
     long value = 0;

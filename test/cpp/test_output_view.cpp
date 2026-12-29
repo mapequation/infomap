@@ -517,6 +517,23 @@ TEST_CASE("JSON output escapes node names [fast][core][output]")
   CHECK(text.find("\"name\":\"\xc3\xa5\",") != std::string::npos);
 }
 
+TEST_CASE("JSON output replaces bytes of a node name that are not UTF-8 [fast][core][output]")
+{
+  // Latin-1, as in many older Pajek files. The JSON library threw, and the run ended without output.
+  const auto jsonPath = outputPath("latin1_names.json");
+  auto im = infomap::test::makeRunningInfomap([](InfomapWrapper& infomap) {
+    infomap.addNode(1, "\xe5sa");
+    infomap.addLink(1, 2);
+  });
+  im->writeJsonTree(jsonPath);
+  const auto text = infomap::test::readTextFile(jsonPath);
+  removeOutput(jsonPath);
+
+  CHECK(text.find("\"name\":\"\xef\xbf\xbd"
+                  "sa\",")
+        != std::string::npos);
+}
+
 TEST_CASE("Module links under --flow-model undirdir are directed rows [fast][core][output]")
 {
   auto im = infomap::test::makeRunningInfomap(addTwoCliquesLinkedBothWays, "--two-level --flow-model undirdir");

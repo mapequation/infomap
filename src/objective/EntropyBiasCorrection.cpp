@@ -17,7 +17,10 @@
 namespace infomap {
 
 EntropyBiasCorrection::EntropyBiasCorrection(double multiplier, double totalDegree)
-    : m_costPerParameter(multiplier / (2.0 * (totalDegree > 0.0 ? totalDegree : 1.0) * std::log(2.0))) {}
+    // Without links there is no sample to correct for
+    : m_costPerParameter(totalDegree > 0.0 ? multiplier / (2.0 * totalDegree * std::log(2.0)) : 0.0)
+{
+}
 
 double EntropyBiasCorrection::termOf(const ColumnarStack& stack, StackBreakdown* breakdown) const
 {

@@ -12,7 +12,6 @@
 
 #include "MapEquation.h"
 #include "../core/FlowData.h"
-#include "../utils/Log.h"
 #include "../core/MetaCollection.h"
 #include <vector>
 #include <utility>
@@ -35,6 +34,14 @@ public:
   double getMetaCodelength(bool unweighted = false) const override
   {
     return unweighted ? metaCodelength : metaDataRate * metaCodelength;
+  }
+
+  double sampleSize() const override { return m_numNodesOfNetwork; }
+
+  void setSampleSize(double size) override
+  {
+    m_numNodesOfNetwork = size;
+    m_isPartOfNetwork = true;
   }
 
   void print(std::ostream& out) const override;
@@ -93,11 +100,11 @@ private:
 
   std::vector<ModuleMeta> m_moduleMeta; // by module index
 
-  unsigned int numMetaDataDimensions = 0;
   double metaDataRate = 1.0;
   bool weightByFlow = true;
   double metaCodelength = 0.0;
-  double m_unweightedNodeFlow = 0.0;
+  double m_numNodesOfNetwork = 0.0;
+  bool m_isPartOfNetwork = false; // In a sub-search, which is given the number
 };
 
 } // namespace infomap

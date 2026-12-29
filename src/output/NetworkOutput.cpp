@@ -14,28 +14,29 @@
 #include "../version.h"
 #include "../network/Network.h"
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace infomap {
 
 namespace {
 
-  void writeVersionAndFlags(std::ostream& out, const Network& network)
+  void writeVersionAndFlags(std::ostream& out, const Config& config)
   {
     out << "# v" << INFOMAP_VERSION << "\n"
-        << "# ./Infomap " << network.config().parsedString << "\n";
+        << "# ./Infomap " << config.parsedString << "\n";
   }
 
 } // namespace
 
-void writeStateNetwork(const Network& network, const std::string& filename)
+void writeStateNetwork(const Network& network, const Config& config, const std::string& filename)
 {
   if (filename.empty())
     throw std::runtime_error("writeStateNetwork called with empty filename");
 
-  SafeOutFile outFile(filename, std::ios_base::out, network.config().overwriteOutput());
+  SafeOutFile outFile(filename, std::ios_base::out, config.overwriteOutput());
 
-  writeVersionAndFlags(outFile, network);
+  writeVersionAndFlags(outFile, config);
 
   const auto& names = network.physicalNames();
   if (!names.empty()) {
@@ -44,15 +45,21 @@ void writeStateNetwork(const Network& network, const std::string& filename)
       outFile << name.first << " \"" << name.second << "\"\n";
   }
 
+  const auto& nodes = network.nodes();
+  // Only when they say something, as most networks have no node weights
+  const bool writesWeights = network.haveStateNodeWeights() || std::any_of(nodes.begin(), nodes.end(), [](const auto& node) { return node.second.weight != 1.0; });
+
   outFile << "*States\n";
-  outFile << "# stateId physicalId\n";
+  outFile << (writesWeights ? "# stateId physicalId [name] weight\n" : "# stateId physicalId\n");
   RowBuffer rows(outFile);
-  for (const auto& nodeIt : network.nodes()) {
+  for (const auto& nodeIt : nodes) {
     const auto& node = nodeIt.second;
     rows << node.id << " " << node.physicalId;
     // Optional name
     if (!node.name.empty())
       rows << " \"" << node.name.str() << "\"";
+    if (writesWeights)
+      rows << " " << node.weight;
     rows << "\n";
   }
 
@@ -64,14 +71,14 @@ void writeStateNetwork(const Network& network, const std::string& filename)
   outFile.commit();
 }
 
-void writePajekNetwork(const Network& network, const std::string& filename, bool printFlow)
+void writePajekNetwork(const Network& network, const Config& config, const std::string& filename, bool printFlow)
 {
   if (filename.empty())
     throw std::runtime_error("writePajekNetwork called with empty filename");
 
-  SafeOutFile outFile(filename, std::ios_base::out, network.config().overwriteOutput());
+  SafeOutFile outFile(filename, std::ios_base::out, config.overwriteOutput());
 
-  writeVersionAndFlags(outFile, network);
+  writeVersionAndFlags(outFile, config);
   if (network.haveMemoryInput())
     outFile << "# State network as physical network\n";
 
@@ -90,9 +97,7 @@ void writePajekNetwork(const Network& network, const std::string& filename, bool
     rows << "\" " << (printFlow ? node.flow : node.weight) << "\n";
   }
 
-  // Links that the expansion of layers lists in both directions are not undirected
-  const bool isUndirected = network.config().printAsUndirected() && !network.haveDirectedInput();
-  rows << (isUndirected ? "*Edges" : "*Arcs") << "\n";
+  rows << (config.printAsUndirected() ? "*Edges" : "*Arcs") << "\n";
   rows << "#source target " << (printFlow ? "flow" : "weight") << "\n";
   network.forEachLink([&](unsigned int s, unsigned int t, double weight, double flow) {
     rows << network.nodeId(s) << " " << network.nodeId(t) << " " << (printFlow ? flow : weight) << "\n";

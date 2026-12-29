@@ -16,7 +16,6 @@
 #include <memory>
 #include <numeric>
 #include <vector>
-#include <utility>
 
 namespace infomap {
 
@@ -36,7 +35,7 @@ double MetaMapEquation::getCodelength() const
 
 void MetaMapEquation::print(std::ostream& out) const
 {
-  out << indexCodelength << " + " << moduleCodelength << " + " << metaCodelength << " = " << text::toPrecision(getCodelength());
+  out << indexCodelength << " + " << moduleCodelength << " + " << metaCodelength * metaDataRate << " = " << text::toPrecision(getCodelength());
 }
 
 // ===================================================
@@ -46,7 +45,6 @@ void MetaMapEquation::print(std::ostream& out) const
 void MetaMapEquation::init(const Config& config)
 {
   Base::init(config);
-  numMetaDataDimensions = config.numMetaDataDimensions;
   metaDataRate = config.metaDataRate;
   weightByFlow = !config.unweightedMetaData;
 }
@@ -59,11 +57,12 @@ void MetaMapEquation::initTree(InfoNode& root)
 void MetaMapEquation::initNetwork(InfoNode& root)
 {
   Base::initNetwork(root);
+  if (m_isPartOfNetwork)
+    return;
   // Unweighted meta data weighs each leaf 1/N. A tree read with cluster data leaves
   // the top modules as root's children, so count the leaves, not the children.
   const auto leafNodes = root.leafNodes();
-  const auto numLeafNodes = root.isLeaf() ? 0 : std::distance(leafNodes.begin(), leafNodes.end());
-  m_unweightedNodeFlow = 1.0 / static_cast<double>(numLeafNodes);
+  m_numNodesOfNetwork = root.isLeaf() ? 0.0 : static_cast<double>(std::distance(leafNodes.begin(), leafNodes.end()));
 }
 
 void MetaMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
@@ -81,7 +80,7 @@ void MetaMapEquation::addMetaDataOf(const InfoNode& node, MetaCollection& collec
   if (node.hasMetaCollection() && !node.metaCollection().empty())
     collection.add(node.metaCollection());
   else if (!node.metaData().empty())
-    collection.add(static_cast<unsigned int>(node.metaData()[0]), weightByFlow ? node.data.flow : m_unweightedNodeFlow);
+    collection.add(static_cast<unsigned int>(node.metaData()[0]), weightByFlow ? node.data.flow : 1.0 / m_numNodesOfNetwork);
   else
     throw std::length_error("A node is missing meta data using MetaMapEquation");
 }

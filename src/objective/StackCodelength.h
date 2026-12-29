@@ -35,6 +35,8 @@ struct StackBreakdown {
 
 // With the standard map equation
 double codelengthOf(const ColumnarStack& stack, StackBreakdown* breakdown = nullptr);
+// The index codelength alone, with the standard map equation
+double indexCodelengthOf(const ColumnarStack& stack);
 // With the non-redundant map equation, in a network with this much flow to the outside
 double nonRedundantCodelengthOf(const ColumnarStack& stack, double exitNetworkFlow, StackBreakdown* breakdown = nullptr);
 

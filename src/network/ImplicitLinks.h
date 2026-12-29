@@ -149,9 +149,8 @@ struct ImplicitLinks {
       fn(targets[e], own * weights[e], ownFlow * weights[e]);
   }
 
-  // Build the arrays from what was entered, for the nodes with these ids in ascending
-  // order. Without anything entered since the last time, it does nothing and returns false.
-  bool finalize(const std::vector<unsigned int>& nodeIds);
+  // Build the arrays from what was entered, for the nodes with these ids in ascending order
+  void finalize(const std::vector<unsigned int>& nodeIds);
 
 private:
   void groupNodesByPhysicalNode(const std::vector<Build::NodeGroup>& nodeGroups, const NodeIndexer& indexOf);

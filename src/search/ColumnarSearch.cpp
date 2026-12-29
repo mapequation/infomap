@@ -24,6 +24,7 @@
 #include "../utils/convert.h"
 #include "../utils/format.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <limits>
@@ -44,7 +45,7 @@ namespace {
     HierarchyOptions options;
     options.isNonRedundant = config.nonRedundant;
     if (config.tuneIterationLimit > 0)
-      options.maxSweeps = static_cast<int>(config.tuneIterationLimit);
+      options.maxSweeps = static_cast<int>(std::min<unsigned int>(config.tuneIterationLimit, HierarchyTuner::noLimit));
     // The default of the flag is for the other engine, and is too small to stop these sweeps. So it
     // counts only if it is given, on the command line or as another value through the library.
     static const double flagDefault = Config().minimumRelativeTuneIterationImprovement;
@@ -104,7 +105,7 @@ void ColumnarSearch::run(bool flatFirst)
   // The search can end in something worse than the given partition when it had to change that one to
   // make it fit. Then the tree is left as it is.
   double codelength = m_hierarchy->codelength();
-  double codelengthWithObjective = codelength;
+  double codelengthWithObjective = 0.0;
   if (isGiven && codelength >= given - minImprovement) {
     Console::detail(1, "columnar: the search did not improve the --cluster-data partition ({} vs {}); keeping the input partition", text::toPrecision(codelength), text::toPrecision(given));
     codelength = codelengthWithObjective = calcTreeCodelength();
@@ -226,8 +227,9 @@ void ColumnarSearch::putAllNodesInOneModule()
   InfoNode& root = m_search.root();
   InfoNode& module = root.replaceChildrenWithOneNode();
   // That removed one level, which is all there is after the two-level search. This tree can be
-  // deeper, so lift the nodes until the module has the leaf nodes.
-  while (module.firstChild() != nullptr && !module.firstChild()->isLeaf())
+  // deeper, and a given partition can have its leaf nodes at different depths, so lift the nodes
+  // until the module has all the leaf nodes.
+  while (std::any_of(module.begin(), module.end(), [](const InfoNode& node) { return !node.isLeaf(); }))
     module.replaceChildrenWithGrandChildren();
   module.data = root.data;
   copyModuleAggregates(module, root);

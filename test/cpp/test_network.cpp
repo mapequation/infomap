@@ -652,6 +652,34 @@ TEST_CASE("relax by JSD compares layer ids, gaps included [fast][core][multilaye
   CHECK(jsdLinksPerLayerPair("", farLayers) == expectedJsdLinks(farLayers, [](int, int) { return true; }));
 }
 
+TEST_CASE("relax by JSD at relax rate 1 always leaves the layer [fast][core][multilayer]")
+{
+  // The weights divided by 1 - 1, and the run ended with a link weight of inf
+  const std::vector<unsigned int> layers { 1, 2, 3 };
+  CHECK(jsdLinksPerLayerPair("--multilayer-relax-rate 1", layers) == expectedJsdLinks(layers, [](int a, int b) { return a != b; }));
+  // Without another layer to go to, the walker stays
+  const std::vector<unsigned int> oneLayer { 1 };
+  CHECK(jsdLinksPerLayerPair("--multilayer-relax-rate 1", oneLayer) == expectedJsdLinks(oneLayer, [](int, int) { return true; }));
+
+  // A state node keeps its out-weight, and the network is the one that rates close to 1 approach
+  const auto codelength = [](const std::string& relaxRate) {
+    infomap::InfomapWrapper im("--silent --directed --to-nodes --no-infomap --multilayer-relax-by-jsd --multilayer-relax-rate " + relaxRate);
+    im.addMultilayerIntraLink(1, 1, 2, 2.0);
+    im.addMultilayerIntraLink(1, 1, 3, 1.0);
+    im.addMultilayerIntraLink(1, 2, 1, 1.0);
+    im.addMultilayerIntraLink(1, 3, 1, 3.0);
+    im.addMultilayerIntraLink(2, 1, 2, 1.0);
+    im.addMultilayerIntraLink(2, 2, 1, 1.0);
+    im.addMultilayerIntraLink(2, 2, 3, 1.0);
+    im.addMultilayerIntraLink(2, 3, 2, 1.0);
+    im.addMultilayerIntraLink(3, 1, 2, 1.0);
+    im.addMultilayerIntraLink(3, 2, 1, 4.0);
+    im.run();
+    return im.codelength();
+  };
+  CHECK(codelength("1") == doctest::Approx(codelength("0.99999999")).epsilon(1e-6));
+}
+
 namespace {
 
 struct ListedLink {
@@ -1669,6 +1697,16 @@ TEST_CASE("Network loads embedded meta from JSON (presence enables, like set_met
   CHECK(network.metaData().size() == 2);
   CHECK(network.metaData().at(1).front() == 10);
   CHECK(network.metaData().at(2).front() == 20);
+}
+
+TEST_CASE("Meta data with another number of dimensions is refused without being stored [fast][core][parser]")
+{
+  Network network(Config("--silent", false));
+  network.addMetaData(1, std::vector<int> { 1, 2 });
+  CHECK_THROWS_AS(network.addMetaData(1, std::vector<int> { 3 }), std::runtime_error);
+  CHECK_THROWS_AS(network.addMetaData(2, std::vector<int> { 3 }), std::runtime_error);
+  CHECK(network.metaData().size() == 1);
+  CHECK(network.metaData().at(1) == std::vector<int> { 1, 2 });
 }
 
 TEST_CASE("JSON parser emits node initial-partition paths [fast][core][parser][json]")

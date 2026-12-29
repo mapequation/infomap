@@ -830,6 +830,43 @@ TEST_CASE("A tree of bare rows only keeps its one module per node [fast][core][p
   CHECK(im.maxTreeDepth() == 2);
 }
 
+TEST_CASE("Parallel trials keep the exit code of the error in a trial [fast][core][partition][parser][openmp]")
+{
+  InfomapWrapper im("--silent --no-file-output --num-trials 3 --parallel-trials --cluster-data " + infomap::test::clusterFixturePath("twotriangles_mixed_depth.tree"));
+  im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
+  try {
+    im.run();
+    FAIL("expected mixed-depth cluster data to be rejected");
+  } catch (const infomap::InfomapError& e) {
+    CHECK(e.code() == infomap::ExitCode::InputError);
+    CHECK(std::string(e.what()).find("mixes depths") != std::string::npos);
+  }
+}
+
+// The second path took a leaf node that was placed already, and the run crashed
+TEST_CASE("JSON input that gives a state more than one path is rejected [fast][core][partition][parser]")
+{
+  const std::string file = "repeated_state_path.json";
+  const std::string nodes = R"("nodes":[{"id":1},{"id":2}],)";
+  const std::string nodesWithPath = R"("nodes":[{"id":1,"path":[2,1,1]},{"id":2}],)";
+  const std::string states = R"("states":[{"id":1,"node":1,"path":[1,1,1]},{"id":2,"node":2,"path":[1,2,1]})";
+  const std::string sameState = R"(,{"id":1,"node":1,"path":[2,1,1]})";
+  for (const auto& document : { nodes + states + sameState, nodesWithPath + states }) {
+    CAPTURE(document);
+    std::ofstream(file) << R"({"format":"infomap-network","version":"1.0","type":"state",)" << document << R"(],"edges":[{"source":1,"target":2},{"source":2,"target":1}]})";
+    InfomapWrapper im(infomap::test::defaultFlags());
+    im.readInputData(file);
+    try {
+      im.run();
+      FAIL("expected a repeated state to be rejected");
+    } catch (const infomap::InfomapError& e) {
+      CHECK(e.code() == infomap::ExitCode::InputError);
+      CHECK(std::string(e.what()).find("State id 1 has more than one path") != std::string::npos);
+    }
+  }
+  std::remove(file.c_str());
+}
+
 TEST_CASE("A bare top-level row colliding with a sub-module is rejected [fast][core][partition][parser]")
 {
   // Completing `2` to `2:1` puts a leaf and a sub-module side by side under module 2,
@@ -1125,6 +1162,41 @@ TEST_CASE("The non-trivial top-module count describes the tree after the prune (
   CHECK(im.numNonTrivialTopModules() == numNonTrivial);
 }
 
+TEST_CASE("The non-trivial top-module count describes the tree of the best trial [fast][core][partition][tree]")
+{
+  // The count was the one that the search took last, before it put back the best tree
+  const auto count = [](const InfomapWrapper& im) {
+    unsigned int numNonTrivial = 0;
+    for (const auto& module : im.root()) {
+      if (module.childDegree() > 1)
+        ++numNonTrivial;
+    }
+    return im.numTopModules() == 1 ? 0 : numNonTrivial;
+  };
+
+  SUBCASE("one trial")
+  {
+    InfomapWrapper im("--seed 1 --silent --no-file-output --directed");
+    const std::vector<std::pair<unsigned int, unsigned int>> links { { 0, 3 }, { 4, 7 }, { 5, 7 }, { 6, 7 }, { 9, 11 }, { 10, 11 }, { 12, 13 }, { 13, 15 }, { 13, 0 }, { 7, 14 }, { 15, 7 }, { 11, 7 }, { 7, 14 } };
+    for (const auto& link : links)
+      im.addLink(link.first, link.second);
+    im.run();
+    CHECK(count(im) == 3);
+    CHECK(im.numNonTrivialTopModules() == 3);
+  }
+  SUBCASE("several trials that find a single module")
+  {
+    InfomapWrapper im("--seed 1 --silent --no-file-output --num-trials 3");
+    im.addLink(1, 2);
+    im.addLink(2, 3);
+    im.addLink(3, 1);
+    im.run();
+    REQUIRE(im.numTopModules() == 1);
+    CHECK(im.numNonTrivialTopModules() == 0);
+    CHECK_FALSE(im.haveNonTrivialModules());
+  }
+}
+
 TEST_CASE("Fast hierarchical search on a state network reports the codelength of the tree it returns (#1262) [fast][core][partition][tree]")
 {
   // -F made the fine-tuned sub modules with the flow data only, not the physical nodes the
@@ -1244,6 +1316,20 @@ TEST_CASE("Regularized multilayer one-module fallback reports the codelength of 
 #endif
 
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+TEST_CASE("Regularized multilayer refuses meta data [fast][core][partition][regularized]")
+{
+  // The meta-data objective does not count the teleportation within the layers, so a tree read
+  // back with another codelength
+  const auto run = [](const std::string& flags) {
+    InfomapWrapper im(infomap::test::defaultFlags("--regularized " + flags));
+    im.readInputData(infomap::test::repoPath("examples/networks/multilayer_intra.net"));
+    im.addMetaData(1, 1);
+    im.run();
+  };
+  CHECK_THROWS_AS(run(""), infomap::InfomapError);
+  CHECK_NOTHROW(run("--columnar"));
+}
+
 TEST_CASE("Regularized multilayer: a module holding every node has no exit flow (#1287) [fast][core][partition][regularized]")
 {
   // The flow calculator's leaf enter and exit flow counted the inter-layer self-links,
@@ -2967,6 +3053,28 @@ TEST_CASE("A search over hard cluster-data with meta data ends no higher than it
     const double superLevelCodelength = run("-FF");
     CHECK(run("") <= superLevelCodelength + 1e-10);
   }
+}
+
+// The search of a module weighed its nodes' unweighted meta data by the number of nodes in the
+// module instead of the network, so it paid three times as much for the meta data in each of the
+// top modules below. Every trial ended at 5.188 bits, above the 4.971 bits of the tree given.
+TEST_CASE("Searching from a tree weighs unweighted meta data by the nodes of the whole network [fast][core][partition][meta]")
+{
+  const std::string treeFile = "unweighted_meta_start.tree";
+  {
+    std::ofstream out(treeFile);
+    for (unsigned int i = 0; i < 27; ++i)
+      out << i / 9 + 1 << ':' << i % 9 / 3 + 1 << ':' << i % 3 + 1 << " 0.1 \"" << i + 1 << "\" " << i + 1 << '\n';
+  }
+  const auto run = [&](const std::string& extraFlags) {
+    InfomapWrapper im("--silent --no-file-output --seed 1 --meta-data-unweighted --meta-data " + infomap::test::fixturePath("meta/ninetriangles_crossing.meta") + " --cluster-data " + treeFile + extraFlags);
+    im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
+    im.run();
+    return im.codelength();
+  };
+  const double givenCodelength = run(" --no-infomap");
+  CHECK(run(" --num-trials 10") <= givenCodelength + 1e-10);
+  std::remove(treeFile.c_str());
 }
 
 // Restoring the super-level tree re-initialises the objective's network-level terms for the

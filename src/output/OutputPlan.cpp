@@ -106,6 +106,8 @@ std::vector<OutputArtifact> planOutputArtifacts(const Config& config, OutputPhas
   return artifacts.take();
 }
 
+bool writesAllTrials(const Config& config) { return config.printAllTrials && config.numTrials > 1; }
+
 std::vector<ReportArtifact> planReportArtifacts(const Config& config)
 {
   std::vector<ReportArtifact> reports;

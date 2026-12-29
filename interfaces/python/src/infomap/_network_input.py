@@ -1,6 +1,8 @@
+from collections.abc import Mapping
 from itertools import groupby
 from numbers import Integral, Real
 from operator import itemgetter
+from typing import Any
 
 # The engine's node, state and layer ids are unsigned 32-bit ints.
 MAX_NODE_ID = 2**32 - 1
@@ -362,6 +364,25 @@ class IntraInterLinks:
                 self._inter,
                 self._inter_weights,
             )
+
+
+def partition_to_internal_ids(initial_partition: Any, id_to_label: Any) -> Any:
+    """Translate a graph-label-keyed ``initial_partition`` to internal node ids.
+
+    ``run()`` on a graph adapter keys its ``Result`` by internal node id, but the
+    natural mental model -- and :func:`infomap.find_communities` -- keys the
+    initial partition by the graph's own node labels. Map labels back to ids so
+    both take ``{label: module}``. Keys not found in the label map pass through
+    unchanged, so an already-id-keyed partition and an integer-labeled graph
+    (where id == label) are both no-ops.
+    """
+    if not isinstance(initial_partition, Mapping) or not id_to_label:
+        return initial_partition
+    label_to_id = {label: node_id for node_id, label in id_to_label.items()}
+    return {
+        label_to_id.get(key, key): module_id
+        for key, module_id in initial_partition.items()
+    }
 
 
 # Node input. Each public node method (Infomap's and Network's) reads its input

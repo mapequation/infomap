@@ -591,8 +591,7 @@ def write_graphml(
     """
     path = os.fsdecode(path)
     if _is_igraph_graph(graph):
-        writer_options = {}
-        writer_options.update(options.pop("writer_options", {}))
+        writer_options = dict(options.pop("writer_options", {}))
         annotated_graph = _annotate_igraph(
             graph,
             im,
@@ -602,8 +601,7 @@ def write_graphml(
         return
 
     nx = _import_networkx()
-    writer_options = {}
-    writer_options.update(options.pop("writer_options", {}))
+    writer_options = dict(options.pop("writer_options", {}))
     annotated_graph = _annotate_networkx(
         graph,
         im,
@@ -657,8 +655,7 @@ def write_gexf(
 
     path = os.fsdecode(path)
     nx = _import_networkx()
-    writer_options = {}
-    writer_options.update(options.pop("writer_options", {}))
+    writer_options = dict(options.pop("writer_options", {}))
     annotated_graph = _annotate_networkx(
         graph,
         im,

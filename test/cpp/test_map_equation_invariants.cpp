@@ -527,7 +527,7 @@ TEST_CASE("Entropy correction steers the search, not just the report [core][mape
 
 // The super-level Infomap is built without memory, which means from a default Config, so its
 // objective ran with the entropy correction off and no module-count preference however the run was
-// configured (#904). findHierarchicalSuperModules compares that codelength straight against the
+// configured (#904). addSuperLevels() compares that codelength straight against the
 // main objective's index codelength, so an uncorrected super solution could read as an improvement,
 // be consolidated, and leave the trial describing the network in more bits than the two-level
 // partition it had already found and thrown away (measured on this input: 3.7885 against 3.7421).
@@ -842,6 +842,33 @@ TEST_CASE("--regularized has no effect under undirdir, outdirdir, rawdir and pre
   checkOptionHasNoEffect("--regularized", "--flow-model precomputed", [](InfomapWrapper& im) { im.readInputData(networkFixturePath("twotriangles_flow.net")); });
 }
 
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+// On multilayer input the prior sets the links between layers under these models too, but the walk
+// does not teleport. The nodes' teleportation was still charged as exit flow, with no enter flow to
+// match, so the modules of the directed intra-layer triangles below exited with 1.15 in all.
+TEST_CASE("--regularized under outdirdir and rawdir balances node flow on multilayer input [fast][core][mapeq][regularized]")
+{
+  for (const char* model : { "outdirdir", "rawdir" }) {
+    CAPTURE(model);
+    InfomapWrapper im(defaultFlags(std::string("--no-infomap --regularized --flow-model ") + model));
+    for (unsigned int layer : { 1, 2 }) {
+      im.addMultilayerIntraLink(layer, 1, 2, 1.0);
+      im.addMultilayerIntraLink(layer, 2, 3, 1.0);
+      im.addMultilayerIntraLink(layer, 3, 1, 1.0);
+    }
+    im.run();
+    double enterFlow = 0.0;
+    double exitFlow = 0.0;
+    for (auto it(im.iterLeafNodes()); !it.isEnd(); ++it) {
+      enterFlow += it->data.enterFlow;
+      exitFlow += it->data.exitFlow;
+    }
+    CHECK(enterFlow > 0.0);
+    CHECK(exitFlow == doctest::Approx(enterFlow));
+  }
+}
+#endif
+
 // Which seeds take the restore path differs between standard libraries, so sweep them.
 TEST_CASE("--regularized under outdirdir balances module flow in the finished tree (#1189) [fast][core][mapeq]")
 {
@@ -964,6 +991,33 @@ TEST_CASE("--multilayer-relax-to-self has no effect on state networks (#1191) [f
     for (const InfoNode& node : plain.root().postOrder())
       plainModules.emplace_back(node.data.enterFlow, node.data.exitFlow);
     CHECK(relaxedModules == plainModules);
+  }
+}
+
+// The option sets how the expansion links the layers. *Multilayer input is not expanded: its links
+// between the layers were followed onward in the same step, and the flow was lost at a node with no
+// out-links within its layer, so that the node flow summed to 0.91 here.
+TEST_CASE("--multilayer-relax-to-self has no effect on links that are given between the layers [fast][core][mapeq]")
+{
+  const auto addInput = [](InfomapWrapper& im) {
+    im.addMultilayerLink(1, 1, 1, 2);
+    im.addMultilayerLink(1, 2, 1, 3);
+    im.addMultilayerLink(1, 3, 1, 1);
+    im.addMultilayerLink(1, 3, 2, 3);
+    im.addMultilayerLink(2, 4, 2, 5);
+    im.addMultilayerLink(2, 5, 2, 4);
+    im.addMultilayerLink(1, 1, 2, 4);
+  };
+  for (const char* flags : { "", "--directed", "--directed --recorded-teleportation" }) {
+    INFO(flags);
+    InfomapWrapper relaxed(defaultFlags(std::string(flags) + " --multilayer-relax-to-self"));
+    addInput(relaxed);
+    relaxed.run();
+    InfomapWrapper plain(defaultFlags(flags));
+    addInput(plain);
+    plain.run();
+    CHECK(relaxed.codelength() == plain.codelength());
+    CHECK(relaxed.root().data.flow == doctest::Approx(1.0));
   }
 }
 

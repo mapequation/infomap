@@ -47,16 +47,21 @@ namespace {
       config.setStateOutput();
 
     std::vector<PlannedFile> files;
-    const auto add = [&](OutputPhase phase, unsigned int trial) {
-      for (const auto& artifact : planOutputArtifacts(config, phase, trial))
-        files.push_back({ artifact.filename, "" });
+    const auto add = [&](OutputPhase phase, unsigned int trial, bool onlyTree = false) {
+      for (const auto& artifact : planOutputArtifacts(config, phase, trial)) {
+        if (!onlyTree || artifact.kind == OutputKind::Tree)
+          files.push_back({ artifact.filename, "" });
+      }
     };
     add(OutputPhase::BeforeFlow, 0);
     add(OutputPhase::AfterFlow, 0);
-    add(OutputPhase::AfterPartition, 0);
-    if (config.printAllTrials && config.numTrials > 1) {
+    if (!config.noFinalOutput)
+      add(OutputPhase::AfterPartition, 0);
+    // The results of the trials come with the tree of the best one, which can be any of them
+    const bool onlyTree = !writesAllTrials(config);
+    if (!onlyTree || !config.trialResultsPath.empty()) {
       for (unsigned int i = 0; i < config.numTrials; ++i)
-        add(OutputPhase::AfterPartition, config.trialOffset + i + 1);
+        add(OutputPhase::AfterPartition, config.trialOffset + i + 1, onlyTree);
     }
     for (const auto& report : planReportArtifacts(config))
       files.push_back({ report.path, report.option });

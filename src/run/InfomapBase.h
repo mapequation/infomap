@@ -13,6 +13,7 @@
 #include "../core/InfoNode.h"
 #include "../core/iterators/InfomapIterator.h"
 #include "../config/Config.h"
+#include "../output/NetworkOutput.h"
 #include "../output/Output.h"
 #include "../output/PartitionResult.h"
 #include "../output/RunRecord.h"
@@ -162,7 +163,6 @@ public:
   InfomapBase& setDirected(bool value)
   {
     auto& config = getConfig();
-    m_run.restoreFlowModel(config); // The next run would do that and lose what is set here
     config.directed = value;
     if (config.directed && config.isUndirectedFlow()) {
       config.flowModel = FlowModel::directed;
@@ -216,11 +216,11 @@ public:
 
   unsigned int numActiveModules() const { return m_search.numActiveModules(); }
 
-  unsigned int numNonTrivialTopModules() const { return m_search.numNonTrivialTopModules(); }
+  unsigned int numNonTrivialTopModules() const { return m_search.countNonTrivialTopModules(); }
 
   bool haveModules() const { return m_search.haveModules(); }
 
-  bool haveNonTrivialModules() const { return m_search.haveNonTrivialModules(); }
+  bool haveNonTrivialModules() const { return numNonTrivialTopModules() > 0; }
 
   /**
    * Number of node levels below the root, counted over every branch, 1 if no modules.
@@ -443,6 +443,10 @@ public:
    * @return the filename written to
    */
   std::string writeClu(const std::string& filename = "", bool states = false, int moduleIndexLevel = 1) { return infomap::writeClu(result(), filename, states, moduleIndexLevel); }
+
+  // Write the network with the settings of the run, see NetworkOutput.h
+  void writeStateNetwork(const std::string& filename) const { infomap::writeStateNetwork(m_network, getConfig(), filename); }
+  void writePajekNetwork(const std::string& filename, bool printFlow = false) const { infomap::writePajekNetwork(m_network, getConfig(), filename, printFlow); }
 
 private:
   InfomapBase(const Config& conf, std::unique_ptr<Network> network) : m_search(conf, m_runControl), m_ownNetwork(std::move(network)), m_network(*m_ownNetwork) {}

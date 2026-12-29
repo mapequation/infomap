@@ -145,7 +145,7 @@ namespace flow {
     if (!config.recordedTeleportation) {
       // Take one last step without teleportation. The flow that stops at a dangling node never
       // reaches the primary side, so the sum is less than 1 when there is one.
-      sumNodeRank = 1.0 - danglingRank;
+      sumNodeRank = flowOfLastStep(danglingRank);
       data.nodeFlow.assign(data.numNodes, 0.0);
       addStepFromFeatures(nextFlow, data.nodeFlow);
       normalize(data.nodeFlow);

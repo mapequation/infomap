@@ -555,11 +555,6 @@ public:
    */
   void deleteChildren() noexcept;
 
-  /**
-   * Make room for this many out-edges and in-edges in total, keeping those added.
-   */
-  void reserveEdges(unsigned int numOutEdges, unsigned int numInEdges);
-
   // The edges of a node that has none: as the front of a block that outlives the node, of which
   // the rest is returned, or as a block of its own for the caller to fill in
   InfoEdge* useEdgeBlock(InfoEdge* block, unsigned int numOutEdges, unsigned int numInEdges) noexcept { return m_edges.useBlock(block, numOutEdges, numInEdges); }

@@ -14,7 +14,6 @@
 #include "../utils/Console.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
-#include "../utils/formatters.h"
 
 #include <string>
 
@@ -53,7 +52,7 @@ namespace {
         : "the network does not have several layers";
     const std::string byPrior = "the prior network of --regularized sets the links between layers";
 
-    if (!severalLayers)
+    if (!severalLayers || !network.isExpandedFromLayers())
       warnIfGiven(config, "multilayer-relax-to-self", notRelaxed);
 
     if (!severalLayers || !simulated) {
@@ -137,7 +136,9 @@ namespace {
     // Recorded teleportation needs a walk that teleports (recordsTeleportation). --regularized sets
     // the option itself, so that warning covers both where the flow model ignores them.
     const auto model = config.flowModel;
-    if (config.regularized && !config.usesRegularizedFlow())
+    if (config.regularized && !config.usesRegularizedFlow() && config.isMultilayerNetwork())
+      Console::warn(0, "--regularized only sets the links between layers with the {} flow model: the regularized flow is implemented for the directed and undirected models only. The run uses the {} flow on those links and reports the codelength without the prior.", text::stringify(model), text::stringify(model));
+    else if (config.regularized && !config.usesRegularizedFlow())
       Console::warn(0, "--regularized has no effect with the {} flow model: the regularized flow is implemented for the directed and undirected models only. The run uses the {} flow and reports the codelength without the prior.", text::stringify(model), text::stringify(model));
     else if (config.recordedTeleportation && !config.recordsTeleportation())
       Console::warn(0, "--recorded-teleportation has no effect with the {} flow model: it does not teleport, so there are no teleportation steps to record. The run optimizes and reports the codelength without them.", text::stringify(model));
@@ -153,7 +154,8 @@ void warnAboutDuplicateIds(const DuplicateClusterIds& duplicates, const Config& 
 
   const bool fromFile = !config.clusterDataFile.empty();
   const auto source = fromFile ? fmt::format(FMT_STRING("'{}'"), config.clusterDataFile) : std::string("the initial partition");
-  const auto idPhrase = duplicates.ids == 1 ? "id appears" : "ids appear";
+  const auto* idPhrase = duplicates.ids == 1 ? "id appears" : "ids appear";
+  const auto* rowPhrase = duplicates.rows == 1 ? "row" : "rows";
 
   if (!duplicates.anyConflicting()) {
     // Every repeat agrees on the module, so no row replaces another and the reader
@@ -166,7 +168,7 @@ void warnAboutDuplicateIds(const DuplicateClusterIds& duplicates, const Config& 
                   idPhrase,
                   source,
                   duplicates.rows,
-                  duplicates.rows == 1 ? "row" : "rows");
+                  rowPhrase);
     return;
   }
 
@@ -189,10 +191,10 @@ void warnAboutDuplicateIds(const DuplicateClusterIds& duplicates, const Config& 
   Console::warn(0,
                 "{} node {} more than once in {}: {} repeated {}, {} of which changed an id's module, and node {} alone has {} rows. {}",
                 duplicates.ids,
-                duplicates.ids == 1 ? "id appears" : "ids appear",
+                idPhrase,
                 source,
                 duplicates.rows,
-                duplicates.rows == 1 ? "row" : "rows",
+                rowPhrase,
                 duplicates.conflictingRows,
                 duplicates.exampleId,
                 duplicates.maxRowsForOneId,
@@ -201,12 +203,24 @@ void warnAboutDuplicateIds(const DuplicateClusterIds& duplicates, const Config& 
 
 void warnAboutOptionsNotApplied(const Config& config, const Network& network, bool haveInitialPartition, bool objectiveHasParameters)
 {
+  // Nothing has read the setting since version 1.0
+  warnIfGiven(config, "node-limit", "Infomap reads all nodes");
   warnAboutObjectiveOptions(config, objectiveHasParameters);
   warnAboutColumnarOptions(config, haveInitialPartition, objectiveHasParameters);
   warnAboutFlowOptions(config);
   warnAboutTeleportationOptions(config);
   warnAboutMultilayerOptions(config, network);
   warnAboutOptionsWithoutTheirCompanion(config, haveInitialPartition);
+}
+
+void warnAboutLinksNotLeftOut(const Config& config, const Network& network)
+{
+  const auto warnIfAny = [&network](const char* option, double weightThreshold, bool noSelfLinks) {
+    if (network.haveLinksThatAreLeftOutBy(weightThreshold, noSelfLinks))
+      Console::warn(0, "--{} has no effect on the links that the network already has. It leaves links out as they are added, so set it before that.", option);
+  };
+  warnIfAny("weight-threshold", config.weightThreshold, false);
+  warnIfAny("no-self-links", 0.0, config.noSelfLinks);
 }
 
 // The start within the layers reads the layers from links that the search makes on demand

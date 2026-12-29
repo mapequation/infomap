@@ -8,7 +8,6 @@
  ******************************************************************************/
 
 #include "InfoNode.h"
-#include "ObjectPool.h"
 #include <algorithm>
 
 namespace infomap {
@@ -155,8 +154,6 @@ InfoEdge* NodeEdges::useBlock(InfoEdge* block, unsigned int numOutEdges, unsigne
 }
 
 // ---------------------------------- InfoNode ---------------------------------
-
-void InfoNode::reserveEdges(unsigned int numOutEdges, unsigned int numInEdges) { m_edges.reserve(numOutEdges, numInEdges); }
 
 void InfoNode::adoptChildren() noexcept
 {

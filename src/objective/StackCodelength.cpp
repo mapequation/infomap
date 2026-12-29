@@ -22,7 +22,7 @@ using infomath::plogp;
 
 namespace {
 
-  constexpr double smallestFlow = 1e-16; // A module with less has no codebook
+  constexpr double smallestFlow = 1e-16; // A module whose codebook is used less than this is not charged for it
 
   // Adds up a codelength, and the same terms for each module if there is a breakdown
   class CodelengthSum {
@@ -80,21 +80,12 @@ namespace {
       enterLogEnter[module] += plogp(children.enter[child]);
     }
     for (int module = 0; module < modules.n; ++module) {
-      if (modules.flow[module] < smallestFlow)
-        continue;
       const double exit = modules.exit[module];
-      sum.addModule(k, module, plogp(exit + enter[module]) - enterLogEnter[module] - plogp(exit));
+      const double use = exit + enter[module]; // Can be more than the flow of the module, as feature nodes are not coded
+      if (use < smallestFlow)
+        continue;
+      sum.addModule(k, module, plogp(use) - enterLogEnter[module] - plogp(exit));
     }
-  }
-
-  void addRoot(CodelengthSum& sum, const ColumnarLevel& topModules)
-  {
-    double enter = 0.0, enterLogEnter = 0.0;
-    for (const double enterOfModule : topModules.enter) {
-      enter += enterOfModule;
-      enterLogEnter += plogp(enterOfModule);
-    }
-    sum.addRoot(plogp(enter) - enterLogEnter);
   }
 
   void addNonRedundantLeafModules(CodelengthSum& sum, const ColumnarStack& stack)
@@ -145,13 +136,23 @@ double StackBreakdown::total() const
   });
 }
 
+double indexCodelengthOf(const ColumnarStack& stack)
+{
+  double enter = 0.0, enterLogEnter = 0.0; // Of the top modules
+  for (const double enterOfModule : stack.level(stack.topLevel()).enter) {
+    enter += enterOfModule;
+    enterLogEnter += plogp(enterOfModule);
+  }
+  return plogp(enter) - enterLogEnter;
+}
+
 double codelengthOf(const ColumnarStack& stack, StackBreakdown* breakdown)
 {
   CodelengthSum sum(breakdown);
   addLeafModules(sum, stack);
   for (int k = 2; k <= stack.topLevel(); ++k)
     addModulesOfModules(sum, stack, k);
-  addRoot(sum, stack.level(stack.topLevel()));
+  sum.addRoot(indexCodelengthOf(stack));
   return sum.total();
 }
 

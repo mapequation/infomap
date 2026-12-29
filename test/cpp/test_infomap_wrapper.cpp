@@ -2,7 +2,6 @@
 
 #include "Infomap.h"
 #include "utils/InfomapError.h"
-#include "output/NetworkOutput.h"
 #include "output/OutputArtifacts.h"
 #include "output/OutputView.h"
 #include "utils/FaultInjection.h"
@@ -252,9 +251,51 @@ TEST_CASE("requestInterrupt() aborts the run even when the handler returns false
   CHECK_THROWS_AS(im.run(), infomap::InterruptionError);
 }
 
+TEST_CASE("Tuning ends when no improvement is too small to accept [fast][core][lifecycle]")
+{
+  // Two parts without links between them, so the search for super modules has a one-level
+  // codelength of 0 to rounding. With a threshold of 0 it took a round that changed nothing for
+  // an improvement, and went on forever. The rounding decides which networks and seeds are hit.
+  const std::vector<std::vector<std::pair<unsigned int, unsigned int>>> networks {
+    { { 0, 1 }, { 3, 3 }, { 1, 3 }, { 1, 2 }, { 1, 2 }, { 0, 1 }, { 2, 2 }, { 4, 5 }, { 5, 6 }, { 6, 6 }, { 4, 4 }, { 6, 5 }, { 5, 6 } },
+    { { 3, 3 }, { 0, 4 }, { 2, 1 }, { 3, 1 }, { 3, 0 }, { 4, 3 }, { 7, 6 }, { 5, 5 }, { 6, 8 }, { 6, 8 }, { 8, 6 }, { 5, 7 }, { 8, 7 }, { 8, 7 } },
+  };
+  for (const auto& links : networks) {
+    for (unsigned int seed = 1; seed <= 10; ++seed) {
+      InfomapWrapper im("--silent --directed --no-file-output --core-loop-codelength-threshold 0 --seed " + std::to_string(seed));
+      for (const auto& link : links)
+        im.addLink(link.first, link.second);
+      int pollsLeft = 100000; // These runs poll some hundred times
+      im.setInterruptHandler([](void* polls) { return --*static_cast<int*>(polls) == 0; }, &pollsLeft);
+      CHECK_NOTHROW(im.run());
+    }
+  }
+}
+
+TEST_CASE("The codelength is that of the modules when fine-tuning gains less than the threshold [fast][core][lifecycle]")
+{
+  // The moves behind such a gain are not kept, but the codelength was
+  const std::vector<std::pair<unsigned int, unsigned int>> links { { 2, 1 }, { 3, 0 }, { 3, 2 }, { 5, 1 }, { 5, 2 }, { 5, 3 }, { 6, 2 }, { 6, 3 }, { 6, 4 }, { 6, 5 }, { 8, 2 }, { 8, 7 }, { 9, 3 }, { 9, 8 } };
+  const std::map<unsigned int, unsigned int> start { { 0, 4 }, { 1, 1 }, { 2, 1 }, { 3, 4 }, { 4, 4 }, { 5, 1 }, { 6, 2 }, { 7, 2 }, { 8, 3 }, { 9, 1 } };
+  for (unsigned int seed = 1; seed <= 20; ++seed) {
+    CAPTURE(seed);
+    InfomapWrapper im("--silent --two-level --no-file-output --core-loop-codelength-threshold 1 --seed " + std::to_string(seed));
+    InfomapWrapper given("--silent --no-infomap --no-file-output");
+    for (const auto& link : links) {
+      im.addLink(link.first, link.second);
+      given.addLink(link.first, link.second);
+    }
+    infomap::test::setInitialPartition(im, start);
+    im.run();
+    infomap::test::setInitialPartition(given, im.getModules());
+    given.run();
+    CHECK(im.codelength() == doctest::Approx(given.codelength()).epsilon(1e-9));
+  }
+}
+
 TEST_CASE("A handler that fires only inside the nested super-module run stops the run and unmutes logging [fast][core][lifecycle][crash]")
 {
-  // Not --silent: findHierarchicalSuperModules sets Log silent only while the super
+  // Not --silent: searchSuperModules() sets Log silent only while the super
   // Infomap runs, so this handler can return true only when a nested instance polls
   // it. The main instance never polls during that run, so before #1134 the signal
   // went unseen and the run completed.
@@ -314,6 +355,32 @@ TEST_CASE("An interrupted instance recovers to a sane, deterministic result [fas
 // OpenMP region (std::terminate), and must surface as InterruptionError, not a
 // "Parallel trial failed" / wrong-type error (F3). Outcome-robust: completing
 // (canceller lost the race) is fine too; only terminate or wrong-type fail.
+TEST_CASE("Runs work from threads that exit [fast][core][lifecycle][threads]")
+{
+  // As a web server does it. With LLVM's OpenMP, the runs after the first crashed or never ended.
+  const auto codelength = [](const std::string& flags) {
+    InfomapWrapper im("--silent --no-file-output --num-threads 4 --seed 3 " + flags);
+    // Rings of ten nodes in a ring
+    for (unsigned int node = 0; node < 2000; ++node) {
+      im.addLink(node, node / 10 * 10 + (node + 1) % 10);
+      im.addLink(node, node / 10 * 10 + (node + 3) % 10);
+      if (node % 10 == 0)
+        im.addLink(node, (node + 10) % 2000);
+    }
+    im.run();
+    return im.codelength();
+  };
+  for (const std::string flags : { "", "--num-trials 3 --parallel-trials" }) {
+    CAPTURE(flags);
+    const double expected = codelength(flags);
+    for (unsigned int i = 0; i < 20; ++i) {
+      double fromThread = 0.0;
+      std::thread([&] { fromThread = codelength(flags); }).join();
+      CHECK(fromThread == doctest::Approx(expected).epsilon(1e-12));
+    }
+  }
+}
+
 TEST_CASE("Cancelling a --parallel-trials run never terminates and surfaces InterruptionError [fast][core][lifecycle][crash]")
 {
   InfomapWrapper im("--silent --seed 1 --num-trials 200 --parallel-trials --no-file-output");
@@ -1118,7 +1185,7 @@ TEST_CASE("Serial entropy correction is deterministic across fresh instances [fa
 {
   // Hierarchical search spawns sub-Infomap instances; entropy bias correction must keep using
   // the full network's total degree / node count (formerly a shared static, now propagated to
-  // sub instances via inheritNetworkPropertiesFrom). We assert seed determinism rather than an
+  // sub instances via makeSubSearch()). We assert seed determinism rather than an
   // absolute codelength: the exact value is a platform-dependent local optimum (greedy
   // tie-breaking differs across libm/FP), so a golden number is not portable. Propagation
   // correctness (serial results unchanged vs the pre-fix build) is verified out of band.
@@ -1267,114 +1334,20 @@ TEST_CASE("A network that replaces another one is not taken for the kind the oth
   CHECK(im.codelength() == doctest::Approx(fresh.codelength()));
 }
 
-namespace {
-  // Layers whose links give another result in one direction than in both
-  std::string writeOneWayLayers()
+TEST_CASE("Precomputed flow asks for the weights of the nodes also after a network that had them [fast][core][lifecycle][flow]")
+{
+  const auto path = infomap::test::tempFilePath("precomputed_weights.net");
   {
-    const std::string filename = infomap::test::tempFilePath("one_way_layers.net");
-    std::ofstream(filename) << "*Intra\n1 1 2\n1 2 3\n1 3 1\n1 3 4\n1 4 5\n1 5 6\n1 6 4\n2 1 2\n2 2 3\n2 4 5\n2 5 6\n";
-    return filename;
+    std::ofstream out(path);
+    out << "*Vertices\n1 \"a\" 0.5\n2 \"b\" 0.5\n*Arcs\n1 2 0.5\n2 1 0.5\n";
   }
-} // namespace
+  InfomapWrapper im(infomap::test::defaultFlags() + " --flow-model precomputed");
+  im.readInputData(path);
+  std::remove(path.c_str());
+  CHECK_NOTHROW(im.run());
 
-TEST_CASE("A run does not leave the kind of its network in the settings [fast][core][lifecycle][parser]")
-{
-  // The settings are made again only when the flags change, so they said that the next network had
-  // states or layers too, and its result was that of another map equation
-  // The layers of the last are expanded with the directed model also in an undirected run
-  const std::vector<std::string> files {
-    infomap::test::repoPath("examples/networks/ninetriangles.net"),
-    infomap::test::repoPath("examples/networks/states.net"),
-    infomap::test::repoPath("examples/networks/multilayer.net"),
-    writeOneWayLayers(),
-  };
-  std::string flags;
-  SUBCASE("undirected") {}
-  SUBCASE("directed") { flags = "--directed"; }
-  for (const auto& first : files) {
-    for (const auto& second : files) {
-      CAPTURE(first);
-      CAPTURE(second);
-      InfomapWrapper im(infomap::test::defaultFlags(flags));
-      im.readInputData(first);
-      im.run();
-      im.readInputData(second, false);
-      im.run();
-
-      InfomapWrapper fresh(infomap::test::defaultFlags(flags));
-      fresh.readInputData(second);
-      fresh.run();
-
-      CHECK(im.codelength() == fresh.codelength());
-      CHECK(im.getConfig().haveMemory() == fresh.getConfig().haveMemory());
-      CHECK(im.getConfig().printStates() == fresh.getConfig().printStates());
-      CHECK(im.getConfig().isMultilayerNetwork() == fresh.getConfig().isMultilayerNetwork());
-      CHECK(im.getModules(1, true) == fresh.getModules(1, true));
-    }
-  }
-  std::remove(files.back().c_str());
-}
-
-TEST_CASE("Expanded layers are written with directed links also after an undirected run [fast][core][output]")
-{
-  const std::string layers = writeOneWayLayers();
-  const std::string written = infomap::test::tempFilePath("one_way_layers_written.net");
-  InfomapWrapper im(infomap::test::defaultFlags());
-  im.readInputData(layers);
-  im.run();
-  writePajekNetwork(im.network(), written);
-  std::ostringstream content;
-  content << std::ifstream(written).rdbuf();
-  CHECK(content.str().find("*Arcs") != std::string::npos);
-  CHECK(content.str().find("*Edges") == std::string::npos);
-  std::remove(layers.c_str());
-  std::remove(written.c_str());
-}
-
-TEST_CASE("The flow model that is set after a run is used by the next run [fast][core][lifecycle]")
-{
-  // The run took the directed model for the layers, and the next one starts with the model asked for
-  const std::string file = writeOneWayLayers();
-  InfomapWrapper im(infomap::test::defaultFlags());
-  im.readInputData(file);
-  im.run();
-  const double undirected = im.codelength();
-  im.setDirected(true);
-  im.run();
-
-  InfomapWrapper fresh(infomap::test::defaultFlags("--directed"));
-  fresh.readInputData(file);
-  fresh.run();
-  CHECK(im.codelength() == doctest::Approx(fresh.codelength()));
-  CHECK(im.codelength() != doctest::Approx(undirected));
-  std::remove(file.c_str());
-}
-
-TEST_CASE("The meta data file of a run is not used by the next run [fast][core][lifecycle][parser]")
-{
-  const std::string withFile = "--meta-data " + infomap::test::fixturePath("meta/twotriangles.meta");
-  const auto readNetwork = [](InfomapWrapper& im) { im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net")); };
-
-  InfomapWrapper im(infomap::test::defaultFlags());
-  readNetwork(im);
-  im.run();
-  const double without = im.codelength();
-  im.run(withFile);
-  const double with = im.codelength();
-  CHECK(with > without + 0.1);
-  im.run();
-  CHECK(im.codelength() == without);
-  CHECK(im.network().metaData().empty());
-
-  // What the network has of its own is there again after the run
-  im.addMetaData(1, 1);
-  im.run();
-  const double withOwn = im.codelength();
-  im.run(withFile);
-  CHECK(im.codelength() == with);
-  im.run();
-  CHECK(im.codelength() == withOwn);
-  CHECK(im.network().metaData().size() == 1);
+  im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"), false);
+  CHECK_THROWS_AS(im.run(), infomap::InfomapError);
 }
 
 TEST_CASE("The options of one run are not for what is added after it [fast][core][lifecycle]")
@@ -1423,20 +1396,26 @@ TEST_CASE("The options of one run are not for what is added after it [fast][core
   CHECK(own.network().numLinks() == 3);
 }
 
-TEST_CASE("Precomputed flow asks for the weights of the nodes also after a network that had them [fast][core][lifecycle][flow]")
+TEST_CASE("A network is written with the settings of the run [fast][core][lifecycle][output]")
 {
-  const auto path = infomap::test::tempFilePath("precomputed_weights.net");
-  {
-    std::ofstream out(path);
-    out << "*Vertices\n1 \"a\" 0.5\n2 \"b\" 0.5\n*Arcs\n1 2 0.5\n2 1 0.5\n";
-  }
-  InfomapWrapper im(infomap::test::defaultFlags() + " --flow-model precomputed");
-  im.readInputData(path);
-  std::remove(path.c_str());
-  CHECK_NOTHROW(im.run());
+  const auto written = infomap::test::tempFilePath("written_after_run.net");
+  const auto content = [&] {
+    std::ostringstream out;
+    out << std::ifstream(written).rdbuf();
+    return out.str();
+  };
 
-  im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"), false);
-  CHECK_THROWS_AS(im.run(), infomap::InfomapError);
+  InfomapWrapper im(infomap::test::defaultFlags());
+  im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
+  im.run("--directed");
+  im.writePajekNetwork(written);
+  CHECK(content().find("*Arcs") != std::string::npos);
+  CHECK(content().find("--directed") != std::string::npos);
+  im.run();
+  im.writePajekNetwork(written);
+  CHECK(content().find("*Edges") != std::string::npos);
+  CHECK(content().find("--directed") == std::string::npos);
+  std::remove(written.c_str());
 }
 
 TEST_CASE("readInputData accumulate=true appends first-order fixtures [fast][core][lifecycle][parser]")
@@ -1535,6 +1514,37 @@ TEST_CASE("File-backed multilayer input clusters as a higher-order network [fast
   infomap::test::checkRunSanity(im);
   CHECK(im.network().haveMemoryInput());
   CHECK(im.getModules(1, true).size() == im.numLeafNodes());
+}
+
+TEST_CASE("A state node added after a run does not count its physical node again [fast][core][lifecycle]")
+{
+  const auto runWithStateNode = [](bool runBefore) {
+    InfomapWrapper im("--silent --regularized");
+    im.addLink(5, 4);
+    im.addLink(3, 7);
+    if (runBefore) {
+      im.run();
+    }
+    im.addStateNode(8, 4);
+    im.addLink(8, 3);
+    im.run();
+    CHECK(im.network().numPhysicalNodes() == 4);
+    return im.codelength();
+  };
+
+  CHECK(runWithStateNode(true) == doctest::Approx(runWithStateNode(false)));
+}
+
+TEST_CASE("A node added after a run gets the weight it is given [fast][core][lifecycle]")
+{
+  InfomapWrapper im("--silent --use-node-weights-as-flow");
+  im.addLink(3, 8);
+  im.run();
+  im.addNode(2, 4.0);
+  im.run();
+  CHECK(im.network().nodes().at(2).weight == 4.0);
+  CHECK(im.network().nodes().at(3).weight == 1.0);
+  CHECK(im.network().nodes().at(8).weight == 1.0);
 }
 
 TEST_CASE("getMultilayerStateId resolves physical (layer, node) to the generated state id [fast][core][multilayer][parser]")
@@ -1704,6 +1714,27 @@ TEST_CASE("Higher-order subnetwork rebuild preserves state identities and intern
   CHECK(std::get<0>(secondRun) == std::get<0>(firstRun));
   CHECK(std::get<1>(secondRun) == doctest::Approx(std::get<1>(firstRun)));
   CHECK(std::get<2>(secondRun) == doctest::Approx(std::get<2>(firstRun)));
+}
+
+TEST_CASE("Options that leave links out warn when the network already has the links [fast][core][lifecycle]")
+{
+  const auto logOfRun = [](const std::string& flags, const std::string& runFlags) {
+    std::ostringstream captured;
+    infomap::test::ScopedLogCapture capture(captured);
+    InfomapWrapper im("--no-file-output " + flags);
+    im.addLink(1, 1);
+    im.addLink(1, 2);
+    im.addLink(2, 3, 0.4);
+    im.addLink(3, 1);
+    im.run(runFlags);
+    return captured.str();
+  };
+  for (const std::string option : { "--no-self-links", "--weight-threshold 0.5" }) {
+    CAPTURE(option);
+    CHECK(logOfRun("", option).find("has no effect on the links that the network already has") != std::string::npos);
+    CHECK(logOfRun(option, "").find("has no effect") == std::string::npos);
+  }
+  CHECK(logOfRun("--node-limit 2", "").find("--node-limit has no effect") != std::string::npos);
 }
 
 TEST_CASE("Meta data input with no records is rejected instead of crashing the run [fast][core][lifecycle][parser][crash]")

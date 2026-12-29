@@ -12,10 +12,10 @@
 #include "SearchInvariants.h"
 #include "SearchLog.h"
 #include "SubPartition.h"
-#include "../utils/InfomapError.h"
 #include "../utils/Console.h"
 #include "../utils/FaultInjection.h"
 #include "../utils/Log.h"
+#include "../utils/ThreadConfig.h"
 
 #include <algorithm>
 #include <exception>
@@ -146,7 +146,7 @@ namespace {
     bool isBetterWithSubModules(const InfoNode& module, const PartitionSearch& subSearch, unsigned int subModuleLevel) const;
 
     // Put the nodes of a module in new modules within it, as a search on them found. Returns those.
-    std::vector<InfoNode*> moveIntoSubModules(InfoNode& module, std::unique_ptr<PartitionSearch> subSearch) const;
+    static std::vector<InfoNode*> moveIntoSubModules(InfoNode& module, std::unique_ptr<PartitionSearch> subSearch);
 
     const PartitionSearch& m_search;
     const Config& m_config;
@@ -171,9 +171,9 @@ namespace {
 #pragma omp taskgroup
       spawnPartitionTasks(start.modules, order, start.level, records, 0);
     } else {
+      const bool startsWithThisThread = mayMakeTasks();
 #pragma omp parallel if (m_search.isWorthThreads())
-#pragma omp single
-      {
+      if (omp_get_thread_num() == (startsWithThisThread ? 0 : omp_get_num_threads() - 1)) {
         m_search.recordTeamSize(static_cast<unsigned int>(omp_get_num_threads()));
         spawnPartitionTasks(start.modules, order, start.level, records, 0);
       }
@@ -190,6 +190,7 @@ namespace {
   // Does nothing but spawn, as test/tsan.supp hides what ThreadSanitizer reports in here
   void RecursiveSearch::spawnPartitionTasks(const std::vector<InfoNode*>& modules, const std::vector<std::size_t>& order, unsigned int level, std::vector<ModuleRecord>& records, unsigned int minChildDegree) const noexcept
   {
+    const bool isShared = mayMakeTasks();
     for (const auto i : order) {
       // No exception may leave the task region, so search() throws after it
       if (m_search.isInterruptRequested())
@@ -197,7 +198,7 @@ namespace {
       InfoNode* module = modules[i];
       ModuleRecord* record = &records[i];
       // NOLINTNEXTLINE(bugprone-branch-clone) -- the branches differ by the task pragma
-      if (module->childDegree() < minChildDegree) {
+      if (!isShared || module->childDegree() < minChildDegree) {
         partitionModuleRecursively(*module, level, *record);
       } else {
 #ifdef _OPENMP
@@ -275,7 +276,7 @@ namespace {
 
   // Everything that can throw runs before the module lets go of its nodes, so that a failure leaves
   // the tree as it was and frees what was made.
-  std::vector<InfoNode*> RecursiveSearch::moveIntoSubModules(InfoNode& module, std::unique_ptr<PartitionSearch> subSearch) const
+  std::vector<InfoNode*> RecursiveSearch::moveIntoSubModules(InfoNode& module, std::unique_ptr<PartitionSearch> subSearch)
   {
     // Not from the pool of this search, which the tasks cannot share. They are few.
     std::vector<NodePtr> newModules;

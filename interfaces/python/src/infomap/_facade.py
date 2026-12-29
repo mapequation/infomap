@@ -62,7 +62,7 @@ from ._results import (
     perplexity,
     plogp,
 )
-from ._run import _warn_inert_output_options, run
+from ._run import _warn_inert_output_options, _warn_links_not_left_out, run
 from ._summary import (
     repr_html as _repr_html,
 )
@@ -2416,6 +2416,7 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         _warn_inert_output_options(
             options, args, engine_emits=not self._engine_constructed_silent
         )
+        _warn_links_not_left_out(options, self._core)
         if _is_log_routed():
             # Warn once per instance: a run loop would otherwise repeat the
             # same advisory on every call and train the user to ignore it.

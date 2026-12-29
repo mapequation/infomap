@@ -43,6 +43,14 @@ namespace flow {
     normalize(v, std::accumulate(v.cbegin(), v.cend(), 0.0));
   }
 
+  // What to divide the flow by after a last step without teleportation: the flow on the nodes that
+  // have out-links. If there is none, no link gets any flow and there is nothing to divide.
+  inline double flowOfLastStep(double danglingRank) noexcept
+  {
+    const double sum = 1.0 - danglingRank;
+    return sum > 0.0 ? sum : 1.0;
+  }
+
   using FlowConvergence = StateNetwork::FlowConvergence;
 
   // One step of a power iteration, given the number of steps taken: reads the flow, writes

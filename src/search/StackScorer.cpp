@@ -78,7 +78,7 @@ double StackScoreCache::scoreCorrections(const ColumnarStack& stack, StackBreakd
 }
 
 // Brings `known` up to date with the lowest modules of the stack
-const StackScoreCache::LeafTerm& StackScoreCache::leafTermOf(const ColumnarCorrection& correction, const ColumnarStack& stack, LeafTerm& known) const
+const StackScoreCache::LeafTerm& StackScoreCache::leafTermOf(const ColumnarCorrection& correction, const ColumnarStack& stack, LeafTerm& known)
 {
   if (known.leafPartitionVersion == stack.leafPartitionVersion())
     return known;

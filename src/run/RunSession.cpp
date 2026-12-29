@@ -160,7 +160,7 @@ RunResult RunSession::findBestPartition()
   }
   if (m_columnar && m_columnar->improveBest(result, trialSeed(0)) && !m_config.noFinalOutput) {
     auto timer = m_timing.scope("output_s");
-    writeResultArtifacts(partitionResult());
+    writeBestTrial();
   }
   result.network = m_networkSize;
   result.threads = m_threads.budget();
@@ -245,10 +245,6 @@ void RunSession::classifyNetwork()
   // Read before setStateInput() below, which would otherwise make haveMemory()
   // true and change the predicate's answer mid-function.
   const bool useStateOutput = higherOrderInput() == HigherOrderInput::Yes;
-  m_record.givenInputSettings = { m_config.stateInput, m_config.stateOutput, m_config.multilayerInput };
-  m_record.areInputSettingsReplaced = true;
-  // Before the run changes them after this network, as the next one is read with them
-  m_network.setConfig(m_config);
 
   if (m_network.haveMemoryInput()) {
     Console::detail(1, "found higher-order network input, using the Map Equation for higher-order flows");
@@ -460,6 +456,7 @@ void RunSession::runTrial(RunResult& result)
   m_record.codelengths.push_back(m_search.getHierarchicalCodelength());
 
   if (m_config.printAllTrials && m_config.numTrials > 1) {
+    m_search.root().sortChildrenOnFlow();
     auto outputTimer = m_timing.scope("output_s");
     writeResultArtifacts(partitionResult(), m_config.trialOffset + trialIndex + 1);
   }
@@ -537,7 +534,7 @@ void RunSession::keepBestTrial(unsigned int trialIndex, RunResult& result)
   m_search.root().sortChildrenOnFlow();
   auto outputTimer = m_timing.scope("output_s");
   if (!m_config.noFinalOutput)
-    writeResultArtifacts(partitionResult());
+    writeBestTrial();
   if (m_config.numTrials > 1)
     result.bestTree = leafPaths(m_search);
 }
@@ -561,8 +558,16 @@ void RunSession::restoreBestTrial(const RunResult& result)
   }
   if (!m_config.noFinalOutput) {
     auto outputTimer = m_timing.scope("output_s");
-    writeResultArtifacts(partitionResult()); // Again, for the total time in the header
+    writeBestTrial(); // Again, for the total time in the header
   }
+}
+
+void RunSession::writeBestTrial()
+{
+  auto best = partitionResult();
+  best.replacesOwnFiles = m_haveWrittenBestTrial;
+  m_haveWrittenBestTrial = true;
+  writeResultArtifacts(best);
 }
 
 } // namespace infomap

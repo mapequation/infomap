@@ -1,0 +1,10 @@
+version,flags,changes,description,issue,pr
+unreleased,--multilayer-relax-by-jsd --multilayer-relax-rate,runs,"A relax rate of 1 works, also for Network.from_hyperedges(), which relaxes with rate 1. It ended with a link weight of inf.",,1743
+unreleased,,output,"JSON output and reports write bytes of a node name or path that are not UTF-8 as the replacement character U+FFFD. The run ended with an error.",,1743
+unreleased,--regularized,error,"Experimental, with multilayer input: meta data is refused, unless with --columnar. The codelength did not fit the flow.",,1743
+unreleased,--lossy --bipartite-map-equation,error,"Input that the option does not support ends the run with exit code 1, not 7.",,1743
+unreleased,--regularized,codelength output,"Python, R and JS: state nodes added after a run no longer count their physical nodes twice. The next run gave the number of physical nodes too high, and with --regularized also a wrong codelength.",,1743
+unreleased,--directed --to-nodes --use-node-weights-as-flow,error,"A network where only nodes of weight 0 have out-links is refused with degenerate flow, as without --use-node-weights-as-flow. The run ended with exit code 0 and a codelength of 0 or 1.8e308.",,1743
+unreleased,,output,"-o states and write_state_network() write the node weights when the network has any, as a last field in the *States rows. They were dropped, so the file gave another result with --to-nodes or --use-node-weights-as-flow and could not be read with --flow-model precomputed.",,1743
+unreleased,--multilayer-relax-to-self,codelength partition warning,"No effect, and a warning, on input that gives all its links (*Multilayer), as the option sets how the layers are linked when they are expanded. The run followed the given links between the layers onward and could lose flow, so that the node flow summed to less than 1.",,1743
+unreleased,,output,"The number of non-trivial top modules, in the summary of a run and in num_non_trivial_top_modules, is that of the result. It could be a number from earlier in the search.",,1743

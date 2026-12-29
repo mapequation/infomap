@@ -71,7 +71,7 @@ namespace flow {
       if (!config.recordedTeleportation) {
         // Take one last power iteration excluding the teleportation
         // and normalize node flow
-        sumNodeRank = 1.0 - danglingRank;
+        sumNodeRank = flowOfLastStep(danglingRank);
         data.nodeFlow.assign(data.numNodes, 0.0);
 
         links.addStepDividedBy(nodeFlowTmp, sumNodeRank, data.nodeFlow);

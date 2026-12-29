@@ -67,7 +67,7 @@ ResultSummary resultSummary(const PartitionResult& result)
 
   summary.num_levels = result.numLevels();
   summary.num_top_modules = partition.numTopModules();
-  summary.num_non_trivial_top_modules = partition.numNonTrivialTopModules();
+  summary.num_non_trivial_top_modules = partition.countNonTrivialTopModules();
   const auto modules = result.root().modules();
   summary.num_leaf_modules = static_cast<unsigned int>(std::count_if(modules.begin(), modules.end(), [](const InfoNode& module) { return module.isLeafModule(); }));
 

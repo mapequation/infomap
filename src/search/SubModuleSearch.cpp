@@ -12,6 +12,7 @@
 #include "../core/InfoNode.h"
 #include "../utils/InfomapError.h"
 #include "../utils/Log.h"
+#include "../utils/ThreadConfig.h"
 
 #include <algorithm>
 #include <array>
@@ -142,7 +143,7 @@ bool SubModuleSearch::hasIdleThreads() const
 {
 #ifdef _OPENMP
   constexpr unsigned int minNodes = 1000;
-  return m_search.numLeafNodes() >= minNodes && omp_get_num_threads() > 1;
+  return m_search.numLeafNodes() >= minNodes && omp_get_num_threads() > 1 && mayMakeTasks();
 #else
   return false;
 #endif

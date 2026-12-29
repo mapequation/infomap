@@ -97,7 +97,7 @@ namespace {
     console.metric("Nodes", fmt::to_string(partition.numLeafNodes()));
     console.metric("Links", fmt::to_string(partitionResult.network.numLinks()));
     console.metric("Average degree", text::toPrecision(partitionResult.network.numLinks() * 2.0 / partition.numLeafNodes(), 1, true));
-    console.metric("Top modules", fmt::format(FMT_STRING("{} ({} non-trivial, {} effective)"), partition.numTopModules(), partition.numNonTrivialTopModules(), text::toPrecision(effectiveNumTopModules(partition.root()), 1, true)));
+    console.metric("Top modules", fmt::format(FMT_STRING("{} ({} non-trivial, {} effective)"), partition.numTopModules(), partition.countNonTrivialTopModules(), text::toPrecision(effectiveNumTopModules(partition.root()), 1, true)));
     console.metric("Levels", fmt::to_string(result.bestNumLevels));
     console.metric("One-level codelength", text::toPrecision(partition.referenceOneLevelCodelength()));
     console.metric("Best codelength", text::toPrecision(result.bestCodelength));

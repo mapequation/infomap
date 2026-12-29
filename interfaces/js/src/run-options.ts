@@ -5,6 +5,7 @@ import type { NetworkTypes } from "./network";
 
 export interface RunOptions {
   network?: string | NetworkTypes;
+  /** Virtual input filename; its basename also names the outputs. */
   filename?: string;
   args?: string | Arguments;
   files?: { [filename: string]: string | FileTypes };

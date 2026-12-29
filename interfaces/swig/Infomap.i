@@ -102,6 +102,8 @@ public:
   std::string writeJsonTree(const std::string& filename, bool states);
   std::string writeCsvTree(const std::string& filename, bool states);
   std::string writeClu(const std::string& filename, bool states, int moduleIndexLevel);
+  void writeStateNetwork(const std::string& filename) const;
+  void writePajekNetwork(const std::string& filename, bool printFlow) const;
 
 #ifdef SWIGPYTHON
   // Runs on a network that the caller keeps alive
@@ -130,6 +132,8 @@ public:
     bool haveMultilayerInput() { return $self->getConfig().multilayerInput; }
     bool isMultilayerNetwork() { return $self->getConfig().isMultilayerNetwork(); }
     bool flowModelIsSet() { return $self->getConfig().flowModelIsSet; }
+
+    bool haveLinksThatAreLeftOutBy(double weightThreshold, bool noSelfLinks) { return $self->network().haveLinksThatAreLeftOutBy(weightThreshold, noSelfLinks); }
 
     // For the tests: no option sets it
     void _setClusterDataIsHard(bool value) { $self->getConfig().clusterDataIsHard = value; }

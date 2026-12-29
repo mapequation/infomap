@@ -10,14 +10,12 @@
 #include "Network.h"
 #include "../utils/InfomapError.h"
 #include "NetworkBuilder.h"
-#include "../utils/Log.h"
 #include "../utils/Console.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
 
 #include <cmath>
 #include <algorithm>
-#include <limits>
 #include <stdexcept>
 #include <unordered_map>
 
@@ -26,10 +24,23 @@ namespace infomap {
 void Network::setConfig(const Config& config)
 {
   m_config = config;
-  setInputSettings({ config.weightThreshold, config.noSelfLinks, config.regularized });
+  m_weightThreshold = config.weightThreshold;
+  m_skipSelfLinks = config.noSelfLinks;
   m_multilayerStateIdBitShift = m_config.matchableMultilayerIds == 0
       ? 0
       : static_cast<unsigned int>(std::ceil(std::log2(m_config.matchableMultilayerIds)));
+}
+
+bool Network::haveLinksThatAreLeftOutBy(double weightThreshold, bool noSelfLinks) const
+{
+  if (!m_multilayerInput.layers.empty() || !m_expandedInput.layers.empty())
+    return false;
+  if (noSelfLinks && numSelfLinks() > 0)
+    return true;
+  bool haveLighterLink = false;
+  if (weightThreshold > 0.0)
+    forEachLink([&](unsigned int, unsigned int, double weight, double) { haveLighterLink = haveLighterLink || weight < weightThreshold; });
+  return haveLighterLink;
 }
 
 void Network::clear()
@@ -49,7 +60,6 @@ void Network::clear()
   // Meta data
   m_metaData.clear();
   m_numMetaDataColumns = 0;
-  m_metaDataOfRun = nullptr;
 
   // Embedded initial partition
   m_initialPartitionPaths.clear();
@@ -107,8 +117,7 @@ void Network::postProcessInputData()
     // The physical nodes now mirror the state nodes 1:1, and nothing reads
     // m_physNodes' contents past this point (only numPhysicalNodes(), which is
     // backed by a counter). Release it to cut the build peak.
-    m_physNodes.clear();
-    m_knownPhysIds.clear();
+    releasePhysicalNodes();
   }
   m_source = sourceBefore;
 }
@@ -148,6 +157,7 @@ void Network::generateStateNetworkFromMultilayer()
     // directed one. The others keep the links within the layers as given.
     m_input.isDirected = true;
   }
+  m_input.isExpanded = true;
   m_isExpanding = true;
   const auto endExpansion = [&] {
     m_isExpanding = false;
@@ -193,26 +203,6 @@ void Network::readMetaData(const std::string& filename)
   m_metaDataIdentity = readFile([&] { return buildMetaDataFromInput(*this, filename); });
 }
 
-void Network::readMetaDataOfRun(const std::string& filename)
-{
-  // The file adds to what the network has, so it is read into that
-  MetaData ofNetwork { m_metaData, m_numMetaDataColumns };
-  const auto restore = [&] {
-    std::swap(m_metaData, ofNetwork.records);
-    std::swap(m_numMetaDataColumns, ofNetwork.numColumns);
-  };
-  try {
-    readMetaData(filename);
-  } catch (...) {
-    restore();
-    throw;
-  }
-  restore();
-  m_metaDataOfRun = std::make_unique<MetaData>(std::move(ofNetwork));
-}
-
-void Network::forgetMetaDataOfRun() { m_metaDataOfRun = nullptr; }
-
 void Network::printSummary()
 {
   Console console;
@@ -251,7 +241,7 @@ void Network::addMultilayerLink(unsigned int layer1, unsigned int n1, unsigned i
   m_source.addOther();
   m_input.askedForHigherOrder = true;
   // A negative weight is not a light link to ignore: addLink() refuses it.
-  if (weight >= 0 && weight < m_weightThreshold) {
+  if (weight >= 0 && weight < m_config.weightThreshold) {
     m_links.countIgnored(weight);
     return;
   }
@@ -362,13 +352,12 @@ void Network::addMetaData(unsigned int nodeId, int meta)
 
 void Network::addMetaData(unsigned int nodeId, const std::vector<int>& metaData)
 {
-  m_source.addOther();
-  m_metaData[nodeId] = metaData;
-  if (m_numMetaDataColumns == 0) {
-    m_numMetaDataColumns = static_cast<unsigned int>(metaData.size());
-  } else if (metaData.size() != m_numMetaDataColumns) {
+  if (m_numMetaDataColumns != 0 && metaData.size() != m_numMetaDataColumns) {
     throw std::runtime_error(fmt::format(FMT_STRING("Must have same number of dimensions in meta data, error trying to add meta data '{}' on node {}."), text::stringify(metaData, ","), nodeId));
   }
+  m_source.addOther();
+  m_numMetaDataColumns = static_cast<unsigned int>(metaData.size());
+  m_metaData[nodeId] = metaData;
 }
 
 } // namespace infomap

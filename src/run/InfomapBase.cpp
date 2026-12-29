@@ -11,10 +11,10 @@
 #include "ResultTables.h"
 #include "RunSession.h"
 #include "RunSummary.h"
+#include "RunWarnings.h"
 #include "../utils/format.h"
 
 #include <map>
-#include <memory>
 #include <ostream>
 #include <stdexcept>
 #include <string>
@@ -24,20 +24,21 @@ namespace infomap {
 
 namespace {
 
-  // Gives a network its own settings for what is added to it back after a run that had others
-  class InputSettingsScope {
+  // The network is read and its layers are expanded with the settings of a run. They are not for
+  // what is added to it after the run, so give it its own back, also when the run throws.
+  class ScopedNetworkConfig {
   public:
-    explicit InputSettingsScope(Network& network) : m_network(network), m_settings(network.inputSettings()) {}
-    ~InputSettingsScope() { m_network.setInputSettings(m_settings); }
+    ScopedNetworkConfig(Network& network, const Config& config)
+        : m_network(network), m_previous(network.config()) { m_network.setConfig(config); }
 
-    InputSettingsScope(const InputSettingsScope&) = delete;
-    InputSettingsScope& operator=(const InputSettingsScope&) = delete;
-    InputSettingsScope(InputSettingsScope&&) = delete;
-    InputSettingsScope& operator=(InputSettingsScope&&) = delete;
+    ~ScopedNetworkConfig() { m_network.setConfig(m_previous); }
+
+    ScopedNetworkConfig(const ScopedNetworkConfig&) = delete;
+    ScopedNetworkConfig& operator=(const ScopedNetworkConfig&) = delete;
 
   private:
     Network& m_network;
-    Network::InputSettings m_settings;
+    Config m_previous;
   };
 
 } // namespace
@@ -61,20 +62,16 @@ void InfomapBase::run(const std::string& parameters)
   m_run.startDate = Date();
 
   std::string currentParameters = fmt::format(FMT_STRING("{}{}{}"), m_initialParameters, parameters.empty() ? "" : " ", parameters);
-  // The settings are those that the last run ended with. The network expands its layers by the flow
-  // model that was asked for, as undirected links are listed in both directions.
-  m_run.restoreSettings(config);
   if (currentParameters != m_currentParameters) {
     m_currentParameters = currentParameters;
     setConfig(Config(m_currentParameters, config.isCLI));
+  } else if (m_run.isFlowModelReplaced) {
+    // The settings are those that the last run ended with. The network expands its layers by
+    // the flow model that was asked for, as undirected links are listed in both directions.
+    config.flowModel = m_run.replacedFlowModel;
   }
-  // What is added to the network after this run is not left out or refused by options that only
-  // this run was given. Without such options, the settings are those of the instance.
-  const bool areSettingsOfInstance = m_ownNetwork != nullptr && parameters.empty();
-  const auto inputSettingsScope = areSettingsOfInstance ? nullptr : std::make_unique<InputSettingsScope>(m_network);
-  m_network.setConfig(config);
-
-  m_network.forgetMetaDataOfRun();
+  m_run.isFlowModelReplaced = false;
+  const ScopedNetworkConfig scopedNetworkConfig(m_network, config);
 
   Log::init(config.verbosity, config.silent, config.verboseNumberPrecision);
 
@@ -82,9 +79,11 @@ void InfomapBase::run(const std::string& parameters)
   m_network.postProcessInputData();
   if (m_network.numNodes() == 0)
     m_network.readInputData(config.networkFile);
+  else
+    warnAboutLinksNotLeftOut(config, m_network);
 
   if (!config.metaDataFile.empty())
-    m_network.readMetaDataOfRun(config.metaDataFile);
+    initMetaData(config.metaDataFile);
 
   run(m_network);
 
@@ -93,7 +92,6 @@ void InfomapBase::run(const std::string& parameters)
 
 void InfomapBase::run(Network& network)
 {
-  m_run.restoreSettings(getConfig());
   Log::precision(getConfig().verboseNumberPrecision);
 
   m_runControl.start();

@@ -15,7 +15,6 @@
 #include "../utils/Console.h"
 #include "../utils/Log.h"
 #include "../utils/format.h"
-#include "../utils/formatters.h"
 
 #include <algorithm>
 #include <limits>
@@ -85,7 +84,9 @@ void TwoLevelSearch::tuneTopModules(SearchProgress& progress)
     }
 
     const double codelengthBefore = codelength;
-    const bool isImprovement = m_search.getCodelength() <= codelength - m_config.minimumCodelengthImprovement
+    // Shorter, not equal: with a threshold of 0 the search would otherwise go on forever where the
+    // one-level codelength is 0 to rounding, as it can be in a search for super modules
+    const bool isImprovement = m_search.getCodelength() < codelength - m_config.minimumCodelengthImprovement
         && m_search.getCodelength() < codelength - m_search.getOneLevelCodelength() * m_config.minimumRelativeTuneIterationImprovement;
     if (isImprovement) {
       codelength = m_search.getCodelength();
@@ -365,7 +366,7 @@ unsigned int TwoLevelSearch::fineTune()
 
   // Continue to optimize from there to tune leaf nodes
   std::vector<unsigned int> modules(m_search.numLeafNodes());
-  const auto readModules = [&]() {
+  const auto readModules = [&] {
     std::transform(m_search.leafNodes().begin(), m_search.leafNodes().end(), modules.begin(), [](const InfoNode* leaf) { return leaf->index; });
   };
   readModules();
@@ -375,7 +376,8 @@ unsigned int TwoLevelSearch::fineTune()
   m_fineTuned.modules.store(std::move(modules));
   m_fineTuned.isUnsettled = m_search.optimizer().nodesToVisit();
   if (numEffectiveLoops == 0) {
-    m_search.optimizer().restoreConsolidatedOptimizationPointIfNoImprovement();
+    // Also after a gain below the threshold, as the tree does not get the moves behind it
+    m_search.optimizer().restoreConsolidatedOptimizationPointIfNoImprovement(true);
     Log(4) << "Fine-tune didn't improve solution, restoring last.\n";
   } else {
     // Delete existing modules and consolidate fine-tuned modules

@@ -1536,7 +1536,7 @@ TEST_CASE("Inner parallelization above the size threshold reports the codelength
 TEST_CASE("Inner parallelization stays serial above the size threshold for meta data and memory input [fast][core][flow][openmp]")
 {
   // The meta and memory objectives opt out of the parallel sweep in
-  // shouldUseInnerParallelization(), as their move deltas are not thread-safe.
+  // supportsParallelMoves(), as their move deltas are not thread-safe.
   // The two fallback tests below run far below minNetworkSizeForInnerParallelization,
   // where every objective takes the serial path, so they pass without the opt-out.
   // On this network the plain map equation uses more than one thread (test above).
@@ -1714,11 +1714,14 @@ TEST_CASE("multilayer-relax-to-self gives spread's state flow for every teleport
   // Node 3 is missing from layer 3. With recorded teleportation to links the
   // teleport weights must be spread's in-weights (#1313), and an explicit
   // inter-layer link to node 3 in layer 3 must be dropped as spread drops it,
-  // not lose the flow that crosses it (#1314).
+  // not lose the flow that crosses it (#1314). Node 2 has only a self-link in
+  // layer 4. When --no-self-links leaves it out, a walker that relaxes to that
+  // layer stays at the node, and its flow was lost.
   const std::vector<MultilayerIntraLink> intraLinks {
     { 1, 1, 2, 1.0 }, { 1, 2, 3, 2.0 }, { 1, 3, 1, 1.0 }, { 1, 3, 4, 0.5 }, { 1, 4, 1, 1.0 },
     { 2, 1, 3, 1.0 }, { 2, 3, 2, 1.0 }, { 2, 2, 1, 3.0 }, { 2, 2, 4, 1.0 }, { 2, 4, 3, 2.0 },
     { 3, 4, 1, 1.0 }, { 3, 1, 2, 2.0 }, { 3, 2, 4, 1.0 },
+    { 4, 2, 2, 1.0 }, { 4, 1, 3, 1.0 },
   };
   const std::vector<MultilayerIntraLink> interLinks {
     { 1, 1, 2, 0.5 }, { 2, 1, 1, 0.5 }, { 2, 4, 1, 1.0 }, { 1, 3, 3, 0.3 }, // layer, node, target layer, weight
@@ -1741,7 +1744,7 @@ TEST_CASE("multilayer-relax-to-self gives spread's state flow for every teleport
   };
 
   for (const std::string model : { "--directed", "--flow-model undirected" }) {
-    for (const std::string teleportation : { "", "--to-nodes", "--recorded-teleportation", "--recorded-teleportation --to-nodes" }) {
+    for (const std::string teleportation : { "", "--to-nodes", "--recorded-teleportation", "--recorded-teleportation --to-nodes", "--no-self-links", "--no-self-links --recorded-teleportation" }) {
       for (const bool withInterLinks : { false, true }) {
         const auto flags = model + " " + teleportation;
         CAPTURE(flags);
@@ -2789,6 +2792,26 @@ TEST_CASE("Node weights as flow do not hide a walk without flow [fast][core][flo
   // 1.185 bits for a walk that takes no link steps and teleports into no node (#1232).
   InfomapWrapper im(infomap::test::defaultFlags("-N 1 --seed 7 --directed --recorded-teleportation --use-node-weights-as-flow"));
   addCanonicalBipartiteLinks(im);
+
+  try {
+    im.run();
+    FAIL("expected the walk without flow to be rejected");
+  } catch (const infomap::InfomapError& e) {
+    CHECK(e.code() == infomap::ExitCode::InputError);
+    CHECK(std::string(e.what()).find("Degenerate flow") != std::string::npos);
+  }
+}
+
+TEST_CASE("Node weights as flow do not hide a walk that never comes to a link [fast][core][flow]")
+{
+  // Teleportation to nodes never comes to node 3, the only one with an out-link. The link flow was
+  // divided by zero, and the run ended with exit code 0, a codelength of 0 or the largest double,
+  // and in the latter case no output.
+  InfomapWrapper im(infomap::test::defaultFlags("-N 1 --seed 7 --directed --to-nodes --use-node-weights-as-flow"));
+  im.addNode(1, 1.0);
+  im.addNode(2, 1.0);
+  im.addNode(3, 0.0);
+  im.addLink(3, 1);
 
   try {
     im.run();

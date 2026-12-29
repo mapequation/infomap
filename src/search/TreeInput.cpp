@@ -16,7 +16,6 @@
 #include "../utils/Log.h"
 #include "../utils/convert.h"
 #include "../utils/format.h"
-#include "../utils/formatters.h"
 
 #include <algorithm>
 #include <map>
@@ -73,6 +72,20 @@ namespace {
                                                 "--two-level to keep only the top-level assignment."),
                                      text::stringify(it.first, ":")));
     }
+  }
+
+  // A node can only be in one place of a tree. The reader of .tree files refuses a repeated state
+  // id, but JSON input can give a state a path twice, or both the state and its node one.
+  void refuseRepeatedNodes(const NodePaths& tree)
+  {
+    std::vector<unsigned int> nodeIds;
+    nodeIds.reserve(tree.size());
+    for (const auto& nodePath : tree)
+      nodeIds.push_back(nodePath.first);
+    std::sort(nodeIds.begin(), nodeIds.end());
+    const auto repeated = std::adjacent_find(nodeIds.begin(), nodeIds.end());
+    if (repeated != nodeIds.end())
+      throw InfomapError(ExitCode::InputError, fmt::format(FMT_STRING("State id {} has more than one path in the initial partition. Give each state one path, either its own or that of its node."), *repeated));
   }
 
   PartitionRows topModulesOf(const NodePaths& tree)
@@ -256,8 +269,11 @@ void PartitionSearch::initTreeInput(const TreePaths& paths, bool hard, const cha
   if (numNodesNotInNetwork > 0)
     Console::note(1, "{} {} not found in network.", numNodesNotInNetwork, nodesName);
   // --two-level only keeps the top modules, where any tree will do
-  if (!m_config.twoLevel)
+  if (!m_config.twoLevel) {
     refuseModulesOfNodesAndModules(tree);
+    if (std::any_of(tree.begin(), tree.end(), [](const NodePath& nodePath) { return nodePath.second.size() > 2; }))
+      refuseRepeatedNodes(tree);
+  }
   if (!hard) {
     initTree(tree);
     return;
@@ -295,7 +311,7 @@ void PartitionSearch::initTree(const NodePaths& tree)
   aggregateFlow(*this);
   objective().initTree(root());
   initObjectiveForNetwork();
-  m_numNonTrivialTopModules = calculateNumNonTrivialTopModules();
+  m_numNonTrivialTopModules = countNonTrivialTopModules();
   // For the index and module codelength of the top modules
   if (haveModules())
     setActiveNetworkFromChildrenOfRoot();

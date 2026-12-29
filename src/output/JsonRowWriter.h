@@ -12,6 +12,7 @@
 
 #include <nlohmann/json.hpp>
 
+#include "JsonText.h"
 #include "../utils/format.h"
 
 #include <algorithm>
@@ -68,7 +69,7 @@ public:
     if (isPlain)
       m_row.append(1, '"').append(value).append(1, '"');
     else
-      m_row += nlohmann::ordered_json(value).dump();
+      m_row += jsonText(value);
   }
 
   void field(const char* key, const std::vector<unsigned int>& values)
@@ -86,7 +87,7 @@ public:
   void field(const char* key, const nlohmann::ordered_json& value)
   {
     writeKey(key);
-    m_row += value.dump();
+    m_row += jsonText(value);
   }
 
 private:

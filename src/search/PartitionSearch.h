@@ -111,7 +111,7 @@ public:
    * @param hard keep the nodes of a module together: search with the modules as leaf nodes,
    * which restoreHardPartition() replaces by the original nodes
    */
-  void initPartition(const ClusterMap& clusterData, const std::vector<unsigned int>& resolvedModules, bool hard = false);
+  void initPartition(const ClusterMap& clusterMap, const std::vector<unsigned int>& resolvedModules, bool hard = false);
 
   // Start from a module index for each leaf node
   void initPartition(const std::vector<unsigned int>& modules, bool hard = false);
@@ -119,7 +119,7 @@ public:
   // Start from a tree that was read from input. Refuses one with a module of both nodes and
   // modules, and for a hard partition one of more than one level. nodesName says what the nodes
   // are, in the note about those that the network does not have.
-  void initTreeInput(const TreePaths& tree, bool hard, const char* nodesName);
+  void initTreeInput(const TreePaths& paths, bool hard, const char* nodesName);
 
   // Start from, or go back to, a tree given as a path for each node
   void initTree(const NodePaths& tree);
@@ -161,8 +161,10 @@ public:
   unsigned int numLeafNodes() const noexcept { return m_tree.numLeafNodes(); }
   unsigned int numTopModules() const noexcept { return m_tree.numTopModules(); }
   unsigned int numActiveModules() const { return m_optimizer->numActiveModules(); }
-  // Those with more than one child
+  // Those with more than one child when the search last counted them, which is what it decides by
   unsigned int numNonTrivialTopModules() const noexcept { return m_numNonTrivialTopModules; }
+  // Those in the tree as it is, for the reports. A single module with all nodes is trivial too.
+  unsigned int countNonTrivialTopModules() const { return numTopModules() == 1 ? 0 : countTopModulesOfManyNodes(); }
 
   bool haveModules() const noexcept { return m_tree.haveModules(); }
   bool haveNonTrivialModules() const noexcept { return numNonTrivialTopModules() > 0; }
@@ -398,7 +400,7 @@ public:
   // Move the top modules together in memory, if they are few of those that were made
   void gatherTopModules();
 
-  void updateNumNonTrivialTopModules() { m_numNonTrivialTopModules = calculateNumNonTrivialTopModules(); }
+  void updateNumNonTrivialTopModules() { m_numNonTrivialTopModules = countNonTrivialTopModules(); }
 
   void setHierarchicalCodelength(double codelength) noexcept { m_hierarchicalCodelength = codelength; }
 
@@ -465,9 +467,6 @@ private:
   // ===================================================
 
   unsigned int countTopModulesOfManyNodes() const;
-
-  // The same, but a single module with all nodes is trivial too
-  unsigned int calculateNumNonTrivialTopModules() const { return numTopModules() == 1 ? 0 : countTopModulesOfManyNodes(); }
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   // Whether a top module of a lossy run is noise: its naming cost

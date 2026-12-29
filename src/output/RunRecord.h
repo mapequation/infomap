@@ -36,37 +36,8 @@ struct RunRecord {
   FlowModel replacedFlowModel = FlowModel::undirected;
   bool isFlowModelReplaced = false;
 
-  // The settings for the kind of input as they were before the run set them after the network. The
-  // next run can have another kind of network.
-  struct InputSettings {
-    bool stateInput = false;
-    bool stateOutput = false;
-    bool multilayerInput = false;
-  };
-  InputSettings givenInputSettings;
-  bool areInputSettingsReplaced = false;
-
   // Of each trial that has run
   std::vector<double> codelengths;
-
-  void restoreFlowModel(Config& config) noexcept
-  {
-    if (isFlowModelReplaced)
-      config.flowModel = replacedFlowModel;
-    isFlowModelReplaced = false;
-  }
-
-  // Undo what the run changed in its settings to fit the network
-  void restoreSettings(Config& config) noexcept
-  {
-    restoreFlowModel(config);
-    if (areInputSettingsReplaced) {
-      config.stateInput = givenInputSettings.stateInput;
-      config.stateOutput = givenInputSettings.stateOutput;
-      config.multilayerInput = givenInputSettings.multilayerInput;
-    }
-    areInputSettingsReplaced = false;
-  }
 
   // The seed that `config` asks for if nothing has run
   unsigned long seed(const Config& config) const noexcept { return haveBaseSeed ? baseSeed : config.seedToRandomNumberGenerator; }

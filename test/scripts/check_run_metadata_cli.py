@@ -201,6 +201,74 @@ def test_no_overwrite_preflight_sees_a_shards_own_trial_paths(infomap_bin, work)
     ], sorted(path.name for path in out_dir.iterdir())
 
 
+def test_no_overwrite_lets_a_better_trial_replace_an_earlier_one(infomap_bin, work):
+    # The best trial so far is written at once. A later one that is better met the
+    # file of the same run and ended it with "Output file already exists".
+    work.mkdir()
+    # The cycle gives trials with different codelengths
+    links = "".join(f"{i} {(i + 1) % 60}\n" for i in range(60))
+    (work / "cycle.net").write_text(links, encoding="utf-8")
+
+    def codelengths(name, seed, *options):
+        out_dir = work / name
+        out_dir.mkdir()
+        result = run(
+            infomap_bin,
+            *("../cycle.net", ".", "--silent", "--seed", str(seed), "-N8"),
+            *("-o", "tree", "--trial-results", "trials.json", *options),
+            cwd=out_dir,
+        )
+        assert result.returncode == 0, result.stderr
+        trials = json.loads((out_dir / "trials.json").read_text(encoding="utf-8"))
+        rows = (out_dir / "cycle.tree").read_text(encoding="utf-8").splitlines()
+        best = (out_dir / trials["best_tree_file"]).read_text(encoding="utf-8")
+        assert rows[-60:] == best.splitlines()[-60:]
+        return [trial["codelength"] for trial in trials["trials"]], rows[-60:]
+
+    # Which trial is the best differs between the platforms
+    for seed in range(1, 20):
+        expected = codelengths(f"plain{seed}", seed)
+        if min(expected[0]) < expected[0][0] - 1e-6:
+            break
+    else:
+        raise AssertionError("the first trial is the best for all seeds")
+
+    assert codelengths("strict", seed, "--no-overwrite") == expected
+    options = ("--no-overwrite", "--print-all-trials")
+    assert codelengths("all", seed, *options) == expected
+
+
+def test_no_overwrite_refuses_an_old_best_tree_of_a_shard(infomap_bin, work):
+    # --trial-results names the tree of the best trial. An old file under that name
+    # was kept and named as the tree of this run, which infomap.merge then took.
+    make_workdir(work)
+    out_dir = work / "out"
+    out_dir.mkdir()
+    (out_dir / "network_trial_12.tree").write_text("existing\n", encoding="utf-8")
+
+    result = run(
+        infomap_bin,
+        *("network.net", "out", "--silent", "--trial-offset", "10", "-N2"),
+        *("--trial-results", "out/trials.json", "--no-overwrite"),
+        cwd=work,
+    )
+
+    assert result.returncode == 3, result.stderr
+    assert "Output file already exists" in result.stderr
+    assert [path.name for path in out_dir.iterdir()] == ["network_trial_12.tree"]
+
+    # The other way round, a shard has no use for the name of the final result
+    (out_dir / "network_trial_12.tree").rename(out_dir / "network.tree")
+    result = run(
+        infomap_bin,
+        *("network.net", "out", "--silent", "--trial-offset", "10", "-N2"),
+        *("--trial-results", "out/trials.json", "--no-overwrite", "--no-final-output"),
+        cwd=work,
+    )
+    assert result.returncode == 0, result.stderr
+    assert (out_dir / "network.tree").read_text(encoding="utf-8") == "existing\n"
+
+
 def test_shard_trial_output_does_not_overwrite_its_own_cluster_input(infomap_bin, work):
     # The mirror consumer of the same plan: feeding a previous run's per-trial clu
     # back in as the initial partition, into the directory it came from. The
@@ -474,11 +542,10 @@ def test_every_artifact_records_the_same_base_seed(infomap_bin, work):
 
 
 def test_parallel_trials_artifacts_record_the_base_seed(infomap_bin, work):
-    # The parallel path writes through a worker Infomap rather than the main instance,
-    # so it gets its own assertion. A worker does not inherit the main run's captured
-    # base seed and its live seed field is the current trial's, so without the
-    # propagation in runTrialsInParallel the per-trial files here reported 52, 53, 54,
-    # 55 while the aggregate reported 42.
+    # The parallel path writes from the search of a worker rather than the main one, so
+    # it gets its own assertion. That search is seeded with the seed of its trial, and
+    # the per-trial files here once reported 52, 53, 54, 55 while the aggregate reported
+    # 42.
     #
     # A build without OpenMP warns and runs the same command serially, which asserts
     # the same invariant over the serial writer; the worker lines are covered by the
@@ -770,6 +837,8 @@ def main(argv):
             test_no_overwrite_returns_output_exit_code,
             test_no_overwrite_preflight_writes_no_files_when_one_target_exists,
             test_no_overwrite_preflight_sees_a_shards_own_trial_paths,
+            test_no_overwrite_lets_a_better_trial_replace_an_earlier_one,
+            test_no_overwrite_refuses_an_old_best_tree_of_a_shard,
             test_shard_trial_output_does_not_overwrite_its_own_cluster_input,
             test_state_output_does_not_overwrite_its_own_input,
             test_first_order_run_may_write_beside_a_states_named_input,

@@ -41,6 +41,12 @@ struct PartitionResult {
   }
 
   mutable unsigned int knownNumLevels = 0; // 0 until numLevels() is called
+
+  // The run has written the files before, of an earlier trial, and writes them again. That is not
+  // what --no-overwrite is about.
+  bool replacesOwnFiles = false;
+
+  bool overwritesFiles() const { return replacesOwnFiles || config().overwriteOutput(); }
 };
 
 } // namespace infomap

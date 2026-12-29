@@ -11,16 +11,14 @@
 #include "../utils/InfomapError.h"
 #include "InputNumbers.h"
 #include "InputRows.h"
-#include "../utils/Log.h"
 #include "../utils/Console.h"
 #include "../utils/FileURI.h"
+#include "../utils/convert.h"
 #include "../utils/format.h"
-#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <unordered_set>
 #include <utility>
-#include "../utils/convert.h"
 
 namespace infomap {
 

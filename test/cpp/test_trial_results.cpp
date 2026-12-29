@@ -126,3 +126,33 @@ TEST_CASE("Shard run emits trial-results JSON and best-tree file; --no-final-out
   std::remove(trialTree6.c_str());
   std::remove(aggregatePath.c_str());
 }
+
+// The small module has the smallest node ids. Without a sort it comes first, and the same trial had
+// other module ids in its own file than in the final output or with --parallel-trials.
+TEST_CASE("The modules in the file of each trial are ordered by flow [fast][core]")
+{
+  for (const std::string& parallel : { "", " --parallel-trials" }) {
+    CAPTURE(parallel);
+    InfomapWrapper im("--silent --num-trials 2 --print-all-trials --clu --out-name ordered_trials" + parallel);
+    im.getConfig().outDirectory = "./";
+    im.getConfig().noFileOutput = false;
+    for (const unsigned int first : { 1u, 4u }) {
+      const double weight = first == 1 ? 1.0 : 5.0;
+      im.addLink(first, first + 1, weight);
+      im.addLink(first + 1, first + 2, weight);
+      im.addLink(first, first + 2, weight);
+    }
+    im.addLink(3, 4, 0.1);
+    im.run();
+    REQUIRE(im.numTopModules() == 2);
+
+    for (const std::string& trial : { "_trial_1", "_trial_2" }) {
+      const std::string file = "./ordered_trials" + trial + ".clu";
+      const auto clu = readTextFile(file);
+      CHECK(clu.find("\n4 1 ") != std::string::npos);
+      CHECK(clu.find("\n1 2 ") != std::string::npos);
+      std::remove(file.c_str());
+    }
+    std::remove("./ordered_trials.clu");
+  }
+}

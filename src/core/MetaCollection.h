@@ -44,19 +44,6 @@ struct FlowCount {
     return *this;
   }
 
-  FlowCount& operator-=(double f)
-  {
-    flow -= f;
-    --count;
-    return *this;
-  }
-
-  void reset()
-  {
-    flow = 0.0;
-    count = 0;
-  }
-
   bool empty() const { return count == 0; }
   double flow = 0.0;
   unsigned int count = 0;
@@ -86,8 +73,6 @@ protected:
   }
 
 public:
-  unsigned int size() const { return static_cast<unsigned int>(m_metaToFlowCount.size()); }
-
   bool empty() const { return m_metaToFlowCount.empty(); }
 
   MetaToFlowCount::iterator begin() { return m_metaToFlowCount.begin(); }
@@ -170,12 +155,6 @@ public:
       metaCodelength -= infomath::plogp(flowCount.flow / total);
     }
     return total * metaCodelength;
-  }
-
-  void clear()
-  {
-    m_total.reset();
-    m_metaToFlowCount.clear();
   }
 };
 
