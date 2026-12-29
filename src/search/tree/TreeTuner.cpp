@@ -83,7 +83,7 @@ namespace {
     double tune()
     {
       addPhysicalNodes();
-      double gain = tuneLevel(0);
+      double gain = m_codelengthLeftOut + tuneLevel(0);
       m_physicalNodes.reset();
       for (int level = 1; level < topLevel(); ++level) {
         addLinks(level);
@@ -181,6 +181,8 @@ namespace {
         node.index = static_cast<unsigned int>(above);
         return;
       }
+      if (node.childDegree() == 1)
+        m_codelengthLeftOut += node.codelength;
       for (InfoNode& child : node)
         addModule(child, level - 1, above);
     }
@@ -506,6 +508,7 @@ namespace {
     PartitionSearch& m_search;
     PartitionTree& m_tree;
     IdVector<Level> m_levels; // The last one has the top modules
+    double m_codelengthLeftOut = 0.0; // Of the modules with a single module in them
     double m_useOfTopModules = 0.0; // The sum of their enter flow
 
     // The physical nodes in each leaf module, while state nodes are moved
