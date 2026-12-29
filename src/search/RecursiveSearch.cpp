@@ -15,6 +15,7 @@
 #include "../utils/Console.h"
 #include "../utils/FaultInjection.h"
 #include "../utils/Log.h"
+#include "../utils/ThreadConfig.h"
 
 #include <algorithm>
 #include <exception>
@@ -170,9 +171,9 @@ namespace {
 #pragma omp taskgroup
       spawnPartitionTasks(start.modules, order, start.level, records, 0);
     } else {
+      const bool startsWithThisThread = mayMakeTasks();
 #pragma omp parallel if (m_search.isWorthThreads())
-#pragma omp single
-      {
+      if (omp_get_thread_num() == (startsWithThisThread ? 0 : omp_get_num_threads() - 1)) {
         m_search.recordTeamSize(static_cast<unsigned int>(omp_get_num_threads()));
         spawnPartitionTasks(start.modules, order, start.level, records, 0);
       }
@@ -189,6 +190,7 @@ namespace {
   // Does nothing but spawn, as test/tsan.supp hides what ThreadSanitizer reports in here
   void RecursiveSearch::spawnPartitionTasks(const std::vector<InfoNode*>& modules, const std::vector<std::size_t>& order, unsigned int level, std::vector<ModuleRecord>& records, unsigned int minChildDegree) const noexcept
   {
+    const bool isShared = mayMakeTasks();
     for (const auto i : order) {
       // No exception may leave the task region, so search() throws after it
       if (m_search.isInterruptRequested())
@@ -196,7 +198,7 @@ namespace {
       InfoNode* module = modules[i];
       ModuleRecord* record = &records[i];
       // NOLINTNEXTLINE(bugprone-branch-clone) -- the branches differ by the task pragma
-      if (module->childDegree() < minChildDegree) {
+      if (!isShared || module->childDegree() < minChildDegree) {
         partitionModuleRecursively(*module, level, *record);
       } else {
 #ifdef _OPENMP

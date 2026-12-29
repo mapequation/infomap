@@ -251,6 +251,32 @@ TEST_CASE("requestInterrupt() aborts the run even when the handler returns false
   CHECK_THROWS_AS(im.run(), infomap::InterruptionError);
 }
 
+TEST_CASE("Runs work from threads that exit [fast][core][lifecycle][threads]")
+{
+  // As a web server does it. With LLVM's OpenMP, the runs after the first crashed or never ended.
+  const auto codelength = [](const std::string& flags) {
+    InfomapWrapper im("--silent --no-file-output --num-threads 4 --seed 3 " + flags);
+    // Rings of ten nodes in a ring
+    for (unsigned int node = 0; node < 2000; ++node) {
+      im.addLink(node, node / 10 * 10 + (node + 1) % 10);
+      im.addLink(node, node / 10 * 10 + (node + 3) % 10);
+      if (node % 10 == 0)
+        im.addLink(node, (node + 10) % 2000);
+    }
+    im.run();
+    return im.codelength();
+  };
+  for (const std::string flags : { "", "--num-trials 3 --parallel-trials" }) {
+    CAPTURE(flags);
+    const double expected = codelength(flags);
+    for (unsigned int i = 0; i < 20; ++i) {
+      double fromThread = 0.0;
+      std::thread([&] { fromThread = codelength(flags); }).join();
+      CHECK(fromThread == doctest::Approx(expected).epsilon(1e-12));
+    }
+  }
+}
+
 TEST_CASE("A handler that fires only inside the nested super-module run stops the run and unmutes logging [fast][core][lifecycle][crash]")
 {
   // Not --silent: findHierarchicalSuperModules sets Log silent only while the super

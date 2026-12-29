@@ -56,6 +56,12 @@ void noteThreadPoolStarted();
 // for them forever: Python's multiprocessing and R's mclapply() both fork.
 bool threadPoolLostInFork();
 
+// Whether the calling thread may make OpenMP tasks. With LLVM's OpenMP, once a thread that made
+// tasks has exited, the next tasks of the process crash or never end. The main thread and the
+// pool's own threads stay. A thread that a program starts for a run, as a web server does, may
+// not, so it leaves that to the pool and does its own part without tasks.
+bool mayMakeTasks();
+
 } // namespace infomap
 
 #endif // THREAD_CONFIG_H_
