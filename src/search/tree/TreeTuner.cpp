@@ -67,7 +67,7 @@ namespace {
    */
   class TreeTuner {
   public:
-    explicit TreeTuner(PartitionSearch& search) : m_search(search), m_tree(search.tree()), m_levels(m_tree.maxTreeDepth())
+    explicit TreeTuner(PartitionSearch& search) : m_search(search), m_tree(search.tree()), m_levels(static_cast<int>(m_tree.maxTreeDepth()))
     {
       addUnits();
       for (int level = 1; level <= topLevel(); ++level) {
@@ -98,7 +98,7 @@ namespace {
     {
       NodePaths paths;
       paths.reserve(m_tree.leafNodes().size());
-      std::vector<Groups> unitsOf(m_levels.size());
+      IdVector<Groups> unitsOf(m_levels.size());
       for (int level = 1; level <= topLevel(); ++level)
         unitsOf[level] = Groups(m_levels[level - 1].module, sizeOf(level));
       Path path;
@@ -481,7 +481,7 @@ namespace {
     // Result
     // ===================================================
 
-    void addPathsWithin(const std::vector<Groups>& unitsOf, int level, int module, Path& path, NodePaths& paths) const
+    void addPathsWithin(const IdVector<Groups>& unitsOf, int level, int module, Path& path, NodePaths& paths) const
     {
       const int numUnits = m_levels[level].units[module].numUnits;
       if (numUnits == 0)
