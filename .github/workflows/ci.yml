@@ -5,9 +5,10 @@ name: CI
 # and stays under the org's 20 concurrent jobs, so one PR does not queue behind
 # itself. The full tier runs every lane and adds macOS, oldrel, every Python,
 # the r-universe simulation and the cross-front-end differential check. It runs
-# on master every four hours when there is a new commit, on every release commit,
-# and on demand (workflow_dispatch). It used to run on every push to master: about
-# 25 jobs per merge, which held the runners that open PRs were waiting for.
+# on master after a merge, at most once every four hours (ci-master.yml starts it
+# with workflow_dispatch), on every release commit, and on demand. It used to run
+# on every push to master: about 25 jobs per merge, which held the runners that
+# open PRs were waiting for.
 # CI Summary is the required check on a PR.
 on:
   push:
@@ -16,7 +17,8 @@ on:
     # does. release.yml publishes only after this run (verify-master-ci).
     paths: [".release-please-manifest.json"]
   schedule:
-    - cron: "23 */4 * * *" # every four hours, off the full hour when GitHub is busiest
+    # The fallback for ci-master.yml: GitHub often starts this hours late.
+    - cron: "23 */4 * * *"
   pull_request:
   merge_group:
     types: [checks_requested]
@@ -508,13 +510,17 @@ jobs:
           echo "$results"
           echo "$results" | jq -e 'to_entries | all(.value.result == "success" or .value.result == "skipped")'
 
-  # Nobody watches a scheduled run, so a red one opens an issue. A job that never
-  # got a runner ends as cancelled or abandoned, not as a failure, and is left out:
-  # that is a shortage of macOS runners at GitHub (ci-auto-rerun.yml retries it).
+  # Nobody watches a run that a schedule or ci-master.yml started, so a red one
+  # opens an issue. A job that never got a runner ends as cancelled or abandoned,
+  # not as a failure, and is left out: that is a shortage of macOS runners at
+  # GitHub (ci-auto-rerun.yml retries it).
   report-failure:
     name: Report scheduled failure
     needs: [changes, pre-commit, linux-clang, tsan, native, python, notebooks, javascript, graphology, r, differential-frontends, docs, docker]
-    if: always() && github.event_name == 'schedule' && contains(needs.*.result, 'failure')
+    if: >-
+      always() && contains(needs.*.result, 'failure')
+      && (github.event_name == 'schedule'
+          || (github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

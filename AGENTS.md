@@ -145,9 +145,10 @@ Python 3.14, and R release, and only the lanes whose files it changes
 (`.github/filters.yml`). A change in `src/` does not run the Docker, docs and
 notebook lanes or R on Windows. The full tier runs every lane and adds macOS, R
 oldrel, the older Pythons, the r-universe simulation, and the differential check
-across front ends. It runs on master every four hours when there is a new commit,
-and on every release commit. A failure in a scheduled run opens an issue. To run
-it on a branch before merging, use `gh workflow run ci.yml --ref <branch>`.
+across front ends. It runs on master after a merge, at most once every four hours,
+and on every release commit. A failure in a run that nobody started by hand opens
+an issue. To run it on a branch before merging, use
+`gh workflow run ci.yml --ref <branch>`.
 
 Approximate local runtimes vary by machine and cache state:
 
