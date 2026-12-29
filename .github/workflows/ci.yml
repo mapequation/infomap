@@ -1,8 +1,9 @@
 name: CI
 
 # Two tiers. A pull request runs a fast subset (Linux and Windows, the newest
-# Python, R release) and stays under the org's 20 concurrent jobs, so one PR
-# does not queue behind itself. The full tier adds macOS, oldrel, every Python,
+# Python, R release) of the lanes whose files it changes (.github/filters.yml),
+# and stays under the org's 20 concurrent jobs, so one PR does not queue behind
+# itself. The full tier runs every lane and adds macOS, oldrel, every Python,
 # the r-universe simulation and the cross-front-end differential check. It runs
 # on master every four hours when there is a new commit, on every release commit,
 # and on demand (workflow_dispatch). It used to run on every push to master: about
@@ -46,8 +47,8 @@ jobs:
       pull-requests: read
       actions: read # look up earlier runs of the commit
     outputs:
-      # Run every lane, whatever paths changed.
-      all: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'schedule' && steps.verified.outputs.skip != 'true') }}
+      # The full tier: every lane, whatever paths changed.
+      all: ${{ github.event_name != 'pull_request' && steps.verified.outputs.skip != 'true' }}
       release-pr: ${{ steps.release-pr.outputs.skip }}
       policy: ${{ steps.filter.outputs.policy }}
       native: ${{ steps.filter.outputs.native }}
@@ -58,6 +59,7 @@ jobs:
       javascript: ${{ steps.filter.outputs.javascript }}
       graphology: ${{ steps.filter.outputs.graphology }}
       r: ${{ steps.filter.outputs.r }}
+      r-package: ${{ steps.filter.outputs.r-package }}
       docs: ${{ steps.filter.outputs.docs }}
       docker: ${{ steps.filter.outputs.docker }}
       notebooks: ${{ steps.filter.outputs.notebooks }}
@@ -109,10 +111,11 @@ jobs:
           echo "skip=true" >> "$GITHUB_OUTPUT"
           echo "::notice::Release Please's own pull request; running pre-commit only."
 
-      # A scheduled run has no base to compare with; it runs every lane or none.
+      # Only a pull request picks its lanes by path; every other run takes all of
+      # them or, on a commit that is already green, none.
       - name: Detect changed paths
         id: filter
-        if: github.event_name != 'schedule' && steps.verified.outputs.skip != 'true' && steps.release-pr.outputs.skip != 'true'
+        if: github.event_name == 'pull_request' && steps.release-pr.outputs.skip != 'true'
         uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v3.0.2
         with:
           filters: .github/filters.yml
@@ -287,7 +290,7 @@ jobs:
 
   notebooks:
     needs: changes
-    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.notebooks == 'true' || (github.event_name != 'pull_request' && needs.changes.outputs.python-core == 'true')
+    if: needs.changes.outputs.all == 'true' || needs.changes.outputs.notebooks == 'true'
     name: Tutorial notebook smoke tests
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -374,9 +377,11 @@ jobs:
     uses: ./.github/workflows/_r-package.yml
     with:
       run-tests: true
-      # PRs run R release on Linux and Windows; the full tier adds macOS,
-      # oldrel and the r-universe simulation.
+      # PRs run R release on Linux, and on Windows when the R package or its
+      # build changes; the full tier adds macOS, oldrel and the r-universe
+      # simulation.
       full-matrix: ${{ github.event_name != 'pull_request' }}
+      windows: ${{ needs.changes.outputs.all == 'true' || needs.changes.outputs.r-package == 'true' }}
       build-release-artifacts: false
 
   # The CLI, Python, R and JavaScript front ends on the same corpus, seed and
@@ -385,7 +390,7 @@ jobs:
   # keep macOS runners free; the full tier runs it.
   differential-frontends:
     needs: changes
-    if: needs.changes.outputs.all == 'true' || (github.event_name != 'pull_request' && needs.changes.outputs.differential == 'true')
+    if: needs.changes.outputs.all == 'true'
     name: Differential check across front ends
     runs-on: macos-15
     timeout-minutes: 60

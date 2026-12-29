@@ -136,8 +136,10 @@ configure-cpp-dev: ## Configure a clangd-friendly CMake dev build.
 # Clang only: GCC names and scopes several of the warnings differently.
 STRICT_WARNINGS_CXX ?= clang++
 
+# clang-tidy takes the files it is given one at a time, so each gets a process of
+# its own, $(JOBS) at once. xargs fails if any of them does, after all have run.
 tidy-native: configure-cpp-dev ## Run clang-tidy over C++ source files.
-	$(CLANG_TIDY) --quiet $(if $(CLANG_TIDY_WARNINGS_AS_ERRORS),--warnings-as-errors=$(CLANG_TIDY_WARNINGS_AS_ERRORS),) -p $(CMAKE_DEV_BUILD_DIR) $(SOURCES)
+	@printf '%s\n' $(SOURCES) | xargs -n 1 -P $(JOBS) $(CLANG_TIDY) --quiet $(if $(CLANG_TIDY_WARNINGS_AS_ERRORS),--warnings-as-errors='$(CLANG_TIDY_WARNINGS_AS_ERRORS)',) -p $(CMAKE_DEV_BUILD_DIR)
 
 test-cpp-strict-warnings: ## Fail on strict compiler warnings in the C++ sources.
 	@$(PYTHON) scripts/check_strict_warnings.py --cxx "$(STRICT_WARNINGS_CXX)"

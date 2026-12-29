@@ -33,6 +33,26 @@ _cmake_core: &cmake_core
   - "test/fixtures/**"
   - ".github/workflows/_native-build.yml"
 
+# The R package and what stages and checks it, without the C++ core.
+_r_package: &r_package
+  - "interfaces/swig/**"
+  - "interfaces/R/**"
+  - "examples/R/**"
+  - "scripts/generate_r_swig.py"
+  - "scripts/swig_outputs.py"
+  - "scripts/stage_r_package.py"
+  # The R CMD check driver mk/r.mk's test-r target executes: weakening it must
+  # run the R lane it gates.
+  - "scripts/r_check.R"
+  - ".github/actions/setup-swig/action.yml"
+  - ".github/actions/setup-ccache/action.yml"
+  - ".github/actions/apt-install/**"
+  - ".github/actions/setup-python-build/action.yml"
+  - ".github/actions/use-fast-apt-mirror/action.yml"
+  - ".github/workflows/ci.yml"
+  - ".github/workflows/_r-package.yml"
+  - ".github/filters.yml"
+
 policy:
   - *build_core
   - "interfaces/swig/**"
@@ -159,57 +179,53 @@ graphology:
 
 r:
   - *build_core
-  - "interfaces/swig/**"
-  - "interfaces/R/**"
-  - "examples/R/**"
-  - "scripts/generate_r_swig.py"
-  - "scripts/swig_outputs.py"
-  - "scripts/stage_r_package.py"
-  # The R CMD check driver mk/r.mk's test-r target executes: weakening it must
-  # run the R lane it gates.
-  - "scripts/r_check.R"
-  - ".github/actions/setup-swig/action.yml"
-  - ".github/actions/setup-ccache/action.yml"
-  - ".github/actions/apt-install/**"
-  - ".github/actions/setup-python-build/action.yml"
-  - ".github/actions/use-fast-apt-mirror/action.yml"
-  - ".github/workflows/ci.yml"
-  - ".github/workflows/_r-package.yml"
-  - ".github/filters.yml"
+  - *r_package
 
+# R on Windows. Deliberately NOT *build_core (no src/** or vendor/**): a core
+# change gets R on Linux and the native and Python builds on Windows in its pull
+# request, and R on Windows in the full tier.
+r-package:
+  - *r_package
+  - "Makefile"
+  - "mk/**"
+  - "scripts/build_config.py"
+
+# The site and what it is generated from: its sources, the docstrings and the
+# notebooks. Deliberately NOT *build_core, as for r-package.
 docs:
-  - *build_core
+  - "Makefile"
+  - "mk/**"
+  - "scripts/build_config.py"
   - ".github/workflows/ci.yml"
   - "README.rst"
   - "BUILD.md"
   - "RESULT_CHANGES.csv"
-  - "result-changes/**"
   - "pyproject.toml"
   - "setup.py"
   - "examples/notebooks/**"
   - "scripts/notebook_manifest.py"
-  - "interfaces/python/**"
+  - "interfaces/python/source/**"
+  - "interfaces/python/src/**"
   - ".github/actions/setup-python-build/action.yml"
   - ".github/filters.yml"
 
+# The images and the build files they run. Not the sources that go into them:
+# the native and python lanes build those.
 docker:
-  - *build_core
+  - "Makefile"
+  - "mk/**"
+  - "scripts/build_config.py"
   - ".github/workflows/ci.yml"
   - "docker/**"
   - "docker-compose.yml"
   - ".dockerignore"
   - "pyproject.toml"
   - "setup.py"
-  - "examples/notebooks/**"
-  - "interfaces/python/**"
-  - "README.rst"
   - ".github/filters.yml"
 
+# Not interfaces/python/**: the python lane tests the package, and the full tier
+# runs the notebooks against it.
 notebooks:
-  - "interfaces/python/**"
-  - "test/python/**"
-  - "RESULT_CHANGES.csv"
-  - "result-changes/**"
   - "examples/notebooks/**"
   - "scripts/notebook_manifest.py"
   - ".github/actions/setup-python-build/action.yml"

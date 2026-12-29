@@ -91,11 +91,11 @@ jobs:
           brew install libomp
           make ci-export-github-env >> "$GITHUB_ENV"
 
-      # Windows native CI uses MinGW g++ without ccache; the action no-ops there.
       - name: Set up ccache
         uses: ./.github/actions/setup-ccache
         with:
           key-prefix: native-${{ matrix.config.name }}
+          windows: "true"
 
       - name: Install Python test helpers
         run: python -m pip install --upgrade "jsonschema>=4.18" referencing
@@ -192,6 +192,7 @@ jobs:
         run: |
           make build-native OPENMP=0
           ./${{ matrix.config.binary }} --version
+          if command -v ccache >/dev/null 2>&1; then ccache -s || true; fi
         shell: bash
         env:
           CXX: ${{ matrix.config.compiler }}
