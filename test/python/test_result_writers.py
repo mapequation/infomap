@@ -117,6 +117,30 @@ def test_network_writers_match_legacy_infomap_writers(make_infomap, tmp_path):
     assert _data_lines(tmp_path / "net.states") == _data_lines(tmp_path / "im.states")
 
 
+def test_state_network_file_keeps_node_weights(tmp_path):
+    net = Network()
+    net.add_state_node(1, 1, name="a", teleportation_weight=0.5)
+    net.add_state_node(2, 1, teleportation_weight=0.25)
+    net.add_state_node(3, 2, teleportation_weight=0.25)
+    net.add_links([(1, 2), (2, 3), (3, 1), (1, 3)])
+    net.write_state_network(tmp_path / "weighted.net")
+
+    # A row holds no weights when the network has none
+    plain = Network()
+    plain.add_link(1, 2)
+    plain.write_state_network(tmp_path / "plain.net")
+    assert _data_lines(tmp_path / "plain.net")[1:3] == ["1 1", "2 2"]
+
+    # The flow model needs the weights: it refuses state nodes without them
+    options = {"flow_model": "precomputed", "no_infomap": True}
+    expected = net.run(**options)
+    result = Network.from_file(tmp_path / "weighted.net").run(**options)
+    assert result.codelength == pytest.approx(expected.codelength)
+    assert [node.flow for node in result.nodes(states=True)] == pytest.approx(
+        [node.flow for node in expected.nodes(states=True)]
+    )
+
+
 def test_result_writers_accept_path_objects(run_result, tmp_path):
     _, result = run_result
     target: Path = tmp_path / "pathlib.tree"

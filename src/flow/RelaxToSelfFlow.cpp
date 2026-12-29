@@ -150,11 +150,10 @@ namespace flow {
     double beta = 1.0 - config.teleportationProbability;
     if (!config.recordedTeleportation) {
       // Take one last step without teleportation
-      sumNodeRank = 1.0 - danglingRank;
+      sumNodeRank = flowOfLastStep(danglingRank);
       data.nodeFlow.assign(data.numNodes, 0.0);
       step.addStep(1.0, nextFlow, data.nodeFlow);
-      if (sumNodeRank > 0.0)
-        normalize(data.nodeFlow, sumNodeRank);
+      normalize(data.nodeFlow, sumNodeRank);
       beta = 1.0;
     }
 

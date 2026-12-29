@@ -148,7 +148,7 @@ follows the weighted, directed links.
 The construction above is the states-format reference example, so it comes
 bundled. {func}`infomap.datasets.states` returns it as a ready-to-run
 {class}`~infomap.Network`, loaded from the same `.net` file that documents
-the `*States` format (each state declared as `state_id physical_id [name]`,
+the `*States` format (each state declared as `state_id physical_id [name] [weight]`,
 with `*Links` connecting state ids). Running it reproduces the partition
 above exactly:
 

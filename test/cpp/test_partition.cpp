@@ -1162,6 +1162,41 @@ TEST_CASE("The non-trivial top-module count describes the tree after the prune (
   CHECK(im.numNonTrivialTopModules() == numNonTrivial);
 }
 
+TEST_CASE("The non-trivial top-module count describes the tree of the best trial [fast][core][partition][tree]")
+{
+  // The count was the one that the search took last, before it put back the best tree
+  const auto count = [](const InfomapWrapper& im) {
+    unsigned int numNonTrivial = 0;
+    for (const auto& module : im.root()) {
+      if (module.childDegree() > 1)
+        ++numNonTrivial;
+    }
+    return im.numTopModules() == 1 ? 0 : numNonTrivial;
+  };
+
+  SUBCASE("one trial")
+  {
+    InfomapWrapper im("--seed 1 --silent --no-file-output --directed");
+    const std::vector<std::pair<unsigned int, unsigned int>> links { { 0, 3 }, { 4, 7 }, { 5, 7 }, { 6, 7 }, { 9, 11 }, { 10, 11 }, { 12, 13 }, { 13, 15 }, { 13, 0 }, { 7, 14 }, { 15, 7 }, { 11, 7 }, { 7, 14 } };
+    for (const auto& link : links)
+      im.addLink(link.first, link.second);
+    im.run();
+    CHECK(count(im) == 3);
+    CHECK(im.numNonTrivialTopModules() == 3);
+  }
+  SUBCASE("several trials that find a single module")
+  {
+    InfomapWrapper im("--seed 1 --silent --no-file-output --num-trials 3");
+    im.addLink(1, 2);
+    im.addLink(2, 3);
+    im.addLink(3, 1);
+    im.run();
+    REQUIRE(im.numTopModules() == 1);
+    CHECK(im.numNonTrivialTopModules() == 0);
+    CHECK_FALSE(im.haveNonTrivialModules());
+  }
+}
+
 TEST_CASE("Fast hierarchical search on a state network reports the codelength of the tree it returns (#1262) [fast][core][partition][tree]")
 {
   // -F made the fine-tuned sub modules with the flow data only, not the physical nodes the
@@ -1281,6 +1316,20 @@ TEST_CASE("Regularized multilayer one-module fallback reports the codelength of 
 #endif
 
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+TEST_CASE("Regularized multilayer refuses meta data [fast][core][partition][regularized]")
+{
+  // The meta-data objective does not count the teleportation within the layers, so a tree read
+  // back with another codelength
+  const auto run = [](const std::string& flags) {
+    InfomapWrapper im(infomap::test::defaultFlags("--regularized " + flags));
+    im.readInputData(infomap::test::repoPath("examples/networks/multilayer_intra.net"));
+    im.addMetaData(1, 1);
+    im.run();
+  };
+  CHECK_THROWS_AS(run(""), infomap::InfomapError);
+  CHECK_NOTHROW(run("--columnar"));
+}
+
 TEST_CASE("Regularized multilayer: a module holding every node has no exit flow (#1287) [fast][core][partition][regularized]")
 {
   // The flow calculator's leaf enter and exit flow counted the inter-layer self-links,

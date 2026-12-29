@@ -117,8 +117,7 @@ void Network::postProcessInputData()
     // The physical nodes now mirror the state nodes 1:1, and nothing reads
     // m_physNodes' contents past this point (only numPhysicalNodes(), which is
     // backed by a counter). Release it to cut the build peak.
-    m_physNodes.clear();
-    m_knownPhysIds.clear();
+    releasePhysicalNodes();
   }
   m_source = sourceBefore;
 }
@@ -158,6 +157,7 @@ void Network::generateStateNetworkFromMultilayer()
     // directed one. The others keep the links within the layers as given.
     m_input.isDirected = true;
   }
+  m_input.isExpanded = true;
   m_isExpanding = true;
   const auto endExpansion = [&] {
     m_isExpanding = false;
@@ -352,13 +352,12 @@ void Network::addMetaData(unsigned int nodeId, int meta)
 
 void Network::addMetaData(unsigned int nodeId, const std::vector<int>& metaData)
 {
-  m_source.addOther();
-  m_metaData[nodeId] = metaData;
-  if (m_numMetaDataColumns == 0) {
-    m_numMetaDataColumns = static_cast<unsigned int>(metaData.size());
-  } else if (metaData.size() != m_numMetaDataColumns) {
+  if (m_numMetaDataColumns != 0 && metaData.size() != m_numMetaDataColumns) {
     throw std::runtime_error(fmt::format(FMT_STRING("Must have same number of dimensions in meta data, error trying to add meta data '{}' on node {}."), text::stringify(metaData, ","), nodeId));
   }
+  m_source.addOther();
+  m_numMetaDataColumns = static_cast<unsigned int>(metaData.size());
+  m_metaData[nodeId] = metaData;
 }
 
 } // namespace infomap

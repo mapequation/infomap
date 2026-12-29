@@ -119,7 +119,7 @@ InfomapClass <- R6::R6Class(
               .node_row(
                 id_str,
                 name = as.character(attr[[1]]),
-                teleportation_weight = attr[[2]]
+                teleportation_weight = if (length(attr) > 1L) attr[[2]]
               )
             } else {
               .node_row(id_str, name = as.character(attr))

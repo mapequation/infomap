@@ -197,7 +197,7 @@ MUTANTS = [
     Mutant(
         "F4",
         FLOW_DIRECTED,
-        "        sumNodeRank = 1.0 - danglingRank;\n        data.nodeFlow.assign(data.numNodes, 0.0);",
+        "        sumNodeRank = flowOfLastStep(danglingRank);\n        data.nodeFlow.assign(data.numNodes, 0.0);",
         "        sumNodeRank = 1.0;\n        data.nodeFlow.assign(data.numNodes, 0.0);",
         "unrecorded teleportation: do not renormalize the last step",
     ),

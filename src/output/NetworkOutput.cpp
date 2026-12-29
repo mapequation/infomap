@@ -14,6 +14,7 @@
 #include "../version.h"
 #include "../network/Network.h"
 
+#include <algorithm>
 #include <stdexcept>
 
 namespace infomap {
@@ -44,15 +45,21 @@ void writeStateNetwork(const Network& network, const std::string& filename)
       outFile << name.first << " \"" << name.second << "\"\n";
   }
 
+  const auto& nodes = network.nodes();
+  // Only when they say something, as most networks have no node weights
+  const bool writesWeights = network.haveStateNodeWeights() || std::any_of(nodes.begin(), nodes.end(), [](const auto& node) { return node.second.weight != 1.0; });
+
   outFile << "*States\n";
-  outFile << "# stateId physicalId\n";
+  outFile << (writesWeights ? "# stateId physicalId [name] weight\n" : "# stateId physicalId\n");
   RowBuffer rows(outFile);
-  for (const auto& nodeIt : network.nodes()) {
+  for (const auto& nodeIt : nodes) {
     const auto& node = nodeIt.second;
     rows << node.id << " " << node.physicalId;
     // Optional name
     if (!node.name.empty())
       rows << " \"" << node.name.str() << "\"";
+    if (writesWeights)
+      rows << " " << node.weight;
     rows << "\n";
   }
 

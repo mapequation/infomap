@@ -52,7 +52,7 @@ namespace {
         : "the network does not have several layers";
     const std::string byPrior = "the prior network of --regularized sets the links between layers";
 
-    if (!severalLayers)
+    if (!severalLayers || !network.isExpandedFromLayers())
       warnIfGiven(config, "multilayer-relax-to-self", notRelaxed);
 
     if (!severalLayers || !simulated) {

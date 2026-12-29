@@ -55,6 +55,10 @@ node_cases <- list(
       1:3,
       c(1, 2, 1)
     )
+  ),
+  named_mapping_without_weight = list(
+    input = list("1" = list("a"), "2" = list("b", 2)),
+    expected = .expected_nodes(c("1" = "a", "2" = "b"), 1:2, c(1, 2))
   )
 )
 

@@ -28,6 +28,10 @@ std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addStateNode(cons
   if (m_links.isBuilt() && m_nodes.find(node.id) == m_nodes.end()) {
     m_links.reopen();
   }
+  // Also before the node is added: to walk the nodes can move them, and ret with them.
+  if (m_physNodesAreReleased && m_nodes.find(node.id) == m_nodes.end()) {
+    restorePhysicalNodes();
+  }
   auto ret = m_nodes.emplace(node.id, node);
   if (ret.second) {
     m_knownNodeIds.insert(node.id, m_nodes.size());
@@ -127,6 +131,9 @@ std::pair<StateNetwork::NodeMap::iterator, bool> StateNetwork::addNode(unsigned 
 StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId)
 {
   m_source.addOther();
+  if (m_physNodesAreReleased) {
+    restorePhysicalNodes();
+  }
   auto result = m_physNodes.emplace(physId, PhysNode(physId));
   if (result.second) {
     ++m_numPhysicalNodesFound; // count uniques so numPhysicalNodes() survives a freed map
@@ -135,6 +142,24 @@ StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId)
   auto& physNode = result.first->second;
   physNode.physId = physId;
   return physNode;
+}
+
+void StateNetwork::releasePhysicalNodes()
+{
+  m_physNodes.clear();
+  m_knownPhysIds.clear();
+  m_physNodesAreReleased = true;
+}
+
+void StateNetwork::restorePhysicalNodes()
+{
+  for (const auto& it : m_nodes) {
+    const auto physId = it.second.physicalId;
+    m_physNodes.emplace(physId, PhysNode(physId));
+    m_knownPhysIds.insert(physId, m_physNodes.size());
+  }
+  m_numPhysicalNodesFound = static_cast<unsigned int>(m_physNodes.size());
+  m_physNodesAreReleased = false;
 }
 
 StateNetwork::PhysNode& StateNetwork::addPhysicalNode(unsigned int physId, double weight)
@@ -232,6 +257,7 @@ void StateNetwork::clear()
   m_flowConvergence = FlowConvergence();
   m_nodeMarkovTimes.clear();
   m_numPhysicalNodesFound = 0;
+  m_physNodesAreReleased = false;
   m_bipartiteStartId = 0;
   m_layers.clear();
 }

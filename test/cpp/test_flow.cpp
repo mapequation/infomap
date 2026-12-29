@@ -2802,6 +2802,26 @@ TEST_CASE("Node weights as flow do not hide a walk without flow [fast][core][flo
   }
 }
 
+TEST_CASE("Node weights as flow do not hide a walk that never comes to a link [fast][core][flow]")
+{
+  // Teleportation to nodes never comes to node 3, the only one with an out-link. The link flow was
+  // divided by zero, and the run ended with exit code 0, a codelength of 0 or the largest double,
+  // and in the latter case no output.
+  InfomapWrapper im(infomap::test::defaultFlags("-N 1 --seed 7 --directed --to-nodes --use-node-weights-as-flow"));
+  im.addNode(1, 1.0);
+  im.addNode(2, 1.0);
+  im.addNode(3, 0.0);
+  im.addLink(3, 1);
+
+  try {
+    im.run();
+    FAIL("expected the walk without flow to be rejected");
+  } catch (const infomap::InfomapError& e) {
+    CHECK(e.code() == infomap::ExitCode::InputError);
+    CHECK(std::string(e.what()).find("Degenerate flow") != std::string::npos);
+  }
+}
+
 TEST_CASE("Node weights as flow do not hide a walk without flow on a link-free network [fast][core][flow]")
 {
   // Recorded teleportation to links has no link to land on, so no node is entered, but the

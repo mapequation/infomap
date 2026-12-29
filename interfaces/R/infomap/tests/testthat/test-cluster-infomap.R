@@ -134,6 +134,10 @@ test_that("cluster_infomap supports igraph-style edge weight alias", {
   expect_s3_class(vector_result, "infomap_result")
   expect_equal(result$num_links, 3L)
   expect_equal(vector_result$num_links, 3L)
+
+  single_edge <- igraph::make_graph(c(1, 2), directed = FALSE)
+  single_result <- cluster_infomap(single_edge, e.weights = 2, silent = TRUE)
+  expect_equal(single_result$num_links, 1L)
 })
 
 test_that("cluster_infomap rejects conflicting or unsupported igraph-style aliases", {
