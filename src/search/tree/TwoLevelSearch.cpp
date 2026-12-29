@@ -11,7 +11,6 @@
 #include "MetaDataEncodingSearch.h"
 #include "../SearchInvariants.h"
 #include "../SearchLog.h"
-#include "../../objective/BipartiteMapEquation.h"
 #include "../../utils/Console.h"
 #include "../../utils/Log.h"
 #include "../../utils/format.h"
@@ -39,9 +38,8 @@ void TwoLevelSearch::run()
   }
   if (m_config.multilayerLayerwiseStart && m_tree.ownsVirtualLeafEdges() && !m_tree.haveModules())
     findTopModulesWithinLayers();
-  auto* const bipartiteObjective = dynamic_cast<BipartiteMapEquation*>(&m_tree.objective());
-  if (bipartiteObjective != nullptr && !m_tree.haveModules())
-    findTopModulesWithoutNodeTypes(*bipartiteObjective);
+  if (m_tree.objective().startsSimplified() && !m_tree.haveModules())
+    findTopModulesSimplified();
   findTopModulesRepeatedly(m_config.levelAggregationLimit);
   progress.addStep(m_tree.getOneLevelCodelength(), m_search.getCodelength());
   progress.update(FMT_STRING("codelength {} · {} modules"), logText(m_search.getCodelength()), m_tree.numTopModules());
@@ -294,15 +292,16 @@ void TwoLevelSearch::findTopModulesWithinLayers()
   checkInvariants(m_tree, "the search within the layers");
 }
 
-// The first part of a search with the bipartite map equation: find modules as
-// findTopModulesRepeatedly() does, but with the standard map equation. If that finds one module
-// only, the search starts from the single nodes after all, as the memory calls for smaller ones.
-void TwoLevelSearch::findTopModulesWithoutNodeTypes(BipartiteMapEquation& objective)
+// The first part of a search with an objective that starts simplified: find modules as
+// findTopModulesRepeatedly() does, but for the simpler objective. If that finds one module only,
+// the search starts from the single nodes after all, as the full objective can call for smaller ones.
+void TwoLevelSearch::findTopModulesSimplified()
 {
-  objective.forgetNodeTypes(m_tree.root());
+  MapEquationBase& objective = m_tree.objective();
+  objective.startSimplified(m_tree.root());
   findTopModulesRepeatedly(m_config.levelAggregationLimit);
-  objective.recallNodeTypes();
-  Console::detail(1, 2, "without node types: {} modules", m_tree.numTopModules());
+  objective.endSimplified();
+  Console::detail(1, 2, "with the simplified objective: {} modules", m_tree.numTopModules());
 
   const bool foundModules = m_tree.numTopModules() > 1;
   if (foundModules)
@@ -310,7 +309,7 @@ void TwoLevelSearch::findTopModulesWithoutNodeTypes(BipartiteMapEquation& object
   m_tree.root().removeModulesOf(m_tree.leafNodes());
   if (foundModules)
     m_search.consolidateModules(false);
-  checkInvariants(m_tree, "the search without node types");
+  checkInvariants(m_tree, "the search with the simplified objective");
 }
 
 void TwoLevelSearch::moveLeafNodesToTopModules()

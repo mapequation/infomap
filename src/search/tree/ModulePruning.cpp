@@ -9,8 +9,8 @@
 
 #include "ModulePruning.h"
 #include "../PartitionTree.h"
+#include "../PreferredLevels.h"
 #include "../SearchLog.h"
-#include "../SubPartition.h"
 #include "../../utils/Console.h"
 
 #include <algorithm>

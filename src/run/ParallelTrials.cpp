@@ -35,7 +35,7 @@ struct RunSession::TrialWorker {
   TrialWorker(const Config& config, RunControl& control) : search(config, control) {}
 
   PartitionSearch search;
-  std::unique_ptr<ColumnarSearch> columnar;
+  std::unique_ptr<TrialSearch> trialSearch;
   bool haveLeafNetwork = false;
 };
 
@@ -80,7 +80,7 @@ RunResult RunSession::runParallelTrials()
   const unsigned int numTrials = m_config.numTrials;
   RunResult result;
   result.trials.resize(numTrials);
-  BestOfTrials best(result, m_columnar.get(), true);
+  BestOfTrials best(result, true);
   FirstError firstError;
   m_record.codelengths.clear();
 
@@ -131,23 +131,19 @@ std::unique_ptr<RunSession::TrialWorker> RunSession::makeTrialWorker() const
   // It keeps the number of trials, which is in the names of the files it writes
   auto config = m_config;
   config.parallelTrials = false;
-  // Of the columnar search it changes the result, and not only the number of threads. There is one
-  // thread for it here.
-  config.innerParallelization = m_config.innerParallelization && m_columnar;
+  // There is one thread for the search here
+  config.innerParallelization = m_config.innerParallelization && m_engine->innerParallelizationChangesSearch();
 
   auto worker = std::make_unique<TrialWorker>(config, m_control);
   worker->search.tree().setFlowSumsToOne(m_flowSumsToOne);
-#if INFOMAP_FEATURE_METADATA_ENCODING
-  worker->search.tree().setMetaDataEncodingFlow(m_search.tree().metaDataEncodingFlow());
-#endif
-  if (m_columnar)
-    worker->columnar = m_columnar->makeSearch(worker->search);
+  worker->trialSearch = m_engine->makeTrialSearch(worker->search);
   return worker;
 }
 
 void RunSession::runParallelTrial(TrialWorker& worker, unsigned int trialIndex, RunResult& result, BestOfTrials& best)
 {
   PartitionSearch& search = worker.search;
+  TrialSearch& trialSearch = *worker.trialSearch;
   seedTrial(search, trialIndex);
   int threadNumber = 0;
 #ifdef _OPENMP
@@ -158,20 +154,20 @@ void RunSession::runParallelTrial(TrialWorker& worker, unsigned int trialIndex, 
   if (worker.haveLeafNetwork) {
     search.reset();
   } else {
-    search.initNetwork(m_network, m_columnar ? m_columnar->leafLevel() : nullptr);
+    search.initNetwork(m_network, m_engine->leafLevel());
     worker.haveLeafNetwork = true;
   }
   initTrialPartition(search);
-  searchPartition(search, worker.columnar.get(), trialIndex);
-  const auto trial = finishTrial(search, worker.columnar.get(), trialIndex);
-  auto tree = best.mayNeedTree(trial) ? leafPaths(search.tree()) : NodePaths();
+  searchPartition(search, trialSearch, trialIndex);
+  const auto trial = finishTrial(search, trialSearch, trialIndex);
+  auto tree = best.mayNeedTree(trial, trialSearch) ? leafPaths(search.tree()) : NodePaths();
   // Each trial writes only its own place
   result.trials[trialIndex] = { trialSeed(trialIndex), trial.codelength, search.tree().numTopModules(), static_cast<unsigned int>(trial.levels.size()), threadNumber, timer.getElapsedTimeInSec() };
 
   if (m_config.printAllTrials)
     writeParallelTrial(search.tree(), trialIndex);
 
-  best.add(trial, search.tree(), std::move(tree));
+  best.add(trial, trialSearch, search.tree(), std::move(tree));
 }
 
 void RunSession::writeParallelTrial(PartitionTree& partition, unsigned int trialIndex)

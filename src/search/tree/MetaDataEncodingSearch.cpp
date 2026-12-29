@@ -221,18 +221,12 @@ std::vector<unsigned int> MetaDataEncodingSearch::topModuleOfLeafNodes() const
   return parentOfLeafNodes(m_tree);
 }
 
-std::vector<unsigned int> searchModulesWithoutMetaData(Network& network, const Config& config, RunControl& control)
+std::vector<unsigned int> searchModulesWithoutMetaData(const PartitionSearch& search, const Network& network)
 {
-  Config plainConfig = config;
-  plainConfig.metaDataEncoding = false;
-  plainConfig.metaDataFile.clear();
-  plainConfig.twoLevel = true;
-
   const Log::ScopedMute mute;
-  PartitionSearch plain(plainConfig, control);
-  plain.initNetworkWithoutMetaData(network);
-  plain.run();
-  return parentOfLeafNodes(plain.tree());
+  const auto plain = search.makeSearchWithoutMetaData(network);
+  plain->run();
+  return parentOfLeafNodes(plain->tree());
 }
 
 void splitSubModulesByCell(const PartitionTree& tree, std::vector<unsigned int>& subModuleOfEachLeaf)

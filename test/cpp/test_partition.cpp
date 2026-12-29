@@ -2046,7 +2046,7 @@ TEST_CASE("InfoNode takes over the children of other modules in order and is ren
   root.addChild(NodePtr(neighbour));
   kept->addOutEdge(*neighbour, 0.5);
   kept->codelength = 2.0;
-  kept->physicalNodes.emplace_back(1, 0.1);
+  kept->objectiveData.physicalNodes.emplace_back(1, 0.1);
   kept->ensureExtras().stateNodes.push_back(3);
 
   kept->appendChildrenOf(*after);
@@ -2074,11 +2074,41 @@ TEST_CASE("InfoNode takes over the children of other modules in order and is ren
   CHECK(kept->codelength == 0.0);
   CHECK(kept->outDegree() == 0);
   CHECK(neighbour->inDegree() == 0);
-  CHECK(kept->physicalNodes.empty());
+  CHECK(kept->objectiveData.physicalNodes.empty());
   CHECK(kept->stateNodes().empty());
   CHECK(childStateIds(*kept) == std::vector<unsigned int> { 1, 2, 3, 4, 5, 6 });
   CHECK(kept->parent() == &root);
   CHECK(kept->next() == neighbour);
+}
+
+TEST_CASE("InfoNode copies all that an objective keeps of a node and nothing else [fast][core][partition][tree]")
+{
+  InfoNode source(infomap::FlowData(0.5), 1);
+  source.objectiveData.physicalNodes.emplace_back(2, 0.25);
+  source.ensureExtras().metaData = { 3 };
+  source.ensureExtras().layerTeleFlowData.emplace_back(4, 0.125, 0.5);
+  source.ensureMetaCollection().add(3, 0.5);
+  source.ensureExtras().stateNodes.push_back(5);
+
+  InfoNode copy({}, 6);
+  copy.copyObjectiveData(source);
+  CHECK(copy.stateId == 6);
+  CHECK(copy.data.flow == 0.0);
+  CHECK(copy.stateNodes().empty());
+  REQUIRE(copy.numPhysicalNodes() == 1);
+  CHECK(copy.objectiveData.physicalNodes[0].physNodeIndex == 2);
+  CHECK(copy.metaData() == std::vector<int> { 3 });
+  REQUIRE(copy.layerTeleFlowData().size() == 1);
+  CHECK(copy.layerTeleFlowData()[0].layerId == 4);
+  REQUIRE(copy.hasMetaCollection());
+  // A collection of its own, and not the one of the source
+  CHECK(&copy.metaCollection() != &source.metaCollection());
+
+  copy.copyObjectiveData(InfoNode());
+  CHECK(copy.numPhysicalNodes() == 0);
+  CHECK(copy.metaData().empty());
+  CHECK(copy.layerTeleFlowData().empty());
+  CHECK_FALSE(copy.hasMetaCollection());
 }
 
 TEST_CASE("InfoNode liftChildrenIntoParent handles first, last and only children [fast][core][partition][tree][ownership]")

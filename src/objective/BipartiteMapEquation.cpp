@@ -9,6 +9,8 @@
 
 #include "BipartiteMapEquation.h"
 #include "../core/InfoNode.h"
+#include "../network/StateNetwork.h"
+#include "../utils/InfomapError.h"
 
 #include <algorithm>
 #include <numeric>
@@ -59,15 +61,36 @@ double BipartiteMapEquation::plogpOfEnterFlow(const FlowData& module) const { re
 // Init
 // ===================================================
 
-void BipartiteMapEquation::setDifferences(FlowData& node, bool isOnLeftSide, double flippingRate)
+void BipartiteMapEquation::checkSupported(const Config& config) const
 {
-  const double difference = isOnLeftSide ? 1 - 2 * flippingRate : 2 * flippingRate - 1;
-  flowDifference(node) = difference * node.flow;
-  enterDifference(node) = difference * node.enterFlow;
+  if (config.haveMetaData() || config.haveMemory() || config.isMultilayerNetwork() || !config.isUndirectedClustering())
+    throw InfomapError(ExitCode::InvalidArguments, "--bipartite-map-equation requires undirected flow on a first-order network without meta data");
+  if (config.columnarSearch)
+    throw InfomapError(ExitCode::InvalidArguments, "--bipartite-map-equation cannot be combined with the columnar search");
 }
 
-void BipartiteMapEquation::useEnterDifferencesAsFlowDifferences(InfoNode& root)
+void BipartiteMapEquation::init(const Config& config)
 {
+  Base::init(config);
+  m_flippingRate = config.nodeTypeFlippingRate;
+}
+
+void BipartiteMapEquation::initLeafNodes(InfoNode& root, const StateNetwork& network)
+{
+  double sumFlowDifference = 0.0;
+  for (InfoNode& node : root) {
+    const bool isOnLeftSide = node.physicalId < network.bipartiteStartId();
+    const double difference = isOnLeftSide ? 1 - 2 * m_flippingRate : 2 * m_flippingRate - 1;
+    flowDifference(node.data) = difference * node.data.flow;
+    enterDifference(node.data) = difference * node.data.enterFlow;
+    sumFlowDifference += flowDifference(node.data);
+  }
+  flowDifference(root.data) = sumFlowDifference;
+}
+
+void BipartiteMapEquation::useModulesAsNodes(InfoNode& root) const
+{
+  Base::useModulesAsNodes(root);
   double sum = 0.0;
   for (InfoNode& module : root) {
     flowDifference(module.data) = enterDifference(module.data);
@@ -76,7 +99,7 @@ void BipartiteMapEquation::useEnterDifferencesAsFlowDifferences(InfoNode& root)
   flowDifference(root.data) = sum;
 }
 
-void BipartiteMapEquation::forgetNodeTypes(InfoNode& root)
+void BipartiteMapEquation::startSimplified(InfoNode& root)
 {
   m_nodeTermWithMemory = nodeFlow_log_nodeFlow;
   m_exitTermWithMemory = exitNetworkFlow_log_exitNetworkFlow;
@@ -84,7 +107,7 @@ void BipartiteMapEquation::forgetNodeTypes(InfoNode& root)
   initNetwork(root);
 }
 
-void BipartiteMapEquation::recallNodeTypes()
+void BipartiteMapEquation::endSimplified()
 {
   m_remembersNodeTypes = true;
   nodeFlow_log_nodeFlow = m_nodeTermWithMemory;

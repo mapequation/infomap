@@ -13,7 +13,6 @@
 #include "../flow/MetaDataEncodingFlow.h"
 #include "../network/LinkStatistics.h"
 #include "../network/Network.h"
-#include "../objective/BipartiteMapEquation.h"
 #include "../utils/Console.h"
 #include "../utils/infomath.h"
 
@@ -94,25 +93,8 @@ namespace {
   // factored form, instead of storing one for every link that form stands for
   bool canUseVirtualLeafEdges(const Config& config, const Network& network)
   {
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-    // The lossy map equation reads the stored edges of the leaf nodes
-    if (config.lossy)
-      return false;
-#endif
     // Variable Markov time scales single edges, and several threads cannot share the scratch space
     return network.haveImplicitLinks() && !config.variableMarkovTime && !config.innerParallelization && VirtualLeafEdges::supports(network);
-  }
-
-  bool canUseLeafLevelEdges(const Config& config, const std::vector<InfoNode*>& leafNodes)
-  {
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-    // The lossy map equation reads the stored edges of the leaf nodes
-    if (config.lossy)
-      return false;
-#else
-    static_cast<void>(config);
-#endif
-    return LeafLevelEdges::supports(leafNodes);
   }
 
   void addLeafEdges(ModuleTree& tree, const Network& network, const LinkStatistics& links)
@@ -152,17 +134,12 @@ namespace {
     forEachLink([&](unsigned int source, unsigned int target, double linkFlow) { leafs[source]->addOutEdge(*leafs[target], linkFlow); });
   }
 
-  // What the node sends and receives beyond its links is kept per group of nodes, in the
-  // records that hold the teleportation to each layer of regularized multilayer flow
+  // The node has the flow of the steps that are coded there, in place of its visit rate
   void setCodedFlow(InfoNode& node, const MetaDataEncodingFlow& flow, unsigned int nodeIndex)
   {
     node.data.flow = flow.codedFlow[nodeIndex];
     node.data.enterFlow = flow.enterFlow[nodeIndex];
     node.data.exitFlow = flow.exitFlow[nodeIndex];
-    auto& groups = node.ensureExtras().layerTeleFlowData;
-    groups.reserve(flow.groupOffsets[nodeIndex + 1] - flow.groupOffsets[nodeIndex]);
-    for (unsigned int k = flow.groupOffsets[nodeIndex]; k < flow.groupOffsets[nodeIndex + 1]; ++k)
-      groups.emplace_back(flow.groupData[k].group, flow.groupData[k].flow, flow.groupData[k].weight);
   }
 #endif
 
@@ -277,11 +254,11 @@ void PartitionTree::makeLeafNodes(const Network& network, std::shared_ptr<const 
     return;
   }
 #endif
-  if (leafLevel != nullptr && canUseLeafLevelEdges(m_config, leafNodes())) {
+  if (leafLevel != nullptr && !objective().readsLeafEdges() && LeafLevelEdges::supports(leafNodes())) {
     m_tree.useLeafLevelEdges(std::move(leafLevel));
     return;
   }
-  if (canUseVirtualLeafEdges(m_config, network)) {
+  if (!objective().readsLeafEdges() && canUseVirtualLeafEdges(m_config, network)) {
     Console::detail(1, "reading the links between state nodes from their factored form");
     m_tree.useVirtualLeafEdges(network.sharedImplicitLinks(), m_config.markovTime);
     m_virtualLeafEdges = m_tree.virtualLeafEdges();
@@ -305,17 +282,11 @@ void PartitionTree::addNodes(const Network& network)
     node.data.teleportFlow = networkNode.teleportsWithinLayer ? 0.0 : networkNode.teleFlow;
     node.data.exitFlow = networkNode.exitFlow;
     node.data.enterFlow = networkNode.enterFlow;
-    if (m_config.usesBipartiteMapEquation())
-      BipartiteMapEquation::setDifferences(node.data, networkNode.physicalId < network.bipartiteStartId(), m_config.nodeTypeFlippingRate);
     // The tree has no self-links, so a node whose only out-link is one has no out-edges there,
     // but the flow calculation did not take it for dangling
     node.dangling = network.isDangling(network.indexOfId(networkNode.id));
     if (haveLayerTeleportFlow)
       node.ensureExtras().layerTeleFlowData.emplace_back(networkNode.layerId, networkNode.teleFlow, networkNode.teleportWeight);
-    if (m_config.haveMetaData()) {
-      const auto meta = network.metaData().find(networkNode.id);
-      node.ensureExtras().metaData = meta != network.metaData().end() ? meta->second : std::vector<int>(m_config.numMetaDataDimensions, -1);
-    }
 #if INFOMAP_FEATURE_METADATA_ENCODING
     if (m_config.metaDataEncoding)
       setCodedFlow(node, *m_metaDataEncodingFlow, m_tree.numLeafNodes() - 1);
@@ -333,10 +304,6 @@ void PartitionTree::makeLeafNodes(InfoNode& parent, bool onlyLinkedNodes)
 {
   root().setOwner(parent);
   root().data = parent.data;
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-  root().lossyEntropy = parent.lossyEntropy;
-  root().lossyFlowLogFlow = parent.lossyFlowLogFlow;
-#endif
 
   const CloneIndices cloneIndices(parent, onlyLinkedNodes ? listLinkedChildren(*this, parent) : std::vector<bool>());
   const InnerLinks links = findInnerLinks(*this, parent, cloneIndices);

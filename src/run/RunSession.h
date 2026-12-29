@@ -10,9 +10,9 @@
 #ifndef RUN_SESSION_H_
 #define RUN_SESSION_H_
 
-#include "ColumnarRun.h"
 #include "RunResult.h"
 #include "RunThreads.h"
+#include "SearchEngine.h"
 #include "../output/OutputArtifacts.h"
 #include "../output/OutputPreflight.h"
 #include "../output/PartitionResult.h"
@@ -29,7 +29,6 @@
 namespace infomap {
 
 class BestOfTrials;
-struct FinishedTrial;
 
 // One run: it prepares the network and its flow, runs the trials, leaves the search with the best
 // solution and tells about it.
@@ -60,12 +59,7 @@ private:
   void classifyNetwork();
   void useDirectedFlow();
   void calculateFlow();
-#if INFOMAP_FEATURE_METADATA_ENCODING
-  // With --meta-data-encoding: the flow of the steps that are coded, for the search to read in
-  // the place of the flow of the walk
-  void calculateMetaDataEncodingFlow();
-#endif
-  void initLeafNetwork(std::shared_ptr<const ColumnarLevel> leafLevel);
+  void initLeafNetwork();
   void writeNetwork(OutputPhase phase, const char* timerName);
 
   // The trials read the nodes and links from the instance, and the output reads the names only
@@ -109,10 +103,9 @@ private:
   void seedTrial(PartitionSearch& search, unsigned int trialIndex) const;
 
   void initTrialPartition(PartitionSearch& search) const;
-  // With the columnar search if there is one
-  void searchPartition(PartitionSearch& search, ColumnarSearch* columnar, unsigned int trialIndex) const;
+  void searchPartition(PartitionSearch& search, TrialSearch& trialSearch, unsigned int trialIndex) const;
   // Put the tree in flow order and tell what the search has found
-  FinishedTrial finishTrial(PartitionSearch& search, const ColumnarSearch* columnar, unsigned int trialIndex) const;
+  FinishedTrial finishTrial(PartitionSearch& search, TrialSearch& trialSearch, unsigned int trialIndex) const;
   void logTrialResult(unsigned int trialIndex, double seconds) const;
 
   // The searches of a thread that runs trials
@@ -131,7 +124,7 @@ private:
   RunRecord& m_record;
   RunThreads m_threads;
   TimingRegistry m_timing;
-  std::unique_ptr<ColumnarRun> m_columnar; // With --columnar
+  std::unique_ptr<SearchEngine> m_engine; // From prepareNetwork() on
 
   // The seed that the run was asked for. The settings hold the seed of a trial while it runs.
   const unsigned long m_baseSeed = m_config.seedToRandomNumberGenerator;

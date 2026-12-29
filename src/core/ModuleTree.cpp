@@ -64,7 +64,7 @@ unsigned int ModuleTree::removeSubModules() noexcept
 void ModuleTree::clear() noexcept
 {
   m_root.deleteChildren();
-  m_root.physicalNodes.clear();
+  m_root.objectiveData.clear();
   m_leafNodes.clear();
   m_collapsedLeafNodes.clear();
   m_leafEdges.reset();

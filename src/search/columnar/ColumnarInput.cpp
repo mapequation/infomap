@@ -60,7 +60,7 @@ namespace {
     }
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
     if (config.lossy) {
-      std::vector<double> entropy = valueOfEach(leafNodes, [](const InfoNode& leaf) { return leaf.lossyEntropy; });
+      std::vector<double> entropy = valueOfEach(leafNodes, [](const InfoNode& leaf) { return leaf.objectiveData.lossyEntropy; });
       problem.addCorrection(std::make_unique<LossyCorrection>(valueOfEach(leafNodes, flowOf), std::move(entropy), config.lossyLambda));
     }
 #endif

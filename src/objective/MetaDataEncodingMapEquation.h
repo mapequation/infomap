@@ -53,6 +53,12 @@ public:
    */
   static double codelength(const MetaDataEncodingFlow& flow, const std::vector<unsigned int>& modules);
 
+  void checkSupported(const Config& config) const override;
+
+  // What a node sends and receives beyond its links is kept per group of nodes, in the records
+  // that hold the teleportation to each layer of regularized multilayer flow
+  void initLeafNodes(InfoNode& root, const StateNetwork& network) override;
+
   void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
 
   // A link between two nodes of different classes carries little of their coded flow, so the

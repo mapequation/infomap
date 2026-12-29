@@ -93,6 +93,9 @@ public:
 // it. The settings can differ from those of the search, which has to outlive the optimizer.
 std::unique_ptr<Optimizer> makeOptimizer(PartitionSearch& search, const Config& objectiveConfig);
 
+// The one for a search for super modules, whose objective is the index codelength of the other
+std::unique_ptr<Optimizer> makeSuperOptimizer(PartitionSearch& search, const Config& config);
+
 } // namespace infomap
 
 #endif // OPTIMIZER_H_

@@ -298,7 +298,7 @@ TEST_CASE("Metadata encoding: above the size limit the flows into the cells come
 TEST_CASE("Metadata encoding: the search tracks the codelength of the partition it returns [fast][core][meta-data-encoding]")
 {
   for (const char* flags : { longWalks, shortWalks }) {
-    for (const char* searchFlags : { "", " --meta-data-encoding-no-class-moves", " --num-trials 3" }) {
+    for (const char* searchFlags : { "", " --meta-data-encoding-no-class-moves", " --num-trials 3", " --num-trials 3 --parallel-trials" }) {
       CAPTURE(flags);
       CAPTURE(searchFlags);
       InfomapWrapper im(defaultFlags(std::string(flags) + searchFlags));

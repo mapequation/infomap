@@ -66,8 +66,16 @@ They meet in two places:
   the modules, the objective and the codelength. `PartitionSearch` has one and
   moves its nodes. `ColumnarSearch` makes its result into such a tree. What comes
   after the search reads the tree only, so it is the same for both.
-- `RunSession` runs the trials. What the columnar engine keeps between them is in
-  `ColumnarRun`.
+- `RunSession` runs the trials with a `SearchEngine`, and does not know which one it
+  has. `makeSearchEngine()` picks it. What the columnar engine keeps between the trials
+  is in `ColumnarRun`. A run with `--meta-data-encoding` uses the tree engine on a flow
+  that its trials share, which is in `MetaDataEncodingRun`.
+
+An objective of the tree engine says itself what it needs from the search, in functions
+of `MapEquationBase`: which settings and input it supports, what the leaf nodes have to
+hold besides their flow, and whether to start from modules for a simpler objective. The
+search asks, and does not know which objective it has. Only `makeOptimizer()` does, which
+picks it.
 
 The engines search in different ways and can find different partitions, but with
 the same objective they have to give the same partition the same codelength. A

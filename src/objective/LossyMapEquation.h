@@ -60,7 +60,19 @@ public:
   // aggregated node the flow-weighted mean over its leaves. Zero-flow nodes rank last.
   double noiseRank(const InfoNode& node) const override;
 
+  // The naming cost l_i = plogp(P_i) - sum_alpha plogp(p_alpha) exceeds lambda * H_i. The sums over
+  // the leaf nodes (P_i, F_i, H_i) are carried on the module node by consolidateModules().
+  bool isNoiseModule(const InfoNode& module) const override;
+
+  // The lossless one does not depend on lambda. The search prices one module as any other instead.
+  double referenceOneLevelCodelength(double /*oneLevelCodelength*/) const override { return m_oneLevelLossless; }
+
+  void checkSupported(const Config& config) const override;
+
   void init(const Config& config) override;
+
+  // For the transition entropy of each node
+  bool readsLeafEdges() const override { return true; }
 
   void initNetwork(InfoNode& root) override;
 

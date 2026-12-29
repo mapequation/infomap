@@ -93,8 +93,9 @@ public:
   void initNetwork(Network& network, std::shared_ptr<const ColumnarLevel> leafLevel = nullptr);
 
 #if INFOMAP_FEATURE_METADATA_ENCODING
-  // The same for a search of the network by its links alone, whatever meta data it has
-  void initNetworkWithoutMetaData(Network& network);
+  // A two-level search of the network by its links alone, whatever meta data it has. It shares
+  // the RunControl of this search and has its leaf nodes.
+  std::unique_ptr<PartitionSearch> makeSearchWithoutMetaData(const Network& network) const;
 #endif
 
   // Make them from the children of a node in the tree of another search, in the order they have
@@ -232,7 +233,7 @@ private:
   void initOptimizer();
 
   // With the number of meta data columns that the search is to code
-  void initNetwork(Network& network, std::shared_ptr<const ColumnarLevel> leafLevel, unsigned int numMetaDataDimensions);
+  void initNetwork(const Network& network, std::shared_ptr<const ColumnarLevel> leafLevel, unsigned int numMetaDataDimensions);
 
   Config m_config;
   RunControl& m_control;

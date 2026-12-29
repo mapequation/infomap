@@ -11,6 +11,7 @@
 
 #include "MetaDataEncodingMapEquation.h"
 #include "../core/InfoNode.h"
+#include "../utils/InfomapError.h"
 #include "../utils/infomath.h"
 
 #include <algorithm>
@@ -51,6 +52,28 @@ namespace {
 // ===================================================
 // Init
 // ===================================================
+
+void MetaDataEncodingMapEquation::checkSupported(const Config& config) const
+{
+  // Decided from the input, which is not read when the flags are checked
+  if (config.haveMemory() || config.isMultilayerNetwork())
+    throw InfomapError(ExitCode::InvalidArguments, "--meta-data-encoding does not support memory or multilayer input");
+  if (!config.isUndirectedClustering())
+    throw InfomapError(ExitCode::InvalidArguments, "--meta-data-encoding requires undirected flow");
+}
+
+void MetaDataEncodingMapEquation::initLeafNodes(InfoNode& root, const StateNetwork& /*network*/)
+{
+  const MetaDataEncodingFlow& flow = *m_flow;
+  unsigned int nodeIndex = 0;
+  for (InfoNode& node : root) {
+    auto& groups = node.ensureExtras().layerTeleFlowData;
+    groups.reserve(flow.groupOffsets[nodeIndex + 1] - flow.groupOffsets[nodeIndex]);
+    for (unsigned int k = flow.groupOffsets[nodeIndex]; k < flow.groupOffsets[nodeIndex + 1]; ++k)
+      groups.emplace_back(flow.groupData[k].group, flow.groupData[k].flow, flow.groupData[k].weight);
+    ++nodeIndex;
+  }
+}
 
 void MetaDataEncodingMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {

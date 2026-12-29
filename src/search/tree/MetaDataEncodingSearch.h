@@ -21,7 +21,6 @@ struct MetaDataEncodingFlow;
 class Network;
 class PartitionSearch;
 class PartitionTree;
-class RunControl;
 
 /**
  * The two-level search under the metadata-dependent encoding.
@@ -61,9 +60,10 @@ private:
   const MetaDataEncodingFlow& m_flow;
 };
 
-// The module of each node in a two-level search of the network by its links alone. The cells
-// of the coded flow are the nodes of one class in one of these modules.
-std::vector<unsigned int> searchModulesWithoutMetaData(Network& network, const Config& config, RunControl& control);
+// The module of each node in a two-level search of the network by its links alone, with the
+// settings of the given search. The cells of the coded flow are the nodes of one class in one
+// of these modules.
+std::vector<unsigned int> searchModulesWithoutMetaData(const PartitionSearch& search, const Network& network);
 
 // The nodes of one class in a module can gain from leaving it together where no single node
 // does, and the sub-modules that coarse-tuning moves follow the links, not the classes. Split

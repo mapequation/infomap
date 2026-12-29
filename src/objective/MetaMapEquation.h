@@ -46,7 +46,11 @@ public:
 
   void print(std::ostream& out) const override;
 
+  void checkSupported(const Config& config) const override;
+
   void init(const Config& config) override;
+
+  void initLeafNodes(InfoNode& root, const StateNetwork& network) override;
 
   void initTree(InfoNode& root) override;
 
@@ -100,6 +104,7 @@ private:
 
   std::vector<ModuleMeta> m_moduleMeta; // by module index
 
+  unsigned int m_numDimensions = 0;
   double metaDataRate = 1.0;
   bool weightByFlow = true;
   double metaCodelength = 0.0;

@@ -98,7 +98,7 @@ namespace {
 
     if (!objectiveHasParameters) {
       // Worded from the objective, not from the input: the condition is which objective
-      // initOptimizer selected, and state, multilayer and meta-data input are the common way to
+      // makeOptimizer selected, and state, multilayer and meta-data input are the common way to
       // select another one but not the only way -- --lossy does it on an ordinary network too, and
       // its own validation does not reject these options. The banner above the warning names the
       // objective in use, so the message does not have to.
@@ -109,7 +109,7 @@ namespace {
     }
 
     if (config.haveMetaData() && (config.haveMemory() || config.isMultilayerNetwork())) {
-      // initOptimizer tests haveMetaData() before haveMemory(), so meta-data wins and the run is
+      // makeOptimizer tests haveMetaData() before haveMemory(), so meta-data wins and the run is
       // scored by a first-order objective with no physical-node codebook -- the aggregation that
       // makes this a memory network does not enter the objective at all.
       Console::warn(0, "--meta-data takes precedence over higher-order input: the run optimizes the meta-data objective over state nodes, without the physical-node codebook of the higher-order map equation. The higher-order structure affects the network, not the objective.");

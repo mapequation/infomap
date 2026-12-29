@@ -13,9 +13,9 @@
 #include "SuperModules.h"
 #include "TwoLevelSearch.h"
 #include "../PartitionSearch.h"
+#include "../PreferredLevels.h"
 #include "../SearchInvariants.h"
 #include "../SearchLog.h"
-#include "../SubPartition.h"
 #include "../TreeFlow.h"
 #include "../../core/iterators/InfomapIterator.h"
 #include "../../utils/Console.h"
@@ -100,7 +100,7 @@ namespace {
         InfoNode*& newModule = newModules[&found];
         if (newModule == nullptr) {
           newModule = &module.addChild(search.tree().moduleTree().makeNode(found.data));
-          copyModuleAggregates(*newModule, found);
+          newModule->copyObjectiveData(found);
           newModule->index = static_cast<unsigned int>(newModules.size() - 1);
         }
         newModule->addChild(std::move(leafs[i]));

@@ -14,6 +14,16 @@
 
 namespace infomap {
 
+void MapEquationBase::useModulesAsNodes(InfoNode& root) const
+{
+  double sumFlow = 0.0;
+  for (InfoNode& module : root) {
+    module.data.flow = module.data.enterFlow;
+    sumFlow += module.data.flow;
+  }
+  root.data.flow = sumFlow;
+}
+
 void MapEquationBase::initNetwork(InfoNode& root)
 {
   nodeFlow_log_nodeFlow = std::accumulate(root.begin(), root.end(), 0.0, [](double sum, const InfoNode& node) { return sum + infomath::plogp(node.data.flow); });

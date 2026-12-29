@@ -21,11 +21,20 @@ unsigned int InfoNode::getMetaData(unsigned int dimension) noexcept
   return meta < 0 ? 0 : static_cast<unsigned int>(meta);
 }
 
-InfoNodeExtras::InfoNodeExtras(const InfoNodeExtras& other)
+ObjectiveExtras::ObjectiveExtras(const ObjectiveExtras& other)
     : metaData(other.metaData),
       layerTeleFlowData(other.layerTeleFlowData),
       metaCollection(other.metaCollection ? std::make_unique<MetaCollection>(*other.metaCollection) : nullptr)
 {
+}
+
+void InfoNode::copyObjectiveData(const InfoNode& other)
+{
+  objectiveData = other.objectiveData;
+  // Allocated only if the other node has any
+  ObjectiveExtras extras = other.m_extras ? *other.m_extras : ObjectiveExtras();
+  if (m_extras || !extras.empty())
+    static_cast<ObjectiveExtras&>(ensureExtras()) = std::move(extras);
 }
 
 void NodeDeleter::operator()(InfoNode* node) const noexcept
@@ -174,11 +183,7 @@ NodePtr InfoNode::moveTo(NodePtr newNode) noexcept
   node.physicalId = physicalId;
   node.layerId = layerId;
   node.codelength = codelength;
-  node.physicalNodes = std::move(physicalNodes);
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-  node.lossyEntropy = lossyEntropy;
-  node.lossyFlowLogFlow = lossyFlowLogFlow;
-#endif
+  node.objectiveData = std::move(objectiveData);
   node.m_numLeafMembers = m_numLeafMembers;
   node.m_extras = std::move(m_extras);
   node.m_children = std::move(m_children);
@@ -357,12 +362,8 @@ void InfoNode::renew(const FlowData& flowData) noexcept
   layerId = 0;
   codelength = 0.0;
   dirty = false;
-  physicalNodes.clear();
+  objectiveData.clear();
   m_extras.reset();
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-  lossyEntropy = 0.0;
-  lossyFlowLogFlow = 0.0;
-#endif
   m_numLeafMembers = 0;
   m_edges = {};
 }
@@ -378,7 +379,7 @@ void InfoNode::initClean() noexcept
 {
   m_children.release();
   forgetPlace();
-  physicalNodes.clear();
+  objectiveData.physicalNodes.clear();
 }
 
 void InfoNode::sortChildrenOnFlow(bool recurse) noexcept
