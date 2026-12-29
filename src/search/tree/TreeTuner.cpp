@@ -72,6 +72,8 @@ namespace {
     }
 
     IdVector<Tuner::Level> take() { return std::move(m_levels); }
+    // Of the modules with a single module in them, which have none in the tuner
+    double codelengthLeftOut() const { return m_codelengthLeftOut; }
 
   private:
     // A leaf module gets the index that it has on level 1
@@ -91,11 +93,14 @@ namespace {
         node.index = static_cast<unsigned int>(above);
         return;
       }
+      if (node.childDegree() == 1)
+        m_codelengthLeftOut += node.codelength;
       for (InfoNode& child : node)
         addModule(child, level - 1, above);
     }
 
     IdVector<Tuner::Level> m_levels;
+    double m_codelengthLeftOut = 0.0;
   };
 
   // The path to each leaf node, with those in the same module after each other. Modules without
@@ -195,8 +200,9 @@ void tuneTree(PartitionSearch& search)
     options.leavesOutSingles = true; // PathsOfLevels does
     options.randomIndex = [&](std::size_t size) { return search.random().randInt(0, static_cast<unsigned int>(size - 1)); };
     options.pollInterrupt = [&] { search.pollInterrupt(); };
-    Tuner tuner(LevelsOfTree(tree).take(), LeafLinks(tree), std::move(options));
-    gain = tune(tuner, search);
+    LevelsOfTree levels(tree);
+    Tuner tuner(levels.take(), LeafLinks(tree), std::move(options));
+    gain = levels.codelengthLeftOut() + tune(tuner, search);
     if (gain > search.getConfig().minimumCodelengthImprovement)
       tuned = PathsOfLevels(tuner, tree.leafNodes()).take();
   }

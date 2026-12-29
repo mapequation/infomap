@@ -507,8 +507,10 @@ def test_adding_an_isolated_node_keeps_the_best_codelength(tmp_path, name, varia
     options = SEARCH_VARIANTS[variant]
     net = network(name)
     extended, _ = _with_isolated(net)
-    original = best_of_seeds(tmp_path, net, options, tag="a")
-    result = best_of_seeds(tmp_path, extended, options, tag="b")
+    # About one seed in five comes within the noise of the best tree of ninetriangles.net
+    seeds = range(1, 31)
+    original = best_of_seeds(tmp_path, net, options, seeds, tag="a")
+    result = best_of_seeds(tmp_path, extended, options, seeds, tag="b")
     assert result.codelength == pytest.approx(original.codelength, rel=SEARCH_NOISE)
 
 
