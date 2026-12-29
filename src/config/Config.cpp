@@ -17,6 +17,7 @@
 #include "../utils/Log.h"
 #include "../utils/format.h"
 #include <algorithm>
+#include <cstddef>
 #include <iterator>
 #include <vector>
 #include <stdexcept>
@@ -106,6 +107,14 @@ namespace {
       Console::warn(0, "--pretty/--no-pretty is deprecated and has no effect: pretty console output is always on. The flag leaves the command line in 3.0; drop it from your invocation.");
   }
 
+  // The output directory is the last argument, and it is optional, so the parser takes any number
+  // of them. One more is most often the value of an option that was left out.
+  void warnAboutArgumentsNotRead(const ParsedParameterSet& parsed)
+  {
+    for (std::size_t i = 1; i < parsed.optionalOutputDir.size(); ++i)
+      Console::warn(0, "The argument '{}' after the output directory is not read. If it is the value of an option, give the option before it.", parsed.optionalOutputDir[i]);
+  }
+
   // Whether the flags ask for silence, read before they are parsed, so that a rejected flag is as
   // quiet as the caller asked for. The Python API passes --silent on every call.
   //
@@ -186,6 +195,7 @@ namespace {
 
     initializeLogging(config);
     warnAboutDeprecatedNoOps(config);
+    warnAboutArgumentsNotRead(staging);
   }
 
 } // namespace

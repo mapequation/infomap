@@ -270,6 +270,24 @@ TEST_CASE("Pretty output is always on; --pretty/--no-pretty are deprecated no-op
   CHECK(defaultConfig.prettyOutput);
 }
 
+TEST_CASE("A warning names each argument that is not read [fast][core][config][cli]")
+{
+  const auto logOf = [](const std::string& flags) {
+    std::ostringstream log;
+    {
+      const infomap::test::ScopedLogCapture capture(log);
+      const Config config("input.net . --no-file-output " + flags, true);
+      CHECK(config.numTrials == 1);
+    }
+    return log.str();
+  };
+
+  CHECK(logOf("--two-level").find("is not read") == std::string::npos);
+  const auto log = logOf("5 --two-level other.net");
+  CHECK(log.find("'5'") != std::string::npos);
+  CHECK(log.find("'other.net'") != std::string::npos);
+}
+
 TEST_CASE("Config parses parallel trials flag [fast][core][config][cli]")
 {
   const Config config("input.net --silent --no-file-output --num-trials 4 --parallel-trials", true);

@@ -12,6 +12,7 @@
 #include "../output/PerLevelCodelength.h"
 #include "../network/Network.h"
 #include "../utils/FaultInjection.h"
+#include "../utils/InfomapError.h"
 #include "../utils/Log.h"
 #include "../utils/Stopwatch.h"
 #include "../utils/format.h"
@@ -60,15 +61,16 @@ public:
   {
     if (!m_error)
       return;
-    std::string message;
+    const auto messageOf = [&](const char* error) { return fmt::format(FMT_STRING("Parallel trial {}/{} failed: {}"), m_trialIndex + 1, numTrials, error); };
     try {
       std::rethrow_exception(m_error);
+    } catch (const InfomapError& e) {
+      throw InfomapError(e.code(), messageOf(e.what()));
     } catch (const std::exception& e) {
-      message = e.what();
+      throw std::runtime_error(messageOf(e.what()));
     } catch (...) {
-      message = "unknown error";
+      throw std::runtime_error(messageOf("unknown error"));
     }
-    throw std::runtime_error(fmt::format(FMT_STRING("Parallel trial {}/{} failed: {}"), m_trialIndex + 1, numTrials, message));
   }
 
 private:

@@ -830,6 +830,43 @@ TEST_CASE("A tree of bare rows only keeps its one module per node [fast][core][p
   CHECK(im.maxTreeDepth() == 2);
 }
 
+TEST_CASE("Parallel trials keep the exit code of the error in a trial [fast][core][partition][parser][openmp]")
+{
+  InfomapWrapper im("--silent --no-file-output --num-trials 3 --parallel-trials --cluster-data " + infomap::test::clusterFixturePath("twotriangles_mixed_depth.tree"));
+  im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
+  try {
+    im.run();
+    FAIL("expected mixed-depth cluster data to be rejected");
+  } catch (const infomap::InfomapError& e) {
+    CHECK(e.code() == infomap::ExitCode::InputError);
+    CHECK(std::string(e.what()).find("mixes depths") != std::string::npos);
+  }
+}
+
+// The second path took a leaf node that was placed already, and the run crashed
+TEST_CASE("JSON input that gives a state more than one path is rejected [fast][core][partition][parser]")
+{
+  const std::string file = "repeated_state_path.json";
+  const std::string nodes = R"("nodes":[{"id":1},{"id":2}],)";
+  const std::string nodesWithPath = R"("nodes":[{"id":1,"path":[2,1,1]},{"id":2}],)";
+  const std::string states = R"("states":[{"id":1,"node":1,"path":[1,1,1]},{"id":2,"node":2,"path":[1,2,1]})";
+  const std::string sameState = R"(,{"id":1,"node":1,"path":[2,1,1]})";
+  for (const auto& document : { nodes + states + sameState, nodesWithPath + states }) {
+    CAPTURE(document);
+    std::ofstream(file) << R"({"format":"infomap-network","version":"1.0","type":"state",)" << document << R"(],"edges":[{"source":1,"target":2},{"source":2,"target":1}]})";
+    InfomapWrapper im(infomap::test::defaultFlags());
+    im.readInputData(file);
+    try {
+      im.run();
+      FAIL("expected a repeated state to be rejected");
+    } catch (const infomap::InfomapError& e) {
+      CHECK(e.code() == infomap::ExitCode::InputError);
+      CHECK(std::string(e.what()).find("State id 1 has more than one path") != std::string::npos);
+    }
+  }
+  std::remove(file.c_str());
+}
+
 TEST_CASE("A bare top-level row colliding with a sub-module is rejected [fast][core][partition][parser]")
 {
   // Completing `2` to `2:1` puts a leaf and a sub-module side by side under module 2,
