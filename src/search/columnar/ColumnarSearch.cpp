@@ -106,6 +106,8 @@ void ColumnarSearch::run(bool flatFirst)
       m_hierarchy->improveGiven(m_config.twoLevel);
     else
       optimize(flatFirst);
+    if (released)
+      released->restore();
   }
   m_hierarchy->twoLevel().mover().releaseBuffers();
   m_regroupEscalated = m_hierarchy->twoLevel().foundRegrouping();

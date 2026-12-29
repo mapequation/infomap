@@ -214,9 +214,12 @@ TEST_CASE("Columnar: released leaf nodes come back as they were [fast][core][lif
       REQUIRE_FALSE(before.empty());
       REQUIRE(ReleasedLeafNodes::supports(tree));
       {
-        const ReleasedLeafNodes released(tree);
+        ReleasedLeafNodes released(tree);
         CHECK(tree.numLeafNodes() == 0);
         CHECK(im.root().childDegree() == 0);
+        // Without this it is done at the end of the scope, as when an error ends the search
+        if (!flags.empty())
+          released.restore();
       }
       CHECK(im.root().childDegree() == before.size());
       CHECK(contentOf(im) == before);

@@ -196,9 +196,15 @@ public:
   // Getters
   // ===================================================
 
+  // The network is the caller's: a run in a library adds the flow and keeps all nodes and links. Only a
+  // run from the command line (Config::isCLI) releases them, when it needs them no longer.
   Network& network() { return m_network; }
   const Network& network() const { return m_network; }
 
+  // The tree belongs to the last run. The next one makes it anew, so pointers to its nodes and iterators
+  // over them are valid until then. While a run works, as in an interrupt handler or a log sink, the tree
+  // is not a result, and need not have any nodes: a search can release them until it is done. They are all
+  // back when an interrupt has stopped the run, but the tree is not a result then either.
   InfoNode& root() { return m_search.tree().root(); }
   const InfoNode& root() const { return m_search.tree().root(); }
 

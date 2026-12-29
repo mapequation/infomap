@@ -59,12 +59,34 @@ ReleasedLeafNodes::ReleasedLeafNodes(ModuleTree& tree)
 
 ReleasedLeafNodes::~ReleasedLeafNodes()
 {
+  try {
+    restore();
+  } catch (...) {
+    // The error that ended the search is on its way already
+  }
+}
+
+void ReleasedLeafNodes::restore()
+{
+  if (m_level == nullptr)
+    return;
+  const auto level = std::exchange(m_level, nullptr);
+  try {
+    makeNodes(level);
+  } catch (...) {
+    m_tree.releaseLeafNodes(); // Not a tree with some of them
+    throw;
+  }
+}
+
+void ReleasedLeafNodes::makeNodes(const std::shared_ptr<const ColumnarLevel>& level)
+{
   m_tree.reserveLeafNodes(m_ids.size());
   for (std::size_t i = 0; i < m_ids.size(); ++i) {
     const Ids& ids = m_ids[i];
-    InfoNode& node = m_tree.addLeafNode(m_tree.makeNode(m_level->flow[i], ids.state, ids.physical, ids.layer));
-    node.data.enterFlow = m_level->enter[i];
-    node.data.exitFlow = m_level->exit[i];
+    InfoNode& node = m_tree.addLeafNode(m_tree.makeNode(level->flow[i], ids.state, ids.physical, ids.layer));
+    node.data.enterFlow = level->enter[i];
+    node.data.exitFlow = level->exit[i];
     node.dangling = ids.isDangling;
     if (!m_teleportation.empty()) {
       node.data.teleportFlow = m_teleportation[i].flow;
@@ -73,7 +95,7 @@ ReleasedLeafNodes::~ReleasedLeafNodes()
     if (!m_objectiveData.empty())
       node.objectiveData = std::move(m_objectiveData[i]);
   }
-  m_tree.useLeafLevelEdges(std::move(m_level));
+  m_tree.useLeafLevelEdges(level);
 }
 
 } // namespace infomap
