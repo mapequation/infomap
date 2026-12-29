@@ -109,8 +109,8 @@ public:
 
   virtual void setParameters(const ObjectiveParameters& /*parameters*/) {}
 
-  // The size of the sample that the entropy bias correction is based on: the total degree of the
-  // whole network, also in the search of a part of it
+  // What some objectives need to know of the whole network also in the search of a part of it: the
+  // total degree for the entropy bias correction, the number of nodes for unweighted meta data
   virtual double sampleSize() const { return 1.0; }
 
   virtual void setSampleSize(double /*size*/) {}

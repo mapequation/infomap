@@ -842,6 +842,33 @@ TEST_CASE("--regularized has no effect under undirdir, outdirdir, rawdir and pre
   checkOptionHasNoEffect("--regularized", "--flow-model precomputed", [](InfomapWrapper& im) { im.readInputData(networkFixturePath("twotriangles_flow.net")); });
 }
 
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+// On multilayer input the prior sets the links between layers under these models too, but the walk
+// does not teleport. The nodes' teleportation was still charged as exit flow, with no enter flow to
+// match, so the modules of the directed intra-layer triangles below exited with 1.15 in all.
+TEST_CASE("--regularized under outdirdir and rawdir balances node flow on multilayer input [fast][core][mapeq][regularized]")
+{
+  for (const char* model : { "outdirdir", "rawdir" }) {
+    CAPTURE(model);
+    InfomapWrapper im(defaultFlags(std::string("--no-infomap --regularized --flow-model ") + model));
+    for (unsigned int layer : { 1, 2 }) {
+      im.addMultilayerIntraLink(layer, 1, 2, 1.0);
+      im.addMultilayerIntraLink(layer, 2, 3, 1.0);
+      im.addMultilayerIntraLink(layer, 3, 1, 1.0);
+    }
+    im.run();
+    double enterFlow = 0.0;
+    double exitFlow = 0.0;
+    for (auto it(im.iterLeafNodes()); !it.isEnd(); ++it) {
+      enterFlow += it->data.enterFlow;
+      exitFlow += it->data.exitFlow;
+    }
+    CHECK(enterFlow > 0.0);
+    CHECK(exitFlow == doctest::Approx(enterFlow));
+  }
+}
+#endif
+
 // Which seeds take the restore path differs between standard libraries, so sweep them.
 TEST_CASE("--regularized under outdirdir balances module flow in the finished tree (#1189) [fast][core][mapeq]")
 {

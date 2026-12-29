@@ -51,7 +51,7 @@ namespace flow {
 
     void writeNodeFlow(const FlowWorkspace& data, StateNetwork& network, const Config& config, FlowSums& sums)
     {
-      const bool teleportsWithinLayers = config.isMultilayerNetwork() && config.regularized;
+      const bool teleportsWithinLayers = config.isRegularizedMultilayerFlow();
 
       network.updateNodeFlow([&](StateNetwork::StateNode& node, unsigned int srcIdx) {
         const auto nodeIndex = data.nodeIndices[srcIdx];

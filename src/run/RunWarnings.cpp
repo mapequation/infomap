@@ -136,7 +136,9 @@ namespace {
     // Recorded teleportation needs a walk that teleports (recordsTeleportation). --regularized sets
     // the option itself, so that warning covers both where the flow model ignores them.
     const auto model = config.flowModel;
-    if (config.regularized && !config.usesRegularizedFlow())
+    if (config.regularized && !config.usesRegularizedFlow() && config.isMultilayerNetwork())
+      Console::warn(0, "--regularized only sets the links between layers with the {} flow model: the regularized flow is implemented for the directed and undirected models only. The run uses the {} flow on those links and reports the codelength without the prior.", text::stringify(model), text::stringify(model));
+    else if (config.regularized && !config.usesRegularizedFlow())
       Console::warn(0, "--regularized has no effect with the {} flow model: the regularized flow is implemented for the directed and undirected models only. The run uses the {} flow and reports the codelength without the prior.", text::stringify(model), text::stringify(model));
     else if (config.recordedTeleportation && !config.recordsTeleportation())
       Console::warn(0, "--recorded-teleportation has no effect with the {} flow model: it does not teleport, so there are no teleportation steps to record. The run optimizes and reports the codelength without them.", text::stringify(model));

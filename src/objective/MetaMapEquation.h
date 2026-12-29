@@ -36,6 +36,14 @@ public:
     return unweighted ? metaCodelength : metaDataRate * metaCodelength;
   }
 
+  double sampleSize() const override { return m_numNodesOfNetwork; }
+
+  void setSampleSize(double size) override
+  {
+    m_numNodesOfNetwork = size;
+    m_isPartOfNetwork = true;
+  }
+
   void print(std::ostream& out) const override;
 
   void init(const Config& config) override;
@@ -95,7 +103,8 @@ private:
   double metaDataRate = 1.0;
   bool weightByFlow = true;
   double metaCodelength = 0.0;
-  double m_unweightedNodeFlow = 0.0;
+  double m_numNodesOfNetwork = 0.0;
+  bool m_isPartOfNetwork = false; // In a sub-search, which is given the number
 };
 
 } // namespace infomap
