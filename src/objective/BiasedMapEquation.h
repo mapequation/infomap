@@ -93,10 +93,6 @@ public:
 
   void setSampleSize(double size) override { m_totalDegree = size; }
 
-  // The divisor of the entropy bias correction: the weighted total degree, but at least the
-  // unweighted one, as the correction is derived from discrete counts.
-  static double entropyBiasTotalDegree(const StateNetwork& network);
-
   void setNetworkProperties(const StateNetwork& network) override;
 
   // A module codebook has a free parameter per node it holds, so the modules of a sub- or

@@ -21,7 +21,7 @@ namespace infomap {
  */
 class EntropyBiasCorrection final : public ColumnarCorrection {
 public:
-  EntropyBiasCorrection(double multiplier, double totalDegree);
+  EntropyBiasCorrection(double multiplier, double sampleSize);
 
   double termOf(const ColumnarStack& stack, StackBreakdown* breakdown) const override;
   using ColumnarCorrection::termOf;

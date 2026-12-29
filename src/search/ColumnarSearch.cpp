@@ -16,7 +16,7 @@
 #include "StackNodes.h"
 #include "../config/Config.h"
 #include "../core/InfoNode.h"
-#include "../objective/PreferredModulesCorrection.h"
+#include "../objective/OptionalTerms.h"
 #include "../utils/Console.h"
 #include "../utils/Log.h"
 #include "../utils/Random.h"
@@ -433,7 +433,7 @@ double ColumnarSearch::calcTreeCodelengthWithObjective()
   if (m_config.preferredNumberOfModules == 0)
     return codelength;
   const unsigned int numTopModules = m_search.root().childDegree();
-  const double cost = PreferredModulesCorrection::costOf(static_cast<int>(numTopModules), static_cast<int>(m_config.preferredNumberOfModules));
+  const double cost = preferredModulesCost(static_cast<int>(numTopModules), static_cast<int>(m_config.preferredNumberOfModules));
   m_search.root().codelength += cost;
   return codelength - m_search.calcTreeCodelengthCost(numTopModules) + cost;
 }

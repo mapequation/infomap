@@ -13,7 +13,6 @@
 #include "ColumnarCorrection.h"
 #include "../core/IdVector.h"
 
-#include <cstdlib>
 #include <memory>
 
 namespace infomap {
@@ -25,8 +24,6 @@ namespace infomap {
 class PreferredModulesCorrection final : public ColumnarCorrection {
 public:
   explicit PreferredModulesCorrection(int preferredNumModules) : m_preferredNumModules(preferredNumModules) {}
-
-  static double costOf(int numModules, int preferredNumModules) { return std::abs(numModules - preferredNumModules); }
 
   double termOf(const ColumnarStack& stack, StackBreakdown* breakdown) const override;
   using ColumnarCorrection::termOf;

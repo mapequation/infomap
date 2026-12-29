@@ -105,7 +105,7 @@ Entropy bias correction (``BiasedMapEquation``)
     free parameter. A module has an exit codeword unless the walker can never
     leave it, which is when it and all its ancestors below the root are only
     children. Scaled by ``--entropy-correction-strength``. This follows the
-    derivation in the comments of ``src/objective/BiasedMapEquation.cpp``; there
+    derivation in the comments of ``src/objective/OptionalTerms.h``; there
     is no published formula for the per-codebook form.
 """
 
