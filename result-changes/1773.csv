@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,codelength partition,"The searches inside modules skip coarse-tuning when the whole tree is tuned afterwards. A multilevel search takes about 12 % less time than with #1772 alone, with the same codelength on average (at most 0.08 % longer on 31 large networks). Not changed where #1772 changes nothing.",,1773
