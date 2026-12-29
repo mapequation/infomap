@@ -13,8 +13,8 @@ on:
         default: false
       full-matrix:
         # When false (ci.yml on pull_request), skip the macOS build: the org gets
-        # 5 macOS runners at a time, and the merge queue builds it before
-        # anything lands on master. Releases keep the default.
+        # 5 macOS runners at a time, and the full tier builds it on master.
+        # Releases keep the default.
         required: false
         type: boolean
         default: true

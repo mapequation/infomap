@@ -38,8 +38,8 @@ jobs:
           fi
 
   # The commit this tag points at was already validated end to end by the CI
-  # workflow when it was pushed to master (push events run the full Python
-  # matrix and the full R matrix -- see ci.yml). Rather than re-run those
+  # workflow when it was pushed to master (a release commit is the one push that
+  # runs CI, with the full Python and R matrices -- see ci.yml). Rather than re-run those
   # matrices here, gate publishing on that master run. This removes the
   # duplicate test jobs (the python/r calls below run with run-tests: false)
   # and closes the old race where the tag could be published before master CI

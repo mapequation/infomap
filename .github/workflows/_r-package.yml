@@ -14,7 +14,7 @@ on:
       full-matrix:
         # When false (ci.yml on pull_request), the tests job runs only the current
         # R release on Linux and Windows, and the r-universe simulation is
-        # skipped. The merge queue and every push to master run the full set:
+        # skipped. The full tier (scheduled and release commits) runs the full set:
         # oldrel, macOS, and the r-universe simulation.
         required: false
         type: boolean
@@ -387,7 +387,7 @@ jobs:
       # this job runs on refs/tags/*, and GHA cache entries are only restorable
       # from the same ref or the default branch -- a namespace only ever saved
       # from tag runs can never hit. The tests job saves these keys on every
-      # master push (full-matrix covers release and oldrel), so restore-keys
+      # full run of master (it covers release and oldrel), so restore-keys
       # find a warm cache here; the save from this run is unreadable but
       # harmless.
       - name: Set up ccache
@@ -458,7 +458,7 @@ jobs:
           if-no-files-found: error
 
   r-universe-simulation:
-    # Merge queue and master only: it repeats the package build the way
+    # Full tier only: it repeats the package build the way
     # r-universe does it, which the tests job already covers on PRs except for
     # packaging details.
     if: inputs.run-tests && inputs.full-matrix
