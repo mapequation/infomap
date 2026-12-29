@@ -12,6 +12,7 @@
 #include "SearchLog.h"
 #include "TreeFlow.h"
 #include "tree/TwoLevelSearch.h"
+#include "../network/LinkStatistics.h"
 #include "../network/Network.h"
 #include "../utils/Console.h"
 
@@ -81,13 +82,16 @@ std::unique_ptr<PartitionSearch> PartitionSearch::makeSuperSearch(unsigned int t
 
 void PartitionSearch::initOptimizer() { m_optimizer = makeOptimizer(*this, m_config); }
 
-void PartitionSearch::initNetwork(Network& network, std::shared_ptr<const ColumnarLevel> leafLevel)
+void PartitionSearch::initNetwork(Network& network, std::shared_ptr<const ColumnarLevel> leafLevel, bool mayReleaseLinks)
 {
   if (network.numNodes() == 0)
     throw std::domain_error("No nodes in network");
   m_config.numMetaDataDimensions = network.numMetaDataColumns();
   initOptimizer();
-  m_tree.makeLeafNodes(network, std::move(leafLevel));
+  const auto links = calcLinkStatistics(network, m_config.isUndirectedFlow());
+  if (mayReleaseLinks && leafLevel != nullptr && !m_tree.objective().readsLeafEdges())
+    network.clearLinks();
+  m_tree.makeLeafNodes(network, links, std::move(leafLevel));
   m_tree.objective().initLeafNodes(m_tree.root(), network);
 
   // Before scoreLeafNodes() prices the network with it

@@ -89,8 +89,9 @@ public:
   // ===================================================
 
   // Make the leaf nodes from a network with flow. With the leaf level of a columnar search of the
-  // same network they read their edges from it, where that is possible, and store none.
-  void initNetwork(Network& network, std::shared_ptr<const ColumnarLevel> leafLevel = nullptr);
+  // same network they read their edges from it, where that is possible, and store none. Then the
+  // links of the network are released before the nodes are made, if nobody needs them after this.
+  void initNetwork(Network& network, std::shared_ptr<const ColumnarLevel> leafLevel = nullptr, bool mayReleaseLinks = false);
 
   // Make them from the children of a node in the tree of another search, in the order they have
   // there. As a super network, the nodes are modules, and their flow is the flow that enters them.

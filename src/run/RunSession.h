@@ -63,6 +63,7 @@ private:
   void writeNetwork(OutputPhase phase, const char* timerName);
 
   // The trials read the nodes and links from the instance, and the output reads the names only
+  bool mayReleaseLinksEarly() const;
   void releaseNetwork();
 
   // Parse --cluster-data once for all trials

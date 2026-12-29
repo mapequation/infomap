@@ -150,8 +150,10 @@ ColumnarLevel ColumnarBoundaryFlow::aggregate(const ColumnarLevel& base, const I
   ColumnarLevel groups;
   groups.n = numGroups;
   groups.flow = sumOfEach(unitFlow == UnitFlow::enters ? base.enter : base.flow, group, numGroups);
-  groups.teleFlow = sumOfEach(base.teleFlow, group, numGroups);
-  groups.teleWeight = sumOfEach(base.teleWeight, group, numGroups);
+  if (!base.teleFlow.empty()) {
+    groups.teleFlow = sumOfEach(base.teleFlow, group, numGroups);
+    groups.teleWeight = sumOfEach(base.teleWeight, group, numGroups);
+  }
   aggregateLinksAndLayers(base, group, numGroups, groups);
   setLinkRates(groups);
   addTeleportRates(groups);
@@ -184,7 +186,7 @@ void ColumnarBoundaryFlow::setLinkRates(ColumnarLevel& groups) const
 // it and lands in it
 void ColumnarBoundaryFlow::addTeleportRates(ColumnarLevel& groups) const
 {
-  if (m_kind == TeleportKind::global) {
+  if (m_kind == TeleportKind::global && !groups.teleFlow.empty()) {
     for (int g = 0; g < groups.n; ++g) {
       const double entering = (m_totalTeleFlow - groups.teleFlow[g]) * groups.teleWeight[g];
       const double exiting = groups.teleFlow[g] * (1.0 - groups.teleWeight[g]);
@@ -211,8 +213,10 @@ ColumnarLevel ColumnarBoundaryFlow::slice(const ColumnarLevel& base, const IdVec
   part.flow = valuesAt(unitFlow == UnitFlow::enters ? base.enter : base.flow, units);
   part.enter = valuesAt(base.enter, units);
   part.exit = valuesAt(base.exit, units);
-  part.teleFlow = base.teleFlow.empty() ? IdVector<double>(part.n, 0.0) : valuesAt(base.teleFlow, units);
-  part.teleWeight = base.teleWeight.empty() ? IdVector<double>(part.n, 0.0) : valuesAt(base.teleWeight, units);
+  if (!base.teleFlow.empty()) {
+    part.teleFlow = valuesAt(base.teleFlow, units);
+    part.teleWeight = valuesAt(base.teleWeight, units);
+  }
 
   for (int j = 0; j < part.n; ++j)
     localId[units[j]] = j;

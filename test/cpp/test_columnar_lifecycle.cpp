@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <fstream>
 #include <map>
+#include <memory>
 #include <string>
 #include <tuple>
 #include <vector>
@@ -214,6 +215,39 @@ TEST_CASE("Columnar: the leaf nodes have the same edges as in the tree engine, w
         for (const bool out : { true, false })
           CHECK(edgesOf(im, out) == edgesOf(stored, out));
       }
+    }
+  }
+}
+
+// On the command line the network releases its links as soon as the leaf level has them, before the
+// leaf nodes are made. What the run says about the links has to be the same as in a library.
+TEST_CASE("Columnar: a run on the command line gives the same result as in a library [fast][core][lifecycle][columnar]")
+{
+  for (const std::string network : { "examples/networks/ninetriangles.net", "examples/networks/states.net", "examples/networks/multilayer.net" }) {
+    for (const std::string flags : { "", " --directed", " --directed --recorded-teleportation", " --markov-time 1.5", " --entropy-corrected", " --num-trials 3" }) {
+      CAPTURE(network);
+      CAPTURE(flags);
+      const auto runWith = [&](bool isCLI) {
+        const std::string networkFile = isCLI ? infomap::test::repoPath(network) + " " : "";
+        auto im = std::make_unique<InfomapWrapper>(infomap::Config(networkFile + "--silent --no-file-output --seed 3 --columnar" + flags, isCLI));
+        if (!isCLI)
+          im->readInputData(infomap::test::repoPath(network));
+        im->run();
+        infomap::test::checkRunSanity(*im);
+        return im;
+      };
+      const auto library = runWith(false);
+      const auto commandLine = runWith(true);
+      CHECK(library->network().haveStoredLinks());
+      CHECK_FALSE(commandLine->network().haveStoredLinks());
+
+      CHECK(commandLine->codelength() == library->codelength());
+      CHECK(commandLine->getEntropyRate() == library->getEntropyRate());
+      CHECK(commandLine->network().numLinks() == library->network().numLinks());
+      CHECK(infomap::test::canonicalPartition(commandLine->getModules(1, true)) == infomap::test::canonicalPartition(library->getModules(1, true)));
+      REQUIRE(commandLine->leafNodes().size() == library->leafNodes().size());
+      for (std::size_t i = 0; i < library->leafNodes().size(); ++i)
+        CHECK(commandLine->leafNodes()[i]->dangling == library->leafNodes()[i]->dangling);
     }
   }
 }
