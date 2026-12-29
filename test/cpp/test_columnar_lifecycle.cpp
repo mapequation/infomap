@@ -3,6 +3,9 @@
 #include "Infomap.h"
 #include "core/ReleasedLeafNodes.h"
 #include "TestUtils.h"
+#include "core/ColumnarBoundaryFlow.h"
+#include "core/ColumnarLeafLevel.h"
+#include "core/ColumnarStack.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -157,6 +160,58 @@ TEST_CASE("Columnar: a given tree of mixed depth that is worse than one module i
   CHECK(im.maxTreeDepth() == 2);
   CHECK(im.root().firstChild()->childDegree() == 4);
   std::remove(file.c_str());
+}
+
+// The modules are interleaved, so that no leaf node is in the module of the one before it.
+TEST_CASE("Columnar: a tree made from the levels of a search is the one made from paths [fast][core][lifecycle][columnar][tree]")
+{
+  using infomap::IdVector;
+  struct OpenInfomap : InfomapWrapper {
+    using InfomapWrapper::InfomapWrapper;
+    using InfomapWrapper::m_search;
+  };
+  using Node = std::tuple<std::vector<unsigned int>, unsigned int, double, double, double, double>;
+
+  for (const std::string flags : { "", " --two-level" }) {
+    for (const bool isDeep : { false, true }) {
+      CAPTURE(flags);
+      CAPTURE(isDeep);
+      const auto nodesOf = [&](bool fromPaths) {
+        OpenInfomap im("--silent --no-file-output --no-infomap" + flags);
+        im.readInputData(infomap::test::repoPath("examples/networks/ninetriangles.net"));
+        im.run();
+        im.m_search.reset();
+        const auto& leafNodes = im.leafNodes();
+        REQUIRE(leafNodes.size() == 27);
+
+        IdVector<int> moduleOfLeaf(leafNodes.size());
+        infomap::NodePaths paths;
+        for (unsigned int i = 0; i < leafNodes.size(); ++i) {
+          moduleOfLeaf[i] = i % 9;
+          paths.emplace_back(leafNodes[i]->stateId, isDeep ? infomap::Path { i % 9 % 3 + 1, i % 9 + 1, 1 } : infomap::Path { i % 9 + 1, 1 });
+        }
+        const infomap::ColumnarLevel leaves = infomap::makeColumnarLeafLevel(leafNodes);
+        const auto flow = infomap::ColumnarBoundaryFlow::forLeaves(leaves, true, false);
+        infomap::ColumnarStack stack;
+        stack.bind(leaves, flow);
+        stack.setFlat(moduleOfLeaf, 9);
+        if (isDeep)
+          stack.pushLevel({ 0, 1, 2, 0, 1, 2, 0, 1, 2 }, 3);
+
+        if (fromPaths)
+          im.m_search.initTree(paths);
+        else
+          im.m_search.initTree(stack);
+        std::vector<Node> nodes { Node({}, 0, im.getHierarchicalCodelength(), im.getIndexCodelength(), 0.0, 0.0) };
+        for (auto it(im.iterTree()); !it.isEnd(); ++it)
+          nodes.emplace_back(it.path(), it->stateId, it->data.flow, it->data.enterFlow, it->data.exitFlow, it->codelength);
+        return nodes;
+      };
+      const auto expected = nodesOf(true);
+      CHECK(expected.size() == 2 + 27 + (!isDeep ? 9 : flags.empty() ? 12 : 3));
+      CHECK(nodesOf(false) == expected);
+    }
+  }
 }
 
 TEST_CASE("Columnar: a second run on the same instance gives the same result [fast][core][lifecycle][columnar]")

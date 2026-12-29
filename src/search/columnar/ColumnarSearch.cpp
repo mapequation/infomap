@@ -193,7 +193,7 @@ void ColumnarSearch::makeTree()
   {
     // initTree() tells about the tree as the initial partition of a search
     Log::ScopedMute mute;
-    m_search.initTree(nodePathsOf(stack, m_tree.leafNodes()));
+    m_search.initTree(stack);
   }
   m_stackHasTree = true;
 
