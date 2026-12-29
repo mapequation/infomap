@@ -92,6 +92,18 @@ public:
   void setConfig(const Config& config);
   const Config& config() const { return m_config; }
 
+  // Which links are left out as they are added
+  struct LinkFilter {
+    double weightThreshold;
+    bool noSelfLinks;
+  };
+  LinkFilter linkFilter() const { return { m_weightThreshold, m_skipSelfLinks }; }
+  void setLinkFilter(const LinkFilter& filter)
+  {
+    m_weightThreshold = filter.weightThreshold;
+    m_skipSelfLinks = filter.noSelfLinks;
+  }
+
   void clear() override;
 
   /**

@@ -14,12 +14,33 @@
 #include "../utils/format.h"
 
 #include <map>
+#include <memory>
 #include <ostream>
 #include <stdexcept>
 #include <string>
 #include <vector>
 
 namespace infomap {
+
+namespace {
+
+  // Gives a network its own link filter back after a run that had another
+  class LinkFilterScope {
+  public:
+    explicit LinkFilterScope(Network& network) : m_network(network), m_filter(network.linkFilter()) {}
+    ~LinkFilterScope() { m_network.setLinkFilter(m_filter); }
+
+    LinkFilterScope(const LinkFilterScope&) = delete;
+    LinkFilterScope& operator=(const LinkFilterScope&) = delete;
+    LinkFilterScope(LinkFilterScope&&) = delete;
+    LinkFilterScope& operator=(LinkFilterScope&&) = delete;
+
+  private:
+    Network& m_network;
+    Network::LinkFilter m_filter;
+  };
+
+} // namespace
 
 InfomapBase& InfomapBase::setInitialPartitionRows(const std::vector<unsigned int>& layerIds,
                                                   const std::vector<unsigned int>& nodeIds,
@@ -47,6 +68,10 @@ void InfomapBase::run(const std::string& parameters)
     m_currentParameters = currentParameters;
     setConfig(Config(m_currentParameters, config.isCLI));
   }
+  // Links that are added after this run are not left out by options that only this run was given.
+  // Without such options, the settings are those of the instance.
+  const bool isFilterOfInstance = m_ownNetwork != nullptr && parameters.empty();
+  const auto linkFilterScope = isFilterOfInstance ? nullptr : std::make_unique<LinkFilterScope>(m_network);
   m_network.setConfig(config);
 
   m_network.forgetMetaDataOfRun();

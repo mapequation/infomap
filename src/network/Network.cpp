@@ -26,8 +26,7 @@ namespace infomap {
 void Network::setConfig(const Config& config)
 {
   m_config = config;
-  m_weightThreshold = config.weightThreshold;
-  m_skipSelfLinks = config.noSelfLinks;
+  setLinkFilter({ config.weightThreshold, config.noSelfLinks });
   m_multilayerStateIdBitShift = m_config.matchableMultilayerIds == 0
       ? 0
       : static_cast<unsigned int>(std::ceil(std::log2(m_config.matchableMultilayerIds)));
@@ -252,7 +251,7 @@ void Network::addMultilayerLink(unsigned int layer1, unsigned int n1, unsigned i
   m_source.addOther();
   m_input.askedForHigherOrder = true;
   // A negative weight is not a light link to ignore: addLink() refuses it.
-  if (weight >= 0 && weight < m_config.weightThreshold) {
+  if (weight >= 0 && weight < m_weightThreshold) {
     m_links.countIgnored(weight);
     return;
   }
