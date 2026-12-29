@@ -81,9 +81,6 @@ public:
   EdgeRange outEdges(const InfoNode& node, Scratch& scratch, Scope scope = Scope::All) const;
   EdgeRange inEdges(const InfoNode& node, Scratch& scratch, Scope scope = Scope::All) const;
 
-  // The number of edges, without self-links
-  unsigned long long numEdges() const noexcept { return m_numEdges; }
-
 private:
   // The parts of the constructor, in the order they need each other
   void indexLeafNodes();
@@ -140,7 +137,6 @@ private:
   std::vector<unsigned int> m_layerOutDegree;
   std::vector<unsigned int> m_layerInDegree;
   double m_flowScale = 1.0;
-  unsigned long long m_numEdges = 0;
 };
 
 } // namespace infomap

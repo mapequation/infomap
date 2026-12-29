@@ -112,7 +112,6 @@ void VirtualLeafEdges::countEdges()
     m_inDegree.push_back(inDegree - numSelfLinks);
     m_layerOutDegree.push_back((links.hasLinks(s) ? links.intraDegree(s) : 0) - numSelfLinks);
     m_layerInDegree.push_back(layerInDegree - numSelfLinks);
-    m_numEdges += m_outDegree.back();
   }
 }
 

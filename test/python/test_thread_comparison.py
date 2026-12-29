@@ -9,7 +9,7 @@ What is promised, and what is asserted
 The recursive search
     Every module of the multilevel search is an OpenMP task, and a sub-module
     with at least 16 children is a task of its own
-    (``minChildDegreeForPartitionTask``). Each sub-Infomap re-seeds from the
+    (``minChildDegreeForTask``). Each sub-Infomap re-seeds from the
     config seed, so with a fixed seed the result does not depend on the thread
     count or on the order the tasks run in. Asserted: the same codelengths and
     the same tree, bit for bit, for 1, 2 and 4 threads.

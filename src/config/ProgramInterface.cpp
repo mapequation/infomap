@@ -436,18 +436,7 @@ std::vector<ParsedOption> ProgramInterface::getUsedOptionArguments() const
   for (const auto& optionArgument : m_options) {
     auto& opt = *optionArgument;
     if (opt.used) {
-      opts.push_back({
-          opt.shortName,
-          opt.longName,
-          opt.description,
-          optionGroupName(opt.group),
-          opt.isAdvanced,
-          opt.requireArgument,
-          opt.incrementalArgument,
-          argTypeName(opt.argumentType),
-          opt.negated,
-          opt.value(),
-      });
+      opts.push_back({ opt.longName, opt.requireArgument, opt.negated, opt.value() });
     }
   }
   return opts;

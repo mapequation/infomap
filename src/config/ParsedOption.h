@@ -16,14 +16,8 @@
 namespace infomap {
 
 struct ParsedOption {
-  char shortName = '\0';
   std::string longName;
-  std::string description;
-  std::string group;
-  bool isAdvanced = false;
   bool requireArgument = false;
-  bool incrementalArgument = false;
-  std::string argumentName;
   bool negated = false;
   std::string value;
 };

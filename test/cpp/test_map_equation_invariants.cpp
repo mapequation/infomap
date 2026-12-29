@@ -527,7 +527,7 @@ TEST_CASE("Entropy correction steers the search, not just the report [core][mape
 
 // The super-level Infomap is built without memory, which means from a default Config, so its
 // objective ran with the entropy correction off and no module-count preference however the run was
-// configured (#904). findHierarchicalSuperModules compares that codelength straight against the
+// configured (#904). addSuperLevels() compares that codelength straight against the
 // main objective's index codelength, so an uncorrected super solution could read as an improvement,
 // be consolidated, and leave the trial describing the network in more bits than the two-level
 // partition it had already found and thrown away (measured on this input: 3.7885 against 3.7421).

@@ -542,11 +542,10 @@ def test_every_artifact_records_the_same_base_seed(infomap_bin, work):
 
 
 def test_parallel_trials_artifacts_record_the_base_seed(infomap_bin, work):
-    # The parallel path writes through a worker Infomap rather than the main instance,
-    # so it gets its own assertion. A worker does not inherit the main run's captured
-    # base seed and its live seed field is the current trial's, so without the
-    # propagation in runTrialsInParallel the per-trial files here reported 52, 53, 54,
-    # 55 while the aggregate reported 42.
+    # The parallel path writes from the search of a worker rather than the main one, so
+    # it gets its own assertion. That search is seeded with the seed of its trial, and
+    # the per-trial files here once reported 52, 53, 54, 55 while the aggregate reported
+    # 42.
     #
     # A build without OpenMP warns and runs the same command serially, which asserts
     # the same invariant over the serial writer; the worker lines are covered by the

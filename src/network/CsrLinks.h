@@ -92,9 +92,7 @@ public:
   double flow(std::size_t link) const { return m_flows[link]; }
   double& flow(std::size_t link) { return m_flows[link]; }
 
-  const std::vector<unsigned int>& offsets() const noexcept { return m_offsets; }
   const std::vector<unsigned int>& targets() const noexcept { return m_targets; }
-  const std::vector<double>& weights() const noexcept { return m_weights; }
   const std::vector<double>& flows() const noexcept { return m_flows; }
 
   // --- Undirected view ---
