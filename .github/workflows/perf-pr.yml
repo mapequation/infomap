@@ -32,6 +32,8 @@ concurrency:
 jobs:
   native-regression-check:
     name: Native perf regression check
+    # Not on Release Please's pull request, which only changes version numbers.
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 

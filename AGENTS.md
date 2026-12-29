@@ -139,11 +139,11 @@ the C++ tests (`make test-native`) and the Python unit tests
 (`make test-python-unit`).
 
 CI runs in two tiers. A pull request gets a fast subset: Linux and Windows,
-Python 3.14, and R release. The merge queue adds macOS, R oldrel, the older
+Python 3.14, and R release. The full tier adds macOS, R oldrel, the older
 Pythons, the r-universe simulation, and the differential check across front
-ends, on the exact commit that lands on master. Merging a PR adds it to the
-queue (`gh pr merge` does this too), and a failure there drops it from the
-queue rather than turning master red.
+ends. It runs on master every four hours when there is a new commit, and on
+every release commit. A failure in a scheduled run opens an issue. To run it on
+a branch before merging, use `gh workflow run ci.yml --ref <branch>`.
 
 Approximate local runtimes vary by machine and cache state:
 

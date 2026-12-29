@@ -41,6 +41,8 @@ concurrency:
 jobs:
   python-asan:
     name: Python ASan/UBSan
+    # Not on Release Please's pull request, which only changes version numbers.
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -80,6 +82,7 @@ jobs:
 
   r-sanitizers:
     name: R ${{ matrix.mode }}
+    if: ${{ !startsWith(github.head_ref, 'release-please--') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
