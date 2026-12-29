@@ -188,6 +188,7 @@ namespace {
 
 void PartitionTree::makeLeafNodes(const Network& network, std::shared_ptr<const ColumnarLevel> leafLevel)
 {
+  dropVirtualModuleEdges();
   m_tree.clear();
   Console::detail(1, "build internal network with {} nodes and {} links", network.numNodes(), network.numLinks());
   if (!network.metaData().empty())

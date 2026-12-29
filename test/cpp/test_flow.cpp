@@ -2254,6 +2254,141 @@ TEST_CASE("The edges of a leaf node within its layer are its edges to and from t
   }
 }
 
+// Layers with random links, of which most are within groups of nodes
+std::vector<MultilayerIntraLink> randomLayersIntraLinks()
+{
+  infomap::Random random(7);
+  std::vector<MultilayerIntraLink> intraLinks;
+  for (unsigned int layer = 1; layer <= 4; ++layer) {
+    for (unsigned int i = 0; i < 1500; ++i) {
+      const unsigned int node = random.randInt(0, 299);
+      const unsigned int other = random.randInt(0, 9) < 8 ? node / 15 * 15 + random.randInt(0, 14) : random.randInt(0, 299);
+      intraLinks.push_back({ layer, node, other, 0.1 * random.randInt(1, 30) });
+    }
+  }
+  return intraLinks;
+}
+
+TEST_CASE("Modules without edges of their own have those that stored edges have, to the last bit [fast][core][flow][multilayer]")
+{
+  for (const std::string flags : { "", "--directed", "--markov-time 0.7" }) {
+    CAPTURE(flags);
+    InfomapWrapper im(infomap::test::defaultFlags("--no-infomap --two-level " + flags));
+    addMultilayerIntraLinks(im, randomLayersIntraLinks());
+    im.run();
+    REQUIRE(im.network().haveImplicitLinks());
+    const auto& leaves = im.leafNodes();
+    const infomap::VirtualLeafEdges leafEdges(im.network().sharedImplicitLinks(), leaves, im.getConfig().markovTime);
+    infomap::VirtualModuleEdges moduleEdges(leafEdges);
+    infomap::PartitionTree::EdgeScratch scratch;
+
+    // Each level merges three nodes of the one below on average, and leaves some modules empty.
+    // The links are added up in the order of the nodes, as stored edges are.
+    infomap::Random random(11);
+    std::vector<infomap::InfoNode*> nodes = leaves;
+    std::vector<std::unique_ptr<infomap::InfoNode>> made;
+    using Links = std::map<unsigned int, double>;
+    std::map<const infomap::InfoNode*, std::vector<std::pair<infomap::InfoNode*, double>>> outEdgesOf;
+    for (infomap::InfoNode* leaf : leaves) {
+      for (const infomap::InfoEdge& edge : leafEdges.outEdges(*leaf, scratch))
+        outEdgesOf[leaf].push_back({ edge.neighbour, edge.flow });
+    }
+    for (unsigned int level = 1; level <= 3; ++level) {
+      CAPTURE(level);
+      const auto numNodes = static_cast<unsigned int>(nodes.size());
+      std::vector<infomap::InfoNode*> modules(numNodes, nullptr);
+      for (infomap::InfoNode* node : nodes) {
+        node->index = 3 * random.randInt(0, numNodes / 3 - 1);
+        if (modules[node->index] == nullptr) {
+          made.push_back(std::make_unique<infomap::InfoNode>());
+          modules[node->index] = made.back().get();
+        }
+      }
+      std::vector<Links> out(numNodes);
+      std::vector<Links> in(numNodes);
+      for (infomap::InfoNode* node : nodes) {
+        for (const auto& edge : outEdgesOf[node]) {
+          const unsigned int target = edge.first->index;
+          if (target != node->index)
+            out[node->index][target] += edge.second;
+        }
+      }
+      infomap::VirtualModuleEdges::Degrees degrees { std::vector<unsigned int>(numNodes), std::vector<unsigned int>(numNodes) };
+      for (unsigned int m = 0; m < numNodes; ++m) {
+        degrees.out[m] = static_cast<unsigned int>(out[m].size());
+        for (const auto& link : out[m]) {
+          in[link.first][m] = link.second;
+          ++degrees.in[link.first];
+        }
+      }
+
+      moduleEdges.addLevel(nodes, modules, degrees);
+      moduleEdges.giveIds();
+      const auto check = [&](infomap::EdgeRange edges, const Links& expected) {
+        std::vector<std::pair<const infomap::InfoNode*, double>> got;
+        for (const infomap::InfoEdge& edge : edges)
+          got.push_back({ edge.neighbour, edge.flow });
+        std::vector<std::pair<const infomap::InfoNode*, double>> wanted;
+        for (const auto& link : expected)
+          wanted.push_back({ modules[link.first], link.second });
+        CHECK(got == wanted);
+      };
+      std::vector<infomap::InfoNode*> nextNodes;
+      for (unsigned int m = 0; m < numNodes; ++m) {
+        if (modules[m] == nullptr)
+          continue;
+        CAPTURE(m);
+        REQUIRE(moduleEdges.owns(*modules[m]));
+        CHECK(moduleEdges.outDegree(*modules[m]) == out[m].size());
+        CHECK(moduleEdges.inDegree(*modules[m]) == in[m].size());
+        check(moduleEdges.outEdges(*modules[m], scratch), out[m]);
+        check(moduleEdges.inEdges(*modules[m], scratch), in[m]);
+        for (const auto& link : out[m])
+          outEdgesOf[modules[m]].push_back({ modules[link.first], link.second });
+        nextNodes.push_back(modules[m]);
+        if (level == 3 && m == 0)
+          CHECK(out[m].size() > 10);
+      }
+      if (level < 3) {
+        // The order of the network can be another than that of the ids
+        std::reverse(nextNodes.begin(), nextNodes.end());
+        nodes = nextNodes;
+      } else {
+        moduleEdges.store();
+        for (unsigned int m = 0; m < numNodes; ++m) {
+          if (modules[m] == nullptr)
+            continue;
+          CHECK_FALSE(moduleEdges.owns(*modules[m]));
+          check(modules[m]->outEdges(), out[m]);
+          check(modules[m]->inEdges(), in[m]);
+        }
+      }
+    }
+  }
+}
+
+struct WrapperWithSearch : InfomapWrapper {
+  using InfomapWrapper::InfomapWrapper;
+  infomap::PartitionTree& tree() { return m_search.tree(); }
+};
+
+TEST_CASE("A search finds the same partition when it does not store the edges of modules [fast][core][flow][multilayer]")
+{
+  for (const std::string flags : { "", "--two-level", "--directed", "--multilayer-layerwise-start", "--fast-hierarchical-solution", "--num-trials 3" }) {
+    CAPTURE(flags);
+    const auto search = [&](bool storesFewModuleLinks) {
+      WrapperWithSearch im(infomap::test::defaultFlags(flags));
+      addMultilayerIntraLinks(im, randomLayersIntraLinks());
+      if (storesFewModuleLinks)
+        im.tree().storeFewModuleLinks();
+      im.run();
+      REQUIRE(im.search().tree().haveVirtualLeafEdges());
+      return std::make_pair(im.getModules(-1, true), im.codelength());
+    };
+    CHECK(search(true) == search(false));
+  }
+}
+
 TEST_CASE("A search stores the edges of links in factored form where it cannot make them on demand [fast][core][flow][multilayer]")
 {
   const auto intraLinks = threeCommunityLayersIntraLinks();

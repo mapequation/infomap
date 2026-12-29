@@ -15,6 +15,7 @@
 #include "../core/LeafLevelEdges.h"
 #include "../core/ModuleTree.h"
 #include "../core/VirtualLeafEdges.h"
+#include "../core/VirtualModuleEdges.h"
 #include "../objective/MapEquationBase.h"
 
 #include <algorithm>
@@ -65,6 +66,8 @@ public:
 
   // Read the edges of the nodes in another tree as that one does, to make leaf nodes from them
   void readEdgesOf(const PartitionTree& other) noexcept { m_virtualLeafEdges = other.m_virtualLeafEdges; }
+  // The same for the top modules of the other tree
+  void readModuleEdgesOf(const PartitionTree& other) noexcept { m_moduleEdges = other.m_moduleEdges; }
 
   void setObjective(std::unique_ptr<MapEquationBase> objective) noexcept { m_objective = std::move(objective); }
 
@@ -138,25 +141,31 @@ public:
   // The edges of a node. The leaf nodes of a network with its links in factored form have
   // none of their own (see VirtualLeafEdges), and neither have those of a columnar search (see
   // LeafLevelEdges): theirs are written to the scratch space and are valid until it is used
-  // again. Every other node returns the edges it stores.
+  // again. Modules can also have none while the first passes of a search merge them (see
+  // VirtualModuleEdges). Every other node returns the edges it stores.
   //
   // While a search stays within the layers (--multilayer-layerwise-start), those leaf
   // nodes have the edges of their own layer only, and so have the modules built from them.
   using EdgeScratch = VirtualLeafEdges::Scratch;
   bool haveVirtualLeafEdges() const noexcept { return m_virtualLeafEdges != nullptr; }
   bool hasVirtualEdges(const InfoNode& node) const noexcept { return m_virtualLeafEdges != nullptr && m_virtualLeafEdges->owns(node); }
+  bool hasVirtualModuleEdges(const InfoNode& node) const noexcept { return m_moduleEdges != nullptr && m_moduleEdges->owns(node); }
   bool hasLeafLevelEdges(const InfoNode& node) const noexcept { return m_tree.leafLevelEdges() != nullptr && m_tree.leafLevelEdges()->owns(node); }
   bool isWithinLayers() const noexcept { return m_isWithinLayers; }
   EdgeRange outEdges(InfoNode& node, EdgeScratch& scratch) const
   {
     if (hasVirtualEdges(node))
       return m_virtualLeafEdges->outEdges(node, scratch, leafEdgeScope());
+    if (hasVirtualModuleEdges(node))
+      return m_moduleEdges->outEdges(node, scratch);
     return hasLeafLevelEdges(node) ? m_tree.leafLevelEdges()->outEdges(node, scratch) : node.outEdges();
   }
   EdgeRange inEdges(InfoNode& node, EdgeScratch& scratch) const
   {
     if (hasVirtualEdges(node))
       return m_virtualLeafEdges->inEdges(node, scratch, leafEdgeScope());
+    if (hasVirtualModuleEdges(node))
+      return m_moduleEdges->inEdges(node, scratch);
     return hasLeafLevelEdges(node) ? m_tree.leafLevelEdges()->inEdges(node, scratch) : node.inEdges();
   }
 
@@ -180,18 +189,43 @@ public:
   {
     if (hasVirtualEdges(node))
       return m_virtualLeafEdges->outDegree(node, leafEdgeScope());
+    if (hasVirtualModuleEdges(node))
+      return m_moduleEdges->outDegree(node);
     return hasLeafLevelEdges(node) ? m_tree.leafLevelEdges()->outDegree(node) : node.outDegree();
   }
   unsigned int inDegree(const InfoNode& node) const noexcept
   {
     if (hasVirtualEdges(node))
       return m_virtualLeafEdges->inDegree(node, leafEdgeScope());
+    if (hasVirtualModuleEdges(node))
+      return m_moduleEdges->inDegree(node);
     return hasLeafLevelEdges(node) ? m_tree.leafLevelEdges()->inDegree(node) : node.inDegree();
   }
   unsigned int degree(const InfoNode& node) const noexcept { return outDegree(node) + inDegree(node); }
 
   // Whether the leaf nodes are those that have their links in factored form
   bool ownsVirtualLeafEdges() const noexcept { return m_tree.virtualLeafEdges() != nullptr; }
+
+  // The most links between modules to store as edges when they can be made on demand instead. Edges
+  // made on demand take more time to read: a search where most are can take twice the time. Those
+  // stored take 32 bytes for each link, so this is 256 MB, or as much as a leaf node takes itself
+  // for each of those.
+  std::size_t maxStoredModuleLinks() const noexcept { return m_storesFewModuleLinks ? 0 : std::max<std::size_t>(8000000, 6 * numLeafNodes()); }
+  // For tests, as a network with more links than that takes a while to search
+  void storeFewModuleLinks() noexcept { m_storesFewModuleLinks = true; }
+
+  // Let modules without edges of their own have them summed from those of the nodes that they are
+  // made of, which are the leaf nodes or modules like that
+  void useVirtualModuleEdges(const std::vector<InfoNode*>& nodes, const std::vector<InfoNode*>& modules, const VirtualModuleEdges::Degrees& degrees);
+  void giveIdsToVirtualModules() const noexcept { m_ownModuleEdges->giveIds(); }
+  // Then give them edges of their own, before anything else than merging them changes the tree
+  void storeModuleEdges();
+  // Or forget it, when they are merged into modules that have
+  void dropVirtualModuleEdges() noexcept
+  {
+    m_moduleEdges = nullptr;
+    m_ownModuleEdges.reset();
+  }
 
   // Makes the leaf nodes have the edges within their layers only, for as long as it exists
   class WithinLayers {
@@ -308,6 +342,10 @@ private:
   unsigned int m_numNonTrivialTopModules = 0;
   // Those of this tree, or of the one that it is made from: see readEdgesOf()
   const VirtualLeafEdges* m_virtualLeafEdges = nullptr;
+  // The same for the modules. The edges of them are read by a search above the modules.
+  const VirtualModuleEdges* m_moduleEdges = nullptr;
+  std::unique_ptr<VirtualModuleEdges> m_ownModuleEdges;
+  bool m_storesFewModuleLinks = false;
   // See WithinLayers
   bool m_isWithinLayers = false;
 

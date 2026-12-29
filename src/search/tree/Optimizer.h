@@ -81,8 +81,9 @@ public:
   // ------------------------------------ End ------------------------------------
 
   // Make a tree node of each module, with the active nodes as children, or with their children if
-  // the active nodes are modules and are to be replaced
-  virtual void consolidateModules(bool replaceExistingModules) = 0;
+  // the active nodes are modules and are to be replaced. With mayHaveVirtualEdges, the modules
+  // get no edges of their own if those would take much memory (see VirtualModuleEdges).
+  virtual void consolidateModules(bool replaceExistingModules, bool mayHaveVirtualEdges) = 0;
 
   // Go back to the codelength of the modules last consolidated, if the moves since then have not
   // improved it. Returns whether it did.

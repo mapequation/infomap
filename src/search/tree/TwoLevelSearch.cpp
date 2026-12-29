@@ -247,7 +247,7 @@ void TwoLevelSearch::findTopModulesRepeatedly(unsigned int maxLevels)
 
     // Consolidate modules
     bool replaceExistingModules = m_tree.haveModules();
-    m_search.consolidateModules(replaceExistingModules);
+    m_search.consolidateModules(replaceExistingModules, true);
     checkInvariants(m_tree, "consolidating modules");
     ++numLevelsConsolidated;
     ++m_aggregationLevel;
@@ -266,6 +266,7 @@ void TwoLevelSearch::findTopModulesRepeatedly(unsigned int maxLevels)
       modulesAbove = searchAboveTopModules();
   }
   m_aggregationLevel = 0;
+  m_tree.storeModuleEdges();
   // Shorter by what a tune iteration must gain, so that rounding does not decide
   const double codelengthToBeat = m_search.getCodelength() - std::max(m_config.minimumCodelengthImprovement, m_tree.getOneLevelCodelength() * m_config.minimumRelativeTuneIterationImprovement);
   if (modulesAbove.codelength < codelengthToBeat) {

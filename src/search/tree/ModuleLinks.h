@@ -11,8 +11,10 @@
 #define MODULE_LINKS_H_
 
 #include "DenseNodes.h"
+#include "../../core/VirtualModuleEdges.h"
 #include "../../utils/LinkQueue.h"
 
+#include <cstddef>
 #include <vector>
 
 namespace infomap {
@@ -39,8 +41,13 @@ public:
   void sum();
 
   // Do both for nodes whose links are made on demand, one node at a time. A list of all links
-  // would take the memory that is saved by not storing them.
-  void sumLinksOnDemand(const std::vector<InfoNode*>& nodes, const PartitionTree& tree);
+  // would take the memory that is saved by not storing them. If there are more than maxLinks
+  // summed links, they are only counted.
+  void sumLinksOnDemand(const std::vector<InfoNode*>& nodes, const PartitionTree& tree, std::size_t maxLinks);
+
+  // Whether they are only counted, and then the number of links from and to each module
+  bool areOnlyCounted() const noexcept { return m_areOnlyCounted; }
+  VirtualModuleEdges::Degrees degrees() const;
 
   // Give the links to the modules, by module index. A module without nodes is null.
   void addTo(const std::vector<InfoNode*>& modules);
@@ -65,6 +72,7 @@ private:
   std::vector<Link> m_links;
   LinkQueue<Link> m_queue;
   bool m_isQueued = false;
+  bool m_areOnlyCounted = false;
   std::vector<unsigned int> m_inDegree;
 };
 

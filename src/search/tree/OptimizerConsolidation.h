@@ -25,7 +25,7 @@
 namespace infomap {
 
 template <typename Objective>
-void OptimizerFor<Objective>::consolidateModules(bool replaceExistingModules)
+void OptimizerFor<Objective>::consolidateModules(bool replaceExistingModules, bool mayHaveVirtualEdges)
 {
   const auto& network = m_search.activeNetwork();
 #if INFOMAP_CHECK_INVARIANTS
@@ -44,26 +44,39 @@ void OptimizerFor<Objective>::consolidateModules(bool replaceExistingModules)
   // Take the nodes from their parents, to put the new modules between
   auto nodes = InfoNode::takeFromParents(network);
 
+  // Links made on demand are summed one node at a time, and the sums can be left out too
+  const bool nodesHaveVirtualEdges = !config().isUndirectedClustering() && (m_tree.hasVirtualEdges(*network[0]) || m_tree.hasVirtualModuleEdges(*network[0]));
+  const auto maxLinks = mayHaveVirtualEdges && !m_tree.isWithinLayers() ? m_tree.maxStoredModuleLinks() : std::numeric_limits<std::size_t>::max();
   ModuleLinks links(static_cast<unsigned int>(network.size()));
   std::vector<InfoNode*> modules;
+  const auto readLinks = [&]() {
+    if (nodesHaveVirtualEdges) {
+      links.sumLinksOnDemand(network, m_tree, maxLinks);
+      if (links.areOnlyCounted())
+        m_tree.useVirtualModuleEdges(network, modules, links.degrees());
+    } else {
+      links.read(network, m_tree, m_dense, config().isUndirectedClustering());
+    }
+  };
   if (nodesAreTopModules) {
     const auto largestNodes = findLargestNodes();
     modules = mergeIntoLargestNodes(nodes, largestNodes);
-    links.read(network, m_tree, m_dense, config().isUndirectedClustering());
+    readLinks();
     // The links are read, so the modules that were merged into others can go
     renewLargestNodes(largestNodes);
     nodes.clear();
-    links.sum();
   } else {
     modules = putModulesAboveNodes(std::move(nodes));
-    if (!config().isUndirectedClustering() && m_tree.hasVirtualEdges(*network[0])) {
-      links.sumLinksOnDemand(network, m_tree);
-    } else {
-      links.read(network, m_tree, m_dense, config().isUndirectedClustering());
-      links.sum();
-    }
+    readLinks();
   }
-  links.addTo(modules);
+  if (!nodesHaveVirtualEdges)
+    links.sum();
+  if (links.areOnlyCounted()) {
+    m_tree.giveIdsToVirtualModules();
+  } else {
+    links.addTo(modules);
+    m_tree.dropVirtualModuleEdges();
+  }
 
   if (nodesAreSubModules) {
     Log(4) << "Consolidated sub-modules, removing modules...\n";

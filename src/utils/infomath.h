@@ -41,6 +41,25 @@ namespace infomath {
     return INFOMAP_LIKELY(p > 0.0) ? p * log2(p) : 0.0;
   }
 
+  // The number of zero bits below the lowest one that is set. Some bit has to be set.
+  inline unsigned int lowestBit(std::uint64_t bits) noexcept
+  {
+#if defined(__GNUC__) || defined(__clang__)
+    return static_cast<unsigned int>(__builtin_ctzll(bits));
+#else
+    unsigned int position = 0;
+    while ((bits & 0xFF) == 0) {
+      bits >>= 8;
+      position += 8;
+    }
+    while ((bits & 1) == 0) {
+      bits >>= 1;
+      ++position;
+    }
+    return position;
+#endif
+  }
+
   // Two doubles that are computed with together, in one register where the target has one of
   // that size: SSE2, which all x86-64 has, and Neon.
 #if defined(__GNUC__) || defined(__clang__)

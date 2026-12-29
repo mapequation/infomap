@@ -19,6 +19,7 @@
 #include "../../objective/MapEquation.h"
 #include "../../utils/VectorMap.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -57,7 +58,7 @@ public:
   void moveActiveNodesToPredefinedModules(const std::vector<unsigned int>& modules) override;
   unsigned int mergeActiveNodeGroups(const std::vector<unsigned int>& groups, const std::vector<double>* maxCodebookIncrease) override;
 
-  void consolidateModules(bool replaceExistingModules) override;
+  void consolidateModules(bool replaceExistingModules, bool mayHaveVirtualEdges) override;
   bool restoreConsolidatedOptimizationPointIfNoImprovement(bool forceRestore) override;
 
 private:

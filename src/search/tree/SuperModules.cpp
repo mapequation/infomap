@@ -27,7 +27,7 @@ SuperModules searchSuperModules(PartitionSearch& search, bool onlyLinkedModules,
   found.superModules.reserve(tree.numTopModules());
   found.superModuleCodelengths.assign(tree.numTopModules(), 0.0);
   if (leaveOutUnlinked) {
-    const auto numLinkedModules = std::count_if(tree.root().begin(), tree.root().end(), [](const InfoNode& module) { return module.degree() > 0; });
+    const auto numLinkedModules = std::count_if(tree.root().begin(), tree.root().end(), [&tree](const InfoNode& module) { return tree.degree(module) > 0; });
     // Nothing to search: every module stays alone
     if (numLinkedModules < 2) {
       found.superModules.resize(tree.numTopModules());
@@ -51,7 +51,7 @@ SuperModules searchSuperModules(PartitionSearch& search, bool onlyLinkedModules,
   // The modules left out each stay alone, numbered after the super modules found
   auto searchedModule = superSearch->tree().leafNodes().cbegin();
   for (const InfoNode& module : tree.root()) {
-    if (leaveOutUnlinked && module.degree() == 0)
+    if (leaveOutUnlinked && tree.degree(module) == 0)
       found.superModules.push_back(found.numSuperModules++);
     else
       found.superModules.push_back((*searchedModule++)->index);

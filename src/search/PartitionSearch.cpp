@@ -76,6 +76,8 @@ std::unique_ptr<PartitionSearch> PartitionSearch::makeSuperSearch(unsigned int t
   search->m_optimizer = makeSuperOptimizer(*search, m_config);
   search->m_tree.objective().setSampleSize(m_tree.objective().sampleSize());
   search->m_tree.objective().setParameters(m_tree.objective().parameters());
+  // Its nodes are the top modules
+  search->m_tree.readModuleEdgesOf(m_tree);
   return search;
 }
 

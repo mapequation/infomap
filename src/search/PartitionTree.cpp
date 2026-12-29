@@ -77,6 +77,21 @@ double PartitionTree::calcCodelengthOnTree(InfoNode& root, bool includeRoot) con
   return totalCodelength + calcTreeCodelengthCost(root.childDegree());
 }
 
+void PartitionTree::useVirtualModuleEdges(const std::vector<InfoNode*>& nodes, const std::vector<InfoNode*>& modules, const VirtualModuleEdges::Degrees& degrees)
+{
+  if (m_ownModuleEdges == nullptr)
+    m_ownModuleEdges = std::make_unique<VirtualModuleEdges>(*m_virtualLeafEdges);
+  m_ownModuleEdges->addLevel(nodes, modules, degrees);
+  m_moduleEdges = m_ownModuleEdges.get();
+}
+
+void PartitionTree::storeModuleEdges()
+{
+  if (m_ownModuleEdges != nullptr)
+    m_ownModuleEdges->store();
+  dropVirtualModuleEdges();
+}
+
 unsigned int PartitionTree::removeModules()
 {
   const unsigned int numLevels = m_tree.removeModules();

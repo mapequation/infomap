@@ -176,6 +176,19 @@ unsigned int VirtualLeafEdges::gatherLinksTo(unsigned int t, unsigned int* sourc
   return numLinks;
 }
 
+unsigned int VirtualLeafEdges::gatherLinksTo(unsigned int t, Scratch& scratch) const
+{
+  const std::size_t numLinks = m_orderOffsets[t + 1] - m_orderOffsets[t];
+  if (scratch.sources.size() < numLinks + 1) {
+    scratch.sources.resize(std::max(numLinks + 1, 2 * scratch.sources.size()));
+    scratch.flows.resize(scratch.sources.size());
+  }
+  const unsigned int found = gatherLinksTo(t, scratch.sources.data(), scratch.flows.data());
+  if (found != numLinks)
+    throw std::logic_error("The links to a leaf node do not match the order kept for them");
+  return found;
+}
+
 template <typename Position>
 InfoEdge* VirtualLeafEdges::writeBySource(const Position* order, unsigned int numLinks, unsigned int t, const Scratch& scratch, InfoEdge* edge) const noexcept
 {
@@ -247,14 +260,7 @@ EdgeRange VirtualLeafEdges::inEdges(const InfoNode& node, Scratch& scratch, Scop
     return wrap(scratch, edge, numEdges);
   }
 
-  const std::size_t numLinks = m_orderOffsets[t + 1] - m_orderOffsets[t];
-  if (scratch.sources.size() < numLinks + 1) {
-    scratch.sources.resize(std::max(numLinks + 1, 2 * scratch.sources.size()));
-    scratch.flows.resize(scratch.sources.size());
-  }
-  const unsigned int found = gatherLinksTo(t, scratch.sources.data(), scratch.flows.data());
-  if (found != numLinks)
-    throw std::logic_error("The links to a leaf node do not match the order kept for them");
+  const unsigned int found = gatherLinksTo(t, scratch);
   const std::size_t first = m_orderOffsets[t];
   if (!m_order8.empty()) {
     edge = writeBySource(m_order8.data() + first, found, t, scratch, edge);

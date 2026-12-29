@@ -73,7 +73,7 @@ void ModuleLinks::sum()
   m_start[m_numModules] = numLinks;
 }
 
-void ModuleLinks::sumLinksOnDemand(const std::vector<InfoNode*>& nodes, const PartitionTree& tree)
+void ModuleLinks::sumLinksOnDemand(const std::vector<InfoNode*>& nodes, const PartitionTree& tree, std::size_t maxLinks)
 {
   // Sort the nodes by module, by counting them first
   std::vector<unsigned int> nodeStart(m_numModules + 1, 0);
@@ -103,10 +103,25 @@ void ModuleLinks::sumLinksOnDemand(const std::vector<InfoNode*>& nodes, const Pa
     std::sort(links.begin(), links.end());
     for (const Link& link : links) {
       ++m_inDegree[link.target];
-      m_queue.push(link);
+      if (!m_areOnlyCounted)
+        m_queue.push(link);
     }
     m_start[source + 1] = m_start[source] + links.size();
+    if (!m_areOnlyCounted && m_start[source + 1] > maxLinks) {
+      m_areOnlyCounted = true;
+      m_queue = {};
+    }
   }
+}
+
+VirtualModuleEdges::Degrees ModuleLinks::degrees() const
+{
+  VirtualModuleEdges::Degrees degrees;
+  degrees.out.resize(m_numModules);
+  for (unsigned int m = 0; m < m_numModules; ++m)
+    degrees.out[m] = m_start[m + 1] - m_start[m];
+  degrees.in = m_inDegree;
+  return degrees;
 }
 
 void ModuleLinks::addTo(const std::vector<InfoNode*>& modules)

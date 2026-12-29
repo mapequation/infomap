@@ -81,6 +81,26 @@ public:
   EdgeRange outEdges(const InfoNode& node, Scratch& scratch, Scope scope = Scope::All) const;
   EdgeRange inEdges(const InfoNode& node, Scratch& scratch, Scope scope = Scope::All) const;
 
+  // Call fn(target, flow) for each edge from the leaf node with the index, by ascending target,
+  // and fn(source, flow) for each edge to it, in no certain order
+  template <typename Fn>
+  void forEachLinkFrom(unsigned int s, Fn&& fn) const
+  {
+    m_links->forEachLinkFrom(s, [&](unsigned int t, double, double flow) {
+      if (t != s)
+        fn(t, flow * m_flowScale);
+    });
+  }
+  template <typename Fn>
+  void forEachLinkTo(unsigned int t, Scratch& scratch, Fn&& fn) const
+  {
+    const unsigned int numLinks = gatherLinksTo(t, scratch);
+    for (unsigned int i = 0; i < numLinks; ++i) {
+      if (scratch.sources[i] != t)
+        fn(scratch.sources[i], scratch.flows[i] * m_flowScale);
+    }
+  }
+
 private:
   // The parts of the constructor, in the order they need each other
   void indexLeafNodes();
@@ -97,6 +117,8 @@ private:
   // u -> t carries a link to t from u and from every state node of u's physical node
   // that relaxes. There is room for one link more than is written.
   unsigned int gatherLinksTo(unsigned int t, unsigned int* sources, double* flows) const noexcept;
+  // The same to the scratch space, which is made large enough
+  unsigned int gatherLinksTo(unsigned int t, Scratch& scratch) const;
 
   // Write the gathered links by ascending source, in the given order, as edges
   template <typename Position>

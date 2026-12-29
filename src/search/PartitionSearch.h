@@ -206,9 +206,11 @@ public:
   void initActivePartition() { m_optimizer->initPartition(); }
   void initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow = {}) { m_optimizer->initPartitionFrom(modules, moduleFlow); }
 
-  void consolidateModules(bool replaceExistingModules)
+  // With mayHaveVirtualEdges the modules can be left without edges of their own, which the caller
+  // has to end with PartitionTree::storeModuleEdges()
+  void consolidateModules(bool replaceExistingModules, bool mayHaveVirtualEdges = false)
   {
-    m_optimizer->consolidateModules(replaceExistingModules);
+    m_optimizer->consolidateModules(replaceExistingModules, mayHaveVirtualEdges);
     m_tree.setNumNonTrivialTopModules(m_tree.countTopModulesOfManyNodes());
   }
 
