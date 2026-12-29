@@ -146,6 +146,8 @@ RunResult RunSession::runParallelTrials()
 #pragma omp parallel
 #endif
   {
+    // The whole team, as a thread without a trial of its own can take a part of a search
+    const Log::ScopedMute muteWorkerLogs;
 #ifdef _OPENMP
     m_control.recordTeamSize(static_cast<unsigned int>(omp_get_num_threads()));
 #endif
@@ -200,7 +202,6 @@ std::unique_ptr<RunSession::TrialWorker> RunSession::makeTrialWorker() const
 void RunSession::runParallelTrial(TrialWorker& worker, unsigned int trialIndex, BestOfParallelTrials& best)
 {
   PartitionSearch& search = worker.search;
-  Log::ScopedMute muteWorkerLogs;
   seedTrial(search, trialIndex);
   int threadNumber = 0;
 #ifdef _OPENMP
