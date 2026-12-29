@@ -212,6 +212,24 @@ def test_the_build_flags_trigger_every_lane_that_compiles_with_them(filters, lan
     assert not _uncovered(["scripts/build_config.py"], filters[lane])
 
 
+@pytest.mark.parametrize("lane", ["native", "python-core", "javascript", "r"])
+def test_a_core_change_triggers_the_lanes_that_test_it(filters, lane):
+    assert not _uncovered(["src/version.h", "vendor/fmt/format.h"], filters[lane])
+
+
+@pytest.mark.parametrize("lane", ["docs", "docker", "notebooks", "r-package"])
+def test_a_core_change_leaves_the_slow_lanes_to_the_full_tier(filters, lane):
+    """Open pull requests wait for the runners these lanes hold, so a core change
+    gets them on master, in the full tier."""
+    assert _uncovered(["src/version.h"], filters[lane])
+
+
+def test_r_on_windows_runs_only_where_the_r_lane_runs(filters):
+    """`r-package` picks the platforms of the `r` job, so a pattern that is only in
+    `r-package` would start nothing."""
+    assert set(filters["r-package"]) <= set(filters["r"])
+
+
 @pytest.mark.parametrize("lane", ["python-swig", "python-core", "r"])
 def test_the_shared_swig_script_triggers_the_lanes_that_run_it(filters, lane):
     assert not _uncovered(["scripts/swig_outputs.py"], filters[lane])
