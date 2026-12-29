@@ -96,7 +96,6 @@ jobs:
         with:
           key-prefix: native-${{ matrix.config.name }}
           windows: "true"
-          always-save: ${{ matrix.config.name == 'windows' }} # only to measure a warm run in this pull request
 
       - name: Install Python test helpers
         run: python -m pip install --upgrade "jsonschema>=4.18" referencing
