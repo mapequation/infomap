@@ -16,7 +16,7 @@
 
 namespace infomap {
 
-SuperModules searchSuperModules(PartitionSearch& search, bool onlyLinkedModules)
+SuperModules searchSuperModules(PartitionSearch& search, bool onlyLinkedModules, unsigned int tuneIterationLimit)
 {
   SuperModules found;
   PartitionTree& tree = search.tree();
@@ -41,7 +41,7 @@ SuperModules searchSuperModules(PartitionSearch& search, bool onlyLinkedModules)
   Log::ScopedSilentRestore restoreSilent(shouldMuteNestedMainRun);
   if (shouldMuteNestedMainRun)
     Log::setSilent(true);
-  const auto superSearch = search.makeSuperSearch();
+  const auto superSearch = search.makeSuperSearch(tuneIterationLimit);
   superSearch->initNetwork(tree.root(), true, leaveOutUnlinked);
   superSearch->run();
   restoreSilent.restore();
