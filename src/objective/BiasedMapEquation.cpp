@@ -122,6 +122,7 @@ double BiasedMapEquation::calcNumModuleCost(unsigned int numModules) const
   return preferredModulesCost(static_cast<int>(numModules), static_cast<int>(m_parameters.preferredNumModules));
 }
 
+// The derivation is in OptionalTerms.h
 double BiasedMapEquation::bitsPerFreeParameter() const
 {
   return entropyBiasPerParameter(m_parameters.entropyBiasCorrectionMultiplier, m_totalDegree);
