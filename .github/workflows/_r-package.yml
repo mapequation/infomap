@@ -13,9 +13,15 @@ on:
         default: true
       full-matrix:
         # When false (ci.yml on pull_request), the tests job runs only the current
-        # R release on Linux and Windows, and the r-universe simulation is
-        # skipped. The full tier (scheduled and release commits) runs the full set:
-        # oldrel, macOS, and the r-universe simulation.
+        # R release, on Linux and (see `windows`) Windows, and the r-universe
+        # simulation is skipped. The full tier (scheduled and release commits) runs
+        # the full set: oldrel, macOS, and the r-universe simulation.
+        required: false
+        type: boolean
+        default: true
+      windows:
+        # Without full-matrix: also test on Windows. ci.yml turns it off for a
+        # pull request that changes the C++ core but not the R package.
         required: false
         type: boolean
         default: true
@@ -67,9 +73,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # PRs run R release on Linux and Windows only (2 jobs, not 6); the merge
-        # queue adds macOS and oldrel before anything lands on master.
-        os: ${{ inputs.full-matrix && fromJSON('["ubuntu-24.04", "macos-15", "windows-2025-vs2026"]') || fromJSON('["ubuntu-24.04", "windows-2025-vs2026"]') }}
+        # PRs run R release on Linux, and on Windows if asked to (1 or 2 jobs, not
+        # 6); the full tier adds macOS and oldrel.
+        os: ${{ inputs.full-matrix && fromJSON('["ubuntu-24.04", "macos-15", "windows-2025-vs2026"]') || inputs.windows && fromJSON('["ubuntu-24.04", "windows-2025-vs2026"]') || fromJSON('["ubuntu-24.04"]') }}
         r: ${{ inputs.full-matrix && fromJSON('["release", "oldrel"]') || fromJSON('["release"]') }}
 
     defaults:
