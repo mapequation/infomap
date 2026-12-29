@@ -28,6 +28,7 @@ namespace infomap {
 
 class Network;
 struct ColumnarLevel;
+class ColumnarStack;
 
 /**
  * The search for the partition of a network with the shortest codelength.
@@ -114,6 +115,9 @@ public:
 
   // Start from, or go back to, a tree given as a path for each node
   void initTree(const NodePaths& tree);
+
+  // The same from the levels of a columnar search, where each unit of the leaf level is a leaf node
+  void initTree(const ColumnarStack& stack);
 
   // ===================================================
   // Search
@@ -226,6 +230,10 @@ private:
   static unsigned int engineSeed(const Config& config) { return static_cast<unsigned int>(config.seedToRandomNumberGenerator); }
 
   void initOptimizer();
+
+  // The two ways that initTree() ends: with one level of modules, or with the nodes placed in a deeper tree
+  void initTreeOfTopModules(const std::vector<unsigned int>& modules);
+  void scorePlacedTree(std::size_t maxDepth);
 
   Config m_config;
   RunControl& m_control;
