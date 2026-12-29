@@ -57,7 +57,7 @@ SuperModules searchSuperModules(PartitionSearch& search, bool onlyLinkedModules,
       found.superModules.push_back((*searchedModule++)->index);
   }
   for (const InfoNode& superModule : superSearch->tree().root())
-    found.superModuleCodelengths[superModule.index] = superModule.codelength;
+    found.superModuleCodelengths[superModule.index] = superModule.codelength();
   return found;
 }
 

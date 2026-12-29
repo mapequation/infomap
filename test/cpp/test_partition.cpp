@@ -104,7 +104,7 @@ double sumModuleCodelengths(const InfoNode& node)
   if (node.isLeaf()) {
     return 0.0;
   }
-  double sum = node.codelength;
+  double sum = node.codelength();
   for (const auto& child : node) {
     sum += sumModuleCodelengths(child);
   }
@@ -116,7 +116,7 @@ unsigned int numScoredModules(const InfoNode& node)
   if (node.isLeaf()) {
     return 0;
   }
-  unsigned int count = node.codelength > 0.0 ? 1 : 0;
+  unsigned int count = node.codelength() > 0.0 ? 1 : 0;
   for (const auto& child : node) {
     count += numScoredModules(child);
   }
@@ -2045,8 +2045,8 @@ TEST_CASE("InfoNode takes over the children of other modules in order and is ren
   root.addChild(NodePtr(kept));
   root.addChild(NodePtr(neighbour));
   kept->addOutEdge(*neighbour, 0.5);
-  kept->codelength = 2.0;
-  kept->objectiveData.physicalNodes.emplace_back(1, 0.1);
+  kept->setCodelength(2.0);
+  kept->addPhysicalNode(1, 0.1);
   kept->ensureExtras().stateNodes.push_back(3);
 
   kept->appendChildrenOf(*after);
@@ -2071,20 +2071,50 @@ TEST_CASE("InfoNode takes over the children of other modules in order and is ren
 
   CHECK(kept->data.flow == doctest::Approx(0.75));
   CHECK(kept->stateId == 0);
-  CHECK(kept->codelength == 0.0);
+  CHECK(kept->codelength() == 0.0);
   CHECK(kept->outDegree() == 0);
   CHECK(neighbour->inDegree() == 0);
-  CHECK(kept->objectiveData.physicalNodes.empty());
+  CHECK(kept->numPhysicalNodes() == 0);
   CHECK(kept->stateNodes().empty());
   CHECK(childStateIds(*kept) == std::vector<unsigned int> { 1, 2, 3, 4, 5, 6 });
   CHECK(kept->parent() == &root);
   CHECK(kept->next() == neighbour);
 }
 
+// A leaf node has no list of physical nodes, but the search reads both kinds of nodes alike
+TEST_CASE("A leaf node has all its flow in one physical node [fast][core][partition][tree]")
+{
+  const auto physicalNodes = [](const InfoNode& node) {
+    std::vector<std::pair<unsigned int, double>> found;
+    node.forEachPhysicalNode([&](const infomap::PhysData& physicalNode) { found.emplace_back(physicalNode.physNodeIndex, physicalNode.sumFlowFromM2Node); });
+    CHECK(found.size() == node.numPhysicalNodes());
+    return found;
+  };
+  using Expected = std::vector<std::pair<unsigned int, double>>;
+
+  InfoNode node(infomap::FlowData(0.5), 1);
+  CHECK(physicalNodes(node).empty());
+  node.setPhysicalNode(7);
+  CHECK(physicalNodes(node) == Expected { { 7, 0.5 } });
+  node.renumberPhysicalNodes([](unsigned int index) { return index + 1; });
+  CHECK(physicalNodes(node) == Expected { { 8, 0.5 } });
+
+  // It keeps the physical node when it gets what modules have
+  node.ensureExtras().metaData = { 3 };
+  CHECK(physicalNodes(node) == Expected { { 8, 0.5 } });
+  CHECK(physicalNodes(InfoNode(node)) == Expected { { 8, 0.5 } });
+  node.addPhysicalNode(9, 0.25);
+  node.renumberPhysicalNodes([](unsigned int index) { return index - 8; });
+  CHECK(physicalNodes(node) == Expected { { 0, 0.5 }, { 1, 0.25 } });
+
+  node.clearPhysicalNodes();
+  CHECK(physicalNodes(node).empty());
+}
+
 TEST_CASE("InfoNode copies all that an objective keeps of a node and nothing else [fast][core][partition][tree]")
 {
   InfoNode source(infomap::FlowData(0.5), 1);
-  source.objectiveData.physicalNodes.emplace_back(2, 0.25);
+  source.addPhysicalNode(2, 0.25);
   source.ensureExtras().metaData = { 3 };
   source.ensureExtras().layerTeleFlowData.emplace_back(4, 0.125, 0.5);
   source.ensureMetaCollection().add(3, 0.5);
@@ -2096,7 +2126,10 @@ TEST_CASE("InfoNode copies all that an objective keeps of a node and nothing els
   CHECK(copy.data.flow == 0.0);
   CHECK(copy.stateNodes().empty());
   REQUIRE(copy.numPhysicalNodes() == 1);
-  CHECK(copy.objectiveData.physicalNodes[0].physNodeIndex == 2);
+  copy.forEachPhysicalNode([](const infomap::PhysData& physicalNode) {
+    CHECK(physicalNode.physNodeIndex == 2);
+    CHECK(physicalNode.sumFlowFromM2Node == 0.25);
+  });
   CHECK(copy.metaData() == std::vector<int> { 3 });
   REQUIRE(copy.layerTeleFlowData().size() == 1);
   CHECK(copy.layerTeleFlowData()[0].layerId == 4);

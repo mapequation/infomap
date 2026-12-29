@@ -107,7 +107,7 @@ void OutputView::forEachModule(const ModuleCallback& callback)
         module.data.enterFlow,
         module.data.exitFlow,
         module.childDegree(),
-        module.codelength,
+        module.codelength(),
         links,
     });
   }

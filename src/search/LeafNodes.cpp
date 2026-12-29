@@ -96,15 +96,33 @@ namespace {
     return network.haveImplicitLinks() && !config.variableMarkovTime && !config.innerParallelization && VirtualLeafEdges::supports(network);
   }
 
+  // Fills in the edges of the leaf nodes, for which reserveLeafEdges() has made room
+  class LeafEdgeWriter {
+  public:
+    LeafEdgeWriter(const std::vector<InfoNode*>& leafs, std::vector<unsigned int> outDegree, std::vector<unsigned int> inDegree)
+        : m_leafs(leafs), m_outLeft(std::move(outDegree)), m_inLeft(std::move(inDegree)) {}
+
+    void add(unsigned int source, unsigned int target, double flow)
+    {
+      *(m_leafs[source]->outEdges().end() - m_outLeft[source]--) = { m_leafs[target], flow };
+      *(m_leafs[target]->inEdges().end() - m_inLeft[target]--) = { m_leafs[source], flow };
+    }
+
+  private:
+    const std::vector<InfoNode*>& m_leafs;
+    std::vector<unsigned int> m_outLeft; // Those of each node still to be added
+    std::vector<unsigned int> m_inLeft;
+  };
+
   void addLeafEdges(ModuleTree& tree, const Network& network, const LinkStatistics& links)
   {
     tree.reserveLeafEdges(links.outDegree, links.inDegree);
 
     // Self-links are left out, as they don't change the enter and exit flow of any module
-    const auto& leafs = tree.leafNodes();
+    LeafEdgeWriter edges(tree.leafNodes(), links.outDegree, links.inDegree);
     network.forEachCodedLink([&](unsigned int source, unsigned int target, double flow) {
       if (source != target)
-        leafs[source]->addOutEdge(*leafs[target], flow);
+        edges.add(source, target, flow);
     });
   }
 
@@ -257,7 +275,7 @@ void PartitionTree::makeLeafNodes(InfoNode& parent, bool onlyLinkedNodes)
   root().data = parent.data;
 
   const CloneIndices cloneIndices(parent, onlyLinkedNodes ? listLinkedChildren(*this, parent) : std::vector<bool>());
-  const InnerLinks links = findInnerLinks(*this, parent, cloneIndices);
+  InnerLinks links = findInnerLinks(*this, parent, cloneIndices);
   Console::detail(1, "generate sub network with {} nodes", cloneIndices.numClones());
 
   m_tree.reserveLeafNodes(cloneIndices.numClones());
@@ -272,7 +290,7 @@ void PartitionTree::makeLeafNodes(InfoNode& parent, bool onlyLinkedNodes)
   }
   m_tree.reserveLeafEdges(links.outDegree, links.inDegree);
 
-  const auto& leafs = leafNodes();
+  LeafEdgeWriter edges(leafNodes(), std::move(links.outDegree), std::move(links.inDegree));
   EdgeScratch edgeScratch;
   auto target = links.targets.cbegin();
   childIndex = 0;
@@ -280,7 +298,7 @@ void PartitionTree::makeLeafNodes(InfoNode& parent, bool onlyLinkedNodes)
     const unsigned int source = cloneIndices.ofChild(childIndex++);
     for (const InfoEdge& edge : outEdges(node, edgeScratch)) {
       if (*target != NodeIndexTable::notFound)
-        leafs[source]->addOutEdge(*leafs[*target], edge.flow);
+        edges.add(source, *target, edge.flow);
       ++target;
     }
   }

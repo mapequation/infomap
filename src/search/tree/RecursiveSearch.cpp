@@ -77,7 +77,7 @@ namespace {
     for (InfoNode& module : root) {
       top.modules.push_back(&module);
       top.flow += module.data.flow;
-      top.codelength += module.codelength;
+      top.codelength += module.codelength();
     }
     return top;
   }
@@ -92,7 +92,7 @@ namespace {
         continue;
       bottom.modules.push_back(&*it);
       bottom.flow += it->data.flow;
-      bottom.codelength += it->codelength;
+      bottom.codelength += it->codelength();
       bottom.level = std::max(bottom.level, it.depth());
     }
     return bottom;
@@ -224,8 +224,8 @@ namespace {
 
   void RecursiveSearch::partitionModule(InfoNode& module, unsigned int level, ModuleRecord& record) const
   {
-    module.codelength = m_tree.calcCodelength(module);
-    record.leafCodelength = module.codelength;
+    module.setCodelength(m_tree.calcCodelength(module));
+    record.leafCodelength = module.codelength();
     if (m_search.isInterruptRequested() || !canHaveSubModules(module))
       return;
 
@@ -242,13 +242,13 @@ namespace {
     }
 
     record.leafCodelength = 0.0;
-    record.moduleCodelength = subSearch->tree().getHierarchicalCodelength() - subSearch->tree().root().codelength;
+    record.moduleCodelength = subSearch->tree().getHierarchicalCodelength() - subSearch->tree().root().codelength();
     record.subModuleFlow = topModules(subSearch->tree().root()).flow;
     record.subModules.resize(subSearch->tree().numTopModules());
     // The search is freed here, and not when the recursion within its modules ends
     const auto subModules = moveIntoSubModules(module, std::move(subSearch));
-    module.codelength = m_tree.calcCodelength(module);
-    record.indexCodelength = module.codelength;
+    module.setCodelength(m_tree.calcCodelength(module));
+    record.indexCodelength = module.codelength();
 
 #if INFOMAP_CHECK_INVARIANTS
     // The sub-modules were kept for the codelength that the search gave them, so they must price
@@ -272,7 +272,7 @@ namespace {
     const double bias = m_config.twoLevel
         ? 0.0
         : prefLevelsBias(m_config.preferredNumberOfLevels, m_config.preferredNumberOfLevelsStrength, subModuleLevel);
-    return subTree.getHierarchicalCodelength() < module.codelength - m_config.minimumCodelengthImprovement + bias;
+    return subTree.getHierarchicalCodelength() < module.codelength() - m_config.minimumCodelengthImprovement + bias;
   }
 
   // Everything that can throw runs before the module lets go of its nodes, so that a failure leaves
@@ -288,7 +288,7 @@ namespace {
       found.index = static_cast<unsigned int>(newModules.size());
       newModules.emplace_back(new InfoNode(found.data));
       subModules.push_back(newModules.back().get());
-      subModules.back()->codelength = found.codelength;
+      subModules.back()->setCodelength(found.codelength());
       subModules.back()->copyObjectiveData(found);
     }
 

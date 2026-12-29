@@ -265,12 +265,12 @@ namespace {
         if (node.isRoot())
           continue;
         node.data.flow = flow;
-        node.codelength = codelength;
+        node.setCodelength(codelength);
       }
       indexCodelength += plogp(sumEnter);
 
       const bool rootIsTheModule = !tree.haveModules();
-      tree.root().codelength = rootIsTheModule ? moduleCodelength : indexCodelength;
+      tree.root().setCodelength(rootIsTheModule ? moduleCodelength : indexCodelength);
       tree.setIndexCodelengthOfTree(rootIsTheModule ? 0.0 : indexCodelength);
       tree.setHierarchicalCodelength(indexCodelength + moduleCodelength);
       tree.updateNumNonTrivialTopModules();

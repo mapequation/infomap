@@ -142,7 +142,7 @@ void TwoLevelSearch::scoreTopModules()
 {
   if (indexTwoLevelTree()) {
     for (InfoNode& module : m_tree.root())
-      module.codelength = m_tree.calcCodelength(module);
+      module.setCodelength(m_tree.calcCodelength(module));
   } else {
     // Number the leaf modules, which can lie at different depths
     unsigned int moduleIndex = 0;
@@ -156,7 +156,7 @@ void TwoLevelSearch::scoreTopModules()
     }
     m_tree.calcCodelengthOnTree(m_tree.root(), false);
   }
-  m_tree.root().codelength = m_search.getIndexCodelength();
+  m_tree.root().setCodelength(m_search.getIndexCodelength());
   m_tree.setHierarchicalCodelength(m_search.getCodelength());
 }
 

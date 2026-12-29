@@ -364,7 +364,7 @@ TEST_CASE("Entropy correction charges every codebook of a deep tree (repro #1176
       // The per-level table reads the node terms; the module-count term belongs to no node.
       double sumOfNodeTerms = im.m_search.tree().calcTreeCodelengthCost(im.numTopModules());
       for (const InfoNode& module : im.root().modules())
-        sumOfNodeTerms += module.codelength;
+        sumOfNodeTerms += module.codelength();
       const double reported = im.codelength();
       const double recomputed = im.m_search.tree().calcCodelengthOnTree(im.root(), true);
       INFO(input.first << " " << input.second << " seed " << seed << ": " << im.numLevels() << " levels, " << im.numTopModules() << " top modules");

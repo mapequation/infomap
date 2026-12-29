@@ -18,8 +18,10 @@ void addRing(ModuleTree& tree)
     tree.addLeafNode(tree.makeNode(infomap::FlowData(0.25), id));
   tree.reserveLeafEdges({ 1, 1, 1, 1 }, { 1, 1, 1, 1 });
   const auto& leafs = tree.leafNodes();
-  for (unsigned int i = 0; i < 4; ++i)
-    leafs[i]->addOutEdge(*leafs[(i + 1) % 4], 0.25);
+  for (unsigned int i = 0; i < 4; ++i) {
+    *leafs[i]->outEdges().begin() = { leafs[(i + 1) % 4], 0.25 };
+    *leafs[(i + 1) % 4]->inEdges().begin() = { leafs[i], 0.25 };
+  }
 }
 
 // The leaf nodes two by two in modules

@@ -40,7 +40,7 @@ namespace {
       levels[level].numLeafNodes += numLeafChildren;
       // The codelength of coding these leaves belongs to this level. Charged once even
       // when sub-modules sit alongside them, since it is the parent's own codelength.
-      levels[level].leafLength += parent.codelength;
+      levels[level].leafLength += parent.codelength();
     }
 
     if (numModuleChildren == 0)
@@ -48,7 +48,7 @@ namespace {
 
     levels[level].numModules += numModuleChildren;
     if (numLeafChildren == 0)
-      levels[level].indexLength += parent.codelength;
+      levels[level].indexLength += parent.codelength();
 
     for (auto& module : parent) {
       if (module.isLeaf())
