@@ -12,6 +12,7 @@
 #include "LossyMapEquation.h"
 #include "../core/InfoEdge.h"
 #include "../core/InfoNode.h"
+#include "../utils/InfomapError.h"
 #include "../utils/Log.h"
 
 #include <algorithm>
@@ -26,10 +27,50 @@ namespace infomap {
 // Init
 // ===================================================
 
+void LossyMapEquation::checkSupported(const Config& config) const
+{
+  // Config::adaptDefaults validates the constraints decidable from the flags alone
+  // (teleportation, regularization, Markov time, --meta-data, an explicitly directed
+  // flow model). Every input-derived constraint is validated here, because the input
+  // type is not known at parse time: for memory and multilayer input this is the sole
+  // check rather than a second line of defence, and it is also what catches meta-data
+  // dimensions read from the file. Every objective is asked when it is made, so an
+  // embedder calling initNetwork directly is caught here too.
+  //
+  // The flow-model clause is narrower than it reads, and a directed edge list is not
+  // what reaches it: *Arcs under an undirected flow model is parsed as undirected and
+  // the model stays undirected. After parsing, flowModel is written by
+  // classifyNetwork() and by the two config setters setDirected()/setFlowModel().
+  // classifyNetwork() writes it only when the network was marked as directed input,
+  // which happens solely in multilayer expansion; that normally throws on the clause
+  // above instead, because expansion assigns state ids that differ from the physical
+  // ids, and gets past it only when the expanded map is identity, leaving
+  // haveMemoryInput() false so that the settings say neither state nor multilayer input
+  // (fixture intra_identity_states.net). The setters reach this guard because
+  // adaptDefaults() runs while a Config is built from flags and never again: on a
+  // constructed instance nothing re-validates, so setDirected(true) and
+  // setFlowModel(directed) land here rather than at parse time. So does an embedder
+  // assigning flowModel on a Config directly, which leaves flowModelIsSet false and is
+  // invisible to adaptDefaults even in the Config-then-adaptDefaults order. All four
+  // routes are pinned in test_lossy.cpp.
+  if (config.haveMetaData() || config.haveMemory() || config.isMultilayerNetwork())
+    throw InfomapError(ExitCode::InvalidArguments, "--lossy does not support memory, multilayer or meta-data input");
+  // undirdir has an undirected steady state but a directed coding, which the lossy
+  // objective does not price, and the flag check rejects it too.
+  if (!config.isUndirectedClustering())
+    throw InfomapError(ExitCode::InvalidArguments, "--lossy requires undirected flow");
+}
+
 void LossyMapEquation::init(const Config& config)
 {
   Base::init(config);
   m_lambda = config.lossyLambda;
+}
+
+bool LossyMapEquation::isNoiseModule(const InfoNode& module) const
+{
+  const double loss = infomath::plogp(module.data.flow) - module.objectiveData.lossyFlowLogFlow;
+  return loss > m_lambda * module.objectiveData.lossyEntropy + 1e-12;
 }
 
 void LossyMapEquation::initNetwork(InfoNode& root)
@@ -38,9 +79,12 @@ void LossyMapEquation::initNetwork(InfoNode& root)
 
   // Sub-Infomap networks are cloned from one module of the full network and lack the
   // links leaving the module, so recomputing h_alpha there would understate the
-  // distortion; the cloned nodes already carry the full-network values.
-  if (root.owner() != nullptr)
+  // distortion; the cloned nodes already carry the full-network values,
+  // and the module that they are in carries the totals.
+  if (root.owner() != nullptr) {
+    root.copyObjectiveData(*root.owner());
     return;
+  }
 
   // Compute each leaf node's share of the Markov entropy rate, p_alpha * h_alpha,
   // and its plogp(p_alpha), from edge weights. h_alpha is the entropy of the walk's
@@ -50,8 +94,8 @@ void LossyMapEquation::initNetwork(InfoNode& root)
   // edges may repeat a neighbour; summing per neighbour makes h_alpha independent of
   // how the same undirected adjacency was written. Accumulate the totals on the root
   // so they survive tree rewrites that bypass consolidateModules.
-  root.lossyEntropy = 0.0;
-  root.lossyFlowLogFlow = 0.0;
+  root.objectiveData.lossyEntropy = 0.0;
+  root.objectiveData.lossyFlowLogFlow = 0.0;
   //
   // The weights are summed in the order of the edges. The map is only for lookup: its
   // iteration order follows the addresses of the nodes, which differ between runs, and
@@ -80,10 +124,10 @@ void LossyMapEquation::initNetwork(InfoNode& root)
     }
     // h = -sum (w/s) log2 (w/s) = (plogp(s) - sum plogp(w)) / s
     double h = strength > 1e-16 ? (infomath::plogp(strength) - sumWLogW) / strength : 0.0;
-    node.lossyEntropy = node.data.flow * h;
-    node.lossyFlowLogFlow = infomath::plogp(node.data.flow);
-    root.lossyEntropy += node.lossyEntropy;
-    root.lossyFlowLogFlow += node.lossyFlowLogFlow;
+    node.objectiveData.lossyEntropy = node.data.flow * h;
+    node.objectiveData.lossyFlowLogFlow = infomath::plogp(node.data.flow);
+    root.objectiveData.lossyEntropy += node.objectiveData.lossyEntropy;
+    root.objectiveData.lossyFlowLogFlow += node.objectiveData.lossyFlowLogFlow;
   }
 }
 
@@ -100,7 +144,7 @@ void LossyMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<
   m_sumNoiseEntropy = 0.0;
 
   for (const InfoNode* node : nodes) {
-    m_modules.push_back(moduleTerms(node->data.flow, node->lossyFlowLogFlow, node->lossyEntropy));
+    m_modules.push_back(moduleTerms(node->data.flow, node->objectiveData.lossyFlowLogFlow, node->objectiveData.lossyEntropy));
     addToSums(m_modules.back(), 1.0);
   }
 }
@@ -149,7 +193,7 @@ double LossyMapEquation::noiseRank(const InfoNode& node) const
 {
   if (!(node.data.flow > 0.0))
     return -std::numeric_limits<double>::infinity();
-  return (-node.lossyFlowLogFlow - m_lambda * node.lossyEntropy) / node.data.flow;
+  return (-node.objectiveData.lossyFlowLogFlow - m_lambda * node.objectiveData.lossyEntropy) / node.data.flow;
 }
 
 double LossyMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const
@@ -171,8 +215,8 @@ double LossyMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& paren
   double flowLogFlow = 0.0;
   double entropy = 0.0;
   for (const auto& node : parent) {
-    flowLogFlow += node.lossyFlowLogFlow;
-    entropy += node.lossyEntropy;
+    flowLogFlow += node.objectiveData.lossyFlowLogFlow;
+    entropy += node.objectiveData.lossyEntropy;
   }
   return L - calcCorrection(infomath::plogp(parent.data.flow), flowLogFlow, entropy);
 }
@@ -181,8 +225,8 @@ INFOMAP_HOT OldSideTerms LossyMapEquation::hoistOldSide(InfoNode& current, Delta
 {
   OldSideTerms oldSide = Base::hoistOldSide(current, oldModuleDelta, moduleFlowData);
   const LossyTerms& oldModule = m_modules[oldModuleDelta.module];
-  oldSide.ownTerm = calcCorrection(infomath::plogp(moduleFlowData[oldModuleDelta.module].flow - current.data.flow), oldModule.flowLogFlow - current.lossyFlowLogFlow, oldModule.entropy - current.lossyEntropy);
-  oldSide.ownNodeTerm = current.lossyFlowLogFlow + m_lambda * current.lossyEntropy;
+  oldSide.ownTerm = calcCorrection(infomath::plogp(moduleFlowData[oldModuleDelta.module].flow - current.data.flow), oldModule.flowLogFlow - current.objectiveData.lossyFlowLogFlow, oldModule.entropy - current.objectiveData.lossyEntropy);
+  oldSide.ownNodeTerm = current.objectiveData.lossyFlowLogFlow + m_lambda * current.objectiveData.lossyEntropy;
   return oldSide;
 }
 
@@ -201,7 +245,7 @@ INFOMAP_HOT double LossyMapEquation::getDeltaCodelengthOnMovingNode(InfoNode& cu
   const LossyTerms& newModule = m_modules[newModuleDelta.module];
   const double newFlow = moduleFlowData[newModuleDelta.module].flow + current.data.flow;
   const double corrBefore = m_modules[oldModuleDelta.module].correction + newModule.correction;
-  const double corrAfter = oldSide.ownTerm + calcCorrection(infomath::plogp(newFlow), newModule.flowLogFlow + current.lossyFlowLogFlow, newModule.entropy + current.lossyEntropy);
+  const double corrAfter = oldSide.ownTerm + calcCorrection(infomath::plogp(newFlow), newModule.flowLogFlow + current.objectiveData.lossyFlowLogFlow, newModule.entropy + current.objectiveData.lossyEntropy);
 
   // J = L_full - sum of corrections, so a correction increase lowers the objective.
   return deltaL - (corrAfter - corrBefore);
@@ -226,10 +270,10 @@ void LossyMapEquation::updateCodelengthOnMovingNode(InfoNode& current,
 
   Base::updateCodelengthOnMovingNode(current, oldModuleDelta, newModuleDelta, moduleFlowData, moduleMembers);
 
-  m_modules[oldM].flowLogFlow -= current.lossyFlowLogFlow;
-  m_modules[oldM].entropy -= current.lossyEntropy;
-  m_modules[newM].flowLogFlow += current.lossyFlowLogFlow;
-  m_modules[newM].entropy += current.lossyEntropy;
+  m_modules[oldM].flowLogFlow -= current.objectiveData.lossyFlowLogFlow;
+  m_modules[oldM].entropy -= current.objectiveData.lossyEntropy;
+  m_modules[newM].flowLogFlow += current.objectiveData.lossyFlowLogFlow;
+  m_modules[newM].entropy += current.objectiveData.lossyEntropy;
   for (const unsigned int m : { oldM, newM })
     m_modules[m] = moduleTerms(moduleFlowData[m].flow, m_modules[m].flowLogFlow, m_modules[m].entropy);
 
@@ -245,8 +289,8 @@ void LossyMapEquation::consolidateModules(std::vector<InfoNode*>& modules)
   for (unsigned int i = 0; i < modules.size(); ++i) {
     if (modules[i] == nullptr)
       continue;
-    modules[i]->lossyEntropy = m_modules[i].entropy;
-    modules[i]->lossyFlowLogFlow = m_modules[i].flowLogFlow;
+    modules[i]->objectiveData.lossyEntropy = m_modules[i].entropy;
+    modules[i]->objectiveData.lossyFlowLogFlow = m_modules[i].flowLogFlow;
   }
 }
 

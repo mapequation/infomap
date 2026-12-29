@@ -8,8 +8,8 @@
  ******************************************************************************/
 
 #include "BestOfTrials.h"
-#include "ColumnarRun.h"
 #include "RunResult.h"
+#include "SearchEngine.h"
 #include "../core/iterators/InfomapIterator.h"
 #include "../search/PartitionTree.h"
 
@@ -18,18 +18,16 @@
 
 namespace infomap {
 
-bool BestOfTrials::mayNeedTree(const FinishedTrial& trial) const
+bool BestOfTrials::mayNeedTree(const FinishedTrial& trial, const TrialSearch& search) const
 {
-  return trial.codelength < m_bestCodelength.load(std::memory_order_relaxed) + codelengthTolerance
-      || (m_columnar != nullptr && m_columnar->mayKeepTree(trial.columnar));
+  return trial.codelength < m_bestCodelength.load(std::memory_order_relaxed) + codelengthTolerance || search.mayRememberTree();
 }
 
-bool BestOfTrials::add(const FinishedTrial& trial, PartitionTree& partition, NodePaths tree)
+bool BestOfTrials::add(const FinishedTrial& trial, TrialSearch& search, PartitionTree& partition, NodePaths tree)
 {
   const std::lock_guard<std::mutex> lock(m_mutex);
   const bool isBest = isBetterTrial(trial.codelength, trial.index, m_result.bestCodelength, m_result.bestTrialIndex);
-  if (m_columnar != nullptr)
-    m_columnar->addTrial(trial.columnar, isBest, m_result, [&] { return tree.empty() ? leafPaths(partition) : tree; });
+  search.rememberTrial(isBest, m_result, [&] { return tree.empty() ? leafPaths(partition) : tree; });
   if (!isBest)
     return false;
 

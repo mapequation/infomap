@@ -7,10 +7,9 @@
  For more information, see <http://www.mapequation.org>
  ******************************************************************************/
 
-#ifndef SUB_PARTITION_H_
-#define SUB_PARTITION_H_
+#ifndef PREFERRED_LEVELS_H_
+#define PREFERRED_LEVELS_H_
 
-#include "../core/InfoNode.h"
 #include "../config/Config.h"
 
 namespace infomap {
@@ -34,25 +33,6 @@ inline bool prefersNumberOfLevels(const Config& config)
   return config.preferredNumberOfLevels > 0 && config.preferredNumberOfLevelsStrength > 0.0;
 }
 
-// Copy the objective-specific module aggregates from a module of a sub-search onto the
-// main-tree module node made from it. calcCodelength and the deeper recursion read
-// these on module nodes (e.g. MemMapEquation reads parent.physicalNodes); without
-// them, higher-order and feature builds price the module wrongly.
-inline void copyModuleAggregates(InfoNode& module, const InfoNode& subModule)
-{
-  module.physicalNodes = subModule.physicalNodes;
-  // These feature-only fields live out-of-line in InfoNodeExtras to keep InfoNode
-  // small; allocate extras only when the source actually carries them.
-  if (!subModule.layerTeleFlowData().empty())
-    module.ensureExtras().layerTeleFlowData = subModule.layerTeleFlowData();
-  if (subModule.hasMetaCollection())
-    module.ensureMetaCollection() = subModule.metaCollection();
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-  module.lossyEntropy = subModule.lossyEntropy;
-  module.lossyFlowLogFlow = subModule.lossyFlowLogFlow;
-#endif
-}
-
 } // namespace infomap
 
-#endif // SUB_PARTITION_H_
+#endif // PREFERRED_LEVELS_H_

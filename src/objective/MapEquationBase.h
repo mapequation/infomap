@@ -84,7 +84,12 @@ public:
   virtual double getLossyRate() const { return 0.0; } // L_lossy (bits/step)
   virtual double getLossyDistortion() const { return 0.0; } // D = sum over noise modules of H_i
   virtual double getOneLevelLossless() const { return 0.0; } // L_1 = H(p_alpha), independent of lambda
+  // Whether a module of leaf nodes shares one codeword between them
+  virtual bool isNoiseModule(const InfoNode& /*module*/) const { return false; }
 #endif
+
+  // The one-level codelength to compare a partition with, given that of this objective
+  virtual double referenceOneLevelCodelength(double oneLevelCodelength) const { return oneLevelCodelength; }
 
   // ===================================================
   // IO
@@ -129,7 +134,25 @@ public:
   // Init
   // ===================================================
 
+  // Refuse the settings and the input that the objective cannot price
+  virtual void checkSupported(const Config& /*config*/) const {}
+
   virtual void init(const Config& config) { recordedTeleportation = config.recordedTeleportation; }
+
+  // Whether the objective reads the links of the leaf nodes, which they then have to store
+  virtual bool readsLeafEdges() const { return false; }
+
+  // Give the leaf nodes under the root what the objective needs of them besides their flow
+  virtual void initLeafNodes(InfoNode& /*root*/, const StateNetwork& /*network*/) {}
+
+  // The nodes under the root are modules, which a search for super modules prices by their enter flow
+  virtual void useModulesAsNodes(InfoNode& root) const;
+
+  // Whether a search from single nodes should start with modules found for a simpler objective.
+  // It is that objective from startSimplified() until endSimplified().
+  virtual bool startsSimplified() const { return false; }
+  virtual void startSimplified(InfoNode& /*root*/) {}
+  virtual void endSimplified() {}
 
   // Whether moves count teleportation, which a search for super modules leaves out
   bool countsTeleportation() const { return recordedTeleportation; }

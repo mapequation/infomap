@@ -9,9 +9,9 @@
 
 #include "RecursiveSearch.h"
 #include "../PartitionSearch.h"
+#include "../PreferredLevels.h"
 #include "../SearchInvariants.h"
 #include "../SearchLog.h"
-#include "../SubPartition.h"
 #include "../../utils/Console.h"
 #include "../../utils/FaultInjection.h"
 #include "../../utils/Log.h"
@@ -289,7 +289,7 @@ namespace {
       newModules.emplace_back(new InfoNode(found.data));
       subModules.push_back(newModules.back().get());
       subModules.back()->codelength = found.codelength;
-      copyModuleAggregates(*subModules.back(), found);
+      subModules.back()->copyObjectiveData(found);
     }
 
     // The leaf nodes of the search are copies of the nodes of the module, in the same order

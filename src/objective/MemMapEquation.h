@@ -41,12 +41,12 @@ public:
   // The first physical nodes of a node: their list, the modules that hold them and those modules' data
   INFOMAP_ALWAYS_INLINE void prefetchMemoryContributions(const InfoNode& node, unsigned int step) const override
   {
-    const auto* physicalNodes = node.physicalNodes.data();
+    const auto* physicalNodes = node.objectiveData.physicalNodes.data();
     if (step == 0) {
       INFOMAP_PREFETCH(physicalNodes);
       return;
     }
-    const auto count = std::min<std::size_t>(node.physicalNodes.size(), 8);
+    const auto count = std::min<std::size_t>(node.objectiveData.physicalNodes.size(), 8);
     for (std::size_t i = 0; i < count; ++i) {
       const auto& modules = m_physToModuleToMemNodes[physicalNodes[i].physNodeIndex];
       if (step == 1)

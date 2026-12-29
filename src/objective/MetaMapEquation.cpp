@@ -10,6 +10,8 @@
 #include "MetaMapEquation.h"
 #include "../core/FlowData.h"
 #include "../core/InfoNode.h"
+#include "../network/StateNetwork.h"
+#include "../utils/InfomapError.h"
 #include "../utils/Log.h"
 
 #include <iterator>
@@ -42,8 +44,24 @@ void MetaMapEquation::print(std::ostream& out) const
 // Init
 // ===================================================
 
+void MetaMapEquation::checkSupported(const Config& config) const
+{
+  // It does not follow the teleportation within each layer
+  if (config.isRegularizedMultilayerFlow() && !config.columnarSearch)
+    throw InfomapError(ExitCode::InvalidArguments, "--regularized with multilayer input does not support meta data");
+}
+
+void MetaMapEquation::initLeafNodes(InfoNode& root, const StateNetwork& network)
+{
+  for (InfoNode& node : root) {
+    const auto meta = network.metaData().find(node.stateId);
+    node.ensureExtras().metaData = meta != network.metaData().end() ? meta->second : std::vector<int>(m_numDimensions, -1);
+  }
+}
+
 void MetaMapEquation::init(const Config& config)
 {
+  m_numDimensions = config.numMetaDataDimensions;
   Base::init(config);
   metaDataRate = config.metaDataRate;
   weightByFlow = !config.unweightedMetaData;
