@@ -227,8 +227,9 @@ void ColumnarSearch::putAllNodesInOneModule()
   InfoNode& root = m_search.root();
   InfoNode& module = root.replaceChildrenWithOneNode();
   // That removed one level, which is all there is after the two-level search. This tree can be
-  // deeper, so lift the nodes until the module has the leaf nodes.
-  while (module.firstChild() != nullptr && !module.firstChild()->isLeaf())
+  // deeper, and a given partition can have its leaf nodes at different depths, so lift the nodes
+  // until the module has all the leaf nodes.
+  while (std::any_of(module.begin(), module.end(), [](const InfoNode& node) { return !node.isLeaf(); }))
     module.replaceChildrenWithGrandChildren();
   module.data = root.data;
   copyModuleAggregates(module, root);
