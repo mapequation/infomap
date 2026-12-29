@@ -8,22 +8,17 @@
  ******************************************************************************/
 
 #include "BiasedMapEquation.h"
+#include "OptionalTerms.h"
 #include "../core/FlowData.h"
 #include "../core/InfoNode.h"
 #include "../network/StateNetwork.h"
 
 #include <vector>
 #include <algorithm>
-#include <cmath>
-#include <cstdlib>
 
 namespace infomap {
 
 namespace {
-
-  // Miller-Madow charges (K - 1) / (2n) *nats* for a codebook with K codewords
-  // estimated from n observations, and the map equation is in bits, hence 1/ln2.
-  const double LOG_2 = std::log(2.0);
 
   // Can the walker ever leave this module, i.e. does its codebook hold an exit
   // codeword? Leaving a module means emitting its exit codeword and then entering
@@ -51,20 +46,9 @@ namespace {
 
 } // namespace
 
-double BiasedMapEquation::entropyBiasTotalDegree(const StateNetwork& network)
-{
-  auto totalDegree = network.sumWeightedDegree();
-  // Negative entropy bias is based on discrete counts, if average weight is below 1, use unweighted total degree
-  const auto sumDegree = network.sumDegree();
-  if (totalDegree < sumDegree) {
-    totalDegree = sumDegree;
-  }
-  return totalDegree;
-}
-
 void BiasedMapEquation::setNetworkProperties(const StateNetwork& network)
 {
-  m_totalDegree = entropyBiasTotalDegree(network);
+  m_totalDegree = entropyBiasSampleSize(network);
   m_numNodes = network.numNodes();
 }
 
@@ -135,29 +119,12 @@ void BiasedMapEquation::initPartitionFromModules(std::vector<InfoNode*>& nodes, 
 double BiasedMapEquation::calcNumModuleCost(unsigned int numModules) const
 {
   if (m_parameters.preferredNumModules == 0) return 0;
-  int deltaNumModules = static_cast<int>(numModules) - static_cast<int>(m_parameters.preferredNumModules);
-  return std::abs(deltaNumModules);
+  return preferredModulesCost(static_cast<int>(numModules), static_cast<int>(m_parameters.preferredNumModules));
 }
 
-// The network is the sample: an undirected link of weight w is w walk steps in
-// each direction, so the sample size is the total degree D, and every codebook is
-// a multinomial count vector over those steps. Codebook c is used u_c * D times
-// and the map equation weights it by that same u_c, so the usage cancels and each
-// codebook costs the same per free parameter:
-//
-//   sum_c u_c * (K_c - 1) / (2 u_c D ln2) = sum_c (K_c - 1) / (2 D ln2)
-//
-// Equivalently: L is the entropy rate of the Markov chain over codebooks, whose
-// ML estimate is biased by -(free parameters)/(2D) nats.
-//
-// A network without links has D = 0: no walk step was observed, so there is no
-// estimate to correct and the correction is 0, which leaves such a network at the
-// one module and 0 bits it reports without the correction.
 double BiasedMapEquation::bitsPerFreeParameter() const
 {
-  if (m_totalDegree <= 0)
-    return 0;
-  return m_parameters.entropyBiasCorrectionMultiplier / (2 * m_totalDegree * LOG_2);
+  return entropyBiasPerParameter(m_parameters.entropyBiasCorrectionMultiplier, m_totalDegree);
 }
 
 double BiasedMapEquation::calcIndexEntropyBiasCorrection(unsigned int numModules) const

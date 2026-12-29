@@ -8,6 +8,7 @@
  ******************************************************************************/
 
 #include "PreferredModulesCorrection.h"
+#include "OptionalTerms.h"
 #include "StackCodelength.h"
 #include "../core/ColumnarStack.h"
 
@@ -19,7 +20,7 @@ double PreferredModulesCorrection::termOf(const ColumnarStack& stack, StackBreak
 {
   if (!stack.hasModules())
     return 0.0;
-  const double cost = costOf(stack.numTopModules(), m_preferredNumModules);
+  const double cost = preferredModulesCost(stack.numTopModules(), m_preferredNumModules);
   if (breakdown != nullptr)
     breakdown->rootTerm += cost;
   return cost;
@@ -36,12 +37,12 @@ double PreferredModulesCorrection::initMoveLoop(const IdVector<int>& unitModule,
   for (const int module : unitModule)
     ++m_numUnits[module];
   m_numModules = static_cast<int>(std::count_if(m_numUnits.begin(), m_numUnits.end(), [](int numUnits) { return numUnits > 0; }));
-  return costOf(m_numModules, m_preferredNumModules);
+  return preferredModulesCost(m_numModules, m_preferredNumModules);
 }
 
 double PreferredModulesCorrection::changeIfNumModulesChanges(int change) const
 {
-  return change == 0 ? 0.0 : costOf(m_numModules + change, m_preferredNumModules) - costOf(m_numModules, m_preferredNumModules);
+  return change == 0 ? 0.0 : preferredModulesCost(m_numModules + change, m_preferredNumModules) - preferredModulesCost(m_numModules, m_preferredNumModules);
 }
 
 double PreferredModulesCorrection::moveDelta(int /*unit*/, int oldModule, int newModule, VisitCache& /*visit*/) const
