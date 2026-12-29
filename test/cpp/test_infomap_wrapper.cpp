@@ -1334,6 +1334,41 @@ TEST_CASE("A network that replaces another one is not taken for the kind the oth
   CHECK(im.codelength() == doctest::Approx(fresh.codelength()));
 }
 
+TEST_CASE("A run does not leave the kind of its network in the settings [fast][core][lifecycle][parser]")
+{
+  // The settings are made again only when the flags change, so they said that the next network had
+  // states or layers too
+  const std::vector<std::string> files {
+    infomap::test::repoPath("examples/networks/ninetriangles.net"),
+    infomap::test::repoPath("examples/networks/states.net"),
+    infomap::test::repoPath("examples/networks/multilayer.net"),
+  };
+  std::string flags;
+  SUBCASE("undirected") {}
+  SUBCASE("directed") { flags = "--directed"; }
+  for (const auto& first : files) {
+    for (const auto& second : files) {
+      CAPTURE(first);
+      CAPTURE(second);
+      InfomapWrapper im(infomap::test::defaultFlags(flags));
+      im.readInputData(first);
+      im.run();
+      im.readInputData(second, false);
+      im.run();
+
+      InfomapWrapper fresh(infomap::test::defaultFlags(flags));
+      fresh.readInputData(second);
+      fresh.run();
+
+      CHECK(im.codelength() == fresh.codelength());
+      CHECK(im.getConfig().haveMemory() == fresh.getConfig().haveMemory());
+      CHECK(im.getConfig().printStates() == fresh.getConfig().printStates());
+      CHECK(im.getConfig().isMultilayerNetwork() == fresh.getConfig().isMultilayerNetwork());
+      CHECK(im.getModules(1, true) == fresh.getModules(1, true));
+    }
+  }
+}
+
 TEST_CASE("Precomputed flow asks for the weights of the nodes also after a network that had them [fast][core][lifecycle][flow]")
 {
   const auto path = infomap::test::tempFilePath("precomputed_weights.net");
