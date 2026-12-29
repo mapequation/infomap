@@ -1,0 +1,52 @@
+name: Full CI on master
+
+# Starts the full tier of ci.yml after a merge, at most once every four hours.
+# ci.yml has a schedule for that too, but GitHub starts the schedules of this
+# repository hours late (a median of about seven in December 2026). The schedule
+# stays as the fallback for the last merges of a burst, which fall inside the
+# four hours and start nothing here.
+on:
+  push:
+    branches: [master]
+
+permissions:
+  actions: write # start ci.yml and look up its earlier runs
+  contents: read # read which files the commit changed
+
+concurrency:
+  # One at a time, so two merges in a row do not both start a run. A merge that
+  # is replaced while it waits loses nothing: the newer one makes the same check.
+  group: ${{ github.workflow }}
+
+jobs:
+  start:
+    name: Start the full tier if it is due
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Start ci.yml unless it ran in the last four hours
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          # ci.yml starts by itself on a release commit (its push trigger).
+          files="$(gh api --paginate "repos/$GH_REPO/commits/$SHA" --jq '.files[].filename')"
+          if grep -qxF '.release-please-manifest.json' <<<"$files"; then
+            echo "Release commit; ci.yml runs on its own."
+            exit 0
+          fi
+
+          since="$(date -u -d '4 hours ago' +%Y-%m-%dT%H:%M:%SZ)"
+          recent="$(gh api -X GET "repos/$GH_REPO/actions/workflows/ci.yml/runs" \
+            -f branch=master -f created=">=$since" -F per_page=100 \
+            --jq '[.workflow_runs[] | select(.event != "pull_request")] | length')"
+          echo "Full runs on master since $since: $recent"
+          if [ "$recent" -gt 0 ]; then
+            exit 0
+          fi
+
+          gh workflow run ci.yml --ref master
+          echo "::notice::Started the full tier on master."

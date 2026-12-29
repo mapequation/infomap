@@ -16,7 +16,8 @@ name: CI auto-rerun
 # type check, build, ...), the run is left red and no rerun happens — so a genuine
 # regression still surfaces immediately and is never masked.
 #
-# Scope: scheduled runs and release commits on `master`, and pull requests. A PR run that went red on a setup
+# Scope: full runs on `master` (scheduled, started by ci-master.yml or by hand, and
+# release commits), and pull requests. A PR run that went red on a setup
 # flake used to wait for someone to press "Re-run failed jobs", and CI Summary
 # is required to merge. Merge-queue runs are left alone: a failed group has
 # already dropped its PRs from the queue, so a rerun would not put them back.
@@ -39,13 +40,14 @@ permissions:
 jobs:
   rerun-setup-flakes:
     name: Re-run setup-phase infra flakes
-    # Only failed scheduled, master-push and PR runs, and cap total attempts at 3 (this
+    # Only failed full runs on master and PR runs, and cap total attempts at 3 (this
     # fires with run_attempt = 1, then 2; at 3 it stops), so at most 2 automatic
     # reruns.
     if: >
       github.event.workflow_run.conclusion == 'failure' &&
       (((github.event.workflow_run.event == 'push' ||
-         github.event.workflow_run.event == 'schedule') &&
+         github.event.workflow_run.event == 'schedule' ||
+         github.event.workflow_run.event == 'workflow_dispatch') &&
         github.event.workflow_run.head_branch == 'master') ||
        github.event.workflow_run.event == 'pull_request') &&
       github.event.workflow_run.run_attempt < 3
