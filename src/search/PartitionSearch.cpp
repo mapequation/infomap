@@ -10,11 +10,12 @@
 #include "PartitionSearch.h"
 #include "HierarchicalSearch.h"
 #include "SearchLog.h"
-#include "SubPartition.h"
+#include "TreeFlow.h"
 #include "TwoLevelSearch.h"
+#include "../network/Network.h"
+#include "../objective/BipartiteMapEquation.h"
 #include "../utils/Console.h"
 #include "../utils/InfomapError.h"
-#include "../utils/infomath.h"
 
 #include <algorithm>
 #include <memory>
@@ -26,13 +27,13 @@
 namespace infomap {
 
 PartitionSearch::PartitionSearch(const Config& config, RunControl& control)
-    : m_config(config), m_control(control), m_rand(engineSeed(config)), m_isMain(true)
+    : m_config(config), m_control(control), m_rand(engineSeed(config)), m_tree(m_config, true)
 {
   initOptimizer();
 }
 
 PartitionSearch::PartitionSearch(const PartitionSearch& parent, Config config)
-    : m_config(std::move(config)), m_control(parent.m_control), m_rand(parent.m_rand), m_isMain(false)
+    : m_config(std::move(config)), m_control(parent.m_control), m_rand(parent.m_rand), m_tree(m_config, false)
 {
   m_rand.seed(engineSeed(m_config));
 }
@@ -42,9 +43,9 @@ std::unique_ptr<PartitionSearch> PartitionSearch::makeSubSearch(Config config) c
   std::unique_ptr<PartitionSearch> search(new PartitionSearch(*this, std::move(config)));
   search->initOptimizer();
   // The entropy bias correction is based on the size of the whole network
-  search->objective().setSampleSize(objective().sampleSize());
+  search->m_tree.objective().setSampleSize(m_tree.objective().sampleSize());
   // Its network is built from the edges of the nodes of this search
-  search->m_virtualLeafEdges = m_virtualLeafEdges;
+  search->m_tree.readEdgesOf(m_tree);
   return search;
 }
 
@@ -52,7 +53,7 @@ std::unique_ptr<PartitionSearch> PartitionSearch::makeCoarseTuneSearch(const Inf
 {
   Config config = m_config.forSubInfomap();
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-  if (m_config.lossy && isLossyNoiseModule(module)) {
+  if (m_config.lossy && m_tree.isLossyNoiseModule(module)) {
     config.lossy = false;
     // The lossy objective does not apply it
     config.entropyBiasCorrection = false;
@@ -78,8 +79,8 @@ std::unique_ptr<PartitionSearch> PartitionSearch::makeSuperSearch() const
   objectiveConfig.bipartiteMapEquation = m_config.bipartiteMapEquation;
   objectiveConfig.nodeTypeFlippingRate = m_config.nodeTypeFlippingRate;
   search->m_optimizer = makeOptimizer(*search, objectiveConfig);
-  search->objective().setSampleSize(objective().sampleSize());
-  search->objective().setParameters(objective().parameters());
+  search->m_tree.objective().setSampleSize(m_tree.objective().sampleSize());
+  search->m_tree.objective().setParameters(m_tree.objective().parameters());
   return search;
 }
 
@@ -130,6 +131,38 @@ void PartitionSearch::initOptimizer()
   m_optimizer = makeOptimizer(*this, m_config);
 }
 
+void PartitionSearch::initNetwork(Network& network, std::shared_ptr<const ColumnarLevel> leafLevel)
+{
+  if (network.numNodes() == 0)
+    throw std::domain_error("No nodes in network");
+  m_config.numMetaDataDimensions = network.numMetaDataColumns();
+  m_tree.makeLeafNodes(network, std::move(leafLevel));
+
+  initOptimizer();
+
+  // After the objective is made, and before scoreLeafNodes() prices the network with it
+  if (m_config.entropyBiasCorrection)
+    m_tree.objective().setNetworkProperties(network);
+
+  m_tree.scoreLeafNodes();
+}
+
+void PartitionSearch::initNetwork(InfoNode& parent, bool asSuperNetwork, bool onlyLinkedNodes)
+{
+  m_tree.makeLeafNodes(parent, onlyLinkedNodes);
+
+  if (asSuperNetwork) {
+    useEnterFlowAsFlow(m_tree.root());
+    if (m_config.usesBipartiteMapEquation())
+      BipartiteMapEquation::useEnterDifferencesAsFlowDifferences(m_tree.root());
+  }
+
+  // Before scoreLeafNodes() prices the one-level codelength with it.
+  m_tree.objective().setNumNodes(m_tree.numLeafNodes());
+
+  m_tree.scoreLeafNodes();
+}
+
 void PartitionSearch::run()
 {
   if (m_config.twoLevel)
@@ -140,102 +173,21 @@ void PartitionSearch::run()
 
 std::string PartitionSearch::codelengthText() const
 {
-  return isLogVisible() ? text::stringify(objective()) : std::string();
-}
-
-unsigned int PartitionSearch::depthOfFirstLeaf() const noexcept
-{
-  return root().firstDepthBelow();
-}
-
-unsigned int PartitionSearch::countTopModulesOfManyNodes() const
-{
-  return static_cast<unsigned int>(std::count_if(root().begin(), root().end(), [](const InfoNode& module) { return module.childDegree() > 1; }));
-}
-
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-bool PartitionSearch::isLossyNoiseModule(const InfoNode& module) const
-{
-  // A module is noise iff its naming overhead exceeds the priced dynamics it covers.
-  const double loss = infomath::plogp(module.data.flow) - module.lossyFlowLogFlow;
-  return loss > m_config.lossyLambda * module.lossyEntropy + 1e-12;
-}
-
-std::vector<unsigned int> PartitionSearch::noiseTopModules() const
-{
-  std::vector<unsigned int> noise;
-  if (!m_config.lossy)
-    return noise;
-  unsigned int index = 1;
-  for (const InfoNode& module : root()) {
-    if (isLossyNoiseModule(module))
-      noise.push_back(index);
-    ++index;
-  }
-  return noise;
-}
-#endif
-
-double PartitionSearch::calcCodelengthOnTree(InfoNode& root, bool includeRoot) const
-{
-  double totalCodelength = 0.0;
-  for (InfoNode& module : root.modules()) {
-    if (!includeRoot && module.isRoot())
-      continue;
-    module.codelength = calcCodelength(module);
-    totalCodelength += module.codelength;
-  }
-  // Added to the total only, never written into a node's codelength: the term
-  // belongs to the partition, and the two callers that pass includeRoot=false do
-  // so for the per-node side effect and discard this return value.
-  return totalCodelength + calcTreeCodelengthCost(root.childDegree());
+  return isLogVisible() ? text::stringify(m_tree.objective()) : std::string();
 }
 
 void PartitionSearch::setActiveNetworkFromChildrenOfRoot()
 {
-  m_moduleNodes.resize(root().childDegree());
-  std::transform(root().begin(), root().end(), m_moduleNodes.begin(), [](InfoNode& node) { return &node; });
+  InfoNode& root = m_tree.root();
+  m_moduleNodes.resize(root.childDegree());
+  std::transform(root.begin(), root.end(), m_moduleNodes.begin(), [](InfoNode& node) { return &node; });
   m_activeNetwork = &m_moduleNodes;
 }
 
 void PartitionSearch::gatherTopModules()
 {
-  if (m_tree.gatherTopModules())
+  if (m_tree.moduleTree().gatherTopModules())
     setActiveNetworkFromChildrenOfRoot();
-}
-
-unsigned int PartitionSearch::removeModules()
-{
-  const unsigned int numLevels = m_tree.removeModules();
-  if (numLevels > 0)
-    Console::detail(2, "removed {} levels of modules", numLevels);
-  return numLevels;
-}
-
-unsigned int PartitionSearch::removeSubModules()
-{
-  const unsigned int numLevels = m_tree.removeSubModules();
-  if (numLevels > 0)
-    Console::detail(2, "removed {} levels of sub-modules", numLevels);
-  return numLevels;
-}
-
-void PartitionSearch::putAllNodesInOneModule(double codelength)
-{
-  InfoNode& module = root().replaceChildrenWithOneNode();
-  // That removes one level. The leaf nodes can be further down, and at different depths.
-  while (std::any_of(module.begin(), module.end(), [](const InfoNode& node) { return !node.isLeaf(); }))
-    module.replaceChildrenWithGrandChildren();
-  module.data = root().data;
-  copyModuleAggregates(module, root());
-  module.index = 0;
-  for (InfoNode& node : module)
-    node.index = 0;
-  // With one module there is no index codebook to pay for
-  module.codelength = codelength;
-  root().codelength = 0.0;
-  setHierarchicalCodelength(codelength);
-  updateNumNonTrivialTopModules();
 }
 
 } // namespace infomap

@@ -8,7 +8,7 @@
  ******************************************************************************/
 
 #include "SearchInvariants.h"
-#include "PartitionSearch.h"
+#include "PartitionTree.h"
 #include "../core/InfoNode.h"
 #include "../utils/InfomapError.h"
 #include "../utils/format.h"
@@ -25,7 +25,7 @@ namespace {
   // flow and tree, whatever the objective:
   // - the walker is somewhere, so the leaf flow sums to 1 in the main instance -- unless the flow
   //   step says otherwise and warns: a link-free network has no flow, and neither an unconverged
-  //   power iteration nor --skip-adjust-bipartite-flow is normalised (PartitionSearch::flowSumsToOne());
+  //   power iteration nor --skip-adjust-bipartite-flow is normalised (PartitionTree::flowSumsToOne());
   // - flow, enter flow and exit flow are finite rates, so none is NaN, infinite or negative;
   // - a module's flow is the flow of its children;
   // - a step that leaves a child of a module either enters a sibling or leaves the module, and a
@@ -37,18 +37,18 @@ namespace {
   // to the module it partitions.
   class FlowInvariants {
   public:
-    FlowInvariants(const PartitionSearch& search, const char* phase)
-        : m_search(search),
+    FlowInvariants(const PartitionTree& tree, const char* phase)
+        : m_tree(tree),
           m_phase(phase),
-          m_rateScale(search.rateScale()),
-          m_undirectedBalance(search.getConfig().isUndirectedClustering() && !search.getConfig().recordsTeleportation())
+          m_rateScale(tree.rateScale()),
+          m_undirectedBalance(tree.config().isUndirectedClustering() && !tree.config().recordsTeleportation())
     {
     }
 
     void check()
     {
-      checkTree(m_search.root(), 0);
-      if (m_search.isMainSearch() && m_search.flowSumsToOne() && std::abs(m_sumLeafFlow - 1.0) > tolerance)
+      checkTree(m_tree.root(), 0);
+      if (m_tree.isWholeNetwork() && m_tree.flowSumsToOne() && std::abs(m_sumLeafFlow - 1.0) > tolerance)
         fail(fmt::format(FMT_STRING("the leaf flow sums to {:.12g}, not 1"), m_sumLeafFlow));
     }
 
@@ -65,7 +65,7 @@ namespace {
       throw InfomapError(ExitCode::InternalError,
                          fmt::format(FMT_STRING("Flow invariant violated after {}{}: {}. This is a bug in Infomap."),
                                      m_phase,
-                                     m_search.isMainSearch() ? "" : " in a sub-partition",
+                                     m_tree.isWholeNetwork() ? "" : " in a sub-partition",
                                      what));
     }
 
@@ -112,7 +112,7 @@ namespace {
       }
       if (std::abs(data.flow - sumFlow) > tolerance)
         fail(fmt::format(FMT_STRING("a module at depth {} has flow {:.12g} but its {} children sum to {:.12g}"), depth, data.flow, node.childDegree(), sumFlow));
-      if (depth > 0 || m_search.isMainSearch()) {
+      if (depth > 0 || m_tree.isWholeNetwork()) {
         const double imbalance = (sumExit - data.exitFlow) - (sumEnter - data.enterFlow);
         if (std::abs(imbalance) > rateTolerance(sumExit + data.enterFlow, sumEnter + data.exitFlow))
           fail(fmt::format(FMT_STRING("enter and exit flow do not balance at a module at depth {} with {} children: "
@@ -126,7 +126,7 @@ namespace {
       }
     }
 
-    const PartitionSearch& m_search;
+    const PartitionTree& m_tree;
     const char* m_phase;
     double m_rateScale;
     bool m_undirectedBalance;
@@ -134,23 +134,23 @@ namespace {
   };
 } // namespace
 
-void checkInvariants(const PartitionSearch& search, const char* phase)
+void checkInvariants(const PartitionTree& tree, const char* phase)
 {
-  FlowInvariants(search, phase).check();
+  FlowInvariants(tree, phase).check();
 }
 
-void checkCodelength(const PartitionSearch& search, double tracked, double priced, const char* phase)
+void checkCodelength(const PartitionTree& tree, double tracked, double priced, const char* phase)
 {
   // Like checkMoveDelta: the tracked value is a difference of running plogp sums, whose
   // rounding scales with the codelength and, through the enter and exit flow, with the Markov time.
   constexpr double tolerance = 1e-9;
-  const double scale = std::max({ 1.0, std::abs(tracked), std::abs(priced), search.rateScale() });
+  const double scale = std::max({ 1.0, std::abs(tracked), std::abs(priced), tree.rateScale() });
   if (std::abs(tracked - priced) > tolerance * scale)
     throw InfomapError(ExitCode::InternalError,
                        fmt::format(FMT_STRING("Codelength invariant violated after {}{}: the search has {:.12g} bits, "
                                               "the tree it ended on {:.12g}. This is a bug in Infomap."),
                                    phase,
-                                   search.isMainSearch() ? "" : " in a sub-partition",
+                                   tree.isWholeNetwork() ? "" : " in a sub-partition",
                                    tracked,
                                    priced));
 }
@@ -163,24 +163,24 @@ void checkCodelength(const PartitionSearch& search, double tracked, double price
 // two must agree on the two-level tree the search ended on. The root's term is the index
 // codebook. In a sub-partition it has the module's exit codeword, as the module's own term
 // does in the parent tree, so the two price that codeword alike.
-void checkPartitionCodelength(const PartitionSearch& search)
+void checkPartitionCodelength(const PartitionTree& tree)
 {
   // A hard partition searches the hard modules as leaves, so its codelength leaves out
   // their own codebooks, which the tree under the root still has.
-  if (search.haveHardPartition())
+  if (tree.haveHardPartition())
     return;
   // Known gaps, each skipped until its fix:
   // - a sub-search of a memory network has no exit codeword in its index codebook;
   // - an entropy-corrected sub- or super-search charges the parameters of the whole network;
   // - a trial after a restored tree starts from the module network's terms.
-  if (!search.isMainSearch() && (search.getConfig().haveMemory() || search.getConfig().entropyBiasCorrection))
+  if (!tree.isWholeNetwork() && (tree.config().haveMemory() || tree.config().entropyBiasCorrection))
     return;
-  if (search.isMainSearch() && !search.objectiveTermsAreForLeafNetwork())
+  if (tree.isWholeNetwork() && !tree.objectiveTermsAreForLeafNetwork())
     return;
-  double priced = search.calcCodelength(search.root()) + search.calcTreeCodelengthCost(search.numTopModules());
-  for (const InfoNode& module : search.root())
-    priced += search.calcCodelength(module);
-  checkCodelength(search, search.getCodelength(), priced, "the two-level partition");
+  double priced = tree.calcCodelength(tree.root()) + tree.calcTreeCodelengthCost(tree.numTopModules());
+  for (const InfoNode& module : tree.root())
+    priced += tree.calcCodelength(module);
+  checkCodelength(tree, tree.objective().getCodelength(), priced, "the two-level partition");
 }
 
 #endif

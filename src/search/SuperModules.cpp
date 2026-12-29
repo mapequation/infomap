@@ -19,19 +19,20 @@ namespace infomap {
 SuperModules searchSuperModules(PartitionSearch& search, bool onlyLinkedModules)
 {
   SuperModules found;
+  PartitionTree& tree = search.tree();
   // A module without links to other modules has no flow in or out, and the search groups
   // the modules by that flow. Recorded teleportation moves flow between modules without
   // links, so there every module is searched.
   const bool leaveOutUnlinked = onlyLinkedModules && !search.getConfig().recordsTeleportation();
-  found.superModules.reserve(search.numTopModules());
-  found.superModuleCodelengths.assign(search.numTopModules(), 0.0);
+  found.superModules.reserve(tree.numTopModules());
+  found.superModuleCodelengths.assign(tree.numTopModules(), 0.0);
   if (leaveOutUnlinked) {
-    const auto numLinkedModules = std::count_if(search.root().begin(), search.root().end(), [](const InfoNode& module) { return module.degree() > 0; });
+    const auto numLinkedModules = std::count_if(tree.root().begin(), tree.root().end(), [](const InfoNode& module) { return module.degree() > 0; });
     // Nothing to search: every module stays alone
     if (numLinkedModules < 2) {
-      found.superModules.resize(search.numTopModules());
+      found.superModules.resize(tree.numTopModules());
       std::iota(found.superModules.begin(), found.superModules.end(), 0U);
-      found.numSuperModules = search.numTopModules();
+      found.numSuperModules = tree.numTopModules();
       return found;
     }
   }
@@ -41,21 +42,21 @@ SuperModules searchSuperModules(PartitionSearch& search, bool onlyLinkedModules)
   if (shouldMuteNestedMainRun)
     Log::setSilent(true);
   const auto superSearch = search.makeSuperSearch();
-  superSearch->initNetwork(search.root(), true, leaveOutUnlinked);
+  superSearch->initNetwork(tree.root(), true, leaveOutUnlinked);
   superSearch->run();
   restoreSilent.restore();
   found.codelength = superSearch->getCodelength();
   found.indexCodelength = superSearch->getIndexCodelength();
-  found.numSuperModules = superSearch->numTopModules();
+  found.numSuperModules = superSearch->tree().numTopModules();
   // The modules left out each stay alone, numbered after the super modules found
-  auto searchedModule = superSearch->leafNodes().cbegin();
-  for (const InfoNode& module : search.root()) {
+  auto searchedModule = superSearch->tree().leafNodes().cbegin();
+  for (const InfoNode& module : tree.root()) {
     if (leaveOutUnlinked && module.degree() == 0)
       found.superModules.push_back(found.numSuperModules++);
     else
       found.superModules.push_back((*searchedModule++)->index);
   }
-  for (const InfoNode& superModule : superSearch->root())
+  for (const InfoNode& superModule : superSearch->tree().root())
     found.superModuleCodelengths[superModule.index] = superModule.codelength;
   return found;
 }

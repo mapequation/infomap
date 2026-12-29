@@ -23,7 +23,7 @@ namespace infomap {
 
 struct RunResult;
 class ColumnarRun;
-class PartitionSearch;
+class PartitionTree;
 
 // A trial that is done. Its tree is still in the search that ran it.
 struct FinishedTrial {
@@ -49,10 +49,10 @@ public:
   // moves down, but for ties, so an old one gives no wrong no.
   bool mayNeedTree(const FinishedTrial& trial) const;
 
-  // Keep the trial if it is the best so far, and return whether it is. The tree in the search has
+  // Keep the trial if it is the best so far, and return whether it is. The partition has
   // its children in flow order. `tree` is the list of it, or empty if it is not listed yet: a chain
   // of ties can have raised the best codelength since mayNeedTree() said no.
-  bool add(const FinishedTrial& trial, PartitionSearch& search, NodePaths tree = {});
+  bool add(const FinishedTrial& trial, PartitionTree& partition, NodePaths tree = {});
 
 private:
   std::mutex m_mutex;
@@ -64,7 +64,7 @@ private:
 };
 
 // The path to each leaf node of the tree, by state id and in the order of the tree
-NodePaths leafPaths(PartitionSearch& search);
+NodePaths leafPaths(PartitionTree& partition);
 
 } // namespace infomap
 

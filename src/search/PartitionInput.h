@@ -19,7 +19,7 @@
 namespace infomap {
 
 class InfoNode;
-class PartitionSearch;
+class PartitionTree;
 
 // A partition resolved against the leaf nodes: a module index for each, ready for
 // PartitionSearch::initPartition(). It depends on the partition and the network only, so a run
@@ -32,7 +32,7 @@ struct ResolvedPartition {
 // Map the ids of the rows to leaf nodes, the last row winning for a repeated node; number the
 // modules by ascending module id, counting only ids that got a node; and place the nodes no
 // row reached. The rows of a multilayer partition need the state ids of the network.
-ResolvedPartition resolvePartition(const PartitionSearch& search, const PartitionRows& partition, const ClusterMap::LayerNodeToStateId* layerNodeToStateId = nullptr);
+ResolvedPartition resolvePartition(const PartitionTree& tree, const PartitionRows& partition, const ClusterMap::LayerNodeToStateId* layerNodeToStateId = nullptr);
 
 /**
  * Make every leaf id of a tree the id of a state node. For higher-order networks, the row of a
@@ -41,8 +41,8 @@ ResolvedPartition resolvePartition(const PartitionSearch& search, const Partitio
  */
 NodePaths normalizeTreePaths(const std::vector<InfoNode*>& leafNodes, const TreePaths& tree, unsigned int& numNodesNotInNetwork);
 
-// The place of each leaf node in PartitionSearch::leafNodes(), by its state id
-std::unordered_map<unsigned int, unsigned int> leafIndexByStateId(const PartitionSearch& search);
+// The place of each leaf node in PartitionTree::leafNodes(), by its state id
+std::unordered_map<unsigned int, unsigned int> leafIndexByStateId(const PartitionTree& tree);
 
 } // namespace infomap
 

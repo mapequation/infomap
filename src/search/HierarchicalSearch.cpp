@@ -90,7 +90,7 @@ namespace {
 
     // The leaf nodes of the search are copies of those of the module, in the same order. A single
     // module there is this module, so the leaf nodes are its children already.
-    const auto& copies = subSearch->leafNodes();
+    const auto& copies = subSearch->tree().leafNodes();
     const bool oneModule = std::all_of(copies.begin(), copies.end(), [&](const InfoNode* copy) { return copy->parent() == copies[0]->parent(); });
     if (!oneModule) {
       auto leafs = module.takeChildren();
@@ -99,14 +99,14 @@ namespace {
         const InfoNode& found = *copies[i]->parent();
         InfoNode*& newModule = newModules[&found];
         if (newModule == nullptr) {
-          newModule = &module.addChild(search.tree().makeNode(found.data));
+          newModule = &module.addChild(search.tree().moduleTree().makeNode(found.data));
           copyModuleAggregates(*newModule, found);
           newModule->index = static_cast<unsigned int>(newModules.size() - 1);
         }
         newModule->addChild(std::move(leafs[i]));
       }
     }
-    module.codelength = search.calcCodelength(module);
+    module.codelength = search.tree().calcCodelength(module);
   }
 
   void fineTuneBottomModules(PartitionSearch& search)
@@ -120,7 +120,7 @@ namespace {
     double codelengthAfter = 0.0;
     {
       Log::ScopedSilentRestore restoreSilent(search.isMainSearch() && !Log::isThreadMuted());
-      for (InfoNode& module : search.root().modules()) {
+      for (InfoNode& module : search.tree().root().modules()) {
         if (!isModuleOfLeafModules(module))
           continue;
         codelengthBefore += module.codelength;
@@ -134,27 +134,28 @@ namespace {
   void refineTree(PartitionSearch& search)
   {
     const Config& config = search.getConfig();
-    Console::detail(1, "continuing from a tree with {} levels", search.maxTreeDepth());
+    PartitionTree& tree = search.tree();
+    Console::detail(1, "continuing from a tree with {} levels", tree.maxTreeDepth());
     // There was no coarse-tuning, so no leaf node has a sub-module
-    for (InfoNode* leafNode : search.leafNodes())
+    for (InfoNode* leafNode : tree.leafNodes())
       leafNode->subModule = InfoNode::noSubModule;
 
     if (config.fastHierarchicalSolution == 0) {
       Console::detail(1, "removing sub modules");
-      search.removeSubModules();
-      search.scoreTree();
+      tree.removeSubModules();
+      tree.scoreTree();
     } else if (config.fastHierarchicalSolution == 1) {
       fineTuneBottomModules(search);
-      search.scoreTree();
+      tree.scoreTree();
     }
 
     recursivePartition(search);
-    dissolveUnprofitableModules(search);
+    dissolveUnprofitableModules(tree);
     // -F keeps the upper levels of the tree, which no search has compared with a module without
     // them. Dissolving first can do better, as it lifts one level at a time, and it is done again
     // for the levels that a flattened module no longer pays for.
-    if (config.fastHierarchicalSolution == 1 && flattenUnprofitableModules(search) > 0)
-      dissolveUnprofitableModules(search);
+    if (config.fastHierarchicalSolution == 1 && flattenUnprofitableModules(tree) > 0)
+      dissolveUnprofitableModules(tree);
   }
 
   // Find super modules of the top modules, and super modules of those, as long as the code gets
@@ -162,21 +163,22 @@ namespace {
   void addSuperLevels(PartitionSearch& search, SuperModules known)
   {
     const Config& config = search.getConfig();
-    if (!search.haveModules())
+    PartitionTree& tree = search.tree();
+    if (!tree.haveModules())
       throw std::logic_error("Trying to find hierarchical super modules without any modules");
 
     SearchProgress progress("Super-level");
-    const unsigned int initialDepth = search.depthOfFirstLeaf();
+    const unsigned int initialDepth = tree.depthOfFirstLeaf();
     double hierarchicalCodelength = search.getCodelength();
     double indexCodelength = search.getIndexCodelength();
     unsigned int numLevelsCreated = 0;
 
     // Add index codebooks as long as the code gets shorter
     do {
-      Console::detail(1, "super iter {}: searching {} modules", numLevelsCreated + 1, search.numTopModules());
-      const SuperModules found = known.superModules.size() == search.numTopModules() ? std::move(known) : searchSuperModules(search);
+      Console::detail(1, "super iter {}: searching {} modules", numLevelsCreated + 1, tree.numTopModules());
+      const SuperModules found = known.superModules.size() == tree.numTopModules() ? std::move(known) : searchSuperModules(search);
       known = {};
-      if (found.numSuperModules == 1 || found.numSuperModules == search.numTopModules()) {
+      if (found.numSuperModules == 1 || found.numSuperModules == tree.numTopModules()) {
         Console::detail(1, "super: no non-trivial super modules found");
         break;
       }
@@ -199,45 +201,46 @@ namespace {
       search.setActiveNetworkFromChildrenOfRoot();
       search.initPartitionFrom(found.superModules);
       search.consolidateModules(false);
-      search.updateNumNonTrivialTopModules();
+      tree.updateNumNonTrivialTopModules();
       ++numLevelsCreated;
 
       // Both numbers are index codelengths: the objective now has the codelength of the whole
       // module network, which is another quantity.
-      Console::detail(1, "super: consolidated {} modules, index codelength {:g} {} {:g}", search.numTopModules(), indexCodelength, Console::arrow(), found.indexCodelength);
+      Console::detail(1, "super: consolidated {} modules, index codelength {:g} {} {:g}", tree.numTopModules(), indexCodelength, Console::arrow(), found.indexCodelength);
       indexCodelength = found.indexCodelength;
-    } while (search.numNonTrivialTopModules() > 1);
+    } while (tree.numNonTrivialTopModules() > 1);
 
     // The super modules have the flow that enters their modules, from the search for them
-    resetFlowOnModules(search);
+    resetFlowOnModules(tree);
 
-    progress.finish(FMT_STRING("codelength {}, {} top modules"), logText(hierarchicalCodelength), search.numTopModules());
+    progress.finish(FMT_STRING("codelength {}, {} top modules"), logText(hierarchicalCodelength), tree.numTopModules());
     Console::detail(1, "super-level: added {} levels, codelength {}", numLevelsCreated, logText(hierarchicalCodelength));
-    search.scoreTree();
-    checkInvariants(search, "the super-module search");
+    tree.scoreTree();
+    checkInvariants(tree, "the super-module search");
   }
 } // namespace
 
 void hierarchicalPartition(PartitionSearch& search)
 {
   const Config& config = search.getConfig();
+  PartitionTree& tree = search.tree();
   Console::detail(1, "hierarchical partition");
-  if (search.maxTreeDepth() > 2) {
+  if (tree.maxTreeDepth() > 2) {
     refineTree(search);
     return;
   }
 
   TwoLevelSearch twoLevelSearch(search);
   twoLevelSearch.run();
-  if (search.numTopModules() == 1 || search.numTopModules() == search.numLeafNodes()) {
+  if (tree.numTopModules() == 1 || tree.numTopModules() == tree.numLeafNodes()) {
     Console::detail(1, "trivial partition, skipping hierarchical search");
     return;
   }
-  if (search.numTopModules() > search.preferredNumberOfModules())
+  if (tree.numTopModules() > tree.preferredNumberOfModules())
     addSuperLevels(search, twoLevelSearch.takeSuperModules());
   if (config.onlySuperModules) {
-    search.removeSubModules();
-    search.scoreTree();
+    tree.removeSubModules();
+    tree.scoreTree();
     return;
   }
   if (config.fastHierarchicalSolution >= 2)
@@ -246,23 +249,23 @@ void hierarchicalPartition(PartitionSearch& search)
   // The recursive search starts over from the super modules, and can end with a longer code than
   // the tree of super levels that it throws away. Keep that tree to fall back on.
   LeafPaths superLevelTree;
-  const double superLevelCodelength = search.getHierarchicalCodelength();
+  const double superLevelCodelength = tree.getHierarchicalCodelength();
   if (config.fastHierarchicalSolution == 0) {
-    superLevelTree.reserve(search.numLeafNodes());
-    for (InfomapLeafIterator it(&search.root(), 1); !it.isEnd(); ++it)
+    superLevelTree.reserve(tree.numLeafNodes());
+    for (InfomapLeafIterator it(&tree.root(), 1); !it.isEnd(); ++it)
       superLevelTree.add(*it, it.path());
-    search.removeSubModules();
-    search.scoreTree();
+    tree.removeSubModules();
+    tree.scoreTree();
   }
 
   // The recursion searches a copy of one module at a time, and the largest can hold nearly
   // the whole network. The buffers of the search above are not used beside it.
   search.optimizer().releaseSearchBuffers();
   recursivePartition(search);
-  dissolveUnprofitableModules(search);
+  dissolveUnprofitableModules(tree);
 
-  if (!superLevelTree.empty() && search.getHierarchicalCodelength() > superLevelCodelength + config.minimumCodelengthImprovement) {
-    Console::detail(1, "recursive: codelength {} above the super-level tree's {}, restoring it", logText(search.getHierarchicalCodelength()), logText(superLevelCodelength));
+  if (!superLevelTree.empty() && tree.getHierarchicalCodelength() > superLevelCodelength + config.minimumCodelengthImprovement) {
+    Console::detail(1, "recursive: codelength {} above the super-level tree's {}, restoring it", logText(tree.getHierarchicalCodelength()), logText(superLevelCodelength));
     search.initTree(superLevelTree.toNodePaths());
   }
 }

@@ -13,15 +13,15 @@
 namespace infomap {
 
 class InfoNode;
-class PartitionSearch;
+class PartitionTree;
 
 // Set all flow of the modules from the leaf nodes in them and their links
-void aggregateFlow(PartitionSearch& search);
+void aggregateFlow(PartitionTree& tree);
 
 // Set only their flow again, and not the flow that enters and exits them
-void resetFlowOnModules(PartitionSearch& search);
+void resetFlowOnModules(PartitionTree& tree);
 
-// The children of the root are modules in the tree of another search, and the search groups them
+// The children of the root are modules in the tree of another tree, and the search groups them
 // by the flow that enters them
 void useEnterFlowAsFlow(InfoNode& root);
 

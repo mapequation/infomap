@@ -488,7 +488,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
     const bool leafUnderRoot = std::any_of(leaves.begin(), leaves.end(), [](const Leaf& leaf) { return leaf.path.size() == 1; });
     const char* shape = leafUnderRoot ? " (a leaf sits directly under the root)" : "";
     const double reported = im.codelength();
-    const double recomputed = im.m_search.calcCodelengthOnTree(im.root(), true);
+    const double recomputed = im.m_search.tree().calcCodelengthOnTree(im.root(), true);
     if (!sameCodelength(reported, recomputed))
       throw Finding("reported codelength " + formatCodelength(reported) + " but the finished tree scores " + formatCodelength(recomputed) + shape);
 

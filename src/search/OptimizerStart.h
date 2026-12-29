@@ -58,7 +58,7 @@ void OptimizerFor<Objective>::initLayers()
 {
   m_nodeLayer.clear();
   m_moduleLayer.clear();
-  if (!m_search.searchesWithinLayers())
+  if (!m_tree.isWithinLayers())
     return;
   const auto& network = m_search.activeNetwork();
   m_nodeLayer.reserve(network.size());
@@ -90,7 +90,7 @@ void OptimizerFor<Objective>::initDenseNodes()
 
   // The nodes of a level are allocated together, but the search can also start from
   // modules that were made one at a time
-  const auto chunk = m_search.tree().nodeBlockOf(*network[0]);
+  const auto chunk = m_tree.moduleTree().nodeBlockOf(*network[0]);
   InfoNode* const first = chunk.first;
   if (first == nullptr)
     return;
@@ -102,7 +102,7 @@ void OptimizerFor<Objective>::initDenseNodes()
   }
 
   // The layers of the nodes are listed in network order
-  if (m_search.searchesWithinLayers() && !inNetworkOrder)
+  if (m_tree.isWithinLayers() && !inNetworkOrder)
     return;
 
   m_dense.first = first;
@@ -117,7 +117,7 @@ template <typename Objective>
 void OptimizerFor<Objective>::initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow)
 {
   // Nodes without stored links are left to the slower way
-  if (m_objective.startsFromModules() && !m_search.haveVirtualLeafEdges()) {
+  if (m_objective.startsFromModules() && !m_tree.haveVirtualLeafEdges()) {
 #if INFOMAP_CHECK_INVARIANTS
     initPartition();
     moveActiveNodesToPredefinedModules(modules);
@@ -180,10 +180,10 @@ std::vector<FlowData> OptimizerFor<Objective>::sumModuleFlow()
   // goes on within the modules instead of adding up what goes between them. An undirected
   // link has half its flow in each direction at both ends.
   const bool countsTeleportation = m_objective.countsTeleportation();
-  PartitionSearch::EdgeScratch edgeScratch;
+  PartitionTree::EdgeScratch edgeScratch;
   for (auto* node : network) {
     double flowWithin = 0.0;
-    for (const auto& e : m_search.outEdges(*node, edgeScratch)) {
+    for (const auto& e : m_tree.outEdges(*node, edgeScratch)) {
       if (m_dense.moduleOf(*e.neighbour) == node->index)
         flowWithin += e.flow;
     }
@@ -258,7 +258,7 @@ template <typename Objective>
 void OptimizerFor<Objective>::checkStartFromModules(const std::vector<ModuleFlowData>& expectedFlow, double expectedCodelength) const
 {
   // The running sums of the moves round off with the codelength and the flow
-  const double tolerance = 1e-9 * std::max({ 1.0, std::abs(expectedCodelength), m_search.rateScale() });
+  const double tolerance = 1e-9 * std::max({ 1.0, std::abs(expectedCodelength), m_tree.rateScale() });
   const auto differs = [tolerance](double a, double b) { return std::abs(a - b) > tolerance; };
   if (differs(m_objective.getCodelength(), expectedCodelength))
     throw InfomapError(ExitCode::InternalError, fmt::format(FMT_STRING("Starting from modules gives codelength {}, but moving the nodes there gives {}"), m_objective.getCodelength(), expectedCodelength));

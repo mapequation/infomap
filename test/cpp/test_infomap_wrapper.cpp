@@ -86,7 +86,7 @@ std::vector<std::vector<unsigned int>> canonicalSubPartition(infomap::PartitionS
 {
   std::map<unsigned int, unsigned int> modules;
   unsigned int moduleIndex = 0;
-  for (auto& topModule : subSearch.root()) {
+  for (auto& topModule : subSearch.tree().root()) {
     if (topModule.isLeaf()) {
       modules[states ? topModule.stateId : topModule.physicalId] = moduleIndex;
     } else {
@@ -714,8 +714,8 @@ TEST_CASE("Sub-Infomap creation inherits the injected RNG engine [fast][core][li
   CHECK(seedValues.back() == im.getConfig().seedToRandomNumberGenerator);
 
   subSearch->run();
-  CHECK(std::isfinite(subSearch->getHierarchicalCodelength()));
-  CHECK(subSearch->getHierarchicalCodelength() >= -1e-12);
+  CHECK(std::isfinite(subSearch->tree().getHierarchicalCodelength()));
+  CHECK(subSearch->tree().getHierarchicalCodelength() >= -1e-12);
 }
 
 // An igraph-shaped engine: only seed() + randInt(min, max), no
@@ -1718,20 +1718,20 @@ TEST_CASE("Searches of the same parent module stay stable on the same parent mod
   auto runSubnetwork = [&]() -> std::tuple<std::vector<std::vector<unsigned int>>, double, double> {
     const auto subSearch = im.m_search.makeSubSearch();
     subSearch->initNetwork(module);
-    REQUIRE(subSearch->root().owner() == &module);
-    CHECK(internalEdgesForModule(subSearch->root()) == originalEdges);
+    REQUIRE(subSearch->tree().root().owner() == &module);
+    CHECK(internalEdgesForModule(subSearch->tree().root()) == originalEdges);
 
     subSearch->run();
-    CHECK(std::isfinite(subSearch->getHierarchicalCodelength()));
+    CHECK(std::isfinite(subSearch->tree().getHierarchicalCodelength()));
     CHECK(std::isfinite(subSearch->getIndexCodelength()));
-    CHECK(subSearch->getHierarchicalCodelength() >= -1e-12);
+    CHECK(subSearch->tree().getHierarchicalCodelength() >= -1e-12);
     CHECK(subSearch->getIndexCodelength() >= -1e-12);
-    CHECK(subSearch->maxTreeDepth() >= 1);
-    CHECK(subSearch->numLeafNodes() == module.childDegree());
+    CHECK(subSearch->tree().maxTreeDepth() >= 1);
+    CHECK(subSearch->tree().numLeafNodes() == module.childDegree());
 
     std::map<unsigned int, unsigned int> modules;
     unsigned int moduleIndex = 0;
-    for (auto& topModule : subSearch->root()) {
+    for (auto& topModule : subSearch->tree().root()) {
       if (topModule.isLeaf()) {
         modules[topModule.stateId] = moduleIndex;
       } else {
@@ -1749,7 +1749,7 @@ TEST_CASE("Searches of the same parent module stay stable on the same parent mod
     }
     CHECK(coveredIds == expectedLeafIds);
 
-    return { infomap::test::canonicalPartition(modules), subSearch->getHierarchicalCodelength(), subSearch->getIndexCodelength() };
+    return { infomap::test::canonicalPartition(modules), subSearch->tree().getHierarchicalCodelength(), subSearch->getIndexCodelength() };
   };
 
   const auto firstRun = runSubnetwork();
@@ -1784,19 +1784,19 @@ TEST_CASE("Higher-order subnetwork rebuild preserves state identities and intern
   auto runSubnetwork = [&]() -> std::tuple<std::vector<std::vector<unsigned int>>, double, double> {
     const auto subSearch = im.m_search.makeSubSearch();
     subSearch->initNetwork(module);
-    REQUIRE(subSearch->root().owner() == &module);
-    REQUIRE(subSearch->numLeafNodes() == module.childDegree());
-    CHECK(internalEdgesForModule(subSearch->root()) == originalEdges);
-    CHECK(nodeIdentitiesForModule(subSearch->root()) == originalIdentities);
+    REQUIRE(subSearch->tree().root().owner() == &module);
+    REQUIRE(subSearch->tree().numLeafNodes() == module.childDegree());
+    CHECK(internalEdgesForModule(subSearch->tree().root()) == originalEdges);
+    CHECK(nodeIdentitiesForModule(subSearch->tree().root()) == originalIdentities);
 
     subSearch->run();
-    CHECK(std::isfinite(subSearch->getHierarchicalCodelength()));
+    CHECK(std::isfinite(subSearch->tree().getHierarchicalCodelength()));
     CHECK(std::isfinite(subSearch->getIndexCodelength()));
-    CHECK(subSearch->getHierarchicalCodelength() >= -1e-12);
+    CHECK(subSearch->tree().getHierarchicalCodelength() >= -1e-12);
     CHECK(subSearch->getIndexCodelength() >= -1e-12);
-    CHECK(subSearch->maxTreeDepth() >= 1);
+    CHECK(subSearch->tree().maxTreeDepth() >= 1);
 
-    return { canonicalSubPartition(*subSearch, true), subSearch->getHierarchicalCodelength(), subSearch->getIndexCodelength() };
+    return { canonicalSubPartition(*subSearch, true), subSearch->tree().getHierarchicalCodelength(), subSearch->getIndexCodelength() };
   };
 
   const auto firstRun = runSubnetwork();
@@ -1858,17 +1858,17 @@ TEST_CASE("Metadata-bearing subnetwork rebuild preserves leaf metadata [fast][co
 
   const auto subSearch = im.m_search.makeSubSearch();
   subSearch->initNetwork(module);
-  REQUIRE(subSearch->root().owner() == &module);
-  REQUIRE(subSearch->numLeafNodes() == module.childDegree());
-  CHECK(internalEdgesForModule(subSearch->root()) == originalEdges);
-  CHECK(nodeIdentitiesForModule(subSearch->root()) == originalIdentities);
+  REQUIRE(subSearch->tree().root().owner() == &module);
+  REQUIRE(subSearch->tree().numLeafNodes() == module.childDegree());
+  CHECK(internalEdgesForModule(subSearch->tree().root()) == originalEdges);
+  CHECK(nodeIdentitiesForModule(subSearch->tree().root()) == originalIdentities);
 
   subSearch->run();
-  CHECK(std::isfinite(subSearch->getHierarchicalCodelength()));
+  CHECK(std::isfinite(subSearch->tree().getHierarchicalCodelength()));
   CHECK(std::isfinite(subSearch->getIndexCodelength()));
-  CHECK(subSearch->getHierarchicalCodelength() >= -1e-12);
+  CHECK(subSearch->tree().getHierarchicalCodelength() >= -1e-12);
   CHECK(subSearch->getIndexCodelength() >= -1e-12);
-  CHECK(subSearch->maxTreeDepth() >= 1);
+  CHECK(subSearch->tree().maxTreeDepth() >= 1);
 }
 
 TEST_CASE("Higher-order metadata-bearing subnetwork rebuild stays stable [fast][core][lifecycle][subnetwork][parser]")
@@ -1894,19 +1894,19 @@ TEST_CASE("Higher-order metadata-bearing subnetwork rebuild stays stable [fast][
   auto runSubnetwork = [&]() -> std::tuple<std::vector<std::vector<unsigned int>>, double, double> {
     const auto subSearch = im.m_search.makeSubSearch();
     subSearch->initNetwork(module);
-    REQUIRE(subSearch->root().owner() == &module);
-    REQUIRE(subSearch->numLeafNodes() == module.childDegree());
-    CHECK(internalEdgesForModule(subSearch->root()) == originalEdges);
-    CHECK(nodeIdentitiesForModule(subSearch->root()) == originalIdentities);
+    REQUIRE(subSearch->tree().root().owner() == &module);
+    REQUIRE(subSearch->tree().numLeafNodes() == module.childDegree());
+    CHECK(internalEdgesForModule(subSearch->tree().root()) == originalEdges);
+    CHECK(nodeIdentitiesForModule(subSearch->tree().root()) == originalIdentities);
 
     subSearch->run();
-    CHECK(std::isfinite(subSearch->getHierarchicalCodelength()));
+    CHECK(std::isfinite(subSearch->tree().getHierarchicalCodelength()));
     CHECK(std::isfinite(subSearch->getIndexCodelength()));
-    CHECK(subSearch->getHierarchicalCodelength() >= -1e-12);
+    CHECK(subSearch->tree().getHierarchicalCodelength() >= -1e-12);
     CHECK(subSearch->getIndexCodelength() >= -1e-12);
-    CHECK(subSearch->maxTreeDepth() >= 1);
+    CHECK(subSearch->tree().maxTreeDepth() >= 1);
 
-    return { canonicalSubPartition(*subSearch, true), subSearch->getHierarchicalCodelength(), subSearch->getIndexCodelength() };
+    return { canonicalSubPartition(*subSearch, true), subSearch->tree().getHierarchicalCodelength(), subSearch->getIndexCodelength() };
   };
 
   const auto firstRun = runSubnetwork();

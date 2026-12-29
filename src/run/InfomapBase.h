@@ -199,26 +199,26 @@ public:
   Network& network() { return m_network; }
   const Network& network() const { return m_network; }
 
-  InfoNode& root() { return m_search.root(); }
-  const InfoNode& root() const { return m_search.root(); }
+  InfoNode& root() { return m_search.tree().root(); }
+  const InfoNode& root() const { return m_search.tree().root(); }
 
-  unsigned int numLeafNodes() const { return m_search.numLeafNodes(); }
+  unsigned int numLeafNodes() const { return m_search.tree().numLeafNodes(); }
 
-  const std::vector<InfoNode*>& leafNodes() const { return m_search.leafNodes(); }
+  const std::vector<InfoNode*>& leafNodes() const { return m_search.tree().leafNodes(); }
 
   // The search that found the partition, and its tree
   const PartitionSearch& search() const noexcept { return m_search; }
 
   // What the output reads
-  PartitionResult result() noexcept { return { m_search, m_network, m_run }; }
+  PartitionResult result() noexcept { return { m_search.tree(), m_network, m_run }; }
 
-  unsigned int numTopModules() const { return m_search.numTopModules(); }
+  unsigned int numTopModules() const { return m_search.tree().numTopModules(); }
 
   unsigned int numActiveModules() const { return m_search.numActiveModules(); }
 
-  unsigned int numNonTrivialTopModules() const { return m_search.countNonTrivialTopModules(); }
+  unsigned int numNonTrivialTopModules() const { return m_search.tree().countNonTrivialTopModules(); }
 
-  bool haveModules() const { return m_search.haveModules(); }
+  bool haveModules() const { return m_search.tree().haveModules(); }
 
   bool haveNonTrivialModules() const { return numNonTrivialTopModules() > 0; }
 
@@ -229,38 +229,38 @@ public:
    */
   unsigned int numLevels() const { return maxTreeDepth(); }
 
-  unsigned int maxTreeDepth() const { return m_search.maxTreeDepth(); }
+  unsigned int maxTreeDepth() const { return m_search.tree().maxTreeDepth(); }
 
   double getCodelength() const { return m_search.getCodelength(); }
 
-  double getMetaCodelength(bool unweighted = false) const { return m_search.objective().getMetaCodelength(unweighted); }
+  double getMetaCodelength(bool unweighted = false) const { return m_search.tree().objective().getMetaCodelength(unweighted); }
 
-  double codelength() const { return m_search.getHierarchicalCodelength(); }
+  double codelength() const { return m_search.tree().getHierarchicalCodelength(); }
 
   const std::vector<double>& codelengths() const { return m_run.codelengths; }
 
-  double getIndexCodelength() const { return m_search.getIndexCodelengthOfTree(); }
+  double getIndexCodelength() const { return m_search.tree().getIndexCodelengthOfTree(); }
 
   double getModuleCodelength() const { return codelength() - getIndexCodelength(); }
 
   double getHierarchicalCodelength() const { return codelength(); }
 
-  double getOneLevelCodelength() const { return m_search.getOneLevelCodelength(); }
+  double getOneLevelCodelength() const { return m_search.tree().getOneLevelCodelength(); }
 
-  double getReferenceOneLevelCodelength() const { return m_search.referenceOneLevelCodelength(); }
+  double getReferenceOneLevelCodelength() const { return m_search.tree().referenceOneLevelCodelength(); }
 
-  double getRelativeCodelengthSavings() const { return m_search.relativeCodelengthSavings(); }
+  double getRelativeCodelengthSavings() const { return m_search.tree().relativeCodelengthSavings(); }
 
-  double getEntropyRate() { return m_search.entropyRate(); }
+  double getEntropyRate() { return m_search.tree().entropyRate(); }
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-  double getLossyRate() const { return m_search.objective().getLossyRate(); }
-  double getLossyDistortion() const { return m_search.objective().getLossyDistortion(); }
+  double getLossyRate() const { return m_search.tree().objective().getLossyRate(); }
+  double getLossyDistortion() const { return m_search.tree().objective().getLossyDistortion(); }
 
   // 1-based indices of the top modules that are noise modules (l_i > lambda * H_i).
-  std::vector<unsigned int> noiseTopModules() const { return m_search.noiseTopModules(); }
+  std::vector<unsigned int> noiseTopModules() const { return m_search.tree().noiseTopModules(); }
 #endif
-  double getMaxEntropy() { return m_search.maxEntropy(); }
-  double getMaxFlow() { return m_search.maxFlow(); }
+  double getMaxEntropy() { return m_search.tree().maxEntropy(); }
+  double getMaxFlow() { return m_search.tree().maxFlow(); }
 
   const Date& getStartDate() const { return m_run.startDate; }
   const Stopwatch& getElapsedTime() const { return m_run.elapsedTime; }
@@ -275,7 +275,7 @@ public:
 
   std::ostream& toString(std::ostream& out) const
   {
-    m_search.objective().print(out);
+    m_search.tree().objective().print(out);
     return out;
   }
 

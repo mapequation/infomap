@@ -132,14 +132,14 @@ namespace {
     return nodes;
   }
 
-  void placeLeafNodesByPath(PartitionSearch& search, std::vector<NodePtr>& leafNodes, const NodePaths& tree, const LeafIndex& leafIndex)
+  void placeLeafNodesByPath(PartitionTree& tree, std::vector<NodePtr>& leafNodes, const NodePaths& paths, const LeafIndex& leafIndex)
   {
     std::map<Path, InfoNode*> modules; // By their path
     const Path* previousPath = nullptr;
     InfoNode* parent = nullptr;
     unsigned int numNodes = 0;
     unsigned int numNotInNetwork = 0;
-    for (const auto& nodePath : tree) {
+    for (const auto& nodePath : paths) {
       const auto& path = nodePath.second;
       if (path.empty())
         continue;
@@ -152,13 +152,13 @@ namespace {
 
       // Most rows are in the same module as the row before
       if (previousPath == nullptr || !haveSameParent(path, *previousPath)) {
-        parent = &search.root();
+        parent = &tree.root();
         Path modulePath;
         for (std::size_t i = 0; i + 1 < path.size(); ++i) {
           modulePath.push_back(path[i]);
           InfoNode*& module = modules[modulePath];
           if (module == nullptr)
-            module = &parent->addChild(search.tree().makeNode());
+            module = &parent->addChild(tree.moduleTree().makeNode());
           parent = module;
         }
         previousPath = &path;
@@ -169,9 +169,9 @@ namespace {
       Console::note(1, "{}/{} nodes in tree not found in network.", numNotInNetwork, numNodes);
   }
 
-  void placeLeafNodesWithoutPath(PartitionSearch& search, std::vector<NodePtr>& leafNodes)
+  void placeLeafNodesWithoutPath(PartitionTree& tree, std::vector<NodePtr>& leafNodes)
   {
-    const Config& config = search.getConfig();
+    const Config& config = tree.config();
     unsigned int numWithoutPath = 0;
     unsigned int numInNeighbouringModules = 0;
     for (NodePtr& leafNode : leafNodes) {
@@ -180,12 +180,12 @@ namespace {
       ++numWithoutPath;
       const InfoNode* neighbour = nullptr;
       if (config.assignToNeighbouringModule)
-        neighbour = search.findNeighbour(*leafNode, [](const InfoNode& node) { return node.parent() != nullptr; });
+        neighbour = tree.findNeighbour(*leafNode, [](const InfoNode& node) { return node.parent() != nullptr; });
       if (neighbour != nullptr) {
         neighbour->parent()->addChild(std::move(leafNode));
         ++numInNeighbouringModules;
       } else {
-        search.root().addChild(search.tree().makeNode()).addChild(std::move(leafNode));
+        tree.root().addChild(tree.moduleTree().makeNode()).addChild(std::move(leafNode));
       }
     }
     if (numWithoutPath == 0)
@@ -265,7 +265,7 @@ NodePaths normalizeTreePaths(const std::vector<InfoNode*>& leafNodes, const Tree
 void PartitionSearch::initTreeInput(const TreePaths& paths, bool hard, const char* nodesName)
 {
   unsigned int numNodesNotInNetwork = 0;
-  const auto tree = normalizeTreePaths(leafNodes(), paths, numNodesNotInNetwork);
+  const auto tree = normalizeTreePaths(m_tree.leafNodes(), paths, numNodesNotInNetwork);
   if (numNodesNotInNetwork > 0)
     Console::note(1, "{} {} not found in network.", numNodesNotInNetwork, nodesName);
   // --two-level only keeps the top modules, where any tree will do
@@ -287,40 +287,40 @@ void PartitionSearch::initTreeInput(const TreePaths& paths, bool hard, const cha
                                                 "in a sub-module. Give only the top-level modules, as a .clu file does."),
                                      nodePath.first));
   }
-  initPartition(resolvePartition(*this, topModulesOf(tree)).modules, true);
+  initPartition(resolvePartition(m_tree, topModulesOf(tree)).modules, true);
 }
 
 void PartitionSearch::initTree(const NodePaths& tree)
 {
   Log(4) << "Init tree... ";
-  useIndexCodelengthOfObjective();
-  const auto leafIndex = leafIndexByStateId(*this);
+  m_tree.useIndexCodelengthOfObjective();
+  const auto leafIndex = leafIndexByStateId(m_tree);
   const auto maxDepth = maxDepthOf(tree, leafIndex);
   if (maxDepth == 2 || m_config.twoLevel) {
-    initPartition(resolvePartition(*this, topModulesOf(tree)).modules);
+    initPartition(resolvePartition(m_tree, topModulesOf(tree)).modules);
     // For the codelength of each module. That of the tree is the one from initPartition().
-    calcCodelengthOnTree(root(), true);
+    m_tree.calcCodelengthOnTree(m_tree.root(), true);
     return;
   }
 
-  auto nodes = takeLeafNodes(leafNodes());
-  root().deleteChildren();
-  placeLeafNodesByPath(*this, nodes, tree, leafIndex);
-  placeLeafNodesWithoutPath(*this, nodes);
+  auto nodes = takeLeafNodes(m_tree.leafNodes());
+  m_tree.root().deleteChildren();
+  placeLeafNodesByPath(m_tree, nodes, tree, leafIndex);
+  placeLeafNodesWithoutPath(m_tree, nodes);
 
-  aggregateFlow(*this);
-  objective().initTree(root());
-  initObjectiveForNetwork();
-  m_numNonTrivialTopModules = countNonTrivialTopModules();
+  aggregateFlow(m_tree);
+  m_tree.objective().initTree(m_tree.root());
+  m_tree.initObjectiveForNetwork();
+  m_tree.updateNumNonTrivialTopModules();
   // For the index and module codelength of the top modules
-  if (haveModules())
+  if (m_tree.haveModules())
     setActiveNetworkFromChildrenOfRoot();
   else
     setActiveNetworkFromLeafs();
   initActivePartition();
 
-  scoreTree();
-  Console().status("Initial", fmt::format(FMT_STRING("codelength {:g}, {} levels, {} top modules"), m_hierarchicalCodelength, maxDepth, numTopModules()));
+  m_tree.scoreTree();
+  Console().status("Initial", fmt::format(FMT_STRING("codelength {:g}, {} levels, {} top modules"), m_tree.getHierarchicalCodelength(), maxDepth, m_tree.numTopModules()));
 }
 
 } // namespace infomap

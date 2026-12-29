@@ -18,7 +18,6 @@
 namespace infomap {
 
 struct Config;
-class MapEquationBase;
 class PartitionSearch;
 
 // How the optimizer is to sweep over the nodes, which depends on where the search is
@@ -36,15 +35,12 @@ struct SweepRules {
 /**
  * Moves the nodes of the active network of a search between modules, to shorten the code.
  *
- * It holds the objective, and the flow and the number of nodes of each module. A module is only
+ * It holds the flow and the number of nodes of each module. A module is only
  * an index of the nodes until consolidateModules() makes a tree node of it.
  */
 class Optimizer {
 public:
   virtual ~Optimizer() = default;
-
-  virtual MapEquationBase& objective() = 0;
-  virtual const MapEquationBase& objective() const = 0;
 
   // ----------------------------------- Start -----------------------------------
 
@@ -93,8 +89,8 @@ public:
   virtual bool restoreConsolidatedOptimizationPointIfNoImprovement(bool forceRestore = false) = 0;
 };
 
-// The optimizer for the objective that the settings ask for. They can differ from those of the
-// search, which has to outlive it.
+// Give the tree of the search the objective that the settings ask for, and make the optimizer for
+// it. The settings can differ from those of the search, which has to outlive the optimizer.
 std::unique_ptr<Optimizer> makeOptimizer(PartitionSearch& search, const Config& objectiveConfig);
 
 } // namespace infomap

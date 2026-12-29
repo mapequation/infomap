@@ -19,6 +19,7 @@ namespace infomap {
 
 class InfoNode;
 class PartitionSearch;
+class PartitionTree;
 
 /**
  * Searches within each top module for the sub-modules that coarse-tuning moves.
@@ -28,7 +29,7 @@ class PartitionSearch;
  */
 class SubModuleSearch {
 public:
-  explicit SubModuleSearch(PartitionSearch& search) : m_search(search) {}
+  explicit SubModuleSearch(PartitionSearch& search);
 
   struct Module {
     unsigned int start; // Of its leaf nodes in the lists for all modules
@@ -92,6 +93,7 @@ private:
   unsigned int findSubModules(InfoNode& module, unsigned int* subModules) const;
 
   PartitionSearch& m_search;
+  PartitionTree& m_tree;
   Found m_found;
 };
 

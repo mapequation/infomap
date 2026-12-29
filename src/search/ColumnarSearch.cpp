@@ -56,7 +56,7 @@ namespace {
 } // namespace
 
 ColumnarSearch::ColumnarSearch(PartitionSearch& search, const ColumnarInput& input)
-    : m_search(search), m_config(search.getConfig()), m_input(input) {}
+    : m_search(search), m_tree(search.tree()), m_config(search.getConfig()), m_input(input) {}
 
 ColumnarSearch::~ColumnarSearch() = default;
 
@@ -70,7 +70,7 @@ std::unique_ptr<ColumnarHierarchy> ColumnarSearch::makeHierarchy(unsigned long s
 std::unique_ptr<ColumnarHierarchy> ColumnarSearch::makeHierarchyOf(const NodePaths& tree) const
 {
   auto hierarchy = makeHierarchy(seedAfterTrials(m_config));
-  const ModulePaths paths = modulePathsOf(tree, m_search.leafNodes());
+  const ModulePaths paths = modulePathsOf(tree, m_tree.leafNodes());
   if (paths.empty() || !hierarchy->setPartition(paths))
     return nullptr;
   return hierarchy;
@@ -112,12 +112,12 @@ void ColumnarSearch::run(bool flatFirst)
     if (isGiven)
       Console::detail(1, "columnar: continued from the --cluster-data partition ({}) to codelength {}", text::toPrecision(given), text::toPrecision(codelength));
     makeTree();
-    codelengthWithObjective = m_search.getHierarchicalCodelength();
+    codelengthWithObjective = m_tree.getHierarchicalCodelength();
   }
-  m_search.setHierarchicalCodelength(codelength);
-  m_search.updateNumNonTrivialTopModules();
+  m_tree.setHierarchicalCodelength(codelength);
+  m_tree.updateNumNonTrivialTopModules();
 
-  progress.finish(fmt::format(FMT_STRING("codelength {}, {} top modules, {} levels"), text::toPrecision(codelength), m_search.numTopModules(), m_search.maxTreeDepth()));
+  progress.finish(fmt::format(FMT_STRING("codelength {}, {} top modules, {} levels"), text::toPrecision(codelength), m_tree.numTopModules(), m_tree.maxTreeDepth()));
   if (text::toPrecision(codelengthWithObjective) != text::toPrecision(codelength))
     Console::detail(1, "columnar: the output tree rescores to {} on the objective of the tree engine", text::toPrecision(codelengthWithObjective));
 
@@ -131,9 +131,9 @@ double ColumnarSearch::startFromGivenPartition()
 {
   constexpr double none = std::numeric_limits<double>::max();
   // The modules of a hard partition are the leaf nodes of the search already
-  if (m_search.haveHardPartition())
+  if (m_tree.haveHardPartition())
     return none;
-  ModulePaths paths = modulePathsOf(m_search.leafNodes());
+  ModulePaths paths = modulePathsOf(m_tree.leafNodes());
   if (!haveAnyModule(paths))
     return none;
   const bool isChanged = fitToMostCommonDepth(paths);
@@ -182,11 +182,11 @@ void ColumnarSearch::makeTree()
   {
     // initTree() tells about the tree as the initial partition of a search
     Log::ScopedMute mute;
-    m_search.initTree(nodePathsOf(stack, m_search.leafNodes()));
+    m_search.initTree(nodePathsOf(stack, m_tree.leafNodes()));
   }
   m_stackHasTree = true;
 
-  const auto nodes = nodesOfStack(stack, m_search.leafNodes());
+  const auto nodes = nodesOfStack(stack, m_tree.leafNodes());
   if (nodes.empty()) {
     Console::detail(2, "columnar: stack and materialized tree disagree on depth; per-level table left as initTree scored it");
     return;
@@ -205,7 +205,7 @@ bool ColumnarSearch::replacesWorseThanOneModule() const
   return !m_config.preferModularSolution && m_config.preferredNumberOfModules == 0;
 }
 
-// The codelength of one module is that on the stack. PartitionSearch::getOneLevelCodelength() is that
+// The codelength of one module is that on the stack. PartitionTree::getOneLevelCodelength() is that
 // of a tree without modules, which is another one with a correction that counts them.
 void ColumnarSearch::compareWithOneModule(double codelength)
 {
@@ -213,8 +213,8 @@ void ColumnarSearch::compareWithOneModule(double codelength)
     m_oneLevelCodelength = m_hierarchy->scorer().oneLevelCodelength();
   // Modules of single nodes often tie with one module but for rounding, so they only lose to it past
   // a margin. They can be worse than that, as they have no cost for meta data.
-  const bool regularizedPriorOnly = m_config.regularized && !m_search.networkHasLinks();
-  const double tieMargin = m_search.haveNonTrivialModules() || regularizedPriorOnly ? 0.0 : m_config.minimumCodelengthImprovement;
+  const bool regularizedPriorOnly = m_config.regularized && !m_tree.networkHasLinks();
+  const double tieMargin = m_tree.haveNonTrivialModules() || regularizedPriorOnly ? 0.0 : m_config.minimumCodelengthImprovement;
   if (codelength > m_oneLevelCodelength + tieMargin)
     putAllNodesInOneModule();
 }
@@ -223,14 +223,14 @@ void ColumnarSearch::putAllNodesInOneModule()
 {
   Console().status("Fallback", fmt::format(FMT_STRING("one module: the one-level codelength {} is shorter"), text::toPrecision(m_oneLevelCodelength)));
 
-  m_search.putAllNodesInOneModule(m_oneLevelCodelength);
-  m_search.setIndexCodelengthOfTree(0.0);
+  m_tree.putAllNodesInOneModule(m_oneLevelCodelength);
+  m_tree.setIndexCodelengthOfTree(0.0);
   m_stackHasTree = false;
 
   // The meta-data codelength is the one term that the run reports from the objective
   if (m_config.haveMetaData()) {
     m_search.setActiveNetworkFromLeafs();
-    m_search.initPartitionFrom(std::vector<unsigned int>(m_search.numLeafNodes(), 0));
+    m_search.initPartitionFrom(std::vector<unsigned int>(m_tree.numLeafNodes(), 0));
   }
 }
 
@@ -248,7 +248,7 @@ double ColumnarSearch::searchTwoLevel(unsigned long trialSeed, double codelength
   hierarchy->optimizeTwoLevel();
   m_regroupEscalated = m_regroupEscalated || hierarchy->twoLevel().foundRegrouping();
   if (hierarchy->codelength() < codelengthToBeat - minImprovement)
-    tree = nodePathsOf(hierarchy->stack(), m_search.leafNodes());
+    tree = nodePathsOf(hierarchy->stack(), m_tree.leafNodes());
   return hierarchy->codelength();
 }
 
@@ -263,7 +263,7 @@ bool ColumnarSearch::repair(NodePaths& tree, double& codelength, bool freshDisco
   hierarchy->repair(freshDiscovery);
   if (hierarchy->codelength() >= codelength - minImprovement)
     return false;
-  tree = nodePathsOf(hierarchy->stack(), m_search.leafNodes());
+  tree = nodePathsOf(hierarchy->stack(), m_tree.leafNodes());
   codelength = hierarchy->codelength();
   return true;
 }
@@ -272,7 +272,7 @@ double ColumnarSearch::codelengthIfDissolved() const
 {
   if (!m_hierarchy || !m_stackHasTree)
     return std::numeric_limits<double>::lowest();
-  const double codelength = m_search.getHierarchicalCodelength();
+  const double codelength = m_tree.getHierarchicalCodelength();
   return codelength - LevelDissolution(m_hierarchy->stack(), m_hierarchy->problem()).run();
 }
 
@@ -292,7 +292,7 @@ bool ColumnarSearch::dissolve(NodePaths& tree, double& codelength, bool treeIsIn
   if (!dissolution.isAnyDissolved())
     return false;
   if (m_config.nonRedundant)
-    return dissolveNonRedundant(nodePathsOf(stack, dissolution, m_search.leafNodes()), tree, codelength);
+    return dissolveNonRedundant(nodePathsOf(stack, dissolution, m_tree.leafNodes()), tree, codelength);
 
   StackBreakdown before;
   const double dissolved = hierarchy.scorer().score(stack, &before) - gain;
@@ -305,14 +305,14 @@ bool ColumnarSearch::dissolve(NodePaths& tree, double& codelength, bool treeIsIn
       m_search.initTree(tree);
     // One list of paths at a time, as they take more memory than the stack
     tree = NodePaths();
-    tree = nodePathsOf(stack, dissolution, m_search.leafNodes());
+    tree = nodePathsOf(stack, dissolution, m_tree.leafNodes());
     if (!liftDissolvedModules(stack, dissolution, before)) {
       m_search.initTree(tree);
       scoreNodes();
     }
   }
   codelength = dissolved;
-  m_search.setHierarchicalCodelength(dissolved);
+  m_tree.setHierarchicalCodelength(dissolved);
   return true;
 }
 
@@ -320,18 +320,18 @@ bool ColumnarSearch::dissolve(NodePaths& tree, double& codelength, bool treeIsIn
 // has to be made for that, so if it is not better the best tree is made again.
 bool ColumnarSearch::dissolveNonRedundant(NodePaths dissolvedTree, NodePaths& tree, double& codelength)
 {
-  const double previousCodelength = m_search.getHierarchicalCodelength();
+  const double previousCodelength = m_tree.getHierarchicalCodelength();
   m_search.initTree(dissolvedTree);
   const double dissolved = calcTreeCodelength();
   if (dissolved < codelength - minImprovement) {
     tree = std::move(dissolvedTree);
     codelength = dissolved;
-    m_search.setHierarchicalCodelength(dissolved);
+    m_tree.setHierarchicalCodelength(dissolved);
     return true;
   }
   m_search.initTree(tree);
   scoreNodes();
-  m_search.setHierarchicalCodelength(previousCodelength);
+  m_tree.setHierarchicalCodelength(previousCodelength);
   return false;
 }
 
@@ -339,10 +339,10 @@ bool ColumnarSearch::dissolveNonRedundant(NodePaths dissolvedTree, NodePaths& tr
 // stack.
 bool ColumnarSearch::liftDissolvedModules(const ColumnarStack& stack, const LevelDissolution& dissolution, const StackBreakdown& before)
 {
-  const auto nodes = nodesOfStack(stack, m_search.leafNodes());
+  const auto nodes = nodesOfStack(stack, m_tree.leafNodes());
   if (nodes.empty())
     return false;
-  std::vector<InfoNode*> nodeOf { &m_search.root() }; // For each node of the dissolution
+  std::vector<InfoNode*> nodeOf { &m_tree.root() }; // For each node of the dissolution
   for (const auto& level : nodes)
     nodeOf.insert(nodeOf.end(), level.begin(), level.end());
   for (const int dissolved : dissolution.dissolvedNodes())
@@ -352,8 +352,8 @@ bool ColumnarSearch::liftDissolvedModules(const ColumnarStack& stack, const Leve
   for (std::size_t node = 0; node < nodeOf.size(); ++node)
     if (!std::isnan(codelength[node]))
       nodeOf[node]->codelength = codelength[node];
-  m_search.setIndexCodelengthOfTree(codelength[0]);
-  m_search.updateNumNonTrivialTopModules();
+  m_tree.setIndexCodelengthOfTree(codelength[0]);
+  m_tree.updateNumNonTrivialTopModules();
   return true;
 }
 
@@ -361,7 +361,7 @@ bool ColumnarSearch::liftDissolvedModules(const ColumnarStack& stack, const Leve
 // The codelength of the tree
 // ===================================================
 
-void ColumnarSearch::scoreTree() { m_search.setHierarchicalCodelength(calcTreeCodelength()); }
+void ColumnarSearch::scoreTree() { m_tree.setHierarchicalCodelength(calcTreeCodelength()); }
 
 // calcTreeCodelength() writes them as it goes. The codelength of the tree is that of its search.
 void ColumnarSearch::scoreNodes() { calcTreeCodelength(); }
@@ -374,8 +374,8 @@ void ColumnarSearch::scoreNodes() { calcTreeCodelength(); }
 // --cluster-data is an error.
 double ColumnarSearch::calcTreeCodelength()
 {
-  m_search.useIndexCodelengthOfObjective();
-  ModulePaths paths = modulePathsOf(m_search.leafNodes());
+  m_tree.useIndexCodelengthOfObjective();
+  ModulePaths paths = modulePathsOf(m_tree.leafNodes());
   if (!haveAnyModule(paths)) {
     Console::detail(1, "columnar eval: no module structure to score on the stack, using the objective of the tree engine");
     return calcTreeCodelengthWithObjective();
@@ -385,7 +385,7 @@ double ColumnarSearch::calcTreeCodelength()
   ColumnarStack stack;
   stack.bind(problem.leaves(), problem.flow());
   stack.setFromLeafPaths(paths);
-  const auto nodes = nodesOfStack(stack, m_search.leafNodes(), numAdded);
+  const auto nodes = nodesOfStack(stack, m_tree.leafNodes(), numAdded);
   if (nodes.empty()) {
     Console::detail(1, "columnar eval: stack and materialized tree disagree on depth; using the objective of the tree engine");
     return calcTreeCodelengthWithObjective();
@@ -411,7 +411,7 @@ double ColumnarSearch::calcTreeCodelength()
   // the root is charged for as there is no other node. To the standard one it is a part of the index
   // codebook, and has no codebook of its own.
   if (m_config.nonRedundant) {
-    m_search.root().codelength += ofTopLeafNodes;
+    m_tree.root().codelength += ofTopLeafNodes;
     return codelength - ofAddedModules;
   }
   return codelength - (ofAddedModules + ofTopLeafNodes);
@@ -420,22 +420,22 @@ double ColumnarSearch::calcTreeCodelength()
 // The objective has the index codelength of the standard map equation
 void ColumnarSearch::writeIndexCodelength(double codelength)
 {
-  m_search.root().codelength = codelength;
+  m_tree.root().codelength = codelength;
   if (m_config.nonRedundant)
-    m_search.setIndexCodelengthOfTree(codelength);
+    m_tree.setIndexCodelengthOfTree(codelength);
 }
 
 // With the objective of the tree engine, which is the same but for the preferred number of modules:
 // there not every objective has a term for it
 double ColumnarSearch::calcTreeCodelengthWithObjective()
 {
-  const double codelength = m_search.calcCodelengthOnTree(m_search.root(), true);
+  const double codelength = m_tree.calcCodelengthOnTree(m_tree.root(), true);
   if (m_config.preferredNumberOfModules == 0)
     return codelength;
-  const unsigned int numTopModules = m_search.root().childDegree();
+  const unsigned int numTopModules = m_tree.root().childDegree();
   const double cost = preferredModulesCost(static_cast<int>(numTopModules), static_cast<int>(m_config.preferredNumberOfModules));
-  m_search.root().codelength += cost;
-  return codelength - m_search.calcTreeCodelengthCost(numTopModules) + cost;
+  m_tree.root().codelength += cost;
+  return codelength - m_tree.calcTreeCodelengthCost(numTopModules) + cost;
 }
 
 } // namespace infomap

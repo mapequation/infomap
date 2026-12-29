@@ -27,8 +27,8 @@ namespace infomap {
 /**
  * The optimizer for one objective.
  *
- * It has the objective by value, so that the compiler knows its type and can inline the short
- * functions in the sweeps, where the search spends most of its time.
+ * The objective is that of the tree. The type of it is known here, so the compiler can inline the
+ * short functions in the sweeps, where the search spends most of its time.
  *
  * The functions are in a file for each part, which Optimizer.cpp compiles for every objective:
  *
@@ -44,10 +44,7 @@ class OptimizerFor final : public Optimizer {
   using Edges = EdgeRange;
 
 public:
-  OptimizerFor(PartitionSearch& search, const Config& objectiveConfig) : m_search(search) { m_objective.init(objectiveConfig); }
-
-  MapEquationBase& objective() override { return m_objective; }
-  const MapEquationBase& objective() const override { return m_objective; }
+  OptimizerFor(PartitionSearch& search, Objective& objective) : m_search(search), m_tree(search.tree()), m_objective(objective) {}
 
   void initPartition() override;
   void initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow) override;
@@ -221,7 +218,8 @@ private:
   // ---------------------------------- Members ----------------------------------
 
   PartitionSearch& m_search;
-  Objective m_objective;
+  PartitionTree& m_tree;
+  Objective& m_objective;
   Objective m_consolidatedObjective;
 
   // --- The modules ---
@@ -234,7 +232,7 @@ private:
   // --- The nodes ---
   DenseNodes m_dense;
   // The layer of each active node and of each module, while the search stays within
-  // the layers (PartitionSearch::searchesWithinLayers), and empty otherwise
+  // the layers (PartitionTree::isWithinLayers), and empty otherwise
   std::vector<unsigned int> m_nodeLayer;
   std::vector<unsigned int> m_moduleLayer;
   // Whether a node that others have joined stays where it is in this sweep
@@ -244,12 +242,12 @@ private:
   std::vector<unsigned int> m_visits; // The places of the nodes to visit, in order
   VectorMap<Delta> m_deltaFlow; // For each module that the visited node may move to
   std::vector<double> m_moveBounds; // of each move of the node visited
-  // For the edges of leaf nodes that store none (PartitionSearch::outEdges): one pair for the
+  // For the edges of leaf nodes that store none (PartitionTree::outEdges): one pair for the
   // node a sweep is at, one for a node moved to a given module
-  PartitionSearch::EdgeScratch m_outEdgeScratch;
-  PartitionSearch::EdgeScratch m_inEdgeScratch;
-  PartitionSearch::EdgeScratch m_movedOutEdgeScratch;
-  PartitionSearch::EdgeScratch m_movedInEdgeScratch;
+  PartitionTree::EdgeScratch m_outEdgeScratch;
+  PartitionTree::EdgeScratch m_inEdgeScratch;
+  PartitionTree::EdgeScratch m_movedOutEdgeScratch;
+  PartitionTree::EdgeScratch m_movedInEdgeScratch;
 
   // --- Scratch space of the parallel sweeps ---
   unsigned int m_parallelSweep = 0; // The number of the current one, from 1
