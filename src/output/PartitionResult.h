@@ -11,7 +11,7 @@
 #define PARTITION_RESULT_H_
 
 #include "RunRecord.h"
-#include "../search/PartitionSearch.h"
+#include "../search/PartitionTree.h"
 
 namespace infomap {
 
@@ -24,12 +24,12 @@ class StateNetwork;
  * It owns nothing. Make a new one when the tree has changed, since it keeps the number of levels.
  */
 struct PartitionResult {
-  PartitionSearch& partition;
+  PartitionTree& partition;
   const StateNetwork& network;
   const RunRecord& run;
 
-  const Config& config() const noexcept { return partition.getConfig(); }
-  ModuleTree& tree() const noexcept { return partition.tree(); }
+  const Config& config() const noexcept { return partition.config(); }
+  ModuleTree& tree() const noexcept { return partition.moduleTree(); }
   InfoNode& root() const noexcept { return tree().root(); }
 
   // Several files give it, and it takes a walk through the whole tree

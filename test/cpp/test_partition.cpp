@@ -40,7 +40,7 @@ void initPartitionFromFile(infomap::InfomapBase& im, const std::string& filename
   const auto* layerNodeToStateId = network.isMultilayerNetwork() && im.getConfig().isMultilayerNetwork() ? &network.layerNodeToStateId() : nullptr;
   infomap::ClusterMap clusterMap;
   clusterMap.readClusterData(filename, layerNodeToStateId);
-  const auto modules = infomap::resolvePartition(im.m_search, clusterMap.partition(), layerNodeToStateId).modules;
+  const auto modules = infomap::resolvePartition(im.m_search.tree(), clusterMap.partition(), layerNodeToStateId).modules;
   im.m_search.initPartition(clusterMap, modules, hard);
 }
 
@@ -933,7 +933,7 @@ TEST_CASE("removeSubModules flattens a ragged tree whose shallow branch comes fi
   REQUIRE(firstTopModule->firstChild() != nullptr);
   REQUIRE(firstTopModule->firstChild()->isLeaf());
 
-  im.m_search.removeSubModules();
+  im.m_search.tree().removeSubModules();
 
   CHECK(im.maxTreeDepth() == 2);
   unsigned int numModules = 0;
@@ -2879,7 +2879,7 @@ TEST_CASE("The recursive search finds all levels of a large nested network [fast
     if (node.isLeaf())
       cliquesOf[node.parent()].insert(node.stateId / cliqueSize);
     else
-      sumCodelength += im.m_search.calcCodelength(node);
+      sumCodelength += im.m_search.tree().calcCodelength(node);
   }
   CHECK(cliquesOf.size() == numNodes / cliqueSize);
   for (const auto& cliques : cliquesOf)

@@ -199,7 +199,7 @@ TEST_CASE("Bipartite: the codelength of a search is that of the paper's formula 
         const double markovTime = im.getConfig().markovTime;
         checkApproxCodelength(im.codelength(), paperCodelength(network, modulePaths(im), rate, markovTime));
         // The sum over the finished tree is the one the search kept
-        checkApproxCodelength(im.m_search.calcCodelengthOnTree(im.root(), true), im.codelength());
+        checkApproxCodelength(im.m_search.tree().calcCodelengthOnTree(im.root(), true), im.codelength());
       }
     }
   }

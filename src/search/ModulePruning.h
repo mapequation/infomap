@@ -12,7 +12,7 @@
 
 namespace infomap {
 
-class PartitionSearch;
+class PartitionTree;
 
 /**
  * Dissolve every intermediate module whose index codebook no longer pays for
@@ -20,7 +20,7 @@ class PartitionSearch;
  * whole tree; each gain is priced through the objective on the spliced tree.
  * @return the number of modules dissolved
  */
-unsigned int dissolveUnprofitableModules(PartitionSearch& search);
+unsigned int dissolveUnprofitableModules(PartitionTree& tree);
 
 /**
  * Flatten every module whose sub-tree codes worse than the module as a leaf
@@ -29,7 +29,7 @@ unsigned int dissolveUnprofitableModules(PartitionSearch& search);
  * from the seed that no accept test has compared with the module flat.
  * @return the number of modules flattened
  */
-unsigned int flattenUnprofitableModules(PartitionSearch& search);
+unsigned int flattenUnprofitableModules(PartitionTree& tree);
 
 } // namespace infomap
 

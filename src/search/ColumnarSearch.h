@@ -24,6 +24,7 @@ class ColumnarHierarchy;
 class ColumnarStack;
 class LevelDissolution;
 class PartitionSearch;
+class PartitionTree;
 
 /**
  * Searches with the columnar engine (--columnar) instead of the tree engine, for a
@@ -131,6 +132,7 @@ private:
   void writeIndexCodelength(double codelength);
 
   PartitionSearch& m_search;
+  PartitionTree& m_tree;
   const Config& m_config;
   const ColumnarInput& m_input;
 

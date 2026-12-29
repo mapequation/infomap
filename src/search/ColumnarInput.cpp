@@ -75,15 +75,15 @@ ColumnarProblem makeColumnarProblem(PartitionSearch& search, const ColumnarInput
     return ColumnarBoundaryFlow::forLeaves(leaves, config.isUndirectedClustering(), config.recordsTeleportation());
   };
   const auto makeProblem = [&](ColumnarRunContext run) {
-    if (!search.haveHardPartition())
+    if (!search.tree().haveHardPartition())
       return ColumnarProblem::withBorrowedLeaves(*input.leaves, flowModelOf(*input.leaves), seed, std::move(run));
     // The leaf nodes are the modules that are kept together
-    ColumnarLevel leaves = makeColumnarLeafLevel(search.leafNodes());
+    ColumnarLevel leaves = makeColumnarLeafLevel(search.tree().leafNodes());
     const ColumnarBoundaryFlow flow = flowModelOf(leaves);
     return ColumnarProblem(std::move(leaves), flow, seed, std::move(run));
   };
   ColumnarProblem problem = makeProblem({ [&search] { search.pollInterrupt(); }, config.innerParallelization, [&search](unsigned int threads) { search.recordTeamSize(threads); } });
-  addCorrections(problem, config, search.leafNodes(), input.entropyBiasSampleSize);
+  addCorrections(problem, config, search.tree().leafNodes(), input.entropyBiasSampleSize);
   return problem;
 }
 

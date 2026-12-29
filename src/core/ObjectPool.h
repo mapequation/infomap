@@ -40,7 +40,7 @@ namespace infomap {
  * it does NOT run object destructors. A non-empty pool at teardown is a leak
  * (caught by the assert in debug and by LeakSanitizer otherwise).
  *
- * Thread safety: NOT thread-safe. Infomap relies on this: each PartitionSearch owns
+ * Thread safety: NOT thread-safe. Infomap relies on this: each PartitionTree owns
  * its own pools, which gives every parallel partition/trial worker a private,
  * lock-free allocator. Do NOT share one pool across instances that may run
  * concurrently (e.g. parallel recursive search) — concurrent alloc/free

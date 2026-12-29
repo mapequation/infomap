@@ -114,9 +114,9 @@ namespace {
     return static_cast<unsigned int>(usedIds.size());
   }
 
-  void placeNodesWithoutModule(const PartitionSearch& search, std::vector<unsigned int>& modules, unsigned int numModules, const std::unordered_map<unsigned int, unsigned int>& leafIndex)
+  void placeNodesWithoutModule(const PartitionTree& tree, std::vector<unsigned int>& modules, unsigned int numModules, const std::unordered_map<unsigned int, unsigned int>& leafIndex)
   {
-    const Config& config = search.getConfig();
+    const Config& config = tree.config();
     const auto numWithoutModule = std::count(modules.begin(), modules.end(), noModule);
     if (numWithoutModule == 0)
       return;
@@ -126,11 +126,11 @@ namespace {
       Console::note(1, "{} nodes not found in cluster file are put into separate modules.", numWithoutModule);
 
     const auto moduleOf = [&](const InfoNode& leafNode) { return modules[leafIndex.find(leafNode.stateId)->second]; };
-    for (unsigned int i = 0; i < search.numLeafNodes(); ++i) {
+    for (unsigned int i = 0; i < tree.numLeafNodes(); ++i) {
       if (modules[i] != noModule)
         continue;
       if (config.assignToNeighbouringModule) {
-        const InfoNode* neighbour = search.findNeighbour(*search.leafNodes()[i], [&](const InfoNode& node) { return moduleOf(node) != noModule; });
+        const InfoNode* neighbour = tree.findNeighbour(*tree.leafNodes()[i], [&](const InfoNode& node) { return moduleOf(node) != noModule; });
         if (neighbour != nullptr)
           modules[i] = moduleOf(*neighbour);
       }
@@ -140,19 +140,19 @@ namespace {
   }
 } // namespace
 
-std::unordered_map<unsigned int, unsigned int> leafIndexByStateId(const PartitionSearch& search)
+std::unordered_map<unsigned int, unsigned int> leafIndexByStateId(const PartitionTree& tree)
 {
   std::unordered_map<unsigned int, unsigned int> leafIndex;
-  leafIndex.reserve(search.numLeafNodes());
-  for (unsigned int i = 0; i < search.numLeafNodes(); ++i)
-    leafIndex.emplace(search.leafNodes()[i]->stateId, i);
+  leafIndex.reserve(tree.numLeafNodes());
+  for (unsigned int i = 0; i < tree.numLeafNodes(); ++i)
+    leafIndex.emplace(tree.leafNodes()[i]->stateId, i);
   return leafIndex;
 }
 
-ResolvedPartition resolvePartition(const PartitionSearch& search, const PartitionRows& partition, const ClusterMap::LayerNodeToStateId* layerNodeToStateId)
+ResolvedPartition resolvePartition(const PartitionTree& tree, const PartitionRows& partition, const ClusterMap::LayerNodeToStateId* layerNodeToStateId)
 {
-  const auto leafIndex = leafIndexByStateId(search);
-  RowsOfLeaves rows(search.numLeafNodes());
+  const auto leafIndex = leafIndexByStateId(tree);
+  RowsOfLeaves rows(tree.numLeafNodes());
   unsigned int numNotInNetwork = 0;
   for (std::size_t row = 0; row < partition.size(); ++row) {
     const auto leaf = leafIndex.find(stateIdOfRow(partition, row, layerNodeToStateId));
@@ -165,10 +165,10 @@ ResolvedPartition resolvePartition(const PartitionSearch& search, const Partitio
     Console::note(1, "{} node ids in cluster file not found in network.", numNotInNetwork);
 
   ResolvedPartition resolved;
-  resolved.duplicates = countDuplicates(rows, search.leafNodes());
-  resolved.modules.assign(search.numLeafNodes(), noModule);
+  resolved.duplicates = countDuplicates(rows, tree.leafNodes());
+  resolved.modules.assign(tree.numLeafNodes(), noModule);
   const unsigned int numModules = numberModules(rows, resolved.modules);
-  placeNodesWithoutModule(search, resolved.modules, numModules, leafIndex);
+  placeNodesWithoutModule(tree, resolved.modules, numModules, leafIndex);
   return resolved;
 }
 
@@ -182,40 +182,26 @@ void PartitionSearch::initPartition(const ClusterMap& clusterMap, const std::vec
   else
     initTreeInput(clusterMap.treePaths(), hard, "physical nodes in tree");
 
-  const unsigned int numLevels = maxTreeDepth();
-  Console().status("Initial", fmt::format(FMT_STRING("generated {} levels, codelength {}"), numLevels, text::toPrecision(m_hierarchicalCodelength)));
-  Console::detail(1, "generated {} levels, codelength {:g} + {:g} = {}", numLevels, getIndexCodelength(), m_hierarchicalCodelength - getIndexCodelength(), text::toPrecision(m_hierarchicalCodelength));
+  const unsigned int numLevels = m_tree.maxTreeDepth();
+  const double codelength = m_tree.getHierarchicalCodelength();
+  Console().status("Initial", fmt::format(FMT_STRING("generated {} levels, codelength {}"), numLevels, text::toPrecision(codelength)));
+  Console::detail(1, "generated {} levels, codelength {:g} + {:g} = {}", numLevels, getIndexCodelength(), codelength - getIndexCodelength(), text::toPrecision(codelength));
 }
 
 void PartitionSearch::initPartition(const std::vector<unsigned int>& modules, bool hard)
 {
-  removeModules();
-  setActiveNetworkFromLeafs();
   // A search or a deeper tree before this can have left the objective with the terms of a network
   // of modules
-  restoreLeafNetworkTerms();
+  reset();
+  setActiveNetworkFromLeafs();
   initPartitionFrom(modules);
   consolidateModules(false);
 
   if (hard)
-    useModulesAsLeafNodes();
+    m_tree.useModulesAsLeafNodes();
   else
-    Console().status("Initial", fmt::format(FMT_STRING("codelength {}, {} top modules"), text::stringify(objective()), numTopModules()));
-  m_hierarchicalCodelength = getCodelength();
-}
-
-void PartitionSearch::useModulesAsLeafNodes()
-{
-  m_tree.collapseTopModules();
-  const unsigned int numLinks = std::accumulate(leafNodes().begin(), leafNodes().end(), 0U, [](unsigned int sum, const InfoNode* module) { return sum + module->outDegree(); });
-  Console::detail(1, "hard-partitioned the network to {} nodes and {} links with codelength {}", numLeafNodes(), numLinks, text::stringify(objective()));
-}
-
-void PartitionSearch::restoreHardPartition()
-{
-  const unsigned int numModules = numLeafNodes();
-  const unsigned int numNodes = m_tree.expandCollapsedModules();
-  Console::detail(1, "expanded {} hard modules to {} original nodes", numModules, numNodes);
+    Console().status("Initial", fmt::format(FMT_STRING("codelength {}, {} top modules"), text::stringify(m_tree.objective()), m_tree.numTopModules()));
+  m_tree.setHierarchicalCodelength(getCodelength());
 }
 
 } // namespace infomap

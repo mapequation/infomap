@@ -7,7 +7,7 @@
  For more information, see <http://www.mapequation.org>
  ******************************************************************************/
 
-#include "PartitionSearch.h"
+#include "PartitionTree.h"
 #include "SearchLog.h"
 #include "TreeFlow.h"
 #include "../network/LinkStatistics.h"
@@ -167,30 +167,30 @@ namespace {
     std::vector<unsigned int> inDegree;
   };
 
-  std::vector<bool> listLinkedChildren(const PartitionSearch& search, const InfoNode& parent)
+  std::vector<bool> listLinkedChildren(const PartitionTree& tree, const InfoNode& parent)
   {
     std::vector<bool> isLinked;
     isLinked.reserve(parent.childDegree());
     for (const InfoNode& node : parent)
-      isLinked.push_back(search.degree(node) != 0);
+      isLinked.push_back(tree.degree(node) != 0);
     return isLinked;
   }
 
-  InnerLinks findInnerLinks(const PartitionSearch& search, InfoNode& parent, const CloneIndices& cloneIndices)
+  InnerLinks findInnerLinks(const PartitionTree& tree, InfoNode& parent, const CloneIndices& cloneIndices)
   {
     // Whether a link stays within the parent is decided from the children of the parent, and not
-    // from the parent of the neighbour. In the recursive search, the task that owns a neighbouring
+    // from the parent of the neighbour. In the recursive tree, the task that owns a neighbouring
     // module moves its nodes to other modules at the same time, so to read that is a data race.
     const NodeIndexTable children(parent);
 
     InnerLinks links;
     links.outDegree.assign(cloneIndices.numClones(), 0);
     links.inDegree.assign(cloneIndices.numClones(), 0);
-    PartitionSearch::EdgeScratch edgeScratch;
+    PartitionTree::EdgeScratch edgeScratch;
     unsigned int childIndex = 0;
     for (InfoNode& node : parent) {
       const unsigned int source = cloneIndices.ofChild(childIndex++);
-      for (const InfoEdge& edge : search.outEdges(node, edgeScratch)) {
+      for (const InfoEdge& edge : tree.outEdges(node, edgeScratch)) {
         const unsigned int child = children.find(edge.neighbour);
         const unsigned int target = child == NodeIndexTable::notFound ? child : cloneIndices.ofChild(child);
         links.targets.push_back(target);
@@ -204,46 +204,14 @@ namespace {
   }
 } // namespace
 
-void PartitionSearch::initNetwork(Network& network, std::shared_ptr<const ColumnarLevel> leafLevel)
+void PartitionTree::makeLeafNodes(const Network& network, std::shared_ptr<const ColumnarLevel> leafLevel)
 {
-  if (network.numNodes() == 0)
-    throw std::domain_error("No nodes in network");
   m_tree.clear();
-  generateSubNetwork(network, std::move(leafLevel));
-
-  initOptimizer();
-
-  // After the objective is made, and before init() prices the network with it
-  if (m_config.entropyBiasCorrection)
-    objective().setNetworkProperties(network);
-
-  init();
-}
-
-void PartitionSearch::initNetwork(InfoNode& parent, bool asSuperNetwork, bool onlyLinkedNodes)
-{
-  generateSubNetwork(parent, onlyLinkedNodes);
-
-  if (asSuperNetwork) {
-    useEnterFlowAsFlow(root());
-    if (m_config.usesBipartiteMapEquation())
-      BipartiteMapEquation::useEnterDifferencesAsFlowDifferences(root());
-  }
-
-  // Before init() prices the one-level codelength with it.
-  objective().setNumNodes(numLeafNodes());
-
-  init();
-}
-
-void PartitionSearch::generateSubNetwork(Network& network, std::shared_ptr<const ColumnarLevel> leafLevel)
-{
-  m_config.numMetaDataDimensions = network.numMetaDataColumns();
   Console::detail(1, "build internal network with {} nodes and {} links", network.numNodes(), network.numLinks());
   if (!network.metaData().empty())
     Console::detail(1, "with {} meta-data records in {} dimensions", network.metaData().size(), m_config.numMetaDataDimensions);
 
-  makeLeafNodes(network);
+  addNodes(network);
 
   describeMarkovTime(m_config);
   const auto links = calcLinkStatistics(network, m_config.isUndirectedFlow());
@@ -273,7 +241,7 @@ void PartitionSearch::generateSubNetwork(Network& network, std::shared_ptr<const
   addLeafEdges(m_tree, network, links);
 }
 
-void PartitionSearch::makeLeafNodes(const Network& network)
+void PartitionTree::addNodes(const Network& network)
 {
   m_tree.reserveLeafNodes(network.numNodes());
   const bool haveLayerTeleportFlow = m_config.isRegularizedMultilayerFlow() && teleportsWithinLayers(network);
@@ -307,7 +275,7 @@ void PartitionSearch::makeLeafNodes(const Network& network)
     Console::warn(1, "Total flow on nodes differs from 1.0 by {:g}.", sumNodeFlow - 1.0);
 }
 
-void PartitionSearch::generateSubNetwork(InfoNode& parent, bool onlyLinkedNodes)
+void PartitionTree::makeLeafNodes(InfoNode& parent, bool onlyLinkedNodes)
 {
   root().setOwner(parent);
   root().data = parent.data;
@@ -344,17 +312,6 @@ void PartitionSearch::generateSubNetwork(InfoNode& parent, bool onlyLinkedNodes)
       ++target;
     }
   }
-}
-
-void PartitionSearch::init()
-{
-  useIndexCodelengthOfObjective();
-  initObjectiveForNetwork();
-
-  // The codelength of the partition with one module, and not of the root alone, since
-  // --preferred-number-of-modules adds a term for the number of modules
-  m_oneLevelCodelength = calcCodelength(root()) + calcTreeCodelengthCost(1);
-  Console::detail(1, "one-level codelength: {}", logText(m_oneLevelCodelength));
 }
 
 } // namespace infomap

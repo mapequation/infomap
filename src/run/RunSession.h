@@ -83,7 +83,7 @@ private:
   // To the files without a trial number, which every trial that is better than those before it takes over
   void writeBestTrial();
 
-  PartitionResult partitionResult() noexcept { return { m_search, m_network, m_record }; }
+  PartitionResult partitionResult() noexcept { return { m_search.tree(), m_network, m_record }; }
 
   // ===================================================
   // The trials
@@ -116,7 +116,7 @@ private:
   RunResult runParallelTrials();
   std::unique_ptr<TrialWorker> makeTrialWorker() const;
   void runParallelTrial(TrialWorker& worker, unsigned int trialIndex, RunResult& result, BestOfTrials& best);
-  void writeParallelTrial(PartitionSearch& search, unsigned int trialIndex);
+  void writeParallelTrial(PartitionTree& partition, unsigned int trialIndex);
 
   PartitionSearch& m_search;
   RunControl& m_control;

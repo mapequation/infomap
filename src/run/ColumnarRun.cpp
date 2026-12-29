@@ -73,7 +73,7 @@ bool ColumnarRun::improveBest(RunResult& result, unsigned long firstTrialSeed)
     return false;
   // A run with one trial has not listed its tree, which is the one in memory
   if (result.bestTree.empty())
-    result.bestTree = leafPaths(m_search);
+    result.bestTree = leafPaths(m_search.tree());
   if (result.bestTree.empty())
     return false;
   return ColumnarPostProcessing(m_search, m_mainSearch, m_trees, result, m_timing).run(m_oneLevelCodelength, firstTrialSeed);

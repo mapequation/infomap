@@ -33,7 +33,7 @@ class SearchProgress;
  */
 class TwoLevelSearch {
 public:
-  explicit TwoLevelSearch(PartitionSearch& search) : m_search(search), m_config(search.getConfig()), m_subModules(search) {}
+  explicit TwoLevelSearch(PartitionSearch& search) : m_search(search), m_tree(search.tree()), m_config(search.getConfig()), m_subModules(search) {}
 
   // Start from the leaf nodes, or from the modules that they are in
   void run();
@@ -98,6 +98,7 @@ private:
   bool indexTwoLevelTree() noexcept;
 
   PartitionSearch& m_search;
+  PartitionTree& m_tree;
   const Config& m_config;
 
   unsigned int m_tuneIterationIndex = 0;

@@ -17,7 +17,7 @@
 
 namespace infomap {
 
-class PartitionSearch;
+class PartitionTree;
 
 /**
  * The links between modules: the sum of the links between their nodes, by source module and then
@@ -33,14 +33,14 @@ public:
 
   // Read the links of the nodes. The nodes are not needed after this. An undirected
   // link counts as one from the module with the lower index.
-  void read(const std::vector<InfoNode*>& nodes, const PartitionSearch& search, const DenseNodes& dense, bool undirected);
+  void read(const std::vector<InfoNode*>& nodes, const PartitionTree& tree, const DenseNodes& dense, bool undirected);
 
   // Then add them up
   void sum();
 
   // Do both for nodes whose links are made on demand, one node at a time. A list of all links
   // would take the memory that is saved by not storing them.
-  void sumLinksOnDemand(const std::vector<InfoNode*>& nodes, const PartitionSearch& search);
+  void sumLinksOnDemand(const std::vector<InfoNode*>& nodes, const PartitionTree& tree);
 
   // Give the links to the modules, by module index. A module without nodes is null.
   void addTo(const std::vector<InfoNode*>& modules);

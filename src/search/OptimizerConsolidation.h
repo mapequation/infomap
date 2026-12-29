@@ -36,7 +36,7 @@ void OptimizerFor<Objective>::consolidateModules(bool replaceExistingModules)
 #endif
 
   const unsigned int level = network[0]->depth();
-  if (m_search.depthOfFirstLeaf() == 1)
+  if (m_tree.depthOfFirstLeaf() == 1)
     replaceExistingModules = false; // The nodes are leaf nodes
   const bool nodesAreTopModules = replaceExistingModules && level == 1;
   const bool nodesAreSubModules = replaceExistingModules && level == 2;
@@ -49,17 +49,17 @@ void OptimizerFor<Objective>::consolidateModules(bool replaceExistingModules)
   if (nodesAreTopModules) {
     const auto largestNodes = findLargestNodes();
     modules = mergeIntoLargestNodes(nodes, largestNodes);
-    links.read(network, m_search, m_dense, config().isUndirectedClustering());
+    links.read(network, m_tree, m_dense, config().isUndirectedClustering());
     // The links are read, so the modules that were merged into others can go
     renewLargestNodes(largestNodes);
     nodes.clear();
     links.sum();
   } else {
     modules = putModulesAboveNodes(std::move(nodes));
-    if (!config().isUndirectedClustering() && m_search.hasVirtualEdges(*network[0])) {
-      links.sumLinksOnDemand(network, m_search);
+    if (!config().isUndirectedClustering() && m_tree.hasVirtualEdges(*network[0])) {
+      links.sumLinksOnDemand(network, m_tree);
     } else {
-      links.read(network, m_search, m_dense, config().isUndirectedClustering());
+      links.read(network, m_tree, m_dense, config().isUndirectedClustering());
       links.sum();
     }
   }
@@ -69,12 +69,12 @@ void OptimizerFor<Objective>::consolidateModules(bool replaceExistingModules)
     Log(4) << "Consolidated sub-modules, removing modules...\n";
     // The sub-modules remember which module they were in
     unsigned int moduleIndex = 0;
-    for (InfoNode& module : m_search.root()) {
+    for (InfoNode& module : m_tree.root()) {
       for (InfoNode& subModule : module)
         subModule.index = moduleIndex;
       ++moduleIndex;
     }
-    m_search.root().replaceChildrenWithGrandChildren();
+    m_tree.root().replaceChildrenWithGrandChildren();
   }
 
   m_objective.consolidateModules(modules);
@@ -85,11 +85,11 @@ template <typename Objective>
 std::vector<InfoNode*> OptimizerFor<Objective>::putModulesAboveNodes(std::vector<NodePtr> nodes)
 {
   std::vector<InfoNode*> modules(nodes.size(), nullptr);
-  m_search.tree().reserveNodes(numActiveModules());
+  m_tree.moduleTree().reserveNodes(numActiveModules());
   for (NodePtr& node : nodes) {
     InfoNode*& module = modules[node->index];
     if (module == nullptr) {
-      module = &node->parent()->addChild(m_search.tree().makeNode(m_moduleFlowData[node->index]));
+      module = &node->parent()->addChild(m_tree.moduleTree().makeNode(m_moduleFlowData[node->index]));
       module->index = node->index;
     }
     module->addChild(std::move(node));
@@ -126,7 +126,7 @@ std::vector<InfoNode*> OptimizerFor<Objective>::mergeIntoLargestNodes(std::vecto
   for (unsigned int i = 0; i < numNodes; ++i) {
     const unsigned int moduleIndex = network[i]->index;
     if (modules[moduleIndex] == nullptr) {
-      modules[moduleIndex] = &m_search.root().addChild(std::move(nodes[largestNodes[moduleIndex]]));
+      modules[moduleIndex] = &m_tree.root().addChild(std::move(nodes[largestNodes[moduleIndex]]));
     }
     if (i > largestNodes[moduleIndex])
       modules[moduleIndex]->appendChildrenOf(*network[i]);

@@ -49,7 +49,7 @@ the flow, the options, the trials and the output.
 
 |                  | Tree engine                                   | Columnar engine                              |
 | ---------------- | --------------------------------------------- | -------------------------------------------- |
-| Data             | `ModuleTree` of `InfoNode`                    | `ColumnarStack` of `ColumnarLevel`           |
+| Data             | `PartitionTree` of `InfoNode`                 | `ColumnarStack` of `ColumnarLevel`           |
 | Objective        | one class for each variant (`*MapEquation`)   | `ColumnarMapEquation` and any number of terms added to it (`*Correction`) |
 | Moves of nodes   | `Optimizer`                                   | `ColumnarMoveLoop`                           |
 | Two levels       | `TwoLevelSearch`                              | `ColumnarTwoLevel`                           |
@@ -59,9 +59,10 @@ the flow, the options, the trials and the output.
 
 They meet in two places:
 
-- `PartitionSearch` has the leaf nodes and the tree of a trial with either engine.
-  `ColumnarSearch` makes its result into such a tree, so that everything after the
-  search is the same.
+- `PartitionTree` is the partition of a trial with either engine: the leaf nodes,
+  the modules, the objective and the codelength. `PartitionSearch` has one and
+  moves its nodes. `ColumnarSearch` makes its result into such a tree. What comes
+  after the search reads the tree only, so it is the same for both.
 - `RunSession` runs the trials. What the columnar engine keeps between them is in
   `ColumnarRun`.
 

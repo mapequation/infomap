@@ -183,12 +183,12 @@ TEST_CASE("Columnar: the leaf nodes have the same edges as in the tree engine, w
   };
   const auto edgesOf = [](InfomapWrapper& im, bool out) {
     std::vector<Edge> edges;
-    infomap::PartitionSearch::EdgeScratch scratch;
+    infomap::PartitionTree::EdgeScratch scratch;
     for (InfoNode* leaf : im.leafNodes()) {
       const std::size_t before = edges.size();
-      for (const auto& edge : out ? im.search().outEdges(*leaf, scratch) : im.search().inEdges(*leaf, scratch))
+      for (const auto& edge : out ? im.search().tree().outEdges(*leaf, scratch) : im.search().tree().inEdges(*leaf, scratch))
         edges.push_back({ leaf->stateId, edge.neighbour->stateId, edge.flow });
-      CHECK((out ? im.search().outDegree(*leaf) : im.search().inDegree(*leaf)) == edges.size() - before);
+      CHECK((out ? im.search().tree().outDegree(*leaf) : im.search().tree().inDegree(*leaf)) == edges.size() - before);
     }
     return edges;
   };
@@ -207,10 +207,10 @@ TEST_CASE("Columnar: the leaf nodes have the same edges as in the tree engine, w
         im.run();
         infomap::test::checkRunSanity(im);
         for (const InfoNode* leaf : im.leafNodes()) {
-          CHECK(im.search().hasLeafLevelEdges(*leaf));
+          CHECK(im.search().tree().hasLeafLevelEdges(*leaf));
           CHECK(leaf->outDegree() + leaf->inDegree() == 0);
         }
-        CHECK_FALSE(im.search().hasLeafLevelEdges(im.search().root()));
+        CHECK_FALSE(im.search().tree().hasLeafLevelEdges(im.search().tree().root()));
         for (const bool out : { true, false })
           CHECK(edgesOf(im, out) == edgesOf(stored, out));
       }

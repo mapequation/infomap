@@ -150,8 +150,8 @@ void ColumnarPostProcessing::takeTree(bool isInMemory)
     m_search.initTree(m_result.bestTree);
     m_columnar.scoreNodes();
   }
-  m_search.setHierarchicalCodelength(m_result.bestCodelength);
-  const auto levels = perLevelCodelength(m_search.root());
+  m_search.tree().setHierarchicalCodelength(m_result.bestCodelength);
+  const auto levels = perLevelCodelength(m_search.tree().root());
   std::ostringstream statistics;
   printPerLevelCodelength(levels, statistics);
   m_result.bestStatistics = statistics.str();

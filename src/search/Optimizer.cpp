@@ -20,25 +20,40 @@
 #include "../objective/MetaMapEquation.h"
 #include "../objective/RegularizedMultilayerMapEquation.h"
 
+#include <memory>
+#include <utility>
+
 namespace infomap {
+
+namespace {
+  template <typename Objective>
+  std::unique_ptr<Optimizer> makeOptimizerFor(PartitionSearch& search, const Config& objectiveConfig)
+  {
+    auto objective = std::make_unique<Objective>();
+    objective->init(objectiveConfig);
+    auto optimizer = std::make_unique<OptimizerFor<Objective>>(search, *objective);
+    search.tree().setObjective(std::move(objective));
+    return optimizer;
+  }
+} // namespace
 
 std::unique_ptr<Optimizer> makeOptimizer(PartitionSearch& search, const Config& objectiveConfig)
 {
   if (objectiveConfig.haveMetaData())
-    return std::make_unique<OptimizerFor<MetaMapEquation>>(search, objectiveConfig);
+    return makeOptimizerFor<MetaMapEquation>(search, objectiveConfig);
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
   if (objectiveConfig.haveMemory() && objectiveConfig.isRegularizedMultilayerFlow())
-    return std::make_unique<OptimizerFor<RegularizedMultilayerMapEquation>>(search, objectiveConfig);
+    return makeOptimizerFor<RegularizedMultilayerMapEquation>(search, objectiveConfig);
 #endif
   if (objectiveConfig.haveMemory())
-    return std::make_unique<OptimizerFor<MemMapEquation>>(search, objectiveConfig);
+    return makeOptimizerFor<MemMapEquation>(search, objectiveConfig);
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   if (objectiveConfig.lossy)
-    return std::make_unique<OptimizerFor<LossyMapEquation>>(search, objectiveConfig);
+    return makeOptimizerFor<LossyMapEquation>(search, objectiveConfig);
 #endif
   if (objectiveConfig.usesBipartiteMapEquation())
-    return std::make_unique<OptimizerFor<BipartiteMapEquation>>(search, objectiveConfig);
-  return std::make_unique<OptimizerFor<BiasedMapEquation>>(search, objectiveConfig);
+    return makeOptimizerFor<BipartiteMapEquation>(search, objectiveConfig);
+  return makeOptimizerFor<BiasedMapEquation>(search, objectiveConfig);
 }
 
 } // namespace infomap

@@ -48,7 +48,7 @@ namespace {
 void checkTrackedMatchesRecompute(InfomapWrapper& im)
 {
   const double tracked = im.getCodelength();
-  const double recomputed = im.m_search.calcCodelengthOnTree(im.root(), true);
+  const double recomputed = im.m_search.tree().calcCodelengthOnTree(im.root(), true);
   INFO("tracked=" << tracked << " recomputed=" << recomputed);
   checkApproxCodelength(tracked, recomputed);
 }
@@ -174,7 +174,7 @@ TEST_CASE("A module preference reaches a deep tree from the recursive search [fa
           ++numDeepTreesOffPreference;
 
         const double reported = im.codelength();
-        const double recomputed = im.m_search.calcCodelengthOnTree(im.root(), true);
+        const double recomputed = im.m_search.tree().calcCodelengthOnTree(im.root(), true);
         INFO(network << " K_pref=" << preference << " seed " << seed << ": " << im.numLevels() << " levels, " << im.numTopModules() << " top modules");
         INFO("reported=" << reported << " recomputed=" << recomputed);
         checkApproxCodelength(reported, recomputed);
@@ -205,7 +205,7 @@ TEST_CASE("Sub-searches from a seed tree do not charge the module preference (#1
     im.readInputData(network);
     im.run();
     const double reported = im.codelength();
-    const double recomputed = im.m_search.calcCodelengthOnTree(im.root(), true);
+    const double recomputed = im.m_search.tree().calcCodelengthOnTree(im.root(), true);
     INFO("seed " << seed << ": reported=" << reported << " recomputed=" << recomputed);
     checkApproxCodelength(reported, recomputed);
   }
@@ -257,7 +257,7 @@ TEST_CASE("A module preference reaches a one-node network (#1293) [fast][core][m
       INFO("flags '" << flags << "', self-link " << selfLink);
       REQUIRE(im.numLeafNodes() == 1);
       CHECK(im.codelength() == doctest::Approx(3.0));
-      checkApproxCodelength(im.codelength(), im.m_search.calcCodelengthOnTree(im.root(), true));
+      checkApproxCodelength(im.codelength(), im.m_search.tree().calcCodelengthOnTree(im.root(), true));
     }
   }
 }
@@ -362,11 +362,11 @@ TEST_CASE("Entropy correction charges every codebook of a deep tree (repro #1176
         ++numDeepTrees;
 
       // The per-level table reads the node terms; the module-count term belongs to no node.
-      double sumOfNodeTerms = im.m_search.calcTreeCodelengthCost(im.numTopModules());
+      double sumOfNodeTerms = im.m_search.tree().calcTreeCodelengthCost(im.numTopModules());
       for (const InfoNode& module : im.root().modules())
         sumOfNodeTerms += module.codelength;
       const double reported = im.codelength();
-      const double recomputed = im.m_search.calcCodelengthOnTree(im.root(), true);
+      const double recomputed = im.m_search.tree().calcCodelengthOnTree(im.root(), true);
       INFO(input.first << " " << input.second << " seed " << seed << ": " << im.numLevels() << " levels, " << im.numTopModules() << " top modules");
       INFO("reported=" << reported << " node terms=" << sumOfNodeTerms << " recomputed=" << recomputed);
       checkApproxCodelength(reported, recomputed);
@@ -394,10 +394,10 @@ TEST_CASE("Entropy-corrected sub- and super-searches charge their own nodes (rep
   // The tracked codelength of a pinned partition against the same partition priced on the tree.
   const auto checkPinned = [](PartitionSearch& search, std::vector<unsigned int> modules) {
     search.initPartition(modules);
-    double priced = search.calcCodelength(search.root());
-    for (const auto& module : search.root())
-      priced += search.calcCodelength(module);
-    INFO(modules.size() << " nodes in " << search.numTopModules() << " modules: tracked=" << search.getCodelength() << " priced=" << priced);
+    double priced = search.tree().calcCodelength(search.tree().root());
+    for (const auto& module : search.tree().root())
+      priced += search.tree().calcCodelength(module);
+    INFO(modules.size() << " nodes in " << search.tree().numTopModules() << " modules: tracked=" << search.getCodelength() << " priced=" << priced);
     checkApproxCodelength(search.getCodelength(), priced);
   };
 
@@ -494,7 +494,7 @@ TEST_CASE("Entropy correction on a network without links is 0 (#1296) [fast][cor
       CHECK(im.numLevels() == plain->numLevels());
       CHECK(im.getOneLevelCodelength() == 0.0);
       CHECK(im.codelength() == 0.0);
-      checkApproxCodelength(im.codelength(), im.m_search.calcCodelengthOnTree(im.root(), true));
+      checkApproxCodelength(im.codelength(), im.m_search.tree().calcCodelengthOnTree(im.root(), true));
     }
   }
 }
@@ -624,11 +624,11 @@ TEST_CASE("Flow invariants hold after a run and catch an unbalanced module [fast
   InfomapWrapper im(defaultFlags());
   im.readInputData(repoPath("examples/networks/ninetriangles.net"));
   im.run();
-  CHECK_NOTHROW(infomap::checkInvariants(im.m_search, "a test"));
+  CHECK_NOTHROW(infomap::checkInvariants(im.m_search.tree(), "a test"));
 
   auto& module = *im.root().firstChild();
   module.data.exitFlow += 0.01;
-  CHECK_THROWS_AS(infomap::checkInvariants(im.m_search, "a test"), InfomapError);
+  CHECK_THROWS_AS(infomap::checkInvariants(im.m_search.tree(), "a test"), InfomapError);
 }
 
 // Enter and exit flow scale with the Markov time, so they are checked relative to it. At
@@ -652,13 +652,13 @@ TEST_CASE("Flow invariants accept a link-free run on an instance that ran a link
   im.addLink(2, 3);
   im.addLink(3, 1);
   CHECK_NOTHROW(im.run());
-  CHECK(im.search().m_flowSumsToOne);
+  CHECK(im.search().tree().m_flowSumsToOne);
 
   im.network().clear();
   im.addNode(1);
   im.addNode(2);
   CHECK_NOTHROW(im.run());
-  CHECK_FALSE(im.search().m_flowSumsToOne);
+  CHECK_FALSE(im.search().tree().m_flowSumsToOne);
   CHECK(im.numLeafNodes() == 2);
 }
 #endif

@@ -137,7 +137,7 @@ RunResult RunSession::findBestPartition()
   prepareNetwork();
   readClusterData();
   resolveInitialPartition();
-  warnAboutLayerwiseStartNotApplied(m_config, m_search.haveVirtualLeafEdges(), haveInitialPartition());
+  warnAboutLayerwiseStartNotApplied(m_config, m_search.tree().haveVirtualLeafEdges(), haveInitialPartition());
   m_record.identities.clusterData = m_clusterData.identity();
 
   Console::detail(2, "run Infomap{}", m_config.haveMemory() ? " with memory" : "");
@@ -177,7 +177,7 @@ void RunSession::prepareNetwork()
   initLeafNetwork(leafLevel);
   if (m_config.columnarSearch)
     m_columnar = std::make_unique<ColumnarRun>(m_search, std::move(leafLevel), m_network, haveInitialPartition(), m_timing);
-  warnAboutOptionsNotApplied(m_config, m_network, haveInitialPartition(), m_search.objective().hasParameters());
+  warnAboutOptionsNotApplied(m_config, m_network, haveInitialPartition(), m_search.tree().objective().hasParameters());
   // The classification and the flow calculation have settled the settings that it hashes
   m_record.identities.configFingerprint = configFingerprint(m_config);
   writeNetwork(OutputPhase::AfterFlow, "post_flow_output_s");
@@ -295,14 +295,14 @@ void RunSession::initLeafNetwork(std::shared_ptr<const ColumnarLevel> leafLevel)
     auto timer = m_timing.scope("init_network_s");
     m_search.initNetwork(m_network, std::move(leafLevel));
   }
-  if (m_search.numLeafNodes() == 0)
+  if (m_search.tree().numLeafNodes() == 0)
     throw std::domain_error("No nodes to partition");
 
   m_flowSumsToOne = isFlowNormalized(m_config, m_network);
-  m_search.setFlowSumsToOne(m_flowSumsToOne);
-  checkFlow(m_search.root().data.flow, m_search.leafNodes(), m_config, m_network);
+  m_search.tree().setFlowSumsToOne(m_flowSumsToOne);
+  checkFlow(m_search.tree().root().data.flow, m_search.tree().leafNodes(), m_config, m_network);
   if (m_network.numLinks() != 0)
-    checkInvariants(m_search, "the flow calculation");
+    checkInvariants(m_search.tree(), "the flow calculation");
 }
 
 void RunSession::writeNetwork(OutputPhase phase, const char* timerName)
@@ -337,7 +337,7 @@ void RunSession::resolveInitialPartition()
   m_haveInitialModules = m_config.clusterDataFile.empty() ? !partition.empty() : m_clusterData.format() == ClusterMap::Format::Clu;
   if (!m_haveInitialModules)
     return;
-  auto resolved = resolvePartition(m_search, partition, &m_network.layerNodeToStateId());
+  auto resolved = resolvePartition(m_search.tree(), partition, &m_network.layerNodeToStateId());
   warnAboutDuplicateIds(resolved.duplicates, m_config);
   m_initialModules = std::move(resolved.modules);
 }
@@ -443,7 +443,7 @@ void RunSession::runTrial(RunResult& result, BestOfTrials& best)
 
   logTrialResult(trialIndex, timer.getElapsedTimeInSec());
   const auto trial = finishTrial(m_search, m_columnar ? &m_columnar->mainSearch() : nullptr, trialIndex);
-  result.trials.push_back({ trialSeed(trialIndex), trial.codelength, m_search.numTopModules(), static_cast<unsigned int>(trial.levels.size()), 0, timer.getElapsedTimeInSec() });
+  result.trials.push_back({ trialSeed(trialIndex), trial.codelength, m_search.tree().numTopModules(), static_cast<unsigned int>(trial.levels.size()), 0, timer.getElapsedTimeInSec() });
   m_record.codelengths.push_back(trial.codelength);
 
   if (m_config.printAllTrials && m_config.numTrials > 1) {
@@ -451,7 +451,7 @@ void RunSession::runTrial(RunResult& result, BestOfTrials& best)
     writeResultArtifacts(partitionResult(), m_config.trialOffset + trialIndex + 1);
   }
 
-  if (best.add(trial, m_search) && !m_config.noFinalOutput) {
+  if (best.add(trial, m_search.tree()) && !m_config.noFinalOutput) {
     auto outputTimer = m_timing.scope("output_s");
     writeBestTrial();
   }
@@ -459,11 +459,11 @@ void RunSession::runTrial(RunResult& result, BestOfTrials& best)
 
 FinishedTrial RunSession::finishTrial(PartitionSearch& search, const ColumnarSearch* columnar, unsigned int trialIndex) const
 {
-  search.root().sortChildrenOnFlow();
+  search.tree().root().sortChildrenOnFlow();
   FinishedTrial trial;
   trial.index = trialIndex;
-  trial.codelength = search.getHierarchicalCodelength();
-  trial.levels = perLevelCodelength(search.root());
+  trial.codelength = search.tree().getHierarchicalCodelength();
+  trial.levels = perLevelCodelength(search.tree().root());
   if (columnar != nullptr)
     trial.columnar = m_columnar->describe(trialIndex, trial.codelength, static_cast<unsigned int>(trial.levels.size()), *columnar);
   return trial;
@@ -495,17 +495,18 @@ void RunSession::searchPartition(PartitionSearch& search, ColumnarSearch* column
   else if (!m_config.noInfomap)
     search.run();
   else
-    search.scoreTree();
+    search.tree().scoreTree();
 
-  if (search.haveHardPartition()) {
-    search.restoreHardPartition();
+  PartitionTree& tree = search.tree();
+  if (tree.haveHardPartition()) {
+    tree.restoreHardPartition();
     // The hard modules were leaves while the run scored the tree, so their own codebooks
     // were not in its codelength. Score the tree that is returned.
-    search.scoreTree();
+    tree.scoreTree();
   }
 
-  checkNoNegativeModuleFlow(search.root(), search.rateScale());
-  checkInvariants(search, "the finished tree");
+  checkNoNegativeModuleFlow(tree.root(), tree.rateScale());
+  checkInvariants(tree, "the finished tree");
 }
 
 void RunSession::logTrialResult(unsigned int trialIndex, double seconds) const
@@ -515,7 +516,7 @@ void RunSession::logTrialResult(unsigned int trialIndex, double seconds) const
         << console.green() << "Done" << console.reset()
         << " trial " << (trialIndex + 1) << "/" << m_config.numTrials
         << " in " << seconds << "s"
-        << " | codelength " << text::toPrecision(m_search.getHierarchicalCodelength()) << "\n";
+        << " | codelength " << text::toPrecision(m_search.tree().getHierarchicalCodelength()) << "\n";
 }
 
 void RunSession::restoreBestTrial(const RunResult& result)
@@ -528,10 +529,10 @@ void RunSession::restoreBestTrial(const RunResult& result)
   {
     auto timer = m_timing.scope("best_restore_s");
     m_search.initTree(result.bestTree);
-    orderTreeAsRows(m_search.root(), result.bestTree);
+    orderTreeAsRows(m_search.tree().root(), result.bestTree);
     if (m_columnar) {
       m_columnar->mainSearch().scoreNodes();
-      m_search.setHierarchicalCodelength(result.bestCodelength);
+      m_search.tree().setHierarchicalCodelength(result.bestCodelength);
     }
   }
   if (!m_config.noFinalOutput) {

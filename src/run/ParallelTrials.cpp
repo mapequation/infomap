@@ -136,7 +136,7 @@ std::unique_ptr<RunSession::TrialWorker> RunSession::makeTrialWorker() const
   config.innerParallelization = m_config.innerParallelization && m_columnar;
 
   auto worker = std::make_unique<TrialWorker>(config, m_control);
-  worker->search.setFlowSumsToOne(m_flowSumsToOne);
+  worker->search.tree().setFlowSumsToOne(m_flowSumsToOne);
   if (m_columnar)
     worker->columnar = m_columnar->makeSearch(worker->search);
   return worker;
@@ -161,24 +161,24 @@ void RunSession::runParallelTrial(TrialWorker& worker, unsigned int trialIndex, 
   initTrialPartition(search);
   searchPartition(search, worker.columnar.get(), trialIndex);
   const auto trial = finishTrial(search, worker.columnar.get(), trialIndex);
-  auto tree = best.mayNeedTree(trial) ? leafPaths(search) : NodePaths();
+  auto tree = best.mayNeedTree(trial) ? leafPaths(search.tree()) : NodePaths();
   // Each trial writes only its own place
-  result.trials[trialIndex] = { trialSeed(trialIndex), trial.codelength, search.numTopModules(), static_cast<unsigned int>(trial.levels.size()), threadNumber, timer.getElapsedTimeInSec() };
+  result.trials[trialIndex] = { trialSeed(trialIndex), trial.codelength, search.tree().numTopModules(), static_cast<unsigned int>(trial.levels.size()), threadNumber, timer.getElapsedTimeInSec() };
 
   if (m_config.printAllTrials)
-    writeParallelTrial(search, trialIndex);
+    writeParallelTrial(search.tree(), trialIndex);
 
-  best.add(trial, search, std::move(tree));
+  best.add(trial, search.tree(), std::move(tree));
 }
 
-void RunSession::writeParallelTrial(PartitionSearch& search, unsigned int trialIndex)
+void RunSession::writeParallelTrial(PartitionTree& partition, unsigned int trialIndex)
 {
   std::lock_guard<std::mutex> lock(m_outputMutex);
   auto outputTimer = m_timing.scope("output_s");
   // The header tells how many trials have run, which is one for each file of a worker
   RunRecord record = m_record;
-  record.codelengths = { search.getHierarchicalCodelength() };
-  writeResultArtifacts({ search, m_network, record }, m_config.trialOffset + trialIndex + 1);
+  record.codelengths = { partition.getHierarchicalCodelength() };
+  writeResultArtifacts({ partition, m_network, record }, m_config.trialOffset + trialIndex + 1);
 }
 
 } // namespace infomap

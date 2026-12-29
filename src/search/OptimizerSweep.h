@@ -58,7 +58,7 @@ unsigned int OptimizerFor<Objective>::sweepRepeatedly(const SweepRules& rules)
 template <typename Objective>
 unsigned int OptimizerFor<Objective>::sweep()
 {
-  if (m_search.haveVirtualLeafEdges())
+  if (m_tree.haveVirtualLeafEdges())
     return m_dense.inUse() ? sweepFor<true, true>() : sweepFor<true, false>();
   return m_dense.inUse() ? sweepFor<false, true>() : sweepFor<false, false>();
 }
@@ -102,12 +102,12 @@ INFOMAP_HOT unsigned int OptimizerFor<Objective>::sweepFor()
     // The flow to and from each module that the node has links to. Edges made on demand stay in
     // the scratch space, where they are read again if the node moves.
     deltaFlow.startRound();
-    Edges outEdges = Factored ? m_search.outEdges(current, m_outEdgeScratch) : current.outEdges();
+    Edges outEdges = Factored ? m_tree.outEdges(current, m_outEdgeScratch) : current.outEdges();
     for (const auto& e : outEdges) {
       const unsigned int module = nodes.moduleOf(*e.neighbour);
       deltaFlow.add(module, Delta(module, e.flow, 0.0));
     }
-    Edges inEdges = Factored ? m_search.inEdges(current, m_inEdgeScratch) : current.inEdges();
+    Edges inEdges = Factored ? m_tree.inEdges(current, m_inEdgeScratch) : current.inEdges();
     for (const auto& e : inEdges) {
       const unsigned int module = nodes.moduleOf(*e.neighbour);
       deltaFlow.add(module, Delta(module, 0.0, e.flow));
@@ -250,10 +250,10 @@ INFOMAP_ALWAYS_INLINE inline unsigned int OptimizerFor<Objective>::updateNeighbo
 
   InfoNode& last = *nodeInOldModule;
   moveNodeToModule(last, newModule);
-  if ((Factored ? m_search.degree(last) : last.degree()) > 1) {
-    for (const auto& e : Factored ? m_search.outEdges(last, m_movedOutEdgeScratch) : last.outEdges())
+  if ((Factored ? m_tree.degree(last) : last.degree()) > 1) {
+    for (const auto& e : Factored ? m_tree.outEdges(last, m_movedOutEdgeScratch) : last.outEdges())
       nodes.setDirty(*e.neighbour, true);
-    for (const auto& e : Factored ? m_search.inEdges(last, m_movedInEdgeScratch) : last.inEdges())
+    for (const auto& e : Factored ? m_tree.inEdges(last, m_movedInEdgeScratch) : last.inEdges())
       nodes.setDirty(*e.neighbour, true);
   }
   return 1;
@@ -336,14 +336,14 @@ void OptimizerFor<Objective>::addDeltaFlow(InfoNode& current, Delta& oldModuleDe
   const unsigned int oldModule = oldModuleDelta.module;
   const unsigned int newModule = newModuleDelta.module;
   double exitOld = 0.0, exitNew = 0.0, enterOld = 0.0, enterNew = 0.0;
-  for (const auto& e : m_search.outEdges(current, m_movedOutEdgeScratch)) {
+  for (const auto& e : m_tree.outEdges(current, m_movedOutEdgeScratch)) {
     const unsigned int otherModule = m_dense.moduleOf(*e.neighbour);
     if (otherModule == oldModule)
       exitOld += e.flow;
     else if (otherModule == newModule)
       exitNew += e.flow;
   }
-  for (const auto& e : m_search.inEdges(current, m_movedInEdgeScratch)) {
+  for (const auto& e : m_tree.inEdges(current, m_movedInEdgeScratch)) {
     const unsigned int otherModule = m_dense.moduleOf(*e.neighbour);
     if (otherModule == oldModule)
       enterOld += e.flow;
@@ -493,7 +493,7 @@ void OptimizerFor<Objective>::checkMoveDelta(double predictedDelta, double codel
   // with the codelength and, through the enter and exit flow, with the Markov time.
   constexpr double tolerance = 1e-9;
   const double actualDelta = m_objective.getCodelength() - codelengthBefore;
-  const double scale = std::max({ 1.0, std::abs(codelengthBefore), m_search.rateScale() });
+  const double scale = std::max({ 1.0, std::abs(codelengthBefore), m_tree.rateScale() });
   if (std::abs(actualDelta - predictedDelta) > tolerance * scale)
     throw InfomapError(ExitCode::InternalError,
                        fmt::format(FMT_STRING("Move invariant violated in {}{}: the move was chosen on a codelength change of {:.12g} "

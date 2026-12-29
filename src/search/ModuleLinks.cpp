@@ -8,7 +8,7 @@
  ******************************************************************************/
 
 #include "ModuleLinks.h"
-#include "PartitionSearch.h"
+#include "PartitionTree.h"
 #include "../utils/Range.h"
 #include "../utils/VectorMap.h"
 
@@ -26,12 +26,12 @@ namespace {
   }
 } // namespace
 
-void ModuleLinks::read(const std::vector<InfoNode*>& nodes, const PartitionSearch& search, const DenseNodes& dense, bool undirected)
+void ModuleLinks::read(const std::vector<InfoNode*>& nodes, const PartitionTree& tree, const DenseNodes& dense, bool undirected)
 {
-  PartitionSearch::EdgeScratch edgeScratch;
+  PartitionTree::EdgeScratch edgeScratch;
   const auto forEachLink = [&](auto use) {
     for (InfoNode* node : nodes) {
-      for (const auto& e : search.outEdges(*node, edgeScratch)) {
+      for (const auto& e : tree.outEdges(*node, edgeScratch)) {
         unsigned int source = node->index;
         unsigned int target = dense.moduleOf(*e.neighbour);
         if (source == target)
@@ -73,7 +73,7 @@ void ModuleLinks::sum()
   m_start[m_numModules] = numLinks;
 }
 
-void ModuleLinks::sumLinksOnDemand(const std::vector<InfoNode*>& nodes, const PartitionSearch& search)
+void ModuleLinks::sumLinksOnDemand(const std::vector<InfoNode*>& nodes, const PartitionTree& tree)
 {
   // Sort the nodes by module, by counting them first
   std::vector<unsigned int> nodeStart(m_numModules + 1, 0);
@@ -88,14 +88,14 @@ void ModuleLinks::sumLinksOnDemand(const std::vector<InfoNode*>& nodes, const Pa
   }
 
   VectorMap<Link> links(m_numModules);
-  PartitionSearch::EdgeScratch edgeScratch;
+  PartitionTree::EdgeScratch edgeScratch;
   m_start.assign(m_numModules + 1, 0);
   m_inDegree.assign(m_numModules, 0);
   m_isQueued = true;
   for (unsigned int source = 0; source < m_numModules; ++source) {
     links.startRound();
     for (InfoNode* node : rowOf(nodesByModule, nodeStart, source)) {
-      for (const auto& e : search.outEdges(*node, edgeScratch)) {
+      for (const auto& e : tree.outEdges(*node, edgeScratch)) {
         if (e.neighbour->index != source)
           links.add(e.neighbour->index, { e.neighbour->index, e.flow });
       }

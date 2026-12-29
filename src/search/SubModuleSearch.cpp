@@ -72,11 +72,13 @@ namespace {
   }
 } // namespace
 
+SubModuleSearch::SubModuleSearch(PartitionSearch& search) : m_search(search), m_tree(search.tree()) {}
+
 void SubModuleSearch::searchTopModules()
 {
   std::vector<InfoNode*> modules;
-  modules.reserve(m_search.numTopModules());
-  for (InfoNode& module : m_search.root())
+  modules.reserve(m_tree.numTopModules());
+  for (InfoNode& module : m_tree.root())
     modules.push_back(&module);
 
   Found searched = listModules(modules);
@@ -103,8 +105,8 @@ SubModuleSearch::Found SubModuleSearch::listModules(const std::vector<InfoNode*>
     searched.modules.push_back({ numLeaves, module->childDegree(), 1, module->data });
     numLeaves += module->childDegree();
   }
-  for (unsigned int i = 0; i < m_search.numLeafNodes(); ++i)
-    m_search.leafNodes()[i]->index = i;
+  for (unsigned int i = 0; i < m_tree.numLeafNodes(); ++i)
+    m_tree.leafNodes()[i]->index = i;
   searched.leaves.resize(numLeaves);
   listChildIndices(modules, searched.leaves);
   searched.subModules.assign(numLeaves, 0);
@@ -143,7 +145,7 @@ bool SubModuleSearch::hasIdleThreads() const
 {
 #ifdef _OPENMP
   constexpr unsigned int minNodes = 1000;
-  return m_search.numLeafNodes() >= minNodes && omp_get_num_threads() > 1 && mayMakeTasks();
+  return m_tree.numLeafNodes() >= minNodes && omp_get_num_threads() > 1 && mayMakeTasks();
 #else
   return false;
 #endif
@@ -193,9 +195,9 @@ void SubModuleSearch::prefetchLeafNodes(const unsigned int* leaves, unsigned int
   if (numLeaves > maxNodesToPrefetch)
     return;
   for (unsigned int k = 0; k < numLeaves; ++k)
-    m_search.leafNodes()[leaves[k]]->prefetchAll();
+    m_tree.leafNodes()[leaves[k]]->prefetchAll();
   for (unsigned int k = 0; k < numLeaves; ++k)
-    m_search.leafNodes()[leaves[k]]->prefetchEdges();
+    m_tree.leafNodes()[leaves[k]]->prefetchEdges();
 }
 
 std::vector<unsigned int> SubModuleSearch::Found::subModuleOfEachLeaf() const
@@ -265,16 +267,16 @@ unsigned int SubModuleSearch::findSubModules(InfoNode& module, unsigned int* sub
   search->initNetwork(module);
   search->run();
 
-  for (const auto* leaf : search->leafNodes())
+  for (const auto* leaf : search->tree().leafNodes())
     *subModules++ = leaf->index;
-  return search->numTopModules();
+  return search->tree().numTopModules();
 }
 
 void SubModuleSearch::storeInLeafNodes() const
 {
   const auto subModules = m_found.subModuleOfEachLeaf();
-  for (unsigned int i = 0; i < m_search.numLeafNodes(); ++i)
-    m_search.leafNodes()[i]->subModule = subModules.empty() ? InfoNode::noSubModule : subModules[i];
+  for (unsigned int i = 0; i < m_tree.numLeafNodes(); ++i)
+    m_tree.leafNodes()[i]->subModule = subModules.empty() ? InfoNode::noSubModule : subModules[i];
 }
 
 } // namespace infomap

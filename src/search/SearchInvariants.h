@@ -12,7 +12,7 @@
 
 namespace infomap {
 
-class PartitionSearch;
+class PartitionTree;
 
 // Checks in debug, sanitizer and fuzz builds, where INFOMAP_CHECK_INVARIANTS is set. Each throws
 // InfomapError naming `phase` on the first violation.
@@ -20,17 +20,17 @@ class PartitionSearch;
 
 // The flow of the tree: total flow, no negative flow, enter and exit flow that balance at every
 // module, and module flow that equals the sum of its children
-void checkInvariants(const PartitionSearch& search, const char* phase);
+void checkInvariants(const PartitionTree& tree, const char* phase);
 
 // The codelength that the search tracked has to be the one that the objective prices the tree to
-void checkCodelength(const PartitionSearch& search, double tracked, double priced, const char* phase);
+void checkCodelength(const PartitionTree& tree, double tracked, double priced, const char* phase);
 
 // The same for the two-level partition that the search ended on
-void checkPartitionCodelength(const PartitionSearch& search);
+void checkPartitionCodelength(const PartitionTree& tree);
 
 #else
 
-inline void checkInvariants(const PartitionSearch& /*search*/, const char* /*phase*/) {}
+inline void checkInvariants(const PartitionTree& /*tree*/, const char* /*phase*/) {}
 
 #endif
 

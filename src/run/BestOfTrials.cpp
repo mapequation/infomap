@@ -11,7 +11,7 @@
 #include "ColumnarRun.h"
 #include "RunResult.h"
 #include "../core/iterators/InfomapIterator.h"
-#include "../search/PartitionSearch.h"
+#include "../search/PartitionTree.h"
 
 #include <sstream>
 #include <utility>
@@ -24,12 +24,12 @@ bool BestOfTrials::mayNeedTree(const FinishedTrial& trial) const
       || (m_columnar != nullptr && m_columnar->mayKeepTree(trial.columnar));
 }
 
-bool BestOfTrials::add(const FinishedTrial& trial, PartitionSearch& search, NodePaths tree)
+bool BestOfTrials::add(const FinishedTrial& trial, PartitionTree& partition, NodePaths tree)
 {
   const std::lock_guard<std::mutex> lock(m_mutex);
   const bool isBest = isBetterTrial(trial.codelength, trial.index, m_result.bestCodelength, m_result.bestTrialIndex);
   if (m_columnar != nullptr)
-    m_columnar->addTrial(trial.columnar, isBest, m_result, [&] { return tree.empty() ? leafPaths(search) : tree; });
+    m_columnar->addTrial(trial.columnar, isBest, m_result, [&] { return tree.empty() ? leafPaths(partition) : tree; });
   if (!isBest)
     return false;
 
@@ -41,17 +41,17 @@ bool BestOfTrials::add(const FinishedTrial& trial, PartitionSearch& search, Node
   m_result.bestTrialIndex = trial.index;
   if (m_listsTree) {
     m_result.bestTree = NodePaths(); // Not both at the same time, as they take much memory
-    m_result.bestTree = tree.empty() ? leafPaths(search) : std::move(tree);
+    m_result.bestTree = tree.empty() ? leafPaths(partition) : std::move(tree);
   }
   m_bestCodelength.store(trial.codelength, std::memory_order_relaxed);
   return true;
 }
 
-NodePaths leafPaths(PartitionSearch& search)
+NodePaths leafPaths(PartitionTree& partition)
 {
   NodePaths paths;
-  paths.reserve(search.numLeafNodes());
-  for (InfomapLeafIterator it(&search.root(), 1); !it.isEnd(); ++it)
+  paths.reserve(partition.numLeafNodes());
+  for (InfomapLeafIterator it(&partition.root(), 1); !it.isEnd(); ++it)
     paths.emplace_back(it->stateId, it.path());
   return paths;
 }

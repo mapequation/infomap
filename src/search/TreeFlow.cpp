@@ -8,7 +8,7 @@
  ******************************************************************************/
 
 #include "TreeFlow.h"
-#include "PartitionSearch.h"
+#include "PartitionTree.h"
 #include "../utils/Console.h"
 
 #include <cmath>
@@ -18,11 +18,11 @@
 namespace infomap {
 
 namespace {
-  void aggregateNodeFlow(PartitionSearch& search)
+  void aggregateNodeFlow(PartitionTree& tree)
   {
-    for (InfoNode& module : search.root().modules())
+    for (InfoNode& module : tree.root().modules())
       module.data = {};
-    const auto nodes = search.root().postOrder();
+    const auto nodes = tree.root().postOrder();
     for (auto it = nodes.begin(); it != nodes.end(); ++it) {
       InfoNode& node = *it;
       if (!node.isRoot()) {
@@ -35,12 +35,12 @@ namespace {
     }
   }
 
-  void aggregateLinkFlow(PartitionSearch& search)
+  void aggregateLinkFlow(PartitionTree& tree)
   {
-    const bool isUndirected = search.getConfig().isUndirectedClustering();
-    PartitionSearch::EdgeScratch edgeScratch;
-    for (InfoNode* leafNode : search.leafNodes()) {
-      for (const InfoEdge& edge : search.outEdges(*leafNode, edgeScratch)) {
+    const bool isUndirected = tree.config().isUndirectedClustering();
+    PartitionTree::EdgeScratch edgeScratch;
+    for (InfoNode* leafNode : tree.leafNodes()) {
+      for (const InfoEdge& edge : tree.outEdges(*leafNode, edgeScratch)) {
         const double exitFlow = isUndirected ? edge.flow / 2 : edge.flow;
         const double returnFlow = isUndirected ? edge.flow / 2 : 0.0;
         const auto leave = [&](InfoNode*& module) {
@@ -75,11 +75,11 @@ namespace {
   // of layer l and receives (T_l - T_{M,l}) W_{M,l} there, as the optimizer prices it. The module
   // keeps its sums for each layer, as consolidateModules() leaves them, for an optimizer that
   // continues from this tree.
-  void aggregateLayerTeleportation(PartitionSearch& search)
+  void aggregateLayerTeleportation(PartitionTree& tree)
   {
     std::unordered_map<InfoNode*, std::map<unsigned int, LayerTeleFlowData>> layersOfModule;
     std::map<unsigned int, LayerTeleFlowData> layers;
-    for (const InfoNode* leafNode : search.leafNodes()) {
+    for (const InfoNode* leafNode : tree.leafNodes()) {
       for (const auto& layerData : leafNode->layerTeleFlowData()) {
         layers[layerData.layerId] += layerData;
         for (InfoNode* module = leafNode->parent(); module != nullptr && !module->isRoot(); module = module->parent()) {
@@ -105,32 +105,32 @@ namespace {
 #endif
 } // namespace
 
-void aggregateFlow(PartitionSearch& search)
+void aggregateFlow(PartitionTree& tree)
 {
-  aggregateNodeFlow(search);
-  if (std::abs(search.root().data.flow - 1.0) > 1e-10)
-    Console::warn(1, "Aggregated flow is not exactly 1.0, but {:.10g}.", search.root().data.flow);
+  aggregateNodeFlow(tree);
+  if (std::abs(tree.root().data.flow - 1.0) > 1e-10)
+    Console::warn(1, "Aggregated flow is not exactly 1.0, but {:.10g}.", tree.root().data.flow);
 
-  aggregateLinkFlow(search);
+  aggregateLinkFlow(tree);
 
-  if (search.getConfig().recordsTeleportation()) {
-    Console::detail(1, "aggregating enter/exit flow for recorded teleportation, sum teleFlow {:g}", search.root().data.teleportFlow);
-    for (InfoNode& module : search.root().modules()) {
+  if (tree.config().recordsTeleportation()) {
+    Console::detail(1, "aggregating enter/exit flow for recorded teleportation, sum teleFlow {:g}", tree.root().data.teleportFlow);
+    for (InfoNode& module : tree.root().modules()) {
       // Without the teleportation within the module
-      module.data.enterFlow += (search.root().data.teleportFlow - module.data.teleportFlow) * module.data.teleportWeight;
+      module.data.enterFlow += (tree.root().data.teleportFlow - module.data.teleportFlow) * module.data.teleportWeight;
       module.data.exitFlow += module.data.teleportFlow * (1.0 - module.data.teleportWeight);
     }
   }
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
-  aggregateLayerTeleportation(search);
+  aggregateLayerTeleportation(tree);
 #endif
 }
 
-void resetFlowOnModules(PartitionSearch& search)
+void resetFlowOnModules(PartitionTree& tree)
 {
-  for (InfoNode& module : search.root().modules())
+  for (InfoNode& module : tree.root().modules())
     module.data.flow = 0.0;
-  for (InfoNode* n : search.leafNodes()) {
+  for (InfoNode* n : tree.leafNodes()) {
     const double leafNodeFlow = n->data.flow;
     for (InfoNode* module = n->parent(); module != nullptr; module = module->parent())
       module->data.flow += leafNodeFlow;

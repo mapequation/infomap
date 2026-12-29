@@ -39,7 +39,7 @@ bool OptimizerFor<Objective>::shouldSweepInParallel() const
   if (!config().innerParallelization || !m_objective.supportsParallelMoves())
     return false;
   // The parallel sweep reads the edges the nodes store
-  if (m_search.haveVirtualLeafEdges())
+  if (m_tree.haveVirtualLeafEdges())
     return false;
 #ifdef _OPENMP
   // Inside parallel trials or the recursive-partition tasks, a nested team

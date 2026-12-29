@@ -49,7 +49,7 @@ namespace {
 
 ResultSummary resultSummary(const PartitionResult& result)
 {
-  const PartitionSearch& partition = result.partition;
+  const PartitionTree& partition = result.partition;
   const StateNetwork& network = result.network;
   ResultSummary summary;
   summary.have_memory = result.config().haveMemory();
