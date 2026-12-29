@@ -50,6 +50,9 @@ std::string outputBasename(const Config& config, unsigned int trial = 0);
 
 std::vector<OutputArtifact> planOutputArtifacts(const Config& config, OutputPhase phase, unsigned int trial = 0);
 
+// If each trial has files of its own
+bool writesAllTrials(const Config& config);
+
 // Not those that go to the standard output
 std::vector<ReportArtifact> planReportArtifacts(const Config& config);
 

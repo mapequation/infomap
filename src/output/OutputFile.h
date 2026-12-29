@@ -30,7 +30,7 @@ template <typename Write>
 std::string writeOutputFile(const PartitionResult& result, const std::string& filename, OutputKind kind, bool states, Write write)
 {
   const auto name = outputFilename(result.config(), filename, kind, states);
-  SafeOutFile file { name, std::ios_base::out, result.config().overwriteOutput() };
+  SafeOutFile file { name, std::ios_base::out, result.overwritesFiles() };
   write(file);
   file.commit();
   return name;

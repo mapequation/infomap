@@ -78,6 +78,9 @@ private:
   // Give the search the tree of the best trial, if it holds the tree of another one
   void restoreBestTrial(const RunResult& result);
 
+  // To the files without a trial number, which every trial that is better than those before it takes over
+  void writeBestTrial();
+
   PartitionResult partitionResult() noexcept { return { m_search, m_network, m_record }; }
 
   // ===================================================
@@ -134,6 +137,7 @@ private:
   // The flat initial partition as a module index for each leaf node
   std::vector<unsigned int> m_initialModules;
   bool m_haveInitialModules = false;
+  bool m_haveWrittenBestTrial = false;
 };
 
 // The path to each leaf node of the tree, by state id and in the order of the tree
