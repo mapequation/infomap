@@ -360,4 +360,10 @@ void Network::addMetaData(unsigned int nodeId, const std::vector<int>& metaData)
   m_metaData[nodeId] = metaData;
 }
 
+void Network::setMetaData(std::map<unsigned int, std::vector<int>> metaData)
+{
+  m_metaData = std::move(metaData);
+  m_numMetaDataColumns = m_metaData.empty() ? 0 : static_cast<unsigned int>(m_metaData.begin()->second.size());
+}
+
 } // namespace infomap

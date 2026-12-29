@@ -18,6 +18,7 @@
 #include <ostream>
 #include <stdexcept>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace infomap {
@@ -39,6 +40,21 @@ namespace {
   private:
     Network& m_network;
     Config m_previous;
+  };
+
+  // The meta data file of a run is for that run only, so give the network what it had of its own back
+  class ScopedMetaData {
+  public:
+    explicit ScopedMetaData(Network& network) : m_network(network), m_previous(network.metaData()) {}
+
+    ~ScopedMetaData() { m_network.setMetaData(std::move(m_previous)); }
+
+    ScopedMetaData(const ScopedMetaData&) = delete;
+    ScopedMetaData& operator=(const ScopedMetaData&) = delete;
+
+  private:
+    Network& m_network;
+    std::map<unsigned int, std::vector<int>> m_previous;
   };
 
 } // namespace
@@ -82,6 +98,7 @@ void InfomapBase::run(const std::string& parameters)
   else
     warnAboutLinksNotLeftOut(config, m_network);
 
+  const ScopedMetaData scopedMetaData(m_network);
   if (!config.metaDataFile.empty())
     initMetaData(config.metaDataFile);
 

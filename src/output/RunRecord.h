@@ -15,6 +15,7 @@
 #include "../utils/Date.h"
 #include "../utils/Stopwatch.h"
 
+#include <map>
 #include <vector>
 
 namespace infomap {
@@ -31,6 +32,9 @@ struct RunRecord {
 
   // Taken once when the run starts, so that everything it writes has the same ones
   RunIdentities identities;
+
+  // The meta data that the run used. The network has only its own, not that of the run's file.
+  std::map<unsigned int, std::vector<int>> metaData;
 
   // The flow model that the run was asked for, if it ran with the directed one instead
   FlowModel replacedFlowModel = FlowModel::undirected;

@@ -205,13 +205,12 @@ void RunSession::recordIdentities()
       ? identityFromRead(m_network.inputIdentity(), m_config.networkFile)
       : m_network.source().identity();
   m_record.identities.metaData = identityFromRead(m_network.metaDataIdentity(), m_config.metaDataFile);
+  m_record.metaData = m_network.metaData();
 }
 
 HigherOrderInput RunSession::higherOrderInput() const
 {
-  const bool stateOutput = m_network.haveMemoryInput()
-      || m_config.haveMemory()
-      || m_network.higherOrderInputMethodCalled();
+  const bool stateOutput = m_network.haveMemoryInput() || m_network.higherOrderInputMethodCalled();
   return stateOutput ? HigherOrderInput::Yes : HigherOrderInput::No;
 }
 
@@ -232,30 +231,21 @@ void RunSession::useDirectedFlow()
 void RunSession::classifyNetwork()
 {
   auto timer = m_timing.scope("configure_network_s");
-  // Read before setStateInput() below, which would otherwise make haveMemory()
-  // true and change the predicate's answer mid-function.
-  const bool useStateOutput = higherOrderInput() == HigherOrderInput::Yes;
+  // Not only turned on, as the last network of the same instance can have been of another kind.
+  // State output comes from the shared predicate, so the pre-flight's view of which artifacts a run
+  // writes cannot diverge from the run's. It is on also when higher-order input was asked for but
+  // not found, for consistency.
+  m_config.stateInput = m_network.haveMemoryInput();
+  m_config.multilayerInput = m_network.haveMemoryInput() && m_network.isMultilayerNetwork();
+  m_config.stateOutput = higherOrderInput() == HigherOrderInput::Yes;
 
   if (m_network.haveMemoryInput()) {
     Console::detail(1, "found higher-order network input, using the Map Equation for higher-order flows");
-    m_config.setStateInput();
-
-    if (m_network.isMultilayerNetwork() && !m_config.isMultilayerNetwork()) {
-      m_config.setMultilayerInput();
-    }
   } else {
-    if (m_config.haveMemory() || m_network.higherOrderInputMethodCalled()) {
+    if (m_network.higherOrderInputMethodCalled()) {
       Console::warn(0, "Higher-order network specified but no higher-order input found.");
     }
     Console::detail(1, "ordinary network input, using the Map Equation for first-order flows");
-  }
-
-  // Set from the shared predicate rather than inside either branch, so the
-  // pre-flight's view of which artifacts a run writes cannot diverge from the
-  // run's. The first-order branch turns it on too, for consistency, when
-  // higher-order input was asked for but not found.
-  if (useStateOutput) {
-    m_config.setStateOutput();
   }
 
   if (m_network.haveDirectedInput() && m_config.isUndirectedFlow())

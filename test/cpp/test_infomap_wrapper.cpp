@@ -1354,6 +1354,41 @@ TEST_CASE("A network that replaces another one is not taken for the kind the oth
   CHECK(im.codelength() == doctest::Approx(fresh.codelength()));
 }
 
+TEST_CASE("A run does not leave the kind of its network in the settings [fast][core][lifecycle][parser]")
+{
+  // The settings are made again only when the flags change, so they said that the next network had
+  // states or layers too
+  const std::vector<std::string> files {
+    infomap::test::repoPath("examples/networks/ninetriangles.net"),
+    infomap::test::repoPath("examples/networks/states.net"),
+    infomap::test::repoPath("examples/networks/multilayer.net"),
+  };
+  std::string flags;
+  SUBCASE("undirected") {}
+  SUBCASE("directed") { flags = "--directed"; }
+  for (const auto& first : files) {
+    for (const auto& second : files) {
+      CAPTURE(first);
+      CAPTURE(second);
+      InfomapWrapper im(infomap::test::defaultFlags(flags));
+      im.readInputData(first);
+      im.run();
+      im.readInputData(second, false);
+      im.run();
+
+      InfomapWrapper fresh(infomap::test::defaultFlags(flags));
+      fresh.readInputData(second);
+      fresh.run();
+
+      CHECK(im.codelength() == fresh.codelength());
+      CHECK(im.getConfig().haveMemory() == fresh.getConfig().haveMemory());
+      CHECK(im.getConfig().printStates() == fresh.getConfig().printStates());
+      CHECK(im.getConfig().isMultilayerNetwork() == fresh.getConfig().isMultilayerNetwork());
+      CHECK(im.getModules(1, true) == fresh.getModules(1, true));
+    }
+  }
+}
+
 TEST_CASE("Precomputed flow asks for the weights of the nodes also after a network that had them [fast][core][lifecycle][flow]")
 {
   const auto path = infomap::test::tempFilePath("precomputed_weights.net");
@@ -1435,6 +1470,42 @@ TEST_CASE("A network is written with the settings of the run [fast][core][lifecy
   im.writePajekNetwork(written);
   CHECK(content().find("*Edges") != std::string::npos);
   CHECK(content().find("--directed") == std::string::npos);
+  std::remove(written.c_str());
+}
+
+TEST_CASE("The meta data file of a run is not used by the next run [fast][core][lifecycle][parser][output]")
+{
+  const std::string withFile = "--meta-data " + infomap::test::fixturePath("meta/twotriangles.meta");
+  const auto written = infomap::test::tempFilePath("meta_data_of_run.json");
+  const auto writesMetaData = [&](InfomapWrapper& im) {
+    im.writeJsonTree(written);
+    std::ostringstream content;
+    content << std::ifstream(written).rdbuf();
+    return content.str().find("\"metadata\"") != std::string::npos;
+  };
+
+  InfomapWrapper im(infomap::test::defaultFlags());
+  im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
+  im.run();
+  const double without = im.codelength();
+  im.run(withFile);
+  const double with = im.codelength();
+  CHECK(with > without + 0.1);
+  CHECK(writesMetaData(im));
+  im.run();
+  CHECK(im.codelength() == without);
+  CHECK_FALSE(writesMetaData(im));
+
+  // What the network has of its own is there again after the run, also when that fails
+  im.addMetaData(1, 1);
+  im.run();
+  const double withOwn = im.codelength();
+  im.run(withFile);
+  CHECK(im.codelength() == with);
+  CHECK_THROWS(im.run(withFile + " --cluster-data no-such-file"));
+  im.run();
+  CHECK(im.codelength() == withOwn);
+  CHECK(im.network().metaData().size() == 1);
   std::remove(written.c_str());
 }
 
