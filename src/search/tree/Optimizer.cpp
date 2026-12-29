@@ -48,6 +48,11 @@ std::unique_ptr<Optimizer> makeOptimizer(PartitionSearch& search, const Config& 
 #endif
   if (objectiveConfig.usesBipartiteMapEquation())
     return makeOptimizerFor<BipartiteMapEquation>(search, objectiveConfig);
+#if INFOMAP_FEATURE_METADATA_ENCODING
+  // The meta data is in the coded flow, which the run searches, and not in a term of the objective
+  if (objectiveConfig.metaDataEncoding)
+    return makeOptimizerFor<BiasedMapEquation>(search, objectiveConfig);
+#endif
   if (objectiveConfig.haveMetaData())
     return makeOptimizerFor<MetaMapEquation>(search, objectiveConfig);
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER

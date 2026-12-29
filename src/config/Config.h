@@ -129,6 +129,14 @@ struct Config {
   bool lossy = false; // Lossy map equation: noise modules share one visit codeword
   double lossyLambda = 1.0; // Price of one bit of forgone dynamics, in transmitted bits
 #endif
+#if INFOMAP_FEATURE_METADATA_ENCODING
+  bool metaDataEncoding = false; // Code a step with a probability set by the classes of its start and end node
+  double metaDataEncodingProb = 1.0; // p: probability to code a step that ends in the class it started in
+  double metaDataEncodingRatio = 2.0; // c: a step that ends in another class is coded with probability p / c
+  double metaDataEncodingTolerance = 1e-3; // Flow to nodes or groups of nodes is kept where spreading it is off by this share of a node's walkers
+  unsigned int metaDataEncodingExactLimit = 10000; // Largest network, in nodes, that gets exact cell flows. Larger ones get them from sweeps over the links.
+  bool metaDataEncodingSingleStart = false; // Search from single nodes only, without the starts from partitions made of the meta data
+#endif
 
   // Performance and accuracy
   unsigned int numTrials = 1;

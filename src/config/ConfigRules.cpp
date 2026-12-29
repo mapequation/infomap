@@ -15,6 +15,7 @@
 #include "../utils/convert.h"
 #include "../utils/format.h"
 
+#include <cmath>
 #include <cstddef>
 #include <limits>
 #include <stdexcept>
@@ -186,6 +187,40 @@ namespace {
     // up on top of it.
   }
 
+#if INFOMAP_FEATURE_METADATA_ENCODING
+  void applyAndValidateMetaDataEncodingInteraction(Config& config)
+  {
+    if (!config.metaDataEncoding)
+      return;
+
+    // The coded flows are those of a walk that steps along a link in either direction: the
+    // potentials behind them are solved on the symmetric form of that walk.
+    // The kind of network is not known until it is read. RunSession checks it then.
+    if (config.directed || (config.flowModelIsSet && config.flowModel != FlowModel::undirected))
+      throw std::runtime_error("--meta-data-encoding requires undirected flow");
+    if (config.recordedTeleportation || config.regularized)
+      throw std::runtime_error("--meta-data-encoding does not support recorded teleportation or regularization");
+    if (config.variableMarkovTime || config.markovTime != 1.0)
+      throw std::runtime_error("--meta-data-encoding does not support Markov time scaling");
+#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
+    if (config.lossy)
+      throw std::runtime_error("--meta-data-encoding cannot be combined with --lossy");
+#endif
+    if (config.bipartiteMapEquation)
+      throw std::runtime_error("--meta-data-encoding cannot be combined with --bipartite-map-equation");
+    // Which --non-redundant turns on too. The encoding has a run of its own, which searches the
+    // coded flow in place of the flow that --columnar searches.
+    if (config.columnarSearch)
+      throw std::runtime_error("--meta-data-encoding cannot be combined with --columnar or --non-redundant: it searches the coded flow for a two-level partition with the standard map equation");
+    if (!(config.metaDataEncodingProb > 0.0 && config.metaDataEncodingProb <= 1.0))
+      throw std::runtime_error("--meta-data-encoding-prob must be above 0 and at most 1");
+    if (!(config.metaDataEncodingRatio >= 1.0) || !std::isfinite(config.metaDataEncodingRatio))
+      throw std::runtime_error("--meta-data-encoding-ratio must be a finite number of at least 1");
+
+    config.twoLevel = true;
+  }
+#endif
+
   void applyFingerprintOnlyOutputInteraction(Config& config)
   {
     if (config.printConfigFingerprint) {
@@ -295,6 +330,9 @@ void applyConfigRules(Config& config)
 #endif
   applyNonRedundantInteraction(config);
   validateBipartiteMapEquation(config);
+#if INFOMAP_FEATURE_METADATA_ENCODING
+  applyAndValidateMetaDataEncodingInteraction(config);
+#endif
   applyThreadBudgetInteraction(config);
   validateRunReportOutput(config);
   normalizeOutputDirectory(config);

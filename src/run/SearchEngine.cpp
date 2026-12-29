@@ -9,6 +9,7 @@
 
 #include "SearchEngine.h"
 #include "ColumnarRun.h"
+#include "MetaDataEncodingRun.h"
 #include "../config/Config.h"
 #include "../search/PartitionSearch.h"
 
@@ -45,6 +46,10 @@ std::unique_ptr<SearchEngine> makeSearchEngine(PartitionSearch& search, const Ne
 {
   if (search.getConfig().columnarSearch)
     return std::make_unique<ColumnarRun>(search, network, haveInitialPartition, timing);
+#if INFOMAP_FEATURE_METADATA_ENCODING
+  if (search.getConfig().metaDataEncoding)
+    return std::make_unique<MetaDataEncodingRun>(search, network, timing);
+#endif
   return std::make_unique<TreeEngine>(search);
 }
 
