@@ -69,6 +69,12 @@ They meet in two places:
 - `RunSession` runs the trials. What the columnar engine keeps between them is in
   `ColumnarRun`.
 
+An objective of the tree engine says itself what it needs from the search, in functions
+of `MapEquationBase`: which settings and input it supports, what the leaf nodes have to
+hold besides their flow, and whether to start from modules for a simpler objective. The
+search asks, and does not know which objective it has. Only `makeOptimizer()` does, which
+picks it.
+
 The engines search in different ways and can find different partitions, but with
 the same objective they have to give the same partition the same codelength. A
 change of a term in the objective is therefore a change in both.

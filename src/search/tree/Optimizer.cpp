@@ -30,6 +30,7 @@ namespace {
   std::unique_ptr<Optimizer> makeOptimizerFor(PartitionSearch& search, const Config& objectiveConfig)
   {
     auto objective = std::make_unique<Objective>();
+    objective->checkSupported(objectiveConfig);
     objective->init(objectiveConfig);
     auto optimizer = std::make_unique<OptimizerFor<Objective>>(search, *objective);
     search.tree().setObjective(std::move(objective));
@@ -39,6 +40,14 @@ namespace {
 
 std::unique_ptr<Optimizer> makeOptimizer(PartitionSearch& search, const Config& objectiveConfig)
 {
+  // An objective that an option asks for goes before one that the input leads to. It is then the one
+  // that is asked if it supports the input, and refuses it if not.
+#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
+  if (objectiveConfig.lossy)
+    return makeOptimizerFor<LossyMapEquation>(search, objectiveConfig);
+#endif
+  if (objectiveConfig.usesBipartiteMapEquation())
+    return makeOptimizerFor<BipartiteMapEquation>(search, objectiveConfig);
   if (objectiveConfig.haveMetaData())
     return makeOptimizerFor<MetaMapEquation>(search, objectiveConfig);
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
@@ -47,13 +56,16 @@ std::unique_ptr<Optimizer> makeOptimizer(PartitionSearch& search, const Config& 
 #endif
   if (objectiveConfig.haveMemory())
     return makeOptimizerFor<MemMapEquation>(search, objectiveConfig);
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-  if (objectiveConfig.lossy)
-    return makeOptimizerFor<LossyMapEquation>(search, objectiveConfig);
-#endif
-  if (objectiveConfig.usesBipartiteMapEquation())
-    return makeOptimizerFor<BipartiteMapEquation>(search, objectiveConfig);
   return makeOptimizerFor<BiasedMapEquation>(search, objectiveConfig);
+}
+
+std::unique_ptr<Optimizer> makeSuperOptimizer(PartitionSearch& search, const Config& config)
+{
+  Config objectiveConfig;
+  objectiveConfig.bipartite = config.bipartite;
+  objectiveConfig.bipartiteMapEquation = config.bipartiteMapEquation;
+  objectiveConfig.nodeTypeFlippingRate = config.nodeTypeFlippingRate;
+  return makeOptimizer(search, objectiveConfig);
 }
 
 } // namespace infomap

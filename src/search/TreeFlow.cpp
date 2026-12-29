@@ -137,14 +137,4 @@ void resetFlowOnModules(PartitionTree& tree)
   }
 }
 
-void useEnterFlowAsFlow(InfoNode& root)
-{
-  double sumFlow = 0.0;
-  for (InfoNode& module : root) {
-    module.data.flow = module.data.enterFlow;
-    sumFlow += module.data.flow;
-  }
-  root.data.flow = sumFlow;
-}
-
 } // namespace infomap

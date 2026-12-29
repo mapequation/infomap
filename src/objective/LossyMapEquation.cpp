@@ -12,6 +12,7 @@
 #include "LossyMapEquation.h"
 #include "../core/InfoEdge.h"
 #include "../core/InfoNode.h"
+#include "../utils/InfomapError.h"
 #include "../utils/Log.h"
 
 #include <algorithm>
@@ -26,10 +27,50 @@ namespace infomap {
 // Init
 // ===================================================
 
+void LossyMapEquation::checkSupported(const Config& config) const
+{
+  // Config::adaptDefaults validates the constraints decidable from the flags alone
+  // (teleportation, regularization, Markov time, --meta-data, an explicitly directed
+  // flow model). Every input-derived constraint is validated here, because the input
+  // type is not known at parse time: for memory and multilayer input this is the sole
+  // check rather than a second line of defence, and it is also what catches meta-data
+  // dimensions read from the file. Every objective is asked when it is made, so an
+  // embedder calling initNetwork directly is caught here too.
+  //
+  // The flow-model clause is narrower than it reads, and a directed edge list is not
+  // what reaches it: *Arcs under an undirected flow model is parsed as undirected and
+  // the model stays undirected. After parsing, flowModel is written by
+  // classifyNetwork() and by the two config setters setDirected()/setFlowModel().
+  // classifyNetwork() writes it only when the network was marked as directed input,
+  // which happens solely in multilayer expansion; that normally throws on the clause
+  // above instead, because expansion assigns state ids that differ from the physical
+  // ids, and gets past it only when the expanded map is identity, leaving
+  // haveMemoryInput() false so that the settings say neither state nor multilayer input
+  // (fixture intra_identity_states.net). The setters reach this guard because
+  // adaptDefaults() runs while a Config is built from flags and never again: on a
+  // constructed instance nothing re-validates, so setDirected(true) and
+  // setFlowModel(directed) land here rather than at parse time. So does an embedder
+  // assigning flowModel on a Config directly, which leaves flowModelIsSet false and is
+  // invisible to adaptDefaults even in the Config-then-adaptDefaults order. All four
+  // routes are pinned in test_lossy.cpp.
+  if (config.haveMetaData() || config.haveMemory() || config.isMultilayerNetwork())
+    throw InfomapError(ExitCode::InvalidArguments, "--lossy does not support memory, multilayer or meta-data input");
+  // undirdir has an undirected steady state but a directed coding, which the lossy
+  // objective does not price, and the flag check rejects it too.
+  if (!config.isUndirectedClustering())
+    throw InfomapError(ExitCode::InvalidArguments, "--lossy requires undirected flow");
+}
+
 void LossyMapEquation::init(const Config& config)
 {
   Base::init(config);
   m_lambda = config.lossyLambda;
+}
+
+bool LossyMapEquation::isNoiseModule(const InfoNode& module) const
+{
+  const double loss = infomath::plogp(module.data.flow) - module.lossyFlowLogFlow;
+  return loss > m_lambda * module.lossyEntropy + 1e-12;
 }
 
 void LossyMapEquation::initNetwork(InfoNode& root)

@@ -50,21 +50,12 @@ unsigned int PartitionTree::countTopModulesOfManyNodes() const
 }
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-bool PartitionTree::isLossyNoiseModule(const InfoNode& module) const
-{
-  // A module is noise iff its naming overhead exceeds the priced dynamics it covers.
-  const double loss = infomath::plogp(module.data.flow) - module.lossyFlowLogFlow;
-  return loss > m_config.lossyLambda * module.lossyEntropy + 1e-12;
-}
-
 std::vector<unsigned int> PartitionTree::noiseTopModules() const
 {
   std::vector<unsigned int> noise;
-  if (!m_config.lossy)
-    return noise;
   unsigned int index = 1;
   for (const InfoNode& module : root()) {
-    if (isLossyNoiseModule(module))
+    if (objective().isNoiseModule(module))
       noise.push_back(index);
     ++index;
   }

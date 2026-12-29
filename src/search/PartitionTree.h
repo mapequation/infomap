@@ -127,11 +127,6 @@ public:
   void restoreHardPartition();
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-  // Whether a top module of a lossy run is noise: its naming cost
-  // l_i = plogp(P_i) - sum_alpha plogp(p_alpha) exceeds lambda * H_i. The per-module leaf
-  // sums (P_i, F_i, H_i) are carried on the module node by consolidateModules.
-  bool isLossyNoiseModule(const InfoNode& module) const;
-
   // The numbers, from 1, of the top modules that are noise modules
   std::vector<unsigned int> noiseTopModules() const;
 #endif
@@ -253,16 +248,8 @@ public:
   // The codelength with all nodes in one module
   double getOneLevelCodelength() const noexcept { return m_oneLevelCodelength; }
 
-  // The one-level codelength to compare the partition with. A lossy search has the lossless one
-  // here, which does not depend on lambda, and prices one module as any other in its own.
-  double referenceOneLevelCodelength() const
-  {
-#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-    if (m_config.lossy)
-      return objective().getOneLevelLossless();
-#endif
-    return getOneLevelCodelength();
-  }
+  // The one-level codelength to compare the partition with
+  double referenceOneLevelCodelength() const { return objective().referenceOneLevelCodelength(getOneLevelCodelength()); }
 
   // How much shorter the codelength is than with one module, as a part of the latter
   double relativeCodelengthSavings() const
