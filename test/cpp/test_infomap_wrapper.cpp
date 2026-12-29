@@ -1142,6 +1142,26 @@ TEST_CASE("Parallel trial workers reset between trials under a hard partition [f
 #endif
 }
 
+TEST_CASE("Parallel trials log nothing from their searches [fast][core][lifecycle][openmp]")
+{
+#ifdef _OPENMP
+  // A thread that finds no trial left helps with the searches of the others. Which thread takes
+  // what differs from run to run, so make some.
+  const int previousThreads = omp_get_max_threads();
+  omp_set_num_threads(4);
+  for (int seed = 1; seed <= 5; ++seed) {
+    CAPTURE(seed);
+    LogCapture capture;
+    InfomapWrapper im("--num-trials 5 --parallel-trials --no-file-output --seed " + std::to_string(seed));
+    im.readInputData(infomap::test::networkFixturePath("clique_ring.net"));
+    im.run();
+    CHECK(capture.output.str().find("Optimization") == std::string::npos);
+    CHECK(capture.output.str().find("Two-level") == std::string::npos);
+  }
+  omp_set_num_threads(previousThreads);
+#endif
+}
+
 TEST_CASE("Parallel trials with one trial warn and run serially [fast][core][lifecycle]")
 {
   LogCapture capture;
