@@ -32,6 +32,9 @@ public:
   // The layer teleportation of the modules is only set up for nodes alone in their modules
   bool startsFromModules() const override { return false; }
 
+  // Where a node teleports to depends on the other nodes of its module in the same layer
+  bool isPlainMapEquation() const override { return false; }
+
   void addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, MemDeltaFlow& oldModuleDelta, MemDeltaFlow& newModuleDelta) override;
   void addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, VectorMap<MemDeltaFlow>& moduleDeltaFlow) override;
 

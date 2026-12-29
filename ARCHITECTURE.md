@@ -58,6 +58,7 @@ file of the other. What both use, or what starts them, is in `src/search` itself
 | Two levels       | `TwoLevelSearch`                              | `ColumnarTwoLevel`                           |
 | More levels      | `HierarchicalSearch`, `SuperModules`, `RecursiveSearch` | `ColumnarHierarchy`, `HierarchyGrowth`, `HierarchyTuner` |
 | Levels taken out | `ModulePruning`                               | `LevelDissolution`                           |
+| Between branches | `TreeTuner`                                   | -                                            |
 | After the trials | -                                             | `ColumnarPostProcessing`                     |
 
 They meet in two places:

@@ -130,6 +130,10 @@ public:
   // keeps nothing per module but its flow
   virtual bool supportsParallelMoves() const { return false; }
 
+  // Whether the codelength is that of the map equation, with physical nodes for state nodes, and has
+  // no other terms. Then a search can price moves between any two modules of a tree by itself.
+  virtual bool isPlainMapEquation() const { return false; }
+
   // ===================================================
   // Init
   // ===================================================

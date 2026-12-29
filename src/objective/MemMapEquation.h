@@ -36,6 +36,8 @@ public:
 
   bool startsFromModules() const override { return true; }
 
+  bool isPlainMapEquation() const override { return true; }
+
   void initPartitionFromModules(std::vector<InfoNode*>& nodes, const std::vector<ModuleFlowData>& moduleFlowData, unsigned int numModules) override;
 
   // The first physical nodes of a node: their list, the modules that hold them and those modules' data

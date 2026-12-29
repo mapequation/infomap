@@ -103,6 +103,8 @@ public:
 
   bool supportsParallelMoves() const override { return true; }
 
+  bool isPlainMapEquation() const override { return m_parameters.preferredNumModules == 0 && !m_parameters.useEntropyBiasCorrection; }
+
 private:
   double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const override;
   double calcCodelengthOnModuleOfModules(const InfoNode& parent) const override;

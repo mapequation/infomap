@@ -11,6 +11,7 @@
 #include "ModulePruning.h"
 #include "RecursiveSearch.h"
 #include "SuperModules.h"
+#include "TreeTuner.h"
 #include "TwoLevelSearch.h"
 #include "../PartitionSearch.h"
 #include "../PreferredLevels.h"
@@ -156,6 +157,8 @@ namespace {
     // for the levels that a flattened module no longer pays for.
     if (config.fastHierarchicalSolution == 1 && flattenUnprofitableModules(tree) > 0)
       dissolveUnprofitableModules(tree);
+    if (search.isMainSearch())
+      tuneTree(search);
   }
 
   // Find super modules of the top modules, and super modules of those, as long as the code gets
@@ -268,6 +271,9 @@ void hierarchicalPartition(PartitionSearch& search)
     Console::detail(1, "recursive: codelength {} above the super-level tree's {}, restoring it", logText(tree.getHierarchicalCodelength()), logText(superLevelCodelength));
     search.initTree(superLevelTree.toNodePaths());
   }
+  // A search within a module or of the super modules is a step towards the tree of the main search
+  if (search.isMainSearch())
+    tuneTree(search);
 }
 
 } // namespace infomap
