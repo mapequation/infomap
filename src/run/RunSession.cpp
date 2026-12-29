@@ -269,7 +269,6 @@ void RunSession::classifyNetwork()
   // its states are layers, and *Intra/*Inter input was made directed above.
   if (m_network.haveMemoryInput() && !m_network.isMultilayerNetwork() && m_config.isUndirectedFlow())
     Console::warn(0, "The {} flow model walks every state link in both directions. That suits states that say only where the walker is, but not a memory network, where a state also says where the walker came from and a backward step lands in a state with the wrong memory. Use --directed for a memory network.", text::stringify(m_config.flowModel));
-  m_network.setConfig(m_config);
 }
 
 void RunSession::calculateFlow()

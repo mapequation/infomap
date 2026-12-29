@@ -1370,6 +1370,74 @@ TEST_CASE("Precomputed flow asks for the weights of the nodes also after a netwo
   CHECK_THROWS_AS(im.run(), infomap::InfomapError);
 }
 
+TEST_CASE("The options of one run are not for what is added after it [fast][core][lifecycle]")
+{
+  const auto addTriangle = [](infomap::Network& network) {
+    network.addLink(1, 2);
+    network.addLink(2, 3);
+    network.addLink(3, 1);
+  };
+  const auto addLeftOutLinks = [](infomap::Network& network) {
+    network.addLink(1, 1, 2.0);
+    network.addLink(1, 4, 0.3);
+  };
+  const std::string leaveOut = "--no-self-links --weight-threshold 0.5";
+
+  InfomapWrapper im(infomap::test::defaultFlags());
+  addTriangle(im.network());
+  im.run(leaveOut);
+  addLeftOutLinks(im.network());
+  CHECK(im.network().numLinks() == 5);
+
+  // Also on a network of the caller
+  infomap::Network network(infomap::test::defaultFlags());
+  addTriangle(network);
+  InfomapWrapper(infomap::test::defaultFlags(), network).run(leaveOut);
+  addLeftOutLinks(network);
+  CHECK(network.numLinks() == 5);
+
+  // Nor refuse what is read
+  im.run("--regularized");
+  CHECK_NOTHROW(im.readInputData(infomap::test::repoPath("examples/networks/multilayer.net"), false));
+
+  // And after a run that fails
+  InfomapWrapper failing(infomap::test::defaultFlags());
+  addTriangle(failing.network());
+  CHECK_THROWS(failing.run(leaveOut + " --meta-data no-such-file"));
+  addLeftOutLinks(failing.network());
+  CHECK(failing.network().numLinks() == 5);
+
+  // The options of the instance are for all of its links
+  InfomapWrapper own(infomap::test::defaultFlags(leaveOut));
+  addTriangle(own.network());
+  own.run();
+  own.run("--two-level");
+  addLeftOutLinks(own.network());
+  CHECK(own.network().numLinks() == 3);
+}
+
+TEST_CASE("A network is written with the settings of the run [fast][core][lifecycle][output]")
+{
+  const auto written = infomap::test::tempFilePath("written_after_run.net");
+  const auto content = [&] {
+    std::ostringstream out;
+    out << std::ifstream(written).rdbuf();
+    return out.str();
+  };
+
+  InfomapWrapper im(infomap::test::defaultFlags());
+  im.readInputData(infomap::test::repoPath("examples/networks/twotriangles.net"));
+  im.run("--directed");
+  im.writePajekNetwork(written);
+  CHECK(content().find("*Arcs") != std::string::npos);
+  CHECK(content().find("--directed") != std::string::npos);
+  im.run();
+  im.writePajekNetwork(written);
+  CHECK(content().find("*Edges") != std::string::npos);
+  CHECK(content().find("--directed") == std::string::npos);
+  std::remove(written.c_str());
+}
+
 TEST_CASE("readInputData accumulate=true appends first-order fixtures [fast][core][lifecycle][parser]")
 {
   InfomapWrapper im(infomap::test::defaultFlags());
