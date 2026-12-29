@@ -109,6 +109,26 @@ def test_merge_ties_break_on_lowest_global_index(tmp_path):
     assert summary["trial"] == 0  # equal codelength -> lowest global index wins
 
 
+def test_merge_takes_codelengths_that_differ_in_the_last_bits_as_ties(tmp_path):
+    # As a single run does. The trees of a and b are of trials 0 and 2.
+    a = _shard(tmp_path, "a", offset=0, trials=[(0, 6.0)], best_tree_modules={1: 1})
+    b = _shard(tmp_path, "b", offset=2, trials=[(2, 6.0)], best_tree_modules={1: 2})
+    for path, first in ((a, 0), (b, 2)):
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        data["trials"] = [
+            {"trial": first, "codelength": 6.0 - first * 1e-15},
+            {"trial": first + 1, "codelength": 6.0 - 5e-15},
+        ]
+        Path(path).write_text(json.dumps(data), encoding="utf-8")
+
+    summary = merge_trial_results([b, a], out_name=str(tmp_path / "out"))
+    assert summary["trial"] == 0
+    assert summary["winner_tree"].endswith("a_trial_0.tree")
+
+    summary = merge_trial_results([b], out_name=str(tmp_path / "out"))
+    assert summary["trial"] == 2  # The one that the shard wrote the tree of
+
+
 def test_merge_refuses_config_fingerprint_mismatch(tmp_path):
     _shard(
         tmp_path,

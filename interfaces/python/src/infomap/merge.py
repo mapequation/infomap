@@ -69,6 +69,9 @@ _REQUIRED_FILE_KEYS = (
 )
 # Per-trial keys required so a malformed/partial shard cannot win selection.
 _REQUIRED_TRIAL_KEYS = ("trial", "codelength")
+# The same partition can get codelengths that differ in the last bits in two trials. Infomap
+# keeps the first of the trials that are this close.
+_TIE_TOLERANCE = 1e-10
 
 
 class MergeError(InfomapError):
@@ -167,22 +170,32 @@ def _validate_consistent(shards: Sequence[tuple[str, dict]]) -> None:
                 )
 
 
+def _first_best(candidates, trial_of):
+    """The candidate with the lowest codelength, or the first one of those that tie."""
+    best = None
+    for candidate in sorted(candidates, key=lambda c: int(trial_of(c)["trial"])):
+        codelength = float(trial_of(candidate)["codelength"])
+        if best is None or codelength < best[0] - _TIE_TOLERANCE:
+            best = (codelength, candidate)
+    return None if best is None else best[1]
+
+
 def _select_winner(shards: Sequence[tuple[str, dict]]):
     """Return (shard_path, shard, winning_trial) with the global best codelength.
 
-    Tie-break: lowest global trial index (so the result is independent of how
-    trials were partitioned across shards).
+    Trials are compared as in a single run, so that the result is independent of how
+    they were partitioned across shards. Each shard comes with the tree of its own best
+    trial only, so that one is found first.
     """
-    best = None  # (codelength, trial_index, shard_path, shard, trial)
-    for path, shard in shards:
-        for trial in shard["trials"]:
-            key = (float(trial["codelength"]), int(trial["trial"]))
-            if best is None or key < best[0]:
-                best = (key, path, shard, trial)
-    if best is None:
+    winners = [
+        (path, shard, _first_best(shard["trials"], lambda trial: trial))
+        for path, shard in shards
+        if shard["trials"]
+    ]
+    winner = _first_best(winners, lambda candidate: candidate[2])
+    if winner is None:
         raise MergeError("no trials found across the shard files")
-    _, path, shard, trial = best
-    return path, shard, trial
+    return winner
 
 
 def _covered_indices(shards: Sequence[tuple[str, dict]]) -> set:
