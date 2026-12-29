@@ -1,0 +1,170 @@
+/*******************************************************************************
+ Infomap software package for multi-level network clustering
+ Copyright (c) 2013, 2014 Daniel Edler, Anton Holmgren, Martin Rosvall
+
+ This file is part of the Infomap software package.
+ See file LICENSE_GPLv3.txt for full license details.
+ For more information, see <http://www.mapequation.org>
+ ******************************************************************************/
+
+#include "ModuleTree.h"
+
+#include <algorithm>
+#include <numeric>
+
+namespace infomap {
+
+unsigned int ModuleTree::maxDepth() const
+{
+  unsigned int maxDepth = 0;
+  const auto modules = m_root.modules();
+  for (auto it = modules.begin(); it != modules.end(); ++it)
+    maxDepth = std::max(maxDepth, it.depth() + 1); // The children of a leaf module are one below it
+  return maxDepth;
+}
+
+namespace {
+
+  bool hasModuleChild(const InfoNode& node)
+  {
+    return std::any_of(node.begin(), node.end(), [](const InfoNode& child) { return !child.isLeaf(); });
+  }
+
+} // namespace
+
+unsigned int ModuleTree::removeModules()
+{
+  const unsigned int numLevels = maxDepth() - 1;
+  if (numLevels == 0)
+    return 0;
+  // In the order of the tree, as sums over the nodes round differently in another
+  std::vector<InfoNode*> nodes;
+  nodes.reserve(m_leafNodes.size());
+  for (InfoNode& module : m_root.modules()) {
+    if (module.isLeafModule())
+      for (InfoNode& node : module)
+        nodes.push_back(&node);
+  }
+  m_root.removeModulesOf(nodes);
+  return numLevels;
+}
+
+unsigned int ModuleTree::removeSubModules() noexcept
+{
+  // Until no top module has a module child, as the branches of the tree can differ in depth
+  unsigned int numLevels = 0;
+  while (std::any_of(m_root.begin(), m_root.end(), hasModuleChild)) {
+    for (InfoNode& module : m_root)
+      module.replaceChildrenWithGrandChildren();
+    ++numLevels;
+  }
+  return numLevels;
+}
+
+void ModuleTree::clear() noexcept
+{
+  m_root.deleteChildren();
+  m_root.physicalNodes.clear();
+  m_leafNodes.clear();
+  m_collapsedLeafNodes.clear();
+  m_leafEdges.reset();
+  m_virtualLeafEdges.reset();
+  m_leafLevelEdges.reset();
+}
+
+bool ModuleTree::gatherTopModules()
+{
+  constexpr std::size_t minFreeNodes = 10000;
+  if (m_nodePool.freeCount() < std::max<std::size_t>(minFreeNodes, numLeafNodes() / 8) || !haveModules())
+    return false;
+  std::vector<InfoNode*> modules;
+  modules.reserve(numTopModules());
+  for (InfoNode& module : m_root) {
+    module.index = static_cast<unsigned int>(modules.size());
+    modules.push_back(&module);
+  }
+  m_nodePool.startChunk(modules.size());
+  std::vector<NodePtr> oldModules;
+  oldModules.reserve(modules.size());
+  for (auto& module : modules) {
+    InfoNode& old = *module;
+    NodePtr newModule = own(m_nodePool.allocInNewChunk());
+    module = newModule.get();
+    oldModules.push_back(old.moveTo(std::move(newModule)));
+  }
+  // The old nodes still hold the index that their neighbours need
+  for (InfoNode* module : modules) {
+    for (auto& e : module->outEdges())
+      e.neighbour = modules[e.neighbour->index];
+    for (auto& e : module->inEdges())
+      e.neighbour = modules[e.neighbour->index];
+  }
+  oldModules.clear();
+  m_nodePool.releaseEmptyChunks();
+  return true;
+}
+
+void ModuleTree::reserveLeafNodes(std::size_t numNodes)
+{
+  // The freed slots of an earlier tree would spread the nodes over its memory
+  if (m_nodePool.freeCount() != 0)
+    m_nodePool.releaseEmptyChunks();
+  // To the exact number, as a recursive search keeps many small trees at once
+  m_nodePool.reserve(numNodes);
+  m_leafNodes.reserve(numNodes);
+}
+
+InfoNode& ModuleTree::addLeafNode(NodePtr node)
+{
+  m_leafNodes.push_back(node.get());
+  return m_root.addChild(std::move(node));
+}
+
+void ModuleTree::collapseTopModules()
+{
+  m_collapsedLeafNodes.swap(m_leafNodes);
+  m_leafNodes.clear();
+  m_leafNodes.reserve(numTopModules());
+  for (InfoNode& module : m_root) {
+    module.stateId = numLeafNodes(); // An id of its own, to find it by
+    module.collapseChildren();
+    m_leafNodes.push_back(&module);
+  }
+}
+
+unsigned int ModuleTree::expandCollapsedModules()
+{
+  unsigned int numNodes = 0;
+  for (InfoNode* module : m_leafNodes) {
+    numNodes += module->expandChildren();
+    // Under the root it stays, as replaced by its nodes there, the partition it was part of
+    // would be lost
+    if (!module->parent()->isRoot())
+      module->replaceWithChildren();
+  }
+  m_collapsedLeafNodes.swap(m_leafNodes);
+  return numNodes;
+}
+
+void ModuleTree::reserveLeafEdges(const std::vector<unsigned int>& outDegree, const std::vector<unsigned int>& inDegree)
+{
+  // Each edge is stored at both of its ends
+  const auto numOutEdges = std::accumulate(outDegree.begin(), outDegree.end(), std::size_t { 0 });
+  const auto numEdges = std::accumulate(inDegree.begin(), inDegree.end(), numOutEdges);
+  m_leafEdges.reset(new InfoEdge[numEdges]);
+  InfoEdge* next = m_leafEdges.get();
+  for (std::size_t i = 0; i < m_leafNodes.size(); ++i)
+    next = m_leafNodes[i]->useEdgeBlock(next, outDegree[i], inDegree[i]);
+}
+
+void ModuleTree::useVirtualLeafEdges(std::shared_ptr<const VirtualLeafEdges::ImplicitLinks> links, double flowScale)
+{
+  m_virtualLeafEdges = std::make_unique<const VirtualLeafEdges>(std::move(links), m_leafNodes, flowScale);
+}
+
+void ModuleTree::useLeafLevelEdges(std::shared_ptr<const ColumnarLevel> level)
+{
+  m_leafLevelEdges = std::make_unique<const LeafLevelEdges>(std::move(level), m_leafNodes);
+}
+
+} // namespace infomap

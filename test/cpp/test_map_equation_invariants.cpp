@@ -1,14 +1,14 @@
 #include "TestUtils.h"
-#include "core/BiasedMapEquation.h"
-#include "core/MapEquation.h"
-#include "core/MemMapEquation.h"
-#include "core/MetaMapEquation.h"
+#include "objective/BiasedMapEquation.h"
+#include "objective/MapEquation.h"
+#include "objective/MemMapEquation.h"
+#include "objective/MetaMapEquation.h"
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
-#include "core/RegularizedMultilayerMapEquation.h"
+#include "objective/RegularizedMultilayerMapEquation.h"
 #endif
-// InfomapOptimizer.h needs the objectives and InfomapBase declared before it
-#include "core/InfomapOptimizer.h"
-#include "io/InfomapError.h"
+#include "search/tree/OptimizerFor.h"
+#include "search/SearchInvariants.h"
+#include "utils/InfomapError.h"
 
 #include <algorithm>
 #include <cmath>
@@ -25,17 +25,17 @@
 // *fresh recompute* of the resulting partition (calcCodelengthOnTree, which
 // recomputes every module from its children rather than returning any running
 // value). The search loop relies on this equality; when it drifts, the reported
-// codelength is wrong even if the partition is fine -- the class of OO-engine
+// codelength is wrong even if the partition is fine -- the class of tree-engine
 // codelength-consistency bugs (#830/#831/#837).
 //
-// The objective is chosen from the input/flags (see InfomapBase::initOptimizer):
+// The objective is chosen from the input/flags (see PartitionSearch::initOptimizer):
 //   ordinary network      -> BiasedMapEquation (the default)
 //   memory/state network  -> MemMapEquation
 //   --meta-data           -> MetaMapEquation
 //   memory + regularized  -> RegularizedMultilayerMapEquation (feature-gated)
 // so each TEST_CASE picks its objective purely through configuration.
 //
-// getCodelength()/calcCodelengthOnTree are private on InfomapBase; this TU is
+// The search is private in InfomapBase; this TU is
 // compiled with -fno-access-control (see CMakeLists.txt) to reach them.
 
 namespace infomap {
@@ -48,7 +48,7 @@ namespace {
 void checkTrackedMatchesRecompute(InfomapWrapper& im)
 {
   const double tracked = im.getCodelength();
-  const double recomputed = im.calcCodelengthOnTree(im.root(), true);
+  const double recomputed = im.m_search.tree().calcCodelengthOnTree(im.root(), true);
   INFO("tracked=" << tracked << " recomputed=" << recomputed);
   checkApproxCodelength(tracked, recomputed);
 }
@@ -153,8 +153,10 @@ TEST_CASE("A module preference reaches a scored partition, not only the search [
 // tree with K != K_pref top modules was reported |K - K_pref| short: 3.579251676 for
 // ninetriangles with -s 3 on macOS, against 4.579251676 for the same tree scored
 // with --no-infomap. Seeds reach different trees on different standard libraries
-// (std::uniform_int_distribution is implementation-defined), so this sweeps seeds
-// and requires that some run reaches the case.
+// (std::uniform_int_distribution is implementation-defined), and with K_pref = 2 the
+// search can end with two top modules for every seed. A tree with more than two
+// levels has at least two top modules, so with K_pref = 1 every deep tree is off the
+// preference. This sweeps seeds for both and requires that some run reaches the case.
 TEST_CASE("A module preference reaches a deep tree from the recursive search [fast][core][mapeq][biased]")
 {
   const std::vector<std::string> networks {
@@ -163,18 +165,20 @@ TEST_CASE("A module preference reaches a deep tree from the recursive search [fa
   };
   unsigned int numDeepTreesOffPreference = 0;
   for (const auto& network : networks) {
-    for (unsigned int seed = 1; seed <= 20; ++seed) {
-      InfomapWrapper im(defaultFlags("--preferred-number-of-modules 2 --seed " + std::to_string(seed)));
-      im.readInputData(network);
-      im.run();
-      if (im.numLevels() > 2 && im.numTopModules() != 2)
-        ++numDeepTreesOffPreference;
+    for (const unsigned int preference : { 1u, 2u }) {
+      for (unsigned int seed = 1; seed <= 20; ++seed) {
+        InfomapWrapper im(defaultFlags("--preferred-number-of-modules " + std::to_string(preference) + " --seed " + std::to_string(seed)));
+        im.readInputData(network);
+        im.run();
+        if (im.numLevels() > 2 && im.numTopModules() != preference)
+          ++numDeepTreesOffPreference;
 
-      const double reported = im.codelength();
-      const double recomputed = im.calcCodelengthOnTree(im.root(), true);
-      INFO(network << " seed " << seed << ": " << im.numLevels() << " levels, " << im.numTopModules() << " top modules");
-      INFO("reported=" << reported << " recomputed=" << recomputed);
-      checkApproxCodelength(reported, recomputed);
+        const double reported = im.codelength();
+        const double recomputed = im.m_search.tree().calcCodelengthOnTree(im.root(), true);
+        INFO(network << " K_pref=" << preference << " seed " << seed << ": " << im.numLevels() << " levels, " << im.numTopModules() << " top modules");
+        INFO("reported=" << reported << " recomputed=" << recomputed);
+        checkApproxCodelength(reported, recomputed);
+      }
     }
   }
   REQUIRE(numDeepTreesOffPreference > 0);
@@ -201,7 +205,7 @@ TEST_CASE("Sub-searches from a seed tree do not charge the module preference (#1
     im.readInputData(network);
     im.run();
     const double reported = im.codelength();
-    const double recomputed = im.calcCodelengthOnTree(im.root(), true);
+    const double recomputed = im.m_search.tree().calcCodelengthOnTree(im.root(), true);
     INFO("seed " << seed << ": reported=" << reported << " recomputed=" << recomputed);
     checkApproxCodelength(reported, recomputed);
   }
@@ -253,7 +257,7 @@ TEST_CASE("A module preference reaches a one-node network (#1293) [fast][core][m
       INFO("flags '" << flags << "', self-link " << selfLink);
       REQUIRE(im.numLeafNodes() == 1);
       CHECK(im.codelength() == doctest::Approx(3.0));
-      checkApproxCodelength(im.codelength(), im.calcCodelengthOnTree(im.root(), true));
+      checkApproxCodelength(im.codelength(), im.m_search.tree().calcCodelengthOnTree(im.root(), true));
     }
   }
 }
@@ -290,7 +294,7 @@ TEST_CASE("MapEquation invariant: MetaMapEquation (meta-data), tracked == recomp
 }
 
 // Regression for #1138: coarse-tune splits each module into sub-modules and
-// consolidates them, and by then InfomapOptimizer has overwritten each
+// consolidates them, and by then the optimizer has overwritten each
 // sub-module's index with its former module's index. MetaMapEquation looked the
 // sub-modules' metadata up by that index, so they received each other's
 // collections. The tune loop runs coarse-tune under --two-level too, so the case
@@ -358,13 +362,11 @@ TEST_CASE("Entropy correction charges every codebook of a deep tree (repro #1176
         ++numDeepTrees;
 
       // The per-level table reads the node terms; the module-count term belongs to no node.
-      double sumOfNodeTerms = im.calcTreeCodelengthCost(im.numTopModules());
-      for (const auto& node : im.root().infomapTree()) {
-        if (!node.isLeaf())
-          sumOfNodeTerms += node.codelength;
-      }
+      double sumOfNodeTerms = im.m_search.tree().calcTreeCodelengthCost(im.numTopModules());
+      for (const InfoNode& module : im.root().modules())
+        sumOfNodeTerms += module.codelength;
       const double reported = im.codelength();
-      const double recomputed = im.calcCodelengthOnTree(im.root(), true);
+      const double recomputed = im.m_search.tree().calcCodelengthOnTree(im.root(), true);
       INFO(input.first << " " << input.second << " seed " << seed << ": " << im.numLevels() << " levels, " << im.numTopModules() << " top modules");
       INFO("reported=" << reported << " node terms=" << sumOfNodeTerms << " recomputed=" << recomputed);
       checkApproxCodelength(reported, recomputed);
@@ -390,25 +392,26 @@ TEST_CASE("Entropy-corrected sub- and super-searches charge their own nodes (rep
   REQUIRE(im.numTopModules() == 2);
 
   // The tracked codelength of a pinned partition against the same partition priced on the tree.
-  const auto checkPinned = [](InfomapBase& infomap, std::vector<unsigned int> modules) {
-    infomap.initPartition(modules);
-    double priced = infomap.calcCodelength(infomap.root());
-    for (const auto& module : infomap.root())
-      priced += infomap.calcCodelength(module);
-    INFO(modules.size() << " nodes in " << infomap.numTopModules() << " modules: tracked=" << infomap.getCodelength() << " priced=" << priced);
-    checkApproxCodelength(infomap.getCodelength(), priced);
+  const auto checkPinned = [](PartitionSearch& search, std::vector<unsigned int> modules) {
+    search.initPartition(modules);
+    double priced = search.tree().calcCodelength(search.tree().root());
+    for (const auto& module : search.tree().root())
+      priced += search.tree().calcCodelength(module);
+    INFO(modules.size() << " nodes in " << search.tree().numTopModules() << " modules: tracked=" << search.getCodelength() << " priced=" << priced);
+    checkApproxCodelength(search.getCodelength(), priced);
   };
 
-  InfoNode& triangle = *im.root().firstChild;
+  InfoNode& triangle = *im.root().firstChild();
   REQUIRE(triangle.childDegree() == 3);
-  auto& subInfomap = im.getSubInfomap(triangle).initNetwork(triangle);
-  checkPinned(subInfomap, { 0, 0, 0 });
-  checkPinned(subInfomap, { 0, 0, 1 });
+  const auto subSearch = im.m_search.makeSubSearch();
+  subSearch->initNetwork(triangle);
+  checkPinned(*subSearch, { 0, 0, 0 });
+  checkPinned(*subSearch, { 0, 0, 1 });
 
-  InfoNode superOwner(im.root().data);
-  auto& superInfomap = im.getSuperInfomap(superOwner).initNetwork(im.root(), true);
-  checkPinned(superInfomap, { 0, 0 });
-  checkPinned(superInfomap, { 0, 1 });
+  const auto superSearch = im.m_search.makeSuperSearch();
+  superSearch->initNetwork(im.root(), true);
+  checkPinned(*superSearch, { 0, 0 });
+  checkPinned(*superSearch, { 0, 1 });
 }
 
 // The size of the correction, on a partition pinned from a file so no search
@@ -491,7 +494,7 @@ TEST_CASE("Entropy correction on a network without links is 0 (#1296) [fast][cor
       CHECK(im.numLevels() == plain->numLevels());
       CHECK(im.getOneLevelCodelength() == 0.0);
       CHECK(im.codelength() == 0.0);
-      checkApproxCodelength(im.codelength(), im.calcCodelengthOnTree(im.root(), true));
+      checkApproxCodelength(im.codelength(), im.m_search.tree().calcCodelengthOnTree(im.root(), true));
     }
   }
 }
@@ -524,7 +527,7 @@ TEST_CASE("Entropy correction steers the search, not just the report [core][mape
 
 // The super-level Infomap is built without memory, which means from a default Config, so its
 // objective ran with the entropy correction off and no module-count preference however the run was
-// configured (#904). findHierarchicalSuperModules compares that codelength straight against the
+// configured (#904). addSuperLevels() compares that codelength straight against the
 // main objective's index codelength, so an uncorrected super solution could read as an improvement,
 // be consolidated, and leave the trial describing the network in more bits than the two-level
 // partition it had already found and thrown away (measured on this input: 3.7885 against 3.7421).
@@ -597,14 +600,14 @@ TEST_CASE("The empty modules are listed after predefined moves [fast][core][mape
   im.readInputData(repoPath("examples/networks/twotriangles.net"));
   im.run();
 
-  im.setActiveNetworkFromLeafs();
-  im.initPartition();
-  auto& optimizer = static_cast<InfomapOptimizer<BiasedMapEquation>&>(*im.m_optimizer);
+  im.m_search.setActiveNetworkFromLeafs();
+  im.m_search.initActivePartition();
+  auto& optimizer = static_cast<OptimizerFor<BiasedMapEquation>&>(*im.m_search.m_optimizer);
   REQUIRE(im.activeNetwork().size() == 6);
 
   // Nodes 0 and 1 empty modules 0 and 1, in that order, before nodes 2 to 5 enter module 0
   const std::vector<unsigned int> modules { 3, 3, 0, 0, 0, 0 };
-  im.moveActiveNodesToPredefinedModules(modules);
+  im.m_search.m_optimizer->moveActiveNodesToPredefinedModules(modules);
 
   std::vector<unsigned int> listed = optimizer.m_emptyModules;
   std::sort(listed.begin(), listed.end());
@@ -621,11 +624,11 @@ TEST_CASE("Flow invariants hold after a run and catch an unbalanced module [fast
   InfomapWrapper im(defaultFlags());
   im.readInputData(repoPath("examples/networks/ninetriangles.net"));
   im.run();
-  CHECK_NOTHROW(im.checkInvariants(im.root(), "a test"));
+  CHECK_NOTHROW(infomap::checkInvariants(im.m_search.tree(), "a test"));
 
-  auto& module = *im.root().firstChild;
+  auto& module = *im.root().firstChild();
   module.data.exitFlow += 0.01;
-  CHECK_THROWS_AS(im.checkInvariants(im.root(), "a test"), InfomapError);
+  CHECK_THROWS_AS(infomap::checkInvariants(im.m_search.tree(), "a test"), InfomapError);
 }
 
 // Enter and exit flow scale with the Markov time, so they are checked relative to it. At
@@ -649,13 +652,13 @@ TEST_CASE("Flow invariants accept a link-free run on an instance that ran a link
   im.addLink(2, 3);
   im.addLink(3, 1);
   CHECK_NOTHROW(im.run());
-  CHECK(im.m_flowSumsToOne);
+  CHECK(im.search().tree().m_flowSumsToOne);
 
   im.network().clear();
   im.addNode(1);
   im.addNode(2);
   CHECK_NOTHROW(im.run());
-  CHECK_FALSE(im.m_flowSumsToOne);
+  CHECK_FALSE(im.search().tree().m_flowSumsToOne);
   CHECK(im.numLeafNodes() == 2);
 }
 #endif
@@ -753,9 +756,9 @@ void checkOptionHasNoEffect(const std::string& option, const std::string& flags,
     CHECK(recorded.getOneLevelCodelength() == unrecorded.getOneLevelCodelength());
     std::vector<std::pair<double, double>> recordedModules;
     std::vector<std::pair<double, double>> unrecordedModules;
-    for (auto& node : recorded.root().infomapTree())
+    for (const InfoNode& node : recorded.root().postOrder())
       recordedModules.emplace_back(node.data.enterFlow, node.data.exitFlow);
-    for (auto& node : unrecorded.root().infomapTree())
+    for (const InfoNode& node : unrecorded.root().postOrder())
       unrecordedModules.emplace_back(node.data.enterFlow, node.data.exitFlow);
     CHECK(recordedModules == unrecordedModules);
   }
@@ -774,6 +777,18 @@ TEST_CASE("--recorded-teleportation has no effect under undirdir, outdirdir and 
 TEST_CASE("--recorded-teleportation has no effect under precomputed flow (#1188) [fast][core][mapeq]")
 {
   checkOptionHasNoEffect("--recorded-teleportation", "--flow-model precomputed", [](InfomapWrapper& im) { im.readInputData(networkFixturePath("twotriangles_flow.net")); });
+}
+
+// The columnar engine has terms of its own for recorded teleportation. Whether the walk teleports at all
+// is for the flow calculator to tell, and not for the flag: every node has a teleport flow with all flow
+// models, so the engine would charge for steps that these walks do not take.
+TEST_CASE("--columnar: --recorded-teleportation and --regularized have no effect where the walk does not teleport (#1194, #1196) [fast][core][mapeq]")
+{
+  checkOptionHasNoEffect("--recorded-teleportation", "--columnar --flow-model undirected", [](InfomapWrapper& im) { im.readInputData(repoPath("examples/networks/modular_w.net")); });
+  for (const char* model : { "undirdir", "outdirdir", "rawdir" }) {
+    for (const char* option : { "--recorded-teleportation", "--regularized" })
+      checkOptionHasNoEffect(option, std::string("--columnar --flow-model ") + model, [](InfomapWrapper& im) { im.readInputData(repoPath("examples/networks/modular_wd.net")); });
+  }
 }
 
 TEST_CASE("--recorded-teleportation has no effect under undirected flow, over several trials (#1188) [fast][core][mapeq]")
@@ -812,7 +827,7 @@ void checkRestoredTreeKeepsCodelength(const std::string& network, const std::str
   NodePaths tree;
   for (auto it(im.iterLeafNodes()); !it.isEnd(); ++it)
     tree.emplace_back(it->stateId, it.path());
-  im.initTree(tree);
+  im.m_search.initTree(tree);
   checkApproxCodelength(im.getHierarchicalCodelength(), searched);
 }
 
@@ -827,6 +842,33 @@ TEST_CASE("--regularized has no effect under undirdir, outdirdir, rawdir and pre
   checkOptionHasNoEffect("--regularized", "--flow-model precomputed", [](InfomapWrapper& im) { im.readInputData(networkFixturePath("twotriangles_flow.net")); });
 }
 
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+// On multilayer input the prior sets the links between layers under these models too, but the walk
+// does not teleport. The nodes' teleportation was still charged as exit flow, with no enter flow to
+// match, so the modules of the directed intra-layer triangles below exited with 1.15 in all.
+TEST_CASE("--regularized under outdirdir and rawdir balances node flow on multilayer input [fast][core][mapeq][regularized]")
+{
+  for (const char* model : { "outdirdir", "rawdir" }) {
+    CAPTURE(model);
+    InfomapWrapper im(defaultFlags(std::string("--no-infomap --regularized --flow-model ") + model));
+    for (unsigned int layer : { 1, 2 }) {
+      im.addMultilayerIntraLink(layer, 1, 2, 1.0);
+      im.addMultilayerIntraLink(layer, 2, 3, 1.0);
+      im.addMultilayerIntraLink(layer, 3, 1, 1.0);
+    }
+    im.run();
+    double enterFlow = 0.0;
+    double exitFlow = 0.0;
+    for (auto it(im.iterLeafNodes()); !it.isEnd(); ++it) {
+      enterFlow += it->data.enterFlow;
+      exitFlow += it->data.exitFlow;
+    }
+    CHECK(enterFlow > 0.0);
+    CHECK(exitFlow == doctest::Approx(enterFlow));
+  }
+}
+#endif
+
 // Which seeds take the restore path differs between standard libraries, so sweep them.
 TEST_CASE("--regularized under outdirdir balances module flow in the finished tree (#1189) [fast][core][mapeq]")
 {
@@ -836,8 +878,8 @@ TEST_CASE("--regularized under outdirdir balances module flow in the finished tr
     } catch (const InfomapError&) {
       return false; // the invariants, in builds that have them
     }
-    for (auto& node : im.root().infomapTree()) {
-      if (node.isLeaf() || node.isRoot())
+    for (const InfoNode& node : im.root().modules()) {
+      if (node.isRoot())
         continue;
       double sumEnter = 0.0;
       double sumExit = 0.0;
@@ -944,11 +986,38 @@ TEST_CASE("--multilayer-relax-to-self has no effect on state networks (#1191) [f
     CHECK(relaxed.codelength() == plain.codelength());
     std::vector<std::pair<double, double>> relaxedModules;
     std::vector<std::pair<double, double>> plainModules;
-    for (auto& node : relaxed.root().infomapTree())
+    for (const InfoNode& node : relaxed.root().postOrder())
       relaxedModules.emplace_back(node.data.enterFlow, node.data.exitFlow);
-    for (auto& node : plain.root().infomapTree())
+    for (const InfoNode& node : plain.root().postOrder())
       plainModules.emplace_back(node.data.enterFlow, node.data.exitFlow);
     CHECK(relaxedModules == plainModules);
+  }
+}
+
+// The option sets how the expansion links the layers. *Multilayer input is not expanded: its links
+// between the layers were followed onward in the same step, and the flow was lost at a node with no
+// out-links within its layer, so that the node flow summed to 0.91 here.
+TEST_CASE("--multilayer-relax-to-self has no effect on links that are given between the layers [fast][core][mapeq]")
+{
+  const auto addInput = [](InfomapWrapper& im) {
+    im.addMultilayerLink(1, 1, 1, 2);
+    im.addMultilayerLink(1, 2, 1, 3);
+    im.addMultilayerLink(1, 3, 1, 1);
+    im.addMultilayerLink(1, 3, 2, 3);
+    im.addMultilayerLink(2, 4, 2, 5);
+    im.addMultilayerLink(2, 5, 2, 4);
+    im.addMultilayerLink(1, 1, 2, 4);
+  };
+  for (const char* flags : { "", "--directed", "--directed --recorded-teleportation" }) {
+    INFO(flags);
+    InfomapWrapper relaxed(defaultFlags(std::string(flags) + " --multilayer-relax-to-self"));
+    addInput(relaxed);
+    relaxed.run();
+    InfomapWrapper plain(defaultFlags(flags));
+    addInput(plain);
+    plain.run();
+    CHECK(relaxed.codelength() == plain.codelength());
+    CHECK(relaxed.root().data.flow == doctest::Approx(1.0));
   }
 }
 
@@ -1031,8 +1100,8 @@ TEST_CASE("A module without flow prices the entry of its children as the search 
     FlowData data;
     data.enterFlow = 1.0 / 3;
     auto* subModule = new InfoNode(data);
-    subModule->addChild(new InfoNode());
-    module.addChild(subModule);
+    subModule->addChild(infomap::NodePtr(new InfoNode()));
+    module.addChild(infomap::NodePtr(subModule));
     subModules.push_back(subModule);
   }
   MapEquation<> objective;

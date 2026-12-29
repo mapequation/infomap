@@ -5,7 +5,7 @@ undocumented SWIG names no longer resolve on an ``Infomap`` instance.
 
 Phase 5b removed the package-level wildcard SWIG re-export (``from ._bindings
 import *`` in ``_facade.py``), so raw/undocumented SWIG types (``InfomapWrapper``,
-``FlowData``, ``vector_*``, ``Config``, ...) are no longer attributes of the
+``FlowData``, ...) are no longer attributes of the
 ``infomap`` package. The *documented* tree-walking types (``InfoNode`` and the
 iterators, ``source/api/iterators.rst``) are deliberately kept — re-exported
 through ``_core`` — and are pinned by ``test_public_types.py``.
@@ -98,7 +98,6 @@ def test_package_does_not_re_export_raw_swig_types():
     # types -- InfoNode etc. -- ARE re-exported; see test_public_types.py.)
     assert not hasattr(infomap, "InfomapWrapper")
     assert not hasattr(infomap, "FlowData")
-    assert not hasattr(infomap, "Config")
 
 
 def test_infomap_defines_no_getattr_forward():

@@ -7,7 +7,9 @@ the file and line, what is wrong, and a ``Fix:`` line that says what to do.
 
 Only lines this branch adds are checked (``git diff`` against the merge base with
 BASE, plus untracked files), so old code never has to be cleaned up first. Moved
-files are detected as renames and their old lines are not counted as new.
+files are detected as renames and their old lines are not counted as new. When BASE
+is another branch, lines and commits that a merge of master brings in are not counted
+either: they were checked in the pull requests that put them on master.
 
 Usage:
   check_agent_rules.py [BASE]            rules for this branch's changes and commits
@@ -28,6 +30,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
+MASTER = "origin/master"
 
 
 @dataclass(frozen=True)
@@ -63,9 +66,28 @@ def merge_base(base: str) -> str:
         )
 
 
-def added_lines(base: str) -> dict[str, list[tuple[int, str]]]:
-    """Lines added since ``base`` per path, working tree and untracked files included."""
-    diff = git("diff", "-M", "-U0", "--no-color", "--no-ext-diff", base)
+def merge_bases(base: str) -> list[str]:
+    """The commits this branch started from: on ``base``, and on master if that is another branch."""
+    bases = [merge_base(base)]
+    if base != MASTER and git("branch", "--remotes", "--list", MASTER):
+        bases.append(merge_base(MASTER))
+    return bases
+
+
+def lines_added_since(base: str) -> dict[str, list[tuple[int, str]]]:
+    diff = git(
+        "diff",
+        "-M",
+        "-U0",
+        "--no-color",
+        "--no-ext-diff",
+        # The algorithm decides which lines around moved code count as added, so a
+        # setting in the user's git config must not decide it.
+        "--diff-algorithm=histogram",
+        "--src-prefix=a/",
+        "--dst-prefix=b/",
+        base,
+    )
     out: dict[str, list[tuple[int, str]]] = {}
     path: str | None = None
     line_no = 0
@@ -79,6 +101,18 @@ def added_lines(base: str) -> dict[str, list[tuple[int, str]]]:
         elif raw.startswith("+") and path is not None:
             out.setdefault(path, []).append((line_no, raw[1:]))
             line_no += 1
+    return out
+
+
+def added_lines(bases: list[str]) -> dict[str, list[tuple[int, str]]]:
+    """Lines in none of ``bases`` per path, working tree and untracked files included."""
+    out, *others = (lines_added_since(base) for base in bases)
+    for other in others:
+        out = {
+            path: sorted(set(lines) & set(other[path]))
+            for path, lines in out.items()
+            if path in other
+        }
     for path in git("ls-files", "--others", "--exclude-standard").splitlines():
         try:
             text = (REPO_ROOT / path).read_text(encoding="utf-8")
@@ -88,14 +122,19 @@ def added_lines(base: str) -> dict[str, list[tuple[int, str]]]:
     return out
 
 
-def changed_paths(base: str) -> set[str]:
-    paths = set(git("diff", "--name-only", "--no-renames", base).splitlines())
+def changed_paths(bases: list[str]) -> set[str]:
+    paths = set.intersection(
+        *(
+            set(git("diff", "--name-only", "--no-renames", base).splitlines())
+            for base in bases
+        )
+    )
     paths.update(git("ls-files", "--others", "--exclude-standard").splitlines())
     return paths
 
 
-def commit_messages(base: str) -> list[tuple[str, str]]:
-    log = git("log", "--format=%h%x00%B%x1e", f"{base}..HEAD")
+def commit_messages(bases: list[str]) -> list[tuple[str, str]]:
+    log = git("log", "--format=%h%x00%B%x1e", "HEAD", "--not", *bases)
     out = []
     for entry in log.split("\x1e"):
         entry = entry.strip("\n")
@@ -320,7 +359,7 @@ GENERATED = (
             "interfaces/parameters/policy.md",
         ),
         sources=("src/", "interfaces/parameters/overrides.json", "scripts/"),
-        regenerate="edit src/io/ParameterCatalog.cpp or interfaces/parameters/overrides.json, "
+        regenerate="edit src/config/ParameterCatalog.cpp or interfaces/parameters/overrides.json, "
         "then run `make build-binding-options` and `make test-binding-options-freshness`.",
     ),
     Generated(
@@ -328,13 +367,23 @@ GENERATED = (
             "interfaces/python/generated/",
             "interfaces/python/src/infomap/_swig.py",
         ),
-        sources=("src/", "interfaces/swig/", "scripts/generate_python_swig.py"),
+        sources=(
+            "src/",
+            "interfaces/swig/",
+            "scripts/generate_python_swig.py",
+            "scripts/swig_outputs.py",
+        ),
         regenerate="edit the SWIG interface in interfaces/swig/ or the C++ header, then refresh "
         "with SWIG 4.5.1 and run `make test-python-swig-freshness`.",
     ),
     Generated(
         outputs=("interfaces/R/generated/",),
-        sources=("src/", "interfaces/swig/", "scripts/generate_r_swig.py"),
+        sources=(
+            "src/",
+            "interfaces/swig/",
+            "scripts/generate_r_swig.py",
+            "scripts/swig_outputs.py",
+        ),
         regenerate="edit the SWIG interface in interfaces/swig/ or the C++ header, then run "
         "`make build-r-swig` and `make test-r-swig-freshness`.",
     ),
@@ -490,7 +539,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    parser.add_argument("base", nargs="?", default="origin/master")
+    parser.add_argument("base", nargs="?", default=MASTER)
     parser.add_argument(
         "--message-file", metavar="FILE", help="check only the commit message in FILE"
     )
@@ -502,10 +551,10 @@ def main(argv: list[str] | None = None) -> int:
         message = "\n".join(line for line in lines if not line.startswith("#"))
         return report(list(text_findings("commit message", message)))
 
-    base = merge_base(args.base)
-    findings = list(line_findings(added_lines(base)))
-    findings += file_findings(changed_paths(base))
-    for sha, message in commit_messages(base):
+    bases = merge_bases(args.base)
+    findings = list(line_findings(added_lines(bases)))
+    findings += file_findings(changed_paths(bases))
+    for sha, message in commit_messages(bases):
         findings += text_findings(f"commit {sha}", message)
     findings += pin_findings()
     return report(findings)

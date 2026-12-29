@@ -8,6 +8,11 @@ import subprocess
 import tempfile
 from pathlib import Path
 
+# The columnar engine starts every other trial with a two-level search and the rest
+# from small modules, and improves the best tree after the trials. Two trials are
+# the fewest that run all of it.
+COLUMNAR_FLAGS = "--columnar --num-trials 2"
+
 
 def write_pajek_edges(path: Path, num_nodes: int, edges: set[tuple[int, int]]) -> None:
     with path.open("w", encoding="utf-8") as handle:
@@ -344,10 +349,21 @@ def build_benchmark_cases(
         ]
 
     if profile == "pr":
+        state_block_20k = generated_dir / "state_block_20k_states.net"
+        generate_state_block_network(state_block_20k, 5_000, 4, 50)
+        columnar_networks = {
+            "sparse_100k": sparse_100k,
+            "ring_of_cliques_100k": ring_100k,
+            "state_block_20k_states": state_block_20k,
+        }
         return [
             case_index["states_meta"],
             {"name": "state_ring_5k", "path": state_5k, "flags": ""},
             *baseline_only_cases,
+            *(
+                {"name": f"{name}_columnar", "path": path, "flags": COLUMNAR_FLAGS}
+                for name, path in columnar_networks.items()
+            ),
         ]
 
     sparse_10k = generated_dir / "sparse_10k.net"

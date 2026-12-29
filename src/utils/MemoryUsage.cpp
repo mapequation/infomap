@@ -15,43 +15,20 @@
 
 namespace infomap {
 
-namespace {
-
-  unsigned long long peakRssBytes()
-  {
-#if defined(__APPLE__)
-    struct rusage usage;
-    if (getrusage(RUSAGE_SELF, &usage) != 0) {
-      return 0;
-    }
-    return static_cast<unsigned long long>(usage.ru_maxrss);
-#elif defined(__unix__) || defined(__unix)
-    struct rusage usage;
-    if (getrusage(RUSAGE_SELF, &usage) != 0) {
-      return 0;
-    }
-    return static_cast<unsigned long long>(usage.ru_maxrss) * 1024ULL;
-#else
-    return 0;
-#endif
-  }
-
-} // namespace
-
-MemoryReport currentMemoryReport(unsigned long long numNodes, unsigned long long numLinks)
+unsigned long long peakRssBytes()
 {
-  MemoryReport report;
-  const auto rssBytes = peakRssBytes();
-  report.rssPeakMb = static_cast<double>(rssBytes) / (1024.0 * 1024.0);
-  if (numNodes > 0) {
-    report.haveBytesPerNode = true;
-    report.bytesPerNode = static_cast<double>(rssBytes) / static_cast<double>(numNodes);
-  }
-  if (numLinks > 0) {
-    report.haveBytesPerLink = true;
-    report.bytesPerLink = static_cast<double>(rssBytes) / static_cast<double>(numLinks);
-  }
-  return report;
+#if defined(__APPLE__) || defined(__unix__) || defined(__unix)
+  struct rusage usage;
+  if (getrusage(RUSAGE_SELF, &usage) != 0)
+    return 0;
+#if defined(__APPLE__)
+  return static_cast<unsigned long long>(usage.ru_maxrss);
+#else
+  return static_cast<unsigned long long>(usage.ru_maxrss) * 1024ULL; // In kilobytes
+#endif
+#else
+  return 0;
+#endif
 }
 
 } // namespace infomap

@@ -21,7 +21,7 @@ namespace infomap {
 // terminal as section headers, key/value metrics, status bullets, live
 // progress, and verbose notes/warnings, with ANSI styling and TTY detection.
 // This is the human-facing console output, distinct from the file writers in
-// io/ (Output, OutputPlan, ...). Everything is routed through infomap::Log.
+// output/ (Output, OutputPlan, ...). Everything is routed through infomap::Log.
 class Console {
 public:
   Console();

@@ -11,7 +11,7 @@
 #include "format.h"
 
 namespace infomap {
-namespace io {
+namespace text {
 
   std::string toPrecision(double value, unsigned int precision, bool fixed)
   {
@@ -24,5 +24,5 @@ namespace io {
                  : fmt::format(FMT_STRING("{:.{}g}"), value, precision);
   }
 
-} // namespace io
+} // namespace text
 } // namespace infomap

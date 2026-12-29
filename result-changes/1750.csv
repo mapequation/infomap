@@ -1,0 +1,4 @@
+version,flags,changes,description,issue,pr
+unreleased,--no-overwrite --num-trials,error,"A run with several trials no longer ends with 'Output file already exists' for a file that it wrote itself, for an earlier trial.",,1750
+unreleased,--no-overwrite --trial-results,error,"An old file with the name of the tree of a trial is refused before the run. It was kept, and named in the results as the tree of the best trial.",,1750
+unreleased,--no-overwrite --no-final-output,error,"Old files with the names of the final result are no reason to refuse the run, which does not write them.",,1750

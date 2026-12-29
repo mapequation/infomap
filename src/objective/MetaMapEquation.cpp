@@ -1,0 +1,227 @@
+/*******************************************************************************
+ Infomap software package for multi-level network clustering
+ Copyright (c) 2013, 2014 Daniel Edler, Anton Holmgren, Martin Rosvall
+
+ This file is part of the Infomap software package.
+ See file LICENSE_GPLv3.txt for full license details.
+ For more information, see <http://www.mapequation.org>
+ ******************************************************************************/
+
+#include "MetaMapEquation.h"
+#include "../core/FlowData.h"
+#include "../core/InfoNode.h"
+#include "../utils/Log.h"
+
+#include <iterator>
+#include <memory>
+#include <numeric>
+#include <vector>
+
+namespace infomap {
+
+double MetaMapEquation::getModuleCodelength() const
+{
+  return moduleCodelength + metaCodelength * metaDataRate;
+}
+
+double MetaMapEquation::getCodelength() const
+{
+  return codelength + metaCodelength * metaDataRate;
+}
+
+// ===================================================
+// IO
+// ===================================================
+
+void MetaMapEquation::print(std::ostream& out) const
+{
+  out << indexCodelength << " + " << moduleCodelength << " + " << metaCodelength * metaDataRate << " = " << text::toPrecision(getCodelength());
+}
+
+// ===================================================
+// Init
+// ===================================================
+
+void MetaMapEquation::init(const Config& config)
+{
+  Base::init(config);
+  metaDataRate = config.metaDataRate;
+  weightByFlow = !config.unweightedMetaData;
+}
+
+void MetaMapEquation::initTree(InfoNode& root)
+{
+  initMetaNodes(root);
+}
+
+void MetaMapEquation::initNetwork(InfoNode& root)
+{
+  Base::initNetwork(root);
+  if (m_isPartOfNetwork)
+    return;
+  // Unweighted meta data weighs each leaf 1/N. A tree read with cluster data leaves
+  // the top modules as root's children, so count the leaves, not the children.
+  const auto leafNodes = root.leafNodes();
+  m_numNodesOfNetwork = root.isLeaf() ? 0.0 : static_cast<double>(std::distance(leafNodes.begin(), leafNodes.end()));
+}
+
+void MetaMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
+{
+  initPartitionOfMetaNodes(nodes);
+  Base::initPartition(nodes, moduleFlowData);
+
+  // Treat each node as a single module
+  metaCodelength = std::accumulate(m_moduleMeta.begin(), m_moduleMeta.end(), 0.0, [](double sum, const auto& moduleMeta) { return sum + moduleMeta.codelength; });
+}
+
+void MetaMapEquation::addMetaDataOf(const InfoNode& node, MetaCollection& collection) const
+{
+  // A node with a collection is a module, or a leaf that a module was collapsed to
+  if (node.hasMetaCollection() && !node.metaCollection().empty())
+    collection.add(node.metaCollection());
+  else if (!node.metaData().empty())
+    collection.add(static_cast<unsigned int>(node.metaData()[0]), weightByFlow ? node.data.flow : 1.0 / m_numNodesOfNetwork);
+  else
+    throw std::length_error("A node is missing meta data using MetaMapEquation");
+}
+
+void MetaMapEquation::initMetaNodes(InfoNode& root)
+{
+  const InfoNode& firstChild = *root.firstChild();
+  if (firstChild.hasMetaCollection() && !firstChild.metaCollection().empty())
+    return;
+  Log(3) << "MetaMapEquation::initMetaNodes()...\n";
+  // The children come before their parent
+  for (InfoNode& node : root.postOrder()) {
+    if (!node.isRoot() && (node.isLeaf() || node.hasMetaCollection()))
+      addMetaDataOf(node, node.parent()->ensureMetaCollection());
+  }
+}
+
+void MetaMapEquation::initPartitionOfMetaNodes(std::vector<InfoNode*>& nodes)
+{
+  Log(4) << "MetaMapEquation::initPartitionOfMetaNodes()...\n";
+  m_moduleMeta.assign(nodes.size(), ModuleMeta());
+
+  for (InfoNode* node : nodes) {
+    if (!node->hasMetaCollection() || node->metaCollection().empty()) {
+      MetaCollection collection;
+      addMetaDataOf(*node, collection);
+      node->ensureMetaCollection().add(collection);
+    }
+    // Each node is a module of its own here
+    m_moduleMeta[node->index] = { node->metaCollection(), node->metaCollection().calculateEntropy() };
+  }
+}
+
+// ===================================================
+// Codelength
+// ===================================================
+
+double MetaMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const
+{
+  double indexLength = Base::calcCodelengthOnModuleOfLeafNodes(parent);
+
+  MetaCollection metaCollection;
+  for (const InfoNode& node : parent)
+    addMetaDataOf(node, metaCollection);
+  const double moduleMetaCodelength = metaCollection.calculateEntropy();
+
+  return indexLength + metaDataRate * moduleMetaCodelength;
+}
+
+INFOMAP_HOT double MetaMapEquation::getDeltaCodelengthOnMovingNode(InfoNode& current,
+                                                                   DeltaFlow& oldModuleDelta,
+                                                                   const OldSideTerms& oldSide,
+                                                                   DeltaFlow& newModuleDelta,
+                                                                   std::vector<ModuleFlowData>& moduleFlowData,
+                                                                   std::vector<unsigned int>& moduleMembers)
+{
+  double deltaL = Base::getDeltaCodelengthOnMovingNode(current, oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers);
+
+  const double deltaMetaL = calcDeltaMetaCodelength(current, oldModuleDelta.module, oldSide.ownTerm, newModuleDelta.module);
+
+  return deltaL + deltaMetaL * metaDataRate;
+}
+
+OldSideTerms MetaMapEquation::hoistOldSide(InfoNode& current, DeltaFlow& oldModuleDelta, std::vector<ModuleFlowData>& moduleFlowData)
+{
+  OldSideTerms oldSide = Base::hoistOldSide(current, oldModuleDelta, moduleFlowData);
+  oldSide.ownTerm = calcModuleCodelengthWith(oldModuleDelta.module, current, -1);
+  // Metadata coded together never takes less than coded apart, so the new module grows by at
+  // least what the node's own metadata takes
+  const MetaCollection* nodeMeta = current.metaCollectionPtr();
+  const double nodeCodelength = nodeMeta == nullptr ? 0.0 : nodeMeta->calculateEntropy();
+  oldSide.leastOwnDelta = metaDataRate * (oldSide.ownTerm - m_moduleMeta[oldModuleDelta.module].codelength + nodeCodelength);
+  return oldSide;
+}
+
+double MetaMapEquation::calcModuleCodelengthWith(unsigned int module, const InfoNode& node, int sign) const
+{
+  const ModuleMeta& moduleMeta = m_moduleMeta[module];
+  const MetaCollection* nodeMeta = node.metaCollectionPtr();
+  if (nodeMeta == nullptr)
+    return moduleMeta.codelength;
+
+  // Score the module as if the node were added or removed, without touching the collection.
+  // Adding and then removing it again would leave a rounding residue on every evaluation.
+  return moduleMeta.collection.calculateEntropyWith(*nodeMeta, sign);
+}
+
+double MetaMapEquation::calcDeltaMetaCodelength(const InfoNode& current, unsigned int oldModule, double oldModuleCodelengthWithoutNode, unsigned int newModule) const
+{
+  return oldModuleCodelengthWithoutNode + calcModuleCodelengthWith(newModule, current, 1)
+      - m_moduleMeta[oldModule].codelength - m_moduleMeta[newModule].codelength;
+}
+
+// ===================================================
+// Consolidation
+// ===================================================
+
+void MetaMapEquation::updateCodelengthOnMovingNode(InfoNode& current,
+                                                   DeltaFlow& oldModuleDelta,
+                                                   DeltaFlow& newModuleDelta,
+                                                   std::vector<ModuleFlowData>& moduleFlowData,
+                                                   std::vector<unsigned int>& moduleMembers)
+{
+  Base::updateCodelengthOnMovingNode(current, oldModuleDelta, newModuleDelta, moduleFlowData, moduleMembers);
+
+  ModuleMeta& oldModule = m_moduleMeta[oldModuleDelta.module];
+  ModuleMeta& newModule = m_moduleMeta[newModuleDelta.module];
+  const double codelengthBefore = oldModule.codelength + newModule.codelength;
+
+  updateMetaData(current, oldModuleDelta.module, newModuleDelta.module);
+
+  metaCodelength += oldModule.codelength + newModule.codelength - codelengthBefore;
+}
+
+void MetaMapEquation::updateMetaData(InfoNode& current, unsigned int oldModuleIndex, unsigned int bestModuleIndex)
+{
+  const MetaCollection* nodeMeta = current.metaCollectionPtr();
+  if (nodeMeta == nullptr)
+    return;
+
+  // Remove meta id from old module (can be a set of meta ids when moving submodules in coarse tune)
+  ModuleMeta& oldModule = m_moduleMeta[oldModuleIndex];
+  oldModule.collection.remove(*nodeMeta);
+  oldModule.codelength = oldModule.collection.calculateEntropy();
+
+  // Add meta id to new module
+  ModuleMeta& newModule = m_moduleMeta[bestModuleIndex];
+  newModule.collection.add(*nodeMeta);
+  newModule.codelength = newModule.collection.calculateEntropy();
+}
+
+void MetaMapEquation::consolidateModules(std::vector<InfoNode*>& modules)
+{
+  // Index by position: modules[i] is the module m_moduleMeta[i] tracked.
+  // module->index has already been overwritten with the former module's index when
+  // coarse-tune consolidates sub-modules.
+  for (unsigned int moduleIndex = 0; moduleIndex < modules.size(); ++moduleIndex) {
+    if (modules[moduleIndex] == nullptr)
+      continue;
+    modules[moduleIndex]->ensureExtras().metaCollection = std::make_unique<MetaCollection>(m_moduleMeta[moduleIndex].collection);
+  }
+}
+
+} // namespace infomap

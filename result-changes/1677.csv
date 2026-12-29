@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--parallel-trials --print-all-trials,output,"The file of each trial has the node names, the bipartite start id and the metadata of the network, as without --parallel-trials. Nodes were named by their ids, and with --hide-bipartite-nodes the files listed no nodes.",,1677

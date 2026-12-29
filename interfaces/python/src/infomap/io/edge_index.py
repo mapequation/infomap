@@ -7,7 +7,12 @@ from typing import Any
 
 from .._optional import require_numpy
 from .._options import _external_stacklevel
-from ._arrays import add_labelled_nodes, add_link_arrays, fold_undirected
+from ._arrays import (
+    add_labelled_nodes,
+    add_link_arrays,
+    fold_undirected,
+    read_node_labels,
+)
 
 # No user-facing API: the adapter (add_edge_index) is reached through
 # Network.from_edge_index / infomap.run(edge_index). Empty __all__ so the
@@ -90,20 +95,6 @@ def _validate_num_nodes(edge_index: Any, num_nodes: int | None) -> int:
     return int(num_nodes)
 
 
-def _validate_node_ids(
-    node_ids: Sequence[Any] | None, n_nodes: int, *, name: str = "node_ids"
-) -> list[Any]:
-    if node_ids is None:
-        return list(range(n_nodes))
-
-    labels = list(node_ids)
-    if len(labels) != n_nodes:
-        raise ValueError(f"`{name}` length must match `num_nodes`.")
-    if len(set(labels)) != len(labels):
-        raise ValueError(f"`{name}` values must be unique.")
-    return labels
-
-
 def _validate_edge_weight(edge_weight: Any, num_edges: int):
     import numpy as np
 
@@ -156,17 +147,19 @@ def add_edge_index(
     """
     edge_index_array = _validate_edge_index(edge_index)
     n_nodes = _validate_num_nodes(edge_index_array, num_nodes)
-    labels = _validate_node_ids(node_ids, n_nodes, name=labels_parameter)
+    labels = read_node_labels(
+        node_ids, n_nodes, name=labels_parameter, count="num_nodes"
+    )
     weights = _validate_edge_weight(edge_weight, edge_index_array.shape[1])
 
     if directed is None:
         _warn_implicit_direction()
         directed = True
 
-    internal_to_label = {index: label for index, label in enumerate(labels)}
+    internal_to_label = dict(enumerate(labels))
 
     if directed:
-        infomap._core.note_inferred_flow_model("directed")
+        infomap._input.note_inferred_flow_model("directed")
 
     add_labelled_nodes(infomap, labels)
     sources, targets = edge_index_array

@@ -136,3 +136,22 @@ def test_cachegrind_command_counts_instructions_only(tmp_path: Path):
     assert "--cache-sim=no" in full
     assert f"--cachegrind-out-file={out_file}" in full
     assert full[-3:] == command
+
+
+def test_count_cases_run_both_engines_on_each_network(tmp_path: Path):
+    module = _load_count_module()
+    cases = {str(case["name"]): case for case in module.build_count_cases(tmp_path)}
+    for name in (
+        "sparse_20k",
+        "sparse_10k_directed",
+        "ring_of_cliques_20k",
+        "state_block_20k_states",
+        "multilayer_5k_x4",
+    ):
+        columnar = cases[f"{name}_columnar"]
+        assert columnar["path"] == cases[name]["path"]
+        assert (
+            str(columnar["flags"]).split()
+            == str(cases[name]["flags"]).split() + module.COLUMNAR_FLAGS.split()
+        )
+    assert "--non-redundant" in str(cases["ring_of_cliques_20k_non_redundant"]["flags"])

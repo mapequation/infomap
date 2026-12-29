@@ -1,9 +1,10 @@
 #include "TestUtils.h"
-#include "io/Config.h"
+#include "config/Config.h"
 
 #if INFOMAP_FEATURE_METADATA_ENCODING
 
-#include "core/MetaDataEncodingFlow.h"
+#include "flow/MetaDataEncodingFlow.h"
+#include "objective/MetaDataEncodingMapEquation.h"
 
 #include <cmath>
 #include <string>
@@ -109,6 +110,9 @@ TEST_CASE("Metadata encoding: rejects unsupported configurations [fast][core][me
   throws("--recorded-teleportation");
   throws("--variable-markov-time");
   throws("--markov-time 2");
+  throws("--columnar");
+  throws("--non-redundant");
+  throws("--bipartite-map-equation");
   throws("--meta-data-encoding-prob 0");
   throws("--meta-data-encoding-prob 1.5");
   throws("--meta-data-encoding-ratio 0.5");
@@ -139,7 +143,7 @@ TEST_CASE("Metadata encoding: the coded flow keeps every walker [fast][core][met
     addRingOfCliques(im, 6, 9, 3);
     im.run();
 
-    const auto flow = im.metaDataEncodingFlow;
+    const auto flow = im.search().tree().metaDataEncodingFlow();
     REQUIRE(flow);
     CHECK(flow->numNodes == 54);
     CHECK(flow->numClasses == 3);
@@ -176,12 +180,12 @@ TEST_CASE("Metadata encoding: codelengths of given partitions match the closed f
       InfomapWrapper im(defaultFlags(std::string(longWalks) + tolerance));
       addRingOfCliques(im, 6, 9, 3);
       im.run();
-      const auto flow = im.metaDataEncodingFlow;
+      const auto flow = im.search().tree().metaDataEncodingFlow();
       REQUIRE(flow);
-      CHECK(std::abs(flow->codelength(oneModule(54)) - 5.752873769231) < margin);
-      CHECK(std::abs(flow->codelength(cliqueModules(54, 9)) - 5.603949216605) < margin);
-      CHECK(std::abs(flow->codelength(classModules(54, 9, 3)) - 4.374947124440) < margin);
-      CHECK(std::abs(flow->codelength(flow->nodeCell) - 4.817378775071) < margin);
+      CHECK(std::abs(MetaDataEncodingMapEquation::codelength(*flow, oneModule(54)) - 5.752873769231) < margin);
+      CHECK(std::abs(MetaDataEncodingMapEquation::codelength(*flow, cliqueModules(54, 9)) - 5.603949216605) < margin);
+      CHECK(std::abs(MetaDataEncodingMapEquation::codelength(*flow, classModules(54, 9, 3)) - 4.374947124440) < margin);
+      CHECK(std::abs(MetaDataEncodingMapEquation::codelength(*flow, flow->nodeCell) - 4.817378775071) < margin);
     }
   }
   SUBCASE("every step coded in the own class")
@@ -192,14 +196,14 @@ TEST_CASE("Metadata encoding: codelengths of given partitions match the closed f
       InfomapWrapper im(defaultFlags(std::string(shortWalks) + tolerance));
       addRingOfCliques(im, 8, 6, 3);
       im.run();
-      const auto flow = im.metaDataEncodingFlow;
+      const auto flow = im.search().tree().metaDataEncodingFlow();
       REQUIRE(flow);
       // Few nodes, and many of them linked: the flows come from the direct solve
       CHECK(flow->direct);
-      CHECK(std::abs(flow->codelength(oneModule(48)) - 5.577004671363) < margin);
-      CHECK(std::abs(flow->codelength(cliqueModules(48, 6)) - 3.782973098717) < margin);
-      CHECK(std::abs(flow->codelength(classModules(48, 6, 3)) - 5.250591403758) < margin);
-      CHECK(std::abs(flow->codelength(flow->nodeCell) - 3.915377196179) < margin);
+      CHECK(std::abs(MetaDataEncodingMapEquation::codelength(*flow, oneModule(48)) - 5.577004671363) < margin);
+      CHECK(std::abs(MetaDataEncodingMapEquation::codelength(*flow, cliqueModules(48, 6)) - 3.782973098717) < margin);
+      CHECK(std::abs(MetaDataEncodingMapEquation::codelength(*flow, classModules(48, 6, 3)) - 5.250591403758) < margin);
+      CHECK(std::abs(MetaDataEncodingMapEquation::codelength(*flow, flow->nodeCell) - 3.915377196179) < margin);
     }
   }
   SUBCASE("a sparse network, where the sweeps cost less than the direct solve")
@@ -213,14 +217,14 @@ TEST_CASE("Metadata encoding: codelengths of given partitions match the closed f
         InfomapWrapper im(defaultFlags(std::string(walks) + tolerance));
         addRingOfCliques(im, 40, 5, 3);
         im.run();
-        const auto flow = im.metaDataEncodingFlow;
+        const auto flow = im.search().tree().metaDataEncodingFlow();
         REQUIRE(flow);
         CHECK(flow->exact);
         CHECK_FALSE(flow->direct);
-        CHECK(std::abs(flow->codelength(oneModule(200)) - (isShort ? 7.576081184880 : 7.634825614410)) < margin);
-        CHECK(std::abs(flow->codelength(cliqueModules(200, 5)) - (isShort ? 4.506046220348 : 8.026014225646)) < margin);
-        CHECK(std::abs(flow->codelength(classModules(200, 5, 3)) - (isShort ? 7.467338496740 : 6.351953280536)) < margin);
-        CHECK(std::abs(flow->codelength(cliqueClassModules(200, 5, 3)) - (isShort ? 5.457339032679 : 7.773485588661)) < margin);
+        CHECK(std::abs(MetaDataEncodingMapEquation::codelength(*flow, oneModule(200)) - (isShort ? 7.576081184880 : 7.634825614410)) < margin);
+        CHECK(std::abs(MetaDataEncodingMapEquation::codelength(*flow, cliqueModules(200, 5)) - (isShort ? 4.506046220348 : 8.026014225646)) < margin);
+        CHECK(std::abs(MetaDataEncodingMapEquation::codelength(*flow, classModules(200, 5, 3)) - (isShort ? 7.467338496740 : 6.351953280536)) < margin);
+        CHECK(std::abs(MetaDataEncodingMapEquation::codelength(*flow, cliqueClassModules(200, 5, 3)) - (isShort ? 5.457339032679 : 7.773485588661)) < margin);
       }
     }
   }
@@ -236,7 +240,7 @@ TEST_CASE("Metadata encoding: above the size limit the flows into the cells come
       InfomapWrapper im(defaultFlags(std::string(shortWalks) + limit));
       addRingOfCliques(im, 6, 9, 3);
       im.run();
-      const auto flow = im.metaDataEncodingFlow;
+      const auto flow = im.search().tree().metaDataEncodingFlow();
       REQUIRE(flow);
       const bool withinLimit = std::string(limit).find("53") == std::string::npos;
       CHECK(flow->exact == withinLimit);
@@ -251,7 +255,7 @@ TEST_CASE("Metadata encoding: above the size limit the flows into the cells come
       InfomapWrapper im(defaultFlags(std::string(flags) + sweeps));
       addRingOfCliques(im, 6, 9, 3);
       im.run();
-      const auto flow = im.metaDataEncodingFlow;
+      const auto flow = im.search().tree().metaDataEncodingFlow();
       REQUIRE(flow);
       CHECK(flow->numCells == 18);
       CHECK(flow->maxRowSumError < 1e-9);
@@ -262,7 +266,7 @@ TEST_CASE("Metadata encoding: above the size limit the flows into the cells come
         CHECK(flow->exitFlow[node] == doctest::Approx(flow->visitRate[node]).epsilon(1e-10));
       }
       CHECK(sumCoded == doctest::Approx(1.0).epsilon(1e-10));
-      checkApproxCodelength(im.codelength(), flow->codelength(foundModules(im)), 1e-9);
+      checkApproxCodelength(im.codelength(), MetaDataEncodingMapEquation::codelength(*flow, foundModules(im)), 1e-9);
     }
   }
   SUBCASE("codelengths of given partitions")
@@ -272,22 +276,22 @@ TEST_CASE("Metadata encoding: above the size limit the flows into the cells come
     InfomapWrapper longRun(defaultFlags(std::string(longWalks) + sweeps));
     addRingOfCliques(longRun, 6, 9, 3);
     longRun.run();
-    const auto longFlow = longRun.metaDataEncodingFlow;
+    const auto longFlow = longRun.search().tree().metaDataEncodingFlow();
     REQUIRE(longFlow);
-    CHECK(std::abs(longFlow->codelength(oneModule(54)) - 5.752873769231) < 0.02);
-    CHECK(std::abs(longFlow->codelength(cliqueModules(54, 9)) - 5.603949216605) < 0.02);
-    CHECK(std::abs(longFlow->codelength(classModules(54, 9, 3)) - 4.374947124440) < 0.02);
-    CHECK(std::abs(longFlow->codelength(longFlow->nodeCell) - 4.817378775071) < 0.02);
+    CHECK(std::abs(MetaDataEncodingMapEquation::codelength(*longFlow, oneModule(54)) - 5.752873769231) < 0.02);
+    CHECK(std::abs(MetaDataEncodingMapEquation::codelength(*longFlow, cliqueModules(54, 9)) - 5.603949216605) < 0.02);
+    CHECK(std::abs(MetaDataEncodingMapEquation::codelength(*longFlow, classModules(54, 9, 3)) - 4.374947124440) < 0.02);
+    CHECK(std::abs(MetaDataEncodingMapEquation::codelength(*longFlow, longFlow->nodeCell) - 4.817378775071) < 0.02);
 
     InfomapWrapper shortRun(defaultFlags(std::string(shortWalks) + sweeps));
     addRingOfCliques(shortRun, 8, 6, 3);
     shortRun.run();
-    const auto shortFlow = shortRun.metaDataEncodingFlow;
+    const auto shortFlow = shortRun.search().tree().metaDataEncodingFlow();
     REQUIRE(shortFlow);
-    CHECK(std::abs(shortFlow->codelength(oneModule(48)) - 5.577004671363) < 0.001);
-    CHECK(std::abs(shortFlow->codelength(cliqueModules(48, 6)) - 3.782973098717) < 0.001);
-    CHECK(std::abs(shortFlow->codelength(classModules(48, 6, 3)) - 5.250591403758) < 0.001);
-    CHECK(std::abs(shortFlow->codelength(shortFlow->nodeCell) - 3.915377196179) < 0.001);
+    CHECK(std::abs(MetaDataEncodingMapEquation::codelength(*shortFlow, oneModule(48)) - 5.577004671363) < 0.001);
+    CHECK(std::abs(MetaDataEncodingMapEquation::codelength(*shortFlow, cliqueModules(48, 6)) - 3.782973098717) < 0.001);
+    CHECK(std::abs(MetaDataEncodingMapEquation::codelength(*shortFlow, classModules(48, 6, 3)) - 5.250591403758) < 0.001);
+    CHECK(std::abs(MetaDataEncodingMapEquation::codelength(*shortFlow, shortFlow->nodeCell) - 3.915377196179) < 0.001);
   }
 }
 
@@ -300,11 +304,11 @@ TEST_CASE("Metadata encoding: the search tracks the codelength of the partition 
       InfomapWrapper im(defaultFlags(std::string(flags) + searchFlags));
       addRingOfCliques(im, 6, 9, 3);
       im.run();
-      const auto flow = im.metaDataEncodingFlow;
+      const auto flow = im.search().tree().metaDataEncodingFlow();
       REQUIRE(flow);
-      checkApproxCodelength(im.codelength(), flow->codelength(foundModules(im)), 1e-9);
+      checkApproxCodelength(im.codelength(), MetaDataEncodingMapEquation::codelength(*flow, foundModules(im)), 1e-9);
       // Never worse than all nodes in one module
-      CHECK(im.codelength() <= flow->codelength(oneModule(54)) + 1e-9);
+      CHECK(im.codelength() <= MetaDataEncodingMapEquation::codelength(*flow, oneModule(54)) + 1e-9);
     }
   }
 }
@@ -316,9 +320,9 @@ TEST_CASE("Metadata encoding: class moves gather a class that node and module mo
   InfomapWrapper withMoves(defaultFlags(longWalks));
   addRingOfCliques(withMoves, 6, 9, 3);
   withMoves.run();
-  const auto flow = withMoves.metaDataEncodingFlow;
+  const auto flow = withMoves.search().tree().metaDataEncodingFlow();
   REQUIRE(flow);
-  CHECK(withMoves.codelength() <= flow->codelength(classModules(54, 9, 3)) + 1e-9);
+  CHECK(withMoves.codelength() <= MetaDataEncodingMapEquation::codelength(*flow, classModules(54, 9, 3)) + 1e-9);
 
   InfomapWrapper withoutMoves(defaultFlags(std::string(longWalks) + " --meta-data-encoding-no-class-moves"));
   addRingOfCliques(withoutMoves, 6, 9, 3);
@@ -331,9 +335,9 @@ TEST_CASE("Metadata encoding: the search finds the cliques when every step is co
   InfomapWrapper im(defaultFlags(shortWalks));
   addRingOfCliques(im, 8, 6, 3);
   im.run();
-  const auto flow = im.metaDataEncodingFlow;
+  const auto flow = im.search().tree().metaDataEncodingFlow();
   REQUIRE(flow);
-  CHECK(im.codelength() <= flow->codelength(cliqueModules(48, 6)) + 1e-9);
+  CHECK(im.codelength() <= MetaDataEncodingMapEquation::codelength(*flow, cliqueModules(48, 6)) + 1e-9);
 }
 
 TEST_CASE("Metadata encoding: a search from a given partition does not end above it [fast][core][meta-data-encoding]")
@@ -341,9 +345,9 @@ TEST_CASE("Metadata encoding: a search from a given partition does not end above
   InfomapWrapper reference(defaultFlags(longWalks));
   addRingOfCliques(reference, 6, 9, 3);
   reference.run();
-  const auto flow = reference.metaDataEncodingFlow;
+  const auto flow = reference.search().tree().metaDataEncodingFlow();
   REQUIRE(flow);
-  const double cliqueCodelength = flow->codelength(cliqueModules(54, 9));
+  const double cliqueCodelength = MetaDataEncodingMapEquation::codelength(*flow, cliqueModules(54, 9));
 
   InfomapWrapper im(defaultFlags(longWalks));
   addRingOfCliques(im, 6, 9, 3);
@@ -353,8 +357,8 @@ TEST_CASE("Metadata encoding: a search from a given partition does not end above
   setInitialPartition(im, start);
   im.run();
   CHECK(im.codelength() <= cliqueCodelength + 1e-9);
-  REQUIRE(im.metaDataEncodingFlow);
-  checkApproxCodelength(im.codelength(), im.metaDataEncodingFlow->codelength(foundModules(im)), 1e-9);
+  REQUIRE(im.search().tree().metaDataEncodingFlow());
+  checkApproxCodelength(im.codelength(), MetaDataEncodingMapEquation::codelength(*im.search().tree().metaDataEncodingFlow(), foundModules(im)), 1e-9);
 }
 
 TEST_CASE("Metadata encoding: with one class the coded flow is the flow of the plain walk [fast][core][meta-data-encoding]")
@@ -364,7 +368,7 @@ TEST_CASE("Metadata encoding: with one class the coded flow is the flow of the p
   InfomapWrapper im(defaultFlags("--meta-data-encoding"));
   addRingOfCliques(im, 6, 9, 1);
   im.run();
-  const auto flow = im.metaDataEncodingFlow;
+  const auto flow = im.search().tree().metaDataEncodingFlow();
   REQUIRE(flow);
   CHECK(flow->numClasses == 1);
   for (unsigned int node = 0; node < flow->numNodes; ++node)
@@ -393,7 +397,7 @@ TEST_CASE("Metadata encoding: weighted links and nodes without a class are coded
       im.addMetaData(node, static_cast<int>(node % 2));
   }
   im.run();
-  const auto flow = im.metaDataEncodingFlow;
+  const auto flow = im.search().tree().metaDataEncodingFlow();
   REQUIRE(flow);
   CHECK(flow->numClasses == 3);
   CHECK(flow->maxRowSumError < 1e-9);
@@ -401,7 +405,7 @@ TEST_CASE("Metadata encoding: weighted links and nodes without a class are coded
   for (unsigned int node = 0; node < flow->numNodes; ++node)
     sumCoded += flow->codedFlow[node];
   CHECK(sumCoded == doctest::Approx(1.0).epsilon(1e-10));
-  checkApproxCodelength(im.codelength(), flow->codelength(foundModules(im)), 1e-9);
+  checkApproxCodelength(im.codelength(), MetaDataEncodingMapEquation::codelength(*flow, foundModules(im)), 1e-9);
 }
 
 } // namespace test

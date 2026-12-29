@@ -10,6 +10,7 @@ and the run still ends in one module when that is shorter.
 from __future__ import annotations
 
 import numpy as np
+import pytest
 from infomap import Infomap
 
 SEEDS = (1, 2, 3, 4)
@@ -63,4 +64,5 @@ def test_network_without_groups_still_ends_in_one_module():
     for seed in SEEDS[:2]:
         im = run(links, seed)
         assert im.num_top_modules == 1
-        assert im.codelength == im.one_level_codelength
+        # The search can reach one module by itself, with the rounding of its moves
+        assert im.codelength == pytest.approx(im.one_level_codelength, abs=1e-10)

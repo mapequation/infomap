@@ -71,6 +71,29 @@ def test_skip_adjust_bipartite_flow_still_runs(example_network_path):
     assert result.codelength == pytest.approx(0.2776646519)
 
 
+def test_bipartite_map_equation_reaches_the_engine(example_network_path):
+    def codelength(**options):
+        net = infomap.Network.from_file(str(example_network_path("bipartite.net")))
+        return net.run(two_level=True, seed=7, **options).codelength
+
+    without_memory = codelength(skip_adjust_bipartite_flow=True)
+    # Full memory of the node types; the codelength of Bloecker's own implementation
+    assert codelength(bipartite_map_equation=True) == pytest.approx(0.5853569596)
+    for rate, expected in (
+        (0.0, 0.5853569596),
+        (0.25, 1.592192068),
+        (0.5, without_memory),
+    ):
+        assert codelength(
+            bipartite_map_equation=True, node_type_flipping_rate=rate
+        ) == pytest.approx(expected)
+    # The rate does nothing on its own
+    assert codelength(node_type_flipping_rate=0.25) == codelength()
+
+    with pytest.raises(infomap.InfomapError, match="requires undirected flow"):
+        codelength(bipartite_map_equation=True, directed=True)
+
+
 def test_bipartite_flow_adjustment_leaves_no_negative_enter_flow(example_network_path):
     # The adjustment that moves flow off the feature nodes left their teleport flow and
     # weight behind, and the self-teleportation removed from enter/exit flow then ran past
@@ -86,7 +109,7 @@ def test_bipartite_flow_adjustment_leaves_no_negative_enter_flow(example_network
     result = net.run(regularized=True, two_level=True, seed=7, num_trials=1)
 
     leaves = [node for node in result.tree() if node.is_leaf]
-    assert all(node.data.enterFlow > 0 and node.data.exitFlow > 0 for node in leaves)
+    assert all(node.data.enter_flow > 0 and node.data.exit_flow > 0 for node in leaves)
     assert result.codelength == pytest.approx(1.584861701)
 
 
@@ -131,8 +154,8 @@ def test_bipartite_uneven_regularized_yields_a_codelength(network_fixture_path, 
     assert result.codelength > 0.0
     assert result.codelength <= result.one_level_codelength + 1e-12
     for node in result.tree():
-        assert node.data.enterFlow > -1e-12
-        assert node.data.exitFlow > -1e-12
+        assert node.data.enter_flow > -1e-12
+        assert node.data.exit_flow > -1e-12
 
 
 def test_flow_convergence_is_visible_on_the_result():

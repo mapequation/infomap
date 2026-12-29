@@ -164,6 +164,8 @@ def _no_effect(messages: list[str]) -> set[str]:
         ({"multilayer_relax_by_jsd": True}, {"multilayer-relax-by-jsd"}),
         ({"multilayer_relax_to_self": True}, {"multilayer-relax-to-self"}),
         ({"assign_to_neighbouring_module": True}, {"assign-to-neighbouring-module"}),
+        ({"bipartite_map_equation": True}, {"bipartite-map-equation"}),
+        ({"node_type_flipping_rate": 0.1}, {"node-type-flipping-rate"}),
         ({"meta_data_rate": 2.0}, {"meta-data-rate"}),
         ({"meta_data_unweighted": True}, {"meta-data-unweighted"}),
         ({"entropy_correction_strength": 2.0}, {"entropy-correction-strength"}),
@@ -212,6 +214,16 @@ def test_relax_rate_warns_when_the_input_gives_the_links_between_layers(
     _run_layers(inter=True, multilayer_relax_rate=0.3, multilayer_relax_to_self=True)
 
     assert _no_effect(engine_messages) == {"multilayer-relax-rate"}
+
+
+def test_relax_to_self_warns_when_the_input_gives_all_links(engine_messages):
+    im = Infomap(num_trials=1, directed=True, multilayer_relax_to_self=True)
+    im.add_multilayer_link((1, 1), (1, 2))
+    im.add_multilayer_link((1, 2), (2, 2))
+    im.add_multilayer_link((2, 2), (1, 1))
+    im.run()
+
+    assert _no_effect(engine_messages) == {"multilayer-relax-to-self"}
 
 
 def test_relax_options_warn_on_a_single_layer(engine_messages):

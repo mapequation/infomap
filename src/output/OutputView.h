@@ -1,0 +1,100 @@
+/*******************************************************************************
+ Infomap software package for multi-level network clustering
+ Copyright (c) 2013, 2014 Daniel Edler, Anton Holmgren, Martin Rosvall
+
+ This file is part of the Infomap software package.
+ See file LICENSE_GPLv3.txt for full license details.
+ For more information, see <http://www.mapequation.org>
+ ******************************************************************************/
+
+#ifndef OUTPUT_VIEW_H_
+#define OUTPUT_VIEW_H_
+
+#include "OutputModuleLinks.h"
+#include "PartitionResult.h"
+
+#include <cstdint>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace infomap {
+
+class InfoNode;
+
+enum class OutputLeafPolicy : std::uint8_t {
+  //! Honour --hide-bipartite-nodes.
+  HideBipartite,
+  //! Keep the feature nodes whatever the option says, for a file that refers to them
+  KeepBipartite
+};
+
+struct OutputLeafRow {
+  const InfoNode& node;
+  std::vector<unsigned int> path;
+  unsigned int moduleId = 0;
+  double modularCentrality = 0.0;
+  unsigned int stateId = 0;
+  unsigned int physicalId = 0;
+  unsigned int layerId = 0;
+  double flow = 0.0;
+  std::string name;
+};
+
+struct OutputTreeRow {
+  const InfoNode& node;
+  unsigned int depth = 0;
+  unsigned int stateId = 0;
+  unsigned int physicalId = 0;
+  double flow = 0.0;
+};
+
+struct OutputModuleRow {
+  std::vector<unsigned int> path; // From the root, which has an empty one
+  double enterFlow = 0.0;
+  double exitFlow = 0.0;
+  unsigned int numChildren = 0;
+  double codelength = 0.0;
+  const OutputModuleLinkFlows& links;
+};
+
+class OutputView {
+public:
+  using LeafCallback = std::function<void(const OutputLeafRow&)>;
+  using TreeCallback = std::function<void(const OutputTreeRow&)>;
+  using ModuleCallback = std::function<void(const OutputModuleRow&)>;
+
+  OutputView(const PartitionResult& result, bool states) : m_result(result), m_states(states) {}
+
+  bool isHigherOrderPhysicalLevel() const;
+  bool isMultilayer() const;
+  bool hasMetaData() const;
+  const char* nodeIdHeaderName() const;
+  unsigned int leafId(const OutputLeafRow& row) const;
+  unsigned int leafId(const OutputTreeRow& row) const;
+
+  void forEachLeaf(int moduleIndexLevel, OutputLeafPolicy filter, const LeafCallback& callback);
+  // The module ids of each leaf on the levels 1 to numModuleLevels, leaf by leaf in the
+  // order of forEachLeaf.
+  std::vector<unsigned int> multilevelModules(unsigned int numModuleLevels, OutputLeafPolicy filter);
+  void forEachTreeNode(const TreeCallback& callback);
+  // OutputModuleRow::links is valid only for the duration of the callback.
+  void forEachModule(const ModuleCallback& callback);
+
+  OutputModuleLinks moduleLinks() const { return aggregateModuleLinks(m_result, isHigherOrderPhysicalLevel()); }
+
+private:
+  bool shouldIncludeLeaf(const InfoNode& node, OutputLeafPolicy filter) const;
+  OutputLeafRow leafRow(const InfoNode& node,
+                        const std::vector<unsigned int>& path,
+                        unsigned int moduleId,
+                        double modularCentrality) const;
+  std::string nodeName(const InfoNode& node) const;
+
+  PartitionResult m_result;
+  bool m_states = false;
+};
+
+} // namespace infomap
+
+#endif // OUTPUT_VIEW_H_

@@ -367,7 +367,7 @@ def test_a_failed_run_can_leave_the_engine_with_another_tree():
 
     _fail_after_the_tree_is_reset(engine)
 
-    assert engine._core.numLevels() == 1
+    assert engine._core.maxTreeDepth() == 1
 
 
 @_failures

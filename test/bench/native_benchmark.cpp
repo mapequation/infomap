@@ -7,6 +7,7 @@
 
 #include <cstdlib>
 #include <cstring>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 #include <string>
@@ -23,7 +24,17 @@ using Json = nlohmann::ordered_json;
 
 unsigned long long peakRssBytes()
 {
-#if defined(__unix__) || defined(__APPLE__)
+#if defined(__linux__)
+  // Not ru_maxrss, which starts from the peak of the process that started this one. That is the script
+  // that generated the networks, and it can need more memory than the benchmark itself.
+  std::ifstream status("/proc/self/status");
+  const std::string field = "VmHWM:";
+  for (std::string line; std::getline(status, line);) {
+    if (line.compare(0, field.size(), field) == 0)
+      return std::stoull(line.substr(field.size())) * 1024ULL;
+  }
+  return 0;
+#elif defined(__unix__) || defined(__APPLE__)
   struct rusage usage {};
   if (getrusage(RUSAGE_SELF, &usage) != 0) {
     return 0;

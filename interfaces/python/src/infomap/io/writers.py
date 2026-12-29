@@ -12,8 +12,8 @@ Three hosts share these mixins:
 - :class:`~infomap.Infomap` keeps the full historical set through 2.x.
 
 Each host provides ``_writer_core()`` returning the engine core to write
-from; the default resolves ``self._core`` (Infomap, Network), and ``Result``
-overrides it with its stale-guard.
+from: ``self._core`` for ``Infomap`` and ``Network``, and for ``Result`` the one
+of its run, with its stale-guard.
 
 Filenames follow the package-wide file-path contract: ``str | os.PathLike``,
 decoded with ``os.fsdecode`` -- the same conversion the file readers use, so
@@ -37,13 +37,9 @@ class _WritersBase:
     # without __slots__ would silently add a __dict__ to every Result.
     __slots__ = ()
 
-    # Attribute provided by the composing host. Declared under TYPE_CHECKING
-    # so pyright resolves the mixin accesses without affecting runtime.
-    if TYPE_CHECKING:
-        _core: Core
-
     def _writer_core(self) -> Core:
-        return self._core
+        """The engine to write from, which the host provides."""
+        raise NotImplementedError
 
 
 class _ResultWritersMixin(_WritersBase):
@@ -308,7 +304,7 @@ class _NetworkWritersMixin(_WritersBase):
         """
         core = self._writer_core()
         with _translate_engine_errors():
-            core.network().writeStateNetwork(os.fsdecode(filename))
+            core.writeStateNetwork(os.fsdecode(filename))
 
     def write_pajek(self, filename: str | os.PathLike[str], flow: bool = False) -> None:
         """Write network to a Pajek file.
@@ -327,7 +323,7 @@ class _NetworkWritersMixin(_WritersBase):
         """
         core = self._writer_core()
         with _translate_engine_errors():
-            core.network().writePajekNetwork(os.fsdecode(filename), flow)
+            core.writePajekNetwork(os.fsdecode(filename), flow)
 
 
 class _InfomapWritersMixin(_ResultWritersMixin, _NetworkWritersMixin):

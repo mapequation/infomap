@@ -1,5 +1,10 @@
 #include "TestUtils.h"
-#include "io/Config.h"
+#include "config/Config.h"
+#include "utils/InfomapError.h"
+
+#include <memory>
+#include <string>
+#include <vector>
 
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
 
@@ -50,7 +55,12 @@ TEST_CASE("Lossy: rejects unsupported input detected after parsing [fast][core][
   // haveMemory() afterwards, so the optimizer dispatch must re-validate.
   InfomapWrapper im(defaultFlags("--lossy"));
   im.readInputData(networkFixturePath("states.net"));
-  CHECK_THROWS_AS(im.run(), std::runtime_error);
+  try {
+    im.run();
+    FAIL("a run that should be refused went through");
+  } catch (const InfomapError& e) {
+    CHECK(e.code() == ExitCode::InvalidArguments);
+  }
 }
 
 TEST_CASE("Lossy: the undirected-flow guard is reachable from the input, not only from a flag [fast][core][lossy][config]")
@@ -76,11 +86,11 @@ TEST_CASE("Lossy: the undirected-flow guard is reachable from the input, not onl
 
   SUBCASE("multilayer expansion whose state map is identity")
   {
-    // Expansion marks the network as directed input, and configureNetworkMode() then
+    // Expansion marks the network as directed input, and classifyNetwork() then
     // switches the flow model. Ordinary multilayer input throws one clause earlier,
     // because expansion gives state ids that differ from the physical ids; this fixture's
-    // coincide, so haveMemoryInput() stays false, neither setStateInput() nor
-    // setMultilayerInput() runs, and the flow-model clause is the only one left.
+    // coincide, so haveMemoryInput() stays false, the settings say neither state nor
+    // multilayer input, and the flow-model clause is the only one left.
     InfomapWrapper im(defaultFlags("--lossy"));
     im.readInputData(networkFixturePath("intra_identity_states.net"));
     CHECK(messageOf([&] { im.run(); }) == "--lossy requires undirected flow");
@@ -103,7 +113,7 @@ TEST_CASE("Lossy: the undirected-flow guard is reachable from the input, not onl
 
   SUBCASE("embedder calling setDirected on a live instance")
   {
-    // InfomapConfig::setDirected writes flowModel too, and adaptDefaults ran once while
+    // InfomapBase::setDirected writes flowModel too, and adaptDefaults ran once while
     // the flag string was parsed and never runs again, so the parse-time clause cannot
     // see this. The next initOptimizer() -- here from run() via initNetwork() -- catches
     // it instead.
@@ -120,7 +130,7 @@ TEST_CASE("Lossy: the undirected-flow guard is reachable from the input, not onl
     // it.
     InfomapWrapper im(defaultFlags("--lossy"));
     im.readInputData(networkFixturePath("twotriangles_flow.net"));
-    im.setFlowModel(FlowModel::directed);
+    im.getConfig().setFlowModel(FlowModel::directed);
     CHECK(messageOf([&] { im.run(); }) == "--lossy requires undirected flow");
   }
 
@@ -131,7 +141,7 @@ TEST_CASE("Lossy: the undirected-flow guard is reachable from the input, not onl
     // because it tested the flow, not the coding (#1354).
     InfomapWrapper im(defaultFlags("--lossy"));
     im.readInputData(networkFixturePath("twotriangles_flow.net"));
-    im.setFlowModel(FlowModel::undirdir);
+    im.getConfig().setFlowModel(FlowModel::undirdir);
     CHECK(messageOf([&] { im.run(); }) == "--lossy requires undirected flow");
   }
 }
@@ -139,7 +149,7 @@ TEST_CASE("Lossy: the undirected-flow guard is reachable from the input, not onl
 TEST_CASE("Lossy: input constraints are owned by the optimizer dispatch, not by adaptDefaults [fast][core][lossy][config]")
 {
   // #1004: adaptDefaults used to reject stateInput/multilayerInput/additionalInput, which
-  // no CLI option can set at parse time -- configureNetworkMode() writes the first two
+  // no CLI option can set at parse time -- classifyNetwork() writes the first two
   // when the network is read, and additionalInput is library-only. The check was
   // therefore only reachable by a library caller mutating the struct, and even there the
   // same rejection arrives one stage later from initOptimizer(). The second CHECK of each
@@ -231,6 +241,20 @@ TEST_CASE("Lossy: direct optimization at lambda 2 finds cliques standard and cha
   CHECK(im.getLossyDistortion() == doctest::Approx(0.15384615384615385).epsilon(1e-9));
 }
 
+// The bound that turns down a move without pricing it was too high for a move to a module that
+// rounding had left a flow just below zero. Builds with INFOMAP_CHECK_INVARIANTS throw on that,
+// and the sanitizers on the division by a flow of zero.
+TEST_CASE("Lossy: no move costs less than its lower bound [fast][core][lossy]")
+{
+  // Which modules are left with such a flow depends on the order of the moves
+  for (unsigned int seed = 1; seed <= 10; ++seed) {
+    CAPTURE(seed);
+    InfomapWrapper im("--num-trials 5 --silent --lossy --lambda 0.5 --seed " + std::to_string(seed));
+    im.readInputData(networkFixturePath("unbalanced_hierarchy.net"));
+    CHECK_NOTHROW(im.run());
+  }
+}
+
 TEST_CASE("Lossy: a noise module forms from nodes that share no links [fast][core][lossy]")
 {
   // Each background node links to one node in each clique and to no other background
@@ -245,6 +269,47 @@ TEST_CASE("Lossy: a noise module forms from nodes that share no links [fast][cor
 
   checkCanonicalPartition(im, { { 1, 2, 3, 4, 5, 6, 7, 8 }, { 9, 10, 11, 12, 13, 14, 15, 16 }, { 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32 } });
   CHECK(im.codelength() == doctest::Approx(4.411311162911786).epsilon(1e-9));
+}
+
+TEST_CASE("Lossy: coarse-tune takes communities out of a noise module [fast][core][lossy]")
+{
+  // The start is the near-collapse partition the noise seeding reaches at lambda 2 on this
+  // planted-noise LFR network: one noise module holding 1188 of the 1200 nodes, most of
+  // the communities included. A lossy sub-search keeps a noise module whole, so coarse-tune
+  // had nothing to move out of it and every run stayed at J 7.6467. Split with the
+  // standard map equation, the communities come out as sub-modules and the runs reach
+  // J 7.523-7.525.
+  const std::string start = " --cluster-data " + clusterFixturePath("lossy_lfr_planted_noise_collapse.clu");
+
+  InfomapWrapper scored(defaultFlags("--lossy --lambda 2 --no-infomap" + start));
+  scored.readInputData(networkFixturePath("lossy_lfr_planted_noise.net"));
+  scored.run();
+  REQUIRE(scored.noiseTopModules().size() == 1);
+  REQUIRE(scored.codelength() == doctest::Approx(7.646743219).epsilon(1e-9));
+
+  for (const auto* seed : { "1", "2", "3", "123" }) {
+    CAPTURE(seed);
+    InfomapWrapper im("--silent --num-trials 1 --lossy --lambda 2 --seed " + std::string(seed) + start);
+    im.readInputData(networkFixturePath("lossy_lfr_planted_noise.net"));
+    im.run();
+    CHECK(im.codelength() < 7.53);
+  }
+}
+
+// The lossy objective has no term for the number of modules, and the option is ignored with a
+// warning. A search that held back for it kept a partition longer than one module.
+TEST_CASE("Lossy: --preferred-number-of-modules leaves the search alone [fast][core][lossy]")
+{
+  const auto run = [](const std::string& flags) {
+    auto im = std::make_unique<InfomapWrapper>(defaultFlags("--lossy " + flags));
+    im->readInputData(networkFixturePath("unbalanced_hierarchy.net"));
+    im->run();
+    return im;
+  };
+  const auto without = run("");
+  const auto with = run("--preferred-number-of-modules 2");
+  CHECK(with->codelength() == without->codelength());
+  CHECK(with->getModules() == without->getModules());
 }
 
 TEST_CASE("Lossy: lambda -> 0 lumps everything into one noise module [fast][core][lossy]")
@@ -267,7 +332,7 @@ TEST_CASE("Lossy: reported codelength equals rate plus lambda times distortion [
     InfomapWrapper im(defaultFlags(lambdaFlag));
     im.readInputData(networkFixturePath("lossy_benchmark.net"));
     im.run();
-    const double lambda = im.lossyLambda;
+    const double lambda = im.getConfig().lossyLambda;
     CHECK(im.codelength() == doctest::Approx(im.getLossyRate() + lambda * im.getLossyDistortion()).epsilon(1e-9));
   }
 }
@@ -297,7 +362,7 @@ TEST_CASE("Lossy: tree output header reports lambda, rate and distortion [fast][
   im.readInputData(networkFixturePath("lossy_benchmark.net"));
   im.run();
 
-  const std::string treePath = "/tmp/infomap_lossy_header_test.tree";
+  const std::string treePath = tempFilePath("infomap_lossy_header_test.tree");
   std::remove(treePath.c_str());
   im.writeTree(treePath);
   const auto content = readTextFile(treePath);
@@ -326,6 +391,26 @@ TEST_CASE("Lossy: reciprocal link listing gives identical results to single list
   CHECK(reciprocal.getLossyDistortion() == doctest::Approx(single.getLossyDistortion()).epsilon(1e-9));
   CHECK(reciprocal.getReferenceOneLevelCodelength() == doctest::Approx(single.getReferenceOneLevelCodelength()).epsilon(1e-9));
   CHECK(canonicalPartition(reciprocal.getModules(1, false)) == canonicalPartition(single.getModules(1, false)));
+}
+
+TEST_CASE("Lossy: the codelength does not depend on where the nodes lie in memory [fast][core][lossy]")
+{
+  // Weights that are not exact in binary, so the order of a sum shows in its last digits.
+  // The instances stay alive to give each one other addresses for its nodes.
+  constexpr unsigned int numNodes = 60;
+  std::vector<std::unique_ptr<InfomapWrapper>> instances;
+  for (int i = 0; i < 20; ++i) {
+    instances.push_back(std::make_unique<InfomapWrapper>(defaultFlags("--lossy --lambda 3")));
+    auto& im = *instances.back();
+    for (unsigned int node = 0; node < numNodes; ++node) {
+      im.addLink(node, (node + 1) % numNodes, 0.7);
+      im.addLink(node, (node + 2) % numNodes, 0.3);
+      im.addLink(node, (node + 3) % numNodes, 0.1);
+    }
+    im.run();
+    CHECK(im.codelength() == instances.front()->codelength());
+    CHECK(im.getModules() == instances.front()->getModules());
+  }
 }
 
 TEST_CASE("Lossy: reported one-level reference is the lambda-independent lossless L1 [fast][core][lossy]")

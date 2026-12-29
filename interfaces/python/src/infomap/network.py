@@ -1,8 +1,9 @@
 """First-class network input builder.
 
 :class:`Network` unifies the two former internal builders
-(``_NetworkBuilder`` + ``_MultilayerBuilder``) into one public class. It owns a
-:class:`infomap._core.Core` handle and exposes the core building verbs:
+(``_NetworkBuilder`` + ``_MultilayerBuilder``) into one public class. It builds
+on the engine's network (:class:`infomap._core.NetworkInput`), without an engine
+around it until it is run, and exposes the core building verbs:
 single-layer nodes/links, state nodes, names, the three multilayer link
 families, metadata, the bipartite start id, file reading, and node/link counts.
 
@@ -11,12 +12,12 @@ options-configured ``Core`` (shared instance) and delegates its building verbs
 to it, so ``im.add_link(...)`` keeps working unchanged.
 
 Mutators return ``self`` for fluent chaining. Bulk inputs route straight to the
-C++ bulk constructors through ``Core`` (list -> ``addLinks``, numpy ->
+C++ bulk constructors (list -> ``addLinks``, numpy ->
 ``addLinksFromNumpy2D``, and the multilayer equivalents) -- no per-element Python
 loop is introduced.
 
 A :class:`Network` can be run directly via :func:`infomap.run` (or
-:meth:`Network.run`): the ``Network`` owns its ``Core`` and provides the minimal
+:meth:`Network.run`): it then makes a ``Core`` for its network, and provides the minimal
 engine contract a :class:`infomap.result.Result` needs -- a mutable
 ``_generation`` token bumped on every run, its ``_core`` handle, and a weak
 reference to the latest ``Result`` -- so the same
@@ -30,7 +31,13 @@ import os
 import warnings
 from typing import TYPE_CHECKING, Any
 
-from ._core import Core, _with_inferred_flow_model, _with_owner, apply_initial_partition
+from ._core import (
+    SILENT_ARGS,
+    Core,
+    NetworkInput,
+    _with_inferred_flow_model,
+    apply_initial_partition,
+)
 from ._logging import engine_log_routing as _engine_log_routing
 from ._logging import is_routed as _is_log_routed
 from ._network_input import add_bulk_links as _add_bulk_links
@@ -106,10 +113,10 @@ class Network(_NetworkWritersMixin):
     Parameters
     ----------
     core : optional
-        Internal engine handle to build onto. If ``None``, a default silent,
-        no-file-output ``Core`` is created and owned by this ``Network``. When
-        composed by :class:`infomap.Infomap`, the shared, options-configured
-        ``Core`` is passed in.
+        Internal engine handle to build onto. If ``None``, the ``Network`` has
+        a network of its own, and a default silent, no-file-output ``Core`` for
+        it from the first run. When composed by :class:`infomap.Infomap`, the
+        shared, options-configured ``Core`` is passed in.
     """
 
     #: ``{internal_id: label}`` mapping populated by the graph-library
@@ -119,9 +126,8 @@ class Network(_NetworkWritersMixin):
     node_id_to_label: dict[int, Any]
 
     def __init__(self, core: Core | None = None) -> None:
-        if core is None:
-            core = Core("--silent --no-file-output")
-        self._core = core
+        self._engine = core
+        self._input = NetworkInput(core)
         # Always present so attribute access never raises; the graph-library
         # constructors replace it with the id->label mapping they build.
         self.node_id_to_label = {}
@@ -139,6 +145,19 @@ class Network(_NetworkWritersMixin):
         # enable_log() -- would otherwise repeat the advisory on every call and
         # train the user to ignore it, matching the Infomap path's guard.
         self._warned_silent_advisory = False
+        # Option values that the constructed input stands for, used where a run
+        # leaves the option at the engine's default.
+        self._run_defaults: dict[str, Any] = {}
+
+    @property
+    def _core(self) -> Core:
+        """The engine, which a network that nobody has run does not have yet."""
+        if self._engine is None:
+            self._engine = Core(SILENT_ARGS, self._input)
+        return self._engine
+
+    def _writer_core(self) -> Core:
+        return self._core
 
     def __repr__(self) -> str:
         return f"Network(num_nodes={self.num_nodes}, num_links={self.num_links})"
@@ -440,6 +459,82 @@ class Network(_NetworkWritersMixin):
         )
         return net
 
+    @classmethod
+    def from_hyperedges(
+        cls,
+        hyperedges: Any,
+        *,
+        weights: Any = None,
+        lazy: bool = True,
+    ) -> Network:
+        """Build a :class:`Network` from the hyperedges of a hypergraph.
+
+        A hyperedge connects any number of nodes. The hypergraph becomes a
+        multilayer network with one layer per hyperedge, so a node gets one
+        state node per hyperedge it belongs to and can be in several modules.
+        The random walker picks one of its node's hyperedges in proportion to
+        the hyperedge weights, and then a node of that hyperedge in proportion
+        to the node weights.
+
+        Parameters
+        ----------
+        hyperedges : iterable or mapping
+            One collection of nodes per hyperedge, or a mapping from hyperedge
+            to such a collection. Nodes can be integers, strings or other
+            hashable labels. A mapping ``{node: weight}`` in place of a
+            collection gives the nodes weights in that hyperedge; without it
+            they weigh 1.
+        weights : iterable or mapping, optional
+            Hyperedge weights, one per hyperedge in the same order, or a mapping
+            from hyperedge to weight when ``hyperedges`` is a mapping. Default
+            is 1 for all.
+        lazy : bool, optional
+            Whether the walker can pick the node it is at. With ``False`` it
+            never visits the same node twice in a row. Default ``True``.
+
+        Returns
+        -------
+        Network
+            A multilayer network. :attr:`node_id_to_label` holds the
+            ``{internal_id: label}`` mapping, and layer ``i`` is hyperedge
+            number ``i``, counted from 0 in the order given.
+
+        Notes
+        -----
+        The network runs with the options ``directed``, ``to_nodes`` and a
+        ``multilayer_relax_rate`` of 1, which together give this walk. A run can
+        set them to something else, where a value equal to the engine's default
+        counts as not set.
+
+        The links stored are those within the hyperedges, as many as the sum of
+        the squared hyperedge sizes.
+
+        Requires NumPy.
+
+        Examples
+        --------
+        Four papers and their authors. Cai wrote with both groups and is in
+        the module of each:
+
+        >>> import infomap
+        >>> network = infomap.Network.from_hyperedges(
+        ...     [["Ada", "Bo"], ["Ada", "Bo", "Cai"], ["Cai", "Dag", "Eli"], ["Dag", "Eli"]],
+        ...     lazy=False,
+        ... )
+        >>> result = network.run(seed=123, num_trials=5)
+        >>> cai = [node for node in result.nodes(states=True) if node.name == "Cai"]
+        >>> [node.layer_id for node in cai], len({node.module_id for node in cai})
+        ([1, 2], 2)
+        """
+        from .io.hyperedges import add_hyperedges as _add_hyperedges
+
+        net = cls()
+        net.node_id_to_label = _add_hyperedges(
+            net, hyperedges, weights=weights, lazy=lazy
+        )
+        net._run_defaults = {"multilayer_relax_rate": 1.0, "to_nodes": True}
+        return net
+
     # ----------------------------------------
     # Run
     # ----------------------------------------
@@ -497,12 +592,13 @@ class Network(_NetworkWritersMixin):
         ``silent=False``) or pass the input directly to :func:`infomap.run`.
         """
         from ._options import (
+            _OPTION_DEFAULTS,
             Options,
             _construct_args,
             _internal_construction,
             _warn_removed_overrides,
         )
-        from ._run import _warn_inert_output_options
+        from ._run import _warn_inert_output_options, _warn_links_not_left_out
         from .result import build_result, retire_previous_result
 
         if options is None:
@@ -575,12 +671,21 @@ class Network(_NetworkWritersMixin):
 
         # An input adapter may have resolved the flow model from the input
         # itself; render it so it survives this run's argument string.
-        resolved = _with_inferred_flow_model(self._core, resolved)
+        resolved = _with_inferred_flow_model(self._input, resolved)
+        unset = {
+            name: value
+            for name, value in self._run_defaults.items()
+            if getattr(resolved, name) == getattr(_OPTION_DEFAULTS, name)
+        }
+        if unset:
+            with _internal_construction():
+                resolved = resolved.replace(**unset)
 
         # engine_emits stays False: a Network's engine is --silent for its
         # whole lifetime (see the advisory above), so verbosity_level can never
         # take effect here and is correctly flagged inert.
         _warn_inert_output_options(resolved, args, engine_emits=False)
+        _warn_links_not_left_out(resolved, self._core)
 
         rendered_args = _construct_args(args, **resolved.to_kwargs())
         # The run rebuilds the C++ result tree, so the Result of the previous
@@ -624,7 +729,7 @@ class Network(_NetworkWritersMixin):
             If the file cannot be opened or its content cannot be parsed.
         """
         with _engine_log_routing(), _translate_engine_errors(NetworkParseError):
-            self._core.readInputData(os.fsdecode(filename), accumulate)
+            self._input.readInputData(os.fsdecode(filename), accumulate)
         return self
 
     # ----------------------------------------
@@ -648,7 +753,7 @@ class Network(_NetworkWritersMixin):
             ``use_node_weights_as_flow``. A weight read later from a file for
             the same node replaces it.
         """
-        _add_nodes(self._core, [(node_id, name, teleportation_weight)])
+        _add_nodes(self._input, [(node_id, name, teleportation_weight)])
         return self
 
     def add_nodes(self, nodes: Any) -> Network:
@@ -660,7 +765,7 @@ class Network(_NetworkWritersMixin):
             Iterable of tuples on the form
             ``(node_id, [name], [teleportation_weight])``.
         """
-        _add_nodes(self._core, nodes)
+        _add_nodes(self._input, nodes)
         return self
 
     def add_state_node(
@@ -681,7 +786,7 @@ class Network(_NetworkWritersMixin):
         teleportation_weight : float, optional
             State node weight, as the third field of a ``*States`` line.
         """
-        _add_state_nodes(self._core, [(state_id, node_id, name, teleportation_weight)])
+        _add_state_nodes(self._input, [(state_id, node_id, name, teleportation_weight)])
         return self
 
     def add_state_nodes(self, state_nodes: Any) -> Network:
@@ -695,7 +800,7 @@ class Network(_NetworkWritersMixin):
             ``(state_id, node_id, name, teleportation_weight)``, or dict of
             the form ``{state_id: node_id}``.
         """
-        _add_state_nodes(self._core, state_nodes)
+        _add_state_nodes(self._input, state_nodes)
         return self
 
     def set_name(self, node_id: int, name: str | None) -> Network:
@@ -706,7 +811,7 @@ class Network(_NetworkWritersMixin):
         node_id : int
         name : str
         """
-        _set_names(self._core, [(node_id, name)])
+        _set_names(self._input, [(node_id, name)])
         return self
 
     def set_names(self, names: Any) -> Network:
@@ -718,7 +823,7 @@ class Network(_NetworkWritersMixin):
             Iterable of tuples on the form ``(node_id, name)``
             or dict of the form ``{node_id: name}``.
         """
-        _set_names(self._core, names)
+        _set_names(self._input, names)
         return self
 
     # ----------------------------------------
@@ -735,8 +840,8 @@ class Network(_NetworkWritersMixin):
         weight : float, optional
         """
         try:
-            self._core.addLink(source_id, target_id, weight)
-        except TypeError:
+            self._input.addLink(source_id, target_id, weight)
+        except (TypeError, OverflowError):
             explained = _link_type_error(
                 "link", ((source_id,), (target_id,)), (weight,)
             )
@@ -757,8 +862,8 @@ class Network(_NetworkWritersMixin):
         """
         _add_bulk_links(
             links,
-            numpy_method=self._core.addLinksFromNumpy2D,
-            list_method=self._core.addLinks,
+            numpy_method=self._input.addLinksFromNumpy2D,
+            list_method=self._input.addLinks,
             name="link",
             valid_columns=(2, 3),
             column_description="(source_id, target_id, [weight])",
@@ -777,7 +882,7 @@ class Network(_NetworkWritersMixin):
         source_id : int
         target_id : int
         """
-        self._core.removeLink(source_id, target_id)
+        self._input.removeLink(source_id, target_id)
         return self
 
     def remove_links(self, links: Any) -> Network:
@@ -814,7 +919,7 @@ class Network(_NetworkWritersMixin):
         """
         source_layer_id, source_node_id = source_multilayer_node
         target_layer_id, target_node_id = target_multilayer_node
-        self._core.addMultilayerLink(
+        self._input.addMultilayerLink(
             source_layer_id, source_node_id, target_layer_id, target_node_id, weight
         )
         return self
@@ -833,8 +938,8 @@ class Network(_NetworkWritersMixin):
         """
         _add_bulk_links(
             links,
-            numpy_method=self._core.addMultilayerLinksFromNumpy2D,
-            list_method=self._core.addMultilayerLinks,
+            numpy_method=self._input.addMultilayerLinksFromNumpy2D,
+            list_method=self._input.addMultilayerLinks,
             name="multilayer link",
             valid_columns=(4, 5),
             column_description=(
@@ -863,7 +968,7 @@ class Network(_NetworkWritersMixin):
         target_node_id : int
         weight : float, optional
         """
-        self._core.addMultilayerIntraLink(
+        self._input.addMultilayerIntraLink(
             layer_id, source_node_id, target_node_id, weight
         )
         return self
@@ -911,8 +1016,8 @@ class Network(_NetworkWritersMixin):
         """
         _add_bulk_links(
             links,
-            numpy_method=self._core.addMultilayerIntraLinksFromNumpy2D,
-            list_method=self._core.addMultilayerIntraLinks,
+            numpy_method=self._input.addMultilayerIntraLinksFromNumpy2D,
+            list_method=self._input.addMultilayerIntraLinks,
             name="multilayer intra-link",
             valid_columns=(3, 4),
             column_description="(layer_id, source_node_id, target_node_id, [weight])",
@@ -940,7 +1045,7 @@ class Network(_NetworkWritersMixin):
         target_layer_id : int
         weight : float, optional
         """
-        self._core.addMultilayerInterLink(
+        self._input.addMultilayerInterLink(
             source_layer_id, node_id, target_layer_id, weight
         )
         return self
@@ -957,8 +1062,8 @@ class Network(_NetworkWritersMixin):
         """
         _add_bulk_links(
             links,
-            numpy_method=self._core.addMultilayerInterLinksFromNumpy2D,
-            list_method=self._core.addMultilayerInterLinks,
+            numpy_method=self._input.addMultilayerInterLinksFromNumpy2D,
+            list_method=self._input.addMultilayerInterLinks,
             name="multilayer inter-link",
             valid_columns=(3, 4),
             column_description="(source_layer_id, node_id, target_layer_id, [weight])",
@@ -1001,9 +1106,9 @@ class Network(_NetworkWritersMixin):
         """
         if meta_category is None and hasattr(node_id, "items"):
             for nid, category in node_id.items():
-                self._core.addMetaData(nid, category)
+                self._input.addMetaData(nid, category)
             return self
-        self._core.addMetaData(node_id, meta_category)
+        self._input.addMetaData(node_id, meta_category)
         return self
 
     # ----------------------------------------
@@ -1027,7 +1132,7 @@ class Network(_NetworkWritersMixin):
         is the one place the package itself still goes through the handle;
         #1026 records it.
         """
-        return _with_owner(self._core.network(), self._core)
+        return self._input.network
 
     @property
     def bipartite_start_id(self) -> int:
@@ -1038,11 +1143,11 @@ class Network(_NetworkWritersMixin):
         int
             The node id where the second node type starts.
         """
-        return self._core.network().bipartiteStartId()
+        return self._input.bipartiteStartId()
 
     @bipartite_start_id.setter
     def bipartite_start_id(self, start_id: int) -> None:
-        self._core.setBipartiteStartId(start_id)
+        self._input.setBipartiteStartId(start_id)
 
     def set_bipartite_start_id(self, start_id: int) -> Network:
         """Set the bipartite start id, returning ``self`` for fluent chaining.
@@ -1051,7 +1156,7 @@ class Network(_NetworkWritersMixin):
         bipartite network can be built in a single expression alongside the
         ``add_*`` verbs.
         """
-        self._core.setBipartiteStartId(start_id)
+        self._input.setBipartiteStartId(start_id)
         return self
 
     @property
@@ -1063,7 +1168,7 @@ class Network(_NetworkWritersMixin):
         int
             The number of nodes.
         """
-        return self._core.network().numNodes()
+        return self._input.numNodes()
 
     @property
     def num_links(self) -> int:
@@ -1074,4 +1179,4 @@ class Network(_NetworkWritersMixin):
         int
             The number of links.
         """
-        return self._core.network().numLinks()
+        return self._input.numLinks()

@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,error,"On macOS, runs started from threads that exit, as in a web server, could crash or never end, because of an error in LLVM's OpenMP runtime. They work.",,1754

@@ -1,0 +1,3 @@
+version,flags,changes,description,issue,pr
+unreleased,--no-self-links --weight-threshold,codelength partition,"Links that are added to a network after a run with one of these options are kept, if only that run was given it. They were left out without a word, so the next run was without them.",,1744
+unreleased,--regularized,error,"A layered network can be read into a network or an instance after a run that was given --regularized. It was refused, though the option was for that run only.",,1744

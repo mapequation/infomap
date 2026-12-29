@@ -10,7 +10,6 @@
 #ifndef FLOWDATA_H_
 #define FLOWDATA_H_
 
-#include <ostream>
 #include <utility>
 
 namespace infomap {
@@ -19,6 +18,8 @@ struct FlowData {
   double flow = 0.0;
   double enterFlow = 0.0;
   double exitFlow = 0.0;
+  // For recorded teleportation. BipartiteMapEquation, which has none, keeps how the flow divides
+  // between the sides of the network here.
   double teleportFlow = 0.0;
   double teleportWeight = 0.0;
 
@@ -44,18 +45,10 @@ struct FlowData {
     teleportWeight -= other.teleportWeight;
     return *this;
   }
-
-  friend std::ostream& operator<<(std::ostream& out, const FlowData& data)
-  {
-    return out << "flow: " << data.flow << ", enter: " << data.enterFlow << ", exit: " << data.exitFlow
-               << ", teleWeight: " << data.teleportWeight << ", teleFlow: " << data.teleportFlow;
-  }
 };
 
 struct DeltaFlow {
-  // module and count grouped so the two 4-byte fields pack into one 8-byte slot
   unsigned int module = 0;
-  unsigned int count = 0;
   double deltaExit = 0.0;
   double deltaEnter = 0.0;
 
@@ -76,7 +69,6 @@ struct DeltaFlow {
     module = other.module;
     deltaExit += other.deltaExit;
     deltaEnter += other.deltaEnter;
-    ++count;
     return *this;
   }
 
@@ -85,20 +77,6 @@ struct DeltaFlow {
     module = 0;
     deltaExit = 0.0;
     deltaEnter = 0.0;
-    count = 0;
-  }
-
-  friend void swap(DeltaFlow& first, DeltaFlow& second) noexcept
-  {
-    std::swap(first.module, second.module);
-    std::swap(first.deltaExit, second.deltaExit);
-    std::swap(first.deltaEnter, second.deltaEnter);
-    std::swap(first.count, second.count);
-  }
-
-  friend std::ostream& operator<<(std::ostream& out, const DeltaFlow& data)
-  {
-    return out << "module: " << data.module << ", deltaEnter: " << data.deltaEnter << ", deltaExit: " << data.deltaExit << ", count: " << data.count;
   }
 };
 
@@ -127,18 +105,6 @@ struct MemDeltaFlow : DeltaFlow {
     sumDeltaPlogpPhysFlow = 0.0;
     sumPlogpPhysFlow = 0.0;
   }
-
-  friend void swap(MemDeltaFlow& first, MemDeltaFlow& second) noexcept
-  {
-    swap(static_cast<DeltaFlow&>(first), static_cast<DeltaFlow&>(second));
-    std::swap(first.sumDeltaPlogpPhysFlow, second.sumDeltaPlogpPhysFlow);
-    std::swap(first.sumPlogpPhysFlow, second.sumPlogpPhysFlow);
-  }
-
-  friend std::ostream& operator<<(std::ostream& out, const MemDeltaFlow& data)
-  {
-    return out << "module: " << data.module << ", deltaEnter: " << data.deltaEnter << ", deltaExit: " << data.deltaExit << ", count: " << data.count << ", sumDeltaPlogpPhysFlow: " << data.sumDeltaPlogpPhysFlow << ", sumPlogpPhysFlow: " << data.sumPlogpPhysFlow;
-  }
 };
 
 struct PhysData {
@@ -147,14 +113,8 @@ struct PhysData {
 
   explicit PhysData(unsigned int physNodeIndex, double sumFlowFromM2Node = 0.0)
       : physNodeIndex(physNodeIndex), sumFlowFromM2Node(sumFlowFromM2Node) {}
-
-  friend std::ostream& operator<<(std::ostream& out, const PhysData& data)
-  {
-    return out << "physNodeIndex: " << data.physNodeIndex << ", sumFlowFromM2Node: " << data.sumFlowFromM2Node;
-  }
 };
 
-#ifndef SWIG
 struct LayerTeleFlowData {
   unsigned int layerId = 0;
   unsigned int numNodes = 0;
@@ -185,13 +145,7 @@ struct LayerTeleFlowData {
   {
     return numNodes == 0;
   }
-
-  friend std::ostream& operator<<(std::ostream& out, const LayerTeleFlowData& data)
-  {
-    return out << "{" << data.layerId << "|" << data.numNodes << "|" << data.teleportFlow << "|" << data.teleportWeight << "}";
-  }
 };
-#endif
 
 } // namespace infomap
 

@@ -12,6 +12,7 @@
 
 #include "Stopwatch.h"
 
+#include <algorithm>
 #include <mutex>
 #include <string>
 #include <utility>
@@ -19,17 +20,7 @@
 
 namespace infomap {
 
-struct TrialTimingRecord {
-  unsigned int trial = 0;
-  int thread = 0;
-  unsigned long seed = 0;
-  double timeSec = 0.0;
-  double codelength = 0.0;
-  unsigned int topModules = 0;
-  unsigned int numLevels = 0;
-  bool valid = false;
-};
-
+// The time that each phase of a run takes. Trials that run in parallel can add to the same phase.
 class TimingRegistry {
 public:
   class Scope {
@@ -69,56 +60,18 @@ public:
     bool m_active;
   };
 
-  explicit TimingRegistry(unsigned int numTrials = 0) : m_trials(numTrials) {}
-
   Scope scope(const std::string& phase) { return Scope(*this, phase); }
 
   void addPhase(const std::string& phase, double seconds)
   {
     std::lock_guard<std::mutex> lock(m_mutex);
-    for (auto& entry : m_phases) {
-      if (entry.first == phase) {
-        entry.second += seconds;
-        return;
-      }
-    }
-    m_phases.emplace_back(phase, seconds);
+    secondsOf(phase) += seconds;
   }
 
   void setPhase(const std::string& phase, double seconds)
   {
     std::lock_guard<std::mutex> lock(m_mutex);
-    for (auto& entry : m_phases) {
-      if (entry.first == phase) {
-        entry.second = seconds;
-        return;
-      }
-    }
-    m_phases.emplace_back(phase, seconds);
-  }
-
-  void resetTrials(unsigned int numTrials)
-  {
-    std::lock_guard<std::mutex> lock(m_mutex);
-    m_trials.assign(numTrials, TrialTimingRecord());
-  }
-
-  void recordTrial(unsigned int trialIndex, int thread, unsigned long seed, double timeSec, double codelength, unsigned int topModules, unsigned int numLevels)
-  {
-    std::lock_guard<std::mutex> lock(m_mutex);
-    if (trialIndex >= m_trials.size()) {
-      m_trials.resize(trialIndex + 1);
-    }
-    TrialTimingRecord record;
-    record.trial = trialIndex + 1;
-    record.thread = thread;
-    record.seed = seed;
-    record.timeSec = timeSec;
-    record.codelength = codelength;
-    record.topModules = topModules;
-    record.numLevels = numLevels;
-    record.valid = true;
-    m_trials[trialIndex] = record;
+    secondsOf(phase) = seconds;
   }
 
   std::vector<std::pair<std::string, double>> phases() const
@@ -127,16 +80,18 @@ public:
     return m_phases;
   }
 
-  std::vector<TrialTimingRecord> trials() const
+private:
+  // Zero for a new phase. The phases are kept in the order they came.
+  double& secondsOf(const std::string& phase)
   {
-    std::lock_guard<std::mutex> lock(m_mutex);
-    return m_trials;
+    auto it = std::find_if(m_phases.begin(), m_phases.end(), [&phase](const auto& entry) { return entry.first == phase; });
+    if (it == m_phases.end())
+      it = m_phases.emplace(it, phase, 0.0);
+    return it->second;
   }
 
-private:
   mutable std::mutex m_mutex;
   std::vector<std::pair<std::string, double>> m_phases;
-  std::vector<TrialTimingRecord> m_trials;
 };
 
 } // namespace infomap
