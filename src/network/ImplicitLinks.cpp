@@ -172,6 +172,13 @@ void ImplicitLinks::sortLinksByTarget()
       inWeights[position] = weights[e];
     }
   }
+
+  isSymmetric = inOffsets == offsets && inSources == targets && inWeights == weights;
+  if (isSymmetric) {
+    std::vector<unsigned int>().swap(inOffsets);
+    std::vector<unsigned int>().swap(inSources);
+    std::vector<double>().swap(inWeights);
+  }
 }
 
 } // namespace infomap

@@ -2177,13 +2177,13 @@ TEST_CASE("Leaf nodes on multilayer relax links in factored form store no edges 
 TEST_CASE("The edges to a leaf node are in the order of their sources, however many they are [fast][core][flow][multilayer]")
 {
   // The order of the links to a node is kept in one, two or four bytes for each link,
-  // by the number of links to the node with most. A node that all others link to in two
+  // by the number of links to it. A node that all others link to in two
   // layers has twice their number of links to each of its two state nodes.
   struct Star {
     unsigned int numOthers;
     std::string flags;
   };
-  for (const Star& star : { Star { 100, "" }, Star { 100, "--directed" }, Star { 140, "" }, Star { 140, "--directed" }, Star { 33000, "--directed" } }) {
+  for (const Star& star : { Star { 100, "" }, Star { 100, "--directed" }, Star { 128, "--directed" }, Star { 129, "--directed" }, Star { 140, "" }, Star { 140, "--directed" }, Star { 33000, "--directed" } }) {
     CAPTURE(star.numOthers);
     CAPTURE(star.flags);
     InfomapWrapper im(infomap::test::defaultFlags("--no-infomap --two-level " + star.flags));

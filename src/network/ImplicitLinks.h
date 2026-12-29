@@ -75,10 +75,17 @@ struct ImplicitLinks {
   std::vector<unsigned int> groupLinkSources;
   std::vector<unsigned int> groupLinkTargets;
   std::vector<double> groupLinkWeights;
-  // Intra-layer links by target state node index, sorted by source index
+  // Intra-layer links by target state node index, sorted by source index. In an undirected
+  // network they are the same as those by source, and then those are kept for both: read them
+  // from offsetsTo(), sourcesTo() and weightsTo().
   std::vector<unsigned int> inOffsets;
   std::vector<unsigned int> inSources;
   std::vector<double> inWeights;
+  bool isSymmetric = false;
+
+  const std::vector<unsigned int>& offsetsTo() const { return isSymmetric ? offsets : inOffsets; }
+  const std::vector<unsigned int>& sourcesTo() const { return isSymmetric ? targets : inSources; }
+  const std::vector<double>& weightsTo() const { return isSymmetric ? weights : inWeights; }
 
   unsigned int numNodes() const { return static_cast<unsigned int>(groupOfNode.size()); }
   unsigned int numGroups() const { return static_cast<unsigned int>(groupOffsets.size()) - 1; }
