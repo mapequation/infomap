@@ -14,14 +14,17 @@
 
 namespace infomap {
 
+struct Config;
 class Network;
 
+// The settings are those of the run. The network has its own.
+
 // Write the state nodes with their physical nodes, and the links between them
-void writeStateNetwork(const Network& network, const std::string& filename);
+void writeStateNetwork(const Network& network, const Config& config, const std::string& filename);
 
 // Write the network as a first-order Pajek network, where state nodes are treated as
 // physical nodes
-void writePajekNetwork(const Network& network, const std::string& filename, bool printFlow = false);
+void writePajekNetwork(const Network& network, const Config& config, const std::string& filename, bool printFlow = false);
 
 } // namespace infomap
 

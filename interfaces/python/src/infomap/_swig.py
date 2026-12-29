@@ -82,12 +82,6 @@ class Network(object):
     def bipartiteStartId(self):
         return _infomap.Network_bipartiteStartId(self)
 
-    def writeStateNetwork(self, filename):
-        return _infomap.Network_writeStateNetwork(self, filename)
-
-    def writePajekNetwork(self, filename, printFlow):
-        return _infomap.Network_writePajekNetwork(self, filename, printFlow)
-
     def __init__(self, flags):
         _infomap.Network_swiginit(self, _infomap.new_Network(flags))
 
@@ -422,6 +416,12 @@ class InfomapWrapper(object):
 
     def writeClu(self, filename, states, moduleIndexLevel):
         return _infomap.InfomapWrapper_writeClu(self, filename, states, moduleIndexLevel)
+
+    def writeStateNetwork(self, filename):
+        return _infomap.InfomapWrapper_writeStateNetwork(self, filename)
+
+    def writePajekNetwork(self, filename, printFlow):
+        return _infomap.InfomapWrapper_writePajekNetwork(self, filename, printFlow)
 
     def __init__(self, *args):
         _infomap.InfomapWrapper_swiginit(self, _infomap.new_InfomapWrapper(*args))

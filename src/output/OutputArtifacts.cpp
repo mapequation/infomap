@@ -65,17 +65,17 @@ namespace {
     return summaries;
   }
 
-  void writeArtifact(const Network& network, const OutputArtifact& artifact)
+  void writeArtifact(const Network& network, const Config& config, const OutputArtifact& artifact)
   {
     switch (artifact.kind) {
     case OutputKind::StateNetwork:
-      writeStateNetwork(network, artifact.filename);
+      writeStateNetwork(network, config, artifact.filename);
       break;
     case OutputKind::PajekNetwork:
-      writePajekNetwork(network, artifact.filename, false);
+      writePajekNetwork(network, config, artifact.filename, false);
       break;
     case OutputKind::FlowNetwork:
-      writePajekNetwork(network, artifact.filename, true);
+      writePajekNetwork(network, config, artifact.filename, true);
       break;
     default:
       throw std::logic_error("Output artifact is not a network result");
@@ -118,7 +118,7 @@ namespace {
 void writeNetworkArtifacts(const Network& network, const Config& config, OutputPhase phase)
 {
   for (const auto& artifact : planOutputArtifacts(config, phase)) {
-    writeArtifact(network, artifact);
+    writeArtifact(network, config, artifact);
     printWritten(artifact);
   }
 }
