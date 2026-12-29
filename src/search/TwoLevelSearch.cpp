@@ -10,7 +10,6 @@
 #include "TwoLevelSearch.h"
 #include "SearchInvariants.h"
 #include "SearchLog.h"
-#include "SubPartition.h"
 #include "../objective/BipartiteMapEquation.h"
 #include "../utils/Console.h"
 #include "../utils/Log.h"
@@ -131,16 +130,7 @@ bool TwoLevelSearch::isWorseThanOneModule() const
 
 void TwoLevelSearch::putAllNodesInOneModule()
 {
-  InfoNode& module = m_search.root().replaceChildrenWithOneNode();
-  module.data = m_search.root().data;
-  copyModuleAggregates(module, m_search.root());
-  module.index = 0;
-  for (InfoNode& node : module)
-    node.index = 0;
-  module.codelength = m_search.getOneLevelCodelength();
-  m_search.root().codelength = 0.0;
-  m_search.setHierarchicalCodelength(m_search.getOneLevelCodelength());
-  m_search.updateNumNonTrivialTopModules();
+  m_search.putAllNodesInOneModule(m_search.getOneLevelCodelength());
 
   // The run reports the index and meta-data codelengths of the objective, so give it the terms
   // of one module too. Of a search within the tree, only the tree and its codelengths are read.

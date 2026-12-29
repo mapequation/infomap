@@ -14,7 +14,6 @@
 #include "ModulePaths.h"
 #include "PartitionSearch.h"
 #include "StackNodes.h"
-#include "SubPartition.h"
 #include "../config/Config.h"
 #include "../core/InfoNode.h"
 #include "../objective/PreferredModulesCorrection.h"
@@ -224,24 +223,8 @@ void ColumnarSearch::putAllNodesInOneModule()
 {
   Console().status("Fallback", fmt::format(FMT_STRING("one module: the one-level codelength {} is shorter"), text::toPrecision(m_oneLevelCodelength)));
 
-  InfoNode& root = m_search.root();
-  InfoNode& module = root.replaceChildrenWithOneNode();
-  // That removed one level, which is all there is after the two-level search. This tree can be
-  // deeper, and a given partition can have its leaf nodes at different depths, so lift the nodes
-  // until the module has all the leaf nodes.
-  while (std::any_of(module.begin(), module.end(), [](const InfoNode& node) { return !node.isLeaf(); }))
-    module.replaceChildrenWithGrandChildren();
-  module.data = root.data;
-  copyModuleAggregates(module, root);
-  module.index = 0;
-  for (InfoNode& node : module)
-    node.index = 0;
-  // The module has the whole codelength: with one module there is no index codebook to pay for
-  module.codelength = m_oneLevelCodelength;
-  root.codelength = 0.0;
-  m_search.setHierarchicalCodelength(m_oneLevelCodelength);
+  m_search.putAllNodesInOneModule(m_oneLevelCodelength);
   m_search.setIndexCodelengthOfTree(0.0);
-  m_search.updateNumNonTrivialTopModules();
   m_stackHasTree = false;
 
   // The meta-data codelength is the one term that the run reports from the objective
@@ -423,15 +406,14 @@ double ColumnarSearch::calcTreeCodelength()
         ofAddedModules += charge;
     }
   }
+  writeIndexCodelength(breakdown.rootTerm);
   // A leaf node in the root itself is a module of one node to the non-redundant map equation, which
   // the root is charged for as there is no other node. To the standard one it is a part of the index
   // codebook, and has no codebook of its own.
   if (m_config.nonRedundant) {
-    writeIndexCodelength(breakdown.rootTerm);
     m_search.root().codelength += ofTopLeafNodes;
     return codelength - ofAddedModules;
   }
-  writeIndexCodelength(breakdown.rootTerm);
   return codelength - (ofAddedModules + ofTopLeafNodes);
 }
 
