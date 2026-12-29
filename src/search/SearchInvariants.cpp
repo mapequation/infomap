@@ -41,6 +41,7 @@ namespace {
         : m_tree(tree),
           m_phase(phase),
           m_rateScale(tree.rateScale()),
+          m_flowScale(tree.isWholeNetwork() ? 1.0 : tree.rateScale()),
           m_undirectedBalance(tree.hasSymmetricLinkFlow() && !tree.config().recordsTeleportation())
     {
     }
@@ -55,7 +56,9 @@ namespace {
   private:
     // Far above the rounding of a sum of flows, far below any real error. Flow is at most 1, but
     // enter and exit flow scale with the Markov time and are built by adding and subtracting rates
-    // of that size, so their tolerance scales with it and with the rates compared.
+    // of that size, so their tolerance scales with it and with the rates compared. A search
+    // above modules has the modules as its nodes and their enter flow as the flow of a node, so
+    // in a sub-partition the flow of a node gets the tolerance of a rate.
     static constexpr double tolerance = 1e-9;
 
     double rateTolerance(double a, double b) const { return tolerance * std::max({ m_rateScale, std::abs(a), std::abs(b) }); }
@@ -88,9 +91,9 @@ namespace {
         fail(fmt::format(FMT_STRING("non-finite flow on a node at depth {}: flow {:g}, enter flow {:g}, exit flow {:g}"), depth, data.flow, data.enterFlow, data.exitFlow));
       // Worded like the run's own negative-flow guards, which only look at the finished tree, so a
       // run they would refuse fails with the same message whichever check sees it first.
-      const char* negative = data.flow < -tolerance ? "flow" : data.enterFlow < -tolerance * m_rateScale ? "enter flow"
-          : data.exitFlow < -tolerance * m_rateScale                                                     ? "exit flow"
-                                                                                                         : nullptr;
+      const char* negative = data.flow < -tolerance * m_flowScale ? "flow" : data.enterFlow < -tolerance * m_rateScale ? "enter flow"
+          : data.exitFlow < -tolerance * m_rateScale                                                                   ? "exit flow"
+                                                                                                                       : nullptr;
       if (negative != nullptr) {
         const auto where = node.isLeaf() ? fmt::format(FMT_STRING("node {}"), node.stateId) : fmt::format(FMT_STRING("a module at depth {} with {} children"), depth, node.childDegree());
         fail(fmt::format(FMT_STRING("Negative {} on {}: flow {:g}, enter flow {:g}, exit flow {:g}"), negative, where, data.flow, data.enterFlow, data.exitFlow));
@@ -129,6 +132,7 @@ namespace {
     const PartitionTree& m_tree;
     const char* m_phase;
     double m_rateScale;
+    double m_flowScale;
     bool m_undirectedBalance;
     double m_sumLeafFlow = 0.0;
   };

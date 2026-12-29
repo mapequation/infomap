@@ -65,10 +65,11 @@ std::unique_ptr<PartitionSearch> PartitionSearch::makeCoarseTuneSearch(const Inf
   return makeSubSearch(std::move(config));
 }
 
-std::unique_ptr<PartitionSearch> PartitionSearch::makeSuperSearch() const
+std::unique_ptr<PartitionSearch> PartitionSearch::makeSuperSearch(unsigned int tuneIterationLimit) const
 {
   Config config = m_config.forSuperInfomap();
   config.twoLevel = true;
+  config.tuneIterationLimit = tuneIterationLimit;
   std::unique_ptr<PartitionSearch> search(new PartitionSearch(*this, std::move(config)));
   // The search moves whole modules, so it needs no objective for memory or meta data, and it
   // counts no teleportation. It minimises the index codelength of this search, which its
