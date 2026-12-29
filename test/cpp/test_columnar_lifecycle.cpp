@@ -319,7 +319,12 @@ TEST_CASE("Columnar: the leaf nodes have the same edges as in the tree engine, w
         }
         CHECK_FALSE(im.search().tree().hasLeafLevelEdges(im.search().tree().root()));
         CHECK(edgesOf(im, true) == edgesOf(stored, true));
-        if (im.getConfig().columnarClassic)
+#if INFOMAP_CHECK_INVARIANTS
+        const bool haveIncomingEdges = true;
+#else
+        const bool haveIncomingEdges = im.getConfig().columnarClassic;
+#endif
+        if (haveIncomingEdges)
           CHECK(edgesOf(im, false) == edgesOf(stored, false));
         else // Nobody needs the incoming edges, so the search does not make them
           CHECK_THROWS_AS(edgesOf(im, false), std::logic_error);

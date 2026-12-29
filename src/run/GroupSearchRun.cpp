@@ -25,6 +25,13 @@ namespace infomap {
 
 namespace {
 
+  // Only the checks of how the tree is made from the modules read the links from their other end
+#if INFOMAP_CHECK_INVARIANTS
+  constexpr bool withIncomingLinks = true;
+#else
+  constexpr bool withIncomingLinks = false;
+#endif
+
   // Of each state node, numbered from 0 in the order they first appear. Empty without state nodes.
   IdVector<int> numberPhysicalNodes(const PartitionTree& tree)
   {
@@ -113,7 +120,7 @@ bool GroupSearchRun::supports(const PartitionSearch& search, const Network& netw
 }
 
 GroupSearchRun::GroupSearchRun(PartitionSearch& search, const Network& network)
-    : m_leaves(std::make_shared<const ColumnarLevel>(makeColumnarLeafLevel(network, search.getConfig(), false))),
+    : m_leaves(std::make_shared<const ColumnarLevel>(makeColumnarLeafLevel(network, search.getConfig(), withIncomingLinks))),
       m_mainSearch(makeTrialSearch(search)) {}
 
 GroupSearchRun::~GroupSearchRun() = default;

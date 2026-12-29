@@ -1,0 +1,3 @@
+version,flags,changes,description,issue,pr
+unreleased,--columnar,codelength partition,"Searches with --columnar for the standard map equation, also with state nodes, find other partitions, as they move small groups of nodes instead of the nodes. On 20 real networks the codelength is 0.4 % shorter on average than before, for 9 % less time and 29 % less memory. It is up to 0.5 % longer on three of them, and four take more time. --columnar-classic gives the search that --columnar had. Other objectives, and runs with an initial partition or with settings that only that search has, still use it.",,1778
+unreleased,,output,"The config fingerprint has another value for every run, as it includes --columnar-classic.",,1778
