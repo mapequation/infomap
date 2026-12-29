@@ -106,6 +106,7 @@ jobs:
               - "src/network/ClusterMap.*"
               - "src/search/PartitionInput.cpp"
               - "src/search/PartitionSearch.*"
+              - "src/search/PartitionTree.*"
               - "test/fuzz/fuzz_cluster.cpp"
               - "test/fuzz/cluster.dict"
               - "test/fuzz/cluster_seeds/**"
