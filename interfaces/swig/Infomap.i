@@ -102,6 +102,8 @@ public:
   std::string writeJsonTree(const std::string& filename, bool states);
   std::string writeCsvTree(const std::string& filename, bool states);
   std::string writeClu(const std::string& filename, bool states, int moduleIndexLevel);
+  void writeStateNetwork(const std::string& filename) const;
+  void writePajekNetwork(const std::string& filename, bool printFlow) const;
 
 #ifdef SWIGPYTHON
   // Runs on a network that the caller keeps alive

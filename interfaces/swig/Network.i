@@ -4,7 +4,6 @@
 %{
 #include "src/network/Network.h"
 #include "src/network/NetworkColumns.h"
-#include "src/output/NetworkOutput.h"
 %}
 
 %nodefaultctor infomap::Network;
@@ -21,11 +20,6 @@ public:
   unsigned int numPhysicalNodes() const;
   unsigned int numLinks() const;
   unsigned int bipartiteStartId() const;
-
-  %extend {
-    void writeStateNetwork(const std::string& filename) const { infomap::writeStateNetwork(*$self, filename); }
-    void writePajekNetwork(const std::string& filename, bool printFlow) const { infomap::writePajekNetwork(*$self, filename, printFlow); }
-  }
 
 #ifdef SWIGR
   bool haveMemoryInput() const;

@@ -13,6 +13,7 @@
 #include "../core/InfoNode.h"
 #include "../core/iterators/InfomapIterator.h"
 #include "../config/Config.h"
+#include "../output/NetworkOutput.h"
 #include "../output/Output.h"
 #include "../output/PartitionResult.h"
 #include "../output/RunRecord.h"
@@ -442,6 +443,10 @@ public:
    * @return the filename written to
    */
   std::string writeClu(const std::string& filename = "", bool states = false, int moduleIndexLevel = 1) { return infomap::writeClu(result(), filename, states, moduleIndexLevel); }
+
+  // Write the network with the settings of the run, see NetworkOutput.h
+  void writeStateNetwork(const std::string& filename) const { infomap::writeStateNetwork(m_network, getConfig(), filename); }
+  void writePajekNetwork(const std::string& filename, bool printFlow = false) const { infomap::writePajekNetwork(m_network, getConfig(), filename, printFlow); }
 
 private:
   InfomapBase(const Config& conf, std::unique_ptr<Network> network) : m_search(conf, m_runControl), m_ownNetwork(std::move(network)), m_network(*m_ownNetwork) {}

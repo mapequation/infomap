@@ -266,35 +266,6 @@ attr(`Network_bipartiteStartId`, 'returnType') = 'integer'
 attr(`Network_bipartiteStartId`, "inputTypes") = c('_p_infomap__Network')
 class(`Network_bipartiteStartId`) = c("SWIGFunction", class('Network_bipartiteStartId'))
 
-# Start of Network_writeStateNetwork
-
-`Network_writeStateNetwork` = function(self, filename)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  filename = as(filename, "character"); 
-  ;.Call('R_swig_Network_writeStateNetwork', self, filename, PACKAGE='infomap');
-  
-}
-
-attr(`Network_writeStateNetwork`, 'returnType') = 'void'
-attr(`Network_writeStateNetwork`, "inputTypes") = c('_p_infomap__Network', 'character')
-class(`Network_writeStateNetwork`) = c("SWIGFunction", class('Network_writeStateNetwork'))
-
-# Start of Network_writePajekNetwork
-
-`Network_writePajekNetwork` = function(self, filename, printFlow)
-{
-  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
-  filename = as(filename, "character"); 
-  printFlow = as.logical(printFlow);
-  ;.Call('R_swig_Network_writePajekNetwork', self, filename, printFlow, PACKAGE='infomap');
-  
-}
-
-attr(`Network_writePajekNetwork`, 'returnType') = 'void'
-attr(`Network_writePajekNetwork`, "inputTypes") = c('_p_infomap__Network', 'character', 'logical')
-class(`Network_writePajekNetwork`) = c("SWIGFunction", class('Network_writePajekNetwork'))
-
 # Start of Network_haveMemoryInput
 
 `Network_haveMemoryInput` = function(self, .copy = FALSE)
@@ -312,7 +283,7 @@ class(`Network_haveMemoryInput`) = c("SWIGFunction", class('Network_haveMemoryIn
 setMethod('$', '_p_infomap__Network', function(x, name)
 
 {
-  accessorFuns = list('numNodes' = Network_numNodes, 'numPhysicalNodes' = Network_numPhysicalNodes, 'numLinks' = Network_numLinks, 'bipartiteStartId' = Network_bipartiteStartId, 'writeStateNetwork' = Network_writeStateNetwork, 'writePajekNetwork' = Network_writePajekNetwork, 'haveMemoryInput' = Network_haveMemoryInput);
+  accessorFuns = list('numNodes' = Network_numNodes, 'numPhysicalNodes' = Network_numPhysicalNodes, 'numLinks' = Network_numLinks, 'bipartiteStartId' = Network_bipartiteStartId, 'haveMemoryInput' = Network_haveMemoryInput);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));
@@ -722,6 +693,35 @@ class(`InfomapWrapper_writeCsvTree`) = c("SWIGFunction", class('InfomapWrapper_w
 attr(`InfomapWrapper_writeClu`, 'returnType') = 'character'
 attr(`InfomapWrapper_writeClu`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'character', 'logical', 'integer')
 class(`InfomapWrapper_writeClu`) = c("SWIGFunction", class('InfomapWrapper_writeClu'))
+
+# Start of InfomapWrapper_writeStateNetwork
+
+`InfomapWrapper_writeStateNetwork` = function(self, filename)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  filename = as(filename, "character"); 
+  ;.Call('R_swig_InfomapWrapper_writeStateNetwork', self, filename, PACKAGE='infomap');
+  
+}
+
+attr(`InfomapWrapper_writeStateNetwork`, 'returnType') = 'void'
+attr(`InfomapWrapper_writeStateNetwork`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'character')
+class(`InfomapWrapper_writeStateNetwork`) = c("SWIGFunction", class('InfomapWrapper_writeStateNetwork'))
+
+# Start of InfomapWrapper_writePajekNetwork
+
+`InfomapWrapper_writePajekNetwork` = function(self, filename, printFlow)
+{
+  if (inherits(self, "ExternalReference")) self = slot(self,"ref"); 
+  filename = as(filename, "character"); 
+  printFlow = as.logical(printFlow);
+  ;.Call('R_swig_InfomapWrapper_writePajekNetwork', self, filename, printFlow, PACKAGE='infomap');
+  
+}
+
+attr(`InfomapWrapper_writePajekNetwork`, 'returnType') = 'void'
+attr(`InfomapWrapper_writePajekNetwork`, "inputTypes") = c('_p_infomap__InfomapWrapper', 'character', 'logical')
+class(`InfomapWrapper_writePajekNetwork`) = c("SWIGFunction", class('InfomapWrapper_writePajekNetwork'))
 
 # Start of InfomapWrapper_readInputData
 
@@ -1237,7 +1237,7 @@ class(`delete_InfomapWrapper`) = c("SWIGFunction", class('delete_InfomapWrapper'
 setMethod('$', '_p_infomap__InfomapWrapper', function(x, name)
 
 {
-  accessorFuns = list('network' = InfomapWrapper_network, 'setInitialPartition' = InfomapWrapper_setInitialPartition, 'setMultilayerInitialPartition' = InfomapWrapper_setMultilayerInitialPartition, 'run' = InfomapWrapper_run, 'codelength' = InfomapWrapper_codelength, 'codelengths' = InfomapWrapper_codelengths, 'getIndexCodelength' = InfomapWrapper_getIndexCodelength, 'getModuleCodelength' = InfomapWrapper_getModuleCodelength, 'getOneLevelCodelength' = InfomapWrapper_getOneLevelCodelength, 'getRelativeCodelengthSavings' = InfomapWrapper_getRelativeCodelengthSavings, 'getEntropyRate' = InfomapWrapper_getEntropyRate, 'maxTreeDepth' = InfomapWrapper_maxTreeDepth, 'numTopModules' = InfomapWrapper_numTopModules, 'numNonTrivialTopModules' = InfomapWrapper_numNonTrivialTopModules, 'numLeafNodes' = InfomapWrapper_numLeafNodes, 'getName' = InfomapWrapper_getName, 'getNames' = InfomapWrapper_getNames, 'getStateNames' = InfomapWrapper_getStateNames, 'getModules' = InfomapWrapper_getModules, 'getMultilevelModules' = InfomapWrapper_getMultilevelModules, 'writeTree' = InfomapWrapper_writeTree, 'writeFlowTree' = InfomapWrapper_writeFlowTree, 'writeNewickTree' = InfomapWrapper_writeNewickTree, 'writeJsonTree' = InfomapWrapper_writeJsonTree, 'writeCsvTree' = InfomapWrapper_writeCsvTree, 'writeClu' = InfomapWrapper_writeClu, 'readInputData' = InfomapWrapper_readInputData, 'addNodes' = InfomapWrapper_addNodes, 'addStateNodes' = InfomapWrapper_addStateNodes, 'addNames' = InfomapWrapper_addNames, 'addMetaData' = InfomapWrapper_addMetaData, 'setBipartiteStartId' = InfomapWrapper_setBipartiteStartId, 'addLinks' = InfomapWrapper_addLinks, 'removeLink' = InfomapWrapper_removeLink, 'addMultilayerLink' = InfomapWrapper_addMultilayerLink, 'addMultilayerLinks' = InfomapWrapper_addMultilayerLinks, 'addMultilayerIntraLink' = InfomapWrapper_addMultilayerIntraLink, 'addMultilayerIntraLinks' = InfomapWrapper_addMultilayerIntraLinks, 'addMultilayerInterLink' = InfomapWrapper_addMultilayerInterLink, 'addMultilayerInterLinks' = InfomapWrapper_addMultilayerInterLinks, 'getMaxEntropy' = InfomapWrapper_getMaxEntropy, 'getNodeData' = InfomapWrapper_getNodeData, 'getLinkResults' = InfomapWrapper_getLinkResults);
+  accessorFuns = list('network' = InfomapWrapper_network, 'setInitialPartition' = InfomapWrapper_setInitialPartition, 'setMultilayerInitialPartition' = InfomapWrapper_setMultilayerInitialPartition, 'run' = InfomapWrapper_run, 'codelength' = InfomapWrapper_codelength, 'codelengths' = InfomapWrapper_codelengths, 'getIndexCodelength' = InfomapWrapper_getIndexCodelength, 'getModuleCodelength' = InfomapWrapper_getModuleCodelength, 'getOneLevelCodelength' = InfomapWrapper_getOneLevelCodelength, 'getRelativeCodelengthSavings' = InfomapWrapper_getRelativeCodelengthSavings, 'getEntropyRate' = InfomapWrapper_getEntropyRate, 'maxTreeDepth' = InfomapWrapper_maxTreeDepth, 'numTopModules' = InfomapWrapper_numTopModules, 'numNonTrivialTopModules' = InfomapWrapper_numNonTrivialTopModules, 'numLeafNodes' = InfomapWrapper_numLeafNodes, 'getName' = InfomapWrapper_getName, 'getNames' = InfomapWrapper_getNames, 'getStateNames' = InfomapWrapper_getStateNames, 'getModules' = InfomapWrapper_getModules, 'getMultilevelModules' = InfomapWrapper_getMultilevelModules, 'writeTree' = InfomapWrapper_writeTree, 'writeFlowTree' = InfomapWrapper_writeFlowTree, 'writeNewickTree' = InfomapWrapper_writeNewickTree, 'writeJsonTree' = InfomapWrapper_writeJsonTree, 'writeCsvTree' = InfomapWrapper_writeCsvTree, 'writeClu' = InfomapWrapper_writeClu, 'writeStateNetwork' = InfomapWrapper_writeStateNetwork, 'writePajekNetwork' = InfomapWrapper_writePajekNetwork, 'readInputData' = InfomapWrapper_readInputData, 'addNodes' = InfomapWrapper_addNodes, 'addStateNodes' = InfomapWrapper_addStateNodes, 'addNames' = InfomapWrapper_addNames, 'addMetaData' = InfomapWrapper_addMetaData, 'setBipartiteStartId' = InfomapWrapper_setBipartiteStartId, 'addLinks' = InfomapWrapper_addLinks, 'removeLink' = InfomapWrapper_removeLink, 'addMultilayerLink' = InfomapWrapper_addMultilayerLink, 'addMultilayerLinks' = InfomapWrapper_addMultilayerLinks, 'addMultilayerIntraLink' = InfomapWrapper_addMultilayerIntraLink, 'addMultilayerIntraLinks' = InfomapWrapper_addMultilayerIntraLinks, 'addMultilayerInterLink' = InfomapWrapper_addMultilayerInterLink, 'addMultilayerInterLinks' = InfomapWrapper_addMultilayerInterLinks, 'getMaxEntropy' = InfomapWrapper_getMaxEntropy, 'getNodeData' = InfomapWrapper_getNodeData, 'getLinkResults' = InfomapWrapper_getLinkResults);
   ;        idx = pmatch(name, names(accessorFuns));
   if(is.na(idx)) 
   return(callNextMethod(x, name));

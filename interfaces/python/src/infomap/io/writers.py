@@ -304,7 +304,7 @@ class _NetworkWritersMixin(_WritersBase):
         """
         core = self._writer_core()
         with _translate_engine_errors():
-            core.network().writeStateNetwork(os.fsdecode(filename))
+            core.writeStateNetwork(os.fsdecode(filename))
 
     def write_pajek(self, filename: str | os.PathLike[str], flow: bool = False) -> None:
         """Write network to a Pajek file.
@@ -323,7 +323,7 @@ class _NetworkWritersMixin(_WritersBase):
         """
         core = self._writer_core()
         with _translate_engine_errors():
-            core.network().writePajekNetwork(os.fsdecode(filename), flow)
+            core.writePajekNetwork(os.fsdecode(filename), flow)
 
 
 class _InfomapWritersMixin(_ResultWritersMixin, _NetworkWritersMixin):

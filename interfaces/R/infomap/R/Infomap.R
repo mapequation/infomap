@@ -869,7 +869,7 @@ InfomapClass <- R6::R6Class(
     #' @param filename Output path.
     #' @param flow Whether to write computed flow values per link.
     write_pajek = function(filename, flow = FALSE) {
-      private$.swig$network()$writePajekNetwork(
+      private$.swig$writePajekNetwork(
         as.character(filename),
         .as_flag(flow, "`flow`")
       )
@@ -879,7 +879,7 @@ InfomapClass <- R6::R6Class(
     #' @description Write the state network.
     #' @param filename Output path.
     write_state_network = function(filename) {
-      private$.swig$network()$writeStateNetwork(as.character(filename))
+      private$.swig$writeStateNetwork(as.character(filename))
       invisible(filename)
     },
 
