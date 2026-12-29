@@ -8,6 +8,7 @@
  ******************************************************************************/
 
 #include "RecursiveSearch.h"
+#include "TreeTuner.h"
 #include "../PartitionSearch.h"
 #include "../PreferredLevels.h"
 #include "../SearchInvariants.h"
@@ -234,6 +235,10 @@ namespace {
     subSearch->initNetwork(module);
     // Two-level partition and super modules, without the recursion
     subSearch->getConfig().onlySuperModules = true;
+    // Coarse-tuning moves groups of nodes between modules. Where the whole tree is tuned afterwards
+    // it gains next to nothing here, and takes a large part of the time.
+    if (canTuneTree(m_search))
+      subSearch->getConfig().noCoarseTune = true;
     subSearch->run();
 
     if (!isBetterWithSubModules(module, subSearch->tree(), level + 1)) {

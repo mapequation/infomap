@@ -525,19 +525,19 @@ namespace {
     mutable unsigned int m_numModulesInPaths = 0;
   };
 
-  bool canPriceMoves(const PartitionSearch& search)
-  {
-    const Config& config = search.getConfig();
-    return search.tree().objective().isPlainMapEquation() && !config.recordsTeleportation() && !prefersNumberOfLevels(config) && !search.tree().haveHardPartition();
-  }
-
 } // namespace
+
+bool canTuneTree(const PartitionSearch& search)
+{
+  const Config& config = search.getConfig();
+  return search.isMainSearch() && search.tree().objective().isPlainMapEquation() && !config.recordsTeleportation() && !prefersNumberOfLevels(config) && !search.tree().haveHardPartition();
+}
 
 void tuneTree(PartitionSearch& search)
 {
   PartitionTree& tree = search.tree();
   constexpr unsigned int minDepth = 3;
-  if (tree.maxTreeDepth() < minDepth || !canPriceMoves(search))
+  if (tree.maxTreeDepth() < minDepth || !canTuneTree(search))
     return;
 
   SearchProgress progress("Tune tree");
