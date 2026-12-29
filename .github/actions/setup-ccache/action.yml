@@ -2,9 +2,8 @@ name: Set up ccache
 description: >-
   Install ccache, point CCACHE_DIR at a workspace-local directory, and persist
   it across runs with a rolling cache. Only master saves; other refs restore
-  master's latest entry read-only. No-op on Windows (the MSVC/MinGW builds do
-  not use ccache). The Make builds auto-detect ccache on PATH and use it as the
-  compiler launcher.
+  master's latest entry read-only. No-op on Windows unless `windows` is set. The
+  Make builds auto-detect ccache on PATH and use it as the compiler launcher.
 inputs:
   key-prefix:
     description: Cache key namespace, e.g. "python-ubuntu-24.04-py3.14".
@@ -15,13 +14,25 @@ inputs:
       master and so would otherwise never find an entry to restore.
     required: false
     default: "false"
+  windows:
+    description: >-
+      Persist the cache on Windows too, for a MinGW build. The runner image has
+      ccache (from Strawberry Perl), so the build uses it either way. MSVC and
+      Rtools builds do not.
+    required: false
+    default: "false"
 runs:
   using: composite
   steps:
+    # A run needs less than 200 MB, and a save carries over everything it
+    # restored. Without a limit the entry of one R job grew to 3.5 GB of the 10 GB
+    # that all caches share, and pushed the others out.
     - name: Configure CCACHE_DIR
-      if: runner.os != 'Windows'
+      if: runner.os != 'Windows' || inputs.windows == 'true'
       shell: bash
-      run: echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
+      run: |
+        echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
+        echo "CCACHE_MAXSIZE=500M" >> "$GITHUB_ENV"
 
     # Through the script, not `uses:`: a composite action resolves a local
     # `uses:` path against the workspace, and perf-pr checks out under head/.
@@ -39,7 +50,7 @@ runs:
       run: command -v ccache >/dev/null 2>&1 || brew install ccache
 
     - name: Show ccache version
-      if: runner.os != 'Windows'
+      if: runner.os != 'Windows' || inputs.windows == 'true'
       shell: bash
       run: ccache --version
 
@@ -49,7 +60,7 @@ runs:
     # (#1235). PRs can read master's entries, so only master saves; a PR
     # restores master's latest entry through the same restore key.
     - name: Cache ccache directory
-      if: runner.os != 'Windows' && (github.ref == 'refs/heads/master' || inputs.always-save == 'true')
+      if: (runner.os != 'Windows' || inputs.windows == 'true') && (github.ref == 'refs/heads/master' || inputs.always-save == 'true')
       uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ github.workspace }}/.ccache
@@ -58,7 +69,7 @@ runs:
           ccache-${{ inputs.key-prefix }}-
 
     - name: Restore ccache directory (read-only)
-      if: runner.os != 'Windows' && !(github.ref == 'refs/heads/master' || inputs.always-save == 'true')
+      if: (runner.os != 'Windows' || inputs.windows == 'true') && !(github.ref == 'refs/heads/master' || inputs.always-save == 'true')
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
         path: ${{ github.workspace }}/.ccache
@@ -66,7 +77,8 @@ runs:
         restore-keys: |
           ccache-${{ inputs.key-prefix }}-
 
+    # Clean up first: a restored entry can be larger than the limit.
     - name: Reset ccache stats
-      if: runner.os != 'Windows'
+      if: runner.os != 'Windows' || inputs.windows == 'true'
       shell: bash
-      run: if command -v ccache >/dev/null 2>&1; then ccache -z || true; fi
+      run: if command -v ccache >/dev/null 2>&1; then ccache -c && ccache -z || true; fi
