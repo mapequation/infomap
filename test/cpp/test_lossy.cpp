@@ -89,8 +89,8 @@ TEST_CASE("Lossy: the undirected-flow guard is reachable from the input, not onl
     // Expansion marks the network as directed input, and classifyNetwork() then
     // switches the flow model. Ordinary multilayer input throws one clause earlier,
     // because expansion gives state ids that differ from the physical ids; this fixture's
-    // coincide, so haveMemoryInput() stays false, neither setStateInput() nor
-    // setMultilayerInput() runs, and the flow-model clause is the only one left.
+    // coincide, so haveMemoryInput() stays false, the settings say neither state nor
+    // multilayer input, and the flow-model clause is the only one left.
     InfomapWrapper im(defaultFlags("--lossy"));
     im.readInputData(networkFixturePath("intra_identity_states.net"));
     CHECK(messageOf([&] { im.run(); }) == "--lossy requires undirected flow");
