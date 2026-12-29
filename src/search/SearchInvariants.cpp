@@ -167,7 +167,7 @@ void checkPartitionCodelength(const PartitionTree& tree)
 {
   // A hard partition searches the hard modules as leaves, so its codelength leaves out
   // their own codebooks, which the tree under the root still has.
-  if (search.haveHardPartition())
+  if (tree.haveHardPartition())
     return;
   // Known gaps, each skipped until its fix:
   // - a sub-search of a memory network has no exit codeword in its index codebook;
