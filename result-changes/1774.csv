@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--columnar,codelength partition,"A multilevel search with --columnar ends with a tuning of the whole hierarchy, where each node and module can move to a module in any branch. On 31 large networks the codelength is 0.7 % shorter on average, for 7 % more time, and longer on none. Two-level searches are not changed, nor are searches with --non-redundant, recorded teleportation on directed networks, --entropy-corrected or a preferred number of modules.",,1774
