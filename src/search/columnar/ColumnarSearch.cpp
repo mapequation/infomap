@@ -99,7 +99,8 @@ void ColumnarSearch::run(bool flatFirst)
   {
     // The stack has all that the search needs. The nodes are back for the tree that is made of it.
     std::unique_ptr<ReleasedLeafNodes> released;
-    if (!isGiven && !m_tree.haveHardPartition() && ReleasedLeafNodes::supports(m_tree.moduleTree()))
+    const auto& tree = m_tree.moduleTree();
+    if (!isGiven && !m_tree.haveHardPartition() && ReleasedLeafNodes::isWorthwhile(tree) && ReleasedLeafNodes::supports(tree))
       released = std::make_unique<ReleasedLeafNodes>(m_tree.moduleTree());
     if (isGiven)
       m_hierarchy->improveGiven(m_config.twoLevel);

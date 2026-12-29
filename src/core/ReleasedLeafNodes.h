@@ -36,6 +36,11 @@ public:
   // and where no node has data of its own out-of-line
   static bool supports(const ModuleTree& tree) noexcept;
 
+  // Whether the memory goes back to the system. In a library, glibc keeps freed blocks of up to 32 MB
+  // in the process, and what is allocated next can then end up beside them. So a small network
+  // would take more memory, and not less.
+  static bool isWorthwhile(const ModuleTree& tree) noexcept;
+
   explicit ReleasedLeafNodes(ModuleTree& tree);
   ~ReleasedLeafNodes();
 

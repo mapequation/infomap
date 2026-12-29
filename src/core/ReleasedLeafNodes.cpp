@@ -31,6 +31,12 @@ bool ReleasedLeafNodes::supports(const ModuleTree& tree) noexcept
       && std::none_of(nodes.begin(), nodes.end(), [](const InfoNode* node) { return node->haveExtras(); });
 }
 
+bool ReleasedLeafNodes::isWorthwhile(const ModuleTree& tree) noexcept
+{
+  constexpr std::size_t largestKeptBlock = std::size_t { 32 } << 20;
+  return tree.leafNodes().size() * sizeof(InfoNode) > largestKeptBlock;
+}
+
 ReleasedLeafNodes::ReleasedLeafNodes(ModuleTree& tree)
     : m_tree(tree), m_level(tree.leafLevelEdges()->level())
 {
