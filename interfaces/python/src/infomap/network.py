@@ -598,7 +598,7 @@ class Network(_NetworkWritersMixin):
             _internal_construction,
             _warn_removed_overrides,
         )
-        from ._run import _warn_inert_output_options
+        from ._run import _warn_inert_output_options, _warn_links_not_left_out
         from .result import build_result, retire_previous_result
 
         if options is None:
@@ -685,6 +685,7 @@ class Network(_NetworkWritersMixin):
         # whole lifetime (see the advisory above), so verbosity_level can never
         # take effect here and is correctly flagged inert.
         _warn_inert_output_options(resolved, args, engine_emits=False)
+        _warn_links_not_left_out(resolved, self._core)
 
         rendered_args = _construct_args(args, **resolved.to_kwargs())
         # The run rebuilds the C++ result tree, so the Result of the previous

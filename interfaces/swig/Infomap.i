@@ -131,6 +131,8 @@ public:
     bool isMultilayerNetwork() { return $self->getConfig().isMultilayerNetwork(); }
     bool flowModelIsSet() { return $self->getConfig().flowModelIsSet; }
 
+    bool haveLinksThatAreLeftOutBy(double weightThreshold, bool noSelfLinks) { return $self->network().haveLinksThatAreLeftOutBy(weightThreshold, noSelfLinks); }
+
     // For the tests: no option sets it
     void _setClusterDataIsHard(bool value) { $self->getConfig().clusterDataIsHard = value; }
 

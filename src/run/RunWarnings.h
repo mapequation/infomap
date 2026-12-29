@@ -33,6 +33,12 @@ void warnAboutDuplicateIds(const DuplicateClusterIds& duplicates, const Config& 
 void warnAboutOptionsNotApplied(const Config& config, const Network& network, bool haveInitialPartition, bool objectiveHasParameters);
 
 /**
+ * Warn if the run is given --weight-threshold or --no-self-links, and the network already has
+ * links that they would have left out as they were added.
+ */
+void warnAboutLinksNotLeftOut(const Config& config, const Network& network);
+
+/**
  * Warn if --multilayer-layerwise-start is given and the run cannot start within the layers.
  */
 void warnAboutLayerwiseStartNotApplied(const Config& config, bool haveFactoredLinks, bool haveInitialPartition);

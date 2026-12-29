@@ -1617,6 +1617,27 @@ TEST_CASE("Higher-order subnetwork rebuild preserves state identities and intern
   CHECK(std::get<2>(secondRun) == doctest::Approx(std::get<2>(firstRun)));
 }
 
+TEST_CASE("Options that leave links out warn when the network already has the links [fast][core][lifecycle]")
+{
+  const auto logOfRun = [](const std::string& flags, const std::string& runFlags) {
+    std::ostringstream captured;
+    infomap::test::ScopedLogCapture capture(captured);
+    InfomapWrapper im("--no-file-output " + flags);
+    im.addLink(1, 1);
+    im.addLink(1, 2);
+    im.addLink(2, 3, 0.4);
+    im.addLink(3, 1);
+    im.run(runFlags);
+    return captured.str();
+  };
+  for (const std::string option : { "--no-self-links", "--weight-threshold 0.5" }) {
+    CAPTURE(option);
+    CHECK(logOfRun("", option).find("has no effect on the links that the network already has") != std::string::npos);
+    CHECK(logOfRun(option, "").find("has no effect") == std::string::npos);
+  }
+  CHECK(logOfRun("--node-limit 2", "").find("--node-limit has no effect") != std::string::npos);
+}
+
 TEST_CASE("Meta data input with no records is rejected instead of crashing the run [fast][core][lifecycle][parser][crash]")
 {
   // With no records there are no meta-data columns, so every node got an empty

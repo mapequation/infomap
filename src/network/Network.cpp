@@ -31,6 +31,18 @@ void Network::setConfig(const Config& config)
       : static_cast<unsigned int>(std::ceil(std::log2(m_config.matchableMultilayerIds)));
 }
 
+bool Network::haveLinksThatAreLeftOutBy(double weightThreshold, bool noSelfLinks) const
+{
+  if (!m_multilayerInput.layers.empty() || !m_expandedInput.layers.empty())
+    return false;
+  if (noSelfLinks && numSelfLinks() > 0)
+    return true;
+  bool haveLighterLink = false;
+  if (weightThreshold > 0.0)
+    forEachLink([&](unsigned int, unsigned int, double weight, double) { haveLighterLink = haveLighterLink || weight < weightThreshold; });
+  return haveLighterLink;
+}
+
 void Network::clear()
 {
   StateNetwork::clear();

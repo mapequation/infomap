@@ -198,6 +198,37 @@ def _warn_inert_output_options(
             stacklevel=3,
         )
 
+    if options.node_limit is not None:
+        warnings.warn(
+            "node_limit has no effect: Infomap reads all nodes.",
+            UserWarning,
+            stacklevel=3,
+        )
+
+
+def _warn_links_not_left_out(options: Any, core: Any) -> None:
+    """Warn when the run asks to leave out links that the network already has.
+
+    ``weight_threshold`` and ``no_self_links`` act as a link is added. Given to
+    the run of a network that is already built, they change nothing, except for
+    links within layers, which each run adds with its own options.
+    """
+    for name, threshold, no_self_links in (
+        ("weight_threshold", options.weight_threshold or 0.0, False),
+        ("no_self_links", 0.0, bool(options.no_self_links)),
+    ):
+        if (threshold or no_self_links) and core.haveLinksThatAreLeftOutBy(
+            threshold, no_self_links
+        ):
+            warnings.warn(
+                f"{name} has no effect on the links that the network already has. "
+                "It leaves links out as they are added: create the instance with "
+                f"Infomap({name}=...) before adding links, or pass the links, "
+                f"graph or file directly to infomap.run(..., {name}=...).",
+                UserWarning,
+                stacklevel=3,
+            )
+
 
 def _is_networkx_graph(obj: Any) -> bool:
     # Duck-typed, matching the networkx adapter: avoid importing networkx.
