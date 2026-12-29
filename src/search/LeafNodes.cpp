@@ -208,6 +208,7 @@ void PartitionTree::makeLeafNodes(const Network& network, std::shared_ptr<const 
   }
 
   m_networkHasLinks = network.numLinks() != 0;
+  m_hasSymmetricLinkFlow = objective().hasSymmetricLinkFlow(m_config);
   m_virtualLeafEdges = nullptr;
   if (objective().makeLeafEdges(m_tree))
     return;

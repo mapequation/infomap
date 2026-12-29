@@ -34,7 +34,7 @@ PartitionSearch::PartitionSearch(const PartitionSearch& parent, Config config)
     : m_config(std::move(config)), m_control(parent.m_control), m_rand(parent.m_rand), m_tree(m_config, false)
 {
   m_rand.seed(engineSeed(m_config));
-  m_tree.setObjectiveInput(parent.m_tree.objectiveInput());
+  m_tree.shareNetworkOf(parent.m_tree);
 }
 
 std::unique_ptr<PartitionSearch> PartitionSearch::makeSubSearch(Config config) const

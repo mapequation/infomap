@@ -69,9 +69,20 @@ public:
   void setObjective(std::unique_ptr<MapEquationBase> objective) noexcept { m_objective = std::move(objective); }
 
   // What the run has calculated for the objective. Every objective that is made for this tree
-  // gets it, and so do those of the searches within the tree. Set it before the leaf nodes are made.
+  // gets it. Set it before the leaf nodes are made.
   void setObjectiveInput(std::shared_ptr<const ObjectiveInput> input) noexcept { m_objectiveInput = std::move(input); }
   const std::shared_ptr<const ObjectiveInput>& objectiveInput() const noexcept { return m_objectiveInput; }
+
+  // Whether an edge between two nodes has its flow in both directions, half in each. The
+  // objective of the whole network says it, also for an objective that prices its modules.
+  bool hasSymmetricLinkFlow() const noexcept { return m_hasSymmetricLinkFlow; }
+
+  // The nodes of this tree are nodes in another tree: what holds for the network there holds here
+  void shareNetworkOf(const PartitionTree& other) noexcept
+  {
+    m_objectiveInput = other.m_objectiveInput;
+    m_hasSymmetricLinkFlow = other.m_hasSymmetricLinkFlow;
+  }
 
   // Give the objective the terms of the leaf nodes, and calculate the codelength with all of them
   // in one module
@@ -326,6 +337,7 @@ private:
   // --- The codelength ---
   std::unique_ptr<MapEquationBase> m_objective;
   std::shared_ptr<const ObjectiveInput> m_objectiveInput;
+  bool m_hasSymmetricLinkFlow = false;
   bool m_objectiveTermsAreForLeafNetwork = false;
   double m_oneLevelCodelength = 0.0;
   double m_hierarchicalCodelength = 0.0;
