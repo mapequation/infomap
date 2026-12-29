@@ -15,12 +15,13 @@
 #include "../../utils/infomath.h"
 
 #include <cstddef>
+#include <cstdint>
 
 namespace infomap {
 
 struct ColumnarLevel;
 
-enum class UnitKind {
+enum class UnitKind : std::uint8_t {
   nodes, // Or groups of nodes: a module of them has a codebook with their flow
   modules // A module of them has a codebook with their enter flow
 };

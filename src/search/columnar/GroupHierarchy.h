@@ -14,6 +14,7 @@
 #include "GroupMover.h"
 #include "../../core/IdVector.h"
 
+#include <cstdint>
 #include <vector>
 
 namespace infomap {
@@ -56,8 +57,8 @@ public:
   // Take away modules between other modules where that makes the codelength shorter. A module that is
   // alone in another one has no codelength of its own. It can only be taken away for the module above,
   // which leaves the steps after that fewer levels to move units between, so that is for the last time.
-  enum class LoneModules { keep,
-                           dissolve };
+  enum class LoneModules : std::uint8_t { keep,
+                                          dissolve };
   void dissolveModules(LoneModules loneModules = LoneModules::keep);
   // Make one module of nodes of all that a module has in it where that makes the codelength shorter
   void joinModules();

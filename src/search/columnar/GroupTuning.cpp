@@ -112,6 +112,7 @@ void tuneUnits(GroupHierarchy& hierarchy, double minGainOfSweep, SearchState& st
   tuner.tuneModules();
 
   std::vector<IdVector<int>> moduleOf;
+  moduleOf.reserve(static_cast<std::size_t>(hierarchy.topLevel()));
   for (int k = 0; k < hierarchy.topLevel(); ++k)
     moduleOf.push_back(tuner.levels()[k].module);
   hierarchy.setAllModules(std::move(moduleOf));
