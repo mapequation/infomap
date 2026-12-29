@@ -11,8 +11,8 @@
 #define COLUMNAR_RUN_H_
 
 #include "RunnerUpTrees.h"
-#include "../search/ColumnarInput.h"
-#include "../search/ColumnarSearch.h"
+#include "../search/columnar/ColumnarInput.h"
+#include "../search/columnar/ColumnarSearch.h"
 
 #include <functional>
 #include <memory>

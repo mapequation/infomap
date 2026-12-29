@@ -12,7 +12,7 @@
 #include "RunnerUpTrees.h"
 #include "../config/Config.h"
 #include "../output/PerLevelCodelength.h"
-#include "../search/ColumnarSearch.h"
+#include "../search/columnar/ColumnarSearch.h"
 #include "../search/PartitionSearch.h"
 #include "../utils/Log.h"
 #include "../utils/TimingRegistry.h"

@@ -10,7 +10,7 @@
 #ifndef PARTITION_SEARCH_H_
 #define PARTITION_SEARCH_H_
 
-#include "Optimizer.h"
+#include "tree/Optimizer.h"
 #include "RunControl.h"
 #include "PartitionTree.h"
 #include "../config/Config.h"

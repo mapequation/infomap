@@ -6,7 +6,7 @@
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
 #include "objective/RegularizedMultilayerMapEquation.h"
 #endif
-#include "search/OptimizerFor.h"
+#include "search/tree/OptimizerFor.h"
 #include "search/SearchInvariants.h"
 #include "utils/InfomapError.h"
 

@@ -47,6 +47,9 @@ the flow, the options, the trials and the output.
 - The **columnar engine** is used with `--columnar`. It has the units of each
   level in arrays, one for each property.
 
+Their files are in `src/search/tree` and `src/search/columnar`. Neither includes a
+file of the other. What both use, or what starts them, is in `src/search` itself.
+
 |                  | Tree engine                                   | Columnar engine                              |
 | ---------------- | --------------------------------------------- | -------------------------------------------- |
 | Data             | `PartitionTree` of `InfoNode`                 | `ColumnarStack` of `ColumnarLevel`           |
