@@ -781,7 +781,7 @@
   {
     "long": "--tune-iteration-limit",
     "short": "-T",
-    "description": "Limit the main tuning iterations: fine/coarse-tune sweeps in the two-level partition algorithm, or interior-layer refinement sweeps in the columnar engine (--columnar). 0 means no limit (run until convergence).",
+    "description": "Limit the main tuning iterations: fine/coarse-tune sweeps in the two-level partition algorithm, or interior-layer refinement sweeps in the classic columnar search (--columnar-classic). 0 means no limit (run until convergence).",
     "group": "Accuracy",
     "required": true,
     "advanced": true,
@@ -830,7 +830,17 @@
   {
     "long": "--columnar",
     "short": "-C",
-    "description": "Experimental: use the columnar search, which builds the hierarchy from fine building blocks and up and then tunes all its levels, instead of dividing the network recursively. Works with every objective except --bipartite-map-equation, and with --two-level, and writes the same kinds of output files. The number of tuning sweeps follows --tune-iteration-limit (0 = until convergence).",
+    "description": "Experimental: use the columnar search, which builds the hierarchy from small groups of nodes and up and then tunes all its levels, instead of dividing the network recursively. Works with every objective except --bipartite-map-equation, and with --two-level, and writes the same kinds of output files. It has two searches: a fast one for the standard map equation, and the classic one for everything else, see --columnar-classic.",
+    "group": "Accuracy",
+    "required": false,
+    "advanced": true,
+    "incremental": false,
+    "default": false
+  },
+  {
+    "long": "--columnar-classic",
+    "short": "",
+    "description": "Use the classic one of the two columnar searches also where the fast one could be used. It takes more time and memory on most large networks, and the codelength can be longer or shorter. A columnar run always uses it with an initial partition and with --non-redundant, --meta-data, --entropy-corrected, --preferred-number-of-modules, --recorded-teleportation, --regularized, --inner-parallelization, --prefer-modular-solution, --fast-hierarchical-solution, --tune-iteration-limit (0 = until convergence) and --tune-iteration-relative-threshold. Implies --columnar.",
     "group": "Accuracy",
     "required": false,
     "advanced": true,
