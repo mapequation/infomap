@@ -313,6 +313,32 @@ TEST_CASE("An interrupted instance recovers to a sane, deterministic result [fas
 // OpenMP region (std::terminate), and must surface as InterruptionError, not a
 // "Parallel trial failed" / wrong-type error (F3). Outcome-robust: completing
 // (canceller lost the race) is fine too; only terminate or wrong-type fail.
+TEST_CASE("Runs work from threads that exit [fast][core][lifecycle][threads]")
+{
+  // As a web server does it. With LLVM's OpenMP, the runs after the first crashed or never ended.
+  const auto codelength = [](const std::string& flags) {
+    InfomapWrapper im("--silent --no-file-output --num-threads 4 --seed 3 " + flags);
+    // Rings of ten nodes in a ring
+    for (unsigned int node = 0; node < 2000; ++node) {
+      im.addLink(node, node / 10 * 10 + (node + 1) % 10);
+      im.addLink(node, node / 10 * 10 + (node + 3) % 10);
+      if (node % 10 == 0)
+        im.addLink(node, (node + 10) % 2000);
+    }
+    im.run();
+    return im.codelength();
+  };
+  for (const std::string flags : { "", "--num-trials 3 --parallel-trials" }) {
+    CAPTURE(flags);
+    const double expected = codelength(flags);
+    for (unsigned int i = 0; i < 20; ++i) {
+      double fromThread = 0.0;
+      std::thread([&] { fromThread = codelength(flags); }).join();
+      CHECK(fromThread == doctest::Approx(expected).epsilon(1e-12));
+    }
+  }
+}
+
 TEST_CASE("Cancelling a --parallel-trials run never terminates and surfaces InterruptionError [fast][core][lifecycle][crash]")
 {
   InfomapWrapper im("--silent --seed 1 --num-trials 200 --parallel-trials --no-file-output");
