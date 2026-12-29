@@ -42,7 +42,9 @@ struct ColumnarLevel;
  * then in the modules it finds. An optimizer moves the nodes of the active network, which is the
  * leaf nodes or the top modules, between modules.
  *
- * The parts of the search work on this tree and with this optimizer:
+ * The parts of the tree engine work on this tree and with this optimizer. The columnar engine has
+ * data of its own, and ColumnarSearch makes its result into this tree. ARCHITECTURE.md describes the
+ * two. The parts of the tree engine:
  *
  *  - TwoLevelSearch finds the modules of a two-level tree, with the help of SubModuleSearch
  *  - hierarchicalPartition() goes on from there: searchSuperModules() looks for modules of modules,

@@ -20,6 +20,65 @@ The CLI, Python package, R package, JavaScript worker, tests, and Docker
 images are all projections of this core. They must not redefine
 runtime behavior independently.
 
+## Layers of the core
+
+Each folder in `src/` is a layer, and a file may include only its own layer and
+those below it. `scripts/check_layers.py` checks it. From the bottom up:
+
+| Folder      | What it has                                                      |
+| ----------- | ---------------------------------------------------------------- |
+| `utils`     | logging, formatting, random numbers and arithmetic               |
+| `config`    | options and settings                                             |
+| `network`   | reading of input, and the links of the network                   |
+| `flow`      | the flow of a random walker on the nodes and links               |
+| `core`      | the data that a search works on                                  |
+| `objective` | the map equation and its variants                                |
+| `search`    | the search for the partition with the shortest codelength        |
+| `output`    | the files that a run writes                                      |
+| `run`       | a run from input to output: its trials, its result and its log   |
+
+## The two search engines
+
+There are two engines for the search. They share all the other parts: the input,
+the flow, the options, the trials and the output.
+
+- The **tree engine** is the default. It moves the nodes of a tree (`InfoNode`)
+  between modules.
+- The **columnar engine** is used with `--columnar`. It has the units of each
+  level in arrays, one for each property.
+
+|                  | Tree engine                                   | Columnar engine                              |
+| ---------------- | --------------------------------------------- | -------------------------------------------- |
+| Data             | `ModuleTree` of `InfoNode`                    | `ColumnarStack` of `ColumnarLevel`           |
+| Objective        | one class for each variant (`*MapEquation`)   | `ColumnarMapEquation` and any number of terms added to it (`*Correction`) |
+| Moves of nodes   | `Optimizer`                                   | `ColumnarMoveLoop`                           |
+| Two levels       | `TwoLevelSearch`                              | `ColumnarTwoLevel`                           |
+| More levels      | `HierarchicalSearch`, `SuperModules`, `RecursiveSearch` | `ColumnarHierarchy`, `HierarchyGrowth`, `HierarchyTuner` |
+| Levels taken out | `ModulePruning`                               | `LevelDissolution`                           |
+| After the trials | -                                             | `ColumnarPostProcessing`                     |
+
+They meet in two places:
+
+- `PartitionSearch` has the leaf nodes and the tree of a trial with either engine.
+  `ColumnarSearch` makes its result into such a tree, so that everything after the
+  search is the same.
+- `RunSession` runs the trials. What the columnar engine keeps between them is in
+  `ColumnarRun`.
+
+The engines search in different ways and can find different partitions, but with
+the same objective they have to give the same partition the same codelength. A
+change of a term in the objective is therefore a change in both.
+`test/cpp/test_columnar_partition.cpp` compares them, and
+`test/cpp/columnar_contract.cmake` runs many of the C++ tests with both.
+
+The objective is not the same in two cases:
+
+- when options are combined. The columnar engine adds up the terms of all of them.
+  The tree engine has the terms of the class that it picks, and a run warns about
+  an option that then has no effect. Metadata on a network with state nodes, for
+  example, is scored without the codebooks for physical nodes.
+- with `--non-redundant`, which only the columnar engine has.
+
 ## Supported surfaces
 
 Public-supported:

@@ -50,7 +50,7 @@ TEST_CASE("Reporting: the per-level table totals the reported codelength [fast][
 TEST_CASE("Reporting: the per-level table survives the multi-trial restore [fast][core][mapeq]")
 {
   // The best trial is seldom the last one of five, and is then made again from its list of paths. The
-  // other engine and the columnar one score that tree in different ways.
+  // tree engine and the columnar one score that tree in different ways.
   for (const char* network : { "examples/networks/ninetriangles.net", "examples/networks/states.net" }) {
     for (const char* flags : { "--num-trials 5",
                                "--two-level --num-trials 5",

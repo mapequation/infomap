@@ -26,7 +26,7 @@ class LevelDissolution;
 class PartitionSearch;
 
 /**
- * Searches with the columnar engine (--columnar) instead of the object-oriented one, for a
+ * Searches with the columnar engine (--columnar) instead of the tree engine, for a
  * PartitionSearch that has the leaf nodes and gets the tree that is found.
  *
  * The search works on the columnar stack, and only its result is made into a tree of InfoNodes,

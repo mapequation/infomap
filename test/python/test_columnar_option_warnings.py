@@ -4,7 +4,7 @@ The columnar engine sums ``--entropy-corrected``, ``--preferred-number-of-module
 ``--meta-data`` as corrections on top of whichever objective the input selects, so the
 warnings that one of them is left out (test_objective_option_warnings.py) would contradict
 the codelength it reports. The exception is ``--no-infomap`` without an input partition: the
-tree then has no modules, the object-oriented objective scores it, and the entropy term is as
+tree then has no modules, the objective of the tree engine scores it, and the entropy term is as
 inert there as without ``--columnar``.
 """
 
@@ -101,7 +101,7 @@ OBJECTIVE_OPTIONS = [
 def test_columnar_engine_applies_the_option_on_state_input(
     engine_messages, option, warning
 ):
-    # The check used to ask the object-oriented objective even under --columnar, so it
+    # The check used to ask the objective of the tree engine even under --columnar, so it
     # warned "has no effect" next to a codelength the option had just changed.
     baseline = _run_states(columnar=True)
     applied = _run_states(columnar=True, **option)
@@ -143,7 +143,7 @@ def test_only_the_columnar_engine_ignores_the_core_limits(engine_messages, colum
 
 
 # --no-infomap without an input partition scores the tree with no modules. The columnar stack
-# cannot hold that, so the object-oriented objective scores it, and there the two options part
+# cannot hold that, so the objective of the tree engine scores it, and there the two options part
 # ways: the fallback adds the module-count penalty by hand, but not the entropy term.
 def test_columnar_scoring_without_a_partition_warns_about_the_entropy_correction(
     engine_messages,

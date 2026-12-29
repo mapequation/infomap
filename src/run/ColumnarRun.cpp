@@ -45,7 +45,7 @@ ColumnarRun::ColumnarRun(PartitionSearch& search, std::shared_ptr<const Columnar
       m_keepsGivenTree(m_config.noInfomap || (m_config.clusterDataIsHard && haveInitialPartition)),
       m_trees(treesToRemember(m_config, m_keepsGivenTree))
 {
-  Console::detail(1, "columnar native leaf input built from network ({} nodes)", network.numNodes());
+  Console::detail(1, "columnar leaf level built from network ({} nodes)", network.numNodes());
 }
 
 bool ColumnarRun::isFlatFirst(unsigned int trialIndex) const { return (m_config.trialOffset + trialIndex) % 2 == 1; }

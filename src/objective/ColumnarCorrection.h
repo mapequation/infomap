@@ -25,7 +25,7 @@ struct StackBreakdown;
  * A term that is added to the map equation in the columnar search.
  *
  * The objective is the map equation and any number of corrections, so they can be combined. In the
- * other search engine each objective is a class of its own.
+ * tree engine each objective is a class of its own.
  *
  * A correction prices a whole stack. One that says which leaf nodes belong together also takes part
  * in the move loop: it keeps what it needs to know of each module, and gives the change if a unit
