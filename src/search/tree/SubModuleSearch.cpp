@@ -276,9 +276,4 @@ unsigned int SubModuleSearch::findSubModules(InfoNode& module, unsigned int* sub
   return search->tree().numTopModules();
 }
 
-void SubModuleSearch::storeInLeafNodes() const
-{
-  m_tree.moduleTree().setSubModules(m_found.subModuleOfEachLeaf());
-}
-
 } // namespace infomap

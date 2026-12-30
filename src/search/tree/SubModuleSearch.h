@@ -47,9 +47,6 @@ public:
   // Numbered over all modules, by the index of the leaf node. Empty before a search.
   std::vector<unsigned int> subModuleOfEachLeaf() const { return m_found.subModuleOfEachLeaf(); }
 
-  // Tell each leaf node which sub-module it was last found in, if any
-  void storeInLeafNodes() const;
-
   void clear() { m_found = {}; }
 
 private:

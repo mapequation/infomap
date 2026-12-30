@@ -126,7 +126,7 @@ TEST_CASE("A ModuleTree keeps what few networks need of its nodes, and only for 
   module.ensureTeleport().teleportWeight = 0.75;
   std::vector<infomap::TeleportFlow> teleportFlow(4);
   teleportFlow[2].teleportFlow = 0.5;
-  tree.setLeafTeleportFlow(std::make_shared<const std::vector<infomap::TeleportFlow>>(teleportFlow));
+  tree.leafData().setTeleportFlow(teleportFlow);
   CHECK(tree.extras(leaf).metaData == std::vector<int> { 7 });
   CHECK(tree.extras(*tree.leafNodes()[1]).empty());
   CHECK(tree.extras(module).metaData == std::vector<int> { 8 });
@@ -136,12 +136,24 @@ TEST_CASE("A ModuleTree keeps what few networks need of its nodes, and only for 
   // Trees of the same network share it
   ModuleTree other;
   addRing(other);
-  other.setLeafTeleportFlow(tree.sharedLeafTeleportFlow());
+  other.leafData().shareNetworkData(tree.leafData());
   tree.clear();
-  CHECK(tree.sharedLeafTeleportFlow() == nullptr);
   CHECK(other.teleportFlow(*other.leafNodes()[2]).teleportFlow == 0.5);
+  CHECK(other.extras(*other.leafNodes()[2]).empty());
   addRing(tree);
+  CHECK(tree.teleportFlow(*tree.leafNodes()[2]).teleportFlow == 0.0);
   CHECK(tree.extras(*tree.leafNodes()[2]).empty());
+}
+
+TEST_CASE("The data of a leaf node can be set while there are more to come [fast][core][tree]")
+{
+  infomap::LeafData leafs;
+  leafs.ensureExtras(1, 2).metaData = { 1 };
+  CHECK(leafs.extras(0).empty());
+  leafs.ensureExtras(5, 2).metaData = { 5 };
+  CHECK(leafs.extras(1).metaData == std::vector<int> { 1 });
+  CHECK(leafs.extras(5).metaData == std::vector<int> { 5 });
+  CHECK(leafs.extras(6).empty());
 }
 
 TEST_CASE("The ids of the leaf nodes take no more memory than they tell [fast][core][tree]")

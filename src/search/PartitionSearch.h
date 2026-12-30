@@ -13,6 +13,7 @@
 #include "tree/Optimizer.h"
 #include "RunControl.h"
 #include "PartitionTree.h"
+#include "SubModules.h"
 #include "../config/Config.h"
 #include "../core/FlowData.h"
 #include "../core/InfoNode.h"
@@ -206,6 +207,9 @@ public:
 
   Optimizer& optimizer() noexcept { return *m_optimizer; }
 
+  // From the two-level search to the recursive search that follows it
+  SubModules& subModules() noexcept { return m_subModules; }
+
   // Each node of the active network in a module of its own, or in the modules given
   void initActivePartition() { m_optimizer->initPartition(); }
   void initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow = {}) { m_optimizer->initPartitionFrom(modules, moduleFlow); }
@@ -252,6 +256,7 @@ private:
   std::vector<InfoNode*> m_moduleNodes;
 
   std::unique_ptr<Optimizer> m_optimizer;
+  SubModules m_subModules;
 };
 
 } // namespace infomap

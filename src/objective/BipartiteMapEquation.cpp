@@ -80,17 +80,17 @@ void BipartiteMapEquation::init(const Config& config)
 
 void BipartiteMapEquation::initLeafNodes(InfoNode& root, const StateNetwork& network)
 {
-  auto differences = std::make_shared<std::vector<TeleportFlow>>(tree().numLeafNodes());
+  std::vector<TeleportFlow> differences(tree().numLeafNodes());
   double sumFlowDifference = 0.0;
   for (const InfoNode& node : root) {
     const bool isOnLeftSide = tree().leafIds().physicalId(node.number) < network.bipartiteStartId();
     const double difference = isOnLeftSide ? 1 - 2 * m_flippingRate : 2 * m_flippingRate - 1;
-    TeleportFlow& ofNode = (*differences)[node.number];
+    TeleportFlow& ofNode = differences[node.number];
     flowDifference(ofNode) = difference * node.data.flow;
     enterDifference(ofNode) = difference * node.data.enterFlow;
     sumFlowDifference += flowDifference(ofNode);
   }
-  tree().setLeafTeleportFlow(std::move(differences));
+  tree().leafData().setTeleportFlow(std::move(differences));
   flowDifference(root.ensureTeleport()) = sumFlowDifference;
 }
 
@@ -98,14 +98,14 @@ void BipartiteMapEquation::useModulesAsNodes(InfoNode& root)
 {
   Base::useModulesAsNodes(root);
   double sum = 0.0;
-  auto differences = std::make_shared<std::vector<TeleportFlow>>(tree().numLeafNodes());
+  std::vector<TeleportFlow> differences(tree().numLeafNodes());
   for (const InfoNode& module : root) {
-    TeleportFlow& ofModule = (*differences)[module.number];
+    TeleportFlow& ofModule = differences[module.number];
     enterDifference(ofModule) = enterDifference(tree().teleportFlow(module));
     flowDifference(ofModule) = enterDifference(ofModule);
     sum += flowDifference(ofModule);
   }
-  tree().setLeafTeleportFlow(std::move(differences));
+  tree().leafData().setTeleportFlow(std::move(differences));
   flowDifference(root.ensureTeleport()) = sum;
 }
 

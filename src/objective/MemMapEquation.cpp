@@ -116,7 +116,7 @@ void MemMapEquation::addPhysicalNodesOfLeafNodes()
     for (InfoNode* leaf : tree().leafNodes())
       leaf->addPhysicalNode(physicalNodes[leaf->number], leaf->data.flow);
   } else {
-    tree().physicalNodesOfLeafNodes() = std::move(physicalNodes);
+    tree().leafData().setPhysicalNodes(std::move(physicalNodes));
   }
 }
 
@@ -131,15 +131,17 @@ void MemMapEquation::renumberPhysicalNodes(InfoNode& root)
   m_numPhysicalNodes = indices.size();
   if (indices.areTheIds())
     return;
+  std::vector<unsigned int> physicalNodesOfLeafs = tree().leafData().physicalNodes();
   for (InfoNode& node : root) {
     if (!node.isModule()) {
-      unsigned int& physicalNode = tree().physicalNodesOfLeafNodes()[node.number];
+      unsigned int& physicalNode = physicalNodesOfLeafs[node.number];
       physicalNode = indices[physicalNode];
       continue;
     }
     for (PhysData& physicalNode : node.ensurePhysicalNodes())
       physicalNode.physNodeIndex = indices[physicalNode.physNodeIndex];
   }
+  tree().leafData().setPhysicalNodes(std::move(physicalNodesOfLeafs));
 }
 
 // Every module needs them, not only the leaf modules: removeSubModules() makes a module of
@@ -165,7 +167,7 @@ void MemMapEquation::initPhysicalNodes(InfoNode& root)
 
   const auto firstLeaf = root.leafNodes().begin();
   const bool haveModules = firstLeaf.depth() > 1;
-  const bool isNew = firstLeaf->isModule() ? firstLeaf->physicalNodes().empty() : tree().physicalNodesOfLeafNodes().empty();
+  const bool isNew = firstLeaf->isModule() ? firstLeaf->physicalNodes().empty() : tree().leafData().physicalNodes().empty();
   if (isNew) {
     Log(3) << "MemMapEquation::initPhysicalNodesOnOriginalNetwork()...\n";
     addPhysicalNodesOfLeafNodes();
