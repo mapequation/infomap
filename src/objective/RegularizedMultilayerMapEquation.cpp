@@ -18,15 +18,15 @@ namespace infomap {
 // Init
 // ===================================================
 
-template <typename Base, typename Delta>
-void RegularizedMultilayerMapEquation<Base, Delta>::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
+template <typename BaseEquation, typename Delta>
+void RegularizedMultilayerMapEquation<BaseEquation, Delta>::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
   initPartitionLayerTeleFlowData(nodes);
-  Base::initPartition(nodes, moduleFlowData);
+  BaseEquation::initPartition(nodes, moduleFlowData);
 }
 
-template <typename Base, typename Delta>
-void RegularizedMultilayerMapEquation<Base, Delta>::initPartitionLayerTeleFlowData(std::vector<InfoNode*>& nodes)
+template <typename BaseEquation, typename Delta>
+void RegularizedMultilayerMapEquation<BaseEquation, Delta>::initPartitionLayerTeleFlowData(std::vector<InfoNode*>& nodes)
 {
   m_moduleLayerTeleFlowData.clear();
   m_moduleLayerTeleFlowData.resize(nodes.size());
@@ -44,10 +44,10 @@ void RegularizedMultilayerMapEquation<Base, Delta>::initPartitionLayerTeleFlowDa
 /**
  * Add teleportation flow for predefined move
  */
-template <typename Base, typename Delta>
-void RegularizedMultilayerMapEquation<Base, Delta>::addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, Delta& oldModuleDelta, Delta& newModuleDelta)
+template <typename BaseEquation, typename Delta>
+void RegularizedMultilayerMapEquation<BaseEquation, Delta>::addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, Delta& oldModuleDelta, Delta& newModuleDelta)
 {
-  Base::addTeleportationFlow(current, moduleFlowData, oldModuleDelta, newModuleDelta);
+  BaseEquation::addTeleportationFlow(current, moduleFlowData, oldModuleDelta, newModuleDelta);
 
   auto& oldModuleLayerFlowData = m_moduleLayerTeleFlowData[oldModuleDelta.module];
 
@@ -72,10 +72,10 @@ void RegularizedMultilayerMapEquation<Base, Delta>::addTeleportationFlow(InfoNod
   }
 }
 
-template <typename Base, typename Delta>
-void RegularizedMultilayerMapEquation<Base, Delta>::addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, VectorMap<Delta>& moduleDeltaFlow)
+template <typename BaseEquation, typename Delta>
+void RegularizedMultilayerMapEquation<BaseEquation, Delta>::addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, VectorMap<Delta>& moduleDeltaFlow)
 {
-  Base::addTeleportationFlow(current, moduleFlowData, moduleDeltaFlow);
+  BaseEquation::addTeleportationFlow(current, moduleFlowData, moduleDeltaFlow);
 
   for (const Delta& moduleDelta : moduleDeltaFlow) {
     const unsigned int moduleIndex = moduleDelta.module;
@@ -114,21 +114,21 @@ void RegularizedMultilayerMapEquation<Base, Delta>::addTeleportationFlow(InfoNod
 // Consolidation
 // ===================================================
 
-template <typename Base, typename Delta>
-void RegularizedMultilayerMapEquation<Base, Delta>::updateCodelengthOnMovingNode(InfoNode& current,
-                                                                                 Delta& oldModuleDelta,
-                                                                                 Delta& newModuleDelta,
-                                                                                 std::vector<ModuleFlowData>& moduleFlowData,
-                                                                                 std::vector<unsigned int>& moduleMembers)
+template <typename BaseEquation, typename Delta>
+void RegularizedMultilayerMapEquation<BaseEquation, Delta>::updateCodelengthOnMovingNode(InfoNode& current,
+                                                                                         Delta& oldModuleDelta,
+                                                                                         Delta& newModuleDelta,
+                                                                                         std::vector<ModuleFlowData>& moduleFlowData,
+                                                                                         std::vector<unsigned int>& moduleMembers)
 {
-  Base::updateCodelengthOnMovingNode(current, oldModuleDelta, newModuleDelta, moduleFlowData, moduleMembers);
+  BaseEquation::updateCodelengthOnMovingNode(current, oldModuleDelta, newModuleDelta, moduleFlowData, moduleMembers);
 
   removeLayerTeleFlow(oldModuleDelta.module, current.layerTeleFlowData());
   addLayerTeleFlow(newModuleDelta.module, current.layerTeleFlowData());
 }
 
-template <typename Base, typename Delta>
-void RegularizedMultilayerMapEquation<Base, Delta>::addLayerTeleFlow(unsigned int moduleIndex, const std::vector<LayerTeleFlowData>& layerTeleFlowData)
+template <typename BaseEquation, typename Delta>
+void RegularizedMultilayerMapEquation<BaseEquation, Delta>::addLayerTeleFlow(unsigned int moduleIndex, const std::vector<LayerTeleFlowData>& layerTeleFlowData)
 {
   auto& moduleLayerTeleFlowData = m_moduleLayerTeleFlowData[moduleIndex];
   for (const auto& layerData : layerTeleFlowData) {
@@ -138,8 +138,8 @@ void RegularizedMultilayerMapEquation<Base, Delta>::addLayerTeleFlow(unsigned in
   }
 }
 
-template <typename Base, typename Delta>
-void RegularizedMultilayerMapEquation<Base, Delta>::removeLayerTeleFlow(unsigned int moduleIndex, const std::vector<LayerTeleFlowData>& layerTeleFlowData)
+template <typename BaseEquation, typename Delta>
+void RegularizedMultilayerMapEquation<BaseEquation, Delta>::removeLayerTeleFlow(unsigned int moduleIndex, const std::vector<LayerTeleFlowData>& layerTeleFlowData)
 {
   auto& moduleLayerTeleFlowData = m_moduleLayerTeleFlowData[moduleIndex];
   for (const auto& layerData : layerTeleFlowData) {
@@ -153,10 +153,10 @@ void RegularizedMultilayerMapEquation<Base, Delta>::removeLayerTeleFlow(unsigned
   }
 }
 
-template <typename Base, typename Delta>
-void RegularizedMultilayerMapEquation<Base, Delta>::consolidateModules(std::vector<InfoNode*>& modules)
+template <typename BaseEquation, typename Delta>
+void RegularizedMultilayerMapEquation<BaseEquation, Delta>::consolidateModules(std::vector<InfoNode*>& modules)
 {
-  Base::consolidateModules(modules);
+  BaseEquation::consolidateModules(modules);
 
   for (unsigned int moduleIndex = 0; moduleIndex < modules.size(); ++moduleIndex) {
     if (modules[moduleIndex] == nullptr)

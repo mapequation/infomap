@@ -21,11 +21,13 @@ namespace infomap {
 /**
  * A map equation with teleportation within each layer of a multilayer network.
  *
- * What the codewords are is up to Base. This class keeps the teleportation flow of each module in
+ * What the codewords are is up to BaseEquation. This class keeps the teleportation flow of each module in
  * each layer, and adds what it brings to the enter and exit flow of a move.
+ *
+ * The parameter is not called Base, since MSVC then takes it for the private Base of that class.
  */
-template <typename Base, typename Delta>
-class RegularizedMultilayerMapEquation final : public Base {
+template <typename BaseEquation, typename Delta>
+class RegularizedMultilayerMapEquation final : public BaseEquation {
 public:
   using DeltaFlowDataType = Delta;
 
