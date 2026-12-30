@@ -217,29 +217,29 @@ struct TempFile {
 using Path = std::vector<unsigned int>;
 
 struct Leaf {
-  const infomap::InfoNode* node;
+  infomap::ResultNode node;
   const infomap::InfoNode* parent;
   Path path; // 1-based child index at each depth
 };
 
-void collectLeaves(const infomap::InfoNode& node, Path& path, std::vector<Leaf>& leaves)
+void collectLeaves(const infomap::InfoNode& node, const infomap::ModuleTree& tree, Path& path, std::vector<Leaf>& leaves)
 {
   unsigned int childIndex = 0;
   for (const infomap::InfoNode& child : node) {
     path.push_back(++childIndex);
     if (child.isLeaf())
-      leaves.push_back({ &child, &node, path });
+      leaves.push_back({ infomap::ResultNode(child, tree), &node, path });
     else
-      collectLeaves(child, path, leaves);
+      collectLeaves(child, tree, path, leaves);
     path.pop_back();
   }
 }
 
-std::vector<Leaf> leavesOf(const infomap::InfoNode& root)
+std::vector<Leaf> leavesOf(const infomap::ModuleTree& tree)
 {
   std::vector<Leaf> leaves;
   Path path;
-  collectLeaves(root, path, leaves);
+  collectLeaves(tree.root(), tree, path, leaves);
   return leaves;
 }
 
@@ -267,11 +267,11 @@ std::string treeText(const std::vector<Leaf>& leaves, const infomap::Network& ne
   for (const auto& leaf : leaves) {
     for (size_t i = 0; i < leaf.path.size(); ++i)
       out << (i == 0 ? "" : ":") << leaf.path[i];
-    out << ' ' << leaf.node->data.flow << " \"n\" " << leaf.node->stateId;
+    out << ' ' << leaf.node.data.flow << " \"n\" " << leaf.node.stateId;
     if (states)
-      out << ' ' << leaf.node->physicalId;
+      out << ' ' << leaf.node.physicalId;
     if (multilayer)
-      out << ' ' << leaf.node->layerId;
+      out << ' ' << leaf.node.layerId;
     out << '\n';
   }
   return out.str();
@@ -309,7 +309,7 @@ void checkKeepsPartition(infomap::InfomapWrapper& im, const Options& options, co
       given[partition.nodeIds[i]] = { partition.moduleIds[i], 1 };
   } else {
     unsigned int numNotInNetwork = 0;
-    for (const auto& nodePath : infomap::normalizeTreePaths(im.leafNodes(), clusterMap.treePaths(), numNotInNetwork)) {
+    for (const auto& nodePath : infomap::normalizeTreePaths(im.search().tree(), clusterMap.treePaths(), numNotInNetwork)) {
       given[nodePath.first] = nodePath.second;
       ++rows[nodePath.first];
     }
@@ -317,8 +317,8 @@ void checkKeepsPartition(infomap::InfomapWrapper& im, const Options& options, co
 
   std::vector<std::pair<const Path*, const Path*>> compared; // given, found
   for (const auto& leaf : leaves) {
-    const auto it = given.find(leaf.node->stateId);
-    if (it != given.end() && it->second.size() >= 2 && rows[leaf.node->stateId] <= 1)
+    const auto it = given.find(leaf.node.stateId);
+    if (it != given.end() && it->second.size() >= 2 && rows[leaf.node.stateId] <= 1)
       compared.emplace_back(&it->second, &leaf.path);
   }
 
@@ -354,7 +354,7 @@ void checkKeepsHardModules(infomap::InfomapWrapper& im, const std::string& clust
   bool split = false;
   unsigned int splitModule = 0;
   for (const auto& leaf : leaves) {
-    const auto it = clusterIds.find(leaf.node->stateId);
+    const auto it = clusterIds.find(leaf.node.stateId);
     if (it == clusterIds.end()) {
       ++numMissing;
       continue;
@@ -482,13 +482,13 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t size)
   }
 
   try {
-    const auto leaves = leavesOf(im.root());
+    const auto leaves = leavesOf(im.search().tree().moduleTree());
     // A leaf directly under the root reads back as a module of its own (#1082), so
     // such a tree is not written back.
     const bool leafUnderRoot = std::any_of(leaves.begin(), leaves.end(), [](const Leaf& leaf) { return leaf.path.size() == 1; });
     const char* shape = leafUnderRoot ? " (a leaf sits directly under the root)" : "";
     const double reported = im.codelength();
-    const double recomputed = im.m_search.tree().calcCodelengthOnTree(im.root(), true);
+    const double recomputed = im.search().tree().calcCodelengthOnTree(im.root(), true);
     if (!sameCodelength(reported, recomputed))
       throw Finding("reported codelength " + formatCodelength(reported) + " but the finished tree scores " + formatCodelength(recomputed) + shape);
 

@@ -134,11 +134,11 @@ namespace {
       const double useBefore = known->second;
       double useAfter = useBefore - module.data.enterFlow;
       double sumEnterLogEnter = 0.0;
-      for (const InfoNode& child : module) {
+      for (const ModuleNode& child : module.childModules()) {
         useAfter += child.data.enterFlow;
-        sumEnterLogEnter += objective.plogpOfEnterFlow(child.data);
+        sumEnterLogEnter += objective.plogpOfEnterFlow(child);
       }
-      const double parentDelta = objective.plogpOfCodewordUse(useAfter) - objective.plogpOfCodewordUse(useBefore) + objective.plogpOfEnterFlow(module.data) - sumEnterLogEnter;
+      const double parentDelta = objective.plogpOfCodewordUse(useAfter) - objective.plogpOfCodewordUse(useBefore) + objective.plogpOfEnterFlow(module) - sumEnterLogEnter;
       return module.codelength - parentDelta;
     }
 

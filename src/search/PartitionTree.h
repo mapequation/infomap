@@ -68,10 +68,22 @@ public:
   // Make them from the children of a node in another tree, in the order they have there
   void makeLeafNodes(ModuleNode& parent, bool onlyLinkedNodes);
 
-  // Read the edges of the nodes in another tree as that one does, to make leaf nodes from them
-  void readEdgesOf(const PartitionTree& other) noexcept { m_virtualLeafEdges = other.m_virtualLeafEdges; }
+  // Add the teleportation to the nodes of a finished tree of the whole network, for those who read
+  // it there. An objective that uses it has it from the start.
+  void addTeleportFlow(const Network& network);
 
-  void setObjective(std::unique_ptr<MapEquationBase> objective) noexcept { m_objective = std::move(objective); }
+  // The leaf nodes will be made from nodes of another tree, with the ids and edges that they have there
+  void readNodesOf(const PartitionTree& other) noexcept
+  {
+    m_source = &other;
+    m_virtualLeafEdges = other.m_virtualLeafEdges;
+  }
+
+  void setObjective(std::unique_ptr<MapEquationBase> objective) noexcept
+  {
+    m_objective = std::move(objective);
+    m_objective->setTree(m_tree);
+  }
 
   // Give the objective the terms of the leaf nodes, and calculate the codelength with all of them
   // in one module
@@ -93,6 +105,9 @@ public:
 
   const std::vector<InfoNode*>& leafNodes() const noexcept { return m_tree.leafNodes(); }
   unsigned int numLeafNodes() const noexcept { return m_tree.numLeafNodes(); }
+
+  // Their ids in the network, by their number
+  const LeafIds& leafIds() const noexcept { return m_tree.leafIds(); }
 
   unsigned int numTopModules() const noexcept { return m_tree.numTopModules(); }
   // Those with more than one child when the search last counted them, which is what it decides by
@@ -298,7 +313,7 @@ public:
   bool flowSumsToOne() const noexcept { return m_flowSumsToOne; }
 
 private:
-  void addNodes(const Network& network);
+  void addNodes(const Network& network, const PartitionTree* other);
   // Whether the leaf nodes read their edges from the leaf level or the network, and store none
   bool readsEdgesElsewhere(const Network& network, std::shared_ptr<const ColumnarLevel> leafLevel);
 
@@ -315,6 +330,7 @@ private:
   unsigned int m_numNonTrivialTopModules = 0;
   // Those of this tree, or of the one that it is made from: see readEdgesOf()
   const VirtualLeafEdges* m_virtualLeafEdges = nullptr;
+  const PartitionTree* m_source = nullptr; // That the leaf nodes are made from, if they are not from a network
   // See WithinLayers
   bool m_isWithinLayers = false;
 

@@ -27,7 +27,7 @@ namespace {
   {
     NodeData table;
     for (; !it.isEnd(); ++it) {
-      const InfoNode& node = *it;
+      const ResultNode& node = *it;
       if (!node.isLeaf())
         continue;
       table.node_id.push_back(node.physicalId);
@@ -99,8 +99,8 @@ double effectiveNumModules(const PartitionResult& result, int level)
 NodeData nodeTable(const PartitionResult& result, int level, bool states)
 {
   if (result.config().haveMemory() && !states)
-    return leafTable(InfomapIteratorPhysical(&result.root(), level));
-  return leafTable(InfomapLeafIterator(&result.root(), level));
+    return leafTable(InfomapIteratorPhysical(result.tree(), level));
+  return leafTable(InfomapLeafIterator(result.tree(), level));
 }
 
 std::map<unsigned int, unsigned int> modulesByNode(const PartitionResult& result, int level, bool states)
@@ -108,7 +108,7 @@ std::map<unsigned int, unsigned int> modulesByNode(const PartitionResult& result
   if (result.config().haveMemory() && !states)
     throw std::runtime_error("Cannot get modules on higher-order network without states.");
   std::map<unsigned int, unsigned int> modules;
-  for (InfomapIterator it(&result.root(), level); !it.isEnd(); ++it) {
+  for (InfomapIterator it(result.tree(), level); !it.isEnd(); ++it) {
     if (it->isLeaf())
       modules[states ? it->stateId : it->physicalId] = it.moduleId();
   }
@@ -122,7 +122,7 @@ std::map<unsigned int, std::vector<unsigned int>> multilevelModulesByNode(const 
   std::map<unsigned int, std::vector<unsigned int>> modules;
   if (result.numLevels() < 2)
     return modules;
-  forEachLeafWithModules(result.root(), result.numLevels() - 1, [&](const InfoNode& leafNode, const std::vector<unsigned int>& moduleIds) {
+  forEachLeafWithModules(result.tree(), result.numLevels() - 1, [&](const ResultNode& leafNode, const std::vector<unsigned int>& moduleIds) {
     modules[states ? leafNode.stateId : leafNode.physicalId] = moduleIds;
   });
   return modules;

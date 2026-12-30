@@ -14,35 +14,75 @@
 
 namespace infomap {
 
-struct FlowData {
+// The flow of a node, into it and out of it
+struct NodeFlow {
   double flow = 0.0;
   double enterFlow = 0.0;
   double exitFlow = 0.0;
-  // For recorded teleportation. BipartiteMapEquation, which has none, keeps how the flow divides
-  // between the sides of the network here.
-  double teleportFlow = 0.0;
-  double teleportWeight = 0.0;
 
-  FlowData() = default;
-  FlowData(double flow) : flow(flow) {}
+  NodeFlow() = default;
+  NodeFlow(double flow) : flow(flow) {}
 
-  FlowData& operator+=(const FlowData& other)
+  NodeFlow& operator+=(const NodeFlow& other)
   {
     flow += other.flow;
     enterFlow += other.enterFlow;
     exitFlow += other.exitFlow;
+    return *this;
+  }
+
+  NodeFlow& operator-=(const NodeFlow& other)
+  {
+    flow -= other.flow;
+    enterFlow -= other.enterFlow;
+    exitFlow -= other.exitFlow;
+    return *this;
+  }
+};
+
+// For recorded teleportation. BipartiteMapEquation, which has none, keeps how the flow divides
+// between the sides of the network here.
+struct TeleportFlow {
+  double teleportFlow = 0.0;
+  double teleportWeight = 0.0;
+
+  TeleportFlow& operator+=(const TeleportFlow& other)
+  {
     teleportFlow += other.teleportFlow;
     teleportWeight += other.teleportWeight;
     return *this;
   }
 
-  FlowData& operator-=(const FlowData& other)
+  TeleportFlow& operator-=(const TeleportFlow& other)
   {
-    flow -= other.flow;
-    enterFlow -= other.enterFlow;
-    exitFlow -= other.exitFlow;
     teleportFlow -= other.teleportFlow;
     teleportWeight -= other.teleportWeight;
+    return *this;
+  }
+};
+
+// Both. The nodes of a tree have them apart, as few searches need the second (see ModuleTree).
+struct FlowData : NodeFlow, TeleportFlow {
+  FlowData() = default;
+  FlowData(double flow) : NodeFlow(flow) {}
+  explicit FlowData(const NodeFlow& node, const TeleportFlow& teleport = {}) : NodeFlow(node), TeleportFlow(teleport) {}
+
+  using NodeFlow::operator+=;
+  using NodeFlow::operator-=;
+  using TeleportFlow::operator+=;
+  using TeleportFlow::operator-=;
+
+  FlowData& operator+=(const FlowData& other)
+  {
+    NodeFlow::operator+=(other);
+    TeleportFlow::operator+=(other);
+    return *this;
+  }
+
+  FlowData& operator-=(const FlowData& other)
+  {
+    NodeFlow::operator-=(other);
+    TeleportFlow::operator-=(other);
     return *this;
   }
 };

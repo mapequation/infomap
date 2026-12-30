@@ -43,7 +43,9 @@ There are two engines for the search. They share all the other parts: the input,
 the flow, the options, the trials and the output.
 
 - The **tree engine** is the default. It moves the nodes of a tree (`InfoNode`)
-  between modules.
+  between modules. A node has only what the search reads all the time. The rest of
+  what a leaf node has, such as its ids, is in lists in `ModuleTree`, by its number.
+  The output and the interfaces read a node with all of it as a `ResultNode`.
 - The **columnar engine** is used with `--columnar`. It has the units of each
   level in arrays, one for each property.
 

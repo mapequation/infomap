@@ -60,7 +60,7 @@ void OptimizerFor<Objective>::initLayers()
     // All the leaf nodes of a module are in the same layer
     while (node->firstChild() != nullptr)
       node = node->firstChild();
-    m_nodeLayer.push_back(node->layerId);
+    m_nodeLayer.push_back(m_tree.leafIds().layerId(node->number));
   }
   // Each module starts with its only node
   m_moduleLayer = m_nodeLayer;
@@ -143,8 +143,8 @@ void OptimizerFor<Objective>::sumModuleFlow()
     module.flow += node->data.flow;
     module.enterFlow += node->data.enterFlow;
     module.exitFlow += node->data.exitFlow;
-    module.teleportFlow += node->data.teleportFlow;
-    module.teleportWeight += node->data.teleportWeight;
+    if (m_objective.usesTeleportFlow())
+      module += m_tree.moduleTree().teleportFlow(*node);
   }
 
   // The nodes also have flow to and from nodes outside the active network, so take away what
@@ -159,8 +159,10 @@ void OptimizerFor<Objective>::sumModuleFlow()
         flowWithin += e.flow();
     }
     auto& module = m_moduleFlowData[node->index];
-    if (countsTeleportation)
-      flowWithin += node->data.teleportFlow * (module.teleportWeight - node->data.teleportWeight);
+    if (countsTeleportation) {
+      const TeleportFlow& teleport = m_tree.moduleTree().teleportFlow(*node);
+      flowWithin += teleport.teleportFlow * (module.teleportWeight - teleport.teleportWeight);
+    }
     module.enterFlow -= flowWithin;
     module.exitFlow -= flowWithin;
   }

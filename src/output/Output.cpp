@@ -10,6 +10,7 @@
 #include "Output.h"
 #include "OutputFile.h"
 #include "OutputView.h"
+#include "../core/ResultNode.h"
 #include "../utils/RowBuffer.h"
 #include "../utils/convert.h"
 

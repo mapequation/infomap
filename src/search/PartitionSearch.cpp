@@ -42,8 +42,8 @@ std::unique_ptr<PartitionSearch> PartitionSearch::makeSubSearch(Config config) c
   search->initOptimizer();
   // The entropy bias correction is based on the size of the whole network
   search->m_tree.objective().setSampleSize(m_tree.objective().sampleSize());
-  // Its network is built from the edges of the nodes of this search
-  search->m_tree.readEdgesOf(m_tree);
+  // Its network is built from the nodes of this search
+  search->m_tree.readNodesOf(m_tree);
   return search;
 }
 

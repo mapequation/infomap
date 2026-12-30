@@ -83,13 +83,18 @@ unsigned int ModuleTree::removeSubModules() noexcept
 void ModuleTree::clear() noexcept
 {
   m_root.deleteChildren();
-  m_root.clearPhysicalNodes();
+  m_root.physicalNodes().clear();
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   m_root.objectiveData.clear();
 #endif
   m_leafNodes.clear();
   m_collapsedLeafNodes.clear();
   m_leafStore.clear();
+  m_leafIds = std::make_shared<const LeafIds>();
+  m_subModules.clear();
+  m_leafTeleportFlow.reset();
+  m_leafExtras.clear();
+  m_leafPhysicalNodes.clear();
   m_leafEdges.reset();
   m_virtualLeafEdges.reset();
   m_leafLevelEdges.reset();
@@ -133,10 +138,13 @@ void ModuleTree::collapseTopModules()
 {
   m_collapsedLeafNodes.swap(m_leafNodes);
   m_leafNodes.clear();
+  m_subModules.clear();
+  m_leafPhysicalNodes.clear();
   m_leafNodes.reserve(numTopModules());
+  m_collapsedIds.reset(numTopModules());
   for (ModuleNode& module : m_root.childModules()) {
-    module.stateId = numLeafNodes(); // An id of its own, to find it by
     module.collapseChildren();
+    m_collapsedIds.add(numLeafNodes(), 0, 0); // To find it by
     m_leafNodes.push_back(&module);
   }
   numberNodes(m_leafNodes);
@@ -190,6 +198,8 @@ unsigned int ModuleTree::expandCollapsedModules()
       module->replaceWithChildren();
   }
   m_collapsedLeafNodes.swap(m_leafNodes);
+  m_subModules.clear();
+  m_leafPhysicalNodes.clear();
   return numNodes;
 }
 

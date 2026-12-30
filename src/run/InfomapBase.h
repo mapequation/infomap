@@ -176,21 +176,21 @@ public:
   // Iterators
   // ===================================================
 
-  InfomapIterator iterTree(int maxClusterLevel = 1) { return { &root(), maxClusterLevel }; }
+  InfomapIterator iterTree(int maxClusterLevel = 1) { return InfomapIterator(m_search.tree().moduleTree(), maxClusterLevel); }
 
-  InfomapIteratorPhysical iterTreePhysical(int maxClusterLevel = 1) { return { &root(), maxClusterLevel }; }
+  InfomapIteratorPhysical iterTreePhysical(int maxClusterLevel = 1) { return InfomapIteratorPhysical(m_search.tree().moduleTree(), maxClusterLevel); }
 
-  InfomapModuleIterator iterModules(int maxClusterLevel = 1) { return { &root(), maxClusterLevel }; }
+  InfomapModuleIterator iterModules(int maxClusterLevel = 1) { return InfomapModuleIterator(m_search.tree().moduleTree(), maxClusterLevel); }
 
-  InfomapLeafModuleIterator iterLeafModules(int maxClusterLevel = 1) { return { &root(), maxClusterLevel }; }
+  InfomapLeafModuleIterator iterLeafModules(int maxClusterLevel = 1) { return InfomapLeafModuleIterator(m_search.tree().moduleTree(), maxClusterLevel); }
 
-  InfomapLeafIterator iterLeafNodes(int maxClusterLevel = 1) { return { &root(), maxClusterLevel }; }
+  InfomapLeafIterator iterLeafNodes(int maxClusterLevel = 1) { return InfomapLeafIterator(m_search.tree().moduleTree(), maxClusterLevel); }
 
-  InfomapLeafIteratorPhysical iterLeafNodesPhysical(int maxClusterLevel = 1) { return { &root(), maxClusterLevel }; }
+  InfomapLeafIteratorPhysical iterLeafNodesPhysical(int maxClusterLevel = 1) { return InfomapLeafIteratorPhysical(m_search.tree().moduleTree(), maxClusterLevel); }
 
-  InfomapIterator begin(int maxClusterLevel = 1) { return { &root(), maxClusterLevel }; }
+  InfomapIterator begin(int maxClusterLevel = 1) { return InfomapIterator(m_search.tree().moduleTree(), maxClusterLevel); }
 
-  InfomapIterator end() const { return InfomapIterator(nullptr); }
+  InfomapIterator end() const { return {}; }
 
   // ===================================================
   // Getters

@@ -9,6 +9,7 @@
 
 #include "FlowChecks.h"
 #include "../core/InfoNode.h"
+#include "../core/LeafIds.h"
 #include "../config/Config.h"
 #include "../utils/InfomapError.h"
 #include "../network/Network.h"
@@ -30,7 +31,7 @@ namespace {
   // rounding. The rounding of enter and exit flow grows with their scale.
   constexpr double negativeFlowTolerance = -1e-10;
 
-  const char* negativeFlowQuantity(const FlowData& data, double rateScale) noexcept
+  const char* negativeFlowQuantity(const NodeFlow& data, double rateScale) noexcept
   {
     if (data.flow < negativeFlowTolerance)
       return "flow";
@@ -77,7 +78,7 @@ namespace {
                                    network.numLinks()));
   }
 
-  void checkNoNegativeNodeFlow(const std::vector<InfoNode*>& leafNodes)
+  void checkNoNegativeNodeFlow(const std::vector<InfoNode*>& leafNodes, const LeafIds& ids)
   {
     for (const auto* leafNode : leafNodes) {
       const auto& data = leafNode->data;
@@ -94,7 +95,7 @@ namespace {
                                                 "flow calculation for this combination of input and flow model, not something "
                                                 "the input can be wrong about."),
                                      quantity,
-                                     leafNode->stateId,
+                                     ids.stateId(leafNode->number),
                                      data.flow,
                                      data.enterFlow,
                                      data.exitFlow));
@@ -109,7 +110,7 @@ bool isFlowNormalized(const Config& config, const Network& network)
   return network.numLinks() != 0 && !config.skipAdjustBipartiteFlow && !unconverged;
 }
 
-void checkFlow(double sumNodeFlow, const std::vector<InfoNode*>& leafNodes, const Config& config, const Network& network)
+void checkFlow(double sumNodeFlow, const std::vector<InfoNode*>& leafNodes, const LeafIds& ids, const Config& config, const Network& network)
 {
   checkTotalNodeFlow(sumNodeFlow, network);
 
@@ -122,7 +123,7 @@ void checkFlow(double sumNodeFlow, const std::vector<InfoNode*>& leafNodes, cons
   if (!haveLinks)
     return;
 
-  checkNoNegativeNodeFlow(leafNodes);
+  checkNoNegativeNodeFlow(leafNodes, ids);
 
   // Not an error: --skip-adjust-bipartite-flow asks for such a flow, and the run can still be
   // interpreted.

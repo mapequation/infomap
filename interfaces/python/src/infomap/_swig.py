@@ -169,6 +169,7 @@ class FlowData(object):
     exit_flow = property(_infomap.FlowData_exit_flow_get, doc=r"""The flow exiting the node.""")
     teleport_flow = property(_infomap.FlowData_teleport_flow_get)
     teleport_weight = property(_infomap.FlowData_teleport_weight_get)
+    __swig_destroy__ = _infomap.delete_FlowData
 
 # Register FlowData in _infomap:
 _infomap.FlowData_swigregister(FlowData)
@@ -187,7 +188,6 @@ class InfoNode(object):
     def __init__(self, *args, **kwargs):
         raise AttributeError("No constructor defined")
     __repr__ = _swig_repr
-    data = property(_infomap.InfoNode_data_get)
     state_id = property(_infomap.InfoNode_state_id_get, doc=r"""The state id of the node.""")
     node_id = property(_infomap.InfoNode_node_id_get, doc=r"""The physical node id.""")
     layer_id = property(_infomap.InfoNode_layer_id_get, doc=r"""The layer id of a multilayer node.""")
@@ -207,6 +207,7 @@ class InfoNode(object):
             The meta data
         """
         return _infomap.InfoNode_get_meta_data(self, dimension)
+    data = property(_infomap.InfoNode_data_get)
     state_nodes = property(_infomap.InfoNode_state_nodes_get, doc=r"""
     The ids of the state nodes that a leaf of :meth:`Infomap.physical_tree` stands
     for, a tuple of ints. Empty on other nodes.
@@ -217,6 +218,7 @@ class InfoNode(object):
     is_leaf_module = property(_infomap.InfoNode_is_leaf_module_get, doc=r"""True if the node has children but no grandchildren.""")
     is_root = property(_infomap.InfoNode_is_root_get, doc=r"""True if the node has no parent.""")
     meta_data = property(_infomap.InfoNode_meta_data_get, doc=r"""Meta data (on first dimension if more).""")
+    __swig_destroy__ = _infomap.delete_InfoNode
 
 # Register InfoNode in _infomap:
 _infomap.InfoNode_swigregister(InfoNode)

@@ -14,7 +14,7 @@
 
 namespace infomap {
 
-void MapEquationBase::useModulesAsNodes(ModuleNode& root) const
+void MapEquationBase::useModulesAsNodes(ModuleNode& root)
 {
   double sumFlow = 0.0;
   for (InfoNode& module : root) {
@@ -55,7 +55,7 @@ void MapEquationBase::calculateCodelengthTerms(std::vector<InfoNode*>& nodes, st
   // For each module
   for (std::size_t i = 0; i < nodes.size(); ++i) {
     ModuleFlowData& module = moduleFlowData[i];
-    module = ModuleFlowData(nodes[i]->data);
+    module = ModuleFlowData(flowOf(*nodes[i]));
     // own node/module codebook
     flow_log_flow += module.terms.flowLogFlow;
 

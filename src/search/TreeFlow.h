@@ -18,6 +18,9 @@ class PartitionTree;
 // Set all flow of the modules from the leaf nodes in them and their links
 void aggregateFlow(PartitionTree& tree);
 
+// Set only their recorded teleportation, which aggregateFlow() also does
+void sumTeleportFlow(PartitionTree& tree);
+
 // Set only their flow again, and not the flow that enters and exits them
 void resetFlowOnModules(PartitionTree& tree);
 

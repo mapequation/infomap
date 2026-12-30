@@ -15,6 +15,7 @@
 #include "../config/Config.h"
 #include "../core/FlowData.h"
 #include "../core/InfoNode.h"
+#include "../core/ModuleTree.h"
 #include <algorithm>
 #include <ostream>
 #include <vector>
@@ -134,10 +135,13 @@ public:
   // Init
   // ===================================================
 
+  // The tree that has the nodes, with what is kept of them beside the tree
+  void setTree(ModuleTree& tree) noexcept { m_tree = &tree; }
+
   // Refuse the settings and the input that the objective cannot price
   virtual void checkSupported(const Config& /*config*/) const {}
 
-  virtual void init(const Config& config) { recordedTeleportation = config.recordedTeleportation; }
+  virtual void init(const Config& config) { recordedTeleportation = m_usesTeleportFlow = config.recordedTeleportation; }
 
   // Whether the objective reads the links of the leaf nodes, which they then have to store
   virtual bool readsLeafEdges() const { return false; }
@@ -146,7 +150,7 @@ public:
   virtual void initLeafNodes(ModuleNode& /*root*/, const StateNetwork& /*network*/) {}
 
   // The nodes under the root are modules, which a search for super modules prices by their enter flow
-  virtual void useModulesAsNodes(ModuleNode& root) const;
+  virtual void useModulesAsNodes(ModuleNode& root);
 
   // Whether a search from single nodes should start with modules found for a simpler objective.
   // It is that objective from startSimplified() until endSimplified().
@@ -156,6 +160,9 @@ public:
 
   // Whether moves count teleportation, which a search for super modules leaves out
   bool countsTeleportation() const { return recordedTeleportation; }
+
+  // Whether the nodes and the modules have to have their TeleportFlow
+  bool usesTeleportFlow() const noexcept { return m_usesTeleportFlow; }
 
   // What is constant for the whole tree
   virtual void initTree(ModuleNode& /*root*/) {}
@@ -206,7 +213,7 @@ public:
   // The terms of an index codebook: that of the use of all its codewords, and that of the
   // codeword for a module
   virtual double plogpOfCodewordUse(double use) const { return infomath::plogp(use); }
-  virtual double plogpOfEnterFlow(const FlowData& module) const { return infomath::plogp(module.enterFlow); }
+  virtual double plogpOfEnterFlow(const ModuleNode& module) const { return infomath::plogp(module.data.enterFlow); }
 
   // Hand over what the objective keeps per module to the new module nodes
   virtual void consolidateModules(std::vector<ModuleNode*>& /*modules*/) {}
@@ -259,13 +266,20 @@ protected:
   // plogp of it reads as about -1.5e-15 bits.
   static double clampedIndexCodelength(double value) { return std::max(0.0, value); }
 
+  const ModuleTree& tree() const noexcept { return *m_tree; }
+  ModuleTree& tree() noexcept { return *m_tree; }
+
   double codelength = 0.0;
   double indexCodelength = 0.0;
   double moduleCodelength = 0.0;
 
   // The one option the terms depend on. An optimizer holds two objectives and copies one to
   // the other at each merge level, so a whole Config here is copied far more than it is read.
+  // The flow of a node, with its TeleportFlow if the objective uses that
+  FlowData flowOf(const InfoNode& node) const { return m_usesTeleportFlow ? tree().flowOf(node) : FlowData(node.data); }
+
   bool recordedTeleportation = false;
+  bool m_usesTeleportFlow = false;
 
   double nodeFlow_log_nodeFlow = 0.0; // constant while the leaf network is the same
   double flow_log_flow = 0.0; // node.(flow + exitFlow)
@@ -277,6 +291,9 @@ protected:
   // For hierarchical
   double exitNetworkFlow = 0.0;
   double exitNetworkFlow_log_exitNetworkFlow = 0.0;
+
+private:
+  ModuleTree* m_tree = nullptr;
 };
 
 inline std::ostream& operator<<(std::ostream& out, const MapEquationBase& objective)

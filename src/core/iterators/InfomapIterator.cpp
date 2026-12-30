@@ -9,20 +9,40 @@
 
 #include "InfomapIterator.h"
 #include "../InfoNode.h"
+#include "../ModuleTree.h"
 #include <cmath>
 #include <utility> // std::pair
 
 namespace infomap {
 
+InfomapIterator::InfomapIterator(const ModuleTree& tree, int moduleIndexLevel)
+    : m_tree(&tree), m_current(&tree.root()), m_moduleIndexLevel(moduleIndexLevel)
+{
+  read();
+}
+
 InfomapIterator& InfomapIterator::operator++() noexcept
 {
-  auto* current = m_current;
+  step();
+  read();
+  return *this;
+}
+
+void InfomapIterator::read() noexcept
+{
+  if (m_current != nullptr)
+    m_node = ResultNode(*m_current, *m_tree);
+}
+
+void InfomapIterator::step() noexcept
+{
+  const InfoNode* current = m_current;
 
   if (current->firstChild()) {
     m_current = current->firstChild();
     ++m_depth;
     m_path.push_back(1);
-    return *this;
+    return;
   }
 
   // Current node is a leaf
@@ -37,9 +57,9 @@ InfomapIterator& InfomapIterator::operator++() noexcept
         m_path.pop_back();
       }
     }
-    if (!current || current == m_root) { // Check if back to beginning
+    if (!current || current == &m_tree->root()) { // Check if back to beginning
       m_current = nullptr;
-      return *this;
+      return;
     }
   }
   m_current = current->next();
@@ -49,18 +69,17 @@ InfomapIterator& InfomapIterator::operator++() noexcept
   }
 
   ++m_path.back();
-  return *this;
 }
 
 double InfomapIterator::modularCentrality() const noexcept
 {
-  if (m_current->parent() == nullptr) {
+  if (m_node.isRoot()) {
     // The root node has no modular centrality
     return 0.0;
   }
 
-  const auto p_m = m_current->parent()->data.flow;
-  const auto p_u = m_current->data.flow;
+  const auto p_m = m_node.parent()->data.flow;
+  const auto p_u = m_node.data.flow;
   const auto p_diff = p_m - p_u;
 
   if (p_diff > 0.0) {
@@ -76,10 +95,10 @@ double InfomapIterator::modularCentrality() const noexcept
 
 InfomapModuleIterator& InfomapModuleIterator::operator++() noexcept
 {
-  InfomapIterator::operator++();
-  while (!isEnd() && m_current->isLeaf()) {
-    InfomapIterator::operator++();
-  }
+  step();
+  while (!isEnd() && m_current->isLeaf())
+    step();
+  read();
   return *this;
 }
 
@@ -89,14 +108,14 @@ InfomapModuleIterator& InfomapModuleIterator::operator++() noexcept
 
 void InfomapLeafModuleIterator::init() noexcept
 {
-  while (!isEnd() && !m_current->isLeafModule()) {
-    InfomapIterator::operator++();
-  }
+  while (!isEnd() && !m_current->isLeafModule())
+    step();
+  read();
 }
 
 InfomapLeafModuleIterator& InfomapLeafModuleIterator::operator++() noexcept
 {
-  InfomapIterator::operator++();
+  step();
   init();
   return *this;
 }
@@ -107,14 +126,14 @@ InfomapLeafModuleIterator& InfomapLeafModuleIterator::operator++() noexcept
 
 void InfomapLeafIterator::init() noexcept
 {
-  while (!isEnd() && !m_current->isLeaf()) {
-    InfomapIterator::operator++();
-  }
+  while (!isEnd() && !m_current->isLeaf())
+    step();
+  read();
 }
 
 InfomapLeafIterator& InfomapLeafIterator::operator++() noexcept
 {
-  InfomapIterator::operator++();
+  step();
   init();
   return *this;
 }
@@ -123,60 +142,41 @@ InfomapLeafIterator& InfomapLeafIterator::operator++() noexcept
 // InfomapIteratorPhysical
 // -------------------------------------
 
+void InfomapIteratorPhysical::readPhysicalNode()
+{
+  m_node = m_physIter->second;
+  m_current = &m_node.treeNode();
+}
+
 InfomapIteratorPhysical& InfomapIteratorPhysical::operator++() noexcept
 {
-  if (!m_physNodes || m_physNodes->empty()) {
-    // Iterate modules
-    InfomapIterator::operator++();
-    if (isEnd()) {
-      return *this;
-    }
-    if (m_current->isLeaf()) {
-      // Copy current iterator to restart after iterating through the leaf nodes
-      auto firstLeafIt = *this;
-      // If on a leaf node, loop through and aggregate to physical nodes
-      while (!isEnd() && m_current->isLeaf()) {
-        if (!m_physNodes)
-          resetPhysNodes();
-        // The physical node is a copy of its first state node, with the flow of them all.
-        // Its enter and exit flow then also have the flow between those state nodes.
-        const auto inserted = m_physNodes->emplace(m_current->physicalId, *m_current);
-        InfoNode& physNode = inserted.first->second;
-        if (!inserted.second)
-          physNode.data += m_current->data;
-        physNode.ensureExtras().stateNodes.push_back(m_current->stateId);
-        InfomapIterator::operator++();
-      }
-      // Store current iterator to continue with after iterating physical leaf nodes
-      m_oldIter = *this;
-      // Reset path/depth/moduleIndex to values for first leaf node
-      m_path = firstLeafIt.m_path;
-      m_depth = firstLeafIt.m_depth;
-      m_moduleIndex = firstLeafIt.m_moduleIndex;
-      // Set current node to the first physical node
-      m_physIter = m_physNodes->begin();
-      // m_path/m_depth above came from a base copy, so re-anchor before handing out a
-      // position that points into these nodes.
-      anchorPhysNodes();
-      m_current = &m_physIter->second;
-    }
-  } else {
+  if (m_physNodes != nullptr) {
     // Iterate physical nodes instead of leaf state nodes
     ++m_physIter;
-    ++m_path.back();
-    if (m_physIter == m_physNodes->end()) {
-      m_path.pop_back();
-      // reset iterator to the one after the leaf nodes
-      *this = m_oldIter;
-      // Fresh storage rather than clear(): a position handed out earlier points into
-      // these nodes and keeps them alive through its own anchor. After the assignment
-      // above, which copies m_oldIter's empty anchor over this one.
-      resetPhysNodes();
-    } else {
-      // Set iterator node to the currently iterated physical node
-      m_current = &m_physIter->second;
+    if (m_physIter != m_physNodes->end()) {
+      ++m_path.back();
+      readPhysicalNode();
+      return *this;
     }
+    // Go on after the leaf nodes. Copies of this may still be at the physical nodes.
+    m_physNodes = nullptr;
+    InfomapIterator::operator=(m_oldIter);
+    return *this;
   }
+
+  // Iterate modules
+  InfomapIterator::operator++();
+  if (isEnd() || !m_current->isLeaf())
+    return *this;
+
+  // At the first leaf node of a module, gather all of them by physical node
+  InfomapIterator afterLeafNodes = *this;
+  m_physNodes = std::make_shared<PhysNodes>();
+  for (; !afterLeafNodes.isEnd() && afterLeafNodes->isLeaf(); ++afterLeafNodes)
+    m_physNodes->emplace(afterLeafNodes->physicalId, *afterLeafNodes).first->second.addStateNode(*afterLeafNodes);
+  m_oldIter = std::move(afterLeafNodes);
+  m_physIter = m_physNodes->begin();
+  readPhysicalNode();
   return *this;
 }
 

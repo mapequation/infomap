@@ -78,6 +78,23 @@ namespace {
     std::vector<Slot> m_slots;
   };
 
+  TeleportFlow teleportFlowOf(const StateNetwork::StateNode& node)
+  {
+    TeleportFlow teleport;
+    teleport.teleportFlow = node.teleportsWithinLayer ? 0.0 : node.teleFlow;
+    teleport.teleportWeight = node.teleportWeight;
+    return teleport;
+  }
+
+  std::shared_ptr<const std::vector<TeleportFlow>> teleportFlowOf(const Network& network)
+  {
+    auto teleportFlow = std::make_shared<std::vector<TeleportFlow>>();
+    teleportFlow->reserve(network.numNodes());
+    for (const auto& node : network.nodes())
+      teleportFlow->push_back(teleportFlowOf(node.second));
+    return teleportFlow;
+  }
+
   // Whether the per-layer teleportation has any flow. Without it the nodes need no data for the
   // layers, which takes memory for each and a lookup in every move. It is all or nothing: a node
   // that does not teleport itself still pays for the flow that its module teleports away.
@@ -92,8 +109,13 @@ namespace {
   // factored form, instead of storing one for every link that form stands for
   bool canUseVirtualLeafEdges(const Config& config, const Network& network)
   {
+    // With few gaps between the ids, although nothing here needs that any more: some searches start
+    // in another way from links in this form, and would find other modules in these networks
+    const auto& nodes = network.nodes();
+    if (nodes.empty() || nodes.maxId() / 4 >= nodes.size())
+      return false;
     // Variable Markov time scales single edges, and several threads cannot share the scratch space
-    return network.haveImplicitLinks() && !config.variableMarkovTime && !config.innerParallelization && VirtualLeafEdges::supports(network);
+    return network.haveImplicitLinks() && !config.variableMarkovTime && !config.innerParallelization;
   }
 
   // Makes room for the edges of the leaf nodes of a tree, and fills them in
@@ -219,7 +241,7 @@ void PartitionTree::makeLeafNodes(const Network& network, LinkStatistics links, 
   if (!network.metaData().empty())
     Console::detail(1, "with {} meta-data records in {} dimensions", network.metaData().size(), m_config.numMetaDataDimensions);
 
-  addNodes(network);
+  addNodes(network, nullptr);
 
   describeMarkovTime(m_config);
   m_entropyRate = 0.0;
@@ -242,7 +264,7 @@ void PartitionTree::makeLeafNodes(const Network& network, LinkStatistics links, 
 void PartitionTree::makeLeafNodes(const Network& network, const PartitionTree& other, std::shared_ptr<const ColumnarLevel> leafLevel)
 {
   m_tree.clear();
-  addNodes(network);
+  addNodes(network, &other);
   m_entropyRate = other.m_entropyRate;
   m_maxEntropy = other.m_maxEntropy;
   m_maxFlow = other.m_maxFlow;
@@ -268,30 +290,47 @@ bool PartitionTree::readsEdgesElsewhere(const Network& network, std::shared_ptr<
   return false;
 }
 
-void PartitionTree::addNodes(const Network& network)
+void PartitionTree::addTeleportFlow(const Network& network)
+{
+  if (objective().usesTeleportFlow())
+    return;
+  m_tree.setLeafTeleportFlow(teleportFlowOf(network));
+  sumTeleportFlow(*this);
+}
+
+void PartitionTree::addNodes(const Network& network, const PartitionTree* other)
 {
   m_tree.reserveLeafNodes(network.numNodes());
   const bool haveLayerTeleportFlow = m_config.isRegularizedMultilayerFlow() && teleportsWithinLayers(network);
+  // Trees of the same network share what does not change
+  auto ids = std::make_shared<LeafIds>();
+  if (other == nullptr)
+    ids->reset(network.numNodes());
   double sumNodeFlow = 0.0;
   double sumTeleFlow = 0.0;
 
   for (const auto& nodeIt : network.nodes()) {
     const auto& networkNode = nodeIt.second;
-    InfoNode& node = m_tree.addLeafNode(networkNode.flow, networkNode.id, networkNode.physicalId, networkNode.layerId);
-    node.data.teleportWeight = networkNode.teleportWeight;
-    node.data.teleportFlow = networkNode.teleportsWithinLayer ? 0.0 : networkNode.teleFlow;
+    InfoNode& node = m_tree.addLeafNode(networkNode.flow);
+    if (other == nullptr)
+      ids->add(networkNode.id, networkNode.physicalId, networkNode.layerId);
     node.data.exitFlow = networkNode.exitFlow;
     node.data.enterFlow = networkNode.enterFlow;
-    // The tree has no self-links, so a node whose only out-link is one has no out-edges there,
-    // but the flow calculation did not take it for dangling
-    node.dangling = network.isDangling(network.indexOfId(networkNode.id));
     if (haveLayerTeleportFlow)
-      node.ensureExtras().layerTeleFlowData.emplace_back(networkNode.layerId, networkNode.teleFlow, networkNode.teleportWeight);
+      m_tree.ensureExtras(node).layerTeleFlowData.emplace_back(networkNode.layerId, networkNode.teleFlow, networkNode.teleportWeight);
     sumNodeFlow += node.data.flow;
-    sumTeleFlow += node.data.teleportFlow;
+    sumTeleFlow += teleportFlowOf(networkNode).teleportFlow;
+  }
+  if (other != nullptr) {
+    m_tree.setLeafIds(other->m_tree.sharedLeafIds());
+    m_tree.setLeafTeleportFlow(other->m_tree.sharedLeafTeleportFlow());
+  } else {
+    m_tree.setLeafIds(std::move(ids));
+    if (objective().usesTeleportFlow())
+      m_tree.setLeafTeleportFlow(teleportFlowOf(network));
   }
   root().data.flow = sumNodeFlow;
-  root().data.teleportFlow = sumTeleFlow;
+  root().teleport.teleportFlow = sumTeleFlow;
   if (std::abs(sumNodeFlow - 1.0) > 1e-10)
     Console::warn(1, "Total flow on nodes differs from 1.0 by {:g}.", sumNodeFlow - 1.0);
 }
@@ -300,19 +339,42 @@ void PartitionTree::makeLeafNodes(ModuleNode& parent, bool onlyLinkedNodes)
 {
   root().setOwner(parent);
   root().data = parent.data;
+  root().teleport = parent.teleport;
 
   const CloneIndices cloneIndices(parent, onlyLinkedNodes ? listLinkedChildren(*this, parent) : std::vector<bool>());
   InnerLinks links = findInnerLinks(*this, parent, cloneIndices);
   Console::detail(1, "generate sub network with {} nodes", cloneIndices.numClones());
 
   m_tree.reserveLeafNodes(cloneIndices.numClones());
+  // Modules have no ids. They get their numbers, and all are given the same physical node: when the
+  // search for super modules tunes its own modules, MemMapEquation prices those that way.
+  const bool haveIds = m_source != nullptr && std::all_of(parent.begin(), parent.end(), [](const InfoNode& node) { return node.isLeaf(); });
+  auto ids = std::make_shared<LeafIds>();
+  ids->reset(cloneIndices.numClones());
+  auto teleportFlow = std::make_shared<std::vector<TeleportFlow>>();
+  if (objective().usesTeleportFlow())
+    teleportFlow->reserve(cloneIndices.numClones());
+  // A module has its own of what follows, so any tree gives it
+  const ModuleTree& treeOfParent = m_source != nullptr ? m_source->m_tree : m_tree;
   unsigned int childIndex = 0;
   for (InfoNode& node : parent) {
     node.index = childIndex;
     if (cloneIndices.ofChild(childIndex++) == NodeIndexTable::notFound)
       continue;
-    m_tree.addLeafNode(node).clearPhysicalNodes();
+    InfoNode& leafNode = m_tree.addLeafNode(node);
+    if (objective().usesTeleportFlow())
+      teleportFlow->push_back(treeOfParent.teleportFlow(node));
+    const ObjectiveExtras& extras = treeOfParent.extras(node);
+    if (!extras.empty())
+      m_tree.ensureExtras(leafNode) = extras;
+    if (haveIds)
+      ids->add(m_source->leafIds().stateId(node.number), m_source->leafIds().physicalId(node.number), m_source->leafIds().layerId(node.number));
+    else
+      ids->add(numLeafNodes() - 1, 0, 0);
   }
+  m_tree.setLeafIds(std::move(ids));
+  if (objective().usesTeleportFlow())
+    m_tree.setLeafTeleportFlow(std::move(teleportFlow));
   LeafEdgeWriter edges(m_tree, std::move(links.outDegree), std::move(links.inDegree));
   EdgeScratch edgeScratch;
   auto target = links.targets.cbegin();

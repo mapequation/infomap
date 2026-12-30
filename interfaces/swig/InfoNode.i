@@ -2,15 +2,13 @@
 // the documented API (source/api/iterators.rst), and only for reading.
 
 %{
-#include "src/core/InfoNode.h"
+#include "src/core/ResultNode.h"
 #include "src/core/iterators/InfomapIterator.h"
 %}
 
 %include "attribute.i"
 
 %nodefaultctor;
-%nodefaultdtor infomap::FlowData;
-%nodefaultdtor infomap::InfoNode;
 
 %immutable;
 
@@ -23,28 +21,37 @@
 %feature("docstring") infomap::FlowData::enterFlow "The flow entering the node.";
 %feature("docstring") infomap::FlowData::exitFlow "The flow exiting the node.";
 
-%rename(node_id) infomap::InfoNode::physicalId;
-%rename(state_id) infomap::InfoNode::stateId;
-%rename(layer_id) infomap::InfoNode::layerId;
-%rename(get_meta_data) infomap::InfoNode::getMetaData;
+// A node is a copy of what the tree has of it, which Python then owns, and so is its flow. So both
+// stay as they are when the tree changes or goes away.
+%rename(InfoNode) infomap::ResultNode;
+%newobject infomap::InfomapIterator::current;
+%newobject infomap::ResultNode::data;
+%{
+#define infomap_ResultNode_data_get(node) new infomap::FlowData((node)->data)
+%}
 
-%feature("docstring") infomap::InfoNode
+%rename(node_id) infomap::ResultNode::physicalId;
+%rename(state_id) infomap::ResultNode::stateId;
+%rename(layer_id) infomap::ResultNode::layerId;
+%rename(get_meta_data) infomap::ResultNode::getMetaData;
+
+%feature("docstring") infomap::ResultNode
 "A node in the hierarchical partition tree.
 
 The underlying node type of the tree-walking iterators on :class:`Infomap`
 (:meth:`Infomap.tree`, :meth:`Infomap.nodes`, and friends); the iterators
 proxy its attributes and expose it directly via their ``current()`` method.
 Exposes the node's ids, flow, and position in the tree as properties.";
-%feature("docstring") infomap::InfoNode::physicalId "The physical node id.";
-%feature("docstring") infomap::InfoNode::stateId "The state id of the node.";
-%feature("docstring") infomap::InfoNode::layerId "The layer id of a multilayer node.";
-%feature("docstring") infomap::InfoNode::flow "The flow of the node.";
-%feature("docstring") infomap::InfoNode::child_degree "The number of children.";
-%feature("docstring") infomap::InfoNode::is_leaf "True if the node has no children.";
-%feature("docstring") infomap::InfoNode::is_leaf_module "True if the node has children but no grandchildren.";
-%feature("docstring") infomap::InfoNode::is_root "True if the node has no parent.";
-%feature("docstring") infomap::InfoNode::meta_data "Meta data (on first dimension if more).";
-%feature("docstring") infomap::InfoNode::getMetaData
+%feature("docstring") infomap::ResultNode::physicalId "The physical node id.";
+%feature("docstring") infomap::ResultNode::stateId "The state id of the node.";
+%feature("docstring") infomap::ResultNode::layerId "The layer id of a multilayer node.";
+%feature("docstring") infomap::ResultNode::flow "The flow of the node.";
+%feature("docstring") infomap::ResultNode::child_degree "The number of children.";
+%feature("docstring") infomap::ResultNode::is_leaf "True if the node has no children.";
+%feature("docstring") infomap::ResultNode::is_leaf_module "True if the node has children but no grandchildren.";
+%feature("docstring") infomap::ResultNode::is_root "True if the node has no parent.";
+%feature("docstring") infomap::ResultNode::meta_data "Meta data (on first dimension if more).";
+%feature("docstring") infomap::ResultNode::getMetaData
 "Get meta data on a specific dimension.
 
 Parameters
@@ -57,20 +64,20 @@ Returns
 int
     The meta data";
 
-%feature("docstring") infomap::InfoNode::state_nodes
+%feature("docstring") infomap::ResultNode::state_nodes
 "The ids of the state nodes that a leaf of :meth:`Infomap.physical_tree` stands
 for, a tuple of ints. Empty on other nodes.";
-%naturalvar infomap::InfoNode::state_nodes;
+%naturalvar infomap::ResultNode::state_nodes;
 %{
-static const std::vector<unsigned int>& infomap_InfoNode_state_nodes_get(infomap::InfoNode* node) { return node->stateNodes(); }
+static const std::vector<unsigned int>& infomap_ResultNode_state_nodes_get(infomap::ResultNode* node) { return node->stateNodes(); }
 %}
 
-%attribute_custom(infomap::InfoNode, double, flow, flow, flow, self_->data.flow, self_->data.flow);
-%attribute(infomap::InfoNode, unsigned int, child_degree, childDegree);
-%attribute(infomap::InfoNode, bool, is_leaf, isLeaf);
-%attribute(infomap::InfoNode, bool, is_leaf_module, isLeafModule);
-%attribute(infomap::InfoNode, bool, is_root, isRoot);
-%attribute(infomap::InfoNode, unsigned int, meta_data, getMetaData);
+%attribute_custom(infomap::ResultNode, double, flow, flow, flow, self_->data.flow, self_->data.flow);
+%attribute(infomap::ResultNode, unsigned int, child_degree, childDegree);
+%attribute(infomap::ResultNode, bool, is_leaf, isLeaf);
+%attribute(infomap::ResultNode, bool, is_leaf_module, isLeafModule);
+%attribute(infomap::ResultNode, bool, is_root, isRoot);
+%attribute(infomap::ResultNode, unsigned int, meta_data, getMetaData);
 
 %feature("docstring") infomap::InfomapIterator
 "Depth-first pre-order iterator over the full partition tree, modules and
@@ -120,20 +127,25 @@ struct FlowData {
   double teleportWeight;
 };
 
-class InfoNode {
+class ResultNode {
 public:
-  FlowData data;
   unsigned int stateId;
   unsigned int physicalId;
   unsigned int layerId;
 
-  unsigned int getMetaData(unsigned int dimension = 0);
+  unsigned int getMetaData(unsigned int dimension = 0) const;
 
-  %extend { const std::vector<unsigned int> state_nodes; }
+  %extend {
+    FlowData data;
+    const std::vector<unsigned int> state_nodes;
+  }
 };
 
 struct InfomapIterator {
-  InfoNode* current();
+  %extend {
+    // None at the end
+    ResultNode* current() { return $self->isEnd() ? nullptr : new infomap::ResultNode(*$self->current()); }
+  }
   void stepForward();
   bool isEnd() const;
   InfomapIterator copy() const;

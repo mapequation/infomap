@@ -13,15 +13,6 @@
 
 namespace infomap {
 
-unsigned int InfoNode::getMetaData(unsigned int dimension) noexcept
-{
-  const auto& md = metaData();
-  if (dimension >= md.size())
-    return 0;
-  auto meta = md[dimension];
-  return meta < 0 ? 0 : static_cast<unsigned int>(meta);
-}
-
 ObjectiveExtras::ObjectiveExtras(const ObjectiveExtras& other)
     : metaData(other.metaData),
       layerTeleFlowData(other.layerTeleFlowData),
@@ -31,9 +22,9 @@ ObjectiveExtras::ObjectiveExtras(const ObjectiveExtras& other)
 
 void NodeDeleter::operator()(InfoNode* node) const noexcept
 {
-  if (node->m_isInLeafStore)
+  if (node->isInLeafStore())
     return;
-  if (!node->m_isModule) {
+  if (!node->isModule()) {
     delete node;
     return;
   }
@@ -114,7 +105,7 @@ void ChildList::linkIn(InfoNode* previous, InfoNode* first, InfoNode* last, Info
 
 void ChildList::setPrevious(InfoNode& node, InfoNode* previous) noexcept
 {
-  if (node.m_isModule)
+  if (node.isModule())
     node.self().m_previous = previous;
 }
 
@@ -135,11 +126,13 @@ void LiftedModule::restore() noexcept
 void NodeEdges::swap(NodeEdges& other) noexcept
 {
   std::swap(m_block, other.m_block);
-  std::swap(m_outDegree, other.m_outDegree);
+  const unsigned int outDegree = m_outDegree;
   const unsigned int inDegree = m_inDegree;
   const unsigned int ownsBlock = m_ownsBlock;
+  m_outDegree = other.m_outDegree;
   m_inDegree = other.m_inDegree;
   m_ownsBlock = other.m_ownsBlock;
+  other.m_outDegree = outDegree;
   other.m_inDegree = inDegree;
   other.m_ownsBlock = ownsBlock;
 }
@@ -158,8 +151,15 @@ Range<InfoEdge*> NodeEdges::ownIn()
   return { m_block + m_outDegree, m_block + m_outDegree + m_inDegree };
 }
 
-InfoEdge* NodeEdges::useBlock(InfoEdge* block, unsigned int numOutEdges, unsigned int numInEdges) noexcept
+void NodeEdges::checkDegrees(unsigned int numOutEdges, unsigned int numInEdges)
 {
+  if (numOutEdges > maxOutDegree || numInEdges > maxInDegree)
+    throw std::length_error("A node has more links than there is room for");
+}
+
+InfoEdge* NodeEdges::useBlock(InfoEdge* block, unsigned int numOutEdges, unsigned int numInEdges)
+{
+  checkDegrees(numOutEdges, numInEdges);
   *this = {};
   m_block = block;
   m_outDegree = numOutEdges;
@@ -169,6 +169,7 @@ InfoEdge* NodeEdges::useBlock(InfoEdge* block, unsigned int numOutEdges, unsigne
 
 void NodeEdges::make(unsigned int numOutEdges, unsigned int numInEdges)
 {
+  checkDegrees(numOutEdges, numInEdges);
   NodeEdges made;
   const std::size_t numEdges = static_cast<std::size_t>(numOutEdges) + numInEdges;
   if (numEdges > 0) {
@@ -234,7 +235,7 @@ unsigned int InfoNode::childIndex() const noexcept
 
 InfoNode* InfoNode::previous() const noexcept
 {
-  if (m_isModule)
+  if (isModule())
     return self().m_previous;
   InfoNode* previous = nullptr;
   for (InfoNode* sibling = m_parent != nullptr ? m_parent->firstChild() : nullptr; sibling != nullptr; sibling = sibling->m_next) {
@@ -275,7 +276,7 @@ void InfoNode::forgetPlace() noexcept
 {
   m_parent = nullptr;
   m_next = nullptr;
-  if (m_isModule)
+  if (isModule())
     self().m_previous = nullptr;
 }
 
@@ -288,9 +289,8 @@ void ModuleNode::copyObjectiveData(const ModuleNode& other)
 #endif
   m_physicalNodes = other.m_physicalNodes;
   // Allocated only if the other module has any
-  ObjectiveExtras copied = other.m_extras ? *other.m_extras : ObjectiveExtras();
-  if (m_extras || !copied.empty())
-    static_cast<ObjectiveExtras&>(ensureExtras()) = std::move(copied);
+  if (m_extras || !other.extras().empty())
+    ensureExtras() = other.extras();
 }
 
 void ModuleNode::adoptChildren() noexcept
@@ -304,13 +304,10 @@ ModulePtr ModuleNode::moveTo(ModulePtr newModule) noexcept
 {
   ModuleNode& module = *newModule;
   module.data = data;
+  module.teleport = teleport;
   module.index = index;
   module.number = number;
-  module.dangling = dangling;
   module.m_edges = std::move(m_edges);
-  module.stateId = stateId;
-  module.physicalId = physicalId;
-  module.layerId = layerId;
   module.m_extras = std::move(m_extras);
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   module.objectiveData = objectiveData;
@@ -431,10 +428,8 @@ void ModuleNode::appendChildrenOf(ModuleNode& module) noexcept
 void ModuleNode::renew(const FlowData& flowData) noexcept
 {
   data = flowData;
+  teleport = flowData;
   index = 0;
-  stateId = 0;
-  physicalId = 0;
-  layerId = 0;
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   objectiveData.clear();
 #endif
@@ -470,7 +465,7 @@ void ModuleNode::sortChildrenOnFlow(bool recurse) noexcept
 
 unsigned int ModuleNode::collapseChildren()
 {
-  auto& collapsed = ensureExtras().collapsedChildren;
+  auto& collapsed = ensureModuleExtras().collapsedChildren;
   collapsed = std::move(m_children);
   return collapsed.size();
 }

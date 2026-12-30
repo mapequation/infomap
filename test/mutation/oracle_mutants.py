@@ -125,8 +125,8 @@ MUTANTS = [
     Mutant(
         "Mem1",
         MEM,
-        "(node.sumFlowFromM2Node / totalParentFlow); });\n  indexLength -= infomath::plogp(parentExit / totalParentFlow);\n",
-        "(node.sumFlowFromM2Node / totalParentFlow); });\n",
+        "(node.sumFlowFromM2Node / totalParentFlow);\n  indexLength -= infomath::plogp(parentExit / totalParentFlow);\n",
+        "(node.sumFlowFromM2Node / totalParentFlow);\n",
         "leaf module codebook: drop the exit codeword",
     ),
     Mutant(
@@ -161,8 +161,8 @@ MUTANTS = [
     Mutant(
         "Meta2",
         META,
-        "collection.add(static_cast<unsigned int>(node.metaData()[0]), weightByFlow ? node.data.flow : 1.0 / m_numNodesOfNetwork);",
-        "collection.add(static_cast<unsigned int>(node.metaData()[0]), 1.0 / m_numNodesOfNetwork);",
+        "collection.add(static_cast<unsigned int>(extras.metaData[0]), weightByFlow ? node.data.flow : 1.0 / m_numNodesOfNetwork);",
+        "collection.add(static_cast<unsigned int>(extras.metaData[0]), 1.0 / m_numNodesOfNetwork);",
         "meta data of a node: always unweighted",
     ),
     Mutant(

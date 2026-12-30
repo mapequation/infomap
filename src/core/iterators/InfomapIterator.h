@@ -10,6 +10,8 @@
 #ifndef INFOMAP_ITERATOR_H_
 #define INFOMAP_ITERATOR_H_
 
+#include "../ResultNode.h"
+
 #include <cstddef>
 #include <iterator>
 #include <map>
@@ -31,30 +33,31 @@ class InfoNode;
  */
 struct InfomapIterator {
 protected:
-  InfoNode* m_root = nullptr;
-  InfoNode* m_current = nullptr;
+  const ModuleTree* m_tree = nullptr;
+  const InfoNode* m_current = nullptr; // Where it is in the tree
   int m_moduleIndexLevel = -1; // The deepest level whose modules the module index counts, -1 for all
   unsigned int m_moduleIndex = 0;
   std::vector<unsigned int> m_path; // The tree path to current node (indexing starting from one!)
   unsigned int m_depth = 0;
-  // Keeps storage that m_current may point into alive for as long as this position
-  // exists. copy() returns the *base* class by value, so a derived iterator holding its own
-  // nodes is sliced, and the m_current of the slice points into the storage of the temporary.
-  // Anchoring it here means the slice keeps it. Empty for iterators that only point into the
-  // engine's own tree.
-  std::shared_ptr<void> m_positionStorage;
+  ResultNode m_node; // What it hands out
+
+  // Go to the next node of the tree, without reading it
+  void step() noexcept;
+  // Read the current node, after the last step to it
+  void read() noexcept;
 
 public:
-  using iterator_category = std::forward_iterator_tag;
-  using value_type = InfoNode;
+  // Not a forward iterator, as the node lives in the iterator
+  using iterator_category = std::input_iterator_tag;
+  using value_type = ResultNode;
   using difference_type = std::ptrdiff_t;
-  using pointer = InfoNode*;
-  using reference = InfoNode&;
+  using pointer = const ResultNode*;
+  using reference = const ResultNode&;
 
   InfomapIterator() = default;
 
-  InfomapIterator(InfoNode* nodePointer, int moduleIndexLevel = -1)
-      : m_root(nodePointer), m_current(nodePointer), m_moduleIndexLevel(moduleIndexLevel) {}
+  // Over all nodes of the tree, from the root
+  explicit InfomapIterator(const ModuleTree& tree, int moduleIndexLevel = -1);
 
   virtual ~InfomapIterator() = default;
   InfomapIterator(const InfomapIterator&) = default;
@@ -62,14 +65,12 @@ public:
   InfomapIterator(InfomapIterator&&) noexcept = default;
   InfomapIterator& operator=(InfomapIterator&&) noexcept = default;
 
-  InfoNode* current() noexcept { return m_current; }
+  // Null at the end. The node is valid until the next step.
+  const ResultNode* current() const noexcept { return m_current != nullptr ? &m_node : nullptr; }
 
-  const InfoNode* current() const noexcept { return m_current; }
+  const ResultNode& operator*() const noexcept { return m_node; }
 
-  // As with a pointer, a const iterator can still change its node
-  InfoNode& operator*() const noexcept { return *m_current; }
-
-  InfoNode* operator->() const noexcept { return m_current; }
+  const ResultNode* operator->() const noexcept { return &m_node; }
 
   bool operator==(const InfomapIterator& other) const noexcept { return m_current == other.m_current; }
 
@@ -114,7 +115,7 @@ struct InfomapModuleIterator : public InfomapIterator {
 public:
   InfomapModuleIterator() = default;
 
-  InfomapModuleIterator(InfoNode* nodePointer, int moduleIndexLevel = -1) : InfomapIterator(nodePointer, moduleIndexLevel) {}
+  explicit InfomapModuleIterator(const ModuleTree& tree, int moduleIndexLevel = -1) : InfomapIterator(tree, moduleIndexLevel) {}
 
   InfomapModuleIterator& operator++() noexcept override;
 
@@ -135,8 +136,8 @@ struct InfomapLeafModuleIterator : public InfomapIterator {
 public:
   InfomapLeafModuleIterator() = default;
 
-  InfomapLeafModuleIterator(InfoNode* nodePointer, int moduleIndexLevel = -1)
-      : InfomapIterator(nodePointer, moduleIndexLevel) { init(); }
+  explicit InfomapLeafModuleIterator(const ModuleTree& tree, int moduleIndexLevel = -1)
+      : InfomapIterator(tree, moduleIndexLevel) { init(); }
 
   /**
    * Iterate to first leaf module
@@ -162,8 +163,8 @@ struct InfomapLeafIterator : public InfomapIterator {
 public:
   InfomapLeafIterator() = default;
 
-  InfomapLeafIterator(InfoNode* nodePointer, int moduleIndexLevel = -1)
-      : InfomapIterator(nodePointer, moduleIndexLevel) { init(); }
+  explicit InfomapLeafIterator(const ModuleTree& tree, int moduleIndexLevel = -1)
+      : InfomapIterator(tree, moduleIndexLevel) { init(); }
 
   /**
    * Iterate to first leaf node
@@ -191,34 +192,21 @@ public:
  * when leaving the module. The tree will not be modified.
  */
 struct InfomapIteratorPhysical : public InfomapIterator {
-  // Not a forward iterator: the physical nodes live no longer than the iterators that made them,
-  // and two walks make nodes of their own
-  using iterator_category = std::input_iterator_tag;
-
 protected:
-  using PhysNodes = std::map<unsigned int, InfoNode>;
-  // Shared, so a copied or sliced position keeps the very nodes it points at and
-  // not a deep copy: m_current and m_physIter would still point into the source's map.
+  using PhysNodes = std::map<unsigned int, ResultNode>;
+  // Of the module that it is in. Shared, so that a copy goes on over the same nodes.
   std::shared_ptr<PhysNodes> m_physNodes;
   PhysNodes::iterator m_physIter;
   InfomapIterator m_oldIter;
 
-  //! Fresh storage for the next leaf module, leaving any handed-out position untouched.
-  void resetPhysNodes()
-  {
-    m_physNodes = std::make_shared<PhysNodes>();
-    anchorPhysNodes();
-  }
-
-  //! Point the base's anchor at this iterator's nodes. Called again after every
-  //! assignment from a base iterator, which copies the base's empty anchor over ours.
-  void anchorPhysNodes() { m_positionStorage = m_physNodes; }
+  // Be at the physical node that m_physIter is at
+  void readPhysicalNode();
 
 public:
   InfomapIteratorPhysical() = default;
 
-  InfomapIteratorPhysical(InfoNode* nodePointer, int moduleIndexLevel = -1)
-      : InfomapIterator(nodePointer, moduleIndexLevel) {}
+  explicit InfomapIteratorPhysical(const ModuleTree& tree, int moduleIndexLevel = -1)
+      : InfomapIterator(tree, moduleIndexLevel) {}
 
   ~InfomapIteratorPhysical() override = default;
   InfomapIteratorPhysical(const InfomapIteratorPhysical&) = default;
@@ -258,8 +246,8 @@ struct InfomapLeafIteratorPhysical : public InfomapIteratorPhysical {
 public:
   InfomapLeafIteratorPhysical() = default;
 
-  InfomapLeafIteratorPhysical(InfoNode* nodePointer, int moduleIndexLevel = -1)
-      : InfomapIteratorPhysical(nodePointer, moduleIndexLevel) { init(); }
+  explicit InfomapLeafIteratorPhysical(const ModuleTree& tree, int moduleIndexLevel = -1)
+      : InfomapIteratorPhysical(tree, moduleIndexLevel) { init(); }
 
   // No init() here: a copy has to stand where the source stands. init() advances past
   // non-leaves, so on a leaf position it is a no-op and on any other position it moves

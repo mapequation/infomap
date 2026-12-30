@@ -15,6 +15,7 @@
 #include "../network/StateNetwork.h"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <vector>
 
@@ -55,25 +56,24 @@ public:
   // of every link.
   VirtualLeafEdges(std::shared_ptr<const ImplicitLinks> links, const std::vector<InfoNode*>& leafNodes, double flowScale);
 
-  // Whether the leaf nodes of the network can be found by state id in a table
-  static bool supports(const StateNetwork& network);
-
   // Whether the node is one of the leaf nodes, and not a module or a copy of a leaf node
   // in a sub-network, which have edges of their own
   bool owns(const InfoNode& node) const noexcept
   {
-    return node.stateId < m_leafOfStateId.size() && m_leafOfStateId[node.stateId] == &node;
+    // The modules are in other blocks of memory, where only std::less has a defined order
+    const std::less<const InfoNode*> isBefore;
+    return !isBefore(&node, m_firstLeaf) && isBefore(&node, m_firstLeaf + m_nodeScale.size());
   }
 
   // Without self-links, as the stored edges are
   unsigned int outDegree(const InfoNode& node, Scope scope = Scope::All) const noexcept
   {
-    const unsigned int index = m_indexOfStateId[node.stateId];
+    const unsigned int index = indexOf(node);
     return scope == Scope::All ? m_outDegree[index] : m_layerOutDegree[index];
   }
   unsigned int inDegree(const InfoNode& node, Scope scope = Scope::All) const noexcept
   {
-    const unsigned int index = m_indexOfStateId[node.stateId];
+    const unsigned int index = indexOf(node);
     return scope == Scope::All ? m_inDegree[index] : m_layerInDegree[index];
   }
 
@@ -82,8 +82,9 @@ public:
   EdgeRange inEdges(const InfoNode& node, Scratch& scratch, Scope scope = Scope::All) const;
 
 private:
+  unsigned int indexOf(const InfoNode& leaf) const noexcept { return static_cast<unsigned int>(&leaf - m_firstLeaf); }
+
   // The parts of the constructor, in the order they need each other
-  void indexLeafNodes(const std::vector<InfoNode*>& leafNodes);
   void listRelaxingNodes();
   void countEdges();
   void sortLinksBySource();
@@ -111,6 +112,7 @@ private:
   };
 
   std::shared_ptr<const ImplicitLinks> m_links;
+  const InfoNode* m_firstLeaf; // They lie side by side in memory
   std::vector<NodeScale> m_nodeScale; // by node index
   // The state nodes of each physical node that relax, by ascending index, each with the
   // scale of the flow on the links it relaxes to
@@ -124,8 +126,6 @@ private:
   std::vector<std::uint8_t> m_order8;
   std::vector<std::uint16_t> m_order16;
   std::vector<std::uint32_t> m_order32;
-  std::vector<const InfoNode*> m_leafOfStateId;
-  std::vector<unsigned int> m_indexOfStateId;
   std::vector<unsigned int> m_outDegree;
   std::vector<unsigned int> m_inDegree;
   std::vector<unsigned int> m_layerOutDegree;

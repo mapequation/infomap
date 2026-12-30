@@ -18,43 +18,20 @@
 
 namespace infomap {
 
-bool VirtualLeafEdges::supports(const StateNetwork& network)
-{
-  // A table indexed by state id, as StateNetwork keeps for dense ids
-  const auto& nodes = network.nodes();
-  if (nodes.empty())
-    return false;
-  return nodes.maxId() / 4 < nodes.size();
-}
-
 VirtualLeafEdges::VirtualLeafEdges(std::shared_ptr<const ImplicitLinks> links, const std::vector<InfoNode*>& leafNodes, double flowScale)
-    : m_links(std::move(links)), m_flowScale(flowScale)
+    : m_links(std::move(links)), m_firstLeaf(leafNodes.front()), m_flowScale(flowScale)
 {
   const ImplicitLinks& implicit = *m_links;
   const unsigned int numNodes = implicit.numNodes();
   if (leafNodes.size() != numNodes)
     throw std::logic_error("The leaf nodes do not match the nodes of the network's links");
 
-  indexLeafNodes(leafNodes);
   listRelaxingNodes();
   m_nodeScale.reserve(numNodes);
   for (unsigned int s = 0; s < numNodes; ++s)
     m_nodeScale.push_back({ implicit.relaxFlowScale[s] + implicit.intraFlowScale[s], implicit.groupOfNode[s], implicit.hasLinks(s) });
   countEdges();
   sortLinksBySource();
-}
-
-void VirtualLeafEdges::indexLeafNodes(const std::vector<InfoNode*>& leafNodes)
-{
-  std::size_t numIds = 1;
-  for (const InfoNode* leaf : leafNodes)
-    numIds = std::max(numIds, std::size_t { leaf->stateId } + 1);
-  m_leafOfStateId.assign(numIds, nullptr);
-  m_indexOfStateId.assign(numIds, 0);
-  for (unsigned int i = 0; i < leafNodes.size(); ++i) {
-    m_leafOfStateId[leafNodes[i]->stateId] = leafNodes[i];
-    m_indexOfStateId[leafNodes[i]->stateId] = i;
-  }
 }
 
 void VirtualLeafEdges::listRelaxingNodes()
@@ -205,7 +182,7 @@ EdgeRange VirtualLeafEdges::wrap(Scratch& scratch, InfoEdge* end, std::size_t nu
 
 EdgeRange VirtualLeafEdges::outEdges(const InfoNode& node, Scratch& scratch, Scope scope) const
 {
-  const unsigned int s = m_indexOfStateId[node.stateId];
+  const unsigned int s = indexOf(node);
   const unsigned int numEdges = scope == Scope::All ? m_outDegree[s] : m_layerOutDegree[s];
   InfoEdge* edge = makeRoom(scratch, numEdges);
   const double flowScale = m_flowScale;
@@ -224,7 +201,7 @@ EdgeRange VirtualLeafEdges::outEdges(const InfoNode& node, Scratch& scratch, Sco
 
 EdgeRange VirtualLeafEdges::inEdges(const InfoNode& node, Scratch& scratch, Scope scope) const
 {
-  const unsigned int t = m_indexOfStateId[node.stateId];
+  const unsigned int t = indexOf(node);
   const unsigned int numEdges = scope == Scope::All ? m_inDegree[t] : m_layerInDegree[t];
   InfoEdge* edge = makeRoom(scratch, numEdges);
 

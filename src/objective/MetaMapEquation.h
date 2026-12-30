@@ -84,6 +84,10 @@ private:
   double calcCodelengthOnModuleOfLeafNodes(const ModuleNode& parent) const override;
 
   // Add the meta data of the node, on its first dimension, or of the nodes in it
+  // Null for a node that has none yet
+  const MetaCollection* metaCollectionOf(const InfoNode& node) const noexcept;
+  MetaCollection& ensureMetaCollection(InfoNode& node);
+
   void addMetaDataOf(const InfoNode& node, MetaCollection& collection) const;
 
   void initMetaNodes(ModuleNode& root);

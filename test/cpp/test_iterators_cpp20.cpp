@@ -41,10 +41,10 @@ static_assert(std::ranges::contiguous_range<infomap::VectorMap<double>&> && std:
 static_assert(std::ranges::bidirectional_range<infomap::IdMap<int>&> && std::ranges::sized_range<infomap::IdMap<int>&>);
 static_assert(std::ranges::bidirectional_range<const infomap::IdMap<int>&>);
 
-static_assert(std::forward_iterator<infomap::InfomapIterator>);
-static_assert(std::forward_iterator<infomap::InfomapModuleIterator>);
-static_assert(std::forward_iterator<infomap::InfomapLeafModuleIterator>);
-static_assert(std::forward_iterator<infomap::InfomapLeafIterator>);
+static_assert(std::input_iterator<infomap::InfomapIterator>);
+static_assert(std::input_iterator<infomap::InfomapModuleIterator>);
+static_assert(std::input_iterator<infomap::InfomapLeafModuleIterator>);
+static_assert(std::input_iterator<infomap::InfomapLeafIterator>);
 static_assert(std::forward_iterator<infomap::InfomapParentIterator>);
 static_assert(std::input_iterator<infomap::InfomapIteratorPhysical>);
 static_assert(std::input_iterator<infomap::InfomapLeafIteratorPhysical>);
@@ -64,11 +64,11 @@ TEST_CASE("std::ranges takes the ranges of a node and of a row [fast][core][iter
   add(first, 2);
   add(add(root, 11), 3);
 
-  CHECK(std::ranges::count_if(root.leafNodes(), [](const InfoNode& node) { return node.stateId > 1; }) == 2);
-  CHECK(std::ranges::find(root.modules(), 11u, &InfoNode::stateId)->firstChild()->stateId == 3);
+  CHECK(std::ranges::count_if(root.leafNodes(), [](const InfoNode& node) { return node.number > 1; }) == 2);
+  CHECK(std::ranges::find(root.modules(), 11u, &InfoNode::number)->firstChild()->number == 3);
 
   std::vector<unsigned int> ids;
-  for (const unsigned int id : root.modules() | std::views::drop(1) | std::views::transform(&InfoNode::stateId))
+  for (const unsigned int id : root.modules() | std::views::drop(1) | std::views::transform(&InfoNode::number))
     ids.push_back(id);
   CHECK(ids == std::vector<unsigned int> { 10, 11 });
 

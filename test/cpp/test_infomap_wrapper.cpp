@@ -59,28 +59,28 @@ struct LogCapture {
   }
 };
 
-std::multiset<InternalEdge> internalEdgesForModule(infomap::InfoNode& module)
+std::multiset<InternalEdge> internalEdgesForModule(infomap::InfoNode& module, const infomap::LeafIds& ids)
 {
   std::map<unsigned int, unsigned int> stateIds; // By the number of the node
   for (const auto& node : module)
-    stateIds[node.number] = node.stateId;
+    stateIds[node.number] = ids.stateId(node.number);
   std::multiset<InternalEdge> edges;
   for (auto& node : module) {
     for (const auto& edge : node.outEdges()) {
       const auto neighbour = stateIds.find(edge.neighbour);
       if (neighbour != stateIds.end()) {
-        edges.insert(InternalEdge { node.stateId, neighbour->second, edge.flow() });
+        edges.insert(InternalEdge { ids.stateId(node.number), neighbour->second, edge.flow() });
       }
     }
   }
   return edges;
 }
 
-std::vector<NodeIdentity> nodeIdentitiesForModule(infomap::InfoNode& module)
+std::vector<NodeIdentity> nodeIdentitiesForModule(infomap::InfoNode& module, const infomap::PartitionTree& tree)
 {
   std::vector<NodeIdentity> identities;
   for (auto& node : module) {
-    identities.emplace_back(node.stateId, node.physicalId, node.metaData());
+    identities.emplace_back(tree.leafIds().stateId(node.number), tree.leafIds().physicalId(node.number), tree.moduleTree().extras(node).metaData);
   }
   std::sort(identities.begin(), identities.end());
   return identities;
@@ -89,13 +89,15 @@ std::vector<NodeIdentity> nodeIdentitiesForModule(infomap::InfoNode& module)
 std::vector<std::vector<unsigned int>> canonicalSubPartition(infomap::PartitionSearch& subSearch, bool states)
 {
   std::map<unsigned int, unsigned int> modules;
+  const infomap::LeafIds& ids = subSearch.tree().leafIds();
+  const auto idOf = [&](const infomap::InfoNode& leaf) { return states ? ids.stateId(leaf.number) : ids.physicalId(leaf.number); };
   unsigned int moduleIndex = 0;
   for (auto& topModule : subSearch.tree().root()) {
     if (topModule.isLeaf()) {
-      modules[states ? topModule.stateId : topModule.physicalId] = moduleIndex;
+      modules[idOf(topModule)] = moduleIndex;
     } else {
       for (auto& leaf : topModule) {
-        modules[states ? leaf.stateId : leaf.physicalId] = moduleIndex;
+        modules[idOf(leaf)] = moduleIndex;
       }
     }
     ++moduleIndex;
@@ -1712,10 +1714,10 @@ TEST_CASE("Searches of the same parent module stay stable on the same parent mod
   REQUIRE(im.numTopModules() == 2);
 
   auto& module = im.root().firstChild()->asModule();
-  const auto originalEdges = internalEdgesForModule(module);
+  const auto originalEdges = internalEdgesForModule(module, im.search().tree().leafIds());
   std::vector<unsigned int> expectedLeafIds;
   for (const auto& node : module) {
-    expectedLeafIds.push_back(node.stateId);
+    expectedLeafIds.push_back(im.search().tree().leafIds().stateId(node.number));
   }
   std::sort(expectedLeafIds.begin(), expectedLeafIds.end());
 
@@ -1723,7 +1725,7 @@ TEST_CASE("Searches of the same parent module stay stable on the same parent mod
     const auto subSearch = im.m_search.makeSubSearch();
     subSearch->initNetwork(module);
     REQUIRE(subSearch->tree().root().owner() == &module);
-    CHECK(internalEdgesForModule(subSearch->tree().root()) == originalEdges);
+    CHECK(internalEdgesForModule(subSearch->tree().root(), subSearch->tree().leafIds()) == originalEdges);
 
     subSearch->run();
     CHECK(std::isfinite(subSearch->tree().getHierarchicalCodelength()));
@@ -1737,10 +1739,10 @@ TEST_CASE("Searches of the same parent module stay stable on the same parent mod
     unsigned int moduleIndex = 0;
     for (auto& topModule : subSearch->tree().root()) {
       if (topModule.isLeaf()) {
-        modules[topModule.stateId] = moduleIndex;
+        modules[subSearch->tree().leafIds().stateId(topModule.number)] = moduleIndex;
       } else {
         for (auto& leaf : topModule) {
-          modules[leaf.stateId] = moduleIndex;
+          modules[subSearch->tree().leafIds().stateId(leaf.number)] = moduleIndex;
         }
       }
       ++moduleIndex;
@@ -1782,16 +1784,16 @@ TEST_CASE("Higher-order subnetwork rebuild preserves state identities and intern
   auto& module = im.root().firstChild()->asModule();
   REQUIRE(module.childDegree() >= 2);
 
-  const auto originalEdges = internalEdgesForModule(module);
-  const auto originalIdentities = nodeIdentitiesForModule(module);
+  const auto originalEdges = internalEdgesForModule(module, im.search().tree().leafIds());
+  const auto originalIdentities = nodeIdentitiesForModule(module, im.search().tree());
 
   auto runSubnetwork = [&]() -> std::tuple<std::vector<std::vector<unsigned int>>, double, double> {
     const auto subSearch = im.m_search.makeSubSearch();
     subSearch->initNetwork(module);
     REQUIRE(subSearch->tree().root().owner() == &module);
     REQUIRE(subSearch->tree().numLeafNodes() == module.childDegree());
-    CHECK(internalEdgesForModule(subSearch->tree().root()) == originalEdges);
-    CHECK(nodeIdentitiesForModule(subSearch->tree().root()) == originalIdentities);
+    CHECK(internalEdgesForModule(subSearch->tree().root(), subSearch->tree().leafIds()) == originalEdges);
+    CHECK(nodeIdentitiesForModule(subSearch->tree().root(), subSearch->tree()) == originalIdentities);
 
     subSearch->run();
     CHECK(std::isfinite(subSearch->tree().getHierarchicalCodelength()));
@@ -1856,16 +1858,16 @@ TEST_CASE("Metadata-bearing subnetwork rebuild preserves leaf metadata [fast][co
   REQUIRE(im.numTopModules() == 2);
 
   auto& module = im.root().firstChild()->asModule();
-  const auto originalEdges = internalEdgesForModule(module);
-  const auto originalIdentities = nodeIdentitiesForModule(module);
+  const auto originalEdges = internalEdgesForModule(module, im.search().tree().leafIds());
+  const auto originalIdentities = nodeIdentitiesForModule(module, im.search().tree());
   REQUIRE_FALSE(originalIdentities.empty());
 
   const auto subSearch = im.m_search.makeSubSearch();
   subSearch->initNetwork(module);
   REQUIRE(subSearch->tree().root().owner() == &module);
   REQUIRE(subSearch->tree().numLeafNodes() == module.childDegree());
-  CHECK(internalEdgesForModule(subSearch->tree().root()) == originalEdges);
-  CHECK(nodeIdentitiesForModule(subSearch->tree().root()) == originalIdentities);
+  CHECK(internalEdgesForModule(subSearch->tree().root(), subSearch->tree().leafIds()) == originalEdges);
+  CHECK(nodeIdentitiesForModule(subSearch->tree().root(), subSearch->tree()) == originalIdentities);
 
   subSearch->run();
   CHECK(std::isfinite(subSearch->tree().getHierarchicalCodelength()));
@@ -1888,8 +1890,8 @@ TEST_CASE("Higher-order metadata-bearing subnetwork rebuild stays stable [fast][
   auto& module = im.root().firstChild()->asModule();
   REQUIRE(module.childDegree() >= 2);
 
-  const auto originalEdges = internalEdgesForModule(module);
-  const auto originalIdentities = nodeIdentitiesForModule(module);
+  const auto originalEdges = internalEdgesForModule(module, im.search().tree().leafIds());
+  const auto originalIdentities = nodeIdentitiesForModule(module, im.search().tree());
   REQUIRE_FALSE(originalIdentities.empty());
   for (const auto& identity : originalIdentities) {
     CHECK_FALSE(std::get<2>(identity).empty());
@@ -1900,8 +1902,8 @@ TEST_CASE("Higher-order metadata-bearing subnetwork rebuild stays stable [fast][
     subSearch->initNetwork(module);
     REQUIRE(subSearch->tree().root().owner() == &module);
     REQUIRE(subSearch->tree().numLeafNodes() == module.childDegree());
-    CHECK(internalEdgesForModule(subSearch->tree().root()) == originalEdges);
-    CHECK(nodeIdentitiesForModule(subSearch->tree().root()) == originalIdentities);
+    CHECK(internalEdgesForModule(subSearch->tree().root(), subSearch->tree().leafIds()) == originalEdges);
+    CHECK(nodeIdentitiesForModule(subSearch->tree().root(), subSearch->tree()) == originalIdentities);
 
     subSearch->run();
     CHECK(std::isfinite(subSearch->tree().getHierarchicalCodelength()));

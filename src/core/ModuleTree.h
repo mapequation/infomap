@@ -12,6 +12,7 @@
 
 #include "InfoEdge.h"
 #include "InfoNode.h"
+#include "LeafIds.h"
 #include "LeafLevelEdges.h"
 #include "ObjectPool.h"
 #include "VirtualLeafEdges.h"
@@ -48,7 +49,7 @@ public:
     if (m_size == m_capacity)
       throw std::length_error("LeafStore::add(): more leaf nodes than there is room for");
     auto* node = ::new (static_cast<void*>(begin() + m_size)) InfoNode(std::forward<Args>(args)...);
-    node->m_isInLeafStore = true;
+    node->markAsInLeafStore();
     ++m_size;
     return *node;
   }
@@ -134,6 +135,62 @@ public:
     return m_root.addChild(NodePtr(&node));
   }
 
+  // Their ids in the network. While the top modules are the leaf nodes, each has its number as its id.
+  const LeafIds& leafIds() const noexcept { return !m_leafNodes.empty() && m_leafNodes[0]->isModule() ? m_collapsedIds : *m_leafIds; }
+
+  // The ids of all leaf nodes, once those are there. Trees of the same network can share them.
+  void setLeafIds(std::shared_ptr<const LeafIds> ids) noexcept { m_leafIds = std::move(ids); }
+  std::shared_ptr<const LeafIds> sharedLeafIds() const noexcept { return m_leafIds; }
+
+  // The part of its module that the last coarse-tuning found a leaf node in, numbered over all
+  // modules, for the recursive search. None before it is set.
+  static constexpr unsigned int noSubModule = 0xffffffffu;
+  unsigned int subModule(const InfoNode& leaf) const noexcept { return m_subModules.empty() ? noSubModule : m_subModules[leaf.number]; }
+  void setSubModules(std::vector<unsigned int> subModules) noexcept { m_subModules = std::move(subModules); }
+
+  // Threads can set it for a leaf node each, after prepareSubModules()
+  void prepareSubModules()
+  {
+    if (m_subModules.empty())
+      m_subModules.assign(numLeafNodes(), unsigned { noSubModule });
+  }
+  void setSubModule(const InfoNode& leaf, unsigned int subModule) noexcept { m_subModules[leaf.number] = subModule; }
+
+  // What the objective keeps of a node besides its flow, on the few networks where it does. That of
+  // a leaf node is in a list here, which is empty until ensureExtras() is called.
+  const ObjectiveExtras& extras(const InfoNode& node) const noexcept
+  {
+    if (node.isModule())
+      return node.asModule().extras();
+    return m_leafExtras.empty() ? ObjectiveExtras::none() : m_leafExtras[node.number];
+  }
+  ObjectiveExtras& ensureExtras(InfoNode& node)
+  {
+    if (node.isModule())
+      return node.asModule().ensureExtras();
+    if (m_leafExtras.empty())
+      m_leafExtras.resize(m_leafStore.capacity());
+    return m_leafExtras[node.number];
+  }
+
+  // The recorded teleportation of a node. That of the leaf nodes is in a list here, which trees of
+  // the same network can share, and is zero without one.
+  const TeleportFlow& teleportFlow(const InfoNode& node) const noexcept
+  {
+    static const TeleportFlow none;
+    if (node.isModule())
+      return node.asModule().teleport;
+    return m_leafTeleportFlow == nullptr ? none : (*m_leafTeleportFlow)[node.number];
+  }
+  FlowData flowOf(const InfoNode& node) const noexcept { return FlowData(node.data, teleportFlow(node)); }
+  void setLeafTeleportFlow(std::shared_ptr<const std::vector<TeleportFlow>> flow) noexcept { m_leafTeleportFlow = std::move(flow); }
+  std::shared_ptr<const std::vector<TeleportFlow>> sharedLeafTeleportFlow() const noexcept { return m_leafTeleportFlow; }
+
+  // On networks with state nodes: the physical node of each leaf node, numbered from zero. A module
+  // has a list of them instead. Empty until the objective has set them.
+  const std::vector<unsigned int>& physicalNodesOfLeafNodes() const noexcept { return m_leafPhysicalNodes; }
+  std::vector<unsigned int>& physicalNodesOfLeafNodes() noexcept { return m_leafPhysicalNodes; }
+
   // Take the top modules as the leaf nodes, with their own nodes set aside, and then the other way
   // around. A module directly under the root is still there afterwards. Returns the number of
   // nodes that are leaf nodes again.
@@ -190,6 +247,12 @@ private:
   // three are declared before the root and outlive it
   ModulePool m_modulePool;
   LeafStore m_leafStore;
+  std::shared_ptr<const LeafIds> m_leafIds = std::make_shared<const LeafIds>();
+  LeafIds m_collapsedIds; // Of the top modules while they are the leaf nodes
+  std::vector<unsigned int> m_subModules;
+  std::shared_ptr<const std::vector<TeleportFlow>> m_leafTeleportFlow; // Null if there is none
+  std::vector<ObjectiveExtras> m_leafExtras;
+  std::vector<unsigned int> m_leafPhysicalNodes;
   std::shared_ptr<InfoEdge> m_leafEdges; // In one block instead of one for each node
   std::unique_ptr<const VirtualLeafEdges> m_virtualLeafEdges;
   std::unique_ptr<const LeafLevelEdges> m_leafLevelEdges;

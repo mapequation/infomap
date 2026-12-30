@@ -75,17 +75,17 @@ namespace {
 
   // Order every node's children as they come in the tree rows: a leaf by its own row,
   // a module by its first leaf. Returns the row of the first leaf under node.
-  std::size_t orderChildrenAsRows(InfoNode& node, const std::unordered_map<unsigned int, std::size_t>& rowOfState)
+  std::size_t orderChildrenAsRows(InfoNode& node, const LeafIds& ids, const std::unordered_map<unsigned int, std::size_t>& rowOfState)
   {
     if (node.isLeaf()) {
-      const auto it = rowOfState.find(node.stateId);
+      const auto it = rowOfState.find(ids.stateId(node.number));
       return it != rowOfState.end() ? it->second : rowOfState.size();
     }
     std::vector<std::pair<std::size_t, NodePtr>> children;
     ModuleNode& module = node.asModule();
     children.reserve(module.childDegree());
     for (NodePtr& child : module.takeChildren()) {
-      const auto firstRow = orderChildrenAsRows(*child, rowOfState);
+      const auto firstRow = orderChildrenAsRows(*child, ids, rowOfState);
       children.emplace_back(firstRow, std::move(child));
     }
     std::stable_sort(children.begin(), children.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
@@ -97,13 +97,13 @@ namespace {
   // initTree() makes the modules of a two-level tree in the order of the node ids. Order the
   // tree as the rows it was made from, which are in flow order as the best trial had it. To
   // sort on flow again would not keep the order of modules with the same flow.
-  void orderTreeAsRows(ModuleNode& root, const NodePaths& tree)
+  void orderTreeAsRows(ModuleTree& tree, const NodePaths& paths)
   {
     std::unordered_map<unsigned int, std::size_t> rowOfState;
-    rowOfState.reserve(tree.size());
-    for (std::size_t row = 0; row < tree.size(); ++row)
-      rowOfState.emplace(tree[row].first, row);
-    orderChildrenAsRows(root, rowOfState);
+    rowOfState.reserve(paths.size());
+    for (std::size_t row = 0; row < paths.size(); ++row)
+      rowOfState.emplace(paths[row].first, row);
+    orderChildrenAsRows(tree.root(), tree.leafIds(), rowOfState);
   }
 } // namespace
 
@@ -115,6 +115,8 @@ void RunSession::run()
   m_record.endDate = Date();
 
   restoreBestTrial(result);
+  if (!m_config.isCLI)
+    m_search.tree().addTeleportFlow(m_network);
   {
     auto timer = m_timing.scope("summary_s");
     printRunSummary(result, partitionResult());
@@ -292,7 +294,7 @@ void RunSession::initLeafNetwork()
 
   m_flowSumsToOne = isFlowNormalized(m_config, m_network);
   m_search.tree().setFlowSumsToOne(m_flowSumsToOne);
-  checkFlow(m_search.tree().root().data.flow, m_search.tree().leafNodes(), m_config, m_network);
+  checkFlow(m_search.tree().root().data.flow, m_search.tree().leafNodes(), m_search.tree().leafIds(), m_config, m_network);
   if (m_network.numLinks() != 0)
     checkInvariants(m_search.tree(), "the flow calculation");
 }
@@ -517,7 +519,7 @@ void RunSession::restoreBestTrial(const RunResult& result)
   {
     auto timer = m_timing.scope("best_restore_s");
     m_search.initTree(result.bestTree);
-    orderTreeAsRows(m_search.tree().root(), result.bestTree);
+    orderTreeAsRows(m_search.tree().moduleTree(), result.bestTree);
     m_engine->mainSearch().scoreRestoredTree(result.bestCodelength);
   }
   if (!m_config.noFinalOutput) {

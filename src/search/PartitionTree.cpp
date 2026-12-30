@@ -100,6 +100,7 @@ void PartitionTree::putAllNodesInOneModule(double codelength)
   while (std::any_of(module.begin(), module.end(), [](const InfoNode& node) { return !node.isLeaf(); }))
     module.replaceChildrenWithGrandChildren();
   module.data = root().data;
+  module.teleport = root().teleport;
   module.copyObjectiveData(root());
   module.index = 0;
   for (InfoNode& node : module)

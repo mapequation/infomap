@@ -67,10 +67,10 @@ namespace {
 
   // The example to show the user is a node whose rows disagree, if there is one. Among those, or
   // else among all with more than one row, it is the one with most rows and then the smallest id.
-  DuplicateClusterIds countDuplicates(const RowsOfLeaves& rows, const std::vector<InfoNode*>& leafNodes)
+  DuplicateClusterIds countDuplicates(const RowsOfLeaves& rows, const LeafIds& ids)
   {
     DuplicateClusterIds duplicates;
-    for (std::size_t leaf = 0; leaf < leafNodes.size(); ++leaf) {
+    for (unsigned int leaf = 0; leaf < rows.numRows.size(); ++leaf) {
       const auto numRows = rows.numRows[leaf];
       if (numRows < 2)
         continue;
@@ -84,7 +84,7 @@ namespace {
         ++duplicates.conflictingIds;
       }
 
-      const auto nodeId = leafNodes[leaf]->stateId;
+      const auto nodeId = ids.stateId(leaf);
       const bool isWorse = numRows > duplicates.maxRowsForOneId || (numRows == duplicates.maxRowsForOneId && nodeId < duplicates.exampleId);
       if (isFirstConflict || (!isOutranked && isWorse)) {
         duplicates.maxRowsForOneId = numRows;
@@ -114,7 +114,7 @@ namespace {
     return static_cast<unsigned int>(usedIds.size());
   }
 
-  void placeNodesWithoutModule(const PartitionTree& tree, std::vector<unsigned int>& modules, unsigned int numModules, const std::unordered_map<unsigned int, unsigned int>& leafIndex)
+  void placeNodesWithoutModule(const PartitionTree& tree, std::vector<unsigned int>& modules, unsigned int numModules)
   {
     const Config& config = tree.config();
     const auto numWithoutModule = std::count(modules.begin(), modules.end(), noModule);
@@ -125,7 +125,7 @@ namespace {
     else
       Console::note(1, "{} nodes not found in cluster file are put into separate modules.", numWithoutModule);
 
-    const auto moduleOf = [&](const InfoNode& leafNode) { return modules[leafIndex.find(leafNode.stateId)->second]; };
+    const auto moduleOf = [&](const InfoNode& leafNode) { return modules[leafNode.number]; };
     for (unsigned int i = 0; i < tree.numLeafNodes(); ++i) {
       if (modules[i] != noModule)
         continue;
@@ -145,7 +145,7 @@ std::unordered_map<unsigned int, unsigned int> leafIndexByStateId(const Partitio
   std::unordered_map<unsigned int, unsigned int> leafIndex;
   leafIndex.reserve(tree.numLeafNodes());
   for (unsigned int i = 0; i < tree.numLeafNodes(); ++i)
-    leafIndex.emplace(tree.leafNodes()[i]->stateId, i);
+    leafIndex.emplace(tree.leafIds().stateId(i), i);
   return leafIndex;
 }
 
@@ -165,10 +165,10 @@ ResolvedPartition resolvePartition(const PartitionTree& tree, const PartitionRow
     Console::note(1, "{} node ids in cluster file not found in network.", numNotInNetwork);
 
   ResolvedPartition resolved;
-  resolved.duplicates = countDuplicates(rows, tree.leafNodes());
+  resolved.duplicates = countDuplicates(rows, tree.leafIds());
   resolved.modules.assign(tree.numLeafNodes(), noModule);
   const unsigned int numModules = numberModules(rows, resolved.modules);
-  placeNodesWithoutModule(tree, resolved.modules, numModules, leafIndex);
+  placeNodesWithoutModule(tree, resolved.modules, numModules);
   return resolved;
 }
 

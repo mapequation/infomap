@@ -53,7 +53,7 @@ TEST_CASE("A ModuleTree owns its nodes and their edges [fast][core][tree][owners
   for (InfoNode* leaf : tree.leafNodes()) {
     CHECK(leaf->inDegree() == 1);
     for (const auto& edge : tree.outEdges(*leaf, scratch))
-      CHECK(tree.leafNodes()[edge.neighbour]->stateId == (leaf->stateId + 1) % 4);
+      CHECK(tree.leafNodes()[edge.neighbour]->number == (leaf->number + 1) % 4);
   }
 
   addModules(tree);
@@ -84,8 +84,8 @@ TEST_CASE("Trees of the same network share the edges of their leaf nodes [fast][
   }
   // They are there after the tree that made them, and cannot be changed
   for (InfoNode* leaf : other.leafNodes()) {
-    CHECK(leaf->outEdges().begin()->neighbour == (leaf->stateId + 1) % 4);
-    CHECK(leaf->inEdges().begin()->neighbour == (leaf->stateId + 3) % 4);
+    CHECK(leaf->outEdges().begin()->neighbour == (leaf->number + 1) % 4);
+    CHECK(leaf->inEdges().begin()->neighbour == (leaf->number + 3) % 4);
     CHECK_THROWS_AS(leaf->ownOutEdges(), std::logic_error);
     CHECK_THROWS_AS(leaf->ownInEdges(), std::logic_error);
   }
@@ -100,14 +100,65 @@ TEST_CASE("The leaf nodes of a ModuleTree outlive the modules they are in [fast]
     CHECK(leafs[i] == leafs[0] + i);
 
   addModules(tree);
-  leafs[3]->ensureExtras().metaData = { 5 };
+  tree.ensureExtras(*leafs[3]).metaData = { 5 };
   tree.root().deleteChildren();
   CHECK(tree.root().isLeaf());
   for (std::size_t i = 0; i < leafs.size(); ++i) {
-    CHECK(leafs[i]->stateId == i);
+    CHECK(leafs[i]->number == i);
     CHECK(leafs[i]->outEdges().begin()->neighbour == (i + 1) % 4);
   }
-  CHECK(leafs[3]->getMetaData() == 5);
+  CHECK(tree.extras(*leafs[3]).metaData == std::vector<int> { 5 });
+}
+
+TEST_CASE("A ModuleTree keeps what few networks need of its nodes, and only for them [fast][core][tree]")
+{
+  ModuleTree tree;
+  addRing(tree);
+  addModules(tree);
+  const InfoNode& leaf = *tree.leafNodes()[2];
+  ModuleNode& module = *leaf.parent();
+  CHECK(tree.extras(leaf).empty());
+  CHECK(tree.flowOf(leaf).flow == 0.25);
+  CHECK(tree.teleportFlow(leaf).teleportFlow == 0.0);
+
+  // A module has its own
+  tree.ensureExtras(*tree.leafNodes()[2]).metaData = { 7 };
+  tree.ensureExtras(module).metaData = { 8 };
+  module.teleport.teleportWeight = 0.75;
+  std::vector<infomap::TeleportFlow> teleportFlow(4);
+  teleportFlow[2].teleportFlow = 0.5;
+  tree.setLeafTeleportFlow(std::make_shared<const std::vector<infomap::TeleportFlow>>(teleportFlow));
+  CHECK(tree.extras(leaf).metaData == std::vector<int> { 7 });
+  CHECK(tree.extras(*tree.leafNodes()[1]).empty());
+  CHECK(tree.extras(module).metaData == std::vector<int> { 8 });
+  CHECK(tree.teleportFlow(leaf).teleportFlow == 0.5);
+  CHECK(tree.flowOf(module).teleportWeight == 0.75);
+
+  // Trees of the same network share it
+  ModuleTree other;
+  addRing(other);
+  other.setLeafTeleportFlow(tree.sharedLeafTeleportFlow());
+  tree.clear();
+  CHECK(tree.sharedLeafTeleportFlow() == nullptr);
+  CHECK(other.teleportFlow(*other.leafNodes()[2]).teleportFlow == 0.5);
+  addRing(tree);
+  CHECK(tree.extras(*tree.leafNodes()[2]).empty());
+}
+
+TEST_CASE("The ids of the leaf nodes take no more memory than they tell [fast][core][tree]")
+{
+  infomap::LeafIds ids;
+  ids.reset(4);
+  // Their places in the network, then not, and then with a physical node and a layer of their own
+  ids.add(0, 0, 0);
+  ids.add(5, 5, 0);
+  ids.add(6, 2, 0);
+  ids.add(7, 2, 3);
+  const auto idsOf = [&](unsigned int leaf) { return std::vector<unsigned int> { ids.stateId(leaf), ids.physicalId(leaf), ids.layerId(leaf) }; };
+  CHECK(idsOf(0) == std::vector<unsigned int> { 0, 0, 0 });
+  CHECK(idsOf(1) == std::vector<unsigned int> { 5, 5, 0 });
+  CHECK(idsOf(2) == std::vector<unsigned int> { 6, 2, 0 });
+  CHECK(idsOf(3) == std::vector<unsigned int> { 7, 2, 3 });
 }
 
 TEST_CASE("A ModuleTree has room for the leaf nodes it was told of and no more [fast][core][tree]")
@@ -127,7 +178,6 @@ TEST_CASE("The edges of nodes follow when the nodes are numbered in another orde
   std::vector<InfoNode> nodes(4);
   std::vector<InfoNode*> network;
   for (unsigned int i = 0; i < 4; ++i) {
-    nodes[i].stateId = i;
     nodes[i].number = i;
     network.push_back(&nodes[i]);
   }
@@ -250,7 +300,7 @@ TEST_CASE("A ModuleTree takes its modules as leaf nodes and gets the nodes back 
   CHECK(tree.haveCollapsedModules());
   CHECK(tree.numLeafNodes() == 2);
   CHECK(tree.maxDepth() == 1);
-  CHECK(tree.leafNodes()[1]->stateId == 1);
+  CHECK(tree.leafNodes()[1]->number == 1);
 
   CHECK(tree.expandCollapsedModules() == 4);
   CHECK(tree.numLeafNodes() == 4);

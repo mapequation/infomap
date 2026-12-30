@@ -54,8 +54,8 @@ void MetaMapEquation::checkSupported(const Config& config) const
 void MetaMapEquation::initLeafNodes(ModuleNode& root, const StateNetwork& network)
 {
   for (InfoNode& node : root) {
-    const auto meta = network.metaData().find(node.stateId);
-    node.ensureExtras().metaData = meta != network.metaData().end() ? meta->second : std::vector<int>(m_numDimensions, -1);
+    const auto meta = network.metaData().find(tree().leafIds().stateId(node.number));
+    tree().ensureExtras(node).metaData = meta != network.metaData().end() ? meta->second : std::vector<int>(m_numDimensions, -1);
   }
 }
 
@@ -92,27 +92,38 @@ void MetaMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<M
   metaCodelength = std::accumulate(m_moduleMeta.begin(), m_moduleMeta.end(), 0.0, [](double sum, const auto& moduleMeta) { return sum + moduleMeta.codelength; });
 }
 
+const MetaCollection* MetaMapEquation::metaCollectionOf(const InfoNode& node) const noexcept { return tree().extras(node).metaCollection.get(); }
+
+MetaCollection& MetaMapEquation::ensureMetaCollection(InfoNode& node)
+{
+  auto& collection = tree().ensureExtras(node).metaCollection;
+  if (collection == nullptr)
+    collection = std::make_unique<MetaCollection>();
+  return *collection;
+}
+
 void MetaMapEquation::addMetaDataOf(const InfoNode& node, MetaCollection& collection) const
 {
   // A node with a collection is a module, or a leaf that a module was collapsed to
-  if (node.hasMetaCollection() && !node.metaCollection().empty())
-    collection.add(node.metaCollection());
-  else if (!node.metaData().empty())
-    collection.add(static_cast<unsigned int>(node.metaData()[0]), weightByFlow ? node.data.flow : 1.0 / m_numNodesOfNetwork);
+  const ObjectiveExtras& extras = tree().extras(node);
+  if (extras.metaCollection != nullptr && !extras.metaCollection->empty())
+    collection.add(*extras.metaCollection);
+  else if (!extras.metaData.empty())
+    collection.add(static_cast<unsigned int>(extras.metaData[0]), weightByFlow ? node.data.flow : 1.0 / m_numNodesOfNetwork);
   else
     throw std::length_error("A node is missing meta data using MetaMapEquation");
 }
 
 void MetaMapEquation::initMetaNodes(ModuleNode& root)
 {
-  const InfoNode& firstChild = *root.firstChild();
-  if (firstChild.hasMetaCollection() && !firstChild.metaCollection().empty())
+  const MetaCollection* ofFirstChild = metaCollectionOf(*root.firstChild());
+  if (ofFirstChild != nullptr && !ofFirstChild->empty())
     return;
   Log(3) << "MetaMapEquation::initMetaNodes()...\n";
   // The children come before their parent
   for (InfoNode& node : root.postOrder()) {
-    if (!node.isRoot() && (node.isLeaf() || node.hasMetaCollection()))
-      addMetaDataOf(node, node.parent()->ensureMetaCollection());
+    if (!node.isRoot() && (node.isLeaf() || metaCollectionOf(node) != nullptr))
+      addMetaDataOf(node, ensureMetaCollection(*node.parent()));
   }
 }
 
@@ -122,13 +133,14 @@ void MetaMapEquation::initPartitionOfMetaNodes(std::vector<InfoNode*>& nodes)
   m_moduleMeta.assign(nodes.size(), ModuleMeta());
 
   for (InfoNode* node : nodes) {
-    if (!node->hasMetaCollection() || node->metaCollection().empty()) {
+    MetaCollection& ofNode = ensureMetaCollection(*node);
+    if (ofNode.empty()) {
       MetaCollection collection;
       addMetaDataOf(*node, collection);
-      node->ensureMetaCollection().add(collection);
+      ofNode.add(collection);
     }
     // Each node is a module of its own here
-    m_moduleMeta[node->index] = { node->metaCollection(), node->metaCollection().calculateEntropy() };
+    m_moduleMeta[node->index] = { ofNode, ofNode.calculateEntropy() };
   }
 }
 
@@ -168,7 +180,7 @@ OldSideTerms MetaMapEquation::hoistOldSide(InfoNode& current, DeltaFlow& oldModu
   oldSide.ownTerm = calcModuleCodelengthWith(oldModuleDelta.module, current, -1);
   // Metadata coded together never takes less than coded apart, so the new module grows by at
   // least what the node's own metadata takes
-  const MetaCollection* nodeMeta = current.metaCollectionPtr();
+  const MetaCollection* nodeMeta = metaCollectionOf(current);
   const double nodeCodelength = nodeMeta == nullptr ? 0.0 : nodeMeta->calculateEntropy();
   oldSide.leastOwnDelta = metaDataRate * (oldSide.ownTerm - m_moduleMeta[oldModuleDelta.module].codelength + nodeCodelength);
   return oldSide;
@@ -177,7 +189,7 @@ OldSideTerms MetaMapEquation::hoistOldSide(InfoNode& current, DeltaFlow& oldModu
 double MetaMapEquation::calcModuleCodelengthWith(unsigned int module, const InfoNode& node, int sign) const
 {
   const ModuleMeta& moduleMeta = m_moduleMeta[module];
-  const MetaCollection* nodeMeta = node.metaCollectionPtr();
+  const MetaCollection* nodeMeta = metaCollectionOf(node);
   if (nodeMeta == nullptr)
     return moduleMeta.codelength;
 
@@ -215,7 +227,7 @@ void MetaMapEquation::updateCodelengthOnMovingNode(InfoNode& current,
 
 void MetaMapEquation::updateMetaData(InfoNode& current, unsigned int oldModuleIndex, unsigned int bestModuleIndex)
 {
-  const MetaCollection* nodeMeta = current.metaCollectionPtr();
+  const MetaCollection* nodeMeta = metaCollectionOf(current);
   if (nodeMeta == nullptr)
     return;
 

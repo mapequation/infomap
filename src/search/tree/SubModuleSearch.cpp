@@ -27,6 +27,10 @@
 namespace infomap {
 
 namespace {
+  // Bit by bit, as a difference in the last one can lead a search another way
+  template <typename Flow>
+  bool areIdentical(const Flow& a, const Flow& b) noexcept { return std::memcmp(&a, &b, sizeof(Flow)) == 0; }
+
   // The index of each child of the modules, module by module. The children of a module are
   // a linked list through memory, so the processor waits for one before it can ask for the
   // next. Following the lists of several modules in turn has it wait for them together.
@@ -102,7 +106,7 @@ SubModuleSearch::Found SubModuleSearch::listModules(const std::vector<ModuleNode
   searched.modules.reserve(modules.size());
   unsigned int numLeaves = 0;
   for (const ModuleNode* module : modules) {
-    searched.modules.push_back({ numLeaves, module->childDegree(), 1, module->data });
+    searched.modules.push_back({ numLeaves, module->childDegree(), 1, module->flowData() });
     numLeaves += module->childDegree();
   }
   for (unsigned int i = 0; i < m_tree.numLeafNodes(); ++i)
@@ -230,7 +234,7 @@ std::vector<unsigned int> SubModuleSearch::reuseSubModules(const std::vector<Mod
     const auto* lastModule = lastModuleOfLeaf[*leaves];
     // A search depends on the leaf nodes, their order and the flow of the module, which is a
     // running sum: another way to the same leaf nodes can have rounded it differently
-    if (lastModule->size != module.size || std::memcmp(&lastModule->data, &module.data, sizeof(FlowData)) != 0
+    if (lastModule->size != module.size || !areIdentical<NodeFlow>(lastModule->data, module.data) || !areIdentical<TeleportFlow>(lastModule->data, module.data)
         || !std::equal(leaves, leaves + module.size, last.leaves.cbegin() + lastModule->start))
       return nullptr;
     return lastModule;
@@ -274,9 +278,7 @@ unsigned int SubModuleSearch::findSubModules(ModuleNode& module, unsigned int* s
 
 void SubModuleSearch::storeInLeafNodes() const
 {
-  const auto subModules = m_found.subModuleOfEachLeaf();
-  for (unsigned int i = 0; i < m_tree.numLeafNodes(); ++i)
-    m_tree.leafNodes()[i]->subModule = subModules.empty() ? InfoNode::noSubModule : subModules[i];
+  m_tree.moduleTree().setSubModules(m_found.subModuleOfEachLeaf());
 }
 
 } // namespace infomap
