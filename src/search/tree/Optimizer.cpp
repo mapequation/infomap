@@ -67,6 +67,8 @@ std::unique_ptr<Optimizer> makeOptimizer(PartitionSearch& search, const Config& 
 std::unique_ptr<Optimizer> makeSuperOptimizer(PartitionSearch& search, const Config& config)
 {
   Config objectiveConfig;
+  // To enter a module by teleportation is coded as to enter it by a link
+  objectiveConfig.recordedTeleportation = config.recordedTeleportation;
   objectiveConfig.bipartite = config.bipartite;
   objectiveConfig.bipartiteMapEquation = config.bipartiteMapEquation;
   objectiveConfig.nodeTypeFlippingRate = config.nodeTypeFlippingRate;

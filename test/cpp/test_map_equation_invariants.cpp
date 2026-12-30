@@ -414,6 +414,63 @@ TEST_CASE("Entropy-corrected sub- and super-searches charge their own nodes (rep
   checkPinned(*superSearch, { 0, 1 });
 }
 
+// Nine triangles, in three groups of three. With a level between the first group and its triangles,
+// two of the triangles are together there.
+NodePaths ninetrianglesTree(bool withLevelBetween)
+{
+  NodePaths paths;
+  for (unsigned int node = 1; node <= 27; ++node) {
+    const unsigned int triangle = (node - 1) / 3;
+    const unsigned int group = triangle / 3;
+    if (withLevelBetween)
+      paths.push_back({ node, Path { group + 1, triangle == 2 ? 2u : 1u, triangle + 1, node } });
+    else
+      paths.push_back({ node, Path { group + 1, triangle + 1, node } });
+  }
+  return paths;
+}
+
+// The codelength of the codebook of the module and of those of the modules in it
+double codelengthWithModules(const PartitionSearch& search, const InfoNode& module)
+{
+  double codelength = search.tree().calcCodelength(module);
+  for (const InfoNode& submodule : module)
+    codelength += search.tree().calcCodelength(submodule);
+  return codelength;
+}
+
+// A search for modules of the triangles, with the three groups as its partition
+std::unique_ptr<PartitionSearch> searchForGroups(PartitionSearch& search)
+{
+  std::vector<unsigned int> triangles;
+  for (unsigned int node = 0; node < 27; ++node)
+    triangles.push_back(node / 3);
+  search.reset();
+  search.initPartition(triangles);
+  auto superSearch = search.makeSuperSearch();
+  superSearch->initNetwork(search.tree().root(), true);
+  superSearch->initPartition({ 0, 0, 0, 1, 1, 1, 2, 2, 2 });
+  return superSearch;
+}
+
+TEST_CASE("A search for modules of modules prices them as the tree does [fast][core][mapeq]")
+{
+  // The last two count teleportation, which the search left out
+  for (const std::string& flags : { "--directed", "--directed --recorded-teleportation", "--regularized" }) {
+    InfomapWrapper im(defaultFlags(flags + " --no-infomap"));
+    im.readInputData(repoPath("examples/networks/ninetriangles.net"));
+    im.run();
+    PartitionSearch& search = im.m_search;
+    search.reset();
+    search.initTree(ninetrianglesTree(false));
+    const double priced = codelengthWithModules(search, im.root());
+
+    const double tracked = searchForGroups(search)->getCodelength();
+    INFO("flags=" << flags << ", tracked=" << tracked << " priced=" << priced);
+    checkApproxCodelength(tracked, priced);
+  }
+}
+
 // The size of the correction, on a partition pinned from a file so no search
 // enters the comparison. twotriangles has N = 6 nodes and total degree D = 14,
 // and the codebooks of an m-module partition hold m - 1 + N free parameters:
