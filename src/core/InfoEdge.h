@@ -10,6 +10,8 @@
 #ifndef INFOEDGE_H_
 #define INFOEDGE_H_
 
+#include "../utils/Range.h"
+
 #include <cstring>
 
 namespace infomap {
@@ -45,6 +47,8 @@ private:
 };
 
 static_assert(sizeof(InfoEdge) == 12, "An edge has padding");
+
+using EdgeRange = Range<const InfoEdge*>;
 
 } // namespace infomap
 

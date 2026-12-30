@@ -97,9 +97,11 @@ public:
   void initNetwork(const Network& network, LinkStatistics links, std::shared_ptr<const ColumnarLevel> leafLevel);
   void initNetwork(const Network& network, const PartitionTree& other, std::shared_ptr<const ColumnarLevel> leafLevel);
 
-  // Make them from the children of a node in the tree of another search, in the order they have
-  // there. As a super network, the nodes are modules, and their flow is the flow that enters them.
-  void initNetwork(InfoNode& parent, bool asSuperNetwork = false, bool onlyLinkedNodes = false);
+  // Make them from the nodes of a module in the tree of another search, in the order they have
+  // there, or from its top modules, whose flow is then the flow that enters them. The search has to
+  // be from makeSubSearch() or makeCoarseTuneSearch(), or from makeSuperSearch().
+  void initSubNetwork(const PartitionTree& source, InfoNode& module);
+  void initSuperNetwork(PartitionTree& source, bool onlyLinkedModules = false);
 
   /**
    * Start from cluster data that has been read.
@@ -238,6 +240,7 @@ private:
   // Before and after the tree gets the leaf nodes of a network
   void prepareForNetwork(const Network& network);
   void scoreNetwork(const Network& network);
+  void scoreSubNetwork();
 
   Config m_config;
   RunControl& m_control;

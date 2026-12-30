@@ -250,10 +250,10 @@ private:
   std::vector<double> m_moveBounds; // of each move of the node visited
   // For the edges of leaf nodes that store none (PartitionTree::outEdges): one pair for the
   // node a sweep is at, one for a node moved to a given module
-  PartitionTree::EdgeScratch m_outEdgeScratch;
-  PartitionTree::EdgeScratch m_inEdgeScratch;
-  PartitionTree::EdgeScratch m_movedOutEdgeScratch;
-  PartitionTree::EdgeScratch m_movedInEdgeScratch;
+  EdgeScratch m_outEdgeScratch;
+  EdgeScratch m_inEdgeScratch;
+  EdgeScratch m_movedOutEdgeScratch;
+  EdgeScratch m_movedInEdgeScratch;
 
   // --- Scratch space of the parallel sweeps ---
   unsigned int m_parallelSweep = 0; // The number of the current one, from 1

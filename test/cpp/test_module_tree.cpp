@@ -48,7 +48,7 @@ TEST_CASE("A ModuleTree owns its nodes and their edges [fast][core][tree][owners
   CHECK(tree.numLeafNodes() == 4);
   CHECK(tree.maxDepth() == 1);
   CHECK_FALSE(tree.haveModules());
-  infomap::VirtualLeafEdges::Scratch scratch;
+  infomap::EdgeScratch scratch;
   for (InfoNode* leaf : tree.leafNodes()) {
     CHECK(leaf->inDegree() == 1);
     for (const auto& edge : tree.outEdges(*leaf, scratch))

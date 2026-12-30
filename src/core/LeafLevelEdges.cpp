@@ -11,9 +11,7 @@
 #include "ColumnarLevel.h"
 
 #include <cstddef>
-#include <functional>
-#include <stdexcept>
-#include <utility>
+#include <vector>
 
 namespace infomap {
 
@@ -32,40 +30,18 @@ namespace {
 
 } // namespace
 
-LeafLevelEdges::LeafLevelEdges(std::shared_ptr<const ColumnarLevel> level, const std::vector<InfoNode*>& leafNodes)
-    : m_level(std::move(level)), m_first(leafNodes.front())
+unsigned int LeafLevelEdges::outDegree(unsigned int leaf) const noexcept { return numLinks(m_level->outStart, leaf); }
+
+unsigned int LeafLevelEdges::inDegree(unsigned int leaf) const noexcept { return numLinks(m_level->inStart, leaf); }
+
+EdgeRange LeafLevelEdges::outEdges(unsigned int leaf, EdgeScratch& scratch) const
 {
-  if (leafNodes.size() != static_cast<std::size_t>(m_level->n))
-    throw std::logic_error("The leaf nodes do not match the units of the leaf level");
+  return edgesOfRow(m_level->outStart, m_level->outTarget, m_level->outFlow, leaf, scratch.edges);
 }
 
-bool LeafLevelEdges::supports(const std::vector<InfoNode*>& leafNodes) noexcept
+EdgeRange LeafLevelEdges::inEdges(unsigned int leaf, EdgeScratch& scratch) const
 {
-  for (std::size_t i = 0; i < leafNodes.size(); ++i)
-    if (leafNodes[i] != leafNodes[0] + i)
-      return false;
-  return !leafNodes.empty();
-}
-
-bool LeafLevelEdges::owns(const InfoNode& node) const noexcept
-{
-  // The modules are in other blocks of memory, where only std::less has a defined order
-  const std::less<const InfoNode*> isBefore;
-  return !isBefore(&node, m_first) && isBefore(&node, m_first + m_level->n);
-}
-
-unsigned int LeafLevelEdges::outDegree(const InfoNode& node) const noexcept { return numLinks(m_level->outStart, &node - m_first); }
-
-unsigned int LeafLevelEdges::inDegree(const InfoNode& node) const noexcept { return numLinks(m_level->inStart, &node - m_first); }
-
-EdgeRange LeafLevelEdges::outEdges(const InfoNode& node, Scratch& scratch) const
-{
-  return edgesOfRow(m_level->outStart, m_level->outTarget, m_level->outFlow, &node - m_first, scratch.edges);
-}
-
-EdgeRange LeafLevelEdges::inEdges(const InfoNode& node, Scratch& scratch) const
-{
-  return edgesOfRow(m_level->inStart, m_level->inTarget, m_level->inFlow, &node - m_first, scratch.edges);
+  return edgesOfRow(m_level->inStart, m_level->inTarget, m_level->inFlow, leaf, scratch.edges);
 }
 
 } // namespace infomap

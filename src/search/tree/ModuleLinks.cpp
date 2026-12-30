@@ -28,7 +28,7 @@ namespace {
 
 void ModuleLinks::read(const std::vector<InfoNode*>& nodes, const PartitionTree& tree, const std::vector<unsigned int>& moduleOfNode, bool undirected)
 {
-  PartitionTree::EdgeScratch edgeScratch;
+  EdgeScratch edgeScratch;
   const auto forEachLink = [&](auto use) {
     for (InfoNode* node : nodes) {
       for (const auto& e : tree.outEdges(*node, edgeScratch)) {
@@ -88,7 +88,7 @@ void ModuleLinks::sumLinksOnDemand(const std::vector<InfoNode*>& nodes, const Pa
   }
 
   VectorMap<Link> links(m_numModules);
-  PartitionTree::EdgeScratch edgeScratch;
+  EdgeScratch edgeScratch;
   m_start.assign(m_numModules + 1, 0);
   m_inDegree.assign(m_numModules, 0);
   m_isQueued = true;

@@ -225,7 +225,7 @@ namespace {
     InnerLinks links;
     links.outDegree.assign(cloneIndices.numClones(), 0);
     links.inDegree.assign(cloneIndices.numClones(), 0);
-    PartitionTree::EdgeScratch edgeScratch;
+    EdgeScratch edgeScratch;
     unsigned int childIndex = 0;
     for (InfoNode& node : parent) {
       const unsigned int source = cloneIndices.ofChild(childIndex++);
@@ -283,15 +283,15 @@ void PartitionTree::makeLeafNodes(const Network& network, const PartitionTree& o
 
 bool PartitionTree::readsEdgesElsewhere(const Network& network, std::shared_ptr<const ColumnarLevel> leafLevel)
 {
-  m_virtualLeafEdges = nullptr;
-  if (leafLevel != nullptr && !objective().readsLeafEdges() && LeafLevelEdges::supports(leafNodes())) {
+  m_isFromFactoredLinks = false;
+  if (leafLevel != nullptr && !objective().readsLeafEdges()) {
     m_tree.useLeafLevelEdges(std::move(leafLevel));
     return true;
   }
   if (!objective().readsLeafEdges() && canUseVirtualLeafEdges(m_config, network)) {
     Console::detail(1, "reading the links between state nodes from their factored form");
     m_tree.useVirtualLeafEdges(network.sharedImplicitLinks(), m_config.markovTime);
-    m_virtualLeafEdges = m_tree.virtualLeafEdges();
+    m_isFromFactoredLinks = true;
     return true;
   }
 
@@ -329,26 +329,25 @@ void PartitionTree::addNodes(const Network& network)
     Console::warn(1, "Total flow on nodes differs from 1.0 by {:g}.", sumNodeFlow - 1.0);
 }
 
-void PartitionTree::makeLeafNodes(InfoNode& parent, bool onlyLinkedNodes)
+void PartitionTree::makeLeafNodes(const PartitionTree& source, InfoNode& parent, bool onlyLinkedNodes)
 {
   root().setOwner(parent);
   root().data = parent.data;
   root().ensureTeleport() = parent.teleport();
 
-  const CloneIndices cloneIndices(parent, onlyLinkedNodes ? listLinkedChildren(*this, parent) : std::vector<bool>());
-  InnerLinks links = findInnerLinks(*this, parent, cloneIndices);
+  const CloneIndices cloneIndices(parent, onlyLinkedNodes ? listLinkedChildren(source, parent) : std::vector<bool>());
+  InnerLinks links = findInnerLinks(source, parent, cloneIndices);
   Console::detail(1, "generate sub network with {} nodes", cloneIndices.numClones());
 
   m_tree.reserveLeafNodes(cloneIndices.numClones());
   // Modules have no ids, and are known by their numbers
-  const bool haveIds = m_source != nullptr && std::all_of(parent.begin(), parent.end(), [](const InfoNode& node) { return node.isLeaf(); });
+  const bool haveIds = std::all_of(parent.begin(), parent.end(), [](const InfoNode& node) { return node.isLeaf(); });
+  m_isFromFactoredLinks = haveIds && source.m_isFromFactoredLinks;
   LeafIds ids;
   ids.reset(cloneIndices.numClones());
   std::vector<TeleportFlow> teleportFlow;
   if (objective().usesTeleportFlow())
     teleportFlow.reserve(cloneIndices.numClones());
-  // A module has its own of what follows, so any tree gives it
-  const ModuleTree& treeOfParent = m_source != nullptr ? m_source->m_tree : m_tree;
   unsigned int childIndex = 0;
   for (InfoNode& node : parent) {
     node.index = childIndex;
@@ -356,12 +355,12 @@ void PartitionTree::makeLeafNodes(InfoNode& parent, bool onlyLinkedNodes)
       continue;
     InfoNode& leafNode = m_tree.addLeafNode(node);
     if (objective().usesTeleportFlow())
-      teleportFlow.push_back(treeOfParent.teleportFlow(node));
-    const ObjectiveExtras& extras = treeOfParent.extras(node);
+      teleportFlow.push_back(source.m_tree.teleportFlow(node));
+    const ObjectiveExtras& extras = source.m_tree.extras(node);
     if (!extras.empty())
       m_tree.ensureExtras(leafNode) = extras;
     if (haveIds)
-      ids.add(m_source->leafIds().stateId(node.number), m_source->leafIds().physicalId(node.number), m_source->leafIds().layerId(node.number));
+      ids.add(source.leafIds().stateId(node.number), source.leafIds().physicalId(node.number), source.leafIds().layerId(node.number));
   }
   if (haveIds)
     m_tree.leafData().setIds(std::move(ids));
@@ -372,10 +371,10 @@ void PartitionTree::makeLeafNodes(InfoNode& parent, bool onlyLinkedNodes)
   auto target = links.targets.cbegin();
   childIndex = 0;
   for (InfoNode& node : parent) {
-    const unsigned int source = cloneIndices.ofChild(childIndex++);
-    for (const InfoEdge& edge : outEdges(node, edgeScratch)) {
+    const unsigned int clone = cloneIndices.ofChild(childIndex++);
+    for (const InfoEdge& edge : source.outEdges(node, edgeScratch)) {
       if (*target != NodeIndexTable::notFound)
-        edges.add(source, *target, edge.flow());
+        edges.add(clone, *target, edge.flow());
       ++target;
     }
   }

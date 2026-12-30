@@ -183,7 +183,7 @@ TEST_CASE("Columnar: the leaf nodes have the same edges as in the tree engine, w
   };
   const auto edgesOf = [](InfomapWrapper& im, bool out) {
     std::vector<Edge> edges;
-    infomap::PartitionTree::EdgeScratch scratch;
+    infomap::EdgeScratch scratch;
     const infomap::LeafIds& ids = im.search().tree().leafIds();
     for (InfoNode* leaf : im.leafNodes()) {
       const std::size_t before = edges.size();
@@ -208,10 +208,10 @@ TEST_CASE("Columnar: the leaf nodes have the same edges as in the tree engine, w
         im.run();
         infomap::test::checkRunSanity(im);
         for (const InfoNode* leaf : im.leafNodes()) {
-          CHECK(im.search().tree().hasLeafLevelEdges(*leaf));
+          CHECK(im.search().tree().moduleTree().hasLeafLevelEdges(*leaf));
           CHECK(leaf->outDegree() + leaf->inDegree() == 0);
         }
-        CHECK_FALSE(im.search().tree().hasLeafLevelEdges(im.search().tree().root()));
+        CHECK_FALSE(im.search().tree().moduleTree().hasLeafLevelEdges(im.search().tree().root()));
         for (const bool out : { true, false })
           CHECK(edgesOf(im, out) == edgesOf(stored, out));
       }

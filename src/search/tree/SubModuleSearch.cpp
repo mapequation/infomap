@@ -268,7 +268,7 @@ std::vector<unsigned int> SubModuleSearch::reuseSubModules(const std::vector<Inf
 unsigned int SubModuleSearch::findSubModules(InfoNode& module, unsigned int* subModules) const
 {
   const auto search = m_search.makeCoarseTuneSearch(module);
-  search->initNetwork(module);
+  search->initSubNetwork(m_tree, module);
   search->run();
 
   for (const auto* leaf : search->tree().leafNodes())

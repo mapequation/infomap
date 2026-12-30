@@ -10,13 +10,12 @@
 #ifndef VIRTUAL_LEAF_EDGES_H_
 #define VIRTUAL_LEAF_EDGES_H_
 
+#include "EdgeScratch.h"
 #include "InfoEdge.h"
-#include "InfoNode.h"
 #include "../network/StateNetwork.h"
 
 #include <cstddef>
 #include <cstdint>
-#include <functional>
 #include <limits>
 #include <memory>
 #include <vector>
@@ -35,65 +34,33 @@ namespace infomap {
  * same network either way.
  *
  * A search that keeps every module within one layer needs only the edges within the
- * layers, which are the intra-layer links (Scope::WithinLayer).
+ * layers, which are the intra-layer links (EdgeScope::WithinLayer).
  */
 class VirtualLeafEdges {
 public:
   using ImplicitLinks = StateNetwork::ImplicitLinks;
 
-  // Which edges of a node to make: all of them, or those to and from its own layer
-  enum class Scope : std::uint8_t { All,
-                                    WithinLayer };
-
-  // Where the edges of one node are written. They are valid until its next use. It has
-  // room for the node with most edges so far. The links to a node are gathered here in
-  // the order the factored form gives them, before they are written by source.
-  struct Scratch {
-    std::vector<InfoEdge> edges;
-    std::vector<unsigned int> sources;
-    std::vector<double> flows;
-  };
-
-  // The leaf nodes in the order of the network's nodes. flowScale multiplies the flow
+  // The leaf nodes have the numbers of the network's nodes. flowScale multiplies the flow
   // of every link.
-  VirtualLeafEdges(std::shared_ptr<const ImplicitLinks> links, const std::vector<InfoNode*>& leafNodes, double flowScale);
-
-  // Whether the node is one of the leaf nodes, and not a module or a copy of a leaf node
-  // in a sub-network, which have edges of their own
-  bool owns(const InfoNode& node) const noexcept
-  {
-    // The modules are in other blocks of memory, where only std::less has a defined order
-    const std::less<const InfoNode*> isBefore;
-    return !isBefore(&node, m_firstLeaf) && isBefore(&node, m_firstLeaf + m_nodeScale.size());
-  }
+  VirtualLeafEdges(std::shared_ptr<const ImplicitLinks> links, double flowScale);
 
   // Without self-links, as the stored edges are
-  unsigned int outDegree(const InfoNode& node, Scope scope = Scope::All) const noexcept
-  {
-    const unsigned int index = indexOf(node);
-    return scope == Scope::All ? m_outDegree[index] : m_layerOutDegree[index];
-  }
-  unsigned int inDegree(const InfoNode& node, Scope scope = Scope::All) const noexcept
-  {
-    const unsigned int index = indexOf(node);
-    return scope == Scope::All ? m_inDegree[index] : m_layerInDegree[index];
-  }
+  unsigned int outDegree(unsigned int leaf, EdgeScope scope) const noexcept { return scope == EdgeScope::All ? m_outDegree[leaf] : m_layerOutDegree[leaf]; }
+  unsigned int inDegree(unsigned int leaf, EdgeScope scope) const noexcept { return scope == EdgeScope::All ? m_inDegree[leaf] : m_layerInDegree[leaf]; }
 
   // The edges from the node by ascending target, and to it by ascending source
-  EdgeRange outEdges(const InfoNode& node, Scratch& scratch, Scope scope = Scope::All) const;
-  EdgeRange inEdges(const InfoNode& node, Scratch& scratch, Scope scope = Scope::All) const;
+  EdgeRange outEdges(unsigned int leaf, EdgeScratch& scratch, EdgeScope scope) const;
+  EdgeRange inEdges(unsigned int leaf, EdgeScratch& scratch, EdgeScope scope) const;
 
 private:
-  unsigned int indexOf(const InfoNode& leaf) const noexcept { return static_cast<unsigned int>(&leaf - m_firstLeaf); }
-
   // The parts of the constructor, in the order they need each other
   void listRelaxingNodes();
   void countEdges();
   void sortLinksBySource();
 
   // Room for the edges of a node, and the edges written there
-  static InfoEdge* makeRoom(Scratch& scratch, std::size_t numEdges);
-  static EdgeRange wrap(Scratch& scratch, InfoEdge* end, std::size_t numEdges);
+  static InfoEdge* makeRoom(EdgeScratch& scratch, std::size_t numEdges);
+  static EdgeRange wrap(EdgeScratch& scratch, InfoEdge* end, std::size_t numEdges);
 
   // Write the source and the flow of each link to the node, in the order of the
   // intra-layer links that carry them, and return their number. An intra-layer link
@@ -110,7 +77,7 @@ private:
 
   // Write the gathered links by ascending source, in the given order, as edges
   template <typename Position>
-  InfoEdge* writeBySource(const Position* order, unsigned int numLinks, unsigned int t, const Scratch& scratch, InfoEdge* edge) const noexcept;
+  InfoEdge* writeBySource(const Position* order, unsigned int numLinks, unsigned int t, const EdgeScratch& scratch, InfoEdge* edge) const noexcept;
 
   // What the edges to a node are made from, kept in one place for each state node and
   // each physical node, so that making them reads few places in memory
@@ -121,7 +88,6 @@ private:
   };
 
   std::shared_ptr<const ImplicitLinks> m_links;
-  const InfoNode* m_firstLeaf; // They lie side by side in memory
   std::vector<NodeScale> m_nodeScale; // by node index
   // The state nodes of each physical node that relax, by ascending index, each with the
   // scale of the flow on the links it relaxes to

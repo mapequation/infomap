@@ -404,12 +404,12 @@ TEST_CASE("Entropy-corrected sub- and super-searches charge their own nodes (rep
   InfoNode& triangle = *im.root().firstChild();
   REQUIRE(triangle.childDegree() == 3);
   const auto subSearch = im.m_search.makeSubSearch();
-  subSearch->initNetwork(triangle);
+  subSearch->initSubNetwork(im.search().tree(), triangle);
   checkPinned(*subSearch, { 0, 0, 0 });
   checkPinned(*subSearch, { 0, 0, 1 });
 
   const auto superSearch = im.m_search.makeSuperSearch();
-  superSearch->initNetwork(im.root(), true);
+  superSearch->initSuperNetwork(im.m_search.tree());
   checkPinned(*superSearch, { 0, 0 });
   checkPinned(*superSearch, { 0, 1 });
 }
@@ -448,7 +448,7 @@ std::unique_ptr<PartitionSearch> searchForGroups(PartitionSearch& search)
   search.reset();
   search.initPartition(triangles);
   auto superSearch = search.makeSuperSearch();
-  superSearch->initNetwork(search.tree().root(), true);
+  superSearch->initSuperNetwork(search.tree());
   superSearch->initPartition({ 0, 0, 0, 1, 1, 1, 2, 2, 2 });
   return superSearch;
 }
@@ -531,7 +531,7 @@ TEST_CASE("A search within a module of modules prices them as the tree does [fas
     InfoNode& superModule = *superSearch->tree().root().firstChild();
     REQUIRE(superModule.childDegree() == 3);
     const auto within = superSearch->makeCoarseTuneSearch(superModule);
-    within->initNetwork(superModule);
+    within->initSubNetwork(superSearch->tree(), superModule);
     within->initPartition({ 0, 0, 1 });
     checkApproxCodelength(within->getCodelength(), priced);
   };

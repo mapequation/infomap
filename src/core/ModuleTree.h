@@ -10,6 +10,7 @@
 #ifndef MODULE_TREE_H_
 #define MODULE_TREE_H_
 
+#include "EdgeScratch.h"
 #include "InfoEdge.h"
 #include "InfoNode.h"
 #include "LeafData.h"
@@ -133,6 +134,9 @@ public:
   // Edges between the leaf nodes
   // ===================================================
 
+  // The leaf nodes store their edges, or the tree makes them when asked for, from the network or
+  // from the columnar search. Choose with one of the functions here, once all leaf nodes are there.
+
   // Room for the edges, by the number of them at each node: those of one node after those of the
   // node before, and its out-edges before its in-edges. The caller then fills in all of them.
   InfoEdge* reserveLeafEdges(const std::vector<unsigned int>& outDegree, const std::vector<unsigned int>& inDegree);
@@ -140,7 +144,6 @@ public:
   // Read the edges that another tree of the same network stores, which also lets go of them later.
   // They do not change, so threads can have a tree each and share the edges.
   void shareLeafEdges(const ModuleTree& other);
-  bool storesLeafEdges() const noexcept { return m_leafEdges != nullptr; }
 
   // Make them when asked for, from links in factored form. flowScale multiplies the flow of each.
   void useVirtualLeafEdges(std::shared_ptr<const VirtualLeafEdges::ImplicitLinks> links, double flowScale);
@@ -148,19 +151,48 @@ public:
   // Read them from the leaf level of the columnar search
   void useLeafLevelEdges(std::shared_ptr<const ColumnarLevel> level);
 
-  // Null if the leaf nodes store their edges, or have them from the other source
-  const VirtualLeafEdges* virtualLeafEdges() const noexcept { return m_virtualLeafEdges.get(); }
-  const LeafLevelEdges* leafLevelEdges() const noexcept { return m_leafLevelEdges.get(); }
+  // Which of the three it is
+  bool storesLeafEdges() const noexcept { return m_leafEdges != nullptr; }
+  bool haveVirtualLeafEdges() const noexcept { return m_virtualLeafEdges != nullptr; }
+  bool haveLeafLevelEdges() const noexcept { return m_leafLevelEdges != nullptr; }
 
-  // The edges from a node, stored or not. Those that are not are written to the scratch space, and
-  // are valid until it is used again.
-  EdgeRange outEdges(InfoNode& node, VirtualLeafEdges::Scratch& scratch) const
+  // The same for one node of the tree. A module stores its edges in all three.
+  bool hasVirtualEdges(const InfoNode& node) const noexcept { return haveVirtualLeafEdges() && node.isLeafOfTree(); }
+  bool hasLeafLevelEdges(const InfoNode& node) const noexcept { return haveLeafLevelEdges() && node.isLeafOfTree(); }
+
+  // The edges of any node of the tree, stored or not. Those that are not are written to the scratch
+  // space, and are valid until it is used again. The scope is for virtual leaf edges.
+  EdgeRange outEdges(InfoNode& node, EdgeScratch& scratch, EdgeScope scope = EdgeScope::All) const
   {
-    if (m_virtualLeafEdges != nullptr && m_virtualLeafEdges->owns(node))
-      return m_virtualLeafEdges->outEdges(node, scratch);
-    if (m_leafLevelEdges != nullptr && m_leafLevelEdges->owns(node))
-      return m_leafLevelEdges->outEdges(node, scratch);
+    if (hasVirtualEdges(node))
+      return m_virtualLeafEdges->outEdges(node.number, scratch, scope);
+    if (hasLeafLevelEdges(node))
+      return m_leafLevelEdges->outEdges(node.number, scratch);
     return node.outEdges();
+  }
+  EdgeRange inEdges(InfoNode& node, EdgeScratch& scratch, EdgeScope scope = EdgeScope::All) const
+  {
+    if (hasVirtualEdges(node))
+      return m_virtualLeafEdges->inEdges(node.number, scratch, scope);
+    if (hasLeafLevelEdges(node))
+      return m_leafLevelEdges->inEdges(node.number, scratch);
+    return node.inEdges();
+  }
+  unsigned int outDegree(const InfoNode& node, EdgeScope scope = EdgeScope::All) const noexcept
+  {
+    if (hasVirtualEdges(node))
+      return m_virtualLeafEdges->outDegree(node.number, scope);
+    if (hasLeafLevelEdges(node))
+      return m_leafLevelEdges->outDegree(node.number);
+    return node.outDegree();
+  }
+  unsigned int inDegree(const InfoNode& node, EdgeScope scope = EdgeScope::All) const noexcept
+  {
+    if (hasVirtualEdges(node))
+      return m_virtualLeafEdges->inDegree(node.number, scope);
+    if (hasLeafLevelEdges(node))
+      return m_leafLevelEdges->inDegree(node.number);
+    return node.inDegree();
   }
 
 private:

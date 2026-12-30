@@ -48,8 +48,6 @@ std::unique_ptr<PartitionSearch> PartitionSearch::makeSubSearch(Config config) c
   ObjectiveParameters parameters = search->m_tree.objective().parameters();
   parameters.preferredNumModules = search->m_config.preferredNumberOfModules;
   search->m_tree.objective().setParameters(parameters);
-  // Its network is built from the nodes of this search
-  search->m_tree.readNodesOf(m_tree);
   return search;
 }
 
@@ -118,13 +116,21 @@ void PartitionSearch::scoreNetwork(const Network& network)
   m_tree.scoreLeafNodes();
 }
 
-void PartitionSearch::initNetwork(InfoNode& parent, bool asSuperNetwork, bool onlyLinkedNodes)
+void PartitionSearch::initSubNetwork(const PartitionTree& source, InfoNode& module)
 {
-  m_tree.makeLeafNodes(parent, onlyLinkedNodes);
+  m_tree.makeLeafNodes(source, module, false);
+  scoreSubNetwork();
+}
 
-  if (asSuperNetwork)
-    m_tree.objective().useModulesAsNodes(m_tree.root());
+void PartitionSearch::initSuperNetwork(PartitionTree& source, bool onlyLinkedModules)
+{
+  m_tree.makeLeafNodes(source, source.root(), onlyLinkedModules);
+  m_tree.objective().useModulesAsNodes(m_tree.root());
+  scoreSubNetwork();
+}
 
+void PartitionSearch::scoreSubNetwork()
+{
   // Before scoreLeafNodes() prices the one-level codelength with it.
   m_tree.objective().setNumNodes(m_tree.numLeafNodes());
 

@@ -711,7 +711,7 @@ TEST_CASE("Sub-Infomap creation inherits the injected RNG engine [fast][core][li
 
   auto& module = *im.root().firstChild();
   const auto subSearch = im.m_search.makeSubSearch();
-  subSearch->initNetwork(module);
+  subSearch->initSubNetwork(im.search().tree(), module);
 
   // Inheritance is proven by the extra recorded seed: a fresh default-engine
   // sub-search would record none. Sub-searches seed from the config seed.
@@ -1716,7 +1716,7 @@ TEST_CASE("Searches of the same parent module stay stable on the same parent mod
 
   auto runSubnetwork = [&]() -> std::tuple<std::vector<std::vector<unsigned int>>, double, double> {
     const auto subSearch = im.m_search.makeSubSearch();
-    subSearch->initNetwork(module);
+    subSearch->initSubNetwork(im.search().tree(), module);
     REQUIRE(subSearch->tree().root().owner() == &module);
     CHECK(internalEdgesForModule(subSearch->tree().root(), subSearch->tree().leafIds()) == originalEdges);
 
@@ -1782,7 +1782,7 @@ TEST_CASE("Higher-order subnetwork rebuild preserves state identities and intern
 
   auto runSubnetwork = [&]() -> std::tuple<std::vector<std::vector<unsigned int>>, double, double> {
     const auto subSearch = im.m_search.makeSubSearch();
-    subSearch->initNetwork(module);
+    subSearch->initSubNetwork(im.search().tree(), module);
     REQUIRE(subSearch->tree().root().owner() == &module);
     REQUIRE(subSearch->tree().numLeafNodes() == module.childDegree());
     CHECK(internalEdgesForModule(subSearch->tree().root(), subSearch->tree().leafIds()) == originalEdges);
@@ -1856,7 +1856,7 @@ TEST_CASE("Metadata-bearing subnetwork rebuild preserves leaf metadata [fast][co
   REQUIRE_FALSE(originalIdentities.empty());
 
   const auto subSearch = im.m_search.makeSubSearch();
-  subSearch->initNetwork(module);
+  subSearch->initSubNetwork(im.search().tree(), module);
   REQUIRE(subSearch->tree().root().owner() == &module);
   REQUIRE(subSearch->tree().numLeafNodes() == module.childDegree());
   CHECK(internalEdgesForModule(subSearch->tree().root(), subSearch->tree().leafIds()) == originalEdges);
@@ -1892,7 +1892,7 @@ TEST_CASE("Higher-order metadata-bearing subnetwork rebuild stays stable [fast][
 
   auto runSubnetwork = [&]() -> std::tuple<std::vector<std::vector<unsigned int>>, double, double> {
     const auto subSearch = im.m_search.makeSubSearch();
-    subSearch->initNetwork(module);
+    subSearch->initSubNetwork(im.search().tree(), module);
     REQUIRE(subSearch->tree().root().owner() == &module);
     REQUIRE(subSearch->tree().numLeafNodes() == module.childDegree());
     CHECK(internalEdgesForModule(subSearch->tree().root(), subSearch->tree().leafIds()) == originalEdges);

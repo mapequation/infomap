@@ -90,8 +90,10 @@ void OptimizerFor<Objective>::initNodes()
 template <typename Objective>
 void OptimizerFor<Objective>::initPartitionFrom(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow)
 {
-  // Nodes without stored links are left to the slower way
-  if (m_objective.startsFromModules() && !m_tree.haveVirtualLeafEdges()) {
+  // Nodes without stored links are left to the slower way. The searches within their modules store
+  // the links, but start in the same way: the other sums the flow in another order, and rounds it
+  // differently.
+  if (m_objective.startsFromModules() && !m_tree.isFromFactoredLinks()) {
 #if INFOMAP_CHECK_INVARIANTS
     initPartition();
     moveActiveNodesToPredefinedModules(modules);
@@ -151,7 +153,7 @@ void OptimizerFor<Objective>::sumModuleFlow()
   // goes on within the modules instead of adding up what goes between them. An undirected
   // link has half its flow in each direction at both ends.
   const bool countsTeleportation = m_objective.countsTeleportation();
-  PartitionTree::EdgeScratch edgeScratch;
+  EdgeScratch edgeScratch;
   for (auto* node : network) {
     double flowWithin = 0.0;
     for (const auto& e : m_tree.outEdges(*node, edgeScratch)) {
