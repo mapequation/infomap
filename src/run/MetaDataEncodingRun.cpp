@@ -182,7 +182,7 @@ namespace {
       std::unordered_map<const InfoNode*, int> numberOf;
       partition.module.reserve(tree.leafNodes().size());
       for (const InfoNode* leaf : tree.leafNodes()) {
-        const InfoNode* module = leaf->parent();
+        const ModuleNode* module = leaf->parent();
         while (module->parent() != nullptr && !module->parent()->isRoot())
           module = module->parent();
         partition.module.push_back(numberOf.emplace(module, static_cast<int>(numberOf.size())).first->second);
@@ -235,14 +235,14 @@ namespace {
       PartitionTree& tree = m_search.tree();
       const ColumnarLevel modules = level.boundary.aggregate(level.leaves, partition.module, partition.numModules);
 
-      IdVector<InfoNode*> moduleNode(partition.numModules, nullptr);
+      IdVector<ModuleNode*> moduleNode(partition.numModules, nullptr);
       IdVector<double> leafTerm(partition.numModules, 0.0);
       const auto& leafNodes = tree.leafNodes();
       for (std::size_t i = 0; i < leafNodes.size(); ++i) {
         const int module = partition.module[i];
         leafTerm[module] += plogp(level.leaves.flow[i]);
         if (moduleNode[module] == nullptr) {
-          InfoNode* node = leafNodes[i]->parent();
+          ModuleNode* node = leafNodes[i]->parent();
           while (node->parent() != nullptr && !node->parent()->isRoot())
             node = node->parent();
           moduleNode[module] = node;
@@ -261,16 +261,16 @@ namespace {
         indexCodelength -= plogp(enter);
         const double codelength = plogp(exit + flow) - plogp(exit) - leafTerm[module];
         moduleCodelength += codelength;
-        InfoNode& node = *moduleNode[module];
+        ModuleNode& node = *moduleNode[module];
         if (node.isRoot())
           continue;
         node.data.flow = flow;
-        node.setCodelength(codelength);
+        node.codelength = codelength;
       }
       indexCodelength += plogp(sumEnter);
 
       const bool rootIsTheModule = !tree.haveModules();
-      tree.root().setCodelength(rootIsTheModule ? moduleCodelength : indexCodelength);
+      tree.root().codelength = rootIsTheModule ? moduleCodelength : indexCodelength;
       tree.setIndexCodelengthOfTree(rootIsTheModule ? 0.0 : indexCodelength);
       tree.setHierarchicalCodelength(indexCodelength + moduleCodelength);
       tree.updateNumNonTrivialTopModules();

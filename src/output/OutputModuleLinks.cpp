@@ -25,7 +25,7 @@ namespace {
   // the siblings at every level, which is too slow to do for each link.
   struct ModulePosition {
     const ModulePosition* parent = nullptr; // null for the root
-    const InfoNode* module = nullptr;
+    const ModuleNode* module = nullptr;
     unsigned int childIndex = 0;
     unsigned int depth = 0;
     mutable OutputModuleLinkFlows* links = nullptr; // set by the first link within the module
@@ -33,7 +33,7 @@ namespace {
 
   class ModulePositions {
   public:
-    const ModulePosition& at(const InfoNode* module)
+    const ModulePosition& at(const ModuleNode* module)
     {
       const auto known = m_positions.find(module);
       if (known != m_positions.end())
@@ -46,10 +46,10 @@ namespace {
       }
 
       // Number all the siblings in one walk.
-      const InfoNode& parentModule = *module->parent();
+      const ModuleNode& parentModule = *module->parent();
       const auto& parent = at(&parentModule);
       unsigned int index = 0;
-      for (const InfoNode& sibling : parentModule) {
+      for (const ModuleNode& sibling : parentModule.childModules()) {
         auto& position = m_positions[&sibling];
         position.parent = &parent;
         position.module = &sibling;
@@ -65,7 +65,7 @@ namespace {
 
   struct Leaf {
     unsigned int stateId = 0;
-    InfoNode* parent = nullptr;
+    ModuleNode* parent = nullptr;
     unsigned int childIndex = 0;
   };
 

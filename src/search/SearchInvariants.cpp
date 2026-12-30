@@ -182,7 +182,7 @@ void checkPartitionCodelength(const PartitionTree& tree)
   if (tree.isWholeNetwork() && !tree.objectiveTermsAreForLeafNetwork())
     return;
   double priced = tree.calcCodelength(tree.root()) + tree.calcTreeCodelengthCost(tree.numTopModules());
-  for (const InfoNode& module : tree.root())
+  for (const ModuleNode& module : tree.root().childModules())
     priced += tree.calcCodelength(module);
   checkCodelength(tree, tree.objective().getCodelength(), priced, "the two-level partition");
 }

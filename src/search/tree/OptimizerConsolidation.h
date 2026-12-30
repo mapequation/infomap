@@ -45,7 +45,7 @@ void OptimizerFor<Objective>::consolidateModules(bool replaceExistingModules)
   auto nodes = InfoNode::takeFromParents(network);
 
   ModuleLinks links(static_cast<unsigned int>(network.size()));
-  std::vector<InfoNode*> modules;
+  std::vector<ModuleNode*> modules;
   if (nodesAreTopModules) {
     const auto largestNodes = findLargestNodes();
     modules = mergeIntoLargestNodes(nodes, largestNodes);
@@ -69,8 +69,8 @@ void OptimizerFor<Objective>::consolidateModules(bool replaceExistingModules)
     Log(4) << "Consolidated sub-modules, removing modules...\n";
     // The sub-modules remember which module they were in
     unsigned int moduleIndex = 0;
-    for (InfoNode& module : m_tree.root()) {
-      for (InfoNode& subModule : module)
+    for (ModuleNode& module : m_tree.root().childModules()) {
+      for (ModuleNode& subModule : module.childModules())
         subModule.index = moduleIndex;
       ++moduleIndex;
     }
@@ -82,14 +82,14 @@ void OptimizerFor<Objective>::consolidateModules(bool replaceExistingModules)
 }
 
 template <typename Objective>
-std::vector<InfoNode*> OptimizerFor<Objective>::putModulesAboveNodes(std::vector<NodePtr> nodes)
+std::vector<ModuleNode*> OptimizerFor<Objective>::putModulesAboveNodes(std::vector<NodePtr> nodes)
 {
-  std::vector<InfoNode*> modules(nodes.size(), nullptr);
-  m_tree.moduleTree().reserveNodes(numActiveModules());
+  std::vector<ModuleNode*> modules(nodes.size(), nullptr);
+  m_tree.moduleTree().reserveModules(numActiveModules());
   for (NodePtr& node : nodes) {
-    InfoNode*& module = modules[node->index];
+    ModuleNode*& module = modules[node->index];
     if (module == nullptr) {
-      module = &node->parent()->addChild(m_tree.moduleTree().makeNode(m_moduleFlowData[node->index]));
+      module = &node->parent()->addChild(m_tree.moduleTree().makeModule(m_moduleFlowData[node->index]));
       module->index = node->index;
     }
     module->addChild(std::move(node));
@@ -113,28 +113,28 @@ std::vector<unsigned int> OptimizerFor<Objective>::findLargestNodes() const
 }
 
 template <typename Objective>
-std::vector<InfoNode*> OptimizerFor<Objective>::mergeIntoLargestNodes(std::vector<NodePtr>& nodes, const std::vector<unsigned int>& largestNodes)
+std::vector<ModuleNode*> OptimizerFor<Objective>::mergeIntoLargestNodes(std::vector<NodePtr>& nodes, const std::vector<unsigned int>& largestNodes)
 {
   // Only the children of the smaller modules change parent. With new tree nodes, all leaf nodes
   // of the network would do so in each pass, however few modules it merges.
   const auto& network = m_search.activeNetwork();
   const auto numNodes = static_cast<unsigned int>(network.size());
-  std::vector<InfoNode*> modules(numNodes, nullptr);
+  std::vector<ModuleNode*> modules(numNodes, nullptr);
 
   // The children keep the order of the network: those before the largest node go in front of
   // its own, the nearest first, and those after it go behind.
   for (unsigned int i = 0; i < numNodes; ++i) {
     const unsigned int moduleIndex = network[i]->index;
     if (modules[moduleIndex] == nullptr) {
-      modules[moduleIndex] = &m_tree.root().addChild(std::move(nodes[largestNodes[moduleIndex]]));
+      modules[moduleIndex] = &m_tree.root().addChild(std::move(nodes[largestNodes[moduleIndex]])).asModule();
     }
     if (i > largestNodes[moduleIndex])
-      modules[moduleIndex]->appendChildrenOf(*network[i]);
+      modules[moduleIndex]->appendChildrenOf(network[i]->asModule());
   }
   for (unsigned int i = numNodes; i-- > 0;) {
     const unsigned int moduleIndex = network[i]->index;
     if (i < largestNodes[moduleIndex])
-      modules[moduleIndex]->prependChildrenOf(*network[i]);
+      modules[moduleIndex]->prependChildrenOf(network[i]->asModule());
   }
   return modules;
 }
@@ -144,7 +144,7 @@ void OptimizerFor<Objective>::renewLargestNodes(const std::vector<unsigned int>&
 {
   const auto& network = m_search.activeNetwork();
   for (unsigned int i = 0; i < network.size(); ++i) {
-    InfoNode* node = network[i];
+    ModuleNode* node = &network[i]->asModule();
     const unsigned int moduleIndex = node->index;
     if (largestNodes[moduleIndex] != i)
       continue;

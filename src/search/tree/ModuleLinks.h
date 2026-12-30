@@ -43,7 +43,7 @@ public:
   void sumLinksOnDemand(const std::vector<InfoNode*>& nodes, const PartitionTree& tree);
 
   // Give the links to the modules, by module index. A module without nodes is null.
-  void addTo(const std::vector<InfoNode*>& modules);
+  void addTo(const std::vector<ModuleNode*>& modules);
 
 private:
   struct Link {

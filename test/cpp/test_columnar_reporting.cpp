@@ -119,9 +119,9 @@ TEST_CASE("Reporting: a fixed flat partition is scored on the columnar path too 
   im.run();
 
   checkPerLevelTableSumsToCodelength(im, "columnar --no-infomap flat partition");
-  CHECK(im.root().codelength() > 0.0);
-  for (const auto& module : im.root())
-    CHECK(module.codelength() > 0.0);
+  CHECK(im.root().codelength > 0.0);
+  for (const auto& module : im.root().childModules())
+    CHECK(module.codelength > 0.0);
 }
 
 } // namespace test

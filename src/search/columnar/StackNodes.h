@@ -19,6 +19,7 @@ namespace infomap {
 
 class ColumnarStack;
 class InfoNode;
+class ModuleNode;
 class LevelDissolution;
 
 // A partition goes between a stack, which has numbered modules, and a tree of InfoNodes or a list of
@@ -39,7 +40,7 @@ NodePaths nodePathsOf(const ColumnarStack& stack, const LevelDissolution& dissol
  * is without a node.
  * @return empty if the tree of the leaf nodes is not the one in the stack
  */
-std::vector<std::vector<InfoNode*>> nodesOfStack(const ColumnarStack& stack, const std::vector<InfoNode*>& leafNodes, const std::vector<int>& numAdded = {});
+std::vector<std::vector<ModuleNode*>> nodesOfStack(const ColumnarStack& stack, const std::vector<InfoNode*>& leafNodes, const std::vector<int>& numAdded = {});
 
 } // namespace infomap
 

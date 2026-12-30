@@ -35,7 +35,7 @@ namespace {
     // An enumerator, as an odr-used static constexpr member needs a definition in C++14
     enum : unsigned int { notFound = std::numeric_limits<unsigned int>::max() };
 
-    explicit NodeIndexTable(const InfoNode& parent)
+    explicit NodeIndexTable(const ModuleNode& parent)
     {
       std::size_t capacity = 4;
       while (capacity < 2 * static_cast<std::size_t>(parent.childDegree())) {
@@ -141,7 +141,7 @@ namespace {
   class CloneIndices {
   public:
     // Clones all children, in their order, unless isCloned says which
-    CloneIndices(const InfoNode& parent, const std::vector<bool>& isCloned) : m_numClones(parent.childDegree())
+    CloneIndices(const ModuleNode& parent, const std::vector<bool>& isCloned) : m_numClones(parent.childDegree())
     {
       if (isCloned.empty())
         return;
@@ -167,7 +167,7 @@ namespace {
     std::vector<unsigned int> inDegree;
   };
 
-  std::vector<bool> listLinkedChildren(const PartitionTree& tree, const InfoNode& parent)
+  std::vector<bool> listLinkedChildren(const PartitionTree& tree, const ModuleNode& parent)
   {
     std::vector<bool> isLinked;
     isLinked.reserve(parent.childDegree());
@@ -176,7 +176,7 @@ namespace {
     return isLinked;
   }
 
-  InnerLinks findInnerLinks(const PartitionTree& tree, InfoNode& parent, const CloneIndices& cloneIndices)
+  InnerLinks findInnerLinks(const PartitionTree& tree, ModuleNode& parent, const CloneIndices& cloneIndices)
   {
     // Whether a link stays within the parent is decided from the children of the parent, and not
     // from the parent of the neighbour. In the recursive tree, the task that owns a neighbouring
@@ -250,7 +250,7 @@ void PartitionTree::addNodes(const Network& network)
 
   for (const auto& nodeIt : network.nodes()) {
     const auto& networkNode = nodeIt.second;
-    InfoNode& node = m_tree.addLeafNode(m_tree.makeNode(networkNode.flow, networkNode.id, networkNode.physicalId, networkNode.layerId));
+    InfoNode& node = m_tree.addLeafNode(networkNode.flow, networkNode.id, networkNode.physicalId, networkNode.layerId);
     node.data.teleportWeight = networkNode.teleportWeight;
     node.data.teleportFlow = networkNode.teleportsWithinLayer ? 0.0 : networkNode.teleFlow;
     node.data.exitFlow = networkNode.exitFlow;
@@ -269,7 +269,7 @@ void PartitionTree::addNodes(const Network& network)
     Console::warn(1, "Total flow on nodes differs from 1.0 by {:g}.", sumNodeFlow - 1.0);
 }
 
-void PartitionTree::makeLeafNodes(InfoNode& parent, bool onlyLinkedNodes)
+void PartitionTree::makeLeafNodes(ModuleNode& parent, bool onlyLinkedNodes)
 {
   root().setOwner(parent);
   root().data = parent.data;
@@ -284,9 +284,7 @@ void PartitionTree::makeLeafNodes(InfoNode& parent, bool onlyLinkedNodes)
     node.index = childIndex;
     if (cloneIndices.ofChild(childIndex++) == NodeIndexTable::notFound)
       continue;
-    NodePtr clone = m_tree.makeNode(node);
-    clone->initClean();
-    m_tree.addLeafNode(std::move(clone));
+    m_tree.addLeafNode(node).clearPhysicalNodes();
   }
   m_tree.reserveLeafEdges(links.outDegree, links.inDegree);
 

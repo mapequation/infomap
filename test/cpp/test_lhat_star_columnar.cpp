@@ -210,7 +210,7 @@ TEST_CASE("Lhat*/columnar: the per-module decomposition is the reported total [f
     im.run();
     double stamped = 0.0;
     for (const auto& module : im.root().modules())
-      stamped += module.codelength();
+      stamped += module.codelength;
     CHECK(stamped == doctest::Approx(im.codelength()).epsilon(1e-9));
   }
 }

@@ -62,7 +62,7 @@ public:
 
   // The naming cost l_i = plogp(P_i) - sum_alpha plogp(p_alpha) exceeds lambda * H_i. The sums over
   // the leaf nodes (P_i, F_i, H_i) are carried on the module node by consolidateModules().
-  bool isNoiseModule(const InfoNode& module) const override;
+  bool isNoiseModule(const ModuleNode& module) const override;
 
   // The lossless one does not depend on lambda. The search prices one module as any other instead.
   double referenceOneLevelCodelength(double /*oneLevelCodelength*/) const override { return m_oneLevelLossless; }
@@ -74,7 +74,7 @@ public:
   // For the transition entropy of each node
   bool readsLeafEdges() const override { return true; }
 
-  void initNetwork(InfoNode& root) override;
+  void initNetwork(ModuleNode& root) override;
 
   void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
 
@@ -111,10 +111,10 @@ public:
                                     std::vector<ModuleFlowData>& moduleFlowData,
                                     std::vector<unsigned int>& moduleMembers) override;
 
-  void consolidateModules(std::vector<InfoNode*>& modules) override;
+  void consolidateModules(std::vector<ModuleNode*>& modules) override;
 
 private:
-  double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const override;
+  double calcCodelengthOnModuleOfLeafNodes(const ModuleNode& parent) const override;
 
   // What a module adds to the codelength when its nodes are not told apart. The indices are those
   // of the flow of the modules in the optimizer.

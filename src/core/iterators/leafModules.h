@@ -26,7 +26,7 @@ namespace infomap {
  * node lies higher up than that level, its parent is its module there too.
  */
 template <typename Callback>
-void forEachLeafWithModules(InfoNode& root, unsigned int numModuleLevels, Callback callback)
+void forEachLeafWithModules(ModuleNode& root, unsigned int numModuleLevels, Callback callback)
 {
   std::vector<unsigned int> moduleIds(numModuleLevels, 0);
   unsigned int firstNewLevel = 1; // From which the next leaf node is in other modules than the last

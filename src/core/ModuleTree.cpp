@@ -8,9 +8,11 @@
  ******************************************************************************/
 
 #include "ModuleTree.h"
+#include "../utils/HugePages.h"
 
 #include <algorithm>
 #include <numeric>
+#include <tuple>
 
 namespace infomap {
 
@@ -32,6 +34,34 @@ namespace {
 
 } // namespace
 
+void LeafStore::reset(std::size_t capacity)
+{
+  clear();
+  m_storage.reset(new unsigned char[capacity * sizeof(InfoNode)]);
+  m_capacity = capacity;
+  adviseHugePages(m_storage.get(), capacity * sizeof(InfoNode));
+}
+
+void LeafStore::clear() noexcept
+{
+  for (std::size_t i = 0; i < m_size; ++i)
+    begin()[i].~InfoNode();
+  m_storage.reset();
+  m_capacity = 0;
+  m_size = 0;
+}
+
+NodeBlock ModuleTree::blockOf(const InfoNode& node) noexcept
+{
+  NodeBlock block;
+  block.isOfModules = node.isModule();
+  if (block.isOfModules)
+    std::tie(block.first, block.size) = m_modulePool.chunkOf(&static_cast<const ModuleNode&>(node));
+  else if (m_leafStore.capacity() > 0)
+    std::tie(block.first, block.size) = std::make_pair(m_leafStore.begin(), m_leafStore.capacity());
+  return block;
+}
+
 unsigned int ModuleTree::removeModules()
 {
   const unsigned int numLevels = maxDepth() - 1;
@@ -40,7 +70,7 @@ unsigned int ModuleTree::removeModules()
   // In the order of the tree, as sums over the nodes round differently in another
   std::vector<InfoNode*> nodes;
   nodes.reserve(m_leafNodes.size());
-  for (InfoNode& module : m_root.modules()) {
+  for (ModuleNode& module : m_root.modules()) {
     if (module.isLeafModule())
       for (InfoNode& node : module)
         nodes.push_back(&node);
@@ -54,7 +84,7 @@ unsigned int ModuleTree::removeSubModules() noexcept
   // Until no top module has a module child, as the branches of the tree can differ in depth
   unsigned int numLevels = 0;
   while (std::any_of(m_root.begin(), m_root.end(), hasModuleChild)) {
-    for (InfoNode& module : m_root)
+    for (ModuleNode& module : m_root.childModules())
       module.replaceChildrenWithGrandChildren();
     ++numLevels;
   }
@@ -70,6 +100,7 @@ void ModuleTree::clear() noexcept
 #endif
   m_leafNodes.clear();
   m_collapsedLeafNodes.clear();
+  m_leafStore.clear();
   m_leafEdges.reset();
   m_virtualLeafEdges.reset();
   m_leafLevelEdges.reset();
@@ -78,49 +109,44 @@ void ModuleTree::clear() noexcept
 bool ModuleTree::gatherTopModules()
 {
   constexpr std::size_t minFreeNodes = 10000;
-  if (m_nodePool.freeCount() < std::max<std::size_t>(minFreeNodes, numLeafNodes() / 8) || !haveModules())
+  if (m_modulePool.freeCount() < std::max<std::size_t>(minFreeNodes, numLeafNodes() / 8) || !haveModules())
     return false;
-  std::vector<InfoNode*> modules;
+  std::vector<ModuleNode*> modules;
   modules.reserve(numTopModules());
-  for (InfoNode& module : m_root) {
+  for (ModuleNode& module : m_root.childModules()) {
     module.index = static_cast<unsigned int>(modules.size());
     modules.push_back(&module);
   }
-  m_nodePool.startChunk(modules.size());
-  std::vector<NodePtr> oldModules;
+  m_modulePool.startChunk(modules.size());
+  std::vector<ModulePtr> oldModules;
   oldModules.reserve(modules.size());
   for (auto& module : modules) {
-    InfoNode& old = *module;
-    NodePtr newModule = own(m_nodePool.allocInNewChunk());
+    ModuleNode& old = *module;
+    ModulePtr newModule = own(m_modulePool.allocInNewChunk());
     module = newModule.get();
     oldModules.push_back(old.moveTo(std::move(newModule)));
   }
   // The old nodes still hold the index that their neighbours need
-  for (InfoNode* module : modules) {
+  for (ModuleNode* module : modules) {
     for (auto& e : module->outEdges())
       e.neighbour = modules[e.neighbour->index];
     for (auto& e : module->inEdges())
       e.neighbour = modules[e.neighbour->index];
   }
   oldModules.clear();
-  m_nodePool.releaseEmptyChunks();
+  m_modulePool.releaseEmptyChunks();
   return true;
 }
 
 void ModuleTree::reserveLeafNodes(std::size_t numNodes)
 {
-  // The freed slots of an earlier tree would spread the nodes over its memory
-  if (m_nodePool.freeCount() != 0)
-    m_nodePool.releaseEmptyChunks();
-  // To the exact number, as a recursive search keeps many small trees at once
-  m_nodePool.reserve(numNodes);
+  if (numLeafNodes() != 0)
+    throw std::logic_error("ModuleTree::reserveLeafNodes() called on a tree that has leaf nodes");
+  // The freed slots of an earlier tree would spread the modules over its memory
+  if (m_modulePool.freeCount() != 0)
+    m_modulePool.releaseEmptyChunks();
+  m_leafStore.reset(numNodes);
   m_leafNodes.reserve(numNodes);
-}
-
-InfoNode& ModuleTree::addLeafNode(NodePtr node)
-{
-  m_leafNodes.push_back(node.get());
-  return m_root.addChild(std::move(node));
 }
 
 void ModuleTree::collapseTopModules()
@@ -128,7 +154,7 @@ void ModuleTree::collapseTopModules()
   m_collapsedLeafNodes.swap(m_leafNodes);
   m_leafNodes.clear();
   m_leafNodes.reserve(numTopModules());
-  for (InfoNode& module : m_root) {
+  for (ModuleNode& module : m_root.childModules()) {
     module.stateId = numLeafNodes(); // An id of its own, to find it by
     module.collapseChildren();
     m_leafNodes.push_back(&module);
@@ -138,7 +164,8 @@ void ModuleTree::collapseTopModules()
 unsigned int ModuleTree::expandCollapsedModules()
 {
   unsigned int numNodes = 0;
-  for (InfoNode* module : m_leafNodes) {
+  for (InfoNode* node : m_leafNodes) {
+    ModuleNode* const module = &node->asModule();
     numNodes += module->expandChildren();
     // Under the root it stays, as replaced by its nodes there, the partition it was part of
     // would be lost

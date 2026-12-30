@@ -59,17 +59,26 @@ template <typename Objective>
 unsigned int OptimizerFor<Objective>::sweep()
 {
   if (m_tree.haveVirtualLeafEdges())
-    return m_dense.inUse() ? sweepFor<true, true>() : sweepFor<true, false>();
-  return m_dense.inUse() ? sweepFor<false, true>() : sweepFor<false, false>();
+    return sweepNodesOfTheirType<true>();
+  return sweepNodesOfTheirType<false>();
 }
 
 template <typename Objective>
-template <bool Factored, bool Dense>
+template <bool Factored>
+unsigned int OptimizerFor<Objective>::sweepNodesOfTheirType()
+{
+  if (!m_dense.inUse())
+    return sweepFor<Factored, void>();
+  return m_dense.block.isOfModules ? sweepFor<Factored, ModuleNode>() : sweepFor<Factored, InfoNode>();
+}
+
+template <typename Objective>
+template <bool Factored, typename DenseNode>
 INFOMAP_HOT unsigned int OptimizerFor<Objective>::sweepFor()
 {
   const auto& network = m_search.activeNetwork();
   const auto numNodes = static_cast<unsigned int>(network.size());
-  const SweptNodes<Dense> nodes(network, m_dense);
+  const SweptNodes<DenseNode> nodes(network, m_dense);
   Random& random = m_search.random();
 
   m_objective.collectNoiseModules(m_moduleFlowData, m_moduleMembers, m_noiseModules);
@@ -143,8 +152,8 @@ INFOMAP_HOT unsigned int OptimizerFor<Objective>::sweepFor()
 }
 
 template <typename Objective>
-template <bool Dense>
-void OptimizerFor<Objective>::listNodesToVisit(const SweptNodes<Dense>& nodes)
+template <typename DenseNode>
+void OptimizerFor<Objective>::listNodesToVisit(const SweptNodes<DenseNode>& nodes)
 {
   // A noise module can become attractive to a node none of whose neighbours moved
   const bool visitAll = !m_noiseModules.empty();
@@ -158,13 +167,13 @@ void OptimizerFor<Objective>::listNodesToVisit(const SweptNodes<Dense>& nodes)
 }
 
 template <typename Objective>
-template <bool Dense>
-INFOMAP_ALWAYS_INLINE inline void OptimizerFor<Objective>::prefetchMemoryNodes(const SweptNodes<Dense>& nodes, unsigned int i) const
+template <typename DenseNode>
+INFOMAP_ALWAYS_INLINE inline void OptimizerFor<Objective>::prefetchMemoryNodes(const SweptNodes<DenseNode>& nodes, unsigned int i) const
 {
   if (i + 12 >= m_visits.size())
     return;
   const auto prefetch = [&](unsigned int visit, unsigned int step) {
-    if (!Dense || nodes.isDirty(m_visits[visit]))
+    if (std::is_void<DenseNode>::value || nodes.isDirty(m_visits[visit]))
       m_objective.prefetchMemoryContributions(nodes.at(m_visits[visit]), step);
   };
   prefetch(i + 9, 0);
@@ -229,8 +238,8 @@ INFOMAP_ALWAYS_INLINE inline auto OptimizerFor<Objective>::findBestMove(InfoNode
 }
 
 template <typename Objective>
-template <bool Factored, bool Dense>
-INFOMAP_ALWAYS_INLINE inline unsigned int OptimizerFor<Objective>::updateNeighbours(const SweptNodes<Dense>& nodes, Edges outEdges, Edges inEdges, unsigned int oldModule, unsigned int newModule)
+template <bool Factored, typename DenseNode>
+INFOMAP_ALWAYS_INLINE inline unsigned int OptimizerFor<Objective>::updateNeighbours(const SweptNodes<DenseNode>& nodes, Edges outEdges, Edges inEdges, unsigned int oldModule, unsigned int newModule)
 {
   InfoNode* nodeInOldModule = nullptr;
   unsigned int numLinksToOldModule = 0;

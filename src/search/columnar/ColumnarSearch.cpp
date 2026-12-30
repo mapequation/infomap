@@ -195,7 +195,7 @@ void ColumnarSearch::makeTree()
   m_hierarchy->scorer().score(stack, &breakdown);
   for (std::size_t level = 1; level < nodes.size(); ++level)
     for (std::size_t module = 0; module < nodes[level].size(); ++module)
-      nodes[level][module]->setCodelength(breakdown.moduleTerm[level][module]);
+      nodes[level][module]->codelength = breakdown.moduleTerm[level][module];
   writeIndexCodelength(breakdown.rootTerm);
 }
 
@@ -342,7 +342,7 @@ bool ColumnarSearch::liftDissolvedModules(const ColumnarStack& stack, const Leve
   const auto nodes = nodesOfStack(stack, m_tree.leafNodes());
   if (nodes.empty())
     return false;
-  std::vector<InfoNode*> nodeOf { &m_tree.root() }; // For each node of the dissolution
+  std::vector<ModuleNode*> nodeOf { &m_tree.root() }; // For each node of the dissolution
   for (const auto& level : nodes)
     nodeOf.insert(nodeOf.end(), level.begin(), level.end());
   for (const int dissolved : dissolution.dissolvedNodes())
@@ -351,7 +351,7 @@ bool ColumnarSearch::liftDissolvedModules(const ColumnarStack& stack, const Leve
   const IdVector<double> codelength = dissolution.codelengthOfNodes(stack, before);
   for (std::size_t node = 0; node < nodeOf.size(); ++node)
     if (!std::isnan(codelength[node]))
-      nodeOf[node]->setCodelength(codelength[node]);
+      nodeOf[node]->codelength = codelength[node];
   m_tree.setIndexCodelengthOfTree(codelength[0]);
   m_tree.updateNumNonTrivialTopModules();
   return true;
@@ -399,7 +399,7 @@ double ColumnarSearch::calcTreeCodelength()
     for (std::size_t module = 0; module < nodes[level].size(); ++module) {
       const double charge = breakdown.moduleTerm[level][module];
       if (nodes[level][module] != nullptr)
-        nodes[level][module]->setCodelength(charge);
+        nodes[level][module]->codelength = charge;
       else if (level == 1)
         ofTopLeafNodes += charge;
       else
@@ -411,7 +411,7 @@ double ColumnarSearch::calcTreeCodelength()
   // the root is charged for as there is no other node. To the standard one it is a part of the index
   // codebook, and has no codebook of its own.
   if (m_config.nonRedundant) {
-    m_tree.root().setCodelength(m_tree.root().codelength() + ofTopLeafNodes);
+    m_tree.root().codelength += ofTopLeafNodes;
     return codelength - ofAddedModules;
   }
   return codelength - (ofAddedModules + ofTopLeafNodes);
@@ -420,7 +420,7 @@ double ColumnarSearch::calcTreeCodelength()
 // The objective has the index codelength of the standard map equation
 void ColumnarSearch::writeIndexCodelength(double codelength)
 {
-  m_tree.root().setCodelength(codelength);
+  m_tree.root().codelength = codelength;
   if (m_config.nonRedundant)
     m_tree.setIndexCodelengthOfTree(codelength);
 }
@@ -434,7 +434,7 @@ double ColumnarSearch::calcTreeCodelengthWithObjective()
     return codelength;
   const unsigned int numTopModules = m_tree.root().childDegree();
   const double cost = preferredModulesCost(static_cast<int>(numTopModules), static_cast<int>(m_config.preferredNumberOfModules));
-  m_tree.root().setCodelength(m_tree.root().codelength() + cost);
+  m_tree.root().codelength += cost;
   return codelength - m_tree.calcTreeCodelengthCost(numTopModules) + cost;
 }
 

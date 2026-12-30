@@ -703,7 +703,7 @@ TEST_CASE("Sub-Infomap creation inherits the injected RNG engine [fast][core][li
 
   const auto seedsBeforeSub = stats->snapshot().size();
 
-  auto& module = *im.root().firstChild();
+  auto& module = im.root().firstChild()->asModule();
   const auto subSearch = im.m_search.makeSubSearch();
   subSearch->initNetwork(module);
 
@@ -1707,7 +1707,7 @@ TEST_CASE("Searches of the same parent module stay stable on the same parent mod
   infomap::test::checkRunSanity(im);
   REQUIRE(im.numTopModules() == 2);
 
-  auto& module = *im.root().firstChild();
+  auto& module = im.root().firstChild()->asModule();
   const auto originalEdges = internalEdgesForModule(module);
   std::vector<unsigned int> expectedLeafIds;
   for (const auto& node : module) {
@@ -1775,7 +1775,7 @@ TEST_CASE("Higher-order subnetwork rebuild preserves state identities and intern
   infomap::test::checkRunSanity(im);
   REQUIRE(im.numTopModules() == 2);
 
-  auto& module = *im.root().firstChild();
+  auto& module = im.root().firstChild()->asModule();
   REQUIRE(module.childDegree() >= 2);
 
   const auto originalEdges = internalEdgesForModule(module);
@@ -1851,7 +1851,7 @@ TEST_CASE("Metadata-bearing subnetwork rebuild preserves leaf metadata [fast][co
   infomap::test::checkRunSanity(im);
   REQUIRE(im.numTopModules() == 2);
 
-  auto& module = *im.root().firstChild();
+  auto& module = im.root().firstChild()->asModule();
   const auto originalEdges = internalEdgesForModule(module);
   const auto originalIdentities = nodeIdentitiesForModule(module);
   REQUIRE_FALSE(originalIdentities.empty());
@@ -1881,7 +1881,7 @@ TEST_CASE("Higher-order metadata-bearing subnetwork rebuild stays stable [fast][
   infomap::test::checkRunSanity(im);
   REQUIRE(im.numTopModules() == 2);
 
-  auto& module = *im.root().firstChild();
+  auto& module = im.root().firstChild()->asModule();
   REQUIRE(module.childDegree() >= 2);
 
   const auto originalEdges = internalEdgesForModule(module);

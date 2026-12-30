@@ -128,14 +128,16 @@ private:
   // The sweep compiled for nodes that store their edges and may join any module, and (Factored)
   // with what links in factored form add, which is edges made on demand and a search within the
   // layers. The first has none of the checks of the second.
-  template <bool Factored, bool Dense>
+  template <bool Factored>
+  unsigned int sweepNodesOfTheirType();
+  template <bool Factored, typename DenseNode>
   unsigned int sweepFor();
 
-  template <bool Dense>
-  void listNodesToVisit(const SweptNodes<Dense>& nodes);
+  template <typename DenseNode>
+  void listNodesToVisit(const SweptNodes<DenseNode>& nodes);
 
-  template <bool Dense>
-  void prefetchMemoryNodes(const SweptNodes<Dense>& nodes, unsigned int i) const;
+  template <typename DenseNode>
+  void prefetchMemoryNodes(const SweptNodes<DenseNode>& nodes, unsigned int i) const;
 
   bool staysWithJoinedNodes(const InfoNode& node) const { return m_joinedNodesStay && m_moduleMembers[node.index] > 1; }
 
@@ -149,8 +151,8 @@ private:
 
   // Let the neighbours of a node that has moved be visited again. If the node left a single one
   // in its old module, that one moves along. Returns the number of nodes that did.
-  template <bool Factored, bool Dense>
-  unsigned int updateNeighbours(const SweptNodes<Dense>& nodes, Edges outEdges, Edges inEdges, unsigned int oldModule, unsigned int newModule);
+  template <bool Factored, typename DenseNode>
+  unsigned int updateNeighbours(const SweptNodes<DenseNode>& nodes, Edges outEdges, Edges inEdges, unsigned int oldModule, unsigned int newModule);
 
   // Lossy map equation: a noise module pays off only above a critical size, so no sequence of
   // single moves starts one. Start it from the nodes that suit it best, if that shortens the code.
@@ -202,11 +204,11 @@ private:
   std::vector<unsigned int> findLargestNodes() const;
 
   // Put new tree nodes for the modules between the active nodes and their parents
-  std::vector<InfoNode*> putModulesAboveNodes(std::vector<NodePtr> nodes);
+  std::vector<ModuleNode*> putModulesAboveNodes(std::vector<NodePtr> nodes);
 
   // Make each new module of the largest of the old ones in it, which takes over the children of
   // the others
-  std::vector<InfoNode*> mergeIntoLargestNodes(std::vector<NodePtr>& nodes, const std::vector<unsigned int>& largestNodes);
+  std::vector<ModuleNode*> mergeIntoLargestNodes(std::vector<NodePtr>& nodes, const std::vector<unsigned int>& largestNodes);
 
   // Then give those the flow of the new modules, and delete the others
   void renewLargestNodes(const std::vector<unsigned int>& largestNodes);

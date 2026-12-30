@@ -51,7 +51,7 @@ void MetaMapEquation::checkSupported(const Config& config) const
     throw InfomapError(ExitCode::InvalidArguments, "--regularized with multilayer input does not support meta data");
 }
 
-void MetaMapEquation::initLeafNodes(InfoNode& root, const StateNetwork& network)
+void MetaMapEquation::initLeafNodes(ModuleNode& root, const StateNetwork& network)
 {
   for (InfoNode& node : root) {
     const auto meta = network.metaData().find(node.stateId);
@@ -67,12 +67,12 @@ void MetaMapEquation::init(const Config& config)
   weightByFlow = !config.unweightedMetaData;
 }
 
-void MetaMapEquation::initTree(InfoNode& root)
+void MetaMapEquation::initTree(ModuleNode& root)
 {
   initMetaNodes(root);
 }
 
-void MetaMapEquation::initNetwork(InfoNode& root)
+void MetaMapEquation::initNetwork(ModuleNode& root)
 {
   Base::initNetwork(root);
   if (m_isPartOfNetwork)
@@ -103,7 +103,7 @@ void MetaMapEquation::addMetaDataOf(const InfoNode& node, MetaCollection& collec
     throw std::length_error("A node is missing meta data using MetaMapEquation");
 }
 
-void MetaMapEquation::initMetaNodes(InfoNode& root)
+void MetaMapEquation::initMetaNodes(ModuleNode& root)
 {
   const InfoNode& firstChild = *root.firstChild();
   if (firstChild.hasMetaCollection() && !firstChild.metaCollection().empty())
@@ -136,7 +136,7 @@ void MetaMapEquation::initPartitionOfMetaNodes(std::vector<InfoNode*>& nodes)
 // Codelength
 // ===================================================
 
-double MetaMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const
+double MetaMapEquation::calcCodelengthOnModuleOfLeafNodes(const ModuleNode& parent) const
 {
   double indexLength = Base::calcCodelengthOnModuleOfLeafNodes(parent);
 
@@ -230,7 +230,7 @@ void MetaMapEquation::updateMetaData(InfoNode& current, unsigned int oldModuleIn
   newModule.codelength = newModule.collection.calculateEntropy();
 }
 
-void MetaMapEquation::consolidateModules(std::vector<InfoNode*>& modules)
+void MetaMapEquation::consolidateModules(std::vector<ModuleNode*>& modules)
 {
   // Index by position: modules[i] is the module m_moduleMeta[i] tracked.
   // module->index has already been overwritten with the former module's index when

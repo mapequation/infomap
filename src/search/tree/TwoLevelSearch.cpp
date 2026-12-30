@@ -141,12 +141,12 @@ void TwoLevelSearch::putAllNodesInOneModule()
 void TwoLevelSearch::scoreTopModules()
 {
   if (indexTwoLevelTree()) {
-    for (InfoNode& module : m_tree.root())
-      module.setCodelength(m_tree.calcCodelength(module));
+    for (ModuleNode& module : m_tree.root().childModules())
+      module.codelength = m_tree.calcCodelength(module);
   } else {
     // Number the leaf modules, which can lie at different depths
     unsigned int moduleIndex = 0;
-    for (InfoNode& module : m_tree.root().modules()) {
+    for (ModuleNode& module : m_tree.root().modules()) {
       module.index = moduleIndex;
       if (!module.isLeafModule())
         continue;
@@ -156,7 +156,7 @@ void TwoLevelSearch::scoreTopModules()
     }
     m_tree.calcCodelengthOnTree(m_tree.root(), false);
   }
-  m_tree.root().setCodelength(m_search.getIndexCodelength());
+  m_tree.root().codelength = m_search.getIndexCodelength();
   m_tree.setHierarchicalCodelength(m_search.getCodelength());
 }
 
@@ -482,7 +482,7 @@ unsigned int TwoLevelSearch::coarseTune()
   // Put the sub-modules in those modules again, and move them from there
   std::vector<unsigned int> formerModules;
   formerModules.reserve(m_tree.numTopModules());
-  for (const InfoNode& subModule : m_tree.root())
+  for (const ModuleNode& subModule : m_tree.root().childModules())
     formerModules.push_back(subModule.index);
   std::vector<FlowData> formerModuleFlow;
   formerModuleFlow.reserve(m_subModules.modules().size());

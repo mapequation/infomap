@@ -199,8 +199,8 @@ public:
   Network& network() { return m_network; }
   const Network& network() const { return m_network; }
 
-  InfoNode& root() { return m_search.tree().root(); }
-  const InfoNode& root() const { return m_search.tree().root(); }
+  ModuleNode& root() { return m_search.tree().root(); }
+  const ModuleNode& root() const { return m_search.tree().root(); }
 
   unsigned int numLeafNodes() const { return m_search.tree().numLeafNodes(); }
 

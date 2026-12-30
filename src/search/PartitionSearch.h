@@ -94,7 +94,7 @@ public:
 
   // Make them from the children of a node in the tree of another search, in the order they have
   // there. As a super network, the nodes are modules, and their flow is the flow that enters them.
-  void initNetwork(InfoNode& parent, bool asSuperNetwork = false, bool onlyLinkedNodes = false);
+  void initNetwork(ModuleNode& parent, bool asSuperNetwork = false, bool onlyLinkedNodes = false);
 
   /**
    * Start from cluster data that has been read.
@@ -187,7 +187,7 @@ public:
   // every split costs names the noise module saves, so the module-level moves could never take a
   // community back out of it; the near-collapse modules of the noise seeding got stuck that way.
   // The sub-modules are only proposals: the moves that follow are scored with the lossy objective.
-  std::unique_ptr<PartitionSearch> makeCoarseTuneSearch(const InfoNode& module) const;
+  std::unique_ptr<PartitionSearch> makeCoarseTuneSearch(const ModuleNode& module) const;
 
   // A search for modules of the top modules, with at most `tuneIterationLimit` - 1 tune
   // iterations after it has built them, or as many as shorten the code if 0

@@ -41,7 +41,7 @@ public:
                                     std::vector<ModuleFlowData>& moduleFlowData,
                                     std::vector<unsigned int>& moduleMembers) override;
 
-  void consolidateModules(std::vector<InfoNode*>& modules) override;
+  void consolidateModules(std::vector<ModuleNode*>& modules) override;
 
 private:
   void initPartitionLayerTeleFlowData(std::vector<InfoNode*>& nodes);

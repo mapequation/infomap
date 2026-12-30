@@ -164,7 +164,7 @@ template <typename Objective>
 INFOMAP_ALWAYS_INLINE inline void OptimizerFor<Objective>::proposeMove(unsigned int visit, ThreadScratch& scratch)
 {
   const auto& network = m_search.activeNetwork();
-  SweptNodes<false>(network, m_dense).prefetchVisits(m_visits, visit);
+  SweptNodes<void>(network, m_dense).prefetchVisits(m_visits, visit);
   const unsigned int nodeIndex = m_visits[visit];
   InfoNode& current = *network[nodeIndex];
   if ((!current.dirty && m_noiseModules.empty()) || staysWithJoinedNodes(current))

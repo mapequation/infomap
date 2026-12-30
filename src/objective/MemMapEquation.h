@@ -30,7 +30,7 @@ public:
 
   void init(const Config& config) override;
 
-  void initNetwork(InfoNode& root) override;
+  void initNetwork(ModuleNode& root) override;
 
   void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
 
@@ -42,7 +42,7 @@ public:
   INFOMAP_ALWAYS_INLINE void prefetchMemoryContributions(const InfoNode& node, unsigned int step) const override
   {
     if (step == 0) {
-      node.prefetchModule();
+      node.prefetchPhysicalNodes();
       return;
     }
     unsigned int count = 0;
@@ -88,12 +88,12 @@ public:
                                     std::vector<ModuleFlowData>& moduleFlowData,
                                     std::vector<unsigned int>& moduleMembers) override;
 
-  void consolidateModules(std::vector<InfoNode*>& modules) override;
+  void consolidateModules(std::vector<ModuleNode*>& modules) override;
 
 private:
-  double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const override;
+  double calcCodelengthOnModuleOfLeafNodes(const ModuleNode& parent) const override;
 
-  void initPhysicalNodes(InfoNode& root);
+  void initPhysicalNodes(ModuleNode& root);
 
   void initPartitionOfPhysicalNodes(std::vector<InfoNode*>& nodes);
 

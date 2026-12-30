@@ -84,33 +84,32 @@ template <typename Objective>
 void OptimizerFor<Objective>::initDenseNodes()
 {
   const auto& network = m_search.activeNetwork();
-  m_dense.first = nullptr;
+  m_dense.block = {};
   if (network.size() < minNodesForDenseSearch || shouldSweepInParallel())
     return;
 
   // The nodes of a level are allocated together, but the search can also start from
   // modules that were made one at a time
-  const auto chunk = m_tree.moduleTree().nodeBlockOf(*network[0]);
-  InfoNode* const first = chunk.first;
-  if (first == nullptr)
+  const NodeBlock block = m_tree.moduleTree().blockOf(*network[0]);
+  if (block.first == nullptr)
     return;
   bool inNetworkOrder = true;
   for (std::size_t i = 0; i < network.size(); ++i) {
-    if (network[i] < first || network[i] >= first + chunk.second)
+    if (!block.holds(*network[i]))
       return;
-    inNetworkOrder = inNetworkOrder && network[i] == first + i;
+    inNetworkOrder = inNetworkOrder && block.placeOf(*network[i]) == i;
   }
 
   // The layers of the nodes are listed in network order
   if (m_tree.isWithinLayers() && !inNetworkOrder)
     return;
 
-  m_dense.first = first;
+  m_dense.block = block;
   m_dense.inNetworkOrder = inNetworkOrder;
-  m_dense.module.resize(chunk.second);
-  m_dense.dirty.assign(chunk.second, 1);
+  m_dense.module.resize(block.size);
+  m_dense.dirty.assign(block.size, 1);
   for (const InfoNode* node : network)
-    m_dense.module[static_cast<std::size_t>(node - first)] = node->index;
+    m_dense.module[block.placeOf(*node)] = node->index;
 }
 
 template <typename Objective>

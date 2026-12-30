@@ -20,7 +20,7 @@ namespace infomap {
 namespace {
   void aggregateNodeFlow(PartitionTree& tree)
   {
-    for (InfoNode& module : tree.root().modules())
+    for (ModuleNode& module : tree.root().modules())
       module.data = {};
     const auto nodes = tree.root().postOrder();
     for (auto it = nodes.begin(); it != nodes.end(); ++it) {
@@ -77,12 +77,12 @@ namespace {
   // continues from this tree.
   void aggregateLayerTeleportation(PartitionTree& tree)
   {
-    std::unordered_map<InfoNode*, std::map<unsigned int, LayerTeleFlowData>> layersOfModule;
+    std::unordered_map<ModuleNode*, std::map<unsigned int, LayerTeleFlowData>> layersOfModule;
     std::map<unsigned int, LayerTeleFlowData> layers;
     for (const InfoNode* leafNode : tree.leafNodes()) {
       for (const auto& layerData : leafNode->layerTeleFlowData()) {
         layers[layerData.layerId] += layerData;
-        for (InfoNode* module = leafNode->parent(); module != nullptr && !module->isRoot(); module = module->parent()) {
+        for (ModuleNode* module = leafNode->parent(); module != nullptr && !module->isRoot(); module = module->parent()) {
           auto& moduleLayerData = layersOfModule[module][layerData.layerId];
           moduleLayerData.layerId = layerData.layerId;
           moduleLayerData += layerData;
@@ -90,7 +90,7 @@ namespace {
       }
     }
     for (const auto& moduleIt : layersOfModule) {
-      InfoNode& module = *moduleIt.first;
+      ModuleNode& module = *moduleIt.first;
       auto& moduleLayers = module.ensureExtras().layerTeleFlowData;
       moduleLayers.clear();
       for (const auto& layerIt : moduleIt.second) {
@@ -115,7 +115,7 @@ void aggregateFlow(PartitionTree& tree)
 
   if (tree.config().recordsTeleportation()) {
     Console::detail(1, "aggregating enter/exit flow for recorded teleportation, sum teleFlow {:g}", tree.root().data.teleportFlow);
-    for (InfoNode& module : tree.root().modules()) {
+    for (ModuleNode& module : tree.root().modules()) {
       // Without the teleportation within the module
       module.data.enterFlow += (tree.root().data.teleportFlow - module.data.teleportFlow) * module.data.teleportWeight;
       module.data.exitFlow += module.data.teleportFlow * (1.0 - module.data.teleportWeight);
@@ -128,11 +128,11 @@ void aggregateFlow(PartitionTree& tree)
 
 void resetFlowOnModules(PartitionTree& tree)
 {
-  for (InfoNode& module : tree.root().modules())
+  for (ModuleNode& module : tree.root().modules())
     module.data.flow = 0.0;
   for (InfoNode* n : tree.leafNodes()) {
     const double leafNodeFlow = n->data.flow;
-    for (InfoNode* module = n->parent(); module != nullptr; module = module->parent())
+    for (ModuleNode* module = n->parent(); module != nullptr; module = module->parent())
       module->data.flow += leafNodeFlow;
   }
 }

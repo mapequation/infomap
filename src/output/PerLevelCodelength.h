@@ -16,6 +16,7 @@
 namespace infomap {
 
 class InfoNode;
+class ModuleNode;
 
 // The modules and leaf nodes on one level of the tree, and what it costs to code them
 struct PerLevelStat {
@@ -29,7 +30,7 @@ struct PerLevelStat {
 };
 
 // The levels of the tree below `root`, from the top
-std::vector<PerLevelStat> perLevelCodelength(const InfoNode& root);
+std::vector<PerLevelStat> perLevelCodelength(const ModuleNode& root);
 
 // Print the levels as a table
 void printPerLevelCodelength(const std::vector<PerLevelStat>& levels, std::ostream& out);
