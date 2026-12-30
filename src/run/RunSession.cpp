@@ -313,7 +313,7 @@ void RunSession::readClusterData()
   // The output has a column of layer ids only if the run is multilayer, which it is not when
   // the expansion of a multilayer network gives back the network. Read with the same test.
   const bool haveLayerIds = m_network.isMultilayerNetwork() && m_config.isMultilayerNetwork();
-  m_clusterData.readClusterData(m_config.clusterDataFile, haveLayerIds ? &m_network.layerNodeToStateId() : nullptr);
+  m_clusterData.readClusterData(m_config.clusterDataFile, haveLayerIds ? &m_network.layerNodes() : nullptr);
 }
 
 void RunSession::resolveInitialPartition()
@@ -322,7 +322,7 @@ void RunSession::resolveInitialPartition()
   m_haveInitialModules = m_config.clusterDataFile.empty() ? !partition.empty() : m_clusterData.format() == ClusterMap::Format::Clu;
   if (!m_haveInitialModules)
     return;
-  auto resolved = resolvePartition(m_search.tree(), partition, &m_network.layerNodeToStateId());
+  auto resolved = resolvePartition(m_search.tree(), partition, &m_network.layerNodes());
   warnAboutDuplicateIds(resolved.duplicates, m_config);
   m_initialModules = std::move(resolved.modules);
 }

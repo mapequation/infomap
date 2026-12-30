@@ -362,8 +362,7 @@ TEST_CASE("multilayer-relax-to-self couples diagonal nodes in the simulated path
 
   network.postProcessInputData();
 
-  const auto& map = network.layerNodeToStateId();
-  auto sid = [&](unsigned layer, unsigned phys) { return map.at(layer).at(phys); };
+  auto sid = [&](unsigned layer, unsigned phys) { return network.layerNodes().at(layer, phys); };
   const unsigned s11 = sid(1, 1);
 
   std::map<unsigned int, double> out; // target state id -> weight
@@ -395,8 +394,7 @@ TEST_CASE("default simulated path still spreads to neighbours [fast][core][multi
 
   network.postProcessInputData();
 
-  const auto& map = network.layerNodeToStateId();
-  auto sid = [&](unsigned layer, unsigned phys) { return map.at(layer).at(phys); };
+  auto sid = [&](unsigned layer, unsigned phys) { return network.layerNodes().at(layer, phys); };
   const unsigned s11 = sid(1, 1);
 
   std::map<unsigned int, double> out;
@@ -424,8 +422,7 @@ TEST_CASE("multilayer-relax-to-self couples diagonal nodes in the explicit *Inte
 
   network.postProcessInputData();
 
-  const auto& map = network.layerNodeToStateId();
-  auto sid = [&](unsigned layer, unsigned phys) { return map.at(layer).at(phys); };
+  auto sid = [&](unsigned layer, unsigned phys) { return network.layerNodes().at(layer, phys); };
   const unsigned s11 = sid(1, 1);
 
   std::map<unsigned int, double> out;
@@ -451,8 +448,7 @@ TEST_CASE("explicit *Inter to-self link is dropped when the node is absent in th
 
   network.postProcessInputData();
 
-  const auto& map = network.layerNodeToStateId();
-  auto sid = [&](unsigned layer, unsigned phys) { return map.at(layer).at(phys); };
+  auto sid = [&](unsigned layer, unsigned phys) { return network.layerNodes().at(layer, phys); };
   const unsigned s11 = sid(1, 1);
 
   std::map<unsigned int, double> out;
@@ -462,7 +458,7 @@ TEST_CASE("explicit *Inter to-self link is dropped when the node is absent in th
 
   // As in the default model: (2,1) has nowhere to relay the coupling's flow, so
   // the link is dropped instead of losing that flow.
-  CHECK(map.at(2).count(1) == 0);
+  CHECK(network.layerNodes().find(2, 1) == nullptr);
   CHECK(out.size() == 1);
   CHECK(out.at(sid(1, 2)) == doctest::Approx(1.0));
 }
@@ -476,8 +472,7 @@ TEST_CASE("multilayer-relax-to-self adds reverse diagonal inter link for undirec
 
   network.postProcessInputData();
 
-  const auto& map = network.layerNodeToStateId();
-  auto sid = [&](unsigned layer, unsigned phys) { return map.at(layer).at(phys); };
+  auto sid = [&](unsigned layer, unsigned phys) { return network.layerNodes().at(layer, phys); };
 
   std::map<unsigned int, std::map<unsigned int, double>> out; // src -> (tgt -> w)
   network.forEachLink([&](unsigned s, unsigned t, double w, double) {
@@ -495,15 +490,19 @@ TEST_CASE("multilayer-relax-to-self adds reverse diagonal inter link for undirec
 
 namespace {
 
+// The layer, node and state id of each node in a layer, in order.
+std::vector<std::array<unsigned int, 3>> listLayerNodes(const Network& network)
+{
+  std::vector<std::array<unsigned int, 3>> nodes;
+  network.layerNodes().forEach([&](unsigned int layerId, unsigned int nodeId, unsigned int stateId) { nodes.push_back({ { layerId, nodeId, stateId } }); });
+  return nodes;
+}
+
 // Number of state links from each layer to each layer.
 std::map<std::pair<unsigned int, unsigned int>, unsigned int> linksPerLayerPair(const Network& network)
 {
   std::map<unsigned int, unsigned int> layerOf;
-  for (const auto& layerIt : network.layerNodeToStateId()) {
-    for (const auto& nodeIt : layerIt.second) {
-      layerOf[nodeIt.second] = layerIt.first;
-    }
-  }
+  network.layerNodes().forEach([&](unsigned int layerId, unsigned int, unsigned int stateId) { layerOf[stateId] = layerId; });
   std::map<std::pair<unsigned int, unsigned int>, unsigned int> counts;
   network.forEachLink([&](unsigned int s, unsigned int t, double, double) {
     ++counts[{ layerOf.at(network.nodeId(s)), layerOf.at(network.nodeId(t)) }];
@@ -747,7 +746,7 @@ TEST_CASE("Simulated multilayer relaxation in factored form lists the links of t
     REQUIRE_FALSE(expanded.haveImplicitLinks());
 
     // The same state ids, and the same links with the same weights in the same order
-    CHECK(factored.layerNodeToStateId() == expanded.layerNodeToStateId());
+    CHECK(listLayerNodes(factored) == listLayerNodes(expanded));
     CHECK(factored.numNodes() == expanded.numNodes());
     const auto links = listLinks(expanded);
     CHECK(listLinks(factored) == links);
@@ -829,17 +828,17 @@ TEST_CASE("Simulated multilayer relaxation stores the intra-layer links only [fa
   CHECK(links.numNodes() == network.numNodes());
 
   // One group for each physical node, with its state node in each layer
-  const auto& stateIds = network.layerNodeToStateId();
+  const auto& stateIds = network.layerNodes();
   std::map<unsigned int, unsigned int> indexOfId;
   for (unsigned int i = 0; i < network.numNodes(); ++i) {
     indexOfId[network.nodeId(i)] = i;
   }
   CHECK(links.numGroups() == 5);
-  const unsigned int node2InLayer1 = indexOfId.at(stateIds.at(1).at(2));
+  const unsigned int node2InLayer1 = indexOfId.at(stateIds.at(1, 2));
   const unsigned int group = links.groupOfNode[node2InLayer1];
   CHECK(links.groupOffsets[group + 1] - links.groupOffsets[group] == 3);
   for (unsigned int layer : { 2u, 5u }) {
-    CHECK(links.groupOfNode[indexOfId.at(stateIds.at(layer).at(2))] == group);
+    CHECK(links.groupOfNode[indexOfId.at(stateIds.at(layer, 2))] == group);
   }
   // Node 2 has out-weight 2 in layer 1 and 2 + 1.25 + 0.75 in all layers
   CHECK(links.relaxScale[node2InLayer1] == doctest::Approx(0.15 / 4.0));
@@ -1013,9 +1012,9 @@ TEST_CASE("Adding a link to a network in factored form keeps the links it stands
   auto links = listLinks(network);
   const unsigned int numLinks = network.numLinks();
 
-  const auto& stateIds = network.layerNodeToStateId();
-  const unsigned int source = stateIds.at(5).at(4);
-  const unsigned int target = stateIds.at(1).at(6);
+  const auto& stateIds = network.layerNodes();
+  const unsigned int source = stateIds.at(5, 4);
+  const unsigned int target = stateIds.at(1, 6);
   network.addLink(source, target, 2.5);
 
   CHECK_FALSE(network.haveImplicitLinks());
@@ -2362,6 +2361,39 @@ TEST_CASE("A compacted IdMap keeps its entries and takes new ones [fast][core][n
     CHECK(entry.second == static_cast<int>(10 * entry.first));
   }
   CHECK(ids == std::vector<unsigned int> { 1, 2, 3, 4, 5, 9 });
+}
+
+TEST_CASE("The nodes of the layers are found by layer and node, and listed in order [fast][core][network][multilayer]")
+{
+  infomap::LayerNodes nodes;
+  CHECK(nodes.empty());
+  CHECK(nodes.findIndexed(1, 2) == nullptr);
+  // Ids that share their low or high half, up to the largest
+  const unsigned int max = std::numeric_limits<unsigned int>::max();
+  const std::vector<std::array<unsigned int, 2>> added { { { 2, 1 } }, { { 1, 2 } }, { { max, 0 } }, { { 0, max } }, { { 1, 1 } }, { { max, max } } };
+  unsigned int stateId = 10;
+  for (const auto& node : added) {
+    CHECK(nodes.findIndexed(node[0], node[1]) == nullptr);
+    nodes.add(node[0], node[1], stateId++);
+    REQUIRE(nodes.findIndexed(node[0], node[1]) != nullptr);
+  }
+  nodes.compact();
+  CHECK(nodes.size() == added.size());
+  for (unsigned int i = 0; i < added.size(); ++i)
+    CHECK(nodes.at(added[i][0], added[i][1]) == 10 + i);
+  CHECK(nodes.find(2, 2) == nullptr);
+  CHECK_THROWS_AS(nodes.at(0, 0), std::out_of_range);
+
+  auto sorted = added;
+  std::sort(sorted.begin(), sorted.end());
+  std::vector<std::array<unsigned int, 2>> listed;
+  nodes.forEach([&](unsigned int layerId, unsigned int nodeId, unsigned int) { listed.push_back({ { layerId, nodeId } }); });
+  CHECK(listed == sorted);
+
+  // And it takes more after that
+  nodes.add(1, 3, 99);
+  CHECK(nodes.at(1, 3) == 99);
+  CHECK(nodes.at(2, 1) == 10);
 }
 
 TEST_CASE("The name of a state node is copied, moved and replaced as a string [fast][core][network]")

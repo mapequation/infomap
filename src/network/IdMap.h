@@ -33,10 +33,10 @@ namespace infomap {
  * index, and iteration sorts the list of entries if any was added out of order, so the
  * first begin() after such an insertion must not race with another.
  */
-template <typename Value>
+template <typename Value, typename Id = unsigned int>
 class IdMap {
 public:
-  using value_type = std::pair<const unsigned int, Value>;
+  using value_type = std::pair<const Id, Value>;
 
 private:
   using Entries = std::vector<value_type*>;
@@ -99,14 +99,14 @@ public:
   std::size_t size() const noexcept { return m_entries.size(); }
   bool empty() const noexcept { return m_entries.empty(); }
   // The largest id, 0 if empty
-  unsigned int maxId() const noexcept { return m_maxId; }
+  Id maxId() const noexcept { return m_maxId; }
 
   /**
    * Add an entry unless the id has one.
    * @return the entry of the id, and whether it was added
    */
   template <typename... Args>
-  std::pair<iterator, bool> emplace(unsigned int id, Args&&... args)
+  std::pair<iterator, bool> emplace(Id id, Args&&... args)
   {
     const bool isLast = m_entries.empty() || id > m_maxId;
     if (!isLast) {
@@ -156,13 +156,22 @@ public:
   const_iterator begin() const { return const_iterator(ordered().cbegin()); }
   const_iterator end() const { return const_iterator(ordered().cend()); }
 
-  const_iterator find(unsigned int id) const
+  const_iterator find(Id id) const
   {
     const auto entry = lower_bound(id);
     return entry != end() && entry->first == id ? entry : end();
   }
-  std::size_t count(unsigned int id) const { return find(id) != end() ? 1 : 0; }
-  const Value& at(unsigned int id) const
+  // The value of the id or null, for lookups between insertions: through the hash index, so that
+  // the entries are not sorted again for each
+  const Value* findIndexed(Id id)
+  {
+    if (m_entries.empty() || id > m_maxId)
+      return nullptr;
+    const std::size_t position = indexedPosition(id);
+    return position != m_entries.size() ? &m_entries[position]->second : nullptr;
+  }
+  std::size_t count(Id id) const { return find(id) != end() ? 1 : 0; }
+  const Value& at(Id id) const
   {
     const auto entry = find(id);
     if (entry == end())
@@ -171,10 +180,10 @@ public:
   }
 
   // The first entry with at least this id
-  const_iterator lower_bound(unsigned int id) const
+  const_iterator lower_bound(Id id) const
   {
     const auto& entries = ordered();
-    return const_iterator(std::lower_bound(entries.cbegin(), entries.cend(), id, [](const value_type* entry, unsigned int bound) { return entry->first < bound; }));
+    return const_iterator(std::lower_bound(entries.cbegin(), entries.cend(), id, [](const value_type* entry, Id bound) { return entry->first < bound; }));
   }
 
 private:
@@ -190,7 +199,7 @@ private:
   }
 
   // The position of the id in the list of entries, or its size
-  std::size_t indexedPosition(unsigned int id)
+  std::size_t indexedPosition(Id id)
   {
     if (m_slots.empty())
       buildIndex();
@@ -224,12 +233,12 @@ private:
   }
 
   // The top bits of a multiplicative hash
-  std::size_t firstSlot(unsigned int id) const { return static_cast<std::size_t>((id * std::uint64_t { 0x9E3779B97F4A7C15 }) >> m_shift); }
+  std::size_t firstSlot(Id id) const { return static_cast<std::size_t>((id * std::uint64_t { 0x9E3779B97F4A7C15 }) >> m_shift); }
 
   std::vector<std::vector<value_type>> m_blocks;
   mutable Entries m_entries;
   mutable bool m_ordered = true;
-  unsigned int m_maxId = 0;
+  Id m_maxId = 0;
   // Open addressing: one more than a position in m_entries, 0 for a free slot
   mutable std::vector<unsigned int> m_slots;
   unsigned int m_shift = 60;
