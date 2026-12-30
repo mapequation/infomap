@@ -11,15 +11,16 @@ fails or the build fails.
 There are two suites. The Python one is the reference codelength and flow oracles
 (#1177, #1181), the exhaustive-optimum and metamorphic checks (#1200) and the
 pairwise sweep (#1225). They judge what a run returns. The C++ one is the search
-oracle (test/cpp/test_search_oracle.cpp), which judges what the search decides by.
-A fault there does not show in a result, whose codelength is calculated from the
-tree, so of the S mutants only that suite can be expected to kill each.
+oracle (test/cpp/test_search_oracle.cpp), which judges what the search decides by,
+and the flow oracle (test/cpp/test_flow_oracle.cpp). A fault in the search does not
+show in a result, whose codelength is calculated from the tree, so of the S mutants
+only that suite can be expected to kill each.
 
 Run from the repository root in a virtual environment with the test extras:
 
     python test/mutation/oracle_mutants.py              # every mutant
     python test/mutation/oracle_mutants.py M3 F2        # some of them
-    python test/mutation/oracle_mutants.py --suite cpp  # by the search oracle alone
+    python test/mutation/oracle_mutants.py --suite cpp  # by the C++ oracles alone
     python test/mutation/oracle_mutants.py --slow       # with the slow sweeps
     python test/mutation/oracle_mutants.py --no-invariants  # as release builds
 
@@ -77,6 +78,10 @@ LEAF_NODES = "src/search/LeafNodes.cpp"
 FLOW = "src/flow/LinkFlow.cpp"
 FLOW_DIRECTED = "src/flow/DirectedFlow.cpp"
 FLOW_OUTPUT = "src/flow/FlowOutput.cpp"
+FLOW_REGULARIZED = "src/flow/RegularizedFlow.cpp"
+FLOW_REGULARIZED_MULTILAYER = "src/flow/RegularizedMultilayerFlow.cpp"
+STATE_NETWORK = "src/network/StateNetwork.h"
+LAYERS = "src/network/MultilayerExpansion.cpp"
 
 MUTANTS = [
     # MapEquation
@@ -237,6 +242,62 @@ MUTANTS = [
         "data.enterFlow[nodeIndex] = sumTeleFlow * node.teleportWeight;",
         "recorded teleportation: count self-teleportation as enter flow",
     ),
+    Mutant(
+        "F9",
+        FLOW_REGULARIZED,
+        "config.noSelfLinks ? N - 1 : N;",
+        "N;",
+        "regularized: a prior without self-links that counts them",
+    ),
+    Mutant(
+        "F10",
+        FLOW_REGULARIZED,
+        "(static_cast<double>(Np) * Np * Np);",
+        "(static_cast<double>(Np) * Np);",
+        "regularized state network: the prior of too dense a network",
+    ),
+    Mutant(
+        "F11",
+        FLOW_REGULARIZED,
+        "priorRate(network, config) / averageWeight, outLinks.means()",
+        "priorRate(network, config), outLinks.means()",
+        "regularized directed: a prior that depends on the unit of the weights",
+    ),
+    Mutant(
+        "F12",
+        FLOW_REGULARIZED_MULTILAYER,
+        "(static_cast<double>(m_nodes.numLayersOfNode[i]) * m_nodes.numPhysicalNodes);",
+        "m_nodes.numPhysicalNodes;",
+        "regularized multilayer: the prior within a layer is not shared by the layers",
+    ),
+    Mutant(
+        "F13",
+        LAYERS,
+        "/ static_cast<double>(numTargets);",
+        "/ static_cast<double>(numLayers);",
+        "regularized multilayer: a prior between layers that counts the own layer",
+    ),
+    Mutant(
+        "F14",
+        LAYERS,
+        "scale += (1.0 - relaxRate) / layer.links->outWeight(node);",
+        "scale += 1.0 / layer.links->outWeight(node);",
+        "multilayer: relax less often than at the relax rate",
+    ),
+    Mutant(
+        "F15",
+        LAYERS,
+        "weight * outLinks.weight(e) / sumOutWeight);",
+        "weight * outLinks.weight(e));",
+        "links between layers: weigh them by the links that the walk goes on along",
+    ),
+    Mutant(
+        "F16",
+        STATE_NETWORK,
+        "return flow * (m_linksTakeSmallerMarkovTime ? std::min(markovTime, m_nodeMarkovTimes[target]) : markovTime);",
+        "return flow * markovTime;",
+        "variable Markov time: scale a link without direction by one of its ends",
+    ),
     # What the searches within modules and for modules of modules minimize. S1 to S3 have been in
     # Infomap (#1789, #1790 and #1791), and so have faults like S4, S5 and S9, which the search
     # oracle found.
@@ -336,7 +397,7 @@ def build(invariants: bool = True) -> bool:
 
 
 CPP_BUILD = REPO / "build" / "mutation"
-CPP_TARGET = "infomap_cpp_search_oracle_tests"
+CPP_TARGETS = ["infomap_cpp_flow_oracle_tests", "infomap_cpp_search_oracle_tests"]
 
 
 def build_cpp() -> bool:
@@ -346,7 +407,7 @@ def build_cpp() -> bool:
     configure += ["-DCMAKE_BUILD_TYPE=Release", "-DBUILD_TESTING=ON"]
     configure += ["-DINFOMAP_CHECK_INVARIANTS=ON"]
     configure += ["-DINFOMAP_FEATURES=lossy-map-equation regularized-multilayer"]
-    make = ["cmake", "--build", str(CPP_BUILD), "--target", CPP_TARGET]
+    make = ["cmake", "--build", str(CPP_BUILD), "--target", *CPP_TARGETS]
     make += ["--parallel", str(os.cpu_count() or 1)]
     return all(
         subprocess.run(cmd, cwd=REPO, capture_output=True, check=False).returncode == 0
@@ -355,28 +416,32 @@ def build_cpp() -> bool:
 
 
 def run_cpp_tests(timeout: int) -> tuple[str, list[str]]:
-    """As run_tests(), with the failing test cases of the search oracle."""
-    try:
-        proc = subprocess.run(
-            [str(CPP_BUILD / CPP_TARGET)],
-            cwd=REPO,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
-        return "timeout", []
-    if proc.returncode == 0:
-        return "pass", []
-    case = ""
+    """As run_tests(), with the failing test cases of the C++ oracles."""
     failed = set()
-    for line in proc.stdout.splitlines():
-        if line.startswith("TEST CASE:"):
-            case = line.split(":", 2)[-1].split(" [")[0].strip()
-        elif "ERROR:" in line:
-            failed.add(f"search oracle, {case}")
-    return ("fail", sorted(failed)) if failed else (f"crash ({proc.returncode})", [])
+    for target in CPP_TARGETS:
+        try:
+            proc = subprocess.run(
+                [str(CPP_BUILD / target)],
+                cwd=REPO,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                check=False,
+            )
+        except subprocess.TimeoutExpired:
+            return "timeout", sorted(failed)
+        if proc.returncode == 0:
+            continue
+        case = ""
+        failed_before = len(failed)
+        for line in proc.stdout.splitlines():
+            if line.startswith("TEST CASE:"):
+                case = line.split(":", 1)[-1].split(" [")[0].strip()
+            elif "ERROR:" in line:
+                failed.add(case)
+        if len(failed) == failed_before:
+            return f"crash ({proc.returncode})", sorted(failed)
+    return ("fail", sorted(failed)) if failed else ("pass", [])
 
 
 def run_suites(suites: list[str], args: argparse.Namespace) -> tuple[str, str]:
