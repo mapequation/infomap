@@ -70,7 +70,7 @@ std::unique_ptr<ColumnarHierarchy> ColumnarSearch::makeHierarchy(unsigned long s
 std::unique_ptr<ColumnarHierarchy> ColumnarSearch::makeHierarchyOf(const NodePaths& tree) const
 {
   auto hierarchy = makeHierarchy(seedAfterTrials(m_config));
-  const ModulePaths paths = modulePathsOf(tree, m_tree.leafNodes());
+  const ModulePaths paths = modulePathsOf(tree, m_tree);
   if (paths.empty() || !hierarchy->setPartition(paths))
     return nullptr;
   return hierarchy;
@@ -182,7 +182,7 @@ void ColumnarSearch::makeTree()
   {
     // initTree() tells about the tree as the initial partition of a search
     Log::ScopedMute mute;
-    m_search.initTree(nodePathsOf(stack, m_tree.leafNodes()));
+    m_search.initTree(nodePathsOf(stack, m_tree));
   }
   m_stackHasTree = true;
 
@@ -248,7 +248,7 @@ double ColumnarSearch::searchTwoLevel(unsigned long trialSeed, double codelength
   hierarchy->optimizeTwoLevel();
   m_regroupEscalated = m_regroupEscalated || hierarchy->twoLevel().foundRegrouping();
   if (hierarchy->codelength() < codelengthToBeat - minImprovement)
-    tree = nodePathsOf(hierarchy->stack(), m_tree.leafNodes());
+    tree = nodePathsOf(hierarchy->stack(), m_tree);
   return hierarchy->codelength();
 }
 
@@ -263,7 +263,7 @@ bool ColumnarSearch::repair(NodePaths& tree, double& codelength, bool freshDisco
   hierarchy->repair(freshDiscovery);
   if (hierarchy->codelength() >= codelength - minImprovement)
     return false;
-  tree = nodePathsOf(hierarchy->stack(), m_tree.leafNodes());
+  tree = nodePathsOf(hierarchy->stack(), m_tree);
   codelength = hierarchy->codelength();
   return true;
 }
@@ -292,7 +292,7 @@ bool ColumnarSearch::dissolve(NodePaths& tree, double& codelength, bool treeIsIn
   if (!dissolution.isAnyDissolved())
     return false;
   if (m_config.nonRedundant)
-    return dissolveNonRedundant(nodePathsOf(stack, dissolution, m_tree.leafNodes()), tree, codelength);
+    return dissolveNonRedundant(nodePathsOf(stack, dissolution, m_tree), tree, codelength);
 
   StackBreakdown before;
   const double dissolved = hierarchy.scorer().score(stack, &before) - gain;
@@ -305,7 +305,7 @@ bool ColumnarSearch::dissolve(NodePaths& tree, double& codelength, bool treeIsIn
       m_search.initTree(tree);
     // One list of paths at a time, as they take more memory than the stack
     tree = NodePaths();
-    tree = nodePathsOf(stack, dissolution, m_tree.leafNodes());
+    tree = nodePathsOf(stack, dissolution, m_tree);
     if (!liftDissolvedModules(stack, dissolution, before)) {
       m_search.initTree(tree);
       scoreNodes();

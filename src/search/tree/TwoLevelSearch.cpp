@@ -384,9 +384,9 @@ void TwoLevelSearch::moveLeafNodesToTopModules()
   unsigned int moduleIndex = 0;
   std::vector<FlowData> moduleFlow;
   moduleFlow.reserve(m_tree.numTopModules());
-  for (auto& module : m_tree.root()) {
+  for (InfoNode& module : m_tree.root()) {
     module.index = moduleIndex++;
-    moduleFlow.push_back(module.data);
+    moduleFlow.push_back(module.flowData());
   }
 
   // Put leaf modules in existing modules

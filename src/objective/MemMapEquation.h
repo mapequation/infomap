@@ -42,11 +42,14 @@ public:
   INFOMAP_ALWAYS_INLINE void prefetchMemoryContributions(const InfoNode& node, unsigned int step) const override
   {
     if (step == 0) {
-      node.prefetchModule();
+      if (node.isModule())
+        node.prefetchModule();
+      else
+        INFOMAP_PREFETCH(tree().physicalNodesOfLeafNodes().data() + node.number);
       return;
     }
     unsigned int count = 0;
-    node.forEachPhysicalNode([&](const PhysData& physData) {
+    forEachPhysicalNode(node, [&](const PhysData& physData) {
       if (++count > 8)
         return;
       const auto& modules = m_physToModuleToMemNodes[physData.physNodeIndex];
@@ -94,6 +97,23 @@ private:
   double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const override;
 
   void initPhysicalNodes(InfoNode& root);
+  void addPhysicalNodesOfRoot(InfoNode& root);
+  void addPhysicalNodesOfLeafNodes();
+  void renumberPhysicalNodes(InfoNode& root);
+  void addPhysicalNodesOfModules(InfoNode& root);
+
+  // Call use(PhysData) for the physical nodes of a module, with the flow of their state nodes there.
+  // All flow of a leaf node is in one.
+  template <typename Function>
+  INFOMAP_ALWAYS_INLINE void forEachPhysicalNode(const InfoNode& node, Function&& use) const
+  {
+    if (!node.isModule()) {
+      use(PhysData(tree().physicalNodesOfLeafNodes()[node.number], node.data.flow));
+      return;
+    }
+    for (const PhysData& physicalNode : node.physicalNodes())
+      use(physicalNode);
+  }
 
   void initPartitionOfPhysicalNodes(std::vector<InfoNode*>& nodes);
 

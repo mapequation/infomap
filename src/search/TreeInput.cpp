@@ -158,7 +158,7 @@ namespace {
           modulePath.push_back(path[i]);
           InfoNode*& module = modules[modulePath];
           if (module == nullptr)
-            module = &parent->addChild(tree.moduleTree().makeNode());
+            module = &parent->addChild(tree.moduleTree().makeModule());
           parent = module;
         }
         previousPath = &path;
@@ -185,7 +185,7 @@ namespace {
         neighbour->parent()->addChild(std::move(leafNode));
         ++numInNeighbouringModules;
       } else {
-        tree.root().addChild(tree.moduleTree().makeNode()).addChild(std::move(leafNode));
+        tree.root().addChild(tree.moduleTree().makeModule()).addChild(std::move(leafNode));
       }
     }
     if (numWithoutPath == 0)
@@ -197,15 +197,16 @@ namespace {
   }
 
   // The state nodes and the rows of each physical node, for the rows of the tree that are for one
-  std::unordered_map<unsigned int, PhysicalNode> physicalNodesOfTree(const std::vector<InfoNode*>& leafNodes, const TreePaths& tree)
+  std::unordered_map<unsigned int, PhysicalNode> physicalNodesOfTree(const PartitionTree& partition, const TreePaths& tree)
   {
     std::unordered_map<unsigned int, PhysicalNode> physicalNodes;
     const auto isPhysical = [](const TreePath& row) { return row.idType == TreeLeafIdType::physical; };
     if (std::none_of(tree.begin(), tree.end(), isPhysical))
       return physicalNodes;
-    physicalNodes.reserve(leafNodes.size());
-    for (const auto* leafNode : leafNodes)
-      physicalNodes[leafNode->physicalId].stateIds.push_back(leafNode->stateId);
+    physicalNodes.reserve(partition.numLeafNodes());
+    const LeafIds& ids = partition.leafIds();
+    for (unsigned int leaf = 0; leaf < partition.numLeafNodes(); ++leaf)
+      physicalNodes[ids.physicalId(leaf)].stateIds.push_back(ids.stateId(leaf));
     for (const auto& row : tree) {
       const auto it = isPhysical(row) ? physicalNodes.find(row.nodeId) : physicalNodes.end();
       if (it != physicalNodes.end())
@@ -226,13 +227,13 @@ namespace {
   }
 } // namespace
 
-NodePaths normalizeTreePaths(const std::vector<InfoNode*>& leafNodes, const TreePaths& tree, unsigned int& numNodesNotInNetwork)
+NodePaths normalizeTreePaths(const PartitionTree& partition, const TreePaths& tree, unsigned int& numNodesNotInNetwork)
 {
   numNodesNotInNetwork = 0;
   NodePaths normalized;
   normalized.reserve(tree.size());
 
-  auto physicalNodes = physicalNodesOfTree(leafNodes, tree);
+  auto physicalNodes = physicalNodesOfTree(partition, tree);
   unsigned int numSplitPhysicalNodes = 0;
   for (const auto& row : tree) {
     if (row.idType == TreeLeafIdType::state) {
@@ -265,7 +266,7 @@ NodePaths normalizeTreePaths(const std::vector<InfoNode*>& leafNodes, const Tree
 void PartitionSearch::initTreeInput(const TreePaths& paths, bool hard, const char* nodesName)
 {
   unsigned int numNodesNotInNetwork = 0;
-  const auto tree = normalizeTreePaths(m_tree.leafNodes(), paths, numNodesNotInNetwork);
+  const auto tree = normalizeTreePaths(m_tree, paths, numNodesNotInNetwork);
   if (numNodesNotInNetwork > 0)
     Console::note(1, "{} {} not found in network.", numNodesNotInNetwork, nodesName);
   // --two-level only keeps the top modules, where any tree will do

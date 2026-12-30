@@ -9,6 +9,7 @@
 
 #include "ColumnarLeafLevel.h"
 #include "InfoNode.h"
+#include "ModuleTree.h"
 #include "../config/Config.h"
 #include "../network/StateNetwork.h"
 
@@ -105,32 +106,32 @@ namespace {
     leaves.fillIncomingLinks();
   }
 
-  void addNodes(ColumnarLevel& leaves, const std::vector<InfoNode*>& leafNodes)
+  void addNodes(ColumnarLevel& leaves, const ModuleTree& tree)
   {
     for (auto* column : { &leaves.flow, &leaves.enter, &leaves.exit, &leaves.teleFlow, &leaves.teleWeight })
-      column->reserve(leafNodes.size());
-    for (const InfoNode* leaf : leafNodes) {
+      column->reserve(tree.leafNodes().size());
+    for (const InfoNode* leaf : tree.leafNodes()) {
       leaves.flow.push_back(leaf->data.flow);
       leaves.enter.push_back(leaf->data.enterFlow);
       leaves.exit.push_back(leaf->data.exitFlow);
-      leaves.teleFlow.push_back(leaf->data.teleportFlow);
-      leaves.teleWeight.push_back(leaf->data.teleportWeight);
+      leaves.teleFlow.push_back(tree.teleportFlow(*leaf).teleportFlow);
+      leaves.teleWeight.push_back(tree.teleportFlow(*leaf).teleportWeight);
     }
   }
 
-  void addLayerTeleportation(ColumnarLevel& leaves, const std::vector<InfoNode*>& leafNodes)
+  void addLayerTeleportation(ColumnarLevel& leaves, const ModuleTree& tree)
   {
     std::vector<unsigned int> layerIds;
-    for (const InfoNode* leaf : leafNodes)
-      for (const auto& inLayer : leaf->layerTeleFlowData())
+    for (const InfoNode* leaf : tree.leafNodes())
+      for (const auto& inLayer : tree.extras(*leaf).layerTeleFlowData)
         layerIds.push_back(inLayer.layerId);
     if (layerIds.empty())
       return;
     const auto numberOf = numberLayers(layerIds);
 
     leaves.layerStart.push_back(0);
-    for (const InfoNode* leaf : leafNodes) {
-      for (const auto& inLayer : leaf->layerTeleFlowData())
+    for (const InfoNode* leaf : tree.leafNodes()) {
+      for (const auto& inLayer : tree.extras(*leaf).layerTeleFlowData)
         addLayer(leaves, numberOf.at(inLayer.layerId), inLayer.teleportFlow, inLayer.teleportWeight);
       leaves.layerStart.push_back(static_cast<int>(leaves.layerId.size()));
     }
@@ -172,12 +173,13 @@ ColumnarLevel makeColumnarLeafLevel(const StateNetwork& network, const Config& c
   return leaves;
 }
 
-ColumnarLevel makeColumnarLeafLevel(const std::vector<InfoNode*>& leafNodes)
+ColumnarLevel makeColumnarLeafLevel(const ModuleTree& tree)
 {
+  const std::vector<InfoNode*>& leafNodes = tree.leafNodes();
   ColumnarLevel leaves;
   leaves.n = static_cast<int>(leafNodes.size());
-  addNodes(leaves, leafNodes);
-  addLayerTeleportation(leaves, leafNodes);
+  addNodes(leaves, tree);
+  addLayerTeleportation(leaves, tree);
   addLinks(leaves, leafNodes);
   return leaves;
 }

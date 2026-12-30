@@ -63,20 +63,22 @@ static_assert(IsForwardIterator<IteratorOf<infomap::IdMap<int>>>::value, "IdMap"
 static_assert(IsForwardIterator<IteratorOf<const infomap::IdMap<int>>>::value, "const IdMap");
 static_assert(IsForwardIterator<IteratorOf<infomap::VectorMap<int>>>::value, "VectorMap");
 
-static_assert(IsForwardIterator<infomap::InfomapIterator>::value, "InfomapIterator");
-static_assert(IsForwardIterator<infomap::InfomapModuleIterator>::value, "InfomapModuleIterator");
-static_assert(IsForwardIterator<infomap::InfomapLeafModuleIterator>::value, "InfomapLeafModuleIterator");
-static_assert(IsForwardIterator<infomap::InfomapLeafIterator>::value, "InfomapLeafIterator");
+static_assert(IsInputIterator<infomap::InfomapIterator>::value, "InfomapIterator");
+static_assert(IsInputIterator<infomap::InfomapModuleIterator>::value, "InfomapModuleIterator");
+static_assert(IsInputIterator<infomap::InfomapLeafModuleIterator>::value, "InfomapLeafModuleIterator");
+static_assert(IsInputIterator<infomap::InfomapLeafIterator>::value, "InfomapLeafIterator");
 static_assert(IsForwardIterator<infomap::InfomapParentIterator>::value, "InfomapParentIterator");
 static_assert(IsInputIterator<infomap::InfomapIteratorPhysical>::value, "InfomapIteratorPhysical");
 static_assert(IsInputIterator<infomap::InfomapLeafIteratorPhysical>::value, "InfomapLeafIteratorPhysical");
-static_assert(!IsForwardIterator<infomap::InfomapIteratorPhysical>::value, "the nodes do not outlive the iterators");
+static_assert(!IsForwardIterator<infomap::InfomapIterator>::value, "the nodes do not outlive the iterators");
 
 // The leaf nodes 1 to 5 as ((1 2) (3)) (4 5), with the modules 12, 11 and 10 around the first three
 void addNodes(ModuleTree& tree)
 {
   const auto add = [&](InfoNode& parent, unsigned int id) -> InfoNode& {
-    return parent.addChild(tree.makeNode(infomap::FlowData(0.1 * id), id));
+    InfoNode& module = parent.addChild(tree.makeModule(infomap::FlowData(0.1 * id)));
+    module.number = id;
+    return module;
   };
   InfoNode& deep = add(tree.root(), 10);
   InfoNode& first = add(deep, 11);
@@ -92,7 +94,7 @@ template <typename Nodes>
 std::vector<unsigned int> idsOf(const Nodes& nodes)
 {
   std::vector<unsigned int> ids;
-  std::transform(nodes.begin(), nodes.end(), std::back_inserter(ids), [](const InfoNode& node) { return node.stateId; });
+  std::transform(nodes.begin(), nodes.end(), std::back_inserter(ids), [](const InfoNode& node) { return node.number; });
   return ids;
 }
 
@@ -108,6 +110,8 @@ TEST_CASE("The ranges of a node give its tree in order [fast][core][tree][iterat
   const InfoNode& constRoot = root;
 
   CHECK(idsOf(root) == Ids { 10, 13 });
+  CHECK(idsOf(root) == Ids { 10, 13 });
+  CHECK(idsOf(constRoot) == Ids { 10, 13 });
   CHECK(idsOf(constRoot) == Ids { 10, 13 });
   CHECK(idsOf(root.modules()) == Ids { 0, 10, 11, 12, 13 });
   CHECK(idsOf(constRoot.modules()) == Ids { 0, 10, 11, 12, 13 });
@@ -121,7 +125,7 @@ TEST_CASE("The ranges of a node give its tree in order [fast][core][tree][iterat
   CHECK(idsOf(deep.leafNodes()) == Ids { 1, 2, 3 });
   CHECK(idsOf(deep.postOrder()) == Ids { 1, 2, 11, 3, 12, 10 });
 
-  // A leaf node has no children and holds no modules, but is a leaf node itself
+  // A node without children holds no modules, and is a leaf node itself
   InfoNode& leaf = *deep.firstChild()->firstChild();
   CHECK(idsOf(leaf).empty());
   CHECK(idsOf(leaf.modules()).empty());
@@ -135,7 +139,7 @@ TEST_CASE("The standard algorithms take the ranges of a node [fast][core][tree][
   addNodes(tree);
   InfoNode& root = tree.root();
 
-  const auto hasId = [](unsigned int id) { return [id](const InfoNode& node) { return node.stateId == id; }; };
+  const auto hasId = [](unsigned int id) { return [id](const InfoNode& node) { return node.number == id; }; };
   const auto hasLessFlow = [](const InfoNode& a, const InfoNode& b) { return a.data.flow < b.data.flow; };
 
   const auto modules = root.modules();
@@ -147,7 +151,7 @@ TEST_CASE("The standard algorithms take the ranges of a node [fast][core][tree][
   CHECK(std::find_if(modules.begin(), modules.end(), hasId(1)) == modules.end());
 
   const auto leafNodes = root.leafNodes();
-  CHECK(std::max_element(leafNodes.begin(), leafNodes.end(), hasLessFlow)->stateId == 5);
+  CHECK(std::max_element(leafNodes.begin(), leafNodes.end(), hasLessFlow)->number == 5);
   CHECK(std::is_sorted(leafNodes.begin(), leafNodes.end(), hasLessFlow));
   const double flow = std::accumulate(leafNodes.begin(), leafNodes.end(), 0.0, [](double sum, const InfoNode& node) { return sum + node.data.flow; });
   CHECK(flow == doctest::Approx(1.5));
@@ -158,8 +162,8 @@ TEST_CASE("The standard algorithms take the ranges of a node [fast][core][tree][
 
   // A step after gives the node before it
   auto it = leafNodes.begin();
-  CHECK((it++)->stateId == 1);
-  CHECK(it->stateId == 2);
+  CHECK((it++)->number == 1);
+  CHECK(it->number == 2);
 }
 
 TEST_CASE("The standard algorithms take the edges of a node [fast][core][tree][iterators]")
@@ -187,7 +191,7 @@ TEST_CASE("The standard algorithms take the iterators of a result [fast][core][p
   im.run();
 
   CHECK(std::distance(im.iterLeafNodes(), infomap::InfomapLeafIterator()) == im.numLeafNodes());
-  CHECK(std::count_if(im.iterTree(), infomap::InfomapIterator(), [](const InfoNode& node) { return node.isLeaf(); }) == im.numLeafNodes());
+  CHECK(std::count_if(im.iterTree(), infomap::InfomapIterator(), [](const infomap::ResultNode& node) { return node.isLeaf(); }) == im.numLeafNodes());
   CHECK(std::distance(im.iterLeafModules(), infomap::InfomapLeafModuleIterator()) == im.numTopModules());
   CHECK(std::distance(im.iterModules(), infomap::InfomapModuleIterator()) == im.numTopModules() + 1);
 
@@ -198,9 +202,9 @@ TEST_CASE("The standard algorithms take the iterators of a result [fast][core][p
   CHECK(++before == it);
 
   // The physical nodes, with the flow of all their state nodes in the module
-  const double flow = std::accumulate(im.iterLeafNodesPhysical(), infomap::InfomapLeafIteratorPhysical(), 0.0, [](double sum, const InfoNode& node) { return sum + node.data.flow; });
+  const double flow = std::accumulate(im.iterLeafNodesPhysical(), infomap::InfomapLeafIteratorPhysical(), 0.0, [](double sum, const infomap::ResultNode& node) { return sum + node.data.flow; });
   CHECK(flow == doctest::Approx(1.0));
-  const auto heavy = std::find_if(im.iterLeafNodesPhysical(), infomap::InfomapLeafIteratorPhysical(), [](const InfoNode& node) { return node.stateNodes().size() == 1; });
+  const auto heavy = std::find_if(im.iterLeafNodesPhysical(), infomap::InfomapLeafIteratorPhysical(), [](const infomap::ResultNode& node) { return node.stateNodes().size() == 1; });
   REQUIRE_FALSE(heavy.isEnd());
   CHECK(heavy->isLeaf());
 }

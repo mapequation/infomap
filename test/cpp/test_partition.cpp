@@ -54,7 +54,7 @@ std::vector<unsigned int> childStateIds(const InfoNode& node)
 {
   std::vector<unsigned int> ids;
   for (const auto& child : node) {
-    ids.push_back(child.stateId);
+    ids.push_back(child.number);
   }
   return ids;
 }
@@ -208,8 +208,8 @@ TEST_CASE("Tree cluster-data fixture initializes a multi-level tree [fast][core]
 
 TEST_CASE("A physical traversal leaves the engine's tree untouched [fast][core][partition][tree]")
 {
-  // InfomapIteratorPhysical stores InfoNode *copies* of live leaves, and InfoNode's copy
-  // constructor takes the sibling pointers verbatim while ~InfoNode unlinks through them.
+  // InfomapIteratorPhysical stored InfoNode *copies* of live leaves, and InfoNode's copy
+  // constructor took the sibling pointers verbatim while ~InfoNode unlinked through them.
   // Destroying those copies therefore wrote into the engine's own nodes on a traversal
   // documented as read-only -- and into freed memory if a position outlived the engine
   // (#900).
@@ -225,8 +225,8 @@ TEST_CASE("A physical traversal leaves the engine's tree untouched [fast][core][
   };
   std::map<unsigned int, Links> before;
   for (auto it = im->iterLeafNodes(); !it.isEnd(); ++it) {
-    const auto& node = *it;
-    before[node.stateId] = { node.previous(), node.next(), node.parent(), node.firstChild() };
+    const auto& node = it->treeNode();
+    before[it->stateId] = { node.previous(), node.next(), node.parent(), node.firstChild() };
   }
   REQUIRE(before.size() == 6);
 
@@ -250,8 +250,8 @@ TEST_CASE("A physical traversal leaves the engine's tree untouched [fast][core][
   }
 
   for (auto it = im->iterLeafNodes(); !it.isEnd(); ++it) {
-    const auto& node = *it;
-    const auto& links = before.at(node.stateId);
+    const auto& node = it->treeNode();
+    const auto& links = before.at(it->stateId);
     CHECK(node.previous() == links.previous);
     CHECK(node.next() == links.next);
     CHECK(node.parent() == links.parent);
@@ -1843,30 +1843,20 @@ TEST_CASE("InfoNode deleteChildren clears both active and collapsed child chains
   CHECK(root.collapsedLastChild() == nullptr);
 }
 
-TEST_CASE("A copy of an InfoNode keeps the meta data [fast][core][partition][tree][ownership]")
-{
-  InfoNode module;
-  module.ensureExtras().metaData = { 3 };
-
-  InfoNode copy(module);
-  CHECK(copy.getMetaData() == 3);
-
-  CHECK(module.getMetaData() == 3);
-}
-
 TEST_CASE("A copy of an InfoNode is not in the tree [fast][core][partition][tree][ownership]")
 {
   InfoNode root;
   auto* before = new InfoNode({}, 1);
   auto* module = new InfoNode({}, 2);
   auto* after = new InfoNode({}, 3);
-  for (InfoNode* child : { before, module, after })
-    root.addChild(NodePtr(child));
+  root.addChild(NodePtr(before));
+  root.addChild(NodePtr(module));
+  root.addChild(NodePtr(after));
   module->addChild(NodePtr(new InfoNode({}, 4)));
 
   {
     const InfoNode copy(*module);
-    CHECK(copy.stateId == 2);
+    CHECK(copy.number == 2);
     CHECK(copy.parent() == &root);
     CHECK(copy.previous() == nullptr);
     CHECK(copy.next() == nullptr);
@@ -1882,7 +1872,7 @@ TEST_CASE("A copy of an InfoNode is not in the tree [fast][core][partition][tree
   CHECK(module->firstChild()->parent() == module);
 }
 
-TEST_CASE("A copy of an InfoNode does not have the collapsed children [fast][core][partition][tree]")
+TEST_CASE("A copy of a module is a leaf node without the collapsed children [fast][core][partition][tree]")
 {
   InfoNode source;
   source.addChild(NodePtr(new InfoNode({}, 10)));
@@ -1898,8 +1888,7 @@ TEST_CASE("A copy of an InfoNode does not have the collapsed children [fast][cor
   CHECK(clone.childDegree() == 0);
   CHECK(clone.firstChild() == nullptr);
   CHECK(clone.lastChild() == nullptr);
-  CHECK(clone.collapsedFirstChild() == nullptr);
-  CHECK(clone.collapsedLastChild() == nullptr);
+  CHECK_FALSE(clone.isModule());
 
   source.deleteChildren();
 }
@@ -1953,12 +1942,12 @@ TEST_CASE("InfoNode replaceWithChildren reparents a middle child chain before de
   CHECK(childStateIds(root) == std::vector<unsigned int> { 10, 1, 2, 30 });
   CHECK(root.firstChild() == before);
   CHECK(root.lastChild() == after);
-  CHECK(before->next()->stateId == 1);
+  CHECK(before->next()->number == 1);
   CHECK(before->next()->parent() == &root);
-  CHECK(before->next()->next()->stateId == 2);
+  CHECK(before->next()->next()->number == 2);
   CHECK(before->next()->next()->parent() == &root);
   CHECK(before->next()->next()->next() == after);
-  CHECK(after->previous()->stateId == 2);
+  CHECK(after->previous()->number == 2);
 }
 
 TEST_CASE("ModuleSnapshot finds the modules that hold just the same nodes [fast][core][partition]")
@@ -2050,7 +2039,7 @@ TEST_CASE("InfoNode takes over the children of other modules in order and is ren
   kept->addOutEdge(*neighbour, 0.5);
   kept->setCodelength(2.0);
   kept->addPhysicalNode(1, 0.1);
-  kept->ensureExtras().stateNodes.push_back(3);
+  kept->ensureExtras().metaData = { 3 };
 
   kept->appendChildrenOf(*after);
   kept->prependChildrenOf(*before);
@@ -2059,7 +2048,7 @@ TEST_CASE("InfoNode takes over the children of other modules in order and is ren
   CHECK(after->childDegree() == 0);
   CHECK(kept->childDegree() == 6);
   CHECK(childStateIds(*kept) == std::vector<unsigned int> { 1, 2, 3, 4, 5, 6 });
-  CHECK(kept->lastChild()->stateId == 6);
+  CHECK(kept->lastChild()->number == 6);
   unsigned int numBackwards = 0;
   for (InfoNode* child = kept->lastChild(); child != nullptr; child = child->previous()) {
     CHECK(child->parent() == kept);
@@ -2073,78 +2062,44 @@ TEST_CASE("InfoNode takes over the children of other modules in order and is ren
   kept->renew(infomap::FlowData(0.75));
 
   CHECK(kept->data.flow == doctest::Approx(0.75));
-  CHECK(kept->stateId == 0);
   CHECK(kept->codelength() == 0.0);
   CHECK(kept->outDegree() == 0);
   CHECK(neighbour->inDegree() == 0);
-  CHECK(kept->numPhysicalNodes() == 0);
-  CHECK(kept->stateNodes().empty());
+  CHECK(kept->physicalNodes().empty());
+  CHECK(kept->extras().empty());
   CHECK(childStateIds(*kept) == std::vector<unsigned int> { 1, 2, 3, 4, 5, 6 });
   CHECK(kept->parent() == &root);
   CHECK(kept->next() == neighbour);
 }
 
-// A leaf node has no list of physical nodes, but the search reads both kinds of nodes alike
-TEST_CASE("A leaf node has all its flow in one physical node [fast][core][partition][tree]")
-{
-  const auto physicalNodes = [](const InfoNode& node) {
-    std::vector<std::pair<unsigned int, double>> found;
-    node.forEachPhysicalNode([&](const infomap::PhysData& physicalNode) { found.emplace_back(physicalNode.physNodeIndex, physicalNode.sumFlowFromM2Node); });
-    CHECK(found.size() == node.numPhysicalNodes());
-    return found;
-  };
-  using Expected = std::vector<std::pair<unsigned int, double>>;
-
-  InfoNode node(infomap::FlowData(0.5), 1);
-  CHECK(physicalNodes(node).empty());
-  node.setPhysicalNode(7);
-  CHECK(physicalNodes(node) == Expected { { 7, 0.5 } });
-  node.renumberPhysicalNodes([](unsigned int index) { return index + 1; });
-  CHECK(physicalNodes(node) == Expected { { 8, 0.5 } });
-
-  // It keeps the physical node when it gets what modules have
-  node.ensureExtras().metaData = { 3 };
-  CHECK(physicalNodes(node) == Expected { { 8, 0.5 } });
-  CHECK(physicalNodes(InfoNode(node)) == Expected { { 8, 0.5 } });
-  node.addPhysicalNode(9, 0.25);
-  node.renumberPhysicalNodes([](unsigned int index) { return index - 8; });
-  CHECK(physicalNodes(node) == Expected { { 0, 0.5 }, { 1, 0.25 } });
-
-  node.clearPhysicalNodes();
-  CHECK(physicalNodes(node).empty());
-}
-
-TEST_CASE("InfoNode copies all that an objective keeps of a node and nothing else [fast][core][partition][tree]")
+TEST_CASE("A module copies all that an objective keeps of another and nothing else [fast][core][partition][tree]")
 {
   InfoNode source(infomap::FlowData(0.5), 1);
   source.addPhysicalNode(2, 0.25);
   source.ensureExtras().metaData = { 3 };
   source.ensureExtras().layerTeleFlowData.emplace_back(4, 0.125, 0.5);
-  source.ensureMetaCollection().add(3, 0.5);
-  source.ensureExtras().stateNodes.push_back(5);
+  source.ensureExtras().metaCollection = std::make_unique<infomap::MetaCollection>();
+  source.ensureExtras().metaCollection->add(3, 0.5);
 
   InfoNode copy({}, 6);
   copy.copyObjectiveData(source);
-  CHECK(copy.stateId == 6);
+  CHECK(copy.number == 6);
   CHECK(copy.data.flow == 0.0);
-  CHECK(copy.stateNodes().empty());
-  REQUIRE(copy.numPhysicalNodes() == 1);
-  copy.forEachPhysicalNode([](const infomap::PhysData& physicalNode) {
-    CHECK(physicalNode.physNodeIndex == 2);
-    CHECK(physicalNode.sumFlowFromM2Node == 0.25);
-  });
-  CHECK(copy.metaData() == std::vector<int> { 3 });
-  REQUIRE(copy.layerTeleFlowData().size() == 1);
-  CHECK(copy.layerTeleFlowData()[0].layerId == 4);
-  REQUIRE(copy.hasMetaCollection());
+  REQUIRE(copy.physicalNodes().size() == 1);
+  CHECK(copy.physicalNodes()[0].physNodeIndex == 2);
+  CHECK(copy.physicalNodes()[0].sumFlowFromM2Node == 0.25);
+  CHECK(copy.extras().metaData == std::vector<int> { 3 });
+  REQUIRE(copy.extras().layerTeleFlowData.size() == 1);
+  CHECK(copy.extras().layerTeleFlowData[0].layerId == 4);
+  REQUIRE(copy.extras().metaCollection != nullptr);
   // A collection of its own, and not the one of the source
-  CHECK(&copy.metaCollection() != &source.metaCollection());
+  CHECK(copy.extras().metaCollection != source.extras().metaCollection);
 
   copy.copyObjectiveData(InfoNode());
-  CHECK(copy.numPhysicalNodes() == 0);
-  CHECK(copy.metaData().empty());
-  CHECK(copy.layerTeleFlowData().empty());
-  CHECK_FALSE(copy.hasMetaCollection());
+  CHECK(copy.physicalNodes().empty());
+  CHECK(copy.extras().metaData.empty());
+  CHECK(copy.extras().layerTeleFlowData.empty());
+  CHECK(copy.extras().metaCollection == nullptr);
 }
 
 TEST_CASE("InfoNode liftChildrenIntoParent handles first, last and only children [fast][core][partition][tree][ownership]")
@@ -2159,7 +2114,7 @@ TEST_CASE("InfoNode liftChildrenIntoParent handles first, last and only children
 
     infomap::LiftedModule lifted = module->liftChildrenIntoParent();
     CHECK(childStateIds(root) == std::vector<unsigned int> { 1, 30 });
-    CHECK(root.firstChild()->stateId == 1);
+    CHECK(root.firstChild()->number == 1);
     lifted.restore();
     CHECK(childStateIds(root) == std::vector<unsigned int> { 20, 30 });
     CHECK(root.firstChild() == module);
@@ -2175,7 +2130,7 @@ TEST_CASE("InfoNode liftChildrenIntoParent handles first, last and only children
 
     infomap::LiftedModule lifted = module->liftChildrenIntoParent();
     CHECK(childStateIds(root) == std::vector<unsigned int> { 10, 1, 2 });
-    CHECK(root.lastChild()->stateId == 2);
+    CHECK(root.lastChild()->number == 2);
     lifted.restore();
     CHECK(childStateIds(root) == std::vector<unsigned int> { 10, 20 });
     CHECK(root.lastChild() == module);
@@ -2261,7 +2216,41 @@ TEST_CASE("A NodePtr owns a node until it is in a tree, and again when it is tak
   CHECK(module.isLeaf());
   root.addChild(std::move(children[1]));
   CHECK(childStateIds(root) == std::vector<unsigned int> { 10, 2 });
-  CHECK(children[0]->stateId == 1); // Destroyed with the vector
+  CHECK(children[0]->number == 1); // Destroyed with the vector
+}
+
+TEST_CASE("A node becomes a module when it is given what modules have, and still knows its place [fast][core][partition][tree]")
+{
+  InfoNode root;
+  for (unsigned int id = 1; id <= 3; ++id)
+    root.addChild(NodePtr(new InfoNode({}, id)));
+  InfoNode& first = *root.firstChild();
+  InfoNode& second = *first.next();
+  InfoNode& third = *second.next();
+  CHECK(root.isModule());
+  CHECK_FALSE(second.isModule());
+  CHECK(second.previous() == &first);
+
+  second.addChild(NodePtr(new InfoNode({}, 4)));
+  CHECK(second.isModule());
+  CHECK(second.previous() == &first);
+  CHECK(second.replaceWithChildren() == 1);
+  CHECK(first.next()->number == 4);
+  CHECK(first.next()->next() == &third);
+  CHECK(root.childDegree() == 3);
+}
+
+TEST_CASE("A new module has the flow it is given, with the recorded teleportation [fast][core][partition][tree]")
+{
+  infomap::FlowData flow(0.5);
+  flow.teleportWeight = 0.25;
+  const NodePtr module = InfoNode::newModule(flow);
+  CHECK(module->isModule());
+  CHECK(module->isLeaf());
+  CHECK(module->flowData().flow == 0.5);
+  CHECK(module->flowData().teleportWeight == 0.25);
+  // A copy is a leaf node, which does not know the teleportation
+  CHECK(InfoNode(*module).flowData().teleportWeight == 0.0);
 }
 
 TEST_CASE("InfoNode keeps its incoming edges when the source node is deleted [fast][core][partition][tree][ownership]")
@@ -2380,8 +2369,8 @@ TEST_CASE("Hard cluster-data rerun preserves leaf metadata on the same instance 
 
     infomap::test::checkRunSanity(im);
     CHECK(im.numLeafNodes() == 6);
-    for (auto* leaf : im.leafNodes()) {
-      CHECK_FALSE(leaf->metaData().empty());
+    for (auto it = im.iterLeafNodes(); !it.isEnd(); ++it) {
+      CHECK_FALSE(it->metaData().empty());
     }
   };
 
@@ -2943,7 +2932,7 @@ TEST_CASE("The recursive search finds all levels of a large nested network [fast
   double sumCodelength = 0.0;
   for (InfoNode& node : im.root().postOrder()) {
     if (node.isLeaf())
-      cliquesOf[node.parent()].insert(node.stateId / cliqueSize);
+      cliquesOf[node.parent()].insert(im.search().tree().leafIds().stateId(node.number) / cliqueSize);
     else
       sumCodelength += im.m_search.tree().calcCodelength(node);
   }
@@ -3012,7 +3001,7 @@ bool hardModuleKept(const std::map<unsigned int, unsigned int>& partition)
   im.run();
   std::map<unsigned int, const InfoNode*> parentOf;
   for (const InfoNode& node : im.root().leafNodes())
-    parentOf[node.stateId] = node.parent();
+    parentOf[im.search().tree().leafIds().stateId(node.number)] = node.parent();
   return parentOf.at(1) == parentOf.at(10);
 }
 
@@ -3055,7 +3044,7 @@ TEST_CASE("A search over hard cluster-data returns every node once (#1206) [fast
     std::map<unsigned int, const InfoNode*> parentOf;
     unsigned int numLeaves = 0;
     for (const InfoNode& node : im.root().leafNodes()) {
-      parentOf[node.stateId] = node.parent();
+      parentOf[im.search().tree().leafIds().stateId(node.number)] = node.parent();
       ++numLeaves;
     }
     CHECK(numLeaves == 27);
@@ -3239,7 +3228,7 @@ std::pair<double, bool> runHardNineTriangles(const std::string& network, const s
   im.run();
   std::map<unsigned int, const InfoNode*> parentOf;
   for (const InfoNode& node : im.root().leafNodes())
-    parentOf[node.stateId] = node.parent();
+    parentOf[im.search().tree().leafIds().stateId(node.number)] = node.parent();
   return { im.codelength(), parentOf.at(1) == parentOf.at(10) };
 }
 

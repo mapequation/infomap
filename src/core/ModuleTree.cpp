@@ -64,13 +64,21 @@ unsigned int ModuleTree::removeSubModules() noexcept
 
 void ModuleTree::clear() noexcept
 {
-  m_root.deleteChildren();
-  m_root.clearPhysicalNodes();
+  m_root.deleteChildren(); // but not the leaf nodes, which are not theirs
+  for (InfoNode* node : m_leafNodesAreModules ? m_collapsedLeafNodes : m_leafNodes)
+    m_nodePool.free(node);
+  m_root.ensurePhysicalNodes().clear();
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   m_root.objectiveData.clear();
 #endif
   m_leafNodes.clear();
   m_collapsedLeafNodes.clear();
+  m_leafNodesAreModules = false;
+  m_leafIds.reset();
+  m_subModules.clear();
+  m_leafTeleportFlow.reset();
+  m_leafExtras.clear();
+  m_leafPhysicalNodes.clear();
   m_leafEdges.reset();
   m_virtualLeafEdges.reset();
   m_leafLevelEdges.reset();
@@ -90,7 +98,10 @@ bool ModuleTree::gatherTopModules()
   oldModules.reserve(modules.size());
   for (auto& module : modules) {
     InfoNode& old = *module;
-    NodePtr newModule = own(m_nodePool.allocInNewChunk());
+    auto part = std::make_unique<ModulePart>();
+    part->pool = &m_nodePool;
+    NodePtr newModule(m_nodePool.allocInNewChunk());
+    newModule->makeModule(std::move(part));
     module = newModule.get();
     oldModules.push_back(old.moveTo(std::move(newModule)));
   }
@@ -101,32 +112,33 @@ bool ModuleTree::gatherTopModules()
 
 void ModuleTree::reserveLeafNodes(std::size_t numNodes)
 {
+  if (numLeafNodes() != 0)
+    throw std::logic_error("ModuleTree::reserveLeafNodes() called on a tree that has leaf nodes");
   // The freed slots of an earlier tree would spread the nodes over its memory
   if (m_nodePool.freeCount() != 0)
     m_nodePool.releaseEmptyChunks();
   // To the exact number, as a recursive search keeps many small trees at once
-  m_nodePool.reserve(numNodes);
+  if (numNodes != 0)
+    m_nodePool.startChunk(numNodes);
   m_leafNodes.reserve(numNodes);
-}
-
-InfoNode& ModuleTree::addLeafNode(NodePtr node)
-{
-  node->number = numLeafNodes();
-  m_leafNodes.push_back(node.get());
-  return m_root.addChild(std::move(node));
 }
 
 void ModuleTree::collapseTopModules()
 {
-  m_collapsedLeafNodes.swap(m_leafNodes);
-  m_leafNodes.clear();
-  m_leafNodes.reserve(numTopModules());
+  std::vector<InfoNode*> modules;
+  modules.reserve(numTopModules());
+  m_collapsedIds.reset(numTopModules());
   for (InfoNode& module : m_root) {
-    module.stateId = numLeafNodes(); // An id of its own, to find it by
     module.collapseChildren();
-    m_leafNodes.push_back(&module);
+    m_collapsedIds.add(static_cast<unsigned int>(modules.size()), 0, 0); // To find it by
+    modules.push_back(&module);
   }
-  numberNodes(m_leafNodes);
+  numberNodes(modules);
+  m_collapsedLeafNodes = std::move(m_leafNodes);
+  m_leafNodes = std::move(modules);
+  m_leafNodesAreModules = true;
+  m_subModules.clear();
+  m_leafPhysicalNodes.clear();
 }
 
 void ModuleTree::numberNodes(const std::vector<InfoNode*>& nodes)
@@ -176,6 +188,9 @@ unsigned int ModuleTree::expandCollapsedModules()
       module->replaceWithChildren();
   }
   m_collapsedLeafNodes.swap(m_leafNodes);
+  m_leafNodesAreModules = false;
+  m_subModules.clear();
+  m_leafPhysicalNodes.clear();
   return numNodes;
 }
 

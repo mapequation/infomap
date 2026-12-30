@@ -51,7 +51,7 @@ public:
   // Set the differences of the leaf nodes from their flow
   void initLeafNodes(InfoNode& root, const StateNetwork& network) override;
 
-  void useModulesAsNodes(InfoNode& root) const override;
+  void useModulesAsNodes(InfoNode& root) override;
 
   // With full memory, a module of one node has one codeword on each side, which costs nothing.
   // Two nodes have more, and often it takes many nodes in a module to win that back, so a search
@@ -75,7 +75,7 @@ public:
                             std::vector<ModuleFlowData>& moduleFlowData) override;
 
   double plogpOfCodewordUse(double use) const override;
-  double plogpOfEnterFlow(const FlowData& module) const override;
+  double plogpOfEnterFlow(const InfoNode& module) const override;
 
   // The bound is for one codebook
   bool boundsDeltaCodelength() const override { return false; }
@@ -101,7 +101,7 @@ private:
   // plogp of both parts of a pair
   double plogpOfPair(double sum, double difference) const;
 
-  double plogpOfFlow(const FlowData& node) const;
+  double plogpOfFlow(const InfoNode& node) const;
 
   ModuleTerms calcTerms(double enterFlow, double enterDifference, double flow, double flowDifference) const;
   ModuleTerms calcTerms(const FlowData& module) const;

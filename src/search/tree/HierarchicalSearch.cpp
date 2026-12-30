@@ -38,7 +38,7 @@ namespace {
 
     void reserve(unsigned int numLeafs) { m_nodeIds.reserve(numLeafs); }
 
-    void add(const InfoNode& leaf, const Path& path)
+    void add(const ResultNode& leaf, const Path& path)
     {
       if (m_modules.empty() || m_lastParent != leaf.parent())
         m_modules.push_back({ path, static_cast<unsigned int>(m_nodeIds.size()) });
@@ -99,7 +99,7 @@ namespace {
         const InfoNode& found = *copies[i]->parent();
         InfoNode*& newModule = newModules[&found];
         if (newModule == nullptr) {
-          newModule = &module.addChild(search.tree().moduleTree().makeNode(found.data));
+          newModule = &module.addChild(search.tree().moduleTree().makeModule(found.flowData()));
           newModule->copyObjectiveData(found);
           newModule->index = static_cast<unsigned int>(newModules.size() - 1);
         }
@@ -137,8 +137,7 @@ namespace {
     PartitionTree& tree = search.tree();
     Console::detail(1, "continuing from a tree with {} levels", tree.maxTreeDepth());
     // There was no coarse-tuning, so no leaf node has a sub-module
-    for (InfoNode* leafNode : tree.leafNodes())
-      leafNode->subModule = InfoNode::noSubModule;
+    tree.moduleTree().setSubModules({});
 
     if (config.fastHierarchicalSolution == 0) {
       Console::detail(1, "removing sub modules");
@@ -252,7 +251,7 @@ void hierarchicalPartition(PartitionSearch& search)
   const double superLevelCodelength = tree.getHierarchicalCodelength();
   if (config.fastHierarchicalSolution == 0) {
     superLevelTree.reserve(tree.numLeafNodes());
-    for (InfomapLeafIterator it(&tree.root(), 1); !it.isEnd(); ++it)
+    for (InfomapLeafIterator it(tree.moduleTree(), 1); !it.isEnd(); ++it)
       superLevelTree.add(*it, it.path());
     tree.removeSubModules();
     tree.scoreTree();

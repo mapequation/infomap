@@ -74,7 +74,7 @@ namespace {
     std::vector<Leaf> leaves;
     leaves.reserve(result.tree().leafNodes().size());
     if (physicalLevel) {
-      for (InfomapIteratorPhysical it(&result.root(), 1); !it.isEnd(); ++it) {
+      for (InfomapIteratorPhysical it(result.tree(), 1); !it.isEnd(); ++it) {
         if (!it->isLeaf())
           continue;
         for (auto stateId : it->stateNodes())
@@ -82,7 +82,7 @@ namespace {
       }
       return leaves;
     }
-    for (InfomapIterator it(&result.root(), 1); !it.isEnd(); ++it) {
+    for (InfomapIterator it(result.tree(), 1); !it.isEnd(); ++it) {
       if (it->isLeaf())
         leaves.push_back({ it->stateId, it->parent(), it.childIndex() });
     }
@@ -203,11 +203,11 @@ OutputModuleLinks aggregateModuleLinks(const PartitionResult& result, bool physi
   };
 
   VirtualLeafEdges::Scratch edgeScratch;
-  const auto& leafNodes = result.tree().leafNodes();
-  for (InfoNode* leaf : leafNodes) {
-    const auto& sourceLeaf = leafPositions.at(leaf->stateId);
+  const LeafIds& leafIds = result.tree().leafIds();
+  for (InfoNode* leaf : result.tree().leafNodes()) {
+    const auto& sourceLeaf = leafPositions.at(leafIds.stateId(leaf->number));
     for (auto& link : result.tree().outEdges(*leaf, edgeScratch)) {
-      addLink(sourceLeaf, leafPositions.at(leafNodes[link.neighbour]->stateId), link.flow());
+      addLink(sourceLeaf, leafPositions.at(leafIds.stateId(link.neighbour)), link.flow());
     }
   }
 

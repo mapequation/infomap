@@ -106,7 +106,7 @@ std::vector<InfoNode*> OptimizerFor<Objective>::putModulesAboveNodes(std::vector
   for (NodePtr& node : nodes) {
     InfoNode*& module = modules[node->index];
     if (module == nullptr) {
-      module = &node->parent()->addChild(m_tree.moduleTree().makeNode(m_moduleFlowData[node->index]));
+      module = &node->parent()->addChild(m_tree.moduleTree().makeModule(m_moduleFlowData[node->index]));
       module->index = node->index;
     }
     module->addChild(std::move(node));

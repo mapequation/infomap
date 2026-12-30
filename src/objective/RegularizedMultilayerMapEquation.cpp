@@ -31,7 +31,7 @@ void RegularizedMultilayerMapEquation::initPartitionLayerTeleFlowData(std::vecto
 
   for (auto& n : nodes) {
     InfoNode& node = *n;
-    addLayerTeleFlow(node.index, node.layerTeleFlowData());
+    addLayerTeleFlow(node.index, tree().extras(node).layerTeleFlowData);
   }
 }
 
@@ -48,7 +48,7 @@ void RegularizedMultilayerMapEquation::addTeleportationFlow(InfoNode& current, c
 
   auto& oldModuleLayerFlowData = m_moduleLayerTeleFlowData[oldModuleDelta.module];
 
-  for (const auto& nodeLayerFlow : current.layerTeleFlowData()) {
+  for (const auto& nodeLayerFlow : tree().extras(current).layerTeleFlowData) {
     auto itModuleLayer = oldModuleLayerFlowData.find(nodeLayerFlow.layerId);
     if (itModuleLayer != oldModuleLayerFlowData.end()) {
       const auto& moduleLayerFlow = itModuleLayer->second;
@@ -59,7 +59,7 @@ void RegularizedMultilayerMapEquation::addTeleportationFlow(InfoNode& current, c
 
   auto& newModuleLayerFlowData = m_moduleLayerTeleFlowData[newModuleDelta.module];
 
-  for (const auto& nodeLayerFlow : current.layerTeleFlowData()) {
+  for (const auto& nodeLayerFlow : tree().extras(current).layerTeleFlowData) {
     auto itModuleLayer = newModuleLayerFlowData.find(nodeLayerFlow.layerId);
     if (itModuleLayer != newModuleLayerFlowData.end()) {
       const auto& moduleLayerFlow = itModuleLayer->second;
@@ -82,7 +82,7 @@ void RegularizedMultilayerMapEquation::addTeleportationFlow(InfoNode& current, c
       auto& oldModuleLayerFlowData = m_moduleLayerTeleFlowData[moduleIndex];
 
       // A single node here can be multiple nodes moving (coarse-tune), so need to check all layers
-      for (const auto& nodeLayerFlow : current.layerTeleFlowData()) {
+      for (const auto& nodeLayerFlow : tree().extras(current).layerTeleFlowData) {
         auto itModuleLayer = oldModuleLayerFlowData.find(nodeLayerFlow.layerId);
         if (itModuleLayer != oldModuleLayerFlowData.end()) {
           const auto& moduleLayerFlow = itModuleLayer->second;
@@ -93,7 +93,7 @@ void RegularizedMultilayerMapEquation::addTeleportationFlow(InfoNode& current, c
     } else {
       auto& newModuleLayerFlowData = m_moduleLayerTeleFlowData[moduleIndex];
 
-      for (const auto& nodeLayerFlow : current.layerTeleFlowData()) {
+      for (const auto& nodeLayerFlow : tree().extras(current).layerTeleFlowData) {
         auto itModuleLayer = newModuleLayerFlowData.find(nodeLayerFlow.layerId);
         if (itModuleLayer != newModuleLayerFlowData.end()) {
           const auto& moduleLayerFlow = itModuleLayer->second;
@@ -118,8 +118,8 @@ void RegularizedMultilayerMapEquation::updateCodelengthOnMovingNode(InfoNode& cu
 {
   Base::updateCodelengthOnMovingNode(current, oldModuleDelta, newModuleDelta, moduleFlowData, moduleMembers);
 
-  removeLayerTeleFlow(oldModuleDelta.module, current.layerTeleFlowData());
-  addLayerTeleFlow(newModuleDelta.module, current.layerTeleFlowData());
+  removeLayerTeleFlow(oldModuleDelta.module, tree().extras(current).layerTeleFlowData);
+  addLayerTeleFlow(newModuleDelta.module, tree().extras(current).layerTeleFlowData);
 }
 
 void RegularizedMultilayerMapEquation::addLayerTeleFlow(unsigned int moduleIndex, const std::vector<LayerTeleFlowData>& layerTeleFlowData)

@@ -39,8 +39,9 @@ namespace {
   // engine has a class for each objective, with only the terms of that class. It uses the meta data
   // alone when the network has state nodes too, for example. So the two engines score a partition
   // differently with some combinations of options.
-  void addCorrections(ColumnarProblem& problem, const Config& config, const std::vector<InfoNode*>& leafNodes, double entropyBiasSampleSize)
+  void addCorrections(ColumnarProblem& problem, const Config& config, const PartitionTree& tree, double entropyBiasSampleSize)
   {
+    const std::vector<InfoNode*>& leafNodes = tree.leafNodes();
     const auto flowOf = [](const InfoNode& leaf) { return leaf.data.flow; };
     if (config.entropyBiasCorrection)
       problem.addCorrection(std::make_unique<EntropyBiasCorrection>(config.entropyBiasCorrectionMultiplier, entropyBiasSampleSize));
@@ -48,14 +49,17 @@ namespace {
       problem.addCorrection(std::make_unique<PreferredModulesCorrection>(static_cast<int>(config.preferredNumberOfModules)));
     if (config.haveMetaData()) {
       // Only the first category of each node is used
-      std::vector<int> category = valueOfEach(leafNodes, [](const InfoNode& leaf) { return leaf.metaData().empty() ? 0 : static_cast<int>(leaf.metaData()[0]); });
+      std::vector<int> category = valueOfEach(leafNodes, [&](const InfoNode& leaf) {
+        const auto& metaData = tree.moduleTree().extras(leaf).metaData;
+        return metaData.empty() ? 0 : metaData[0];
+      });
       std::vector<double> weight = config.unweightedMetaData
           ? std::vector<double>(leafNodes.size(), 1.0 / static_cast<double>(leafNodes.size()))
           : valueOfEach(leafNodes, flowOf);
       problem.addCorrection(std::make_unique<MetaCorrection>(std::move(category), std::move(weight), config.metaDataRate));
     }
     if (config.haveMemory()) {
-      std::vector<int> physicalNode = valueOfEach(leafNodes, [](const InfoNode& leaf) { return static_cast<int>(leaf.physicalId); });
+      std::vector<int> physicalNode = valueOfEach(leafNodes, [&](const InfoNode& leaf) { return static_cast<int>(tree.leafIds().physicalId(leaf.number)); });
       problem.addCorrection(std::make_unique<MemCorrection>(std::move(physicalNode), valueOfEach(leafNodes, flowOf)));
     }
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
@@ -78,12 +82,12 @@ ColumnarProblem makeColumnarProblem(PartitionSearch& search, const ColumnarInput
     if (!search.tree().haveHardPartition())
       return ColumnarProblem::withBorrowedLeaves(*input.leaves, flowModelOf(*input.leaves), seed, std::move(run));
     // The leaf nodes are the modules that are kept together
-    ColumnarLevel leaves = makeColumnarLeafLevel(search.tree().leafNodes());
+    ColumnarLevel leaves = makeColumnarLeafLevel(search.tree().moduleTree());
     const ColumnarBoundaryFlow flow = flowModelOf(leaves);
     return ColumnarProblem(std::move(leaves), flow, seed, std::move(run));
   };
   ColumnarProblem problem = makeProblem({ [&search] { search.pollInterrupt(); }, config.innerParallelization, [&search](unsigned int threads) { search.recordTeamSize(threads); } });
-  addCorrections(problem, config, search.tree().leafNodes(), input.entropyBiasSampleSize);
+  addCorrections(problem, config, search.tree(), input.entropyBiasSampleSize);
   return problem;
 }
 

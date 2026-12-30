@@ -358,10 +358,11 @@ TEST_CASE("Search above the first pass: finds sparse groups in a multilayer netw
 
   // The module of each node in each layer
   std::map<unsigned int, std::map<unsigned int, unsigned int>> layerModules;
+  const infomap::LeafIds& ids = im.search().tree().leafIds();
   unsigned int moduleIndex = 0;
   for (auto& module : im.root()) {
     for (auto& leaf : module)
-      layerModules[leaf.layerId][leaf.physicalId] = moduleIndex;
+      layerModules[ids.layerId(leaf.number)][ids.physicalId(leaf.number)] = moduleIndex;
     ++moduleIndex;
   }
   REQUIRE(layerModules.size() == 2);

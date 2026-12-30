@@ -20,7 +20,7 @@
 
 namespace infomap {
 
-class InfoNode;
+class ResultNode;
 
 enum class OutputLeafPolicy : std::uint8_t {
   //! Honour --hide-bipartite-nodes.
@@ -30,7 +30,7 @@ enum class OutputLeafPolicy : std::uint8_t {
 };
 
 struct OutputLeafRow {
-  const InfoNode& node;
+  const ResultNode& node;
   std::vector<unsigned int> path;
   unsigned int moduleId = 0;
   double modularCentrality = 0.0;
@@ -42,7 +42,7 @@ struct OutputLeafRow {
 };
 
 struct OutputTreeRow {
-  const InfoNode& node;
+  const ResultNode& node;
   unsigned int depth = 0;
   unsigned int stateId = 0;
   unsigned int physicalId = 0;
@@ -84,12 +84,12 @@ public:
   OutputModuleLinks moduleLinks() const { return aggregateModuleLinks(m_result, isHigherOrderPhysicalLevel()); }
 
 private:
-  bool shouldIncludeLeaf(const InfoNode& node, OutputLeafPolicy filter) const;
-  OutputLeafRow leafRow(const InfoNode& node,
+  bool shouldIncludeLeaf(const ResultNode& node, OutputLeafPolicy filter) const;
+  OutputLeafRow leafRow(const ResultNode& node,
                         const std::vector<unsigned int>& path,
                         unsigned int moduleId,
                         double modularCentrality) const;
-  std::string nodeName(const InfoNode& node) const;
+  std::string nodeName(const ResultNode& node) const;
 
   PartitionResult m_result;
   bool m_states = false;

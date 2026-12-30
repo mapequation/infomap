@@ -688,7 +688,7 @@ TEST_CASE("Recorded teleportation does not take a node with only a self-link for
 
     double sumTeleportFlow = 0.0;
     for (const auto* leaf : im.leafNodes())
-      sumTeleportFlow += leaf->data.teleportFlow;
+      sumTeleportFlow += im.search().tree().moduleTree().teleportFlow(*leaf).teleportFlow;
     if (selfLink) {
       CHECK(sumTeleportFlow == doctest::Approx(0.15).epsilon(1e-12));
       checkApproxCodelength(im.codelength(), 2.033045821, 1e-9);

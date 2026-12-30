@@ -95,7 +95,7 @@ namespace {
           : data.exitFlow < -tolerance * m_rateScale                                                                   ? "exit flow"
                                                                                                                        : nullptr;
       if (negative != nullptr) {
-        const auto where = node.isLeaf() ? fmt::format(FMT_STRING("node {}"), node.stateId) : fmt::format(FMT_STRING("a module at depth {} with {} children"), depth, node.childDegree());
+        const auto where = node.isLeaf() ? fmt::format(FMT_STRING("node {}"), m_tree.leafIds().stateId(node.number)) : fmt::format(FMT_STRING("a module at depth {} with {} children"), depth, node.childDegree());
         fail(fmt::format(FMT_STRING("Negative {} on {}: flow {:g}, enter flow {:g}, exit flow {:g}"), negative, where, data.flow, data.enterFlow, data.exitFlow));
       }
       if (m_undirectedBalance && std::abs(data.enterFlow - data.exitFlow) > rateTolerance(data.enterFlow, data.exitFlow))

@@ -48,8 +48,8 @@ std::unique_ptr<PartitionSearch> PartitionSearch::makeSubSearch(Config config) c
   ObjectiveParameters parameters = search->m_tree.objective().parameters();
   parameters.preferredNumModules = search->m_config.preferredNumberOfModules;
   search->m_tree.objective().setParameters(parameters);
-  // Its network is built from the edges of the nodes of this search
-  search->m_tree.readEdgesOf(m_tree);
+  // Its network is built from the nodes of this search
+  search->m_tree.readNodesOf(m_tree);
   return search;
 }
 

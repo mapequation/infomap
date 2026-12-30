@@ -1321,8 +1321,8 @@ TEST_CASE("A zero intra-layer prior records no teleport flow at all [fast][core]
     im.run();
 
     LayerTeleportUse use;
-    for (auto it = im.iterLeafNodes(); !it.isEnd(); ++it) {
-      const auto& layerFlows = (*it).layerTeleFlowData();
+    for (const infomap::InfoNode* leaf : im.leafNodes()) {
+      const auto& layerFlows = im.search().tree().moduleTree().extras(*leaf).layerTeleFlowData;
       if (!layerFlows.empty()) {
         ++use.nodesCarryingData;
       }
@@ -1580,9 +1580,9 @@ TEST_CASE("Inner parallelization with meta data falls back to stable serial opti
   CHECK(im.codelength() > 0.0);
   CHECK(im.codelength() >= im.getIndexCodelength());
   CHECK(im.getMetaCodelength() >= 0.0);
-  for (auto* leaf : im.leafNodes()) {
-    CHECK_FALSE(leaf->metaData().empty());
-    CHECK(leaf->metaData()[0] != -1);
+  for (auto it = im.iterLeafNodes(); !it.isEnd(); ++it) {
+    REQUIRE_FALSE(it->metaData().empty());
+    CHECK(it->metaData()[0] != -1);
   }
 }
 
@@ -1802,7 +1802,7 @@ MultilayerFlowResult multilayerFlow(const std::string& flags, const std::vector<
   MultilayerFlowResult result;
   for (auto it = im.iterLeafNodes(); !it.isEnd(); ++it) {
     result.stateFlows[{ it->layerId, it->physicalId }] = it->data;
-    result.dangling[{ it->layerId, it->physicalId }] = it->dangling;
+    result.dangling[{ it->layerId, it->physicalId }] = im.network().isDangling(it->treeNode().number);
   }
   for (const auto& node : im.network().nodes()) {
     result.networkFlows[node.first] = { { node.second.flow, node.second.enterFlow, node.second.exitFlow } };
@@ -2127,13 +2127,14 @@ void checkLeafEdgesAreThoseOfTheListedLinks(InfomapWrapper& im)
   REQUIRE(im.search().tree().haveVirtualLeafEdges());
 
   const auto& leaves = im.leafNodes();
+  const infomap::LeafIds& ids = im.search().tree().leafIds();
   std::vector<std::vector<LeafEdge>> outLinks(leaves.size());
   std::vector<std::vector<LeafEdge>> inLinks(leaves.size());
   im.network().forEachLink([&](unsigned int source, unsigned int target, double, double flow) {
     if (source == target)
       return;
-    outLinks[source].push_back({ leaves[target]->stateId, flow * im.getConfig().markovTime });
-    inLinks[target].push_back({ leaves[source]->stateId, flow * im.getConfig().markovTime });
+    outLinks[source].push_back({ ids.stateId(target), flow * im.getConfig().markovTime });
+    inLinks[target].push_back({ ids.stateId(source), flow * im.getConfig().markovTime });
   });
 
   infomap::PartitionTree::EdgeScratch scratch;
@@ -2147,13 +2148,13 @@ void checkLeafEdgesAreThoseOfTheListedLinks(InfomapWrapper& im)
 
     std::vector<LeafEdge> outEdges;
     for (const infomap::InfoEdge& edge : im.search().tree().outEdges(leaf, scratch))
-      outEdges.push_back({ leaves[edge.neighbour]->stateId, edge.flow() });
+      outEdges.push_back({ ids.stateId(edge.neighbour), edge.flow() });
     CHECK(outEdges == outLinks[i]);
     CHECK(im.search().tree().outDegree(leaf) == outLinks[i].size());
 
     std::vector<LeafEdge> inEdges;
     for (const infomap::InfoEdge& edge : im.search().tree().inEdges(leaf, scratch))
-      inEdges.push_back({ leaves[edge.neighbour]->stateId, edge.flow() });
+      inEdges.push_back({ ids.stateId(edge.neighbour), edge.flow() });
     CHECK(inEdges == inLinks[i]);
     CHECK(im.search().tree().inDegree(leaf) == inLinks[i].size());
     numEdges += outEdges.size();
@@ -2211,10 +2212,11 @@ TEST_CASE("The edges of a leaf node within its layer are its edges to and from t
 
     const auto& leaves = im.leafNodes();
     const infomap::VirtualLeafEdges edges(im.network().sharedImplicitLinks(), leaves, 1.0);
+    const infomap::LeafIds& ids = im.search().tree().leafIds();
     const auto stateLayer = [&](unsigned int stateId) {
       for (const infomap::InfoNode* leaf : leaves) {
-        if (leaf->stateId == stateId)
-          return leaf->layerId;
+        if (ids.stateId(leaf->number) == stateId)
+          return ids.layerId(leaf->number);
       }
       FAIL("No leaf node has state id " << stateId);
       return 0u;
@@ -2224,20 +2226,20 @@ TEST_CASE("The edges of a leaf node within its layer are its edges to and from t
     std::size_t numEdges = 0;
     std::size_t numEdgesWithinLayers = 0;
     for (infomap::InfoNode* leaf : leaves) {
-      CAPTURE(leaf->stateId);
+      CAPTURE(leaf->number);
       for (const bool out : { true, false }) {
         CAPTURE(out);
         const auto collect = [&](Scope scope) {
           std::vector<LeafEdge> collected;
           for (const infomap::InfoEdge& edge : out ? edges.outEdges(*leaf, scratch, scope) : edges.inEdges(*leaf, scratch, scope))
-            collected.push_back({ leaves[edge.neighbour]->stateId, edge.flow() });
+            collected.push_back({ ids.stateId(edge.neighbour), edge.flow() });
           return collected;
         };
         const auto all = collect(Scope::All);
         const auto withinLayer = collect(Scope::WithinLayer);
         std::vector<LeafEdge> expected;
         for (const LeafEdge& edge : all) {
-          if (stateLayer(edge.node) == leaf->layerId)
+          if (stateLayer(edge.node) == ids.layerId(leaf->number))
             expected.push_back(edge);
         }
         CHECK(withinLayer == expected);

@@ -11,6 +11,8 @@
 #include "LevelDissolution.h"
 #include "../../core/ColumnarStack.h"
 #include "../../core/InfoNode.h"
+#include "../PartitionInput.h"
+#include "../PartitionTree.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -27,15 +29,15 @@ namespace {
   bool isInModule(const InfoNode* node) { return node != nullptr && !node->isRoot(); }
 
   template <typename Function>
-  NodePaths pathOfEach(const std::vector<InfoNode*>& leafNodes, Function modulesFromLowest)
+  NodePaths pathOfEach(const PartitionTree& tree, Function modulesFromLowest)
   {
     NodePaths paths;
-    paths.reserve(leafNodes.size());
+    paths.reserve(tree.numLeafNodes());
     std::vector<unsigned int> modules;
-    for (std::size_t leaf = 0; leaf < leafNodes.size(); ++leaf) {
+    for (unsigned int leaf = 0; leaf < tree.numLeafNodes(); ++leaf) {
       modules.assign(1, leafPlace);
       modulesFromLowest(static_cast<int>(leaf), modules);
-      paths.emplace_back(leafNodes[leaf]->stateId, std::vector<unsigned int>(modules.rbegin(), modules.rend()));
+      paths.emplace_back(tree.leafIds().stateId(leaf), std::vector<unsigned int>(modules.rbegin(), modules.rend()));
     }
     return paths;
   }
@@ -57,15 +59,12 @@ ModulePaths modulePathsOf(const std::vector<InfoNode*>& leafNodes)
   return paths;
 }
 
-ModulePaths modulePathsOf(const NodePaths& tree, const std::vector<InfoNode*>& leafNodes)
+ModulePaths modulePathsOf(const NodePaths& nodePaths, const PartitionTree& tree)
 {
-  std::unordered_map<unsigned int, std::size_t> leafOfState;
-  leafOfState.reserve(leafNodes.size());
-  for (std::size_t leaf = 0; leaf < leafNodes.size(); ++leaf)
-    leafOfState.emplace(leafNodes[leaf]->stateId, leaf);
+  const auto leafOfState = leafIndexByStateId(tree);
 
-  ModulePaths paths(leafNodes.size());
-  for (const auto& node : tree) {
+  ModulePaths paths(tree.numLeafNodes());
+  for (const auto& node : nodePaths) {
     const auto leaf = leafOfState.find(node.first);
     if (leaf == leafOfState.end() || node.second.size() < 2)
       return {};
@@ -75,11 +74,11 @@ ModulePaths modulePathsOf(const NodePaths& tree, const std::vector<InfoNode*>& l
   return isAnyMissing ? ModulePaths() : paths;
 }
 
-NodePaths nodePathsOf(const ColumnarStack& stack, const std::vector<InfoNode*>& leafNodes)
+NodePaths nodePathsOf(const ColumnarStack& stack, const PartitionTree& tree)
 {
   if (!stack.hasModules())
     return {};
-  return pathOfEach(leafNodes, [&](int leaf, std::vector<unsigned int>& modules) {
+  return pathOfEach(tree, [&](int leaf, std::vector<unsigned int>& modules) {
     int unit = leaf;
     for (int level = 0; level < stack.topLevel(); ++level) {
       unit = stack.parent(level, unit);
@@ -88,9 +87,9 @@ NodePaths nodePathsOf(const ColumnarStack& stack, const std::vector<InfoNode*>& 
   });
 }
 
-NodePaths nodePathsOf(const ColumnarStack& stack, const LevelDissolution& dissolution, const std::vector<InfoNode*>& leafNodes)
+NodePaths nodePathsOf(const ColumnarStack& stack, const LevelDissolution& dissolution, const PartitionTree& tree)
 {
-  return pathOfEach(leafNodes, [&](int leaf, std::vector<unsigned int>& modules) {
+  return pathOfEach(tree, [&](int leaf, std::vector<unsigned int>& modules) {
     for (int node = dissolution.nodeOf(1, stack.leafModule(leaf)); node != 0; node = dissolution.parentOf(node))
       modules.push_back(static_cast<unsigned int>(node));
   });

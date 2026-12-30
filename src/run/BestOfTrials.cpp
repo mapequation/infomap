@@ -49,7 +49,7 @@ NodePaths leafPaths(PartitionTree& partition)
 {
   NodePaths paths;
   paths.reserve(partition.numLeafNodes());
-  for (InfomapLeafIterator it(&partition.root(), 1); !it.isEnd(); ++it)
+  for (InfomapLeafIterator it(partition.moduleTree(), 1); !it.isEnd(); ++it)
     paths.emplace_back(it->stateId, it.path());
   return paths;
 }

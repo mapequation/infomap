@@ -39,7 +39,7 @@ ResolvedPartition resolvePartition(const PartitionTree& tree, const PartitionRow
  * physical node is expanded to its state nodes.
  * @param numNodesNotInNetwork set to the number of physical ids without a state node
  */
-NodePaths normalizeTreePaths(const std::vector<InfoNode*>& leafNodes, const TreePaths& tree, unsigned int& numNodesNotInNetwork);
+NodePaths normalizeTreePaths(const PartitionTree& partition, const TreePaths& tree, unsigned int& numNodesNotInNetwork);
 
 // The place of each leaf node in PartitionTree::leafNodes(), by its state id
 std::unordered_map<unsigned int, unsigned int> leafIndexByStateId(const PartitionTree& tree);
