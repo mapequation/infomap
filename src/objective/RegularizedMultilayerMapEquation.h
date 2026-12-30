@@ -10,6 +10,7 @@
 #ifndef REGULARIZED_MULTILAYER_MAPEQUATION_H_
 #define REGULARIZED_MULTILAYER_MAPEQUATION_H_
 
+#include "MapEquation.h"
 #include "MemMapEquation.h"
 
 #include <map>
@@ -18,26 +19,27 @@
 namespace infomap {
 
 /**
- * The map equation for state networks with teleportation within each layer.
+ * A map equation with teleportation within each layer of a multilayer network.
  *
- * Physical nodes are coded as in MemMapEquation. This class keeps the teleportation flow of
- * each module in each layer, and adds what it brings to the enter and exit flow of a move.
+ * What the codewords are is up to Base. This class keeps the teleportation flow of each module in
+ * each layer, and adds what it brings to the enter and exit flow of a move.
  */
-class RegularizedMultilayerMapEquation final : public MemMapEquation {
-  using Base = MemMapEquation;
-
+template <typename Base, typename Delta>
+class RegularizedMultilayerMapEquation final : public Base {
 public:
+  using DeltaFlowDataType = Delta;
+
   void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
 
   // The layer teleportation of the modules is only set up for nodes alone in their modules
   bool startsFromModules() const override { return false; }
 
-  void addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, MemDeltaFlow& oldModuleDelta, MemDeltaFlow& newModuleDelta) override;
-  void addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, VectorMap<MemDeltaFlow>& moduleDeltaFlow) override;
+  void addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, Delta& oldModuleDelta, Delta& newModuleDelta) override;
+  void addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, VectorMap<Delta>& moduleDeltaFlow) override;
 
   void updateCodelengthOnMovingNode(InfoNode& current,
-                                    MemDeltaFlow& oldModuleDelta,
-                                    MemDeltaFlow& newModuleDelta,
+                                    Delta& oldModuleDelta,
+                                    Delta& newModuleDelta,
                                     std::vector<ModuleFlowData>& moduleFlowData,
                                     std::vector<unsigned int>& moduleMembers) override;
 
@@ -53,6 +55,15 @@ private:
 
   std::vector<LayerTeleFlowMap> m_moduleLayerTeleFlowData; // vector[moduleID] map<layerID, layer teleport flow>
 };
+
+// For state nodes, where those of a physical node that are in the same module share a codeword
+using RegularizedMultilayerMemMapEquation = RegularizedMultilayerMapEquation<MemMapEquation, MemDeltaFlow>;
+
+// For modules, which have a codeword each
+using RegularizedMultilayerSuperMapEquation = RegularizedMultilayerMapEquation<MapEquation<>, DeltaFlow>;
+
+extern template class RegularizedMultilayerMapEquation<MemMapEquation, MemDeltaFlow>;
+extern template class RegularizedMultilayerMapEquation<MapEquation<>, DeltaFlow>;
 
 } // namespace infomap
 
