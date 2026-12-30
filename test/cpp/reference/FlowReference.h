@@ -32,6 +32,7 @@
  * - Teleportation: Lambiotte & Rosvall, PRE 85, 056107 (2012)
  * - Regularized: Smiljanic, Blocker, Edler & Rosvall, J. Complex Netw. 9, cnab044 (2021)
  * - Relaxation between layers: De Domenico, Lancichinetti, Arenas & Rosvall, PRX 5, 011027 (2015)
+ * - Relaxation to similar layers: Aslak, Rosvall & Lehmann, PRE 97, 062312 (2018)
  * - Markov time: Kheirkhahzadeh, Lancichinetti & Rosvall, PRE 93, 032309 (2016)
  * What is not in them is a choice of Infomap's, and is said where it is used.
  */
@@ -375,35 +376,97 @@ namespace reference {
     unsigned int layer;
   };
 
+  struct Relaxation {
+    double rate = 0.15;
+    int limit = -1; // To layers at most this far away, if not negative
+  };
+
   /**
    * The walk between the state nodes of a network with links within its layers only.
    *
-   * With the relax rate, it goes on along the links that its physical node has in any layer, its own
-   * too. Otherwise it follows those in its own layer. A state node without out-links in its own layer
-   * always relaxes. A physical node has no state node in a layer without links to or from it.
+   * With the relax rate, it goes on along the links that its physical node has in any layer that the
+   * limits allow, its own too. Otherwise it follows those in its own layer. A state node without
+   * out-links in its own layer always relaxes. A physical node has no state node in a layer without
+   * links to or from it.
    */
-  inline Matrix relaxedSteps(const Matrix& withinLayers, const std::vector<StateNode>& nodes, double relaxRate)
+  inline Matrix relaxedSteps(const Matrix& withinLayers, const std::vector<StateNode>& nodes, const Relaxation& relaxation)
   {
     const std::size_t n = nodes.size();
     Matrix steps(n);
+    const auto isWithinReach = [&](std::size_t a, std::size_t b) {
+      const int distance = std::abs(static_cast<int>(nodes[a].layer) - static_cast<int>(nodes[b].layer));
+      return nodes[a].physicalId == nodes[b].physicalId && (relaxation.limit < 0 || distance <= relaxation.limit);
+    };
     for (std::size_t a = 0; a < n; ++a) {
       const double sumWithinLayer = withinLayers.rowSum(a);
       const bool isInLayer = sumWithinLayer > 0.0 || withinLayers.columnSum(a) > 0.0;
-      double sumInAllLayers = 0.0;
+      double sumWithinReach = 0.0;
       for (std::size_t other = 0; other < n; ++other) {
-        if (nodes[a].physicalId == nodes[other].physicalId)
-          sumInAllLayers += withinLayers.rowSum(other);
+        if (isWithinReach(a, other))
+          sumWithinReach += withinLayers.rowSum(other);
       }
-      if (!isInLayer || sumInAllLayers == 0.0)
+      if (!isInLayer || sumWithinReach == 0.0)
         continue;
-      const double rate = sumWithinLayer > 0.0 ? relaxRate : 1.0;
+      const double rate = sumWithinLayer > 0.0 ? relaxation.rate : 1.0;
       for (std::size_t b = 0; b < n; ++b) {
         if (sumWithinLayer > 0.0)
           steps(a, b) += (1 - rate) * withinLayers(a, b) / sumWithinLayer;
         for (std::size_t other = 0; other < n; ++other) {
-          if (nodes[a].physicalId == nodes[other].physicalId)
-            steps(a, b) += rate * withinLayers(other, b) / sumInAllLayers;
+          if (isWithinReach(a, other))
+            steps(a, b) += rate * withinLayers(other, b) / sumWithinReach;
         }
+      }
+    }
+    return steps;
+  }
+
+  /**
+   * The same if the walk relaxes to the layers in proportion to how similar the steps from its
+   * physical node are there, its own layer too: one minus the Jensen-Shannon divergence of the two
+   * distributions of steps. It then goes on along a link in that layer.
+   */
+  inline Matrix similarityRelaxedSteps(const Matrix& withinLayers, const std::vector<StateNode>& nodes, const Relaxation& relaxation)
+  {
+    const std::size_t n = nodes.size();
+    const Matrix alongLinks = stepProbabilities(withinLayers);
+    std::map<std::pair<unsigned int, unsigned int>, std::size_t> numbers;
+    for (std::size_t a = 0; a < n; ++a)
+      numbers[{ nodes[a].layer, nodes[a].physicalId }] = a;
+
+    // The probability to step from a state node to a physical node
+    const auto probability = [&](std::size_t from, unsigned int physicalId) {
+      const auto to = numbers.find({ nodes[from].layer, physicalId });
+      return to == numbers.end() ? 0.0 : alongLinks(from, to->second);
+    };
+    const auto similarity = [&](std::size_t a, std::size_t b) {
+      double divergence = 0.0;
+      std::map<unsigned int, bool> targets;
+      for (const StateNode& node : nodes)
+        targets[node.physicalId] = true;
+      for (const auto& target : targets) {
+        const double p = probability(a, target.first);
+        const double q = probability(b, target.first);
+        divergence += p > 0.0 ? 0.5 * p * std::log2(2 * p / (p + q)) : 0.0;
+        divergence += q > 0.0 ? 0.5 * q * std::log2(2 * q / (p + q)) : 0.0;
+      }
+      return 1 - divergence;
+    };
+
+    Matrix steps(n);
+    for (std::size_t a = 0; a < n; ++a) {
+      if (alongLinks.rowSum(a) == 0.0)
+        continue;
+      Vector similarities(n, 0.0);
+      for (std::size_t other = 0; other < n; ++other) {
+        const int distance = std::abs(static_cast<int>(nodes[a].layer) - static_cast<int>(nodes[other].layer));
+        if (nodes[a].physicalId == nodes[other].physicalId && (relaxation.limit < 0 || distance <= relaxation.limit) && alongLinks.rowSum(other) > 0.0)
+          similarities[other] = similarity(a, other);
+      }
+      const double sum = sumOf(similarities);
+      for (std::size_t b = 0; b < n; ++b) {
+        steps(a, b) = (1 - relaxation.rate) * alongLinks(a, b);
+        for (std::size_t other = 0; other < n; ++other)
+          steps(a, b) += relaxation.rate * similarities[other] / sum * alongLinks(other, b);
       }
     }
     return steps;

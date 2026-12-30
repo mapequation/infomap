@@ -31,6 +31,7 @@ namespace test {
     using reference::MarkovTime;
     using reference::Matrix;
     using reference::Prior;
+    using reference::Relaxation;
     using reference::StateNode;
     using reference::Teleportation;
     using reference::Vector;
@@ -130,39 +131,12 @@ namespace test {
 
     Input multilayerNetwork(Dice& dice) { return multilayerNetwork(dice, true); }
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
-    // With links whose mean weight is one, with directions and without
-    Input multilayerNetworkOfUnitWeights(Dice& dice)
-    {
-      Input input = multilayerNetwork(dice, false);
-      const std::vector<Link> links = input.links;
-      input.links.clear();
-      std::map<std::pair<unsigned int, unsigned int>, double> weights;
-      for (const Link& link : links)
-        weights[std::minmax(link.from, link.to)] += link.weight;
-      double sum = 0.0;
-      for (const auto& weight : weights)
-        sum += weight.second;
-      for (const auto& weight : weights)
-        input.links.push_back({ weight.first.first, weight.first.second, weight.second * static_cast<double>(weights.size()) / sum });
-      return input;
-    }
+    Input multilayerNetworkWithoutSelfLinks(Dice& dice) { return multilayerNetwork(dice, false); }
 #endif
-
-    // The same, with a way around each layer, but for the nodes there without out-links
-    Input connectedMultilayerNetwork(Dice& dice)
-    {
-      Input input = multilayerNetwork(dice);
-      const std::vector<std::vector<unsigned int>> ways = { { 0, 1, 2, 3, 4, 6, 7, 8, 9 }, { 10, 11, 12, 13, 14, 15, 16 }, { 24, 25, 26, 27, 29 } };
-      for (const auto& way : ways) {
-        for (std::size_t i = 0; i < way.size(); ++i)
-          input.links.push_back({ way[i], way[(i + 1) % way.size()], dice.weight() });
-      }
-      return input;
-    }
 
     Input multilayerNetworkWithInterLinks(Dice& dice)
     {
-      Input input = connectedMultilayerNetwork(dice);
+      Input input = multilayerNetwork(dice);
       for (unsigned int i = 4; i < 7; ++i) {
         input.interLinks.push_back({ i, 10 + i, dice.weight() });
         input.interLinks.push_back({ 10 + i, i, dice.weight() });
@@ -400,43 +374,47 @@ namespace test {
     }
   }
 
-  // Without teleportation, as the paper lets it land by the weight of the links in each layer, and
-  // Infomap lets it land on all state nodes alike. So the walk has to reach all of them by itself.
   TEST_CASE("Flow oracle: multilayer networks [fast][core][flow][oracle]")
   {
-    const std::vector<std::pair<std::string, double>> relaxRates = {
-      { "", 0.15 },
-      { "--multilayer-relax-rate 0.7", 0.7 },
-      { "--multilayer-relax-rate 1", 1.0 },
+    const std::vector<std::pair<std::string, Relaxation>> relaxations = {
+      { "", {} },
+      { "--multilayer-relax-rate 0.7", { 0.7 } },
+      { "--multilayer-relax-rate 1", { 1.0 } },
+      { "--multilayer-relax-limit 1", { 0.15, 1 } },
+      { "--multilayer-relax-rate 0.4 --multilayer-relax-limit 0", { 0.4, 0 } },
     };
     // A network without directions has each link both ways, and is then walked as a directed one, as
     // relaxation has a direction
     for (const bool isUndirected : { false, true }) {
-      const std::string direction = std::string(isUndirected ? "" : "--directed ") + "--teleportation-probability 0 ";
-      const Teleportation none { 0.0 };
-      const auto relaxedWith = [&](double relaxRate) {
+      const std::string direction = isUndirected ? "" : "--directed ";
+      const auto relaxedWith = [&](const Relaxation& relaxation, const Teleportation& teleportation) {
         return [=](const Input& input) {
           const Matrix weight = walked(input, isUndirected).weight;
-          return relaxedFlow(weight, relaxedSteps(weight, input.nodes, relaxRate), none);
+          return relaxedFlow(weight, relaxedSteps(weight, input.nodes, relaxation), teleportation);
         };
       };
-      for (const auto& relaxRate : relaxRates) {
-        CAPTURE(relaxRate.first);
-        compare(connectedMultilayerNetwork, direction + relaxRate.first, relaxedWith(relaxRate.second));
-        const auto throughLayers = [&](const Input& input) { return stepThroughLayers(relaxedWith(relaxRate.second)(input), input.nodes); };
-        compare(connectedMultilayerNetwork, direction + "--multilayer-relax-to-self " + relaxRate.first, throughLayers);
+      for (const auto& relaxation : relaxations) {
+        CAPTURE(relaxation.first);
+        compare(multilayerNetwork, direction + relaxation.first, relaxedWith(relaxation.second, {}));
+        const auto throughLayers = [&](const Input& input) { return stepThroughLayers(relaxedWith(relaxation.second, {})(input), input.nodes); };
+        compare(multilayerNetwork, direction + "--multilayer-relax-to-self " + relaxation.first, throughLayers);
+        compare(multilayerNetwork, direction + "--multilayer-relax-by-jsd " + relaxation.first, [&](const Input& input) {
+          const Matrix weight = walked(input, isUndirected).weight;
+          return relaxedFlow(weight, similarityRelaxedSteps(weight, input.nodes, relaxation.second), {});
+        });
       }
+      compare(multilayerNetwork, direction + "--recorded-teleportation", relaxedWith({}, { 0.15, true, false }));
       // The self-links go when the walk has relaxed, so it still follows those in other layers, which
       // are links between state nodes. That is Infomap's choice.
-      compare(connectedMultilayerNetwork, direction + "--no-self-links", [&](const Input& input) {
+      compare(multilayerNetwork, direction + "--no-self-links", [&](const Input& input) {
         Matrix weight = walked(input, isUndirected).weight;
-        Matrix steps = relaxedSteps(weight, input.nodes, 0.15);
+        Matrix steps = relaxedSteps(weight, input.nodes, {});
         for (unsigned int a = 0; a < input.numNodes(); ++a) {
           for (unsigned int b = 0; b < input.numNodes(); ++b)
             weight(a, b) *= 1 - steps(a, a);
           steps(a, a) = 0.0;
         }
-        return relaxedFlow(weight, stepProbabilities(steps), none);
+        return relaxedFlow(weight, stepProbabilities(steps), {});
       });
       compare(multilayerNetworkWithInterLinks, direction, [&](Input input) {
         if (isUndirected) {
@@ -444,13 +422,12 @@ namespace test {
           for (const Link& link : interLinks)
             input.interLinks.push_back({ link.to, link.from, link.weight });
         }
-        return directedFlow(weightsWithInterLinks(walked(input, isUndirected).weight, input.interLinks), none);
+        return directedFlow(weightsWithInterLinks(walked(input, isUndirected).weight, input.interLinks), {});
       });
     }
   }
 
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
-  // With a mean link weight of one, as Infomap does not take it into the prior between the layers
   TEST_CASE("Flow oracle: regularized multilayer networks [fast][core][flow][oracle]")
   {
     const std::vector<std::pair<std::string, LayerPriors>> settings = {
@@ -469,7 +446,7 @@ namespace test {
           return regularizedMultilayerFlow(walked(input, isUndirected), input.nodes, priors);
         };
         // One with self-links takes them for links between the layers (#1471)
-        compare(multilayerNetworkOfUnitWeights, flags, model);
+        compare(multilayerNetworkWithoutSelfLinks, flags, model);
       }
     }
   }
