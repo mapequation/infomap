@@ -187,7 +187,7 @@ INFOMAP_HOT OldSideTerms BipartiteMapEquation::hoistOldSide(InfoNode& current, D
                                       oldModule.flow - node.flow,
                                       flowDifference(oldModule) - flowDifference(node));
 
-  return { deltaEnterExitOld, node.enterFlow, node.exitFlow, node.flow, after.enterLogEnter - oldModule.terms.enterLogEnter, after.exitLogExit - oldModule.terms.exitLogExit, after.flowLogFlow - oldModule.terms.flowLogFlow, 0.0, 0.0 };
+  return OldSideTerms(deltaEnterExitOld, node, after - oldModule.terms);
 }
 
 INFOMAP_HOT double BipartiteMapEquation::getDeltaCodelengthOnMovingNode(InfoNode& current,
@@ -208,11 +208,7 @@ INFOMAP_HOT double BipartiteMapEquation::getDeltaCodelengthOnMovingNode(InfoNode
                                       flowDifference(newModule) + flowDifference(node));
 
   const double deltaEnter = plogpOfCodewordUse(enterFlow + oldSide.deltaEnterExitOld - deltaEnterExitNew) - enterFlow_log_enterFlow;
-  const double deltaEnterLogEnter = oldSide.deltaEnterLogEnter + (after.enterLogEnter - newModule.terms.enterLogEnter);
-  const double deltaExitLogExit = oldSide.deltaExitLogExit + (after.exitLogExit - newModule.terms.exitLogExit);
-  const double deltaFlowLogFlow = oldSide.deltaFlowLogFlow + (after.flowLogFlow - newModule.terms.flowLogFlow);
-
-  return deltaEnter - deltaEnterLogEnter - deltaExitLogExit + deltaFlowLogFlow;
+  return oldSide.deltaCodelength(deltaEnter, after - newModule.terms);
 }
 
 void BipartiteMapEquation::updateCodelengthOnMovingNode(InfoNode& current,

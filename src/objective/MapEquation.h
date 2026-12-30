@@ -48,14 +48,23 @@ struct ModuleMemNodes {
 // this once per node and getDeltaCodelengthOnMovingNode() reads it per candidate.
 struct OldSideTerms {
   double deltaEnterExitOld; // oldModuleDelta.deltaEnter + deltaExit (with teleportation folded in)
-  double curEnter, curExit, curFlow; // current.data, cached to keep the hoisted delta self-contained
-  // The change in the old module's terms when the node leaves it
-  double deltaEnterLogEnter, deltaExitLogExit, deltaFlowLogFlow;
+  double curEnter, curExit, curFlow; // of the node
+  ModuleTerms change; // of the old module's terms when the node leaves it
   // For an objective with more terms: what they are for the old module without the node, and
   // the least that they add to the change of the codelength, whichever module the node moves to
   double ownTerm = 0.0;
   double leastOwnDelta = 0.0;
   double ownNodeTerm = 0.0; // what the node itself brings to them, if a bound needs it
+
+  OldSideTerms(double deltaEnterExitOld, const NodeFlow& node, const ModuleTerms& change)
+      : deltaEnterExitOld(deltaEnterExitOld), curEnter(node.enterFlow), curExit(node.exitFlow), curFlow(node.flow), change(change) {}
+
+  // The change of the codelength, without the own terms, given the changes on the new side: of
+  // the term of the total enter flow, and of the new module's terms
+  double deltaCodelength(double deltaEnter, const ModuleTerms& newChange) const
+  {
+    return deltaEnter - (change.enterLogEnter + newChange.enterLogEnter) - (change.exitLogExit + newChange.exitLogExit) + (change.flowLogFlow + newChange.flowLogFlow);
+  }
 };
 
 inline std::vector<ModuleMemNodes>::iterator findModuleMemNodes(std::vector<ModuleMemNodes>& moduleToMemNodes, unsigned int module)
@@ -67,9 +76,10 @@ inline std::vector<ModuleMemNodes>::iterator findModuleMemNodes(std::vector<Modu
  * The map equation with the moves of the search, and the base class of every objective that adds
  * to it or changes it. The type of the deltas is what an objective needs to know of a move.
  *
- * The functions are virtual so that the compiler checks each override. OptimizerFor still
- * calls them without a lookup at run time: it holds its objective by value, so the type is
- * known when it is compiled. The move loop depends on that to have the short ones inlined.
+ * The functions are virtual so that the compiler checks each override. OptimizerFor is compiled for
+ * each type of objective, so for one that is final it calls them without a lookup at run time, and
+ * can inline the short ones. MemMapEquation is not final, as the one for regularized multilayer
+ * networks adds to it. The lookup costs little there, beside the work for the physical nodes.
  * makeOptimizer() is where the objective of a run is chosen.
  */
 template <typename DeltaFlowDataType = DeltaFlow>
@@ -169,6 +179,8 @@ void MapEquation<DeltaFlowDataType>::addTeleportationFlow(InfoNode& current, con
   oldModuleDelta.deltaExit += deltaExitOld;
 
   auto& newModuleFlowData = moduleFlowData[newModuleDelta.module];
+  // Enter and exit have changed places, which is no error, as only their sum is used. To change them
+  // back would round it differently.
   double deltaEnterNew = node.teleportFlow * newModuleFlowData.teleportWeight;
   double deltaExitNew = newModuleFlowData.teleportFlow * node.teleportWeight;
   newModuleDelta.deltaEnter += deltaEnterNew;
@@ -207,7 +219,7 @@ INFOMAP_HOT OldSideTerms MapEquation<DeltaFlowDataType>::hoistOldSide(InfoNode& 
                           oldModule.exitFlow - node.exitFlow + deltaEnterExitOldModule,
                           oldModule.exitFlow + oldModule.flow - node.exitFlow - node.flow + deltaEnterExitOldModule);
 
-  return OldSideTerms { deltaEnterExitOldModule, node.enterFlow, node.exitFlow, node.flow, after.enterLogEnter - oldModule.terms.enterLogEnter, after.exitLogExit - oldModule.terms.exitLogExit, after.flowLogFlow - oldModule.terms.flowLogFlow, 0.0, 0.0 };
+  return OldSideTerms(deltaEnterExitOldModule, node, after - oldModule.terms);
 }
 
 template <typename DeltaFlowDataType>
@@ -221,15 +233,9 @@ INFOMAP_HOT double MapEquation<DeltaFlowDataType>::getDeltaCodelengthOnMovingNod
   const double newEnter = newModule.enterFlow + oldSide.curEnter - deltaEnterExitNewModule;
   const double newExit = newModule.exitFlow + oldSide.curExit - deltaEnterExitNewModule;
   const double newExitPlusFlow = newModule.exitFlow + newModule.flow + oldSide.curExit + oldSide.curFlow - deltaEnterExitNewModule;
-  const double enterFlowAfter_log_enterFlowAfter = infomath::plogp(enterFlowAfter);
+  const double deltaEnter = infomath::plogp(enterFlowAfter) - enterFlow_log_enterFlow;
   const ModuleTerms after(newEnter, newExit, newExitPlusFlow);
-
-  const double deltaEnter = enterFlowAfter_log_enterFlowAfter - enterFlow_log_enterFlow;
-  const double deltaEnterLogEnter = oldSide.deltaEnterLogEnter + (after.enterLogEnter - newModule.terms.enterLogEnter);
-  const double deltaExitLogExit = oldSide.deltaExitLogExit + (after.exitLogExit - newModule.terms.exitLogExit);
-  const double deltaFlowLogFlow = oldSide.deltaFlowLogFlow + (after.flowLogFlow - newModule.terms.flowLogFlow);
-
-  return deltaEnter - deltaEnterLogEnter - deltaExitLogExit + deltaFlowLogFlow;
+  return oldSide.deltaCodelength(deltaEnter, after - newModule.terms);
 }
 
 template <typename DeltaFlowDataType>
@@ -246,13 +252,13 @@ INFOMAP_HOT inline double MapEquation<DeltaFlowDataType>::lowerBoundOfDeltaCodel
   const double enterGrowth = oldSide.curEnter - deltaEnterExitNewModule;
   const double exitGrowth = oldSide.curExit - deltaEnterExitNewModule;
   const double deltaEnter = infomath::plogpGrowthLowerBound(enterFlow, enterFlow_log_enterFlow, oldSide.deltaEnterExitOld - deltaEnterExitNewModule);
-  const double deltaEnterLogEnter = infomath::plogpGrowthUpperBound(newModule.enterFlow, newModule.terms.enterLogEnter, enterGrowth);
-  const double deltaExitLogExit = newModule.enterFlow == newModule.exitFlow && enterGrowth == exitGrowth
-      ? deltaEnterLogEnter
+  ModuleTerms change;
+  change.enterLogEnter = infomath::plogpGrowthUpperBound(newModule.enterFlow, newModule.terms.enterLogEnter, enterGrowth);
+  change.exitLogExit = newModule.enterFlow == newModule.exitFlow && enterGrowth == exitGrowth
+      ? change.enterLogEnter
       : infomath::plogpGrowthUpperBound(newModule.exitFlow, newModule.terms.exitLogExit, exitGrowth);
-  const double deltaFlowLogFlow = infomath::plogpGrowthLowerBound(newModule.exitFlow + newModule.flow, newModule.terms.flowLogFlow, exitGrowth + oldSide.curFlow);
-
-  return deltaEnter - (oldSide.deltaEnterLogEnter + deltaEnterLogEnter) - (oldSide.deltaExitLogExit + deltaExitLogExit) + (oldSide.deltaFlowLogFlow + deltaFlowLogFlow) + oldSide.leastOwnDelta;
+  change.flowLogFlow = infomath::plogpGrowthLowerBound(newModule.exitFlow + newModule.flow, newModule.terms.flowLogFlow, exitGrowth + oldSide.curFlow);
+  return oldSide.deltaCodelength(deltaEnter, change) + oldSide.leastOwnDelta;
 }
 
 template <typename DeltaFlowDataType>
@@ -274,7 +280,7 @@ INFOMAP_HOT inline void MapEquation<DeltaFlowDataType>::lowerBoundsOfDeltaCodele
   const Pair curExit { oldSide.curExit, oldSide.curExit };
   const Pair curFlow { oldSide.curFlow, oldSide.curFlow };
   const Pair deltaEnterExitOld { oldSide.deltaEnterExitOld, oldSide.deltaEnterExitOld };
-  const double oldTerm = oldSide.deltaFlowLogFlow - oldSide.deltaEnterLogEnter - oldSide.deltaExitLogExit + oldSide.leastOwnDelta;
+  const double oldTerm = oldSide.change.flowLogFlow - oldSide.change.enterLogEnter - oldSide.change.exitLogExit + oldSide.leastOwnDelta;
   const Pair oldTerms { oldTerm, oldTerm };
 
   for (unsigned int k = 0; k < count; k += 2) {
@@ -315,10 +321,11 @@ inline double MapEquation<DeltaFlowDataType>::lowerBoundOfMoveToNoFlow(const Old
   // coarse bounds of the logarithms leave out nearly as many as close ones would.
   const double exitPlusFlow = oldSide.curExit + oldSide.curFlow;
   const double deltaEnter = infomath::plogpGrowthLowerBound(enterFlow, enterFlow_log_enterFlow, oldSide.deltaEnterExitOld);
-  const double deltaEnterLogEnter = oldSide.curEnter * infomath::log2UpperBound(oldSide.curEnter);
-  const double deltaExitLogExit = oldSide.curExit * infomath::log2UpperBound(oldSide.curExit);
-  const double deltaFlowLogFlow = exitPlusFlow * infomath::log2LowerBound(exitPlusFlow);
-  return deltaEnter - (oldSide.deltaEnterLogEnter + deltaEnterLogEnter) - (oldSide.deltaExitLogExit + deltaExitLogExit) + (oldSide.deltaFlowLogFlow + deltaFlowLogFlow) + oldSide.leastOwnDelta;
+  ModuleTerms change;
+  change.enterLogEnter = oldSide.curEnter * infomath::log2UpperBound(oldSide.curEnter);
+  change.exitLogExit = oldSide.curExit * infomath::log2UpperBound(oldSide.curExit);
+  change.flowLogFlow = exitPlusFlow * infomath::log2LowerBound(exitPlusFlow);
+  return oldSide.deltaCodelength(deltaEnter, change) + oldSide.leastOwnDelta;
 }
 
 template <typename DeltaFlowDataType>

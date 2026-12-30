@@ -41,35 +41,13 @@ void RegularizedMultilayerMapEquation<BaseEquation, Delta>::initPartitionLayerTe
 // Codelength
 // ===================================================
 
-/**
- * Add teleportation flow for predefined move
- */
 template <typename BaseEquation, typename Delta>
 void RegularizedMultilayerMapEquation<BaseEquation, Delta>::addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, Delta& oldModuleDelta, Delta& newModuleDelta)
 {
   BaseEquation::addTeleportationFlow(current, moduleFlowData, oldModuleDelta, newModuleDelta);
 
-  auto& oldModuleLayerFlowData = m_moduleLayerTeleFlowData[oldModuleDelta.module];
-
-  for (const auto& nodeLayerFlow : this->tree().extras(current).layerTeleFlowData) {
-    auto itModuleLayer = oldModuleLayerFlowData.find(nodeLayerFlow.layerId);
-    if (itModuleLayer != oldModuleLayerFlowData.end()) {
-      const auto& moduleLayerFlow = itModuleLayer->second;
-      oldModuleDelta.deltaEnter += (moduleLayerFlow.teleportFlow - nodeLayerFlow.teleportFlow) * nodeLayerFlow.teleportWeight;
-      oldModuleDelta.deltaExit += nodeLayerFlow.teleportFlow * (moduleLayerFlow.teleportWeight - nodeLayerFlow.teleportWeight);
-    }
-  }
-
-  auto& newModuleLayerFlowData = m_moduleLayerTeleFlowData[newModuleDelta.module];
-
-  for (const auto& nodeLayerFlow : this->tree().extras(current).layerTeleFlowData) {
-    auto itModuleLayer = newModuleLayerFlowData.find(nodeLayerFlow.layerId);
-    if (itModuleLayer != newModuleLayerFlowData.end()) {
-      const auto& moduleLayerFlow = itModuleLayer->second;
-      newModuleDelta.deltaEnter += moduleLayerFlow.teleportFlow * nodeLayerFlow.teleportWeight;
-      newModuleDelta.deltaExit += nodeLayerFlow.teleportFlow * moduleLayerFlow.teleportWeight;
-    }
-  }
+  addTeleportationWithinLayers<true>(current, oldModuleDelta.module, oldModuleDelta.deltaEnter, oldModuleDelta.deltaExit);
+  addTeleportationWithinLayers<false>(current, newModuleDelta.module, newModuleDelta.deltaEnter, newModuleDelta.deltaExit);
 }
 
 template <typename BaseEquation, typename Delta>
@@ -82,30 +60,10 @@ void RegularizedMultilayerMapEquation<BaseEquation, Delta>::addTeleportationFlow
     double deltaEnter = 0;
     double deltaExit = 0;
 
-    if (moduleIndex == current.index) {
-      auto& oldModuleLayerFlowData = m_moduleLayerTeleFlowData[moduleIndex];
-
-      // A single node here can be multiple nodes moving (coarse-tune), so need to check all layers
-      for (const auto& nodeLayerFlow : this->tree().extras(current).layerTeleFlowData) {
-        auto itModuleLayer = oldModuleLayerFlowData.find(nodeLayerFlow.layerId);
-        if (itModuleLayer != oldModuleLayerFlowData.end()) {
-          const auto& moduleLayerFlow = itModuleLayer->second;
-          deltaEnter += (moduleLayerFlow.teleportFlow - nodeLayerFlow.teleportFlow) * nodeLayerFlow.teleportWeight;
-          deltaExit += nodeLayerFlow.teleportFlow * (moduleLayerFlow.teleportWeight - nodeLayerFlow.teleportWeight);
-        }
-      }
-    } else {
-      auto& newModuleLayerFlowData = m_moduleLayerTeleFlowData[moduleIndex];
-
-      for (const auto& nodeLayerFlow : this->tree().extras(current).layerTeleFlowData) {
-        auto itModuleLayer = newModuleLayerFlowData.find(nodeLayerFlow.layerId);
-        if (itModuleLayer != newModuleLayerFlowData.end()) {
-          const auto& moduleLayerFlow = itModuleLayer->second;
-          deltaEnter += moduleLayerFlow.teleportFlow * nodeLayerFlow.teleportWeight;
-          deltaExit += nodeLayerFlow.teleportFlow * moduleLayerFlow.teleportWeight;
-        }
-      }
-    }
+    if (moduleIndex == current.index)
+      addTeleportationWithinLayers<true>(current, moduleIndex, deltaEnter, deltaExit);
+    else
+      addTeleportationWithinLayers<false>(current, moduleIndex, deltaEnter, deltaExit);
     moduleDeltaFlow.add(moduleIndex, Delta(moduleIndex, deltaExit, deltaEnter));
   }
 }
