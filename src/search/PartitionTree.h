@@ -328,7 +328,7 @@ private:
   // --- Nodes and edges ---
   ModuleTree m_tree;
   unsigned int m_numNonTrivialTopModules = 0;
-  // Those of this tree, or of the one that it is made from: see readEdgesOf()
+  // Those of this tree, or of the one that it is made from: see readNodesOf()
   const VirtualLeafEdges* m_virtualLeafEdges = nullptr;
   const PartitionTree* m_source = nullptr; // That the leaf nodes are made from, if they are not from a network
   // See WithinLayers
