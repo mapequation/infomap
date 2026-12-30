@@ -297,7 +297,7 @@ void checkKeepsPartition(infomap::InfomapWrapper& im, const Options& options, co
   infomap::ClusterMap clusterMap;
   const auto& network = im.network();
   if (network.isMultilayerNetwork())
-    clusterMap.readClusterData(clusterPath, &network.layerNodeToStateId());
+    clusterMap.readClusterData(clusterPath, &network.layerNodes());
   else
     clusterMap.readClusterData(clusterPath);
 
@@ -340,7 +340,7 @@ void checkKeepsHardModules(infomap::InfomapWrapper& im, const std::string& clust
   infomap::ClusterMap clusterMap;
   const auto& network = im.network();
   if (network.isMultilayerNetwork())
-    clusterMap.readClusterData(clusterPath, &network.layerNodeToStateId());
+    clusterMap.readClusterData(clusterPath, &network.layerNodes());
   else
     clusterMap.readClusterData(clusterPath);
   // The last row of a node gives its module, as in the run.

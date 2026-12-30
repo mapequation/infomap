@@ -17,7 +17,6 @@ namespace infomap {
 struct Config;
 class InfoNode;
 class LeafIds;
-class ModuleNode;
 class Network;
 
 // Checks on the flow a run is about to code, and on the flow of the modules it found. Only a
@@ -41,7 +40,7 @@ void checkFlow(double sumNodeFlow, const std::vector<InfoNode*>& leafNodes, cons
  * @param rateScale the scale of enter and exit flow, see InfomapBase::rateScale()
  * @throws InfomapError if one has
  */
-void checkNoNegativeModuleFlow(ModuleNode& root, double rateScale);
+void checkNoNegativeModuleFlow(InfoNode& root, double rateScale);
 
 } // namespace infomap
 

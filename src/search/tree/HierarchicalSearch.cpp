@@ -71,11 +71,11 @@ namespace {
     const InfoNode* m_lastParent = nullptr;
   };
 
-  void fineTuneSubModules(PartitionSearch& search, ModuleNode& module)
+  void fineTuneSubModules(PartitionSearch& search, InfoNode& module)
   {
     std::vector<unsigned int> modules;
     unsigned int moduleIndex = 0;
-    for (ModuleNode& leafModule : module.childModules()) {
+    for (InfoNode& leafModule : module) {
       modules.insert(modules.end(), leafModule.childDegree(), moduleIndex);
       ++moduleIndex;
     }
@@ -94,10 +94,10 @@ namespace {
     const bool oneModule = std::all_of(copies.begin(), copies.end(), [&](const InfoNode* copy) { return copy->parent() == copies[0]->parent(); });
     if (!oneModule) {
       auto leafs = module.takeChildren();
-      std::unordered_map<const ModuleNode*, ModuleNode*> newModules; // By the module of the search
+      std::unordered_map<const InfoNode*, InfoNode*> newModules; // By the module of the search
       for (std::size_t i = 0; i < leafs.size(); ++i) {
-        const ModuleNode& found = *copies[i]->parent();
-        ModuleNode*& newModule = newModules[&found];
+        const InfoNode& found = *copies[i]->parent();
+        InfoNode*& newModule = newModules[&found];
         if (newModule == nullptr) {
           newModule = &module.addChild(search.tree().moduleTree().makeModule(found.flowData()));
           newModule->copyObjectiveData(found);
@@ -106,7 +106,7 @@ namespace {
         newModule->addChild(std::move(leafs[i]));
       }
     }
-    module.codelength = search.tree().calcCodelength(module);
+    module.setCodelength(search.tree().calcCodelength(module));
   }
 
   void fineTuneBottomModules(PartitionSearch& search)
@@ -120,12 +120,12 @@ namespace {
     double codelengthAfter = 0.0;
     {
       Log::ScopedSilentRestore restoreSilent(search.isMainSearch() && !Log::isThreadMuted());
-      for (ModuleNode& module : search.tree().root().modules()) {
+      for (InfoNode& module : search.tree().root().modules()) {
         if (!isModuleOfLeafModules(module))
           continue;
-        codelengthBefore += module.codelength;
+        codelengthBefore += module.codelength();
         fineTuneSubModules(search, module);
-        codelengthAfter += module.codelength;
+        codelengthAfter += module.codelength();
       }
     }
     Console::detail(1, "fine-tune bottom modules: improvement {:g}% {} codelength {}", (codelengthBefore < 1e-16 ? 0.0 : (codelengthBefore - codelengthAfter) / codelengthBefore * 100), Console::arrow(), logText(codelengthAfter));

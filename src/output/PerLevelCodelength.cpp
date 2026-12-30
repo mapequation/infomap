@@ -23,7 +23,7 @@ namespace infomap {
 
 namespace {
 
-  void addLevelsBelow(const ModuleNode& parent, unsigned int level, std::vector<PerLevelStat>& levels)
+  void addLevelsBelow(const InfoNode& parent, unsigned int level, std::vector<PerLevelStat>& levels)
   {
     if (levels.size() < level + 1)
       levels.resize(level + 1);
@@ -40,7 +40,7 @@ namespace {
       levels[level].numLeafNodes += numLeafChildren;
       // The codelength of coding these leaves belongs to this level. Charged once even
       // when sub-modules sit alongside them, since it is the parent's own codelength.
-      levels[level].leafLength += parent.codelength;
+      levels[level].leafLength += parent.codelength();
     }
 
     if (numModuleChildren == 0)
@@ -48,18 +48,18 @@ namespace {
 
     levels[level].numModules += numModuleChildren;
     if (numLeafChildren == 0)
-      levels[level].indexLength += parent.codelength;
+      levels[level].indexLength += parent.codelength();
 
     for (auto& module : parent) {
       if (module.isLeaf())
         continue;
-      addLevelsBelow(module.asModule(), level + 1, levels);
+      addLevelsBelow(module, level + 1, levels);
     }
   }
 
 } // namespace
 
-std::vector<PerLevelStat> perLevelCodelength(const ModuleNode& root)
+std::vector<PerLevelStat> perLevelCodelength(const InfoNode& root)
 {
   std::vector<PerLevelStat> levels;
   addLevelsBelow(root, 0, levels);

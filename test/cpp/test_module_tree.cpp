@@ -8,7 +8,6 @@
 namespace {
 
 using infomap::InfoNode;
-using infomap::ModuleNode;
 using infomap::ModuleTree;
 using infomap::NodePtr;
 
@@ -30,7 +29,7 @@ void addModules(ModuleTree& tree)
 {
   auto nodes = tree.root().takeChildren();
   for (std::size_t i = 0; i < nodes.size(); i += 2) {
-    ModuleNode& module = tree.root().addChild(tree.makeModule());
+    InfoNode& module = tree.root().addChild(tree.makeModule());
     module.addChild(std::move(nodes[i]));
     module.addChild(std::move(nodes[i + 1]));
   }
@@ -116,7 +115,7 @@ TEST_CASE("A ModuleTree keeps what few networks need of its nodes, and only for 
   addRing(tree);
   addModules(tree);
   const InfoNode& leaf = *tree.leafNodes()[2];
-  ModuleNode& module = *leaf.parent();
+  InfoNode& module = *leaf.parent();
   CHECK(tree.extras(leaf).empty());
   CHECK(tree.flowOf(leaf).flow == 0.25);
   CHECK(tree.teleportFlow(leaf).teleportFlow == 0.0);
@@ -124,7 +123,7 @@ TEST_CASE("A ModuleTree keeps what few networks need of its nodes, and only for 
   // A module has its own
   tree.ensureExtras(*tree.leafNodes()[2]).metaData = { 7 };
   tree.ensureExtras(module).metaData = { 8 };
-  module.teleport.teleportWeight = 0.75;
+  module.ensureTeleport().teleportWeight = 0.75;
   std::vector<infomap::TeleportFlow> teleportFlow(4);
   teleportFlow[2].teleportFlow = 0.5;
   tree.setLeafTeleportFlow(std::make_shared<const std::vector<infomap::TeleportFlow>>(teleportFlow));
@@ -161,15 +160,21 @@ TEST_CASE("The ids of the leaf nodes take no more memory than they tell [fast][c
   CHECK(idsOf(3) == std::vector<unsigned int> { 7, 2, 3 });
 }
 
-TEST_CASE("A ModuleTree has room for the leaf nodes it was told of and no more [fast][core][tree]")
+TEST_CASE("The leaf nodes of a ModuleTree lie side by side also after an earlier tree and with modules around them [fast][core][tree]")
 {
   ModuleTree tree;
-  CHECK_THROWS_AS(tree.addLeafNode(infomap::FlowData(0.25), 0), std::length_error);
   addRing(tree);
-  CHECK_THROWS_AS(tree.addLeafNode(infomap::FlowData(0.25), 4), std::length_error);
+  addModules(tree);
   CHECK_THROWS_AS(tree.reserveLeafNodes(8), std::logic_error);
-  CHECK(tree.numLeafNodes() == 4);
-  CHECK(tree.numTopModules() == 4);
+  tree.clear();
+  CHECK(tree.numLeafNodes() == 0);
+  CHECK(tree.root().isLeaf());
+
+  const infomap::NodePtr module = tree.makeModule();
+  addRing(tree);
+  addModules(tree);
+  for (std::size_t i = 0; i < 4; ++i)
+    CHECK(tree.leafNodes()[i] == tree.leafNodes()[0] + i);
 }
 
 TEST_CASE("The edges of nodes follow when the nodes are numbered in another order [fast][core][tree]")
@@ -220,7 +225,7 @@ TEST_CASE("The edges of nodes follow when the nodes are numbered in another orde
 TEST_CASE("The modules of a tree come before those below them, without the leaf nodes [fast][core][tree]")
 {
   ModuleTree tree;
-  const auto depths = [](ModuleNode& module) {
+  const auto depths = [](InfoNode& module) {
     std::vector<unsigned int> result;
     const auto modules = module.modules();
     for (auto it = modules.begin(); it != modules.end(); ++it) {
@@ -236,9 +241,9 @@ TEST_CASE("The modules of a tree come before those below them, without the leaf 
   CHECK(depths(tree.root()) == std::vector<unsigned int> { 0, 1, 1 });
 
   // A module more around the first two nodes
-  ModuleNode& deep = tree.root().firstChild()->asModule();
+  InfoNode& deep = *tree.root().firstChild();
   auto nodes = deep.takeChildren();
-  ModuleNode& inner = deep.addChild(tree.makeModule());
+  InfoNode& inner = deep.addChild(tree.makeModule());
   for (NodePtr& node : nodes)
     inner.addChild(std::move(node));
   CHECK(depths(tree.root()) == std::vector<unsigned int> { 0, 1, 2, 1 });
@@ -253,9 +258,9 @@ TEST_CASE("A ModuleTree removes modules in branches of different depth [fast][co
   addRing(tree);
   addModules(tree);
   // A module more around the first two nodes
-  ModuleNode& deep = tree.root().firstChild()->asModule();
+  InfoNode& deep = *tree.root().firstChild();
   auto nodes = deep.takeChildren();
-  ModuleNode& inner = deep.addChild(tree.makeModule());
+  InfoNode& inner = deep.addChild(tree.makeModule());
   for (NodePtr& node : nodes)
     inner.addChild(std::move(node));
   CHECK(tree.maxDepth() == 3);
@@ -276,9 +281,9 @@ TEST_CASE("A ModuleTree removes all levels of modules at once [fast][core][tree]
   addRing(tree);
   addModules(tree);
   // A module more around the last two nodes
-  ModuleNode& deep = tree.root().lastChild()->asModule();
+  InfoNode& deep = *tree.root().lastChild();
   auto nodes = deep.takeChildren();
-  ModuleNode& inner = deep.addChild(tree.makeModule());
+  InfoNode& inner = deep.addChild(tree.makeModule());
   for (NodePtr& node : nodes)
     inner.addChild(std::move(node));
 

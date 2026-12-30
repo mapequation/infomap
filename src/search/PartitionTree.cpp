@@ -53,7 +53,7 @@ std::vector<unsigned int> PartitionTree::noiseTopModules() const
 {
   std::vector<unsigned int> noise;
   unsigned int index = 1;
-  for (const ModuleNode& module : root().childModules()) {
+  for (const InfoNode& module : root()) {
     if (objective().isNoiseModule(module))
       noise.push_back(index);
     ++index;
@@ -62,14 +62,14 @@ std::vector<unsigned int> PartitionTree::noiseTopModules() const
 }
 #endif
 
-double PartitionTree::calcCodelengthOnTree(ModuleNode& root, bool includeRoot) const
+double PartitionTree::calcCodelengthOnTree(InfoNode& root, bool includeRoot) const
 {
   double totalCodelength = 0.0;
-  for (ModuleNode& module : root.modules()) {
+  for (InfoNode& module : root.modules()) {
     if (!includeRoot && module.isRoot())
       continue;
-    module.codelength = calcCodelength(module);
-    totalCodelength += module.codelength;
+    module.setCodelength(calcCodelength(module));
+    totalCodelength += module.codelength();
   }
   // Added to the total only, never written into a node's codelength: the term
   // belongs to the partition, and the two callers that pass includeRoot=false do
@@ -95,19 +95,19 @@ unsigned int PartitionTree::removeSubModules()
 
 void PartitionTree::putAllNodesInOneModule(double codelength)
 {
-  ModuleNode& module = root().replaceChildrenWithOneNode();
+  InfoNode& module = root().replaceChildrenWithOneNode();
   // That removes one level. The leaf nodes can be further down, and at different depths.
   while (std::any_of(module.begin(), module.end(), [](const InfoNode& node) { return !node.isLeaf(); }))
     module.replaceChildrenWithGrandChildren();
   module.data = root().data;
-  module.teleport = root().teleport;
+  module.ensureTeleport() = root().teleport();
   module.copyObjectiveData(root());
   module.index = 0;
   for (InfoNode& node : module)
     node.index = 0;
   // With one module there is no index codebook to pay for
-  module.codelength = codelength;
-  root().codelength = 0.0;
+  module.setCodelength(codelength);
+  root().setCodelength(0.0);
   setHierarchicalCodelength(codelength);
   updateNumNonTrivialTopModules();
 }

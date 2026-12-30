@@ -134,9 +134,9 @@ namespace {
 
   void placeLeafNodesByPath(PartitionTree& tree, std::vector<NodePtr>& leafNodes, const NodePaths& paths, const LeafIndex& leafIndex)
   {
-    std::map<Path, ModuleNode*> modules; // By their path
+    std::map<Path, InfoNode*> modules; // By their path
     const Path* previousPath = nullptr;
-    ModuleNode* parent = nullptr;
+    InfoNode* parent = nullptr;
     unsigned int numNodes = 0;
     unsigned int numNotInNetwork = 0;
     for (const auto& nodePath : paths) {
@@ -156,7 +156,7 @@ namespace {
         Path modulePath;
         for (std::size_t i = 0; i + 1 < path.size(); ++i) {
           modulePath.push_back(path[i]);
-          ModuleNode*& module = modules[modulePath];
+          InfoNode*& module = modules[modulePath];
           if (module == nullptr)
             module = &parent->addChild(tree.moduleTree().makeModule());
           parent = module;

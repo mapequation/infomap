@@ -47,7 +47,7 @@ std::unique_ptr<PartitionSearch> PartitionSearch::makeSubSearch(Config config) c
   return search;
 }
 
-std::unique_ptr<PartitionSearch> PartitionSearch::makeCoarseTuneSearch(const ModuleNode& module) const
+std::unique_ptr<PartitionSearch> PartitionSearch::makeCoarseTuneSearch(const InfoNode& module) const
 {
   Config config = m_config.forSubInfomap();
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
@@ -119,7 +119,7 @@ void PartitionSearch::scoreNetwork(const Network& network)
   m_tree.scoreLeafNodes();
 }
 
-void PartitionSearch::initNetwork(ModuleNode& parent, bool asSuperNetwork, bool onlyLinkedNodes)
+void PartitionSearch::initNetwork(InfoNode& parent, bool asSuperNetwork, bool onlyLinkedNodes)
 {
   m_tree.makeLeafNodes(parent, onlyLinkedNodes);
 
@@ -147,7 +147,7 @@ std::string PartitionSearch::codelengthText() const
 
 void PartitionSearch::setActiveNetworkFromChildrenOfRoot()
 {
-  ModuleNode& root = m_tree.root();
+  InfoNode& root = m_tree.root();
   m_moduleNodes.resize(root.childDegree());
   std::transform(root.begin(), root.end(), m_moduleNodes.begin(), [](InfoNode& node) { return &node; });
   ModuleTree::numberNodes(m_moduleNodes);

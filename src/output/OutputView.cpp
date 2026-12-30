@@ -99,7 +99,7 @@ void OutputView::forEachModule(const ModuleCallback& callback)
   const OutputModuleLinkFlows emptyLinks;
   for (InfomapModuleIterator it(m_result.tree(), 1); !it.isEnd(); ++it) {
     const auto path = text::stringify(it.path(), ":");
-    const ModuleNode& module = it->treeNode().asModule();
+    const InfoNode& module = it->treeNode();
     const auto linksIt = linksByModulePath.find(path);
     const auto& links = linksIt == linksByModulePath.end() ? emptyLinks : linksIt->second;
     callback({
@@ -107,7 +107,7 @@ void OutputView::forEachModule(const ModuleCallback& callback)
         module.data.enterFlow,
         module.data.exitFlow,
         module.childDegree(),
-        module.codelength,
+        module.codelength(),
         links,
     });
   }

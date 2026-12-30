@@ -13,12 +13,12 @@
 #include "../config/Config.h"
 #include "InitialPartition.h"
 #include "InputFile.h"
+#include "LayerNodes.h"
 #include "MultilayerExpansion.h"
 #include "StateNetwork.h"
 
 #include <limits>
 #include <map>
-#include <unordered_map>
 #include <unordered_set>
 #include <memory>
 #include <string>
@@ -43,16 +43,7 @@ private:
   // Those that still have the weight of the last expansion, while a new one is made
   std::unordered_set<unsigned int> m_nodesToWeigh;
   bool m_isExpanding = false;
-  // { layer -> { physId -> stateId }}
-  std::map<unsigned int, std::map<unsigned int, unsigned int>> m_layerNodeToStateId;
-  // The same map flattened into a hash table, which addMultilayerNode looks up for
-  // every link endpoint: two std::map walks per endpoint dominated reading
-  // multilayer input.
-  std::unordered_map<unsigned long long, unsigned int> m_stateIdByLayerNode;
-  static unsigned long long layerNodeKey(unsigned int layerId, unsigned int physicalId)
-  {
-    return static_cast<unsigned long long>(layerId) << 32 | physicalId;
-  }
+  LayerNodes m_layerNodes;
   unsigned int m_numInterLayerLinks = 0;
   unsigned int m_numIntraLayerLinks = 0;
 
@@ -122,8 +113,8 @@ public:
   // links were added. Links within the layers are not: each run adds them with its own options.
   bool haveLinksThatAreLeftOutBy(double weightThreshold, bool noSelfLinks) const;
 
-  bool isMultilayerNetwork() const { return !m_layerNodeToStateId.empty(); }
-  const std::map<unsigned int, std::map<unsigned int, unsigned int>>& layerNodeToStateId() const { return m_layerNodeToStateId; }
+  bool isMultilayerNetwork() const { return !m_layerNodes.empty(); }
+  const LayerNodes& layerNodes() const { return m_layerNodes; }
 
   void postProcessInputData();
   void generateStateNetworkFromMultilayer();
@@ -171,7 +162,6 @@ private:
   template <typename Read>
   InputIdentity readFile(Read read);
 
-  const unsigned int* findMultilayerNode(unsigned int layerId, unsigned int physicalId) const;
   void startExpansionOver();
   unsigned int registerMultilayerNode(StateNode& stateNode, unsigned int layerId, unsigned int physicalId, double weight);
 

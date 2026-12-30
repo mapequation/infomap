@@ -709,7 +709,7 @@ TEST_CASE("Sub-Infomap creation inherits the injected RNG engine [fast][core][li
 
   const auto seedsBeforeSub = stats->snapshot().size();
 
-  auto& module = im.root().firstChild()->asModule();
+  auto& module = *im.root().firstChild();
   const auto subSearch = im.m_search.makeSubSearch();
   subSearch->initNetwork(module);
 
@@ -1649,16 +1649,9 @@ TEST_CASE("getMultilayerStateId resolves physical (layer, node) to the generated
   InfomapWrapper im(infomap::test::defaultFlags());
   infomap::test::readNetworkFixture(im, "multilayer.net");
 
-  const auto& map = im.network().layerNodeToStateId();
-  REQUIRE(!map.empty());
-  for (const auto& layerEntry : map) {
-    const auto layerId = layerEntry.first;
-    for (const auto& nodeEntry : layerEntry.second) {
-      const auto nodeId = nodeEntry.first;
-      const auto stateId = nodeEntry.second;
-      CHECK(im.getMultilayerStateId(layerId, nodeId) == stateId);
-    }
-  }
+  const auto& layerNodes = im.network().layerNodes();
+  REQUIRE(!layerNodes.empty());
+  layerNodes.forEach([&](unsigned int layerId, unsigned int nodeId, unsigned int stateId) { CHECK(im.getMultilayerStateId(layerId, nodeId) == stateId); });
 
   CHECK_THROWS_AS(im.getMultilayerStateId(99999, 99999), std::out_of_range);
 }
@@ -1713,7 +1706,7 @@ TEST_CASE("Searches of the same parent module stay stable on the same parent mod
   infomap::test::checkRunSanity(im);
   REQUIRE(im.numTopModules() == 2);
 
-  auto& module = im.root().firstChild()->asModule();
+  auto& module = *im.root().firstChild();
   const auto originalEdges = internalEdgesForModule(module, im.search().tree().leafIds());
   std::vector<unsigned int> expectedLeafIds;
   for (const auto& node : module) {
@@ -1781,7 +1774,7 @@ TEST_CASE("Higher-order subnetwork rebuild preserves state identities and intern
   infomap::test::checkRunSanity(im);
   REQUIRE(im.numTopModules() == 2);
 
-  auto& module = im.root().firstChild()->asModule();
+  auto& module = *im.root().firstChild();
   REQUIRE(module.childDegree() >= 2);
 
   const auto originalEdges = internalEdgesForModule(module, im.search().tree().leafIds());
@@ -1857,7 +1850,7 @@ TEST_CASE("Metadata-bearing subnetwork rebuild preserves leaf metadata [fast][co
   infomap::test::checkRunSanity(im);
   REQUIRE(im.numTopModules() == 2);
 
-  auto& module = im.root().firstChild()->asModule();
+  auto& module = *im.root().firstChild();
   const auto originalEdges = internalEdgesForModule(module, im.search().tree().leafIds());
   const auto originalIdentities = nodeIdentitiesForModule(module, im.search().tree());
   REQUIRE_FALSE(originalIdentities.empty());
@@ -1887,7 +1880,7 @@ TEST_CASE("Higher-order metadata-bearing subnetwork rebuild stays stable [fast][
   infomap::test::checkRunSanity(im);
   REQUIRE(im.numTopModules() == 2);
 
-  auto& module = im.root().firstChild()->asModule();
+  auto& module = *im.root().firstChild();
   REQUIRE(module.childDegree() >= 2);
 
   const auto originalEdges = internalEdgesForModule(module, im.search().tree().leafIds());

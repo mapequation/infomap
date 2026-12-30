@@ -17,7 +17,6 @@
 namespace infomap {
 
 class InfoNode;
-class ModuleNode;
 class PartitionTree;
 
 /**
@@ -45,7 +44,7 @@ public:
 
   // Give the links to the modules, by module index, and each module its number. A module without
   // nodes is null.
-  void addTo(const std::vector<ModuleNode*>& modules, const std::vector<unsigned int>& numbers);
+  void addTo(const std::vector<InfoNode*>& modules, const std::vector<unsigned int>& numbers);
 
 private:
   struct Link {

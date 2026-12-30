@@ -20,7 +20,6 @@
 namespace {
 
 using infomap::InfoNode;
-using infomap::ModuleNode;
 using infomap::ModuleTree;
 using infomap::NodePtr;
 
@@ -54,9 +53,8 @@ using IteratorOf = decltype(std::declval<Container&>().begin());
 
 static_assert(IsForwardIterator<IteratorOf<InfoNode>>::value, "children");
 static_assert(IsForwardIterator<IteratorOf<const InfoNode>>::value, "const children");
-static_assert(IsForwardIterator<IteratorOf<decltype(std::declval<ModuleNode&>().modules())>>::value, "modules");
-static_assert(IsForwardIterator<IteratorOf<decltype(std::declval<const ModuleNode&>().modules())>>::value, "const modules");
-static_assert(IsForwardIterator<IteratorOf<decltype(std::declval<ModuleNode&>().childModules())>>::value, "child modules");
+static_assert(IsForwardIterator<IteratorOf<decltype(std::declval<InfoNode&>().modules())>>::value, "modules");
+static_assert(IsForwardIterator<IteratorOf<decltype(std::declval<const InfoNode&>().modules())>>::value, "const modules");
 static_assert(IsForwardIterator<IteratorOf<decltype(std::declval<InfoNode&>().leafNodes())>>::value, "leaf nodes");
 static_assert(IsForwardIterator<IteratorOf<decltype(std::declval<InfoNode&>().postOrder())>>::value, "post order");
 static_assert(IsForwardIterator<IteratorOf<infomap::EdgeRange>>::value, "edges");
@@ -77,15 +75,17 @@ static_assert(!IsForwardIterator<infomap::InfomapIterator>::value, "the nodes do
 // The leaf nodes 1 to 5 as ((1 2) (3)) (4 5), with the modules 12, 11 and 10 around the first three
 void addNodes(ModuleTree& tree)
 {
-  const auto add = [&](ModuleNode& parent, unsigned int id) -> ModuleNode& {
-    return parent.addChild(tree.makeModule(infomap::FlowData(0.1 * id), id));
+  const auto add = [&](InfoNode& parent, unsigned int id) -> InfoNode& {
+    InfoNode& module = parent.addChild(tree.makeModule(infomap::FlowData(0.1 * id)));
+    module.number = id;
+    return module;
   };
-  ModuleNode& deep = add(tree.root(), 10);
-  ModuleNode& first = add(deep, 11);
+  InfoNode& deep = add(tree.root(), 10);
+  InfoNode& first = add(deep, 11);
   add(first, 1);
   add(first, 2);
   add(add(deep, 12), 3);
-  ModuleNode& last = add(tree.root(), 13);
+  InfoNode& last = add(tree.root(), 13);
   add(last, 4);
   add(last, 5);
 }
@@ -106,12 +106,12 @@ TEST_CASE("The ranges of a node give its tree in order [fast][core][tree][iterat
 {
   ModuleTree tree;
   addNodes(tree);
-  ModuleNode& root = tree.root();
-  const ModuleNode& constRoot = root;
+  InfoNode& root = tree.root();
+  const InfoNode& constRoot = root;
 
   CHECK(idsOf(root) == Ids { 10, 13 });
-  CHECK(idsOf(root.childModules()) == Ids { 10, 13 });
-  CHECK(idsOf(constRoot.childModules()) == Ids { 10, 13 });
+  CHECK(idsOf(root) == Ids { 10, 13 });
+  CHECK(idsOf(constRoot) == Ids { 10, 13 });
   CHECK(idsOf(constRoot) == Ids { 10, 13 });
   CHECK(idsOf(root.modules()) == Ids { 0, 10, 11, 12, 13 });
   CHECK(idsOf(constRoot.modules()) == Ids { 0, 10, 11, 12, 13 });
@@ -119,14 +119,14 @@ TEST_CASE("The ranges of a node give its tree in order [fast][core][tree][iterat
   CHECK(idsOf(root.postOrder()) == Ids { 1, 2, 11, 3, 12, 10, 4, 5, 13, 0 });
 
   // Within a module, and not on to the module beside it
-  ModuleNode& deep = root.firstChild()->asModule();
+  InfoNode& deep = *root.firstChild();
   CHECK(idsOf(deep) == Ids { 11, 12 });
   CHECK(idsOf(deep.modules()) == Ids { 10, 11, 12 });
   CHECK(idsOf(deep.leafNodes()) == Ids { 1, 2, 3 });
   CHECK(idsOf(deep.postOrder()) == Ids { 1, 2, 11, 3, 12, 10 });
 
   // A node without children holds no modules, and is a leaf node itself
-  ModuleNode& leaf = deep.firstChild()->firstChild()->asModule();
+  InfoNode& leaf = *deep.firstChild()->firstChild();
   CHECK(idsOf(leaf).empty());
   CHECK(idsOf(leaf.modules()).empty());
   CHECK(idsOf(leaf.leafNodes()) == Ids { 1 });
@@ -137,7 +137,7 @@ TEST_CASE("The standard algorithms take the ranges of a node [fast][core][tree][
 {
   ModuleTree tree;
   addNodes(tree);
-  ModuleNode& root = tree.root();
+  InfoNode& root = tree.root();
 
   const auto hasId = [](unsigned int id) { return [id](const InfoNode& node) { return node.number == id; }; };
   const auto hasLessFlow = [](const InfoNode& a, const InfoNode& b) { return a.data.flow < b.data.flow; };

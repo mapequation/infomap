@@ -141,7 +141,7 @@ protected:
     oldModule -= current.data;
     newModule += current.data;
     if (this->usesTeleportFlow()) {
-      const TeleportFlow& teleport = this->tree().teleportFlow(current);
+      const TeleportFlow teleport = this->tree().teleportFlow(current);
       oldModule -= teleport;
       newModule += teleport;
     }
@@ -161,7 +161,7 @@ void MapEquation<DeltaFlowDataType>::addTeleportationFlow(InfoNode& current, con
   if (!recordedTeleportation)
     return;
 
-  const TeleportFlow& node = this->tree().teleportFlow(current);
+  const TeleportFlow node = this->tree().teleportFlow(current);
   auto& oldModuleFlowData = moduleFlowData[oldModuleDelta.module];
   double deltaEnterOld = (oldModuleFlowData.teleportFlow - node.teleportFlow) * node.teleportWeight;
   double deltaExitOld = node.teleportFlow * (oldModuleFlowData.teleportWeight - node.teleportWeight);
@@ -181,7 +181,7 @@ void MapEquation<DeltaFlowDataType>::addTeleportationFlow(InfoNode& current, con
   if (!recordedTeleportation)
     return;
 
-  const TeleportFlow& node = this->tree().teleportFlow(current);
+  const TeleportFlow node = this->tree().teleportFlow(current);
   for (DeltaFlowDataType& delta : moduleDeltaFlow) {
     const ModuleFlowData& module = moduleFlowData[delta.module];
     // The old module without the node

@@ -27,11 +27,10 @@ namespace infomap {
 
 // Internal allocation plumbing
 class InfoNode;
-class ModuleNode;
 
 template <typename T>
 class ObjectPool;
-using ModulePool = ObjectPool<ModuleNode>;
+using NodePool = ObjectPool<InfoNode>;
 
 // Gives a node back to where it came from: a module to its pool or the heap, and a leaf node to the
 // heap. The leaf nodes of a ModuleTree stay, as the tree destroys those together.
@@ -41,10 +40,9 @@ struct NodeDeleter {
 
 // Owns a node that is not in a tree, together with everything below it
 using NodePtr = std::unique_ptr<InfoNode, NodeDeleter>;
-using ModulePtr = std::unique_ptr<ModuleNode, NodeDeleter>;
 
 /**
- * The children of a module. The list owns them: they are destroyed with it.
+ * The children of a node. The list owns them: they are destroyed with it.
  *
  * The links between the siblings are in the nodes, so the list takes no memory for each child. A
  * module can be put in or taken out without a search for it, as it links both ways. A leaf node links
@@ -84,8 +82,8 @@ public:
 
   // Put the children of a list where a child is, and take that one out. It still knows its place,
   // so that putBack() can undo it.
-  ModulePtr replace(ModuleNode& child, ChildList&& children) noexcept;
-  ChildList putBack(ModulePtr child, InfoNode* first, InfoNode* last, unsigned int numChildren) noexcept;
+  NodePtr replace(InfoNode& child, ChildList&& children) noexcept;
+  ChildList putBack(NodePtr child, InfoNode* first, InfoNode* last, unsigned int numChildren) noexcept;
 
   // Let go of the children without destroying them. Only for a caller that owns them from here.
   void release() noexcept
@@ -112,13 +110,13 @@ private:
  */
 class LiftedModule {
 public:
-  LiftedModule(ModulePtr module, InfoNode* firstChild, InfoNode* lastChild, unsigned int numChildren) noexcept;
+  LiftedModule(NodePtr module, InfoNode* firstChild, InfoNode* lastChild, unsigned int numChildren) noexcept;
 
   // Take the children back, and put the module where it was
   void restore() noexcept;
 
 private:
-  ModulePtr m_module;
+  NodePtr m_module;
   InfoNode* m_firstChild;
   InfoNode* m_lastChild;
   unsigned int m_numChildren;
@@ -135,11 +133,10 @@ using EdgeRange = Range<const InfoEdge*>;
  */
 class NodeEdges {
 public:
-  // Block pointers aside, the degrees have to fit in fewer bits than an unsigned int
-  static constexpr unsigned int maxOutDegree = (1U << 31U) - 1;
-  static constexpr unsigned int maxInDegree = (1U << 30U) - 1;
+  // As there are flags beside the degrees
+  static constexpr unsigned int maxDegree = (1U << 31U) - 1;
 
-  NodeEdges() noexcept : m_outDegree(0), m_ownsBlock(0), m_inDegree(0), m_isModule(0), m_isInLeafStore(0) {}
+  NodeEdges() noexcept : m_outDegree(0), m_ownsBlock(0), m_inDegree(0), m_isLeafOfTree(0) {}
   NodeEdges(NodeEdges&& other) noexcept : NodeEdges() { swap(other); }
   NodeEdges& operator=(NodeEdges&& other) noexcept
   {
@@ -184,10 +181,9 @@ private:
   InfoEdge* m_block = nullptr;
   unsigned int m_outDegree : 31;
   unsigned int m_ownsBlock : 1;
-  unsigned int m_inDegree : 30;
+  unsigned int m_inDegree : 31;
   // Of the node and not of its edges, which it keeps here as there is room
-  unsigned int m_isModule : 1; // Whether it is a ModuleNode
-  unsigned int m_isInLeafStore : 1; // Whether a ModuleTree owns its memory, for the leaf nodes
+  unsigned int m_isLeafOfTree : 1; // Whether it is destroyed with the other leaf nodes of a ModuleTree
 };
 
 // What an objective keeps of a node besides its flow. The tree copies, moves and clears all of it
@@ -227,23 +223,37 @@ struct ObjectiveExtras {
   bool empty() const noexcept { return metaData.empty() && layerTeleFlowData.empty() && metaCollection == nullptr; }
 };
 
-// All that a module has out-of-line
+// All that few modules have
 struct ModuleExtras : ObjectiveExtras {
   ChildList collapsedChildren;
-  ModuleNode* owner = nullptr; // For the root of a sub-network, the module that it is a copy of
+  InfoNode* owner = nullptr; // For the root of a sub-network, the module that it is a copy of
 };
 
 /**
- * A node of the module tree. This type is that of the leaf nodes, which are most of the nodes.
- * The root and the modules are of the type ModuleNode.
+ * What a module has besides what every node has. A leaf node has none of it, and most nodes are
+ * leaf nodes.
+ */
+struct ModulePart {
+  ChildList children;
+  std::vector<PhysData> physicalNodes; // Empty except on networks with state nodes
+  double codelength = 0.0;
+  InfoNode* previous = nullptr; // sibling, for the module to be replaced by its children
+  TeleportFlow teleport; // The sum of that of its nodes
+  std::unique_ptr<ModuleExtras> extras;
+  NodePool* pool = nullptr; // Where the module was allocated and new ones below it are, or null for the heap
+};
+
+/**
+ * A node of the module tree: the root, a module or a leaf.
  *
- * All pointers to other nodes that a node hands out are without ownership. A node owns its list of
- * edges, but not its neighbours. What can be asked of any node is here, and what changes the tree
- * is in ModuleNode.
+ * A module owns its children, and those that collapseChildren() has set aside. A NodePtr owns a node
+ * that is not in a tree, so a node always has one owner: it goes from a NodePtr to its parent with
+ * addChild(), and back with the functions that take it out. All pointers to other nodes that a
+ * node hands out are without ownership. A node also owns its list of edges, but not its neighbours.
  *
- * A copy of a node is a leaf node that is not in the tree: it knows the parent of the original but
- * has no siblings or links. So the copy of a module is one node that stands for the module, as in the
- * search for super modules.
+ * Only the functions of the node change the tree. A copy of a node is a leaf node that is not in the
+ * tree: it knows the parent of the original but has no siblings or links. So the copy of a module is
+ * one node that stands for the module, as in the search for super modules.
  */
 class InfoNode {
 public:
@@ -257,8 +267,10 @@ public:
 
 private:
   NodeEdges m_edges;
-  ModuleNode* m_parent = nullptr;
+
+  InfoNode* m_parent = nullptr;
   InfoNode* m_next = nullptr; // sibling
+  std::unique_ptr<ModulePart> m_module; // Null for a leaf node
 
 public:
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
@@ -282,25 +294,63 @@ public:
 
   InfoNode& operator=(const InfoNode&) = delete;
 
-  // ---------------------------- Module or leaf node ----------------------------
+  // ---------------------------- Module ----------------------------
 
-  // Whether it can have children
-  bool isModule() const noexcept { return m_edges.m_isModule; }
+  // Whether it has what only modules have. A leaf node becomes a module when it is given any of it.
+  bool isModule() const noexcept { return m_module != nullptr; }
 
-  // This node as the module it is. Throws if it is a leaf node.
-  ModuleNode& asModule();
-  const ModuleNode& asModule() const;
+  // Make this a module, if it is a leaf node until now
+  ModulePart& ensureModule()
+  {
+    if (!m_module)
+      makeModule(std::make_unique<ModulePart>());
+    return *m_module;
+  }
+
+  // As a new module with this flow, which goes back to the pool when it is destroyed. New modules
+  // below it are from there too.
+  static NodePtr newModule(const FlowData& flow = {}, NodePool* pool = nullptr);
+
+  // With the recorded teleportation, which a leaf node does not know (see ModuleTree::flowOf())
+  FlowData flowData() const noexcept { return FlowData(data, teleport()); }
+  TeleportFlow teleport() const noexcept { return m_module ? m_module->teleport : TeleportFlow(); }
+  TeleportFlow& ensureTeleport() { return ensureModule().teleport; }
+
+  // What the module adds to the codelength of the tree, for its own codebook
+  double codelength() const noexcept { return m_module ? m_module->codelength : 0.0; }
+  void setCodelength(double value) { ensureModule().codelength = value; }
+
+  // Take what the objective keeps of another module. A module of a sub-search gives it to the one
+  // that is made from it in the main tree, where the objective reads it to price the module.
+  void copyObjectiveData(const InfoNode& other);
+
+  // What it has of that out-of-line. Empty until ensureExtras() is called.
+  const ObjectiveExtras& extras() const noexcept { return moduleExtras() ? *moduleExtras() : ObjectiveExtras::none(); }
+  ObjectiveExtras& ensureExtras() { return ensureModuleExtras(); }
+
+  // On networks with state nodes: the physical nodes of the state nodes within, with their flow
+  const std::vector<PhysData>& physicalNodes() const noexcept
+  {
+    static const std::vector<PhysData> none;
+    return m_module ? m_module->physicalNodes : none;
+  }
+  std::vector<PhysData>& ensurePhysicalNodes() { return ensureModule().physicalNodes; }
+  void addPhysicalNode(unsigned int physicalIndex, double flow) { ensurePhysicalNodes().emplace_back(physicalIndex, flow); }
+
+  InfoNode* collapsedFirstChild() const noexcept { return moduleExtras() ? moduleExtras()->collapsedChildren.first() : nullptr; }
+  InfoNode* collapsedLastChild() const noexcept { return moduleExtras() ? moduleExtras()->collapsedChildren.last() : nullptr; }
 
   // ---------------------------- Tree ----------------------------
 
-  ModuleNode* parent() const noexcept { return m_parent; }
+  InfoNode* parent() const noexcept { return m_parent; }
   InfoNode* previous() const noexcept; // sibling. Only a module knows it, and a leaf node looks for itself.
   InfoNode* next() const noexcept { return m_next; } // sibling
-  InfoNode* firstChild() const noexcept;
-  InfoNode* lastChild() const noexcept;
+  InfoNode* firstChild() const noexcept { return m_module ? m_module->children.first() : nullptr; }
+  InfoNode* lastChild() const noexcept { return m_module ? m_module->children.last() : nullptr; }
 
   // For the root of a sub-network, the module of the parent network that it is a copy of
-  ModuleNode* owner() const noexcept;
+  InfoNode* owner() const noexcept { return moduleExtras() ? moduleExtras()->owner : nullptr; }
+  void setOwner(InfoNode& module) { ensureModuleExtras().owner = &module; }
 
   // ---------------------------- Ranges ----------------------------
   // For range-based for loops and the standard algorithms
@@ -310,6 +360,10 @@ public:
   child_iterator end() noexcept { return {}; }
   const_child_iterator begin() const noexcept { return { this }; }
   const_child_iterator end() const noexcept { return {}; }
+
+  // This module and those below it, each before the modules within it
+  Range<ModuleIterator<InfoNode*>> modules() noexcept { return { { this }, {} }; }
+  Range<ModuleIterator<const InfoNode*>> modules() const noexcept { return { { this }, {} }; }
 
   // The leaf nodes below this node, or the node itself if it is one
   Range<LeafNodeIterator<InfoNode*>> leafNodes() noexcept { return { { this }, {} }; }
@@ -327,6 +381,8 @@ public:
     INFOMAP_PREFETCH(this);
   }
 
+  INFOMAP_ALWAYS_INLINE void prefetchModule() const noexcept { INFOMAP_PREFETCH(m_module.get()); }
+
   // Ask for the links to the rest of the tree too
   INFOMAP_ALWAYS_INLINE void prefetchAll() const noexcept
   {
@@ -338,7 +394,7 @@ public:
 
   // ---------------------------- Capacity ----------------------------
 
-  unsigned int childDegree() const noexcept;
+  unsigned int childDegree() const noexcept { return m_module ? m_module->children.size() : 0; }
 
   // A module without children counts as a leaf node too, as when they are set aside
   bool isLeaf() const noexcept { return firstChild() == nullptr; }
@@ -361,9 +417,9 @@ public:
   unsigned int degree() const noexcept { return outDegree() + inDegree(); }
 
   // ---------------------------- Order ----------------------------
-  bool isFirst() const noexcept;
+  bool isFirst() const noexcept { return !m_parent || m_parent->firstChild() == this; }
 
-  bool isLast() const noexcept;
+  bool isLast() const noexcept { return !m_parent || m_parent->lastChild() == this; }
 
   unsigned int childIndex() const noexcept;
 
@@ -387,10 +443,32 @@ public:
 
   // ---------------------------- Mutators ----------------------------
 
+  void sortChildrenOnFlow(bool recurse = true) noexcept;
+
   /**
-   * Take some nodes from their parents, given as a list of all children of those. Going through the
-   * list is much faster than following the children from sibling to sibling through memory. They
-   * still know the parent they had.
+   * Move the active child chain to the collapsed child chain without deleting
+   * it. The node owns the collapsed chain until expandChildren() restores it or
+   * deleteChildren()/destruction deletes it.
+   * @return the number of children collapsed
+   */
+  unsigned int collapseChildren();
+
+  /**
+   * Move the collapsed child chain back to the active child chain.
+   * @return the number of collapsed children expanded
+   */
+  unsigned int expandChildren();
+
+  // Take over a node, as the last child. Returns it.
+  InfoNode& addChild(NodePtr child);
+
+  // Take out all children, in their order
+  std::vector<NodePtr> takeChildren();
+
+  /**
+   * Take out all children of some nodes, given as a list of those children. Going through the list
+   * is much faster than following the children from sibling to sibling through memory. They still
+   * know the parent they had.
    */
   static std::vector<NodePtr> takeFromParents(const std::vector<InfoNode*>& children);
 
@@ -398,6 +476,51 @@ public:
    * Forget the parent and siblings, for a node that they have let go of. They are not told.
    */
   void forgetPlace() noexcept;
+
+  /**
+   * Destroy the modules between this root and all its leaf nodes, and make those the children of
+   * the root in the order of the list.
+   */
+  void removeModulesOf(const std::vector<InfoNode*>& leafNodes);
+
+  /**
+   * If not already having a single child, replace children
+   * with a single new module, assuming grandchildren.
+   * @return the single child
+   */
+  InfoNode& replaceChildrenWithOneNode();
+
+  /**
+   * @return 1 if the node is removed, otherwise 0
+   */
+  unsigned int replaceWithChildren() noexcept;
+
+  // Tree surgery for the search
+  // Put the children of this module in its place in the parent. Not for a root or a leaf node.
+  LiftedModule liftChildrenIntoParent() noexcept;
+
+  //! Move the children of another module before this module's own. Leaves the other without children.
+  void prependChildrenOf(InfoNode& module);
+
+  //! Move the children of another module after this module's own. Leaves the other without children.
+  void appendChildrenOf(InfoNode& module);
+
+  //! Hand everything this node holds, and its place below its parent, over to a new node. Returns
+  //! this node, on its own and empty. The edges of its neighbours still point to it.
+  NodePtr moveTo(NodePtr newNode) noexcept;
+
+  //! Make this module as a newly allocated one, except for its children and its place in the tree.
+  void renew(const FlowData& flowData) noexcept;
+
+  /**
+   * @return The number of children removed
+   */
+  unsigned int replaceChildrenWithGrandChildren() noexcept;
+
+  /**
+   * Delete active and collapsed child chains owned by this node.
+   */
+  void deleteChildren() noexcept;
 
   // The edges of a node that has none: as the front of a block that outlives the node, of which
   // the rest is returned, or as a block of its own for the caller to fill in
@@ -421,188 +544,29 @@ public:
 private:
   friend struct NodeDeleter;
   friend class ChildList;
-  friend class LeafStore;
   friend class LiftedModule;
-  friend class ModuleNode;
-
-  const ModuleNode& self() const noexcept; // precondition: isModule()
-  ModuleNode& self() noexcept;
-
-  void markAsModule() noexcept { m_edges.m_isModule = 1; }
-  void markAsInLeafStore() noexcept { m_edges.m_isInLeafStore = 1; }
-  bool isInLeafStore() const noexcept { return m_edges.m_isInLeafStore; }
-};
-
-/**
- * The root of the tree or a module, which are the nodes that can have children.
- *
- * A module owns its children, and those that collapseChildren() has set aside. A NodePtr owns a node
- * that is not in a tree, so a node always has one owner: it goes from a NodePtr to its parent with
- * addChild(), and back with the functions that take it out.
- *
- * Only the functions of this class change the tree.
- */
-class ModuleNode : public InfoNode {
-public:
-  ModuleNode() { markAsModule(); }
-  explicit ModuleNode(const FlowData& flowData, unsigned int number = 0) : InfoNode(flowData, number), teleport(flowData) { markAsModule(); }
-
-  ModuleNode(const ModuleNode&) = delete;
-  ModuleNode& operator=(const ModuleNode&) = delete;
-
-  // The sum of that of its nodes
-  TeleportFlow teleport;
-  FlowData flowData() const noexcept { return FlowData(data, teleport); }
-
-  // What the module adds to the codelength of the tree, for its own codebook
-  double codelength = 0.0;
-
-  // Take what the objective keeps of another module. A module of a sub-search gives it to the one
-  // that is made from it in the main tree, where the objective reads it to price the module.
-  void copyObjectiveData(const ModuleNode& other);
-
-  // What it has of that out-of-line. Empty until ensureExtras() is called.
-  const ObjectiveExtras& extras() const noexcept { return m_extras ? *m_extras : ObjectiveExtras::none(); }
-  ObjectiveExtras& ensureExtras() { return ensureModuleExtras(); }
-
-  // On networks with state nodes: the physical nodes of the state nodes within, with their flow
-  const std::vector<PhysData>& physicalNodes() const noexcept { return m_physicalNodes; }
-  std::vector<PhysData>& physicalNodes() noexcept { return m_physicalNodes; }
-  void addPhysicalNode(unsigned int physicalIndex, double flow) { m_physicalNodes.emplace_back(physicalIndex, flow); }
-
-  void setOwner(ModuleNode& module) { ensureModuleExtras().owner = &module; }
-
-  // Take new modules below this one from the pool, and give this one back to it when it is removed
-  void usePool(ModulePool& pool) noexcept { m_pool = &pool; }
-
-  InfoNode* collapsedFirstChild() const noexcept { return m_extras ? m_extras->collapsedChildren.first() : nullptr; }
-  InfoNode* collapsedLastChild() const noexcept { return m_extras ? m_extras->collapsedChildren.last() : nullptr; }
-
-  // ---------------------------- Ranges ----------------------------
-
-  // The children, where they are modules. Throws at one that is a leaf node.
-  Range<ChildModuleIterator<ModuleNode*>> childModules() noexcept { return { { this }, {} }; }
-  Range<ChildModuleIterator<const ModuleNode*>> childModules() const noexcept { return { { this }, {} }; }
-
-  // This module and those below it, each before the modules within it
-  Range<ModuleIterator<ModuleNode*>> modules() noexcept { return { { this }, {} }; }
-  Range<ModuleIterator<const ModuleNode*>> modules() const noexcept { return { { this }, {} }; }
-
-  // ---------------------------- Mutators ----------------------------
-
-  void sortChildrenOnFlow(bool recurse = true) noexcept;
-
-  /**
-   * Move the active child chain to the collapsed child chain without deleting
-   * it. The node owns the collapsed chain until expandChildren() restores it or
-   * deleteChildren()/destruction deletes it.
-   * @return the number of children collapsed
-   */
-  unsigned int collapseChildren();
-
-  /**
-   * Move the collapsed child chain back to the active child chain.
-   * @return the number of collapsed children expanded
-   */
-  unsigned int expandChildren();
-
-  // Take over a node, as the last child. Returns it.
-  InfoNode& addChild(NodePtr child) noexcept;
-  ModuleNode& addChild(ModulePtr child) noexcept;
-
-  // Take out all children, in their order
-  std::vector<NodePtr> takeChildren();
-
-  /**
-   * Destroy the modules between this root and all its leaf nodes, and make those the children of
-   * the root in the order of the list.
-   */
-  void removeModulesOf(const std::vector<InfoNode*>& leafNodes);
-
-  /**
-   * If not already having a single child, replace children
-   * with a single new module, assuming grandchildren.
-   * @return the single child
-   */
-  ModuleNode& replaceChildrenWithOneNode();
-
-  /**
-   * @return 1 if the node is removed, otherwise 0
-   */
-  unsigned int replaceWithChildren() noexcept;
-
-  // Tree surgery for the search
-  // Put the children of this module in its place in the parent. Not for a root or one without children.
-  LiftedModule liftChildrenIntoParent() noexcept;
-
-  //! Move the children of another module before this module's own. Leaves the other without children.
-  void prependChildrenOf(ModuleNode& module) noexcept;
-
-  //! Move the children of another module after this module's own. Leaves the other without children.
-  void appendChildrenOf(ModuleNode& module) noexcept;
-
-  //! Hand everything this module holds, and its place below its parent, over to a new one. Returns
-  //! this module, on its own and empty. The edges of its neighbours still point to it.
-  ModulePtr moveTo(ModulePtr newModule) noexcept;
-
-  //! Make this module as a newly allocated one, except for its children and its place in the tree.
-  void renew(const FlowData& flowData) noexcept;
-
-  /**
-   * @return The number of children removed
-   */
-  unsigned int replaceChildrenWithGrandChildren() noexcept;
-
-  /**
-   * Delete active and collapsed child chains owned by this node.
-   */
-  void deleteChildren() noexcept;
-
-private:
-  friend class InfoNode;
-  friend class ChildList;
-  friend struct NodeDeleter;
-  friend class LiftedModule;
+  friend class ModuleTree;
 
   void adoptChildren() noexcept;
+  void makeModule(std::unique_ptr<ModulePart> part) noexcept;
 
+  ModuleExtras* moduleExtras() const noexcept { return m_module ? m_module->extras.get() : nullptr; }
   ModuleExtras& ensureModuleExtras()
   {
-    if (!m_extras)
-      m_extras = std::make_unique<ModuleExtras>();
-    return *m_extras;
+    auto& extras = ensureModule().extras;
+    if (!extras)
+      extras = std::make_unique<ModuleExtras>();
+    return *extras;
   }
 
-  InfoNode* m_previous = nullptr; // sibling, for the module to be replaced by its children
-  ChildList m_children;
-  std::vector<PhysData> m_physicalNodes; // Empty except on networks with state nodes
-  std::unique_ptr<ModuleExtras> m_extras;
-  ModulePool* m_pool = nullptr; // Where the module was allocated and new ones below it are, or null for the heap
+  // For the leaf nodes of a ModuleTree
+  void markAsLeafOfTree() noexcept { m_edges.m_isLeafOfTree = 1; }
+  bool isLeafOfTree() const noexcept { return m_edges.m_isLeafOfTree; }
+  ChildList& children() { return ensureModule().children; }
 };
 
-inline const ModuleNode& InfoNode::self() const noexcept { return static_cast<const ModuleNode&>(*this); }
-inline ModuleNode& InfoNode::self() noexcept { return static_cast<ModuleNode&>(*this); }
-
-inline ModuleNode& InfoNode::asModule()
-{
-  if (!isModule())
-    throw std::logic_error("InfoNode::asModule() called on a leaf node");
-  return self();
-}
-
-inline const ModuleNode& InfoNode::asModule() const { return const_cast<InfoNode*>(this)->asModule(); }
-
-inline InfoNode* InfoNode::firstChild() const noexcept { return isModule() ? self().m_children.first() : nullptr; }
-inline InfoNode* InfoNode::lastChild() const noexcept { return isModule() ? self().m_children.last() : nullptr; }
-inline unsigned int InfoNode::childDegree() const noexcept { return isModule() ? self().m_children.size() : 0; }
-
-inline ModuleNode* InfoNode::owner() const noexcept { return isModule() && self().m_extras ? self().m_extras->owner : nullptr; }
-
-inline bool InfoNode::isFirst() const noexcept { return !m_parent || m_parent->firstChild() == this; }
-inline bool InfoNode::isLast() const noexcept { return !m_parent || m_parent->lastChild() == this; }
-
 // Guards the size of a leaf node, as most nodes are leaf nodes. What only modules have belongs in
-// ModuleNode, and what few networks need or the search does not read in a list beside the nodes, in
+// ModulePart, and what few networks need or the search does not read in a list beside the nodes, in
 // ModuleTree. The lossy feature adds two doubles.
 //
 // Skip the guard under debug-STL configs (_GLIBCXX_DEBUG, libc++ debug,
@@ -614,9 +578,9 @@ inline bool InfoNode::isLast() const noexcept { return !m_parent || m_parent->la
     && !defined(_LIBCPP_DEBUG) && !(defined(_LIBCPP_DEBUG_LEVEL) && _LIBCPP_DEBUG_LEVEL > 0) \
     && !(defined(_ITERATOR_DEBUG_LEVEL) && _ITERATOR_DEBUG_LEVEL > 0)
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-static_assert(sizeof(InfoNode) <= 80, "InfoNode is larger than it needs to be for a leaf node (lossy build)");
+static_assert(sizeof(InfoNode) <= 88, "InfoNode is larger than it needs to be for a leaf node (lossy build)");
 #else
-static_assert(sizeof(InfoNode) <= 64, "InfoNode is larger than it needs to be for a leaf node");
+static_assert(sizeof(InfoNode) <= 72, "InfoNode is larger than it needs to be for a leaf node");
 #endif
 #endif
 

@@ -35,9 +35,9 @@ namespace {
     ModuleDissolver(const PartitionTree& tree, double minGain) : m_tree(tree), m_minGain(minGain) {}
 
     // The modules need to have their codelength
-    unsigned int dissolve(const std::vector<ModuleNode*>& modules)
+    unsigned int dissolve(const std::vector<InfoNode*>& modules)
     {
-      for (ModuleNode* module : modules)
+      for (InfoNode* module : modules)
         offer(*module);
 
       unsigned int numDissolved = 0;
@@ -58,32 +58,32 @@ namespace {
     struct Candidate {
       double gain;
       unsigned int offer;
-      ModuleNode* module;
+      InfoNode* module;
       // Among equal gains the first one offered comes first, so that the result is always the same
       bool operator<(const Candidate& other) const noexcept { return gain < other.gain || (gain == other.gain && offer > other.offer); }
     };
 
-    void dissolve(ModuleNode& module)
+    void dissolve(InfoNode& module)
     {
-      ModuleNode& parent = *module.parent();
+      InfoNode& parent = *module.parent();
       m_codewordUse.erase(&module);
       module.liftChildrenIntoParent(); // and drop the module
       m_codewordUse[&parent] = calcCodewordUse(parent);
-      parent.codelength = m_tree.calcCodelength(parent);
+      parent.setCodelength(m_tree.calcCodelength(parent));
 
       // The gain of the parent depends on its children, and theirs on its codelength. They are
       // listed first, as an offer moves them for a while.
       offer(parent);
-      std::vector<ModuleNode*> subModules;
+      std::vector<InfoNode*> subModules;
       for (InfoNode& child : parent) {
         if (!child.isLeaf())
-          subModules.push_back(&child.asModule());
+          subModules.push_back(&child);
       }
-      for (ModuleNode* subModule : subModules)
+      for (InfoNode* subModule : subModules)
         offer(*subModule);
     }
 
-    void offer(ModuleNode& module)
+    void offer(InfoNode& module)
     {
       const unsigned int offer = ++m_numOffers;
       m_lastOffer[&module] = offer;
@@ -103,16 +103,16 @@ namespace {
 
     // No leaf nodes may end beside modules, so it takes a module of modules, or one that is
     // alone in its parent, which then becomes a leaf module
-    static bool canDissolve(const ModuleNode& module)
+    static bool canDissolve(const InfoNode& module)
     {
       return !module.isRoot() && !module.isLeaf() && (!module.firstChild()->isLeaf() || module.parent()->childDegree() == 1);
     }
 
     // Prices the tree with the module dissolved, so it holds for every objective
-    double calcGain(ModuleNode& module) const
+    double calcGain(InfoNode& module) const
     {
-      const ModuleNode& parent = *module.parent();
-      const double before = parent.codelength + module.codelength;
+      const InfoNode& parent = *module.parent();
+      const double before = parent.codelength() + module.codelength();
       LiftedModule lifted = module.liftChildrenIntoParent();
       const double after = m_tree.calcCodelength(parent);
       lifted.restore();
@@ -124,26 +124,26 @@ namespace {
     // module's own children: the index codebook of the parent changes only by the use of its
     // codewords, whichever the objective is. The entropy correction, left out here, adds to the
     // cost of the codewords lifted. So this is never below the gain, save for rounding.
-    double calcUpperBoundOfGain(const ModuleNode& module)
+    double calcUpperBoundOfGain(const InfoNode& module)
     {
       const MapEquationBase& objective = m_tree.objective();
-      const ModuleNode& parent = *module.parent();
+      const InfoNode& parent = *module.parent();
       auto known = m_codewordUse.find(&parent);
       if (known == m_codewordUse.end())
         known = m_codewordUse.emplace(&parent, calcCodewordUse(parent)).first;
       const double useBefore = known->second;
       double useAfter = useBefore - module.data.enterFlow;
       double sumEnterLogEnter = 0.0;
-      for (const ModuleNode& child : module.childModules()) {
+      for (const InfoNode& child : module) {
         useAfter += child.data.enterFlow;
         sumEnterLogEnter += objective.plogpOfEnterFlow(child);
       }
       const double parentDelta = objective.plogpOfCodewordUse(useAfter) - objective.plogpOfCodewordUse(useBefore) + objective.plogpOfEnterFlow(module) - sumEnterLogEnter;
-      return module.codelength - parentDelta;
+      return module.codelength() - parentDelta;
     }
 
     // Of the index codebook of a module
-    static double calcCodewordUse(const ModuleNode& module)
+    static double calcCodewordUse(const InfoNode& module)
     {
       return std::accumulate(module.begin(), module.end(), module.data.exitFlow, [](double use, const InfoNode& child) { return use + child.data.enterFlow; });
     }
@@ -158,8 +158,8 @@ namespace {
     unsigned int m_numOffers = 0;
     // The number of the last offer of each module left. No node is made here, so the address of
     // a module that is gone is never that of another one.
-    std::unordered_map<const ModuleNode*, unsigned int> m_lastOffer;
-    std::unordered_map<const ModuleNode*, double> m_codewordUse; // Of the parents seen
+    std::unordered_map<const InfoNode*, unsigned int> m_lastOffer;
+    std::unordered_map<const InfoNode*, double> m_codewordUse; // Of the parents seen
   };
 } // namespace
 
@@ -175,10 +175,10 @@ unsigned int dissolveUnprofitableModules(PartitionTree& tree)
 
   // As tree.calcCodelengthOnTree(), which would read the whole tree once more
   double codelengthBefore = 0.0;
-  std::vector<ModuleNode*> modules;
-  for (ModuleNode& module : tree.root().modules()) {
-    module.codelength = tree.calcCodelength(module);
-    codelengthBefore += module.codelength;
+  std::vector<InfoNode*> modules;
+  for (InfoNode& module : tree.root().modules()) {
+    module.setCodelength(tree.calcCodelength(module));
+    codelengthBefore += module.codelength();
     if (!module.isRoot())
       modules.push_back(&module);
   }
@@ -195,12 +195,12 @@ unsigned int dissolveUnprofitableModules(PartitionTree& tree)
 
 namespace {
   // Whether the module got shorter without the modules below it, which are gone then
-  bool flattenIfShorter(PartitionTree& tree, ModuleNode& module)
+  bool flattenIfShorter(PartitionTree& tree, InfoNode& module)
   {
     double subTreeCodelength = 0.0;
-    std::vector<ModuleNode*> below;
-    for (ModuleNode& node : module.modules()) {
-      subTreeCodelength += node.codelength;
+    std::vector<InfoNode*> below;
+    for (InfoNode& node : module.modules()) {
+      subTreeCodelength += node.codelength();
       if (&node != &module)
         below.push_back(&node);
     }
@@ -209,11 +209,11 @@ namespace {
     // restore then see the same chain.
     std::vector<LiftedModule> lifted;
     lifted.reserve(below.size());
-    std::transform(below.rbegin(), below.rend(), std::back_inserter(lifted), [](ModuleNode* node) { return node->liftChildrenIntoParent(); });
+    std::transform(below.rbegin(), below.rend(), std::back_inserter(lifted), [](InfoNode* node) { return node->liftChildrenIntoParent(); });
     const double flatCodelength = tree.calcCodelength(module);
 
     if (flatCodelength < subTreeCodelength - tree.config().minimumCodelengthImprovement) {
-      module.codelength = flatCodelength;
+      module.setCodelength(flatCodelength);
       return true;
     }
     std::for_each(lifted.rbegin(), lifted.rend(), [](LiftedModule& children) { children.restore(); });
@@ -238,8 +238,8 @@ unsigned int flattenUnprofitableModules(PartitionTree& tree)
 
   // Reverse pre-order puts every module after its descendants, so a module is judged
   // on its flattened children, and flattening it only destroys modules already visited.
-  std::vector<ModuleNode*> modules;
-  for (ModuleNode& module : tree.root().modules()) {
+  std::vector<InfoNode*> modules;
+  for (InfoNode& module : tree.root().modules()) {
     if (!module.isRoot())
       modules.push_back(&module);
   }

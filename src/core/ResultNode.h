@@ -38,7 +38,7 @@ public:
 
   // The node in the tree. For a physical node, its first state node there.
   const InfoNode& treeNode() const noexcept { return *m_node; }
-  ModuleNode* parent() const noexcept { return m_node->parent(); }
+  InfoNode* parent() const noexcept { return m_node->parent(); }
 
   unsigned int childDegree() const noexcept { return m_childDegree; }
   bool isLeaf() const noexcept { return m_childDegree == 0; }

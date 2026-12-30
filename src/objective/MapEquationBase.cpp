@@ -14,7 +14,7 @@
 
 namespace infomap {
 
-void MapEquationBase::useModulesAsNodes(ModuleNode& root)
+void MapEquationBase::useModulesAsNodes(InfoNode& root)
 {
   double sumFlow = 0.0;
   for (InfoNode& module : root) {
@@ -24,7 +24,7 @@ void MapEquationBase::useModulesAsNodes(ModuleNode& root)
   root.data.flow = sumFlow;
 }
 
-void MapEquationBase::initNetwork(ModuleNode& root)
+void MapEquationBase::initNetwork(InfoNode& root)
 {
   nodeFlow_log_nodeFlow = std::accumulate(root.begin(), root.end(), 0.0, [](double sum, const InfoNode& node) { return sum + infomath::plogp(node.data.flow); });
   initSubNetwork(root);
@@ -68,7 +68,7 @@ void MapEquationBase::calculateCodelengthTerms(std::vector<InfoNode*>& nodes, st
   enterFlow_log_enterFlow = infomath::plogp(enterFlow);
 }
 
-double MapEquationBase::calcCodelengthOnModuleOfLeafNodes(const ModuleNode& parent) const
+double MapEquationBase::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const
 {
   double parentFlow = parent.data.flow;
   double parentExit = parent.data.exitFlow;
@@ -84,7 +84,7 @@ double MapEquationBase::calcCodelengthOnModuleOfLeafNodes(const ModuleNode& pare
   return indexLength;
 }
 
-double MapEquationBase::calcCodelengthOnModuleOfModules(const ModuleNode& parent) const
+double MapEquationBase::calcCodelengthOnModuleOfModules(const InfoNode& parent) const
 {
   double parentExit = parent.data.exitFlow;
 

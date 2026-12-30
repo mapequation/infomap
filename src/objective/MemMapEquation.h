@@ -30,7 +30,7 @@ public:
 
   void init(const Config& config) override;
 
-  void initNetwork(ModuleNode& root) override;
+  void initNetwork(InfoNode& root) override;
 
   void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
 
@@ -43,7 +43,7 @@ public:
   {
     if (step == 0) {
       if (node.isModule())
-        INFOMAP_PREFETCH(&node.asModule().physicalNodes());
+        node.prefetchModule();
       else
         INFOMAP_PREFETCH(tree().physicalNodesOfLeafNodes().data() + node.number);
       return;
@@ -91,16 +91,16 @@ public:
                                     std::vector<ModuleFlowData>& moduleFlowData,
                                     std::vector<unsigned int>& moduleMembers) override;
 
-  void consolidateModules(std::vector<ModuleNode*>& modules) override;
+  void consolidateModules(std::vector<InfoNode*>& modules) override;
 
 private:
-  double calcCodelengthOnModuleOfLeafNodes(const ModuleNode& parent) const override;
+  double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const override;
 
-  void initPhysicalNodes(ModuleNode& root);
-  void addPhysicalNodesOfRoot(ModuleNode& root);
+  void initPhysicalNodes(InfoNode& root);
+  void addPhysicalNodesOfRoot(InfoNode& root);
   void addPhysicalNodesOfLeafNodes();
-  void renumberPhysicalNodes(ModuleNode& root);
-  void addPhysicalNodesOfModules(ModuleNode& root);
+  void renumberPhysicalNodes(InfoNode& root);
+  void addPhysicalNodesOfModules(InfoNode& root);
 
   // Call use(PhysData) for the physical nodes of a module, with the flow of their state nodes there.
   // All flow of a leaf node is in one.
@@ -111,7 +111,7 @@ private:
       use(PhysData(tree().physicalNodesOfLeafNodes()[node.number], node.data.flow));
       return;
     }
-    for (const PhysData& physicalNode : node.asModule().physicalNodes())
+    for (const PhysData& physicalNode : node.physicalNodes())
       use(physicalNode);
   }
 

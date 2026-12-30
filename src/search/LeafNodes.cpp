@@ -35,7 +35,7 @@ namespace {
     // An enumerator, as an odr-used static constexpr member needs a definition in C++14
     enum : unsigned int { notFound = std::numeric_limits<unsigned int>::max() };
 
-    explicit NodeIndexTable(const ModuleNode& parent)
+    explicit NodeIndexTable(const InfoNode& parent)
     {
       std::size_t capacity = 4;
       while (capacity < 2 * static_cast<std::size_t>(parent.childDegree())) {
@@ -171,7 +171,7 @@ namespace {
   class CloneIndices {
   public:
     // Clones all children, in their order, unless isCloned says which
-    CloneIndices(const ModuleNode& parent, const std::vector<bool>& isCloned) : m_numClones(parent.childDegree())
+    CloneIndices(const InfoNode& parent, const std::vector<bool>& isCloned) : m_numClones(parent.childDegree())
     {
       if (isCloned.empty())
         return;
@@ -197,7 +197,7 @@ namespace {
     std::vector<unsigned int> inDegree;
   };
 
-  std::vector<bool> listLinkedChildren(const PartitionTree& tree, const ModuleNode& parent)
+  std::vector<bool> listLinkedChildren(const PartitionTree& tree, const InfoNode& parent)
   {
     std::vector<bool> isLinked;
     isLinked.reserve(parent.childDegree());
@@ -206,7 +206,7 @@ namespace {
     return isLinked;
   }
 
-  InnerLinks findInnerLinks(const PartitionTree& tree, ModuleNode& parent, const CloneIndices& cloneIndices)
+  InnerLinks findInnerLinks(const PartitionTree& tree, InfoNode& parent, const CloneIndices& cloneIndices)
   {
     // Whether a link stays within the parent is decided from the children of the parent, and not
     // from the parent of the neighbour. In the recursive tree, the task that owns a neighbouring
@@ -330,16 +330,16 @@ void PartitionTree::addNodes(const Network& network, const PartitionTree* other)
       m_tree.setLeafTeleportFlow(teleportFlowOf(network));
   }
   root().data.flow = sumNodeFlow;
-  root().teleport.teleportFlow = sumTeleFlow;
+  root().ensureTeleport().teleportFlow = sumTeleFlow;
   if (std::abs(sumNodeFlow - 1.0) > 1e-10)
     Console::warn(1, "Total flow on nodes differs from 1.0 by {:g}.", sumNodeFlow - 1.0);
 }
 
-void PartitionTree::makeLeafNodes(ModuleNode& parent, bool onlyLinkedNodes)
+void PartitionTree::makeLeafNodes(InfoNode& parent, bool onlyLinkedNodes)
 {
   root().setOwner(parent);
   root().data = parent.data;
-  root().teleport = parent.teleport;
+  root().ensureTeleport() = parent.teleport();
 
   const CloneIndices cloneIndices(parent, onlyLinkedNodes ? listLinkedChildren(*this, parent) : std::vector<bool>());
   InnerLinks links = findInnerLinks(*this, parent, cloneIndices);

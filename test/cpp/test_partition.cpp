@@ -37,17 +37,15 @@ namespace {
 void initPartitionFromFile(infomap::InfomapBase& im, const std::string& filename, bool hard)
 {
   const auto& network = im.network();
-  const auto* layerNodeToStateId = network.isMultilayerNetwork() && im.getConfig().isMultilayerNetwork() ? &network.layerNodeToStateId() : nullptr;
+  const auto* layerNodes = network.isMultilayerNetwork() && im.getConfig().isMultilayerNetwork() ? &network.layerNodes() : nullptr;
   infomap::ClusterMap clusterMap;
-  clusterMap.readClusterData(filename, layerNodeToStateId);
-  const auto modules = infomap::resolvePartition(im.m_search.tree(), clusterMap.partition(), layerNodeToStateId).modules;
+  clusterMap.readClusterData(filename, layerNodes);
+  const auto modules = infomap::resolvePartition(im.m_search.tree(), clusterMap.partition(), layerNodes).modules;
   im.m_search.initPartition(clusterMap, modules, hard);
 }
 
 using InfomapWrapper = infomap::test::InfomapWithTestEngine;
 using infomap::InfoNode;
-using infomap::ModuleNode;
-using infomap::ModulePtr;
 using infomap::NodePtr;
 
 using EdgeKey = std::pair<unsigned int, unsigned int>;
@@ -109,7 +107,7 @@ double sumModuleCodelengths(const InfoNode& node)
   if (node.isLeaf()) {
     return 0.0;
   }
-  double sum = node.asModule().codelength;
+  double sum = node.codelength();
   for (const auto& child : node) {
     sum += sumModuleCodelengths(child);
   }
@@ -121,7 +119,7 @@ unsigned int numScoredModules(const InfoNode& node)
   if (node.isLeaf()) {
     return 0;
   }
-  unsigned int count = node.asModule().codelength > 0.0 ? 1 : 0;
+  unsigned int count = node.codelength() > 0.0 ? 1 : 0;
   for (const auto& child : node) {
     count += numScoredModules(child);
   }
@@ -1693,10 +1691,10 @@ TEST_CASE("Per-level aggregation survives a module with both kinds of child [fas
   // recursed into and its null firstChild dereferenced (SIGSEGV), while a leaf *before*
   // one returned early and dropped every remaining sub-module from the table. Built by
   // hand so the guarantee is pinned even though no input can reach it (#898).
-  ModuleNode root;
-  auto* module = new ModuleNode({}, 100);
+  InfoNode root;
+  auto* module = new InfoNode({}, 100);
   auto* leafBeside = new InfoNode({}, 1);
-  auto* subModule = new ModuleNode({}, 200);
+  auto* subModule = new InfoNode({}, 200);
   auto* nestedLeafA = new InfoNode({}, 2);
   auto* nestedLeafB = new InfoNode({}, 3);
 
@@ -1721,7 +1719,7 @@ TEST_CASE("Per-level aggregation survives a module with both kinds of child [fas
 
 TEST_CASE("InfoNode hierarchy mutations preserve parentage and child order [fast][core][partition][tree]")
 {
-  ModuleNode root;
+  InfoNode root;
 
   auto* childA = new InfoNode({}, 10);
   auto* childB = new InfoNode({}, 20);
@@ -1809,7 +1807,7 @@ TEST_CASE("Reinitializing a network clears collapsed root children [fast][core][
 
 TEST_CASE("InfoNode deleteChildren also clears collapsed children [fast][core][partition][tree]")
 {
-  ModuleNode root;
+  InfoNode root;
   root.addChild(NodePtr(new InfoNode({}, 10)));
   root.addChild(NodePtr(new InfoNode({}, 20)));
 
@@ -1829,7 +1827,7 @@ TEST_CASE("InfoNode deleteChildren also clears collapsed children [fast][core][p
 
 TEST_CASE("InfoNode deleteChildren clears both active and collapsed child chains [fast][core][partition][tree][ownership]")
 {
-  ModuleNode root;
+  InfoNode root;
   root.addChild(NodePtr(new InfoNode({}, 10)));
   root.addChild(NodePtr(new InfoNode({}, 20)));
 
@@ -1847,9 +1845,9 @@ TEST_CASE("InfoNode deleteChildren clears both active and collapsed child chains
 
 TEST_CASE("A copy of an InfoNode is not in the tree [fast][core][partition][tree][ownership]")
 {
-  ModuleNode root;
+  InfoNode root;
   auto* before = new InfoNode({}, 1);
-  auto* module = new ModuleNode({}, 2);
+  auto* module = new InfoNode({}, 2);
   auto* after = new InfoNode({}, 3);
   root.addChild(NodePtr(before));
   root.addChild(NodePtr(module));
@@ -1876,7 +1874,7 @@ TEST_CASE("A copy of an InfoNode is not in the tree [fast][core][partition][tree
 
 TEST_CASE("A copy of a module is a leaf node without the collapsed children [fast][core][partition][tree]")
 {
-  ModuleNode source;
+  InfoNode source;
   source.addChild(NodePtr(new InfoNode({}, 10)));
   source.addChild(NodePtr(new InfoNode({}, 20)));
 
@@ -1897,9 +1895,9 @@ TEST_CASE("A copy of a module is a leaf node without the collapsed children [fas
 
 TEST_CASE("InfoNode replace mutations preserve flattened tree structure [fast][core][partition][tree]")
 {
-  ModuleNode root;
-  auto* moduleA = new ModuleNode({}, 100);
-  auto* moduleB = new ModuleNode({}, 200);
+  InfoNode root;
+  auto* moduleA = new InfoNode({}, 100);
+  auto* moduleB = new InfoNode({}, 200);
   root.addChild(NodePtr(moduleA));
   root.addChild(NodePtr(moduleB));
   moduleA->addChild(NodePtr(new InfoNode({}, 1)));
@@ -1929,9 +1927,9 @@ TEST_CASE("InfoNode replace mutations preserve flattened tree structure [fast][c
 
 TEST_CASE("InfoNode replaceWithChildren reparents a middle child chain before deleting the module [fast][core][partition][tree][ownership]")
 {
-  ModuleNode root;
+  InfoNode root;
   auto* before = new InfoNode({}, 10);
-  auto* module = new ModuleNode({}, 20);
+  auto* module = new InfoNode({}, 20);
   auto* after = new InfoNode({}, 30);
   root.addChild(NodePtr(before));
   root.addChild(NodePtr(module));
@@ -1979,9 +1977,9 @@ TEST_CASE("ModuleSnapshot finds the modules that hold just the same nodes [fast]
 
 TEST_CASE("InfoNode liftChildrenIntoParent is exactly reversible and commits like replaceWithChildren [fast][core][partition][tree][ownership]")
 {
-  ModuleNode root;
+  InfoNode root;
   auto* before = new InfoNode({}, 10);
-  auto* module = new ModuleNode({}, 20);
+  auto* module = new InfoNode({}, 20);
   auto* after = new InfoNode({}, 30);
   root.addChild(NodePtr(before));
   root.addChild(NodePtr(module));
@@ -2025,9 +2023,9 @@ TEST_CASE("InfoNode liftChildrenIntoParent is exactly reversible and commits lik
 
 TEST_CASE("InfoNode takes over the children of other modules in order and is renewed around them [fast][core][partition][tree][ownership]")
 {
-  ModuleNode root;
+  InfoNode root;
   auto makeModule = [](unsigned int stateId, std::vector<unsigned int> children) {
-    auto* module = new ModuleNode({}, stateId);
+    auto* module = new InfoNode({}, stateId);
     for (auto child : children)
       module->addChild(NodePtr(new InfoNode({}, child)));
     return module;
@@ -2039,7 +2037,7 @@ TEST_CASE("InfoNode takes over the children of other modules in order and is ren
   root.addChild(NodePtr(kept));
   root.addChild(NodePtr(neighbour));
   kept->addOutEdge(*neighbour, 0.5);
-  kept->codelength = 2.0;
+  kept->setCodelength(2.0);
   kept->addPhysicalNode(1, 0.1);
   kept->ensureExtras().metaData = { 3 };
 
@@ -2064,7 +2062,7 @@ TEST_CASE("InfoNode takes over the children of other modules in order and is ren
   kept->renew(infomap::FlowData(0.75));
 
   CHECK(kept->data.flow == doctest::Approx(0.75));
-  CHECK(kept->codelength == 0.0);
+  CHECK(kept->codelength() == 0.0);
   CHECK(kept->outDegree() == 0);
   CHECK(neighbour->inDegree() == 0);
   CHECK(kept->physicalNodes().empty());
@@ -2074,16 +2072,16 @@ TEST_CASE("InfoNode takes over the children of other modules in order and is ren
   CHECK(kept->next() == neighbour);
 }
 
-TEST_CASE("ModuleNode copies all that an objective keeps of a node and nothing else [fast][core][partition][tree]")
+TEST_CASE("A module copies all that an objective keeps of another and nothing else [fast][core][partition][tree]")
 {
-  ModuleNode source(infomap::FlowData(0.5), 1);
+  InfoNode source(infomap::FlowData(0.5), 1);
   source.addPhysicalNode(2, 0.25);
   source.ensureExtras().metaData = { 3 };
   source.ensureExtras().layerTeleFlowData.emplace_back(4, 0.125, 0.5);
   source.ensureExtras().metaCollection = std::make_unique<infomap::MetaCollection>();
   source.ensureExtras().metaCollection->add(3, 0.5);
 
-  ModuleNode copy({}, 6);
+  InfoNode copy({}, 6);
   copy.copyObjectiveData(source);
   CHECK(copy.number == 6);
   CHECK(copy.data.flow == 0.0);
@@ -2097,7 +2095,7 @@ TEST_CASE("ModuleNode copies all that an objective keeps of a node and nothing e
   // A collection of its own, and not the one of the source
   CHECK(copy.extras().metaCollection != source.extras().metaCollection);
 
-  copy.copyObjectiveData(ModuleNode());
+  copy.copyObjectiveData(InfoNode());
   CHECK(copy.physicalNodes().empty());
   CHECK(copy.extras().metaData.empty());
   CHECK(copy.extras().layerTeleFlowData.empty());
@@ -2107,8 +2105,8 @@ TEST_CASE("ModuleNode copies all that an objective keeps of a node and nothing e
 TEST_CASE("InfoNode liftChildrenIntoParent handles first, last and only children [fast][core][partition][tree][ownership]")
 {
   {
-    ModuleNode root;
-    auto* module = new ModuleNode({}, 20);
+    InfoNode root;
+    auto* module = new InfoNode({}, 20);
     auto* after = new InfoNode({}, 30);
     root.addChild(NodePtr(module));
     root.addChild(NodePtr(after));
@@ -2122,9 +2120,9 @@ TEST_CASE("InfoNode liftChildrenIntoParent handles first, last and only children
     CHECK(root.firstChild() == module);
   }
   {
-    ModuleNode root;
+    InfoNode root;
     auto* before = new InfoNode({}, 10);
-    auto* module = new ModuleNode({}, 20);
+    auto* module = new InfoNode({}, 20);
     root.addChild(NodePtr(before));
     root.addChild(NodePtr(module));
     module->addChild(NodePtr(new InfoNode({}, 1)));
@@ -2139,8 +2137,8 @@ TEST_CASE("InfoNode liftChildrenIntoParent handles first, last and only children
   }
   {
     // An only child: the parent becomes a leaf module.
-    ModuleNode root;
-    auto* module = new ModuleNode({}, 20);
+    InfoNode root;
+    auto* module = new InfoNode({}, 20);
     root.addChild(NodePtr(module));
     module->addChild(NodePtr(new InfoNode({}, 1)));
     module->addChild(NodePtr(new InfoNode({}, 2)));
@@ -2207,8 +2205,8 @@ TEST_CASE("Dissolving intermediate modules never mixes leaves with modules under
 TEST_CASE("A NodePtr owns a node until it is in a tree, and again when it is taken out [fast][core][partition][tree][ownership]")
 {
   // The address sanitizer sees a node that is destroyed twice, or not at all
-  ModuleNode root;
-  ModuleNode& module = root.addChild(ModulePtr(new ModuleNode({}, 10)));
+  InfoNode root;
+  InfoNode& module = root.addChild(NodePtr(new InfoNode({}, 10)));
   module.addChild(NodePtr(new InfoNode({}, 1)));
   module.addChild(NodePtr(new InfoNode({}, 2)));
   const NodePtr unused(new InfoNode({}, 3));
@@ -2221,15 +2219,38 @@ TEST_CASE("A NodePtr owns a node until it is in a tree, and again when it is tak
   CHECK(children[0]->number == 1); // Destroyed with the vector
 }
 
-TEST_CASE("Only a module can be asked for as a module [fast][core][partition][tree]")
+TEST_CASE("A node becomes a module when it is given what modules have, and still knows its place [fast][core][partition][tree]")
 {
-  ModuleNode root;
-  InfoNode& leaf = root.addChild(NodePtr(new InfoNode({}, 1)));
-  InfoNode& module = root.addChild(NodePtr(new ModuleNode({}, 10)));
-  CHECK_FALSE(leaf.isModule());
-  CHECK_THROWS_AS(leaf.asModule(), std::logic_error);
-  CHECK(module.isModule());
-  CHECK(&module.asModule() == &module);
+  InfoNode root;
+  for (unsigned int id = 1; id <= 3; ++id)
+    root.addChild(NodePtr(new InfoNode({}, id)));
+  InfoNode& first = *root.firstChild();
+  InfoNode& second = *first.next();
+  InfoNode& third = *second.next();
+  CHECK(root.isModule());
+  CHECK_FALSE(second.isModule());
+  CHECK(second.previous() == &first);
+
+  second.addChild(NodePtr(new InfoNode({}, 4)));
+  CHECK(second.isModule());
+  CHECK(second.previous() == &first);
+  CHECK(second.replaceWithChildren() == 1);
+  CHECK(first.next()->number == 4);
+  CHECK(first.next()->next() == &third);
+  CHECK(root.childDegree() == 3);
+}
+
+TEST_CASE("A new module has the flow it is given, with the recorded teleportation [fast][core][partition][tree]")
+{
+  infomap::FlowData flow(0.5);
+  flow.teleportWeight = 0.25;
+  const NodePtr module = InfoNode::newModule(flow);
+  CHECK(module->isModule());
+  CHECK(module->isLeaf());
+  CHECK(module->flowData().flow == 0.5);
+  CHECK(module->flowData().teleportWeight == 0.25);
+  // A copy is a leaf node, which does not know the teleportation
+  CHECK(InfoNode(*module).flowData().teleportWeight == 0.0);
 }
 
 TEST_CASE("InfoNode keeps its incoming edges when the source node is deleted [fast][core][partition][tree][ownership]")
@@ -2913,7 +2934,7 @@ TEST_CASE("The recursive search finds all levels of a large nested network [fast
     if (node.isLeaf())
       cliquesOf[node.parent()].insert(im.search().tree().leafIds().stateId(node.number) / cliqueSize);
     else
-      sumCodelength += im.m_search.tree().calcCodelength(node.asModule());
+      sumCodelength += im.m_search.tree().calcCodelength(node);
   }
   CHECK(cliquesOf.size() == numNodes / cliqueSize);
   for (const auto& cliques : cliquesOf)
@@ -3472,7 +3493,7 @@ TEST_CASE("A tree row whose path is not positive integers separated by ':' is re
       std::ofstream out(tree);
       out << "x 0.5 \"B\" 1 1 1\n";
     }
-    const std::map<unsigned int, std::map<unsigned int, unsigned int>> noStates;
+    const infomap::LayerNodes noStates;
     CHECK_THROWS_AS(clusterMap.readClusterData(tree, &noStates), std::runtime_error);
     std::remove(tree.c_str());
   }
@@ -3480,7 +3501,8 @@ TEST_CASE("A tree row whose path is not positive integers separated by ':' is re
 
 TEST_CASE("A tree row with a flow or an id that cannot be read is refused [fast][core][partition][parser]")
 {
-  const std::map<unsigned int, std::map<unsigned int, unsigned int>> layerNodeToStateId { { 1, { { 2, 7 } } } };
+  infomap::LayerNodes layerNodes;
+  layerNodes.add(1, 2, 7);
   const auto read = [&](const std::string& row, bool isMultilayer = false) {
     const auto path = infomap::test::tempFilePath("infomap_unreadable_number.tree");
     {
@@ -3489,7 +3511,7 @@ TEST_CASE("A tree row with a flow or an id that cannot be read is refused [fast]
     }
     infomap::ClusterMap clusterMap;
     try {
-      clusterMap.readClusterData(path, isMultilayer ? &layerNodeToStateId : nullptr);
+      clusterMap.readClusterData(path, isMultilayer ? &layerNodes : nullptr);
     } catch (...) {
       std::remove(path.c_str());
       throw;
@@ -3524,7 +3546,8 @@ TEST_CASE("A tree row with a flow or an id that cannot be read is refused [fast]
 
 TEST_CASE("A clu row with a flow or an id that cannot be read is refused [fast][core][partition][parser]")
 {
-  const std::map<unsigned int, std::map<unsigned int, unsigned int>> layerNodeToStateId { { 1, { { 2, 7 } } } };
+  infomap::LayerNodes layerNodes;
+  layerNodes.add(1, 2, 7);
   const auto read = [&](const std::string& row, bool isMultilayer = false) {
     const auto path = infomap::test::tempFilePath("infomap_unreadable_number.clu");
     {
@@ -3533,7 +3556,7 @@ TEST_CASE("A clu row with a flow or an id that cannot be read is refused [fast][
     }
     infomap::ClusterMap clusterMap;
     try {
-      clusterMap.readClusterData(path, isMultilayer ? &layerNodeToStateId : nullptr);
+      clusterMap.readClusterData(path, isMultilayer ? &layerNodes : nullptr);
     } catch (...) {
       std::remove(path.c_str());
       throw;

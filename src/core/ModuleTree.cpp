@@ -8,7 +8,6 @@
  ******************************************************************************/
 
 #include "ModuleTree.h"
-#include "../utils/HugePages.h"
 
 #include <algorithm>
 #include <limits>
@@ -34,23 +33,6 @@ namespace {
 
 } // namespace
 
-void LeafStore::reset(std::size_t capacity)
-{
-  clear();
-  m_storage.reset(new unsigned char[capacity * sizeof(InfoNode)]);
-  m_capacity = capacity;
-  adviseHugePages(m_storage.get(), capacity * sizeof(InfoNode));
-}
-
-void LeafStore::clear() noexcept
-{
-  for (std::size_t i = 0; i < m_size; ++i)
-    begin()[i].~InfoNode();
-  m_storage.reset();
-  m_capacity = 0;
-  m_size = 0;
-}
-
 unsigned int ModuleTree::removeModules()
 {
   const unsigned int numLevels = maxDepth() - 1;
@@ -59,7 +41,7 @@ unsigned int ModuleTree::removeModules()
   // In the order of the tree, as sums over the nodes round differently in another
   std::vector<InfoNode*> nodes;
   nodes.reserve(m_leafNodes.size());
-  for (ModuleNode& module : m_root.modules()) {
+  for (InfoNode& module : m_root.modules()) {
     if (module.isLeafModule())
       for (InfoNode& node : module)
         nodes.push_back(&node);
@@ -73,7 +55,7 @@ unsigned int ModuleTree::removeSubModules() noexcept
   // Until no top module has a module child, as the branches of the tree can differ in depth
   unsigned int numLevels = 0;
   while (std::any_of(m_root.begin(), m_root.end(), hasModuleChild)) {
-    for (ModuleNode& module : m_root.childModules())
+    for (InfoNode& module : m_root)
       module.replaceChildrenWithGrandChildren();
     ++numLevels;
   }
@@ -82,15 +64,17 @@ unsigned int ModuleTree::removeSubModules() noexcept
 
 void ModuleTree::clear() noexcept
 {
-  m_root.deleteChildren();
-  m_root.physicalNodes().clear();
+  m_root.deleteChildren(); // but not the leaf nodes, which are not theirs
+  for (InfoNode* node : m_leafNodesAreModules ? m_collapsedLeafNodes : m_leafNodes)
+    m_nodePool.free(node);
+  m_root.ensurePhysicalNodes().clear();
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   m_root.objectiveData.clear();
 #endif
   m_leafNodes.clear();
   m_collapsedLeafNodes.clear();
-  m_leafStore.clear();
-  m_leafIds = std::make_shared<const LeafIds>();
+  m_leafNodesAreModules = false;
+  m_leafIds.reset();
   m_subModules.clear();
   m_leafTeleportFlow.reset();
   m_leafExtras.clear();
@@ -103,23 +87,26 @@ void ModuleTree::clear() noexcept
 bool ModuleTree::gatherTopModules()
 {
   constexpr std::size_t minFreeNodes = 10000;
-  if (m_modulePool.freeCount() < std::max<std::size_t>(minFreeNodes, numLeafNodes() / 8) || !haveModules())
+  if (m_nodePool.freeCount() < std::max<std::size_t>(minFreeNodes, numLeafNodes() / 8) || !haveModules())
     return false;
-  std::vector<ModuleNode*> modules;
+  std::vector<InfoNode*> modules;
   modules.reserve(numTopModules());
-  for (ModuleNode& module : m_root.childModules())
+  for (InfoNode& module : m_root)
     modules.push_back(&module);
-  m_modulePool.startChunk(modules.size());
-  std::vector<ModulePtr> oldModules;
+  m_nodePool.startChunk(modules.size());
+  std::vector<NodePtr> oldModules;
   oldModules.reserve(modules.size());
   for (auto& module : modules) {
-    ModuleNode& old = *module;
-    ModulePtr newModule = own(m_modulePool.allocInNewChunk());
+    InfoNode& old = *module;
+    auto part = std::make_unique<ModulePart>();
+    part->pool = &m_nodePool;
+    NodePtr newModule(m_nodePool.allocInNewChunk());
+    newModule->makeModule(std::move(part));
     module = newModule.get();
     oldModules.push_back(old.moveTo(std::move(newModule)));
   }
   oldModules.clear();
-  m_modulePool.releaseEmptyChunks();
+  m_nodePool.releaseEmptyChunks();
   return true;
 }
 
@@ -127,27 +114,31 @@ void ModuleTree::reserveLeafNodes(std::size_t numNodes)
 {
   if (numLeafNodes() != 0)
     throw std::logic_error("ModuleTree::reserveLeafNodes() called on a tree that has leaf nodes");
-  // The freed slots of an earlier tree would spread the modules over its memory
-  if (m_modulePool.freeCount() != 0)
-    m_modulePool.releaseEmptyChunks();
-  m_leafStore.reset(numNodes);
+  // The freed slots of an earlier tree would spread the nodes over its memory
+  if (m_nodePool.freeCount() != 0)
+    m_nodePool.releaseEmptyChunks();
+  // To the exact number, as a recursive search keeps many small trees at once
+  if (numNodes != 0)
+    m_nodePool.startChunk(numNodes);
   m_leafNodes.reserve(numNodes);
 }
 
 void ModuleTree::collapseTopModules()
 {
-  m_collapsedLeafNodes.swap(m_leafNodes);
-  m_leafNodes.clear();
+  std::vector<InfoNode*> modules;
+  modules.reserve(numTopModules());
+  m_collapsedIds.reset(numTopModules());
+  for (InfoNode& module : m_root) {
+    module.collapseChildren();
+    m_collapsedIds.add(static_cast<unsigned int>(modules.size()), 0, 0); // To find it by
+    modules.push_back(&module);
+  }
+  numberNodes(modules);
+  m_collapsedLeafNodes = std::move(m_leafNodes);
+  m_leafNodes = std::move(modules);
+  m_leafNodesAreModules = true;
   m_subModules.clear();
   m_leafPhysicalNodes.clear();
-  m_leafNodes.reserve(numTopModules());
-  m_collapsedIds.reset(numTopModules());
-  for (ModuleNode& module : m_root.childModules()) {
-    module.collapseChildren();
-    m_collapsedIds.add(numLeafNodes(), 0, 0); // To find it by
-    m_leafNodes.push_back(&module);
-  }
-  numberNodes(m_leafNodes);
 }
 
 void ModuleTree::numberNodes(const std::vector<InfoNode*>& nodes)
@@ -189,8 +180,7 @@ void ModuleTree::numberNodes(const std::vector<InfoNode*>& nodes)
 unsigned int ModuleTree::expandCollapsedModules()
 {
   unsigned int numNodes = 0;
-  for (InfoNode* node : m_leafNodes) {
-    ModuleNode* const module = &node->asModule();
+  for (InfoNode* module : m_leafNodes) {
     numNodes += module->expandChildren();
     // Under the root it stays, as replaced by its nodes there, the partition it was part of
     // would be lost
@@ -198,6 +188,7 @@ unsigned int ModuleTree::expandCollapsedModules()
       module->replaceWithChildren();
   }
   m_collapsedLeafNodes.swap(m_leafNodes);
+  m_leafNodesAreModules = false;
   m_subModules.clear();
   m_leafPhysicalNodes.clear();
   return numNodes;
