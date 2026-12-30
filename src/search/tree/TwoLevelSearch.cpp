@@ -64,6 +64,7 @@ void TwoLevelSearch::run()
     scoreTopModules();
   }
   checkInvariants(m_tree, "the two-level partition");
+  observeTree(m_tree, m_tree.getHierarchicalCodelength(), "the two-level partition");
 }
 
 void TwoLevelSearch::tuneTopModules(SearchProgress& progress)
