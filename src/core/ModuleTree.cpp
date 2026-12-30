@@ -8,6 +8,7 @@
  ******************************************************************************/
 
 #include "ModuleTree.h"
+#include "ColumnarLevel.h"
 
 #include <algorithm>
 #include <limits>
@@ -209,12 +210,16 @@ void ModuleTree::shareLeafEdges(const ModuleTree& other)
 
 void ModuleTree::useVirtualLeafEdges(std::shared_ptr<const VirtualLeafEdges::ImplicitLinks> links, double flowScale)
 {
-  m_virtualLeafEdges = std::make_unique<const VirtualLeafEdges>(std::move(links), m_leafNodes, flowScale);
+  if (links->numNodes() != numLeafNodes())
+    throw std::logic_error("ModuleTree::useVirtualLeafEdges(): the links are not those of the leaf nodes");
+  m_virtualLeafEdges = std::make_unique<const VirtualLeafEdges>(std::move(links), flowScale);
 }
 
 void ModuleTree::useLeafLevelEdges(std::shared_ptr<const ColumnarLevel> level)
 {
-  m_leafLevelEdges = std::make_unique<const LeafLevelEdges>(std::move(level), m_leafNodes);
+  if (static_cast<std::size_t>(level->n) != m_leafNodes.size())
+    throw std::logic_error("ModuleTree::useLeafLevelEdges(): the units of the level are not the leaf nodes");
+  m_leafLevelEdges = std::make_unique<const LeafLevelEdges>(std::move(level));
 }
 
 } // namespace infomap

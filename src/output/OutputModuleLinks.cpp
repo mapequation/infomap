@@ -202,7 +202,7 @@ OutputModuleLinks aggregateModuleLinks(const PartitionResult& result, bool physi
     addLinkFlow(*sourceParent->links, modulePair, flow);
   };
 
-  VirtualLeafEdges::Scratch edgeScratch;
+  EdgeScratch edgeScratch;
   const LeafIds& leafIds = result.tree().leafIds();
   for (InfoNode* leaf : result.tree().leafNodes()) {
     const auto& sourceLeaf = leafPositions.at(leafIds.stateId(leaf->number));

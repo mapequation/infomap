@@ -36,7 +36,7 @@ void TwoLevelSearch::run()
     m_search.initActivePartition();
     m_search.consolidateModules(false);
   }
-  if (m_config.multilayerLayerwiseStart && m_tree.ownsVirtualLeafEdges() && !m_tree.haveModules())
+  if (m_config.multilayerLayerwiseStart && m_tree.haveVirtualLeafEdges() && !m_tree.haveModules())
     findTopModulesWithinLayers();
   if (m_tree.objective().startsSimplified() && !m_tree.haveModules())
     findTopModulesSimplified();
@@ -455,7 +455,7 @@ void TwoLevelSearch::leaveOutSettledLeafs(const std::vector<unsigned int>& modul
   const auto isBesideChanged = [&](EdgeRange edges) {
     return std::any_of(edges.begin(), edges.end(), [&](const InfoEdge& e) { return isChanged(m_tree.leafNodes()[e.neighbour]->index); });
   };
-  PartitionTree::EdgeScratch edgeScratch;
+  EdgeScratch edgeScratch;
   std::vector<bool> toVisit(m_tree.numLeafNodes());
   for (unsigned int i = 0; i < m_tree.numLeafNodes(); ++i) {
     InfoNode& leaf = *m_tree.leafNodes()[i];

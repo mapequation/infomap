@@ -58,7 +58,7 @@ void OptimizerFor<Objective>::consolidateModules(bool replaceExistingModules)
     links.sum();
   } else {
     modules = putModulesAboveNodes(std::move(nodes));
-    if (!config().isUndirectedClustering() && m_tree.hasVirtualEdges(*network[0])) {
+    if (!config().isUndirectedClustering() && m_tree.moduleTree().hasVirtualEdges(*network[0])) {
       links.sumLinksOnDemand(network, m_tree, m_nodes.module);
     } else {
       links.read(network, m_tree, m_nodes.module, config().isUndirectedClustering());

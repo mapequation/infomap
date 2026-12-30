@@ -10,12 +10,11 @@
 #ifndef LEAF_LEVEL_EDGES_H_
 #define LEAF_LEVEL_EDGES_H_
 
+#include "EdgeScratch.h"
 #include "InfoEdge.h"
-#include "InfoNode.h"
-#include "VirtualLeafEdges.h"
 
 #include <memory>
-#include <vector>
+#include <utility>
 
 namespace infomap {
 
@@ -31,27 +30,17 @@ struct ColumnarLevel;
  */
 class LeafLevelEdges {
 public:
-  using Scratch = VirtualLeafEdges::Scratch;
+  // The units of the level have the numbers of the leaf nodes
+  explicit LeafLevelEdges(std::shared_ptr<const ColumnarLevel> level) noexcept : m_level(std::move(level)) {}
 
-  // The units of the level are the leaf nodes, in the same order
-  LeafLevelEdges(std::shared_ptr<const ColumnarLevel> level, const std::vector<InfoNode*>& leafNodes);
+  unsigned int outDegree(unsigned int leaf) const noexcept;
+  unsigned int inDegree(unsigned int leaf) const noexcept;
 
-  // Whether the leaf nodes lie side by side in memory, as the number of a node is its place there
-  static bool supports(const std::vector<InfoNode*>& leafNodes) noexcept;
-
-  // Whether the node is one of the leaf nodes, and not a module
-  bool owns(const InfoNode& node) const noexcept;
-
-  unsigned int outDegree(const InfoNode& node) const noexcept;
-  unsigned int inDegree(const InfoNode& node) const noexcept;
-
-  // Valid until the scratch space is used again
-  EdgeRange outEdges(const InfoNode& node, Scratch& scratch) const;
-  EdgeRange inEdges(const InfoNode& node, Scratch& scratch) const;
+  EdgeRange outEdges(unsigned int leaf, EdgeScratch& scratch) const;
+  EdgeRange inEdges(unsigned int leaf, EdgeScratch& scratch) const;
 
 private:
   std::shared_ptr<const ColumnarLevel> m_level;
-  const InfoNode* m_first;
 };
 
 } // namespace infomap

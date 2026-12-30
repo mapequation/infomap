@@ -122,8 +122,6 @@ private:
   unsigned int m_numChildren;
 };
 
-using EdgeRange = Range<const InfoEdge*>;
-
 /**
  * The out-edges and in-edges of a node in one block, the out-edges first.
  *

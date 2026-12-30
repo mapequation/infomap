@@ -229,7 +229,7 @@ namespace {
 
     faultinjection::inject(faultinjection::Site::RecursiveSubNetwork);
     auto subSearch = m_search.makeSubSearch();
-    subSearch->initNetwork(module);
+    subSearch->initSubNetwork(m_tree, module);
     // Two-level partition and super modules, without the recursion
     subSearch->getConfig().onlySuperModules = true;
     subSearch->run();

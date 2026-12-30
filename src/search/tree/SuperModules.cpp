@@ -42,7 +42,7 @@ SuperModules searchSuperModules(PartitionSearch& search, bool onlyLinkedModules,
   if (shouldMuteNestedMainRun)
     Log::setSilent(true);
   const auto superSearch = search.makeSuperSearch(tuneIterationLimit);
-  superSearch->initNetwork(tree.root(), true, leaveOutUnlinked);
+  superSearch->initSuperNetwork(tree, leaveOutUnlinked);
   superSearch->run();
   restoreSilent.restore();
   found.codelength = superSearch->getCodelength();

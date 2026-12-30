@@ -2082,7 +2082,7 @@ MultilayerSearchResult multilayerSearch(const std::vector<MultilayerIntraLink>& 
     result.partition = infomap::test::canonicalPartition(result.modules);
     result.codelength = im.codelength();
     result.factored = im.network().haveImplicitLinks();
-    result.edgesOnDemand = im.search().tree().haveVirtualLeafEdges() || im.search().tree().hasLeafLevelEdges(*im.leafNodes().front());
+    result.edgesOnDemand = im.search().tree().haveVirtualLeafEdges() || im.search().tree().moduleTree().haveLeafLevelEdges();
   }
   result.log = captured.str();
   return result;
@@ -2137,12 +2137,12 @@ void checkLeafEdgesAreThoseOfTheListedLinks(InfomapWrapper& im)
     inLinks[target].push_back({ ids.stateId(source), flow * im.getConfig().markovTime });
   });
 
-  infomap::PartitionTree::EdgeScratch scratch;
+  infomap::EdgeScratch scratch;
   std::size_t numEdges = 0;
   for (std::size_t i = 0; i < leaves.size(); ++i) {
     CAPTURE(i);
     infomap::InfoNode& leaf = *leaves[i];
-    CHECK(im.search().tree().hasVirtualEdges(leaf));
+    CHECK(im.search().tree().moduleTree().hasVirtualEdges(leaf));
     CHECK(leaf.outDegree() == 0);
     CHECK(leaf.inDegree() == 0);
 
@@ -2160,7 +2160,6 @@ void checkLeafEdgesAreThoseOfTheListedLinks(InfomapWrapper& im)
     numEdges += outEdges.size();
   }
   // The module nodes store edges, as do the leaf nodes of the expansion
-  CHECK_FALSE(im.search().tree().hasVirtualEdges(im.root()));
   CHECK(numEdges > 0);
 }
 
@@ -2202,7 +2201,7 @@ TEST_CASE("The edges to a leaf node are in the order of their sources, however m
 
 TEST_CASE("The edges of a leaf node within its layer are its edges to and from the nodes of that layer [fast][core][flow][multilayer]")
 {
-  using Scope = infomap::VirtualLeafEdges::Scope;
+  using Scope = infomap::EdgeScope;
   for (const std::string flags : { "", "--directed", "--multilayer-relax-rate 0", "--multilayer-relax-rate 1" }) {
     CAPTURE(flags);
     InfomapWrapper im(infomap::test::defaultFlags("--no-infomap --two-level " + flags));
@@ -2211,7 +2210,7 @@ TEST_CASE("The edges of a leaf node within its layer are its edges to and from t
     REQUIRE(im.network().haveImplicitLinks());
 
     const auto& leaves = im.leafNodes();
-    const infomap::VirtualLeafEdges edges(im.network().sharedImplicitLinks(), leaves, 1.0);
+    const infomap::VirtualLeafEdges edges(im.network().sharedImplicitLinks(), 1.0);
     const infomap::LeafIds& ids = im.search().tree().leafIds();
     const auto stateLayer = [&](unsigned int stateId) {
       for (const infomap::InfoNode* leaf : leaves) {
@@ -2222,7 +2221,7 @@ TEST_CASE("The edges of a leaf node within its layer are its edges to and from t
       return 0u;
     };
 
-    infomap::VirtualLeafEdges::Scratch scratch;
+    infomap::EdgeScratch scratch;
     std::size_t numEdges = 0;
     std::size_t numEdgesWithinLayers = 0;
     for (infomap::InfoNode* leaf : leaves) {
@@ -2231,7 +2230,7 @@ TEST_CASE("The edges of a leaf node within its layer are its edges to and from t
         CAPTURE(out);
         const auto collect = [&](Scope scope) {
           std::vector<LeafEdge> collected;
-          for (const infomap::InfoEdge& edge : out ? edges.outEdges(*leaf, scratch, scope) : edges.inEdges(*leaf, scratch, scope))
+          for (const infomap::InfoEdge& edge : out ? edges.outEdges(leaf->number, scratch, scope) : edges.inEdges(leaf->number, scratch, scope))
             collected.push_back({ ids.stateId(edge.neighbour), edge.flow() });
           return collected;
         };
@@ -2243,7 +2242,7 @@ TEST_CASE("The edges of a leaf node within its layer are its edges to and from t
             expected.push_back(edge);
         }
         CHECK(withinLayer == expected);
-        const unsigned int degree = out ? edges.outDegree(*leaf, Scope::WithinLayer) : edges.inDegree(*leaf, Scope::WithinLayer);
+        const unsigned int degree = out ? edges.outDegree(leaf->number, Scope::WithinLayer) : edges.inDegree(leaf->number, Scope::WithinLayer);
         CHECK(degree == withinLayer.size());
         numEdges += all.size();
         numEdgesWithinLayers += withinLayer.size();

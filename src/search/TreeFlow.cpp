@@ -35,7 +35,7 @@ namespace {
   void aggregateLinkFlow(PartitionTree& tree)
   {
     const bool isUndirected = tree.config().isUndirectedClustering();
-    PartitionTree::EdgeScratch edgeScratch;
+    EdgeScratch edgeScratch;
     for (InfoNode* leafNode : tree.leafNodes()) {
       for (const InfoEdge& edge : tree.outEdges(*leafNode, edgeScratch)) {
         const double exitFlow = isUndirected ? edge.flow() / 2 : edge.flow();

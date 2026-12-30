@@ -82,7 +82,7 @@ namespace {
     module.replaceChildrenWithGrandChildren();
 
     const auto subSearch = search.makeSubSearch();
-    subSearch->initNetwork(module);
+    subSearch->initSubNetwork(search.tree(), module);
     subSearch->initPartition(modules);
     // Two-level partition and super modules, without the recursion
     subSearch->getConfig().onlySuperModules = true;

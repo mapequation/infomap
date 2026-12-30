@@ -11,10 +11,9 @@
 #define PARTITION_TREE_H_
 
 #include "../config/Config.h"
+#include "../core/EdgeScratch.h"
 #include "../core/InfoNode.h"
-#include "../core/LeafLevelEdges.h"
 #include "../core/ModuleTree.h"
-#include "../core/VirtualLeafEdges.h"
 #include "../objective/MapEquationBase.h"
 
 #include <algorithm>
@@ -66,18 +65,11 @@ public:
   void makeLeafNodes(const Network& network, const PartitionTree& other, std::shared_ptr<const ColumnarLevel> leafLevel);
 
   // Make them from the children of a node in another tree, in the order they have there
-  void makeLeafNodes(InfoNode& parent, bool onlyLinkedNodes);
+  void makeLeafNodes(const PartitionTree& source, InfoNode& parent, bool onlyLinkedNodes);
 
   // Add the teleportation to the nodes of a finished tree of the whole network, for those who read
   // it there. An objective that uses it has it from the start.
   void addTeleportFlow(const Network& network);
-
-  // The leaf nodes will be made from nodes of another tree, with the ids and edges that they have there
-  void readNodesOf(const PartitionTree& other) noexcept
-  {
-    m_source = &other;
-    m_virtualLeafEdges = other.m_virtualLeafEdges;
-  }
 
   void setObjective(std::unique_ptr<MapEquationBase> objective) noexcept
   {
@@ -162,23 +154,17 @@ public:
   //
   // While a search stays within the layers (--multilayer-layerwise-start), those leaf
   // nodes have the edges of their own layer only, and so have the modules built from them.
-  using EdgeScratch = VirtualLeafEdges::Scratch;
-  bool haveVirtualLeafEdges() const noexcept { return m_virtualLeafEdges != nullptr; }
-  bool hasVirtualEdges(const InfoNode& node) const noexcept { return m_virtualLeafEdges != nullptr && m_virtualLeafEdges->owns(node); }
-  bool hasLeafLevelEdges(const InfoNode& node) const noexcept { return m_tree.leafLevelEdges() != nullptr && m_tree.leafLevelEdges()->owns(node); }
-  bool isWithinLayers() const noexcept { return m_isWithinLayers; }
-  EdgeRange outEdges(InfoNode& node, EdgeScratch& scratch) const
-  {
-    if (hasVirtualEdges(node))
-      return m_virtualLeafEdges->outEdges(node, scratch, leafEdgeScope());
-    return hasLeafLevelEdges(node) ? m_tree.leafLevelEdges()->outEdges(node, scratch) : node.outEdges();
-  }
-  EdgeRange inEdges(InfoNode& node, EdgeScratch& scratch) const
-  {
-    if (hasVirtualEdges(node))
-      return m_virtualLeafEdges->inEdges(node, scratch, leafEdgeScope());
-    return hasLeafLevelEdges(node) ? m_tree.leafLevelEdges()->inEdges(node, scratch) : node.inEdges();
-  }
+  EdgeRange outEdges(InfoNode& node, EdgeScratch& scratch) const { return m_tree.outEdges(node, scratch, m_leafEdgeScope); }
+  EdgeRange inEdges(InfoNode& node, EdgeScratch& scratch) const { return m_tree.inEdges(node, scratch, m_leafEdgeScope); }
+  unsigned int outDegree(const InfoNode& node) const noexcept { return m_tree.outDegree(node, m_leafEdgeScope); }
+  unsigned int inDegree(const InfoNode& node) const noexcept { return m_tree.inDegree(node, m_leafEdgeScope); }
+  unsigned int degree(const InfoNode& node) const noexcept { return outDegree(node) + inDegree(node); }
+
+  bool haveVirtualLeafEdges() const noexcept { return m_tree.haveVirtualLeafEdges(); }
+  // Whether the leaf nodes are the nodes of a network that has virtual leaf edges, also when they are
+  // only some of them, in a tree that stores its edges
+  bool isFromFactoredLinks() const noexcept { return m_isFromFactoredLinks; }
+  bool isWithinLayers() const noexcept { return m_leafEdgeScope == EdgeScope::WithinLayer; }
 
   // The first leaf node that is accepted among those a leaf node links to, or else those that link to it.
   // Null if there is none.
@@ -196,28 +182,12 @@ public:
     }
     return nullptr;
   }
-  unsigned int outDegree(const InfoNode& node) const noexcept
-  {
-    if (hasVirtualEdges(node))
-      return m_virtualLeafEdges->outDegree(node, leafEdgeScope());
-    return hasLeafLevelEdges(node) ? m_tree.leafLevelEdges()->outDegree(node) : node.outDegree();
-  }
-  unsigned int inDegree(const InfoNode& node) const noexcept
-  {
-    if (hasVirtualEdges(node))
-      return m_virtualLeafEdges->inDegree(node, leafEdgeScope());
-    return hasLeafLevelEdges(node) ? m_tree.leafLevelEdges()->inDegree(node) : node.inDegree();
-  }
-  unsigned int degree(const InfoNode& node) const noexcept { return outDegree(node) + inDegree(node); }
-
-  // Whether the leaf nodes are those that have their links in factored form
-  bool ownsVirtualLeafEdges() const noexcept { return m_tree.virtualLeafEdges() != nullptr; }
 
   // Makes the leaf nodes have the edges within their layers only, for as long as it exists
   class WithinLayers {
   public:
-    explicit WithinLayers(PartitionTree& tree) : m_tree(tree) { m_tree.m_isWithinLayers = true; }
-    ~WithinLayers() { m_tree.m_isWithinLayers = false; }
+    explicit WithinLayers(PartitionTree& tree) : m_tree(tree) { m_tree.m_leafEdgeScope = EdgeScope::WithinLayer; }
+    ~WithinLayers() { m_tree.m_leafEdgeScope = EdgeScope::All; }
     WithinLayers(const WithinLayers&) = delete;
     WithinLayers& operator=(const WithinLayers&) = delete;
 
@@ -326,22 +296,14 @@ private:
   // Whether the leaf nodes read their edges from the leaf level or the network, and store none
   bool readsEdgesElsewhere(const Network& network, std::shared_ptr<const ColumnarLevel> leafLevel);
 
-  VirtualLeafEdges::Scope leafEdgeScope() const noexcept
-  {
-    return m_isWithinLayers ? VirtualLeafEdges::Scope::WithinLayer : VirtualLeafEdges::Scope::All;
-  }
-
   const Config& m_config;
   const bool m_isWholeNetwork;
 
   // --- Nodes and edges ---
   ModuleTree m_tree;
   unsigned int m_numNonTrivialTopModules = 0;
-  // Those of this tree, or of the one that it is made from: see readNodesOf()
-  const VirtualLeafEdges* m_virtualLeafEdges = nullptr;
-  const PartitionTree* m_source = nullptr; // That the leaf nodes are made from, if they are not from a network
-  // See WithinLayers
-  bool m_isWithinLayers = false;
+  bool m_isFromFactoredLinks = false;
+  EdgeScope m_leafEdgeScope = EdgeScope::All; // See WithinLayers
 
   // --- The network ---
   NetworkProperties m_network;

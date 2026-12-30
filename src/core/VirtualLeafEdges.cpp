@@ -18,13 +18,11 @@
 
 namespace infomap {
 
-VirtualLeafEdges::VirtualLeafEdges(std::shared_ptr<const ImplicitLinks> links, const std::vector<InfoNode*>& leafNodes, double flowScale)
-    : m_links(std::move(links)), m_firstLeaf(leafNodes.front()), m_flowScale(flowScale)
+VirtualLeafEdges::VirtualLeafEdges(std::shared_ptr<const ImplicitLinks> links, double flowScale)
+    : m_links(std::move(links)), m_flowScale(flowScale)
 {
   const ImplicitLinks& implicit = *m_links;
   const unsigned int numNodes = implicit.numNodes();
-  if (leafNodes.size() != numNodes)
-    throw std::logic_error("The leaf nodes do not match the nodes of the network's links");
 
   listRelaxingNodes();
   m_nodeScale.reserve(numNodes);
@@ -156,7 +154,7 @@ unsigned int VirtualLeafEdges::gatherLinksTo(unsigned int t, unsigned int* sourc
 }
 
 template <typename Position>
-InfoEdge* VirtualLeafEdges::writeBySource(const Position* order, unsigned int numLinks, unsigned int t, const Scratch& scratch, InfoEdge* edge) const noexcept
+InfoEdge* VirtualLeafEdges::writeBySource(const Position* order, unsigned int numLinks, unsigned int t, const EdgeScratch& scratch, InfoEdge* edge) const noexcept
 {
   const unsigned int* sources = scratch.sources.data();
   const double* flows = scratch.flows.data();
@@ -171,7 +169,7 @@ InfoEdge* VirtualLeafEdges::writeBySource(const Position* order, unsigned int nu
   return edge;
 }
 
-InfoEdge* VirtualLeafEdges::makeRoom(Scratch& scratch, std::size_t numEdges)
+InfoEdge* VirtualLeafEdges::makeRoom(EdgeScratch& scratch, std::size_t numEdges)
 {
   // One edge more than the node has: an edge is written before it is known to be kept
   auto& edges = scratch.edges;
@@ -180,7 +178,7 @@ InfoEdge* VirtualLeafEdges::makeRoom(Scratch& scratch, std::size_t numEdges)
   return edges.data();
 }
 
-EdgeRange VirtualLeafEdges::wrap(Scratch& scratch, InfoEdge* end, std::size_t numEdges)
+EdgeRange VirtualLeafEdges::wrap(EdgeScratch& scratch, InfoEdge* end, std::size_t numEdges)
 {
   InfoEdge* first = scratch.edges.data();
   if (end != first + numEdges)
@@ -188,10 +186,10 @@ EdgeRange VirtualLeafEdges::wrap(Scratch& scratch, InfoEdge* end, std::size_t nu
   return { first, end };
 }
 
-EdgeRange VirtualLeafEdges::outEdges(const InfoNode& node, Scratch& scratch, Scope scope) const
+EdgeRange VirtualLeafEdges::outEdges(unsigned int leaf, EdgeScratch& scratch, EdgeScope scope) const
 {
-  const unsigned int s = indexOf(node);
-  const unsigned int numEdges = scope == Scope::All ? m_outDegree[s] : m_layerOutDegree[s];
+  const unsigned int s = leaf;
+  const unsigned int numEdges = scope == EdgeScope::All ? m_outDegree[s] : m_layerOutDegree[s];
   InfoEdge* edge = makeRoom(scratch, numEdges);
   const double flowScale = m_flowScale;
   const auto addEdge = [&](unsigned int t, double, double flow) {
@@ -199,7 +197,7 @@ EdgeRange VirtualLeafEdges::outEdges(const InfoNode& node, Scratch& scratch, Sco
     *edge = { t, flow * flowScale };
     edge += t != s;
   };
-  if (scope == Scope::All) {
+  if (scope == EdgeScope::All) {
     m_links->forEachLinkFrom(s, addEdge);
   } else {
     m_links->forEachLayerLinkFrom(s, addEdge);
@@ -207,13 +205,13 @@ EdgeRange VirtualLeafEdges::outEdges(const InfoNode& node, Scratch& scratch, Sco
   return wrap(scratch, edge, numEdges);
 }
 
-EdgeRange VirtualLeafEdges::inEdges(const InfoNode& node, Scratch& scratch, Scope scope) const
+EdgeRange VirtualLeafEdges::inEdges(unsigned int leaf, EdgeScratch& scratch, EdgeScope scope) const
 {
-  const unsigned int t = indexOf(node);
-  const unsigned int numEdges = scope == Scope::All ? m_inDegree[t] : m_layerInDegree[t];
+  const unsigned int t = leaf;
+  const unsigned int numEdges = scope == EdgeScope::All ? m_inDegree[t] : m_layerInDegree[t];
   InfoEdge* edge = makeRoom(scratch, numEdges);
 
-  if (scope == Scope::WithinLayer) {
+  if (scope == EdgeScope::WithinLayer) {
     // The links to the node from its own layer are the intra-layer links to it
     const ImplicitLinks& links = *m_links;
     const double flowScale = m_flowScale;
