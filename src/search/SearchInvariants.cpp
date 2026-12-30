@@ -113,7 +113,7 @@ namespace {
         sumEnter += child.data.enterFlow;
         sumExit += child.data.exitFlow;
       }
-      if (std::abs(data.flow - sumFlow) > tolerance)
+      if (std::abs(data.flow - sumFlow) > tolerance * m_flowScale)
         fail(fmt::format(FMT_STRING("a module at depth {} has flow {:.12g} but its {} children sum to {:.12g}"), depth, data.flow, node.childDegree(), sumFlow));
       if (depth > 0 || m_tree.isWholeNetwork()) {
         const double imbalance = (sumExit - data.exitFlow) - (sumEnter - data.enterFlow);
