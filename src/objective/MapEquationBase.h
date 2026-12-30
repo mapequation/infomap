@@ -85,7 +85,7 @@ public:
   virtual double getLossyDistortion() const { return 0.0; } // D = sum over noise modules of H_i
   virtual double getOneLevelLossless() const { return 0.0; } // L_1 = H(p_alpha), independent of lambda
   // Whether a module of leaf nodes shares one codeword between them
-  virtual bool isNoiseModule(const ModuleNode& /*module*/) const { return false; }
+  virtual bool isNoiseModule(const InfoNode& /*module*/) const { return false; }
 #endif
 
   // The one-level codelength to compare a partition with, given that of this objective
@@ -143,27 +143,27 @@ public:
   virtual bool readsLeafEdges() const { return false; }
 
   // Give the leaf nodes under the root what the objective needs of them besides their flow
-  virtual void initLeafNodes(ModuleNode& /*root*/, const StateNetwork& /*network*/) {}
+  virtual void initLeafNodes(InfoNode& /*root*/, const StateNetwork& /*network*/) {}
 
   // The nodes under the root are modules, which a search for super modules prices by their enter flow
-  virtual void useModulesAsNodes(ModuleNode& root) const;
+  virtual void useModulesAsNodes(InfoNode& root) const;
 
   // Whether a search from single nodes should start with modules found for a simpler objective.
   // It is that objective from startSimplified() until endSimplified().
   virtual bool startsSimplified() const { return false; }
-  virtual void startSimplified(ModuleNode& /*root*/) {}
+  virtual void startSimplified(InfoNode& /*root*/) {}
   virtual void endSimplified() {}
 
   // Whether moves count teleportation, which a search for super modules leaves out
   bool countsTeleportation() const { return recordedTeleportation; }
 
   // What is constant for the whole tree
-  virtual void initTree(ModuleNode& /*root*/) {}
+  virtual void initTree(InfoNode& /*root*/) {}
 
-  virtual void initNetwork(ModuleNode& root);
+  virtual void initNetwork(InfoNode& root);
 
   // The module's exit codeword in the index codebook of the sub-network
-  virtual void initSubNetwork(ModuleNode& root)
+  virtual void initSubNetwork(InfoNode& root)
   {
     exitNetworkFlow = root.data.exitFlow;
     exitNetworkFlow_log_exitNetworkFlow = infomath::plogp(exitNetworkFlow);
@@ -198,7 +198,7 @@ public:
   virtual double calcTreeCodelengthCost(unsigned int /*numTopModules*/) const { return 0.0; }
 
   // The codelength of the codebook that a node of the tree owns
-  double calcCodelength(const ModuleNode& parent) const
+  double calcCodelength(const InfoNode& parent) const
   {
     return parent.isLeafModule() ? calcCodelengthOnModuleOfLeafNodes(parent) : calcCodelengthOnModuleOfModules(parent);
   }
@@ -209,7 +209,7 @@ public:
   virtual double plogpOfEnterFlow(const FlowData& module) const { return infomath::plogp(module.enterFlow); }
 
   // Hand over what the objective keeps per module to the new module nodes
-  virtual void consolidateModules(std::vector<ModuleNode*>& /*modules*/) {}
+  virtual void consolidateModules(std::vector<InfoNode*>& /*modules*/) {}
 
 protected:
   MapEquationBase() = default;
@@ -220,9 +220,9 @@ protected:
   MapEquationBase(MapEquationBase&& other) noexcept = default;
   MapEquationBase& operator=(MapEquationBase&& other) noexcept = default;
 
-  virtual double calcCodelengthOnModuleOfLeafNodes(const ModuleNode& parent) const;
+  virtual double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const;
 
-  virtual double calcCodelengthOnModuleOfModules(const ModuleNode& parent) const;
+  virtual double calcCodelengthOnModuleOfModules(const InfoNode& parent) const;
 
   void calculateCodelengthTerms(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData);
 

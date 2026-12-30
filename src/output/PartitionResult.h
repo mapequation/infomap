@@ -30,7 +30,7 @@ struct PartitionResult {
 
   const Config& config() const noexcept { return partition.config(); }
   ModuleTree& tree() const noexcept { return partition.moduleTree(); }
-  ModuleNode& root() const noexcept { return tree().root(); }
+  InfoNode& root() const noexcept { return tree().root(); }
 
   // Several files give it, and it takes a walk through the whole tree
   unsigned int numLevels() const

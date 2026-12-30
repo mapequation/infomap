@@ -67,13 +67,13 @@ void LossyMapEquation::init(const Config& config)
   m_lambda = config.lossyLambda;
 }
 
-bool LossyMapEquation::isNoiseModule(const ModuleNode& module) const
+bool LossyMapEquation::isNoiseModule(const InfoNode& module) const
 {
   const double loss = infomath::plogp(module.data.flow) - module.objectiveData.lossyFlowLogFlow;
   return loss > m_lambda * module.objectiveData.lossyEntropy + 1e-12;
 }
 
-void LossyMapEquation::initNetwork(ModuleNode& root)
+void LossyMapEquation::initNetwork(InfoNode& root)
 {
   Base::initNetwork(root);
 
@@ -195,7 +195,7 @@ double LossyMapEquation::noiseRank(const InfoNode& node) const
   return (-node.objectiveData.lossyFlowLogFlow - m_lambda * node.objectiveData.lossyEntropy) / node.data.flow;
 }
 
-double LossyMapEquation::calcCodelengthOnModuleOfLeafNodes(const ModuleNode& parent) const
+double LossyMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const
 {
   double L = Base::calcCodelengthOnModuleOfLeafNodes(parent);
 
@@ -281,7 +281,7 @@ void LossyMapEquation::updateCodelengthOnMovingNode(InfoNode& current,
     addToSums(m_modules[newM], 1.0);
 }
 
-void LossyMapEquation::consolidateModules(std::vector<ModuleNode*>& modules)
+void LossyMapEquation::consolidateModules(std::vector<InfoNode*>& modules)
 {
   // Carry the leaf sums onto the new module nodes so the next aggregation level
   // and calcCodelength see them.

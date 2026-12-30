@@ -51,8 +51,7 @@ void Network::clear()
   m_isExpanded = false;
   m_expandedNodes.clear();
   m_nodesToWeigh.clear();
-  m_layerNodeToStateId.clear();
-  m_stateIdByLayerNode.clear();
+  m_layerNodes.clear();
   m_numInterLayerLinks = 0;
   m_numIntraLayerLinks = 0;
   m_haveSimulatedInterLayerLinks = false;
@@ -119,6 +118,7 @@ void Network::postProcessInputData()
     // backed by a counter). Release it to cut the build peak.
     releasePhysicalNodes();
   }
+  m_layerNodes.compact();
   m_source = sourceBefore;
 }
 
@@ -286,18 +286,11 @@ void Network::addMultilayerInterLink(unsigned int layer1, unsigned int n, unsign
   interLinks[layer2] += interWeight;
 }
 
-const unsigned int* Network::findMultilayerNode(unsigned int layerId, unsigned int physicalId) const
-{
-  const auto stateId = m_stateIdByLayerNode.find(layerNodeKey(layerId, physicalId));
-  return stateId != m_stateIdByLayerNode.end() ? &stateId->second : nullptr;
-}
-
 unsigned int Network::registerMultilayerNode(StateNode& stateNode, unsigned int layerId, unsigned int physicalId, double weight)
 {
   stateNode.layerId = layerId;
   stateNode.weight = weight;
-  m_layerNodeToStateId[layerId][physicalId] = stateNode.id;
-  m_stateIdByLayerNode.emplace(layerNodeKey(layerId, physicalId), stateNode.id);
+  m_layerNodes.add(layerId, physicalId, stateNode.id);
   m_layers.insert(layerId);
   return stateNode.id;
 }
@@ -305,7 +298,7 @@ unsigned int Network::registerMultilayerNode(StateNode& stateNode, unsigned int 
 unsigned int Network::addMultilayerNode(unsigned int layerId, unsigned int physicalId, double weight)
 {
   m_input.askedForHigherOrder = true;
-  if (const auto* stateId = findMultilayerNode(layerId, physicalId)) {
+  if (const auto* stateId = m_layerNodes.findIndexed(layerId, physicalId)) {
     if (!m_nodesToWeigh.empty() && m_nodesToWeigh.erase(*stateId) > 0)
       addStateNode(StateNode(*stateId, physicalId)).first->second.weight = weight;
     return *stateId;
@@ -332,7 +325,7 @@ unsigned int Network::addMultilayerNode(unsigned int stateId, unsigned int layer
 unsigned int Network::addMultilayerNode(unsigned int stateId, unsigned int layerId, unsigned int physicalId, double weight, std::string name)
 {
   m_input.askedForHigherOrder = true;
-  if (const auto* existingStateId = findMultilayerNode(layerId, physicalId)) {
+  if (const auto* existingStateId = m_layerNodes.findIndexed(layerId, physicalId)) {
     return *existingStateId;
   }
   const auto node = addStateNode(stateId, physicalId, std::move(name));

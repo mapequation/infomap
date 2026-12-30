@@ -61,7 +61,7 @@ public:
   void makeLeafNodes(const Network& network, std::shared_ptr<const ColumnarLevel> leafLevel);
 
   // Make them from the children of a node in another tree, in the order they have there
-  void makeLeafNodes(ModuleNode& parent, bool onlyLinkedNodes);
+  void makeLeafNodes(InfoNode& parent, bool onlyLinkedNodes);
 
   // Read the edges of the nodes in another tree as that one does, to make leaf nodes from them
   void readEdgesOf(const PartitionTree& other) noexcept { m_virtualLeafEdges = other.m_virtualLeafEdges; }
@@ -83,8 +83,8 @@ public:
   ModuleTree& moduleTree() noexcept { return m_tree; }
   const ModuleTree& moduleTree() const noexcept { return m_tree; }
 
-  ModuleNode& root() noexcept { return m_tree.root(); }
-  const ModuleNode& root() const noexcept { return m_tree.root(); }
+  InfoNode& root() noexcept { return m_tree.root(); }
+  const InfoNode& root() const noexcept { return m_tree.root(); }
 
   const std::vector<InfoNode*>& leafNodes() const noexcept { return m_tree.leafNodes(); }
   unsigned int numLeafNodes() const noexcept { return m_tree.numLeafNodes(); }
@@ -258,7 +258,7 @@ public:
     return oneLevelCodelength < 1e-16 ? 0 : 1.0 - getHierarchicalCodelength() / oneLevelCodelength;
   }
 
-  double calcCodelength(const ModuleNode& parent) const { return objective().calcCodelength(parent); }
+  double calcCodelength(const InfoNode& parent) const { return objective().calcCodelength(parent); }
 
   double calcTreeCodelengthCost(unsigned int numTopModules) const { return objective().calcTreeCodelengthCost(numTopModules); }
 
@@ -267,7 +267,7 @@ public:
    * @param includeRoot also calculate the codelength of the root
    * @return the hierarchical codelength
    */
-  double calcCodelengthOnTree(ModuleNode& root, bool includeRoot = true) const;
+  double calcCodelengthOnTree(InfoNode& root, bool includeRoot = true) const;
 
   // The setting, but 0 when the objective has no term for the number of modules. The search must
   // not hold back for a preference that the codelength does not have.

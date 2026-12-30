@@ -75,7 +75,7 @@ void BipartiteMapEquation::init(const Config& config)
   m_flippingRate = config.nodeTypeFlippingRate;
 }
 
-void BipartiteMapEquation::initLeafNodes(ModuleNode& root, const StateNetwork& network)
+void BipartiteMapEquation::initLeafNodes(InfoNode& root, const StateNetwork& network)
 {
   double sumFlowDifference = 0.0;
   for (InfoNode& node : root) {
@@ -88,7 +88,7 @@ void BipartiteMapEquation::initLeafNodes(ModuleNode& root, const StateNetwork& n
   flowDifference(root.data) = sumFlowDifference;
 }
 
-void BipartiteMapEquation::useModulesAsNodes(ModuleNode& root) const
+void BipartiteMapEquation::useModulesAsNodes(InfoNode& root) const
 {
   Base::useModulesAsNodes(root);
   double sum = 0.0;
@@ -99,7 +99,7 @@ void BipartiteMapEquation::useModulesAsNodes(ModuleNode& root) const
   flowDifference(root.data) = sum;
 }
 
-void BipartiteMapEquation::startSimplified(ModuleNode& root)
+void BipartiteMapEquation::startSimplified(InfoNode& root)
 {
   m_nodeTermWithMemory = nodeFlow_log_nodeFlow;
   m_exitTermWithMemory = exitNetworkFlow_log_exitNetworkFlow;
@@ -114,13 +114,13 @@ void BipartiteMapEquation::endSimplified()
   exitNetworkFlow_log_exitNetworkFlow = m_exitTermWithMemory;
 }
 
-void BipartiteMapEquation::initNetwork(ModuleNode& root)
+void BipartiteMapEquation::initNetwork(InfoNode& root)
 {
   nodeFlow_log_nodeFlow = std::accumulate(root.begin(), root.end(), 0.0, [this](double sum, const InfoNode& node) { return sum + plogpOfFlow(node.data); });
   initSubNetwork(root);
 }
 
-void BipartiteMapEquation::initSubNetwork(ModuleNode& root)
+void BipartiteMapEquation::initSubNetwork(InfoNode& root)
 {
   exitNetworkFlow = root.data.exitFlow;
   exitNetworkFlow_log_exitNetworkFlow = plogpOfEnterFlow(root.data);
@@ -142,7 +142,7 @@ void BipartiteMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vec
 // Codelength
 // ===================================================
 
-double BipartiteMapEquation::calcCodelengthOnModuleOfLeafNodes(const ModuleNode& parent) const
+double BipartiteMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const
 {
   if (parent.data.flow + parent.data.exitFlow < 1e-16)
     return 0.0;
@@ -151,11 +151,11 @@ double BipartiteMapEquation::calcCodelengthOnModuleOfLeafNodes(const ModuleNode&
   return std::accumulate(parent.begin(), parent.end(), terms.flowLogFlow - terms.exitLogExit, [this](double sum, const InfoNode& node) { return sum - plogpOfFlow(node.data); });
 }
 
-double BipartiteMapEquation::calcCodelengthOnModuleOfModules(const ModuleNode& parent) const
+double BipartiteMapEquation::calcCodelengthOnModuleOfModules(const InfoNode& parent) const
 {
   double totalCodewordUse = parent.data.exitFlow;
   double sumLogTerms = plogpOfEnterFlow(parent.data);
-  for (const ModuleNode& module : parent.childModules()) {
+  for (const InfoNode& module : parent) {
     totalCodewordUse += module.data.enterFlow;
     sumLogTerms += plogpOfEnterFlow(module.data);
   }

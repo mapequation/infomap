@@ -146,7 +146,7 @@ void RegularizedMultilayerMapEquation::removeLayerTeleFlow(unsigned int moduleIn
   }
 }
 
-void RegularizedMultilayerMapEquation::consolidateModules(std::vector<ModuleNode*>& modules)
+void RegularizedMultilayerMapEquation::consolidateModules(std::vector<InfoNode*>& modules)
 {
   Base::consolidateModules(modules);
 

@@ -10,7 +10,7 @@ on:
     branches: [master]
 
 permissions:
-  actions: write # start ci.yml and look up its earlier runs
+  actions: read # look up earlier runs of ci.yml
   contents: read # read which files the commit changed
 
 concurrency:
@@ -24,7 +24,8 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Start ci.yml unless it ran in the last four hours
+      - name: Look for a full run in the last four hours
+        id: due
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
@@ -48,5 +49,25 @@ jobs:
             exit 0
           fi
 
-          gh workflow run ci.yml --ref master
+          echo "start=true" >> "$GITHUB_OUTPUT"
+
+      # The app's token, not github.token: when a run that github.token started
+      # completes, GitHub sends no workflow_run event, so ci-auto-rerun.yml never
+      # sees it. The app may write contents, which is what repository_dispatch
+      # needs; workflow_dispatch would need write access to actions too.
+      - name: Create app token
+        if: steps.due.outputs.start == 'true'
+        id: app-token
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          app-id: ${{ secrets.RELEASE_PLEASE_APP_ID }}
+          private-key: ${{ secrets.RELEASE_PLEASE_PRIVATE_KEY }}
+          permission-contents: write
+
+      - name: Start ci.yml
+        if: steps.due.outputs.start == 'true'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/dispatches" -f event_type=full-ci
           echo "::notice::Started the full tier on master."

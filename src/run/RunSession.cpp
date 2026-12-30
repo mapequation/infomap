@@ -81,22 +81,21 @@ namespace {
       return it != rowOfState.end() ? it->second : rowOfState.size();
     }
     std::vector<std::pair<std::size_t, NodePtr>> children;
-    ModuleNode& module = node.asModule();
-    children.reserve(module.childDegree());
-    for (NodePtr& child : module.takeChildren()) {
+    children.reserve(node.childDegree());
+    for (NodePtr& child : node.takeChildren()) {
       const auto firstRow = orderChildrenAsRows(*child, rowOfState);
       children.emplace_back(firstRow, std::move(child));
     }
     std::stable_sort(children.begin(), children.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
     for (auto& child : children)
-      module.addChild(std::move(child.second));
+      node.addChild(std::move(child.second));
     return children.front().first;
   }
 
   // initTree() makes the modules of a two-level tree in the order of the node ids. Order the
   // tree as the rows it was made from, which are in flow order as the best trial had it. To
   // sort on flow again would not keep the order of modules with the same flow.
-  void orderTreeAsRows(ModuleNode& root, const NodePaths& tree)
+  void orderTreeAsRows(InfoNode& root, const NodePaths& tree)
   {
     std::unordered_map<unsigned int, std::size_t> rowOfState;
     rowOfState.reserve(tree.size());
@@ -314,7 +313,7 @@ void RunSession::readClusterData()
   // The output has a column of layer ids only if the run is multilayer, which it is not when
   // the expansion of a multilayer network gives back the network. Read with the same test.
   const bool haveLayerIds = m_network.isMultilayerNetwork() && m_config.isMultilayerNetwork();
-  m_clusterData.readClusterData(m_config.clusterDataFile, haveLayerIds ? &m_network.layerNodeToStateId() : nullptr);
+  m_clusterData.readClusterData(m_config.clusterDataFile, haveLayerIds ? &m_network.layerNodes() : nullptr);
 }
 
 void RunSession::resolveInitialPartition()
@@ -323,7 +322,7 @@ void RunSession::resolveInitialPartition()
   m_haveInitialModules = m_config.clusterDataFile.empty() ? !partition.empty() : m_clusterData.format() == ClusterMap::Format::Clu;
   if (!m_haveInitialModules)
     return;
-  auto resolved = resolvePartition(m_search.tree(), partition, &m_network.layerNodeToStateId());
+  auto resolved = resolvePartition(m_search.tree(), partition, &m_network.layerNodes());
   warnAboutDuplicateIds(resolved.duplicates, m_config);
   m_initialModules = std::move(resolved.modules);
 }

@@ -18,10 +18,9 @@
 namespace {
 
 using infomap::InfoNode;
-using infomap::ModuleNode;
 
 
-using Modules = decltype(std::declval<ModuleNode&>().modules());
+using Modules = decltype(std::declval<InfoNode&>().modules());
 using LeafNodes = decltype(std::declval<InfoNode&>().leafNodes());
 using PostOrder = decltype(std::declval<InfoNode&>().postOrder());
 
@@ -55,11 +54,11 @@ TEST_CASE("std::ranges takes the ranges of a node and of a row [fast][core][iter
 {
   // The leaf nodes 1 to 3 as (1 2) (3), in the modules 10 and 11
   infomap::ModuleTree tree;
-  ModuleNode& root = tree.root();
-  const auto add = [&](ModuleNode& parent, unsigned int id) -> ModuleNode& {
-    return parent.addChild(tree.makeModule(infomap::FlowData(0.1 * id), id));
+  InfoNode& root = tree.root();
+  const auto add = [&](InfoNode& parent, unsigned int id) -> InfoNode& {
+    return parent.addChild(tree.makeNode(infomap::FlowData(0.1 * id), id));
   };
-  ModuleNode& first = add(root, 10);
+  InfoNode& first = add(root, 10);
   add(first, 1);
   add(first, 2);
   add(add(root, 11), 3);

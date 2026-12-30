@@ -49,24 +49,24 @@ public:
   void init(const Config& config) override;
 
   // Set the differences of the leaf nodes from their flow
-  void initLeafNodes(ModuleNode& root, const StateNetwork& network) override;
+  void initLeafNodes(InfoNode& root, const StateNetwork& network) override;
 
-  void useModulesAsNodes(ModuleNode& root) const override;
+  void useModulesAsNodes(InfoNode& root) const override;
 
   // With full memory, a module of one node has one codeword on each side, which costs nothing.
   // Two nodes have more, and often it takes many nodes in a module to win that back, so a search
   // from single nodes can end where it starts. It finds a better start without the memory, which
   // is the standard map equation.
   bool startsSimplified() const override { return true; }
-  void startSimplified(ModuleNode& root) override;
+  void startSimplified(InfoNode& root) override;
   void endSimplified() override;
 
   // All that is kept per module is flow
   bool supportsParallelMoves() const override { return true; }
 
-  void initNetwork(ModuleNode& root) override;
+  void initNetwork(InfoNode& root) override;
 
-  void initSubNetwork(ModuleNode& root) override;
+  void initSubNetwork(InfoNode& root) override;
 
   void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
 
@@ -94,9 +94,9 @@ public:
                                     std::vector<unsigned int>& moduleMembers) override;
 
 private:
-  double calcCodelengthOnModuleOfLeafNodes(const ModuleNode& parent) const override;
+  double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const override;
 
-  double calcCodelengthOnModuleOfModules(const ModuleNode& parent) const override;
+  double calcCodelengthOnModuleOfModules(const InfoNode& parent) const override;
 
   // plogp of both parts of a pair
   double plogpOfPair(double sum, double difference) const;
