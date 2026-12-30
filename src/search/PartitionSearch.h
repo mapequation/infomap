@@ -17,6 +17,7 @@
 #include "../core/FlowData.h"
 #include "../core/InfoNode.h"
 #include "../network/ClusterMap.h"
+#include "../network/LinkStatistics.h"
 #include "../utils/Random.h"
 
 #include <memory>
@@ -88,9 +89,12 @@ public:
   // Start
   // ===================================================
 
-  // Make the leaf nodes from a network with flow. With the leaf level of a columnar search of the
-  // same network they read their edges from it, where that is possible, and store none.
-  void initNetwork(Network& network, std::shared_ptr<const ColumnarLevel> leafLevel = nullptr);
+  // Make the leaf nodes from a network with flow, or as the tree of another search has done from
+  // the same network. See PartitionTree::makeLeafNodes(). A caller that has the statistics of the
+  // links can release their weights first.
+  void initNetwork(const Network& network);
+  void initNetwork(const Network& network, LinkStatistics links, std::shared_ptr<const ColumnarLevel> leafLevel);
+  void initNetwork(const Network& network, const PartitionTree& other, std::shared_ptr<const ColumnarLevel> leafLevel);
 
   // Make them from the children of a node in the tree of another search, in the order they have
   // there. As a super network, the nodes are modules, and their flow is the flow that enters them.
@@ -226,6 +230,10 @@ private:
   static unsigned int engineSeed(const Config& config) { return static_cast<unsigned int>(config.seedToRandomNumberGenerator); }
 
   void initOptimizer();
+
+  // Before and after the tree gets the leaf nodes of a network
+  void prepareForNetwork(const Network& network);
+  void scoreNetwork(const Network& network);
 
   Config m_config;
   RunControl& m_control;

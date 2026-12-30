@@ -25,6 +25,7 @@
 namespace infomap {
 
 class Network;
+struct LinkStatistics;
 struct ColumnarLevel;
 
 /**
@@ -56,9 +57,13 @@ public:
   // Start
   // ===================================================
 
-  // Make the leaf nodes from a network with flow. With the leaf level of a columnar search of the
-  // same network they read their edges from it, where that is possible, and store none.
-  void makeLeafNodes(const Network& network, std::shared_ptr<const ColumnarLevel> leafLevel);
+  // Make the leaf nodes from a network with flow, and the statistics of its links. With the leaf
+  // level of a columnar search of the same network they read their edges from it, where that is
+  // possible, and store none.
+  void makeLeafNodes(const Network& network, LinkStatistics links, std::shared_ptr<const ColumnarLevel> leafLevel);
+
+  // Make them as another tree has done from the same network. They share the edges it stores.
+  void makeLeafNodes(const Network& network, const PartitionTree& other, std::shared_ptr<const ColumnarLevel> leafLevel);
 
   // Make them from the children of a node in another tree, in the order they have there
   void makeLeafNodes(InfoNode& parent, bool onlyLinkedNodes);
@@ -294,6 +299,8 @@ public:
 
 private:
   void addNodes(const Network& network);
+  // Whether the leaf nodes read their edges from the leaf level or the network, and store none
+  bool readsEdgesElsewhere(const Network& network, std::shared_ptr<const ColumnarLevel> leafLevel);
 
   VirtualLeafEdges::Scope leafEdgeScope() const noexcept
   {

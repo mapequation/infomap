@@ -124,24 +124,22 @@ void OptimizerFor<Objective>::initPartitionFromModules(const std::vector<unsigne
   relistEmptyModules();
   initNodes();
 
-  std::vector<FlowData> summedFlow;
-  if (moduleFlow.empty())
-    summedFlow = sumModuleFlow();
   reserveModuleFlow();
   m_moduleFlowData.clear();
-  for (const auto& flow : moduleFlow.empty() ? summedFlow : moduleFlow)
+  for (const auto& flow : moduleFlow)
     m_moduleFlowData.emplace_back(flow);
   m_moduleFlowData.resize(numNodes);
+  if (moduleFlow.empty())
+    sumModuleFlow();
   m_objective.initPartitionFromModules(m_search.activeNetwork(), m_moduleFlowData, numActiveModules());
 }
 
 template <typename Objective>
-std::vector<FlowData> OptimizerFor<Objective>::sumModuleFlow()
+void OptimizerFor<Objective>::sumModuleFlow()
 {
   const auto& network = m_search.activeNetwork();
-  std::vector<FlowData> moduleFlow(network.size());
   for (const auto* node : network) {
-    auto& module = moduleFlow[node->index];
+    auto& module = m_moduleFlowData[node->index];
     module.flow += node->data.flow;
     module.enterFlow += node->data.enterFlow;
     module.exitFlow += node->data.exitFlow;
@@ -160,13 +158,14 @@ std::vector<FlowData> OptimizerFor<Objective>::sumModuleFlow()
       if (m_nodes.module[e.neighbour] == node->index)
         flowWithin += e.flow();
     }
-    auto& module = moduleFlow[node->index];
+    auto& module = m_moduleFlowData[node->index];
     if (countsTeleportation)
       flowWithin += node->data.teleportFlow * (module.teleportWeight - node->data.teleportWeight);
     module.enterFlow -= flowWithin;
     module.exitFlow -= flowWithin;
   }
-  return moduleFlow;
+  for (auto& module : m_moduleFlowData)
+    module.updateTerms();
 }
 
 template <typename Objective>

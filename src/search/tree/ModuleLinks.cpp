@@ -119,12 +119,12 @@ void ModuleLinks::addTo(const std::vector<InfoNode*>& modules, const std::vector
       continue;
     modules[m]->number = numbers[m];
     modules[m]->makeEdges(m_start[m + 1] - m_start[m], m_inDegree[m]);
-    nextInEdge[m] = modules[m]->inEdges().begin();
+    nextInEdge[m] = modules[m]->ownInEdges().begin();
   }
   for (unsigned int m = 0; m < m_numModules; ++m) {
     if (m_start[m] == m_start[m + 1])
       continue;
-    InfoEdge* outEdge = modules[m]->outEdges().begin();
+    InfoEdge* outEdge = modules[m]->ownOutEdges().begin();
     for (const auto k : rowPositions(m_start, m)) {
       const Link link = m_isQueued ? m_queue.pop() : m_links[k];
       *outEdge++ = { numbers[link.target], link.flow };

@@ -16,11 +16,10 @@ void addRing(ModuleTree& tree)
   tree.reserveLeafNodes(4);
   for (unsigned int id = 0; id < 4; ++id)
     tree.addLeafNode(tree.makeNode(infomap::FlowData(0.25), id));
-  tree.reserveLeafEdges({ 1, 1, 1, 1 }, { 1, 1, 1, 1 });
-  const auto& leafs = tree.leafNodes();
+  infomap::InfoEdge* edge = tree.reserveLeafEdges({ 1, 1, 1, 1 }, { 1, 1, 1, 1 });
   for (unsigned int i = 0; i < 4; ++i) {
-    *leafs[i]->outEdges().begin() = { (i + 1) % 4, 0.25 };
-    *leafs[(i + 1) % 4]->inEdges().begin() = { i, 0.25 };
+    *edge++ = { (i + 1) % 4, 0.25 }; // Out-edge
+    *edge++ = { (i + 3) % 4, 0.25 }; // In-edge
   }
 }
 
@@ -66,6 +65,28 @@ TEST_CASE("A ModuleTree owns its nodes and their edges [fast][core][tree][owners
   CHECK(tree.root().isLeaf());
   addRing(tree);
   CHECK(tree.numTopModules() == 4);
+}
+
+TEST_CASE("Trees of the same network share the edges of their leaf nodes [fast][core][tree][ownership]")
+{
+  ModuleTree other;
+  other.reserveLeafNodes(4);
+  for (unsigned int id = 0; id < 4; ++id)
+    other.addLeafNode(other.makeNode(infomap::FlowData(0.25), id));
+  {
+    ModuleTree tree;
+    CHECK_THROWS_AS(other.shareLeafEdges(tree), std::logic_error);
+    addRing(tree);
+    other.shareLeafEdges(tree);
+    CHECK(other.leafNodes()[0]->outEdges().begin() == tree.leafNodes()[0]->outEdges().begin());
+  }
+  // They are there after the tree that made them, and cannot be changed
+  for (InfoNode* leaf : other.leafNodes()) {
+    CHECK(leaf->outEdges().begin()->neighbour == (leaf->stateId + 1) % 4);
+    CHECK(leaf->inEdges().begin()->neighbour == (leaf->stateId + 3) % 4);
+    CHECK_THROWS_AS(leaf->ownOutEdges(), std::logic_error);
+    CHECK_THROWS_AS(leaf->ownInEdges(), std::logic_error);
+  }
 }
 
 TEST_CASE("The edges of nodes follow when the nodes are numbered in another order [fast][core][tree]")

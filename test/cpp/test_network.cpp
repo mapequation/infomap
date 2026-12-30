@@ -703,6 +703,26 @@ std::vector<ListedLink> listLinks(const Network& network)
   return links;
 }
 
+TEST_CASE("The links of a network keep their flow when the weights are released [fast][core][network]")
+{
+  infomap::InfomapWrapper im("--silent --two-level");
+  im.addLink(0, 1, 2.0);
+  im.addLink(1, 2, 1.0);
+  im.addLink(2, 2, 1.0);
+  im.run();
+
+  Network& network = im.network();
+  std::vector<ListedLink> before;
+  network.forEachLink([&](unsigned int s, unsigned int t, double, double flow) { before.push_back({ s, t, flow }); });
+  network.releaseLinkWeights();
+  std::vector<ListedLink> after;
+  network.forEachLinkFlow([&](unsigned int s, unsigned int t, double flow) { after.push_back({ s, t, flow }); });
+  CHECK(after.size() == 3);
+  CHECK(after == before);
+  CHECK(network.numLinks() == 3);
+  CHECK_THROWS_AS(listLinks(network), std::logic_error);
+}
+
 // Layers 1, 2 and 5 with different links and weights. Node 3 has no links in layer 5,
 // node 4 has out-links in layer 5 only, node 6 has none at all, and node 2 has a
 // self-link in layer 2 unless they are left out.

@@ -96,30 +96,38 @@ namespace {
     return network.haveImplicitLinks() && !config.variableMarkovTime && !config.innerParallelization && VirtualLeafEdges::supports(network);
   }
 
-  // Fills in the edges of the leaf nodes, for which reserveLeafEdges() has made room
+  // Makes room for the edges of the leaf nodes of a tree, and fills them in
   class LeafEdgeWriter {
   public:
-    LeafEdgeWriter(const std::vector<InfoNode*>& leafs, std::vector<unsigned int> outDegree, std::vector<unsigned int> inDegree)
-        : m_leafs(leafs), m_outLeft(std::move(outDegree)), m_inLeft(std::move(inDegree)) {}
+    LeafEdgeWriter(ModuleTree& tree, std::vector<unsigned int> outDegree, std::vector<unsigned int> inDegree)
+    {
+      InfoEdge* next = tree.reserveLeafEdges(outDegree, inDegree);
+      m_next.reserve(outDegree.size());
+      for (std::size_t i = 0; i < outDegree.size(); ++i) {
+        m_next.push_back({ next, next + outDegree[i] });
+        next += outDegree[i] + inDegree[i];
+      }
+    }
 
     void add(unsigned int source, unsigned int target, double flow)
     {
-      *(m_leafs[source]->outEdges().end() - m_outLeft[source]--) = { target, flow };
-      *(m_leafs[target]->inEdges().end() - m_inLeft[target]--) = { source, flow };
+      *m_next[source].out++ = { target, flow };
+      *m_next[target].in++ = { source, flow };
     }
 
   private:
-    const std::vector<InfoNode*>& m_leafs;
-    std::vector<unsigned int> m_outLeft; // Those of each node still to be added
-    std::vector<unsigned int> m_inLeft;
+    // Where the next edge of a node goes
+    struct Next {
+      InfoEdge* out;
+      InfoEdge* in;
+    };
+    std::vector<Next> m_next;
   };
 
-  void addLeafEdges(ModuleTree& tree, const Network& network, const LinkStatistics& links)
+  void addLeafEdges(ModuleTree& tree, const Network& network, LinkStatistics links)
   {
-    tree.reserveLeafEdges(links.outDegree, links.inDegree);
-
     // Self-links are left out, as they don't change the enter and exit flow of any module
-    LeafEdgeWriter edges(tree.leafNodes(), links.outDegree, links.inDegree);
+    LeafEdgeWriter edges(tree, std::move(links.outDegree), std::move(links.inDegree));
     network.forEachCodedLink([&](unsigned int source, unsigned int target, double flow) {
       if (source != target)
         edges.add(source, target, flow);
@@ -204,7 +212,7 @@ namespace {
   }
 } // namespace
 
-void PartitionTree::makeLeafNodes(const Network& network, std::shared_ptr<const ColumnarLevel> leafLevel)
+void PartitionTree::makeLeafNodes(const Network& network, LinkStatistics links, std::shared_ptr<const ColumnarLevel> leafLevel)
 {
   m_tree.clear();
   Console::detail(1, "build internal network with {} nodes and {} links", network.numNodes(), network.numLinks());
@@ -214,7 +222,6 @@ void PartitionTree::makeLeafNodes(const Network& network, std::shared_ptr<const 
   addNodes(network);
 
   describeMarkovTime(m_config);
-  const auto links = calcLinkStatistics(network, m_config.isUndirectedFlow());
   m_entropyRate = 0.0;
   m_maxEntropy = 0.0;
   m_maxFlow = 0.0;
@@ -225,20 +232,40 @@ void PartitionTree::makeLeafNodes(const Network& network, std::shared_ptr<const 
     m_maxFlow = std::max(m_maxFlow, flow);
   }
 
+  links.entropy = std::vector<double>(); // The edges need the memory
+
   m_networkHasLinks = network.numLinks() != 0;
+  if (!readsEdgesElsewhere(network, std::move(leafLevel)))
+    addLeafEdges(m_tree, network, std::move(links));
+}
+
+void PartitionTree::makeLeafNodes(const Network& network, const PartitionTree& other, std::shared_ptr<const ColumnarLevel> leafLevel)
+{
+  m_tree.clear();
+  addNodes(network);
+  m_entropyRate = other.m_entropyRate;
+  m_maxEntropy = other.m_maxEntropy;
+  m_maxFlow = other.m_maxFlow;
+  m_networkHasLinks = other.m_networkHasLinks;
+  if (!readsEdgesElsewhere(network, std::move(leafLevel)))
+    m_tree.shareLeafEdges(other.m_tree);
+}
+
+bool PartitionTree::readsEdgesElsewhere(const Network& network, std::shared_ptr<const ColumnarLevel> leafLevel)
+{
   m_virtualLeafEdges = nullptr;
   if (leafLevel != nullptr && !objective().readsLeafEdges() && LeafLevelEdges::supports(leafNodes())) {
     m_tree.useLeafLevelEdges(std::move(leafLevel));
-    return;
+    return true;
   }
   if (!objective().readsLeafEdges() && canUseVirtualLeafEdges(m_config, network)) {
     Console::detail(1, "reading the links between state nodes from their factored form");
     m_tree.useVirtualLeafEdges(network.sharedImplicitLinks(), m_config.markovTime);
     m_virtualLeafEdges = m_tree.virtualLeafEdges();
-    return;
+    return true;
   }
 
-  addLeafEdges(m_tree, network, links);
+  return false;
 }
 
 void PartitionTree::addNodes(const Network& network)
@@ -288,9 +315,7 @@ void PartitionTree::makeLeafNodes(InfoNode& parent, bool onlyLinkedNodes)
     clone->initClean();
     m_tree.addLeafNode(std::move(clone));
   }
-  m_tree.reserveLeafEdges(links.outDegree, links.inDegree);
-
-  LeafEdgeWriter edges(leafNodes(), std::move(links.outDegree), std::move(links.inDegree));
+  LeafEdgeWriter edges(m_tree, std::move(links.outDegree), std::move(links.inDegree));
   EdgeScratch edgeScratch;
   auto target = links.targets.cbegin();
   childIndex = 0;

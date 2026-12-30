@@ -99,9 +99,13 @@ void writePajekNetwork(const Network& network, const Config& config, const std::
 
   rows << (config.printAsUndirected() ? "*Edges" : "*Arcs") << "\n";
   rows << "#source target " << (printFlow ? "flow" : "weight") << "\n";
-  network.forEachLink([&](unsigned int s, unsigned int t, double weight, double flow) {
-    rows << network.nodeId(s) << " " << network.nodeId(t) << " " << (printFlow ? flow : weight) << "\n";
-  });
+  const auto writeLink = [&](unsigned int s, unsigned int t, double value) {
+    rows << network.nodeId(s) << " " << network.nodeId(t) << " " << value << "\n";
+  };
+  if (printFlow)
+    network.forEachLinkFlow(writeLink);
+  else
+    network.forEachLink([&](unsigned int s, unsigned int t, double weight, double) { writeLink(s, t, weight); });
   rows.flush();
   outFile.commit();
 }

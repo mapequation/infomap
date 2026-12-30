@@ -80,13 +80,35 @@ void PartitionSearch::initOptimizer()
   m_optimizer = m_nodesAreModules ? makeSuperOptimizer(*this, m_config) : makeOptimizer(*this, m_config);
 }
 
-void PartitionSearch::initNetwork(Network& network, std::shared_ptr<const ColumnarLevel> leafLevel)
+void PartitionSearch::initNetwork(const Network& network)
+{
+  initNetwork(network, calcLinkStatistics(network, m_config.isUndirectedFlow()), nullptr);
+}
+
+void PartitionSearch::initNetwork(const Network& network, LinkStatistics links, std::shared_ptr<const ColumnarLevel> leafLevel)
+{
+  prepareForNetwork(network);
+  m_tree.makeLeafNodes(network, std::move(links), std::move(leafLevel));
+  scoreNetwork(network);
+}
+
+void PartitionSearch::initNetwork(const Network& network, const PartitionTree& other, std::shared_ptr<const ColumnarLevel> leafLevel)
+{
+  prepareForNetwork(network);
+  m_tree.makeLeafNodes(network, other, std::move(leafLevel));
+  scoreNetwork(network);
+}
+
+void PartitionSearch::prepareForNetwork(const Network& network)
 {
   if (network.numNodes() == 0)
     throw std::domain_error("No nodes in network");
   m_config.numMetaDataDimensions = network.numMetaDataColumns();
   initOptimizer();
-  m_tree.makeLeafNodes(network, std::move(leafLevel));
+}
+
+void PartitionSearch::scoreNetwork(const Network& network)
+{
   m_tree.objective().initLeafNodes(m_tree.root(), network);
 
   // Before scoreLeafNodes() prices the network with it
