@@ -132,7 +132,11 @@ private:
   // By ascending layer, as the layers are kept in one array
   std::map<const Layer*, Similarities> similarLayers(unsigned int physId) const;
   void expandRegularized();
-  void addRegularizedLinks(const Layer& layer, unsigned int physId, const std::vector<unsigned int>& layersOfNode);
+  // The mean weight of the links within the layers, or 1 if there are none
+  double meanLinkWeight() const;
+  // interLayerWeight is the weight of the prior links from a state node to those in other layers,
+  // relative to ln(number of layers of the node)
+  void addRegularizedLinks(const Layer& layer, unsigned int physId, const std::vector<unsigned int>& layersOfNode, double interLayerWeight);
   // The physical nodes that the prior takes a layer to have
   std::vector<unsigned int> nodesHeldBy(const LayerLinks& links) const;
 

@@ -16,6 +16,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <numeric>
 #include <random>
 #include <set>
 #include <sstream>
@@ -152,6 +153,8 @@ AnalyticMultilayerFlow analyticRegularizedMultilayerFlow(const std::vector<Multi
     intraProb[source].push_back({ target, link.weight });
   }
 
+  const double meanLinkWeight = std::accumulate(sOut.begin(), sOut.end(), 0.0) / static_cast<double>(intraLinks.size());
+
   // Continuous configuration model, per layer: c_ij = (sum_kappa/sum_sigma) u_out(i) u_in(j).
   std::map<unsigned int, double> minUOut;
   std::map<unsigned int, double> minUIn;
@@ -204,7 +207,7 @@ AnalyticMultilayerFlow analyticRegularizedMultilayerFlow(const std::vector<Multi
       teleportWeight[i] = sumUIn.at(layer) > 0 ? uIn[i] / sumUIn.at(layer) : 1.0 / numNodesInLayer.at(layer);
     }
     // A node in a single layer has no inter-layer prior: ln(1) = 0.
-    interOutWeight[i] = numLayersForNode < 2 ? 0.0 : interStrength * std::log(static_cast<double>(numLayersForNode));
+    interOutWeight[i] = numLayersForNode < 2 ? 0.0 : interStrength * meanLinkWeight * std::log(static_cast<double>(numLayersForNode));
     for (unsigned int j = 0; j < numStates; ++j) {
       if (states[j].physicalId == states[i].physicalId) {
         interTargets[i].push_back(j);
@@ -1166,6 +1169,35 @@ TEST_CASE("Regularized multilayer asymmetric flow matches analytic prior-strengt
   im.run();
 
   checkRegularizedMultilayerFlow(im, analyticRegularizedMultilayerFlow(intraLinks));
+}
+
+TEST_CASE("Regularized multilayer flow does not depend on the unit of the weights [fast][core][flow]")
+{
+  const std::vector<MultilayerIntraLink> intraLinks {
+    { 1, 1, 2, 2.0 }, { 1, 2, 3, 1.0 }, { 1, 3, 1, 0.5 }, { 1, 3, 4, 4.0 },
+    { 2, 1, 3, 1.0 }, { 2, 2, 4, 3.0 }, { 3, 4, 1, 0.25 }, { 3, 2, 1, 6.0 },
+  };
+  for (const std::string flags : { "--directed", "--flow-model undirected", "--directed --no-self-links", "--directed --multilayer-skip-absent-nodes", "--directed --intra-regularization-strength 0" }) {
+    CAPTURE(flags);
+    std::vector<std::map<unsigned int, double>> flows;
+    std::vector<double> codelengths;
+    for (const double unit : { 1.0, 1000.0, 0.001 }) {
+      InfomapWrapper im(infomap::test::defaultFlags("--regularized --no-infomap --two-level " + flags));
+      for (const auto& link : intraLinks)
+        im.addMultilayerIntraLink(link.layer, link.source, link.target, unit * link.weight);
+      im.run();
+      flows.emplace_back();
+      for (const auto& node : im.network().nodes())
+        flows.back()[node.first] = node.second.flow;
+      codelengths.push_back(im.codelength());
+    }
+    for (std::size_t i = 1; i < flows.size(); ++i) {
+      REQUIRE(flows[i].size() == flows[0].size());
+      for (const auto& node : flows[0])
+        CHECK(flows[i].at(node.first) == doctest::Approx(node.second).epsilon(1e-9));
+      CHECK(codelengths[i] == doctest::Approx(codelengths[0]).epsilon(1e-9));
+    }
+  }
 }
 
 TEST_CASE("Regularized multilayer matchable state-id flow matches analytic prior-strength sample [fast][core][flow]")
