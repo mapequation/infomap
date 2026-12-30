@@ -108,12 +108,10 @@ namespace reference {
     MapEquation(std::vector<Leaf> leaves, std::vector<Step> steps, Coding coding)
         : m_leaves(std::move(leaves)), m_steps(std::move(steps)), m_coding(coding)
     {
-      // The entropy of the next step from each node, per visit
+      // The entropy of the next step from each node, per visit, also when the step is to the node itself
       std::vector<std::map<unsigned int, double>> next(m_leaves.size());
-      for (const Step& step : m_steps) {
-        if (step.from != step.to)
-          next[step.from][step.to] += step.rate;
-      }
+      for (const Step& step : m_steps)
+        next[step.from][step.to] += step.rate;
       for (const auto& rates : next) {
         std::vector<double> codewords;
         for (const auto& rate : rates)
