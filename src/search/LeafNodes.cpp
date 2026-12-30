@@ -81,7 +81,7 @@ namespace {
   TeleportFlow teleportFlowOf(const StateNetwork::StateNode& node)
   {
     TeleportFlow teleport;
-    teleport.teleportFlow = node.teleportsWithinLayer ? 0.0 : node.teleFlow;
+    teleport.teleportFlow = node.canLandAnywhere() ? node.teleFlow : 0.0;
     teleport.teleportWeight = node.teleportWeight;
     return teleport;
   }
@@ -107,10 +107,10 @@ namespace {
   // Whether the per-layer teleportation has any flow. Without it the nodes need no data for the
   // layers, which takes memory for each and a lookup in every move. It is all or nothing: a node
   // that does not teleport itself still pays for the flow that its module teleports away.
-  bool teleportsWithinLayers(const Network& network)
+  bool teleportsByLayer(const Network& network)
   {
     return std::any_of(network.nodes().begin(), network.nodes().end(), [](const auto& node) {
-      return node.second.teleportsWithinLayer && node.second.teleFlow > 0;
+      return !node.second.canLandAnywhere() && node.second.teleFlow > 0;
     });
   }
 
@@ -309,7 +309,7 @@ void PartitionTree::addTeleportFlow(const Network& network)
 void PartitionTree::addNodes(const Network& network)
 {
   m_tree.reserveLeafNodes(network.numNodes());
-  const bool haveLayerTeleportFlow = m_config.isRegularizedMultilayerFlow() && teleportsWithinLayers(network);
+  const bool haveLayerTeleportFlow = m_config.teleportsByLayer() && teleportsByLayer(network);
   double sumNodeFlow = 0.0;
   double sumTeleFlow = 0.0;
 
@@ -318,8 +318,10 @@ void PartitionTree::addNodes(const Network& network)
     InfoNode& node = m_tree.addLeafNode(networkNode.flow);
     node.data.exitFlow = networkNode.exitFlow;
     node.data.enterFlow = networkNode.enterFlow;
-    if (haveLayerTeleportFlow)
-      m_tree.ensureExtras(node).layerTeleFlowData.emplace_back(networkNode.layerId, networkNode.teleFlow, networkNode.teleportWeight);
+    if (haveLayerTeleportFlow) {
+      auto& layers = m_tree.ensureExtras(node).layerTeleFlowData;
+      network.forEachTeleportLayer(networkNode, [&layers](unsigned int layer, double flow, double weight) { layers.emplace_back(layer, flow, weight); });
+    }
     sumNodeFlow += node.data.flow;
     sumTeleFlow += teleportFlowOf(networkNode).teleportFlow;
   }

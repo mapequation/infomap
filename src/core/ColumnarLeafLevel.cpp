@@ -33,8 +33,8 @@ namespace {
       leaves.flow.push_back(node.flow);
       leaves.enter.push_back(node.enterFlow); // With the recorded teleportation
       leaves.exit.push_back(node.exitFlow);
-      leaves.teleFlow.push_back(node.teleportsWithinLayer ? 0.0 : node.teleFlow);
-      leaves.teleWeight.push_back(node.teleportsWithinLayer ? 0.0 : node.teleportWeight);
+      leaves.teleFlow.push_back(node.canLandAnywhere() ? node.teleFlow : 0.0);
+      leaves.teleWeight.push_back(node.canLandAnywhere() ? node.teleportWeight : 0.0);
     }
   }
 
@@ -58,13 +58,14 @@ namespace {
     leaves.layerTeleWeight.push_back(teleWeight);
   }
 
-  // With regularized multilayer flow the walker teleports within its layer. Then every node gets
-  // its layer, also one that does not teleport: its module is still charged for teleporting to it.
+  // With regularized multilayer flow the walker teleports within its layer, and with bipartite to the
+  // other side. Then every node gets its layers, also one that does not teleport: its module is still
+  // charged for teleporting to it.
   void addLayerTeleportation(ColumnarLevel& leaves, const StateNetwork& network)
   {
     const auto& nodes = network.nodes();
     const bool teleports = std::any_of(nodes.begin(), nodes.end(), [](const auto& idAndNode) {
-      return idAndNode.second.teleportsWithinLayer && idAndNode.second.teleFlow > 0;
+      return !idAndNode.second.canLandAnywhere() && idAndNode.second.teleFlow > 0;
     });
     if (!teleports)
       return;
@@ -72,13 +73,12 @@ namespace {
     std::vector<unsigned int> layerIds;
     layerIds.reserve(nodes.size());
     for (const auto& idAndNode : nodes)
-      layerIds.push_back(idAndNode.second.layerId);
+      network.forEachTeleportLayer(idAndNode.second, [&](unsigned int layer, double, double) { layerIds.push_back(layer); });
     const auto numberOf = numberLayers(layerIds);
 
     leaves.layerStart.push_back(0);
     for (const auto& idAndNode : nodes) {
-      const auto& node = idAndNode.second;
-      addLayer(leaves, numberOf.at(node.layerId), node.teleFlow, node.teleportWeight);
+      network.forEachTeleportLayer(idAndNode.second, [&](unsigned int layer, double flow, double weight) { addLayer(leaves, numberOf.at(layer), flow, weight); });
       leaves.layerStart.push_back(static_cast<int>(leaves.layerId.size()));
     }
   }
@@ -167,7 +167,7 @@ ColumnarLevel makeColumnarLeafLevel(const StateNetwork& network, const Config& c
   ColumnarLevel leaves;
   leaves.n = static_cast<int>(network.numNodes());
   addNodes(leaves, network);
-  if (config.isRegularizedMultilayerFlow())
+  if (config.teleportsByLayer())
     addLayerTeleportation(leaves, network);
   addLinks(leaves, network);
   return leaves;

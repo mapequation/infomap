@@ -271,6 +271,10 @@ struct Config {
 
   bool isRegularizedMultilayerFlow() const { return isMultilayerNetwork() && usesRegularizedFlow(); }
 
+  // Whether where the walker can land when it teleports depends on where it is: in its own layer of
+  // a multilayer network, and on the other side of a bipartite one
+  bool teleportsByLayer() const { return usesRegularizedFlow() && (isMultilayerNetwork() || isBipartite()); }
+
   // Whether the coded walk has teleportation steps to record. Only the directed model and the
   // regularized prior teleport; under the other flow models the link flow already sums to 1, and
   // the recorded-teleportation terms would add exit flow with no enter flow to match.

@@ -51,17 +51,17 @@ std::unique_ptr<Optimizer> makeOptimizer(PartitionSearch& search, const Config& 
 #if INFOMAP_FEATURE_METADATA_ENCODING
   // The meta data is in the coded flow, which the run searches, and not in a term of the objective
   if (objectiveConfig.metaDataEncoding)
-    return makeOptimizerFor<BiasedMapEquation>(search, objectiveConfig);
+    return makeOptimizerFor<NodeMapEquation>(search, objectiveConfig);
 #endif
   if (objectiveConfig.haveMetaData())
     return makeOptimizerFor<MetaMapEquation>(search, objectiveConfig);
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
-  if (objectiveConfig.haveMemory() && objectiveConfig.isRegularizedMultilayerFlow())
+  if (objectiveConfig.haveMemory() && objectiveConfig.teleportsByLayer())
     return makeOptimizerFor<RegularizedMultilayerMemMapEquation>(search, objectiveConfig);
-#endif
   if (objectiveConfig.haveMemory())
     return makeOptimizerFor<MemMapEquation>(search, objectiveConfig);
-  return makeOptimizerFor<BiasedMapEquation>(search, objectiveConfig);
+  if (objectiveConfig.teleportsByLayer())
+    return makeOptimizerFor<RegularizedMultilayerNodeMapEquation>(search, objectiveConfig);
+  return makeOptimizerFor<NodeMapEquation>(search, objectiveConfig);
 }
 
 std::unique_ptr<Optimizer> makeSuperOptimizer(PartitionSearch& search, const Config& config)
@@ -72,11 +72,9 @@ std::unique_ptr<Optimizer> makeSuperOptimizer(PartitionSearch& search, const Con
   objectiveConfig.bipartite = config.bipartite;
   objectiveConfig.bipartiteMapEquation = config.bipartiteMapEquation;
   objectiveConfig.nodeTypeFlippingRate = config.nodeTypeFlippingRate;
-#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
   // The modules keep how much they teleport in each layer, which is not in their flow
-  if (config.isRegularizedMultilayerFlow())
-    return makeOptimizerFor<RegularizedMultilayerSuperMapEquation>(search, objectiveConfig);
-#endif
+  if (config.teleportsByLayer())
+    return makeOptimizerFor<RegularizedMultilayerNodeMapEquation>(search, objectiveConfig);
   return makeOptimizer(search, objectiveConfig);
 }
 

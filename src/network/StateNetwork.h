@@ -58,6 +58,9 @@ public:
     unsigned int layerId = 0;
     // Whether the teleportation out of the node stays in its layer (regularized multilayer flow)
     bool teleportsWithinLayer = false;
+    // Whether it goes to the other side of a bipartite network (regularized flow)
+    bool teleportsToOtherSide = false;
+    bool canLandAnywhere() const { return !teleportsWithinLayer && !teleportsToOtherSide; }
     NodeName name;
     double weight = 1.0; // as entered: the next run reads it again
     double teleportWeight = 0.0; // share of the teleportation that lands here, set by the flow
@@ -371,7 +374,24 @@ public:
   bool higherOrderInputMethodCalled() const { return m_input.askedForHigherOrder; }
   // Bipartite
   bool isBipartite() const { return m_bipartiteStartId > 0; }
+  // Whether the node is on the feature side of a bipartite network
+  bool isFeature(const StateNode& node) const { return isBipartite() && node.id >= m_bipartiteStartId; }
   unsigned int bipartiteStartId() const { return m_bipartiteStartId; }
+  // Calls fn(layer, flow, weight) for each layer that the node takes part in the teleportation of,
+  // with the flow that teleports from the node to somewhere in the layer, and the share of all that
+  // lands in the layer that lands on the node. The sides of a bipartite network are two layers,
+  // where a node teleports to the one that it is not in. Nothing if the walker can land anywhere.
+  template <typename Fn>
+  void forEachTeleportLayer(const StateNode& node, Fn&& fn) const
+  {
+    if (node.teleportsWithinLayer) {
+      fn(node.layerId, node.teleFlow, node.teleportWeight);
+    } else if (node.teleportsToOtherSide) {
+      const unsigned int side = isFeature(node) ? 1 : 0;
+      fn(1 - side, node.teleFlow, 0.0);
+      fn(side, 0.0, node.teleportWeight);
+    }
+  }
   void setBipartiteStartId(unsigned int value) { m_bipartiteStartId = value; }
   // Multilayer
   unsigned int numLayers() const { return static_cast<unsigned int>(m_layers.size()); }

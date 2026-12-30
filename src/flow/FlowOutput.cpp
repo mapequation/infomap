@@ -15,6 +15,7 @@
 #include "../utils/format.h"
 #include "../network/StateNetwork.h"
 #include "../config/Config.h"
+#include <numeric>
 
 namespace infomap {
 namespace flow {
@@ -24,7 +25,7 @@ namespace flow {
     struct FlowSums {
       double node = 0.0;
       double link = 0.0;
-      double teleportation = 0.0; // Between any nodes, and not only within a layer
+      double teleportation = 0.0; // To any node, and not only within a layer or to the other side
     };
 
     double writeLinkFlow(const FlowWorkspace& data, StateNetwork& network)
@@ -59,10 +60,22 @@ namespace flow {
         node.teleportWeight = data.nodeTeleportWeights[nodeIndex];
         node.teleFlow = !data.nodeTeleportFlow.empty() ? data.nodeTeleportFlow[nodeIndex] : data.nodeFlow[nodeIndex] * (data.nodeOutDegree[nodeIndex] == 0 ? 1 : config.teleportationProbability);
         node.teleportsWithinLayer = teleportsWithinLayers;
-        if (!teleportsWithinLayers)
+        node.teleportsToOtherSide = data.teleportsToOtherSide;
+        if (node.canLandAnywhere())
           sums.teleportation += node.teleFlow;
         sums.node += node.flow;
       });
+    }
+
+    // All that teleports from a node leaves it, and all that lands on it comes from the other side
+    void teleportToOtherSide(FlowWorkspace& data)
+    {
+      const auto features = data.nodeTeleportFlow.begin() + data.bipartiteStartIndex;
+      const double fromPrimary = std::accumulate(data.nodeTeleportFlow.begin(), features, 0.0);
+      const double fromFeatures = std::accumulate(features, data.nodeTeleportFlow.end(), 0.0);
+      data.exitFlow = data.nodeTeleportFlow;
+      for (unsigned int i = 0; i < data.numNodes; ++i)
+        data.enterFlow[i] = (i < data.bipartiteStartIndex ? fromFeatures : fromPrimary) * data.nodeTeleportWeights[i];
     }
 
     // What enters and exits each node as a module of its own: the flow on its links, but the one to
@@ -73,7 +86,9 @@ namespace flow {
       if (data.enterFlow.empty()) {
         data.enterFlow.assign(data.numNodes, 0.0);
         data.exitFlow.assign(data.numNodes, 0.0);
-        if (config.usesRegularizedFlow() || config.recordsTeleportation()) {
+        if (data.teleportsToOtherSide) {
+          teleportToOtherSide(data);
+        } else if (config.usesRegularizedFlow() || config.recordsTeleportation()) {
           data.forEachNode(network.nodes(), [&](const StateNetwork::StateNode& node, unsigned int nodeIndex) {
             data.exitFlow[nodeIndex] = node.teleFlow * (1.0 - node.teleportWeight);
             data.enterFlow[nodeIndex] = (sumTeleFlow - node.teleFlow) * node.teleportWeight;

@@ -10,7 +10,7 @@
 #ifndef REGULARIZED_MULTILAYER_MAPEQUATION_H_
 #define REGULARIZED_MULTILAYER_MAPEQUATION_H_
 
-#include "MapEquation.h"
+#include "BiasedMapEquation.h"
 #include "MemMapEquation.h"
 
 #include <map>
@@ -19,7 +19,8 @@
 namespace infomap {
 
 /**
- * A map equation with teleportation within each layer of a multilayer network.
+ * A map equation with teleportation within each layer of a multilayer network, or to the other side
+ * of a bipartite one, where the sides take the place of layers (StateNetwork::forEachTeleportLayer()).
  *
  * What the codewords are is up to BaseEquation. This class keeps the teleportation flow of each module in
  * each layer, and adds what it brings to the enter and exit flow of a move.
@@ -35,6 +36,8 @@ public:
 
   // The layer teleportation of the modules is only set up for nodes alone in their modules
   bool startsFromModules() const override { return false; }
+
+  bool supportsParallelMoves() const override { return false; }
 
   void addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, Delta& oldModuleDelta, Delta& newModuleDelta) override;
   void addTeleportationFlow(InfoNode& current, const std::vector<ModuleFlowData>& moduleFlowData, VectorMap<Delta>& moduleDeltaFlow) override;
@@ -79,11 +82,11 @@ private:
 // For state nodes, where those of a physical node that are in the same module share a codeword
 using RegularizedMultilayerMemMapEquation = RegularizedMultilayerMapEquation<MemMapEquation, MemDeltaFlow>;
 
-// For modules, which have a codeword each
-using RegularizedMultilayerSuperMapEquation = RegularizedMultilayerMapEquation<MapEquation<>, DeltaFlow>;
+// For modules, and for the nodes of a bipartite network, which have a codeword each
+using RegularizedMultilayerNodeMapEquation = RegularizedMultilayerMapEquation<BiasedMapEquation, DeltaFlow>;
 
 extern template class RegularizedMultilayerMapEquation<MemMapEquation, MemDeltaFlow>;
-extern template class RegularizedMultilayerMapEquation<MapEquation<>, DeltaFlow>;
+extern template class RegularizedMultilayerMapEquation<BiasedMapEquation, DeltaFlow>;
 
 } // namespace infomap
 

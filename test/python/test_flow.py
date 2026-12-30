@@ -110,7 +110,7 @@ def test_bipartite_flow_adjustment_leaves_no_negative_enter_flow(example_network
 
     leaves = [node for node in result.tree() if node.is_leaf]
     assert all(node.data.enter_flow > 0 and node.data.exit_flow > 0 for node in leaves)
-    assert result.codelength == pytest.approx(1.584861701)
+    assert result.codelength == pytest.approx(1.581680419)
 
 
 def test_bipartite_regularized_partition_scores_the_same_when_read_back(

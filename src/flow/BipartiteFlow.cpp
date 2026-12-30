@@ -70,6 +70,14 @@ namespace flow {
       normalize(data.nodeTeleportWeights);
     }
 
+    // The regularized walk goes between the sides in each step also when it teleports, so the visits to
+    // the ordinary nodes are half of all, and count twice when they are the only ones coded. The
+    // teleportation stays as it is, as a feature node is passed on the way like for the links.
+    void leaveOutFeatureVisits(FlowWorkspace& data)
+    {
+      std::fill(data.nodeFlow.begin() + data.bipartiteStartIndex, data.nodeFlow.end(), 0.0);
+    }
+
   } // namespace
 
   void calcDirectedBipartiteFlow(FlowWorkspace& data, const StateNetwork& network, const Config& config)
@@ -163,12 +171,18 @@ namespace flow {
     data.notes.push_back("Using bipartite links");
 
     const bool codeFeatures = config.skipAdjustBipartiteFlow || config.bipartiteTeleportation;
-    if (!codeFeatures)
+    if (!codeFeatures && data.teleportsToOtherSide)
+      leaveOutFeatureVisits(data);
+    else if (!codeFeatures)
       moveFeatureFlow(data);
     if (!codeFeatures || config.bipartiteTeleportation) {
       // Markov time 2 on the full network will correspond to markov time 1 between the real nodes.
       for (auto& link : data.flowLinks)
         link.flow *= 2;
+      if (data.teleportsToOtherSide) {
+        for (double& flow : data.nodeTeleportFlow)
+          flow *= 2;
+      }
     }
     return !codeFeatures;
   }

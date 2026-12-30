@@ -63,6 +63,7 @@ namespace flow {
     unsigned int nonDanglingStartIndex = 0;
     unsigned int bipartiteStartIndex = 0;
     unsigned int bipartiteLinkStartIndex = 0;
+    bool teleportsToOtherSide = false; // Of a bipartite network, and not to any node
 
     double sumLinkWeight = 0;
     double sumWeightedDegree = 0;
