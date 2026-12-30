@@ -298,13 +298,13 @@ public:
   // ===================================================
 
   // False in the tree of a part of the network
-  bool networkHasLinks() const noexcept { return m_networkHasLinks; }
+  bool networkHasLinks() const noexcept { return m_network.haveLinks; }
 
   // Of the link weights: the entropy rate of a walk on them, and the largest entropy of a node
-  double entropyRate() const noexcept { return m_entropyRate; }
-  double maxEntropy() const noexcept { return m_maxEntropy; }
+  double entropyRate() const noexcept { return m_network.entropyRate; }
+  double maxEntropy() const noexcept { return m_network.maxEntropy; }
   // The largest flow of a leaf node
-  double maxFlow() const noexcept { return m_maxFlow; }
+  double maxFlow() const noexcept { return m_network.maxFlow; }
 
   // The scale of enter and exit flow. They are built from link flow scaled by the Markov time, so
   // their rounding grows with it, and so does the tolerance of every check on them.
@@ -313,7 +313,16 @@ public:
   bool flowSumsToOne() const noexcept { return m_flowSumsToOne; }
 
 private:
-  void addNodes(const Network& network, const PartitionTree* other);
+  // What is asked for above of the network, which is the same in all trees of it
+  struct NetworkProperties {
+    bool haveLinks = false;
+    double entropyRate = 0.0;
+    double maxEntropy = 0.0;
+    double maxFlow = 0.0;
+  };
+
+  // The leaf nodes with their flow, below the root
+  void addNodes(const Network& network);
   // Whether the leaf nodes read their edges from the leaf level or the network, and store none
   bool readsEdgesElsewhere(const Network& network, std::shared_ptr<const ColumnarLevel> leafLevel);
 
@@ -335,11 +344,8 @@ private:
   bool m_isWithinLayers = false;
 
   // --- The network ---
-  bool m_networkHasLinks = false;
+  NetworkProperties m_network;
   bool m_flowSumsToOne = false;
-  double m_entropyRate = 0.0;
-  double m_maxEntropy = 0.0;
-  double m_maxFlow = 0.0;
 
   // --- The codelength ---
   std::unique_ptr<MapEquationBase> m_objective;

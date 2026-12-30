@@ -12,6 +12,7 @@
 
 #include "InfoEdge.h"
 #include "InfoNode.h"
+#include "LeafData.h"
 #include "LeafIds.h"
 #include "LeafLevelEdges.h"
 #include "ObjectPool.h"
@@ -28,8 +29,8 @@ namespace infomap {
  * A partition of a network as a tree: the nodes of the network are its leaf nodes, first as
  * children of the root and then in modules.
  *
- * It owns all that the tree is made of: the memory of the nodes, the nodes, and the edges between
- * the leaf nodes. It knows nothing of the search that builds it.
+ * It owns all that the tree is made of: the memory of the nodes, the nodes, what is known of the
+ * leaf nodes beside them, and the edges between them. It knows nothing of the search that builds it.
  */
 class ModuleTree {
 public:
@@ -96,64 +97,12 @@ public:
     return m_root.addChild(NodePtr(&node));
   }
 
+  // What is known of the leaf nodes that is not in them
+  LeafData& leafData() noexcept { return m_leafData; }
+  const LeafData& leafData() const noexcept { return m_leafData; }
+
   // Their ids in the network. While the top modules are the leaf nodes, each has its number as its id.
-  const LeafIds& leafIds() const noexcept
-  {
-    static const LeafIds none;
-    if (m_leafNodesAreModules)
-      return m_collapsedIds;
-    return m_leafIds == nullptr ? none : *m_leafIds;
-  }
-
-  // The ids of all leaf nodes, once those are there. Trees of the same network can share them.
-  void setLeafIds(std::shared_ptr<const LeafIds> ids) noexcept { m_leafIds = std::move(ids); }
-  std::shared_ptr<const LeafIds> sharedLeafIds() const noexcept { return m_leafIds; }
-
-  // The part of its module that the last coarse-tuning found a leaf node in, numbered over all
-  // modules, for the recursive search. None before it is set.
-  static constexpr unsigned int noSubModule = 0xffffffffu;
-  unsigned int subModule(const InfoNode& leaf) const noexcept { return m_subModules.empty() ? noSubModule : m_subModules[leaf.number]; }
-  void setSubModules(std::vector<unsigned int> subModules) noexcept { m_subModules = std::move(subModules); }
-
-  // Threads can set it for a leaf node each, after prepareSubModules()
-  void prepareSubModules()
-  {
-    if (m_subModules.empty())
-      m_subModules.assign(numLeafNodes(), unsigned { noSubModule });
-  }
-  void setSubModule(const InfoNode& leaf, unsigned int subModule) noexcept { m_subModules[leaf.number] = subModule; }
-
-  // What the objective keeps of a node besides its flow, on the few networks where it does. That of
-  // a leaf node is in a list here, which is empty until ensureExtras() is called.
-  const ObjectiveExtras& extras(const InfoNode& node) const noexcept
-  {
-    if (node.isModule())
-      return node.extras();
-    return m_leafExtras.empty() ? ObjectiveExtras::none() : m_leafExtras[node.number];
-  }
-  ObjectiveExtras& ensureExtras(InfoNode& node)
-  {
-    if (node.isModule())
-      return node.ensureExtras();
-    if (m_leafExtras.empty())
-      m_leafExtras.resize(m_leafNodes.capacity());
-    return m_leafExtras[node.number];
-  }
-
-  // The recorded teleportation of a node. That of the leaf nodes is in a list here, which trees of
-  // the same network can share, and is zero without one.
-  TeleportFlow teleportFlow(const InfoNode& node) const noexcept
-  {
-    return node.isModule() || m_leafTeleportFlow == nullptr ? node.teleport() : (*m_leafTeleportFlow)[node.number];
-  }
-  FlowData flowOf(const InfoNode& node) const noexcept { return FlowData(node.data, teleportFlow(node)); }
-  void setLeafTeleportFlow(std::shared_ptr<const std::vector<TeleportFlow>> flow) noexcept { m_leafTeleportFlow = std::move(flow); }
-  std::shared_ptr<const std::vector<TeleportFlow>> sharedLeafTeleportFlow() const noexcept { return m_leafTeleportFlow; }
-
-  // On networks with state nodes: the physical node of each leaf node, numbered from zero. A module
-  // has a list of them instead. Empty until the objective has set them.
-  const std::vector<unsigned int>& physicalNodesOfLeafNodes() const noexcept { return m_leafPhysicalNodes; }
-  std::vector<unsigned int>& physicalNodesOfLeafNodes() noexcept { return m_leafPhysicalNodes; }
+  const LeafIds& leafIds() const noexcept { return m_leafNodesAreModules ? m_collapsedIds : m_leafData.ids(); }
 
   // Take the top modules as the leaf nodes, with their own nodes set aside, and then the other way
   // around. A module directly under the root is still there afterwards. Returns the number of
@@ -161,6 +110,20 @@ public:
   void collapseTopModules();
   unsigned int expandCollapsedModules();
   bool haveCollapsedModules() const noexcept { return !m_collapsedLeafNodes.empty(); }
+
+  // ===================================================
+  // Any node of the tree
+  // ===================================================
+
+  // A module has these in the node, and a leaf node has them in leafData()
+
+  // What the objective keeps of a node besides its flow, on the few networks where it does
+  const ObjectiveExtras& extras(const InfoNode& node) const noexcept { return node.isModule() ? node.extras() : m_leafData.extras(node.number); }
+  ObjectiveExtras& ensureExtras(InfoNode& node) { return node.isModule() ? node.ensureExtras() : m_leafData.ensureExtras(node.number, m_leafNodes.capacity()); }
+
+  // The recorded teleportation, and the flow with it
+  TeleportFlow teleportFlow(const InfoNode& node) const noexcept { return node.isModule() ? node.teleport() : m_leafData.teleportFlow(node.number); }
+  FlowData flowOf(const InfoNode& node) const noexcept { return FlowData(node.data, teleportFlow(node)); }
 
   // Number nodes that have edges to each other only, all leaf nodes or all top modules, by their
   // places in the list, and let their edges follow
@@ -204,12 +167,8 @@ private:
   // The nodes live in the pool and the leaf nodes have their edges in the block, so both are
   // declared before the root and outlive it
   NodePool m_nodePool;
-  std::shared_ptr<const LeafIds> m_leafIds; // Null if there are none
+  LeafData m_leafData;
   LeafIds m_collapsedIds; // Of the top modules while they are the leaf nodes
-  std::vector<unsigned int> m_subModules;
-  std::shared_ptr<const std::vector<TeleportFlow>> m_leafTeleportFlow; // Null if there is none
-  std::vector<ObjectiveExtras> m_leafExtras;
-  std::vector<unsigned int> m_leafPhysicalNodes;
   std::shared_ptr<InfoEdge> m_leafEdges; // In one block instead of one for each node
   std::unique_ptr<const VirtualLeafEdges> m_virtualLeafEdges;
   std::unique_ptr<const LeafLevelEdges> m_leafLevelEdges;

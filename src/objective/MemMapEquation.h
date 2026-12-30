@@ -45,7 +45,7 @@ public:
       if (node.isModule())
         node.prefetchModule();
       else
-        INFOMAP_PREFETCH(tree().physicalNodesOfLeafNodes().data() + node.number);
+        INFOMAP_PREFETCH(tree().leafData().physicalNodes().data() + node.number);
       return;
     }
     unsigned int count = 0;
@@ -108,7 +108,7 @@ private:
   INFOMAP_ALWAYS_INLINE void forEachPhysicalNode(const InfoNode& node, Function&& use) const
   {
     if (!node.isModule()) {
-      use(PhysData(tree().physicalNodesOfLeafNodes()[node.number], node.data.flow));
+      use(PhysData(tree().leafData().physicalNodes()[node.number], node.data.flow));
       return;
     }
     for (const PhysData& physicalNode : node.physicalNodes())

@@ -10,6 +10,7 @@
 #include "TwoLevelSearch.h"
 #include "../SearchInvariants.h"
 #include "../SearchLog.h"
+#include "../SubModules.h"
 #include "../../utils/Console.h"
 #include "../../utils/Log.h"
 #include "../../utils/format.h"
@@ -45,7 +46,7 @@ void TwoLevelSearch::run()
 
   tuneTopModules(progress);
   m_fineTuned = {};
-  m_subModules.storeInLeafNodes();
+  m_search.subModules() = SubModules(m_subModules.subModuleOfEachLeaf());
   m_subModules.clear();
 
   if (m_tree.numNonTrivialTopModules() != m_tree.numTopModules())

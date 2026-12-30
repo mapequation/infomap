@@ -74,11 +74,7 @@ void ModuleTree::clear() noexcept
   m_leafNodes.clear();
   m_collapsedLeafNodes.clear();
   m_leafNodesAreModules = false;
-  m_leafIds.reset();
-  m_subModules.clear();
-  m_leafTeleportFlow.reset();
-  m_leafExtras.clear();
-  m_leafPhysicalNodes.clear();
+  m_leafData = {};
   m_leafEdges.reset();
   m_virtualLeafEdges.reset();
   m_leafLevelEdges.reset();
@@ -137,8 +133,6 @@ void ModuleTree::collapseTopModules()
   m_collapsedLeafNodes = std::move(m_leafNodes);
   m_leafNodes = std::move(modules);
   m_leafNodesAreModules = true;
-  m_subModules.clear();
-  m_leafPhysicalNodes.clear();
 }
 
 void ModuleTree::numberNodes(const std::vector<InfoNode*>& nodes)
@@ -189,8 +183,6 @@ unsigned int ModuleTree::expandCollapsedModules()
   }
   m_collapsedLeafNodes.swap(m_leafNodes);
   m_leafNodesAreModules = false;
-  m_subModules.clear();
-  m_leafPhysicalNodes.clear();
   return numNodes;
 }
 

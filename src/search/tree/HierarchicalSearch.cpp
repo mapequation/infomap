@@ -136,8 +136,8 @@ namespace {
     const Config& config = search.getConfig();
     PartitionTree& tree = search.tree();
     Console::detail(1, "continuing from a tree with {} levels", tree.maxTreeDepth());
-    // There was no coarse-tuning, so no leaf node has a sub-module
-    tree.moduleTree().setSubModules({});
+    // There was no coarse-tuning of this tree
+    search.subModules() = {};
 
     if (config.fastHierarchicalSolution == 0) {
       Console::detail(1, "removing sub modules");
