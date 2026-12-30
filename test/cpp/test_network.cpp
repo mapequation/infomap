@@ -14,6 +14,7 @@
 #include "TestUtils.h"
 
 #include <algorithm>
+#include <array>
 #include <clocale>
 #include <cmath>
 #include <cstdio>
@@ -771,6 +772,45 @@ TEST_CASE("Simulated multilayer relaxation in factored form lists the links of t
     CHECK_FALSE(factored.haveImplicitLinks());
     CHECK(listLinks(factored) == links);
     CHECK(factored.numLinks() == links.size());
+  }
+}
+
+TEST_CASE("The intra-layer links to a node are kept once in an undirected network [fast][core][multilayer]")
+{
+  struct Case {
+    std::string flags;
+    double weightBack;
+    bool isSymmetric;
+  };
+  // Links of a directed network are the same both ways if they are entered so
+  for (const Case& c : { Case { "", 1.0, true }, Case { "--directed", 1.0, true }, Case { "--directed", 2.0, false }, Case { "--directed", 0.0, false } }) {
+    CAPTURE(c.flags);
+    CAPTURE(c.weightBack);
+    Network network(Config("--silent " + c.flags, false));
+    std::vector<std::array<unsigned int, 3>> entered { { { 1, 1, 2 } }, { { 1, 2, 3 } }, { { 2, 3, 1 } }, { { 2, 4, 1 } } };
+    for (const auto& link : entered) {
+      network.addMultilayerIntraLink(link[0], link[1], link[2], 1.0);
+      if (c.weightBack > 0.0 && !c.flags.empty())
+        network.addMultilayerIntraLink(link[0], link[2], link[1], c.weightBack);
+    }
+    network.postProcessInputData();
+    network.ensureFinalized();
+    REQUIRE(network.haveImplicitLinks());
+    const auto& links = network.implicitLinks();
+    CHECK(links.isSymmetric == c.isSymmetric);
+    CHECK(links.inSources.empty() == c.isSymmetric);
+
+    using Listed = std::vector<std::tuple<unsigned int, unsigned int, double>>; // Source, target and weight
+    Listed fromSources;
+    Listed toTargets;
+    for (unsigned int node = 0; node < links.numNodes(); ++node) {
+      for (unsigned int e = links.offsets[node]; e < links.offsets[node + 1]; ++e)
+        fromSources.emplace_back(node, links.targets[e], links.weights[e]);
+      for (unsigned int e = links.offsetsTo()[node]; e < links.offsetsTo()[node + 1]; ++e)
+        toTargets.emplace_back(links.sourcesTo()[e], node, links.weightsTo()[e]);
+    }
+    std::sort(toTargets.begin(), toTargets.end());
+    CHECK(fromSources == toTargets);
   }
 }
 
