@@ -14,7 +14,9 @@
 #include "InfoNode.h"
 #include "../network/StateNetwork.h"
 
+#include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <vector>
 
@@ -98,6 +100,13 @@ private:
   // that relaxes. There is room for one link more than is written.
   unsigned int gatherLinksTo(unsigned int t, unsigned int* sources, double* flows) const noexcept;
 
+  // Whether the places among this number of links can be written in the type
+  template <typename Position>
+  static bool fitsIn(unsigned int numLinks) noexcept
+  {
+    return numLinks <= std::size_t { std::numeric_limits<Position>::max() } + 1;
+  }
+
   // Write the gathered links by ascending source, in the given order, as edges
   template <typename Position>
   InfoEdge* writeBySource(const Position* order, unsigned int numLinks, unsigned int t, const Scratch& scratch, InfoEdge* edge) const noexcept;
@@ -124,8 +133,8 @@ private:
   std::vector<unsigned int> m_relaxNodes;
   std::vector<double> m_relaxFlowScale;
   // The gathered links to each node by ascending source, as their places among them. The
-  // sources of a node's links are the same each time, so they are sorted once. Kept in
-  // the narrowest of the three that holds the places of the node with most links.
+  // sources of a node's links are the same each time, so they are sorted once. Those of a
+  // node are kept in the narrowest of the three that holds them, from its offset on.
   std::vector<std::size_t> m_orderOffsets;
   std::vector<std::uint8_t> m_order8;
   std::vector<std::uint16_t> m_order16;

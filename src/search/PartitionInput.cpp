@@ -50,18 +50,14 @@ namespace {
     std::vector<unsigned int> numConflicts;
   };
 
-  unsigned int stateIdOfRow(const PartitionRows& partition, std::size_t row, const ClusterMap::LayerNodeToStateId* layerNodeToStateId)
+  unsigned int stateIdOfRow(const PartitionRows& partition, std::size_t row, const LayerNodes* layerNodes)
   {
     const auto nodeId = partition.nodeIds[row];
     if (!partition.hasLayers())
       return nodeId;
     const auto layerId = partition.layerIds[row];
-    const auto layer = layerNodeToStateId->find(layerId);
-    if (layer != layerNodeToStateId->end()) {
-      const auto node = layer->second.find(nodeId);
-      if (node != layer->second.end())
-        return node->second;
-    }
+    if (const auto* stateId = layerNodes->find(layerId, nodeId))
+      return *stateId;
     throw std::out_of_range("Initial partition references a multilayer node not in the network: (layer " + std::to_string(layerId) + ", node " + std::to_string(nodeId) + ")");
   }
 
@@ -149,13 +145,13 @@ std::unordered_map<unsigned int, unsigned int> leafIndexByStateId(const Partitio
   return leafIndex;
 }
 
-ResolvedPartition resolvePartition(const PartitionTree& tree, const PartitionRows& partition, const ClusterMap::LayerNodeToStateId* layerNodeToStateId)
+ResolvedPartition resolvePartition(const PartitionTree& tree, const PartitionRows& partition, const LayerNodes* layerNodes)
 {
   const auto leafIndex = leafIndexByStateId(tree);
   RowsOfLeaves rows(tree.numLeafNodes());
   unsigned int numNotInNetwork = 0;
   for (std::size_t row = 0; row < partition.size(); ++row) {
-    const auto leaf = leafIndex.find(stateIdOfRow(partition, row, layerNodeToStateId));
+    const auto leaf = leafIndex.find(stateIdOfRow(partition, row, layerNodes));
     if (leaf == leafIndex.end())
       ++numNotInNetwork;
     else

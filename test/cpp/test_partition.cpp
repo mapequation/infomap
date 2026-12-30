@@ -37,10 +37,10 @@ namespace {
 void initPartitionFromFile(infomap::InfomapBase& im, const std::string& filename, bool hard)
 {
   const auto& network = im.network();
-  const auto* layerNodeToStateId = network.isMultilayerNetwork() && im.getConfig().isMultilayerNetwork() ? &network.layerNodeToStateId() : nullptr;
+  const auto* layerNodes = network.isMultilayerNetwork() && im.getConfig().isMultilayerNetwork() ? &network.layerNodes() : nullptr;
   infomap::ClusterMap clusterMap;
-  clusterMap.readClusterData(filename, layerNodeToStateId);
-  const auto modules = infomap::resolvePartition(im.m_search.tree(), clusterMap.partition(), layerNodeToStateId).modules;
+  clusterMap.readClusterData(filename, layerNodes);
+  const auto modules = infomap::resolvePartition(im.m_search.tree(), clusterMap.partition(), layerNodes).modules;
   im.m_search.initPartition(clusterMap, modules, hard);
 }
 
@@ -3501,7 +3501,7 @@ TEST_CASE("A tree row whose path is not positive integers separated by ':' is re
       std::ofstream out(tree);
       out << "x 0.5 \"B\" 1 1 1\n";
     }
-    const std::map<unsigned int, std::map<unsigned int, unsigned int>> noStates;
+    const infomap::LayerNodes noStates;
     CHECK_THROWS_AS(clusterMap.readClusterData(tree, &noStates), std::runtime_error);
     std::remove(tree.c_str());
   }
@@ -3509,7 +3509,8 @@ TEST_CASE("A tree row whose path is not positive integers separated by ':' is re
 
 TEST_CASE("A tree row with a flow or an id that cannot be read is refused [fast][core][partition][parser]")
 {
-  const std::map<unsigned int, std::map<unsigned int, unsigned int>> layerNodeToStateId { { 1, { { 2, 7 } } } };
+  infomap::LayerNodes layerNodes;
+  layerNodes.add(1, 2, 7);
   const auto read = [&](const std::string& row, bool isMultilayer = false) {
     const auto path = infomap::test::tempFilePath("infomap_unreadable_number.tree");
     {
@@ -3518,7 +3519,7 @@ TEST_CASE("A tree row with a flow or an id that cannot be read is refused [fast]
     }
     infomap::ClusterMap clusterMap;
     try {
-      clusterMap.readClusterData(path, isMultilayer ? &layerNodeToStateId : nullptr);
+      clusterMap.readClusterData(path, isMultilayer ? &layerNodes : nullptr);
     } catch (...) {
       std::remove(path.c_str());
       throw;
@@ -3553,7 +3554,8 @@ TEST_CASE("A tree row with a flow or an id that cannot be read is refused [fast]
 
 TEST_CASE("A clu row with a flow or an id that cannot be read is refused [fast][core][partition][parser]")
 {
-  const std::map<unsigned int, std::map<unsigned int, unsigned int>> layerNodeToStateId { { 1, { { 2, 7 } } } };
+  infomap::LayerNodes layerNodes;
+  layerNodes.add(1, 2, 7);
   const auto read = [&](const std::string& row, bool isMultilayer = false) {
     const auto path = infomap::test::tempFilePath("infomap_unreadable_number.clu");
     {
@@ -3562,7 +3564,7 @@ TEST_CASE("A clu row with a flow or an id that cannot be read is refused [fast][
     }
     infomap::ClusterMap clusterMap;
     try {
-      clusterMap.readClusterData(path, isMultilayer ? &layerNodeToStateId : nullptr);
+      clusterMap.readClusterData(path, isMultilayer ? &layerNodes : nullptr);
     } catch (...) {
       std::remove(path.c_str());
       throw;

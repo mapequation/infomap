@@ -12,9 +12,9 @@
 
 #include "InitialPartition.h"
 #include "InputFile.h"
+#include "LayerNodes.h"
 
 #include <cstdint>
-#include <map>
 #include <string>
 
 namespace infomap {
@@ -22,12 +22,9 @@ namespace infomap {
 // An initial partition that is read from a file
 class ClusterMap {
 public:
-  // The state id of each physical node in each layer
-  using LayerNodeToStateId = std::map<unsigned int, std::map<unsigned int, unsigned int>>;
-
   // Reads a .clu, .tree or .ftree file. The flow column is checked but not kept: the flow
-  // comes from the network. With `layerNodeToStateId`, the rows are of a multilayer network.
-  void readClusterData(const std::string& filename, const LayerNodeToStateId* layerNodeToStateId = nullptr);
+  // comes from the network. With `layerNodes`, the rows are of a multilayer network.
+  void readClusterData(const std::string& filename, const LayerNodes* layerNodes = nullptr);
 
   // The rows of a clu file, in file order. A multilayer clu is already resolved
   // to state ids, skipping the rows the network does not have.
@@ -50,8 +47,8 @@ public:
   const InputIdentity& identity() const noexcept { return m_identity; }
 
 private:
-  void readTree(InputFile& file, const LayerNodeToStateId* layerNodeToStateId);
-  void readClu(InputFile& file, const LayerNodeToStateId* layerNodeToStateId);
+  void readTree(InputFile& file, const LayerNodes* layerNodes);
+  void readClu(InputFile& file, const LayerNodes* layerNodes);
 
   PartitionRows m_partition;
   TreePaths m_treePaths;
