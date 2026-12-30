@@ -6,7 +6,7 @@ name: CI
 # itself. The full tier runs every lane and adds macOS, oldrel, every Python,
 # the r-universe simulation and the cross-front-end differential check. It runs
 # on master after a merge, at most once every four hours (ci-master.yml starts it
-# with workflow_dispatch), on every release commit, and on demand. It used to run
+# with repository_dispatch), on every release commit, and on demand. It used to run
 # on every push to master: about 25 jobs per merge, which held the runners that
 # open PRs were waiting for.
 # CI Summary is the required check on a PR.
@@ -22,6 +22,8 @@ on:
   pull_request:
   merge_group:
     types: [checks_requested]
+  repository_dispatch: # from ci-master.yml
+    types: [full-ci]
   workflow_dispatch:
 
 permissions:
@@ -519,8 +521,7 @@ jobs:
     needs: [changes, pre-commit, linux-clang, tsan, native, python, notebooks, javascript, graphology, r, differential-frontends, docs, docker]
     if: >-
       always() && contains(needs.*.result, 'failure')
-      && (github.event_name == 'schedule'
-          || (github.event_name == 'workflow_dispatch' && github.actor == 'github-actions[bot]'))
+      && (github.event_name == 'schedule' || github.event_name == 'repository_dispatch')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
