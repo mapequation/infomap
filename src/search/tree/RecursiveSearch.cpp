@@ -243,6 +243,9 @@ namespace {
     record.moduleCodelength = subSearch->tree().getHierarchicalCodelength() - subSearch->tree().root().codelength();
     record.subModuleFlow = topModules(subSearch->tree().root()).flow;
     record.subModules.resize(subSearch->tree().numTopModules());
+#if INFOMAP_CHECK_INVARIANTS
+    const double codelengthOfSearch = subSearch->tree().getHierarchicalCodelength();
+#endif
     // The search is freed here, and not when the recursion within its modules ends
     const auto subModules = moveIntoSubModules(module, std::move(subSearch));
     module.setCodelength(m_tree.calcCodelength(module));
@@ -250,13 +253,11 @@ namespace {
 
 #if INFOMAP_CHECK_INVARIANTS
     // The sub-modules were kept for the codelength that the search gave them, so they must price
-    // to it here. The index codebook does not have to: the root of the search has no exit codeword
-    // and the module does, which the entropy correction charges for. All the rest is compared, so
-    // that a term which only one of the trees has fails here.
-    double codelengthHere = 0.0;
+    // to it here
+    double codelengthHere = record.indexCodelength;
     for (const InfoNode* subModule : subModules)
       codelengthHere += m_tree.calcCodelength(*subModule);
-    checkCodelength(m_tree, record.moduleCodelength, codelengthHere, "keeping a sub-partition");
+    checkCodelength(m_tree, codelengthOfSearch, codelengthHere, "keeping a sub-partition");
 #endif
 
     spawnPartitionTasks(subModules, orderLargestFirst(subModules), level + 1, record.subModules, minChildDegreeForTask);

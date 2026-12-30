@@ -3185,6 +3185,41 @@ TEST_CASE("A trial after a restored super-level tree tracks the leaf network's c
   CHECK(passes[1].second == doctest::Approx(alone[0].second).epsilon(1e-9));
 }
 
+// A hard module is one node in the search, of all the physical nodes in it. The search within a
+// module of hard modules has to know which, as state nodes of the same physical node share a codeword.
+TEST_CASE("A search within a module of hard modules knows their physical nodes [fast][core][partition]")
+{
+  for (const char* flags : { "--directed", "--directed --recorded-teleportation" }) {
+    CAPTURE(flags);
+    InfomapWrapper im(infomap::test::defaultFlags(flags));
+    // A ring of eight state nodes of five physical nodes
+    const unsigned int physicalId[] = { 1, 2, 3, 1, 2, 4, 5, 4 };
+    for (unsigned int i = 0; i < 8; ++i)
+      im.addStateNode(i, physicalId[i]);
+    for (unsigned int i = 0; i < 8; ++i)
+      im.addLink(i, (i + 1) % 8, 1.0 + i % 3);
+    im.addLink(0, 2);
+    im.run();
+
+    auto& search = im.m_search;
+    search.initPartition({ 0, 0, 1, 1, 2, 2, 3, 3 }, true);
+    REQUIRE(search.tree().haveHardPartition());
+    // The first three hard modules in one module, and the last one in another
+    search.initPartition({ 0, 0, 0, 1 });
+    auto& module = *search.tree().root().firstChild();
+    REQUIRE(module.childDegree() == 3);
+
+    const auto subSearch = search.makeSubSearch();
+    subSearch->initSubNetwork(search.tree(), module);
+    infomap::test::checkApproxCodelength(subSearch->tree().getOneLevelCodelength(), search.tree().calcCodelength(module));
+    subSearch->initPartition({ 0, 1, 2 });
+    double priced = subSearch->tree().calcCodelength(subSearch->tree().root());
+    for (const auto& hardModule : subSearch->tree().root())
+      priced += subSearch->tree().calcCodelength(hardModule);
+    infomap::test::checkApproxCodelength(subSearch->getCodelength(), priced);
+  }
+}
+
 // The hard modules are leaves while the run scores the tree, and restoreHardPartition
 // then gives them back their nodes, so the run scores the tree again after that. A hard
 // module directly under the root, as every one is under --no-infomap, stays a module.
