@@ -46,8 +46,9 @@ using ModulePtr = std::unique_ptr<ModuleNode, NodeDeleter>;
 /**
  * The children of a module. The list owns them: they are destroyed with it.
  *
- * The links between the siblings are in the nodes, so the list takes no memory for each child,
- * and a child can be put in or taken out without a search for it.
+ * The links between the siblings are in the nodes, so the list takes no memory for each child. A
+ * module can be put in or taken out without a search for it, as it links both ways. A leaf node links
+ * only to the next sibling, since leaf nodes are never taken out one by one.
  */
 class ChildList {
 public:
@@ -97,6 +98,7 @@ public:
 private:
   // Make the neighbours of a chain of siblings, or the ends of the list, link to it
   void linkIn(InfoNode* previous, InfoNode* first, InfoNode* last, InfoNode* next) noexcept;
+  static void setPrevious(InfoNode& node, InfoNode* previous) noexcept;
 
   InfoNode* m_first = nullptr;
   InfoNode* m_last = nullptr;
@@ -257,7 +259,6 @@ public:
 
 private:
   ModuleNode* m_parent = nullptr;
-  InfoNode* m_previous = nullptr; // sibling
   InfoNode* m_next = nullptr; // sibling
 
   std::unique_ptr<InfoNodeExtras> m_extras;
@@ -389,7 +390,7 @@ public:
   // ---------------------------- Tree ----------------------------
 
   ModuleNode* parent() const noexcept { return m_parent; }
-  InfoNode* previous() const noexcept { return m_previous; } // sibling
+  InfoNode* previous() const noexcept; // sibling. Only a module knows it, and a leaf node looks for itself.
   InfoNode* next() const noexcept { return m_next; } // sibling
   InfoNode* firstChild() const noexcept;
   InfoNode* lastChild() const noexcept;
@@ -642,11 +643,13 @@ public:
 
 private:
   friend class InfoNode;
+  friend class ChildList;
   friend struct NodeDeleter;
   friend class LiftedModule;
 
   void adoptChildren() noexcept;
 
+  InfoNode* m_previous = nullptr; // sibling, for the module to be replaced by its children
   ChildList m_children;
   std::vector<PhysData> m_physicalNodes; // Empty except on networks with state nodes
   ModulePool* m_pool = nullptr; // Where the module was allocated and new ones below it are, or null for the heap
@@ -734,9 +737,9 @@ INFOMAP_ALWAYS_INLINE inline void InfoNode::prefetchPhysicalNodes() const noexce
     && !defined(_LIBCPP_DEBUG) && !(defined(_LIBCPP_DEBUG_LEVEL) && _LIBCPP_DEBUG_LEVEL > 0) \
     && !(defined(_ITERATOR_DEBUG_LEVEL) && _ITERATOR_DEBUG_LEVEL > 0)
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-static_assert(sizeof(InfoNode) <= 136, "InfoNode is larger than it needs to be for a leaf node (lossy build)");
+static_assert(sizeof(InfoNode) <= 128, "InfoNode is larger than it needs to be for a leaf node (lossy build)");
 #else
-static_assert(sizeof(InfoNode) <= 120, "InfoNode is larger than it needs to be for a leaf node");
+static_assert(sizeof(InfoNode) <= 112, "InfoNode is larger than it needs to be for a leaf node");
 #endif
 #endif
 

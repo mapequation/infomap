@@ -91,7 +91,7 @@ ModulePtr ChildList::replace(ModuleNode& child, ChildList&& children) noexcept
 
 ChildList ChildList::putBack(ModulePtr child, InfoNode* first, InfoNode* last, unsigned int numChildren) noexcept
 {
-  InfoNode* node = child.release();
+  ModuleNode* node = child.release();
   linkIn(node->m_previous, node, node, node->m_next);
   m_size -= numChildren - 1;
 
@@ -103,10 +103,19 @@ ChildList ChildList::putBack(ModulePtr child, InfoNode* first, InfoNode* last, u
 
 void ChildList::linkIn(InfoNode* previous, InfoNode* first, InfoNode* last, InfoNode* next) noexcept
 {
-  first->m_previous = previous;
+  setPrevious(*first, previous);
   last->m_next = next;
   (previous != nullptr ? previous->m_next : m_first) = first;
-  (next != nullptr ? next->m_previous : m_last) = last;
+  if (next != nullptr)
+    setPrevious(*next, last);
+  else
+    m_last = last;
+}
+
+void ChildList::setPrevious(InfoNode& node, InfoNode* previous) noexcept
+{
+  if (node.m_isModule)
+    node.self().m_previous = previous;
 }
 
 // -------------------------------- LiftedModule -------------------------------
@@ -216,12 +225,24 @@ unsigned int InfoNode::firstDepthBelow() const noexcept
 unsigned int InfoNode::childIndex() const noexcept
 {
   unsigned int childIndex = 0;
-  const InfoNode* n(this);
-  while (n->m_previous) {
-    n = n->m_previous;
-    ++childIndex;
+  if (m_parent != nullptr) {
+    for (const InfoNode* sibling = m_parent->firstChild(); sibling != nullptr && sibling != this; sibling = sibling->m_next)
+      ++childIndex;
   }
   return childIndex;
+}
+
+InfoNode* InfoNode::previous() const noexcept
+{
+  if (m_isModule)
+    return self().m_previous;
+  InfoNode* previous = nullptr;
+  for (InfoNode* sibling = m_parent != nullptr ? m_parent->firstChild() : nullptr; sibling != nullptr; sibling = sibling->m_next) {
+    if (sibling == this)
+      return previous;
+    previous = sibling;
+  }
+  return nullptr;
 }
 
 std::vector<unsigned int> InfoNode::calculatePath() const noexcept
@@ -253,8 +274,9 @@ std::vector<NodePtr> InfoNode::takeFromParents(const std::vector<InfoNode*>& chi
 void InfoNode::forgetPlace() noexcept
 {
   m_parent = nullptr;
-  m_previous = nullptr;
   m_next = nullptr;
+  if (m_isModule)
+    self().m_previous = nullptr;
 }
 
 // --------------------------------- ModuleNode --------------------------------
