@@ -77,7 +77,7 @@ private:
   void reserveModuleFlow();
 
   // The flow of the modules that the active nodes are in, from the nodes and their links
-  std::vector<FlowData> sumModuleFlow();
+  void sumModuleFlow();
 
   void relistEmptyModules();
 
