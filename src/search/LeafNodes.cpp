@@ -346,8 +346,7 @@ void PartitionTree::makeLeafNodes(InfoNode& parent, bool onlyLinkedNodes)
   Console::detail(1, "generate sub network with {} nodes", cloneIndices.numClones());
 
   m_tree.reserveLeafNodes(cloneIndices.numClones());
-  // Modules have no ids. They get their numbers, and all are given the same physical node: when the
-  // search for super modules tunes its own modules, MemMapEquation prices those that way.
+  // Modules have no ids, and are known by their numbers
   const bool haveIds = m_source != nullptr && std::all_of(parent.begin(), parent.end(), [](const InfoNode& node) { return node.isLeaf(); });
   auto ids = std::make_shared<LeafIds>();
   ids->reset(cloneIndices.numClones());
@@ -369,10 +368,9 @@ void PartitionTree::makeLeafNodes(InfoNode& parent, bool onlyLinkedNodes)
       m_tree.ensureExtras(leafNode) = extras;
     if (haveIds)
       ids->add(m_source->leafIds().stateId(node.number), m_source->leafIds().physicalId(node.number), m_source->leafIds().layerId(node.number));
-    else
-      ids->add(numLeafNodes() - 1, 0, 0);
   }
-  m_tree.setLeafIds(std::move(ids));
+  if (haveIds)
+    m_tree.setLeafIds(std::move(ids));
   if (objective().usesTeleportFlow())
     m_tree.setLeafTeleportFlow(std::move(teleportFlow));
   LeafEdgeWriter edges(m_tree, std::move(links.outDegree), std::move(links.inDegree));

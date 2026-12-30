@@ -25,23 +25,29 @@
 namespace infomap {
 
 PartitionSearch::PartitionSearch(const Config& config, RunControl& control)
-    : m_config(config), m_control(control), m_rand(engineSeed(config)), m_tree(m_config, true)
+    : m_config(config), m_control(control), m_rand(engineSeed(config)), m_tree(m_config, true), m_nodesAreModules(false)
 {
   initOptimizer();
 }
 
-PartitionSearch::PartitionSearch(const PartitionSearch& parent, Config config)
-    : m_config(std::move(config)), m_control(parent.m_control), m_rand(parent.m_rand), m_tree(m_config, false)
+PartitionSearch::PartitionSearch(const PartitionSearch& parent, Config config, bool nodesAreModules)
+    : m_config(std::move(config)), m_control(parent.m_control), m_rand(parent.m_rand), m_tree(m_config, false), m_nodesAreModules(nodesAreModules)
 {
   m_rand.seed(engineSeed(m_config));
+  initOptimizer();
+  // It minimises a part of the codelength of the parent, so the objective is set up alike
+  MapEquationBase& objective = m_tree.objective();
+  objective.setSampleSize(parent.m_tree.objective().sampleSize());
+  objective.setParameters(parent.m_tree.objective().parameters());
 }
 
 std::unique_ptr<PartitionSearch> PartitionSearch::makeSubSearch(Config config) const
 {
-  std::unique_ptr<PartitionSearch> search(new PartitionSearch(*this, std::move(config)));
-  search->initOptimizer();
-  // The entropy bias correction is based on the size of the whole network
-  search->m_tree.objective().setSampleSize(m_tree.objective().sampleSize());
+  std::unique_ptr<PartitionSearch> search(new PartitionSearch(*this, std::move(config), m_nodesAreModules));
+  // Its modules are not the top modules of the tree: see Config::forSubInfomap()
+  ObjectiveParameters parameters = search->m_tree.objective().parameters();
+  parameters.preferredNumModules = search->m_config.preferredNumberOfModules;
+  search->m_tree.objective().setParameters(parameters);
   // Its network is built from the nodes of this search
   search->m_tree.readNodesOf(m_tree);
   return search;
@@ -51,11 +57,8 @@ std::unique_ptr<PartitionSearch> PartitionSearch::makeCoarseTuneSearch(const Inf
 {
   Config config = m_config.forSubInfomap();
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-  if (m_config.lossy && m_tree.objective().isNoiseModule(module)) {
+  if (m_config.lossy && m_tree.objective().isNoiseModule(module))
     config.lossy = false;
-    // The lossy objective does not apply it
-    config.entropyBiasCorrection = false;
-  }
 #else
   (void)module;
 #endif
@@ -69,17 +72,13 @@ std::unique_ptr<PartitionSearch> PartitionSearch::makeSuperSearch(unsigned int t
   Config config = m_config.forSuperInfomap();
   config.twoLevel = true;
   config.tuneIterationLimit = tuneIterationLimit;
-  std::unique_ptr<PartitionSearch> search(new PartitionSearch(*this, std::move(config)));
-  // The search moves whole modules, so it needs no objective for memory or meta data, and it
-  // counts no teleportation. It minimises the index codelength of this search, which its
-  // codelength is compared with, so the rest of the objective is set up alike.
-  search->m_optimizer = makeSuperOptimizer(*search, m_config);
-  search->m_tree.objective().setSampleSize(m_tree.objective().sampleSize());
-  search->m_tree.objective().setParameters(m_tree.objective().parameters());
-  return search;
+  return std::unique_ptr<PartitionSearch>(new PartitionSearch(*this, std::move(config), true));
 }
 
-void PartitionSearch::initOptimizer() { m_optimizer = makeOptimizer(*this, m_config); }
+void PartitionSearch::initOptimizer()
+{
+  m_optimizer = m_nodesAreModules ? makeSuperOptimizer(*this, m_config) : makeOptimizer(*this, m_config);
+}
 
 void PartitionSearch::initNetwork(const Network& network)
 {

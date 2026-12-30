@@ -223,8 +223,8 @@ public:
   void gatherTopModules();
 
 private:
-  // A search within the tree of another search, which has no optimizer yet
-  PartitionSearch(const PartitionSearch& parent, Config config);
+  // A search within the tree of another search
+  PartitionSearch(const PartitionSearch& parent, Config config, bool nodesAreModules);
 
   // The engine takes 32 bits, so two seeds that differ only above those give the same run.
   static unsigned int engineSeed(const Config& config) { return static_cast<unsigned int>(config.seedToRandomNumberGenerator); }
@@ -240,6 +240,12 @@ private:
   Random m_rand;
 
   PartitionTree m_tree;
+
+  // Whether the leaf nodes are modules in the tree of another search: in a search for modules of
+  // modules, and in each search within the modules that it finds. The walker is coded as entering
+  // a module, which has a codeword of its own. So what an objective knows of the nodes of the
+  // network, as their physical nodes and meta data, has no part in it.
+  const bool m_nodesAreModules;
 
   // The nodes that the optimizer moves: the leaf nodes, or the top modules in m_moduleNodes
   std::vector<InfoNode*>* m_activeNetwork = nullptr;
