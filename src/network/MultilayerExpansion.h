@@ -175,7 +175,8 @@ private:
   static double outWeightOf(const LayerLinks& links, unsigned int physId);
 
   // The Jensen-Shannon divergence between the links of a node in two layers, given their
-  // summed weights. Sets haveCommonTarget if any of them go to the same node.
+  // summed weights. The two layers count alike (Aslak et al. 2018, eq. 2). Sets haveCommonTarget
+  // if any of the links go to the same node.
   static double divergence(const OutLinks& links1, double outWeight1, const OutLinks& links2, double outWeight2, bool& haveCommonTarget);
 
   Network& m_network;
