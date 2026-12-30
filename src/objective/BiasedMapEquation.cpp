@@ -18,33 +18,29 @@
 
 namespace infomap {
 
-namespace {
-
-  // Can the walker ever leave this module, i.e. does its codebook hold an exit
-  // codeword? Leaving a module means emitting its exit codeword and then entering
-  // a sibling somewhere further up, so a module that is its parent's only child
-  // can only be left if that parent can be left. The root can never be left, so a
-  // chain of only-children below the root has no exit codeword anywhere along it.
-  bool hasExitCodeword(const InfoNode& module)
-  {
-    for (const InfoNode* node = &module; node->parent() != nullptr; node = node->parent()) {
-      if (node->parent()->childDegree() > 1)
-        return true;
-    }
-    return false;
+// Can the walker ever leave this module, i.e. does its codebook hold an exit
+// codeword? Leaving a module means emitting its exit codeword and then entering
+// a sibling somewhere further up, so a module that is its parent's only child
+// can only be left if that parent can be left. The root of the whole network can
+// never be left, so a chain of only-children below it has no exit codeword anywhere
+// along it. The root of a sub-network stands for a module of another tree.
+bool BiasedMapEquation::hasExitCodeword(const InfoNode& module) const
+{
+  for (const InfoNode* node = &module; node->parent() != nullptr; node = node->parent()) {
+    if (node->parent()->childDegree() > 1)
+      return true;
   }
+  return m_networkCanBeLeft;
+}
 
-  // Free parameters of the codebook this tree node owns: one codeword per child
-  // plus an exit codeword, minus one for the codebook's own normalisation. The root
-  // owns the index codebook, which has no exit codeword, and neither does any module
-  // that cannot be left (see hasExitCodeword).
-  double calcCodebookFreeParameters(const InfoNode& parent)
-  {
-    const double numCodewords = static_cast<double>(parent.childDegree()) + (hasExitCodeword(parent) ? 1.0 : 0.0);
-    return std::max(numCodewords - 1, 0.0);
-  }
-
-} // namespace
+// Free parameters of the codebook this tree node owns: one codeword per child
+// plus an exit codeword, if there is one (see hasExitCodeword), minus one for the
+// codebook's own normalisation. The root owns the index codebook.
+double BiasedMapEquation::calcCodebookFreeParameters(const InfoNode& parent) const
+{
+  const double numCodewords = static_cast<double>(parent.childDegree()) + (hasExitCodeword(parent) ? 1.0 : 0.0);
+  return std::max(numCodewords - 1, 0.0);
+}
 
 void BiasedMapEquation::setNetworkProperties(const StateNetwork& network)
 {
@@ -100,6 +96,20 @@ void BiasedMapEquation::init(const Config& config)
   m_parameters.entropyBiasCorrectionMultiplier = config.entropyBiasCorrectionMultiplier;
 }
 
+void BiasedMapEquation::initSubNetwork(InfoNode& root)
+{
+  Base::initSubNetwork(root);
+  // A sub-network can leave out nodes without links, which are then outside it. The module that it
+  // stands for can itself be in a sub-network, and so on up to the whole one. That one cannot be
+  // left, so neither can the network of its top modules.
+  const InfoNode* node = root.owner();
+  m_networkCanBeLeft = node != nullptr && node->childDegree() > tree().numLeafNodes();
+  while (node != nullptr && !m_networkCanBeLeft) {
+    m_networkCanBeLeft = node->parent() != nullptr && node->parent()->childDegree() > 1;
+    node = node->parent() != nullptr ? node->parent() : node->owner();
+  }
+}
+
 void BiasedMapEquation::initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData)
 {
   Base::initPartition(nodes, moduleFlowData);
@@ -131,10 +141,11 @@ double BiasedMapEquation::bitsPerFreeParameter() const
 double BiasedMapEquation::calcIndexEntropyBiasCorrection(unsigned int numModules) const
 {
   // One codeword per module, so numModules - 1 free parameters -- and none at all
-  // for a single module, whose index codebook is never used.
+  // for a single module, whose index codebook is never used. That of a sub-network
+  // also holds the exit codeword of the module it stands for.
   if (!m_parameters.useEntropyBiasCorrection)
     return 0;
-  const double numCodewords = static_cast<double>(numModules);
+  const double numCodewords = static_cast<double>(numModules) + (m_networkCanBeLeft ? 1.0 : 0.0);
   return bitsPerFreeParameter() * std::max(numCodewords - 1, 0.0);
 }
 
@@ -150,7 +161,7 @@ double BiasedMapEquation::calcModuleEntropyBiasCorrection(unsigned int numModule
   // that codeword does not exist and the partition has one parameter less.
   if (!m_parameters.useEntropyBiasCorrection)
     return 0;
-  const double numParameters = numModules == 1 ? std::max(m_numNodes - 1.0, 0.0) : m_numNodes;
+  const double numParameters = numModules == 1 && !m_networkCanBeLeft ? std::max(m_numNodes - 1.0, 0.0) : m_numNodes;
   return bitsPerFreeParameter() * numParameters;
 }
 
@@ -192,10 +203,11 @@ double BiasedMapEquation::calcCodelengthOnModuleOfModules(const InfoNode& parent
     return L;
 
   // This recompute and the tracked value agree on two-level trees but not on
-  // deeper ones. The tracked side charges (numModules - 1) + numNodes,
-  // which is every codebook a two-level partition has; this recompute walks the
-  // whole tree, so it also charges the intermediate module-of-modules codebooks,
-  // one free parameter per non-root module-of-modules more. This side is the
+  // deeper ones. The tracked side charges every codebook that a two-level partition
+  // has: numNodes and, for the index codebook, numModules - 1 or one more in a
+  // sub-network that can be left. This recompute walks the whole tree, so it also
+  // charges the intermediate module-of-modules codebooks, one free parameter per
+  // non-root module-of-modules more. This side is the
   // correct one. Making the tracked side tree-aware would change what the search
   // minimises, not what it reports: the recursive search reports a deep tree from
   // terms priced in that tree, as this function does.

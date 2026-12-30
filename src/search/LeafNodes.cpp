@@ -354,6 +354,12 @@ void PartitionTree::makeLeafNodes(const PartitionTree& source, InfoNode& parent,
     if (cloneIndices.ofChild(childIndex++) == NodeIndexTable::notFound)
       continue;
     InfoNode& leafNode = m_tree.addLeafNode(node);
+    // Hard modules are the leaf nodes of their tree but have no ids to find their physical nodes by,
+    // so the copy is a module as well. A module has its own teleportation.
+    if (node.isLeaf() && !node.physicalNodes().empty()) {
+      leafNode.ensurePhysicalNodes() = node.physicalNodes();
+      leafNode.ensureTeleport() = node.teleport();
+    }
     if (objective().usesTeleportFlow())
       teleportFlow.push_back(source.m_tree.teleportFlow(node));
     const ObjectiveExtras& extras = source.m_tree.extras(node);

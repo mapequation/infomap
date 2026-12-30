@@ -40,6 +40,8 @@ public:
 
   void init(const Config& config) override;
 
+  void initSubNetwork(InfoNode& root) override;
+
   void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
 
   bool startsFromModules() const override { return true; }
@@ -111,6 +113,9 @@ private:
 
   void setNumModules(unsigned int numModules);
 
+  bool hasExitCodeword(const InfoNode& module) const;
+  double calcCodebookFreeParameters(const InfoNode& parent) const;
+
   double calcNumModuleCost(unsigned int numModules) const;
 
   unsigned int numModulesAfterMove(int deltaNumModules) const;
@@ -132,6 +137,7 @@ private:
   double moduleEntropyBiasCorrection = 0;
   double m_totalDegree = 1;
   unsigned int m_numNodes = 0;
+  bool m_networkCanBeLeft = false; // Only a sub-network can
 };
 
 } // namespace infomap

@@ -414,6 +414,63 @@ TEST_CASE("Entropy-corrected sub- and super-searches charge their own nodes (rep
   checkPinned(*superSearch, { 0, 1 });
 }
 
+// The bits that the entropy correction adds to a partition that a search has, in parameters
+unsigned int correctedParameters(PartitionSearch& search, std::vector<unsigned int> modules)
+{
+  search.initPartition(modules);
+  const double corrected = search.getCodelength();
+  auto parameters = search.tree().objective().parameters();
+  parameters.useEntropyBiasCorrection = false;
+  search.tree().objective().setParameters(parameters);
+  search.initPartition(modules);
+  const double plain = search.getCodelength();
+  parameters.useEntropyBiasCorrection = true;
+  search.tree().objective().setParameters(parameters);
+  return static_cast<unsigned int>(std::lround((corrected - plain) * 2 * 14.0 * std::log(2.0)));
+}
+
+// The index codebook of a search within a module has the exit codeword of the module, as in the
+// tree that the search divides the module in. Without it, dividing a module cost one parameter
+// less in the search than in the tree.
+TEST_CASE("The entropy correction counts the exit of a module that a search is within [fast][core][mapeq][entropy-corrected]")
+{
+  InfomapWrapper im(defaultFlags("--two-level --no-infomap --entropy-corrected --cluster-data "
+                                 + clusterFixturePath("twotriangles_two_modules.clu")));
+  im.readInputData(repoPath("examples/networks/twotriangles.net"));
+  im.run();
+
+  const auto subSearch = im.m_search.makeSubSearch();
+  subSearch->initSubNetwork(im.m_search.tree(), *im.root().firstChild());
+  // Codewords for the two modules and the exit, and for the nodes and the exit of either module
+  CHECK(correctedParameters(*subSearch, { 0, 0, 1 }) == (3 - 1) + (3 - 1) + (2 - 1));
+
+  // The whole network has no exit, and neither has a super module of all its modules
+  const auto superSearch = im.m_search.makeSuperSearch();
+  superSearch->initSuperNetwork(im.m_search.tree(), true);
+  CHECK(correctedParameters(*superSearch, { 0, 1 }) == (2 - 1) + (2 - 1) + (2 - 1));
+  CHECK(correctedParameters(*superSearch, { 0, 0 }) == 2 - 1);
+}
+
+#if INFOMAP_CHECK_INVARIANTS
+// checkPartitionCodelength() compares what each search tracks with the codelength of the tree that
+// it ends on
+TEST_CASE("Every search within a module tracks the codelength of its tree [fast][core][mapeq]")
+{
+  for (const char* flags : { "--entropy-corrected", "--entropy-corrected --entropy-correction-strength 5" }) {
+    CAPTURE(flags);
+    InfomapWrapper im(defaultFlags(flags));
+    im.readInputData(repoPath("examples/networks/ninetriangles.net"));
+    CHECK_NOTHROW(im.run());
+  }
+  for (const char* flags : { "", "--directed --recorded-teleportation" }) {
+    CAPTURE(flags);
+    InfomapWrapper im(defaultFlags(flags));
+    im.readInputData(repoPath("examples/networks/states.net"));
+    CHECK_NOTHROW(im.run());
+  }
+}
+#endif
+
 // Nine triangles, in three groups of three. With a level between the first group and its triangles,
 // two of the triangles are together there.
 NodePaths ninetrianglesTree(bool withLevelBetween)

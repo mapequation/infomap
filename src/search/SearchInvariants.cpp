@@ -173,12 +173,7 @@ void checkPartitionCodelength(const PartitionTree& tree)
   // their own codebooks, which the tree under the root still has.
   if (tree.haveHardPartition())
     return;
-  // Known gaps, each skipped until its fix:
-  // - a sub-search of a memory network has no exit codeword in its index codebook;
-  // - an entropy-corrected sub- or super-search charges the parameters of the whole network;
-  // - a trial after a restored tree starts from the module network's terms.
-  if (!tree.isWholeNetwork() && (tree.config().haveMemory() || tree.config().entropyBiasCorrection))
-    return;
+  // A trial after a restored tree starts from the terms of the module network
   if (tree.isWholeNetwork() && !tree.objectiveTermsAreForLeafNetwork())
     return;
   double priced = tree.calcCodelength(tree.root()) + tree.calcTreeCodelengthCost(tree.numTopModules());

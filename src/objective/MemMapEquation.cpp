@@ -93,8 +93,13 @@ namespace {
 void MemMapEquation::addPhysicalNodesOfRoot(InfoNode& root)
 {
   std::unordered_map<unsigned int, double> flowByPhysicalId;
-  for (const InfoNode& node : root.leafNodes())
-    flowByPhysicalId[tree().leafIds().physicalId(node.number)] += node.data.flow;
+  for (const InfoNode& node : root.leafNodes()) {
+    if (node.physicalNodes().empty())
+      flowByPhysicalId[tree().leafIds().physicalId(node.number)] += node.data.flow;
+    // Those of a hard module, which has no id
+    for (const PhysData& physicalNode : node.physicalNodes())
+      flowByPhysicalId[physicalNode.physNodeIndex] += physicalNode.sumFlowFromM2Node;
+  }
   unsigned int index = 0;
   for (const auto& physicalNode : flowByPhysicalId)
     root.addPhysicalNode(index++, physicalNode.second);
