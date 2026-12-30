@@ -68,8 +68,8 @@ double PartitionTree::calcCodelengthOnTree(InfoNode& root, bool includeRoot) con
   for (InfoNode& module : root.modules()) {
     if (!includeRoot && module.isRoot())
       continue;
-    module.codelength = calcCodelength(module);
-    totalCodelength += module.codelength;
+    module.setCodelength(calcCodelength(module));
+    totalCodelength += module.codelength();
   }
   // Added to the total only, never written into a node's codelength: the term
   // belongs to the partition, and the two callers that pass includeRoot=false do
@@ -105,8 +105,8 @@ void PartitionTree::putAllNodesInOneModule(double codelength)
   for (InfoNode& node : module)
     node.index = 0;
   // With one module there is no index codebook to pay for
-  module.codelength = codelength;
-  root().codelength = 0.0;
+  module.setCodelength(codelength);
+  root().setCodelength(0.0);
   setHierarchicalCodelength(codelength);
   updateNumNonTrivialTopModules();
 }

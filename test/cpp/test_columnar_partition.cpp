@@ -409,7 +409,7 @@ TEST_CASE("Columnar dissolve reports the codelength a re-score of its own tree g
     // The stamps the pass wrote (no re-score) sum to the headline: root plus every module.
     double stamped = 0.0;
     for (const InfoNode& module : im.root().modules())
-      stamped += module.codelength;
+      stamped += module.codelength();
     CHECK(stamped == doctest::Approx(im.codelength()).epsilon(1e-9));
     // At least one triangle is a top module, which the search itself never gives as all leaf nodes are at
     // the same depth. How many of the modules above them that are left differs between platforms, as
@@ -496,7 +496,7 @@ TEST_CASE("Columnar dissolve keeps the top modules and their charge under --pref
   REQUIRE(leafDepths.size() > 1);
   double stamped = 0.0;
   for (const InfoNode& module : im.root().modules())
-    stamped += module.codelength;
+    stamped += module.codelength();
   CHECK(stamped == doctest::Approx(im.codelength()).epsilon(1e-9));
 }
 

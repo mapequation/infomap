@@ -69,7 +69,7 @@ namespace {
       m_codewordUse.erase(&module);
       module.liftChildrenIntoParent(); // and drop the module
       m_codewordUse[&parent] = calcCodewordUse(parent);
-      parent.codelength = m_tree.calcCodelength(parent);
+      parent.setCodelength(m_tree.calcCodelength(parent));
 
       // The gain of the parent depends on its children, and theirs on its codelength. They are
       // listed first, as an offer moves them for a while.
@@ -112,7 +112,7 @@ namespace {
     double calcGain(InfoNode& module) const
     {
       const InfoNode& parent = *module.parent();
-      const double before = parent.codelength + module.codelength;
+      const double before = parent.codelength() + module.codelength();
       LiftedModule lifted = module.liftChildrenIntoParent();
       const double after = m_tree.calcCodelength(parent);
       lifted.restore();
@@ -139,7 +139,7 @@ namespace {
         sumEnterLogEnter += objective.plogpOfEnterFlow(child.data);
       }
       const double parentDelta = objective.plogpOfCodewordUse(useAfter) - objective.plogpOfCodewordUse(useBefore) + objective.plogpOfEnterFlow(module.data) - sumEnterLogEnter;
-      return module.codelength - parentDelta;
+      return module.codelength() - parentDelta;
     }
 
     // Of the index codebook of a module
@@ -177,8 +177,8 @@ unsigned int dissolveUnprofitableModules(PartitionTree& tree)
   double codelengthBefore = 0.0;
   std::vector<InfoNode*> modules;
   for (InfoNode& module : tree.root().modules()) {
-    module.codelength = tree.calcCodelength(module);
-    codelengthBefore += module.codelength;
+    module.setCodelength(tree.calcCodelength(module));
+    codelengthBefore += module.codelength();
     if (!module.isRoot())
       modules.push_back(&module);
   }
@@ -200,7 +200,7 @@ namespace {
     double subTreeCodelength = 0.0;
     std::vector<InfoNode*> below;
     for (InfoNode& node : module.modules()) {
-      subTreeCodelength += node.codelength;
+      subTreeCodelength += node.codelength();
       if (&node != &module)
         below.push_back(&node);
     }
@@ -213,7 +213,7 @@ namespace {
     const double flatCodelength = tree.calcCodelength(module);
 
     if (flatCodelength < subTreeCodelength - tree.config().minimumCodelengthImprovement) {
-      module.codelength = flatCodelength;
+      module.setCodelength(flatCodelength);
       return true;
     }
     std::for_each(lifted.rbegin(), lifted.rend(), [](LiftedModule& children) { children.restore(); });

@@ -64,7 +64,10 @@ unsigned int ModuleTree::removeSubModules() noexcept
 void ModuleTree::clear() noexcept
 {
   m_root.deleteChildren();
+  m_root.clearPhysicalNodes();
+#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   m_root.objectiveData.clear();
+#endif
   m_leafNodes.clear();
   m_collapsedLeafNodes.clear();
   m_leafEdges.reset();

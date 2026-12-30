@@ -101,7 +101,7 @@ public:
   // Edges between the leaf nodes
   // ===================================================
 
-  // Room for the edges that InfoNode::addOutEdge() then adds, by the number of them at each node
+  // Room for the edges, by the number of them at each node. The caller then fills in all of them.
   void reserveLeafEdges(const std::vector<unsigned int>& outDegree, const std::vector<unsigned int>& inDegree);
 
   // Make them when asked for, from links in factored form. flowScale multiplies the flow of each.

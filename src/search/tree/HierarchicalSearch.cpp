@@ -106,7 +106,7 @@ namespace {
         newModule->addChild(std::move(leafs[i]));
       }
     }
-    module.codelength = search.tree().calcCodelength(module);
+    module.setCodelength(search.tree().calcCodelength(module));
   }
 
   void fineTuneBottomModules(PartitionSearch& search)
@@ -123,9 +123,9 @@ namespace {
       for (InfoNode& module : search.tree().root().modules()) {
         if (!isModuleOfLeafModules(module))
           continue;
-        codelengthBefore += module.codelength;
+        codelengthBefore += module.codelength();
         fineTuneSubModules(search, module);
-        codelengthAfter += module.codelength;
+        codelengthAfter += module.codelength();
       }
     }
     Console::detail(1, "fine-tune bottom modules: improvement {:g}% {} codelength {}", (codelengthBefore < 1e-16 ? 0.0 : (codelengthBefore - codelengthAfter) / codelengthBefore * 100), Console::arrow(), logText(codelengthAfter));

@@ -122,15 +122,14 @@ private:
 using EdgeRange = Range<InfoEdge*>;
 
 /**
- * The out-edges and in-edges of a node in one block, the in-edges from the out-capacity on.
+ * The out-edges and in-edges of a node in one block, the out-edges first.
  *
- * The degrees of a node are known before its edges are added (see reserve()), so the block has no
- * slack and never moves while the edges of a level are built. The block belongs to the node, or it
- * is a part of a larger one for all leaf nodes that the search owns.
+ * The numbers of edges are known before the edges are, so the block has no slack. It belongs to the
+ * node, or it is a part of a larger one for all leaf nodes of a tree.
  */
 class NodeEdges {
 public:
-  NodeEdges() noexcept : m_inCapacity(0), m_ownsBlock(0) {}
+  NodeEdges() noexcept : m_inDegree(0), m_ownsBlock(0) {}
   NodeEdges(NodeEdges&& other) noexcept : NodeEdges() { swap(other); }
   NodeEdges& operator=(NodeEdges&& other) noexcept
   {
@@ -146,52 +145,30 @@ public:
   void swap(NodeEdges& other) noexcept;
 
   EdgeRange out() const noexcept { return { m_block, m_block + m_outDegree }; }
-  EdgeRange in() const noexcept { return { m_block + m_outCapacity, m_block + m_outCapacity + m_inDegree }; }
+  EdgeRange in() const noexcept { return { m_block + m_outDegree, m_block + m_outDegree + m_inDegree }; }
   unsigned int outDegree() const noexcept { return m_outDegree; }
   unsigned int inDegree() const noexcept { return m_inDegree; }
-
-  // Make room for this many edges in total, keeping those added
-  void reserve(unsigned int numOutEdges, unsigned int numInEdges);
 
   // Take this many edges at the front of a block that outlives this. Returns the rest of it.
   InfoEdge* useBlock(InfoEdge* block, unsigned int numOutEdges, unsigned int numInEdges) noexcept;
 
-  // Have this many edges, for the caller to fill in
-  void make(unsigned int numOutEdges, unsigned int numInEdges)
-  {
-    reserve(numOutEdges, numInEdges);
-    m_outDegree = numOutEdges;
-    m_inDegree = numInEdges;
-  }
+  // Have this many edges in a block of its own, for the caller to fill in
+  void make(unsigned int numOutEdges, unsigned int numInEdges);
 
-  void addOut(const InfoEdge& edge)
-  {
-    if (m_outDegree == m_outCapacity)
-      reserve(2 * m_outCapacity + 1, m_inCapacity);
-    m_block[m_outDegree++] = edge;
-  }
-  void addIn(const InfoEdge& edge)
-  {
-    if (m_inDegree == m_inCapacity)
-      reserve(m_outCapacity, 2 * m_inCapacity + 1);
-    m_block[m_outCapacity + m_inDegree++] = edge;
-  }
+  // One edge more, which takes a new block. Only for a few edges.
+  void addOut(const InfoEdge& edge);
+  void addIn(const InfoEdge& edge);
 
 private:
   InfoEdge* m_block = nullptr;
-  unsigned int m_outCapacity = 0;
-  unsigned int m_inCapacity : 31;
-  unsigned int m_ownsBlock : 1; // In the capacity, since a flag of its own takes 8 bytes of each node
   unsigned int m_outDegree = 0;
-  unsigned int m_inDegree = 0;
+  unsigned int m_inDegree : 31;
+  unsigned int m_ownsBlock : 1;
 };
 
 // What an objective keeps of a node besides its flow. The tree copies, moves and clears all of it
 // alike, so a new field is only added here. One that few objectives have goes in ObjectiveExtras.
 struct ObjectiveData {
-  // Empty except on networks with state nodes
-  std::vector<PhysData> physicalNodes;
-
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   // Lossy map equation leaf aggregates, additive over contained leaf nodes:
   // sum of p_alpha * h_alpha (share of the Markov entropy rate) and sum of plogp(p_alpha).
@@ -199,14 +176,7 @@ struct ObjectiveData {
   double lossyFlowLogFlow = 0.0;
 #endif
 
-  // Back to that of a new node, with the memory of the list kept for the next use
-  void clear() noexcept
-  {
-    auto list = std::move(physicalNodes);
-    list.clear();
-    *this = {};
-    physicalNodes = std::move(list);
-  }
+  void clear() noexcept { *this = {}; }
 };
 
 // The part of it that is allocated out-of-line, only when meta-data or regularized-multilayer flow
@@ -237,6 +207,22 @@ struct InfoNodeExtras : ObjectiveExtras {
   // A copy has neither the state nodes, the collapsed children nor the owner
   InfoNodeExtras(const InfoNodeExtras& other) : ObjectiveExtras(other) {}
   InfoNodeExtras& operator=(const InfoNodeExtras&) = delete;
+};
+
+/**
+ * What a module has besides what every node has. A leaf node has none of it, and most nodes are
+ * leaf nodes. A leaf node gets one only with meta data or layer teleportation.
+ */
+struct ModulePart {
+  ChildList children;
+  double codelength = 0.0;
+  std::vector<PhysData> physicalNodes; // Empty except on networks with state nodes
+  std::unique_ptr<InfoNodeExtras> extras;
+
+  ModulePart() = default;
+  ModulePart(const ModulePart& other)
+      : codelength(other.codelength), physicalNodes(other.physicalNodes), extras(other.extras ? std::make_unique<InfoNodeExtras>(*other.extras) : nullptr) {}
+  ModulePart& operator=(const ModulePart&) = delete;
 };
 
 /**
@@ -278,22 +264,22 @@ private:
   InfoNode* m_parent = nullptr;
   InfoNode* m_previous = nullptr; // sibling
   InfoNode* m_next = nullptr; // sibling
-  ChildList m_children;
 
 public:
-  // What the module adds to the codelength of the tree, for its own codebook
-  double codelength = 0.0;
-
+#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   ObjectiveData objectiveData;
+#endif
 
 private:
-  unsigned int m_numLeafMembers = 0;
+  static constexpr unsigned int noPhysicalNode = 0xffffffffu;
+  // The physical node of a leaf node, with all its flow. A module has a list instead.
+  unsigned int m_physicalNode = noPhysicalNode;
 
   // Where the node was allocated and new nodes below it are, or null for the heap
   NodePool* m_pool = nullptr;
-  // Out-of-line feature-only fields (meta data / regularized multilayer);
-  // nullptr for the common case (ordinary + higher-order networks).
-  std::unique_ptr<InfoNodeExtras> m_extras;
+  std::unique_ptr<ModulePart> m_module;
+
+  InfoNodeExtras* extras() const noexcept { return m_module ? m_module->extras.get() : nullptr; }
 
 public:
   InfoNode(const FlowData& flowData)
@@ -321,10 +307,11 @@ public:
         layerId(other.layerId),
         subModule(other.subModule),
         m_parent(other.m_parent),
-        codelength(other.codelength),
+#if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
         objectiveData(other.objectiveData),
-        m_numLeafMembers(other.m_numLeafMembers),
-        m_extras(other.m_extras ? std::make_unique<InfoNodeExtras>(*other.m_extras) : nullptr)
+#endif
+        m_physicalNode(other.m_physicalNode),
+        m_module(other.m_module ? std::make_unique<ModulePart>(*other.m_module) : nullptr)
   {
   }
 
@@ -346,23 +333,36 @@ public:
     return empty;
   }
 
-  const std::vector<int>& metaData() const noexcept { return m_extras ? m_extras->metaData : emptyMetaData(); }
-  const std::vector<LayerTeleFlowData>& layerTeleFlowData() const noexcept { return m_extras ? m_extras->layerTeleFlowData : emptyLayerTeleFlowData(); }
+  const std::vector<int>& metaData() const noexcept { return extras() ? extras()->metaData : emptyMetaData(); }
+  const std::vector<LayerTeleFlowData>& layerTeleFlowData() const noexcept { return extras() ? extras()->layerTeleFlowData : emptyLayerTeleFlowData(); }
 
   const std::vector<unsigned int>& stateNodes() const noexcept
   {
     static const std::vector<unsigned int> empty;
-    return m_extras ? m_extras->stateNodes : empty;
+    return extras() ? extras()->stateNodes : empty;
   }
-  InfoNode* collapsedFirstChild() const noexcept { return m_extras ? m_extras->collapsedChildren.first() : nullptr; }
-  InfoNode* collapsedLastChild() const noexcept { return m_extras ? m_extras->collapsedChildren.last() : nullptr; }
+  InfoNode* collapsedFirstChild() const noexcept { return extras() ? extras()->collapsedChildren.first() : nullptr; }
+  InfoNode* collapsedLastChild() const noexcept { return extras() ? extras()->collapsedChildren.last() : nullptr; }
+
+  // What only modules have, made if this has been a leaf node until now
+  ModulePart& ensureModule()
+  {
+    if (!m_module)
+      makeModule();
+    return *m_module;
+  }
 
   InfoNodeExtras& ensureExtras()
   {
-    if (!m_extras)
-      m_extras = std::make_unique<InfoNodeExtras>();
-    return *m_extras;
+    auto& part = ensureModule();
+    if (!part.extras)
+      part.extras = std::make_unique<InfoNodeExtras>();
+    return *part.extras;
   }
+
+  // What the module adds to the codelength of the tree, for its own codebook
+  double codelength() const noexcept { return m_module ? m_module->codelength : 0.0; }
+  void setCodelength(double value) { ensureModule().codelength = value; }
 
   // Take what the objective keeps of another node. A module of a sub-search gives it to the node
   // that is made from it in the main tree, where the objective reads it to price the module.
@@ -370,10 +370,10 @@ public:
 
   // ---------------------------- Meta collection ----------------------------
   // Allocated only for nodes that carry meta data, via the extras struct.
-  bool hasMetaCollection() const noexcept { return m_extras && m_extras->metaCollection != nullptr; }
-  MetaCollection& metaCollection() noexcept { return *m_extras->metaCollection; } // precondition: hasMetaCollection()
-  const MetaCollection& metaCollection() const noexcept { return *m_extras->metaCollection; }
-  const MetaCollection* metaCollectionPtr() const noexcept { return m_extras ? m_extras->metaCollection.get() : nullptr; }
+  bool hasMetaCollection() const noexcept { return extras() && extras()->metaCollection != nullptr; }
+  MetaCollection& metaCollection() noexcept { return *extras()->metaCollection; } // precondition: hasMetaCollection()
+  const MetaCollection& metaCollection() const noexcept { return *extras()->metaCollection; }
+  const MetaCollection* metaCollectionPtr() const noexcept { return extras() ? extras()->metaCollection.get() : nullptr; }
 
   MetaCollection& ensureMetaCollection()
   {
@@ -383,21 +383,61 @@ public:
     return *extras.metaCollection;
   }
 
-  /**
-   * Number of physical nodes in memory nodes
-   */
-  unsigned int numPhysicalNodes() const noexcept { return static_cast<unsigned int>(objectiveData.physicalNodes.size()); }
+  // ---------------------------- Physical nodes ----------------------------
+  // On networks with state nodes: the physical nodes of the state nodes within, with their flow
+
+  unsigned int numPhysicalNodes() const noexcept { return m_module ? static_cast<unsigned int>(m_module->physicalNodes.size()) : m_physicalNode != noPhysicalNode; }
+
+  template <typename Function>
+  INFOMAP_ALWAYS_INLINE void forEachPhysicalNode(Function&& use) const
+  {
+    if (m_module == nullptr) {
+      if (m_physicalNode != noPhysicalNode)
+        use(PhysData(m_physicalNode, data.flow));
+      return;
+    }
+    for (const PhysData& physicalNode : m_module->physicalNodes)
+      use(physicalNode);
+  }
+
+  template <typename Function>
+  void renumberPhysicalNodes(Function&& newIndex)
+  {
+    if (m_module == nullptr) {
+      if (m_physicalNode != noPhysicalNode)
+        m_physicalNode = newIndex(m_physicalNode);
+      return;
+    }
+    for (PhysData& physicalNode : m_module->physicalNodes)
+      physicalNode.physNodeIndex = newIndex(physicalNode.physNodeIndex);
+  }
+
+  // All flow of a leaf node is in one physical node
+  void setPhysicalNode(unsigned int physicalIndex)
+  {
+    if (m_module != nullptr)
+      m_module->physicalNodes.assign(1, PhysData(physicalIndex, data.flow));
+    else
+      m_physicalNode = physicalIndex;
+  }
+  void addPhysicalNode(unsigned int physicalIndex, double flow) { ensureModule().physicalNodes.emplace_back(physicalIndex, flow); }
+  void clearPhysicalNodes() noexcept
+  {
+    m_physicalNode = noPhysicalNode;
+    if (m_module)
+      m_module->physicalNodes.clear();
+  }
 
   // ---------------------------- Tree ----------------------------
 
   InfoNode* parent() const noexcept { return m_parent; }
   InfoNode* previous() const noexcept { return m_previous; } // sibling
   InfoNode* next() const noexcept { return m_next; } // sibling
-  InfoNode* firstChild() const noexcept { return m_children.first(); }
-  InfoNode* lastChild() const noexcept { return m_children.last(); }
+  InfoNode* firstChild() const noexcept { return m_module ? m_module->children.first() : nullptr; }
+  InfoNode* lastChild() const noexcept { return m_module ? m_module->children.last() : nullptr; }
 
   // For the root of a sub-network, the module of the parent network that it is a copy of
-  InfoNode* owner() const noexcept { return m_extras ? m_extras->owner : nullptr; }
+  InfoNode* owner() const noexcept { return extras() ? extras()->owner : nullptr; }
   void setOwner(InfoNode& module) { ensureExtras().owner = &module; }
 
   // Take new nodes below this one from the pool, and give this one back to it when it is removed
@@ -430,9 +470,9 @@ public:
   INFOMAP_ALWAYS_INLINE void prefetch() const noexcept
   {
     INFOMAP_PREFETCH(this);
-    INFOMAP_PREFETCH(&m_edges);
-    INFOMAP_PREFETCH(&objectiveData);
   }
+
+  INFOMAP_ALWAYS_INLINE void prefetchModule() const noexcept { INFOMAP_PREFETCH(m_module.get()); }
 
   // Ask for the links to the rest of the tree too
   INFOMAP_ALWAYS_INLINE void prefetchAll() const noexcept
@@ -445,9 +485,9 @@ public:
 
   // ---------------------------- Capacity ----------------------------
 
-  unsigned int childDegree() const noexcept { return m_children.size(); }
+  unsigned int childDegree() const noexcept { return m_module ? m_module->children.size() : 0; }
 
-  bool isLeaf() const noexcept { return m_children.empty(); }
+  bool isLeaf() const noexcept { return firstChild() == nullptr; }
 
   // The children of a module are all leaves or all modules
   bool isLeafModule() const noexcept { return !isLeaf() && firstChild()->isLeaf(); }
@@ -457,8 +497,6 @@ public:
   unsigned int depth() const noexcept;
 
   unsigned int firstDepthBelow() const noexcept;
-
-  unsigned int numLeafMembers() const noexcept { return m_numLeafMembers; }
 
   bool isDangling() const noexcept { return m_edges.outDegree() == 0; }
 
@@ -518,10 +556,8 @@ public:
    */
   unsigned int expandChildren();
 
-  void setNumLeafNodes(unsigned int value) noexcept { m_numLeafMembers = value; }
-
   // Take over a node, as the last child. Returns it.
-  InfoNode& addChild(NodePtr child) noexcept;
+  InfoNode& addChild(NodePtr child);
 
   // Take out all children, in their order
   std::vector<NodePtr> takeChildren();
@@ -561,10 +597,10 @@ public:
   LiftedModule liftChildrenIntoParent() noexcept;
 
   //! Move the children of another module before this module's own. Leaves the other without children.
-  void prependChildrenOf(InfoNode& module) noexcept;
+  void prependChildrenOf(InfoNode& module);
 
   //! Move the children of another module after this module's own. Leaves the other without children.
-  void appendChildrenOf(InfoNode& module) noexcept;
+  void appendChildrenOf(InfoNode& module);
 
   //! Hand everything this node holds, and its place below its parent, over to a new node. Returns
   //! this node, on its own and empty. The edges of its neighbours still point to it.
@@ -603,14 +639,12 @@ private:
   friend class LiftedModule;
 
   void adoptChildren() noexcept;
+  void makeModule();
+  ChildList& children() { return ensureModule().children; }
 };
 
-// Guards the InfoNode shrink (feature-only fields moved out-of-line into
-// InfoNodeExtras). The common case (ordinary + higher-order) pays only the
-// extras pointer. The lossy feature adds two doubles inline.
-// The default build has 192 B on 64-bit Linux and the lossy feature adds two doubles.
-// The bounds carry a small margin so struct layout differences across platforms don't
-// trip the guard, while still catching a field that belongs out-of-line.
+// Guards the size of a leaf node, as most nodes are leaf nodes. What only modules have belongs in
+// ModulePart, and what few networks need in InfoNodeExtras. The lossy feature adds two doubles.
 //
 // Skip the guard under debug-STL configs (_GLIBCXX_DEBUG, libc++ debug,
 // MSVC _ITERATOR_DEBUG_LEVEL>0): those inflate std::vector/iterator layout, so
@@ -621,9 +655,9 @@ private:
     && !defined(_LIBCPP_DEBUG) && !(defined(_LIBCPP_DEBUG_LEVEL) && _LIBCPP_DEBUG_LEVEL > 0) \
     && !(defined(_ITERATOR_DEBUG_LEVEL) && _ITERATOR_DEBUG_LEVEL > 0)
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-static_assert(sizeof(InfoNode) <= 216, "InfoNode grew beyond the shrink target (lossy build)");
+static_assert(sizeof(InfoNode) <= 144, "InfoNode is larger than it needs to be for a leaf node (lossy build)");
 #else
-static_assert(sizeof(InfoNode) <= 200, "InfoNode grew beyond the shrink target");
+static_assert(sizeof(InfoNode) <= 128, "InfoNode is larger than it needs to be for a leaf node");
 #endif
 #endif
 
