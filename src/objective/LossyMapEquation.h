@@ -74,6 +74,9 @@ public:
   // For the transition entropy of each node
   bool readsLeafEdges() const override { return true; }
 
+  // Keeps the flow on the self-links, which are no edges of the leaf nodes
+  void initLeafNodes(InfoNode& root, const StateNetwork& network) override;
+
   void initNetwork(InfoNode& root) override;
 
   void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
@@ -154,6 +157,7 @@ private:
   }
 
   double m_lambda = 1.0;
+  std::vector<double> m_selfLinkFlow; // By leaf node. Empty if no node has a self-link.
   std::vector<LossyTerms> m_modules;
   // Totals over all modules / noise modules.
   double m_sumCorrection = 0.0; // sum_i c_i  (J = codelength - m_sumCorrection)
