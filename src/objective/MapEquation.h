@@ -143,6 +143,18 @@ public:
   virtual double noiseRank(const InfoNode& /*node*/) const { return -std::numeric_limits<double>::infinity(); }
 
 protected:
+  // Add what teleportation brings to the delta of a module: into the node from the module, and out of
+  // the node to it. The old module is counted without the node.
+  static void addTeleportation(const TeleportFlow& node, const ModuleFlowData& module, bool isOld, DeltaFlowDataType& delta)
+  {
+    const double teleportFlow = isOld ? module.teleportFlow - node.teleportFlow : module.teleportFlow;
+    const double teleportWeight = isOld ? module.teleportWeight - node.teleportWeight : module.teleportWeight;
+    const double deltaEnter = teleportFlow * node.teleportWeight;
+    const double deltaExit = node.teleportFlow * teleportWeight;
+    delta.deltaEnter += deltaEnter;
+    delta.deltaExit += deltaExit;
+  }
+
   // Move the flow of the node from the old module to the new one. Their terms are left as they were.
   void moveFlow(const InfoNode& current, const DeltaFlowDataType& oldModuleDelta, const DeltaFlowDataType& newModuleDelta, ModuleFlowData& oldModule, ModuleFlowData& newModule) const
   {
@@ -172,19 +184,8 @@ void MapEquation<DeltaFlowDataType>::addTeleportationFlow(InfoNode& current, con
     return;
 
   const TeleportFlow node = this->tree().teleportFlow(current);
-  auto& oldModuleFlowData = moduleFlowData[oldModuleDelta.module];
-  double deltaEnterOld = (oldModuleFlowData.teleportFlow - node.teleportFlow) * node.teleportWeight;
-  double deltaExitOld = node.teleportFlow * (oldModuleFlowData.teleportWeight - node.teleportWeight);
-  oldModuleDelta.deltaEnter += deltaEnterOld;
-  oldModuleDelta.deltaExit += deltaExitOld;
-
-  auto& newModuleFlowData = moduleFlowData[newModuleDelta.module];
-  // Enter and exit have changed places, which is no error, as only their sum is used. To change them
-  // back would round it differently.
-  double deltaEnterNew = node.teleportFlow * newModuleFlowData.teleportWeight;
-  double deltaExitNew = newModuleFlowData.teleportFlow * node.teleportWeight;
-  newModuleDelta.deltaEnter += deltaEnterNew;
-  newModuleDelta.deltaExit += deltaExitNew;
+  addTeleportation(node, moduleFlowData[oldModuleDelta.module], true, oldModuleDelta);
+  addTeleportation(node, moduleFlowData[newModuleDelta.module], false, newModuleDelta);
 }
 
 template <typename DeltaFlowDataType>
@@ -194,17 +195,8 @@ void MapEquation<DeltaFlowDataType>::addTeleportationFlow(InfoNode& current, con
     return;
 
   const TeleportFlow node = this->tree().teleportFlow(current);
-  for (DeltaFlowDataType& delta : moduleDeltaFlow) {
-    const ModuleFlowData& module = moduleFlowData[delta.module];
-    // The old module without the node
-    const bool isOld = delta.module == current.index;
-    const double teleportFlow = isOld ? module.teleportFlow - node.teleportFlow : module.teleportFlow;
-    const double teleportWeight = isOld ? module.teleportWeight - node.teleportWeight : module.teleportWeight;
-    const double deltaEnter = teleportFlow * node.teleportWeight;
-    const double deltaExit = node.teleportFlow * teleportWeight;
-    delta.deltaEnter += deltaEnter;
-    delta.deltaExit += deltaExit;
-  }
+  for (DeltaFlowDataType& delta : moduleDeltaFlow)
+    addTeleportation(node, moduleFlowData[delta.module], delta.module == current.index, delta);
 }
 
 template <typename DeltaFlowDataType>
