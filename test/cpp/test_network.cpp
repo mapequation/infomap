@@ -861,8 +861,8 @@ TEST_CASE("Simulated multilayer relaxation stores the intra-layer links only [fa
     CHECK(links.groupOfNode[indexOfId.at(stateIds.at(layer, 2))] == group);
   }
   // Node 2 has out-weight 2 in layer 1 and 2 + 1.25 + 0.75 in all layers
-  CHECK(links.relaxScale[node2InLayer1] == doctest::Approx(0.15 / 4.0));
-  CHECK(links.intraScale[node2InLayer1] == doctest::Approx(0.85 / 2.0));
+  CHECK(links.relaxScale[node2InLayer1] == doctest::Approx(0.15 * 2.0 / 4.0));
+  CHECK(links.intraScale[node2InLayer1] == doctest::Approx(0.85));
   CHECK(network.outDegree(node2InLayer1) == 4);
 }
 

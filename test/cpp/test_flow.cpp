@@ -1816,6 +1816,136 @@ MultilayerFlowResult multilayerFlow(const std::string& flags, const std::vector<
 
 } // namespace
 
+namespace {
+
+using StateFlows = std::map<std::pair<unsigned int, unsigned int>, double>; // by layer and node
+
+StateFlows flowsOf(const MultilayerFlowResult& result)
+{
+  StateFlows flows;
+  for (const auto& state : result.stateFlows)
+    flows[state.first] = state.second.flow;
+  return flows;
+}
+
+void checkStateFlows(const StateFlows& flows, const StateFlows& expected)
+{
+  REQUIRE(flows.size() == expected.size());
+  for (const auto& state : expected) {
+    CAPTURE(state.first.first);
+    CAPTURE(state.first.second);
+    CHECK(flows.at(state.first) == doctest::Approx(state.second).epsilon(1e-9));
+  }
+}
+
+// The out-weight of each state node in its own layer
+StateFlows weightsInLayer(const std::vector<MultilayerIntraLink>& links)
+{
+  StateFlows weights;
+  for (const auto& link : links) {
+    weights[{ link.layer, link.source }] += link.weight;
+    weights[{ link.layer, link.target }] += 0.0;
+  }
+  return weights;
+}
+
+// The flow of De Domenico et al., PRX 5, 011027 (2015), written from its equations: a step within
+// the layer or relaxed to the links of the node in any layer (eq. 2 and 6), and teleportation to
+// the state nodes by their out-weight within their layer (eq. 4), followed by a step that is not one.
+StateFlows relaxedWalk(const std::vector<MultilayerIntraLink>& links, double relaxRate, double teleportation)
+{
+  const auto weights = weightsInLayer(links);
+  std::map<unsigned int, double> weightOfNode;
+  double sumWeight = 0.0;
+  for (const auto& state : weights) {
+    weightOfNode[state.first.second] += state.second;
+    sumWeight += state.second;
+  }
+
+  const auto step = [&](const StateFlows& from, double& unmoved) {
+    StateFlows to;
+    unmoved = 0.0;
+    for (const auto& state : weights) {
+      const double flow = from.at(state.first);
+      to[state.first] += 0.0;
+      if (weightOfNode.at(state.first.second) == 0.0) {
+        unmoved += flow;
+        continue;
+      }
+      const double relaxed = state.second > 0.0 ? relaxRate : 1.0;
+      for (const auto& link : links) {
+        if (link.source != state.first.second)
+          continue;
+        double probability = relaxed * link.weight / weightOfNode.at(link.source);
+        if (link.layer == state.first.first)
+          probability += (1 - relaxed) * link.weight / state.second;
+        to[{ link.layer, link.target }] += flow * probability;
+      }
+    }
+    return to;
+  };
+
+  StateFlows flow;
+  for (const auto& state : weights)
+    flow[state.first] = state.second / sumWeight;
+  double unmoved = 0.0;
+  for (int i = 0; i < 2000; ++i) {
+    auto next = step(flow, unmoved);
+    const double teleported = teleportation * (1 - unmoved) + unmoved;
+    for (auto& state : next)
+      state.second = (1 - teleportation) * state.second + teleported * weights.at(state.first) / sumWeight;
+    flow = std::move(next);
+  }
+  flow = step(flow, unmoved);
+  for (auto& state : flow)
+    state.second /= 1 - unmoved;
+  return flow;
+}
+
+} // namespace
+
+TEST_CASE("Undirected multilayer flow is the share of the link weight, whatever the teleportation [fast][core][flow][multilayer]")
+{
+  // Layers of unlike size and weight
+  const std::vector<MultilayerIntraLink> links {
+    { 1, 1, 2, 10.0 }, { 1, 2, 3, 20.0 }, { 1, 1, 3, 5.0 }, { 1, 3, 4, 1.0 },
+    { 2, 1, 4, 1.0 }, { 2, 4, 5, 0.5 }, { 2, 3, 5, 0.25 }, { 7, 2, 5, 3.0 },
+  };
+  StateFlows expected;
+  double sumWeight = 0.0;
+  for (const auto& link : links) {
+    expected[{ link.layer, link.source }] += link.weight;
+    expected[{ link.layer, link.target }] += link.weight;
+    sumWeight += 2 * link.weight;
+  }
+  for (auto& state : expected)
+    state.second /= sumWeight;
+
+  for (const std::string expansion : { std::string(), expandMultilayerFlags, std::string(" --multilayer-relax-to-self") }) {
+    for (const std::string teleportation : { "0.01", "0.15", "0.6" }) {
+      for (const std::string relaxRate : { "0.15", "0.5", "1" }) {
+        const auto flags = "--flow-model undirected --teleportation-probability " + teleportation + " --multilayer-relax-rate " + relaxRate + expansion;
+        CAPTURE(flags);
+        checkStateFlows(flowsOf(multilayerFlow(flags, links)), expected);
+        checkStateFlows(flowsOf(multilayerFlow(flags + " --recorded-teleportation", links)), expected);
+      }
+    }
+  }
+}
+
+TEST_CASE("Directed multilayer flow is that of the relaxed walk as published [fast][core][flow][multilayer]")
+{
+  for (const std::string expansion : { std::string(), expandMultilayerFlags, std::string(" --multilayer-relax-to-self") }) {
+    for (const double teleportation : { 0.05, 0.15, 0.6 }) {
+      for (const double relaxRate : { 0.15, 0.5, 1.0 }) {
+        const auto flags = "--directed --teleportation-probability " + std::to_string(teleportation) + " --multilayer-relax-rate " + std::to_string(relaxRate) + expansion;
+        CAPTURE(flags);
+        checkStateFlows(flowsOf(multilayerFlow(flags, relaxLayersIntraLinks)), relaxedWalk(relaxLayersIntraLinks, relaxRate, teleportation));
+      }
+    }
+  }
+}
+
 TEST_CASE("Flow on multilayer relax links in factored form is the flow on the expanded links [fast][core][flow][multilayer]")
 {
   for (const std::string model : { "--directed", "--flow-model undirected" }) {
