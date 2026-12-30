@@ -32,7 +32,7 @@ void MemMapEquation::init(const Config& config)
   m_onlyLeafModulesHavePhysicalNodes = config.columnarSearch;
 }
 
-void MemMapEquation::initNetwork(ModuleNode& root)
+void MemMapEquation::initNetwork(InfoNode& root)
 {
   initPhysicalNodes(root);
 }
@@ -88,7 +88,7 @@ namespace {
   }
 
   // The root has the flow of each physical node, for the codelength without modules
-  void addPhysicalNodesOfRoot(ModuleNode& root)
+  void addPhysicalNodesOfRoot(InfoNode& root)
   {
     std::unordered_map<unsigned int, double> flowByPhysicalId;
     for (const InfoNode& node : root.leafNodes())
@@ -99,7 +99,7 @@ namespace {
   }
 
   // Each leaf node is a state of one physical node. Returns the number of physical nodes.
-  unsigned int addPhysicalNodesOfLeafNodes(ModuleNode& root)
+  unsigned int addPhysicalNodesOfLeafNodes(InfoNode& root)
   {
     std::vector<unsigned int> physicalIds;
     for (const InfoNode& node : root.leafNodes())
@@ -112,7 +112,7 @@ namespace {
 
   // The nodes of a sub-network have the numbers of the network that it is a part of. Give them
   // their own, from zero, and return how many there are.
-  unsigned int renumberPhysicalNodes(ModuleNode& root)
+  unsigned int renumberPhysicalNodes(InfoNode& root)
   {
     std::vector<unsigned int> oldIndices;
     for (InfoNode& node : root) {
@@ -129,15 +129,14 @@ namespace {
   // Every module needs them, not only the leaf modules: removeSubModules() makes a module of
   // modules a leaf module, and the codelength of that one reads its physical nodes. The columnar
   // search does not, and it makes a tree in every trial.
-  void addPhysicalNodesOfModules(ModuleNode& root, bool onlyLeafModules)
+  void addPhysicalNodesOfModules(InfoNode& root, bool onlyLeafModules)
   {
-    for (InfoNode& node : root.postOrder()) {
-      if (node.isLeaf() || &node == &root || (onlyLeafModules && !node.isLeafModule()))
+    for (InfoNode& module : root.postOrder()) {
+      if (module.isLeaf() || &module == &root || (onlyLeafModules && !module.isLeafModule()))
         continue;
-      ModuleNode& module = node.asModule();
       std::map<unsigned int, double> flowByIndex;
-      for (const InfoNode& child : module) {
-        child.forEachPhysicalNode([&](const PhysData& physData) { flowByIndex[physData.physNodeIndex] += physData.sumFlowFromM2Node; });
+      for (const InfoNode& node : module) {
+        node.forEachPhysicalNode([&](const PhysData& physData) { flowByIndex[physData.physNodeIndex] += physData.sumFlowFromM2Node; });
       }
       for (const auto& physicalNode : flowByIndex)
         module.addPhysicalNode(physicalNode.first, physicalNode.second);
@@ -146,7 +145,7 @@ namespace {
 
 } // namespace
 
-void MemMapEquation::initPhysicalNodes(ModuleNode& root)
+void MemMapEquation::initPhysicalNodes(InfoNode& root)
 {
   if (root.numPhysicalNodes() == 0)
     addPhysicalNodesOfRoot(root);
@@ -223,7 +222,7 @@ void MemMapEquation::calculateNodeFlow_log_nodeFlow()
   }
 }
 
-double MemMapEquation::calcCodelengthOnModuleOfLeafNodes(const ModuleNode& parent) const
+double MemMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const
 {
   if (parent.numPhysicalNodes() == 0) {
     return Base::calcCodelengthOnModuleOfLeafNodes(parent); // Infomap root node
@@ -357,7 +356,7 @@ void MemMapEquation::updatePhysicalNodes(InfoNode& current, unsigned int oldModu
   });
 }
 
-void MemMapEquation::consolidateModules(std::vector<ModuleNode*>& modules)
+void MemMapEquation::consolidateModules(std::vector<InfoNode*>& modules)
 {
   for (unsigned int i = 0; i < m_numPhysicalNodes; ++i) {
     ModuleToMemNodes& modToMemNodes = m_physToModuleToMemNodes[i];

@@ -108,13 +108,8 @@ public:
   // if the combination is not present.
   unsigned int getMultilayerStateId(unsigned int layerId, unsigned int nodeId) const
   {
-    const auto& map = m_network.layerNodeToStateId();
-    auto layerIt = map.find(layerId);
-    if (layerIt != map.end()) {
-      auto nodeIt = layerIt->second.find(nodeId);
-      if (nodeIt != layerIt->second.end())
-        return nodeIt->second;
-    }
+    if (const auto* stateId = m_network.layerNodes().find(layerId, nodeId))
+      return *stateId;
     throw std::out_of_range("No state id for (layer " + std::to_string(layerId) + ", node " + std::to_string(nodeId) + "); build the multilayer network before requesting it");
   }
 

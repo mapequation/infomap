@@ -363,8 +363,8 @@ TEST_CASE("Entropy correction charges every codebook of a deep tree (repro #1176
 
       // The per-level table reads the node terms; the module-count term belongs to no node.
       double sumOfNodeTerms = im.m_search.tree().calcTreeCodelengthCost(im.numTopModules());
-      for (const infomap::ModuleNode& module : im.root().modules())
-        sumOfNodeTerms += module.codelength;
+      for (const InfoNode& module : im.root().modules())
+        sumOfNodeTerms += module.codelength();
       const double reported = im.codelength();
       const double recomputed = im.m_search.tree().calcCodelengthOnTree(im.root(), true);
       INFO(input.first << " " << input.second << " seed " << seed << ": " << im.numLevels() << " levels, " << im.numTopModules() << " top modules");
@@ -395,13 +395,13 @@ TEST_CASE("Entropy-corrected sub- and super-searches charge their own nodes (rep
   const auto checkPinned = [](PartitionSearch& search, std::vector<unsigned int> modules) {
     search.initPartition(modules);
     double priced = search.tree().calcCodelength(search.tree().root());
-    for (const auto& module : search.tree().root().childModules())
+    for (const auto& module : search.tree().root())
       priced += search.tree().calcCodelength(module);
     INFO(modules.size() << " nodes in " << search.tree().numTopModules() << " modules: tracked=" << search.getCodelength() << " priced=" << priced);
     checkApproxCodelength(search.getCodelength(), priced);
   };
 
-  infomap::ModuleNode& triangle = im.root().firstChild()->asModule();
+  InfoNode& triangle = *im.root().firstChild();
   REQUIRE(triangle.childDegree() == 3);
   const auto subSearch = im.m_search.makeSubSearch();
   subSearch->initNetwork(triangle);
@@ -1094,12 +1094,12 @@ TEST_CASE("Bipartite input renormalises the teleport weights of the coded nodes 
 // sub-search kept 0.667 bits for a tree that priced to 0 (#1290).
 TEST_CASE("A module without flow prices the entry of its children as the search does (#1290) [fast][core][mapeq]")
 {
-  infomap::ModuleNode module;
+  InfoNode module;
   std::vector<InfoNode*> subModules;
   for (int i = 0; i < 2; ++i) {
     FlowData data;
     data.enterFlow = 1.0 / 3;
-    auto* subModule = new infomap::ModuleNode(data);
+    auto* subModule = new InfoNode(data);
     subModule->addChild(infomap::NodePtr(new InfoNode()));
     module.addChild(infomap::NodePtr(subModule));
     subModules.push_back(subModule);

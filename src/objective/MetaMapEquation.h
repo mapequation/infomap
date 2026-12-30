@@ -50,11 +50,11 @@ public:
 
   void init(const Config& config) override;
 
-  void initLeafNodes(ModuleNode& root, const StateNetwork& network) override;
+  void initLeafNodes(InfoNode& root, const StateNetwork& network) override;
 
-  void initTree(ModuleNode& root) override;
+  void initTree(InfoNode& root) override;
 
-  void initNetwork(ModuleNode& root) override;
+  void initNetwork(InfoNode& root) override;
 
   void initPartition(std::vector<InfoNode*>& nodes, std::vector<ModuleFlowData>& moduleFlowData) override;
 
@@ -78,15 +78,15 @@ public:
                                     std::vector<ModuleFlowData>& moduleFlowData,
                                     std::vector<unsigned int>& moduleMembers) override;
 
-  void consolidateModules(std::vector<ModuleNode*>& modules) override;
+  void consolidateModules(std::vector<InfoNode*>& modules) override;
 
 private:
-  double calcCodelengthOnModuleOfLeafNodes(const ModuleNode& parent) const override;
+  double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const override;
 
   // Add the meta data of the node, on its first dimension, or of the nodes in it
   void addMetaDataOf(const InfoNode& node, MetaCollection& collection) const;
 
-  void initMetaNodes(ModuleNode& root);
+  void initMetaNodes(InfoNode& root);
 
   void initPartitionOfMetaNodes(std::vector<InfoNode*>& nodes);
 

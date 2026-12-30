@@ -81,7 +81,7 @@ public:
                                     std::vector<ModuleFlowData>& moduleFlowData,
                                     std::vector<unsigned int>& moduleMembers) override;
 
-  void consolidateModules(std::vector<ModuleNode*>& modules) override;
+  void consolidateModules(std::vector<InfoNode*>& modules) override;
 
   bool hasParameters() const override { return true; }
 
@@ -104,8 +104,8 @@ public:
   bool supportsParallelMoves() const override { return true; }
 
 private:
-  double calcCodelengthOnModuleOfLeafNodes(const ModuleNode& parent) const override;
-  double calcCodelengthOnModuleOfModules(const ModuleNode& parent) const override;
+  double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const override;
+  double calcCodelengthOnModuleOfModules(const InfoNode& parent) const override;
 
   static int getDeltaNumModulesIfMoving(unsigned int oldModule, unsigned int newModule, std::vector<unsigned int>& moduleMembers);
 

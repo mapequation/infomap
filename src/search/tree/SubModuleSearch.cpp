@@ -30,7 +30,7 @@ namespace {
   // The index of each child of the modules, module by module. The children of a module are
   // a linked list through memory, so the processor waits for one before it can ask for the
   // next. Following the lists of several modules in turn has it wait for them together.
-  void listChildIndices(const std::vector<ModuleNode*>& modules, std::vector<unsigned int>& indices)
+  void listChildIndices(const std::vector<InfoNode*>& modules, std::vector<unsigned int>& indices)
   {
     struct Lane {
       const InfoNode* node;
@@ -43,7 +43,7 @@ namespace {
     auto nextModule = modules.cbegin();
     const auto startModule = [&](Lane& lane) {
       while (nextModule != modules.cend()) {
-        const ModuleNode& module = **nextModule++;
+        const InfoNode& module = **nextModule++;
         lane = { module.firstChild(), nextPlace };
         nextPlace += module.childDegree();
         if (lane.node != nullptr) {
@@ -76,9 +76,9 @@ SubModuleSearch::SubModuleSearch(PartitionSearch& search) : m_search(search), m_
 
 void SubModuleSearch::searchTopModules()
 {
-  std::vector<ModuleNode*> modules;
+  std::vector<InfoNode*> modules;
   modules.reserve(m_tree.numTopModules());
-  for (ModuleNode& module : m_tree.root().childModules())
+  for (InfoNode& module : m_tree.root())
     modules.push_back(&module);
 
   Found searched = listModules(modules);
@@ -96,12 +96,12 @@ void SubModuleSearch::searchTopModules()
   m_found = std::move(searched);
 }
 
-SubModuleSearch::Found SubModuleSearch::listModules(const std::vector<ModuleNode*>& modules) const
+SubModuleSearch::Found SubModuleSearch::listModules(const std::vector<InfoNode*>& modules) const
 {
   Found searched;
   searched.modules.reserve(modules.size());
   unsigned int numLeaves = 0;
-  for (const ModuleNode* module : modules) {
+  for (const InfoNode* module : modules) {
     searched.modules.push_back({ numLeaves, module->childDegree(), 1, module->data });
     numLeaves += module->childDegree();
   }
@@ -113,7 +113,7 @@ SubModuleSearch::Found SubModuleSearch::listModules(const std::vector<ModuleNode
   return searched;
 }
 
-void SubModuleSearch::searchInParallel(const std::vector<ModuleNode*>& modules, const std::vector<unsigned int>& toSearch, Found& searched) const
+void SubModuleSearch::searchInParallel(const std::vector<InfoNode*>& modules, const std::vector<unsigned int>& toSearch, Found& searched) const
 {
   // A search takes its random numbers from the seed of the run, so what it finds does not depend
   // on the order. No exception may leave the parallel region: the first is thrown after it.
@@ -152,10 +152,10 @@ bool SubModuleSearch::hasIdleThreads() const
 }
 
 // Does nothing but spawn, as test/tsan.supp hides what ThreadSanitizer reports in here
-void SubModuleSearch::spawnSearches(const std::vector<ModuleNode*>& modules, const std::vector<unsigned int>& toSearch, Found& searched, std::vector<std::exception_ptr>& errors) const
+void SubModuleSearch::spawnSearches(const std::vector<InfoNode*>& modules, const std::vector<unsigned int>& toSearch, Found& searched, std::vector<std::exception_ptr>& errors) const
 {
   for (const unsigned int moduleIndex : toSearch) {
-    ModuleNode* module = modules[moduleIndex];
+    InfoNode* module = modules[moduleIndex];
     Module* found = &searched.modules[moduleIndex];
     std::exception_ptr* error = &errors[moduleIndex];
 #ifdef _OPENMP
@@ -171,7 +171,7 @@ void SubModuleSearch::spawnSearches(const std::vector<ModuleNode*>& modules, con
 #endif
 }
 
-void SubModuleSearch::searchModule(ModuleNode& module, Module& found, Found& searched, std::exception_ptr& error) const noexcept
+void SubModuleSearch::searchModule(InfoNode& module, Module& found, Found& searched, std::exception_ptr& error) const noexcept
 {
   try {
     if (m_search.isInterruptRequested())
@@ -212,7 +212,7 @@ std::vector<unsigned int> SubModuleSearch::Found::subModuleOfEachLeaf() const
   return subModuleOfLeaf;
 }
 
-std::vector<unsigned int> SubModuleSearch::reuseSubModules(const std::vector<ModuleNode*>& modules, Found& searched)
+std::vector<unsigned int> SubModuleSearch::reuseSubModules(const std::vector<InfoNode*>& modules, Found& searched)
 {
   const auto last = std::move(m_found);
   m_found = {};
@@ -261,7 +261,7 @@ std::vector<unsigned int> SubModuleSearch::reuseSubModules(const std::vector<Mod
   return toSearch;
 }
 
-unsigned int SubModuleSearch::findSubModules(ModuleNode& module, unsigned int* subModules) const
+unsigned int SubModuleSearch::findSubModules(InfoNode& module, unsigned int* subModules) const
 {
   const auto search = m_search.makeCoarseTuneSearch(module);
   search->initNetwork(module);

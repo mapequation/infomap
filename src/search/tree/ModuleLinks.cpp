@@ -110,7 +110,7 @@ void ModuleLinks::sumLinksOnDemand(const std::vector<InfoNode*>& nodes, const Pa
   }
 }
 
-void ModuleLinks::addTo(const std::vector<ModuleNode*>& modules, const std::vector<unsigned int>& numbers)
+void ModuleLinks::addTo(const std::vector<InfoNode*>& modules, const std::vector<unsigned int>& numbers)
 {
   // The degrees are known, so the edges are written without reading the modules at the other end
   std::vector<InfoEdge*> nextInEdge(m_numModules, nullptr);

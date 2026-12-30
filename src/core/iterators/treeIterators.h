@@ -79,37 +79,6 @@ public:
 };
 
 /**
- * Iterator over the children of a module of modules
- */
-template <typename NodePointerType>
-class ChildModuleIterator : public NodeIteratorBase<NodePointerType> {
-  using Base = NodeIteratorBase<NodePointerType>;
-  using Base::m_current;
-  using Base::m_root;
-
-public:
-  using iterator_category = std::forward_iterator_tag;
-
-  ChildModuleIterator() = default;
-
-  ChildModuleIterator(NodePointerType parent) : Base(parent, parent->isLeaf() ? nullptr : &parent->firstChild()->asModule()) {}
-
-  ChildModuleIterator& operator++()
-  {
-    const auto sibling = m_current->next();
-    m_current = sibling != nullptr && sibling->parent() == m_root ? &sibling->asModule() : nullptr;
-    return *this;
-  }
-
-  ChildModuleIterator operator++(int)
-  {
-    ChildModuleIterator copy(*this);
-    ++(*this);
-    return copy;
-  }
-};
-
-/**
  * Pre processing depth first iterator over the modules, the root with them. It does not read the
  * leaf nodes, which are most of a tree. A module has either modules or leaf nodes as children.
  */
@@ -133,7 +102,7 @@ public:
   ModuleIterator& operator++()
   {
     if (!m_current->isLeafModule()) {
-      m_current = &m_current->firstChild()->asModule();
+      m_current = m_current->firstChild();
       ++m_depth;
       return *this;
     }
@@ -141,7 +110,7 @@ public:
       m_current = m_current->parent();
       --m_depth;
     }
-    m_current = m_current == m_root ? nullptr : &m_current->next()->asModule();
+    m_current = m_current == m_root ? nullptr : m_current->next();
     return *this;
   }
 

@@ -25,7 +25,7 @@ namespace {
   // a sibling somewhere further up, so a module that is its parent's only child
   // can only be left if that parent can be left. The root can never be left, so a
   // chain of only-children below the root has no exit codeword anywhere along it.
-  bool hasExitCodeword(const ModuleNode& module)
+  bool hasExitCodeword(const InfoNode& module)
   {
     for (const InfoNode* node = &module; node->parent() != nullptr; node = node->parent()) {
       if (node->parent()->childDegree() > 1)
@@ -38,7 +38,7 @@ namespace {
   // plus an exit codeword, minus one for the codebook's own normalisation. The root
   // owns the index codebook, which has no exit codeword, and neither does any module
   // that cannot be left (see hasExitCodeword).
-  double calcCodebookFreeParameters(const ModuleNode& parent)
+  double calcCodebookFreeParameters(const InfoNode& parent)
   {
     const double numCodewords = static_cast<double>(parent.childDegree()) + (hasExitCodeword(parent) ? 1.0 : 0.0);
     return std::max(numCodewords - 1, 0.0);
@@ -185,7 +185,7 @@ double BiasedMapEquation::calcTreeCodelengthCost(unsigned int numTopModules) con
   return calcNumModuleCost(numTopModules);
 }
 
-double BiasedMapEquation::calcCodelengthOnModuleOfModules(const ModuleNode& parent) const
+double BiasedMapEquation::calcCodelengthOnModuleOfModules(const InfoNode& parent) const
 {
   double L = Base::calcCodelengthOnModuleOfModules(parent);
   if (!m_parameters.useEntropyBiasCorrection)
@@ -202,7 +202,7 @@ double BiasedMapEquation::calcCodelengthOnModuleOfModules(const ModuleNode& pare
   return L + bitsPerFreeParameter() * calcCodebookFreeParameters(parent);
 }
 
-double BiasedMapEquation::calcCodelengthOnModuleOfLeafNodes(const ModuleNode& parent) const
+double BiasedMapEquation::calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const
 {
   double L = Base::calcCodelengthOnModuleOfLeafNodes(parent);
   if (!m_parameters.useEntropyBiasCorrection)
@@ -278,7 +278,7 @@ void BiasedMapEquation::updateCodelengthOnMovingNode(InfoNode& current,
   setNumModules(numModulesAfterMove(deltaNumModules));
 }
 
-void BiasedMapEquation::consolidateModules(std::vector<ModuleNode*>& modules)
+void BiasedMapEquation::consolidateModules(std::vector<InfoNode*>& modules)
 {
   const auto numEmpty = std::count(modules.begin(), modules.end(), nullptr);
   currentNumModules = static_cast<unsigned int>(modules.size()) - static_cast<unsigned int>(numEmpty);

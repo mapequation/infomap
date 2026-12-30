@@ -70,15 +70,12 @@ namespace {
 
   // Looks up the state node of a physical node in a layer, and says whether the network
   // has it. The state ids of a multilayer file can differ from those of the network.
-  bool findStateId(const ClusterMap::LayerNodeToStateId& layerNodeToStateId, unsigned int layerId, unsigned int nodeId, unsigned int& stateId)
+  bool findStateId(const LayerNodes& layerNodes, unsigned int layerId, unsigned int nodeId, unsigned int& stateId)
   {
-    const auto layer = layerNodeToStateId.find(layerId);
-    if (layer == layerNodeToStateId.end())
+    const unsigned int* found = layerNodes.find(layerId, nodeId);
+    if (found == nullptr)
       return false;
-    const auto node = layer->second.find(nodeId);
-    if (node == layer->second.end())
-      return false;
-    stateId = node->second;
+    stateId = *found;
     return true;
   }
 
@@ -104,7 +101,7 @@ namespace {
 
 } // namespace
 
-void ClusterMap::readClusterData(const std::string& filename, const LayerNodeToStateId* layerNodeToStateId)
+void ClusterMap::readClusterData(const std::string& filename, const LayerNodes* layerNodes)
 {
   m_partition.clear();
   m_treePaths.clear();
@@ -120,9 +117,9 @@ void ClusterMap::readClusterData(const std::string& filename, const LayerNodeToS
     m_format = formatOf(filename);
     InputFile file(filename);
     if (m_format == Format::Tree)
-      readTree(file, layerNodeToStateId);
+      readTree(file, layerNodes);
     else
-      readClu(file, layerNodeToStateId);
+      readClu(file, layerNodes);
     m_identity = file.identity();
   } catch (const InfomapError&) {
     throw;
@@ -178,9 +175,9 @@ namespace {
 
 } // namespace
 
-void ClusterMap::readTree(InputFile& file, const LayerNodeToStateId* layerNodeToStateId)
+void ClusterMap::readTree(InputFile& file, const LayerNodes* layerNodes)
 {
-  const bool isMultilayer = layerNodeToStateId != nullptr;
+  const bool isMultilayer = layerNodes != nullptr;
   std::unordered_set<unsigned int> seenStateIds;
   auto idType = TreeLeafIdType::physical; // The same in every row
   bool haveRow = false;
@@ -197,7 +194,7 @@ void ClusterMap::readTree(InputFile& file, const LayerNodeToStateId* layerNodeTo
     haveRow = true;
 
     if (row.idType == TreeLeafIdType::state) {
-      if (isMultilayer && !findStateId(*layerNodeToStateId, row.layerId, row.nodeId, row.id))
+      if (isMultilayer && !findStateId(*layerNodes, row.layerId, row.nodeId, row.id))
         continue; // The network has no such node
 
       // A repeated state id would put the same leaf into two modules. Physical ids repeat by
@@ -216,9 +213,9 @@ void ClusterMap::readTree(InputFile& file, const LayerNodeToStateId* layerNodeTo
   }
 }
 
-void ClusterMap::readClu(InputFile& file, const LayerNodeToStateId* layerNodeToStateId)
+void ClusterMap::readClu(InputFile& file, const LayerNodes* layerNodes)
 {
-  auto isMultilayer = layerNodeToStateId != nullptr;
+  auto isMultilayer = layerNodes != nullptr;
 
   Console::detail(1, "reading initial partition from '{}'", file.path());
   input::RowReader rows(file.stream(), input::RowReader::Headings::skip);
@@ -252,7 +249,7 @@ void ClusterMap::readClu(InputFile& file, const LayerNodeToStateId* layerNodeToS
       if (!readOptionalId(line, position, layerId, "layer id"))
         throw std::runtime_error(fmt::format(FMT_STRING("Couldn't parse layer id from line '{}'"), line));
 
-      if (!findStateId(*layerNodeToStateId, layerId, nodeId, stateId))
+      if (!findStateId(*layerNodes, layerId, nodeId, stateId))
         continue; // the network has no such node
     }
 

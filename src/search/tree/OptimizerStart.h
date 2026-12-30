@@ -80,7 +80,7 @@ void OptimizerFor<Objective>::initNodes()
   const auto& network = m_search.activeNetwork();
   m_nodes.module.resize(network.size());
   m_nodes.dirty.assign(network.size(), 1);
-  m_nodes.areSideBySide = !network.empty() && !network[0]->isModule();
+  m_nodes.areSideBySide = !network.empty();
   for (std::size_t i = 0; i < network.size(); ++i) {
     m_nodes.module[i] = network[i]->index;
     m_nodes.areSideBySide = m_nodes.areSideBySide && network[i] == network[0] + i;

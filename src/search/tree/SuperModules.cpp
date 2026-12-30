@@ -50,14 +50,14 @@ SuperModules searchSuperModules(PartitionSearch& search, bool onlyLinkedModules,
   found.numSuperModules = superSearch->tree().numTopModules();
   // The modules left out each stay alone, numbered after the super modules found
   auto searchedModule = superSearch->tree().leafNodes().cbegin();
-  for (const ModuleNode& module : tree.root().childModules()) {
+  for (const InfoNode& module : tree.root()) {
     if (leaveOutUnlinked && module.degree() == 0)
       found.superModules.push_back(found.numSuperModules++);
     else
       found.superModules.push_back((*searchedModule++)->index);
   }
-  for (const ModuleNode& superModule : superSearch->tree().root().childModules())
-    found.superModuleCodelengths[superModule.index] = superModule.codelength;
+  for (const InfoNode& superModule : superSearch->tree().root())
+    found.superModuleCodelengths[superModule.index] = superModule.codelength();
   return found;
 }
 

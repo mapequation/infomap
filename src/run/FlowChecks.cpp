@@ -133,11 +133,11 @@ void checkFlow(double sumNodeFlow, const std::vector<InfoNode*>& leafNodes, cons
 // A module's enter and exit flow are not the sums of its leaves'. The optimizer maintains them
 // move by move and takes out the teleportation internal to the module, which can take out too
 // much even when the flow of every leaf is sound.
-void checkNoNegativeModuleFlow(ModuleNode& root, double rateScale)
+void checkNoNegativeModuleFlow(InfoNode& root, double rateScale)
 {
   const auto modules = root.modules();
   for (auto it = modules.begin(); it != modules.end(); ++it) {
-    const ModuleNode& module = *it;
+    const InfoNode& module = *it;
     const char* quantity = negativeFlowQuantity(module.data, rateScale);
     if (quantity == nullptr)
       continue;

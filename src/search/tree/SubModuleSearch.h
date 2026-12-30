@@ -18,7 +18,6 @@
 namespace infomap {
 
 class InfoNode;
-class ModuleNode;
 class PartitionSearch;
 class PartitionTree;
 
@@ -64,19 +63,19 @@ private:
   };
 
   // The leaf nodes of the modules, before any sub-module is found
-  Found listModules(const std::vector<ModuleNode*>& modules) const;
+  Found listModules(const std::vector<InfoNode*>& modules) const;
 
   // Search the modules in the places given, each by one thread
-  void searchInParallel(const std::vector<ModuleNode*>& modules, const std::vector<unsigned int>& toSearch, Found& searched) const;
+  void searchInParallel(const std::vector<InfoNode*>& modules, const std::vector<unsigned int>& toSearch, Found& searched) const;
 
   // Whether this search is a large part of a recursive search that other threads take part in
   bool hasIdleThreads() const;
 
   // Search each of the modules in a task, and wait for them
-  void spawnSearches(const std::vector<ModuleNode*>& modules, const std::vector<unsigned int>& toSearch, Found& searched, std::vector<std::exception_ptr>& errors) const;
+  void spawnSearches(const std::vector<InfoNode*>& modules, const std::vector<unsigned int>& toSearch, Found& searched, std::vector<std::exception_ptr>& errors) const;
 
   // Search within one module, with any exception kept as the error
-  void searchModule(ModuleNode& module, Module& found, Found& searched, std::exception_ptr& error) const noexcept;
+  void searchModule(InfoNode& module, Module& found, Found& searched, std::exception_ptr& error) const noexcept;
 
   void prefetchLeafNodes(const unsigned int* leaves, unsigned int numLeaves) const;
 
@@ -84,14 +83,14 @@ private:
    * Fill in the sub-modules of the modules that the last search had as they are now.
    * @return the places of the modules left to search
    */
-  std::vector<unsigned int> reuseSubModules(const std::vector<ModuleNode*>& modules, Found& searched);
+  std::vector<unsigned int> reuseSubModules(const std::vector<InfoNode*>& modules, Found& searched);
 
   /**
    * Partition a module on its own and write the sub-module found for each of its children,
    * from zero, in their order.
    * @return the number of sub-modules
    */
-  unsigned int findSubModules(ModuleNode& module, unsigned int* subModules) const;
+  unsigned int findSubModules(InfoNode& module, unsigned int* subModules) const;
 
   PartitionSearch& m_search;
   PartitionTree& m_tree;

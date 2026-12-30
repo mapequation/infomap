@@ -89,8 +89,8 @@ void VirtualLeafEdges::countEdges()
     // of u's physical node that relax
     unsigned int inDegree = 0;
     unsigned int layerInDegree = 0;
-    for (const auto e : rowPositions(links.inOffsets, s)) {
-      const unsigned int u = links.inSources[e];
+    for (const auto e : rowPositions(links.offsetsTo(), s)) {
+      const unsigned int u = links.sourcesTo()[e];
       const unsigned int group = links.groupOfNode[u];
       inDegree += m_relaxOffsets[group + 1] - m_relaxOffsets[group];
       if (links.hasLinks(u)) {
@@ -117,45 +117,53 @@ void VirtualLeafEdges::sortLinksBySource()
   std::vector<double> flows(sources.size());
 
   const unsigned int numNodes = m_links->numNodes();
-  unsigned int maxLinks = 0;
-  m_orderOffsets.reserve(std::size_t { numNodes } + 1);
-  m_orderOffsets.push_back(0);
+  m_orderOffsets.reserve(numNodes);
+  // Count first, so that the lists take no more memory than they need
+  std::size_t num8 = 0;
+  std::size_t num16 = 0;
+  std::size_t num32 = 0;
   for (unsigned int t = 0; t < numNodes; ++t) {
     const unsigned int numLinks = gatherLinksTo(t, sources.data(), flows.data());
-    maxLinks = std::max(maxLinks, numLinks);
-    m_orderOffsets.push_back(m_orderOffsets.back() + numLinks);
+    std::size_t& num = fitsIn<std::uint8_t>(numLinks) ? num8 : fitsIn<std::uint16_t>(numLinks) ? num16
+                                                                                               : num32;
+    m_orderOffsets.push_back(num);
+    num += numLinks;
   }
+  m_order8.reserve(num8);
+  m_order16.reserve(num16);
+  m_order32.reserve(num32);
 
-  const auto fill = [&](auto& order) {
-    using Position = typename std::remove_reference<decltype(order)>::type::value_type;
-    order.reserve(m_orderOffsets.back());
-    std::vector<std::uint64_t> keys; // The source in the high half, and the place in the low
-    for (unsigned int t = 0; t < numNodes; ++t) {
-      const unsigned int numLinks = gatherLinksTo(t, sources.data(), flows.data());
-      keys.resize(numLinks);
-      for (unsigned int i = 0; i < numLinks; ++i)
-        keys[i] = (std::uint64_t { sources[i] } << 32) | i;
-      // The state nodes of different physical nodes are different, so no source repeats
-      std::sort(keys.begin(), keys.end());
+  std::vector<std::uint64_t> keys; // The source in the high half, and the place in the low
+  for (unsigned int t = 0; t < numNodes; ++t) {
+    const unsigned int numLinks = gatherLinksTo(t, sources.data(), flows.data());
+    keys.resize(numLinks);
+    for (unsigned int i = 0; i < numLinks; ++i)
+      keys[i] = (std::uint64_t { sources[i] } << 32) | i;
+    // The state nodes of different physical nodes are different, so no source repeats
+    std::sort(keys.begin(), keys.end());
+    const auto fill = [&](auto& order) {
+      using Position = typename std::remove_reference<decltype(order)>::type::value_type;
       for (const auto key : keys)
         order.push_back(static_cast<Position>(key & 0xffffffffU));
-    }
-  };
-  if (maxLinks <= std::numeric_limits<std::uint8_t>::max())
-    fill(m_order8);
-  else if (maxLinks <= std::numeric_limits<std::uint16_t>::max())
-    fill(m_order16);
-  else
-    fill(m_order32);
+    };
+    if (fitsIn<std::uint8_t>(numLinks))
+      fill(m_order8);
+    else if (fitsIn<std::uint16_t>(numLinks))
+      fill(m_order16);
+    else
+      fill(m_order32);
+  }
 }
 
 unsigned int VirtualLeafEdges::gatherLinksTo(unsigned int t, unsigned int* sources, double* flows) const noexcept
 {
   const ImplicitLinks& links = *m_links;
+  const auto& sourcesTo = links.sourcesTo();
+  const auto& weightsTo = links.weightsTo();
   unsigned int numLinks = 0;
-  for (const auto e : rowPositions(links.inOffsets, t)) {
-    const unsigned int u = links.inSources[e];
-    const double weight = links.inWeights[e];
+  for (const auto e : rowPositions(links.offsetsTo(), t)) {
+    const unsigned int u = sourcesTo[e];
+    const double weight = weightsTo[e];
     const NodeScale& source = m_nodeScale[u];
     // Written in any case and kept by the count, for a loop without a branch on the data
     sources[numLinks] = u;
@@ -232,27 +240,26 @@ EdgeRange VirtualLeafEdges::inEdges(const InfoNode& node, Scratch& scratch, Scop
     // The links to the node from its own layer are the intra-layer links to it
     const ImplicitLinks& links = *m_links;
     const double flowScale = m_flowScale;
-    for (const auto e : rowPositions(links.inOffsets, t)) {
-      const unsigned int u = links.inSources[e];
+    for (const auto e : rowPositions(links.offsetsTo(), t)) {
+      const unsigned int u = links.sourcesTo()[e];
       const NodeScale& source = m_nodeScale[u];
-      *edge = { u, source.ownFlow * links.inWeights[e] * flowScale };
+      *edge = { u, source.ownFlow * links.weightsTo()[e] * flowScale };
       edge += source.hasLinks && u != t;
     }
     return wrap(scratch, edge, numEdges);
   }
 
-  const std::size_t numLinks = m_orderOffsets[t + 1] - m_orderOffsets[t];
-  if (scratch.sources.size() < numLinks + 1) {
-    scratch.sources.resize(std::max(numLinks + 1, 2 * scratch.sources.size()));
+  // With room for a link from the node to itself, and for the one more that is written
+  const std::size_t numWritten = std::size_t { m_inDegree[t] } + 2;
+  if (scratch.sources.size() < numWritten) {
+    scratch.sources.resize(std::max(numWritten, 2 * scratch.sources.size()));
     scratch.flows.resize(scratch.sources.size());
   }
   const unsigned int found = gatherLinksTo(t, scratch.sources.data(), scratch.flows.data());
-  if (found != numLinks)
-    throw std::logic_error("The links to a leaf node do not match the order kept for them");
   const std::size_t first = m_orderOffsets[t];
-  if (!m_order8.empty()) {
+  if (fitsIn<std::uint8_t>(found)) {
     edge = writeBySource(m_order8.data() + first, found, t, scratch, edge);
-  } else if (!m_order16.empty()) {
+  } else if (fitsIn<std::uint16_t>(found)) {
     edge = writeBySource(m_order16.data() + first, found, t, scratch, edge);
   } else {
     edge = writeBySource(m_order32.data() + first, found, t, scratch, edge);

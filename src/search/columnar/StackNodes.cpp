@@ -50,7 +50,7 @@ ModulePaths modulePathsOf(const std::vector<InfoNode*>& leafNodes)
   std::vector<int> fromLowest;
   for (const InfoNode* leaf : leafNodes) {
     fromLowest.clear();
-    for (const ModuleNode* module = leaf->parent(); isInModule(module); module = module->parent())
+    for (const InfoNode* module = leaf->parent(); isInModule(module); module = module->parent())
       fromLowest.push_back(idOf.emplace(module, static_cast<int>(idOf.size())).first->second);
     paths.emplace_back(fromLowest.rbegin(), fromLowest.rend());
   }
@@ -96,17 +96,17 @@ NodePaths nodePathsOf(const ColumnarStack& stack, const LevelDissolution& dissol
   });
 }
 
-std::vector<std::vector<ModuleNode*>> nodesOfStack(const ColumnarStack& stack, const std::vector<InfoNode*>& leafNodes, const std::vector<int>& numAdded)
+std::vector<std::vector<InfoNode*>> nodesOfStack(const ColumnarStack& stack, const std::vector<InfoNode*>& leafNodes, const std::vector<int>& numAdded)
 {
   if (!stack.hasModules() || leafNodes.empty())
     return {};
   const int top = stack.topLevel();
-  std::vector<std::vector<ModuleNode*>> nodes(static_cast<std::size_t>(top) + 1);
+  std::vector<std::vector<InfoNode*>> nodes(static_cast<std::size_t>(top) + 1);
   for (int level = 1; level <= top; ++level)
     nodes[static_cast<std::size_t>(level)].assign(static_cast<std::size_t>(stack.size(level)), nullptr);
 
   for (std::size_t leaf = 0; leaf < leafNodes.size(); ++leaf) {
-    ModuleNode* node = leafNodes[leaf]->parent();
+    InfoNode* node = leafNodes[leaf]->parent();
     const bool isInRoot = !isInModule(node);
     // The modules that were added are right above the lowest one
     const int lastAdded = numAdded.empty() ? 0 : 1 + numAdded[leaf];
@@ -116,7 +116,7 @@ std::vector<std::vector<ModuleNode*>> nodesOfStack(const ColumnarStack& stack, c
       const bool isAdded = level <= lastAdded && (level > 1 || isInRoot);
       if (isAdded)
         continue;
-      ModuleNode*& nodeOfModule = nodes[static_cast<std::size_t>(level)][static_cast<std::size_t>(unit)];
+      InfoNode*& nodeOfModule = nodes[static_cast<std::size_t>(level)][static_cast<std::size_t>(unit)];
       if (!isInModule(node) || (nodeOfModule != nullptr && nodeOfModule != node))
         return {};
       nodeOfModule = node;
