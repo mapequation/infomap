@@ -198,7 +198,7 @@ namespace flow {
       const unsigned int t = link.target;
       double sumIntra = 0.0;
       for (const auto l : outLinks[t]) {
-        if (physId[data.flowLinks[l].target] != physId[t]) {
+        if (!connectsLayers(data.flowLinks[l], physId)) {
           sumIntra += data.flowLinks[l].flow;
         }
       }
@@ -207,7 +207,7 @@ namespace flow {
       }
       const double f = link.flow;
       for (const auto l : outLinks[t]) {
-        if (physId[data.flowLinks[l].target] != physId[t]) {
+        if (!connectsLayers(data.flowLinks[l], physId)) {
           delta[l] += f * data.flowLinks[l].flow / sumIntra;
         }
       }
