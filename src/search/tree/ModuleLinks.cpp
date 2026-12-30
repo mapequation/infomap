@@ -26,19 +26,19 @@ namespace {
   }
 } // namespace
 
-void ModuleLinks::read(const std::vector<InfoNode*>& nodes, const PartitionTree& tree, const DenseNodes& dense, bool undirected)
+void ModuleLinks::read(const std::vector<InfoNode*>& nodes, const PartitionTree& tree, const std::vector<unsigned int>& moduleOfNode, bool undirected)
 {
   PartitionTree::EdgeScratch edgeScratch;
   const auto forEachLink = [&](auto use) {
     for (InfoNode* node : nodes) {
       for (const auto& e : tree.outEdges(*node, edgeScratch)) {
         unsigned int source = node->index;
-        unsigned int target = dense.moduleOf(*e.neighbour);
+        unsigned int target = moduleOfNode[e.neighbour];
         if (source == target)
           continue;
         if (undirected && source > target)
           std::swap(source, target);
-        use(source, target, e.flow);
+        use(source, target, e.flow());
       }
     }
   };
@@ -73,7 +73,7 @@ void ModuleLinks::sum()
   m_start[m_numModules] = numLinks;
 }
 
-void ModuleLinks::sumLinksOnDemand(const std::vector<InfoNode*>& nodes, const PartitionTree& tree)
+void ModuleLinks::sumLinksOnDemand(const std::vector<InfoNode*>& nodes, const PartitionTree& tree, const std::vector<unsigned int>& moduleOfNode)
 {
   // Sort the nodes by module, by counting them first
   std::vector<unsigned int> nodeStart(m_numModules + 1, 0);
@@ -96,8 +96,9 @@ void ModuleLinks::sumLinksOnDemand(const std::vector<InfoNode*>& nodes, const Pa
     links.startRound();
     for (InfoNode* node : rowOf(nodesByModule, nodeStart, source)) {
       for (const auto& e : tree.outEdges(*node, edgeScratch)) {
-        if (e.neighbour->index != source)
-          links.add(e.neighbour->index, { e.neighbour->index, e.flow });
+        const unsigned int target = moduleOfNode[e.neighbour];
+        if (target != source)
+          links.add(target, { target, e.flow() });
       }
     }
     std::sort(links.begin(), links.end());
@@ -109,13 +110,14 @@ void ModuleLinks::sumLinksOnDemand(const std::vector<InfoNode*>& nodes, const Pa
   }
 }
 
-void ModuleLinks::addTo(const std::vector<InfoNode*>& modules)
+void ModuleLinks::addTo(const std::vector<InfoNode*>& modules, const std::vector<unsigned int>& numbers)
 {
   // The degrees are known, so the edges are written without reading the modules at the other end
   std::vector<InfoEdge*> nextInEdge(m_numModules, nullptr);
   for (unsigned int m = 0; m < m_numModules; ++m) {
     if (modules[m] == nullptr)
       continue;
+    modules[m]->number = numbers[m];
     modules[m]->makeEdges(m_start[m + 1] - m_start[m], m_inDegree[m]);
     nextInEdge[m] = modules[m]->inEdges().begin();
   }
@@ -125,8 +127,8 @@ void ModuleLinks::addTo(const std::vector<InfoNode*>& modules)
     InfoEdge* outEdge = modules[m]->outEdges().begin();
     for (const auto k : rowPositions(m_start, m)) {
       const Link link = m_isQueued ? m_queue.pop() : m_links[k];
-      *outEdge++ = { modules[link.target], link.flow };
-      *nextInEdge[link.target]++ = { modules[m], link.flow };
+      *outEdge++ = { numbers[link.target], link.flow };
+      *nextInEdge[link.target]++ = { numbers[m], link.flow };
     }
   }
 }

@@ -61,11 +61,15 @@ struct LogCapture {
 
 std::multiset<InternalEdge> internalEdgesForModule(infomap::InfoNode& module)
 {
+  std::map<unsigned int, unsigned int> stateIds; // By the number of the node
+  for (const auto& node : module)
+    stateIds[node.number] = node.stateId;
   std::multiset<InternalEdge> edges;
   for (auto& node : module) {
     for (const auto& edge : node.outEdges()) {
-      if (edge.neighbour->parent() == &module) {
-        edges.emplace(node.stateId, edge.neighbour->stateId, edge.flow);
+      const auto neighbour = stateIds.find(edge.neighbour);
+      if (neighbour != stateIds.end()) {
+        edges.insert(InternalEdge { node.stateId, neighbour->second, edge.flow() });
       }
     }
   }

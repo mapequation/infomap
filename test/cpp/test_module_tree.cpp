@@ -19,8 +19,8 @@ void addRing(ModuleTree& tree)
   tree.reserveLeafEdges({ 1, 1, 1, 1 }, { 1, 1, 1, 1 });
   const auto& leafs = tree.leafNodes();
   for (unsigned int i = 0; i < 4; ++i) {
-    *leafs[i]->outEdges().begin() = { leafs[(i + 1) % 4], 0.25 };
-    *leafs[(i + 1) % 4]->inEdges().begin() = { leafs[i], 0.25 };
+    *leafs[i]->outEdges().begin() = { (i + 1) % 4, 0.25 };
+    *leafs[(i + 1) % 4]->inEdges().begin() = { i, 0.25 };
   }
 }
 
@@ -52,7 +52,7 @@ TEST_CASE("A ModuleTree owns its nodes and their edges [fast][core][tree][owners
   for (InfoNode* leaf : tree.leafNodes()) {
     CHECK(leaf->inDegree() == 1);
     for (const auto& edge : tree.outEdges(*leaf, scratch))
-      CHECK(edge.neighbour->stateId == (leaf->stateId + 1) % 4);
+      CHECK(tree.leafNodes()[edge.neighbour]->stateId == (leaf->stateId + 1) % 4);
   }
 
   addModules(tree);
@@ -66,6 +66,52 @@ TEST_CASE("A ModuleTree owns its nodes and their edges [fast][core][tree][owners
   CHECK(tree.root().isLeaf());
   addRing(tree);
   CHECK(tree.numTopModules() == 4);
+}
+
+TEST_CASE("The edges of nodes follow when the nodes are numbered in another order [fast][core][tree]")
+{
+  // A path 0 - 1 - 2, and a node without links
+  std::vector<InfoNode> nodes(4);
+  std::vector<InfoNode*> network;
+  for (unsigned int i = 0; i < 4; ++i) {
+    nodes[i].stateId = i;
+    nodes[i].number = i;
+    network.push_back(&nodes[i]);
+  }
+  nodes[0].addOutEdge(nodes[1], 0.25);
+  nodes[1].addOutEdge(nodes[2], 0.5);
+  const auto checkEdges = [&] {
+    for (unsigned int i = 0; i < 4; ++i)
+      CHECK(network[i]->number == i);
+    CHECK(network[nodes[0].outEdges().begin()->neighbour] == &nodes[1]);
+    CHECK(network[nodes[1].inEdges().begin()->neighbour] == &nodes[0]);
+    CHECK(network[nodes[1].outEdges().begin()->neighbour] == &nodes[2]);
+    CHECK(network[nodes[2].inEdges().begin()->neighbour] == &nodes[1]);
+  };
+  ModuleTree::numberNodes(network);
+  checkEdges();
+
+  network = { &nodes[2], &nodes[3], &nodes[0], &nodes[1] };
+  ModuleTree::numberNodes(network);
+  checkEdges();
+
+  SUBCASE("A node that others have edges to is missing")
+  {
+    network = { &nodes[1], &nodes[0] };
+    CHECK_THROWS_AS(ModuleTree::numberNodes(network), std::logic_error);
+  }
+  SUBCASE("Two nodes with edges have the same number")
+  {
+    nodes[1].number = nodes[0].number;
+    CHECK_THROWS_AS(ModuleTree::numberNodes(network), std::logic_error);
+  }
+  SUBCASE("Nodes without edges can have the same number")
+  {
+    std::vector<InfoNode> others(3);
+    network = { &others[0], &others[1], &others[2] };
+    ModuleTree::numberNodes(network);
+    CHECK(others[2].number == 2);
+  }
 }
 
 TEST_CASE("The modules of a tree come before those below them, without the leaf nodes [fast][core][tree]")

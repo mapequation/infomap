@@ -27,7 +27,7 @@
 namespace infomap {
 
 namespace {
-  // The position of each child of a module, by address: an open-addressing hash table that
+  // The position of each child of a module, by its number: an open-addressing hash table that
   // is at most half full. A std::unordered_map allocates each entry, which takes about 1 %
   // of a whole run.
   class NodeIndexTable {
@@ -42,36 +42,36 @@ namespace {
         capacity *= 2;
         --m_shift;
       }
-      m_slots.resize(capacity, { nullptr, 0 });
+      m_slots.resize(capacity, { notFound, 0 });
       unsigned int index = 0;
       for (const InfoNode& node : parent) {
-        std::size_t slot = firstSlot(&node);
-        while (m_slots[slot].node != nullptr)
+        std::size_t slot = firstSlot(node.number);
+        while (m_slots[slot].number != notFound)
           slot = (slot + 1) & (m_slots.size() - 1);
-        m_slots[slot] = { &node, index++ };
+        m_slots[slot] = { node.number, index++ };
       }
     }
 
-    unsigned int find(const InfoNode* node) const
+    unsigned int find(unsigned int number) const
     {
-      for (std::size_t slot = firstSlot(node);; slot = (slot + 1) & (m_slots.size() - 1)) {
-        if (m_slots[slot].node == node)
+      for (std::size_t slot = firstSlot(number);; slot = (slot + 1) & (m_slots.size() - 1)) {
+        if (m_slots[slot].number == number)
           return m_slots[slot].index;
-        if (m_slots[slot].node == nullptr)
+        if (m_slots[slot].number == notFound)
           return notFound;
       }
     }
 
   private:
     struct Slot {
-      const InfoNode* node;
+      unsigned int number;
       unsigned int index;
     };
 
     // The top bits of a multiplicative hash; capacity 4 takes the top 2.
-    std::size_t firstSlot(const InfoNode* node) const
+    std::size_t firstSlot(unsigned int number) const
     {
-      return static_cast<std::size_t>((static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(node)) * 0x9E3779B97F4A7C15ull) >> m_shift);
+      return static_cast<std::size_t>((std::uint64_t { number } * 0x9E3779B97F4A7C15ull) >> m_shift);
     }
 
     unsigned int m_shift = 62;
@@ -104,8 +104,8 @@ namespace {
 
     void add(unsigned int source, unsigned int target, double flow)
     {
-      *(m_leafs[source]->outEdges().end() - m_outLeft[source]--) = { m_leafs[target], flow };
-      *(m_leafs[target]->inEdges().end() - m_inLeft[target]--) = { m_leafs[source], flow };
+      *(m_leafs[source]->outEdges().end() - m_outLeft[source]--) = { target, flow };
+      *(m_leafs[target]->inEdges().end() - m_inLeft[target]--) = { source, flow };
     }
 
   private:
@@ -298,7 +298,7 @@ void PartitionTree::makeLeafNodes(InfoNode& parent, bool onlyLinkedNodes)
     const unsigned int source = cloneIndices.ofChild(childIndex++);
     for (const InfoEdge& edge : outEdges(node, edgeScratch)) {
       if (*target != NodeIndexTable::notFound)
-        edges.add(source, *target, edge.flow);
+        edges.add(source, *target, edge.flow());
       ++target;
     }
   }

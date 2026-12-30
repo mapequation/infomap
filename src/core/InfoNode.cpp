@@ -206,7 +206,7 @@ NodePtr InfoNode::moveTo(NodePtr newNode) noexcept
   InfoNode& node = *newNode;
   node.data = data;
   node.index = index;
-  node.dirty = dirty;
+  node.number = number;
   node.dangling = dangling;
   node.m_edges = std::move(m_edges);
   node.stateId = stateId;
@@ -396,7 +396,6 @@ void InfoNode::renew(const FlowData& flowData) noexcept
   stateId = 0;
   physicalId = 0;
   layerId = 0;
-  dirty = false;
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   objectiveData.clear();
 #endif

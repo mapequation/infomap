@@ -10,13 +10,13 @@
 #ifndef MODULE_LINKS_H_
 #define MODULE_LINKS_H_
 
-#include "DenseNodes.h"
 #include "../../utils/LinkQueue.h"
 
 #include <vector>
 
 namespace infomap {
 
+class InfoNode;
 class PartitionTree;
 
 /**
@@ -31,19 +31,20 @@ class ModuleLinks {
 public:
   explicit ModuleLinks(unsigned int numModules) : m_numModules(numModules) {}
 
-  // Read the links of the nodes. The nodes are not needed after this. An undirected
-  // link counts as one from the module with the lower index.
-  void read(const std::vector<InfoNode*>& nodes, const PartitionTree& tree, const DenseNodes& dense, bool undirected);
+  // Read the links of the nodes, with the module of each by its number. The nodes are not needed
+  // after this. An undirected link counts as one from the module with the lower index.
+  void read(const std::vector<InfoNode*>& nodes, const PartitionTree& tree, const std::vector<unsigned int>& moduleOfNode, bool undirected);
 
   // Then add them up
   void sum();
 
   // Do both for nodes whose links are made on demand, one node at a time. A list of all links
   // would take the memory that is saved by not storing them.
-  void sumLinksOnDemand(const std::vector<InfoNode*>& nodes, const PartitionTree& tree);
+  void sumLinksOnDemand(const std::vector<InfoNode*>& nodes, const PartitionTree& tree, const std::vector<unsigned int>& moduleOfNode);
 
-  // Give the links to the modules, by module index. A module without nodes is null.
-  void addTo(const std::vector<InfoNode*>& modules);
+  // Give the links to the modules, by module index, and each module its number. A module without
+  // nodes is null.
+  void addTo(const std::vector<InfoNode*>& modules, const std::vector<unsigned int>& numbers);
 
 private:
   struct Link {

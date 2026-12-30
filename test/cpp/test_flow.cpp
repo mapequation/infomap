@@ -2147,13 +2147,13 @@ void checkLeafEdgesAreThoseOfTheListedLinks(InfomapWrapper& im)
 
     std::vector<LeafEdge> outEdges;
     for (const infomap::InfoEdge& edge : im.search().tree().outEdges(leaf, scratch))
-      outEdges.push_back({ edge.neighbour->stateId, edge.flow });
+      outEdges.push_back({ leaves[edge.neighbour]->stateId, edge.flow() });
     CHECK(outEdges == outLinks[i]);
     CHECK(im.search().tree().outDegree(leaf) == outLinks[i].size());
 
     std::vector<LeafEdge> inEdges;
     for (const infomap::InfoEdge& edge : im.search().tree().inEdges(leaf, scratch))
-      inEdges.push_back({ edge.neighbour->stateId, edge.flow });
+      inEdges.push_back({ leaves[edge.neighbour]->stateId, edge.flow() });
     CHECK(inEdges == inLinks[i]);
     CHECK(im.search().tree().inDegree(leaf) == inLinks[i].size());
     numEdges += outEdges.size();
@@ -2230,7 +2230,7 @@ TEST_CASE("The edges of a leaf node within its layer are its edges to and from t
         const auto collect = [&](Scope scope) {
           std::vector<LeafEdge> collected;
           for (const infomap::InfoEdge& edge : out ? edges.outEdges(*leaf, scratch, scope) : edges.inEdges(*leaf, scratch, scope))
-            collected.push_back({ edge.neighbour->stateId, edge.flow });
+            collected.push_back({ leaves[edge.neighbour]->stateId, edge.flow() });
           return collected;
         };
         const auto all = collect(Scope::All);

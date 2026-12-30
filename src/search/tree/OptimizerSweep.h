@@ -59,17 +59,24 @@ template <typename Objective>
 unsigned int OptimizerFor<Objective>::sweep()
 {
   if (m_tree.haveVirtualLeafEdges())
-    return m_dense.inUse() ? sweepFor<true, true>() : sweepFor<true, false>();
-  return m_dense.inUse() ? sweepFor<false, true>() : sweepFor<false, false>();
+    return sweepNodesWhereTheyAre<true>();
+  return sweepNodesWhereTheyAre<false>();
 }
 
 template <typename Objective>
-template <bool Factored, bool Dense>
+template <bool Factored>
+unsigned int OptimizerFor<Objective>::sweepNodesWhereTheyAre()
+{
+  return m_nodes.areSideBySide ? sweepFor<Factored, true>() : sweepFor<Factored, false>();
+}
+
+template <typename Objective>
+template <bool Factored, bool SideBySide>
 INFOMAP_HOT unsigned int OptimizerFor<Objective>::sweepFor()
 {
   const auto& network = m_search.activeNetwork();
   const auto numNodes = static_cast<unsigned int>(network.size());
-  const SweptNodes<Dense> nodes(network, m_dense);
+  const SweptNodes<SideBySide> nodes(network, m_nodes);
   Random& random = m_search.random();
 
   m_objective.collectNoiseModules(m_moduleFlowData, m_moduleMembers, m_noiseModules);
@@ -90,11 +97,11 @@ INFOMAP_HOT unsigned int OptimizerFor<Objective>::sweepFor()
     nodes.prefetchVisits(m_visits, i);
     prefetchMemoryNodes(nodes, i);
 
-    const unsigned int place = m_visits[i];
-    InfoNode& current = nodes.at(place);
+    const unsigned int number = m_visits[i];
+    InfoNode& current = nodes.at(number);
 
     // Moving another node can have taken this one along
-    if (!nodes.isDirty(place) && !haveNoiseModules)
+    if (!nodes.isDirty(number) && !haveNoiseModules)
       continue;
     if (staysWithJoinedNodes(current))
       continue;
@@ -104,13 +111,13 @@ INFOMAP_HOT unsigned int OptimizerFor<Objective>::sweepFor()
     deltaFlow.startRound();
     Edges outEdges = Factored ? m_tree.outEdges(current, m_outEdgeScratch) : current.outEdges();
     for (const auto& e : outEdges) {
-      const unsigned int module = nodes.moduleOf(*e.neighbour);
-      deltaFlow.add(module, Delta(module, e.flow, 0.0));
+      const unsigned int module = nodes.moduleOf(e.neighbour);
+      deltaFlow.add(module, Delta(module, e.flow(), 0.0));
     }
     Edges inEdges = Factored ? m_tree.inEdges(current, m_inEdgeScratch) : current.inEdges();
     for (const auto& e : inEdges) {
-      const unsigned int module = nodes.moduleOf(*e.neighbour);
-      deltaFlow.add(module, Delta(module, 0.0, e.flow));
+      const unsigned int module = nodes.moduleOf(e.neighbour);
+      deltaFlow.add(module, Delta(module, 0.0, e.flow()));
     }
 
     const auto degree = static_cast<unsigned int>((outEdges.end() - outEdges.begin()) + (inEdges.end() - inEdges.begin()));
@@ -125,9 +132,9 @@ INFOMAP_HOT unsigned int OptimizerFor<Objective>::sweepFor()
     m_objective.addMemoryContributions(current, oldModuleDelta, deltaFlow);
     m_objective.addTeleportationFlow(current, m_moduleFlowData, deltaFlow);
 
-    auto best = findBestMove<Factored>(current, place, oldModuleDelta);
+    auto best = findBestMove<Factored>(current, oldModuleDelta);
     if (best.module() == current.index) {
-      nodes.setDirty(current, false);
+      nodes.setDirty(number, false);
       continue;
     }
 
@@ -136,35 +143,34 @@ INFOMAP_HOT unsigned int OptimizerFor<Objective>::sweepFor()
     makeMove(current, oldModuleDelta, best.delta(), best.deltaCodelength(), "a sweep");
     // An empty module takes the layer of the node that moves into it
     if (Factored && !m_nodeLayer.empty())
-      m_moduleLayer[best.module()] = m_nodeLayer[place];
+      m_moduleLayer[best.module()] = m_nodeLayer[current.number];
     numMoved += 1 + updateNeighbours<Factored>(nodes, outEdges, inEdges, oldModule, best.module());
   }
   return numMoved;
 }
 
 template <typename Objective>
-template <bool Dense>
-void OptimizerFor<Objective>::listNodesToVisit(const SweptNodes<Dense>& nodes)
+template <bool SideBySide>
+void OptimizerFor<Objective>::listNodesToVisit(const SweptNodes<SideBySide>& nodes)
 {
   // A noise module can become attractive to a node none of whose neighbours moved
   const bool visitAll = !m_noiseModules.empty();
   const auto numNodes = static_cast<unsigned int>(m_search.activeNetwork().size());
   m_visits.clear();
   for (unsigned int i = 0; i < numNodes; ++i) {
-    const unsigned int place = nodes.placeInNetwork(i);
-    if (visitAll || nodes.isDirty(place))
-      m_visits.push_back(place);
+    if (visitAll || nodes.isDirty(i))
+      m_visits.push_back(i);
   }
 }
 
 template <typename Objective>
-template <bool Dense>
-INFOMAP_ALWAYS_INLINE inline void OptimizerFor<Objective>::prefetchMemoryNodes(const SweptNodes<Dense>& nodes, unsigned int i) const
+template <bool SideBySide>
+INFOMAP_ALWAYS_INLINE inline void OptimizerFor<Objective>::prefetchMemoryNodes(const SweptNodes<SideBySide>& nodes, unsigned int i) const
 {
   if (i + 12 >= m_visits.size())
     return;
   const auto prefetch = [&](unsigned int visit, unsigned int step) {
-    if (!Dense || nodes.isDirty(m_visits[visit]))
+    if (nodes.isDirty(m_visits[visit]))
       m_objective.prefetchMemoryContributions(nodes.at(m_visits[visit]), step);
   };
   prefetch(i + 9, 0);
@@ -191,7 +197,7 @@ INFOMAP_ALWAYS_INLINE inline auto OptimizerFor<Objective>::addUnlinkedModules(co
 
 template <typename Objective>
 template <bool Factored>
-INFOMAP_ALWAYS_INLINE inline auto OptimizerFor<Objective>::findBestMove(InfoNode& current, unsigned int place, Delta& oldModuleDelta) -> BestMove<Delta>
+INFOMAP_ALWAYS_INLINE inline auto OptimizerFor<Objective>::findBestMove(InfoNode& current, Delta& oldModuleDelta) -> BestMove<Delta>
 {
   Delta* const moves = m_deltaFlow.values();
   const unsigned int numMoves = m_deltaFlow.size();
@@ -211,7 +217,7 @@ INFOMAP_ALWAYS_INLINE inline auto OptimizerFor<Objective>::findBestMove(InfoNode
   // Within the layers, a module of another layer is no candidate. The node has no edge
   // to one here, but its physical node can be in one.
   const bool withinLayers = Factored && !m_nodeLayer.empty();
-  const unsigned int currentLayer = withinLayers ? m_nodeLayer[place] : 0;
+  const unsigned int currentLayer = withinLayers ? m_nodeLayer[current.number] : 0;
 
   BestMove<Delta> best(oldModuleDelta, config().minimumSingleNodeCodelengthImprovement);
   // Start at a random module. The order only decides between moves that are equally good.
@@ -229,15 +235,15 @@ INFOMAP_ALWAYS_INLINE inline auto OptimizerFor<Objective>::findBestMove(InfoNode
 }
 
 template <typename Objective>
-template <bool Factored, bool Dense>
-INFOMAP_ALWAYS_INLINE inline unsigned int OptimizerFor<Objective>::updateNeighbours(const SweptNodes<Dense>& nodes, Edges outEdges, Edges inEdges, unsigned int oldModule, unsigned int newModule)
+template <bool Factored, bool SideBySide>
+INFOMAP_ALWAYS_INLINE inline unsigned int OptimizerFor<Objective>::updateNeighbours(const SweptNodes<SideBySide>& nodes, Edges outEdges, Edges inEdges, unsigned int oldModule, unsigned int newModule)
 {
-  InfoNode* nodeInOldModule = nullptr;
+  unsigned int nodeInOldModule = 0;
   unsigned int numLinksToOldModule = 0;
   const auto visitAgain = [&](Edges& edges) {
     for (const auto& e : edges) {
-      nodes.setDirty(*e.neighbour, true);
-      if (nodes.moduleOf(*e.neighbour) == oldModule) {
+      nodes.setDirty(e.neighbour, true);
+      if (nodes.moduleOf(e.neighbour) == oldModule) {
         nodeInOldModule = e.neighbour;
         ++numLinksToOldModule;
       }
@@ -248,13 +254,13 @@ INFOMAP_ALWAYS_INLINE inline unsigned int OptimizerFor<Objective>::updateNeighbo
   if (numLinksToOldModule != 1 || m_moduleMembers[oldModule] != 1)
     return 0;
 
-  InfoNode& last = *nodeInOldModule;
+  InfoNode& last = nodes.at(nodeInOldModule);
   moveNodeToModule(last, newModule);
   if ((Factored ? m_tree.degree(last) : last.degree()) > 1) {
     for (const auto& e : Factored ? m_tree.outEdges(last, m_movedOutEdgeScratch) : last.outEdges())
-      nodes.setDirty(*e.neighbour, true);
+      nodes.setDirty(e.neighbour, true);
     for (const auto& e : Factored ? m_tree.inEdges(last, m_movedInEdgeScratch) : last.inEdges())
-      nodes.setDirty(*e.neighbour, true);
+      nodes.setDirty(e.neighbour, true);
   }
   return 1;
 }
@@ -289,8 +295,7 @@ INFOMAP_ALWAYS_INLINE inline void OptimizerFor<Objective>::makeMove(InfoNode& cu
   m_moduleMembers[oldModuleDelta.module] -= 1;
   m_moduleMembers[newModuleDelta.module] += 1;
   current.index = newModuleDelta.module;
-  if (m_dense.inUse())
-    m_dense.module[m_dense.placeOf(current)] = newModuleDelta.module;
+  m_nodes.module[current.number] = newModuleDelta.module;
 }
 
 template <typename Objective>
@@ -337,18 +342,18 @@ void OptimizerFor<Objective>::addDeltaFlow(InfoNode& current, Delta& oldModuleDe
   const unsigned int newModule = newModuleDelta.module;
   double exitOld = 0.0, exitNew = 0.0, enterOld = 0.0, enterNew = 0.0;
   for (const auto& e : m_tree.outEdges(current, m_movedOutEdgeScratch)) {
-    const unsigned int otherModule = m_dense.moduleOf(*e.neighbour);
+    const unsigned int otherModule = m_nodes.module[e.neighbour];
     if (otherModule == oldModule)
-      exitOld += e.flow;
+      exitOld += e.flow();
     else if (otherModule == newModule)
-      exitNew += e.flow;
+      exitNew += e.flow();
   }
   for (const auto& e : m_tree.inEdges(current, m_movedInEdgeScratch)) {
-    const unsigned int otherModule = m_dense.moduleOf(*e.neighbour);
+    const unsigned int otherModule = m_nodes.module[e.neighbour];
     if (otherModule == oldModule)
-      enterOld += e.flow;
+      enterOld += e.flow();
     else if (otherModule == newModule)
-      enterNew += e.flow;
+      enterNew += e.flow();
   }
   oldModuleDelta.deltaExit += exitOld;
   oldModuleDelta.deltaEnter += enterOld;

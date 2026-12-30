@@ -41,8 +41,8 @@ namespace {
     PartitionTree::EdgeScratch edgeScratch;
     for (InfoNode* leafNode : tree.leafNodes()) {
       for (const InfoEdge& edge : tree.outEdges(*leafNode, edgeScratch)) {
-        const double exitFlow = isUndirected ? edge.flow / 2 : edge.flow;
-        const double returnFlow = isUndirected ? edge.flow / 2 : 0.0;
+        const double exitFlow = isUndirected ? edge.flow() / 2 : edge.flow();
+        const double returnFlow = isUndirected ? edge.flow() / 2 : 0.0;
         const auto leave = [&](InfoNode*& module) {
           module->data.exitFlow += exitFlow;
           module->data.enterFlow += returnFlow;
@@ -56,7 +56,7 @@ namespace {
 
         // The link leaves and enters every module up to the one that holds both of its ends
         InfoNode* source = leafNode->parent();
-        InfoNode* target = edge.neighbour->parent();
+        InfoNode* target = tree.leafNodes()[edge.neighbour]->parent();
         while (source->index > target->index)
           leave(source);
         while (target->index > source->index)

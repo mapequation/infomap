@@ -68,9 +68,6 @@ public:
     return own(m_nodePool.alloc(std::forward<Args>(args)...));
   }
 
-  // The block of memory that a node of the tree lies in: its first node and the number of them
-  std::pair<InfoNode*, std::size_t> nodeBlockOf(const InfoNode& node) noexcept { return m_nodePool.chunkOf(&node); }
-
   // Merging leaves the few top modules spread over the memory of all modules that the first pass
   // made. Move them to a block of their own and give back the rest, if that is much. Returns
   // true if it moves them, and pointers to them are then no longer valid.
@@ -96,6 +93,10 @@ public:
   void collapseTopModules();
   unsigned int expandCollapsedModules();
   bool haveCollapsedModules() const noexcept { return !m_collapsedLeafNodes.empty(); }
+
+  // Number nodes that have edges to each other only, all leaf nodes or all top modules, by their
+  // places in the list, and let their edges follow
+  static void numberNodes(const std::vector<InfoNode*>& nodes);
 
   // ===================================================
   // Edges between the leaf nodes

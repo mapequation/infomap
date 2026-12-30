@@ -85,7 +85,7 @@ void OptimizerFor<Objective>::drawRandomMoveTargets()
     return;
   for (unsigned int i = 0; i < numNodes; ++i) {
     const InfoNode& current = *network[m_visits[i]];
-    if (current.dirty && !staysWithJoinedNodes(current) && current.degree() <= config().maxDegreeForRandomMoves) {
+    if (m_nodes.dirty[m_visits[i]] != 0 && !staysWithJoinedNodes(current) && current.degree() <= config().maxDegreeForRandomMoves) {
       for (unsigned int j = 0; j < numRandomMoves; ++j)
         m_randomMoveTargets.push_back(m_visits[m_search.random().randInt(0, numNodes - 1)]);
     }
@@ -164,21 +164,21 @@ template <typename Objective>
 INFOMAP_ALWAYS_INLINE inline void OptimizerFor<Objective>::proposeMove(unsigned int visit, ThreadScratch& scratch)
 {
   const auto& network = m_search.activeNetwork();
-  SweptNodes<false>(network, m_dense).prefetchVisits(m_visits, visit);
+  SweptNodes<false>(network, m_nodes).prefetchVisits(m_visits, visit);
   const unsigned int nodeIndex = m_visits[visit];
   InfoNode& current = *network[nodeIndex];
-  if ((!current.dirty && m_noiseModules.empty()) || staysWithJoinedNodes(current))
+  if ((m_nodes.dirty[nodeIndex] == 0 && m_noiseModules.empty()) || staysWithJoinedNodes(current))
     return;
 
   auto& deltaFlow = scratch.deltaFlow;
   deltaFlow.startRound();
   for (const auto& e : current.outEdges()) {
-    const unsigned int module = e.neighbour->index;
-    deltaFlow.add(module, Delta(module, e.flow, 0.0));
+    const unsigned int module = m_nodes.module[e.neighbour];
+    deltaFlow.add(module, Delta(module, e.flow(), 0.0));
   }
   for (const auto& e : current.inEdges()) {
-    const unsigned int module = e.neighbour->index;
-    deltaFlow.add(module, Delta(module, 0.0, e.flow));
+    const unsigned int module = m_nodes.module[e.neighbour];
+    deltaFlow.add(module, Delta(module, 0.0, e.flow()));
   }
   for (const auto target : rowOf(m_randomMoveTargets, m_randomMoveTargetOffsets, visit)) {
     const unsigned int module = network[target]->index;
@@ -263,7 +263,7 @@ unsigned int OptimizerFor<Objective>::commitMoves()
     MoveProposal& proposal = m_proposals[nodeIndex];
     InfoNode& current = *network[nodeIndex];
     if (proposal.kind == MoveProposal::stay)
-      current.dirty = false;
+      m_nodes.dirty[nodeIndex] = 0;
     if (proposal.kind != MoveProposal::move)
       continue;
     ++numProposals;
@@ -303,9 +303,9 @@ unsigned int OptimizerFor<Objective>::commitMoves()
   // When every node that stays has been marked as settled
   for (const unsigned int nodeIndex : m_movedNodes) {
     for (const auto& e : network[nodeIndex]->outEdges())
-      e.neighbour->dirty = true;
+      m_nodes.dirty[e.neighbour] = 1;
     for (const auto& e : network[nodeIndex]->inEdges())
-      e.neighbour->dirty = true;
+      m_nodes.dirty[e.neighbour] = 1;
   }
 
   const auto numMoved = static_cast<unsigned int>(m_movedNodes.size());

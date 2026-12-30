@@ -203,10 +203,11 @@ OutputModuleLinks aggregateModuleLinks(const PartitionResult& result, bool physi
   };
 
   VirtualLeafEdges::Scratch edgeScratch;
-  for (auto& leaf : result.tree().leafNodes()) {
+  const auto& leafNodes = result.tree().leafNodes();
+  for (InfoNode* leaf : leafNodes) {
     const auto& sourceLeaf = leafPositions.at(leaf->stateId);
     for (auto& link : result.tree().outEdges(*leaf, edgeScratch)) {
-      addLink(sourceLeaf, leafPositions.at(link.neighbour->stateId), link.flow);
+      addLink(sourceLeaf, leafPositions.at(leafNodes[link.neighbour]->stateId), link.flow());
     }
   }
 
