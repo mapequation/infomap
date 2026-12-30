@@ -141,7 +141,12 @@ namespace reference {
       const std::lock_guard<std::mutex> lock(m_mutex);
       const Scope& scope = scopeOf(tree);
       const MapEquation& code = codeOf(tree);
-      compare("tracked codelength, " + describe(scope, nodes), price(code, scope, modulesOfAtoms(scope, nodes)), tree.objective().getCodelength() + (scope.isNetwork ? 0.0 : namesWithin(scope, tree.root())));
+      const double codelength = tree.objective().getCodelength();
+      const double expected = price(code, scope, modulesOfAtoms(scope, nodes));
+      if (tree.isWholeNetwork() && !tree.objectiveTermsAreForLeafNetwork())
+        compare("tracked codelength of a given tree, " + describe(scope, nodes), expected, codelength + namesWithinTopModules(code, scope, tree));
+      else
+        compare("tracked codelength, " + describe(scope, nodes), expected, codelength + (scope.isNetwork ? 0.0 : namesWithin(scope, tree.root())));
     }
 
     void pricedTree(const PartitionTree& tree, double codelength, const char* phase) override
@@ -340,6 +345,20 @@ namespace reference {
       if (!scope.namesWithinAtoms.empty()) {
         for (const unsigned int atom : atomsBelow(node))
           codelength += scope.namesWithinAtoms.at(atom);
+      }
+      return codelength;
+    }
+
+    // A tree of more levels that the search is given has its top modules as the nodes of a network
+    // until the search takes them apart. One codeword then names all of a top module, with the rate
+    // of the nodes in it, so the codelength lacks what it takes to name them. It has all of it when
+    // the codewords are those of physical nodes, which the search keeps by module.
+    double namesWithinTopModules(const MapEquation& code, const Scope& scope, const PartitionTree& tree) const
+    {
+      double codelength = 0.0;
+      if (!code.coding().sharesPhysicalCodewords) {
+        for (const InfoNode& module : tree.root())
+          codelength += code.codelengthOfNames(leavesBelow(scope, module));
       }
       return codelength;
     }

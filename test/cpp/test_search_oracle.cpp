@@ -176,6 +176,15 @@ namespace test {
       im.getConfig().clusterDataIsHard = true;
     }
 
+    // Three levels, of which some nodes are in the wrong module
+    void startFromTree(InfomapWrapper& im, Dice& dice)
+    {
+      for (unsigned int i = 0; i < NestedGroups::numNodes; ++i) {
+        const unsigned int group = dice.below(6) == 0 ? dice.below(NestedGroups::numGroups) : i / NestedGroups::groupSize;
+        im.network().addInitialPartitionPath(i, { 1 + group / 3, 1 + group % 3, 1 + i }, TreeLeafIdType::state);
+      }
+    }
+
     // The largest errors over a number of runs, and the kinds of searches that they had
     class Runs {
     public:
@@ -288,6 +297,31 @@ namespace test {
 #if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
     checkRunsFrom(addLayers, { "--directed", "--directed --regularized" });
 #endif
+  }
+
+  TEST_CASE("Search oracle: runs from a given tree [fast][core][mapeq][oracle]")
+  {
+    const auto checkRunsFrom = [](const AddNetwork& addNetwork, const std::vector<const char*>& flagSets) {
+      Runs runs([&](InfomapWrapper& im, Dice& dice) { addNetwork(im, dice); startFromTree(im, dice); });
+      for (const char* flags : flagSets)
+        runs.run(flags);
+      CHECK_MESSAGE(runs.compared("tracked codelength of a given tree, network, merged"), std::string(flagSets.back()));
+    };
+    checkRunsFrom(addFirstOrder, { "", "--directed --recorded-teleportation", "--directed --regularized", "--entropy-corrected", "--preferred-number-of-modules 4" });
+    checkRunsFrom(addStates, { "", "--directed --recorded-teleportation", "--directed --regularized" });
+    checkRunsFrom(addFirstOrderWithMetaData, { "--meta-data-rate 0.3", "--meta-data-rate 0.3 --meta-data-unweighted" });
+    checkRunsFrom(addBipartite, { "", "--bipartite-map-equation", "--bipartite-map-equation --node-type-flipping-rate 0.2", "--bipartite-map-equation --node-type-flipping-rate 0.5" });
+  }
+
+  TEST_CASE("Search oracle: the best of several trials [fast][core][mapeq][oracle]")
+  {
+    // The run ends by going back to the tree of a trial that was not the last
+    Runs firstOrder(addFirstOrder);
+    firstOrder.run("--num-trials 4");
+    CHECK(firstOrder.compared("tracked codelength of a given tree, network, merged"));
+    Runs bipartite(addBipartite);
+    bipartite.run("--bipartite-map-equation --node-type-flipping-rate 0.5 --num-trials 4");
+    CHECK(bipartite.compared("tracked codelength of a given tree, network, merged"));
   }
 
   TEST_CASE("Search oracle: multilayer networks [fast][core][mapeq][oracle]")
