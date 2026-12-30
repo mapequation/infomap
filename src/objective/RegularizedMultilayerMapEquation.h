@@ -50,6 +50,24 @@ public:
 private:
   void initPartitionLayerTeleFlowData(std::vector<InfoNode*>& nodes);
 
+  // Add what the teleportation within layers between a node and a module brings to a delta. The old
+  // module is counted without the node. It is a template to choose that outside the loop: inside, it
+  // makes the whole run about 2 % slower.
+  template <bool IsOld>
+  void addTeleportationWithinLayers(const InfoNode& current, unsigned int moduleIndex, double& deltaEnter, double& deltaExit) const
+  {
+    const LayerTeleFlowMap& moduleLayers = m_moduleLayerTeleFlowData[moduleIndex];
+    // The node has several layers if it is a module, as in coarse-tuning
+    for (const LayerTeleFlowData& node : this->tree().extras(current).layerTeleFlowData) {
+      const auto moduleLayer = moduleLayers.find(node.layerId);
+      if (moduleLayer == moduleLayers.end())
+        continue;
+      const TeleportFlow& module = moduleLayer->second;
+      deltaEnter += (IsOld ? module.teleportFlow - node.teleportFlow : module.teleportFlow) * node.teleportWeight;
+      deltaExit += node.teleportFlow * (IsOld ? module.teleportWeight - node.teleportWeight : module.teleportWeight);
+    }
+  }
+
   void addLayerTeleFlow(unsigned int moduleIndex, const std::vector<LayerTeleFlowData>& layerTeleFlowData);
   void removeLayerTeleFlow(unsigned int moduleIndex, const std::vector<LayerTeleFlowData>& layerTeleFlowData);
 

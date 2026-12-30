@@ -103,8 +103,8 @@ MUTANTS = [
     Mutant(
         "M5",
         MAPEQ,
-        "return deltaEnter - deltaEnterLogEnter - deltaExitLogExit + deltaFlowLogFlow;",
-        "return deltaEnter - deltaEnterLogEnter + deltaExitLogExit + deltaFlowLogFlow;",
+        " - (change.exitLogExit + newChange.exitLogExit)",
+        " + (change.exitLogExit + newChange.exitLogExit)",
         "move delta: flip the sign of the exit term",
     ),
     Mutant(
@@ -146,7 +146,7 @@ MUTANTS = [
     Mutant(
         "Mem4",
         MEM,
-        "  return deltaL - delta_nodeFlow_log_nodeFlow;\n",
+        "  return deltaL - deltaOfPhysicalNodes(oldModuleDelta, newModuleDelta);\n",
         "  return deltaL;\n",
         "move delta: drop the physical-node entropy change",
     ),

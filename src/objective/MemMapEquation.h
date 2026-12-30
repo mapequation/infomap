@@ -65,17 +65,14 @@ public:
 
   double lowerBoundOfDeltaCodelength(const MemDeltaFlow& oldModuleDelta, const OldSideTerms& oldSide, const MemDeltaFlow& newModuleDelta, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers) const override
   {
-    const double delta_nodeFlow_log_nodeFlow = oldModuleDelta.sumDeltaPlogpPhysFlow + newModuleDelta.sumDeltaPlogpPhysFlow + oldModuleDelta.sumPlogpPhysFlow - newModuleDelta.sumPlogpPhysFlow;
-    return Base::lowerBoundOfDeltaCodelength(oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers) - delta_nodeFlow_log_nodeFlow;
+    return Base::lowerBoundOfDeltaCodelength(oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers) - deltaOfPhysicalNodes(oldModuleDelta, newModuleDelta);
   }
 
   void lowerBoundsOfDeltaCodelength(const MemDeltaFlow& oldModuleDelta, const OldSideTerms& oldSide, const MemDeltaFlow* deltas, unsigned int count, const std::vector<ModuleFlowData>& moduleFlowData, std::vector<unsigned int>& moduleMembers, double* bounds) const override
   {
     Base::lowerBoundsOfDeltaCodelength(oldModuleDelta, oldSide, deltas, count, moduleFlowData, moduleMembers, bounds);
-    for (unsigned int k = 0; k < count; ++k) {
-      const MemDeltaFlow& move = deltas[k];
-      bounds[k] -= oldModuleDelta.sumDeltaPlogpPhysFlow + move.sumDeltaPlogpPhysFlow + oldModuleDelta.sumPlogpPhysFlow - move.sumPlogpPhysFlow;
-    }
+    for (unsigned int k = 0; k < count; ++k)
+      bounds[k] -= deltaOfPhysicalNodes(oldModuleDelta, deltas[k]);
   }
 
   double getDeltaCodelengthOnMovingNode(InfoNode& current,
@@ -94,6 +91,13 @@ public:
   void consolidateModules(std::vector<InfoNode*>& modules) override;
 
 private:
+  // The change of nodeFlow_log_nodeFlow, which the codelength has with a minus sign. Both deltas have
+  // got it from addMemoryContributions(), so a move costs no logarithm here.
+  static double deltaOfPhysicalNodes(const MemDeltaFlow& oldModuleDelta, const MemDeltaFlow& newModuleDelta)
+  {
+    return oldModuleDelta.sumDeltaPlogpPhysFlow + newModuleDelta.sumDeltaPlogpPhysFlow + oldModuleDelta.sumPlogpPhysFlow - newModuleDelta.sumPlogpPhysFlow;
+  }
+
   double calcCodelengthOnModuleOfLeafNodes(const InfoNode& parent) const override;
 
   void initPhysicalNodes(InfoNode& root);

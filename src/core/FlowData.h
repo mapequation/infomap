@@ -155,29 +155,29 @@ struct PhysData {
       : physNodeIndex(physNodeIndex), sumFlowFromM2Node(sumFlowFromM2Node) {}
 };
 
-struct LayerTeleFlowData {
+struct LayerTeleFlowData : TeleportFlow {
   unsigned int layerId = 0;
   unsigned int numNodes = 0;
-  double teleportFlow = 0.0;
-  double teleportWeight = 0.0;
 
   LayerTeleFlowData() = default;
   LayerTeleFlowData(unsigned int layerId, double flow, double weight, unsigned int numNodes = 1)
-      : layerId(layerId), numNodes(numNodes), teleportFlow(flow), teleportWeight(weight) {}
+      : layerId(layerId), numNodes(numNodes)
+  {
+    teleportFlow = flow;
+    teleportWeight = weight;
+  }
 
   LayerTeleFlowData& operator+=(const LayerTeleFlowData& other)
   {
+    TeleportFlow::operator+=(other);
     numNodes += other.numNodes;
-    teleportFlow += other.teleportFlow;
-    teleportWeight += other.teleportWeight;
     return *this;
   }
 
   LayerTeleFlowData& operator-=(const LayerTeleFlowData& other)
   {
+    TeleportFlow::operator-=(other);
     numNodes -= other.numNodes;
-    teleportFlow -= other.teleportFlow;
-    teleportWeight -= other.teleportWeight;
     return *this;
   }
 

@@ -37,6 +37,15 @@ struct ModuleTerms {
       : enterLogEnter(infomath::plogp(enterFlow)),
         exitLogExit(exitFlow == enterFlow ? enterLogEnter : infomath::plogp(exitFlow)),
         flowLogFlow(infomath::plogp(exitPlusFlow)) {}
+
+  ModuleTerms operator-(const ModuleTerms& other) const
+  {
+    ModuleTerms difference;
+    difference.enterLogEnter = enterLogEnter - other.enterLogEnter;
+    difference.exitLogExit = exitLogExit - other.exitLogExit;
+    difference.flowLogFlow = flowLogFlow - other.flowLogFlow;
+    return difference;
+  }
 };
 
 // The flow of a module in the search, with its terms kept beside it: the search reads them
@@ -158,7 +167,7 @@ public:
   virtual void startSimplified(InfoNode& /*root*/) {}
   virtual void endSimplified() {}
 
-  // Whether moves count teleportation, which a search for super modules leaves out
+  // Whether moves count teleportation. An objective can also use the TeleportFlow for a flow of its own.
   bool countsTeleportation() const { return recordedTeleportation; }
 
   // Whether the nodes and the modules have to have their TeleportFlow

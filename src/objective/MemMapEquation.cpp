@@ -320,13 +320,8 @@ INFOMAP_HOT double MemMapEquation::getDeltaCodelengthOnMovingNode(InfoNode& curr
                                                                   std::vector<ModuleFlowData>& moduleFlowData,
                                                                   std::vector<unsigned int>& moduleMembers)
 {
-  double deltaL = Base::getDeltaCodelengthOnMovingNode(current, oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers);
-
-  // The physical-codebook old-side terms are already per-node constants:
-  // addMemoryContributions() computed them once into oldModuleDelta.
-  double delta_nodeFlow_log_nodeFlow = oldModuleDelta.sumDeltaPlogpPhysFlow + newModuleDelta.sumDeltaPlogpPhysFlow + oldModuleDelta.sumPlogpPhysFlow - newModuleDelta.sumPlogpPhysFlow;
-
-  return deltaL - delta_nodeFlow_log_nodeFlow;
+  const double deltaL = Base::getDeltaCodelengthOnMovingNode(current, oldModuleDelta, oldSide, newModuleDelta, moduleFlowData, moduleMembers);
+  return deltaL - deltaOfPhysicalNodes(oldModuleDelta, newModuleDelta);
 }
 
 // ===================================================
@@ -342,8 +337,7 @@ void MemMapEquation::updateCodelengthOnMovingNode(InfoNode& current,
   Base::updateCodelengthOnMovingNode(current, oldModuleDelta, newModuleDelta, moduleFlowData, moduleMembers);
   updatePhysicalNodes(current, oldModuleDelta.module, newModuleDelta.module);
 
-  double delta_nodeFlow_log_nodeFlow = oldModuleDelta.sumDeltaPlogpPhysFlow + newModuleDelta.sumDeltaPlogpPhysFlow + oldModuleDelta.sumPlogpPhysFlow - newModuleDelta.sumPlogpPhysFlow;
-
+  const double delta_nodeFlow_log_nodeFlow = deltaOfPhysicalNodes(oldModuleDelta, newModuleDelta);
   nodeFlow_log_nodeFlow += delta_nodeFlow_log_nodeFlow;
   moduleCodelength -= delta_nodeFlow_log_nodeFlow;
   codelength -= delta_nodeFlow_log_nodeFlow;
