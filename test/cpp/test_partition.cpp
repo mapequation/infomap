@@ -67,14 +67,14 @@ std::map<EdgeKey, double> aggregatedInterModuleFlow(std::vector<InfoNode*>& node
   for (auto* node : nodes) {
     for (const auto& edge : node->outEdges()) {
       auto module1 = node->index;
-      auto module2 = edge.neighbour->index;
+      auto module2 = nodes[edge.neighbour]->index;
       if (module1 == module2) {
         continue;
       }
       if (undirected && module1 > module2) {
         std::swap(module1, module2);
       }
-      flows[{ module1, module2 }] += edge.flow;
+      flows[{ module1, module2 }] += edge.flow();
     }
   }
   return flows;
@@ -83,17 +83,20 @@ std::map<EdgeKey, double> aggregatedInterModuleFlow(std::vector<InfoNode*>& node
 std::map<EdgeKey, double> aggregatedModuleFlow(InfoNode& root, bool undirected)
 {
   std::map<EdgeKey, double> flows;
+  std::vector<const InfoNode*> modules;
+  for (const auto& module : root)
+    modules.push_back(&module);
   for (auto& module : root) {
     for (const auto& edge : module.outEdges()) {
       auto module1 = module.index;
-      auto module2 = edge.neighbour->index;
+      auto module2 = modules[edge.neighbour]->index;
       if (module1 == module2) {
         continue;
       }
       if (undirected && module1 > module2) {
         std::swap(module1, module2);
       }
-      flows[{ module1, module2 }] += edge.flow;
+      flows[{ module1, module2 }] += edge.flow();
     }
   }
   return flows;

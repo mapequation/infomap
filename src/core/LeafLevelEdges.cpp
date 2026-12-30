@@ -21,12 +21,12 @@ namespace {
 
   unsigned int numLinks(const IdVector<int>& start, std::ptrdiff_t leaf) { return static_cast<unsigned int>(start[leaf + 1] - start[leaf]); }
 
-  // The links in one row, to or from the leaf nodes that start at `first`
-  EdgeRange edgesOfRow(const IdVector<int>& start, const IdVector<int>& neighbour, const IdVector<double>& flow, InfoNode* first, std::ptrdiff_t leaf, std::vector<InfoEdge>& edges)
+  // The links in one row, to or from a leaf node
+  EdgeRange edgesOfRow(const IdVector<int>& start, const IdVector<int>& neighbour, const IdVector<double>& flow, std::ptrdiff_t leaf, std::vector<InfoEdge>& edges)
   {
     edges.clear();
     for (const auto link : rowPositions(start, leaf))
-      edges.push_back({ first + neighbour[link], flow[link] });
+      edges.push_back({ static_cast<unsigned int>(neighbour[link]), flow[link] });
     return { edges.data(), edges.data() + edges.size() };
   }
 
@@ -60,12 +60,12 @@ unsigned int LeafLevelEdges::inDegree(const InfoNode& node) const noexcept { ret
 
 EdgeRange LeafLevelEdges::outEdges(const InfoNode& node, Scratch& scratch) const
 {
-  return edgesOfRow(m_level->outStart, m_level->outTarget, m_level->outFlow, m_first, &node - m_first, scratch.edges);
+  return edgesOfRow(m_level->outStart, m_level->outTarget, m_level->outFlow, &node - m_first, scratch.edges);
 }
 
 EdgeRange LeafLevelEdges::inEdges(const InfoNode& node, Scratch& scratch) const
 {
-  return edgesOfRow(m_level->inStart, m_level->inTarget, m_level->inFlow, m_first, &node - m_first, scratch.edges);
+  return edgesOfRow(m_level->inStart, m_level->inTarget, m_level->inFlow, &node - m_first, scratch.edges);
 }
 
 } // namespace infomap

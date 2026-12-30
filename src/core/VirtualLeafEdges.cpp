@@ -28,14 +28,14 @@ bool VirtualLeafEdges::supports(const StateNetwork& network)
 }
 
 VirtualLeafEdges::VirtualLeafEdges(std::shared_ptr<const ImplicitLinks> links, const std::vector<InfoNode*>& leafNodes, double flowScale)
-    : m_links(std::move(links)), m_leaves(leafNodes), m_flowScale(flowScale)
+    : m_links(std::move(links)), m_flowScale(flowScale)
 {
   const ImplicitLinks& implicit = *m_links;
   const unsigned int numNodes = implicit.numNodes();
-  if (m_leaves.size() != numNodes)
+  if (leafNodes.size() != numNodes)
     throw std::logic_error("The leaf nodes do not match the nodes of the network's links");
 
-  indexLeafNodes();
+  indexLeafNodes(leafNodes);
   listRelaxingNodes();
   m_nodeScale.reserve(numNodes);
   for (unsigned int s = 0; s < numNodes; ++s)
@@ -44,22 +44,16 @@ VirtualLeafEdges::VirtualLeafEdges(std::shared_ptr<const ImplicitLinks> links, c
   sortLinksBySource();
 }
 
-void VirtualLeafEdges::indexLeafNodes()
+void VirtualLeafEdges::indexLeafNodes(const std::vector<InfoNode*>& leafNodes)
 {
   std::size_t numIds = 1;
-  for (const InfoNode* leaf : m_leaves)
+  for (const InfoNode* leaf : leafNodes)
     numIds = std::max(numIds, std::size_t { leaf->stateId } + 1);
   m_leafOfStateId.assign(numIds, nullptr);
   m_indexOfStateId.assign(numIds, 0);
-  for (unsigned int i = 0; i < m_leaves.size(); ++i) {
-    m_leafOfStateId[m_leaves[i]->stateId] = m_leaves[i];
-    m_indexOfStateId[m_leaves[i]->stateId] = i;
-  }
-
-  m_firstLeaf = m_leaves.empty() ? nullptr : m_leaves[0];
-  for (unsigned int i = 0; i < m_leaves.size() && m_firstLeaf != nullptr; ++i) {
-    if (m_leaves[i] != m_firstLeaf + i)
-      m_firstLeaf = nullptr;
+  for (unsigned int i = 0; i < leafNodes.size(); ++i) {
+    m_leafOfStateId[leafNodes[i]->stateId] = leafNodes[i];
+    m_indexOfStateId[leafNodes[i]->stateId] = i;
   }
 }
 
@@ -186,7 +180,7 @@ InfoEdge* VirtualLeafEdges::writeBySource(const Position* order, unsigned int nu
     const unsigned int place = order[i];
     const unsigned int s = sources[place];
     // A self-link changes no enter or exit flow of a module
-    *edge = { leaf(s), flows[place] * flowScale };
+    *edge = { s, flows[place] * flowScale };
     edge += s != t;
   }
   return edge;
@@ -217,7 +211,7 @@ EdgeRange VirtualLeafEdges::outEdges(const InfoNode& node, Scratch& scratch, Sco
   const double flowScale = m_flowScale;
   const auto addEdge = [&](unsigned int t, double, double flow) {
     // A self-link changes no enter or exit flow of a module
-    *edge = { leaf(t), flow * flowScale };
+    *edge = { t, flow * flowScale };
     edge += t != s;
   };
   if (scope == Scope::All) {
@@ -241,7 +235,7 @@ EdgeRange VirtualLeafEdges::inEdges(const InfoNode& node, Scratch& scratch, Scop
     for (const auto e : rowPositions(links.inOffsets, t)) {
       const unsigned int u = links.inSources[e];
       const NodeScale& source = m_nodeScale[u];
-      *edge = { leaf(u), source.ownFlow * links.inWeights[e] * flowScale };
+      *edge = { u, source.ownFlow * links.inWeights[e] * flowScale };
       edge += source.hasLinks && u != t;
     }
     return wrap(scratch, edge, numEdges);

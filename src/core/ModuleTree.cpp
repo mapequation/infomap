@@ -11,8 +11,8 @@
 #include "../utils/HugePages.h"
 
 #include <algorithm>
+#include <limits>
 #include <numeric>
-#include <tuple>
 
 namespace infomap {
 
@@ -49,17 +49,6 @@ void LeafStore::clear() noexcept
   m_storage.reset();
   m_capacity = 0;
   m_size = 0;
-}
-
-NodeBlock ModuleTree::blockOf(const InfoNode& node) noexcept
-{
-  NodeBlock block;
-  block.isOfModules = node.isModule();
-  if (block.isOfModules)
-    std::tie(block.first, block.size) = m_modulePool.chunkOf(&static_cast<const ModuleNode&>(node));
-  else if (m_leafStore.capacity() > 0)
-    std::tie(block.first, block.size) = std::make_pair(m_leafStore.begin(), m_leafStore.capacity());
-  return block;
 }
 
 unsigned int ModuleTree::removeModules()
@@ -113,10 +102,8 @@ bool ModuleTree::gatherTopModules()
     return false;
   std::vector<ModuleNode*> modules;
   modules.reserve(numTopModules());
-  for (ModuleNode& module : m_root.childModules()) {
-    module.index = static_cast<unsigned int>(modules.size());
+  for (ModuleNode& module : m_root.childModules())
     modules.push_back(&module);
-  }
   m_modulePool.startChunk(modules.size());
   std::vector<ModulePtr> oldModules;
   oldModules.reserve(modules.size());
@@ -125,13 +112,6 @@ bool ModuleTree::gatherTopModules()
     ModulePtr newModule = own(m_modulePool.allocInNewChunk());
     module = newModule.get();
     oldModules.push_back(old.moveTo(std::move(newModule)));
-  }
-  // The old nodes still hold the index that their neighbours need
-  for (ModuleNode* module : modules) {
-    for (auto& e : module->outEdges())
-      e.neighbour = modules[e.neighbour->index];
-    for (auto& e : module->inEdges())
-      e.neighbour = modules[e.neighbour->index];
   }
   oldModules.clear();
   m_modulePool.releaseEmptyChunks();
@@ -158,6 +138,43 @@ void ModuleTree::collapseTopModules()
     module.stateId = numLeafNodes(); // An id of its own, to find it by
     module.collapseChildren();
     m_leafNodes.push_back(&module);
+  }
+  numberNodes(m_leafNodes);
+}
+
+void ModuleTree::numberNodes(const std::vector<InfoNode*>& nodes)
+{
+  const auto numNodes = static_cast<unsigned int>(nodes.size());
+  unsigned int maxNumber = 0;
+  bool areNumbered = true;
+  for (unsigned int i = 0; i < numNodes; ++i) {
+    areNumbered = areNumbered && nodes[i]->number == i;
+    maxNumber = std::max(maxNumber, nodes[i]->number);
+  }
+  if (areNumbered)
+    return;
+
+  // Only nodes with edges are asked for. The others need not have numbers of their own.
+  constexpr auto none = std::numeric_limits<unsigned int>::max();
+  std::vector<unsigned int> newNumber(std::size_t { maxNumber } + 1, none);
+  for (unsigned int i = 0; i < numNodes; ++i) {
+    if (nodes[i]->degree() == 0)
+      continue;
+    if (newNumber[nodes[i]->number] != none)
+      throw std::logic_error("ModuleTree::numberNodes(): two nodes with edges have the same number");
+    newNumber[nodes[i]->number] = i;
+  }
+  const auto follow = [&](EdgeRange edges) {
+    for (InfoEdge& edge : edges) {
+      if (edge.neighbour > maxNumber || newNumber[edge.neighbour] == none)
+        throw std::logic_error("ModuleTree::numberNodes(): an edge leads out of the network");
+      edge.neighbour = newNumber[edge.neighbour];
+    }
+  };
+  for (unsigned int i = 0; i < numNodes; ++i) {
+    follow(nodes[i]->outEdges());
+    follow(nodes[i]->inEdges());
+    nodes[i]->number = i;
   }
 }
 

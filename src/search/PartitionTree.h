@@ -160,19 +160,19 @@ public:
     return hasLeafLevelEdges(node) ? m_tree.leafLevelEdges()->inEdges(node, scratch) : node.inEdges();
   }
 
-  // The first node that is accepted among those the node links to, or else those that link to it.
+  // The first leaf node that is accepted among those a leaf node links to, or else those that link to it.
   // Null if there is none.
   template <typename Predicate>
-  const InfoNode* findNeighbour(InfoNode& node, Predicate accept) const
+  const InfoNode* findNeighbour(InfoNode& leafNode, Predicate accept) const
   {
     EdgeScratch scratch;
-    for (const InfoEdge& edge : outEdges(node, scratch)) {
-      if (accept(*edge.neighbour))
-        return edge.neighbour;
+    for (const InfoEdge& edge : outEdges(leafNode, scratch)) {
+      if (accept(*leafNodes()[edge.neighbour]))
+        return leafNodes()[edge.neighbour];
     }
-    for (const InfoEdge& edge : inEdges(node, scratch)) {
-      if (accept(*edge.neighbour))
-        return edge.neighbour;
+    for (const InfoEdge& edge : inEdges(leafNode, scratch)) {
+      if (accept(*leafNodes()[edge.neighbour]))
+        return leafNodes()[edge.neighbour];
     }
     return nullptr;
   }

@@ -28,10 +28,6 @@
 
 namespace infomap {
 
-// Below this active network size the nodes fit in the cache, so the module and the dirty
-// flag of each are read from the node itself.
-constexpr unsigned int minNodesForDenseSearch = 1000;
-
 template <typename Objective>
 void OptimizerFor<Objective>::initPartition()
 {
@@ -44,11 +40,9 @@ void OptimizerFor<Objective>::initPartition()
   m_moduleMembers.assign(numNodes, 1);
   m_emptyModules.clear();
   m_emptyModules.reserve(numNodes);
-  for (unsigned int i = 0; i < numNodes; ++i) {
+  for (unsigned int i = 0; i < numNodes; ++i)
     network[i]->index = i;
-    network[i]->dirty = true;
-  }
-  initDenseNodes();
+  initNodes();
   m_objective.initPartition(m_search.activeNetwork(), m_moduleFlowData);
   initLayers();
 }
@@ -81,35 +75,16 @@ void OptimizerFor<Objective>::reserveModuleFlow()
 }
 
 template <typename Objective>
-void OptimizerFor<Objective>::initDenseNodes()
+void OptimizerFor<Objective>::initNodes()
 {
   const auto& network = m_search.activeNetwork();
-  m_dense.block = {};
-  if (network.size() < minNodesForDenseSearch || shouldSweepInParallel())
-    return;
-
-  // The nodes of a level are allocated together, but the search can also start from
-  // modules that were made one at a time
-  const NodeBlock block = m_tree.moduleTree().blockOf(*network[0]);
-  if (block.first == nullptr)
-    return;
-  bool inNetworkOrder = true;
+  m_nodes.module.resize(network.size());
+  m_nodes.dirty.assign(network.size(), 1);
+  m_nodes.areSideBySide = !network.empty() && !network[0]->isModule();
   for (std::size_t i = 0; i < network.size(); ++i) {
-    if (!block.holds(*network[i]))
-      return;
-    inNetworkOrder = inNetworkOrder && block.placeOf(*network[i]) == i;
+    m_nodes.module[i] = network[i]->index;
+    m_nodes.areSideBySide = m_nodes.areSideBySide && network[i] == network[0] + i;
   }
-
-  // The layers of the nodes are listed in network order
-  if (m_tree.isWithinLayers() && !inNetworkOrder)
-    return;
-
-  m_dense.block = block;
-  m_dense.inNetworkOrder = inNetworkOrder;
-  m_dense.module.resize(block.size);
-  m_dense.dirty.assign(block.size, 1);
-  for (const InfoNode* node : network)
-    m_dense.module[block.placeOf(*node)] = node->index;
 }
 
 template <typename Objective>
@@ -144,11 +119,10 @@ void OptimizerFor<Objective>::initPartitionFromModules(const std::vector<unsigne
   m_moduleMembers.assign(numNodes, 0);
   for (unsigned int i = 0; i < numNodes; ++i) {
     network[i]->index = modules[i];
-    network[i]->dirty = true;
     ++m_moduleMembers[modules[i]];
   }
   relistEmptyModules();
-  initDenseNodes();
+  initNodes();
 
   std::vector<FlowData> summedFlow;
   if (moduleFlow.empty())
@@ -183,8 +157,8 @@ std::vector<FlowData> OptimizerFor<Objective>::sumModuleFlow()
   for (auto* node : network) {
     double flowWithin = 0.0;
     for (const auto& e : m_tree.outEdges(*node, edgeScratch)) {
-      if (m_dense.moduleOf(*e.neighbour) == node->index)
-        flowWithin += e.flow;
+      if (m_nodes.module[e.neighbour] == node->index)
+        flowWithin += e.flow();
     }
     auto& module = moduleFlow[node->index];
     if (countsTeleportation)
@@ -213,7 +187,7 @@ void OptimizerFor<Objective>::releaseSearchBuffers()
   m_moduleMembers = decltype(m_moduleMembers)();
   m_emptyModules = decltype(m_emptyModules)();
   m_noiseModules = decltype(m_noiseModules)();
-  m_dense = decltype(m_dense)();
+  m_nodes = decltype(m_nodes)();
   m_nodeLayer = decltype(m_nodeLayer)();
   m_moduleLayer = decltype(m_moduleLayer)();
   m_visits = decltype(m_visits)();
@@ -234,22 +208,13 @@ void OptimizerFor<Objective>::releaseSearchBuffers()
 template <typename Objective>
 void OptimizerFor<Objective>::setNodesToVisit(const std::vector<bool>& toVisit)
 {
-  const auto& network = m_search.activeNetwork();
-  for (std::size_t i = 0; i < network.size(); ++i) {
-    network[i]->dirty = toVisit[i];
-    if (m_dense.inUse())
-      m_dense.dirty[m_dense.placeOf(*network[i])] = toVisit[i] ? 1 : 0;
-  }
+  std::copy_n(toVisit.begin(), m_nodes.dirty.size(), m_nodes.dirty.begin());
 }
 
 template <typename Objective>
 std::vector<bool> OptimizerFor<Objective>::nodesToVisit() const
 {
-  const auto& network = m_search.activeNetwork();
-  std::vector<bool> toVisit(network.size());
-  for (std::size_t i = 0; i < network.size(); ++i)
-    toVisit[i] = m_dense.inUse() ? m_dense.dirty[m_dense.placeOf(*network[i])] != 0 : network[i]->dirty;
-  return toVisit;
+  return { m_nodes.dirty.begin(), m_nodes.dirty.end() };
 }
 
 #if INFOMAP_CHECK_INVARIANTS

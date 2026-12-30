@@ -62,27 +62,6 @@ private:
   std::size_t m_size = 0;
 };
 
-// Leaf nodes or modules side by side in memory. The two differ in size, so it takes the type of
-// them to go from one to the next.
-struct NodeBlock {
-  InfoNode* first = nullptr;
-  std::size_t size = 0;
-  bool isOfModules = false;
-
-  // Precondition: the node is in the block
-  template <typename Node>
-  std::size_t placeOf(const InfoNode& node) const noexcept
-  {
-    return static_cast<std::size_t>(static_cast<const Node*>(&node) - static_cast<const Node*>(first));
-  }
-  std::size_t placeOf(const InfoNode& node) const noexcept { return isOfModules ? placeOf<ModuleNode>(node) : placeOf<InfoNode>(node); }
-
-  bool holds(const InfoNode& node) const noexcept
-  {
-    return node.isModule() == isOfModules && &node >= first && placeOf(node) < size;
-  }
-};
-
 /**
  * A partition of a network as a tree: the nodes of the network are its leaf nodes, first as
  * children of the root and then in modules.
@@ -128,9 +107,6 @@ public:
     return own(m_modulePool.alloc(std::forward<Args>(args)...));
   }
 
-  // The block of memory that a node of the tree lies in
-  NodeBlock blockOf(const InfoNode& node) noexcept;
-
   // Merging leaves the few top modules spread over the memory of all modules that the first pass
   // made. Move them to a block of their own and give back the rest, if that is much. Returns
   // true if it moves them, and pointers to them are then no longer valid.
@@ -153,6 +129,7 @@ public:
   InfoNode& addLeafNode(Args&&... args)
   {
     InfoNode& node = m_leafStore.add(std::forward<Args>(args)...);
+    node.number = numLeafNodes();
     m_leafNodes.push_back(&node);
     return m_root.addChild(NodePtr(&node));
   }
@@ -163,6 +140,10 @@ public:
   void collapseTopModules();
   unsigned int expandCollapsedModules();
   bool haveCollapsedModules() const noexcept { return !m_collapsedLeafNodes.empty(); }
+
+  // Number nodes that have edges to each other only, all leaf nodes or all top modules, by their
+  // places in the list, and let their edges follow
+  static void numberNodes(const std::vector<InfoNode*>& nodes);
 
   // ===================================================
   // Edges between the leaf nodes

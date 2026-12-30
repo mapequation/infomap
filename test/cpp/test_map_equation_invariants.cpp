@@ -932,7 +932,7 @@ TEST_CASE("--variable-markov-time keeps link flow non-negative with flow on isol
     CHECK_NOTHROW(im.run());
     for (auto* node : im.leafNodes())
       for (const auto& edge : node->outEdges())
-        CHECK(edge.flow >= 0.0);
+        CHECK(edge.flow() >= 0.0);
   }
 }
 
@@ -954,7 +954,7 @@ TEST_CASE("--variable-markov-time changes nothing when no node has effective deg
       im.run();
       for (auto* node : im.leafNodes())
         for (const auto& edge : node->outEdges())
-          CHECK(edge.flow > 0.0);
+          CHECK(edge.flow() > 0.0);
       return im.codelength();
     };
     CHECK(run(" --variable-markov-time") == doctest::Approx(run("")).epsilon(1e-12));

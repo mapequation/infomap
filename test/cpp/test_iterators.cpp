@@ -171,15 +171,17 @@ TEST_CASE("The standard algorithms take the edges of a node [fast][core][tree][i
   InfoNode a({}, 1);
   InfoNode b({}, 2);
   InfoNode c({}, 3);
+  b.number = 1;
+  c.number = 2;
   CHECK(a.outEdges().begin() == a.outEdges().end());
   a.addOutEdge(b, 0.25);
   a.addOutEdge(c, 0.5);
   const auto edges = a.outEdges();
   CHECK(std::distance(edges.begin(), edges.end()) == 2);
-  const auto toC = std::find_if(edges.begin(), edges.end(), [&](const infomap::InfoEdge& edge) { return edge.neighbour == &c; });
+  const auto toC = std::find_if(edges.begin(), edges.end(), [&](const infomap::InfoEdge& edge) { return edge.neighbour == c.number; });
   REQUIRE(toC != edges.end());
-  CHECK(toC->flow == 0.5);
-  CHECK(c.inEdges().begin()->neighbour == &a);
+  CHECK(toC->flow() == 0.5);
+  CHECK(c.inEdges().begin()->neighbour == a.number);
 }
 
 TEST_CASE("The standard algorithms take the iterators of a result [fast][core][partition][iterators]")

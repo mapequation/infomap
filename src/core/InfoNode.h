@@ -232,12 +232,9 @@ public:
   // The search reads the fields up to the edges at every visit
   FlowData data;
   unsigned int index = 0; // Temporary index used in finding best module
-  bool dirty = false; // Whether the search is to visit the node again
-  bool dangling = false; // Whether a leaf node has no out-link in the network
+  unsigned int number = 0; // Its place in the network that its edges are part of. They know it by this.
 
 private:
-  bool m_isModule = false; // Whether this is a ModuleNode
-  bool m_isInLeafStore = false; // Whether a ModuleTree owns the memory, for its leaf nodes
   NodeEdges m_edges;
 
 public:
@@ -266,8 +263,12 @@ private:
   static constexpr unsigned int noPhysicalNode = 0xffffffffu;
   // The physical node of a leaf node, with all its flow. A module has a list instead.
   unsigned int m_physicalNode = noPhysicalNode;
+  bool m_isModule = false; // Whether this is a ModuleNode
+  bool m_isInLeafStore = false; // Whether a ModuleTree owns the memory, for its leaf nodes
 
 public:
+  bool dangling = false; // Whether a leaf node has no out-link in the network
+
   InfoNode(const FlowData& flowData)
       : data(flowData) {}
 
@@ -286,8 +287,7 @@ public:
   InfoNode(const InfoNode& other)
       : data(other.data),
         index(other.index),
-        dirty(other.dirty),
-        dangling(other.dangling),
+        number(other.number),
         stateId(other.stateId),
         physicalId(other.physicalId),
         layerId(other.layerId),
@@ -297,7 +297,8 @@ public:
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
         objectiveData(other.objectiveData),
 #endif
-        m_physicalNode(other.m_physicalNode)
+        m_physicalNode(other.m_physicalNode),
+        dangling(other.dangling)
   {
   }
 
@@ -497,8 +498,8 @@ public:
    */
   void addOutEdge(InfoNode& target, double flow)
   {
-    m_edges.addOut({ &target, flow });
-    target.m_edges.addIn({ this, flow });
+    m_edges.addOut({ target.number, flow });
+    target.m_edges.addIn({ number, flow });
   }
 
 private:

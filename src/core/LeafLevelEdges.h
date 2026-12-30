@@ -51,7 +51,7 @@ public:
 
 private:
   std::shared_ptr<const ColumnarLevel> m_level;
-  InfoNode* m_first;
+  const InfoNode* m_first;
 };
 
 } // namespace infomap

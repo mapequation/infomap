@@ -10,8 +10,8 @@
 #ifndef OPTIMIZER_FOR_H_
 #define OPTIMIZER_FOR_H_
 
+#include "ActiveNodes.h"
 #include "BestMove.h"
-#include "DenseNodes.h"
 #include "Optimizer.h"
 #include "../PartitionSearch.h"
 #include "../../core/FlowData.h"
@@ -67,7 +67,8 @@ private:
 
   void initPartitionFromModules(const std::vector<unsigned int>& modules, const std::vector<FlowData>& moduleFlow);
 
-  void initDenseNodes();
+  // List the module of each active node, and that all are to be visited
+  void initNodes();
 
   // A search within the layers needs the layer of each node and of each module
   void initLayers();
@@ -129,15 +130,15 @@ private:
   // with what links in factored form add, which is edges made on demand and a search within the
   // layers. The first has none of the checks of the second.
   template <bool Factored>
-  unsigned int sweepNodesOfTheirType();
-  template <bool Factored, typename DenseNode>
+  unsigned int sweepNodesWhereTheyAre();
+  template <bool Factored, bool SideBySide>
   unsigned int sweepFor();
 
-  template <typename DenseNode>
-  void listNodesToVisit(const SweptNodes<DenseNode>& nodes);
+  template <bool SideBySide>
+  void listNodesToVisit(const SweptNodes<SideBySide>& nodes);
 
-  template <typename DenseNode>
-  void prefetchMemoryNodes(const SweptNodes<DenseNode>& nodes, unsigned int i) const;
+  template <bool SideBySide>
+  void prefetchMemoryNodes(const SweptNodes<SideBySide>& nodes, unsigned int i) const;
 
   bool staysWithJoinedNodes(const InfoNode& node) const { return m_joinedNodesStay && m_moduleMembers[node.index] > 1; }
 
@@ -145,14 +146,14 @@ private:
   // modules. Returns the flow between the node and its own module.
   Delta& addUnlinkedModules(const InfoNode& current, VectorMap<Delta>& deltaFlow) const;
 
-  // The best of the modules in m_deltaFlow for the node at a place
+  // The best of the modules in m_deltaFlow for a node
   template <bool Factored>
-  BestMove<Delta> findBestMove(InfoNode& current, unsigned int place, Delta& oldModuleDelta);
+  BestMove<Delta> findBestMove(InfoNode& current, Delta& oldModuleDelta);
 
   // Let the neighbours of a node that has moved be visited again. If the node left a single one
   // in its old module, that one moves along. Returns the number of nodes that did.
-  template <bool Factored, typename DenseNode>
-  unsigned int updateNeighbours(const SweptNodes<DenseNode>& nodes, Edges outEdges, Edges inEdges, unsigned int oldModule, unsigned int newModule);
+  template <bool Factored, bool SideBySide>
+  unsigned int updateNeighbours(const SweptNodes<SideBySide>& nodes, Edges outEdges, Edges inEdges, unsigned int oldModule, unsigned int newModule);
 
   // Lossy map equation: a noise module pays off only above a critical size, so no sequence of
   // single moves starts one. Start it from the nodes that suit it best, if that shortens the code.
@@ -200,6 +201,9 @@ private:
 
   // ------------------------------- Consolidation -------------------------------
 
+  // The place of each new module among the top modules, by module index
+  std::vector<unsigned int> numberModules() const;
+
   // The place in the active network of the module with the most children, for each new module
   std::vector<unsigned int> findLargestNodes() const;
 
@@ -232,7 +236,7 @@ private:
   std::vector<unsigned int> m_noiseModules;
 
   // --- The nodes ---
-  DenseNodes m_dense;
+  ActiveNodes m_nodes;
   // The layer of each active node and of each module, while the search stays within
   // the layers (PartitionTree::isWithinLayers), and empty otherwise
   std::vector<unsigned int> m_nodeLayer;
@@ -241,7 +245,7 @@ private:
   bool m_joinedNodesStay = false;
 
   // --- Scratch space, kept between the sweeps ---
-  std::vector<unsigned int> m_visits; // The places of the nodes to visit, in order
+  std::vector<unsigned int> m_visits; // The numbers of the nodes to visit, in order
   VectorMap<Delta> m_deltaFlow; // For each module that the visited node may move to
   std::vector<double> m_moveBounds; // of each move of the node visited
   // For the edges of leaf nodes that store none (PartitionTree::outEdges): one pair for the

@@ -452,7 +452,7 @@ void TwoLevelSearch::leaveOutSettledLeafs(const std::vector<unsigned int>& modul
   const auto sameModules = m_fineTuned.modules.findSameModules(modules);
   const auto isChanged = [&](unsigned int module) { return sameModules[module] == ModuleSnapshot::none(); };
   const auto isBesideChanged = [&](EdgeRange edges) {
-    return std::any_of(edges.begin(), edges.end(), [&](const InfoEdge& e) { return isChanged(e.neighbour->index); });
+    return std::any_of(edges.begin(), edges.end(), [&](const InfoEdge& e) { return isChanged(m_tree.leafNodes()[e.neighbour]->index); });
   };
   PartitionTree::EdgeScratch edgeScratch;
   std::vector<bool> toVisit(m_tree.numLeafNodes());

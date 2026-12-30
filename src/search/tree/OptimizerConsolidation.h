@@ -29,9 +29,11 @@ void OptimizerFor<Objective>::consolidateModules(bool replaceExistingModules)
 {
   const auto& network = m_search.activeNetwork();
 #if INFOMAP_CHECK_INVARIANTS
-  for (const InfoNode* node : network) {
-    if (m_dense.moduleOf(*node) != node->index)
-      throw InfomapError(ExitCode::InternalError, fmt::format(FMT_STRING("A node is in module {} but listed in module {}"), node->index, m_dense.moduleOf(*node)));
+  for (std::size_t i = 0; i < network.size(); ++i) {
+    if (network[i]->number != i)
+      throw InfomapError(ExitCode::InternalError, fmt::format(FMT_STRING("A node has number {} but is at place {} of the network"), network[i]->number, i));
+    if (m_nodes.module[i] != network[i]->index)
+      throw InfomapError(ExitCode::InternalError, fmt::format(FMT_STRING("A node is in module {} but listed in module {}"), network[i]->index, m_nodes.module[i]));
   }
 #endif
 
@@ -49,7 +51,7 @@ void OptimizerFor<Objective>::consolidateModules(bool replaceExistingModules)
   if (nodesAreTopModules) {
     const auto largestNodes = findLargestNodes();
     modules = mergeIntoLargestNodes(nodes, largestNodes);
-    links.read(network, m_tree, m_dense, config().isUndirectedClustering());
+    links.read(network, m_tree, m_nodes.module, config().isUndirectedClustering());
     // The links are read, so the modules that were merged into others can go
     renewLargestNodes(largestNodes);
     nodes.clear();
@@ -57,13 +59,13 @@ void OptimizerFor<Objective>::consolidateModules(bool replaceExistingModules)
   } else {
     modules = putModulesAboveNodes(std::move(nodes));
     if (!config().isUndirectedClustering() && m_tree.hasVirtualEdges(*network[0])) {
-      links.sumLinksOnDemand(network, m_tree);
+      links.sumLinksOnDemand(network, m_tree, m_nodes.module);
     } else {
-      links.read(network, m_tree, m_dense, config().isUndirectedClustering());
+      links.read(network, m_tree, m_nodes.module, config().isUndirectedClustering());
       links.sum();
     }
   }
-  links.addTo(modules);
+  links.addTo(modules, numberModules());
 
   if (nodesAreSubModules) {
     Log(4) << "Consolidated sub-modules, removing modules...\n";
@@ -79,6 +81,21 @@ void OptimizerFor<Objective>::consolidateModules(bool replaceExistingModules)
 
   m_objective.consolidateModules(modules);
   m_consolidatedObjective = m_objective;
+}
+
+template <typename Objective>
+std::vector<unsigned int> OptimizerFor<Objective>::numberModules() const
+{
+  std::vector<unsigned int> numbers(m_nodes.module.size(), 0);
+  std::vector<bool> isNumbered(numbers.size());
+  unsigned int numModules = 0;
+  for (const unsigned int module : m_nodes.module) {
+    if (isNumbered[module])
+      continue;
+    isNumbered[module] = true;
+    numbers[module] = numModules++;
+  }
+  return numbers;
 }
 
 template <typename Objective>

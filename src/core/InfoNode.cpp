@@ -268,7 +268,7 @@ ModulePtr ModuleNode::moveTo(ModulePtr newModule) noexcept
   ModuleNode& module = *newModule;
   module.data = data;
   module.index = index;
-  module.dirty = dirty;
+  module.number = number;
   module.dangling = dangling;
   module.m_edges = std::move(m_edges);
   module.stateId = stateId;
@@ -398,7 +398,6 @@ void ModuleNode::renew(const FlowData& flowData) noexcept
   stateId = 0;
   physicalId = 0;
   layerId = 0;
-  dirty = false;
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   objectiveData.clear();
 #endif

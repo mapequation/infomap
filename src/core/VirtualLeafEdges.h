@@ -83,7 +83,7 @@ public:
 
 private:
   // The parts of the constructor, in the order they need each other
-  void indexLeafNodes();
+  void indexLeafNodes(const std::vector<InfoNode*>& leafNodes);
   void listRelaxingNodes();
   void countEdges();
   void sortLinksBySource();
@@ -110,13 +110,7 @@ private:
     bool hasLinks;
   };
 
-  InfoNode* leaf(unsigned int index) const noexcept { return m_firstLeaf != nullptr ? m_firstLeaf + index : m_leaves[index]; }
-
   std::shared_ptr<const ImplicitLinks> m_links;
-  std::vector<InfoNode*> m_leaves; // by node index
-  // Set where the leaf nodes lie one after the other in memory, as they do from a pool
-  // that is reserved for them. The node of an index is then found without the table.
-  InfoNode* m_firstLeaf = nullptr;
   std::vector<NodeScale> m_nodeScale; // by node index
   // The state nodes of each physical node that relax, by ascending index, each with the
   // scale of the flow on the links it relaxes to

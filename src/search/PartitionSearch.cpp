@@ -128,6 +128,7 @@ void PartitionSearch::setActiveNetworkFromChildrenOfRoot()
   ModuleNode& root = m_tree.root();
   m_moduleNodes.resize(root.childDegree());
   std::transform(root.begin(), root.end(), m_moduleNodes.begin(), [](InfoNode& node) { return &node; });
+  ModuleTree::numberNodes(m_moduleNodes);
   m_activeNetwork = &m_moduleNodes;
 }
 

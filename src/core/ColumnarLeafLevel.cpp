@@ -138,20 +138,21 @@ namespace {
 
   void addLinks(ColumnarLevel& leaves, const std::vector<InfoNode*>& leafNodes)
   {
-    std::unordered_map<const InfoNode*, int> numberOf;
-    numberOf.reserve(leafNodes.size());
+    // The nodes can be some of those that the edges are between
+    std::unordered_map<unsigned int, int> unitOf;
+    unitOf.reserve(leafNodes.size());
     for (const InfoNode* leaf : leafNodes)
-      numberOf.emplace(leaf, static_cast<int>(numberOf.size()));
+      unitOf.emplace(leaf->number, static_cast<int>(unitOf.size()));
 
     leaves.outStart.reserve(leafNodes.size() + 1);
     leaves.outStart.push_back(0);
     for (InfoNode* leaf : leafNodes) {
       for (const InfoEdge& edge : leaf->outEdges()) {
-        const auto target = numberOf.find(edge.neighbour);
-        if (target == numberOf.end())
+        const auto target = unitOf.find(edge.neighbour);
+        if (target == unitOf.end())
           continue;
         leaves.outTarget.push_back(target->second);
-        leaves.outFlow.push_back(edge.flow);
+        leaves.outFlow.push_back(edge.flow());
       }
       leaves.outStart.push_back(static_cast<int>(leaves.outTarget.size()));
     }

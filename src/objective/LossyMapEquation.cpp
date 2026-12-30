@@ -97,10 +97,9 @@ void LossyMapEquation::initNetwork(ModuleNode& root)
   root.objectiveData.lossyEntropy = 0.0;
   root.objectiveData.lossyFlowLogFlow = 0.0;
   //
-  // The weights are summed in the order of the edges. The map is only for lookup: its
-  // iteration order follows the addresses of the nodes, which differ between runs, and
-  // the rounding of the sums would differ with it.
-  std::unordered_map<const InfoNode*, std::size_t> neighborPosition;
+  // The weights are summed in the order of the edges. The map is only for lookup, as its
+  // iteration order is that of the standard library.
+  std::unordered_map<unsigned int, std::size_t> neighborPosition;
   std::vector<double> neighborWeight;
   for (InfoNode& node : root) {
     neighborPosition.clear();
@@ -108,9 +107,9 @@ void LossyMapEquation::initNetwork(ModuleNode& root)
     auto addWeight = [&](const InfoEdge& e) {
       const auto inserted = neighborPosition.emplace(e.neighbour, neighborWeight.size());
       if (inserted.second)
-        neighborWeight.push_back(e.flow);
+        neighborWeight.push_back(e.flow());
       else
-        neighborWeight[inserted.first->second] += e.flow;
+        neighborWeight[inserted.first->second] += e.flow();
     };
     for (const InfoEdge& e : node.outEdges())
       addWeight(e);
