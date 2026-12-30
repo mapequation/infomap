@@ -12,9 +12,10 @@ option texts and ``flow-models/temporal.md``, not from the generator:
   limit removes the layers more than that many layer ids away ("in each
   direction"); ``-up`` and ``-down`` cap the two directions, and the tighter of
   a symmetric and a directed limit applies;
-* relax by JSD couples two layers in proportion to the Jensen-Shannon
-  similarity of the node's out-link distributions there, and not at all when
-  they share no out-neighbour.
+* relax by JSD (Aslak et al. 2018, eq. 1-3) picks the layer ``m`` instead by
+  one minus the Jensen-Shannon divergence between the node's out-link
+  distributions in ``l`` and ``m``, its own layer included. It is zero when they
+  share no out-neighbour.
 """
 
 from __future__ import annotations
@@ -45,14 +46,14 @@ def _layers(layer_ids):
     return links
 
 
-def _run(intra, **options):
+def _run(intra, multilayer_relax_rate=RELAX_RATE, **options):
     net = Network()
     for link in intra:
         net.add_multilayer_intra_link(*link)
     return run(
         net,
         flow_model="directed",
-        multilayer_relax_rate=RELAX_RATE,
+        multilayer_relax_rate=multilayer_relax_rate,
         num_trials=1,
         seed=7,
         **options,
@@ -163,19 +164,16 @@ def test_relax_limits_state_network(layer_ids, limits):
 
 
 def _jensen_shannon_similarity(first, second):
-    """One minus the JS divergence (base 2), weighting each side by its out-weight."""
+    """One minus the JS divergence (base 2), with the two sides weighted alike."""
     total1, total2 = sum(first.values()), sum(second.values())
-    pi1, pi2 = total1 / (total1 + total2), total2 / (total1 + total2)
 
     def entropy(p):
         return -sum(x * math.log2(x) for x in p if x > 0)
 
     p1 = {k: v / total1 for k, v in first.items()}
     p2 = {k: v / total2 for k, v in second.items()}
-    mixed = [pi1 * p1.get(k, 0.0) + pi2 * p2.get(k, 0.0) for k in set(p1) | set(p2)]
-    return 1 - (
-        entropy(mixed) - pi1 * entropy(p1.values()) - pi2 * entropy(p2.values())
-    )
+    mixed = [(p1.get(k, 0.0) + p2.get(k, 0.0)) / 2 for k in set(p1) | set(p2)]
+    return 1 - (entropy(mixed) - (entropy(p1.values()) + entropy(p2.values())) / 2)
 
 
 # Node 1 has out-weight 3 in every layer, so the coupling to each layer can be
@@ -229,6 +227,62 @@ def test_jsd_coupling_follows_similarity():
         )
     # Layer 4 shares no out-neighbour of node 1 with the others.
     assert _relax_out(links, (4, 1)) == {}
+
+
+# Layers with different links, and weights of different sizes
+JSD_UNEVEN_LAYERS = [
+    (1, 1, 2, 1.0),
+    (1, 1, 3, 2.0),
+    (1, 2, 1, 5.0),
+    (1, 3, 2, 1.0),
+    (2, 1, 2, 30.0),
+    (2, 1, 3, 10.0),
+    (2, 2, 3, 20.0),
+    (2, 2, 1, 5.0),
+    (2, 3, 1, 10.0),
+    (4, 1, 3, 0.1),
+    (4, 2, 1, 0.3),
+    (4, 3, 1, 0.1),
+    (4, 3, 2, 0.4),
+]
+
+
+def _expected_jsd_links(intra, relax_rate):
+    out = {}
+    for layer, source, target, weight in intra:
+        out.setdefault((layer, source), {})[target] = weight
+    links = {}
+    for (layer, n), own in out.items():
+        similarity = {
+            m: _jensen_shannon_similarity(own, targets)
+            for (m, other), targets in out.items()
+            if other == n and set(targets) & set(own)
+        }
+        strength = sum(own.values())
+        for m, value in similarity.items():
+            relaxed = relax_rate * value / sum(similarity.values())
+            share = relaxed + (1 - relax_rate if m == layer else 0.0)
+            targets = out[(m, n)]
+            for target, weight in targets.items():
+                links[((layer, n), (m, target))] = (
+                    strength * share * weight / sum(targets.values())
+                )
+    return links
+
+
+@pytest.mark.parametrize("relax_rate", [0.15, 0.6, 1.0])
+def test_jsd_state_network(relax_rate):
+    got = _state_links(
+        _run(
+            JSD_UNEVEN_LAYERS,
+            multilayer_relax_by_jsd=True,
+            multilayer_relax_rate=relax_rate,
+        )
+    )
+    expected = _expected_jsd_links(JSD_UNEVEN_LAYERS, relax_rate)
+    assert set(got) == set(expected)
+    for link, value in expected.items():
+        assert got[link] == pytest.approx(value, rel=1e-9), link
 
 
 JSD_LIMIT_LAYERS = _layers((1, 2, 3, 4))
@@ -289,20 +343,7 @@ def _transition(links):
     return {(s, t): w / out[s] for (s, t), w in links.items()}
 
 
-SCALE_CASES = [
-    pytest.param(False, id="default"),
-    pytest.param(
-        True,
-        id="jsd",
-        marks=pytest.mark.xfail(
-            strict=True,
-            reason="#1324: the JSD coupling grows with the link weights",
-        ),
-    ),
-]
-
-
-@pytest.mark.parametrize("jsd", SCALE_CASES)
+@pytest.mark.parametrize("jsd", [False, True], ids=["default", "jsd"])
 def test_coupling_does_not_depend_on_weight_scale(jsd):
     # Multiplying every link weight by ten describes the same walk.
     def transition(scale):
@@ -313,3 +354,14 @@ def test_coupling_does_not_depend_on_weight_scale(jsd):
     assert set(base) == set(scaled)
     for link, value in base.items():
         assert scaled[link] == pytest.approx(value, rel=1e-12), link
+
+
+def test_identical_layers_relax_as_by_default():
+    # Every similarity is 1 there, so both models pick a layer uniformly (#1324).
+    links = [(1, 2, 1.0), (1, 3, 2.0), (2, 1, 1.0), (3, 1, 4.0)]
+    intra = [(layer, *link) for layer in (1, 2) for link in links]
+    default = _transition(_state_links(_run(intra)))
+    jsd = _transition(_state_links(_run(intra, multilayer_relax_by_jsd=True)))
+    assert set(jsd) == set(default)
+    for link, value in default.items():
+        assert jsd[link] == pytest.approx(value, rel=1e-12), link

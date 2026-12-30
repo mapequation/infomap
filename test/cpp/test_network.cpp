@@ -652,16 +652,15 @@ TEST_CASE("relax by JSD compares layer ids, gaps included [fast][core][multilaye
   CHECK(jsdLinksPerLayerPair("", farLayers) == expectedJsdLinks(farLayers, [](int, int) { return true; }));
 }
 
-TEST_CASE("relax by JSD at relax rate 1 always leaves the layer [fast][core][multilayer]")
+TEST_CASE("relax by JSD at relax rate 1 goes to any similar layer [fast][core][multilayer]")
 {
-  // The weights divided by 1 - 1, and the run ended with a link weight of inf
+  // Its own layer too, as if the similar layers were one
   const std::vector<unsigned int> layers { 1, 2, 3 };
-  CHECK(jsdLinksPerLayerPair("--multilayer-relax-rate 1", layers) == expectedJsdLinks(layers, [](int a, int b) { return a != b; }));
-  // Without another layer to go to, the walker stays
+  CHECK(jsdLinksPerLayerPair("--multilayer-relax-rate 1", layers) == expectedJsdLinks(layers, [](int, int) { return true; }));
   const std::vector<unsigned int> oneLayer { 1 };
   CHECK(jsdLinksPerLayerPair("--multilayer-relax-rate 1", oneLayer) == expectedJsdLinks(oneLayer, [](int, int) { return true; }));
 
-  // A state node keeps its out-weight, and the network is the one that rates close to 1 approach
+  // The network is the one that rates close to 1 approach
   const auto codelength = [](const std::string& relaxRate) {
     infomap::InfomapWrapper im("--silent --directed --to-nodes --no-infomap --multilayer-relax-by-jsd --multilayer-relax-rate " + relaxRate);
     im.addMultilayerIntraLink(1, 1, 2, 2.0);
