@@ -453,12 +453,35 @@ std::unique_ptr<PartitionSearch> searchForGroups(PartitionSearch& search)
   return superSearch;
 }
 
-TEST_CASE("A search for modules of modules prices them as the tree does [fast][core][mapeq]")
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+// The nine triangles in two layers, the last triangle of each group in the second one. A node there is
+// a state of the same physical node as its counterpart in the triangle before. With the regularized
+// flow a node teleports to those in its own layer.
+void addNinetrianglesInTwoLayers(InfomapWrapper& im)
 {
-  // The last two count teleportation, which the search left out
-  for (const std::string& flags : { "--directed", "--directed --recorded-teleportation", "--regularized" }) {
-    InfomapWrapper im(defaultFlags(flags + " --no-infomap"));
-    im.readInputData(repoPath("examples/networks/ninetriangles.net"));
+  const auto layerOf = [](unsigned int node) { return (node - 1) / 3 % 3 == 2 ? 2u : 1u; };
+  const auto physicalNodeOf = [&](unsigned int node) { return layerOf(node) == 1 ? node : node - 3; };
+  for (unsigned int node = 1; node <= 27; ++node)
+    im.network().addMultilayerNode(node, layerOf(node), physicalNodeOf(node), 1.0);
+
+  InfomapWrapper links(defaultFlags());
+  links.readInputData(repoPath("examples/networks/ninetriangles.net"));
+  links.network().forEachLink([&](unsigned int source, unsigned int target, double weight, double) {
+    if (layerOf(source + 1) == layerOf(target + 1))
+      im.addMultilayerIntraLink(layerOf(source + 1), physicalNodeOf(source + 1), physicalNodeOf(target + 1), weight);
+  });
+  for (unsigned int node = 1; node <= 27; ++node) {
+    if (layerOf(node) == 2) {
+      im.addMultilayerInterLink(1, physicalNodeOf(node), 2, 1.0);
+      im.addMultilayerInterLink(2, physicalNodeOf(node), 1, 1.0);
+    }
+  }
+}
+#endif
+
+TEST_CASE("A search for modules of modules prices them as the tree does [fast][core][mapeq][regularized]")
+{
+  const auto check = [](InfomapWrapper& im) {
     im.run();
     PartitionSearch& search = im.m_search;
     search.reset();
@@ -466,9 +489,25 @@ TEST_CASE("A search for modules of modules prices them as the tree does [fast][c
     const double priced = codelengthWithModules(search, im.root());
 
     const double tracked = searchForGroups(search)->getCodelength();
-    INFO("flags=" << flags << ", tracked=" << tracked << " priced=" << priced);
+    INFO("tracked=" << tracked << " priced=" << priced);
     checkApproxCodelength(tracked, priced);
+  };
+
+  // The last two count teleportation, which the search left out
+  for (const std::string& flags : { "--directed", "--directed --recorded-teleportation", "--regularized" }) {
+    InfomapWrapper im(defaultFlags(flags + " --no-infomap"));
+    im.readInputData(repoPath("examples/networks/ninetriangles.net"));
+    CAPTURE(flags);
+    check(im);
   }
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+  SUBCASE("Teleportation within each layer")
+  {
+    InfomapWrapper im(defaultFlags("--directed --regularized --no-infomap"));
+    addNinetrianglesInTwoLayers(im);
+    check(im);
+  }
+#endif
 }
 
 // The codebook of a module of modules has a codeword for each of them, whatever the nodes in them
@@ -476,7 +515,7 @@ TEST_CASE("A search for modules of modules prices them as the tree does [fast][c
 // and that search took the objective of the nodes. With state nodes all modules then counted as
 // states of one physical node, so that to split them only cost, and with meta data the meta data
 // of the modules was coded once more.
-TEST_CASE("A search within a module of modules prices them as the tree does [fast][core][mapeq][mem][meta]")
+TEST_CASE("A search within a module of modules prices them as the tree does [fast][core][mapeq][mem][meta][regularized]")
 {
   const std::string network = repoPath("examples/networks/ninetriangles.net");
   const auto check = [](InfomapWrapper& im) {
@@ -520,6 +559,14 @@ TEST_CASE("A search within a module of modules prices them as the tree does [fas
     links.network().forEachLink([&](unsigned int source, unsigned int target, double weight, double) { im.addLink(source + 1, target + 1, weight); });
     check(im);
   }
+#if INFOMAP_FEATURE_REGULARIZED_MULTILAYER
+  SUBCASE("Teleportation within each layer")
+  {
+    InfomapWrapper im(defaultFlags("--directed --regularized --no-infomap"));
+    addNinetrianglesInTwoLayers(im);
+    check(im);
+  }
+#endif
 }
 
 // The size of the correction, on a partition pinned from a file so no search
