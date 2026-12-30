@@ -471,6 +471,57 @@ TEST_CASE("A search for modules of modules prices them as the tree does [fast][c
   }
 }
 
+// The codebook of a module of modules has a codeword for each of them, whatever the nodes in them
+// are. A search for modules of modules coarse-tunes with a search within each one that it finds,
+// and that search took the objective of the nodes. With state nodes all modules then counted as
+// states of one physical node, so that to split them only cost, and with meta data the meta data
+// of the modules was coded once more.
+TEST_CASE("A search within a module of modules prices them as the tree does [fast][core][mapeq][mem][meta]")
+{
+  const std::string network = repoPath("examples/networks/ninetriangles.net");
+  const auto check = [](InfomapWrapper& im) {
+    im.run();
+    PartitionSearch& search = im.m_search;
+    search.reset();
+    search.initTree(ninetrianglesTree(true));
+    const InfoNode& group = *im.root().firstChild();
+    REQUIRE(group.childDegree() == 2);
+    const double priced = codelengthWithModules(search, group);
+
+    const auto superSearch = searchForGroups(search);
+    InfoNode& superModule = *superSearch->tree().root().firstChild();
+    REQUIRE(superModule.childDegree() == 3);
+    const auto within = superSearch->makeCoarseTuneSearch(superModule);
+    within->initNetwork(superModule);
+    within->initPartition({ 0, 0, 1 });
+    checkApproxCodelength(within->getCodelength(), priced);
+  };
+
+  for (const std::string& flags : { "", "--directed --recorded-teleportation" }) {
+    CAPTURE(flags);
+    InfomapWrapper im(defaultFlags(flags + " --no-infomap"));
+    im.readInputData(network);
+    check(im);
+  }
+  SUBCASE("Meta data")
+  {
+    InfomapWrapper im(defaultFlags("--no-infomap --meta-data " + fixturePath("meta/ninetriangles_crossing.meta")));
+    im.readInputData(network);
+    check(im);
+  }
+  SUBCASE("State nodes")
+  {
+    // The same links between state nodes, where each triangle has a state of the same three nodes
+    InfomapWrapper links(defaultFlags());
+    links.readInputData(network);
+    InfomapWrapper im(defaultFlags("--no-infomap"));
+    for (unsigned int node = 1; node <= 27; ++node)
+      im.addStateNode(node, (node - 1) % 3 + 1);
+    links.network().forEachLink([&](unsigned int source, unsigned int target, double weight, double) { im.addLink(source + 1, target + 1, weight); });
+    check(im);
+  }
+}
+
 // The size of the correction, on a partition pinned from a file so no search
 // enters the comparison. twotriangles has N = 6 nodes and total degree D = 14,
 // and the codebooks of an m-module partition hold m - 1 + N free parameters:
