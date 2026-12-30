@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,--multilayer-relax-by-jsd,codelength partition levels,"The walk relaxes to a layer at the relax rate, in proportion to the similarity, its own layer included (Aslak et al. 2018, eq. 1-3). It relaxed more the larger the link weights were. On 19 real networks 12 get more modules, 6 the same number and 1 fewer. The link weights in -o states change too.",1324,1803
