@@ -33,7 +33,7 @@ void RegularizedMultilayerMapEquation<BaseEquation, Delta>::initPartitionLayerTe
 
   for (auto& n : nodes) {
     InfoNode& node = *n;
-    addLayerTeleFlow(node.index, tree().extras(node).layerTeleFlowData);
+    addLayerTeleFlow(node.index, this->tree().extras(node).layerTeleFlowData);
   }
 }
 
@@ -51,7 +51,7 @@ void RegularizedMultilayerMapEquation<BaseEquation, Delta>::addTeleportationFlow
 
   auto& oldModuleLayerFlowData = m_moduleLayerTeleFlowData[oldModuleDelta.module];
 
-  for (const auto& nodeLayerFlow : tree().extras(current).layerTeleFlowData) {
+  for (const auto& nodeLayerFlow : this->tree().extras(current).layerTeleFlowData) {
     auto itModuleLayer = oldModuleLayerFlowData.find(nodeLayerFlow.layerId);
     if (itModuleLayer != oldModuleLayerFlowData.end()) {
       const auto& moduleLayerFlow = itModuleLayer->second;
@@ -62,7 +62,7 @@ void RegularizedMultilayerMapEquation<BaseEquation, Delta>::addTeleportationFlow
 
   auto& newModuleLayerFlowData = m_moduleLayerTeleFlowData[newModuleDelta.module];
 
-  for (const auto& nodeLayerFlow : tree().extras(current).layerTeleFlowData) {
+  for (const auto& nodeLayerFlow : this->tree().extras(current).layerTeleFlowData) {
     auto itModuleLayer = newModuleLayerFlowData.find(nodeLayerFlow.layerId);
     if (itModuleLayer != newModuleLayerFlowData.end()) {
       const auto& moduleLayerFlow = itModuleLayer->second;
@@ -86,7 +86,7 @@ void RegularizedMultilayerMapEquation<BaseEquation, Delta>::addTeleportationFlow
       auto& oldModuleLayerFlowData = m_moduleLayerTeleFlowData[moduleIndex];
 
       // A single node here can be multiple nodes moving (coarse-tune), so need to check all layers
-      for (const auto& nodeLayerFlow : tree().extras(current).layerTeleFlowData) {
+      for (const auto& nodeLayerFlow : this->tree().extras(current).layerTeleFlowData) {
         auto itModuleLayer = oldModuleLayerFlowData.find(nodeLayerFlow.layerId);
         if (itModuleLayer != oldModuleLayerFlowData.end()) {
           const auto& moduleLayerFlow = itModuleLayer->second;
@@ -97,7 +97,7 @@ void RegularizedMultilayerMapEquation<BaseEquation, Delta>::addTeleportationFlow
     } else {
       auto& newModuleLayerFlowData = m_moduleLayerTeleFlowData[moduleIndex];
 
-      for (const auto& nodeLayerFlow : tree().extras(current).layerTeleFlowData) {
+      for (const auto& nodeLayerFlow : this->tree().extras(current).layerTeleFlowData) {
         auto itModuleLayer = newModuleLayerFlowData.find(nodeLayerFlow.layerId);
         if (itModuleLayer != newModuleLayerFlowData.end()) {
           const auto& moduleLayerFlow = itModuleLayer->second;
@@ -123,8 +123,8 @@ void RegularizedMultilayerMapEquation<BaseEquation, Delta>::updateCodelengthOnMo
 {
   BaseEquation::updateCodelengthOnMovingNode(current, oldModuleDelta, newModuleDelta, moduleFlowData, moduleMembers);
 
-  removeLayerTeleFlow(oldModuleDelta.module, tree().extras(current).layerTeleFlowData);
-  addLayerTeleFlow(newModuleDelta.module, tree().extras(current).layerTeleFlowData);
+  removeLayerTeleFlow(oldModuleDelta.module, this->tree().extras(current).layerTeleFlowData);
+  addLayerTeleFlow(newModuleDelta.module, this->tree().extras(current).layerTeleFlowData);
 }
 
 template <typename BaseEquation, typename Delta>
