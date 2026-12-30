@@ -32,13 +32,17 @@ template <typename T>
 class ObjectPool;
 using NodePool = ObjectPool<InfoNode>;
 
-// Gives a node back to where it came from: the pool of a search, or the heap
+// Gives a node back to where it came from: the pool of a search, or the heap. A leaf node of a
+// ModuleTree stays, as the tree destroys those together.
 struct NodeDeleter {
   void operator()(InfoNode* node) const noexcept;
 };
 
 // Owns a node that is not in a tree, together with everything below it
 using NodePtr = std::unique_ptr<InfoNode, NodeDeleter>;
+
+// Take a new node of a pool, to give it back there. A node knows its pool only as a module.
+NodePtr ownPooledNode(NodePool& pool, InfoNode* node);
 
 /**
  * The children of a node. The list owns them: they are destroyed with it.
@@ -218,6 +222,9 @@ struct ModulePart {
   double codelength = 0.0;
   std::vector<PhysData> physicalNodes; // Empty except on networks with state nodes
   std::unique_ptr<InfoNodeExtras> extras;
+  // Where the node was allocated and new nodes below it are, or null for the heap. A copy of the node
+  // is somewhere else.
+  NodePool* pool = nullptr;
 
   ModulePart() = default;
   ModulePart(const ModulePart& other)
@@ -248,6 +255,8 @@ public:
   bool dangling = false; // Whether a leaf node has no out-link in the network
 
 private:
+  bool m_hasModulePart = false; // Which of the two in the union at the end that the node has
+  bool m_isInLeafStore = false; // Whether a ModuleTree owns the memory, for its leaf nodes
   NodeEdges m_edges;
 
 public:
@@ -272,14 +281,21 @@ public:
 
 private:
   static constexpr unsigned int noPhysicalNode = 0xffffffffu;
-  // The physical node of a leaf node, with all its flow. A module has a list instead.
-  unsigned int m_physicalNode = noPhysicalNode;
+  // Only through the functions below, which look at m_hasModulePart
+  union {
+    unsigned int m_physicalNode = noPhysicalNode; // Of a leaf node, with all its flow. A module has a list instead.
+    ModulePart* m_modulePart; // Owned
+  };
 
-  // Where the node was allocated and new nodes below it are, or null for the heap
-  NodePool* m_pool = nullptr;
-  std::unique_ptr<ModulePart> m_module;
+  ModulePart* modulePart() const noexcept { return m_hasModulePart ? m_modulePart : nullptr; }
+  unsigned int physicalNode() const noexcept { return m_hasModulePart ? noPhysicalNode : m_physicalNode; }
+  void setModulePart(std::unique_ptr<ModulePart> part) noexcept
+  {
+    m_modulePart = part.release();
+    m_hasModulePart = true;
+  }
 
-  InfoNodeExtras* extras() const noexcept { return m_module ? m_module->extras.get() : nullptr; }
+  InfoNodeExtras* extras() const noexcept { return m_hasModulePart ? m_modulePart->extras.get() : nullptr; }
 
 public:
   InfoNode(const FlowData& flowData)
@@ -310,12 +326,19 @@ public:
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
         objectiveData(other.objectiveData),
 #endif
-        m_physicalNode(other.m_physicalNode),
-        m_module(other.m_module ? std::make_unique<ModulePart>(*other.m_module) : nullptr)
+        m_physicalNode(other.physicalNode())
   {
+    if (other.m_hasModulePart)
+      setModulePart(std::make_unique<ModulePart>(*other.m_modulePart));
   }
 
   InfoNode& operator=(const InfoNode&) = delete;
+
+  ~InfoNode()
+  {
+    if (m_hasModulePart)
+      delete m_modulePart;
+  }
 
   // ---------------------------- Getters ----------------------------
 
@@ -347,9 +370,9 @@ public:
   // What only modules have, made if this has been a leaf node until now
   ModulePart& ensureModule()
   {
-    if (!m_module)
+    if (!m_hasModulePart)
       makeModule();
-    return *m_module;
+    return *m_modulePart;
   }
 
   InfoNodeExtras& ensureExtras()
@@ -361,7 +384,7 @@ public:
   }
 
   // What the module adds to the codelength of the tree, for its own codebook
-  double codelength() const noexcept { return m_module ? m_module->codelength : 0.0; }
+  double codelength() const noexcept { return m_hasModulePart ? m_modulePart->codelength : 0.0; }
   void setCodelength(double value) { ensureModule().codelength = value; }
 
   // Take what the objective keeps of another node. A module of a sub-search gives it to the node
@@ -386,46 +409,47 @@ public:
   // ---------------------------- Physical nodes ----------------------------
   // On networks with state nodes: the physical nodes of the state nodes within, with their flow
 
-  unsigned int numPhysicalNodes() const noexcept { return m_module ? static_cast<unsigned int>(m_module->physicalNodes.size()) : m_physicalNode != noPhysicalNode; }
+  unsigned int numPhysicalNodes() const noexcept { return m_hasModulePart ? static_cast<unsigned int>(m_modulePart->physicalNodes.size()) : m_physicalNode != noPhysicalNode; }
 
   template <typename Function>
   INFOMAP_ALWAYS_INLINE void forEachPhysicalNode(Function&& use) const
   {
-    if (m_module == nullptr) {
+    if (!m_hasModulePart) {
       if (m_physicalNode != noPhysicalNode)
         use(PhysData(m_physicalNode, data.flow));
       return;
     }
-    for (const PhysData& physicalNode : m_module->physicalNodes)
+    for (const PhysData& physicalNode : m_modulePart->physicalNodes)
       use(physicalNode);
   }
 
   template <typename Function>
   void renumberPhysicalNodes(Function&& newIndex)
   {
-    if (m_module == nullptr) {
+    if (!m_hasModulePart) {
       if (m_physicalNode != noPhysicalNode)
         m_physicalNode = newIndex(m_physicalNode);
       return;
     }
-    for (PhysData& physicalNode : m_module->physicalNodes)
+    for (PhysData& physicalNode : m_modulePart->physicalNodes)
       physicalNode.physNodeIndex = newIndex(physicalNode.physNodeIndex);
   }
 
   // All flow of a leaf node is in one physical node
   void setPhysicalNode(unsigned int physicalIndex)
   {
-    if (m_module != nullptr)
-      m_module->physicalNodes.assign(1, PhysData(physicalIndex, data.flow));
+    if (m_hasModulePart)
+      m_modulePart->physicalNodes.assign(1, PhysData(physicalIndex, data.flow));
     else
       m_physicalNode = physicalIndex;
   }
   void addPhysicalNode(unsigned int physicalIndex, double flow) { ensureModule().physicalNodes.emplace_back(physicalIndex, flow); }
   void clearPhysicalNodes() noexcept
   {
-    m_physicalNode = noPhysicalNode;
-    if (m_module)
-      m_module->physicalNodes.clear();
+    if (m_hasModulePart)
+      m_modulePart->physicalNodes.clear();
+    else
+      m_physicalNode = noPhysicalNode;
   }
 
   // ---------------------------- Tree ----------------------------
@@ -433,15 +457,15 @@ public:
   InfoNode* parent() const noexcept { return m_parent; }
   InfoNode* previous() const noexcept { return m_previous; } // sibling
   InfoNode* next() const noexcept { return m_next; } // sibling
-  InfoNode* firstChild() const noexcept { return m_module ? m_module->children.first() : nullptr; }
-  InfoNode* lastChild() const noexcept { return m_module ? m_module->children.last() : nullptr; }
+  InfoNode* firstChild() const noexcept { return m_hasModulePart ? m_modulePart->children.first() : nullptr; }
+  InfoNode* lastChild() const noexcept { return m_hasModulePart ? m_modulePart->children.last() : nullptr; }
 
   // For the root of a sub-network, the module of the parent network that it is a copy of
   InfoNode* owner() const noexcept { return extras() ? extras()->owner : nullptr; }
   void setOwner(InfoNode& module) { ensureExtras().owner = &module; }
 
   // Take new nodes below this one from the pool, and give this one back to it when it is removed
-  void usePool(NodePool& pool) noexcept { m_pool = &pool; }
+  void usePool(NodePool& pool) { ensureModule().pool = &pool; }
 
   // ---------------------------- Ranges ----------------------------
   // For range-based for loops and the standard algorithms
@@ -472,7 +496,7 @@ public:
     INFOMAP_PREFETCH(this);
   }
 
-  INFOMAP_ALWAYS_INLINE void prefetchModule() const noexcept { INFOMAP_PREFETCH(m_module.get()); }
+  INFOMAP_ALWAYS_INLINE void prefetchModule() const noexcept { INFOMAP_PREFETCH(modulePart()); }
 
   // Ask for the links to the rest of the tree too
   INFOMAP_ALWAYS_INLINE void prefetchAll() const noexcept
@@ -485,7 +509,7 @@ public:
 
   // ---------------------------- Capacity ----------------------------
 
-  unsigned int childDegree() const noexcept { return m_module ? m_module->children.size() : 0; }
+  unsigned int childDegree() const noexcept { return m_hasModulePart ? m_modulePart->children.size() : 0; }
 
   bool isLeaf() const noexcept { return firstChild() == nullptr; }
 
@@ -534,11 +558,6 @@ public:
   }
 
   // ---------------------------- Mutators ----------------------------
-
-  /**
-   * Clear a cloned node to initial state
-   */
-  void initClean() noexcept;
 
   void sortChildrenOnFlow(bool recurse = true) noexcept;
 
@@ -637,6 +656,7 @@ private:
   friend struct NodeDeleter;
   friend class ChildList;
   friend class LiftedModule;
+  friend class LeafStore;
 
   void adoptChildren() noexcept;
   void makeModule();
@@ -655,9 +675,9 @@ private:
     && !defined(_LIBCPP_DEBUG) && !(defined(_LIBCPP_DEBUG_LEVEL) && _LIBCPP_DEBUG_LEVEL > 0) \
     && !(defined(_ITERATOR_DEBUG_LEVEL) && _ITERATOR_DEBUG_LEVEL > 0)
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
-static_assert(sizeof(InfoNode) <= 144, "InfoNode is larger than it needs to be for a leaf node (lossy build)");
+static_assert(sizeof(InfoNode) <= 128, "InfoNode is larger than it needs to be for a leaf node (lossy build)");
 #else
-static_assert(sizeof(InfoNode) <= 128, "InfoNode is larger than it needs to be for a leaf node");
+static_assert(sizeof(InfoNode) <= 112, "InfoNode is larger than it needs to be for a leaf node");
 #endif
 #endif
 

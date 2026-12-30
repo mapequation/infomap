@@ -33,8 +33,8 @@ void InfoNode::copyObjectiveData(const InfoNode& other)
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   objectiveData = other.objectiveData;
 #endif
-  if (other.m_module)
-    ensureModule().physicalNodes = other.m_module->physicalNodes;
+  if (other.m_hasModulePart)
+    ensureModule().physicalNodes = other.m_modulePart->physicalNodes;
   else if (other.m_physicalNode != noPhysicalNode)
     setPhysicalNode(other.m_physicalNode);
   else
@@ -47,18 +47,32 @@ void InfoNode::copyObjectiveData(const InfoNode& other)
 
 void InfoNode::makeModule()
 {
-  m_module = std::make_unique<ModulePart>();
+  auto part = std::make_unique<ModulePart>();
   if (m_physicalNode != noPhysicalNode)
-    m_module->physicalNodes.emplace_back(m_physicalNode, data.flow);
-  m_physicalNode = noPhysicalNode;
+    part->physicalNodes.emplace_back(m_physicalNode, data.flow);
+  setModulePart(std::move(part));
 }
 
 void NodeDeleter::operator()(InfoNode* node) const noexcept
 {
-  if (node->m_pool != nullptr)
-    node->m_pool->free(node);
+  if (node->m_isInLeafStore)
+    return;
+  const ModulePart* part = node->modulePart();
+  if (part != nullptr && part->pool != nullptr)
+    part->pool->free(node);
   else
     delete node;
+}
+
+NodePtr ownPooledNode(NodePool& pool, InfoNode* node)
+{
+  try {
+    node->usePool(pool);
+  } catch (...) {
+    pool.free(node);
+    throw;
+  }
+  return NodePtr(node);
 }
 
 // --------------------------------- ChildList ---------------------------------
@@ -215,8 +229,9 @@ NodePtr InfoNode::moveTo(NodePtr newNode) noexcept
 #if INFOMAP_FEATURE_LOSSY_MAP_EQUATION
   node.objectiveData = objectiveData;
 #endif
-  node.m_physicalNode = m_physicalNode;
-  node.m_module = std::move(m_module);
+  // Each keeps its pool, which it goes back to
+  std::swap(node.ensureModule().pool, ensureModule().pool);
+  std::swap(node.m_modulePart, m_modulePart);
   node.adoptChildren();
 
   node.m_parent = m_parent;
@@ -289,8 +304,8 @@ std::vector<NodePtr> InfoNode::takeChildren()
   nodes.reserve(childDegree());
   for (InfoNode& child : *this)
     nodes.emplace_back(&child);
-  if (m_module)
-    m_module->children.release();
+  if (m_hasModulePart)
+    m_modulePart->children.release();
   return nodes;
 }
 
@@ -321,8 +336,8 @@ InfoNode& InfoNode::replaceChildrenWithOneNode()
     throw std::logic_error("replaceChildrenWithOneNode called on a node without any children.");
   if (firstChild()->isLeaf())
     throw std::logic_error("replaceChildrenWithOneNode called on a node without any grandchildren.");
-  NodePtr newNode(m_pool != nullptr ? m_pool->alloc() : new InfoNode());
-  newNode->m_pool = m_pool;
+  NodePool* pool = m_modulePart->pool; // It has children
+  NodePtr newNode = pool != nullptr ? ownPooledNode(*pool, pool->alloc()) : NodePtr(new InfoNode());
   newNode->children() = std::move(children());
   newNode->adoptChildren();
   InfoNode& middleNode = addChild(std::move(newNode));
@@ -401,27 +416,19 @@ void InfoNode::renew(const FlowData& flowData) noexcept
   objectiveData.clear();
 #endif
   clearPhysicalNodes();
-  if (m_module) {
-    m_module->codelength = 0.0;
-    m_module->extras.reset();
+  if (m_hasModulePart) {
+    m_modulePart->codelength = 0.0;
+    m_modulePart->extras.reset();
   }
   m_edges = {};
 }
 
 void InfoNode::deleteChildren() noexcept
 {
-  if (m_module)
-    m_module->children.clear();
+  if (m_hasModulePart)
+    m_modulePart->children.clear();
   if (extras())
     extras()->collapsedChildren.clear();
-}
-
-void InfoNode::initClean() noexcept
-{
-  if (m_module)
-    m_module->children.release();
-  forgetPlace();
-  clearPhysicalNodes();
 }
 
 void InfoNode::sortChildrenOnFlow(bool recurse) noexcept

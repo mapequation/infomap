@@ -18,10 +18,50 @@
 
 #include <cstddef>
 #include <memory>
+#include <new>
+#include <stdexcept>
 #include <utility>
 #include <vector>
 
 namespace infomap {
+
+/**
+ * The leaf nodes of a tree side by side in memory, in the order of the network.
+ *
+ * They are made once and destroyed together, wherever in the tree they are by then. So a leaf node
+ * need not know where its memory comes from.
+ */
+class LeafStore {
+public:
+  LeafStore() = default;
+  LeafStore(const LeafStore&) = delete;
+  LeafStore& operator=(const LeafStore&) = delete;
+  ~LeafStore() { clear(); }
+
+  // Room for this many nodes, in place of those before
+  void reset(std::size_t capacity);
+  void clear() noexcept;
+
+  template <typename... Args>
+  InfoNode& add(Args&&... args)
+  {
+    if (m_size == m_capacity)
+      throw std::length_error("LeafStore::add(): more leaf nodes than there is room for");
+    auto* node = ::new (static_cast<void*>(begin() + m_size)) InfoNode(std::forward<Args>(args)...);
+    node->m_isInLeafStore = true;
+    ++m_size;
+    return *node;
+  }
+
+  InfoNode* begin() const noexcept { return reinterpret_cast<InfoNode*>(m_storage.get()); }
+  std::size_t capacity() const noexcept { return m_capacity; }
+  static bool holds(const InfoNode& node) noexcept { return node.m_isInLeafStore; }
+
+private:
+  std::unique_ptr<unsigned char[]> m_storage;
+  std::size_t m_capacity = 0;
+  std::size_t m_size = 0;
+};
 
 /**
  * A partition of a network as a tree: the nodes of the network are its leaf nodes, first as
@@ -61,15 +101,18 @@ public:
   // Room for that many more nodes, side by side in memory
   void reserveNodes(std::size_t numNodes) { m_nodePool.reserve(numNodes); }
 
-  // A new node, for a place in this tree. It goes back to the pool of the tree when it is destroyed.
+  // A new module, for a place in this tree. It goes back to the pool of the tree when it is destroyed.
   template <typename... Args>
   NodePtr makeNode(Args&&... args)
   {
-    return own(m_nodePool.alloc(std::forward<Args>(args)...));
+    return ownPooledNode(m_nodePool, m_nodePool.alloc(std::forward<Args>(args)...));
   }
 
   // The block of memory that a node of the tree lies in: its first node and the number of them
-  std::pair<InfoNode*, std::size_t> nodeBlockOf(const InfoNode& node) noexcept { return m_nodePool.chunkOf(&node); }
+  std::pair<InfoNode*, std::size_t> nodeBlockOf(const InfoNode& node) noexcept
+  {
+    return LeafStore::holds(node) ? std::make_pair(m_leafStore.begin(), m_leafStore.capacity()) : m_nodePool.chunkOf(&node);
+  }
 
   // Merging leaves the few top modules spread over the memory of all modules that the first pass
   // made. Move them to a block of their own and give back the rest, if that is much. Returns
@@ -85,10 +128,17 @@ public:
   std::vector<InfoNode*>& leafNodes() noexcept { return m_leafNodes; }
   unsigned int numLeafNodes() const noexcept { return static_cast<unsigned int>(m_leafNodes.size()); }
 
+  // Room for all leaf nodes. Not while there are any.
   void reserveLeafNodes(std::size_t numNodes);
 
   // Add a leaf node below the root
-  InfoNode& addLeafNode(NodePtr node);
+  template <typename... Args>
+  InfoNode& addLeafNode(Args&&... args)
+  {
+    InfoNode& node = m_leafStore.add(std::forward<Args>(args)...);
+    m_leafNodes.push_back(&node);
+    return m_root.addChild(NodePtr(&node));
+  }
 
   // Take the top modules as the leaf nodes, with their own nodes set aside, and then the other way
   // around. A module directly under the root is still there afterwards. Returns the number of
@@ -126,15 +176,10 @@ public:
   }
 
 private:
-  NodePtr own(InfoNode* node) noexcept
-  {
-    node->usePool(m_nodePool);
-    return NodePtr(node);
-  }
-
-  // The nodes live in the pool and the leaf nodes have their edges in the block, so both are
-  // declared before the root and outlive it
+  // The modules live in the pool, the leaf nodes in the store and their edges in the block, so all
+  // three are declared before the root and outlive it
   NodePool m_nodePool;
+  LeafStore m_leafStore;
   std::unique_ptr<InfoEdge[]> m_leafEdges; // In one block instead of one for each node
   std::unique_ptr<const VirtualLeafEdges> m_virtualLeafEdges;
   std::unique_ptr<const LeafLevelEdges> m_leafLevelEdges;

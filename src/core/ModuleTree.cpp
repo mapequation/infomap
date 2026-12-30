@@ -8,6 +8,7 @@
  ******************************************************************************/
 
 #include "ModuleTree.h"
+#include "../utils/HugePages.h"
 
 #include <algorithm>
 #include <numeric>
@@ -31,6 +32,23 @@ namespace {
   }
 
 } // namespace
+
+void LeafStore::reset(std::size_t capacity)
+{
+  clear();
+  m_storage.reset(new unsigned char[capacity * sizeof(InfoNode)]);
+  m_capacity = capacity;
+  adviseHugePages(m_storage.get(), capacity * sizeof(InfoNode));
+}
+
+void LeafStore::clear() noexcept
+{
+  for (std::size_t i = 0; i < m_size; ++i)
+    begin()[i].~InfoNode();
+  m_storage.reset();
+  m_capacity = 0;
+  m_size = 0;
+}
 
 unsigned int ModuleTree::removeModules()
 {
@@ -70,6 +88,7 @@ void ModuleTree::clear() noexcept
 #endif
   m_leafNodes.clear();
   m_collapsedLeafNodes.clear();
+  m_leafStore.clear();
   m_leafEdges.reset();
   m_virtualLeafEdges.reset();
   m_leafLevelEdges.reset();
@@ -91,7 +110,7 @@ bool ModuleTree::gatherTopModules()
   oldModules.reserve(modules.size());
   for (auto& module : modules) {
     InfoNode& old = *module;
-    NodePtr newModule = own(m_nodePool.allocInNewChunk());
+    NodePtr newModule = ownPooledNode(m_nodePool, m_nodePool.allocInNewChunk());
     module = newModule.get();
     oldModules.push_back(old.moveTo(std::move(newModule)));
   }
@@ -109,18 +128,13 @@ bool ModuleTree::gatherTopModules()
 
 void ModuleTree::reserveLeafNodes(std::size_t numNodes)
 {
-  // The freed slots of an earlier tree would spread the nodes over its memory
+  if (numLeafNodes() != 0)
+    throw std::logic_error("ModuleTree::reserveLeafNodes() called on a tree that has leaf nodes");
+  // The freed slots of an earlier tree would spread the modules over its memory
   if (m_nodePool.freeCount() != 0)
     m_nodePool.releaseEmptyChunks();
-  // To the exact number, as a recursive search keeps many small trees at once
-  m_nodePool.reserve(numNodes);
+  m_leafStore.reset(numNodes);
   m_leafNodes.reserve(numNodes);
-}
-
-InfoNode& ModuleTree::addLeafNode(NodePtr node)
-{
-  m_leafNodes.push_back(node.get());
-  return m_root.addChild(std::move(node));
 }
 
 void ModuleTree::collapseTopModules()

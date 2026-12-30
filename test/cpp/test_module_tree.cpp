@@ -2,6 +2,7 @@
 
 #include "core/ModuleTree.h"
 
+#include <stdexcept>
 #include <vector>
 
 namespace {
@@ -15,7 +16,7 @@ void addRing(ModuleTree& tree)
 {
   tree.reserveLeafNodes(4);
   for (unsigned int id = 0; id < 4; ++id)
-    tree.addLeafNode(tree.makeNode(infomap::FlowData(0.25), id));
+    tree.addLeafNode(infomap::FlowData(0.25), id);
   tree.reserveLeafEdges({ 1, 1, 1, 1 }, { 1, 1, 1, 1 });
   const auto& leafs = tree.leafNodes();
   for (unsigned int i = 0; i < 4; ++i) {
@@ -65,6 +66,40 @@ TEST_CASE("A ModuleTree owns its nodes and their edges [fast][core][tree][owners
   CHECK(tree.numLeafNodes() == 0);
   CHECK(tree.root().isLeaf());
   addRing(tree);
+  CHECK(tree.numTopModules() == 4);
+}
+
+TEST_CASE("The leaf nodes of a ModuleTree outlive the modules they are in [fast][core][tree][ownership]")
+{
+  ModuleTree tree;
+  addRing(tree);
+  const auto leafs = tree.leafNodes();
+  const auto block = tree.nodeBlockOf(*leafs[0]);
+  CHECK(block.second == 4);
+  for (std::size_t i = 0; i < leafs.size(); ++i)
+    CHECK(leafs[i] == block.first + i);
+
+  addModules(tree);
+  CHECK(tree.nodeBlockOf(*tree.root().firstChild()).first != block.first);
+  // A leaf node can have what modules have
+  leafs[3]->ensureExtras().metaData = { 5 };
+  tree.root().deleteChildren();
+  CHECK(tree.root().isLeaf());
+  for (std::size_t i = 0; i < leafs.size(); ++i) {
+    CHECK(leafs[i]->stateId == i);
+    CHECK(leafs[i]->outEdges().begin()->neighbour == leafs[(i + 1) % 4]);
+  }
+  CHECK(leafs[3]->getMetaData() == 5);
+}
+
+TEST_CASE("A ModuleTree has room for the leaf nodes it was told of and no more [fast][core][tree]")
+{
+  ModuleTree tree;
+  CHECK_THROWS_AS(tree.addLeafNode(infomap::FlowData(0.25), 0), std::length_error);
+  addRing(tree);
+  CHECK_THROWS_AS(tree.addLeafNode(infomap::FlowData(0.25), 4), std::length_error);
+  CHECK_THROWS_AS(tree.reserveLeafNodes(8), std::logic_error);
+  CHECK(tree.numLeafNodes() == 4);
   CHECK(tree.numTopModules() == 4);
 }
 

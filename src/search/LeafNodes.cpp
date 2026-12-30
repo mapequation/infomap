@@ -250,7 +250,7 @@ void PartitionTree::addNodes(const Network& network)
 
   for (const auto& nodeIt : network.nodes()) {
     const auto& networkNode = nodeIt.second;
-    InfoNode& node = m_tree.addLeafNode(m_tree.makeNode(networkNode.flow, networkNode.id, networkNode.physicalId, networkNode.layerId));
+    InfoNode& node = m_tree.addLeafNode(networkNode.flow, networkNode.id, networkNode.physicalId, networkNode.layerId);
     node.data.teleportWeight = networkNode.teleportWeight;
     node.data.teleportFlow = networkNode.teleportsWithinLayer ? 0.0 : networkNode.teleFlow;
     node.data.exitFlow = networkNode.exitFlow;
@@ -284,9 +284,7 @@ void PartitionTree::makeLeafNodes(InfoNode& parent, bool onlyLinkedNodes)
     node.index = childIndex;
     if (cloneIndices.ofChild(childIndex++) == NodeIndexTable::notFound)
       continue;
-    NodePtr clone = m_tree.makeNode(node);
-    clone->initClean();
-    m_tree.addLeafNode(std::move(clone));
+    m_tree.addLeafNode(node).clearPhysicalNodes();
   }
   m_tree.reserveLeafEdges(links.outDegree, links.inDegree);
 
