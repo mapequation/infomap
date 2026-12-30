@@ -1,0 +1,2 @@
+version,flags,changes,description,issue,pr
+unreleased,,codelength partition levels,"Multilayer networks without given links between the layers: teleportation lands on a state node by the weight of its links in its own layer, not on all alike (De Domenico et al. 2015, eq. 4). Undirected flow no longer depends on --teleportation-probability. On 22 real networks, 4 to 29 % of the flow moves (median 12 %), 18 get fewer modules and 1 more. The link weights in -o states change too. --multilayer-relax-by-jsd, --regularized and --to-nodes do not change.",,1801

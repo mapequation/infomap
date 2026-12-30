@@ -11,7 +11,9 @@ option texts and ``flow-models/temporal.md``, not from the generator:
   ``m`` by ``n``'s out-weight there, then an out-link of ``n`` in ``m``. A
   limit removes the layers more than that many layer ids away ("in each
   direction"); ``-up`` and ``-down`` cap the two directions, and the tighter of
-  a symmetric and a directed limit applies;
+  a symmetric and a directed limit applies. The links of a state weigh as much
+  in total as its out-links in its own layer, where teleportation lands by
+  weight (De Domenico et al. 2015, eq. 4);
 * relax by JSD couples two layers in proportion to the Jensen-Shannon
   similarity of the node's out-link distributions there, and not at all when
   they share no out-neighbour.
@@ -99,9 +101,9 @@ def _expected_links(intra, within):
             total = sum(strength[m].get(n, 0.0) for m in reachable)
             for m in reachable:
                 for target, weight in out[m].get(n, {}).items():
-                    value = RELAX_RATE * weight / total
+                    value = RELAX_RATE * weight * strength[layer][n] / total
                     if m == layer:
-                        value += (1 - RELAX_RATE) * weight / strength[layer][n]
+                        value += (1 - RELAX_RATE) * weight
                     key = ((layer, n), (m, target))
                     links[key] = links.get(key, 0.0) + value
     return links

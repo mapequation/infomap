@@ -120,14 +120,14 @@ bool FactoredExpansion::dropsLightLinks() const
       const auto& physNode = m_physNodes[layer.physIndices[node]];
       if (physNode.sumOutWeight <= 0)
         continue;
-      const double relaxScale = relaxRate / physNode.sumOutWeight;
-      if (relaxScale * physNode.minWeight >= minExpandedWeight)
+      const RelaxedWeights weights(relaxRate, layer.links->outWeight(node), physNode.sumOutWeight);
+      if (weights.relax * physNode.minWeight >= weights.minWeight)
         continue;
       if (relaxRate > 0.0)
         return true;
       // Without relaxation a state node has the links of its own layer only
       for (const auto e : rows.row(node)) {
-        if ((relaxScale + (1.0 - relaxRate) / layer.links->outWeight(node)) * rows.weight(e) < minExpandedWeight)
+        if ((weights.relax + weights.intra) * rows.weight(e) < weights.minWeight)
           return true;
       }
     }
@@ -185,8 +185,8 @@ void FactoredExpansion::addScales(const Layer& layer, unsigned int node, const P
   }
   if (layer.links->hasLink(node, node))
     ++m_numSelfLinks;
-  const double intraScale = ownDegree > 0 ? (1.0 - relaxRate) / layer.links->outWeight(node) : 0.0;
-  m_build->nodeScales.push_back({ layer.stateIds[node], intraScale, relaxRate / physNode.sumOutWeight });
+  const RelaxedWeights weights(relaxRate, layer.links->outWeight(node), physNode.sumOutWeight);
+  m_build->nodeScales.push_back({ layer.stateIds[node], weights.intra, weights.relax });
 }
 
 void FactoredExpansion::addNodeGroups()

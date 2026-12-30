@@ -111,7 +111,9 @@ def _spread_links(intra, inter=()):
 
     Simulated coupling: a state (l, n) follows an out-link of n in layer l with
     probability 1 - r, and with probability r first picks a layer m by n's
-    out-weight there, then an out-link of n in m. Explicit inter-layer links
+    out-weight there, then an out-link of n in m. The links of a state weigh as
+    much in total as its out-links in its own layer, where teleportation lands
+    by weight (De Domenico et al. 2015, eq. 4). Explicit inter-layer links
     keep the intra-layer weights and spread each inter-layer weight over n's
     out-links in the target layer; an inter-layer link to a layer where n has
     no out-links is dropped.
@@ -136,9 +138,9 @@ def _spread_links(intra, inter=()):
                 continue
             for m in out:
                 for target, weight in out[m].get(n, {}).items():
-                    value = RELAX_RATE * weight / total
+                    value = RELAX_RATE * weight * strength[layer][n] / total
                     if m == layer:
-                        value += (1 - RELAX_RATE) * weight / strength[layer][n]
+                        value += (1 - RELAX_RATE) * weight
                     add((layer, n), (m, target), value)
         return links
     for layer, source, target, weight in intra:
