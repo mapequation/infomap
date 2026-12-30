@@ -884,7 +884,7 @@ namespace {
       std::fill(visits.begin(), visits.end(), 0.0);
       for (std::size_t s = first; s < last; ++s) {
         const unsigned int i = sources[s];
-        double* row = &visits[(s - first) * size];
+        double* row = visits.data() + (s - first) * size; // Empty if every walker is coded on arrival
         double* potential = &potentials[s * numNodes];
         for (unsigned int e = links.offsets[i]; e < links.offsets[i + 1]; ++e) {
           const unsigned int j = links.targets[e];
