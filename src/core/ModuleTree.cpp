@@ -164,7 +164,7 @@ void ModuleTree::numberNodes(const std::vector<InfoNode*>& nodes)
       throw std::logic_error("ModuleTree::numberNodes(): two nodes with edges have the same number");
     newNumber[nodes[i]->number] = i;
   }
-  const auto follow = [&](EdgeRange edges) {
+  const auto follow = [&](Range<InfoEdge*> edges) {
     for (InfoEdge& edge : edges) {
       if (edge.neighbour > maxNumber || newNumber[edge.neighbour] == none)
         throw std::logic_error("ModuleTree::numberNodes(): an edge leads out of the network");
@@ -172,8 +172,8 @@ void ModuleTree::numberNodes(const std::vector<InfoNode*>& nodes)
     }
   };
   for (unsigned int i = 0; i < numNodes; ++i) {
-    follow(nodes[i]->outEdges());
-    follow(nodes[i]->inEdges());
+    follow(nodes[i]->ownOutEdges());
+    follow(nodes[i]->ownInEdges());
     nodes[i]->number = i;
   }
 }
@@ -193,15 +193,25 @@ unsigned int ModuleTree::expandCollapsedModules()
   return numNodes;
 }
 
-void ModuleTree::reserveLeafEdges(const std::vector<unsigned int>& outDegree, const std::vector<unsigned int>& inDegree)
+InfoEdge* ModuleTree::reserveLeafEdges(const std::vector<unsigned int>& outDegree, const std::vector<unsigned int>& inDegree)
 {
   // Each edge is stored at both of its ends
   const auto numOutEdges = std::accumulate(outDegree.begin(), outDegree.end(), std::size_t { 0 });
   const auto numEdges = std::accumulate(inDegree.begin(), inDegree.end(), numOutEdges);
-  m_leafEdges.reset(new InfoEdge[numEdges]);
+  m_leafEdges.reset(new InfoEdge[numEdges], std::default_delete<InfoEdge[]>());
   InfoEdge* next = m_leafEdges.get();
   for (std::size_t i = 0; i < m_leafNodes.size(); ++i)
     next = m_leafNodes[i]->useEdgeBlock(next, outDegree[i], inDegree[i]);
+  return m_leafEdges.get();
+}
+
+void ModuleTree::shareLeafEdges(const ModuleTree& other)
+{
+  if (!other.storesLeafEdges() || other.numLeafNodes() != numLeafNodes())
+    throw std::logic_error("ModuleTree::shareLeafEdges(): the other tree has other leaf nodes or no edges");
+  m_leafEdges = other.m_leafEdges;
+  for (std::size_t i = 0; i < m_leafNodes.size(); ++i)
+    m_leafNodes[i]->shareEdgesOf(*other.m_leafNodes[i]);
 }
 
 void ModuleTree::useVirtualLeafEdges(std::shared_ptr<const VirtualLeafEdges::ImplicitLinks> links, double flowScale)

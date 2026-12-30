@@ -208,6 +208,8 @@ public:
    * Clear link data but keep node data.
    */
   virtual void clearLinks();
+  // Free the weights of the links, for a network that is not used again. The flow stays.
+  void releaseLinkWeights() { m_links.releaseWeights(); }
 
   /**
    * Clear node data but keep the names, when the links are cleared too.
@@ -251,6 +253,13 @@ public:
     ensureFinalized();
     m_links.forEach(std::forward<Fn>(fn));
   }
+  // fn(srcIndex, targetIndex, flow) in the same order, also when the weights are released
+  template <typename Fn>
+  void forEachLinkFlow(Fn&& fn) const
+  {
+    ensureFinalized();
+    m_links.forEachFlow(std::forward<Fn>(fn));
+  }
   // Whether the network has any links, in whichever form
   bool haveStoredLinks() const { return !m_links.empty(); }
   // Give a network without links the ones that a factored form stands for
@@ -292,7 +301,7 @@ public:
   template <typename Fn>
   void forEachCodedLink(Fn&& fn) const
   {
-    forEachLink([&](unsigned int source, unsigned int target, double, double flow) {
+    forEachLinkFlow([&](unsigned int source, unsigned int target, double flow) {
       fn(source, target, codedLinkFlow(source, target, flow));
     });
   }

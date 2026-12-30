@@ -78,9 +78,12 @@ public:
   void clear();
   // Remove the links and free their memory
   void release();
+  // Free the weights, when all that needs them has read them. The links keep their targets and flow.
+  void releaseWeights() { std::vector<double>().swap(m_weights); }
 
   // --- Read ---
   bool empty() const noexcept { return m_targets.empty(); }
+  bool haveWeights() const noexcept { return m_weights.size() == m_targets.size(); }
   unsigned int numLinks() const noexcept { return static_cast<unsigned int>(m_targets.size()); }
   // The positions of the links from a node
   IndexRange row(unsigned int node) const { return rowPositions(m_offsets, node); }

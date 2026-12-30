@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <map>
 #include <memory>
+#include <stdexcept>
 #include <vector>
 
 namespace infomap {
@@ -65,6 +66,8 @@ public:
 
   // Removes the links, but the totals keep describing them. There is nothing to build then.
   void release();
+  // Frees the weights of links that are built, which then have their flow only
+  void releaseWeights() { m_rows.releaseWeights(); }
   void clear() { *this = StateLinks(); }
 
   // --- Change form ---
@@ -103,9 +106,25 @@ public:
         m_factored->forEachLinkFrom(s, [&](unsigned int t, double weight, double flow) { fn(s, t, weight, flow); });
       return;
     }
+    if (!m_rows.haveWeights())
+      throw std::logic_error("StateLinks::forEach() called when the weights are released");
     for (unsigned int s = 0; s < m_nodeIds.size(); ++s) {
       for (const auto e : m_rows.row(s))
         fn(s, m_rows.target(e), m_rows.weight(e), m_rows.flow(e));
+    }
+  }
+
+  // Calls fn(source, target, flow) in the same order, also when the weights are released
+  template <typename Fn>
+  void forEachFlow(Fn&& fn) const
+  {
+    if (m_factored) {
+      forEach([&](unsigned int s, unsigned int t, double, double flow) { fn(s, t, flow); });
+      return;
+    }
+    for (unsigned int s = 0; s < m_nodeIds.size(); ++s) {
+      for (const auto e : m_rows.row(s))
+        fn(s, m_rows.target(e), m_rows.flow(e));
     }
   }
 

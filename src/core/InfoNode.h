@@ -122,13 +122,14 @@ private:
   unsigned int m_numChildren;
 };
 
-using EdgeRange = Range<InfoEdge*>;
+using EdgeRange = Range<const InfoEdge*>;
 
 /**
  * The out-edges and in-edges of a node in one block, the out-edges first.
  *
  * The numbers of edges are known before the edges are, so the block has no slack. It belongs to the
- * node, or it is a part of a larger one for all leaf nodes of a tree.
+ * node, or it is a part of a larger one for all leaf nodes of a tree. Trees of the same network can
+ * share that one, so only a block of its own can be changed after it is filled in.
  */
 class NodeEdges {
 public:
@@ -152,8 +153,15 @@ public:
   unsigned int outDegree() const noexcept { return m_outDegree; }
   unsigned int inDegree() const noexcept { return m_inDegree; }
 
+  // The edges of a block of its own, to change them
+  Range<InfoEdge*> ownOut();
+  Range<InfoEdge*> ownIn();
+
   // Take this many edges at the front of a block that outlives this. Returns the rest of it.
   InfoEdge* useBlock(InfoEdge* block, unsigned int numOutEdges, unsigned int numInEdges) noexcept;
+
+  // Read the edges of another node, which outlive this
+  void share(const NodeEdges& other) noexcept { useBlock(other.m_block, other.m_outDegree, other.m_inDegree); }
 
   // Have this many edges in a block of its own, for the caller to fill in
   void make(unsigned int numOutEdges, unsigned int numInEdges);
@@ -492,6 +500,11 @@ public:
   // the rest is returned, or as a block of its own for the caller to fill in
   InfoEdge* useEdgeBlock(InfoEdge* block, unsigned int numOutEdges, unsigned int numInEdges) noexcept { return m_edges.useBlock(block, numOutEdges, numInEdges); }
   void makeEdges(unsigned int numOutEdges, unsigned int numInEdges) { m_edges.make(numOutEdges, numInEdges); }
+  Range<InfoEdge*> ownOutEdges() { return m_edges.ownOut(); }
+  Range<InfoEdge*> ownInEdges() { return m_edges.ownIn(); }
+
+  // Read the edges of another node, which outlive this one
+  void shareEdgesOf(const InfoNode& other) noexcept { m_edges.share(other.m_edges); }
 
   /**
    * List a link from this node to target at both ends.

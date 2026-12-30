@@ -149,8 +149,14 @@ public:
   // Edges between the leaf nodes
   // ===================================================
 
-  // Room for the edges, by the number of them at each node. The caller then fills in all of them.
-  void reserveLeafEdges(const std::vector<unsigned int>& outDegree, const std::vector<unsigned int>& inDegree);
+  // Room for the edges, by the number of them at each node: those of one node after those of the
+  // node before, and its out-edges before its in-edges. The caller then fills in all of them.
+  InfoEdge* reserveLeafEdges(const std::vector<unsigned int>& outDegree, const std::vector<unsigned int>& inDegree);
+
+  // Read the edges that another tree of the same network stores, which also lets go of them later.
+  // They do not change, so threads can have a tree each and share the edges.
+  void shareLeafEdges(const ModuleTree& other);
+  bool storesLeafEdges() const noexcept { return m_leafEdges != nullptr; }
 
   // Make them when asked for, from links in factored form. flowScale multiplies the flow of each.
   void useVirtualLeafEdges(std::shared_ptr<const VirtualLeafEdges::ImplicitLinks> links, double flowScale);
@@ -184,7 +190,7 @@ private:
   // three are declared before the root and outlive it
   ModulePool m_modulePool;
   LeafStore m_leafStore;
-  std::unique_ptr<InfoEdge[]> m_leafEdges; // In one block instead of one for each node
+  std::shared_ptr<InfoEdge> m_leafEdges; // In one block instead of one for each node
   std::unique_ptr<const VirtualLeafEdges> m_virtualLeafEdges;
   std::unique_ptr<const LeafLevelEdges> m_leafLevelEdges;
   ModuleNode m_root;

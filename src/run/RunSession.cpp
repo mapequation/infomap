@@ -20,6 +20,7 @@
 #include "../utils/InfomapError.h"
 #include "../output/PerLevelCodelength.h"
 #include "../output/RunMetadata.h"
+#include "../network/LinkStatistics.h"
 #include "../network/Network.h"
 #include "../utils/Console.h"
 #include "../utils/Date.h"
@@ -279,7 +280,12 @@ void RunSession::initLeafNetwork()
 {
   {
     auto timer = m_timing.scope("init_network_s");
-    m_search.initNetwork(m_network, m_engine->leafLevel());
+    auto links = calcLinkStatistics(m_network, m_config.isUndirectedFlow());
+    // Nothing reads the weights after this but a library that uses the network again, and the
+    // memory is in greatest demand while the tree is made
+    if (m_config.isCLI)
+      m_network.releaseLinkWeights();
+    m_search.initNetwork(m_network, std::move(links), m_engine->leafLevel());
   }
   if (m_search.tree().numLeafNodes() == 0)
     throw std::domain_error("No nodes to partition");

@@ -9,6 +9,7 @@
 
 #include "InfoNode.h"
 #include <algorithm>
+#include <stdexcept>
 
 namespace infomap {
 
@@ -134,6 +135,20 @@ void NodeEdges::swap(NodeEdges& other) noexcept
   other.m_ownsBlock = ownsBlock;
 }
 
+Range<InfoEdge*> NodeEdges::ownOut()
+{
+  if (!m_ownsBlock && m_outDegree > 0)
+    throw std::logic_error("NodeEdges::ownOut(): the edges may be shared");
+  return { m_block, m_block + m_outDegree };
+}
+
+Range<InfoEdge*> NodeEdges::ownIn()
+{
+  if (!m_ownsBlock && m_inDegree > 0)
+    throw std::logic_error("NodeEdges::ownIn(): the edges may be shared");
+  return { m_block + m_outDegree, m_block + m_outDegree + m_inDegree };
+}
+
 InfoEdge* NodeEdges::useBlock(InfoEdge* block, unsigned int numOutEdges, unsigned int numInEdges) noexcept
 {
   *this = {};
@@ -160,8 +175,8 @@ void NodeEdges::addOut(const InfoEdge& edge)
 {
   NodeEdges larger;
   larger.make(m_outDegree + 1, m_inDegree);
-  *std::copy(out().begin(), out().end(), larger.out().begin()) = edge;
-  std::copy(in().begin(), in().end(), larger.in().begin());
+  *std::copy(out().begin(), out().end(), larger.ownOut().begin()) = edge;
+  std::copy(in().begin(), in().end(), larger.ownIn().begin());
   swap(larger);
 }
 
@@ -169,8 +184,8 @@ void NodeEdges::addIn(const InfoEdge& edge)
 {
   NodeEdges larger;
   larger.make(m_outDegree, m_inDegree + 1);
-  std::copy(out().begin(), out().end(), larger.out().begin());
-  *std::copy(in().begin(), in().end(), larger.in().begin()) = edge;
+  std::copy(out().begin(), out().end(), larger.ownOut().begin());
+  *std::copy(in().begin(), in().end(), larger.ownIn().begin()) = edge;
   swap(larger);
 }
 
