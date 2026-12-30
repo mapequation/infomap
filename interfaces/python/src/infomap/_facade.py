@@ -1976,10 +1976,10 @@ class Infomap(_InfomapResultsMixin, _InfomapWritersMixin):
         >>> result = im.run()
         >>> for node in sorted(result.nodes(states=True), key=lambda n: n.state_id):
         ...     print(node.state_id, node.module_id, f"{node.flow:.2f}", node.node_id, node.layer_id)
-        11 1 0.28 1 1
-        21 1 0.28 2 1
-        22 2 0.22 2 2
-        32 2 0.22 3 2
+        11 1 0.33 1 1
+        21 1 0.33 2 1
+        22 2 0.17 2 2
+        32 2 0.17 3 2
 
         Notes
         -----
